@@ -166,7 +166,7 @@ import { parseSystemctlPowerVerb, runHalt, runShutdown, runSystemctlPower, type 
 import { BootImage, REBOOT_PARAMETER_PATH, shutdownTargetLines, USERSPACE_READY_MS, type PowerSupply } from './power/BootImage';
 import { PathClock } from '../../core/time/PathClock';
 import { zoneNamedByEnvironment } from './time/TimezoneDatabase';
-import { KTHREADD_PID } from './LinuxProcessManager';
+import { KTHREADD_PID, isKernelThread } from './LinuxProcessManager';
 import { bootIdFor } from '../host/hardware/HardwareIdentity';
 import { formatTimestamp, systemdClock } from './systemd/SystemdTime';
 import { strerror } from '@/network/core/Errno';
@@ -321,7 +321,7 @@ import { LinuxProcessManager, kernelComm, type ProcessInfo, type Signal, SIGNAL_
 import { isVendorDaemon, LinuxServiceManager } from './LinuxServiceManager';
 import { jobFailedMessage } from './systemd/DependencyGraph';
 import { runPstree } from './PstreeCommand';
-import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, cmdService, parseSignalArg, resolveUnitAlias, type SysCtlResult } from './LinuxProcessCommands';
+import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, cmdService, parseSignalArg, resolveUnitAlias, unitAliasesOf, type SysCtlResult } from './LinuxProcessCommands';
 import { getoptDiagnostic, shortOptions, type LongOption } from './commands/Getopt';
 import {
   parseSudoCommandLine, sudoHelp, sudoLoggedArguments, sudoRunCommand, sudoRunInvocation, sudoShellCommand, sudoUsage,
@@ -403,6 +403,8 @@ import type { SshAlgorithmPreferences } from '../../protocols/ssh/transport/SshT
 import { sshOptionValues, sshReplyWithoutSession } from '../../protocols/ssh/SshClientCommandLine';
 import { OPENSSH_UBUNTU_22_04 } from '../../protocols/ssh/OpenSshRelease';
 import { KERNEL_HOSTNAME_PATH, kernelHostname, staticHostname } from './KernelHostname';
+import { systemdArchitecture } from './systemd/SystemdArchitecture';
+import { defaultRlimits } from './pam/PamRlimitDefaults';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { isOk } from '../../protocols/ssh/Result';
 import type { TcpConnector } from '@/network/tcp/types';
@@ -959,6 +961,8 @@ const PAGE_SIZE_BYTES = 4096;
 const SESSION_UMASK = 0o022;
 
 const RUNS_IN_CURRENT_SHELL: ReadonlySet<string> = new Set(['umask', 'eval', 'source', '.', 'builtin', 'command', 'exec', 'time']);
+
+const DAEMON_UNITS: Readonly<Record<string, string>> = { sshd: 'ssh', 'systemd-logind': 'systemd-logind', cron: 'cron', rsyslogd: 'rsyslog', auditd: 'auditd' };
 
 const SYSTEMCTL_STATE_QUERIES: ReadonlySet<string> = new Set(['is-active', 'is-enabled', 'is-failed', 'is-system-running']);
 
@@ -2475,13 +2479,11 @@ export class LinuxCommandExecutor {
     }
     const p = this.processMgr.get(pid);
     if (!p) return '/';
-    if (p.serviceName) return `/system.slice/${p.serviceName}.service`;
-    if (p.comm === 'sshd') return '/system.slice/ssh.service';
-    if (p.comm === 'systemd' && p.pid === 1) return '/init.scope';
-    if (p.comm === 'systemd-logind') return '/system.slice/systemd-logind.service';
-    if (p.comm === 'cron') return '/system.slice/cron.service';
-    if (p.comm === 'rsyslogd') return '/system.slice/rsyslog.service';
-    if (p.comm === 'auditd') return '/system.slice/auditd.service';
+    if (p.serviceName) return this.serviceMgr.controlGroupOf(p.serviceName);
+    if (p.pid === 1) return '/init.scope';
+    if (isKernelThread(p)) return '/';
+    const daemonUnit = DAEMON_UNITS[p.comm];
+    if (daemonUnit !== undefined) return this.serviceMgr.controlGroupOf(daemonUnit);
     return '/system.slice';
   }
 
@@ -5000,8 +5002,20 @@ export class LinuxCommandExecutor {
       machineId: () => this.identity.machineId,
       bootId: () => this.identity.bootId,
       kernelRelease: () => this.identity.kernel.release,
-      architecture: () => this.identity.kernel.machine.replace('_', '-'),
+      architecture: () => systemdArchitecture(this.identity.kernel.machine),
     }));
+    this.serviceMgr.setMachine({
+      limits: { memoryBytes: this.hardware.memory.totalKib * 1024, tasks: 2 * defaultRlimits().get('nproc')!.soft },
+      virtualization: this.identity.virtualization,
+      architecture: systemdArchitecture(this.identity.kernel.machine),
+      bootUsec: () => (this.lifecycle.bootedAt() ?? this.simulatedDate()).getTime() * 1000,
+      quietBoot: /(^|\s)quiet(\s|$)/.test(this.logMgr.kernelCommandLine()),
+      hostname: () => kernelHostname(this.vfs),
+      kernelError: (message) => this.logMgr.logKernel('kernel', message, 'err'),
+      processes: () => this.processMgr.list().map(({ pid, ppid, command, rss, cpuTime }) => ({ pid, command, group: this.cgroupPathFor(pid), kernelThread: isKernelThread({ pid, ppid }), rssKib: rss, cpuMs: cpuTime })),
+      accountId: (kind, name) => (kind === 'user' ? this.userMgr.getUser(name)?.uid : this.userMgr.getGroup(name)?.gid) ?? this.dynamicUsers.byName(name)?.[kind === 'user' ? 'uid' : 'gid'] ?? null,
+      aliasesOf: unitAliasesOf,
+    });
   }
 
   private unitExecutable(command: string, account: { name: string; uid: number; gid: number }): { path: string } | { error: string } {

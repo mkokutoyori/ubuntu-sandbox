@@ -14,6 +14,7 @@
 
 import { installedVersionIn } from './packages/PackageState';
 import type { Signal } from './LinuxProcessManager';
+import { isKernelThread } from './LinuxProcessManager';
 import { simulationNowMs } from '../../core/SystemClock';
 import type { VirtualFileSystem } from './VirtualFileSystem';
 import type { LinuxProcessManager } from './LinuxProcessManager';
@@ -28,10 +29,14 @@ import { parseSec } from './systemd/SystemdTime';
 import { assignmentsOf, discoverDropIns, type Assignment } from './systemd/ConfigFiles';
 import { serviceSettings, type ServiceSettings, type SettingSource } from './systemd/ServiceSettings';
 import type { RunState, ServiceResult } from './systemd/ServiceRun';
+import { startLimitReached, startLimitResult } from './systemd/RestartPolicy';
 import type { UnitPrograms } from './systemd/UnitPrograms';
 import { ServiceRuns, type UnitTimers } from './systemd/ServiceRuns';
 import { expandSpecifiers, type SpecifierHost } from './systemd/UnitSpecifiers';
 import { templateOf, unitNameIsValid } from './systemd/UnitName';
+import { controlGroupOfUnit } from './systemd/ControlGroups';
+import { PERSISTENT_CONTROL_DIR, RUNTIME_CONTROL_DIR } from './systemd/UnitLookupPaths';
+import { UnitInspector, type InspectedMachine } from './systemd/properties/UnitInspector';
 import { canonicalBinPath, SHIPPED_STUB_CONTENT } from './service/CriticalFiles';
 import {
   runtimeArtifactsFor, runtimeDirectoryFor, UNIT_PIDFILE_DIRECTIVE, UNIT_RUNTIME_DIRECTORY,
@@ -88,6 +93,8 @@ export interface ServiceUnit {
   onCalendar?: string;
   persistent?: boolean;
   activates?: string;
+  fragments?: readonly UnitFileFragment[];
+  slice?: string;
   loadSettings?: () => ServiceSettings;
   runState?: RunState;
   ownsAccount?: boolean;
@@ -105,10 +112,13 @@ export interface ServiceUnit {
   startLimitHit?: boolean;
   autoRestartPending?: boolean;
   restartEpochs?: number[];
-  /** Runtime resource-control overrides set via `systemctl set-property`. */
-  props?: Record<string, string>;
   readinessDelayMs?: number;
   portOverride?: { port: number; source: 'cli' | 'env' | 'config-reload'; cliArg?: string };
+}
+
+export interface UnitFileFragment {
+  readonly path: string;
+  readonly content: string;
 }
 
 export interface ServiceManagerOptions {
@@ -145,8 +155,9 @@ const SYSTEM_UNIT_DIR = '/usr/lib/systemd/system';
 const ETC_UNIT_DIR = '/etc/systemd/system';
 const SERVICE_TYPES_ACTIVE_ONCE_FORKED: ReadonlySet<string> = new Set(['simple', 'idle']);
 const MASKING_DIRS: readonly string[] = [ETC_UNIT_DIR, '/run/systemd/system'];
+const UNIT_FILE_NAME = /\.(service|target|socket|timer)$/;
 const UNIT_SEARCH_PATH: readonly string[] = [
-  ETC_UNIT_DIR, '/run/systemd/system', '/usr/local/lib/systemd/system', '/lib/systemd/system', SYSTEM_UNIT_DIR,
+  PERSISTENT_CONTROL_DIR, RUNTIME_CONTROL_DIR, ETC_UNIT_DIR, '/run/systemd/system', '/usr/local/lib/systemd/system', '/lib/systemd/system', SYSTEM_UNIT_DIR,
 ];
 /** multi-user.target.wants — Wants symlinks for the default boot target. */
 const WANTS_DIR = '/etc/systemd/system/multi-user.target.wants';
@@ -830,8 +841,10 @@ export type ServiceLifecycleListener = (
 
 const SERVICE_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
 
+const MANAGER_ENVIRONMENT: Readonly<Record<string, string>> = { LANG: 'C.UTF-8', PATH: SERVICE_PATH };
+
 function serviceEnviron(unitName: string): Readonly<Record<string, string>> {
-  return { LANG: 'C.UTF-8', PATH: SERVICE_PATH, INVOCATION_ID: md5Hex(unitName) };
+  return { ...MANAGER_ENVIRONMENT, INVOCATION_ID: md5Hex(unitName) };
 }
 
 const VENDOR_UNITS: ReadonlySet<string> = new Set([...BASE_UNITS, ...SERVER_UNITS, ...PACKAGED_UNITS, ...DEFAULT_TIMERS].map(({ name }) => name));
@@ -872,6 +885,22 @@ export class LinuxServiceManager {
   private runs: ServiceRuns | null = null;
   private specifierHost: () => SpecifierHost = () => UNKNOWN_HOST;
   private runsProgram: (path: string) => boolean = () => false;
+
+  private machine: InspectedMachine = this.unattachedMachine();
+
+  setMachine(machine: InspectedMachine): void { this.machine = machine; }
+
+  inspector(): UnitInspector { return new UnitInspector(this, this.machine); }
+
+  private unattachedMachine(): InspectedMachine {
+    return {
+      limits: { memoryBytes: Infinity, tasks: Infinity }, bootUsec: () => 0, quietBoot: true, virtualization: 'none', architecture: '',
+      hostname: () => 'localhost', kernelError: () => undefined, accountId: () => null, aliasesOf: () => [],
+      processes: () => this.processMgr.list().map(({ pid, ppid, command, serviceName, rss, cpuTime }) => ({
+        pid, command, group: serviceName ? controlGroupOfUnit(serviceName) : '/system.slice', kernelThread: isKernelThread({ pid, ppid }), rssKib: rss, cpuMs: cpuTime,
+      })),
+    };
+  }
 
   attachPrograms(programs: UnitPrograms, timers: UnitTimers, runsProgram: (path: string) => boolean, host: () => SpecifierHost): void {
     this.runsProgram = runsProgram;
@@ -923,6 +952,52 @@ export class LinuxServiceManager {
         const info = this.processMgr.get(pid);
         return info === undefined ? [] : [{ pid, command: info.command }];
       });
+  }
+
+  controlGroupOf(name: string): string {
+    return controlGroupOfUnit(name, this.units.get(name)?.slice);
+  }
+
+  invocationIdOf(u: ServiceUnit): string {
+    return serviceEnviron(u.name).INVOCATION_ID;
+  }
+
+  managerEnvironment(): Readonly<Record<string, string>> {
+    return MANAGER_ENVIRONMENT;
+  }
+
+  private readonly jobs = { installed: 0, failed: 0 };
+
+  jobCounts(): { readonly installed: number; readonly failed: number } {
+    return this.jobs;
+  }
+
+  fragmentsOnDisk(u: LinuxService): readonly UnitFileFragment[] {
+    return this.unitFragments(u.name, u.loadedFrom);
+  }
+
+  expandIn(unit: string, text: string): string | null {
+    return expandSpecifiers(text, fullUnitName(unit), this.specifierHost());
+  }
+
+  triggeredUnit(u: LinuxService): string | null {
+    const suffix = unitSuffix(u.name);
+    return suffix === 'timer' || suffix === 'socket' ? fullUnitName(this.activatedUnit(u)) : null;
+  }
+
+  linkedUnits(u: LinuxService): { readonly wants: readonly string[]; readonly requires: readonly string[] } {
+    const linked = (kind: string): string[] => [...new Set(UNIT_SEARCH_PATH
+      .flatMap((dir) => this.vfs.listDirectory(`${dir}/${fullUnitName(u.name)}.${kind}`) ?? [])
+      .map(({ name }) => name).filter((name) => UNIT_FILE_NAME.test(name)))];
+    return { wants: linked('wants'), requires: linked('requires') };
+  }
+
+  writeControlDropIn(u: LinuxService, path: string, content: string): void {
+    this.vfs.mkdirp(path.slice(0, path.lastIndexOf('/')), 0o755, 0, 0);
+    this.vfs.writeFile(path, content, 0, 0, 0o022);
+    this.loadUnit(u.name, { path: u.loadedFrom, content: this.vfs.readFile(u.loadedFrom) ?? '' });
+    const reloaded = this.units.get(u.name);
+    if (reloaded !== undefined) this.oomKillIfOverMemoryMax(reloaded);
   }
 
   private startSettled(u: LinuxService, done: boolean, result: ServiceResult): void {
@@ -1061,6 +1136,7 @@ export class LinuxServiceManager {
   }
 
   private emitJob(topic: 'linux.service.starting' | 'linux.service.stopping' | 'linux.service.reloading', name: string): void {
+    this.jobs.installed++;
     this.bus?.publish({ topic, payload: { deviceId: this.deviceId, name } });
   }
 
@@ -1094,7 +1170,11 @@ export class LinuxServiceManager {
   start(name: string): OperationResult {
     const unit = this.requireUnit(name);
     if (!unit.ok) return unit;
-    return this.maskRefusal(unit.unit) ?? this.jobEngine().start(unit.unit.name);
+    const refusal = this.maskRefusal(unit.unit);
+    if (refusal !== null) return refusal;
+    const outcome = this.jobEngine().start(unit.unit.name);
+    if (!outcome.ok) this.jobs.failed++;
+    return outcome;
   }
 
   private maskRefusal(u: LinuxService): OperationResult | null {
@@ -1196,7 +1276,12 @@ export class LinuxServiceManager {
     const u = unit.unit;
     if (u.state === 'active') return { ok: true };
     if (u.startLimitHit) {
-      return { ok: false, error: `Unit ${u.name}.service has a start-limit-hit.` };
+      u.startLimitHit = startLimitReached(u, this.nowMs());
+      if (u.startLimitHit) {
+        const result = startLimitResult(u);
+        this.hitStartLimit(name, result);
+        return { ok: false, verbatim: true, error: jobFailedMessage(u.name, explainedFailure(result)) };
+      }
     }
     stampUnitTransition(u.timestamps, u.state, 'activating', this.nowUsec(), this.journalMark());
     this.unitsLeavingInactive.add(u.name);
@@ -1225,6 +1310,7 @@ export class LinuxServiceManager {
       if (SERVICE_TYPES_ACTIVE_ONCE_FORKED.has(u.type) && condition.length + startPre.length + startPost.length > 0) this.emitJob('linux.service.starting', u.name);
       if (u.dynamicUser) this.dynamicUsers?.allocate(u.user || u.name);
       const { ok, result } = this.runs.start(u);
+      if (ok) this.oomKillIfOverMemoryMax(u);
       return ok ? { ok } : { ok, verbatim: true, error: jobFailedMessage(u.name, explainedFailure(result)) };
     }
     // systemd execs the binary; if it is gone the child dies before it
@@ -1339,6 +1425,7 @@ export class LinuxServiceManager {
       environ: serviceEnviron(u.name),
     });
     u.mainPid = proc.pid;
+    u.mainStartUsec = this.nowUsec();
     this.emitStateChanged(u.name, prev, 'activating');
     return { ok: true };
   }
@@ -1353,7 +1440,7 @@ export class LinuxServiceManager {
     // Un `Type=notify` passe par ici et non par `activate()` : le contrôle
     // mémoire doit être aux DEUX endroits où une unité devient active,
     // sinon la panne dépend du type de l'unité (§F5.9).
-    this.oomKillIfOverMemoryMax(u, serviceMemoryProfile(u.name).rss);
+    this.oomKillIfOverMemoryMax(u);
   }
 
   /**
@@ -1566,6 +1653,7 @@ export class LinuxServiceManager {
     const u = this.unitNamed(name);
     if (!u) return;
     u.lastExit = { code: exit.code, signal: exit.signal, pid: u.mainPid };
+    u.mainExitUsec = this.nowUsec();
     u.mainPid = undefined;
     // The single point that records "the main process is gone", whatever
     // killed it — so it is the single place systemd's own cleanup belongs.
@@ -1601,7 +1689,11 @@ export class LinuxServiceManager {
     const from = u.state;
     u.state = 'activating';
     u.autoRestartPending = true;
+    u.nRestarts = counter;
+    u.failedReason = result === 'success' ? undefined : result;
+    stampUnitTransition(u.timestamps, from, 'failed', this.nowUsec(), this.journalMark());
     this.emitStateChanged(name, from, 'activating');
+    stampUnitTransition(u.timestamps, 'failed', 'activating', this.nowUsec(), this.journalMark());
     this.bus?.publish({
       topic: 'linux.service.restart-scheduled',
       payload: { deviceId: this.deviceId, name, counter, delayMs },
@@ -1615,11 +1707,13 @@ export class LinuxServiceManager {
     this.journalUnitMessage(name, `Scheduled restart job, restart counter is at ${(u.restartEpochs ?? []).length}.`, 'info');
     this.emitLifecycle('stop', name, true);
     u.state = 'inactive';
+    const restarts = u.nRestarts;
     const r = this.start(name);
+    u.nRestarts = restarts;
     if (r.ok) this.emitLifecycle('restart', name);
   }
 
-  hitStartLimit(name: string): void {
+  hitStartLimit(name: string, result: ServiceResult): void {
     const u = this.unitNamed(name);
     if (!u) return;
     u.startLimitHit = true;
@@ -1628,7 +1722,7 @@ export class LinuxServiceManager {
       topic: 'linux.service.start-limited',
       payload: { deviceId: this.deviceId, name },
     });
-    this.markFailed(name, 'start-limit-hit');
+    this.markFailed(name, result === 'success' ? 'start-limit-hit' : result);
   }
 
   stopForShutdown(): void {
@@ -1770,9 +1864,29 @@ export class LinuxServiceManager {
   private unitNamed(name: string): LinuxService | undefined {
     const known = this.units.get(name);
     if (known !== undefined) return known;
-    const template = this.units.get(templateOf(name) ?? '');
-    if (template === undefined) return undefined;
-    return this.loadUnit(name, { path: template.loadedFrom, content: this.vfs.readFile(template.loadedFrom) ?? '' });
+    const source = this.unitFileOnDisk(name) ?? this.unitFileOnDisk(templateOf(name) ?? '');
+    return source === null ? undefined : this.loadUnit(name, source);
+  }
+
+  collectIfUnreferenced(name: string): void {
+    const u = this.units.get(name);
+    if (u === undefined || u.state !== 'inactive') return;
+    const inspector = this.inspector();
+    if (!inspector.changedOnDisk(u) || inspector.isReferenced(u)) return;
+    this.units.delete(name);
+    const source = this.unitFileOnDisk(name) ?? this.unitFileOnDisk(templateOf(name) ?? '');
+    if (source !== null) this.loadUnit(name, source, u);
+  }
+
+  private unitFileOnDisk(name: string): UnitFileFragment | null {
+    if (name === '' || name.includes('/')) return null;
+    for (const dir of UNIT_SEARCH_PATH) {
+      const path = `${dir}/${fullUnitName(name)}`;
+      if (!UNIT_FILE_NAME.test(path) || this.masksUnit(path)) continue;
+      const content = this.vfs.readFile(path);
+      if (content !== null) return { path, content };
+    }
+    return null;
   }
 
   private instancesToLoad(): string[] {
@@ -1782,11 +1896,20 @@ export class LinuxServiceManager {
     return [...new Set([...running, ...enabled])];
   }
 
-  private loadUnit(name: string, src: { readonly path: string; readonly content: string }): LinuxService {
-    const assignments = this.unitFragments(name, src.path)
+  private loadUnit(name: string, src: UnitFileFragment, previous = this.units.get(name)): LinuxService {
+    const loaded = this.readUnit(name, src, previous);
+    const unit = previous?.reloadedAs(loaded) ?? loaded;
+    this.units.set(name, unit);
+    this.reportSettings(unit);
+    if (this.runs === null || this.isModelled(name) || this.listenerSpecFor(name) !== undefined) this.seedUnitBinaries([unit]);
+    return unit;
+  }
+
+  private readUnit(name: string, src: UnitFileFragment, previous: LinuxService | undefined): LinuxService {
+    const fragments = this.unitFragments(name, src.path);
+    const assignments = fragments
       .flatMap(({ path, content }): SettingSource[] => assignmentsOf(content).map((assignment) => ({ ...assignment, path })));
     const parsed = parseUnitAssignments(assignments);
-    const previous = this.units.get(name);
     const expanded = (text: string | undefined): string | undefined => (text === undefined ? undefined : expandSpecifiers(text, fullUnitName(name), this.specifierHost()) ?? undefined);
     const expandedAll = (names: readonly string[] | undefined): string[] => (names ?? []).flatMap((entry) => expanded(entry) ?? []);
     const shape = { type: parsed.type ?? 'simple', restart: parsed.restart ?? 'no', remainAfterExit: parsed.remainAfterExit ?? false };
@@ -1825,6 +1948,8 @@ export class LinuxServiceManager {
       persistent: parsed.persistent,
       activates: parsed.activates,
       loadSettings: () => serviceSettings(assignments, fullUnitName(name), shape, this.specifierHost()),
+      fragments,
+      slice: assignments.filter(({ key }) => key === 'Slice').at(-1)?.value,
       ownsAccount: parsed.user !== undefined,
       runState: previous?.runState,
       loadedFrom: src.path,
@@ -1841,9 +1966,12 @@ export class LinuxServiceManager {
     unit.autoRestartPending = previous?.autoRestartPending;
     unit.failedReason = previous?.failedReason;
     unit.restartEpochs = previous?.restartEpochs;
-    this.units.set(name, unit);
-    this.reportSettings(unit);
-    if (this.runs === null || this.isModelled(name) || this.listenerSpecFor(name) !== undefined) this.seedUnitBinaries([unit]);
+    unit.nRestarts = previous?.nRestarts ?? 0;
+    unit.controlPid = previous?.controlPid;
+    unit.finishedCommands = previous?.finishedCommands;
+    unit.mainStartUsec = previous?.mainStartUsec;
+    unit.mainExitUsec = previous?.mainExitUsec;
+    unit.startLimitHit = previous?.startLimitHit;
     return unit;
   }
 
@@ -1875,7 +2003,7 @@ export class LinuxServiceManager {
     return files.length === 0 ? null : { masked: false, files };
   }
 
-  private unitFragments(name: string, loadedFrom: string): Array<{ path: string; content: string }> {
+  private unitFragments(name: string, loadedFrom: string): UnitFileFragment[] {
     const fragment = this.vfs.readFile(loadedFrom);
     const directories = [name, templateOf(name)].flatMap((unit) => (unit === null ? [] : UNIT_SEARCH_PATH.map((dir) => `${dir}/${fullUnitName(unit)}.d`)));
     return [
@@ -1982,6 +2110,7 @@ export class LinuxServiceManager {
       environ: serviceEnviron(u.name),
     });
     u.mainPid = proc.pid;
+    u.mainStartUsec = this.nowUsec();
     if (u.type === 'oneshot') return this.completeOneshot(u, prev);
     u.state = 'active';
     this.writeRuntimeArtifacts(u);
@@ -1989,7 +2118,7 @@ export class LinuxServiceManager {
     // §F5.9 — le service démarre, puis le noyau constate qu'il dépasse son
     // plafond mémoire et le tue. L'ordre compte : sur un vrai système le
     // processus EXISTE avant d'être tué, ce n'est pas un démarrage refusé.
-    this.oomKillIfOverMemoryMax(u, profile.rss);
+    this.oomKillIfOverMemoryMax(u);
     return { ok: true };
   }
 
@@ -2009,39 +2138,30 @@ export class LinuxServiceManager {
     return { ok: true };
   }
 
-  /**
-   * `MemoryMax=` dépassé ⇒ le OOM killer emporte le processus
-   * (docs/PRD-Pannes.md §F5.9).
-   *
-   * Le PRD borne lui-même le modèle : « pas de comptabilité mémoire
-   * réelle ». Ce qui est comparé est donc le RSS que le service déclare
-   * déjà — celui que `systemctl status` affiche et que `ps` montre — au
-   * plafond qu'un opérateur a posé avec `systemctl set-property`. Aucune
-   * allocation n'est simulée : on abaisse le plafond sous la taille connue
-   * du démon, et la panne se produit.
-   *
-   * Le résultat systemd est `oom-kill`, pas `exit-code` : c'est un
-   * mot-clé distinct parce que la cause est distincte, et c'est lui qui
-   * dit à l'opérateur de regarder la mémoire plutôt que la configuration.
-   */
-  private oomKillIfOverMemoryMax(u: LinuxService, rssKib: number): void {
-    // Lu sur le champ, pas via un accesseur optionnel : `u.getProperty?.()`
-    // n'existait pas et l'appel se réduisait silencieusement à `undefined`,
-    // donc le contrôle ne s'exécutait jamais.
-    const max = parseMemoryMax(u.memoryMax);
-    if (max === null || rssKib <= max) return;
-    const pid = u.mainPid;
-    if (pid === undefined) return;
-    // Le noyau tue par SIGKILL — le processus n'a aucun mot à dire, et
-    // c'est pour ça qu'il ne range rien derrière lui (§F5.2).
+  private oomKillIfOverMemoryMax(u: LinuxService): void {
+    const victim = u.mainPid === undefined ? undefined : this.processMgr.get(u.mainPid);
+    const inspector = this.inspector();
+    if (victim === undefined || victim.rss * 1024 <= inspector.resourcesOf(u).effectiveMemoryMax) return;
+    const { pid, comm, vsize, rss, uid } = victim;
+    this.machine.kernelError(
+      `Memory cgroup out of memory: Killed process ${pid} (${comm}) total-vm:${vsize}kB, anon-rss:${rss}kB, file-rss:0kB, shmem-rss:0kB, UID:${uid} pgtables:64kB oom_score_adj:0`);
+    this.journalUnitMessage(u.name, 'A process of this unit has been killed by the OOM killer.', 'notice');
+    if (this.runs?.has(u.name) === true) {
+      if (inspector.settingsOf(u).text('OOMPolicy', 'stop') !== 'continue') this.runs.outOfMemory(u.name);
+      this.processMgr.kill(pid, 'SIGKILL');
+      return;
+    }
+    this.killedForMemory = pid;
     this.processMgr.kill(pid, 'SIGKILL');
-    this.noteMainExited(u.name, {
-      signal: 'SIGKILL',
-      diagnostic: `Out of memory: Killed process ${pid} (${u.name}) `
-        + `total-vm:${rssKib * 3}kB, anon-rss:${rssKib}kB, file-rss:0kB, `
-        + 'shmem-rss:0kB, UID:0 pgtables:64kB oom_score_adj:0',
-    });
+    if (u.mainPid !== pid) return;
+    this.noteMainExited(u.name, { signal: 'SIGKILL' });
     this.markFailed(u.name, 'oom-kill');
+  }
+
+  private killedForMemory: number | undefined;
+
+  wasKilledForMemory(pid: number): boolean {
+    return this.killedForMemory === pid;
   }
 
   /**
@@ -2116,7 +2236,7 @@ export class LinuxServiceManager {
     const out: Array<{ name: string; path: string; content: string }> = [];
     for (const entry of entries) {
       if (entry.name === '.' || entry.name === '..') continue;
-      if (!/\.(service|target|socket|timer)$/.test(entry.name)) continue;
+      if (!UNIT_FILE_NAME.test(entry.name)) continue;
       const path = `${dir}/${entry.name}`;
       if (this.masksUnit(path)) continue;
       const content = this.vfs.readFile(path);
@@ -2254,19 +2374,6 @@ export class LinuxServiceManager {
 }
 
 // ─── Unit file rendering and parsing ──────────────────────────────────
-
-/**
- * `MemoryMax=` en kibioctets. `infinity` (le défaut systemd) et une valeur
- * absente rendent null : aucun plafond, donc rien à faire respecter.
- */
-export function parseMemoryMax(value: string | undefined): number | null {
-  if (!value || value === 'infinity') return null;
-  const m = value.trim().match(/^(\d+)([KMG]?)$/);
-  if (!m) return null;
-  const n = Number(m[1]);
-  const mult = m[2] === 'G' ? 1024 * 1024 : m[2] === 'M' ? 1024 : 1;
-  return n * mult;
-}
 
 /**
  * The executable an `ExecStart=` line runs — its first word, with

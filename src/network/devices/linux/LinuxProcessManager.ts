@@ -132,6 +132,10 @@ export const INIT_PID = 1;
 /** PID 2 — kthreadd. Special-cased like init: cannot be killed. */
 export const KTHREADD_PID = 2;
 
+export function isKernelThread({ pid, ppid }: { readonly pid: number; readonly ppid: number }): boolean {
+  return pid === KTHREADD_PID || ppid === KTHREADD_PID;
+}
+
 const INIT_ENVIRON: Readonly<Record<string, string>> = { HOME: '/', init: '/sbin/init', TERM: 'linux' };
 
 /** Ubuntu's kernel.pid_max — wraparound boundary for PID allocation. */

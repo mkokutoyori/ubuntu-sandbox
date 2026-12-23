@@ -1,4 +1,4 @@
-import type { ServiceResult } from './ServiceRun';
+import { isServiceResult, type ServiceResult } from './ServiceRun';
 import type { ExitStatusSet, ServiceSettings } from './ServiceSettings';
 
 const DEFAULT_START_LIMIT_BURST = 5;
@@ -52,4 +52,8 @@ export function startLimitReached(unit: RateLimited, now: number): boolean {
   if (epochs.length >= burst && intervalMs > 0) return true;
   epochs.push(now);
   return false;
+}
+
+export function startLimitResult({ failedReason = '' }: { readonly failedReason?: string }): ServiceResult {
+  return isServiceResult(failedReason) ? failedReason : 'start-limit-hit';
 }

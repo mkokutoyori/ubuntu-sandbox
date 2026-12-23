@@ -2,9 +2,7 @@
  * LinuxService — Linux-flavoured {@link OSService}.
  *
  * Adds systemd-specific behaviour on top of the cross-OS base:
- *   - `props` is mandatory-shaped (no undefined access)
  *   - `wantsAutoRestart` honours the Linux subset of restart policies
- *   - DEFAULT_SHOW_KEYS for `systemctl show <unit>` formatting
  *   - structurally compatible with the legacy ServiceUnit interface
  *
  * State transitions stay in {@link LinuxServiceManager} (aggregate
@@ -13,7 +11,7 @@
 
 import { OSService } from '../../os/OSService';
 import type {
-  ServiceUnit, ServiceType, ServiceState, EnabledState, RestartPolicy,
+  ServiceUnit, ServiceType, ServiceState, EnabledState, RestartPolicy, UnitFileFragment,
 } from '../LinuxServiceManager';
 import type { ServiceSettings } from '../systemd/ServiceSettings';
 import type { RunState } from '../systemd/ServiceRun';
@@ -34,6 +32,8 @@ export interface FinishedCommand {
   readonly key: string;
   readonly argv: string;
   readonly pid: number;
+  readonly startUsec?: number;
+  readonly exitUsec?: number;
   readonly code?: number;
   readonly signal?: string;
 }
@@ -72,6 +72,10 @@ export class LinuxService extends OSService implements ServiceUnit {
   portOverride?: { port: number; source: 'cli' | 'env' | 'config-reload'; cliArg?: string };
   timestamps: UnitTimestamps;
   documentation: string[];
+  mainStartUsec?: number;
+  mainExitUsec?: number;
+  readonly fragments: readonly UnitFileFragment[];
+  readonly slice?: string;
   readonly loadSettings?: () => ServiceSettings;
   private loadedSettings?: ServiceSettings;
 
@@ -97,11 +101,12 @@ export class LinuxService extends OSService implements ServiceUnit {
       loadedFrom: init.loadedFrom,
       state: init.state as ServiceState,
       enabled: init.enabled as EnabledState,
-      props: init.props,
     });
     if (init.mainPid !== undefined) this.mainPid = init.mainPid;
     this.timestamps = { ...init.timestamps };
     this.loadSettings = init.loadSettings;
+    this.fragments = init.fragments ?? [];
+    this.slice = init.slice;
     this.runState = init.runState;
     this.ownsAccount = init.ownsAccount;
     this.documentation = [...(init.documentation ?? [])];
@@ -126,6 +131,12 @@ export class LinuxService extends OSService implements ServiceUnit {
     this.activates = init.activates;
   }
 
+  reloadedAs(loaded: LinuxService): this {
+    Object.assign(this, loaded);
+    this.loadedSettings = undefined;
+    return this;
+  }
+
   get settings(): ServiceSettings | undefined {
     this.loadedSettings ??= this.loadSettings?.();
     return this.loadedSettings;
@@ -145,21 +156,6 @@ export class LinuxService extends OSService implements ServiceUnit {
 
   /** Linux supervisor only resurrects these three restart policies. */
   wantsAutoRestart(): boolean { return AUTO_RESTART.has(this.restart); }
-
-  /** A reasonable default property set for `systemctl show <unit>`. */
-  static readonly DEFAULT_SHOW_KEYS = [
-    'Id', 'Description', 'LoadState', 'ActiveState', 'SubState',
-    'UnitFileState', 'MainPID', 'Type', 'User', 'ExecStart', 'Restart',
-    'FragmentPath',
-  ];
-
-  /**
-   * Persist a runtime resource-control override (systemctl set-property).
-   * Mirrors well-known keys into typed fields via the base implementation.
-   */
-  override setProperty(key: string, value: string): void {
-    super.setProperty(key, value);
-  }
 
   /** Plain ServiceUnit-shaped snapshot for telemetry / UI projections. */
   snapshot(): ServiceUnit {

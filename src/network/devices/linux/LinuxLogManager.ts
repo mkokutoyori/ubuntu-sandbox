@@ -25,6 +25,7 @@ import { decodeSealingKey, encodeSealingKey } from './journal/seal/SealingKeyFil
 import type { SealKey } from './journal/seal/SealChain';
 import type { JournalFile } from './journal/JournalFileSet';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { controlGroupOfUnit } from './systemd/ControlGroups';
 import { systemdBootBanner } from './systemd/SystemdVersion';
 import { BTMP_PATH, WTMP_PATH } from './network/UtmpSync';
 import { LASTLOG_FILE } from './login/LastlogTool';
@@ -683,7 +684,7 @@ export class LinuxLogManager {
     const service = unit.replace(/\.service$/, '');
     let cgroup: string | null = null;
     if (pid === 1) cgroup = '/init.scope';
-    else if (service !== '') cgroup = `/system.slice/${service}.service`;
+    else if (service !== '') cgroup = controlGroupOfUnit(service);
     return { uid: 0, gid: 0, comm: tag.slice(0, 15), exe: null, cmdline: null, capeff: null, label: null, auditId: null, loginUid: null, cgroup, invocationId: null };
   }
 

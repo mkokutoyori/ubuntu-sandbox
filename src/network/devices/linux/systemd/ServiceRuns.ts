@@ -2,7 +2,7 @@ import type { ProcessEnd } from '../process/SteppedProcess';
 import type { OperationResult } from '../LinuxServiceManager';
 import type { FinishedCommand, LinuxService } from '../service/LinuxService';
 import type { ServiceState } from '../../os/OSService';
-import { DEFAULT_RESTART_SEC, restartsAfter, startLimitReached } from './RestartPolicy';
+import { DEFAULT_RESTART_SEC, restartsAfter, startLimitReached, startLimitResult } from './RestartPolicy';
 import { ServiceRun, type RunState, type ServiceResult } from './ServiceRun';
 import type { ServiceSettings } from './ServiceSettings';
 import type { UnitPrograms } from './UnitPrograms';
@@ -60,27 +60,33 @@ export class ServiceRuns {
   private readonly waiting = new Set<string>();
 
   start(unit: LinuxService): OperationResult & { result?: ServiceResult } {
+    unit.nRestarts = this.restarts.get(unit.name)?.count ?? 0;
     if (startLimitReached(unit, this.ledger.now())) {
       this.ledger.journal(unit, 'Start request repeated too quickly.', 'warning');
-      this.ledger.journal(unit, "Failed with result 'start-limit-hit'.", 'warning');
+      const result = startLimitResult(unit);
+      this.ledger.journal(unit, `Failed with result '${result}'.`, 'warning');
       this.ledger.enter(unit, 'failed');
-      this.ledger.settled(unit, false, 'start-limit-hit');
-      return { ok: false, result: 'start-limit-hit' };
+      this.ledger.settled(unit, false, result);
+      return { ok: false, result };
     }
     const settings = unit.settings;
     if (settings === undefined) return { ok: false };
+    unit.failedReason = undefined;
     unit.finishedCommands = [];
     unit.lastExit = undefined;
+    unit.mainStartUsec = undefined;
+    unit.mainExitUsec = undefined;
     let result: ServiceResult = 'success';
     let startFailed = false;
     const service: LiveService = {
       settings, stopRequested: false,
       run: new ServiceRun({ type: unit.type, remainAfterExit: unit.remainAfterExit, settings }, {
         spawn: (command, key, main, variables, ended) => {
+          const startUsec = this.nowUsec();
           const process = this.programs.spawn(
             { id: `${unit.name}.service`, user: unit.user, group: unit.group, ownsAccount: unit.ownsAccount === true },
             settings, command, main ? null : unit.mainPid ?? null, variables, (end) => {
-              if (typeof process !== 'string') this.commandFinished(unit, { key, argv: command.argv.join(' '), pid: process.pid, ...exitOf(end) });
+              if (typeof process !== 'string') this.commandFinished(unit, { key, argv: command.argv.join(' '), pid: process.pid, startUsec, exitUsec: this.nowUsec(), ...exitOf(end) });
               if (!main) unit.controlPid = undefined;
               ended(end);
             });
@@ -92,7 +98,10 @@ export class ServiceRuns {
         whenGone: (pid, gone) => this.programs.whenGone(pid, gone),
         after: (seconds, run) => this.timers.after(seconds, run),
         log: (message, priority) => this.ledger.journal(unit, message, priority),
-        mainStarted: (pid) => { unit.mainPid = pid; },
+        mainStarted: (pid) => {
+          unit.mainPid = pid;
+          unit.mainStartUsec = this.nowUsec();
+        },
         mainEnded: (end) => this.mainEnded(unit, end),
         entered: (state) => {
           unit.runState = state;
@@ -137,8 +146,16 @@ export class ServiceRuns {
     if (this.live.delete(name)) this.programs.signalGroup(name, 'SIGKILL');
   }
 
+  outOfMemory(name: string): void {
+    this.live.get(name)?.run.outOfMemory();
+  }
+
   members(name: string): readonly number[] {
     return this.programs.members(name);
+  }
+
+  private nowUsec(): number {
+    return Math.floor(this.ledger.now() * 1000);
   }
 
   private commandFinished(unit: LinuxService, finished: FinishedCommand): void {
@@ -147,6 +164,7 @@ export class ServiceRuns {
 
   private mainEnded(unit: LinuxService, end: ProcessEnd): void {
     unit.lastExit = { pid: unit.mainPid, ...exitOf(end) };
+    unit.mainExitUsec = this.nowUsec();
     unit.mainPid = undefined;
   }
 

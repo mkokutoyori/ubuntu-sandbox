@@ -43,7 +43,7 @@ export class LinuxServiceSupervisor {
 
     this.services.noteMainExited(unit.name, { code: exit.code, signal: exit.signal });
 
-    const result = resultOf(exit, unit.settings?.successStatus);
+    const result = this.services.wasKilledForMemory(pid) ? 'oom-kill' : resultOf(exit, unit.settings?.successStatus);
     if (!restartsAfter(unit, result)) {
       if (result === 'success') {
         this.services.deactivateAfterExit(unit.name);
@@ -54,7 +54,7 @@ export class LinuxServiceSupervisor {
     }
 
     if (startLimitReached(unit, simulationNowMs())) {
-      this.services.hitStartLimit(unit.name);
+      this.services.hitStartLimit(unit.name, result);
       return;
     }
 

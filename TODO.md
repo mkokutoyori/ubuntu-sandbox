@@ -1044,13 +1044,12 @@ Brulerie (`linux-server`) :
 - **`syslog.socket` et `Alias=`** : jammy active rsyslog par `syslog.socket` (unite du paquet systemd) a travers l'alias
   `/etc/systemd/system/syslog.service -> /lib/systemd/system/rsyslog.service`, d'ou `TriggeredBy: ● syslog.socket` ; le simulateur n'a ni
   la socket, ni les alias de `[Install]`, et `UNIT_ALIASES` (`LinuxProcessCommands.ts`) ecrit en dur les alias que les unites declarent.
-- **`Tasks: N (limit: M)`** : la limite est `DefaultTasksMax=15%` de `min(pid_max, threads-max)` ; `Tasks: 1`, `Memory:` et `CPU:` sont
-  derives du PID, pas mesures.
+- **Plafonds autres que `MemoryMax=`** : `TasksMax=`, `CPUQuota=`, `CPUWeight=`, `IO*=` et les `IPAddress*=` sont acceptes, ecrits en
+  drop-in et relus par `show`/`status` comme sur la vraie machine, mais rien ne les applique : le simulateur n'a ni ordonnanceur ni
+  controleur de cgroup. La memoire des unites est la somme des RSS de leurs processus, le temps CPU celui que le simulateur leur compte.
 - **`WantedBy=`** : `enable` lie toujours dans `multi-user.target.wants`, les timers compris (`timers.target.wants` sur une vraie machine).
 - **SysV** : sur jammy, `systemctl enable` d'une unite qui a un script `/etc/init.d` ecrit d'abord `Synchronizing state of X.service with
   SysV service script with /lib/systemd/systemd-sysv-install.` et `Executing: ...` ; ni les scripts ni ces lignes n'existent.
-- **`systemctl status` sans unite** : `● localhost` est ecrit en dur, `Since:` en format JavaScript, sans l'arbre des cgroups de
-  `show_system_status`.
 - **Deux versions de systemd sur une machine** : `journalctl`, `loginctl`, `hostnamectl` et `systemd-id128` annoncent systemd 255
   (`JOURNALCTL_VERSION` et `SYSTEMD_FEATURES` de `JournalctlTool.ts`, dont ils sont portes) et le journal porte `_RUNTIME_SCOPE` (ajoute en
   252), quand `systemctl`, `networkctl`, `resolvectl`, dpkg et la banniere d'amorcage annoncent la version du paquet systemd installe

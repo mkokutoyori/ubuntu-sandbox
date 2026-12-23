@@ -1,15 +1,12 @@
 import type { LinuxCommandContext } from '../commands/LinuxCommandContext';
 import type { LinuxCommandExecutor } from '../LinuxCommandExecutor';
+import { systemdArchitecture } from '../systemd/SystemdArchitecture';
 import { kernelHostname } from '../KernelHostname';
 import { Hostnamed, type HostnamedFacts, type HostnamedPlatform, type WriteOutcome } from './Hostnamed';
 import type { HostnamectlHost } from './HostnamectlTool';
 
 const VM_TECHNOLOGIES = ['kvm', 'qemu', 'vmware', 'microsoft', 'oracle', 'xen', 'bochs', 'uml', 'parallels', 'bhyve', 'qnx', 'acrn', 'powervm', 'apple', 'sre', 'google', 'vm-other'];
 const CONTAINER_TECHNOLOGIES = ['openvz', 'lxc', 'lxc-libvirt', 'systemd-nspawn', 'docker', 'podman', 'rkt', 'wsl', 'proot', 'pouch', 'container-other'];
-
-const SYSTEMD_ARCHITECTURE: Readonly<Record<string, string>> = {
-  x86_64: 'x86-64', i386: 'x86', i486: 'x86', i586: 'x86', i686: 'x86', aarch64: 'arm64', armv7l: 'arm', armv6l: 'arm', ppc64le: 'ppc64-le', ppc64: 'ppc64', s390x: 's390x', riscv64: 'riscv64',
-};
 
 const daemons = new WeakMap<LinuxCommandExecutor, Hostnamed>();
 
@@ -68,7 +65,7 @@ export function linuxHostnamectlHost(ctx: LinuxCommandContext): HostnamectlHost 
     machineId: identity.machineId,
     bootId: identity.bootId,
     virtualization: identity.virtualization === 'none' ? '' : identity.virtualization,
-    architecture: SYSTEMD_ARCHITECTURE[identity.kernel.machine] ?? identity.kernel.machine,
+    architecture: systemdArchitecture(identity.kernel.machine),
     kernel: { name: identity.kernel.sysname, release: identity.kernel.release, version: identity.kernel.version },
     connectFailure: () => 'Failed to connect to bus: Host is down',
   };

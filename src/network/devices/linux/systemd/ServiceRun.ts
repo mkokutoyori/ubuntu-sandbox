@@ -76,6 +76,10 @@ export class ServiceRun {
     return this.state === 'dead' || this.state === 'failed';
   }
 
+  outOfMemory(): void {
+    if (this.result === 'success') this.result = 'oom-kill';
+  }
+
   get startIsSettled(): boolean {
     return !this.startPending;
   }
