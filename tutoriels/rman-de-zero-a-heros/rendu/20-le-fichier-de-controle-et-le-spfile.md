@@ -31,8 +31,8 @@ REDO LOG                                16            3
 DATAFILE                               100            8
 RMAN CONFIGURATION                      50            6
 ARCHIVED LOG                           280           44
-BACKUP SET                            1700          181
-BACKUP PIECE                          2090          191
+BACKUP SET                            1700          183
+BACKUP PIECE                          2090          193
 
 6 rows selected.
 ```
@@ -120,6 +120,92 @@ Database opened.
 
 ::: remember
 Il reste **un** fichier de contrôle ? On ne restaure rien. On arrête la base, on copie le survivant à la place du disparu, on redémarre. Aucune perte, aucun `RESETLOGS`.
+:::
+
+### Le mauvais jumeau
+
+Bernard veut se faire pardonner. « La prochaine fois, je serai prêt ! » Et il met une copie du jumeau de côté, dans un coin, au cas où :
+
+```console
+oracle@srv-ora:~$ cp /u01/app/oracle/oradata/ORCL/control02.ctl /tmp/control02_au_cas_ou.ctl
+oracle@srv-ora:~$ ls -l /tmp/control02_au_cas_ou.ctl
+-rw-r----- 1 oracle oinstall 15941632 Jan 18 13:35 /tmp/control02_au_cas_ou.ctl
+```
+
+L'intention est bonne. Mais la base, elle, continue de vivre. Un changement de journal, puis un arrêt :
+
+```sqlplus
+SQL> ALTER SYSTEM SWITCH LOGFILE;
+
+System altered.
+
+SQL> SHUTDOWN IMMEDIATE
+Database closed.
+Database dismounted.
+ORACLE instance shut down.
+```
+
+Bernard profite de l'arrêt pour « réparer » `control02.ctl` avec sa copie toute neuve. Enfin, toute neuve… elle a déjà un peu vieilli.
+
+```console
+oracle@srv-ora:~$ cp /tmp/control02_au_cas_ou.ctl /u01/app/oracle/oradata/ORCL/control02.ctl
+oracle@srv-ora:~$ ls /u01/app/oracle/oradata/ORCL/*.ctl
+/u01/app/oracle/oradata/ORCL/control01.ctl
+/u01/app/oracle/oradata/ORCL/control02.ctl
+```
+
+```sqlplus
+SQL> STARTUP
+ORACLE instance started.
+
+Total System Global Area  536868920 bytes
+Fixed Size                  8898616 bytes
+Variable Size             205520896 bytes
+Database Buffers          314572800 bytes
+Redo Buffers                7876608 bytes
+ORA-00214: control file '/u01/app/oracle/oradata/ORCL/control01.ctl' version
+395 inconsistent with file '/u01/app/oracle/oradata/ORCL/control02.ctl' version
+393
+```
+
+Les deux fichiers sont là, lisibles, et pourtant la base refuse de se monter. Chaque fichier de contrôle porte un **numéro de version**, qui augmente à chaque écriture. Oracle les compare au montage : s'ils diffèrent, les jumeaux n'en sont plus, et il ne sait pas à qui faire confiance. Regardez la phrase : le fichier nommé **en premier** est toujours le plus récent.
+
+::: question
+Donc c'est lui qu'il faut garder ?
+:::
+
+Oui. On copie le plus récent par-dessus le plus vieux, jamais l'inverse :
+
+```console
+oracle@srv-ora:~$ cp /u01/app/oracle/oradata/ORCL/control01.ctl /u01/app/oracle/oradata/ORCL/control02.ctl
+oracle@srv-ora:~$ rm /tmp/control02_au_cas_ou.ctl
+oracle@srv-ora:~$ ls /u01/app/oracle/oradata/ORCL/*.ctl
+/u01/app/oracle/oradata/ORCL/control01.ctl
+/u01/app/oracle/oradata/ORCL/control02.ctl
+```
+
+L'instance était restée démarrée. Il suffit de reprendre l'escalier là où elle s'était arrêtée :
+
+```sqlplus
+SQL> ALTER DATABASE MOUNT;
+
+Database altered.
+
+SQL> ALTER DATABASE OPEN;
+
+Database altered.
+
+SQL> SELECT controlfile_sequence# FROM v$database;
+
+CONTROLFILE_SEQUENCE#
+---------------------
+                  398
+```
+
+La colonne `CONTROLFILE_SEQUENCE#` de `V$DATABASE` donne ce fameux numéro de version.
+
+::: warning
+La copie d'un fichier de contrôle faite avec `cp` se périme en quelques minutes. Pour en garder une, on passe par RMAN, dont c'est le métier.
 :::
 
 ### Séparer les jumeaux
@@ -247,7 +333,7 @@ AUTOBACKUP search with format "%F" not attempted because DBID was not set
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of restore command at 01/18/2027 14:15:05
+RMAN-03002: failure of restore command at 01/18/2027 14:15:06
 RMAN-06172: no AUTOBACKUP found or specified handle is not a valid copy or piece
 ```
 
@@ -264,13 +350,14 @@ Le DBID, vous l'aviez noté au chapitre 5, en dehors du serveur, n'est-ce pas ? 
 
 ```console
 oracle@srv-ora:~$ ls /sauvegardes/c-*-20270118-*
-/sauvegardes/c-1603570525-20270118-00  /sauvegardes/c-1603570525-20270118-07
-/sauvegardes/c-1603570525-20270118-01  /sauvegardes/c-1603570525-20270118-08
-/sauvegardes/c-1603570525-20270118-02  /sauvegardes/c-1603570525-20270118-09
-/sauvegardes/c-1603570525-20270118-03  /sauvegardes/c-1603570525-20270118-0a
-/sauvegardes/c-1603570525-20270118-04  /sauvegardes/c-1603570525-20270118-0b
-/sauvegardes/c-1603570525-20270118-05  /sauvegardes/c-1603570525-20270118-0c
-/sauvegardes/c-1603570525-20270118-06  /sauvegardes/c-1603570525-20270118-0d
+/sauvegardes/c-1603570525-20270118-00  /sauvegardes/c-1603570525-20270118-08
+/sauvegardes/c-1603570525-20270118-01  /sauvegardes/c-1603570525-20270118-09
+/sauvegardes/c-1603570525-20270118-02  /sauvegardes/c-1603570525-20270118-0a
+/sauvegardes/c-1603570525-20270118-03  /sauvegardes/c-1603570525-20270118-0b
+/sauvegardes/c-1603570525-20270118-04  /sauvegardes/c-1603570525-20270118-0c
+/sauvegardes/c-1603570525-20270118-05  /sauvegardes/c-1603570525-20270118-0d
+/sauvegardes/c-1603570525-20270118-06  /sauvegardes/c-1603570525-20270118-0e
+/sauvegardes/c-1603570525-20270118-07  /sauvegardes/c-1603570525-20270118-0f
 ```
 
 `c-`, puis le DBID, puis la date, puis un numéro qui augmente à chaque sauvegarde automatique du jour. C'était tout l'intérêt de `%F`. On donne les deux informations à RMAN (chez vous, tapez le DBID que **vous** lisez), et cette fois :
@@ -298,8 +385,8 @@ recovery area destination: /u01/app/oracle/fast_recovery_area
 database name (or database unique name) used for search: ORCL
 channel ORA_DISK_1: no AUTOBACKUPS found in the recovery area
 channel ORA_DISK_1: looking for AUTOBACKUP on day: 20270118
-channel ORA_DISK_1: AUTOBACKUP found: /sauvegardes/c-1603570525-20270118-0d
-channel ORA_DISK_1: restoring control file from AUTOBACKUP /sauvegardes/c-1603570525-20270118-0d
+channel ORA_DISK_1: AUTOBACKUP found: /sauvegardes/c-1603570525-20270118-0f
+channel ORA_DISK_1: restoring control file from AUTOBACKUP /sauvegardes/c-1603570525-20270118-0f
 channel ORA_DISK_1: control file restore from AUTOBACKUP complete
 output file name=/u01/app/oracle/oradata/ORCL/control01.ctl
 output file name=/u02/oradata/ORCL/control02.ctl
@@ -353,8 +440,8 @@ allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 allocated channel: ORA_DISK_2
 channel ORA_DISK_2: SID=101 device type=DISK
-Crosschecked 48 objects
-Crosschecked 48 objects
+Crosschecked 49 objects
+Crosschecked 49 objects
 Finished implicit crosscheck backup at 18-JAN-27
 
 Starting implicit crosscheck copy at 18-JAN-27
@@ -373,8 +460,8 @@ datafile 6 not processed because file is read-only
 
 starting media recovery
 
-archived log for thread 1 with sequence 3 is already on disk as file /u01/app/oracle/oradata/ORCL/redo03.log
-archived log file name=/u01/app/oracle/oradata/ORCL/redo03.log thread=1 sequence=3
+archived log for thread 1 with sequence 4 is already on disk as file /u01/app/oracle/oradata/ORCL/redo01.log
+archived log file name=/u01/app/oracle/oradata/ORCL/redo01.log thread=1 sequence=4
 media recovery complete, elapsed time: 00:00:01
 Finished recover at 18-JAN-27
 ```
@@ -439,7 +526,7 @@ channel ORA_DISK_1: starting archived log backup set
 [... 59 lignes omises ...]
 
 Starting Control File and SPFILE Autobackup at 18-JAN-27
-piece handle=/sauvegardes/c-1603570525-20270118-0e comment=NONE
+piece handle=/sauvegardes/c-1603570525-20270118-11 comment=NONE
 Finished Control File and SPFILE Autobackup at 18-JAN-27
 ```
 
@@ -535,8 +622,8 @@ allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 
 channel ORA_DISK_1: looking for AUTOBACKUP on day: 20270118
-channel ORA_DISK_1: AUTOBACKUP found: /sauvegardes/c-1603570525-20270118-0e
-channel ORA_DISK_1: restoring spfile from AUTOBACKUP /sauvegardes/c-1603570525-20270118-0e
+channel ORA_DISK_1: AUTOBACKUP found: /sauvegardes/c-1603570525-20270118-11
+channel ORA_DISK_1: restoring spfile from AUTOBACKUP /sauvegardes/c-1603570525-20270118-11
 channel ORA_DISK_1: SPFILE restore from AUTOBACKUP complete
 Finished restore at 18-JAN-27
 
@@ -569,9 +656,9 @@ SQL> SELECT recid, completion_time, db_unique_name
 
      RECID COMPLETIO DB_UNIQUE_NAME
 ---------- --------- ------------------------------
-        24 18-JAN-27 ORCL
-        23 18-JAN-27 ORCL
-        22 18-JAN-27 ORCL
+        27 18-JAN-27 ORCL
+        26 18-JAN-27 ORCL
+        25 18-JAN-27 ORCL
 ```
 
 `V$BACKUP_SPFILE` donne la liste des sauvegardes du SPFILE, une par sauvegarde automatique. Pas de `RESETLOGS` cette fois : le SPFILE ne contient aucune donnée, seulement des réglages.
@@ -661,11 +748,11 @@ ORACLE instance shut down.
 
 ```console
 oracle@srv-ora:~$ ls /sauvegardes/c-*-20270118-* | tail -1
-/sauvegardes/c-1603570525-20270118-0e
+/sauvegardes/c-1603570525-20270118-11
 ```
 
 ::: info
-Le numéro de fin est en hexadécimal : après `09` vient `0a`, et après `0e` viendra `0f`. L'ordre alphabétique reste donc le bon.
+Le numéro de fin est en hexadécimal : après `09` vient `0a`, et après `0f` vient `10`. L'ordre alphabétique reste donc le bon.
 :::
 
 **Le SPFILE**, depuis le mannequin. On connaît le nom exact de la pièce, donc plus besoin de format ni de recherche ; le DBID, lui, reste demandé tant que l'instance est factice :
@@ -692,13 +779,13 @@ Variable Size                310378496 bytes
 Database Buffers             746586112 bytes
 Redo Buffers                   7876608 bytes
 
-RMAN> RESTORE SPFILE FROM '/sauvegardes/c-1603570525-20270118-0e';
+RMAN> RESTORE SPFILE FROM '/sauvegardes/c-1603570525-20270118-11';
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 
-channel ORA_DISK_1: restoring spfile from AUTOBACKUP /sauvegardes/c-1603570525-20270118-0e
+channel ORA_DISK_1: restoring spfile from AUTOBACKUP /sauvegardes/c-1603570525-20270118-11
 channel ORA_DISK_1: SPFILE restore from AUTOBACKUP complete
 Finished restore at 18-JAN-27
 
@@ -722,7 +809,7 @@ oracle@srv-ora:~$ rman target /
 
 connected to target database: ORCL (not mounted)
 
-RMAN> RESTORE CONTROLFILE FROM '/sauvegardes/c-1603570525-20270118-0e';
+RMAN> RESTORE CONTROLFILE FROM '/sauvegardes/c-1603570525-20270118-11';
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
@@ -745,8 +832,8 @@ allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 allocated channel: ORA_DISK_2
 channel ORA_DISK_2: SID=101 device type=DISK
-Crosschecked 50 objects
-Crosschecked 51 objects
+Crosschecked 52 objects
+Crosschecked 52 objects
 Finished implicit crosscheck backup at 18-JAN-27
 
 Starting implicit crosscheck copy at 18-JAN-27
@@ -809,7 +896,7 @@ allocated channel: ORA_DISK_2
 [... 64 lignes omises ...]
 
 Starting Control File and SPFILE Autobackup at 18-JAN-27
-piece handle=/sauvegardes/c-1603570525-20270118-0f comment=NONE
+piece handle=/sauvegardes/c-1603570525-20270118-13 comment=NONE
 Finished Control File and SPFILE Autobackup at 18-JAN-27
 ```
 
@@ -818,6 +905,7 @@ Fichiers de données, journaux, fichier de contrôle, SPFILE : vous savez mainte
 ::: summary
 - Le **fichier de contrôle** contient la carte de la base et la mémoire de RMAN. **`V$CONTROLFILE`** dit où il est, **`V$CONTROLFILE_RECORD_SECTION`** ce qu'il contient.
 - **Une copie perdue** : on arrête, on copie le survivant, on redémarre. Gardez les copies sur des **disques différents** (paramètre `control_files`).
+- **Deux copies d'âge différent** (`ORA-00214`) : on copie la plus récente, celle que le message nomme en premier, par-dessus l'autre.
 - **Toutes les copies perdues** (`ORA-00205`) : `STARTUP NOMOUNT`, **`SET DBID`**, **`RESTORE CONTROLFILE FROM AUTOBACKUP`**, `ALTER DATABASE MOUNT`, **`RECOVER DATABASE`**, **`ALTER DATABASE OPEN RESETLOGS`**. Rien n'est perdu si les journaux sont là.
 - Sans fichier de contrôle, RMAN a oublié ses réglages : on lui redonne le format avec **`SET CONTROLFILE AUTOBACKUP FORMAT`**, ou le nom de la pièce avec **`FROM '…'`**.
 - **`V$DATABASE.CONTROLFILE_TYPE`** vaut `BACKUP` tant que la base n'est pas rouverte avec `RESETLOGS`.

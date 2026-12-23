@@ -156,41 +156,37 @@ export class InstanceAdminExecutor {
     const trace = /^TRACE(?:\s+AS\s+'([^']+)'(\s+REUSE)?)?(?:\s+(NORESETLOGS|RESETLOGS))?$/i.exec(target);
     const binary = /^'([^']+)'(\s+REUSE)?$/i.exec(target);
     if (trace === null && binary === null) throw oracleFailure(ORACLE_ERRORS.ORA_00933);
-    const statement = `ALTER DATABASE BACKUP CONTROLFILE TO ${target}`;
-    this.instance.logAlertEvent(statement);
     if (trace !== null) {
       const path = trace[1] ?? `${ORACLE_CONFIG.DIAG_TRACE}/${sessionTraceFileName(this.sid, this.deps.serverPid?.() ?? 0)}`;
       if (trace[1] !== undefined && trace[2] === undefined && this.instance.readDeviceFile(path) !== null) {
-        throw this.signalledDuring(statement, oracleFailure(ORACLE_ERRORS.ORA_01277, path));
+        throw oracleFailure(ORACLE_ERRORS.ORA_01277, path);
       }
       const text = renderControlFileTrace((trace[3]?.toUpperCase() as ControlFileTraceForm | undefined) ?? null, this.instance, this.storage);
       const earlier = trace[1] === undefined ? this.instance.readDeviceFile(path) ?? '' : '';
       if (!this.instance.writeDeviceFile(path, earlier + text) && this.instance.hasDeviceFilesystem()) {
-        throw this.signalledDuring(statement, oracleFailure([
+        throw oracleFailure([
           oracleError(ORACLE_ERRORS.ORA_01278, path), oracleError(ORACLE_ERRORS.ORA_27300, 'open failed', errnoNumber('ENOENT')),
           oracleError(ORACLE_ERRORS.ORA_27301, strerror('ENOENT')), oracleError(ORACLE_ERRORS.ORA_27302, 'SlfFopen1'),
-        ].join('\n')));
+        ].join('\n'));
       }
       if (trace[1] === undefined) this.instance.logAlertEvent(`Backup controlfile written to trace file ${path}`);
     } else if (binary !== null) {
       const path = binary[1];
       if (binary[2] === undefined && this.instance.readDeviceFile(path) !== null) {
-        throw this.signalledDuring(statement, oracleFailure([oracleError(ORACLE_ERRORS.ORA_01580, path), ORACLE_ERRORS.ORA_27038, osAdditionalInformation(1)].join('\n')));
+        throw this.controlBackupFailure(oracleFailure([oracleError(ORACLE_ERRORS.ORA_01580, path), ORACLE_ERRORS.ORA_27038, osAdditionalInformation(1)].join('\n')));
       }
       const mounted = parseControlFileImage(this.instance.readDeviceFile(this.instance.getControlFilePaths()[0] ?? ''));
       const structure = controlFileStructureOf(this.instance.getParameter('db_name') ?? this.sid, this.instance.getDbId(), this.storage.listDatafiles());
       const image = { ...mergeControlFileImage(mounted, structure), ...this.instance.controlFileRecords() };
       if (!this.instance.writeDeviceFile(path, controlFileBody(0, image), ORACLE_CREATED_FILE_MODE) && this.instance.hasDeviceFilesystem()) {
-        throw this.signalledDuring(statement, oracleFailure([oracleError(ORACLE_ERRORS.ORA_01580, path), ORACLE_ERRORS.ORA_27040, ...missingFileOsLines(1)].join('\n')));
+        throw this.controlBackupFailure(oracleFailure([oracleError(ORACLE_ERRORS.ORA_01580, path), ORACLE_ERRORS.ORA_27040, ...missingFileOsLines(1)].join('\n')));
       }
     }
-    this.instance.logAlertEvent(`Completed: ${statement}`);
     return emptyResult('Database altered.');
   }
 
-  private signalledDuring(statement: string, failure: OracleError): OracleError {
-    if (failure.message.startsWith('ORA-01580')) this.instance.logAlertEvent(failure.message);
-    this.instance.logAlertEvent(`ORA-${oracleErrorCode(failure.message)} signalled during: ${statement}...`);
+  private controlBackupFailure(failure: OracleError): OracleError {
+    this.instance.logAlertEvent(failure.message);
     return failure;
   }
 

@@ -137,7 +137,7 @@ describe('archived logs are named and listed like Oracle Free', () => {
 
   it('refuses the startup with ORA-19905 when the format lacks %t, even in NOARCHIVELOG', async () => {
     const out = await sqlplus("alter system set log_archive_format='abc_%s_%r.dbf' scope=spfile;", ...RESTART);
-    expect(out).toContain('ORA-19905: LOG_ARCHIVE_FORMAT must contain sequence %s, thread %t, and resetlogs ID %r for files to be unique.');
+    expect(out).toContain('ORA-19905: LOG_ARCHIVE_FORMAT must contain sequence %s, thread %t, and\nresetlogs ID %r for files to be unique.');
     expect(out).not.toContain('ORACLE instance started.');
   });
 

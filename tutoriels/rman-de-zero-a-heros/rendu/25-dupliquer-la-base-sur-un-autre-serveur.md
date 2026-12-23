@@ -35,7 +35,7 @@ Commençons par faire connaissance avec `srv-secours`. Son horloge est restée a
 
 ```console
 root@srv-secours:~# date -s '+23 days'
-Tue Jan 19 12:51:36 UTC 2027
+Tue Jan 19 12:51:40 UTC 2027
 ```
 
 Une installation toute neuve d'Oracle nous attend sur cette machine, avec sa petite base livrée d'usine :
@@ -143,7 +143,7 @@ sql statement: alter system set  db_name =  ''ESSAI'' comment= ''Reset to origin
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of Duplicate Db command at 01/19/2027 12:51:37
+RMAN-03002: failure of Duplicate Db command at 01/19/2027 12:51:41
 RMAN-05501: aborting duplication of target database
 RMAN-05001: auxiliary file name /u01/app/oracle/oradata/ORCL/refuge02.dbf conflicts with a file used by the target database
 RMAN-05001: auxiliary file name /u01/app/oracle/oradata/ORCL/soins01.dbf conflicts with a file used by the target database
@@ -209,7 +209,7 @@ sql statement: alter system set  db_name =  ''ESSAI'' comment= ''Reset to origin
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of Duplicate Db command at 01/19/2027 12:51:38
+RMAN-03002: failure of Duplicate Db command at 01/19/2027 12:51:42
 RMAN-05501: aborting duplication of target database
 RMAN-03015: error occurred in stored script Memory Script
 ORA-19660: some files in the backup set could not be verified
@@ -290,7 +290,7 @@ SQL> SELECT name, dbid, open_mode FROM v$database;
 
 NAME            DBID OPEN_MODE
 --------- ---------- --------------------
-ESSAI     3423496003 READ WRITE
+ESSAI     3513946895 READ WRITE
 
 SQL> SELECT COUNT(*), SUM(montant) FROM refuge.dons;
 
@@ -309,7 +309,7 @@ Ouvrez le journal : il est long, mais facile à lire, car RMAN y écrit lui-mêm
 oracle@srv-ora:~$ grep -B2 -A6 'set until scn' /home/oracle/logs/copie.log
 contents of Memory Script:
 {
-   set until scn  1001281;
+   set until scn  1001287;
    recover
    clone database
     delete archivelog
@@ -403,7 +403,7 @@ Une seule condition : l'auxiliaire doit lire les sauvegardes **au même endroit*
 root@srv-secours:~# mkdir /sauvegardes
 root@srv-secours:~# mount -t nfs srv-sauv:/srv/sauvegardes /sauvegardes
 root@srv-secours:~# ls /sauvegardes | wc -l
-181
+190
 ```
 
 Pendant ce temps, Bernard a de nouveau frappé. Il a voulu « enlever les gros dons, qui faussent la moyenne » :
@@ -466,14 +466,14 @@ RMAN> 2> RMAN>
 oracle@srv-ora:~$ echo $?
 0
 oracle@srv-ora:~$ grep 'reading from' /home/oracle/logs/copie.log
-channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/c-1603570525-20270119-08
-channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8c5cuce6_1_1.bkp
-channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8d5cuce6_1_1.bkp
-channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_7a5cse7s_1_1.bkp
-channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8e5cucem_1_1.bkp
-channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8g5cud00_1_1.bkp
-channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8h5cud00_1_1.bkp
-channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8j5cuggi_1_1.bkp
+channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/c-1603570525-20270119-0a
+channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8l5cucea_1_1.bkp
+channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8m5cucea_1_1.bkp
+channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_7g5cse7u_1_1.bkp
+channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8n5cuceq_1_1.bkp
+channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8r5cud0b_1_1.bkp
+channel ORA_AUX_DISK_1: reading from backup piece /sauvegardes/ORCL_20270119_8s5cud0b_1_1.bkp
+channel ORA_AUX_DISK_2: reading from backup piece /sauvegardes/ORCL_20270119_8u5cugf1_1_1.bkp
 oracle@srv-ora:~$ grep -E '^(Starting|Finished|database|media recovery)' /home/oracle/logs/copie.log
 Starting Duplicate Db at 19-JAN-27
 Starting restore at 19-JAN-27
@@ -495,7 +495,7 @@ SQL> SELECT name, dbid, open_mode FROM v$database;
 
 NAME            DBID OPEN_MODE
 --------- ---------- --------------------
-ESSAI     3761888804 READ WRITE
+ESSAI     2453735260 READ WRITE
 
 SQL> SELECT COUNT(*), SUM(montant) FROM refuge.dons;
 
@@ -648,7 +648,7 @@ SQL> SELECT name, dbid, open_mode FROM v$database;
 
 NAME            DBID OPEN_MODE
 --------- ---------- --------------------
-ESSAI     1939656809 READ WRITE
+ESSAI     3124187585 READ WRITE
 
 SQL> SELECT COUNT(*), SUM(montant) FROM refuge.dons;
 

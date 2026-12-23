@@ -90,7 +90,7 @@ registerView({
         dbid, instance.databaseName, created, incarnation.resetScn, incarnation.resetTime, 1, created,
         instance.archiveLogMode ? 'ARCHIVELOG' : 'NOARCHIVELOG',
         instance.getCheckpointScn(), instance.archiveLogMode ? instance.getCheckpointScn() : 0,
-        instance.databaseRole === 'PRIMARY' ? instance.controlFile.origin : 'STANDBY', created, 1, instance.getCheckpointScn(), instance.getCheckpointTime(),
+        instance.databaseRole === 'PRIMARY' ? instance.controlFile.origin : 'STANDBY', created, instance.controlFileSequence, instance.getCheckpointScn(), instance.getCheckpointTime(),
         instance.openResetlogsState, created, openMode,
         instance.protectionMode, instance.protectionLevel, 'ENABLED',
         instance.getActivationId(), instance.getActivationId(), instance.databaseRole,

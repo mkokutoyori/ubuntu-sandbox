@@ -258,9 +258,8 @@ export class BackupCommand implements IRmanCommand<void> {
       if (!companion.ok) return companion;
     }
 
-    if (succeeded && this._newestSetKey(cmdCtx) !== setsBefore && cmdCtx.config?.snapshot().controlfileAutobackup === true) {
-      const autobackupFormat = cmdCtx.config.snapshot().controlfileAutobackupFormat;
-      const autobackup = JobBuilder.autobackupControlfile(autobackupFormat === '%F' ? {} : { format: autobackupFormat });
+    const autobackup = cmdCtx.config === undefined ? null : JobBuilder.configuredAutobackup(cmdCtx.config.snapshot());
+    if (succeeded && this._newestSetKey(cmdCtx) !== setsBefore && autobackup !== null) {
       if (cmdCtx.owedAutobackup !== undefined) cmdCtx.owedAutobackup.job = autobackup;
       else engine.run(autobackup);
     }

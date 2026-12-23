@@ -42,7 +42,7 @@ import { FLASHBACK_LOG_BYTES } from '@/database/oracle/storage/FlashbackLogs';
 import { FlashbackImageStore } from '@/database/oracle/storage/FlashbackImageStore';
 import { renderRedoStream, type RedoRecord } from '@/database/oracle/storage/RedoStream';
 import {
-  controlFileBanner, controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf,
+  hasControlFileBanner, controlFileBody, latestControlFileVersion, mergeControlFileImage, parseControlFileImage, controlFileStructureOf,
   type ControlFileImage, type ControlFileRecords, type ControlFileStructure,
 } from '@/database/oracle/storage/ControlFileImage';
 
@@ -649,10 +649,12 @@ export class OracleFilesystemSync {
     const db = this.ctx.resolveDatabase(deviceId);
     if (!dev || !db) return;
     const structure = this.controlFileStructure(deviceId);
-    db.instance.getControlFilePaths().forEach((path, index) => {
-      const current = this.readAsOracle(dev, path);
-      if (current === null || !current.startsWith(controlFileBanner(index))) return;
-      const merged = { ...mergeControlFileImage(parseControlFileImage(current), structure), ...records };
+    const copies = db.instance.getControlFilePaths().map((path) => ({ path, text: this.readAsOracle(dev, path) }));
+    const mounted = db.instance.state === 'MOUNT' || db.instance.state === 'OPEN';
+    const written = mounted ? { version: latestControlFileVersion(copies) + 1 } : {};
+    copies.forEach(({ path, text: current }, index) => {
+      if (current === null || !hasControlFileBanner(current)) return;
+      const merged = { ...mergeControlFileImage(parseControlFileImage(current), structure), ...records, ...written };
       writeAsOracle(dev, path, controlFileBody(index, merged));
     });
   }
@@ -662,9 +664,9 @@ export class OracleFilesystemSync {
     const db = this.ctx.resolveDatabase(deviceId);
     if (!dev || !db) return;
     const instance = db.instance;
-    const corruptControlFiles = instance.getControlFilePaths().filter((path, index) => {
+    const corruptControlFiles = instance.getControlFilePaths().filter((path) => {
       const current = this.readAsOracle(dev, path);
-      return current !== null && !current.startsWith(controlFileBanner(index));
+      return current !== null && !hasControlFileBanner(current);
     });
     const system = (db.storage as import('@/database/oracle/OracleStorage').OracleStorage).listDatafiles().find((file) => file.tablespace === 'SYSTEM');
     const systemImage = system === undefined ? null : this.readAsOracle(dev, system.path);

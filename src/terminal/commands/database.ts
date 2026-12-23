@@ -31,6 +31,7 @@ import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
 import { OracleManagedRecovery } from '@/adapters/OracleManagedRecovery';
 import type { UtlFileStatus } from '@/database/oracle/UtlFileEngine';
 import { OracleBrokerDmon } from '@/adapters/OracleBrokerDmon';
+import { OracleControlFileAutobackup } from '@/adapters/OracleControlFileAutobackup';
 import { OracleRoleTransition } from '@/adapters/OracleRoleTransition';
 import { OracleSystemdSync } from '@/adapters/OracleSystemdSync';
 import { OracleAuditSyslogSync } from '@/adapters/OracleAuditSyslogSync';
@@ -74,6 +75,7 @@ const oracleRedoTransports: Map<string, OracleRedoTransport> = new Map();
 const oracleManagedRecoveries: Map<string, OracleManagedRecovery> = new Map();
 const oracleRoleTransitions: Map<string, OracleRoleTransition> = new Map();
 const oracleBrokerDmons: Map<string, OracleBrokerDmon> = new Map();
+const oracleAutobackups: Map<string, OracleControlFileAutobackup> = new Map();
 /** Per-device systemd sync adapter — wires oracle bus events to LinuxServiceManager. */
 const oracleSystemdSyncs: Map<string, OracleSystemdSync> = new Map();
 /** Per-device audit→syslog adapter — routes audit records to /var/log when AUDIT_SYSLOG_LEVEL is set. */
@@ -292,6 +294,13 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     });
     brokerDmon.start();
     oracleBrokerDmons.set(deviceId, brokerDmon);
+
+    const autobackup = new OracleControlFileAutobackup(oracleBusFor(deviceId), {
+      resolveDevice: (id) => EquipmentRegistry.getInstance().getById(id) ?? null,
+      resolveDatabase: (id) => oracleInstances.get(id) ?? null,
+    }, deviceId);
+    autobackup.start();
+    oracleAutobackups.set(deviceId, autobackup);
 
     const systemd = new OracleSystemdSync(oracleBusFor(deviceId), {
       resolveDevice: (id) => EquipmentRegistry.getInstance().getById(id) ?? null,
@@ -665,6 +674,8 @@ export function removeOracleDatabase(deviceId: string): void {
   oracleRoleTransitions.delete(deviceId);
   oracleBrokerDmons.get(deviceId)?.stop();
   oracleBrokerDmons.delete(deviceId);
+  oracleAutobackups.get(deviceId)?.stop();
+  oracleAutobackups.delete(deviceId);
   oracleSystemdSyncs.get(deviceId)?.stop();
   oracleSystemdSyncs.delete(deviceId);
   oracleAuditSyslogSyncs.get(deviceId)?.stop();
@@ -710,6 +721,8 @@ export function resetAllOracleInstances(): void {
   oracleRoleTransitions.clear();
   for (const d of oracleBrokerDmons.values()) d.stop();
   oracleBrokerDmons.clear();
+  for (const autobackup of oracleAutobackups.values()) autobackup.stop();
+  oracleAutobackups.clear();
   oracleFsSyncs.clear();
   for (const sync of oracleSystemdSyncs.values()) sync.stop();
   oracleSystemdSyncs.clear();

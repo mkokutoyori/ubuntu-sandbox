@@ -9,6 +9,7 @@ RMAN empile ses erreurs. **Lisez la pile de bas en haut** : les lignes du haut (
 | `ORA-01078` | aucun fichier de paramètres trouvé | restaurer le SPFILE | 20 |
 | `ORA-01034` | l'instance n'est pas démarrée | `STARTUP` | 26 |
 | `ORA-00205` | fichier de contrôle illisible | lire le journal d'alerte, recopier le jumeau ou restaurer | 20 |
+| `ORA-00214` | deux copies du fichier de contrôle d'âge différent | copier la plus récente (nommée en premier) sur l'autre | 20 |
 | `ORA-01157`, `ORA-01110` | un fichier de données est introuvable | `RESTORE` puis `RECOVER` de ce fichier | 17 |
 | `ORA-01113` | le fichier est là, mais en retard | `RECOVER` | 16 |
 | `ORA-01589` | il faut choisir comment ouvrir | `ALTER DATABASE OPEN RESETLOGS` | 19 |
