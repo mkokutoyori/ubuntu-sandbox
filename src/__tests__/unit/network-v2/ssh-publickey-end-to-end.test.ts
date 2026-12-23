@@ -107,8 +107,10 @@ describe('Scénario 1 — authentification par clé publique de bout en bout', (
 
     const pcVfs = (pc as unknown as { executor: { vfs: { writeFile(p: string, c: string, u: number, g: number, m: number): void } } }).executor.vfs;
     pcVfs.writeFile('/root/sftp.cmds', 'ls /home/alice\nexit\n', 0, 0, 0o022);
+    pcVfs.writeFile('/tmp/sftp.cmds', 'ls /home/alice\nexit\n', 0, 0, 0o022);
+    expect(await pc.executeCommand('sftp -b /root/sftp.cmds alice@10.0.0.2')).toContain('Permission denied (/root/sftp.cmds).');
     const out = await pc.executeCommand(
-      'sftp -o PreferredAuthentications=publickey -o PasswordAuthentication=no -b /root/sftp.cmds alice@10.0.0.2',
+      'sftp -o PreferredAuthentications=publickey -o PasswordAuthentication=no -b /tmp/sftp.cmds alice@10.0.0.2',
     );
     expect(out).toContain('sftp> ls /home/alice');
     expect(out).not.toMatch(/Permission denied/i);
