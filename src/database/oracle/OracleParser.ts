@@ -12,6 +12,7 @@
 import { TokenType } from '../engine/lexer/Token';
 import { BaseParser } from '../engine/parser/BaseParser';
 import { ParserError } from '../engine/parser/ParserError';
+import { ORACLE_ERRORS } from './OracleConfig';
 import type {
   Statement, ConnectByClause, StartupStatement, ShutdownStatement,
   AlterSystemStatement, AlterDatabaseStatement,
@@ -959,6 +960,14 @@ export class OracleParser extends BaseParser {
 
   // ── ALTER SYSTEM ──────────────────────────────────────────────────
 
+
+  protected override parseGranteePasswords(granteeCount: number): string[] | undefined {
+    const passwords = super.parseGranteePasswords(granteeCount);
+    if (passwords === undefined) return undefined;
+    if (passwords.length < granteeCount) throw this.error(ORACLE_ERRORS.ORA_00988);
+    if (this.check(TokenType.COMMA)) throw this.error(ORACLE_ERRORS.ORA_00989);
+    return passwords;
+  }
 
   private parseSessionTerminationOption(): { immediate: boolean; noReplay: boolean; force: boolean } {
     const immediate = this.matchKeyword('IMMEDIATE');

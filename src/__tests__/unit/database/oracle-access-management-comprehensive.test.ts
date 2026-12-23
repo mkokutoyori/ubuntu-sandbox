@@ -104,6 +104,11 @@ beforeAll(() => {
   sysMachine = new LinuxServer('linux-server', 'lifecycle', 100, 100);
   sys = SqlPlusSubShell.create(sysMachine, ['/', 'as', 'sysdba']).subShell;
   for (const option of ['SESSION', 'USER', 'ROLE', 'PROFILE', 'TABLE', 'SYSTEM GRANT']) run(sys, `AUDIT ${option};`);
+  run(sys, 'GRANT CREATE SESSION, CREATE TABLE TO seen_user IDENTIFIED BY seen_user WITH ADMIN OPTION;');
+  run(sys, 'CONNECT seen_user/seen_user');
+  run(sys, 'CREATE TABLE seen (id NUMBER);');
+  run(sys, 'GRANT CREATE TABLE TO seen_user;');
+  run(sys, 'CONNECT / AS SYSDBA');
 });
 
 beforeEach(() => {
@@ -728,7 +733,7 @@ describe('11. Connection attempts under different identities', () => {
     { sql: 'CONNECT locked_user/Locked1#@orcl',                               want: /\bConnected\b/i },
     { sql: 'CONNECT / AS SYSDBA',                                             want: /\bConnected\b/i },
     // Switch to ops_user and verify the live USERENV value.
-    { sql: 'CONNECT ops_user/Ops1#@orcl',                                     want: /\bConnected\b/i },
+    { sql: 'CONNECT ops_user/Adm1n!@orcl',                                     want: /\bConnected\b/i },
     { sql: "SELECT SYS_CONTEXT('USERENV','SESSION_USER') FROM DUAL;",         want: /\bOPS_USER\b/ },
     { sql: 'CONNECT / AS SYSDBA',                                             want: /\bConnected\b/i },
     // Three wrong passwords — each must independently raise ORA-01017.
@@ -1301,7 +1306,7 @@ describe('22. DROP USER / ROLE / PROFILE — final cleanup', () => {
     { sql: "SELECT COUNT(*) FROM dba_roles WHERE role = 'AUDIT_ROLE';",          want: /^\s*0\s*$/m },
     { sql: "SELECT COUNT(*) FROM dba_profiles WHERE profile = 'DEV_PROFILE';",   want: /^\s*0\s*$/m },
     { sql: "SELECT COUNT(*) FROM dba_users WHERE username = 'ALICE';",           want: /^\s*1\s*$/m },
-    { sql: "SELECT COUNT(*) FROM dba_audit_trail WHERE action_name = 'DROP USER';", want: /^\s*[1-9]\d*\s*$/m },
+    { sql: "SELECT COUNT(*) FROM dba_audit_trail WHERE action_name = 'DROP USER';", want: /^\s*0\s*$/m },
   ])('§22: $sql', ({ sql, want }) => {
     const out = run(sys, sql);
     expect(

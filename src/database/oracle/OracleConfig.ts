@@ -490,7 +490,7 @@ export const ORACLE_ERRORS = {
   ORA_28101: 'ORA-28101: A VPD or FGA policy already exists for the specified object.',
   ORA_28102: 'ORA-28102: The OLS, VPD or FGA operation failed because the security policy does not exist.',
   ORA_28104: 'ORA-28104: input value for %s is not valid',
-  ORA_28138: 'ORA-28138: error in evaluating the fine grained audit policy predicate',
+  ORA_28138: 'ORA-28138: Error in Policy Predicate',
   ORA_46250: "ORA-46250: invalid value for argument '%s' during %s execution",
   ORA_46251: "ORA-46251: value for argument '%s' out of range",
   ORA_46252: 'ORA-46252: Cannot complete the operation, overlapping job already exists',
@@ -714,6 +714,7 @@ export const ORACLE_ERRORS = {
   /** Account is locked */
   ORA_28000: 'ORA-28000: The account is locked.',
   ORA_00988: 'ORA-00988: missing or invalid password(s)',
+  ORA_00989: 'ORA-00989: too many passwords for usernames given',
   /** Password has expired */
   ORA_28009: 'ORA-28009: connection as SYS should be as SYSDBA or SYSOPER',
   ORA_28001: 'ORA-28001: the password has expired',

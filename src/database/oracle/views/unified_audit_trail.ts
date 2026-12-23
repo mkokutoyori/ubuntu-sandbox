@@ -1,6 +1,7 @@
 import type { ColumnMeta } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleTimestamp } from '../../engine/catalog/DataType';
 import { queryResult } from '../../engine/executor/ResultSet';
+import { bequeathAuthentication } from '../security/audit/unified/UnifiedAuditSession';
 import { registerView } from './registry';
 
 type Cell = string | number | null;
@@ -38,120 +39,57 @@ const META: ColumnMeta[] = COLUMNS.map(spec => {
   return { name, dataType: oracleVarchar2(Number(kind.slice(1))) };
 });
 
-const INDEX: ReadonlyMap<string, number> = new Map(COLUMNS.map((spec, i) => [spec.split(':')[0], i]));
-
-interface Fields {
-  auditType: string;
-  sessionId: number;
-  osUsername: string | null;
-  userhost: string | null;
-  terminal: string | null;
-  user: string;
-  action: string;
-  returncode: number;
-  sqlText: string | null;
-  objectSchema: string | null;
-  objectName: string | null;
-  privilegesUsed: string | null;
-  policies: string | null;
-  fgaPolicy?: string | null;
-  scn?: number | null;
-  dvAction?: string;
-  dvRuleSet?: string | null;
-  dvComment?: string | null;
-  applicationContexts?: string | null;
-  dpText?: string | null;
-  dpBoolean?: string | null;
-  directPathColumns?: number | null;
-  rman?: { recid: number | null; stamp: number | null; operation: string | null; objectType: string | null; deviceType: string | null };
-}
-
 registerView({
   name: 'UNIFIED_AUDIT_TRAIL',
   comment: 'Unified audit trail',
   query({ catalog, instance }) {
-    const rows: Cell[][] = [];
-    let entryId = 1;
     const dbId = instance.getDbId();
-    const push = (f: Fields, when: Date): void => {
-      const row: Cell[] = new Array(COLUMNS.length).fill(null);
-      const set = (name: string, value: Cell): void => { row[INDEX.get(name)!] = value; };
-      set('AUDIT_TYPE', f.auditType);
-      set('SESSIONID', f.sessionId);
-      set('OS_USERNAME', f.osUsername);
-      set('USERHOST', f.userhost);
-      set('TERMINAL', f.terminal);
-      set('INSTANCE_ID', 1);
-      set('DBID', dbId);
-      set('AUTHENTICATION_TYPE', '(TYPE=(DATABASE));(CLIENT ADDRESS=((PROTOCOL=beq)(HOST=localhost)(PORT=0)));');
-      set('DBUSERNAME', f.user === '' ? null : f.user);
-      set('ENTRY_ID', entryId++);
-      set('STATEMENT_ID', entryId - 1);
-      set('EVENT_TIMESTAMP', when.toISOString());
-      set('EVENT_TIMESTAMP_UTC', when.toISOString());
-      set('ACTION_NAME', f.action);
-      set('RETURN_CODE', f.returncode);
-      set('SCN', f.scn ?? null);
-      set('OBJECT_SCHEMA', f.objectSchema);
-      set('OBJECT_NAME', f.objectName);
-      set('SQL_TEXT', f.sqlText);
-      set('SYSTEM_PRIVILEGE_USED', f.privilegesUsed);
-      set('CURRENT_USER', f.user === '' ? null : f.user);
-      set('UNIFIED_AUDIT_POLICIES', f.policies);
-      set('FGA_POLICY_NAME', f.fgaPolicy ?? null);
-      set('DV_ACTION_NAME', f.dvAction ?? null);
-      set('DV_RULE_SET_NAME', f.dvRuleSet ?? null);
-      set('DV_COMMENT', f.dvComment ?? null);
-      set('APPLICATION_CONTEXTS', f.applicationContexts ?? null);
-      set('DP_TEXT_PARAMETERS1', f.dpText ?? null);
-      set('DP_BOOLEAN_PARAMETERS1', f.dpBoolean ?? null);
-      set('DIRECT_PATH_NUM_COLUMNS_LOADED', f.directPathColumns ?? null);
-      set('RMAN_SESSION_RECID', f.rman?.recid ?? null);
-      set('RMAN_SESSION_STAMP', f.rman?.stamp ?? null);
-      set('RMAN_OPERATION', f.rman?.operation ?? null);
-      set('RMAN_OBJECT_TYPE', f.rman?.objectType ?? null);
-      set('RMAN_DEVICE_TYPE', f.rman?.deviceType ?? null);
-      set('SOURCE', 'DATABASE');
-      rows.push(row);
-    };
-
-    for (const u of catalog.getUnifiedAuditTrail()) {
-      push({
-        auditType: u.auditType ?? 'Standard', applicationContexts: u.applicationContexts, dpText: u.dpTextParameters, dpBoolean: u.dpBooleanParameters,
-        directPathColumns: u.directPathColumns,
-        rman: u.auditType === 'RMAN_AUDIT' ? { recid: u.rmanSessionRecid ?? null, stamp: u.rmanSessionStamp ?? null, operation: u.rmanOperation ?? null, objectType: u.rmanObjectType ?? null, deviceType: u.rmanDeviceType ?? null } : undefined,
-        sessionId: u.sessionId, osUsername: u.osUsername, userhost: u.userhost, terminal: u.terminal,
-        user: u.username, action: u.actionName, returncode: u.returncode, sqlText: u.sqlText,
-        objectSchema: u.objOwner, objectName: u.objName, privilegesUsed: u.privUsed,
-        policies: u.policies === '' ? null : u.policies,
-      }, u.timestamp);
-    }
-
-    for (const f of catalog.getFgaTrail()) {
-      push({
-        auditType: 'FineGrainedAudit', sessionId: f.sessionId, osUsername: f.osUser, userhost: 'localhost', terminal: 'pts/0',
-        user: f.dbUser, action: f.statementType, returncode: 0, sqlText: f.sqlText, objectSchema: f.objectSchema,
-        objectName: f.objectName, privilegesUsed: null, policies: null, fgaPolicy: f.policyName,
-      }, f.timestamp);
-    }
-
-    const journal = instance.getAuditJournal();
-    for (const a of journal.getSensitiveAccessRecords()) {
-      push({
-        auditType: 'FineGrainedAudit', sessionId: a.sessionId, osUsername: 'oracle', userhost: 'localhost', terminal: 'pts/0',
-        user: a.username, action: a.action, returncode: 0, sqlText: a.sqlText, objectSchema: a.objectSchema,
-        objectName: a.objectName, privilegesUsed: null, policies: null, fgaPolicy: `ORA_SIM_${a.classification}`,
-      }, a.timestamp);
-    }
-    for (const v of journal.getSodViolations()) {
-      push({
-        auditType: 'Database Vault', sessionId: v.sessionId, osUsername: 'oracle', userhost: 'localhost', terminal: 'pts/0',
-        user: v.username, action: 'POLICY VIOLATION', returncode: 20000, sqlText: v.description, objectSchema: null,
-        objectName: null, privilegesUsed: null, policies: null, dvAction: 'RULE SET FAILED', dvRuleSet: v.policyName,
-        dvComment: v.description,
-      }, v.timestamp);
-    }
-
+    const localServer = bequeathAuthentication('DATABASE', instance.hostAddress());
+    const rows = catalog.getUnifiedAuditTrail().map((entry): Cell[] => {
+      const rman = entry.auditType === 'RMAN_AUDIT';
+      const values: Readonly<Record<string, Cell | undefined>> = {
+        AUDIT_TYPE: entry.auditType ?? 'Standard',
+        SESSIONID: entry.sessionId,
+        OS_USERNAME: entry.osUsername,
+        USERHOST: entry.userhost,
+        TERMINAL: entry.terminal,
+        INSTANCE_ID: 1,
+        DBID: dbId,
+        AUTHENTICATION_TYPE: entry.authenticationType ?? localServer,
+        DBUSERNAME: entry.username || null,
+        CLIENT_PROGRAM_NAME: entry.programName,
+        ENTRY_ID: entry.entryId,
+        STATEMENT_ID: entry.statementId,
+        EVENT_TIMESTAMP: entry.timestamp.toISOString(),
+        EVENT_TIMESTAMP_UTC: entry.timestamp.toISOString(),
+        ACTION_NAME: entry.actionName,
+        RETURN_CODE: entry.returncode,
+        OS_PROCESS: entry.osProcess,
+        SCN: entry.scn,
+        OBJECT_SCHEMA: entry.objOwner,
+        OBJECT_NAME: entry.objName,
+        SQL_TEXT: entry.sqlText,
+        SYSTEM_PRIVILEGE_USED: entry.privUsed,
+        SYSTEM_PRIVILEGE: entry.systemPrivilege,
+        ROLE: entry.role,
+        AUDIT_OPTION: entry.auditOption,
+        OBJECT_PRIVILEGES: entry.objectPrivileges,
+        TARGET_USER: entry.targetUser,
+        CURRENT_USER: entry.currentUser === undefined ? entry.username || null : entry.currentUser,
+        UNIFIED_AUDIT_POLICIES: entry.policies || null,
+        APPLICATION_CONTEXTS: entry.applicationContexts,
+        DP_TEXT_PARAMETERS1: entry.dpTextParameters,
+        DP_BOOLEAN_PARAMETERS1: entry.dpBooleanParameters,
+        DIRECT_PATH_NUM_COLUMNS_LOADED: entry.directPathColumns,
+        RMAN_SESSION_RECID: rman ? entry.rmanSessionRecid : null,
+        RMAN_SESSION_STAMP: rman ? entry.rmanSessionStamp : null,
+        RMAN_OPERATION: rman ? entry.rmanOperation : null,
+        RMAN_OBJECT_TYPE: rman ? entry.rmanObjectType : null,
+        RMAN_DEVICE_TYPE: rman ? entry.rmanDeviceType : null,
+        SOURCE: 'DATABASE',
+      };
+      return META.map(column => values[column.name] ?? null);
+    });
     return queryResult(META, rows);
   },
 });

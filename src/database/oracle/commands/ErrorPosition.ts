@@ -444,7 +444,9 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const match = /^\s*alter\s+session\s+set\s+/i.exec(sql);
       return match === null ? null : match[0].length;
     }
+    case '01435': return subject === undefined ? null : firstWord(sql, subject);
     case '01917': case '01918': case '01919': case '01920': case '01921': {
+      if (code === '01920' && /^\s*grant\b/i.test(sql)) return 0;
       const name = /'([^']+)'/.exec(message)?.[1];
       return name === undefined ? null : firstWord(sql, name);
     }
@@ -707,6 +709,7 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected keyword 'WHEN'/.test(parserMessage) && /^\s*merge\b/i.test(statement)) return ORACLE_ERRORS.ORA_00905;
   if (/^Expected keyword 'SELECT'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00928;
   if (/^Expected keyword 'THEN'/.test(parserMessage) && (previousWord === 'WHEN' || previousWord === 'THEN')) return ORACLE_ERRORS.ORA_00936;
+  if (/^Unexpected token/.test(parserMessage) && /^\s*(?:grant|revoke)\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*drop\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*alter\s+system\s+(?:kill|disconnect)\s+session\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
   if (parserMessage === SESSION_TIMEOUT_NOT_INTEGER) return ORACLE_ERRORS.ORA_02017;
