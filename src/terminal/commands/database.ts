@@ -901,6 +901,8 @@ Completed: ALTER DATABASE OPEN
 `,
     // ── Diagnostic incident dir ───────────────────────────────
     [`${ORACLE_CONFIG.DIAG_HOME}/incident/.keep`]: '',
+    [`${ORACLE_CONFIG.DIAG_HOME}/cdump/.keep`]: '',
+    [`${ORACLE_CONFIG.DIAG_HOME}/hm/.keep`]: '',
 
     // ── Archived redo logs dir ────────────────────────────────
     [`${oracleBase}/archivelog/.keep`]: '',

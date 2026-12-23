@@ -1,3 +1,6 @@
+export const CONTROL_FILE_BLOCK_SIZE = 16384;
+export const CONTROL_FILE_BLOCKS = 646;
+
 const PAYLOAD_MARKER = 'ORACLE-CONTROL-FILE-IMAGE';
 
 export interface ControlFileDatafile {

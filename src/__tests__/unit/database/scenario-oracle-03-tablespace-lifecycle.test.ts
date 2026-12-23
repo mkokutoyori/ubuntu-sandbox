@@ -81,7 +81,7 @@ describe('AUTOEXTEND grows a datafile transparently as a tablespace fills up', (
     const alert = getOracleDatabase(srv.getId()).instance.getAlertLog();
     const extendLine = alert.find(l => l.includes('Extending datafile') && l.includes('app_growth01.dbf'));
     expect(extendLine).toBeDefined();
-    expect(extendLine).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}:/);
+    expect(alert[0]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}[+-]\d{2}:\d{2}$/);
     s.dispose();
   });
 

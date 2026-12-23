@@ -20,7 +20,8 @@ import { oracleSqlConnector } from '@/adapters/RadiusOracleSql';
 import { createSQLPlusSession, getOracleDatabase, initOracleFilesystem, isSilentSqlPlus, serveOracleNetConnection, sqlPlusBatchInput } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
-import { handleLsnrctl, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
+import { handleLsnrctl, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
+import { runAdrci } from '@/terminal/commands/adrci';
 import { runDgmgrl } from '@/terminal/commands/DgmgrlCommands';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman';
 import { fileLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
@@ -139,10 +140,14 @@ export class LinuxServer extends LinuxMachine {
       return lines.join('\n');
     };
     this.executor._oracleUtil = (cmd: string, args: string[], stdin?: string) => {
+      if (cmd === 'adrci') {
+        const run = runAdrci(this as unknown as HostCapableDevice, args, stdin ?? '');
+        return { output: run.lines.join('\n'), exitCode: run.exitCode };
+      }
       if (cmd === 'dgmgrl') return runDgmgrl(this as unknown as HostCapableDevice, args, stdin, this.localOracleCaller('dgmgrl'));
       const handler = cmd === 'expdp' ? handleExpdp
         : cmd === 'impdp' ? handleImpdp
-        : cmd === 'adrci' ? handleAdrci : null;
+        : null;
       if (!handler) return null;
       const lines: string[] = [];
       handler(this as unknown as HostCapableDevice, args, (text) => lines.push(text));

@@ -1861,6 +1861,8 @@ export class OracleCatalog extends BaseCatalog {
   override dropUser(username: string): void {
     const upper = username.toUpperCase();
     this.passwords.delete(upper);
+    this.storedVerifiers.delete(upper);
+    this.adminPrivileges.delete(upper);
     super.dropUser(upper);
   }
 
@@ -1900,6 +1902,7 @@ export class OracleCatalog extends BaseCatalog {
       const vName = upper.replace(/^GV_?\$/, 'V$');
       const base = withRealColumnTypes(vName, this.queryVDollar(vName, currentUser, inst));
       if (!base || !base.isQuery) return base;
+      if (base.columns.some(column => column.name === 'INST_ID')) return base;
       return queryResult(
         [{ name: 'INST_ID', dataType: oracleNumber() }, ...base.columns],
         base.rows.map(r => [1, ...r])

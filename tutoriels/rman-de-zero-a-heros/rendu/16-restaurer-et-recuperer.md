@@ -175,20 +175,20 @@ Oracle, pendant les quelques instants où vous attendiez `Database altered.`. Il
 ```console
 oracle@srv-ora:~$ cd /u01/app/oracle/diag/rdbms/orcl/ORCL/trace
 oracle@srv-ora:/u01/app/oracle/diag/rdbms/orcl/ORCL/trace$ grep -A 13 'Beginning crash recovery' alert_ORCL.log
-2027-01-18 08:20:05: Beginning crash recovery of 1 threads
+Beginning crash recovery of 1 threads
  Thread 1: Recovery starting at checkpoint rba (logseq 33 block 2), scn 0
-2027-01-18 08:20:05: Started redo scan
-2027-01-18 08:20:05: Completed redo scan
+Started redo scan
+Completed redo scan
  read 1 KB redo, 1 data blocks need recovery
-2027-01-18 08:20:05: Started redo application at
+Started redo application at
  Thread 1: logseq 33, block 2, offset 0
-2027-01-18 08:20:05: Recovery of Online Redo Log: Thread 1 Group 3 Seq 33 Reading mem 0
+Recovery of Online Redo Log: Thread 1 Group 3 Seq 33 Reading mem 0
   Mem# 0: /u01/app/oracle/oradata/ORCL/redo03.log
-2027-01-18 08:20:05: Completed redo application of 0.00MB
-2027-01-18 08:20:05: Completed crash recovery at
+Completed redo application of 0.00MB
+Completed crash recovery at
  Thread 1: RBA 33.3.16, nab 3, scn 0x00000000000f45ac
  1 data blocks read, 1 data blocks written, 1 redo k-bytes read
-2027-01-18 08:20:05: Completed checkpoint up to RBA, SCN: 1000880
+Completed checkpoint up to RBA, SCN: 1000880
 oracle@srv-ora:/u01/app/oracle/diag/rdbms/orcl/ORCL/trace$ cd
 ```
 

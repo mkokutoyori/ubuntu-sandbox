@@ -803,7 +803,7 @@ Aucune erreur. Le journal d'alerte raconte la suite :
 
 ```console
 oracle@srv-ora:~$ grep 'tempfile' /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log
-2027-01-18 08:20:33: Re-creating tempfile /u01/app/oracle/oradata/ORCL/temp01.dbf
+Re-creating tempfile /u01/app/oracle/oradata/ORCL/temp01.dbf
 oracle@srv-ora:~$ ls -l /u01/app/oracle/oradata/ORCL/temp01.dbf
 -rw-r----- 1 oracle oinstall 42 Jan 18 08:20 /u01/app/oracle/oradata/ORCL/temp01.dbf
 ```

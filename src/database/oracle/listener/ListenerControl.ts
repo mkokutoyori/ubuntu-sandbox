@@ -14,7 +14,7 @@
  */
 import { DEFAULT_HOST_CLOCK, hostWallDate, type OracleHostClock } from '../time/OracleHostClock';
 
-import { ORACLE_CONFIG, ORACLE_ERRORS, TNS_ERRORS } from '../OracleConfig';
+import { listenerDiagnosticHome, ORACLE_CONFIG, ORACLE_ERRORS, TNS_ERRORS } from '../OracleConfig';
 import type { InstanceState } from '../OracleInstance';
 import { renderDateFormat } from '../functions/dateFormatModel';
 
@@ -84,6 +84,7 @@ export class ListenerControl {
     registeredServices?: () => string[];
     staticServices?: () => string[];
     hostClock?: () => OracleHostClock;
+    hostName?: () => string;
   }) {}
 
   private clock(): OracleHostClock {
@@ -217,14 +218,18 @@ export class ListenerControl {
 
   getCommandLog(): readonly ListenerCommandLogEntry[] { return [...this._commandLog]; }
 
-  renderLogLines(): string[] {
+  logEntries(): { at: number; line: string }[] {
     const connections = this._connectionLog.map((entry) => ({
       at: Date.parse(entry.timestamp),
       line: `${formatListenerTimestampMs(hostWallDate(this.clock(), Date.parse(entry.timestamp)))} * (CONNECT_DATA=(SERVICE_NAME=${entry.service})) * `
         + `(ADDRESS=(PROTOCOL=tcp)(HOST=${entry.sourceIp})) * ${entry.result} * ${entry.returnCode}`,
     }));
     const commands = this._commandLog.map((entry) => ({ at: Date.parse(entry.timestamp), line: this.renderCommand(entry) }));
-    return [...connections, ...commands].sort((a, b) => a.at - b.at).map((e) => e.line);
+    return [...connections, ...commands].sort((a, b) => a.at - b.at);
+  }
+
+  renderLogLines(): string[] {
+    return this.logEntries().map((entry) => entry.line);
   }
 
   setNoBannerMode(enabled: boolean): void { this._noBanner = enabled; }
@@ -314,7 +319,7 @@ export class ListenerControl {
       'Security                  ON: Local OS Authentication',
       'SNMP                      OFF',
       `Listener Parameter File   ${ORACLE_CONFIG.HOME}/network/admin/listener.ora`,
-      `Listener Log File         ${ORACLE_CONFIG.BASE}/diag/tnslsnr/${sid.toLowerCase()}/listener/alert/log.xml`,
+      `Listener Log File         ${listenerDiagnosticHome(this.env.hostName?.() ?? 'localhost')}/alert/log.xml`,
       'Listening Endpoints Summary...',
       `  (DESCRIPTION=(ADDRESS=(PROTOCOL=tcp)(HOST=0.0.0.0)(PORT=${port})))`,
       ...this.servicesSummary(),

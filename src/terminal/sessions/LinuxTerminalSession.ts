@@ -91,6 +91,8 @@ import { parseNsupdateKeyOption } from '@/network/dns/update/NsupdateScript';
 import type { TsigKey } from '@/network/dns/tsig/Tsig';
 import { FtpSubShell } from '@/terminal/subshells/FtpSubShell';
 import { FtpClientSession } from '@/network/ftp/FtpClientSession';
+import { AdrciSubShell } from '@/terminal/subshells/AdrciSubShell';
+import { adrciBanner, adrciInterpreterOn } from '@/terminal/commands/adrci';
 import { NslookupSubShell } from '@/terminal/subshells/NslookupSubShell';
 import { BindNslookupInterpreter } from '@/network/devices/linux/commands/dns/BindNslookupInterpreter';
 import { readResolverIP } from '@/network/devices/linux/commands/dns/resolverIP';
@@ -980,7 +982,8 @@ export class LinuxTerminalSession extends TerminalSession {
         return;
       }
       if (parts[0] === 'adrci') {
-        handleAdrci(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+        if (parts.length === 1) this.enterAdrci();
+        else handleAdrci(this.device, words.slice(1), (text, type) => this.addLine(text, type));
         this.notify();
         return;
       }
@@ -2112,6 +2115,13 @@ export class LinuxTerminalSession extends TerminalSession {
     this.activeSubShell = shell;
     this._inputBuf = '';
     this.notify();
+  }
+
+  private enterAdrci(): void {
+    const shell = new AdrciSubShell(adrciInterpreterOn(this.device));
+    for (const line of adrciBanner(this.device)) this.addLine(line);
+    this.activeSubShell = shell;
+    this._inputBuf = '';
   }
 
   // ── ssh entry point ─────────────────────────────────────────────

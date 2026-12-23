@@ -32,6 +32,7 @@ export const ORACLE_CONFIG = {
   /** ADR home (Automatic Diagnostic Repository) — DB name lowercase, SID as-is. */
   get DIAG_HOME(): string { return diagnosticHome(this.SID); },
   /** Diagnostic trace directory */
+  get DIAG_ALERT(): string { return `${this.DIAG_HOME}/alert`; },
   get DIAG_TRACE(): string { return `${this.DIAG_HOME}/trace`; },
   /** Audit directory (audit_file_dest) */
   get AUDIT_DIR(): string { return `${this.BASE}/admin/${this.SID}/adump`; },
@@ -69,6 +70,10 @@ export function parameterFilePath(kind: 'spfile' | 'init', sid: string): string 
 
 export function backgroundProcessCommand(processName: string, sid: string): string {
   return `ora_${processName.toLowerCase()}_${sid}`;
+}
+
+export function listenerDiagnosticHome(hostName: string): string {
+  return `${ORACLE_CONFIG.BASE}/diag/tnslsnr/${hostName.toLowerCase()}/listener`;
 }
 
 export function sessionTraceFileName(sid: string, pid: number): string {
@@ -951,6 +956,19 @@ export function oracleErrorCode(message: string): number {
 
 // ─── TNS Error Codes ────────────────────────────────────────────────
 
+export const DIA_ERRORS = {
+  DIA_48415: 'DIA-48415: Syntax error found in string [%s] at column [%s]',
+  DIA_48417: 'DIA-48417: SHOW command needs arguments',
+  DIA_48447: 'DIA-48447: The input path [%s] does not contain any ADR homes',
+  DIA_48449: 'DIA-48449: Tail alert can only apply to single ADR home',
+  DIA_48470: 'DIA-48470: Unknown "SET" command',
+} as const;
+
+export const LRM_ERRORS = {
+  LRM_00108: "LRM-00108: invalid positional parameter value '%s'",
+  LRM_00118: "LRM-00118: syntax error at '=' at the end of input",
+} as const;
+
 export const TNS_ERRORS = {
   /** No listener (secondary) */
   TNS_00511: 'TNS-00511: No listener',
@@ -972,6 +990,7 @@ export const TNS_ERRORS = {
 export const ORACLE_BANNER = {
   SQLPLUS_HEADER: `SQL*Plus: Release ${ORACLE_CONFIG.VERSION}.0 - Production`,
   COPYRIGHT: 'Copyright (c) 1982, 2024, Oracle. All rights reserved.',
+  UTILITIES_COPYRIGHT: 'Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.',
   LSNRCTL_HEADER: `LSNRCTL for Linux: Version ${ORACLE_CONFIG.VERSION}.0.0.0 - Production`,
   TNSPING_HEADER: `TNS Ping Utility for Linux: Version ${ORACLE_CONFIG.VERSION}.0.0.0 - Production`,
 } as const;
