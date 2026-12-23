@@ -1,3 +1,4 @@
+import { AIDE_CONFIGURATION_FILES, AIDE_DIRECTORIES, AIDE_PROGRAM_FILES } from '../aide/AidePackageFiles';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { UseraddOptions } from '../LinuxUserManager';
 import { VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF } from '../ftp/LinuxVsftpdService';
@@ -133,10 +134,16 @@ function provisionIptablesPersistent(host: PackageHost): void {
   host.runMaintainerScript(IPTABLES_PERSISTENT_AUTOSAVE);
 }
 
+function provisionAide(host: PackageHost): void {
+  unpackFiles(host, [...AIDE_PROGRAM_FILES, ...AIDE_CONFIGURATION_FILES], AIDE_DIRECTORIES);
+  host.vfs.chmod('/run/aide', 0o700);
+}
+
 const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
   'netfilter-persistent': (host) => unpackFiles(host, NETFILTER_PERSISTENT_FILES, NETFILTER_PERSISTENT_DIRECTORIES),
   'iptables-persistent': provisionIptablesPersistent,
   'ipset-persistent': (host) => unpackFiles(host, IPSET_PERSISTENT_FILES, [IPTABLES_RULES_DIRECTORY]),
+  'aide-common': provisionAide,
   fail2ban: provisionFail2ban,
   strongswan: provisionStrongswan,
   bind9: provisionBind9,
@@ -185,7 +192,7 @@ function writeShippedFiles(host: PackageHost, paths: readonly string[]): void {
   }
 }
 
-export function installPackage(host: PackageHost, entry: PackageEntry): void {
+export function installPackage(host: PackageHost, entry: PackageEntry, version: string = entry.version): void {
   unpackShippedFiles(host, entry);
   PROVISIONERS[entry.name]?.(host);
   for (const file of entry.programFiles ?? []) {
@@ -202,7 +209,7 @@ export function installPackage(host: PackageHost, entry: PackageEntry): void {
     host.serviceMgr.enable(unit);
     host.serviceMgr.start(unit);
   }
-  recordPackageState(host, entry, 'installed');
+  recordPackageState(host, entry, 'installed', version);
 }
 
 export function upgradePackage(host: PackageHost, entry: PackageEntry, version: string): void {

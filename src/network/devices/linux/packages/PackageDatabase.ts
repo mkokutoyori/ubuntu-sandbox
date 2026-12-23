@@ -16,6 +16,7 @@
  * paquets qu'`apt install` ne saurait pas installer.
  */
 
+import { AIDE_CONFIGURATION_FILES, AIDE_PROGRAM_FILES } from '../aide/AidePackageFiles';
 import { PAM_GOOGLE_AUTHENTICATOR_FILE } from '../pam/modules/PamGoogleAuthenticatorModule';
 import { NGINX_VERSION } from '../http/nginx/NginxFiles';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
@@ -41,6 +42,7 @@ export interface PackageEntry {
   readonly programFiles?: readonly string[];
   readonly postrmPurgeRemoves?: readonly string[];
   readonly depends?: readonly string[];
+  readonly recommends?: readonly string[];
   readonly absentFromImage?: boolean;
 }
 
@@ -49,6 +51,12 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'access control list - utilities', },
   { name: 'adduser', version: '3.118ubuntu5', arch: 'all',
     summary: 'add and remove users and groups', },
+  { name: 'aide', version: '0.17.4-1', arch: 'amd64',
+    summary: 'Advanced Intrusion Detection Environment - dynamic binary', absentFromImage: true, depends: ['libmhash2'], recommends: ['aide-common'] },
+  { name: 'aide-common', version: '0.17.4-1', arch: 'all',
+    summary: 'Advanced Intrusion Detection Environment - Common files', absentFromImage: true, depends: ['aide', 'liblockfile1'],
+    programFiles: AIDE_PROGRAM_FILES.map((file) => file.path), files: AIDE_CONFIGURATION_FILES.map((file) => file.path),
+    postrmPurgeRemoves: ['/var/lib/aide', '/var/log/aide', '/etc/aide'] },
   { name: 'anacron', version: '2.3-31ubuntu2', arch: 'amd64',
     summary: 'cron-like program that does not go by time', units: ['anacron'] },
   { name: 'apache2', version: '2.4.52-1ubuntu4', arch: 'amd64',
@@ -195,6 +203,12 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'POSIX 1003.1e capabilities (utilities)', },
   { name: 'liboath0', version: '2.6.7-3build1', arch: 'amd64',
     summary: 'OATH Toolkit Liboath library', absentFromImage: true, programFiles: ['/usr/lib/x86_64-linux-gnu/liboath.so.0'] },
+  { name: 'liblockfile-bin', version: '1.17-1build2', arch: 'amd64',
+    summary: 'support binaries for and cli utilities based on liblockfile', absentFromImage: true },
+  { name: 'liblockfile1', version: '1.17-1build2', arch: 'amd64',
+    summary: 'NFS-safe locking library', absentFromImage: true, depends: ['liblockfile-bin'], programFiles: ['/usr/lib/x86_64-linux-gnu/liblockfile.so.1'] },
+  { name: 'libmhash2', version: '0.9.9.9-9build2', arch: 'amd64',
+    summary: 'Library for cryptographic hashing and message authentication', absentFromImage: true, programFiles: ['/usr/lib/x86_64-linux-gnu/libmhash.so.2'] },
   { name: 'libpam-google-authenticator', version: '20191231-2', arch: 'amd64',
     summary: 'Two-step verification', absentFromImage: true, depends: ['libqrencode4'], programFiles: [PAM_GOOGLE_AUTHENTICATOR_FILE] },
   { name: 'libpam-modules', version: '1.4.0-11ubuntu2', arch: 'amd64',

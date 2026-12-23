@@ -1,3 +1,4 @@
+import { accessAclEntries } from './fs/PosixAcl';
 import { settleOrderedDeliveries } from '@/network/hardware/FrameLineage';
 import { isShellBuiltinName } from '@/bash/runtime/Builtins';
 /**
@@ -829,10 +830,6 @@ function parseAclEntry(entry: string): { kind: 'user' | 'group'; name: string; p
     else if (c === 'x') perms |= 0o1;
   }
   return { kind, name, perms };
-}
-
-function permTriad(p: number): string {
-  return ((p & 0o4) ? 'r' : '-') + ((p & 0o2) ? 'w' : '-') + ((p & 0o1) ? 'x' : '-');
 }
 
 /** Map the short process state code to the long name procfs prints in
@@ -4808,7 +4805,7 @@ export class LinuxCommandExecutor {
         const hostname = kernelHostname(this.vfs);
         deliverLocalMessage(
           this.vfs, recipient,
-          { envelopeFrom: `cron@${hostname}`, receivedAt: this.clockPort.wall(), rawMessage: body },
+          { envelopeFrom: `cron@${hostname}`, receivedAt: this.clockPort.wall(), rawMessage: body, zone: this.identity.timezone },
           { uid: entry?.uid ?? 0, gid: entry?.gid ?? 0 },
         );
       },
@@ -5073,7 +5070,7 @@ export class LinuxCommandExecutor {
         ].join('\n');
         deliverLocalMessage(
           this.vfs, job.user,
-          { envelopeFrom: `root@${host}`, receivedAt: at.getTime(), rawMessage: message },
+          { envelopeFrom: `root@${host}`, receivedAt: at.getTime(), rawMessage: message, zone: this.identity.timezone },
           { uid: entry?.uid ?? 0, gid: entry?.gid ?? 0 },
         );
       });
@@ -7687,6 +7684,19 @@ export class LinuxCommandExecutor {
     return { pid: this.shellPid ?? 1, uid: this.userMgr.currentUid, ...this.auditIdentity() };
   }
 
+  waitSeconds(seconds: number): void {
+    this.sessionHoldSeconds += seconds;
+    this.spendSeconds(seconds);
+  }
+
+  recordUserMessage(type: string, message: string, program: string): void {
+    const terminal = this.terminalName() ?? '?';
+    this.auditLog.record(type, userMessageFields(
+      { ...this.auditSender(), pid: this.currentBashPid() },
+      `${message} exe="${resolveExePath(program)}" hostname=? addr=? terminal=${terminal} res=failed`,
+    ));
+  }
+
   private auditIdentity(): { auid: number; ses: number } {
     const pid = this.currentBashPid();
     const { loginuid, sessionid } = this.auditAttrs(pid);
@@ -8715,10 +8725,7 @@ export class LinuxCommandExecutor {
           this.spendSeconds(PERSISTENT_LISTENER_DURATION_MS / 1000);
           return { output: '', exitCode: 0 };
         }
-        if (r.exitCode === 0) {
-          this.sessionHoldSeconds += r.seconds;
-          this.spendSeconds(r.seconds);
-        }
+        if (r.exitCode === 0) this.waitSeconds(r.seconds);
         return { output: r.output, exitCode: r.exitCode };
       }
       // `timeout <N> <cmd ...>` — run the inner command. In real life
@@ -9590,7 +9597,21 @@ export class LinuxCommandExecutor {
     return { stdout: '', stderr: `run-parts: failed to exec ${absPath}: ${strerror(verdict.errno)}`, exitCode: 1 };
   }
 
+  runExecutable(path: string, environment: Readonly<Record<string, string>>): { stdout: string; stderr: string; exitCode: number } {
+    return this.runIsolatedScript(path, [], null, { ...environment, ...this.environmentOfCommand() });
+  }
+
   private runPartsRunScript(
+    absPath: string,
+    scriptArgs: string[],
+    umaskOverride: number | null,
+    childEnv: Record<string, string>,
+  ): { stdout: string; stderr: string; exitCode: number } {
+    const ran = this.runIsolatedScript(absPath, scriptArgs, umaskOverride, childEnv);
+    return { ...ran, stdout: ran.stdout.replace(/\n$/, ''), stderr: ran.stderr.replace(/\n$/, '') };
+  }
+
+  private runIsolatedScript(
     absPath: string,
     scriptArgs: string[],
     umaskOverride: number | null,
@@ -9620,8 +9641,8 @@ export class LinuxCommandExecutor {
         return scriptResult;
       });
       return {
-        stdout: (scriptResult.output ?? '').replace(/\n$/, ''),
-        stderr: (scriptResult.stderr ?? '').replace(/\n$/, ''),
+        stdout: scriptResult.output ?? '',
+        stderr: scriptResult.stderr ?? '',
         exitCode: scriptResult.exitCode ?? 0,
       };
     } finally {
@@ -10630,20 +10651,10 @@ export class LinuxCommandExecutor {
       if (!inode) { lines.push(`getfacl: ${path}: No such file or directory`); continue; }
       const ownerName = this.userMgr.getUserByUid(inode.uid)?.username ?? String(inode.uid);
       const groupName = this.userMgr.getGroupByGid(inode.gid)?.name ?? String(inode.gid);
-      const mode = inode.permissions;
       lines.push(`# file: ${path.replace(/^\//, '')}`);
       lines.push(`# owner: ${ownerName}`);
       lines.push(`# group: ${groupName}`);
-      lines.push(`user::${permTriad((mode >> 6) & 0o7)}`);
-      if (inode.aclUsers) {
-        for (const [name, p] of inode.aclUsers) lines.push(`user:${name}:${permTriad(p)}`);
-      }
-      lines.push(`group::${permTriad((mode >> 3) & 0o7)}`);
-      if (inode.aclGroups) {
-        for (const [name, p] of inode.aclGroups) lines.push(`group:${name}:${permTriad(p)}`);
-      }
-      if (inode.aclUsers || inode.aclGroups) lines.push(`mask::rwx`);
-      lines.push(`other::${permTriad(mode & 0o7)}`);
+      lines.push(...accessAclEntries(inode));
       lines.push('');
     }
     return { output: lines.join('\n'), exitCode: 0 };

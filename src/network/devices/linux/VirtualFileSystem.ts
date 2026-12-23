@@ -21,7 +21,8 @@ import { bytesToFileText, fileTextByteLength, fileTextToBytes, joinFileText } fr
 import { simulationNowMs } from '../../core/SystemClock';
 import { SAMPLE_SCRIPTS } from './SampleScripts';
 import { binaryStubContent, SHIPPED_STUB_CONTENT } from './service/CriticalFiles';
-import { OS_RELEASE } from './system/SystemInfo';
+import { DEBIAN_VERSION, OS_RELEASE } from './system/SystemInfo';
+import { SAVELOG_PATH, SAVELOG_SCRIPT } from './packages/DebianutilsFiles';
 import { NANO_PACKAGE_DIRECTORIES, NANO_PACKAGE_FILES, NANO_PACKAGE_LINKS } from './editors/nano/NanoPackageFiles';
 import { VfsPath, type PathActor } from './VfsPath';
 import { fnmatch, globPaths } from './fs/Glob';
@@ -540,6 +541,8 @@ export class VirtualFileSystem {
     this.createFileAt(SYSTEM_CONFIG_FILE, SYSTEM_CONFIG_DEFAULTS, 0o644, 0, 0);
     for (const path of pluginFilePaths(LIBSASL2_MODULES_PLUGINS)) this.createFileAt(path, '\x7fELF', 0o644, 0, 0);
     this.createFileAt(LIBC_PATH, '\x7fELF', 0o755, 0, 0);
+    this.createFileAt(SAVELOG_PATH, SAVELOG_SCRIPT, 0o755, 0, 0);
+    this.createFileAt('/etc/debian_version', DEBIAN_VERSION, 0o644, 0, 0);
     this.createFileAt('/etc/os-release', OS_RELEASE, 0o644, 0, 0);
     this.mkdirp(SOURCES_LIST_D, 0o755, 0, 0);
     this.mkdirp('/etc/apt/apt.conf.d', 0o755, 0, 0);
@@ -1208,7 +1211,7 @@ export class VirtualFileSystem {
     return this.createFileAt(path, '', perms, uid, gid, gids) !== null;
   }
 
-  readFile(path: string): string | null {
+  readFile(path: string, updatesAccessTime = true): string | null {
     const remote = this.remoteFor(path);
     if (remote) return remote.read(this.canonicalKey(path));
 
@@ -1221,7 +1224,7 @@ export class VirtualFileSystem {
     }
 
     if (inode.type !== 'file') return null;
-    this.touchAccessTime(inode, path);
+    if (updatesAccessTime) this.touchAccessTime(inode, path);
     this.announceRead(this.normalizePath(path), true);
     // Generated pseudo-files (procfs) are produced fresh on every read.
     return inode.generator ? inode.generator() : inode.content;

@@ -19,6 +19,10 @@ const LIBCAP_INH = 4;
 export const KERNEL_CAPABILITY_COUNT = CAPABILITY_NAMES.length;
 const VFS_CAPABILITY_BITS = 64;
 
+const VFS_CAP_REVISION_2 = 0x02000000;
+const VFS_CAP_FLAGS_EFFECTIVE = 1;
+const LOW_WORD = 0xffffffffn;
+
 const allBits = (count: number): bigint => (1n << BigInt(count)) - 1n;
 const bit = (index: number): bigint => 1n << BigInt(index);
 
@@ -187,4 +191,15 @@ export function capabilityStatesDiffer(a: CapabilityState, b: CapabilityState): 
 
 export function capabilityNamed(name: string): number {
   return CAPABILITY_NAMES.indexOf(name);
+}
+
+export function encodeCapabilityAttribute(set: FileCapabilitySet): Uint8Array {
+  const words = [
+    VFS_CAP_REVISION_2 | (set.effective ? VFS_CAP_FLAGS_EFFECTIVE : 0),
+    Number(set.permitted & LOW_WORD), Number(set.inheritable & LOW_WORD), Number(set.permitted >> 32n), Number(set.inheritable >> 32n),
+  ];
+  const bytes = new Uint8Array(words.length * 4);
+  const view = new DataView(bytes.buffer);
+  words.forEach((word, index) => view.setUint32(index * 4, word, true));
+  return bytes;
 }

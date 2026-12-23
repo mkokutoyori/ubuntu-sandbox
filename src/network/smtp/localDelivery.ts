@@ -1,10 +1,12 @@
 import type { IEventBus } from '@/events/EventBus';
+import { formatCtime } from '@/network/devices/linux/time/ctime';
 import { parseAliasesFile, expandAlias } from '@/network/devices/linux/nss/aliasesFile';
 
 export interface MboxEntry {
   readonly envelopeFrom: string;
   readonly receivedAt: number;
   readonly rawMessage: string;
+  readonly zone?: string;
 }
 
 export interface MailDropFileSystem {
@@ -23,8 +25,6 @@ export function createMailbox(fs: MailDropFileSystem, path: string, owner: { uid
   fs.chmod(path, mail === null ? 0o600 : 0o660);
   return true;
 }
-
-const CRLF = '\r\n';
 
 export function splitAddress(address: string): readonly [string, string] {
   const at = address.indexOf('@');
@@ -51,13 +51,13 @@ export function mailboxPathFor(address: string): string {
   return `/var/mail/${resolveLocalPart(address)}`;
 }
 
-export function mboxFromLine(envelopeFrom: string, receivedAt: number): string {
+export function mboxFromLine(envelopeFrom: string, receivedAt: number, zone = 'UTC'): string {
   const from = envelopeFrom === '' ? 'MAILER-DAEMON' : envelopeFrom;
-  return `From ${from} ${new Date(receivedAt).toUTCString()}`;
+  return `From ${from}  ${formatCtime(new Date(receivedAt), zone)}`;
 }
 
 export function formatMboxEntry(entry: MboxEntry): string {
-  return `${mboxFromLine(entry.envelopeFrom, entry.receivedAt)}${CRLF}${entry.rawMessage}${CRLF}${CRLF}`;
+  return `${mboxFromLine(entry.envelopeFrom, entry.receivedAt, entry.zone)}\n${entry.rawMessage.replace(/\r\n/g, '\n')}\n\n`;
 }
 
 /**

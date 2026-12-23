@@ -57,7 +57,7 @@ function oathtool(ctx: LinuxCommandContext, args: string[], stdin: string | unde
     nowMs: ctx.executor.simulatedDate().getTime(), timezone: ctx.executor.identity.timezone, input: stdin ?? '',
     readFile: (name) => {
       const path = vfs.normalizePath(name, ctx.executor.getCwd());
-      const reason = ctx.executor.readRefusal(path, ctx.executor.userMgr.currentUid, ctx.executor.userMgr.currentGid);
+      const reason = ctx.executor.fileAccess().readRefusal(path);
       return reason === null ? { content: vfs.readFile(path) ?? '' } : { reason };
     },
   });
