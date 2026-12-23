@@ -614,6 +614,8 @@ export class SQLPlusSession {
 
   private recover(statement: string): string[] {
     const parsed = /^RECOVER\s+(?:AUTOMATIC\s+)?(?:FROM\s+'[^']*'\s+)?(DATABASE|TABLESPACE\s+\S+|DATAFILE\s+\d+)(?:\s+UNTIL\s+(CANCEL|TIME\s+'[^']+'|CHANGE\s+\d+))?(?:\s+USING\s+BACKUP\s+CONTROLFILE)?\s*;?\s*$/i.exec(statement);
+    const unknownBound = /\sUNTIL\s+(?!(?:CANCEL|TIME|CHANGE)\b)([^\s;]+)/i.exec(statement)?.[1];
+    if (unknownBound !== undefined) return [oracleError(ORACLE_ERRORS.ORA_00277, unknownBound.toUpperCase())];
     if (parsed === null) return ['ORA-00905: missing keyword'];
     if (this.recoveryRunner === null) return ['ORA-01034: ORACLE not available'];
     const until = parsed[2] === undefined ? '' : ` UNTIL ${parsed[2].replace(/^CHANGE\b/i, 'SCN')}`;
@@ -1052,6 +1054,7 @@ export class SQLPlusSession {
         });
         // Phase 7: bind sessionId for oracle.session.*/transaction.*/dml.*/ddl.* events.
         this.executor.setSessionId(String(this.sid));
+        this.executor.recordSqlPlusLogonCalls();
       }
       // Phase 7: emit oracle.session.connected on the same bus as the instance.
       this.db.instance.getBus().publish({

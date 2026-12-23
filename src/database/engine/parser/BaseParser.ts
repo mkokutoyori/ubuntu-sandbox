@@ -2802,13 +2802,7 @@ export abstract class BaseParser {
     const grantees = codeGrantee ? [codeGrantee.name] : this.parseIdentifierList();
     let withGrantOption = false;
     let withAdminOption = false;
-    // Role activation password — `GRANT <role> TO <user> IDENTIFIED BY <pwd>`.
-    // The simulator accepts the clause and discards the password — it's
-    // recorded on the role itself, not on the grant relationship.
-    if (this.matchKeyword('IDENTIFIED')) {
-      this.expectKeyword('BY');
-      this.expectIdentifierOrString();
-    }
+    const passwords = objectName === undefined && onSchema === undefined ? this.parseGranteePasswords(grantees.length) : undefined;
     if (this.matchKeyword('WITH')) {
       if (this.matchKeyword('GRANT')) {
         this.expectKeyword('OPTION');
@@ -2824,7 +2818,15 @@ export abstract class BaseParser {
       }
     }
     this.skipContainerClause();
-    return { type: 'GrantStatement', position: pos, privileges, privilegeColumns, objectType, objectSchema, objectName, grantees, grantee: grantees[0], withGrantOption: withGrantOption || undefined, withAdminOption: withAdminOption || undefined, codeGrantee, onSchema };
+    return { type: 'GrantStatement', position: pos, privileges, privilegeColumns, objectType, objectSchema, objectName, grantees, grantee: grantees[0], withGrantOption: withGrantOption || undefined, withAdminOption: withAdminOption || undefined, codeGrantee, onSchema, ...(passwords === undefined ? {} : { passwords }) };
+  }
+
+  protected parseGranteePasswords(granteeCount: number): string[] | undefined {
+    if (!this.matchKeyword('IDENTIFIED')) return undefined;
+    this.expectKeyword('BY');
+    const passwords = [this.expectIdentifierOrString()];
+    while (passwords.length < granteeCount && this.match(TokenType.COMMA)) passwords.push(this.expectIdentifierOrString());
+    return passwords;
   }
 
   protected parseRevoke(): import('./ASTNode').RevokeStatement {

@@ -415,7 +415,7 @@ export const JobBuilder = {
     return _make('DUPLICATE_DATABASE', steps, params);
   },
 
-  flashbackDatabase(opts: { kind: 'SCN' | 'TIME' | 'SEQUENCE' | 'RESTORE_POINT'; value?: string; thread?: number; before: boolean; preview?: boolean }): RmanJob {
+  flashbackDatabase(opts: { kind: 'SCN' | 'TIME' | 'SEQUENCE' | 'RESTORE_POINT' | 'RESETLOGS'; value?: string; thread?: number; before: boolean; preview?: boolean }): RmanJob {
     const params: Record<string, string> = { flashbackKind: opts.kind, before: String(opts.before) };
     if (opts.value !== undefined) params.flashbackValue = opts.value;
     if (opts.thread !== undefined) params.thread = String(opts.thread);

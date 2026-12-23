@@ -3,7 +3,7 @@ import type { RmanError } from '../core/RmanError';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 import { parseRmanTime } from '../core/completedTime';
 import { archivedLogOfSequence, inCurrentIncarnation } from '../core/archivedLogRange';
-import { IncarnationLineage } from '../core/incarnationLineage';
+import { IncarnationLineage } from '@/database/oracle/storage/IncarnationLineage';
 import { rmanNowMs } from '../core/pureUtils';
 import { Scn } from '../values/Scn';
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';

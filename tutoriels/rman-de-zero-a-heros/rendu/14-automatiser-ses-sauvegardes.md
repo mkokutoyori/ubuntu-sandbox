@@ -71,13 +71,13 @@ allocated channel: ORA_DISK_1
 channel ORA_DISK_1: SID=100 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
-input archived log thread=1 sequence=17 RECID=16 STAMP=1254590149
+input archived log thread=1 sequence=17 RECID=16 STAMP=1254590151
 channel ORA_DISK_1: starting piece 1 at 13-JAN-27
 channel ORA_DISK_1: finished piece 1 at 13-JAN-27
-piece handle=/sauvegardes/ORCL_20270113_365cf1m5_1_1.bkp tag=TAG20270113T171549 comment=NONE
+piece handle=/sauvegardes/ORCL_20270113_365cf1m7_1_1.bkp tag=TAG20270113T171551 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 channel ORA_DISK_1: deleting archived log(s)
-archived log file name=/u01/app/oracle/archivelog/1_17_1252283503.dbf RECID=16 STAMP=1254590149
+archived log file name=/u01/app/oracle/archivelog/1_17_1252283503.dbf RECID=16 STAMP=1254590151
 Finished backup at 13-JAN-27
 
 Starting backup at 13-JAN-27
@@ -85,7 +85,7 @@ using channel ORA_DISK_1
 skipping datafile 6; already backed up 2 time(s)
 channel ORA_DISK_1: starting incremental level 1 datafile backup set
 [... 24 lignes omises ...]
-archived log file name=/u01/app/oracle/archivelog/1_18_1252283503.dbf RECID=17 STAMP=1254590151
+archived log file name=/u01/app/oracle/archivelog/1_18_1252283503.dbf RECID=17 STAMP=1254590153
 Finished backup at 13-JAN-27
 
 Starting Control File and SPFILE Autobackup at 13-JAN-27
@@ -122,7 +122,7 @@ channel ORA_DISK_1: SID=100 device type=DISK
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of backup command at 01/13/2027 17:15:53
+RMAN-03002: failure of backup command at 01/13/2027 17:15:55
 RMAN-20201: datafile not found in the recovery catalog
 RMAN-06010: error while looking up datafile: 99
 
@@ -262,7 +262,7 @@ Il ne reste plus qu'à attendre 2 h 30. Dans le simulateur, inutile de veiller :
 
 ```console
 oracle@srv-ora:~$ date
-Thu Jan 14 08:16:58 UTC 2027
+Thu Jan 14 08:16:59 UTC 2027
 oracle@srv-ora:~$ ls -l /home/oracle/logs
 total 16
 -rw-r--r-- 1 oracle oinstall  837 Jan 13 17:15 casse.log
@@ -275,8 +275,8 @@ Un journal daté du jour est apparu, écrit à 2 h 30. Côté système, cron a l
 
 ```console
 root@srv-ora:~# grep CRON /var/log/syslog | grep oracle | tail -3
-Jan 13 17:16:50 srv-ora CRON[294]: (oracle) CMD (env > /home/oracle/logs/env_cron.txt)
-Jan 14 02:30:50 srv-ora CRON[340]: (oracle) CMD (/home/oracle/rman/nuit.sh)
+Jan 13 17:16:50 srv-ora CRON[296]: (oracle) CMD (env > /home/oracle/logs/env_cron.txt)
+Jan 14 02:30:50 srv-ora CRON[342]: (oracle) CMD (/home/oracle/rman/nuit.sh)
 ```
 
 La dernière ligne, `CMD`, dit que la tâche d'`oracle` a été lancée à 2 h 30. Elle ne dit pas si elle a réussi : pour cron, le travail est fait dès que la commande est partie. Pas de message de `logger` non plus, c'est bon signe. La réponse définitive est dans le journal :
@@ -315,10 +315,10 @@ SQL> SELECT recid, parent_recid, row_level, operation, status, object_type,
 ---------- ------------ ---------- --------------------------------- --------- ----------- --------
        289                       0 RMAN                              COMPLETED             02:30:50
        290          289          1 BACKUP                            COMPLETED ARCHIVELOG  02:30:50
-       291          289          1 BACKUP                            COMPLETED DB INCR     02:30:52
-       292          289          1 BACKUP                            COMPLETED ARCHIVELOG  02:30:53
-       293          289          1 CONTROL FILE AND SPFILE AUTOBACK  COMPLETED             02:30:54
-       294          289          1 DELETE OBSOLETE                   COMPLETED             02:30:55
+       291          289          1 BACKUP                            COMPLETED DB INCR     02:30:51
+       292          289          1 BACKUP                            COMPLETED ARCHIVELOG  02:30:52
+       293          289          1 CONTROL FILE AND SPFILE AUTOBACK  COMPLETED             02:30:53
+       294          289          1 DELETE OBSOLETE                   COMPLETED             02:30:54
 
 6 rows selected.
 ```
@@ -417,10 +417,10 @@ SQL> SELECT session_key, command_id, input_type, status,
 
 SESSION_KEY COMMAND_ID          INPUT_TYPE    STATUS    LU       ECRIT    DUREE
 ----------- ------------------- ------------- --------- -------- -------- --------
-        254 2027-01-13T17:15:21 DB FULL       COMPLETED 1.71G    0.00K    00:00:00
-        264 2027-01-13T17:15:21 DB INCR       COMPLETED 1.69G    1.32G    00:00:28
-        281 2027-01-13T17:15:49 DB INCR       COMPLETED 1.69G    989.91K  00:00:04
-        287 2027-01-13T17:15:53 DATAFILE FULL FAILED    0.00K    0.00K    00:00:00
+        254 2027-01-13T17:15:23 DB FULL       COMPLETED 1.71G    0.00K    00:00:00
+        264 2027-01-13T17:15:23 DB INCR       COMPLETED 1.69G    1.32G    00:00:28
+        281 2027-01-13T17:15:51 DB INCR       COMPLETED 1.69G    989.91K  00:00:04
+        287 2027-01-13T17:15:55 DATAFILE FULL FAILED    0.00K    0.00K    00:00:00
         289 2027-01-14T02:30:50 DB INCR       COMPLETED 1.69G    989.91K  00:00:04
 ```
 
@@ -467,7 +467,7 @@ SQL> SELECT recid, row_level, operation, command_id
 
      RECID  ROW_LEVEL OPERATION                         COMMAND_ID
 ---------- ---------- --------------------------------- -------------------
-       295          0 RMAN                              2027-01-14T08:16:59
+       295          0 RMAN                              2027-01-14T08:17:00
        296          1 BACKUP                            nuit
        297          1 BACKUP                            nuit
        298          1 BACKUP                            nuit
@@ -554,7 +554,7 @@ Nous sommes jeudi matin. Laissons passer les nuits jusqu'à lundi matin :
 
 ```console
 oracle@srv-ora:~$ date
-Mon Jan 18 08:17:46 UTC 2027
+Mon Jan 18 08:17:48 UTC 2027
 oracle@srv-ora:~$ ls /home/oracle/logs
 casse.log	       env_cron.txt	  nuit_20270115.log  nuit_20270118.log
 dimanche_20270117.log  nuit_20270114.log  nuit_20270116.log  nuit.log

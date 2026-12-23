@@ -3,11 +3,12 @@
  * outside world (VFS, OracleInstance).
  */
 
+import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
 import type { OracleBlockCorruptionType } from '@/database/oracle/events';
 import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
 import type { ControlFileOrigin } from '@/database/oracle/storage/MountedControlFile';
 import type { ControlFileRecords } from '@/database/oracle/storage/ControlFileImage';
-import type { RegisteredIncarnation } from '../core/incarnationLineage';
+import type { RegisteredIncarnation } from '@/database/oracle/storage/IncarnationLineage';
 import type { DbId } from '../values/DbId';
 import type { BackupDatafileRecord, RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import type { Result } from '../core/Result';
@@ -203,8 +204,9 @@ export interface IRmanOracleContext {
   startupWithoutParameterFile?(mode?: 'NOMOUNT' | 'MOUNT'): readonly string[];
   mountedControlFile?(): MountedControlFilePort | undefined;
   getFlashbackState?(): { readonly on: boolean; readonly oldestScn?: number; readonly oldestTimeMs?: number };
-  flashbackDatabase?(target: { readonly kind: 'SCN' | 'TIME'; readonly value: number; readonly before: boolean }): string;
-  getRestorePoints?(): ReadonlyArray<{ name: string; scn: number; time: Date; guarantee: boolean }>;
+  recoveredToTheEnd?(): void;
+  flashbackDatabase?(target: FlashbackTarget): string;
+  getRestorePoints?(): ReadonlyArray<{ name: string; scn: number; time: Date; guarantee: boolean; preserved?: boolean }>;
   getIncarnations?(): ReadonlyArray<RegisteredIncarnation>;
   runSqlStatement?(statement: string): SqlStatementOutcome;
   querySqlStatement?(statement: string): SqlQueryOutcome;

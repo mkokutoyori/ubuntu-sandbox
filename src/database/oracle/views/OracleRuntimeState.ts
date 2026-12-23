@@ -220,13 +220,6 @@ export interface RuntimeSessionMetricRecord {
   ts: number;
 }
 
-export interface RuntimeFlashbackRecord {
-  ts: number;
-  kind: string;
-  bytes: number;
-  scn: number;
-}
-
 export interface RuntimeDbLinkRecord {
   dbLink: string;
   owner: string;
@@ -275,7 +268,6 @@ export class OracleRuntimeState {
   readonly rmanOutput: RmanOutputLine[] = [];
   readonly longops: RuntimeLongopsRecord[] = [];
   readonly sessionMetrics: RuntimeSessionMetricRecord[] = [];
-  readonly flashbackHistory: RuntimeFlashbackRecord[] = [];
   /** Listener state mirrored from oracle.listener.event. */
   listenerState: 'running' | 'stopped' = 'stopped';
   listenerEndpoint = '';
@@ -307,7 +299,6 @@ export interface RuntimeStateBudget {
   readonly rmanOutput: number;
   readonly longops: number;
   readonly sessionMetrics: number;
-  readonly flashbackHistory: number;
   readonly archivedLogs: number;
   readonly logHistory: number;
   readonly sqlCacheMaxEntries: number;
@@ -324,7 +315,6 @@ export const DEFAULT_RUNTIME_BUDGET: RuntimeStateBudget = Object.freeze({
   rmanOutput: 32768,
   longops: 200,
   sessionMetrics: 1000,
-  flashbackHistory: 200,
   archivedLogs: 500,
   logHistory: 500,
   sqlCacheMaxEntries: 500,

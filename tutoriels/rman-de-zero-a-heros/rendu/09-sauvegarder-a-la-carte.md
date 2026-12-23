@@ -238,8 +238,8 @@ TABLESPACE_NAME                STATUS
 SYSTEM                         ONLINE
 SYSAUX                         ONLINE
 UNDOTBS1                       ONLINE
-USERS                          ONLINE
 TEMP                           ONLINE
+USERS                          ONLINE
 REFUGE_DATA                    ONLINE
 REFUGE_ARCHIVES                READ ONLY
 

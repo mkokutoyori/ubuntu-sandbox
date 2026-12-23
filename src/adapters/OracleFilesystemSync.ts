@@ -37,6 +37,7 @@ import { datafileBytesOnDisk, declaredBytesOfImage } from '@/database/oracle/sto
 import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
 import { renderDatafileImage, parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
 import { renderBackupPieceImage } from '@/terminal/subshells/rman/core/BackupPieceImage';
+import { FLASHBACK_LOG_BYTES } from '@/database/oracle/storage/FlashbackLogs';
 import { FlashbackImageStore } from '@/database/oracle/storage/FlashbackImageStore';
 import { renderRedoStream, type RedoRecord } from '@/database/oracle/storage/RedoStream';
 import {
@@ -137,6 +138,8 @@ function writeAsOracle(
     ? dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode, placed)
     : dev.installSystemFile(path, content, 0, 0, mode, placed);
 }
+
+const FLASHBACK_LOG_HEADER_BYTES = 8192;
 
 export class OracleFilesystemSync {
   private readonly flashbackImageStores = new Map<string, FlashbackImageStore>();
@@ -288,16 +291,10 @@ export class OracleFilesystemSync {
       }),
       this.bus.subscribe('oracle.ddl.executed', (e) => this.recordFlashbackLog(e.payload.deviceId)),
 
-      this.bus.subscribe('oracle.flashback.mode-changed', (e) => {
-        if (e.payload.on) {
-          this.recordFlashbackLog(e.payload.deviceId);
-          return;
-        }
-        const db = this.ctx.resolveDatabase(e.payload.deviceId);
-        const dev = this.dev(e.payload.deviceId);
-        for (const log of db?.instance.getFlashbackLogs() ?? []) dev?.deleteFileFromEditor?.(log.file);
-        db?.instance.dropFlashbackLogs();
-        this.flashbackImages(e.payload.deviceId).clear();
+      this.bus.subscribe('oracle.flashback.image-requested', (e) => this.recordFlashbackImage(e.payload.deviceId)),
+      this.bus.subscribe('oracle.flashback.logs-discarded', (e) => {
+        for (const image of e.payload.images) this.flashbackImages(e.payload.deviceId).dropOldest(image);
+        for (const file of e.payload.files) this.dev(e.payload.deviceId)?.deleteFileFromEditor?.(file);
       }),
 
       this.bus.subscribe('oracle.block-change-tracking.file-requested', (e) => {
@@ -322,13 +319,12 @@ export class OracleFilesystemSync {
           e.payload.accept(false);
           return;
         }
-        const images = this.flashbackImages(e.payload.deviceId).restore(e.payload.file);
+        const images = this.flashbackImages(e.payload.deviceId).restore(e.payload.image);
         if (images === null) {
           e.payload.accept(false);
           return;
         }
         for (const [path, image] of Object.entries(images)) writeAsOracle(dev, path, image);
-        this.flashbackImages(e.payload.deviceId).truncateAfter(e.payload.file);
         e.payload.accept(true);
       }),
 
@@ -694,20 +690,21 @@ export class OracleFilesystemSync {
   }
 
   private recordFlashbackLog(deviceId: string): void {
+    if (this.ctx.resolveDatabase(deviceId)?.instance.flashbackOn === true) this.recordFlashbackImage(deviceId);
+  }
+
+  private recordFlashbackImage(deviceId: string): void {
     const db = this.ctx.resolveDatabase(deviceId);
     const dev = this.dev(deviceId);
-    if (!db || !dev || !db.instance.flashbackOn) return;
-    const instance = db.instance;
-    const seq = instance.nextFlashbackSeq();
-    const file = `${ORACLE_CONFIG.FRA}/${instance.config.sid.toUpperCase()}/flashback/o1_mf_${seq}_.flb`;
+    if (!db || !dev) return;
     const images = this.segmentImages(deviceId);
-    const bytes = JSON.stringify({ scn: instance.getCurrentScn(), images }).length;
-    this.flashbackImages(deviceId).push(file, images);
-    writeAsOracle(dev, file, JSON.stringify({ scn: instance.getCurrentScn(), images: Object.keys(images) }));
-    for (const stale of instance.noteFlashbackLog({ seq, scn: instance.getCurrentScn(), timeMs: hostNowMs(), bytes, file })) {
-      this.flashbackImages(deviceId).dropOldest(stale.file);
-      dev.deleteFileFromEditor?.(stale.file);
-    }
+    const { entry, created } = db.instance.noteFlashbackImage(Object.values(images).reduce((total, image) => total + image.length, 0));
+    this.flashbackImages(deviceId).push(entry.seq, images);
+    if (created === null) return;
+    dev.makeDirectoryAsOracle?.(created.path.slice(0, created.path.lastIndexOf('/')));
+    dev.createFileAsOracle?.(created.path, `[ORACLE FLASHBACK LOG - Log ${created.log} - ${FLASHBACK_LOG_BYTES / 1_048_576}M]`, {
+      declaredSizeBytes: FLASHBACK_LOG_BYTES + FLASHBACK_LOG_HEADER_BYTES, mode: ORACLE_CREATED_FILE_MODE,
+    });
   }
 
   private writeCurrentRedoGroup(deviceId: string): void {
@@ -784,7 +781,7 @@ export class OracleFilesystemSync {
     for (const ts of storage.getAllTablespaces()) {
       if (ts.type === 'TEMPORARY' || ts.encrypted) continue;
       const df = ts.datafiles[0];
-      if (!df || df.needsRecovery === true) continue;
+      if (!df || (df.needsRecovery === true && !db.instance.flashedBack)) continue;
       const payload = parseDatafileImage(this.readAsOracle(dev, df.path));
       if (payload) storage.loadTablespace(payload);
     }
