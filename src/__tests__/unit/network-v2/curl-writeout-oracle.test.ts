@@ -57,8 +57,8 @@ async function lab(): Promise<{ pc: LinuxPC; server: LinuxServer }> {
   server.powerOn();
   pc.powerOn();
   new Cable('c').connect(server.getPort('eth0') as never, pc.getPort('eth0') as never);
-  for (const line of ['ip link set eth0 up', `ip addr add ${SERVER}/24 dev eth0`]) await server.executeCommand(line);
-  for (const line of ['ip link set eth0 up', `ip addr add ${CLIENT}/24 dev eth0`]) await pc.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', `sudo ip addr add ${SERVER}/24 dev eth0`]) await server.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', `sudo ip addr add ${CLIENT}/24 dev eth0`]) await pc.executeCommand(line);
   server.getTcpStack().listen(fixture.port, {
     onAccept: (socket) => {
       socket.onData((data) => {

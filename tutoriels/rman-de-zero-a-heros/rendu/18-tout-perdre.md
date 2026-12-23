@@ -109,9 +109,9 @@ Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 170     B  F  A DISK        18-JAN-27       1       1       NO         TAG20270118T082038
 171     B  A  A DISK        18-JAN-27       1       1       NO         TAG20270118T082054
 
-recovery will be done up to SCN 1000921
-Media recovery start SCN is 1000918
-Recovery must be done beyond SCN 1000919 to clear datafile fuzziness
+recovery will be done up to SCN 1000958
+Media recovery start SCN is 1000955
+Recovery must be done beyond SCN 1000956 to clear datafile fuzziness
 Finished restore at 18-JAN-27
 ```
 
@@ -148,14 +148,14 @@ BS Key  Type LV Size       Device Type Elapsed Time Completion Time
   List of Datafiles in backup set 93
   File LV Type Ckp SCN    Ckp Time  Abs Fuz SCN Sparse Name
   ---- -- ---- ---------- --------- ----------- ------ ----
-  6       Full 1000748    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/archives01.dbf
+  6       Full 1000778    21-DEC-26              NO    /u01/app/oracle/oradata/ORCL/archives01.dbf
 
 BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
 169     Full    555.06M    DISK        00:00:11     18-JAN-27
 [... 19 lignes omises ...]
-  5       Full 1000918    18-JAN-27              NO    /u01/app/oracle/oradata/ORCL/refuge01.dbf
-  7       Full 1000918    18-JAN-27              NO    /u02/oradata/ORCL/photos01.dbf
+  5       Full 1000955    18-JAN-27              NO    /u01/app/oracle/oradata/ORCL/refuge01.dbf
+  7       Full 1000955    18-JAN-27              NO    /u02/oradata/ORCL/photos01.dbf
 
 validation succeeded for backup piece
 Finished restore at 18-JAN-27
@@ -253,13 +253,13 @@ SQL> SELECT file#, error, change#, time FROM v$recover_file;
 
      FILE# ERROR                 CHANGE# TIME
 ---------- ------------------ ---------- ---------
-         1                       1000918 18-JAN-27
-         2                       1000919 18-JAN-27
-         3                       1000919 18-JAN-27
-         4                       1000919 18-JAN-27
-         5                       1000918 18-JAN-27
-         7                       1000918 18-JAN-27
-         8                       1000919 18-JAN-27
+         1                       1000955 18-JAN-27
+         2                       1000956 18-JAN-27
+         3                       1000956 18-JAN-27
+         4                       1000956 18-JAN-27
+         5                       1000955 18-JAN-27
+         7                       1000955 18-JAN-27
+         8                       1000956 18-JAN-27
 
 7 rows selected.
 ```
@@ -497,7 +497,7 @@ oracle@srv-ora:~$ ls -l /sauvegardes
 total 0
 oracle@srv-ora:~$ df -h /sauvegardes
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/sda1        48G  1.3G   47G   3% /
+/dev/sda1        48G  9.1M   48G   1% /
 ```
 
 Le dossier est vide, et `df` nous dit pourquoi : `/sauvegardes` n'est plus le partage de `srv-sauv`, mais un simple dossier du disque local. Le partage n'a pas été remonté.

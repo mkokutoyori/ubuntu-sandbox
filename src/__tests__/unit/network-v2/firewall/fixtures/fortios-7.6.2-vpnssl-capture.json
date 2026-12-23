@@ -738,7 +738,9 @@
    "index": 122,
    "command": "diagnose vpn ssl mux-stat",
    "prompt": "vr-fortinet #",
-   "output": "name=ssl.root id=0x0\n  mux count                   = 1\n  mux tunnel count            = 0\n  mux dat count               = 0\n  tx dropped                  = 2\n  queue dropped               = 0\n  unwanted dropped            = 0\n  multicast dropped           = 2\n  addr not found              = 0\n  dtls found                  = 0\n  dtls pkt length err         = 0\n  dtls pkt decrypt err        = 0\n  dtls pkt encrypt err        = 0\n  dtls pkt framing err        = 0\n  dtls non-ip payload         = 0\n  dtls multiple payload       = 0\n  dtls src-ip spoofing        = 0\n  max queue length observed   = 0\n  total queue length observed = 0"
+   "output": null,
+   "captured": "name=ssl.root id=0x0\n  mux count                   = 1\n  mux tunnel count            = 0\n  mux dat count               = 0\n  tx dropped                  = 2\n  queue dropped               = 0\n  unwanted dropped            = 0\n  multicast dropped           = 2\n  addr not found              = 0\n  dtls found                  = 0\n  dtls pkt length err         = 0\n  dtls pkt decrypt err        = 0\n  dtls pkt encrypt err        = 0\n  dtls pkt framing err        = 0\n  dtls non-ip payload         = 0\n  dtls multiple payload       = 0\n  dtls src-ip spoofing        = 0\n  max queue length observed   = 0\n  total queue length observed = 0",
+   "excluded": "the packet counters of the box"
   },
   {
    "index": 123,

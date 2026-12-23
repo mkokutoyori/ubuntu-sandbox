@@ -50,7 +50,7 @@ async function lab(extraConf = '') {
   new Cable(`c${serial}`).connect(srv.getPort('GigabitEthernet0/0')!, pc.getPort('eth0')!);
   for (const c of ['enable', 'configure terminal', 'interface GigabitEthernet0/0',
     'ip address 10.0.3.1 255.255.255.0', 'no shutdown', 'exit', 'ntp master 2', 'end']) await srv.executeCommand(c);
-  await pc.executeCommand('ip addr add 10.0.3.2/24 dev eth0');
+  await pc.executeCommand('sudo ip addr add 10.0.3.2/24 dev eth0');
   await pc.executeCommand(
     `printf 'server 10.0.3.1 iburst\\nmakestep 1.0 3\\ndriftfile /var/lib/chrony/chrony.drift\\n${extraConf}' | sudo tee /etc/chrony/chrony.conf`);
   await pc.executeCommand('sudo systemctl restart chrony');

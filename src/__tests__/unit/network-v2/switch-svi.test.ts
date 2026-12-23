@@ -39,7 +39,7 @@ describe('Switch SVI management plane', () => {
   it('pings a connected host over the cable (real ARP + ICMP round-trip)', async () => {
     const { sw, pc } = lan();
     await configureSvi(sw);
-    await pc.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
 
     const out = await sw.executeCommand('ping 10.0.0.1');
     expect(out).toContain('Success rate is 100 percent');
@@ -51,7 +51,7 @@ describe('Switch SVI management plane', () => {
   it('answers ICMP echo from a connected host to the SVI address', async () => {
     const { sw, pc } = lan();
     await configureSvi(sw);
-    await pc.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
 
     const out = await pc.executeCommand('ping -c 1 10.0.0.100');
     expect(out.toLowerCase()).toContain('bytes from');
@@ -67,7 +67,7 @@ describe('Switch SVI management plane', () => {
   it('honours repeat and renders the matching probe count', async () => {
     const { sw, pc } = lan();
     await configureSvi(sw);
-    await pc.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
     const out = await sw.executeCommand('ping 10.0.0.1 repeat 3');
     expect(out).toContain('(3/3)');
   });
@@ -80,7 +80,7 @@ describe('Switch SVI management plane', () => {
     await sw.executeCommand('ip address 10.0.0.100 255.255.255.0');
     await sw.executeCommand('shutdown');
     await sw.executeCommand('end');
-    await pc.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
 
     const out = await pc.executeCommand('ping -c 1 10.0.0.100');
     expect(out.toLowerCase()).not.toContain('bytes from');

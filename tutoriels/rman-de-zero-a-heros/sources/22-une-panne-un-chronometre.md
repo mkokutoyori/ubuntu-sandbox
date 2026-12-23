@@ -140,7 +140,7 @@ On les met hors ligne, on les répare, on les remet en ligne. La secrétaire ne 
 Mais Bernard avait effacé **tous** les journaux archivés ! Comment `RECOVER` a-t-il pu les rejouer ?
 :::
 
-Relisez la sortie du `RECOVER`. Il lui fallait un journal qui n'était plus sur le disque. Il a cherché dans son catalogue, l'a trouvé **dans une sauvegarde**, l'en a sorti, et l'a rejoué. Vous n'avez rien eu à demander. Quant aux journaux les plus récents, ils étaient encore dans les redo logs en ligne, que Bernard n'a pas trouvés.
+Relisez la sortie du `RECOVER`. Il lui fallait un journal qui n'était plus sur le disque. Il a cherché dans sa liste, l'a trouvé **dans une sauvegarde**, l'en a sorti, et l'a rejoué. Vous n'avez rien eu à demander. Quant aux journaux les plus récents, ils étaient encore dans les redo logs en ligne, que Bernard n'a pas trouvés.
 
 Cette sauvegarde-là, c'est la vôtre : celle que vous avez lancée à la fin du chapitre 21, avec `PLUS ARCHIVELOG`. Deux mots de plus, et Bernard peut effacer ce qu'il veut.
 
@@ -154,13 +154,13 @@ La base est réparée, mais l'histoire n'est pas finie. Après un incident, on r
 
 {{step:ch22-b-06059}}
 
-`RMAN-06059`. Vous rencontrerez ce message, je vous le promets : c'est ce qui arrive **chaque fois** que quelqu'un efface des journaux archivés à la main. Pour RMAN, ces journaux existent, son catalogue le dit. Il ne les trouve pas, et il refuse de faire comme si de rien n'était : un journal qui manque, c'est un trou dans l'histoire de la base.
+`RMAN-06059`. Vous rencontrerez ce message, je vous le promets : c'est ce qui arrive **chaque fois** que quelqu'un efface des journaux archivés à la main. Pour RMAN, ces journaux existent, sa liste le dit. Il ne les trouve pas, et il refuse de faire comme si de rien n'était : un journal qui manque, c'est un trou dans l'histoire de la base.
 
 ::: warning
 Remarquez ce que cela veut dire pour les nuits à venir. La sauvegarde de 2 h 30 aurait échoué, elle aussi. Et la suivante. Et toutes les autres, jusqu'à ce que quelqu'un lise le journal. Bernard a libéré quelques mégaoctets, et supprimé les sauvegardes du Refuge.
 :::
 
-La cure, vous la connaissez depuis le chapitre 13 : on demande à RMAN de confronter son catalogue à la réalité, puis d'oublier ce qui n'existe plus.
+La cure, vous la connaissez depuis le chapitre 13 : on demande à RMAN de confronter sa liste à la réalité, puis d'oublier ce qui n'existe plus.
 
 {{step:ch22-b-crosscheck}}
 

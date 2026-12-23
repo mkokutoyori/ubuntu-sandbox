@@ -38,10 +38,10 @@ async function laboratoire(): Promise<{ poste: LinuxPC }> {
   new Cable('c2').connect(win.getPorts()[0], sw.getPorts()[1]);
   new Cable('c3').connect(srv.getPort('eth0')!, sw.getPorts()[2]);
 
-  await poste.executeCommand(`ifconfig eth0 ${POSTE_IP} netmask 255.255.255.0`);
+  await poste.executeCommand(`sudo ifconfig eth0 ${POSTE_IP} netmask 255.255.255.0`);
   await win.executeCommand(
     `netsh interface ip set address name="Ethernet0" static ${WINDOWS_IP} 255.255.255.0`);
-  await srv.executeCommand(`ifconfig eth0 ${LINUX_IP} netmask 255.255.255.0`);
+  await srv.executeCommand(`sudo ifconfig eth0 ${LINUX_IP} netmask 255.255.255.0`);
   await srv.executeCommand('useradd -m alice');
   await srv.executeCommand('echo alice:alice | chpasswd');
 

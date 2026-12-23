@@ -73,6 +73,10 @@ export function parameterFilePath(kind: 'spfile' | 'init', sid: string): string 
   return `${ORACLE_CONFIG.DBS_DIR}/${kind}${sid}.ora`;
 }
 
+export function missingDatafilePath(fileNo: number): string {
+  return `${ORACLE_CONFIG.DBS_DIR}/MISSING${String(fileNo).padStart(5, '0')}`;
+}
+
 export function passwordFilePath(sid: string): string {
   return `${ORACLE_CONFIG.DBS_DIR}/orapw${sid}`;
 }
@@ -490,7 +494,7 @@ export const ORACLE_ERRORS = {
   ORA_28101: 'ORA-28101: A VPD or FGA policy already exists for the specified object.',
   ORA_28102: 'ORA-28102: The OLS, VPD or FGA operation failed because the security policy does not exist.',
   ORA_28104: 'ORA-28104: input value for %s is not valid',
-  ORA_28138: 'ORA-28138: error in evaluating the fine grained audit policy predicate',
+  ORA_28138: 'ORA-28138: Error in Policy Predicate',
   ORA_46250: "ORA-46250: invalid value for argument '%s' during %s execution",
   ORA_46251: "ORA-46251: value for argument '%s' out of range",
   ORA_46252: 'ORA-46252: Cannot complete the operation, overlapping job already exists',
@@ -507,7 +511,8 @@ export const ORACLE_ERRORS = {
   ORA_46353: 'ORA-46353: The unified audit policy name is either missing or invalid.',
   ORA_46354: 'ORA-46354: The audit context or attribute name is either missing or invalid.',
   ORA_46355: 'ORA-46355: The system privilege audit option mentioned is invalid.',
-  ORA_46356: 'ORA-46356: missing or invalid action audit option',
+  ORA_46373: "ORA-46373: Audit policy '%s' must have at least one audit option.",
+  ORA_46356: 'ORA-46356: missing or invalid action audit option.',
   ORA_46357: 'ORA-46357: Audit policy %s not found.',
   ORA_46358: 'ORA-46358: Audit policy %s already exists.',
   ORA_46359: 'ORA-46359: invalid auditing option for %s type.',
@@ -609,7 +614,9 @@ export const ORACLE_ERRORS = {
   ORA_44001: 'ORA-44001: invalid schema',
   ORA_44002: 'ORA-44002: invalid object name',
   ORA_44003: 'ORA-44003: invalid SQL name',
+  ORA_38305: 'ORA-38305: object not in RECYCLE BIN',
   ORA_38307: 'ORA-38307: object not in RECYCLE BIN',
+  ORA_38312: 'ORA-38312: original name is used by an existing object',
   ORA_02315: 'ORA-02315: incorrect number of arguments for default constructor',
   ORA_22909: 'ORA-22909: exceeded maximum VARRAY limit',
   ORA_30500: 'ORA-30500: database open triggers and server error triggers cannot have BEFORE type',
@@ -617,6 +624,7 @@ export const ORACLE_ERRORS = {
   ORA_30508: 'ORA-30508: client logon triggers cannot have BEFORE type',
   ORA_30509: 'ORA-30509: client logoff triggers cannot have AFTER type',
   ORA_31600: 'ORA-31600: invalid input value %s for parameter %s in function %s',
+  ORA_31608: 'ORA-31608: specified object of type %s not found',
   ORA_31603: 'ORA-31603: object "%s" of type %s not found in schema "%s"',
   ORA_01994: 'ORA-01994: Password file missing or disabled',
   ORA_01452: 'ORA-01452: cannot CREATE UNIQUE INDEX; duplicate keys found',
@@ -714,6 +722,7 @@ export const ORACLE_ERRORS = {
   /** Account is locked */
   ORA_28000: 'ORA-28000: The account is locked.',
   ORA_00988: 'ORA-00988: missing or invalid password(s)',
+  ORA_00989: 'ORA-00989: too many passwords for usernames given',
   /** Password has expired */
   ORA_28009: 'ORA-28009: connection as SYS should be as SYSDBA or SYSOPER',
   ORA_28001: 'ORA-28001: the password has expired',
@@ -806,6 +815,20 @@ export const ORACLE_ERRORS = {
   ORA_01184: 'ORA-01184: logfile group %s already exists',
   ORA_01185: 'ORA-01185: logfile group number %s is invalid',
   ORA_38707: 'ORA-38707: Media recovery is not enabled.',
+  ORA_00277: 'ORA-00277: illegal option to the UNTIL recovery flag %s',
+  ORA_38706: 'ORA-38706: Cannot turn on FLASHBACK DATABASE logging.',
+  ORA_38709: 'ORA-38709: Recovery Area is not enabled.',
+  ORA_38713: 'ORA-38713: Flashback Database logging is already turned on.',
+  ORA_38726: 'ORA-38726: Flashback database logging is not on.',
+  ORA_38774: 'ORA-38774: cannot disable media recovery - flashback database is enabled',
+  ORA_38781: 'ORA-38781: cannot disable media recovery - have guaranteed restore points',
+  ORA_38782: "ORA-38782: cannot flashback database to non-guaranteed restore point '%s'",
+  ORA_38784: "ORA-38784: Cannot create restore point '%s'.",
+  ORA_38785: 'ORA-38785: Media recovery must be enabled for guaranteed restore point.',
+  ORA_38786: 'ORA-38786: Recovery area is not enabled.',
+  ORA_38864: 'ORA-38864: cannot create a guaranteed restore point with user specified SCN or time.',
+  ORA_38865: 'ORA-38865: cannot create restore point for a future SCN or time.',
+  ORA_38866: 'ORA-38866: cannot create restore point for an SCN or time before current database incarnation.',
   ORA_38778: "ORA-38778: Restore point '%s' already exists.",
   ORA_38780: "ORA-38780: Restore point '%s' does not exist.",
   ORA_38757: 'ORA-38757: Database must be mounted and not open to FLASHBACK.',
@@ -922,7 +945,19 @@ export const ORACLE_ERRORS = {
   ORA_19573: 'ORA-19573: cannot obtain exclusive enqueue for datafile %s',
   ORA_32015: 'ORA-32015: unable to restore SPFILE',
   ORA_07391: 'ORA-07391: sftopn: fopen error, unable to open text file.',
+  ORA_01100: 'ORA-01100: database already mounted',
+  ORA_01103: "ORA-01103: database name '%s' in control file is not '%s'",
+  ORA_01161: 'ORA-01161: Database name %s in the file header does not match %s in the DATABASE clause.',
+  ORA_01223: 'ORA-01223: RESETLOGS must be specified to set a new database name',
+  ORA_01503: 'ORA-01503: CREATE CONTROLFILE failed',
+  ORA_01504: "ORA-01504: database name '%s' does not match parameter db_name '%s'",
+  ORA_01518: 'ORA-01518: CREATE DATABASE must specify more than one log file',
+  ORA_19660: 'ORA-19660: some files in the backup set could not be verified',
+  ORA_19661: 'ORA-19661: datafile %s could not be verified',
+  ORA_19849: 'ORA-19849: error while reading backup piece from service %s',
   ORA_01565: "ORA-01565: error in identifying file '%s'",
+  ORA_32017: 'ORA-32017: failure in updating SPFILE',
+  ORA_32028: 'ORA-32028: Syslog facility or level not recognized',
   ORA_32001: 'ORA-32001: write to SPFILE requested but no SPFILE is in use',
   LRM_00109: "LRM-00109: could not open parameter file '%s'",
   ORA_32002: 'ORA-32002: cannot create SPFILE already being used by the instance',

@@ -17,7 +17,7 @@ async function lab() {
   const pc = new LinuxPC('linux-pc', 'PC');
   new Cable('c').connect(srv.getPort('GigabitEthernet0/0')!, pc.getPort('eth0')!);
   for (const c of ['enable', 'configure terminal', 'interface GigabitEthernet0/0', 'ip address 10.0.0.1 255.255.255.0', 'no shutdown', 'exit', 'ntp master 3', 'end']) await srv.executeCommand(c);
-  await pc.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
+  await pc.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
   await pc.executeCommand("printf 'server 10.0.0.1 iburst\\n' | sudo tee /etc/chrony/chrony.conf");
   await pc.executeCommand('sudo tcpdump -i eth0 -nn -v -w /tmp/n.pcap udp port 123 &');
   await pc.executeCommand('sudo systemctl restart chrony');

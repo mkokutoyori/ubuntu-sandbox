@@ -136,8 +136,8 @@ Aucune réponse, et c'est normal : le paquet n'a pas dépassé l'entrée de `SRV
 
 ```console
 root@srv-tilleuls:/srv/dossiers# dmesg | grep -A 1 martian
-[ 7267.725068] IPv4: martian source 192.168.20.10 from 127.0.0.1, on dev eth0
-[ 7267.725068] ll header: 00000000: 02 00 00 00 00 40 02 00 00 00 00 44 08 00
+[ 7271.825137] IPv4: martian source 192.168.20.10 from 127.0.0.1, on dev eth0
+[ 7271.825137] ll header: 00000000: 02 00 00 00 00 40 02 00 00 00 00 44 08 00
 ```
 
 Le noyau a noté le martien : il était adressé à `192.168.20.10` (`martian source 192.168.20.10`), prétendait venir de `127.0.0.1` et est arrivé par `eth0`. La seconde ligne, `ll header`, recopie l'en-tête Ethernet du paquet : les six premiers octets sont l'adresse matérielle (MAC) de notre carte, les six suivants celle de la carte qui a **vraiment** envoyé le paquet, et `08 00` signifie « ceci est un paquet IPv4 ». Le menteur a beau maquiller son adresse IP, il a laissé son adresse MAC sur le paquet : de quoi retrouver la machine fautive sur le réseau local.
@@ -194,7 +194,7 @@ Le deuxième concerne les **liens symboliques** (*symbolic links*), ces raccourc
 ```console
 root@srv-tilleuls:/srv/dossiers# su camille -c "ln -s /etc/shadow /tmp/journal"
 root@srv-tilleuls:/srv/dossiers# ls -l /tmp/journal
-lrwxrwxrwx 1 camille camille 11 Dec 23 10:34 /tmp/journal -> /etc/shadow
+lrwxrwxrwx 1 camille camille 11 Dec 23 13:23 /tmp/journal -> /etc/shadow
 root@srv-tilleuls:/srv/dossiers# echo test > /tmp/journal
 bash: /tmp/journal: Permission denied
 root@srv-tilleuls:/srv/dossiers# sysctl fs.protected_symlinks
@@ -208,7 +208,7 @@ Le troisième, `fs.protected_regular`, vise un dernier piège. Imaginons qu'un s
 ```console
 root@srv-tilleuls:/srv/dossiers# su camille -c "echo bonjour > /tmp/rapport"
 root@srv-tilleuls:/srv/dossiers# ls -l /tmp/rapport
--rw-rw---- 1 camille camille 8 Dec 23 10:34 /tmp/rapport
+-rw-rw---- 1 camille camille 8 Dec 23 13:23 /tmp/rapport
 root@srv-tilleuls:/srv/dossiers# echo secret > /tmp/rapport
 bash: /tmp/rapport: Permission denied
 root@srv-tilleuls:/srv/dossiers# cat /tmp/rapport
@@ -233,9 +233,9 @@ Le réglage `kernel.randomize_va_space` lui complique la tâche : il demande au 
 root@srv-tilleuls:/srv/dossiers# sysctl kernel.randomize_va_space
 kernel.randomize_va_space = 2
 root@srv-tilleuls:/srv/dossiers# bash -c "grep stack /proc/self/maps"
-7ffe0ea41000-7ffe0ea56000 rw-p 00000000 00:00 0                          [stack]
+7ffc1a517000-7ffc1a52c000 rw-p 00000000 00:00 0                          [stack]
 root@srv-tilleuls:/srv/dossiers# bash -c "grep stack /proc/self/maps"
-7ffcbd7c9000-7ffcbd7de000 rw-p 00000000 00:00 0                          [stack]
+7ffee7925000-7ffee793a000 rw-p 00000000 00:00 0                          [stack]
 root@srv-tilleuls:/srv/dossiers# sysctl -w kernel.randomize_va_space=0
 kernel.randomize_va_space = 0
 root@srv-tilleuls:/srv/dossiers# bash -c "grep stack /proc/self/maps"
@@ -258,8 +258,8 @@ Au chapitre 15, en listant les programmes qui écoutent, nous avions repéré `s
 
 ```console
 root@srv-tilleuls:/srv/dossiers# ss -ulnp | grep 5355
-UNCONN 0      0            0.0.0.0:5355      0.0.0.0:*    users:(("systemd-resolve",pid=209,fd=5))
-UNCONN 0      0               [::]:5355         [::]:*    users:(("systemd-resolve",pid=209,fd=6))
+UNCONN 0      0            0.0.0.0:5355      0.0.0.0:*    users:(("systemd-resolve",pid=210,fd=5))
+UNCONN 0      0               [::]:5355         [::]:*    users:(("systemd-resolve",pid=210,fd=6))
 root@srv-tilleuls:/srv/dossiers# resolvectl status | head -n 3
 Global
        LLMNR setting: yes
@@ -302,9 +302,9 @@ fs.protected_regular = 2
 net.ipv4.conf.all.log_martians = 1
 root@srv-tilleuls:/srv/dossiers# ss -ulnp
 State     Recv-Q    Send-Q       Local Address:Port        Peer Address:Port    Process
-UNCONN    0         0                  0.0.0.0:123              0.0.0.0:*        users:(("chronyd",pid=225,fd=3))
-UNCONN    0         0                127.0.0.1:323              0.0.0.0:*        users:(("chronyd",pid=225,fd=4))
-UNCONN    0         0            127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=234,fd=3))
+UNCONN    0         0                  0.0.0.0:123              0.0.0.0:*        users:(("chronyd",pid=226,fd=3))
+UNCONN    0         0                127.0.0.1:323              0.0.0.0:*        users:(("chronyd",pid=226,fd=4))
+UNCONN    0         0            127.0.0.53%lo:53               0.0.0.0:*        users:(("systemd-resolve",pid=235,fd=3))
 ```
 
 Le serveur ne route pas, n'accepte ni n'envoie de redirections, filtre les adresses usurpées et note les martiens, résiste aux inondations de demandes de connexion (`tcp_syncookies`, actif par défaut, permet de tenir sous un déluge de demandes de connexion jamais terminées), cache son journal du noyau, brouille la carte mémoire de ses programmes et désamorce les trois pièges de `/tmp`. Et côté UDP, il n'écoute plus que ce qui sert : `chronyd` pour l'heure, et le résolveur DNS sur sa seule adresse locale.

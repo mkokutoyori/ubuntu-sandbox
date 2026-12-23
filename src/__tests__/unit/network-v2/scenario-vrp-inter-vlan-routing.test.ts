@@ -75,10 +75,10 @@ async function configureRouterSubinterfaces(ar1: HuaweiRouter, arpBroadcast: boo
 }
 
 async function configurePcs(pc10: LinuxPC, pc20: LinuxPC): Promise<void> {
-  await pc10.executeCommand('ifconfig eth0 192.168.10.101 netmask 255.255.255.0');
-  await pc10.executeCommand('ip route add default via 192.168.10.254');
-  await pc20.executeCommand('ifconfig eth0 192.168.20.101 netmask 255.255.255.0');
-  await pc20.executeCommand('ip route add default via 192.168.20.254');
+  await pc10.executeCommand('sudo ifconfig eth0 192.168.10.101 netmask 255.255.255.0');
+  await pc10.executeCommand('sudo ip route add default via 192.168.10.254');
+  await pc20.executeCommand('sudo ifconfig eth0 192.168.20.101 netmask 255.255.255.0');
+  await pc20.executeCommand('sudo ip route add default via 192.168.20.254');
 }
 
 describe('Scénario 4 — Routage inter-VLAN sur routeur Huawei AR-series', () => {
@@ -100,8 +100,8 @@ describe('Scénario 4 — Routage inter-VLAN sur routeur Huawei AR-series', () =
       const { sw1, ar1, pc10 } = buildLab();
       await configureSwitch(sw1);
       await configureRouterSubinterfaces(ar1, false);
-      await pc10.executeCommand('ifconfig eth0 192.168.10.101 netmask 255.255.255.0');
-      await pc10.executeCommand('ip route add default via 192.168.10.254');
+      await pc10.executeCommand('sudo ifconfig eth0 192.168.10.101 netmask 255.255.255.0');
+      await pc10.executeCommand('sudo ip route add default via 192.168.10.254');
 
       const ping = await pingOnSimulatedClock(pc10, 'ping -c 1 -W 1 192.168.10.254');
       expect(ping).toMatch(/100% packet loss/);
@@ -182,10 +182,10 @@ describe('Scénario 4 — Routage inter-VLAN sur routeur Huawei AR-series', () =
       expect(routingOut).not.toMatch(/Unrecognized|Error/);
       await sw1.executeCommand('return');
 
-      await pc10.executeCommand('ifconfig eth0 192.168.10.101 netmask 255.255.255.0');
-      await pc10.executeCommand('ip route add default via 192.168.10.254');
-      await pc20.executeCommand('ifconfig eth0 192.168.20.101 netmask 255.255.255.0');
-      await pc20.executeCommand('ip route add default via 192.168.20.254');
+      await pc10.executeCommand('sudo ifconfig eth0 192.168.10.101 netmask 255.255.255.0');
+      await pc10.executeCommand('sudo ip route add default via 192.168.10.254');
+      await pc20.executeCommand('sudo ifconfig eth0 192.168.20.101 netmask 255.255.255.0');
+      await pc20.executeCommand('sudo ip route add default via 192.168.20.254');
 
       const ping = await pingOnSimulatedClock(pc10, 'ping -c 2 192.168.20.101');
       expect(ping).toContain('2 packets transmitted, 2 received');

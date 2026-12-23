@@ -40,8 +40,8 @@ function buildLab(): Lab {
 }
 
 async function configureLab(lab: Lab): Promise<void> {
-  await lab.attacker.executeCommand(`ifconfig eth0 ${ATTACKER_IP} netmask 255.255.255.0`);
-  await lab.attacker.executeCommand(`ip route add default via ${R1_NEAR_IP}`);
+  await lab.attacker.executeCommand(`sudo ifconfig eth0 ${ATTACKER_IP} netmask 255.255.255.0`);
+  await lab.attacker.executeCommand(`sudo ip route add default via ${R1_NEAR_IP}`);
 
   await lab.r1.executeCommand('enable');
   await lab.r1.executeCommand('configure terminal');
@@ -54,8 +54,8 @@ async function configureLab(lab: Lab): Promise<void> {
   await lab.r1.executeCommand('no shutdown');
   await lab.r1.executeCommand('end');
 
-  await lab.target.executeCommand(`ifconfig eth0 ${TARGET_IP} netmask 255.255.255.0`);
-  await lab.target.executeCommand(`ip route add default via ${R1_FAR_IP}`);
+  await lab.target.executeCommand(`sudo ifconfig eth0 ${TARGET_IP} netmask 255.255.255.0`);
+  await lab.target.executeCommand(`sudo ip route add default via ${R1_FAR_IP}`);
 }
 
 beforeEach(() => {

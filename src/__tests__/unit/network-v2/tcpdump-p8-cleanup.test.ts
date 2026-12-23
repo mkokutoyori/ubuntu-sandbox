@@ -32,8 +32,8 @@ function buildLan(): { pc1: LinuxPC; pc2: LinuxPC } {
 describe('tcpdump P8 cleanup: -Q, snaplen truncation, -D, -r+-c, multicast/broadcast (PRD-tcpdump.md P8)', () => {
   it('-Q out only shows outbound traffic, -Q in only shows inbound', async () => {
     const { pc1, pc2 } = buildLan();
-    await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
     (pc2 as unknown as TcpConnector).getTcpStack().listen(9000, { onAccept: () => {} });
 
     const pendingOut = pc1.executeCommand('sudo tcpdump -c 1 -nn -Q out tcp');
@@ -46,8 +46,8 @@ describe('tcpdump P8 cleanup: -Q, snaplen truncation, -D, -r+-c, multicast/broad
 
   it('a small snaplen truncates the one-line summary to [|tcp] instead of decoding ports/flags', async () => {
     const { pc1, pc2 } = buildLan();
-    await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
     (pc2 as unknown as TcpConnector).getTcpStack().listen(9000, { onAccept: () => {} });
 
     const pending = pc1.executeCommand('sudo tcpdump -c 1 -nn -s 30 tcp');
@@ -61,7 +61,7 @@ describe('tcpdump P8 cleanup: -Q, snaplen truncation, -D, -r+-c, multicast/broad
 
   it('-D reports each interface\'s real up/down state instead of always [Up, Running]', async () => {
     const pc1 = new LinuxPC('PC1', 0, 0);
-    await pc1.executeCommand('ifconfig eth0 down');
+    await pc1.executeCommand('sudo ifconfig eth0 down');
     const output = await pc1.executeCommand('sudo tcpdump -D');
     expect(output).toMatch(/^\d+\.eth0 \[none, Disconnected\]$/m);
     expect(output.split('\n')[0]).toBe('1.any (Pseudo-device that captures on all interfaces) [Up, Running]');
@@ -69,12 +69,12 @@ describe('tcpdump P8 cleanup: -Q, snaplen truncation, -D, -r+-c, multicast/broad
 
   it('a broadcast ARP request matches the broadcast filter; a unicast reply does not', async () => {
     const { pc1, pc2 } = buildLan();
-    await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
     const pending = pc1.executeCommand('sudo tcpdump -c 1 -nn broadcast');
     await new Promise((resolve) => setTimeout(resolve, 30));
-    await pc1.executeCommand('arp -d 10.0.0.2');
+    await pc1.executeCommand('sudo arp -d 10.0.0.2');
     await pc1.executeCommand('ping -c 1 10.0.0.2');
     const output = await pending;
     expect(output).toContain('ARP, Request who-has');
@@ -82,8 +82,8 @@ describe('tcpdump P8 cleanup: -Q, snaplen truncation, -D, -r+-c, multicast/broad
 
   it('-r combined with -c stops after the requested number of packets from the file', async () => {
     const { pc1, pc2 } = buildLan();
-    await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
     (pc2 as unknown as TcpConnector).getTcpStack().listen(9000, { onAccept: () => {} });
 
     const writing = pc1.executeCommand('sudo tcpdump -w multi.cap -c 6 tcp');

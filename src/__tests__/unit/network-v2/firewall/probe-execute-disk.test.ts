@@ -11,11 +11,9 @@
  * repond « Not available » et la famille `execute disk` repond « No log
  * disk. » au lieu de decrire un materiel absent.
  *
- * La mise en forme est celle de la transcription de la reference 6.0.4,
- * jusqu'a sa particularite : `Disk Internal(boot) ref: 14.9GB` fait
- * suivre `ref:` d'une TAILLE et non d'un numero, et l'unite ecrite
- * « GB » est comptee en gibioctets — c'est ce qui fait qu'un disque de
- * 16 Go y parait de 14.9. La deuxieme ligne decrit la partition, et son
+ * La mise en forme est celle du boitier de reference (FortiOS 7.6.2,
+ * `execute disk list` : disque Virtio /dev/vdb, partition de reference 17,
+ * tailles en GiB). La deuxieme ligne decrit la partition, et son
  * espace LIBRE est mesure : capacite moins ce que les journaux occupent,
  * courants et roules, en lisant le magasin et le disque de journaux que
  * `execute log list` decrit deja. L'etiquette de partition est DERIVEE du
@@ -71,9 +69,9 @@ describe('execute disk', () => {
   it('decrit le disque et sa partition dans la forme de la reference', () => {
     const lignes = banc().sh.execute('execute disk list').split('\n');
     expect(lignes[0]).toMatch(
-      /^Disk Internal\(boot\) ref: \d+\.\dGB type: SSD \[[^\]]+\] dev: \/dev\/sda$/);
+      /^Disk Virtual-Disk +ref: +16 +\d+\.\dGiB +type: IDE \[Virtio Disk\] dev: \/dev\/vdb$/);
     expect(lignes[1]).toMatch(
-      /^partition ref: 3 \d+\.\dGB, \d+\.\dGB free mounted: Y label: \w+ dev: \/dev\/sda3$/);
+      /^ {2}partition ref: +17 +\d+\.\dGiB, +\d+\.\dGiB free +mounted: Y +label: \w+ dev: \/dev\/vdb1 start: 2048$/);
   });
 
   it('derive l\'etiquette de partition du numero de serie', () => {
@@ -88,7 +86,7 @@ describe('execute disk', () => {
   it('mesure l\'espace libre sur ce que les journaux occupent', () => {
     const { fw, sh } = banc();
     const libre = (texte: string) =>
-      Number.parseFloat(/, (\d+\.\d)GB free/.exec(texte)?.[1] ?? '0');
+      Number.parseFloat(/, +(\d+\.\d)GiB free/.exec(texte)?.[1] ?? '0');
     const avant = libre(sh.execute('execute disk list'));
     expect(avant).toBeGreaterThan(0);
 
@@ -118,7 +116,7 @@ describe('execute disk', () => {
   it('refuse une partition que ce boitier n\'a pas', () => {
     const sortie = banc().sh.execute('execute disk scan 9');
     expect(sortie).toContain('value parse error');
-    expect(sortie).toContain('reference 3');
+    expect(sortie).toContain('reference 17');
   });
 
   it('l\'analyse annonce sa demande et le redemarrage, sans formater', () => {
@@ -129,9 +127,9 @@ describe('execute disk', () => {
     });
     const avant = fw.getLogStore().count();
 
-    const sortie = sh.execute('execute disk scan 3');
+    const sortie = sh.execute('execute disk scan 17');
     expect(sortie).toBe(
-      'scan requested for: 3/Internal (device=/dev/sda3)\n'
+      'scan requested for: 17/Virtual-Disk (device=/dev/vdb1)\n'
       + 'This action requires the unit to reboot.\n'
       + 'Do you want to continue? (y/n)');
     expect(sh.execute('y')).not.toContain('Formatting disk');
@@ -145,14 +143,14 @@ describe('execute disk', () => {
       id: '0100032002', fields: { msg: 'perdu' },
     });
 
-    expect(sh.execute('execute disk format 3')).toContain('Do you want to continue? (y/n)');
+    expect(sh.execute('execute disk format 17')).toContain('Do you want to continue? (y/n)');
     expect(sh.execute('y')).toContain('Formatting disk, Please wait a few seconds!');
     expect(fw.getLogStore().count()).toBe(0);
   });
 
   it('demande confirmation pour formater et pour analyser, pas pour lister', () => {
     const { sh } = banc();
-    for (const ligne of ['execute disk format 3', 'execute disk scan 3']) {
+    for (const ligne of ['execute disk format 17', 'execute disk scan 17']) {
       const plan = sh.interactionPlanFor(ligne);
       expect(plan, ligne).not.toBeNull();
       expect(plan!.steps.some(step => step.kind === 'confirmation'), ligne).toBe(true);

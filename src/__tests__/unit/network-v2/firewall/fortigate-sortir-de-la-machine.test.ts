@@ -22,8 +22,8 @@ async function voisinDirect() {
   const fgt = new FortiGate('firewall-fortinet', 'FGT-01', 0, 0);
   const pc = new LinuxPC('linux-pc', 'PC', -200, 0);
   new Cable('lan').connect(pc.getPort('eth0')!, fgt.getPort('port2')!);
-  await run(pc, 'ip addr add 192.168.10.10/24 dev eth0');
-  await run(pc, 'ip link set eth0 up');
+  await run(pc, 'sudo ip addr add 192.168.10.10/24 dev eth0');
+  await run(pc, 'sudo ip link set eth0 up');
   await run(pc, 'sudo useradd -m operateur');
   await run(pc, 'sudo bash -c \'echo "operateur:Lab2026" | chpasswd\'');
   for (const c of ['config system interface', 'edit port2', 'set mode static',
@@ -80,9 +80,9 @@ describe('`execute traceroute` TROUVE ce que `execute ping` atteint', () => {
       'interface GigabitEthernet0/0', 'ip address 10.0.0.2 255.255.255.0', 'no shutdown', 'exit',
       'interface GigabitEthernet0/1', 'ip address 10.0.1.1 255.255.255.0', 'no shutdown', 'exit',
       'end']) await run(rtr, c);
-    await run(pc, 'ip addr add 10.0.1.10/24 dev eth0');
-    await run(pc, 'ip link set eth0 up');
-    await run(pc, 'ip route add default via 10.0.1.1');
+    await run(pc, 'sudo ip addr add 10.0.1.10/24 dev eth0');
+    await run(pc, 'sudo ip link set eth0 up');
+    await run(pc, 'sudo ip route add default via 10.0.1.1');
     for (const c of ['config system interface', 'edit port2', 'set mode static',
       'set ip 10.0.0.1 255.255.255.0', 'set allowaccess ping', 'next', 'end',
       'config router static', 'edit 1', 'set dst 10.0.1.0 255.255.255.0',

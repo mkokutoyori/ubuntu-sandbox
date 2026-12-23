@@ -48,6 +48,7 @@ export interface SecurityDclDeps {
   context: ExecutionContext;
   privileges: PrivilegeEnforcer;
   instance: OracleInstance;
+  identifyGrantees(accounts: readonly { username: string; password: string }[]): void;
 }
 
 const SCHEMA_PRIVILEGES: ReadonlySet<string> = new Set([
@@ -265,6 +266,7 @@ export class SecurityDclExecutor {
     const grantees = this.granteesOf(stmt);
     // Oracle refuses the entire statement with ORA-01917 if any name is wrong.
     if (!stmt.objectName && stmt.objectType !== 'DIRECTORY') this.assertKnownPrivilegeNames(this.expandSystemPrivileges(stmt.privileges).map(e => e.name));
+    if (stmt.passwords !== undefined) this.deps.identifyGrantees(stmt.passwords.map((password, index) => ({ username: grantees[index].toUpperCase(), password })));
     this.privileges.assertGranteesExist(grantees);
     if (stmt.objectType === 'DIRECTORY') {
       const dirName = stmt.objectName!.toUpperCase();
@@ -514,7 +516,7 @@ export class SecurityDclExecutor {
   private auditUsers(stmt: AuditStatement | NoauditStatement): (string | null)[] {
     const users = stmt.byUsers ?? (stmt.byUser ? [stmt.byUser] : []);
     for (const user of users) {
-      if (!this.catalog.userExists(user.toUpperCase())) throw this.auditFailure(ORACLE_ERRORS.ORA_01918, user.toUpperCase());
+      if (!this.catalog.userExists(user.toUpperCase())) throw this.auditFailure(ORACLE_ERRORS.ORA_01435).about(user);
     }
     return users.length > 0 ? users.map(u => u.toUpperCase()) : [null];
   }
@@ -688,7 +690,7 @@ export class SecurityDclExecutor {
 
   executeAuditContext(stmt: AuditContextStatement): ResultSet {
     this.privileges.requireSystemPrivilege('AUDIT SYSTEM');
-    if (stmt.byUser && !this.catalog.userExists(stmt.byUser)) throw this.auditFailure(ORACLE_ERRORS.ORA_01918, stmt.byUser);
+    if (stmt.byUser && !this.catalog.userExists(stmt.byUser)) throw this.auditFailure(ORACLE_ERRORS.ORA_01435).about(stmt.byUser);
     if (stmt.disable) this.unifiedPolicies.noaudit(stmt.namespace, stmt.attributes, stmt.byUser ?? null);
     else this.unifiedPolicies.audit(stmt.namespace, stmt.attributes, stmt.byUser ?? null);
     return emptyResult(stmt.disable ? 'Noaudit succeeded.' : 'Audit succeeded.');

@@ -217,7 +217,7 @@ describe('tuto DHCP §8 — le client obtient son bail', () => {
   it('un client Linux du meme segment est servi par le meme scope', async () => {
     const { srv, linuxClient } = buildLab();
     await installAndScope(srv);
-    await linuxClient.executeCommand('dhclient eth0');
+    await linuxClient.executeCommand('sudo dhclient eth0');
     const ip = linuxClient.getPorts()[0].getIPAddress()?.toString() ?? '';
     expect(ip.startsWith('192.168.40.')).toBe(true);
   });
@@ -253,7 +253,7 @@ describe('tuto DHCP — note finale : relais via ip helper-address', () => {
     await router.executeCommand('ip helper-address 192.168.40.5');
     await router.executeCommand('end');
 
-    await remote.executeCommand('dhclient eth0');
+    await remote.executeCommand('sudo dhclient eth0');
     const ip = remote.getPorts()[0].getIPAddress()?.toString() ?? '';
     expect(ip.startsWith('192.168.50.')).toBe(true);
   });
@@ -326,7 +326,7 @@ describe('DHCP Windows — un relais injoignable ne echoue plus en SILENCE', () 
     await router.executeCommand('ip helper-address 192.168.40.5');
     await router.executeCommand('end');
 
-    await remote.executeCommand('dhclient eth0');
+    await remote.executeCommand('sudo dhclient eth0');
 
     expect(remote.getPorts()[0].getIPAddress()?.toString() ?? '').not.toMatch(/^192\.168\.50\./);
     expect(seen.length).toBeGreaterThan(0);
@@ -380,7 +380,7 @@ describe('DHCP Windows — enregistrement DNS dynamique du bail', () => {
 
   it('TEMOIN — par defaut, le SERVEUR n enregistre pas le client qui ne demande rien (dhclient)', async () => {
     const { linuxClient, sh } = await labWithDns();
-    await linuxClient.executeCommand('dhclient eth0');
+    await linuxClient.executeCommand('sudo dhclient eth0');
     const records = await run(sh, 'Get-DnsServerResourceRecord -ZoneName "lab.local"');
     expect(records.toLowerCase()).not.toContain('pc-lnx');
   });
@@ -388,7 +388,7 @@ describe('DHCP Windows — enregistrement DNS dynamique du bail', () => {
   it('TEMOIN — regle pour les clients qui ne demandent rien, le SERVEUR enregistre', async () => {
     const { linuxClient, sh } = await labWithDns();
     await run(sh, 'Set-DhcpServerv4DnsSetting -UpdateDnsRRForOlderClients $true');
-    await linuxClient.executeCommand('dhclient eth0');
+    await linuxClient.executeCommand('sudo dhclient eth0');
     const records = await run(sh, 'Get-DnsServerResourceRecord -ZoneName "lab.local"');
     expect(records.toLowerCase()).toContain('pc-lnx');
   });
@@ -396,7 +396,7 @@ describe('DHCP Windows — enregistrement DNS dynamique du bail', () => {
   it('DynamicUpdates Never empeche le SERVEUR d enregistrer', async () => {
     const { linuxClient, sh } = await labWithDns();
     await run(sh, 'Set-DhcpServerv4DnsSetting -UpdateDnsRRForOlderClients $true -DynamicUpdates Never');
-    await linuxClient.executeCommand('dhclient eth0');
+    await linuxClient.executeCommand('sudo dhclient eth0');
     const records = await run(sh, 'Get-DnsServerResourceRecord -ZoneName "lab.local"');
     expect(records.toLowerCase()).not.toContain('pc-lnx');
   });

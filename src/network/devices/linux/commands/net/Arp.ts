@@ -9,13 +9,28 @@
  * Extracted from `LinuxPC.cmdArp`. See `linux_gap.md` §8.4 (PR 4).
  */
 
+import { Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import type { ARPEntry } from '../../../EndHost';
 import { linuxArp, type LinuxArpContext } from '../../LinuxArp';
 
+const HARDWARE_ADDRESS = /^([0-9a-f]{1,2}:){5}[0-9a-f]{1,2}$/i;
+
+function reachesTheKernel(args: readonly string[]): boolean {
+  const setting = args.findIndex((word) => word === '-s' || word === '--set');
+  if (setting >= 0) return HARDWARE_ADDRESS.test(args[setting + 2] ?? '');
+  const deleting = args.findIndex((word) => word === '-d' || word === '--delete');
+  return deleting >= 0 && args[deleting + 1] !== undefined;
+}
+
 export const arpCommand: LinuxCommand = {
   name: 'arp',
+  privilege: {
+    satisfiedBy: Satisfy.capability('CAP_NET_ADMIN'),
+    appliesWhen: reachesTheKernel,
+    deny: (_command, args) => ({ output: args.some((word) => /^(-s|--set)$/.test(word)) ? 'SIOCSARP: Operation not permitted' : 'SIOCDARP(dontpub): Operation not permitted', exitCode: 255 }),
+  },
   needsNetworkContext: true,
   manSection: 8,
   usage: 'arp [-a] [-d hostname] [-s hostname hw_addr] [-i interface]',

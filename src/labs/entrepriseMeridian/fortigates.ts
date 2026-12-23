@@ -47,7 +47,7 @@ export async function configureHeadquarters(bench: LabWorkbench, hq: Equipment):
     ...interfaceBlock('port2', HQ.dmzGateway),
     ...interfaceBlock('port3', GUEST.gateway, [`set vrf ${GUEST.vrf}`, 'set allowaccess ping', 'set explicit-web-proxy enable']),
     'config web-proxy explicit', 'set status enable', 'set http-incoming-port 8080', 'set sec-default-action deny', 'end',
-    'config firewall proxy-policy', 'edit 1', 'set name "guest-web"', 'set proxy explicit-web', 'set srcintf "port3"', 'set dstintf "wan1"',
+    'config firewall proxy-policy', 'edit 1', 'set name "guest-web"', 'set proxy explicit-web', 'set dstintf "wan1"',
     'set srcaddr "all"', 'set dstaddr "all"', 'set action accept', 'set schedule "always"', 'next', 'end',
     'config router prefix-list', 'edit "internet-only"', 'config rule', 'edit 1',
     `set prefix ${INTERNET_NETWORK} 255.255.255.0`, 'set action permit', 'next', 'end', 'next', 'end',

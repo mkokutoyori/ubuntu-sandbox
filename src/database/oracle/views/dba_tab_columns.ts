@@ -119,7 +119,7 @@ export function tableColumnRecords(storage: import('../OracleStorage').OracleSto
         ], columnStats.get(`${t.schema}.${t.name}.${c.name.toUpperCase()}`)),
       });
     });
-    const siblings = storage.getIndexes(t.schema).filter(index => index.tableName === t.name);
+    const siblings = storage.getIndexes(t.schema, t.name);
     for (const hidden of hiddenIndexColumns(t, siblings)) {
       const entry = indexColumnEntries(hidden.index, t, siblings)[hidden.position];
       const source = t.columns.find(column => entry.expression?.toUpperCase().includes(`"${column.name.toUpperCase()}"`));

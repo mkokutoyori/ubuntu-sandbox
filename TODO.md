@@ -45,6 +45,38 @@ ne le signale. Retire avec la refutation ci-dessus.
 
 ## Pare-feu FortiGate
 
+### [fortios] le classement FortiGuard est une table locale
+Un profil web neuf porte les 34 filtres de categorie d'un FortiOS 7.6.2 et leurs actions (`block`, `warning`, `authenticate`, `monitor`) agissent.
+Les identifiants et les noms de categorie sont ceux du boitier de reference (`set category ?`), mais le classement des SITES est une table
+(`inspection/UrlCategories.ts`) : quelques noms d'exemple par categorie, les noms et adresses reserves aux laboratoires en 52. Le reste est « Unrated ».
+**Bloque** : la base de Fortinet est un service sous abonnement, non redistribuable ; `www.fortiguard.com` est refuse par le proxy de cet environnement.
+Non mesure faute de licence sur le boitier : la forme de l'adresse derriere `Proceed` (ici `https://<interface>:8020/<jeton>`, le port etant celui de
+`ovrd-auth-port-warning`), et la page que recoit un client HTTPS en `certificate-inspection` (ici la connexion est refusee).
+
+### [fortios] seize reponses du corpus 7.6.2 encore differentes, et ce qui les bloque
+Chaque reponse reste listee avec sa raison dans `fixtures/fortios-7.6.2-*-known-divergences.json` ; les 109 reponses qui ne decrivent que l'etat du
+boitier de reference (licence d'evaluation, port unique, compteurs, horloge) y sont ecartees, la reponse reelle gardee dans `captured`.
+- `config system nat64` (5 reponses) a quitte FortiOS apres la 6.0 : sur 7.6 le prefixe vient de `config system dns64`, d'un `ippool` et d'un `vip6`.
+  Le retirer demande de rebatir l'entree du NAT64 du simulateur : chantier de la taille d'un sous-systeme.
+- NAT46 d'une politique (2) : aucun plan de donnees NAT46. `set nat46` d'un VIP est refuse pour la meme raison.
+- `resolve-ip` (2) : aucune capture ne montre le champ d'un enregistrement de trafic qui porte le nom resolu.
+- le fuseau d'usine US/Pacific (3) : l'horloge simulee de toutes les machines part sur Europe/Paris.
+- `address6 all6` (1) : absent du boitier, garde parce que des labs exportes le nomment.
+- `get system performance firewall statistics` (1) : les ports de chaque categorie ne sont documentes sur aucune page atteignable.
+- `diagnose log kernel-stats` (1) : aucune file d'attente de journaux a compter.
+- `diagnose sys ntp status` (1) : sens des champs `S:` et `T:` d'un serveur non resolu non documente.
+Vues absentes, vues sur le boitier hors corpus : `diagnose sys sdwan sla-log <sonde> <n>` et `intf-sla-log <interface>` (l'historique des mesures n'est
+pas garde). Le `neighbor` SD-WAN et le connecteur SDN `azure`/`aws` sont gardes et rendus sans effet, faute de plan de controle a interroger ;
+`diagnose debug flow show iprope` est garde mais n'ajoute aucune ligne a la trace.
+
+### [fortios] attributs acceptes, rendus et sans effet
+Un vrai boitier les accepte et le moteur ne les honore pas ; ils sont gardes pour qu'une configuration importee ne perde rien :
+- `config system link-monitor` : `update-cascade-interface`, `diffservcode`, `class-id`, `ha-priority` ;
+- `config system dhcp server` : `timezone-option`, `auto-configuration`.
+`probe-count` d'une sonde SD-WAN vaut 5 ici et 30 sur le boitier : la-bas c'est la fenetre des dernieres sondes sur laquelle la latence, la gigue et la
+perte sont calculees, ici c'est le nombre de sondes d'une salve. Passer a une fenetre glissante change le moment ou un membre est declare mort dans les
+laboratoires existants (livre, chapitre 18) : a faire avec eux.
+
 ### [fortios] un refus d'`allowaccess` route est BAVARD
 Sous-produit du lot qui a ferme l'incoherence Windows/Linux. Sur le
 segment propre de l'interface, un `ssh` vers une interface qui ne
@@ -543,6 +575,14 @@ ses lignes vont a la derniere commande journalisee du bloc.
 **Pourquoi ce n'est pas ferme** : c'est la couche des canaux entiere (allocation, reutilisation, liberation, texte) qui doit
 passer d'un compteur local a de vraies sessions du serveur, a travers les deux chemins (local et Oracle Net) ; les 68
 lignes `SID=100` des rendus du livre changent avec elle.
+
+### [oracle] RMAN : DUPLICATE sans cible (BACKUP LOCATION) et ses clauses non mesurees sont refusees
+**Mesure** (19.3, captures p48 a p50) : `DUPLICATE DATABASE TO x BACKUP LOCATION '...'` marche sans base cible, a partir des seules
+pieces. Ici la commande est refusee en erreur de syntaxe, comme SKIP TABLESPACE, TABLESPACE, LOGFILE, SPFILE SET, PFILE,
+PASSWORD FILE, OPEN RESTRICTED et SECTION SIZE.
+**Pourquoi ce n'est pas ferme** : une piece ne contient pas le dictionnaire (les comptes, les vues, les droits vivent dans le
+catalogue de la cible, lu ici par la session cible) ; il faut l'ecrire dans l'image du tablespace SYSTEM, un chantier de la taille
+d'un sous-systeme. Les autres clauses n'ont aucune capture : leurs scripts memoire ne sont pas documentes ligne a ligne.
 
 ### [oracle] RMAN : la ligne RECURSIVE OPERATION de la sauvegarde automatique n'est pas ecrite
 **Mesure** : sous une commande BACKUP, la vraie V$RMAN_STATUS porte une ligne de niveau 2 (`ROW_TYPE` RECURSIVE OPERATION)
@@ -6194,7 +6234,7 @@ Measured against Oracle Database Free 23.26.4 with one script on both sides, not
 
 ## [oracle-flashback-gaps]
 
-Measured against Oracle Database Free 23.26.4, not closed yet: `SELECT … VERSIONS BETWEEN SCN … AND …` (flashback version query, `VERSIONS_STARTSCN` and the other pseudocolumns) is a syntax error; `ORA-01466` is never raised when a table definition changed after the requested SCN (the simulator flashes back across the DDL); `FLASHBACK DATABASE TO RESTORE POINT` is mapped to its SCN but a guaranteed restore point does not yet pin the flashback logs against the retention target.
+Measured against Oracle Database Free 23.26.4, not closed yet: `SELECT … VERSIONS BETWEEN SCN … AND …` (flashback version query, `VERSIONS_STARTSCN` and the other pseudocolumns) is a syntax error.
 
 ## [oracle-scheduler-gaps]
 
@@ -6500,7 +6540,7 @@ The engines behind some of them stay in the code and are now unreachable from th
 - [oracle-syntax-errors] Measured on Oracle Free 23.26.4 (b62): the parser's own words reach the user for `or or` (accepted), `1 +* 2` (ORA-00923 instead of ORA-00936), `with as (...)` (ORA-00907 instead of ORA-00903), `select 1 from dual fetch|join|natural` (answered with the parser's wording, nothing by the real box), an unterminated quote (the real ORA-01756 is not raised, the string runs to the end of the line) and ORA-03078 (`unexpected right parenthesis after ,`); the ORA-03048 text of `)` is not wrapped at LINESIZE like the others.
 `firewall internet-service-custom` is built: a policy with `internet-service enable` and `internet-service-custom "<name>"` matches on the destination AND the protocol and ports of each entry (the pairs are not crossed), through the address and service matchers that already exist; such a policy needs neither `dstaddr` nor `service`. The FortiGuard side of the Internet Service (`internet-service-name`, `-id`, `-group`, `-fortiguard`) stays refused: it needs the database the real box ships. IPv6 entries (`addr-mode ipv6`, `dst6`) are not built.
 
-- [oracle-flashback-bounds] Measured on Oracle Free 23.26.4 (b63-b65): `VERSIONS BETWEEN SCN MINVALUE AND MAXVALUE` is refused with ORA-03049, a flashback query or FLASHBACK TABLE on a table whose definition changed since the point (ENABLE ROW MOVEMENT, a table created less than the undo window ago) is ORA-01466 where the simulator answers the oldest image, and SYS gets ORA-08185 for FLASHBACK TABLE.
+- [oracle-flashback-bounds] Measured on Oracle Free 23.26.4 (b63-b65): `VERSIONS BETWEEN SCN MINVALUE AND MAXVALUE` is refused with ORA-03049, and SYS gets ORA-08185 for FLASHBACK TABLE.
 
 - [oracle-nls] Measured on Oracle Free 23.26.4 (b70-b81): the NLS settings are one validated object per session (`nls/NlsSettings.ts`, tables read from the container: V$NLS_VALID_VALUES, per-territory defaults, ISO currency codes, day/month/meridian names of the 85 languages) read by the NLS views, SHOW PARAMETER, TO_CHAR / TO_NUMBER (G, D, L, U, C, third argument), the `||` operator, the SQL*Plus display of NUMBER and DATE, and the Day / Month / Dy / Mon / AM / AD names. Still not DECIDED by the settings: NLS_SORT / NLS_COMP in ORDER BY and comparisons, NLS_CALENDAR, NLS_LENGTH_SEMANTICS on column creation, the language of the messages (`Session wurde geandert.`, ORA-12705 text), the CONCAT function and the other implicit number-to-text conversions that have no session in reach, SQL*Plus COLUMN FORMAT masks, TO_DATE reading localised names, the dotted meridian (A.M.) and its case variants in a non-English language (real French prints `AM Am AM AM` for `AM Am am A.M.`), the column width of a date format whose names are longer than the English ones, the marker position of ORA-12702 in a number TO_CHAR (real: column 0; the date TO_CHAR marks the FROM table, which is what the simulator does for both), ORA-01856 for TO_DATE with a BC date (the simulator builds a garbled year), the ISDEPRECATED flag of V$NLS_VALID_VALUES, the calendar names. NLS_INSTANCE_PARAMETERS lists NULLs for unset parameters like the real box (unmeasured per parameter).
 `firewall sniffer` is built: an enabled sniffer makes its interface a passive tap that inspects every IPv4 frame it receives (whoever it is addressed to) with the application list, IPS sensor, antivirus, web filter and file filter profiles it names, through the same `inspectedFlowOf` and `firstBlocking` as a policy, honours the host, port and protocol filters, and LOGS the security event without ever forwarding or answering. Refused with the reason: IPv6, non-IP, VLAN, DSRI, IP threat feed, DoS anomaly, email filter, DLP and `logtraffic all`. The interface is not required to be in sniffer mode (the real box asks for `ips-sniffer-mode`).

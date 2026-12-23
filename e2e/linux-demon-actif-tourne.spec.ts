@@ -58,7 +58,7 @@ test.describe('une unite active a un demon qui tourne', () => {
     expect(await modalText(page)).toContain('Reference ID');
 
     await typeCmd(page, 'clear');
-    await typeCmd(page, 'systemctl stop chrony');
+    await typeCmd(page, 'echo admin | sudo -S systemctl stop chrony');
     await typeCmd(page, 'timedatectl');
     expect(await modalText(page)).toContain('NTP service: inactive');
 

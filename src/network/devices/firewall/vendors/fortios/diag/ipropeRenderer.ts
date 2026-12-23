@@ -7,6 +7,18 @@ export function isPolicyGroup(group: string): boolean {
   return group.replace(/^0+/, '') === IPROPE_POLICY_GROUP.replace(/^0+/, '');
 }
 
+const LOCAL_IN_DENY_GROUP = '00100000';
+
+export function renderImplicitGroup(group: string): string {
+  if (group.replace(/^0+/, '') !== LOCAL_IN_DENY_GROUP.replace(/^0+/, '')) return '';
+  return [
+    'policy index=4294967295 uuid_idx=0 action=drop', 'flag (0):', 'schedule()', 'cos_fwd=0  cos_rev=0',
+    `group=${LOCAL_IN_DENY_GROUP} av=00000000 au=00000000 split=00000000`,
+    'host=0 chk_client_info=0x0 app_list=0 ips_view=0', 'misc=0', 'zone(1): -1 -> zone(1): -1',
+    'source(1): 0.0.0.0-0.0.0.0, uuid_idx=0,', 'dest(1): 0.0.0.0-0.0.0.0, uuid_idx=0,', 'service(0):',
+  ].join('\n');
+}
+
 export interface IpropeDeps {
   readonly zones: ZoneTable;
   readonly vdom: number;

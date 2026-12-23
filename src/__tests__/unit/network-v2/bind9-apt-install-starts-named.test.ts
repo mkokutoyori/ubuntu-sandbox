@@ -37,8 +37,8 @@ async function buildLab(): Promise<{ srv: LinuxServer; cli: LinuxPC }> {
   srv.powerOn();
   cli.powerOn();
   new Cable('c').connect(srv.getPort('eth0') as never, cli.getPort('eth0') as never);
-  for (const line of ['ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0']) await srv.executeCommand(line);
-  for (const line of ['ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0']) await cli.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0']) await srv.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0']) await cli.executeCommand(line);
   await srv.executeCommand('apt install -y bind9');
   return { srv, cli };
 }

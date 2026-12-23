@@ -88,7 +88,7 @@ describe('Scénario 5 — Détection d\'ARP Spoofing', () => {
     it('ip neigh replace modifie le cache ARP local et arp -n / ip neigh show le reflètent', async () => {
       const { victim } = buildSpoofLab();
       const spoofedMac = 'aa:bb:cc:dd:ee:ff';
-      await victim.executeCommand(`ip neigh replace ${GATEWAY_IP} lladdr ${spoofedMac} dev eth0 nud permanent`);
+      await victim.executeCommand(`sudo ip neigh replace ${GATEWAY_IP} lladdr ${spoofedMac} dev eth0 nud permanent`);
 
       const neigh = await victim.executeCommand('ip neigh show dev eth0');
       expect(neigh).toContain(GATEWAY_IP);
@@ -131,7 +131,7 @@ describe('Scénario 5 — Détection d\'ARP Spoofing', () => {
       const { victim } = buildSpoofLab();
       await victim.executeCommand(`ping -c 1 ${GATEWAY_IP}`).catch(() => {});
       const before = await victim.executeCommand('ip neigh show');
-      await victim.executeCommand(`ip neigh replace ${GATEWAY_IP} lladdr aa:bb:cc:dd:ee:ff dev eth0 nud permanent`);
+      await victim.executeCommand(`sudo ip neigh replace ${GATEWAY_IP} lladdr aa:bb:cc:dd:ee:ff dev eth0 nud permanent`);
       const after = await victim.executeCommand('ip neigh show');
 
       expect(before).not.toBe(after);
@@ -144,7 +144,7 @@ describe('Scénario 5 — Détection d\'ARP Spoofing', () => {
       const { victim } = buildSpoofLab();
       await victim.executeCommand(`ping -c 1 ${GATEWAY_IP}`).catch(() => {});
       const before = await victim.executeCommand('arp -n');
-      await victim.executeCommand(`ip neigh replace ${GATEWAY_IP} lladdr aa:bb:cc:dd:ee:ff dev eth0 nud permanent`);
+      await victim.executeCommand(`sudo ip neigh replace ${GATEWAY_IP} lladdr aa:bb:cc:dd:ee:ff dev eth0 nud permanent`);
       const after = await victim.executeCommand('arp -n');
 
       const combined = [...before.split('\n').slice(1), ...after.split('\n').slice(1)]
@@ -169,7 +169,7 @@ describe('Scénario 5 — Détection d\'ARP Spoofing', () => {
   describe('confirmation du détournement de trafic', () => {
     it('la MAC de destination des paquets IP de la victime bascule vers celle de l\'attaquant après empoisonnement', async () => {
       const { gw, attacker, victim, observer } = buildSpoofLab();
-      await victim.executeCommand(`ip route add default via ${GATEWAY_IP}`);
+      await victim.executeCommand(`sudo ip route add default via ${GATEWAY_IP}`);
 
       const before = await captureOn(
         observer, `sudo tcpdump -nn -e 'ip and src ${VICTIM_IP}'`,
@@ -180,7 +180,7 @@ describe('Scénario 5 — Détection d\'ARP Spoofing', () => {
         ?.split(/\s+/)[3]?.replace(',', '');
       expect(beforeDstMac).toBe(macOf(gw));
 
-      await victim.executeCommand(`ip neigh replace ${GATEWAY_IP} lladdr ${macOf(attacker)} dev eth0 nud permanent`);
+      await victim.executeCommand(`sudo ip neigh replace ${GATEWAY_IP} lladdr ${macOf(attacker)} dev eth0 nud permanent`);
 
       const after = await captureOn(
         observer, `sudo tcpdump -nn -e 'ip and src ${VICTIM_IP}'`,
@@ -214,7 +214,7 @@ describe('Scénario 5 — Détection d\'ARP Spoofing', () => {
       expect(macsForGateway.has(macOf(attacker))).toBe(true);
 
       const before = await victim.executeCommand('ip neigh show');
-      await victim.executeCommand(`ip neigh replace ${GATEWAY_IP} lladdr ${macOf(attacker)} dev eth0 nud permanent`);
+      await victim.executeCommand(`sudo ip neigh replace ${GATEWAY_IP} lladdr ${macOf(attacker)} dev eth0 nud permanent`);
       const after = await victim.executeCommand('ip neigh show');
       expect(after).not.toBe(before);
       expect(after).toContain(macOf(attacker));

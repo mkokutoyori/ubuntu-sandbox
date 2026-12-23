@@ -67,7 +67,7 @@ async function lab(): Promise<Lab> {
   new Cable('c1').connect(client.getPorts()[0], server.getPorts()[0]);
   server.getTcpStack().listen(SERVICE_PORT, { onAccept: () => {} });
   client.getTcpStack().listen(SERVICE_PORT, { onAccept: () => {} });
-  await client.executeCommand(`sysctl -w net.ipv4.ip_local_port_range="${ONLY_EPHEMERAL_PORT} ${ONLY_EPHEMERAL_PORT}"`);
+  await client.executeCommand(`sudo sysctl -w net.ipv4.ip_local_port_range="${ONLY_EPHEMERAL_PORT} ${ONLY_EPHEMERAL_PORT}"`);
   return { client, server };
 }
 
@@ -106,7 +106,7 @@ describe('tcp_tw_reuse (Linux 5.15 tcp_twsk_unique)', () => {
 
   it('une valeur hors de [0, 2] est refusee et la valeur ne change pas', async () => {
     const { client } = await lab();
-    const out = await client.executeCommand('sysctl -w net.ipv4.tcp_tw_reuse=3');
+    const out = await client.executeCommand('sudo sysctl -w net.ipv4.tcp_tw_reuse=3');
     expect(out).toMatch(/Invalid argument/);
     expect(await client.executeCommand('cat /proc/sys/net/ipv4/tcp_tw_reuse')).toBe('2');
   });
@@ -120,7 +120,7 @@ describe('tcp_tw_reuse (Linux 5.15 tcp_twsk_unique)', () => {
 
   it('avec 1, la seconde connexion reprend le quadruplet une seconde plus tard et la prise en TIME-WAIT disparait', async () => {
     const { client } = await lab();
-    await client.executeCommand('sysctl -w net.ipv4.tcp_tw_reuse=1');
+    await client.executeCommand('sudo sysctl -w net.ipv4.tcp_tw_reuse=1');
     openThenCloseFirst(client, '10.0.0.2');
     clock.advance(2_000);
     const again = connectAgain(client, '10.0.0.2');
@@ -132,7 +132,7 @@ describe('tcp_tw_reuse (Linux 5.15 tcp_twsk_unique)', () => {
 
   it('avec 1, la prise reprise part de tw_snd_nxt + 65535 + 2', async () => {
     const { client } = await lab();
-    await client.executeCommand('sysctl -w net.ipv4.tcp_tw_reuse=1');
+    await client.executeCommand('sudo sysctl -w net.ipv4.tcp_tw_reuse=1');
     const first = openThenCloseFirst(client, '10.0.0.2');
     const timeWaitSendNext = first.sendNext;
     clock.advance(2_000);
@@ -142,15 +142,15 @@ describe('tcp_tw_reuse (Linux 5.15 tcp_twsk_unique)', () => {
 
   it('avec 1, dans la meme seconde que le dernier horodatage recu, la reprise est refusee', async () => {
     const { client } = await lab();
-    await client.executeCommand('sysctl -w net.ipv4.tcp_tw_reuse=1');
+    await client.executeCommand('sudo sysctl -w net.ipv4.tcp_tw_reuse=1');
     openThenCloseFirst(client, '10.0.0.2');
     expect(connectAgain(client, '10.0.0.2')).toBeNull();
   });
 
   it('avec 1 mais sans horodatages TCP, la reprise est refusee', async () => {
     const { client } = await lab();
-    await client.executeCommand('sysctl -w net.ipv4.tcp_tw_reuse=1');
-    await client.executeCommand('sysctl -w net.ipv4.tcp_timestamps=0');
+    await client.executeCommand('sudo sysctl -w net.ipv4.tcp_tw_reuse=1');
+    await client.executeCommand('sudo sysctl -w net.ipv4.tcp_timestamps=0');
     openThenCloseFirst(client, '10.0.0.2');
     clock.advance(2_000);
     expect(connectAgain(client, '10.0.0.2')).toBeNull();
@@ -165,7 +165,7 @@ describe('tcp_tw_reuse (Linux 5.15 tcp_twsk_unique)', () => {
 
   it('avec 0, meme vers 127.0.0.1, la reprise est refusee', async () => {
     const { client } = await lab();
-    await client.executeCommand('sysctl -w net.ipv4.tcp_tw_reuse=0');
+    await client.executeCommand('sudo sysctl -w net.ipv4.tcp_tw_reuse=0');
     openThenCloseFirst(client, '127.0.0.1');
     clock.advance(2_000);
     expect(connectAgain(client, '127.0.0.1')).toBeNull();
@@ -173,7 +173,7 @@ describe('tcp_tw_reuse (Linux 5.15 tcp_twsk_unique)', () => {
 
   it('un port lie explicitement avec SO_REUSEADDR reprend le quadruplet horodate meme avec 0, et la prise en TIME-WAIT disparait', async () => {
     const { client } = await lab();
-    await client.executeCommand('sysctl -w net.ipv4.tcp_tw_reuse=0');
+    await client.executeCommand('sudo sysctl -w net.ipv4.tcp_tw_reuse=0');
     openThenCloseFirst(client, '10.0.0.2');
     const again = client.getTcpStack().connect('10.0.0.2', SERVICE_PORT, {
       localPort: new PortNumber(ONLY_EPHEMERAL_PORT), reuseAddress: true,
@@ -199,7 +199,7 @@ describe('tcp_tw_reuse (Linux 5.15 tcp_twsk_unique)', () => {
 
   it('un port lie explicitement avec SO_REUSEADDR ne reprend pas un quadruplet qui n\'a jamais vu d\'horodatage', async () => {
     const { client } = await lab();
-    await client.executeCommand('sysctl -w net.ipv4.tcp_timestamps=0');
+    await client.executeCommand('sudo sysctl -w net.ipv4.tcp_timestamps=0');
     openThenCloseFirst(client, '10.0.0.2');
     const again = client.getTcpStack().connect('10.0.0.2', SERVICE_PORT, {
       localPort: new PortNumber(ONLY_EPHEMERAL_PORT), reuseAddress: true,

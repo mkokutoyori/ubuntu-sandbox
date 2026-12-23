@@ -1,4 +1,5 @@
 import { STATEMENT_SHORTCUTS, TABLE_1_SHORTCUTS } from './AuditOptionCatalog';
+import { refusedBeforeAuditing } from '../unified/UnifiedAuditTarget';
 
 export interface StatementAuditOption {
   auditOption: string;
@@ -54,6 +55,7 @@ function optionValue(option: StatementAuditOption, returncode: number): string {
 
 function optionCovers(option: string, subject: AuditSubject): boolean {
   const upper = option.toUpperCase();
+  if (upper !== 'NOT EXISTS' && refusedBeforeAuditing(subject.action, subject.returncode)) return false;
   if (upper === 'ALL' || upper === 'ALL STATEMENTS') {
     return TABLE_1_SHORTCUTS.some(name => (STATEMENT_SHORTCUTS[name] ?? []).includes(subject.action));
   }

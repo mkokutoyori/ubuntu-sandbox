@@ -29,7 +29,7 @@ async function lab() {
   pc.powerOn();
   new Cable('c').connect(pc.getPort('eth0') as never, (fw as never as { getPort(n: string): unknown }).getPort('port1') as never);
   await type(fw, ['config system interface', 'edit port1', 'set mode static', 'set ip 192.168.1.1 255.255.255.0', 'next', 'end']);
-  await type(pc, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0']);
+  await type(pc, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0']);
   return { pc, fw };
 }
 

@@ -75,7 +75,7 @@ async function lab(ntpLines: string[], options: { masterKey?: boolean } = {}) {
     'exit', 'ntp master 2', ...(options.masterKey ? ['ntp authentication-key 1 md5 SECRET', 'ntp trusted-key 1'] : []), 'end']);
   await run(fortigate, ['config system interface', 'edit port2', 'set mode static', 'set ip 10.0.0.3 255.255.255.0', 'next',
     'edit port3', 'set mode static', 'set ip 10.0.9.3 255.255.255.0', 'next', 'end', ...ntpLines]);
-  await run(linux, ['ip addr add 10.0.0.5/24 dev eth0']);
+  await run(linux, ['sudo ip addr add 10.0.0.5/24 dev eth0']);
   await run(client, ['enable', 'configure terminal', 'interface GigabitEthernet0/0', 'ip address 10.0.0.6 255.255.255.0', 'no shutdown', 'exit', 'end']);
   converge(clock, 400_000);
   return { fortigate, linux, client, seen, reference };

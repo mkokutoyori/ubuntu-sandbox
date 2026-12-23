@@ -90,7 +90,7 @@ async function simpleRelay() {
 describe('temoin', () => {
   it('un relais simple : le client obtient son adresse', async () => {
     const { h1, server } = await simpleRelay();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     expect(server._getDHCPv6ServerInternal().getBindings().length).toBe(1);
   });
 });
@@ -98,7 +98,7 @@ describe('temoin', () => {
 describe('deux relais en cascade', () => {
   it('le client obtient son bail du serveur central', async () => {
     const { h1, server } = await chain();
-    const out = await h1.executeCommand('dhclient -6 -v eth0');
+    const out = await h1.executeCommand('sudo dhclient -6 -v eth0');
     expect(out).toContain('DHCPv6 REPLY');
     expect(server._getDHCPv6ServerInternal().getBindings().length).toBe(1);
     expect(h1.getDhcpv6Lease('eth0')?.address).toBe(server._getDHCPv6ServerInternal().getBindings()[0].address);
@@ -111,7 +111,7 @@ describe('deux relais en cascade', () => {
       const message = (frame.payload as { payload?: { payload?: unknown } }).payload?.payload;
       if (direction === 'in' && message instanceof DHCPv6Packet && message.msgType === 'RELAY-FORW') seen.push(message);
     });
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     expect(seen.length).toBeGreaterThan(0);
     expect(seen[0].relayedMessage?.msgType).toBe('RELAY-FORW');
     expect(seen[0].hopCount).toBe(1);
@@ -120,7 +120,7 @@ describe('deux relais en cascade', () => {
 
   it('Renew a travers les deux relais', async () => {
     const { h1 } = await chain();
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     expect(h1.renewDhcpv6Lease('eth0')).toBe('extended');
   });
 });
@@ -144,7 +144,7 @@ describe('serveur DHCPv6 Windows derriere un relais', () => {
     const shell = PowerShellSubShell.create(win).subShell;
     await shell.processLine('Install-WindowsFeature DHCP');
     await shell.processLine('Add-DhcpServerv6Scope -Prefix 2001:db8:1:: -Name LAN6');
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     expect(h1.getDhcpv6Lease('eth0')?.address).toMatch(/^2001:db8:1:/);
     expect(win.getDhcpServerRole()!.v6.getLeases().length).toBe(1);
   });

@@ -76,8 +76,8 @@ async function segment() {
   new Cable('c1').connect(scanner.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
   new Cable('c2').connect(cible.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
 
-  await taper(scanner, 'ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0');
-  await taper(cible, 'ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0');
+  await taper(scanner, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0');
+  await taper(cible, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0');
   await taper(cible, 'sudo systemctl start ssh');
 
   return { sw, scanner, cible };
@@ -124,10 +124,10 @@ describe('`-v` nomme les PHASES du balayage', () => {
       'interface GigabitEthernet0/0', 'ip address 10.0.0.254 255.255.255.0', 'no shutdown', 'exit',
       'interface GigabitEthernet0/1', 'ip address 10.0.1.254 255.255.255.0', 'no shutdown', 'exit',
       'end');
-    await taper(scanner, 'ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0',
-      'ip route add default via 10.0.0.254');
-    await taper(cible, 'ip link set eth0 up', 'ip addr add 10.0.1.1/24 dev eth0',
-      'ip route add default via 10.0.1.254');
+    await taper(scanner, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0',
+      'sudo ip route add default via 10.0.0.254');
+    await taper(cible, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.1.1/24 dev eth0',
+      'sudo ip route add default via 10.0.1.254');
 
     const sortie = await taper(scanner, 'sudo nmap -v -sn 10.0.1.1');
 

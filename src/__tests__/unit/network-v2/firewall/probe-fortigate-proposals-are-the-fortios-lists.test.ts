@@ -128,8 +128,8 @@ describe('set proposal suit les listes de FortiOS et chaque proposition est appl
     new Cable('wan').connect(router.getPort('GigabitEthernet0/1')!, fgt.getPort('port1')!);
     new Cable('l1').connect(pc1.getPort('eth0')!, router.getPort('GigabitEthernet0/0')!);
     new Cable('l2').connect(pc2.getPort('eth0')!, fgt.getPort('port2')!);
-    await type(pc1, ['ip addr add 192.168.1.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 192.168.1.1']);
-    await type(pc2, ['ip addr add 192.168.2.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 192.168.2.1']);
+    await type(pc1, ['sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 192.168.1.1']);
+    await type(pc2, ['sudo ip addr add 192.168.2.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 192.168.2.1']);
     await type(router, ['enable', 'configure terminal', 'interface GigabitEthernet0/1', 'ip address 10.0.12.1 255.255.255.252',
       'no shutdown', 'exit', 'interface GigabitEthernet0/0', 'ip address 192.168.1.1 255.255.255.0', 'no shutdown', 'exit',
       'crypto isakmp policy 10', 'encryption aes 256', 'hash sha', 'authentication pre-share', 'group 14', 'exit',

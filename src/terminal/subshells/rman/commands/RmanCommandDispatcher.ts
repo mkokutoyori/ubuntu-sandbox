@@ -5,6 +5,7 @@
  * Open/Closed extension point.
  */
 
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
@@ -37,7 +38,6 @@ import { HostCommand } from './HostCommand';
 import { SwitchCommand } from './SwitchCommand';
 import { AdviseFailureCommand, ChangeFailureCommand, ListFailureCommand, RepairFailureCommand } from './FailureCommands';
 import { ValidateCommand } from './ValidateCommand';
-import { ConnectAuxiliaryCommand } from './ConnectAuxiliaryCommand';
 import {
   CatalogPrivilegeCommand, ConfirmedCatalogCommand, CreateCatalogCommand, ListDbUniqueNameCommand,
   RegisterDatabaseCommand, ResyncCatalogCommand, UnregisterDatabaseCommand,
@@ -53,7 +53,7 @@ import {
   PrintScriptCommand, ExecuteScriptCommand, ListScriptNamesCommand,
 } from './ScriptCommands';
 import { parseListBackup } from '../core/listBackupGrammar';
-import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, retentionPolicyLines, rmanFailure, rmanMessage, rmanStack, rmanStackAfter } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { JobBuilder } from '../job/JobBuilder';
 import { backupTailVerdict, listArchivelogTailError, listCopyTailError, recoverableArchivelogTailError, spoolLogWordError, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
@@ -123,6 +123,9 @@ function pluggableRefusalJob(verb: string, refusal: string): RmanJob | null {
     default: return null;
   }
 }
+
+const CONTROL_FILE_LISTING = /^(LIST|REPORT)\b(?!\s+(?:ALL\s+|GLOBAL\s+)?(?:FAILURE|SCRIPT|OPEN|CLOSED|HIGH|LOW|CRITICAL|\d))/i;
+const POLICY_DRIVEN_REPORT = /^REPORT\s+(?:OBSOLETE|NEED\s+BACKUP)\b(?!.*\b(?:REDUNDANCY|RECOVERY\s+WINDOW|DAYS|INCREMENTAL)\b)/i;
 
 export class RmanCommandDispatcher {
   private readonly _entries: DispatchEntry[] = [];
@@ -197,6 +200,11 @@ export class RmanCommandDispatcher {
     }
     const listBackup = parseListBackup(trimmed);
     if (listBackup?.kind === 'syntax') return err(listBackup.error);
+    const readsControlFile = cmdCtx.recoveryCatalog ? null : CONTROL_FILE_LISTING.exec(trimmed);
+    if (readsControlFile !== null && cmdCtx.ctx.getInstanceState?.() === 'NOMOUNT' && (listBackup?.kind === 'request' || this.recognizes(trimmed))) {
+      const policy = POLICY_DRIVEN_REPORT.test(trimmed) ? retentionPolicyLines(cmdCtx.policy.describe()) : [];
+      return err(rmanStackAfter(policy, rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, readsControlFile[1].toLowerCase(), formatFailureTime(rmanWall(cmdCtx.ctx))), ORACLE_ERRORS.ORA_01507));
+    }
     if (listBackup?.kind === 'request') {
       const { request } = listBackup;
       const args = [request.scope, request.completed, request.recoverable ? 'RECOVERABLE' : undefined, request.device === undefined ? undefined : `DEVICE TYPE ${request.device}`, request.tag].filter((x): x is string => x !== undefined);
@@ -348,7 +356,7 @@ export class RmanCommandDispatcher {
       // matcher la pattern DATABASE accidentellement
       { pattern: /^RESTORE CONTROLFILE((?: TO '[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST) '[^']+'| DB_(?:UNIQUE_)?NAME '[^']+')*(?: UNTIL (?:SCN \d+|RESTORE POINT (?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)))?(?: VALIDATE| PREVIEW)?)$/i, command: new RestoreSystemCommand('controlfile') },
       { pattern: /^RESTORE SPFILE((?: TO (?:PFILE )?'[^']+')?(?: FROM (?:AUTOBACKUP|'[^']+'))?(?: (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST) '[^']+'| DB_(?:UNIQUE_)?NAME '[^']+')*(?: UNTIL (?:SCN \d+|RESTORE POINT (?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)))?(?: VALIDATE| PREVIEW)?)$/i,       command: new RestoreSystemCommand('spfile') },
-      { pattern: /^FLASHBACK DATABASE TO ((?:BEFORE )?(?:SCN \d+|TIME (?:'[^']*'|"[^"]*")|SEQUENCE \d+(?: THREAD \d+)?|RESTORE POINT (?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*))(?: PREVIEW(?: SUMMARY)?| VALIDATE HEADER)?)$/i, command: new FlashbackCommand() },
+      { pattern: /^FLASHBACK DATABASE TO (BEFORE RESETLOGS|(?:BEFORE )?(?:SCN \d+|TIME (?:'[^']*'|"[^"]*")|SEQUENCE \d+(?: THREAD \d+)?|RESTORE POINT (?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*))(?: PREVIEW(?: SUMMARY)?| VALIDATE HEADER)?)$/i, command: new FlashbackCommand() },
       { pattern: new RegExp(`^RESTORE ARCHIVELOG ((?:ALL|FROM SEQUENCE \\d+(?: UNTIL SEQUENCE \\d+)?|UNTIL SEQUENCE \\d+|SEQUENCE \\d+|${ARCHIVED_LOG_TIME_OR_LIKE_PATTERN})(?: THREAD \\d+)?|${ARCHIVED_LOG_SCN_RANGE_PATTERN})((?: (?:VALIDATE|PREVIEW(?: SUMMARY| RECALL)?(?: RECALL)?))*)$`, 'i'), command: new RestoreArchivelogCommand() },
       { pattern: /^RESTORE (DATABASE)(?:\s+(.*))?$/i,     command: new RestoreCommand() },
       { pattern: /^RESTORE (TABLESPACE) ([^\s,]+(?:\s*,\s*[^\s,]+)*)(?:\s+(.*))?$/i, command: new RestoreCommand() },
@@ -498,8 +506,7 @@ export class RmanCommandDispatcher {
       { pattern: /^CATALOG (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST)( NOPROMPT)?$/i, command: new CatalogCommand('RECOVERY_AREA') },
       // DUPLICATE DATABASE (DEF-RMAN-17) — wide pattern catches every Oracle clause
       { pattern: /^DUPLICATE (?:TARGET )?DATABASE TO (\S+)(?:\s+(.*))?$/i, command: new DuplicateCommand() },
-      { pattern: /^DUPLICATE (?:TARGET )?DATABASE FOR STANDBY$/i,          command: new DuplicateCommand('STANDBY') },
-      { pattern: /^DUPLICATE (?:TARGET )?DATABASE FOR STANDBY\s+(.+)$/i,   command: new DuplicateCommand('STANDBY') },
+      { pattern: /^DUPLICATE (?:TARGET )?DATABASE FOR STANDBY(?:\s+(.+))?$/i, command: new DuplicateCommand('STANDBY') },
       // CHANGE BACKUP|BACKUPSET: status and keep attributes; DELETE and UNCATALOG go through the confirmation of DELETE
       { pattern: /^CHANGE COPY (OF (?:DATAFILE \d+|TABLESPACE \S+)) DELETE$/i,    command: new DeleteCommand('COPY') },
       { pattern: /^CHANGE COPY (OF (?:DATAFILE \d+|TABLESPACE \S+)) UNCATALOG$/i, command: new DeleteCommand('COPY', true) },
@@ -539,8 +546,6 @@ export class RmanCommandDispatcher {
       { pattern: /^SET MAXCORRUPT FOR DATAFILE (\d+) TO (\d+)$/i,    command: new SetCommand('MAXCORRUPT') },
       { pattern: /^SET UNTIL (SCN|TIME|SEQUENCE)\s+(.+)$/i,              command: new SetCommand('UNTIL') },
       { pattern: /^SET UNTIL RESTORE POINT\s+('[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)$/i, command: new SetCommand('UNTIL_RESTORE_POINT') },
-      // CONNECT AUXILIARY — accepted no-op against the in-memory aux
-      { pattern: /^CONNECT AUXILIARY(.*)$/i,                        command: new ConnectAuxiliaryCommand() },
       // RESYNC CATALOG — recopie le repertoire du fichier de controle
       // dans la base de catalogue que CONNECT CATALOG a resolue.
       { pattern: /^RESYNC CATALOG$/i,                               command: new ResyncCatalogCommand() },

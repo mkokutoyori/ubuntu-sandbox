@@ -13,7 +13,6 @@ import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
-import { RmanSession, RmanSessionOptionsBuilder, BackupKey, DbId, ok, DeviceCatalogRegistry, DeviceConfigRegistry, type IRmanOracleContext } from '@/terminal/subshells/rman';
 
 let run: (line: string) => string;
 
@@ -45,23 +44,17 @@ describe('CONFIGURE AUXNAME', () => {
     expect(run("CONFIGURE AUXNAME FOR DATAFILE 999 TO 'x';")).toMatch(/RMAN-03002: failure of configure command at [^\n]*\nRMAN-20201: datafile not found in the recovery catalog\nRMAN-06010: error while looking up datafile: 999/);
   });
 
-  it('DUPLICATE names the clone datafile after the auxiliary name', () => {
-    BackupKey._reset(); DeviceCatalogRegistry._reset(); DeviceConfigRegistry._reset();
-    const written: string[] = [];
-    const ctx = {
-      dbId: DbId.DEFAULT, dbName: 'ORCL',
-      vfs: { writeFile: (path: string) => { written.push(path); return ok(undefined); }, readFile: () => ok(new Uint8Array(0)), fileExists: () => true, deleteFile: () => ok(undefined), availableBytes: () => 1e10, ensureDirectory: () => ok(undefined) },
-      getDatafiles: () => [{ fileNo: 1, path: '/u01/oradata/ORCL/system01.dbf', sizeBytes: 1_000, tablespace: 'SYSTEM' }, { fileNo: 4, path: '/u01/oradata/ORCL/users01.dbf', sizeBytes: 1_000, tablespace: 'USERS' }],
-      getSpfileParam: () => undefined, getInstanceState: () => 'OPEN',
-    } as unknown as IRmanOracleContext;
-    const session = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx);
-    session.connect();
-    session.processLine('BACKUP TABLESPACE USERS');
-    session.processLine("CONFIGURE AUXNAME FOR DATAFILE 4 TO '/clone/users_aux.dbf'");
-    session.processLine('CONNECT AUXILIARY /');
-    session.processLine('DUPLICATE TARGET DATABASE TO CLN');
-    expect(written).toContain('/clone/users_aux.dbf');
-    expect(written.some(path => path.includes('/CLN/') || path.includes('CLN'))).toBe(true);
+  it('DUPLICATE names the clone datafile after the auxiliary name', async () => {
+    resetAllOracleInstances();
+    const lab = await buildRmanLab();
+    for (const statement of ['SHUTDOWN IMMEDIATE;', 'STARTUP MOUNT;', 'ALTER DATABASE ARCHIVELOG;', 'ALTER DATABASE OPEN;']) lab.sql(lab.prod, statement);
+    for (const statement of ["ALTER SYSTEM SET db_name='CLN' SCOPE=SPFILE;", 'SHUTDOWN IMMEDIATE;', 'STARTUP NOMOUNT;']) lab.sql(lab.dr, statement);
+    const output = lab.sh(lab.prod, `rman target sys/oracle@${lab.prodIp}:1521/ORCL auxiliary sys/oracle@${lab.drIp}:1521/ORCL <<'EOF'
+configure auxname for datafile 4 to '/u01/app/oracle/clone/users_aux.dbf';
+duplicate target database to cln from active database nofilenamecheck;
+EOF`);
+    expect(output).toContain('restoring datafile 00004 to /u01/app/oracle/clone/users_aux.dbf');
+    expect(lab.sql(lab.dr, 'SELECT name FROM v$datafile;')).toContain('/u01/app/oracle/clone/users_aux.dbf');
   });
 
   it('WITNESS: nothing is listed by default', () => {

@@ -1,5 +1,4 @@
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
-import { Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
 
 const REBOOT_OPTIONS: readonly LinuxCommandOption[] = [
   { flag: '-f', aliases: ['--force'], dest: 'force', description: 'Force an immediate reboot, without contacting init' },
@@ -9,13 +8,11 @@ const REBOOT_OPTIONS: readonly LinuxCommandOption[] = [
 
 export const rebootCommand: LinuxCommand = {
   name: 'reboot',
-  aliases: ['shutdown'],
+  aliases: ['shutdown', 'poweroff', 'halt'],
   needsNetworkContext: false,
   usage: 'reboot',
   options: REBOOT_OPTIONS,
-  privilege: { satisfiedBy: Satisfy.root },
   run: (ctx) => {
-    ctx.executor.rebootCycle();
-    return '';
+    return ctx.executor.runPowerCommand('reboot', []).output;
   },
 };

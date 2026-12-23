@@ -60,6 +60,7 @@ export function auditOrGrantAction(statement: Statement): string | undefined {
       if (statement.onSpecial?.kind === 'DEFAULT') return `${verb} DEFAULT`;
       return statement.onObject || statement.onSpecial ? `${verb} OBJECT` : `SYSTEM ${verb}`;
     }
+    case 'AuditPolicyStatement': return statement.disable ? 'NOAUDIT OBJECT' : 'AUDIT OBJECT';
     case 'GrantStatement':
     case 'RevokeStatement': {
       const verb = statement.type === 'GrantStatement' ? 'GRANT' : 'REVOKE';
@@ -76,6 +77,7 @@ function variantAction(statement: Statement): string | undefined {
     case 'CreateDbLinkStatement': return statement.isPublic ? 'CREATE PUBLIC DATABASE LINK' : 'CREATE DATABASE LINK';
     case 'DropDbLinkStatement': return statement.isPublic ? 'DROP PUBLIC DATABASE LINK' : 'DROP DATABASE LINK';
     case 'AnalyzeStatement': return `ANALYZE ${statement.target}`;
+    case 'CreateControlFileStatement': return 'CREATE CONTROL FILE';
     case 'CreatePfileSpfileStatement': return `CREATE ${statement.target}`;
     case 'FlashbackStatement': return `FLASHBACK ${statement.target}`;
     case 'PluggableDatabaseStatement': return `${statement.operation} PLUGGABLE DATABASE`;

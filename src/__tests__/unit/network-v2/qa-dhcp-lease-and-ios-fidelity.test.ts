@@ -107,19 +107,19 @@ describe('a Windows client and its default gateway', () => {
 describe('the Linux client and its lease database', () => {
   it('a second run asks for the address it holds instead of starting over', async () => {
     const { lin } = await lab();
-    expect(await lin.executeCommand('dhclient -v eth0')).toMatch(/DHCPDISCOVER/);
+    expect(await lin.executeCommand('sudo dhclient -v eth0')).toMatch(/DHCPDISCOVER/);
 
-    const again = await lin.executeCommand('dhclient -v eth0');
+    const again = await lin.executeCommand('sudo dhclient -v eth0');
     expect(again, 'a held lease is renewed, not rediscovered').toMatch(/DHCPREQUEST for 192\.168\.1\.11/);
     expect(again).not.toMatch(/DHCPDISCOVER/);
   }, 30000);
 
   it('with the server gone, a lease that is still valid stays in service', async () => {
     const { lin, r, g0 } = await lab();
-    await lin.executeCommand('dhclient -v eth0');
+    await lin.executeCommand('sudo dhclient -v eth0');
     await killServer(r, g0);
 
-    const out = await lin.executeCommand('dhclient -v eth0');
+    const out = await lin.executeCommand('sudo dhclient -v eth0');
     expect(out).toMatch(/No DHCPOFFERS received\./);
     expect(
       out,
@@ -134,11 +134,11 @@ describe('the Linux client and its lease database', () => {
 
   it('with no lease left, the interface is not left holding an address', async () => {
     const { lin, r, g0 } = await lab();
-    await lin.executeCommand('dhclient -v eth0');
-    await lin.executeCommand('dhclient -r eth0');
+    await lin.executeCommand('sudo dhclient -v eth0');
+    await lin.executeCommand('sudo dhclient -r eth0');
     await killServer(r, g0);
 
-    const out = await lin.executeCommand('dhclient -v eth0');
+    const out = await lin.executeCommand('sudo dhclient -v eth0');
     expect(out).toMatch(/No working leases in persistent database/);
     expect(
       await lin.executeCommand('ip -4 addr show eth0'),

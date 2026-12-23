@@ -58,12 +58,12 @@ async function lab(options: { routing?: boolean; policy?: string[] } = {}) {
   const policy = options.policy ?? [
     'set srcintf "port1"', 'set dstintf "port2"', 'set srcaddr "all"', 'set dstaddr "all"'];
   run(sh, 'config firewall multicast-policy', 'edit 1', ...policy, 'next', 'end');
-  await sender.executeCommand('ip link set eth0 up');
-  await sender.executeCommand('ip addr add 10.1.1.10/24 dev eth0');
-  await sender.executeCommand('ip route add default via 10.1.1.1');
-  await receiver.executeCommand('ip link set eth0 up');
-  await receiver.executeCommand('ip addr add 10.2.2.10/24 dev eth0');
-  await receiver.executeCommand('ip route add default via 10.2.2.1');
+  await sender.executeCommand('sudo ip link set eth0 up');
+  await sender.executeCommand('sudo ip addr add 10.1.1.10/24 dev eth0');
+  await sender.executeCommand('sudo ip route add default via 10.1.1.1');
+  await receiver.executeCommand('sudo ip link set eth0 up');
+  await receiver.executeCommand('sudo ip addr add 10.2.2.10/24 dev eth0');
+  await receiver.executeCommand('sudo ip route add default via 10.2.2.1');
   return { fw, sh, sender, receiver };
 }
 
@@ -113,7 +113,7 @@ describe('firewall multicast-policy: forwarding', () => {
   const group = '239.1.1.1';
 
   async function received(labo: Awaited<ReturnType<typeof lab>>, join = true): Promise<string> {
-    if (join) await labo.receiver.executeCommand(`ip maddr add ${group} dev eth0`);
+    if (join) await labo.receiver.executeCommand(`sudo ip maddr add ${group} dev eth0`);
     await labo.sender.executeCommand(`ping -c 1 -t 5 ${group}`);
     return labo.receiver.executeCommand('ip -s link show eth0');
   }

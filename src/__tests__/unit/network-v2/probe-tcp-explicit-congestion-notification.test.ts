@@ -656,8 +656,8 @@ async function twoMachines(): Promise<{ client: LinuxPC; server: LinuxServer }> 
   server.powerOn();
   client.powerOn();
   new Cable('wire').connect(server.getPort('eth0')!, client.getPort('eth0')!);
-  await server.executeCommand('ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
-  await client.executeCommand('ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
+  await server.executeCommand('sudo ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
+  await client.executeCommand('sudo ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
   return { client, server };
 }
 
@@ -729,8 +729,8 @@ describe('two machines negotiate ECN through real frames, and tcpdump shows it',
 
   it('over IPv6, tcpdump -v prints the traffic class: class 0x02 on ECT(0) data, none on the rest', async () => {
     const { client, server } = await twoMachines();
-    await server.executeCommand('ip -6 addr add fd00::1/64 dev eth0');
-    await client.executeCommand('ip -6 addr add fd00::2/64 dev eth0');
+    await server.executeCommand('sudo ip -6 addr add fd00::1/64 dev eth0');
+    await client.executeCommand('sudo ip -6 addr add fd00::2/64 dev eth0');
     await client.executeCommand('sudo sysctl -w net.ipv4.tcp_ecn=1');
     const pending = client.executeCommand('sudo tcpdump -n -v -i eth0 -c 6 port 22');
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -777,8 +777,8 @@ describe('a router forwards the ECN field of a TCP segment untouched', () => {
       'interface GigabitEthernet0/0', 'ip address 10.0.2.1 255.255.255.0', 'no shutdown', 'exit',
       'interface GigabitEthernet0/1', 'ip address 10.12.12.2 255.255.255.252', 'no shutdown', 'exit',
       'ip route 10.0.1.0 255.255.255.0 10.12.12.1', 'end']);
-    await run(client, ['ip link set eth0 up', 'ip addr add 10.0.1.10/24 dev eth0', 'ip route add default via 10.0.1.1']);
-    await run(server, ['ip link set eth0 up', 'ip addr add 10.0.2.10/24 dev eth0', 'ip route add default via 10.0.2.1']);
+    await run(client, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.1.10/24 dev eth0', 'sudo ip route add default via 10.0.1.1']);
+    await run(server, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.2.10/24 dev eth0', 'sudo ip route add default via 10.0.2.1']);
     await client.executeCommand('sudo sysctl -w net.ipv4.tcp_ecn=1');
     const pending = client.executeCommand('sudo tcpdump -n -v -i eth0 -c 6 port 22');
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -795,10 +795,10 @@ describe('a router forwards the ECN field of a TCP segment untouched', () => {
     const server = new LinuxServer('linux-server', 'PC2', 0, 0);
     new Cable('pc1-gw').connect(client.getPort('eth0')!, gateway.getPort('eth0')!);
     new Cable('gw-pc2').connect(gateway.getPort('eth1')!, server.getPort('eth0')!);
-    await run(client, ['ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1']);
-    await run(gateway, ['ip addr add 192.168.1.1/24 dev eth0', 'ip addr add 10.0.0.1/24 dev eth1',
+    await run(client, ['sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1']);
+    await run(gateway, ['sudo ip addr add 192.168.1.1/24 dev eth0', 'sudo ip addr add 10.0.0.1/24 dev eth1',
       'sudo sysctl -w net.ipv4.ip_forward=1']);
-    await run(server, ['ip addr add 10.0.0.2/24 dev eth0', 'ip route add default via 10.0.0.1']);
+    await run(server, ['sudo ip addr add 10.0.0.2/24 dev eth0', 'sudo ip route add default via 10.0.0.1']);
     await client.executeCommand('sudo sysctl -w net.ipv4.tcp_ecn=1');
     const pending = client.executeCommand('sudo tcpdump -n -v -i eth0 -c 6 port 22');
     await new Promise((resolve) => setTimeout(resolve, 20));

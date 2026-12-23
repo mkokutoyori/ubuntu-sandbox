@@ -108,7 +108,7 @@ SQL> SELECT MAX(ora_rowscn) AS scn,
 
        SCN QUAND
 ---------- --------------------------------
-   1000930 18-JAN-27 08.56.47.000000000 AM
+   1000967 18-JAN-27 08.56.47.000000000 AM
 ```
 
 Nous y voilà : la table a été modifiée pour la dernière fois un peu avant 9 heures. C'est notre suspect.
@@ -326,7 +326,7 @@ List of Database Incarnations
 DB Key  Inc Key DB Name  DB ID            STATUS  Reset SCN  Reset Time
 ------- ------- -------- ---------------- --- ---------- ----------
 1       1       ORCL     1603570525       PARENT  1          18-DEC-26
-2       2       ORCL     1603570525       CURRENT 1000931    18-JAN-27
+2       2       ORCL     1603570525       CURRENT 1000968    18-JAN-27
 ```
 
 ```text
@@ -345,7 +345,7 @@ SQL> SELECT incarnation#, resetlogs_change#, resetlogs_time, status, prior_incar
 INCARNATION# RESETLOGS_CHANGE# RESETLOGS STATUS  PRIOR_INCARNATION#
 ------------ ----------------- --------- ------- ------------------
            1                 1 18-DEC-26 PARENT                   0
-           2           1000931 18-JAN-27 CURRENT                  1
+           2           1000968 18-JAN-27 CURRENT                  1
 ```
 
 Et les journaux ? Leur numérotation repart de 1 :
@@ -405,7 +405,7 @@ L'heure n'est pas la seule manière de désigner un instant :
 | Clause | S'arrête… | Quand l'utiliser |
 |---|---|---|
 | `UNTIL TIME "TO_DATE(…)"` | à une date | la plupart du temps |
-| `UNTIL SCN 1000930` | juste **avant** ce SCN | quand on connaît le SCN exact |
+| `UNTIL SCN 1000967` | juste **avant** ce SCN | quand on connaît le SCN exact |
 | `UNTIL SEQUENCE 41` | juste **avant** ce journal | quand un journal est perdu ou illisible |
 | `UNTIL RESTORE POINT nom` | à un repère posé d'avance | avant une opération risquée |
 
@@ -455,7 +455,7 @@ SQL> SELECT name, scn, time FROM v$restore_point;
 
 NAME                   SCN TIME
 --------------- ---------- --------------------------------
-AVANT_MENAGE       1000951 18-JAN-27 12.57.27.000000000 PM
+AVANT_MENAGE       1000988 18-JAN-27 12.57.27.000000000 PM
 ```
 
 Puis, après la catastrophe, le même voyage que ce matin. Seule la façon de désigner l'instant change :
@@ -561,8 +561,8 @@ List of Database Incarnations
 DB Key  Inc Key DB Name  DB ID            STATUS  Reset SCN  Reset Time
 ------- ------- -------- ---------------- --- ---------- ----------
 1       1       ORCL     1603570525       PARENT  1          18-DEC-26
-2       2       ORCL     1603570525       PARENT  1000931    18-JAN-27
-3       3       ORCL     1603570525       CURRENT 1000952    18-JAN-27
+2       2       ORCL     1603570525       PARENT  1000968    18-JAN-27
+3       3       ORCL     1603570525       CURRENT 1000989    18-JAN-27
 ```
 
 Reste la dernière question. Essayons 8 h 30 :

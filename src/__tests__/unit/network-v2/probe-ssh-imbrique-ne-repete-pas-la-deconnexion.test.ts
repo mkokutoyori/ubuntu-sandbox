@@ -34,7 +34,7 @@ async function nestedRefusal(): Promise<string> {
   const current = vfs.readFile('/etc/ssh/sshd_config') ?? '';
   vfs.writeFile('/etc/ssh/sshd_config', /^MaxAuthTries\b.*$/m.test(current)
     ? current.replace(/^MaxAuthTries\b.*$/m, 'MaxAuthTries 1') : `${current}\nMaxAuthTries 1\n`, 0, 0, 0o022);
-  await a.executeCommand('systemctl restart ssh');
+  await a.executeCommand('sudo systemctl restart ssh');
   const term = new LinuxTerminalSession('t', a);
   const line = async (text: string) => { term.setInput(text); term.setInputBuf(text); term.handleKey(key('Enter')); await wait(600); };
   const password = async (text: string) => { term.setPasswordBuf(text); term.handleKey(key('Enter')); await wait(800); };

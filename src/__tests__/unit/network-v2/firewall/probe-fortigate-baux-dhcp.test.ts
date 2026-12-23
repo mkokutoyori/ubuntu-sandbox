@@ -138,7 +138,7 @@ async function laboratoire(zone: string): Promise<{ fw: FortiGate; poste: LinuxP
     'config system interface', 'edit "port1"', 'set mode static',
     'set ip 192.168.1.1 255.255.255.0', 'next', 'end',
   ]);
-  await taper(poste, ['ip link set eth0 up']);
+  await taper(poste, ['sudo ip link set eth0 up']);
   return { fw, poste };
 }
 
@@ -158,7 +158,7 @@ async function serveurDhcp(fw: FortiGate): Promise<void> {
 async function bailAttribue(zone: string): Promise<{ fw: FortiGate; vue: string }> {
   const { fw, poste } = await laboratoire(zone);
   await serveurDhcp(fw);
-  await taper(poste, ['dhclient eth0']);
+  await taper(poste, ['sudo dhclient eth0']);
   return { fw, vue: String(await fw.executeCommand('execute dhcp lease-list')) };
 }
 

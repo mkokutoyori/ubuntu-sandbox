@@ -52,7 +52,7 @@ describe('le temoin IPv4, monte dans le meme simulateur', () => {
       'interface GigabitEthernet0/0', 'ip address 10.0.0.1 255.255.255.0', 'no shutdown', 'end',
     ]);
     new Cable('c').connect(r.getPort('GigabitEthernet0/0')!, h.getPort('eth0')!);
-    await h.executeCommand('dhclient eth0');
+    await h.executeCommand('sudo dhclient eth0');
 
     const resolv = await h.executeCommand('cat /etc/resolv.conf');
     expect(resolv).toContain('nameserver 10.0.0.53');
@@ -99,8 +99,8 @@ describe('les deux familles cohabitent', () => {
     ]);
     new Cable('c').connect(r.getPort('GigabitEthernet0/0')!, h.getPort('eth0')!);
 
-    await h.executeCommand('dhclient eth0');
-    await h.executeCommand('dhclient -6 eth0');
+    await h.executeCommand('sudo dhclient eth0');
+    await h.executeCommand('sudo dhclient -6 eth0');
 
     const resolv = await h.executeCommand('cat /etc/resolv.conf');
     expect(resolv).toContain('nameserver 10.0.0.53');
@@ -109,7 +109,7 @@ describe('les deux familles cohabitent', () => {
 
   it('deux leases v6 de suite n\'ecrivent pas la line deux fois', async () => {
     const { h } = await laboV6();
-    await h.executeCommand('dhclient -6 eth0');
+    await h.executeCommand('sudo dhclient -6 eth0');
     const resolv = await h.executeCommand('cat /etc/resolv.conf');
     const lines = resolv.split('\n').filter((l) => l.includes('2001:db8:aa::53'));
     expect(lines.length).toBe(1);

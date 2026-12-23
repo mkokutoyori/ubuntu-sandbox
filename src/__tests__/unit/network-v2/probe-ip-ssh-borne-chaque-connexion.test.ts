@@ -106,7 +106,7 @@ async function lab(kind: 'routeur' | 'commutateur', ...extra: string[]): Promise
   for (const c of ['enable', 'configure terminal', ...management, ...SSH_SERVER, ...extra, 'end']) {
     await device.executeCommand(c);
   }
-  await host.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await host.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   await settle();
   allowLegacyIosSsh(host);
   return { device, host, ip: '10.0.0.1' };

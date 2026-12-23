@@ -44,9 +44,9 @@ config system admin
         set accprofile "super_admin"
     next
     edit "auditeur"
-        set password ENC BxoWHR0qJl8xGxgYCRcRCxAOQVVRRA==
-        set accprofile "lecture-seule"
         set trusthost1 192.168.10.10 255.255.255.255
+        set accprofile "lecture-seule"
+        set password ENC BxoWHR0qJl8xGxgYCRcRCxAOQVVRRGV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11
     next
 end
 ```
@@ -74,27 +74,28 @@ Le filtre `| grep` ne montre que les lignes qui contiennent le mot cherché : ic
 
 ```fortios
 FGT-01 # show firewall policy | grep -f utm-status
+config firewall policy
     edit 1
         set name "LAN-vers-Internet"
         set uuid 425951d8-8f9d-7513-924b-f97c3c22a186
         set srcintf "port1"
         set dstintf "wan1"
+        set action accept
         set srcaddr "LAN-Postes"
         set dstaddr "all"
-        set service "ALL"
         set schedule "always"
-        set action accept
-        set nat enable
-        set logtraffic all
-        set utm-status enable
+        set service "ALL"
+        set utm-status enable <---
+        set ssl-ssh-profile "certificate-inspection"
         set webfilter-profile "WEB-Agence"
         set file-filter-profile "FICHIERS-Agence"
-        set ssl-ssh-profile "certificate-inspection"
-        set inspection-mode flow
+        set logtraffic all
+        set nat enable
     next
+end
 ```
 
-On cherche ici les politiques qui activent l'inspection (`utm-status enable`). Une politique qui **n'apparaît pas** dans cette liste n'inspecte pas son contenu. À rapprocher du chapitre 13 : l'inspection est une propriété de **chaque** politique.
+On cherche ici les politiques qui activent l'inspection (`utm-status enable`). L'option `-f` rend le bloc entier de chaque ligne trouvée et la signale par `<---`. Une politique qui **n'apparaît pas** dans cette liste n'inspecte pas son contenu. À rapprocher du chapitre 13 : l'inspection est une propriété de **chaque** politique.
 
 ### 7. L'heure
 

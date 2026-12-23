@@ -56,8 +56,8 @@ export async function tutoNatLab(natLines: readonly string[] = []): Promise<Tuto
     'interface GigabitEthernet0/0', 'ip address 203.0.113.1 255.255.255.240', 'no shutdown', 'exit',
     'interface Loopback0', 'ip address 198.51.100.10 255.255.255.255', 'exit', 'ip http server', 'end',
   ]);
-  await srv.executeCommand('systemctl start nginx');
-  await ext.executeCommand('systemctl start nginx');
+  await srv.executeCommand('sudo systemctl start nginx');
+  await ext.executeCommand('sudo systemctl start nginx');
   await runLines(r, [
     'configure terminal',
     'interface GigabitEthernet0/0', 'ip nat inside', 'exit',

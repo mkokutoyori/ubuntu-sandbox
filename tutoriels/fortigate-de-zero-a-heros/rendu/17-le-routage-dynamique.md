@@ -49,7 +49,7 @@ R-ISP(config-router)#router-id 10.255.255.254
 R-ISP(config-router)#network 203.0.113.0 0.0.0.3 area 0
 R-ISP(config-router)#default-information originate always
 R-ISP(config-router)#end
-*Dec 23 05:00:23.400: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 22 07:30:30.101: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ### Côté FortiGate
@@ -94,7 +94,6 @@ FGT-01 (ospf) # end
 FGT-01 # show router ospf
 config router ospf
     set router-id 10.255.255.1
-    set passive-interface "port1" "port2"
     config area
         edit 0.0.0.0
         next
@@ -102,16 +101,24 @@ config router ospf
     config network
         edit 1
             set prefix 203.0.113.0 255.255.255.252
-            set area 0.0.0.0
         next
         edit 2
             set prefix 192.168.10.0 255.255.255.0
-            set area 0.0.0.0
         next
         edit 3
             set prefix 192.168.20.0 255.255.255.0
-            set area 0.0.0.0
         next
+    end
+    set passive-interface "port1" "port2"
+    config redistribute "connected"
+    end
+    config redistribute "static"
+    end
+    config redistribute "rip"
+    end
+    config redistribute "bgp"
+    end
+    config redistribute "isis"
     end
 end
 ```
@@ -121,6 +128,8 @@ Trois choses à comprendre :
 - `config area` : l'aire `0.0.0.0` ;
 - `config network` : les réseaux **sur lesquels OSPF s'active**. Une interface dont l'adresse est incluse dans un de ces préfixes parle OSPF et annonce son réseau. Nous annonçons le lien vers l'opérateur et nos deux réseaux privés ;
 - `passive-interface "port1" "port2"` : sur ces interfaces, OSPF **annonce** le réseau mais n'envoie **aucun Hello**. C'est un réflexe de sécurité : sur le LAN, aucun routeur n'a de raison de se déclarer voisin, et un pirate qui brancherait un faux routeur ne pourrait pas s'y inviter.
+
+Les blocs `config redistribute`, vides, sont écrits d'office : c'est là qu'on demanderait au FortiGate d'annoncer *aussi* des routes venues d'ailleurs, statiques ou connectées (`set status enable`). Nous n'en avons pas besoin.
 
 ::: warning
 Une interface passive ne forme jamais d'adjacence. N'y mettez donc jamais l'interface qui mène à votre voisin OSPF (ici `wan1`) : c'est un des grands classiques de « mon voisin n'apparaît pas ».

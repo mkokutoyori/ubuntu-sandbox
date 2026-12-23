@@ -1,10 +1,1 @@
-{
-  "62": {
-    "command": "set certname-rsa1024 bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'certname-rsa1024'\""
-  },
-  "63": {
-    "command": "set certname-rsa2048 bogus",
-    "reason": "real: \"entry not found in datasource\"; simulator: \"command parse error before 'certname-rsa2048'\""
-  }
-}
+{}

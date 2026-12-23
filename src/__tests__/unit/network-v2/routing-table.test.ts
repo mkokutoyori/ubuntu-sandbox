@@ -263,22 +263,22 @@ describe('Group 3: CLI — Route Display & Management', () => {
       const pc = new LinuxPC('linux-pc', 'PC1');
       pc.configureInterface('eth0', new IPAddress('192.168.1.10'), new SubnetMask('255.255.255.0'));
 
-      const result = await pc.executeCommand('ip route add 172.16.0.0/16 via 192.168.1.254 metric 50');
+      const result = await pc.executeCommand('sudo ip route add 172.16.0.0/16 via 192.168.1.254 metric 50');
       expect(result).toBe('');
 
       const output = await pc.executeCommand('ip route');
-      expect(output).toContain('172.16.0.0/16 via 192.168.1.254 dev eth0 proto static metric 50');
+      expect(output).toContain('172.16.0.0/16 via 192.168.1.254 dev eth0 metric 50');
     });
 
     it('should delete a static route', async () => {
       const pc = new LinuxPC('linux-pc', 'PC1');
       pc.configureInterface('eth0', new IPAddress('192.168.1.10'), new SubnetMask('255.255.255.0'));
 
-      await pc.executeCommand('ip route add 172.16.0.0/16 via 192.168.1.254');
+      await pc.executeCommand('sudo ip route add 172.16.0.0/16 via 192.168.1.254');
       let output = await pc.executeCommand('ip route');
       expect(output).toContain('172.16.0.0/16');
 
-      const delResult = await pc.executeCommand('ip route del 172.16.0.0/16');
+      const delResult = await pc.executeCommand('sudo ip route del 172.16.0.0/16');
       expect(delResult).toBe('');
 
       output = await pc.executeCommand('ip route');
@@ -290,7 +290,7 @@ describe('Group 3: CLI — Route Display & Management', () => {
       pc.configureInterface('eth0', new IPAddress('192.168.1.10'), new SubnetMask('255.255.255.0'));
 
       // Next-hop 10.0.0.1 is not reachable from any interface
-      const result = await pc.executeCommand('ip route add 172.16.0.0/16 via 10.0.0.1');
+      const result = await pc.executeCommand('sudo ip route add 172.16.0.0/16 via 10.0.0.1');
       expect(result).toContain('Network is unreachable');
     });
   });

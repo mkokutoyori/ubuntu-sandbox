@@ -1,3 +1,5 @@
+import { holdsCapability, type LinuxCapability } from '../capabilities/LinuxCapabilities';
+
 export interface PrivilegeActor {
   readonly uid: number;
   readonly user: string;
@@ -33,8 +35,17 @@ export type PrivilegeRequirement = PrivilegedCommandSpec | readonly PrivilegedCo
 
 export const Satisfy = {
   root: ((actor) => actor.uid === 0) as PrivilegeSatisfier,
+  capability(capability: LinuxCapability): PrivilegeSatisfier {
+    return (actor) => holdsCapability(actor, capability);
+  },
   rootOrGroup(...groups: readonly string[]): PrivilegeSatisfier {
     return (actor) => actor.uid === 0 || actor.groups.some(g => groups.includes(g));
+  },
+} as const;
+
+export const Scope = {
+  unlessOnly(...words: readonly string[]): PrivilegeScope {
+    return (args) => !args.some((word) => words.includes(word));
   },
 } as const;
 
@@ -57,6 +68,10 @@ export const Deny = {
   unmountRefused: ((_command, args) => ({
     output: `umount: ${args[args.length - 1] ?? ''}: must be superuser to unmount.`,
     exitCode: 32,
+  })) as PrivilegeDenialRenderer,
+  xtablesNeedsRoot: ((command) => ({
+    output: `${command} v1.8.7 (nf_tables): Could not fetch rule set generation id: Permission denied (you must be root)\n`,
+    exitCode: 4,
   })) as PrivilegeDenialRenderer,
   withMessage(message: string, exitCode = 1): PrivilegeDenialRenderer {
     return () => ({ output: message, exitCode });

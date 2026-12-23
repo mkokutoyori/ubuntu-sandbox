@@ -42,7 +42,7 @@ function lab(): { sw: CiscoSwitch; pc: LinuxPC } {
 describe('11.2: Linux VLAN interface with mvrp on', () => {
   it('makes the switch create the VLAN', async () => {
     const { sw, pc } = lab();
-    await pc.executeCommand('ip link add link eth0 name eth0.100 type vlan id 100 mvrp on');
+    await pc.executeCommand('sudo ip link add link eth0 name eth0.100 type vlan id 100 mvrp on');
     settle();
     expect(sw.getVLANs().has(100)).toBe(true);
     expect(sw.isMvrpDynamicVlan(100)).toBe(true);
@@ -50,24 +50,24 @@ describe('11.2: Linux VLAN interface with mvrp on', () => {
 
   it('declares only the VLAN of the interface, not others', async () => {
     const { sw, pc } = lab();
-    await pc.executeCommand('ip link add link eth0 name eth0.100 type vlan id 100 mvrp on');
-    await pc.executeCommand('ip link add link eth0 name eth0.200 type vlan id 200');
+    await pc.executeCommand('sudo ip link add link eth0 name eth0.100 type vlan id 100 mvrp on');
+    await pc.executeCommand('sudo ip link add link eth0 name eth0.200 type vlan id 200');
     settle();
     expect(sw.getVLANs().has(200)).toBe(false);
   });
 
   it('withdraws the VLAN when the interface is deleted', async () => {
     const { sw, pc } = lab();
-    await pc.executeCommand('ip link add link eth0 name eth0.100 type vlan id 100 mvrp on');
+    await pc.executeCommand('sudo ip link add link eth0 name eth0.100 type vlan id 100 mvrp on');
     settle();
-    await pc.executeCommand('ip link del eth0.100');
+    await pc.executeCommand('sudo ip link del eth0.100');
     settle(60);
     expect(sw.getVLANs().has(100)).toBe(false);
   });
 
   it('witness: without mvrp on the switch never learns the VLAN', async () => {
     const { sw, pc } = lab();
-    await pc.executeCommand('ip link add link eth0 name eth0.100 type vlan id 100');
+    await pc.executeCommand('sudo ip link add link eth0 name eth0.100 type vlan id 100');
     settle();
     expect(sw.getVLANs().has(100)).toBe(false);
   });

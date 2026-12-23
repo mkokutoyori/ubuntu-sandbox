@@ -3,7 +3,7 @@ import { ipv6FromBigInt, ipv6ToBigInt } from '../../../../../core/Ipv6Arithmetic
 import { vipAddress } from '../../../model/AddressObject';
 import { proxyOwnerKey, type Firewall } from '../../../Firewall';
 import type {
-  CategoryFilterEntry, FilterTable, UntrustedCertAction, UrlFilterEntry, UtmAction,
+  CategoryAction, CategoryFilterEntry, FilterTable, UntrustedCertAction, UrlFilterEntry, UtmAction,
 } from '../../../inspection/UtmProfiles';
 import type {
   FortiCategoryFilterPatch, FortiCentralSnatPatch, FortiFilterTablePatch,
@@ -27,7 +27,7 @@ export function urlEntry(entry: FortiUrlFilterPatch): UrlFilterEntry {
     id: entry.id,
     pattern: entry.pattern,
     type: entry.type === 'wildcard' || entry.type === 'regex' ? entry.type : 'simple',
-    action: utmAction(entry.action),
+    action: entry.action === 'exempt' ? 'exempt' : utmAction(entry.action),
   };
 }
 
@@ -40,8 +40,16 @@ export function filterTable(table: FortiFilterTablePatch): FilterTable {
   };
 }
 
+function categoryAction(declared: string): CategoryAction {
+  return declared === 'block' || declared === 'warning' || declared === 'authenticate' ? declared : 'monitor';
+}
+
 export function categoryEntry(entry: FortiCategoryFilterPatch): CategoryFilterEntry {
-  return { id: entry.id, category: entry.category, action: utmAction(entry.action) };
+  return {
+    id: entry.id, category: entry.category, action: categoryAction(entry.action),
+    logged: entry.logged, warnSec: entry.warnSec, groups: entry.groups,
+    prompt: entry.prompt === 'per-domain' ? 'per-domain' : 'per-category',
+  };
 }
 
 export function vipRuleId(name: string): string {

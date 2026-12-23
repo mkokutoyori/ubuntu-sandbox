@@ -304,6 +304,13 @@ import { loopingScriptOf, scriptBodyOf } from './service/ServiceScriptRunner';
 import { DAEMON_PROGRAMS } from './LinuxServiceManager';
 import type { ProgramNature, UnitProgramHost } from './systemd/UnitPrograms';
 import { runSystemctlJobs } from './LinuxProcessCommands';
+import { comesFromTheNetwork } from './logind/LogindModel';
+import { polkitRequestsOf } from './polkit/PolkitRequests';
+import { POLKIT_REFUSALS, PolkitAuthority, type PolkitRequest } from './polkit/PolkitAuthority';
+import type { PolkitDialogue } from './interaction/PolkitInteraction';
+import { refusedSystemctl } from './systemd/SystemctlAuthorization';
+import { beginSystemctlEdit, type SystemctlEditSession } from './systemd/SystemctlEdit';
+import { powerRequest, scheduledNotice, type PowerAction } from './systemd/PowerCommands';
 import { initScriptPath, serviceInvocation, type ServiceWrapperHost } from './service/ServiceWrapper';
 import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, serviceStatusAll, parseSignalArg } from './LinuxProcessCommands';
 import { getoptDiagnostic, shortOptions, type LongOption } from './commands/Getopt';
@@ -501,7 +508,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   'runlevel', 'hostnamectl', 'timedatectl', 'localectl',
   'exit', 'help', 'ps', 'top', 'htop', 'free', 'vmstat', 'mpstat', 'pidstat', 'iostat', 'dstat', 'df', 'du', 'mount', 'umount', 'findmnt',
   'pkill', 'pgrep', 'pstree', 'pidof', 'killall',
-  'systemctl', 'service', 'journalctl', 'rscryutil', 'dmesg', 'logrotate', 'lsof', 'fuser', 'nice', 'reboot', 'shutdown',
+  'systemctl', 'service', 'journalctl', 'rscryutil', 'dmesg', 'logrotate', 'lsof', 'fuser', 'nice', 'reboot', 'shutdown', 'poweroff', 'halt',
   'renice', 'timeout', 'nohup', 'watch', 'env', 'printenv', 'lscpu', 'nproc',
   'getconf', 'lsb_release', 'swapon', 'swapoff', 'mkswap', 'lsmod', 'modinfo', 'pmap', 'sensors',
   'conntrack',
@@ -1833,6 +1840,40 @@ export class LinuxCommandExecutor {
     const id = stored === null ? null : parsePlainId128File(stored);
     if (id !== null) this.identity.setMachineId(id);
     else this.vfs.writeFile(MACHINE_ID_PATH, `${this.identity.machineId}\n`, 0, 0, 0o022);
+  }
+
+  private powerSwitch: (() => void) | null = null;
+  private scheduledShutdown: TimerHandle | null = null;
+
+  setPowerSwitch(turnOff: () => void): void { this.powerSwitch = turnOff; }
+
+  private changePower(action: PowerAction): void {
+    this.cancelScheduledShutdown();
+    if (action === 'reboot' || this.powerSwitch === null) this.rebootCycle();
+    else this.powerSwitch();
+  }
+
+  private cancelScheduledShutdown(): void {
+    if (this.scheduledShutdown !== null) this.scheduler().clear(this.scheduledShutdown);
+    this.scheduledShutdown = null;
+  }
+
+  runPowerCommand(command: string, args: readonly string[]): { output: string; stderr?: string; exitCode: number } {
+    const nowMs = this.wallNow();
+    const minutes = ZonedDate.in(nowMs, this.identity.timezone).offsetMinutes();
+    const localMs = nowMs + minutes * 60_000;
+    const request = powerRequest(command, args, nowMs, localMs - (localMs % 86_400_000) - minutes * 60_000);
+    if (request.kind === 'told') return { output: request.output, stderr: request.stderr, exitCode: request.exitCode };
+    const refusal = request.kind === 'cancel' ? null : this.polkitRefusal('systemctl', [request.action]);
+    if (refusal !== null) return { output: '', stderr: refusal, exitCode: 1 };
+    if (request.kind === 'cancel') this.cancelScheduledShutdown();
+    else if (request.kind === 'now') this.changePower(request.action);
+    else {
+      this.cancelScheduledShutdown();
+      if (!request.dryRun) this.scheduledShutdown = this.scheduler().setTimeout(() => this.changePower(request.action), request.atMs - nowMs);
+      return { output: '', stderr: scheduledNotice(request.action, request.atMs, this.identity.timezone), exitCode: 0 };
+    }
+    return { output: '', exitCode: 0 };
   }
 
   rebootCycle(): void {
@@ -4369,6 +4410,10 @@ export class LinuxCommandExecutor {
     return this.processMgr.spawn({ command, user, uid, gid: account?.gid ?? uid }).pid;
   }
 
+  nameSystemProcess(pid: number, comm: string): void {
+    this.processMgr.nameThread(pid, comm);
+  }
+
   reapSystemProcess(pid: number): void {
     this.processMgr.kill(pid, 'SIGKILL', { silent: true });
   }
@@ -5011,6 +5056,7 @@ export class LinuxCommandExecutor {
 
   unitProgramHost(): UnitProgramHost {
     return {
+      managerEnvironment: () => this.serviceMgr.environment.entries(),
       natureOf: (path, user) => this.unitProgramNature(path, user),
       isDirectory: (path) => this.vfs.getType(path) === 'directory',
       exists: (path) => this.vfs.exists(path),
@@ -5835,6 +5881,57 @@ export class LinuxCommandExecutor {
       : { ...outcome, lineOriented: lineOriented || reportsOwnFailure(argv, outcome.exitCode) };
   }
 
+  private readonly polkit = new PolkitAuthority({
+    nowMs: () => this.wallNow(),
+    membersOfGroup: (name) => this.userMgr.getGroup(name)?.members ?? [],
+    isLocalSession: () => {
+      const tty = this.terminalName();
+      return tty !== null && !comesFromTheNetwork(this.sessionTable?.list().find((session) => session.tty === tty)?.fromIp ?? '');
+    },
+  });
+
+  polkitChallenge(words: readonly string[]): { requests: readonly PolkitRequest[]; dialogue: PolkitDialogue } | null {
+    const [command, ...args] = this.behindServiceWrapper(words);
+    const requests = polkitRequestsOf(command, args);
+    if (requests.length === 0) return null;
+    const uid = this.userMgr.currentUid;
+    return {
+      requests,
+      dialogue: {
+        administrators: () => this.polkit.administrators(),
+        readableName: (user) => {
+          const fullName = (this.userMgr.getUser(user)?.gecos ?? '').split(',')[0];
+          return fullName === '' || fullName === user ? user : `${this.userMgr.getUser(user)!.gecos} (${user})`;
+        },
+        keepsAuthorizations: (request) => this.polkit.keepsAuthorizations(request),
+        remembers: (action) => this.polkit.remembers(uid, action),
+        authenticate: (user, password) => this.checkPassword(user, password),
+        conclude: (request, authenticated) => this.polkit.conclude(uid, request, authenticated),
+      },
+    };
+  }
+
+  beginSystemctlEdit(args: readonly string[], uid: number): SystemctlEditSession | { readonly refusal: string[] } {
+    return beginSystemctlEdit(args, {
+      vfs: this.vfs,
+      uid,
+      unitFiles: (name) => this.serviceMgr.unitFiles(name),
+      daemonReload: () => this.serviceMgr.daemonReload(),
+    });
+  }
+
+  polkitRefusal(command: string, args: readonly string[]): string | null {
+    for (const request of polkitRequestsOf(command, args)) {
+      const verdict = this.polkit.verdict(this.userMgr.currentUid, request.action);
+      if (verdict !== 'authorized') return request.refused(POLKIT_REFUSALS[verdict]);
+    }
+    return null;
+  }
+
+  private systemctlRefusal(args: readonly string[]): { output: string; exitCode: number } | null {
+    return refusedSystemctl(args, (action) => this.polkit.verdict(this.userMgr.currentUid, action));
+  }
+
   private serviceWrapperHost(): ServiceWrapperHost {
     return {
       hasInitScript: (name) => ((this.vfs.resolveInode(initScriptPath(name))?.permissions ?? 0) & 0o111) !== 0,
@@ -5859,6 +5956,8 @@ export class LinuxCommandExecutor {
   private async systemctlPatiently(args: string[], piped: boolean): Promise<{ output: string; exitCode: number; stderr?: string }> {
     const refused = this.dispatchFromInterpreter(['systemctl', '--version'], this._cmdEnv, false, piped, undefined);
     if (refused.exitCode !== 0) return refused;
+    const unauthorized = this.systemctlRefusal(args);
+    if (unauthorized !== null) return unauthorized;
     return runSystemctlJobs(args, this.serviceMgr);
   }
 
@@ -8865,6 +8964,20 @@ export class LinuxCommandExecutor {
 
       // ── System administration commands ──────────────────────────────
       case 'systemctl': {
+        const unauthorized = this.systemctlRefusal(args);
+        if (unauthorized !== null) return unauthorized;
+        const verb = args.find((word) => !word.startsWith('-')) ?? '';
+        if (verb === 'reboot' || verb === 'poweroff' || verb === 'halt') return this.runPowerCommand(verb, []);
+        if (verb === 'rescue' || verb === 'emergency' || verb === 'default') {
+          return cmdSystemctl(['isolate', verb === 'default' ? this.serviceMgr.defaultTarget() : `${verb}.target`], this.serviceMgr);
+        }
+        if (verb === 'edit') return { output: '', stderr: 'Cannot edit units if not on a tty.', exitCode: 1 };
+        if (verb === 'import-environment') {
+          const names = args.filter((word) => word !== verb && !word.startsWith('-'));
+          const inherited = Object.entries(this.environmentOfCommand()).filter(([name]) => names.length === 0 || names.includes(name));
+          this.serviceMgr.environment.set(inherited.map(([name, value]) => `${name}=${value}`));
+          return { output: '', exitCode: 0, ...(names.length > 0 ? {} : { stderr: 'Calling import-environment without a list of variable names is deprecated.' }) };
+        }
         const unit = (args[1] ?? '').replace(/\.service$/, '');
         if (unit === 'auditd' && args[0] === 'restart') this.auditRules.deleteAll();
         const out = cmdSystemctl(args, this.serviceMgr, !c.isPiped, (unitId, notBefore) => showJournalByUnit(
@@ -8885,10 +8998,10 @@ export class LinuxCommandExecutor {
         return { output: '', stderr: invocation.stderr, exitCode: invocation.exitCode };
       }
       case 'reboot':
-      case 'shutdown': {
-        this.rebootCycle();
-        return { output: '', exitCode: 0 };
-      }
+      case 'poweroff':
+      case 'halt':
+      case 'shutdown':
+        return this.runPowerCommand(cmd, args);
       case 'df': return asDispatch(cmdDf({ ...c, mounts: this.mountTable.list(), storage: this.hardware.storage }, args));
       case 'du': return asDispatch(runDu(c, args, stdin));
       case 'free': return { output: cmdFree(args, this.hardware.memory), exitCode: 0 };

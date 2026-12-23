@@ -55,7 +55,6 @@ config webfilter urlfilter
         config entries
             edit 1
                 set url "example.com"
-                set type simple
                 set action block
             next
             edit 2
@@ -88,14 +87,32 @@ FGT-01 # show webfilter profile "WEB-Agence"
 config webfilter profile
     edit "WEB-Agence"
         set comment "Filtrage web de la Caisse"
-        set feature-set flow
-        set log-all-url enable
         config web
             set urlfilter-table 1
         end
+        config ftgd-wf
+            unset options
+            config filters
+                edit 1
+                    set category 2
+                    set action warning
+                next
+                edit 2
+                    set category 7
+                    set action warning
+[... 116 lignes omises ...]
+                next
+                edit 34
+                    set category 6
+                next
+            end
+        end
+        set log-all-url enable
     next
 end
 ```
+
+La réponse est bien plus longue que ce que nous avons tapé. C'est normal : FortiOS place d'office dans **tout nouveau profil web** 34 filtres par **catégorie** (`config ftgd-wf`). Nous y revenons dans un instant. Remarquez aussi ce qui *manque* : `feature-set flow`, que nous avons pourtant saisi. C'est la valeur par défaut, et `show` n'affiche que ce qui s'en écarte (`show full-configuration` montre tout).
 
 Enfin, on attache le profil à la politique 1, celle qui laisse sortir le LAN :
 
@@ -115,22 +132,21 @@ config firewall policy
         set uuid 425951d8-8f9d-7513-924b-f97c3c22a186
         set srcintf "port1"
         set dstintf "wan1"
+        set action accept
         set srcaddr "LAN-Postes"
         set dstaddr "all"
-        set service "ALL"
         set schedule "always"
-        set action accept
-        set nat enable
-        set logtraffic all
+        set service "ALL"
         set utm-status enable
-        set webfilter-profile "WEB-Agence"
         set ssl-ssh-profile "certificate-inspection"
-        set inspection-mode flow
+        set webfilter-profile "WEB-Agence"
+        set logtraffic all
+        set nat enable
     next
 end
 ```
 
-Trois lignes ont été ajoutées : `utm-status enable` (active l'inspection), `webfilter-profile "WEB-Agence"` (le profil) et `inspection-mode flow`. La ligne `ssl-ssh-profile "certificate-inspection"` règle la façon dont le trafic chiffré est traité : ce sera le sujet du chapitre 24.
+Deux réglages comptent ici : `utm-status enable` (active l'inspection) et `webfilter-profile "WEB-Agence"` (le profil). Le mode `flow` étant celui par défaut, `show` ne le répète pas. La ligne `ssl-ssh-profile "certificate-inspection"` règle la façon dont le trafic chiffré est traité : ce sera le sujet du chapitre 24.
 
 Testons. D'abord un site qui n'est pas sur la liste :
 
@@ -155,13 +171,37 @@ FGT-01 # execute log display
 1 logs found.
 [... 2 lignes omises ...]
 
-1: date=2026-12-23 time=06:00:10 eventtime=1798002010299399700 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" eventtype="urlfilter" policyid=1 sessionid=1 srcip=192.168.10.10 srcport=33542 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="example.com" profile="WEB-Agence" action="blocked" url="http://example.com/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
+1: date=2026-12-22 time=08:30:17 eventtime=1797924617000399600 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" eventtype="urlfilter" policyid=1 sessionid=1 srcip=192.168.10.10 srcport=60752 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="example.com" profile="WEB-Agence" action="blocked" url="http://example.com/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
 ```
 
 Cette fois, la catégorie est **3** : les journaux **UTM** (*Unified Threat Management*, gestion unifiée des menaces), qui enregistrent ce que les profils détectent. On y lit `subtype="webfilter"`, `action="blocked"`, le nom d'hôte (`example.com`) et le profil qui a décidé : tout ce qu'il faut pour répondre à « qui a tenté d'aller où ? ».
 
 ::: info
 Une subtilité importante : un profil inspecte une conversation depuis son début. Il ne peut pas rattraper une conversation déjà entamée au moment où vous l'activez. Si « rien ne se passe » après un changement, videz les sessions concernées avec `diagnose sys session clear`, après avoir posé un filtre : sans filtre, la commande coupe **toutes** les connexions. C'est un grand classique du dépannage.
+:::
+
+### Filtrer par catégorie
+
+Tenir soi-même la liste de tous les sites de jeux d'argent de la planète est impossible. Fortinet classe donc les sites en **catégories** numérotées (`11` pour les jeux d'argent, `26` pour les sites malveillants, `61` pour l'hameçonnage…), et le pare-feu demande au service **FortiGuard** à quelle catégorie appartient le site visité. Chaque filtre associe une catégorie à une action :
+
+| Action | Ce que vit l'utilisateur |
+|--------|--------------------------|
+| `block` | une page de blocage, sans échappatoire |
+| `warning` | une page d'avertissement avec un bouton **Proceed** : il peut continuer, en connaissance de cause |
+| `authenticate` | la même page, mais il doit s'identifier et appartenir à un groupe autorisé |
+| `monitor` | rien : la visite est seulement journalisée |
+
+Les filtres placés d'office bloquent les catégories dangereuses (26, 61, 86…), avertissent sur les contenus sensibles et sur les sites **non classés** (la catégorie `0`, que `show` n'écrit pas puisque c'est la valeur par défaut). Essayons un site de jeux d'argent, catégorie 11, que nous n'avons mis dans aucune liste :
+
+```console
+root@pc-admin:~# curl -sS -m 5 -H "Host: www.casino.example" http://198.51.100.10/
+<html><head><title>Web Filter Block Override</title></head><body><h1>Web Page Blocked</h1><p>You have tried to access a web page which is in violation of your Internet usage policy.</p><p>Category: Gambling</p><p>URL: www.casino.example/</p><p><a href="https://192.168.10.1:8020/704f9ced442965e7">Proceed</a></p></body></html>
+```
+
+L'adresse derrière **Proceed** appartient au FortiGate (port `8020`) : cliquer dessus ouvre la catégorie à ce poste pendant cinq minutes (`warn-duration`), puis l'avertissement revient.
+
+::: info
+Ce filtrage dépend du service FortiGuard, sous abonnement. Le simulateur, qui ne le joint pas, connaît seulement les catégories de quelques noms d'exemple ; les noms réservés aux laboratoires (`.test`, `.example`) et les adresses privées y sont classés « Information Technology », donc autorisés.
 :::
 
 ### Filtrer des fichiers par leur vrai type
@@ -175,9 +215,9 @@ root@internet:~# printf 'MZ\x90\x00\x03\x00\x00\x00\x04\x00' | sudo tee /var/www
 root@internet:~# printf '\xff\xd8\xff\xe0 vraie image' | sudo tee /var/www/site/vraie.jpg >/dev/null
 root@internet:~# ls -l /var/www/site
 total 12
--rw-r--r-- 1 root root 58 Dec 23 05:00 index.html
--rw-r--r-- 1 root root 10 Dec 23 05:00 photo.jpg
--rw-r--r-- 1 root root 16 Dec 23 05:00 vraie.jpg
+-rw-r--r-- 1 root root 58 Dec 22 07:30 index.html
+-rw-r--r-- 1 root root 10 Dec 22 07:30 photo.jpg
+-rw-r--r-- 1 root root 16 Dec 22 07:30 vraie.jpg
 ```
 
 Créons le profil de filtrage et attachons-le à la politique :
@@ -191,7 +231,7 @@ FGT-01 (FICHIERS-Agence) # set log enable
 FGT-01 (FICHIERS-Agence) # config rules
 FGT-01 (rules) # edit "Pas-d-executables"
 new entry 'Pas-d-executables' added
-FGT-01 (Pas-d-executables) # set protocol http-get http-post
+FGT-01 (Pas-d-executables) # set protocol http ftp
 FGT-01 (Pas-d-executables) # set action block
 FGT-01 (Pas-d-executables) # set direction any
 FGT-01 (Pas-d-executables) # set file-type "exe" "msi"
@@ -206,7 +246,7 @@ FGT-01 (1) # next
 FGT-01 (policy) # end
 ```
 
-La règle `Pas-d-executables` bloque les fichiers de type `exe` et `msi` pour les téléchargements (`http-get`) et les envois (`http-post`), quelle que soit la direction. Essayons de télécharger la fausse photo :
+La règle `Pas-d-executables` bloque les fichiers de type `exe` et `msi` transportés par le web (`http`) ou par le transfert de fichiers (`ftp`), à l'envoi comme au téléchargement (`direction any`). Essayons de télécharger la fausse photo :
 
 ```console
 root@pc-admin:~# curl -sS -m 5 http://198.51.100.10/photo.jpg
@@ -257,7 +297,7 @@ Sur un vrai boîtier, c'est un point d'audit majeur : une protection basée sur 
 ::: summary
 - Un **profil de sécurité** décrit ce que l'on cherche dans le contenu ; on l'**attache à une politique** (`utm-status enable` et `set <type>-profile`).
 - Deux modes d'inspection : **flow** (rapide, au fil de l'eau) et **proxy** (complet, plus coûteux).
-- Le **filtre web** bloque par URL (liste `urlfilter`, simple ou joker) ou par catégorie ; le **filtre de fichiers** reconnaît le vrai type d'un fichier à sa signature, pas à son nom.
+- Le **filtre web** bloque par URL (liste `urlfilter`, simple ou joker) ou par catégorie, avec quatre actions possibles (`block`, `warning`, `authenticate`, `monitor`) ; le **filtre de fichiers** reconnaît le vrai type d'un fichier à sa signature, pas à son nom.
 - Les blocages se retrouvent dans les journaux **UTM** (`execute log filter category 3`).
 - Les profils à signatures (antivirus, IPS, applications) dépendent des bases FortiGuard : leur fraîcheur est un point d'audit.
 - Un profil n'inspecte pas une conversation entamée avant son activation : on vide les sessions concernées.

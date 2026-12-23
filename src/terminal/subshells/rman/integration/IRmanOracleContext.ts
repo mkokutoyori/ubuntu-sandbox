@@ -3,11 +3,14 @@
  * outside world (VFS, OracleInstance).
  */
 
+import type { ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
+import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
+import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
 import type { OracleBlockCorruptionType } from '@/database/oracle/events';
 import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
 import type { ControlFileOrigin } from '@/database/oracle/storage/MountedControlFile';
 import type { ControlFileRecords } from '@/database/oracle/storage/ControlFileImage';
-import type { RegisteredIncarnation } from '../core/incarnationLineage';
+import type { RegisteredIncarnation } from '@/database/oracle/storage/IncarnationLineage';
 import type { DbId } from '../values/DbId';
 import type { BackupDatafileRecord, RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import type { Result } from '../core/Result';
@@ -74,17 +77,6 @@ export interface ArchivedLogRecord {
 }
 
 export type ArchivedLogKeys = (logs: ReadonlyArray<ArchivedLogRecord>) => ReadonlyArray<ArchivedLogRecord>;
-
-export interface ShippedDatafile {
-  readonly fileNo:         number;
-  readonly path:           string;
-  readonly tablespace:     string;
-  readonly tablespaceType: string;
-  readonly sizeBytes:      number;
-  readonly body:           string;
-  readonly fromDbUniqueName: string;
-  readonly kind:           'DATAFILE' | 'CONTROLFILE';
-}
 
 export type WriteDisposition = 'replace' | 'create-new';
 
@@ -182,8 +174,13 @@ export interface IRmanOracleContext {
    */
   connectTarget?(identifier: string, credentials?: RmanCredentials): ConnectTargetOutcome;
   connectPeer?(identifier: string, credentials?: RmanCredentials): ConnectPeerOutcome;
+  connectLocalPeer?(): IRmanOracleContext;
   disconnect?(): void;
-  receiveDatafile?(datafile: ShippedDatafile): Result<void, RmanError>;
+  receiveDatafile?(file: ShippedDatabaseFile): Result<string, RmanError>;
+  describeMountedDatabase?(): MountedDatabaseDescription | null;
+  readServerFile?(path: string): Result<string, RmanError>;
+  removeServerFile?(path: string): void;
+  netServiceName?(): string | undefined;
   checkpointDatafiles?(): void;
   getCurrentScn?(): number;
   getCheckpointScn?(): number;
@@ -203,8 +200,9 @@ export interface IRmanOracleContext {
   startupWithoutParameterFile?(mode?: 'NOMOUNT' | 'MOUNT'): readonly string[];
   mountedControlFile?(): MountedControlFilePort | undefined;
   getFlashbackState?(): { readonly on: boolean; readonly oldestScn?: number; readonly oldestTimeMs?: number };
-  flashbackDatabase?(target: { readonly kind: 'SCN' | 'TIME'; readonly value: number; readonly before: boolean }): string;
-  getRestorePoints?(): ReadonlyArray<{ name: string; scn: number; time: Date; guarantee: boolean }>;
+  recoveredToTheEnd?(): void;
+  flashbackDatabase?(target: FlashbackTarget): string;
+  getRestorePoints?(): ReadonlyArray<{ name: string; scn: number; time: Date; guarantee: boolean; preserved?: boolean }>;
   getIncarnations?(): ReadonlyArray<RegisteredIncarnation>;
   runSqlStatement?(statement: string): SqlStatementOutcome;
   querySqlStatement?(statement: string): SqlQueryOutcome;

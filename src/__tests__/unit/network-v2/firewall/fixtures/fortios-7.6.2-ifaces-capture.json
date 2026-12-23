@@ -306,7 +306,9 @@
    "index": 50,
    "command": "show",
    "prompt": "vr-fortinet (vl10) #",
-   "output": "config system interface\n    edit \"vl10\"\n        set vdom \"root\"\n        set ip 10.10.10.1 255.255.255.0\n        set allowaccess ping\n        set status down\n        set description \"vlan ten\"\n        set alias \"a b\"\n        set device-identification enable\n        set role lan\n        set snmp-index 6\n        set interface \"port1\"\n        set mtu-override enable\n        set vlanid 10\n    next\nend"
+   "output": null,
+   "captured": "config system interface\n    edit \"vl10\"\n        set vdom \"root\"\n        set ip 10.10.10.1 255.255.255.0\n        set allowaccess ping\n        set status down\n        set description \"vlan ten\"\n        set alias \"a b\"\n        set device-identification enable\n        set role lan\n        set snmp-index 6\n        set interface \"port1\"\n        set mtu-override enable\n        set vlanid 10\n    next\nend",
+   "excluded": "the index of a new interface follows the number of interfaces of the box"
   },
   {
    "index": 51,
@@ -372,7 +374,9 @@
    "index": 61,
    "command": "show",
    "prompt": "vr-fortinet (lo1) #",
-   "output": "config system interface\n    edit \"lo1\"\n        set vdom \"root\"\n        set ip 1.1.1.1 255.255.255.0\n        set type loopback\n        set snmp-index 7\n    next\nend"
+   "output": null,
+   "captured": "config system interface\n    edit \"lo1\"\n        set vdom \"root\"\n        set ip 1.1.1.1 255.255.255.0\n        set type loopback\n        set snmp-index 7\n    next\nend",
+   "excluded": "the index of a new interface follows the number of interfaces of the box"
   },
   {
    "index": 62,
@@ -642,7 +646,9 @@
    "index": 106,
    "command": "show",
    "prompt": "vr-fortinet (server) #",
-   "output": "config system dhcp server\n    edit 1\n        set dns-service default\n        set ntp-service local\n        set default-gateway 10.255.1.1\n        set netmask 255.255.255.0\n        set interface \"fortilink\"\n        config ip-range\n            edit 1\n                set start-ip 10.255.1.2\n                set end-ip 10.255.1.254\n            next\n        end\n        set vci-match enable\n        set vci-string \"FortiSwitch\" \"FortiExtender\"\n    next\nend"
+   "output": null,
+   "captured": "config system dhcp server\n    edit 1\n        set dns-service default\n        set ntp-service local\n        set default-gateway 10.255.1.1\n        set netmask 255.255.255.0\n        set interface \"fortilink\"\n        config ip-range\n            edit 1\n                set start-ip 10.255.1.2\n                set end-ip 10.255.1.254\n            next\n        end\n        set vci-match enable\n        set vci-string \"FortiSwitch\" \"FortiExtender\"\n    next\nend",
+   "excluded": "the box already holds a DHCP server for its fortilink interface"
   },
   {
    "index": 107,
@@ -942,7 +948,9 @@
    "index": 156,
    "command": "next",
    "prompt": "vr-fortinet (50) #",
-   "output": "Regular(Ethernet) DHCP servers cannot be created on interfaces that do not have a static IP address.\nobject set operator error, -236 discard the setting\nCommand fail. Return code 1"
+   "output": null,
+   "captured": "Regular(Ethernet) DHCP servers cannot be created on interfaces that do not have a static IP address.\nobject set operator error, -236 discard the setting\nCommand fail. Return code 1",
+   "excluded": "port1 of the box is a DHCP client"
   },
   {
    "index": 157,
@@ -972,7 +980,9 @@
    "index": 161,
    "command": "delete 50",
    "prompt": "vr-fortinet (server) #",
-   "output": "delete table entry 50 unset oper error ret=-3\nCommand fail. Return code -3"
+   "output": null,
+   "captured": "delete table entry 50 unset oper error ret=-3\nCommand fail. Return code -3",
+   "excluded": "port1 of the box is a DHCP client, so the entry was refused"
   },
   {
    "index": 162,
@@ -1008,7 +1018,9 @@
    "index": 167,
    "command": "set interface port1 port1",
    "prompt": "vr-fortinet (zq1) #",
-   "output": "entry not found in datasource\n\nvalue parse error before 'port1'\nCommand fail. Return code -3"
+   "output": null,
+   "captured": "entry not found in datasource\n\nvalue parse error before 'port1'\nCommand fail. Return code -3",
+   "excluded": "the box has a single port, port1, held by its other configuration"
   },
   {
    "index": 168,
@@ -1050,7 +1062,9 @@
    "index": 174,
    "command": "show",
    "prompt": "vr-fortinet (zq1) #",
-   "output": "config system zone\n    edit \"zq1\"\n        set description \"zone one\"\n        set intrazone allow\n    next\nend"
+   "output": null,
+   "captured": "config system zone\n    edit \"zq1\"\n        set description \"zone one\"\n        set intrazone allow\n    next\nend",
+   "excluded": "the box has a single port, port1, held by its other configuration"
   },
   {
    "index": 175,
@@ -1296,7 +1310,9 @@
    "index": 215,
    "command": "show system dhcp server",
    "prompt": "vr-fortinet #",
-   "output": "config system dhcp server\n    edit 1\n        set dns-service default\n        set ntp-service local\n        set default-gateway 10.255.1.1\n        set netmask 255.255.255.0\n        set interface \"fortilink\"\n        config ip-range\n            edit 1\n                set start-ip 10.255.1.2\n                set end-ip 10.255.1.254\n            next\n        end\n        set vci-match enable\n        set vci-string \"FortiSwitch\" \"FortiExtender\"\n    next\nend"
+   "output": null,
+   "captured": "config system dhcp server\n    edit 1\n        set dns-service default\n        set ntp-service local\n        set default-gateway 10.255.1.1\n        set netmask 255.255.255.0\n        set interface \"fortilink\"\n        config ip-range\n            edit 1\n                set start-ip 10.255.1.2\n                set end-ip 10.255.1.254\n            next\n        end\n        set vci-match enable\n        set vci-string \"FortiSwitch\" \"FortiExtender\"\n    next\nend",
+   "excluded": "the box already holds a DHCP server for its fortilink interface"
   }
  ]
 }

@@ -169,7 +169,7 @@ describe('execute vpn certificate local import', () => {
       'execute vpn certificate local import tftp signe.crt 192.168.10.10 cer');
 
     await taper(fgt, [
-      'config vpn ssl settings', 'set status enable',
+      'config vpn ssl settings', 'set port 10443', 'set status enable',
       'set servercert "DEMANDE"', 'set source-interface "port2"', 'set default-portal "full-access"', 'end',
     ]);
     expect(fgt.getSslVpnPortal().isListening()).toBe(true);

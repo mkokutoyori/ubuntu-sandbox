@@ -61,8 +61,8 @@ async function lan(name: string, cableA: string, cableB: string) {
     }
   }
   await device.executeCommand('end');
-  await left.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-  await right.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await left.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+  await right.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   return { device, left, right };
 }
 

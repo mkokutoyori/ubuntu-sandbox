@@ -14,6 +14,7 @@
  * object — the caller decides whether to surface the error.
  */
 
+import { indexedTableSchemaOf } from '../../engine/storage/BaseStorage';
 import type { SystemTrigger } from '../triggers/SystemTrigger';
 import type { OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
@@ -36,6 +37,7 @@ export const GET_DDL_NOT_FOUND_TRACE = traceLines([['DBMS_METADATA', 6731], ['DB
 
 export const GET_DDL_NOT_FOUND_SHORT_TRACE = traceLines([['DBMS_METADATA', 6731], ['DBMS_SYS_ERROR', 105], ['DBMS_METADATA', 6718], ['DBMS_METADATA', 9734]]);
 
+export const GET_DEPENDENT_DDL_NOT_FOUND_TRACE = traceLines([['DBMS_METADATA', 6731], ['DBMS_SYS_ERROR', 86], ['DBMS_METADATA', 6722], ['DBMS_METADATA', 9829]]);
 export const GET_DDL_INVALID_TYPE_TRACE = traceLines([['DBMS_METADATA', 6731], ['DBMS_METADATA', 6516], ['DBMS_SYS_ERROR', 105], ['DBMS_METADATA_INT', 4166], ['DBMS_METADATA_INT', 4643], ['DBMS_METADATA_INT', 9660], ['DBMS_METADATA', 6459], ['DBMS_METADATA', 6572], ['DBMS_METADATA', 9734]]);
 
 const NON_EDITIONED_OWNERS: ReadonlySet<string> = new Set(['SYS', 'SYSTEM']);
@@ -160,8 +162,9 @@ export class MetadataExtractor {
   private indexDictionaryDdl(owner: string, name: string): string | null {
     const idx = this.storage.getIndexes(owner).find(candidate => candidate.name.toUpperCase() === name);
     if (!idx || idx.local || idx.reverse || idx.iotTop || (idx.compressPrefix ?? 0) > 0) return null;
-    const columns = idx.columns.map((c, i) => `${this.quoteIndexExpression(owner, idx.tableName, idx.expressions?.[i], c)}${idx.descending?.[i] ? ' DESC' : ''}`).join(', ');
-    return `  CREATE ${idx.bitmap ? 'BITMAP ' : ''}${idx.unique ? 'UNIQUE ' : ''}INDEX "${owner}"."${idx.name}" ON "${owner}"."${idx.tableName}" (${columns})\n  PCTFREE ${idx.pctFree ?? 10} INITRANS ${idx.initTrans ?? 2} MAXTRANS ${idx.maxTrans ?? 255}${idx.logging === false ? ' NOLOGGING' : ''}${this.backsConstraint(owner, idx.tableName, idx.name) ? '' : ' COMPUTE STATISTICS'}\n  TABLESPACE "${idx.tablespace ?? 'USERS'}"`;
+    const tableOwner = indexedTableSchemaOf(idx, owner);
+    const columns = idx.columns.map((c, i) => `${this.quoteIndexExpression(tableOwner, idx.tableName, idx.expressions?.[i], c)}${idx.descending?.[i] ? ' DESC' : ''}`).join(', ');
+    return `  CREATE ${idx.bitmap ? 'BITMAP ' : ''}${idx.unique ? 'UNIQUE ' : ''}INDEX "${owner}"."${idx.name}" ON "${tableOwner}"."${idx.tableName}" (${columns})\n  PCTFREE ${idx.pctFree ?? 10} INITRANS ${idx.initTrans ?? 2} MAXTRANS ${idx.maxTrans ?? 255}${idx.logging === false ? ' NOLOGGING' : ''}${this.backsConstraint(owner, idx.tableName, idx.name) ? '' : ' COMPUTE STATISTICS'}\n  TABLESPACE "${idx.tablespace ?? 'USERS'}"`;
   }
 
   private backsConstraint(owner: string, table: string, indexName: string): boolean {
@@ -336,7 +339,7 @@ export class MetadataExtractor {
     const bitmap = idx.bitmap ? 'BITMAP ' : '';
     const cols = idx.columns.map((c, i) => idx.expressions?.[i] ?? `"${c}"`).join(', ');
     const ts = idx.tablespace ? `\n  TABLESPACE "${idx.tablespace}"` : '';
-    return `  CREATE ${bitmap}${unique}INDEX "${owner}"."${idx.name}"\n  ON "${owner}"."${idx.tableName}" (${cols})${idx.local ? ' LOCAL' : ''}${ts};`;
+    return `  CREATE ${bitmap}${unique}INDEX "${owner}"."${idx.name}"\n  ON "${indexedTableSchemaOf(idx, owner)}"."${idx.tableName}" (${cols})${idx.local ? ' LOCAL' : ''}${ts};`;
   }
 
   private sequenceDdl(owner: string, name: string): string | null {

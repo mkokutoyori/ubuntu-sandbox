@@ -100,11 +100,11 @@ async function laboratoire() {
 
   serveur.getPorts()[0].configureIP(new IPAddress(SERVEUR_V4), new SubnetMask('255.255.255.0'));
   await runOn(poste, [
-    'ip link set eth0 up', `ip addr add ${POSTE_V4}/24 dev eth0`,
-    `ip -6 addr add ${POSTE_V6}/64 dev eth0`,
+    'sudo ip link set eth0 up', `sudo ip addr add ${POSTE_V4}/24 dev eth0`,
+    `sudo ip -6 addr add ${POSTE_V6}/64 dev eth0`,
   ]);
   await runOn(serveur, [
-    'ip link set eth0 up', `ip -6 addr add ${SERVEUR_V6}/64 dev eth0`,
+    'sudo ip link set eth0 up', `sudo ip -6 addr add ${SERVEUR_V6}/64 dev eth0`,
     'useradd -m alice', `echo alice:${SECRET} | chpasswd`,
   ]);
 

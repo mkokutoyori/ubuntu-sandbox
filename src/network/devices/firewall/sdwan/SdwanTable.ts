@@ -1,5 +1,5 @@
 import type { DuplicationRule } from './SdwanDuplication';
-export type SdwanProtocol = 'ping' | 'http' | 'dns' | 'tcp-echo' | 'udp-echo' | 'tcp-connect';
+export type SdwanProtocol = 'ping' | 'tcp-connect' | 'http' | 'https' | 'dns';
 
 export type SdwanServiceMode = 'auto' | 'manual' | 'priority' | 'sla' | 'load-balance';
 
@@ -37,6 +37,9 @@ export interface SdwanHealthCheck {
   readonly httpGet?: string;
   readonly intervalMs: number;
   readonly probeCount: number;
+  readonly probeTimeoutMs?: number;
+  readonly systemDns?: boolean;
+  readonly dnsDomain?: string;
   readonly failtime: number;
   readonly recoverytime: number;
   readonly members: readonly number[];

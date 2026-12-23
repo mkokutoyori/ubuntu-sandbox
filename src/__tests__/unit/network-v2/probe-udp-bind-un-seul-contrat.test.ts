@@ -76,10 +76,10 @@ describe('le refus ne detruit pas la liaison en place', () => {
     server.powerOn();
     client.powerOn();
     new Cable('lien').connect(client.getPort('eth0')!, server.getPort('eth0')!);
-    for (const c of ['ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0']) {
+    for (const c of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0']) {
       await client.executeCommand(c);
     }
-    for (const c of ['ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0']) {
+    for (const c of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0']) {
       await server.executeCommand(c);
     }
     const recus: unknown[] = [];

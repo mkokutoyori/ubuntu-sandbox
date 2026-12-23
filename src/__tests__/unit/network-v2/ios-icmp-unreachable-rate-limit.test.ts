@@ -59,9 +59,9 @@ async function lab() {
     'interface GigabitEthernet0/1', 'ip address 10.0.2.1 255.255.255.0', 'no shutdown', 'exit',
     'ip route 10.0.0.0 255.255.255.0 10.0.12.1', 'end']);
   for (const [pc, ip, gw] of [[near, '10.0.0.2', '10.0.0.1'], [far, '10.0.2.2', '10.0.2.1']] as const) {
-    await type(pc, ['ip link set eth0 up']);
+    await type(pc, ['sudo ip link set eth0 up']);
     pc.getPort('eth0')!.configureIP(new IPAddress(ip), new SubnetMask('255.255.255.0'));
-    await type(pc, [`ip route add default via ${gw}`]);
+    await type(pc, [`sudo ip route add default via ${gw}`]);
   }
   await type(r1, ['ping 10.0.12.2 repeat 1']);
   return { r1, r2, near, far };

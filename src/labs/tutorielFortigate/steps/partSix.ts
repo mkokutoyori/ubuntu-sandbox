@@ -4,7 +4,7 @@ import { fortios, host } from './builders';
 const ACCEPTED = /^(?![\s\S]*(?:error|Unknown action|Command fail|Parsing error|parse error|not found))[\s\S]*$/i;
 
 export const LOGS_STEPS: readonly TutorialStep[] = [
-  fortios('ch20-disque', 'config log disk setting\nset status enable\nset maximum-log-age 365\nend\nshow log disk setting', [/set status enable/, /set maximum-log-age 365/], { advanceMs: 60_000 }),
+  fortios('ch20-disque', 'get log disk setting | grep status\nconfig log disk setting\nset maximum-log-age 365\nend\nshow log disk setting', [/status\s+: enable/, /set maximum-log-age 365/], { advanceMs: 60_000 }),
   host('ch20-collecteur', 'PC-ADMIN', [
     "sudo sed -i 's/^#module(load=\"imudp\")/module(load=\"imudp\")/' /etc/rsyslog.conf",
     "sudo sed -i 's/^#input(type=\"imudp\" port=\"514\")/input(type=\"imudp\" port=\"514\")/' /etc/rsyslog.conf",

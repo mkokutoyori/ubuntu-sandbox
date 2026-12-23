@@ -86,8 +86,8 @@ ALTER SYSTEM CHECKPOINT
 *
 ERROR at line 1:
 ORA-03113: end-of-file on communication channel
-Process ID: 1187
-Session ID: 357 Serial number: 30359
+Process ID: 1204
+Session ID: 357 Serial number: 45602
 ```
 
 La première requête répond encore, puis l'instance s'effondre sous nos yeux : `ORA-03113`, la connexion est coupée. Une instance qui meurt toute seule, c'est presque toujours un fichier **vital** qui manque. Essayons de la relancer :
@@ -119,7 +119,7 @@ Additional information: 7
 
 ```console
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ ls -l /u02/oradata/ORCL /u01/app/oracle/oradata/ORCL/control01.ctl
--rw-r----- 1 oracle oinstall 116276 Jan 18 14:16 /u01/app/oracle/oradata/ORCL/control01.ctl
+-rw-r----- 1 oracle oinstall 15941632 Jan 18 14:16 /u01/app/oracle/oradata/ORCL/control01.ctl
 
 /u02/oradata/ORCL:
 total 0
@@ -377,7 +377,7 @@ Statement processed
 Mais Bernard avait effacé **tous** les journaux archivés ! Comment `RECOVER` a-t-il pu les rejouer ?
 :::
 
-Relisez la sortie du `RECOVER`. Il lui fallait un journal qui n'était plus sur le disque. Il a cherché dans son catalogue, l'a trouvé **dans une sauvegarde**, l'en a sorti, et l'a rejoué. Vous n'avez rien eu à demander. Quant aux journaux les plus récents, ils étaient encore dans les redo logs en ligne, que Bernard n'a pas trouvés.
+Relisez la sortie du `RECOVER`. Il lui fallait un journal qui n'était plus sur le disque. Il a cherché dans sa liste, l'a trouvé **dans une sauvegarde**, l'en a sorti, et l'a rejoué. Vous n'avez rien eu à demander. Quant aux journaux les plus récents, ils étaient encore dans les redo logs en ligne, que Bernard n'a pas trouvés.
 
 Cette sauvegarde-là, c'est la vôtre : celle que vous avez lancée à la fin du chapitre 21, avec `PLUS ARCHIVELOG`. Deux mots de plus, et Bernard peut effacer ce qu'il veut.
 
@@ -423,13 +423,13 @@ Linux-x86_64 Error: 2: No such file or directory
 Additional information: 7
 ```
 
-`RMAN-06059`. Vous rencontrerez ce message, je vous le promets : c'est ce qui arrive **chaque fois** que quelqu'un efface des journaux archivés à la main. Pour RMAN, ces journaux existent, son catalogue le dit. Il ne les trouve pas, et il refuse de faire comme si de rien n'était : un journal qui manque, c'est un trou dans l'histoire de la base.
+`RMAN-06059`. Vous rencontrerez ce message, je vous le promets : c'est ce qui arrive **chaque fois** que quelqu'un efface des journaux archivés à la main. Pour RMAN, ces journaux existent, sa liste le dit. Il ne les trouve pas, et il refuse de faire comme si de rien n'était : un journal qui manque, c'est un trou dans l'histoire de la base.
 
 ::: warning
 Remarquez ce que cela veut dire pour les nuits à venir. La sauvegarde de 2 h 30 aurait échoué, elle aussi. Et la suivante. Et toutes les autres, jusqu'à ce que quelqu'un lise le journal. Bernard a libéré quelques mégaoctets, et supprimé les sauvegardes du Refuge.
 :::
 
-La cure, vous la connaissez depuis le chapitre 13 : on demande à RMAN de confronter son catalogue à la réalité, puis d'oublier ce qui n'existe plus.
+La cure, vous la connaissez depuis le chapitre 13 : on demande à RMAN de confronter sa liste à la réalité, puis d'oublier ce qui n'existe plus.
 
 ```rman
 oracle@srv-ora:~$ rman target /
@@ -738,7 +738,7 @@ RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
 RMAN-03002: failure of recover command at 01/18/2027 18:09:02
-RMAN-06054: media recovery requesting unknown archived log for thread 1 with sequence 10 and starting SCN of 1001033
+RMAN-06054: media recovery requesting unknown archived log for thread 1 with sequence 10 and starting SCN of 1001070
 ```
 
 ::: question

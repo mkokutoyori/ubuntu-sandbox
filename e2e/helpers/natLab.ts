@@ -48,8 +48,8 @@ export async function buildLab(page: Page): Promise<Ids> {
     link(web2, ports(web2.device)[0], sw2, sw(sw2.device, 1));
     const eth = (d: Device): string => ports(d)[0];
     await run(lin.device, [`sudo ip addr add 192.168.10.22/24 dev ${eth(lin.device)}`, `sudo ip route add default via 192.168.10.1`]);
-    await run(srv.device, [`sudo ip addr add 192.168.10.10/24 dev ${eth(srv.device)}`, `sudo ip route add default via 192.168.10.1`, 'systemctl start nginx']);
-    await run(ext.device, [`sudo ip addr add 203.0.113.9/28 dev ${eth(ext.device)}`, `sudo ip route add default via 203.0.113.2`, 'systemctl start nginx']);
+    await run(srv.device, [`sudo ip addr add 192.168.10.10/24 dev ${eth(srv.device)}`, `sudo ip route add default via 192.168.10.1`, 'sudo systemctl start nginx']);
+    await run(ext.device, [`sudo ip addr add 203.0.113.9/28 dev ${eth(ext.device)}`, `sudo ip route add default via 203.0.113.2`, 'sudo systemctl start nginx']);
     await run(r.device, [
       'enable', 'configure terminal',
       'interface GigabitEthernet0/0', 'ip address 192.168.10.1 255.255.255.0', 'no shutdown', 'exit',
@@ -64,7 +64,7 @@ export async function buildLab(page: Page): Promise<Ids> {
       'interface GigabitEthernet0/1', 'ip address 170.20.0.1 255.255.255.0', 'no shutdown', 'exit',
       'ip dhcp excluded-address 170.20.0.1', 'ip dhcp pool WEB', 'network 170.20.0.0 255.255.255.0', 'exit', 'end',
     ]);
-    await run(web2.device, ['sudo dhclient eth0', 'systemctl start nginx']);
+    await run(web2.device, ['sudo dhclient eth0', 'sudo systemctl start nginx']);
     return { r: r.id, isp: isp.id, win: win.id, lin: lin.id, srv: srv.id, ext: ext.id, web2: web2.id };
   });
 }

@@ -79,8 +79,8 @@ describe('hostname: the interface walk of hostname.c', () => {
 describe('hostname: the machine', () => {
   async function pc(): Promise<LinuxPC> {
     const machine = new LinuxPC('H', 0, 0);
-    await machine.executeCommand('ip addr add 10.1.1.5/24 dev eth0');
-    await machine.executeCommand('ip link set eth0 up');
+    await machine.executeCommand('sudo ip addr add 10.1.1.5/24 dev eth0');
+    await machine.executeCommand('sudo ip link set eth0 up');
     return machine;
   }
   const asRoot = (machine: LinuxPC, command: string): Promise<string> =>
@@ -121,7 +121,7 @@ describe('hostname: the machine', () => {
 
   it('a user other than root is refused, and sudo makes it root', async () => {
     const machine = await pc();
-    expect(await machine.executeCommand('hostname other')).toBe('hostname: you must be root to change the host name\n');
+    expect(await machine.executeCommand('hostname other')).toBe('hostname: you must be root to change the host name');
     expect(await machine.executeCommand('sudo hostname other')).toBe('');
     expect(await machine.executeCommand('hostname')).toBe('other');
   });

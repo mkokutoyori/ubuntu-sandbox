@@ -57,7 +57,7 @@ async function lab() {
   await run(router, 'enable', 'configure terminal', 'interface GigabitEthernet0/0',
     'ip address 10.0.9.1 255.255.255.0', 'no shutdown', 'exit',
     'snmp-server community public RO', 'end');
-  await run(pc, 'ip addr add 10.0.9.2/24 dev eth0', 'ip link set eth0 up');
+  await run(pc, 'sudo ip addr add 10.0.9.2/24 dev eth0', 'sudo ip link set eth0 up');
   const lines: string[] = [];
   collecteDebug((router as unknown as { getDebugService(): { subscribe(f: (l: string) => void): () => void } }).getDebugService(), lines);
   return { router, pc, lines };

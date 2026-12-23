@@ -36,8 +36,8 @@ async function lab(utm: boolean) {
   const srv = new LinuxServer('linux-server', 'SRV', 200, 0);
   new Cable('lan').connect(pc.getPort('eth0')!, fgt.getPort('port2')!);
   new Cable('dmz').connect(fgt.getPort('port3')!, srv.getPort('eth0')!);
-  await type(pc, ['ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 192.168.10.1']);
-  await type(srv, ['ip addr add 192.168.20.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 192.168.20.1',
+  await type(pc, ['sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 192.168.10.1']);
+  await type(srv, ['sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 192.168.20.1',
     'systemctl start nginx', 'mkdir -p /etc/ssl/certs /etc/ssl/private',
     'openssl req -x509 -newkey rsa:1024 -keyout /etc/ssl/private/srv.key -out /etc/ssl/certs/srv.crt -days 365 -nodes -subj "/CN=192.168.20.10"',
     `sh -c 'printf "${SITE}" > /etc/nginx/sites-available/default'`,

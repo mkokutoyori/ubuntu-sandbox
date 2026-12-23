@@ -88,11 +88,22 @@ export interface ConstraintMeta {
   validated?: boolean;
   generated?: boolean;
   indexName?: string;
+  indexOwner?: string;
   indexReused?: boolean;
   lastChange?: Date;
 }
 
+export function indexOwnerOf(index: IndexMeta, tableSchema: string): string {
+  return index.owner ?? tableSchema.toUpperCase();
+}
+
+export function indexedTableSchemaOf(index: IndexMeta, owner: string): string {
+  return index.tableSchema ?? owner.toUpperCase();
+}
+
 export interface IndexMeta {
+  owner?: string;
+  tableSchema?: string;
   name: string;
   tableName: string;
   columns: string[];
@@ -241,7 +252,7 @@ export interface SynonymMeta {
 
 export abstract class BaseStorage {
   protected tables: Map<string, Map<string, { meta: TableMeta; rows: StorageRow[]; epoch: number }>> = new Map();
-  private static epochSource = 1;
+  protected static epochSource = 1;
   /** Active row-change listener for transactional undo (see UndoSink). */
   private undoSink: UndoSink | null = null;
   private readonly rowIndexes = new RowIndexCache(this.indexValueSemantics());
@@ -301,12 +312,7 @@ export abstract class BaseStorage {
       }
     }
     // Drop associated indexes
-    const schemaIndexes = this.indexes.get(s);
-    if (schemaIndexes) {
-      for (const [idxName, idx] of schemaIndexes) {
-        if (idx.tableName === n) schemaIndexes.delete(idxName);
-      }
-    }
+    for (const index of this.getIndexes(s, n)) this.dropIndex(indexOwnerOf(index, s), index.name);
   }
 
   renameTable(schema: string, oldName: string, newName: string): void {
@@ -320,7 +326,7 @@ export abstract class BaseStorage {
     data.meta.name = to;
     schemaTables.set(to, data);
     this.rowIndexes.forgetTable(`${s}.${from}`);
-    for (const idx of this.indexes.get(s)?.values() ?? []) if (idx.tableName === from) idx.tableName = to;
+    for (const idx of this.getIndexes(s, from)) idx.tableName = to;
     for (const other of this.tables.values()) {
       for (const table of other.values()) {
         for (const constraint of table.meta.constraints) if (constraint.refTable?.toUpperCase() === from) constraint.refTable = to;
@@ -542,10 +548,17 @@ export abstract class BaseStorage {
 
   // ── Index operations ─────────────────────────────────────────────
 
+  private indexesAcrossSchemas = false;
+
   createIndex(schema: string, idx: IndexMeta): void {
     const s = schema.toUpperCase();
     this.ensureSchema(s);
-    this.indexes.get(s)!.set(idx.name.toUpperCase(), { ...idx, tableName: idx.tableName.toUpperCase() });
+    const { owner: _owner, tableSchema, ...definition } = idx;
+    const home = indexedTableSchemaOf({ ...definition, tableSchema: tableSchema?.toUpperCase() }, s);
+    if (home !== s) this.indexesAcrossSchemas = true;
+    this.indexes.get(s)!.set(idx.name.toUpperCase(), {
+      ...definition, tableName: idx.tableName.toUpperCase(), ...(home === s ? {} : { owner: s, tableSchema: home }),
+    });
   }
 
   renameIndex(schema: string, oldName: string, newName: string): void {
@@ -562,11 +575,15 @@ export abstract class BaseStorage {
   }
 
   getIndexes(schema: string, tableName?: string): IndexMeta[] {
-    const schemaIndexes = this.indexes.get(schema.toUpperCase());
-    if (!schemaIndexes) return [];
-    const all = Array.from(schemaIndexes.values());
-    if (tableName) return all.filter(i => i.tableName === tableName.toUpperCase());
-    return all;
+    const own = schema.toUpperCase();
+    const owned = Array.from(this.indexes.get(own)?.values() ?? []);
+    if (!tableName) return owned;
+    const table = tableName.toUpperCase();
+    const local = owned.filter(index => index.tableName === table && index.tableSchema === undefined);
+    if (!this.indexesAcrossSchemas) return local;
+    const elsewhere = Array.from(this.indexes.values()).flatMap(byName => Array.from(byName.values()))
+      .filter(index => index.tableSchema === own && index.tableName === table);
+    return [...local, ...elsewhere];
   }
 
   findRowsByKey(

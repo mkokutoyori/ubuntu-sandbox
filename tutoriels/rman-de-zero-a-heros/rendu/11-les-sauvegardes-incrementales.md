@@ -173,9 +173,9 @@ SQL> SELECT incremental_level AS lv, incremental_change# AS depuis,
 
         LV     DEPUIS        CKP     BLOCKS BLOCKS_READ
 ---------- ---------- ---------- ---------- -----------
-         0          0    1000764        208         208
-         1    1000764    1000765          1         208
-         1    1000765    1000768          3         208
+         0          0    1000796        208         208
+         1    1000796    1000797          1         208
+         1    1000797    1000800          3         208
 ```
 
 Prenez les lignes une par une :
@@ -363,7 +363,7 @@ Le fichier fait 10 Mo. C'est sa taille minimale : Oracle compte environ un trent
 oracle@srv-ora:~$ ls -l /u01/app/oracle/oradata/ORCL/suivi_blocs.chg
 -rw-r----- 1 oracle oinstall 10485760 Dec 21 17:13 /u01/app/oracle/oradata/ORCL/suivi_blocs.chg
 oracle@srv-ora:~$ ps -ef | grep ora_ctwr | grep -v grep
-oracle       223       1  0 17:13 ?        00:00:00 ora_ctwr_ORCL
+oracle       225       1  0 17:13 ?        00:00:00 ora_ctwr_ORCL
 ```
 
 `ora_ctwr_ORCL` est le *Change Tracking Writer*, le processus qui tient le fichier à jour.

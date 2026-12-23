@@ -111,7 +111,7 @@ describe('le TTL de chaque constructeur', () => {
 
   it('une erreur ICMP du routeur part elle aussi a 255', async () => {
     const { sonde } = await lab();
-    await sonde.executeCommand('ip route add 172.31.0.0/16 via 10.0.0.4');
+    await sonde.executeCommand('sudo ip route add 172.31.0.0/16 via 10.0.0.4');
     const out = await sonde.executeCommand('ping -c 1 172.31.9.9');
     expect(out).toContain('Destination Net Unreachable');
   }, 30000);

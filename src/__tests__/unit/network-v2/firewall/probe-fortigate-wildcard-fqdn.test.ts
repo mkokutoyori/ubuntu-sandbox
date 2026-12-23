@@ -34,8 +34,8 @@ async function lab(pattern: string, viaGroup = false) {
   const srv = new LinuxServer('linux-server', 'SRV', 200, 0);
   new Cable('a').connect(pc.getPort('eth0')!, fgt.getPort('port1')!);
   new Cable('b').connect(srv.getPort('eth0')!, fgt.getPort('port2')!);
-  await type(pc, ['ip addr add 10.1.0.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.1.0.1']);
-  await type(srv, ['ip addr add 10.2.0.53/24 dev eth0', 'ip addr add 10.2.0.77/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.2.0.1',
+  await type(pc, ['sudo ip addr add 10.1.0.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.1.0.1']);
+  await type(srv, ['sudo ip addr add 10.2.0.53/24 dev eth0', 'sudo ip addr add 10.2.0.77/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.2.0.1',
     `echo 'address=/cdn.example.com/10.2.0.77' > /tmp/dnsmasq.conf`, 'sudo dnsmasq -C /tmp/dnsmasq.conf --no-daemon &']);
   const target = viaGroup ? 'WG' : 'WF';
   const replies = await type(fgt, [

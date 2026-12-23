@@ -37,12 +37,12 @@ async function laboratoire() {
   new Cable('dmz').connect(fgt.getPort('port3')!, srvDmz.getPort('eth0')!);
 
   await taper(pcLan, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(srvDmz, [
-    'ip addr add 192.168.20.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.20.1',
+    'sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.20.1',
   ]);
   return { fgt, pcLan, srvDmz };
 }
@@ -148,14 +148,14 @@ describe('TP 4 — adresser le laboratoire', () => {
     expect(conf).toContain('set ip 192.168.30.1 255.255.255.0');
   });
 
-  it('etape 7 : `show ... | grep -A3` rend le contexte demande', async () => {
+  it('etape 7 : `show ... | grep -A7` rend le contexte demande', async () => {
     const { fgt } = await laboratoire();
     await tp4(fgt);
     await taper(fgt, [
       'config system interface', 'edit "VLAN-COMPTA"', 'set vdom root',
       'set interface "port2"', 'set vlanid 30', 'next', 'end',
     ]);
-    const vue = await fgt.executeCommand('show system interface | grep -A3 "VLAN-COMPTA"');
+    const vue = await fgt.executeCommand('show system interface | grep -A7 "VLAN-COMPTA"');
     expect(vue).toContain('VLAN-COMPTA');
     expect(vue).toContain('set vlanid 30');
     expect(vue).not.toContain('192.168.10.1');

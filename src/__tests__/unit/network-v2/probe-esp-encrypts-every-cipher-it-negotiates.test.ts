@@ -72,8 +72,8 @@ function ciscoSite(transformSet: string, wan: string, lan: string, peer: string,
 async function hosts(): Promise<{ pc1: LinuxPC; pc2: LinuxPC }> {
   const pc1 = new LinuxPC('linux-pc', 'PC1');
   const pc2 = new LinuxPC('linux-pc', 'PC2');
-  await type(pc1, ['ip addr add 192.168.1.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 192.168.1.1']);
-  await type(pc2, ['ip addr add 192.168.2.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 192.168.2.1']);
+  await type(pc1, ['sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 192.168.1.1']);
+  await type(pc2, ['sudo ip addr add 192.168.2.10/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 192.168.2.1']);
   return { pc1, pc2 };
 }
 

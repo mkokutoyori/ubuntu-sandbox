@@ -21,7 +21,7 @@ export interface ASTNode {
 export interface LiteralExpr extends ASTNode {
   type: 'Literal';
   dataType: 'number' | 'string' | 'null' | 'boolean' | 'date' | 'timestamp' | 'interval';
-  value: string | number | null | boolean;
+  value: string | number | null | boolean | Date;
   binaryFloating?: 'BINARY_DOUBLE' | 'BINARY_FLOAT';
 }
 
@@ -693,6 +693,7 @@ export interface GrantStatement extends ASTNode {
   withAdminOption?: boolean;
   codeGrantee?: { kind: 'PACKAGE' | 'FUNCTION' | 'PROCEDURE'; schema?: string; name: string };
   onSchema?: string;
+  passwords?: string[];
 }
 
 export interface RevokeStatement extends ASTNode {
@@ -1013,6 +1014,16 @@ export interface PurgeStatement extends ASTNode {
   target: 'RECYCLEBIN' | 'DBA_RECYCLEBIN' | 'TABLE' | 'INDEX' | 'TABLESPACE' | 'USER';
   schema?: string;
   name?: string;
+}
+
+export interface CreateControlFileStatement extends ASTNode {
+  type: 'CreateControlFileStatement';
+  database: string;
+  setsName: boolean;
+  resetlogs: boolean;
+  archiveLogMode: boolean;
+  redoGroups: { group: number; members: string[]; sizeBytes: number }[];
+  datafiles: string[];
 }
 
 export interface CreatePfileSpfileStatement extends ASTNode {
@@ -1338,6 +1349,8 @@ export interface CreateRestorePointStatement extends ASTNode {
   type: 'CreateRestorePointStatement';
   name: string;
   guarantee: boolean;
+  preserve?: boolean;
+  asOf?: { kind: 'SCN' | 'TIMESTAMP'; expr: Expression };
 }
 
 export interface DropRestorePointStatement extends ASTNode {
@@ -1533,7 +1546,7 @@ export type Statement =
   // Oracle admin
   | StartupStatement | ShutdownStatement | AlterSystemStatement | AlterDatabaseStatement
   | CreateTablespaceStatement | DropTablespaceStatement | AlterTablespaceStatement
-  | CreatePfileSpfileStatement | AnalyzeStatement
+  | CreateControlFileStatement | CreatePfileSpfileStatement | AnalyzeStatement
   | FlashbackStatement | PurgeStatement
   | CreateDiskgroupStatement | DropDiskgroupStatement | AlterDiskgroupStatement
   // Explain

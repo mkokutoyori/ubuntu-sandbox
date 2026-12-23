@@ -41,8 +41,8 @@ async function buildLan(): Promise<Lan> {
   const sw = new GenericSwitch('switch-generic', 'sw', 8, 50, 50);
   new Cable('c1').connect(client.getPort('eth0')!, sw.getPort('eth0')!);
   new Cable('c2').connect(server.getPort('eth0')!, sw.getPort('eth1')!);
-  await client.executeCommand(`ifconfig eth0 ${CLIENT_IP} netmask ${NETMASK}`);
-  await server.executeCommand(`ifconfig eth0 ${SERVER_IP} netmask ${NETMASK}`);
+  await client.executeCommand(`sudo ifconfig eth0 ${CLIENT_IP} netmask ${NETMASK}`);
+  await server.executeCommand(`sudo ifconfig eth0 ${SERVER_IP} netmask ${NETMASK}`);
   await client.executeCommand(`ping -c 1 ${SERVER_IP}`);
   return { client, server, sw };
 }

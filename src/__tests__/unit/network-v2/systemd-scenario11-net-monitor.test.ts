@@ -85,7 +85,7 @@ async function buildLab(): Promise<Lab> {
   vfsOf(pc).writeFile(SCRIPT_PATH, MONITOR_SCRIPT, 0, 0, 0o022);
   await pc.executeCommand(`sudo chmod +x ${SCRIPT_PATH}`);
   vfsOf(pc).writeFile('/etc/systemd/system/net-monitor.service', UNIT_FILE, 0, 0, 0o022);
-  await pc.executeCommand('systemctl daemon-reload');
+  await pc.executeCommand('sudo systemctl daemon-reload');
 
   return { pc, sw, cable };
 }
@@ -111,13 +111,13 @@ describe('Scénario 11 — service de surveillance réseau', () => {
     expect(status).toContain('Loaded: loaded (/etc/systemd/system/net-monitor.service');
     expect(stripAnsi(status)).toContain('Active: inactive (dead)');
 
-    await pc.executeCommand('systemctl enable net-monitor');
+    await pc.executeCommand('sudo systemctl enable net-monitor');
     expect(vfsOf(pc).exists(WANTS_LINK)).toBe(true);
   }, 30000);
 
   it('phase nominale : active (running), métriques, log applicatif et journald cohérents', async () => {
     const { pc } = await buildLab();
-    await pc.executeCommand('systemctl start net-monitor');
+    await pc.executeCommand('sudo systemctl start net-monitor');
     await sleep(2500);
 
     const status = await pc.executeCommand('systemctl status net-monitor');
@@ -138,12 +138,12 @@ describe('Scénario 11 — service de surveillance réseau', () => {
     expect(journal).toContain('Service net-monitor démarré');
     expect(journal).toContain(`OK ${SWITCH_IP} joignable`);
 
-    await pc.executeCommand('systemctl stop net-monitor');
+    await pc.executeCommand('sudo systemctl stop net-monitor');
   }, 30000);
 
   it('phase panne réseau : ALERTE à la déconnexion, retour OK à la reconnexion sans intervention', async () => {
     const { pc, sw, cable } = await buildLab();
-    await pc.executeCommand('systemctl start net-monitor');
+    await pc.executeCommand('sudo systemctl start net-monitor');
     await sleep(1800);
     expect(readLog(pc)).toContain(`OK ${SWITCH_IP}`);
 
@@ -161,12 +161,12 @@ describe('Scénario 11 — service de surveillance réseau', () => {
     const logAfter = readLog(pc).split('\n').filter((l) => l.trim().length > 0);
     expect(logAfter[logAfter.length - 1]).toContain('OK');
 
-    await pc.executeCommand('systemctl stop net-monitor');
+    await pc.executeCommand('sudo systemctl stop net-monitor');
   }, 30000);
 
   it('phase kill forcé : signature killed, redémarrage auto avec nouveau PID, reprise du log', async () => {
     const { pc } = await buildLab();
-    await pc.executeCommand('systemctl start net-monitor');
+    await pc.executeCommand('sudo systemctl start net-monitor');
     await sleep(1500);
 
     const shown = await pc.executeCommand('systemctl show -p MainPID net-monitor');
@@ -189,15 +189,15 @@ describe('Scénario 11 — service de surveillance réseau', () => {
       .filter((l) => l.includes('Service net-monitor démarré'));
     expect(startedLines.length).toBeGreaterThanOrEqual(2);
 
-    await pc.executeCommand('systemctl stop net-monitor');
+    await pc.executeCommand('sudo systemctl stop net-monitor');
   }, 30000);
 
   it('un arrêt propre via systemctl stop ne déclenche PAS le Restart=on-failure', async () => {
     const { pc } = await buildLab();
-    await pc.executeCommand('systemctl start net-monitor');
+    await pc.executeCommand('sudo systemctl start net-monitor');
     await sleep(1200);
 
-    await pc.executeCommand('systemctl stop net-monitor');
+    await pc.executeCommand('sudo systemctl stop net-monitor');
     await sleep(1000);
 
     expect((await pc.executeCommand('systemctl is-active net-monitor')).trim()).toBe('inactive');
@@ -208,8 +208,8 @@ describe('Scénario 11 — service de surveillance réseau', () => {
 
   it('phase persistance : le service enabled survit à un reboot et reprend la surveillance', async () => {
     const { pc } = await buildLab();
-    await pc.executeCommand('systemctl enable net-monitor');
-    await pc.executeCommand('systemctl start net-monitor');
+    await pc.executeCommand('sudo systemctl enable net-monitor');
+    await pc.executeCommand('sudo systemctl start net-monitor');
     await sleep(1200);
     const logSizeBefore = readLog(pc).length;
 
@@ -222,6 +222,6 @@ describe('Scénario 11 — service de surveillance réseau', () => {
     const startedLines = log.split('\n').filter((l) => l.includes('Service net-monitor démarré'));
     expect(startedLines.length).toBeGreaterThanOrEqual(2);
 
-    await pc.executeCommand('systemctl stop net-monitor');
+    await pc.executeCommand('sudo systemctl stop net-monitor');
   }, 30000);
 });

@@ -205,7 +205,7 @@ describe('Linux Advanced Logging and Auditing Suite', () => {
 
     it('21. should route daemon.info messages to syslog', async () => {
       const pc = setupLinuxHost();
-      await pc.executeCommand('logger -p daemon.info "dhclient renewed lease"');
+      await pc.executeCommand('logger -p daemon.info "sudo dhclient renewed lease"');
       const syslog = await pc.executeCommand('cat /var/log/syslog');
       expect(syslog).toContain('dhclient renewed lease');
     });
@@ -1334,6 +1334,7 @@ describe('Linux Advanced Logging and Auditing Suite', () => {
       const pc = setupLinuxHost();
       await pc.executeCommand('logger "SIGTERM sequence received"');
       await pc.executeCommand('shutdown -h now');
+      pc.powerOn();
       const syslog = await pc.executeCommand('cat /var/log/syslog');
       expect(syslog).toContain('SIGTERM sequence received');
     });

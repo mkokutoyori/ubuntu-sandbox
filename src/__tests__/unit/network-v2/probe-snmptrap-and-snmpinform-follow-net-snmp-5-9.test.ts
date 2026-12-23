@@ -31,8 +31,8 @@ async function lab(options: { acknowledge?: boolean } = {}) {
   const sender = new LinuxPC('linux-pc', 'PC1');
   const receiver = new LinuxPC('linux-pc', 'PC2');
   new Cable('c1').connect(sender.getPort('eth0')!, receiver.getPort('eth0')!);
-  await run(sender, 'ip addr add 10.0.9.1/24 dev eth0', 'ip link set eth0 up');
-  await run(receiver, 'ip addr add 10.0.9.2/24 dev eth0', 'ip link set eth0 up');
+  await run(sender, 'sudo ip addr add 10.0.9.1/24 dev eth0', 'sudo ip link set eth0 up');
+  await run(receiver, 'sudo ip addr add 10.0.9.2/24 dev eth0', 'sudo ip link set eth0 up');
   const received: SnmpMessage[] = [];
   const host = receiver as unknown as {
     udpBind(port: number, listener: (event: { sourceIP: unknown; udp: { payload: unknown; sourcePort: number } }) => void, processName?: string): number | false;

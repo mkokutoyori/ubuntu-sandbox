@@ -287,7 +287,7 @@ async function segment(server: LinuxServer | CiscoRouter, address: string) {
   server.powerOn?.();
   pc.powerOn();
   asker.powerOn();
-  await pc.executeCommand('ip link set eth0 up');
+  await pc.executeCommand('sudo ip link set eth0 up');
   return { pc, asker: requestor(asker) };
 }
 
@@ -300,7 +300,7 @@ describe('sur le fil : dhcpd Linux (`leasequery on;`)', () => {
     const lab = await segment(srv, '192.168.60.1');
     await srv.executeCommand(`printf '%b' ${JSON.stringify(conf)} > /etc/dhcp/dhcpd.conf`);
     await srv.executeCommand('systemctl start isc-dhcp-server');
-    await lab.pc.executeCommand('dhclient eth0');
+    await lab.pc.executeCommand('sudo dhclient eth0');
     return lab;
   }
 
@@ -348,7 +348,7 @@ describe('sur le fil : routeur Cisco (moteur commun, active par le moteur)', () 
     for (const line of ['enable', 'configure terminal', 'interface GigabitEthernet0/0', 'ip address 192.168.60.1 255.255.255.0', 'no shutdown', 'exit',
       'service dhcp', 'ip dhcp pool LAN', 'network 192.168.60.0 255.255.255.0', 'exit', 'ip dhcp excluded-address 192.168.60.1 192.168.60.99', 'end']) await router.executeCommand(line);
     (router as unknown as { dhcpServer: DHCPServer }).dhcpServer.setLeasequery(true);
-    await lab.pc.executeCommand('dhclient eth0');
+    await lab.pc.executeCommand('sudo dhclient eth0');
     const address = await holder(lab.pc);
     send(lab.asker, '192.168.60.1', DHCPPacket.createLeaseQuery({ giaddr: '192.168.60.254', ipAddress: address }, 9));
     const reply = lab.asker.replies.find(r => r.xid === 9);

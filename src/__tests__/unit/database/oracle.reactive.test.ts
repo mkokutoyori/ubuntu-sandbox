@@ -119,7 +119,7 @@ describe('Phase 7 — OracleFilesystemSync adapter', () => {
     let nextPid = 500;
     inst.setOsProcessPort({
       spawn: (cmd: string) => { processes.push({ pid: nextPid, cmd }); return nextPid++; },
-      reap: (pid: number) => {
+      name: () => {}, reap: (pid: number) => {
         const idx = processes.findIndex(p => p.pid === pid);
         if (idx >= 0) processes.splice(idx, 1);
       },

@@ -47,7 +47,7 @@ Nous n'allons pas attendre dix ans. La commande Linux `dd` sait écrire à un en
 oracle@srv-ora:~$ dd if=/dev/urandom of=/u01/app/oracle/oradata/ORCL/refuge01.dbf bs=8192 seek=205 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-8192 bytes (8.2 kB, 8.0 KiB) copied, 0.010536 s, 778 kB/s
+8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00683108 s, 1.2 MB/s
 oracle@srv-ora:~$ ls -l /u01/app/oracle/oradata/ORCL/refuge01.dbf
 -rw-r----- 1 oracle oinstall 52436992 Jan 18 14:15 /u01/app/oracle/oradata/ORCL/refuge01.dbf
 ```
@@ -194,7 +194,7 @@ Corrupt Block Found
          RFN = 5, BLK = 205, RDBA = 20971725
          OBJN = 1031, OBJD = 1031, OBJECT = DONS, SUBOBJECT =
          SEGMENT OWNER = REFUGE, SEGMENT TYPE = Table Segment
-Errors in file /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_1160.trc:
+Errors in file /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_1177.trc:
 ORA-01578: ORACLE data block corrupted (file # 5, block # 205)
 ORA-01110: data file 5: '/u01/app/oracle/oradata/ORCL/refuge01.dbf'
 ```
@@ -313,11 +313,11 @@ oracle@srv-ora:~$ cd /u01/app/oracle/oradata/ORCL
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ dd if=/dev/urandom of=refuge01.dbf bs=8192 seek=199 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00668531 s, 1.2 MB/s
+8192 bytes (8.2 kB, 8.0 KiB) copied, 0.0108681 s, 754 kB/s
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ dd if=/dev/urandom of=refuge01.dbf bs=8192 seek=5000 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-8192 bytes (8.2 kB, 8.0 KiB) copied, 0.0112293 s, 730 kB/s
+8192 bytes (8.2 kB, 8.0 KiB) copied, 0.0108847 s, 753 kB/s
 ```
 
 Vous connaissez déjà la commande qui lit tout sans rien écrire. Au chapitre 13, elle vérifiait que la base était *sauvegardable*. Elle devient ici un détecteur :
@@ -340,40 +340,40 @@ input datafile file number=00001 name=/u01/app/oracle/oradata/ORCL/system01.dbf
 [... 10 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-1    OK     0              0            102400          1001006
+1    OK     0              0            102400          1001043
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-2    OK     0              0            70400           1001006
+2    OK     0              0            70400           1001043
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-3    OK     0              25472        25600           1001006
+3    OK     0              25472        25600           1001043
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-4    OK     0              12424        12800           1001006
+4    OK     0              12424        12800           1001043
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-5    FAILED 0              6167         6400            1001006
+5    FAILED 0              6167         6400            1001043
 [... 5 lignes omises ...]
   Other      2              130
 [... 1 ligne omise ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-6    OK     0              2416         2560            1000748
+6    OK     0              2416         2560            1000778
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-7    OK     0              3712         3840            1001006
+7    OK     0              3712         3840            1001043
 [... 7 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-8    OK     0              2416         2560            1001006
+8    OK     0              2416         2560            1001043
 [... 7 lignes omises ...]
 validate found one or more corrupt blocks
-See trace file /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_1166.trc for details
+See trace file /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_1183.trc for details
 channel ORA_DISK_1: starting validation of datafile
 channel ORA_DISK_1: specifying datafile(s) for validation
 including current control file for validation
@@ -443,7 +443,7 @@ Un dernier outil. Vous l'avez peut-être croisé dans une vieille documentation 
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ dd if=/dev/urandom of=/u01/app/oracle/oradata/ORCL/refuge01.dbf bs=8192 seek=147 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00617904 s, 1.3 MB/s
+8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00634277 s, 1.3 MB/s
 ```
 
 ```sqlplus
@@ -686,7 +686,7 @@ Cette fois, le disque n'a pas écrit n'importe quoi : il a écrit des **zéros**
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ dd if=/dev/zero of=/u01/app/oracle/oradata/ORCL/refuge01.dbf bs=8192 seek=179 count=3 conv=notrunc
 3+0 records in
 3+0 records out
-24576 bytes (25 kB, 24 KiB) copied, 0.00667114 s, 3.7 MB/s
+24576 bytes (25 kB, 24 KiB) copied, 0.00682749 s, 3.6 MB/s
 ```
 
 1. Sans interroger une seule table du Refuge, trouvez combien de blocs sont abîmés, et où.
@@ -718,7 +718,7 @@ List of Datafiles
 =================
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-5    FAILED 0              6168         6400            1001006
+5    FAILED 0              6168         6400            1001043
   File Name: /u01/app/oracle/oradata/ORCL/refuge01.dbf
   Block Type Blocks Failing Blocks Processed
   ---------- -------------- ----------------
@@ -727,7 +727,7 @@ File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
   Other      3              131
 
 validate found one or more corrupt blocks
-See trace file /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_1176.trc for details
+See trace file /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_1193.trc for details
 Finished validate at 18-JAN-27
 ```
 
@@ -811,7 +811,7 @@ List of Datafiles
 =================
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
-5    OK     0              6168         6400            1001006
+5    OK     0              6168         6400            1001043
   File Name: /u01/app/oracle/oradata/ORCL/refuge01.dbf
   Block Type Blocks Failing Blocks Processed
   ---------- -------------- ----------------

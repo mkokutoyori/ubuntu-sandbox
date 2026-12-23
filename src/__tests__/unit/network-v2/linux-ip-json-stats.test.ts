@@ -147,8 +147,8 @@ describe('ip -j/-s through a real LinuxPC (integration, PRD-ip.md P1)', () => {
     const sw = new CiscoSwitch('switch-cisco', 'SW1', 24, 50, 50);
     new Cable('c1').connect(pc1.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(pc2.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-    await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
     await pingOnSimulatedClock(pc1, 'ping -c 2 10.0.0.2');
 
@@ -164,7 +164,7 @@ describe('ip -j/-s through a real LinuxPC (integration, PRD-ip.md P1)', () => {
 
   it('ip -j addr show through a real LinuxPC produces valid, parseable JSON', async () => {
     const pc1 = new LinuxPC('PC1', 0, 0);
-    await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
     const output = await pc1.executeCommand('ip -j addr show');
     const parsed = JSON.parse(output);
     expect(Array.isArray(parsed)).toBe(true);

@@ -11,8 +11,8 @@ Regardons ce qu'il y a dans le dossier de la base, puis jouons le rôle de Berna
 ```console
 oracle@srv-ora:~$ cd /u01/app/oracle/oradata/ORCL
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ ls -l *.dbf
--rw-r--r-- 1 oracle oinstall  20979712 Jan 18 08:20 archives01.dbf
--rw-r--r-- 1 oracle oinstall  31465472 Jan 18 08:20 photos01.dbf
+-rw-r----- 1 oracle oinstall  20979712 Jan 18 08:20 archives01.dbf
+-rw-r----- 1 oracle oinstall  31465472 Jan 18 08:20 photos01.dbf
 -rw-r----- 1 oracle oinstall  52436992 Jan 18 08:20 refuge01.dbf
 -rw-r----- 1 oracle oinstall 576724992 Jan 18 08:20 sysaux01.dbf
 -rw-r----- 1 oracle oinstall 838868992 Jan 18 08:20 system01.dbf
@@ -650,7 +650,7 @@ List of Datafile Copies
 
 Key     File S Completion Time Ckp SCN    Ckp Time        Sparse
 ------- ---- - --------------- ---------- --------------- ------
-166     5    A 18-JAN-27       1000905    18-JAN-27       NO
+166     5    A 18-JAN-27       1000939    18-JAN-27       NO
         Name: /u02/oradata/ORCL/refuge01.dbf
         Tag: TAG20270118T082027
 ```

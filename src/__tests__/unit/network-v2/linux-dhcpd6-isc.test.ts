@@ -121,7 +121,7 @@ describe('bail sur le fil', () => {
   it('range6 : le client recoit une adresse de la plage', async () => {
     const { srv, c1 } = await lab();
     await start(srv);
-    await c1.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
     expect(['2001:db8:1::100', '2001:db8:1::101']).toContain(c1.getDhcpv6Lease('eth0')?.address);
     expect(srv.dhcpd6.getEngine().getBindings().length).toBe(1);
   });
@@ -131,8 +131,8 @@ describe('bail sur le fil', () => {
     const c3 = new LinuxPC('linux-pc', 'C3');
     new Cable('d').connect(c3.getPorts()[0], sw.getPorts()[3]);
     await start(srv);
-    await c1.executeCommand('dhclient -6 eth0');
-    await c2.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
+    await c2.executeCommand('sudo dhclient -6 eth0');
     expect(c1.getDhcpv6Lease('eth0')?.address).not.toBe(c2.getDhcpv6Lease('eth0')?.address);
     c3.requestDhcpv6Lease('eth0', true);
     expect(c3.getDhcpv6Lease('eth0')).toBeNull();
@@ -142,14 +142,14 @@ describe('bail sur le fil', () => {
   it('durees : default-lease-time = valide, preferred-lifetime, renewal et rebinding = T1 et T2', async () => {
     const { srv, c1 } = await lab();
     await start(srv);
-    await c1.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
     expect(c1.getDhcpv6Lease('eth0')).toMatchObject({ validLifetime: 7200, preferredLifetime: 3600, t1: 1000, t2: 2000 });
   });
 
   it('options : name-servers et domain-search arrivent dans resolv.conf du client', async () => {
     const { srv, c1 } = await lab();
     await start(srv);
-    await c1.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
     const resolv = await c1.executeCommand('cat /etc/resolv.conf');
     expect(resolv).toContain('2001:db8:53::1');
     expect(resolv).toContain('corp.example');
@@ -169,14 +169,14 @@ describe('bail sur le fil', () => {
     await put(srv, '/etc/dhcp/dhcpd6.conf',
       `${CONF}host c1 { host-identifier option dhcp6.client-id ${duid}; fixed-address6 2001:db8:1::5; }\n`);
     await start(srv);
-    await c1.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
     expect(c1.getDhcpv6Lease('eth0')?.address).toBe('2001:db8:1::5');
   });
 
   it('dhcpd6.leases porte le bail ia-na avec preferred-life, max-life et ends', async () => {
     const { srv, c1 } = await lab();
     await start(srv);
-    await c1.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
     const leases = await srv.executeCommand('cat /var/lib/dhcp/dhcpd6.leases');
     expect(leases).toContain(`iaaddr ${c1.getDhcpv6Lease('eth0')!.address} {`);
     expect(leases).toContain('binding state active;');

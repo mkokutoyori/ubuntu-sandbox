@@ -666,7 +666,7 @@ describe('Cisco L2 Switch Command Suite', () => {
       await sw.executeCommand('no shutdown');
       await sw.executeCommand('end');
 
-      await pc.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
 
       const pingOutput = await sw.executeCommand('ping 10.0.0.1');
       expect(pingOutput).toContain('Success rate');
@@ -717,7 +717,7 @@ describe('Cisco L2 Switch Command Suite', () => {
       await sw.executeCommand('ip address 10.0.0.100 255.255.255.0');
       await sw.executeCommand('no shutdown');
       await sw.executeCommand('end');
-      await pc.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
 
       const output = await sw.executeCommand('ping 10.0.0.1 repeat 2');
       expect(output).toBeDefined();
@@ -804,7 +804,7 @@ describe('Cisco L2 Switch Command Suite', () => {
       await sw.executeCommand('shutdown'); // Keep down
       await sw.executeCommand('end');
 
-      await pc.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
       const output = await pc.executeCommand('ping -c 1 10.0.0.100');
       expect(output.toLowerCase()).not.toContain('bytes from');
     });
@@ -908,7 +908,7 @@ describe('Cisco L2 Switch Command Suite', () => {
       await sw.executeCommand('no password'); // Remove any passwords
       await sw.executeCommand('end');
 
-      await pc.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
       const telnetOutput = await pc.executeCommand('telnet 10.0.0.100');
       expect(telnetOutput.toLowerCase()).toMatch(/closed|rejected|password required/);
     });

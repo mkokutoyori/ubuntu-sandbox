@@ -153,9 +153,9 @@ async function laboratoire(options: {
 
   for (const [index, pc] of peers.entries()) {
     const octet = index + 1;
-    await runOn(pc, 'ip link set eth0 up',
-      `ip addr add 10.${octet}.${octet}.10/24 dev eth0`,
-      `ip route add default via 10.${octet}.${octet}.1`);
+    await runOn(pc, 'sudo ip link set eth0 up',
+      `sudo ip addr add 10.${octet}.${octet}.10/24 dev eth0`,
+      `sudo ip route add default via 10.${octet}.${octet}.1`);
   }
 
   return { fw, sh, p1: peers[0], p3: peers[2] };

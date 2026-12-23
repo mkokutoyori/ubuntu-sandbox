@@ -60,10 +60,10 @@ async function buildLan(): Promise<Lan> {
   new Cable('c3').connect(pc3.getPort('eth0')!, sw.getPort('eth2')!);
   new Cable('c4').connect(pc4.getPort('eth0')!, sw.getPort('eth3')!);
 
-  await pc1.executeCommand(`ifconfig eth0 ${PC1_IP} netmask ${NETMASK}`);
-  await pc2.executeCommand(`ifconfig eth0 ${PC2_IP} netmask ${NETMASK}`);
-  await pc3.executeCommand(`ifconfig eth0 ${PC3_IP} netmask ${NETMASK}`);
-  await pc4.executeCommand(`ifconfig eth0 ${PC4_IP} netmask ${NETMASK}`);
+  await pc1.executeCommand(`sudo ifconfig eth0 ${PC1_IP} netmask ${NETMASK}`);
+  await pc2.executeCommand(`sudo ifconfig eth0 ${PC2_IP} netmask ${NETMASK}`);
+  await pc3.executeCommand(`sudo ifconfig eth0 ${PC3_IP} netmask ${NETMASK}`);
+  await pc4.executeCommand(`sudo ifconfig eth0 ${PC4_IP} netmask ${NETMASK}`);
 
   // Prime ARP across all pairs so the very first TCP handshake doesn't drop.
   const ips = [PC1_IP, PC2_IP, PC3_IP, PC4_IP];
@@ -170,7 +170,7 @@ describe('SSH terminal — device.executeCommand stubs', () => {
   });
 
   it('refuses when the remote sshd service has been stopped', async () => {
-    lan.pc2.executeCommand('systemctl stop ssh');
+    lan.pc2.executeCommand('sudo systemctl stop ssh');
     const out = await lan.pc1.executeCommand(`ssh -o StrictHostKeyChecking=accept-new alice@${PC2_IP} hostname`, 'admin\n');
     expect(out).toMatch(/Connection refused/);
   });
@@ -184,7 +184,7 @@ describe('SSH terminal — device.executeCommand stubs', () => {
     const out = await lan.pc1.executeCommand(`sshpass -p admin sftp user@${PC2_IP}`);
     expect(out).toMatch(/Connected to|sftp>/);
     // Stopping ssh on the remote makes it refuse.
-    await lan.pc2.executeCommand('systemctl stop ssh');
+    await lan.pc2.executeCommand('sudo systemctl stop ssh');
     const refused = await lan.pc1.executeCommand(`sshpass -p admin sftp user@${PC2_IP}`);
     expect(refused).toMatch(/Connection refused/);
   });

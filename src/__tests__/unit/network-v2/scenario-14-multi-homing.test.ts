@@ -54,9 +54,9 @@ describe('Scenario 14 — multi-homed source-interface selection + 4-tuple stabi
     new Cable('s2').connect(routerA.getPort('GigabitEthernet0/1')!, pSrv[1]);
     new Cable('s3').connect(routerB.getPort('GigabitEthernet0/1')!, pSrv[2]);
 
-    await client.executeCommand('ifconfig eth0 10.10.1.10 netmask 255.255.255.0');
-    await client.executeCommand('ifconfig eth1 10.20.1.10 netmask 255.255.255.0');
-    await server.executeCommand('ifconfig eth0 10.30.1.10 netmask 255.255.255.0');
+    await client.executeCommand('sudo ifconfig eth0 10.10.1.10 netmask 255.255.255.0');
+    await client.executeCommand('sudo ifconfig eth1 10.20.1.10 netmask 255.255.255.0');
+    await server.executeCommand('sudo ifconfig eth0 10.30.1.10 netmask 255.255.255.0');
 
     await routerA.executeCommand('enable');
     await routerA.executeCommand('configure terminal');
@@ -80,11 +80,11 @@ describe('Scenario 14 — multi-homed source-interface selection + 4-tuple stabi
     await routerB.executeCommand('no shutdown');
     await routerB.executeCommand('end');
 
-    await server.executeCommand('ip route add 10.10.1.0/24 via 10.30.1.1');
-    await server.executeCommand('ip route add 10.20.1.0/24 via 10.30.1.2');
+    await server.executeCommand('sudo ip route add 10.10.1.0/24 via 10.30.1.1');
+    await server.executeCommand('sudo ip route add 10.20.1.0/24 via 10.30.1.2');
 
-    await client.executeCommand('ip route add 10.30.1.0/24 via 10.10.1.1 metric 10');
-    await client.executeCommand('ip route add 10.30.1.0/24 via 10.20.1.1 metric 20');
+    await client.executeCommand('sudo ip route add 10.30.1.0/24 via 10.10.1.1 metric 10');
+    await client.executeCommand('sudo ip route add 10.30.1.0/24 via 10.20.1.1 metric 20');
   });
 
   it('ip route get 10.30.1.10 picks the lower-metric admin path (eth0 via 10.10.1.1)', async () => {
@@ -94,8 +94,8 @@ describe('Scenario 14 — multi-homed source-interface selection + 4-tuple stabi
   });
 
   it('after raising the admin-path metric, ip route get shifts to eth1 (prod)', async () => {
-    await client.executeCommand('ip route del 10.30.1.0/24 via 10.10.1.1');
-    await client.executeCommand('ip route add 10.30.1.0/24 via 10.10.1.1 metric 30');
+    await client.executeCommand('sudo ip route del 10.30.1.0/24 via 10.10.1.1');
+    await client.executeCommand('sudo ip route add 10.30.1.0/24 via 10.10.1.1 metric 30');
     const out = await client.executeCommand('ip route get 10.30.1.10');
     expect(out).toMatch(/10\.30\.1\.10.*via 10\.20\.1\.1/);
     expect(out).toMatch(/dev eth1/);
@@ -118,8 +118,8 @@ describe('Scenario 14 — multi-homed source-interface selection + 4-tuple stabi
     };
     expect(tupleBefore.localIp).toBe('10.10.1.10');
 
-    await client.executeCommand('ip route del 10.30.1.0/24 via 10.10.1.1');
-    await client.executeCommand('ip route add 10.30.1.0/24 via 10.10.1.1 metric 30');
+    await client.executeCommand('sudo ip route del 10.30.1.0/24 via 10.10.1.1');
+    await client.executeCommand('sudo ip route add 10.30.1.0/24 via 10.10.1.1 metric 30');
 
     sock!.write('probe-during-flip');
 
@@ -134,8 +134,8 @@ describe('Scenario 14 — multi-homed source-interface selection + 4-tuple stabi
     const first = client.getTcpStack().connect('10.30.1.10', 9502);
     expect(first!.localIp).toBe('10.10.1.10');
 
-    await client.executeCommand('ip route del 10.30.1.0/24 via 10.10.1.1');
-    await client.executeCommand('ip route add 10.30.1.0/24 via 10.10.1.1 metric 30');
+    await client.executeCommand('sudo ip route del 10.30.1.0/24 via 10.10.1.1');
+    await client.executeCommand('sudo ip route add 10.30.1.0/24 via 10.10.1.1 metric 30');
 
     server.getTcpStack().listen(9503, { onAccept: () => undefined });
     const second = client.getTcpStack().connect('10.30.1.10', 9503);
@@ -149,7 +149,7 @@ describe('Scenario 14 — multi-homed source-interface selection + 4-tuple stabi
     expect(sock!.state).toBe('established');
     expect(sock!.localIp).toBe('10.10.1.10');
 
-    await client.executeCommand('ip link set eth0 down');
+    await client.executeCommand('sudo ip link set eth0 down');
 
     sock!.write('probe-after-shutdown');
     const stillUsesOldIp = sock!.localIp === '10.10.1.10';

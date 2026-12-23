@@ -145,10 +145,10 @@ describe('an IPv6 packet is judged by the policies of its VDOM', () => {
       'config vdom', 'edit customer', 'config firewall policy', 'edit 1',
       'set srcintf "port2"', 'set dstintf "port3"', 'set srcaddr6 "all6"', 'set dstaddr6 "all6"',
       'set service "ALL"', 'set action accept', 'set schedule "always"', 'next', 'end', 'next', 'end']);
-    await type(left, ['ip link set eth0 up', 'ip addr add 2001:db8:1::10/64 dev eth0',
-      'ip route add default via 2001:db8:1::1']);
-    await type(right, ['ip link set eth0 up', 'ip addr add 2001:db8:2::10/64 dev eth0',
-      'ip route add default via 2001:db8:2::1']);
+    await type(left, ['sudo ip link set eth0 up', 'sudo ip addr add 2001:db8:1::10/64 dev eth0',
+      'sudo ip route add default via 2001:db8:1::1']);
+    await type(right, ['sudo ip link set eth0 up', 'sudo ip addr add 2001:db8:2::10/64 dev eth0',
+      'sudo ip route add default via 2001:db8:2::1']);
     expect(firewall.activeVdomName()).toBe('root');
     expect(await left.executeCommand('ping6 -c 2 2001:db8:2::10')).not.toMatch(/100% packet loss/);
   });

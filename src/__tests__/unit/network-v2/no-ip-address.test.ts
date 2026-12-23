@@ -51,8 +51,8 @@ describe('no ip address', () => {
       'interface GigabitEthernet0/0', 'no ip address', 'exit',
       'interface GigabitEthernet0/0.10', 'encapsulation dot1Q 10', 'ip address 10.1.1.1 255.255.255.0', 'no shutdown', 'exit',
       'interface GigabitEthernet0/0.20', 'encapsulation dot1Q 20', 'ip address 10.1.20.1 255.255.255.0', 'no shutdown', 'exit', 'end']);
-    await run(h10, ['ip link set eth0 up', 'ip addr add 10.1.1.10/24 dev eth0', 'ip route add default via 10.1.1.1']);
-    await run(h20, ['ip link set eth0 up', 'ip addr add 10.1.20.20/24 dev eth0', 'ip route add default via 10.1.20.1']);
+    await run(h10, ['sudo ip link set eth0 up', 'sudo ip addr add 10.1.1.10/24 dev eth0', 'sudo ip route add default via 10.1.1.1']);
+    await run(h20, ['sudo ip link set eth0 up', 'sudo ip addr add 10.1.20.20/24 dev eth0', 'sudo ip route add default via 10.1.20.1']);
 
     expect(await r.executeCommand('show ip route')).toMatch(/10\.1\.1\.0\/24 is directly connected, GigabitEthernet0\/0\.10/);
     expect(await pingOnSimulatedClock(h10, 'ping -c 2 10.1.1.1')).toMatch(/(?<![0-9])0% packet loss/);

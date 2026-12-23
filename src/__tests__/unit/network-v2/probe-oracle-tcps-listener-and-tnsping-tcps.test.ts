@@ -46,10 +46,10 @@ async function lab(options: { serverWallet?: boolean; clientTrusts?: boolean; cl
   const client = new LinuxPC('linux-pc', 'PC', 0, 0);
   server.powerOn(); client.powerOn();
   new Cable('c').connect(client.getPort('eth0')!, server.getPort('eth0')!);
-  await client.executeCommand('ip link set eth0 up');
-  await client.executeCommand('ip addr add 10.10.10.20/24 dev eth0');
-  await server.executeCommand('ip link set eth0 up');
-  await server.executeCommand('ip addr add 10.10.10.10/24 dev eth0');
+  await client.executeCommand('sudo ip link set eth0 up');
+  await client.executeCommand('sudo ip addr add 10.10.10.20/24 dev eth0');
+  await server.executeCommand('sudo ip link set eth0 up');
+  await server.executeCommand('sudo ip addr add 10.10.10.10/24 dev eth0');
   if (serverWallet) {
     await server.executeCommand(`orapki wallet create -wallet ${WALLET} -auto_login -pwd WalletPasswd123`);
     await server.executeCommand(`orapki wallet add -wallet ${WALLET} -dn "CN=db.corp.local" -keysize 2048 -self_signed -validity 365 -pwd WalletPasswd123`);

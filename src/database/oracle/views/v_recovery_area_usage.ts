@@ -15,8 +15,10 @@ registerView({
     const usage = recoveryAreaUsage(
       instance.getParameter('db_recovery_file_dest') ?? '',
       instance.getParameter('db_recovery_file_dest_size'),
-      runtime);
+      runtime,
+      instance.getFlashbackLogFiles().length);
     const total = Math.max(1, usage.limitBytes);
+    const percent = (bytes: number): number => Math.round((bytes / total) * 10_000) / 100;
     return queryResult(
       [
         col.str('FILE_TYPE', 20),
@@ -27,10 +29,10 @@ registerView({
       [
         ['CONTROL FILE', 0, 0, 0],
         ['REDO LOG', 0, 0, 0],
-        ['ARCHIVED LOG', (usage.archivedLogBytes / total) * 100, 0, usage.archivedLogCount],
-        ['BACKUP PIECE', (usage.backupPieceBytes / total) * 100, (reclaimable / total) * 100, usage.backupPieceCount],
+        ['ARCHIVED LOG', percent(usage.archivedLogBytes), 0, usage.archivedLogCount],
+        ['BACKUP PIECE', percent(usage.backupPieceBytes), percent(reclaimable), usage.backupPieceCount],
         ['IMAGE COPY', 0, 0, 0],
-        ['FLASHBACK LOG', 0, 0, usage.flashbackLogCount],
+        ['FLASHBACK LOG', percent(usage.flashbackLogBytes), 0, usage.flashbackLogCount],
         ['FOREIGN ARCHIVED LOG', 0, 0, 0],
         ['AUXILIARY DATAFILE COPY', 0, 0, 0],
       ]

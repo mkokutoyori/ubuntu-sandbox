@@ -4,8 +4,8 @@ import type { OracleNetCallContext, OracleNetCallHandler } from '@/network/oracl
 import {
   OracleNetCallId, OracleNetCallStatus, decodeRequest, encodeResponse, oracleNetTraffic,
   type OracleNetLogonRequest, type OracleNetShipRedoRequest,
-  type OracleNetShipDatafileRequest,
 } from '@/network/oracle-net/wire/OracleNetCall';
+import type { DatabaseFileRequest, ShippedDatabaseFile } from '../ShippedDatabaseFile';
 import type { OsSecurityContext } from '../security/types';
 import type { ResultSet } from '../../engine/executor/ResultSet';
 import { oracleNetResultOf } from './OracleNetResultSet';
@@ -77,7 +77,10 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       return this.receiveRedo(database, decoded.body);
     }
     if (decoded.call === OracleNetCallId.ShipDatafile) {
-      return this.receiveDatafile(database, decoded.body);
+      return this.receiveDatafile(database, key, decoded.body);
+    }
+    if (decoded.call === OracleNetCallId.DatabaseFile) {
+      return this.serveDatabaseFile(database, key, decoded.body);
     }
     if (decoded.call === OracleNetCallId.Describe) {
       return this.describe(database, request, key, decoded.body.objectName);
@@ -119,28 +122,20 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
     }
   }
 
-  private receiveDatafile(
-    database: OracleDatabase, body: OracleNetShipDatafileRequest,
-  ): Uint8Array {
+  private receiveDatafile(database: OracleDatabase, key: string, body: ShippedDatabaseFile): Uint8Array {
+    if (!this.sessions.has(key)) return encodeResponse({ status: OracleNetCallStatus.Error, error: ORACLE_ERRORS.ORA_01012 });
     try {
-      database.receiveShippedDatafile({
-        kind: body.kind === 'CONTROLFILE' ? 'CONTROLFILE' : 'DATAFILE',
-        fileNo: body.fileNo,
-        path: body.path,
-        tablespace: body.tablespace,
-        tablespaceType: body.tablespaceType,
-        sizeBytes: body.sizeBytes,
-        body: body.body,
-        fromDbUniqueName: body.fromDbUniqueName,
-      });
-      return encodeResponse({
-        status: OracleNetCallStatus.Ok,
-        result: {
-          columns: [], rows: [], isQuery: false,
-          message: `${body.kind === 'CONTROLFILE' ? 'control file' : `datafile ${body.fileNo}`}`
-            + ` received to ${body.path}`,
-        },
-      });
+      const stored = database.receiveShippedDatafile(body);
+      return encodeResponse({ status: OracleNetCallStatus.Ok, result: { columns: [], rows: [[stored]], isQuery: false } });
+    } catch (error) {
+      return encodeResponse({ status: OracleNetCallStatus.Error, error: errorText(error) });
+    }
+  }
+
+  private serveDatabaseFile(database: OracleDatabase, key: string, request: DatabaseFileRequest): Uint8Array {
+    if (!this.sessions.has(key)) return encodeResponse({ status: OracleNetCallStatus.Error, error: ORACLE_ERRORS.ORA_01012 });
+    try {
+      return encodeResponse({ status: OracleNetCallStatus.Ok, result: { columns: [], rows: [], isQuery: false, ...database.serveDatabaseFile(request) } });
     } catch (error) {
       return encodeResponse({ status: OracleNetCallStatus.Error, error: errorText(error) });
     }
@@ -176,6 +171,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
           : database.connect(body.username, body.password, osContext, 'tcp', body.proxyUser, body.newPassword);
       database.bindSessionToService(session.sid, context.service);
       this.sessions.set(key, session);
+      session.executor.recordSqlPlusLogonCalls();
       return encodeResponse({
         status: OracleNetCallStatus.Ok,
         result: { columns: [], rows: [], isQuery: false, logon: { previousLogon: session.previousLogon ?? null, versionBanner: database.instance.getVersionBanner() } },

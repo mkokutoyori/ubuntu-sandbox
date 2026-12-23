@@ -61,7 +61,7 @@ async function labo() {
   r.getDebugService().subscribe((l: string) => lignes.push(l));
   await run(r, 'debug ip dhcp server events');
   await run(r, 'debug ip dhcp server packet');
-  await pc.executeCommand('dhclient eth0');
+  await pc.executeCommand('sudo dhclient eth0');
   return { r, pc, lignes };
 }
 

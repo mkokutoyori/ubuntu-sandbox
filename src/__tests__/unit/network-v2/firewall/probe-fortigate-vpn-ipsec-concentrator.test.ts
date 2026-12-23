@@ -98,8 +98,8 @@ async function lab(concentrator: string[] = []) {
 
   await spokeSide(spokeA, '203.0.113.2', '203.0.113.1', '10.1.0');
   await spokeSide(spokeB, '203.0.113.3', '203.0.113.1', '10.2.0');
-  await run(pcA, 'ip link set eth0 up', 'ip addr add 10.1.0.10/24 dev eth0', 'ip route add default via 10.1.0.1');
-  await run(pcB, 'ip link set eth0 up', 'ip addr add 10.2.0.10/24 dev eth0', 'ip route add default via 10.2.0.1');
+  await run(pcA, 'sudo ip link set eth0 up', 'sudo ip addr add 10.1.0.10/24 dev eth0', 'sudo ip route add default via 10.1.0.1');
+  await run(pcB, 'sudo ip link set eth0 up', 'sudo ip addr add 10.2.0.10/24 dev eth0', 'sudo ip route add default via 10.2.0.1');
   await hub.executeCommand('diagnose vpn tunnel up tun-a');
   await hub.executeCommand('diagnose vpn tunnel up tun-b');
   return { hub, pcA, pcB };

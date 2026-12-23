@@ -122,7 +122,7 @@ describe('le flag M ne repose pas la question', () => {
 describe('la demande se fait aussi a la main', () => {
   it('dhclient -6 -S rend sa transcription et configure', async () => {
     const { h } = await lab({ flag: 'none' });
-    const output = await h.executeCommand('dhclient -6 -S -v eth0');
+    const output = await h.executeCommand('sudo dhclient -6 -S -v eth0');
     expect(output).toContain('DHCPv6 INFORMATION-REQUEST');
     expect(output).toContain('nameserver 2001:db8:aa::53');
     const resolv = await h.executeCommand('cat /etc/resolv.conf');
@@ -131,7 +131,7 @@ describe('la demande se fait aussi a la main', () => {
 
   it('et il ne prend toujours pas d\'address', async () => {
     const { h } = await lab({ flag: 'none' });
-    await h.executeCommand('dhclient -6 -S eth0');
+    await h.executeCommand('sudo dhclient -6 -S eth0');
     expect(await h.executeCommand('cat /etc/resolv.conf'))
       .toContain('nameserver 2001:db8:aa::53');
     expect((await globalAddresses(h)).length).toBe(1);
@@ -140,8 +140,8 @@ describe('la demande se fait aussi a la main', () => {
   it('un pool interroge deux fois ne s\'epuise pas', async () => {
     // A stateless exchange records nothing: a hundred requests are one.
     const { r, h } = await lab({ flag: 'none' });
-    await h.executeCommand('dhclient -6 -S eth0');
-    expect(await h.executeCommand('dhclient -6 -S -v eth0'))
+    await h.executeCommand('sudo dhclient -6 -S eth0');
+    expect(await h.executeCommand('sudo dhclient -6 -S -v eth0'))
       .toContain('nameserver 2001:db8:aa::53');
     const view = await r.executeCommand('show ipv6 dhcp binding');
     expect(view).not.toContain('2001:db8:aa::');
@@ -161,7 +161,7 @@ describe('non-regression du bail ordinaire', () => {
       'ipv6 dhcp server LAB', 'no shutdown', 'end',
     ]);
     new Cable('c').connect(r.getPort('GigabitEthernet0/0')!, h.getPort('eth0')!);
-    const output = await h.executeCommand('dhclient -6 -v eth0');
+    const output = await h.executeCommand('sudo dhclient -6 -v eth0');
     expect(output).toContain('DHCPv6 REPLY of 2001:db8:bb::2');
     expect(await globalAddresses(h)).toContain('2001:db8:bb::2/64');
   });

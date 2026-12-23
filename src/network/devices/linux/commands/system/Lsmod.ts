@@ -141,7 +141,11 @@ export const modprobeCommand: LinuxCommand = {
       return { output: 'modprobe: FATAL: Module name is required', exitCode: 1 };
     }
     const table = ctx.executor.kernelModules;
+    const unprivileged = ctx.executor.userMgr.currentUid !== 0;
     for (const name of names) {
+      if (unprivileged && table.describe(name) !== undefined && table.has(name) === remove) {
+        return { output: `modprobe: ERROR: could not ${remove ? 'remove' : 'insert'} '${name}': Operation not permitted`, exitCode: 1 };
+      }
       const res = remove ? table.remove(name) : table.load(name);
       if (!res.ok) {
         // `modprobe -r` delegue a la meme verification que `rmmod` et

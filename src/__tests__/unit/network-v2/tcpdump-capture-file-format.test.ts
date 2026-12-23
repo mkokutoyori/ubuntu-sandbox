@@ -34,8 +34,8 @@ async function linkedPair(): Promise<{ pc1: LinuxPC; pc2: LinuxPC }> {
   const pc1 = new LinuxPC('PC1', 0, 0);
   const pc2 = new LinuxPC('PC2', 100, 0);
   new Cable('c1').connect(pc1.getPort('eth0')!, pc2.getPort('eth0')!);
-  await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-  await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+  await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   return { pc1, pc2 };
 }
 

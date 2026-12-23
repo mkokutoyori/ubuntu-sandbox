@@ -38,7 +38,7 @@ async function lab() {
   new Cable('b').connect(visitor.getPort('eth0')!, fgt.getPort('port4')!);
   new Cable('c').connect(fgt.getPort('port3')!, srv.getPort('eth0')!);
   for (const [host, address, gateway] of [[user, '192.168.10.10', '192.168.10.1'], [visitor, '192.168.40.10', '192.168.40.1'], [srv, '192.168.20.10', '192.168.20.1']] as const) {
-    await type(host, ['ip link set eth0 up', `ip addr add ${address}/24 dev eth0`, `ip route add default via ${gateway}`]);
+    await type(host, ['sudo ip link set eth0 up', `sudo ip addr add ${address}/24 dev eth0`, `sudo ip route add default via ${gateway}`]);
   }
   await type(srv, ['mkdir -p /etc/ssl/private /etc/ssl/certs', 'openssl req -x509 -newkey rsa:1024 -keyout /etc/ssl/private/s.key -out /etc/ssl/certs/s.crt -days 9 -nodes -subj "/CN=s"',
     `sh -c 'printf "${SITE}" > /etc/nginx/sites-available/default'`, "printf 'page' > /var/www/html/index.html", 'systemctl restart nginx']);

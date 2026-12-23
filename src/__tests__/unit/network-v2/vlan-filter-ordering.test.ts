@@ -39,8 +39,8 @@ describe('PRD-VLAN §5 — PVLAN, VACL and VTP pruning coexist in the flood path
     await sw.executeCommand('switchport private-vlan mapping 100 101');
     await sw.executeCommand('end');
 
-    await host.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await gateway.executeCommand('ifconfig eth0 10.0.0.254 netmask 255.255.255.0');
+    await host.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await gateway.executeCommand('sudo ifconfig eth0 10.0.0.254 netmask 255.255.255.0');
 
     const viaPvlan = await host.executeCommand('ping -c 1 10.0.0.254');
     expect(viaPvlan).toMatch(/1 packets transmitted, 1 received/);
@@ -100,8 +100,8 @@ describe('PRD-VLAN §5 — PVLAN, VACL and VTP pruning coexist in the flood path
     await sw.executeCommand('vlan filter ALLOW-ALL vlan-list 101');
     await sw.executeCommand('end');
 
-    await iso1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await iso2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await iso1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await iso2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
     const out = await iso1.executeCommand('ping -c 1 10.0.0.2');
     expect(out).toMatch(/0 received|100% packet loss/);
@@ -144,7 +144,7 @@ describe('PRD-VLAN §5 — PVLAN, VACL and VTP pruning coexist in the flood path
       if (p.cableName === 'lr') crossed++;
     });
 
-    await pc.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
     crossed = 0;
     await pc.executeCommand('ping -c 1 -W 1 10.0.0.99');
 

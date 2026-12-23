@@ -1,3 +1,4 @@
+import { vipQuicSettings } from './firewallVipReference';
 import { IPAddress, IPv6Address } from '../../../../../core/types';
 import { parseIpv6Prefix } from './system';
 import * as rejections from './rejections';
@@ -83,7 +84,6 @@ export const FIREWALL_IPPOOL6: FortiTableSpec = {
   ordered: false,
   scope: 'vdom',
   accessGroup: 'fwgrp',
-  omitDefaultsInShow: true,
   renderOrder: 21.6,
   help: 'Configure IPv6 IP pools.',
   attributes: [
@@ -184,7 +184,6 @@ const VIP6_REALSERVERS: FortiTableSpec = {
   renderOrder: 21.72,
   help: 'Select the real servers that this server load balancing VIP will distribute traffic to.',
   availableWhen: balanced,
-  omitDefaultsInShow: true,
   attributes: [
     { name: 'id', help: 'Server ID.', quoted: false, readOnly: true, parts: [{ name: 'id', type: 'INT', description: 'Server ID.', range: [0, 4294967295] }] },
     { ...ipv6Attribute('ip', 'IP address of the real server.') },
@@ -210,34 +209,16 @@ const VIP6_REALSERVERS: FortiTableSpec = {
   },
 };
 
-const VIP6_QUIC: FortiTableSpec = {
-  path: ['firewall', 'vip6', 'quic'],
-  kind: 'object',
-  scope: 'vdom',
-  accessGroup: 'fwgrp',
-  getAfter: 'color',
-  renderOrder: 21.71,
-  help: 'QUIC setting.',
-  attributes: [
-    count('max-idle-timeout', 'Maximum idle timeout milliseconds (1 - 60000, default = 30000).', 1, 60000, 30000),
-    count('max-udp-payload-size', 'Maximum UDP payload size in bytes (1200 - 1500, default = 1500).', 1200, 1500, 1500),
-    count('active-connection-id-limit', 'Active connection ID limit (1 - 8, default = 2).', 1, 8, 2),
-    count('ack-delay-exponent', 'ACK delay exponent (1 - 20, default = 3).', 1, 20, 3),
-    count('max-ack-delay', 'Maximum ACK delay in milliseconds (1 - 16383, default = 25).', 1, 16383, 25),
-    count('max-datagram-frame-size', 'Maximum datagram frame size in bytes (1 - 1500, default = 1500).', 1, 1500, 1500),
-    enable('active-migration', 'Enable/disable active migration (default = disable).'),
-    enable('grease-quic-bit', 'Enable/disable grease QUIC bit (default = enable).', true),
-  ],
-};
+const VIP6_QUIC = vipQuicSettings('vip6', 21.71, { getAfter: 'server-type', getAfterOtherwise: 'color' });
 
 export const FIREWALL_VIP6: FortiTableSpec = {
   path: ['firewall', 'vip6'],
+  showOrder: ['name', 'id', 'uuid', 'comment', 'type', 'src-filter', 'extip', 'mappedip', 'portforward', 'server-type', 'ldb-method'],
   kind: 'table',
   keyType: 'name',
   ordered: false,
   scope: 'vdom',
   accessGroup: 'fwgrp',
-  omitDefaultsInShow: true,
   renderOrder: 21.7,
   help: 'Configure virtual IP for IPv6.',
   attributes: [
@@ -253,6 +234,26 @@ export const FIREWALL_VIP6: FortiTableSpec = {
     { name: 'src-filter', help: 'Source IP6 filter (x:x:x:x:x:x:x:x/x). Separate addresses with spaces.', quoted: true, multiValue: true, parts: [{ name: 'src-filter', type: 'WORD', description: 'IPv6 prefix.' }], rejects: rejections.invalidIpv6SourceFilter },
     ipv6RangeAttribute('extip', 'IPv6 address or address range on the external interface that you want to map to an address or address range on the destination network.', 'start-external-IP'),
     enable('nat-source-vip', 'Enable to perform SNAT on traffic from mappedip to the extip for all egress interfaces.'),
+    enable('ndp-reply', "Enable/disable this FortiGate unit's ability to respond to NDP requests for this virtual IP address (default = enable).", true),
+    { ...enable('portforward', 'Enable port forwarding.'), availableWhen: staticNat },
+    count('color', 'Color of icon on the GUI.', 0, 32, 0),
+    { ...choice('server-type', 'Protocol to be load balanced by the virtual server (also called the server load balance virtual IP).', [
+      { keyword: 'http', description: 'HTTP.' }, { keyword: 'https', description: 'HTTPS.' }, { keyword: 'imaps', description: 'IMAPS.' },
+      { keyword: 'pop3s', description: 'POP3S.' }, { keyword: 'smtps', description: 'SMTPS.' }, { keyword: 'ssl', description: 'SSL.' },
+      { keyword: 'tcp', description: 'TCP.' }, { keyword: 'udp', description: 'UDP.' }, { keyword: 'ip', description: 'IP.' },
+    ], ''), defaultValue: [''], unsetWhenEmpty: true, availableWhen: balanced },
+    { ...enable('nat66', 'Enable/disable DNAT66.', true), availableWhen: staticNat },
+    enable('nat64', 'Enable/disable DNAT64.'),
+    { ...refList('monitor', "Name of the health check monitor to use when polling to determine a virtual server's connectivity status.", ['firewall ldb-monitor']), availableWhen: balanced },
+    { ...count('ssl-client-rekey-count', 'Maximum length of data in MB before triggering a client rekey (0 = disable).', 0, 1048576, 0), availableWhen: staticNat },
+    { ...ipv6RangeAttribute('mappedip', 'Mapped IPv6 address range in the format startIP-endIP.', 'start-mapped-IP'), availableWhen: staticNat },
+    {
+      ...choice('protocol', 'Protocol to use when forwarding packets.', [
+        { keyword: 'tcp', description: 'TCP.' }, { keyword: 'udp', description: 'UDP.' }, { keyword: 'sctp', description: 'SCTP.' },
+      ], 'tcp'),
+      availableWhen: forwarding,
+    },
+    { ...portAttribute('extport', 'Incoming port number range that you want to map to a port number range on the destination network.'), availableWhen: object => forwarding(object) || balanced(object) },
     { ...choice('ldb-method', 'Method used to distribute sessions to real servers.', [
       { keyword: 'static', description: 'Distribute sessions based on source IP.' },
       { keyword: 'round-robin', description: 'Distribute sessions based round robin order.' },
@@ -262,26 +263,6 @@ export const FIREWALL_VIP6: FortiTableSpec = {
       { keyword: 'first-alive', description: 'Distribute sessions to the first server that is alive.' },
       { keyword: 'http-host', description: 'Distribute sessions to servers based on host field in HTTP header.' },
     ], 'static'), availableWhen: balanced },
-    { ...choice('server-type', 'Protocol to be load balanced by the virtual server (also called the server load balance virtual IP).', [
-      { keyword: 'http', description: 'HTTP.' }, { keyword: 'https', description: 'HTTPS.' }, { keyword: 'imaps', description: 'IMAPS.' },
-      { keyword: 'pop3s', description: 'POP3S.' }, { keyword: 'smtps', description: 'SMTPS.' }, { keyword: 'ssl', description: 'SSL.' },
-      { keyword: 'tcp', description: 'TCP.' }, { keyword: 'udp', description: 'UDP.' }, { keyword: 'ip', description: 'IP.' },
-    ], ''), defaultValue: [''], unsetWhenEmpty: true, availableWhen: balanced },
-    { ...refList('monitor', "Name of the health check monitor to use when polling to determine a virtual server's connectivity status.", ['firewall ldb-monitor']), availableWhen: balanced },
-    enable('ndp-reply', "Enable/disable this FortiGate unit's ability to respond to NDP requests for this virtual IP address (default = enable).", true),
-    { ...enable('portforward', 'Enable port forwarding.'), availableWhen: staticNat },
-    count('color', 'Color of icon on the GUI.', 0, 32, 0),
-    { ...enable('nat66', 'Enable/disable DNAT66.', true), availableWhen: staticNat },
-    enable('nat64', 'Enable/disable DNAT64.'),
-    count('ssl-client-rekey-count', 'Maximum length of data in MB before triggering a client rekey (0 = disable).', 0, 1048576, 0),
-    { ...ipv6RangeAttribute('mappedip', 'Mapped IPv6 address range in the format startIP-endIP.', 'start-mapped-IP'), availableWhen: staticNat },
-    {
-      ...choice('protocol', 'Protocol to use when forwarding packets.', [
-        { keyword: 'tcp', description: 'TCP.' }, { keyword: 'udp', description: 'UDP.' }, { keyword: 'sctp', description: 'SCTP.' },
-      ], 'tcp'),
-      availableWhen: forwarding,
-    },
-    { ...portAttribute('extport', 'Incoming port number range that you want to map to a port number range on the destination network.'), availableWhen: object => forwarding(object) || balanced(object) },
     portAttribute('mappedport', 'Port number range on the destination network to which the external port number range is mapped.'),
   ],
   children: [VIP6_QUIC, VIP6_REALSERVERS],
@@ -289,6 +270,7 @@ export const FIREWALL_VIP6: FortiTableSpec = {
     if (balanced(object)) {
       context.device.removeVip6(object.key);
       if ((object.effective('server-type')[0] ?? '') === '') return "Attribute 'server-type' MUST be set.";
+      if (object.effective('server-type')[0] === 'https' && (object.effective('ssl-certificate')[0] ?? '') === '') return "Attribute 'ssl-certificate' MUST be set.";
       const external = object.effective('extport')[0] ?? '0';
       if (rejections.invalidPortRange('extport')(external) !== null) return `The port value should be in the range of 1-65535. Or the ending port value should be greater than the starting port value.\nnode_check_object fail! for extport ${external}\nAttribute 'extport' value '${external}' checking fail -650\n@end -650`;
       return undefined;

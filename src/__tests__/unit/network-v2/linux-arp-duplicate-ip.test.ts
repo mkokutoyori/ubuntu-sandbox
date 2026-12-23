@@ -29,11 +29,11 @@ describe('Duplicate IPv4 announced by gratuitous ARP', () => {
     [pc, srv, sw].forEach((d) => d.powerOn());
     new Cable('c1').connect(pc.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(srv.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-    await pc.executeCommand('ifconfig eth0 10.0.0.1');
+    await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
   });
 
   async function claim(address: string): Promise<void> {
-    await srv.executeCommand(`ifconfig eth0 ${address}`);
+    await srv.executeCommand(`sudo ifconfig eth0 ${address}`);
     await srv.executeCommand(`arping -U -c 1 -I eth0 ${address}`);
   }
 

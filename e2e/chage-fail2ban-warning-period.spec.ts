@@ -54,7 +54,7 @@ async function buildLab(page: Page): Promise<Lab> {
 
     return Promise.resolve()
       .then(() => clientExec.call(clientDev, 'sudo ip addr add 10.0.0.1/24 dev eth0'))
-      .then(() => serverExec.call(serverDev, 'ip addr add 10.0.0.2/24 dev eth0'))
+      .then(() => serverExec.call(serverDev, 'sudo ip addr add 10.0.0.2/24 dev eth0'))
       .then(() => serverExec.call(serverDev, "useradd -m alice; echo 'alice:wonderland' | chpasswd"))
       .then(() => serverExec.call(serverDev, `chage -W 7 -M 30 -d ${lastChange} alice`))
       .then(() => ({ client: client.id, server: server.id }));

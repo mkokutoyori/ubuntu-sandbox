@@ -12,6 +12,7 @@
  * canonical ORCL/OPEN defaults so RMAN remains usable on a plain device.
  */
 
+import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
 import { declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
 import { segmentAt } from '@/database/oracle/storage/SegmentCatalog';
 import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
@@ -22,8 +23,11 @@ import { DbId } from '../values/DbId';
 import { ok, err, type Result } from '../core/Result';
 import type {
   IRmanOracleContext, DatafileInfo, TempfileInfo, VfsAdapter, ConnectTargetOutcome, MountedControlFilePort, RecordedBackupPiece,
-  SqlStatementOutcome, SqlQueryOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership, ShippedDatafile,
+  SqlStatementOutcome, SqlQueryOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
 } from './IRmanOracleContext';
+import type { DatabaseFileRequest, ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
+import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
+import type { OracleNetResult } from '@/network/oracle-net/wire/OracleNetCall';
 import type { HostCapableDevice } from '@/network';
 import { resolveOracleConnectTarget } from '@/terminal/commands/oracleNet';
 import type { ConnectPeerOutcome } from './IRmanOracleContext';
@@ -49,7 +53,7 @@ import { datafileSegmentBlocks, type SegmentBlocksByKind } from '@/database/orac
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import {
-  callOverOracleNet, logonOverOracleNet, executeOverOracleNet, shipDatafileOverOracleNet,
+  callOverOracleNet, logonOverOracleNet, databaseFileOverOracleNet, executeOverOracleNet, shipDatafileOverOracleNet,
 } from '@/network/oracle-net/OracleNetSqlClient';
 import { OracleNetCallId, OracleNetCallStatus, oracleNetClientIdentity } from '@/network/oracle-net/wire/OracleNetCall';
 
@@ -83,9 +87,9 @@ function rmanCallerOn(device: Equipment, user?: string): OsSecurityContext {
   return (device as HostCapableDevice).oracleCaller?.('rman', user) ?? DEFAULT_OS_CONTEXT;
 }
 
+const epochOf = (value: unknown): number => new Date(value as string | Date).getTime();
+
 export class LinuxRmanContext implements IRmanOracleContext {
-  readonly dbId: DbId;
-  readonly dbName: string;
   readonly vfs: VfsAdapter;
   private _sysdbaExecutor: import('@/database/oracle/OracleExecutor').OracleExecutor | null = null;
   private _rmanSid: number | null = null;
@@ -96,14 +100,14 @@ export class LinuxRmanContext implements IRmanOracleContext {
     private readonly _oracle: OracleDatabase | null,
     private readonly _netSession: OracleNetSession | null = null,
     private readonly _launchingUser?: string,
+    private readonly _connectIdentifier?: string,
   ) {
-    const sid = _oracle?.instance.config.sid ?? 'ORCL';
-    // Live instances expose their real DBID (same value V$DATABASE
-    // shows); the canonical DEFAULT only covers Oracle-less devices.
-    this.dbId   = _oracle ? DbId.of(_oracle.instance.getDbId(), sid) : DbId.DEFAULT;
-    this.dbName = sid;
     this.vfs    = this._buildVfsAdapter();
   }
+
+  get dbName(): string { return this._oracle?.instance.databaseName ?? ORACLE_CONFIG.SID; }
+
+  get dbId(): DbId { return this._oracle ? DbId.of(this._oracle.instance.getDbId(), this.dbName) : DbId.DEFAULT; }
 
   hostZoneName(): string {
     const device = this._device as unknown as { hostWallClock?: () => { zoneName(): string } };
@@ -175,7 +179,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     }
     return {
       ok: true,
-      ctx: new LinuxRmanContext(targetDevice, resolved.db, session, launchingUser),
+      ctx: new LinuxRmanContext(targetDevice, resolved.db, session, launchingUser, identifier),
       deviceId,
       remote: resolved.remote,
     };
@@ -264,6 +268,8 @@ export class LinuxRmanContext implements IRmanOracleContext {
     state.entry.restoredCheckpoint = needsRecovery ? restoredCheckpoint : undefined;
   }
 
+  recoveredToTheEnd(): void { this._oracle?.instance.recoveredToTheEnd(); }
+
   getOnlineRedo(): ReadonlyArray<OnlineRedoLog> {
     return this._oracle?.instance.getOnlineRedo() ?? [];
   }
@@ -310,8 +316,8 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return { on: instance?.flashbackOn === true, oldestScn: first?.scn, oldestTimeMs: first?.timeMs };
   }
 
-  flashbackDatabase(target: { readonly kind: 'SCN' | 'TIME'; readonly value: number; readonly before: boolean }): string {
-    return this._oracle?.instance.flashbackDatabase({ kind: target.kind === 'TIME' ? 'TIMESTAMP' : 'SCN', value: target.value, before: target.before }) ?? ORACLE_ERRORS.ORA_01034;
+  flashbackDatabase(target: FlashbackTarget): string {
+    return this._oracle?.instance.flashbackDatabase(target) ?? ORACLE_ERRORS.ORA_01034;
   }
 
   getRestorePoints() {
@@ -383,23 +389,48 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return this._oracle?.instance.getCheckpointTime();
   }
 
-  receiveDatafile(datafile: ShippedDatafile): Result<void, RmanError> {
+  receiveDatafile(file: ShippedDatabaseFile): Result<string, RmanError> {
     if (this._netSession) {
-      const answer = shipDatafileOverOracleNet(this._netSession, datafile);
-      if (answer.status === OracleNetCallStatus.Error) {
-        return err({
-          code: 'VFS_WRITE_ERROR',
-          message: `${ORACLE_ERRORS.ORA_17628}\n${answer.error}`,
-          path: datafile.path,
-        });
-      }
-      return ok(undefined);
+      const answer = shipDatafileOverOracleNet(this._netSession, file);
+      return answer.status === OracleNetCallStatus.Error ? err({ code: 'ERROR_STACK', message: answer.error }) : ok(String(answer.result?.rows[0]?.[0] ?? file.path));
     }
-    const written = this.vfs.writeFile(
-      datafile.path, new TextEncoder().encode(datafile.body), datafile.sizeBytes);
-    if (written.ok === false) return written;
-    this._oracle?.receiveShippedDatafile(datafile);
-    return ok(undefined);
+    if (this._oracle === null) {
+      const written = this.vfs.writeFile(file.path, new TextEncoder().encode(file.body), file.sizeBytes);
+      return written.ok === false ? written : ok(file.path);
+    }
+    const oracle = this._oracle;
+    return this._served(() => oracle.receiveShippedDatafile(file));
+  }
+
+  describeMountedDatabase(): MountedDatabaseDescription | null {
+    const answer = this._databaseFile({ operation: 'DESCRIBE', path: '' });
+    return answer.ok ? answer.value.mountedDatabase ?? null : null;
+  }
+
+  readServerFile(path: string): Result<string, RmanError> {
+    const answer = this._databaseFile({ operation: 'READ', path });
+    return answer.ok === false ? answer : ok(answer.value.fileText ?? '');
+  }
+
+  removeServerFile(path: string): void { this._databaseFile({ operation: 'REMOVE', path }); }
+
+  netServiceName(): string | undefined { return this._connectIdentifier; }
+
+  private _databaseFile(request: DatabaseFileRequest): Result<Pick<OracleNetResult, 'fileText' | 'mountedDatabase'>, RmanError> {
+    if (this._netSession) {
+      const answer = databaseFileOverOracleNet(this._netSession, request);
+      return answer.status === OracleNetCallStatus.Error ? err({ code: 'ERROR_STACK', message: answer.error }) : ok(answer.result ?? {});
+    }
+    const oracle = this._oracle;
+    return oracle === null ? err({ code: 'ERROR_STACK', message: ORACLE_ERRORS.ORA_01034 }) : this._served(() => oracle.serveDatabaseFile(request));
+  }
+
+  private _served<T>(serve: () => T): Result<T, RmanError> {
+    try {
+      return ok(serve());
+    } catch (error) {
+      return err({ code: 'ERROR_STACK', message: error instanceof Error ? error.message : String(error) });
+    }
   }
 
   checkpointDatafiles(): void {
@@ -482,23 +513,34 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return result.rows.map((row) => String(row[index]));
   }
 
-  private datafilesOverOracleNet(): DatafileInfo[] | null {
-    const result = this.askRemote('SELECT * FROM V$DATAFILE');
-    if (!result) return null;
-    const { columns, rows } = result;
-    const colonne = (nom: string): number =>
-      columns.findIndex((c) => c.name.toUpperCase() === nom);
-    const iFile = colonne('FILE#');
-    const iNom = colonne('NAME');
-    const iOctets = colonne('BYTES');
-    const iTs = colonne('TS#_NAME');
-    if (iFile < 0 || iNom < 0 || iOctets < 0 || iTs < 0) return null;
-    return rows.map((row) => ({
-      fileNo: Number(row[iFile]),
-      path: String(row[iNom]),
-      sizeBytes: Number(row[iOctets]),
-      tablespace: String(row[iTs]),
+  private remoteRecords(sql: string): ReadonlyArray<Readonly<Record<string, unknown>>> | null {
+    const result = this.askRemote(sql);
+    if (result === null) return null;
+    const names = result.columns.map((column) => column.name.toUpperCase());
+    return result.rows.map((row) => Object.fromEntries(names.map((name, index) => [name, row[index]])));
+  }
+
+  private archivedLogsOverOracleNet(): ArchivedLogRecord[] | null {
+    const logs = this.remoteRecords("SELECT * FROM V$ARCHIVED_LOG WHERE deleted = 'NO'");
+    if (logs === null) return null;
+    const incarnations = new Map((this.remoteRecords('SELECT * FROM V$DATABASE_INCARNATION') ?? []).map((row) => [Number(row.RESETLOGS_ID), Number(row['INCARNATION#'])]));
+    return logs.map((row) => ({
+      thread: Number(row['THREAD#']), sequence: Number(row['SEQUENCE#']), path: String(row.NAME),
+      firstScn: Number(row['FIRST_CHANGE#']), nextScn: Number(row['NEXT_CHANGE#']), firstTime: epochOf(row.FIRST_TIME), nextTime: epochOf(row.NEXT_TIME),
+      recid: Number(row.RECID), expired: row.STATUS === 'X', unavailable: row.STATUS === 'U', incarnation: incarnations.get(Number(row.RESETLOGS_ID)),
     }));
+  }
+
+  private datafilesOverOracleNet(): DatafileInfo[] | null {
+    const files = this.remoteRecords('SELECT * FROM V$DATAFILE');
+    return files === null ? null : files.map((row) => {
+      const readOnly = row.ENABLED === 'READ ONLY';
+      return {
+        fileNo: Number(row['FILE#']), path: String(row.NAME), sizeBytes: Number(row.BYTES), tablespace: String(row['TS#_NAME']),
+        readOnly, offline: row.STATUS === 'OFFLINE' || row.STATUS === 'SYSOFF' || row.STATUS === 'RECOVER',
+        ...(readOnly ? { frozenCheckpointScn: Number(row['CHECKPOINT_CHANGE#']) } : {}),
+      };
+    });
   }
 
   getSegmentAt(fileNo: number, block: number): SegmentOwnership | undefined {
@@ -773,7 +815,8 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return recoveryAreaUsage(
       oracle.instance.getParameter('db_recovery_file_dest') ?? ORACLE_CONFIG.FRA,
       oracle.instance.getParameter('db_recovery_file_dest_size'),
-      oracle.instance.getRuntimeState()).usedBytes;
+      oracle.instance.getRuntimeState(),
+      oracle.instance.getFlashbackLogFiles().length).usedBytes;
   }
 
   getSpfileParam(name: string): string | undefined {
@@ -850,26 +893,8 @@ export class LinuxRmanContext implements IRmanOracleContext {
   }
 
   getArchivedLogs(): ReadonlyArray<ArchivedLogRecord> {
-    const distant = this.askRemote(
-      "SELECT thread#, sequence#, name, first_change#, next_change# FROM V$ARCHIVED_LOG WHERE deleted = 'NO'");
-    if (distant !== null) {
-      const colonne = (nom: string): number =>
-        distant.columns.findIndex((c) => c.name.toUpperCase() === nom);
-      const iThread = colonne('THREAD#');
-      const iSeq = colonne('SEQUENCE#');
-      const iNom = colonne('NAME');
-      const iFirst = colonne('FIRST_CHANGE#');
-      const iNext = colonne('NEXT_CHANGE#');
-      if (iSeq >= 0 && iNom >= 0) {
-        return distant.rows.map((row) => ({
-          thread: iThread < 0 ? 1 : Number(row[iThread]),
-          sequence: Number(row[iSeq]),
-          path: String(row[iNom]),
-          firstScn: iFirst < 0 ? 0 : Number(row[iFirst]),
-          nextScn: iNext < 0 ? 0 : Number(row[iNext]),
-        }));
-      }
-    }
+    const distant = this.archivedLogsOverOracleNet();
+    if (distant !== null) return distant;
     const tousEnregistres = this._oracle?.instance.getRuntimeState().archivedLogs ?? [];
     const enregistres = tousEnregistres.filter(l => !l.deleted);
     const instance = this._oracle?.instance;

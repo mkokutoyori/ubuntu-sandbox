@@ -3,11 +3,13 @@
  * Oracle step messages. Each builder returns a frozen RmanJob.
  */
 
+import type { DuplicationRequest } from './Duplication';
 import type { ArchivedLogRange } from '../core/archivedLogRange';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { RmanJob, JobStep } from './types';
 import type { RmanOperation } from '../core/types';
+import { RETENTION_POLICY_APPLIED, retentionPolicyLines } from '../core/RmanMessages';
 
 let _jobCounter = 1;
 
@@ -388,33 +390,19 @@ export const JobBuilder = {
     return _make('RESTORE_ARCHIVELOG', [], Object.keys(params).length ? params : undefined);
   },
 
-  duplicateDatabase(targetDbName: string, auxnames: ReadonlyMap<number, string> = new Map()): RmanJob {
-    return _make('DUPLICATE_DATABASE', [
-      { name: 'set_auxiliary',    pct: 20, message: `contents of Memory Script: { set newname for datafiles }` },
-      { name: 'restore_clone',    pct: 60, message: 'restore clone database' },
-      { name: 'switch_clone',     pct: 80, message: 'switch clone datafile' },
-    ], { auxiliary: targetDbName, ...(auxnames.size === 0 ? {} : { auxnames: [...auxnames].map(([fileNo, name]) => `${fileNo}=${name}`).join('\n') }) });
+  duplicateDatabase(
+    request: Omit<DuplicationRequest, 'newNames' | 'untilScn'>, newNames: ReadonlyArray<readonly [number, string]>,
+    until: { untilScn?: number; untilTime?: string; untilRestorePoint?: string } = {},
+  ): RmanJob {
+    return _make('DUPLICATE_DATABASE', [], {
+      request: JSON.stringify(request), newNames: JSON.stringify(newNames),
+      ...(until.untilScn === undefined ? {} : { untilScn: String(until.untilScn) }),
+      ...(until.untilTime === undefined ? {} : { untilTime: until.untilTime }),
+      ...(until.untilRestorePoint === undefined ? {} : { untilRestorePoint: until.untilRestorePoint }),
+    });
   },
 
-  duplicateForStandby(opts: {
-    fromActive?: boolean; doRecover?: boolean; noFilenameCheck?: boolean;
-  } = {}): RmanJob {
-    const params: Record<string, string> = { forStandby: 'true' };
-    if (opts.fromActive)      params.fromActive      = 'true';
-    if (opts.doRecover)       params.doRecover       = 'true';
-    if (opts.noFilenameCheck) params.noFilenameCheck = 'true';
-    const steps: JobStep[] = [
-      { name: 'standby_controlfile', pct: 25,
-        message: 'contents of Memory Script:\n{\n   restore clone standby controlfile;\n'
-          + '   sql clone "alter database mount standby database";\n}\nexecuting Memory Script' },
-    ];
-    if (opts.fromActive) {
-      steps.push({ name: 'copy_active', pct: 50, message: 'duplicating Online Logs' });
-    }
-    return _make('DUPLICATE_DATABASE', steps, params);
-  },
-
-  flashbackDatabase(opts: { kind: 'SCN' | 'TIME' | 'SEQUENCE' | 'RESTORE_POINT'; value?: string; thread?: number; before: boolean; preview?: boolean }): RmanJob {
+  flashbackDatabase(opts: { kind: 'SCN' | 'TIME' | 'SEQUENCE' | 'RESTORE_POINT' | 'RESETLOGS'; value?: string; thread?: number; before: boolean; preview?: boolean }): RmanJob {
     const params: Record<string, string> = { flashbackKind: opts.kind, before: String(opts.before) };
     if (opts.value !== undefined) params.flashbackValue = opts.value;
     if (opts.thread !== undefined) params.thread = String(opts.thread);
@@ -490,8 +478,8 @@ export const JobBuilder = {
     if (mode.logRecids !== undefined && mode.logRecids.length > 0) params.obsoleteLogs = mode.logRecids.join(',');
     if (mode.retention || mode.silentListing) params.pieceListing = 'false';
     return _make('DELETE_OBSOLETE', mode.retention ? [
-      { name: 'retention_policy', pct: 30, message: 'RMAN retention policy will be applied to the command', beforeChannel: true },
-      ...(mode.policyDescription ? [{ name: 'retention_policy_value', pct: 40, message: `RMAN retention policy is set to ${mode.policyDescription}`, beforeChannel: true }] : []),
+      ...(mode.policyDescription ? retentionPolicyLines(mode.policyDescription) : [RETENTION_POLICY_APPLIED]).map((message, index) => (
+        { name: index === 0 ? 'retention_policy' : 'retention_policy_value', pct: 30 + 10 * index, message, beforeChannel: true })),
       ...(mode.listing && mode.listing.length > 0
         ? [{ name: 'obsolete_listing', pct: 70, message: ['Deleting the following obsolete backups and copies:', ...mode.listing].join('\n') }]
         : []),

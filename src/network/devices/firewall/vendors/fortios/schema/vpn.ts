@@ -1,3 +1,4 @@
+import { tunnelInterface } from './tunnelInterface';
 import { isValidIPv4 } from '../../../../../core/ip';
 import { implementedIkeGroups } from '../../../../../ipsec/IkeKeyExchange';
 import { proposalsOfPhase, type ProposalPhase } from '../../../vpn/IpsecProposals';
@@ -54,6 +55,35 @@ const XAUTH_SERVER_TYPES: readonly string[] = ['pap', 'chap', 'auto'];
 const speaksIkev1 = (view: { effective(name: string): readonly string[] }): boolean =>
   (view.effective('ike-version')[0] ?? '1') === '1';
 
+const PEER_IDENTITY_ATTRIBUTES: readonly FortiAttributeSpec[] = [
+  {
+    ...choice('peertype', 'Accept this peer type.', [
+      { keyword: 'any', description: 'Accept any peer ID.' },
+      { keyword: 'one', description: 'Accept this peer ID.' },
+      { keyword: 'dialup', description: 'Accept peer ID in dialup group.' },
+      { keyword: 'peer', description: 'Accept this peer certificate.' },
+      { keyword: 'peergrp', description: 'Accept this peer certificate group.' },
+    ], 'any'),
+    showDefault: true,
+  },
+  {
+    ...reference('peer', 'Accept this peer certificate.', ['user peer']),
+    availableWhen: (view) => view.effective('peertype')[0] === 'peer',
+  },
+  {
+    ...reference('peergrp', 'Accept this peer certificate group.', ['user peergrp']),
+    availableWhen: (view) => view.effective('peertype')[0] === 'peergrp',
+  },
+  {
+    ...text('peerid', 'Accept this peer identity.'),
+    availableWhen: (view) => view.effective('peertype')[0] === 'one',
+  },
+  {
+    ...reference('usrgrp', 'User group name for dialup peers.', ['user group']),
+    availableWhen: (view) => view.effective('peertype')[0] === 'dialup',
+  },
+];
+
 export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
   path: ['vpn', 'ipsec', 'phase1-interface'],
   kind: 'table',
@@ -85,31 +115,7 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
       ], 'main'),
       availableWhen: speaksIkev1,
     },
-    {
-      ...choice('peertype', 'Accept this peer type.', [
-        { keyword: 'any', description: 'Accept any peer ID.' },
-        { keyword: 'one', description: 'Accept this peer ID.' },
-        { keyword: 'dialup', description: 'Accept peer ID in dialup group.' },
-        { keyword: 'peer', description: 'Accept this peer certificate.' },
-        { keyword: 'peergrp', description: 'Accept this peer certificate group.' },
-      ], 'any'),
-    },
-    {
-      ...reference('peer', 'Accept this peer certificate.', ['user peer']),
-      availableWhen: (view) => view.effective('peertype')[0] === 'peer',
-    },
-    {
-      ...reference('peergrp', 'Accept this peer certificate group.', ['user peergrp']),
-      availableWhen: (view) => view.effective('peertype')[0] === 'peergrp',
-    },
-    {
-      ...text('peerid', 'Accept this peer identity.'),
-      availableWhen: (view) => view.effective('peertype')[0] === 'one',
-    },
-    {
-      ...reference('usrgrp', 'User group name for dialup peers.', ['user group']),
-      availableWhen: (view) => view.effective('peertype')[0] === 'dialup',
-    },
+    ...PEER_IDENTITY_ATTRIBUTES,
     text('localid', 'Identity this gateway announces to the peer.'),
     choice('authmethod', 'Authentication method.', [
       { keyword: 'psk', description: 'Pre-shared key.' },
@@ -216,10 +222,11 @@ export const VPN_PHASE1_INTERFACE: FortiTableSpec = {
     },
     text('comments', 'Comment.'),
   ],
+  derivedEntries: tunnelInterface,
   onCommit(object, context) {
     if (object.effective('authmethod')[0] === 'signature'
       && (object.effective('certificate')[0] ?? '') === '') {
-      return 'a signature phase 1 needs `set certificate <local-certificate>`.';
+      return 'Attribute \'certificate\' MUST be set.';
     }
     const poolFault = poolProblem(object);
     if (poolFault) return poolFault;
@@ -372,6 +379,7 @@ export const VPN_PHASE1_POLICY: FortiTableSpec = {
       valueRefusal: (value, env) =>
         passwordPolicyRefusal(value, env, 'ipsec-preshared-key'),
     },
+    ...PEER_IDENTITY_ATTRIBUTES,
     proposalAttribute('Phase1 proposal.', 'phase1'),
     dhGroupAttribute(),
   ],
@@ -379,7 +387,7 @@ export const VPN_PHASE1_POLICY: FortiTableSpec = {
     if ((object.effective('interface')[0] ?? '') === '' && object.effective('type')[0] !== 'dynamic') return "node_check_object fail! for interface\nAttribute 'interface' MUST be set.\n@end -651";
     if (object.effective('authmethod')[0] === 'signature'
       && (object.effective('certificate')[0] ?? '') === '') {
-      return 'a signature phase 1 needs `set certificate <local-certificate>`.';
+      return 'Attribute \'certificate\' MUST be set.';
     }
     const poolFault = poolProblem(object);
     if (poolFault) return poolFault;
@@ -425,6 +433,7 @@ function numbers(object: FortiObjectView, attribute: string): number[] {
 
 export const VPN_CERTIFICATE_LOCAL: FortiTableSpec = {
   path: ['vpn', 'certificate', 'local'],
+  getTrailer: object => ((object.effective('certificate')[0] ?? '') === '' ? '\nError' : null),
   creationDefaults: { range: ['global'] },
   kind: 'table',
   keyType: 'name',
@@ -435,9 +444,11 @@ export const VPN_CERTIFICATE_LOCAL: FortiTableSpec = {
   help: 'Local keys and certificates.',
   attributes: [
     { ...word('name', 'Name of the certificate.'), readOnly: true },
-    { ...text('certificate', 'PEM-encoded certificate.'), quoted: true },
-    { ...text('private-key', 'PEM-encoded private key.'), quoted: true },
+    { ...text('password', 'Password as a PEM file.'), secret: true, showDefault: true },
     text('comments', 'Optional comments.'),
+    { ...text('private-key', 'PEM-encoded private key.'), quoted: true },
+    { ...text('certificate', 'PEM-encoded certificate.'), quoted: true, absentFromGetWhenEmpty: true },
+    { ...text('state', 'Certificate Signing Request State.'), hidden: true },
     choice('range', 'Scope this certificate is visible in.', [
       { keyword: 'global', description: 'Visible to every VDOM.' },
       { keyword: 'vdom', description: 'Visible to this VDOM only.' },
@@ -551,6 +562,12 @@ export const VPN_CERTIFICATE_OCSP_SERVER: FortiTableSpec = {
   },
 };
 
+const RESIGNING_KEYS: readonly (readonly [string, string])[] = [
+  ['rsa1024', '1024 bit RSA'], ['rsa2048', '2048 bit RSA'], ['dsa1024', '1024 bit DSA'], ['dsa2048', '2048 bit DSA'],
+  ['ecdsa256', '256 bit ECDSA'], ['ecdsa384', '384 bit ECDSA'], ['ecdsa521', '521 bit ECDSA'],
+  ['ed25519', '253 bit EdDSA'], ['ed448', '456 bit EdDSA'],
+];
+
 export const VPN_CERTIFICATE_SETTING: FortiTableSpec = {
   path: ['vpn', 'certificate', 'setting'],
   kind: 'object',
@@ -579,6 +596,11 @@ export const VPN_CERTIFICATE_SETTING: FortiTableSpec = {
     enable('cn-allow-multi', 'When searching for a matching certificate, allow multiple CN fields in certificate subject name (default = enable).', true),
     enable('cmp-save-extra-certs', 'Enable/disable saving extra certificates in CMP mode (default = disable).'),
     enable('cmp-key-usage-checking', 'Enable/disable server certificate key usage checking in CMP mode (default = enable).', true),
+    ...RESIGNING_KEYS.map(([suffix, key]) => ({
+      ...reference(`certname-${suffix}`, `${key} key certificate for re-signing server certificates for SSL inspection.`,
+        ['vpn certificate local'], `Fortinet_SSL_${suffix.toUpperCase()}`),
+      datasourceReference: true,
+    })),
     count('cert-expire-warning', 'Number of days before a certificate expires to send a warning. Set to 0 to disable sending of the warning (0 - 100, default = 14).', 0, 100, 14),
   ],
   onCommit(object, context) {
@@ -738,6 +760,13 @@ function dtlsDisabledInLenc(value: string): FortiRejection | null {
     : null;
 }
 
+const redirectSharesAdminPort = (values: readonly string[], object: FortiObjectView): string | null => (values[0] === 'enable'
+  && (object.setting('system global', 'admin-port')[0] ?? '80') === '80'
+  ? ['Warning: SSL-VPN HTTPS redirect is using the same port number as administrative HTTP GUI access.',
+    'If both are set to 80 and you have enabled port-precedence in the SSL-VPN settings,',
+    'you may have issues connecting to the administrative HTTP GUI access. To resolve',
+    'this, you may change the administrative HTTP GUI port or the SSL-VPN HTTPS redirect.'].join('\n') : null);
+
 export const VPN_SSL_SETTINGS: FortiTableSpec = {
   path: ['vpn', 'ssl', 'settings'],
   kind: 'object',
@@ -752,12 +781,12 @@ export const VPN_SSL_SETTINGS: FortiTableSpec = {
       parts: [{ name: 'ciphersuite', type: 'ENUM', description: 'TLS 1.3 ciphersuite.', values: ['TLS-AES-128-GCM-SHA256', 'TLS-AES-256-GCM-SHA384', 'TLS-CHACHA20-POLY1305-SHA256', 'TLS-AES-128-CCM-SHA256', 'TLS-AES-128-CCM-8-SHA256'].map(keyword => ({ keyword, description: keyword })) }],
       defaultValue: ['TLS-AES-128-GCM-SHA256', 'TLS-AES-256-GCM-SHA384', 'TLS-CHACHA20-POLY1305-SHA256'] },
     enable('ssl-insert-empty-fragment', 'Enable/disable insertion of empty fragment.', true),
-    enable('https-redirect', 'Enable/disable redirect of port 80 to SSL-VPN port.'),
+    { ...enable('https-redirect', 'Enable/disable redirect of port 80 to SSL-VPN port.'), noticeOnSet: redirectSharesAdminPort },
     enable('x-content-type-options', 'Add HTTP X-Content-Type-Options header.', true),
     enable('ssl-client-renegotiation', 'Enable/disable to allow client renegotiation by the server if the tunnel goes down.'),
     enable('force-two-factor-auth', 'Enable/disable only PKI users with two-factor authentication for SSL-VPNs.'),
     { ...reference('servercert', 'Certificate the portal presents.',
-      ['vpn certificate local']), showDefault: true, certificateReference: true },
+      ['vpn certificate local'], ''), showDefault: true, certificateReference: true, acceptsEmptyValue: true },
     count('idle-timeout', 'Seconds an idle connection is kept, 0 for no limit.',
       0, 259200, 300),
     count('auth-timeout', 'SSL-VPN authentication timeout (1 - 259200 sec (3 days), 0 for no timeout).', 0, 259200, 28800),

@@ -233,8 +233,8 @@ const HUAWEI_SWITCH = (host: string): string[] => [
 ];
 
 const LINUX_HOST = (ip: string, gw: string): string[] => [
-  `ifconfig eth0 ${ip} netmask 255.255.255.0`,
-  `route add default gw ${gw}`,
+  `sudo ifconfig eth0 ${ip} netmask 255.255.255.0`,
+  `sudo route add default gw ${gw}`,
 ];
 const WINDOWS_HOST = (ip: string, gw: string): string[] => [
   `netsh interface ip set address "Ethernet 0" static ${ip} 255.255.255.0 ${gw}`,

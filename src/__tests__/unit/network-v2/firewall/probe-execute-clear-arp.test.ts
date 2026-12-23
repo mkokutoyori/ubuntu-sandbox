@@ -51,7 +51,7 @@ async function laboratoire() {
     'set ip 192.168.1.1 255.255.255.0', 'set allowaccess ping', 'next', 'end']) {
     sh.execute(c);
   }
-  for (const c of ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0']) {
+  for (const c of ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0']) {
     await poste.executeCommand(c);
   }
   sh.execute('execute ping 192.168.1.10');

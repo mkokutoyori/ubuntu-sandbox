@@ -31,8 +31,8 @@ async function lab(): Promise<{ firewall: FirewallUnderTest; pc: LinuxPC & Host 
   const pc = new LinuxPC('linux-pc', 'PC', -150, 0) as LinuxPC & Host;
   pc.powerOn();
   new Cable('a').connect(pc.getPort('eth0')!, firewall.getPort('port1')!);
-  await pc.executeCommand('ip link set eth0 up');
-  await pc.executeCommand('ip addr add 192.168.1.10/24 dev eth0');
+  await pc.executeCommand('sudo ip link set eth0 up');
+  await pc.executeCommand('sudo ip addr add 192.168.1.10/24 dev eth0');
   return { firewall, pc };
 }
 

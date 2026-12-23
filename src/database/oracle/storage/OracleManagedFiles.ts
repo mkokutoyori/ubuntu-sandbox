@@ -99,6 +99,14 @@ export function omfDatafileCopyPath(
   return `${root}/${dbUniqueName.toUpperCase()}/${OMF_CATEGORY['datafile-copy']}/o1_mf_${tablespace.toLowerCase()}_${unique}_.dbf`;
 }
 
+export function omfFlashbackLogPath(
+  recoveryFileDest: string,
+  dbUniqueName: string,
+  unique: string = omfUniqueString(),
+): string {
+  return `${recoveryFileDest.replace(/\/+$/, '')}/${dbUniqueName.toUpperCase()}/flashback/o1_mf_${unique}_.flb`;
+}
+
 export function omfChangeTrackingPath(
   createFileDest: string,
   dbUniqueName: string,

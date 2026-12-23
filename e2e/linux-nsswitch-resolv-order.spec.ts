@@ -69,14 +69,14 @@ test.describe('Scénario 2 — nsswitch.conf / resolv.conf (UI réelle)', () => 
     const { pcId, dnsId } = await setupLab(page);
 
     await openTerminal(page, dnsId);
-    await typeCmd(page, 'ip addr add 10.0.1.10/24 dev eth0');
+    await typeCmd(page, 'echo admin | sudo -S ip addr add 10.0.1.10/24 dev eth0');
     await typeCmd(page, "printf 'address=/serveur.domaine.local/10.0.1.88\\n' > /etc/dnsmasq.conf");
     await typeCmd(page, 'dnsmasq');
     await closeTerminal(page);
 
     await openTerminal(page, pcId);
     await becomeRoot(page);
-    await typeCmd(page, 'ip addr add 10.0.1.2/24 dev eth0');
+    await typeCmd(page, 'echo admin | sudo -S ip addr add 10.0.1.2/24 dev eth0');
     await typeCmd(page, "printf 'nameserver 10.0.1.10\\n' > /etc/resolv.conf");
     await typeCmd(page, "printf '10.0.1.99 serveur.domaine.local\\n' | sudo tee -a /etc/hosts > /dev/null");
 
@@ -91,14 +91,14 @@ test.describe('Scénario 2 — nsswitch.conf / resolv.conf (UI réelle)', () => 
     const { pcId, dnsId } = await setupLab(page);
 
     await openTerminal(page, dnsId);
-    await typeCmd(page, 'ip addr add 10.0.1.10/24 dev eth0');
+    await typeCmd(page, 'echo admin | sudo -S ip addr add 10.0.1.10/24 dev eth0');
     await typeCmd(page, "printf 'address=/serveur.domaine.local/10.0.1.88\\n' > /etc/dnsmasq.conf");
     await typeCmd(page, 'dnsmasq');
     await closeTerminal(page);
 
     await openTerminal(page, pcId);
     await becomeRoot(page);
-    await typeCmd(page, 'ip addr add 10.0.1.2/24 dev eth0');
+    await typeCmd(page, 'echo admin | sudo -S ip addr add 10.0.1.2/24 dev eth0');
     await typeCmd(page, "printf 'nameserver 10.0.1.10\\n' > /etc/resolv.conf");
     await typeCmd(page, "printf '10.0.1.99 serveur.domaine.local\\n' | sudo tee -a /etc/hosts > /dev/null");
 

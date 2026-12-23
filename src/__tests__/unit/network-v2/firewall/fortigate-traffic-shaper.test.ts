@@ -41,10 +41,10 @@ async function lab(shaper: string[], policy: string[]) {
   const srv = new LinuxServer('linux-server', 'SRV', 200, 0);
   new Cable('lan').connect(pc.getPort('eth0')!, fgt.getPort('port2')!);
   new Cable('dmz').connect(fgt.getPort('port3')!, srv.getPort('eth0')!);
-  await run(pc, ['ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1']);
-  await run(srv, ['ip addr add 192.168.20.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.20.1']);
+  await run(pc, ['sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1']);
+  await run(srv, ['sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.20.1']);
   const typed = await run(fgt, [
     'config system interface', 'edit port2', 'set mode static',
     'set ip 192.168.10.1 255.255.255.0', 'next',
@@ -92,7 +92,7 @@ describe('traffic shaper', () => {
   });
 
   it('witness: priority is refused with the reason, not stored', async () => {
-    const l = await lab(['set priority high'], []);
+    const l = await lab(['set priority low'], []);
     expect(l.typed).toMatch(/queue/i);
   });
 });

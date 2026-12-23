@@ -17,6 +17,7 @@
  */
 
 
+import type { StartupOutcome } from '../security/audit/InstanceLifecycleAudit';
 import { getSqlPlusColumnWidthMode } from './SqlPlusColumnWidthMode';
 import { PARAMETER_NAME_LENGTH, PARAMETER_TYPE_NAME_LENGTH, PARAMETER_TYPE_NAMES, PARAMETER_VALUE_LENGTH, paramType, effectiveParameterValues, parameterBytes, parameterDisplay } from '../views/_params';
 import { hostBannerTime, hostNowDate, hostNowMs, withHostClock, type OracleHostClock } from '../time/OracleHostClock';
@@ -614,6 +615,8 @@ export class SQLPlusSession {
 
   private recover(statement: string): string[] {
     const parsed = /^RECOVER\s+(?:AUTOMATIC\s+)?(?:FROM\s+'[^']*'\s+)?(DATABASE|TABLESPACE\s+\S+|DATAFILE\s+\d+)(?:\s+UNTIL\s+(CANCEL|TIME\s+'[^']+'|CHANGE\s+\d+))?(?:\s+USING\s+BACKUP\s+CONTROLFILE)?\s*;?\s*$/i.exec(statement);
+    const unknownBound = /\sUNTIL\s+(?!(?:CANCEL|TIME|CHANGE)\b)([^\s;]+)/i.exec(statement)?.[1];
+    if (unknownBound !== undefined) return [oracleError(ORACLE_ERRORS.ORA_00277, unknownBound.toUpperCase())];
     if (parsed === null) return ['ORA-00905: missing keyword'];
     if (this.recoveryRunner === null) return ['ORA-01034: ORACLE not available'];
     const until = parsed[2] === undefined ? '' : ` UNTIL ${parsed[2].replace(/^CHANGE\b/i, 'SCN')}`;
@@ -1052,6 +1055,7 @@ export class SQLPlusSession {
         });
         // Phase 7: bind sessionId for oracle.session.*/transaction.*/dml.*/ddl.* events.
         this.executor.setSessionId(String(this.sid));
+        this.executor.recordSqlPlusLogonCalls();
       }
       // Phase 7: emit oracle.session.connected on the same bus as the instance.
       this.db.instance.getBus().publish({
@@ -1149,16 +1153,42 @@ export class SQLPlusSession {
     if (this.transport === 'tcp' && this.connectService !== null) this.db.bindSessionToService(this.sid, this.connectService);
   }
 
+  private changeInstanceState(command: string): SQLPlusResult {
+    const before = this.db.instance.startupTime;
+    const result = this.executeSql(command);
+    if (this.netSession !== null || !this.connected || this.connectionPrivilege === null) return result;
+    if (this.db.instance.state === 'SHUTDOWN') {
+      if (before !== null) this.db.attachToIdleInstance(this.sid);
+      return result;
+    }
+    if (this.db.instance.startupTime === before) return result;
+    const failure = result.output.find(line => /^ORA-\d{5}:/.test(line));
+    const outcome: StartupOutcome = {
+      requested: /\bNOMOUNT\b/i.test(command) ? 'NOMOUNT' : /\bMOUNT\b/i.test(command) ? 'MOUNT' : undefined,
+      reached: this.db.instance.state, returncode: failure === undefined ? 0 : oracleErrorCode(failure),
+    };
+    this.db.attachToIdleInstance(this.sid);
+    this.db.abandonIdleSession(this.sid, outcome);
+    this.reconnect(true);
+    this.executor?.setSessionId(String(this.sid));
+    this.db.auditSessionAfterStartup(this.sid, outcome);
+    return result;
+  }
+
   private failoverReconnect(newDb: OracleDatabase): void {
     this.db = newDb;
+    this.reconnect(false);
+  }
+
+  private reconnect(followsStartup: boolean): void {
     try {
       const privilege = this.connectionPrivilege;
       const result = privilege === 'SYSDBA'
         ? this.db.connectAsSysdba(this.osCtx, {
-            username: this.currentUser || 'SYS', password: this.lastPassword, transport: this.transport,
+            username: this.currentUser || 'SYS', password: this.lastPassword, transport: this.transport, followsStartup,
           })
         : privilege !== null
-          ? this.db.connectAsRole(privilege, this.osCtx, { username: privilege, password: this.lastPassword, transport: this.transport })
+          ? this.db.connectAsRole(privilege, this.osCtx, { username: privilege, password: this.lastPassword, transport: this.transport, followsStartup })
           : this.db.connect(this.currentUser, this.lastPassword, this.osCtx, this.transport);
       this.executor = result.executor;
       this.sid = result.sid;
@@ -1343,7 +1373,7 @@ export class SQLPlusSession {
     }
 
     if (upper.startsWith('STARTUP') || upper.startsWith('SHUTDOWN')) {
-      const result = this.executeSql(trimmed);
+      const result = this.changeInstanceState(trimmed);
       this.learnVersionBannerOnceStarted();
       return result;
     }

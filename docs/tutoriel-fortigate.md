@@ -5503,13 +5503,13 @@ config file-filter profile
         set log enable
         config rules
             edit "Bloquer-Executables"
-                set protocol http-get http-post ftp
+                set protocol http ftp
                 set action block
                 set direction any
                 set file-type "exe" "bat" "msi" "scr" "vbs" "js"
             next
             edit "Bloquer-Archives-Chiffrees"
-                set protocol http-get
+                set protocol http
                 set action block
                 set file-type "7z" "rar"
             next
@@ -5625,7 +5625,7 @@ FGT-01 (FF-Lab) # set feature-set flow
 FGT-01 (FF-Lab) # set log enable
 FGT-01 (FF-Lab) # config rules
 FGT-01 (rules) # edit "Bloquer-Executables"
-FGT-01 (Bloquer-Executables) # set protocol http-get http-post
+FGT-01 (Bloquer-Executables) # set protocol http
 FGT-01 (Bloquer-Executables) # set action block
 FGT-01 (Bloquer-Executables) # set direction any
 FGT-01 (Bloquer-Executables) # set file-type "exe" "bat" "msi"

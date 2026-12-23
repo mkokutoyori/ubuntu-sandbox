@@ -176,6 +176,16 @@ export const REPORT_LAYOUT: FortiTableSpec = {
       multiChoice("options", "Report page options.", [["header-on-first-page", "Show header on first page."],["footer-on-first-page", "Show footer on first page."]], []),
     ],
     children: [{
+    path: ["header"],
+    kind: 'object',
+    scope: 'vdom',
+    accessGroup: 'loggrp',
+    renderOrder: 471.013,
+    help: "header",
+    attributes: [
+      { ...text("style", "Report header style."), quoted: true },
+    ],
+  }, {
     path: ["footer"],
     kind: 'object',
     scope: 'vdom',
@@ -184,16 +194,6 @@ export const REPORT_LAYOUT: FortiTableSpec = {
     help: "footer",
     attributes: [
       { ...text("style", "Report footer style."), quoted: true },
-    ],
-  }, {
-    path: ["header"],
-    kind: 'object',
-    scope: 'vdom',
-    accessGroup: 'loggrp',
-    renderOrder: 471.014,
-    help: "header",
-    attributes: [
-      { ...text("style", "Report header style."), quoted: true },
     ],
   }],
   }],
@@ -584,10 +584,10 @@ export const EMAILFILTER_PROFILE: FortiTableSpec = {
     enable("spam-filtering", "Enable/disable spam filtering."),
     multiChoice("options", "Options.", [["bannedword", "Content block."],["spambal", "Block/allow list."],["spamhdrcheck", "Email mime header check."]], []),
     count("spam-bword-threshold", "Spam banned word threshold.", 0, 2147483647, 10),
-    { ...refList("spam-bword-table", "Anti-spam banned word table ID.", ["emailfilter bword"]), datasourceReference: true },
-    { ...refList("spam-bal-table", "Anti-spam block/allow list table ID.", ["emailfilter block-allow-list"]), datasourceReference: true },
-    { ...refList("spam-mheader-table", "Anti-spam MIME header table ID.", ["emailfilter mheader"]), datasourceReference: true },
-    { ...refList("spam-iptrust-table", "Anti-spam IP trust table ID.", ["emailfilter iptrust"]), datasourceReference: true },
+    { ...refList("spam-bword-table", "Anti-spam banned word table ID.", ["emailfilter bword"]), datasourceReference: true, getEmpty: '0' },
+    { ...refList("spam-bal-table", "Anti-spam block/allow list table ID.", ["emailfilter block-allow-list"]), datasourceReference: true, getEmpty: '0' },
+    { ...refList("spam-mheader-table", "Anti-spam MIME header table ID.", ["emailfilter mheader"]), datasourceReference: true, getEmpty: '0' },
+    { ...refList("spam-iptrust-table", "Anti-spam IP trust table ID.", ["emailfilter iptrust"]), datasourceReference: true, getEmpty: '0' },
   ],
   children: [{
     path: ["imap"],

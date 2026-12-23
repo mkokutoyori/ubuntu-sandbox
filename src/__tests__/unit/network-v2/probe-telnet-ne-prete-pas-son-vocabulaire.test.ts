@@ -132,7 +132,7 @@ async function lab() {
     'set ip 192.168.1.1 255.255.255.0', 'set allowaccess ping telnet', 'next', 'end');
   run(sh, 'config system admin', 'edit "admin"',
     'set password "Secret123"', 'set accprofile "super_admin"', 'next', 'end');
-  await runOn(linux, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0']);
+  await runOn(linux, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0']);
   await runOn(cisco, ['enable', 'configure terminal',
     'interface GigabitEthernet0/0', 'ip address 192.168.1.30 255.255.255.0',
     'no shutdown', 'exit', 'end']);

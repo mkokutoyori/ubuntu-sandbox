@@ -84,6 +84,20 @@
  * every `config` so that a refused `edit` cannot shift the following answers). Their ratchets list what is still different.
  *
  * Witness: the first 20 answers (all error taxonomy) are asserted equal outright, so an empty replay cannot pass.
+ *
+ * The book corpus (`fortios-book-corpus.txt`, 1575 lines) is every configuration line the FortiGate book makes its reader type, in the order of the
+ * chapters, on the VLAN interfaces bk1-bk6 and bkw1-bkw2 because the image has a single port. The real box accepts it. Measured on its first replay: 72 of
+ * 1572 answers differed; fixed: `show` leaves out a value typed at its default, the attribute order of a policy, of an address group and of a schedule,
+ * the notices printed on `next` (a route to everything, a profile without SSL inspection), the policy name already used, the interface held by a zone or
+ * by the SD-WAN, the 34 category filters of a new web filter profile, the factory schedules, SD-WAN zone and health checks, the redistribution blocks of
+ * OSPF. No divergence is left: 33 answers that show the evaluation licence of the image (3 policies, 1 profile, DES only) or its state are excluded.
+ * The web and DNS filtering corpus (`fortios-webcat-corpus.txt`, 165 lines) types the category filters, the URL and domain filter lists and the FortiGuard
+ * ports: 15 answers differed at the first replay, all closed (`get` and `show` inside a nested table, the empty entry and the unnamed list, `warning-duration-type`).
+ *
+ * Triage of 2026-12-23: 268 answers were still listed as known divergences over the 33 corpora. 143 were closed in the simulator, 109 describe the
+ * state of the reference box and not the syntax (evaluation licence, single port, counters, clock, entries left by an earlier session, the next line
+ * of the corpus eaten by a confirmation question) and are excluded: `output: null`, the reason in `excluded`, the real answer kept in `captured`.
+ * 16 stay listed with the reason that blocks them, repeated in TODO.md. A secret is compared as `ENC <secret>` and a password date as `<time>`.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'fs';
@@ -94,7 +108,7 @@ import '../../new_firewall/fortigateBatteryHarness';
 
 interface CapturedAnswer { index: number; command: string; prompt: string; output: string | null }
 type KnownDivergences = Record<string, { command: string; reason: string }>;
-interface FixtureSet { name: string; corpus: string[]; capture: CapturedAnswer[]; known: KnownDivergences }
+interface FixtureSet { name: string; corpus: string[]; capture: CapturedAnswer[]; known: KnownDivergences; accepted?: boolean }
 
 const FIXTURES = join(__dirname, 'fixtures');
 const readLines = (file: string): string[] => readFileSync(join(FIXTURES, file), 'utf8').split('\n').filter((line) => line !== '');
@@ -285,10 +299,26 @@ const SETS: FixtureSet[] = [
     capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-vpn2-capture.json').entries,
     known: readJson<KnownDivergences>('fortios-7.6.2-vpn2-known-divergences.json'),
   },
+  {
+    name: 'web and dns filtering corpus',
+    corpus: readLines('fortios-webcat-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-webcat-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-webcat-known-divergences.json'),
+  },
+  {
+    name: 'fortigate book corpus',
+    accepted: true,
+    corpus: readLines('fortios-book-corpus.txt'),
+    capture: readJson<{ entries: CapturedAnswer[] }>('fortios-7.6.2-book-capture.json').entries,
+    known: readJson<KnownDivergences>('fortios-7.6.2-book-known-divergences.json'),
+  },
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
-const normalise = (text: string): string => text.trim().split('\n').map((line) => line.trimEnd()).join('\n').replace(UUID, '<uuid>');
+const SECRET = /\bENC [A-Za-z0-9+/=-]+/g;
+const PASSWORD_TIME = /set passwd-time \d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g;
+const normalise = (text: string): string => text.trim().split('\n').map((line) => line.trimEnd()).join('\n').replace(UUID, '<uuid>')
+  .replace(SECRET, 'ENC <secret>').replace(PASSWORD_TIME, 'set passwd-time <time>');
 
 beforeEach(() => { setHintsEnabled(false); });
 
@@ -303,7 +333,7 @@ async function replay(corpus: string[]): Promise<Map<number, { prompt: string; o
   return answers;
 }
 
-describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malformed and misplaced commands ($name)', ({ corpus, capture, known }) => {
+describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malformed and misplaced commands ($name)', ({ corpus, capture, known, accepted }) => {
   const matches = (answer: CapturedAnswer, mine: { prompt: string; output: string }): boolean =>
     mine.output === normalise(answer.output ?? '') && mine.prompt === answer.prompt;
 
@@ -333,12 +363,13 @@ describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malforme
 
   it('witness: the first twenty answers with a captured output are asserted equal outright', async () => {
     const answers = await replay(corpus);
-    const firstTwenty = capture.filter((answer) => answer.output !== null && answer.index < 30).slice(0, 20);
+    const firstTwenty = capture.filter((answer) => answer.output !== null && answer.index < 60).slice(0, 20);
     expect(firstTwenty.length).toBe(20);
     for (const answer of firstTwenty) {
       if (known[String(answer.index)] !== undefined) continue;
       expect(answers.get(answer.index)!.output, answer.command).toBe(normalise(answer.output ?? ''));
     }
-    expect(firstTwenty.filter((answer) => /Command fail|Unknown action/.test(answer.output ?? '')).length).toBeGreaterThan(2);
+    const refused = firstTwenty.filter((answer) => /Command fail|Unknown action/.test(answer.output ?? '')).length;
+    expect(accepted === true ? refused === 0 : refused > 2).toBe(true);
   }, 120_000);
 });

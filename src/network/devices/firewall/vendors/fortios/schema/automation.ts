@@ -195,6 +195,7 @@ function actionOf(object: FortiObjectView): AutomationAction {
 
 export const SYSTEM_AUTOMATION_ACTION: FortiTableSpec = {
   path: ['system', 'automation-action'],
+  getListColumns: ['action-type'],
   kind: 'table',
   keyType: 'name',
   ordered: false,

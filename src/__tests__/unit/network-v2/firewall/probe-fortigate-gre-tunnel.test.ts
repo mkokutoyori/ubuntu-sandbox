@@ -45,8 +45,8 @@ async function lab(keys: Keys = { outA: 0, inA: 0, outB: 0, inB: 0 }) {
   ];
   const typed = (await bench.shell(a, ...side('203.0.113.1', '203.0.113.2', '10.1.0', '10.2.0', '172.30.0.1', '172.30.0.2', keys.outA, keys.inA)))
     + (await bench.shell(b, ...side('203.0.113.2', '203.0.113.1', '10.2.0', '10.1.0', '172.30.0.2', '172.30.0.1', keys.outB, keys.inB)));
-  await bench.shell(pcA, 'ip addr add 10.1.0.50/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.1.0.1');
-  await bench.shell(pcB, 'ip addr add 10.2.0.50/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.2.0.1');
+  await bench.shell(pcA, 'sudo ip addr add 10.1.0.50/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.1.0.1');
+  await bench.shell(pcB, 'sudo ip addr add 10.2.0.50/24 dev eth0', 'sudo ip link set eth0 up', 'sudo ip route add default via 10.2.0.1');
   return { a, b, pcA, pcB, typed };
 }
 

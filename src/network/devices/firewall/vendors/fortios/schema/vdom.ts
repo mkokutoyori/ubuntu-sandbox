@@ -1,3 +1,4 @@
+import { attachedInterface } from './tunnelInterface';
 import {
   choice, count, enable, reference, refList, text, word,
   type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
@@ -113,6 +114,7 @@ export const SYSTEM_VDOM_LINK: FortiTableSpec = {
       { keyword: 'ethernet', description: 'Ethernet VDOM link.' },
     ], 'ppp'),
   ],
+  derivedEntries: object => ['0', '1'].map(end => attachedInterface(`${object.key}${end}`, 'vdom-link')),
   onCommit(object, context) {
     context.device.applyVdomLink(object.key);
   },
@@ -133,8 +135,8 @@ export const SYSTEM_SWITCH_INTERFACE: FortiTableSpec = {
   attributes: [
     { ...word('name', 'Interface name.'), readOnly: true },
     word('vdom', 'VDOM that the software switch belongs to.', 'root'),
-    refList('member', 'Names of the interfaces that belong to the software switch.',
-      ['system interface']),
+    { ...refList('member', 'Names of the interfaces that belong to the software switch.',
+      ['system interface']), datasourceReference: true },
     choice('type', 'Type of switch based on functionality.', [
       { keyword: 'switch', description: 'Switch for normal switch functionality.' },
       { keyword: 'hub', description: 'Hub to duplicate packets to all member ports.' },
@@ -173,6 +175,7 @@ export const SYSTEM_SWITCH_INTERFACE: FortiTableSpec = {
       ],
     },
   ],
+  derivedEntries: object => [attachedInterface(object.key, 'switch')],
   onCommit(object, context) {
     return context.device.applySwitchInterface(object.key, {
       members: [...object.effective('member')],

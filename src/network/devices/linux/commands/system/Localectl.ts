@@ -84,7 +84,7 @@ function setKeymap(ctx: LinuxCommandContext, args: string[]): string {
   const wanted = args[0];
   if (!wanted) return 'Too few arguments.';
   if (!KEYMAPS.includes(wanted)) {
-    return methodCallFailure(`Keymap ${wanted} is not installed.`);
+    return `Failed to set keymap: Keymap ${wanted} is not installed.`;
   }
   ctx.executor.identity.setKeymap(wanted);
   ctx.executor.projectIdentity();
@@ -98,15 +98,26 @@ export const localectlCommand: LinuxCommand = {
   binaryPath: '/usr/bin/localectl',
   usage: 'localectl [status|set-locale LOCALE...|list-locales|set-keymap MAP|list-keymaps]',
   help: 'Query or change system locale and keyboard settings.',
-  run(ctx: LinuxCommandContext, argv: string[]): string {
-    const verb = (argv[0] ?? 'status').toLowerCase();
-    switch (verb) {
-      case 'status': return ctx.executor.identity.toLocalectl();
-      case 'set-locale': return setLocale(ctx, argv.slice(1));
-      case 'list-locales': return INSTALLED_LOCALES.filter((l) => l.includes('.')).join('\n');
-      case 'set-keymap': return setKeymap(ctx, argv.slice(1));
-      case 'list-keymaps': return KEYMAPS.join('\n');
-      default: return `Unknown command verb ${verb}.`;
-    }
-  },
+  run: (ctx, argv) => reply(ctx, argv).output,
+  runWithStatus: async (ctx, argv) => reply(ctx, argv),
+  runWithStatusSync: (ctx, argv) => reply(ctx, argv),
 };
+
+const FAILED = /^(Failed to |Too few arguments\.$|Unknown command verb )/;
+
+function reply(ctx: LinuxCommandContext, argv: string[]): { output: string; exitCode: number } {
+  const output = ctx.executor.polkitRefusal('localectl', argv) ?? answerTo(ctx, argv);
+  return { output, exitCode: FAILED.test(output) ? 1 : 0 };
+}
+
+function answerTo(ctx: LinuxCommandContext, argv: string[]): string {
+  const verb = (argv[0] ?? 'status').toLowerCase();
+  switch (verb) {
+    case 'status': return ctx.executor.identity.toLocalectl();
+    case 'set-locale': return setLocale(ctx, argv.slice(1));
+    case 'list-locales': return INSTALLED_LOCALES.filter((l) => l.includes('.')).join('\n');
+    case 'set-keymap': return setKeymap(ctx, argv.slice(1));
+    case 'list-keymaps': return KEYMAPS.join('\n');
+    default: return `Unknown command verb ${verb}.`;
+  }
+}

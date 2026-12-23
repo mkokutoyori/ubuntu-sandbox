@@ -106,13 +106,13 @@ SQL> SELECT file#, fuzzy, checkpoint_change#
 
      FILE# FUZ CHECKPOINT_CHANGE#
 ---------- --- ------------------
-         1 YES            1000876
-         2 YES            1000876
-         3 YES            1000876
-         4 YES            1000876
-         5 YES            1000876
-         6 NO             1000748
-         7 YES            1000876
+         1 YES            1000908
+         2 YES            1000908
+         3 YES            1000908
+         4 YES            1000908
+         5 YES            1000908
+         6 NO             1000778
+         7 YES            1000908
 
 7 rows selected.
 
@@ -122,13 +122,13 @@ SQL> SELECT file#, checkpoint_change#, last_change#
 
      FILE# CHECKPOINT_CHANGE# LAST_CHANGE#
 ---------- ------------------ ------------
-         1            1000876
-         2            1000876
-         3            1000876
-         4            1000876
-         5            1000876
-         6            1000748      1000748
-         7            1000876
+         1            1000908
+         2            1000908
+         3            1000908
+         4            1000908
+         5            1000908
+         6            1000778      1000778
+         7            1000908
 
 7 rows selected.
 ```
@@ -186,9 +186,9 @@ Recovery of Online Redo Log: Thread 1 Group 3 Seq 33 Reading mem 0
   Mem# 0: /u01/app/oracle/oradata/ORCL/redo03.log
 Completed redo application of 0.00MB
 Completed crash recovery at
- Thread 1: RBA 33.3.16, nab 3, scn 0x00000000000f45ac
+ Thread 1: RBA 33.3.16, nab 3, scn 0x00000000000f45cc
  1 data blocks read, 1 data blocks written, 1 redo k-bytes read
-Completed checkpoint up to RBA, SCN: 1000880
+Completed checkpoint up to RBA, SCN: 1000912
 oracle@srv-ora:/u01/app/oracle/diag/rdbms/orcl/ORCL/trace$ cd
 ```
 
@@ -283,13 +283,13 @@ SQL> SELECT file#, recover, checkpoint_change#
 
      FILE# REC CHECKPOINT_CHANGE#
 ---------- --- ------------------
-         1 NO             1000887
-         2 NO             1000887
-         3 NO             1000887
-         4 NO             1000887
-         5 YES            1000872
-         6 NO             1000748
-         7 NO             1000887
+         1 NO             1000919
+         2 NO             1000919
+         3 NO             1000919
+         4 NO             1000919
+         5 YES            1000904
+         6 NO             1000778
+         7 NO             1000919
 
 7 rows selected.
 ```
@@ -303,7 +303,7 @@ SQL> SELECT file#, online_status, change#, time FROM v$recover_file;
 
      FILE# ONLINE_    CHANGE# TIME
 ---------- ------- ---------- ---------
-         5 ONLINE     1000872 18-JAN-27
+         5 ONLINE     1000904 18-JAN-27
 ```
 
 Et **`V$RECOVERY_LOG`** répond à la question suivante : quels journaux archivés faudra-t-il ?
@@ -328,9 +328,9 @@ SQL> SELECT group#, sequence#, status, first_change#
 
     GROUP#  SEQUENCE# STATUS           FIRST_CHANGE#
 ---------- ---------- ---------------- -------------
-         2         35 INACTIVE               1000884
-         3         36 INACTIVE               1000885
-         1         37 CURRENT                1000886
+         2         35 INACTIVE               1000916
+         3         36 INACTIVE               1000917
+         1         37 CURRENT                1000918
 ```
 
 Les journaux 35, 36 et 37 sont encore dans les groupes en ligne, sur le disque, prêts à être relus. Oracle n'a donc besoin des archives que pour ce qui n'est **plus** en ligne.
@@ -494,7 +494,7 @@ SQL> SELECT file#, online_status, change# FROM v$recover_file;
 
      FILE# ONLINE_    CHANGE#
 ---------- ------- ----------
-         4 OFFLINE    1000889
+         4 OFFLINE    1000921
 ```
 
 Le statut du fichier est `RECOVER` : il est sorti du jeu sans qu'on lui laisse le temps de se mettre à jour, et il faudra le récupérer avant de le rappeler. `V$RECOVER_FILE` dit la même chose, avec le SCN d'où repartir.

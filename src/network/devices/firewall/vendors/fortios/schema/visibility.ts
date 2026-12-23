@@ -30,8 +30,6 @@ const GATES: readonly Gate[] = [
   { path: 'system settings', names: ['inspection-mode'], when: absentOnThisBuild },
   { path: 'system vxlan', names: ['learn-from-traffic'], when: absentOnThisBuild },
   { path: 'webfilter search-engine', names: ['charset'], when: absentOnThisBuild },
-  { path: 'webfilter profile', names: ['unclassified-action'], when: absentOnThisBuild },
-  { path: 'dnsfilter profile', names: ['unclassified-action'], when: absentOnThisBuild },
   {
     path: 'firewall shaper traffic-shaper',
     names: ['diffservcode'],
@@ -52,7 +50,7 @@ const GATES: readonly Gate[] = [
   },
   ...syslogCollectors.map((collector) => ({
     path: `log ${collector} setting`,
-    names: ['server', 'port', 'mode', 'facility', 'max-log-rate', 'format', 'source-ip'],
+    names: ['server', 'port', 'mode', 'facility', 'max-log-rate', 'format', 'source-ip', 'source-ip-interface', 'priority', 'interface-select-method', 'vrf-select'],
     when: equals('status', 'enable'),
   })),
   {
@@ -90,6 +88,8 @@ const GATES: readonly Gate[] = [
   { path: 'webfilter search-engine', names: ['safesearch-str'], when: oneOf('safesearch', ['translate', 'url']) },
   { path: 'firewall service custom', names: ['icmptype', 'icmpcode'], when: equals('protocol', 'ICMP') },
   { path: 'firewall service custom', names: ['protocol-number'], when: equals('protocol', 'IP') },
+  { path: 'firewall service custom', names: ['tcp-portrange', 'udp-portrange', 'udplite-portrange', 'sctp-portrange'], when: equals('protocol', 'TCP/UDP/UDP-Lite/SCTP') },
+  { path: 'firewall address', names: ['allow-routing'], when: (object) => value(object, 'type') !== 'iprange' },
   {
     path: 'router policy',
     names: ['start-port', 'end-port', 'start-source-port', 'end-source-port'],

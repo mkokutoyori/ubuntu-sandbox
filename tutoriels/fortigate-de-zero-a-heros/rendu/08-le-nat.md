@@ -24,10 +24,10 @@ Nous l'avons déjà utilisé : c'est le `set nat enable` de notre première poli
 Vous avez vu la ligne dans la session, au chapitre précédent :
 
 ```text
-hook=post dir=org act=snat 192.168.10.10:34326->198.51.100.10:80(203.0.113.2:34326)
+hook=post dir=org act=snat 192.168.10.10:42192->198.51.100.10:80(203.0.113.2:42192)
 ```
 
-Lisez-la de gauche à droite : à la sortie (`post`), pour le sens aller (`org`), on fait une traduction de source (`snat`) : `192.168.10.10:34326` devient `203.0.113.2:34326`. Chez vous, le port sera un autre, puisque Linux le tire à chaque connexion ; ce qui compte, c'est l'adresse qui change.
+Lisez-la de gauche à droite : à la sortie (`post`), pour le sens aller (`org`), on fait une traduction de source (`snat`) : `192.168.10.10:42192` devient `203.0.113.2:42192`. Chez vous, le port sera un autre, puisque Linux le tire à chaque connexion ; ce qui compte, c'est l'adresse qui change.
 
 ::: info
 Il est possible de choisir une autre adresse de sortie avec un **IP pool** (`config firewall ippool`), un objet qui regroupe une ou plusieurs adresses publiques. C'est utile quand l'entreprise possède un bloc d'adresses et veut, par exemple, faire sortir le service comptable avec une adresse dédiée, que les partenaires peuvent autoriser chez eux.
@@ -60,7 +60,6 @@ config firewall vip
         set mappedip "192.168.20.10"
         set extintf "wan1"
         set portforward enable
-        set protocol tcp
         set extport 80
         set mappedport 80
     next
@@ -125,8 +124,8 @@ statistic(bytes/packets/allow_err): org=394/6/1 reply=589/5/1 tuples=2
 tx speed(Bps/kbps): 0/0 rx speed(Bps/kbps): 0/0
 orgin->sink: org pre->post, reply pre->post dev=10->4/4->10
 gwy=192.168.20.1/203.0.113.1
-hook=pre dir=org act=dnat 198.51.100.10:33562->203.0.113.2:80(192.168.20.10:80)
-hook=post dir=reply act=dnat 192.168.20.10:80->198.51.100.10:33562(198.51.100.10:33562)
+hook=pre dir=org act=dnat 198.51.100.10:60898->203.0.113.2:80(192.168.20.10:80)
+hook=post dir=reply act=dnat 192.168.20.10:80->198.51.100.10:60898(198.51.100.10:60898)
 misc=0 policy_id=3 auth_info=0 chk_client_info=0 vd=0
 serial=00000005 tos=ff/ff app_list=0 app=0 url_cat=0
 total session 1

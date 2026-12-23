@@ -128,7 +128,7 @@ Tout y est : le pool, l'exclusion, les options. Le routeur est **prêt à servir
 Maintenant la partie marrante. Ouvre le terminal de `PC-1` et lance le client ISC en mode verbeux :
 
 ```bash
-$ dhclient -v eth0
+$ sudo dhclient -v eth0
 ```
 
 L'option `-v` active la sortie verbeuse, qui imprime chaque étape du DORA. Voici ce que le PC voit défiler :
@@ -166,7 +166,7 @@ $ ip addr show eth0
 
 `inet 192.168.1.100/24` : c'est exactement l'IP annoncée par le `DHCPACK`. Le PC est **opérationnel sur le réseau** sans qu'on lui ait jamais dit quoi écrire dans `/etc/network/interfaces`. C'est ça la promesse de DHCP. ✨
 
-Refais la même opération sur `PC-2` (`dhclient -v eth0` dans son terminal). Tu verras le bail `192.168.1.101` lui être attribué — l'IP suivante dans le pool.
+Refais la même opération sur `PC-2` (`sudo dhclient -v eth0` dans son terminal). Tu verras le bail `192.168.1.101` lui être attribué — l'IP suivante dans le pool.
 
 ---
 

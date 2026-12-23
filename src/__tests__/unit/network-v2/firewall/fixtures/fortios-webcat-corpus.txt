@@ -1,0 +1,165 @@
+config system console
+set output standard
+end
+config webfilter profile
+edit "zz-web"
+show
+config ftgd-wf
+config filters
+edit 6
+get
+set action allow
+set action monitor
+set action authenticate
+set action warning
+get
+set category 26
+set category 200
+set category
+next
+edit 50
+get
+next
+edit 51
+set category 26
+next
+delete 1
+edit 1
+set category 20
+set warn-duration abc
+set warn-duration 90
+set warn-duration 1h
+set warn-duration 0m
+set warning-prompt per-domain
+set action warning
+set warning-prompt per-domain
+get
+show
+set action authenticate
+get
+set auth-usr-grp nogroup
+next
+edit 2
+get
+set action block
+get
+unset category
+next
+end
+show
+end
+show
+next
+edit "zz-web"
+set feature-set flow
+set feature-set bogus
+set log-all-url enable
+set log-all-url maybe
+show
+next
+delete "zz-web"
+end
+config webfilter urlfilter
+edit 8
+config entries
+edit 1
+next
+end
+next
+edit 8
+set name "zu"
+config entries
+edit 1
+set url "a.example/x"
+show
+set type wildcard
+set type simple
+set action exempt
+set action allow
+show
+set action zz
+next
+end
+show
+next
+delete 8
+end
+config dnsfilter domain-filter
+edit 8
+config entries
+edit 1
+next
+end
+next
+edit 8
+set name zd
+config entries
+edit 1
+get
+set domain a.example
+set action allow
+set action monitor
+set action exempt
+show
+next
+end
+show
+next
+delete 8
+end
+config dnsfilter profile
+edit "zz-dns"
+show
+config ftgd-dns
+config filters
+edit 1
+get
+set action allow
+set category 61
+set category 10
+set category 200
+set log disable
+set action monitor
+get
+next
+edit 9
+get
+next
+show
+end
+end
+show
+next
+delete "zz-dns"
+end
+config webfilter fortiguard
+get
+set close-ports enable
+show
+set close-ports disable
+set ovrd-auth-port-warning 70000
+end
+show webfilter fortiguard
+get webfilter fortiguard
+config router static
+edit 90
+set gateway 172.16.60.9
+next
+end
+config router access-list
+edit zt
+config rule
+edit 1
+set prefix any
+show
+next
+end
+next
+delete zt
+end
+diagnose sys sdwan bogus
+diagnose sys sdwan
+diagnose sys sdwan service6
+diagnose sys sdwan service
+diagnose sys sdwan health-check status nope
+diagnose sys sdwan health-check nope

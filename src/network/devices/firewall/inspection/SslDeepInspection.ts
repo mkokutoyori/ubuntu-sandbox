@@ -13,7 +13,7 @@ import { certificateMatchesHostname } from '../../../pki/CertificateVerifier';
 import type { LocalCertificate } from '../vpn/CertificateStore';
 import type { UntrustedCertAction } from './UtmProfiles';
 import { decodeHandshakeMessage } from '../../../tls/messages';
-import { categoryOfDomain } from './UtmProfiles';
+import { categoryOfDomain } from './UrlCategories';
 import { TcpInterceptor, type UpstreamLeg } from './TcpInterceptor';
 import type { UtmVerdict } from './ContentInspector';
 import { replacementPageFor, renderReplacementPage } from './ReplacementMessages';

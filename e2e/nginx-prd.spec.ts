@@ -79,7 +79,7 @@ test.describe('nginx dans le vrai terminal', () => {
     await cable(page, serverId, clientId);
 
     await openTerminal(page, serverId);
-    await typeCmd(page, `ip addr add ${SRV}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${SRV}/24 dev eth0`);
 
     // Arrêté : rien dans `ss`, et la connexion est refusée. Avant ce
     // chantier, `ss` montrait `:80` pendant que curl répondait
@@ -87,7 +87,7 @@ test.describe('nginx dans le vrai terminal', () => {
     await typeCmd(page, 'ss -ltn');
     expect(await lastLines(page, 8)).not.toContain(':80');
 
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
     await typeCmd(page, 'systemctl is-active nginx');
     expect(await lastLines(page, 3)).toContain('active');
 
@@ -100,7 +100,7 @@ test.describe('nginx dans le vrai terminal', () => {
 
     // Et depuis une autre machine, à travers le câble.
     await openTerminal(page, clientId);
-    await typeCmd(page, `ip addr add ${CLI}/24 dev eth0`);
+    await typeCmd(page, `echo admin | sudo -S ip addr add ${CLI}/24 dev eth0`);
     await typeCmd(page, `curl -sS http://${SRV}/`);
     expect(await lastLines(page, 12)).toContain('Welcome to nginx!');
   });
@@ -120,7 +120,7 @@ test.describe('nginx dans le vrai terminal', () => {
     expect(verdict).toContain('[emerg]');
     expect(verdict).toContain('test failed');
 
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
     await typeCmd(page, 'systemctl is-active nginx');
     // On lit la SORTIE, pas l'écho de la commande : `systemctl is-active`
     // contient lui-même le mot « active », si bien qu'un `not.toContain`
@@ -136,14 +136,14 @@ test.describe('nginx dans le vrai terminal', () => {
     await waitForStore(page);
     await openTerminal(page, await addDevice(page, 'linux-server', 400, 300));
 
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
     await typeCmd(page, 'curl -sS http://127.0.0.1/');
     expect(await lastLines(page, 12)).toContain('Welcome to nginx!');
 
     await typeCmd(page, 'mkdir -p /srv/site');
     await typeCmd(page, `sh -c 'echo "<h1>ma page</h1>" > /srv/site/index.html'`);
     await typeCmd(page, `sh -c 'printf "server {\\n  listen 80 default_server;\\n  server_name _;\\n  root /srv/site;\\n  index index.html;\\n}\\n" > /etc/nginx/sites-available/default'`);
-    await typeCmd(page, 'systemctl reload nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl reload nginx');
 
     await typeCmd(page, 'curl -sS http://127.0.0.1/');
     const served = await lastLines(page, 8);
@@ -157,7 +157,7 @@ test.describe('nginx dans le vrai terminal', () => {
     await waitForStore(page);
     await openTerminal(page, await addDevice(page, 'linux-server', 400, 300));
 
-    await typeCmd(page, 'systemctl start nginx');
+    await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
     await typeCmd(page, 'curl -sS -o /dev/null http://127.0.0.1/');
     await typeCmd(page, 'curl -sS -o /dev/null http://127.0.0.1/absent.html');
 

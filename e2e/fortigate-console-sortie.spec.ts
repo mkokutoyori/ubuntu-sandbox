@@ -73,8 +73,8 @@ test.describe('FortiGate — la console se quitte et se regle', () => {
       const host = store.getState().deviceInstances.get(pc) as {
         executeCommand(c: string): Promise<string>;
       };
-      void host.executeCommand('ip addr add 192.168.10.10/24 dev eth0');
-      void host.executeCommand('ip link set eth0 up');
+      void host.executeCommand('sudo ip addr add 192.168.10.10/24 dev eth0');
+      void host.executeCommand('sudo ip link set eth0 up');
     }, [id, pcId]);
 
     await openTerminal(page, id);

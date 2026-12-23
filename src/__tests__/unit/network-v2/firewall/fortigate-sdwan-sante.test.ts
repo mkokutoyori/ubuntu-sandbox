@@ -65,14 +65,14 @@ async function laboratoire() {
     ]);
   }
   await taper(lan, [
-    'ip link set eth0 up', 'ip addr add 192.168.10.10/24 dev eth0',
-    'ip route add default via 192.168.10.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.10.10/24 dev eth0',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(cible, [
-    'ip link set eth0 up', `ip addr add ${SONDE_A}/24 dev eth0`,
-    `ip addr add ${SONDE_B}/24 dev eth0`,
-    'ip route add 192.168.100.0/24 via 100.64.0.1',
-    'ip route add 192.168.101.0/24 via 100.64.0.2',
+    'sudo ip link set eth0 up', `sudo ip addr add ${SONDE_A}/24 dev eth0`,
+    `sudo ip addr add ${SONDE_B}/24 dev eth0`,
+    'sudo ip route add 192.168.100.0/24 via 100.64.0.1',
+    'sudo ip route add 192.168.101.0/24 via 100.64.0.2',
   ]);
   const rebrancherA = (): void => {
     cableA.connect(fgt.getPort('port1')!, fai1.getPort('GigabitEthernet0/0')!);

@@ -106,10 +106,10 @@ async function laboratoire(allowaccess = 'ping https') {
   ]) pareFeu.getShell().execute(ligne);
 
   await runOn(poste, [
-    'ip link set eth0 up', `ip addr add ${POSTE}/24 dev eth0`,
+    'sudo ip link set eth0 up', `sudo ip addr add ${POSTE}/24 dev eth0`,
   ]);
   serveur.getPorts()[0].configureIP(new IPAddress(SERVEUR), new SubnetMask('255.255.255.0'));
-  await runOn(serveur, ['ip link set eth0 up', `ip -6 addr add ${SERVEUR_V6}/64 dev eth0`]);
+  await runOn(serveur, ['sudo ip link set eth0 up', `sudo ip -6 addr add ${SERVEUR_V6}/64 dev eth0`]);
 
   return { pareFeu, poste, serveur };
 }

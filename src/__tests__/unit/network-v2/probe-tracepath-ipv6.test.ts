@@ -29,9 +29,9 @@ async function lab() {
     return String(await machine.executor.runAsUser('root', () => device.executeCommand(command))).trim();
   };
   for (const [device, lines] of [
-    [a, ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'ip -6 addr add 2001:db8:1::2/64 dev eth0', 'ip -6 route add default via 2001:db8:1::1']],
-    [gw, ['ip -6 addr add 2001:db8:1::1/64 dev eth0', 'ip -6 addr add 2001:db8:2::1/64 dev eth1', 'sysctl -w net.ipv6.conf.all.forwarding=1']],
-    [b, ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'ip -6 addr add 2001:db8:2::2/64 dev eth0', 'ip -6 route add default via 2001:db8:2::1']],
+    [a, ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'sudo ip -6 addr add 2001:db8:1::2/64 dev eth0', 'sudo ip -6 route add default via 2001:db8:1::1']],
+    [gw, ['sudo ip -6 addr add 2001:db8:1::1/64 dev eth0', 'sudo ip -6 addr add 2001:db8:2::1/64 dev eth1', 'sysctl -w net.ipv6.conf.all.forwarding=1']],
+    [b, ['sysctl -w net.ipv6.conf.all.accept_ra=0', 'sudo ip -6 addr add 2001:db8:2::2/64 dev eth0', 'sudo ip -6 route add default via 2001:db8:2::1']],
   ] as const) {
     for (const line of lines) await run(device, line);
   }
@@ -57,7 +57,7 @@ describe('tracepath over IPv6 crosses a forwarding gateway', () => {
 
   it('a narrower link downstream is found as pmtu 1400 from Packet Too Big', async () => {
     const { a, gw, run } = await lab();
-    await run(gw, 'ip link set dev eth1 mtu 1400');
+    await run(gw, 'sudo ip link set dev eth1 mtu 1400');
     const out = await run(a, 'tracepath -n 2001:db8:2::2');
     expect(out).toMatch(/^ 2:  2001:db8:1::1\s+[\d.]+ms pmtu 1400$/m);
     expect(out).toContain('Resume: pmtu 1400 hops 2 back 2');

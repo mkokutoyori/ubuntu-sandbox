@@ -95,7 +95,7 @@ Les commandes sont présentées dans des cadres comme celui-ci, avec l'**invite*
 
 ```fortios
 FGT-01 # execute date
-current date is: 2026-12-23
+current date is: 2026-12-22
 ```
 
 L'invite vous dit **où** taper la commande :

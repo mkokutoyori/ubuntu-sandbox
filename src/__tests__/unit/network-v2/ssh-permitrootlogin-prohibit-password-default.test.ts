@@ -31,8 +31,8 @@ async function buildLab(): Promise<{ pc: LinuxPC; srv: LinuxServer }> {
   srv.powerOn();
   pc.powerOn();
   new Cable('c').connect(srv.getPort('eth0') as never, pc.getPort('eth0') as never);
-  await taper(srv as unknown as Cli, ['ip link set eth0 up', 'ip addr add 10.0.0.5/24 dev eth0', 'echo "root:Root123!" | chpasswd']);
-  await taper(pc as unknown as Cli, ['ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0']);
+  await taper(srv as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.5/24 dev eth0', 'echo "root:Root123!" | chpasswd']);
+  await taper(pc as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0']);
   await grantKeyAccess(pc as unknown as Cli, srv as unknown as Cli, 'root');
   return { pc, srv };
 }

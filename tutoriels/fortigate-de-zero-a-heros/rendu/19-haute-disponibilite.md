@@ -115,7 +115,7 @@ FGT-A # show system ha
 config system ha
     set group-name "CLUSTER-BRUMEVENT"
     set mode a-p
-    set password ENC Di4WESs9JkAWHwgbGFNEV1IM
+    set password ENC Di4WESs9JkAWHwgbGFNEV1IMc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11
     set hbdev "port5" 50 "port6" 100
     set override disable
     set priority 200
@@ -151,7 +151,7 @@ FGT-B # show system ha
 config system ha
     set group-name "CLUSTER-BRUMEVENT"
     set mode a-p
-    set password ENC Di4WESs9JkAWHwgbGFNEV1IM
+    set password ENC Di4WESs9JkAWHwgbGFNEV1IMc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11
     set hbdev "port5" 50 "port6" 100
     set override disable
     set priority 100
@@ -173,10 +173,10 @@ Group Name: CLUSTER-BRUMEVENT
 Group ID: 0
 Debug: 0
 Cluster Uptime: 0 days 0h:0m:20s
-Cluster state change time: 2026-12-23 06:03:56
+Cluster state change time: 2026-12-22 08:34:03
 Primary selected using:
-    <2026/12/23 06:03:56> FGVMEV0067247872 is selected as the primary because its override priority is larger than peer member FGVMEV0067247873.
-    <2026/12/23 06:03:56> FGVMEV0067247872 is selected as the primary because it's the only member in the cluster.
+    <2026/12/22 08:34:03> FGVMEV0067247872 is selected as the primary because its override priority is larger than peer member FGVMEV0067247873.
+    <2026/12/22 08:34:03> FGVMEV0067247872 is selected as the primary because it's the only member in the cluster.
 ses_pickup: enable, ses_pickup_delay=disable
 override: disable
 Configuration Status:
@@ -229,23 +229,23 @@ FGT-A # diagnose sys ha checksum cluster
 ================== FGVMEV0067247872 ==================
 is_manage_primary()=1, is_root_primary()=1
 debugzone
-global: 66f589ae
-root: 66f589ae
-all: 66f589ae
+global: c20a41c5
+root: c20a41c5
+all: c20a41c5
 checksum
-global: 66f589ae
-root: 66f589ae
-all: 66f589ae
+global: c20a41c5
+root: c20a41c5
+all: c20a41c5
 ================== FGVMEV0067247873 ==================
 is_manage_primary()=0, is_root_primary()=0
 debugzone
-global: 66f589ae
-root: 66f589ae
-all: 66f589ae
+global: c20a41c5
+root: c20a41c5
+all: c20a41c5
 checksum
-global: 66f589ae
-root: 66f589ae
-all: 66f589ae
+global: c20a41c5
+root: c20a41c5
+all: c20a41c5
 ```
 
 Et le trafic passe, bien sûr, par le primaire :
@@ -281,7 +281,7 @@ HA Health Status: OK
 Model: FortiGate-VM64-KVM
 Mode: HA A-P
 [... 6 lignes omises ...]
-    <2026/12/23 06:04:37> FGVMEV0067247873 is selected as the primary because EXE_FAIL_OVER flag is set on peer member FGVMEV0067247872.
+    <2026/12/22 08:34:44> FGVMEV0067247873 is selected as the primary because EXE_FAIL_OVER flag is set on peer member FGVMEV0067247872.
 [... 24 lignes omises ...]
 Primary     : FGT-B           , FGVMEV0067247873, HA cluster index = 0
 Secondary   : FGT-A           , FGVMEV0067247872, HA cluster index = 1

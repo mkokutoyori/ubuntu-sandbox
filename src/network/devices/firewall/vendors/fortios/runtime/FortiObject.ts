@@ -122,7 +122,8 @@ export class FortiObject implements FortiObjectView {
 
     const posed = this.values.get(name);
     if (posed !== undefined) return posed;
-    return this.attributes.get(name)?.defaultValue ?? [];
+    const attribute = this.attributes.get(name);
+    return attribute?.liveValue?.(this.key, this.env) ?? attribute?.defaultValue ?? [];
   }
 
   string(name: string): string {
@@ -160,6 +161,16 @@ export class FortiObject implements FortiObjectView {
   arityOf(name: string): number {
     const attribute = this.attributes.get(name);
     return attribute ? attributeArity(attribute) : 1;
+  }
+
+  fillCreatedEntries(): void {
+    for (const table of this.childTables.values()) {
+      for (const [key, settings] of Object.entries(table.spec.createdEntries ?? {})) {
+        const entry = table.ensure(key);
+        for (const [name, values] of Object.entries(settings)) entry.set(name, [...values]);
+      }
+    }
+    for (const single of this.childSingletons.values()) single.fillCreatedEntries();
   }
 
   snapshot(): FortiObjectSnapshot {

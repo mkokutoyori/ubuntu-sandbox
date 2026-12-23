@@ -36,9 +36,9 @@ describe('ip6tables — real IPv6 address/CIDR matching', () => {
     new Cable('c2').connect(client1.getPort('eth0')!, p[1]);
     new Cable('c3').connect(client2.getPort('eth0')!, p[2]);
 
-    await server.executeCommand('ip -6 addr add fd00::1/64 dev eth0');
-    await client1.executeCommand('ip -6 addr add fd00::2/64 dev eth0');
-    await client2.executeCommand('ip -6 addr add fd00::3/64 dev eth0');
+    await server.executeCommand('sudo ip -6 addr add fd00::1/64 dev eth0');
+    await client1.executeCommand('sudo ip -6 addr add fd00::2/64 dev eth0');
+    await client2.executeCommand('sudo ip -6 addr add fd00::3/64 dev eth0');
   });
 
   it('-s <exact address> blocks only that source, not another one in the same LAN', async () => {

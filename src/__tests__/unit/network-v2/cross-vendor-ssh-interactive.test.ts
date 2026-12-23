@@ -294,7 +294,7 @@ describe('§1 — Windows → Linux interactive SSH (regression for the reported
   });
 
   test('Connection refused when sshd is stopped on the target', async () => {
-    await lan.linuxA.executeCommand('systemctl stop ssh');
+    await lan.linuxA.executeCommand('sudo systemctl stop ssh');
     await type(term, 'ssh user@10.0.0.1');
     expectContains(term, /Connection refused/);
     expect(term.getPrompt()).toMatch(/^[A-Z]:\\/);
@@ -448,7 +448,7 @@ describe('§6 — Topology failure modes propagate to the interactive client', (
   });
 
   test('interface down on target → "No route to host"', async () => {
-    await lan.linuxA.executeCommand('ip link set eth0 down');
+    await lan.linuxA.executeCommand('sudo ip link set eth0 down');
     await type(term, 'ssh user@10.0.0.1');
     expectContains(term, /No route to host/);
   });

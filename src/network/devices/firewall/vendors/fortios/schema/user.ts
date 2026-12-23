@@ -2,7 +2,7 @@ import { LDAPS_PORT } from '../../../../../ldap/openldap/ldapUrl';
 import * as rejections from './rejections';
 import { namedPasswordPolicyRefusal } from './passwordPolicy';
 import {
-  address, choice, count, enable, refList, reference, text, word,
+  address, choice, count, enable, isoMoment, refList, reference, text, word,
   type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
 } from './types';
 
@@ -20,8 +20,13 @@ const USER_TYPES = [
   { keyword: 'ldap', description: 'Authenticate against an LDAP server.' },
 ];
 
+const FIRST_LOCAL_USER_ID = 0x1000001;
+const SSO_GUEST_GROUP_ID = 0xffffff;
+
 export const USER_LOCAL: FortiTableSpec = {
   path: ['user', 'local'],
+  commitDefaultsFrom: (object, context) => (object.isExplicit('passwd') ? { 'passwd-time': context.device.localStamp() } : {}),
+  getListExtras: (_object, position) => [`id: ${FIRST_LOCAL_USER_ID + position}`],
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -32,23 +37,9 @@ export const USER_LOCAL: FortiTableSpec = {
   help: 'Configure local users.',
   attributes: [
     { ...word('name', 'User name.'), readOnly: true },
-    choice('type', 'Authentication method.', USER_TYPES, 'password'),
-    {
-      ...text('passwd', 'User password.'), quoted: true, secret: true,
-      rejects: (value: string, object?: FortiObjectView) => {
-        const refusal = object === undefined ? null
-          : namedPasswordPolicyRefusal(value, object.effective('passwd-policy')[0] ?? '', { setting: (path, attribute) => object.setting(path, attribute) });
-        return refusal === null ? null : { lines: [refusal], code: -651 };
-      },
-    },
-    { ...reference('passwd-policy', 'Password policy to apply to this user, as defined in config user password-policy.', ['user password-policy']), quoted: true },
-    reference('radius-server', 'Name of the RADIUS server.', ['user radius']),
-    reference('tacacs+-server', 'Name of the TACACS+ server.', ['user tacacs+']),
-    reference('ldap-server', 'Name of the LDAP server.', ['user ldap']),
+    { ...count('id', 'User ID.', 0, 4294967295, 0), hidden: true },
     enable('status', 'Enable/disable this user.', true),
-    count('authtimeout', 'Time in minutes before the authentication timeout for a user is reached.', 0, 1440, 0),
-    enable('auth-concurrent-override', 'Enable/disable overriding the policy-auth-concurrent under config system global.'),
-    { ...text('email-to', 'Two-factor recipient address.'), rejects: rejections.invalidEmail('email-to') },
+    { ...choice('type', 'Authentication method.', USER_TYPES, 'password'), showDefault: true },
     choice('two-factor', 'Enable/disable two-factor authentication.', [
       { keyword: 'disable', description: 'Disable.' },
       { keyword: 'fortitoken', description: 'FortiToken.' },
@@ -60,7 +51,30 @@ export const USER_LOCAL: FortiTableSpec = {
       ...reference('fortitoken', "Two-factor recipient's FortiToken serial number.", ['user fortitoken']),
       unknownReferenceLead: (serial: string) => `FortiToken ${serial} is invalid.`,
     },
+    { ...text('email-to', 'Two-factor recipient address.'), rejects: rejections.invalidEmail('email-to') },
+    choice('sms-server', 'Send SMS through FortiGuard or other external server.', [
+      { keyword: 'fortiguard', description: 'Send SMS by FortiGuard.' },
+      { keyword: 'custom', description: 'Send SMS by custom server.' },
+    ], 'fortiguard'),
     text('sms-phone', "Two-factor recipient's mobile phone number."),
+    { ...reference('passwd-policy', 'Password policy to apply to this user, as defined in config user password-policy.', ['user password-policy']), quoted: true },
+    { ...isoMoment('passwd-time', 'Time of the last password update.'), defaultValue: ['0000-00-00', '00:00:00'] },
+    reference('radius-server', 'Name of the RADIUS server.', ['user radius']),
+    reference('tacacs+-server', 'Name of the TACACS+ server.', ['user tacacs+']),
+    reference('ldap-server', 'Name of the LDAP server.', ['user ldap']),
+    count('authtimeout', 'Time in minutes before the authentication timeout for a user is reached.', 0, 1440, 0),
+    enable('auth-concurrent-override', 'Enable/disable overriding the policy-auth-concurrent under config system global.'),
+    { ...text('ppk-secret', 'IKEv2 Postquantum Preshared Key (ASCII string or hexadecimal encoded with a leading 0x).'), secret: true, hidden: true },
+    { ...text('ppk-identity', 'IKEv2 Postquantum Preshared Key Identity.'), hidden: true },
+    { ...text('qkd-profile', 'Quantum Key Distribution (QKD) server profile.'), hidden: true },
+    {
+      ...text('passwd', 'User password.'), quoted: true, secret: true,
+      rejects: (value: string, object?: FortiObjectView) => {
+        const refusal = object === undefined ? null
+          : namedPasswordPolicyRefusal(value, object.effective('passwd-policy')[0] ?? '', { setting: (path, attribute) => object.setting(path, attribute) });
+        return refusal === null ? null : { lines: [refusal], code: -651 };
+      },
+    },
   ],
   onCommit(object, context) {
     if (object.effective('two-factor')[0] === 'fortitoken' && (object.effective('fortitoken')[0] ?? '') === '') {
@@ -112,6 +126,7 @@ export const USER_FORTITOKEN: FortiTableSpec = {
 
 export const USER_GROUP: FortiTableSpec = {
   path: ['user', 'group'],
+  getListExtras: (object, position) => [`id: ${object.key === 'SSO_Guest_Users' ? SSO_GUEST_GROUP_ID : position}`],
   predefined: ['SSO_Guest_Users'],
   kind: 'table',
   keyType: 'name',
@@ -130,6 +145,8 @@ export const USER_GROUP: FortiTableSpec = {
     refList('member', 'Names of the users or servers in the group.',
       ['user local', 'user radius', 'user tacacs+', 'user ldap']),
     count('authtimeout', 'Authentication timeout in minutes, 0 inherits.', 0, 43200, 0),
+    enable('auth-concurrent-override', 'Enable/disable overriding the global number of concurrent authentication sessions for this user group.'),
+    text('http-digest-realm', 'Realm attribute for MD5-digest authentication.'),
   ],
   children: [
     {
@@ -148,9 +165,11 @@ export const USER_GROUP: FortiTableSpec = {
         },
         reference('server-name', 'Name of the remote authentication server.',
           ['user radius', 'user tacacs+', 'user ldap']),
-        { ...text('group-name', 'Name of the remote group.'), quoted: true },
+        { ...text('group-name', 'Name of the remote group.'), quoted: true, rejects: (value: string) => (value === '' ? { lines: [], code: -56 } : null) },
       ],
-      onCommit() {},
+      onCommit(entry) {
+        return field(entry, 'server-name') === '' ? "Attribute 'server-name' MUST be set." : undefined;
+      },
     },
   ],
   onCommit(object, context) {
@@ -171,8 +190,13 @@ export const USER_GROUP: FortiTableSpec = {
   },
 };
 
+const RADIUS_DEFAULT_PORT = 1812;
+const RADIUS_SERVICE_TYPES = ['login', 'framed', 'callback-login', 'callback-framed', 'outbound', 'administrative', 'nas-prompt',
+  'authenticate-only', 'callback-nas-prompt', 'call-check', 'callback-administrative'].map(keyword => ({ keyword, description: `User service type ${keyword}.` }));
+
 export const USER_RADIUS: FortiTableSpec = {
   path: ['user', 'radius'],
+  getListExtras: () => ['switch-controller-service-type:'],
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -187,34 +211,15 @@ export const USER_RADIUS: FortiTableSpec = {
       ...text('secret', 'Pre-shared secret to access the RADIUS server.'),
       quoted: true, secret: true,
     },
-    text('secondary-server', 'Secondary RADIUS server IP address, tried when the primary does not answer.'),
-    {
-      ...text('secondary-secret', 'Secret key to access the secondary server.'),
-      quoted: true, secret: true,
-    },
-    address('tertiary-server', 'Tertiary RADIUS server IP address, tried when the secondary does not answer.'),
-    {
-      ...text('tertiary-secret', 'Secret key to access the tertiary server.'),
-      quoted: true, secret: true,
-    },
-    count('radius-port', 'RADIUS service port number.', 0, 65535, 1812),
-    {
-      ...choice('auth-type', 'Authentication methods/protocols permitted for this RADIUS server.', [
-        { keyword: 'auto', description: 'Use PAP, MSCHAP_v2, and CHAP (in that order).' },
-        { keyword: 'ms_chap_v2', description: 'Microsoft Challenge Handshake Authentication Protocol version 2.' },
-        { keyword: 'ms_chap', description: 'Microsoft Challenge Handshake Authentication Protocol.' },
-        { keyword: 'chap', description: 'Challenge Handshake Authentication Protocol.' },
-        { keyword: 'pap', description: 'Password Authentication Protocol.' },
-      ], 'auto'),
-      unimplementedValues: {
-        ms_chap: 'the RADIUS client implements MS-CHAPv2 (RFC 2759) but not the original MS-CHAP (RFC 2433), '
-          + 'so a server told to use it could never be answered.',
-      },
-    },
     count('timeout', 'Time in seconds to retry connecting server.', 1, 300, 5),
     count('status-ttl', 'Time for which server reachability is cached so that when a server is unreachable, it will not be retried for at least this period of time (0 = cache disabled, default = 300).', 0, 600, 300),
     enable('all-usergroup', 'Enable/disable automatically including this RADIUS server in all user groups.'),
     enable('use-management-vdom', 'Enable/disable using management VDOM to send requests.'),
+    {
+      name: 'switch-controller-service-type', help: 'RADIUS service type.', quoted: false, multiValue: true, unsetWhenEmpty: true,
+      parts: [{ name: 'switch-controller-service-type', type: 'ENUM', description: 'RADIUS service type.', values: RADIUS_SERVICE_TYPES }],
+      defaultValue: [],
+    },
     enable('switch-controller-nas-ip-dynamic', 'Enable/Disable switch-controller nas-ip dynamic to dynamically set nas-ip.'),
     address('nas-ip', 'IP address used to communicate with the RADIUS server and used as NAS-IP-Address and Called-Station-ID attributes.', '0.0.0.0'),
     choice('nas-id-type', 'NAS identifier type configuration (default = legacy).', [{ keyword: 'legacy', description: 'legacy.' }, { keyword: 'custom', description: 'custom.' }, { keyword: 'hostname', description: 'hostname.' }], 'legacy'),
@@ -228,6 +233,30 @@ export const USER_RADIUS: FortiTableSpec = {
     enable('h3c-compatibility', 'Enable/disable compatibility with the H3C, a mechanism that can authenticate multiple users in a single request.'),
     { ...word('source-ip', 'Source IP address for communications to the RADIUS server.'), rejects: rejections.nodeCheckedAddress('source-ip') },
     word('source-ip-interface', 'Source interface for communication with the RADIUS server.'),
+    count('radius-port', 'RADIUS service port number.', 0, 65535, 0),
+    {
+      ...choice('auth-type', 'Authentication methods/protocols permitted for this RADIUS server.', [
+        { keyword: 'auto', description: 'Use PAP, MSCHAP_v2, and CHAP (in that order).' },
+        { keyword: 'ms_chap_v2', description: 'Microsoft Challenge Handshake Authentication Protocol version 2.' },
+        { keyword: 'ms_chap', description: 'Microsoft Challenge Handshake Authentication Protocol.' },
+        { keyword: 'chap', description: 'Challenge Handshake Authentication Protocol.' },
+        { keyword: 'pap', description: 'Password Authentication Protocol.' },
+      ], 'auto'),
+      unimplementedValues: {
+        ms_chap: 'the RADIUS client implements MS-CHAPv2 (RFC 2759) but not the original MS-CHAP (RFC 2433), '
+          + 'so a server told to use it could never be answered.',
+      },
+    },
+    text('secondary-server', 'Secondary RADIUS server IP address, tried when the primary does not answer.'),
+    {
+      ...text('secondary-secret', 'Secret key to access the secondary server.'),
+      quoted: true, secret: true,
+    },
+    address('tertiary-server', 'Tertiary RADIUS server IP address, tried when the secondary does not answer.'),
+    {
+      ...text('tertiary-secret', 'Secret key to access the tertiary server.'),
+      quoted: true, secret: true,
+    },
     enable('username-case-sensitive', 'Enable/disable case sensitive user names.'),
     choice('group-override-attr-type', 'RADIUS attribute type to override user group information.', [{ keyword: 'filter-Id', description: 'filter-Id.' }, { keyword: 'class', description: 'class.' }], ''),
     word('class', 'Class attribute name(s).'),
@@ -279,7 +308,7 @@ export const USER_RADIUS: FortiTableSpec = {
       kind: 'radius',
       address: object.effective('server')[0] ?? '',
       secret: object.effective('secret')[0] ?? '',
-      port: Number.parseInt(object.effective('radius-port')[0] ?? '1812', 10),
+      port: Number.parseInt(object.effective('radius-port')[0] ?? '0', 10) || RADIUS_DEFAULT_PORT,
       authType: object.effective('auth-type')[0],
       secondaryAddress: object.effective('secondary-server')[0],
       secondarySecret: object.effective('secondary-secret')[0],
@@ -304,7 +333,7 @@ export const USER_TACACS: FortiTableSpec = {
   attributes: [
     { ...word('name', 'TACACS+ server entry name.'), readOnly: true },
     word('server', 'Primary TACACS+ server CN domain name or IP address.'),
-    { ...text('key', 'Key to access the primary server.'), quoted: true },
+    { ...text('key', 'Key to access the primary server.'), quoted: true, secret: true },
     count('port', 'Port number of the TACACS+ server.', 1, 65535, 49),
     choice('authen-type', 'Authentication type.', [
       { keyword: 'auto', description: 'Try PAP, then MS-CHAP, then CHAP.' },
@@ -344,10 +373,10 @@ export const USER_LDAP: FortiTableSpec = {
   attributes: [
     { ...word('name', 'LDAP server entry name.'), readOnly: true },
     text('server', 'LDAP server CN domain name or IP.'),
-    count('port', 'Port to be used for communication with the LDAP server.',
-      1, 65535, 389),
+    word('secondary-server', 'Secondary LDAP server CN domain name or IP.'),
+    word('tertiary-server', 'Tertiary LDAP server CN domain name or IP.'),
+    { ...text('cnid', 'Common name identifier.'), quoted: true },
     { ...text('dn', 'Distinguished name used to look up entries.'), quoted: true },
-    { ...text('cnid', 'Common name identifier.'), quoted: false },
     choice('type', 'Authentication type for LDAP searches.', [
       { keyword: 'simple', description: 'Bind directly with the user DN.' },
       { keyword: 'regular', description: 'Bind with a service account, then search.' },
@@ -355,8 +384,6 @@ export const USER_LDAP: FortiTableSpec = {
     ], 'simple'),
     { ...text('username', 'Username for a regular bind.'), quoted: true, availableWhen: (object: FortiObjectView) => object.effective('type')[0] === 'regular' },
     { ...text('password', 'Password for a regular bind.'), quoted: true, secret: true, availableWhen: (object: FortiObjectView) => object.effective('type')[0] === 'regular' },
-    word('secondary-server', 'Secondary LDAP server CN domain name or IP.'),
-    word('tertiary-server', 'Tertiary LDAP server CN domain name or IP.'),
     count('status-ttl', 'Time for which server reachability is cached so that when a server is unreachable, it will not be retried for at least this period of time (0 = cache disabled, default = 300).', 0, 600, 300),
     { ...word('source-ip', 'FortiGate IP address to be used for communication with the LDAP server.'), rejects: rejections.nodeCheckedAddress('source-ip') },
     word('source-ip-interface', 'Source interface for communication with the LDAP server.'),
@@ -372,6 +399,8 @@ export const USER_LDAP: FortiTableSpec = {
       adjustsOnSet: (values: readonly string[]) => (values[0] === 'ldaps'
         ? { notice: `port is set to default ${LDAPS_PORT}.`, attribute: 'port', values: [String(LDAPS_PORT)] } : null),
     },
+    count('port', 'Port to be used for communication with the LDAP server.',
+      1, 65535, 389),
     { ...reference('ca-cert', 'CA certificate name.', ['vpn certificate ca']), quoted: true, datasourceReference: true, omittedWhenEmpty: true },
     enable('server-identity-check', 'Enable/disable LDAP server identity check (verify server domain name/IP address against the server certificate).', true),
     enable('password-expiry-warning', 'Enable/disable password expiry warnings.'),
@@ -498,7 +527,6 @@ export const USER_SETTING: FortiTableSpec = {
   scope: 'vdom',
   accessGroup: 'authgrp',
   renderOrder: 550,
-  omitDefaultsInShow: true,
   help: 'Configure user authentication setting.',
   attributes: [
     {
@@ -544,6 +572,13 @@ export const USER_SETTING: FortiTableSpec = {
       { keyword: 'TLSv1-2', description: 'TLSv1.2.' },
       { keyword: 'TLSv1-3', description: 'TLSv1.3.' },
     ], 'default'),
+    {
+      name: 'auth-ssl-max-proto-version', help: 'Maximum supported protocol version for SSL/TLS connections (default is no limit).', quoted: false, unsetWhenEmpty: true,
+      parts: [{ name: 'auth-ssl-max-proto-version', type: 'ENUM', description: 'Maximum supported protocol version.', values: [
+        { keyword: 'sslv3', description: 'SSLv3.' }, { keyword: 'tlsv1', description: 'TLSv1.' }, { keyword: 'tlsv1-1', description: 'TLSv1.1.' },
+        { keyword: 'tlsv1-2', description: 'TLSv1.2.' }, { keyword: 'tlsv1-3', description: 'TLSv1.3.' }] }],
+      defaultValue: [''],
+    },
     choice('auth-ssl-sigalgs', 'Set signature algorithms related to HTTPS authentication.', [
       { keyword: 'no-rsa-pss', description: 'Disable RSA-PSS signature algorithms for HTTPS authentication.' },
       { keyword: 'all', description: 'Enable all supported signature algorithms for HTTPS authentication.' },
@@ -592,6 +627,7 @@ export const USER_PEER: FortiTableSpec = {
     ], 'string'),
     enable('mandatory-ca-verify', 'Determine what happens to the peer if the CA certificate is not installed.', true),
     reference('ocsp-override-server', 'Online Certificate Status Protocol (OCSP) server used instead of the default one.', ['vpn certificate ocsp-server']),
+    { ...enable('two-factor', 'Enable/disable two-factor authentication, applying certificate and password-based authentication.'), unimplementedValues: { enable: 'nothing asks the holder of a certificate for a password as well here.' } },
   ],
   onCommit(object, context) {
     if (field(object, 'ca') === '') return `${object.key} must have certificate CA\nobject check operator error, -56, discard the setting`;

@@ -105,7 +105,7 @@ describe('DHCPINFORM', () => {
     const fgt = new FortiGate('firewall-fortinet', 'FGT-01', 0, 0);
     const pc = new LinuxPC('linux-pc', 'PC1', -200, 0);
     new Cable('lan').connect(pc.getPort('eth0')!, fgt.getPort('port2')!);
-    for (const line of ['ip addr add 192.168.10.50/24 dev eth0', 'ip link set eth0 up']) await pc.executeCommand(line);
+    for (const line of ['sudo ip addr add 192.168.10.50/24 dev eth0', 'sudo ip link set eth0 up']) await pc.executeCommand(line);
     for (const line of [
       'config system interface', 'edit port2', 'set mode static', 'set ip 192.168.10.1 255.255.255.0', 'next', 'end',
       'config system dhcp server', 'edit 1', 'set interface "port2"', 'set default-gateway 192.168.10.1',

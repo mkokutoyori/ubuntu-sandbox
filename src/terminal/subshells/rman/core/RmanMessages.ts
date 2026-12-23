@@ -92,6 +92,9 @@ export const RMAN_ERRORS = {
   RMAN_05001: 'RMAN-05001: auxiliary file name %s conflicts with a file used by the target database',
   RMAN_05500: 'RMAN-05500: the auxiliary database must be not mounted when issuing a DUPLICATE command',
   RMAN_05501: 'RMAN-05501: aborting duplication of target database',
+  RMAN_05520: 'RMAN-05520: database name mismatch, auxiliary instance has %s, command specified %s',
+  RMAN_06217: 'RMAN-06217: not connected to auxiliary database with a net service name',
+  RMAN_06024: 'RMAN-06024: no backup or copy of the control file found to restore',
   RMAN_06599: 'RMAN-06599: Tablespace %s is not read-only',
   RMAN_06943: 'RMAN-06943: no automatic repair OPTION %s was listed in ADVISE FAILURE',
   RMAN_06953: 'RMAN-06953: no automatic repairs were listed by ADVISE FAILURE',
@@ -128,6 +131,7 @@ export const RMAN_ERRORS = {
   RMAN_05060: 'RMAN-05060: block specifier must be specified to recover block',
   RMAN_06588: 'RMAN-06588: number of patterns (%s) to DB_FILE_NAME_CONVERT should be even',
   RMAN_06039: 'RMAN-06039: SET NEWNAME command has not been issued for datafile %s',
+  RMAN_06796: 'RMAN-06796: Not enough flashback database log data to do FLASHBACK.',
   RMAN_06756: 'RMAN-06756: cannot flashback database to non-guaranteed restore point %s when flashback is off',
   RMAN_20206: 'RMAN-20206: log sequence not found in the repository',
   RMAN_06143: 'RMAN-06143: LIKE may only be specified with COPY',
@@ -265,13 +269,19 @@ export const RMAN_CHANGE_FAILURE_PROMPT = 'Do you really want to change the abov
 export const RMAN_UNREGISTER_CONFIRMATION_PROMPT = 'Do you really want to unregister the database (enter YES or NO)? ';
 export const RMAN_INVALID_RESPONSE = '"%s" is an invalid response - please re-enter.';
 
-export function connectedToTarget(state: 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN' | undefined, dbName: string, dbId: string | number): string {
+type ConnectedInstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN' | undefined;
+
+export function connectedToTarget(state: ConnectedInstanceState, dbName: string, dbId: string | number): string {
   switch (state) {
     case 'SHUTDOWN': return RMAN_CONNECTED_NOT_STARTED;
     case 'NOMOUNT': return rmanMessage(RMAN_CONNECTED_NOT_MOUNTED, dbName);
     case 'MOUNT': return rmanMessage(RMAN_CONNECTED_NOT_OPEN, dbName, dbId);
     default: return rmanMessage(RMAN_CONNECTED_TO_TARGET, dbName, dbId);
   }
+}
+
+export function connectedToAuxiliary(state: ConnectedInstanceState, dbName: string, dbId: string | number): string {
+  return connectedToTarget(state, dbName, dbId).replace('target', 'auxiliary');
 }
 
 export function rmanMessage(template: string, ...values: readonly (string | number)[]): string {
@@ -300,6 +310,12 @@ export function rmanStack(...lines: readonly string[]): RmanError {
 
 export function rmanStackAfter(preamble: readonly string[], ...lines: readonly string[]): RmanError {
   return { code: 'ERROR_STACK', message: lines.join('\n'), preamble };
+}
+
+export const RETENTION_POLICY_APPLIED = 'RMAN retention policy will be applied to the command';
+
+export function retentionPolicyLines(description: string): string[] {
+  return [RETENTION_POLICY_APPLIED, `RMAN retention policy is set to ${description.toLowerCase()}`];
 }
 
 export function rmanInstanceDown(withChannelFailure: boolean): RmanError {

@@ -23,9 +23,9 @@ async function capture(flags: string): Promise<string> {
   new Cable('a').connect(first.getPort('eth0')!, hub.getPort('eth0')!);
   new Cable('b').connect(second.getPort('eth0')!, hub.getPort('eth1')!);
   new Cable('c').connect(sniffer.getPort('eth0')!, hub.getPort('eth2')!);
-  await first.executeCommand('ip addr add 10.0.0.1/24 dev eth0');
-  await second.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
-  await sniffer.executeCommand('ip addr add 10.0.0.9/24 dev eth0');
+  await first.executeCommand('sudo ip addr add 10.0.0.1/24 dev eth0');
+  await second.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
+  await sniffer.executeCommand('sudo ip addr add 10.0.0.9/24 dev eth0');
   const tunnel = first.getGreAgent().addTunnel('gre1', '10.0.0.1', '10.0.0.2', { key: 42 });
   tunnel.checksumEnabled = true;
   tunnel.sequenceEnabled = true;
