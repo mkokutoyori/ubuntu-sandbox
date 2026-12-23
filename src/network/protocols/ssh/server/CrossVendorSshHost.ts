@@ -1,5 +1,6 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 
+import { RequiredAuthentication } from './RequiredAuthentication';
 import type { IEventBus } from '@/events/EventBus';
 import { SshdServerConfig, type SshdEffectiveView } from './SshdServerConfig';
 import { SshHostKeyset } from './SshHostKeyset';
@@ -131,7 +132,7 @@ export class CrossVendorSshHost {
     }
 
     const method = this.negotiateAuth(request, account, effective);
-    if (!method) {
+    if (!method || !new RequiredAuthentication(effective.authenticationMethods, () => true).complete(method)) {
       this.authority.recordLoginFailure(request.requestedUser, request.sourceIp, 'authentication failed', now);
       return SshConnectionDecision.reject('authentication failed', now);
     }

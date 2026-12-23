@@ -3,7 +3,7 @@
  *
  * Covers:
  *   1. ProfileManager: CRUD, limit resolution, fraction parsing
- *   2. QuotaManager: grant, revoke, byte tracking
+ *   2. QuotaManager: grant, withdraw, listing
  *   3. LoginTracker: failed attempts, lockout, auto-unlock
  *   4. PasswordManager: expiry, grace period, reuse restrictions
  *   5. SessionLimitTracker: registration, count, kill
@@ -174,29 +174,10 @@ describe('QuotaManager', () => {
     expect(mgr.getQuota('HR', 'USERS')?.maxBytes).toBe(2 * 1024 * 1024 * 1024);
   });
 
-  test('revokeQuota sets maxBytes=0', () => {
+  test('withdrawAll leaves a zero quota on every tablespace', () => {
     mgr.grantQuota('HR', 'USERS', 'UNLIMITED');
-    mgr.revokeQuota('HR', 'USERS');
+    mgr.withdrawAll('HR');
     expect(mgr.getQuota('HR', 'USERS')?.maxBytes).toBe(0);
-  });
-
-  test('hasQuota returns false with no quota', () => {
-    expect(mgr.hasQuota('HR', 'USERS', false)).toBe(false);
-  });
-
-  test('hasQuota returns true with UNLIMITED', () => {
-    mgr.grantQuota('HR', 'USERS', 'UNLIMITED');
-    expect(mgr.hasQuota('HR', 'USERS', false)).toBe(true);
-  });
-
-  test('hasQuota returns true with UNLIMITED_TABLESPACE privilege', () => {
-    expect(mgr.hasQuota('HR', 'USERS', true)).toBe(true);
-  });
-
-  test('hasQuota returns false when maxBytes exceeded', () => {
-    mgr.grantQuota('HR', 'USERS', '1M');
-    mgr.addBytesUsed('HR', 'USERS', 2 * 1024 * 1024);
-    expect(mgr.hasQuota('HR', 'USERS', false)).toBe(false);
   });
 
   test('dropUserQuotas removes all user quotas', () => {

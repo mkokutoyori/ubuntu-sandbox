@@ -87,6 +87,7 @@ export interface LinuxShellSessionInit {
   shellPpid: number;
   readsTerminal?: boolean;
   loginShell?: boolean;
+  calledFromThisMachine?: boolean;
 }
 
 /**
@@ -108,6 +109,7 @@ export class LinuxShellSession {
   shellPid: number;
   readonly shellPpid: number;
   readonly comm: string = '-bash';
+  readonly calledFromThisMachine: boolean;
   /** Process group id — equal to shellPid for a session-leader bash. */
   pgid: number;
   /** Session id — same as pgid for the session leader. */
@@ -145,6 +147,7 @@ export class LinuxShellSession {
   disposed: boolean = false;
 
   constructor(init: LinuxShellSessionInit) {
+    this.calledFromThisMachine = init.calledFromThisMachine ?? false;
     this.memory = new ShellMemory(init.loginShell !== false);
     this.interactive = init.loginShell !== false && init.readsTerminal !== false;
     this.loginUser = init.user;

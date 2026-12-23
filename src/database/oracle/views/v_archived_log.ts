@@ -6,6 +6,8 @@
 
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
+import { archivedLogBlocks } from '../storage/RecoveryArea';
+import { REDO_BLOCK_SIZE } from '../storage/OracleFileSize';
 import { registerView } from './registry';
 
 registerView({
@@ -31,11 +33,8 @@ registerView({
         'YES',
         l.deleted ? 'YES' : 'NO',
         l.deleted ? 'D' : l.expired ? 'X' : l.unavailable ? 'U' : 'A',
-        // RuntimeArchivedLogRecord doesn't track a real file size — use the
-        // simulator's fixed default redo log size (50MB), matching a
-        // typical Oracle deployment's `size 50m` redo log clause.
-        Math.round(52_428_800 / 512),
-        512,
+        archivedLogBlocks(l),
+        REDO_BLOCK_SIZE,
         new Date(l.nextTime),
         1,
         'NO',

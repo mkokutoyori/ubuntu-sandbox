@@ -9,6 +9,7 @@
  *   - Show commands: show access-lists, show ip access-lists
  */
 
+import { IOS_DEFAULT_STEP, IOS_SEQUENCING } from '../../router/ACLEngine';
 import {
   parseIpProtocol, parseAclPortSpec, isDottedQuad, isAclPortOperator,
   protocolCarriesPorts,
@@ -852,9 +853,11 @@ export function runningConfigACLFrom(
   for (const acl of acls) {
     if (acl.name) {
       lines.push(`ip access-list ${acl.type} ${acl.name}`);
+      let implicit = IOS_SEQUENCING(null, IOS_DEFAULT_STEP);
       for (const entry of acl.entries) {
-        const seq = entry.sequenceConfigured && entry.sequence !== undefined
+        const seq = entry.sequence !== undefined && (entry.sequenceConfigured || entry.sequence !== implicit)
           ? `${entry.sequence} ` : '';
+        if (entry.sequence !== undefined) implicit = IOS_SEQUENCING(entry.sequence, IOS_DEFAULT_STEP);
         lines.push(` ${seq}${formatACLEntry(acl.type, entry).replace(/ \(\d+ match(es)?\)/, '')}`);
       }
     }

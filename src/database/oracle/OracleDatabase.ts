@@ -653,8 +653,7 @@ export class OracleDatabase implements SqlCommandHost {
     return this.sessions.get(sid);
   }
 
-  /** Real UTL_FILE backed by directory objects and the host filesystem. */
-  private readonly utlFile: UtlFileEngine;
+  private readonly utlFiles = new WeakMap<OracleExecutor, UtlFileEngine>();
 
   readonly sodEvaluator: SodEvaluator;
   readonly dormantAnalyzer: DormantAccountAnalyzer;
@@ -705,16 +704,6 @@ export class OracleDatabase implements SqlCommandHost {
     this.catalog = shared?.catalog ?? new OracleCatalog(this.storage, this.instance);
     this.instance.onInstanceEvent(event => this.fireInstanceTriggers(event));
     this.instance.lockManager.setObjectIdResolver((schema, table) => this.catalog.objectIdOf(schema, table));
-    // UTL_FILE resolves directory objects from the catalog and reads/writes
-    // through the instance's host-VFS hooks (wired by the terminal layer).
-    this.utlFile = new UtlFileEngine(
-      (name) => this.catalog.getDirectory(name),
-      {
-        read: (p) => this.instance.readDeviceFile(p),
-        write: (p, c) => this.instance.writeDeviceFile(p, c),
-        remove: (p) => this.instance.removeDeviceFile(p),
-      },
-    );
     this.securityEngine = new SecurityEngine(this.catalog);
     if (!shared) {
       this.catalog.setStoredUnitsProvider(() => this.getStoredUnits());
@@ -1169,6 +1158,7 @@ export class OracleDatabase implements SqlCommandHost {
       const conn = this.connections.get(sid);
       const triggerFailure = ending === 'LOGOFF' ? this.fireLogoffTriggers(conn?.executor) : null;
       if (conn) {
+        if (conn.executor) this.utlFiles.get(conn.executor)?.endSession();
         if (ending === 'LOGOFF') conn.executor?.commitOnLogoff();
         else {
           conn.executor?.rollbackOnDeadConnection();
@@ -1463,10 +1453,16 @@ export class OracleDatabase implements SqlCommandHost {
     return result;
   }
 
+  private captureQuotas(): () => void {
+    const quotas = this.catalog.getSecurityEngine()?.quotas;
+    const records = quotas?.records() ?? [];
+    return () => quotas?.replaceAll(records);
+  }
+
   private captureDictionary(): () => void {
     const restorers = [
       this.storage.captureDictionary(), this.catalog.captureDictionary(), this.instance.systemTriggers.capture(),
-      captureFields(this, ['storedUnits', 'userPackages']),
+      captureFields(this, ['storedUnits', 'userPackages']), this.captureQuotas(),
     ];
     return () => { for (const restore of restorers) restore(); };
   }
@@ -1671,7 +1667,7 @@ export class OracleDatabase implements SqlCommandHost {
     if (!run.outcome.ok && run.outcome.error) {
       const message = run.outcome.error.message;
       const code = /^ORA-(\d{5}):\s*([\s\S]*)$/.exec(message);
-      const inner = run.outcome.error.frames.map(f => `\nORA-06512: at "${f.unit}", line ${f.line}`).join('');
+      const inner = run.outcome.error.framesText();
       const detail = `${inner}\nORA-06512: at "${label}", line ${run.outcome.error.line ?? 1}\nORA-04088: error during execution of trigger '${label}'`;
       if (code === null) throw new Error(`${message}${detail}`);
       throw new OracleError(Number(code[1]), `${code[2]}${detail}`);
@@ -2076,7 +2072,7 @@ export class OracleDatabase implements SqlCommandHost {
       resolvePackage: (name: string) => this.resolvePackageHandle(executor, name),
       callBuiltin: (name: string, argumentsText: string, callingUnit: string | null) =>
         this.routeBuiltinPackageCall(executor, argumentsText ? `${name}(${argumentsText})` : `${name}`, output, callingUnit),
-      utlFile: this.makeAuthorizingUtlFile(executor),
+      utlFile: this.utlFileOf(executor),
       beginAutonomousScope: () => executor.beginAutonomousScope(),
       endAutonomousScope: () => executor.endAutonomousScope(),
     };
@@ -2097,29 +2093,28 @@ export class OracleDatabase implements SqlCommandHost {
     throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_06564), oracleError(ORACLE_ERRORS.ORA_06564, dirName.toUpperCase()));
   }
 
-  private makeAuthorizingUtlFile(executor: OracleExecutor): UtlFileApi {
-    const engine = this.utlFile;
-    const authorize = (dir: string, access: 'READ' | 'WRITE'): void => {
-      const user = executor.getContext().currentUser;
-      if (this.canAccessDirectory(user, dir, access)) return;
-      const refusal = this.seesDirectory(user, dir) ? ORACLE_ERRORS.ORA_29289 : ORACLE_ERRORS.ORA_29280;
-      throw new OracleError(oracleErrorCode(refusal), refusal);
-    };
-    const writeMode = (mode: string): 'READ' | 'WRITE' => /^[WA]/i.test(mode.trim()) ? 'WRITE' : 'READ';
-    return {
-      fopen: (dir, file, mode, max) => { authorize(dir, writeMode(mode)); return engine.fopen(dir, file, mode, max); },
-      isOpen: (h) => engine.isOpen(h),
-      getLine: (h) => engine.getLine(h),
-      putLine: (h, t) => engine.putLine(h, t),
-      put: (h, t) => engine.put(h, t),
-      newLine: (h, n) => engine.newLine(h, n),
-      fflush: (h) => engine.fflush(h),
-      fclose: (h) => engine.fclose(h),
-      fcloseAll: () => engine.fcloseAll(),
-      fremove: (dir, file) => { authorize(dir, 'WRITE'); engine.fremove(dir, file); },
-      frename: (sd, sf, dd, df, ov) => { authorize(sd, 'WRITE'); authorize(dd, 'WRITE'); engine.frename(sd, sf, dd, df, ov); },
-      fcopy: (sd, sf, dd, df) => { authorize(sd, 'READ'); authorize(dd, 'WRITE'); engine.fcopy(sd, sf, dd, df); },
-    };
+  private utlFileOf(executor: OracleExecutor): UtlFileApi {
+    const existing = this.utlFiles.get(executor);
+    if (existing !== undefined) return existing;
+    const engine = new UtlFileEngine({
+      directoryPath: (name, access) => {
+        const user = executor.getContext().currentUser;
+        const found = this.catalog.getDirectory(name);
+        const directory = found?.name === name ? found : undefined;
+        if (directory !== undefined && this.canAccessDirectory(user, name, access)) return directory.path;
+        const refusal = directory !== undefined && this.seesDirectory(user, name) ? ORACLE_ERRORS.ORA_29289 : ORACLE_ERRORS.ORA_29280;
+        throw new OracleError(oracleErrorCode(refusal), refusal);
+      },
+      status: path => this.instance.deviceFileStatus(path),
+      read: path => this.instance.readDeviceFile(path),
+      create: (path, content) => {
+        const outcome = this.instance.createDeviceFile(path, content);
+        return outcome === null ? 'created' : outcome === 'ENOENT' ? 'missing' : 'refused';
+      },
+      remove: path => this.instance.removeDeviceFile(path),
+    });
+    this.utlFiles.set(executor, engine);
+    return engine;
   }
 
   /**
@@ -2310,6 +2305,7 @@ export class OracleDatabase implements SqlCommandHost {
         try {
           return { handled: true, value: this.scalarToCell(interp.callPackageFunction(handle, member, args as Scalar[])) };
         } catch (e) {
+          if (this.endsQuietlyInSql(e)) return { handled: true, value: null };
           const msg = e instanceof Error ? e.message : String(e);
           // A private (or missing) member is invisible from SQL: real
           // Oracle raises ORA-00904 here, not the PL/SQL diagnostic.
@@ -2319,7 +2315,7 @@ export class OracleDatabase implements SqlCommandHost {
           if (/^PLS-00306: wrong number or types of arguments in call to '([^']+)'/.test(msg)) {
             throw new OracleError(6553, `PLS-306: wrong number or types of arguments in call to '${/'([^']+)'/.exec(msg)![1]}'`);
           }
-          if (/^ORA-06502: PL\/SQL: numeric or value error: character to number conversion error/.test(msg) && !(e instanceof PlsqlException && e.frames.length > 0)) throw new OracleError(1722, 'invalid number');
+          if (/^ORA-06502: PL\/SQL: numeric or value error: character to number conversion error/.test(msg) && !(e instanceof PlsqlException && e.origin.length > 0)) throw new OracleError(1722, 'invalid number');
           if (/^ORA-04067/.test(msg)) throw new OracleError(4067, `${msg.replace(/^ORA-04067: /, '')}\nORA-06512: at line 1`);
           throw e instanceof Error ? e : new Error(msg);
         }
@@ -2352,9 +2348,10 @@ export class OracleDatabase implements SqlCommandHost {
     try {
       value = interp.callStoredFunction(unit as StoredUnitLike, args as Scalar[], argNames);
     } catch (e) {
+      if (this.endsQuietlyInSql(e)) return { handled: true, value: null };
       const arity = e instanceof Error ? /^PLS-00306: wrong number or types of arguments in call to '([^']+)'/.exec(e.message) : null;
       if (arity) throw new OracleError(6553, `PLS-306: wrong number or types of arguments in call to '${arity[1]}'`);
-      if (e instanceof Error && /^ORA-06502: PL\/SQL: numeric or value error: character to number conversion error/.test(e.message) && !(e instanceof PlsqlException && e.frames.length > 0)) throw new OracleError(1722, 'invalid number');
+      if (e instanceof Error && /^ORA-06502: PL\/SQL: numeric or value error: character to number conversion error/.test(e.message) && !(e instanceof PlsqlException && e.origin.length > 0)) throw new OracleError(1722, 'invalid number');
       throw e;
     }
     if (value === null || value === undefined) return { handled: true, value: null };
@@ -2363,6 +2360,10 @@ export class OracleDatabase implements SqlCommandHost {
     }
     if (typeof value === 'boolean') return { handled: true, value: value ? 'TRUE' : 'FALSE' };
     return { handled: true, value: String(value) };
+  }
+
+  private endsQuietlyInSql(failure: unknown): boolean {
+    return failure instanceof PlsqlException && failure.errorCode === oracleErrorCode(ORACLE_ERRORS.ORA_01403);
   }
 
   /** Narrow a PL/SQL value to a SQL cell value. */

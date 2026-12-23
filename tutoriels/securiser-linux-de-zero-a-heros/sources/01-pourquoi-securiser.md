@@ -38,7 +38,7 @@ Un rançongiciel (un programme qui chiffre tous vos fichiers et réclame une ran
 La sécurité, c'est garantir trois choses : la **confidentialité** (seuls ceux qui en ont le droit lisent), l'**intégrité** (seuls ceux qui en ont le droit modifient) et la **disponibilité** (ceux qui en ont le droit peuvent accéder quand ils en ont besoin). On parle de la triade **CID** (en anglais, *CIA*, pour *Confidentiality, Integrity, Availability*, rien à voir avec les services secrets).
 :::
 
-On ajoute souvent un quatrième pilier, la **traçabilité** : savoir après coup **qui** a fait **quoi**, et **quand**. Sans traces, impossible de comprendre une attaque, de prouver qu'elle a eu lieu, ni même de savoir si elle est terminée. Nous y consacrerons toute la dernière partie du cours.
+On ajoute souvent un quatrième pilier, la **traçabilité** : savoir après coup **qui** a fait **quoi**, et **quand**. Sans traces, impossible de comprendre une attaque, de prouver qu'elle a eu lieu, ni même de savoir si elle est terminée. Nous y consacrerons toute la partie 7.
 
 ::: question
 Mais il suffit de tout bloquer, non ? Comme ça, personne n'entre !
@@ -58,7 +58,7 @@ C'est l'erreur la plus répandue en sécurité informatique. Elle repose sur une
 
 La très grande majorité des attaques ne sont pas menées par des humains, mais par des **programmes automatiques**. Ces robots passent leurs journées à frapper à toutes les portes d'Internet, une par une, sans choisir : ils essaient toutes les adresses, l'une après l'autre, et sur chacune ils testent les portes les plus courantes avec les mots de passe les plus courants. `admin`/`admin`, `root`/`123456`, `root`/`password`…
 
-Un serveur fraîchement branché sur Internet reçoit ses premières tentatives de connexion en **quelques minutes**, et en subit ensuite des milliers par jour. Ce n'est pas une exagération : nous le constaterons nous-mêmes en lisant les journaux du serveur dans la dernière partie.
+Un serveur fraîchement branché sur Internet reçoit ses premières tentatives de connexion en **quelques minutes**, et en subit ensuite des milliers par jour. Ce n'est pas une exagération : nous le constaterons nous-mêmes en lisant les journaux du serveur, dans la partie 7.
 
 Ces robots se moquent de savoir que vous êtes une clinique vétérinaire. Ce qu'ils veulent, c'est **une machine** : pour y installer un programme qui mine de la cryptomonnaie, pour s'en servir comme relais pour attaquer d'autres machines, pour y héberger des pages frauduleuses, ou tout simplement pour revendre l'accès à quelqu'un d'autre. Et s'ils tombent au passage sur 3 000 dossiers de patients avec les numéros de téléphone de leurs propriétaires, c'est un bonus.
 

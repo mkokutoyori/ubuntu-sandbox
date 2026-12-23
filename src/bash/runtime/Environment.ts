@@ -15,8 +15,12 @@ const SHELL_LOCAL_VARIABLES = new Set([
 export const BASH_VERSION = '5.2.21(1)-release';
 export const MACHTYPE = 'x86_64-pc-linux-gnu';
 
+const DASH_SHELL_VARIABLES = ['IFS', 'OPTIND'];
+
 const DEFAULT_SHELL_VARIABLES: Readonly<Record<string, string>> = {
   IFS: ' \t\n',
+  OPTERR: '1',
+  OPTIND: '1',
   OSTYPE: 'linux-gnu',
   HOSTTYPE: 'x86_64',
   MACHTYPE,
@@ -198,7 +202,7 @@ export class Environment implements ArithmeticScope {
     this.liveTables = options.liveTables ?? {};
     this.prompt = options.prompt;
     this.program = options.program ?? 'bash';
-    if (this.program === 'dash') this.store('IFS', DEFAULT_SHELL_VARIABLES.IFS, false);
+    if (this.program === 'dash') for (const name of DASH_SHELL_VARIABLES) this.store(name, DEFAULT_SHELL_VARIABLES[name], false);
     else for (const [name, value] of Object.entries(DEFAULT_SHELL_VARIABLES)) this.store(name, value, false);
     if (this.program === 'bash') BASH_VERSION_INFORMATION.forEach((value, index) => this.arrayEntry('BASH_VERSINFO').indexed.set(index, value));
     if (options.variables) {

@@ -1,3 +1,4 @@
+import { whenReady, type Eventual } from '@/events/Eventual';
 import { AT_DAEMON_PID_FILE, isBatchQueue, readJobHeader, type AtJobFile, type AtJobHeader, type AtSpool } from './AtSpool';
 
 const HIGHEST_LOAD_AVERAGE = 1.5;
@@ -18,7 +19,7 @@ export interface AtDaemonHost {
   loadAverage(): number;
   account(uid: number): AtAccount | null;
   openSession(account: AtAccount): AtSession | null;
-  runScript(script: string, account: AtAccount, gid: number, niceness: number): string;
+  runScript(script: string, account: AtAccount, gid: number, niceness: number): Eventual<string>;
   mail(recipient: string, message: string, sender: AtAccount): void;
   log(message: string): void;
 }
@@ -43,24 +44,22 @@ export class AtDaemon {
     const { spool } = this.host;
     const script = spool.read(job);
     const running = spool.startRunning(job);
-    try {
-      const account = this.host.account(job.uid);
-      const header = readJobHeader(script);
-      const refusal = this.refusal(job, account, header);
-      if (account === null || header === null || refusal !== null) {
-        this.host.log(refusal ?? '');
-        return;
-      }
-      const session = this.host.openSession(account);
-      if (session === null) return;
-      const output = this.host.runScript(script, account, header.gid, (job.queue.toLowerCase().charCodeAt(0) - 'a'.charCodeAt(0)) * 2);
+    const account = this.host.account(job.uid);
+    const header = readJobHeader(script);
+    const refusal = this.refusal(job, account, header);
+    if (refusal !== null) this.host.log(refusal);
+    const session = account === null || header === null || refusal !== null ? null : this.host.openSession(account);
+    if (account === null || header === null || session === null) {
+      spool.remove(running);
+      return;
+    }
+    whenReady(this.host.runScript(script, account, header.gid, (job.queue.toLowerCase().charCodeAt(0) - 'a'.charCodeAt(0)) * 2), (output) => {
       session.close();
       if (header.mail === 'always' || (header.mail === 'on-output' && output !== '')) {
         this.host.mail(header.mailTo, `Subject: Output from your job ${String(job.number).padStart(8)}\nTo: ${header.mailTo}\n\n${output}`, account);
       }
-    } finally {
       spool.remove(running);
-    }
+    });
   }
 
   private refusal(job: AtJobFile, account: AtAccount | null, header: AtJobHeader | null): string | null {

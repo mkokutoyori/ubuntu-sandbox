@@ -50,12 +50,16 @@ import type { WindowsUser, WindowsGroup } from '@/network/devices/windows/Window
 import { parseRegistryAddress, type PSRegistryProvider, type RegistryAddress, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { WindowsService } from '@/network/devices/windows/WindowsServiceManager';
 import {
-  captureOracleIdentity, captureOracleState, expectOracleIdentity, getOracleDatabase, getRegisteredOracleDatabase, initOracleFilesystem, restoreOracleState,
-  type OracleIdentityState, type OracleTopologyState,
+  captureOracleControlFile, captureOracleIdentity, captureOracleState, expectOracleIdentity, getOracleDatabase, getRegisteredOracleDatabase, initOracleFilesystem, restoreOracleControlFile, restoreOracleState,
+  type OracleControlFileState, type OracleIdentityState, type OracleTopologyState,
 } from '@/terminal/commands/database';
 import { VirtualFileSystem, type INode } from '@/network/devices/linux/VirtualFileSystem';
 import { zlibCompress, zlibDecompress } from '@/network/rsyslog/Zlib';
 import { base64ToBytes, bytesToBase64, bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding/index';
+import {
+  captureHardLinks, captureInodeTable, extendedAttributesOf, factoryTimesOf, restoreExtendedAttributes, restoreHardLinks, restoreInodeTable,
+  sameExtendedAttributes, type SavedExtendedAttributes, type SavedInode,
+} from './linuxInodeState';
 import { resumeSimulationClockAt, simulationDate } from '@/network/core/SystemClock';
 import { isContentDeferred } from '@/network/core/DeferredContent';
 import type { DHCPClientLease } from '@/network/dhcp/types';
@@ -145,13 +149,16 @@ interface TopologyStaticArpExport {
 interface TopologyFileExport {
   path: string;
   content: string;
-  encoding?: 'nul-runs' | 'deflate';
+  encoding?: 'nul-runs' | 'deflate' | 'deflated-nul-runs';
   mtime?: number;
   uid?: number;
   gid?: number;
   mode?: number;
   attributes?: number;
   size?: number;
+  acl?: SavedExtendedAttributes['acl'];
+  defaultAcl?: SavedExtendedAttributes['defaultAcl'];
+  capabilities?: SavedExtendedAttributes['capabilities'];
 }
 
 interface TopologyDirectoryExport {
@@ -160,6 +167,8 @@ interface TopologyDirectoryExport {
   gid: number;
   mode: number;
   attributes?: number;
+  acl?: SavedExtendedAttributes['acl'];
+  defaultAcl?: SavedExtendedAttributes['defaultAcl'];
 }
 
 interface TopologySymlinkExport {
@@ -321,6 +330,8 @@ interface TopologyDeviceExport {
   oracle?: OracleTopologyState;
   oracleInstalled?: true;
   oracleIdentity?: OracleIdentityState;
+  oracleControlFile?: OracleControlFileState;
+  clockOffsetMs?: number;
   /**
    * A Windows host's local SAM.
    *
@@ -339,6 +350,8 @@ interface TopologyDeviceExport {
     nextRid?: number;
   };
   removedPaths?: string[];
+  hardLinks?: string[][];
+  inodes?: string;
   windowsFileSecurity?: WindowsFileSecurityState;
   windowsFeatures?: { installed: string[]; removed?: string[] };
   windowsCapabilities?: { added: string[]; removed: string[] };
@@ -412,7 +425,7 @@ const VFS_SKIP_PREFIXES = ['/proc', '/sys', '/dev', '/run', '/var/run', LOG_ROOT
 const WINDOWS_RUNTIME_PREFIXES = ['C:\\Windows\\System32\\winevt'];
 
 const ORACLE_INSTANCE_ARTEFACT = new RegExp([
-  '^/u01/app/oracle/(oradata|admin|diag|fast_recovery_area|cfgtoollogs)/',
+  '^/u01/app/oracle/(oradata|admin|diag|fast_recovery_area/[^/]+/flashback|cfgtoollogs)/',
   '^/u01/app/oracle/product/[^/]+/[^/]+/bin/dbstart$',
   '^/etc/systemd/system/(multi-user\\.target\\.wants/)?oracle-(database|listener)-[^/]+\\.service$',
 ].join('|'));
@@ -536,8 +549,9 @@ function onMemoryFilesystem(device: LinuxMachine): (path: string) => boolean {
   };
 }
 
-function sameOwnership(baseline: INode | null, inode: INode): boolean {
-  return baseline !== null && baseline.uid === inode.uid && baseline.gid === inode.gid && baseline.permissions === inode.permissions;
+function sameMetadata(baseline: INode | null, inode: INode): boolean {
+  return baseline !== null && baseline.uid === inode.uid && baseline.gid === inode.gid && baseline.permissions === inode.permissions
+    && sameExtendedAttributes(baseline, inode);
 }
 
 const DEFLATED_FROM_LENGTH = 65_536;
@@ -546,7 +560,7 @@ const DEFLATE_LEVEL = 9;
 function deflatedContent(content: string): Pick<TopologyFileExport, 'content' | 'encoding'> {
   if (content.length < DEFLATED_FROM_LENGTH) return { content };
   const packed = bytesToBase64(zlibCompress(fileTextToBytes(content), DEFLATE_LEVEL));
-  const faithful = packed.length < content.length && inflatedContent(packed) === content;
+  const faithful = packed.length < JSON.stringify(content).length && inflatedContent(packed) === content;
   return faithful ? { content: packed, encoding: 'deflate' } : { content };
 }
 
@@ -565,7 +579,8 @@ function packedContent(content: string): Pick<TopologyFileExport, 'content' | 'e
     read = end;
   }
   packed.push(content.slice(read));
-  return { content: packed.join(''), encoding: 'nul-runs' };
+  const deflated = deflatedContent(packed.join(''));
+  return { content: deflated.content, encoding: deflated.encoding === 'deflate' ? 'deflated-nul-runs' : 'nul-runs' };
 }
 
 function unpackedContent(file: TopologyFileExport): { text: string; bytes: number } {
@@ -573,9 +588,10 @@ function unpackedContent(file: TopologyFileExport): { text: string; bytes: numbe
     const inflated = inflatedContent(file.content);
     return { text: inflated, bytes: fileTextByteLength(inflated) };
   }
-  let bytes = fileTextByteLength(file.content);
-  if (file.encoding !== 'nul-runs') return { text: file.content, bytes };
-  const text = file.content.replace(/\0(\d+);/g, (token, length: string) => {
+  const written = file.encoding === 'deflated-nul-runs' ? inflatedContent(file.content) : file.content;
+  let bytes = fileTextByteLength(written);
+  if (file.encoding !== 'nul-runs' && file.encoding !== 'deflated-nul-runs') return { text: written, bytes };
+  const text = written.replace(/\0(\d+);/g, (token, length: string) => {
     bytes += Number(length) - token.length;
     return '\0'.repeat(Number(length));
   });
@@ -595,17 +611,16 @@ function captureLinuxFiles(device: LinuxMachine, twin: LinuxMachine, moment: boo
     if (!(isCapturableVfsPath(path) || (moment && underLogRoot(path))) || volatile(path)) continue;
     const inode = vfs.resolveInode(path);
     if (!inode || inode.generator) continue; // synthetic — regenerated on read, not real content
-    if (isContentDeferred(inode) && sameOwnership(pristine.resolveInode(path), inode)) continue;
+    if (isContentDeferred(inode) && sameMetadata(pristine.resolveInode(path), inode)) continue;
     const content = vfs.readFile(path);
     if (content === null) continue;
     const baseline = pristine.resolveInode(path);
     const attributes = vfs.inodeFlags(inode);
-    const unchanged = baseline !== null && pristine.readFile(path) === content
-      && baseline.uid === inode.uid && baseline.gid === inode.gid && baseline.permissions === inode.permissions
+    const unchanged = baseline !== null && pristine.readFile(path) === content && sameMetadata(baseline, inode)
       && pristine.inodeFlags(baseline) === attributes;
     if (unchanged) continue; // unmodified from a fresh boot — nothing to persist
     const declaredSize = inode.size === fileTextByteLength(content) ? {} : { size: inode.size };
-    out.push({ path, ...declaredSize, ...(moment ? packedContent(content) : deflatedContent(content)), uid: inode.uid, gid: inode.gid, mode: inode.permissions, ...(moment ? { mtime: inode.mtime } : {}), ...nonDefaultAttributes(attributes) });
+    out.push({ path, ...declaredSize, ...(moment ? packedContent(content) : deflatedContent(content)), uid: inode.uid, gid: inode.gid, mode: inode.permissions, ...(moment ? { mtime: inode.mtime } : {}), ...nonDefaultAttributes(attributes), ...extendedAttributesOf(inode) });
   }
   return out;
 }
@@ -644,13 +659,26 @@ function captureLinuxDirectories(device: LinuxMachine, twin: LinuxMachine, momen
     if (!inode) continue;
     const baseline = pristine.resolveInode(path);
     const attributes = vfs.inodeFlags(inode);
-    const unchanged = baseline !== null && baseline.type === 'directory'
-      && baseline.uid === inode.uid && baseline.gid === inode.gid && baseline.permissions === inode.permissions
+    const unchanged = baseline !== null && baseline.type === 'directory' && sameMetadata(baseline, inode)
       && pristine.inodeFlags(baseline) === attributes;
     if (unchanged) continue;
-    out.push({ path, uid: inode.uid, gid: inode.gid, mode: inode.permissions, ...nonDefaultAttributes(attributes) });
+    out.push({ path, uid: inode.uid, gid: inode.gid, mode: inode.permissions, ...nonDefaultAttributes(attributes), ...extendedAttributesOf(inode) });
   }
   return out;
+}
+
+function onSavedDisk(device: LinuxMachine, moment: boolean): (path: string) => boolean {
+  const volatile = onMemoryFilesystem(device);
+  return (path) => (isCapturableVfsPath(path) || (moment && underLogRoot(path))) && !volatile(path);
+}
+
+function packedInodeTable(device: LinuxMachine, twin: LinuxMachine, installedAt: number): string {
+  const table = captureInodeTable(linuxVfs(device), linuxVfs(twin), installedAt, onSavedDisk(device, true));
+  return bytesToBase64(zlibCompress(fileTextToBytes(JSON.stringify(table)), DEFLATE_LEVEL));
+}
+
+function unpackedInodeTable(packed: string): SavedInode[] {
+  return JSON.parse(inflatedContent(packed)) as SavedInode[];
 }
 
 function captureLinuxSymlinks(device: LinuxMachine, twin: LinuxMachine): TopologySymlinkExport[] {
@@ -1375,7 +1403,9 @@ function restoreIpv6(device: EndHost, saved: TopologyIpv6Export): void {
   if (router !== null) device.setDefaultGateway6(router);
 }
 
-function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Equipment>, moment: boolean): TopologyDeviceExport {
+function captureDevice(
+  device: Equipment, twin: Equipment, peers: Map<string, Equipment>, installedAt: number | undefined, moment: boolean,
+): TopologyDeviceExport {
   const pos = device.getPosition();
   const entry: TopologyDeviceExport = {
     id: device.getId(),
@@ -1419,11 +1449,15 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
       directories: captureLinuxDirectories(device, twin, moment),
       symlinks: captureLinuxSymlinks(device, twin),
       removed: captureLinuxRemovals(device, twin),
+      hardLinks: captureHardLinks(linuxVfs(device), linuxVfs(twin), onSavedDisk(device, moment)),
+      ...(installedAt === undefined ? {} : { inodes: packedInodeTable(device, twin, installedAt) }),
     }));
     if (disk.files.length > 0) entry.files = disk.files;
     if (disk.directories.length > 0) entry.directories = disk.directories;
     if (disk.symlinks.length > 0) entry.symlinks = disk.symlinks;
     if (disk.removed.length > 0) entry.removedPaths = disk.removed;
+    if (disk.hardLinks.length > 0) entry.hardLinks = disk.hardLinks;
+    if (disk.inodes !== undefined) entry.inodes = disk.inodes;
     const { v4, v6 } = captureIptables(device);
     if (v4) entry.iptablesRules = v4;
     if (v6) entry.ip6tablesRules = v6;
@@ -1439,6 +1473,7 @@ function captureDevice(device: Equipment, twin: Equipment, peers: Map<string, Eq
   else if (getRegisteredOracleDatabase(device.getId())) entry.oracleInstalled = true;
   const oracleIdentity = captureOracleIdentity(device.getId());
   if (oracleIdentity) entry.oracleIdentity = oracleIdentity;
+  if (device.getSystemClock().isSetManually()) entry.clockOffsetMs = device.getSystemClock().offsetFromSource();
   if (device instanceof WindowsPC && twin instanceof WindowsPC) {
     if (device instanceof WindowsServer && twin instanceof WindowsServer) {
       const features = captureWindowsFeatures(device, twin);
@@ -1514,9 +1549,14 @@ export function exportTopology(
   options: { readonly moment?: boolean } = {},
 ): TopologyExport {
   const devices: TopologyDeviceExport[] = [];
+  const moment = options.moment === true;
+  const installed = moment ? installationInstant(deviceInstances.values()) : undefined;
+  const installedAt = savedInstant(installed) ?? undefined;
 
   deviceInstances.forEach((device) => {
-    devices.push(withFactoryTwin(device, (twin) => captureDevice(device, twin, deviceInstances, options.moment === true)));
+    const oracleControlFile = captureOracleControlFile(device.getId());
+    const entry = withFactoryTwin(device, (twin) => captureDevice(device, twin, deviceInstances, installedAt, moment));
+    devices.push(oracleControlFile ? { ...entry, oracleControlFile } : entry);
   });
 
   const conns: TopologyConnectionExport[] = connections.map((c) => {
@@ -1546,7 +1586,7 @@ export function exportTopology(
     version: 1,
     projectName,
     exportedAt: new Date().toISOString(),
-    ...(options.moment === true ? { clock: simulationDate().toISOString(), installed: installationInstant(deviceInstances.values()) } : {}),
+    ...(moment ? { clock: simulationDate().toISOString(), installed } : {}),
     devices,
     connections: conns,
   };
@@ -1580,6 +1620,7 @@ function restoreLinuxFiles(
     if (!vfs.exists(d.path)) vfs.mkdirp(d.path, d.mode, owner.uid, owner.gid);
     vfs.chown(d.path, d.uid, d.gid);
     vfs.chmod(d.path, d.mode);
+    restoreExtendedAttributes(vfs, d.path, d);
   }
   for (const link of symlinks) {
     const parent = link.path.slice(0, Math.max(1, link.path.lastIndexOf('/')));
@@ -1601,10 +1642,13 @@ function restoreFileContents(vfs: VirtualFileSystem, files: readonly TopologyFil
       : nearestExistingOwner(vfs, f.path);
     try {
       const content = unpackedContent(f);
-      if (!vfs.writeFile(f.path, content.text, owner.uid, owner.gid, 0o022, false, f.size ?? content.bytes)) continue;
+      const parent = f.path.slice(0, f.path.lastIndexOf('/')) || '/';
+      if (!vfs.exists(parent)) vfs.mkdirp(parent, 0o755, owner.uid, owner.gid);
+      if (!vfs.writeFile(f.path, content.text, 0, 0, 0o022, false, f.size ?? content.bytes)) continue;
       vfs.chown(f.path, owner.uid, owner.gid);
       if (f.mode !== undefined) vfs.chmod(f.path, f.mode);
       if (f.mtime !== undefined) vfs.setTimes(f.path, { mtime: f.mtime });
+      restoreExtendedAttributes(vfs, f.path, f);
       if (f.attributes !== undefined) vfs.setInodeFlags(f.path, f.attributes);
     } catch { /* unwritable path — skip */ }
   }
@@ -1768,10 +1812,12 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
     idMap.set(devData.id, device);
     deviceInstances.set(device.getId(), device);
     if (device instanceof Router || device instanceof Switch) device.beginStartup();
+    if (devData.clockOffsetMs !== undefined) device._setSystemClock(device.getSystemClockMs() + devData.clockOffsetMs);
     if (devData.oracleIdentity) expectOracleIdentity(device.getId(), devData.oracleIdentity);
   }
 
   const connections: Connection[] = [];
+  const settledDisks: Array<() => void> = [];
 
   for (const connData of json.connections) {
     const sourceDevice = idMap.get(connData.sourceDeviceId);
@@ -1896,8 +1942,15 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
     }
     if (device instanceof LinuxMachine) {
       if (devData.oracle || devData.oracleInstalled) initOracleFilesystem(device);
+      const factoryTimes = devData.inodes === undefined ? null : factoryTimesOf(linuxVfs(device));
       if (devData.removedPaths || devData.files || devData.directories || devData.symlinks) {
         restoreLinuxFiles(device, devData.files ?? [], devData.directories ?? [], devData.removedPaths ?? [], devData.symlinks ?? []);
+      }
+      if (devData.hardLinks) restoreHardLinks(linuxVfs(device), devData.hardLinks);
+      if (devData.inodes !== undefined && factoryTimes !== null) {
+        const table = unpackedInodeTable(devData.inodes);
+        restoreInodeTable(linuxVfs(device), factoryTimes, table);
+        settledDisks.push(() => restoreInodeTable(linuxVfs(device), factoryTimes, table));
       }
       // After the files, because a unit file the lab wrote has to exist
       // before the manager can be asked to enable or start it.
@@ -1908,6 +1961,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
     }
     if (devData.oracle) restoreOracleState(device.getId(), devData.oracle);
     else if (devData.oracleInstalled) getOracleDatabase(device.getId());
+    if (devData.oracleControlFile) restoreOracleControlFile(device.getId(), devData.oracleControlFile);
     if (device instanceof WindowsPC) {
       if (devData.windowsFeatures && device instanceof WindowsServer) restoreWindowsFeatures(device, devData.windowsFeatures);
       if (devData.windowsCapabilities) restoreWindowsCapabilities(device, devData.windowsCapabilities);
@@ -1966,6 +2020,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
     if (devData.kernelAudit !== undefined) device.resumeKernelAudit(devData.kernelAudit);
     restoreFileContents(linuxVfs(device), (devData.files ?? []).filter((file) => underLogRoot(file.path)));
   }
+  for (const settle of settledDisks) settle();
 
   return {
     projectName: json.projectName,

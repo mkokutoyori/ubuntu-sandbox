@@ -26,6 +26,7 @@ export interface SshdCommandHost {
   readonly source: SshdConfigSource;
   resolvePath(path: string): string;
   isPrivileged(): boolean;
+  groupsOf(user: string): readonly string[];
   canReadHostKey(path: string): boolean;
   portTaken(address: string, port: number): boolean;
   separationDirectoryMissing(): string | null;
@@ -170,7 +171,7 @@ export function runSshd(args: readonly string[], host: SshdCommandHost): SshdCom
     return { output: 'sshd: no hostkeys available -- exiting.', exitCode: 1 };
   }
   if (options.flags.has('T') || options.flags.has('G')) {
-    return { output: dumpSshdConfig(overlay, host.profile, connection.value).replace(/\n$/, ''), exitCode: 0 };
+    return { output: dumpSshdConfig(overlay, host.profile, connection.value, connection.value.user === undefined ? [] : host.groupsOf(connection.value.user)).replace(/\n$/, ''), exitCode: 0 };
   }
   if (options.flags.has('t')) return { output: '', exitCode: 0 };
 

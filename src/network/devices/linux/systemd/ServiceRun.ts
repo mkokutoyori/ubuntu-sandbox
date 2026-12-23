@@ -1,7 +1,7 @@
 import type { ExecCommand } from './ExecCommand';
 import type { ExecPhase, ServiceSettings } from './ServiceSettings';
 import type { ProcessEnd } from '../process/SteppedProcess';
-import { exitStatusLabel } from './ExitStatus';
+import { journalledExitStatus } from './ExitStatus';
 import { endsDaemonCleanly } from './RestartPolicy';
 
 const SERVICE_RESULTS = [
@@ -57,7 +57,7 @@ const DUMPING_SIGNALS = new Set(['QUIT', 'ILL', 'ABRT', 'FPE', 'SEGV', 'BUS', 'S
 const SKIPPING_STATUS_LIMIT = 255;
 
 export function describeEnd({ exitCode, killedBy }: ProcessEnd): string {
-  if (killedBy === undefined) return `code=exited, status=${exitCode}/${exitStatusLabel(exitCode)}`;
+  if (killedBy === undefined) return `code=exited, status=${journalledExitStatus(exitCode)}`;
   return `code=${DUMPING_SIGNALS.has(killedBy) ? 'dumped' : 'killed'}, status=${exitCode - 128}/${killedBy}`;
 }
 

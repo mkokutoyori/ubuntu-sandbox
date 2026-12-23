@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { EventBus } from '@/events/EventBus';
 import { LinuxCommandExecutor } from '@/network/devices/linux/LinuxCommandExecutor';
+import { installDaemon } from './_installed-daemon';
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -12,6 +13,7 @@ function writeUnit(
   serviceLines: string[],
   unitLines: string[] = [],
 ): void {
+  installDaemon(exec, name);
   const unit = [
     '[Unit]',
     `Description=${name} daemon`,

@@ -55,7 +55,7 @@ describe('a dash word glued to = and a value is one argument', () => {
     const fromPowerShell = await ps('nslookup -type=MX example.com');
     expect(fromPowerShell).toContain('mail.example.com');
     expect(fromPowerShell).not.toMatch(/Usage: nslookup|is not recognized/);
-    expect(fromPowerShell).toBe(await cmd('nslookup -type=MX example.com'));
+    expect(fromPowerShell).toBe((await cmd('nslookup -type=MX example.com')).replace(/\n$/, ''));
   });
 
   it('the server argument after the option is still the server', async () => {

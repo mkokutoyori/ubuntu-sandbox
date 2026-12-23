@@ -107,6 +107,7 @@ export interface RuntimeArchivedLogRecord {
   nextScn: number;
   firstTime: number;
   nextTime: number;
+  blocks?: number;
   deleted?: boolean;
   expired?: boolean;
   unavailable?: boolean;
@@ -183,6 +184,7 @@ export interface RuntimeBackupRecord {
   tag: string;
   incrementalLevel: 0 | 1 | null;
   controlfileIncluded: boolean;
+  controlfileCheckpointScn?: number;
   spfileModifiedAt?: number;
   datafiles: ReadonlyArray<BackupDatafileRecord>;
   archivedLogs: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;

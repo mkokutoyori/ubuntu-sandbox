@@ -6,6 +6,8 @@
  */
 
 
+import type { UtlFileStatus } from './UtlFileEngine';
+import { fileTextByteLength } from '@/crypto/encoding';
 import { AlertLog } from './alert/AlertLog';
 import { GlobalContextStore, type ContextValue } from './security/ApplicationContexts';
 import { flattenRowStrings } from '../engine/storage/flattenRowStrings';
@@ -31,7 +33,6 @@ import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
 import { corruptBlockLines, datafileFailure, lostDatafileLines, oracleFailure } from './OracleFailure';
 import type { DamagedBlock } from './storage/DamagedBlocks';
 import { blocksOfRows } from './storage/BlockModel';
-import { renderRedoStream } from './storage/RedoStream';
 import { FailureRegistry, type FailureFinding } from './diagnostics/FailureRegistry';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
 import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, genericServerParameterFilePath, listenerDiagnosticHome, missingFileOsLines, oracleError, osErrorLines, parameterFilePath, sessionTraceFileName, TNS_ERRORS } from './OracleConfig';
@@ -39,6 +40,9 @@ import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, bytesDisplay, effectiveParame
 import { DEFAULT_BUFFER_CACHE, JAVA_POOL, LARGE_POOL, SGA_COMPONENTS, SHARED_IO_POOL, SHARED_POOL, STREAMS_POOL, SystemGlobalArea } from './memory/SystemGlobalArea';
 import { MountedControlFile } from './storage/MountedControlFile';
 import type { ControlFileRecords } from './storage/ControlFileImage';
+import type { SavedInstanceRecords } from './persistence/SavedInstanceRecords';
+import { parseRedoStream, renderRedoStream } from './storage/RedoStream';
+import { REDO_BLOCK_SIZE, redoBlocksHolding, redoBlocksOfFile } from './storage/OracleFileSize';
 import { ALL_INSTANCES, PARAMETERS_THE_INSTANCE_WRITES_FROM_MEMORY, ServerParameterFile, databaseCreationParameterFile, isInstanceTunedParameter, parameterFileTimestamp, parameterItems, renderMemoryParameterFile, type MemoryParameterLine } from './ServerParameterFile';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ListenerControl } from './listener/ListenerControl';
@@ -125,7 +129,6 @@ export interface OpenableDatafile {
 export type InstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN';
 
 const CHANGE_TRACKING_WRITER = 'CTWR';
-const REDO_BLOCK_BYTES = 512;
 
 function changeTrackingCreationFailure(path: string, errno: Errno): string {
   const cause = errno === 'EEXIST' ? [ORACLE_ERRORS.ORA_27038] : [ORACLE_ERRORS.ORA_27040, ...osErrorLines(errno, 1)];
@@ -484,13 +487,19 @@ export class OracleInstance {
    * materialise files on the device VFS so the OS shell sees exactly what
    * PL/SQL wrote — without the database layer importing network/Equipment.
    */
-  private _deviceFileWriter: ((path: string, content: string, mode?: number) => boolean) | null = null;
-  setDeviceFileWriter(fn: (path: string, content: string, mode?: number) => boolean): void {
+  private _deviceFileWriter: ((path: string, content: string, mode?: number) => boolean | Errno) | null = null;
+  setDeviceFileWriter(fn: (path: string, content: string, mode?: number) => boolean | Errno): void {
     this._deviceFileWriter = fn;
   }
   /** Write (create/overwrite) a file on the host device VFS. */
   writeDeviceFile(path: string, content: string, mode?: number): boolean {
-    return this._deviceFileWriter?.(path, content, mode) ?? false;
+    return this.createDeviceFile(path, content, mode) === null;
+  }
+
+  createDeviceFile(path: string, content: string, mode?: number): Errno | null {
+    const outcome = this._deviceFileWriter?.(path, content, mode) ?? false;
+    if (outcome === true) return null;
+    return outcome === false ? 'ENOENT' : outcome;
   }
 
   private _deviceFileRemover: ((path: string) => boolean) | null = null;
@@ -500,6 +509,19 @@ export class OracleInstance {
   /** Remove a file from the host device VFS. */
   removeDeviceFile(path: string): boolean {
     return this._deviceFileRemover?.(path) ?? false;
+  }
+
+  private _deviceFileStatus: ((path: string) => UtlFileStatus | null) | null = null;
+
+  setDeviceFileStatus(fn: (path: string) => UtlFileStatus | null): void {
+    this._deviceFileStatus = fn;
+  }
+
+  deviceFileStatus(path: string): UtlFileStatus {
+    const known = this._deviceFileStatus?.(path);
+    if (known) return known;
+    const content = this.readDeviceFile(path);
+    return content === null ? { kind: 'absent', size: 0 } : { kind: 'regular', size: fileTextByteLength(content) };
   }
 
   private _osCommandRunner: ((cmd: string) => { output: string; exitCode: number } | null) | null = null;
@@ -920,6 +942,7 @@ export class OracleInstance {
         ...(known === undefined ? {} : { scn: known.nextScn, resetlogsId: known.resetlogsId, firstScn: known.firstScn, firstTime: known.firstTime, nextTime: known.nextTime }),
       },
     });
+    this.measureArchivedLog(path);
   }
 
   /**
@@ -1537,7 +1560,7 @@ export class OracleInstance {
 
   private redoBlockOf(group: RedoLogGroup, scn: number): number {
     const written = this._redoBuffer.filter((record) => record.scn > (group.firstScn ?? 0) && record.scn <= Math.min(scn, group.nextScn ?? Number.POSITIVE_INFINITY));
-    return 2 + (written.length === 0 ? 0 : Math.ceil(renderRedoStream(written).length / REDO_BLOCK_BYTES));
+    return 2 + (written.length === 0 ? 0 : Math.ceil(renderRedoStream(written).length / REDO_BLOCK_SIZE));
   }
 
   private onlineLogRecoveryEntry(group: RedoLogGroup): string {
@@ -1781,6 +1804,46 @@ export class OracleInstance {
 
   getIncarnations(): ReadonlyArray<DatabaseIncarnation> { return this._incarnations; }
 
+  savedRecords(): SavedInstanceRecords | null {
+    const runtime = this.getRuntimeState();
+    const failures = this.failures.save();
+    const untouched = this._redoSequence === 1 && runtime.archivedLogs.length + runtime.backups.length + runtime.rmanStatus.length + this._standbyLogs.length === 0 && failures === undefined;
+    if (untouched) return null;
+    return {
+      redo: {
+        sequence: this._redoSequence,
+        currentGroup: this._currentRedoGroup,
+        groups: this._redoLogGroups.map((group) => ({ ...group, members: [...group.members] })),
+        standbyGroups: this._standbyLogs.map((group) => ({ ...group })),
+        archivedThroughScn: this._archivedThroughScn,
+        stream: renderRedoStream(this._redoBuffer),
+      },
+      archivedLogs: runtime.archivedLogs.map((log) => ({ ...log })),
+      logHistory: runtime.logHistory.map((log) => ({ ...log })),
+      backups: runtime.backups.map((backup) => ({ ...backup })),
+      backupCorruptions: runtime.backupCorruptions.map((corruption) => ({ ...corruption })),
+      rmanStatus: runtime.rmanStatus.map((row) => ({ ...row })),
+      ...(failures === undefined ? {} : { failures }),
+    };
+  }
+
+  adoptSavedRecords(saved: SavedInstanceRecords): void {
+    const runtime = this.getRuntimeState();
+    const refill = <T>(target: T[], source: readonly T[]): void => { target.splice(0, target.length, ...source); };
+    this._redoSequence = saved.redo.sequence;
+    this._currentRedoGroup = saved.redo.currentGroup;
+    this._redoLogGroups = saved.redo.groups.map((group) => ({ ...group, members: [...group.members] }));
+    this._standbyLogs = saved.redo.standbyGroups.map((group) => ({ ...group }));
+    this._archivedThroughScn = saved.redo.archivedThroughScn;
+    this._redoBuffer = parseRedoStream(saved.redo.stream);
+    refill(runtime.archivedLogs, saved.archivedLogs);
+    refill(runtime.logHistory, saved.logHistory);
+    refill(runtime.backups, saved.backups);
+    refill(runtime.backupCorruptions, saved.backupCorruptions);
+    refill(runtime.rmanStatus, saved.rmanStatus);
+    if (saved.failures !== undefined) this.failures.load(saved.failures);
+  }
+
   identity(): DatabaseIdentity {
     return {
       dbid: this.getDbId(),
@@ -1817,6 +1880,12 @@ export class OracleInstance {
 
   stampAt(epochMs: number): number {
     return oracleStampAt(this._hostClock, epochMs);
+  }
+
+  get deviceId(): string { return this._deviceId; }
+
+  incarnationAt(epochMs: number): DatabaseIncarnation {
+    return [...this._incarnations].reverse().find(incarnation => incarnation.resetTime.getTime() <= epochMs) ?? this._incarnations[0];
   }
 
   incarnationOfResetlogsId(resetlogsId: number): DatabaseIncarnation {
@@ -1874,6 +1943,14 @@ export class OracleInstance {
     first.status = 'CURRENT';
     first.sequence = 1;
     this.openRedoGroup(first, resetScn, resetAt);
+    this.recreateLostOnlineLogs();
+  }
+
+  private recreateLostOnlineLogs(): void {
+    for (const { group, members, sizeBytes } of this._redoLogGroups) {
+      const lost = members.filter((member) => this.hostFileIsMissing(member));
+      if (lost.length > 0) this.getBus().publish({ topic: 'oracle.redo.online-log-changed', payload: { ...this.ref(), group, members: lost, sizeBytes, dropped: false } });
+    }
   }
 
   shutdown(mode?: 'NORMAL' | 'IMMEDIATE' | 'TRANSACTIONAL' | 'ABORT'): string[] {
@@ -2160,14 +2237,24 @@ export class OracleInstance {
   }
 
   private archiveClosedLog(closed: RedoLogSwitchClosedLog): void {
+    const path = this.archivedLogPathFor(closed.sequence, closed.resetlogsId);
+    const redo = this.redoToArchive(closed);
     this.getBus().publish({
       topic: 'oracle.archive-log.created',
       payload: {
-        ...this.ref(), sequence: closed.sequence, path: this.archivedLogPathFor(closed.sequence, closed.resetlogsId),
-        scn: closed.nextScn, redo: this.redoToArchive(closed), origin: 'SWITCH', resetlogsId: closed.resetlogsId,
+        ...this.ref(), sequence: closed.sequence, path,
+        scn: closed.nextScn, redo, origin: 'SWITCH', resetlogsId: closed.resetlogsId,
         firstScn: closed.firstScn, firstTime: closed.firstTime, nextTime: closed.nextTime,
       },
     });
+    this.measureArchivedLog(path, redo);
+  }
+
+  private measureArchivedLog(path: string, redo: readonly RedoRecord[] = []): void {
+    const record = this.getRuntimeState().archivedLogs.find(log => log.name === path && log.blocks === undefined);
+    if (record === undefined) return;
+    const onDisk = this.deviceFileStatus(path);
+    record.blocks = onDisk.kind === 'regular' ? redoBlocksOfFile(onDisk.size) : redoBlocksHolding(renderRedoStream(redo).length);
   }
 
   getRedoLogGroups(): RedoLogGroup[] {

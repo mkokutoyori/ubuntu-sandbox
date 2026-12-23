@@ -1,5 +1,6 @@
 import type { AuthMethodType } from '../auth/ISshAuthMethod';
-import { SshdServerConfig, type SshdEffectiveView } from './SshdServerConfig';
+import { RequiredAuthentication } from './RequiredAuthentication';
+import { SshdServerConfig, type SshdEffectiveView, type SshdMatchContext } from './SshdServerConfig';
 
 export type SshdAccountMethod = 'password' | 'publickey' | 'keyboard-interactive';
 
@@ -22,34 +23,50 @@ export function foldSshdIdentityCase(text: string): string {
   }).join('\n');
 }
 
+export type SshdEndpointOf = (clientAddress: string) => { readonly address: string; readonly port: number } | null;
+
+const unknownEndpoint: SshdEndpointOf = () => null;
+
 export class SshdAccessPolicy {
   private constructor(
     readonly config: SshdServerConfig,
     private readonly groupsOf: (user: string) => readonly string[],
     private readonly fold: (value: string) => string,
+    private readonly endpointOf: SshdEndpointOf,
   ) {}
 
   static forText(
     text: string, groupsOf: (user: string) => readonly string[], caseInsensitive = false,
+    endpointOf: SshdEndpointOf = unknownEndpoint,
   ): SshdAccessPolicy {
     return caseInsensitive
-      ? new SshdAccessPolicy(SshdServerConfig.parse(foldSshdIdentityCase(text)), groupsOf, (value) => value.toLowerCase())
-      : new SshdAccessPolicy(SshdServerConfig.parse(text), groupsOf, (value) => value);
+      ? new SshdAccessPolicy(SshdServerConfig.parse(foldSshdIdentityCase(text)), groupsOf, (value) => value.toLowerCase(), endpointOf)
+      : new SshdAccessPolicy(SshdServerConfig.parse(text), groupsOf, (value) => value, endpointOf);
   }
 
-  static over(config: SshdServerConfig, groupsOf: (user: string) => readonly string[]): SshdAccessPolicy {
-    return new SshdAccessPolicy(config, groupsOf, (value) => value);
+  static over(
+    config: SshdServerConfig, groupsOf: (user: string) => readonly string[], endpointOf: SshdEndpointOf = unknownEndpoint,
+  ): SshdAccessPolicy {
+    return new SshdAccessPolicy(config, groupsOf, (value) => value, endpointOf);
   }
 
   view(user: string, address?: string): SshdEffectiveView {
-    return this.config.effectiveFor({
-      user: this.fold(user), groups: this.groupsOf(user).map(this.fold), ...(address === undefined || address === '' ? {} : { address }),
-    });
+    return this.config.effectiveFor(this.connection(user, address));
+  }
+
+  connection(user: string, address?: string): SshdMatchContext {
+    const from = address === undefined || address === '' ? null : address;
+    const endpoint = from === null ? null : this.endpointOf(from);
+    return {
+      user: this.fold(user), groups: this.groupsOf(user).map(this.fold),
+      ...(from === null ? {} : { address: from }),
+      ...(endpoint === null ? {} : { localAddress: endpoint.address, localPort: endpoint.port }),
+    };
   }
 
   refusal(user: string, address?: string): string | null {
-    const groups = this.groupsOf(user).map(this.fold);
-    return this.config.userRefusal(this.fold(user), groups, address === undefined || address === '' ? undefined : { address });
+    const { user: name, groups = [], ...connection } = this.connection(user, address);
+    return this.config.userRefusal(name, groups, connection);
   }
 
   maxAuthTries(user: string, address: string): number {
@@ -74,6 +91,14 @@ export class SshdAccessPolicy {
     return methods;
   }
 
+  requiredAuthentication(user: string, address: string): RequiredAuthentication {
+    const view = this.view(user, address);
+    const enabled: Readonly<Record<string, boolean>> = {
+      publickey: view.pubkeyAuthentication, password: view.passwordAuthentication, 'keyboard-interactive': view.kbdInteractiveAuthentication,
+    };
+    return new RequiredAuthentication(view.authenticationMethods, (method) => enabled[method] ?? false);
+  }
+
   bannerPath(user: string, address: string): string | null {
     return this.view(user, address).banner;
   }
@@ -91,8 +116,6 @@ export class SshdAccessPolicy {
   }
 
   permitsLocalForward(user: string, address: string, host: string, port: number): boolean {
-    return this.config.permitsLocalForward(
-      { user: this.fold(user), groups: this.groupsOf(user).map(this.fold), address }, host, port,
-    );
+    return this.config.permitsLocalForward(this.connection(user, address), host, port);
   }
 }

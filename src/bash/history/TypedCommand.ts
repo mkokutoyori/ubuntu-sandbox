@@ -1,3 +1,4 @@
+import type { HistoryExpansionOutcome } from './HistoryExpansion';
 import { BashLexer } from '@/bash/lexer/BashLexer';
 import { TokenType, type Token } from '@/bash/lexer/Token';
 
@@ -76,4 +77,25 @@ export function historyEntryOf(typed: string, literal: boolean): string {
     afterComment = false;
   }
   return entry;
+}
+
+function hereDocumentSpans(typed: string): readonly { readonly start: number; readonly end: number }[] {
+  if (!typed.includes('<<') || !typed.includes('\n')) return [];
+  return new BashLexer().tokenizeRecovering(typed).tokens.flatMap(({ hereDocument }) => (hereDocument === undefined ? [] : [hereDocument]));
+}
+
+export function expandTypedCommand(typed: string, expand: (text: string) => HistoryExpansionOutcome): HistoryExpansionOutcome {
+  const bodies = hereDocumentSpans(typed);
+  if (bodies.length === 0) return expand(typed);
+  let kind: 'unchanged' | 'expanded' | 'print' = 'unchanged';
+  let line = '';
+  let at = 0;
+  for (const { start, end } of [...bodies, { start: typed.length, end: typed.length }]) {
+    const outcome = expand(typed.slice(at, start));
+    if (outcome.kind === 'error') return outcome;
+    if (outcome.kind !== 'unchanged' && kind !== 'print') kind = outcome.kind;
+    line += outcome.line + typed.slice(start, end);
+    at = end;
+  }
+  return { kind, line };
 }

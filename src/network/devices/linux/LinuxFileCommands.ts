@@ -148,6 +148,10 @@ export function cmdTouch(ctx: ShellContext, args: string[]): string {
     const actor = actorOf(ctx);
     const target = ctx.vfs.path(path, '/', actor);
     const flagged = existed ? ctx.vfs.maySetattr(path, stampMs === null ? 'touch' : 'attributes') : ctx.vfs.mayCreate(path);
+    if (flagged === 'EROFS') {
+      errors.push(`touch: cannot touch '${arg}': ${strerror(flagged)}`);
+      continue;
+    }
     if (flagged !== null) {
       errors.push(`touch: setting times of '${arg}': ${existed ? strerror(flagged) : 'No such file or directory'}`);
       continue;
@@ -718,8 +722,11 @@ function renderEntries(ctx: ShellContext, entries: LsEntry[], opts: LsOpts, with
       const total = entries.reduce((sum, e) => sum + lsBlocksKiB(e.inode), 0);
       lines.push(`total ${sizeText(total)}`);
     }
+    const hasAcl = (e: LsEntry): boolean => e.inode.acl !== undefined || e.inode.defaultAcl !== undefined;
+    const anyAcl = entries.some(hasAcl);
+    const modeOf = (e: LsEntry): string => `${ctx.vfs.formatPermissions(e.inode)}${anyAcl ? (hasAcl(e) ? '+' : ' ') : ''}`;
     for (const e of entries) {
-      const cells = [ctx.vfs.formatPermissions(e.inode), padToWidth(String(e.inode.linkCount), widths.links, 'right')];
+      const cells = [modeOf(e), padToWidth(String(e.inode.linkCount), widths.links, 'right')];
       if (!opts.hideOwner) cells.push(padToWidth(ownerOf(e), widths.owner));
       if (!opts.hideGroup) cells.push(padToWidth(groupOf(e), widths.group));
       if (opts.author) cells.push(padToWidth(ownerOf(e), widths.owner));

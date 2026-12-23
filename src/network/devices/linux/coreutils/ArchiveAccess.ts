@@ -1,3 +1,4 @@
+import { strerror, type Errno } from '@/network/core/Errno';
 import type { PathActor } from '../VfsPath';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 
@@ -18,6 +19,8 @@ export const UNRESTRICTED_ACCESS: ArchiveAccess = {
   stat: () => null, read: () => null, write: () => null, create: () => null, remove: () => null, changeAttributes: () => null,
 };
 
+const refusalText = (errno: Errno | null): string | null => (errno === null ? null : strerror(errno));
+
 export function archiveAccessOf(vfs: VirtualFileSystem, actor: PathActor): ArchiveAccess {
   const at = (path: string) => vfs.path(path, '/', actor);
   const create = (path: string): string | null => {
@@ -25,7 +28,7 @@ export function archiveAccessOf(vfs: VirtualFileSystem, actor: PathActor): Archi
     if (parent.inode() === null) return MISSING;
     if (!parent.isDirectory()) return 'Not a directory';
     if (actor.uid !== 0 && !parent.isWritableDir()) return DENIED;
-    return vfs.mayCreate(path) === null ? null : NOT_PERMITTED;
+    return refusalText(vfs.mayCreate(path));
   };
   return {
     stat: (path) => (path === '/' || at(path).parent().inode() === null || at(path).parent().canExecute() ? null : DENIED),
@@ -39,12 +42,13 @@ export function archiveAccessOf(vfs: VirtualFileSystem, actor: PathActor): Archi
       if (!entry.exists()) return create(path);
       if (entry.isDirectory()) return 'Is a directory';
       if (!entry.canWrite()) return DENIED;
-      return vfs.mayOpenForWrite(path, { append: false, truncate: true }) === null ? null : NOT_PERMITTED;
+      return refusalText(vfs.mayOpenForWrite(path, { append: false, truncate: true }));
     },
     create,
     remove: (path) => at(path).removalRefusal(),
     changeAttributes: (path) => {
-      if (vfs.maySetattr(path, 'attributes') !== null) return NOT_PERMITTED;
+      const refused = vfs.maySetattr(path, 'attributes');
+      if (refused !== null) return strerror(refused);
       return at(path).ownedByActor() ? null : NOT_PERMITTED;
     },
   };

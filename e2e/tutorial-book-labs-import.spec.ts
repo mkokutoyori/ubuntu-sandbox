@@ -124,12 +124,34 @@ test('28-coffre-et-boite-noire.json (Linux security book, chapter 28) opens thro
 
 const LINUX_SECURITY_INCIDENT_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/29-vendredi-soir.json');
 
-test('29-vendredi-soir.json (Linux security book, the last practical) opens through the Import button, every device and cable, with the traces of the intruder and the black box switched off', async ({ page }) => {
+test('29-vendredi-soir.json (Linux security book, the Friday evening practical) opens through the Import button, every device and cable, with the traces of the intruder and the black box switched off', async ({ page }) => {
   const opened = await openLabThroughImportButton(page, LINUX_SECURITY_INCIDENT_LAB);
   expect(opened.missingCables).toEqual([]);
   expect(opened.cables).toBe(opened.expectedCables);
   expect(await runOnLabDevice(page, 'SRV-TILLEULS', 'systemctl is-active auditd; auditctl -s | head -n 1')).toMatch(/^inactive\nenabled 2$/m);
   expect(await runOnLabDevice(page, 'SRV-TILLEULS', 'ausearch -k racine -ul julien -i | grep -c proctitle=')).toMatch(/^9$/m);
+  expect(opened.pageErrors).toEqual([]);
+});
+
+const LINUX_SECURITY_TELEWORK_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/30-teletravail.json');
+
+test('30-teletravail.json (Linux security book, start of part 8) opens through the Import button, every device and cable, with the laptop reaching the site and nothing else', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, LINUX_SECURITY_TELEWORK_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PORTABLE-CAMILLE', 'curl -sko /dev/null -w "%{http_code}\\n" https://192.168.20.10')).toMatch(/^200$/m);
+  expect(await runOnLabDevice(page, 'PORTABLE-CAMILLE', 'nc -zv -w 2 192.168.20.10 22')).toMatch(/No route to host/);
+  expect(opened.pageErrors).toEqual([]);
+});
+
+const LINUX_SECURITY_STOLEN_LAPTOP_LAB = join(process.cwd(), 'tutoriels/securiser-linux-de-zero-a-heros/labs/35-portable-vole.json');
+
+test('35-portable-vole.json (Linux security book, the last practical) opens through the Import button, every device and cable, with the tunnel up and AIDE finding its files as it left them', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, LINUX_SECURITY_STOLEN_LAPTOP_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PORTABLE-CAMILLE', 'ping -c 2 -W 1 10.8.0.1')).toMatch(/ 0% packet loss/);
+  expect(await runOnLabDevice(page, 'SRV-TILLEULS', "aide --check --config=/etc/aide/aide.conf | grep -c '^f.*: /etc'")).toMatch(/^0$/m);
   expect(opened.pageErrors).toEqual([]);
 });
 

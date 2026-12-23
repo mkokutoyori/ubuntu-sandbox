@@ -49,6 +49,10 @@ import { snmpsetCommand, snmpbulkgetCommand, snmpbulkwalkCommand, snmpstatusComm
 import { snmpdCommand } from './net/Snmpd';
 import { macchangerCommand } from './net/Macchanger';
 import { wgCommand } from './net/Wg';
+import { wgQuickCommand } from './net/WgQuick';
+import { dotlockfileCommand } from './system/DotLockfile';
+import { aideCommand } from './iam/Aide';
+import { googleAuthenticatorCommand, oathtoolCommand } from './iam/OneTimePasswords';
 import { ldapsearchCommand } from './net/Ldapsearch';
 import { kdestroyCommand, kinitCommand, klistCommand } from './net/Kinit';
 import { curlCommand } from './net/Curl';
@@ -227,6 +231,11 @@ export {
   snmpdCommand,
   macchangerCommand,
   wgCommand,
+  wgQuickCommand,
+  googleAuthenticatorCommand,
+  oathtoolCommand,
+  aideCommand,
+  dotlockfileCommand,
   snmpsetCommand,
   snmpbulkgetCommand,
   snmpbulkwalkCommand,
@@ -438,6 +447,11 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   snmpdCommand,
   macchangerCommand,
   wgCommand,
+  wgQuickCommand,
+  googleAuthenticatorCommand,
+  oathtoolCommand,
+  aideCommand,
+  dotlockfileCommand,
   snmpsetCommand,
   snmpbulkgetCommand,
   snmpbulkwalkCommand,

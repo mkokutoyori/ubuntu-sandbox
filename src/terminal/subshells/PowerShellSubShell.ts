@@ -31,6 +31,7 @@ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { WinRmPowerShellShell } from '@/shell/adapters/WinRmPowerShellShell';
 import { MSTSC_COMMAND, launchRemoteDesktop, typedLinePrompt, type CredentialPrompt } from './RemoteDesktopLaunch';
 import { openElevatedLaunch } from './ElevatedLaunch';
+import { PowerShellConsolePrograms, type ConsoleProgramOutcome } from './PowerShellConsolePrograms';
 import { qualifiedLocation } from '@/powershell/runtime/PSPathInfo';
 import type { ParameterValueKind } from '@/powershell/cmdlets/ICmdlet';
 import { scanWords, type WordScan } from '@/terminal/completion/words';
@@ -54,6 +55,10 @@ import { completeProviderPath, type ProviderPathSources } from './PowerShellProv
  * ICmdlets in the interpreter's core registry.
  */
 export const CONTINUATION_PROMPT = '>> ';
+
+type CommandProgress =
+  | { readonly kind: 'done'; readonly text: string | null }
+  | { readonly kind: 'console'; readonly step: NativeCommandNeedsAsync };
 
 const ACTION_PREFERENCES = ['Continue', 'Ignore', 'Inquire', 'SilentlyContinue', 'Stop', 'Suspend'] as const;
 const ACTION_PREFERENCE_PARAMETERS: ReadonlySet<string> = new Set(['erroraction', 'warningaction', 'informationaction']);
@@ -247,13 +252,23 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
     // `device.executeCmdCommand(...)` delegation observe THIS terminal's
     // cwd / env (terminal_gap.md §7.x).
     if (this.device instanceof WindowsPC) this.device.notePowerShellPrompt(this.getPrompt());
-    const dispatch = async (): Promise<string | null> => this.dispatchCommand(effective + afterFinalBacktick);
-
     const shown: string[] = [];
     if (this.device instanceof WindowsPC) this.device.attachElevationPrompt(this.windowsPrompt(this.device, shown));
-    const result = (this.session && this.device instanceof WindowsPC)
-      ? await this.device.runInSession(this.session, dispatch)
-      : await dispatch();
+    let progress = await this.inOwnSession(() => this.startCommand(effective + afterFinalBacktick));
+    let consoleOutcome: ConsoleProgramOutcome | null = null;
+    while (progress.kind === 'console') {
+      const { step } = progress;
+      const directory = this.session?.cwd;
+      consoleOutcome = await this.consolePrograms!.run(
+        { program: step.command, argv: step.argv, commandLine: step.commandLine, directory }, this._broker);
+      const outcome = consoleOutcome;
+      progress = await this.inOwnSession(async () => {
+        if (outcome === null) await this.settleHostStep(step);
+        else this.interp.provideNativeResult({ output: outcome.output.join('\n'), exitCode: outcome.exitCode });
+        return this.driveCommand(effective);
+      });
+    }
+    const result = progress.text;
     const elevated = this.device instanceof WindowsPC ? this.device.takeElevatedLaunch() : null;
     const launched = elevated !== null && this.device instanceof WindowsPC ? await openElevatedLaunch(this.device, elevated) : this.enteredShell();
 
@@ -269,6 +284,11 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
     // qu'annoncer.
     if (this.device instanceof WindowsPC) {
       this.device.recordPowerShellExecution(trimmed, output.join('\n'));
+    }
+
+    if (consoleOutcome?.childShell !== undefined || consoleOutcome?.pendingInput !== undefined) {
+      const { childShell, pendingInput } = consoleOutcome;
+      return { output, exit: false, prompt: this.getPrompt(), ...(childShell === undefined ? {} : { childShell }), ...(pendingInput === undefined ? {} : { pendingInput }) };
     }
 
     if (launched?.childShell !== undefined) {
@@ -359,24 +379,53 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
     return true;
   }
 
-  private async dispatchCommand(line: string): Promise<string | null> {
+  private inOwnSession<T>(work: () => Promise<T>): Promise<T> {
+    return this.session !== null && this.device instanceof WindowsPC ? this.device.runInSession(this.session, work) : work();
+  }
+
+  private async startCommand(line: string): Promise<CommandProgress> {
     try {
       this.interp.beginInteractive(line);
     } catch (e) {
-      return this.formatInterpreterError(e, line);
+      return { kind: 'done', text: this.formatInterpreterError(e, line) };
     }
+    return this.driveCommand(line);
+  }
+
+  private async driveCommand(line: string): Promise<CommandProgress> {
     for (;;) {
       try {
-        return this.interp.resumeInteractive();
+        return { kind: 'done', text: this.interp.resumeInteractive() };
       } catch (e) {
+        if (this.runsOnConsole(e)) return { kind: 'console', step: e };
         try {
-          if (!await this.settleHostStep(e)) return this.formatInterpreterError(e, line);
+          if (!await this.settleHostStep(e)) return { kind: 'done', text: this.formatInterpreterError(e, line) };
         } catch (stop) {
           if (!(stop instanceof PipelineStopped)) throw stop;
-          return this.interp.stopPipeline();
+          return { kind: 'done', text: this.interp.stopPipeline() };
         }
       }
     }
+  }
+
+  private runsOnConsole(step: unknown): step is NativeCommandNeedsAsync {
+    return this.consolePrograms !== null && step instanceof NativeCommandNeedsAsync
+      && step.stdin === null && this.consolePrograms.handles(step.command) && this.interp.awaitsBareCommand();
+  }
+
+  private consolePrograms: PowerShellConsolePrograms | null = null;
+
+  attachConsole(): void {
+    if (this.device instanceof WindowsPC) this.consolePrograms = new PowerShellConsolePrograms(this.device);
+  }
+
+  async handleInput(value: string): Promise<SubShellResult> {
+    const outcome = await this.consolePrograms?.answer(value);
+    return {
+      output: [...outcome?.output ?? []], exit: false, prompt: this.getPrompt(),
+      ...(outcome?.childShell === undefined ? {} : { childShell: outcome.childShell }),
+      ...(outcome?.pendingInput === undefined ? {} : { pendingInput: outcome.pendingInput }),
+    };
   }
 
   private formatInterpreterError(e: unknown, source: string): string {

@@ -1,7 +1,7 @@
 import type { ServiceUnit } from '../../LinuxServiceManager';
 import type { LinuxService } from '../../service/LinuxService';
 import { formatBytes } from '../../journal/JournalText';
-import { exitStatusLabel } from '../ExitStatus';
+import { shownExitStatus } from '../ExitStatus';
 import { endsDaemonCleanly } from '../RestartPolicy';
 import { isServiceResult } from '../ServiceRun';
 import { formatTimespan, formatTimestamp, formatTimestampRelative, USEC_PER_MSEC } from '../SystemdTime';
@@ -21,7 +21,7 @@ interface Paint {
 }
 
 const UNPAINTED: Paint = { on: '', off: '' };
-const alarming = (color: boolean): Paint => (color ? { on: ANSI_HIGHLIGHT_RED, off: ANSI_NORMAL } : UNPAINTED);
+export const alarming = (color: boolean): Paint => (color ? { on: ANSI_HIGHLIGHT_RED, off: ANSI_NORMAL } : UNPAINTED);
 
 function statePaint(state: string | undefined, color: boolean): Paint {
   if (!color) return UNPAINTED;
@@ -112,8 +112,7 @@ const headed = (heading: string, texts: readonly string[]): string[] => texts.ma
 
 function exitCause(exit: NonNullable<ServiceUnit['lastExit']>): string {
   if (exit.signal !== undefined) return `code=killed, signal=${exit.signal.replace(/^SIG/, '')}`;
-  const label = exitStatusLabel(exit.code ?? 0);
-  return `code=exited, status=${exit.code ?? 0}${label === 'n/a' ? '' : `/${label}`}`;
+  return `code=exited, status=${shownExitStatus(exit.code ?? 0)}`;
 }
 
 function processLines(u: LinuxService, inspector: UnitInspector, color: boolean): string[] {

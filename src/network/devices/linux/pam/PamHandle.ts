@@ -40,6 +40,7 @@ export interface PamLogEntry {
   readonly service: string;
   readonly choice: PamChoice | null;
   readonly message: string;
+  readonly ident?: string;
 }
 
 export interface PamAuditEvent {
@@ -104,6 +105,10 @@ export class PamHandle<H extends PamHost = PamHost> {
       choice: this.choice,
       message,
     });
+  }
+
+  syslogAs(ident: string, priority: PamPriority, message: string): void {
+    this.host.log({ priority, module: this.currentModule ?? PAM_LIBRARY_NAME, service: this.service, choice: this.choice, message, ident });
   }
 
   *converse(messages: PamConversationRequest): PamConversationFlow<readonly PamReply[]> {

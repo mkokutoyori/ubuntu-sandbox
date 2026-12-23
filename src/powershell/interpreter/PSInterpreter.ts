@@ -98,6 +98,8 @@ export class PSInterpreter {
 
   provideNativeResult(result: NativeResult): void { this.runtime.provideNativeResult(result); }
 
+  awaitsBareCommand(): boolean { return this.runtime.awaitsBareCommand(); }
+
   stopPipeline(): string {
     return this.runtime.stopPipeline();
   }

@@ -2,6 +2,10 @@ import { strerror } from '@/network/core/Errno';
 import { renderVerticalTable } from '../../logind/SystemdTable';
 import { nextCalendarElapse, normalizeCalendar, parseCalendar } from '../../systemd/CalendarSpec';
 import { safeAtoi } from '../../systemd/SafeNumbers';
+import { fullUnitName, unitSuffix } from '../../systemd/DependencyGraph';
+import { securityDetails, securityOverview } from '../../systemd/SecurityAnalysis';
+import { unitNameMangle } from '../../systemd/UnitName';
+import type { LinuxCommandContext } from '../LinuxCommandContext';
 import {
   formatTimespan, formatTimestamp, formatTimestampRelative, parseSec, parseTimestamp, systemdClock, USEC_PER_SEC, type SystemdClock,
   USEC_PER_MSEC,
@@ -97,6 +101,27 @@ function analyzed(kind: ExpressionKind, expressions: readonly string[], options:
   return { output: output.replace(/\n$/, ''), stderr: errors.join('\n'), exitCode: errors.length > 0 ? 1 : 0 };
 }
 
+function analyseSecurity(ctx: LinuxCommandContext, names: readonly string[]): { output: string; exitCode: number; stderr?: string } {
+  const manager = ctx.executor.serviceMgr;
+  if (names.length === 0) {
+    const running = manager.list().filter((unit) => unitSuffix(unit.name) === 'service' && unit.state !== 'inactive' && unit.type !== 'oneshot');
+    return { output: securityOverview(running), exitCode: 0 };
+  }
+  const errors: string[] = [];
+  const found = names.flatMap((name) => {
+    const mangled = unitNameMangle(name, { glob: false, warn: true }).name ?? name;
+    if (!mangled.endsWith('.service')) { errors.push(`Unit ${name} is not a service unit, refusing.`); return []; }
+    const id = mangled.replace(/@\.service$/, '@test-instance.service');
+    const unit = manager.status(id);
+    if (unit === null) { errors.push(`Unit ${id} not found, cannot analyze.`); return []; }
+    if (unit.enabled === 'masked') { errors.push(`Unit ${fullUnitName(unit.name)} is masked, cannot analyze.`); return []; }
+    return [unit];
+  });
+  const details = found.map(securityDetails).join('\n\n');
+  const overview = names.length > 1 && found.length > 0 ? `\n\n${securityOverview(found)}` : '';
+  return { output: details + overview, exitCode: errors.length > 0 ? 1 : 0, ...(errors.length === 0 ? {} : { stderr: errors.join('\n') }) };
+}
+
 export const systemdAnalyzeCommand: LinuxCommand = {
   name: 'systemd-analyze',
   needsNetworkContext: true,
@@ -135,6 +160,7 @@ export const systemdAnalyzeCommand: LinuxCommand = {
       }
     }
     const [verb = 'time', ...expressions] = words;
+    if (verb === 'security') return analyseSecurity(ctx, expressions);
     if (!isExpressionKind(verb)) return failure(`Unknown command verb ${verb}.`);
     if (expressions.length === 0) return failure('Too few arguments.');
     return analyzed(verb, expressions, { iterations, baseUsec, nowUsec, clock });

@@ -31,7 +31,7 @@ export const PACKAGED_FILES: Readonly<Record<string, readonly string[]>> = {
     '/lib/systemd/system/auditd.service',
   ],
   'base-files': [
-    '/etc/host.conf', '/etc/issue', '/etc/issue.net', '/etc/lsb-release', '/etc/os-release', '/lib/systemd/system/motd-news.service',
+    '/etc/debian_version', '/etc/host.conf', '/etc/issue', '/etc/issue.net', '/etc/lsb-release', '/etc/os-release', '/lib/systemd/system/motd-news.service',
     '/lib/systemd/system/motd-news.timer',
   ],
   'bash': [
@@ -47,6 +47,9 @@ export const PACKAGED_FILES: Readonly<Record<string, readonly string[]>> = {
   'cron': [
     '/usr/sbin/cron',
     '/etc/crontab', '/etc/pam.d/cron', '/lib/systemd/system/cron.service',
+  ],
+  'debianutils': [
+    '/usr/bin/savelog',
   ],
   'e2fsprogs': [
     '/sbin/e2scrub_all',

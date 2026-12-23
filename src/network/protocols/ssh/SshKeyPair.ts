@@ -6,6 +6,8 @@
 
 import type { ISshLocalFs } from './ISshLocalFs';
 import { type Result, ok, err } from './Result';
+import { keygenPublicBlobOfFile, sshPublicKeyFromBlob } from '@/network/devices/linux/network/SshKeygenMaterial';
+import { bytesToBase64 } from '@/crypto/encoding';
 import { SshFingerprint } from './SshFingerprint';
 
 export class SshKeyPair {
@@ -23,7 +25,7 @@ export class SshKeyPair {
 
   /**
    * Load a key pair from the user's VFS given the private key path.
-   * The public key is expected at `${privateKeyPath}.pub`.
+   * The public key comes from `${privateKeyPath}.pub`, else from the private file itself (authfile.c, sshkey_load_public).
    */
   static fromVfs(
     vfs: ISshLocalFs,
@@ -31,19 +33,21 @@ export class SshKeyPair {
   ): Result<SshKeyPair> {
     const pubPath = `${privateKeyPath}.pub`;
     const pubContent = vfs.readFile(pubPath);
-    if (pubContent === null) {
-      return err({
-        kind: 'IO_ERROR',
-        message: `cannot read public key at ${pubPath}`,
-      });
-    }
-    if (vfs.readFile(privateKeyPath) === null) {
+    const privateContent = vfs.readFile(privateKeyPath);
+    if (privateContent === null) {
       return err({
         kind: 'IO_ERROR',
         message: `cannot read private key at ${privateKeyPath}`,
       });
     }
-    const parsed = parsePublicKeyLine(pubContent.trim());
+    const publicLine = pubContent ?? publicLineOfPrivateFile(privateContent);
+    if (publicLine === null) {
+      return err({
+        kind: 'IO_ERROR',
+        message: `cannot read public key at ${pubPath}`,
+      });
+    }
+    const parsed = parsePublicKeyLine(publicLine.trim());
     return ok(
       new SshKeyPair(
         privateKeyPath,
@@ -54,6 +58,12 @@ export class SshKeyPair {
       ),
     );
   }
+}
+
+function publicLineOfPrivateFile(material: string): string | null {
+  const blob = keygenPublicBlobOfFile(material);
+  const publicKey = blob === null ? null : sshPublicKeyFromBlob(blob);
+  return blob === null || publicKey === null ? null : `${publicKey.algorithm} ${bytesToBase64(blob)}`;
 }
 
 function parsePublicKeyLine(line: string): {

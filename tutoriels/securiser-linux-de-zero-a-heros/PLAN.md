@@ -2,7 +2,7 @@
 
 Livre au format des cours du Site du Zéro (« Apprenez à programmer en C », « Administrez vos bases de données avec MySQL »,
 « Apprenez le fonctionnement des réseaux TCP/IP ») : on part de zéro, on explique tout au moment où ça sert, un fil rouge
-(la Clinique vétérinaire des Tilleuls), un « En résumé » par chapitre, un TP par partie. Au plus 400 pages.
+(la Clinique vétérinaire des Tilleuls), un « En résumé » par chapitre, un TP par partie. Environ 400 pages.
 
 Chaque commande est tapée dans le simulateur sur un lab importé (`labs/*.json`) et chaque sortie imprimée est celle du simulateur :
 les sources (`sources/*.md`) nomment les étapes par `{{step:id}}`, le test `src/__tests__/unit/labs/linux-security-zero-to-hero.test.ts`
@@ -65,7 +65,15 @@ oublié, un FTP en clair, un fichier de patients lisible et modifiable par tous,
 26. Lire les journaux de sécurité
 27. auditd, la boîte noire
 28. Sauvegarder
-29. TP final : l'incident du vendredi soir
+29. TP : l'incident du vendredi soir
+
+## Partie 8 : Aller plus loin
+30. Un VPN pour Camille (WireGuard ; le lab gagne `PORTABLE-CAMILLE`, 203.0.113.50, et `SW-INTERNET`)
+31. Le bastion et la cage (ProxyJump, SFTP en `ChrootDirectory`)
+32. Un code en plus de la clé (TOTP, `AuthenticationMethods`)
+33. Mettre les services en cage (`systemd-analyze security`, minuteries)
+34. Qui a touché à mes fichiers ? (AIDE)
+35. TP final : le portable volé
 
 ## Annexes
 A. La liste de contrôle du serveur sûr

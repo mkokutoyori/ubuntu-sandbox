@@ -8,6 +8,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { RmanJob, JobStep } from './types';
 import type { RmanOperation } from '../core/types';
+import { RETENTION_POLICY_APPLIED, retentionPolicyLines } from '../core/RmanMessages';
 
 let _jobCounter = 1;
 
@@ -113,8 +114,9 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupArchivelog(opts: { skipInaccessible?: boolean; plusArchivelog?: boolean; deleteInput?: boolean; deletionRule?: string; tag?: string; format?: string; range?: ArchivedLogRange; archiveCurrent?: boolean; notBackedUpNTimes?: number; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupArchivelog(opts: { skipInaccessible?: boolean; plusArchivelog?: boolean; deleteInput?: boolean; deletionRule?: string; tag?: string; format?: string; range?: ArchivedLogRange; archiveCurrent?: boolean; notBackedUpNTimes?: number; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const params: Record<string, string> = {};
+    if (opts.keepForever) params.keepForever = 'true';
     if (opts.keepUntilTime) params.keepUntilTime = opts.keepUntilTime;
     if (opts.keepLogs) params.keepLogs = opts.keepLogs;
     if (opts.deleteInput)        params.deleteInput = 'true';
@@ -164,10 +166,11 @@ export const JobBuilder = {
     return _make('AUTOBACKUP_CONTROLFILE', [], params);
   },
 
-  backupControlfile(opts: { tag?: string; format?: string; asCopy?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none'; withSpfile?: boolean; continuesSet?: boolean } = {}): RmanJob {
+  backupControlfile(opts: { tag?: string; format?: string; asCopy?: boolean; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none'; withSpfile?: boolean; continuesSet?: boolean } = {}): RmanJob {
     const params: Record<string, string> = { what: 'controlfile' };
     if (opts.continuesSet) params.continuesSet = 'true';
     if (opts.withSpfile) params.withSpfile = 'true';
+    if (opts.keepForever) params.keepForever = 'true';
     if (opts.keepUntilTime) params.keepUntilTime = opts.keepUntilTime;
     if (opts.keepLogs) params.keepLogs = opts.keepLogs;
     if (opts.tag) params.tag = opts.tag;
@@ -256,8 +259,9 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupSpfile(opts: { tag?: string; format?: string; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupSpfile(opts: { tag?: string; format?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const params: Record<string, string> = { what: 'spfile' };
+    if (opts.keepForever) params.keepForever = 'true';
     if (opts.keepUntilTime) params.keepUntilTime = opts.keepUntilTime;
     if (opts.keepLogs) params.keepLogs = opts.keepLogs;
     if (opts.tag)    params.tag    = opts.tag;
@@ -487,8 +491,8 @@ export const JobBuilder = {
     if (mode.logRecids !== undefined && mode.logRecids.length > 0) params.obsoleteLogs = mode.logRecids.join(',');
     if (mode.retention || mode.silentListing) params.pieceListing = 'false';
     return _make('DELETE_OBSOLETE', mode.retention ? [
-      { name: 'retention_policy', pct: 30, message: 'RMAN retention policy will be applied to the command', beforeChannel: true },
-      ...(mode.policyDescription ? [{ name: 'retention_policy_value', pct: 40, message: `RMAN retention policy is set to ${mode.policyDescription}`, beforeChannel: true }] : []),
+      ...(mode.policyDescription ? retentionPolicyLines(mode.policyDescription) : [RETENTION_POLICY_APPLIED]).map((message, index) => (
+        { name: index === 0 ? 'retention_policy' : 'retention_policy_value', pct: 30 + 10 * index, message, beforeChannel: true })),
       ...(mode.listing && mode.listing.length > 0
         ? [{ name: 'obsolete_listing', pct: 70, message: ['Deleting the following obsolete backups and copies:', ...mode.listing].join('\n') }]
         : []),

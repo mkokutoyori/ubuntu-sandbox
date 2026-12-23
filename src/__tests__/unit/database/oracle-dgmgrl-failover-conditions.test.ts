@@ -131,8 +131,8 @@ describe('configurable fast-start failover conditions', () => {
   });
 
   const fillProdDisk = (): void => {
-    const vfs = (lab.prod as unknown as { executor: { vfs: { setCapacityBytes(n: number): void; usedBytes(): number } } }).executor.vfs;
-    vfs.setCapacityBytes(vfs.usedBytes() - 1);
+    const vfs = (lab.prod as unknown as { executor: { vfs: { resizeFilesystem(path: string, n: number): void; bytesUnder(path: string): number } } }).executor.vfs;
+    vfs.resizeFilesystem('/u01', vfs.bytesUnder('/u01') - 1);
   };
 
   const failDatafileWrite = (): void => {

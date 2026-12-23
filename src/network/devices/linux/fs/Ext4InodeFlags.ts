@@ -17,6 +17,7 @@ export const EXT4_JOURNAL_DATA_FL = 0x00004000;
 export const EXT4_NOTAIL_FL = 0x00008000;
 export const EXT4_DIRSYNC_FL = 0x00010000;
 export const EXT4_TOPDIR_FL = 0x00020000;
+export const EXT4_HUGE_FILE_FL = 0x00040000;
 export const EXT4_EXTENTS_FL = 0x00080000;
 export const EXT4_VERITY_FL = 0x00100000;
 export const EXT4_EOFBLOCKS_FL = 0x00400000;

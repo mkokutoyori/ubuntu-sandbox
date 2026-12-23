@@ -5,19 +5,15 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
-import { describeSegments, segmentExtents, type SegmentDescription } from '../storage/SegmentCatalog';
-import { allocateExtents, SEGMENT_HEADER_OFFSET } from '../storage/BlockModel';
+import { describeSegments, segmentExtents } from '../storage/SegmentCatalog';
+import { SEGMENT_HEADER_OFFSET } from '../storage/BlockModel';
 import { DEFAULT_BLOCK_SIZE } from './_fileSize';
 
 registerView({
   name: 'DBA_SEGMENTS',
   comment: 'Storage segments',
   query({ storage, catalog }) {
-    const recycled: SegmentDescription[] = catalog.getRecyclebin().filter(e => e.segmentBlocks !== undefined).map(e => ({
-      owner: e.owner, name: e.objectName, type: e.type as 'TABLE' | 'INDEX', tablespace: e.tsName,
-      usedBlocks: e.segmentBlocks!, extentBlocks: allocateExtents(e.segmentBlocks!),
-    }));
-    const headers = segmentExtents(storage, [...describeSegments(storage), ...recycled]).filter(extent => extent.extentId === 0);
+    const headers = segmentExtents(storage, [...describeSegments(storage), ...catalog.recycledSegments()]).filter(extent => extent.extentId === 0);
     return queryResult(
       [
         { name: 'OWNER', dataType: oracleVarchar2(128) },

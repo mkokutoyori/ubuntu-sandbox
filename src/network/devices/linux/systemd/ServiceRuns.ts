@@ -3,9 +3,14 @@ import type { OperationResult } from '../LinuxServiceManager';
 import type { FinishedCommand, LinuxService } from '../service/LinuxService';
 import type { ServiceState } from '../../os/OSService';
 import { DEFAULT_RESTART_SEC, restartsAfter, startLimitReached, startLimitResult } from './RestartPolicy';
+import { parseBoolean } from './ConfigFiles';
 import { ServiceRun, type RunState, type ServiceResult } from './ServiceRun';
 import type { ServiceSettings } from './ServiceSettings';
-import type { UnitPrograms } from './UnitPrograms';
+import type { UnitIdentity, UnitPrograms } from './UnitPrograms';
+import { confinementOf, directoryEnvironmentOf, ownedDirectoriesOf } from './UnitConfinement';
+import { sandboxOf } from './UnitSandbox';
+import { fullUnitName } from './DependencyGraph';
+import { whenReady, type Eventual } from '@/events/Eventual';
 
 export interface ServiceLedger {
   now(): number;
@@ -19,12 +24,13 @@ export interface ServiceLedger {
 export interface UnitTimers {
   wakeIn(delayMs: number, wake: () => void): () => void;
   after(seconds: number, run: () => void): () => void;
-  passUntil(settled: () => boolean): void;
+  passUntil(settled: () => boolean, patient: boolean): void;
 }
 
 interface LiveService {
   readonly run: ServiceRun;
   readonly settings: ServiceSettings;
+  readonly identity: UnitIdentity;
   stopRequested: boolean;
 }
 
@@ -39,6 +45,16 @@ const PRINTED_KEYS: readonly string[] = ['ExecCondition', 'ExecStartPre', 'ExecS
 
 const exitOf = (end: ProcessEnd): { code?: number; signal?: string } => (
   end.killedBy === undefined ? { code: end.exitCode } : { signal: `SIG${end.killedBy}` });
+
+function identityOf(unit: LinuxService): UnitIdentity {
+  const id = fullUnitName(unit.name);
+  const sandbox = sandboxOf(unit);
+  return {
+    id, user: unit.user, group: unit.group, ownsAccount: unit.ownsAccount === true, umask: sandbox.umask,
+    supplementaryGroups: sandbox.words('SupplementaryGroups'),
+    confinement: confinementOf(unit, id), directories: ownedDirectoriesOf(unit), directoryVariables: directoryEnvironmentOf(unit),
+  };
+}
 
 export class ServiceRuns {
   private readonly live = new Map<string, LiveService>();
@@ -60,7 +76,7 @@ export class ServiceRuns {
 
   private readonly waiting = new Set<string>();
 
-  start(unit: LinuxService): OperationResult & { result?: ServiceResult } {
+  start(unit: LinuxService, patient = false): Eventual<OperationResult & { result?: ServiceResult }> {
     unit.nRestarts = this.restarts.get(unit.name)?.count ?? 0;
     if (startLimitReached(unit, this.ledger.now())) {
       this.ledger.journal(unit, 'Start request repeated too quickly.', 'warning');
@@ -79,14 +95,15 @@ export class ServiceRuns {
     unit.mainExitUsec = undefined;
     let result: ServiceResult = 'success';
     let startFailed = false;
+    const identity = identityOf(unit);
+    this.programs.createDirectories(identity);
     const service: LiveService = {
-      settings, stopRequested: false,
+      settings, identity, stopRequested: false,
       run: new ServiceRun({ type: unit.type, remainAfterExit: unit.remainAfterExit, settings }, {
         spawn: (command, key, main, variables, ended) => {
           const startUsec = this.nowUsec();
           const process = this.programs.spawn(
-            { id: `${unit.name}.service`, user: unit.user, group: unit.group, ownsAccount: unit.ownsAccount === true },
-            settings, command, main ? null : unit.mainPid ?? null, variables, (end) => {
+            identity, settings, command, main ? null : unit.mainPid ?? null, variables, (end) => {
               if (typeof process !== 'string') this.commandFinished(unit, { key, argv: command.argv.join(' '), pid: process.pid, startUsec, exitUsec: this.nowUsec(), ...exitOf(end) });
               if (!main) unit.controlPid = undefined;
               ended(end);
@@ -118,27 +135,31 @@ export class ServiceRuns {
     };
     this.live.set(unit.name, service);
     service.run.start();
-    this.timers.passUntil(() => service.run.startIsSettled);
-    return startFailed ? { ok: false, result } : { ok: true };
+    return whenReady(this.awaiting(unit.name, () => service.run.startIsSettled, patient), () => (startFailed ? { ok: false, result } : { ok: true }));
   }
 
-  stop(unit: LinuxService): boolean {
+  private awaiting(name: string, settled: () => boolean, patient: boolean): Eventual<void> {
+    this.timers.passUntil(settled, patient);
+    const answer = patient && !settled() ? this.programs.networkAnswer(name) : null;
+    return answer === null ? undefined : answer.then(() => this.awaiting(name, settled, patient));
+  }
+
+  stop(unit: LinuxService, patient = false): Eventual<void> {
     const restart = this.restarts.get(unit.name);
     if (this.waiting.delete(unit.name)) restart?.cancel();
     this.restarts.delete(unit.name);
     const service = this.live.get(unit.name);
-    if (service === undefined) return false;
+    if (service === undefined) return undefined;
     service.stopRequested = true;
     service.run.stop();
-    this.timers.passUntil(() => service.run.isOver);
-    return true;
+    return this.awaiting(unit.name, () => service.run.isOver, patient);
   }
 
-  reload(unit: LinuxService): void {
+  reload(unit: LinuxService, patient = false): Eventual<void> {
     const service = this.live.get(unit.name);
-    if (service === undefined) return;
+    if (service === undefined) return undefined;
     service.run.reload();
-    this.timers.passUntil(() => service.run.subState !== 'reload');
+    return this.awaiting(unit.name, () => service.run.subState !== 'reload', patient);
   }
 
   resetFailed(name: string): void {
@@ -177,8 +198,11 @@ export class ServiceRuns {
   private died(unit: LinuxService, service: LiveService, result: ServiceResult): void {
     this.live.delete(unit.name);
     if (service.settings.pidFile !== null) this.programs.removeFile(service.settings.pidFile);
+    const restarts = !service.stopRequested && restartsAfter(unit, result);
+    const preserve = service.settings.directives.RuntimeDirectoryPreserve?.at(-1) ?? 'no';
+    this.programs.releaseDirectories(service.identity, preserve === 'restart' ? restarts : parseBoolean(preserve) === true);
     this.ledger.over(unit, result, service.stopRequested);
-    if (!service.stopRequested && restartsAfter(unit, result)) this.scheduleRestart(unit);
+    if (restarts) this.scheduleRestart(unit);
     else this.restarts.delete(unit.name);
   }
 

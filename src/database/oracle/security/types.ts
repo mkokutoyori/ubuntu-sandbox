@@ -64,8 +64,6 @@ export const DEFAULT_PROFILE_LIMITS: Record<string, string> = {
 export interface QuotaRecord {
   username: string;
   tablespace: string;
-  /** Used bytes (tracked when objects are created). */
-  bytesUsed: number;
   /** -1 = UNLIMITED, 0 = no quota granted. */
   maxBytes: number;
 }

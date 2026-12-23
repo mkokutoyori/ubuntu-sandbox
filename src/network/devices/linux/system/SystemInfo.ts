@@ -203,6 +203,8 @@ export function cmdRunlevel(isServer: boolean): string {
 }
 
 /** Canonical /etc/os-release content for the simulated Ubuntu. */
+export const DEBIAN_VERSION = 'bookworm/sid\n';
+
 export const OS_RELEASE = [
   'PRETTY_NAME="Ubuntu 22.04.4 LTS"',
   'NAME="Ubuntu"',

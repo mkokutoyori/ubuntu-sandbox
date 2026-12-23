@@ -13,7 +13,7 @@ export interface SedInPlaceIO {
   readlink(path: string): string;
   isRegularFile(path: string): boolean;
   createTemporary(stem: string): TemporaryFile;
-  freeBytes(): number;
+  freeBytes(path: string): number;
   write(path: string, content: string): void;
   copyAttributes(from: string, to: string): void;
   rename(from: string, to: string): string | null;
@@ -184,7 +184,7 @@ export function runSed(options: RunSedOptions): RunSedOutput {
       if (temporary.error !== null) return panic(`couldn't open temporary file ${temporary.path}: ${temporary.error}`);
       const r = run([{ name: operand, text: read.text }]);
       stderr += r.stderr;
-      const full = temporaryWriteFailure(r.writes, io.inPlace.freeBytes(), temporary.path);
+      const full = temporaryWriteFailure(r.writes, io.inPlace.freeBytes(temporary.path), temporary.path);
       if (full !== null) {
         io.inPlace.remove(temporary.path);
         return panic(full);

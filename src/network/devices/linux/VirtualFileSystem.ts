@@ -1,3 +1,5 @@
+import { strerror } from '@/network/core/Errno';
+import { grantedBits, inheritedAcl, ordered, storedForm, type Acl, type ExtendedAcl } from './acl/PosixAcl';
 import {
   JAMMY_OPENSSL_CONFIG, OPENSSL_CONFIG_FILE, OPENSSL_DEFAULT_CONFIG, OPENSSL_DIRECTORY,
 } from '@/network/crypto/openssl/OpenSslConfigFile';
@@ -21,7 +23,8 @@ import { bytesToFileText, fileTextByteLength, fileTextToBytes, joinFileText } fr
 import { simulationNowMs } from '../../core/SystemClock';
 import { SAMPLE_SCRIPTS } from './SampleScripts';
 import { binaryStubContent, SHIPPED_STUB_CONTENT } from './service/CriticalFiles';
-import { OS_RELEASE } from './system/SystemInfo';
+import { DEBIAN_VERSION, OS_RELEASE } from './system/SystemInfo';
+import { SAVELOG_PATH, SAVELOG_SCRIPT } from './packages/DebianutilsFiles';
 import { NANO_PACKAGE_DIRECTORIES, NANO_PACKAGE_FILES, NANO_PACKAGE_LINKS } from './editors/nano/NanoPackageFiles';
 import { VfsPath, type PathActor } from './VfsPath';
 import { fnmatch, globPaths } from './fs/Glob';
@@ -151,10 +154,8 @@ export interface INode {
    * deleted target then fails to resolve on its own, as it should.
    */
   targetGenerator?: () => string;
-  /** Per-user POSIX ACLs (`setfacl -m u:name:rwx`). Empty / absent = no ACL. */
-  aclUsers?: Map<string, number>;
-  /** Per-group POSIX ACLs (`setfacl -m g:name:rwx`). */
-  aclGroups?: Map<string, number>;
+  acl?: ExtendedAcl;
+  defaultAcl?: Acl;
 }
 
 export interface AppendActor {
@@ -228,6 +229,11 @@ export type VfsChange =
   | { readonly kind: 'modified'; readonly path: string; readonly inode: number }
   | { readonly kind: 'created' | 'deleted'; readonly path: string; readonly directory: boolean }
   | { readonly kind: 'moved'; readonly from: string; readonly path: string; readonly directory: boolean };
+
+export type DirectoryCover = { readonly path: string; readonly permissions: number } | { readonly path: string; readonly source: string };
+
+const OPEN_DESCRIPTORS = '/proc/self/fd';
+const STANDARD_DESCRIPTORS = ['stdin', 'stdout', 'stderr'] as const;
 
 export class VirtualFileSystem {
   private nowMs: () => number = simulationNowMs;
@@ -342,7 +348,11 @@ export class VirtualFileSystem {
   /** Inodes in use — every object, directories included, as on ext4. */
   usedInodes(): number { return this.inodes.size; }
 
-  freeBytes(): number { return Math.max(0, this.capacityBytes - this.usedBytes()); }
+  freeBytes(path = '/'): number {
+    const mount = this.capacityMountOf(this.normalizePath(path));
+    if (mount !== null) return Math.max(0, mount.capacity - this.bytesUnder(mount.path));
+    return Math.max(0, this.capacityBytes - this.usedBytes());
+  }
   freeInodes(): number { return Math.max(0, this.inodeCapacity - this.usedInodes()); }
 
   /**
@@ -415,13 +425,19 @@ export class VirtualFileSystem {
     };
   }
 
-  setReadOnlyResolver(resolver: (path: string) => boolean): void {
-    this.readOnlyResolver = resolver;
+  setReadOnlyResolver(resolver: (path: string) => boolean, anyReadOnly: () => boolean): void {
+    this.readOnlyResolver = (path) => anyReadOnly() && resolver(path);
+    this.anyReadOnly = anyReadOnly;
   }
 
-  isReadOnly(path: string): boolean {
-    if (!this.readOnlyResolver) return false;
-    return this.readOnlyResolver(this.canonicalKey(path));
+  private anyReadOnly: () => boolean = () => false;
+
+  isReadOnly(path: string, followFinalLink = true): boolean {
+    if (!this.readOnlyResolver || !this.anyReadOnly()) return false;
+    const key = this.canonicalKey(path);
+    const slash = key.lastIndexOf('/');
+    const entry = `${(this.realpath(key.slice(0, slash) || '/', '/', false) ?? key.slice(0, slash)).replace(/\/$/, '')}/${key.slice(slash + 1)}`;
+    return this.readOnlyResolver(followFinalLink ? this.realpath(key, '/', false) ?? entry : entry);
   }
 
   private initializeRootFS(): void {
@@ -448,8 +464,8 @@ export class VirtualFileSystem {
       '/etc/network/if-down.d', '/etc/network/if-pre-up.d', '/etc/network/if-post-down.d',
       '/home', '/home/scripts', '/root', '/tmp', '/var', '/var/lib', '/var/lib/dhcp', '/var/lib/logrotate', '/var/log',
       '/var/tmp', '/var/cache', '/var/spool', '/var/spool/mail', '/var/spool/cron', '/var/spool/anacron',
-      '/var/local', '/var/opt', '/var/backups', '/var/run', '/var/spool/cron/crontabs',
-      '/dev', '/proc', '/sys', '/opt', '/run', '/run/systemd', '/run/systemd/system', '/mnt', '/media',
+      '/var/local', '/var/opt', '/var/backups', '/var/spool/cron/crontabs',
+      '/dev', '/proc', '/sys', '/opt', '/run', '/run/systemd', '/run/systemd/system', '/run/lock', '/mnt', '/media',
       '/boot', '/srv',
     ];
     for (const dir of dirs) {
@@ -462,6 +478,8 @@ export class VirtualFileSystem {
     this.createSymlink('/bin', 'usr/bin', 0, 0);
     this.createSymlink('/sbin', 'usr/sbin', 0, 0);
     this.createSymlink('/lib', 'usr/lib', 0, 0);
+    this.createSymlink('/var/run', '/run', 0, 0);
+    this.createSymlink('/var/lock', '/run/lock', 0, 0);
     this.createSymlink('/lib64', 'usr/lib64', 0, 0);
     this.createSymlink('/usr/local/man', 'share/man', 0, 0);
 
@@ -485,6 +503,8 @@ export class VirtualFileSystem {
     this.createCharDev('/dev/full', 'full', 1, 7);
     this.createCharDev('/dev/random', 'random', 1, 8);
     this.createCharDev('/dev/urandom', 'urandom', 1, 9);
+    this.createSymlink('/dev/fd', OPEN_DESCRIPTORS, 0, 0);
+    STANDARD_DESCRIPTORS.forEach((name, fd) => this.createSymlink(`/dev/${name}`, `${OPEN_DESCRIPTORS}/${fd}`, 0, 0));
 
     // devpts — /dev/pts/N slave nodes are materialised per-session by
     // whoever opens a pty (SSH accept, local terminal); ptmx is the
@@ -575,6 +595,8 @@ export class VirtualFileSystem {
     this.createFileAt(SYSTEM_CONFIG_FILE, SYSTEM_CONFIG_DEFAULTS, 0o644, 0, 0);
     for (const path of pluginFilePaths(LIBSASL2_MODULES_PLUGINS)) this.createFileAt(path, '\x7fELF', 0o644, 0, 0);
     this.createFileAt(LIBC_PATH, '\x7fELF', 0o755, 0, 0);
+    this.createFileAt(SAVELOG_PATH, SAVELOG_SCRIPT, 0o755, 0, 0);
+    this.createFileAt('/etc/debian_version', DEBIAN_VERSION, 0o644, 0, 0);
     this.createFileAt('/etc/os-release', OS_RELEASE, 0o644, 0, 0);
     this.mkdirp(SOURCES_LIST_D, 0o755, 0, 0);
     this.mkdirp('/etc/apt/apt.conf.d', 0o755, 0, 0);
@@ -670,10 +692,58 @@ export class VirtualFileSystem {
       : this.allocInode(type, type === 'directory' ? permissions | 0o2000 : permissions, uid, parent.gid);
     const inherited = initialInodeFlags(type, this.inodeFlags(parent));
     if (inherited !== this.inodeFlags(child)) child.attributeFlags = inherited;
+    if (parent.defaultAcl !== undefined && type !== 'symlink') this.inheritAcl(child, parent.defaultAcl);
     return child;
   }
 
-  private readonly coveredDirectories = new Map<number, Array<Pick<INode, 'children' | 'permissions' | 'uid' | 'gid' | 'attributeFlags' | 'linkCount'>>>();
+  private requestedMode: number | null = null;
+
+  private creatingWith<T>(mode: number, create: () => T): T {
+    const outer = this.requestedMode;
+    this.requestedMode = mode;
+    try {
+      return create();
+    } finally {
+      this.requestedMode = outer;
+    }
+  }
+
+  private inheritAcl(child: INode, defaults: Acl): void {
+    const { mode, acl } = storedForm(inheritedAcl(defaults, this.requestedMode ?? child.permissions));
+    child.permissions = (child.permissions & 0o7000) | mode;
+    if (acl !== undefined) child.acl = acl;
+    if (child.type === 'directory') child.defaultAcl = defaults;
+  }
+
+  private readonly coveredDirectories = new Map<number, Array<Pick<INode, 'children' | 'permissions' | 'uid' | 'gid' | 'attributeFlags' | 'linkCount' | 'acl' | 'defaultAcl'>>>();
+
+  attachPartition(path: string, capacityBytes: number): void {
+    const key = this.normalizePath(path);
+    if (!this.exists(key)) {
+      const firstFree = this.nextInodeId;
+      this.nextInodeId = this.inodeCapacity + this.mountCapacities.size + 1;
+      this.mkdirp(key, 0o755, 0, 0);
+      this.nextInodeId = firstFree;
+    }
+    this.mountCapacities.set(key, [capacityBytes]);
+  }
+
+  inodesUnder(path: string): number {
+    const directory = this.resolveInode(path);
+    if (directory === null || directory.type !== 'directory') return 0;
+    const seen = new Set<number>([directory.id]);
+    const walk = (node: INode): void => {
+      for (const childId of node.children.values()) {
+        const child = this.inodes.get(childId);
+        if (child === undefined || seen.has(childId)) continue;
+        seen.add(childId);
+        if (child.type === 'directory') walk(child);
+      }
+    };
+    if (directory.children.has('..')) seen.add(directory.children.get('..')!);
+    walk(directory);
+    return seen.size - (directory.children.has('..') ? 1 : 0);
+  }
 
   mountFilesystem(path: string, root: { permissions: number; uid: number; gid: number }, capacityBytes: number | null = null): boolean {
     const directory = this.resolveInode(path);
@@ -684,7 +754,10 @@ export class VirtualFileSystem {
     this.coveredDirectories.set(directory.id, [...(this.coveredDirectories.get(directory.id) ?? []), {
       children: directory.children, permissions: directory.permissions, uid: directory.uid,
       gid: directory.gid, attributeFlags: directory.attributeFlags, linkCount: directory.linkCount,
+      acl: directory.acl, defaultAcl: directory.defaultAcl,
     }]);
+    delete directory.acl;
+    delete directory.defaultAcl;
     directory.children = new Map([['.', directory.id], ['..', parentId]]);
     directory.permissions = root.permissions;
     directory.uid = root.uid;
@@ -707,6 +780,81 @@ export class VirtualFileSystem {
     if (layers.length === 1) this.coveredDirectories.delete(directory.id); else this.coveredDirectories.set(directory.id, layers.slice(0, -1));
     Object.assign(directory, covered);
     return true;
+  }
+
+  cover(covers: readonly DirectoryCover[]): () => void {
+    const planned = covers.map((cover) => {
+      const place = this.resolveParent(this.realpath(cover.path) ?? cover.path);
+      const covered = place === null ? null : this.resolveInode(cover.path);
+      if (place === null || covered === null) return null;
+      const id = 'source' in cover ? this.resolveInode(cover.source)?.id : this.emptyLike(covered, cover.permissions).id;
+      return id === undefined ? null : { parent: place[0], name: place[1], covered: covered.id, id, owned: !('source' in cover) };
+    }).filter((step): step is NonNullable<typeof step> => step !== null);
+    for (const { parent, name, id } of planned) parent.children.set(name, id);
+    return () => {
+      for (const { parent, name, covered, id, owned } of [...planned].reverse()) {
+        parent.children.set(name, covered);
+        const cover = this.inodes.get(id);
+        if (!owned || cover === undefined) continue;
+        this.discardTree(cover);
+        this.inodes.delete(id);
+      }
+    };
+  }
+
+  renumberInodes(wanted: ReadonlyMap<INode, number>): void {
+    const taken = new Set(wanted.values());
+    const numbers = new Map<number, number>();
+    let last = Math.max(this.nextInodeId - 1, ...taken);
+    for (const [id, inode] of this.inodes) {
+      const number = wanted.get(inode) ?? (taken.has(id) ? ++last : id);
+      if (number !== id) numbers.set(id, number);
+    }
+    if (numbers.size === 0) return;
+    const numberOf = (id: number): number => numbers.get(id) ?? id;
+    const renumbered = (children: Map<string, number>): Map<string, number> =>
+      new Map([...children].map(([name, id]) => [name, numberOf(id)]));
+    const inodes = [...this.inodes.values()];
+    this.inodes.clear();
+    for (const inode of inodes) {
+      inode.id = numberOf(inode.id);
+      if (inode.children.size > 0) inode.children = renumbered(inode.children);
+      this.inodes.set(inode.id, inode);
+    }
+    const covered = [...this.coveredDirectories];
+    this.coveredDirectories.clear();
+    for (const [id, layers] of covered) {
+      this.coveredDirectories.set(numberOf(id), layers.map((layer) => ({ ...layer, children: renumbered(layer.children) })));
+    }
+    const listeners = [...this.directoryListeners];
+    this.directoryListeners.clear();
+    for (const [id, set] of listeners) this.directoryListeners.set(numberOf(id), set);
+    this.nextInodeId = last + 1;
+  }
+
+  openDescriptor(fd: number, content: string, uid: number, gid: number): (() => void) | null {
+    const directory = this.resolveInode(OPEN_DESCRIPTORS);
+    if (directory === null || directory.type !== 'directory') return null;
+    const name = String(fd);
+    const held = directory.children.get(name);
+    const pipe = this.allocInode('file', 0o600, uid, gid);
+    this.resize(pipe, fileTextByteLength(content));
+    pipe.content = content;
+    directory.children.set(name, pipe.id);
+    return () => {
+      if (directory.children.get(name) !== pipe.id) return;
+      if (held === undefined) directory.children.delete(name);
+      else directory.children.set(name, held);
+      this.release(pipe);
+      this.inodes.delete(pipe.id);
+    };
+  }
+
+  private emptyLike(covered: INode, permissions: number): INode {
+    const type = covered.type === 'directory' ? 'directory' : 'file';
+    const empty = this.allocInode(type, permissions, 0, 0);
+    if (type === 'directory') empty.children = new Map([['.', empty.id], ['..', covered.children.get('..') ?? 1]]);
+    return empty;
   }
 
   resizeFilesystem(path: string, capacityBytes: number): void {
@@ -796,16 +944,19 @@ export class VirtualFileSystem {
     const inode = this.resolveInode(path);
     if (inode === null) return this.mayCreate(path);
     if (inode.generator !== undefined || inode.type === 'chardev' || inode.type === 'blockdev') return null;
+    if (this.isReadOnly(path)) return 'EROFS';
     if (this.isImmutable(inode)) return 'EPERM';
     if (this.isAppendOnly(inode) && (!mode.append || mode.truncate)) return 'EPERM';
     return null;
   }
 
   mayCreate(path: string): Errno | null {
+    if (this.isReadOnly(path, false)) return 'EROFS';
     return this.isImmutable(this.parentInodeOf(path)) ? 'EPERM' : null;
   }
 
   mayDelete(path: string): Errno | null {
+    if (this.isReadOnly(path, false)) return 'EROFS';
     const parent = this.parentInodeOf(path);
     if (this.isImmutable(parent) || this.isAppendOnly(parent)) return 'EPERM';
     const victim = this.resolveInode(path, false);
@@ -814,6 +965,7 @@ export class VirtualFileSystem {
   }
 
   mayLink(targetPath: string, newPath: string): Errno | null {
+    if (this.isReadOnly(newPath, false)) return 'EROFS';
     const target = this.resolveInode(targetPath);
     if (this.isImmutable(target) || this.isAppendOnly(target)) return 'EPERM';
     return this.mayCreate(newPath);
@@ -826,6 +978,7 @@ export class VirtualFileSystem {
   }
 
   maySetattr(path: string, change: 'attributes' | 'touch', follow = true): Errno | null {
+    if (this.isReadOnly(path, follow)) return 'EROFS';
     const inode = this.resolveInode(path, follow);
     if (this.isImmutable(inode)) return 'EPERM';
     if (change === 'attributes' && this.isAppendOnly(inode)) return 'EPERM';
@@ -1228,10 +1381,10 @@ export class VirtualFileSystem {
     }
     if (this.isVirtualTree(path)) return false;
     const perms = 0o666 & ~umask;
-    return this.createFileAt(path, '', perms, uid, gid, gids) !== null;
+    return this.creatingWith(0o666, () => this.createFileAt(path, '', perms, uid, gid, gids)) !== null;
   }
 
-  readFile(path: string): string | null {
+  readFile(path: string, updatesAccessTime = true): string | null {
     const remote = this.remoteFor(path);
     if (remote) return remote.read(this.canonicalKey(path));
 
@@ -1244,7 +1397,7 @@ export class VirtualFileSystem {
     }
 
     if (inode.type !== 'file') return null;
-    this.touchAccessTime(inode, path);
+    if (updatesAccessTime) this.touchAccessTime(inode, path);
     this.announceRead(this.normalizePath(path), true);
     // Generated pseudo-files (procfs) are produced fresh on every read.
     return inode.generator ? inode.generator() : inode.content;
@@ -1331,11 +1484,13 @@ export class VirtualFileSystem {
   ): boolean {
     if (uid === 0) return true;
     if (mode === 'w' && inode.generator && inode.writer === undefined) return true;
-    const perms = inode.permissions & 0o777;
     const bit = mode === 'r' ? 4 : mode === 'w' ? 2 : 1;
-    if (inode.uid === uid) return ((perms >> 6) & bit) !== 0;
-    if (inode.gid === gid || gids.includes(inode.gid)) return ((perms >> 3) & bit) !== 0;
-    return (perms & bit) !== 0;
+    return grantedBits(inode, uid, new Set([gid, ...gids])).some((granted) => (granted & bit) !== 0);
+  }
+
+  permits(path: string, mode: 'r' | 'w' | 'x', uid: number, gid: number, gids: readonly number[]): boolean | null {
+    const inode = this.resolveInode(path);
+    return inode === null ? null : this.checkAccess(inode, mode, uid, gid, [...gids]);
   }
 
   private canWriteFile(inode: INode, uid: number, gid: number, gids: readonly number[] = []): boolean {
@@ -1464,7 +1619,7 @@ export class VirtualFileSystem {
       const occupied = declaredSizeBytes ?? fileTextByteLength(content);
       if (!this.fitsBytes(occupied, path)) return false; // ENOSPC
       const perms = 0o666 & ~umask;
-      const newInode = this.createFileAt(path, content, perms, uid, gid, gids, occupied);
+      const newInode = this.creatingWith(0o666, () => this.createFileAt(path, content, perms, uid, gid, gids, occupied));
       if (newInode !== null) {
         this.emitWrite({
           path: this.canonicalKey(path),
@@ -1537,7 +1692,7 @@ export class VirtualFileSystem {
         return { error: 'Permission denied', notices };
       }
       if (!this.fitsInode()) return { error: 'No space left on device', notices };
-      inode = this.createFileAt(canonical, '', creation.mode & ~actor.umask & 0o7777, 0, 0);
+      inode = this.creatingWith(creation.mode, () => this.createFileAt(canonical, '', creation.mode & ~actor.umask & 0o7777, 0, 0));
       if (inode === null) return { error: 'Permission denied', notices };
       inode.uid = actor.uid;
       inode.gid = actor.gid;
@@ -1761,10 +1916,11 @@ export class VirtualFileSystem {
     const [parentInode, basename] = parent;
 
     if (parentInode.children.has(basename)) return false;
-    if (this.isImmutable(parentInode)) return false;
+    if (this.mayCreate(path) !== null) return false;
     if (!this.fitsInode()) return false; // ENOSPC — a directory is an inode too
 
-    const dirInode = this.allocChild(parentInode, 'directory', permissions, uid, gid);
+    const requested = (permissions & 0o700) === 0o700 && (permissions & 0o077) !== 0 ? 0o777 : permissions;
+    const dirInode = this.creatingWith(requested, () => this.allocChild(parentInode, 'directory', permissions, uid, gid));
     const parentPath = path.split('/').filter(Boolean);
     parentPath.pop();
     dirInode.children.set('.', dirInode.id);
@@ -1869,7 +2025,7 @@ export class VirtualFileSystem {
     const [parentInode, basename] = parent;
 
     if (parentInode.children.has(basename)) return false;
-    if (this.isImmutable(parentInode)) return false;
+    if (this.mayCreate(path) !== null) return false;
 
     const inode = this.allocChild(parentInode, 'symlink', permissions, uid, gid);
     inode.target = target;
@@ -1912,82 +2068,23 @@ export class VirtualFileSystem {
     return true;
   }
 
-  /** Add or replace a per-user ACL entry; perms is the 3-bit rwx mask. */
-  setUserAcl(path: string, user: string, perms: number): boolean {
+  setAcl(path: string, kind: 'access' | 'default', acl: Acl): string | null {
     const inode = this.resolveInode(path);
-    if (!inode) return false;
-    if (!inode.aclUsers) inode.aclUsers = new Map();
-    inode.aclUsers.set(user, perms & 0o7);
+    if (inode === null) return strerror('ENOENT');
+    const refused = this.maySetattr(path, 'attributes');
+    if (refused !== null) return strerror(refused);
+    if (kind === 'access') {
+      const stored = storedForm(acl);
+      inode.permissions = (inode.permissions & 0o7000) | stored.mode;
+      if (stored.acl === undefined) delete inode.acl;
+      else inode.acl = stored.acl;
+    } else if (acl.length === 0) {
+      delete inode.defaultAcl;
+    } else {
+      inode.defaultAcl = ordered(acl);
+    }
     inode.ctime = this.nowMs();
     this.emitDirectoryEvent(path, 'attrib');
-    return true;
-  }
-
-  /** Add or replace a per-group ACL entry. */
-  setGroupAcl(path: string, group: string, perms: number): boolean {
-    const inode = this.resolveInode(path);
-    if (!inode) return false;
-    if (!inode.aclGroups) inode.aclGroups = new Map();
-    inode.aclGroups.set(group, perms & 0o7);
-    inode.ctime = this.nowMs();
-    this.emitDirectoryEvent(path, 'attrib');
-    return true;
-  }
-
-  /** Drop a per-user ACL entry. */
-  removeUserAcl(path: string, user: string): boolean {
-    const inode = this.resolveInode(path);
-    if (!inode?.aclUsers) return false;
-    const had = inode.aclUsers.delete(user);
-    if (had) {
-      inode.ctime = this.nowMs();
-      this.emitDirectoryEvent(path, 'attrib');
-    }
-    return had;
-  }
-
-  /** Drop a per-group ACL entry. */
-  removeGroupAcl(path: string, group: string): boolean {
-    const inode = this.resolveInode(path);
-    if (!inode?.aclGroups) return false;
-    const had = inode.aclGroups.delete(group);
-    if (had) {
-      inode.ctime = this.nowMs();
-      this.emitDirectoryEvent(path, 'attrib');
-    }
-    return had;
-  }
-
-  /** Read all ACL entries on `path` as plain records (or null for missing inode). */
-  getAcls(path: string): { users: Array<[string, number]>; groups: Array<[string, number]> } | null {
-    const inode = this.resolveInode(path);
-    if (!inode) return null;
-    return {
-      users: inode.aclUsers ? [...inode.aclUsers.entries()] : [],
-      groups: inode.aclGroups ? [...inode.aclGroups.entries()] : [],
-    };
-  }
-
-  /** True if `path` carries any extended ACL entry. */
-  hasAcl(path: string): boolean {
-    const inode = this.resolveInode(path);
-    return !!inode && ((inode.aclUsers?.size ?? 0) > 0 || (inode.aclGroups?.size ?? 0) > 0);
-  }
-
-  /** ACL-aware permission check; returns null when no ACL applies (caller falls back to mode bits). */
-  checkAclAccess(path: string, user: string, groups: readonly string[], need: number): boolean | null {
-    const inode = this.resolveInode(path);
-    if (!inode) return null;
-    if (inode.aclUsers?.has(user)) {
-      const perms = inode.aclUsers.get(user)!;
-      return (perms & need) === need;
-    }
-    for (const g of groups) {
-      if (inode.aclGroups?.has(g)) {
-        const perms = inode.aclGroups.get(g)!;
-        return (perms & need) === need;
-      }
-    }
     return null;
   }
 

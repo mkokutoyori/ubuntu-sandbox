@@ -105,6 +105,7 @@ export class TestEvaluator {
       case '-v': return this.env.isSet?.(operand) === true;
       case '-R': return this.env.isReference?.(operand) === true;
     }
+    if (operand === '') return false;
     const abs = this.fs.normalizePath(operand, this.env.cwd);
     const lst = this.fs.resolveInode(abs);
     switch (op) {
@@ -149,16 +150,20 @@ export class TestEvaluator {
       case '-nt': return this.mtimeOf(left) >  this.mtimeOf(right);
       case '-ot': return this.mtimeOf(left) <  this.mtimeOf(right);
       case '-ef': {
-        const a = this.fs.resolveInode(this.fs.normalizePath(left,  this.env.cwd));
-        const b = this.fs.resolveInode(this.fs.normalizePath(right, this.env.cwd));
+        const a = this.inodeNamed(left);
+        const b = this.inodeNamed(right);
         return !!a && !!b && a === b;
       }
     }
     throw new TestSyntaxError(`binary operator expected: ${op}`);
   }
 
+  private inodeNamed(name: string) {
+    return name === '' ? null : this.fs.resolveInode(this.fs.normalizePath(name, this.env.cwd));
+  }
+
   private mtimeOf(path: string): number {
-    const inode = this.fs.resolveInode(this.fs.normalizePath(path, this.env.cwd));
+    const inode = this.inodeNamed(path);
     return inode ? inode.mtime : -Infinity;
   }
 

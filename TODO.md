@@ -492,27 +492,28 @@ a `root` en `0755`, alors que le lab construit le donnait a `oracle`.
 recreerait pas a l'identique, c'est-a-dire qui n'est pas `root:root 0755`), et elle demande de reexporter les labs des livres
 concernes (`UPDATE_LABS=1`) puis de rejouer leurs tests et l'e2e.
 
-### [persistance] RMAN : la configuration (`CONFIGURE`) et le referentiel des sauvegardes ne survivent pas a la reouverture
-**Mesure** (lab refuge.json du livre RMAN, SRV-ORA) : apres `CONFIGURE CHANNEL DEVICE TYPE DISK FORMAT '/sauvegardes/%d_%U.bkp';`
-et un `BACKUP DATAFILE 4;` dont la piece est bien ecrite sur le partage NFS, un export puis un import donnent
-`SHOW CHANNEL;` → `RMAN configuration has no stored or default parameters` et `LIST BACKUP SUMMARY;` →
-`specification does not match any backup in the repository` ; le `BACKUP DATAFILE 4;` suivant ecrit sa piece dans la zone de
-recuperation rapide. Sur une vraie base, les deux vivent dans le fichier de controle (V$RMAN_CONFIGURATION, V$BACKUP_SET,
-V$BACKUP_PIECE) et survivent a l'arret de l'instance.
-**Pourquoi ce n'est pas ferme** : `RmanConfig` (DeviceConfigRegistry) et le catalogue (DeviceCatalogRegistry) sont des registres de
-processus par equipement que l'export ne lit pas. Rejouer la configuration par `ConfigureCommand` demande un `RmanCommandContext`
-(contexte de session, bus, horloge) qu'aucun chemin hors terminal ne construit ; l'ecrire comme un instantane demande un codec pour
-chaque champ de `RmanConfigSnapshot` (politique de retention comprise) et pour les jeux de sauvegarde du catalogue. Depuis, la
-configuration a sa forme de fichier de controle : `RmanConfig.recordSlots()` et `storedConfigurationRecords` donnent les
-enregistrements (CONF#, NAME, VALUE) que V$RMAN_CONFIGURATION affiche, chacun rejouable en `CONFIGURE <NAME> <VALUE>;` ; reste a
-les ecrire dans l'export et a les rejouer a l'import. Releve en
-re-implantant les correctifs du lab Oracle de reference, dont il ne faisait pas partie.
-**Le meme fait est ecrit deux fois** : chaque piece vit dans le catalogue RMAN (`InMemoryRmanCatalog`, via DeviceCatalogRegistry) ET
+### [oracle] Une piece de sauvegarde est ecrite deux fois : catalogue RMAN et enregistrements de l'instance
+Chaque piece vit dans le catalogue RMAN (`InMemoryRmanCatalog`, via DeviceCatalogRegistry) ET
 dans les enregistrements de l'instance (`OracleRuntimeState.backups`, que lisent V$BACKUP_PIECE, V$BACKUP_SET, V$BACKUP_DATAFILE et la
 zone de recuperation). Les deux ne restent d'accord que par des signaux poses a la main : `oracle.backup.recorded`, `oracle.backup.deleted`
-et, depuis le chapitre 13 du livre RMAN, `oracle.backup.expired`, ce que CROSSCHECK decide. Un changement d'etat qui oublie son signal les
-fait diverger : c'est ainsi que V$BACKUP_PIECE disait `A` d'une piece que LIST marquait `X`. La fermeture naturelle est celle de cette
-entree : faire des enregistrements de l'instance (le fichier de controle) l'unique registre, le catalogue RMAN n'en etant plus qu'une lecture.
+et `oracle.backup.expired`. Un changement d'etat qui oublie son signal les fait diverger. La fermeture naturelle : faire des
+enregistrements de l'instance (le fichier de controle) l'unique registre, le catalogue RMAN n'en etant plus qu'une lecture. Les deux sont
+desormais exportes et relus ensemble (`oracleControlFile`), ce qui ne ferme pas la duplication. Chantier de sous-systeme.
+
+### [persistance] Oracle : ce qu'un lab rouvert ne retrouve pas encore
+Mesure (livre RMAN rejoue puis rouvert) : le journal d'alerte et les traces (`diag/`) repartent de zero ; les journaux flashback ne sont
+pas exportes (`fast_recovery_area/*/flashback`), donc `FLASHBACK DATABASE` ne remonte pas avant la reouverture ; une base arretee ou
+seulement montee revient ouverte. Releves en fermant la persistance du referentiel RMAN ; chacun demande sa propre forme d'export.
+
+### [oracle] impdp : l'attente reprenable (`ORA-39171`) n'est pas rejouee
+
+Mesure sur 19.9 (import d'un schema vers un compte au quota de 64 K) : le job suspend l'instruction refusee par le quota, ecrit toutes les six
+minutes environ le bloc `ORA-39171: Job is experiencing a resumable wait.` / `Resumable error: ORA-01536: ...` / `Resumable stmt: ` /
+`Resumable stmt status: SUSPENDED` / `Resumable stmt start: MM/JJ/AA HH:MI:SS stmt suspend: MM/JJ/AA HH:MI:SS`, et abandonne au bout de 7200 s par
+`ORA-39083`, puis `ORA-30032: the suspended (resumable) statement has timed out`, puis `ORA-01536` (21 blocs, « completed with 23 error(s) », `elapsed 0
+02:00:16`). Le simulateur echoue tout de suite avec `ORA-39083` et `ORA-01536`. Bloque par la chaine d'execution, qui est synchrone, comme pour les verrous de
+ligne : une instruction ne peut pas attendre qu'un administrateur agrandisse le quota. Il y faut `ALTER SESSION ENABLE RESUMABLE`, `DBA_RESUMABLE` et une
+instruction que l'on puisse suspendre.
 
 ### [oracle] RMAN : les canaux n'ouvrent aucune session serveur ; V$SESSION_LONGOPS reste vide pour RMAN
 **Mesure** (lab refuge.json du livre RMAN, SRV-ORA, en preparant le chapitre 14) : depuis que RMAN ouvre sa propre session
@@ -7568,5 +7569,17 @@ et que tous les laboratoires livres soient repris. C'est un chantier, pas une co
   script sur un terminal recoit le refus au lieu de la question ; dans `a; b`, une question refusee pour
   `a` saute celles de `b` ; `enable --now a b` accorde pour une partie des unites abandonne tout le
   `--now`. Les questions sont posees AVANT la ligne, parce que l'executeur est synchrone.
-- **`systemctl`** : `mask` d'une unite absente n'ecrit pas `Unit %s does not exist, proceeding anyway.`,
-  et `systemctl --now enable x` est lu comme `list-units`.
+- **`systemctl --now enable x`** est lu comme `list-units`.
+### [oracle] Catalogue de recuperation RMAN : ce que le schema ne porte pas encore
+`CREATE CATALOG` cree 29 tables et 29 vues RC_ (formes relevees sur 19.3). Manquent, face au vrai schema : les vues des copies proxy
+(`RC_PROXY_*`), des PDB (`RC_PDBS`, `RC_PLUGGABLE_*`), les agregats `RC_BACKUP_*_SUMMARY` / `RC_BACKUP_*_DETAILS`, les vues des fichiers
+corrompus (`RC_BACKUP_CORRUPTION`, `RC_COPY_CORRUPTION`) et les tables XML. Interroger l'une d'elles repond `ORA-00942`.
+**Pourquoi ce n'est pas ferme** : la cible n'a pas la source — ni copie proxy, ni dictionnaire par PDB (les PDB partagent un seul espace de
+schemas) — et le calcul des agregats du vrai catalogue vit dans le paquet `DBMS_RCVMAN`, livre chiffre : il n'a pas ete mesure.
+Les catalogues prives virtuels (`GRANT CATALOG`, `CREATE VIRTUAL CATALOG`) repondent comme un catalogue ou VPD n'est pas active
+(`RMAN-07543`, mesure p37) ; l'activer demande `dbmsrmanvpc.sql`, non mesure.
+
+### [oracle] Un RMAN lance en lot garde la boucle d'evenements plus de 150 ms
+`probe-oracle-sqlplus-silencieux-et-rman-a-froid.test.ts`, cas « 60 sauvegardes de suite laissent la boucle d'evenements respirer » : le plus
+long silence mesure est de 452 ms seul dans son processus, avant comme apres le catalogue de recuperation (`git stash`). La borne du test
+est 150 ms ; reste a profiler si c'est le cout du premier demarrage de l'instance ou une sauvegarde qui ne rend pas la main.

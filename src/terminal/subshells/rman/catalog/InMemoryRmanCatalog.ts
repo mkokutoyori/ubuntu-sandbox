@@ -6,6 +6,7 @@
  * (RmanSession forwards it to the central bus).
  */
 
+import { keepAttributes, type KeepLimit } from './keep';
 import { RmanSubject, type RmanObservable } from '../reactive/RmanSubject';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
@@ -15,19 +16,17 @@ import type { BackupKey } from '../values/BackupKey';
 import type { RmanTag } from '../values/RmanTag';
 import type { RmanEvent } from '../core/types';
 import { DbId } from '../values/DbId';
-import { StoredScripts } from './StoredScripts';
 
 function pieceKeyStr(k: BackupKey): string { return `${k.bsKey}:${k.bpKey}`; }
 
 export class InMemoryRmanCatalog implements IRmanCatalogRepository {
   private readonly _sets   = new Map<number, BackupSet>();
   private readonly _pieces = new Map<string, BackupPiece>();
+  private readonly _deletedCopies: BackupSet[] = [];
   private readonly _changes$ = new RmanSubject<Extract<RmanEvent, { type: 'CATALOG_UPDATED' }>>();
 
   readonly changes$: RmanObservable<Extract<RmanEvent, { type: 'CATALOG_UPDATED' }>>
     = this._changes$.asObservable();
-
-  readonly scripts = new StoredScripts();
 
   // ── Writer ────────────────────────────────────────────────────────
 
@@ -68,11 +67,19 @@ export class InMemoryRmanCatalog implements IRmanCatalogRepository {
     return ok(undefined);
   }
 
-  setSetKeep(bsKey: number, keepUntilMs: number | undefined): Result<void, RmanError> {
+  setSetKeep(bsKey: number, limit: KeepLimit): Result<void, RmanError> {
     const set = this._sets.get(bsKey);
     if (!set) return err({ code: 'BACKUP_KEY_NOT_FOUND', message: `BS ${bsKey} not found`, key: String(bsKey) });
-    this._sets.set(bsKey, Object.freeze({ ...set, keepUntilMs, keepForever: false }));
+    this._sets.set(bsKey, Object.freeze({ ...set, ...keepAttributes(limit) }));
     return ok(undefined);
+  }
+
+  deletedCopies(): readonly BackupSet[] {
+    return this._deletedCopies;
+  }
+
+  rememberDeletedCopy(copy: BackupSet): void {
+    this._deletedCopies.push(copy);
   }
 
   deleteBackupSet(bsKey: number): Result<void, RmanError> {
@@ -80,6 +87,7 @@ export class InMemoryRmanCatalog implements IRmanCatalogRepository {
     if (!set) return err({ code: 'BACKUP_KEY_NOT_FOUND', message: `BS ${bsKey} not found`, key: String(bsKey) });
     for (const p of set.pieces) this._pieces.delete(pieceKeyStr(p.key));
     this._sets.delete(bsKey);
+    if (set.type === 'DATAFILECOPY' || set.type === 'CONTROLFILECOPY') this.rememberDeletedCopy(set);
     for (const p of set.pieces) {
       this._changes$.next({ type: 'CATALOG_UPDATED', operation: 'DELETE', key: p.key });
     }

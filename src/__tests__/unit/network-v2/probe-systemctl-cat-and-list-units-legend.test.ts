@@ -33,7 +33,7 @@ describe('systemctl cat and the list-units legend', () => {
 
   it('cat shows a drop-in after a blank line', async () => {
     const srv = server();
-    await srv.executeCommand('mkdir -p /etc/systemd/system/ssh.service.d; printf "[Service]\\nRestart=always\\n" > /etc/systemd/system/ssh.service.d/override.conf');
+    await srv.executeCommand('mkdir -p /etc/systemd/system/ssh.service.d; printf "[Service]\\nRestart=always\\n" > /etc/systemd/system/ssh.service.d/override.conf; systemctl daemon-reload');
     expect(await srv.executeCommand('systemctl cat ssh')).toMatch(/\n\n# \/etc\/systemd\/system\/ssh\.service\.d\/override\.conf\n\[Service\]\nRestart=always$/);
   });
 
@@ -44,8 +44,8 @@ describe('systemctl cat and the list-units legend', () => {
   });
 
   it('cat reads every operand and fails on the one with no file', async () => {
-    const out = await server().executeCommand('systemctl cat nope ssh; echo "exit=$?"');
-    expect(out).toMatch(/^No files found for nope\.service\.\n# \/lib\/systemd\/system\/ssh\.service\n/);
+    const out = await server().executeCommand('systemctl cat nope ssh 2>&1; echo "exit=$?"');
+    expect(out).toMatch(/^# \/lib\/systemd\/system\/ssh\.service\n[\s\S]*\nNo files found for nope\.service\.\n/);
     expect(out).toMatch(/^exit=1$/m);
   });
 

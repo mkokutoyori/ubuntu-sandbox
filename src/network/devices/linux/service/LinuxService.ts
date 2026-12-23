@@ -11,7 +11,7 @@
 
 import { OSService } from '../../os/OSService';
 import type {
-  ServiceUnit, ServiceType, ServiceState, EnabledState, RestartPolicy, UnitFileFragment,
+  ServiceUnit, ServiceType, ServiceState, EnabledState, RestartPolicy, UnitFileFragment, UnitInstall,
 } from '../LinuxServiceManager';
 import type { ServiceSettings } from '../systemd/ServiceSettings';
 import type { RunState } from '../systemd/ServiceRun';
@@ -48,6 +48,8 @@ export class LinuxService extends OSService implements ServiceUnit {
   declare restart: RestartPolicy;
   dynamicUser: boolean;
   allowIsolate?: boolean;
+  defaultDependencies: boolean;
+  install: UnitInstall;
   restartSec?: number;
   startLimitBurst?: number;
   startLimitIntervalSec?: number;
@@ -106,8 +108,10 @@ export class LinuxService extends OSService implements ServiceUnit {
     this.runState = init.runState;
     this.ownsAccount = init.ownsAccount;
     this.documentation = [...(init.documentation ?? [])];
+    this.install = init.install ?? {};
     this.dynamicUser = init.dynamicUser ?? false;
     this.remainAfterExit = init.remainAfterExit ?? false;
+    this.defaultDependencies = init.defaultDependencies ?? true;
     this.allowIsolate = init.allowIsolate;
     this.restartSec = init.restartSec;
     this.startLimitBurst = init.startLimitBurst;

@@ -5,6 +5,7 @@
  * Open/Closed extension point.
  */
 
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
@@ -38,13 +39,11 @@ import { SwitchCommand } from './SwitchCommand';
 import { AdviseFailureCommand, ChangeFailureCommand, ListFailureCommand, RepairFailureCommand } from './FailureCommands';
 import { ValidateCommand } from './ValidateCommand';
 import { ConnectAuxiliaryCommand } from './ConnectAuxiliaryCommand';
-import { ResyncCatalogCommand } from './ResyncCatalogCommand';
 import {
-  CreateCatalogCommand, CreateVirtualCatalogCommand, GrantCatalogCommand,
-  RegisterDatabaseCommand, UnregisterDatabaseCommand, ConnectCatalogCommand,
-  ListDbUniqueNameCommand,
-  SwitchDatafileCommand, ResetDatabaseCommand, SqlMacroCommand,
+  CatalogPrivilegeCommand, ConfirmedCatalogCommand, CreateCatalogCommand, ListDbUniqueNameCommand,
+  RegisterDatabaseCommand, ResyncCatalogCommand, UnregisterDatabaseCommand,
 } from './RecoveryCatalogCommands';
+import { SwitchDatafileCommand, ResetDatabaseCommand, SqlMacroCommand } from './DatabaseStateCommands';
 import {
   ShutdownCommand, StartupCommand, AlterStatementCommand,
 } from './InstanceControlCommands';
@@ -55,7 +54,7 @@ import {
   PrintScriptCommand, ExecuteScriptCommand, ListScriptNamesCommand,
 } from './ScriptCommands';
 import { parseListBackup } from '../core/listBackupGrammar';
-import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, retentionPolicyLines, rmanFailure, rmanMessage, rmanStack, rmanStackAfter } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { JobBuilder } from '../job/JobBuilder';
 import { backupTailVerdict, listArchivelogTailError, listCopyTailError, recoverableArchivelogTailError, spoolLogWordError, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
@@ -125,6 +124,9 @@ function pluggableRefusalJob(verb: string, refusal: string): RmanJob | null {
     default: return null;
   }
 }
+
+const CONTROL_FILE_LISTING = /^(LIST|REPORT)\b(?!\s+(?:ALL\s+|GLOBAL\s+)?(?:FAILURE|SCRIPT|OPEN|CLOSED|HIGH|LOW|CRITICAL|\d))/i;
+const POLICY_DRIVEN_REPORT = /^REPORT\s+(?:OBSOLETE|NEED\s+BACKUP)\b(?!.*\b(?:REDUNDANCY|RECOVERY\s+WINDOW|DAYS|INCREMENTAL)\b)/i;
 
 export class RmanCommandDispatcher {
   private readonly _entries: DispatchEntry[] = [];
@@ -199,6 +201,11 @@ export class RmanCommandDispatcher {
     }
     const listBackup = parseListBackup(trimmed);
     if (listBackup?.kind === 'syntax') return err(listBackup.error);
+    const readsControlFile = cmdCtx.recoveryCatalog ? null : CONTROL_FILE_LISTING.exec(trimmed);
+    if (readsControlFile !== null && cmdCtx.ctx.getInstanceState?.() === 'NOMOUNT' && (listBackup?.kind === 'request' || this.recognizes(trimmed))) {
+      const policy = POLICY_DRIVEN_REPORT.test(trimmed) ? retentionPolicyLines(cmdCtx.policy.describe()) : [];
+      return err(rmanStackAfter(policy, rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, readsControlFile[1].toLowerCase(), formatFailureTime(rmanWall(cmdCtx.ctx))), ORACLE_ERRORS.ORA_01507));
+    }
     if (listBackup?.kind === 'request') {
       const { request } = listBackup;
       const args = [request.scope, request.completed, request.recoverable ? 'RECOVERABLE' : undefined, request.device === undefined ? undefined : `DEVICE TYPE ${request.device}`, request.tag].filter((x): x is string => x !== undefined);
@@ -237,9 +244,13 @@ export class RmanCommandDispatcher {
     return rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, trimmed);
   }
 
+  previews(line: string): boolean {
+    return /^(?:DELETE|CHANGE|CATALOG|REPAIR)\b/i.test(line) && !/\bNOPROMPT\b/i.test(line);
+  }
+
   preview(line: string, cmdCtx: RmanCommandContext): Result<DeletionPreview | null, RmanError> {
     const trimmed = normalizedBackupLine(line);
-    if (!/^(?:DELETE|CHANGE|CATALOG|REPAIR)\b/i.test(trimmed) || /\bNOPROMPT\b/i.test(trimmed)) return ok(null);
+    if (!this.previews(trimmed)) return ok(null);
     for (const { pattern, command } of this._entries) {
       if (!(command instanceof DeleteCommand || command instanceof CatalogCommand || command instanceof ChangeFailureCommand || command instanceof RepairFailureCommand)) continue;
       const matched = trimmed.toUpperCase().match(pattern);
@@ -252,13 +263,14 @@ export class RmanCommandDispatcher {
 
   private _registerDefaults(): void {
     this._entries.push(
-      // Recovery-catalog DDL (in-memory no-ops)
-      { pattern: /^CREATE CATALOG$/i,                                            command: new CreateCatalogCommand() },
-      { pattern: /^CREATE VIRTUAL CATALOG (\S+)$/i,                              command: new CreateVirtualCatalogCommand() },
-      { pattern: /^GRANT CATALOG FOR DATABASE (\S+) TO (\S+)$/i,                 command: new GrantCatalogCommand() },
+      { pattern: /^CREATE CATALOG(?: TABLESPACE "?([\w$#]+)"?)?$/i,                 command: new CreateCatalogCommand() },
+      { pattern: /^DROP CATALOG$/i,                                              command: new ConfirmedCatalogCommand('DROP') },
+      { pattern: /^UPGRADE CATALOG(?: TABLESPACE "?[\w$#]+"?)?$/i,                 command: new ConfirmedCatalogCommand('UPGRADE') },
+      { pattern: /^CREATE VIRTUAL (?:PRIVATE )?CATALOG$/i,                        command: new CatalogPrivilegeCommand('CREATE VIRTUAL CATALOG') },
+      { pattern: /^GRANT (?:CATALOG FOR (?:PLUGGABLE )?DATABASE \S+|REGISTER(?: DATABASE)?) TO (\S+)$/i, command: new CatalogPrivilegeCommand('GRANT') },
+      { pattern: /^REVOKE (?:ALL PRIVILEGES|CATALOG FOR (?:PLUGGABLE )?DATABASE \S+|REGISTER(?: DATABASE)?) FROM (\S+)$/i, command: new CatalogPrivilegeCommand('REVOKE') },
       { pattern: /^REGISTER DATABASE$/i,                                         command: new RegisterDatabaseCommand() },
-      { pattern: /^UNREGISTER DATABASE(?:\s+(\S+))?(?:\s+NOPROMPT)?$/i,          command: new UnregisterDatabaseCommand() },
-      { pattern: /^CONNECT CATALOG(?:\s+(.*))?$/i,                               command: new ConnectCatalogCommand() },
+      { pattern: /^UNREGISTER DATABASE((?:\s+\S+)?(?:\s+NOPROMPT)?)$/i,          command: new UnregisterDatabaseCommand() },
       { pattern: /^LIST DB_UNIQUE_NAME (?:OF DATABASE|ALL)$/i,                           command: new ListDbUniqueNameCommand() },
       { pattern: /^SHUTDOWN(?:\s+(IMMEDIATE|ABORT|NORMAL|TRANSACTIONAL))?$/i,     command: new ShutdownCommand() },
       { pattern: /^STARTUP((?:\s+FORCE)?(?:\s+DBA)?(?:\s+(?:NOMOUNT|MOUNT|OPEN))?(?:\s+PFILE\s*=\s*'[^']+')?)$/i, command: new StartupCommand() },
@@ -278,6 +290,12 @@ export class RmanCommandDispatcher {
       { pattern: /^CREATE GLOBAL SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i,  command: new CreateScriptCommand('global') },
       { pattern: /^REPLACE SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i, command: new ReplaceScriptCommand() },
       { pattern: /^REPLACE GLOBAL SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i, command: new ReplaceScriptCommand('global') },
+      { pattern: /^CREATE SCRIPT (\S+)\s*(?:COMMENT\s+'([^']*)'\s*)?FROM\s+FILE\s+'([^']+)'$/i, command: new CreateScriptCommand('local', true) },
+      { pattern: /^CREATE GLOBAL SCRIPT (\S+)\s*(?:COMMENT\s+'([^']*)'\s*)?FROM\s+FILE\s+'([^']+)'$/i, command: new CreateScriptCommand('global', true) },
+      { pattern: /^REPLACE SCRIPT (\S+)\s*(?:COMMENT\s+'([^']*)'\s*)?FROM\s+FILE\s+'([^']+)'$/i, command: new ReplaceScriptCommand('local', true) },
+      { pattern: /^REPLACE GLOBAL SCRIPT (\S+)\s*(?:COMMENT\s+'([^']*)'\s*)?FROM\s+FILE\s+'([^']+)'$/i, command: new ReplaceScriptCommand('global', true) },
+      { pattern: /^PRINT SCRIPT (\S+) TO FILE '([^']+)'$/i,                       command: new PrintScriptCommand() },
+      { pattern: /^PRINT GLOBAL SCRIPT (\S+) TO FILE '([^']+)'$/i,                command: new PrintScriptCommand('global') },
       { pattern: /^DELETE SCRIPT (\S+)$/i,                                       command: new DeleteScriptCommand() },
       { pattern: /^DELETE GLOBAL SCRIPT (\S+)$/i,                                command: new DeleteScriptCommand('global') },
       { pattern: /^PRINT SCRIPT (\S+)$/i,                                        command: new PrintScriptCommand() },

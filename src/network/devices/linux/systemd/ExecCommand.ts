@@ -6,6 +6,7 @@ export interface ExecCommand {
   readonly ignoreFailure: boolean;
   readonly expandsEnvironment: boolean;
   readonly keepsPrivileges: boolean;
+  readonly escapesSandbox: boolean;
 }
 
 export interface ExecLineProblem {
@@ -24,6 +25,7 @@ interface ExecPrefix {
   readonly separateArgv0: boolean;
   readonly expandsEnvironment: boolean;
   readonly keepsPrivileges: boolean;
+  readonly escapesSandbox: boolean;
 }
 
 const STRICT = { unquote: true, cunescape: true, strict: true };
@@ -45,7 +47,7 @@ function readPrefix(word: string): ExecPrefix {
     else if (mark === '!' && credentials === '!') credentials = '!!';
     else break;
   }
-  return { rest: word.slice(at), ignoreFailure, separateArgv0, expandsEnvironment, keepsPrivileges: credentials === '+' || credentials === '!' };
+  return { rest: word.slice(at), ignoreFailure, separateArgv0, expandsEnvironment, keepsPrivileges: credentials === '+' || credentials === '!', escapesSandbox: credentials === '+' };
 }
 
 const isSafe = (text: string): boolean => [...text].every((character) => character >= ' ' && character !== '\x7f');
@@ -115,6 +117,7 @@ export function parseExecLine(line: string, expandSpecifiers: (text: string) => 
     if (argv.length === 0 || argv[0] === '') return refuse(`Empty executable name or zeroeth argument%s: ${rest}`);
     commands.push({
       path: simplified(path), argv, ignoreFailure: prefix.ignoreFailure, expandsEnvironment: prefix.expandsEnvironment, keepsPrivileges: prefix.keepsPrivileges,
+      escapesSandbox: prefix.escapesSandbox,
     });
     if (!another) return { commands, problem: null };
     rest = line.slice(at);

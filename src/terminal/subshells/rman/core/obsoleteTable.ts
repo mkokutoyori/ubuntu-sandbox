@@ -15,7 +15,7 @@ export function obsoleteTableLines(obsolete: ReadonlyArray<BackupSet>, ctx: IRma
   for (const row of rows) {
     if (row.log !== undefined) {
       const ts = formatOracleDate(rmanWall(ctx, row.at));
-      lines.push(`${padToWidth('Archive Log', 20)} ${padToWidth(String(row.log.recid ?? 0), 6)} ${padToWidth(ts, 18)} ${row.log.path}`);
+      lines.push(`${padToWidth('Archive Log', 20)} ${padToWidth(String(row.log.key ?? row.log.recid ?? 0), 6)} ${padToWidth(ts, 18)} ${row.log.path}`);
       continue;
     }
     const s = row.set as BackupSet;

@@ -16,6 +16,8 @@
  * paquets qu'`apt install` ne saurait pas installer.
  */
 
+import { AIDE_CONFIGURATION_FILES, AIDE_PROGRAM_FILES } from '../aide/AidePackageFiles';
+import { PAM_GOOGLE_AUTHENTICATOR_FILE } from '../pam/modules/PamGoogleAuthenticatorModule';
 import { NGINX_VERSION } from '../http/nginx/NginxFiles';
 import { commandsOfPackage } from '../commands/LinuxCommandPackages';
 import { STRONGSWAN_PACKAGE_FILES } from '../ipsec/StrongswanPackageFiles';
@@ -40,6 +42,8 @@ export interface PackageEntry {
   readonly programFiles?: readonly string[];
   readonly postrmPurgeRemoves?: readonly string[];
   readonly depends?: readonly string[];
+  readonly recommends?: readonly string[];
+  readonly absentFromImage?: boolean;
 }
 
 const CATALOGUE: readonly PackageEntry[] = [
@@ -47,6 +51,12 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'access control list - utilities', },
   { name: 'adduser', version: '3.118ubuntu5', arch: 'all',
     summary: 'add and remove users and groups', },
+  { name: 'aide', version: '0.17.4-1', arch: 'amd64',
+    summary: 'Advanced Intrusion Detection Environment - dynamic binary', absentFromImage: true, depends: ['libmhash2'], recommends: ['aide-common'] },
+  { name: 'aide-common', version: '0.17.4-1', arch: 'all',
+    summary: 'Advanced Intrusion Detection Environment - Common files', absentFromImage: true, depends: ['aide', 'liblockfile1'],
+    programFiles: AIDE_PROGRAM_FILES.map((file) => file.path), files: AIDE_CONFIGURATION_FILES.map((file) => file.path),
+    postrmPurgeRemoves: ['/var/lib/aide', '/var/log/aide', '/etc/aide'] },
   { name: 'anacron', version: '2.3-31ubuntu2', arch: 'amd64',
     summary: 'cron-like program that does not go by time', units: ['anacron'] },
   { name: 'apache2', version: '2.4.52-1ubuntu4', arch: 'amd64',
@@ -191,12 +201,24 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'GNU C Library: Binaries', },
   { name: 'libcap2-bin', version: '1:2.44-1build3', arch: 'amd64',
     summary: 'POSIX 1003.1e capabilities (utilities)', },
+  { name: 'liboath0', version: '2.6.7-3build1', arch: 'amd64',
+    summary: 'OATH Toolkit Liboath library', absentFromImage: true, programFiles: ['/usr/lib/x86_64-linux-gnu/liboath.so.0'] },
+  { name: 'liblockfile-bin', version: '1.17-1build2', arch: 'amd64',
+    summary: 'support binaries for and cli utilities based on liblockfile', absentFromImage: true },
+  { name: 'liblockfile1', version: '1.17-1build2', arch: 'amd64',
+    summary: 'NFS-safe locking library', absentFromImage: true, depends: ['liblockfile-bin'], programFiles: ['/usr/lib/x86_64-linux-gnu/liblockfile.so.1'] },
+  { name: 'libmhash2', version: '0.9.9.9-9build2', arch: 'amd64',
+    summary: 'Library for cryptographic hashing and message authentication', absentFromImage: true, programFiles: ['/usr/lib/x86_64-linux-gnu/libmhash.so.2'] },
+  { name: 'libpam-google-authenticator', version: '20191231-2', arch: 'amd64',
+    summary: 'Two-step verification', absentFromImage: true, depends: ['libqrencode4'], programFiles: [PAM_GOOGLE_AUTHENTICATOR_FILE] },
   { name: 'libpam-modules', version: '1.4.0-11ubuntu2', arch: 'amd64',
     summary: 'Pluggable Authentication Modules for PAM', files: ['/etc/security/access.conf'] },
   { name: 'libpam-modules-bin', version: '1.4.0-11ubuntu2', arch: 'amd64',
     summary: 'Pluggable Authentication Modules for PAM - helper binaries', },
   { name: 'libpam-runtime', version: '1.4.0-11ubuntu2', arch: 'all',
     summary: 'Runtime support for the PAM library', files: ['/etc/pam.d/other'] },
+  { name: 'libqrencode4', version: '4.1.1-1', arch: 'amd64',
+    summary: 'QR Code encoding library', absentFromImage: true, programFiles: ['/usr/lib/x86_64-linux-gnu/libqrencode.so.4'] },
   { name: 'libsasl2-modules-gssapi-mit', version: '2.1.27+dfsg2-3ubuntu1.2', arch: 'amd64',
     summary: 'Cyrus SASL - pluggable authentication modules (GSSAPI)',
     programFiles: pluginFilePaths(LIBSASL2_MODULES_GSSAPI_PLUGINS) },
@@ -264,6 +286,8 @@ const CATALOGUE: readonly PackageEntry[] = [
     summary: 'The Network Mapper', },
   { name: 'ntpsec', version: '1.2.1+dfsg1-4', arch: 'amd64',
     summary: 'Network Time Protocol daemon and utility programs', },
+  { name: 'oathtool', version: '2.6.7-3build1', arch: 'amd64',
+    summary: 'OATH Toolkit oathtool command line tool', absentFromImage: true, depends: ['liboath0'] },
   { name: 'openssh-client', version: OPENSSH_PACKAGE_VERSION, arch: 'amd64',
     summary: 'secure shell (SSH) client, for secure access to remote machines', },
   { name: 'openssh-server', version: OPENSSH_PACKAGE_VERSION, arch: 'amd64',
@@ -348,8 +372,11 @@ const CATALOGUE: readonly PackageEntry[] = [
     files: ['/etc/vsftpd.conf'] },
   { name: 'wget', version: '1.21.2-2ubuntu1', arch: 'amd64',
     summary: 'retrieves files from the web', },
-  { name: 'wireguard-tools', version: '1.0.20210914-1ubuntu4', arch: 'amd64',
-    summary: 'fast, modern, secure kernel VPN tunnel (userspace tools)', },
+  { name: 'wireguard', version: '1.0.20210914-1ubuntu2', arch: 'all',
+    summary: 'fast, modern, secure kernel VPN tunnel (metapackage)',
+    depends: ['wireguard-tools'], },
+  { name: 'wireguard-tools', version: '1.0.20210914-1ubuntu2', arch: 'amd64',
+    summary: 'fast, modern, secure kernel VPN tunnel (userland utilities)', },
   { name: 'xfsprogs', version: '5.13.0-1ubuntu2', arch: 'amd64',
     summary: 'Utilities for managing the XFS filesystem', },
   { name: 'xxd', version: '2:8.2.3995-1ubuntu2', arch: 'amd64',
@@ -367,7 +394,7 @@ const CATALOGUE: readonly PackageEntry[] = [
  * `apt`, `dpkg` et `apt-cache`.
  */
 export function packageIsInstalled(entry: PackageEntry): boolean {
-  return packageProvides(entry.name).length > 0;
+  return entry.absentFromImage !== true && packageProvides(entry.name).length > 0;
 }
 
 /** Les commandes que ce paquet livre, LUES sur les commandes elles-mêmes. */
@@ -387,6 +414,10 @@ export function searchPackages(pattern: string): InstalledPackage[] {
   let rx: RegExp;
   try { rx = new RegExp(pattern, 'i'); } catch { return []; }
   return PACKAGE_DB.filter((p) => rx.test(p.name) || rx.test(p.summary));
+}
+
+export function binariesAbsentFromImage(): string[] {
+  return CATALOGUE.filter((entry) => entry.absentFromImage === true).flatMap((entry) => commandsOfPackage(entry.name));
 }
 
 export function findPackage(name: string): InstalledPackage | undefined {

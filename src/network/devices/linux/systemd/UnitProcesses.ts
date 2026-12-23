@@ -1,11 +1,13 @@
 import type { BackgroundChunk, ExternalCommandResult, ExternalRequest } from '@/bash/interpreter/BashInterpreter';
 import { SIGNAL_NUMBERS, type LinuxProcessManager, type Signal } from '../LinuxProcessManager';
+import type { UnitConfinement } from './UnitConfinement';
 import { SteppedProcess, type NetworkAnswer, type ProcessEnd, type ProcessHost, type SteppedProgram } from '../process/SteppedProcess';
 
 export interface ProcessAccount {
   readonly name: string;
   readonly uid: number;
   readonly gid: number;
+  readonly supplementaryGids?: readonly number[];
 }
 
 export interface ProcessLaunch {
@@ -15,6 +17,8 @@ export interface ProcessLaunch {
   readonly account: ProcessAccount;
   readonly directory: string;
   readonly environment: Readonly<Record<string, string>>;
+  readonly confinement: UnitConfinement | null;
+  readonly umask: number;
   readonly written: (chunks: readonly BackgroundChunk[], pid: number) => void;
   readonly refused: (reason: string, pid: number) => void;
   readonly ended: (end: ProcessEnd) => void;
@@ -31,6 +35,7 @@ export type LoadedProgram = SteppedProgram | { readonly failure: number; readonl
 export interface ProcessContext {
   readonly pid: number;
   readonly account: ProcessAccount;
+  readonly confinement: UnitConfinement | null;
   cwd: string;
   umask: number;
   readonly environment: Readonly<Record<string, string>>;
@@ -43,7 +48,7 @@ export interface UnitProcessMachine {
   after(delayMs: number, run: () => void): () => void;
   image(launch: ProcessLaunch): ProcessImage;
   load(launch: ProcessLaunch, pid: number): LoadedProgram;
-  dispatch(request: ExternalRequest): ExternalCommandResult | Promise<NetworkAnswer>;
+  dispatch(request: ExternalRequest, context: ProcessContext): ExternalCommandResult | Promise<NetworkAnswer>;
   post(pid: number, signal: string): boolean;
   forget(pid: number): void;
   lateOutput(pid: number): readonly BackgroundChunk[];
@@ -53,8 +58,6 @@ interface RunningProcess {
   readonly stepped: SteppedProcess;
   readonly interprets: boolean;
 }
-
-const DEFAULT_UMASK = 0o022;
 
 const signalOf = (name: string): Signal => `SIG${name}` as Signal;
 
@@ -117,7 +120,7 @@ export class UnitProcesses {
       launch.ended({ exitCode: refusedWith });
       return;
     }
-    const context: ProcessContext = { pid, account: launch.account, cwd: launch.directory, umask: DEFAULT_UMASK, environment: launch.environment };
+    const context: ProcessContext = { pid, account: launch.account, confinement: launch.confinement, cwd: launch.directory, umask: launch.umask, environment: launch.environment };
     const loaded = machine.inside(context, () => machine.load(launch, pid)).value;
     if ('failure' in loaded) {
       launch.refused(loaded.reason, pid);
@@ -150,7 +153,7 @@ export class UnitProcesses {
         return ran;
       },
       now: () => machine.now(),
-      dispatch: (request) => machine.dispatch(request),
+      dispatch: (request) => this.dispatch(launch.unit, request, context),
       pause: (seconds, request, resume) => this.pause(pid, interprets ? request : null, launch, seconds, resume),
       written: (chunks) => launch.written(chunks, pid),
       ended: (end) => {
@@ -164,6 +167,24 @@ export class UnitProcesses {
         launch.ended(end);
       },
     };
+  }
+
+  private readonly onTheNetwork = new Map<string, Set<Promise<void>>>();
+
+  networkAnswer(unit: string): Promise<void> | null {
+    const awaited = this.onTheNetwork.get(unit);
+    return awaited === undefined || awaited.size === 0 ? null : Promise.race(awaited);
+  }
+
+  private dispatch(unit: string, request: ExternalRequest, context: ProcessContext): ExternalCommandResult | Promise<NetworkAnswer> {
+    const answer = this.machine.dispatch(request, context);
+    if (!(answer instanceof Promise)) return answer;
+    const awaited = this.onTheNetwork.get(unit) ?? new Set<Promise<void>>();
+    this.onTheNetwork.set(unit, awaited);
+    const settled = (): void => { awaited.delete(turn); };
+    const turn: Promise<void> = answer.then(settled, settled);
+    awaited.add(turn);
+    return answer;
   }
 
   private pause(

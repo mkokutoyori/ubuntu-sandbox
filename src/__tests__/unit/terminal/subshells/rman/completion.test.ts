@@ -164,12 +164,14 @@ describe('RMAN completion — stored scripts need a recovery catalog', () => {
     resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances();
     const lab = await buildRmanLab();
     lab.sql(lab.prod, 'SELECT 1 FROM dual;');
-    lab.sql(lab.dr, 'CREATE USER rman IDENTIFIED BY rman;');
+    lab.sql(lab.dr, 'CREATE USER rman IDENTIFIED BY rman QUOTA UNLIMITED ON users;');
     lab.sql(lab.dr, 'GRANT RECOVERY_CATALOG_OWNER TO rman;');
     lab.sql(lab.dr, 'GRANT CONNECT, RESOURCE TO rman;');
     const { subShell } = ReactiveRmanSubShell.create(lab.prod, ['target', '/']);
     expect(at(subShell, 'EXECUTE SCRIPT ')).toEqual([]);
     subShell.processLine(`CONNECT CATALOG rman/rman@${lab.drIp}:1521/ORCL`);
+    subShell.processLine('CREATE CATALOG;');
+    subShell.processLine('REGISTER DATABASE;');
     subShell.processLine('CREATE SCRIPT nightly { BACKUP DATABASE; }');
     subShell.processLine('CREATE GLOBAL SCRIPT weekly { BACKUP DATABASE; }');
     expect(at(subShell, 'EXECUTE SCRIPT ')).toEqual(['nightly', 'weekly']);

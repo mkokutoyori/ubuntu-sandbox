@@ -1,5 +1,6 @@
-import type { OracleRuntimeState } from '../views/OracleRuntimeState';
+import type { OracleRuntimeState, RuntimeArchivedLogRecord } from '../views/OracleRuntimeState';
 import { parseSize } from '../views/_fileSize';
+import { REDO_BLOCK_SIZE } from './OracleFileSize';
 
 export interface RecoveryAreaUsage {
   readonly destination:       string;
@@ -13,7 +14,11 @@ export interface RecoveryAreaUsage {
   readonly fileCount:         number;
 }
 
-export const ARCHIVED_LOG_BYTES = 1_048_576;
+const BLOCKS_OF_UNMEASURED_LOG = 2048;
+
+export function archivedLogBlocks(log: RuntimeArchivedLogRecord): number {
+  return log.blocks ?? BLOCKS_OF_UNMEASURED_LOG;
+}
 
 export function isInsideRecoveryArea(path: string, destination: string): boolean {
   if (!destination) return false;
@@ -29,7 +34,7 @@ export function recoveryAreaUsage(
   const pieces = runtime.backups.filter(b => b.status !== 'DELETED' && isInsideRecoveryArea(b.handle, destination));
   const logs = runtime.archivedLogs.filter(l => !l.deleted && isInsideRecoveryArea(l.name, destination));
   const backupPieceBytes = pieces.reduce((total, b) => total + b.bytes, 0);
-  const archivedLogBytes = logs.length * ARCHIVED_LOG_BYTES;
+  const archivedLogBytes = logs.reduce((total, log) => total + (archivedLogBlocks(log) + 1) * REDO_BLOCK_SIZE, 0);
   return {
     destination,
     limitBytes:        parseSize(limitText ?? '4G'),

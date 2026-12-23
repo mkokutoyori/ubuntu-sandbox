@@ -3,9 +3,10 @@ import type { ProcessEnd } from '../process/SteppedProcess';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { ExecCommand } from './ExecCommand';
 import { expandedArguments } from './ExecCommand';
-import { EXIT_CHDIR, EXIT_EXEC, EXIT_GROUP, EXIT_USER, exitStatusLabel } from './ExitStatus';
+import { EXIT_CHDIR, EXIT_EXEC, EXIT_GROUP, EXIT_NAMESPACE, EXIT_USER, exitStatusLabel } from './ExitStatus';
 import { parseEnvironmentFile } from './EnvironmentFile';
 import type { ServiceSettings, ServiceStream } from './ServiceSettings';
+import { missingPathOf, type OwnedDirectory, type UnitConfinement } from './UnitConfinement';
 import type { UnitProcess } from './ServiceRun';
 import type { ProcessAccount, UnitProcesses } from './UnitProcesses';
 
@@ -14,6 +15,17 @@ export interface UnitIdentity {
   readonly user: string;
   readonly group: string;
   readonly ownsAccount: boolean;
+  readonly supplementaryGroups: readonly string[];
+  readonly umask: number;
+  readonly confinement: UnitConfinement;
+  readonly directories: readonly OwnedDirectory[];
+  readonly directoryVariables: Readonly<Record<string, string>>;
+}
+
+interface StepRefusal {
+  readonly step: number;
+  readonly reason: string;
+  readonly explanation: string;
 }
 
 export interface UnitProgramsHost {
@@ -21,6 +33,8 @@ export interface UnitProgramsHost {
   readonly processes: UnitProcesses;
   account(name: string): { readonly name: string; readonly uid: number; readonly gid: number; readonly home: string; readonly shell: string } | null;
   groupId(name: string): number | null;
+  within<T>(confinement: UnitConfinement | null, task: () => T): T;
+  forgetConfinement(unit: string): void;
   executable(path: string, account: ProcessAccount): { readonly path: string } | { readonly error: string };
   journal(unit: string, identifier: string, line: string, pid: number, priority: number): void;
   report(unit: string, message: string): void;
@@ -75,22 +89,28 @@ export class UnitPrograms {
     const environment: Record<string, string> = {
       LANG: 'C.UTF-8', PATH: MANAGER_PATH,
       ...(mainPid === null ? {} : { MAINPID: String(mainPid) }),
+      ...unit.directoryVariables,
       ...extra,
       ...(unit.ownsAccount && identity !== null ? this.accountVariables(identity) : {}),
       ...settings.environment,
       ...files,
     };
-    const located = host.executable(command.path, acting);
-    const path = 'path' in located ? located.path : command.path;
     const directory = settings.workingDirectory;
     const wanted = directory === null ? '/' : directory.path === '~' ? identity?.home ?? '/' : directory.path;
-    const directoryIsThere = host.vfs.getType(host.vfs.normalizePath(wanted, '/')) === 'directory';
+    const confinement = command.escapesSandbox ? null : unit.confinement;
+    const { located, directoryIsThere } = host.within(confinement, () => ({
+      located: host.executable(command.path, acting),
+      directoryIsThere: host.vfs.getType(host.vfs.normalizePath(wanted, '/')) === 'directory',
+    }));
+    const path = 'path' in located ? located.path : command.path;
+    const supplementary = command.keepsPrivileges ? [] : unit.supplementaryGroups.map((name) => host.groupId(name));
     const expanded = expandedArguments(command, environment);
     const argv = command.argv[0] === command.path ? [path, ...expanded.slice(1)] : expanded;
     const identifier = settings.syslogIdentifier ?? basename(path);
     const outputs = this.outputs(unit.id, settings, identifier, acting);
     const process = host.processes.spawn({
-      unit: unit.id.replace(/\.service$/, ''), path, argv, account: acting, directory: directoryIsThere ? wanted : '/', environment,
+      unit: unit.id.replace(/\.service$/, ''), path, argv, account: { ...acting, supplementaryGids: supplementary.flatMap((gid) => gid ?? []) }, directory: directoryIsThere ? wanted : '/', environment,
+      confinement, umask: unit.umask,
       written: (chunks, pid) => outputs.write(chunks, pid),
       refused: (reason, pid) => this.complainAboutStep(unit.id, pid, EXIT_EXEC, path, reason),
       ended: (end) => {
@@ -101,16 +121,39 @@ export class UnitPrograms {
     return {
       pid: process.pid,
       begin: () => {
-        const refusal = this.refusal(unit, settings, command, identity !== null, group !== null, directoryIsThere, located);
+        const refusal = this.refusal(unit, settings, command, confinement, { identity: identity !== null, groups: group !== null && !supplementary.includes(null), directory: directoryIsThere }, located);
         if (refusal === null) {
           process.begin(null);
           return;
         }
-        if (refusal.step === EXIT_EXEC) host.complain(unit.id, command.path, process.pid, `Failed to locate executable ${command.path}: ${refusal.reason}`);
+        host.complain(unit.id, command.path, process.pid, refusal.explanation);
         this.complainAboutStep(unit.id, process.pid, refusal.step, command.path, refusal.reason);
         process.begin(refusal.step);
       },
     };
+  }
+
+  createDirectories(unit: UnitIdentity): void {
+    const { vfs } = this.host;
+    const account = this.host.account(unit.user);
+    const uid = account?.uid ?? 0;
+    const gid = (unit.group === '' ? null : this.host.groupId(unit.group)) ?? account?.gid ?? 0;
+    for (const { path, permissions } of unit.directories) {
+      if (vfs.exists(path)) vfs.chmod(path, permissions);
+      else vfs.mkdirp(path, permissions, 0, 0);
+      const directory = vfs.resolveInode(path);
+      if (directory !== null && (directory.uid !== uid || directory.gid !== gid)) vfs.chownRecursive(path, uid, gid);
+    }
+  }
+
+  releaseDirectories(unit: UnitIdentity, keepsRuntime: boolean): void {
+    this.host.forgetConfinement(unit.id);
+    if (keepsRuntime) return;
+    for (const { path } of unit.directories) if (path.startsWith('/run/')) this.host.vfs.rmrf(path);
+  }
+
+  networkAnswer(unit: string): Promise<void> | null {
+    return this.host.processes.networkAnswer(unit);
   }
 
   signalGroup(unit: string, signal: 'SIGTERM' | 'SIGKILL'): number {
@@ -156,13 +199,17 @@ export class UnitPrograms {
   }
 
   private refusal(
-    unit: UnitIdentity, settings: ServiceSettings, command: ExecCommand, knowsUser: boolean, knowsGroup: boolean, directoryIsThere: boolean,
-    located: { readonly path: string } | { readonly error: string },
-  ): { readonly step: number; readonly reason: string } | null {
-    if (!knowsUser) return { step: EXIT_USER, reason: 'No such process' };
-    if (!knowsGroup && unit.group !== '') return { step: EXIT_GROUP, reason: 'No such process' };
-    if (!directoryIsThere && settings.workingDirectory?.optional !== true) return { step: EXIT_CHDIR, reason: 'No such file or directory' };
-    return 'error' in located ? { step: EXIT_EXEC, reason: located.error } : null;
+    unit: UnitIdentity, settings: ServiceSettings, command: ExecCommand, confinement: UnitConfinement | null,
+    found: { readonly identity: boolean; readonly groups: boolean; readonly directory: boolean }, located: { readonly path: string } | { readonly error: string },
+  ): StepRefusal | null {
+    const absent = 'No such file or directory';
+    if (!found.identity) return { step: EXIT_USER, reason: 'No such process', explanation: 'Failed to determine user credentials: No such process' };
+    if (!found.groups) return { step: EXIT_GROUP, reason: 'No such process', explanation: 'Failed to determine group credentials: No such process' };
+    const missing = confinement === null ? null : missingPathOf(confinement, (path) => this.host.vfs.exists(path));
+    if (missing !== null) return { step: EXIT_NAMESPACE, reason: absent, explanation: `Failed to set up mount namespacing: ${missing}: ${absent}` };
+    if ('error' in located) return { step: EXIT_EXEC, reason: located.error, explanation: `Failed to locate executable ${command.path}: ${located.error}` };
+    if (found.directory || settings.workingDirectory?.optional === true) return null;
+    return { step: EXIT_CHDIR, reason: absent, explanation: `Changing to the requested working directory failed: ${absent}` };
   }
 
   private outputs(unit: string, settings: ServiceSettings, identifier: string, account: ProcessAccount): { write(chunks: readonly BackgroundChunk[], pid: number): void; end(): void } {

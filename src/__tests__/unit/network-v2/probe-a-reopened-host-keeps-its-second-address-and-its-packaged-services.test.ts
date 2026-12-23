@@ -74,7 +74,7 @@ async function build(): Promise<Lab> {
     'sed -i \'s/TFTP_OPTIONS="--secure"/TFTP_OPTIONS="--secure --create"/\' /etc/default/tftpd-hpa',
     'systemctl restart tftpd-hpa',
   ]);
-  await type(client, ['ip addr add 192.168.10.60/24 dev eth0', 'apt install -y tftpd-hpa', 'systemctl disable --now tftpd-hpa']);
+  await type(client, ['ip addr add 192.168.10.60/24 dev eth0', 'sudo apt install -y tftpd-hpa', 'sudo systemctl disable --now tftpd-hpa']);
   await windows.executeCommand('netsh interface ip set address "Ethernet0" static 192.168.10.70 255.255.255.0');
   await windows.executeCommand('netsh interface ip add address "Ethernet0" 192.168.10.71 255.255.255.0');
   const devices = new Map<string, Equipment>([fgt, server, client, windows, lan].map((d) => [d.getId(), d as Equipment]));

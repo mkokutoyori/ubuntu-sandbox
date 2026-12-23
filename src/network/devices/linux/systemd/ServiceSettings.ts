@@ -49,7 +49,10 @@ class ExitStatusList implements ExitStatusSet {
   }
 }
 
+export type UnitDirectives = Readonly<Record<string, readonly string[]>>;
+
 export interface ServiceSettings {
+  readonly directives: UnitDirectives;
   readonly commands: Readonly<Record<ExecPhase, readonly ExecCommand[]>>;
   readonly environment: Readonly<Record<string, string>>;
   readonly environmentFiles: readonly EnvironmentFile[];
@@ -132,6 +135,7 @@ export function serviceSettings(assignments: Iterable<SettingSource>, unitId: st
   const restartPreventStatus = new ExitStatusList();
   const restartForceStatus = new ExitStatusList();
   const problems: string[] = [];
+  const directives: Record<string, string[]> = {};
   let badSetting = false;
 
   for (const { section, key, value, line, path: source } of assignments) {
@@ -150,6 +154,7 @@ export function serviceSettings(assignments: Iterable<SettingSource>, unitId: st
       }
       continue;
     }
+    directives[key] = value === '' ? [] : [...(directives[key] ?? []), expand(value) ?? value];
     switch (key) {
       case 'Environment': {
         if (value === '') environment = {};
@@ -189,7 +194,7 @@ export function serviceSettings(assignments: Iterable<SettingSource>, unitId: st
     }
   }
   return {
-    commands, environment, environmentFiles, workingDirectory, standardOutput, standardError, syslogIdentifier, pidFile,
+    directives, commands, environment, environmentFiles, workingDirectory, standardOutput, standardError, syslogIdentifier, pidFile,
     startTimeoutSeconds: startTimeout ?? (shape.type === 'oneshot' ? Infinity : DEFAULT_TIMEOUT_SECONDS),
     stopTimeoutSeconds: stopTimeout, successStatus, restartPreventStatus, restartForceStatus,
     problems, refusal: badSetting ? '' : shapeRefusal(commands, shape),

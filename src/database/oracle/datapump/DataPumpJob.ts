@@ -1,4 +1,5 @@
 import type { OracleDatabase } from '../OracleDatabase';
+import { EXTENT_BLOCKS, SpaceQuota } from '../storage/SpaceQuota';
 import { ORACLE_ERRORS, missingFileOsLines, oracleError, osAdditionalInformation, osErrorLines } from '../OracleConfig';
 import { likeRegExp } from '../functions/likePattern';
 import { locatePartition } from '../partitioning/PartitionRouter';
@@ -47,6 +48,7 @@ export class DataPumpFailure extends Error {
   constructor(readonly lines: readonly string[]) { super(lines.join('\n')); }
 }
 
+const MASTER_TABLE_NAME_ATTEMPTS = '05';
 const refuse = (...lines: string[]): never => { throw new DataPumpFailure(lines); };
 
 export function sizeText(bytes: number): string {
@@ -165,7 +167,8 @@ class DataPumpJob {
     if (this.flag('NOLOGFILE')) return;
     const prefix = [ORACLE_ERRORS.ORA_39002, ORACLE_ERRORS.ORA_39070];
     const path = this.filePath(this.value('LOGFILE') ?? defaultName, 'WRITE', prefix);
-    if (!this.db.instance.writeDeviceFile(path, '', TEXT_FILE_MODE)) refuse(...prefix, ORACLE_ERRORS.ORA_29283, '');
+    const refusal = this.db.instance.createDeviceFile(path, '', TEXT_FILE_MODE);
+    if (refusal !== null) refuse(...prefix, refusal === 'ENOENT' ? ORACLE_ERRORS.ORA_29283 : ORACLE_ERRORS.ORA_29283_CANNOT_OPEN, '');
     this.logPath = path;
   }
 
@@ -173,6 +176,19 @@ class DataPumpJob {
     const given = this.value('JOB_NAME');
     if (given === undefined) return `${prefix}_01`;
     return /^(['"]).*\1$/.test(given) ? given.slice(1, -1) : given.toUpperCase();
+  }
+
+  private requireMasterTable(prefix: string): void {
+    const tablespace = this.db.catalog.getUser(this.user)?.defaultTablespace ?? 'USERS';
+    const mayCreate = this.user === 'SYS' || (this.db.catalog.getSecurityEngine()?.privileges.hasSystemPrivilege(this.user, 'CREATE TABLE') ?? true);
+    const refusal = mayCreate ? new SpaceQuota(this.db.storage, this.db.catalog).refusalOf(this.user, tablespace, EXTENT_BLOCKS) : { template: ORACLE_ERRORS.ORA_01031, tablespace };
+    if (refusal === null) return;
+    const name = this.value('JOB_NAME') === undefined ? `${prefix}_${MASTER_TABLE_NAME_ATTEMPTS}` : this.jobName(prefix);
+    const raisedAt = (unit: string, line: number): string => oracleError(ORACLE_ERRORS.ORA_06512, unit, String(line));
+    refuse(
+      ORACLE_ERRORS.ORA_31626, oracleError(ORACLE_ERRORS.ORA_31633, `${this.user}.${name}`), raisedAt('SYS.DBMS_SYS_ERROR', 95), raisedAt('SYS.KUPV$FT', 1163),
+      oracleError(refusal.template, refusal.tablespace), raisedAt('SYS.KUPV$FT', 1056), raisedAt('SYS.KUPV$FT', 1044), '',
+    );
   }
 
   private startingLine(job: string): string {
@@ -205,6 +221,7 @@ class DataPumpJob {
     if (mode === 'FULL' && !this.privileged) refuse(ORACLE_ERRORS.ORA_31631, ORACLE_ERRORS.ORA_39161);
     if (!this.privileged && schemas.some(schema => schema !== this.user)) refuse(ORACLE_ERRORS.ORA_31631, ORACLE_ERRORS.ORA_39109);
     if (estimateOnly && this.value('DUMPFILE') !== undefined) refuse(ORACLE_ERRORS.ORA_39002, ORACLE_ERRORS.ORA_39201);
+    this.requireMasterTable(`SYS_EXPORT_${mode}`);
     this.openLog('export.log');
     const unknownSchema = mode === 'SCHEMA' ? schemas.find(schema => !this.db.catalog.userExists(schema)) : undefined;
     if (unknownSchema !== undefined) refuse(ORACLE_ERRORS.ORA_39001, oracleError(ORACLE_ERRORS.ORA_39170, unknownSchema));
@@ -249,7 +266,8 @@ class DataPumpJob {
       }
     }
     for (const path of paths) {
-      if (!this.db.instance.writeDeviceFile(path, '', DUMP_FILE_MODE)) refuse(...prefix, oracleError(ORACLE_ERRORS.ORA_31641, path), ORACLE_ERRORS.ORA_27040, ...missingFileOsLines(1), '');
+      const refusal = this.db.instance.createDeviceFile(path, '', DUMP_FILE_MODE);
+      if (refusal !== null) refuse(...prefix, oracleError(ORACLE_ERRORS.ORA_31641, path), ORACLE_ERRORS.ORA_27040, ...osErrorLines(refusal, 1), '');
     }
     return paths;
   }
@@ -294,6 +312,7 @@ class DataPumpJob {
     const mode = this.mode();
     const remap = this.schemaRemap();
     if (!this.privileged && remap !== undefined && remap.to !== this.user) refuse(ORACLE_ERRORS.ORA_31631, oracleError(ORACLE_ERRORS.ORA_39122, 'REMAP_SCHEMA'));
+    this.requireMasterTable(`SYS_${this.value('SQLFILE') === undefined ? 'IMPORT' : 'SQL_FILE'}_${mode}`);
     this.openLog('import.log');
     const dump = this.readDumpFiles();
     const filters = this.filters('FULL');

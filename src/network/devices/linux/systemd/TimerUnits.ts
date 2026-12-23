@@ -125,6 +125,8 @@ export class TimerUnits {
 
   get armedCount(): number { return this.armed.size; }
 
+  activatedUnits(): string[] { return [...this.armed.values()].map(({ activates }) => activates); }
+
   start(unit: string, activates: string, settings: TimerSettings): void {
     this.disarm(unit);
     const timer: ArmedTimer = {

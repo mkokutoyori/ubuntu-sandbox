@@ -91,7 +91,7 @@ export class BackupCommand implements IRmanCommand<void> {
     if (this.mode === 'archivelog' && deletionRule?.device === 'DISK' && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = deletionRule.backups;
     const keptByPolicy = serializeDeletionRule(deletionRule);
 
-    const keepsLogs = opts.keepUntilTime !== undefined && !opts.keepForever && KEEP_COMPANION_MODES.has(this.mode);
+    const keepsLogs = archival && (opts.keepForever !== true || cmdCtx.recoveryCatalog != null) && KEEP_COMPANION_MODES.has(this.mode);
     if (keepsLogs) opts.keepLogs = cmdCtx.ctx.isArchiveLogMode?.() === true ? 'required' : 'none';
     const datafileSetsBefore = this._newestDatafileSetKey(cmdCtx);
     const setsBefore = this._newestSetKey(cmdCtx);
@@ -269,12 +269,12 @@ export class BackupCommand implements IRmanCommand<void> {
 
   private _newestSetKey(cmdCtx: RmanCommandContext): number {
     const snapshot = cmdCtx.catalog.listAll();
-    return snapshot.ok ? Math.max(0, ...snapshot.value.sets.map(set => set.bsKey)) : 0;
+    return snapshot.ok ? Math.max(0, ...snapshot.value.sets.map(set => set.recid ?? set.bsKey)) : 0;
   }
 
   private _newestDatafileSetKey(cmdCtx: RmanCommandContext): number {
     const snapshot = cmdCtx.catalog.listAll();
-    return snapshot.ok ? Math.max(0, ...snapshot.value.sets.filter(set => set.datafiles.length > 0).map(set => set.bsKey)) : 0;
+    return snapshot.ok ? Math.max(0, ...snapshot.value.sets.filter(set => set.datafiles.length > 0).map(set => set.recid ?? set.bsKey)) : 0;
   }
 
   private _backsUpSystemDatafile(args: string[], cmdCtx: RmanCommandContext): boolean {
@@ -288,7 +288,7 @@ export class BackupCommand implements IRmanCommand<void> {
     const snapshot = cmdCtx.catalog.listAll();
     if (snapshot.ok === false) return err(snapshot.error);
     const main = [...snapshot.value.sets].reverse().find(set => set.datafiles.length > 0);
-    const common = { tag: opts.tag ?? main?.tag.label, format: opts.format, keepUntilTime: opts.keepUntilTime, keepLogs: opts.keepLogs };
+    const common = { tag: opts.tag ?? main?.tag.label, format: opts.format, keepForever: opts.keepForever, keepUntilTime: opts.keepUntilTime, keepLogs: opts.keepLogs };
     const placed = (job: RmanJob): RmanJob => (opts.destination === undefined ? job : JobBuilder.withDestination(job, opts.destination));
     if (opts.keepLogs === 'required') {
       const fromScn = main === undefined ? undefined : Math.min(...main.datafiles.map(file => file.ckpScn.value));

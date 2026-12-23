@@ -4,7 +4,7 @@ import { parseSize } from '../ParseSize';
 import { parsePermyriad, parsePermyriadUnbounded } from '../PercentScale';
 import { safeAtoi } from '../SafeNumbers';
 import type { SettingSource } from '../ServiceSettings';
-import { SYSCALL_FILTER_SETS } from './SyscallFilterSets';
+import { syscallsIn } from '../SyscallFilterSets';
 import { CAPABILITY_NAMES } from '../../pam/PamLinuxHost';
 
 export interface FilterList {
@@ -172,12 +172,12 @@ export class UnitSettingReader {
       if (calls === null) {
         calls = new Map();
         allowList = !inverted;
-        if (allowList && key === 'SystemCallFilter') for (const name of expandedSystemCalls('@default')) calls.set(name, name);
+        if (allowList && key === 'SystemCallFilter') for (const name of syscallsIn('@default')) calls.set(name, name);
       }
       for (const word of wordsOf(inverted ? value.slice(1) : value, false)) {
         const [name, action] = word.split(':');
         if (!inverted && action !== undefined) continue;
-        for (const call of expandedSystemCalls(name)) {
+        for (const call of syscallsIn(name)) {
           if (inverted !== allowList) calls.set(call, action === undefined ? call : `${call}:${action}`);
           else calls.delete(call);
         }
@@ -185,11 +185,6 @@ export class UnitSettingReader {
     }
     return { allowList, names: [...(calls?.values() ?? [])].sort() };
   }
-}
-
-function expandedSystemCalls(name: string): string[] {
-  if (!name.startsWith('@')) return [name];
-  return (SYSCALL_FILTER_SETS[name] ?? []).flatMap(expandedSystemCalls);
 }
 
 function rangesOf(members: readonly number[]): string {

@@ -99,6 +99,30 @@ describe('scan — états TCP', () => {
   });
 });
 
+describe('scan — which states are ignored (portlist.cc, isIgnoredState)', () => {
+  const silent = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [i + 1, 'open|filtered' as const]));
+  const probes = fakeProbes({ hosts: { x: { udp: silent, tcp: { 2000: 'timeout' } } } });
+  const shown = async (...options: string[]) =>
+    (await scan(parseNmapArgs(['-sU', '-p', '1-60', ...options, 'x'], true), probes)).hosts[0];
+
+  it('more than 25 open|filtered ports are ignored like any other state', async () => {
+    const host = await shown();
+    expect(host.ports).toEqual([]);
+    expect(host.notShown?.groups).toMatchObject([{ state: 'open|filtered', protocol: 'udp', reason: 'no-response' }]);
+  });
+
+  it('verbosity raises the bar by 25 ports a level, and -vvv always shows open|filtered', async () => {
+    expect((await shown('-v')).ports).toHaveLength(0);
+    expect((await shown('-vv')).ports).toHaveLength(60);
+    expect((await shown('-vvv')).ports).toHaveLength(60);
+  });
+
+  it('--open keeps the states that may be open', async () => {
+    const few = (await scan(parseNmapArgs(['-sU', '--open', '-p', '1-5,70', 'x'], true), probes)).hosts[0];
+    expect(few.ports.map(({ port, state }) => `${port} ${state}`)).toEqual([1, 2, 3, 4, 5].map((port) => `${port} open|filtered`));
+  });
+});
+
 describe('scan — Not shown et --open', () => {
   const many: Record<number, 'open' | 'refused'> = { 22: 'open' };
   for (let p = 1000; p < 1040; p++) many[p] = 'refused';

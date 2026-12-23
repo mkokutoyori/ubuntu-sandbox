@@ -20,9 +20,7 @@ registerView({
       reads += s.diskReads;
       writes += s.executions;
     }
-    const datafiles = storage.getAllTablespaces().flatMap(ts =>
-      ts.datafiles.map((df, i) => ({ ts: ts.name, file: i + 1, path: df.path }))
-    );
+    const datafiles = storage.listDatafiles();
     const n = Math.max(1, datafiles.length);
     const end = hostNowMs();
     return queryResult(
@@ -38,7 +36,7 @@ registerView({
       ],
       datafiles.map(df => [
         new Date(end - 60_000).toISOString(), new Date(end).toISOString(),
-        6000, df.file, 100, 100,
+        6000, df.fileNo, 100, 100,
         Math.floor(reads / n), Math.floor(writes / n),
       ])
     );

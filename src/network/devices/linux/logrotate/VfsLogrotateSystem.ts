@@ -1,3 +1,4 @@
+import { lsSize } from '../LinuxFileCommands';
 import { globPaths } from '../fs/Glob';
 import type { INode, VirtualFileSystem } from '../VirtualFileSystem';
 import { LocalCalendar } from './CalendarTime';
@@ -57,7 +58,7 @@ export class VfsLogrotateSystem implements LogrotateSystem {
       mode: node.permissions & 0o7777,
       uid: node.uid,
       gid: node.gid,
-      size: node.type === 'directory' ? 4096 : node.size,
+      size: lsSize(node),
       nlink: node.linkCount,
       mtimeSec: Math.floor(node.mtime / 1000),
       atimeSec: Math.floor(node.atime / 1000),

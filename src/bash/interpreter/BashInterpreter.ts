@@ -195,6 +195,7 @@ export interface IOContext {
   physicalPath?(path: string): string | null;
   openRefusal?(path: string, access: FileAccess): string | null;
   tellTestFacts?(facts: TestFacts): void;
+  openPipe?(fd: number, content: string): (() => void) | null;
   /** Check if a path exists and its type. Returns null if not found. */
   stat?(path: string): { type: 'file' | 'directory'; executable?: boolean; regular?: boolean } | null;
   absenceOf?(path: string): string;
@@ -747,10 +748,10 @@ export class BashInterpreter {
     const redirect = this.execRedirect;
     if (redirect?.pipe !== undefined && this.io) {
       const piped = this.log.takeFrom(redirect.from, redirect.pipedStreams);
-      const path = this.allocateProcSubPath();
-      this.io.writeFile(path, piped.terminal(), false);
+      const path = this.openProcSub(piped.terminal());
       const stderr = this.log.stream(2);
       const output = this.log.terminal() + (yield* this.subcommandG(`${redirect.pipe} < ${path}`));
+      this.closePipes();
       return { output, exitCode: this.env.lastExitCode, stderr, exited, chunks: [{ fd: 1, text: output, at: this.io.elapsedClock?.() ?? 0 }] };
     }
     return { output: this.log.terminal(), exitCode: this.env.lastExitCode, stderr: this.log.stream(2), exited, killedBy, chunks: timedChunks(this.log) };
@@ -1571,6 +1572,7 @@ export class BashInterpreter {
   }
 
   private procSubCounter = 63;
+  private openedPipes: Array<() => void> = [];
   private pendingOutSubs: Array<{ command: string; path: string }> = [];
 
   private *materializeProcSubs(node: SimpleCommand): Effects<SimpleCommand> {
@@ -1590,14 +1592,8 @@ export class BashInterpreter {
 
   private *materializeWord(word: Word): Effects<Word> {
     if (word.type === 'ProcessSubstitution') {
-      const path = this.allocateProcSubPath();
-      if (word.direction === 'in') {
-        const output = yield* this.subcommandG(word.command);
-        this.io?.writeFile(path, output, false);
-      } else {
-        this.io?.writeFile(path, '', false);
-        this.pendingOutSubs.push({ command: word.command, path });
-      }
+      const path = this.openProcSub(word.direction === 'in' ? yield* this.subcommandG(word.command) : '');
+      if (word.direction !== 'in') this.pendingOutSubs.push({ command: word.command, path });
       return { type: 'LiteralWord', value: path, position: word.position };
     }
     if (word.type === 'CompoundWord') {
@@ -1608,15 +1604,18 @@ export class BashInterpreter {
     return word;
   }
 
-  private allocateProcSubPath(): string {
+  private openProcSub(content: string): string {
     const fd = this.procSubCounter--;
     if (this.procSubCounter < 20) this.procSubCounter = 63;
-    const devPath = `/dev/fd/${fd}`;
-    try {
-      this.io?.writeFile(devPath, '', false);
-      if (this.io?.readFile(devPath) !== null) return devPath;
-    } catch { /* fall through to /tmp */ }
-    return `/tmp/.psub-${fd}`;
+    const close = this.io?.openPipe?.(fd, content) ?? null;
+    if (close !== null) this.openedPipes.push(close);
+    else this.io?.writeFile(`/dev/fd/${fd}`, content, false);
+    return `/dev/fd/${fd}`;
+  }
+
+  private closePipes(): void {
+    for (const close of this.openedPipes.splice(0).reverse()) close();
+    this.procSubCounter = 63;
   }
 
   private childEnvironment(): Record<string, string> {
@@ -1733,6 +1732,21 @@ export class BashInterpreter {
   }
 
   private *runSimpleCommand(rawNode: SimpleCommand): Effects<void> {
+    const outer = this.openedPipes;
+    const outerCounter = this.procSubCounter;
+    this.openedPipes = [];
+    try {
+      yield* this.runOpenedSimpleCommand(rawNode);
+    } finally {
+      if (literalHeadName(rawNode) !== 'exec') {
+        this.closePipes();
+        this.procSubCounter = outerCounter;
+      }
+      this.openedPipes = outer;
+    }
+  }
+
+  private *runOpenedSimpleCommand(rawNode: SimpleCommand): Effects<void> {
     this.settleExecRedirect();
     if (rawNode.position !== undefined) this.currentLine = rawNode.position.line;
     yield* this.fireSignalTrap('DEBUG');

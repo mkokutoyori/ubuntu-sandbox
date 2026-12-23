@@ -1053,6 +1053,14 @@ export class PSRuntime {
     this.interactive = { statements, traps, index: 0, mark: 0, results: [], driven, awaited: new Map(), dirty: false, ordinal: 0, remote: null };
   }
 
+  awaitsBareCommand(): boolean {
+    const statement = this.interactive === null || this.interactive.remote !== null
+      ? undefined : this.interactive.statements[this.interactive.index];
+    if (statement?.type !== 'PipelineStatement') return false;
+    const { commands } = (statement as PSPipelineStatement).pipeline;
+    return commands.length === 1 && (commands[0].redirections ?? []).length === 0;
+  }
+
   provideNativeResult(result: NativeResult): void {
     this.interactive?.results.push(result);
   }
@@ -3414,8 +3422,13 @@ export class PSRuntime {
     const positional: PSValue[] = [];
     const named: Record<string, PSValue> = {};
 
-    for (const p of node.parameters)
-      { this.noteTypedParameter(p); named[p.name.toLowerCase()] = p.value ? this.argumentValue(p.value, env) : true; }
+    const parameterValues = new Map<PSCommandParameter, PSValue>();
+    for (const p of node.parameters) {
+      this.noteTypedParameter(p);
+      const value = p.value ? this.argumentValue(p.value, env) : true;
+      parameterValues.set(p, value);
+      named[p.name.toLowerCase()] = value;
+    }
 
     const argumentSpans: number[] = [];
     for (const a of node.arguments) {
@@ -3516,14 +3529,14 @@ export class PSRuntime {
           return this.runScriptFile(block, named, positional, env, pipeInput, psValueToString(target ?? ''));
         }
       }
-      return this.dispatchCmdlet(tname, positional, named, pipeInput, env, this.rawArguments(node, named, positional, argumentSpans, true), undefined, this.parameterSlots(node, argumentSpans, true));
+      return this.dispatchCmdlet(tname, positional, named, pipeInput, env, this.rawArguments(node, parameterValues, positional, argumentSpans, true), undefined, this.parameterSlots(node, argumentSpans, true));
     }
 
     const aliasDefinition = this.userAliases.get(lname)?.definition.toLowerCase();
     if (aliasDefinition !== undefined) {
       const aliasedFunction = this.functions.get(aliasDefinition);
       if (aliasedFunction) return this.callUserFunction(aliasedFunction, this.applyDefaultParams(aliasDefinition, named, env), positional, env, pipeInput);
-      return this.dispatchCmdlet(aliasDefinition, positional, named, pipeInput, env, this.rawArguments(node, named, positional, argumentSpans), invocationName, this.parameterSlots(node, argumentSpans));
+      return this.dispatchCmdlet(aliasDefinition, positional, named, pipeInput, env, this.rawArguments(node, parameterValues, positional, argumentSpans), invocationName, this.parameterSlots(node, argumentSpans));
     }
 
     // User-defined function
@@ -3555,7 +3568,7 @@ export class PSRuntime {
     }
 
     // Registry dispatch
-    return this.dispatchCmdlet(lname, positional, named, pipeInput, env, this.rawArguments(node, named, positional, argumentSpans), invocationName, this.parameterSlots(node, argumentSpans));
+    return this.dispatchCmdlet(lname, positional, named, pipeInput, env, this.rawArguments(node, parameterValues, positional, argumentSpans), invocationName, this.parameterSlots(node, argumentSpans));
   }
 
   private pipelineText(pipeInput: PSValue): string | null {
@@ -3586,32 +3599,37 @@ export class PSRuntime {
   }
 
   private rawArguments(
-    node: PSCommand, named: Record<string, PSValue>, positional: readonly PSValue[], spans: readonly number[],
+    node: PSCommand, parameterValues: ReadonlyMap<PSCommandParameter, PSValue>, positional: readonly PSValue[], spans: readonly number[],
     skipTarget = false,
   ): string[] | undefined {
-    if (node.sequence === undefined) return undefined;
+    const { sequence } = node;
+    if (sequence === undefined) return undefined;
     const argv: string[] = [];
     let argumentIndex = 0;
     let positionalIndex = 0;
     let skipping = skipTarget;
-    for (const item of node.sequence) {
+    for (const [index, item] of sequence.entries()) {
+      const next = sequence[index + 1]?.position?.offset ?? node.span?.end;
       if (item.type === 'CommandParameter') {
         const parameter = item as PSCommandParameter;
         argv.push(`-${parameter.text ?? parameter.name}`);
-        if (parameter.value !== null) {
-          const value = named[parameter.name.toLowerCase()];
-          for (const element of Array.isArray(value) ? value : [value]) argv.push(psValueToString(element));
-        }
+        if (parameter.value !== null) argv.push(...this.nativeWords(node, parameter.value, parameterValues.get(parameter) ?? null, next));
         continue;
       }
       const span = spans[argumentIndex++] ?? 0;
       if (skipping) { skipping = false; continue; }
-      for (let taken = 0; taken < span; taken++) {
-        const value = positional[positionalIndex++];
-        for (const element of Array.isArray(value) ? value : [value]) argv.push(psValueToString(element));
-      }
+      for (let taken = 0; taken < span; taken++) argv.push(...this.nativeWords(node, item as PSExpression, positional[positionalIndex++], next));
     }
     return argv;
+  }
+
+  private nativeWords(node: PSCommand, expression: PSExpression, value: PSValue, end: number | undefined): string[] {
+    const elements = (Array.isArray(value) ? value : [value]).map((element) => psValueToString(element));
+    const start = expression.position?.offset;
+    if (expression.type !== 'ArrayExpression' || (expression as PSArrayExpression).commaList !== true || node.span === undefined || start === undefined) return elements;
+    const spaced = elements.findIndex((element) => !/\s/.test(element));
+    const literal = node.span.source.slice(start, end).split(/\s+/).filter((word) => word !== '');
+    return spaced < 0 ? elements : [...elements.slice(0, spaced), ...literal];
   }
 
   /**

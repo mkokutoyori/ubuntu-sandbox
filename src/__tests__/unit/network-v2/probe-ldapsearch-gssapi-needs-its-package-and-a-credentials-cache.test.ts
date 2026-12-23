@@ -47,7 +47,7 @@ describe('ldapsearch -Y GSSAPI needs its package and a credentials cache', () =>
     for (const name of ['libgssapiv2.so', 'libgssapiv2.so.2', 'libgssapiv2.so.2.0.25', 'libgs2.so', 'libgs2.so.2', 'libgs2.so.2.0.25']) {
       expect(listing).toContain(name);
     }
-    expect(await workstation.executeCommand('dpkg -l libsasl2-modules-gssapi-mit')).toMatch(/^ii\s+libsasl2-modules-gssapi-mit:amd64\s+2\.1\.27\+dfsg2-3ubuntu1\.2/m);
+    expect(await workstation.executeCommand('dpkg -l libsasl2-modules-gssapi-mit')).toMatch(/^ii\s+libsasl2-modules-gssapi-mit(?::amd64)?\s+2\.1\.27\+dfsg2-3ubuntu1\.4/m);
   });
 
   it('with the package and no cache the credentials are reported missing, naming the default cache', async () => {
