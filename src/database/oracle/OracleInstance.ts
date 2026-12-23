@@ -37,7 +37,7 @@ import type { DamagedBlock } from './storage/DamagedBlocks';
 import { blocksOfRows } from './storage/BlockModel';
 import { FailureRegistry, type FailureFinding } from './diagnostics/FailureRegistry';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
-import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, genericServerParameterFilePath, listenerDiagnosticHome, missingFileOsLines, oracleError, osErrorLines, parameterFilePath, sessionTraceFileName, TNS_ERRORS } from './OracleConfig';
+import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, oracleErrorCode, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, genericServerParameterFilePath, listenerDiagnosticHome, missingFileOsLines, oracleError, osErrorLines, parameterFilePath, sessionTraceFileName, TNS_ERRORS } from './OracleConfig';
 import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, bytesDisplay, effectiveParameterValues, parameterBytes } from './views/_params';
 import { DEFAULT_BUFFER_CACHE, JAVA_POOL, LARGE_POOL, SGA_COMPONENTS, SHARED_IO_POOL, SHARED_POOL, STREAMS_POOL, SystemGlobalArea } from './memory/SystemGlobalArea';
 import { MountedControlFile } from './storage/MountedControlFile';
@@ -51,14 +51,14 @@ import { ListenerControl } from './listener/ListenerControl';
 import { DetachedProcessPort, type OsProcessPort } from './process/OsProcessPort';
 import { type IEventBus } from '@/events/EventBus';
 import { BusHolder } from '@/events/BusHolder';
-import type { RedoLogSwitchClosedLog } from './events';
+import type { OracleArchiveLogCreatedPayload, RedoLogSwitchClosedLog } from './events';
 import {
   OracleSignalStore,
   makeReadonlyOracleObservables,
   type OracleObservables,
 } from './observables';
 import { OracleSignalRefreshActor } from './actors/OracleSignalRefreshActor';
-import { OracleRuntimeState } from './views/OracleRuntimeState';
+import { OracleRuntimeState, type RuntimeArchivedLogRecord } from './views/OracleRuntimeState';
 import { OracleRuntimeStateActor } from './actors/OracleRuntimeStateActor';
 import { SchedulerSweepActor } from './actors/SchedulerSweepActor';
 import { AsmManager } from './asm/AsmManager';
@@ -79,7 +79,9 @@ import { PlanCache } from './plan/PlanCache';
 import { StatisticsManager } from './statistics/StatisticsManager';
 import { MultitenantManager } from './multitenant/PluggableDatabase';
 import { DataGuardConfiguration, type ProtectionMode } from './dataguard/DataGuardConfiguration';
-import { readArchiveDestinations } from './dataguard/ArchiveDestination';
+import { readArchiveDestinations, type ArchiveDestination } from './dataguard/ArchiveDestination';
+import { STANDBY_CRITERIA, contactApplied, dataGuardMembers, type StandbyCriterion, type ReceivedRedo, type ShippedLogBranch, type StandbyContact, type StandbyStatusRequest, type TransportState } from './dataguard/StandbyContact';
+import { DataGuardJournal, archivingSpan } from './dataguard/DataGuardJournal';
 import type { SynchronousRedoPort, CommitSynchronization } from './dataguard/SynchronousRedoPort';
 import { ReplicationManager } from './replication/Replication';
 import { FLASHBACK_LOG_BYTES, FlashbackLogs, type DiscardedFlashbackLogs, type FlashbackLogEntry, type FlashbackLogFile, type RestorePoint } from './storage/FlashbackLogs';
@@ -373,6 +375,12 @@ export class OracleInstance {
     this._crashed = false;
     this._resetlogsRequired = false;
     this._recoveredThroughScn = undefined;
+    this._receivedDatafileScns.clear();
+    this._standbyScn = null;
+    this._appliedRedoScn = 0;
+    this._appliedSequence = 0;
+    this._endOfRedo = 'NONE';
+    this._activated = false;
   }
 
   recreateControlFile(creation: ControlFileCreation): void {
@@ -1043,12 +1051,13 @@ export class OracleInstance {
   catalogArchivedLog(
     path: string, sequence: number, scn: number,
     origin: 'CATALOG' | 'RFS' = 'CATALOG',
+    shipped: Pick<OracleArchiveLogCreatedPayload, 'firstScn' | 'firstTime' | 'nextTime' | 'creator'> = {},
   ): void {
     const known = this.controlFile.recallLog(path);
     this.getBus().publish({
       topic: 'oracle.archive-log.created',
       payload: {
-        ...this.ref(), sequence, path, scn, redo: [], origin, resetlogsId: this.getResetlogsId(),
+        ...this.ref(), sequence, path, scn, redo: [], origin, resetlogsId: this.getResetlogsId(), ...(origin === 'CATALOG' && this._databaseRole === 'PHYSICAL STANDBY' ? { creator: 'SRMN' } : shipped),
         ...(known === undefined ? {} : { scn: known.nextScn, resetlogsId: known.resetlogsId, firstScn: known.firstScn, firstTime: known.firstTime, nextTime: known.nextTime }),
       },
     });
@@ -1060,12 +1069,10 @@ export class OracleInstance {
    * expedie : elle l'ecrit sur SON disque (par l'adaptateur qui ecoute
    * cet evenement) et l'enregistre dans SON fichier de controle.
    */
-  private readonly _transportState = new Map<number, {
-    status: 'VALID' | 'ERROR'; error: string | null; sequence: number;
-  }>();
+  private readonly _transportState = new Map<number, TransportState>();
 
   /** Ce que V$ARCHIVE_DEST rapporte d'une destination : le RESULTAT, pas la declaration. */
-  getTransportState(destId: number): { status: 'VALID' | 'ERROR'; error: string | null; sequence: number } | undefined {
+  getTransportState(destId: number): TransportState | undefined {
     return this._transportState.get(destId);
   }
 
@@ -1109,17 +1116,61 @@ export class OracleInstance {
     return since === undefined ? 0 : Math.max(0, Math.floor((nowMs - since) / 1000));
   }
 
-  recordTransportSuccess(destId: number, sequence: number, standbyName: string): void {
+  recordTransportSuccess(destination: ArchiveDestination, log: { readonly path: string; readonly sequence: number }, creator: string, contact: StandbyContact | null): void {
+    const { destId } = destination;
+    const standbyName = destination.dbUniqueName ?? destination.target;
     this._unshippedSince.delete(destId);
-    this._transportState.set(destId, { status: 'VALID', error: null, sequence });
-    this.dataGuard.noteTransport(standbyName, sequence);
-    this.logAlert(`LNS: Standby redo logfile shipped to ${standbyName} sequence ${sequence}`);
+    this._transportState.set(destId, { status: 'VALID', error: null, sequence: log.sequence, contact });
+    this.dataGuard.noteTransport(standbyName, log.sequence);
+    this.logAlert(`LNS: Standby redo logfile shipped to ${standbyName} sequence ${log.sequence}`);
+    this.getBus().publish({ topic: 'oracle.archive-log.shipped', payload: { ...this.ref(), destId, service: destination.target, creator, path: log.path } });
+  }
+
+  recordStandbyContact(destId: number, contact: StandbyContact): void {
+    const known = this._transportState.get(destId);
+    this._transportState.set(destId, { status: 'VALID', error: null, sequence: known?.sequence ?? 0, contact });
+  }
+
+  get dbUniqueName(): string { return (this.getParameter('db_unique_name') ?? this.config.sid).toUpperCase(); }
+
+  standbyStatusRequest(): StandbyStatusRequest {
+    return { fromDbUniqueName: this.dbUniqueName, configuration: dataGuardMembers(this.getParameter('log_archive_config')) };
+  }
+
+  standbyDestinations(): ArchiveDestination[] {
+    return readArchiveDestinations(this.getAllParameters()).filter((destination) => destination.kind === 'SERVICE'
+      && (destination.validRole === 'ALL_ROLES' || (destination.validRole === 'PRIMARY_ROLE') === (this._databaseRole === 'PRIMARY')));
+  }
+
+  redoMissingFrom(contact: StandbyContact): RuntimeArchivedLogRecord[] {
+    const reached = contact.receivedThroughScn;
+    if (reached === null || contact.dbid !== this.getDbId()) return [];
+    const lineage = new IncarnationLineage(this);
+    return this.getRuntimeState().archivedLogs
+      .filter((log) => !log.deleted && log.nextScn > reached && lineage.ceilingOf(this.incarnationOfResetlogsId(log.resetlogsId).key) !== null)
+      .sort((left, right) => left.nextScn - right.nextScn);
+  }
+
+  branchOf(resetlogsId: number): ShippedLogBranch {
+    const { resetScn, resetTime } = this.incarnationOfResetlogsId(resetlogsId);
+    return { dbid: this.getDbId(), resetScn, resetTimeMs: resetTime.getTime() };
+  }
+
+  mayReopen({ destId, reopenSeconds }: ArchiveDestination): boolean {
+    const failedAt = this._transportState.get(destId)?.failedAtMs;
+    return failedAt === undefined || this._hostClock.nowMs() - failedAt >= reopenSeconds * 1000;
+  }
+
+  private askStandbys(destinations: readonly ArchiveDestination[]): void {
+    for (const { destId, state } of destinations) {
+      if (state === 'ENABLE') this.getBus().publish({ topic: 'oracle.dataguard.standby-contact-requested', payload: { ...this.ref(), destId } });
+    }
   }
 
   recordSynchronousTransportSuccess(destId: number): void {
     this._unshippedSince.delete(destId);
     const connu = this._transportState.get(destId);
-    this._transportState.set(destId, { status: 'VALID', error: null, sequence: connu?.sequence ?? 0 });
+    this._transportState.set(destId, { status: 'VALID', error: null, sequence: connu?.sequence ?? 0, contact: connu?.contact ?? null });
   }
 
   private _synchronousRedoPort: SynchronousRedoPort | null = null;
@@ -1180,8 +1231,10 @@ export class OracleInstance {
   recordTransportFailure(destId: number, error: string): void {
     const connu = this._transportState.get(destId);
     this._transportState.set(destId, {
-      status: 'ERROR', error, sequence: connu?.sequence ?? 0,
+      status: 'ERROR', error, sequence: connu?.sequence ?? 0, contact: connu?.contact ?? null, failedAtMs: this._hostClock.nowMs(),
     });
+    const code = oracleErrorCode(error);
+    this.dataGuardJournal.note({ facility: 'Log Transport Services', severity: 'Error', destId, errorCode: code, atMs: this._hostClock.nowMs(), text: `Error ${code} received logging on to the standby` });
     this.logAlert(`Error ${error} received during archiving to LOG_ARCHIVE_DEST_${destId}`);
   }
 
@@ -1195,9 +1248,12 @@ export class OracleInstance {
    */
   get switchoverStatus(): string {
     if (this._databaseRole === 'PHYSICAL STANDBY') {
-      return this._managedRecovery ? 'TO PRIMARY' : 'NOT ALLOWED';
+      return { NONE: 'NOT ALLOWED', RECEIVED: 'RECOVERY NEEDED', APPLIED: 'TO PRIMARY' }[this._endOfRedo];
     }
-    return this.dataGuard.getStandbys().length > 0 ? 'TO STANDBY' : 'NOT ALLOWED';
+    if (this._state !== 'OPEN') return 'NOT ALLOWED';
+    const reached = this.standbyDestinations().filter(({ state }) => state === 'ENABLE').flatMap(({ destId }) => this._transportState.get(destId) ?? []);
+    if (reached.length === 0) return 'NOT ALLOWED';
+    return reached.some(({ status }) => status === 'VALID') ? 'TO STANDBY' : 'FAILED DESTINATION';
   }
 
   setDatabaseRole(role: 'PRIMARY' | 'PHYSICAL STANDBY'): void {
@@ -1210,6 +1266,74 @@ export class OracleInstance {
   private _managedRecovery = false;
   private _openReadOnly = false;
   private _appliedSequence = 0;
+  private _endOfRedo: 'NONE' | 'RECEIVED' | 'APPLIED' = 'NONE';
+  private _standbyScn: number | null = null;
+  private _receivedDatafileScns = new Map<number, number>();
+  private _becamePrimaryScn = 0;
+  private _activated = false;
+  readonly dataGuardJournal = new DataGuardJournal();
+
+  get becamePrimaryScn(): number { return this._becamePrimaryScn; }
+  get standbyScn(): number | null { return this._standbyScn; }
+  private _appliedRedoScn = 0;
+  get appliedRedoScn(): number { return this._appliedRedoScn; }
+
+  noteStandbyDatafile(fileNo: number, scn: number | undefined): void {
+    if (this._databaseRole !== 'PHYSICAL STANDBY' || scn === undefined) return;
+    this._receivedDatafileScns.set(fileNo, scn);
+    this._standbyScn = Math.min(...this._receivedDatafileScns.values());
+  }
+
+  logIsApplied(log: { readonly sequence: number; readonly nextScn: number }): boolean {
+    if (this._databaseRole === 'PRIMARY') return log.nextScn <= this._becamePrimaryScn;
+    return this._standbyScn === null ? log.sequence <= this._appliedSequence : log.nextScn <= this._standbyScn;
+  }
+
+  standbysConcerned(criterion: StandbyCriterion): ArchiveDestination[] {
+    return this.standbyDestinations().filter(({ binding }) => criterion.includes(' ALL ') || binding === 'MANDATORY');
+  }
+
+  logDeliveryUnmet(log: RuntimeArchivedLogRecord): StandbyCriterion[] {
+    const shipped = this.getRuntimeState().shippedLogs;
+    const delivered = (criterion: StandbyCriterion, destId: number): boolean => criterion.startsWith('APPLIED')
+      ? contactApplied(this._transportState.get(destId)?.contact ?? null, log)
+      : shipped.some((sent) => sent.destId === destId && sent.sequence === log.sequence && sent.resetlogsId === log.resetlogsId);
+    return STANDBY_CRITERIA.filter((criterion) => (criterion.startsWith('APPLIED') && this._databaseRole === 'PHYSICAL STANDBY' && !this.logIsApplied(log))
+      || !this.standbysConcerned(criterion).every(({ destId }) => delivered(criterion, destId)));
+  }
+
+  standbyContact(): StandbyContact {
+    return {
+      dbid: this.getDbId(), openMode: this._state === 'OPEN' ? 'OPEN_READ-ONLY' : 'MOUNTED-STANDBY', recovering: this._managedRecovery,
+      appliedSequence: this._appliedSequence, recoveredThroughScn: this._standbyScn,
+      receivedThroughScn: this.receivedRedo()?.reached ?? null, standbyLogs: this._standbyLogs.length,
+    };
+  }
+
+  private receivedRedo(): { readonly reached: number; readonly sequence: number; readonly beyond: readonly RuntimeArchivedLogRecord[] } | null {
+    if (this._standbyScn === null) return null;
+    let reached = this._standbyScn;
+    let sequence = this._appliedSequence;
+    const waiting = this.getRuntimeState().archivedLogs.filter((log) => log.registrar === 'RFS' && log.nextScn > reached).sort((left, right) => left.nextScn - right.nextScn);
+    const beyond = waiting.filter((log) => {
+      if (log.sequence !== 1 && log.firstScn > reached) return true;
+      reached = Math.max(reached, log.nextScn);
+      sequence = log.sequence;
+      return false;
+    });
+    return { reached, sequence, beyond };
+  }
+
+  archiveGap(): { readonly low: number; readonly high: number } | null {
+    const received = this._databaseRole === 'PHYSICAL STANDBY' ? this.receivedRedo() : null;
+    const next = received?.beyond[0];
+    if (received === null || next === undefined) return null;
+    return { low: received.sequence === 0 ? next.sequence - 1 : received.sequence + 1, high: next.sequence - 1 };
+  }
+
+  redoFollowsOn(log: { readonly sequence: number; readonly firstScn?: number }): boolean {
+    return this._standbyScn === null || log.firstScn === undefined || log.sequence === 1 || log.firstScn <= this._standbyScn;
+  }
 
   get openReadOnly(): boolean { return this._openReadOnly && this._state === 'OPEN'; }
 
@@ -1225,8 +1349,12 @@ export class OracleInstance {
     if (this._state !== 'MOUNT' && this._state !== 'OPEN') {
       return ORACLE_ERRORS.ORA_01034;
     }
+    if (this._databaseRole !== 'PHYSICAL STANDBY') return ORACLE_ERRORS.ORA_01665;
+    if (this._managedRecovery) return ORACLE_ERRORS.ORA_01153;
     this._managedRecovery = true;
-    this.setDatabaseRole('PHYSICAL STANDBY');
+    if (this._endOfRedo === 'RECEIVED') this._endOfRedo = 'APPLIED';
+    this.noteApplyService('Attempt to start background Managed Standby Recovery process');
+    this.noteApplyService('Background Managed Standby Recovery process started');
     this.logAlert('MRP0 started with pid=30, OS id=0');
     this.getBus().publish({
       topic: 'oracle.standby.managed-recovery-changed',
@@ -1235,7 +1363,12 @@ export class OracleInstance {
     return 'Database altered.';
   }
 
+  private noteApplyService(text: string): void {
+    this.dataGuardJournal.note({ facility: 'Log Apply Services', atMs: this._hostClock.nowMs(), text });
+  }
+
   stopManagedRecovery(): string {
+    if (!this._managedRecovery) return ORACLE_ERRORS.ORA_16136;
     this._managedRecovery = false;
     this.logAlert('MRP0: Background Media Recovery cancelled');
     this.getBus().publish({
@@ -1254,10 +1387,10 @@ export class OracleInstance {
     if (this._databaseRole !== 'PRIMARY') {
       return 'ORA-16416: Switchover target is not synchronized';
     }
-    const destination = this.dataGuard.findStandby(target.toUpperCase());
-    if (!destination) {
-      return `ORA-16642: db_unique_name ${target.toUpperCase()} mismatch`;
-    }
+    const obstacle = this.switchoverObstacle(target);
+    if (obstacle !== null) return obstacle;
+    this.switchLogfile();
+    if (this.switchoverTarget(target)?.status !== 'VALID') return ORACLE_ERRORS.ORA_16466;
     let verdict = 'ORA-16664: unable to receive the result from a member';
     this.getBus().publish({
       topic: 'oracle.dataguard.switchover-requested',
@@ -1268,11 +1401,36 @@ export class OracleInstance {
       },
     });
     if (verdict === 'Database altered.') {
-      this.stopManagedRecovery();
+      const last = this.getRuntimeState().archivedLogs.at(-1);
+      this._appliedSequence = last?.sequence ?? 0;
+      this._standbyScn = last?.nextScn ?? this._currentScn;
+      this._endOfRedo = 'RECEIVED';
+      if (last !== undefined) last.endOfRedo = true;
       this.setDatabaseRole('PHYSICAL STANDBY');
       this.logAlert(`Switchover: Complete - Database shutdown required, role is now PHYSICAL STANDBY`);
+      this.shutdown('IMMEDIATE');
     }
     return verdict;
+  }
+
+  private switchoverTarget(target: string): TransportState | undefined {
+    const destination = this.standbyDestinations().find(({ dbUniqueName, target: service }) => (dbUniqueName ?? service).toUpperCase() === target.toUpperCase());
+    return destination === undefined ? undefined : this._transportState.get(destination.destId);
+  }
+
+  private switchoverObstacle(target: string): string | null {
+    this.askStandbys(this.standbyDestinations());
+    const reached = this.switchoverTarget(target);
+    if (reached?.status !== 'VALID' || reached.contact === null) return ORACLE_ERRORS.ORA_16466;
+    return reached.contact.recovering ? null : ORACLE_ERRORS.ORA_16470;
+  }
+
+  verifySwitchover(target: string): string {
+    const obstacle = this._databaseRole === 'PRIMARY' ? this.switchoverObstacle(target) : ORACLE_ERRORS.ORA_16466;
+    if (obstacle !== null) return obstacle;
+    if ((this.switchoverTarget(target)?.contact?.standbyLogs ?? 0) > 0) return 'Database altered.';
+    this.logAlert('SWITCHOVER VERIFY WARNING: no standby redo logfiles configured. Standby redo logfiles are recommended configuration for physical standby database.');
+    return ORACLE_ERRORS.ORA_16475;
   }
 
   requestBrokerCommand(command: string): string {
@@ -1289,12 +1447,13 @@ export class OracleInstance {
    * primaire, qui est presume perdu. C'est la difference avec un
    * switchover : aucun aller-retour, et le redo non recu est perdu.
    */
-  failover(): string {
+  failover(receivedRedo: 'APPLIED' | 'ABANDONED' = 'APPLIED'): string {
     if (this._databaseRole !== 'PHYSICAL STANDBY') {
-      return 'ORA-16649: database will open with a different role';
+      return ORACLE_ERRORS.ORA_16464;
     }
-    this._managedRecovery = false;
-    this.setDatabaseRole('PRIMARY');
+    if (receivedRedo === 'APPLIED' && !this._managedRecovery) this.startManagedRecovery();
+    this.takePrimaryRole();
+    this._activated = true;
     this.logAlert('Failover: Complete - Database mounted as primary');
     return 'Database altered.';
   }
@@ -1310,36 +1469,72 @@ export class OracleInstance {
     if (this._databaseRole !== 'PHYSICAL STANDBY') {
       return 'ORA-16416: Switchover target is not synchronized';
     }
-    this._managedRecovery = false;
-    this.setDatabaseRole('PRIMARY');
+    if (!this._managedRecovery) return ORACLE_ERRORS.ORA_16470;
+    this.takePrimaryRole();
     this.logAlert('Switchover: Complete - Database is now PRIMARY');
     return 'Database altered.';
   }
 
-  noteRedoApplied(sequence: number, scn: number): void {
-    this._appliedSequence = Math.max(this._appliedSequence, sequence);
+  private takePrimaryRole(): void {
+    this._managedRecovery = false;
+    this._openReadOnly = false;
+    this._endOfRedo = 'NONE';
+    this._becamePrimaryScn = Math.max(this._currentScn, this._standbyScn ?? 0);
+    this._currentScn = this._becamePrimaryScn;
+    this._transportState.clear();
+    this.transitionTo('MOUNT');
+    this.setDatabaseRole('PRIMARY');
+    this._redoBuffer = [];
+    this._archivedThroughScn = this._becamePrimaryScn;
+    this.clearOnlineLogs(this._becamePrimaryScn, this._hostClock.nowMs(), this._appliedSequence + 1);
+  }
+
+  noteRedoApplied(sequence: number, scn: number, path: string): void {
+    this._appliedSequence = sequence;
+    this._standbyScn = scn;
+    this._appliedRedoScn = Math.max(this._appliedRedoScn, scn);
+    this._endOfRedo = 'NONE';
+    this.noteApplyService(`Media Recovery Log ${path}`);
+    this.noteApplyService(`Media Recovery Waiting for T-1.S-${sequence + 1}`);
     if (scn > this._currentScn) this._currentScn = scn;
     this.logAlert(`Media Recovery Log applied, sequence ${sequence}`);
   }
 
   noteStandbyRedoApplied(scn: number): void {
+    this._appliedRedoScn = Math.max(this._appliedRedoScn, scn);
     if (scn > this._currentScn) this._currentScn = scn;
   }
 
-  receiveShippedRedo(
-    name: string, thread: number, sequence: number, scn: number, body: string,
-  ): void {
+  receiveShippedRedo(shipped: ReceivedRedo): void {
+    const { thread, sequence, scn, body, firstScn, firstTime, nextTime, creator } = shipped;
+    const synchronous = shipped.name.endsWith('.srl');
+    if (shipped.branch !== undefined) this.followBranch(shipped.branch);
+    const name = synchronous ? shipped.name : this.archivedLogPathFor(sequence);
+    if (!synchronous) {
+      this.releaseStandbyLog(thread, sequence);
+      this.logAlert(`RFS: Archived log thread ${thread} sequence ${sequence}`);
+      this.catalogArchivedLog(name, sequence, scn, 'RFS', { firstScn, firstTime, nextTime, creator });
+    }
     this.getBus().publish({
       topic: 'oracle.standby.redo-received',
-      payload: { ...this.ref(), name, thread, sequence, scn, body },
+      payload: { ...this.ref(), name, thread, sequence, scn, body, firstScn },
     });
-    if (name.endsWith('.srl')) {
-      this.fillStandbyLog(thread, body.length);
+    if (synchronous) this.fillStandbyLog(thread, body.length);
+    else this.measureArchivedLog(name);
+  }
+
+  private followBranch(branch: ShippedLogBranch): void {
+    if (this._databaseRole !== 'PHYSICAL STANDBY' || branch.dbid !== this.getDbId()) return;
+    const known = this._incarnations.find(({ resetScn, resetTime }) => resetScn === branch.resetScn && resetTime.getTime() === branch.resetTimeMs);
+    const current = this.getCurrentIncarnation();
+    if (known !== undefined) {
+      if (known !== current && known.resetScn > current.resetScn) this.targetIncarnation(known.key);
       return;
     }
-    this.releaseStandbyLog(thread, sequence);
-    this.logAlert(`RFS: Archived log thread ${thread} sequence ${sequence}`);
-    this.catalogArchivedLog(name, sequence, scn, 'RFS');
+    const key = this.lastOpenedIncarnation().key + 1;
+    this._incarnations.push({ key, resetScn: branch.resetScn, resetTime: new Date(branch.resetTimeMs), status: 'CURRENT', priorKey: current.key });
+    this.targetIncarnation(key);
+    this.logAlert(`RFS: New Archival REDO Branch: ${this.getResetlogsId()}`);
   }
 
   private _lastArchivedSequence = 0;
@@ -1529,6 +1724,7 @@ export class OracleInstance {
     const oldState = this._state;
     if (oldState === newState) return;
     this._state = newState;
+    if (newState === 'NOMOUNT') this.dataGuardJournal.restart(this._hostClock.nowMs(), this._archiveLogMode);
     this.followStateWithServices(oldState, newState);
     this.getBus().publish({
       topic: 'oracle.instance.state-changed',
@@ -1620,6 +1816,7 @@ export class OracleInstance {
         output.push(...obstacle.message.split('\n'));
         return output;
       }
+      this.openActivatedStandby();
       this.markOpen();
       output.push(`Database opened.`);
       if (restrict) this.logAlert('Database opened in restricted mode');
@@ -1646,6 +1843,7 @@ export class OracleInstance {
     this.performCheckpoint();
     this.logAlert('Database opened');
     this.ensureSchedulerSweep();
+    if (this._databaseRole === 'PRIMARY') this.askStandbys(this.standbyDestinations());
   }
 
   private logCrashRecovery(): void {
@@ -1830,6 +2028,7 @@ export class OracleInstance {
       if (this._state !== 'MOUNT') {
         throw new OracleError(1507, 'database not mounted');
       }
+      if (this._managedRecovery) throw oracleFailure(ORACLE_ERRORS.ORA_10456);
       if (resetlogs === undefined && this.controlFile.origin === 'BACKUP') throw oracleFailure(ORACLE_ERRORS.ORA_01589);
       const obstacle = this.controlFileObstacleToResetlogs() ?? this.datafileObstacleToOpen(resetlogs === 'RESETLOGS');
       if (obstacle !== null) throw obstacle;
@@ -1844,6 +2043,7 @@ export class OracleInstance {
         throw oracleFailure(ORACLE_ERRORS.ORA_01588);
       }
       if (resetlogs === 'RESETLOGS') this.registerIncarnation();
+      this.openActivatedStandby();
       this.markOpen(readOnly);
     });
   }
@@ -2048,13 +2248,13 @@ export class OracleInstance {
   }
 
   private registerIncarnation(): void {
-    if (this._recoveredThroughScn !== undefined) this._datafileSettler?.(this._recoveredThroughScn);
+    if (this._recoveredThroughScn !== undefined && !this._activated) this._datafileSettler?.(this._recoveredThroughScn);
     const opened = this.lastOpenedIncarnation();
     const previous = this._recoveredThroughScn === undefined ? opened : this.incarnationHolding(this._recoveredThroughScn);
     const closingScn = this.advanceScn(2);
     const resetScn = Math.min(closingScn, (this._recoveredThroughScn ?? closingScn) + 2);
     const resetAt = this._hostClock.nowMs();
-    const lostWithTheServer = this.controlFile.origin === 'CREATED' || this.currentLogIsLost();
+    const lostWithTheServer = this._activated || this.controlFile.origin === 'CREATED' || this.currentLogIsLost();
     const closed = this.closeCurrentLog(closingScn, resetAt);
     if (this._archiveLogMode && !lostWithTheServer) this.archiveClosedLog(closed);
     this._incarnations.push({ key: opened.key + 1, resetScn, resetTime: new Date(resetAt), status: 'CURRENT', priorKey: previous.key });
@@ -2072,15 +2272,23 @@ export class OracleInstance {
     this._archivedThroughScn = closingScn;
   }
 
-  private clearOnlineLogs(resetScn: number, resetAt: number): void {
+  private openActivatedStandby(): void {
+    if (!this._activated) return;
+    this._recoveredThroughScn = this._becamePrimaryScn + 1;
+    this.advanceScn(3);
+    this.registerIncarnation();
+    this._activated = false;
+  }
+
+  private clearOnlineLogs(resetScn: number, resetAt: number, sequence = 1): void {
     for (const group of this._redoLogGroups) {
       Object.assign(group, { status: 'UNUSED', sequence: 0, firstScn: undefined, firstTime: undefined, nextScn: undefined, nextTime: undefined });
     }
     const first = this._redoLogGroups.reduce((lowest, group) => (group.group < lowest.group ? group : lowest));
-    this._redoSequence = 1;
+    this._redoSequence = sequence;
     this._currentRedoGroup = first.group;
     first.status = 'CURRENT';
-    first.sequence = 1;
+    first.sequence = sequence;
     this.openRedoGroup(first, resetScn, resetAt);
     this.recreateLostOnlineLogs();
   }
@@ -2143,6 +2351,7 @@ export class OracleInstance {
       for (const sp of [...this._serverProcesses.keys()]) {
         this.releaseServerProcess(sp);
       }
+      this._managedRecovery = false;
       this.transitionTo('SHUTDOWN');
       this.bufferCache.flush();
       this.globalContexts.reset();
@@ -2328,7 +2537,7 @@ export class OracleInstance {
 
   switchLogfile(): string {
     return this.atHostTime(() => {
-      if (this._state !== 'OPEN') return ORACLE_ERRORS.ORA_01034;
+      if (this._state !== 'OPEN') return this._state === 'SHUTDOWN' ? ORACLE_ERRORS.ORA_01034 : ORACLE_ERRORS.ORA_01109;
       // A log switch triggers a (media-recovery) checkpoint in real Oracle.
       this.performCheckpoint();
       const closed = this.closeCurrentLog(this.getCurrentScn(), this._hostClock.nowMs());
@@ -2378,6 +2587,9 @@ export class OracleInstance {
   private archiveClosedLog(closed: RedoLogSwitchClosedLog): void {
     const path = this.archivedLogPathFor(closed.sequence, closed.resetlogsId);
     const redo = this.redoToArchive(closed);
+    for (const stage of ['Beginning to archive', 'Completed archiving']) {
+      this.dataGuardJournal.note({ facility: 'Log Transport Services', atMs: closed.nextTime, text: `${stage} ${archivingSpan(closed)}` });
+    }
     this.getBus().publish({
       topic: 'oracle.archive-log.created',
       payload: {
@@ -2720,6 +2932,10 @@ export class OracleInstance {
         topic: 'oracle.instance.parameter-changed',
         payload: { ...this.ref(), key, oldValue, newValue: value, scope: effectiveScope },
       });
+      const destination = /^log_archive_dest_(?:state_)?(\d+)$/.exec(key)?.[1];
+      if (destination !== undefined && this._state === 'OPEN' && this._databaseRole === 'PRIMARY' && effectiveScope !== 'SPFILE') {
+        this.askStandbys(this.standbyDestinations().filter(({ destId }) => destId === Number(destination)));
+      }
     });
   }
 
@@ -3028,14 +3244,25 @@ export class OracleInstance {
   convertToPhysicalStandby(): string {
     if (this._state !== 'MOUNT') return ORACLE_ERRORS.ORA_01126;
     this.setDatabaseRole('PHYSICAL STANDBY');
-    if (this._flashedBackToScn !== undefined) {
-      this._currentScn = this._flashedBackToScn;
-      this._datafileSettler?.(this._flashedBackToScn);
-    }
-    this._flashedBackToScn = undefined;
+    this._endOfRedo = 'APPLIED';
+    this._activated = false;
+    this._standbyScn = null;
+    this.resumeStandbyFromFlashback();
     this._resetlogsRequired = false;
     this.logAlert('ALTER DATABASE CONVERT TO PHYSICAL STANDBY');
     return 'Database altered.';
+  }
+
+  private resumeStandbyFromFlashback(): void {
+    const scn = this._flashedBackToScn;
+    if (scn === undefined) return;
+    this._standbyScn = scn;
+    this._appliedRedoScn = scn;
+    this._currentScn = scn;
+    this._datafileSettler?.(scn);
+    this._flashedBackToScn = undefined;
+    this._recoveredThroughScn = undefined;
+    this._resetlogsRequired = false;
   }
 
   private _restorePoints: RestorePoint[] = [];
@@ -3137,6 +3364,7 @@ export class OracleInstance {
     this.markIncompleteRecovery(through);
     this._flashedBackToScn = through;
     this._datafileRewinder?.({ scn: through, timeMs: this.timeOfScn(through) ?? entry.timeMs });
+    if (this._databaseRole === 'PHYSICAL STANDBY') this.resumeStandbyFromFlashback();
     this.logAlert(`FLASHBACK DATABASE TO SCN ${through}`);
     return 'Flashback complete.';
   }

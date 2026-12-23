@@ -41,6 +41,12 @@
  *  - « TEMOIN — une lecture reste permise sur la standby » : TEMOIN de
  *    la PORTEE. Le garde ne doit refuser que ce qui MODIFIE ; une
  *    standby qui ne se laisserait plus interroger ne servirait a rien.
+ *
+ * Corrigee sur une capture 19.3 : demarrer le MRP sur une primaire est
+ * refuse (ORA-01665), la standby se fabrique donc par CONVERT ; elle
+ * annonce NOT ALLOWED tant qu'aucune bascule n'est engagee ; COMMIT y
+ * passe ; apres la bascule la nouvelle primaire est MOUNTED et l'ancienne
+ * arretee ; apres un FAILOVER il faut OPEN.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { LinuxServer } from '@/network/devices/LinuxServer';
@@ -69,12 +75,17 @@ const compte = (srv: LinuxServer): number => {
   return m ? Number(m[1]) : -1;
 };
 
+const becomeStandby = (srv: LinuxServer): void => {
+  for (const statement of ['SHUTDOWN IMMEDIATE;', 'STARTUP MOUNT;', 'ALTER DATABASE CONVERT TO PHYSICAL STANDBY;', 'ALTER DATABASE OPEN;']) lab.sql(srv, statement);
+};
+
 function paire(): { prod: LinuxServer; dr: LinuxServer } {
   const { prod, dr } = lab;
   for (const s of [prod, dr]) {
     const db = getOracleDatabase(s.getId());
     (db.instance as unknown as { _archiveLogMode: boolean })._archiveLogMode = true;
   }
+  becomeStandby(dr);
   lab.sql(prod,
     `ALTER SYSTEM SET LOG_ARCHIVE_DEST_2 = 'SERVICE=${lab.drIp}:1521/ORCL ASYNC DB_UNIQUE_NAME=DR';`);
   lab.sql(prod, 'ALTER SYSTEM SET LOG_ARCHIVE_DEST_STATE_2 = ENABLE;');
@@ -96,17 +107,18 @@ describe('la standby annonce et tient son role', () => {
   it('SWITCHOVER_STATUS existe et dit ce que chaque cote peut faire', () => {
     const { prod, dr } = paire();
     expect(lab.sql(prod, 'SELECT switchover_status FROM v$database;')).toContain('TO STANDBY');
-    expect(lab.sql(dr, 'SELECT switchover_status FROM v$database;')).toContain('TO PRIMARY');
+    expect(lab.sql(dr, 'SELECT switchover_status FROM v$database;')).toContain('NOT ALLOWED');
   });
 
   it('la standby REFUSE les ecritures et ne diverge pas', () => {
     const { prod, dr } = paire();
     for (const stmt of [
-      'INSERT INTO clients VALUES (99);', 'COMMIT;', 'CREATE TABLE t_interdite (id NUMBER);',
+      'INSERT INTO clients VALUES (99);', 'CREATE TABLE t_interdite (id NUMBER);',
       'DELETE FROM clients;', 'UPDATE clients SET id = 5;',
     ]) {
       expect(lab.sql(dr, stmt)).toContain('ORA-16000');
     }
+    expect(lab.sql(dr, 'COMMIT;')).toContain('Commit complete.');
     expect(compte(dr)).toBe(1);
     expect(compte(prod)).toBe(1);
   });
@@ -129,6 +141,8 @@ describe('la bascule deplace le role des deux cotes', () => {
   it('SWITCHOVER TO échange les roles', () => {
     const { prod, dr } = paire();
     expect(lab.sql(prod, 'ALTER DATABASE SWITCHOVER TO DR;')).toContain('Database altered.');
+    expect(lab.sql(prod, 'SELECT database_role FROM v$database;')).toContain('ORA-01034');
+    lab.sql(prod, 'STARTUP MOUNT;');
     expect(role(prod)).toBe('PHYSICAL STANDBY');
     expect(role(dr)).toBe('PRIMARY');
   });
@@ -136,6 +150,8 @@ describe('la bascule deplace le role des deux cotes', () => {
   it('et le nouveau primaire accepte alors les ecritures que l ancien refuse', () => {
     const { prod, dr } = paire();
     lab.sql(prod, 'ALTER DATABASE SWITCHOVER TO DR;');
+    lab.sql(dr, 'ALTER DATABASE OPEN;');
+    lab.sql(prod, 'STARTUP;');
     expect(lab.sql(dr, 'INSERT INTO clients VALUES (7);')).not.toContain('ORA-16000');
     expect(lab.sql(prod, 'INSERT INTO clients VALUES (8);')).toContain('ORA-16000');
   });
@@ -156,6 +172,7 @@ describe('la bascule deplace le role des deux cotes', () => {
     expect(role(dr)).toBe('PHYSICAL STANDBY');
     expect(lab.sql(dr, 'ALTER DATABASE FAILOVER TO DR;')).toContain('Database altered.');
     expect(role(dr)).toBe('PRIMARY');
+    lab.sql(dr, 'ALTER DATABASE OPEN;');
     expect(lab.sql(dr, 'INSERT INTO clients VALUES (7);')).not.toContain('ORA-16000');
     expect(role(prod)).toBe('PRIMARY');
   });

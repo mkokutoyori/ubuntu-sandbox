@@ -2,10 +2,11 @@ import type { AdministrativeRole } from '@/database/oracle/security/OracleSessio
 import type { DatabaseFileRequest, ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { lostContactError, oracleErrorText } from '@/database/oracle/security/SessionTermination';
+import type { StandbyStatusRequest } from '@/database/oracle/dataguard/StandbyContact';
 import type { OracleNetSession } from './OracleNetClient';
 import {
   OracleNetCallId, OracleNetCallStatus, encodeRequest, decodeResponse,
-  type OracleNetClientIdentity, type OracleNetRequest, type OracleNetResponse,
+  type OracleNetClientIdentity, type OracleNetRequest, type OracleNetResponse, type OracleNetShipRedoRequest,
 } from './wire/OracleNetCall';
 
 function channelLost(session: OracleNetSession | null): OracleNetResponse {
@@ -72,22 +73,13 @@ export function executeOverOracleNet(
 
 export function shipRedoOverOracleNet(
   session: OracleNetSession | null,
-  journal: {
-    thread: number; sequence: number; name: string; scn: number;
-    body: string; fromDbUniqueName: string;
-  },
+  journal: OracleNetShipRedoRequest,
 ): OracleNetResponse {
-  return callOverOracleNet(session, {
-    call: OracleNetCallId.ShipRedo,
-    body: {
-      thread: journal.thread,
-      sequence: journal.sequence,
-      name: journal.name,
-      scn: journal.scn,
-      body: journal.body,
-      fromDbUniqueName: journal.fromDbUniqueName,
-    },
-  });
+  return callOverOracleNet(session, { call: OracleNetCallId.ShipRedo, body: journal });
+}
+
+export function standbyStatusOverOracleNet(session: OracleNetSession | null, request: StandbyStatusRequest): OracleNetResponse {
+  return callOverOracleNet(session, { call: OracleNetCallId.StandbyStatus, body: request });
 }
 
 export function shipDatafileOverOracleNet(session: OracleNetSession | null, file: ShippedDatabaseFile): OracleNetResponse {
