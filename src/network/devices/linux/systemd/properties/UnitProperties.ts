@@ -284,7 +284,7 @@ function unitAccountId(kind: 'user' | 'group'): Reading {
     const named = facts.settings.text(kind === 'user' ? 'User' : 'Group');
     if (isInactive(facts) || (facts.settings.text('User') === '' && !isDynamic(facts))) return -1;
     const user = facts.unit?.user ?? 'root';
-    return facts.accountId(kind, kind === 'user' ? user : named === '' ? facts.unit?.group ?? user : named) ?? -1;
+    return facts.accountId(kind, kind === 'user' ? user : named === '' ? facts.unit?.group || user : named) ?? -1;
   };
 }
 

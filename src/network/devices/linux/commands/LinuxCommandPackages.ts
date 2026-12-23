@@ -104,7 +104,7 @@ export const COMMAND_PACKAGES: Readonly<Record<string, string>> = {
   sudo: 'sudo', sudoedit: 'sudo', visudo: 'sudo',
   iostat: 'sysstat', mpstat: 'sysstat', pidstat: 'sysstat', sar: 'sysstat',
   busctl: 'systemd', journalctl: 'systemd', loginctl: 'systemd', networkctl: 'systemd', resolvectl: 'systemd',
-  systemctl: 'systemd', 'systemd-analyze': 'systemd', 'systemd-id128': 'systemd', timedatectl: 'systemd',
+  systemctl: 'systemd', 'systemd-analyze': 'systemd', 'systemd-id128': 'systemd',
   udevadm: 'systemd',
   halt: 'systemd-sysv', poweroff: 'systemd-sysv', reboot: 'systemd-sysv', runlevel: 'systemd-sysv',
   shutdown: 'systemd-sysv',

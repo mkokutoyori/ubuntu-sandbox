@@ -2075,7 +2075,7 @@ export class LinuxServiceManager {
       execStop: parsed.execStop,
       execReload: parsed.execReload,
       user: expanded(parsed.user) ?? (parsed.dynamicUser ? name : 'root'),
-      group: expanded(parsed.group) ?? (parsed.dynamicUser ? name : 'root'),
+      group: expanded(parsed.group) ?? (parsed.dynamicUser ? name : parsed.user === undefined ? 'root' : ''),
       dynamicUser: parsed.dynamicUser ?? false,
       wantedBy: expandedAll(parsed.wantedBy),
       install: { wantedBy: expandedAll(parsed.wantedBy), requiredBy: expandedAll(parsed.requiredBy), aliases: expandedAll(parsed.aliases) },
