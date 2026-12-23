@@ -132,7 +132,7 @@ describe('an Oracle database prints the time of its machine, not the one of the 
       const { server, banner } = await lab('UTC', 'Asia/Tokyo');
       expect(banner).toContain('Wed Oct 07 03:25:00 2026');
       expect(await server.executeCommand('lsnrctl status | grep -i "start date"')).toContain('07-OCT-2026 03:25:00');
-      expect(await server.executeCommand('tnsping localhost | head -2')).toContain('Wed Oct 07 2026');
+      expect(await server.executeCommand('tnsping localhost | head -2')).toContain('07-OCT-2026 0');
     });
 
     it('ALTER DATABASE SET TIME_ZONE is pending until the database restarts', async () => {

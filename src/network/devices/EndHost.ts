@@ -837,6 +837,10 @@ export abstract class EndHost extends Equipment {
   protected neighborParameters(_iface: string): NeighborParameters { return DEFAULT_NEIGHBOR_PARAMETERS; }
   protected adoptAdvertisedLinkParameters(_portName: string, _advertisement: NDPRouterAdvertisement): void {}
   protected get udpDiscoversPathMtu(): boolean { return false; }
+  protected tcpConnectDestination(remoteIp: string): string {
+    return remoteIp;
+  }
+
   protected get tcpEcnPolicy(): TcpEcnPolicy { return 'off'; }
   protected get tcpEcnFallsBack(): boolean { return true; }
   protected get tcpOptionPolicy(): TcpOptionPolicy { return { sack: true, timestamps: true, windowScaling: true }; }
@@ -1365,6 +1369,7 @@ export abstract class EndHost extends Equipment {
         return destination ? this.pathMtuTo(destination, linkMtu) : linkMtu;
       },
       ecnPolicy: () => this.tcpEcnPolicy,
+      connectDestination: (remoteIp) => this.tcpConnectDestination(remoteIp),
       ecnFallback: () => this.tcpEcnFallsBack,
       optionPolicy: () => this.tcpOptionPolicy,
       restartsAfterIdle: () => this.tcpRestartsAfterIdle,

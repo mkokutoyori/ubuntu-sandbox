@@ -10,7 +10,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { OracleInstance } from '@/database/oracle/OracleInstance';
-import { ORACLE_CONFIG, ORACLE_ERRORS, TNS_ERRORS, ORACLE_BANNER } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, TNS_ERRORS, oracleError, ORACLE_BANNER } from '@/database/oracle/OracleConfig';
 import {
   getOracleDatabase,
   removeOracleDatabase,
@@ -91,8 +91,8 @@ describe('ORACLE_CONFIG — Centralized paths and versions', () => {
 
   it('ORACLE_BANNER references ORACLE_CONFIG.VERSION', () => {
     expect(ORACLE_BANNER.SQLPLUS_HEADER).toContain(ORACLE_CONFIG.VERSION);
-    expect(ORACLE_BANNER.LSNRCTL_HEADER).toContain(ORACLE_CONFIG.VERSION);
-    expect(ORACLE_BANNER.TNSPING_HEADER).toContain(ORACLE_CONFIG.VERSION);
+    expect(ORACLE_BANNER.LSNRCTL_HEADER).toBe('LSNRCTL for Linux: Version 19.0.0.0.0 - Production');
+    expect(ORACLE_BANNER.TNSPING_HEADER).toBe('TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production');
   });
 });
 
@@ -161,7 +161,7 @@ describe('OracleInstance — Centralized error codes', () => {
     instance.startup();
     instance.startListener();
     const result = instance.startListener();
-    expect(result).toContain(TNS_ERRORS.TNS_01106);
+    expect(result).toBe(oracleError(TNS_ERRORS.TNS_01106, 'LISTENER'));
   });
 
   it('stopListener returns TNS-12541 when already stopped', () => {

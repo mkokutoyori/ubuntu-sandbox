@@ -5,6 +5,7 @@
  * codes that were previously scattered across database.ts, OracleCommands.ts,
  * OracleCatalog.ts, and other files.
  */
+import { ORACLE_HOME_VERSION_LINE } from './commands/OracleRelease';
 
 import { errnoNumber, strerror, type Errno } from '@/network/core/Errno';
 
@@ -85,8 +86,8 @@ export function backgroundProcessCommand(processName: string, sid: string): stri
   return `ora_${processName.toLowerCase()}_${sid}`;
 }
 
-export function listenerDiagnosticHome(hostName: string): string {
-  return `${ORACLE_CONFIG.BASE}/diag/tnslsnr/${hostName.toLowerCase()}/listener`;
+export function listenerDiagnosticHome(hostName: string, listener = 'listener'): string {
+  return `${ORACLE_CONFIG.BASE}/diag/tnslsnr/${hostName.toLowerCase()}/${listener.toLowerCase()}`;
 }
 
 export function sessionTraceFileName(sid: string, pid: number): string {
@@ -1217,10 +1218,21 @@ export const TNS_ERRORS = {
   /** No listener (secondary) */
   TNS_00511: 'TNS-00511: No listener',
   /** Listener already started */
-  TNS_01106: 'TNS-01106: Listener using listener name LISTENER has already been started',
+  TNS_01106: 'TNS-01106: Listener using listener name %s has already been started',
   /** Failed to resolve name */
   TNS_03505: 'TNS-03505: Failed to resolve name',
   /** No listener */
+  TNS_01014: 'TNS-01014: set|show log_{ } [<value>]: set|show log parameters of current listener',
+  TNS_01015: 'TNS-01015: set|show parm_name [<value>]: sets|shows current listener parm values',
+  TNS_01101: 'TNS-01101: Could not find listener name or service name %s',
+  TNS_01107: 'TNS-01107: A valid trace level was not specified',
+  TNS_01151: 'TNS-01151: Missing listener name, %s, in LISTENER.ORA',
+  TNS_01161: 'TNS-01161: Spawn alias %s was not found. Check listener parameter file',
+  TNS_03502: 'TNS-03502: Insufficient arguments.  Usage:  tnsping <address> [<count>]',
+  TNS_12525: "TNS-12525: TNS:listener has not received client's request in time allowed",
+  TNS_12535: 'TNS-12535: TNS:operation timed out',
+  TNS_12606: 'TNS-12606: TNS: Application timeout occurred',
+  TNS_01189: 'TNS-01189: The listener could not authenticate the user',
   TNS_01251: 'TNS-01251: Cannot set trace/log directory under ADR',
   TNS_12528: 'TNS-12528: TNS:listener: all appropriate instances are blocking new connections',
   TNS_12541: 'TNS-12541: TNS:no listener',
@@ -1230,12 +1242,33 @@ export const TNS_ERRORS = {
   TNS_12560: 'TNS-12560: TNS:protocol adapter error',
 } as const;
 
+export const NL_ERRORS = {
+  NL_00408: 'NL-00408: cannot find or read value',
+  NL_00853: 'NL-00853: undefined %scommand "%s".  Try "help%s"',
+  NL_00857: 'NL-00857: wrong number (%s - %s needed) of arguments to "%s"',
+} as const;
+
 // ─── Oracle Output Templates ──────────────────────────────────────
+
+export const LISTENER_BANNERS = {
+  LISTENER: 'TNSLSNR for Linux: Version 19.0.0.0.0 - Production',
+  PROCESS: 'LISTENER for Linux: Version 19.0.0.0.0 - Production',
+  RELEASE_UPDATE: ORACLE_HOME_VERSION_LINE,
+  ADAPTERS: [
+    'TNS for Linux: Version 19.0.0.0.0 - Production',
+    'Unix Domain Socket IPC NT Protocol Adaptor for Linux: Version 19.0.0.0.0 - Production',
+    'Oracle Bequeath NT Protocol Adapter for Linux: Version 19.0.0.0.0 - Production',
+    'TCP/IP NT Protocol Adapter for Linux: Version 19.0.0.0.0 - Production,,',
+  ],
+} as const;
 
 export const ORACLE_BANNER = {
   SQLPLUS_HEADER: `SQL*Plus: Release ${ORACLE_CONFIG.VERSION}.0 - Production`,
   COPYRIGHT: 'Copyright (c) 1982, 2024, Oracle. All rights reserved.',
   UTILITIES_COPYRIGHT: 'Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.',
-  LSNRCTL_HEADER: `LSNRCTL for Linux: Version ${ORACLE_CONFIG.VERSION}.0.0.0 - Production`,
-  TNSPING_HEADER: `TNS Ping Utility for Linux: Version ${ORACLE_CONFIG.VERSION}.0.0.0 - Production`,
+  LSNRCTL_HEADER: 'LSNRCTL for Linux: Version 19.0.0.0.0 - Production',
+  LSNRCTL_COPYRIGHT: 'Copyright (c) 1991, 2019, Oracle.  All rights reserved.',
+  TNSPING_HEADER: 'TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production',
+  TNSPING_WINDOWS_HEADER: 'TNS Ping Utility for 64-bit Windows: Version 19.0.0.0.0 - Production',
+  TNSPING_COPYRIGHT: 'Copyright (c) 1997, 2019, Oracle.  All rights reserved.',
 } as const;

@@ -400,6 +400,7 @@ export interface OracleBlockCorruptionRepairedPayload extends OracleDeviceRef {
 }
 
 export interface OracleListenerEventPayload extends OracleDeviceRef {
+  listener: string;
   state: 'running' | 'stopped';
   endpoint: string;
   port?: number;
@@ -786,7 +787,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.instance.server-process-started';     payload: OracleServerProcessStartedPayload }
   | { topic: 'oracle.instance.server-process-stopped';     payload: OracleServerProcessStoppedPayload }
   | { topic: 'oracle.instance.alert-log-entry-added';    payload: OracleAlertLogEntryAddedPayload }
-  | { topic: 'oracle.listener.connection-logged';        payload: OracleDeviceRef }
+  | { topic: 'oracle.listener.connection-logged';        payload: OracleDeviceRef & { readonly listener: string } }
   | { topic: 'oracle.instance.parameter-changed';        payload: OracleParameterChangedPayload }
   | { topic: 'oracle.instance.redo-log-switched';        payload: OracleRedoLogSwitchedPayload }
   | { topic: 'oracle.instance.shared-pool-flushed';      payload: OracleDeviceRef }

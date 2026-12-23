@@ -14,10 +14,15 @@
  */
 import { DEFAULT_HOST_CLOCK, hostOffsetLabel, hostWallDate, type OracleHostClock } from '../time/OracleHostClock';
 
-import { listenerDiagnosticHome, ORACLE_CONFIG, ORACLE_ERRORS, TNS_ERRORS } from '../OracleConfig';
+import { listenerDiagnosticHome, LISTENER_BANNERS, ORACLE_CONFIG, ORACLE_ERRORS, TNS_ERRORS } from '../OracleConfig';
 import type { InstanceState } from '../OracleInstance';
 import { readKeyword } from '@/network/oracle-net/wire/ConnectDescriptor';
 import { renderDateFormat } from '../functions/dateFormatModel';
+import {
+  DEFAULT_LISTENER, LISTENER_PARAMETER_FILE, listenerAddresses, listenerEndpoint, staticServicesOf, withSavedParameters,
+  type ListenerEndpoint, type ListenerParameterFile,
+} from './ListenerConfiguration';
+import { ListenerSettings, traceLevelNumber, type ListenerSetting } from './ListenerSettings';
 
 export type ListenerConnectOutcome = { ok: true } | { ok: false; error: string };
 
@@ -62,12 +67,19 @@ export interface ListenerCommandLogEntry {
   readonly command: string;
   readonly returnCode: number;
   readonly clientHost: string | null;
+  readonly listenerName: string;
   readonly error: string | null;
+  readonly preceding: readonly string[];
 }
 
-export type ListenerCommandName = 'status' | 'services' | 'reload' | 'stop' | 'log_status' | 'trc_level' | 'log_file' | 'log_directory';
+export type ListenerDisplayMode = 'NORMAL' | 'COMPAT' | 'VERBOSE' | 'RAW';
 
-const CONNECT_DATA_COMMANDS: ReadonlySet<string> = new Set(['status', 'services', 'reload', 'stop']);
+const DEFAULT_PROCESS_ID = 2001;
+const THREAD_BASE = 140_000_000_000_000;
+const THREAD_STEP = 4_096;
+const CONNECTION_REFUSED = 'Linux Error: 111: Connection refused';
+
+const CONNECT_DATA_COMMANDS: ReadonlySet<string> = new Set(['status', 'services', 'servacls', 'reload', 'stop']);
 
 function requestedServiceIn(connectData: string | undefined): string | undefined {
   return connectData === undefined ? undefined : readKeyword(connectData, 'SERVICE_NAME') ?? readKeyword(connectData, 'SID');
@@ -82,6 +94,15 @@ interface HandlerCounters {
   refused: number;
 }
 
+export function listenerLaunchLines(parameterFile: string, diagnosticHome: string): string[] {
+  return [
+    `Starting ${ORACLE_CONFIG.HOME}/bin/tnslsnr: please wait...`, '',
+    LISTENER_BANNERS.LISTENER,
+    `System parameter file is ${parameterFile}`,
+    `Log messages written to ${diagnosticHome}/alert/log.xml`,
+  ];
+}
+
 export class ListenerControl {
   private _running = false;
   private _startedAt: Date | null = null;
@@ -94,17 +115,41 @@ export class ListenerControl {
   private _logSink: (() => void) | null = null;
   private readonly _pings: number[] = [];
   private _commandLog: ListenerCommandLogEntry[] = [];
-  private _logStatus = true;
-  private _traceLevel = 'off';
+  private readonly settings = new ListenerSettings();
+  private _alias: string;
+  private _parameterFile: ListenerParameterFile = { path: LISTENER_PARAMETER_FILE, content: null };
+  private _endpoint: ListenerEndpoint = { host: '0.0.0.0', port: ORACLE_CONFIG.PORT };
+  private _processId: number | null = null;
+  private _traceOpen = false;
+  private _registeredBeforeFreeze: string[] | null = null;
+  private readonly _notices: { at: number; messages: () => readonly string[] }[] = [];
 
   constructor(private readonly env: {
+    name?: string;
     sid: () => string;
     instanceState: () => InstanceState;
     registeredServices?: () => string[];
-    staticServices?: () => string[];
+    writeFile?: (path: string, content: string) => boolean;
     hostClock?: () => OracleHostClock;
     hostName?: () => string;
-  }) {}
+  }) {
+    this._alias = env.name ?? DEFAULT_LISTENER;
+  }
+
+  get name(): string { return this.env.name ?? DEFAULT_LISTENER; }
+  get alias(): string { return this._alias; }
+  get endpointHost(): string { return this._endpoint.host; }
+  get parameterFile(): ListenerParameterFile { return this._parameterFile; }
+  get processId(): number { return this._processId ?? DEFAULT_PROCESS_ID; }
+  set processId(pid: number) { this._processId = pid; }
+
+  private configure(file: ListenerParameterFile): void {
+    this._parameterFile = file;
+    const endpoint = listenerEndpoint(file, this._alias);
+    if (endpoint === null) return;
+    this._endpoint = endpoint;
+    this.setPort(endpoint.port);
+  }
 
   private clock(): OracleHostClock {
     return this.env.hostClock?.() ?? DEFAULT_HOST_CLOCK;
@@ -120,7 +165,13 @@ export class ListenerControl {
 
   private dynamicServices(): string[] {
     if (this.serviceStatus() === null) return [];
-    return this.env.registeredServices?.() ?? [this.env.sid()];
+    const offered = this.env.registeredServices?.() ?? [this.env.sid()];
+    const frozen = this._registeredBeforeFreeze;
+    return frozen === null ? offered : offered.filter(service => frozen.includes(service));
+  }
+
+  instanceWentDown(): void {
+    if (this._registeredBeforeFreeze !== null) this._registeredBeforeFreeze = [];
   }
 
   private dynamicallyRegistered(service: string): boolean {
@@ -149,7 +200,7 @@ export class ListenerControl {
   }
 
   private staticServices(): string[] {
-    return this.env.staticServices?.() ?? [];
+    return staticServicesOf(this._parameterFile, this._alias);
   }
 
   private staticallyRegistered(service: string): boolean {
@@ -191,32 +242,75 @@ export class ListenerControl {
   }
 
   recordPing(): void {
-    if (!this._logStatus) return;
+    if (!this.logStatus) return;
     this._pings.push(this.now().getTime());
     this._logSink?.();
   }
 
-  get logStatus(): boolean { return this._logStatus; }
-  get traceLevel(): string { return this._traceLevel; }
+  get logStatus(): boolean { return this.settings.read('log_status') === 'ON'; }
 
-  setTraceLevel(level: string, clientHost: string): void {
-    this.recordCommand('trc_level', 0, clientHost);
-    this._traceLevel = level;
+  setting(name: ListenerSetting): string { return this.settings.read(name); }
+
+  changeSetting(name: ListenerSetting, value: string, clientHost: string): void {
+    this.recordCommand(name, 0, clientHost);
+    this.settings.change(name, value);
+    if (name === 'dynamic_registration') this.freezeRegistration(value === 'OFF');
+    if (name === 'trc_level') this.openTrace();
   }
 
-  setLogStatus(on: boolean, clientHost: string): void {
-    this.recordCommand('log_status', 0, clientHost);
-    this._logStatus = on;
+  trace(level: string, clientHost: string): string | null {
+    const opened = traceLevelNumber(level) > 0;
+    this.recordCommand('trace', 0, clientHost, null, opened ? [`Trace information written to ${this.traceFile()}`] : []);
+    this.settings.change('trc_level', level);
+    this.openTrace();
+    return opened ? this.traceFile() : null;
   }
 
-  recordCommand(command: ListenerCommandName, returnCode: number, clientHost: string, error: string | null = null): void {
-    if (!this._logStatus) return;
-    const entry: ListenerCommandLogEntry = {
+  private freezeRegistration(frozen: boolean): void {
+    this._registeredBeforeFreeze = null;
+    if (frozen) this._registeredBeforeFreeze = this.dynamicServices();
+  }
+
+  private openTrace(): void {
+    if (this._traceOpen || traceLevelNumber(this.settings.read('trc_level')) === 0) return;
+    this._traceOpen = this.env.writeFile?.(this.traceFile(), `Trace file ${this.traceFile()}\n`) ?? false;
+  }
+
+  diagnosticHome(): string {
+    return listenerDiagnosticHome(this.env.hostName?.() ?? 'localhost', this._alias);
+  }
+
+  traceFile(): string {
+    return `${this.diagnosticHome()}/trace/ora_${this.processId}_${THREAD_BASE + this.processId * THREAD_STEP}.trc`;
+  }
+
+  saveConfiguration(): { readonly backup: string } | null {
+    const pending = this.settings.unsaved();
+    if (pending.length === 0) return null;
+    const { path, content } = this._parameterFile;
+    const backup = path.replace(/\.ora$/, '.bak');
+    const saved = withSavedParameters(content ?? '', this._alias, pending, this.wallText(this.now()));
+    if (content !== null) this.env.writeFile?.(backup, content);
+    this.env.writeFile?.(path, saved);
+    this._parameterFile = { path, content: saved };
+    this.settings.markSaved();
+    return { backup };
+  }
+
+  reload(file: ListenerParameterFile): void {
+    this._parameterFile = file;
+    this.settings.reload(file, this._alias);
+  }
+
+  recordCommand(
+    command: string, returnCode: number, clientHost: string, error: string | null = null, preceding: readonly string[] = [], listenerName = this._alias,
+  ): void {
+    if (!this.logStatus) return;
+    this._commandLog.push({
       timestamp: this.now().toISOString(), command, returnCode,
       clientHost: CONNECT_DATA_COMMANDS.has(command) ? clientHost : null,
-      error,
-    };
-    this._commandLog.push(entry);
+      listenerName, error, preceding,
+    });
     this._logSink?.();
   }
 
@@ -229,9 +323,10 @@ export class ListenerControl {
   }
 
   private commandMessages(entry: ListenerCommandLogEntry): string[] {
+    const cluster = entry.command === 'stop' ? '(CRS=ON)' : '';
     const data = entry.clientHost === null ? '' : `(CONNECT_DATA=(CID=(PROGRAM=)(HOST=${entry.clientHost})(USER=oracle))`
-      + `(COMMAND=${entry.command})(ARGUMENTS=64)(SERVICE=LISTENER)(VERSION=${this.versionCode()})) * `;
-    return [`${this.stamp(Date.parse(entry.timestamp))} * ${data}${entry.command} * ${entry.returnCode}`, ...(entry.error === null ? [] : [entry.error])];
+      + `(COMMAND=${entry.command})(ARGUMENTS=64)(SERVICE=${entry.listenerName})(VERSION=${this.versionCode()})${cluster}) * `;
+    return [...entry.preceding, `${this.stamp(Date.parse(entry.timestamp))} * ${data}${entry.command} * ${entry.returnCode}`, ...(entry.error === null ? [] : [entry.error])];
   }
 
   private connectionMessages(entry: ListenerConnectionLogEntry): string[] {
@@ -250,7 +345,8 @@ export class ListenerControl {
     const connections = this._connectionLog.map(entry => ({ at: Date.parse(entry.timestamp), messages: this.connectionMessages(entry) }));
     const commands = this._commandLog.map(entry => ({ at: Date.parse(entry.timestamp), messages: this.commandMessages(entry) }));
     const pings = this._pings.map(at => ({ at, messages: [`${this.stamp(at)} * ping * 0`] }));
-    return [...connections, ...commands, ...pings].sort((a, b) => a.at - b.at);
+    const notices = this._notices.map(({ at, messages }) => ({ at, messages: messages() }));
+    return [...notices, ...connections, ...commands, ...pings].sort((a, b) => a.at - b.at);
   }
 
   logText(entries: readonly ListenerLogEntry[], preceding?: ListenerLogEntry): string {
@@ -270,20 +366,81 @@ export class ListenerControl {
 
   isNoBannerMode(): boolean { return this._noBanner; }
 
-  /** @returns false when the listener was already running (TNS-01106). */
-  start(): boolean {
+  start(alias: string = this._alias, file: ListenerParameterFile = this._parameterFile): boolean {
     if (this._running) return false;
     this._running = true;
+    this._alias = alias;
+    this.configure(file);
     this._startedAt = this.now();
+    this._processId = null;
+    this._traceOpen = false;
+    this._registeredBeforeFreeze = null;
+    this.settings.load(this._parameterFile, alias);
+    this._notices.push({ at: this._startedAt.getTime(), messages: () => this.startupNotice() });
     return true;
   }
 
-  /** @returns false when the listener was already stopped (TNS-12541). */
+  startTranscript(): string[] {
+    return [
+      ...listenerLaunchLines(this._parameterFile.path, this.diagnosticHome()),
+      ...this.endpoints().map(endpoint => `Listening on: ${endpoint}`), '',
+      `Connecting to ${(listenerAddresses(this._parameterFile, this._alias) ?? this.endpoints())[0]}`,
+      ...this.statusBody(),
+    ];
+  }
+
+  announceStart(): void {
+    this.openTrace();
+    this._logSink?.();
+  }
+
   stop(): boolean {
     if (!this._running) return false;
     this._running = false;
     this._startedAt = null;
     return true;
+  }
+
+  stopNotice(): string[] {
+    return [...this.endpoints().map(endpoint => `No longer listening on: ${endpoint}`), 'Listener completed notification to CRS on stop'];
+  }
+
+  reloadNotice(): string[] {
+    return [`System parameter file is ${this._parameterFile.path}`, ...this.traceNotice(), `Log messages written to ${this.diagnosticHome()}/alert/log.xml`];
+  }
+
+  private traceNotice(): string[] {
+    return [`Trace information written to ${this.traceFile()}`, `Trace level is currently ${traceLevelNumber(this.settings.read('trc_level'))}`];
+  }
+
+  private startupNotice(): string[] {
+    return [
+      '', `${LISTENER_BANNERS.PROCESS} `, LISTENER_BANNERS.RELEASE_UPDATE, '',
+      `System parameter file is ${this._parameterFile.path}`,
+      `Log messages written to ${this.diagnosticHome()}/alert/log.xml`,
+      ...this.traceNotice(), '',
+      `Started with pid=${this.processId}`,
+      ...this.endpoints().map(endpoint => `Listening on: ${endpoint}`),
+      'Listener completed notification to CRS on start', '',
+      'TIMESTAMP * CONNECT DATA [* PROTOCOL INFO] * EVENT [* SID] * RETURN CODE',
+    ];
+  }
+
+  endpoints(): string[] {
+    const described = (protocol: string, port: number): string => `(DESCRIPTION=(ADDRESS=(PROTOCOL=${protocol})(HOST=${this._endpoint.host})(PORT=${port})))`;
+    return [described('tcp', this._port), ...(this.tcpsPort === null ? [] : [described('tcps', this.tcpsPort)])];
+  }
+
+  recordTimedOutConnection(client: { readonly address: string; readonly port: number }): void {
+    if (!this.logStatus) return;
+    const at = this.now().getTime();
+    this._notices.push({
+      at, messages: () => [
+        `${this.stamp(at)} * <unknown connect data> * (ADDRESS=(PROTOCOL=tcp)(HOST=${client.address})(PORT=${client.port})) * establish * <unknown sid> * 12525`,
+        TNS_ERRORS.TNS_12525, ` ${TNS_ERRORS.TNS_12535}`, `  ${TNS_ERRORS.TNS_12606}`,
+      ],
+    });
+    this._logSink?.();
   }
 
   /** LREG dynamic-registration view, derived from the live instance.
@@ -337,65 +494,86 @@ export class ListenerControl {
     return `${days} days ${hr} hr. ${min} min. ${sec % 60} sec`;
   }
 
-  /** "STATUS of the LISTENER" block (no banner / Connecting-to line). */
   statusBody(): string[] {
-    const ver = `${ORACLE_CONFIG.VERSION}.0.0.0`;
-    const port = this._port;
-    const sid = this.env.sid();
     return [
       'STATUS of the LISTENER',
       '------------------------',
-      'Alias                     LISTENER',
-      `Version                   TNSLSNR for Linux: Version ${ver} - Production`,
+      `Alias                     ${this._alias}`,
+      `Version                   ${LISTENER_BANNERS.LISTENER}`,
       `Start Date                ${this.wallText(this._startedAt!)}`,
       `Uptime                    ${this.uptime()}`,
-      'Trace Level               off',
+      `Trace Level               ${this.settings.read('trc_level')}`,
       'Security                  ON: Local OS Authentication',
-      'SNMP                      OFF',
-      `Listener Parameter File   ${ORACLE_CONFIG.HOME}/network/admin/listener.ora`,
-      `Listener Log File         ${listenerDiagnosticHome(this.env.hostName?.() ?? 'localhost')}/alert/log.xml`,
+      `SNMP                      ${this.settings.read('snmp_visible')}`,
+      `Listener Parameter File   ${this._parameterFile.path}`,
+      ...(this.logStatus ? [`Listener Log File         ${this.diagnosticHome()}/alert/log.xml`] : []),
       'Listening Endpoints Summary...',
-      `  (DESCRIPTION=(ADDRESS=(PROTOCOL=tcp)(HOST=0.0.0.0)(PORT=${port})))`,
+      ...this.endpoints().map(endpoint => `  ${endpoint}`),
       ...this.servicesSummary(),
       'The command completed successfully',
     ];
   }
 
-  /** "Services Summary..." block with the real handler counters. */
-  servicesBody(): string[] {
-    return [...this.servicesSummary(true), 'The command completed successfully'];
+  servicesBody(mode: ListenerDisplayMode = 'NORMAL'): string[] {
+    return [...(mode === 'COMPAT' ? this.compatibleSummary() : this.servicesSummary(true, mode === 'VERBOSE')), 'The command completed successfully'];
   }
 
-  /** TNS error block shown by status/services when the listener is down. */
+  accessControlBody(): string[] {
+    const services = this.registeredServices();
+    if (services.length === 0) return ['The listener supports no services', 'The command completed successfully'];
+    return ['Service ACLs Summary...', ...services.flatMap(service => {
+      const instances = this.instancesOf(service);
+      return [`Service "${service}" has ${instances.length} instance(s).`,
+        ...instances.map(({ status }) => `  Instance "${this.env.sid()}": 0 failure(s), status ${status}...`)];
+    }), 'The command completed successfully'];
+  }
+
   notRunningBody(): string[] {
     return [
       TNS_ERRORS.TNS_12541,
       ` ${TNS_ERRORS.TNS_12560}`,
       `  ${TNS_ERRORS.TNS_00511}`,
+      `   ${CONNECTION_REFUSED}`,
     ];
   }
 
-  private servicesSummary(withHandlers = false): string[] {
+  private instancesOf(service: string): { status: string; counters: HandlerCounters; registered: boolean }[] {
+    return [
+      ...(this.staticallyRegistered(service) ? [{ status: 'UNKNOWN', counters: this.staticHandler(service), registered: false }] : []),
+      ...(this.dynamicallyRegistered(service) ? [{ status: this.serviceStatus() ?? 'UNKNOWN', counters: this.instanceHandler, registered: true }] : []),
+    ];
+  }
+
+  private servicesSummary(withHandlers = false, verbose = false): string[] {
     const services = this.registeredServices();
     if (services.length === 0) return ['The listener supports no services'];
     const sid = this.env.sid();
     const out = ['Services Summary...'];
     for (const service of services) {
-      const instances: Array<{ status: string; handler: string }> = [];
-      if (this.staticallyRegistered(service)) {
-        const counters = this.staticHandler(service);
-        instances.push({ status: 'UNKNOWN', handler: `"DEDICATED" established:${counters.established} refused:${counters.refused}` });
-      }
-      if (this.dynamicallyRegistered(service)) {
-        const counters = this.instanceHandler;
-        instances.push({ status: this.serviceStatus() ?? 'UNKNOWN', handler: `"DEDICATED" established:${counters.established} refused:${counters.refused} state:ready` });
-      }
+      const instances = this.instancesOf(service);
       out.push(`Service "${service}" has ${instances.length} instance(s).`);
-      for (const instance of instances) {
-        out.push(`  Instance "${sid}", status ${instance.status}, has 1 handler(s) for this service...`);
-        if (withHandlers) out.push('    Handler(s):', `      ${instance.handler}`, '         LOCAL SERVER');
+      for (const { status, counters, registered } of instances) {
+        out.push(`  Instance "${sid}", status ${status}, has 1 handler(s) for this service...`);
+        if (!withHandlers) continue;
+        out.push('    Handler(s):', `      "DEDICATED" established:${counters.established} refused:${counters.refused}${registered ? ' state:ready' : ''}`, '         LOCAL SERVER');
+        if (verbose) out.push(`         ${this.bequeathAddress()}`);
       }
     }
     return out;
+  }
+
+  private bequeathAddress(): string {
+    const sid = this.env.sid();
+    return `(ADDRESS=(PROTOCOL=BEQ)(PROGRAM=${ORACLE_CONFIG.HOME}/bin/oracle)(ARGV0='oracle${sid}')(ARGS='(LOCAL=NO)')(ENVS='ORACLE_HOME=${ORACLE_CONFIG.HOME},ORACLE_SID=${sid}'))`;
+  }
+
+  private compatibleSummary(): string[] {
+    const services = this.registeredServices();
+    if (services.length === 0) return ['The listener supports no services'];
+    return ['Services Summary...', ...services.flatMap(service => this.instancesOf(service).flatMap(({ counters }) => [
+      `  ${this.env.sid()}\t\thas 1 service handler(s)`,
+      `    DEDICATED SERVER established:${counters.established} refused:${counters.refused}`,
+      '      LOCAL SERVER',
+    ]))];
   }
 }

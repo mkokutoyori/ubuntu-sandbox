@@ -83,7 +83,7 @@ function lab() {
 describe('a mounted instance is READY for the listener, and only SYSDBA gets in', () => {
   it('lsnrctl announces the database service READY at MOUNT and BLOCKED at NOMOUNT', () => {
     const { shell, restartIn } = lab();
-    shell(`echo '${LISTENER_WITHOUT_STATIC_SERVICES}' > ${LISTENER_ORA}`);
+    shell(`echo '${LISTENER_WITHOUT_STATIC_SERVICES}' > ${LISTENER_ORA}; lsnrctl reload`);
     restartIn('mount');
     expect(shell('lsnrctl status')).toMatch(/Service "ORCL" has 1 instance\(s\)\.\n {2}Instance "ORCL", status READY/);
     restartIn('nomount');
@@ -122,7 +122,7 @@ describe('a mounted instance is READY for the listener, and only SYSDBA gets in'
 
   it('without a static registration, at NOMOUNT the listener refuses every client with ORA-12528', () => {
     const { run, shell, restartIn } = lab();
-    shell(`echo '${LISTENER_WITHOUT_STATIC_SERVICES}' > ${LISTENER_ORA}`);
+    shell(`echo '${LISTENER_WITHOUT_STATIC_SERVICES}' > ${LISTENER_ORA}; lsnrctl reload`);
     restartIn('nomount');
     expect(run('connect system/oracle@//localhost:1521/ORCL')).toContain('ORA-12528');
     run('connect / as sysdba');

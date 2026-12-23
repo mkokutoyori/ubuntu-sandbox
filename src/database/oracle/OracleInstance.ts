@@ -37,7 +37,7 @@ import type { DamagedBlock } from './storage/DamagedBlocks';
 import { blocksOfRows } from './storage/BlockModel';
 import { FailureRegistry, type FailureFinding } from './diagnostics/FailureRegistry';
 import { defaultOracleConfig } from '../engine/types/DatabaseConfig';
-import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, oracleErrorCode, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, genericServerParameterFilePath, listenerDiagnosticHome, missingFileOsLines, oracleError, osErrorLines, parameterFilePath, sessionTraceFileName, TNS_ERRORS } from './OracleConfig';
+import { BACKGROUND_PROCESS_DESCRIPTIONS, backgroundProcessCommand, oracleErrorCode, ORACLE_CONFIG, ORACLE_OS_USER, ORACLE_ERRORS, diagnosticHome, genericServerParameterFilePath, missingFileOsLines, oracleError, osErrorLines, parameterFilePath, sessionTraceFileName, TNS_ERRORS } from './OracleConfig';
 import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, bytesDisplay, effectiveParameterValues, parameterBytes } from './views/_params';
 import { DEFAULT_BUFFER_CACHE, JAVA_POOL, LARGE_POOL, SGA_COMPONENTS, SHARED_IO_POOL, SHARED_POOL, STREAMS_POOL, SystemGlobalArea } from './memory/SystemGlobalArea';
 import { MountedControlFile } from './storage/MountedControlFile';
@@ -48,6 +48,8 @@ import { REDO_BLOCK_SIZE, redoBlocksHolding, redoBlocksOfFile } from './storage/
 import { ALL_INSTANCES, PARAMETERS_THE_INSTANCE_WRITES_FROM_MEMORY, ServerParameterFile, databaseCreationParameterFile, isInstanceTunedParameter, parameterFileTimestamp, parameterItems, renderMemoryParameterFile, type MemoryParameterLine } from './ServerParameterFile';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ListenerControl } from './listener/ListenerControl';
+import { DEFAULT_LISTENER, LISTENER_PARAMETER_FILE, sameListener, type ListenerParameterFile } from './listener/ListenerConfiguration';
+import { readConnectAddresses } from '@/network/oracle-net/wire/ConnectDescriptor';
 import { DetachedProcessPort, type OsProcessPort } from './process/OsProcessPort';
 import { type IEventBus } from '@/events/EventBus';
 import { BusHolder } from '@/events/BusHolder';
@@ -553,9 +555,6 @@ export class OracleInstance {
     this.initRedoLogs();
     this.defineInstanceServices();
     this.reattachRefreshActor();
-    this._listener.setLogSink(() => {
-      this.getBus().publish({ topic: 'oracle.listener.connection-logged', payload: this.ref() });
-    });
   }
 
   /** Inject (or replace) the bus this instance publishes to. */
@@ -1744,6 +1743,7 @@ export class OracleInstance {
     const oldState = this._state;
     if (oldState === newState) return;
     this._state = newState;
+    if (newState === 'SHUTDOWN') for (const listener of this.allListeners()) listener.instanceWentDown();
     if (newState === 'NOMOUNT') this.dataGuardJournal.restart(this._hostClock.nowMs(), this._archiveLogMode);
     this.followStateWithServices(oldState, newState);
     this.getBus().publish({
@@ -3459,108 +3459,87 @@ export class OracleInstance {
 
   // ── Listener ────────────────────────────────────────────────────
 
-  /** Stateful listener: lifecycle, LREG service registration derived
-   *  from the live instance state, connection counters, transcripts. */
-  private readonly _listener = new ListenerControl({
-    sid: () => this.config.sid,
-    instanceState: () => this._state,
-    registeredServices: () => this.listenerRegisteredServices(),
-    staticServices: () => this.readStaticListenerServices(),
-    hostClock: () => this._hostClock,
-    hostName: () => this.hostName(),
-  });
+  private readonly _listener = this.createListener(DEFAULT_LISTENER);
+  private readonly _namedListeners = new Map<string, ListenerControl>();
+
+  private createListener(name: string): ListenerControl {
+    const listener = new ListenerControl({
+      name,
+      sid: () => this.config.sid,
+      instanceState: () => this._state,
+      registeredServices: () => this.servicesRegisteredWith(name),
+      writeFile: (path, content) => this.writeDeviceFile(path, content),
+      hostClock: () => this._hostClock,
+      hostName: () => this.hostName(),
+    });
+    listener.setLogSink(() => {
+      this.getBus().publish({ topic: 'oracle.listener.connection-logged', payload: { ...this.ref(), listener: name } });
+    });
+    return listener;
+  }
+
+  private servicesRegisteredWith(name: string): string[] {
+    if (sameListener(name, DEFAULT_LISTENER)) return this.listenerRegisteredServices();
+    const port = this._namedListeners.get(name.toUpperCase())?.port;
+    const local = this.getParameter('local_listener') ?? '';
+    const reached = readConnectAddresses(local).some((address) => address.port === port);
+    return reached ? this.listenerRegisteredServices() : [];
+  }
 
   get listener(): ListenerControl { return this._listener; }
+
+  listenerNamed(name: string): ListenerControl | null {
+    return sameListener(name, DEFAULT_LISTENER) ? this._listener : this._namedListeners.get(name.toUpperCase()) ?? null;
+  }
+
+  allListeners(): readonly ListenerControl[] {
+    return [this._listener, ...this._namedListeners.values()];
+  }
+
+  listenerServing(port: number, protocol: 'tcp' | 'tcps' = 'tcp'): ListenerControl | null {
+    const candidates = this.allListeners().filter(listener => (protocol === 'tcps' ? listener.tcpsPort : listener.port) === port);
+    return candidates.find(listener => listener.running) ?? candidates[0] ?? null;
+  }
 
   get listenerStatus(): 'running' | 'stopped' {
     return this._listener.running ? 'running' : 'stopped';
   }
 
-  private readStaticListenerServices(): string[] {
-    const content = this._deviceFileReader?.(`${ORACLE_CONFIG.HOME}/network/admin/listener.ora`);
-    if (!content) return [];
-    const list = /SID_LIST_LISTENER\s*=([\s\S]*?)(?:\n\s*\n|$)/i.exec(content)?.[1];
-    if (!list) return [];
-    const names: string[] = [];
-    for (const match of list.matchAll(/\(\s*(?:GLOBAL_DBNAME|SID_NAME)\s*=\s*([^)\s]+)\s*\)/gi)) {
-      names.push(match[1]);
-    }
-    return names.filter((n, i) => names.findIndex(a => a.toUpperCase() === n.toUpperCase()) === i);
+  listenerParameterFile(): ListenerParameterFile {
+    return { path: LISTENER_PARAMETER_FILE, content: this.readDeviceFile(LISTENER_PARAMETER_FILE) };
   }
 
-  private readListenerOraPort(): number | null {
-    const content = this._deviceFileReader?.(`${ORACLE_CONFIG.HOME}/network/admin/listener.ora`);
-    if (!content) return null;
-    const m = /LISTENER\s*=[\s\S]*?\(\s*PORT\s*=\s*(\d+)\s*\)/i.exec(content);
-    return m ? Number.parseInt(m[1], 10) : null;
-  }
-
-  startListener(): string {
+  startListener(alias: string = DEFAULT_LISTENER, file: ListenerParameterFile = this.listenerParameterFile()): string {
     return this.atHostTime(() => {
-      const configuredPort = this.readListenerOraPort();
-      if (configuredPort !== null) this._listener.setPort(configuredPort);
-      if (!this._listener.start()) {
-        return TNS_ERRORS.TNS_01106;
-      }
-      this.logAlert('Listener LISTENER started successfully');
-      const endpoint = `(ADDRESS=(PROTOCOL=tcp)(HOST=0.0.0.0)(PORT=${this._listener.port}))`;
-      this.getBus().publish({
-        topic: 'oracle.listener.event',
-        payload: { ...this.ref(), state: 'running', endpoint, port: this._listener.port },
-      });
-      const ver = `${ORACLE_CONFIG.VERSION}.0.0.0`;
-      const port = this._listener.port;
-      const sid = this.config.sid;
-      return [
-        `LSNRCTL for Linux: Version ${ver} - Production`,
-        `Starting ${ORACLE_CONFIG.HOME}/bin/tnslsnr: please wait...`,
-        '',
-        `TNSLSNR for Linux: Version ${ver} - Production`,
-        `System parameter file is ${ORACLE_CONFIG.HOME}/network/admin/listener.ora`,
-        `Log messages written to ${listenerDiagnosticHome(this.hostName())}/alert/log.xml`,
-        `Listening on: (DESCRIPTION=(ADDRESS=(PROTOCOL=tcp)(HOST=0.0.0.0)(PORT=${port})))`,
-        '',
-        `Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=${port})))`,
-        ...this._listener.statusBody(),
-        '',
-        'Listener started successfully.',
-      ].join('\n');
+      const listener = this.listenerNamed(alias) ?? this.createListener(alias);
+      if (listener.running) return oracleError(TNS_ERRORS.TNS_01106, listener.alias);
+      if (listener !== this._listener) this._namedListeners.set(alias.toUpperCase(), listener);
+      listener.start(alias, file);
+      this.publishListenerState(listener, 'running');
+      listener.announceStart();
+      return listener.startTranscript().join('\n');
     });
   }
 
-  stopListener(): string {
+  stopListener(name: string = DEFAULT_LISTENER): string {
     return this.atHostTime(() => {
-      if (!this._listener.stop()) {
-        return TNS_ERRORS.TNS_12541;
-      }
-      this.logAlert('Listener LISTENER stopped');
-      this.getBus().publish({
-        topic: 'oracle.listener.event',
-        payload: { ...this.ref(), state: 'stopped', endpoint: '', port: this._listener.port },
-      });
-      const ver = `${ORACLE_CONFIG.VERSION}.0.0.0`;
-      const port = this._listener.port;
-      return [
-        `LSNRCTL for Linux: Version ${ver} - Production`,
-        `Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=${port})))`,
-        `The command completed successfully`,
-        '',
-        'Listener stopped.',
-      ].join('\n');
+      const listener = this.listenerNamed(name);
+      if (listener === null || !listener.stop()) return TNS_ERRORS.TNS_12541;
+      this.publishListenerState(listener, 'stopped');
+      return 'The command completed successfully';
+    });
+  }
+
+  private publishListenerState(listener: ListenerControl, state: 'running' | 'stopped'): void {
+    const endpoint = state === 'running' ? `(ADDRESS=(PROTOCOL=tcp)(HOST=${listener.endpointHost})(PORT=${listener.port}))` : '';
+    this.getBus().publish({
+      topic: 'oracle.listener.event',
+      payload: { ...this.ref(), listener: listener.name, state, endpoint, port: listener.port },
     });
   }
 
   getListenerStatus(): string {
-    const ver = `${ORACLE_CONFIG.VERSION}.0.0.0`;
-    const port = this._listener.port;
-    const header = [
-      `LSNRCTL for Linux: Version ${ver} - Production`,
-      `Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=${port})))`,
-    ];
-    const body = this._listener.running
-      ? this._listener.statusBody()
-      : this._listener.notRunningBody();
-    return [...header, ...body].join('\n');
+    return (this._listener.running ? this._listener.statusBody() : this._listener.notRunningBody()).join('\n');
   }
 
   // ── Configuration file content ─────────────────────────────────

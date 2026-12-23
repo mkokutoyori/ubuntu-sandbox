@@ -324,6 +324,7 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     sync.primeDatafiles(deviceId);
     sync.primeSgaMemory(deviceId);
     listenerTcp.primeListener(deviceId);
+    db.instance.listener.announceStart();
 
     if (racInfo) {
       // instance_name defaults to the SID (initParameters()); a RAC
@@ -801,7 +802,7 @@ ADR_BASE_LISTENER = ${oracleBase}
 `,
     // sqlnet.ora
     [`${oracleHome}/network/admin/sqlnet.ora`]:
-`NAMES.DIRECTORY_PATH = (TNSNAMES, LDAP)
+`NAMES.DIRECTORY_PATH= (TNSNAMES, EZCONNECT)
 SQLNET.AUTHENTICATION_SERVICES = (NTS)
 SQLNET.EXPIRE_TIME = 10
 `,

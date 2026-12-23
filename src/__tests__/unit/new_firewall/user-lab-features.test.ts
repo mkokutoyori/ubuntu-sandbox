@@ -123,7 +123,7 @@ describe('user lab — everyday tools across FW1', () => {
   it('tnsping reaches the listener of Server1 through FW1', async () => {
     const lab = await configuredLab();
     const out = await lab.PC1.executeCommand('tnsping 192.168.30.4:1521/ORCL');
-    expect(out).toContain('(HOST = 192.168.30.4)(PORT = 1521)');
+    expect(out).toContain('(HOST=192.168.30.4)(PORT=1521)');
     expect(out).toMatch(/^OK \(\d+ msec\)$/m);
   });
 

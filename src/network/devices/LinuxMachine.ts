@@ -660,6 +660,10 @@ export abstract class LinuxMachine extends EndHost
     return this.ipv6NeighborStore;
   }
   protected override get udpDiscoversPathMtu(): boolean { return true; }
+  protected override tcpConnectDestination(remoteIp: string): string {
+    return remoteIp === '0.0.0.0' ? '127.0.0.1' : remoteIp === '::' ? '::1' : remoteIp;
+  }
+
   protected override get tcpEcnPolicy(): TcpEcnPolicy { return this.ipv4Settings.ecnPolicy; }
   protected override get tcpEcnFallsBack(): boolean { return this.ipv4Settings.ecnFallsBack; }
   protected override get tcpOptionPolicy(): TcpOptionPolicy { return this.ipv4Settings.optionPolicy; }

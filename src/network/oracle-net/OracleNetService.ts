@@ -1,3 +1,5 @@
+import { getDefaultScheduler } from '@/events/Scheduler';
+import { TimerSet } from '@/events/TimerSet';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import type { ListenerControl } from '@/database/oracle/listener/ListenerControl';
 import {
@@ -6,7 +8,7 @@ import {
   readNsHeader,
 } from './wire/NsPacket';
 import { NsDataAssembler, NsPacketStream, encodeDataPackets } from './wire/NsStream';
-import { asksForPing, findBalancedGroups, PING_ACCEPTED, parseConnectDescriptor } from './wire/ConnectDescriptor';
+import { asksForPing, findBalancedGroups, pingAccepted, parseConnectDescriptor } from './wire/ConnectDescriptor';
 
 export interface OracleNetPeer {
   readonly remoteIp: string;
@@ -41,6 +43,7 @@ class OracleNetConnection {
   private sduSize = NS_SDU_SIZE;
   private context: OracleNetCallContext | null = null;
   private sawConnect = false;
+  private readonly timers = new TimerSet(getDefaultScheduler);
 
   constructor(
     private readonly socket: OracleNetSocket,
@@ -49,11 +52,22 @@ class OracleNetConnection {
   ) {}
 
   attach(): void {
+    this.limitWaitForRequest();
     this.socket.onData((data) => this.receive(data));
     this.socket.onClose(() => {
+      this.timers.clearAll();
       if (!this.sawConnect) this.listener.recordScanAttempt(this.socket.remoteIp, 'syn-probe');
       if (this.context !== null) this.handler?.connectionClosed?.(this.context);
     });
+  }
+
+  private limitWaitForRequest(): void {
+    const seconds = Number(this.listener.setting('inbound_connect_timeout'));
+    if (seconds <= 0) return;
+    this.timers.setTimeout(() => {
+      this.listener.recordTimedOutConnection({ address: this.socket.remoteIp, port: this.socket.remotePort });
+      this.socket.close();
+    }, seconds * 1000);
   }
 
   private receive(data: unknown): void {
@@ -69,6 +83,7 @@ class OracleNetConnection {
 
   private onConnect(packet: Uint8Array): void {
     this.sawConnect = true;
+    this.timers.clearAll();
     const body = decodeConnect(packet);
     if (!body) {
       this.refuse(NsRefuseReason.System, ORACLE_ERRORS.ORA_12547);
@@ -120,7 +135,7 @@ class OracleNetConnection {
   private answerPing(): void {
     this.listener.recordPing();
     this.socket.send(encodeRefuse({
-      userReason: NsRefuseReason.None, systemReason: NsRefuseReason.None, refuseData: `(DESCRIPTION=${PING_ACCEPTED})`,
+      userReason: NsRefuseReason.None, systemReason: NsRefuseReason.None, refuseData: `(DESCRIPTION=${pingAccepted(this.listener.alias)})`,
     }));
     this.socket.close();
   }

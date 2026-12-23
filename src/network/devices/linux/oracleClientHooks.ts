@@ -1,11 +1,12 @@
 import type { HostCapableDevice } from '@/network';
-import { handleTnsping } from '@/terminal/commands/OracleCommands';
+import type { NetUtilityRun } from '@/terminal/commands/ListenerControlUtility';
+import { runTnsping } from '@/terminal/commands/tnsping';
 import { isSilentSqlPlus, parseSqlPlusInvocation, sqlPlusBatchInput, type SqlPlusRun } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 
 interface OracleClientExecutor {
-  _oracleTnsping: ((args: string[]) => string) | null;
+  _oracleTnsping: ((args: string[]) => NetUtilityRun) | null;
   _oracleBootstrap: ((args: string[], stdin?: string) => SqlPlusRun | null) | null;
   commandEnvironment?(): Readonly<Record<string, string>>;
   oracleCaller?(program: string): OsSecurityContext;
@@ -14,11 +15,7 @@ interface OracleClientExecutor {
 export function installOracleClientHooks(
   device: HostCapableDevice, executor: OracleClientExecutor, options: { readonly clientOnly?: boolean } = {},
 ): void {
-  executor._oracleTnsping = (args) => {
-    const lines: string[] = [];
-    handleTnsping(device, args, (text) => lines.push(text));
-    return lines.join('\n');
-  };
+  executor._oracleTnsping = (args) => runTnsping(device, args);
   executor._oracleBootstrap = (args, stdin) => {
     const { connArgs } = parseSqlPlusInvocation(args);
     if (!connArgs || !connArgs[0].includes('@')) return null;

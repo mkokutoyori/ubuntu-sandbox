@@ -10,8 +10,9 @@
  * log_status, trc_level, log_file and log_directory write `* <parameter> * 0`; `set log_status off` is itself logged and
  * `set log_status on` is not (logging is off when it is processed); `set log_file|log_directory` under ADR answers
  * TNS-01251 and logs `* log_file * 1251` followed by the TNS line; `set bogus` answers NL-00853 and logs nothing; a status
- * against a stopped listener logs nothing. Not modelled: CRS=ON in the stop entry (container only), the
- * "WARNING: Subscription for node down event" noise the real file also carries, ADR disabled mode.
+ * against a stopped listener logs nothing. The start, stop and reload notices, CRS=ON and
+ * the "WARNING: Subscription for node down event" line are covered by probe-oracle-lsnrctl-tnsping-measured-on-19c. Not
+ * modelled: ADR disabled mode.
  * Measured before the change: no lsnrctl command wrote anything to listener.log, and `lsnrctl set|show` answered
  * LSNRCTL-00112. All 8 cases fall before the change, the witness included (no listener.log existed until a client connected);
  * the witness only proves, after the change, that the file is created by an lsnrctl command and not by a connection.

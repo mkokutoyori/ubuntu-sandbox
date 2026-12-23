@@ -11,6 +11,7 @@
 
 
 
+import { DEFAULT_LISTENER } from '../listener/ListenerConfiguration';
 import type { OracleBlockCorruptionType } from '../events';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import {
@@ -495,8 +496,9 @@ export class OracleRuntimeStateActor {
       })),
 
       this.bus.subscribe('oracle.listener.event', scoped<{
-        deviceId: string; state: 'running' | 'stopped'; endpoint: string;
+        deviceId: string; listener: string; state: 'running' | 'stopped'; endpoint: string;
       }>((p) => {
+        if (p.listener !== DEFAULT_LISTENER) return;
         this.state.listenerState = p.state;
         this.state.listenerEndpoint = p.endpoint;
       })),

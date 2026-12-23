@@ -70,8 +70,9 @@ describe('listener.log', () => {
     const lines = (await server.executeCommand(`cat ${LOG}`)).split('\n');
     const stamp = String.raw`\d{2}-[A-Z]{3}-\d{4} \d{2}:\d{2}:\d{2}`;
     const from = String.raw`\(CID=\(PROGRAM=sqlplus\)\(HOST=ORA\)\(USER=oracle\)\)\) \* \(ADDRESS=\(PROTOCOL=tcp\)\(HOST=127\.0\.0\.1\)\(PORT=`;
-    expect(lines[0]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}[+-]\d{2}:\d{2}$/);
-    expect(lines[1]).toMatch(new RegExp(`^${stamp} \\* \\(CONNECT_DATA=\\(SERVICE_NAME=ORCL\\)${from}${session.split(' ')[0]}\\)\\) \\* establish \\* ORCL \\* 0$`));
+    const established = lines.findIndex(line => line.includes('* establish * ORCL * 0'));
+    expect(lines.slice(0, established).findLast(line => /^\d{4}-/.test(line))).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}[+-]\d{2}:\d{2}$/);
+    expect(lines[established]).toMatch(new RegExp(`^${stamp} \\* \\(CONNECT_DATA=\\(SERVICE_NAME=ORCL\\)${from}${session.split(' ')[0]}\\)\\) \\* establish \\* ORCL \\* 0$`));
     const refused = lines.findIndex(line => new RegExp(`^${stamp} \\* \\(CONNECT_DATA=\\(SERVICE_NAME=nosuch\\)${from}\\d+\\)\\) \\* establish \\* nosuch \\* 12514$`).test(line));
     expect(lines[refused + 1]).toBe('TNS-12514: TNS:listener does not currently know of service requested in connect descriptor');
   });

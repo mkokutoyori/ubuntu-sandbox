@@ -95,6 +95,8 @@ import { FtpSubShell } from '@/terminal/subshells/FtpSubShell';
 import { FtpClientSession } from '@/network/ftp/FtpClientSession';
 import { AdrciSubShell } from '@/terminal/subshells/AdrciSubShell';
 import { DEFAULT_OS_CONTEXT } from '@/database/oracle/security/types';
+import { ListenerControlUtility } from '@/terminal/commands/ListenerControlUtility';
+import { ListenerControlSubShell } from '@/terminal/subshells/ListenerControlSubShell';
 import { DgmgrlSubShell } from '@/terminal/subshells/DgmgrlSubShell';
 import { DgmgrlClient, dgmgrlConversation, type DgmgrlConversation } from '@/terminal/commands/DgmgrlCommands';
 import { adrciBanner, adrciInterpreterOn } from '@/terminal/commands/adrci';
@@ -986,12 +988,13 @@ export class LinuxTerminalSession extends TerminalSession {
         return;
       }
       if (parts[0] === 'lsnrctl') {
-        handleLsnrctl(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+        if (parts.length === 1) this.enterListenerControl();
+        else handleLsnrctl(this.device, words.slice(1), (text, type) => this.addLine(text, type), this.shell ?? undefined);
         this.notify();
         return;
       }
       if (parts[0] === 'tnsping') {
-        handleTnsping(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+        handleTnsping(this.device, words.slice(1), (text, type) => this.addLine(text, type), this.shell ?? undefined);
         this.notify();
         return;
       }
@@ -2220,6 +2223,13 @@ export class LinuxTerminalSession extends TerminalSession {
     const shell = new AdrciSubShell(adrciInterpreterOn(this.device));
     for (const line of adrciBanner(this.device)) this.addLine(line);
     this.activeSubShell = shell;
+    this._inputBuf = '';
+  }
+
+  private enterListenerControl(): void {
+    const utility = new ListenerControlUtility(this.device, this.shell ?? undefined);
+    for (const line of utility.welcome()) this.addLine(line);
+    this.activeSubShell = new ListenerControlSubShell(utility, () => (this.device as { syncTcpsListener?: () => void }).syncTcpsListener?.());
     this._inputBuf = '';
   }
 

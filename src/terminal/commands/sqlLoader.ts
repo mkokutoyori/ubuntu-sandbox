@@ -1,3 +1,4 @@
+import { ClientStreams, type ClientStreamsRun } from './ClientStreams';
 import type { ClientPrompt, ClientReply, PromptingClient } from '@/terminal/subshells/ClientDialogSubShell';
 import type { HostCapableDevice } from '@/network';
 import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
@@ -78,7 +79,7 @@ export class SqlLoaderClient implements PromptingClient {
       this.parameters = LoaderParameters.parse(this.args, path => this.files.read(path));
     } catch (error) {
       if (!(error instanceof ParameterError)) throw error;
-      return this.done([...error.lines, ...this.banner, SQLLDR_ERRORS.COMMAND_LINE], EXIT_FAILURE);
+      return this.refuse([], [...error.lines, ...this.banner, SQLLDR_ERRORS.COMMAND_LINE]);
     }
     if (this.parameters.flag('HELP')) return this.done([...this.banner, ...SQLLDR_USAGE], 0);
     return this.proceed();
@@ -86,7 +87,7 @@ export class SqlLoaderClient implements PromptingClient {
 
   answer(line: string): ClientReply {
     if (this.asked === 'CONTROL') {
-      if (line.trim() === '') return this.done([SQLLDR_ERRORS.NO_CONTROL_FILE], EXIT_FAILURE);
+      if (line.trim() === '') return this.refuse([], [SQLLDR_ERRORS.NO_CONTROL_FILE]);
       this.parameters = this.parameters!.with([['CONTROL', line.trim()]]);
       return this.proceed();
     }
@@ -112,6 +113,10 @@ export class SqlLoaderClient implements PromptingClient {
     return { lines, prompt, exitCode: EXIT_FAILURE };
   }
 
+  private refuse(shown: readonly string[], messages: readonly string[], exitCode: number = EXIT_FAILURE): ClientReply {
+    return { lines: [...shown, ...messages], prompt: null, exitCode, errorsFrom: shown.length };
+  }
+
   private done(lines: string[], exitCode: number): ClientReply {
     return { lines, prompt: null, exitCode };
   }
@@ -119,14 +124,14 @@ export class SqlLoaderClient implements PromptingClient {
   private execute(credentials: string): ClientReply {
     const parameters = this.parameters!;
     const shown = parameters.silences('HEADER') ? [] : this.banner;
-    if (parameters.number('ROWS') === 0) return this.done([...shown, SQLLDR_ERRORS.INVALID_ROWS], EXIT_FAILURE);
+    if (parameters.number('ROWS') === 0) return this.refuse(shown, [SQLLDR_ERRORS.INVALID_ROWS]);
     const controlPath = withExtension(parameters.text('CONTROL')!, 'ctl');
     const logPath = this.logPath(controlPath);
     const writeLog = (lines: readonly string[]): boolean => this.files.write(logPath, [...this.banner, ...lines].map(line => `${line}\n`).join(''), LOG_UMASK);
-    if (!writeLog([])) return this.done([...shown, oracleError(SQLLDR_ERRORS.LOG_FILE, logPath)], EXIT_FATAL);
+    if (!writeLog([])) return this.refuse(shown, [oracleError(SQLLDR_ERRORS.LOG_FILE, logPath)], EXIT_FATAL);
     const refused = (messages: readonly string[]): ClientReply => {
       writeLog(messages);
-      return this.done([...shown, ...messages], EXIT_FAILURE);
+      return this.refuse(shown, messages);
     };
     if (/\/(?=@|$)/.test(credentials) && credentials !== '/') return refused([SQLLDR_ERRORS.LOGON, ORACLE_ERRORS.ORA_01005]);
     const logon = openClientSession(this.device, logonWords(credentials), this.caller);
@@ -189,18 +194,16 @@ export function sqlLoaderOn(device: HostCapableDevice, args: readonly string[], 
   return new SqlLoaderClient(device, args, device.oracleCaller?.('sqlldr'), files);
 }
 
-export function runSqlLoader(device: HostCapableDevice, args: readonly string[], stdin: string): { output: string; exitCode: number } {
+export function runSqlLoader(device: HostCapableDevice, args: readonly string[], stdin: string): ClientStreamsRun {
   const client = sqlLoaderOn(device, args);
   const answers = stdin === '' ? [] : stdin.replace(/\n$/, '').split('\n');
-  let output = '';
+  const streams = new ClientStreams();
   let reply = client.start();
-  const print = (lines: readonly string[]): void => { output += lines.map(line => `${line}\n`).join(''); };
   while (reply.prompt !== null) {
-    print(reply.lines);
-    output += reply.prompt.promptText;
-    if (reply.prompt.kind === 'password') output += '\n';
+    streams.reply(reply.lines, reply.lines.length);
+    streams.stdout(`${reply.prompt.promptText}${reply.prompt.kind === 'password' ? '\n' : ''}`);
     reply = client.answer(reply.prompt.kind === 'password' ? '' : answers.shift() ?? '');
   }
-  print(reply.lines);
-  return { output, exitCode: reply.exitCode };
+  streams.reply(reply.lines, reply.errorsFrom ?? reply.lines.length);
+  return streams.exit(reply.exitCode);
 }
