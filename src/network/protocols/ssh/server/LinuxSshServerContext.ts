@@ -9,6 +9,7 @@
  */
 
 
+import type { RequiredAuthentication } from './RequiredAuthentication';
 import { installedVersionIn } from '@/network/devices/linux/packages/PackageState';
 import { opensshServerIdentification } from '../serverIdentification';
 import { simulationNowMs } from '@/network/core/SystemClock';
@@ -549,6 +550,10 @@ export class LinuxSshServerContext implements ISshServerContext {
   agentForwardingPermitted(user: SshUserContext, clientIp: string, keyOptions: AuthorizedKeyOptions | null): boolean {
     if (keyOptions?.noAgentForwarding === true) return false;
     return this.accessPolicy().agentForwarding(user.username, clientIp);
+  }
+
+  requiredAuthentication(user: string, clientIp: string): RequiredAuthentication {
+    return this.accessPolicy().requiredAuthentication(user, clientIp);
   }
 
   maxAuthTriesFor(user: string, clientIp: string): number {

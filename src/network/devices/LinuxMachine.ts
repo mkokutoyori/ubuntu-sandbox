@@ -22,6 +22,8 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { GoogleAuthenticatorEnrolment } from './linux/otp/GoogleAuthenticator';
+import { enrolmentHost } from './linux/commands/iam/OneTimePasswords';
 import type { TypedLine } from '@/bash/history/TypedCommand';
 import { plainPrompt, styledPrompt } from '@/bash/runtime/PromptString';
 import { restoreKernelAudit, saveKernelAudit } from './linux/audit/tools/LinuxAuditctlHost';
@@ -6797,6 +6799,10 @@ export abstract class LinuxMachine extends EndHost
       return matches.length === 0 ? [word] : matches;
     });
     return this.executor.rmDryRun(expanded, answers);
+  }
+
+  beginOtpEnrolment(args: readonly string[]): GoogleAuthenticatorEnrolment {
+    return new GoogleAuthenticatorEnrolment(args, enrolmentHost(this.executor, true));
   }
 
   typeAheadOnTerminal(lines: readonly string[]): void {

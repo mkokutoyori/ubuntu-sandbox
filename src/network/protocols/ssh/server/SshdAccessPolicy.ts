@@ -1,4 +1,5 @@
 import type { AuthMethodType } from '../auth/ISshAuthMethod';
+import { RequiredAuthentication } from './RequiredAuthentication';
 import { SshdServerConfig, type SshdEffectiveView } from './SshdServerConfig';
 
 export type SshdAccountMethod = 'password' | 'publickey' | 'keyboard-interactive';
@@ -72,6 +73,14 @@ export class SshdAccessPolicy {
     if (offered.password && this.methodEnabled(user, address, 'password')) methods.push('password');
     if (offered.keyboardInteractive && this.methodEnabled(user, address, 'keyboard-interactive')) methods.push('keyboard-interactive');
     return methods;
+  }
+
+  requiredAuthentication(user: string, address: string): RequiredAuthentication {
+    const view = this.view(user, address);
+    const enabled: Readonly<Record<string, boolean>> = {
+      publickey: view.pubkeyAuthentication, password: view.passwordAuthentication, 'keyboard-interactive': view.kbdInteractiveAuthentication,
+    };
+    return new RequiredAuthentication(view.authenticationMethods, (method) => enabled[method] ?? false);
   }
 
   bannerPath(user: string, address: string): string | null {

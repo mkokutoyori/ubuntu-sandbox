@@ -193,6 +193,7 @@ export function dumpSshdConfig(
   }
   for (const entry of values.get('acceptenv') ?? []) for (const pattern of entry.split(/\s+/)) out.push(`acceptenv ${pattern}`);
   for (const entry of values.get('setenv') ?? []) out.push(`setenv ${entry}`);
+  out.push(`authenticationmethods ${one('authenticationmethods') ?? 'any'}`);
   const sftp = values.get('subsystem sftp');
   out.push(`subsystem sftp ${sftp === undefined ? profile.sftpServer : sftp[0].replace(/^sftp\s+/, '')}`);
   for (const [identity, entries] of values) {

@@ -1,3 +1,4 @@
+import { authenticationMethodsProblem } from './RequiredAuthentication';
 import { SSHD_CONFIG_KEYWORDS, SSHD_GLOBAL_ONLY_KEYWORDS } from './SshdConfigKeywords';
 import type { SshdConfigSource } from './SshdConfigText';
 
@@ -106,6 +107,7 @@ function diagnoseArgument(keyword: string, argument: string): string | null {
     const value = argument.split(/\s+/)[0];
     return /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 65535 ? null : 'Badly formatted port number.';
   }
+  if (keyword === 'authenticationmethods') return authenticationMethodsProblem('AuthenticationMethods', argument);
   const allowed = ENUM_VALUES[keyword];
   if (allowed !== undefined) {
     if (argument === '') return 'missing argument.';

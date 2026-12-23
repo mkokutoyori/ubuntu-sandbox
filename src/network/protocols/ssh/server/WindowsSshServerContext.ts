@@ -5,6 +5,7 @@
  * Reference: DESIGN-SSH-SFTP.md section 8.
  */
 
+import type { RequiredAuthentication } from './RequiredAuthentication';
 import { createOpenSshDirectories, insecureKeyFile } from '@/network/devices/windows/WindowsOpenSshFiles';
 import { guardedFileSystem, principalOf } from '@/network/devices/windows/WindowsFsAccess';
 import { WINDOWS_OPENSSH_SSHD_CONFIG } from './WindowsSshdConfigFile';
@@ -223,6 +224,10 @@ export class WindowsSshServerContext implements ISshServerContext {
 
   private loginShellKind(): 'cmd' | 'powershell' {
     return this.shellExecutor?.defaultShell?.().kind ?? 'cmd';
+  }
+
+  requiredAuthentication(user: string, clientIp: string): RequiredAuthentication {
+    return this.policy.requiredAuthentication(user, clientIp);
   }
 
   maxAuthTriesFor(user: string, clientIp: string): number {

@@ -17,7 +17,7 @@ export interface UserauthInfoRequest {
 export type UserauthReply =
   | { readonly kind: 'success' }
   | { readonly kind: 'pk_ok' }
-  | { readonly kind: 'failure'; readonly methods: string }
+  | { readonly kind: 'failure'; readonly methods: string; readonly partial?: boolean }
   | { readonly kind: 'disconnect'; readonly reason: string }
   | { readonly kind: 'closed' };
 
@@ -155,6 +155,7 @@ export async function runUserauth(
     if (reply.kind === 'pk_ok') return { kind: 'closed' };
     if (reply.kind === 'success') return lastMethod === undefined ? reply : { kind: 'success', method: lastMethod };
     if (reply.kind !== 'failure') return reply;
+    if (reply.partial === true) identitiesOffered = 0;
     trace(`Authentications that can continue: ${reply.methods}`);
     let sent: UserauthReply | null = null;
     while (sent === null) {

@@ -21,13 +21,19 @@ export type AccountLifecycleVerdict =
       detail?: string;
     };
 
-export interface KeyboardInteractiveChallenge {
-  readonly device: string;
+export interface KeyboardInteractiveRound {
   readonly name: string;
   readonly instruction: string;
   readonly prompts: readonly { readonly prompt: string; readonly echo: boolean }[];
+}
+
+export type AskKeyboardInteractive = (round: KeyboardInteractiveRound) => Promise<readonly string[] | null>;
+
+export interface KeyboardInteractiveChallenge extends KeyboardInteractiveRound {
+  readonly device: string;
   verify(user: string, responses: readonly string[]): boolean;
   verifyAsync?(user: string, responses: readonly string[]): Promise<boolean>;
+  converse?(user: string, ask: AskKeyboardInteractive): Promise<boolean>;
 }
 
 /**

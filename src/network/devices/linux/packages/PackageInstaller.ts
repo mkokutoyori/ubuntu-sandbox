@@ -189,6 +189,7 @@ export function installPackage(host: PackageHost, entry: PackageEntry): void {
   unpackShippedFiles(host, entry);
   PROVISIONERS[entry.name]?.(host);
   for (const file of entry.programFiles ?? []) {
+    host.vfs.mkdirp(file.slice(0, file.lastIndexOf('/')), 0o755, 0, 0);
     if (!host.vfs.exists(file)) host.vfs.createFileAt(file, PROGRAM_FILE_CONTENT, 0o644, 0, 0);
   }
   for (const binary of shippedCommandBinaries(entry)) {

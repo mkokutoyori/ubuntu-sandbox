@@ -1,3 +1,4 @@
+import type { RequiredAuthentication } from './RequiredAuthentication';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * ISshServerContext — contract every device implements to host an SSH server.
@@ -268,6 +269,7 @@ export interface ISshServerContext {
   sftpSessionRoot?(user: SshUserContext): string;
   readonly maxAuthTriesDisconnect?: string;
   maxAuthTriesFor?(user: string, clientIp: string): number;
+  requiredAuthentication?(user: string, clientIp: string): RequiredAuthentication;
   authMethodEnabled?(user: string, clientIp: string, method: 'password' | 'publickey' | 'keyboard-interactive'): boolean;
   availableMethodsFor?(user: string, clientIp: string): readonly AuthMethodType[];
 }

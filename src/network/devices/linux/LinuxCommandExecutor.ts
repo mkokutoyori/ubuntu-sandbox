@@ -4,6 +4,7 @@ import { isShellBuiltinName } from '@/bash/runtime/Builtins';
  * Linux command executor - orchestrates parsing and dispatching to command modules.
  */
 
+import { binariesAbsentFromImage } from './packages/PackageDatabase';
 import { captureShippedFiles } from './packages/ShippedFiles';
 import type { ShippedFile } from './packages/PackageInfo';
 import type { PromptFacts } from '@/bash/runtime/PromptString';
@@ -2883,7 +2884,7 @@ export class LinuxCommandExecutor {
     host: string, user: string, password: string | undefined,
     port = 22, identities: string[] = [], strict: StrictHostKeyChecking = 'accept-new',
     authentication?: SshClientAuthentication, algorithms?: SshAlgorithmPreferences, dialAddress?: string,
-    proxy?: TcpConnector, trust?: Pick<WireSshTarget, 'knownHosts' | 'hashKnownHosts' | 'identitiesOnly' | 'certificateFiles' | 'revokedHostKeys' | 'io'>,
+    proxy?: TcpConnector, trust?: Pick<WireSshTarget, 'knownHosts' | 'hashKnownHosts' | 'identitiesOnly' | 'certificateFiles' | 'revokedHostKeys' | 'io' | 'passwordPrompt'>,
   ): Promise<{
     session: SshSession | null; authRefused: boolean; streamed?: boolean; denial?: string; notices: string[]; keyExchangeFailure?: string;
     hostKeyRefusal?: string; connectionFailure?: string; refusedSession?: SshSession; passwordPromptsLeft?: number;
@@ -2992,9 +2993,13 @@ export class LinuxCommandExecutor {
     const proxy = target.proxyCommand === null ? null : this.proxyCommandRoute(target, typed);
     const innerAsks = target.proxyCommand !== null && /^\s*ssh\s/.test(target.proxyCommand);
     const stdinPwd = (innerAsks ? typed[1] : typed[0]) || undefined;
-    const consumed = (typed[0] ? 1 : 0) + (innerAsks && typed[1] ? 1 : 0);
+    let consumed = (typed[0] ? 1 : 0) + (innerAsks && typed[1] ? 1 : 0);
+    let asked = 0;
+    const answers = innerAsks ? typed.slice(1) : typed;
+    const keyboard = stdinPwd === undefined || answers.length < 2 ? undefined : (): string => answers[Math.min(asked++, answers.length - 1)];
     try {
-      const dialed = await this.dialSshTarget(args, target, opts, stdinPwd, proxy?.connector);
+      const dialed = await this.dialSshTarget(args, target, opts, stdinPwd, proxy?.connector, undefined, keyboard);
+      consumed += Math.max(0, asked - 1);
       if (dialed.kind === 'failed') {
         if (passwordDriver !== undefined && dialed.promptedAgain !== undefined) return passwordDriver.promptedAgain(dialed.promptedAgain.notices);
         return proxy !== null && proxy.diagnostics.length > 0
@@ -3018,7 +3023,7 @@ export class LinuxCommandExecutor {
 
   private async dialSshTarget(
     args: string[], target: WireExecTarget, opts: SshClientOpts, stdinPwd: string | undefined,
-    proxy?: TcpConnector, io?: ITerminalIO,
+    proxy?: TcpConnector, io?: ITerminalIO, keyboard?: () => string,
   ): Promise<
     | { kind: 'failed'; result: { output: string; exitCode: number }; promptedAgain?: { readonly notices: readonly string[] } }
     | { kind: 'connected'; session: SshSession; wire: Awaited<ReturnType<LinuxCommandExecutor['connectWireSsh']>>; resolution: { address: string } }
@@ -3038,7 +3043,7 @@ export class LinuxCommandExecutor {
     const wire = await this.connectWireSsh(
       target.host, target.user, stdinPwd, target.port, target.identities, target.strict, target.authentication,
       target.algorithms, resolution.address, proxy,
-      { knownHosts: target.knownHosts, hashKnownHosts: target.hashKnownHosts, identitiesOnly: target.identitiesOnly, certificateFiles: target.certificateFiles, ...(target.revokedHostKeys === undefined ? {} : { revokedHostKeys: target.revokedHostKeys }), ...(io === undefined ? {} : { io }) });
+      { knownHosts: target.knownHosts, hashKnownHosts: target.hashKnownHosts, identitiesOnly: target.identitiesOnly, certificateFiles: target.certificateFiles, ...(target.revokedHostKeys === undefined ? {} : { revokedHostKeys: target.revokedHostKeys }), ...(io === undefined ? {} : { io }), ...(keyboard === undefined ? {} : { passwordPrompt: keyboard }) });
     if (wire.session === null && wire.streamed === true && wire.authRefused) {
       return { kind: 'failed', result: { output: '', exitCode: 255 } };
     }
@@ -7643,7 +7648,9 @@ export class LinuxCommandExecutor {
     // can only mean the user deleted it — that is what makes `rm /bin/ls`
     // answerable at all (docs/PRD-Pannes.md §F7.7). Without this step a
     // presence check would fire for paths the image never provisioned.
-    for (const declared of Object.values(STANDARD_BIN_PATHS)) {
+    const absent = new Set(binariesAbsentFromImage());
+    for (const [name, declared] of Object.entries(STANDARD_BIN_PATHS)) {
+      if (absent.has(name)) continue;
       const path = canonicalBinPath(declared);
       if (!this.vfs.exists(path)) {
         this.vfs.writeFile(path, SHIPPED_STUB_CONTENT, 0, 0, 0o022);

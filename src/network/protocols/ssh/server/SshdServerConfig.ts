@@ -1,3 +1,4 @@
+import { parseAuthenticationMethods } from './RequiredAuthentication';
 import type { SshServerConfig } from './ISshServerContext';
 import { addressListMatches, globMatch, permitOpenAllows } from '../SshPureUtils';
 export type SshdAddressFamily = 'any' | 'inet' | 'inet6';
@@ -24,6 +25,7 @@ export interface SshdMatchOverrides {
   passwordAuthentication?: boolean;
   pubkeyAuthentication?: boolean;
   kbdInteractiveAuthentication?: boolean;
+  authenticationMethods?: readonly string[];
   challengeResponseAuthentication?: boolean;
   maxAuthTries?: number;
   maxSessions?: number;
@@ -61,6 +63,7 @@ export interface SshdEffectiveView {
   readonly passwordAuthentication: boolean;
   readonly pubkeyAuthentication: boolean;
   readonly kbdInteractiveAuthentication: boolean;
+  readonly authenticationMethods: readonly string[];
   readonly challengeResponseAuthentication: boolean;
   readonly maxAuthTries: number;
   readonly maxSessions: number;
@@ -100,6 +103,7 @@ export interface SshdServerConfigSnapshot {
   readonly passwordAuthentication: boolean;
   readonly pubkeyAuthentication: boolean;
   readonly kbdInteractiveAuthentication: boolean;
+  readonly authenticationMethods: readonly string[];
   readonly challengeResponseAuthentication: boolean;
   readonly gssapiAuthentication: boolean;
   readonly hostbasedAuthentication: boolean;
@@ -217,6 +221,7 @@ export class SshdServerConfig implements SshdServerConfigSnapshot {
   readonly passwordAuthentication: boolean;
   readonly pubkeyAuthentication: boolean;
   readonly kbdInteractiveAuthentication: boolean;
+  readonly authenticationMethods: readonly string[];
   readonly challengeResponseAuthentication: boolean;
   readonly gssapiAuthentication: boolean;
   readonly hostbasedAuthentication: boolean;
@@ -277,6 +282,7 @@ export class SshdServerConfig implements SshdServerConfigSnapshot {
     this.passwordAuthentication = s.passwordAuthentication;
     this.pubkeyAuthentication = s.pubkeyAuthentication;
     this.kbdInteractiveAuthentication = s.kbdInteractiveAuthentication;
+    this.authenticationMethods = s.authenticationMethods;
     this.challengeResponseAuthentication = s.challengeResponseAuthentication;
     this.gssapiAuthentication = s.gssapiAuthentication;
     this.hostbasedAuthentication = s.hostbasedAuthentication;
@@ -339,6 +345,7 @@ export class SshdServerConfig implements SshdServerConfigSnapshot {
       passwordAuthentication: true,
       pubkeyAuthentication: true,
       kbdInteractiveAuthentication: false,
+      authenticationMethods: Object.freeze([]),
       challengeResponseAuthentication: false,
       gssapiAuthentication: false,
       hostbasedAuthentication: false,
@@ -489,6 +496,7 @@ export class SshdServerConfig implements SshdServerConfigSnapshot {
       passwordAuthentication: this.passwordAuthentication,
       pubkeyAuthentication: this.pubkeyAuthentication,
       kbdInteractiveAuthentication: this.kbdInteractiveAuthentication,
+      authenticationMethods: this.authenticationMethods,
       challengeResponseAuthentication: this.challengeResponseAuthentication,
       maxAuthTries: this.maxAuthTries,
       maxSessions: this.maxSessions,
@@ -607,6 +615,7 @@ export class SshdServerConfig implements SshdServerConfigSnapshot {
     lines.push(`PasswordAuthentication ${this.passwordAuthentication ? 'yes' : 'no'}`);
     lines.push(`PubkeyAuthentication ${this.pubkeyAuthentication ? 'yes' : 'no'}`);
     lines.push(`KbdInteractiveAuthentication ${this.kbdInteractiveAuthentication ? 'yes' : 'no'}`);
+    if (this.authenticationMethods.length > 0) lines.push(`AuthenticationMethods ${this.authenticationMethods.join(' ')}`);
     lines.push(`MaxAuthTries ${this.maxAuthTries}`);
     lines.push(`MaxSessions ${this.maxSessions}`);
     lines.push(`MaxStartups ${this.maxStartups.start}:${this.maxStartups.rate}:${this.maxStartups.full}`);
@@ -661,6 +670,7 @@ function applyTopLevelDirective(cfg: SshdServerConfig, key: string, value: strin
     }
     case 'gssapiauthentication': return cfg.mutate({ gssapiAuthentication: YES_NO(value, false) });
     case 'hostbasedauthentication': return cfg.mutate({ hostbasedAuthentication: YES_NO(value, false) });
+    case 'authenticationmethods': return cfg.mutate({ authenticationMethods: parseAuthenticationMethods(value) });
     case 'maxauthtries': return cfg.withMaxAuthTries(parseInt(value, 10) || 6);
     case 'maxsessions': return cfg.withMaxSessions(parseInt(value, 10) || 10);
     case 'maxstartups': {
@@ -729,6 +739,7 @@ function applyMatchDirective(o: SshdMatchOverrides, key: string, value: string):
     case 'pubkeyauthentication': o.pubkeyAuthentication = YES_NO(value, true); break;
     case 'kbdinteractiveauthentication': o.kbdInteractiveAuthentication = YES_NO(value, false); o.challengeResponseAuthentication = o.kbdInteractiveAuthentication; break;
     case 'challengeresponseauthentication': o.kbdInteractiveAuthentication = YES_NO(value, false); o.challengeResponseAuthentication = o.kbdInteractiveAuthentication; break;
+    case 'authenticationmethods': o.authenticationMethods = parseAuthenticationMethods(value); break;
     case 'maxauthtries': o.maxAuthTries = parseInt(value, 10) || 6; break;
     case 'maxsessions': o.maxSessions = parseInt(value, 10) || 10; break;
     case 'allowtcpforwarding': o.allowTcpForwarding = value as SshdAllowTcpForwarding; break;
