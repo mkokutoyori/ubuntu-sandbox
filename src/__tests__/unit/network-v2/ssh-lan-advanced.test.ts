@@ -216,7 +216,7 @@ describe('SSH LAN — advanced scenarios', () => {
       0,
       0o022,
     );
-    await lan.pc2.executeCommand('systemctl restart ssh');
+    await lan.pc2.executeCommand('sudo systemctl restart ssh');
     let failed = false;
     try {
       await openSshSession(lan.pc1, PC2_IP);

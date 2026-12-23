@@ -62,7 +62,7 @@ describe('SSH LAN — services & processes', () => {
       0,
       0o022,
     );
-    await lan.pc2.executeCommand('systemctl restart ssh');
+    await lan.pc2.executeCommand('sudo systemctl restart ssh');
     const ctx = lan.pc2.getSshServerContext();
     expect(ctx.config.permitRootLogin).toBe(true);
   });
