@@ -12,7 +12,7 @@ export function runCorpusOnSimulator(corpus: readonly CorpusStatement[], deviceN
   const server = new LinuxServer('linux-server', deviceName);
   SqlPlusSubShell.create(server, ['/', 'as', 'sysdba']);
   const db = getOracleDatabase(server.getId());
-  const { executor } = db.connect('SYS', 'oracle', undefined as never);
+  const { executor } = db.connectAsSysdba();
   const outcomes: Record<string, Outcome> = {};
   for (const statement of corpus) {
     try {

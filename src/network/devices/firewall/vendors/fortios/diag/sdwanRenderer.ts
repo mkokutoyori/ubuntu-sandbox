@@ -28,8 +28,8 @@ export function renderSdwanMembers(table: SdwanTable): string {
   return lines.join('\n');
 }
 
-export function renderSdwanService(table: SdwanTable): string {
-  const blocks = table.allServices().map(service => {
+export function renderSdwanService(table: SdwanTable, id?: string): string {
+  const blocks = table.allServices().filter(service => id === undefined || service.id === id).map(service => {
     const ordered = orderedMembers(table, service);
     const head = `Service(${service.id}): Address Mode(IPV4) flags=0x0\n`
       + `  Gen(1), TOS(0x0/0x0), Protocol(0), Mode(${service.mode})`
@@ -62,7 +62,9 @@ function orderedMembers(table: SdwanTable, service: SdwanServiceRule): ServiceMe
   sequences.forEach((sequence, configuredOrder) => {
     const member = table.member(sequence);
     if (!member || !member.enabled) return;
-    const alive = table.healthOf(service.healthCheck, sequence)?.alive === true;
+    const alive = service.healthCheck.length > 0
+      ? table.healthOf(service.healthCheck, sequence)?.alive === true
+      : table.isMemberAlive('', sequence);
     const meets = service.healthCheck.length > 0
       && table.slaMet(service.healthCheck, sequence, service.slaId);
     lines.push({

@@ -4,6 +4,8 @@
  * (`device.canSudo?.() ?? false`) or the type guards below.
  */
 
+import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
+import type { ClientFiles } from '@/database/oracle/commands/ClientFiles';
 import type { Equipment } from './Equipment';
 import type { SshKeygenTerminal } from '@/network/protocols/ssh/SshKeygenCommand';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
@@ -37,6 +39,7 @@ export interface FileEditorHost {
 
 export interface OracleClientHost {
   oracleCaller(program: string, user?: string): OsSecurityContext;
+  oracleClientFiles(session?: LinuxShellSession): ClientFiles;
 }
 
 /** An Equipment that MAY expose host capabilities. */

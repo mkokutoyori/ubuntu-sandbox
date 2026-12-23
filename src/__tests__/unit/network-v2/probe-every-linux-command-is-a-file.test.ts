@@ -9,7 +9,7 @@
  * wrong directory, builtins without a program (`cd`) were found by `exec`, and commands nobody wrote (`more`, `xz`,
  * `emacs`) were announced by `which`. `man` worked alone on its line and nowhere else, with another text than man-db 2.11.2.
  *
- * Discriminated against the parent commit: 21 of the 22 cases fall. `ls is /usr/bin/ls` passes either way: it is the witness, that file was
+ * Discriminated against the parent commit: 20 of the 21 cases fall. `ls is /usr/bin/ls` passes either way: it is the witness, that file was
  * already on the disk.
  */
 import { describe, it, expect } from 'vitest';
@@ -49,7 +49,7 @@ describe('the file of a command', () => {
     expect(await machine.executeCommand("bash -c 'exec cd /'; echo $?")).toBe('bash: line 1: exec: cd: not found\n127');
   });
 
-  it.each(['more', 'xz', 'emacs', 'pgid', 'snap'])('does not exist for %s, which this machine cannot run', async (name) => {
+  it.each(['xz', 'emacs', 'pgid', 'snap'])('does not exist for %s, which this machine cannot run', async (name) => {
     const machine = server();
     expect(await machine.executeCommand(`which ${name}; echo $?`)).toBe('1');
     expect(await machine.executeCommand(name)).toContain('command not found');

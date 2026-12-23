@@ -11,14 +11,14 @@ Regardons ce qu'il y a dans le dossier de la base, puis jouons le rôle de Berna
 ```console
 oracle@srv-ora:~$ cd /u01/app/oracle/oradata/ORCL
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ ls -l *.dbf
--rw-r--r-- 1 oracle oinstall   1487 Jan 18 08:20 archives01.dbf
--rw-r--r-- 1 oracle oinstall    139 Jan 18 08:20 photos01.dbf
--rw-r--r-- 1 oracle oinstall 191541 Jan 18 08:20 refuge01.dbf
--rw-r--r-- 1 oracle oinstall    126 Jan 18 08:20 sysaux01.dbf
--rw-r--r-- 1 oracle oinstall    472 Jan 18 08:20 system01.dbf
--rw-r--r-- 1 oracle oinstall     42 Dec 21 17:08 temp01.dbf
--rw-r--r-- 1 oracle oinstall    130 Jan 18 08:20 undotbs01.dbf
--rw-r--r-- 1 oracle oinstall 240922 Jan 18 08:20 users01.dbf
+-rw-r--r-- 1 oracle oinstall  20979712 Jan 18 08:20 archives01.dbf
+-rw-r--r-- 1 oracle oinstall  31465472 Jan 18 08:20 photos01.dbf
+-rw-r--r-- 1 oracle oinstall  52436992 Jan 18 08:20 refuge01.dbf
+-rw-r--r-- 1 oracle oinstall 576724992 Jan 18 08:20 sysaux01.dbf
+-rw-r--r-- 1 oracle oinstall 838868992 Jan 18 08:20 system01.dbf
+-rw-r--r-- 1 oracle oinstall 104865792 Dec 21 17:08 temp01.dbf
+-rw-r--r-- 1 oracle oinstall 209723392 Jan 18 08:20 undotbs01.dbf
+-rw-r--r-- 1 oracle oinstall 104865792 Jan 18 08:20 users01.dbf
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ rm refuge01.dbf
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ cd
 ```
@@ -650,7 +650,7 @@ List of Datafile Copies
 
 Key     File S Completion Time Ckp SCN    Ckp Time        Sparse
 ------- ---- - --------------- ---------- --------------- ------
-166     5    A 18-JAN-27       1000903    18-JAN-27       NO
+166     5    A 18-JAN-27       1000905    18-JAN-27       NO
         Name: /u02/oradata/ORCL/refuge01.dbf
         Tag: TAG20270118T082025
 ```
@@ -803,9 +803,9 @@ Aucune erreur. Le journal d'alerte raconte la suite :
 
 ```console
 oracle@srv-ora:~$ grep 'tempfile' /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log
-2027-01-18 08:20:32: Re-creating tempfile /u01/app/oracle/oradata/ORCL/temp01.dbf
+Re-creating tempfile /u01/app/oracle/oradata/ORCL/temp01.dbf
 oracle@srv-ora:~$ ls -l /u01/app/oracle/oradata/ORCL/temp01.dbf
--rw-r----- 1 oracle oinstall 42 Jan 18 08:20 /u01/app/oracle/oradata/ORCL/temp01.dbf
+-rw-r----- 1 oracle oinstall 104865792 Jan 18 08:20 /u01/app/oracle/oradata/ORCL/temp01.dbf
 ```
 
 À l'ouverture, Oracle a vu que son brouillon manquait et en a pris un neuf. Voilà pourquoi RMAN ne s'en occupe pas : on ne sauvegarde pas une feuille de brouillon.

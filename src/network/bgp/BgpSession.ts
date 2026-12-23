@@ -45,6 +45,7 @@ export interface BgpSessionConfig {
   readonly localAsn: number;
   readonly localRouterId: string;
   readonly holdTimeSec?: number;
+  readonly keepaliveSec?: number;
   /** Expected peer AS (`neighbor <ip> remote-as`); a mismatch is rejected. */
   readonly expectedPeerAsn?: number;
   readonly capabilities?: readonly BgpAddressFamily[];
@@ -103,6 +104,8 @@ export class BgpSession {
 
   get state(): BgpFsmState { return this._state; }
   get remoteAsn(): number | null { return this.peerAsn; }
+  get holdTimeSec(): number { return this.negotiatedHoldSec; }
+  get keepaliveSec(): number { return this.keepaliveIntervalSec(); }
   get remoteRouterId(): string | null { return this.peerRouterId; }
   get remoteGracefulRestartSec(): number | null { return this.peerRestartSec; }
   isEstablished(): boolean { return this._state === 'Established'; }
@@ -136,6 +139,10 @@ export class BgpSession {
       errorCode: BGP_ERROR.CEASE, errorSubcode: ceaseSubcode,
     });
     this.teardown();
+  }
+
+  abandon(): void {
+    if (this._state !== 'Idle') this.teardown();
   }
 
   private emit(msg: BgpMessage): void {
@@ -272,9 +279,10 @@ export class BgpSession {
   private keepaliveIntervalSec(): number {
     // KEEPALIVE at a third of the negotiated Hold Time (§4.4); fall back to
     // the default when Hold Time is disabled (0).
-    return this.negotiatedHoldSec > 0
-      ? Math.max(1, Math.floor(this.negotiatedHoldSec / 3))
-      : BGP_DEFAULT_KEEPALIVE_SEC;
+    const configured = this.cfg.keepaliveSec;
+    if (this.negotiatedHoldSec <= 0) return configured ?? BGP_DEFAULT_KEEPALIVE_SEC;
+    const third = Math.max(1, Math.floor(this.negotiatedHoldSec / 3));
+    return configured === undefined || configured === 0 ? third : Math.min(configured, third);
   }
 
   private armKeepalive(): void {

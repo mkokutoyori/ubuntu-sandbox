@@ -17,7 +17,7 @@ import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
-import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanDatabaseNotMounted, rmanFailure, rmanInstanceDown, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { formatFailureTime, oracleStamp, rmanWall } from '../core/pureUtils';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 
@@ -151,10 +151,16 @@ export class SwitchDatafileCommand implements IRmanCommand<string[]> {
 
 export class ResetDatabaseCommand implements IRmanCommand<string[]> {
   readonly name = 'RESET DATABASE';
-  execute(args: string[]): Result<string[], RmanError> {
-    const inc = args[0] ?? '';
-    if (inc) return ok([`database reset to incarnation ${inc}`]);
-    return ok(['database reset to current incarnation']);
+  execute(args: string[], { ctx, recoveryCatalog }: RmanCommandContext): Result<string[], RmanError> {
+    const wanted = args[0] ?? '';
+    const state = ctx.getInstanceState?.();
+    if (state === 'SHUTDOWN') return err(rmanInstanceDown(false));
+    if (state === 'NOMOUNT') return err(rmanDatabaseNotMounted());
+    const refused = (cause: string): Result<string[], RmanError> =>
+      err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03009_RESET_DATABASE, formatFailureTime(rmanWall(ctx))), cause));
+    if (wanted === '') return recoveryCatalog ? ok(['database reset to current incarnation']) : refused(RMAN_ERRORS.RMAN_20008);
+    const refusal = ctx.resetToIncarnation?.(Number(wanted)) ?? null;
+    return refusal === null ? ok([`database reset to incarnation ${wanted}`]) : refused(refusal);
   }
 }
 

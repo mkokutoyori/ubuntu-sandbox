@@ -71,7 +71,7 @@ describe('Phase 7 — OracleInstance reactive emissions', () => {
     inst.startup(); // not allowed twice; this exercises the error path but we still need OPEN to switch
     // Force open by going through startup chain
     // (The previous startup left us at MOUNT; we need OPEN. Use FORCE.)
-    inst.startup('FORCE');
+    inst.startup(undefined, { force: true });
 
     trace.length = 0;
     inst.switchLogfile();
@@ -138,6 +138,7 @@ describe('Phase 7 — OracleFilesystemSync adapter', () => {
   afterEach(() => { sync.stop(); __setDefaultEventBus(null); });
 
   it('parameter-changed writes /u01/.../dbs/spfileORCL.ora with cumulative state', () => {
+    inst.startup();
     inst.setParameter('sga_target', '1G', 'BOTH');
     inst.setParameter('processes', '500', 'SPFILE');
 

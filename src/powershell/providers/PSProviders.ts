@@ -12,6 +12,8 @@
  *     → all nulls, used by the standalone PSInterpreter (no Windows device)
  */
 
+import type { DefenderEngine } from '@/network/devices/windows/defender/DefenderEngine';
+
 import type { JobOrigin } from './JobTable';
 import type { RemoteScript, RemoteStreamItem } from '@/powershell/runtime/PSRuntime';
 import type { ContinueRequest } from '@/powershell/credential/ChoicePrompt';
@@ -1075,26 +1077,65 @@ export interface IClusterProvider {
 // ── WSUS (PRD-Windows-Server-Advanced.md §5 P19) ────────────────────────────
 
 export interface WsusOpResult { ok: boolean; message: string }
-export type WsusSeverityInfo = 'Critical' | 'Important' | 'Moderate' | 'Low';
-export interface WsusUpdateInfo { kbId: string; title: string; category: string; severity: WsusSeverityInfo }
-export type WsusApprovalActionInfo = 'Install' | 'Decline';
 
-export interface IWsusProvider {
-  /** `Get-WsusUpdate` — the full catalog this WSUS server knows about (metadata only, no binary patch content). */
-  listCatalog(): WsusUpdateInfo[];
-  /** `Approve-WsusUpdate -Updates <kbId> -TargetGroupName <group> -Action Install|Decline`. */
-  approveUpdate(kbId: string, targetGroup: string, action: WsusApprovalActionInfo): WsusOpResult;
+export interface WsusUpdateInfo {
+  readonly id: string;
+  readonly kbId: string;
+  readonly title: string;
+  readonly classification: string;
+  readonly approved: 'NotApproved' | 'Install' | 'Uninstall' | 'Declined';
+  readonly installedOrNotApplicablePercentage: number | null;
+  readonly computersNeeding: number;
 }
 
-// ── Windows Update client (PRD-Windows-Server-Advanced.md §5 P19) ──────────
-// Unconditional (no RoleManager gate): every Windows SKU has a Windows
-// Update client, not just servers with the WSUS role installed.
+export interface WsusComputerInfo {
+  readonly computer: string;
+  readonly address: string;
+  readonly operatingSystem: string;
+  readonly group: string;
+  readonly lastStatusMs: number;
+}
+
+export interface WsusProductInfo { readonly title: string; readonly id: string; readonly enabled: boolean }
+
+export interface IWsusProvider {
+  listProducts(): WsusProductInfo[];
+  selectProduct(title: string, enabled: boolean): void;
+  synchronise(): void;
+  listCatalog(): WsusUpdateInfo[];
+  listComputers(): WsusComputerInfo[];
+  listGroups(): string[];
+  createGroup(name: string): WsusOpResult;
+  approveUpdate(kbId: string, targetGroup: string, action: 'Install' | 'Uninstall' | 'NotApproved'): WsusOpResult;
+  declineUpdate(kbId: string): WsusOpResult;
+  port(): number;
+}
+
+export interface OfferedUpdateInfo {
+  readonly kbId: string;
+  readonly title: string;
+  readonly updateId: string;
+  readonly categoryId: string;
+  readonly classification: string;
+  readonly releasedOn: string;
+  readonly installed: boolean;
+  readonly downloaded: boolean;
+  readonly rebootRequired: boolean;
+}
+
+export interface UpdateOperationInfo { readonly succeeded: boolean; readonly hresult: string | null }
 
 export interface IWindowsUpdateProvider {
-  /** `Set-WUSettings -WUServer <address> -TargetGroup <name>` — redirects this client to a WSUS server instead of Windows Update directly. */
-  setWuSettings(wuServer: string, targetGroup?: string): void;
-  /** `Get-WindowsUpdate` — every update approved for this client's configured target group; empty if unconfigured or unreachable. */
-  getWindowsUpdates(): WsusUpdateInfo[];
+  pointAtServer(server: string, targetGroup?: string): void;
+  search(criteria: string): OfferedUpdateInfo[];
+  download(kbId: string): UpdateOperationInfo;
+  install(kbId: string): UpdateOperationInfo;
+  isDownloaded(kbId: string): boolean;
+  rebootRequired(): boolean;
+}
+
+export interface IPowerProvider {
+  request(kind: 'restart' | 'power off'): string | null;
 }
 
 // ── Print and Document Services (PRD-Windows-Server-Advanced.md §5 P20) ────
@@ -2036,7 +2077,9 @@ export interface PSProviders {
   readonly rdp:            IRdpProvider            | null;
   readonly cluster:        IClusterProvider        | null;
   readonly wsus:           IWsusProvider           | null;
+  readonly defender: { readonly engine: DefenderEngine; readonly isAdmin: () => boolean; readonly machineId: () => string } | null;
   readonly windowsUpdate:  IWindowsUpdateProvider  | null;
+  readonly power:          IPowerProvider          | null;
   readonly print:          IPrintProvider          | null;
   readonly licensing:      ILicensingProvider      | null;
 }

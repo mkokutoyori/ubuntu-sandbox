@@ -395,7 +395,6 @@ export class OracleParser extends BaseParser {
   private parseMerge(): MergeStatement {
     const pos = this.current().position;
     this.expectKeyword('MERGE');
-    if (this.check(TokenType.HINT)) this.advance();
     this.expectKeyword('INTO');
 
     // Target table
@@ -923,17 +922,26 @@ export class OracleParser extends BaseParser {
     const pos = this.current().position;
     this.expectKeyword('STARTUP');
     let mode: StartupStatement['mode'];
-    if (this.matchKeyword('NOMOUNT')) mode = 'NOMOUNT';
-    else if (this.matchKeyword('MOUNT')) mode = 'MOUNT';
-    else if (this.matchKeyword('RESTRICT')) mode = 'RESTRICT';
-    else if (this.matchKeyword('FORCE')) mode = 'FORCE';
-    else if (this.matchKeyword('UPGRADE') || this.matchKeyword('DOWNGRADE')) mode = 'MOUNT';
-    else if (this.matchKeyword('OPEN')) mode = undefined; // explicit OPEN — same as default
-    // Allow trailing optional clauses: RESTRICT, EXCLUSIVE, RECOVER,
-    // PFILE='…', etc. They have no effect on the simulator but should
-    // not break the parse.
+    let force = false;
+    let restrict = false;
+    let pfile: string | undefined;
+    for (;;) {
+      if (this.matchKeyword('FORCE')) force = true;
+      else if (/^PFILE$/i.test(this.current().value)) pfile = this.parseStartupParameterFile();
+      else if (this.matchKeyword('RESTRICT')) restrict = true;
+      else if (this.matchKeyword('NOMOUNT')) mode = 'NOMOUNT';
+      else if (this.matchKeyword('MOUNT') || this.matchKeyword('UPGRADE') || this.matchKeyword('DOWNGRADE')) mode = 'MOUNT';
+      else if (!this.matchKeyword('OPEN')) break;
+    }
     this.consumeRestOfStatement();
-    return { type: 'StartupStatement', position: pos, mode };
+    return { type: 'StartupStatement', position: pos, mode, force, restrict, pfile };
+  }
+
+  private parseStartupParameterFile(): string {
+    this.advance();
+    if (this.current().value === '=') this.advance();
+    const given = this.advance();
+    return given.type === TokenType.STRING_LITERAL ? given.value.slice(1, -1) : given.value;
   }
 
   // ── SHUTDOWN ──────────────────────────────────────────────────────

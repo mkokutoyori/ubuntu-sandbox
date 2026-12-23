@@ -2,7 +2,7 @@ import type { VirtualFileSystem } from '../VirtualFileSystem';
 
 export type Existence = 'all' | 'parents' | 'none';
 
-export type Canonical = { readonly path: string } | { readonly error: 'No such file or directory' | 'Not a directory' | 'Too many levels of symbolic links' };
+export type Canonical = { readonly path: string } | { readonly error: 'No such file or directory' | 'Permission denied' | 'Not a directory' | 'Too many levels of symbolic links' };
 
 const MAX_LINKS = 40;
 
@@ -29,6 +29,7 @@ export function canonicalize(
     }
     return { path: flat };
   }
+  const absent = (path: string): Canonical => ({ error: vfs.absenceOf(path) === 'Permission denied' ? 'Permission denied' : 'No such file or directory' });
   const queue = (options.logical ? lexical(absolute) : absolute).split('/').filter((part) => part !== '');
   let resolved = '/';
   let links = 0;
@@ -43,11 +44,11 @@ export function canonicalize(
     const node = vfs.lstat(candidate);
     if (node === null) {
       const isLast = queue.length === 0;
-      if (existence === 'none' || (existence === 'parents' && isLast)) {
+      if (existence === 'none' || (existence === 'parents' && isLast && vfs.absenceOf(candidate) !== 'Permission denied')) {
         resolved = candidate;
         continue;
       }
-      return { error: 'No such file or directory' };
+      return absent(candidate);
     }
     if (node.type === 'symlink') {
       links += 1;

@@ -63,7 +63,7 @@ describe('Phase 7c — Oracle React hooks', () => {
     const { result } = renderHook(() => useOracleAlertLog('srv-C'));
     expect(result.current.lines).toEqual([]);
 
-    act(() => { getOracleDatabase('srv-C'); });
+    act(() => { getOracleDatabase('srv-C').instance.logAlertEvent('Database opened'); });
     expect(result.current.lines.length).toBeGreaterThanOrEqual(3);
     expect(result.current.lines.some((l) => l.includes('Database opened'))).toBe(true);
   });

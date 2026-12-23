@@ -51,6 +51,17 @@ export const Deny = {
     output: `${command}: Only root may add a user or group to the system.`,
     exitCode: 1,
   })) as PrivilegeDenialRenderer,
+  accountsLocked(file: '/etc/passwd' | '/etc/group'): PrivilegeDenialRenderer {
+    return (command) => ({ output: `${command}: Permission denied.\n${command}: cannot lock ${file}; try again later.`, exitCode: 1 });
+  },
+  mountRefused: ((_command, args) => ({
+    output: `mount: ${args[args.length - 1]}: must be superuser to use mount.`,
+    exitCode: 32,
+  })) as PrivilegeDenialRenderer,
+  unmountRefused: ((_command, args) => ({
+    output: `umount: ${args[args.length - 1] ?? ''}: must be superuser to unmount.`,
+    exitCode: 32,
+  })) as PrivilegeDenialRenderer,
   withMessage(message: string, exitCode = 1): PrivilegeDenialRenderer {
     return () => ({ output: message, exitCode });
   },

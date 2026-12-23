@@ -53,6 +53,8 @@ export interface UtmVerdict {
   readonly application?: string;
   readonly rewrittenRequest?: string;
   readonly logged?: boolean;
+  readonly severity?: string;
+  readonly quarantineSec?: number;
 }
 
 export const CLEAN: UtmVerdict = Object.freeze({
@@ -108,6 +110,7 @@ export function scanAntivirus(
     blocked: action === 'block',
     detail: EICAR_VIRUS_NAME,
     profile: profile.name,
+    quarantineSec: profile.quarantineSec,
   });
 }
 
@@ -372,7 +375,9 @@ export function scanIps(
         kind: 'ips-blocked' as const,
         blocked: action !== 'pass',
         detail: signature.tag,
+        severity: signature.severity,
         profile: sensor.name,
+        quarantineSec: entry.quarantineSec,
       });
     }
   }
@@ -397,6 +402,7 @@ export function scanApplicationControl(
       profile: list.name,
       application,
       logged,
+      quarantineSec: entry.quarantineSec,
     });
   }
 

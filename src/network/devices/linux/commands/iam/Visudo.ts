@@ -1,78 +1,81 @@
 import type { LinuxCommand } from '../LinuxCommand';
+import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
-import { checkSudoersFile } from '../../iam/PwGrCheck';
-import { loadSudoPolicy } from '../../iam/SudoPolicyEngine';
+import { checkSudoersFile } from '../../iam/VisudoCheck';
+import { SUDOERS_PATH } from '../../iam/SudoPolicyEngine';
 import { Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
+import { kernelHostname } from '../../KernelHostname';
 
-const SUDOERS_MODE = 0o440;
+const USAGE = 'usage: visudo [-chqsV] [[-f] sudoers ]';
+const HELP = [
+  'visudo - safely edit the sudoers file', '', USAGE, '', 'Options:',
+  '  -c, --check              check-only mode', '  -f, --file=sudoers       specify sudoers file location',
+  '  -h, --help               display help message and exit', '  -q, --quiet              less verbose (quiet) syntax error messages',
+  '  -s, --strict             strict syntax checking', '  -V, --version            display version information and exit', '',
+].join('\n');
+const VERSION = 'visudo version 1.9.9\nvisudo grammar version 48';
 
-function targetPath(args: string[]): string {
-  const fIdx = args.indexOf('-f');
-  if (fIdx !== -1 && args[fIdx + 1]) return args[fIdx + 1];
-  return '/etc/sudoers';
+const LONG_OPTIONS: readonly LongOption[] = [
+  { name: 'check', letter: 'c', takesArgument: false }, { name: 'export', letter: 'x', takesArgument: true },
+  { name: 'file', letter: 'f', takesArgument: true }, { name: 'help', letter: 'h', takesArgument: false },
+  { name: 'owner', letter: 'O', takesArgument: false }, { name: 'perms', letter: 'P', takesArgument: false },
+  { name: 'quiet', letter: 'q', takesArgument: false }, { name: 'strict', letter: 's', takesArgument: false },
+  { name: 'version', letter: 'V', takesArgument: false },
+];
+
+export interface VisudoInvocation {
+  readonly flags: ReadonlySet<string>;
+  readonly file: string | null;
 }
 
-/**
- * `visudo -c` on the *default* chain (no `-f`) checks `/etc/sudoers` and
- * every file it pulls in via `#includedir /etc/sudoers.d`, reporting each
- * in turn — exactly like real visudo, which never validates just the top
- * file in isolation.
- */
-function runCheckedChain(ctx: LinuxCommandContext): { output: string; exitCode: number } {
-  const load = loadSudoPolicy(ctx.executor.vfs);
-  let misplaced = false;
-  const lines: string[] = [];
-  for (const path of load.checkedFiles) {
-    const fileErrors = load.errors.filter((e) => e.file === path);
-    if (fileErrors.length > 0) {
-      const first = fileErrors[0];
-      lines.push(`>>> ${path}: syntax error near line ${first.lineNo} <<<`);
-      lines.push(first.message);
-    } else {
-      const inode = ctx.executor.vfs.resolveInode(path);
-      const faults = inode === null ? [] : [
-        ...(inode.uid !== 0 || inode.gid !== 0 ? [`${path}: wrong owner (uid, gid) should be (0, 0)`] : []),
-        ...((inode.permissions & 0o7777) !== SUDOERS_MODE ? [`${path}: bad permissions, should be mode 0440`] : []),
-      ];
-      if (faults.length > 0) misplaced = true;
-      lines.push(...(faults.length > 0 ? faults : [`${path}: parsed OK`]));
-    }
+type ParsedVisudo = { readonly ok: true; readonly invocation: VisudoInvocation } | { readonly ok: false; readonly message: string };
+
+export function parseVisudoArguments(args: readonly string[]): ParsedVisudo {
+  const flags = new Set<string>();
+  const operands: string[] = [];
+  let file: string | null = null;
+  for (const option of shortOptions(args, 'cf:hOPqsVx:', LONG_OPTIONS)) {
+    if (option.kind === 'operand') { operands.push(option.value); continue; }
+    if (option.kind !== 'option') return { ok: false, message: `${getoptDiagnostic('visudo', option)}\n${USAGE}` };
+    flags.add(option.letter);
+    if (option.letter === 'f') file = option.argument ?? null;
   }
-  return { output: lines.join('\n'), exitCode: load.ok && !misplaced ? 0 : 1 };
+  if (operands.length > 1) return { ok: false, message: USAGE };
+  return { ok: true, invocation: { flags, file: file ?? operands[0] ?? null } };
 }
 
-/**
- * Interactive `visudo` (no `-c`) is handled before this ever runs, by
- * `LinuxTerminalSession.tryVisudoEdit()` — it opens a real editor on a
- * temp copy of the target and only installs it once validated. That
- * interception only exists in the interactive terminal UI; this
- * fallback covers everywhere else a command can run headless (a bash
- * script, an SSH exec, a unit test driving `executeCommand` directly) —
- * exactly where real visudo would also have no TTY to edit through.
- */
-function runChecked(ctx: LinuxCommandContext, args: string[]): { output: string; exitCode: number } {
-  if (!args.includes('-c')) {
-    return {
-      output: 'visudo: no terminal available for interactive editing; use -c to check syntax',
-      exitCode: 1,
-    };
+function runVisudo(ctx: LinuxCommandContext, args: string[]): { output: string; exitCode: number; stderr?: string } {
+  const parsed = parseVisudoArguments(args);
+  if (parsed.ok === false) return { output: '', stderr: `${parsed.message}\n`, exitCode: 1 };
+  const { flags, file } = parsed.invocation;
+  if (flags.has('V')) return { output: VERSION, exitCode: 0 };
+  if (flags.has('h')) return { output: HELP, exitCode: 0 };
+  if (!flags.has('c')) {
+    return { output: '', stderr: 'visudo: no terminal available for interactive editing; use -c to check syntax\n', exitCode: 1 };
   }
-  if (!args.includes('-f')) return runCheckedChain(ctx);
-  const result = checkSudoersFile(ctx.executor.vfs, targetPath(args));
-  return { output: result.lines.join('\n'), exitCode: result.exitCode };
+  const { vfs } = ctx.executor;
+  const path = vfs.normalizePath(file ?? SUDOERS_PATH, ctx.executor.getCwd());
+  const checked = checkSudoersFile(vfs, path, kernelHostname(vfs), {
+    quiet: flags.has('q'), strict: flags.has('s'), checksOwner: file === null || flags.has('O'), checksMode: file === null || flags.has('P'),
+  });
+  const asTyped = (lines: readonly string[]): string => lines.map((line) => `${file === null ? line : line.replaceAll(path, file)}\n`).join('');
+  return {
+    output: asTyped(checked.stdout).trimEnd(), exitCode: checked.exitCode,
+    ...(checked.stderr.length === 0 ? {} : { stderr: asTyped(checked.stderr) }),
+  };
 }
 
 export const visudoCommand: LinuxCommand = {
   name: 'visudo',
   needsNetworkContext: true,
-  usage: 'visudo [-c] [-f file]',
+  usage: 'visudo [-chqsV] [[-f] sudoers ]',
   help: 'Edit or check the sudoers file(s) safely.',
   privilege: { satisfiedBy: Satisfy.root },
   run(ctx: LinuxCommandContext, args: string[]): string {
-    return runChecked(ctx, args).output;
+    return runVisudo(ctx, args).output;
   },
-  runWithStatusSync: (ctx: LinuxCommandContext, args: string[]) => runChecked(ctx, args),
+  runWithStatusSync: (ctx: LinuxCommandContext, args: string[]) => runVisudo(ctx, args),
   async runWithStatus(ctx: LinuxCommandContext, args: string[]) {
-    return runChecked(ctx, args);
+    return runVisudo(ctx, args);
   },
 };

@@ -14,6 +14,8 @@
  */
 
 
+import { WSUS_PORT } from '@/network/devices/windows/server/wsus/WsusRole';
+import { configureIntranetServer } from '@/network/devices/windows/updates/WindowsUpdatePolicy';
 import { certToPem, pemToCert } from '@/network/pki/pem';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import { certificateThumbprint } from '@/network/pki/thumbprint';
@@ -96,7 +98,7 @@ import type {
   DfsReferralPriorityClassInfo, DfsrGroupInfoView, DfsrMembershipInfoView,
   IRdpProvider, RdpOpResult, RdpSessionInfo,
   IClusterProvider, ClusterOpResult, ClusterNodeInfo, ClusterPeerInfo, ClusterGroupInfo,
-  IWsusProvider, WsusOpResult, WsusUpdateInfo, WsusApprovalActionInfo,
+  IWsusProvider,
   IWindowsUpdateProvider,
   IPrintProvider, PrintOpResult, PrintJobInfo,
   ILicensingProvider, LicenseStateInfo,
@@ -145,7 +147,7 @@ import { NON_INTERACTIVE_HOST } from '@/powershell/cmdlets/confirmation';
 import type { CredentialRequest } from '@/powershell/credential/CredentialRequest';
 import { newGuid } from '@/powershell/runtime/newGuid';
 import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
-import { directoryNotFoundMessage, fileNotFoundMessage, UnauthorizedAccessError } from '@/powershell/runtime/semantics/DotNetIoMessages';
+import { directoryNotFoundMessage, fileNotFoundMessage, UnauthorizedAccessError, VirusInfectedError } from '@/powershell/runtime/semantics/DotNetIoMessages';
 import { powerShellModulePath } from '@/powershell/runtime/ModulePath';
 
 function defaultNamingContextOf(client: LdapClient): string | null {
@@ -187,6 +189,7 @@ function dotNetIoMessage(absPath: string, win32Error: string | undefined): strin
 }
 
 function dotNetIoError(absPath: string, win32Error: string | undefined): Error {
+  if (win32Error === WIN32_MESSAGES.get(225)) return new VirusInfectedError(absPath);
   return win32Error === WIN32_MESSAGES.get(5) ? new UnauthorizedAccessError(absPath) : new Error(dotNetIoMessage(absPath, win32Error));
 }
 
@@ -3874,24 +3877,32 @@ class WindowsWsusAdapter implements IWsusProvider {
     return role;
   }
 
-  listCatalog(): WsusUpdateInfo[] { return this.requireRole('Get-WsusUpdate').listCatalog(); }
-
-  approveUpdate(kbId: string, targetGroup: string, action: WsusApprovalActionInfo): WsusOpResult {
+  listProducts() { return this.requireRole('Get-WsusProduct').listProducts(); }
+  selectProduct(title: string, enabled: boolean) { this.requireRole('Set-WsusProduct').selectProduct(title, enabled); }
+  synchronise() { this.requireRole('Get-WsusServer').synchroniseCatalog(); }
+  listCatalog() { return this.requireRole('Get-WsusUpdate').listCatalog(); }
+  listComputers() { return this.requireRole('Get-WsusComputer').listComputers(); }
+  listGroups() { return this.requireRole('Get-WsusServer').listGroups(); }
+  createGroup(name: string) { return this.requireRole('Get-WsusServer').createGroup(name); }
+  approveUpdate(kbId: string, targetGroup: string, action: 'Install' | 'Uninstall' | 'NotApproved') {
     return this.requireRole('Approve-WsusUpdate').approve(kbId, targetGroup, action);
   }
+  declineUpdate(kbId: string) { return this.requireRole('Deny-WsusUpdate').decline(kbId); }
+  port() {
+    this.requireRole('Get-WsusServer');
+    return WSUS_PORT;
+  }
 }
-
-// ── Windows Update client adapter (unconditional — every SKU) ────────────
 
 class WindowsUpdateClientAdapter implements IWindowsUpdateProvider {
   constructor(private readonly pc: WindowsPC) {}
 
-  setWuSettings(wuServer: string, targetGroup?: string): void {
-    this.pc.wsus.setWuServer(wuServer);
-    if (targetGroup !== undefined) this.pc.wsus.setTargetGroup(targetGroup);
-  }
-
-  getWindowsUpdates(): WsusUpdateInfo[] { return this.pc.getWindowsUpdates(); }
+  pointAtServer(server: string, targetGroup?: string): void { configureIntranetServer(this.pc.registry, server, targetGroup); }
+  search(criteria: string) { return this.pc.updateAgent.search(criteria); }
+  download(kbId: string) { return this.pc.updateAgent.download(kbId); }
+  install(kbId: string) { return this.pc.updateAgent.install(kbId); }
+  isDownloaded(kbId: string) { return this.pc.updateAgent.isDownloaded(kbId); }
+  rebootRequired() { return this.pc.updateAgent.rebootRequired; }
 }
 
 // ── Print and Document Services adapter (Server Manager — WindowsServer only, gated on Print-Services) ──
@@ -4183,7 +4194,9 @@ export function createWindowsPSProviders(
     rdp:            new WindowsRdpAdapter(pc),
     cluster:        pc.getRoleManager() ? new WindowsClusterAdapter(pc) : null,
     wsus:           pc.getRoleManager() ? new WindowsWsusAdapter(pc) : null,
+    defender:       { engine: pc.defender, isAdmin: () => pc.getUserManager().isCurrentUserAdmin(), machineId: () => pc.machineUuid() },
     windowsUpdate:  new WindowsUpdateClientAdapter(pc),
+    power:          { request: (kind) => pc.power.requestFromCim(kind) },
     print:          pc.getRoleManager() ? new WindowsPrintAdapter(pc) : null,
     licensing:      new WindowsLicensingAdapter(pc),
     capabilities:   new WindowsCapabilityAdapter(pc),

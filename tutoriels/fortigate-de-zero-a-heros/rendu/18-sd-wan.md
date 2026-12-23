@@ -115,16 +115,19 @@ FGT-SD (1) # next
 FGT-SD (static) # end
 FGT-SD # get router info routing-table all
 Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP
-[... 16 lignes omises ...]
-
+[... 17 lignes omises ...]
 C       192.168.40.0/24 is directly connected, port2
 
 C       198.18.2.0/30 is directly connected, port4
 
-S*      0.0.0.0/0 [10/0] via 198.18.1.1, port1, [1/0]
+S*      0.0.0.0/0 [1/0] via 198.18.1.1, port1, [1/0]
+
+                  [1/0] via 198.18.2.1, port4, [2/0]
 ```
 
-Le chemin retenu passe par `port1`, le membre prioritaire. L'autre lien reste en réserve. Et la politique de sortie vise, elle aussi, la zone :
+Deux lignes pour une seule destination : chaque membre de la zone a apporté son chemin. Les deux premiers nombres, `[1/0]`, sont la distance et la métrique que vous connaissez : une route qui passe par une zone SD-WAN a une distance de **1** par défaut, au lieu de 10. Les deux derniers sont la **priorité** et le poids. À distance égale, la plus petite priorité l'emporte : le trafic part donc par `port1` (`[1/0]`), et `port4` (`[2/0]`) attend son tour.
+
+Et la politique de sortie vise, elle aussi, la zone :
 
 ```fortios
 FGT-SD # config firewall policy
@@ -239,10 +242,10 @@ R-OPA#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-OPA(config)#interface GigabitEthernet0/1
 R-OPA(config-if)#shutdown
-*Dec 22 18:17:34.866: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
-*Dec 22 18:17:34.866: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
+*Dec 23 05:02:55.401: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
+*Dec 23 05:02:55.401: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
 R-OPA(config-if)#end
-*Dec 22 18:17:34.866: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 05:02:55.401: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Laissons passer quelques secondes, puis regardons ce que le FortiGate en a compris :
@@ -255,7 +258,7 @@ Seq(2 port4): state(alive), packet-loss(0.000%) latency(0.000), jitter(0.000) sl
 FGT-SD # get router info routing-table static
 Routing table for VRF=0
 
-S*      0.0.0.0/0 [10/0] via 198.18.2.1, port4, [1/0]
+S*      0.0.0.0/0 [1/0] via 198.18.2.1, port4, [2/0]
 ```
 
 `state(dead)` pour le membre 1 : les sondes n'ont plus de réponse. Le FortiGate a **retiré** ce lien de la table de routage, et la route par défaut sort maintenant par `port4`. Pour l'utilisateur, il ne s'est rien passé :
@@ -282,10 +285,10 @@ R-OPA#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-OPA(config)#interface GigabitEthernet0/1
 R-OPA(config-if)#no shutdown
-*Dec 22 18:18:05.866: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-*Dec 22 18:18:05.866: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+*Dec 23 05:03:26.401: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+*Dec 23 05:03:26.401: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
 R-OPA(config-if)#end
-*Dec 22 18:18:05.866: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 05:03:26.401: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Après quelques sondes réussies (`recoverytime`), le lien A reprend sa place :
@@ -298,10 +301,18 @@ Seq(2 port4): state(alive), packet-loss(0.000%) latency(0.000), jitter(0.000) sl
 FGT-SD # get router info routing-table static
 Routing table for VRF=0
 
-S*      0.0.0.0/0 [10/0] via 198.18.1.1, port1, [1/0]
+S*      0.0.0.0/0 [1/0] via 198.18.1.1, port1, [1/0]
+
+                  [1/0] via 198.18.2.1, port4, [2/0]
 ```
 
 À ce stade, le laboratoire est dans l'état du point de contrôle `06-sdwan.json`.
+
+### Exercices
+
+1. Le lien A répond, mais sa latence passe de 10 à 400 millisecondes. Une simple route statique de secours aurait-elle basculé ? Et notre règle ?
+2. Votre sonde interroge l'adresse du routeur de l'opérateur, juste au bout du câble. En quoi est-ce insuffisant ?
+3. Pendant la bascule, les téléchargements en cours sont coupés, alors que les nouvelles pages s'affichent. Pourquoi ?
 
 ::: summary
 - Le **SD-WAN** réunit plusieurs liens en une **zone** et choisit le meilleur chemin selon la qualité mesurée.

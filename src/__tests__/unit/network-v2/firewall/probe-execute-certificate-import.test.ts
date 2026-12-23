@@ -42,6 +42,10 @@
  * qui existait deja et devait continuer de fonctionner ; c'est lui qui
  * dit que le remaniement du chemin d'export n'a rien casse.
  */
+import { selfSignedLdapCert } from '@/network/devices/windows/server/ad/ldap/ldapStartTls';
+import { encodePkcs12 } from '@/network/pki/der/Pkcs12Der';
+import { bytesToFileText } from '@/crypto/encoding';
+import { systemRandom } from '@/crypto/random';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -103,7 +107,7 @@ async function signerLaDemande(
 ): Promise<void> {
   await fgt.executeCommand(GENERE);
   await fgt.executeCommand(
-    'execute vpn certificate local export tftp DEMANDE demande.csr 192.168.10.10');
+    'execute vpn certificate local export tftp DEMANDE csr demande.csr 192.168.10.10');
   await srv.executeCommand(
     `printf '%s' '${vfs.readFile('/srv/tftp/demande.csr') ?? ''}' > /tmp/demande.csr`);
   await srv.executeCommand(
@@ -185,12 +189,17 @@ describe('execute vpn certificate local import', () => {
       .toContain('no pending certificate request matches this certificate.');
   });
 
-  it('le format p12 nomme la brique absente', async () => {
-    const { fgt } = await laboratoire();
+  it('un fichier p12 apporte le certificat et sa cle, avec le bon mot de passe seulement', async () => {
+    const { fgt, vfs } = await laboratoire();
+    const { cert, keyPair } = selfSignedLdapCert('fgt.labo.local');
+    const archive = encodePkcs12({ certificates: [cert], key: keyPair.privateKey, friendlyName: 'fgt' }, 'Secret2026', systemRandom);
+    vfs.writeFile('/srv/tftp/fgt-labo.p12', bytesToFileText(archive), 1000, 1000, 0o022);
 
-    expect(await fgt.executeCommand(
-      'execute vpn certificate local import tftp x.p12 192.168.10.10 p12'))
-      .toContain('this build has no PKCS#12 reader');
+    expect(await fgt.executeCommand('execute vpn certificate local import tftp fgt-labo.p12 192.168.10.10 p12 mauvais'))
+      .toContain('the password does not open this PKCS #12 file.');
+    expect(await fgt.executeCommand('execute vpn certificate local import tftp fgt-labo.p12 192.168.10.10 p12 Secret2026')).not.toMatch(/Command fail/i);
+    expect(fgt.getCertificateStore().local('fgt-labo')?.certificate.subject).toContain('CN=fgt.labo.local');
+    expect(await fgt.executeCommand('show vpn certificate local fgt-labo')).toContain('edit "fgt-labo"');
   });
 
   it('un fichier absent du serveur est refuse', async () => {
@@ -247,7 +256,7 @@ describe('execute vpn certificate ca', () => {
     const { fgt, vfs } = await laboratoire();
 
     expect(await fgt.executeCommand(
-      'execute vpn certificate local export tftp Fortinet_CA_SSL usine.cer 192.168.10.10'))
+      'execute vpn certificate local export tftp Fortinet_CA_SSL cer usine.cer 192.168.10.10'))
       .not.toMatch(/Command fail/i);
     expect(vfs.readFile('/srv/tftp/usine.cer')).toContain('-----BEGIN CERTIFICATE-----');
   });

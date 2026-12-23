@@ -33,7 +33,7 @@ import {
 } from '@/network/devices/windows/PSCertificatePaths';
 import { certificateObject } from './CertificateObject';
 import type { DirEntry } from '@/powershell/providers/PSProviders';
-import { directoryNotFoundMessage, UnauthorizedAccessError, unauthorizedAccessMessage } from '@/powershell/runtime/semantics/DotNetIoMessages';
+import { directoryNotFoundMessage, UnauthorizedAccessError, VirusInfectedError, unauthorizedAccessMessage } from '@/powershell/runtime/semantics/DotNetIoMessages';
 
 function isRegistryPath(path: string): boolean {
   return /^(HKLM|HKCU|HKCR|HKU|HKCC):/i.test(path) || /^HKEY_/i.test(path);
@@ -627,6 +627,7 @@ export class GetContentCmdlet implements ICmdlet {
       try { text += fs.readFile(target); }
       catch (error) {
         if (error instanceof UnauthorizedAccessError) ctx.emitFailure(unauthorizedAccess(error.path, 'GetContentReaderUnauthorizedAccessError'));
+        else if (error instanceof VirusInfectedError) ctx.emitError(`Get-Content: ${error.message}`);
         else missingPath(ctx, fs, target);
       }
     }
@@ -837,6 +838,11 @@ export class NewItemCmdlet implements ICmdlet {
   }
 }
 
+function reportRegistryFailure(ctx: CmdletContext, failure: string): null {
+  if (failure !== '') ctx.emitError(failure.replace(/^([A-Za-z]+-[A-Za-z]+) :/, '$1:'));
+  return null;
+}
+
 function createItem(ctx: CmdletContext, path: string, typedType: string): PSValue {
   const force = ctx.named['force'] === true;
   if (isWsmanPath(path)) return newWsmanItem(ctx, path);
@@ -850,8 +856,9 @@ function createItem(ctx: CmdletContext, path: string, typedType: string): PSValu
     if (!ctx.providers.registry) requireRegistryProvider(path);
     if (!ctx.shouldProcess(`Item: ${registryProviderPath(path)}`, 'New Item')) return null;
     const created = ctx.providers.registry.newItem(path, force);
+    if (/^New-Item ?:/.test(created)) return reportRegistryFailure(ctx, created);
     const value = ctx.named['value'];
-    if (value !== undefined && !created.startsWith('New-Item :')) {
+    if (value !== undefined) {
       const failure = ctx.providers.registry.setItemProperty(path, '(default)', psValueToString(value));
       if (failure !== '') ctx.emitError(failure);
     }
@@ -1613,6 +1620,24 @@ export class GetItemPropertyCmdlet implements ICmdlet {
   }
 }
 
+export class GetItemPropertyValueCmdlet implements ICmdlet {
+  readonly name = 'get-itempropertyvalue';
+  readonly parameters = ['Path', 'LiteralPath', 'Name', 'Filter', 'Include', 'Exclude'] as const;
+  readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
+  readonly displayName = 'Get-ItemPropertyValue';
+  readonly aliases = ['gpv'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const names = pathListOf(ctx.named['name'] ?? ctx.positional[1] ?? null);
+    const reader = new GetItemPropertyCmdlet();
+    const values = names.flatMap((name) => {
+      const read = reader.execute({ ...ctx, positional: ctx.positional.slice(0, 1), named: { ...ctx.named, name } });
+      return ([] as PSValue[]).concat(read ?? []).flatMap((entry) => Object.values(entry as Record<string, PSValue>));
+    });
+    return values.length === 1 ? values[0] : values;
+  }
+}
+
 export class SetItemPropertyCmdlet implements ICmdlet {
   readonly name = 'set-itemproperty';
   readonly parameters = ['Path', 'LiteralPath', 'Name', 'Value', 'Force', 'PassThru', 'Type'] as const;
@@ -1631,7 +1656,7 @@ export class SetItemPropertyCmdlet implements ICmdlet {
     const value = typeof raw === 'number' ? raw : psValueToString(raw ?? '');
     if (isRegistryPath(path)) {
       if (!ctx.providers.registry) requireRegistryProvider(path);
-      return ctx.providers.registry.setItemProperty(path, name, value);
+      return reportRegistryFailure(ctx, ctx.providers.registry.setItemProperty(path, name, value));
     }
     if (hivePathMissingDrive(path)) {
       reportMissingDrive(ctx, path);
@@ -1712,7 +1737,7 @@ export class RemoveItemPropertyCmdlet implements ICmdlet {
     const name = psValueToString(ctx.named['name'] ?? ctx.positional[1] ?? '');
     if (isRegistryPath(path)) {
       if (!ctx.providers.registry) requireRegistryProvider(path);
-      return ctx.providers.registry.removeItemProperty(path, name);
+      return reportRegistryFailure(ctx, ctx.providers.registry.removeItemProperty(path, name));
     }
     if (hivePathMissingDrive(path)) {
       reportMissingDrive(ctx, path);

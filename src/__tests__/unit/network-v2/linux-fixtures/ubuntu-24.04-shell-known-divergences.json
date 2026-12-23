@@ -55,10 +55,6 @@
   "command": "split /tmp/w/nothere",
   "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
  },
- "203": {
-  "command": "fmt /tmp/w/nothere",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "216": {
   "command": "column /tmp/w/nothere",
   "reason": "not reproduced yet, see TODO.md"

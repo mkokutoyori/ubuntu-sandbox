@@ -25,6 +25,7 @@
  */
 
 import { OracleError } from '../engine/types/DatabaseError';
+import { ORACLE_ERRORS } from './OracleConfig';
 import type { UtlFileApi } from './plsql/PlsqlValue';
 
 /** Directory-object lookup the engine needs (catalog-backed). */
@@ -184,12 +185,12 @@ export class UtlFileEngine implements UtlFileApi {
   private resolvePath(dir: string, filename: string): string {
     const directory = this.resolveDirectory(dir.toUpperCase());
     if (!directory) {
-      throw new OracleError(29280, 'invalid directory path');
+      throw new OracleError(29280, ORACLE_ERRORS.ORA_29280);
     }
     // UTL_FILE forbids path components in the filename — it must be a leaf
     // name resolved against the directory object (ORA-29280 otherwise).
     if (/[\\/]/.test(filename)) {
-      throw new OracleError(29280, 'invalid directory path');
+      throw new OracleError(29280, ORACLE_ERRORS.ORA_29280);
     }
     return `${directory.path.replace(/\/+$/, '')}/${filename}`;
   }

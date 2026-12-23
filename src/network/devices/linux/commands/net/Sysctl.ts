@@ -25,7 +25,7 @@ const SYSTEM_DIRS = [
 
 interface SysctlResult { output: string; exitCode: number; stderr?: string }
 
-type SysctlFiles = Pick<VirtualFileSystem, 'readFile' | 'listDirectory' | 'exists' | 'hasWriter' | 'writeFile'>;
+type SysctlFiles = Pick<VirtualFileSystem, 'readFile' | 'readRefusal' | 'listDirectory' | 'exists' | 'hasWriter' | 'writeFile'>;
 
 export function loadSysctlFile(vfs: SysctlFiles, file: string, options: { readonly ignoreErrors: boolean; readonly quiet: boolean }): SysctlResult {
   return preload(vfs, { ...parseArgs([]), ...options }, file);
@@ -180,7 +180,7 @@ function writeKey(vfs: SysctlFiles, opts: SysctlOptions, key: string, value: str
 function preload(vfs: SysctlFiles, opts: SysctlOptions, file: string): SysctlResult {
   const text = vfs.readFile(file);
   if (text === null || text === undefined) {
-    return { output: '', exitCode: 1, stderr: `sysctl: cannot open "${file}": No such file or directory` };
+    return { output: '', exitCode: 1, stderr: `sysctl: cannot open "${file}": ${vfs.readRefusal(file) ?? 'No such file or directory'}` };
   }
 
   const outputs: string[] = [];

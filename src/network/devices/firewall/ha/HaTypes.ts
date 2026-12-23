@@ -170,11 +170,13 @@ export type HaElectionReason =
   | 'monitored-interfaces'
   | 'priority'
   | 'uptime'
-  | 'serial';
+  | 'serial'
+  | 'forced-failover';
 
 export interface HaElection {
   readonly winner: string;
   readonly reason: HaElectionReason;
+  readonly runnerUp?: string;
 }
 
 const UPTIME_GRANULARITY_MS = 5 * 60 * 1000;
@@ -188,7 +190,7 @@ export function electPrimary(
 
   const sorted = [...candidates].sort((left, right) =>
     compareCandidates(left, right, override));
-  return { winner: sorted[0].serial, reason: reasonAgainst(sorted[0], sorted[1], override) };
+  return { winner: sorted[0].serial, reason: reasonAgainst(sorted[0], sorted[1], override), runnerUp: sorted[1].serial };
 }
 
 function uptimeSteps(candidate: HaCandidate): number {
@@ -229,13 +231,23 @@ function reasonAgainst(
   return 'serial';
 }
 
-export function electionSentence(serial: string, reason: HaElectionReason): string {
+export interface HaElectionRecord {
+  readonly at: number;
+  readonly serial: string;
+  readonly reason: HaElectionReason;
+  readonly peer?: string;
+  readonly linkFailures: number;
+}
+
+export function electionSentence(record: HaElectionRecord): string {
+  const peer = `peer member ${record.peer ?? ''}`;
   const because: Record<HaElectionReason, string> = {
     'only-member': "it's the only member in the cluster",
-    'monitored-interfaces': 'it has the least value of link-failure',
-    priority: 'its priority is larger than peer member',
-    uptime: 'it has the largest value of uptime',
+    'monitored-interfaces': `the value ${record.linkFailures} of link-failure + pingsvr-failure is less than ${peer}`,
+    priority: `its override priority is larger than ${peer}`,
+    uptime: `its uptime is larger than ${peer}`,
     serial: 'it has the largest value of serial number',
+    'forced-failover': `EXE_FAIL_OVER flag is set on ${peer}`,
   };
-  return `${serial} is selected as the master because ${because[reason]}.`;
+  return `${record.serial} is selected as the primary because ${because[record.reason]}.`;
 }

@@ -351,7 +351,7 @@ BS Key  Type LV Size       Device Type Elapsed Time Completion Time
   List of Datafiles in backup set 146
   File LV Type Ckp SCN    Ckp Time  Abs Fuz SCN Sparse Name
   ---- -- ---- ---------- --------- ----------- ------ ----
-  1       Full 1000853    18-JAN-27              NO    /u01/app/oracle/oradata/ORCL/system01.dbf
+  1       Full 1000855    18-JAN-27              NO    /u01/app/oracle/oradata/ORCL/system01.dbf
 
   Backup Set Copy #1 of backup set 146
   Device Type Elapsed Time Completion Time Compressed Tag
@@ -555,7 +555,7 @@ channel doux: specifying datafile(s) in backup set
 input datafile file number=00002 name=/u01/app/oracle/oradata/ORCL/sysaux01.dbf
 channel doux: starting piece 1 at 18-JAN-27
 channel doux: finished piece 1 at 18-JAN-27
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_nnndf_EN_DOUCEUR_haxnwfgv_.bkp tag=EN_DOUCEUR comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_nnndf_EN_DOUCEUR_8hkxrtkn_.bkp tag=EN_DOUCEUR comment=NONE
 channel doux: backup set complete, elapsed time: 00:00:33
 channel doux: throttle time: 0:00:22
 Finished backup at 18-JAN-27
@@ -679,27 +679,11 @@ Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 156     B  0  A DISK        18-JAN-27       1       1       NO         TAG20270118T081946
 157     B  0  A DISK        18-JAN-27       1       1       NO         TAG20270118T081946
 158     B  0  A DISK        18-JAN-27       2       1       NO         TAG20270118T081946
-94      B  A  A DISK        05-JAN-27       1       1       NO         BILAN_2026
-102     B  A  A DISK        13-JAN-27       1       1       NO         TAG20270113T171548
-104     B  A  A DISK        13-JAN-27       1       1       NO         TAG20270113T171550
-106     B  A  A DISK        14-JAN-27       1       1       NO         TAG20270114T023050
-108     B  A  A DISK        14-JAN-27       1       1       NO         TAG20270114T023052
-110     B  A  A DISK        14-JAN-27       1       1       NO         TAG20270114T081656
-112     B  A  A DISK        14-JAN-27       1       1       NO         TAG20270114T081658
-114     B  A  A DISK        15-JAN-27       1       1       NO         TAG20270115T023058
-116     B  A  A DISK        15-JAN-27       1       1       NO         TAG20270115T023100
-118     B  A  A DISK        16-JAN-27       1       1       NO         TAG20270116T023002
-120     B  A  A DISK        16-JAN-27       1       1       NO         TAG20270116T023005
-122     B  A  A DISK        17-JAN-27       1       1       NO         TAG20270117T023007
-124     B  A  A DISK        17-JAN-27       1       1       NO         TAG20270117T023035
-126     B  A  A DISK        18-JAN-27       1       1       NO         TAG20270118T023037
-128     B  A  A DISK        18-JAN-27       1       1       NO         TAG20270118T023039
-154     B  A  A DISK        18-JAN-27       1       1       NO         TAG20270118T081945
 159     B  A  A DISK        18-JAN-27       1       1       NO         TAG20270118T082001
 
-recovery will be done up to SCN 1000872
-Media recovery start SCN is 1000746
-Recovery must be done beyond SCN 1000870 to clear datafile fuzziness
+recovery will be done up to SCN 1000874
+Media recovery start SCN is 1000869
+Recovery must be done beyond SCN 1000872 to clear datafile fuzziness
 Finished restore at 18-JAN-27
 ```
 

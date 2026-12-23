@@ -227,7 +227,7 @@ export function cmdGzip(ctx: ArchiveCtx, args: string[], program: Program): CmdR
     }
     const unreadable = access.stat(abs) ?? access.read(abs);
     if (unreadable !== null) { failure(`gzip: ${shown}: ${unreadable}`); return; }
-    const raw = ctx.fs.readFile(abs) ?? node.content;
+    const raw = ctx.fs.readFile(abs) ?? '';
     if (!o.decompress) {
       const known = suffixOf(operand, o);
       if (known !== null && (known === o.suffix || KNOWN_SUFFIXES.includes(known))) {

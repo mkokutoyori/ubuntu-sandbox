@@ -4232,7 +4232,7 @@ export class IPSecEngine implements IProtocolEngine {
     const hasESP = transforms.some((t) => t.startsWith('esp'));
     const hasAH = transforms.some((t) => t.startsWith('ah'));
     const egress = this.findInterfaceForPeer(srcIp) || '';
-    const localIP = this.getLocalIP(egress) || '';
+    const localIP = dstIp;
     const localSelectors = this.selectorsForEntry(peerEntry);
     const trafficSelectors = narrowSelectors(offer.trafficSelectors, localSelectors);
     const childAccepted = trafficSelectors !== null;

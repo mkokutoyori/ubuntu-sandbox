@@ -320,7 +320,8 @@ describe('SSH realism deep dive — file transfer, env, identity, batch', () => 
   });
 
   test('§D23 — Windows→Linux: tail -n 1 /var/log/auth.log shows latest', async () => {
-    const { winA } = await buildLan();
+    const { winA, linuxSrv } = await buildLan();
+    await linuxSrv.executeCommand('usermod -aG adm alice');
     const t = new WindowsTerminalSession('w', winA);
     await t.init();
     await winSshLogin(t, 'ssh alice@10.0.0.3', 'alice');
@@ -506,6 +507,7 @@ describe('SSH realism deep dive — file transfer, env, identity, batch', () => 
 
   test('§D44 — Linux→Linux: cd /var/log; tail -n 3 syslog', async () => {
     const { linuxA, linuxSrv } = await buildLan();
+    await linuxSrv.executeCommand('usermod -aG adm alice');
     const t = new LinuxTerminalSession('w', linuxA);
     await t.init();
     await linuxSshLogin(t, 'ssh alice@10.0.0.3', 'alice');

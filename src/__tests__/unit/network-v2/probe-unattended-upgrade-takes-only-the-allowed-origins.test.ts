@@ -89,8 +89,8 @@ describe('unattended-upgrade takes only the allowed origins', () => {
     const out = await machine.executeCommand('unattended-upgrade -v');
     expect(out).toContain('\nInitial blacklist: openssh-\n');
     expect(out).not.toMatch(/Packages that will be upgraded: .*openssh/);
-    expect(out.split('\n').slice(-2)).toEqual(['Package openssh-client is blacklisted.', 'Package openssh-server is blacklisted.']);
-    expect(await machine.executeCommand('cat /var/lib/unattended-upgrades/kept-back')).toBe('openssh-client openssh-server');
+    expect(out.split('\n').slice(-3)).toEqual(['Package openssh-client is blacklisted.', 'Package openssh-server is blacklisted.', 'Package openssh-sftp-server is blacklisted.']);
+    expect(await machine.executeCommand('cat /var/lib/unattended-upgrades/kept-back')).toBe('openssh-client openssh-server openssh-sftp-server');
   });
 
   it('an origin added by Origins-Pattern is allowed too', async () => {

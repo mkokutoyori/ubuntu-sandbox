@@ -31,7 +31,7 @@ root@srv-ora:~# mount | grep /sauvegardes
 srv-sauv:/srv/sauvegardes on /sauvegardes type nfs (rw,relatime)
 root@srv-ora:~# df -h /sauvegardes
 Filesystem                 Size  Used Avail Use% Mounted on
-srv-sauv:/srv/sauvegardes   48G  8.3M   48G   1% /sauvegardes
+srv-sauv:/srv/sauvegardes   48G  8.4M   48G   1% /sauvegardes
 root@srv-ora:~# ls -ld /sauvegardes
 drwxrwxr-x 2 oracle oinstall 4096 Dec 21 17:08 /sauvegardes
 ```
@@ -98,7 +98,7 @@ channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602564_9srvasb1_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602564_33bed8j9_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 
@@ -170,7 +170,7 @@ channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602566_m0p1fy42_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602566_3w7l4qnl_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 
@@ -237,7 +237,7 @@ channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602594_895qqc7s_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602594_i9rulw20_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 
@@ -279,7 +279,7 @@ channel disque1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602622_1fam6jnf_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602622_5ds2j63f_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 released channel: disque1
 ```
@@ -347,15 +347,15 @@ BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
 2       Full    9.20M      DISK        00:00:01     21-DEC-26
         BP Key: 2   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T170828
-        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602508_104rl2xk_.bkp
-  Control File Included: Ckp SCN: 1000701      Ckp time: 21-DEC-26
+        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602508_mffgk5mi_.bkp
+  Control File Included: Ckp SCN: 1000703      Ckp time: 21-DEC-26
 [... 29 lignes omises ...]
 BS Key  Type LV Size       Device Type Elapsed Time Completion Time
 ------- ---- -- ---------- ----------- ------------ ---------------
 12      Full    9.20M      DISK        00:00:01     21-DEC-26
         BP Key: 12   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T171022
-        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602622_1fam6jnf_.bkp
-  Control File Included: Ckp SCN: 1000707      Ckp time: 21-DEC-26
+        Piece Name: /u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602622_5ds2j63f_.bkp
+  Control File Included: Ckp SCN: 1000709      Ckp time: 21-DEC-26
 ```
 
 Toutes dans la FRA, sur `srv-ora`. Faites le compte : si `srv-ora` brûle cette nuit, nous aurons sur `srv-sauv` toutes les données de la base… mais aucune copie du fichier de contrôle, celui qui sait où sont les sauvegardes. Le problème de l'œuf et de la poule du chapitre 5 revient au galop. Pas de panique, nous le réglerons au prochain chapitre.
@@ -407,7 +407,7 @@ channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 
 Starting Control File and SPFILE Autobackup at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602624_7zco4l6g_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2026_12_21/o1_mf_s_1252602624_m8nju5q4_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 21-DEC-26
 ```
 

@@ -70,10 +70,10 @@ root@srv-tilleuls:/srv/dossiers# systemctl reload ssh
 Job for ssh.service failed.
 See "systemctl status ssh.service" and "journalctl -xeu ssh.service" for details.
 root@srv-tilleuls:/srv/dossiers# journalctl -u ssh -n 4 --no-pager
-Dec 22 15:40:38 srv-tilleuls sshd[138]: /etc/ssh/sshd_config.d/10-tilleuls.conf: line 1: Bad configuration option: PermitRootLogn
-Dec 22 15:40:38 srv-tilleuls sshd[138]: /etc/ssh/sshd_config.d/10-tilleuls.conf: terminating, 1 bad configuration options
-Dec 22 15:40:38 srv-tilleuls systemd[1]: ssh.service: Control process exited, code=exited, status=255/EXCEPTION
-Dec 22 15:40:38 srv-tilleuls systemd[1]: Reload failed for OpenBSD Secure Shell server.
+Dec 22 22:45:34 srv-tilleuls sshd[138]: /etc/ssh/sshd_config.d/10-tilleuls.conf: line 1: Bad configuration option: PermitRootLogn
+Dec 22 22:45:34 srv-tilleuls sshd[138]: /etc/ssh/sshd_config.d/10-tilleuls.conf: terminating, 1 bad configuration options
+Dec 22 22:45:34 srv-tilleuls systemd[1]: ssh.service: Control process exited, code=exited, status=255/EXCEPTION
+Dec 22 22:45:34 srv-tilleuls systemd[1]: Reload failed for OpenBSD Secure Shell server.
 root@srv-tilleuls:/srv/dossiers# systemctl is-active ssh
 active
 ```
@@ -194,14 +194,14 @@ Refusée elle aussi. Vu du client, rien ne distingue ce refus du précédent : l
 
 ```console
 root@srv-tilleuls:/srv/dossiers# grep sshd /var/log/auth.log | tail -n 8
-Dec 22 15:40:38 srv-tilleuls sshd[140]: Accepted publickey for camille from 192.168.10.10 port 53638 ssh2: ED25519 SHA256:PZzdhs24Txs/cVEJWbWg4UpmvxuKFpLuHCtC1ES2CZQ
-Dec 22 15:40:38 srv-tilleuls sshd[140]: pam_unix(sshd:session): session opened for user camille(uid=1000) by (uid=0)
-Dec 22 15:40:38 srv-tilleuls sshd[140]: Received disconnect from 192.168.10.10 port 53638:11: disconnected by user
-Dec 22 15:40:38 srv-tilleuls sshd[140]: Disconnected from user camille 192.168.10.10 port 53638
-Dec 22 15:40:38 srv-tilleuls sshd[140]: pam_unix(sshd:session): session closed for user camille
-Dec 22 15:40:38 srv-tilleuls sshd[143]: Connection closed by authenticating user camille 192.168.10.10 port 53654 [preauth]
-Dec 22 15:40:38 srv-tilleuls sshd[144]: User lea from 192.168.20.20 not allowed because not listed in AllowUsers
-Dec 22 15:40:38 srv-tilleuls sshd[144]: Connection closed by invalid user lea 192.168.20.20 port 55110 [preauth]
+Dec 22 22:45:34 srv-tilleuls sshd[140]: Accepted publickey for camille from 192.168.10.10 port 51170 ssh2: ED25519 SHA256:ACapL2Ax2WidcyZ2bxhcncmmqNySwIIMG6E6MSwHENI
+Dec 22 22:45:34 srv-tilleuls sshd[140]: pam_unix(sshd:session): session opened for user camille(uid=1000) by (uid=0)
+Dec 22 22:45:34 srv-tilleuls sshd[140]: Received disconnect from 192.168.10.10 port 51170:11: disconnected by user
+Dec 22 22:45:34 srv-tilleuls sshd[140]: Disconnected from user camille 192.168.10.10 port 51170
+Dec 22 22:45:34 srv-tilleuls sshd[140]: pam_unix(sshd:session): session closed for user camille
+Dec 22 22:45:34 srv-tilleuls sshd[143]: Connection closed by authenticating user camille 192.168.10.10 port 51178 [preauth]
+Dec 22 22:45:34 srv-tilleuls sshd[144]: User lea from 192.168.20.20 not allowed because not listed in AllowUsers
+Dec 22 22:45:34 srv-tilleuls sshd[144]: Connection closed by invalid user lea 192.168.20.20 port 60832 [preauth]
 ```
 
 Lisons-le de haut en bas. La connexion de Camille avec sa clé est acceptée (`Accepted publickey`), avec l'empreinte de la clé utilisée : en cas de doute, on sait **quelle** clé est entrée. Sa tentative avec mot de passe se termine par `Connection closed by authenticating user camille` : le client, n'ayant aucune méthode acceptable à proposer, a abandonné. Pour Léa, le serveur écrit noir sur blanc `not allowed because not listed in AllowUsers`, puis la traite en **utilisateur invalide** (`invalid user lea`), exactement comme un compte qui n'existerait pas.

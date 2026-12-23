@@ -96,7 +96,13 @@ Quand deux protocoles connaissent la même destination, c'est la **distance admi
 
 Le routage dynamique est un point d'entrée discret pour un attaquant : qui parle OSPF sur votre réseau peut détourner votre trafic. Un auditeur vérifie donc trois choses : les interfaces **passives** partout où aucun voisin n'est attendu, l'**authentification** entre voisins quand le protocole la permet, et la liste exacte des **réseaux annoncés** (rien de plus que nécessaire).
 
-À ce stade, le laboratoire est dans l'état du point de contrôle `05-routage-dynamique.json`. Gardez-le : nous le retrouverons au chapitre 20.
+À ce stade, le laboratoire est dans l'état du point de contrôle `05-routage-dynamique.json`. Gardez-le : nous le retrouverons au chapitre 32.
+
+### Exercices
+
+1. `get router info ospf neighbor` ne montre aucun voisin, alors que le ping passe entre les deux équipements. Citez trois causes.
+2. La table contient une route statique et une route OSPF vers le même réseau. Laquelle sert ? Comment vous servir de cette règle pour garder une route de secours ?
+3. Pourquoi déclarer `port1`, l'interface des postes, en `passive-interface` ?
 
 ::: summary
 - Le **routage dynamique** laisse les routeurs échanger leurs routes ; on s'en sert dès que le réseau grandit ou offre plusieurs chemins.

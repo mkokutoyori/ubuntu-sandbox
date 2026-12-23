@@ -70,20 +70,32 @@ Regardez bien la séquence : le poste tente d'abord de renouveler son ancienne a
 Personne ne retient `192.168.20.10`. On préfère `srv-web.brumevent.local`. Le **DNS** (*Domain Name System*) est l'annuaire qui traduit un nom en adresse. Un FortiGate joue ici deux rôles :
 
 - **client DNS** : il a lui-même besoin de résoudre des noms (par exemple pour joindre un service Fortinet) : on lui indique ses serveurs avec `config system dns` ;
-- **serveur DNS** : il répond aux questions des postes, soit en les relayant vers un serveur amont (`forward-only`), soit en répondant depuis une **zone locale** (`dns-database`) qu'on lui a décrite.
+- **serveur DNS** : il répond aux questions des postes, soit en répondant depuis une **zone locale** (`dns-database`) qu'on lui a décrite, soit en les relayant vers un serveur amont.
 
 Nous allons faire les trois : indiquer les serveurs amont, activer le service sur `port3`, et créer une petite zone locale `brumevent.local` :
 
 {{step:ch11-dns}}
 
+Le `mode` du serveur décide de ce qu'il fait d'une question :
+
+| Mode | Il consulte la zone locale ? | Il relaie le reste ? |
+|------|------------------------------|----------------------|
+| `recursive` | oui (les zones `shadow`, à usage interne) | oui, aux serveurs de `config system dns` |
+| `forward-only` | **non**, il relaie tout | oui |
+| `non-recursive` | oui (les zones `public` seulement) | non, il refuse |
+
+::: warning
+Le piège classique : on décrit une belle zone locale, on laisse l'interface en `forward-only`, et le nom reste introuvable. La zone n'est pas en cause, elle n'est simplement **jamais consultée**.
+:::
+
 Et pour tester, depuis le poste de la salle, nous interrogeons le FortiGate avec `dig` (l'outil standard d'interrogation DNS) :
 
 {{step:ch11-dig}}
 
-Lisez la réponse : dans `ANSWER SECTION`, `srv-web.brumevent.local` a pour adresse `192.168.20.10`. Les `flags: qr aa` indiquent que la réponse est **autoritaire** : le FortiGate est lui-même la source de cette information, il n'a pas eu à demander à qui que ce soit.
+Lisez la réponse : dans `ANSWER SECTION`, `srv-web.brumevent.local` a pour adresse `192.168.20.10`. Le FortiGate l'a trouvée dans sa zone locale, sans rien demander à personne. Dans les `flags`, `ra` (*recursion available*) dit qu'il sait aussi chercher ailleurs pour nous.
 
 ::: info
-`WARNING: recursion requested but not available` est normal ici : notre zone est autoritaire, le client demande une résolution récursive, que ce serveur ne fournit pas pour cette zone. Les noms qui ne sont pas dans la zone locale sont relayés aux serveurs amont.
+Pourquoi `set authoritative disable` ? Une zone **autoritaire** prétend tout savoir de son domaine : un nom qu'elle ne contient pas est déclaré inexistant. Ici, un nom absent de la zone est relayé aux serveurs amont. C'est le bon choix quand la zone locale ne fait que **compléter** un domaine qui existe aussi ailleurs.
 :::
 
 ### NTP : l'heure juste
@@ -92,15 +104,21 @@ L'heure est une donnée de sécurité. Sans heure fiable, impossible de corréle
 
 {{step:ch11-ntp}}
 
-`synchronized: no` : normal, car notre serveur « Internet » ne fournit pas de service de temps (`Unreachable`, `stratum=16`). Sur un vrai réseau, on pointerait vers des serveurs de temps publics ou internes.
+`synchronized: no` : normal, car notre serveur « Internet » ne fournit pas de service de temps (`unreachable`, `no data`). Sur un vrai réseau, on pointerait vers des serveurs de temps publics ou internes.
 
 ::: warning
 Un pare-feu dont l'horloge dérive produit des journaux inutilisables en justice ou en audit. Vérifier la synchronisation NTP des équipements de sécurité fait partie de toute revue sérieuse.
 :::
 
+### Exercices
+
+1. Une imprimante de la salle de réunion, d'adresse MAC `02:00:00:aa:bb:cc`, doit toujours recevoir `192.168.30.60`. Écrivez la réservation. L'adresse est hors de la plage distribuée : est-ce gênant ?
+2. Un poste obtient bien une adresse, mais n'affiche aucun site ; `ping 198.51.100.10` répond. Quel service soupçonnez-vous, et comment le confirmez-vous ?
+3. Deux équipements ont quatre minutes d'écart. Racontez en deux phrases pourquoi l'enquête sur un incident devient impossible.
+
 ::: summary
 - Le FortiGate peut être **serveur DHCP** (`config system dhcp server`), avec plage, passerelle, durée de bail et réservations par adresse MAC.
 - Le dialogue DHCP s'appelle **DORA** : Discover, Offer, Request, Acknowledge.
-- Il est **client DNS** (`config system dns`) et **serveur DNS** (`config system dns-server`), éventuellement autoritaire sur une zone locale (`config system dns-database`).
+- Il est **client DNS** (`config system dns`) et **serveur DNS** (`config system dns-server`), avec une zone locale (`config system dns-database`). En mode `forward-only`, cette zone est ignorée.
 - **NTP** (`config system ntp`) maintient une heure fiable, indispensable à la corrélation des journaux.
 :::

@@ -2,7 +2,8 @@ import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 import { parseRmanTime } from '../core/completedTime';
-import { archivedLogOfSequence, currentIncarnationScn } from '../core/archivedLogRange';
+import { archivedLogOfSequence, inCurrentIncarnation } from '../core/archivedLogRange';
+import { IncarnationLineage } from '../core/incarnationLineage';
 import { rmanNowMs } from '../core/pureUtils';
 import { Scn } from '../values/Scn';
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
@@ -36,10 +37,11 @@ export function parseUntilClause(trailing: string, ctx: IRmanOracleContext): Res
     const quoted = /^(?:'([^']*)'|"([^"]*)")/.exec(rest);
     if (quoted === null) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_CLAUSE, trailing));
     const text = quoted[1] ?? quoted[2];
-    const bound = parseRmanTime(text, rmanNowMs(ctx));
+    const bound = parseRmanTime(text, rmanNowMs(ctx), ctx.hostZoneName?.());
     if (bound === null) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_CLAUSE, trailing));
+    const lineage = new IncarnationLineage(ctx);
     const later = (ctx.getArchivedLogs?.() ?? [])
-      .filter(log => log.firstTime !== undefined && log.firstTime > bound)
+      .filter(log => log.firstTime !== undefined && log.firstTime > bound && lineage.holdsRedo(log))
       .sort((a, b) => a.firstScn - b.firstScn)[0];
     return ok(later === undefined ? { untilTime: text } : { untilTime: text, untilScn: later.firstScn });
   }
@@ -47,7 +49,7 @@ export function parseUntilClause(trailing: string, ctx: IRmanOracleContext): Res
   if (sequence === null) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_CLAUSE, trailing));
   const wanted = Number(sequence[1]);
   const thread = sequence[2] === undefined ? 1 : Number(sequence[2]);
-  const log = archivedLogOfSequence(ctx.getArchivedLogs?.() ?? [], thread, wanted, currentIncarnationScn(ctx));
+  const log = archivedLogOfSequence(ctx.getArchivedLogs?.() ?? [], thread, wanted, inCurrentIncarnation(ctx));
   if (log !== undefined) return ok({ untilScn: log.firstScn });
-  return ok(ctx.getCurrentScn === undefined ? {} : { untilScn: ctx.getCurrentScn() });
+  return ok(ctx.getCurrentScn === undefined ? {} : { untilScn: ctx.getCurrentScn() + 1 });
 }

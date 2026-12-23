@@ -499,7 +499,7 @@ describe('sshd on Windows: who may log in', () => {
     await restore();
   });
 
-  it('Port moves the listener: the old port falls silent (stealth mode), the new one answers', async () => {
+  it('Port moves the listener: the old port goes silent, the new one answers', async () => {
     const restore = await lan.editWindowsSshd('PC10', 'Port 2022');
     const moved = await login('PC2', 'alice', 'PC10', 'hostname', '-p 2022');
     const old = await login('PC2', 'alice', 'PC10');

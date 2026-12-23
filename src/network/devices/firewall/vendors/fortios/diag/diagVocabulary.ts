@@ -79,6 +79,14 @@ export function synchronizeWords(): EnumValue[] {
   ];
 }
 
+export function haFailoverWords(): EnumValue[] {
+  return [
+    { keyword: 'set', description: 'Set the given virtual cluster as secondary and trigger failover.', thenWord: '[cluster]' },
+    { keyword: 'unset', description: 'Let HA use the normal criteria to decide the primary.', thenWord: '[cluster]' },
+    { keyword: 'status', description: 'Display whether the virtual cluster has been set as secondary.', thenWord: '[cluster]' },
+  ];
+}
+
 export function gatewayClearWords(): EnumValue[] {
   return [{ keyword: 'name', description: 'Gateway to clear.', thenWord: '<gateway>' }];
 }
@@ -95,9 +103,23 @@ export function testAuthserverWords(): EnumValue[] {
   ];
 }
 
+export function bannedIpWords(): EnumValue[] {
+  return [
+    { keyword: 'add', description: 'Add banned IP address.', thenWord: '<src4|src6> <address> <expiry> <ban source>' },
+    { keyword: 'clear', description: 'Clear all banned IP addresses.' },
+    { keyword: 'delete', description: 'Delete banned IP address.', thenWord: '<src4|src6> <address>' },
+    { keyword: 'list', description: 'List banned IPs.', thenWord: '[all|src4|src6]' },
+  ];
+}
+
+export function automationWords(): EnumValue[] {
+  return [{ keyword: 'test', description: 'Test automation stitches.', thenWord: '<stitch name>' }];
+}
+
 export function testApplicationWords(): EnumValue[] {
   return [
     { keyword: 'dnsproxy', description: 'DNS proxy.', thenWord: '<level>' },
+    { keyword: 'autod', description: 'Automation daemon.', thenWord: '<level>, 1 to toggle log dumping, 2 for the settings, 3 for the statistics' },
     { keyword: 'miglogd', description: 'Log daemon.', thenWord: '<level>, 54 for the IP conflict cache, 55 for its probes' },
   ];
 }

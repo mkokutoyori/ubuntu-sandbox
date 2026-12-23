@@ -39,7 +39,7 @@ Enfin, on attache le profil à la politique 1, celle qui laisse sortir le LAN :
 
 {{step:ch12-politique-utm}}
 
-Trois lignes ont été ajoutées : `utm-status enable` (active l'inspection), `webfilter-profile "WEB-Agence"` (le profil) et `inspection-mode flow`. La ligne `ssl-ssh-profile "certificate-inspection"` règle la façon dont le trafic chiffré est traité ; nous y reviendrons.
+Trois lignes ont été ajoutées : `utm-status enable` (active l'inspection), `webfilter-profile "WEB-Agence"` (le profil) et `inspection-mode flow`. La ligne `ssl-ssh-profile "certificate-inspection"` règle la façon dont le trafic chiffré est traité : ce sera le sujet du chapitre 24.
 
 Testons. D'abord un site qui n'est pas sur la liste :
 
@@ -49,7 +49,7 @@ La page s'affiche. Maintenant le site interdit (on simule le nom de site avec l'
 
 {{step:ch12-curl-bloque}}
 
-Pas de page : le FortiGate a reconnu `example.com` dans la requête et ne transmet rien. Les journaux ont tout vu :
+Ce n'est pas la page du site : c'est celle **du FortiGate**. Il a reconnu `example.com` dans la requête, l'a arrêtée, et a répondu lui-même au poste. L'employé sait donc pourquoi il est bloqué, et n'appelle pas le support pour une « panne ». Les journaux ont tout vu :
 
 {{step:ch12-journal-utm}}
 
@@ -75,7 +75,7 @@ La règle `Pas-d-executables` bloque les fichiers de type `exe` et `msi` pour le
 
 {{step:ch12-test-piege}}
 
-Rien n'est livré : le déguisement n'a pas trompé le pare-feu. Et la vraie image ?
+Pas un octet du fichier n'est livré, une page de blocage le remplace : le déguisement n'a pas trompé le pare-feu. Et la vraie image ?
 
 {{step:ch12-test-vraie}}
 
@@ -92,6 +92,12 @@ Dans le simulateur, les bases sont à leur version d'origine (`Version: 1.00000`
 ::: warning
 Sur un vrai boîtier, c'est un point d'audit majeur : une protection basée sur des signatures non mises à jour ne protège plus de rien. On vérifie toujours la **date de mise à jour** des bases et l'**expiration** du contrat.
 :::
+
+### Exercices
+
+1. Bloquez tous les sous-domaines de `jeux.example`. Pourquoi `set type simple` avec `jeux.example` ne suffit-il pas ?
+2. Un employé renomme `outil.exe` en `outil.txt`, le place dans une archive chiffrée et l'envoie. Que verra le filtre de fichiers ?
+3. Vous venez d'attacher un profil à une politique, et un téléchargement interdit aboutit encore. Citez deux explications avant d'accuser le profil.
 
 ::: summary
 - Un **profil de sécurité** décrit ce que l'on cherche dans le contenu ; on l'**attache à une politique** (`utm-status enable` et `set <type>-profile`).

@@ -97,7 +97,7 @@ export class SystemIdentity {
         id: 'windows',
         idLike: '',
         name: 'Microsoft Windows',
-        prettyName: 'Microsoft Windows 10 Pro',
+        prettyName: 'Microsoft Windows 11 Pro',
         version: '10.0.22631 N/A Build 22631',
         versionId: '22631',
         versionCodename: '22H2',

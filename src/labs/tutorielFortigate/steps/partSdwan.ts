@@ -26,7 +26,7 @@ export const SDWAN_STEPS: readonly TutorialStep[] = [
   fortios('ch18-route-zone', [
     'config router static', 'edit 1', 'set dst 0.0.0.0 0.0.0.0', 'set sdwan-zone "SDWAN-INTERNET"', 'next', 'end',
     'get router info routing-table all',
-  ].join('\n'), [/S\*\s+0\.0\.0\.0\/0 \[10\/0\] via 198\.18\.1\.1, port1/], { head: 9, tail: 6 }, FGT),
+  ].join('\n'), [/S\*\s+0\.0\.0\.0\/0 \[1\/0\] via 198\.18\.1\.1, port1, \[1\/0\]/, /^ +\[1\/0\] via 198\.18\.2\.1, port4, \[2\/0\]/m], { head: 9, tail: 7 }, FGT),
   fortios('ch18-politique', [
     'config firewall policy', 'edit 1', 'set name "LAN-vers-Internet"', 'set srcintf "port2"', 'set dstintf "SDWAN-INTERNET"', 'set srcaddr "NET-LAN"', 'set dstaddr "all"',
     'set service "ALL"', 'set action accept', 'set schedule "always"', 'set nat enable', 'set logtraffic all', 'next', 'end',
@@ -44,11 +44,11 @@ export const SDWAN_STEPS: readonly TutorialStep[] = [
   ].join('\n'), [ACCEPTED], {}, FGT),
   ios('ch18-panne', 'enable\nconfigure terminal\ninterface GigabitEthernet0/1\nshutdown\nend', [/^(?![\s\S]*Invalid)/], {}, 'R-OPA'),
   fortios('ch18-panne-vue', 'diagnose sys sdwan health-check\nget router info routing-table static', [
-    /Seq\(1 port1\).*state\(dead\)/, /Seq\(2 port4\).*state\(alive\)/, /S\*\s+0\.0\.0\.0\/0 \[10\/0\] via 198\.18\.2\.1, port4/,
+    /Seq\(1 port1\).*state\(dead\)/, /Seq\(2 port4\).*state\(alive\)/, /S\*\s+0\.0\.0\.0\/0 \[1\/0\] via 198\.18\.2\.1, port4/,
   ], { advanceMs: PROBING_MS }, FGT),
   host('ch18-panne-trafic', 'PC-SD', 'ping -c 2 100.64.0.10', [/received, 0% packet loss/]),
   ios('ch18-retour', 'configure terminal\ninterface GigabitEthernet0/1\nno shutdown\nend', [/^(?![\s\S]*Invalid)/], {}, 'R-OPA'),
   fortios('ch18-retour-vue', 'diagnose sys sdwan health-check\nget router info routing-table static', [
-    /Seq\(1 port1\).*state\(alive\)/, /S\*\s+0\.0\.0\.0\/0 \[10\/0\] via 198\.18\.1\.1, port1/,
+    /Seq\(1 port1\).*state\(alive\)/, /S\*\s+0\.0\.0\.0\/0 \[1\/0\] via 198\.18\.1\.1, port1/,
   ], { advanceMs: PROBING_MS }, FGT),
 ];

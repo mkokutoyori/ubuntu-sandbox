@@ -77,7 +77,7 @@ export const JobBuilder = {
   },
 
   backupDatabase(opts: {
-    tag?: string; format?: string; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string;
+    tag?: string; format?: string; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; skipInaccessible?: boolean; notBackedUpSince?: string;
     keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none';
     maxPieceSize?: number; encrypted?: boolean;
     notBackedUpNTimes?: number;
@@ -95,6 +95,7 @@ export const JobBuilder = {
     if (opts.deleteInput)      params.deleteInput   = 'true';
     if (opts.skipReadOnly)     params.skipReadOnly  = 'true';
     if (opts.skipOffline)      params.skipOffline   = 'true';
+    if (opts.skipInaccessible) params.skipInaccessible = 'true';
     if (opts.notBackedUpSince) params.notBackedUpSince = opts.notBackedUpSince;
     if (opts.keepForever)      params.keepForever   = 'true';
     if (opts.keepUntilTime)    params.keepUntilTime = opts.keepUntilTime;
@@ -106,13 +107,13 @@ export const JobBuilder = {
       params.excludeTablespaces = opts.excludeTablespaces.map(s => s.toUpperCase()).join(',');
     }
     if (opts.asCopy) params.asCopy = 'true';
-    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.refusal || opts.deleteInput || opts.skipReadOnly || opts.skipOffline || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
+    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.refusal || opts.deleteInput || opts.skipReadOnly || opts.skipOffline || opts.skipInaccessible || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
       { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting${opts.compressed ? ' compressed' : ''} full datafile backup set` },
       { name: 'specify_files', pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
   },
 
-  backupArchivelog(opts: { deleteInput?: boolean; deletionRule?: string; tag?: string; format?: string; range?: ArchivedLogRange; archiveCurrent?: boolean; notBackedUpNTimes?: number; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupArchivelog(opts: { skipInaccessible?: boolean; plusArchivelog?: boolean; deleteInput?: boolean; deletionRule?: string; tag?: string; format?: string; range?: ArchivedLogRange; archiveCurrent?: boolean; notBackedUpNTimes?: number; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const params: Record<string, string> = {};
     if (opts.keepUntilTime) params.keepUntilTime = opts.keepUntilTime;
     if (opts.keepLogs) params.keepLogs = opts.keepLogs;
@@ -120,6 +121,8 @@ export const JobBuilder = {
     if (opts.deletionRule)       params.deletionRule = opts.deletionRule;
     if (opts.tag)                params.tag         = opts.tag;
     if (opts.format)             params.format      = opts.format;
+    if (opts.skipInaccessible)   params.skipInaccessible = 'true';
+    if (opts.plusArchivelog)     params.plusArchivelog = 'true';
     if (opts.range?.fromScn !== undefined)       params.fromScn       = String(opts.range.fromScn);
     if (opts.range?.untilScn !== undefined)      params.untilScn      = String(opts.range.untilScn);
     if (opts.range?.fromSequence !== undefined)  params.fromSequence  = String(opts.range.fromSequence);
@@ -132,7 +135,7 @@ export const JobBuilder = {
   },
 
   /** Incremental level 0 (full baseline) or level 1 (changes since 0). */
-  backupIncremental(level: number, opts: { tag?: string; format?: string; cumulative?: boolean; compressed?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; forRecoverOfCopy?: boolean; tablespaces?: ReadonlyArray<string>; fileNos?: ReadonlyArray<number>; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupIncremental(level: number, opts: { skipReadOnly?: boolean; skipOffline?: boolean; skipInaccessible?: boolean; tag?: string; format?: string; cumulative?: boolean; compressed?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; forRecoverOfCopy?: boolean; tablespaces?: ReadonlyArray<string>; fileNos?: ReadonlyArray<number>; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const params: Record<string, string> = { incrementalLevel: String(level) };
     if (opts.keepForever) params.keepForever = 'true';
     if (opts.keepUntilTime) params.keepUntilTime = opts.keepUntilTime;
@@ -144,6 +147,9 @@ export const JobBuilder = {
     if (opts.tag) params.tag = opts.tag;
     if (opts.format) params.format = opts.format;
     if (opts.cumulative) params.cumulative = 'true';
+    if (opts.skipReadOnly) params.skipReadOnly = 'true';
+    if (opts.skipOffline) params.skipOffline = 'true';
+    if (opts.skipInaccessible) params.skipInaccessible = 'true';
     if (opts.compressed) params.compressed = 'true';
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
     return _make('BACKUP_DATABASE', !opts.forRecoverOfCopy || (level !== 0 && level !== 1) ? [] : [
@@ -188,6 +194,7 @@ export const JobBuilder = {
     copyPath?: string;
     fileNo?: number;
     sectionSize?: number;
+    blocks?: readonly number[];
     bsKey?: number;
     checkLogical?: boolean;
     /** `BACKUP VALIDATE` lit les memes fichiers et n'ecrit aucune piece :
@@ -204,6 +211,7 @@ export const JobBuilder = {
     if (opts.tablespace) params.tablespace = opts.tablespace.toUpperCase();
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
     if (opts.sectionSize !== undefined && opts.sectionSize > 0) params.sectionSize = String(opts.sectionSize);
+    if (opts.blocks !== undefined) params.blocks = opts.blocks.join(',');
     if (opts.bsKey !== undefined)  params.bsKey  = String(opts.bsKey);
     if (opts.copyPath !== undefined) params.copyPath = opts.copyPath;
     if (opts.flavor === 'BACKUP') {
@@ -224,7 +232,7 @@ export const JobBuilder = {
     return _make('BACKUP_DATABASE', [], params);
   },
 
-  backupDatafile(fileNos: number | ReadonlyArray<number>, opts: { tag?: string; format?: string; maxPieceSize?: number; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string; asCopy?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupDatafile(fileNos: number | ReadonlyArray<number>, opts: { tag?: string; format?: string; maxPieceSize?: number; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; skipInaccessible?: boolean; notBackedUpSince?: string; asCopy?: boolean; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const list = Array.isArray(fileNos) ? fileNos : [fileNos as number];
     const params: Record<string, string> = { fileNo: list.join(',') };
     if (opts.keepForever) params.keepForever = 'true';
@@ -238,10 +246,11 @@ export const JobBuilder = {
     if (opts.maxPieceSize !== undefined) params.maxPieceSize = String(opts.maxPieceSize);
     if (opts.skipReadOnly) params.skipReadOnly = 'true';
     if (opts.skipOffline) params.skipOffline = 'true';
+    if (opts.skipInaccessible) params.skipInaccessible = 'true';
     if (opts.notBackedUpSince) params.notBackedUpSince = opts.notBackedUpSince;
     if (opts.asCopy)     params.asCopy     = 'true';
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.deleteInput || opts.skipReadOnly || opts.skipOffline || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
+    return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.deleteInput || opts.skipReadOnly || opts.skipOffline || opts.skipInaccessible || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
       { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting${opts.compressed ? ' compressed' : ''} full datafile backup set` },
       { name: 'specify_file',  pct: 20, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
@@ -260,7 +269,7 @@ export const JobBuilder = {
     ], params);
   },
 
-  backupTablespace(tsName: string | ReadonlyArray<string>, opts: { tag?: string; format?: string; maxPieceSize?: number; asCopy?: boolean; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
+  backupTablespace(tsName: string | ReadonlyArray<string>, opts: { tag?: string; format?: string; maxPieceSize?: number; asCopy?: boolean; compressed?: boolean; deleteInput?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; skipInaccessible?: boolean; notBackedUpSince?: string; notBackedUpNTimes?: number; maxCorrupt?: string; keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none' } = {}): RmanJob {
     const list = (Array.isArray(tsName) ? tsName : [tsName as string]).map(s => s.toUpperCase());
     const params: Record<string, string> = { tablespace: list.join(',') };
     if (opts.keepForever) params.keepForever = 'true';
@@ -275,9 +284,10 @@ export const JobBuilder = {
     if (opts.maxPieceSize !== undefined) params.maxPieceSize = String(opts.maxPieceSize);
     if (opts.skipReadOnly) params.skipReadOnly = 'true';
     if (opts.skipOffline) params.skipOffline = 'true';
+    if (opts.skipInaccessible) params.skipInaccessible = 'true';
     if (opts.notBackedUpSince) params.notBackedUpSince = opts.notBackedUpSince;
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    return _make('BACKUP_TABLESPACE', opts.asCopy || opts.keepForever || opts.deleteInput || opts.skipReadOnly || opts.skipOffline || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
+    return _make('BACKUP_TABLESPACE', opts.asCopy || opts.keepForever || opts.deleteInput || opts.skipReadOnly || opts.skipOffline || opts.skipInaccessible || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
       { name: 'start_backup', pct: 10, message: `channel ORA_DISK_1: starting${opts.compressed ? ' compressed' : ''} full datafile backup set` },
       { name: 'backup_ts',    pct: 50, message: 'channel ORA_DISK_1: specifying datafile(s) in backup set' },
     ], params);
@@ -440,16 +450,15 @@ export const JobBuilder = {
     return _make('CROSSCHECK', [], params);
   },
 
-  blockRecover(opts: { scope: 'CORRUPTION_LIST' | 'DATAFILE'; fileNo?: number; fileNos?: ReadonlyArray<number>; block?: number; tag?: string; source?: 'BACKUPSET' | 'DATAFILECOPY'; until?: { scn?: number; time?: string; sequence?: number } }): RmanJob {
+  blockRecover(opts: { scope: 'CORRUPTION_LIST' | 'DATAFILE'; fileNo?: number; blocks?: ReadonlyArray<{ readonly fileNo: number; readonly block: number }>; tag?: string; source?: 'BACKUPSET' | 'DATAFILECOPY'; until?: { scn?: number; time?: string; sequence?: number } }): RmanJob {
     const params: Record<string, string> = { blockScope: opts.scope };
     if (opts.fileNo !== undefined) params.fileNo = String(opts.fileNo);
-    if (opts.fileNos !== undefined) params.fileNos = opts.fileNos.join(',');
+    if (opts.blocks !== undefined) params.blocks = opts.blocks.map(({ fileNo, block }) => `${fileNo}:${block}`).join(',');
     if (opts.tag !== undefined) params.fromTag = opts.tag;
     if (opts.source !== undefined) params.blockSource = opts.source;
     if (opts.until?.scn !== undefined) params.untilScn = String(opts.until.scn);
     if (opts.until?.time !== undefined) params.untilTime = opts.until.time;
     if (opts.until?.sequence !== undefined) params.untilSequence = String(opts.until.sequence);
-    if (opts.block  !== undefined) params.block  = String(opts.block);
     return _make('BLOCK_RECOVER', [], params);
   },
 

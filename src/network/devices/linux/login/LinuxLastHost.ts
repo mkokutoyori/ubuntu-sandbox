@@ -10,7 +10,7 @@ export function lastHost(executor: LinuxCommandExecutor): LastHost {
       const absolute = vfs.normalizePath(path, executor.getCwd());
       const inode = vfs.resolveInode(absolute);
       if (!inode) return { kind: 'error', message: 'No such file or directory' };
-      const groups = userMgr.getUserGroups(userMgr.currentUser).map((group) => group.gid);
+      const groups = userMgr.processGroups().map((group) => group.gid);
       if (!vfs.checkAccess(inode, 'r', userMgr.currentUid, userMgr.currentGid, groups)) {
         return { kind: 'error', message: 'Permission denied' };
       }

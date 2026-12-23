@@ -42,7 +42,7 @@ async function lab(extra: string[] = []) {
 }
 
 const user = (name: string, ...lines: string[]) => ['config user local', `edit "${name}"`, 'set type password', 'set passwd "Secret2026!"', ...lines, 'next', 'end'];
-const EMAIL_SERVER = ['config system email-server', 'set server "203.0.113.25"', 'set reply-to "fgt@lab"', 'end'];
+const EMAIL_SERVER = ['config system email-server', 'set server "203.0.113.25"', 'set security none', 'set reply-to "fgt@lab"', 'end'];
 const portal = (fw: FortiGate, name: string, token?: string) =>
   fw.getAuthPortal().authenticate(CLIENT, { username: name, password: 'Secret2026!', ...(token !== undefined ? { token } : {}) });
 

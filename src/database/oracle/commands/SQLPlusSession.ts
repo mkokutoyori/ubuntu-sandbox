@@ -78,6 +78,7 @@ import { renderDateFormat } from '../functions/dateFormatModel';
 import { binaryFloatingLiteral, binaryFloatingTypeNamed } from '../functions/binaryFloating';
 import { LocatedStatementFailure, locateStatementError } from './ErrorPosition';
 import { dictionaryColumns, relationCatalogOf, relationColumns, type DescribedColumn } from './RelationColumns';
+import type { DirectPathReply, DirectPathRequest } from '../sqlloader/DirectPathLoad';
 import { describeObject, type DescribedArgument, type DescribedObject, type DescribedSubprogram } from './DescribeObject';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { blanksToTabs } from './TerminalTabs';
@@ -179,7 +180,7 @@ const ORACLE_ERROR_LINE = /^ORA-\d{5}:/;
 
 function instanceReportLines(report: readonly string[]): string[] {
   if (report.length === 1 && report[0] === ORACLE_ERRORS.ORA_01081) return [...report];
-  if (report.includes(ORACLE_ERRORS.ORA_27041)) return [...report];
+  if (report.includes(ORACLE_ERRORS.ORA_27041) || report.includes(ORACLE_ERRORS.ORA_01078)) return [...report];
   return report.flatMap((line, index) => (
     ORACLE_ERROR_LINE.test(line) && !ORACLE_ERROR_LINE.test(report[index + 1] ?? '') ? [line, ...ERROR_BLOCK_END] : [line]
   ));
@@ -726,8 +727,31 @@ export class SQLPlusSession {
     return true;
   }
 
-  private executeOnServer(sql: string): ResultSet {
-    return this.netSession ? this.executeOverOracleNet(sql) : this.db.executeSql(this.executor, sql);
+  serverDatabase(): OracleDatabase | null {
+    return this.netSession ? null : this.db;
+  }
+
+  instanceDownLines(): readonly string[] {
+    return this.db.instanceDownLines();
+  }
+
+  queryServer(sql: string, cursorText?: string): ResultSet {
+    return this.executeOnServer(sql, cursorText);
+  }
+
+  describeOnServer(objectName: string): DescribedObject {
+    return this.netSession ? this.describeOverOracleNet(objectName) : describeObject(this.db, this.executor, this.getCurrentSchema(), objectName);
+  }
+
+  directPathOnServer(request: DirectPathRequest): DirectPathReply {
+    if (this.netSession === null) return this.executor!.serveDirectPath(request);
+    const answer = this.callOverOracleNet({ call: OracleNetCallId.DirectPath, body: request });
+    if (answer.status === OracleNetCallStatus.Error) throw new Error(answer.error);
+    return answer.result?.directPath ?? {};
+  }
+
+  private executeOnServer(sql: string, cursorText?: string): ResultSet {
+    return this.netSession ? this.executeOverOracleNet(sql, cursorText) : this.db.executeSql(this.executor, sql, cursorText);
   }
 
   private autocommitAfter(statement: string): AutocommitOutcome {
@@ -743,15 +767,16 @@ export class SQLPlusSession {
     }
   }
 
-  private executeOverOracleNet(sql: string): ResultSet {
+  private executeOverOracleNet(sql: string, cursorText?: string): ResultSet {
+    const body = { sql, ...(cursorText === undefined ? {} : { cursorText }) };
     let answer = this.callOverOracleNet({
       call: OracleNetCallId.Execute,
-      body: { sql },
+      body,
     });
     if (connectionWasLost(answer) && this.reopenNetSessionAfterLoss()) {
       answer = this.callOverOracleNet({
         call: OracleNetCallId.Execute,
-        body: { sql },
+        body,
       });
     }
     if (answer.status === OracleNetCallStatus.Error) {
@@ -2866,7 +2891,7 @@ export class SQLPlusSession {
     }
     let described: DescribedObject;
     try {
-      described = this.netSession ? this.describeOverOracleNet(objectName) : describeObject(this.db, this.executor, this.getCurrentSchema(), objectName);
+      described = this.describeOnServer(objectName);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       this.lastSqlCode = oracleErrorCode(message);

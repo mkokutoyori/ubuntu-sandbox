@@ -2155,7 +2155,7 @@ describe('§31 — Filesystem coherence across SSH/local boundary', () => {
       setup: async (l) => {
         await l.linux1.executeCommand('ssh alice@10.0.0.2 "mkdir -p /home/alice/work && touch /home/alice/work/.keep"', 'admin\n');
       },
-      on: l => l.linux2, cmd: 'stat -c "%U:%G" /home/alice/work',
+      on: l => l.linux2, cmd: 'sudo stat -c "%U:%G" /home/alice/work',
       contains: [/^alice:alice$/m],
     },
   ];

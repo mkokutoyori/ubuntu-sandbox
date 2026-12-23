@@ -46,6 +46,8 @@ export function nullProviders(): PSProviders {
     cluster:        null,
     wsus:           null,
     windowsUpdate:  null,
+    defender:       null,
+    power:          null,
     print:          null,
     licensing:      null,
     capabilities:   null,

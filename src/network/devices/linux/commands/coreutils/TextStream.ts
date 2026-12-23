@@ -40,6 +40,8 @@ import { runComm } from '../../coreutils/CommCommand';
 import { runFold } from '../../coreutils/FoldCommand';
 import { runExpand, runUnexpand } from '../../coreutils/TabCommands';
 import { numberLines, parseNumbering } from './NumberLines';
+import { printMore } from '../../editors/MoreEngine';
+import { parseMoreCommandLine } from '../../editors/MoreCommandLine';
 import { parseLessLaunch } from '../../editors/lessLaunch';
 import { shortOptions } from '../Getopt';
 import { GNU_OPTION_SETS } from '../../GnuOptionGuard';
@@ -82,8 +84,9 @@ function readFile(ctx: LinuxCommandContext, name: string): string | null {
   return ctx.executor.vfs.readFile(ctx.executor.vfs.normalizePath(name, ctx.executor.getCwd()));
 }
 
-function missing(cmd: string, name: string): string {
-  return `${cmd}: ${name}: No such file or directory`;
+function missing(ctx: LinuxCommandContext, cmd: string, name: string): string {
+  const { vfs } = ctx.executor;
+  return `${cmd}: ${name}: ${vfs.readRefusal(vfs.normalizePath(name, ctx.executor.getCwd())) ?? 'No such file or directory'}`;
 }
 
 /** Les lignes d'un contenu, sans la ligne vide finale d'un fichier terminé par \n. */
@@ -103,7 +106,7 @@ function inputs(ctx: LinuxCommandContext, files: string[], stdin: string | undef
   for (const f of files) {
     if (f === '-') { contents.push(stdin ?? ''); continue; }
     const c = readFile(ctx, f);
-    if (c === null) return missing(cmd, f);
+    if (c === null) return missing(ctx, cmd, f);
     contents.push(c);
   }
   return contents;
@@ -452,7 +455,49 @@ export const lessCommand: LinuxCommand = { package: 'less', ...coreutil(
   },
 ) };
 
+function runMore(ctx: LinuxCommandContext, args: string[], stdin?: string): { output: string; exitCode: number; stderr?: string; interleaved?: string } {
+  const { executor } = ctx;
+  const parsed = parseMoreCommandLine(args, executor.commandEnvironment().MORE);
+  if (parsed.kind === 'answer') return { output: parsed.output, exitCode: 0 };
+  if (parsed.kind === 'refusal') return { output: '', stderr: `${parsed.message}\n`, exitCode: 1 };
+  if (parsed.options.files.length === 0 && stdin === undefined) {
+    return { output: '', stderr: "more: bad usage\nTry 'more --help' for more information.\n", exitCode: 1 };
+  }
+  const printed = printMore({
+    options: parsed.options, standardInput: stdin ?? null, toTerminal: false, rows: executor.getWindowSize().rows, cols: executor.terminalColumns(),
+    open: (name) => {
+      const path = executor.vfs.normalizePath(name, executor.getCwd());
+      const refusal = executor.vfs.readRefusal(path);
+      if (refusal !== null) return { kind: 'refused', reason: refusal };
+      return executor.vfs.getType(path) === 'directory' ? { kind: 'directory' } : { kind: 'text', text: executor.vfs.readFile(path) ?? '' };
+    },
+  });
+  return asDispatch({ ...printed, exitCode: 0 });
+}
+
+export const moreCommand: LinuxCommand = {
+  name: 'more',
+  package: 'util-linux',
+  needsNetworkContext: true,
+  readsStdin: true,
+  manSection: 1,
+  usage: 'more [options] <file>...',
+  help: 'A file perusal filter for CRT viewing. Without a terminal on its output,\nmore copies the files.',
+  options: [
+    { flag: '-d', description: 'Display help instead of ringing the bell' },
+    { flag: '-l', description: 'Suppress pause after form feed' },
+    { flag: '-f', description: 'Count logical rather than screen lines' },
+    { flag: '-p', description: 'Do not scroll, clean screen and display text' },
+    { flag: '-c', description: 'Do not scroll, display text and clean line ends' },
+    { flag: '-s', description: 'Squeeze multiple blank lines into one' },
+    { flag: '-n', description: 'The number of lines per screenful', takesArg: true, argName: 'number' },
+  ],
+  run: (ctx, args, stdin) => runMore(ctx, args, stdin).output,
+  runWithStatusSync: (ctx, args, stdin) => runMore(ctx, args, stdin),
+};
+
 export const TEXT_STREAM_COMMANDS: LinuxCommand[] = [
+  moreCommand,
   lessCommand,
   tacCommand, nlCommand, pasteCommand, commCommand, joinCommand, foldCommand,
   expandCommand, unexpandCommand, fmtCommand, prCommand, columnCommand,

@@ -28,9 +28,11 @@ import type { TypedLine } from '@/bash/history/TypedCommand';
 import type { UnitEditHost } from './linux/systemd/UnitEdit';
 import { plainPrompt, styledPrompt } from '@/bash/runtime/PromptString';
 import { restoreKernelAudit, saveKernelAudit } from './linux/audit/tools/LinuxAuditctlHost';
+import type { ByteRange } from './linux/VirtualFileSystem';
 import { runXfreerdpOn } from './linux/commands/net/Xfreerdp';
 import type { XfreerdpOutcome } from '@/network/freerdp/Xfreerdp';
 import type { FreeRdpTerminal } from '@/network/freerdp/FreeRdpLog';
+import type { ClientFiles } from '@/database/oracle/commands/ClientFiles';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
@@ -180,7 +182,7 @@ import {
 } from '../core/types';
 
 // Linux kernel / userspace
-import { LinuxCommandExecutor, afterPrompts, type ForegroundResult } from './linux/LinuxCommandExecutor';
+import { LinuxCommandExecutor, afterPrompts, type ForegroundResult, type SudoChallenge } from './linux/LinuxCommandExecutor';
 import { INIT_PID, SIGNAL_NUMBERS, type ProcessInfo, type Signal } from './linux/LinuxProcessManager';
 import { sampleVmstat } from './linux/system/Vmstat';
 import { sampleMpstat, mpstatBanner, type MpstatArgs } from './linux/system/Mpstat';
@@ -1172,7 +1174,7 @@ export abstract class LinuxMachine extends EndHost
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'netfilter-persistent') return;
       if (event !== 'start' && event !== 'restart') return;
-      this.executor.executeChild(`${NETFILTER_PERSISTENT_PROGRAM} start`);
+      this.asRoot(`${NETFILTER_PERSISTENT_PROGRAM} start`);
     });
 
     this.executor.setNetworkCommandRunner((argv, env, viaSudo = null, stdin, outputPiped = false) => {
@@ -1201,7 +1203,7 @@ export abstract class LinuxMachine extends EndHost
       let closeSudo = (): void => undefined;
       if (viaSudo) {
         this.executor.noteSudoExec(['sudo', argv[0], ...args]);
-        const admission = this.executor.admitSudo(argv[0], args, viaSudo.runas, viaSudo.readsPassword ? stdin ?? null : null);
+        const admission = this.executor.admitSudo(argv[0], args, viaSudo.runas, viaSudo.readsPassword ? stdin ?? null : null, viaSudo);
         if (admission.refusal !== null) return Promise.resolve(admission.refusal);
         closeSudo = admission.close;
         prompts = admission.prompts;
@@ -1229,7 +1231,7 @@ export abstract class LinuxMachine extends EndHost
         const actor = {
           uid: userMgr.currentUid,
           user: userMgr.currentUser,
-          groups: userMgr.getUserGroups(userMgr.currentUser).map((g) => g.name),
+          groups: userMgr.processGroups().map((g) => g.name),
         };
         const denial = evaluatePrivilegeRequirement(cmd.privilege, argv[0], args, actor);
         if (denial) { restore(); return Promise.resolve(denial); }
@@ -1288,6 +1290,7 @@ export abstract class LinuxMachine extends EndHost
       if (event === 'reload') this.charon.reload();
     });
     this.executor.captureBootImage();
+    this.executor.recordShippedFiles();
   }
 
   private startCharon(): void {
@@ -1962,12 +1965,16 @@ export abstract class LinuxMachine extends EndHost
     this.executor.fireDueAtJobs(at);
   }
 
+  private asRoot(command: string): ReturnType<LinuxCommandExecutor['executeChild']> {
+    return this.executor.runAsUserSync('root', () => this.executor.executeChild(command));
+  }
+
   private runAnacronService(): void {
     const manager = this.executor.serviceMgr;
     const pid = manager.status('anacron')?.mainPid;
     if (pid === undefined) return;
     const ran = this.executor.withProcessIdentity(pid, () => this.executor.runNonInteractive(
-      () => this.executor.executeChild('. /etc/default/anacron; exec /usr/sbin/anacron -d -q $ANACRON_ARGS'),
+      () => this.asRoot('. /etc/default/anacron; exec /usr/sbin/anacron -d -q $ANACRON_ARGS'),
     ));
     this.executor.processMgr.exit(pid, ran.status);
     manager.noteMainExited('anacron', { code: ran.status });
@@ -4385,7 +4392,7 @@ export abstract class LinuxMachine extends EndHost
         return this.executor.processMgr.whenKilled(pid, listener);
       },
       supervised: this.executor.isSupervised(pid),
-      executor: this.executor,
+      executor: this.executor.forCommands(),
       radtestClient: this.radtestClient,
       radacctClient: this.radacctClient,
       coaClient: this.coaClient,
@@ -5252,7 +5259,7 @@ export abstract class LinuxMachine extends EndHost
       const actor = {
         uid: userMgr.currentUid,
         user: userMgr.currentUser,
-        groups: userMgr.getUserGroups(userMgr.currentUser).map((g) => g.name),
+        groups: userMgr.processGroups().map((g) => g.name),
       };
       const denial = privilege
         ? evaluatePrivilegeRequirement(privilege, firstCmd, args, actor)
@@ -5573,6 +5580,7 @@ export abstract class LinuxMachine extends EndHost
       isDHCPConfigured: (name: string): boolean => {
         return this.isDHCPConfigured(name);
       },
+      dhcpLeaseRemainingSec: (name: string): number | null => this.dhcpLeaseRemainingSec(name),
       getRoutingTable: (): HostRouteEntry[] => {
         return this.getRoutingTable();
       },
@@ -6204,6 +6212,18 @@ export abstract class LinuxMachine extends EndHost
     return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, read, { capture: false }) : read();
   }
 
+  oracleClientFiles(session?: LinuxShellSession): ClientFiles {
+    const within = <T>(use: (host: ClientFiles) => T): T => {
+      const run = (): T => use(this.executor.oracleClientFiles());
+      return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, run, { capture: false }) : run();
+    };
+    return {
+      exists: path => within(host => host.exists(path)),
+      read: path => within(host => host.read(path)),
+      write: (path, content, umask) => within(host => host.write(path, content, umask)),
+    };
+  }
+
   oracleCaller(program: string, user?: string): OsSecurityContext {
     return this.executor.oracleCaller(program, user);
   }
@@ -6357,11 +6377,23 @@ export abstract class LinuxMachine extends EndHost
       absPath, content, uid, gid, 0o022, false, declaredSizeBytes, false);
   }
 
+  overwrittenFileRanges(path: string): readonly ByteRange[] {
+    return this.executor.vfs.hasOverwrittenFiles() ? this.executor.vfs.overwrittenRanges(this.executor.vfs.normalizePath(path, '/')) : [];
+  }
+
+  setOverwrittenFileRanges(path: string, ranges: readonly ByteRange[]): void {
+    this.executor.vfs.setOverwrittenRanges(this.executor.vfs.normalizePath(path, '/'), ranges);
+  }
+
   freeDiskBytes(): number { return this.executor.vfs.freeBytes(); }
 
-  installSystemFile(path: string, content: string, uid = 0, gid = 0, mode?: number): boolean {
+  installSystemFile(
+    path: string, content: string, uid = 0, gid = 0, mode?: number, options: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean } = {},
+  ): boolean {
     const absPath = this.executor.vfs.normalizePath(path, this.executor.getCwd());
-    const written = this.executor.vfs.writeFile(absPath, content, uid, gid, 0o022);
+    const overwritten = options.keepsOverwrittenRanges === true ? this.executor.vfs.overwrittenRanges(absPath) : [];
+    const written = this.executor.vfs.writeFile(absPath, content, uid, gid, 0o022, false, options.declaredSizeBytes);
+    if (written && overwritten.length > 0) this.executor.vfs.setOverwrittenRanges(absPath, overwritten);
     if (written && mode !== undefined) this.executor.vfs.chmod(absPath, mode);
     return written;
   }
@@ -6692,6 +6724,9 @@ export abstract class LinuxMachine extends EndHost
     this.executor.setUserGecos(username, fullName, room, workPhone, homePhone, other);
   }
   canSudo(): boolean { return this.executor.canSudo(); }
+  sudoChallengeFor(words: readonly string[]): SudoChallenge | null { return this.executor.sudoChallengeFor(words); }
+  sudoChallengeAs(user: string, words: readonly string[]): SudoChallenge | null { return this.executor.sudoChallengeAs(user, words); }
+  authenticateSudoAs(user: string, account: string, password: string): boolean { return this.executor.authenticateSudoAs(user, account, password); }
   beginPasswordChange(target: string, invoker: { uid: number; name: string }): PamDialogue {
     return this.executor.beginPasswordChange(target, invoker);
   }

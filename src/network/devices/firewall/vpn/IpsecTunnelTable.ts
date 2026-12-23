@@ -86,6 +86,13 @@ export interface Phase2Tunnel {
   readonly autoNegotiate: boolean;
 }
 
+export interface GatewaySecurityAssociation {
+  readonly peer: string;
+  readonly local: string;
+  readonly createdAt: number;
+  readonly natTraversal: boolean;
+}
+
 export interface TunnelCounters {
   receivedPackets: number;
   sentPackets: number;

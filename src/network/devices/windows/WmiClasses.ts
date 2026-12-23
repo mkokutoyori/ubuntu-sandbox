@@ -1,3 +1,4 @@
+import type { InstalledUpdate } from './updates/InstalledUpdates';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 
 export interface WmiHost {
@@ -33,6 +34,8 @@ export interface WmiHost {
     label(letter: string): string;
   };
   getVolumeSerialNumber(letter: string): string;
+  installedUpdates?(): readonly InstalledUpdate[];
+  accountNameOf?(sid: string): string;
 }
 
 export type WmiRow = Record<string, string>;
@@ -191,6 +194,22 @@ function operatingSystemRows(host: WmiHost): WmiRow[] {
   }];
 }
 
+function calendarDay(epochMs: number, zoneName: string | undefined): string {
+  const day = ZonedDate.in(epochMs, zoneName);
+  return `${day.getMonth() + 1}/${day.getDate()}/${day.getFullYear()}`;
+}
+
+function quickFixRows(host: WmiHost): WmiRow[] {
+  return (host.installedUpdates?.() ?? []).map((update) => ({
+    Caption: `https://support.microsoft.com/help/${update.hotFixId.replace(/^KB/, '')}`,
+    CSName: host.hostname.toUpperCase(),
+    Description: update.description,
+    HotFixID: update.hotFixId,
+    InstalledBy: host.accountNameOf?.(update.installerSid) ?? update.installerSid,
+    InstalledOn: calendarDay(update.installedAtMs, host.timezone),
+  }));
+}
+
 function declare(
   name: string, alias: string, rows: (host: WmiHost) => WmiRow[], properties: readonly string[],
 ): WmiClass {
@@ -221,6 +240,9 @@ export const WMI_CLASSES: readonly WmiClass[] = [
     'NumberOfCores', 'NumberOfLogicalProcessors']),
   declare('Win32_OperatingSystem', 'os', operatingSystemRows, [
     'BuildNumber', 'Caption', 'CSName', 'LastBootUpTime', 'LocalDateTime', 'OSArchitecture', 'Version']),
+  declare('Win32_QuickFixEngineering', 'qfe', quickFixRows, [
+    'Caption', 'CSName', 'Description', 'FixComments', 'HotFixID', 'InstallDate',
+    'InstalledBy', 'InstalledOn', 'Name', 'ServicePackInEffect', 'Status']),
 ];
 
 /**

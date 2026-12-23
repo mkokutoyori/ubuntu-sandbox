@@ -63,7 +63,7 @@ export class ChangeCommand implements IRmanCommand<string[]> {
     const setLine = (set: BackupSet): string => `backup set key=${set.bsKey} RECID=${set.bsKey} STAMP=${oracleStamp(ctx, set.pieces[0]?.completionTime ?? set.completionTime)}`;
     const keepUntil = /^KEEP UNTIL TIME '([^']+)'$/i.exec(args[1] ?? '')?.[1];
     if (keepUntil !== undefined) {
-      const until = parseRmanTime(keepUntil, rmanNowMs(ctx));
+      const until = parseRmanTime(keepUntil, rmanNowMs(ctx), ctx.hostZoneName?.());
       if (until === null) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'keep', formatFailureTime(rmanWall(ctx))), rmanMessage(RMAN_ERRORS.RMAN_01009_SET_UNTIL_TIME)));
       for (const set of selected) catalog.setSetKeep(set.bsKey, until);
       return ok([...channel, ...selected.flatMap(set => [

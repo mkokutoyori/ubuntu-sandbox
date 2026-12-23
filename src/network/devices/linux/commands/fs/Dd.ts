@@ -6,6 +6,7 @@ import { MATERIALIZED_FILE_LIMIT } from '../../VirtualFileSystem';
 
 const ZERO_SOURCES = new Set(['/dev/zero', '/dev/urandom', '/dev/random']);
 const SINKS = new Set(['/dev/null']);
+const STANDARD_OUTPUTS = new Set(['/dev/stdout', '/dev/fd/1', '/proc/self/fd/1']);
 const DEFAULT_BLOCK = 512;
 
 const DD_SUFFIXES = 'bcEGkKMPQRTwYZ0';
@@ -180,13 +181,13 @@ function parseOperands(args: string[]): Operands | Refusal {
   return o;
 }
 
-function report(o: Operands, full: number, partial: number, bytes: number, startMs: number): string {
-  return [...o.warnings, ...statistics(o, full, partial, bytes, startMs)].join('\n');
+function report(o: Operands, full: number, partial: number, bytes: number, startMs: number, read = `${full}+${partial}`): string {
+  return [...o.warnings, ...statistics(o, full, partial, bytes, startMs, read)].join('\n');
 }
 
-function statistics(o: Operands, full: number, partial: number, bytes: number, startMs: number): string[] {
+function statistics(o: Operands, full: number, partial: number, bytes: number, startMs: number, read = `${full}+${partial}`): string[] {
   if (o.status === 'none') return [];
-  const records = [`${full}+${partial} records in`, `${full}+${partial} records out`];
+  const records = [`${read} records in`, `${full}+${partial} records out`];
   if (o.status === 'noxfer') return records;
   const seconds = elapsedSeconds(startMs);
   return [...records, `${ddByteCount(bytes)} copied, ${formatSeconds(seconds)} s, ${ddRate(bytes, seconds)}`];
@@ -204,15 +205,17 @@ export function runDd(
   exec: LinuxCommandExecutor, args: string[], stdin?: string,
 ): { output: string; exitCode: number; stderr?: string; interleaved?: string } {
   const result = runDdMerged(exec, args, stdin);
-  if (result.output === '') return result;
+  const data = result.data ?? '';
+  if (result.output === '') return { output: data, exitCode: result.exitCode };
   const text = result.output.endsWith('\n') ? result.output : `${result.output}\n`;
-  return { output: '', exitCode: result.exitCode, stderr: text, interleaved: text };
+  return { output: data, exitCode: result.exitCode, stderr: text, interleaved: data + text };
 }
 
 interface OpenedOutput {
   readonly content: Uint8Array;
   readonly size: number;
   readonly zerosBeyondContent: boolean;
+  readonly standsForLargerFile?: boolean;
 }
 
 function openedOutput(exec: LinuxCommandExecutor, abs: string, mode: 'keep' | 'empty' | 'cut', offset: number): OpenedOutput {
@@ -220,7 +223,7 @@ function openedOutput(exec: LinuxCommandExecutor, abs: string, mode: 'keep' | 'e
   const content = fileTextToBytes(exec.vfs.readFile(abs) ?? '');
   const size = Math.max(exec.vfs.resolveInode(abs)?.size ?? 0, content.length);
   const materialised = size <= content.length;
-  if (mode === 'keep') return { content, size, zerosBeyondContent: materialised };
+  if (mode === 'keep') return { content, size, zerosBeyondContent: materialised, standsForLargerFile: !materialised && content.length > 0 && size > MATERIALIZED_FILE_LIMIT };
   if (offset <= content.length) return { content: content.subarray(0, offset), size: offset, zerosBeyondContent: true };
   return { content, size: offset, zerosBeyondContent: materialised };
 }
@@ -241,7 +244,7 @@ function writtenContent(opened: OpenedOutput, offset: number, end: number, paylo
 
 function runDdMerged(
   exec: LinuxCommandExecutor, args: string[], stdin?: string,
-): { output: string; exitCode: number } {
+): { output: string; exitCode: number; data?: string } {
   const parsed = parseOperands(args);
   if ('exitCode' in parsed) return parsed;
   const o = parsed;
@@ -255,7 +258,7 @@ function runDdMerged(
     source = text === null ? null : fileTextToBytes(text);
     if (source === null) {
       return {
-        output: `dd: failed to open '${o.input}': No such file or directory`,
+        output: `dd: failed to open '${o.input}': ${exec.vfs.readRefusal(abs) ?? 'No such file or directory'}`,
         exitCode: 1,
       };
     }
@@ -272,16 +275,31 @@ function runDdMerged(
   const full = Math.floor(wanted / o.blockSize);
   const partial = wanted % o.blockSize === 0 ? 0 : 1;
 
-  if (!o.output || SINKS.has(o.output)) {
+  if (!o.output || STANDARD_OUTPUTS.has(o.output)) {
+    const bytes = source === null ? exec.vfs.readFileBytes(o.input, wanted) : bytesToFileText(source.subarray(skipOffset, skipOffset + wanted));
+    return { data: bytes, output: report(o, full, partial, wanted, startMs), exitCode: 0 };
+  }
+  if (SINKS.has(o.output)) {
     return { output: report(o, full, partial, wanted, startMs), exitCode: 0 };
   }
 
   const abs = exec.vfs.normalizePath(o.output, cwd);
+  const refusal = exec.writeRefusal(abs);
+  if (refusal !== null) return { output: `dd: failed to open '${o.output}': ${refusal}`, exitCode: 1 };
   const offset = o.seekInBytes ? o.seek : o.seek * o.outBlockSize;
   const seekRecords = Math.floor(offset / o.outBlockSize);
   const opened = openedOutput(exec, abs, o.notrunc ? 'keep' : seekRecords === 0 ? 'empty' : 'cut', offset);
   const end = offset + wanted;
   const size = Math.max(opened.size, end);
+  if (opened.standsForLargerFile === true && offset > 0) {
+    exec.publishAuditFsAccess(abs, 'w', 'dd');
+    exec.publishAuditSyscall('write', abs);
+    const zeros = o.input === '/dev/zero' || (source !== null && source.subarray(skipOffset, skipOffset + wanted).every((byte) => byte === 0));
+    const ranges = [...exec.vfs.overwrittenRanges(abs), ...(wanted > 0 ? [{ offset, length: wanted, ...(zeros ? { zeros } : {}) }] : [])];
+    exec.vfs.writeFile(abs, bytesToFileText(opened.content), exec.userMgr.currentUid, exec.userMgr.currentGid, exec.getUmask(), false, size);
+    exec.vfs.setOverwrittenRanges(abs, ranges);
+    return { output: report(o, full, partial, wanted, startMs), exitCode: 0 };
+  }
   const payload = (length: number): Uint8Array => source === null
     ? fileTextToBytes(exec.vfs.readFileBytes(o.input, length))
     : source.subarray(skipOffset, skipOffset + wanted);
@@ -300,7 +318,7 @@ function runDdMerged(
     return {
       output: [
         `dd: error writing '${o.output}': No space left on device`,
-        report(o, full, 0, 0, startMs),
+        exec.vfs.resolveInode(abs)?.deviceType === 'full' ? report(o, 0, 0, 0, startMs, full > 0 ? '1+0' : '0+1') : report(o, full, 0, 0, startMs),
       ].filter((l) => l.length > 0).join('\n'),
       exitCode: 1,
     };

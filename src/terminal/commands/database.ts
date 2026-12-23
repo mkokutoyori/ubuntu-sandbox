@@ -6,6 +6,9 @@
  */
 
 
+import { damagedBlocksIn } from '@/database/oracle/storage/DamagedBlocks';
+import { declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
+import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
 import { superuserAdmittedAsOsdba } from '@/network/devices/linux/OracleOsAuthentication';
 import { binaryStubContent, SHIPPED_STUB_CONTENT } from '@/network/devices/linux/service/CriticalFiles';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
@@ -14,7 +17,8 @@ import type { SqlPlusRestrictLevel } from '@/database/oracle/commands/SqlPlusRes
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { installAllDemoSchemas } from '@/database/oracle/demo/DemoSchemas';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
-import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, ORACLE_OS_USER, parameterFilePath } from '@/database/oracle/OracleConfig';
+import { PasswordFile, passwordEntry, passwordVerifier } from '@/database/oracle/passwordfile/PasswordFile';
+import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, ORACLE_OS_USER, parameterFilePath, passwordFilePath } from '@/database/oracle/OracleConfig';
 import { databaseCreationParameterFile } from '@/database/oracle/ServerParameterFile';
 import { defaultOracleConfig } from '@/database/engine/types/DatabaseConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
@@ -33,6 +37,8 @@ import { DeviceCatalogRegistry } from '@/terminal/subshells/rman/catalog/DeviceC
 import { reclaimableBytesInRecoveryArea } from '@/terminal/subshells/rman/policy/ReclaimableBackups';
 import { resolveOracleConnectTarget, primaryIpv4 } from './oracleNet';
 import { DeviceConfigRegistry } from '@/terminal/subshells/rman/session/DeviceConfigRegistry';
+import { databaseFindings } from '@/terminal/subshells/rman/core/dataRecoveryAdvisor';
+import { LinuxRmanContext } from '@/terminal/subshells/rman/integration/LinuxRmanContext';
 import { configurationRecordsOf } from '@/terminal/subshells/rman/core/configurationLines';
 import { resolveRacMembership, joinOrCreateCluster, resetRacClusterRegistry } from '@/database/oracle/rac/RacClusterRegistry';
 import { attachRacCssAgent, _resetRacCssAgentAttachments } from '@/database/oracle/rac/RacCssAgent';
@@ -148,12 +154,12 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // read the oracle user is not permitted to perform is denied exactly
     // as on a real server. Falls back to the editor path on devices that
     // do not model the oracle OS identity.
-    db.instance.setDeviceFileWriter((path, content) => {
+    db.instance.setDeviceFileWriter((path, content, mode) => {
       const dev = EquipmentRegistry.getInstance().getById(deviceId) as unknown as {
-        writeFileAsOracle?: (p: string, c: string) => boolean;
+        writeFileAsOracle?: (p: string, c: string, size?: number, mode?: number) => boolean;
         writeFileFromEditor?: (p: string, c: string) => boolean;
       } | null;
-      if (typeof dev?.writeFileAsOracle === 'function') return !!dev.writeFileAsOracle(path, content);
+      if (typeof dev?.writeFileAsOracle === 'function') return !!dev.writeFileAsOracle(path, content, undefined, mode);
       return typeof dev?.writeFileFromEditor === 'function' ? !!dev.writeFileFromEditor(path, content) : false;
     });
     db.instance.setDeviceFileRemover((path) => {
@@ -178,6 +184,16 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
       const read = (dev as unknown as { readFileForEditor?: (p: string) => string | null } | null)?.readFileForEditor;
       if (typeof read !== 'function') return null;
       return read.call(dev, path) !== null;
+    });
+
+    db.instance.setFailureFinder(() => {
+      const dev = EquipmentRegistry.getInstance().getById(deviceId);
+      return dev === undefined ? [] : databaseFindings(LinuxRmanContext.forDevice(dev));
+    });
+
+    db.instance.setDamagedBlockProbe((path) => {
+      const dev = EquipmentRegistry.getInstance().getById(deviceId) as unknown as { overwrittenFileRanges?: (p: string) => readonly ByteRange[] } | null;
+      return damagedBlocksIn(dev?.overwrittenFileRanges?.(path) ?? []);
     });
 
     // Database links resolve their USING clause through the same Oracle
@@ -558,7 +574,7 @@ export function captureOracleState(deviceId: string): OracleTopologyState | null
 export interface OracleIdentityState {
   readonly dbid: number;
   readonly scn: number;
-  readonly incarnations: ReadonlyArray<Omit<DatabaseIncarnation, 'resetTime'> & { readonly resetTime: string }>;
+  readonly incarnations: ReadonlyArray<Omit<DatabaseIncarnation, 'resetTime' | 'priorKey'> & { readonly resetTime: string; readonly priorKey?: number }>;
   readonly archiveLogMode?: boolean;
   readonly forceLogging?: boolean;
   readonly changeTracking?: { readonly path: string; readonly sizeBytes: number };
@@ -581,7 +597,7 @@ export function expectOracleIdentity(deviceId: string, state: OracleIdentityStat
   identitiesAwaitingTheirDatabase.set(deviceId, {
     dbid: state.dbid,
     scn: state.scn,
-    incarnations: state.incarnations.map((incarnation) => ({ ...incarnation, resetTime: new Date(incarnation.resetTime) })),
+    incarnations: state.incarnations.map((incarnation) => ({ ...incarnation, priorKey: incarnation.priorKey ?? incarnation.key - 1, resetTime: new Date(incarnation.resetTime) })),
     archiveLogMode: state.archiveLogMode,
     forceLogging: state.forceLogging,
     changeTracking: state.changeTracking,
@@ -757,15 +773,8 @@ ADR_BASE_LISTENER = ${oracleBase}
 SQLNET.AUTHENTICATION_SERVICES = (NTS)
 SQLNET.EXPIRE_TIME = 10
 `,
-    [parameterFilePath('init', sid)]: databaseCreationParameterFile(defaultOracleConfig(sid)).render(),
     [parameterFilePath('spfile', sid)]: databaseCreationParameterFile(defaultOracleConfig(sid)).render(),
-    // orapwd — password file (stub binary)
-    [`${oracleHome}/dbs/orapw${sid}`]:
-`# Oracle password file (binary format simulated)
-# Format: Oracle proprietary
-# Users:   SYS (SYSDBA, SYSOPER)
-# Created: ${machineStamp.slice(0, 19)}
-`,
+    [passwordFilePath(sid)]: PasswordFile.create('12.2', [passwordEntry('SYS', ['SYSDBA', 'SYSOPER'], passwordVerifier('SYS', ORACLE_CONFIG.SYS_PASSWORD))]).render(),
 
     // ── /etc config ─────────────────────────────────────────────
     [`/etc/oratab`]: `${sid}:${oracleHome}:Y\n`,
@@ -902,6 +911,8 @@ Completed: ALTER DATABASE OPEN
 `,
     // ── Diagnostic incident dir ───────────────────────────────
     [`${ORACLE_CONFIG.DIAG_HOME}/incident/.keep`]: '',
+    [`${ORACLE_CONFIG.DIAG_HOME}/cdump/.keep`]: '',
+    [`${ORACLE_CONFIG.DIAG_HOME}/hm/.keep`]: '',
 
     // ── Archived redo logs dir ────────────────────────────────
     [`${oracleBase}/archivelog/.keep`]: '',
@@ -911,14 +922,15 @@ Completed: ALTER DATABASE OPEN
   };
 
   const install = (device as unknown as {
-    installSystemFile?(path: string, content: string, uid?: number, gid?: number, mode?: number): boolean;
+    installSystemFile?(path: string, content: string, uid?: number, gid?: number, mode?: number, options?: { declaredSizeBytes?: number }): boolean;
   }).installSystemFile?.bind(device);
   const keepsOperatorFile = (path: string): boolean =>
     path.startsWith(`${ORACLE_CONFIG.NETWORK_ADMIN}/`) && (device.readFileForEditor?.(path) ?? null) !== null;
   for (const [path, content] of Object.entries(files)) {
     if (keepsOperatorFile(path)) continue;
     if (install) {
-      if (path.startsWith('/u01')) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID);
+      if (path === passwordFilePath(sid)) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID, 0o640);
+      else if (path.startsWith('/u01')) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID, undefined, { declaredSizeBytes: declaredBytesOfImage(content) });
       else install(path, content);
     } else {
       device.writeFileFromEditor?.(path, content);

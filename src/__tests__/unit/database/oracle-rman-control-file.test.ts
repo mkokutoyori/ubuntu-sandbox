@@ -104,7 +104,7 @@ describe('STARTUP dit la verite sur l etat atteint', () => {
   it('sans fichier de controle, il annonce ORA-00205 et non « database mounted »', () => {
     seedAndBackup();
     lab.sh(lab.prod, `rm -f ${CTL1} ${CTL2}`);
-    const out = rman('SHUTDOWN IMMEDIATE;\\nSTARTUP;');
+    const out = rman('SHUTDOWN ABORT;\\nSTARTUP;');
     expect(out).toContain('ORA-00205');
     expect(out).not.toContain('database mounted');
     expect(instanceState()).toBe('NOMOUNT');
@@ -115,7 +115,7 @@ describe('reprise depuis rien', () => {
   it('control file perdu ET repertoire RMAN perdu : la base remonte', () => {
     seedAndBackup();
     lab.sh(lab.prod, `rm -f ${CTL1} ${CTL2}`);
-    rman('SHUTDOWN IMMEDIATE;\\nSTARTUP;');
+    rman('SHUTDOWN ABORT;\\nSTARTUP;');
     expect(instanceState()).toBe('NOMOUNT');
 
     DeviceCatalogRegistry._reset();
@@ -133,7 +133,7 @@ describe('reprise depuis rien', () => {
   it('les deux copies du fichier de controle sont reecrites', () => {
     seedAndBackup();
     lab.sh(lab.prod, `rm -f ${CTL1} ${CTL2}`);
-    rman('SHUTDOWN IMMEDIATE;\\nSTARTUP;');
+    rman('SHUTDOWN ABORT;\\nSTARTUP;');
     rman('RESTORE CONTROLFILE FROM AUTOBACKUP;');
     expect(exists(CTL1)).toBe(true);
     expect(exists(CTL2)).toBe(true);
@@ -142,7 +142,7 @@ describe('reprise depuis rien', () => {
   it('TEMOIN — sans autobackup, la restauration est refusee', () => {
     lab.sql(lab.prod, 'CREATE TABLE vide (x NUMBER);');
     lab.sh(lab.prod, `rm -f ${CTL1} ${CTL2}`);
-    rman('SHUTDOWN IMMEDIATE;\\nSTARTUP;');
+    rman('SHUTDOWN ABORT;\\nSTARTUP;');
     const out = rman('RESTORE CONTROLFILE FROM AUTOBACKUP;');
     expect(out).toContain('RMAN-06172');
     expect(exists(CTL1)).toBe(false);

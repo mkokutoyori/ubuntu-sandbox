@@ -119,7 +119,7 @@ export class ConstraintValidator {
   validateUniqueIndexes(
     schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow, excludeRow?: StorageRow,
   ): void {
-    const constraintNames = new Set(tableMeta.constraints.map(c => c.name));
+    const constraintNames = new Set(tableMeta.constraints.filter(c => c.enabled !== false).map(c => c.name));
     for (const index of this.storage.getIndexes(schema, tableName)) {
       if (!index.unique || constraintNames.has(index.name) || index.expressions?.some(e => e != null)) continue;
       if (index.unusable === true) {

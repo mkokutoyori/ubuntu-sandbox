@@ -97,7 +97,7 @@ export const SYSTEM_VDOM_LINK: FortiTableSpec = {
   ordered: false,
   scope: 'global',
   accessGroup: 'sysgrp',
-  renderOrder: 45,
+  renderOrder: 10.3,
   help: 'Configure VDOM links.',
   attributes: [
     { ...word('name', 'VDOM link name.'), readOnly: true },

@@ -53,6 +53,7 @@ export interface PackageServices {
   readonly terminateServiceSessions?: (service: string, termination: import('../security/SessionTermination').SessionTermination, requesterSid: number) => void;
   readonly drainServiceSessions?: (service: string, termination: import('../security/SessionTermination').SessionTermination, seconds: number) => void;
   readonly evaluateCondition?: (condition: string, user: string) => boolean;
+  readonly runDataPumpJob?: (user: string, request: import('../datapump/DataPumpJob').DataPumpRequest) => import('../datapump/DataPumpJob').DataPumpOutcome;
   readonly evaluateTimestamp?: (expression: string) => Date | null;
 }
 

@@ -175,7 +175,7 @@ describe('TP 14 — le bilan, exigence par exigence', () => {
       expect(journal).toContain('app="HTTP.BROWSER"');
       expect(journal).toContain('dstport=6881');
       expect(journal).toContain('policyid=2');
-      expect(journal).toContain('profile="APP-Lab"');
+      expect(journal).toContain('applist="APP-Lab"');
     });
 
   it('exigence 4 : un executable deguise reste bloque', async () => {

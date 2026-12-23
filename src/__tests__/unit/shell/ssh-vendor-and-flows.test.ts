@@ -417,6 +417,7 @@ describe('SSH vendor commands + operator flows', () => {
 
   test('§V30 — Windows→Linux: tail -n 5 /var/log/syslog has system-level entries', async () => {
     const { winA, linuxSrv } = await buildLan();
+    await linuxSrv.executeCommand('usermod -aG adm alice');
     await linuxSrv.executeCommand('logger -t test "syslog-line-marker"');
     const t = new WindowsTerminalSession('t', winA);
     await t.init();

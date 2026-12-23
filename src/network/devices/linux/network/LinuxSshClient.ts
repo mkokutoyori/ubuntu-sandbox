@@ -75,6 +75,7 @@ export interface SshConnectionTuple {
 export interface SshClientResult {
   output: string;
   stderr?: string;
+  interleaved?: string;
   exitCode: number;
   /**
    * Set once the TCP handshake reached a live sshd. Lets the caller
@@ -610,11 +611,14 @@ export function sshWireSuccessResult(opts: SshClientOpts, flags: string[], succe
   const header = notices + verboseHeader + forwardingError;
   const quiet = flags.some((a) => a === '-q' || a === '-Q');
   if (success.settled !== null) {
-    const output = success.settled.output;
+    const raw = success.settled.output;
+    const output = raw && !raw.endsWith('\n') ? `${raw}\n` : raw;
+    const farewell = success.onTerminal === true && !quiet ? `${connectionClosedLine(success.host)}\n` : '';
+    const stderr = header + farewell;
     return {
-      output: header + (output && !output.endsWith('\n') ? `${output}\n` : output),
+      output,
       exitCode: success.settled.exitCode,
-      ...(success.onTerminal === true && !quiet ? { stderr: `${connectionClosedLine(success.host)}\n` } : {}),
+      ...(stderr === '' ? {} : { stderr, interleaved: header + output + farewell }),
     };
   }
   if (quiet) return { output: header, exitCode: 0 };

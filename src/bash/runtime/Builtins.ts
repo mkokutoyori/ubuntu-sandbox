@@ -40,6 +40,7 @@ export interface BuiltinIO {
   wallClock?(): { nowMs(): number; format(pattern: string, epochMs: number, zone?: string): string };
   historyHost?(variable: (name: string) => string | undefined): HistoryBuiltinHost;
   stat?(path: string): { type: 'file' | 'directory'; searchable?: boolean } | null;
+  absenceOf?(path: string): string;
 }
 
 export interface BuiltinResult {

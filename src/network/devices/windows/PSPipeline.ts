@@ -794,8 +794,20 @@ function jobView(objects: PSObject[]): string | null {
   return ['', ...renderTable(objects, JOB_COLUMNS, { gap: 1, rule: true, ruleFitsHeader: true, padTrailing: false }), ''].join('\n');
 }
 
+export const HOTFIX_TYPE = 'System.Management.ManagementObject#root\\cimv2\\Win32_QuickFixEngineering';
+
+const HOTFIX_COLUMNS: ReadonlyArray<TableColumn<PSObject>> = ([
+  ['Source', 'PSComputerName', 13], ['Description', 'Description', 16], ['HotFixID', 'HotFixID', 13],
+  ['InstalledBy', 'InstalledBy', 20], ['InstalledOn', 'InstalledOn', 26],
+] as const).map(([header, property, width]) => ({ header, width, value: (row: PSObject): string => cut(renderPSCellValue(row[property]), width) }));
+
+function hotFixView(objects: PSObject[]): string | null {
+  if (!objects.every(entry => (entry as Record<string, unknown>).__type === HOTFIX_TYPE)) return null;
+  return ['', ...renderTable(objects, HOTFIX_COLUMNS, { gap: 1, rule: true, ruleFitsHeader: true, padTrailing: false }), ''].join('\n');
+}
+
 function predefinedView(objects: PSObject[]): string | null {
-  const dictionary = dictionaryView(objects) ?? jobView(objects);
+  const dictionary = dictionaryView(objects) ?? jobView(objects) ?? hotFixView(objects);
   if (dictionary !== null) return dictionary;
   const remoting = remotingView(objects);
   if (remoting !== null) return remoting;

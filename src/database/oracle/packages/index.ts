@@ -21,6 +21,7 @@ import { DbmsNetworkAclAdmin } from './DbmsNetworkAclAdmin';
 import { DbmsPrivilegeCapture } from './DbmsPrivilegeCapture';
 import { DbmsErrlog } from './DbmsErrlog';
 import { DbmsService } from './DbmsService';
+import { DbmsDatapumpUtl } from './DbmsDatapumpUtl';
 
 DbmsApplicationInfo.register();
 DbmsSession.register();
@@ -38,6 +39,7 @@ DbmsNetworkAclAdmin.register();
 DbmsPrivilegeCapture.register();
 DbmsErrlog.register();
 DbmsService.register();
+DbmsDatapumpUtl.register();
 
 export { builtinPackageRegistry, PackageRegistry } from './PackageRegistry';
 export type { IPackageRoutine, PackageCallContext } from './PackageRegistry';

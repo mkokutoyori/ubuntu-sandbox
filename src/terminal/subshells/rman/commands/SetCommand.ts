@@ -54,7 +54,7 @@ export class SetCommand implements IRmanCommand<string[]> {
       if (bound.ok === false || bound.value === null) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_SET_UNTIL_SCN));
       const u = cmdCtx.setUntil;
       if (u) { u.untilTime = undefined; u.untilScn = undefined; u.untilRestorePoint = bound.value.untilRestorePoint; }
-      return ok(['executing command: SET until clause (point)']);
+      return ok(['executing command: SET until clause']);
     }
     if (this.mode === 'UNTIL') {
       const kind = (args[0] ?? '').toUpperCase();
@@ -64,7 +64,7 @@ export class SetCommand implements IRmanCommand<string[]> {
       }
       const u = cmdCtx.setUntil;
       if (u) { u.untilTime = bound.value.untilTime; u.untilScn = bound.value.untilScn; u.untilRestorePoint = undefined; }
-      return ok([`executing command: SET until clause (${kind})`]);
+      return ok(['executing command: SET until clause']);
     }
     if (this.mode === 'DBID') {
       const value = Number(args[0]);

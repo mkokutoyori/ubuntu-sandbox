@@ -101,7 +101,10 @@ export function cmdNice(args: string[], ctx: ProcessCmdContext): CmdResult {
     return { output: '', stderr: `nice: ${quoteLocale(cmd[0])}: ${strerror(refused)}`, exitCode: refused === 'ENOENT' ? 127 : 126 };
   }
   if (!ctx.runAsChild) return { output: '', exitCode: 0 };
-  return ctx.runAsChild(clampNice(heritee + adj), cmd);
+  const wanted = clampNice(heritee + adj);
+  if (wanted >= heritee || ctx.currentUid === 0) return ctx.runAsChild(wanted, cmd);
+  const ran = ctx.runAsChild(heritee, cmd);
+  return { ...ran, stderr: `nice: cannot set niceness: Permission denied\n${ran.stderr ?? ''}` };
 }
 
 // ─── renice ────────────────────────────────────────────────────────────

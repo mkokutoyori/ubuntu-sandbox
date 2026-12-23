@@ -15,7 +15,7 @@ export const umountCommand: LinuxCommand = {
   needsNetworkContext: false,
   usage: 'umount MOUNTPOINT',
   options: UMOUNT_OPTIONS,
-  privilege: { deny: Deny.withMessage('umount: only root can do that: Permission denied') },
+  privilege: { deny: Deny.unmountRefused },
   run: (ctx, args) => ctx.executor.handleUmount(args).output,
   runWithStatus: (ctx, args) => Promise.resolve(ctx.executor.handleUmount(args)),
 };

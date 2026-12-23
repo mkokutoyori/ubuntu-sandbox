@@ -7,6 +7,7 @@ import { isValidIPv6 } from '../../../../../core/ip';
 import { parseIpsSignature } from '../../../inspection/IpsEngine';
 import { applicationNameOfId } from '../../../inspection/ApplicationSignatures';
 import { invalidQuarantineExpiry, invalidUnsignedInteger } from './rejections';
+import { quarantineSeconds } from '../../../policy/BannedSources';
 import {
   DEFAULT_OVERSIZE_LIMIT_MB, MIN_OVERSIZE_LIMIT_MB, MAX_OVERSIZE_LIMIT_MB,
 } from '../../../inspection/StreamAssembler';
@@ -61,6 +62,28 @@ function multiChoice(
 
 const ENABLED = true;
 
+const NAC_QUARANTINE: FortiTableSpec = {
+  path: ['nac-quar'],
+  kind: 'object',
+  scope: 'vdom',
+  accessGroup: 'utmgrp',
+  renderOrder: 400.9,
+  help: 'Configure AntiVirus quarantine settings.',
+  attributes: [
+    choice('infected', 'Enable/Disable quarantining infected hosts to the banned user list.', [
+      { keyword: 'none', description: 'Do not quarantine infected hosts.' },
+      { keyword: 'quar-src-ip', description: "Quarantine all traffic from the infected hosts source IP." },
+    ], 'none'),
+    { ...word('expiry', 'Duration of quarantine.', '5m'), quoted: false, rejects: invalidQuarantineExpiry },
+    enable('log', 'Enable/disable AntiVirus quarantine logging.'),
+  ],
+};
+
+function infectedQuarantine(profile: FortiObjectView): number | undefined {
+  if (profile.childSetting('nac-quar', 'infected')[0] !== 'quar-src-ip') return undefined;
+  return quarantineSeconds(profile.childSetting('nac-quar', 'expiry')[0] || '5m');
+}
+
 export const ANTIVIRUS_PROFILE: FortiTableSpec = {
   path: ['antivirus', 'profile'],
   kind: 'table',
@@ -91,6 +114,7 @@ export const ANTIVIRUS_PROFILE: FortiTableSpec = {
     scanChannel('http', 'Configure HTTP AntiVirus options.'),
     scanChannel('ftp', 'Configure FTP AntiVirus options.'),
     scanChannel('smtp', 'Configure SMTP AntiVirus options.'),
+    NAC_QUARANTINE,
   ],
   onCommit(object, context) {
     context.device.applyAntivirusProfile({
@@ -98,6 +122,7 @@ export const ANTIVIRUS_PROFILE: FortiTableSpec = {
       http: channelAction(object, 'http'),
       ftp: channelAction(object, 'ftp'),
       smtp: channelAction(object, 'smtp'),
+      quarantineSec: infectedQuarantine(object),
       comment: object.effective('comment')[0] || undefined,
     });
   },
@@ -714,6 +739,7 @@ export const APPLICATION_LIST: FortiTableSpec = {
           application,
           action: field(entry, 'action') === 'pass' ? 'allow' : 'block',
           log: entry.effective('log')[0] !== 'disable',
+          quarantineSec: appQuarantineOn(entry) ? quarantineSeconds(field(entry, 'quarantine-expiry')) : undefined,
         }))),
       otherApplicationAction: object.effective('other-application-action')[0] ?? 'pass',
       comment: object.effective('comment')[0] || undefined,
@@ -726,7 +752,6 @@ export const APPLICATION_LIST: FortiTableSpec = {
 
 const IPS_NO_DB = 'this firewall carries no FortiGuard signature feed, so the signatures a CVE, a vulnerability type or a botnet list select do not exist; custom signatures (config ips custom) are the ones it evaluates.';
 const IPS_NO_RATE = 'needs a per-attacker rate tracker over the matched signature, which the inspection engine does not keep.';
-const IPS_NO_QUARANTINE = 'needs the banned-user list the matching firewall policies consult; the IPS engine does not feed one.';
 const IPS_NO_PACKET_LOG = 'needs a packet capture store attached to log records; the log records here carry no packet.';
 
 function listAttribute(name: string, help: string): FortiAttributeSpec {
@@ -832,11 +857,11 @@ export const IPS_SENSOR: FortiTableSpec = {
       help: 'IPS sensor filter.',
       attributes: [
         listAttributeAlways('rule', 'Identifiers of the rules selected by the filter.'),
-        { ...word('location', 'Protect client or server traffic.', 'all'), quoted: false, availableWhen: filterMode },
-        { ...word('severity', 'Relative severity of the signature, from info to critical.', 'all'), quoted: false, availableWhen: filterMode },
-        { ...word('protocol', 'Protocols to be examined. Use all for every protocol and other for unlisted protocols.', 'all'), quoted: false, availableWhen: filterMode },
-        { ...word('os', 'Operating systems to be protected. Use all for every operating system and other for unlisted operating systems.', 'all'), quoted: false, availableWhen: filterMode },
-        { ...word('application', 'Operating systems to be protected. Use all for every application and other for unlisted application.', 'all'), quoted: false, availableWhen: filterMode },
+        { ...word('location', 'Protect client or server traffic.', 'all'), multiValue: true, quoted: false, availableWhen: filterMode },
+        { ...word('severity', 'Relative severity of the signature, from info to critical.', 'all'), multiValue: true, quoted: false, availableWhen: filterMode },
+        { ...word('protocol', 'Protocols to be examined. Use all for every protocol and other for unlisted protocols.', 'all'), multiValue: true, quoted: false, availableWhen: filterMode },
+        { ...word('os', 'Operating systems to be protected. Use all for every operating system and other for unlisted operating systems.', 'all'), multiValue: true, quoted: false, availableWhen: filterMode },
+        { ...word('application', 'Operating systems to be protected. Use all for every application and other for unlisted application.', 'all'), multiValue: true, quoted: false, availableWhen: filterMode },
         { ...choice('default-action', 'Signature default action filter.', [
           { keyword: 'all', description: 'Selects signatures with any default action.' },
           { keyword: 'pass', description: "Selects signatures with default action 'pass'." },
@@ -889,7 +914,7 @@ export const IPS_SENSOR: FortiTableSpec = {
   ],
   onCommit(object, context) {
     const split = (entry: FortiObjectView, name: string): string[] =>
-      (entry.effective(name)[0] ?? 'all').split(/\s+/).filter(token => token !== '');
+      (entry.effective(name).length === 0 ? ['all'] : [...entry.effective(name)]).flatMap(value => value.split(/\s+/)).filter(token => token !== '');
     context.device.applyIpsSensor({
       name: object.key,
       entries: listOf(object, 'entries').map(entry => ({
@@ -905,6 +930,7 @@ export const IPS_SENSOR: FortiTableSpec = {
         action: (entry.effective('action')[0] ?? 'default') as 'pass' | 'block' | 'reset' | 'default',
         status: (entry.effective('status')[0] ?? 'default') as 'enable' | 'disable' | 'default',
         log: entry.effective('log')[0] !== 'disable',
+        quarantineSec: quarantineOn(entry) ? quarantineSeconds(field(entry, 'quarantine-expiry')) : undefined,
       })),
       comment: object.effective('comment')[0] || undefined,
     });

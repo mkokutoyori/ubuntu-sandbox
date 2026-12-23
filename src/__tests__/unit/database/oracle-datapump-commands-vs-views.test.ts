@@ -3,7 +3,7 @@
  * (role DBA) was refused ORA-29289 on DATA_PUMP_DIR because the DBA role did not inherit EXP_FULL_DATABASE/IMP_FULL_DATABASE and those roles held no READ/WRITE on the directory; the
  * job was named after the exported schema (and "HR" by default) instead of the connecting user; expdp with no SCHEMAS exported HR instead of the connecting user's schema; the dump
  * and log files belonged to root instead of oracle; impdp ignored SCHEMAS/TABLES and could not create the remapped target user (real impdp does, from the USER metadata of the dump,
- * when the importer holds CREATE USER); DBA_DATAPUMP_JOBS did not exist (no row once the job is done). Discrimination (git stash of the tracked sources, 8 cases): 7 fall before the fix; the witness is the ORA-29289 refusal of a user holding no access to the directory.
+ * when the importer holds CREATE USER); DBA_DATAPUMP_JOBS did not exist (no row once the job is done). Discrimination (git stash of the tracked sources, 8 cases): 7 fall before the fix; the witness is the refusal of a user holding no access to the directory, worded ORA-39087 since 19c was measured (probe-oracle-data-pump-measured-on-19c).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -54,9 +54,9 @@ describe('expdp', () => {
     expect(output).not.toContain('"HR"');
   });
 
-  it('a user without access to the directory is refused with ORA-29289 (witness)', async () => {
+  it('a user without access to the directory is told that the directory does not exist (witness)', async () => {
     await lab();
-    expect(await sh('expdp zqp/Pw_12345 directory=DATA_PUMP_DIR dumpfile=own.dmp')).toMatch(/ORA-29289/);
+    expect(await sh('expdp zqp/Pw_12345 directory=DATA_PUMP_DIR dumpfile=own.dmp')).toContain('ORA-39087: directory name DATA_PUMP_DIR is invalid');
   });
 });
 
@@ -77,16 +77,19 @@ describe('impdp', () => {
   it('SCHEMAS names the mode SCHEMA and filters what is imported', async () => {
     await exported();
     await sql('CREATE USER zqq IDENTIFIED BY "Pw_12345" QUOTA UNLIMITED ON users;');
-    const output = await sh('impdp system/oracle directory=DATA_PUMP_DIR dumpfile=zqp.dmp schemas=other remap_schema=zqp:zqq');
+    const output = await sh('impdp system/oracle directory=DATA_PUMP_DIR dumpfile=zqp.dmp schemas=zqp remap_schema=zqp:zqq');
     expect(output).toContain('"SYS_IMPORT_SCHEMA_01"');
-    expect(output).not.toContain('. . imported');
+    expect(output).toContain('. . imported "ZQQ"."T"');
+    const absent = await sh('impdp system/oracle directory=DATA_PUMP_DIR dumpfile=zqp.dmp schemas=other');
+    expect(absent).toContain('ORA-39165: Schema OTHER was not found.');
+    expect(absent).not.toContain('. . imported');
   });
 
-  it('an importer that cannot create users still gets ORA-01918 for a missing target (witness)', async () => {
+  it('an unprivileged importer may not remap a schema', async () => {
     await exported();
     await sql('GRANT CREATE SESSION TO zqp;', "GRANT READ, WRITE ON DIRECTORY data_pump_dir TO zqp;");
     const output = await sh('impdp zqp/Pw_12345 directory=DATA_PUMP_DIR dumpfile=zqp.dmp remap_schema=zqp:zqq');
-    expect(output).toMatch(/ORA-01918: user 'ZQQ' does not exist/);
+    expect(output).toContain('ORA-39122: Unprivileged users may not perform REMAP_SCHEMA remappings.');
   });
 });
 

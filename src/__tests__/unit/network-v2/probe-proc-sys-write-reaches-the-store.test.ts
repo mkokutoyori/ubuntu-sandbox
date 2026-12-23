@@ -42,7 +42,7 @@
  * ip_unprivileged_port_start et la table `LINUX_IPV4_KNOBS`, et `sysctl -w`
  * ne fait plus qu'ecrire le noeud (sa table d'ecrivains disparait) ; la plage
  * de ports est un fichier genere depuis la pile ; une redirection que
- * l'ecrivain refuse dit `bash: echo: write error: Invalid argument` (ou
+ * l'ecrivain refuse dit `bash: line 1: echo: write error: Invalid argument` (ou
  * `cat: write error: …`), avec le code de sortie 1 ; une ecriture vide
  * (`: > fichier`) n'ecrit rien, comme `write(2)` de zero octet.
  *

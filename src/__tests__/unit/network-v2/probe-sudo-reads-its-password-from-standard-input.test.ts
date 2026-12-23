@@ -8,6 +8,9 @@
  *
  * Measured against the commit before (e986026e2, in a worktree): 13 of the 14 cases fall. Passes either way: root running a
  * command as someone else, without a question (witness).
+ *
+ * The time stamp belongs to a terminal, and `su USER -c` gives its command a session without one (setsid() in util-linux
+ * su-common.c): those cases run through --session-command, which keeps the terminal.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -69,7 +72,8 @@ describe('what is left of the input', () => {
 });
 
 describe('the time stamp', () => {
-  const answered = async (): Promise<boolean> => (await asEve('echo Moka-12 | sudo -S true')).includes('password for eve');
+  const onTheTerminal = (command: string): Promise<string> => run(`su - eve --session-command '${command}'`);
+  const answered = async (): Promise<boolean> => (await onTheTerminal('echo Moka-12 | sudo -S true')).includes('password for eve');
   it('lasts fifteen minutes', async () => {
     expect(await answered()).toBe(true);
     expect(await answered()).toBe(false);
@@ -83,7 +87,7 @@ describe('the time stamp', () => {
   });
   it('is dropped by sudo -k', async () => {
     await answered();
-    await asEve('sudo -k');
+    await onTheTerminal('sudo -k');
     expect(await answered()).toBe(true);
   });
   it('is not given by a refused command', async () => {

@@ -71,7 +71,7 @@ describe('two dial-up phase 1 on one interface', () => {
     const { fgt, windows } = await laboratory(true);
     await dial(windows);
     const listed = await fgt.executeCommand('diagnose vpn ike gateway list name VPN-W');
-    expect(listed).toContain(`xauth-user: ${EAP_USER}`);
+    expect(listed).toContain(`eap-user: ${EAP_USER}`);
     expect(listed).toContain('IKE SA: created 1/1');
   });
 

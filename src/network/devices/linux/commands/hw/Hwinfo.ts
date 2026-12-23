@@ -10,7 +10,7 @@ export function cmdHwinfo(profile: HardwareProfile, args: string[]): { output: s
   for (const a of args) {
     if (a === '--short') { short = true; continue; }
     if (a === '--help') return { output: helpText(), exitCode: 0 };
-    if (a === '--version') return { output: 'hwinfo 21.81', exitCode: 0 };
+    if (a === '--version') return { output: 'hwinfo 21.72', exitCode: 0 };
     if (a.startsWith('--')) {
       const name = a.slice(2);
       if (FILTERS.has(name)) { filters.push(name); continue; }

@@ -351,6 +351,8 @@ export const RADIUS_DICTIONARY_BY_TYPE: ReadonlyMap<number, RadiusAttrDef> = new
 export const CISCO_VENDOR_ID = 9;
 export const MICROSOFT_VENDOR_ID = 311;
 export const FREERADIUS_VENDOR_ID = 11344;
+export const FORTINET_VENDOR_ID = 12356;
+export const FORTINET_GROUP_NAME = 1;
 
 export interface RadiusVsaDef {
   vendorId: number;
@@ -425,6 +427,12 @@ export const RADIUS_VSA_DICTIONARY: readonly RadiusVsaDef[] = [
   { vendorId: MICROSOFT_VENDOR_ID, vendorType: 17, name: 'ms-mppe-recv-key', displayName: 'MS-MPPE-Recv-Key', valueType: 'octets' },
   { vendorId: MICROSOFT_VENDOR_ID, vendorType: 25, name: 'ms-chap2-response', displayName: 'MS-CHAP2-Response', valueType: 'octets' },
   { vendorId: MICROSOFT_VENDOR_ID, vendorType: 26, name: 'ms-chap2-success', displayName: 'MS-CHAP2-Success', valueType: 'octets' },
+  { vendorId: FORTINET_VENDOR_ID, vendorType: FORTINET_GROUP_NAME, name: 'fortinet-group-name', displayName: 'Fortinet-Group-Name', valueType: 'text' },
+  { vendorId: FORTINET_VENDOR_ID, vendorType: 2, name: 'fortinet-client-ip-address', displayName: 'Fortinet-Client-IP-Address', valueType: 'address' },
+  { vendorId: FORTINET_VENDOR_ID, vendorType: 3, name: 'fortinet-vdom-name', displayName: 'Fortinet-Vdom-Name', valueType: 'text' },
+  { vendorId: FORTINET_VENDOR_ID, vendorType: 4, name: 'fortinet-client-ipv6-address', displayName: 'Fortinet-Client-IPv6-Address', valueType: 'octets' },
+  { vendorId: FORTINET_VENDOR_ID, vendorType: 5, name: 'fortinet-interface-name', displayName: 'Fortinet-Interface-Name', valueType: 'text' },
+  { vendorId: FORTINET_VENDOR_ID, vendorType: 6, name: 'fortinet-access-profile', displayName: 'Fortinet-Access-Profile', valueType: 'text' },
   freeradiusCounter(127, 'FreeRADIUS-Statistics-Type', {
     'none': 0, 'authentication': 1, 'accounting': 2, 'proxy-authentication': 4, 'proxy-accounting': 8, 'internal': 0x10, 'client': 0x20,
     'server': 0x40, 'home-server': 0x80, 'auth-acct': 0x03, 'proxy-auth-acct': 0x0c, 'all': 0x1f,
@@ -455,6 +463,15 @@ export function lookupVsa(vendorId: number, vendorType: number): RadiusVsaDef | 
 
 export function lookupVsaByName(name: string): RadiusVsaDef | undefined {
   return VSA_BY_NAME.get(name);
+}
+
+export function textVsaValues(
+  attributes: readonly { readonly type: string; readonly value: string | number; readonly vendor?: { readonly id: number; readonly type: number } }[],
+  vendorId: number, vendorType: number,
+): readonly string[] {
+  return attributes
+    .filter((held) => held.type === 'vendor-specific' && held.vendor?.id === vendorId && held.vendor.type === vendorType)
+    .map((held) => String(held.value));
 }
 
 export const RADIUS_VALUE_NAMES: Readonly<Partial<Record<RadiusAttrType, Readonly<Record<string, number>>>>> = {

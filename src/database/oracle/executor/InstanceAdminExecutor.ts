@@ -28,11 +28,14 @@ import type { DatafileEntry, OracleStorage } from '../OracleStorage';
 import type { OracleCatalog } from '../OracleCatalog';
 import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
-import { ORACLE_CONFIG, ORACLE_ERRORS, missingFileOsLines, oracleError, oracleErrorCode, parameterFilePath } from '../OracleConfig';
+import { errnoNumber, strerror } from '@/network/core/Errno';
+import { LRM_ERRORS, ORACLE_CONFIG, ORACLE_ERRORS, missingFileOsLines, oracleError, oracleErrorCode, osAdditionalInformation, parameterFilePath, sessionTraceFileName } from '../OracleConfig';
 import { datafileFailure, oracleFailure } from '../OracleFailure';
 import { ServerParameterFile } from '../ServerParameterFile';
 import { parseSize } from '../views/_fileSize';
 import { changeTrackingFileBytes } from '../storage/ChangeTrackingFile';
+import { controlFileBody, controlFileStructureOf, mergeControlFileImage, parseControlFileImage } from '../storage/ControlFileImage';
+import { renderControlFileTrace, type ControlFileTraceForm } from '../storage/ControlFileTrace';
 
 const BIGFILE_MINIMUM_BLOCKS = 784;
 const SMALLFILE_MINIMUM_BLOCKS = 11;
@@ -47,6 +50,7 @@ export interface InstanceAdminDeps {
   instance: OracleInstance;
   privileges: PrivilegeEnforcer;
   connectionLost(): OracleError;
+  serverPid?(): number;
   killSession?(sid: number, serial: number, termination: SessionTermination): KillOutcome | null;
   evaluate?(expression: import('../../engine/parser/ASTNode').Expression): unknown;
 }
@@ -81,7 +85,7 @@ export class InstanceAdminExecutor {
 
   executeStartup(stmt: StartupStatement): ResultSet {
     this.deps.privileges.requireAdministrativeConnection();
-    return { ...emptyResult(), report: this.instance.startup(stmt.mode) };
+    return { ...emptyResult(), report: this.instance.startup(stmt.mode, { force: stmt.force, restrict: stmt.restrict, pfile: stmt.pfile }) };
   }
 
   executeRestorePoint(stmt: CreateRestorePointStatement | DropRestorePointStatement): ResultSet {
@@ -119,6 +123,54 @@ export class InstanceAdminExecutor {
     return { ...emptyResult(), report: this.instance.shutdown(stmt.mode) };
   }
 
+  private backupControlFile(target: string): ResultSet {
+    if (this.instance.state !== 'OPEN' && this.instance.state !== 'MOUNT') throw oracleFailure(ORACLE_ERRORS.ORA_01507);
+    const trace = /^TRACE(?:\s+AS\s+'([^']+)'(\s+REUSE)?)?(?:\s+(NORESETLOGS|RESETLOGS))?$/i.exec(target);
+    const binary = /^'([^']+)'(\s+REUSE)?$/i.exec(target);
+    if (trace === null && binary === null) throw oracleFailure(ORACLE_ERRORS.ORA_00933);
+    const statement = `ALTER DATABASE BACKUP CONTROLFILE TO ${target}`;
+    this.instance.logAlertEvent(statement);
+    if (trace !== null) {
+      const path = trace[1] ?? `${ORACLE_CONFIG.DIAG_TRACE}/${sessionTraceFileName(this.sid, this.deps.serverPid?.() ?? 0)}`;
+      if (trace[1] !== undefined && trace[2] === undefined && this.instance.readDeviceFile(path) !== null) {
+        throw this.signalledDuring(statement, oracleFailure(ORACLE_ERRORS.ORA_01277, path));
+      }
+      const text = renderControlFileTrace((trace[3]?.toUpperCase() as ControlFileTraceForm | undefined) ?? null, this.instance, this.storage);
+      const earlier = trace[1] === undefined ? this.instance.readDeviceFile(path) ?? '' : '';
+      if (!this.instance.writeDeviceFile(path, earlier + text) && this.instance.hasDeviceFilesystem()) {
+        throw this.signalledDuring(statement, oracleFailure([
+          oracleError(ORACLE_ERRORS.ORA_01278, path), oracleError(ORACLE_ERRORS.ORA_27300, 'open failed', errnoNumber('ENOENT')),
+          oracleError(ORACLE_ERRORS.ORA_27301, strerror('ENOENT')), oracleError(ORACLE_ERRORS.ORA_27302, 'SlfFopen1'),
+        ].join('\n')));
+      }
+      if (trace[1] === undefined) this.instance.logAlertEvent(`Backup controlfile written to trace file ${path}`);
+    } else if (binary !== null) {
+      const path = binary[1];
+      if (binary[2] === undefined && this.instance.readDeviceFile(path) !== null) {
+        throw this.signalledDuring(statement, oracleFailure([oracleError(ORACLE_ERRORS.ORA_01580, path), ORACLE_ERRORS.ORA_27038, osAdditionalInformation(1)].join('\n')));
+      }
+      const mounted = parseControlFileImage(this.instance.readDeviceFile(this.instance.getControlFilePaths()[0] ?? ''));
+      const structure = controlFileStructureOf(this.instance.getParameter('db_name') ?? this.sid, this.instance.getDbId(), this.storage.listDatafiles());
+      const image = { ...mergeControlFileImage(mounted, structure), ...this.instance.controlFileRecords() };
+      if (!this.instance.writeDeviceFile(path, controlFileBody(0, image)) && this.instance.hasDeviceFilesystem()) {
+        throw this.signalledDuring(statement, oracleFailure([oracleError(ORACLE_ERRORS.ORA_01580, path), ORACLE_ERRORS.ORA_27040, ...missingFileOsLines(1)].join('\n')));
+      }
+    }
+    this.instance.logAlertEvent(`Completed: ${statement}`);
+    return emptyResult('Database altered.');
+  }
+
+  private signalledDuring(statement: string, failure: OracleError): OracleError {
+    if (failure.message.startsWith('ORA-01580')) this.instance.logAlertEvent(failure.message);
+    this.instance.logAlertEvent(`ORA-${oracleErrorCode(failure.message)} signalled during: ${statement}...`);
+    return failure;
+  }
+
+  private requireWritableSpfile(scope: 'MEMORY' | 'SPFILE' | 'BOTH' | undefined): void {
+    const refusal = this.instance.spfileWriteRefusal(scope);
+    if (refusal !== null) throw oracleFailure(refusal);
+  }
+
   executeAlterSystem(stmt: AlterSystemStatement): ResultSet {
     this.deps.privileges.requireSystemPrivilege('ALTER SYSTEM');
     if (stmt.action === 'SET' && stmt.parameter && stmt.value !== undefined) {
@@ -138,12 +190,13 @@ export class InstanceAdminExecutor {
       const given = stmt.value.replace(/^'|'$/g, '');
       const integerWanted = currentType === 3 && !/^\d+$/.test(given) && !/^\d+[KMG]$/i.test(given);
       if (integerWanted) {
-        throw new OracleError(2017, `${ORACLE_ERRORS.ORA_02017.replace(/^ORA-\d+: /, '')}\nLRM-00104: '${given}' is not a legal integer for '${parameterName.toLowerCase()}'`);
+        throw new OracleError(2017, `${ORACLE_ERRORS.ORA_02017.replace(/^ORA-\d+: /, '')}\n${oracleError(LRM_ERRORS.LRM_00104, given, parameterName.toLowerCase())}`);
       }
       if (scope !== 'SPFILE' && this.instance.state !== 'SHUTDOWN') {
         const refusal = this.instance.parameterChangeRefusal(parameterName, given);
         if (refusal !== null) throw oracleFailure(refusal);
       }
+      this.requireWritableSpfile(scope);
       this.instance.setParameter(stmt.parameter, stmt.value, scope, stmt.comment);
       return emptyResult('System altered.');
     }
@@ -205,6 +258,7 @@ export class InstanceAdminExecutor {
     if (stmt.action === 'RESET') {
       const name = (stmt.parameter ?? '').replace(/"/g, '');
       if (!this.instance.hasParameter(name)) throw new OracleError(2065, 'illegal option for ALTER SYSTEM');
+      this.requireWritableSpfile(stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined);
       if (stmt.scope !== 'MEMORY' && !this.instance.spfileSpecifies(name)) throw oracleFailure(ORACLE_ERRORS.ORA_32010);
       this.instance.resetParameter(name, stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined);
       return emptyResult('System altered.');
@@ -230,6 +284,8 @@ export class InstanceAdminExecutor {
       this.instance.mountDatabase(stmt.details === 'STANDBY');
       return emptyResult('Database altered.');
     }
+    const controlFileBackup = /^\s*BACKUP\s+CONTROLFILE\s+TO\s+(.+)$/is.exec(stmt.action);
+    if (controlFileBackup) return this.backupControlFile(controlFileBackup[1].trim());
     const defaultTablespace = /^\s*DEFAULT\s+(TEMPORARY\s+)?TABLESPACE\s+(\S+)\s*$/i.exec(stmt.action);
     if (defaultTablespace) {
       const kind = defaultTablespace[1] === undefined ? 'PERMANENT' : 'TEMPORARY';
@@ -677,14 +733,14 @@ export class InstanceAdminExecutor {
     const spfilePath = this.instance.serverParameterFilePath();
     const outputPath = stmt.outputPath ?? parameterFilePath(stmt.target === 'SPFILE' ? 'spfile' : 'init', this.sid);
     const ownSpfile = stmt.target === 'SPFILE' && outputPath === spfilePath;
-    if (ownSpfile && this.instance.state !== 'SHUTDOWN') throw oracleFailure(ORACLE_ERRORS.ORA_32002);
+    if (ownSpfile && this.instance.state !== 'SHUTDOWN' && this.instance.spfileInUse !== null) throw oracleFailure(ORACLE_ERRORS.ORA_32002);
     const text = stmt.source === 'MEMORY'
       ? this.instance.memoryParameterFile(stmt.target)
       : this.parameterFileAt(stmt.source, stmt.sourcePath).render();
     if (this.instance.hasDeviceFilesystem() && !this.instance.writeDeviceFile(outputPath, text)) {
       throw oracleFailure(stmt.target === 'PFILE' ? ORACLE_ERRORS.ORA_07391 : [ORACLE_ERRORS.ORA_27040, ...missingFileOsLines(1)].join('\n'));
     }
-    if (ownSpfile) this.instance.adoptServerParameterFile(ServerParameterFile.parse(text));
+    if (ownSpfile && this.instance.state === 'SHUTDOWN') this.instance.adoptServerParameterFile(ServerParameterFile.parse(text));
     return emptyResult('File created.');
   }
 

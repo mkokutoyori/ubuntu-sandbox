@@ -133,8 +133,8 @@ const counters = new WeakMap<object, number>();
 
 function randomSource(ctx: LinuxCommandContext, device: string): () => number {
   return () => {
-    const next = (counters.get(ctx.executor) ?? 0) + 1;
-    counters.set(ctx.executor, next);
+    const next = (counters.get(ctx.executor.machineExecutor) ?? 0) + 1;
+    counters.set(ctx.executor.machineExecutor, next);
     return Number.parseInt(simulatedDigest(`${kernelHostname(ctx.executor.vfs)}:${device}:${next}`).slice(0, 8), 16);
   };
 }

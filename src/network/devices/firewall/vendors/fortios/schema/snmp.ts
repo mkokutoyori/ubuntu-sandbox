@@ -3,12 +3,20 @@ import { IPAddress, SubnetMask } from '../../../../../core/types';
 import { PortNumber } from '../../../../../core/ports/PortNumber';
 import {
   SNMP_TRAP_EVENTS, type SnmpInterfaceSelectMethod, type SnmpManagerHost, type SnmpManagerHostType,
-  type SnmpTrapChannel, type SnmpTrapEvent,
+  type SnmpEngineIdType, type SnmpTrapChannel, type SnmpTrapEvent,
 } from '../../../mgmt/FirewallSnmp';
+import type { UsmSecurityLevel } from '../../../../../snmp/v3/SnmpV3Message';
+import type { UsmAuthProtocol, UsmCredentials, UsmPrivProtocol } from '../../../../../snmp/v3/UsmKeys';
 import {
   address, addressMask, choice, count, enable, reference, refList, text, word,
   type FortiObjectView, type FortiTableSpec,
 } from './types';
+
+const INTERFACE_SELECT_METHODS = [
+  { keyword: 'auto', description: 'Set outgoing interface automatically.' },
+  { keyword: 'sdwan', description: 'Set outgoing interface by SD-WAN or policy routing rules.' },
+  { keyword: 'specify', description: 'Set outgoing interface manually.' },
+];
 
 const TRAP_EVENT_HELP: Readonly<Record<SnmpTrapEvent, string>> = Object.freeze({
   'cpu-high': 'Send a trap when CPU usage is high.',
@@ -79,6 +87,13 @@ function percent(object: FortiObjectView, attribute: string, byDefault: number):
   return Number.parseInt(object.effective(attribute)[0] ?? String(byDefault), 10);
 }
 
+const EVENTS_OFF_FOR_USERS: readonly SnmpTrapEvent[] = Object.freeze([
+  'power-supply', 'temperature-high', 'voltage-alert', 'fan-failure', 'dio', 'device-new', 'enter-intf-bypass', 'exit-intf-bypass', 'fm-conf-change',
+]);
+
+const SNMP_USER_EVENTS: readonly string[] = Object.freeze(
+  SNMP_TRAP_EVENTS.filter((event) => !EVENTS_OFF_FOR_USERS.includes(event)));
+
 export const SYSTEM_SNMP_SYSINFO: FortiTableSpec = {
   path: ['system', 'snmp', 'sysinfo'],
   kind: 'object',
@@ -111,6 +126,8 @@ export const SYSTEM_SNMP_SYSINFO: FortiTableSpec = {
       description: object.effective('description')[0] ?? '',
       contactInfo: object.effective('contact-info')[0] ?? '',
       location: object.effective('location')[0] ?? '',
+      engineIdType: (object.effective('engine-id-type')[0] ?? 'text') as SnmpEngineIdType,
+      engineId: object.effective('engine-id')[0] ?? '',
       thresholds: {
         freeMemoryPercent: percent(object, 'trap-free-memory-threshold', 5),
         freeableMemoryPercent: percent(object, 'trap-freeable-memory-threshold', 60),
@@ -183,11 +200,7 @@ const SNMP_COMMUNITY_HOSTS: FortiTableSpec = {
         description: 'Send traps to this SNMP manager but do not accept SNMP queries from this SNMP manager.',
       },
     ], 'any'),
-    choice('interface-select-method', 'Specify how to select outgoing interface to reach server.', [
-      { keyword: 'auto', description: 'Set outgoing interface automatically.' },
-      { keyword: 'sdwan', description: 'Set outgoing interface by SD-WAN or policy routing rules.' },
-      { keyword: 'specify', description: 'Set outgoing interface manually.' },
-    ], 'auto'),
+    choice('interface-select-method', 'Specify how to select outgoing interface to reach server.', INTERFACE_SELECT_METHODS, 'auto'),
     {
       ...reference('interface', 'Specify outgoing interface to reach server.', ['system interface']),
       availableWhen: (object) => object.effective('interface-select-method')[0] === 'specify',
@@ -305,6 +318,122 @@ export const SYSTEM_SNMP_COMMUNITY: FortiTableSpec = {
   },
 };
 
+const AUTH_PROTOCOLS: Readonly<Record<string, UsmAuthProtocol>> = Object.freeze({
+  md5: 'md5', sha: 'sha1', sha224: 'sha224', sha256: 'sha256', sha384: 'sha384', sha512: 'sha512',
+});
+
+const PRIV_PROTOCOLS: Readonly<Record<string, UsmPrivProtocol>> = Object.freeze({
+  aes: 'aes128', des: 'des', aes256: 'aes256', aes256cisco: 'aes256-cisco',
+});
+
+const authenticates = (object: FortiObjectView): boolean => object.effective('security-level')[0] !== 'no-auth-no-priv';
+const encrypts = (object: FortiObjectView): boolean => object.effective('security-level')[0] === 'auth-priv';
+
+function userCredentials(object: FortiObjectView): UsmCredentials {
+  if (!authenticates(object)) return {};
+  const auth = { protocol: AUTH_PROTOCOLS[object.effective('auth-proto')[0]] ?? 'sha1', passphrase: object.effective('auth-pwd')[0] ?? '' };
+  if (!encrypts(object)) return { auth };
+  return { auth, priv: { protocol: PRIV_PROTOCOLS[object.effective('priv-proto')[0]] ?? 'aes128', passphrase: object.effective('priv-pwd')[0] ?? '' } };
+}
+
+const givenAddress = (value: string | undefined): IPAddress | null =>
+  value === undefined || value === '0.0.0.0' ? null : IPAddress.tryParse(value);
+
+export const SYSTEM_SNMP_USER: FortiTableSpec = {
+  path: ['system', 'snmp', 'user'],
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'global',
+  accessGroup: 'sysgrp',
+  renderOrder: 83.5,
+  help: 'SNMP user configuration.',
+  attributes: [
+    { ...word('name', 'SNMP user name.'), readOnly: true },
+    enable('status', 'Enable/disable this SNMP user.', true),
+    enable('trap-status', 'Enable/disable traps for this SNMP user.', true),
+    count('trap-lport', 'SNMPv3 local trap port (default = 162).', 1, 65535, 162),
+    count('trap-rport', 'SNMPv3 trap remote port (default = 162).', 1, 65535, 162),
+    enable('queries', 'Enable/disable SNMP queries for this user.', true),
+    count('query-port', 'SNMPv3 query port (default = 161).', 1, 65535, 161),
+    { ...address('notify-hosts', 'SNMP managers to send notifications (traps) to.'), multiValue: true },
+    { ...address('source-ip', 'Source IP for SNMP trap.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source-ip') },
+    { ...text('source-ipv6', 'Source IPv6 for SNMP trap.'), quoted: false, defaultValue: ['::'] },
+    enable('ha-direct', 'Enable/disable direct management of HA cluster members.'),
+    {
+      name: 'events', help: 'SNMP notifications (traps) to send.', quoted: false, multiValue: true,
+      parts: [{
+        name: 'events', type: 'ENUM', description: 'SNMP notifications (traps) to send.',
+        values: SNMP_TRAP_EVENTS.map((event) => ({ keyword: event, description: TRAP_EVENT_HELP[event] })),
+      }],
+      defaultValue: SNMP_USER_EVENTS,
+    },
+    reference('mib-view', 'SNMP access control MIB view.', ['system snmp mib-view']),
+    refList('vdoms', 'SNMP access control VDOMs.', ['vdom']),
+    choice('security-level', 'Security level for message authentication and encryption.', [
+      { keyword: 'no-auth-no-priv', description: 'Message with no authentication and no privacy (encryption).' },
+      { keyword: 'auth-no-priv', description: 'Message with authentication but no privacy (encryption).' },
+      { keyword: 'auth-priv', description: 'Message with authentication and privacy (encryption).' },
+    ], 'no-auth-no-priv'),
+    {
+      ...choice('auth-proto', 'Authentication protocol.', [
+        { keyword: 'md5', description: 'HMAC-MD5-96 authentication protocol.' },
+        { keyword: 'sha', description: 'HMAC-SHA-96 authentication protocol.' },
+        { keyword: 'sha224', description: 'HMAC-SHA224 authentication protocol.' },
+        { keyword: 'sha256', description: 'HMAC-SHA256 authentication protocol.' },
+        { keyword: 'sha384', description: 'HMAC-SHA384 authentication protocol.' },
+        { keyword: 'sha512', description: 'HMAC-SHA512 authentication protocol.' },
+      ], 'sha'),
+      availableWhen: authenticates,
+    },
+    { ...text('auth-pwd', 'Password for authentication protocol.'), quoted: true, secret: true, availableWhen: authenticates },
+    {
+      ...choice('priv-proto', 'Privacy (encryption) protocol.', [
+        { keyword: 'aes', description: 'CFB128-AES-128 symmetric encryption protocol.' },
+        { keyword: 'des', description: 'CBC-DES symmetric encryption protocol.' },
+        { keyword: 'aes256', description: 'CFB128-AES-256 symmetric encryption protocol.' },
+        { keyword: 'aes256cisco', description: 'CFB128-AES-256 symmetric encryption protocol compatible with CISCO.' },
+      ], 'aes'),
+      availableWhen: encrypts,
+    },
+    { ...text('priv-pwd', 'Password for privacy (encryption) protocol.'), quoted: true, secret: true, availableWhen: encrypts },
+    choice('interface-select-method', 'Specify how to select outgoing interface to reach server.', INTERFACE_SELECT_METHODS, 'auto'),
+    {
+      ...reference('interface', 'Specify outgoing interface to reach server.', ['system interface']),
+      availableWhen: (object: FortiObjectView) => object.effective('interface-select-method')[0] === 'specify',
+    },
+    count('vrf-select', 'VRF ID used for connection to server.', 0, 511, 0),
+  ],
+  onCommit(object, context) {
+    if (authenticates(object) && (object.effective('auth-pwd')[0] ?? '') === '') return "Attribute 'auth-pwd' MUST be set.";
+    if (encrypts(object) && (object.effective('priv-pwd')[0] ?? '') === '') return "Attribute 'priv-pwd' MUST be set.";
+    context.device.applySnmpUser({
+      name: object.key,
+      enabled: object.effective('status')[0] === 'enable',
+      level: (object.effective('security-level')[0] ?? 'no-auth-no-priv') as UsmSecurityLevel,
+      credentials: userCredentials(object),
+      queries: { enabled: object.effective('queries')[0] === 'enable', port: queryPort(object, 'query-port') },
+      traps: {
+        enabled: object.effective('trap-status')[0] === 'enable',
+        localPort: PortNumber.of(Number(object.effective('trap-lport')[0])),
+        remotePort: PortNumber.of(Number(object.effective('trap-rport')[0])),
+      },
+      notifyHosts: object.effective('notify-hosts').flatMap((value) => givenAddress(value) ?? []),
+      source: givenAddress(object.effective('source-ip')[0]),
+      haDirect: object.effective('ha-direct')[0] === 'enable',
+      interfaceSelectMethod: (object.effective('interface-select-method')[0] ?? 'auto') as SnmpInterfaceSelectMethod,
+      iface: object.effective('interface')[0] || null,
+      vrf: Number(object.effective('vrf-select')[0] ?? '0'),
+      mibView: object.effective('mib-view')[0] ?? '',
+      vdoms: [...object.effective('vdoms')],
+      events: object.effective('events') as readonly SnmpTrapEvent[],
+    });
+  },
+  onDelete(key, context) {
+    context.device.removeSnmpUser(key);
+  },
+};
+
 export const SNMP_SPECS: readonly FortiTableSpec[] = [
-  SYSTEM_SNMP_SYSINFO, SYSTEM_SNMP_MIB_VIEW, SYSTEM_SNMP_COMMUNITY,
+  SYSTEM_SNMP_SYSINFO, SYSTEM_SNMP_MIB_VIEW, SYSTEM_SNMP_COMMUNITY, SYSTEM_SNMP_USER,
 ];

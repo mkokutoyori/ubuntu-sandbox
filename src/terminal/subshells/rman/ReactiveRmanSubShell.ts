@@ -4,7 +4,7 @@ import { ORACLE_ERRORS, oracleErrorCode } from '@/database/oracle/OracleConfig';
 import { clientNlsOf, type EnvironmentLookup } from '@/database/oracle/nls/ClientNls';
 import { rmanClientLogonError, rmanCommandLineConnection, rmanCommandLineLogonFailure } from './RmanClientNls';
 import { withMessageNumbers } from './core/messageNumbers';
-import { AutomaticChannelSession, CHANNEL_CONFIGURATION_COMMAND, USER_CHANNEL_ALLOCATED } from './core/automaticChannelSession';
+import { AutomaticChannelSession, CHANNEL_CONFIGURATION_COMMAND, IMPLICIT_CROSSCHECK_STEP, MOUNT_COMMAND, USER_CHANNEL_ALLOCATED } from './core/automaticChannelSession';
 import { MAINTENANCE_ALLOCATION_COMMAND } from './core/maintenanceChannels';
 import { FIRST_AUTOMATIC_CHANNEL } from './core/channelAllocation';
 import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
@@ -360,8 +360,8 @@ export class ReactiveRmanSubShell implements ISubShell {
     if (CHANNEL_CONFIGURATION_COMMAND.test(trimmed)) this._automaticChannelsAnnounced.clear();
     if (/^(SHUTDOWN|STARTUP)\b/i.test(trimmed)) {
       this._automaticChannelsAnnounced.clear();
-      this._channels.reset();
     }
+    if (MOUNT_COMMAND.test(trimmed.toUpperCase())) this._automaticChannelsAnnounced.clear();
 
     const preview = this._session.deletionPreview?.(trimmed);
     if (preview?.ok === true && preview.value !== null) {
@@ -509,7 +509,9 @@ export class ReactiveRmanSubShell implements ISubShell {
         if (this._blankAfterChannel) this._push('');
         break;
       case 'PROGRESS_UPDATED':
+        if (e.stepName === 'not_processed' && this._outputBuffer[this._outputBuffer.length - 1] === '') this._outputBuffer.pop();
         for (const line of e.message.split('\n')) this._push(line);
+        if (e.stepName === IMPLICIT_CROSSCHECK_STEP) this._blankAfterChannel = e.message.startsWith('searching for all files');
         break;
       case 'BACKUP_PIECE_STARTED':
         if (!this._autobackupRunning) this._push(`channel ${e.channelId}: starting piece ${e.pieceNo} at ${formatOracleDate(this._session.wallNow?.())}`);
@@ -589,7 +591,7 @@ export class ReactiveRmanSubShell implements ISubShell {
             const indexBlocks = f.indexBlocks ?? 0;
             this._push(`  ${padToWidth('Data', 10)} ${padToWidth('0', 14)} ${padToWidth(String(dataBlocks), 16)}`);
             this._push(`  ${padToWidth('Index', 10)} ${padToWidth('0', 14)} ${padToWidth(String(indexBlocks), 16)}`);
-            this._push(`  ${padToWidth('Other', 10)} ${padToWidth(String(f.markedCorrupt), 14)} ${padToWidth(String(Math.max(0, f.blocksExamined - f.emptyBlocks - dataBlocks - indexBlocks)), 16)}`);
+            this._push(`  ${padToWidth('Other', 10)} ${padToWidth(String(f.failingBlocks ?? f.markedCorrupt), 14)} ${padToWidth(String(Math.max(0, f.blocksExamined - f.emptyBlocks - dataBlocks - indexBlocks)), 16)}`);
             this._push('');
           }
         }
@@ -652,7 +654,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         const channelLevel = e.operation.startsWith('BACKUP_') && firstLine.startsWith('ORA-') && oracleErrorCode(firstLine) !== DEVICE_ALLOCATION_ERROR;
         this._push(channelLevel
           ? rmanMessage(RMAN_ERRORS.RMAN_03009_BACKUP_CHANNEL, e.channelId ?? FIRST_AUTOMATIC_CHANNEL, formatFailureTime(e.failedAtMs === undefined ? this._session.wallNow?.() : this._session.wallNow?.(e.failedAtMs)))
-          : rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, this._opLabel(e.operation), formatFailureTime(this._session.wallNow?.())));
+          : rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, e.failedCommand ?? this._opLabel(e.operation), formatFailureTime(this._session.wallNow?.())));
         for (const ligne of rmanErrorMessage(e.error).split('\n')) this._push(ligne);
         break;
       // CONNECTED, SESSION_STATE_CHANGED, CATALOG_UPDATED, etc.
@@ -693,13 +695,18 @@ export class ReactiveRmanSubShell implements ISubShell {
   private readonly _automaticChannelsAnnounced = new Set<string>();
   private readonly _channels = new AutomaticChannelSession();
   private _noticeAhead(lines: readonly string[]): string[] {
-    if (!this._noticeBeforeUserChannel) return [...lines];
+    if (!this._noticeBeforeUserChannel) {
+      const restoring = this._repositoryNoticePrinted || this._session.usesRecoveryCatalog ? -1 : lines.findIndex((line, index) => line.startsWith('Starting restore at ') && /^(?:allocated|using) channel/.test(lines[index + 1] ?? ''));
+      if (restoring < 0) return [...lines];
+      this._repositoryNoticePrinted = true;
+      return [...lines.slice(0, restoring + 1), RMAN_REPOSITORY_NOTICE, ...lines.slice(restoring + 1)];
+    }
     this._noticeBeforeUserChannel = false;
     const at = lines.findIndex(line => USER_CHANNEL_ALLOCATED.test(line));
     return at < 0 ? [RMAN_REPOSITORY_NOTICE, ...lines] : [...lines.slice(0, at), RMAN_REPOSITORY_NOTICE, ...lines.slice(at)];
   }
   private _push(line: string): void {
-    if (this._repositoryNoticeDue && line !== RMAN_CURRENT_LOG_ARCHIVED) {
+    if (this._repositoryNoticeDue && line !== RMAN_CURRENT_LOG_ARCHIVED && !line.startsWith('Starting implicit crosscheck')) {
       this._repositoryNoticeDue = false;
       this._push(RMAN_REPOSITORY_NOTICE);
     }

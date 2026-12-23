@@ -9,6 +9,11 @@ export interface Chunk {
   readonly at?: number;
 }
 
+export interface WrittenChunk {
+  readonly fd: 1 | 2;
+  readonly text: string;
+}
+
 export function withTrailingNewline(text: string): string {
   return text.length === 0 || text.endsWith('\n') ? text : `${text}\n`;
 }
@@ -51,6 +56,10 @@ export class OutputLog {
 
   takeAll(): OutputLog {
     return this.takeFrom(0, ANY_STREAM, true);
+  }
+
+  written(): WrittenChunk[] {
+    return this.chunks.map((chunk) => ({ fd: chunk.fd, text: chunk.newline === 'never' ? chunk.text : withTrailingNewline(chunk.text) }));
   }
 
   stream(fd: 1 | 2): string {

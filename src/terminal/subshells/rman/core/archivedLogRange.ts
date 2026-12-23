@@ -1,3 +1,4 @@
+import { IncarnationLineage, type IncarnationSource, type RedoOfIncarnation } from './incarnationLineage';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { likeRegExp } from '@/database/oracle/functions/likePattern';
 import { RMAN_ERRORS } from './RmanMessages';
@@ -28,6 +29,7 @@ export interface RangedArchivedLog {
   readonly firstTime?: number;
   readonly nextTime?: number;
   readonly path?: string;
+  readonly incarnation?: number;
 }
 
 export const ARCHIVED_LOG_SCN_RANGE_PATTERN = '(?:FROM SCN \\d+(?: UNTIL SCN \\d+)?|UNTIL SCN \\d+|SCN BETWEEN \\d+ AND \\d+)';
@@ -52,23 +54,23 @@ export function archivedLogTimeFailure(error: ArchivedLogTimeError): string[] {
   return [error === 'UNREADABLE' ? ORACLE_ERRORS.ORA_01858 : ORACLE_ERRORS.ORA_01861, TIME_DIFFERENCE_HELP[error]];
 }
 
-function timeLiteralError(raw: string | undefined, nowMs: number): ArchivedLogTimeError | undefined {
+function timeLiteralError(raw: string | undefined, nowMs: number, zone?: string): ArchivedLogTimeError | undefined {
   if (raw === undefined) return undefined;
   const text = raw.slice(1, -1).trim();
   if (text === '') return 'EMPTY';
   if (/^\d{4}-\d\d-\d\d/.test(text)) return 'FORMAT';
-  return parseRmanTime(raw, nowMs) === null ? 'UNREADABLE' : undefined;
+  return parseRmanTime(raw, nowMs, zone) === null ? 'UNREADABLE' : undefined;
 }
 
-export function parseArchivedLogRange(specification: string, nowMs?: number): ArchivedLogRange {
+export function parseArchivedLogRange(specification: string, nowMs?: number, zone?: string): ArchivedLogRange {
   const rawTime = (keyword: RegExp): string | undefined => keyword.exec(specification)?.[1];
   const timeOf = (keyword: RegExp): number | undefined => {
     const raw = rawTime(keyword);
-    return raw === undefined || nowMs === undefined ? undefined : parseRmanTime(raw, nowMs) ?? undefined;
+    return raw === undefined || nowMs === undefined ? undefined : parseRmanTime(raw, nowMs, zone) ?? undefined;
   };
   const fromRaw = rawTime(new RegExp(`\\bFROM TIME (${QUOTED_TIME})`, 'i'));
   const untilRaw = rawTime(new RegExp(`\\bUNTIL TIME (${QUOTED_TIME})`, 'i'));
-  const timeError = nowMs === undefined ? undefined : timeLiteralError(fromRaw, nowMs) ?? timeLiteralError(untilRaw, nowMs);
+  const timeError = nowMs === undefined ? undefined : timeLiteralError(fromRaw, nowMs, zone) ?? timeLiteralError(untilRaw, nowMs, zone);
   const read = (keyword: RegExp): number | undefined => {
     const match = keyword.exec(specification);
     return match === null ? undefined : Number(match[1]);
@@ -85,16 +87,19 @@ export function parseArchivedLogRange(specification: string, nowMs?: number): Ar
     untilTime: timeOf(new RegExp(`\\bUNTIL TIME (${QUOTED_TIME})`, 'i')),
     ...(timeError === undefined ? {} : { timeError }),
     like: /\bLIKE '([^']*)'/i.exec(specification)?.[1],
-    completed: nowMs === undefined ? undefined : parseCompletedClause(/\bCOMPLETED\s+(?:AFTER|BEFORE|BETWEEN)\s+.+$/i.exec(specification)?.[0] ?? '', nowMs) ?? undefined,
+    completed: nowMs === undefined ? undefined : parseCompletedClause(/\bCOMPLETED\s+(?:AFTER|BEFORE|BETWEEN)\s+.+$/i.exec(specification)?.[0] ?? '', nowMs, zone) ?? undefined,
   };
 }
 
-export interface IncarnationSource {
-  getIncarnations?(): ReadonlyArray<{ resetScn: number; status: string }>;
+export function currentIncarnationScn(source: IncarnationSource): number {
+  return new IncarnationLineage(source).current?.resetScn ?? 0;
 }
 
-export function currentIncarnationScn(source: IncarnationSource): number {
-  return source.getIncarnations?.().find(incarnation => incarnation.status === 'CURRENT')?.resetScn ?? 0;
+export type IncarnationTest = (redo: RedoOfIncarnation) => boolean;
+
+export function inCurrentIncarnation(source: IncarnationSource): IncarnationTest {
+  const lineage = new IncarnationLineage(source);
+  return redo => lineage.isCurrent(redo);
 }
 
 function scnCeiling(range: ArchivedLogRange): number | undefined {
@@ -107,10 +112,10 @@ function namesSequences(range: ArchivedLogRange): boolean {
 }
 
 export function selectArchivedLogs<T extends RangedArchivedLog>(
-  logs: ReadonlyArray<T>, range: ArchivedLogRange, backupCount: (log: T) => number = () => 0, incarnationScn = 0,
+  logs: ReadonlyArray<T>, range: ArchivedLogRange, backupCount: (log: T) => number = () => 0, inIncarnation: IncarnationTest = () => true,
 ): T[] {
   const ceiling = scnCeiling(range);
-  return logs.filter(log => (!namesSequences(range) || (log.firstScn ?? 0) >= incarnationScn)
+  return logs.filter(log => (!namesSequences(range) || inIncarnation(log))
     && (range.backedUpTimes === undefined || backupCount(log) >= range.backedUpTimes)
     && (range.thread === undefined || log.thread === range.thread)
     && (range.fromSequence === undefined || log.sequence >= range.fromSequence)
@@ -137,11 +142,13 @@ export interface BackedUpArchivedLog {
   readonly thread: number;
   readonly sequence: number;
   readonly lowScn?: number;
+  readonly incarnation?: number;
 }
 
 export function isBackupOf(entry: BackedUpArchivedLog, log: RangedArchivedLog): boolean {
   return entry.thread === log.thread && entry.sequence === log.sequence
-    && (entry.lowScn === undefined || log.firstScn === undefined || entry.lowScn === log.firstScn);
+    && (entry.lowScn === undefined || log.firstScn === undefined || entry.lowScn === log.firstScn)
+    && (entry.incarnation === undefined || log.incarnation === undefined || entry.incarnation === log.incarnation);
 }
 
 export function timesBackedUp(
@@ -151,18 +158,22 @@ export function timesBackedUp(
     && (set.archivedLogs ?? []).some(entry => isBackupOf(entry, log))).length;
 }
 
-export function redoOrder(source: IncarnationSource): (a: { thread: number; sequence: number; firstScn: number }, b: { thread: number; sequence: number; firstScn: number }) => number {
-  const resetScns = (source.getIncarnations?.() ?? []).map(incarnation => incarnation.resetScn);
-  const incarnationOf = (log: { firstScn: number }): number => resetScns.filter(scn => scn <= log.firstScn).length;
-  return (a, b) => a.thread - b.thread || incarnationOf(a) - incarnationOf(b) || a.sequence - b.sequence;
+interface OrderedRedo extends RedoOfIncarnation {
+  readonly thread: number;
+  readonly sequence: number;
 }
 
-export function archivedLogIdentity(log: { thread: number; sequence: number; firstScn: number }): string {
-  return `${log.thread}:${log.sequence}:${log.firstScn}`;
+export function redoOrder(source: IncarnationSource): (a: OrderedRedo, b: OrderedRedo) => number {
+  const lineage = new IncarnationLineage(source);
+  return (a, b) => a.thread - b.thread || lineage.keyOf(a) - lineage.keyOf(b) || a.sequence - b.sequence;
 }
 
-export function archivedLogOfSequence<T extends { thread: number; sequence: number; firstScn: number }>(
-  logs: ReadonlyArray<T>, thread: number, sequence: number, incarnationScn: number,
+export function archivedLogIdentity(log: { thread: number; sequence: number; firstScn: number; incarnation?: number }): string {
+  return `${log.thread}:${log.sequence}:${log.firstScn}:${log.incarnation ?? ''}`;
+}
+
+export function archivedLogOfSequence<T extends OrderedRedo>(
+  logs: ReadonlyArray<T>, thread: number, sequence: number, inIncarnation: IncarnationTest,
 ): T | undefined {
-  return logs.find(log => log.thread === thread && log.sequence === sequence && log.firstScn >= incarnationScn);
+  return logs.find(log => log.thread === thread && log.sequence === sequence && inIncarnation(log));
 }

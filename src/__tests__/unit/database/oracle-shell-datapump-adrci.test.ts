@@ -24,7 +24,7 @@ function boot(name: string): LinuxServer {
 describe('shell expdp/impdp/adrci use the real handlers (not stubs)', () => {
   it('expdp via the shell really exports and writes the dump on the VFS', () => {
     const srv = boot('shell-dp-1');
-    const out = sh(srv, 'expdp sys/oracle SCHEMAS=HR DUMPFILE=hr.dmp LOGFILE=hr.log');
+    const out = sh(srv, 'expdp system/oracle SCHEMAS=HR DUMPFILE=hr.dmp LOGFILE=hr.log');
     expect(out).toContain('exported "HR"');
     expect(out).toContain('successfully completed');
     expect(out).not.toMatch(/non-interactive batch mode not supported/);
@@ -34,11 +34,11 @@ describe('shell expdp/impdp/adrci use the real handlers (not stubs)', () => {
 
   it('expdp → drop → impdp round-trips real rows through the shell', () => {
     const srv = boot('shell-dp-2');
-    sh(srv, 'expdp sys/oracle TABLES=HR.EMPLOYEES DUMPFILE=emp.dmp');
+    sh(srv, 'expdp system/oracle TABLES=HR.EMPLOYEES DUMPFILE=emp.dmp');
     const sql = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
     sql.processLine('DROP TABLE hr.employees CASCADE CONSTRAINTS;');
     sql.dispose();
-    const imp = sh(srv, 'impdp sys/oracle TABLES=HR.EMPLOYEES DUMPFILE=emp.dmp');
+    const imp = sh(srv, 'impdp system/oracle TABLES=HR.EMPLOYEES DUMPFILE=emp.dmp');
     expect(imp).toMatch(/imported|successfully completed/i);
     const check = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
     const rows = check.processLine('SELECT COUNT(*) FROM hr.employees;').output.join('\n');

@@ -69,7 +69,9 @@ import {
 import { followArguments, snapshotCommand } from '@/network/devices/linux/journal/JournalFollow';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import { RdpDesktopShell } from '@/shell/adapters/RdpDesktopShell';
-import { validateSudoersContent } from '@/network/devices/linux/iam/PwGrCheck';
+import { sudoersTextSyntax } from '@/network/devices/linux/iam/VisudoCheck';
+import { parseVisudoArguments } from '@/network/devices/linux/commands/iam/Visudo';
+import { SUDOERS_PATH } from '@/network/devices/linux/iam/SudoPolicyEngine';
 import { validateCrontabContent } from '@/network/devices/linux/cron/CrontabParser';
 import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
 import { AnsiOutputFormatter, type IOutputFormatter } from '@/terminal/core/OutputFormatter';
@@ -95,6 +97,8 @@ import { parseNsupdateKeyOption } from '@/network/dns/update/NsupdateScript';
 import type { TsigKey } from '@/network/dns/tsig/Tsig';
 import { FtpSubShell } from '@/terminal/subshells/FtpSubShell';
 import { FtpClientSession } from '@/network/ftp/FtpClientSession';
+import { AdrciSubShell } from '@/terminal/subshells/AdrciSubShell';
+import { adrciBanner, adrciInterpreterOn } from '@/terminal/commands/adrci';
 import { NslookupSubShell } from '@/terminal/subshells/NslookupSubShell';
 import { BindNslookupInterpreter } from '@/network/devices/linux/commands/dns/BindNslookupInterpreter';
 import { readResolverIP } from '@/network/devices/linux/commands/dns/resolverIP';
@@ -153,7 +157,11 @@ import type { TcpConnector, TcpDialFailure } from '@/network/tcp/types';
 import { processSubShellLine, type ISubShell } from '@/terminal/subshells/ISubShell';
 import { CC } from '@/network/devices/linux/tty/Termios';
 import { echoedControl, echoesInput, interruptsOn } from '@/network/devices/linux/tty/TtyLineDiscipline';
-import { handleLsnrctl, handleTnsping, handleDbca, handleOrapwd, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
+import { dataPumpClientOn } from '@/terminal/commands/dataPump';
+import { ClientDialogSubShell, type PromptingClient } from '@/terminal/subshells/ClientDialogSubShell';
+import { sqlLoaderOn } from '@/terminal/commands/sqlLoader';
+import { Orapwd } from '@/database/oracle/passwordfile/Orapwd';
+import { handleLsnrctl, handleTnsping, handleDbca, handleAdrci } from '@/terminal/commands/OracleCommands';
 import type { FlowContext, InteractiveStep } from '@/terminal/core/types';
 
 import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardReport } from '@/network/protocols/ssh/ForwardOpening';
@@ -174,6 +182,13 @@ const LINUX_THEME: TerminalTheme = {
 };
 
 // ─── Session ──────────────────────────────────────────────────────
+
+const VISUDO_CHOICES = [
+  'Options are:', '  (e)dit sudoers file again', '  e(x)it without saving changes to sudoers file',
+  '  (Q)uit and save changes to sudoers file (DANGER!)', '',
+];
+
+const PAGERS: ReadonlySet<string> = new Set(['less', 'more']);
 
 export class LinuxTerminalSession extends TerminalSession {
   currentPath: string;
@@ -558,9 +573,7 @@ export class LinuxTerminalSession extends TerminalSession {
         this.setPasswordBuf('');
         this.setInputBuf('');
         this.inputMode = { type: 'normal' };
-        if (directive.kind === 'password' && directive.promptText) {
-          this.addLine(directive.promptText);
-        }
+        if (directive.promptText) this.addLine(directive.kind === 'password' ? directive.promptText : `${directive.promptText}${value}`);
         void this.feedRootBashInput(value);
         return true;
       }
@@ -588,9 +601,7 @@ export class LinuxTerminalSession extends TerminalSession {
         this.setPasswordBuf('');
         this.setInputBuf('');
         this.inputMode = { type: 'normal' };
-        if (directive.kind === 'password' && directive.promptText) {
-          this.addLine(directive.promptText);
-        }
+        if (directive.promptText) this.addLine(directive.kind === 'password' ? directive.promptText : `${directive.promptText}${value}`);
         void this.feedSubShellInput(value);
         return true;
       }
@@ -972,28 +983,25 @@ export class LinuxTerminalSession extends TerminalSession {
         this.notify();
         return;
       }
-      if (parts[0] === 'orapwd') {
-        handleOrapwd(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+      const passwordFiles = parts[0] === 'orapwd' ? this.device.oracleClientFiles?.(this.shell ?? undefined) : undefined;
+      if (passwordFiles) {
+        this.converseWith(new Orapwd(words.slice(1), passwordFiles));
         this.notify();
         return;
       }
       if (parts[0] === 'adrci') {
-        handleAdrci(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+        if (parts.length === 1) this.enterAdrci();
+        else handleAdrci(this.device, words.slice(1), (text, type) => this.addLine(text, type));
         this.notify();
         return;
       }
-      if (parts[0] === 'expdp') {
-        handleExpdp(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+      if (parts[0] === 'expdp' || parts[0] === 'impdp') {
+        this.converseWith(dataPumpClientOn(parts[0], this.device, words.slice(1)));
         this.notify();
         return;
       }
       if (parts[0] === 'sqlldr') {
-        handleSqlldr(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
-        this.notify();
-        return;
-      }
-      if (parts[0] === 'impdp') {
-        handleImpdp(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+        this.converseWith(sqlLoaderOn(this.device, words.slice(1), this.shell ?? undefined));
         this.notify();
         return;
       }
@@ -1196,7 +1204,7 @@ export class LinuxTerminalSession extends TerminalSession {
     const dev = this.device;
     const shell = this.shell;
     if (!(dev instanceof LinuxMachine) || shell === null) return false;
-    if (matchFullScreenProgram(commandLine) !== 'less') return false;
+    if (!PAGERS.has(matchFullScreenProgram(commandLine) ?? '')) return false;
     const opened = await openFullScreenProgram(commandLine, {
       fs: new LinuxEditorFsContext(dev, shell),
       owner: shell.user,
@@ -1443,14 +1451,8 @@ export class LinuxTerminalSession extends TerminalSession {
   private _pendingVisudoPrompt: { targetPath: string; tmpPath: string } | null = null;
 
   /** Print real visudo's "What now?" recovery menu after a rejected save. */
-  private printVisudoWhatNow(errorLines: readonly string[]): void {
-    for (const line of errorLines) this.addLine(line);
-    this.addLine('What now?');
-    this.addLine('Options are:');
-    this.addLine("  (e)dit sudoers file again");
-    this.addLine('  e(x)it without saving changes to sudoers file');
-    this.addLine('  (Q)uit and save changes to sudoers file (DANGER!)');
-    this.addLine('');
+  private printVisudoWhatNow(lines: readonly string[]): void {
+    for (const line of lines) this.addLine(line);
     this.addLine('What now? ');
   }
 
@@ -1475,7 +1477,6 @@ export class LinuxTerminalSession extends TerminalSession {
     }
     if (answer === 'x') {
       this._pendingVisudoPrompt = null;
-      this.addLine(`visudo: ${pending.targetPath} unchanged`);
       this.notify();
       return true;
     }
@@ -1484,13 +1485,13 @@ export class LinuxTerminalSession extends TerminalSession {
       if (dev instanceof LinuxMachine && this.shell) {
         const content = dev.readFileForEditorInSession(pending.tmpPath, this.shell) ?? '';
         dev.writeFileFromEditorInSession(pending.targetPath, content, this.shell);
+        dev.setSudoersFilePermissions(pending.targetPath);
       }
-      this.addLine(`visudo: ${pending.targetPath}: saved with a known syntax error (DANGER!)`);
       this.notify();
       return true;
     }
     // Any other input: invalid choice — real visudo re-prompts.
-    this.printVisudoWhatNow([]);
+    this.printVisudoWhatNow(VISUDO_CHOICES);
     this.notify();
     return true;
   }
@@ -1510,7 +1511,9 @@ export class LinuxTerminalSession extends TerminalSession {
     const isSudo = trimmedCmd.startsWith('sudo ');
     let toks = trimmedCmd.split(/\s+/);
     if (isSudo) toks = toks.slice(1);
-    if (toks[0] !== 'visudo' || toks.includes('-c')) return false;
+    if (toks[0] !== 'visudo') return false;
+    const parsed = parseVisudoArguments(toks.slice(1));
+    if (parsed.ok === false || ['c', 'h', 'V', 'x'].some((flag) => parsed.invocation.flags.has(flag))) return false;
 
     // Session-scoped, not device-global: after `sudo su -` in THIS
     // terminal, `this.shell.user` is 'root' even though the device's
@@ -1523,12 +1526,10 @@ export class LinuxTerminalSession extends TerminalSession {
       return true;
     }
 
-    const fIdx = toks.indexOf('-f');
-    const targetArg = fIdx !== -1 && toks[fIdx + 1] ? toks[fIdx + 1] : '/etc/sudoers';
-    const targetPath = dev.resolveAbsolutePathInSession(targetArg, this.shell);
+    const targetPath = dev.resolveAbsolutePathInSession(parsed.invocation.file ?? SUDOERS_PATH, this.shell);
     const existing = dev.readFileForEditorInSession(targetPath, this.shell) ?? '';
 
-    const tmpPath = `/tmp/visudo.${Math.floor(Math.random() * 1e6)}`;
+    const tmpPath = `${targetPath}.tmp`;
     dev.writeFileFromEditorInSession(tmpPath, existing, this.shell);
     this._pendingVisudoEdit = { targetPath, tmpPath };
 
@@ -1544,17 +1545,17 @@ export class LinuxTerminalSession extends TerminalSession {
     this.inputMode = { type: 'normal' };
     const dev = this.device;
     if (!saved || !(dev instanceof LinuxMachine) || !this.shell) {
-      this.addLine('visudo: no changes made');
+      if (pending !== null) this.addLine(`visudo: ${pending.tmpPath} unchanged`);
       this.notify();
       return;
     }
     const content = dev.readFileForEditorInSession(pending!.tmpPath, this.shell) ?? '';
-    const result = validateSudoersContent(content, pending!.targetPath);
-    if (result.exitCode !== 0) {
+    const syntax = sudoersTextSyntax(pending!.targetPath, content);
+    if (!syntax.ok) {
       // Real visudo never silently discards a rejected save — it asks
       // what to do next (re-edit / discard / force-save anyway).
       this._pendingVisudoPrompt = pending!;
-      this.printVisudoWhatNow(result.lines);
+      this.printVisudoWhatNow(syntax.stderr);
     } else {
       dev.writeFileFromEditorInSession(pending!.targetPath, content, this.shell);
       // Real visudo always leaves sudoers-family files root-owned 0440,
@@ -1773,6 +1774,10 @@ export class LinuxTerminalSession extends TerminalSession {
     currentUser: string,
     currentUid: number,
   ): InteractiveStep[] | null {
+    if (this.device instanceof LinuxMachine && this.shell) {
+      const plan = this.device.interactionPlanInSession(command, this.shell);
+      return plan === null ? null : toInteractiveSteps(plan);
+    }
     const device = this.device as unknown as {
       interactionPlanFor?: (
         line: string,
@@ -2198,6 +2203,25 @@ export class LinuxTerminalSession extends TerminalSession {
     this.activeSubShell = shell;
     this._inputBuf = '';
     this.notify();
+  }
+
+  private converseWith(client: PromptingClient): void {
+    const reply = client.start();
+    for (const line of reply.lines) this.addLine(line);
+    if (reply.prompt === null) {
+      if (this.shell) this.shell.lastExitCode = reply.exitCode;
+      return;
+    }
+    this.activeSubShell = new ClientDialogSubShell(client, reply.prompt);
+    this.subShellPendingInput = reply.prompt;
+    this._inputBuf = '';
+  }
+
+  private enterAdrci(): void {
+    const shell = new AdrciSubShell(adrciInterpreterOn(this.device));
+    for (const line of adrciBanner(this.device)) this.addLine(line);
+    this.activeSubShell = shell;
+    this._inputBuf = '';
   }
 
   // ── ssh entry point ─────────────────────────────────────────────

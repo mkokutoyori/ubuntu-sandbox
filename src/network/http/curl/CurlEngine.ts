@@ -10,6 +10,12 @@ export interface CurlRun {
   readonly output: string;
   readonly exitCode: number;
   readonly stderr: string;
+  readonly chunks?: readonly CurlChunk[];
+}
+
+export interface CurlChunk {
+  readonly fd: 1 | 2;
+  readonly text: string;
 }
 
 export const CURL_FLAGS: readonly string[] = [
@@ -54,6 +60,7 @@ function transientLabel(outcome: CurlOutcome): string {
 }
 
 function headerBlock(outcome: CurlResponseHead): string {
+  if (outcome.httpVersion === '') return outcome.headers.map((h) => `${h.name}: ${h.value}\n`).join('');
   const status = outcome.httpVersion === '2'
     ? `HTTP/2 ${outcome.statusCode} `
     : `HTTP/${outcome.httpVersion} ${outcome.statusCode} ${outcome.reasonPhrase}`.trimEnd();
@@ -158,6 +165,26 @@ function bareMessage(message: string): string {
   return message.replace(/^curl: \(\d+\) /, '');
 }
 
+function chunksOfStreams(run: CurlRun): readonly CurlChunk[] {
+  return [
+    ...(run.output === '' ? [] : [{ fd: 1 as const, text: run.output }]),
+    ...(run.stderr === '' ? [] : [{ fd: 2 as const, text: `${run.stderr}\n` }]),
+  ];
+}
+
+function orderedChunks(trace: readonly string[], stdout: string, stderrLines: readonly string[]): readonly CurlChunk[] | undefined {
+  if (trace.length === 0 || stdout === '') return undefined;
+  const closing = trace[trace.length - 1].startsWith('* Connection #') ? 1 : 0;
+  const announced = stderrLines.indexOf(trace[0]) + trace.length - closing;
+  const text = (lines: readonly string[]): string => lines.map(line => `${line}\n`).join('');
+  const chunks: readonly CurlChunk[] = [
+    { fd: 2, text: text(stderrLines.slice(0, announced)) },
+    { fd: 1, text: stdout },
+    { fd: 2, text: text(stderrLines.slice(announced)) },
+  ];
+  return chunks.filter(chunk => chunk.text !== '');
+}
+
 async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum: number): Promise<CurlRun> {
   const stderrLines: string[] = [];
   const stdoutParts: string[] = [];
@@ -200,7 +227,12 @@ async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum:
   // les mêle au corps.
   const heads = [...outcome.stats?.previousHeads ?? [], ...(outcome.ok === true ? [outcome] : [])].map((head) => `${headerBlock(head)}\n`).join('');
   if (opts.dumpHeader === '-') stdoutParts.push(heads);
-  else if (opts.dumpHeader && heads !== '') host.writeFile(opts.dumpHeader, heads);
+  else if (opts.dumpHeader && heads !== '' && !host.writeFile(opts.dumpHeader, heads) && outcome.ok === true) {
+    outcome = {
+      ok: false, code: 23, message: 'curl: (23) Failed writing received data to disk/application', url: outcome.url,
+      remoteIp: outcome.remoteIp, method: outcome.method, numRedirects: outcome.numRedirects, trace: outcome.trace, stats: outcome.stats,
+    };
+  }
 
   let exitCode = 0;
   let errorMsg = '';
@@ -232,13 +264,16 @@ async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum:
     }
 
     if (exitCode === 0) {
-      const payload = (opts.head || opts.include ? heads : '') +
+      const shownHeads = opts.head && outcome.url.scheme === 'file' ? heads.replace(/\n$/, '') : heads;
+      const payload = (opts.head || opts.include ? shownHeads : '') +
         (opts.head ? '' : outcome.body);
       if (target && target !== '-') {
         if (host.writeFile(target, fileTextOfWireString(payload))) {
           stdoutParts.push('');
         } else {
-          pushError(`curl: (23) Failure writing output to destination, passed ${payload.length} bytes`);
+          const refusal = host.writeRefusal?.(target) ?? null;
+          if (!opts.silent && refusal !== null) stderrLines.push(`Warning: Failed to open the file ${target}: ${refusal}`);
+          pushError('curl: (23) Failure writing output to destination');
           exitCode = 23;
           errorMsg = 'Failure writing output to destination';
         }
@@ -254,7 +289,9 @@ async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum:
     flushWriteOut(host, applyWriteOut(opts.writeOut, facts), stdoutParts, stderrLines);
   }
 
-  return { output: stdoutParts.join(''), exitCode, stderr: stderrLines.join('\n') };
+  const output = stdoutParts.join('');
+  const chunks = opts.verbose ? orderedChunks(outcome.trace, output, stderrLines) : undefined;
+  return { output, exitCode, stderr: stderrLines.join('\n'), chunks };
 }
 
 /**
@@ -269,7 +306,7 @@ function versionBanner(): string {
   return [
     `${CURL_USER_AGENT.replace('/', ' ')} (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3`,
     'Release-Date: 2023-12-06',
-    'Protocols: ftp http https',
+    'Protocols: file ftp http https',
     // Ce que ce curl SAIT faire, et rien d'autre. Recopier la ligne du
     // vrai (`HTTPS-proxy TLS-SRP UnixSockets…`) annoncerait des
     // capacités que la commande refuse deux lignes plus bas — le décor
@@ -286,14 +323,19 @@ export async function runCurl(host: CurlHost, args: readonly string[]): Promise<
   if (opts.version) return { output: `${versionBanner()}\n`, exitCode: 0, stderr: '' };
   const stdout: string[] = [];
   const stderr: string[] = [];
+  const chunks: CurlChunk[] = [];
   let exitCode = 0;
 
   for (const [urlNum, raw] of opts.urls.entries()) {
     const run = await runOneUrl(host, opts, raw, urlNum);
     if (run.output) stdout.push(run.output);
     if (run.stderr) stderr.push(run.stderr);
+    chunks.push(...run.chunks ?? chunksOfStreams(run));
     if (run.exitCode !== 0) exitCode = run.exitCode;
   }
 
-  return { output: stdout.join(''), exitCode, stderr: stderr.join('\n') };
+  return {
+    output: stdout.join(''), exitCode, stderr: stderr.join('\n'),
+    ...(opts.verbose ? { chunks } : {}),
+  };
 }

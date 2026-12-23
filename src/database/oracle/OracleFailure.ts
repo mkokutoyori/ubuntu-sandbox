@@ -11,6 +11,15 @@ export function datafileFailure(template: string, file: { readonly fileNo: numbe
   return new OracleError(oracleErrorCode(message), `${message.replace(/^ORA-\d+: /, '')}\n${oracleError(ORACLE_ERRORS.ORA_01110, String(file.fileNo), file.path)}`);
 }
 
+export function corruptBlockLines(file: { readonly fileNo: number; readonly path: string }, block: number): string[] {
+  return [oracleError(ORACLE_ERRORS.ORA_01578, String(file.fileNo), String(block)), oracleError(ORACLE_ERRORS.ORA_01110, String(file.fileNo), file.path)];
+}
+
+export function corruptBlockFailure(file: { readonly fileNo: number; readonly path: string }, block: number): OracleError {
+  const message = corruptBlockLines(file, block).join('\n');
+  return new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
+}
+
 export function lostDatafileLines(file: { readonly fileNo: number; readonly path: string }): string[] {
   return [
     oracleError(ORACLE_ERRORS.ORA_01116, String(file.fileNo)), oracleError(ORACLE_ERRORS.ORA_01110, String(file.fileNo), file.path),

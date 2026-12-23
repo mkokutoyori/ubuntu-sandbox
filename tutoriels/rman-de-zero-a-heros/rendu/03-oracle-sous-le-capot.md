@@ -178,7 +178,7 @@ Il reste deux fichiers annexes, que l'on trouve dans le dossier `dbs` de l'Oracl
 
 ```console
 oracle@srv-ora:~$ ls $ORACLE_HOME/dbs
-initORCL.ora  orapwORCL  spfileORCL.ora
+orapwORCL  spfileORCL.ora
 ```
 
 - `spfileORCL.ora` est le **fichier de paramètres serveur** (*server parameter file*, ou *spfile*). C'est le tout premier fichier qu'Oracle lit au démarrage : il contient la taille de la mémoire, l'emplacement des fichiers de contrôle, le nom de la base… L'instance peut vous dire lequel elle a utilisé :
@@ -194,7 +194,8 @@ spfile                               string      /u01/app/oracle/product/19c/db
 
   (La valeur est trop longue pour la colonne `VALUE`, qui ne fait que 30 caractères : SQL*Plus la coupe et continue sur la ligne suivante.)
 
-- `initORCL.ora` est l'ancêtre du spfile : un fichier de paramètres au format texte, que l'on peut lire et modifier avec n'importe quel éditeur. Oracle ne s'en sert que s'il ne trouve pas de spfile ;
+  Le spfile a un ancêtre, le **pfile** (`initORCL.ora`) : un fichier de paramètres au format texte, que l'on peut lire et modifier avec n'importe quel éditeur. Oracle ne s'en sert que s'il ne trouve pas de spfile, et l'installation n'en laisse pas dans ce dossier : voilà pourquoi vous ne le voyez pas ;
+
 - `orapwORCL` est le **fichier de mots de passe**. Il permet aux administrateurs de se connecter avec le privilège SYSDBA *à distance*, à travers le réseau, là où l'authentification par le système d'exploitation ne fonctionne plus.
 
 #### Ce que RMAN sauvegarde

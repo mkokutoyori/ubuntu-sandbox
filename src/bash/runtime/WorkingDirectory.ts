@@ -32,7 +32,7 @@ interface Refusal { readonly reason: string }
 function refusalAt(path: string, io: BuiltinIO | undefined): string | null {
   if (io?.stat === undefined) return null;
   const entry = io.stat(path);
-  if (!entry) return strerror('ENOENT');
+  if (!entry) return io.absenceOf?.(path) ?? strerror('ENOENT');
   if (entry.type !== 'directory') return strerror('ENOTDIR');
   return entry.searchable === false ? strerror('EACCES') : null;
 }

@@ -2,7 +2,7 @@ import { formatPrintf } from '@/bash/runtime/Printf';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { posixToJsSource } from '../regex/PosixRegex';
 import { PosixRegexError } from '../regex/PosixEre';
-import { InputQueue, Streams, docsResult, quoteLocale, quotef, readFailureText, usageFailure, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
+import { InputQueue, Streams, docsResult, quoteLocale, quotef, readFailureText, usageFailure, writeFailureLine, writeOutput, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'digits', letter: 'n', takesArgument: true },
@@ -222,8 +222,9 @@ export function runCsplit(args: readonly string[], io: CoreutilsIO): CoreutilsRu
   const createOutput = (): void => {
     outputName = nameOf(filesCreated);
     outputText = '';
-    if (io.write === undefined || !io.write(outputName, '')) {
-      errorLine(`csplit: ${quotef(outputName)}: No such file or directory`);
+    const failure = writeOutput(io, outputName, '');
+    if (failure !== null) {
+      errorLine(writeFailureLine('csplit', outputName, failure));
       cleanupFatal();
     }
     createdNames.push(outputName);

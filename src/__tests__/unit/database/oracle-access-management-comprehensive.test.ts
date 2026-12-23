@@ -20,7 +20,8 @@
  * single-source-of-truth specification of expected behaviour.
  */
 
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
+import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { resetCounters } from '@/network/core/types';
@@ -93,14 +94,20 @@ function drive(sh: ReturnType<typeof makeSysShell>, cases: Case[]): void {
 // ── Shared fixture ────────────────────────────────────────────────
 
 let sys: ReturnType<typeof makeSysShell>;
+let sysMachine: LinuxServer;
 
 beforeAll(() => {
   resetCounters();
   resetDeviceCounters();
   resetAllOracleInstances();
   Logger.reset();
-  sys = makeSysShell('lifecycle');
+  sysMachine = new LinuxServer('linux-server', 'lifecycle', 100, 100);
+  sys = SqlPlusSubShell.create(sysMachine, ['/', 'as', 'sysdba']).subShell;
   for (const option of ['SESSION', 'USER', 'ROLE', 'PROFILE', 'TABLE', 'SYSTEM GRANT']) run(sys, `AUDIT ${option};`);
+});
+
+beforeEach(() => {
+  EquipmentRegistry.getInstance().register(sysMachine);
 });
 
 afterAll(() => {

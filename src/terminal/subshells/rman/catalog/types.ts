@@ -43,6 +43,7 @@ export interface ArchivedLogEntry {
   readonly lowTime:  number;
   readonly nextScn:  number;
   readonly nextTime: number;
+  readonly incarnation?: number;
 }
 
 export interface BackupSet {

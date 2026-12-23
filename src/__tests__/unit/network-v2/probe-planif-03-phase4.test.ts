@@ -337,27 +337,33 @@ describe('Scénario 7 — anacron (L9)', () => {
 
   it('`-d -n` exécute les tâches dues, puis plus rien le même jour', async () => {
     const pc = new LinuxPC('linux-pc', 'pc1', 0, 0); pc.powerOn();
-    const un = await pc.executeCommand('anacron -d -n');
+    const un = await pc.executeCommand('sudo anacron -d -n');
     expect(un).toContain('Anacron 2.3 started on');
     expect(un).toContain("Will run job `cron.daily'");
     expect(un).toContain('Normal exit (3 jobs run)');
 
     // L'horodatage retient le passage : c'est toute la différence avec
     // cron, qui ne rattrape jamais rien.
-    const deux = await pc.executeCommand('anacron -d -n');
+    const deux = await pc.executeCommand('sudo anacron -d -n');
     expect(deux).toContain('Normal exit (0 jobs run)');
   });
 
   it('`-f` force malgré l\'horodatage', async () => {
     const pc = new LinuxPC('linux-pc', 'pc1', 0, 0); pc.powerOn();
-    await pc.executeCommand('anacron -u');
-    expect(await pc.executeCommand('anacron -d -n -f')).toContain("Will run job `cron.daily'");
+    await pc.executeCommand('sudo anacron -u');
+    expect(await pc.executeCommand('sudo anacron -d -n -f')).toContain("Will run job `cron.daily'");
   });
 
   it('`-u` pose les horodatages sans rien exécuter', async () => {
     const pc = new LinuxPC('linux-pc', 'pc1', 0, 0); pc.powerOn();
-    expect(await pc.executeCommand('anacron -u')).toBe('');
-    expect(await pc.executeCommand('anacron -d -n')).toContain('Normal exit (0 jobs run)');
+    expect(await pc.executeCommand('sudo anacron -u')).toBe('');
+    expect(await pc.executeCommand('sudo anacron -d -n')).toContain('Normal exit (0 jobs run)');
+  });
+
+  it('sans les droits de root, l\'horodatage ne s\'ouvre pas (lock.c)', async () => {
+    const pc = new LinuxPC('linux-pc', 'pc1', 0, 0); pc.powerOn();
+    expect(await pc.executeCommand('anacron -d -n; echo $?')).toMatch(
+      /^Anacron 2\.3 started on \S+\nanacron: Can't open timestamp file for job cron\.daily: Permission denied\nanacron: Aborted\n1$/);
   });
 });
 

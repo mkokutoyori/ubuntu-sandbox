@@ -711,6 +711,7 @@ export const POSITIONAL_PARAMETERS: Readonly<Record<string, readonly string[]>> 
   'get-history': ['Id', 'Count'],
   'get-item': ['Path'],
   'get-itemproperty': ['Path', 'Name'],
+  'get-itempropertyvalue': ['Path', 'Name'],
   'get-member': ['Name'],
   'get-module': ['Name'],
   'get-netadapter': ['Name'],

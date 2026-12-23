@@ -99,9 +99,9 @@ export function runRm(ctx: ShellContext, args: readonly string[], stdin: string 
   const removed = new Set<string>();
   const gone = (absPath: string): boolean => [...removed].some((path) => absPath === path || absPath.startsWith(`${path}/`));
   const inodeAt = (absPath: string): INode | null => (gone(absPath) ? null : ctx.vfs.resolveInode(absPath, false));
-  const unlink = (absPath: string, directory: boolean): void => {
-    if (terminal.dryRun === true) { removed.add(absPath); return; }
-    if (directory) ctx.vfs.rmdir(absPath); else ctx.vfs.deleteFile(absPath);
+  const unlink = (absPath: string, directory: boolean): boolean => {
+    if (terminal.dryRun === true) { removed.add(absPath); return true; }
+    return directory ? ctx.vfs.rmdir(absPath) : ctx.vfs.deleteFile(absPath);
   };
   const childrenOf = (absPath: string): string[] => (ctx.vfs.listDirectory(absPath) ?? [])
     .map((entry) => entry.name)
@@ -133,7 +133,7 @@ export function runRm(ctx: ShellContext, args: readonly string[], stdin: string 
   const excise = (shown: string, absPath: string, directory: boolean): boolean => {
     const reason = denied(absPath);
     if (reason !== null) { fail(shown, reason); return false; }
-    unlink(absPath, directory);
+    if (!unlink(absPath, directory)) { fail(shown, directory && ctx.vfs.listDirectory(absPath) === null ? 'Permission denied' : 'Operation not permitted'); return false; }
     if (verbose) streams.stdout(directory ? `removed directory ${quoteShell(shown)}\n` : `removed ${quoteShell(shown)}\n`);
     return true;
   };
@@ -176,7 +176,8 @@ export function runRm(ctx: ShellContext, args: readonly string[], stdin: string 
     }
     const inode = inodeAt(absPath);
     if (inode === null) {
-      if (!ignoreMissing) fail(operand, 'No such file or directory');
+      const absence = gone(absPath) ? 'No such file or directory' : ctx.vfs.absenceOf(absPath);
+      if (!ignoreMissing || absence === 'Permission denied') fail(operand, absence);
       continue;
     }
     removeEntry(operand, absPath, inode);

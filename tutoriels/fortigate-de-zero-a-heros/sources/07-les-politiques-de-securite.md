@@ -86,11 +86,17 @@ Le piège classique : ajouter une règle de refus à la fin de la liste en pensa
 
 Que se passe-t-il quand *aucune* politique ne correspond ? Le paquet est refusé, par une règle invisible, tout en bas, qu'on appelle parfois la **politique 0** : le **refus implicite**. Vous l'avez vue à l'œuvre : c'est elle qui bloquait notre ping vers Internet avant la politique 1.
 
-Cette règle invisible ne journalise rien par défaut : un refus implicite passe inaperçu. Si vous voulez le voir dans les journaux, on peut l'activer (nous le ferons dans le chapitre sur les journaux, en partie 6). Dans l'immédiat, retenons : **on n'écrit pas de règle « tout refuser » à la fin, elle existe déjà**.
+Cette règle invisible ne journalise rien par défaut : un refus implicite passe inaperçu. Si vous voulez le voir dans les journaux, on peut l'activer (nous le ferons dans le chapitre sur les journaux, en partie 8). Dans l'immédiat, retenons : **on n'écrit pas de règle « tout refuser » à la fin, elle existe déjà**.
 
 ### Accepter ou refuser ?
 
-Deux actions principales : `accept` et `deny`. Il en existe une troisième, `ipsec`, pour d'anciens types de VPN (en partie 4, nos tunnels seront de simples interfaces, et `accept` suffira) : ces deux-là font 99 % du travail. Un refus explicite (`deny`) sert à *interdire une exception* à une règle plus large, ou à *journaliser* un refus précis.
+Deux actions font tout le travail : `accept` et `deny`. Il en existe une troisième, `ipsec`, réservée à d'anciens types de VPN ; en partie 4, nos tunnels seront de simples interfaces, et `accept` suffira. Un refus explicite (`deny`) sert à *interdire une exception* à une règle plus large, ou à *journaliser* un refus précis.
+
+### Exercices
+
+1. La comptabilité doit joindre le site des impôts (`198.51.100.10` dans notre laboratoire) en HTTP, et toujours rien d'autre sur Internet. Écrivez la politique et placez-la au bon endroit.
+2. Une politique existe, elle est juste, mais son compteur reste à zéro depuis un an. Citez deux explications, et ce que vous faites dans chaque cas.
+3. Vous supprimez la politique qui autorisait un poste à sortir. Le téléchargement qu'il avait commencé continue. Est-ce un défaut du pare-feu ?
 
 ::: summary
 - Une **politique** est composée de six critères (interface source et destination, adresse source et destination, service, planning) et d'une action. Tous doivent correspondre.

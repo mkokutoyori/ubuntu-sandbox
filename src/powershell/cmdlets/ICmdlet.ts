@@ -53,6 +53,7 @@ export interface ICmdlet {
    * pipeline out before the body ever saw it.
    */
   readonly nativeProgram?: true;
+  readonly outsideSearchPath?: true;
   readonly pipelineByPropertyName?: true;
   readonly pipelineByValue?: string;
 

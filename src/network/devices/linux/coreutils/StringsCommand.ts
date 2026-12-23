@@ -1,7 +1,7 @@
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { COREUTILS_DOCS } from './CoreutilsDocs';
-import { InputQueue, Streams, docsResult, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
+import { InputQueue, Streams, docsResult, readFailureText, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'all', letter: 'a', takesArgument: false },
@@ -100,7 +100,7 @@ export function runStrings(args: readonly string[], io: CoreutilsIO): CoreutilsR
   for (const name of operands.length === 0 ? ['-'] : operands) {
     const read = queue.read(name);
     if (read.kind !== 'ok') {
-      streams.diagnostic(`strings: '${name}': No such file`);
+      streams.diagnostic(read.kind === 'missing' ? `strings: '${name}': No such file` : `strings: ${name}: ${readFailureText(read)}`);
       streams.exitCode = 1;
       continue;
     }

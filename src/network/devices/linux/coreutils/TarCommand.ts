@@ -315,7 +315,7 @@ function walk(ctx: ArchiveCtx, o: TarOptions, baseDir: string, operand: Operand,
     }
     const unreadable = inode.type === 'directory' && !operand.recursion ? null : access.read(nodePath);
     if (unreadable !== null) {
-      lines.push(`tar: ${name}: Cannot open: ${unreadable}`);
+      lines.push(`tar: ${nodePath === abs ? operand.name : `${operand.name.replace(/\/$/, '')}${nodePath.slice(abs.length)}`}: Cannot open: ${unreadable}`);
       failures.count++;
       return;
     }
@@ -331,7 +331,7 @@ function walk(ctx: ArchiveCtx, o: TarOptions, baseDir: string, operand: Operand,
       }
       return;
     }
-    members.push({ ...base, path: shown, type: 'file', content: ctx.fs.readFile(nodePath) ?? inode.content });
+    members.push({ ...base, path: shown, type: 'file', content: ctx.fs.readFile(nodePath) ?? '' });
     if (o.verbose > 0) lines.push(shown);
   };
   visit(abs, stored, node, true);
@@ -507,7 +507,7 @@ function compare(ctx: ArchiveCtx, o: TarOptions, members: ArchiveMember[], baseD
     if (member.type === 'file') {
       if (node.type !== 'file') problems.push('File type differs');
       else {
-        const content = ctx.fs.readFile(target) ?? node.content ?? '';
+        const content = ctx.fs.readFile(target) ?? '';
         if (content.length !== (member.content ?? '').length) problems.push('Size differs');
       }
     }
@@ -516,7 +516,7 @@ function compare(ctx: ArchiveCtx, o: TarOptions, members: ArchiveMember[], baseD
     if (node.gid !== member.gid) problems.push('Gid differs');
     if (member.type === 'file' && node.type === 'file') {
       if (Math.floor(node.mtime / 1000) !== Math.floor(member.mtime / 1000)) problems.push('Mod time differs');
-      const content = ctx.fs.readFile(target) ?? node.content ?? '';
+      const content = ctx.fs.readFile(target) ?? '';
       if (!problems.includes('Size differs') && content !== (member.content ?? '')) problems.push('Contents differ');
     }
     for (const problem of problems) out.push(`${name}: ${problem}`);

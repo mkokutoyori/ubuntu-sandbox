@@ -1,3 +1,5 @@
+import type { UsmSecurityLevel } from '../v3/SnmpV3Message';
+import { parseCreateUser, PASSPHRASE_TOO_SHORT, securityLevelOf, type UsmUserDirective } from '../v3/UsmOptions';
 import { IPAddress, SubnetMask } from '../../core/types';
 import { oidCompare } from '../types';
 import type { MibViewEntry } from '../mibView';
@@ -21,6 +23,13 @@ export interface AuthCommunityRule {
   readonly community: string;
   readonly version: 'v1' | 'v2c' | 'any';
   readonly source: SourceMatcher;
+  readonly view: ViewReference;
+}
+
+export interface AuthUserRule {
+  readonly types: ReadonlySet<AuthType>;
+  readonly user: string;
+  readonly minimumLevel: UsmSecurityLevel;
   readonly view: ViewReference;
 }
 
@@ -51,6 +60,8 @@ export interface LogDestination {
 
 export interface TrapdConfig {
   authRules: AuthCommunityRule[];
+  authUserRules: AuthUserRule[];
+  users: UsmUserDirective[];
   views: Map<string, MibViewEntry[]>;
   authorizationDisabled: boolean;
   handlesSpecific: TrapHandle[];
@@ -65,6 +76,16 @@ export interface TrapdConfig {
   logDestinations: LogDestination[];
   appendLogFiles: boolean;
   addForwarderInfo: boolean;
+}
+
+export function configWords(text: string): string[] {
+  const words: string[] = [];
+  for (let rest: string | null = text; rest !== null && rest.trim() !== '';) {
+    const next = nextWord(rest);
+    words.push(next.word);
+    rest = next.rest;
+  }
+  return words;
 }
 
 export interface TrapdConfigHost {
@@ -95,7 +116,7 @@ const PRIORITY_LETTERS: Readonly<Record<string, number>> = {
 
 export function emptyTrapdConfig(): TrapdConfig {
   return {
-    authRules: [], views: new Map(), authorizationDisabled: false, handlesSpecific: [], handlesDefault: [],
+    authRules: [], authUserRules: [], users: [], views: new Map(), authorizationDisabled: false, handlesSpecific: [], handlesDefault: [],
     formats: { printV1: null, printV2: null, syslogV1: null, syslogV2: null, executeV1: null, executeV2: null },
     syslogDisabled: false, ignoreAuthFailure: false, output: defaultOutputOptions(),
     listenAddresses: [], pidFile: null, doNotFork: false, logDestinations: [], appendLogFiles: false, addForwarderInfo: false,
@@ -210,19 +231,53 @@ export function parseSource(text: string, host: TrapdConfigHost): { source: Sour
   return { source: { network, mask } };
 }
 
+function parseAuthTypes(text: string, report: (message: string) => void): ReadonlySet<AuthType> {
+  const types = new Set<AuthType>();
+  for (const name of text.split(/[,|:]/)) {
+    if (name === '') continue;
+    const known = AUTH_TYPE_NAMES.find((type) => type === name);
+    if (known === undefined) report('Illegal view name');
+    else types.add(known);
+  }
+  return types;
+}
+
+function parseViewReference(text: string, host: TrapdConfigHost, report: (message: string) => void): ViewReference | null {
+  const viewWord = nextWord(text);
+  if (viewWord.word === '-V') return viewWord.rest === null ? { kind: 'subtree', oid: '1' } : { kind: 'named', name: nextWord(viewWord.rest).word };
+  const parsed = parseObjectIdentifier(viewWord.word.replace(/^\./, ''), host.mibSearchPath());
+  if (parsed.kind !== 'unknown') return { kind: 'subtree', oid: parsed.oid };
+  report('bad SUBTREE object id');
+  return null;
+}
+
+function parseAuthUser(line: string, host: TrapdConfigHost, report: (message: string) => void): AuthUserRule | null {
+  const typesWord = nextWord(line);
+  if (typesWord.rest === null) {
+    report('Illegal configuration line: missing fields');
+    return null;
+  }
+  const types = parseAuthTypes(typesWord.word, report);
+  let cursor = nextWord(typesWord.rest);
+  if (cursor.word === '-s') cursor = nextWord(nextWord(cursor.rest ?? '').rest ?? '');
+  const user = cursor.word;
+  const levelWord = cursor.rest === null ? null : nextWord(cursor.rest);
+  const minimumLevel = levelWord === null ? 'auth-no-priv' : securityLevelOf(levelWord.word);
+  if (user === '' || minimumLevel === null) {
+    report('illegal line');
+    return null;
+  }
+  const view = levelWord === null || levelWord.rest === null ? { kind: 'subtree' as const, oid: '1' } : parseViewReference(levelWord.rest, host, report);
+  return view === null ? null : { types, user, minimumLevel, view };
+}
+
 function parseAuthCommunity(line: string, host: TrapdConfigHost, report: (message: string) => void): AuthCommunityRule | null {
   const typesWord = nextWord(line);
   if (typesWord.rest === null) {
     report('Illegal configuration line: missing fields');
     return null;
   }
-  const types = new Set<AuthType>();
-  for (const name of typesWord.word.split(/[,|:]/)) {
-    if (name === '') continue;
-    const known = AUTH_TYPE_NAMES.find((type) => type === name);
-    if (known === undefined) report('Illegal view name');
-    else types.add(known);
-  }
+  const types = parseAuthTypes(typesWord.word, report);
   let cursor = nextWord(typesWord.rest);
   let version: AuthCommunityRule['version'] = 'any';
   if (cursor.word === '-v') {
@@ -243,17 +298,9 @@ function parseAuthCommunity(line: string, host: TrapdConfigHost, report: (messag
     const sourceWord = nextWord(cursor.rest);
     sourceText = sourceWord.word;
     if (sourceWord.rest !== null) {
-      const viewWord = nextWord(sourceWord.rest);
-      if (viewWord.word === '-V' && viewWord.rest !== null) {
-        view = { kind: 'named', name: nextWord(viewWord.rest).word };
-      } else if (viewWord.word !== '-V') {
-        const parsed = parseObjectIdentifier(viewWord.word.replace(/^\./, ''), host.mibSearchPath());
-        if (parsed.kind === 'unknown') {
-          report('bad SUBTREE object id');
-          return null;
-        }
-        view = { kind: 'subtree', oid: parsed.oid };
-      }
+      const parsed = parseViewReference(sourceWord.rest, host, report);
+      if (parsed === null) return null;
+      view = parsed;
     }
   }
   const source = parseSource(sourceText, host);
@@ -379,6 +426,19 @@ export function parseTrapdConfig(
         case 'authcommunity': {
           const rule = parseAuthCommunity(arguments_, host, error);
           if (rule !== null) config.authRules.push(rule);
+          break;
+        }
+        case 'authuser': {
+          const rule = parseAuthUser(arguments_, host, error);
+          if (rule !== null) config.authUserRules.push(rule);
+          break;
+        }
+        case 'createuser': {
+          const parsed = parseCreateUser(configWords(arguments_));
+          if ('error' in parsed) {
+            if (parsed.tooShort === true) diagnostics.push({ priority: null, text: `${PASSPHRASE_TOO_SHORT}\n` });
+            error(parsed.error);
+          } else config.users.push(parsed.user);
           break;
         }
         case 'view': {

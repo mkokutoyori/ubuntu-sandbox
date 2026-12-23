@@ -42,6 +42,7 @@ export interface FirewallSession {
   egressZone: string;
   ingressInterface: string;
   egressInterface: string;
+  steeredGateway?: string;
   state: SessionState;
   tcpState?: ObservedTcpState;
   tcpMachine?: TcpStateMachine;
@@ -59,8 +60,10 @@ export interface FirewallSession {
   parentSessionId?: number;
   algName?: string;
   isPinhole: boolean;
+  refused: boolean;
   closeReason?: SessionCloseReason;
   utmBlockedReason?: VerdictReason;
+  utmAnswered?: boolean;
 }
 
 export interface SessionInstallOptions {
@@ -68,6 +71,7 @@ export interface SessionInstallOptions {
   egressZone: string;
   ingressInterface: string;
   egressInterface: string;
+  steeredGateway?: string;
   timeoutSec: number;
   policyId?: string;
   tcpState?: ObservedTcpState;
@@ -346,6 +350,7 @@ export class SessionTable {
       egressZone: options.egressZone,
       ingressInterface: options.ingressInterface,
       egressInterface: options.egressInterface,
+      steeredGateway: options.steeredGateway,
       state,
       tcpState: options.tcpState,
       policyId: options.policyId,
@@ -353,6 +358,7 @@ export class SessionTable {
       timeoutSec: options.timeoutSec,
       expiresAt: createdAt + options.timeoutSec * 1000,
       isPinhole: false,
+      refused: state === 'discard',
     };
 
     this.sessions.set(session.id, session);

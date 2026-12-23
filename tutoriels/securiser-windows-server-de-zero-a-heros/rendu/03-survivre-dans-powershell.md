@@ -145,7 +145,7 @@ Combien de services tournent-ils en ce moment ?
 
 ```powershell
 PS C:\> Get-Service | Where-Object Status -eq Running | Measure-Object
-Count    : 23
+Count    : 24
 Sum      :
 Average  :
 Minimum  :

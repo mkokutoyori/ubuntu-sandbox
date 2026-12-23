@@ -17,7 +17,6 @@ import { simulationNowMs } from '../../core/SystemClock';
 import { kernelHostname } from './KernelHostname';
 import { VirtualFileSystem } from './VirtualFileSystem';
 import { uptimeHeader } from './system/SystemInfo';
-import { loadSudoPolicy } from './iam/SudoPolicyEngine';
 import type { IEventBus } from '@/events/EventBus';
 import { GecosInfo } from './iam/GecosInfo';
 import {
@@ -549,6 +548,22 @@ export class LinuxUserManager {
   }
 
   /** Get all groups a user belongs to */
+  supplementaryGids: readonly number[] | null = null;
+
+  processGroups(): GroupEntry[] {
+    const member = this.getUserGroups(this.currentUser);
+    const held = this.supplementaryGids === null ? member
+      : [...this.supplementaryGids].sort((a, b) => a - b).flatMap((gid) => this.getGroupByGid(gid) ?? []);
+    const own = this.getGroupByGid(this.currentGid);
+    if (own === undefined) return held;
+    return [own, ...held.filter((group) => group.gid !== own.gid)];
+  }
+
+  private groupsAsked(username: string | undefined): { readonly gid: number; readonly groups: GroupEntry[] } {
+    if (username === undefined || username === '') return { gid: this.currentGid, groups: this.processGroups() };
+    return { gid: this.users.get(username)?.gid ?? -1, groups: this.getUserGroups(username) };
+  }
+
   getUserGroups(username: string): GroupEntry[] {
     this.reloadIfChanged();
     const user = this.users.get(username);
@@ -1332,10 +1347,10 @@ export class LinuxUserManager {
       const gids = this.getUserGroups(name).map((g) => g.gid).join(',');
       return `uid=${this.currentUid} gid=${this.currentGid} groups=${gids || this.currentGid}`;
     }
-    const groups = this.getUserGroups(name);
-    const primaryGroup = this.getGroupByGid(user.gid);
+    const { gid, groups } = this.groupsAsked(username);
+    const primaryGroup = this.getGroupByGid(gid);
     const groupsStr = groups.map(g => `${g.gid}(${g.name})`).join(',');
-    return `uid=${user.uid}(${user.username}) gid=${user.gid}(${primaryGroup?.name || user.gid}) groups=${groupsStr}`;
+    return `uid=${user.uid}(${user.username}) gid=${gid}(${primaryGroup?.name || gid}) groups=${groupsStr}`;
   }
 
   /**
@@ -1362,12 +1377,12 @@ export class LinuxUserManager {
       return 'id: cannot print "only" of more than one choice';
     }
 
-    const groups = this.getUserGroups(name);
-    const primary = this.getGroupByGid(user.gid);
+    const { gid, groups } = this.groupsAsked(username);
+    const primary = this.getGroupByGid(gid);
     const real = opts.r === true ? this.setuidRealUser(username) : null;
     if (opts.u && real !== null) return opts.n ? real.user : String(real.uid);
     if (opts.u) return opts.n ? user.username : String(user.uid);
-    if (opts.g) return opts.n ? (primary?.name ?? String(user.gid)) : String(user.gid);
+    if (opts.g) return opts.n ? (primary?.name ?? String(gid)) : String(gid);
     // -G : every group id (or name with -n)
     return groups.map(g => (opts.n ? g.name : String(g.gid))).join(' ');
   }
@@ -1384,7 +1399,7 @@ export class LinuxUserManager {
   groupNamesOf(username?: string): { readonly name: string; readonly groups: string[] } | null {
     const name = username ?? this.currentUser;
     if (!this.getUser(name) || !this.users.get(name)) return null;
-    return { name, groups: this.getUserGroups(name).map((group) => group.name) };
+    return { name, groups: this.groupsAsked(username).groups.map((group) => group.name) };
   }
 
   /**

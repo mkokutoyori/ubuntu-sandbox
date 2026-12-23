@@ -27,6 +27,8 @@ import type {
   CTEDefinition, CastExpr, CommitStatement, RollbackStatement, SavepointStatement,
 } from './ASTNode';
 
+const withoutHints = (tokens: Token[]): Token[] => tokens.filter(token => token.type !== TokenType.HINT);
+
 export abstract class BaseParser {
   protected tokens: Token[] = [];
   protected pos: number = 0;
@@ -35,7 +37,7 @@ export abstract class BaseParser {
    * Parse a list of tokens into a single SQL statement.
    */
   parse(tokens: Token[]): Statement {
-    this.tokens = tokens;
+    this.tokens = withoutHints(tokens);
     this.pos = 0;
     const stmt = this.parseStatement();
     // Consume optional trailing semicolon
@@ -51,7 +53,7 @@ export abstract class BaseParser {
    * Parse multiple statements separated by semicolons.
    */
   parseMultiple(tokens: Token[]): Statement[] {
-    this.tokens = tokens;
+    this.tokens = withoutHints(tokens);
     this.pos = 0;
     const statements: Statement[] = [];
     while (!this.check(TokenType.EOF)) {
@@ -133,9 +135,6 @@ export abstract class BaseParser {
     this.expectKeyword('SELECT');
     const distinct = this.matchKeyword('DISTINCT') || this.matchKeyword('UNIQUE');
     if (!distinct) this.matchKeyword('ALL'); // consume optional ALL
-
-    // Hint (skip it — store for later)
-    if (this.check(TokenType.HINT)) this.advance();
 
     const columns = this.parseSelectList();
     let from: TableReference[] | undefined;
@@ -685,7 +684,7 @@ export abstract class BaseParser {
     // FETCH FIRST/NEXT n ROWS ONLY/WITH TIES
     if (this.matchKeyword('FETCH')) {
       if (!this.matchKeyword('FIRST')) this.matchKeyword('NEXT');
-      const count = this.parseExpression();
+      const count: Expression = this.checkKeyword('ROW') || this.checkKeyword('ROWS') ? { type: 'Literal', value: 1, position: this.current().position } as Expression : this.parseExpression();
       const percent = this.matchKeyword('PERCENT');
       if (!this.matchKeyword('ROWS')) this.matchKeyword('ROW');
       const withTies = this.matchKeyword('WITH') ? (this.expectKeyword('TIES'), true) : (this.matchKeyword('ONLY'), false);
@@ -756,7 +755,6 @@ export abstract class BaseParser {
   protected parseInsert(): InsertStatement {
     const pos = this.current().position;
     this.expectKeyword('INSERT');
-    if (this.check(TokenType.HINT)) this.advance();
     if (this.checkIdentifierOrKeyword('ALL') || this.checkIdentifierOrKeyword('FIRST')) return this.parseMultiTableInsert(pos);
     this.expectKeyword('INTO');
 
@@ -824,7 +822,6 @@ export abstract class BaseParser {
   protected parseUpdate(): UpdateStatement {
     const pos = this.current().position;
     this.expectKeyword('UPDATE');
-    if (this.check(TokenType.HINT)) this.advance();
     const table = this.parseDmlTarget();
     this.expectKeyword('SET');
     const assignments = this.parseAssignmentList();
@@ -839,7 +836,6 @@ export abstract class BaseParser {
   protected parseDelete(): DeleteStatement {
     const pos = this.current().position;
     this.expectKeyword('DELETE');
-    if (this.check(TokenType.HINT)) this.advance();
     this.matchKeyword('FROM');
     const table = this.parseDmlTarget();
     let where: Expression | undefined;
@@ -1730,6 +1726,7 @@ export abstract class BaseParser {
       else if (this.matchKeyword('NOCACHE')) { cache = 'NOCACHE'; }
       else if (this.matchWord('KEEP')) { keep = true; }
       else if (this.matchWord('NOKEEP')) { keep = false; }
+      else if (this.matchWord('NOSCALE') || this.matchWord('NOSHARD') || this.matchWord('GLOBAL')) continue;
       else if (this.matchKeyword('CYCLE')) { cycle = true; }
       else if (this.matchKeyword('NOCYCLE')) { cycle = false; }
       else break;

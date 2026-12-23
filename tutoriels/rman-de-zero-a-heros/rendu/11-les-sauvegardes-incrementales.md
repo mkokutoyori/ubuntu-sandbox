@@ -106,7 +106,7 @@ Cette fois, le canal annonce bien `starting incremental level 1 datafile backup 
 
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | grep -v ' c-' | head -3
-total 11487024
+total 11487052
 -rw-r----- 1 oracle oinstall       8192 Dec 21 17:13 ORCL_20261221_2b5aicu0_1_1.bkp
 -rw-r----- 1 oracle oinstall    1703936 Dec 21 17:13 ORCL_20261221_295aictu_1_1.bkp
 ```
@@ -155,7 +155,7 @@ Finished Control File and SPFILE Autobackup at 21-DEC-26
 
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | grep -v ' c-' | head -3
-total 11496472
+total 11496500
 -rw-r----- 1 oracle oinstall      24576 Dec 21 17:13 ORCL_20261221_2d5aicu2_1_1.bkp
 -rw-r----- 1 oracle oinstall       8192 Dec 21 17:13 ORCL_20261221_2b5aicu0_1_1.bkp
 ```
@@ -173,9 +173,9 @@ SQL> SELECT incremental_level AS lv, incremental_change# AS depuis,
 
         LV     DEPUIS        CKP     BLOCKS BLOCKS_READ
 ---------- ---------- ---------- ---------- -----------
-         0          0    1000762        208         208
-         1    1000762    1000763          1         208
-         1    1000763    1000766          3         208
+         0          0    1000764        208         208
+         1    1000764    1000765          1         208
+         1    1000765    1000768          3         208
 ```
 
 Prenez les lignes une par une :
@@ -311,7 +311,7 @@ Le canal annonce toujours `incremental level 1` : un cumulatif est un niveau 1, 
 
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | grep -v ' c-' | head -4
-total 11525072
+total 11525100
 -rw-r----- 1 oracle oinstall     163840 Dec 21 17:13 ORCL_20261221_2j5aicu9_1_1.bkp
 -rw-r----- 1 oracle oinstall     106496 Dec 21 17:13 ORCL_20261221_2h5aicu7_1_1.bkp
 -rw-r----- 1 oracle oinstall      65536 Dec 21 17:13 ORCL_20261221_2f5aicu4_1_1.bkp

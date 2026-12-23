@@ -12,6 +12,7 @@ import { oracleNetResultOf } from './OracleNetResultSet';
 import { ORACLE_ERRORS } from '../OracleConfig';
 import { locateStatementError } from '../commands/ErrorPosition';
 import { relationCatalogOf } from '../commands/RelationColumns';
+import type { DirectPathRequest } from '../sqlloader/DirectPathLoad';
 import { describeObject } from '../commands/DescribeObject';
 
 interface ServerSession {
@@ -71,7 +72,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
     }
     if (decoded.call === OracleNetCallId.Execute) {
       return this.execute(request, key, (session) =>
-        database.executeSql(session.executor, decoded.body.sql),
+        database.executeSql(session.executor, decoded.body.sql, decoded.body.cursorText),
         (session, error) => this.statementFailure(database, session, decoded.body.sql, error));
     }
     if (decoded.call === OracleNetCallId.ShipRedo) {
@@ -82,6 +83,9 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
     }
     if (decoded.call === OracleNetCallId.Describe) {
       return this.describe(database, request, key, decoded.body.objectName);
+    }
+    if (decoded.call === OracleNetCallId.DirectPath) {
+      return this.directPath(request, key, decoded.body);
     }
     if (decoded.call === OracleNetCallId.ExecuteStatement) {
       return this.execute(request, key, (session) =>
@@ -240,6 +244,22 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       status: OracleNetCallStatus.Ok,
       result: { columns: [], rows: [], isQuery: false, currentSchema, described: describeObject(database, session.executor, currentSchema, objectName) },
     });
+    session.executor.noteClientRoundtrip(oracleNetTraffic(request, response));
+    return response;
+  }
+
+  private directPath(request: Uint8Array, key: string, body: DirectPathRequest): Uint8Array {
+    const session = this.sessions.get(key);
+    if (!session) {
+      return encodeResponse({ status: OracleNetCallStatus.Error, error: ORACLE_ERRORS.ORA_01012 });
+    }
+    let response: Uint8Array;
+    try {
+      const directPath = session.executor.serveDirectPath(body);
+      response = encodeResponse({ status: OracleNetCallStatus.Ok, result: { columns: [], rows: [], isQuery: false, directPath } });
+    } catch (error) {
+      response = encodeResponse({ status: OracleNetCallStatus.Error, error: errorText(error) });
+    }
     session.executor.noteClientRoundtrip(oracleNetTraffic(request, response));
     return response;
   }

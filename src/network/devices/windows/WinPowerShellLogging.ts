@@ -210,7 +210,7 @@ export interface TranscriptHeaderFields {
   readonly runAsUser: string;
   readonly configurationName: string;
   readonly machine: string;
-  readonly osVersion: string;
+  readonly osRelease: string;
   readonly hostApplication: string;
   readonly processId: number;
 }
@@ -226,7 +226,7 @@ function stampOf(date: Date): string {
 }
 
 export function transcriptHeader(fields: TranscriptHeaderFields): string {
-  const table = psVersionTable();
+  const table = psVersionTable(fields.osRelease);
   const versionLines = VERSION_TABLE_ORDER.map((key) => {
     const value = table[key];
     return `${key}: ${Array.isArray(value) ? value.join(', ') : String(value)}`;
@@ -238,7 +238,7 @@ export function transcriptHeader(fields: TranscriptHeaderFields): string {
     `Username: ${fields.username}`,
     `RunAs User: ${fields.runAsUser}`,
     `Configuration Name: ${fields.configurationName}`,
-    `Machine: ${fields.machine} (${fields.osVersion})`,
+    `Machine: ${fields.machine} (Microsoft Windows NT ${fields.osRelease}.0)`,
     `Host Application: ${fields.hostApplication}`,
     `Process ID: ${fields.processId}`,
     ...versionLines,

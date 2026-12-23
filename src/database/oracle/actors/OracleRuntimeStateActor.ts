@@ -11,6 +11,7 @@
 
 
 
+import type { OracleBlockCorruptionType } from '../events';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import {
   type OracleRuntimeState,
@@ -212,9 +213,9 @@ export class OracleRuntimeStateActor {
       })),
 
       this.bus.subscribe('oracle.instance.alert-log-entry-added', scoped<{
-        deviceId: string; line: string;
+        deviceId: string; text: string;
       }>((p) => {
-        this.state.alertEntries.push({ ts: hostNowMs(), line: p.line });
+        this.state.alertEntries.push({ ts: hostNowMs(), line: p.text });
         capArray(this.state.alertEntries, this.budget.alertEntries);
       })),
 
@@ -287,6 +288,8 @@ export class OracleRuntimeStateActor {
             commandType: p.commandType,
             text: p.text,
             parsingSchema: p.parsingSchema,
+            module: p.module,
+            action: p.action,
             parseCalls: 1,
             executions: 0,
             elapsedMicros: 0,
@@ -324,17 +327,19 @@ export class OracleRuntimeStateActor {
       })),
 
       this.bus.subscribe('oracle.block-corruption.found', scoped<{
-        deviceId: string; fileNo: number; blocks: number;
-        type: 'CHECKSUM' | 'CORRUPT' | 'LOGICAL';
+        deviceId: string; fileNo: number; block?: number; blocks: number;
+        type: OracleBlockCorruptionType; seenByBackup?: boolean;
       }>((p) => {
-        const deja = this.state.blockCorruptions.find(c => c.fileNo === p.fileNo);
-        if (deja) {
-          deja.blocks = p.blocks;
-          deja.type = p.type;
+        const block = p.block ?? 1;
+        const known = this.state.blockCorruptions.find(c => c.fileNo === p.fileNo && c.block === block);
+        if (known) {
+          known.blocks = p.blocks;
+          known.type = p.type;
+          known.seenByBackup = known.seenByBackup || p.seenByBackup;
           return;
         }
         this.state.blockCorruptions.push({
-          fileNo: p.fileNo, block: 1, blocks: p.blocks, changeScn: 0, type: p.type,
+          fileNo: p.fileNo, block, blocks: p.blocks, changeScn: 0, type: p.type, seenByBackup: p.seenByBackup,
         });
       })),
 
@@ -361,29 +366,29 @@ export class OracleRuntimeStateActor {
       })),
 
       this.bus.subscribe('oracle.backup-corruption.found', scoped<{
-        deviceId: string; setStamp: number; fileNo: number; blocks: number;
-        markedCorrupt: boolean; type: 'CHECKSUM' | 'CORRUPT' | 'LOGICAL';
+        deviceId: string; setStamp: number; fileNo: number; block?: number; blocks: number;
+        markedCorrupt: boolean; type: OracleBlockCorruptionType;
         kind: 'BACKUPSET' | 'COPY';
       }>((p) => {
         this.state.backupCorruptions.push({
           recid: this.state.backupCorruptions.length + 1,
-          setStamp: p.setStamp, piece: 1, fileNo: p.fileNo, block: 1,
+          setStamp: p.setStamp, piece: 1, fileNo: p.fileNo, block: p.block ?? 1,
           blocks: p.blocks, changeScn: 0, markedCorrupt: p.markedCorrupt,
           type: p.type, kind: p.kind,
         });
       })),
 
       this.bus.subscribe('oracle.block-corruption.repaired', scoped<{
-        deviceId: string; fileNo: number;
+        deviceId: string; fileNo: number; block?: number;
       }>((p) => {
-        const index = this.state.blockCorruptions.findIndex(c => c.fileNo === p.fileNo);
-        if (index >= 0) this.state.blockCorruptions.splice(index, 1);
+        const kept = this.state.blockCorruptions.filter(c => c.fileNo !== p.fileNo || (p.block !== undefined && c.block !== p.block));
+        this.state.blockCorruptions.splice(0, this.state.blockCorruptions.length, ...kept);
       })),
 
       this.bus.subscribe('oracle.backup.recorded', scoped<{
         deviceId: string; setId: number; pieceId: number; setCount?: number; pieceNo?: number; sectionBlocks?: number; copyNo?: number; type: string;
         handle: string; bytes: number; startedAt: number; completedAt: number;
-        status: string; tag?: string; incrementalLevel?: 0 | 1 | null; controlfileIncluded?: boolean;
+        status: string; tag?: string; incrementalLevel?: 0 | 1 | null; controlfileIncluded?: boolean; spfileModifiedAt?: number;
         datafiles?: ReadonlyArray<BackupDatafileRecord>;
         archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
         inputBytes?: number; rmanStatus?: RmanStatusKey;
@@ -404,6 +409,7 @@ export class OracleRuntimeStateActor {
           tag: p.tag ?? '',
           incrementalLevel: p.incrementalLevel ?? null,
           controlfileIncluded: p.controlfileIncluded ?? p.type === 'CONTROLFILE',
+          ...(p.spfileModifiedAt === undefined ? {} : { spfileModifiedAt: p.spfileModifiedAt }),
           datafiles: p.datafiles ?? [],
           archivedLogs: p.archivedLogs ?? [],
           inputBytes: p.inputBytes ?? 0,
