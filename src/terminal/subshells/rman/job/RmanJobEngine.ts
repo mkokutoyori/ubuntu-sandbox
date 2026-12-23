@@ -1568,6 +1568,13 @@ export class RmanJobEngine implements IRmanJobEngine {
     return Math.min(Number.POSITIVE_INFINITY, ...later, ...laterLogs);
   }
 
+  private _logClosedAfter(untilTime: string | undefined): { untilScn?: number } {
+    const bound = untilTime === undefined ? null : parseRmanTime(untilTime, rmanNowMs(this._ctx), this._ctx.hostZoneName?.());
+    const lineage = this._lineage();
+    const covering = bound === null ? [] : this._archivedLogsOfRepository().filter(log => lineage.holdsRedo(log) && log.nextTime !== undefined && log.nextTime >= bound).map(log => log.nextScn);
+    return covering.length === 0 ? {} : { untilScn: Math.min(...covering) };
+  }
+
   private _writeSnapshotControlfile(): Result<void, RmanError> {
     const path = snapshotControlfilePath(this._snapshotControlfile(), this._ctx.dbName);
     const directory = path.slice(0, path.lastIndexOf('/'));
@@ -2133,11 +2140,15 @@ export class RmanJobEngine implements IRmanJobEngine {
       {
         ...(JSON.parse(params.request ?? '{}') as Omit<DuplicationRequest, 'newNames' | 'untilScn'>),
         newNames: new Map(JSON.parse(params.newNames ?? '[]') as [number, string][]),
-        ...(Number.isFinite(bound) ? { untilScn: bound + 1 } : {}),
+        ...(Number.isFinite(bound) ? { untilScn: bound + 1 } : this._logClosedAfter(params.untilTime)),
       },
       {
         target: this._ctx, auxiliary, channels: this._channels().length, untilRefusal,
         backupSets: snapshot.ok ? snapshot.value.sets : [],
+        resetlogsIdOf: log => {
+          const incarnation = this._ctx.getIncarnations?.().find(candidate => candidate.key === log.incarnation);
+          return incarnation === undefined ? undefined : oracleStamp(this._ctx, incarnation.resetTime.getTime());
+        },
         archivedLogs: () => this._archivedLogsOfRepository().filter(log => this._lineage().holdsRedo(log)),
         say: line => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'duplicate', pct: 50, message: line }); },
       },

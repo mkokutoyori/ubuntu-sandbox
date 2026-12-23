@@ -11,7 +11,7 @@ export interface ShippedDatabaseFile {
   readonly sizeBytes: number;
   readonly body: string;
   readonly fromDbUniqueName: string;
-  readonly log?: { readonly sequence: number; readonly firstScn: number };
+  readonly log?: { readonly sequence: number; readonly firstScn: number; readonly resetlogsId?: number };
   readonly database?: DatabaseToAdopt;
 }
 
