@@ -5,7 +5,6 @@
  * so the session class doesn't need to know about Oracle internals.
  */
 
-import { SqlLoader } from '@/database/oracle/sqlloader/SqlLoader';
 import { hostBannerDate } from '@/database/oracle/time/OracleHostClock';
 
 import type { HostCapableDevice } from '@/network';
@@ -262,21 +261,5 @@ function printDataPump(tool: DataPumpTool, device: HostCapableDevice, args: stri
   const run = runDataPump(tool, device, args);
   for (const line of run.lines) addLine(line);
   return run.exitCode;
-}
-
-export function handleSqlldr(
-  device: HostCapableDevice,
-  args: string[],
-  addLine: OutputFn,
-): number {
-  initOracleFilesystem(device);
-  const db = getOracleDatabase(device.getId());
-  const loader = new SqlLoader(db, {
-    read: path => device.readFileForEditor?.(path) ?? null,
-    write: (path, content) => { device.writeFileFromEditor?.(path, content); },
-  });
-  const outcome = loader.run(args);
-  for (const line of outcome.lines) addLine(line);
-  return outcome.exitCode;
 }
 

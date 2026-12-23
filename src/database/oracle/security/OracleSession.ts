@@ -100,7 +100,11 @@ const SQLPLUS_PROGRAM = /^sqlplus@/i;
 const SQLPLUS_MODULE = 'SQL*Plus';
 const PROGRAMS_NAMING_THEIR_MODULE = /^(?:rman|dgmgrl)@/i;
 
+const SQL_LOADER_PROGRAM = /^sqlldr\b/;
+export const SQL_LOADER_MODULES = { conventional: 'SQL Loader Conventional Path Load', direct: 'SQL Loader Direct Path Load' } as const;
+
 function logonModule(program: string, method: AuthenticationMethod): string | null {
+  if (SQL_LOADER_PROGRAM.test(program)) return SQL_LOADER_MODULES.conventional;
   if (SQLPLUS_PROGRAM.test(program)) return isAdministrativeMethod(method) ? program : SQLPLUS_MODULE;
   return PROGRAMS_NAMING_THEIR_MODULE.test(program) ? program : null;
 }

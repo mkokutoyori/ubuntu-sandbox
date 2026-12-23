@@ -395,7 +395,6 @@ export class OracleParser extends BaseParser {
   private parseMerge(): MergeStatement {
     const pos = this.current().position;
     this.expectKeyword('MERGE');
-    if (this.check(TokenType.HINT)) this.advance();
     this.expectKeyword('INTO');
 
     // Target table

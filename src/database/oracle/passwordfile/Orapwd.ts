@@ -1,12 +1,7 @@
 import { OPW_ERRORS, oracleError } from '../OracleConfig';
+import type { ClientFiles } from '../commands/ClientFiles';
 import { PasswordFile, passwordEntry, passwordVerifier, type PasswordFileEntry, type PasswordFileFormat } from './PasswordFile';
 import { ORAPWD_USAGE } from './orapwdUsage';
-
-export interface OrapwdHost {
-  exists(path: string): boolean;
-  read(path: string): string | null;
-  write(path: string, content: string): boolean;
-}
 
 export interface OrapwdPrompt {
   readonly kind: 'password';
@@ -64,7 +59,7 @@ export class Orapwd {
   private readonly entries: PasswordFileEntry[] = [];
   private pending: AdministrativeUser[] = [];
 
-  constructor(args: readonly string[], private readonly host: OrapwdHost) {
+  constructor(args: readonly string[], private readonly host: ClientFiles) {
     this.describes = args[0]?.toLowerCase() === 'describe';
     this.values = parseKeywords(this.describes ? args.slice(1) : args);
   }
@@ -162,7 +157,7 @@ export class Orapwd {
   }
 }
 
-export function runOrapwd(args: readonly string[], host: OrapwdHost, stdin = ''): { output: string; exitCode: number } {
+export function runOrapwd(args: readonly string[], host: ClientFiles, stdin = ''): { output: string; exitCode: number } {
   const program = new Orapwd(args, host);
   const lines: string[] = [];
   let buffered = stdin.split('\n', 1)[0];

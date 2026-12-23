@@ -336,9 +336,7 @@ export class WindowsTerminalSession extends TerminalSession {
         this.inputMode = { type: 'normal' };
         // Echo the prompt into scrollback once the user has submitted,
         // mirroring the OpenSSH challenge UX.
-        if (directive.kind === 'password' && directive.promptText) {
-          this.addLine(directive.promptText);
-        }
+        if (directive.promptText) this.addLine(directive.kind === 'password' ? directive.promptText : `${directive.promptText}${value}`);
         this.feedSubShellInput(value);
         return true;
       }

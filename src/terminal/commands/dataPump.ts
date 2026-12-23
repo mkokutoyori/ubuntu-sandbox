@@ -9,7 +9,8 @@ import { dataPumpHelp } from '@/database/oracle/datapump/dataPumpHelp';
 import { runDataPumpJob, type DataPumpOutcome, type DataPumpRequest } from '@/database/oracle/datapump/DataPumpJob';
 import { isAffirmative, parseDataPumpArguments, type DataPumpCommandLine, type DataPumpTool } from '@/database/oracle/datapump/DataPumpParameters';
 import { DEFAULT_HOST_CLOCK, hostBannerTime } from '@/database/oracle/time/OracleHostClock';
-import { createSQLPlusSession, hostClockOf, initOracleFilesystem } from './database';
+import { NETWORK_ERROR, openClientSession } from './clientLogon';
+import { hostClockOf, initOracleFilesystem } from './database';
 
 export interface DataPumpRun {
   readonly lines: string[];
@@ -24,15 +25,11 @@ const USERNAME: ClientPrompt = { kind: 'text', promptText: 'Username: ' };
 const PASSWORD: ClientPrompt = { kind: 'password', promptText: 'Password: ' };
 const LOGON_ATTEMPTS = 3;
 const EXIT_FAILURE = 1;
-const SESSION_LINE = /^(?:ERROR:|Process ID: |Session ID: |)$|^(?:Process|Session) ID: /;
 const UNAVAILABLE_ERRORS = new Set([1033, 1034, 1089, 1090]);
-const NETWORK_ERROR = /^(?:ORA|TNS)-12\d{3}/;
 const LOGON_WORDS = /^(\S*)\s+as\s+(\w+)$/i;
 const MODE_KEYWORDS = ['FULL', 'SCHEMAS', 'TABLES', 'TABLESPACES', 'TRANSPORT_TABLESPACES'] as const;
 const MODE_NAMES: Readonly<Record<string, string>> = { SCHEMAS: 'schema' };
 const REMAPS = ['REMAP_SCHEMA', 'REMAP_TABLESPACE', 'REMAP_TABLE'] as const;
-
-const STARTS_MESSAGE = /^(?:[A-Z]+\d*-\d+:|Additional information:|Linux-)/;
 
 const undeclaredAt = (column: number): string[] => [
   ...oracleError(ORACLE_ERRORS.ORA_06550, 1, column, '00201', oracleError(ORACLE_ERRORS.PLS_00201, 'SYS.DBMS_DATAPUMP').replace(/^PLS-\d+: /, '')).split('\n'),
@@ -42,11 +39,6 @@ const UNDECLARED_DATA_PUMP = [...undeclaredAt(100), ...undeclaredAt(202)];
 
 function instanceStatusOf(session: SQLPlusSession): string {
   return String(session.queryServer('SELECT status FROM v$instance').rows[0]?.[0]);
-}
-
-function unwrapped(lines: readonly string[]): string[] {
-  return lines.reduce<string[]>((messages, line) => (
-    STARTS_MESSAGE.test(line) || messages.length === 0 ? [...messages, line] : [...messages.slice(0, -1), `${messages[messages.length - 1]} ${line}`]), []);
 }
 
 export class DataPumpClient {
@@ -118,14 +110,10 @@ export class DataPumpClient {
   private logOn(words: readonly string[], before: readonly string[]): ClientReply {
     this.attempts++;
     this.username = null;
-    const { session, loginOutput } = createSQLPlusSession(this.device.getId(), [...words], this.caller, { silent: false });
-    if (!session.isConnected()) return this.refusedLogon(unwrapped(loginOutput.filter(line => !SESSION_LINE.test(line))), before);
-    const connected = loginOutput.indexOf('Connected to:');
-    if (connected === -1) {
-      session.disconnect();
-      return this.refusedLogon(session.instanceDownLines(), before);
-    }
-    const connectedLine = `Connected to: ${loginOutput[connected + 1]}`;
+    const logon = openClientSession(this.device, words, this.caller);
+    if (logon.ok === false) return this.refusedLogon(logon.messages, before);
+    const { session } = logon;
+    const connectedLine = `Connected to: ${logon.serverBanner}`;
     try {
       if (session.isSysdba() && instanceStatusOf(session) !== 'OPEN') return this.done([...before, connectedLine, '', ...this.clientErrors(UNDECLARED_DATA_PUMP), ''], EXIT_FAILURE);
       const outcome = this.conflict() ?? this.submit(session);

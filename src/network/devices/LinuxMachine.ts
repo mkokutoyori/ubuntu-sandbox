@@ -28,7 +28,7 @@ import { restoreKernelAudit, saveKernelAudit } from './linux/audit/tools/LinuxAu
 import { runXfreerdpOn } from './linux/commands/net/Xfreerdp';
 import type { XfreerdpOutcome } from '@/network/freerdp/Xfreerdp';
 import type { FreeRdpTerminal } from '@/network/freerdp/FreeRdpLog';
-import type { OrapwdHost } from '@/database/oracle/passwordfile/Orapwd';
+import type { ClientFiles } from '@/database/oracle/commands/ClientFiles';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
@@ -6196,15 +6196,15 @@ export abstract class LinuxMachine extends EndHost
     return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, read, { capture: false }) : read();
   }
 
-  orapwdHost(session?: LinuxShellSession): OrapwdHost {
-    const within = <T>(use: (host: OrapwdHost) => T): T => {
-      const run = (): T => use(this.executor.orapwdHost());
+  oracleClientFiles(session?: LinuxShellSession): ClientFiles {
+    const within = <T>(use: (host: ClientFiles) => T): T => {
+      const run = (): T => use(this.executor.oracleClientFiles());
       return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, run, { capture: false }) : run();
     };
     return {
       exists: path => within(host => host.exists(path)),
       read: path => within(host => host.read(path)),
-      write: (path, content) => within(host => host.write(path, content)),
+      write: (path, content, umask) => within(host => host.write(path, content, umask)),
     };
   }
 
