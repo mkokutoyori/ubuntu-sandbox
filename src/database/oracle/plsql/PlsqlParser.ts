@@ -375,8 +375,8 @@ export class PlsqlParser {
       let others = false;
       if (this.isKw('OTHERS')) { this.advance(); others = true; }
       else {
-        names.push(this.advance().upper);
-        while (this.isKw('OR')) { this.advance(); names.push(this.advance().upper); }
+        names.push(this.parseDottedName().toUpperCase());
+        while (this.isKw('OR')) { this.advance(); names.push(this.parseDottedName().toUpperCase()); }
       }
       this.eatKw('THEN');
       const body = this.parseStatementsUntil(['END', 'WHEN', 'EXCEPTION']);

@@ -6,10 +6,11 @@ import {
   Scope, Slot, PlsqlValue, PlsqlRecord, PlsqlCollection, Scalar, cloneValue,
   CursorRuntime, ExitSignal, ContinueSignal, ReturnSignal, GotoSignal, PlsqlHost, type CollectionTypeDef,
 } from './PlsqlValue';
-import { PlsqlException, findPredefinedException, matchPredefinedException } from './PlsqlException';
+import { PlsqlException, backtraceLine, isBacktraceLine, findPredefinedException, matchPredefinedException } from './PlsqlException';
 import { parsePlsql, PlsqlParser } from './PlsqlParser';
 import { ORACLE_ERRORS, oracleError, oracleMessageOfCode, sqlerrmOfCode } from '../OracleConfig';
 import { buildSubprogramSource, absoluteLineOf } from './unitSource';
+import { UtlFilePackage, type UtlFileOutcome } from './UtlFilePackage';
 import type { PackageRuntimeHandle } from './PackageUnit';
 import { createDefaultSqlFunctionRegistry, EXTENDED_SQL_FUNCTION_NAMES, type SqlFunctionContext } from '../functions';
 import { RawValue, rawCell } from '../functions/RawValue';
@@ -21,6 +22,8 @@ import type { CellValue } from '../../engine/storage/BaseStorage';
 import { binaryFloatingTypeNamed, parseBinaryFloating, toBinaryFloating } from '../functions/binaryFloating';
 import { quotedEnd, standaloneSqlNames, staticCursorText, type StaticSqlPiece } from './staticSqlText';
 
+const COMPILATION_FAILURE = 6550;
+const FETCH_FAILURES: ReadonlySet<number> = new Set([1427, 1476, 1722]);
 const MAX_LOOP = 1_000_000;
 
 const RETURNING_PLACEHOLDER_PREFIX = 'PLSQL_RETURN';
@@ -84,7 +87,7 @@ export class PlsqlInterpreter {
   private host: PlsqlHost;
   private readonly sqlFunctions = createDefaultSqlFunctionRegistry();
   private sqlcode = 0;
-  private handled: PlsqlException | null = null;
+  private handled: { readonly failure: PlsqlException; readonly trace: readonly string[] } | null = null;
   private sqlerrm = 'ORA-0000: normal, successful completion';
   private sqlRowCount = 0;
   private sqlStatementExecuted = false;
@@ -159,11 +162,15 @@ export class PlsqlInterpreter {
       const prevErr = this.sqlerrm;
       const unboundUser = ex.errorCode === 6510 || (ex.message === UNHANDLED_USER_EXCEPTION && ex.exceptionName !== 'USER_DEFINED');
       this.sqlcode = unboundUser ? USER_DEFINED_SQLCODE : this.computeSqlcode(ex);
-      this.sqlerrm = unboundUser ? USER_DEFINED_SQLERRM : ex.message;
+      const trace = ex.unwound(line => this.backtraceAt(line));
+      this.sqlerrm = unboundUser ? USER_DEFINED_SQLERRM : [ex.message, ...(ex.fromSql ? ex.cause.filter(entry => !isBacktraceLine(entry)) : [])].join('\n');
       const prevHandled = this.handled;
-      this.handled = ex;
+      this.handled = { failure: ex, trace };
       try {
         yield* this.execStmtsSteps(handler.body, scope);
+      } catch (raised) {
+        if (raised instanceof PlsqlException && raised !== ex && raised.rethrows !== ex && !raised.replacesStack && raised.errorCode !== COMPILATION_FAILURE) raised.cause.push(ex.message, ...trace);
+        throw raised;
       } finally {
         this.sqlcode = prevCode;
         this.sqlerrm = prevErr;
@@ -204,7 +211,12 @@ export class PlsqlInterpreter {
 
   private toPlsqlException(e: unknown): PlsqlException {
     if (e instanceof PlsqlException) return e;
-    const msg = e instanceof Error ? e.message : String(e);
+    const failure = this.engineFailure(e instanceof Error ? e.message : String(e));
+    failure.fromSql = true;
+    return failure;
+  }
+
+  private engineFailure(msg: string): PlsqlException {
     const pre = matchPredefinedException(msg);
     if (pre) return new PlsqlException(pre.name, pre.errorCode, msg.includes('ORA-') ? msg : pre.defaultMessage);
     const m = msg.match(/ORA-?(\d{1,5})/);
@@ -494,11 +506,12 @@ export class PlsqlInterpreter {
 
   private execRaise(name: string | null, scope: Scope): void {
     if (name === null) {
-      const again = this.sqlcode === USER_DEFINED_SQLCODE ? new PlsqlException('USER_DEFINED', 6510, UNHANDLED_USER_EXCEPTION) : new PlsqlException('USER_DEFINED', this.sqlcode || 6510, this.sqlerrm);
-      if (this.handled !== null) {
-        again.frames.push(...this.handled.frames);
-        again.trail = [...this.handled.line === undefined ? [] : [this.handled.line], ...this.handled.trail];
-      }
+      if (this.handled === null) throw new PlsqlException('USER_DEFINED', this.sqlcode || 6510, this.sqlerrm);
+      const { failure, trace } = this.handled;
+      const again = new PlsqlException(
+        failure.exceptionName, failure.errorCode, this.sqlcode === USER_DEFINED_SQLCODE ? UNHANDLED_USER_EXCEPTION : failure.message, failure.userDefined);
+      again.cause.push(...trace);
+      again.rethrows = failure;
       throw again;
     }
     const up = name.toUpperCase();
@@ -771,7 +784,16 @@ export class PlsqlInterpreter {
       s.intoTargets.forEach((t, i) => this.execAssign(t, rs.rows[0][i] ?? null, scope));
       return;
     }
-    this.execDml(sql, scope, false, s.returnInto, written);
+    if (/^\s*(?:SELECT|WITH)\b/i.test(sql)) this.parseUnfetchedQuery(sql, scope, written);
+    else this.execDml(sql, scope, false, s.returnInto, written);
+  }
+
+  private parseUnfetchedQuery(sql: string, scope: Scope, written: string): void {
+    try {
+      this.execDml(sql, scope, false, undefined, written);
+    } catch (failure) {
+      if (!(failure instanceof Error) || !FETCH_FAILURES.has(this.toPlsqlException(failure).errorCode)) throw failure;
+    }
   }
 
   private execDynamicBlock(source: string, using: { mode: string; expr: Expr }[], scope: Scope): void {
@@ -868,7 +890,7 @@ export class PlsqlInterpreter {
       const message = String(this.evalExpr(args[1].value, scope) ?? '');
       const codeStr = code < 0 ? `ORA-${String(Math.abs(code)).padStart(5, '0')}` : `ORA-${String(code).padStart(5, '0')}`;
       const raised = new PlsqlException('USER_DEFINED', code, `${codeStr}: ${message}`, true);
-      if (args.length > 2 && this.handled !== null && this.evalExpr(args[2].value, scope) === true) raised.previous = this.handled;
+      raised.replacesStack = args.length < 3 || this.evalExpr(args[2].value, scope) !== true;
       throw raised;
     }
 
@@ -909,10 +931,7 @@ export class PlsqlInterpreter {
       return;
     }
 
-    if (this.host.utlFile && up.startsWith('UTL_FILE.')
-        && this.execUtlFileProc(up.slice('UTL_FILE.'.length), args, scope)) {
-      return;
-    }
+    if (this.callUtlFile(up, args, scope).handled) return;
 
     if (up.startsWith('DBMS_LOB.') && this.execLobProc(up.slice('DBMS_LOB.'.length), args, scope)) return;
 
@@ -1163,13 +1182,14 @@ export class PlsqlInterpreter {
     return this.unitContexts[this.unitContexts.length - 1]?.unit ?? null;
   }
 
-  private recordFrame(failure: unknown): void {
+  private backtraceAt(line: number): string {
     const context = this.unitContexts[this.unitContexts.length - 1];
-    if (!(failure instanceof PlsqlException) || context === null || context === undefined) return;
-    for (const line of [failure.line ?? 1, ...failure.trail]) failure.frames.push({ unit: context.unit, line: context.lineOf(line) });
-    failure.line = undefined;
-    failure.trail = [];
-    this.recordFrame(failure.previous);
+    return context ? backtraceLine(context.unit, context.lineOf(line)) : backtraceLine(null, line);
+  }
+
+  private recordFrame(failure: unknown): void {
+    if (!(failure instanceof PlsqlException) || this.unitContexts[this.unitContexts.length - 1] === null) return;
+    failure.leaveUnit(line => this.backtraceAt(line));
   }
 
   private unitCache = new WeakMap<object, SubprogramDecl | null>();
@@ -1290,7 +1310,16 @@ export class PlsqlInterpreter {
   }
 
   private errorStack(): string | null {
-    return this.sqlcode === 0 ? null : `${this.sqlerrm}\n`;
+    if (this.sqlcode === 0) return null;
+    if (this.handled === null) return `${this.sqlerrm}\n`;
+    const { failure, trace } = this.handled;
+    const entries = failure.cause.length > 0 ? trace : failure.origin;
+    return `${[failure.cause.length > 0 ? failure.message : this.sqlerrm, ...entries].join('\n')}\n`;
+  }
+
+  private errorBacktrace(): string | null {
+    if (this.sqlcode === 0 || this.handled === null) return null;
+    return `${this.handled.trace.filter(isBacktraceLine).join('\n')}\n`;
   }
 
   private evalIdent(name: string, scope: Scope): PlsqlValue {
@@ -1357,6 +1386,7 @@ export class PlsqlInterpreter {
       const pkgMember = this.resolvePackageMember(`${prefix}.${name}`);
       if (pkgMember) return this.readPackageMember(pkgMember.handle, pkgMember.member);
       if (prefix.toUpperCase().endsWith('DBMS_UTILITY') && name.toUpperCase() === 'FORMAT_ERROR_STACK') return this.errorStack();
+      if (prefix.toUpperCase().endsWith('DBMS_UTILITY') && name.toUpperCase() === 'FORMAT_ERROR_BACKTRACE') return this.errorBacktrace();
       const builtin = this.readBuiltinPackageMember(`${prefix}.${name}`);
       if (builtin.found) return builtin.value;
     }
@@ -1424,10 +1454,8 @@ export class PlsqlInterpreter {
       return this.callPackageSubprogram(pkgMember.handle, pkgMember.member, args, scope);
     }
 
-    if (this.host.utlFile && up.startsWith('UTL_FILE.')) {
-      const r = this.evalUtlFileFunc(up.slice('UTL_FILE.'.length), args, scope);
-      if (r.handled) return r.value;
-    }
+    const utlFile = this.callUtlFile(up, args, scope);
+    if (utlFile.handled) return utlFile.value;
 
     const argLits = evaluated().map(v => this.toSqlLiteral(v)).join(', ');
     const r = this.host.runSql(`SELECT ${up}(${argLits}) FROM DUAL`);
@@ -1435,34 +1463,19 @@ export class PlsqlInterpreter {
     throw new PlsqlException('USER_DEFINED', 6550, `PLS-00201: identifier '${up}' must be declared`);
   }
 
-  /**
-   * UTL_FILE functions — FOPEN returns an opaque file handle, IS_OPEN a
-   * boolean. The real I/O lives in UtlFileEngine (host.utlFile); here we
-   * only translate evaluated PL/SQL arguments.
-   */
-  private evalUtlFileFunc(member: string, args: CallArg[], scope: Scope): { handled: boolean; value: PlsqlValue } {
-    const api = this.host.utlFile!;
-    const arg = (i: number) => this.evalExpr(args[i].value, scope);
-    switch (member) {
-      case 'FOPEN':
-        return {
-          handled: true,
-          value: api.fopen(
-            this.toText(arg(0)), this.toText(arg(1)), this.toText(arg(2)),
-            args.length > 3 ? Number(arg(3)) : undefined),
-        };
-      case 'IS_OPEN':
-        return { handled: true, value: api.isOpen(Number(arg(0))) };
-    }
-    return { handled: false, value: null };
+  private callUtlFile(name: string, args: CallArg[], scope: Scope): UtlFileOutcome {
+    const member = /^(?:SYS\.)?UTL_FILE\.(\w+)$/.exec(name)?.[1];
+    if (this.host.utlFile === undefined || member === undefined) return { handled: false };
+    return new UtlFilePackage(this.host.utlFile).call(member, args, {
+      evaluate: argument => this.evalExpr(argument.value, scope),
+      assign: (argument, value) => {
+        const target = this.exprToTarget(argument.value);
+        if (target) this.execAssign(target, value, scope);
+      },
+      text: value => this.toText(value),
+    });
   }
 
-  /**
-   * UTL_FILE procedures. GET_LINE writes the line it reads back into the
-   * caller's OUT variable (same write-back path as a user subprogram's OUT
-   * parameter). Returns false for members that are functions (FOPEN /
-   * IS_OPEN) or unknown, so the caller can fall through.
-   */
   private execLobProc(member: string, args: CallArg[], scope: Scope): boolean {
     const arg = (i: number) => this.evalExpr(args[i].value, scope);
     const target = (): AssignTarget | null => this.exprToTarget(args[0].value);
@@ -1578,56 +1591,6 @@ export class PlsqlInterpreter {
     }
   }
 
-  private execUtlFileProc(member: string, args: CallArg[], scope: Scope): boolean {
-    const api = this.host.utlFile!;
-    const arg = (i: number) => this.evalExpr(args[i].value, scope);
-    const txt = (i: number) => this.toText(arg(i));
-    const handle = () => Number(arg(0));
-    switch (member) {
-      // FOPEN as a statement: open then discard the handle (rare, but legal).
-      case 'FOPEN':
-        api.fopen(txt(0), txt(1), txt(2), args.length > 3 ? Number(arg(3)) : undefined);
-        return true;
-      case 'PUT_LINE': api.putLine(handle(), txt(1)); return true;
-      case 'PUT': api.put(handle(), txt(1)); return true;
-      case 'PUTF': api.put(handle(), this.formatPutf(txt(1), args, scope)); return true;
-      case 'NEW_LINE': api.newLine(handle(), args.length > 1 ? Number(arg(1)) : 1); return true;
-      case 'GET_LINE': {
-        const line = api.getLine(handle());
-        const target = this.exprToTarget(args[1].value);
-        if (target) this.execAssign(target, line, scope);
-        return true;
-      }
-      case 'FFLUSH': api.fflush(handle()); return true;
-      case 'FCLOSE': api.fclose(handle()); return true;
-      case 'FCLOSE_ALL': api.fcloseAll(); return true;
-      case 'FREMOVE': api.fremove(txt(0), txt(1)); return true;
-      case 'FRENAME':
-        api.frename(txt(0), txt(1), txt(2), txt(3), args.length > 4 ? this.evalExpr(args[4].value, scope) === true : false);
-        return true;
-      case 'FCOPY': api.fcopy(txt(0), txt(1), txt(2), txt(3)); return true;
-    }
-    return false;
-  }
-
-  /** UTL_FILE.PUTF format: `%s` consumes the next argument, `\n` a newline. */
-  private formatPutf(format: string, args: CallArg[], scope: Scope): string {
-    let argIdx = 2; // args[0]=handle, args[1]=format, rest are substitutions
-    let out = '';
-    for (let i = 0; i < format.length; i++) {
-      if (format[i] === '%' && format[i + 1] === 's') {
-        out += argIdx < args.length ? this.toText(this.evalExpr(args[argIdx++].value, scope)) : '';
-        i++;
-      } else if (format[i] === '\\' && format[i + 1] === 'n') {
-        out += '\n';
-        i++;
-      } else {
-        out += format[i];
-      }
-    }
-    return out;
-  }
-
   private tryCollectionMethodExpr(name: string, args: CallArg[], scope: Scope): { handled: boolean; value: PlsqlValue } {
     const dot = name.lastIndexOf('.');
     if (dot < 0) return { handled: false, value: null };
@@ -1655,6 +1618,7 @@ export class PlsqlInterpreter {
     const str = (i: number) => { const v = ev(i); return v === null ? null : this.toText(v); };
     const h = (value: PlsqlValue) => ({ handled: true, value });
     if (/(^|\.)FORMAT_ERROR_STACK$/.test(up)) return h(this.errorStack());
+    if (/(^|\.)FORMAT_ERROR_BACKTRACE$/.test(up)) return h(this.errorBacktrace());
     const delegated = this.tryDelegateToSqlRegistry(up, args, scope);
     if (delegated) return delegated;
     switch (up) {
