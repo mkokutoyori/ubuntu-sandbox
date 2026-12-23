@@ -1,3 +1,4 @@
+import { databaseRoleOf, dbUniqueNameOf } from '../core/databaseRole';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
@@ -162,7 +163,7 @@ export class ListDbUniqueNameCommand implements IRmanCommand<string[]> {
     if (!recoveryCatalog) {
       const known = ctx.getIncarnations?.() ?? [];
       const current = known.find(incarnation => incarnation.status === 'CURRENT') ?? known[known.length - 1];
-      return ok(databaseListLines([{ key: String(current?.key ?? 1), name: ctx.dbName, id: String(ctx.dbId.value), role: 'PRIMARY', uniqueName: ctx.dbName }]));
+      return ok(databaseListLines([{ key: String(current?.key ?? 1), name: ctx.dbName, id: String(ctx.dbId.value), role: databaseRoleOf(ctx), uniqueName: dbUniqueNameOf(ctx) }]));
     }
     if (!recoveryCatalog.installed()) return err(rmanStack(failureOfCommand('list', cmdCtx), RMAN_ERRORS.RMAN_06428));
     return ok(databaseListLines(recoveryCatalog.databases().map(row => ({

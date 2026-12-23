@@ -39,6 +39,7 @@ describe('Data Guard : l application du redo', () => {
       const db = getOracleDatabase(s.getId());
       (db.instance as unknown as { _archiveLogMode: boolean })._archiveLogMode = true;
     }
+    for (const statement of ['SHUTDOWN IMMEDIATE;', 'STARTUP MOUNT;', 'ALTER DATABASE CONVERT TO PHYSICAL STANDBY;', 'ALTER DATABASE OPEN;']) lab.sql(dr, statement);
     lab.sql(prod,
       `ALTER SYSTEM SET LOG_ARCHIVE_DEST_2 = 'SERVICE=${lab.drIp}:1521/ORCL ASYNC DB_UNIQUE_NAME=DR';`);
     lab.sql(prod, 'ALTER SYSTEM SET LOG_ARCHIVE_DEST_STATE_2 = ENABLE;');

@@ -14,7 +14,7 @@ import { followSynonyms } from './naming/SynonymResolution';
 import { hostOffsetSpec, hostTimestampTzText, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
 
 import { IDLE_INSTANCE_ORACLE_PID, OracleInstance } from './OracleInstance';
-import { standbyRefusesStatement, ORA_16000 } from './dataguard/StandbyWriteGuard';
+import { mountedRefusesChange, standbyRefusesStatement, readOnlyRefusal } from './dataguard/StandbyWriteGuard';
 import { idleInstanceRefuses, mountedRefusesQuery, unmountedRefusesQuery } from './MountedStateGuard';
 import type { ActiveSessionInfo } from './security/SessionLimitTracker';
 import {
@@ -1396,6 +1396,7 @@ export class OracleDatabase implements SqlCommandHost {
   private loadShippedTablespace(shipped: ShippedDatabaseFile): void {
     const payload = parseDatafileImage(shipped.body);
     if (payload) this.storage.loadTablespace(payload);
+    if (this.storage.getTablespace(shipped.tablespace)?.status !== 'READ ONLY') this.instance.noteStandbyDatafile(shipped.fileNo, payload?.checkpointScn);
     this.instance.logAlertEvent(`Datafile ${shipped.fileNo} received from ${shipped.fromDbUniqueName}: ${shipped.path}`);
   }
 
@@ -1473,9 +1474,10 @@ export class OracleDatabase implements SqlCommandHost {
 
     if (/^CALL\s/i.test(trimmed)) return executor.runCursor(sent, CALL_COMMAND_TYPE, () => this.executeCall(executor, trimmed));
 
-    if ((this.instance.databaseRole === 'PHYSICAL STANDBY' || this.instance.openReadOnly)
+    if (this.instance.state === 'MOUNT' && mountedRefusesChange(trimmed)) throw oracleFailure(ORACLE_ERRORS.ORA_01109);
+    if (this.instance.isOpen && (this.instance.databaseRole === 'PHYSICAL STANDBY' || this.instance.openReadOnly)
       && standbyRefusesStatement(trimmed)) {
-      return emptyResult(ORA_16000);
+      throw readOnlyRefusal(sent);
     }
 
     if ((this.instance.state === 'MOUNT' || this.instance.state === 'NOMOUNT')

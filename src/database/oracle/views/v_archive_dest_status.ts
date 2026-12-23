@@ -24,13 +24,17 @@ registerView({
         : dest.state === 'DEFER' ? 'DEFERRED'
           : etat?.status === 'ERROR' ? 'ERROR'
             : 'VALID';
+      const contact = service ? etat?.contact ?? null : null;
       const archivedSequence = unset ? 0 : service ? etat?.sequence ?? 0 : lastArchived;
+      const behind = contact !== null && instance.redoMissingFrom(contact).length > 0;
+      const recovery = contact?.recovering !== true ? 'IDLE' : contact.openMode === 'OPEN_READ-ONLY' ? 'MANAGED REAL TIME APPLY WITH QUERY' : 'MANAGED REAL TIME APPLY';
+      const gapStatus = !service ? null : status === 'ERROR' || behind ? 'RESOLVABLE GAP' : contact === null ? null : 'NO GAP';
       rows.push([
-        i, `LOG_ARCHIVE_DEST_${i}`, status, service ? 'PHYSICAL' : 'LOCAL',
-        unset || (service && status !== 'VALID') ? 'UNKNOWN' : service ? 'MOUNTED-STANDBY' : instance.isOpen ? 'OPEN' : 'MOUNTED',
-        'IDLE', instance.protectionMode, unset ? null : dest.target, 0, 0,
-        unset ? 0 : 1, archivedSequence, 0, 0, etat?.error ?? null, 'NO',
-        dest.dbUniqueName ?? 'NONE', 'CHECK CONFIGURATION', 'NO', null, 0,
+        i, `LOG_ARCHIVE_DEST_${i}`, status, !service ? 'LOCAL' : contact === null ? 'UNKNOWN' : 'PHYSICAL',
+        service ? contact?.openMode ?? 'UNKNOWN' : unset ? 'UNKNOWN' : instance.isOpen ? 'OPEN' : 'MOUNTED',
+        recovery, instance.protectionMode, unset ? null : dest.target, contact?.standbyLogs ?? 0, 0,
+        unset ? 0 : 1, archivedSequence, contact === null ? 0 : 1, contact?.appliedSequence ?? 0, etat?.error ?? null, 'NO',
+        dest.dbUniqueName ?? 'NONE', 'CHECK CONFIGURATION', 'NO', gapStatus, 0,
       ]);
     }
     return queryResult(

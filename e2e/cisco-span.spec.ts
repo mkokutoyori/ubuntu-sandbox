@@ -129,8 +129,8 @@ test.describe('Cisco SPAN — monitor session through the real UI', () => {
     await typeCmd(page, 'end');
     await typeCmd(page, 'show monitor session 4');
     await waitForText(page, 'Session 4');
-    await waitForText(page, /Both\s+:\s+FastEthernet0\/1/);
-    await waitForText(page, /Destination Ports\s+:\s+FastEthernet0\/8/);
+    await waitForText(page, /Both\s+:\s+Fa0\/1/);
+    await waitForText(page, /Destination Ports\s+:\s+Fa0\/8/);
   });
 
   test('no monitor session removes the mirror — tcpdump sees nothing afterwards', async ({ page }) => {

@@ -4,6 +4,7 @@
  * Synchronous read from IRmanOracleContext (datafile list) and catalog.
  */
 
+import { databaseRoleOf, dbUniqueNameOf } from '../core/databaseRole';
 import { rmanNowMs } from '../core/pureUtils';
 import { obsoleteTableLines } from '../core/obsoleteTable';
 import { findObsolescence } from '../policy/archivedLogRetention';
@@ -175,7 +176,8 @@ export class ReportCommand implements IRmanCommand<string[]> {
     if (!recoveryCatalog) {
       if (moment !== '') return failed(RMAN_ERRORS.RMAN_06137);
       const files = ctx.getDatafiles().map(file => ({ ...file, rollback: file.tablespace.startsWith('UNDO') || file.tablespace === 'SYSTEM' }));
-      return ok(schemaLines(ctx.dbName, files, ctx.getTempfiles?.() ?? []));
+      const report = schemaLines(dbUniqueNameOf(ctx), files, ctx.getTempfiles?.() ?? [], ctx.standbyState?.() !== 'MOUNTED');
+      return ok(databaseRoleOf(ctx) === 'PHYSICAL STANDBY' ? [RMAN_ERRORS.RMAN_06139, ...report] : report);
     }
     const point = schemaMoment(moment, ctx);
     if (point === undefined) return failed(ORACLE_ERRORS.ORA_01858);
@@ -209,7 +211,7 @@ function schemaMoment(clause: string, ctx: IRmanOracleContext): SchemaMoment | u
   return time === null ? undefined : { time: rmanWall(ctx, time) };
 }
 
-function schemaLines(uniqueName: string, datafiles: ReadonlyArray<SchemaFile & { readonly rollback: boolean }>, tempfiles: ReadonlyArray<SchemaFile & { readonly autoextend: boolean; readonly maxSizeBytes: number }>): string[] {
+function schemaLines(uniqueName: string, datafiles: ReadonlyArray<SchemaFile & { readonly rollback: boolean }>, tempfiles: ReadonlyArray<SchemaFile & { readonly autoextend: boolean; readonly maxSizeBytes: number }>, dictionaryReadable = true): string[] {
   const identity = (file: SchemaFile): string => `${padToWidth(String(file.fileNo), 4)} ${padToWidth(String(Math.round(file.sizeBytes / MEGABYTE)), 8)} ${padToWidth(file.tablespace, 20)}`;
   return [
     `Report of database schema for database with db_unique_name ${uniqueName}`,
@@ -218,7 +220,7 @@ function schemaLines(uniqueName: string, datafiles: ReadonlyArray<SchemaFile & {
     '===========================',
     'File Size(MB) Tablespace           RB segs Datafile Name',
     '---- -------- -------------------- ------- ------------------------',
-    ...datafiles.map(file => `${identity(file)} ${padToWidth(file.rollback ? 'YES' : 'NO', 7)} ${file.path}`),
+    ...datafiles.map(file => `${identity(file)} ${padToWidth(!dictionaryReadable ? '***' : file.rollback ? 'YES' : 'NO', 7)} ${file.path}`),
     '', 'List of Temporary Files', '=======================',
     'File Size(MB) Tablespace           Maxsize(MB) Tempfile Name',
     '---- -------- -------------------- ----------- --------------------',

@@ -111,6 +111,13 @@ export interface RuntimeArchivedLogRecord {
   deleted?: boolean;
   expired?: boolean;
   unavailable?: boolean;
+  creator?: string;
+  registrar?: string;
+  endOfRedo?: boolean;
+}
+
+export interface RuntimeShippedLogRecord extends RuntimeArchivedLogRecord {
+  readonly destId: number;
 }
 
 export interface RuntimeLogHistoryRecord {
@@ -257,6 +264,7 @@ export class OracleRuntimeState {
   readonly transactions = new Map<number, RuntimeTransactionRecord>();
   readonly locks: RuntimeLockRecord[] = [];
   readonly archivedLogs: RuntimeArchivedLogRecord[] = [];
+  readonly shippedLogs: RuntimeShippedLogRecord[] = [];
   readonly logHistory: RuntimeLogHistoryRecord[] = [];
   readonly blockCorruptions: RuntimeBlockCorruptionRecord[] = [];
   readonly backupCorruptions: RuntimeBackupCorruptionRecord[] = [];
