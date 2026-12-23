@@ -5892,8 +5892,8 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private insertRowChecked(schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow, targetPartition: ((row: StorageRow) => boolean) | null = null): void {
-    this.partitions.routeInsert(tableMeta, schema, tableName, row);
-    if (targetPartition !== null) this.partitions.requireInTarget(tableMeta, schema, tableName, row, targetPartition);
+    this.partitions.routeInsert(tableMeta, row);
+    if (targetPartition !== null) this.partitions.requireInTarget(row, targetPartition);
     const tsName = tableMeta.tablespace ?? 'USERS';
     const capacity = this.storage.reserveTablespaceSpace(tsName, ROW_FOOTPRINT_BYTES);
     if (!capacity.ok) {
@@ -6579,7 +6579,7 @@ export class OracleExecutor extends BaseExecutor {
         keyConflicts.push(newRow);
       }
       this.constraints.validateParentKeyUpdate(schema, tableName, row, newRow);
-      this.partitions.routeUpdate(tableMeta, schema, tableName, row, newRow);
+      this.partitions.routeUpdate(tableMeta, row, newRow);
       try {
         this.constraints.validateUniqueIndexes(schema, tableName, tableMeta, newRow, row);
       } catch (failure) {

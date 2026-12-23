@@ -102,7 +102,7 @@ RMAN-03002: failure of restore command at 01/18/2027 08:20:10
 ORA-19870: error while restoring backup piece /sauvegardes/ORCL_20270118_4u5cr85h_1_1.bkp
 ORA-19573: cannot obtain exclusive enqueue for datafile 5
 ORA-19890: data file already in use
-ORA-45909: Restore, recover or block media recovery may be in progress.
+ORA-45909: restore, recover or block media recovery may be in progress
 ```
 
 ::: error
