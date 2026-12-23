@@ -22,7 +22,7 @@ import { LinuxPC } from '@/network/devices/LinuxPC';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 
 const ESC = String.fromCharCode(27);
-const BLUE_HOME = `${ESC}[1;34m/home${ESC}[0m`;
+const BLUE_HOME = `${ESC}[0m${ESC}[01;34m/home${ESC}[0m`;
 
 async function inTerminal(machine: LinuxMachine, user: string, ...lines: string[]): Promise<string> {
   const session = machine.openShellSession({ user, readsTerminal: true });

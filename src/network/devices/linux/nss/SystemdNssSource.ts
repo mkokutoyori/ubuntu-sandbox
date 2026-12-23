@@ -23,10 +23,10 @@ const SYNTH_PASSWD_BY_UID = new Map<number, NssPasswdEntry>([
 ]);
 export const SYNTH_GROUP: Record<string, NssGroupEntry> = {
   root:   { name: 'root',   passwd: 'x', gid: 0,     members: [] },
-  nobody: { name: 'nobody', passwd: 'x', gid: 65534, members: [] },
+  nogroup: { name: 'nogroup', passwd: 'x', gid: 65534, members: [] },
 };
 const SYNTH_GROUP_BY_GID = new Map<number, NssGroupEntry>([
-  [0, SYNTH_GROUP.root], [65534, SYNTH_GROUP.nobody],
+  [0, SYNTH_GROUP.root], [65534, SYNTH_GROUP.nogroup],
 ]);
 
 function lockedShadow(name: string): NssShadowEntry {

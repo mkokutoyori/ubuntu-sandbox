@@ -16,6 +16,7 @@ import { lsColumns, lsCommas, lsEscapeNonPrinting, lsExtension, lsHideControl, l
 import { parseBlockSize, scaledSize, type BlockScale } from './coreutils/BlockSize';
 import { quoteLocale, usesCurlyQuotes } from './coreutils/CoreutilsKit';
 import { shortOptions } from './commands/Getopt';
+import { LsPainter, type LsColorEnvironment } from './coreutils/LsColors';
 import { parseChmodMode } from './ChmodMode';
 import { interpretEscapes } from './LinuxShellParser';
 import type { PathActor } from './VfsPath';
@@ -31,20 +32,6 @@ export function actorOf(ctx: ShellContext): PathActor {
     groupNames: groups.map((g) => g.name),
   };
 }
-
-// ANSI color codes matching GNU ls defaults (LS_COLORS)
-const C = {
-  RESET: '\x1b[0m',
-  BOLD_BLUE: '\x1b[1;34m',    // directories
-  BOLD_CYAN: '\x1b[1;36m',    // symlinks
-  BOLD_GREEN: '\x1b[1;32m',   // executables
-  BOLD_YELLOW: '\x1b[1;33m',  // FIFOs (named pipes)
-  BOLD_MAGENTA: '\x1b[1;35m', // sockets
-  BOLD_YELBG: '\x1b[30;43m',  // sticky + other-writable dirs
-  BOLD_BLUEBG: '\x1b[34;42m', // other-writable dirs (no sticky)
-  BOLD_GREENBG: '\x1b[37;42m',// sticky dirs (not other-writable)
-  CHARDEV: '\x1b[1;33m',      // character devices (bold yellow)
-};
 
 export interface ShellContext {
   vfs: VirtualFileSystem;
@@ -63,6 +50,7 @@ export interface ShellContext {
   nowMs?: () => number;
   deviceOf?: (absPath: string) => number;
   hostname?: () => string;
+  environment?: () => Readonly<Record<string, string>>;
 }
 
 export function cmdTouch(ctx: ShellContext, args: string[]): string {
@@ -204,6 +192,7 @@ interface LsOpts {
   quoting: LsQuoting;
   hideControl: boolean;
   useColor: boolean;
+  painter: LsPainter | null;
   sort: LsSort;
   groupDirectoriesFirst: boolean;
   recursive: boolean;
@@ -256,13 +245,31 @@ function lsInvalidArgument(option: string, value: string, requestedKind: 'invali
   return lines.join('\n');
 }
 
+const LS_QUOTING_STYLES: readonly LsQuoting[] = ['literal', 'c', 'c-maybe', 'escape', 'locale', 'clocale', 'shell', 'shell-always', 'shell-escape', 'shell-escape-always'];
+
+function lsQuotingStyle(given: string): LsQuoting | { readonly refusal: 'ambiguous' | 'invalid' } {
+  const prefixed = LS_QUOTING_STYLES.filter((name) => name.startsWith(given));
+  const exact = LS_QUOTING_STYLES.find((name) => name === given);
+  if (exact !== undefined) return exact;
+  return given !== '' && prefixed.length === 1 ? prefixed[0] : { refusal: prefixed.length > 1 ? 'ambiguous' : 'invalid' };
+}
+
+function lsDefaultQuoting(ctx: ShellContext): { readonly quoting: LsQuoting; readonly diagnostics: readonly string[] } {
+  const standard: LsQuoting = ctx.color === true ? 'shell-escape' : 'literal';
+  const asked = ctx.environment?.().QUOTING_STYLE;
+  if (asked === undefined) return { quoting: standard, diagnostics: [] };
+  const style = lsQuotingStyle(asked);
+  if (typeof style !== 'object') return { quoting: style, diagnostics: [] };
+  return { quoting: standard, diagnostics: [`ls: ignoring invalid value of environment variable QUOTING_STYLE: ${quoteLocale(asked)}`] };
+}
+
 function parseLsArguments(ctx: ShellContext, args: readonly string[]): { opts: LsOpts; paths: string[]; dirOnly: boolean } | string {
   const set = gnuOptionSet('ls');
   const opts: LsOpts = {
     timing: { field: 'mtime', style: null, reverse: false },
     format: ctx.isPiped === true ? 'single' : 'columns',
-    all: 'none', showInode: false, showSize: false, human: null, scale: null, indicator: 'none', quoting: 'literal',
-    hideControl: false, useColor: false, sort: 'name', groupDirectoriesFirst: false,
+    all: 'none', showInode: false, showSize: false, human: null, scale: null, indicator: 'none', quoting: lsDefaultQuoting(ctx).quoting,
+    hideControl: false, useColor: false, painter: null, sort: 'name', groupDirectoriesFirst: false,
     recursive: false, ignore: [], hide: [], ignoreBackups: false, width: DEFAULT_LINE_WIDTH, zero: false, dired: false, hyperlink: false, tabSize: 8,
     context: false, hideOwner: false, hideGroup: false, numeric: false, author: false, dereference: 'none',
   };
@@ -391,13 +398,10 @@ function parseLsArguments(ctx: ShellContext, args: readonly string[]): { opts: L
       case 'file-type': opts.indicator = 'file-type'; break;
       case 'quote-name': opts.quoting = 'c'; break;
       case 'quoting-style': {
-        const styles: Record<string, LsQuoting> = { literal: 'literal', c: 'c', 'c-maybe': 'c-maybe', escape: 'escape', locale: 'locale', clocale: 'clocale', shell: 'shell', 'shell-always': 'shell-always', 'shell-escape': 'shell-escape', 'shell-escape-always': 'shell-escape-always' };
         const given = argument ?? '';
-        const exact = styles[given];
-        const prefixed = Object.keys(styles).filter((name) => name.startsWith(given));
-        if (exact !== undefined) opts.quoting = exact;
-        else if (given !== '' && prefixed.length === 1) opts.quoting = styles[prefixed[0]];
-        else return lsInvalidArgument('quoting-style', given, prefixed.length > 1 ? 'ambiguous' : 'invalid');
+        const style = lsQuotingStyle(given);
+        if (typeof style === 'object') return lsInvalidArgument('quoting-style', given, style.refusal);
+        opts.quoting = style;
         break;
       }
       case 'literal': opts.quoting = 'literal'; break;
@@ -454,13 +458,20 @@ export interface LsStreams {
   readonly stderr: string;
 }
 
+function lsColorEnvironment(ctx: ShellContext): LsColorEnvironment {
+  const environment = ctx.environment?.() ?? {};
+  return { lsColors: environment.LS_COLORS ?? '', term: environment.TERM ?? '', colorterm: environment.COLORTERM ?? '' };
+}
+
 export function cmdLs(ctx: ShellContext, args: string[]): LsStreams {
   const parsed = parseLsArguments(ctx, args);
   if (typeof parsed === 'string') return { stdout: '', stderr: parsed };
   const { opts, dirOnly } = parsed;
+  const painting = opts.useColor ? LsPainter.from(lsColorEnvironment(ctx)) : { painter: null, diagnostics: [] };
+  opts.painter = painting.painter;
   const paths = parsed.paths.length === 0 ? ['.'] : parsed.paths;
 
-  const failures: string[] = [];
+  const failures: string[] = [...lsDefaultQuoting(ctx).diagnostics, ...painting.diagnostics];
   const diagnostics: string[] = [];
   const listedFiles: LsEntry[] = [];
   const listedDirectories: Array<{ name: string; absPath: string }> = [];
@@ -503,7 +514,8 @@ export function cmdLs(ctx: ShellContext, args: string[]): LsStreams {
     const listing = listDir(ctx, directory.absPath, directory.name, opts, diagnostics);
     if (listing !== null) out.push(listing);
   });
-  const text = out.join(eol);
+  const listed = out.join(eol);
+  const text = opts.painter === null ? listed : opts.painter.finish(listed.trimEnd());
   if (opts.dired && !opts.hyperlink && opts.format === 'long' && !opts.zero) {
     return { stdout: diredOutput(text.trimEnd(), opts), stderr: [...failures, ...diagnostics].join('\n') };
   }
@@ -656,11 +668,25 @@ function percentEncodePath(path: string): string {
   }).join('');
 }
 
-function nameCell(ctx: ShellContext, entry: LsEntry, opts: LsOpts, alignUnquoted: boolean): string {
-  let cell = colorName(quotedName(entry.name, opts, alignUnquoted), entry.inode, opts.useColor);
-  if (opts.hyperlink) cell = hyperlinked(ctx, entry.absPath, cell);
-  if (!opts.dired || opts.hyperlink || opts.format !== 'long') return cell;
-  return cell.startsWith(' ') ? ` ${DIRED_NAME_OPEN}${cell.slice(1)}${DIRED_NAME_CLOSE}` : `${DIRED_NAME_OPEN}${cell}${DIRED_NAME_CLOSE}`;
+function followedLink(ctx: ShellContext, entry: LsEntry, opts: LsOpts): INode | null {
+  const traced = opts.painter?.resolvesLinks(opts.format === 'long') === true || opts.indicator === 'classify' || opts.indicator === 'file-type';
+  const resolved = traced ? ctx.vfs.realpath(entry.absPath, '/', false) : null;
+  return resolved === null ? null : ctx.vfs.resolveInode(resolved, false);
+}
+
+function nameCell(ctx: ShellContext, entry: LsEntry, opts: LsOpts, alignUnquoted: boolean, startColumn = 0): string {
+  const quoted = quotedName(entry.name, opts, alignUnquoted);
+  const pad = alignUnquoted && quoted.startsWith(' ') ? ' ' : '';
+  let cell = quoted.slice(pad.length);
+  const painter = opts.painter;
+  const linked = opts.hyperlink ? hyperlinked(ctx, entry.absPath, cell) : cell;
+  if (painter !== null) {
+    const target = entry.inode.type === 'symlink' ? followedLink(ctx, entry, opts) : entry.inode;
+    const shown = painter.followsReferent && target !== null ? target : entry.inode;
+    cell = painter.paint(linked, { name: entry.name, inode: shown, dangling: target === null }, startColumn, opts.width);
+  } else cell = linked;
+  if (!opts.dired || opts.hyperlink || opts.format !== 'long') return pad + cell;
+  return `${pad}${DIRED_NAME_OPEN}${cell}${DIRED_NAME_CLOSE}`;
 }
 
 function hyperlinked(ctx: ShellContext, absPath: string, text: string): string {
@@ -673,12 +699,13 @@ function headingCell(ctx: ShellContext, name: string, absPath: string, opts: LsO
   return opts.dired && !opts.hyperlink && opts.format === 'long' ? `${DIRED_HEADING_OPEN}${text}${DIRED_HEADING_CLOSE}:` : `${text}:`;
 }
 
-function linkTargetText(ctx: ShellContext, entry: LsEntry, opts: LsOpts): string {
-  let text = quotedName(ctx.vfs.linkTarget(entry.inode), opts);
+function linkTargetText(ctx: ShellContext, entry: LsEntry, opts: LsOpts, startColumn: number): string {
+  const name = ctx.vfs.linkTarget(entry.inode);
+  let text = quotedName(name, opts);
   if (opts.hyperlink) text = hyperlinked(ctx, entry.absPath, text);
-  const resolved = ctx.vfs.realpath(entry.absPath, '/', false);
-  const targetInode = resolved === null ? null : ctx.vfs.resolveInode(resolved, false);
-  return targetInode === null || opts.indicator === 'slash' ? text : text + indicatorOf(targetInode, opts.indicator);
+  const target = followedLink(ctx, entry, opts);
+  if (opts.painter !== null) text = opts.painter.paint(text, { name, inode: target, dangling: false }, startColumn, opts.width);
+  return target === null ? text : text + indicatorOf(target, opts.indicator);
 }
 
 function renderEntries(ctx: ShellContext, entries: LsEntry[], opts: LsOpts, withTotal: boolean, widthPeers: LsEntry[] = []): { lines: string[] } {
@@ -733,9 +760,10 @@ function renderEntries(ctx: ShellContext, entries: LsEntry[], opts: LsOpts, with
       if (opts.context) cells.push('?');
       cells.push(padToWidth(sizeOf(e), widths.size, 'right'));
       cells.push(formatLsTime(opts.timing.style, e.inode[opts.timing.field], ctx.zone, ctx.nowMs?.() ?? simulationNowMs()));
-      const name = nameCell(ctx, e, opts, alignUnquoted) + indicatorOf(e.inode, opts.indicator, true);
-      let line = `${prefixOf(e)}${cells.join(' ')} ${name}`;
-      if (e.inode.type === 'symlink' && opts.dereference !== 'all') line += ` -> ${linkTargetText(ctx, e, opts)}`;
+      const details = `${prefixOf(e)}${cells.join(' ')} `;
+      const name = nameCell(ctx, e, opts, alignUnquoted, details.length) + indicatorOf(e.inode, opts.indicator, true);
+      let line = `${opts.painter?.startLine() ?? ''}${details}${name}`;
+      if (e.inode.type === 'symlink' && opts.dereference !== 'all') line += ` -> ${linkTargetText(ctx, e, opts, details.length + quotedName(e.name, opts, alignUnquoted).length + 4)}`;
       lines.push(line);
     }
     return { lines };
@@ -749,36 +777,13 @@ function renderEntries(ctx: ShellContext, entries: LsEntry[], opts: LsOpts, with
   for (const e of entries) {
     const base = quotedName(e.name, opts, alignUnquoted) + indicatorOf(e.inode, opts.indicator);
     const prefix = prefixOf(e);
-    shown.push(prefix + nameCell(ctx, e, opts, alignUnquoted) + indicatorOf(e.inode, opts.indicator));
+    shown.push((opts.painter?.startLine() ?? '') + prefix + nameCell(ctx, e, opts, alignUnquoted) + indicatorOf(e.inode, opts.indicator));
     lengths.push(prefix.length + base.length);
   }
   if (opts.format === 'single' || shown.length === 0) lines.push(...shown);
   else if (opts.format === 'commas') lines.push(...lsCommas(shown, lengths, opts.width));
   else lines.push(...lsColumns(shown, lengths, opts.width, opts.format === 'across', opts.tabSize));
   return { lines };
-}
-
-function colorName(name: string, inode: INode, useColor = true): string {
-  if (!useColor) return name;
-  switch (inode.type) {
-    case 'directory': {
-      const sticky = (inode.permissions >> 9) & 1;
-      const ow = (inode.permissions & 0o002);
-      if (sticky && ow) return `${C.BOLD_YELBG}${name}${C.RESET}`;
-      if (ow) return `${C.BOLD_BLUEBG}${name}${C.RESET}`;
-      if (sticky) return `${C.BOLD_GREENBG}${name}${C.RESET}`;
-      return `${C.BOLD_BLUE}${name}${C.RESET}`;
-    }
-    case 'symlink': return `${C.BOLD_CYAN}${name}${C.RESET}`;
-    case 'fifo': return `${C.BOLD_YELLOW}${name}${C.RESET}`;
-    case 'socket': return `${C.BOLD_MAGENTA}${name}${C.RESET}`;
-    case 'chardev':
-    case 'blockdev': return `${C.CHARDEV}${name}${C.RESET}`;
-    case 'file':
-      if (inode.permissions & 0o111) return `${C.BOLD_GREEN}${name}${C.RESET}`;
-      return name;
-    default: return name;
-  }
 }
 
 export interface CatFlags {

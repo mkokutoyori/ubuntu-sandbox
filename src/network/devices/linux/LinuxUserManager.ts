@@ -32,6 +32,7 @@ import { UseraddDefaults } from './iam/fs/UseraddDefaults';
 import { IamFilesystem } from './iam/fs/IamFilesystem';
 import { IAM_PATHS } from './iam/fs/IamPaths';
 import { BASE_GROUP_MASTER, BASE_PASSWD_MASTER } from './iam/fs/UbuntuAccountFiles';
+import { SERVER_ACCOUNT_SEED } from './iam/fs/SystemAccounts';
 import { parseAccountDatabase } from './iam/fs/AccountDatabaseParser';
 import { hashPassword, sha512Crypt, verifyCrypt } from '@/crypto/passwords';
 import {
@@ -181,6 +182,11 @@ export class LinuxUserManager {
       if (name === undefined || name === '') continue;
       this.addGroup(new LinuxGroup({ name, gid: Number(gid), systemGroup: true }));
     }
+    for (const account of SERVER_ACCOUNT_SEED.accounts) {
+      this.addUser(new LinuxUserAccount({ ...account, password: '*', locked: false, systemAccount: true }));
+    }
+    for (const group of SERVER_ACCOUNT_SEED.groups) this.addGroup(new LinuxGroup({ ...group, systemGroup: true }));
+    for (const { user, group } of SERVER_ACCOUNT_SEED.memberships) this.groups.get(group)?.members.push(user);
 
     // Seed the policy / defaults configuration and the skeleton directory,
     // the PAM password-policy stack, then materialise the account database.

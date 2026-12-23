@@ -71,8 +71,8 @@ describe('rsyslog installed as the Ubuntu 22.04 package installs it', () => {
 
   it('the postinst created the syslog account upward from FIRST_SYSTEM_UID, in the adm group', async () => {
     const host = server();
-    expect((await host.executeCommand('getent passwd syslog')).trim()).toBe('syslog:x:100:101::/home/syslog:/usr/sbin/nologin');
-    expect((await host.executeCommand('getent group syslog')).trim()).toBe('syslog:x:101:');
+    expect((await host.executeCommand('getent passwd syslog')).trim()).toBe('syslog:x:104:111::/home/syslog:/usr/sbin/nologin');
+    expect((await host.executeCommand('getent group syslog')).trim()).toBe('syslog:x:111:');
     expect((await host.executeCommand('id -nG syslog')).trim()).toBe('syslog adm');
   });
 
@@ -80,8 +80,8 @@ describe('rsyslog installed as the Ubuntu 22.04 package installs it', () => {
     const host = server();
     expect((await host.executeCommand('ps -o user= -p $(pidof rsyslogd)')).trim()).toBe('syslog');
     const syslog = await host.executeCommand('cat /var/log/syslog');
-    expect(syslog).toContain("rsyslogd: rsyslogd's groupid changed to 101");
-    expect(syslog).toContain("rsyslogd: rsyslogd's userid changed to 100");
+    expect(syslog).toContain("rsyslogd: rsyslogd's groupid changed to 111");
+    expect(syslog).toContain("rsyslogd: rsyslogd's userid changed to 104");
   });
 
   it('/var/log, the spool and the log files carry the ownership the package gives them', async () => {
@@ -107,12 +107,12 @@ describe('rsyslog installed as the Ubuntu 22.04 package installs it', () => {
   it('adduser --system --group creates the account and its group upward, with the words of adduser', async () => {
     const host = server();
     expect(await host.executeCommand('adduser --system --group svc')).toBe([
-      "Adding system user `svc' (UID 101) ...",
-      "Adding new group `svc' (GID 103) ...",
-      "Adding new user `svc' (UID 101) with group `svc' ...",
+      "Adding system user `svc' (UID 121) ...",
+      "Adding new group `svc' (GID 127) ...",
+      "Adding new user `svc' (UID 121) with group `svc' ...",
       "Creating home directory `/home/svc' ...",
     ].join('\n'));
-    expect((await host.executeCommand('getent passwd svc')).trim()).toBe('svc:x:101:103::/home/svc:/usr/sbin/nologin');
+    expect((await host.executeCommand('getent passwd svc')).trim()).toBe('svc:x:121:127::/home/svc:/usr/sbin/nologin');
   });
 
   it('adduser --system --quiet says nothing and puts the account in nogroup', async () => {

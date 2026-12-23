@@ -47,6 +47,7 @@ import { md5Hex } from '../../../crypto/hash';
 import { stampUnitTransition, type UnitTimestamps } from './systemd/UnitTimestamps';
 import { documentationUrlIsValid } from './systemd/WebUtil';
 
+import { kernelHostname } from './KernelHostname';
 import type { ServiceState } from '../os/OSService';
 export type { ServiceState };
 
@@ -489,6 +490,7 @@ const BASE_UNITS: DefaultUnit[] = [
     type: 'notify',
     execStart: '/lib/systemd/systemd-networkd',
     execReload: '/bin/kill -HUP $MAINPID',
+    user: 'systemd-network',
     after: ['network-pre.target'],
     enabledByDefault: true,
   },
@@ -752,7 +754,6 @@ const SERVER_UNITS: DefaultUnit[] = [
     description: 'Oracle High Availability Services',
     type: 'simple',
     execStart: '/etc/init.d/init.ohasd run',
-    user: 'oracle',
     enabledByDefault: true,
   },
   {
@@ -869,6 +870,11 @@ export const DAEMON_PROGRAMS: ReadonlySet<string> = new Set([...BASE_UNITS, ...S
   .filter((unit) => unit.type !== 'oneshot').map((unit) => executablePathOf(unit.execStart)?.split('/').pop() ?? ''));
 
 const DEFAULT_TASKS_MAX_PERCENT = 15;
+const DROPS_PRIVILEGES_TO: Readonly<Record<string, string>> = { chrony: '_chrony', atd: 'daemon' };
+
+function processUserOf(u: { readonly name: string; readonly user: string }): string {
+  return DROPS_PRIVILEGES_TO[u.name] ?? (u.user || 'root');
+}
 
 export class LinuxServiceManager {
   private nowMs: () => number = simulationNowMs;
@@ -1103,6 +1109,14 @@ export class LinuxServiceManager {
   zone(): string | undefined { return this.zoneName(); }
   clockDate(): Date { return new Date(this.nowMs()); }
 
+  private bootTimeMs: (() => number) | null = null;
+
+  setBootTime(bootTimeMs: () => number): void { this.bootTimeMs = bootTimeMs; }
+
+  bootedUsec(): number { return Math.floor((this.bootTimeMs?.() ?? this.nowMs()) * 1000); }
+
+  hostname(): string { return kernelHostname(this.vfs); }
+
   nowUsec(): number { return Math.floor(this.nowMs() * 1000); }
 
   installedPackageVersion(name: string): string | undefined {
@@ -1211,7 +1225,13 @@ export class LinuxServiceManager {
 
   private programs: UnitProgramHost | null = null;
 
-  setUnitPrograms(host: UnitProgramHost): void { this.programs = host; }
+  setUnitPrograms(host: UnitProgramHost): void {
+    this.programs = host;
+    for (const u of this.units.values()) {
+      const account = u.mainPid === undefined || u.dynamicUser || processUserOf(u) === 'root' ? null : host.account(processUserOf(u));
+      if (account !== null && u.mainPid !== undefined) this.processMgr.setCredentials(u.mainPid, processUserOf(u), account.uid, account.gid);
+    }
+  }
 
   private executesPrograms(u: LinuxService): boolean {
     if (this.programs === null || unitSuffix(u.name) !== 'service' || this.dynamicListeners.has(u.name) || SERVICE_LISTENERS[u.name] !== undefined) return false;
@@ -1520,7 +1540,7 @@ export class LinuxServiceManager {
   }
 
   private spawnMain(u: LinuxService): void {
-    const user = u.user || 'root';
+    const user = processUserOf(u);
     const daemon = this.daemonProcesses.get(u.name)?.(u.execStart);
     if (daemon !== undefined) this.runLaunchers(u);
     const account = u.dynamicUser && this.dynamicUsers ? this.dynamicUsers.allocate(user) : this.programs?.account(user) ?? null;

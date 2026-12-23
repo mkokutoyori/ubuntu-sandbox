@@ -6,6 +6,7 @@
  * via buildInteractiveFlow() → InteractiveFlowEngine.
  */
 
+import { opensStelnetClient } from '@/network/devices/shells/HuaweiVRPShell';
 import type { ICLIDevice } from '@/network';
 import { VRP_SSH, type SshDialect } from '@/terminal/ssh/sshDialect';
 import { CLITerminalSession } from './CLITerminalSession';
@@ -88,6 +89,10 @@ export class HuaweiTerminalSession extends CLITerminalSession {
   }
 
   protected override sshInteractiveVerbs(): string[] { return ['ssh', 'stelnet']; }
+
+  protected override sshInteractiveModeAllowed(clientLine: string): boolean {
+    return (this.vty?.state.mode === 'system' && opensStelnetClient(clientLine)) || super.sshInteractiveModeAllowed(clientLine);
+  }
 
   protected override onLineAssigned(kind: CliLineKind, index: number, recordId: string): void {
     this.vty?.assignLine(kind, index, recordId);

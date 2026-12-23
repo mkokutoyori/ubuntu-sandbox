@@ -172,7 +172,7 @@ export function planLinuxStream(
   if (commandLine.includes('||')) return null;
   const filters = stages.slice(1);
   if (!filters.every(isLinewiseFilter)) return null;
-  const head = planStage(dev, session, stages[0], screen);
+  const head = planStage(dev, session, stages[0], screen, true);
   if (head === null || head.kind !== 'job' || !head.lineOriented) return null;
   const tail = filters.join(' | ');
   const passes = (line: string): string => dev.runCommandFrameInSession(`printf '%s\\n' ${shellQuote(line)} | ${tail}`, session).replace(/\n$/, '');
@@ -199,7 +199,7 @@ function planSequence(
       let previous: typeof chains[number]['operator'] = ';';
       for (const chain of prefix) {
         if (previous === '&&' && !succeeded) { previous = chain.operator; continue; }
-        const out = dev.runCommandFrameInSession(chain.text, session).replace(/\n$/, '');
+        const out = dev.runCommandFrameInSession(chain.text, session, true).replace(/\n$/, '');
         if (out.length > 0) emit(ctx, out);
         succeeded = session.lastExitCode === 0;
         previous = chain.operator;
@@ -212,7 +212,7 @@ function planSequence(
 }
 
 function planStage(
-  dev: LinuxMachine, session: LinuxShellSession, commandLine: string, screen: StreamScreen,
+  dev: LinuxMachine, session: LinuxShellSession, commandLine: string, screen: StreamScreen, outputPiped = false,
 ): StreamPlan | null {
   const toks = commandLine.trim().split(/\s+/);
   const verb = toks[0];
@@ -225,11 +225,11 @@ function planStage(
     case 'mtr': return planMtr(dev, commandLine, toks, screen);
     case 'watch': return planWatch(dev, session, commandLine, toks, screen);
     case 'top': return planTop(dev, session, commandLine, toks, screen);
-    case 'journalctl': return planJournal(dev, session, commandLine, toks);
+    case 'journalctl': return planJournal(dev, session, commandLine, toks, !outputPiped);
     case 'freeradius': return planFreeradius(dev, session, commandLine, toks);
     case 'dgmgrl': return planDgmgrl(dev, session, commandLine);
     case 'ip': return planIpMonitor(dev, commandLine, toks);
-    case 'dmesg': return planDmesg(dev, session, commandLine, toks);
+    case 'dmesg': return planDmesg(dev, session, commandLine, toks, !outputPiped);
     case 'netstat': return planNetstat(dev, session, commandLine, toks);
     case 'free': return planFree(dev, session, commandLine, toks);
     case 'snmpdelta': return planSnmpdelta(dev, commandLine, toks);
@@ -485,13 +485,13 @@ function planTop(dev: LinuxMachine, session: LinuxShellSession, commandLine: str
   return repainting(screen, () => dev.runCommandFrameInSession(commandLine, session), intervalOf(seconds));
 }
 
-function planJournal(dev: LinuxMachine, session: LinuxShellSession, commandLine: string, toks: string[]): StreamPlan | null {
+function planJournal(dev: LinuxMachine, session: LinuxShellSession, commandLine: string, toks: string[], onTerminal: boolean): StreamPlan | null {
   if (!toks.includes('-f') && !toks.includes('--follow')) return null;
   if (PIPELINE.test(commandLine)) return null;
   const initialCommand = snapshotCommand(toks.slice(1));
-  return follow((sink) => dev.followJournal(followArguments(toks.slice(1)), sink), {
+  return follow((sink) => dev.followJournal(followArguments(toks.slice(1)), sink, onTerminal), {
     prepare: (ctx) => {
-      const initial = dev.runCommandFrameInSession(initialCommand, session);
+      const initial = dev.runCommandFrameInSession(initialCommand, session, onTerminal);
       if (initial.startsWith('No journal files')) { ctx.sink.line(initial); return false; }
       emit(ctx, initial);
       return true;
@@ -512,7 +512,7 @@ function planIpMonitor(dev: LinuxMachine, commandLine: string, toks: string[]): 
   ), { jobKind: 'subscription' });
 }
 
-function planDmesg(dev: LinuxMachine, session: LinuxShellSession, commandLine: string, toks: string[]): StreamPlan | null {
+function planDmesg(dev: LinuxMachine, session: LinuxShellSession, commandLine: string, toks: string[], onTerminal: boolean): StreamPlan | null {
   if (PIPELINE.test(commandLine)) return null;
   if (!toks.includes('-w') && !toks.includes('--follow')) return null;
   let raw = false;
@@ -526,9 +526,9 @@ function planDmesg(dev: LinuxMachine, session: LinuxShellSession, commandLine: s
     else if (a.startsWith('--level=')) levelFilter = a.slice(8).split(',').map((l) => l.trim()).filter(Boolean);
   }
   const initialCommand = ['dmesg', ...toks.slice(1).filter((t) => t !== '-w' && t !== '--follow')].join(' ');
-  return follow((sink) => dev.followDmesg({ raw, humanTime, levelFilter }, sink), {
+  return follow((sink) => dev.followDmesg({ raw, humanTime, levelFilter, colored: onTerminal && !toks.some((token) => /^(--color=|-L)never$/.test(token)) }, sink), {
     prepare: (ctx) => {
-      const initial = dev.runCommandFrameInSession(initialCommand, session);
+      const initial = dev.runCommandFrameInSession(initialCommand, session, onTerminal);
       if (initial.startsWith('dmesg:') && !initial.includes('\n')) { ctx.sink.line(initial); return false; }
       if (initial) emit(ctx, initial);
       return true;
