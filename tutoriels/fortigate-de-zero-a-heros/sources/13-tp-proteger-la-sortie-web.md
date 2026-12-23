@@ -27,7 +27,7 @@ Allons voir les journaux :
 
 {{step:tp3-journal}}
 
-Le champ `profile="WEB-Agence"` désigne le profil qui a pris la décision, et `url=` l'adresse demandée. Voilà exactement ce que demandera l'auditeur : une preuve horodatée, nominative, qui dit **qui** a essayé d'aller **où**, et **quelle règle** l'a arrêté.
+Le champ `profile="WEB-Agence"` désigne le profil qui a pris la décision, et `url=` l'adresse demandée. Voilà exactement ce que demandera l'auditeur : une preuve horodatée qui dit **quel poste** a essayé d'aller **où**, et **quelle règle** l'a arrêté. Le poste, pas encore la personne : pour lire un nom à la place d'une adresse, rendez-vous au chapitre 22.
 
 Reste la dernière question. La politique 4 autorise le LAN à joindre le serveur de la DMZ ; elle n'a **pas** de profil web attaché. Le filtrage est donc une propriété de **chaque politique**, pas du pare-feu entier : une politique sans profil ne regarde pas le contenu. C'est à la fois la souplesse du système et son piège : en audit, on vérifie politique par politique quelles protections sont réellement attachées.
 

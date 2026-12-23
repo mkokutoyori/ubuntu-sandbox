@@ -105,7 +105,7 @@ SW-CLV(config-if)#switchport trunk encapsulation dot1q
 SW-CLV(config-if)#switchport mode trunk
 SW-CLV(config-if)#switchport trunk allowed vlan 10,20,30,40
 SW-CLV(config-if)#end
-*Dec 23 00:52:12.055: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 05:09:52.905: %SYS-5-CONFIG_I: Configured from console by console
 SW-CLV#write memory
 Building configuration...
 [OK]
@@ -149,6 +149,10 @@ FGT-CLV # config system global
 FGT-CLV (global) # set hostname FGT-CLV
 FGT-CLV (global) # end
 FGT-CLV # config system interface
+FGT-CLV (interface) # edit "port1"
+FGT-CLV (port1) # set ip 0.0.0.0 0.0.0.0
+FGT-CLV (port1) # unset allowaccess
+FGT-CLV (port1) # next
 FGT-CLV (interface) # edit "wan1"
 FGT-CLV (wan1) # set mode static
 FGT-CLV (wan1) # set ip 203.0.113.18 255.255.255.252
@@ -169,6 +173,8 @@ FGT-CLV (1) # set device "wan1"
 FGT-CLV (1) # next
 FGT-CLV (static) # end
 ```
+
+Deux lignes méritent un mot. Un FortiGate sort d'usine avec l'adresse `192.168.1.99` sur `port1` et l'administration ouverte dessus. Ici, `port1` ne sera qu'un porteur de VLAN : on lui **retire** son adresse et ses accès. Une adresse d'usine oubliée, c'est une porte que personne ne surveille.
 
 Et maintenant, la nouveauté. Sur `port1`, nous créons quatre **sous-interfaces**, une par VLAN :
 
@@ -220,8 +226,6 @@ La table de routage a gagné quatre réseaux :
 ```fortios
 FGT-CLV # get router info routing-table connected
 Routing table for VRF=0
-
-C       192.168.1.0/24 is directly connected, port1
 
 C       172.16.60.0/24 is directly connected, port2
 

@@ -134,7 +134,7 @@ Le tunnel de Valmont est monté (`selectors(total,up): 1/1`) ; ceux de Marie (`V
 
 ### Rendre un constat utile
 
-Un bon constat d'audit comporte quatre éléments :
+Un bon constat d'audit comporte quatre éléments (le TP final y ajoutera une **cotation**, pour classer les constats entre eux) :
 
 1. **ce qu'on a observé**, avec la **preuve** (la commande, la date, le résultat) ;
 2. **le critère** auquel on le compare (la politique de sécurité de l'entreprise, une norme, une bonne pratique) ;

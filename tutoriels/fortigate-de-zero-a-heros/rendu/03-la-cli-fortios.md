@@ -69,7 +69,7 @@ end
 ```
 
 ::: info
-Dans notre laboratoire, le FortiGate s'appelait déjà `FGT-01` : votre commande n'a donc rien changé. Sur un vrai boîtier neuf, le nom d'usine est le modèle suivi du numéro de série, par exemple `FortiGate-VM64-KVM`.
+Dans notre laboratoire, le FortiGate s'appelait déjà `FGT-01` : votre commande n'a donc rien changé. Un pare-feu neuf porte un nom d'usine tiré de son modèle, par exemple `FortiGate-VM64-KVM` pour une machine virtuelle. Quand on en gère dix, ce nom ne dit plus rien : on le change en premier.
 :::
 
 ### Table à valeurs et table à entrées
@@ -173,7 +173,7 @@ Nous les rencontrerons tout au long du cours.
 
 ### Une règle qui évite des soirées perdues
 
-La CLI de FortiOS applique chaque `end` **immédiatement** : il n'y a ni « valider » ni « appliquer ». Dès que vous tapez `end`, la configuration est active, et enregistrée au redémarrage.
+La CLI de FortiOS applique chaque `end` **immédiatement** : il n'y a ni « valider » ni « appliquer ». Dès que vous tapez `end`, la configuration est active **et** sauvegardée : elle survivra à un redémarrage.
 
 ::: warning
 C'est à la fois une chance et un risque. Chance : pas d'attente. Risque : si vous changez l'adresse de l'interface par laquelle vous êtes connecté, vous coupez la branche sur laquelle vous êtes assis. Sur un boîtier distant, gardez toujours une seconde voie d'accès (console, ou un autre port) quand vous modifiez ce qui vous relie à lui.

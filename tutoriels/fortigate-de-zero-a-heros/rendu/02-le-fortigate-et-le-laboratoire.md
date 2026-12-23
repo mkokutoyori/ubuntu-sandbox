@@ -95,7 +95,7 @@ Current HA mode: standalone
 Branch point: 3462
 Release Version Information: GA
 FortiOS x86-64: Yes
-System time: Wed Dec 23 01:41:57 2026
+System time: Wed Dec 23 05:59:53 2026
 Last reboot reason: power cycle
 ```
 
@@ -106,7 +106,7 @@ Prenez le temps de lire ces lignes, elles sont riches d'enseignements :
 - `Operation Mode: NAT` signifie que le FortiGate fonctionne comme un **routeur** entre des réseaux distincts, et non comme un pont transparent. C'est le mode que nous utiliserons tout au long du cours ;
 - `Current HA mode: standalone` : pas de haute disponibilité, un seul boîtier (nous verrons le cluster dans la partie 5) ;
 - `Virus-DB`, `IPS-DB`, `APP-DB` : les bases de signatures. Elles sont à `1.00000` car notre laboratoire n'est relié à aucun service Fortinet. Retenez-le, nous y reviendrons en partie 3.
-- `Current virtual domain: root` : un FortiGate peut être découpé en plusieurs pare-feu virtuels appelés **VDOM** ; nous n'utiliserons que le VDOM par défaut, `root`.
+- `Current virtual domain: root` : un FortiGate peut être découpé en plusieurs pare-feu virtuels appelés **VDOM** ; nous restons dans le VDOM par défaut, `root`, jusqu'au chapitre 29 qui leur est consacré.
 
 Et côté matériel :
 

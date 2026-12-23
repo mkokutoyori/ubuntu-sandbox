@@ -97,15 +97,15 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:36
 Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x4ebc7716)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x63f126b2)
 DHCPOFFER of 192.168.30.100 from 192.168.30.1
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x4ebc7716)
-DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0x4ebc7716)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x63f126b2)
+DHCPACK of 192.168.30.100 from 192.168.30.1 (xid=0x63f126b2)
 bound to 192.168.30.100 -- renewal in 43200 seconds.
 root@PC-SALLE:~# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
-    inet 192.168.30.100/24 brd 192.168.30.255 dynamic scope global eth0
-       valid_lft forever preferred_lft forever
+    inet 192.168.30.100/24 brd 192.168.30.255 scope global dynamic eth0
+       valid_lft 86399sec preferred_lft 86399sec
 root@PC-SALLE:~# ip route show
 192.168.30.0/24 dev eth0 proto kernel scope link src 192.168.30.100
 default via 192.168.30.1 dev eth0 proto dhcp
@@ -155,17 +155,17 @@ For info, please visit https://www.isc.org/software/dhcp/
 Listening on LPF/eth0/02:00:00:00:00:36
 Sending on   LPF/eth0/02:00:00:00:00:36
 Sending on   Socket/fallback
-DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0x7635c495)
-DHCPNAK from 192.168.30.1 (xid=0x7635c495)
-DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0x17f88e5e)
+DHCPREQUEST for 192.168.30.100 on eth0 to 255.255.255.255 port 67 (xid=0xa743d7da)
+DHCPNAK from 192.168.30.1 (xid=0xa743d7da)
+DHCPDISCOVER on eth0 to 255.255.255.255 port 67 interval 3 (xid=0xc40d9e00)
 DHCPOFFER of 192.168.30.50 from 192.168.30.1
-DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0x17f88e5e)
-DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0x17f88e5e)
+DHCPREQUEST for 192.168.30.50 on eth0 to 255.255.255.255 port 67 (xid=0xc40d9e00)
+DHCPACK of 192.168.30.50 from 192.168.30.1 (xid=0xc40d9e00)
 bound to 192.168.30.50 -- renewal in 43200 seconds.
 root@PC-SALLE:~# ip -4 addr show eth0
 2: eth0: <BROADCAST,UP,MULTICAST,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
-    inet 192.168.30.50/24 brd 192.168.30.255 dynamic scope global eth0
-       valid_lft forever preferred_lft forever
+    inet 192.168.30.50/24 brd 192.168.30.255 scope global dynamic eth0
+       valid_lft 86399sec preferred_lft 86399sec
 ```
 
 Regardez bien la séquence : le poste tente d'abord de renouveler son ancienne adresse (`.100`), le serveur répond `DHCPNAK` (« non, tu n'as plus droit à celle-ci »), et le poste recommence tout le dialogue DORA pour recevoir `192.168.30.50`, l'adresse réservée.
@@ -175,7 +175,7 @@ Regardez bien la séquence : le poste tente d'abord de renouveler son ancienne a
 Personne ne retient `192.168.20.10`. On préfère `srv-web.brumevent.local`. Le **DNS** (*Domain Name System*) est l'annuaire qui traduit un nom en adresse. Un FortiGate joue ici deux rôles :
 
 - **client DNS** : il a lui-même besoin de résoudre des noms (par exemple pour joindre un service Fortinet) : on lui indique ses serveurs avec `config system dns` ;
-- **serveur DNS** : il répond aux questions des postes, soit en les relayant vers un serveur amont (`forward-only`), soit en répondant depuis une **zone locale** (`dns-database`) qu'on lui a décrite.
+- **serveur DNS** : il répond aux questions des postes, soit en répondant depuis une **zone locale** (`dns-database`) qu'on lui a décrite, soit en les relayant vers un serveur amont.
 
 Nous allons faire les trois : indiquer les serveurs amont, activer le service sur `port3`, et créer une petite zone locale `brumevent.local` :
 
@@ -187,7 +187,7 @@ FGT-01 (dns) # end
 FGT-01 # config system dns-server
 FGT-01 (dns-server) # edit "port3"
 new entry 'port3' added
-FGT-01 (port3) # set mode forward-only
+FGT-01 (port3) # set mode recursive
 FGT-01 (port3) # next
 FGT-01 (dns-server) # end
 FGT-01 # config system dns-database
@@ -232,6 +232,18 @@ config system dns-database
 end
 ```
 
+Le `mode` du serveur décide de ce qu'il fait d'une question :
+
+| Mode | Il consulte la zone locale ? | Il relaie le reste ? |
+|------|------------------------------|----------------------|
+| `recursive` | oui (les zones `shadow`, à usage interne) | oui, aux serveurs de `config system dns` |
+| `forward-only` | **non**, il relaie tout | oui |
+| `non-recursive` | oui (les zones `public` seulement) | non, il refuse |
+
+::: warning
+Le piège classique : on décrit une belle zone locale, on laisse l'interface en `forward-only`, et le nom reste introuvable. La zone n'est pas en cause, elle n'est simplement **jamais consultée**.
+:::
+
 Et pour tester, depuis le poste de la salle, nous interrogeons le FortiGate avec `dig` (l'outil standard d'interrogation DNS) :
 
 ```console
@@ -241,8 +253,7 @@ root@PC-SALLE:~# dig @192.168.30.1 srv-web.brumevent.local
 ;; global options: +cmd
 ;; Got answer:
 ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 296
-;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
-;; WARNING: recursion requested but not available
+;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 4096
@@ -250,18 +261,18 @@ root@PC-SALLE:~# dig @192.168.30.1 srv-web.brumevent.local
 ;srv-web.brumevent.local.	IN	A
 
 ;; ANSWER SECTION:
-srv-web.brumevent.local. 3600	IN	A	192.168.20.10
+srv-web.brumevent.local. 86400	IN	A	192.168.20.10
 
 ;; Query time: 0 msec
 ;; SERVER: 192.168.30.1#53(192.168.30.1) (UDP)
-;; WHEN: Wed Dec 23 00:42:14 UTC 2026
+;; WHEN: Wed Dec 23 05:00:10 UTC 2026
 ;; MSG SIZE  rcvd: 68
 ```
 
-Lisez la réponse : dans `ANSWER SECTION`, `srv-web.brumevent.local` a pour adresse `192.168.20.10`. Les `flags: qr aa` indiquent que la réponse est **autoritaire** : le FortiGate est lui-même la source de cette information, il n'a pas eu à demander à qui que ce soit.
+Lisez la réponse : dans `ANSWER SECTION`, `srv-web.brumevent.local` a pour adresse `192.168.20.10`. Le FortiGate l'a trouvée dans sa zone locale, sans rien demander à personne. Dans les `flags`, `ra` (*recursion available*) dit qu'il sait aussi chercher ailleurs pour nous.
 
 ::: info
-`WARNING: recursion requested but not available` est normal ici : notre zone est autoritaire, le client demande une résolution récursive, que ce serveur ne fournit pas pour cette zone. Les noms qui ne sont pas dans la zone locale sont relayés aux serveurs amont.
+Pourquoi `set authoritative disable` ? Une zone **autoritaire** prétend tout savoir de son domaine : un nom qu'elle ne contient pas est déclaré inexistant. Ici, un nom absent de la zone est relayé aux serveurs amont. C'est le bon choix quand la zone locale ne fait que **compléter** un domaine qui existe aussi ailleurs.
 :::
 
 ### NTP : l'heure juste
@@ -286,7 +297,7 @@ ipv4 server(198.51.100.10) 198.51.100.10 -- unreachable(0x0)
 	 no data
 ```
 
-`synchronized: no` : normal, car notre serveur « Internet » ne fournit pas de service de temps (`Unreachable`, `stratum=16`). Sur un vrai réseau, on pointerait vers des serveurs de temps publics ou internes.
+`synchronized: no` : normal, car notre serveur « Internet » ne fournit pas de service de temps (`unreachable`, `no data`). Sur un vrai réseau, on pointerait vers des serveurs de temps publics ou internes.
 
 ::: warning
 Un pare-feu dont l'horloge dérive produit des journaux inutilisables en justice ou en audit. Vérifier la synchronisation NTP des équipements de sécurité fait partie de toute revue sérieuse.
@@ -301,6 +312,6 @@ Un pare-feu dont l'horloge dérive produit des journaux inutilisables en justice
 ::: summary
 - Le FortiGate peut être **serveur DHCP** (`config system dhcp server`), avec plage, passerelle, durée de bail et réservations par adresse MAC.
 - Le dialogue DHCP s'appelle **DORA** : Discover, Offer, Request, Acknowledge.
-- Il est **client DNS** (`config system dns`) et **serveur DNS** (`config system dns-server`), éventuellement autoritaire sur une zone locale (`config system dns-database`).
+- Il est **client DNS** (`config system dns`) et **serveur DNS** (`config system dns-server`), avec une zone locale (`config system dns-database`). En mode `forward-only`, cette zone est ignorée.
 - **NTP** (`config system ntp`) maintient une heure fiable, indispensable à la corrélation des journaux.
 :::

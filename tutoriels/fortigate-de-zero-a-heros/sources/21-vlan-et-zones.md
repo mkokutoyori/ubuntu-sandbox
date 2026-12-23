@@ -77,6 +77,8 @@ D'abord la base, que vous savez faire les yeux fermés depuis le chapitre 4 : un
 
 {{step:ch20-base}}
 
+Deux lignes méritent un mot. Un FortiGate sort d'usine avec l'adresse `192.168.1.99` sur `port1` et l'administration ouverte dessus. Ici, `port1` ne sera qu'un porteur de VLAN : on lui **retire** son adresse et ses accès. Une adresse d'usine oubliée, c'est une porte que personne ne surveille.
+
 Et maintenant, la nouveauté. Sur `port1`, nous créons quatre **sous-interfaces**, une par VLAN :
 
 {{step:ch20-vlans}}

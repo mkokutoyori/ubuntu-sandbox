@@ -31,7 +31,7 @@ const policiesWork = (lab: string): readonly TutorialStep[] => health(lab, [
 const servicesWork = (lab: string): readonly TutorialStep[] => health(lab, [
   host('dhcp-reserve', 'PC-SALLE', 'dhclient -v eth0\nip -4 addr show eth0', [/inet 192\.168\.30\.50\/24/]),
   host('dns-local', 'PC-SALLE', 'dig @192.168.30.1 srv-web.brumevent.local', [/^srv-web\.brumevent\.local\.\s+\d+\s+IN\s+A\s+192\.168\.20\.10$/m]),
-  host('filtre-web', 'PC-ADMIN', 'curl -s -m 5 -H "Host: example.com" http://198.51.100.10/; echo "[code=$?]"', [/\[code=28\]/], { forbids: [/Bienvenue/] }),
+  host('filtre-web', 'PC-ADMIN', 'curl -s -m 5 -H "Host: example.com" http://198.51.100.10/', [/Web Page Blocked/], { forbids: [/Bienvenue/] }),
 ]);
 
 const vpnWork = (lab: string): readonly TutorialStep[] => health(lab, [
