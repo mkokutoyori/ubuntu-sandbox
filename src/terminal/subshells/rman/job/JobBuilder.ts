@@ -8,6 +8,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { RmanJob, JobStep } from './types';
 import type { RmanOperation } from '../core/types';
+import { RETENTION_POLICY_APPLIED, retentionPolicyLines } from '../core/RmanMessages';
 
 let _jobCounter = 1;
 
@@ -490,8 +491,8 @@ export const JobBuilder = {
     if (mode.logRecids !== undefined && mode.logRecids.length > 0) params.obsoleteLogs = mode.logRecids.join(',');
     if (mode.retention || mode.silentListing) params.pieceListing = 'false';
     return _make('DELETE_OBSOLETE', mode.retention ? [
-      { name: 'retention_policy', pct: 30, message: 'RMAN retention policy will be applied to the command', beforeChannel: true },
-      ...(mode.policyDescription ? [{ name: 'retention_policy_value', pct: 40, message: `RMAN retention policy is set to ${mode.policyDescription}`, beforeChannel: true }] : []),
+      ...(mode.policyDescription ? retentionPolicyLines(mode.policyDescription) : [RETENTION_POLICY_APPLIED]).map((message, index) => (
+        { name: index === 0 ? 'retention_policy' : 'retention_policy_value', pct: 30 + 10 * index, message, beforeChannel: true })),
       ...(mode.listing && mode.listing.length > 0
         ? [{ name: 'obsolete_listing', pct: 70, message: ['Deleting the following obsolete backups and copies:', ...mode.listing].join('\n') }]
         : []),

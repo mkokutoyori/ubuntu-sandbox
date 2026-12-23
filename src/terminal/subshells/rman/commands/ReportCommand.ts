@@ -9,7 +9,7 @@ import { obsoleteTableLines } from '../core/obsoleteTable';
 import { findObsolescence } from '../policy/archivedLogRetention';
 
 import { ok, err, type Result } from '../core/Result';
-import { RMAN_ERRORS, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { RMAN_ERRORS, retentionPolicyLines, rmanMessage, rmanStack } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { reportNeedBackupSyntaxError } from '../core/storedScriptSyntax';
 import { unknownTargetFailure } from '../core/unknownTarget';
@@ -57,7 +57,7 @@ export class ReportCommand implements IRmanCommand<string[]> {
       const obsoleteLogs = found.logs;
       const obsolete = deviceFilter === undefined ? found.sets : found.sets.filter(set => set.pieces.some(piece => piece.deviceType === (deviceFilter === 'DISK' ? 'DISK' : 'SBT')));
       const lines = [
-        ...(!/^(?:REDUNDANCY|RECOVERY\s+WINDOW|DAYS)\b/i.test(suffix) ? ['RMAN retention policy will be applied to the command', `RMAN retention policy is set to ${activePolicy.describe().toLowerCase()}`] : []),
+        ...(!/^(?:REDUNDANCY|RECOVERY\s+WINDOW|DAYS)\b/i.test(suffix) ? retentionPolicyLines(activePolicy.describe()) : []),
         ...(activePolicy.kind === 'recovery_window' && activePolicy.value > (Number(ctx.getSpfileParam('control_file_record_keep_time')) || 7) ? [rmanMessage(RMAN_ERRORS.RMAN_07553)] : []),
         ...(obsolete.length + obsoleteLogs.length === 0 ? ['no obsolete backups found'] : ['Report of obsolete backups and copies', ...obsoleteTableLines(obsolete, ctx, obsoleteLogs)]),
         '',
@@ -112,7 +112,7 @@ export class ReportCommand implements IRmanCommand<string[]> {
     }
     const unknownTarget = unknownTargetFailure(ctx.getDatafiles(), { fileNo: fileNos?.join(','), tablespace: tablespaces?.join(',') }, [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'report', formatFailureTime(rmanWall(ctx)))]);
     if (unknownTarget !== null) {
-      const policyLines = policyGivenEarly ? [] : ['RMAN retention policy will be applied to the command', `RMAN retention policy is set to ${policy.describe().toLowerCase()}`];
+      const policyLines = policyGivenEarly ? [] : retentionPolicyLines(policy.describe());
       return err({ ...unknownTarget, preamble: policyLines });
     }
     const files = ctx.getDatafiles().filter(df => (tablespaces === undefined || tablespaces.includes(df.tablespace.toUpperCase())) && (fileNos === undefined || fileNos.includes(df.fileNo)));
@@ -148,7 +148,7 @@ export class ReportCommand implements IRmanCommand<string[]> {
     const threshold = zeroRedundancy ? 0 : chosen.value ?? 1;
     const edge = now - threshold * DAY;
     const lines = [
-      ...(policyGiven ? [] : ['RMAN retention policy will be applied to the command', `RMAN retention policy is set to ${chosen.describe().toLowerCase()}`]),
+      ...(policyGiven ? [] : retentionPolicyLines(chosen.describe())),
       byWindow ? `Report of files that must be backed up to satisfy ${threshold} days recovery window` : `Report of files with less than ${threshold} redundant backups`,
       byWindow ? 'File Days  Name' : 'File #bkps Name',
       dashes,

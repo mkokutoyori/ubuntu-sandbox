@@ -119,15 +119,15 @@ describe('reprise depuis rien', () => {
     expect(instanceState()).toBe('NOMOUNT');
 
     DeviceCatalogRegistry._reset();
-    expect(rman('LIST BACKUP;')).toContain('specification does not match any backup in the repository');
+    expect(rman('LIST BACKUP;')).toContain('ORA-01507: database not mounted');
 
     const restored = rman('RESTORE CONTROLFILE FROM AUTOBACKUP;');
     expect(restored).toContain('control file restore from AUTOBACKUP complete');
     expect(exists(CTL1)).toBe(true);
 
-    expect(rman('LIST BACKUP;')).toContain('BS Key');
     expect(rman('SQL "ALTER DATABASE MOUNT";')).toContain('sql statement: ALTER DATABASE MOUNT');
     expect(instanceState()).toBe('MOUNT');
+    expect(rman('LIST BACKUP;')).toContain('BS Key');
   });
 
   it('les deux copies du fichier de controle sont reecrites', () => {

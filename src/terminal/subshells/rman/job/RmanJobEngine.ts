@@ -193,7 +193,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       return ok(undefined);
     }
 
-    const unknownTarget = this._unknownTarget(job);
+    const unknownTarget = this._unmountedControlFile(job) ?? this._unknownTarget(job);
     if (unknownTarget !== null) {
       this._pool.release(channel);
       this._emitFailed(job, unknownTarget, start);
@@ -283,6 +283,12 @@ export class RmanJobEngine implements IRmanJobEngine {
       params.keepLogs === 'required' ? 'archived logs required to recover from this backup will be backed up' : 'archived logs will not be kept or backed up',
     ];
     lines.forEach(message => this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'keep', pct: 5, message }));
+  }
+
+  private _unmountedControlFile(job: RmanJob): RmanError | null {
+    const repositoryOnly = job.operation === 'CROSSCHECK' || job.operation === 'DELETE_OBSOLETE' || job.operation === 'DELETE_EXPIRED';
+    if (this._ctx.getInstanceState?.() !== 'NOMOUNT') return null;
+    return job.operation === 'VALIDATE' || (repositoryOnly && !this._usesCatalog()) ? rmanDatabaseNotMounted() : null;
   }
 
   private _unknownTarget(job: RmanJob): RmanError | null {

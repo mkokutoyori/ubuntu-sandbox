@@ -302,6 +302,12 @@ export function rmanStackAfter(preamble: readonly string[], ...lines: readonly s
   return { code: 'ERROR_STACK', message: lines.join('\n'), preamble };
 }
 
+export const RETENTION_POLICY_APPLIED = 'RMAN retention policy will be applied to the command';
+
+export function retentionPolicyLines(description: string): string[] {
+  return [RETENTION_POLICY_APPLIED, `RMAN retention policy is set to ${description.toLowerCase()}`];
+}
+
 export function rmanInstanceDown(withChannelFailure: boolean): RmanError {
   return rmanStack(
     ...(withChannelFailure ? [RMAN_ERRORS.RMAN_12010] : []),
