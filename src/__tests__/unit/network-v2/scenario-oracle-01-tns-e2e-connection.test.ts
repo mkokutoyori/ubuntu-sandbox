@@ -139,7 +139,7 @@ describe('listener.log records the connection with the real client IP and outcom
     expect(entry.result).toBe('established');
 
     const file = dbhost.readFileForEditor(
-      '/u01/app/oracle/diag/tnslsnr/orcl/listener/trace/listener.log');
+      `/u01/app/oracle/diag/tnslsnr/${dbhost.getHostname().toLowerCase()}/listener/trace/listener.log`);
     expect(file).toContain('10.0.0.1');
     expect(file).toContain('SERVICE_NAME=ORCL');
     expect(file).toContain('established');

@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "FortiGate de zero a heros - Campus",
-  "exportedAt": "2026-12-22T20:28:49.262Z",
+  "exportedAt": "2026-12-23T04:59:44.119Z",
   "devices": [
     {
-      "id": "1797971327893-1",
+      "id": "1798001982714-1",
       "type": "firewall-fortinet",
       "name": "FGT-SD",
       "x": 300,
@@ -56,7 +56,7 @@
       ]
     },
     {
-      "id": "1797971327893-2",
+      "id": "1798001982714-2",
       "type": "router-cisco",
       "name": "R-OPA",
       "x": 500,
@@ -89,10 +89,10 @@
           "metric": 0
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 649 bytes\n!\n! Last configuration change at 20:28:47 UTC Tue Dec 22 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPA\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.1.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 100.64.0.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nip route 192.168.40.0 255.255.255.0 198.18.1.2\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 649 bytes\n!\n! Last configuration change at 04:59:42 UTC Wed Dec 23 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPA\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.1.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 100.64.0.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nip route 192.168.40.0 255.255.255.0 198.18.1.2\n!\nend"
     },
     {
-      "id": "1797971327893-3",
+      "id": "1798001982714-3",
       "type": "router-cisco",
       "name": "R-OPB",
       "x": 500,
@@ -125,10 +125,10 @@
           "metric": 0
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 649 bytes\n!\n! Last configuration change at 20:28:47 UTC Tue Dec 22 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPB\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.2.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 100.64.0.2 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nip route 192.168.40.0 255.255.255.0 198.18.2.2\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 649 bytes\n!\n! Last configuration change at 04:59:42 UTC Wed Dec 23 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPB\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.2.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 100.64.0.2 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nip route 192.168.40.0 255.255.255.0 198.18.2.2\n!\nend"
     },
     {
-      "id": "1797971327893-4",
+      "id": "1798001982714-4",
       "type": "switch-generic",
       "name": "SW-DORSALE",
       "x": 700,
@@ -234,7 +234,7 @@
       ]
     },
     {
-      "id": "1797971327893-5",
+      "id": "1798001982714-5",
       "type": "linux-server",
       "name": "CIBLE",
       "x": 880,
@@ -329,6 +329,13 @@
           "uid": 0,
           "gid": 0,
           "mode": 420
+        },
+        {
+          "path": "/etc/postfix/main.cf",
+          "content": "# See /usr/share/postfix/main.cf.dist for a commented, more complete version\n\n\n# Debian specific:  Specifying a file name will cause the first\n# line of that file to be used as the name.  The Debian default\n# is /etc/mailname.\n#myorigin = /etc/mailname\n\nsmtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)\nbiff = no\n\n# appending .domain is the MUA's job.\nappend_dot_mydomain = no\n\n# Uncomment the next line to generate \"delayed mail\" warnings\n#delay_warning_time = 4h\n\nreadme_directory = no\n\n# See http://www.postfix.org/COMPATIBILITY_README.html -- default to 3.6 on\n# fresh installs.\ncompatibility_level = 3.6\n\n\n\nsmtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination\nmyhostname = Server1\nalias_maps = hash:/etc/aliases\nalias_database = hash:/etc/aliases\nmydestination = $myhostname, Server1, localhost.localdomain, , localhost\nrelayhost = \nmynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128\nmailbox_size_limit = 0\nrecipient_delimiter = +\ninet_interfaces = all\ninet_protocols = all\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
         }
       ],
       "removedPaths": [
@@ -336,7 +343,7 @@
       ]
     },
     {
-      "id": "1797971327893-6",
+      "id": "1798001982714-6",
       "type": "linux-pc",
       "name": "PC-SD",
       "x": 100,
@@ -443,44 +450,44 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1797971327893-6",
+      "sourceDeviceId": "1798001982714-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797971327893-1",
+      "targetDeviceId": "1798001982714-1",
       "targetInterfaceId": "port2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797971327893-1",
+      "sourceDeviceId": "1798001982714-1",
       "sourceInterfaceId": "port1",
-      "targetDeviceId": "1797971327893-2",
+      "targetDeviceId": "1798001982714-2",
       "targetInterfaceId": "GigabitEthernet0/0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797971327893-1",
+      "sourceDeviceId": "1798001982714-1",
       "sourceInterfaceId": "port4",
-      "targetDeviceId": "1797971327893-3",
+      "targetDeviceId": "1798001982714-3",
       "targetInterfaceId": "GigabitEthernet0/0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797971327893-2",
+      "sourceDeviceId": "1798001982714-2",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1797971327893-4",
+      "targetDeviceId": "1798001982714-4",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797971327893-3",
+      "sourceDeviceId": "1798001982714-3",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1797971327893-4",
+      "targetDeviceId": "1798001982714-4",
       "targetInterfaceId": "eth1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1797971327893-5",
+      "sourceDeviceId": "1798001982714-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1797971327893-4",
+      "targetDeviceId": "1798001982714-4",
       "targetInterfaceId": "eth2",
       "type": "ethernet"
     }

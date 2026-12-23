@@ -9,7 +9,7 @@ import type { RmanEvent } from '../core/types';
 import { InMemoryRmanCatalog } from './InMemoryRmanCatalog';
 
 import type { SqlStatementOutcome } from '../integration/IRmanOracleContext';
-import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { CATALOG_INSTALLATION_STEP, RMAN_ERRORS, rmanFailure, rmanMessage, rmanStackAfter } from '../core/RmanMessages';
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 
 export interface CatalogSqlRunner {
@@ -50,7 +50,12 @@ export class RemoteRecoveryCatalog implements IRmanCatalogRepository {
         return err(rmanFailure(RMAN_ERRORS.RMAN_04004_RELAY, outcome.error));
       }
     }
-    return ok(undefined);
+    const room = this.sql.run(`ALTER TABLE ${RC_DATABASE} ALLOCATE EXTENT`);
+    if (room.ok === true) return ok(undefined);
+    const relayed = (error: string): string => rmanMessage(RMAN_ERRORS.RMAN_06004_CATALOG_ERROR, error).replace(/^RMAN-\d+: /, '');
+    return err(rmanStackAfter([
+      rmanMessage(CATALOG_INSTALLATION_STEP, 'config_update'), relayed(room.error), relayed(ORACLE_ERRORS.ORA_00942),
+    ], RMAN_ERRORS.RMAN_06433));
   }
 
   schemaExists(): boolean {

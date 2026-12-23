@@ -49,7 +49,7 @@ R-ISP(config-router)#router-id 10.255.255.254
 R-ISP(config-router)#network 203.0.113.0 0.0.0.3 area 0
 R-ISP(config-router)#default-information originate always
 R-ISP(config-router)#end
-*Dec 22 20:29:39.804: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 05:00:23.400: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ### Côté FortiGate
@@ -190,7 +190,7 @@ C       10.255.255.1/32 is directly connected, lo-ospf
 
 S       10.50.0.0/24 [10/0] is directly connected, VPN-Valmont
 
-O*E2    0.0.0.0/0 [110/10] via 203.0.113.1, wan1, 00:00:35
+O*E2    0.0.0.0/0 [110/10] via 203.0.113.1, wan1, 00:00:35, [1/0]
 ```
 
 La route `O*E2 0.0.0.0/0` est apparue : `O` pour OSPF, `*` pour route par défaut, `E2` pour *external type 2* (une route d'origine extérieure à OSPF, injectée par `default-information originate`). Vue limitée à OSPF :
@@ -199,7 +199,7 @@ La route `O*E2 0.0.0.0/0` est apparue : `O` pour OSPF, `*` pour route par défau
 FGT-01 # get router info routing-table ospf
 Routing table for VRF=0
 
-O*E2    0.0.0.0/0 [110/10] via 203.0.113.1, wan1, 00:00:35
+O*E2    0.0.0.0/0 [110/10] via 203.0.113.1, wan1, 00:00:35, [1/0]
 ```
 
 Et la connectivité est intacte :
@@ -223,7 +223,13 @@ Quand deux protocoles connaissent la même destination, c'est la **distance admi
 
 Le routage dynamique est un point d'entrée discret pour un attaquant : qui parle OSPF sur votre réseau peut détourner votre trafic. Un auditeur vérifie donc trois choses : les interfaces **passives** partout où aucun voisin n'est attendu, l'**authentification** entre voisins quand le protocole la permet, et la liste exacte des **réseaux annoncés** (rien de plus que nécessaire).
 
-À ce stade, le laboratoire est dans l'état du point de contrôle `05-routage-dynamique.json`. Gardez-le : nous le retrouverons au chapitre 26.
+À ce stade, le laboratoire est dans l'état du point de contrôle `05-routage-dynamique.json`. Gardez-le : nous le retrouverons au chapitre 32.
+
+### Exercices
+
+1. `get router info ospf neighbor` ne montre aucun voisin, alors que le ping passe entre les deux équipements. Citez trois causes.
+2. La table contient une route statique et une route OSPF vers le même réseau. Laquelle sert ? Comment vous servir de cette règle pour garder une route de secours ?
+3. Pourquoi déclarer `port1`, l'interface des postes, en `passive-interface` ?
 
 ::: summary
 - Le **routage dynamique** laisse les routeurs échanger leurs routes ; on s'en sert dès que le réseau grandit ou offre plusieurs chemins.

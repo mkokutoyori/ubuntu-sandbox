@@ -29,16 +29,19 @@ import type { Errno } from '@/network/core/Errno';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
-import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, oracleError } from '@/database/oracle/OracleConfig';
-import { hostNowMs } from '@/database/oracle/time/OracleHostClock';
+import { alertXmlMessage, databaseAlertXmlPath, type AlertLogEntry } from '@/database/oracle/alert/AlertLog';
+import { listenerDiagnosticHome, ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, oracleError } from '@/database/oracle/OracleConfig';
+import { hostNowMs, hostOffsetLabel, hostWallDate } from '@/database/oracle/time/OracleHostClock';
 import { osAuditFileName } from '@/database/oracle/security/audit/OsAuditFile';
+import { datafileBytesOnDisk, declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
+import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
 import { renderDatafileImage, parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
 import { renderBackupPieceImage } from '@/terminal/subshells/rman/core/BackupPieceImage';
 import { FlashbackImageStore } from '@/database/oracle/storage/FlashbackImageStore';
 import { renderRedoStream, type RedoRecord } from '@/database/oracle/storage/RedoStream';
 import {
   controlFileBanner, controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf,
-  type ControlFileStructure,
+  type ControlFileImage, type ControlFileRecords, type ControlFileStructure,
 } from '@/database/oracle/storage/ControlFileImage';
 
 export interface OracleFilesystemSyncCtx {
@@ -54,11 +57,29 @@ export interface OracleFilesystemSyncCtx {
  */
 interface FsEquipment {
   writeFileFromEditor(path: string, content: string): void;
-  installSystemFile?: (path: string, content: string, uid?: number, gid?: number, mode?: number) => boolean;
+  installSystemFile?: (
+    path: string, content: string, uid?: number, gid?: number, mode?: number, options?: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean },
+  ) => boolean;
+  overwrittenFileRanges?: (path: string) => readonly ByteRange[];
+  setOverwrittenFileRanges?: (path: string, ranges: readonly ByteRange[]) => void;
   appendSystemFile?: (path: string, content: string, uid?: number, gid?: number) => boolean;
   deleteFileFromEditor?: (path: string) => boolean;
   createFileAsOracle?: (path: string, content: string, options: { declaredSizeBytes?: number; mode?: number; exclusive?: boolean }) => 'written' | 'refused' | Errno;
   makeDirectoryAsOracle?: (path: string) => boolean;
+}
+
+export function databaseFilesOf(db: OracleDatabase): string[] {
+  return [
+    ...db.storage.listDatafiles().map((file) => file.path),
+    ...db.storage.listTempfiles().map((file) => file.path),
+    ...db.instance.getRedoLogGroups().flatMap((group) => group.members),
+    ...db.instance.getControlFilePaths(),
+  ];
+}
+
+export interface SavedDatabaseDamage {
+  readonly lost: readonly string[];
+  readonly overwritten: ReadonlyArray<{ readonly path: string; readonly ranges: readonly ByteRange[] }>;
 }
 
 const TERMINATING_SIGNALS: ReadonlySet<string> = new Set([
@@ -104,14 +125,17 @@ function changeTrackingFileContent(sizeBytes: number): string {
 }
 
 
-function writeAsOracle(dev: FsEquipment, path: string, content: string, mode?: number): boolean {
+function writeAsOracle(
+  dev: FsEquipment, path: string, content: string, mode?: number, options: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean } = {},
+): boolean {
+  const placed = { declaredSizeBytes: declaredBytesOfImage(content), ...options };
   if (!dev.installSystemFile) {
     dev.writeFileFromEditor(path, content);
     return true;
   }
   return path.startsWith('/u01')
-    ? dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode)
-    : dev.installSystemFile(path, content, 0, 0, mode);
+    ? dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode, placed)
+    : dev.installSystemFile(path, content, 0, 0, mode, placed);
 }
 
 export class OracleFilesystemSync {
@@ -150,43 +174,32 @@ export class OracleFilesystemSync {
         const { deviceId, sid, line } = e.payload;
         const dev = this.dev(deviceId);
         if (!dev) return;
-        const path = `${ORACLE_CONFIG.DIAG_TRACE}/alert_${sid}.log`;
-        // Append to the existing log (we re-read from the in-memory accumulator —
-        // the adapter doesn't keep history itself).
-        const db = this.ctx.resolveDatabase(deviceId);
-        if (db) {
-          const lines = db.instance.getAlertLog();
-          const trackKey = `${deviceId}:${path}`;
-          if (this.linesWritten.get(trackKey) === lines.length - 1 && appendAsOracle(dev, path, line + '\n')) {
-            this.linesWritten.set(trackKey, lines.length);
-          } else {
-            writeAsOracle(dev, path, lines.join('\n') + '\n');
-            this.linesWritten.set(trackKey, lines.length);
-          }
-        } else {
-          // No DB available — best effort, write just this line.
-          writeAsOracle(dev, path, line + '\n');
+        const instance = this.ctx.resolveDatabase(deviceId)?.instance;
+        if (!instance) {
+          writeAsOracle(dev, `${ORACLE_CONFIG.DIAG_TRACE}/alert_${sid}.log`, line + '\n');
+          return;
         }
+        const entries = instance.alertLog().entries();
+        const host = { name: instance.hostName(), address: instance.hostAddress() };
+        const xml = (entry: AlertLogEntry): string => alertXmlMessage(entry, 'rdbms', host);
+        this.mirrorLog(dev, deviceId, `${ORACLE_CONFIG.DIAG_TRACE}/alert_${sid}.log`, entries.length, line + '\n', () => instance.getAlertLog().join('\n') + '\n');
+        this.mirrorLog(dev, deviceId, databaseAlertXmlPath(), entries.length, xml(entries[entries.length - 1]), () => entries.map(xml).join(''));
       }),
 
       this.bus.subscribe('oracle.listener.connection-logged', (e) => {
-        const { deviceId, sid } = e.payload;
+        const { deviceId } = e.payload;
         const dev = this.dev(deviceId);
-        if (!dev) return;
-        const path = `${ORACLE_CONFIG.BASE}/diag/tnslsnr/${sid.toLowerCase()}/listener/trace/listener.log`;
-        const db = this.ctx.resolveDatabase(deviceId);
-        if (db) {
-          const lines = db.instance.getListenerLogLines();
-          const trackKey = `${deviceId}:${path}`;
-          if (this.linesWritten.get(trackKey) === lines.length - 1 && appendAsOracle(dev, path, lines[lines.length - 1] + '\n')) {
-            this.linesWritten.set(trackKey, lines.length);
-          } else {
-            writeAsOracle(dev, path, lines.join('\n') + '\n');
-            this.linesWritten.set(trackKey, lines.length);
-          }
-        } else {
-          writeAsOracle(dev, path, e.payload.line + '\n');
-        }
+        const instance = this.ctx.resolveDatabase(deviceId)?.instance;
+        if (!dev || !instance) return;
+        const home = listenerDiagnosticHome(instance.hostName());
+        const entries = instance.listener.logEntries();
+        const clock = instance.hostClock();
+        const host = { name: instance.hostName(), address: instance.hostAddress() };
+        const xml = (entry: { at: number; line: string }): string => alertXmlMessage(
+          { wallIso: hostWallDate(clock, entry.at).toISOString().slice(0, -1), offset: hostOffsetLabel(clock), text: entry.line }, 'tnslsnr', host);
+        const last = entries[entries.length - 1];
+        this.mirrorLog(dev, deviceId, `${home}/trace/listener.log`, entries.length, last.line + '\n', () => instance.getListenerLogLines().join('\n') + '\n');
+        this.mirrorLog(dev, deviceId, `${home}/alert/log.xml`, entries.length, xml(last), () => entries.map(xml).join(''));
       }),
 
       this.bus.subscribe('oracle.instance.state-changed', (e) => {
@@ -264,7 +277,7 @@ export class OracleFilesystemSync {
         this.materializedDatafiles.set(e.payload.deviceId, seen);
         for (const member of e.payload.members) {
           seen.add(member);
-          writeAsOracle(dev, member, `[ORACLE REDO LOG - Group ${e.payload.group} - ${Math.round(e.payload.sizeBytes / 1048576)}M]`);
+          writeAsOracle(dev, member, `[ORACLE REDO LOG - Group ${e.payload.group} - ${Math.round(e.payload.sizeBytes / 1048576)}M]`, ORACLE_CREATED_FILE_MODE);
         }
         this.refreshControlFiles(e.payload.deviceId);
       }),
@@ -420,43 +433,15 @@ export class OracleFilesystemSync {
         );
       }),
 
-      this.bus.subscribe('oracle.security.sod-violation', (e) => {
-        // DV violations land in the database alert log on a real 19c.
-        const db = this.ctx.resolveDatabase(e.payload.deviceId);
-        if (db) {
-          db.instance.logAlertEvent(
-            `Database Vault audit: policy ${e.payload.policyName} violated by `
-            + `${e.payload.username} — privileges ${e.payload.conflictingPrivileges.join('+')}`);
-        }
-      }),
-
-      this.bus.subscribe('oracle.security.anomaly-detected', (e) => {
-        // Anomalies surface as alert-log entries (DBA_ALERT_HISTORY
-        // already projects them as native rows from this same source).
-        const db = this.ctx.resolveDatabase(e.payload.deviceId);
-        if (db) {
-          db.instance.logAlertEvent(
-            `[${e.payload.severity}] ${e.payload.kind}: ${e.payload.description}`);
-        }
-      }),
-
-      this.bus.subscribe('oracle.security.dormant-detected', (e) => {
-        const db = this.ctx.resolveDatabase(e.payload.deviceId);
-        if (db) {
-          db.instance.logAlertEvent(
-            `Dormant account detected: ${e.payload.username} `
-            + `last_login=${e.payload.lastLoginAt ? e.payload.lastLoginAt.toISOString() : 'never'} `
-            + `days=${e.payload.daysSinceLastLogin}`);
-        }
-      }),
-
       this.bus.subscribe('oracle.storage.datafile-renamed', (e) => {
         const dev = this.dev(e.payload.deviceId);
         if (!dev) return;
         const { deviceId, oldPath, newPath, onDisk } = e.payload;
         this.markDatafileMaterialized(deviceId, newPath);
         const body = onDisk === 'CONTROL_FILE_ONLY' ? null : this.readAsOracle(dev, oldPath);
-        if (body !== null) writeAsOracle(dev, newPath, body, ORACLE_CREATED_FILE_MODE);
+        if (body !== null && writeAsOracle(dev, newPath, body, ORACLE_CREATED_FILE_MODE)) {
+          dev.setOverwrittenFileRanges?.(newPath, dev.overwrittenFileRanges?.(oldPath) ?? []);
+        }
         if (onDisk === 'MOVE') dev.deleteFileFromEditor?.(oldPath);
         this.refreshControlFiles(deviceId);
       }),
@@ -534,6 +519,32 @@ export class OracleFilesystemSync {
     return removed;
   }
 
+  savedDamage(deviceId: string): SavedDatabaseDamage | null {
+    const dev = this.dev(deviceId);
+    const db = this.ctx.resolveDatabase(deviceId);
+    if (!dev || !db) return null;
+    const files = databaseFilesOf(db);
+    const lost = files.filter((path) => db.instance.hostFileIsMissing(path));
+    const overwritten = files.flatMap((path) => {
+      const ranges = dev.overwrittenFileRanges?.(path) ?? [];
+      return ranges.length === 0 ? [] : [{ path, ranges }];
+    });
+    return lost.length + overwritten.length === 0 ? null : { lost, overwritten };
+  }
+
+  inflictSavedDamage(deviceId: string, damage: SavedDatabaseDamage): void {
+    const dev = this.dev(deviceId);
+    for (const path of damage.lost) dev?.deleteFileFromEditor?.(path);
+    for (const { path, ranges } of damage.overwritten) dev?.setOverwrittenFileRanges?.(path, ranges);
+  }
+
+  removeFilesTheDatabaseLeft(deviceId: string, seeded: readonly string[]): void {
+    const db = this.ctx.resolveDatabase(deviceId);
+    if (!db) return;
+    const kept = new Set(databaseFilesOf(db));
+    for (const path of seeded) if (!kept.has(path)) this.dev(deviceId)?.deleteFileFromEditor?.(path);
+  }
+
   materializeRestoredStorage(deviceId: string): void {
     this.syncDatafiles(deviceId);
     this.writeSegmentImages(deviceId);
@@ -596,7 +607,7 @@ export class OracleFilesystemSync {
         // rewrites the file) are about.
         if (seen.has(df.path)) continue;
         seen.add(df.path);
-        writeAsOracle(dev, df.path, datafileContent(ts, df));
+        writeAsOracle(dev, df.path, datafileContent(ts, df), ORACLE_CREATED_FILE_MODE, { declaredSizeBytes: datafileBytesOnDisk(df.size) });
       }
     }
 
@@ -610,7 +621,7 @@ export class OracleFilesystemSync {
         if (seen.has(member)) continue;
         seen.add(member);
         const sizeMB = Math.round(group.sizeBytes / 1048576);
-        writeAsOracle(dev, member, `[ORACLE REDO LOG - Group ${group.group} - ${sizeMB}M]`);
+        writeAsOracle(dev, member, `[ORACLE REDO LOG - Group ${group.group} - ${sizeMB}M]`, ORACLE_CREATED_FILE_MODE);
       }
     }
 
@@ -618,7 +629,7 @@ export class OracleFilesystemSync {
     db.instance.getControlFilePaths().forEach((f, i) => {
       if (seen.has(f)) return;
       seen.add(f);
-      writeAsOracle(dev, f, controlFileBody(i, mergeControlFileImage(null, this.controlFileStructure(deviceId))));
+      writeAsOracle(dev, f, controlFileBody(i, mergeControlFileImage(null, this.controlFileStructure(deviceId))), ORACLE_CREATED_FILE_MODE);
     });
     this.refreshControlFiles(deviceId);
   }
@@ -631,7 +642,17 @@ export class OracleFilesystemSync {
       db.instance.getParameter('db_name') ?? '', db.instance.getDbId(), storage.listDatafiles());
   }
 
-  private refreshControlFiles(deviceId: string): void {
+  private mirrorLog(dev: FsEquipment, deviceId: string, path: string, count: number, added: string, whole: () => string): void {
+    const key = `${deviceId}:${path}`;
+    if (this.linesWritten.get(key) !== count - 1 || !appendAsOracle(dev, path, added)) writeAsOracle(dev, path, whole());
+    this.linesWritten.set(key, count);
+  }
+
+  recordInControlFiles(deviceId: string, records: ControlFileRecords & Pick<ControlFileImage, 'backupSets'>): void {
+    this.refreshControlFiles(deviceId, records);
+  }
+
+  private refreshControlFiles(deviceId: string, records?: ControlFileRecords & Pick<ControlFileImage, 'backupSets'>): void {
     const dev = this.dev(deviceId);
     const db = this.ctx.resolveDatabase(deviceId);
     if (!dev || !db) return;
@@ -639,7 +660,7 @@ export class OracleFilesystemSync {
     db.instance.getControlFilePaths().forEach((path, index) => {
       const current = this.readAsOracle(dev, path);
       if (current === null || !current.startsWith(controlFileBanner(index))) return;
-      const merged = mergeControlFileImage(parseControlFileImage(current), structure);
+      const merged = { ...mergeControlFileImage(parseControlFileImage(current), structure), ...records };
       writeAsOracle(dev, path, controlFileBody(index, merged));
     });
   }
@@ -725,7 +746,7 @@ export class OracleFilesystemSync {
     for (const [path, body] of Object.entries(this.segmentImages(deviceId))) {
       if (!this.fileExists(dev, path) || files.get(path)?.needsRecovery === true) continue;
       if (files.get(path)?.tablespace === 'SYSTEM' && !(this.readAsOracle(dev, path) ?? '').startsWith('[ORACLE ')) continue;
-      if (writeAsOracle(dev, path, body)) continue;
+      if (writeAsOracle(dev, path, body, undefined, { keepsOverwrittenRanges: true })) continue;
       failed = true;
       instance?.logAlertEvent(oracleError(ORACLE_ERRORS.ORA_01114, String(files.get(path)?.fileNo ?? 0), '1'));
     }
@@ -750,7 +771,7 @@ export class OracleFilesystemSync {
     if (!dev || this.ctx.resolveDatabase(deviceId)?.instance.needsCrashRecovery !== true) return;
     const lastCheckpoint = this.ctx.resolveDatabase(deviceId)?.instance.getCheckpointScn() ?? 0;
     for (const [path, body] of Object.entries(this.segmentImages(deviceId))) {
-      if ((parseDatafileImage(this.readAsOracle(dev, path))?.checkpointScn ?? -1) >= lastCheckpoint) writeAsOracle(dev, path, body);
+      if ((parseDatafileImage(this.readAsOracle(dev, path))?.checkpointScn ?? -1) >= lastCheckpoint) writeAsOracle(dev, path, body, undefined, { keepsOverwrittenRanges: true });
     }
   }
 
@@ -789,7 +810,7 @@ export class OracleFilesystemSync {
     const ts = storage.getTablespace(tablespaceName);
     if (!ts) return;
     for (const df of ts.datafiles) {
-      writeAsOracle(dev, df.path, datafileContent(ts, df));
+      writeAsOracle(dev, df.path, datafileContent(ts, df), ORACLE_CREATED_FILE_MODE, { declaredSizeBytes: datafileBytesOnDisk(df.size), keepsOverwrittenRanges: true });
     }
   }
 }

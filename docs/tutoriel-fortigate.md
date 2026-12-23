@@ -8450,7 +8450,7 @@ Et les algorithmes de répartition :
 ```
 FGT-01 # diagnose sys sdwan member
 FGT-01 # diagnose sys sdwan health-check
-FGT-01 # diagnose sys sdwan service
+FGT-01 # diagnose sys sdwan service4
 FGT-01 # get router info routing-table all
 ```
 
@@ -8627,7 +8627,7 @@ FGT-01 # diagnose sys sdwan health-check
 `sla_map` passe à `0x0` pour ce membre : il **ne respecte plus le contrat**.
 
 ```
-FGT-01 # diagnose sys sdwan service
+FGT-01 # diagnose sys sdwan service4
 ```
 
 Le service bascule sur le membre 2.

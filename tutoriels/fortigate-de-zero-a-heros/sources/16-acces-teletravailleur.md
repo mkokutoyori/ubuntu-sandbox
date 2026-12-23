@@ -94,7 +94,7 @@ Côté `FGT-01`, la liste des passerelles IKE nomme le client et son adresse :
 
 {{step:ch16-clients-connectes}}
 
-(`xauth-user: marie.durand` : c'est bien **elle** qui est connectée, pas seulement un poste qui connaît le secret.) Et maintenant la preuve par le ping : le portable joint un poste du LAN.
+`VPN-Teletravail_0` est la première connexion ouverte par le tunnel `VPN-Teletravail` ; un second télétravailleur apparaîtrait sous le nom `VPN-Teletravail_1`. La ligne `addr:` donne les deux bouts, celui du pare-feu et celui du portable. Et `xauth-user: marie.durand` prouve que c'est bien **elle** qui est connectée, pas seulement un poste qui connaît le secret. Et maintenant la preuve par le ping : le portable joint un poste du LAN.
 
 {{step:ch16-ping-lan}}
 
@@ -308,11 +308,17 @@ La route `192.168.10.0/24` passe par l'adresse du tunnel, `192.168.201.10` ; la 
 
 {{step:ch16w-deconnexion}}
 
-Côté FortiGate, l'adresse de Paul est rendue à la plage et l'utilisateur disparaît de la liste :
+Côté FortiGate, l'adresse de Paul est rendue à la plage, et la liste des connexions de ce tunnel est vide :
 
 {{step:ch16w-liberee}}
 
 À ce stade, le laboratoire est dans l'état du point de contrôle `04-vpn-ipsec.json`.
+
+### Exercices
+
+1. Marie quitte l'entreprise ce soir. Que faites-vous sur le FortiGate ? Et si son accès reposait uniquement sur la clé partagée du groupe ?
+2. La direction hésite entre le tunnel complet et le *split tunneling*. Donnez un argument pour chacun.
+3. Windows affiche l'erreur 13801. Sur quelle machine corrigez-vous, et quoi ?
 
 ::: summary
 - Un **accès distant** (dial-up) se monte avec `type dynamic` : le FortiGate attend des clients dont il ne connaît pas l'adresse.

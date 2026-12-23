@@ -33,6 +33,9 @@
  *      `Group Name:`. Le lot qui a ecrit ce point n'avancait aucune
  *      capture ; celui qui le corrige en avance sept. Le cas ci-dessous
  *      est revenu a la forme attestee.
+ *
+ *      **REVU SUR LA 7.6.2** : la capture 7.6.2 et le guide d'administration 7.6.2
+ *      rendent les deux lignes ; les sept captures precedaient cette version.
  *   5. **La ligne `Secondary :` ne nommait personne** et la ligne `Primary :`
  *      portait le nom de la machine QUI REGARDE : un membre ne
  *      transportait pas son nom d'hote dans son battement de coeur.
@@ -185,9 +188,9 @@ describe('TP 21 — Monter un cluster et le faire basculer', () => {
     const vue = await maitre.executeCommand('get system ha status');
     expect(vue).toContain('HA Health Status: OK');
     expect(vue).toContain('Mode: HA A-P');
-    expect(vue).toContain('Group: 0');
-    expect(vue).toMatch(/^Primary : FGT-01, FGVMEV\d+, HA cluster index = 0$/m);
-    expect(vue).toMatch(/^Secondary : FGT-02, FGVMEV\d+, HA cluster index = 1$/m);
+    expect(vue).toContain('Group ID: 0');
+    expect(vue).toMatch(/^Primary {5}: FGT-01 {10}, FGVMEV\d+, HA cluster index = \d$/m);
+    expect(vue).toMatch(/^Secondary {3}: FGT-02 {10}, FGVMEV\d+, HA cluster index = \d$/m);
   });
 
   it('etape 5 : `diagnose sys ha checksum cluster` rend les DEUX membres',
@@ -199,8 +202,8 @@ describe('TP 21 — Monter un cluster et le faire basculer', () => {
 
       const vue = await maitre.executeCommand('diagnose sys ha checksum cluster');
       expect(vue).not.toMatch(/Unknown action|unknown path/i);
-      expect(vue).toMatch(/is_manage_master\(\)=1/);
-      expect(vue).toMatch(/is_manage_master\(\)=0/);
+      expect(vue).toMatch(/is_manage_primary\(\)=1/);
+      expect(vue).toMatch(/is_manage_primary\(\)=0/);
       const blocs = vue.split('==================').filter(b => b.includes('root:'));
       expect(blocs).toHaveLength(2);
       const empreintes = blocs.map(b => /^root: (\S+)/m.exec(b)?.[1]);

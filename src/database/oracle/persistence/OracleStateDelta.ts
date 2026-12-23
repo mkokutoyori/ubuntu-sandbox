@@ -2,19 +2,14 @@ import { Logger } from '@/network/core/Logger';
 import type { CatalogPrivilege, CatalogRole, CatalogUser } from '../../engine/catalog/BaseCatalog';
 import type { TablespaceMeta } from '../OracleStorage';
 import type { OracleDatabase } from '../OracleDatabase';
+import type { QuotaRecord } from '../security/types';
 import { DataPumpEngine, EXCLUDED_SCHEMAS, type DataPumpDump } from '../datapump/DataPumpEngine';
-import { MetadataExtractor, type MetadataObjectType } from '../metadata/MetadataExtractor';
+import { MetadataExtractor } from '../metadata/MetadataExtractor';
+import { listSchemaObjects, type SchemaObjectKind, type SchemaObjectRef } from '../metadata/SchemaObjects';
+
+export type { SchemaObjectKind, SchemaObjectRef };
 import { ROOT_CONTAINER_ID, ROOT_CONTAINER_NAME, type ServiceAttributes } from '../services/DatabaseServiceRegistry';
 import type { ApplicationContextDefinition, ApplicationContextType } from '../security/ApplicationContexts';
-
-export type SchemaObjectKind = Extract<MetadataObjectType,
-  'VIEW' | 'SEQUENCE' | 'INDEX' | 'SYNONYM' | 'TRIGGER' | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE_BODY'>;
-
-export interface SchemaObjectRef {
-  kind: SchemaObjectKind;
-  owner: string;
-  name: string;
-}
 
 export interface SchemaObjectState extends SchemaObjectRef {
   ddl: string;
@@ -23,6 +18,7 @@ export interface SchemaObjectState extends SchemaObjectRef {
 export interface OracleDelta {
   users: Array<{ record: CatalogUser; password?: string }>;
   dump: unknown;
+  quotas?: QuotaRecord[];
   droppedUsers?: string[];
   droppedTables?: Array<{ schema: string; name: string }>;
   objects?: SchemaObjectState[];
@@ -103,6 +99,24 @@ const accounts: DeltaSection = {
   },
 };
 
+function quotasOfUnrecordedFile(db: OracleDatabase, delta: OracleDelta): QuotaRecord[] {
+  const records = db.catalog.getSecurityEngine()?.quotas.records() ?? [];
+  const homes = [
+    ...delta.users.map(({ record }) => ({ username: record.username, tablespace: record.defaultTablespace })),
+    ...(delta.dump as DataPumpDump).tables.map(table => ({ username: table.schema, tablespace: table.tablespace ?? db.catalog.getUser(table.schema)?.defaultTablespace ?? 'USERS' })),
+  ];
+  return [...records, ...homes.map(home => ({ ...home, maxBytes: -1 }))];
+}
+
+const quotas: DeltaSection = {
+  capture(live) {
+    return { quotas: live.catalog.getSecurityEngine()?.quotas.records() ?? [] };
+  },
+  restore(db, delta) {
+    db.catalog.getSecurityEngine()?.quotas.replaceAll(delta.quotas ?? quotasOfUnrecordedFile(db, delta));
+  },
+};
+
 function tablesAddedToSystemSchemas(live: OracleDatabase, factory: OracleDatabase): DataPumpDump['tables'] {
   const schemas = live.storage.getSchemas().filter((schema) => EXCLUDED_SCHEMAS.has(schema.toUpperCase()));
   const added = schemas.flatMap((schema) => live.storage.getTableNames(schema)
@@ -134,25 +148,6 @@ const tables: DeltaSection = {
     if (parsed) new DataPumpEngine(db).import(parsed, { tableExistsAction: 'REPLACE' });
   },
 };
-
-function listSchemaObjects(db: OracleDatabase): SchemaObjectRef[] {
-  const refs: SchemaObjectRef[] = [];
-  for (const v of db.storage.getAllViews()) refs.push({ kind: 'VIEW', owner: v.schema, name: v.name });
-  for (const { schema, sequence } of db.storage.getAllSequences()) refs.push({ kind: 'SEQUENCE', owner: schema, name: sequence.name });
-  for (const schema of db.storage.getSchemas()) {
-    for (const i of db.storage.getIndexes(schema)) refs.push({ kind: 'INDEX', owner: schema, name: i.name });
-  }
-  for (const s of db.storage.getAllSynonyms()) refs.push({ kind: 'SYNONYM', owner: s.owner, name: s.name });
-  for (const t of db.storage.getAllTriggers()) refs.push({ kind: 'TRIGGER', owner: t.schema, name: t.name });
-  for (const t of db.instance.systemTriggers.list()) refs.push({ kind: 'TRIGGER', owner: t.owner, name: t.name });
-  for (const u of db.catalog.getStoredUnits()) {
-    const kind = u.type.toUpperCase().replace(' ', '_');
-    if (kind === 'PROCEDURE' || kind === 'FUNCTION' || kind === 'PACKAGE' || kind === 'PACKAGE_BODY') {
-      refs.push({ kind, owner: u.schema, name: u.name });
-    }
-  }
-  return refs;
-}
 
 function ddlOf(db: OracleDatabase, ref: SchemaObjectRef): string | null {
   return new MetadataExtractor(db.storage, db.catalog).getDdl(ref.kind, ref.name, ref.owner);
@@ -387,14 +382,15 @@ const contexts: DeltaSection = {
 };
 
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, tables, schemaObjects, grants, parameters, services, contexts,
+  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts,
 ];
 
 export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase): OracleDelta | null {
   const delta = Object.assign({}, ...SECTIONS.map((s) => s.capture(live, factory))) as OracleDelta;
   const empty = delta.users.length === 0
     && (delta.dump as DataPumpDump).tables.length === 0
-    && Object.keys(delta).every((k) => k === 'users' || k === 'dump');
+    && Object.keys(delta).every((k) => k === 'users' || k === 'dump' || k === 'quotas')
+    && sig(delta.quotas) === sig(factory.catalog.getSecurityEngine()?.quotas.records() ?? []);
   return empty ? null : delta;
 }
 

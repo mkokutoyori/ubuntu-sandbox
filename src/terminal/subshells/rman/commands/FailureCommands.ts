@@ -6,7 +6,7 @@ import {
   REPAIR_STRATEGY, databaseFindings, manualActions, parseFailureSelection, repairOption, repairPlan, selectedFailures,
   type FailureAdvice, type FailureSelection, type RepairOption, type RepairPlan,
 } from '../core/dataRecoveryAdvisor';
-import { FailureRegistry, type DatabaseFailure } from '@/database/oracle/diagnostics/FailureRegistry';
+import { FailureRegistry, type AdviceContent, type DatabaseFailure } from '@/database/oracle/diagnostics/FailureRegistry';
 import { diagnosticHome } from '@/database/oracle/OracleConfig';
 import type { DeletionPreview } from './DeleteCommand';
 import type { IRmanCommand, RmanCommandContext } from './types';
@@ -41,7 +41,7 @@ function failureRow(failure: DatabaseFailure, cmdCtx: RmanCommandContext): strin
 }
 
 function detailLines(failure: DatabaseFailure, cmdCtx: RmanCommandContext): string[] {
-  const impact = failure.impact === undefined ? [] : [`  Impact: ${failure.impact}`];
+  const impact = failure.impact === undefined || (failure.status === 'CLOSED' && failure.grouping) ? [] : [`  Impact: ${failure.impact}`];
   if (failure.children.length === 0) return impact;
   const children = [...failure.children].sort((a, b) => b.id - a.id);
   return [
@@ -114,6 +114,7 @@ export class AdviseFailureCommand implements IRmanCommand<string[]> {
     const { ctx } = cmdCtx;
     const plan = repairPlan(ctx, failures);
     const actions = manualActions(ctx, plan);
+    const record = (content: AdviceContent): void => state.registry(cmdCtx).recordAdvice(failures, content, rmanNowMs(ctx));
     const report = (lines: readonly string[]): Result<string[], RmanError> => {
       const print = (shown: readonly string[]): void => cmdCtx.bus.emit({ type: 'PROGRESS_UPDATED', jobId: 'advise-failure', stepName: 'advise', pct: 0, message: shown.join('\n') });
       print(['analyzing automatic repair options; this may take some time']);
@@ -124,12 +125,14 @@ export class AdviseFailureCommand implements IRmanCommand<string[]> {
     };
     if (!hasBackupOf(cmdCtx, plan)) {
       const mandatory = [...actions, 'Contact Oracle Support Services if the preceding recommendations cannot be used, or if they do not fix the failures selected for repair'];
+      record({ actions: mandatory.map(message => ({ message, required: true })) });
       return report([...actionSection('Mandatory Manual Actions', mandatory), ...actionSection('Optional Manual Actions', [])]);
     }
     const sid = ctx.dbName;
     const seed = failures.reduce((total, failure) => (total * 31 + failure.id) % 4_294_967_291, Math.floor(rmanNowMs(ctx) / 1000));
     const option = repairOption(plan, `${diagnosticHome(sid)}/hm/reco_${seed}.hm`, ctx.getInstanceState?.() === 'OPEN');
     state.advice = { options: [option] };
+    record({ actions: actions.map(message => ({ message, required: false })), repair: { strategy: REPAIR_STRATEGY, scriptPath: option.scriptPath } });
     ctx.vfs.ensureDirectory?.(`${diagnosticHome(sid)}/hm`);
     ctx.vfs.writeFile(option.scriptPath, new TextEncoder().encode(`${option.script.map(line => `   ${line}`).join('\n')}\n`));
     return report([
@@ -223,8 +226,9 @@ export class ChangeFailureCommand implements IRmanCommand<string[]> {
     return {
       failures, listing: failureListing(failures, false, cmdCtx),
       apply: () => {
+        const now = rmanNowMs(cmdCtx.ctx);
         const changeable = failures.filter(failure => priority === undefined || failure.priority !== 'CRITICAL');
-        for (const failure of changeable) priority === undefined ? registry.close(failure) : registry.changePriority(failure, priority);
+        for (const failure of changeable) priority === undefined ? registry.close(failure, now) : registry.changePriority(failure, priority, now);
         return [priority === undefined ? `closed ${changeable.length} failures` : `changed ${changeable.length} failures to ${priority} priority`, ''];
       },
     };

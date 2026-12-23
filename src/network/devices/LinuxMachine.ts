@@ -27,9 +27,11 @@ import { enrolmentHost } from './linux/commands/iam/OneTimePasswords';
 import type { TypedLine } from '@/bash/history/TypedCommand';
 import { plainPrompt, styledPrompt } from '@/bash/runtime/PromptString';
 import { restoreKernelAudit, saveKernelAudit } from './linux/audit/tools/LinuxAuditctlHost';
+import type { ByteRange } from './linux/VirtualFileSystem';
 import { runXfreerdpOn } from './linux/commands/net/Xfreerdp';
 import type { XfreerdpOutcome } from '@/network/freerdp/Xfreerdp';
 import type { FreeRdpTerminal } from '@/network/freerdp/FreeRdpLog';
+import type { ClientFiles } from '@/database/oracle/commands/ClientFiles';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { CRONTAB_BINARY, CRONTAB_GROUP, CRONTABS_DIRECTORY, NEW_CRONTAB_HELP } from './linux/cron/CronSpool';
 import { addStatOverride } from './linux/packages/StatOverrideDatabase';
@@ -5588,6 +5590,7 @@ export abstract class LinuxMachine extends EndHost
       isDHCPConfigured: (name: string): boolean => {
         return this.isDHCPConfigured(name);
       },
+      dhcpLeaseRemainingSec: (name: string): number | null => this.dhcpLeaseRemainingSec(name),
       getRoutingTable: (): HostRouteEntry[] => {
         return this.getRoutingTable();
       },
@@ -6221,6 +6224,18 @@ export abstract class LinuxMachine extends EndHost
     return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, read, { capture: false }) : read();
   }
 
+  oracleClientFiles(session?: LinuxShellSession): ClientFiles {
+    const within = <T>(use: (host: ClientFiles) => T): T => {
+      const run = (): T => use(this.executor.oracleClientFiles());
+      return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, run, { capture: false }) : run();
+    };
+    return {
+      exists: path => within(host => host.exists(path)),
+      read: path => within(host => host.read(path)),
+      write: (path, content, umask) => within(host => host.write(path, content, umask)),
+    };
+  }
+
   oracleCaller(program: string, user?: string): OsSecurityContext {
     return this.executor.oracleCaller(program, user);
   }
@@ -6374,11 +6389,23 @@ export abstract class LinuxMachine extends EndHost
       absPath, content, uid, gid, 0o022, false, declaredSizeBytes, false);
   }
 
+  overwrittenFileRanges(path: string): readonly ByteRange[] {
+    return this.executor.vfs.hasOverwrittenFiles() ? this.executor.vfs.overwrittenRanges(this.executor.vfs.normalizePath(path, '/')) : [];
+  }
+
+  setOverwrittenFileRanges(path: string, ranges: readonly ByteRange[]): void {
+    this.executor.vfs.setOverwrittenRanges(this.executor.vfs.normalizePath(path, '/'), ranges);
+  }
+
   freeDiskBytes(): number { return this.executor.vfs.freeBytes(); }
 
-  installSystemFile(path: string, content: string, uid = 0, gid = 0, mode?: number): boolean {
+  installSystemFile(
+    path: string, content: string, uid = 0, gid = 0, mode?: number, options: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean } = {},
+  ): boolean {
     const absPath = this.executor.vfs.normalizePath(path, this.executor.getCwd());
-    const written = this.executor.vfs.writeFile(absPath, content, uid, gid, 0o022);
+    const overwritten = options.keepsOverwrittenRanges === true ? this.executor.vfs.overwrittenRanges(absPath) : [];
+    const written = this.executor.vfs.writeFile(absPath, content, uid, gid, 0o022, false, options.declaredSizeBytes);
+    if (written && overwritten.length > 0) this.executor.vfs.setOverwrittenRanges(absPath, overwritten);
     if (written && mode !== undefined) this.executor.vfs.chmod(absPath, mode);
     return written;
   }

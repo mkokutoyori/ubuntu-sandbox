@@ -3,7 +3,7 @@ import type { SnmpPacket, SnmpValue } from '../types';
 import { oidStartsWith } from '../types';
 import { formatObjectIdentifier, formatVariable, isExceptionValue, octetsOf } from './NetSnmpOutput';
 import { parseNetSnmpArguments, type NetSnmpApplication, type NetSnmpOutcome } from './NetSnmpArguments';
-import { connectPeer, errorStatusText, exchangeWith, type NetSnmpHost } from './NetSnmpClient';
+import { connectPeer, errorStatusText, exchangeFailureText, exchangeWith, type NetSnmpHost } from './NetSnmpClient';
 
 const SYS_DESCR = '1.3.6.1.2.1.1.1.0';
 const SYS_UP_TIME = '1.3.6.1.2.1.1.3.0';
@@ -86,7 +86,7 @@ export async function runSnmpstatus(host: NetSnmpHost, argv: readonly string[]):
         return outcome(1);
       }
       if (answer.kind !== 'response') {
-        log('snmpstatus: Failure in sendto (Network is unreachable)');
+        log(`snmpstatus: ${exchangeFailureText(answer)}`);
         return outcome(2);
       }
       const packet = answer.packet;
@@ -125,7 +125,7 @@ export async function runSnmpstatus(host: NetSnmpHost, argv: readonly string[]):
         break;
       }
       if (answer.kind !== 'response') {
-        log('snmpstatus: Failure in sendto (Network is unreachable)');
+        log(`snmpstatus: ${exchangeFailureText(answer)}`);
         exitCode = 1;
         break;
       }

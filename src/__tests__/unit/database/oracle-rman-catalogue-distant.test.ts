@@ -97,7 +97,7 @@ beforeEach(async () => {
   resetAllOracleInstances();
   Logger.reset();
   lab = await buildRmanLab();
-  lab.sql(lab.dr, 'CREATE USER rman IDENTIFIED BY rman;');
+  lab.sql(lab.dr, 'CREATE USER rman IDENTIFIED BY rman QUOTA UNLIMITED ON users;');
   lab.sql(lab.dr, 'GRANT RECOVERY_CATALOG_OWNER TO rman;');
   lab.sql(lab.dr, 'GRANT CONNECT, RESOURCE TO rman;');
 });
@@ -150,6 +150,17 @@ describe('le catalogue laisse une trace dans la base qui le porte', () => {
     const tables = catalogTables();
     expect(tables).toContain('RC_DATABASE');
     expect(tables).toContain('RC_BACKUP_SET');
+  });
+
+  it('CREATE CATALOG without a quota is refused as 19c refuses it', () => {
+    lab.sql(lab.dr, 'ALTER USER rman QUOTA 0 ON users;');
+    const out = rman(`CONNECT CATALOG ${catalogOf()};\\nCREATE CATALOG;`);
+    expect(out).toContain([
+      'error creating config_update', "Oracle error from recovery catalog database: ORA-01536: space quota exceeded for tablespace 'USERS'",
+      'Oracle error from recovery catalog database: ORA-00942: table or view does not exist',
+    ].join('\n'));
+    expect(out).toContain('RMAN-06433: error installing recovery catalog');
+    expect(out).not.toContain('recovery catalog created');
   });
 
   it('REGISTER DATABASE insere la base, et refuse de la reinserer', () => {

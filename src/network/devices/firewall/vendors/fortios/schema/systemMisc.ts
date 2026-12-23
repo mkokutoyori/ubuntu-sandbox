@@ -150,57 +150,8 @@ export const SYSTEM_REPLACEMSG_GROUP: FortiTableSpec = {
   onCommit() {},
 };
 
-const SNMP_USER_EVENTS = 'cpu-high mem-low log-full intf-ip vpn-tun-up vpn-tun-down ha-switch ha-hb-failure ips-signature ips-anomaly av-virus '
-  + 'av-oversize av-pattern av-fragmented fm-if-change bgp-established bgp-backward-transition ha-member-up ha-member-down ent-conf-change '
-  + 'av-conserve av-bypass av-oversize-passed av-oversize-blocked ips-pkg-update ips-fail-open faz-disconnect faz wc-ap-up wc-ap-down '
-  + 'fswctl-session-up fswctl-session-down load-balance-real-server-down per-cpu-high dhcp pool-usage ippool interface ospf-nbr-state-change '
-  + 'ospf-virtnbr-state-change';
-
-const NO_V3_AGENT = 'the SNMP agent answers community-based queries only: it has no SNMPv3 user-based security model, so a user '
-  + 'with authentication or privacy would be stored and never checked.';
-
-export const SYSTEM_SNMP_USER: FortiTableSpec = {
-  path: ['system', 'snmp', 'user'],
-  kind: 'table',
-  keyType: 'name',
-  ordered: false,
-  scope: 'global',
-  accessGroup: 'sysgrp',
-  renderOrder: 83.5,
-  help: 'SNMP user configuration.',
-  attributes: [
-    { ...word('name', 'SNMP user name.'), readOnly: true },
-    enable('status', 'Enable/disable this SNMP user.', true),
-    enable('trap-status', 'Enable/disable traps for this SNMP user.', true),
-    count('trap-lport', 'SNMPv3 local trap port (default = 162).', 1, 65535, 162),
-    count('trap-rport', 'SNMPv3 trap remote port (default = 162).', 1, 65535, 162),
-    enable('queries', 'Enable/disable SNMP queries for this user.', true),
-    count('query-port', 'SNMPv3 query port (default = 161).', 1, 65535, 161),
-    { ...address('source-ip', 'Source IP for SNMP trap.', '0.0.0.0'), rejects: rejections.nodeCheckedAddress('source-ip') },
-    { ...text('source-ipv6', 'Source IPv6 for SNMP trap.'), quoted: false, defaultValue: ['::'] },
-    enable('ha-direct', 'Enable/disable direct management of HA cluster members.'),
-    {
-      name: 'events', help: 'SNMP notifications (traps) to send.', quoted: false, multiValue: true,
-      parts: [{ name: 'events', type: 'WORD', description: 'A trap event.' }],
-      defaultValue: SNMP_USER_EVENTS.split(' '),
-    },
-    { ...word('mib-view', 'SNMP access control MIB view.'), quoted: true },
-    {
-      ...choice('security-level', 'Security level for message authentication and encryption.', [
-        { keyword: 'no-auth-no-priv', description: 'Message with no authentication and no privacy (encryption).' },
-        { keyword: 'auth-no-priv', description: 'Message with authentication but no privacy (encryption).' },
-        { keyword: 'auth-priv', description: 'Message with authentication and privacy (encryption).' },
-      ], 'no-auth-no-priv'),
-      unimplementedValues: { 'auth-no-priv': NO_V3_AGENT, 'auth-priv': NO_V3_AGENT },
-    },
-    choice('interface-select-method', 'Specify how to select outgoing interface to reach server.', AUTO_OR_SDWAN, 'auto'),
-    count('vrf-select', 'VRF ID used for connection to server.', 0, 511, 0),
-  ],
-  onCommit() {},
-};
-
 export const SYSTEM_MISC_SPECS: readonly FortiTableSpec[] = Object.freeze([
-  SYSTEM_FORTIGUARD, SYSTEM_CENTRAL_MANAGEMENT, SYSTEM_REPLACEMSG_GROUP, SYSTEM_SNMP_USER,
+  SYSTEM_FORTIGUARD, SYSTEM_CENTRAL_MANAGEMENT, SYSTEM_REPLACEMSG_GROUP,
 ]);
 
 export type { FortiObjectView };

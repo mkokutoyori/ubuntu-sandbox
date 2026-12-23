@@ -5,10 +5,11 @@
  */
 
 import { captureFields } from './triggers/memento';
+import { restartNumbering } from '../engine/storage/RowIdentity';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError } from './OracleConfig';
 import {
-  BaseStorage, type TableMeta, type ColumnMeta, type CellValue, type StorageRow, type DeleteScan, type UpdateScan,
+  BaseStorage, type TableMeta, type ColumnMeta, type CellValue, type StorageRow, type IndexMeta, type DeleteScan, type UpdateScan,
 } from '../engine/storage/BaseStorage';
 import type { IndexValueSemantics } from '../engine/storage/RowIndexCache';
 import { oracleVarchar2 } from '../engine/catalog/DataType';
@@ -130,6 +131,7 @@ export interface SerializedTable {
   readonly table: string;
   readonly meta: TableMeta;
   readonly rows: ReadonlyArray<readonly CellValue[]>;
+  readonly indexes?: readonly IndexMeta[];
 }
 
 export interface TablespacePayload {
@@ -213,7 +215,7 @@ export class OracleStorage extends BaseStorage {
     const target = tablespace.toUpperCase();
     let changed = 0;
     for (const meta of this.getAllTables()) {
-      if ((meta.tablespace ?? 'USERS').toUpperCase() !== target) continue;
+      if (this.tablespaceOf(meta) !== target) continue;
       changed += this.blockChanges.changedSince(segmentKeyOf(meta.schema, meta.name), incrementalStartScn);
     }
     return changed;
@@ -306,6 +308,14 @@ export class OracleStorage extends BaseStorage {
     return Array.from(this.tablespaces.values());
   }
 
+  settleDatafilesAt(scn: number): void {
+    for (const entry of this.getAllTablespaces().flatMap((tablespace) => tablespace.datafiles)) {
+      if (entry.restoredCheckpoint?.scn !== scn) continue;
+      delete entry.needsRecovery;
+      delete entry.restoredCheckpoint;
+    }
+  }
+
   /**
    * Canonical datafile enumeration — FILE# assigned sequentially in
    * tablespace order with temp files excluded, exactly like V$DATAFILE.
@@ -381,7 +391,7 @@ export class OracleStorage extends BaseStorage {
     return file === undefined ? null : { fileNo: file.fileNo, path: file.path };
   }
 
-  private datafilesOfTable(schema: string, table: string): ListedDatafile[] {
+  datafilesOfTable(schema: string, table: string): ListedDatafile[] {
     const name = this.tablespaceOfTable(schema, table);
     return name === undefined ? [] : this.listDatafiles().filter((file) => file.tablespace.toUpperCase() === name.toUpperCase());
   }
@@ -420,7 +430,7 @@ export class OracleStorage extends BaseStorage {
   serializeTable(schema: string, table: string): SerializedTable | null {
     const held = this.tables.get(schema.toUpperCase())?.get(table.toUpperCase());
     if (held === undefined) return null;
-    return { schema: schema.toUpperCase(), table: table.toUpperCase(), meta: structuredClone(held.meta), rows: this.committedRowsOf(schema, table, held.rows).map((row) => [...row]) };
+    return { schema: schema.toUpperCase(), table: table.toUpperCase(), meta: structuredClone(held.meta), rows: this.committedRowsOf(schema, table, held.rows).map((row) => [...row]), indexes: structuredClone(this.getIndexes(schema, table)) };
   }
 
   segmentTablespaces(): Map<string, SegmentPlacement> {
@@ -441,10 +451,19 @@ export class OracleStorage extends BaseStorage {
           schema, table,
           meta: held.meta,
           rows: this.committedRowsOf(schema, table, held.rows).map((row) => [...row]),
+          indexes: this.getIndexes(schema, table),
         });
       }
     }
     return { tablespace: wanted, ...(checkpointScn === undefined ? {} : { checkpointScn }), tables };
+  }
+
+  private restoreIndexes(schema: string, table: string, restored: readonly IndexMeta[] | undefined): void {
+    if (restored === undefined) return;
+    const kept = new Set(restored.map((index) => index.name.toUpperCase()));
+    for (const index of this.getIndexes(schema, table)) if (!kept.has(index.name.toUpperCase())) this.dropIndex(schema, index.name);
+    const present = new Set(this.getIndexes(schema, table).map((index) => index.name.toUpperCase()));
+    for (const index of restored) if (!present.has(index.name.toUpperCase())) this.createIndex(schema, { ...index });
   }
 
   loadTablespace(payload: TablespacePayload): number {
@@ -465,9 +484,11 @@ export class OracleStorage extends BaseStorage {
         if (!target) continue;
       }
       target.rows.splice(0, target.rows.length, ...held.rows.map((row) => [...row]));
+      restartNumbering(target.meta);
       target.meta.rowCount = target.rows.length;
       target.meta.peakRowCount = Math.max(target.meta.peakRowCount ?? 0, target.rows.length);
       if (target.rows.length > 0) target.meta.segmentCreated = true;
+      this.restoreIndexes(schema, table, held.indexes);
       restored++;
     }
     return restored;

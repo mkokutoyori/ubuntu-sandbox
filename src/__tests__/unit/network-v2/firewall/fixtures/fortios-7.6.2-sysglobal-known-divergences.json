@@ -23,10 +23,6 @@
     "command": "edit \"u1\"",
     "reason": "real: \"\"; simulator: \"new entry 'u1' added\""
   },
-  "133": {
-    "command": "set notify-hosts 999.1.1.1",
-    "reason": "real: \"invalid ip address\"; simulator: \"command parse error before 'notify-hosts'\""
-  },
   "150": {
     "command": "show",
     "reason": "real: \"config system fortiguard\"; simulator: \"config system fortiguard\""

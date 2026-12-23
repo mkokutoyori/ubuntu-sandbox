@@ -1,5 +1,5 @@
 import { oidInMibView, type MibViewEntry } from './mibView';
-import { snmpDatagramBytes } from './SnmpWire';
+import { snmpDatagramBytes, type SnmpDatagram } from './SnmpDatagram';
 import type { IEventBus } from '@/events/EventBus';
 import { getDefaultScheduler, type IScheduler } from '@/events/Scheduler';
 import {
@@ -32,6 +32,8 @@ import {
   trapV1Pdu, trapV2Pdu, type SnmpNotification, type SnmpNotificationTarget,
 } from './SnmpNotification';
 import { PortNumber } from '../core/ports/PortNumber';
+import { levelReaches, type UsmAgentUser, type UsmEngine, type UsmUser } from './v3/UsmEngine';
+import type { SnmpV3Message, UsmSecurityLevel } from './v3/SnmpV3Message';
 
 export interface SnmpHost {
   readonly id: string;
@@ -124,6 +126,15 @@ interface SnmpAnswer {
   readonly varBindings: SnmpVarBinding[];
 }
 
+const QUERY_PDUS: ReadonlySet<string> = new Set(['get-request', 'get-next-request', 'get-bulk-request', 'set-request']);
+
+function responsePdu(request: SnmpPacket, answer: SnmpAnswer): SnmpPacket {
+  return {
+    type: 'snmp', version: request.version, community: request.community, pduType: 'get-response', requestId: request.requestId,
+    errorStatus: answer.errorStatus, errorIndex: answer.errorIndex, varBindings: answer.varBindings,
+  };
+}
+
 const NMS_QUERY_TIMEOUT_MS = 5000;
 
 export interface SnmpWritable {
@@ -138,6 +149,9 @@ export class SnmpAgent {
   private config: SnmpAgentConfig = createDefaultAgentConfig();
   private startedAtMs = 0;
   private nextTrapRequestId = 1;
+  private usm: UsmEngine | null = null;
+  private usmUsers: () => readonly UsmAgentUser[] = () => [];
+  private usmListensOn: (port: PortNumber) => boolean = () => false;
   private running = false;
   private customMib = new Map<string, () => SnmpValue>();
   private readonly subtrees: Array<() => ReadonlyMap<string, () => SnmpValue>> = [];
@@ -272,7 +286,11 @@ export class SnmpAgent {
 
   handleUdp(inPort: string, srcIp: IPAddress, udp: UDPPacket, destinationIp: IPAddress): void {
     if (!this.running || !this.config.enabled) return;
-    const payload = udp.payload as SnmpMessage | undefined;
+    const payload = udp.payload as SnmpDatagram | undefined;
+    if (payload?.type === 'snmp-v3') {
+      this.serveSecured(inPort, srcIp, udp, destinationIp, payload);
+      return;
+    }
     if (!payload || payload.type !== 'snmp') return;
     const senderIp = srcIp.toString();
     this.getBus().publish({
@@ -324,15 +342,19 @@ export class SnmpAgent {
     const sent = this.transmitRouted(target.destination, target.source ?? null,
       target.destinationPort.value, target.sourcePort.value, packet, target.iface);
     if (!sent) return false;
+    this.announceTrap(target.destination, target.community, notification);
+    return true;
+  }
+
+  private announceTrap(destination: IPAddress, community: string, notification: SnmpNotification): void {
     this.getBus().publish({
       topic: 'snmp.trap.sent',
       payload: {
         deviceId: this.host.id, hostname: this.host.getHostname(),
-        destinationIp: target.destination.toString(), community: target.community,
+        destinationIp: destination.toString(), community,
         trapOid: notification.oid,
       },
     });
-    return true;
   }
 
   interfaceIndexOf(name: string): number | null {
@@ -391,19 +413,69 @@ export class SnmpAgent {
       return;
     }
 
-    const answer = request.pduType === 'set-request' ? this.answerSet(request, acl)
-      : request.pduType === 'get-bulk-request' ? this.answerBulk(request, acl)
-        : request.version === 'v1' ? this.answerV1(request, acl) : this.answerV2c(request, acl);
-    const reply: SnmpPacket = {
-      type: 'snmp', version: request.version, community: request.community,
-      pduType: 'get-response',
-      requestId: request.requestId,
-      errorStatus: answer.errorStatus, errorIndex: answer.errorIndex,
-      varBindings: answer.varBindings,
-    };
+    const answer = this.answerRequest(request, acl);
     const replySource = this.replySource(inPort, destinationIp);
     if (!replySource) return;
-    if (!this.transmitRouted(srcIp, replySource, requesterPort, destinationPort.value, reply)) return;
+    if (!this.transmitRouted(srcIp, replySource, requesterPort, destinationPort.value, responsePdu(request, answer))) return;
+    this.announceServed(srcIp, request, answer);
+  }
+
+  setSecurity(engine: UsmEngine, users: () => readonly UsmAgentUser[], listensOn: (port: PortNumber) => boolean): void {
+    this.usm = engine;
+    this.usmUsers = users;
+    this.usmListensOn = listensOn;
+  }
+
+  private serveSecured(inPort: string, srcIp: IPAddress, udp: UDPPacket, destinationIp: IPAddress, message: SnmpV3Message): void {
+    if (this.usm === null) return;
+    const port = PortNumber.of(udp.destinationPort);
+    const user = this.usmUsers().find((candidate) => candidate.name === message.security.userName && candidate.queryPort.equals(port));
+    if (!this.usmListensOn(port) || (user !== undefined && !this.communityAdmits(user.access, srcIp, inPort))) return;
+    const admission = this.usm.admit(message, user);
+    const replySource = this.replySource(inPort, destinationIp);
+    if (replySource === null || admission.kind === 'malformed') return;
+    if (admission.kind === 'fault') {
+      this.getBus().publish({
+        topic: 'snmp.auth.rejected',
+        payload: {
+          deviceId: this.host.id, hostname: this.host.getHostname(), fromIp: srcIp.toString(),
+          community: message.security.userName, reason: admission.fault,
+        },
+      });
+      if (admission.report !== null) this.transmitRouted(srcIp, replySource, udp.sourcePort, udp.destinationPort, admission.report);
+      return;
+    }
+    const request = admission.scoped.pdu;
+    if (user === undefined || !QUERY_PDUS.has(request.pduType)) return;
+    const answer: SnmpAnswer = levelReaches(admission.level, user.minimumLevel)
+      ? this.answerRequest(request, user.access)
+      : { errorStatus: 'authorization-error', errorIndex: 0, varBindings: request.varBindings.slice() };
+    const response = responsePdu(request, answer);
+    const reply = this.usm.issue(message.messageId, user, admission.level, response, admission.scoped.contextName);
+    if (reply === null || !this.transmitRouted(srcIp, replySource, udp.sourcePort, udp.destinationPort, reply, undefined, response)) return;
+    this.announceServed(srcIp, request, answer);
+  }
+
+  notifySecured(
+    user: UsmUser, level: UsmSecurityLevel, target: Omit<SnmpNotificationTarget, 'version' | 'community'>, notification: SnmpNotification,
+  ): boolean {
+    if (this.usm === null) return false;
+    const requestId = this.nextTrapRequestId++ & 0x7fffffff;
+    const pdu = trapV2Pdu('', requestId, this.uptimeTicks(), notification);
+    const message = this.usm.issue(requestId, user, level, pdu);
+    if (message === null || !this.transmitRouted(target.destination, target.source ?? null,
+      target.destinationPort.value, target.sourcePort.value, message, target.iface, pdu)) return false;
+    this.announceTrap(target.destination, user.name, notification);
+    return true;
+  }
+
+  private answerRequest(request: SnmpPacket, acl: SnmpCommunityAcl): SnmpAnswer {
+    if (request.pduType === 'set-request') return this.answerSet(request, acl);
+    if (request.pduType === 'get-bulk-request') return this.answerBulk(request, acl);
+    return request.version === 'v1' ? this.answerV1(request, acl) : this.answerV2c(request, acl);
+  }
+
+  private announceServed(srcIp: IPAddress, request: SnmpPacket, answer: SnmpAnswer): void {
     this.getBus().publish({
       topic: 'snmp.request.served',
       payload: {
@@ -574,7 +646,7 @@ export class SnmpAgent {
   }
 
   private transmitRouted(dstIp: IPAddress, srcIp: IPAddress | null, dstPort: number,
-                         srcPort: number, payload: SnmpMessage, iface?: string): boolean {
+                         srcPort: number, payload: SnmpDatagram, iface?: string, announced: SnmpDatagram = payload): boolean {
     const datagram: UdpSendRequest = {
       destination: dstIp,
       destinationPort: dstPort,
@@ -585,7 +657,7 @@ export class SnmpAgent {
       ...(iface ? { iface } : {}),
     };
     if (!this.host.sendUdpDatagram(datagram)) return false;
-    this.annoncerEmission(dstIp, payload);
+    if (announced.type === 'snmp') this.annoncerEmission(dstIp, announced);
     return true;
   }
 

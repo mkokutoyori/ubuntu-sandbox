@@ -7,6 +7,8 @@ export interface MboxEntry {
   readonly receivedAt: number;
   readonly rawMessage: string;
   readonly zone?: string;
+  readonly originalRecipient?: string;
+  readonly deliveredTo?: string;
 }
 
 export interface MailDropFileSystem {
@@ -51,13 +53,23 @@ export function mailboxPathFor(address: string): string {
   return `/var/mail/${resolveLocalPart(address)}`;
 }
 
-export function mboxFromLine(envelopeFrom: string, receivedAt: number, zone = 'UTC'): string {
-  const from = envelopeFrom === '' ? 'MAILER-DAEMON' : envelopeFrom;
-  return `From ${from}  ${formatCtime(new Date(receivedAt), zone)}`;
+const MAILER_DAEMON = 'MAILER-DAEMON';
+
+export function mboxFromLine(envelopeFrom: string, receivedAt: number, zone?: string): string {
+  return `From ${envelopeFrom === '' ? MAILER_DAEMON : envelopeFrom}  ${formatCtime(new Date(receivedAt), zone)}`;
 }
 
 export function formatMboxEntry(entry: MboxEntry): string {
-  return `${mboxFromLine(entry.envelopeFrom, entry.receivedAt, entry.zone)}\n${entry.rawMessage.replace(/\r\n/g, '\n')}\n\n`;
+  const lines = entry.rawMessage.split(/\r?\n/);
+  if (lines[lines.length - 1] === '') lines.pop();
+  return [
+    mboxFromLine(entry.envelopeFrom, entry.receivedAt, entry.zone),
+    `Return-Path: <${entry.envelopeFrom}>`,
+    ...(entry.originalRecipient === undefined ? [] : [`X-Original-To: ${entry.originalRecipient}`]),
+    ...(entry.deliveredTo === undefined ? [] : [`Delivered-To: ${entry.deliveredTo}`]),
+    ...lines.map(line => (line.startsWith('From ') ? `>${line}` : line)),
+    '', '',
+  ].join('\n');
 }
 
 /**

@@ -59,7 +59,7 @@ describe('horloge de la machine', () => {
   it('le journal d\'alerte date les evenements suivants avec l\'horloge de la machine', async () => {
     await setClock('2026-03-15 09:30:00');
     createSqlPlusRunner(server).execute('ALTER SYSTEM SWITCH LOGFILE;');
-    expect(String(await alertLog())).toContain('2026-03-15 09:30:00: Thread 1 advanced to log sequence');
+    expect(String(await alertLog())).toMatch(/2026-03-15T09:30:00\.\d{6}[+-]\d\d:\d\d\n(?:.*\n)?Thread 1 advanced to log sequence/);
   });
 
   it('un instantane AWR pris apres le saut porte la nouvelle date', async () => {

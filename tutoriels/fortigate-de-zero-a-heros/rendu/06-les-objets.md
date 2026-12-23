@@ -174,6 +174,12 @@ Une dernière recommandation, d'expérience : adoptez une **convention de nommag
 
 Un nom comme `Objet-test-2-copie` est le premier signe d'un pare-feu mal tenu.
 
+### Exercices
+
+1. Le prestataire de la climatisation se connecte depuis les adresses `198.51.100.20` à `198.51.100.29`, en TCP 8443 et en UDP 5000 à 5010, le samedi matin seulement. Créez les trois objets.
+2. Vous trouvez dans une configuration l'objet `"test2"`, qui vaut `192.168.20.10/32` et qui est utilisé par quatre politiques. Que faites-vous ?
+3. Pourquoi un objet de type nom de domaine (`fqdn`) est-il plus fragile qu'une adresse dans une politique de sécurité ?
+
 ::: summary
 - Un **objet** donne un nom à une adresse, un service ou un planning ; les politiques s'écrivent avec des noms, pas des adresses.
 - Les **adresses** (`firewall address`) peuvent être des sous-réseaux, des plages ou des noms de domaine ; elles se rassemblent en **groupes**.

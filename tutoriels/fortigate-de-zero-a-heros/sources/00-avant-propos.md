@@ -33,6 +33,7 @@ Et « héros », alors, ça veut dire quoi ?
 - activer l'inspection du contenu : filtrage web, antivirus, contrôle des applications, prévention d'intrusion ;
 - relier deux sites par un tunnel chiffré et donner accès au réseau à un télétravailleur ;
 - assurer la continuité de service avec la haute disponibilité et plusieurs liaisons Internet ;
+- identifier les personnes, inspecter le trafic chiffré, parler BGP avec deux opérateurs et superviser l'ensemble ;
 - dépanner méthodiquement, durcir la configuration et la sauvegarder, et surtout **prouver** qu'elle est conforme.
 
 Pas mal pour quelqu'un qui part de zéro, non ?
@@ -51,17 +52,18 @@ Le simulateur reproduit le comportement de FortiOS 7.6 aussi fidèlement que pos
 
 ### Comment lire ce cours
 
-Le cours est découpé en sept parties, qu'il vaut mieux lire dans l'ordre :
+Le cours est découpé en huit parties, qu'il vaut mieux lire dans l'ordre :
 
 1. **Les fondations.** À quoi sert un pare-feu, ce qu'est un FortiGate, comment on lui parle, et comment on lui donne une première connectivité.
-2. **Le cœur du pare-feu.** Objets, politiques de sécurité, traduction d'adresses, services réseau et outils d'observation.
-3. **Au-delà du filtrage.** L'inspection du contenu : web, virus, applications, intrusions.
+2. **Le cœur du pare-feu.** Objets, politiques de sécurité, traduction d'adresses et outils d'observation.
+3. **Au-delà du filtrage.** Les services rendus au réseau (adresses, noms, heure) et les premiers filtres de contenu : sites web et types de fichiers.
 4. **Relier les sites et les personnes.** Les VPN IPsec, entre deux agences et depuis chez soi.
 5. **Continuité et routage avancé.** Routage dynamique, plusieurs liens Internet, haute disponibilité.
 6. **Au plus près des usages.** VLAN et zones, authentification des personnes, publication de services, inspection du trafic chiffré, attaques et applications.
-7. **Exploiter, durcir, auditer.** Journaux, dépannage, sauvegardes, durcissement, et la grille d'audit d'un pare-feu.
+7. **Le siège de Port-Aurel.** IPv6, deux opérateurs reliés en BGP, plusieurs pare-feu virtuels dans un seul boîtier, supervision et alertes automatiques.
+8. **Exploiter, durcir, auditer.** Journaux, dépannage, sauvegardes, durcissement, et un audit complet : preuves, constats, plan d'action.
 
-Chaque chapitre se termine par un petit résumé, et la plupart des parties comportent un **TP** : un exercice plus long, que je vous encourage vivement à faire *avant* de lire la correction. C'est en se trompant qu'on apprend, et dans le laboratoire, se tromper ne coûte rien.
+Chaque chapitre se termine par un petit résumé et, le plus souvent, par trois **exercices** courts dont les corrigés sont réunis au dernier chapitre. Chaque partie comporte aussi un **TP** : un exercice plus long, que je vous encourage vivement à faire *avant* de lire la correction. C'est en se trompant qu'on apprend, et dans le laboratoire, se tromper ne coûte rien.
 
 Tout au long du cours, vous croiserez ces encadrés :
 
@@ -100,6 +102,7 @@ L'invite vous dit **où** taper la commande :
 | `FGT-01 #` | sur le FortiGate, au niveau principal de la CLI |
 | `FGT-01 (interface) #` | sur le FortiGate, à l'intérieur d'une table de configuration (ici, celle des interfaces) |
 | `FGT-01 (port1) #` | sur le FortiGate, en train de modifier un élément précis (ici, `port1`) |
+| `FGT-SRG (root) #` | sur un FortiGate découpé en plusieurs domaines, à l'intérieur du domaine `root` |
 | `R-ISP#` | sur le routeur Cisco de l'opérateur |
 | `root@pc-admin:~#` | dans le terminal du poste Linux `pc-admin` |
 | `PS C:\Users\Administrator>` | dans PowerShell, sur un poste Windows |

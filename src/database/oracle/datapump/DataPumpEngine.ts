@@ -3,9 +3,15 @@ import { WallDate } from '../functions/dateSupport';
 
 import type { OracleDatabase } from '../OracleDatabase';
 import type { TableMeta, StorageRow, CellValue, IndexMeta } from '../../engine/storage/BaseStorage';
-import { PartitionAdmin } from '../partitioning/PartitionAdmin';
 import { hostNowDate } from '../time/OracleHostClock';
-import type { NamePredicate, TableQuery } from './DataPumpFilters';
+import type { UnloadedStatistics } from '../statistics/StatisticsManager';
+import { locatePartition } from '../partitioning/PartitionRouter';
+import { MetadataExtractor } from '../metadata/MetadataExtractor';
+import { storedValueLength } from '../storage/BlockModel';
+import { filterMatches, type ObjectFilter, type TableQuery } from './DataPumpFilters';
+import { collectDumpObjects, type DumpObject } from './DumpObjects';
+import { DataPumpImport, type DataObjectRenderer, type ImportReport } from './DataPumpImport';
+import type { ObjectPath } from './objectPaths';
 
 /** Serialized cell — Dates need an explicit envelope to survive JSON. */
 type DumpCell = string | number | boolean | null | { $date: string };
@@ -27,6 +33,17 @@ export interface DumpTableEntry {
   partitioning?: DumpPartitioning;
   indexes?: IndexMeta[];
   rows: DumpCell[][];
+  definition?: TableDefinition;
+}
+
+export interface TableDefinition {
+  table: string;
+  indexes: { name: string; statement: string }[];
+  constraints: { name: string; statement: string }[];
+  statistics: UnloadedStatistics | null;
+  paths: ObjectPath[];
+  segmentBytes: number;
+  partitions?: string[];
 }
 
 export interface DumpUserEntry {
@@ -36,6 +53,7 @@ export interface DumpUserEntry {
   temporaryTablespace: string;
   profile: string;
   sysPrivileges: string[];
+  roles?: { role: string; adminOption: boolean }[];
   quotas: { tablespace: string; maxBytes: number }[];
 }
 
@@ -47,38 +65,48 @@ export interface DataPumpDump {
   exportedAt: string;
   tables: DumpTableEntry[];
   users?: DumpUserEntry[];
+  objects?: DumpObject[];
+  source?: { databaseName: string; scn: number };
 }
 
 export interface TransferFilters {
   content?: 'ALL' | 'DATA_ONLY' | 'METADATA_ONLY';
-  includeTable?: NamePredicate | null;
-  excludeTable?: NamePredicate | null;
+  include?: readonly ObjectFilter[];
+  exclude?: readonly ObjectFilter[];
   query?: TableQuery | null;
+}
+
+export function admittedBy(filters: TransferFilters, path: string, name: string, baseName: string): boolean {
+  if (filters.content === 'DATA_ONLY' && path !== 'TABLE/TABLE_DATA') return false;
+  if (filters.content === 'METADATA_ONLY' && path === 'TABLE/TABLE_DATA') return false;
+  if ((filters.include?.length ?? 0) > 0 && !filters.include!.some(filter => filterMatches(filter, path, name, baseName))) return false;
+  return !(filters.exclude ?? []).some(filter => filterMatches(filter, path, name, baseName));
 }
 
 export interface ExportOptions extends TransferFilters {
   schemas?: string[];
-  /** TABLES= entries, possibly schema-qualified. */
   tables?: string[];
   full?: boolean;
+  definitions?: boolean;
+  users?: boolean;
 }
 
 export type TableExistsAction = 'SKIP' | 'APPEND' | 'TRUNCATE' | 'REPLACE';
 
 export interface ImportOptions extends TransferFilters {
   remapSchema?: { from: string; to: string };
+  remapTables?: ReadonlyMap<string, string>;
+  remapTablespaces?: ReadonlyMap<string, string>;
   tableExistsAction: TableExistsAction;
-  schemas?: string[];
-  tables?: string[];
   createUsers?: boolean;
 }
 
-export interface TransferReport {
-  errors?: number;
-  /** Per-table CLI lines (". . exported …" / ORA- diagnostics). */
-  lines: string[];
-  tables: number;
-  rows: number;
+export interface TableDataObject {
+  readonly schema: string;
+  readonly table: string;
+  readonly partition: string | null;
+  readonly bytes: number;
+  readonly rows: number;
 }
 
 /** Schemas that never travel in a dump — Oracle excludes the dictionary. */
@@ -93,7 +121,7 @@ export const EXCLUDED_SCHEMAS: ReadonlySet<string> = new Set(['SYS', 'SYSTEM', '
 export class DataPumpEngine {
   constructor(private readonly db: OracleDatabase) {}
 
-  export(opts: ExportOptions): { dump: DataPumpDump; report: TransferReport } {
+  export(opts: ExportOptions): { dump: DataPumpDump } {
     const storage = this.db.storage;
     const mode: DataPumpDump['mode'] = opts.full ? 'FULL' : opts.tables ? 'TABLE' : 'SCHEMA';
     const schemas = opts.full
@@ -102,21 +130,25 @@ export class DataPumpEngine {
     const tableFilter = opts.tables?.map(t => t.toUpperCase());
 
     const entries: DumpTableEntry[] = [];
-    const lines: string[] = [];
-    const users = opts.tables ? [] : schemas.filter(schema => this.db.catalog.userExists(schema)).map(schema => this.userEntryOf(schema));
-    let rowTotal = 0;
+    const extractor = opts.definitions ? new MetadataExtractor(storage, this.db.catalog, this.db.instance.types) : null;
+    const users = opts.tables || opts.users === false ? [] : schemas.filter(schema => this.db.catalog.userExists(schema)).map(schema => this.userEntryOf(schema));
 
     for (const schema of schemas) {
-      for (const name of storage.getTableNames(schema)) {
+      for (const name of extractor === null ? storage.getTableNames(schema) : [...storage.getTableNames(schema)].sort()) {
         if (tableFilter && !tableFilter.some(t => t === name || t === `${schema}.${name}`)) continue;
-        if (opts.includeTable && !opts.includeTable(name)) continue;
-        if (opts.excludeTable && opts.excludeTable(name)) continue;
         const meta = storage.getTableMeta(schema, name)!;
-        const rows = opts.content === 'METADATA_ONLY' ? [] : this.rowsOf(schema, name, opts.query ?? null);
+        const admits = (path: ObjectPath, object = name): boolean => admittedBy(opts, path, object, name);
+        const constraints = meta.constraints.filter(c => c.type === 'NOT_NULL' || admits(c.type === 'FOREIGN_KEY' ? 'TABLE/CONSTRAINT/REF_CONSTRAINT' : 'TABLE/CONSTRAINT/CONSTRAINT', c.name));
+        const lostKeys = new Set(meta.constraints.filter(c => !constraints.includes(c)).map(c => c.name));
+        const keys = new Set(constraints.filter(c => c.type === 'PRIMARY_KEY' || c.type === 'UNIQUE').map(c => c.name));
+        const indexes = storage.getIndexes(schema).filter(i => i.tableName.toUpperCase() === name.toUpperCase() && !lostKeys.has(i.name) && (keys.has(i.name) || admits('TABLE/INDEX/INDEX', i.name)));
+        const paths = extractor === null ? [] : pathsOfTable(admits, constraints, indexes, keys);
+        if (extractor !== null && paths.length === 0) continue;
+        const rows = !admits('TABLE/TABLE_DATA') ? [] : this.rowsOf(schema, name, opts.query ?? null);
         entries.push({
           schema, name,
           columns: meta.columns,
-          constraints: meta.constraints,
+          constraints,
           tablespace: meta.tablespace,
           partitioning: meta.partitioning ? {
             type: meta.partitioning.type,
@@ -128,13 +160,19 @@ export class DataPumpEngine {
               bounds: (p.bounds ?? []).map(b => (typeof b === 'object' && b !== null && !(b instanceof Date) ? '$' + (b as { kind: string }).kind : encodeCell(b as CellValue))),
             })),
           } : undefined,
-          indexes: storage.getIndexes(schema).filter(i => i.tableName.toUpperCase() === name.toUpperCase()).map(i => ({ ...i })),
+          indexes: indexes.map(i => ({ ...i })),
           rows: rows.map(r => r.map(encodeCell)),
+          ...(extractor === null ? {} : {
+            definition: {
+              table: withByteSemantics(extractor.getTableDdlWithoutKeys(schema, name) ?? ''),
+              indexes: indexes.filter(i => !keys.has(i.name)).map(i => ({ name: i.name, statement: extractor.getDictionaryDdl('INDEX', i.name, schema) ?? '' })),
+              constraints: constraints.filter(c => c.type !== 'NOT_NULL').map(c => ({ name: c.name, statement: extractor.getConstraintDdl(schema, name, c) ?? '' })),
+              statistics: paths.includes('TABLE/STATISTICS/TABLE_STATISTICS') ? this.db.instance.statistics.unloadTableStatistics(schema, name) : null,
+              paths,
+              segmentBytes: this.segmentBytesOf(schema, name),
+            },
+          }),
         });
-        rowTotal += rows.length;
-        if (opts.content !== 'METADATA_ONLY') {
-          lines.push(`. . exported "${schema}"."${name}"${' '.repeat(Math.max(1, 40 - schema.length - name.length))}${rows.length} rows`);
-        }
       }
     }
 
@@ -145,10 +183,22 @@ export class DataPumpEngine {
         mode,
         exportedAt: hostNowDate().toISOString(),
         tables: entries,
-        users,
+        users: users.filter(user => admittedBy(opts, 'USER', user.name, user.name)),
+        ...(extractor === null ? {} : {
+          objects: this.objectsOf(opts, schemas, entries),
+          source: { databaseName: this.db.instance.config.sid, scn: this.db.instance.getCurrentScn() },
+        }),
       },
-      report: { lines, tables: entries.length, rows: rowTotal },
     };
+  }
+
+  private objectsOf(opts: ExportOptions, schemas: readonly string[], tables: readonly DumpTableEntry[]): DumpObject[] {
+    const exported = new Set(tables.filter(t => t.definition?.paths.includes('TABLE/TABLE')).map(t => `${t.schema}.${t.name}`));
+    return collectDumpObjects(this.db, new Set(schemas)).filter(object => {
+      if (opts.tables && object.base?.type !== 'TABLE') return false;
+      if (object.base?.type === 'TABLE' && !exported.has(`${object.owner}.${object.base.name}`) && (opts.tables || (opts.include?.length ?? 0) === 0)) return false;
+      return admittedBy(opts, object.path, object.name, object.base?.name ?? object.name);
+    });
   }
 
   /** Parse a dump file's content; null when it is not a valid dump. */
@@ -157,12 +207,13 @@ export class DataPumpEngine {
       ...dump,
       tables: dump.tables.filter((_table, position) => position % Math.max(1, files) === index),
       users: index === 0 ? dump.users : undefined,
+      objects: index === 0 ? dump.objects : undefined,
     }));
   }
 
   static merge(dumps: readonly DataPumpDump[]): DataPumpDump {
     const [first, ...others] = dumps;
-    return { ...first, tables: dumps.flatMap(d => d.tables), users: first.users ?? others.find(d => d.users)?.users };
+    return { ...first, tables: dumps.flatMap(d => d.tables), users: first.users ?? others.find(d => d.users)?.users, objects: first.objects ?? others.find(d => d.objects)?.objects };
   }
 
   static parse(content: string): DataPumpDump | null {
@@ -175,81 +226,22 @@ export class DataPumpEngine {
     }
   }
 
-  import(dump: DataPumpDump, opts: ImportOptions): TransferReport {
-    const storage = this.db.storage;
-    const lines: string[] = [];
-    let tables = 0;
-    let rowTotal = 0;
-    let skipped = 0;
+  import(dump: DataPumpDump, opts: ImportOptions, render?: DataObjectRenderer): ImportReport {
+    return new DataPumpImport(this.db, dump, opts, render).run();
+  }
 
-    const wantedSchemas = opts.schemas?.map(s => s.toUpperCase());
-    const wantedTables = opts.tables?.map(t => t.toUpperCase());
-    const remapOf = (schema: string): string => opts.remapSchema && schema === opts.remapSchema.from.toUpperCase()
-      ? opts.remapSchema.to.toUpperCase() : schema;
-    for (const user of dump.users ?? []) {
-      if (wantedTables || (wantedSchemas && !wantedSchemas.includes(user.name))) continue;
-      const target = remapOf(user.name);
-      if (opts.createUsers !== true || this.db.catalog.userExists(target)) continue;
-      this.createUser(target, user);
-    }
-
-    for (const entry of dump.tables) {
-      if (wantedSchemas && !wantedSchemas.includes(entry.schema)) continue;
-      if (wantedTables && !wantedTables.some(t => t === entry.name || t === `${entry.schema}.${entry.name}`)) continue;
-      if (opts.includeTable && !opts.includeTable(entry.name)) continue;
-      if (opts.excludeTable && opts.excludeTable(entry.name)) continue;
-      const targetSchema = opts.remapSchema && entry.schema === opts.remapSchema.from.toUpperCase()
-        ? opts.remapSchema.to.toUpperCase()
-        : entry.schema;
-
-      // Real impdp cannot conjure the target user (outside FULL mode):
-      // ORA-01918 per affected object.
-      if (!this.db.catalog.userExists(targetSchema)) {
-        lines.push(`ORA-39083: Object type TABLE:"${targetSchema}"."${entry.name}" failed to create with error:`);
-        lines.push(`ORA-01918: user '${targetSchema}' does not exist`);
-        continue;
-      }
-
-      const rows: StorageRow[] = opts.content === 'METADATA_ONLY' ? [] : entry.rows.map(r => r.map(decodeCell));
-      const exists = storage.tableExists(targetSchema, entry.name);
-
-      if (exists) {
-        switch (opts.tableExistsAction) {
-          case 'SKIP':
-            lines.push(`ORA-39151: Table "${targetSchema}"."${entry.name}" exists. All dependent metadata and data will be skipped due to table_exists_action of skip`);
-            skipped++;
-            continue;
-          case 'APPEND':
-            this.loadRows(targetSchema, entry.name, rows);
-            break;
-          case 'TRUNCATE':
-            storage.truncateTable(targetSchema, entry.name);
-            this.loadRows(targetSchema, entry.name, rows);
-            break;
-          case 'REPLACE':
-            storage.dropTable(targetSchema, entry.name);
-            this.createFromEntry(targetSchema, entry, rows);
-            break;
-        }
-      } else {
-        this.createFromEntry(targetSchema, entry, rows);
-      }
-
-      tables++;
-      rowTotal += rows.length;
-      if (opts.content !== 'METADATA_ONLY') {
-        lines.push(`. . imported "${targetSchema}"."${entry.name}"${' '.repeat(Math.max(1, 40 - targetSchema.length - entry.name.length))}${rows.length} rows`);
-      }
-    }
-
-    return { lines, tables, rows: rowTotal, errors: skipped };
+  segmentBytesOf(owner: string, table: string, partition: string | null = null): number {
+    const quoted = (text: string): string => `'${text.replace(/'/g, "''")}'`;
+    const wanted = partition === null ? '' : ` AND partition_name = ${quoted(partition)}`;
+    const result = this.db.executeSql(this.db.executorWithoutSession(), `SELECT NVL(SUM(bytes), 0) FROM dba_segments WHERE owner = ${quoted(owner)} AND segment_name = ${quoted(table)}${wanted}`);
+    return Number(result.rows[0]?.[0] ?? 0);
   }
 
   private rowsOf(schema: string, name: string, query: TableQuery | null): StorageRow[] {
     if (query === null || (query.table !== null && query.table !== name && query.table !== `${schema}.${name}`)) {
       return this.db.storage.getRows(schema, name);
     }
-    const { executor } = this.db.connectAsSysdba();
+    const executor = this.db.executorWithoutSession();
     const result = this.db.executeSql(executor, `SELECT * FROM ${schema}.${name} ${query.where}`);
     return result.rows as StorageRow[];
   }
@@ -265,50 +257,85 @@ export class DataPumpEngine {
       temporaryTablespace: user.temporaryTablespace,
       profile: user.profile,
       sysPrivileges: catalog.getUserPrivileges(schema).map(p => p.privilege),
-      quotas: (engine?.quotas.getUserQuotas(schema) ?? []).map(q => ({ tablespace: q.tablespace, maxBytes: q.maxBytes })),
+      roles: catalog.getRoleGrants().filter(g => g.grantee === schema).map(g => ({ role: g.role, adminOption: g.adminOption })),
+      quotas: (engine?.quotas.getUserQuotas(schema) ?? []).filter(q => q.maxBytes !== 0).map(q => ({ tablespace: q.tablespace, maxBytes: q.maxBytes })),
     };
   }
+}
 
-  private createUser(name: string, user: DumpUserEntry): void {
-    const { executor } = this.db.connectAsSysdba();
-    const quotas = user.quotas.map(q => ` QUOTA ${q.maxBytes === -1 ? 'UNLIMITED' : q.maxBytes} ON ${q.tablespace}`).join('');
-    const password = (user.password ?? 'Oracle_123').replace(/"/g, '');
-    this.db.executeSql(executor, `CREATE USER ${name} IDENTIFIED BY "${password}" DEFAULT TABLESPACE ${user.defaultTablespace} TEMPORARY TABLESPACE ${user.temporaryTablespace} PROFILE ${user.profile}${quotas}`);
-    for (const privilege of user.sysPrivileges) this.db.executeSql(executor, `GRANT ${privilege} TO ${name}`);
-  }
+function withByteSemantics(ddl: string): string {
+  return ddl.replace(/^(\s*\(?\s*"[^"]+" (?:VARCHAR2|CHAR)\(\d+)\)/gm, '$1 BYTE)');
+}
 
-  private createFromEntry(schema: string, entry: DumpTableEntry, rows: StorageRow[]): void {
-    const partitioning = entry.partitioning;
-    this.db.storage.createTable({
-      schema,
-      name: entry.name,
-      columns: entry.columns,
-      constraints: entry.constraints,
-      tablespace: entry.tablespace,
-      rowCount: 0,
-      partitioning: partitioning ? {
-        type: partitioning.type,
-        columns: partitioning.columns,
-        interval: partitioning.interval,
-        hashPartitionCount: partitioning.hashPartitionCount,
-        partitions: partitioning.partitions.map(p => ({
-          name: p.name, highValue: p.highValue, tablespace: p.tablespace, interval: p.interval,
-          bounds: p.bounds.map(b => (b === '$MAXVALUE' ? { kind: 'MAXVALUE' as const } : b === '$DEFAULT' ? { kind: 'DEFAULT' as const } : decodeCell(b))),
-        })),
-      } : undefined,
-    });
-    for (const index of entry.indexes ?? []) {
-      if (!this.db.storage.getIndexes(schema).some(existing => existing.name === index.name)) this.db.storage.createIndex(schema, { ...index });
-    }
-    this.loadRows(schema, entry.name, rows);
-  }
+function pathsOfTable(admits: (path: ObjectPath, object?: string) => boolean, constraints: TableMeta['constraints'], indexes: readonly IndexMeta[], keys: ReadonlySet<string>): ObjectPath[] {
+  const paths: ObjectPath[] = [];
+  const add = (path: ObjectPath, present = true): void => { if (present && admits(path)) paths.push(path); };
+  add('TABLE/TABLE_DATA');
+  add('TABLE/TABLE');
+  if (indexes.some(i => !keys.has(i.name))) paths.push('TABLE/INDEX/INDEX');
+  if (constraints.some(c => c.type !== 'NOT_NULL' && c.type !== 'FOREIGN_KEY')) paths.push('TABLE/CONSTRAINT/CONSTRAINT');
+  if (constraints.some(c => c.type === 'FOREIGN_KEY')) paths.push('TABLE/CONSTRAINT/REF_CONSTRAINT');
+  add('TABLE/INDEX/STATISTICS/INDEX_STATISTICS', indexes.length > 0);
+  add('TABLE/STATISTICS/TABLE_STATISTICS');
+  return paths;
+}
 
-  private loadRows(schema: string, table: string, rows: StorageRow[]): void {
-    const meta = this.db.storage.getTableMeta(schema, table)!;
-    const router = new PartitionAdmin(this.db.storage, () => null);
-    for (const row of rows) router.routeInsert(meta, schema, table, row);
-    this.db.storage.insertRows(schema, table, rows);
+const DUMP_HEADER_BYTES = 4744;
+const DUMP_COLUMN_BYTES = 423;
+
+const SHORT_LENGTH_LIMIT = 250;
+
+const unloadedLength = (length: number): number => length + (length > SHORT_LENGTH_LIMIT ? 3 : 1);
+
+function unloadedBytes(entry: DumpTableEntry, rows: readonly DumpCell[][]): number {
+  if (rows.length === 0) return 0;
+  const dates = entry.columns.map(column => column.dataType.baseType === 'DATE');
+  const values = rows.reduce((sum, row) => sum + row.reduce<number>((inner, cell, index) => inner + unloadedLength(storedValueLength(decodeCell(cell), dates[index])), 2), 0);
+  return DUMP_HEADER_BYTES + DUMP_COLUMN_BYTES * entry.columns.length + values;
+}
+
+export function tableDataObjects(entry: DumpTableEntry): TableDataObject[] {
+  const whole = { schema: entry.schema, table: entry.name };
+  if (!entry.partitioning) return [{ ...whole, partition: null, bytes: unloadedBytes(entry, entry.rows), rows: entry.rows.length }];
+  const meta = { ...entry, rowCount: 0, partitioning: partitioningOf(entry) } as TableMeta;
+  const rowsOf = new Map<number, DumpCell[][]>();
+  for (const row of entry.rows) {
+    const position = locatePartition(meta, row.map(decodeCell));
+    rowsOf.set(position, [...(rowsOf.get(position) ?? []), row]);
   }
+  return entry.partitioning.partitions.map((partition, position) => {
+    const rows = rowsOf.get(position) ?? [];
+    return { ...whole, partition: partition.name, bytes: unloadedBytes(entry, rows), rows: rows.length };
+  });
+}
+
+export function isSelectedPartition(entry: DumpTableEntry, partition: string | null): boolean {
+  const selected = entry.definition?.partitions;
+  return selected === undefined || partition === null || selected.includes(partition);
+}
+
+const SMALLEST_SEGMENT_BYTES = 65536;
+
+function estimatedBytes(entry: DumpTableEntry): number {
+  return Math.max(SMALLEST_SEGMENT_BYTES, entry.definition?.segmentBytes ?? 0);
+}
+
+export function inTransferOrder(tables: readonly DumpTableEntry[]): DumpTableEntry[] {
+  return [...tables].sort((a, b) => estimatedBytes(b) - estimatedBytes(a) || a.name.localeCompare(b.name));
+}
+
+export function partitioningOf(entry: DumpTableEntry): TableMeta['partitioning'] {
+  const partitioning = entry.partitioning;
+  return partitioning ? {
+    type: partitioning.type,
+    columns: partitioning.columns,
+    interval: partitioning.interval,
+    hashPartitionCount: partitioning.hashPartitionCount,
+    partitions: partitioning.partitions.map(p => ({
+      name: p.name, highValue: p.highValue, tablespace: p.tablespace, interval: p.interval,
+      bounds: p.bounds.map(b => (b === '$MAXVALUE' ? { kind: 'MAXVALUE' as const } : b === '$DEFAULT' ? { kind: 'DEFAULT' as const } : decodeCell(b))),
+    })),
+  } : undefined;
 }
 
 function encodeCell(v: CellValue): DumpCell {
@@ -316,7 +343,7 @@ function encodeCell(v: CellValue): DumpCell {
   return v as DumpCell;
 }
 
-function decodeCell(v: DumpCell): CellValue {
+export function decodeCell(v: DumpCell): CellValue {
   if (v !== null && typeof v === 'object' && '$date' in v) return new WallDate(v.$date);
   return v as CellValue;
 }

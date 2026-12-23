@@ -109,8 +109,8 @@ export function buildAddrJsonEntry(
       scope: isLoopback ? 'host' : 'global',
       dynamic: info.isDHCP || undefined,
       label: info.name,
-      valid_life_time: FOREVER,
-      preferred_life_time: FOREVER,
+      valid_life_time: info.leaseRemainingSec ?? FOREVER,
+      preferred_life_time: info.leaseRemainingSec ?? FOREVER,
     });
     for (const sec of info.secondaryIPs ?? []) {
       addrInfo.push({

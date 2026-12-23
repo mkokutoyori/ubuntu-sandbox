@@ -47,9 +47,8 @@ end
 Il n'est pas nécessaire de toucher au profil ni à la politique : ils référencent la **liste**, pas ses entrées. Ajouter une entrée prend effet immédiatement, c'est tout l'intérêt des objets. Testons le site interdit, puis le témoin :
 
 ```console
-root@pc-admin:~# curl -sS -m 5 -H "Host: www.jeux-en-ligne.test" http://198.51.100.10/; echo "[code=$?]"
-curl: (28) Operation timed out after 5000 milliseconds with 0 bytes received
-[code=28]
+root@pc-admin:~# curl -sS -m 5 -H "Host: www.jeux-en-ligne.test" http://198.51.100.10/
+<html><head><title>Web Page Blocked</title></head><body><h1>Web Page Blocked</h1><p>You have tried to access a web page that is in violation of your Internet usage policy.</p><p>URL: www.jeux-en-ligne.test/</p></body></html>
 ```
 
 ```console
@@ -65,10 +64,10 @@ FGT-01 # execute log filter field action "blocked"
 FGT-01 # execute log display
 2 logs found.
 [... 4 lignes omises ...]
-2: date=2026-12-22 time=21:29:21 eventtime=1797971361703634200 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" eventtype="urlfilter" policyid=1 sessionid=5 srcip=192.168.10.10 srcport=39526 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="www.jeux-en-ligne.test" profile="WEB-Agence" action="blocked" url="http://www.jeux-en-ligne.test/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
+2: date=2026-12-23 time=06:00:10 eventtime=1798002010299522300 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" eventtype="urlfilter" policyid=1 sessionid=5 srcip=192.168.10.10 srcport=33592 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="www.jeux-en-ligne.test" profile="WEB-Agence" action="blocked" url="http://www.jeux-en-ligne.test/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
 ```
 
-Le champ `profile="WEB-Agence"` désigne le profil qui a pris la décision, et `url=` l'adresse demandée. Voilà exactement ce que demandera l'auditeur : une preuve horodatée, nominative, qui dit **qui** a essayé d'aller **où**, et **quelle règle** l'a arrêté.
+Le champ `profile="WEB-Agence"` désigne le profil qui a pris la décision, et `url=` l'adresse demandée. Voilà exactement ce que demandera l'auditeur : une preuve horodatée qui dit **quel poste** a essayé d'aller **où**, et **quelle règle** l'a arrêté. Le poste, pas encore la personne : pour lire un nom à la place d'une adresse, rendez-vous au chapitre 22.
 
 Reste la dernière question. La politique 4 autorise le LAN à joindre le serveur de la DMZ ; elle n'a **pas** de profil web attaché. Le filtrage est donc une propriété de **chaque politique**, pas du pare-feu entier : une politique sans profil ne regarde pas le contenu. C'est à la fois la souplesse du système et son piège : en audit, on vérifie politique par politique quelles protections sont réellement attachées.
 

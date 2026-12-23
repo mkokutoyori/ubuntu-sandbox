@@ -92,6 +92,8 @@ import { parseNsupdateKeyOption } from '@/network/dns/update/NsupdateScript';
 import type { TsigKey } from '@/network/dns/tsig/Tsig';
 import { FtpSubShell } from '@/terminal/subshells/FtpSubShell';
 import { FtpClientSession } from '@/network/ftp/FtpClientSession';
+import { AdrciSubShell } from '@/terminal/subshells/AdrciSubShell';
+import { adrciBanner, adrciInterpreterOn } from '@/terminal/commands/adrci';
 import { NslookupSubShell } from '@/terminal/subshells/NslookupSubShell';
 import { BindNslookupInterpreter } from '@/network/devices/linux/commands/dns/BindNslookupInterpreter';
 import { readResolverIP } from '@/network/devices/linux/commands/dns/resolverIP';
@@ -157,7 +159,11 @@ import type { TcpConnector } from '@/network/tcp/types';
 import { processSubShellLine, type ISubShell } from '@/terminal/subshells/ISubShell';
 import { CC } from '@/network/devices/linux/tty/Termios';
 import { echoedControl, echoesInput, interruptsOn } from '@/network/devices/linux/tty/TtyLineDiscipline';
-import { handleLsnrctl, handleTnsping, handleDbca, handleOrapwd, handleAdrci, handleExpdp, handleImpdp, handleSqlldr } from '@/terminal/commands/OracleCommands';
+import { dataPumpClientOn } from '@/terminal/commands/dataPump';
+import { ClientDialogSubShell, type PromptingClient } from '@/terminal/subshells/ClientDialogSubShell';
+import { sqlLoaderOn } from '@/terminal/commands/sqlLoader';
+import { Orapwd } from '@/database/oracle/passwordfile/Orapwd';
+import { handleLsnrctl, handleTnsping, handleDbca, handleAdrci } from '@/terminal/commands/OracleCommands';
 import type { FlowContext, InteractiveStep } from '@/terminal/core/types';
 
 import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardReport } from '@/network/protocols/ssh/ForwardOpening';
@@ -575,9 +581,7 @@ export class LinuxTerminalSession extends TerminalSession {
         this.setPasswordBuf('');
         this.setInputBuf('');
         this.inputMode = { type: 'normal' };
-        if (directive.kind === 'password' && directive.promptText) {
-          this.addLine(directive.promptText);
-        }
+        if (directive.promptText) this.addLine(directive.kind === 'password' ? directive.promptText : `${directive.promptText}${value}`);
         void this.feedRootBashInput(value);
         return true;
       }
@@ -605,9 +609,7 @@ export class LinuxTerminalSession extends TerminalSession {
         this.setPasswordBuf('');
         this.setInputBuf('');
         this.inputMode = { type: 'normal' };
-        if (directive.kind === 'password' && directive.promptText) {
-          this.addLine(directive.promptText);
-        }
+        if (directive.promptText) this.addLine(directive.kind === 'password' ? directive.promptText : `${directive.promptText}${value}`);
         void this.feedSubShellInput(value);
         return true;
       }
@@ -988,28 +990,25 @@ export class LinuxTerminalSession extends TerminalSession {
         this.notify();
         return;
       }
-      if (parts[0] === 'orapwd') {
-        handleOrapwd(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+      const passwordFiles = parts[0] === 'orapwd' ? this.device.oracleClientFiles?.(this.shell ?? undefined) : undefined;
+      if (passwordFiles) {
+        this.converseWith(new Orapwd(words.slice(1), passwordFiles));
         this.notify();
         return;
       }
       if (parts[0] === 'adrci') {
-        handleAdrci(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+        if (parts.length === 1) this.enterAdrci();
+        else handleAdrci(this.device, words.slice(1), (text, type) => this.addLine(text, type));
         this.notify();
         return;
       }
-      if (parts[0] === 'expdp') {
-        handleExpdp(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+      if (parts[0] === 'expdp' || parts[0] === 'impdp') {
+        this.converseWith(dataPumpClientOn(parts[0], this.device, words.slice(1)));
         this.notify();
         return;
       }
       if (parts[0] === 'sqlldr') {
-        handleSqlldr(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
-        this.notify();
-        return;
-      }
-      if (parts[0] === 'impdp') {
-        handleImpdp(this.device, parts.slice(1), (text, type) => this.addLine(text, type));
+        this.converseWith(sqlLoaderOn(this.device, words.slice(1), this.shell ?? undefined));
         this.notify();
         return;
       }
@@ -2126,6 +2125,25 @@ export class LinuxTerminalSession extends TerminalSession {
     this.activeSubShell = shell;
     this._inputBuf = '';
     this.notify();
+  }
+
+  private converseWith(client: PromptingClient): void {
+    const reply = client.start();
+    for (const line of reply.lines) this.addLine(line);
+    if (reply.prompt === null) {
+      if (this.shell) this.shell.lastExitCode = reply.exitCode;
+      return;
+    }
+    this.activeSubShell = new ClientDialogSubShell(client, reply.prompt);
+    this.subShellPendingInput = reply.prompt;
+    this._inputBuf = '';
+  }
+
+  private enterAdrci(): void {
+    const shell = new AdrciSubShell(adrciInterpreterOn(this.device));
+    for (const line of adrciBanner(this.device)) this.addLine(line);
+    this.activeSubShell = shell;
+    this._inputBuf = '';
   }
 
   // ── ssh entry point ─────────────────────────────────────────────

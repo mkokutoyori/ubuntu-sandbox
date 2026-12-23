@@ -4,7 +4,7 @@ import { netSnmpMibSearchPath, parseObjectIdentifier } from './NetSnmpOid';
 import {
   netSnmpUsage, parseNetSnmpArguments, type NetSnmpApplication, type NetSnmpOutcome,
 } from './NetSnmpArguments';
-import { connectPeer, errorStatusText, exchangeWith, type NetSnmpHost } from './NetSnmpClient';
+import { connectPeer, errorStatusText, exchangeFailureText, exchangeWith, type NetSnmpHost } from './NetSnmpClient';
 
 const DEFAULT_WALK_ROOT = '1.3.6.1.2.1';
 const DEFAULT_REPETITIONS = 10;
@@ -118,7 +118,7 @@ export async function runSnmpbulkget(host: NetSnmpHost, argv: readonly string[])
       return outcome(1);
     }
     if (answer.kind !== 'response') {
-      stderr.push('snmpbulkget: Failure in sendto (Network is unreachable)');
+      stderr.push(`snmpbulkget: ${exchangeFailureText(answer)}`);
       return outcome(1);
     }
     const packet = answer.packet;
@@ -199,7 +199,7 @@ export async function runSnmpbulkwalk(host: NetSnmpHost, argv: readonly string[]
         break;
       }
       if (answer.kind !== 'response') {
-        log('snmpbulkwalk: Failure in sendto (Network is unreachable)');
+        log(`snmpbulkwalk: ${exchangeFailureText(answer)}`);
         exitCode = 1;
         break;
       }

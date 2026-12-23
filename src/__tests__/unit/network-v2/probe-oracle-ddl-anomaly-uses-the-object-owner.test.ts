@@ -4,6 +4,8 @@
  * object the statement touches, so a DBA creating an index in another schema was reported as tampering with SYS. The DDL event now carries the owner the executor resolves for the
  * statement, and the monitor reads it.
  *
+ * The report is read in DBA_ALERT_HISTORY; the alert log no longer carries it (no Oracle writes such a line).
+ *
  * Discriminated with git stash on src: 2 of 3 fall before the fix; the witness (DDL that really targets a SYS-owned object is still reported) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -17,6 +19,7 @@ beforeEach(() => { __setSuperuserIsOsdba(true); EquipmentRegistry.getInstance().
 
 const ALERT = '/u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log';
 const sql = (server: LinuxServer, body: string) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\n${body}\nEXIT\nEOF`);
+const reported = (server: LinuxServer) => sql(server, 'SET PAGESIZE 0 LINESIZE 200\nSELECT reason_id FROM dba_alert_history;');
 const shop = [
   'CREATE USER shop IDENTIFIED BY shop QUOTA UNLIMITED ON users;',
   'CREATE TABLE shop.orders (id NUMBER PRIMARY KEY, customer NUMBER);',
@@ -27,13 +30,14 @@ describe('DDL_ON_SYS_OBJECT follows the owner of the object', () => {
   it('WITNESS: DDL on a SYS-owned object is still reported', async () => {
     const server = new LinuxServer('linux-server', 'ORA');
     await sql(server, 'CREATE TABLE sys.marker (x NUMBER);');
-    expect(await server.executeCommand(`cat ${ALERT}`)).toContain('DDL_ON_SYS_OBJECT');
+    expect(await reported(server)).toContain('DDL_ON_SYS_OBJECT');
+    expect(await server.executeCommand(`cat ${ALERT}`)).not.toContain('DDL_ON_SYS_OBJECT');
   });
 
   it('a DBA creating a table and an index in another schema is not reported', async () => {
     const server = new LinuxServer('linux-server', 'ORA');
     await sql(server, shop);
-    expect(await server.executeCommand(`cat ${ALERT}`)).not.toContain('DDL_ON_SYS_OBJECT');
+    expect(await reported(server)).not.toContain('DDL_ON_SYS_OBJECT');
   });
 
   it('reopening the export reports nothing for the objects it restores', async () => {
@@ -43,6 +47,6 @@ describe('DDL_ON_SYS_OBJECT follows the owner of the object', () => {
     resetAllOracleInstances();
     const result = await importTopology(json);
     const reopened = [...result.deviceInstances.values()].find((device) => device.getName() === 'ORA') as LinuxServer;
-    expect(await reopened.executeCommand(`cat ${ALERT}`)).not.toContain('DDL_ON_SYS_OBJECT');
+    expect(await reported(reopened)).not.toContain('DDL_ON_SYS_OBJECT');
   });
 });

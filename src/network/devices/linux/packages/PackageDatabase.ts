@@ -303,7 +303,7 @@ const CATALOGUE: readonly PackageEntry[] = [
   { name: 'pciutils', version: '1:3.7.0-6', arch: 'amd64',
     summary: 'PCI utilities', },
   { name: 'postfix', version: '3.6.4-1ubuntu1.3', arch: 'amd64',
-    summary: 'High-performance mail transport agent', units: ['postfix'], programFiles: ['/usr/sbin/postfix'] },
+    summary: 'High-performance mail transport agent', units: ['postfix'], programFiles: ['/usr/sbin/postfix'], files: ['/etc/postfix/main.cf'] },
   { name: 'procps', version: '2:3.3.17-6ubuntu2', arch: 'amd64',
     summary: '/proc file system utilities', },
   { name: 'psmisc', version: '23.7-1build1', arch: 'amd64',

@@ -2,6 +2,7 @@ import {
   electionSentence, NO_MEMBER_USAGE,
   type HaInterfaceStats, type HaMemberUsage,
 } from '../../../ha/HaTypes';
+import { platformName } from './getViews';
 import type { HaAgent } from '../../../ha/HaAgent';
 
 export interface HaViewFacts {
@@ -14,8 +15,12 @@ export interface HaViewFacts {
 const MEMBER_INDENT = ' '.repeat(4);
 export const ROLE_LABEL = Object.freeze({ master: 'Primary', slave: 'Secondary' });
 
+const ROLE_WIDTH = 12;
+const HOSTNAME_WIDTH = 16;
+const HEARTBEAT_NETWORK = '169.254.0';
+
 function roleLine(label: string, member: MemberView, index: number): string {
-  return `${label} : ${member.hostname}, ${member.serial}, HA cluster index = ${index}`;
+  return `${label.padEnd(ROLE_WIDTH)}: ${member.hostname.padEnd(HOSTNAME_WIDTH)}, ${member.serial}, HA cluster index = ${index}`;
 }
 
 const NO_STATE_CHANGE = 'N/A';
@@ -72,9 +77,10 @@ function preamble(
   const config = ha.getConfiguration();
   return [
     'HA Health Status: OK',
-    `Model: ${facts.model}`,
+    `Model: ${platformName(facts.model)}`,
     `Mode: ${mode}`,
-    `Group: ${config.groupId}`,
+    `Group Name: ${config.groupName}`.trimEnd(),
+    `Group ID: ${config.groupId}`,
     'Debug: 0',
     `Cluster Uptime: ${formatUptime(uptimeMs)}`,
     `Cluster state change time: ${stateChangeTime(ha, facts)}`,
@@ -84,7 +90,7 @@ function preamble(
 function pickupLines(ha: HaAgent): string[] {
   const config = ha.getConfiguration();
   return [
-    `ses_pickup: ${config.sessionPickup ? 'enable' : 'disable'}, ses_pickup_delay=disable`,
+    `ses_pickup: ${config.sessionPickup ? 'enable, ses_pickup_delay=disable' : 'disable'}`,
     `override: ${config.override ? 'enable' : 'disable'}`,
   ];
 }
@@ -96,6 +102,7 @@ export function renderHaStatus(ha: HaAgent, facts: HaViewFacts): string {
       ...preamble(ha, facts, 'Standalone', 0),
       ...pickupLines(ha),
       ...USAGE_HEADINGS,
+      'number of member: 0',
       'number of vcluster: 0',
     ].join('\n');
   }
@@ -107,7 +114,7 @@ export function renderHaStatus(ha: HaAgent, facts: HaViewFacts): string {
 
   for (const record of ha.elections()) {
     lines.push(`${MEMBER_INDENT}<${electionStamp(facts.localStamp(record.at))}>`
-      + ` ${electionSentence(record.serial, record.reason)}`);
+      + ` ${electionSentence(record)}`);
   }
 
   lines.push(...pickupLines(ha), 'Configuration Status:');
@@ -123,11 +130,16 @@ export function renderHaStatus(ha: HaAgent, facts: HaViewFacts): string {
     ...interfaceBlock(MONITORED_HEADING, vus, usage => usage.monitored),
   );
 
-  const primary = members(ha).find(member => member.role === 'master');
-  const secondary = members(ha).find(member => member.role !== 'master');
-  if (primary) lines.push(roleLine(ROLE_LABEL.master, primary, 0));
-  if (secondary) lines.push(roleLine(ROLE_LABEL.slave, secondary, 1));
-  lines.push('number of vcluster: 1');
+  const bySerial = vus.map(member => member.serial).sort().reverse();
+  const labelOf = (member: MemberView): string => (member.role === 'master' ? ROLE_LABEL.master : ROLE_LABEL.slave);
+  const operating = [...vus].sort((left, right) => Number(right.role === 'master') - Number(left.role === 'master'));
+  const primary = operating[0];
+  lines.push(
+    ...vus.map(member => roleLine(labelOf(member), member, bySerial.indexOf(member.serial))),
+    'number of vcluster: 1',
+    `vcluster 1: ${ha.role() === 'master' ? 'work' : 'standby'} ${HEARTBEAT_NETWORK}.${bySerial.indexOf(primary.serial) + 1}`,
+    ...vus.map(member => `${labelOf(member)}: ${member.serial}, HA operating index = ${operating.indexOf(member)}`),
+  );
 
   return lines.join('\n');
 }
@@ -182,23 +194,24 @@ export function renderHaChecksumCluster(ha: HaAgent): string {
     .slice()
     .sort((left, right) => (left.role === 'master' ? -1 : right.role === 'master' ? 1 : 0))
     .map(member => {
-      const manage = member.serial === ha.serial() && ha.role() === 'master' ? 1 : 0;
+      const primary = member.role === 'master' ? 1 : 0;
       const digest = member.serial === ha.serial()
         ? ha.configurationDigest()
         : ha.knownPeers().find(peer => peer.serial === member.serial)?.configurationDigest ?? '';
       return [
         `================== ${member.serial} ==================`,
-        `is_manage_master()=${manage}, is_root_master()=${manage}`,
+        `is_manage_primary()=${primary}, is_root_primary()=${primary}`,
         'debugzone',
         `global: ${digest}`,
         `root: ${digest}`,
-        '',
+        `all: ${digest}`,
         'checksum',
         `global: ${digest}`,
         `root: ${digest}`,
+        `all: ${digest}`,
       ].join('\n');
     });
-  return blocks.join('\n\n');
+  return blocks.join('\n');
 }
 
 function formatUptime(ms: number): string {
@@ -206,5 +219,5 @@ function formatUptime(ms: number): string {
   const days = Math.floor(seconds / 86400);
   const hours = Math.floor((seconds % 86400) / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
-  return `${days} days ${hours}:${minutes}:${seconds % 60}`;
+  return `${days} days ${hours}h:${minutes}m:${seconds % 60}s`;
 }

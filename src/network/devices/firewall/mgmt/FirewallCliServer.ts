@@ -61,6 +61,7 @@ export interface FirewallCliServerDeps {
   createCli(user: string, origin: string): ManagementCli | null;
   authenticate(user: string, password: string, source: string): boolean;
   acceptsPublicKey(user: string, material: string, source: string): boolean;
+  adminReaches(user: string, localAddress: string): boolean;
   knownAdmin(user: string): boolean;
   refuseSource(source: string): boolean;
   idleTimeoutMs(): number | null;
@@ -248,11 +249,11 @@ class FirewallSshServerContext implements ISshServerContext {
       checkPassword: (user, password) => {
         attemptsLeft = Math.max(0, attemptsLeft - 1);
         if (!this.deps.sshPasswordAllowed()) return false;
-        return this.deps.authenticate(user, password, this.peer.remote.ip);
+        return this.deps.adminReaches(user, this.peer.local.ip) && this.deps.authenticate(user, password, this.peer.remote.ip);
       },
       checkPublicKey: (user, material) => {
         attemptsLeft = Math.max(0, attemptsLeft - 1);
-        return this.deps.acceptsPublicKey(user, material, this.peer.remote.ip);
+        return this.deps.adminReaches(user, this.peer.local.ip) && this.deps.acceptsPublicKey(user, material, this.peer.remote.ip);
       },
       getAttemptsRemaining: () => attemptsLeft,
       getAvailableMethods: (): readonly AuthMethodType[] => (this.deps.sshPasswordAllowed() ? ['publickey', 'password'] : ['publickey']),
@@ -294,7 +295,7 @@ class FirewallTelnetServerContext implements ITelnetServerContext {
 
   authenticate(username: string | null, password: string): boolean {
     if (username === null) return false;
-    const accepted = this.deps.authenticate(username, password, this.peer.remote.ip);
+    const accepted = this.deps.adminReaches(username, this.peer.local.ip) && this.deps.authenticate(username, password, this.peer.remote.ip);
     if (!accepted) this.deps.onAuthFailure({ username, transport: 'telnet', ...this.peer });
     return accepted;
   }

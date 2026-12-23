@@ -59,6 +59,7 @@ export class BackupCommand implements IRmanCommand<void> {
       const dataOptions = parseBackupOptions(all.slice(0, plusAt));
       opts.tag = dataOptions.tag;
       opts.deleteInput = dataOptions.deleteInput;
+      opts.skipInaccessible = dataOptions.skipInaccessible;
     }
     if (this.forceCompressed) opts.compressed = true;
     if (this.forceAsCopy)     opts.asCopy     = true;
@@ -137,11 +138,11 @@ export class BackupCommand implements IRmanCommand<void> {
     let result: Result<void, RmanError>;
     const withArchivedLogs = (middle: () => Result<void, RmanError>): Result<void, RmanError> => {
       if (!plusArchivelog) return middle();
-      const before = run(JobBuilder.backupArchivelog({ deleteInput: logOptions?.deleteInput, deletionRule: keptByPolicy, format: opts.format, tag: logTag, archiveCurrent: true }));
+      const before = run(JobBuilder.backupArchivelog({ plusArchivelog: true, skipInaccessible: logOptions?.skipInaccessible, deleteInput: logOptions?.deleteInput, deletionRule: keptByPolicy, format: opts.format, tag: logTag, archiveCurrent: true }));
       if (!before.ok || engine.lastRunFailed()) return before;
       const main = middle();
       if (!main.ok || engine.lastRunFailed()) return main;
-      const after = run(JobBuilder.backupArchivelog({ deleteInput: logOptions?.deleteInput, deletionRule: keptByPolicy, format: opts.format, tag: logTag, archiveCurrent: true, notBackedUpNTimes: 1 }));
+      const after = run(JobBuilder.backupArchivelog({ plusArchivelog: true, skipInaccessible: logOptions?.skipInaccessible, deleteInput: logOptions?.deleteInput, deletionRule: keptByPolicy, format: opts.format, tag: logTag, archiveCurrent: true, notBackedUpNTimes: 1 }));
       return after.ok ? main : after;
     };
     switch (this.mode) {
@@ -311,7 +312,7 @@ export interface BackupOptions {
   keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none';
   cumulative?: boolean; maxPieceSize?: number;
   encrypted?: boolean; notBackedUpNTimes?: number;
-  formats?: ReadonlyArray<string>; asCopy?: boolean; maxCorrupt?: string; forRecoverOfCopy?: boolean; includeControlfile?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; notBackedUpSince?: string;
+  formats?: ReadonlyArray<string>; asCopy?: boolean; maxCorrupt?: string; forRecoverOfCopy?: boolean; includeControlfile?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; skipInaccessible?: boolean; notBackedUpSince?: string;
 }
 
 const DUPLEX_MODES: ReadonlySet<BackupMode> = new Set<BackupMode>(['database', 'tablespace', 'datafile', 'archivelog', 'incremental', 'incrementalTablespace', 'incrementalDatafile']);
@@ -358,6 +359,7 @@ export function parseBackupOptions(text: string): BackupOptions {
   if (/\bINCLUDE\s+CURRENT\s+CONTROLFILE\b/i.test(text)) out.includeControlfile = true;
   if (/\bSKIP\s+READONLY\b/i.test(text)) out.skipReadOnly = true;
   if (/\bSKIP\s+OFFLINE\b/i.test(text)) out.skipOffline = true;
+  if (/\bSKIP\s+INACCESSIBLE\b/i.test(text)) out.skipInaccessible = true;
   const since = text.match(/\bNOT\s+BACKED\s+UP\s+SINCE\s+TIME\s+(?:'([^']+)'|"([^"]+)")/i);
   if (since) out.notBackedUpSince = since[1] ?? since[2];
   if (/\bENCRYPTED\b/i.test(text))  out.encrypted = true;

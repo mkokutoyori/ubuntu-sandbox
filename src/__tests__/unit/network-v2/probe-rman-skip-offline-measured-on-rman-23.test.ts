@@ -1,9 +1,9 @@
 /**
  * BACKUP ... SKIP OFFLINE measured on RMAN 23.26.4 (container ora, `rman target /` fed through stdin, a tablespace taken OFFLINE NORMAL, autobackup OFF). An offline file named by the command is backed up when the clause is absent;
  * with SKIP OFFLINE the command prints `skipping offline file N` first; when other files remain it adds `RMAN-06060: warning: skipping datafile compromises tablespace <NAME> recoverability` before the set announcement; when
- * nothing remains it prints the skip line and `Finished backup` and writes no set. `SKIP OFFLINE SKIP READONLY` together is accepted. SKIP INACCESSIBLE (which backs up an accessible offline file, as measured) stays `unknown command`:
- * its effect on a file that really is inaccessible was not measured.
- * Discriminated with git stash on src/terminal and src/database: 3 of the 5 cases fall; the two that pass either way are the witness that an offline file is backed up without the clause, and SKIP INACCESSIBLE staying refused.
+ * nothing remains it prints the skip line and `Finished backup` and writes no set. `SKIP OFFLINE SKIP READONLY` together is accepted. SKIP INACCESSIBLE backs up an accessible offline file, as measured;
+ * its effect on a missing file is in probe-rman-backup-of-a-missing-file-measured-on-19c.
+ * Discriminated with git stash on src/terminal and src/database: 4 of the 5 cases fall; the one that passes either way is the witness that an offline file is backed up without the clause.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -44,7 +44,9 @@ describe('SKIP OFFLINE', () => {
     expect(run('BACKUP TABLESPACE off1 SKIP OFFLINE SKIP READONLY TAG a;')).toMatch(/skipping offline file \d+\nFinished backup/);
   });
 
-  it('WITNESS: SKIP INACCESSIBLE is not built and stays unknown', () => {
-    expect(run('BACKUP TABLESPACE off1 SKIP INACCESSIBLE TAG a;')).toContain('unknown command');
+  it('SKIP INACCESSIBLE backs up an offline file that is still on the disk', () => {
+    const text = run('BACKUP TABLESPACE off1 SKIP INACCESSIBLE TAG a;');
+    expect(text).toContain('backup set complete');
+    expect(text).not.toContain('skipping');
   });
 });

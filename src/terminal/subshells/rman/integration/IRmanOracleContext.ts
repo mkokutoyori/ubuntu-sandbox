@@ -3,6 +3,8 @@
  * outside world (VFS, OracleInstance).
  */
 
+import type { OracleBlockCorruptionType } from '@/database/oracle/events';
+import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
 import type { ControlFileOrigin } from '@/database/oracle/storage/MountedControlFile';
 import type { ControlFileRecords } from '@/database/oracle/storage/ControlFileImage';
 import type { RegisteredIncarnation } from '../core/incarnationLineage';
@@ -41,7 +43,20 @@ export interface TempfileInfo {
   readonly maxSizeBytes: number;
 }
 
-export type BlockCorruptionType = 'CHECKSUM' | 'CORRUPT' | 'LOGICAL';
+export type BlockCorruptionType = OracleBlockCorruptionType;
+
+export interface KnownBlockCorruption {
+  readonly fileNo: number;
+  readonly blocks: number;
+  readonly block?: number;
+  readonly seenByBackup?: boolean;
+}
+
+export interface SegmentOwnership {
+  readonly owner: string;
+  readonly name: string;
+  readonly type: string;
+}
 
 export interface ArchivedLogRecord {
   readonly thread:   number;
@@ -84,6 +99,8 @@ export interface VfsAdapter {
   availableBytes():                          number;
   ensureDirectory?(path: string):            Result<void, RmanError>;
   directoryExists?(path: string):            boolean;
+  overwrittenRanges?(path: string):          readonly ByteRange[];
+  setOverwrittenRanges?(path: string, ranges: readonly ByteRange[]): void;
   listFilesRecursively?(dir: string):        ReadonlyArray<string>;
 }
 
@@ -200,17 +217,20 @@ export interface IRmanOracleContext {
   recordArchivedLogDeleted?(path: string): void;
   recordArchivedLogExpired?(path: string, expired: boolean): void;
   recordArchivedLogUnavailable?(path: string, unavailable: boolean): void;
-  recordBlockCorruption?(fileNo: number, blocks: number, type: BlockCorruptionType): void;
-  getBlockCorruptions?(): ReadonlyArray<{ fileNo: number; blocks: number; block?: number }>;
+  recordBlockCorruption?(fileNo: number, blocks: number, type: BlockCorruptionType, found?: { block?: number; seenByBackup?: boolean }): void;
+  getBlockCorruptions?(): ReadonlyArray<KnownBlockCorruption>;
+  getSegmentAt?(fileNo: number, block: number): SegmentOwnership | undefined;
+  getSessionTracePath?(): string | undefined;
+  recordBlockMediaRecovery?(): void;
   recordMediaRecovery?(target: string, archivedPaths: readonly string[], onlineSequences: readonly number[], complete: boolean): void;
   getDatafilesRefusedAtOpen?(): ReadonlySet<number>;
   getFailureRegistry?(): FailureRegistry | undefined;
-  clearBlockCorruption?(fileNo: number): void;
+  clearBlockCorruption?(fileNo: number, block?: number): void;
   /** Fichiers touches par une ecriture NOLOGGING depuis leur derniere sauvegarde. */
   getUnrecoverableFiles?(): ReadonlyArray<{ fileNo: number; path: string }>;
   clearUnrecoverable?(tablespace: string): void;
   recordBackupCorruption?(entry: {
-    setStamp: number; fileNo: number; blocks: number;
+    setStamp: number; fileNo: number; block?: number; blocks: number;
     markedCorrupt: boolean; type: BlockCorruptionType; kind: 'BACKUPSET' | 'COPY';
   }): void;
   getRecoveryAreaUsedBytes?(): number;

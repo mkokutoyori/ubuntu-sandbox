@@ -52,6 +52,7 @@ export interface OracleServerProcessStoppedPayload extends OracleDeviceRef {
 
 export interface OracleAlertLogEntryAddedPayload extends OracleDeviceRef {
   line: string;
+  text: string;
 }
 
 export interface OracleListenerConnectionLoggedPayload extends OracleDeviceRef {
@@ -211,6 +212,8 @@ export interface OracleSqlParsedPayload extends OracleSessionRef {
   text: string;
   commandType: number | null;
   parsingSchema: string;
+  module: string | null;
+  action: string | null;
   hardParse: boolean;
 }
 
@@ -332,10 +335,14 @@ export interface OracleArchiveLogUnavailablePayload extends OracleDeviceRef {
   unavailable: boolean;
 }
 
+export type OracleBlockCorruptionType = 'CHECKSUM' | 'CORRUPT' | 'LOGICAL' | 'ALL ZERO';
+
 export interface OracleBlockCorruptionFoundPayload extends OracleDeviceRef {
   fileNo: number;
+  block?: number;
   blocks: number;
-  type: 'CHECKSUM' | 'CORRUPT' | 'LOGICAL';
+  type: OracleBlockCorruptionType;
+  seenByBackup?: boolean;
 }
 
 export interface OracleDataGuardSwitchoverRequestedPayload extends OracleDeviceRef {
@@ -381,13 +388,15 @@ export interface OracleBackupCorruptionFoundPayload extends OracleDeviceRef {
   setStamp: number;
   fileNo: number;
   blocks: number;
+  block?: number;
   markedCorrupt: boolean;
-  type: 'CHECKSUM' | 'CORRUPT' | 'LOGICAL';
+  type: OracleBlockCorruptionType;
   kind: 'BACKUPSET' | 'COPY';
 }
 
 export interface OracleBlockCorruptionRepairedPayload extends OracleDeviceRef {
   fileNo: number;
+  block?: number;
 }
 
 export interface OracleListenerEventPayload extends OracleDeviceRef {

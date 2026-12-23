@@ -1,8 +1,7 @@
 /**
  * SQL*Loader (`sqlldr`) measured against the Oracle 19c Utilities guide (command-line parameters, control file
  * contents, field list, conventional and direct path loads; exit codes EX_SUCC 0 / EX_FAIL 1 / EX_WARN 2 / EX_FTL 3).
- * The log-file and message pages answer 404 from this environment: the log layout and the SQL*Loader-NNN numbers
- * other than the ones the pages quote are unsourced and only pinned loosely here.
+ * The log layout, the SQL*Loader-NNN texts and the exit statuses 19c really returns are pinned in probe-oracle-sqlldr-measured-on-19c.test.ts.
  *
  * Measured before the change: no `sqlldr` command existed (command not found), so AUDIT DIRECT_PATH LOAD was accepted
  * and nothing could ever be recorded, and the unified DIRECT_LOAD component had no producer. 9 of the 10 cases fall before the change. The one that passes either way is
@@ -33,6 +32,7 @@ function lab() {
   const srv = new LinuxServer('linux-server', `sl${++counter}`, 100, 100);
   const sh = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
   const sql = (text: string): string => sh.processLine(text).output.join('\n');
+  sql('ALTER SESSION SET CURRENT_SCHEMA = system;');
   sql('CREATE TABLE emp (id NUMBER NOT NULL, name VARCHAR2(20), hired DATE);');
   sql('COMMIT;');
   sql('CREATE USER loader IDENTIFIED BY loader;');
@@ -51,7 +51,7 @@ const CONTROL = `LOAD DATA
 INFILE '/tmp/emp.dat'
 BADFILE '/tmp/emp.bad'
 APPEND
-INTO TABLE sys.emp
+INTO TABLE system.emp
 FIELDS TERMINATED BY ',' OPTIONALLY ENCLOSED BY '"'
 TRAILING NULLCOLS
 (id, name)
@@ -62,7 +62,7 @@ describe('SQL*Loader', () => {
     const l = lab();
     l.write('/tmp/emp.ctl', CONTROL);
     l.write('/tmp/emp.dat', '1,"Smith, J"\n2,Jones\n3,\n');
-    const run = await l.sqlldr('userid=sys/oracle control=/tmp/emp.ctl log=/tmp/emp.log');
+    const run = await l.sqlldr('userid=system/oracle control=/tmp/emp.ctl log=/tmp/emp.log');
     expect(run.output).toContain('3 Rows successfully loaded.');
     expect(run.exitCode).toBe(0);
     expect(l.sql('SELECT COUNT(*) FROM emp;')).toMatch(/\n\s+3\s*$/);
@@ -74,9 +74,9 @@ describe('SQL*Loader', () => {
     const l = lab();
     l.write('/tmp/emp.ctl', CONTROL);
     l.write('/tmp/emp.dat', '1,A\nxx,B\n,C\n');
-    const run = await l.sqlldr('userid=sys/oracle control=/tmp/emp.ctl log=/tmp/emp.log bad=/tmp/emp.bad');
+    const run = await l.sqlldr('userid=system/oracle control=/tmp/emp.ctl log=/tmp/emp.log bad=/tmp/emp.bad');
     expect(run.output).toContain('1 Row successfully loaded.');
-    expect(run.output).toContain('2 Rows not loaded due to data errors.');
+    expect(l.read('/tmp/emp.log')).toContain('2 Rows not loaded due to data errors.');
     expect(run.exitCode).toBe(2);
     expect(l.read('/tmp/emp.bad')).toBe('xx,B\n,C\n');
     expect(l.read('/tmp/emp.log')).toContain('ORA-01722');
@@ -85,8 +85,8 @@ describe('SQL*Loader', () => {
 
   it('reads fixed positions and BEGINDATA', async () => {
     const l = lab();
-    l.write('/tmp/p.ctl', `LOAD DATA\nINFILE *\nINTO TABLE sys.emp\n(id POSITION(1:3) INTEGER EXTERNAL, name POSITION(5:12) CHAR)\nBEGINDATA\n101 Alice\n102 Bob\n`);
-    const run = await l.sqlldr('userid=sys/oracle control=/tmp/p.ctl log=/tmp/p.log');
+    l.write('/tmp/p.ctl', `LOAD DATA\nINFILE *\nINTO TABLE system.emp\n(id POSITION(1:3) INTEGER EXTERNAL, name POSITION(5:12) CHAR)\nBEGINDATA\n101 Alice\n102 Bob\n`);
+    const run = await l.sqlldr('userid=system/oracle control=/tmp/p.ctl log=/tmp/p.log');
     expect(run.output).toContain('2 Rows successfully loaded.');
     expect(l.sql('SELECT name FROM emp WHERE id = 102;')).toContain('Bob');
   });
@@ -97,30 +97,30 @@ describe('SQL*Loader', () => {
     l.sql('COMMIT;');
     l.write('/tmp/i.ctl', CONTROL.replace('APPEND', 'INSERT'));
     l.write('/tmp/emp.dat', '1,A\n');
-    const refused = await l.sqlldr('userid=sys/oracle control=/tmp/i.ctl log=/tmp/i.log');
+    const refused = await l.sqlldr('userid=system/oracle control=/tmp/i.ctl log=/tmp/i.log');
     expect(refused.output).toContain('SQL*Loader-601');
     expect(refused.exitCode).toBe(1);
     l.write('/tmp/t.ctl', CONTROL.replace('APPEND', 'TRUNCATE'));
-    await l.sqlldr('userid=sys/oracle control=/tmp/t.ctl log=/tmp/t.log');
+    await l.sqlldr('userid=system/oracle control=/tmp/t.ctl log=/tmp/t.log');
     expect(l.sql('SELECT COUNT(*) FROM emp;')).toMatch(/\n\s+1\s*$/);
     expect(l.sql('SELECT COUNT(*) FROM emp WHERE id = 9;')).toContain('0');
-    l.write('/tmp/w.ctl', `LOAD DATA\nINFILE *\nAPPEND\nINTO TABLE sys.emp WHEN (1:1) = 'A'\nFIELDS TERMINATED BY ','\n(tag FILLER, id)\nBEGINDATA\nA,5\nB,6\n`);
-    const when = await l.sqlldr('userid=sys/oracle control=/tmp/w.ctl log=/tmp/w.log');
+    l.write('/tmp/w.ctl', `LOAD DATA\nINFILE *\nAPPEND\nINTO TABLE system.emp WHEN (1:1) = 'A'\nFIELDS TERMINATED BY ','\n(tag FILLER, id)\nBEGINDATA\nA,5\nB,6\n`);
+    const when = await l.sqlldr('userid=system/oracle control=/tmp/w.ctl log=/tmp/w.log');
     expect(when.output).toContain('1 Row successfully loaded.');
-    expect(when.output).toContain('1 Row not loaded because all WHEN clauses were failed.');
+    expect(l.read('/tmp/w.log')).toContain('1 Row not loaded because all WHEN clauses were failed.');
   });
 
   it('refuses a bad control file, a missing control file and a bad password with the documented exit statuses', async () => {
     const l = lab();
     l.write('/tmp/bad.ctl', 'GARBAGE');
-    expect((await l.sqlldr('userid=sys/oracle control=/tmp/bad.ctl')).exitCode).toBe(1);
-    const missing = await l.sqlldr('userid=sys/oracle control=/tmp/none.ctl');
+    expect((await l.sqlldr('userid=system/oracle control=/tmp/bad.ctl')).exitCode).toBe(1);
+    const missing = await l.sqlldr('userid=system/oracle control=/tmp/none.ctl');
     expect(missing.output).toContain('SQL*Loader-500');
-    expect(missing.exitCode).toBe(3);
+    expect(missing.exitCode).toBe(1);
     l.write('/tmp/emp.ctl', CONTROL);
     const denied = await l.sqlldr('userid=loader/wrong control=/tmp/emp.ctl');
     expect(denied.output).toContain('ORA-01017');
-    expect(denied.exitCode).toBe(3);
+    expect(denied.exitCode).toBe(1);
   });
 
   it('prints the usage when called with no argument', async () => {

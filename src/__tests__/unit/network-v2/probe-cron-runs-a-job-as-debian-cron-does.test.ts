@@ -70,7 +70,8 @@ describe('a cron job', () => {
     await root('rm -f /var/mail/bob');
     await minuteOf('* * * * * echo out; false');
     const mail = (await root('cat /var/mail/bob')).split('\n');
-    expect(mail.slice(1, 13)).toEqual([
+    expect(mail[1]).toMatch(/^Return-Path: </);
+    expect(mail.slice(2, 14)).toEqual([
       'From: root (Cron Daemon)', 'To: bob', 'Subject: Cron <bob@S1> echo out; false (failed)', 'MIME-Version: 1.0',
       'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: 8bit', 'X-Cron-Env: <SHELL=/bin/sh>',
       'X-Cron-Env: <HOME=/home/bob>', 'X-Cron-Env: <PATH=/usr/bin:/bin>', 'X-Cron-Env: <LOGNAME=bob>', '', 'out',

@@ -155,10 +155,11 @@ describe('SSH LAN — security, firewalls, editors, Oracle CLIs', () => {
   });
 
   // SE12
-  it('SE12 — `dbca`, `orapwd`, `adrci` are found over SSH', async () => {
-    for (const cmd of ['dbca', 'orapwd', 'adrci']) {
+  it('SE12 — `dbca` and `orapwd` are found over SSH, `adrci` and `sqlldr` need an Oracle server', async () => {
+    for (const cmd of ['dbca', 'orapwd']) {
       await expectStrict(lan, cmd);
     }
+    for (const cmd of ['adrci', 'sqlldr']) expect(await lan.pc2.executeCommand(cmd)).toContain('command not found');
   });
 
   // ─── iptables ──────────────────────────────────────────────────

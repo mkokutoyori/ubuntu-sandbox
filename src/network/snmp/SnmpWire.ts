@@ -2,19 +2,19 @@ import {
   SNMP_ERROR_STATUS, SNMP_PDU_TYPE, type SnmpMessage, type SnmpPacket, type SnmpTrapV1Packet, type SnmpValue, type SnmpVarBinding,
 } from './types';
 
-const TAG_INTEGER = 0x02;
-const TAG_OCTET_STRING = 0x04;
-const TAG_NULL = 0x05;
-const TAG_OBJECT_ID = 0x06;
-const TAG_SEQUENCE = 0x30;
-const TAG_IP_ADDRESS = 0x40;
-const TAG_COUNTER32 = 0x41;
-const TAG_GAUGE32 = 0x42;
-const TAG_TIMETICKS = 0x43;
-const TAG_COUNTER64 = 0x46;
-const TAG_NO_SUCH_OBJECT = 0x80;
-const TAG_NO_SUCH_INSTANCE = 0x81;
-const TAG_END_OF_MIB_VIEW = 0x82;
+export const TAG_INTEGER = 0x02;
+export const TAG_OCTET_STRING = 0x04;
+export const TAG_NULL = 0x05;
+export const TAG_OBJECT_ID = 0x06;
+export const TAG_SEQUENCE = 0x30;
+export const TAG_IP_ADDRESS = 0x40;
+export const TAG_COUNTER32 = 0x41;
+export const TAG_GAUGE32 = 0x42;
+export const TAG_TIMETICKS = 0x43;
+export const TAG_COUNTER64 = 0x46;
+export const TAG_NO_SUCH_OBJECT = 0x80;
+export const TAG_NO_SUCH_INSTANCE = 0x81;
+export const TAG_END_OF_MIB_VIEW = 0x82;
 const VERSION_CODES = { v1: 0, v2c: 1 } as const;
 const SHORT_FORM_LIMIT = 0x80;
 const BITS_PER_OCTET = 8;
@@ -26,7 +26,7 @@ function lengthOctets(length: number): number[] {
   return [0x80 | octets.length, ...octets];
 }
 
-function tlv(tag: number, content: readonly number[]): number[] {
+export function tlv(tag: number, content: readonly number[]): number[] {
   return [tag, ...lengthOctets(content.length), ...content];
 }
 
@@ -54,7 +54,7 @@ function unsignedOctets(value: bigint): number[] {
   return octets;
 }
 
-function integer(value: number | bigint): number[] {
+export function integer(value: number | bigint): number[] {
   return tlv(TAG_INTEGER, signedOctets(BigInt(value)));
 }
 
@@ -101,7 +101,7 @@ function variableBindings(bindings: readonly SnmpVarBinding[]): number[] {
   return tlv(TAG_SEQUENCE, bindings.flatMap((binding) => tlv(TAG_SEQUENCE, [...objectIdentifier(binding.oid), ...value(binding.value)])));
 }
 
-function requestPdu(message: SnmpPacket): number[] {
+export function requestPdu(message: SnmpPacket): number[] {
   return tlv(SNMP_PDU_TYPE[message.pduType], [
     ...integer(message.requestId),
     ...integer(message.pduType === 'get-bulk-request' ? message.nonRepeaters ?? 0 : SNMP_ERROR_STATUS[message.errorStatus]),
@@ -121,8 +121,4 @@ function trapPdu(message: SnmpTrapV1Packet): number[] {
 export function encodeSnmpMessage(message: SnmpMessage): Uint8Array {
   const pdu = message.pduType === 'trap-v1' ? trapPdu(message) : requestPdu(message);
   return Uint8Array.from(tlv(TAG_SEQUENCE, [...integer(VERSION_CODES[message.version]), ...tlv(TAG_OCTET_STRING, textOctets(message.community)), ...pdu]));
-}
-
-export function snmpDatagramBytes(message: SnmpMessage): number {
-  return encodeSnmpMessage(message).length;
 }

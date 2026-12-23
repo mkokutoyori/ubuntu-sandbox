@@ -1,4 +1,5 @@
 import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
+import { whileUnacknowledged } from '@/network/tcp/OutstandingData';
 import type { HttpMessage } from '../semantics/types';
 import { encodeRequest, parseResponse, type Http1EncodeOptions } from './Http1Wire';
 import type { IEventBus } from '@/events/EventBus';
@@ -123,6 +124,7 @@ export class Http1ClientSession {
     for (let tour = 0; raw === null && tour < MICROTASK_BUDGET; tour++) {
       await Promise.resolve();
     }
+    if (wait === undefined) await whileUnacknowledged(socket, this.tcpStack.clock(), () => raw !== null);
     let waitedMs = 0;
     if (raw === null && wait !== undefined) {
       const clock = this.tcpStack.clock();

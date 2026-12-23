@@ -5,20 +5,15 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
-import { describeSegments } from '../storage/SegmentCatalog';
-import { allocateExtents } from '../storage/BlockModel';
+import { describeSegments, segmentExtents } from '../storage/SegmentCatalog';
+import { SEGMENT_HEADER_OFFSET } from '../storage/BlockModel';
 import { DEFAULT_BLOCK_SIZE } from './_fileSize';
 
 registerView({
   name: 'DBA_SEGMENTS',
   comment: 'Storage segments',
   query({ storage, catalog }) {
-    const firstFileOf = new Map<string, number>();
-    let fileId = 1;
-    for (const tablespace of storage.getAllTablespaces()) {
-      firstFileOf.set(tablespace.name, fileId);
-      fileId += Math.max(tablespace.datafiles.length, 0);
-    }
+    const headers = segmentExtents(storage, [...describeSegments(storage), ...catalog.recycledSegments()]).filter(extent => extent.extentId === 0);
     return queryResult(
       [
         { name: 'OWNER', dataType: oracleVarchar2(128) },
@@ -53,17 +48,10 @@ registerView({
         { name: 'INMEMORY_COMPRESSION', dataType: oracleVarchar2(17) },
         { name: 'CELLMEMORY', dataType: oracleVarchar2(24) },
       ],
-      [
-        ...describeSegments(storage),
-        ...catalog.getRecyclebin().filter(e => e.segmentBlocks !== undefined).map(e => ({
-          owner: e.owner, name: e.objectName, type: e.type as 'TABLE' | 'INDEX', tablespace: e.tsName,
-          usedBlocks: e.segmentBlocks!, extentBlocks: allocateExtents(e.segmentBlocks!), partition: undefined as string | undefined,
-        })),
-      ].map(s => {
+      headers.map(({ segment: s, fileId: file, blockId }) => {
         const blocks = s.extentBlocks.reduce((sum, b) => sum + b, 0);
-        const file = firstFileOf.get(s.tablespace) ?? 1;
         return [
-          s.owner, s.name, s.partition ?? null, s.type, 'ASSM', s.tablespace, file, 128, blocks * DEFAULT_BLOCK_SIZE, blocks, s.extentBlocks.length,
+          s.owner, s.name, s.partition ?? null, s.type, 'ASSM', s.tablespace, file, blockId + SEGMENT_HEADER_OFFSET, blocks * DEFAULT_BLOCK_SIZE, blocks, s.extentBlocks.length,
           storage.getTablespace(s.tablespace)?.allocationType === 'UNIFORM' ? storage.getTablespace(s.tablespace)!.initialExtent : 65536, 1048576, 1, 2147483645, 2147483645, null, null, null, null, null, file, 'DEFAULT', 'DEFAULT', 'DEFAULT',
           'DISABLED', null, null, null, null, null,
         ];

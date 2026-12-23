@@ -277,6 +277,23 @@ export function resetSegmentAt(
   return seg;
 }
 
+export function closingDataSegment(
+  sourcePort: number, destinationPort: number, sequence: number, acknowledgement: number,
+  payload: StreamPayload, localIp: string, remoteIp: string,
+): TcpSegment {
+  const flags = noFlags();
+  flags.ack = true;
+  flags.psh = true;
+  flags.fin = true;
+  const seg: TcpSegment = {
+    type: 'tcp', sourcePort, destinationPort, sequence: sequence >>> 0, acknowledgement: acknowledgement >>> 0,
+    dataOffset: 5, flags, window: TCP_DEFAULT_WINDOW, checksum: 0, urgentPointer: 0,
+    options: [], payload,
+  };
+  seg.checksum = computeTcpChecksum(seg, localIp, remoteIp);
+  return seg;
+}
+
 export function segmentPayloadSize(seg: TcpSegment): number {
   if (seg.payload === undefined) return 0;
   return isStreamPayload(seg.payload) ? seg.payload.length : OPAQUE_PAYLOAD_SEQUENCE_UNITS;
@@ -325,7 +342,7 @@ export interface TcpHost {
   isLocalAddress?(ip: IPAddress): boolean;
   isLocalAddress6?(ip: IPv6Address): boolean;
   sendFrame(portName: string, frame: EthernetFrame): void;
-  resolveRoute?(targetIp: string): { iface: string; nextHopIp: string; sourceIp?: string } | null;
+  resolveRoute?(targetIp: string, localIp?: string): { iface: string; nextHopIp: string; sourceIp?: string } | null;
   virtualInterface?(name: string): { ip: string; mtu: number; up: boolean } | undefined;
   resolveRoute6?(targetIp: string): { iface: string; nextHopIp: string } | null;
   localAddress6?(iface: string, remoteIp: string): string | null;
@@ -1084,7 +1101,7 @@ export class TcpStack {
   infoOf(socket: TcpSocket): TcpInfo {
     const now = this.getScheduler().now();
     const segment = this.sendMss(socket);
-    const advertisedMss = mssForMtu(socket.family, this.pathMtuTo(socket.remoteIp, this.resolveEgress(socket.remoteIp)));
+    const advertisedMss = mssForMtu(socket.family, this.pathMtuTo(socket.remoteIp, this.resolveEgress(socket.remoteIp, undefined, socket.localIp)));
     const queue = socket.unackedQueue;
     const endOf = (entry: UnackedSegment): number => (entry.sequence + entry.length) >>> 0;
     const sacked = queue.filter((entry) => socket.sackScoreboard.isSacked(entry.sequence, endOf(entry))).length;
@@ -1120,7 +1137,7 @@ export class TcpStack {
       lastDataSentMs: now - sentAt,
       lastDataReceivedMs: now - receivedAt,
       lastAckReceivedMs: now - ackedAt,
-      pathMtu: this.pathMtuTo(socket.remoteIp, this.resolveEgress(socket.remoteIp)),
+      pathMtu: this.pathMtuTo(socket.remoteIp, this.resolveEgress(socket.remoteIp, undefined, socket.localIp)),
       receiveSsthresh: socket.windowSize,
       rttMs: socket.rtt.smoothedMs,
       rttVarianceMs: socket.rtt.variationMs,
@@ -1871,7 +1888,7 @@ export class TcpStack {
       socket.ttlFloor = listener.ttlFloor;
       socket.allowHalfOpen = listener.allowHalfOpen;
       const announcedMss = Math.min(
-        mssForMtu(socket.family, this.pathMtuTo(senderIp, this.resolveEgress(senderIp))), listener.maxSegmentSize);
+        mssForMtu(socket.family, this.pathMtuTo(senderIp, this.resolveEgress(senderIp, undefined, dstIp))), listener.maxSegmentSize);
       socket.recvNext = (seg.sequence + 1) >>> 0;
       socket.irs = seg.sequence;
       socket.segsIn = 1;
@@ -3155,7 +3172,7 @@ export class TcpStack {
   }
 
   private sendRst(localIp: string, remoteIp: string, offending: TcpSegment): void {
-    const egress = this.resolveEgress(remoteIp);
+    const egress = this.resolveEgress(remoteIp, undefined, localIp);
     if (!egress) return;
     const seg = resetSegmentFor(offending, localIp, remoteIp);
     this.shipSegment(egress, localIp, remoteIp, seg);
@@ -3185,7 +3202,7 @@ export class TcpStack {
     socket: TcpSocket, sentFlags: TcpFlags, sequence: number, ackNum: number, payload: unknown,
     extraOptions: TcpOption[] = [], emission: TcpEmission = 'new',
   ): number | undefined {
-    const egress = this.resolveEgress(socket.remoteIp, socket.boundIface);
+    const egress = this.resolveEgress(socket.remoteIp, socket.boundIface, socket.localIp);
     if (!egress) { this.dropped(socket.remoteIp, socket.remotePort, 'no-egress'); return undefined; }
     const marking = socket.ecn.mark(sentFlags, emission, segmentPayloadSize({ payload } as TcpSegment));
     const flags = marking.flags;
@@ -3407,7 +3424,7 @@ export class TcpStack {
     if (!giveUpReached(this._retryPolicy().delivery, head.retransmitCount, elapsed)
       || socket.troubleReportedFor === head.sequence) return;
     socket.troubleReportedFor = head.sequence;
-    this.host.adviseNegative?.(this.resolveEgress(socket.remoteIp)?.nextHopIp ?? socket.remoteIp);
+    this.host.adviseNegative?.(this.resolveEgress(socket.remoteIp, undefined, socket.localIp)?.nextHopIp ?? socket.remoteIp);
     this.reportError(socket, { source: 'retransmission', attempts: head.retransmitCount, sequence: head.sequence });
   }
 
@@ -3676,13 +3693,13 @@ export class TcpStack {
   }
 
   private resolveEgress(
-    targetIp: string, iface?: string,
+    targetIp: string, iface?: string, localIp?: string,
   ): { name: string; port?: import('../hardware/Port').Port; srcIp: string; nextHopIp: string } | null {
     if (iface !== undefined) {
       const forced = this.host.getPort(iface);
       const src = forced?.getIPAddress();
       if (!forced || !src) return null;
-      const routed = this.host.resolveRoute?.(targetIp);
+      const routed = this.host.resolveRoute?.(targetIp, localIp);
       return {
         name: forced.getName(), port: forced, srcIp: src.toString(),
         nextHopIp: routed?.iface === iface ? routed.nextHopIp : targetIp,
@@ -3706,7 +3723,7 @@ export class TcpStack {
     }
 
     if (this.host.resolveRoute) {
-      const route = this.host.resolveRoute(targetIp);
+      const route = this.host.resolveRoute(targetIp, localIp);
       if (route) {
         const port = this.host.getPort(route.iface);
         const src = port?.getIPAddress();

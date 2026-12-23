@@ -88,6 +88,7 @@ describe('MAIN_RT_AKWA, ACL 100 in on GigabitEthernet0/0.99, nmap -sU from PC7',
     expect(await machine('WinServer3').executeCmdCommand('ipconfig'), 'WinServer3 address').toContain('192.168.60.2');
     expect(await pc7('ping -n 1 192.168.60.2'), 'witness: reachable before the ACL').toContain('Received = 1');
 
+    await machine('WinServer3').executeCmdCommand('netsh advfirewall set allprofiles state off');
     const before = await pc7('nmap -sU 192.168.60.2');
     expect(before, 'nmap -sU before the ACL: Windows stays silent on every port').toContain('Not shown: 1000 open|filtered udp ports (no-response)');
 

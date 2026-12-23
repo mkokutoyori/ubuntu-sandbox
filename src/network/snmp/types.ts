@@ -15,6 +15,7 @@ export type SnmpPduType =
   | 'get-bulk-request'
   | 'inform-request'
   | 'trap-v2'
+  | 'report'
   | 'trap-v1';
 
 export const SNMP_PDU_TYPE: Record<SnmpPduType, number> = {
@@ -25,6 +26,7 @@ export const SNMP_PDU_TYPE: Record<SnmpPduType, number> = {
   'get-bulk-request': 0xa5,
   'inform-request': 0xa6,
   'trap-v2': 0xa7,
+  'report': 0xa8,
   'trap-v1': 0xa4,
 };
 

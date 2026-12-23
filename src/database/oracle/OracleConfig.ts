@@ -19,6 +19,7 @@ export const ORACLE_CONFIG = {
   VERSION: '19c',
   /** Default Oracle SID */
   SID: 'ORCL',
+  SYS_PASSWORD: 'oracle',
   /** Default listener port */
   PORT: 1521,
   /** Network admin directory (tnsnames.ora, listener.ora, sqlnet.ora) */
@@ -32,6 +33,7 @@ export const ORACLE_CONFIG = {
   /** ADR home (Automatic Diagnostic Repository) — DB name lowercase, SID as-is. */
   get DIAG_HOME(): string { return diagnosticHome(this.SID); },
   /** Diagnostic trace directory */
+  get DIAG_ALERT(): string { return `${this.DIAG_HOME}/alert`; },
   get DIAG_TRACE(): string { return `${this.DIAG_HOME}/trace`; },
   /** Audit directory (audit_file_dest) */
   get AUDIT_DIR(): string { return `${this.BASE}/admin/${this.SID}/adump`; },
@@ -71,8 +73,16 @@ export function parameterFilePath(kind: 'spfile' | 'init', sid: string): string 
   return `${ORACLE_CONFIG.DBS_DIR}/${kind}${sid}.ora`;
 }
 
+export function passwordFilePath(sid: string): string {
+  return `${ORACLE_CONFIG.DBS_DIR}/orapw${sid}`;
+}
+
 export function backgroundProcessCommand(processName: string, sid: string): string {
   return `ora_${processName.toLowerCase()}_${sid}`;
+}
+
+export function listenerDiagnosticHome(hostName: string): string {
+  return `${ORACLE_CONFIG.BASE}/diag/tnslsnr/${hostName.toLowerCase()}/listener`;
 }
 
 export function sessionTraceFileName(sid: string, pid: number): string {
@@ -331,6 +341,10 @@ export const ORACLE_ERRORS = {
   /** Unable to extend temp segment */
   ORA_01652: 'ORA-01652: unable to extend temp segment by %s in tablespace %s',
   /** Unable to extend table/segment — tablespace full and not (further) autoextensible */
+  ORA_01536: "ORA-01536: space quota exceeded for tablespace '%s'",
+  ORA_01950: "ORA-01950: no privileges on tablespace '%s'",
+  ORA_01931: 'ORA-01931: cannot grant %s to a role',
+  ORA_30041: 'ORA-30041: Cannot grant quota on the tablespace',
   ORA_01653: 'ORA-01653: unable to extend table %s.%s by %s in tablespace %s',
   /** Invalid number */
   ORA_01489: 'ORA-01489: result of string concatenation is too long',
@@ -417,6 +431,7 @@ export const ORACLE_ERRORS = {
   ORA_02433: 'ORA-02433: cannot disable primary key - primary key not defined for table',
   ORA_02434: 'ORA-02434: cannot enable unique(%s) - unique key not defined for table',
   ORA_02435: 'ORA-02435: cannot disable unique(%s) - unique key not defined for table',
+  ORA_01758: 'ORA-01758: table must be empty to add mandatory (NOT NULL) column',
   ORA_02430: 'ORA-02430: cannot enable constraint (%s) - no such constraint',
   ORA_25129: 'ORA-25129: cannot modify constraint (%s) - no such constraint',
   ORA_02431: 'ORA-02431: cannot disable constraint (%s) - no such constraint',
@@ -603,6 +618,51 @@ export const ORACLE_ERRORS = {
   ORA_30509: 'ORA-30509: client logoff triggers cannot have AFTER type',
   ORA_31600: 'ORA-31600: invalid input value %s for parameter %s in function %s',
   ORA_31603: 'ORA-31603: object "%s" of type %s not found in schema "%s"',
+  ORA_01994: 'ORA-01994: Password file missing or disabled',
+  ORA_01452: 'ORA-01452: cannot CREATE UNIQUE INDEX; duplicate keys found',
+  ORA_02373: 'ORA-02373: Error parsing insert statement for table %s.',
+  ORA_14063: 'ORA-14063: Unusable index exists on unique/primary constraint key',
+  ORA_26026: 'ORA-26026: unique index %s.%s initially in unusable state',
+  ORA_26041: 'ORA-26041: DATETIME/INTERVAL datatype conversion error',
+  ORA_39828: 'ORA-39828: Constraint %s was disabled because of index %s.%s error.',
+  ORA_06564: 'ORA-06564: object %s does not exist',
+  ORA_29280: 'ORA-29280: invalid directory object',
+  ORA_29289: 'ORA-29289: directory access denied',
+  ORA_29283: 'ORA-29283: invalid file operation: nonexistent file or path [29434]',
+  ORA_29283_CANNOT_OPEN: 'ORA-29283: invalid file operation: cannot open file [29435]',
+  ORA_31619: 'ORA-31619: invalid dump file "%s"',
+  ORA_31625: 'ORA-31625: Schema %s is needed to import this object, but is unaccessible',
+  ORA_31626: 'ORA-31626: job does not exist',
+  ORA_31633: 'ORA-31633: unable to create master table "%s"',
+  ORA_31631: 'ORA-31631: privileges are required',
+  ORA_31693: 'ORA-31693: Table data object %s failed to load/unload and is being skipped due to error:',
+  ORA_39034: 'ORA-39034: Table %s does not exist.',
+  ORA_27072: 'ORA-27072: File I/O error',
+  ORA_39071: 'ORA-39071: Value for %s is badly formed.',
+  ORA_31640: 'ORA-31640: unable to open dump file "%s" for read',
+  ORA_31641: 'ORA-31641: unable to create dump file "%s"',
+  ORA_31655: 'ORA-31655: no data or metadata objects selected for job',
+  ORA_31684: 'ORA-31684: Object type %s already exists',
+  ORA_39000: 'ORA-39000: bad dump file specification',
+  ORA_39001: 'ORA-39001: invalid argument value',
+  ORA_39002: 'ORA-39002: invalid operation',
+  ORA_39038: 'ORA-39038: Object path "%s" is not supported for %s jobs.',
+  ORA_39070: 'ORA-39070: Unable to open the log file.',
+  ORA_39082: 'ORA-39082: Object type %s created with compilation warnings',
+  ORA_39083: 'ORA-39083: Object type %s failed to create with error:',
+  ORA_39087: 'ORA-39087: directory name %s is invalid',
+  ORA_39109: "ORA-39109: Unprivileged users may not operate upon other users' schemas",
+  ORA_39111: 'ORA-39111: Dependent object type %s skipped, base object type %s already exists',
+  ORA_39112: 'ORA-39112: Dependent object type %s skipped, base object type %s creation failed',
+  ORA_39122: 'ORA-39122: Unprivileged users may not perform %s remappings.',
+  ORA_39145: 'ORA-39145: directory object parameter must be specified and non-null',
+  ORA_39151: 'ORA-39151: Table %s exists. All dependent metadata and data will be skipped due to table_exists_action of skip',
+  ORA_39154: 'ORA-39154: Objects from foreign schemas have been removed from import',
+  ORA_39161: 'ORA-39161: Full database jobs require privileges',
+  ORA_39165: 'ORA-39165: Schema %s was not found.',
+  ORA_39166: 'ORA-39166: Object %s was not found or could not be exported or imported.',
+  ORA_39170: "ORA-39170: Schema expression '%s' does not correspond to any schemas.",
+  ORA_39201: 'ORA-39201: Dump files are not supported for estimate only jobs.',
   ORA_03001: 'ORA-03001: unimplemented feature',
   ORA_21560: 'ORA-21560: argument %s is null, invalid, or out of range',
   ORA_06502: 'ORA-06502: PL/SQL: numeric or value error%s',
@@ -640,6 +700,7 @@ export const ORACLE_ERRORS = {
   ORA_28000: 'ORA-28000: The account is locked.',
   ORA_00988: 'ORA-00988: missing or invalid password(s)',
   /** Password has expired */
+  ORA_28009: 'ORA-28009: connection as SYS should be as SYSDBA or SYSOPER',
   ORA_28001: 'ORA-28001: the password has expired',
   ORA_28007: 'ORA-28007: the password cannot be reused',
 
@@ -970,6 +1031,80 @@ export function oracleErrorCode(message: string): number {
 
 // ─── TNS Error Codes ────────────────────────────────────────────────
 
+export const DIA_ERRORS = {
+  DIA_48415: 'DIA-48415: Syntax error found in string [%s] at column [%s]',
+  DIA_48417: 'DIA-48417: SHOW command needs arguments',
+  DIA_48447: 'DIA-48447: The input path [%s] does not contain any ADR homes',
+  DIA_48449: 'DIA-48449: Tail alert can only apply to single ADR home',
+  DIA_48470: 'DIA-48470: Unknown "SET" command',
+} as const;
+
+export const LRM_ERRORS = {
+  LRM_00101: "LRM-00101: unknown parameter name '%s'",
+  LRM_00104: "LRM-00104: '%s' is not a legal integer for '%s'",
+  LRM_00108: "LRM-00108: invalid positional parameter value '%s'",
+  LRM_00105: "LRM-00105: '%s' is not a legal Boolean for '%s'",
+  LRM_00112: "LRM-00112: multiple values not allowed for parameter '%s'",
+  LRM_00113: "LRM-00113: error when processing file '%s'",
+  LRM_00118: "LRM-00118: syntax error at '=' at the end of input",
+  LRM_00121: "LRM-00121: '%s' is not an allowable value for '%s'",
+} as const;
+
+export const SQLLDR_ERRORS = {
+  COMMAND_LINE: 'SQL*Loader-100: Syntax error on command-line',
+  INVALID_ROWS: 'SQL*Loader-111: Invalid number of rows for bind array or data saves',
+  LOGON: 'SQL*Loader-128: unable to begin a session',
+  DATA_NOT_INLINE: 'SQL*Loader-275: Data is in control file but "INFILE *" has not been specified.',
+  NO_CONTROL_FILE: 'SQL*Loader-287: No control file name specified.',
+  SQL_STRING_QUOTES: 'SQL*Loader-308: Required SQL string of column %s must be in double quotes.',
+  ALL_GENERATED: 'SQL*Loader-406: If data is all generated, number to load cannot be ALL',
+  SYNTAX: 'SQL*Loader-350: Syntax error at line %s.',
+  NO_COLUMN: 'SQL*Loader-466: Column %s does not exist in table %s.',
+  CANNOT_OPEN: 'SQL*Loader-500: Unable to open file (%s)',
+  CANNOT_READ: 'SQL*Loader-501: Unable to read file (%s)',
+  SYSTEM_ERROR: 'SQL*Loader-509: System error: %s',
+  LOG_FILE: 'SQL*Loader-522: lfiopn failed for file (%s)',
+  PRIVILEGE: 'SQL*Loader-552: insufficient privilege to open file',
+  NOT_FOUND: 'SQL*Loader-553: file not found',
+  END_OF_FILE: 'SQL*Loader-561: end of file',
+  TABLE_NOT_EMPTY: 'SQL*Loader-601: For INSERT option, table must be empty.  Error on table %s',
+  DISCONTINUED: 'SQL*Loader-605: Non-data dependent ORACLE error occurred -- load discontinued.',
+  INSERT_FAILED: 'SQL*Loader-643: error executing INSERT statement for table %s',
+  SERVER_ATTACH: 'SQL*Loader-704: Internal error: ulconnect: OCIServerAttach [0]',
+  DELETE_FAILED: 'SQL*Loader-926: OCI error while executing delete/truncate (due to REPLACE/TRUNCATE keyword) for table %s',
+  DESCRIBE: 'SQL*Loader-941: Error during describe of table %s',
+  DIRECT_LOAD: 'SQL*Loader-951: Error calling once/load initialization',
+  ABORTED: 'SQL*Loader-2026: the load was aborted because SQL Loader cannot continue.',
+} as const;
+
+export const SQLLDR_RECORD_ERRORS = {
+  COLUMN_NOT_FOUND: 'Column not found before end of logical record (use TRAILING NULLCOLS)',
+  NO_FIRST_ENCLOSURE: 'Initial enclosure character not found',
+  NO_SECOND_ENCLOSURE: 'second enclosure string not present',
+  NO_TERMINATOR: 'no terminator found after TERMINATED and ENCLOSED field',
+  TOO_LONG: 'Field in data file exceeds maximum length',
+} as const;
+
+export const OPW_ERRORS = {
+  OPW_00001: 'OPW-00001: Unable to open password-file',
+  OPW_00003: 'OPW-00003: Unable to read password-file',
+  OPW_00005: 'OPW-00005: File with same name exists - please delete or rename',
+  OPW_00009: 'OPW-00009: Could not establish connection to Automatic Storage Management instance',
+  OPW_00023: "OPW-00023: Specify either 'asm' 'dbuniquename' or 'file' with the 'delete' option.",
+  OPW_00025: 'OPW-00025: Unable to read input_file %s.',
+  OPW_00029: 'OPW-00029: Password complexity failed for %s user : Password must %s.',
+  OPW_00031: 'OPW-00031: Specify 12.2 format for creating external user in the password file.',
+} as const;
+
+export const DATA_PUMP_CLIENT_ERRORS = {
+  LOGON_ATTEMPTS: '%s-00003: all allowable logon attempts failed',
+  UNEXPECTED_EOF: '%s-00005: unexpected End-Of-File encountered while reading input',
+  MULTIPLE_MODES: '%s-00010: multiple job modes requested, %s and %s.',
+  INCOMPATIBLE: '%s-00011: parameter %s is incompatible with parameter %s',
+  INVALID_VALUE: "%s-00014: invalid value for parameter, '%s'",
+  SERVER_ERROR: '%s-%s: operation generated ORACLE error %s',
+} as const;
+
 export const TNS_ERRORS = {
   /** No listener (secondary) */
   TNS_00511: 'TNS-00511: No listener',
@@ -991,6 +1126,7 @@ export const TNS_ERRORS = {
 export const ORACLE_BANNER = {
   SQLPLUS_HEADER: `SQL*Plus: Release ${ORACLE_CONFIG.VERSION}.0 - Production`,
   COPYRIGHT: 'Copyright (c) 1982, 2024, Oracle. All rights reserved.',
+  UTILITIES_COPYRIGHT: 'Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.',
   LSNRCTL_HEADER: `LSNRCTL for Linux: Version ${ORACLE_CONFIG.VERSION}.0.0.0 - Production`,
   TNSPING_HEADER: `TNS Ping Utility for Linux: Version ${ORACLE_CONFIG.VERSION}.0.0.0 - Production`,
 } as const;

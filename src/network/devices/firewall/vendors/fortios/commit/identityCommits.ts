@@ -5,7 +5,7 @@ import {
 import type { FortiCommitDevice } from '../schema/types';
 
 type IdentityHandlers = Pick<FortiCommitDevice,
-  | 'applyLocalUser' | 'removeLocalUser' | 'applyFortiToken' | 'removeFortiToken' | 'applyEmailServer'
+  | 'applyLocalUser' | 'removeLocalUser' | 'applyFortiToken' | 'removeFortiToken' | 'applyEmailServer' | 'automation' | 'setBanPersistency'
   | 'applyUserGroup' | 'removeUserGroup'
   | 'applyRemoteAuthServer' | 'applyLdapServer' | 'removeRemoteAuthServer'
   | 'applyAuthSetting'
@@ -34,6 +34,12 @@ export function identityCommitHandlers(fw: Firewall): IdentityHandlers {
   },
   applyEmailServer(settings) {
     fw.applyEmailServer(settings);
+  },
+  automation() {
+    return fw.getAutomation();
+  },
+  setBanPersistency(persistency) {
+    fw.setBanPersistency(persistency);
   },
   removeLocalUser(name) {
     fw.getUserDirectory().removeUser(name);

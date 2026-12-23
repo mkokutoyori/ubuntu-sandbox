@@ -196,5 +196,5 @@ export const TELEWORK_STEPS: readonly TutorialStep[] = [
   fortios('ch16w-passerelle', 'diagnose vpn ike gateway list name VPN-Nomades', [/paul\.martin/, /192\.168\.201\.10/]),
   powershell('ch16w-ping', WINDOWS, 'ping -n 3 192.168.10.10\nroute print -4', [/Received = 3/, /192\.168\.10\.0\s+255\.255\.255\.0\s+On-link\s+192\.168\.201\.10/]),
   powershell('ch16w-deconnexion', WINDOWS, 'rasdial Siege /disconnect', [/Command completed successfully\./]),
-  fortios('ch16w-liberee', 'diagnose vpn ike gateway list name VPN-Nomades', [/IKE SA: created 0\/0/], { forbids: [/paul\.martin/] }),
+  fortios('ch16w-liberee', 'diagnose vpn ike gateway list name VPN-Nomades', [/^\s*$/]),
 ];

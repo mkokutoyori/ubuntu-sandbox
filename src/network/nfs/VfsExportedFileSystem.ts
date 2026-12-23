@@ -77,7 +77,7 @@ export class VfsExportedFileSystem implements NfsExportedFileSystem {
   readFile(path: string, offset: number, count: number): Uint8Array | null {
     const content = this.vfs.readFile(path);
     if (content === null) return null;
-    return this.bytesOf(content).slice(offset, offset + count);
+    return this.vfs.withOverwrites(path, offset, this.bytesOf(content).slice(offset, offset + count));
   }
 
   writeFile(path: string, offset: number, data: Uint8Array, who: NfsCredentials): NfsStatus {

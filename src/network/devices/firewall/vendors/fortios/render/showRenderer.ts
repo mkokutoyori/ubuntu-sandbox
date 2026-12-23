@@ -8,8 +8,14 @@ import type { FortiObject } from '../runtime/FortiObject';
 import type { FortiTable } from '../runtime/FortiTable';
 
 const STEP = '    ';
+const VDOM_TABLE = ['vdom'];
 
-export interface ShowOptions {
+export interface ViewAccess {
+  readonly visible?: (spec: FortiTableSpec) => boolean;
+  readonly keeps?: (spec: FortiTableSpec, key: string) => boolean;
+}
+
+export interface ShowOptions extends ViewAccess {
   readonly full: boolean;
   readonly exported?: boolean;
 }
@@ -121,6 +127,7 @@ function tableBody(
   const out: string[] = [];
   for (const object of table.all()) {
     if (only !== undefined && object.key !== only) continue;
+    if (options.keeps?.(table.spec, object.key) === false) continue;
     out.push(`${indent}edit ${renderKey(table.spec, object.key)}`);
     out.push(...objectLines(object, options, indent + STEP));
     out.push(`${indent}next`);
@@ -167,7 +174,7 @@ export function renderPath(
 
   if (spec.kind === 'table') {
     const table = tree.table(spec);
-    if (key !== undefined && !table.has(key)) return null;
+    if (key !== undefined && (!table.has(key) || options.keeps?.(spec, key) === false)) return null;
     return renderTableConfig(table, options, key);
   }
   if (key !== undefined) return null;
@@ -185,7 +192,23 @@ export function renderNestedConfig(object: FortiObject, options: ShowOptions): s
 export function renderWholeConfig(tree: FortiConfigTree, options: ShowOptions): string[] {
   const out: string[] = [];
   for (const spec of tree.populatedPaths()) {
+    if (options.visible?.(spec) === false) continue;
     out.push(...(renderPath(tree, spec.path, options) ?? []));
   }
   return out;
+}
+
+export function renderMultiVdomConfig(tree: FortiConfigTree, header: string, vdoms: readonly string[], options: ShowOptions): string[] {
+  const seen = (spec: FortiTableSpec): boolean => options.visible?.(spec) !== false;
+  const registry = tree.spec(VDOM_TABLE);
+  const global = renderWholeConfig(tree, { ...options, visible: (spec) => seen(spec) && spec.scope !== 'vdom' && spec !== registry });
+  return [
+    header,
+    ...(renderPath(tree, VDOM_TABLE, options) ?? []),
+    ...(global.length === 0 ? [] : ['config global', ...global, 'end']),
+    ...vdoms.flatMap((vdom) => {
+      const own = tree.within(vdom, () => renderWholeConfig(tree, { ...options, visible: (spec) => seen(spec) && spec.scope === 'vdom' }));
+      return own.length === 0 ? [] : ['config vdom', `edit ${vdom}`, ...own, 'end'];
+    }),
+  ];
 }

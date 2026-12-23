@@ -37,7 +37,7 @@ input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 input datafile file number=00007 name=/u01/app/oracle/oradata/ORCL/photos01.dbf
 channel ORA_DISK_1: starting piece 1 at 18-JAN-27
 channel ORA_DISK_1: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_425cr81b_1_1.bkp tag=UN_CANAL comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_425cr81a_1_1.bkp tag=UN_CANAL comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 18-JAN-27
 
@@ -99,13 +99,13 @@ input datafile file number=00003 name=/u01/app/oracle/oradata/ORCL/undotbs01.dbf
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 channel ORA_DISK_3: starting piece 1 at 18-JAN-27
 channel ORA_DISK_3: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_465cr827_1_1.bkp tag=TROIS_CANAUX comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_465cr826_1_1.bkp tag=TROIS_CANAUX comment=NONE
 channel ORA_DISK_3: backup set complete, elapsed time: 00:00:01
 channel ORA_DISK_2: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_455cr827_1_1.bkp tag=TROIS_CANAUX comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_455cr826_1_1.bkp tag=TROIS_CANAUX comment=NONE
 channel ORA_DISK_2: backup set complete, elapsed time: 00:00:11
 channel ORA_DISK_1: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_445cr827_1_1.bkp tag=TROIS_CANAUX comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_445cr826_1_1.bkp tag=TROIS_CANAUX comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:16
 Finished backup at 18-JAN-27
 
@@ -183,20 +183,20 @@ channel ORA_DISK_3: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel ORA_DISK_3: starting piece 1 at 18-JAN-27
 channel ORA_DISK_3: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_4c5cr82q_1_1.bkp tag=UN_PAR_JEU comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_4c5cr82p_1_1.bkp tag=UN_PAR_JEU comment=NONE
 channel ORA_DISK_3: backup set complete, elapsed time: 00:00:01
 channel ORA_DISK_3: starting full datafile backup set
 channel ORA_DISK_3: specifying datafile(s) in backup set
 input datafile file number=00007 name=/u01/app/oracle/oradata/ORCL/photos01.dbf
 channel ORA_DISK_3: starting piece 1 at 18-JAN-27
 channel ORA_DISK_3: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_4d5cr82r_1_1.bkp tag=UN_PAR_JEU comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_4d5cr82q_1_1.bkp tag=UN_PAR_JEU comment=NONE
 channel ORA_DISK_3: backup set complete, elapsed time: 00:00:01
 channel ORA_DISK_2: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_495cr82o_1_1.bkp tag=UN_PAR_JEU comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_495cr82n_1_1.bkp tag=UN_PAR_JEU comment=NONE
 channel ORA_DISK_2: backup set complete, elapsed time: 00:00:11
 channel ORA_DISK_1: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_485cr82o_1_1.bkp tag=UN_PAR_JEU comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_485cr82n_1_1.bkp tag=UN_PAR_JEU comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:16
 Finished backup at 18-JAN-27
 
@@ -241,7 +241,7 @@ channel ORA_DISK_3: specifying datafile(s) in backup set
 input datafile file number=00003 name=/u01/app/oracle/oradata/ORCL/undotbs01.dbf
 channel ORA_DISK_3: starting piece 1 at 18-JAN-27
 channel ORA_DISK_3: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_4h5cr839_1_1.bkp tag=TRANCHES comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_4h5cr838_1_1.bkp tag=TRANCHES comment=NONE
 channel ORA_DISK_3: backup set complete, elapsed time: 00:00:01
 channel ORA_DISK_3: starting full datafile backup set
 channel ORA_DISK_3: specifying datafile(s) in backup set
@@ -249,7 +249,7 @@ input datafile file number=00001 name=/u01/app/oracle/oradata/ORCL/system01.dbf
 backing up blocks 38401 through 76800
 channel ORA_DISK_3: starting piece 2 at 18-JAN-27
 channel ORA_DISK_1: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_4f5cr839_1_1.bkp tag=TRANCHES comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_4f5cr838_1_1.bkp tag=TRANCHES comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:06
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
@@ -257,7 +257,7 @@ input datafile file number=00001 name=/u01/app/oracle/oradata/ORCL/system01.dbf
 backing up blocks 76801 through 102400
 channel ORA_DISK_1: starting piece 3 at 18-JAN-27
 channel ORA_DISK_2: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_4g5cr839_1_1.bkp tag=TRANCHES comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_4g5cr838_1_1.bkp tag=TRANCHES comment=NONE
 channel ORA_DISK_2: backup set complete, elapsed time: 00:00:06
 channel ORA_DISK_2: starting full datafile backup set
 channel ORA_DISK_2: specifying datafile(s) in backup set
@@ -265,14 +265,14 @@ input datafile file number=00002 name=/u01/app/oracle/oradata/ORCL/sysaux01.dbf
 backing up blocks 38401 through 70400
 channel ORA_DISK_2: starting piece 2 at 18-JAN-27
 channel ORA_DISK_3: finished piece 2 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_4f5cr839_2_1.bkp tag=TRANCHES comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_4f5cr838_2_1.bkp tag=TRANCHES comment=NONE
 channel ORA_DISK_3: backup set complete, elapsed time: 00:00:06
 channel ORA_DISK_3: starting full datafile backup set
 channel ORA_DISK_3: specifying datafile(s) in backup set
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 channel ORA_DISK_3: starting piece 1 at 18-JAN-27
 channel ORA_DISK_3: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_4i5cr83g_1_1.bkp tag=TRANCHES comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_4i5cr83f_1_1.bkp tag=TRANCHES comment=NONE
 channel ORA_DISK_3: backup set complete, elapsed time: 00:00:01
 channel ORA_DISK_3: starting full datafile backup set
 channel ORA_DISK_3: specifying datafile(s) in backup set
@@ -280,13 +280,13 @@ input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 input datafile file number=00007 name=/u01/app/oracle/oradata/ORCL/photos01.dbf
 channel ORA_DISK_3: starting piece 1 at 18-JAN-27
 channel ORA_DISK_3: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_4j5cr83h_1_1.bkp tag=TRANCHES comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_4j5cr83g_1_1.bkp tag=TRANCHES comment=NONE
 channel ORA_DISK_3: backup set complete, elapsed time: 00:00:01
 channel ORA_DISK_1: finished piece 3 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_4f5cr839_3_1.bkp tag=TRANCHES comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_4f5cr838_3_1.bkp tag=TRANCHES comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:04
 channel ORA_DISK_2: finished piece 2 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_4g5cr839_2_1.bkp tag=TRANCHES comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_4g5cr838_2_1.bkp tag=TRANCHES comment=NONE
 channel ORA_DISK_2: backup set complete, elapsed time: 00:00:05
 Finished backup at 18-JAN-27
 
@@ -361,9 +361,9 @@ BS Key  Type LV Size       Device Type Elapsed Time Completion Time
     List of Backup Pieces for backup set 146 Copy #1
     BP Key  Pc# Status      Piece Name
     ------- --- ----------- ----------
-    150     1   AVAILABLE   /sauvegardes/ORCL_20270118_4f5cr839_1_1.bkp
-    151     2   AVAILABLE   /sauvegardes/ORCL_20270118_4f5cr839_2_1.bkp
-    152     3   AVAILABLE   /sauvegardes/ORCL_20270118_4f5cr839_3_1.bkp
+    150     1   AVAILABLE   /sauvegardes/ORCL_20270118_4f5cr838_1_1.bkp
+    151     2   AVAILABLE   /sauvegardes/ORCL_20270118_4f5cr838_2_1.bkp
+    152     3   AVAILABLE   /sauvegardes/ORCL_20270118_4f5cr838_3_1.bkp
 ```
 
 Un seul jeu, donc une seule clé, mais **trois pièces**, numérotées dans la colonne `Pc#`. C'est la première fois que nous croisons un jeu de plusieurs pièces, et RMAN change de présentation : d'abord les fichiers contenus dans le jeu, puis la liste des pièces.
@@ -498,14 +498,14 @@ channel secours: specifying datafile(s) in backup set
 input datafile file number=00003 name=/u01/app/oracle/oradata/ORCL/undotbs01.dbf
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel secours: starting piece 1 at 18-JAN-27
-RMAN-03009: failure of backup command on secours channel at 01/18/2027 08:19:01
-ORA-19504: failed to create file "/secours/4m5cr83l_1_1"
+RMAN-03009: failure of backup command on secours channel at 01/18/2027 08:19:00
+ORA-19504: failed to create file "/secours/4m5cr83k_1_1"
 ORA-27040: file create error, unable to create file
 Linux-x86_64 Error: 2: No such file or directory
 Additional information: 1
 channel secours disabled, job failed on it will be run on another channel
 channel nfs: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/4l5cr83l_1_1 tag=DEUX_DISQUES comment=NONE
+piece handle=/sauvegardes/4l5cr83k_1_1 tag=DEUX_DISQUES comment=NONE
 channel nfs: backup set complete, elapsed time: 00:00:11
 channel nfs: starting full datafile backup set
 channel nfs: specifying datafile(s) in backup set
@@ -513,7 +513,7 @@ input datafile file number=00003 name=/u01/app/oracle/oradata/ORCL/undotbs01.dbf
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 channel nfs: starting piece 1 at 18-JAN-27
 channel nfs: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/4n5cr840_1_1 tag=DEUX_DISQUES comment=NONE
+piece handle=/sauvegardes/4n5cr83v_1_1 tag=DEUX_DISQUES comment=NONE
 channel nfs: backup set complete, elapsed time: 00:00:01
 Finished backup at 18-JAN-27
 
@@ -555,7 +555,7 @@ channel doux: specifying datafile(s) in backup set
 input datafile file number=00002 name=/u01/app/oracle/oradata/ORCL/sysaux01.dbf
 channel doux: starting piece 1 at 18-JAN-27
 channel doux: finished piece 1 at 18-JAN-27
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_nnndf_EN_DOUCEUR_nnlr0ib1_.bkp tag=EN_DOUCEUR comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_nnndf_EN_DOUCEUR_e0dpuvyw_.bkp tag=EN_DOUCEUR comment=NONE
 channel doux: backup set complete, elapsed time: 00:00:33
 channel doux: throttle time: 0:00:22
 Finished backup at 18-JAN-27
@@ -675,11 +675,11 @@ List of Backups
 Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 ------- -- -- - ----------- --------------- ------- ------- ---------- ---
 93      B  F  A DISK        05-JAN-27       1       1       NO         BILAN_2026
-155     B  0  A DISK        18-JAN-27       3       1       NO         TAG20270118T081949
-156     B  0  A DISK        18-JAN-27       1       1       NO         TAG20270118T081949
-157     B  0  A DISK        18-JAN-27       1       1       NO         TAG20270118T081949
-158     B  0  A DISK        18-JAN-27       2       1       NO         TAG20270118T081949
-159     B  A  A DISK        18-JAN-27       1       1       NO         TAG20270118T082004
+155     B  0  A DISK        18-JAN-27       3       1       NO         TAG20270118T081948
+156     B  0  A DISK        18-JAN-27       1       1       NO         TAG20270118T081948
+157     B  0  A DISK        18-JAN-27       1       1       NO         TAG20270118T081948
+158     B  0  A DISK        18-JAN-27       2       1       NO         TAG20270118T081948
+159     B  A  A DISK        18-JAN-27       1       1       NO         TAG20270118T082003
 
 recovery will be done up to SCN 1000874
 Media recovery start SCN is 1000869

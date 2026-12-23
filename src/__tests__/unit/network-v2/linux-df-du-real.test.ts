@@ -107,8 +107,8 @@ describe('du computes real sizes (no Math.random)', () => {
   it('du -sh /etc returns a human-readable summary', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1', 0, 0);
     const out = await pc.executeCommand('du -sh /etc');
-    expect(out).toMatch(/^du: cannot read directory '\/etc\/ssl\/private': Permission denied$/m);
-    expect(out.trim()).toMatch(/^\d+(\.\d+)?[BKMGT]\s+\/etc$/m);
+    expect(out.trim().split('\n').at(-1)).toMatch(/^\d+(\.\d+)?[BKMGT]\s+\/etc$/);
+    expect(out).toContain("du: cannot read directory '/etc/ssl/private': Permission denied");
   });
 
   it('du recurses into subdirs (last line is the total)', async () => {

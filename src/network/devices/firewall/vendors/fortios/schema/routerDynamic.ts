@@ -1,6 +1,6 @@
 import {
   address, addressMask, choice, count, enable, reference, text, word,
-  type FortiTableSpec,
+  type FortiObjectView, type FortiTableSpec,
 } from './types';
 import { AS_NUMBER_MAX } from '../../../routing/FirewallBgp';
 import {
@@ -774,6 +774,10 @@ const BGP_NEIGHBOR: FortiTableSpec = {
     },
     enable('shutdown', 'Enable/disable shutdown this neighbor.'),
     enable('bfd', 'Enable/disable BFD for this neighbor.'),
+    { ...text('description', 'Description.'), quoted: true },
+    enable('soft-reconfiguration', 'Enable/disable allow IPv4 inbound soft reconfiguration.'),
+    { ...count('keep-alive-timer', 'Keep alive timer interval (sec).', 0, 65535, 0), defaultValue: [] },
+    { ...count('holdtime-timer', 'Interval (sec) before peer considered dead.', 3, 65535, 0), defaultValue: [] },
     enable('ebgp-enforce-multihop', 'Enable/disable allow multi-hop EBGP neighbors.'),
     reference('interface', 'Specify outgoing interface for peer connection.', ['system interface']),
     reference('prefix-list-in', 'Inbound filter for updates from this neighbor.', ['router prefix-list']),
@@ -866,8 +870,22 @@ const BGP_NETWORK: FortiTableSpec = {
   attributes: [
     { ...word('id', 'Entry identifier.'), readOnly: true },
     addressMask('prefix', 'Prefix this router originates.', ['0.0.0.0', '0.0.0.0']),
+    choice('network-import-check', 'Configure insurance of BGP network route existence in IGP.', [
+      { keyword: 'global', description: 'Use global network synchronization value.' },
+      { keyword: 'enable', description: 'Enable network synchronization per prefix.' },
+      { keyword: 'disable', description: 'Disable network synchronization per prefix.' },
+    ], 'global'),
   ],
 };
+
+function neighbourTimer(neighbour: FortiObjectView, name: string, router: FortiObjectView, inherited = name): number {
+  return Number(neighbour.effective(name)[0] ?? router.effective(inherited)[0]);
+}
+
+function importChecked(network: FortiObjectView, router: FortiObjectView): boolean {
+  const own = network.effective('network-import-check')[0];
+  return (own === 'global' ? router.effective('network-import-check')[0] : own) !== 'disable';
+}
 
 export const ROUTER_BGP: FortiTableSpec = {
   path: ['router', 'bgp'],
@@ -880,7 +898,11 @@ export const ROUTER_BGP: FortiTableSpec = {
     { ...count('as', 'Local autonomous system number.', 0, AS_NUMBER_MAX, 0), rejects: invalidAsNumber },
     { ...address('router-id', 'Router ID, in dotted form.', '0.0.0.0'), rejects: invalidAddressValue('router-id') },
     count('default-local-preference', 'Default local preference.', 0, 4294967295, 100),
+    enable('fast-external-failover', 'Enable/disable reset peer BGP session if link goes down.', true),
+    enable('log-neighbour-changes', 'Log BGP neighbor changes.', true),
+    enable('network-import-check', 'Enable/disable ensure BGP network route exists in IGP.', true),
     count('keepalive-timer', 'Frequency to send keep alive requests.', 0, 65535, 60),
+    count('holdtime-timer', 'Number of seconds to mark peer as dead.', 3, 65535, 180),
     enable('dampening', 'Enable/disable route-flap dampening.'),
     count('dampening-max-suppress-time', 'Maximum minutes a route can be suppressed.', 1, 255, 60),
     count('dampening-reachability-half-life', 'Reachability half-life time for penalty (min).', 1, 45, 15),
@@ -919,6 +941,8 @@ export const ROUTER_BGP: FortiTableSpec = {
     return context.device.applyBgp({
       enabled: asn > 0,
       asn,
+      logsNeighborChanges: object.effective('log-neighbour-changes')[0] !== 'disable',
+      fastExternalFailover: object.effective('fast-external-failover')[0] !== 'disable',
       routerId: object.effective('router-id')[0] ?? '0.0.0.0',
       defaultLocalPreference: Number.parseInt(object.effective('default-local-preference')[0] ?? '100', 10),
       dampening: object.effective('dampening')[0] === 'enable'
@@ -943,6 +967,10 @@ export const ROUTER_BGP: FortiTableSpec = {
         weight: Number.parseInt(entry.effective('weight')[0] ?? '0', 10),
         shutdown: entry.effective('shutdown')[0] === 'enable',
         bfd: entry.effective('bfd')[0] === 'enable',
+        description: entry.effective('description')[0] || undefined,
+        softReconfiguration: entry.effective('soft-reconfiguration')[0] === 'enable',
+        holdTimeSec: neighbourTimer(entry, 'holdtime-timer', object),
+        keepaliveSec: neighbourTimer(entry, 'keep-alive-timer', object, 'keepalive-timer'),
         prefixListIn: entry.effective('prefix-list-in')[0] || undefined,
         prefixListOut: entry.effective('prefix-list-out')[0] || undefined,
         routeMapIn: entry.effective('route-map-in')[0] || undefined,
@@ -953,6 +981,7 @@ export const ROUTER_BGP: FortiTableSpec = {
         prefix: entry.effective('prefix')[0] ?? '0.0.0.0',
         mask: entry.effective('prefix')[1] ?? '0.0.0.0',
         area: '',
+        importCheck: importChecked(entry, object),
       })),
       redistribute: object.childEntries('redistribute')
         .filter(entry => entry.effective('status')[0] === 'enable')

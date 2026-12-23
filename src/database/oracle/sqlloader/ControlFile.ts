@@ -1,318 +1,389 @@
-export type LoadMethod = 'INSERT' | 'APPEND' | 'REPLACE' | 'TRUNCATE';
+import { SQLLDR_ERRORS, oracleError } from '../OracleConfig';
 
-export interface FieldSpec {
-  name: string;
-  filler: boolean;
-  start: number | null;
-  end: number | null;
-  dataType: string;
-  dateFormat: string | null;
-  terminatedBy: string | null;
-  enclosedBy: { open: string; close: string } | null;
-  optionallyEnclosed: boolean;
-  nullIf: { value: string } | null;
-  constant: string | null;
-  sysdate: boolean;
-  sqlExpression: string | null;
+export type LoadMethod = 'INSERT' | 'APPEND' | 'REPLACE' | 'TRUNCATE';
+export type FieldSource = 'DATA' | 'CONSTANT' | 'RECNUM' | 'SYSDATE' | 'SEQUENCE' | 'EXPRESSION';
+export type FillerKind = 'FILLER' | 'BOUNDFILLER';
+export type FieldDatatype = 'CHARACTER' | 'DATE' | 'DATETIME' | 'INTEGER';
+
+export interface Enclosure {
+  readonly open: string;
+  readonly close: string;
+  readonly optional: boolean;
 }
 
-export interface WhenCondition {
-  start: number;
-  end: number;
-  value: string;
-  negated: boolean;
+export interface FieldPosition {
+  readonly start: number | '*';
+  readonly end: number | null;
+}
+
+export interface FieldCondition {
+  readonly field: string | null;
+  readonly start: number;
+  readonly end: number;
+  readonly negated: boolean;
+  readonly value: string | 'BLANKS';
+  readonly blanks: boolean;
+}
+
+export interface FieldSpec {
+  readonly name: string;
+  source: FieldSource;
+  filler: FillerKind | null;
+  position: FieldPosition | null;
+  datatype: FieldDatatype;
+  length: number | null;
+  mask: string | null;
+  terminator: string | null;
+  enclosure: Enclosure | null;
+  nullIf: FieldCondition | null;
+  defaultIf: FieldCondition | null;
+  constant: string;
+  sequence: { start: number | 'MAX' | 'COUNT'; increment: number } | null;
+  sqlString: string | null;
 }
 
 export interface TableSpec {
-  schema: string | null;
-  name: string;
-  method: LoadMethod | null;
-  when: WhenCondition[];
-  fieldsTerminatedBy: string | null;
-  fieldsEnclosedBy: { open: string; close: string } | null;
-  fieldsOptionallyEnclosed: boolean;
+  readonly schema: string | null;
+  readonly name: string;
+  readonly label: string;
+  method: LoadMethod;
+  when: FieldCondition[];
+  terminator: string | null;
+  enclosure: Enclosure | null;
   trailingNullCols: boolean;
-  fields: FieldSpec[];
+  readonly fields: FieldSpec[];
 }
 
 export interface InfileSpec {
-  name: string;
+  readonly name: string;
   badfile: string | null;
   discardfile: string | null;
+  discardMax: number | null;
 }
 
 export interface ControlFile {
-  options: Map<string, string>;
-  characterSet: string | null;
-  infiles: InfileSpec[];
-  method: LoadMethod;
-  tables: TableSpec[];
-  inlineData: string | null;
+  readonly options: Map<string, string>;
+  readonly infiles: InfileSpec[];
+  readonly tables: TableSpec[];
+  readonly inlineData: string | null;
 }
+
+export const WHITESPACE = 'WHITESPACE';
 
 export class ControlFileError extends Error {
-  constructor(readonly code: number, message: string, readonly detail?: string) {
-    super(message);
-  }
+  constructor(readonly lines: readonly string[]) { super(lines.join('\n')); }
 }
 
-interface Token { kind: 'word' | 'string' | 'symbol' | 'number'; text: string }
+interface Token {
+  readonly kind: 'word' | 'string' | 'symbol' | 'number';
+  readonly text: string;
+  readonly quote: string;
+  readonly line: number;
+  readonly column: number;
+}
+
+const TOKEN = /--[^\n]*|\s+|"(?:[^"]|"")*"|'(?:[^']|'')*'|\d+|[A-Za-z_$#][\w$#.]*|./gsy;
+const METHODS = ['INSERT', 'APPEND', 'REPLACE', 'TRUNCATE'] as const;
+const EXTERNAL_TYPES = ['DECIMAL', 'ZONED', 'FLOAT'];
+const BEGIN_DATA = /(^|\n)[ \t]*BEGINDATA[ \t]*(\r?\n|$)/i;
 
 function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
-  let i = 0;
-  while (i < source.length) {
-    const c = source[i];
-    if (/\s/.test(c)) { i += 1; continue; }
-    if (c === '-' && source[i + 1] === '-') {
-      while (i < source.length && source[i] !== '\n') i += 1;
-      continue;
+  let line = 1;
+  let lineStart = 0;
+  for (const match of source.matchAll(TOKEN)) {
+    const text = match[0];
+    const column = match.index - lineStart;
+    if (/^(?:["'])/.test(text) && text.length > 1) {
+      const quote = text[0];
+      tokens.push({ kind: 'string', text: text.slice(1, -1).split(quote + quote).join(quote), quote, line, column });
+    } else if (!/^(?:--|\s)/.test(text)) {
+      tokens.push({ kind: /^\d/.test(text) ? 'number' : /^[A-Za-z_$#]/.test(text) ? 'word' : 'symbol', text, quote: '', line, column });
     }
-    if (c === "'" || c === '"') {
-      let j = i + 1;
-      let text = '';
-      while (j < source.length) {
-        if (source[j] === c && source[j + 1] === c) { text += c; j += 2; continue; }
-        if (source[j] === c) break;
-        text += source[j];
-        j += 1;
-      }
-      tokens.push({ kind: 'string', text });
-      i = j + 1;
-      continue;
+    const breaks = text.split('\n').length - 1;
+    if (breaks > 0) {
+      line += breaks;
+      lineStart = match.index + text.lastIndexOf('\n') + 1;
     }
-    if (/[0-9]/.test(c)) {
-      let j = i;
-      while (j < source.length && /[0-9]/.test(source[j])) j += 1;
-      tokens.push({ kind: 'number', text: source.slice(i, j) });
-      i = j;
-      continue;
-    }
-    if (/[A-Za-z_*$#]/.test(c)) {
-      let j = i;
-      while (j < source.length && /[A-Za-z0-9_$#.*]/.test(source[j])) j += 1;
-      tokens.push({ kind: 'word', text: source.slice(i, j) });
-      i = j;
-      continue;
-    }
-    tokens.push({ kind: 'symbol', text: c });
-    i += 1;
   }
   return tokens;
 }
 
-const SPEC_TYPES = ['CHAR', 'INTEGER', 'DECIMAL', 'ZONED', 'FLOAT', 'DOUBLE', 'DATE', 'TIMESTAMP', 'VARCHAR', 'RAW', 'BYTEINT', 'SMALLINT'];
+class ControlFileParser {
+  private index = 0;
+  private readonly tokens: Token[];
+  private readonly lines: string[];
 
-class Cursor {
-  index = 0;
-  constructor(readonly tokens: Token[]) {}
-  peek(offset = 0): Token | undefined { return this.tokens[this.index + offset]; }
-  next(): Token | undefined { return this.tokens[this.index++]; }
-  atEnd(): boolean { return this.index >= this.tokens.length; }
-  isWord(text: string, offset = 0): boolean { return this.peek(offset)?.kind === 'word' && this.peek(offset)!.text.toUpperCase() === text; }
-  eatWord(text: string): boolean { if (this.isWord(text)) { this.index += 1; return true; } return false; }
-  eatSymbol(text: string): boolean { const t = this.peek(); if (t?.kind === 'symbol' && t.text === text) { this.index += 1; return true; } return false; }
-}
+  constructor(source: string, private readonly inlineData: string | null) {
+    this.tokens = tokenize(source);
+    this.lines = source.split(/\r?\n/);
+  }
 
-function syntaxError(token: Token | undefined): ControlFileError {
-  return new ControlFileError(350, 'SQL*Loader-350: Syntax error at line 1.', `Expecting valid keyword, found "${token?.text ?? 'end of file'}".`);
-}
+  parse(): ControlFile {
+    const options = this.options();
+    if (!this.eat('UNRECOVERABLE')) this.eat('RECOVERABLE');
+    if (!this.eat('LOAD')) this.expected('keyword LOAD');
+    this.eat('DATA');
+    if (this.eat('CHARACTERSET')) this.identifier();
+    const infiles: InfileSpec[] = [];
+    while (this.eat('INFILE') || this.eat('INDDN')) infiles.push(this.infile());
+    const method = this.method() ?? 'INSERT';
+    const tables: TableSpec[] = [];
+    while (this.eat('INTO')) tables.push(this.table(method));
+    if (tables.length === 0 || this.current !== undefined) this.expected('keyword INTO');
+    return { options, infiles, tables, inlineData: this.inlineData };
+  }
 
-function stringOrWord(c: Cursor): string {
-  const t = c.next();
-  if (!t || (t.kind !== 'string' && t.kind !== 'word')) throw syntaxError(t);
-  return t.text;
+  private get current(): Token | undefined { return this.tokens[this.index]; }
+
+  private expected(what: string): never {
+    const found = this.current;
+    if (found === undefined) {
+      const line = this.tokens[this.tokens.length - 1]?.line ?? 1;
+      throw new ControlFileError([oracleError(SQLLDR_ERRORS.SYNTAX, line), `Expecting ${what}, found end of file.`]);
+    }
+    const text = found.kind === 'string' ? `${found.quote}${found.text}${found.quote}` : found.text;
+    throw new ControlFileError([
+      oracleError(SQLLDR_ERRORS.SYNTAX, found.line), `Expecting ${what}, found "${text}".`, this.lines[found.line - 1], `${' '.repeat(found.column)}^`,
+    ]);
+  }
+
+  private is(word: string): boolean {
+    return this.current?.kind === 'word' && this.current.text.toUpperCase() === word;
+  }
+
+  private eat(word: string): boolean {
+    if (!this.is(word)) return false;
+    this.index += 1;
+    return true;
+  }
+
+  private symbol(text: string): boolean {
+    if (this.current?.kind !== 'symbol' || this.current.text !== text) return false;
+    this.index += 1;
+    return true;
+  }
+
+  private require(text: string): void {
+    if (!this.symbol(text)) this.expected(`"${text}"`);
+  }
+
+  private identifier(): Token {
+    const token = this.current;
+    if (token === undefined || (token.kind !== 'word' && token.kind !== 'string')) return this.expected('identifier');
+    this.index += 1;
+    return token;
+  }
+
+  private string(): string {
+    const token = this.current;
+    if (token?.kind !== 'string') return this.expected('quoted string');
+    this.index += 1;
+    return token.text;
+  }
+
+  private number(): number {
+    const token = this.current;
+    if (token?.kind !== 'number') return this.expected('positive integer');
+    this.index += 1;
+    return Number(token.text);
+  }
+
+  private options(): Map<string, string> {
+    const options = new Map<string, string>();
+    if (!this.eat('OPTIONS')) return options;
+    this.require('(');
+    do {
+      const key = this.identifier().text.toUpperCase();
+      this.require('=');
+      const values: string[] = [];
+      const grouped = this.symbol('(');
+      do values.push(this.optionValue()); while (grouped && this.symbol(','));
+      if (grouped) this.require(')');
+      options.set(key, values.join(','));
+    } while (this.symbol(','));
+    this.require(')');
+    return options;
+  }
+
+  private optionValue(): string {
+    const token = this.current;
+    if (token === undefined || token.kind === 'symbol') return this.expected('option value');
+    this.index += 1;
+    return token.text;
+  }
+
+  private fileName(): string {
+    if (this.symbol('*')) return '*';
+    const first = this.identifier();
+    if (first.kind === 'string') return first.text;
+    let name = first.text;
+    let end = first.column + first.text.length;
+    for (let next = this.current; next !== undefined && next.kind !== 'string' && next.line === first.line && next.column === end; next = this.current) {
+      name += next.text;
+      end += next.text.length;
+      this.index += 1;
+    }
+    return name;
+  }
+
+  private infile(): InfileSpec {
+    const infile: InfileSpec = { name: this.fileName(), badfile: null, discardfile: null, discardMax: null };
+    for (;;) {
+      if (this.eat('BADFILE') || this.eat('BADDN')) infile.badfile = this.fileName();
+      else if (this.eat('DISCARDFILE') || this.eat('DISCARDDN')) infile.discardfile = this.fileName();
+      else if (this.eat('DISCARDMAX') || this.eat('DISCARDS')) infile.discardMax = this.number();
+      else return infile;
+    }
+  }
+
+  private method(): LoadMethod | null {
+    return METHODS.find(method => this.eat(method)) ?? null;
+  }
+
+  private table(inherited: LoadMethod): TableSpec {
+    if (!this.eat('TABLE')) this.expected('keyword TABLE');
+    const parts = [this.namePart()];
+    if (this.symbol('.')) parts.push(this.namePart());
+    const names = parts.flatMap(part => part.names);
+    const table: TableSpec = {
+      schema: names.length > 1 ? names[0] : null, name: names[names.length - 1], label: parts.map(part => part.label).join('.'),
+      method: inherited, when: [], terminator: null, enclosure: null, trailingNullCols: false, fields: [],
+    };
+    for (;;) {
+      const method = this.method();
+      if (method !== null) { table.method = method; continue; }
+      if (this.eat('WHEN')) { do table.when.push(this.condition()); while (this.eat('AND')); continue; }
+      if (this.eat('TRAILING')) { this.eat('NULLCOLS'); table.trailingNullCols = true; continue; }
+      if (this.eat('FIELDS')) continue;
+      if (!this.delimiters(table)) break;
+    }
+    this.require('(');
+    do table.fields.push(this.field(table)); while (this.symbol(','));
+    if (!this.symbol(')')) this.expected('"," or ")"');
+    return table;
+  }
+
+  private namePart(): { names: string[]; label: string } {
+    const token = this.identifier();
+    if (token.kind === 'string') return { names: [token.text], label: `"${token.text}"` };
+    const upper = token.text.toUpperCase();
+    return { names: upper.split('.'), label: upper };
+  }
+
+  private delimiters(target: { terminator: string | null; enclosure: Enclosure | null }): boolean {
+    if (this.eat('TERMINATED')) {
+      this.eat('BY');
+      target.terminator = this.eat('WHITESPACE') ? WHITESPACE : this.delimiter();
+      return true;
+    }
+    const optional = this.eat('OPTIONALLY');
+    if (!this.eat('ENCLOSED')) return optional ? this.expected('keyword ENCLOSED') : false;
+    this.eat('BY');
+    const open = this.delimiter();
+    target.enclosure = { open, close: this.eat('AND') ? this.delimiter() : open, optional };
+    return true;
+  }
+
+  private delimiter(): string {
+    if (!this.eat('X')) return this.string();
+    return this.string().replace(/../g, pair => String.fromCharCode(parseInt(pair, 16)));
+  }
+
+  private condition(): FieldCondition {
+    const parenthesis = this.symbol('(');
+    let field: string | null = null;
+    let start = 0;
+    let end = 0;
+    if (this.current?.kind === 'number') {
+      start = this.number();
+      end = this.symbol(':') || this.symbol('-') ? this.number() : start;
+      if (parenthesis) this.require(')');
+    } else {
+      field = this.identifier().text.toUpperCase();
+    }
+    const negated = (this.symbol('<') && this.symbol('>')) || (this.symbol('!') && this.symbol('='));
+    if (!negated) this.require('=');
+    const blanks = this.eat('BLANKS');
+    const value = blanks ? '' : this.delimiter();
+    if (parenthesis && field !== null) this.require(')');
+    return { field, start, end: field === null && !blanks ? Math.max(end, start + value.length - 1) : end, negated, value, blanks };
+  }
+
+  private field(table: TableSpec): FieldSpec {
+    const name = this.identifier();
+    const field: FieldSpec = {
+      name: name.kind === 'string' ? name.text : name.text.toUpperCase(), source: 'DATA', filler: null, position: null, datatype: 'CHARACTER', length: null, mask: null,
+      terminator: null, enclosure: null, nullIf: null, defaultIf: null, constant: '', sequence: null, sqlString: null,
+    };
+    let delimited = false;
+    for (;;) {
+      if (this.eat('FILLER')) field.filler = 'FILLER';
+      else if (this.eat('BOUNDFILLER')) field.filler = 'BOUNDFILLER';
+      else if (this.eat('POSITION')) field.position = this.position();
+      else if (this.eat('CONSTANT')) { field.source = 'CONSTANT'; field.constant = this.constant(); }
+      else if (this.eat('RECNUM')) field.source = 'RECNUM';
+      else if (this.eat('SYSDATE')) field.source = 'SYSDATE';
+      else if (this.eat('SEQUENCE')) { field.source = 'SEQUENCE'; field.sequence = this.sequence(); }
+      else if (this.eat('EXPRESSION')) { field.source = 'EXPRESSION'; field.sqlString = this.sqlString(field.name); }
+      else if (this.eat('NULLIF')) field.nullIf = this.condition();
+      else if (this.eat('DEFAULTIF')) field.defaultIf = this.condition();
+      else if (this.current?.kind === 'string') field.sqlString = this.sqlString(field.name);
+      else if (this.delimiters(field)) delimited = true;
+      else if (!this.datatype(field)) break;
+    }
+    if (field.source === 'DATA' && field.datatype !== 'INTEGER' && !delimited) {
+      field.terminator = table.terminator;
+      field.enclosure = table.enclosure;
+    } else if (delimited) {
+      field.terminator ??= field.enclosure === null ? table.terminator : null;
+    }
+    return field;
+  }
+
+  private position(): FieldPosition {
+    this.require('(');
+    const start = this.symbol('*') ? '*' : this.number();
+    const end = this.symbol(':') || this.symbol('-') ? this.number() : null;
+    this.require(')');
+    return { start, end };
+  }
+
+  private constant(): string {
+    const token = this.current;
+    if (token === undefined || token.kind === 'symbol') return this.expected('constant');
+    this.index += 1;
+    return token.text;
+  }
+
+  private sequence(): { start: number | 'MAX' | 'COUNT'; increment: number } {
+    this.require('(');
+    const start = this.eat('MAX') ? 'MAX' : this.eat('COUNT') ? 'COUNT' : this.number();
+    const increment = this.symbol(',') ? this.number() : 1;
+    this.require(')');
+    return { start, increment };
+  }
+
+  private sqlString(column: string): string {
+    if (this.current?.quote !== '"') throw new ControlFileError([oracleError(SQLLDR_ERRORS.SQL_STRING_QUOTES, column)]);
+    return this.string();
+  }
+
+  private datatype(field: FieldSpec): boolean {
+    const external = EXTERNAL_TYPES.find(type => this.is(type) && this.tokens[this.index + 1]?.text.toUpperCase() === 'EXTERNAL');
+    if (external !== undefined) this.index += 2;
+    else if (this.eat('INTEGER')) field.datatype = this.eat('EXTERNAL') ? 'CHARACTER' : 'INTEGER';
+    else if (this.eat('DATE')) field.datatype = 'DATE';
+    else if (this.eat('TIMESTAMP')) field.datatype = 'DATETIME';
+    else if (!this.eat('CHAR')) return false;
+    if (this.symbol('(')) { field.length = this.number(); this.require(')'); }
+    if ((field.datatype === 'DATE' || field.datatype === 'DATETIME') && this.current?.kind === 'string') field.mask = this.string();
+    return true;
+  }
 }
 
 export function parseControlFile(source: string): ControlFile {
-  const dataMarker = /(^|\n)\s*BEGINDATA\s*(\r?\n|$)/i.exec(source);
-  const inlineData = dataMarker ? source.slice(dataMarker.index + dataMarker[0].length) : null;
-  const head = dataMarker ? source.slice(0, dataMarker.index) : source;
-  const c = new Cursor(tokenize(head));
-  const result: ControlFile = { options: new Map(), characterSet: null, infiles: [], method: 'INSERT', tables: [], inlineData };
-
-  if (c.eatWord('OPTIONS')) {
-    if (!c.eatSymbol('(')) throw syntaxError(c.peek());
-    while (!c.eatSymbol(')')) {
-      const key = stringOrWord(c).toUpperCase();
-      if (!c.eatSymbol('=')) throw syntaxError(c.peek());
-      result.options.set(key, stringOrWord(c));
-      c.eatSymbol(',');
-    }
-  }
-  if (c.eatWord('UNRECOVERABLE') || c.eatWord('RECOVERABLE')) { /* logging clause */ }
-  if (!c.eatWord('LOAD')) throw syntaxError(c.peek());
-  c.eatWord('DATA');
-  if (c.eatWord('CHARACTERSET')) result.characterSet = stringOrWord(c);
-
-  while (c.isWord('INFILE') || c.isWord('INDDN')) {
-    c.next();
-    const infile: InfileSpec = { name: stringOrWord(c), badfile: null, discardfile: null };
-    for (;;) {
-      if (c.eatWord('BADFILE') || c.eatWord('BADDN')) infile.badfile = stringOrWord(c);
-      else if (c.eatWord('DISCARDFILE') || c.eatWord('DISCARDDN')) infile.discardfile = stringOrWord(c);
-      else if (c.eatWord('DISCARDMAX')) c.next();
-      else break;
-    }
-    result.infiles.push(infile);
-  }
-  if (c.eatWord('BADFILE') && result.infiles[0]) result.infiles[0].badfile = stringOrWord(c);
-  if (c.eatWord('DISCARDFILE') && result.infiles[0]) result.infiles[0].discardfile = stringOrWord(c);
-
-  const method = parseMethod(c);
-  if (method) result.method = method;
-
-  while (c.isWord('INTO')) result.tables.push(parseTable(c));
-  if (!c.atEnd()) throw syntaxError(c.peek());
-  if (result.tables.length === 0) throw syntaxError(c.peek());
-  return result;
-}
-
-function parseMethod(c: Cursor): LoadMethod | null {
-  for (const word of ['INSERT', 'APPEND', 'REPLACE', 'TRUNCATE'] as const) if (c.eatWord(word)) return word;
-  return null;
-}
-
-function parseDelimiter(c: Cursor): string {
-  const t = c.next();
-  if (!t) throw syntaxError(t);
-  if (t.kind === 'string') return t.text;
-  if (t.kind === 'word' && t.text.toUpperCase() === 'WHITESPACE') return 'WHITESPACE';
-  if (t.kind === 'word' && /^X$/i.test(t.text) && c.peek()?.kind === 'string') {
-    return String.fromCharCode(parseInt(c.next()!.text, 16));
-  }
-  throw syntaxError(t);
-}
-
-function parseTable(c: Cursor): TableSpec {
-  c.next();
-  c.eatWord('TABLE');
-  const raw = stringOrWord(c);
-  const dot = raw.indexOf('.');
-  const table: TableSpec = {
-    schema: dot > 0 ? raw.slice(0, dot).toUpperCase() : null, name: (dot > 0 ? raw.slice(dot + 1) : raw).toUpperCase(),
-    method: null, when: [], fieldsTerminatedBy: null, fieldsEnclosedBy: null, fieldsOptionallyEnclosed: false,
-    trailingNullCols: false, fields: [],
-  };
-  table.method = parseMethod(c);
-  for (;;) {
-    if (c.eatWord('WHEN')) { table.when.push(...parseWhen(c)); continue; }
-    if (c.isWord('FIELDS') || c.isWord('TRAILING') || c.isWord('OPTIONALLY') || c.isWord('TERMINATED') || c.isWord('ENCLOSED')) {
-      parseFieldsClause(c, table);
-      continue;
-    }
-    if (c.isWord('INSERT') || c.isWord('APPEND') || c.isWord('REPLACE') || c.isWord('TRUNCATE')) { table.method = parseMethod(c); continue; }
-    break;
-  }
-  if (!c.eatSymbol('(')) throw syntaxError(c.peek());
-  while (!c.eatSymbol(')')) {
-    table.fields.push(parseField(c, table));
-    c.eatSymbol(',');
-    if (c.atEnd()) throw syntaxError(undefined);
-  }
-  return table;
-}
-
-function parseWhen(c: Cursor): WhenCondition[] {
-  const conditions: WhenCondition[] = [];
-  do {
-    const paren = c.eatSymbol('(');
-    const start = Number(c.next()?.text);
-    let end = start;
-    if (c.eatSymbol(':')) end = Number(c.next()?.text);
-    else if (c.eatSymbol('-')) end = Number(c.next()?.text);
-    if (!c.eatSymbol(')') && paren) throw syntaxError(c.peek());
-    let negated = false;
-    if (c.eatSymbol('=')) negated = false;
-    else if (c.eatSymbol('<') && c.eatSymbol('>')) negated = true;
-    else if (c.eatSymbol('!') && c.eatSymbol('=')) negated = true;
-    else throw syntaxError(c.peek());
-    conditions.push({ start, end, value: stringOrWord(c), negated });
-  } while (c.eatWord('AND'));
-  return conditions;
-}
-
-function parseFieldsClause(c: Cursor, table: TableSpec): void {
-  if (c.eatWord('TRAILING')) { c.eatWord('NULLCOLS'); table.trailingNullCols = true; return; }
-  c.eatWord('FIELDS');
-  for (;;) {
-    if (c.eatWord('TRAILING')) { c.eatWord('NULLCOLS'); table.trailingNullCols = true; continue; }
-    if (c.eatWord('TERMINATED')) { c.eatWord('BY'); table.fieldsTerminatedBy = parseDelimiter(c); continue; }
-    if (c.isWord('OPTIONALLY')) {
-      c.next();
-      c.eatWord('ENCLOSED');
-      c.eatWord('BY');
-      const open = parseDelimiter(c);
-      table.fieldsEnclosedBy = { open, close: c.eatWord('AND') ? parseDelimiter(c) : open };
-      table.fieldsOptionallyEnclosed = true;
-      continue;
-    }
-    if (c.eatWord('ENCLOSED')) {
-      c.eatWord('BY');
-      const open = parseDelimiter(c);
-      table.fieldsEnclosedBy = { open, close: c.eatWord('AND') ? parseDelimiter(c) : open };
-      continue;
-    }
-    break;
-  }
-}
-
-function parseField(c: Cursor, table: TableSpec): FieldSpec {
-  const name = stringOrWord(c).toUpperCase();
-  const field: FieldSpec = {
-    name, filler: false, start: null, end: null, dataType: 'CHAR', dateFormat: null, terminatedBy: null, enclosedBy: null,
-    optionallyEnclosed: false, nullIf: null, constant: null, sysdate: false, sqlExpression: null,
-  };
-  if (name === 'FILLER') { field.filler = true; field.name = stringOrWord(c).toUpperCase(); }
-  for (;;) {
-    const t = c.peek();
-    if (!t || (t.kind === 'symbol' && (t.text === ',' || t.text === ')'))) break;
-    if (c.eatWord('FILLER')) { field.filler = true; continue; }
-    if (c.eatWord('POSITION')) {
-      if (!c.eatSymbol('(')) throw syntaxError(c.peek());
-      const first = c.next()?.text ?? '';
-      if (first === '*') field.start = -1;
-      else field.start = Number(first);
-      if (c.eatSymbol(':') || c.eatSymbol('-')) field.end = Number(c.next()?.text);
-      else if (c.eatSymbol('+')) field.end = (field.start ?? 0) + Number(c.next()?.text) - 1;
-      else field.end = field.start;
-      if (!c.eatSymbol(')')) throw syntaxError(c.peek());
-      continue;
-    }
-    if (c.eatWord('CONSTANT')) { field.constant = stringOrWord(c); continue; }
-    if (c.eatWord('SYSDATE')) { field.sysdate = true; continue; }
-    if (c.eatWord('TERMINATED')) { c.eatWord('BY'); field.terminatedBy = parseDelimiter(c); continue; }
-    if (c.isWord('OPTIONALLY')) {
-      c.next(); c.eatWord('ENCLOSED'); c.eatWord('BY');
-      const open = parseDelimiter(c);
-      field.enclosedBy = { open, close: c.eatWord('AND') ? parseDelimiter(c) : open };
-      field.optionallyEnclosed = true;
-      continue;
-    }
-    if (c.eatWord('ENCLOSED')) {
-      c.eatWord('BY');
-      const open = parseDelimiter(c);
-      field.enclosedBy = { open, close: c.eatWord('AND') ? parseDelimiter(c) : open };
-      continue;
-    }
-    if (c.eatWord('NULLIF')) {
-      if (c.eatSymbol('(')) { c.next(); c.eatSymbol(')'); }
-      c.eatSymbol('=');
-      field.nullIf = { value: stringOrWord(c) };
-      continue;
-    }
-    if (c.eatWord('DEFAULTIF')) { c.eatSymbol('('); c.next(); c.eatSymbol(')'); c.eatSymbol('='); stringOrWord(c); continue; }
-    if (t.kind === 'string' && c.peek()?.kind === 'string') { field.sqlExpression = c.next()!.text; continue; }
-    if (t.kind === 'string') { field.sqlExpression = c.next()!.text; continue; }
-    if (t.kind === 'word' && SPEC_TYPES.includes(t.text.toUpperCase())) {
-      field.dataType = c.next()!.text.toUpperCase();
-      if (c.eatWord('EXTERNAL')) field.dataType += ' EXTERNAL';
-      if (c.eatSymbol('(')) { c.next(); c.eatSymbol(')'); }
-      if (field.dataType === 'DATE' && c.peek()?.kind === 'string') field.dateFormat = c.next()!.text;
-      continue;
-    }
-    throw syntaxError(t);
-  }
-  if (field.terminatedBy === null && field.start === null && table.fieldsTerminatedBy !== null) field.terminatedBy = table.fieldsTerminatedBy;
-  return field;
+  const marker = BEGIN_DATA.exec(source);
+  const head = marker === null ? source : source.slice(0, marker.index + marker[1].length);
+  return new ControlFileParser(head, marker === null ? null : source.slice(marker.index + marker[0].length)).parse();
 }

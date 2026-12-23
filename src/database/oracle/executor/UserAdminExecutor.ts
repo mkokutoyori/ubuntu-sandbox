@@ -70,7 +70,11 @@ export class UserAdminExecutor {
         throw new OracleError(10615, 'Invalid tablespace type for temporary tablespace');
       }
     }
-    for (const quota of quotas ?? []) requireExisting(quota.tablespace);
+    for (const quota of quotas ?? []) {
+      requireExisting(quota.tablespace);
+      const type = storage.getTablespace(quota.tablespace.toUpperCase())?.type;
+      if (type === 'TEMPORARY' || type === 'UNDO') throw oracleFailure(ORACLE_ERRORS.ORA_30041);
+    }
   }
 
   executeCreateUser(stmt: CreateUserStatement): ResultSet {

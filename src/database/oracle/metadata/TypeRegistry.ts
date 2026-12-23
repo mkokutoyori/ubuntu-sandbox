@@ -166,6 +166,10 @@ export class TypeRegistry {
     this.sources.set(`${owner.toUpperCase()}.${typeName.toUpperCase()}`, text);
   }
 
+  listSources(): { owner: string; name: string }[] {
+    return [...this.sources.keys()].map(key => ({ owner: key.slice(0, key.indexOf('.')), name: key.slice(key.indexOf('.') + 1) }));
+  }
+
   getSource(owner: string, typeName: string): string | undefined {
     return this.sources.get(`${owner.toUpperCase()}.${typeName.toUpperCase()}`);
   }

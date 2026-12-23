@@ -31,8 +31,8 @@ Ce sont des fichiers bien réels, sur le disque de `srv-ora` :
 
 ```console
 oracle@srv-ora:~$ ls -l /u01/app/oracle/archivelog
-total 544
--rw-r----- 1 oracle oinstall 555189 Dec 21 17:08 1_2_1252283503.dbf
+total 548
+-rw-r----- 1 oracle oinstall 558378 Dec 21 17:08 1_2_1252283503.dbf
 ```
 
 Un seul journal pour l'instant, celui du chapitre 4, et il ne pèse pas bien lourd.
@@ -98,7 +98,7 @@ List of Backup Sets
 
 BS Key  Size       Device Type Elapsed Time Completion Time
 ------- ---------- ----------- ------------ ---------------
-23      816.22K    DISK        00:00:01     21-DEC-26
+23      821.34K    DISK        00:00:01     21-DEC-26
         BP Key: 23   Status: AVAILABLE  Compressed: NO  Tag: TAG20261221T171059
         Piece Name: /sauvegardes/ORCL_20261221_0n5aicp3_1_1.bkp
 
@@ -468,10 +468,10 @@ Le répertoire des archives se remplit :
 
 ```console
 oracle@srv-ora:~$ ls -l /u01/app/oracle/archivelog
-total 828
--rw-r----- 1 oracle oinstall 280620 Dec 21 17:11 1_12_1252283503.dbf
--rw-r----- 1 oracle oinstall 280620 Dec 21 17:11 1_13_1252283503.dbf
--rw-r----- 1 oracle oinstall 280620 Dec 21 17:11 1_14_1252283503.dbf
+total 840
+-rw-r----- 1 oracle oinstall 282674 Dec 21 17:11 1_12_1252283503.dbf
+-rw-r----- 1 oracle oinstall 282674 Dec 21 17:11 1_13_1252283503.dbf
+-rw-r----- 1 oracle oinstall 282674 Dec 21 17:11 1_14_1252283503.dbf
 ```
 
 La commande qui fait tout le travail est celle de ce chapitre, sans la base :
@@ -520,9 +520,9 @@ Le disque de `srv-ora` est libéré. Côté `srv-sauv`, le morceau est arrivé :
 
 ```console
 root@srv-sauv:~# ls -lt /srv/sauvegardes | head -3
-total 7056784
+total 7056836
 -rw-r----- 1 oracle oinstall    9650176 Dec 21 17:11 c-1603570525-20261221-0a
--rw-r----- 1 oracle oinstall    1122480 Dec 21 17:11 ORCL_20261221_155aicqb_1_1.bkp
+-rw-r----- 1 oracle oinstall    1130696 Dec 21 17:11 ORCL_20261221_155aicqb_1_1.bkp
 ```
 
 ::: summary

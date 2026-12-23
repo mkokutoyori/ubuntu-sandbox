@@ -67,7 +67,7 @@ import type { ResultSet } from '../engine/executor/ResultSet';
 import { missingRelation, oracleFailure } from './OracleFailure';
 import { dependencyRows } from './views/dba_dependencies';
 import { isSessionModifiable } from './views/_params';
-import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, sessionTraceFileName } from './OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, sessionTraceFileName } from './OracleConfig';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { ParserError } from '../engine/parser/ParserError';
 import { emptyResult } from '../engine/executor/ResultSet';
@@ -81,6 +81,7 @@ import { DormantAccountAnalyzer } from './security/audit/DormantAccountAnalyzer'
 import { FraudScenarioSimulator } from './security/audit/FraudScenarioSimulator';
 import { MetadataExtractor } from './metadata/MetadataExtractor';
 import { builtinPackageRegistry } from './packages';
+import { runDataPumpJob } from './datapump/DataPumpJob';
 import { UtlFileEngine } from './UtlFileEngine';
 import type { UtlFileApi } from './plsql/PlsqlValue';
 import { OracleError } from '../engine/types/DatabaseError';
@@ -122,8 +123,12 @@ export interface CursorState {
   isOpen: boolean;
 }
 
-function administrativeAuditUser(auth: AdminConnectAuth | undefined): string {
-  return (auth?.transport ?? 'beq') === 'tcp' ? (auth?.username || 'SYS').toUpperCase() : '/';
+function authenticatedByOperatingSystem(auth: AdminConnectAuth | undefined, osCtx: OsSecurityContext): boolean {
+  return auth?.transport !== 'tcp' && (osCtx === DEFAULT_OS_CONTEXT || osCtx.isDbaGroup);
+}
+
+function administrativeAuditUser(auth: AdminConnectAuth | undefined, osCtx: OsSecurityContext): string {
+  return authenticatedByOperatingSystem(auth, osCtx) ? '/' : (auth?.username || 'SYS').toUpperCase();
 }
 
 export interface ConnectionInfo {
@@ -212,6 +217,14 @@ interface UserPackage {
 
 const MAX_TRIGGER_DEPTH = 50;
 
+const EDITION_CLAUSE_OF_CODE_UNIT = /^(\s*CREATE\s+(?:OR\s+REPLACE\s+)?)(?:NON)?EDITIONABLE\s+((?:PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE)\b)/i;
+const QUOTED_CODE_UNIT_NAME = /^(\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:PROCEDURE|FUNCTION|PACKAGE(?:\s+BODY)?)\s+)((?:[\w$#]+|"[A-Z][A-Z0-9_$#]*")(?:\s*\.\s*(?:[\w$#]+|"[A-Z][A-Z0-9_$#]*"))?)/i;
+
+function withPlainUnitHeader(sql: string): string {
+  return sql.replace(EDITION_CLAUSE_OF_CODE_UNIT, '$1$2').replace(QUOTED_CODE_UNIT_NAME, (_whole, create: string, name: string) => create + (/"[^"]*[a-z][^"]*"/.test(name) ? name : name.replace(/"/g, '')));
+}
+
+const INSTANCE_DOWN_LINES = [ORACLE_ERRORS.ORA_01034, ORACLE_ERRORS.ORA_27101, ...missingFileOsLines(4376), osAdditionalInformation(1135834575)];
 const LOGON_WITHOUT_SESSION = ['Process ID: 0', 'Session ID: 0 Serial number: 0'];
 
 const SESSION_ONLY_PARAMETERS: ReadonlySet<string> = new Set(['SERVEROUTPUT', 'CURRENT_SCHEMA', 'CONTAINER', 'TIME_ZONE', 'SQL_TRACE', 'EVENTS', 'ISOLATION_LEVEL', 'CONSTRAINTS', 'CONSTRAINT', 'EDITION', 'FLAGGER', 'TRACEFILE_IDENTIFIER', 'RECYCLEBIN', 'DDL_LOCK_TIMEOUT', 'COMMIT_WAIT', 'COMMIT_LOGGING', 'PLSQL_WARNINGS']);
@@ -345,6 +358,7 @@ export class OracleDatabase implements SqlCommandHost {
       globalContexts: this.instance.globalContexts,
       terminateServiceSessions: (service, termination, requesterSid) => this.terminateServiceSessions(service, termination, requesterSid),
       drainServiceSessions: (service, termination, seconds) => this.drainServiceSessions(service, termination, seconds),
+      runDataPumpJob: (user, request) => runDataPumpJob(this, user, request),
       evaluateTimestamp: expression => this.evaluateTimestamp(expression),
       evaluateCondition: (condition, user) => this.evaluateCondition(condition, user),
     };
@@ -412,6 +426,14 @@ export class OracleDatabase implements SqlCommandHost {
     const target = handlerModule.includes('.') || handlerSchema === '' ? handlerModule : `${handlerSchema}.${handlerModule}`;
     const result = this.executeSql(executor as OracleExecutor, `BEGIN ${target}('${objectSchema}', '${objectName}', '${policyName}'); END;`);
     if (!result.isQuery && result.message && /^\s*(ORA-|PLS-)\d/.test(result.message)) throw new Error(result.message);
+  }
+
+  instanceDownLines(): readonly string[] {
+    return INSTANCE_DOWN_LINES;
+  }
+
+  executorWithoutSession(user = 'SYS'): OracleExecutor {
+    return this.auditEvaluator(user);
   }
 
   private auditEvaluator(user: string): OracleExecutor {
@@ -675,6 +697,7 @@ export class OracleDatabase implements SqlCommandHost {
       // The instance checks datafile existence at OPEN time but does not
       // own the storage layer — give it the canonical V$DATAFILE list.
       this.instance.setDatafileLister(() => this.storage.listDatafiles());
+      this.instance.setDatafileSettler((scn) => this.storage.settleDatafilesAt(scn));
       this.storage.setAlertSink((message) => this.instance.logAlertEvent(message));
       this.storage.useScnClock(() => this.instance.getCurrentScn());
       this.instance.onAbort(() => this.rollBackOpenTransactions());
@@ -806,7 +829,7 @@ export class OracleDatabase implements SqlCommandHost {
   ): { sid: number; executor: OracleExecutor; previousLogon: string | null } {
     return this.atHostTime(() => {
       if (this.instance.state === 'SHUTDOWN') {
-        throw new Error(ORACLE_ERRORS.ORA_01034);
+        throw new Error([...INSTANCE_DOWN_LINES, ...LOGON_WITHOUT_SESSION].join('\n'));
       }
       if (!this.instance.isOpen) {
         throw new Error([ORACLE_ERRORS.ORA_01033, ...LOGON_WITHOUT_SESSION].join('\n'));
@@ -839,6 +862,7 @@ export class OracleDatabase implements SqlCommandHost {
         });
         throw new Error(message);
       };
+      if (upperUser === 'SYS') failLogon(28009, ORACLE_ERRORS.ORA_28009);
 
       // Dispatch on AUTHENTICATION_TYPE recorded at CREATE USER time.
       if (user?.authenticationType === 'EXTERNAL') {
@@ -977,45 +1001,31 @@ export class OracleDatabase implements SqlCommandHost {
     throw oracleFailure(ORACLE_ERRORS.ORA_01017);
   }
 
-  /**
-   * Reject a remote `AS SYSDBA`/`AS SYSOPER` attempt that failed
-   * password-file authentication (not in the password file, or wrong
-   * password). Real Oracle returns ORA-01017 and records the failed
-   * privileged logon (SESSIONID 0).
-   */
-  private rejectPasswordFileAuth(role: AdministrativeRole, osCtx: OsSecurityContext, user: string): never {
-    this.logon(user, 0, 1017, osCtx, role, true);
-    this.instance.withTransientServerProcess(false, process => this.appendSysAudit(process,
-      { auditUser: user, role: undefined, osCtx, transport: 'tcp' }, 'CONNECT', auditActionNumber('LOGON'), 1017));
+  private rejectPasswordFileAuth(role: AdministrativeRole, osCtx: OsSecurityContext, user: string, transport: ConnectTransport, refusal: string): never {
+    const returncode = oracleErrorCode(refusal);
+    this.logon(user, 0, returncode, osCtx, role, true);
+    this.instance.withTransientServerProcess(transport === 'beq', process => this.appendSysAudit(process,
+      { auditUser: user, role: undefined, osCtx, transport }, 'CONNECT', auditActionNumber('LOGON'), returncode));
     this.publishConnectionTrace({
-      username: user, sessionId: 0, serial: 0, osCtx, transport: 'tcp',
-      authMethod: role, role, outcome: 'FAILURE', returncode: 1017,
+      username: user, sessionId: 0, serial: 0, osCtx, transport,
+      authMethod: role, role, outcome: 'FAILURE', returncode,
     });
-    throw new Error(ORACLE_ERRORS.ORA_01017);
+    throw new Error(refusal);
   }
 
-  /**
-   * Authorize an administrative connection. Local bequeath connections
-   * (`sqlplus / as sysdba`) authenticate against the OS dba group; remote
-   * Oracle Net connections (`sqlplus sys/pw@host as sysdba`) authenticate
-   * against the external password file — OS group membership on the
-   * client is irrelevant there, exactly as on a real instance.
-   */
   private authorizeAdminConnect(
     role: AdministrativeRole,
     osCtx: OsSecurityContext,
     auth?: AdminConnectAuth,
   ): void {
-    if ((auth?.transport ?? 'beq') === 'tcp') {
-      const user = (auth?.username || 'SYS').toUpperCase();
-      const ok = this.catalog.isPasswordFileMember(user, role)
-        && this.catalog.authenticate(user, auth?.password ?? '');
-      if (!ok) this.rejectPasswordFileAuth(role, osCtx, user);
-      return;
-    }
-    if (osCtx !== DEFAULT_OS_CONTEXT && !osCtx.isDbaGroup) {
-      this.rejectOsAuthentication(role, osCtx);
-    }
+    if (authenticatedByOperatingSystem(auth, osCtx)) return;
+    const transport = auth?.transport ?? 'beq';
+    const password = auth?.password ?? '';
+    if (transport !== 'tcp' && password === '') this.rejectOsAuthentication(role, osCtx);
+    const user = (auth?.username || 'SYS').toUpperCase();
+    if (!this.catalog.authenticatesByPasswordFile(user, password, role)) this.rejectPasswordFileAuth(role, osCtx, user, transport, ORACLE_ERRORS.ORA_01017);
+    if (user !== 'SYS' && this.catalog.getUser(user)?.accountStatus.includes('LOCKED')) this.rejectPasswordFileAuth(role, osCtx, user, transport, ORACLE_ERRORS.ORA_28000);
+    this.catalog.recordPasswordFileLogin(user);
   }
 
   /**
@@ -1042,7 +1052,7 @@ export class OracleDatabase implements SqlCommandHost {
         authMethod: 'SYSDBA',
         osCtx,
         transport: auth?.transport ?? 'beq',
-        auditUser: administrativeAuditUser(auth),
+        auditUser: administrativeAuditUser(auth, osCtx),
       };
       this.connections.set(sid, connInfo);
 
@@ -1112,7 +1122,7 @@ export class OracleDatabase implements SqlCommandHost {
         authMethod: role,
         osCtx,
         transport: auth?.transport ?? 'beq',
-        auditUser: administrativeAuditUser(auth),
+        auditUser: administrativeAuditUser(auth, osCtx),
       };
       this.connections.set(sid, connInfo);
 
@@ -1308,11 +1318,11 @@ export class OracleDatabase implements SqlCommandHost {
    * Parse and execute a SQL statement string.
    * Handles both regular SQL and PL/SQL anonymous blocks.
    */
-  executeSql(executor: OracleExecutor, sql: string): ResultSet {
-    return settle(this.executeSqlSliced(executor, sql, Infinity));
+  executeSql(executor: OracleExecutor, sql: string, cursorText?: string): ResultSet {
+    return settle(this.executeSqlSliced(executor, sql, Infinity, cursorText));
   }
 
-  executeSqlSliced(executor: OracleExecutor, sql: string, sliceMs: number): ResultSet {
+  executeSqlSliced(executor: OracleExecutor, sql: string, sliceMs: number, cursorText?: string): ResultSet {
     const topLevel = executor.beginTopLevelCall();
     const sessionId = String(executor.boundSid);
     if (topLevel) this.securityEngine.sessions.beginCall(sessionId);
@@ -1340,7 +1350,7 @@ export class OracleDatabase implements SqlCommandHost {
         activeMs += performance.now() - startedAt;
         return slice;
       },
-      () => this.parseAndRun(executor, sql, sliceMs),
+      () => this.parseAndRun(executor, sql, sliceMs, cursorText),
       (result) => {
         const refused = topLevel && !result.isQuery && result.message ? this.fireServerError(executor, result.message) : null;
         endCall();
@@ -1349,12 +1359,13 @@ export class OracleDatabase implements SqlCommandHost {
     );
   }
 
-  private parseAndRun(executor: OracleExecutor, sql: string, sliceMs: number): ResultSet {
+  private parseAndRun(executor: OracleExecutor, received: string, sliceMs: number, cursorText?: string): ResultSet {
+    const sql = withPlainUnitHeader(received);
     const original = sql.trim();
-    const keepsTerminator = /^CREATE\s+(?:OR\s+REPLACE\s+)?(?:EDITIONABLE\s+|NONEDITIONABLE\s+)?TRIGGER\b[\s\S]*\bEND\s*(?:\w+\s*)?;$/i.test(original);
+    const keepsTerminator = /^CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\b[\s\S]*\bEND\s*(?:\w+\s*)?;$/i.test(original);
     const trimmed = keepsTerminator ? original : original.replace(/;\s*$/, '');
     if (!trimmed) return emptyResult();
-    const sent = keepsTerminator ? original : sql.replace(/;\s*$/, '');
+    const sent = cursorText ?? (keepsTerminator ? original : sql.replace(/;\s*$/, ''));
 
     this.idleMonitor.sweep();
     this.noticeSessionTermination(executor);
@@ -1452,10 +1463,16 @@ export class OracleDatabase implements SqlCommandHost {
     return result;
   }
 
+  private captureQuotas(): () => void {
+    const quotas = this.catalog.getSecurityEngine()?.quotas;
+    const records = quotas?.records() ?? [];
+    return () => quotas?.replaceAll(records);
+  }
+
   private captureDictionary(): () => void {
     const restorers = [
       this.storage.captureDictionary(), this.catalog.captureDictionary(), this.instance.systemTriggers.capture(),
-      captureFields(this, ['storedUnits', 'userPackages']),
+      captureFields(this, ['storedUnits', 'userPackages']), this.captureQuotas(),
     ];
     return () => { for (const restore of restorers) restore(); };
   }
@@ -2073,16 +2090,26 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   canAccessDirectory(user: string, dirName: string, access: 'READ' | 'WRITE'): boolean {
-    return this.securityEngine.privileges.hasObjectPrivilege(user, access, 'SYS', dirName.toUpperCase());
+    const { privileges } = this.securityEngine;
+    return privileges.hasSystemPrivilege(user, 'CREATE ANY DIRECTORY') || privileges.hasObjectPrivilege(user, access, 'SYS', dirName.toUpperCase());
+  }
+
+  seesDirectory(user: string, dirName: string): boolean {
+    return this.canAccessDirectory(user, dirName, 'READ') || this.canAccessDirectory(user, dirName, 'WRITE');
+  }
+
+  private requireVisibleDirectory(user: string, dirName: string): void {
+    if (this.catalog.getDirectory(dirName.toUpperCase()) && this.seesDirectory(user, dirName)) return;
+    throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_06564), oracleError(ORACLE_ERRORS.ORA_06564, dirName.toUpperCase()));
   }
 
   private makeAuthorizingUtlFile(executor: OracleExecutor): UtlFileApi {
     const engine = this.utlFile;
     const authorize = (dir: string, access: 'READ' | 'WRITE'): void => {
       const user = executor.getContext().currentUser;
-      if (!this.canAccessDirectory(user, dir, access)) {
-        throw new OracleError(29289, 'access denied');
-      }
+      if (this.canAccessDirectory(user, dir, access)) return;
+      const refusal = this.seesDirectory(user, dir) ? ORACLE_ERRORS.ORA_29289 : ORACLE_ERRORS.ORA_29280;
+      throw new OracleError(oracleErrorCode(refusal), refusal);
     };
     const writeMode = (mode: string): 'READ' | 'WRITE' => /^[WA]/i.test(mode.trim()) ? 'WRITE' : 'READ';
     return {
@@ -2516,6 +2543,7 @@ export class OracleDatabase implements SqlCommandHost {
     const defDir = sql.match(/DEFAULT\s+DIRECTORY\s+(\w+)/i);
     const accessParams = sql.match(/ACCESS\s+PARAMETERS\s*\(([\s\S]*?)\)\s*LOCATION/i);
     const locs = sql.match(/LOCATION\s*\(([^)]+)\)/i);
+    if (defDir) this.requireVisibleDirectory(ctx.currentUser, defDir[1]);
 
     // Create the backing storage table by reusing the standard CREATE TABLE
     // path on just the column list (the prefix before ORGANIZATION EXTERNAL).
@@ -2572,6 +2600,7 @@ export class OracleDatabase implements SqlCommandHost {
 
     const rows: import('../engine/storage/BaseStorage').CellValue[][] = [];
     for (const loc of locations) {
+      if (requestingUser) this.requireVisibleDirectory(requestingUser, loc.directoryName);
       if (requestingUser && !this.canAccessDirectory(requestingUser, loc.directoryName, 'READ')) {
         throw new OracleError(29913,
           'error in executing ODCIEXTTABLEOPEN callout\nORA-29289: directory access denied');

@@ -79,7 +79,11 @@ export const FORTI_EXECUTE_COMMANDS: readonly FortiExecuteCommand[] = Object.fre
     options: [
       { keyword: 'disconnect', description: 'Disconnect a unit from the cluster.', argument: '<serial> <interface> <address>' },
       { keyword: 'failover', description: 'Force a failover.',
-        options: [{ keyword: 'set', description: 'Give the primary role up.' }] },
+        options: [
+          { keyword: 'set', description: 'Set the given virtual cluster as secondary and trigger failover.', argument: '[cluster]' },
+          { keyword: 'unset', description: 'Let HA use the normal criteria to decide the primary.', argument: '[cluster]' },
+          { keyword: 'status', description: 'Display whether the virtual cluster has been set as secondary.', argument: '[cluster]' },
+        ] },
       { keyword: 'manage', description: 'Log into another cluster member.', argument: '<index> [admin]' },
       { keyword: 'set-priority', description: 'Set a member device priority.', argument: '<serial> <priority>' },
       { keyword: 'synchronize', description: 'Start or stop synchronisation.',
