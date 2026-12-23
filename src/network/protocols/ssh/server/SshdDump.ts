@@ -92,7 +92,7 @@ function listenLine(address: string, port: number): string {
 }
 
 export function dumpSshdConfig(
-  effectiveText: string, profile: SshdPlatformProfile, connection: SshdConnectionSpec = {},
+  effectiveText: string, profile: SshdPlatformProfile, connection: SshdConnectionSpec = {}, groupsOfConnection: readonly string[] = [],
 ): string {
   const cfg = SshdServerConfig.parse(effectiveText);
   const scopes: Array<{ matchIndex: number; lines: string[] }> = [{ matchIndex: -1, lines: [] }];
@@ -107,7 +107,6 @@ export function dumpSshdConfig(
     }
     scopes[scopes.length - 1].lines.push(line);
   }
-  const groupsOfConnection: readonly string[] = [];
   const values = new Map<string, string[]>();
   const apply = (lines: readonly string[]): void => {
     const touched = new Set<string>();
@@ -134,7 +133,7 @@ export function dumpSshdConfig(
     if (block === undefined) continue;
     const ctx = {
       user: connection.user ?? '', groups: groupsOfConnection, host: connection.host, address: connection.addr,
-      localPort: connection.lport,
+      localAddress: connection.laddr, localPort: connection.lport,
     };
     if (connection.user === undefined && block.criteria.some((c) => c.keyword === 'User' || c.keyword === 'Group')) continue;
     if (cfg.matchApplies(block.criteria, ctx)) apply(scope.lines);

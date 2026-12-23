@@ -52,7 +52,7 @@ import { parseRekeyLimit } from '../transport/RekeyLimit';
 import { sshdAlgorithmPreferences } from './SshdAlgorithmDirectives';
 import { configuredHostKeyPaths, hostKeyFromFile, provisionHostKeyFiles, type HostKeyFileAccess } from './SshdHostKeyFiles';
 import {
-  findAdmittedKey, permitOpenAllows, sshWildcardMatches,
+  computeFingerprint, findAdmittedKey, permitOpenAllows, sshWildcardMatches,
   type AuthorizedKey, type AuthorizedKeyOptions, type KeySource,
 } from '../SshPureUtils';
 import { parseDialAddress, socketStream } from '@/network/tcp/dial';
@@ -65,6 +65,7 @@ import { IPAddress, IPv6Address } from '@/network/core/types';
 import { SshdAccessPolicy } from './SshdAccessPolicy';
 import { isInternalSftp, sftpProgramOf, type SftpLaunch, type SftpServicePlan } from './SftpServicePlan';
 import { parseSftpServerArguments, SFTP_SERVER_USAGE, splitCommandWords } from '../sftp/server/SftpServerOptions';
+import { keysFromCommand } from './AuthorizedKeysCommand';
 import { SshInteractiveShell } from './SshInteractiveShell';
 import { SubShellStack, type SubShellStackStep } from '@/shell/SubShellStack';
 import { NestedSshLogin, type NestedSshLaunch } from '@/shell/NestedSshLogin';
@@ -76,6 +77,7 @@ import { installDefaultEditors } from '@/network/devices/linux/editors/registerE
 import { SSHD_LISTEN_BACKLOG } from '@/network/devices/linux/ports/ListenBacklogs';
 import { formatLoginDate } from '../loginBanner';
 import { withTrailingNewline } from '@/bash/runtime/OutputLog';
+import { splitShellWords } from '@/bash/runtime/ShellWords';
 import { installDefaultShells } from '@/shell/registerDefaults';
 
 interface AccountTokens { readonly name: string; readonly uid: number; readonly home: string }
@@ -286,17 +288,13 @@ export class LinuxSshServerContext implements ISshServerContext {
   private accessPolicy(): SshdAccessPolicy {
     this.cachedPolicy ??= SshdAccessPolicy.over(
       this.effectiveSshdServerConfig(), (user) => this.userManager.getUserGroups(user).map((g) => g.name),
+      (from) => (this.device instanceof LinuxMachine ? this.device.sshServerEndpoint(from) : null),
     );
     return this.cachedPolicy;
   }
 
   async openDirectTcpip(request: DirectTcpipRequest): Promise<DirectTcpipOutcome> {
-    const groups = this.userManager.getUserGroups(request.user.username).map((g) => g.name);
-    const policy = this.effectiveSshdServerConfig();
-    const permitted = policy.permitsLocalForward(
-      { user: request.user.username, groups, address: request.clientIp },
-      request.host, request.port,
-    );
+    const permitted = this.accessPolicy().permitsLocalForward(request.user.username, request.clientIp, request.host, request.port);
     const keyOptions = request.keyOptions;
     const keyRefuses = keyOptions?.noPortForwarding === true
       || (keyOptions?.permitOpen !== undefined
@@ -330,8 +328,7 @@ export class LinuxSshServerContext implements ISshServerContext {
   }
 
   openRemoteForward(request: RemoteForwardRequest): RemoteForwardOutcome {
-    const groups = this.userManager.getUserGroups(request.user.username).map((g) => g.name);
-    const subject = { user: request.user.username, groups, address: request.clientIp };
+    const subject = this.accessPolicy().connection(request.user.username, request.clientIp);
     const policy = this.effectiveSshdServerConfig();
     if (!policy.permitsRemoteForward(subject) || request.keyOptions?.noPortForwarding === true) {
       return { kind: 'prohibited' };
@@ -369,7 +366,34 @@ export class LinuxSshServerContext implements ISshServerContext {
       const admitted = findAdmittedKey(file.text, publicKey, source);
       if (admitted !== null) return admitted;
     }
-    return null;
+    const offered = plain === null ? null : this.keysOfCommand(user, userEntry, plain.algorithm, publicKey, source);
+    return offered === null ? null : findAdmittedKey(offered, publicKey, source);
+  }
+
+  private keysOfCommand(
+    user: string, account: { readonly uid: number; readonly home: string }, type: string, material: string, source: KeySource,
+  ): string | null {
+    const executor = this.executor;
+    if (executor === null) return null;
+    const { authorizedKeysCommand: command, authorizedKeysCommandUser: runAs } = this.accessPolicy().view(user, source.ip);
+    return keysFromCommand({
+      command, runAs, account: { name: user, uid: account.uid, home: account.home },
+      key: { type, material, fingerprint: computeFingerprint(material) },
+    }, {
+      words: (line) => {
+        const split = splitShellWords(line);
+        return split.unterminatedQuote ? null : split.words;
+      },
+      accountExists: (name) => this.userManager.getUser(name) !== undefined,
+      programExists: (path) => this.vfs.resolveInode(path) !== null,
+      unsafePath: (path) => this.unsafeKeyPath(path, { uid: 0, home: '/' }),
+      run: (words, name) => {
+        const ran = executor.runAsUserSync(name, () => executor.runNonInteractive(
+          () => executor.executeChild(words.map((word) => `'${word.replace(/'/g, `'\\''`)}'`).join(' '))));
+        return { output: ran.stdout ?? ran.output, status: ran.status };
+      },
+      log: (level, text) => { if (source.ip !== '') this.events.emit({ kind: 'auth_log', level, text }); },
+    });
   }
 
   private trustedKeyFiles(
@@ -406,7 +430,7 @@ export class LinuxSshServerContext implements ISshServerContext {
   private certificates(): SshdCertificateService {
     this.certificateService ??= new SshdCertificateService({
       config: () => this.effectiveSshdServerConfig(),
-      groupsOf: (user) => this.userManager.getUserGroups(user).map((group) => group.name),
+      viewOf: (user, address) => this.accessPolicy().view(user, address),
       readFile: (path) => this.vfs.readFile(path),
       emit: (event) => this.events.emit(event),
       nowMs: () => this.nowMs(),

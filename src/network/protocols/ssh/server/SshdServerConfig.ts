@@ -50,6 +50,8 @@ export interface SshdMatchOverrides {
   authorizedKeysFile?: readonly string[];
   authorizedPrincipalsFile?: string | null;
   trustedUserCaKeys?: string | null;
+  authorizedKeysCommand?: string | null;
+  authorizedKeysCommandUser?: string | null;
   revokedKeys?: string | null;
   caSignatureAlgorithms?: readonly string[];
 }
@@ -89,6 +91,8 @@ export interface SshdEffectiveView {
   readonly authorizedKeysFile: readonly string[];
   readonly authorizedPrincipalsFile: string | null;
   readonly trustedUserCaKeys: string | null;
+  readonly authorizedKeysCommand: string | null;
+  readonly authorizedKeysCommandUser: string | null;
   readonly revokedKeys: string | null;
   readonly caSignatureAlgorithms: readonly string[];
   readonly chrootDirectory: string | null;
@@ -159,6 +163,8 @@ export interface SshdServerConfigSnapshot {
   readonly authorizedKeysFile: readonly string[];
   readonly authorizedPrincipalsFile: string | null;
   readonly trustedUserCaKeys: string | null;
+  readonly authorizedKeysCommand: string | null;
+  readonly authorizedKeysCommandUser: string | null;
   readonly hostCertificates: readonly string[];
   readonly revokedKeys: string | null;
   readonly caSignatureAlgorithms: readonly string[];
@@ -221,6 +227,15 @@ export function handlerConfigOf(cfg: SshdServerConfig): SshServerConfig {
   };
 }
 
+export interface SshdMatchContext {
+  readonly user: string;
+  readonly groups?: readonly string[];
+  readonly host?: string;
+  readonly address?: string;
+  readonly localAddress?: string;
+  readonly localPort?: number;
+}
+
 export class SshdServerConfig implements SshdServerConfigSnapshot {
   readonly ports: readonly number[];
   readonly listenAddresses: readonly string[];
@@ -277,6 +292,8 @@ export class SshdServerConfig implements SshdServerConfigSnapshot {
   readonly authorizedKeysFile: readonly string[];
   readonly authorizedPrincipalsFile: string | null;
   readonly trustedUserCaKeys: string | null;
+  readonly authorizedKeysCommand: string | null;
+  readonly authorizedKeysCommandUser: string | null;
   readonly hostCertificates: readonly string[];
   readonly revokedKeys: string | null;
   readonly caSignatureAlgorithms: readonly string[];
@@ -338,6 +355,8 @@ export class SshdServerConfig implements SshdServerConfigSnapshot {
     this.authorizedKeysFile = s.authorizedKeysFile;
     this.authorizedPrincipalsFile = s.authorizedPrincipalsFile;
     this.trustedUserCaKeys = s.trustedUserCaKeys;
+    this.authorizedKeysCommand = s.authorizedKeysCommand;
+    this.authorizedKeysCommandUser = s.authorizedKeysCommandUser;
     this.hostCertificates = s.hostCertificates;
     this.revokedKeys = s.revokedKeys;
     this.caSignatureAlgorithms = s.caSignatureAlgorithms;
@@ -401,6 +420,8 @@ export class SshdServerConfig implements SshdServerConfigSnapshot {
       authorizedKeysFile: Object.freeze(['.ssh/authorized_keys', '.ssh/authorized_keys2']),
       authorizedPrincipalsFile: null,
       trustedUserCaKeys: null,
+      authorizedKeysCommand: null,
+      authorizedKeysCommandUser: null,
       hostCertificates: Object.freeze([]),
       revokedKeys: null,
       caSignatureAlgorithms: Object.freeze([...DEFAULT_CA_SIGNATURE_ALGORITHMS]),
@@ -472,19 +493,19 @@ export class SshdServerConfig implements SshdServerConfigSnapshot {
     return this.mutate({ matchBlocks: Object.freeze([...this.matchBlocks, block]) });
   }
 
-  isUserAllowed(user: string, groups: readonly string[], ctx?: { address?: string; host?: string }): boolean {
+  isUserAllowed(user: string, groups: readonly string[], ctx?: Omit<SshdMatchContext, 'user' | 'groups'>): boolean {
     return this.userRefusal(user, groups, ctx) === null;
   }
 
   userRefusal(
-    user: string, groups: readonly string[], ctx?: { address?: string; host?: string },
+    user: string, groups: readonly string[], ctx?: Omit<SshdMatchContext, 'user' | 'groups'>,
   ): 'DenyUsers' | 'DenyGroups' | 'AllowUsers' | 'AllowGroups' | null {
     let denyUsers = this.denyUsers;
     let denyGroups = this.denyGroups;
     let allowUsers = this.allowUsers;
     let allowGroups = this.allowGroups;
     for (const block of this.matchBlocks) {
-      if (!this.matchApplies(block.criteria, { user, groups, host: ctx?.host, address: ctx?.address })) continue;
+      if (!this.matchApplies(block.criteria, { ...ctx, user, groups })) continue;
       if (block.overrides.denyUsers)   denyUsers   = block.overrides.denyUsers;
       if (block.overrides.denyGroups)  denyGroups  = block.overrides.denyGroups;
       if (block.overrides.allowUsers)  allowUsers  = block.overrides.allowUsers;
@@ -498,7 +519,7 @@ export class SshdServerConfig implements SshdServerConfigSnapshot {
     return null;
   }
 
-  effectiveFor(ctx: { user: string; groups?: readonly string[]; host?: string; address?: string; localPort?: number }): SshdEffectiveView {
+  effectiveFor(ctx: SshdMatchContext): SshdEffectiveView {
     const view: SshdEffectiveView = {
       permitRootLogin: this.permitRootLogin,
       passwordAuthentication: this.passwordAuthentication,
@@ -523,6 +544,8 @@ export class SshdServerConfig implements SshdServerConfigSnapshot {
       authorizedKeysFile: this.authorizedKeysFile,
       authorizedPrincipalsFile: this.authorizedPrincipalsFile,
       trustedUserCaKeys: this.trustedUserCaKeys,
+      authorizedKeysCommand: this.authorizedKeysCommand,
+      authorizedKeysCommandUser: this.authorizedKeysCommandUser,
       revokedKeys: this.revokedKeys,
       caSignatureAlgorithms: this.caSignatureAlgorithms,
       chrootDirectory: this.chrootDirectory,
@@ -536,20 +559,20 @@ export class SshdServerConfig implements SshdServerConfigSnapshot {
   }
 
   permitsLocalForward(
-    ctx: { user: string; groups?: readonly string[]; host?: string; address?: string },
+    ctx: SshdMatchContext,
     destHost: string, destPort: number,
   ): boolean {
     const allowed = this.effectiveFor(ctx).allowTcpForwarding;
     return allowed !== 'no' && allowed !== 'remote' && this.permitOpenAllows(destHost, destPort);
   }
 
-  permitsRemoteForward(ctx: { user: string; groups?: readonly string[]; host?: string; address?: string }): boolean {
+  permitsRemoteForward(ctx: SshdMatchContext): boolean {
     const allowed = this.effectiveFor(ctx).allowTcpForwarding;
     return allowed !== 'no' && allowed !== 'local';
   }
 
   remoteForwardBindAddress(
-    ctx: { user: string; groups?: readonly string[]; host?: string; address?: string }, requested: string,
+    ctx: SshdMatchContext, requested: string,
   ): string {
     const mode = this.effectiveFor(ctx).gatewayPorts;
     const wildcard = requested === '' || requested === '*' || requested === '0.0.0.0';
@@ -558,14 +581,14 @@ export class SshdServerConfig implements SshdServerConfigSnapshot {
     return requested === 'localhost' ? '127.0.0.1' : requested;
   }
 
-  matchApplies(criteria: readonly SshdMatchCriterion[], ctx: { user: string; groups?: readonly string[]; host?: string; address?: string; localPort?: number }): boolean {
+  matchApplies(criteria: readonly SshdMatchCriterion[], ctx: SshdMatchContext): boolean {
     for (const c of criteria) {
       switch (c.keyword) {
         case 'User':       if (!matchesPatternList(c.value, ctx.user, false)) return false; break;
         case 'Group':      if (!groupListMatches(c.value, ctx.groups ?? [])) return false; break;
         case 'Host':       if (!ctx.host || !matchesPatternList(c.value, ctx.host)) return false; break;
-        case 'Address':
-        case 'LocalAddress': if (!ctx.address || !addressListMatches(c.value, ctx.address)) return false; break;
+        case 'Address':    if (!ctx.address || !addressListMatches(c.value, ctx.address)) return false; break;
+        case 'LocalAddress': if (!ctx.localAddress || !addressListMatches(c.value, ctx.localAddress)) return false; break;
         case 'LocalPort':  if (ctx.localPort === undefined || String(ctx.localPort) !== c.value) return false; break;
       }
     }
@@ -728,6 +751,8 @@ function applyTopLevelDirective(cfg: SshdServerConfig, key: string, value: strin
     case 'authorizedprincipalsfile': return cfg.mutate({ authorizedPrincipalsFile: value === 'none' ? null : value });
     case 'hostcertificate': return cfg.mutate({ hostCertificates: Object.freeze([...cfg.hostCertificates, value]) });
     case 'trustedusercakeys': return cfg.mutate({ trustedUserCaKeys: value === 'none' ? null : value });
+    case 'authorizedkeyscommand': return cfg.mutate({ authorizedKeysCommand: value.toLowerCase() === 'none' ? null : value });
+    case 'authorizedkeyscommanduser': return cfg.mutate({ authorizedKeysCommandUser: value === '' ? null : value.split(/\s+/)[0] });
     case 'revokedkeys': return cfg.mutate({ revokedKeys: value === 'none' ? null : value });
     case 'casignaturealgorithms': return cfg.mutate({ caSignatureAlgorithms: parseCaSignatureAlgorithms(value) });
     default: return cfg;
@@ -768,6 +793,8 @@ function applyMatchDirective(o: SshdMatchOverrides, key: string, value: string):
     case 'authorizedkeysfile': o.authorizedKeysFile = Object.freeze(value.split(/\s+/).filter(Boolean)); break;
     case 'authorizedprincipalsfile': o.authorizedPrincipalsFile = value === 'none' ? null : value; break;
     case 'trustedusercakeys': o.trustedUserCaKeys = value === 'none' ? null : value; break;
+    case 'authorizedkeyscommand': o.authorizedKeysCommand = value.toLowerCase() === 'none' ? null : value; break;
+    case 'authorizedkeyscommanduser': o.authorizedKeysCommandUser = value === '' ? null : value.split(/\s+/)[0]; break;
     case 'revokedkeys': o.revokedKeys = value === 'none' ? null : value; break;
     case 'casignaturealgorithms': o.caSignatureAlgorithms = parseCaSignatureAlgorithms(value); break;
   }

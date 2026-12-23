@@ -2129,6 +2129,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   private readonly sshPeerPorts = new Map<string, number>();
+  private readonly sshPeerEndpoints = new Map<string, { readonly address: string; readonly port: number }>();
 
   private sshdProcessId(): number | null {
     return this.procMgr.getProcessesByName('sshd')[0]?.pid ?? null;
@@ -2152,6 +2153,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
           identity,
           onAccept: (socket) => {
             this.sshPeerPorts.set(socket.remoteIp, socket.remotePort);
+            this.sshPeerEndpoints.set(socket.remoteIp, { address: socket.localIp, port: socket.localPort });
             this.getSshServerHandler().register(socket as unknown as TcpStream, socket.remoteIp);
           },
         }, wildcardAddressOf(family));
@@ -2194,6 +2196,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       bindForwardedAgent: (user: string, agent: AgentPort) => this.bindForwardedAgent(user, agent),
       shellBanner: () => this.getSshMotd(),
       clientPort: (fromIp: string) => this.sshPeerPorts.get(fromIp),
+      serverEndpoint: (fromIp: string) => this.sshPeerEndpoints.get(fromIp) ?? null,
       sshdProcessId: () => this.sshdProcessId(),
       defaultShell: () => this.sshDefaultShell(),
       sidOf: (principal) => this.principalSid(principal),
@@ -3931,6 +3934,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       version: OPENSSH_WINDOWS_8_6.clientVersion,
       source: { readFile: read },
       resolvePath: (path) => this.fs.normalizePath(windowsPathOf(path), this.getCwd()),
+      groupsOf: (user) => this.userMgr.getGroupsForUser(user).map((group) => group.name),
       isPrivileged: () => this.userMgr.isCurrentUserAdmin(),
       canReadHostKey: (path) => this.fs.exists(windowsPathOf(path)),
       portTaken: (address, port) => this.getTcpStack().listListeners().some((listener) => (

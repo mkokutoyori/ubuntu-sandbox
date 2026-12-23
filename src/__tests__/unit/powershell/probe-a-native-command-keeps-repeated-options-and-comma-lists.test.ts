@@ -3,7 +3,7 @@
  * option being kept in a table of parameters, and `a,b` reached the program as two words.
  * Authority: PowerShell v7.4.0, engine/NativeCommandParameterBinder.cs (AppendOneNativeArgument: the text of a comma list is cut at
  * its spaces and passed as written, an array held by a variable gives one argument per element).
- * Before the change 2 of the 4 cases fail. Passing either way: the array of a variable and the single option (witnesses).
+ * Before the change 3 of the 5 cases fail. Passing either way: the array of a variable and the single option (witnesses).
  */
 import { describe, it, expect } from 'vitest';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -33,5 +33,10 @@ describe('the arguments of a native command', () => {
 
   it('a single option is unchanged', async () => {
     expect(await typed('cmd /c echo -o A=1 fin')).toBe('-o A=1 fin');
+  });
+
+  it('a literal list is cut at its spaces, quotes included, so a list of names with spaces is quoted as a whole', async () => {
+    expect(await typed('auditpol /get /category:"Logon/Logoff","Object Access"')).toBe('The category was not found.');
+    expect(await typed("auditpol /get '/category:Logon/Logoff,Object Access'")).toMatch(/^Object Access$/m);
   });
 });

@@ -37,6 +37,8 @@ const MATCH_CRITERIA: ReadonlySet<string> = new Set([
   'user', 'group', 'host', 'localaddress', 'localport', 'rdomain', 'address', 'all',
 ]);
 
+const KEY_COMMANDS: ReadonlySet<string> = new Set(['authorizedkeyscommand', 'authorizedprincipalscommand']);
+
 const INCLUDE_DEPTH_LIMIT = 16;
 
 export function diagnoseSshdConfig(
@@ -45,6 +47,7 @@ export function diagnoseSshdConfig(
   const lines: string[] = [];
   let fatal: string | null = null;
   let insideMatch = false;
+  const settled = new Map<string, string>();
 
   const visit = (file: string, depth: number): void => {
     if (depth > INCLUDE_DEPTH_LIMIT || fatal !== null) return;
@@ -84,18 +87,23 @@ export function diagnoseSshdConfig(
         fatal = `${where}: Directive '${split[1]}' is not allowed within a Match block`;
         continue;
       }
-      const failure = diagnoseArgument(keyword, argument);
+      const failure = diagnoseArgument(split[1], argument);
+      if (!insideMatch && !settled.has(keyword)) settled.set(keyword, argument);
       if (failure !== null) fatal = `${where}: ${failure}`;
     }
     if (fatal === null && badInFile > 0) fatal = `${file}: terminating, ${badInFile} bad configuration options`;
   };
 
   visit(path, 0);
+  if (fatal === null && (settled.get('authorizedkeyscommand') ?? 'none').toLowerCase() !== 'none' && !settled.has('authorizedkeyscommanduser')) {
+    fatal = 'AuthorizedKeysCommand set without AuthorizedKeysCommandUser';
+  }
   if (fatal !== null) return { lines: [...lines, fatal], fatal: true };
   return { lines, fatal: false };
 }
 
-function diagnoseArgument(keyword: string, argument: string): string | null {
+function diagnoseArgument(typed: string, argument: string): string | null {
+  const keyword = typed.toLowerCase();
   if (FLAG_KEYWORDS.has(keyword)) {
     if (argument === '') return 'missing yes/no argument.';
     const first = argument.split(/\s+/)[0].toLowerCase();
@@ -106,6 +114,9 @@ function diagnoseArgument(keyword: string, argument: string): string | null {
     if (argument === '') return 'missing port number.';
     const value = argument.split(/\s+/)[0];
     return /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 65535 ? null : 'Badly formatted port number.';
+  }
+  if (KEY_COMMANDS.has(keyword)) {
+    return argument.startsWith('/') || argument.toLowerCase() === 'none' ? null : `${typed} must be an absolute path`;
   }
   if (keyword === 'authenticationmethods') return authenticationMethodsProblem('AuthenticationMethods', argument);
   const allowed = ENUM_VALUES[keyword];

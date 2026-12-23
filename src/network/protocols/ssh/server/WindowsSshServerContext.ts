@@ -87,6 +87,7 @@ export interface WindowsShellExecutor {
   bindForwardedAgent?(user: string, agent: AgentPort): { readonly path: string; release(): void };
   /** Le port source TCP de la connexion acceptée depuis cette adresse. */
   clientPort?(fromIp: string): number | undefined;
+  serverEndpoint?(fromIp: string): { readonly address: string; readonly port: number } | null;
   sshdProcessId?(): number | null;
   defaultShell?(): WindowsDefaultShell;
   sidOf?(principal: string): string;
@@ -162,6 +163,7 @@ export class WindowsSshServerContext implements ISshServerContext {
     }, SSHD_CONFIG_PATH);
     this.policy = SshdAccessPolicy.forText(
       this.rawConfig, (user) => this.userManager.getGroupsForUser(user).map((group) => group.name), true,
+      (from) => this.shellExecutor?.serverEndpoint?.(from) ?? null,
     );
     this.sshdConfig = this.policy.config;
     this.config = Object.freeze({
@@ -342,7 +344,7 @@ export class WindowsSshServerContext implements ISshServerContext {
   private certificates(): SshdCertificateService {
     this.certificateService ??= new SshdCertificateService({
       config: () => this.policy.config,
-      groupsOf: (user) => this.userManager.getGroupsForUser(user).map((group) => group.name),
+      viewOf: (user, address) => this.policy.view(user, address),
       readFile: (path) => {
         const result = this.wfs.readFile(windowsPathOf(path));
         return result.ok ? result.content ?? '' : null;
