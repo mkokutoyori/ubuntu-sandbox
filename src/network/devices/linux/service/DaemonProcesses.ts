@@ -31,6 +31,12 @@ export function nginxProcesses(user: string, workers: number): DaemonProcesses {
   };
 }
 
+const CHRONYD_STARTER = '/usr/lib/systemd/scripts/chronyd-starter.sh';
+
+export function chronydProcesses(execStart: string): DaemonProcesses {
+  return { command: execStart.replace(CHRONYD_STARTER, '/usr/sbin/chronyd'), comm: 'chronyd', workers: [] };
+}
+
 export function sshdProcesses(execStart: string, startups: { readonly start: number; readonly full: number }): DaemonProcesses {
   return { command: execStart, comm: 'sshd', title: `sshd: ${execStart} [listener] 0 of ${startups.start}-${startups.full} startups`, workers: [] };
 }

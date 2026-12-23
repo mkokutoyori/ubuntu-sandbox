@@ -343,7 +343,7 @@ import { runPstree } from './PstreeCommand';
 import { whenReady, type Eventual } from '@/events/Eventual';
 import { inspectedProcess } from './service/InspectedProcesses';
 import { initScriptPath, serviceInvocation, type ServiceWrapperHost } from './service/ServiceWrapper';
-import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, runSystemctlJobs, serviceStatusAll, parseSignalArg, resolveUnitAlias, unitAliasesOf, type SysCtlResult } from './LinuxProcessCommands';
+import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, runSystemctlJobs, serviceStatusAll, parseSignalArg, type SysCtlResult } from './LinuxProcessCommands';
 import { getoptDiagnostic, shortOptions, type LongOption } from './commands/Getopt';
 import {
   parseSudoCommandLine, sudoHelp, sudoLoggedArguments, sudoRunCommand, sudoRunInvocation, sudoShellCommand, sudoUsage,
@@ -5288,7 +5288,6 @@ export class LinuxCommandExecutor {
       kernelError: (message) => this.logMgr.logKernel('kernel', message, 'err'),
       processes: () => this.processMgr.list().map((process) => inspectedProcess(process, this.cgroupPathFor(process.pid))),
       accountId: (kind, name) => (kind === 'user' ? this.userMgr.getUser(name)?.uid : this.userMgr.getGroup(name)?.gid) ?? this.dynamicUsers.byName(name)?.[kind === 'user' ? 'uid' : 'gid'] ?? null,
-      aliasesOf: unitAliasesOf,
     });
   }
 
@@ -7416,7 +7415,7 @@ export class LinuxCommandExecutor {
     const bare = (name: string): string => name.replace(/\.service$/, '');
     const writable = (path: string): string | null => this.openRefusal(path);
     return {
-      resolveUnit: (name) => fullUnitName(resolveUnitAlias(bare(name))),
+      resolveUnit: (name) => fullUnitName(this.serviceMgr.canonicalName(name)),
       unitFiles: (name) => this.serviceMgr.unitFiles(bare(name)),
       exists: (path) => this.vfs.exists(path),
       read: (path) => this.vfs.readFile(path),

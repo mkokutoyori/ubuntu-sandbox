@@ -33,7 +33,6 @@ export interface InspectedMachine {
   bootUsec(): number;
   readonly quietBoot: boolean;
   accountId(kind: 'user' | 'group', name: string): number | null;
-  aliasesOf(name: string): readonly string[];
 }
 
 export interface InspectedUnits {
@@ -43,6 +42,7 @@ export interface InspectedUnits {
   timerView(name: string): TimerView | null;
   hasBadSetting(unit: LinuxService): boolean;
   fragmentsOnDisk(unit: LinuxService): readonly UnitFileFragment[];
+  aliasesOf(name: string): readonly string[];
   linkedUnits(unit: LinuxService): { readonly wants: readonly string[]; readonly requires: readonly string[] };
   triggeredUnit(unit: LinuxService): string | null;
   expandIn(unit: string, text: string): string | null;
@@ -106,7 +106,7 @@ export class UnitInspector {
     return {
       id, unit, settings, slice, usage, timestampStyle,
       type: unitSuffix(id),
-      names: [id, ...(unit === null ? [] : this.machine.aliasesOf(unit.name))],
+      names: [id, ...(unit === null ? [] : this.units.aliasesOf(unit.name))],
       loadState: this.loadStateOf(unit),
       resources: resourceControlOf(settings, this.machine.limits),
       limits: this.machine.limits,

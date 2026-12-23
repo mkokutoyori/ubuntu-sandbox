@@ -195,8 +195,8 @@ describe('systemctl list-sockets', () => {
     await run('systemctl start door.socket');
     const listed = await plain('systemctl list-sockets --show-types');
     expect(listed).toMatch(/^LISTEN +TYPE +UNIT +ACTIVATES *$/m);
-    expect(listed).toMatch(/^\[::\]:7777 +Stream +door\.socket door\.service/m);
-    expect(listed).toMatch(/^127\.0\.0\.1:7778 +Datagram +door\.socket door\.service/m);
+    expect(listed).toMatch(/^\[::\]:7777 +Stream +door\.socket +door\.service/m);
+    expect(listed).toMatch(/^127\.0\.0\.1:7778 +Datagram +door\.socket +door\.service/m);
   });
 });
 

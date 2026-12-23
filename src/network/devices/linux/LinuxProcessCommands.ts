@@ -464,34 +464,6 @@ function describeUnitFileChange(change: UnitFileChange): string {
   return change.type === 'symlink' ? `Created symlink ${change.path} → ${change.source}.` : `Removed ${change.path}.`;
 }
 
-/**
- * Package-name → daemon-unit-name aliases for units whose systemd file is
- * shipped under a different name than the apt package (matching real
- * Debian/Ubuntu: `apt install bind9` ships `named.service`, and
- * `bind9.service` is a compatibility alias for it).
- */
-const UNIT_ALIASES: Record<string, string> = {
-  bind9: 'named',
-  // Debian nomme l'unite de chrony `chrony.service`, RHEL la nomme
-  // `chronyd.service`, et le tutoriel NTP montre les DEUX (`systemctl
-  // enable --now chronyd`). Un lecteur qui suit la colonne RHEL doit
-  // trouver son service, pas un `Unit could not be found` qui ne lui
-  // apprendrait rien sur NTP.
-  chronyd: 'chrony',
-  sshd: 'ssh',
-  strongswan: 'strongswan-starter',
-};
-
-export function resolveUnitAlias(name: string): string {
-  return UNIT_ALIASES[name] ?? name;
-}
-
-export function unitAliasesOf(name: string): string[] {
-  return Object.keys(UNIT_ALIASES).filter((alias) => UNIT_ALIASES[alias] === name).map(fullUnitName);
-}
-
-const unitNamed = (operand: string): string => resolveUnitAlias(operand.replace(/\.service$/, ''));
-
 const ENABLED_STATES: ReadonlySet<string> = new Set(['enabled', 'static', 'alias', 'indirect']);
 const QUIET_FLAGS: ReadonlySet<string> = new Set(['-q', '--quiet']);
 
@@ -502,7 +474,7 @@ interface UnitQuery {
 }
 
 function queryEveryUnit(units: readonly string[], query: UnitQuery, quiet: boolean): SysCtlResult {
-  const states = units.map((u) => query.state(unitNamed(u)));
+  const states = units.map((u) => query.state(u.replace(/\.service$/, '')));
   return {
     output: quiet ? '' : states.join('\n'),
     exitCode: states.some(query.matches) ? 0 : query.failureCode,
@@ -645,7 +617,7 @@ function installerVerb(
 
 export async function runSystemctlJobs(args: readonly string[], sm: LinuxServiceManager, color = false): Promise<SysCtlResult> {
   const [sub, ...operands] = args.filter((word) => !word.startsWith('-'));
-  const units = operands.map(unitNamed);
+  const units = operands.map((operand) => operand.replace(/\.service$/, ''));
   const filed = sub === 'enable' || sub === 'disable' ? cmdSystemctl(args.filter((word) => word !== '--now'), sm, color) : { output: '', exitCode: 0 };
   if (filed.exitCode !== 0) return filed;
   units.forEach((each) => sm.collectIfUnreferenced(each));
@@ -669,8 +641,8 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
   // mot qui n'est pas une option.
   const operands = args.slice(1).filter((a) => !a.startsWith('-'));
   const withNow = args.slice(1).some((a) => a === '--now');
-  const units = operands.map(unitNamed);
-  const unit = units[0] ?? '';
+  const unit = (operands[0] || '').replace(/\.service$/, '');
+  const units = operands.map((operand) => operand.replace(/\.service$/, ''));
 
   if (!sub) sub = 'list-units';
   if (COLLECTING_VERBS.has(sub)) units.forEach((each) => sm.collectIfUnreferenced(each));
@@ -726,7 +698,7 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
         const word = rest[index];
         const value = word === '-s' || word === '--signal' ? rest[++index] : word.startsWith('--signal=') ? word.slice('--signal='.length) : null;
         if (value === null) {
-          if (!word.startsWith('-') && target === '') target = resolveUnitAlias(word.replace(/\.service$/, ''));
+          if (!word.startsWith('-') && target === '') target = word.replace(/\.service$/, '');
           continue;
         }
         const parsed = parseSignalArg(value ?? '');
@@ -904,10 +876,10 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
       return { output: '', exitCode: 0 };
 
     case 'show':
-      return runSystemctlShow(args.slice(1), sm.inspector(), unitNamed, sm.zone() ?? 'UTC');
+      return runSystemctlShow(args.slice(1), sm.inspector(), (name) => sm.canonicalName(name), sm.zone() ?? 'UTC');
 
     case 'set-property':
-      return runSystemctlSetProperty(args.slice(1), sm, sm.inspector(), unitNamed);
+      return runSystemctlSetProperty(args.slice(1), sm, sm.inspector(), (name) => sm.canonicalName(name));
 
     case 'list-timers':
     case 'list-sockets': {
