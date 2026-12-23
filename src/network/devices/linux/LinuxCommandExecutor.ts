@@ -312,12 +312,11 @@ import { getDefaultScheduler, type IScheduler, type TimerHandle } from '@/events
 import { LinuxJobTable } from './jobs/LinuxJobTable';
 import { cmdJobs, cmdFg, cmdBg, cmdDisown, formatJob } from './jobs/JobCommands';
 import {
-  execChannelOptionsFor, joinRemoteCommand, NO_TERMINAL_ON_STDIN, readsNothing, runsPipedScripts, terminalRefusedByStdin, type RelayedCommand, type SshClientOutcome, verboseTranscript as sshVerboseTranscript, splitSshFlags, sshClientRefusal, sshWireFailureResult, sshWireSuccessResult,
+  execChannelOptionsFor, joinRemoteCommand, NO_TERMINAL_ON_STDIN, readsNothing, runsPipedScripts, terminalRefusedByStdin, type RelayedCommand, type SshClientOutcome, splitSshFlags, sshClientRefusal, sshWireFailureResult, sshWireSuccessResult,
   wireExecTarget, type SshClientOpts, type SshClientResult, type WireExecTarget, type SshPasswordDriver,
 } from './network/LinuxSshClient';
 import { resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
-import { SshFingerprint } from '@/network/protocols/ssh/SshFingerprint';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
 import { BSD_TELNET, telnetWireFailure } from '@/terminal/subshells/telnetDialect';
 import { NetkitTelnetClient } from '@/network/protocols/telnet/client/NetkitTelnetClient';
@@ -360,7 +359,7 @@ import { SftpLocalPort } from '../../protocols/ssh/sftp/client/SftpLocalPort';
 import { runSftpCommand, SftpClientSession, type SftpCommandHost, type SftpConnection } from '../../protocols/ssh/sftp/client/SftpClientCommand';
 import type { SftpPacketChannel } from '../../protocols/ssh/sftp/client/SftpWireClient';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
-import { describeHostCertificate } from '@/network/protocols/ssh/certificate/SshCertificate';
+import { verboseConnectionOf, verboseTranscript } from '@/network/protocols/ssh/client/ConnectionTranscript';
 import { attachSftpServer } from '../../protocols/ssh/sftp/server/LocalSftpServer';
 import { SftpWireSession } from '../../protocols/ssh/sftp/SftpWireSession';
 import { LinuxSftpFSAdapter } from '../../protocols/ssh/sftp/LinuxSftpFSAdapter';
@@ -2852,12 +2851,9 @@ export class LinuxCommandExecutor {
     const lines = [...chain.notices, ...wire.notices];
     if (request.verbose) {
       lines.unshift(...executing);
-      lines.push(...sshVerboseTranscript({
-        host: target.host, address: resolution.address, port: target.port,
-        method: session.authenticatedMethod ?? undefined, serverHostKey: serverHostKeyOf(session, this.certificateZoneOffset),
-        negotiated: session.negotiated, peerIdentification: session.serverIdentification,
-        authTrace: session.authTrace, command: request.remoteCommand, settled: null, shell: null, notices: [],
-      }).replace(/\n$/, '').split('\n'));
+      lines.push(...verboseTranscript(verboseConnectionOf(
+        session, { host: target.host, address: resolution.address, port: target.port }, this.certificateZoneOffset,
+      )).replace(/\n$/, '').split('\n'));
     }
     return { kind: 'connected', session, release: () => { session.disconnect(); chain.release(); }, lines };
   }
@@ -3107,11 +3103,9 @@ export class LinuxCommandExecutor {
     args: string[], target: WireExecTarget, address: string, session: SshSession | undefined,
   ): string[] {
     if (session === undefined || !splitSshFlags(args).some((flag) => /^-v+$/.test(flag))) return [];
-    return sshVerboseTranscript({
-      host: target.host, address, port: target.port, method: undefined, serverHostKey: serverHostKeyOf(session, this.certificateZoneOffset),
-      negotiated: session.negotiated, peerIdentification: session.serverIdentification,
-      authTrace: session.authTrace, command: '', settled: null, shell: null, notices: [],
-    }, false).replace(/\n$/, '').split('\n');
+    return verboseTranscript(
+      verboseConnectionOf(session, { host: target.host, address, port: target.port }, this.certificateZoneOffset), false,
+    ).replace(/\n$/, '').split('\n');
   }
 
   private async relayStdioForward(
@@ -3218,14 +3212,7 @@ export class LinuxCommandExecutor {
           resolveHost: (name) => this.resolveHostIpv4(name),
         },
       }, flags, {
-        host: target.host,
-        address: resolution.address,
-        port: target.port,
-        method: session.authenticatedMethod ?? undefined,
-        serverHostKey: serverHostKeyOf(session, this.certificateZoneOffset),
-        negotiated: session.negotiated,
-        peerIdentification: session.serverIdentification,
-        authTrace: session.authTrace,
+        ...verboseConnectionOf(session, { host: target.host, address: resolution.address, port: target.port }, this.certificateZoneOffset),
         command,
         settled: scripted ? relayedShell : settled,
         onTerminal: requested.pty !== undefined,
@@ -11883,18 +11870,6 @@ function parseRunPartsUmask(raw: string): number | null {
   const n = parseInt(v, 8);
   if (Number.isNaN(n) || n > 0o777) return null;
   return n;
-}
-
-function serverHostKeyOf(
-  session: SshSession, zoneOffset: (atMs: number) => number,
-): { algorithm: string; fingerprint: string; certificate?: string } | null {
-  const blob = session.serverHostKeyBlob;
-  if (blob === null || blob.length < 4) return null;
-  const length = (blob[0] << 24) | (blob[1] << 16) | (blob[2] << 8) | blob[3];
-  const algorithm = String.fromCharCode(...blob.slice(4, 4 + length));
-  const certificate = session.serverHostCertificate;
-  const key = { algorithm, fingerprint: SshFingerprint.fromPublicKey(bytesToBase64(blob)).toString() };
-  return certificate === null ? key : { ...key, certificate: describeHostCertificate(certificate, zoneOffset) };
 }
 
 function agentDirectorySuffix(): string {

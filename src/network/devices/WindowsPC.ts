@@ -40,6 +40,7 @@ import { SshUserContext } from '@/network/protocols/ssh/SshUserContext';
 import { accessDenied, guardedFileSystem, principalOf, type FsPrincipal, type FsRight } from './windows/WindowsFsAccess';
 import { posixClientFlags, seedWindowsOpenSshFiles } from './windows/WindowsOpenSshFiles';
 import { keygenAgentOf } from '@/network/protocols/ssh/keygen/KeygenAgentPort';
+import { verboseConnectionOf, verboseTranscript, windowsClient } from '@/network/protocols/ssh/client/ConnectionTranscript';
 import { missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, windowsClientLayout, type ClientInvocation } from '@/network/protocols/ssh/client/SshClientInvocation';
 import { sshClientAlgorithms, sshClientAuthentication } from '@/network/protocols/ssh/SshConnectOptions';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
@@ -4110,8 +4111,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (outcome.kind === 'rejected' || outcome.kind === 'unreachable') return { kind: 'refused', output: `${dialogue}${outcome.message}` };
     if (outcome.kind !== 'connected') return { kind: 'refused', output: '', cancelled: true };
     hopSessions.push(outcome.session);
+    const transcript = !invocation.flags.some((flag) => /^-v+$/.test(flag)) ? '' : verboseTranscript(
+      verboseConnectionOf(outcome.session, { host: typedHost, address: dialHost, port }, (atMs) => ZonedDate.in(atMs, this.identity.timezone).offsetMinutes()), true,
+      windowsClient([
+        { path: invocation.layout.userConfig, shown: `C:\\Users\\${localUser}/.ssh/config` },
+        { path: invocation.layout.systemConfig, shown: 'C:\\ProgramData\\ssh/ssh_config' },
+      ].filter(({ path }) => invocation.fs.readFile(path) !== null).map(({ shown }) => shown)),
+    );
     return {
-      kind: 'connected', session: outcome.session, release, dialogue, typedHost, address: dialHost, user, port,
+      kind: 'connected', session: outcome.session, release, dialogue: `${transcript}${dialogue}`, typedHost, address: dialHost, user, port,
       scripted, skippedLines: hopCount, forwardAgent: settings.forwardAgent,
     };
   }

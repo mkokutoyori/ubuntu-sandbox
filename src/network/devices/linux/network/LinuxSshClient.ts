@@ -56,8 +56,7 @@ import { isSshExecTarget, type SshExecTarget } from '../../../protocols/ssh/serv
 import type { ISshLocalFs } from '../../../protocols/ssh/ISshLocalFs';
 import { linuxClientLayout, missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, type ClientInvocation } from '../../../protocols/ssh/client/SshClientInvocation';
 import type { SshAlgorithmPreferences } from '../../../protocols/ssh/transport/SshTransport';
-import type { NegotiatedAlgorithms } from '../../../protocols/ssh/transport/SshKexInit';
-import { OPENSSH_UBUNTU_CLIENT_VERSION, SSH_SERVER_IDENTIFICATION } from '../../../protocols/ssh/serverIdentification';
+import { verboseTranscript, type VerboseConnection } from '../../../protocols/ssh/client/ConnectionTranscript';
 import { SshKnownHostsFile } from '../../../protocols/ssh/SshKnownHostsFile';
 import type { CrossVendorSshHost } from '../../../protocols/ssh/server/CrossVendorSshHost';
 import { SshConnectionRequest } from '../../../protocols/ssh/server/SshConnectionRequest';
@@ -547,55 +546,13 @@ export interface SshPasswordDriver {
   promptedAgain(notices: readonly string[]): { output: string; exitCode: number };
 }
 
-export interface WireSshSuccess {
-  readonly host: string;
-  readonly address: string;
-  readonly port: number;
-  readonly method: string | undefined;
-  readonly serverHostKey: { readonly algorithm: string; readonly fingerprint: string; readonly certificate?: string } | null;
-  readonly negotiated?: NegotiatedAlgorithms | null;
-  readonly peerIdentification?: string | null;
+export interface WireSshSuccess extends VerboseConnection {
   readonly user?: string;
   readonly command: string;
   readonly settled: RelayedCommand | null;
   readonly onTerminal?: boolean;
   readonly shell: { readonly output: string; readonly exitCode: number } | null;
   readonly notices: readonly string[];
-  readonly authTrace?: readonly string[];
-}
-
-export function verboseTranscript(success: WireSshSuccess, authenticated = true): string {
-  const lines = [
-    OPENSSH_UBUNTU_CLIENT_VERSION,
-    'debug1: Reading configuration data /etc/ssh/ssh_config',
-    'debug1: /etc/ssh/ssh_config line 19: include /etc/ssh/ssh_config.d/*.conf matched no files',
-    'debug1: /etc/ssh/ssh_config line 21: Applying options for *',
-    `debug1: Connecting to ${success.host} [${success.address}] port ${success.port}.`,
-    'debug1: Connection established.',
-    `debug1: Local version string ${SSH_SERVER_IDENTIFICATION}`,
-  ];
-  const remote = success.peerIdentification ?? null;
-  if (remote !== null) {
-    const match = /^SSH-([^-]+)-(.*)$/.exec(remote);
-    if (match !== null) lines.push(`debug1: Remote protocol version ${match[1]}, remote software version ${match[2]}`);
-  }
-  const negotiated = success.negotiated ?? null;
-  if (negotiated !== null) {
-    lines.push(`debug1: kex: algorithm: ${negotiated.kex}`);
-    lines.push(`debug1: kex: host key algorithm: ${negotiated.hostKey}`);
-    lines.push(`debug1: kex: server->client cipher: ${negotiated.encryptionServerToClient} MAC: ${negotiated.macServerToClient ?? '<implicit>'} compression: ${negotiated.compressionServerToClient}`);
-    lines.push(`debug1: kex: client->server cipher: ${negotiated.encryptionClientToServer} MAC: ${negotiated.macClientToServer ?? '<implicit>'} compression: ${negotiated.compressionClientToServer}`);
-  }
-  if (success.serverHostKey !== null) {
-    lines.push(success.serverHostKey.certificate === undefined
-      ? `debug1: Server host key: ${success.serverHostKey.algorithm} ${success.serverHostKey.fingerprint}`
-      : `debug1: Server host certificate: ${success.serverHostKey.certificate}`);
-  }
-  lines.push(...(success.authTrace ?? []));
-  if (!authenticated) return `${lines.join('\n')}\n`;
-  lines.push(`debug1: Authentication succeeded (${success.method ?? 'password'}).`);
-  lines.push(`Authenticated to ${success.host} ([${success.address}]:${success.port}) using "${success.method ?? 'password'}".`);
-  return `${lines.join('\n')}\n`;
 }
 
 export function sshWireSuccessResult(opts: SshClientOpts, flags: string[], success: WireSshSuccess): SshClientResult {
