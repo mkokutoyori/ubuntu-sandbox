@@ -93,6 +93,11 @@
  * OSPF. No divergence is left: 33 answers that show the evaluation licence of the image (3 policies, 1 profile, DES only) or its state are excluded.
  * The web and DNS filtering corpus (`fortios-webcat-corpus.txt`, 165 lines) types the category filters, the URL and domain filter lists and the FortiGuard
  * ports: 15 answers differed at the first replay, all closed (`get` and `show` inside a nested table, the empty entry and the unnamed list, `warning-duration-type`).
+ *
+ * Triage of 2026-12-23: 268 answers were still listed as known divergences over the 33 corpora. 143 were closed in the simulator, 109 describe the
+ * state of the reference box and not the syntax (evaluation licence, single port, counters, clock, entries left by an earlier session, the next line
+ * of the corpus eaten by a confirmation question) and are excluded: `output: null`, the reason in `excluded`, the real answer kept in `captured`.
+ * 16 stay listed with the reason that blocks them, repeated in TODO.md. A secret is compared as `ENC <secret>` and a password date as `<time>`.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'fs';
@@ -310,7 +315,10 @@ const SETS: FixtureSet[] = [
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
-const normalise = (text: string): string => text.trim().split('\n').map((line) => line.trimEnd()).join('\n').replace(UUID, '<uuid>');
+const SECRET = /\bENC [A-Za-z0-9+/=-]+/g;
+const PASSWORD_TIME = /set passwd-time \d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g;
+const normalise = (text: string): string => text.trim().split('\n').map((line) => line.trimEnd()).join('\n').replace(UUID, '<uuid>')
+  .replace(SECRET, 'ENC <secret>').replace(PASSWORD_TIME, 'set passwd-time <time>');
 
 beforeEach(() => { setHintsEnabled(false); });
 
@@ -355,13 +363,13 @@ describe.each(SETS)('the simulator answers like a real FortiOS 7.6.2 to malforme
 
   it('witness: the first twenty answers with a captured output are asserted equal outright', async () => {
     const answers = await replay(corpus);
-    const firstTwenty = capture.filter((answer) => answer.output !== null && answer.index < 30).slice(0, 20);
+    const firstTwenty = capture.filter((answer) => answer.output !== null && answer.index < 60).slice(0, 20);
     expect(firstTwenty.length).toBe(20);
     for (const answer of firstTwenty) {
       if (known[String(answer.index)] !== undefined) continue;
       expect(answers.get(answer.index)!.output, answer.command).toBe(normalise(answer.output ?? ''));
     }
-const refused = firstTwenty.filter((answer) => /Command fail|Unknown action/.test(answer.output ?? '')).length;
+    const refused = firstTwenty.filter((answer) => /Command fail|Unknown action/.test(answer.output ?? '')).length;
     expect(accepted === true ? refused === 0 : refused > 2).toBe(true);
   }, 120_000);
 });

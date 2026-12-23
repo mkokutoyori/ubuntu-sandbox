@@ -89,7 +89,7 @@ root@pc-admin:~# curl -s -m 5 http://198.51.100.10/
 
 ```console
 root@pc-admin:~# sudo grep -a "type=\"traffic\"" /var/log/syslog | tail -n 1
-Dec 23 11:54:28 192.168.10.1 date=2026-12-23 time=12:54:28 eventtime=1798026868428576800 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=1 srcip=192.168.10.10 srcport=47364 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 policyname="LAN-vers-Internet" service="HTTP" trandisp="snat" transip=203.0.113.2 transport=47364 action="close" duration=1 sentbyte=396 rcvdbyte=562 sentpkt=6 rcvdpkt=5
+Dec 22 07:58:04 192.168.10.1 date=2026-12-22 time=08:58:04 eventtime=1797926284146579500 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=1 srcip=192.168.10.10 srcport=43324 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 policyid=1 policyname="LAN-vers-Internet" service="HTTP" trandisp="snat" transip=203.0.113.2 transport=43324 action="close" duration=1 sentbyte=396 rcvdbyte=562 sentpkt=6 rcvdpkt=5
 ```
 
 La ligne est arrivée sur le poste : l'adresse du FortiGate (`192.168.10.1`) la précède, suivie du journal complet. Même si le pare-feu était détruit demain, cette trace subsisterait.
@@ -128,7 +128,7 @@ FGT-01 # execute log display
 3 logs found.
 3 logs returned.
 [... 4 lignes omises ...]
-3: date=2026-12-23 time=12:54:45 eventtime=1798026885428611800 logid="0000000015" type="traffic" subtype="forward" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.20.10 srcport=38270 srcintf="port2" dstip=192.168.10.10 dstport=80 dstintf="port1" proto=6 action="deny" policyid=0 service="HTTP" sentbyte=0 rcvdbyte=0
+3: date=2026-12-22 time=08:58:21 eventtime=1797926301146614500 logid="0000000015" type="traffic" subtype="forward" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" srcip=192.168.20.10 srcport=44294 srcintf="port2" dstip=192.168.10.10 dstport=80 dstintf="port1" proto=6 action="deny" policyid=0 service="HTTP" sentbyte=0 rcvdbyte=0
 ```
 
 Cette fois, tout y est : `srcip` (le serveur web), `dstip` (le poste d'administration), `action="deny"` et `policyid=0`.
@@ -148,9 +148,9 @@ FGT-01 (global) # end
 FGT-01 # execute log filter reset
 FGT-01 # execute log filter category 1
 FGT-01 # execute log display
-[... 76 lignes omises ...]
-73: date=2026-12-23 time=12:54:42 eventtime=1798026882428588000 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=69 cfgpath="log.setting" cfgattr="fwpolicy-implicit-log" msg="Edit log.setting"
-74: date=2026-12-23 time=12:54:45 eventtime=1798026885428618500 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=70 cfgpath="system.global" cfgattr="admintimeout" msg="Edit system.global"
+[... 85 lignes omises ...]
+82: date=2026-12-22 time=08:58:18 eventtime=1797926298146590500 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=78 cfgpath="log.setting" cfgattr="fwpolicy-implicit-log" msg="Edit log.setting"
+83: date=2026-12-22 time=08:58:21 eventtime=1797926301146621000 logid="0100044547" type="event" subtype="system" level="information" vd="root" devname="FGT-01" devid="FGVMEV0084683554" logdesc="Object attribute configured" user="admin" ui="jsconsole" action="Edit" cfgtid=79 cfgpath="system.global" cfgattr="admintimeout" msg="Edit system.global"
 ```
 
 Chaque modification produit une ligne qui dit : **quand** (`date`, `time`), **qui** (`user="admin"`), **par quel moyen** (`ui="jsconsole"` : la console), **quoi** (`cfgpath="system.global"`, `cfgattr="admintimeout"`) et **quelle action** (`action="Edit"`). C'est la piste d'audit de la configuration.

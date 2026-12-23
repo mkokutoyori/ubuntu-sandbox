@@ -2,7 +2,7 @@ import { UDP_PORT_SYSLOG } from '../../../../../syslog/types';
 import * as rejections from './rejections';
 import {
   address, choice, count, enable, reference, refList, text, word,
-  type FortiTableSpec,
+  type FortiObjectView, type FortiTableSpec,
 } from './types';
 import { DEFAULT_LOG_FULL_THRESHOLDS } from '../../../logging/LogFullEvent';
 import { parseRollTime } from '../../../logging/LogRoller';
@@ -20,6 +20,8 @@ const SEVERITIES = [
 
 const NO_TLS_SYSLOG = 'the syslog agent opens plain TCP only, and the collectors here have no '
   + 'TLS syslog listener to answer a handshake.';
+
+const NO_COLLECTOR_SOURCE = 'the syslog agent stamps the address of the egress or named interface.';
 
 const NO_JSON_LOG = 'no JSON layout of a FortiOS log record is attested in the reference or in a '
   + 'captured transcript, and inventing the field order and typing would be a guess.';
@@ -52,6 +54,8 @@ const FORMATS = [
   { keyword: 'json', description: 'JSON (JavaScript Object Notation) format.' },
 ];
 
+const specifiesInterface = (object: FortiObjectView): boolean => object.effective('interface-select-method')[0] === 'specify';
+
 function syslogSetting(
   collector: string, renderOrder: number,
 ): FortiTableSpec {
@@ -73,24 +77,28 @@ function syslogSetting(
     attributes: [
       enable('status', 'Enable/disable remote syslog logging.'),
       word('server', 'Address of the remote syslog server.'),
-      count('port', 'Server listen port.', 0, 65535, UDP_PORT_SYSLOG),
       choice('mode', 'Remote syslog logging over UDP/Reliable TCP.', [
         { keyword: 'udp', description: 'Enable syslogging over UDP.' },
         { keyword: 'legacy-reliable', description: 'Enable legacy reliable syslogging.' },
         { keyword: 'reliable', description: 'Enable reliable syslogging (RFC 6587).' },
       ], 'udp'),
+      count('port', 'Server listen port.', 0, 65535, UDP_PORT_SYSLOG),
       choice('facility', 'Remote syslog facility.', FACILITIES, 'local7'),
-      count('max-log-rate', 'Syslog maximum log rate in MBps (0 = unlimited).', 0, 100000, 0),
-      { ...choice('format', 'Log format.', FORMATS, 'default'), unimplementedValues: { json: NO_JSON_LOG } },
+      { ...word('source-ip-interface', 'Source interface of syslog.'), showInGet: true, unimplemented: NO_COLLECTOR_SOURCE },
       {
         ...address('source-ip', 'Source IP address of syslog.'),
         rejects: rejections.nodeCheckedAddress('source-ip'),
+        showInGet: true,
         unimplemented: 'the syslog agent stamps the address of the egress or named interface; '
           + 'it has no per-collector source address, and a reliable (TCP) collector would ignore it.',
       },
-      reference('interface', 'Specify outgoing interface to reach server.',
-        ['system interface']),
+      { ...choice('format', 'Log format.', FORMATS, 'default'), unimplementedValues: { json: NO_JSON_LOG } },
+      { ...choice('priority', 'Set log transmission priority.', [
+        { keyword: 'default', description: 'Set Syslog transmission priority to default.' }, { keyword: 'low', description: 'Set Syslog transmission priority to low.' },
+      ], 'default'), unimplementedValues: { low: 'every record leaves at once: there is no transmission queue to delay it in.' } },
+      count('max-log-rate', 'Syslog maximum log rate in MBps (0 = unlimited).', 0, 100000, 0),
       {
+        availableWhen: (object: FortiObjectView) => object.effective('mode')[0] === 'reliable',
         ...choice('enc-algorithm', 'Enable/disable reliable syslogging with TLS encryption.', [
           { keyword: 'high-medium', description: 'SSL communication with high and medium encryption algorithms.' },
           { keyword: 'high', description: 'SSL communication with high encryption algorithms.' },
@@ -101,6 +109,13 @@ function syslogSetting(
           'high-medium': NO_TLS_SYSLOG, high: NO_TLS_SYSLOG, low: NO_TLS_SYSLOG,
         },
       },
+      choice('interface-select-method', 'Specify how to select outgoing interface to reach server.', [
+        { keyword: 'auto', description: 'Set outgoing interface automatically.' }, { keyword: 'sdwan', description: 'Set outgoing interface by SD-WAN or policy routing rules.' },
+        { keyword: 'specify', description: 'Set outgoing interface manually.' },
+      ], 'auto'),
+      { ...reference('interface', 'Specify outgoing interface to reach server.',
+        ['system interface']), availableWhen: specifiesInterface },
+      count('vrf-select', 'VRF ID used for connection to server.', 0, 511, 0),
     ],
     onCommit(object, context) {
       return context.device.applySyslogCollector({

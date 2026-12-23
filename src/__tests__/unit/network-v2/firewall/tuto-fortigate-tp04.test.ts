@@ -148,14 +148,14 @@ describe('TP 4 — adresser le laboratoire', () => {
     expect(conf).toContain('set ip 192.168.30.1 255.255.255.0');
   });
 
-  it('etape 7 : `show ... | grep -A3` rend le contexte demande', async () => {
+  it('etape 7 : `show ... | grep -A7` rend le contexte demande', async () => {
     const { fgt } = await laboratoire();
     await tp4(fgt);
     await taper(fgt, [
       'config system interface', 'edit "VLAN-COMPTA"', 'set vdom root',
       'set interface "port2"', 'set vlanid 30', 'next', 'end',
     ]);
-    const vue = await fgt.executeCommand('show system interface | grep -A3 "VLAN-COMPTA"');
+    const vue = await fgt.executeCommand('show system interface | grep -A7 "VLAN-COMPTA"');
     expect(vue).toContain('VLAN-COMPTA');
     expect(vue).toContain('set vlanid 30');
     expect(vue).not.toContain('192.168.10.1');

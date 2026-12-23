@@ -56,9 +56,8 @@ export function flowTraceWords(): EnumValue[] {
 
 export function flowShowWords(): EnumValue[] {
   return [
-    { keyword: 'function-name', description: 'Show the function name in each line.', thenWord: ENABLE_OR_DISABLE },
-    { keyword: 'console', description: 'Show the trace on the console.', thenWord: ENABLE_OR_DISABLE },
-    { keyword: 'iprope', description: 'Show the policy lookup lines.', thenWord: ENABLE_OR_DISABLE },
+    { keyword: 'function-name', description: 'Enable/disable display function name.', thenWord: ENABLE_OR_DISABLE },
+    { keyword: 'iprope', description: 'Enable/disable trace iprope match.', thenWord: ENABLE_OR_DISABLE },
   ];
 }
 

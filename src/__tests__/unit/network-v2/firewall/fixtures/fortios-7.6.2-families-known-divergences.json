@@ -1,66 +1,6 @@
 {
-  "8": {
-    "command": "set proposal aes128-sha256",
-    "reason": "real: \"command parse error before 'aes128-sha256'\"; simulator: \"\""
-  },
-  "21": {
-    "command": "set pfs maybe",
-    "reason": "real: \"command parse error before 'pfs'\"; simulator: \"command parse error before 'maybe'\""
-  },
-  "100": {
-    "command": "get system sdwan",
-    "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
-  },
-  "101": {
-    "command": "diagnose sys sdwan member",
-    "reason": "real: \"Failed to send command. errno: 107\"; simulator: \"Member(1): interface: port1, gateway: 10.0.0.1, priority: 1\""
-  },
-  "104": {
-    "command": "diagnose sys sdwan health-check",
-    "reason": "real: \"Failed to send command. errno: 107\"; simulator: \"Health Check(hc1):\""
-  },
-  "106": {
-    "command": "diagnose sys sdwan intf-sla-log port1",
-    "reason": "real: \"link-monitor daemon is not running.\"; simulator: \"command parse error before 'intf-sla-log'\""
-  },
-  "107": {
-    "command": "diagnose sys sdwan zone",
-    "reason": "real: \"\"; simulator: \"command parse error before 'zone'\""
-  },
-  "108": {
-    "command": "diagnose sys sdwan neighbor",
-    "reason": "real: \"Failed to send command. errno: 107\"; simulator: \"command parse error before 'neighbor'\""
-  },
-  "110": {
-    "command": "diagnose sys link-monitor interface",
-    "reason": "real: \"Interface name is expected.\"; simulator: \"command parse error before 'interface'\""
-  },
-  "111": {
-    "command": "diagnose sys link-monitor status",
-    "reason": "real: \"link-monitor daemon is not running.\"; simulator: \"\""
-  },
-  "140": {
-    "command": "end",
-    "reason": "the question is the same; the capture files \"Port set to 514\", printed after the answer, under the question, where the simulator prints it as the answer to the next line (141, the line the box read as the answer)"
-  },
   "170": {
     "command": "diagnose log kernel-stats",
-    "reason": "real: \"fgtlog: 2\"; simulator: \"command parse error before 'kernel-stats'\""
-  },
-  "179": {
-    "command": "get log syslogd setting",
-    "reason": "real: \"status              : enable\"; simulator: \"status              : enable\""
-  },
-  "261": {
-    "command": "show user local",
-    "reason": "real: \"config user local\"; simulator: \"config user local\""
-  },
-  "263": {
-    "command": "show user radius",
-    "reason": "real: \"config user radius\"; simulator: \"config user radius\""
-  },
-  "269": {
-    "command": "diagnose test authserver radius r1 pap u1 abc",
-    "reason": "real: \"authenticate 'u1' against 'pap' failed, assigned_rad_session_id=129085395890177 session_timeout=0 secs idle_timeout=0 secs!\"; simulator: \"Command fail. Return code -61\""
+    "reason": "the counters of the kernel log queue are not kept: records leave at once and there is no queue to count"
   }
 }

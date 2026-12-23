@@ -42,6 +42,7 @@ import {
   IP_PROTO_UDP,
   IP_PROTO_TCP,
   createIPv4Packet,
+  ethernetFrameBytesWithoutFcs,
   MACAddress,
   type ARPPacket,
   type DeviceType,
@@ -350,6 +351,7 @@ const KBPS_PER_MBPS = 1000;
 const MAX_SDWAN_CATCH_UP_ROUNDS = 12;
 
 export class Firewall extends Equipment {
+  private readonly packetSizes = new Map<number, number>();
   private readonly logDisk = new LogDisk();
   private readonly logRoller = new LogRoller({
     store: () => this.getLogStore(), disk: () => this.getLogDisk(),
@@ -2602,7 +2604,20 @@ export class Firewall extends Equipment {
     return this.executeCommand(line);
   }
 
+  private restoringConfiguration = false;
+
+  isRestoringConfiguration(): boolean { return this.restoringConfiguration; }
+
   async replayConfig(text: string): Promise<ReplayRejection[]> {
+    this.restoringConfiguration = true;
+    try {
+      return await this.replayLines(text);
+    } finally {
+      this.restoringConfiguration = false;
+    }
+  }
+
+  private async replayLines(text: string): Promise<ReplayRejection[]> {
     const rejected: ReplayRejection[] = [];
     let skippedDepth = 0;
     for (const trimmed of this.configurationLines(text)) {
@@ -3429,7 +3444,8 @@ export class Firewall extends Equipment {
   }
 
   isPhysicalPort(name: string): boolean {
-    return this.getPort(name) !== undefined && !this.aggregates.has(name) && !this.vlanInterfaces.has(name);
+    return this.getPort(name) !== undefined && !this.aggregates.has(name) && !this.vlanInterfaces.has(name)
+      && this.vdomLinkPeer(name) === undefined;
   }
 
   aggregateOwning(member: string): string | null {
@@ -3522,7 +3538,15 @@ export class Firewall extends Equipment {
     }
   }
 
+  private countPacketSize(frame: EthernetFrame): void {
+    const size = ethernetFrameBytesWithoutFcs(frame);
+    this.packetSizes.set(size, (this.packetSizes.get(size) ?? 0) + 1);
+  }
+
+  packetDistribution(): ReadonlyMap<number, number> { return this.packetSizes; }
+
   protected handleFrame(portName: string, frame: EthernetFrame): void {
+    this.countPacketSize(frame);
     const claimed = this.vlanInterfaces.ingress(this.aggregateIngressPort(portName) ?? portName, frame);
     if (claimed !== undefined) {
       this.getPort(claimed.iface)?.receiveFrame(claimed.frame);

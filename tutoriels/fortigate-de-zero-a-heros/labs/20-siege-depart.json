@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "FortiGate de zero a heros - Campus",
-  "exportedAt": "2026-12-23T11:26:24.276Z",
+  "exportedAt": "2026-12-23T14:39:22.274Z",
   "devices": [
     {
-      "id": "1798025182152-1",
+      "id": "1797924600000-1",
       "type": "firewall-fortinet",
       "name": "FGT-SRG",
       "x": 420,
@@ -56,7 +56,7 @@
       ]
     },
     {
-      "id": "1798025182152-2",
+      "id": "1797924600000-2",
       "type": "router-cisco",
       "name": "R-OPN",
       "x": 620,
@@ -81,10 +81,10 @@
           "isUp": false
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 918 bytes\n!\n! Last configuration change at 11:26:22 UTC Wed Dec 23 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPN\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.10.1 255.255.255.252\n ipv6 address 2001:db8:f1::1/64\n!\ninterface GigabitEthernet0/1\n ip address 198.51.100.1 255.255.255.0\n ipv6 address 2001:db8:cafe::1/64\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nrouter bgp 64501\n bgp router-id 198.51.100.1\n neighbor 198.18.10.2 remote-as 64500\n neighbor 198.51.100.2 remote-as 64502\n network 198.51.100.0 mask 255.255.255.0\n timers bgp 10 30\n!\nipv6 route 2001:db8:70::/48 2001:db8:f1::2\nipv6 unicast-routing\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 918 bytes\n!\n! Last configuration change at 07:30:00 UTC Tue Dec 22 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPN\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.10.1 255.255.255.252\n ipv6 address 2001:db8:f1::1/64\n!\ninterface GigabitEthernet0/1\n ip address 198.51.100.1 255.255.255.0\n ipv6 address 2001:db8:cafe::1/64\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nrouter bgp 64501\n bgp router-id 198.51.100.1\n neighbor 198.18.10.2 remote-as 64500\n neighbor 198.51.100.2 remote-as 64502\n network 198.51.100.0 mask 255.255.255.0\n timers bgp 10 30\n!\nipv6 route 2001:db8:70::/48 2001:db8:f1::2\nipv6 unicast-routing\n!\nend"
     },
     {
-      "id": "1798025182152-3",
+      "id": "1797924600000-3",
       "type": "router-cisco",
       "name": "R-OPS",
       "x": 620,
@@ -109,10 +109,10 @@
           "isUp": false
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 786 bytes\n!\n! Last configuration change at 11:26:22 UTC Wed Dec 23 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPS\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.20.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 198.51.100.2 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nrouter bgp 64502\n bgp router-id 198.51.100.2\n neighbor 198.18.20.2 remote-as 64500\n neighbor 198.51.100.1 remote-as 64501\n network 198.51.100.0 mask 255.255.255.0\n timers bgp 10 30\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 786 bytes\n!\n! Last configuration change at 07:30:00 UTC Tue Dec 22 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPS\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.20.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 198.51.100.2 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nrouter bgp 64502\n bgp router-id 198.51.100.2\n neighbor 198.18.20.2 remote-as 64500\n neighbor 198.51.100.1 remote-as 64501\n network 198.51.100.0 mask 255.255.255.0\n timers bgp 10 30\n!\nend"
     },
     {
-      "id": "1798025182152-4",
+      "id": "1797924600000-4",
       "type": "switch-generic",
       "name": "SW-ECH",
       "x": 800,
@@ -218,7 +218,7 @@
       ]
     },
     {
-      "id": "1798025182152-5",
+      "id": "1797924600000-5",
       "type": "linux-server",
       "name": "EXTERNE",
       "x": 980,
@@ -2505,7 +2505,7 @@
       ]
     },
     {
-      "id": "1798025182152-6",
+      "id": "1797924600000-6",
       "type": "switch-cisco",
       "name": "SW-SRG",
       "x": 240,
@@ -2643,7 +2643,7 @@
       ]
     },
     {
-      "id": "1798025182152-7",
+      "id": "1797924600000-7",
       "type": "linux-pc",
       "name": "PC-SRG",
       "x": 80,
@@ -2741,7 +2741,7 @@
       ]
     },
     {
-      "id": "1798025182152-8",
+      "id": "1797924600000-8",
       "type": "linux-server",
       "name": "SRV-SUP",
       "x": 80,
@@ -2846,7 +2846,7 @@
       ]
     },
     {
-      "id": "1798025182152-9",
+      "id": "1797924600000-9",
       "type": "linux-server",
       "name": "SRV-PUB",
       "x": 420,
@@ -5123,7 +5123,7 @@
       ]
     },
     {
-      "id": "1798025182152-a",
+      "id": "1797924600000-a",
       "type": "linux-pc",
       "name": "PC-FILIALE",
       "x": 200,
@@ -5223,72 +5223,72 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1798025182152-7",
+      "sourceDeviceId": "1797924600000-7",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798025182152-6",
+      "targetDeviceId": "1797924600000-6",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798025182152-8",
+      "sourceDeviceId": "1797924600000-8",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798025182152-6",
+      "targetDeviceId": "1797924600000-6",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798025182152-6",
+      "sourceDeviceId": "1797924600000-6",
       "sourceInterfaceId": "FastEthernet0/24",
-      "targetDeviceId": "1798025182152-1",
+      "targetDeviceId": "1797924600000-1",
       "targetInterfaceId": "port1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798025182152-9",
+      "sourceDeviceId": "1797924600000-9",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798025182152-1",
+      "targetDeviceId": "1797924600000-1",
       "targetInterfaceId": "port2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798025182152-a",
+      "sourceDeviceId": "1797924600000-a",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798025182152-1",
+      "targetDeviceId": "1797924600000-1",
       "targetInterfaceId": "port3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798025182152-1",
+      "sourceDeviceId": "1797924600000-1",
       "sourceInterfaceId": "wan1",
-      "targetDeviceId": "1798025182152-2",
+      "targetDeviceId": "1797924600000-2",
       "targetInterfaceId": "GigabitEthernet0/0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798025182152-1",
+      "sourceDeviceId": "1797924600000-1",
       "sourceInterfaceId": "wan2",
-      "targetDeviceId": "1798025182152-3",
+      "targetDeviceId": "1797924600000-3",
       "targetInterfaceId": "GigabitEthernet0/0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798025182152-2",
+      "sourceDeviceId": "1797924600000-2",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1798025182152-4",
+      "targetDeviceId": "1797924600000-4",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798025182152-3",
+      "sourceDeviceId": "1797924600000-3",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1798025182152-4",
+      "targetDeviceId": "1797924600000-4",
       "targetInterfaceId": "eth1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798025182152-5",
+      "sourceDeviceId": "1797924600000-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798025182152-4",
+      "targetDeviceId": "1797924600000-4",
       "targetInterfaceId": "eth2",
       "type": "ethernet"
     }

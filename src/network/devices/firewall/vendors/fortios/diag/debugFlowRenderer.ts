@@ -17,6 +17,7 @@ export interface DebugFlowState {
   enabled: boolean;
   traceCount: number;
   showFunctionName: boolean;
+  showIprope: boolean;
   showConsole: boolean;
   filter: DebugFlowFilter;
   nextTraceId: number;
@@ -40,7 +41,8 @@ export function makeDebugFlowState(): DebugFlowState {
   return {
     enabled: false,
     traceCount: 0,
-    showFunctionName: false,
+    showFunctionName: true,
+    showIprope: false,
     showConsole: true,
     filter: {},
     nextTraceId: 1,

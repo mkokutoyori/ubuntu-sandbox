@@ -83,8 +83,10 @@
   {
    "command": "get system arp",
    "prompt": "vr-fortinet #",
-   "output": "Address           Age(min)   Hardware Addr      Interface\n10.0.0.2          0          52:55:0a:00:00:02 port1\n10.0.0.3          0          52:55:0a:00:00:03 port1",
-   "index": 13
+   "output": null,
+   "index": 13,
+   "captured": "Address           Age(min)   Hardware Addr      Interface\n10.0.0.2          0          52:55:0a:00:00:02 port1\n10.0.0.3          0          52:55:0a:00:00:03 port1",
+   "excluded": "the addresses, routes, sessions or neighbours of the box"
   },
   {
    "command": "get system arp-table",
@@ -377,8 +379,10 @@
   {
    "command": "get system ha-nonsync-csum",
    "prompt": "vr-fortinet #",
-   "output": "debugzone\nglobal: db e1 2f ab 4c b5 bf 9d 87 e6 63 48 57 4d e7 16\nroot: 45 6f ef b5 c7 3a 7a 29 ca 1f f8 df c3 39 fe 71\nall: 68 08 0c 45 d9 5d 98 05 02 f6 e6 f2 e7 33 56 dc\n\nchecksum\nglobal: db e1 2f ab 4c b5 bf 9d 87 e6 63 48 57 4d e7 16\nroot: 45 6f ef b5 c7 3a 7a 29 ca 1f f8 df c3 39 fe 71\nall: 68 08 0c 45 d9 5d 98 05 02 f6 e6 f2 e7 33 56 dc",
-   "index": 62
+   "output": null,
+   "index": 62,
+   "captured": "debugzone\nglobal: db e1 2f ab 4c b5 bf 9d 87 e6 63 48 57 4d e7 16\nroot: 45 6f ef b5 c7 3a 7a 29 ca 1f f8 df c3 39 fe 71\nall: 68 08 0c 45 d9 5d 98 05 02 f6 e6 f2 e7 33 56 dc\n\nchecksum\nglobal: db e1 2f ab 4c b5 bf 9d 87 e6 63 48 57 4d e7 16\nroot: 45 6f ef b5 c7 3a 7a 29 ca 1f f8 df c3 39 fe 71\nall: 68 08 0c 45 d9 5d 98 05 02 f6 e6 f2 e7 33 56 dc",
+   "excluded": "a checksum of the whole configuration of the box"
   },
   {
    "command": "get system health-check-fortiguard",
@@ -473,8 +477,10 @@
   {
    "command": "get system mgmt-csum",
    "prompt": "vr-fortinet #",
-   "output": "debugzone\nglobal: c1 a2 d9 03 71 7e 54 2b 1e 46 78 09 d2 e6 d1 22\nroot: 2d 33 69 3b 20 b0 e4 28 77 27 53 61 21 3d c6 13\nall: 0d 81 ac c0 82 33 33 5f fc 0b a4 84 9d 4c 8e ad\n\nchecksum\nglobal: c1 a2 d9 03 71 7e 54 2b 1e 46 78 09 d2 e6 d1 22\nroot: 2d 33 69 3b 20 b0 e4 28 77 27 53 61 21 3d c6 13\nall: 0d 81 ac c0 82 33 33 5f fc 0b a4 84 9d 4c 8e ad",
-   "index": 78
+   "output": null,
+   "index": 78,
+   "captured": "debugzone\nglobal: c1 a2 d9 03 71 7e 54 2b 1e 46 78 09 d2 e6 d1 22\nroot: 2d 33 69 3b 20 b0 e4 28 77 27 53 61 21 3d c6 13\nall: 0d 81 ac c0 82 33 33 5f fc 0b a4 84 9d 4c 8e ad\n\nchecksum\nglobal: c1 a2 d9 03 71 7e 54 2b 1e 46 78 09 d2 e6 d1 22\nroot: 2d 33 69 3b 20 b0 e4 28 77 27 53 61 21 3d c6 13\nall: 0d 81 ac c0 82 33 33 5f fc 0b a4 84 9d 4c 8e ad",
+   "excluded": "a checksum of the whole configuration of the box"
   },
   {
    "command": "get system mobile-tunnel",
@@ -1265,8 +1271,10 @@
   {
    "command": "get firewall multicast-address",
    "prompt": "vr-fortinet #",
-   "output": "== [ all ]\nname: all\n== [ all_hosts ]\nname: all_hosts\n== [ all_routers ]\nname: all_routers\n== [ Bonjour ]\nname: Bonjour\n== [ EIGRP ]\nname: EIGRP\n== [ OSPF ]\nname: OSPF\n== [ m1 ]\nname: m1",
-   "index": 210
+   "output": null,
+   "index": 210,
+   "captured": "== [ all ]\nname: all\n== [ all_hosts ]\nname: all_hosts\n== [ all_routers ]\nname: all_routers\n== [ Bonjour ]\nname: Bonjour\n== [ EIGRP ]\nname: EIGRP\n== [ OSPF ]\nname: OSPF\n== [ m1 ]\nname: m1",
+   "excluded": "the answer shows entries left on the box by an earlier session"
   },
   {
    "command": "get firewall multicast-address6",

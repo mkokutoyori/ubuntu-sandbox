@@ -53,6 +53,22 @@ Les identifiants et les noms de categorie sont ceux du boitier de reference (`se
 Non mesure faute de licence sur le boitier : la forme de l'adresse derriere `Proceed` (ici `https://<interface>:8020/<jeton>`, le port etant celui de
 `ovrd-auth-port-warning`), et la page que recoit un client HTTPS en `certificate-inspection` (ici la connexion est refusee).
 
+### [fortios] seize reponses du corpus 7.6.2 encore differentes, et ce qui les bloque
+Chaque reponse reste listee avec sa raison dans `fixtures/fortios-7.6.2-*-known-divergences.json` ; les 109 reponses qui ne decrivent que l'etat du
+boitier de reference (licence d'evaluation, port unique, compteurs, horloge) y sont ecartees, la reponse reelle gardee dans `captured`.
+- `config system nat64` (5 reponses) a quitte FortiOS apres la 6.0 : sur 7.6 le prefixe vient de `config system dns64`, d'un `ippool` et d'un `vip6`.
+  Le retirer demande de rebatir l'entree du NAT64 du simulateur : chantier de la taille d'un sous-systeme.
+- NAT46 d'une politique (2) : aucun plan de donnees NAT46. `set nat46` d'un VIP est refuse pour la meme raison.
+- `resolve-ip` (2) : aucune capture ne montre le champ d'un enregistrement de trafic qui porte le nom resolu.
+- le fuseau d'usine US/Pacific (3) : l'horloge simulee de toutes les machines part sur Europe/Paris.
+- `address6 all6` (1) : absent du boitier, garde parce que des labs exportes le nomment.
+- `get system performance firewall statistics` (1) : les ports de chaque categorie ne sont documentes sur aucune page atteignable.
+- `diagnose log kernel-stats` (1) : aucune file d'attente de journaux a compter.
+- `diagnose sys ntp status` (1) : sens des champs `S:` et `T:` d'un serveur non resolu non documente.
+Vues absentes, vues sur le boitier hors corpus : `diagnose sys sdwan sla-log <sonde> <n>` et `intf-sla-log <interface>` (l'historique des mesures n'est
+pas garde). Le `neighbor` SD-WAN et le connecteur SDN `azure`/`aws` sont gardes et rendus sans effet, faute de plan de controle a interroger ;
+`diagnose debug flow show iprope` est garde mais n'ajoute aucune ligne a la trace.
+
 ### [fortios] attributs acceptes, rendus et sans effet
 Un vrai boitier les accepte et le moteur ne les honore pas ; ils sont gardes pour qu'une configuration importee ne perde rien :
 - `config system link-monitor` : `update-cascade-interface`, `diffservcode`, `class-id`, `ha-priority` ;

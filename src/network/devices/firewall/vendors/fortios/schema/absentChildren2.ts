@@ -437,9 +437,30 @@ const USER_SETTING_AUTH_PORTS_CHILD: FortiTableSpec = {
   ],
 };
 
+const SYSTEM_CSF_TRUSTED_LIST_CHILD: FortiTableSpec = {
+  path: ["trusted-list"],
+  getAfter: 'fabric-object-unification',
+  availableWhen: object => object.effective('status')[0] === 'enable',
+  kind: 'table',
+  keyType: 'name',
+  ordered: false,
+  scope: 'both',
+  accessGroup: 'sysgrp',
+  renderOrder: 500.0215,
+  help: "Pre-authorized and blocked security fabric nodes.",
+  attributes: [
+    { ...word("name", "Name."), readOnly: true },
+    choice("authorization-type", "Authorization type.", [{ keyword: "serial", description: "Verify downstream by serial number." }, { keyword: "certificate", description: "Verify downstream by certificate." }], "serial"),
+    { ...text("serial", "Serial."), quoted: true },
+    choice("action", "Security fabric authorization action.", [{ keyword: "accept", description: "Accept authorization request." }, { keyword: "deny", description: "Deny authorization request." }], "accept"),
+    enable("downstream-authorization", "Trust authorizations by this node's administrator."),
+  ],
+};
+
 const SYSTEM_CSF_FABRIC_CONNECTOR_CHILD: FortiTableSpec = {
   path: ["fabric-connector"],
   getAfter: 'status',
+  availableWhen: object => object.effective('status')[0] !== 'enable',
   kind: 'table',
   keyType: 'name',
   ordered: false,
@@ -684,5 +705,5 @@ export const ATTACHED_CHILDREN_GENERATED: Readonly<Record<string, readonly Forti
   "router bfd6": [ROUTER_BFD6_NEIGHBOR_CHILD, ROUTER_BFD6_MULTIHOP_TEMPLATE_CHILD],
   "router multicast6": [ROUTER_MULTICAST6_INTERFACE_CHILD, ROUTER_MULTICAST6_PIM_SM_GLOBAL_CHILD],
   "user setting": [USER_SETTING_AUTH_PORTS_CHILD],
-  "system csf": [SYSTEM_CSF_FABRIC_CONNECTOR_CHILD],
+  "system csf": [SYSTEM_CSF_FABRIC_CONNECTOR_CHILD, SYSTEM_CSF_TRUSTED_LIST_CHILD],
 };

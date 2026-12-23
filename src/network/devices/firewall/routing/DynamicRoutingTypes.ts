@@ -16,7 +16,21 @@ export interface RipInterfaceSettings {
 
 export interface KeyChainPatch {
   readonly name: string;
-  readonly keys: ReadonlyArray<{ readonly id: number; readonly key: string }>;
+  readonly keys: ReadonlyArray<{ readonly id: number; readonly key: string; readonly accept?: KeyLifetime; readonly send?: KeyLifetime }>;
+}
+
+export interface KeyLifetime {
+  readonly fromMs: number;
+  readonly untilMs: number;
+}
+
+export interface RipDatabaseRow {
+  readonly code: 'R' | 'Rc' | 'Rs';
+  readonly network: string;
+  readonly nextHop?: string;
+  readonly metric: number;
+  readonly iface: string;
+  readonly remainingSec?: number;
 }
 
 export interface RipConfiguration {

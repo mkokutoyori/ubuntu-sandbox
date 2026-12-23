@@ -209,6 +209,7 @@ export const ROUTER_POLICY: FortiTableSpec = {
     { ...count('end-port', 'End destination port number (0 - 65535).', 0, 65535, 65535), availableWhen: carriesPorts },
     { ...count('start-source-port', 'Start source port number (0 - 65535).', 0, 65535, 0), availableWhen: carriesPorts },
     { ...count('end-source-port', 'End source port number (0 - 65535).', 0, 65535, 65535), availableWhen: carriesPorts },
+    { ...refList('internet-service-id', 'Destination Internet Service ID.', ['firewall internet-service']), datasourceReference: true, unimplemented: 'the Internet Service Database is not shipped here.' },
     address('gateway', 'IP address of the gateway.', '0.0.0.0'),
     reference('output-device', 'Outgoing interface name.', ['system interface']),
     { ...text('tos', 'Type of service bit pattern.'), quoted: false, defaultValue: ['0x00'], rejects: rejections.invalidHexByte('tos') },

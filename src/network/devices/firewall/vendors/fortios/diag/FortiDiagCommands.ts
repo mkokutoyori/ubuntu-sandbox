@@ -25,7 +25,8 @@ import { type LoggedIdentity, trafficDenyLog } from '../log/trafficLog';
 import type { FortiDiagnostics } from './FortiDiagnostics';
 import { renderDebugFlow } from './debugFlowRenderer';
 import { DHCP_DEBUG_APPLICATIONS, isDhcpDebugApplication } from '../../../l3/DhcpDebug';
-import { isPolicyGroup, renderIpropeList, renderIpropeShow } from './ipropeRenderer';
+import { renderDeviceDisks } from './diskViews';
+import { isPolicyGroup, renderImplicitGroup, renderIpropeList, renderIpropeShow } from './ipropeRenderer';
 import { FLOW_FILTER_HELP, SESSION_FILTER_HELP } from './diagVocabulary';
 import { renderSniffer, type SnifferTimestamps } from './snifferRenderer';
 import { compileSnifferFilter, type SnifferMatcher } from '../../../diag/SnifferFilter';
@@ -50,7 +51,7 @@ import {
   renderSdwanHealthCheck, renderSdwanMembers, renderSdwanService, renderSdwanZones, type SdwanLinkFacts,
 } from './sdwanRenderer';
 import {
-  renderHaChecksum, renderHaChecksumCluster, renderHaStatus,
+  renderHaChecksum, renderHaChecksumCluster, renderHaStatus, renderStandaloneHaDebug,
 } from './haRenderer';
 import { renderNtpStatus } from './ntpStatusRenderer';
 import { renderLinkMonitorStatus } from './linkMonitorRenderer';
@@ -296,6 +297,7 @@ export function runDiagnose(rest: readonly string[], deps: FortiDiagDeps): strin
     if (tail[0] === 'sysinfo' && tail[1] === 'memory') {
       return procMeminfoLines(deps.fw.getSystemLoad()).join('\n');
     }
+    if (tail[0] === 'deviceinfo' && tail[1] === 'disk') return renderDeviceDisks(deps.fw.getProfile().logDisk, deps.fw.serialNumber(), deps.fw.logDiskUsedBytes());
     if (tail[0] === 'deviceinfo' && tail[1] === 'nic') {
       const named = tail[2];
       if (named === undefined) return renderNicList(nicViews(deps));
@@ -533,30 +535,23 @@ function diagnoseIp(rest: readonly string[], deps: FortiDiagDeps): string {
     return renderArpKernelList(
       deps.fw.getArpService(), (iface) => deps.fw.interfaceIndex(iface), deps.vdom());
   }
+  if (rest[0] === 'route' && rest[1] === 'list') return '';
   if (rest[0] !== 'address' || rest[1] !== 'list') {
     return FortiMessages.unknownPath(`ip ${rest.join(' ')}`);
   }
   const lignes: string[] = [];
   for (const iface of deps.fw.listL3Interfaces()) {
     if (!iface.ip || iface.ip === '0.0.0.0') continue;
-    lignes.push(`IP=${iface.ip}->${iface.ip}/${maskToPrefix(iface.mask)}`
+    lignes.push(`IP=${iface.ip}->${iface.ip}/${iface.mask ?? '255.255.255.255'}`
       + ` index=${deps.fw.interfaceIndex(iface.name)} devname=${iface.name}`);
   }
   return lignes.join('\n');
 }
 
-function maskToPrefix(mask: string | undefined): string {
-  if (!mask) return '32';
-  const octets = mask.split('.').map(Number);
-  if (octets.length !== 4 || octets.some(o => isNaN(o))) return '32';
-  let bits = 0;
-  for (const o of octets) bits += ((o >>> 0).toString(2).match(/1/g) ?? []).length;
-  return String(bits);
-}
-
 function diagnoseHa(rest: readonly string[], deps: FortiDiagDeps): string {
   const ha = deps.fw.getHa();
 
+  if (rest[0] === 'status' && !ha.isClustered()) return renderStandaloneHaDebug();
   if (rest[0] === 'status') {
     return renderHaStatus(ha, {
       model: deps.fw.getProfile().model,
@@ -571,10 +566,24 @@ function diagnoseHa(rest: readonly string[], deps: FortiDiagDeps): string {
   return FortiMessages.unknownPath(`sys ha ${rest.join(' ')}`);
 }
 
+function renderMonitoredInterface(deps: FortiDiagDeps, name: string): string {
+  const statuses = deps.fw.linkMonitorStatuses().filter(status => status.config.srcintf === name);
+  const down = statuses.length > 0 && statuses.every(status => !status.alive);
+  const sessions = deps.fw.getSessionTable().view().find(session => session.ingressInterface === name || session.egressInterface === name);
+  const family = (wanted: string): number => sessions.filter(session => sessionFamily(session) === wanted).length;
+  return `Interface(${name}): state(${down ? 'down' : 'up'}, since ${fortiSystemTime(deps.fw, deps.fw.now() - deps.fw.getUptimeMs())}), bandwidth(up:0bps, down:0bps), `
+    + `session count(IPv4:${family('ipv4')}, IPv6:${family('ipv6')}), tx(${deps.fw.getPort(name)?.getCounters().bytesOut ?? 0} bytes)`;
+}
+
 function diagnoseLinkMonitor(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest.length === 0 || rest[0] === 'status') {
     return renderLinkMonitorStatus(
       deps.fw.linkMonitorStatuses(), deps.fw, (at) => fortiSystemTime(deps.fw, at), rest[1]);
+  }
+  if (rest[0] === 'interface') {
+    if (rest[1] === undefined) return 'Interface name is expected.';
+    if (!deps.fw.listL3Interfaces().some(iface => iface.name === rest[1])) return `${rest[1]} is not a valid interface.`;
+    return renderMonitoredInterface(deps, rest[1]);
   }
   return FortiMessages.unknownPath(`sys link-monitor ${rest.join(' ')}`);
 }
@@ -587,6 +596,14 @@ function sdwanLinkFacts(deps: FortiDiagDeps): SdwanLinkFacts {
     availableKbps: iface => fw.availableBandwidthKbps(iface),
     addressRanges: names => fw.getObjectStore().ipv4RangesOf(names),
   };
+}
+
+function renderSdwanNeighborStatus(deps: FortiDiagDeps): string {
+  const held = (attribute: string): string => deps.configTree().setting('system sdwan', attribute)[0] ?? '0';
+  return [
+    `SD-WAN neighbor status: hold-down(${held('neighbor-hold-down')}), hold-down-time(${held('neighbor-hold-down-time')}), hold_boot_time(${held('neighbor-hold-boot-time')})`,
+    `\tSelected role(standalone) last_secondary_select_time/current_time in seconds 0/${Math.floor(deps.fw.getUptimeMs() / 1000)}`,
+  ].join('\n');
 }
 
 function diagnoseSdwan(rest: readonly string[], deps: FortiDiagDeps): string {
@@ -602,6 +619,8 @@ function diagnoseSdwan(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] === 'zone') return renderSdwanZones(table, facts);
   if (rest[0] === 'service4') return renderSdwanService(table, facts, rest[1]);
   if (rest[0] === 'service6') return '';
+  if (rest[0] === 'neighbor') return renderSdwanNeighborStatus(deps);
+  if (rest[0] === 'sla-log' && rest[2] === undefined) return 'Please input <health-check-name> <seq-num> or <health-check-name> <seq-num> <childname>.';
   return FortiMessages.unknownPath(`sys sdwan ${rest.join(' ')}`);
 }
 
@@ -925,32 +944,22 @@ function setDebugConsole(words: readonly string[], deps: FortiDiagDeps): string 
   return '';
 }
 
+const FLOW_SHOW_TEXT = {
+  'function-name': (on: boolean): string => (on ? 'show function name' : 'do not show function name'),
+  iprope: (on: boolean): string => (on ? 'show trace messages about iprope' : 'do not show trace messages about iprope'),
+} as const;
+
 function setFlowShow(words: readonly string[], deps: FortiDiagDeps): string {
+  const flow = deps.state.debugFlow;
   const [option, value] = words;
-  if (option === undefined) {
-    return FortiMessages.parseError('show',
-      'expected `function-name`, `console` or `iprope`, then `enable` or `disable`.');
+  if (option === undefined) return `${FLOW_SHOW_TEXT['function-name'](flow.showFunctionName)}\n${FLOW_SHOW_TEXT.iprope(flow.showIprope)}`;
+  if (option !== 'function-name' && option !== 'iprope') return FortiMessages.parseError(option, 'expected `function-name` or `iprope`.');
+  if (value !== undefined && value !== 'enable' && value !== 'disable') return FortiMessages.parseError(value, '`enable` or `disable`.');
+  if (value !== undefined) {
+    if (option === 'function-name') flow.showFunctionName = value === 'enable';
+    else flow.showIprope = value === 'enable';
   }
-  if (value !== 'enable' && value !== 'disable') {
-    return FortiMessages.parseError(value ?? option,
-      `\`diagnose debug flow show ${option}\` takes \`enable\` or \`disable\`.`);
-  }
-  const on = value === 'enable';
-  if (option === 'function-name') {
-    deps.state.debugFlow.showFunctionName = on;
-    return '';
-  }
-  if (option === 'console') {
-    deps.state.debugFlow.showConsole = on;
-    return '';
-  }
-  if (option === 'iprope') {
-    return FortiMessages.commandFail(
-      '`show iprope` exists on a real FortiGate; this simulator has no iprope '
-      + 'lookup lines to add to the trace, and the policy it matched is already named.');
-  }
-  return FortiMessages.parseError(option,
-    'expected `function-name`, `console` or `iprope`.');
+  return FLOW_SHOW_TEXT[option](option === 'function-name' ? flow.showFunctionName : flow.showIprope);
 }
 
 function renderFlowFilter(deps: FortiDiagDeps): string {
@@ -1048,7 +1057,7 @@ function diagnoseIprope(rest: readonly string[], deps: FortiDiagDeps): string {
   const rules = deps.fw.getPolicyStore().ordered();
 
   if (rest[1] === 'list') {
-    if (rest[2] !== undefined && !isPolicyGroup(rest[2])) return FortiMessages.unknownKey(rest[2]);
+    if (rest[2] !== undefined && !isPolicyGroup(rest[2])) return renderImplicitGroup(rest[2]);
     return renderIpropeList(rules, options);
   }
   if (rest[1] === 'show') {
@@ -1101,6 +1110,18 @@ function tunnelNameOf(rest: readonly string[]): string | undefined {
   return rest.length >= 5 ? rest[3] : rest[2];
 }
 
+const SSL_MUX_COUNTERS: readonly string[] = [
+  'mux count', 'mux tunnel count', 'mux dat count', 'tx dropped', 'queue dropped', 'unwanted dropped', 'multicast dropped', 'addr not found',
+  'dtls found', 'dtls pkt length err', 'dtls pkt decrypt err', 'dtls pkt encrypt err', 'dtls pkt framing err', 'dtls non-ip payload', 'dtls multiple payload',
+  'dtls src-ip spoofing', 'max queue length observed', 'total queue length observed',
+];
+const SSL_MUX_LABEL_WIDTH = 28;
+
+function renderSslMuxStatistics(tunnels: number): string {
+  const held: Readonly<Record<string, number>> = { 'mux count': 1, 'mux tunnel count': tunnels };
+  return ['name=ssl.root id=0x0', ...SSL_MUX_COUNTERS.map(label => `  ${label.padEnd(SSL_MUX_LABEL_WIDTH)}= ${held[label] ?? 0}`)].join('\n');
+}
+
 function diagnoseSsl(rest: readonly string[], deps: FortiDiagDeps): string {
   if (rest[0] === 'list') {
     if (sslVpnRowsOf(deps.fw).length === 0) return '';
@@ -1113,6 +1134,8 @@ function diagnoseSsl(rest: readonly string[], deps: FortiDiagDeps): string {
     if (web + tunnel === 0) return 'No data yet.';
     return [`SSL VPN statistics:`, `web sessions: ${web}`, `tunnel sessions: ${tunnel}`, `total sessions: ${web + tunnel}`].join('\n');
   }
+  if (rest[0] === 'info') return '';
+  if (rest[0] === 'mux-stat') return renderSslMuxStatistics(sslVpnRowsOf(deps.fw, 'tunnel').length);
   return FortiMessages.unknownPath(`vpn ssl ${rest.join(' ')}`);
 }
 

@@ -84,9 +84,10 @@ export function parseFortiMoment(text: string): number | null {
 export function makeOnetimeSchedule(
   name: string, start: string, end: string,
 ): ScheduleObject | null {
-  const startAt = parseFortiMoment(start);
-  const endAt = parseFortiMoment(end);
-  if (startAt === null || endAt === null || endAt <= startAt) return null;
+  const startAt = start === '' ? undefined : parseFortiMoment(start);
+  const endAt = end === '' ? undefined : parseFortiMoment(end);
+  if (startAt === null || endAt === null) return null;
+  if (startAt !== undefined && endAt !== undefined && endAt <= startAt) return null;
 
   return Object.freeze({
     name,

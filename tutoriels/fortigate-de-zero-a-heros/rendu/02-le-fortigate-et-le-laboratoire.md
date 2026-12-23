@@ -95,7 +95,7 @@ Current HA mode: standalone
 Branch point: 3462
 Release Version Information: GA
 FortiOS x86-64: Yes
-System time: Wed Dec 23 12:26:24 2026
+System time: Tue Dec 22 08:30:00 2026
 Last reboot reason: power cycle
 ```
 
@@ -112,11 +112,11 @@ Et côté matériel :
 
 ```fortios
 FGT-01 # get hardware status
-Model name: FortiGate-VM64
+Model name: FortiGate-VM64-KVM
 ASIC version: not available
-CPU: Virtual CPU
+CPU: QEMU Virtual CPU version 2.5+
 Number of CPUs: 1
-RAM: 2048 MB
+RAM: 1993 MB
 Compact Flash: 2056 MB /dev/vda
 Hard disk: 30720 MB /dev/vdb
 USB Flash: not available

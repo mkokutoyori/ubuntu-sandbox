@@ -7,6 +7,8 @@ export const PREDEFINED_OBJECT_SEEDS: Readonly<Record<string, Readonly<Record<st
   "default-darrp-optimize": { "settings": { "start": ["01:00"], "end": ["01:30"], "day": ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] } }
  },
  "firewall address": {
+  "EMS_ALL_UNKNOWN_CLIENTS": { "settings": { "type": ["dynamic"], "sub-type": ["ems-tag"] } },
+  "EMS_ALL_UNMANAGEABLE_CLIENTS": { "settings": { "type": ["dynamic"], "sub-type": ["ems-tag"] } },
   "none": {
    "settings": {
     "uuid": [

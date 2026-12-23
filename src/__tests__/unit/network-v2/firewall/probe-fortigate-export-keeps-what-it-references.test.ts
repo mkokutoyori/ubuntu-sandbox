@@ -106,7 +106,7 @@ describe('the VDOM mode is part of the configuration text', () => {
   it('config system global carries set vdom-mode', async () => {
     const fgt = fortigate();
     await run(fgt, 'config system global', 'set vdom-mode multi-vdom', 'end');
-    expect(fgt.getRunningConfig()).toContain('config system global\n    set vdom-mode multi-vdom\nend');
+    expect(fgt.getRunningConfig()).toMatch(/config system global\n(?: {4}set .*\n)* {4}set vdom-mode multi-vdom\n/);
   });
 
   it('a multi-VDOM unit reopens multi-VDOM', async () => {

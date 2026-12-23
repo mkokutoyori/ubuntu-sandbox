@@ -16,7 +16,8 @@ async function type(device: Shell, commands: readonly string[]): Promise<void> {
 }
 
 const keyChain = (name: string, secret: string) =>
-  ['config router key-chain', `edit "${name}"`, 'config key', 'edit 1', `set key-string "${secret}"`, 'next', 'end', 'next', 'end'];
+  ['config router key-chain', `edit "${name}"`, 'config key', 'edit 1', `set key-string "${secret}"`,
+    'set accept-lifetime 00:00:00 1 1 2000 infinite', 'set send-lifetime 00:00:00 1 1 2000 infinite', 'next', 'end', 'next', 'end'];
 
 const rip = (network: string, interfaceLines: readonly string[]) =>
   ['config router rip', 'set version 2', 'config network', 'edit 1', `set prefix ${network}`, 'next', 'end',
