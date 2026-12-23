@@ -186,10 +186,10 @@ R-OPB#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-OPB(config)#interface GigabitEthernet0/1
 R-OPB(config-if)#shutdown
-*Dec 23 00:50:40.053: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
-*Dec 23 00:50:40.053: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
+*Dec 23 05:08:20.903: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
+*Dec 23 05:08:20.903: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
 R-OPB(config-if)#end
-*Dec 23 00:50:40.053: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 05:08:20.903: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```fortios
@@ -226,10 +226,10 @@ R-OPB#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-OPB(config)#interface GigabitEthernet0/1
 R-OPB(config-if)#no shutdown
-*Dec 23 00:51:11.054: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-*Dec 23 00:51:11.054: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+*Dec 23 05:08:51.904: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+*Dec 23 05:08:51.904: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
 R-OPB(config-if)#end
-*Dec 23 00:51:11.054: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 05:08:51.904: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ::: warning
@@ -298,24 +298,25 @@ La politique y est, à l'identique. Pour une preuve qui tient en une ligne, les 
 ```fortios
 FGT-B # diagnose sys ha checksum cluster
 ================== FGVMEV0067247872 ==================
-is_manage_master()=0, is_root_master()=0
+is_manage_primary()=1, is_root_primary()=1
 debugzone
 global: 5c0c351a
 root: 5c0c351a
-
+all: 5c0c351a
 checksum
 global: 5c0c351a
 root: 5c0c351a
-
+all: 5c0c351a
 ================== FGVMEV0067247873 ==================
-is_manage_master()=0, is_root_master()=0
+is_manage_primary()=0, is_root_primary()=0
 debugzone
 global: 5c0c351a
 root: 5c0c351a
-
+all: 5c0c351a
 checksum
 global: 5c0c351a
 root: 5c0c351a
+all: 5c0c351a
 ```
 
 Les deux membres donnent la même valeur : leurs configurations sont identiques, ligne à ligne. C'est la meilleure capture à joindre à un dossier d'audit.
@@ -335,7 +336,7 @@ HA Health Status: OK
 Model: FortiGate-VM64-KVM
 Mode: HA A-P
 [... 6 lignes omises ...]
-    <2026/12/23 01:51:51> FGVMEV0067247873 is selected as the primary because its override priority is larger than peer member FGVMEV0067247872.
+    <2026/12/23 06:09:32> FGVMEV0067247873 is selected as the primary because its override priority is larger than peer member FGVMEV0067247872.
 [... 24 lignes omises ...]
 Primary     : FGT-B           , FGVMEV0067247873, HA cluster index = 0
 Secondary   : FGT-A           , FGVMEV0067247872, HA cluster index = 1
@@ -361,7 +362,7 @@ rtt min/avg/max/mdev = 0.007/0.008/0.009/0.001 ms
 Ils n'ont rien vu.
 
 ::: info
-La section `config system ha` est l'une des rares qui ne se synchronisent **pas** entre les membres : chacun a sa priorité, c'est tout l'intérêt. Voilà pourquoi nous l'avons modifiée directement sur `FGT-B`.
+La **priorité** et l'`override` font partie des rares réglages qui ne se synchronisent **pas** entre les membres, comme le nom de la machine : chacun a sa priorité, c'est tout l'intérêt. Voilà pourquoi nous l'avons modifiée directement sur `FGT-B`.
 :::
 
 ### Pour aller plus loin

@@ -2,7 +2,8 @@ import type { LinuxPam, PamTransactionOptions } from './LinuxPam';
 import type { LinuxPamHost } from './PamLinuxHost';
 import { PamFlag, PamReturn } from './PamReturnCode';
 import { PamDialogue } from './PamDialogue';
-import { PamTransaction, runPamSync, type PamConversation } from './PamTransaction';
+import type { PamReply } from './PamHandle';
+import { PamTransaction, runPamAsync, runPamSync, type PamConversation } from './PamTransaction';
 
 export interface PamSessionSubject {
   readonly user: string;
@@ -52,6 +53,31 @@ export class PamServiceSession {
     const flags = permitEmptyPasswords ? 0 : PamFlag.DISALLOW_NULL_AUTHTOK;
     const code = runPamSync(this.transaction.authenticate(flags), this.conversation(answers));
     if (code === PamReturn.MAXTRIES) this.maxTriesReached = true;
+    return code;
+  }
+
+  async converse(
+    ask: (prompt: string, echo: boolean) => Promise<string | null>, inform: (text: string) => Promise<void>, permitEmptyPasswords: boolean,
+  ): Promise<number> {
+    let gathered = '';
+    const flags = permitEmptyPasswords ? 0 : PamFlag.DISALLOW_NULL_AUTHTOK;
+    const code = await runPamAsync(this.transaction.authenticate(flags), async (request) => {
+      const replies: PamReply[] = [];
+      for (const { style, text } of request) {
+        if (style === 'error' || style === 'info') {
+          gathered += `${text}\n`;
+          replies.push({ text: '' });
+          continue;
+        }
+        const prompt = `${gathered}${text}`;
+        gathered = '';
+        replies.push({ text: await ask(prompt, style === 'prompt-echo-on') });
+      }
+      return replies;
+    });
+    if (code === PamReturn.MAXTRIES) this.maxTriesReached = true;
+    if (code === PamReturn.SUCCESS) this.collect(gathered.replace(/\n$/, ''));
+    else if (gathered !== '') await inform(gathered);
     return code;
   }
 

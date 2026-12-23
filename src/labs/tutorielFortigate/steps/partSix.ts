@@ -66,7 +66,7 @@ export const HARDENING_STEPS: readonly TutorialStep[] = [
     'config system admin', 'edit "auditeur"', 'set accprofile "lecture-seule"', 'set password "AuditeurBrumevent#2026"', 'set trusthost1 192.168.10.10 255.255.255.255', 'next', 'end',
     'show system admin auditeur',
   ].join('\n'), [/set accprofile "lecture-seule"/, /set trusthost1 192\.168\.10\.10 255\.255\.255\.255/]),
-  fortios('ch22-verrouillage', 'config system global\nset admin-lockout-threshold 3\nset admin-lockout-duration 300\nset admin-sport 8443\nset admin-ssh-port 2222\nend\nshow full-configuration system global', [/set admin-lockout-threshold 3/, /set admin-sport 8443/], { head: 1, tail: 0 }),
+  fortios('ch22-verrouillage', 'config system global\nset admin-lockout-threshold 3\nset admin-lockout-duration 300\nset admin-sport 8443\nset admin-ssh-port 2222\nend\nshow full-configuration system global', [/set admin-lockout-threshold 3/, /set admin-sport 8443/], { head: 1, tail: 0, shows: [/set admin-lockout-/, /set admin-sport /, /set admin-ssh-port /] }),
   fortios('ch22-banniere', [
     'config system global', 'set pre-login-banner enable', 'end',
     'config system replacemsg admin "pre_admin-disclaimer-text"', 'set buffer "ACCES RESERVE AUX PERSONNES AUTORISEES. TOUTE ACTION EST JOURNALISEE."', 'next', 'end',

@@ -6,6 +6,8 @@
  */
 
 
+import { catalogTime } from '../catalog/recovery/CatalogStore';
+import { incarnationOfCatalogLines } from './RecoveryCatalogCommands';
 import { err, ok, type Result } from '../core/Result';
 import { completedWithin, parseCompletedClause } from '../core/completedTime';
 import type { RmanError } from '../core/RmanError';
@@ -119,13 +121,18 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     if (this.variant === 'INCARNATION') {
       const named = args.find(arg => arg !== undefined && arg !== '');
       if (named !== undefined && named.toUpperCase() !== ctx.dbName.toUpperCase()) return ok(['']);
+      if (recoveryCatalog) {
+        if (!recoveryCatalog.installed()) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_06428));
+        const [title, ...cataloged] = incarnationOfCatalogLines(recoveryCatalog.incarnations(), time => formatOracleDate(rmanWall(ctx, catalogTime(time, ctx.hostZoneName?.()))));
+        return ok(['', 'List of Database Incarnations', title, INCARNATION_RULE, ...cataloged, '']);
+      }
       const known = ctx.getIncarnations?.() ?? [];
       const rows = (known.length > 0 ? known : [{ key: 1, status: 'CURRENT' as const, resetScn: 1, resetTime: new Date(rmanNowMs(ctx)) }]).map(inc => ({
         incKey: inc.key, status: inc.status, resetScn: inc.resetScn,
         resetTime: formatOracleDate(rmanWall(ctx, inc.resetTime.getTime())),
       }));
       const columns: ReadonlyArray<TableColumn<typeof rows[number]>> = [
-        { header: 'DB Key',     width: 7,  value: row => (recoveryCatalog ? '1' : String(row.incKey)) },
+        { header: 'DB Key',     width: 7,  value: row => String(row.incKey) },
         { header: 'Inc Key',    width: 7,  value: row => String(row.incKey) },
         { header: 'DB Name',    width: 8,  value: () => ctx.dbName },
         { header: 'DB ID',      width: 16, value: () => String(ctx.dbId.value) },
@@ -184,7 +191,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       return ok([...datafileCopyLines(found, ctx), '']);
     }
     if (this.variant === 'EXPIRED_COPY_RECOVERABLE') {
-      if (args[0] !== undefined) return this._copies(snap.value.sets, args[0], ctx, Boolean(recoveryCatalog), new Set<number>(), true);
+      if (args[0] !== undefined) return this._copies(snap.value.sets, args[0], ctx, new Set<number>(), true);
       const copies = selectDatafileCopies(snap.value.sets, ctx, {});
       const controlCopies = selectControlfileCopies(snap.value.sets, {});
       return ok([
@@ -194,7 +201,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
         '',
       ]);
     }
-    if (this.variant === 'COPY' || this.variant === 'COPY_RECOVERABLE') return this._copies(snap.value.sets, args[0], ctx, Boolean(recoveryCatalog), new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey)), this.variant === 'COPY_RECOVERABLE');
+    if (this.variant === 'COPY' || this.variant === 'COPY_RECOVERABLE') return this._copies(snap.value.sets, args[0], ctx, new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey)), this.variant === 'COPY_RECOVERABLE');
     if (this.variant === 'TAG') {
       const tagged = snap.value.sets.filter(set => set.tag.label.toUpperCase() === (args[0] ?? '').toUpperCase());
       return ok(tagged.length === 0 ? [NO_BACKUP, ''] : this._detail(tagged, ctx));
@@ -224,7 +231,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       const fileNos = /^DATAFILE\s+(\d+(?:\s*,\s*\d+)*)$/i.exec(specification)?.[1]?.split(',').map(part => part.trim()) ?? [];
       const failedAt = [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx)))];
       for (const target of [...tablespaces.map(tablespace => ({ tablespace })), ...fileNos.map(fileNo => ({ fileNo }))]) {
-        const unknownTarget = unknownTargetFailure(ctx.getDatafiles(), target, failedAt, Boolean(recoveryCatalog));
+        const unknownTarget = unknownTargetFailure(ctx.getDatafiles(), target, failedAt);
         if (unknownTarget !== null) return err(unknownTarget);
       }
       const tablespaceFiles = new Set(
@@ -255,7 +262,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     return archivedLogLines(selected, ctx.dbName, ctx);
   }
 
-  private _copies(sets: ReadonlyArray<BackupSet>, specification: string | undefined, ctx: IRmanOracleContext, viaCatalog: boolean, expired: ReadonlySet<number>, recoverable = false): Result<string[], RmanError> {
+  private _copies(sets: ReadonlyArray<BackupSet>, specification: string | undefined, ctx: IRmanOracleContext, expired: ReadonlySet<number>, recoverable = false): Result<string[], RmanError> {
     const wanted = specification?.toUpperCase();
     const controlCopies = selectControlfileCopies(sets, {});
     const unmeasured = (): Result<string[], RmanError> => err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, `list copy ${specification === undefined ? '' : `of ${specification.toLowerCase()} `}recoverable`));
@@ -265,7 +272,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     const tablespace = /^TABLESPACE\s+(\S+)$/i.exec(specification ?? '')?.[1]?.toUpperCase();
     const fileNo = /^DATAFILE\s+(\d+)$/i.exec(specification ?? '')?.[1];
     const unknown = unknownTargetFailure(ctx.getDatafiles(), { fileNo, tablespace },
-      [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx)))], viaCatalog);
+      [rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx)))]);
     if (unknown !== null) return err(unknown);
     const copies = selectDatafileCopies(sets, ctx, { fileNo, tablespace });
     if (recoverable && specification !== undefined && copies.length === 0) return ok([]);

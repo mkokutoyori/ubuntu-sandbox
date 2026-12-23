@@ -555,7 +555,7 @@ channel doux: specifying datafile(s) in backup set
 input datafile file number=00002 name=/u01/app/oracle/oradata/ORCL/sysaux01.dbf
 channel doux: starting piece 1 at 18-JAN-27
 channel doux: finished piece 1 at 18-JAN-27
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_nnndf_EN_DOUCEUR_o3rgq674_.bkp tag=EN_DOUCEUR comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_nnndf_EN_DOUCEUR_e0dpuvyw_.bkp tag=EN_DOUCEUR comment=NONE
 channel doux: backup set complete, elapsed time: 00:00:33
 channel doux: throttle time: 0:00:22
 Finished backup at 18-JAN-27

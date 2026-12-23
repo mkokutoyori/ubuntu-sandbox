@@ -48,6 +48,7 @@ export interface ArchivedLogEntry {
 
 export interface BackupSet {
   readonly bsKey:          number;
+  readonly recid?:         number;
   readonly type:           BackupType;
   readonly level:          0 | 1;
   readonly dbId:           DbId;
@@ -61,6 +62,7 @@ export interface BackupSet {
   readonly autobackup?:    boolean;
   readonly spfileIncluded?: boolean;
   readonly keepForever?:   boolean;
+  readonly spfileDbUniqueName?: string;
   readonly keepUntilMs?:   number;
   readonly keepLogs?:      boolean;
   readonly sourceCopies?:  readonly string[];

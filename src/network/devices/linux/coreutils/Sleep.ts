@@ -26,6 +26,7 @@ const FACTORS: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400 };
  * `sleep: invalid time interval ‘x’` message and exit 1.
  */
 export function parseSleepOperand(token: string): number {
+  if (/^\+?inf(inity)?[smhd]?$/i.test(token)) return Infinity;
   const m = /^(\+?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|0[xX][0-9a-fA-F]+)([smhd]?)$/.exec(token);
   if (!m) throw new SleepError(token);
   const n = /^0[xX]/.test(m[1]) ? Number.parseInt(m[1], 16) : Number.parseFloat(m[1]);

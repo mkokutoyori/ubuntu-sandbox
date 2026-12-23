@@ -21,7 +21,7 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   host('ch11-dhclient-reserve', 'PC-SALLE', 'dhclient -v eth0\nip -4 addr show eth0', [/inet 192\.168\.30\.50\/24/]),
   fortios('ch11-dns', [
     'config system dns', 'set primary 198.51.100.10', 'set secondary 198.51.100.11', 'end',
-    'config system dns-server', 'edit "port3"', 'set mode forward-only', 'next', 'end',
+    'config system dns-server', 'edit "port3"', 'set mode recursive', 'next', 'end',
     'config system dns-database', 'edit "brumevent"', 'set domain "brumevent.local"', 'set type primary', 'set view shadow', 'set authoritative disable',
     'config dns-entry', 'edit 1', 'set hostname "srv-web"', 'set ip 192.168.20.10', 'next', 'edit 2', 'set hostname "fgt"', 'set ip 192.168.30.1', 'next', 'end', 'next', 'end',
     'show system dns-database',
@@ -45,7 +45,7 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
     'set webfilter-profile "WEB-Agence"', 'set ssl-ssh-profile "certificate-inspection"', 'next', 'end',
     'show firewall policy 1',
   ].join('\n'), [ACCEPTED]),
-  host('ch12-curl-bloque', 'PC-ADMIN', 'curl -sS -m 5 -H "Host: example.com" http://198.51.100.10/; echo "[code=$?]"', [/^\[code=28\]$/m], { forbids: [/Bienvenue/] }),
+  host('ch12-curl-bloque', 'PC-ADMIN', 'curl -sS -m 5 -H "Host: example.com" http://198.51.100.10/', [/Web Page Blocked/], { forbids: [/Bienvenue/] }),
   host('ch12-curl-passe', 'PC-ADMIN', 'curl -sS -m 5 -H "Host: autre-site.test" http://198.51.100.10/', [/Bienvenue sur Internet/]),
   fortios('ch12-journal-utm', 'execute log filter category 3\nexecute log filter field action "blocked"\nexecute log display', [ACCEPTED], { head: 4, tail: 2 }),
   host('ch12-fichiers-pieges', 'INTERNET', [
@@ -59,7 +59,7 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
     'next', 'end',
     'config firewall policy', 'edit 1', 'set file-filter-profile "FICHIERS-Agence"', 'next', 'end',
   ].join('\n'), [ACCEPTED]),
-  host('ch12-test-piege', 'PC-ADMIN', 'curl -sS -m 5 http://198.51.100.10/photo.jpg; echo "[code=$?]"', [/^\[code=28\]$/m], { forbids: [/^MZ/m] }),
+  host('ch12-test-piege', 'PC-ADMIN', 'curl -sS -m 5 http://198.51.100.10/photo.jpg', [/File Blocked/], { forbids: [/^MZ/m] }),
   host('ch12-test-vraie', 'PC-ADMIN', 'curl -sS -m 5 http://198.51.100.10/vraie.jpg', [/vraie image/]),
   fortios('ch12-versions', 'diagnose autoupdate versions', [ACCEPTED], { head: 10, tail: 2 }),
 
@@ -67,7 +67,7 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
     'config webfilter urlfilter', 'edit 1', 'config entries', 'edit 3', 'set url "*.jeux-en-ligne.test"', 'set type wildcard', 'set action block', 'next', 'end', 'next', 'end',
     'show webfilter urlfilter',
   ].join('\n'), [/set url "\*\.jeux-en-ligne\.test"/], { head: 1, tail: 12, shows: [/new entry/] }),
-  host('tp3-test-bloque', 'PC-ADMIN', 'curl -sS -m 5 -H "Host: www.jeux-en-ligne.test" http://198.51.100.10/; echo "[code=$?]"', [/^\[code=28\]$/m], { forbids: [/Bienvenue/] }),
+  host('tp3-test-bloque', 'PC-ADMIN', 'curl -sS -m 5 -H "Host: www.jeux-en-ligne.test" http://198.51.100.10/', [/Web Page Blocked/], { forbids: [/Bienvenue/] }),
   host('tp3-test-temoin', 'PC-ADMIN', 'curl -sS -m 5 -H "Host: www.autre-site.test" http://198.51.100.10/', [/Bienvenue sur Internet/]),
   fortios('tp3-journal', 'execute log filter category 3\nexecute log filter field action "blocked"\nexecute log display', [/jeux-en-ligne\.test/, /profile="WEB-Agence"/], { head: 4, tail: 1 }),
 ];

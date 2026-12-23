@@ -13,12 +13,12 @@ oracle@srv-ora:~$ cd /u01/app/oracle/oradata/ORCL
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ ls -l *.dbf
 -rw-r--r-- 1 oracle oinstall  20979712 Jan 18 08:20 archives01.dbf
 -rw-r--r-- 1 oracle oinstall  31465472 Jan 18 08:20 photos01.dbf
--rw-r--r-- 1 oracle oinstall  52436992 Jan 18 08:20 refuge01.dbf
--rw-r--r-- 1 oracle oinstall 576724992 Jan 18 08:20 sysaux01.dbf
--rw-r--r-- 1 oracle oinstall 838868992 Jan 18 08:20 system01.dbf
--rw-r--r-- 1 oracle oinstall 104865792 Dec 21 17:08 temp01.dbf
--rw-r--r-- 1 oracle oinstall 209723392 Jan 18 08:20 undotbs01.dbf
--rw-r--r-- 1 oracle oinstall 104865792 Jan 18 08:20 users01.dbf
+-rw-r----- 1 oracle oinstall  52436992 Jan 18 08:20 refuge01.dbf
+-rw-r----- 1 oracle oinstall 576724992 Jan 18 08:20 sysaux01.dbf
+-rw-r----- 1 oracle oinstall 838868992 Jan 18 08:20 system01.dbf
+-rw-r----- 1 oracle oinstall 104865792 Dec 21 17:08 temp01.dbf
+-rw-r----- 1 oracle oinstall 209723392 Jan 18 08:20 undotbs01.dbf
+-rw-r----- 1 oracle oinstall 104865792 Jan 18 08:20 users01.dbf
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ rm refuge01.dbf
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ cd
 ```

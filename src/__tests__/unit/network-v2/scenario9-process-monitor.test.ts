@@ -212,6 +212,7 @@ chmod +x /usr/local/bin/process-monitor.sh`);
       await run('(crontab -l 2>/dev/null; echo "*/5 * * * * /usr/local/bin/process-monitor.sh") | crontab -');
       await run('rm -f /var/log/process-monitor.log');
       srv.advanceTime(5 * 60 * 1000);
+      await new Promise((resolve) => setTimeout(resolve, 200));
       const log = await run('cat /var/log/process-monitor.log');
       expect(log).toContain('Tous les processus OK');
     });

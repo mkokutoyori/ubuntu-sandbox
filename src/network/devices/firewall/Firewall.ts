@@ -82,8 +82,8 @@ import { RevisionStore } from './config/RevisionStore';
 import { LdbMonitorTable } from './health/LdbMonitor';
 import { LinkMonitorTable, type LinkMonitorStatus } from './health/LinkMonitor';
 import { dialTcp, parseDialAddress } from '../../tcp/dial';
-import { isDialFailure, type TcpSegment } from '../../tcp/types';
-import { resetSegmentAt, resetSegmentFor } from '../../tcp/TcpStack';
+import { isDialFailure, TCP_BASE_HEADER_BYTES, type TcpSegment } from '../../tcp/types';
+import { closingDataSegment, resetSegmentAt, resetSegmentFor, segmentPayloadSize } from '../../tcp/TcpStack';
 import { PortNumber } from '../../core/ports/PortNumber';
 import {
   RealServerPool, type LdbMethod, type RealServer,
@@ -176,7 +176,7 @@ import type { TacacsClientAgent } from '../../tacacs/TacacsClientAgent';
 import type { IdentityTable } from './identity/IdentityTable';
 import type { RemoteServer, UserDirectory } from './identity/UserDirectory';
 import { ceilingOf, type VdomResource, type VdomResourceLimits } from './vdom/VdomLimits';
-import type { IpsecTunnelTable, Phase1Tunnel } from './vpn/IpsecTunnelTable';
+import type { GatewaySecurityAssociation, IpsecTunnelTable, Phase1Tunnel } from './vpn/IpsecTunnelTable';
 import type { CertificateStore } from './vpn/CertificateStore';
 import type { PkiPeerStore } from './vpn/PkiPeers';
 import type { OcspPolicyStore } from './vpn/OcspPolicy';
@@ -198,6 +198,7 @@ import { MANAGEMENT_SERVICES, type ManagementPorts } from './mgmt/ManagementAcce
 import type { CaptivePortalRedirect } from './auth/CaptivePortalRedirect';
 import { SslDeepInspection } from './inspection/SslDeepInspection';
 import { ClearHttpProxy } from './inspection/ClearHttpProxy';
+import { renderReplacementPage, replacementPageFor } from './inspection/ReplacementMessages';
 import { SslOffload, type SslOffloadMode } from './inspection/SslOffload';
 import { ModeCfgPool } from './vpn/ModeCfgPool';
 import type { CryptoMapEntry, IkeConfigReply, IkeConfigRequest } from '../../ipsec/IPSecTypes';
@@ -293,6 +294,10 @@ export interface TrafficLogger {
   onLocalTraffic?(facts: LocalTrafficFacts): void;
   onInspected?(context: PacketContext, verdict: UtmVerdict): void;
 }
+
+const REPLACED_VERDICTS: ReadonlySet<UtmVerdict['kind']> = new Set([
+  'virus', 'url-blocked', 'category-blocked', 'file-type-blocked',
+]);
 
 const QUARANTINE_CAUSES: Readonly<Partial<Record<UtmVerdict['kind'], BanCause>>> = Object.freeze({
   virus: 'AV', 'ips-blocked': 'IPS', 'application-blocked': 'APP',
@@ -728,6 +733,8 @@ export class Firewall extends Equipment {
         if (verdict.kind === 'virus') this.raiseOncePerSession(context, { kind: 'virus', name: verdict.detail });
         if (verdict.kind === 'dns-blocked' && verdict.blocked) this.answerBlockedDns(verdict, context);
       },
+      onFlowBlocked: (verdict, context) => { this.answerBlockedHttp(verdict, context); },
+      onBlockedSessionPacket: (context) => { this.resetAnsweredSession(context); },
       onOversize: (blocked, context) => { this.raiseOncePerSession(context, { kind: 'oversize', blocked }); },
       onDosAnomaly: (finding, iface, packet) => {
         this.quarantine(packet.sourceIP, finding.quarantineSec, 'DOS');
@@ -1871,6 +1878,21 @@ export class Firewall extends Equipment {
   }
 
   getModeCfgPool(): ModeCfgPool { return this.modeCfg; }
+
+  localGatewayOf(tunnel: string): string {
+    return this.interfaces.get(this.tunnelBoundInterface(tunnel) ?? '')?.ip ?? '0.0.0.0';
+  }
+
+  ikeGatewaysOf(tunnel: string): readonly GatewaySecurityAssociation[] {
+    const entry = cryptoEntryFor(this.ipsec, tunnel);
+    if (!entry) return [];
+    return this.ipsec.observables.ikeSAs.get()
+      .filter(sa => this.ipsec.negotiatedEntryFor(sa.peerIp) === entry && this.ipsec.hasIkeSA(sa.peerIp))
+      .map(sa => ({
+        peer: sa.peerIp, local: sa.localIp, createdAt: sa.createdAt,
+        natTraversal: this.ipsec.getIPSecSAs(sa.peerIp)[0]?.natT === true,
+      }));
+  }
 
   private answerConfigMethod(
     peer: string, request: IkeConfigRequest, negotiated?: CryptoMapEntry | null,
@@ -4040,11 +4062,15 @@ export class Firewall extends Equipment {
   private sendSessionReset(
     vdomName: string, fromIp: string, fromPort: number, toIp: string, toPort: number, sequence: number,
   ): void {
+    this.sendSegmentToward(vdomName, fromIp, toIp, resetSegmentAt(fromPort, toPort, sequence, fromIp, toIp));
+  }
+
+  private sendSegmentToward(vdomName: string, fromIp: string, toIp: string, segment: TcpSegment): void {
     const route = this.vdoms.require(vdomName).routes.resolveNextHop(toIp);
     if (route === undefined) return;
-    const reset = resetSegmentAt(fromPort, toPort, sequence, fromIp, toIp);
     this.forward(route.iface, createIPv4Packet(
-      new IPAddress(fromIp), new IPAddress(toIp), IP_PROTO_TCP, ICMP_ERROR_TTL, reset, 20), route.nextHop);
+      new IPAddress(fromIp), new IPAddress(toIp), IP_PROTO_TCP, ICMP_ERROR_TTL, segment,
+      TCP_BASE_HEADER_BYTES + segmentPayloadSize(segment)), route.nextHop);
   }
 
   private sendDenyReply(ingressPort: string, packet: IPv4Packet): void {
@@ -4065,6 +4091,38 @@ export class Firewall extends Equipment {
   private sendTimeExceeded(ingressPort: string, packet: IPv4Packet): void {
     this.sendIcmpError(ingressPort, packet, 'time-exceeded',
       ICMP_TTL_EXPIRED_IN_TRANSIT, {});
+  }
+
+  private answerBlockedHttp(verdict: UtmVerdict, context: PacketContext): void {
+    const { session, packet } = context;
+    if (session === undefined || packet.type !== 'ipv4' || !REPLACED_VERDICTS.has(verdict.kind)) return;
+    const segment = packet.payload as TcpSegment | undefined;
+    if (packet.protocol !== IP_PROTO_TCP || segment?.type !== 'tcp') return;
+
+    const vdom = this.vdoms.vdomOfInterface(session.ingressInterface);
+    const fromClient = context.sessionDirection !== 's2c';
+    const towardClient = fromClient ? segment.acknowledgement : segment.sequence;
+    const towardServer = fromClient ? segment.sequence : segment.acknowledgement;
+    session.utmAnswered = true;
+    this.sendSessionReset(vdom, session.s2c.destIP, session.s2c.destPort,
+      session.s2c.sourceIP, session.s2c.sourcePort, towardServer);
+    const { sourceIP: client, sourcePort: clientPort, destIP: server, destPort: serverPort } = session.c2s;
+    if (!fromClient && !String(segment.payload).startsWith('HTTP/')) {
+      this.sendSessionReset(vdom, server, serverPort, client, clientPort, towardClient);
+      return;
+    }
+    const acknowledged = fromClient ? segment.sequence + segmentPayloadSize(segment) : segment.acknowledgement;
+    this.sendSegmentToward(vdom, server, client, closingDataSegment(
+      serverPort, clientPort, towardClient, acknowledged, renderReplacementPage(replacementPageFor(verdict)), server, client));
+  }
+
+  private resetAnsweredSession(context: PacketContext): void {
+    const { session, packet } = context;
+    if (session?.utmAnswered !== true || context.sessionDirection === 's2c' || packet.type !== 'ipv4') return;
+    const segment = packet.payload as TcpSegment | undefined;
+    if (segment?.type !== 'tcp' || !segment.flags.fin) return;
+    this.sendDenyReply(context.ingressPort, packet);
+    this.vdoms.contextOfInterface(session.ingressInterface).sessions.close(session, 'tcp-rst');
   }
 
   private answerBlockedDns(verdict: UtmVerdict, context: PacketContext): void {

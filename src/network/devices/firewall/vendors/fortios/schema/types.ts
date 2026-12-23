@@ -37,18 +37,8 @@ import type {
   SnmpCommunitySettings, SnmpMibViewSettings, SnmpSysinfoSettings, SnmpUserSettings,
 } from '../../../mgmt/FirewallSnmp';
 import type { FirewallDnsSettings } from '../../../l3/FirewallDnsClient';
-import type { DnsServerInterface } from '../../../l3/FirewallDnsServer';
+import type { DnsServerInterface, DnsZone } from '../../../l3/FirewallDnsServer';
 
-export interface FortiDnsZonePatch {
-  readonly name: string;
-  readonly domain: string;
-  readonly type: string;
-  readonly authoritative: boolean;
-  readonly primaryName?: string;
-  readonly contact?: string;
-  readonly ipPrimary?: string;
-  readonly entries: ReadonlyArray<{ hostname: string; ip: string; ttl?: number }>;
-}
 import type {
   BgpConfiguration, OspfConfiguration, RipConfiguration,
 } from '../../../routing/DynamicRoutingTypes';
@@ -558,7 +548,7 @@ export interface FortiCommitDevice {
   applyInterfacePolicy(policy: InterfacePolicy): void;
   removeInterfacePolicy(id: number): void;
   removeIpMacBinding(id: number): void;
-  applyDnsZone(zone: FortiDnsZonePatch): void;
+  applyDnsZone(zone: DnsZone): void;
   removeDnsZone(name: string): void;
   resolveFqdnNow(fqdn: string): void;
   setCaptivePortalInterface(iface: string, on: boolean): void;

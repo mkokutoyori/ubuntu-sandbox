@@ -395,6 +395,7 @@ export class FortiShell {
         }));
       },
       onSessionClosed: (session, reason) => {
+        if (session.refused) return;
         const vdom = this.fw.vdomOfInterface(session.ingressInterface);
         const rule = session.policyId === undefined
           ? undefined
@@ -1232,10 +1233,10 @@ export class FortiShell {
     if (path.startsWith('vpn ipsec tunnel name ')) {
       const wanted = path.slice('vpn ipsec tunnel name '.length).trim();
       if (this.fw.getTunnelTable().getPhase1(wanted) === undefined) return '';
-      return renderVpnTunnelList(this.fw.getTunnelTable(), this.fw.now(), wanted);
+      return renderVpnTunnelList(this.fw.getTunnelTable(), this.fw.now(), this.fw, wanted);
     }
     if (path === 'vpn ipsec tunnel details' || path === 'vpn ipsec tunnel name') {
-      return renderVpnTunnelList(this.fw.getTunnelTable(), this.fw.now());
+      return renderVpnTunnelList(this.fw.getTunnelTable(), this.fw.now(), this.fw);
     }
     if (path === 'system fortiguard-service status') {
       return renderFortiguardServiceStatus();

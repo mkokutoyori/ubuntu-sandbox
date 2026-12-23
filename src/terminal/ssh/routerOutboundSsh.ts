@@ -1,3 +1,4 @@
+import { execTerminalText } from '@/network/protocols/ssh/channels/ISshChannel';
 import { connectionClosedLine } from '@/terminal/ssh/remoteTerminal';
 import type { Equipment } from '@/network/equipment/Equipment';
 import { isOk } from '@/network/protocols/ssh/Result';
@@ -52,7 +53,7 @@ export async function runRouterOutboundSsh(req: RouterOutboundSshRequest): Promi
       if (!isOk(channel)) return '';
       const result = await channel.value.execute();
       channel.value.close();
-      return (result?.stdout ?? '').replace(/\n+$/, '');
+      return execTerminalText(result).replace(/\n+$/, '');
     }
     const shell = session.openShellChannel();
     if (!isOk(shell)) return '';

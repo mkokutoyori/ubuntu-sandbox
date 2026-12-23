@@ -59,7 +59,7 @@ Le simulateur reproduit aussi fidèlement que possible le comportement des vrais
 
 ### Comment lire ce cours
 
-Le cours est découpé en sept parties, qu'il vaut mieux lire dans l'ordre, car chacune s'appuie sur les précédentes :
+Le cours est découpé en huit parties, qu'il vaut mieux lire dans l'ordre, car chacune s'appuie sur les précédentes :
 
 1. **Comprendre avant de protéger.** Ce qu'est la sécurité, ce qui menace un serveur, la prise en main du laboratoire et du terminal, et un premier état des lieux de notre serveur, vu par les yeux d'un attaquant.
 2. **Les comptes et les droits.** Qui a le droit de se connecter, avec quel mot de passe, et pour faire quoi.
@@ -68,6 +68,7 @@ Le cours est découpé en sept parties, qu'il vaut mieux lire dans l'ordre, car 
 5. **Réduire la surface d'attaque.** Moins il y a de choses qui tournent, moins il y a de choses à attaquer.
 6. **Chiffrer.** Rendre illisible ce qui circule sur le réseau.
 7. **Surveiller et réagir.** Voir venir l'attaque, en garder la trace, et savoir quoi faire le jour où elle réussit.
+8. **Aller plus loin.** Travailler de l'extérieur par un VPN, passer par un bastion, demander un code en plus de la clé, mettre les services en cage, et surveiller chaque fichier.
 
 Chaque chapitre se termine par un petit résumé, et chaque partie par un **TP** : un exercice plus long, que je vous encourage vivement à faire *avant* de lire la correction. C'est en se trompant qu'on apprend, et dans le laboratoire, se tromper ne coûte rien. Sur un vrai serveur, en revanche…
 

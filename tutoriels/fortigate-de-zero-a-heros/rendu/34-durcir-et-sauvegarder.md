@@ -134,7 +134,13 @@ FGT-01 (global) # set admin-sport 8443
 FGT-01 (global) # set admin-ssh-port 2222
 FGT-01 (global) # end
 FGT-01 # show full-configuration system global
-[... 55 lignes omises ...]
+[... 5 lignes omises ...]
+    set admin-sport 8443
+    set admin-ssh-port 2222
+[... 4 lignes omises ...]
+    set admin-lockout-threshold 3
+    set admin-lockout-duration 300
+[... 42 lignes omises ...]
 ```
 
 ### 5. Une bannière légale
@@ -171,14 +177,14 @@ Vérifions sur le serveur que le fichier est bien arrivé, et qu'il est illisibl
 ```console
 root@pc-admin:~# ls -l /srv/tftp
 total 112
--rw-r--r-- 1 root root   1269 Dec 23 01:11 brumevent-ca.crt
--rw-r--r-- 1 tftp tftp 101663 Dec 23 01:12 brumevent-durci.conf
--rw-r--r-- 1 root root   1229 Dec 23 01:11 FGT-VPN.crt
--rw-r--r-- 1 tftp tftp   1050 Dec 23 01:11 FGT-VPN.csr
+-rw-r--r-- 1 root root   1269 Dec 23 05:29 brumevent-ca.crt
+-rw-r--r-- 1 tftp tftp 101651 Dec 23 05:30 brumevent-durci.conf
+-rw-r--r-- 1 root root   1229 Dec 23 05:29 FGT-VPN.crt
+-rw-r--r-- 1 tftp tftp   1050 Dec 23 05:29 FGT-VPN.csr
 root@pc-admin:~# head -c 120 /srv/tftp/brumevent-durci.conf; echo
 #FGTCONFIG-ENCRYPTED-AES256-GCM
-nSS9XUPzSNqdOdf6Bjtramz2ucAoixF+fnTiG8TpQuiDBdIedJZFI7SKZm42KmUm
-YaI+CESwcviXvnVdorTF9hp
+bwKz1Jgv3DB32LXExa/bZK4d89HGonMBG8YM1fxFyGUD5J/5907XNziXX5L3Y0dh
+jxTjBdbqCtSgDdLL5fqyrZW
 ```
 
 Le fichier appartient à l'utilisateur `tftp` (c'est le serveur qui l'a écrit) et commence par l'en-tête `#FGTCONFIG-ENCRYPTED-AES256-GCM`, suivi de données chiffrées : quelqu'un qui volerait ce fichier n'y lirait ni les adresses, ni les politiques, ni les secrets. La restauration se fait par la commande symétrique, `execute restore config tftp <fichier> <serveur> <mot de passe>`, qui remplace la configuration courante par celle du fichier (un vrai boîtier redémarre pour l'appliquer).

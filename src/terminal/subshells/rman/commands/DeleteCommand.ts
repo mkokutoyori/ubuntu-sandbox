@@ -10,6 +10,7 @@
  *   - 'ARCHIVELOG' : remove every archived log via VFS (no-op when empty)
  */
 
+import { recidOf } from '../catalog/recovery/CatalogedRepository';
 import { obsoleteTableLines } from '../core/obsoleteTable';
 import { findObsolescence } from '../policy/archivedLogRetention';
 import { ok, err, type Result } from '../core/Result';
@@ -259,7 +260,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
       if (this.uncatalog) catalog.deleteBackupSet(set.bsKey);
       else dropBackupSet(ctx, catalog, set);
       const kind = set.type === 'CONTROLFILECOPY' ? 'control file copy' : 'datafile copy';
-      return [`${this.uncatalog ? 'uncataloged' : 'deleted'} ${kind}`, `${kind} file name=${piece.path} RECID=${piece.key.bpKey} STAMP=${oracleStamp(ctx, piece.completionTime)}`];
+      return [`${this.uncatalog ? 'uncataloged' : 'deleted'} ${kind}`, `${kind} file name=${piece.path} RECID=${recidOf(piece)} STAMP=${oracleStamp(ctx, piece.completionTime)}`];
     });
     const deletedLogs = this.archivedLogDeletions(logs, cmdCtx, expiredOnly);
     const deleted = [...deletedCopies, ...deletedLogs];

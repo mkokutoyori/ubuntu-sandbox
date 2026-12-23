@@ -130,7 +130,7 @@ config firewall policy
 end
 ```
 
-Trois lignes ont été ajoutées : `utm-status enable` (active l'inspection), `webfilter-profile "WEB-Agence"` (le profil) et `inspection-mode flow`. La ligne `ssl-ssh-profile "certificate-inspection"` règle la façon dont le trafic chiffré est traité ; nous y reviendrons.
+Trois lignes ont été ajoutées : `utm-status enable` (active l'inspection), `webfilter-profile "WEB-Agence"` (le profil) et `inspection-mode flow`. La ligne `ssl-ssh-profile "certificate-inspection"` règle la façon dont le trafic chiffré est traité : ce sera le sujet du chapitre 24.
 
 Testons. D'abord un site qui n'est pas sur la liste :
 
@@ -142,12 +142,11 @@ root@pc-admin:~# curl -sS -m 5 -H "Host: autre-site.test" http://198.51.100.10/
 La page s'affiche. Maintenant le site interdit (on simule le nom de site avec l'en-tête `Host`, car notre « Internet » est un seul serveur) :
 
 ```console
-root@pc-admin:~# curl -sS -m 5 -H "Host: example.com" http://198.51.100.10/; echo "[code=$?]"
-curl: (28) Operation timed out after 5000 milliseconds with 0 bytes received
-[code=28]
+root@pc-admin:~# curl -sS -m 5 -H "Host: example.com" http://198.51.100.10/
+<html><head><title>Web Page Blocked</title></head><body><h1>Web Page Blocked</h1><p>You have tried to access a web page that is in violation of your Internet usage policy.</p><p>URL: example.com/</p></body></html>
 ```
 
-Pas de page : le FortiGate a reconnu `example.com` dans la requête et ne transmet rien. Les journaux ont tout vu :
+Ce n'est pas la page du site : c'est celle **du FortiGate**. Il a reconnu `example.com` dans la requête, l'a arrêtée, et a répondu lui-même au poste. L'employé sait donc pourquoi il est bloqué, et n'appelle pas le support pour une « panne ». Les journaux ont tout vu :
 
 ```fortios
 FGT-01 # execute log filter category 3
@@ -156,7 +155,7 @@ FGT-01 # execute log display
 1 logs found.
 [... 2 lignes omises ...]
 
-1: date=2026-12-23 time=01:42:14 eventtime=1797986534449387800 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" eventtype="urlfilter" policyid=1 sessionid=1 srcip=192.168.10.10 srcport=43216 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="example.com" profile="WEB-Agence" action="blocked" url="http://example.com/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
+1: date=2026-12-23 time=06:00:10 eventtime=1798002010299399700 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" eventtype="urlfilter" policyid=1 sessionid=1 srcip=192.168.10.10 srcport=33542 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="example.com" profile="WEB-Agence" action="blocked" url="http://example.com/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
 ```
 
 Cette fois, la catégorie est **3** : les journaux **UTM** (*Unified Threat Management*, gestion unifiée des menaces), qui enregistrent ce que les profils détectent. On y lit `subtype="webfilter"`, `action="blocked"`, le nom d'hôte (`example.com`) et le profil qui a décidé : tout ce qu'il faut pour répondre à « qui a tenté d'aller où ? ».
@@ -176,9 +175,9 @@ root@internet:~# printf 'MZ\x90\x00\x03\x00\x00\x00\x04\x00' | sudo tee /var/www
 root@internet:~# printf '\xff\xd8\xff\xe0 vraie image' | sudo tee /var/www/site/vraie.jpg >/dev/null
 root@internet:~# ls -l /var/www/site
 total 12
--rw-r--r-- 1 root root 58 Dec 23 00:42 index.html
--rw-r--r-- 1 root root 10 Dec 23 00:42 photo.jpg
--rw-r--r-- 1 root root 16 Dec 23 00:42 vraie.jpg
+-rw-r--r-- 1 root root 58 Dec 23 05:00 index.html
+-rw-r--r-- 1 root root 10 Dec 23 05:00 photo.jpg
+-rw-r--r-- 1 root root 16 Dec 23 05:00 vraie.jpg
 ```
 
 Créons le profil de filtrage et attachons-le à la politique :
@@ -210,12 +209,11 @@ FGT-01 (policy) # end
 La règle `Pas-d-executables` bloque les fichiers de type `exe` et `msi` pour les téléchargements (`http-get`) et les envois (`http-post`), quelle que soit la direction. Essayons de télécharger la fausse photo :
 
 ```console
-root@pc-admin:~# curl -sS -m 5 http://198.51.100.10/photo.jpg; echo "[code=$?]"
-curl: (28) Operation timed out after 5000 milliseconds with 0 bytes received
-[code=28]
+root@pc-admin:~# curl -sS -m 5 http://198.51.100.10/photo.jpg
+<html><head><title>File Blocked</title></head><body><h1>File Blocked</h1><p>The file type is not permitted by the file filter.</p></body></html>
 ```
 
-Rien n'est livré : le déguisement n'a pas trompé le pare-feu. Et la vraie image ?
+Pas un octet du fichier n'est livré, une page de blocage le remplace : le déguisement n'a pas trompé le pare-feu. Et la vraie image ?
 
 ```console
 root@pc-admin:~# curl -sS -m 5 http://198.51.100.10/vraie.jpg

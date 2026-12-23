@@ -922,7 +922,18 @@ export class LinuxFirewallManager {
     return !isV6 && IPAddress.isValid(mask);
   }
 
-  private parseRuleArgs(action: Action, args: string[]): UfwRule | string {
+  private parseRuleArgs(action: Action, given: string[]): UfwRule | string {
+    const commentAt = given.indexOf('comment');
+    if (commentAt < 0) return this.parseUncommentedRule(action, given);
+    const comment = given[commentAt + 1];
+    if (comment === undefined) return "ERROR: Option 'comment' missing required argument";
+    if (comment.includes("'")) return 'ERROR: Invalid syntax';
+    const rule = this.parseUncommentedRule(action, [...given.slice(0, commentAt), ...given.slice(commentAt + 2)]);
+    if (typeof rule !== 'string') rule.comment = comment;
+    return rule;
+  }
+
+  private parseUncommentedRule(action: Action, args: string[]): UfwRule | string {
     let i = 0;
 
     let direction: RuleDirection = 'in';
@@ -1005,7 +1016,6 @@ export class LinuxFirewallManager {
     let fromPort = '';
     let port = '';
     let proto = '';
-    let comment = '';
 
     let i = 0;
     while (i < args.length) {
@@ -1030,10 +1040,6 @@ export class LinuxFirewallManager {
           i += 2;
         }
         if (word === 'from') { from = resolved; fromPort = boundPort; } else { to = resolved; port = boundPort; }
-      } else if (word === 'comment') {
-        if (i + 1 >= args.length) return 'ERROR: missing comment text';
-        comment = args.slice(i + 1).join(' ');
-        i = args.length;
       } else {
         return 'ERROR: invalid rule syntax';
       }
@@ -1047,7 +1053,7 @@ export class LinuxFirewallManager {
 
     const portStr = port ? (proto ? `${port}/${proto}` : port) : 'Anywhere';
     return {
-      action, direction, port: portStr, from, to, iface, v6: false, comment, route: false,
+      action, direction, port: portStr, from, to, iface, v6: false, comment: '', route: false,
       ...(fromPort ? { fromPort } : {}), ...(proto && !port ? { proto } : {}),
     };
   }
@@ -1461,25 +1467,29 @@ export class LinuxFirewallManager {
 
   // ─── VFS persistence ─────────────────────────────────────────────
 
+  private saveWhenChanged(path: string, text: string): void {
+    if (this.vfs.readFile(path) !== text) this.vfs.writeFile(path, text, 0, 0, 0o022);
+  }
+
   private syncToVfs(): void {
     if (!this.vfs) return;
     this.syncConfToVfs();
     const v4Rules = this.rules.filter(r => !r.v6);
-    this.vfs.writeFile('/etc/ufw/user.rules', this.generateIptablesRules(v4Rules, false), 0, 0, 0o022);
+    this.saveWhenChanged('/etc/ufw/user.rules', this.generateIptablesRules(v4Rules, false));
     const v6Rules = this.rules.filter(r => r.v6);
-    this.vfs.writeFile('/etc/ufw/user6.rules', this.generateIptablesRules(v6Rules, true), 0, 0, 0o022);
+    this.saveWhenChanged('/etc/ufw/user6.rules', this.generateIptablesRules(v6Rules, true));
   }
 
   private syncConfToVfs(): void {
     if (!this.vfs) return;
     const policy = this.policies();
     const conf = [['ENABLED', this.enabled ? 'yes' : 'no'], ['LOGLEVEL', this.logLevel()]] as const;
-    this.vfs.writeFile('/etc/ufw/ufw.conf', conf.reduce((text, [key, value]) => setUfwDefault(text, key, value), this.vfs.readFile('/etc/ufw/ufw.conf') ?? ''), 0, 0, 0o022);
+    this.saveWhenChanged('/etc/ufw/ufw.conf', conf.reduce((text, [key, value]) => setUfwDefault(text, key, value), this.vfs.readFile('/etc/ufw/ufw.conf') ?? ''));
     const defaults = [
       ['DEFAULT_INPUT_POLICY', policy.input], ['DEFAULT_OUTPUT_POLICY', policy.output], ['DEFAULT_FORWARD_POLICY', policy.forward],
       ['DEFAULT_APPLICATION_POLICY', this.defaultApplication.toUpperCase()],
     ] as const;
-    this.vfs.writeFile('/etc/default/ufw', defaults.reduce((text, [key, value]) => setUfwDefault(text, key, `"${value}"`), this.vfs.readFile('/etc/default/ufw') ?? ''), 0, 0, 0o022);
+    this.saveWhenChanged('/etc/default/ufw', defaults.reduce((text, [key, value]) => setUfwDefault(text, key, `"${value}"`), this.vfs.readFile('/etc/default/ufw') ?? ''));
   }
 
   private generateIptablesRules(rules: UfwRule[], ipv6: boolean): string {

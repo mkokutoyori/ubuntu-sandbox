@@ -1,3 +1,4 @@
+import { whenReady, type Eventual } from '@/events/Eventual';
 import { splitCronCommand } from './CronCommandLine';
 import type { CronJob } from './CronSchedule';
 
@@ -25,7 +26,7 @@ export interface CronSource {
 
 export interface CronEngineDeps {
   sources: CronSource[];
-  runner(command: string, ctx: CronRunContext): CronRunResult;
+  runner(command: string, ctx: CronRunContext): Eventual<CronRunResult>;
   openSession?(user: string): CronSession | null;
   syslog(tag: string, message: string): void;
   deliverMail(recipient: string, body: string): void;
@@ -84,9 +85,10 @@ export class CronEngine {
     const entryEnv = this.entryEnvironment(job);
     this.deps.syslog('CRON', `(${job.user}) CMD (${command})`);
     const env = { ...session?.environment, ...entryEnv };
-    const result = this.deps.runner(command, { user: job.user, env, input });
-    this.maybeMail(job, command, entryEnv, result);
-    session?.close();
+    whenReady(this.deps.runner(command, { user: job.user, env, input }), (result) => {
+      this.maybeMail(job, command, entryEnv, result);
+      session?.close();
+    });
   }
 
   private entryEnvironment(job: CronJob): Record<string, string> {

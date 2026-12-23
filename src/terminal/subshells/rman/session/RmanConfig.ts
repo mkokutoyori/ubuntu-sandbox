@@ -8,6 +8,7 @@
 
 import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { RedundancyPolicy } from '../policy/RedundancyPolicy';
+import { retentionPolicyFrom, savedRetentionPolicy, type SavedRetentionPolicy } from '../policy/savedRetentionPolicy';
 
 export interface TapeDevice {
   readonly parallelism: number;
@@ -62,6 +63,22 @@ export interface ConfigDelta {
   readonly key:      string;
   readonly oldValue: string;
   readonly newValue: string;
+}
+
+export interface SavedRmanConfig extends Omit<RmanConfigSnapshot,
+  'retentionPolicy' | 'channelOptions' | 'excludedTablespaces' | 'auxnames' | 'dbUniqueNames' | 'controlfileAutobackupDefault'> {
+  readonly retention: SavedRetentionPolicy;
+  readonly channelOptions: ReadonlyArray<readonly [string, string]>;
+  readonly excludedTablespaces: readonly string[];
+  readonly auxnames: ReadonlyArray<readonly [number, string]>;
+  readonly dbUniqueNames: ReadonlyArray<readonly [string, string]>;
+  readonly recordSlots: ReadonlyArray<string | null>;
+  readonly recordWrites: number;
+}
+
+function refill<K, V>(target: Map<K, V>, entries: ReadonlyArray<readonly [K, V]>): void {
+  target.clear();
+  for (const [key, value] of entries) target.set(key, value);
 }
 
 export const CONTROLFILE_AUTOBACKUP_DEFAULT = true;
@@ -131,6 +148,51 @@ export class RmanConfig {
       dbUniqueNames:          this._dbUniqueNames,
       controlfileAutobackupDefault: this._controlfileAutobackupDefault,
     };
+  }
+
+  save(): SavedRmanConfig | undefined {
+    if (this._recordWrites === 0 && this._excludedTablespaces.size === 0 && this._auxnames.size === 0) return undefined;
+    const { retentionPolicy, controlfileAutobackupDefault: _factoryValue, ...plain } = this.snapshot();
+    return {
+      ...plain,
+      retention: savedRetentionPolicy(retentionPolicy),
+      channelOptions: [...this._channelOptions],
+      excludedTablespaces: [...this._excludedTablespaces],
+      auxnames: [...this._auxnames],
+      dbUniqueNames: [...this._dbUniqueNames],
+      recordSlots: [...this._recordSlots],
+      recordWrites: this._recordWrites,
+    };
+  }
+
+  load(saved: SavedRmanConfig): void {
+    this._retentionPolicy = retentionPolicyFrom(saved.retention);
+    this._controlfileAutobackup = saved.controlfileAutobackup;
+    this._controlfileAutobackupFormat = saved.controlfileAutobackupFormat;
+    this._defaultDeviceType = saved.defaultDeviceType;
+    this._deviceParallelism = saved.deviceParallelism;
+    this._defaultBackupType = saved.defaultBackupType;
+    this._backupTypeFirst = saved.backupTypeFirst;
+    this._tapeDevice = saved.tapeDevice;
+    this._tapeDeviceTouched = saved.tapeDeviceTouched;
+    this._datafileBackupCopies = saved.datafileBackupCopies;
+    this._archivelogBackupCopies = saved.archivelogBackupCopies;
+    this._maxSetSize = saved.maxSetSize;
+    this._compressionAlgorithm = saved.compressionAlgorithm;
+    this._compressionOptimizeForLoad = saved.compressionOptimizeForLoad;
+    this._encryptionForDatabase = saved.encryptionForDatabase;
+    this._encryptionAlgorithm = saved.encryptionAlgorithm;
+    this._archivelogDeletionPolicy = saved.archivelogDeletionPolicy;
+    this._archivelogDeletionBackups = saved.archivelogDeletionBackups;
+    this._backupOptimization = saved.backupOptimization;
+    this._channelFormat = saved.channelFormat;
+    this._snapshotControlfile = saved.snapshotControlfile;
+    this._excludedTablespaces = new Set(saved.excludedTablespaces);
+    refill(this._channelOptions, saved.channelOptions);
+    refill(this._auxnames, saved.auxnames);
+    refill(this._dbUniqueNames, saved.dbUniqueNames);
+    this._recordSlots.splice(0, this._recordSlots.length, ...saved.recordSlots);
+    this._recordWrites = saved.recordWrites;
   }
 
   isRecorded(key: string): boolean {

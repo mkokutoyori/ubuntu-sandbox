@@ -2,6 +2,7 @@ import { Logger } from '@/network/core/Logger';
 import type { CatalogPrivilege, CatalogRole, CatalogUser } from '../../engine/catalog/BaseCatalog';
 import type { TablespaceMeta } from '../OracleStorage';
 import type { OracleDatabase } from '../OracleDatabase';
+import type { QuotaRecord } from '../security/types';
 import { DataPumpEngine, EXCLUDED_SCHEMAS, type DataPumpDump } from '../datapump/DataPumpEngine';
 import { MetadataExtractor } from '../metadata/MetadataExtractor';
 import { listSchemaObjects, type SchemaObjectKind, type SchemaObjectRef } from '../metadata/SchemaObjects';
@@ -17,6 +18,7 @@ export interface SchemaObjectState extends SchemaObjectRef {
 export interface OracleDelta {
   users: Array<{ record: CatalogUser; password?: string }>;
   dump: unknown;
+  quotas?: QuotaRecord[];
   droppedUsers?: string[];
   droppedTables?: Array<{ schema: string; name: string }>;
   objects?: SchemaObjectState[];
@@ -94,6 +96,24 @@ const accounts: DeltaSection = {
       db.catalog.createUser(reviveUser(u.record));
       if (u.password !== undefined) db.catalog.setPassword(u.record.username, u.password);
     }
+  },
+};
+
+function quotasOfUnrecordedFile(db: OracleDatabase, delta: OracleDelta): QuotaRecord[] {
+  const records = db.catalog.getSecurityEngine()?.quotas.records() ?? [];
+  const homes = [
+    ...delta.users.map(({ record }) => ({ username: record.username, tablespace: record.defaultTablespace })),
+    ...(delta.dump as DataPumpDump).tables.map(table => ({ username: table.schema, tablespace: table.tablespace ?? db.catalog.getUser(table.schema)?.defaultTablespace ?? 'USERS' })),
+  ];
+  return [...records, ...homes.map(home => ({ ...home, maxBytes: -1 }))];
+}
+
+const quotas: DeltaSection = {
+  capture(live) {
+    return { quotas: live.catalog.getSecurityEngine()?.quotas.records() ?? [] };
+  },
+  restore(db, delta) {
+    db.catalog.getSecurityEngine()?.quotas.replaceAll(delta.quotas ?? quotasOfUnrecordedFile(db, delta));
   },
 };
 
@@ -288,11 +308,7 @@ const tablespaces: DeltaSection = {
     for (const name of delta.droppedTablespaces ?? []) {
       if (db.storage.getTablespace(name)) db.storage.dropTablespace(name);
     }
-    for (const ts of delta.tablespaces ?? []) {
-      const existing = db.storage.getTablespace(ts.name);
-      if (existing) Object.assign(existing, ts);
-      else db.storage.createTablespace(ts);
-    }
+    for (const ts of delta.tablespaces ?? []) db.storage.restoreTablespace(ts);
   },
 };
 
@@ -362,14 +378,15 @@ const contexts: DeltaSection = {
 };
 
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, tables, schemaObjects, grants, parameters, services, contexts,
+  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts,
 ];
 
 export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase): OracleDelta | null {
   const delta = Object.assign({}, ...SECTIONS.map((s) => s.capture(live, factory))) as OracleDelta;
   const empty = delta.users.length === 0
     && (delta.dump as DataPumpDump).tables.length === 0
-    && Object.keys(delta).every((k) => k === 'users' || k === 'dump');
+    && Object.keys(delta).every((k) => k === 'users' || k === 'dump' || k === 'quotas')
+    && sig(delta.quotas) === sig(factory.catalog.getSecurityEngine()?.quotas.records() ?? []);
   return empty ? null : delta;
 }
 

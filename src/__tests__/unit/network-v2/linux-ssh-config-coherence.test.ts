@@ -84,7 +84,7 @@ describe('Scénario 4 — authorized_keys: permissions incorrectes ignorées sil
     um.useradd('bob', { m: true, s: '/bin/bash' });
     await client.executeCommand("ssh-keygen -t ed25519 -N '' -f ~/.ssh/id_ed25519");
     await client.executeCommand('ssh-copy-id -i ~/.ssh/id_ed25519.pub alice@10.0.0.2', 'wonderland\n');
-    await server.executeCommand('chown -R bob:bob /home/alice/.ssh');
+    await server.executeCommand('chown bob:bob /home/alice/.ssh; chmod 755 /home/alice/.ssh');
 
     await client.executeCommand('ssh -o PreferredAuthentications=publickey -o PasswordAuthentication=no alice@10.0.0.2 "echo ok"');
     const authLog = await server.executeCommand('cat /var/log/auth.log');

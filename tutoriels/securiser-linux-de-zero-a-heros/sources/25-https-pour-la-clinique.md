@@ -245,9 +245,9 @@ Le site répond en HTTPS, HTTP n'est plus qu'un panneau, la clé est fermée à 
 |----------|------|
 | le site web n'est pas chiffré | **réglé** |
 
-Le lab `25-clinique-chiffree.json` contient la clinique dans l'état exact où nous la laissons. Il servira de point de départ à la dernière partie.
+Le lab `25-clinique-chiffree.json` contient la clinique dans l'état exact où nous la laissons. Il servira de point de départ à la partie suivante.
 
-La clinique est maintenant bien fermée, et ce qui en sort est illisible. Mais une bonne serrure n'empêche pas quelqu'un d'essayer, et parfois de réussir. La dernière partie de ce livre répond à une autre question, celle que l'on oublie trop souvent : **comment saurez-vous que quelqu'un est entré ?**
+La clinique est maintenant bien fermée, et ce qui en sort est illisible. Mais une bonne serrure n'empêche pas quelqu'un d'essayer, et parfois de réussir. La partie 7 répond à une autre question, celle que l'on oublie trop souvent : **comment saurez-vous que quelqu'un est entré ?**
 
 ::: summary
 - HTTP circule en clair : n'importe qui sur le trajet peut lire et modifier. **HTTPS** est HTTP dans un tunnel **TLS**, sur le port 443.

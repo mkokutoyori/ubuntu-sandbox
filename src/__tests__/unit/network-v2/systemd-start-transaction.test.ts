@@ -37,32 +37,32 @@ describe('SystemdJobEngine — start transaction (dependency-ordered)', () => {
 
   beforeEach(() => { activated = []; });
 
-  it('activates a required dependency before the requesting unit', () => {
+  it('activates a required dependency before the requesting unit', async () => {
     const { sm } = buildStack({
       app: ['[Unit]', 'Requires=db.service', 'After=db.service', '[Service]', 'ExecStart=/x'].join('\n'),
       db: ['[Unit]', '[Service]', 'ExecStart=/x'].join('\n'),
     });
     engine = recordingEngine(sm);
 
-    const result = engine.start('app');
+    const result = await engine.start('app');
 
     expect(result.ok).toBe(true);
     expect(activated).toEqual(['db', 'app']);
   });
 
-  it('pulls in Wants dependencies as well', () => {
+  it('pulls in Wants dependencies as well', async () => {
     const { sm } = buildStack({
       app: ['[Unit]', 'Wants=cache.service', 'After=cache.service', '[Service]', 'ExecStart=/x'].join('\n'),
       cache: ['[Unit]', '[Service]', 'ExecStart=/x'].join('\n'),
     });
     engine = recordingEngine(sm);
 
-    engine.start('app');
+    await engine.start('app');
 
     expect(activated).toEqual(['cache', 'app']);
   });
 
-  it('resolves a transitive chain in order', () => {
+  it('resolves a transitive chain in order', async () => {
     const { sm } = buildStack({
       app: ['[Unit]', 'Requires=mid.service', 'After=mid.service', '[Service]', 'ExecStart=/x'].join('\n'),
       mid: ['[Unit]', 'Requires=base.service', 'After=base.service', '[Service]', 'ExecStart=/x'].join('\n'),
@@ -70,12 +70,12 @@ describe('SystemdJobEngine — start transaction (dependency-ordered)', () => {
     });
     engine = recordingEngine(sm);
 
-    engine.start('app');
+    await engine.start('app');
 
     expect(activated).toEqual(['base', 'mid', 'app']);
   });
 
-  it('does not re-activate a unit that is already active', () => {
+  it('does not re-activate a unit that is already active', async () => {
     const { sm } = buildStack({
       app: ['[Unit]', 'Requires=db.service', 'After=db.service', '[Service]', 'ExecStart=/x'].join('\n'),
       db: ['[Unit]', '[Service]', 'ExecStart=/x'].join('\n'),
@@ -83,31 +83,31 @@ describe('SystemdJobEngine — start transaction (dependency-ordered)', () => {
     sm.start('db');
     engine = recordingEngine(sm);
 
-    engine.start('app');
+    await engine.start('app');
 
     expect(activated).toEqual(['app']);
   });
 
-  it('skips ordering-only (After) units that are not pulled in as dependencies', () => {
+  it('skips ordering-only (After) units that are not pulled in as dependencies', async () => {
     const { sm } = buildStack({
       app: ['[Unit]', 'After=other.service', '[Service]', 'ExecStart=/x'].join('\n'),
       other: ['[Unit]', '[Service]', 'ExecStart=/x'].join('\n'),
     });
     engine = recordingEngine(sm);
 
-    engine.start('app');
+    await engine.start('app');
 
     expect(activated).toEqual(['app']);
   });
 
-  it('fails the transaction when an ordering cycle is present among pulled units', () => {
+  it('fails the transaction when an ordering cycle is present among pulled units', async () => {
     const { sm } = buildStack({
       a: ['[Unit]', 'Requires=b.service', 'After=b.service', '[Service]', 'ExecStart=/x'].join('\n'),
       b: ['[Unit]', 'Requires=a.service', 'After=a.service', '[Service]', 'ExecStart=/x'].join('\n'),
     });
     engine = recordingEngine(sm);
 
-    const result = engine.start('a');
+    const result = await engine.start('a');
 
     expect(result.ok).toBe(false);
     expect(result.error).toMatch(/cycle/i);

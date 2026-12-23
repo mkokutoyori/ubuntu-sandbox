@@ -35,7 +35,7 @@ Passons du côté obscur, et attaquons depuis Internet :
 
 {{step:ch24-attaque}}
 
-Le silence complet : la requête a été jetée au milieu de la conversation. Le site répond-il toujours aux gens bien élevés ?
+Le silence complet : la requête a été jetée au milieu de la conversation. Aucune page d'explication, cette fois : on n'en doit pas à un attaquant. Le site répond-il toujours aux gens bien élevés ?
 
 {{step:ch24-temoin}}
 

@@ -22,7 +22,7 @@ Il existe aussi un mode **actif-actif**, où les deux membres se répartissent l
 
 ### Notre cluster
 
-Troisième et dernier laboratoire : `07-ha-depart.json`. Deux FortiGate, `FGT-A` et `FGT-B`, reliés entre eux **deux fois** (`port5` et `port6`, pour que le battement de cœur survive à la panne d'un câble) et reliés chacun au commutateur du LAN et à celui de la DMZ. Un poste `PC-HA` côté LAN, un serveur `SRV-HA` côté DMZ.
+Troisième laboratoire de cette partie : `07-ha-depart.json`. Deux FortiGate, `FGT-A` et `FGT-B`, reliés entre eux **deux fois** (`port5` et `port6`, pour que le battement de cœur survive à la panne d'un câble) et reliés chacun au commutateur du LAN et à celui de la DMZ. Un poste `PC-HA` côté LAN, un serveur `SRV-HA` côté DMZ.
 
 Pour qu'une bascule ait un sens, **les deux membres doivent avoir exactement la même configuration**. On commence donc par préparer les deux de la même façon : mêmes adresses, même politique.
 

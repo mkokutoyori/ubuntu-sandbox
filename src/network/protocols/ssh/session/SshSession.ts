@@ -829,7 +829,8 @@ export class SshSession implements ISshSession {
           } else if (type === SSH_MSG_USERAUTH_SUCCESS) {
             finish({ kind: 'success' });
           } else if (type === SSH_MSG_USERAUTH_FAILURE) {
-            finish({ kind: 'failure', methods: decodeUserauthFailure(payload)?.methods ?? '' });
+            const failure = decodeUserauthFailure(payload);
+            finish({ kind: 'failure', methods: failure?.methods ?? '', partial: failure?.partialSuccess === true });
           } else if (type === SSH_MSG_USERAUTH_PK_OK && method === 'publickey') {
             finish({ kind: 'pk_ok' });
           } else if (type === SSH_MSG_USERAUTH_INFO_REQUEST && method === 'keyboard-interactive') {

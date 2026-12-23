@@ -57,10 +57,10 @@ describe('BACKUP VALIDATE with a SKIP clause and SKIP OFFLINE', () => {
     expect(out).toContain('Finished backup at');
     expect(out).not.toContain('unknown command');
   });
-  it('skip offline leaves out the datafile of an offline tablespace', () => {
+  it('skip offline leaves out the datafile of an offline tablespace, skip inaccessible does not (it is on the disk)', () => {
     lab.sql(lab.prod, 'ALTER TABLESPACE USERS OFFLINE;');
     expect(inputFiles(batch('validate database skip offline;'))).toEqual([1, 2, 3]);
-    expect(inputFiles(batch('validate database skip inaccessible;'))).toEqual([1, 2, 3]);
+    expect(inputFiles(batch('validate database skip inaccessible;'))).toEqual([1, 2, 3, 4]);
   });
 });
 

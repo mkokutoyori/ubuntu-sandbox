@@ -144,19 +144,39 @@ function unknownPackages(names: readonly string[]): string[] {
   return names.filter((name) => !findPackage(name));
 }
 
-function withDependencies(host: PackageHost, names: readonly string[]): { order: PackageEntry[]; additional: PackageEntry[] } {
+interface InstallationPlan {
+  readonly order: PackageEntry[];
+  readonly additional: PackageEntry[];
+  readonly recommended: PackageEntry[];
+}
+
+function planInstallation(host: PackageHost, names: readonly string[], installsRecommended: boolean): InstallationPlan {
   const order: PackageEntry[] = [];
-  const additional: PackageEntry[] = [];
-  const visit = (name: string, requested: boolean): void => {
+  const recommended: PackageEntry[] = [];
+  const seen = new Set<string>();
+  const missing = (name: string): PackageEntry | null => {
     const entry = findPackage(name);
-    if (!entry || order.includes(entry) || packageStateOf(host, name) === 'installed') return;
-    for (const dependency of entry.depends ?? []) visit(dependency, false);
-    if (order.includes(entry)) return;
-    order.push(entry);
-    if (!requested) additional.push(entry);
+    return entry === undefined || packageStateOf(host, name) === 'installed' ? null : entry;
   };
-  for (const name of names) visit(name, true);
-  return { order, additional: additional.filter((entry) => !names.includes(entry.name)) };
+  const visit = (name: string): void => {
+    const entry = missing(name);
+    if (entry === null || seen.has(name)) return;
+    seen.add(name);
+    for (const dependency of entry.depends ?? []) visit(dependency);
+    order.push(entry);
+    for (const recommendation of entry.recommends ?? []) {
+      if (installsRecommended) visit(recommendation);
+      else recommended.push(...[missing(recommendation)].filter((left) => left !== null));
+    }
+  };
+  for (const name of names) visit(name);
+  return {
+    order, additional: order.filter((entry) => !names.includes(entry.name)), recommended: recommended.filter((entry) => !order.includes(entry)),
+  };
+}
+
+function candidateVersion(host: PackageHost, entry: PackageEntry): string {
+  return upgradeCandidate(entry.name, entry.version, sourcesOf(host))?.version ?? entry.version;
 }
 
 function packageList(entries: readonly PackageEntry[]): string {
@@ -182,7 +202,7 @@ function reinstall(host: PackageHost, names: readonly string[], history: History
   return { output: lines.join('\n'), exitCode: 0 };
 }
 
-function install(host: PackageHost, names: readonly string[], history: HistoryContext): AptResult {
+function install(host: PackageHost, names: readonly string[], history: HistoryContext, installsRecommended: boolean): AptResult {
   const lines = [...PREAMBLE];
   for (const name of names) {
     const entry = findPackage(name)!;
@@ -190,27 +210,29 @@ function install(host: PackageHost, names: readonly string[], history: HistoryCo
       lines.push(`${name} is already the newest version (${entry.version}).`);
     }
   }
-  const { order: fresh, additional } = withDependencies(host, names);
+  const { order: fresh, additional, recommended } = planInstallation(host, names, installsRecommended);
+  const versions = new Map(fresh.map((entry) => [entry, candidateVersion(host, entry)]));
   if (additional.length > 0) {
     lines.push('The following additional packages will be installed:', packageList(additional));
   }
+  if (recommended.length > 0) lines.push('Recommended packages:', packageList(recommended));
   if (fresh.length > 0) {
     lines.push('The following NEW packages will be installed:', packageList(fresh));
   }
   lines.push(summary(fresh.length, 0, 0, notUpgraded(host, fresh)));
-  for (const entry of fresh) {
+  for (const [entry, version] of versions) {
     lines.push(
       `Selecting previously unselected package ${entry.name}.`,
-      `Preparing to unpack .../${debFileName(entry)} ...`,
-      `Unpacking ${entry.name} (${entry.version}) ...`,
+      `Preparing to unpack .../${debFileName(entry, version)} ...`,
+      `Unpacking ${entry.name} (${version}) ...`,
     );
   }
-  for (const entry of fresh) {
-    installPackage(host, entry);
+  for (const [entry, version] of versions) {
+    installPackage(host, entry, version);
     markAutomatic(host.vfs, entry.name, !names.includes(entry.name));
-    lines.push(`Setting up ${entry.name} (${entry.version}) ...`);
+    lines.push(`Setting up ${entry.name} (${version}) ...`);
   }
-  if (fresh.length > 0) writeHistory(host, history, { install: fresh.map((entry) => `${archName(entry)} (${entry.version}${names.includes(entry.name) ? '' : ', automatic'})`) });
+  if (fresh.length > 0) writeHistory(host, history, { install: [...versions].map(([entry, version]) => `${archName(entry)} (${version}${names.includes(entry.name) ? '' : ', automatic'})`) });
   return { output: lines.join('\n'), exitCode: 0 };
 }
 
@@ -303,7 +325,7 @@ function runApt(ctx: LinuxCommandContext, args: string[], command: string): AptR
     const history = { commandLine: [command, ...args].join(' '), executor: ctx.executor, startedAtMs: ctx.executor.serviceMgr.nowUsec() / 1000 };
     const present = (name: string): boolean => packageStateOf(host, name) === 'installed';
     if (sub === 'install' && args.includes('--reinstall') && names.every(present)) return reinstall(host, names, history);
-    return sub === 'install' ? install(host, names, history) : remove(host, names, sub === 'purge', history, args);
+    return sub === 'install' ? install(host, names, history, !args.includes('--no-install-recommends')) : remove(host, names, sub === 'purge', history, args);
   }
   if (sub !== '') return { output: `E: Invalid operation ${sub}`, exitCode: 100 };
   return { output: `Usage: ${command} [update|install|upgrade|remove|purge|list|search|show]`, exitCode: 0 };

@@ -116,6 +116,25 @@ const crimeScene = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('les-dossiers-sont-sortis', 'PC-PIRATE', 'grep -c Moka /root/butin.txt', [/^1$/m]),
 ]);
 
+const telework = (lab: string): readonly TutorialStep[] => health(lab, [
+  linuxAs('user', 'site-du-salon', 'PORTABLE-CAMILLE', `curl -sko /dev/null -w "%{http_code}\\n" https://${s.clinic}`, [/^200$/m]),
+  linuxAs('user', 'ssh-ferme-au-salon', 'PORTABLE-CAMILLE', `nc -zv -w 2 ${s.clinic} 22`, [/failed: No route to host$/m]),
+  linux('un-seul-root', 'SRV-TILLEULS', "awk -F: '$3 == 0 {print $1}' /etc/passwd", [/^root$/m], { forbids: [/^support$/m] }),
+  linux('dossiers-rendus', 'SRV-TILLEULS', 'ls /srv/dossiers\nsystemctl is-active ssh nginx auditd fail2ban', [/patients\.csv$/m, /^active\nactive\nactive\nactive$/m]),
+  linux('admin-entre', 'PC-ADMIN', `nc -zv -w 2 ${s.clinic} 22`, [/succeeded!$/m]),
+  linux('pirate-dehors', 'PC-PIRATE', `nc -zv -w 2 ${s.clinic} 22`, [/failed: No route to host$/m]),
+]);
+
+const beforeTheTheft = (lab: string): readonly TutorialStep[] => health(lab, [
+  linuxAs('user', 'tunnel', 'PORTABLE-CAMILLE', `ping -c 2 -W 1 ${TILLEULS.tunnel.server}`, [/ 0% packet loss/]),
+  linux('un-code-est-demande', 'SRV-TILLEULS', `sshd -T -C user=camille,host=portable,addr=${TILLEULS.tunnel.laptop} | grep -i authenticationmethods`, [/^authenticationmethods publickey,keyboard-interactive$/m]),
+  linux('coffre-ferme-au-salon', 'PORTABLE-CAMILLE', `nc -zv -w 2 ${s.backup} 22`, [/failed: No route to host$/m]),
+  linux('minuterie', 'SRV-TILLEULS', 'systemctl list-timers --no-pager | grep -c rappels', [/^1$/m]),
+  linux('fichiers-intacts', 'SRV-TILLEULS', "aide --check --config=/etc/aide/aide.conf | grep -c '^f.*: /etc'", [/^0$/m]),
+  linux('empreinte-au-coffre', 'SRV-SAUVEGARDE', 'cut -c1-64 /home/camille/empreinte-aide.txt', [/^[0-9a-f]{64}$/m]),
+  linux('site', 'PC-ADMIN', 'curl -so /dev/null -w "%{http_code}\\n" https://srv-tilleuls', [/^200$/m]),
+]);
+
 export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-clinique.json': departure('00'),
   '09-comptes-en-ordre.json': accountsInOrder('09'),
@@ -125,4 +144,6 @@ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '25-clinique-chiffree.json': encryptedClinic('25'),
   '28-coffre-et-boite-noire.json': watchedClinic('28'),
   '29-vendredi-soir.json': crimeScene('29'),
+  '30-teletravail.json': telework('30'),
+  '35-portable-vole.json': beforeTheTheft('35'),
 };

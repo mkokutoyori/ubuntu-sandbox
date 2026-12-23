@@ -149,7 +149,7 @@ systemctl is-active rsyslog`, [/^active$/m]),
   desk('ch30-intrus', "sshpass -p 'azerty' ssh -o StrictHostKeyChecking=accept-new admin@10.70.10.1 'get system status'", [/Permission denied/], { advanceMs: SETTLE_MS }),
   monitor('ch30-alerte', 'cat /var/mail/securite', [/Subject: Connexion refusee sur FGT-SRG/, /logdesc="Admin login failed"/], { advanceMs: SETTLE_MS }),
   monitor('ch30-trace', 'grep "Admin login failed" /var/log/fortigate.log', [/devname="FGT-SRG"/]),
-  hq('ch30-bilan', globally('diagnose test application autod 3'), [/ALERTE-CONNEXION/], { head: 12, tail: 0, shows: [/stitch: ALERTE-CONNEXION/] }),
+  hq('ch30-bilan', globally('diagnose test application autod 3'), [/stitch: ALERTE-CONNEXION\s+local hit: 1[\s\S]*?done: 1/], { head: 0, tail: 0, shows: [/stitch: ALERTE-CONNEXION/, /local hit: 1/, /done: 1/] }),
 ];
 
 export const HEADQUARTERS_TP_STEPS: readonly TutorialStep[] = [

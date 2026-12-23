@@ -47,7 +47,7 @@ Nous n'allons pas attendre dix ans. La commande Linux `dd` sait écrire à un en
 oracle@srv-ora:~$ dd if=/dev/urandom of=/u01/app/oracle/oradata/ORCL/refuge01.dbf bs=8192 seek=205 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-8192 bytes (8.2 kB, 8.0 KiB) copied, 0.0100625 s, 814 kB/s
+8192 bytes (8.2 kB, 8.0 KiB) copied, 0.010536 s, 778 kB/s
 oracle@srv-ora:~$ ls -l /u01/app/oracle/oradata/ORCL/refuge01.dbf
 -rw-r----- 1 oracle oinstall 52436992 Jan 18 14:15 /u01/app/oracle/oradata/ORCL/refuge01.dbf
 ```
@@ -313,11 +313,11 @@ oracle@srv-ora:~$ cd /u01/app/oracle/oradata/ORCL
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ dd if=/dev/urandom of=refuge01.dbf bs=8192 seek=199 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00687857 s, 1.2 MB/s
+8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00668531 s, 1.2 MB/s
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ dd if=/dev/urandom of=refuge01.dbf bs=8192 seek=5000 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00684619 s, 1.2 MB/s
+8192 bytes (8.2 kB, 8.0 KiB) copied, 0.0112293 s, 730 kB/s
 ```
 
 Vous connaissez déjà la commande qui lit tout sans rien écrire. Au chapitre 13, elle vérifiait que la base était *sauvegardable*. Elle devient ici un détecteur :
@@ -443,7 +443,7 @@ Un dernier outil. Vous l'avez peut-être croisé dans une vieille documentation 
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ dd if=/dev/urandom of=/u01/app/oracle/oradata/ORCL/refuge01.dbf bs=8192 seek=147 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00681747 s, 1.2 MB/s
+8192 bytes (8.2 kB, 8.0 KiB) copied, 0.00617904 s, 1.3 MB/s
 ```
 
 ```sqlplus
@@ -625,6 +625,53 @@ Rien de magique : au milieu de cette sortie, `recover datafile 5 block 147;` est
 `NOPROMPT` évite la question « Do you really want to execute the above repair? ». L'ordre compte : `LIST`, puis `ADVISE`, puis `REPAIR`, dans la même session.
 :::
 
+À chaque `LIST FAILURE`, le conseiller retourne voir sur place si les pannes qu'il connaît existent encore :
+
+```rman
+oracle@srv-ora:~$ rman target /
+
+connected to target database: ORCL (DBID=1603570525)
+
+RMAN> LIST FAILURE;
+using target database control file instead of recovery catalog
+Database Role: PRIMARY
+
+no failures found that match specification
+```
+
+Plus rien. Et il tient son propre carnet, dans une famille de vues dont le nom commence par `V$IR_` (pour *Intelligent Repair*) :
+
+```sqlplus
+SQL> SET LINESIZE 120
+SQL> COLUMN description FORMAT a60 WORD_WRAPPED
+SQL> COLUMN priority FORMAT a8
+SQL> COLUMN status FORMAT a7
+SQL> SELECT failure_id, parent_id, priority, status, description
+  2    FROM v$ir_failure
+  3   ORDER BY failure_id;
+
+FAILURE_ID  PARENT_ID PRIORITY STATUS  DESCRIPTION
+---------- ---------- -------- ------- ------------------------------------------------------------
+       142          0 HIGH     CLOSED  Datafile 5: '/u01/app/oracle/oradata/ORCL/refuge01.dbf'
+                                       contains one or more corrupt blocks
+
+       145        142 HIGH     CLOSED  Block 147 in datafile 5:
+                                       '/u01/app/oracle/oradata/ORCL/refuge01.dbf' is media corrupt
+
+SQL> SELECT repair_id, advise_id, status FROM v$ir_repair;
+
+ REPAIR_ID  ADVISE_ID STATUS
+---------- ---------- -------
+       149        148 NOT RUN
+       152        151 NOT RUN
+```
+
+`V$IR_FAILURE` garde toutes les pannes diagnostiquées, y compris celles qui sont refermées (`CLOSED`), là où `LIST FAILURE` ne montre que les pannes ouvertes. Une ligne dont `PARENT_ID` vaut 0 est la panne elle-même ; les lignes qui portent son numéro en sont le détail. `V$IR_REPAIR` garde les réparations **proposées** : deux ici, puisque nous avons lancé `ADVISE FAILURE` deux fois.
+
+::: warning
+Ne vous fiez pas à la colonne `STATUS` de `V$IR_REPAIR`. Sur une vraie base 19c, elle reste à `NOT RUN` même après une réparation réussie. C'est `V$IR_FAILURE`, avec son `CLOSED`, qui dit si le problème est réglé.
+:::
+
 ::: question
 Mais alors, pourquoi avoir appris tout le reste ? Il suffisait de lui demander depuis le début !
 :::
@@ -639,7 +686,7 @@ Cette fois, le disque n'a pas écrit n'importe quoi : il a écrit des **zéros**
 oracle@srv-ora:/u01/app/oracle/oradata/ORCL$ dd if=/dev/zero of=/u01/app/oracle/oradata/ORCL/refuge01.dbf bs=8192 seek=179 count=3 conv=notrunc
 3+0 records in
 3+0 records out
-24576 bytes (25 kB, 24 KiB) copied, 0.00727732 s, 3.4 MB/s
+24576 bytes (25 kB, 24 KiB) copied, 0.00667114 s, 3.7 MB/s
 ```
 
 1. Sans interroger une seule table du Refuge, trouvez combien de blocs sont abîmés, et où.
@@ -680,7 +727,7 @@ File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
   Other      3              131
 
 validate found one or more corrupt blocks
-See trace file /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_1174.trc for details
+See trace file /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_1176.trc for details
 Finished validate at 18-JAN-27
 ```
 

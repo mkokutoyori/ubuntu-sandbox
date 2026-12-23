@@ -228,6 +228,15 @@ export class ConnectionTracker {
     return tracked;
   }
 
+  markOf(entry: TrackedEntry | null): number {
+    return (entry === null ? null : this.flowOf(entry))?.mark ?? 0;
+  }
+
+  setMark(entry: TrackedEntry | null, mark: number): void {
+    const flow = entry === null ? null : this.flowOf(entry);
+    if (flow !== null) flow.mark = mark;
+  }
+
   confirm(tracked: TrackedEntry): boolean {
     if (tracked.pending === null || tracked.state !== 'NEW' || tracked.confirmed) return true;
     const flow = tracked.pending;

@@ -1,9 +1,9 @@
 /**
  * BACKUP ... SKIP READONLY measured on RMAN 23.26.4 (container ora, `rman target /` fed through stdin, a read-only tablespace of one file, autobackup OFF). A read-only file named by the command is not backed up
  * when SKIP READONLY is given: `skipping read-only file 21` is printed first, then the usual set announcement for the files that remain; when nothing remains the command prints the skip line and `Finished backup` and writes
- * no set at all; without SKIP READONLY the read-only file is backed up like any other. The clause is built for DATABASE, TABLESPACE and DATAFILE (full backups); SKIP OFFLINE and SKIP INACCESSIBLE are not built and stay
- * `unknown command`. The simulator glued the clause to the tablespace name.
- * Discriminated with git stash on src/terminal and src/database: 3 of the 6 cases fall; the three that pass either way are witnesses: a read-only tablespace is backed up without the clause, SKIP OFFLINE stays refused, and
+ * no set at all; without SKIP READONLY the read-only file is backed up like any other. The clause is built for DATABASE, TABLESPACE and DATAFILE (full backups); SKIP OFFLINE and SKIP INACCESSIBLE have
+ * their own probes. The simulator glued the clause to the tablespace name.
+ * Discriminated with git stash on src/terminal and src/database: 4 of the 6 cases fell; those that pass either way are witnesses: a read-only tablespace is backed up without the clause, and
  * the autobackup stays quiet when nothing was backed up (before the change because the command was unknown).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -55,7 +55,7 @@ describe('SKIP READONLY', () => {
     expect(run('BACKUP TABLESPACE ro1 SKIP READONLY TAG a;')).not.toContain('Autobackup');
   });
 
-  it('WITNESS: SKIP INACCESSIBLE is not built and stays unknown', () => {
-    expect(run('BACKUP TABLESPACE ro1 SKIP INACCESSIBLE TAG a;')).toContain('unknown command');
+  it('SKIP INACCESSIBLE backs up a read-only file that is on the disk', () => {
+    expect(run('BACKUP TABLESPACE ro1 SKIP INACCESSIBLE TAG a;')).toContain('backup set complete');
   });
 });

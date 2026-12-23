@@ -49,9 +49,9 @@ describe('PermitRootLogin prohibit-password by default', () => {
     expect(await pc.executeCommand('ssh -o PasswordAuthentication=no root@10.0.0.5 whoami')).toMatch(/^root$/m);
   });
 
-  it('root logs in with a key on the wire', async () => {
+  it('root logs in with a key through a jump', async () => {
     const { pc } = await buildLab();
-    expect(await pc.executeCommand('ssh -o PasswordAuthentication=no -J root@10.0.0.5 root@10.0.0.5 whoami')).toMatch(/^root$/m);
+    expect(await pc.executeCommand('ssh -o PasswordAuthentication=no -o StrictHostKeyChecking=accept-new -J root@10.0.0.5 root@127.0.0.1 whoami')).toMatch(/^root$/m);
   });
 
   it('a password never lets root in', async () => {

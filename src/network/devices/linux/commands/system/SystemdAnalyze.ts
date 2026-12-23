@@ -26,6 +26,10 @@
 
 import { formatLocalTime } from '../../system/SystemInfo';
 import type { LinuxCommand } from '../LinuxCommand';
+import type { LinuxCommandContext } from '../LinuxCommandContext';
+import { fullUnitName, unitSuffix } from '../../systemd/DependencyGraph';
+import { securityDetails, securityOverview } from '../../systemd/SecurityAnalysis';
+import { unitNameMangle } from '../../systemd/UnitName';
 import {
   parseCalendar, nextCalendarElapse, normalizeCalendar,
 } from '../../systemd/CalendarSpec';
@@ -124,6 +128,27 @@ function analyseTimespan(expression: string): string[] {
   ];
 }
 
+function analyseSecurity(ctx: LinuxCommandContext, names: readonly string[]): { output: string; exitCode: number; stderr?: string } {
+  const manager = ctx.executor.serviceMgr;
+  if (names.length === 0) {
+    const running = manager.list().filter((unit) => unitSuffix(unit.name) === 'service' && unit.state !== 'inactive' && unit.type !== 'oneshot');
+    return { output: securityOverview(running), exitCode: 0 };
+  }
+  const errors: string[] = [];
+  const found = names.flatMap((name) => {
+    const mangled = unitNameMangle(name, { glob: false, warn: true }).name ?? name;
+    if (!mangled.endsWith('.service')) { errors.push(`Unit ${name} is not a service unit, refusing.`); return []; }
+    const id = mangled.replace(/@\.service$/, '@test-instance.service');
+    const unit = manager.status(id);
+    if (unit === null) { errors.push(`Unit ${id} not found, cannot analyze.`); return []; }
+    if (unit.enabled === 'masked') { errors.push(`Unit ${fullUnitName(unit.name)} is masked, cannot analyze.`); return []; }
+    return [unit];
+  });
+  const details = found.map(securityDetails).join('\n\n');
+  const overview = names.length > 1 && found.length > 0 ? `\n\n${securityOverview(found)}` : '';
+  return { output: details + overview, exitCode: errors.length > 0 ? 1 : 0, ...(errors.length === 0 ? {} : { stderr: errors.join('\n') }) };
+}
+
 export const systemdAnalyzeCommand: LinuxCommand = {
   name: 'systemd-analyze',
   needsNetworkContext: true,
@@ -144,12 +169,9 @@ export const systemdAnalyzeCommand: LinuxCommand = {
       return { output: bloc.join('\n'), exitCode: bloc[0].startsWith('Failed') ? 1 : 0 };
     }
 
-    if (sousCommande !== 'calendar') {
-      return {
-        output: `Unknown verb ${sousCommande ?? ''}.\nOnly 'calendar' and 'timespan' are simulated.`,
-        exitCode: 1,
-      };
-    }
+    if (sousCommande === 'security') return analyseSecurity(ctx, reste);
+
+    if (sousCommande !== 'calendar') return { output: '', stderr: `Unknown command verb ${sousCommande ?? 'time'}.`, exitCode: 1 };
     if (reste.length === 0) return { output: 'Too few arguments.', exitCode: 1 };
 
     const opt = (nom: string): string | null => {

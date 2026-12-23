@@ -39,6 +39,7 @@ import type { EnablementKind } from '../security/audit/unified/UnifiedAuditPolic
 import { auditOptionFault, objectActionsFor, expandAuditOptions } from '../security/audit/classic/AuditOptionCatalog';
 import type { ObjectAuditMode, StatementAuditOption } from '../security/audit/classic/ClassicAuditPolicy';
 
+const SPACE_PRIVILEGE = 'UNLIMITED TABLESPACE';
 const ALL_AUDIT_OPTIONS: ReadonlySet<string> = new Set(['ALL', 'ALL STATEMENTS', 'ALL PRIVILEGES']);
 
 export interface SecurityDclDeps {
@@ -325,14 +326,17 @@ export class SecurityDclExecutor {
       }
       this.privileges.requireGrantableSystemPrivileges(expanded.map(e => e.name));
       for (const grantee of grantees) {
-        for (const { name: priv } of expanded) {
+        for (const { name: priv, fromAll } of expanded) {
+          if (fromAll && priv === SPACE_PRIVILEGE && catalog.roleExists(grantee)) continue;
           if (catalog.roleExists(priv)) {
             if (catalog.roleExists(grantee) && catalog.getAllRoles().some(r => r.name === priv.toUpperCase() && r.authenticationType !== 'NONE')) {
               throw new OracleError(28405, 'cannot grant secure role to a role');
             }
             this.privileges.assertNoCircularRoleGrant(grantee, priv);
             catalog.grantRole(grantee, priv, stmt.withAdminOption);
+            if (priv.toUpperCase() === 'DBA' && !catalog.roleExists(grantee)) catalog.grantSystemPrivilege(grantee, SPACE_PRIVILEGE);
           } else {
+            if (priv.toUpperCase() === SPACE_PRIVILEGE && catalog.roleExists(grantee)) throw oracleFailure(ORACLE_ERRORS.ORA_01931, SPACE_PRIVILEGE);
             // Self-grant of SYSDBA/SYSOPER/etc on SYS — ORA-01931.
             if (grantee.toUpperCase() === 'SYS') {
               throw new OracleError(1931, 'role/privilege cannot be granted to SYS');
@@ -472,6 +476,7 @@ export class SecurityDclExecutor {
               throw oracleFailure(ORACLE_ERRORS.ORA_01951, privU, granteeU);
             }
             catalog.revokeRole(grantee, entry.name);
+            if (privU === 'DBA' && !catalog.roleExists(granteeU)) this.withdrawSpace(granteeU);
           } else if (isAdministrativePrivilege(entry.name)) {
             if (!catalog.mayRevokeAdminPrivilege(granteeU, privU) && !entry.fromAll) {
               throw oracleFailure(ORACLE_ERRORS.ORA_01927);
@@ -481,12 +486,18 @@ export class SecurityDclExecutor {
             const hadPriv = catalog.getSysPrivilegeGrants().some(p => p.grantee === granteeU && p.privilege === privU)
               || catalog.getTablePrivilegeGrants().some(p => p.grantee === granteeU && p.privilege === privU);
             if (!hadPriv && !entry.fromAll) throw this.failure(ORACLE_ERRORS.ORA_01952, granteeU);
-            catalog.revokeSystemPrivilege(grantee, entry.name);
+            if (privU === SPACE_PRIVILEGE) this.withdrawSpace(granteeU);
+            else catalog.revokeSystemPrivilege(grantee, entry.name);
           }
         }
       }
     }
     return emptyResult('Revoke succeeded.');
+  }
+
+  private withdrawSpace(grantee: string): void {
+    this.catalog.revokeSystemPrivilege(grantee, SPACE_PRIVILEGE);
+    this.catalog.getSecurityEngine()?.quotas.withdrawAll(grantee);
   }
 
   // ── AUDIT / NOAUDIT (traditional auditing) ────────────────────────

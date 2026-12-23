@@ -14,6 +14,7 @@
  * network/Equipment.
  */
 
+import { ORACLE_CREATED_FILE_MODE } from '../storage/OracleFileModes';
 import type { ProtectionMode } from '../dataguard/DataGuardConfiguration';
 import { parseOracleTimeZone } from '../time/OracleTimeZone';
 import { type ResultSet, emptyResult } from '../../engine/executor/ResultSet';
@@ -152,7 +153,7 @@ export class InstanceAdminExecutor {
       const mounted = parseControlFileImage(this.instance.readDeviceFile(this.instance.getControlFilePaths()[0] ?? ''));
       const structure = controlFileStructureOf(this.instance.getParameter('db_name') ?? this.sid, this.instance.getDbId(), this.storage.listDatafiles());
       const image = { ...mergeControlFileImage(mounted, structure), ...this.instance.controlFileRecords() };
-      if (!this.instance.writeDeviceFile(path, controlFileBody(0, image)) && this.instance.hasDeviceFilesystem()) {
+      if (!this.instance.writeDeviceFile(path, controlFileBody(0, image), ORACLE_CREATED_FILE_MODE) && this.instance.hasDeviceFilesystem()) {
         throw this.signalledDuring(statement, oracleFailure([oracleError(ORACLE_ERRORS.ORA_01580, path), ORACLE_ERRORS.ORA_27040, ...missingFileOsLines(1)].join('\n')));
       }
     }

@@ -1,3 +1,4 @@
+import type { Errno } from '@/network/core/Errno';
 import type { PamHost } from './PamHandle';
 
 export interface PamShadowRecord {
@@ -33,6 +34,13 @@ export interface PamFileStat {
   readonly size: number;
   readonly accessTime: number;
   readonly modifyTime: number;
+  readonly uid: number;
+  readonly inode: number;
+}
+
+export interface PamFileOwner {
+  readonly uid: number;
+  readonly gid: number;
 }
 
 export interface PamAccountsPort {
@@ -55,6 +63,8 @@ export interface PamWritableFiles {
   mkdirp(path: string): void;
   listDirectory(path: string): readonly string[] | null;
   remove(path: string): void;
+  readAs(path: string, owner: PamFileOwner): { readonly content: string } | { readonly errno: Errno };
+  replaceAs(path: string, content: string, owner: PamFileOwner): Errno | null;
 }
 
 export interface PamCaller {

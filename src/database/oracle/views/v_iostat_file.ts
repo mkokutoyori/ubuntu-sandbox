@@ -17,11 +17,8 @@ registerView({
     let bg = 0, dr = 0, exec = 0;
     for (const s of runtime.sqlCache.values()) { bg += s.bufferGets; dr += s.diskReads; exec += s.executions; }
     const datafiles: { file: number; path: string; type: 'Data File' | 'Temp File' }[] = [];
-    let n = 0;
-    for (const ts of storage.getAllTablespaces()) {
-      const type = ts.type === 'TEMPORARY' ? 'Temp File' : 'Data File';
-      for (const df of ts.datafiles) { n++; datafiles.push({ file: n, path: df.path, type }); }
-    }
+    for (const { fileNo, path } of storage.listDatafiles()) datafiles.push({ file: fileNo, path, type: 'Data File' });
+    for (const { fileNo, path } of storage.listTempfiles()) datafiles.push({ file: fileNo, path, type: 'Temp File' });
     const denom = Math.max(1, datafiles.length);
     const perFileReads = Math.floor(dr / denom);
     const perFileWrites = Math.floor(exec / denom);

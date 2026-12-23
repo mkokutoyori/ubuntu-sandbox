@@ -2,6 +2,7 @@
  * Text processing commands: grep, head, tail, wc, sort, cut, uniq, tr, awk
  */
 
+import { accessAclOf } from './acl/PosixAcl';
 import { fileTextToBytes } from '@/crypto/encoding';
 import { ShellContext, expandGlob, actorOf } from './LinuxFileCommands';
 import { coreutilsIO } from './coreutils/CoreutilsFiles';
@@ -982,8 +983,7 @@ function copyInPlaceAttributes(ctx: ShellContext, actor: PathActor, from: string
   const temporary = ctx.vfs.resolveInode(to, false);
   const keepsSetGid = actor.uid === 0 || (temporary !== null && groups.includes(temporary.gid));
   ctx.vfs.chmod(to, source.permissions & (keepsSetGid ? 0o7777 : 0o5777));
-  for (const [user, perms] of source.aclUsers ?? []) ctx.vfs.setUserAcl(to, user, perms);
-  for (const [group, perms] of source.aclGroups ?? []) ctx.vfs.setGroupAcl(to, group, perms);
+  if (source.acl !== undefined) ctx.vfs.setAcl(to, 'access', accessAclOf(source));
 }
 
 export function cmdSed(
@@ -1017,7 +1017,7 @@ export function cmdSed(
       },
       isRegularFile: (p) => ctx.vfs.resolveInode(absolute(p), true)?.type === 'file',
       createTemporary: (stem) => createTemporaryFile(ctx.vfs, stem, '', ctx.cwd, actor),
-      freeBytes: () => ctx.vfs.freeBytes(),
+      freeBytes: (path) => ctx.vfs.freeBytes(absolute(path)),
       write: (p, content) => { ctx.vfs.writeFile(absolute(p), content, ctx.uid, ctx.gid, 0); },
       copyAttributes: (from, to) => copyInPlaceAttributes(ctx, actor, absolute(from), absolute(to)),
       rename: (from, to) => {

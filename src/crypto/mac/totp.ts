@@ -1,8 +1,8 @@
 import { hmac } from './hmac';
-import { SHA1, SHA256 } from '../hash';
+import { SHA1, SHA256, SHA512 } from '../hash';
 import type { HashAlgorithm } from '../hash';
 
-export type TotpAlgorithm = 'sha1' | 'sha256';
+export type TotpAlgorithm = 'sha1' | 'sha256' | 'sha512';
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -24,8 +24,25 @@ export function base32Decode(text: string): Uint8Array {
   return Uint8Array.from(out);
 }
 
+export function base32Encode(bytes: Uint8Array): string {
+  let out = '';
+  let buffer = 0;
+  let bits = 0;
+  for (const byte of bytes) {
+    buffer = ((buffer & 0xff) << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      bits -= 5;
+      out += BASE32_ALPHABET[(buffer >> bits) & 31];
+    }
+  }
+  return bits > 0 ? out + BASE32_ALPHABET[(buffer << (5 - bits)) & 31] : out;
+}
+
+const ALGORITHMS: Readonly<Record<TotpAlgorithm, HashAlgorithm>> = { sha1: SHA1, sha256: SHA256, sha512: SHA512 };
+
 function hashFor(algorithm: TotpAlgorithm): HashAlgorithm {
-  return algorithm === 'sha256' ? SHA256 : SHA1;
+  return ALGORITHMS[algorithm];
 }
 
 export function hotp(secret: Uint8Array, counter: number, digits = 6, algorithm: TotpAlgorithm = 'sha1'): string {

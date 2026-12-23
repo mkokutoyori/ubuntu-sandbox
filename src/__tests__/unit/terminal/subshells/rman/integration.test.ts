@@ -18,7 +18,7 @@ import {
 import type { RmanEvent } from '@/terminal/subshells/rman';
 
 function makeCtx(missingPaths: Set<string> = new Set()): IRmanOracleContext {
-  const written = new Set<string>();
+  const written = new Set<string>(['/u01/oradata/ORCL/system01.dbf', '/u01/oradata/ORCL/sysaux01.dbf', '/u01/oradata/ORCL/undotbs01.dbf', '/u01/oradata/ORCL/users01.dbf']);
   return {
     dbId: DbId.DEFAULT,
     dbName: 'ORCL',

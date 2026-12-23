@@ -49,7 +49,7 @@ const EXIT_WARNING = 2;
 const GENERATED_NUMBER_BYTES = 23;
 const DEFAULT_CONVENTIONAL_ROWS = 250;
 const ROW_INDEPENDENT_ERRORS: ReadonlySet<number> = new Set([904, 942, 1031, 1502]);
-const SPACE_ERRORS: ReadonlySet<number> = new Set([1536, 1653, 1654]);
+const SPACE_ERRORS: ReadonlySet<number> = new Set([1536, 1653, 1654, 1950]);
 const COLUMNLESS_ERRORS: ReadonlySet<number> = new Set([1, 2290, 2291]);
 const NAMED_COLUMN = /"([^"]+)"(?= \(actual|\)$)/;
 const DATA_FILE_MODE_UMASK = 0o022;
@@ -116,6 +116,7 @@ export class LoadJob {
   private discards = 0;
   private arraysLoaded = 0;
   private aborted = false;
+  private discontinued = false;
   private finished = false;
 
   constructor(
@@ -147,6 +148,7 @@ export class LoadJob {
     }
     const complete = this.load();
     this.finish();
+    if (this.discontinued) return this.report(EXIT_WARNING);
     if (!complete) return this.report(this.direct && !this.aborted ? EXIT_WARNING : EXIT_FAILURE);
     return this.report(this.rejections > 0 || this.discards > 0 ? EXIT_WARNING : EXIT_SUCCESS);
   }
@@ -158,6 +160,12 @@ export class LoadJob {
   private fail(lines: readonly string[]): void {
     this.screen.push(...lines);
     this.log.push(...lines);
+  }
+
+  private discontinue(message: string): void {
+    this.discontinued = true;
+    this.log.push(...message.split('\n'), '', SQLLDR_ERRORS.DISCONTINUED, '');
+    this.screen.push(SQLLDR_ERRORS.DISCONTINUED);
   }
 
   private boundRows(requested: number): number {
@@ -216,7 +224,9 @@ export class LoadJob {
       try {
         target.opening = this.server.directPath({ phase: 'open', owner: target.owner, table: target.spec.name }).opening ?? null;
       } catch (error) {
-        throw new LoadAborted([SQLLDR_ERRORS.DIRECT_LOAD, oracleError(ORACLE_ERRORS.ORA_02373, target.spec.label), ...(error as Error).message.split('\n')]);
+        const { message } = error as Error;
+        const parsing = SPACE_ERRORS.has(oracleErrorCode(message)) ? [] : [oracleError(ORACLE_ERRORS.ORA_02373, target.spec.label)];
+        throw new LoadAborted([SQLLDR_ERRORS.DIRECT_LOAD, ...parsing, ...message.split('\n')]);
       }
       if (target.opening !== null) this.log.push(...suspensionLines(target.spec, target.opening, target.owner));
     }
@@ -280,6 +290,7 @@ export class LoadJob {
         discardLimited = source.file.discardMax !== null && source.discarded.length > source.file.discardMax;
       }
       const fatal = this.insertArray(source, rows);
+      if (this.discontinued) return false;
       if (fatal !== null) {
         this.fail([...fatal, SQLLDR_ERRORS.ABORTED]);
         this.aborted = true;
@@ -352,7 +363,10 @@ export class LoadJob {
         } catch (error) {
           const message = (error as Error).message;
           const code = oracleErrorCode(message);
-          if (SPACE_ERRORS.has(code)) return [SQLLDR_ERRORS.DISCONTINUED, ...message.split('\n')];
+          if (SPACE_ERRORS.has(code)) {
+            this.discontinue(message);
+            return [];
+          }
           if (ROW_INDEPENDENT_ERRORS.has(code)) return [oracleError(SQLLDR_ERRORS.INSERT_FAILED, target.spec.label), ...message.split('\n')];
           target.counts.rejected += 1;
           if (refused.has(row.record)) continue;
@@ -424,7 +438,7 @@ export class LoadJob {
     this.targets.forEach(target => this.log.push(...countLines(target.spec, target.counts)));
     if (this.direct) this.log.push(...this.dateCacheLines());
     this.log.push(...this.bufferLines(), `Read   buffer bytes:${String(this.parameters.number('READSIZE')).padStart(8)}`, '');
-    this.log.push(totalLine('skipped', this.skipped), totalLine('read', this.read), totalLine('rejected', this.rejections), totalLine('discarded', this.discards));
+    this.log.push(totalLine('skipped', this.skipped), ...(this.discontinued ? [] : [totalLine('read', this.read)]), totalLine('rejected', this.rejections), totalLine('discarded', this.discards));
     if (this.direct) {
       this.log.push(`Total stream buffers loaded by SQL*Loader main thread:${String(this.arraysLoaded).padStart(9)}`, `Total stream buffers loaded by SQL*Loader load thread:${'0'.padStart(9)}`);
     }

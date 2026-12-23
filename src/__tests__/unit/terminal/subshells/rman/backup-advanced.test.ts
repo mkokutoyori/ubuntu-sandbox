@@ -28,7 +28,7 @@ const DATAFILES = [
 ];
 
 function ctx(extra: { archivelogPaths?: string[] } = {}): IRmanOracleContext {
-  const written = new Set<string>(DATAFILES.map(df => df.path));
+  const written = new Set<string>([...DATAFILES.map(df => df.path), ...(extra.archivelogPaths ?? [])]);
   const deleted = new Set<string>();
   return {
     dbId: DbId.DEFAULT, dbName: 'ORCL',

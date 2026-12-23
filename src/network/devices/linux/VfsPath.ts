@@ -115,7 +115,8 @@ export class VfsPath {
     const parent = this.parent();
     const directory = parent.inode();
     if (entry === null || directory === null) return null;
-    if (this.vfs.mayCreate(this.value) !== null) return 'Operation not permitted';
+    const frozen = this.vfs.mayCreate(this.value);
+    if (frozen !== null) return strerror(frozen);
     if (this.actor.uid !== 0 && (!parent.canWrite() || !parent.canExecute())) return 'Permission denied';
     if (this.vfs.mayDelete(this.value) !== null) return 'Operation not permitted';
     if (this.actor.uid === 0) return null;
@@ -134,7 +135,8 @@ export class VfsPath {
     if (leaving !== null) return leaving;
     if (this.actor.uid !== 0 && !directory.isWritableDir()) return 'Permission denied';
     if (target.lexists()) return target.removalRefusal();
-    return this.vfs.mayCreate(target.value) === null ? null : 'Operation not permitted';
+    const refused = this.vfs.mayCreate(target.value);
+    return refused === null ? null : strerror(refused);
   }
 
   openRefusal(): string | null {
@@ -200,13 +202,6 @@ export class VfsPath {
   }
 
   private permits(path: string, node: INode, mode: 'r' | 'w' | 'x'): boolean {
-    if (this.actor.user) {
-      const bit = mode === 'r' ? 0o4 : mode === 'w' ? 0o2 : 0o1;
-      const acl = this.vfs.checkAclAccess(
-        path, this.actor.user, this.actor.groupNames ?? [], bit,
-      );
-      if (acl !== null) return acl;
-    }
     return this.vfs.checkAccess(node, mode, this.actor.uid, this.actor.gid, this.actor.gids ?? []);
   }
 

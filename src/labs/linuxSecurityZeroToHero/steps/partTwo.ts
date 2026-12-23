@@ -91,6 +91,13 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   linux('ch07-umask', 'SRV-TILLEULS', 'umask\ntouch /tmp/essai.txt\nmkdir /tmp/essai.d\nls -ld /tmp/essai.txt /tmp/essai.d', [/^0022$/m, /^drwxr-xr-x 2 root root .*\/tmp\/essai\.d\b/m, /^-rw-r--r-- 1 root root .* \/tmp\/essai\.txt$/m]),
   linux('ch07-suid', 'SRV-TILLEULS', "stat -c '%A %a %U %n' /usr/bin/passwd", [/^-rwsr-xr-x 4755 root \/usr\/bin\/passwd$/m]),
   linux('ch07-tmp', 'SRV-TILLEULS', 'ls -ld /tmp', [/^drwxrwxrwt \d+ root root .*\/tmp\b/m]),
+  linux('ch07-acl', 'SRV-TILLEULS', 'echo "samedi : Julien, dimanche : Camille" > /srv/planning.txt\nchown camille:camille /srv/planning.txt\nchmod 600 /srv/planning.txt\nsudo -u stagiaire cat /srv/planning.txt\nsetfacl -m u:stagiaire:r /srv/planning.txt\nsudo -u stagiaire cat /srv/planning.txt\ngetfacl /srv/planning.txt\nls -l /srv/planning.txt', [
+    /Permission denied[\s\S]*samedi : Julien/, /^user:stagiaire:r--$/m, /^group::---$/m, /^mask::r--$/m, /^-rw-r-----\+ 1 camille camille .* \/srv\/planning\.txt$/m,
+  ]),
+  linux('ch07-acl-masque', 'SRV-TILLEULS', 'chmod 600 /srv/planning.txt\ngetfacl -c -p /srv/planning.txt\nsudo -u stagiaire cat /srv/planning.txt', [
+    /^user:stagiaire:r--\s+#effective:---$/m, /^mask::---$/m, /Permission denied/,
+  ]),
+  linux('ch07-acl-fin', 'SRV-TILLEULS', 'setfacl -b /srv/planning.txt\nls -l /srv/planning.txt\nrm /srv/planning.txt', [/^-rw------- 1 camille camille /m]),
   linux('ch07-final', 'SRV-TILLEULS', 'chmod 2770 /srv/dossiers\nchmod 660 /srv/dossiers/patients.csv\nls -ld /srv/dossiers\nls -l /srv/dossiers', [/^drwxrws--- 2 root veto .*\/srv\/dossiers\b/m, /^-rw-rw---- 1 root veto .* patients\.csv$/m]),
   linuxAs('julien', 'ch07-sgid-julien', 'SRV-TILLEULS', 'touch /srv/dossiers/consultation-moka.txt\nls -l /srv/dossiers/consultation-moka.txt', [/^-rw-rw-r-- 1 julien veto 0 .* \/srv\/dossiers\/consultation-moka\.txt$/m]),
   linuxAs('camille', 'ch08-camille-sudo', 'SRV-TILLEULS', `head -n 1 /etc/shadow\nsudo head -n 1 /etc/shadow`, [

@@ -359,8 +359,11 @@ export class Port {
 
   private socketless = false;
 
+  private pointToPoint = false;
+
   isLoopback(): boolean { return this.loopback; }
   isCarrierless(): boolean { return this.carrierless; }
+  isPointToPoint(): boolean { return this.pointToPoint; }
   hasSocket(): boolean { return !this.socketless; }
 
   constructor(
@@ -372,6 +375,7 @@ export class Port {
       loopback?: boolean;
       carrierless?: boolean;
       socketless?: boolean;
+      pointToPoint?: boolean;
     },
   ) {
     this.name = name;
@@ -380,6 +384,7 @@ export class Port {
     // bouclage AVEC porteuse.
     if (options?.loopback) { this.loopback = true; this.carrierless = true; }
     if (options?.carrierless) this.carrierless = true;
+    this.pointToPoint = options?.pointToPoint === true;
     if (this.carrierless || options?.socketless) this.socketless = true;
     this.mac = mac || MACAddress.generate();
     this.permanentMac = this.mac;

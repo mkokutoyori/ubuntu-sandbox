@@ -156,7 +156,7 @@ La valeur `fDenyTSConnections` vaut `0` : le serveur **accepte** les connexions 
 **9. L'audit.**
 
 ```powershell
-PS C:\> auditpol /get /category:"Logon/Logoff","Object Access"
+PS C:\> auditpol /get '/category:Logon/Logoff,Object Access'
 System audit policy
 Category/Subcategory                      Setting
 Logon/Logoff
@@ -188,7 +188,7 @@ Object Access
   Central Policy Staging                  No Auditing
 ```
 
-Le serveur enregistre bien les ouvertures de session (`Logon`) en succès **et** en échec, mais rien sur l'accès aux fichiers ni sur les changements de droits. Si quelqu'un lit le dossier de la compta cette nuit, personne ne le saura. **Défaut n°9 (moyen)**. *Commande : `auditpol /get`.*
+Le serveur enregistre bien les ouvertures de session (`Logon`) en succès **et** en échec, mais rien sur l'accès aux fichiers ni sur les changements de droits. Si quelqu'un lit le dossier de la compta cette nuit, personne ne le saura. **Défaut n°9 (moyen)**. *Commande : `auditpol /get`.* Notez les apostrophes autour de l'argument entier : sans elles, PowerShell couperait la liste à l'espace d'`Object Access`.
 
 **10. Le journal de sécurité.**
 

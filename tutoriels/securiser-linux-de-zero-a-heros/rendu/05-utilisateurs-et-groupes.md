@@ -132,11 +132,11 @@ Le dossier personnel n'est pas vide : `useradd -m` y a copié les fichiers du **
 ```console
 root@srv-tilleuls:~# ls -la /home/lea
 total 20
-drwxr-x--- 2 lea  lea  4096 Dec 22 22:45 .
-drwxr-xr-x 7 root root 4096 Dec 22 22:45 ..
--rw-r--r-- 1 lea  lea   220 Dec 22 22:45 .bash_logout
--rw-r--r-- 1 lea  lea  3771 Dec 22 22:45 .bashrc
--rw-r--r-- 1 lea  lea   807 Dec 22 22:45 .profile
+drwxr-x--- 2 lea  lea  4096 Dec 23 08:34 .
+drwxr-xr-x 7 root root 4096 Dec 23 08:34 ..
+-rw-r--r-- 1 lea  lea   220 Dec 23 08:34 .bash_logout
+-rw-r--r-- 1 lea  lea  3771 Dec 23 08:34 .bashrc
+-rw-r--r-- 1 lea  lea   807 Dec 23 08:34 .profile
 ```
 
 Ce sont des fichiers cachés (leur nom commence par un point) : `.bashrc` et `.profile` règlent le terminal, `.bash_logout` est lu à la déconnexion. Remarquez que le dossier appartient bien à `lea` et à son groupe `lea`, et regardez ses droits : `drwxr-x---`. Nous apprendrons à lire ces lettres au chapitre 7 ; retenez pour l'instant que les autres utilisateurs n'ont **pas** le droit d'entrer dans le dossier de Léa. C'est un réglage de sécurité d'Ubuntu (depuis la version 21.04), fixé par la ligne `HOME_MODE 0750` du fichier `/etc/login.defs`, qui règle le comportement de `useradd`.
@@ -152,7 +152,7 @@ Pour l'instant, le compte de Léa n'a **aucun** mot de passe valide : il est ver
 ```console
 root@srv-tilleuls:~# echo 'lea:Bienvenue2024' | chpasswd
 root@srv-tilleuls:~# passwd -S lea
-lea P 12/22/2026 0 99999 7 -1
+lea P 12/23/2026 0 99999 7 -1
 ```
 
 La commande `passwd -S` (*status*) affiche l'état du mot de passe : `P` (*password*) signifie qu'un mot de passe utilisable est défini ; un compte sans mot de passe afficherait `L` (*locked*, verrouillé) ou `NP` (*no password*).
@@ -192,7 +192,7 @@ Exerçons-nous sur le compte de Léa (elle ne commence que lundi, après tout) :
 root@srv-tilleuls:~# usermod -L lea
 root@srv-tilleuls:~# chage -E 0 lea
 root@srv-tilleuls:~# passwd -S lea
-lea L 12/22/2026 0 99999 7 -1
+lea L 12/23/2026 0 99999 7 -1
 ```
 
 `passwd -S` affiche maintenant `L` : le mot de passe est verrouillé. Vérifions depuis votre poste que Léa ne peut plus se connecter en SSH :
@@ -209,7 +209,7 @@ Permission denied, please try again.
 root@srv-tilleuls:~# usermod -U lea
 root@srv-tilleuls:~# chage -E -1 lea
 root@srv-tilleuls:~# passwd -S lea
-lea P 12/22/2026 0 99999 7 -1
+lea P 12/23/2026 0 99999 7 -1
 ```
 
 ::: info
@@ -230,16 +230,16 @@ Pour finir, trois commandes qui permettent de savoir qui utilise la machine, et 
 
 ```console
 root@srv-tilleuls:~# who
-root     tty1         2026-12-22 22:45
+root     tty1         2026-12-23 08:33
 root@srv-tilleuls:~# last
-root     pts/0        203.0.113.66     Tue Dec 22 22:45 - 22:45  (00:00)
-root     tty1                          Tue Dec 22 22:45   still logged in
-reboot   system boot  5.15.0-130-gener Tue Dec 22 22:45   still running
+root     pts/0        203.0.113.66     Wed Dec 23 08:34 - 08:34  (00:00)
+root     tty1                          Wed Dec 23 08:33   still logged in
+reboot   system boot  5.15.0-130-gener Wed Dec 23 08:33   still running
 
-wtmp begins Tue Dec 22 22:45:20 2026
+wtmp begins Wed Dec 23 08:33:57 2026
 ```
 
-`who` ne montre qu'une session : celle de `root`, sur `tty1`, la console de la machine (le clavier et l'écran branchés dessus). `last`, lui, se souvient de tout ce qui s'est passé depuis le démarrage, du plus récent au plus ancien : la session de console, toujours ouverte (`still logged in`), le démarrage de la machine (`reboot system boot`)… et, sur `pts/0`, une connexion de `root` depuis `203.0.113.66`. Cette adresse, vous la connaissez : c'est celle de `PC-PIRATE`. C'est l'intrusion du chapitre 1, et elle a laissé sa trace. Remarquez enfin que la tentative ratée de Léa n'apparaît pas : `last` ne retient que les connexions **réussies**. Nous apprendrons à mener l'enquête sur les échecs dans la dernière partie du cours.
+`who` ne montre qu'une session : celle de `root`, sur `tty1`, la console de la machine (le clavier et l'écran branchés dessus). `last`, lui, se souvient de tout ce qui s'est passé depuis le démarrage, du plus récent au plus ancien : la session de console, toujours ouverte (`still logged in`), le démarrage de la machine (`reboot system boot`)… et, sur `pts/0`, une connexion de `root` depuis `203.0.113.66`. Cette adresse, vous la connaissez : c'est celle de `PC-PIRATE`. C'est l'intrusion du chapitre 1, et elle a laissé sa trace. Remarquez enfin que la tentative ratée de Léa n'apparaît pas : `last` ne retient que les connexions **réussies**. Nous apprendrons à mener l'enquête sur les échecs dans la partie 7.
 
 ::: summary
 - Chaque compte est une ligne de `/etc/passwd`, en sept champs : nom, `x`, UID, GID, commentaire, dossier personnel, shell.

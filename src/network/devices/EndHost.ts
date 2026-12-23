@@ -531,6 +531,7 @@ export interface HostRouteEntry {
    */
   linkdown?: boolean;
   preferredSource?: IPAddress;
+  protocol?: string;
 }
 
 /** A policy-routing rule (`ip rule`): selects which table a lookup uses. */
@@ -541,8 +542,12 @@ export interface HostPolicyRule {
   toNetwork?: IPAddress;
   toMask?: SubnetMask;
   fwmark?: number;
+  inverted?: boolean;
+  suppressPrefixLength?: number;
   table: number;
 }
+
+export type HostPolicyRuleSpec = Omit<HostPolicyRule, 'priority'> & { priority?: number };
 
 /**
  * Interfaces with no wire behind them. They never lose carrier, so the
@@ -2261,6 +2266,12 @@ export abstract class EndHost extends Equipment {
     return this.dhcpInterfaces.has(iface);
   }
 
+  dhcpLeaseRemainingSec(iface: string): number | null {
+    const lease = this.isDHCPConfigured(iface) ? this.dhcpClient.getState(iface).lease : null;
+    if (!lease) return null;
+    return Math.max(0, Math.floor((lease.expiration - this.getSystemClockMs()) / 1000));
+  }
+
   disableDhcpOnInterface(iface: string): void {
     this.dhcpInterfaces.delete(iface);
   }
@@ -2406,6 +2417,12 @@ export abstract class EndHost extends Equipment {
     return true;
   }
 
+  stampRouteProtocol(tableId: number, network: IPAddress, mask: SubnetMask, protocol: string): void {
+    const table = tableId === 254 ? this._routingTable : this.tableArray(tableId);
+    const added = table.filter((route) => route.type !== 'connected' && route.network.equals(network) && route.mask.toCIDR() === mask.toCIDR()).pop();
+    if (added !== undefined) added.protocol = protocol;
+  }
+
   addDeviceRouteToTable(
     tableId: number, network: IPAddress, mask: SubnetMask, iface: string, metric: number = 0,
   ): boolean {
@@ -2438,8 +2455,9 @@ export abstract class EndHost extends Equipment {
     return removed;
   }
 
-  addPolicyRule(rule: HostPolicyRule): void {
-    this.policyRules.push(rule);
+  addPolicyRule({ priority, ...rule }: HostPolicyRuleSpec): void {
+    const second = this.policyRules[1]?.priority ?? 0;
+    this.policyRules.push({ ...rule, priority: priority ?? Math.max(0, second - 1) });
     this.policyRules.sort((a, b) => a.priority - b.priority);
   }
 
@@ -2463,25 +2481,42 @@ export abstract class EndHost extends Equipment {
     return { iface: found.route.iface, nextHopIP, table: found.table };
   }
 
-  private routeByRules(
-    targetIP: IPAddress, fromIP: IPAddress | null, iface?: string,
+  protected egressMark = 0;
+
+  protected withEgressMark<T>(mark: number, send: () => T): T {
+    const outer = this.egressMark;
+    this.egressMark = mark;
+    try {
+      return send();
+    } finally {
+      this.egressMark = outer;
+    }
+  }
+
+  private selectedByRule(rule: HostPolicyRule, targetIP: IPAddress, fromIP: IPAddress | null, mark: number): boolean {
+    const within = (address: IPAddress | null, network?: IPAddress, mask?: SubnetMask): boolean => network === undefined || mask === undefined
+      || (address !== null && address.networkAddress(mask).equals(network.networkAddress(mask)));
+    return (rule.fwmark === undefined || rule.fwmark === mark)
+      && within(fromIP, rule.fromNetwork, rule.fromMask) && within(targetIP, rule.toNetwork, rule.toMask);
+  }
+
+  protected routeByRules(
+    targetIP: IPAddress, fromIP: IPAddress | null, iface?: string, mark = this.egressMark,
   ): { route: HostRouteEntry; table: number } | null {
     const destInt = targetIP.toUint32();
     for (const rule of this.policyRules) {
-      if (rule.fwmark !== undefined) continue;
-      if (rule.fromNetwork && rule.fromMask) {
-        if (!fromIP || !fromIP.networkAddress(rule.fromMask).equals(rule.fromNetwork.networkAddress(rule.fromMask))) {
-          continue;
-        }
-      }
-      if (rule.toNetwork && rule.toMask) {
-        if (!targetIP.networkAddress(rule.toMask).equals(rule.toNetwork.networkAddress(rule.toMask))) continue;
-      }
+      if (this.selectedByRule(rule, targetIP, fromIP, mark) === (rule.inverted === true)) continue;
       const table = this.getRoutingTableFor(rule.table).filter((route) => iface === undefined || route.iface === iface);
       const best = pickBestRouteInTable(destInt, table);
-      if (best) return { route: best, table: rule.table };
+      const suppressed = best !== null && rule.suppressPrefixLength !== undefined && best.mask.toCIDR() <= rule.suppressPrefixLength;
+      if (best && !suppressed) return { route: best, table: rule.table };
     }
     return null;
+  }
+
+  protected forgetRoutesThrough(iface: string): void {
+    this.routingTable = this.routingTable.filter((route) => route.iface !== iface);
+    for (const [id, table] of this.policyRoutingTables) this.policyRoutingTables.set(id, table.filter((route) => route.iface !== iface));
   }
 
   installTunnelRoute(network: IPAddress, mask: SubnetMask, nextHop: IPAddress | null, iface: string, metric: number): void {
@@ -5356,7 +5391,7 @@ export abstract class EndHost extends Equipment {
    * Build the full routing table including dynamic connected routes
    * from ports that were configured directly (backward compatibility).
    */
-  private buildFullRoutingTable(): HostRouteEntry[] {
+  protected buildFullRoutingTable(): HostRouteEntry[] {
     // Connected routes are stored when the address is configured, so the
     // stored copy predates any later link change: the two link-derived
     // effects are applied here, on the way out, rather than left to a

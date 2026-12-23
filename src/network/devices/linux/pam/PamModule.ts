@@ -9,6 +9,7 @@ export type PamModuleFunction<H extends PamHost = PamHost> = (
 ) => PamModuleOutcome;
 
 export interface PamModuleImplementation<H extends PamHost = PamHost> {
+  readonly packagedFile?: string;
   readonly authenticate?: PamModuleFunction<H>;
   readonly setcred?: PamModuleFunction<H>;
   readonly acctMgmt?: PamModuleFunction<H>;

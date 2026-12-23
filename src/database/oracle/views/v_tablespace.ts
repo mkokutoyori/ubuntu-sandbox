@@ -21,8 +21,8 @@ registerView({
         { name: 'BLOCK_SIZE', dataType: oracleNumber(10) },
         { name: 'CON_ID', dataType: oracleNumber(10) },
       ],
-      storage.getAllTablespaces().map((ts, i) => [
-        i, ts.name, 'YES', 'NO', 'YES', 'NO', ts.blockSize, 0,
+      storage.getAllTablespaces().map(ts => [
+        ts.number, ts.name, 'YES', ts.bigfile ? 'YES' : 'NO', ts.type === 'PERMANENT' && !ts.flashbackOn ? 'NO' : 'YES', 'NO', ts.blockSize, 0,
       ])
     );
   },

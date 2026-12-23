@@ -230,6 +230,127 @@ function parseEndpoint(ctx: LinuxCommandContext, value: string): { ip: string; p
   return { ip: address, port };
 }
 
+interface DeviceChange {
+  readonly listenPort?: number;
+  readonly fwmark?: number;
+  readonly privateKey?: Uint8Array;
+  readonly edits: readonly PeerEdit[];
+  readonly replacePeers: boolean;
+}
+
+function applyChange(ctx: LinuxCommandContext, name: string, change: DeviceChange): Outcome {
+  const { listenPort, fwmark, privateKey, edits } = change;
+  const fail = (message: string): Outcome => ({ output: '', exitCode: 1, stderr: message });
+  const device = ctx.wireguard?.device(name);
+  if (device === undefined) return fail('Unable to modify interface: No such device');
+  if (privateKey !== undefined) device.setPrivateKey(privateKey.every((byte) => byte === 0) ? null : privateKey);
+  if (fwmark !== undefined) device.fwmark = fwmark;
+  if (listenPort !== undefined) {
+    const refusal = ctx.wireguard?.setListenPort(name, listenPort) ?? null;
+    if (refusal !== null) return fail(`Unable to modify interface: ${refusal}`);
+  }
+  if (change.replacePeers) for (const peer of [...device.peers.values()]) device.removePeer(peer.publicKey);
+  for (const edit of edits) {
+    if (edit.remove) { device.removePeer(edit.config.publicKey); continue; }
+    const peer = device.setPeer(edit.config, { replaceAllowedIps: edit.allowedMode !== 'edit' });
+    if (edit.removedAllowed.length > 0) peer.allowedIps = peer.allowedIps.filter((entry) => !edit.removedAllowed.includes(entry.text));
+    if (edit.keepalive !== undefined) {
+      peer.persistentKeepalive = edit.keepalive;
+      if (edit.keepalive > 0 && peer.endpoint !== undefined && device.hasPrivateKey()) device.sendKeepalive(peer);
+    }
+    device.claimAllowedIps(peer);
+  }
+  return { output: '', exitCode: 0 };
+}
+
+
+function parseFwmark(value: string): number | string {
+  const mark = value.toLowerCase() === 'off' ? 0 : /^(0x[0-9a-f]+|\d+)$/i.test(value) ? Number(value) : Number.NaN;
+  return Number.isNaN(mark) || mark > 0xffffffff ? `Fwmark is neither 0/off nor 0-0xffffffff: \`${value}'` : mark;
+}
+
+function parseListenPort(value: string): number | string {
+  if (value === '') return 'Unable to parse empty port';
+  const port = Number(value);
+  return Number.isInteger(port) && port >= 0 && port <= 65535 ? port : `Servname not supported for ai_socktype: \`${value}'`;
+}
+
+function parseKeepalive(value: string): number | string {
+  const seconds = value.toLowerCase() === 'off' ? 0 : /^\d+$/.test(value) ? Number(value) : Number.NaN;
+  return Number.isNaN(seconds) || seconds > 65535 ? `Persistent keepalive interval is neither 0/off nor 1-65535: \`${value}'` : seconds;
+}
+
+function parseKey(value: string): Uint8Array | string {
+  return keyOf(value) ?? `Key is not the correct length or format: \`${value}'`;
+}
+
+function parseAllowedIps(value: string): AllowedIp[] | string {
+  const allowed: AllowedIp[] = [];
+  for (const piece of value.split(',')) {
+    if (value === '') break;
+    const parsed = parseAllowedIp(piece);
+    if (parsed === null) return `Unable to parse IP address: \`${piece.split('/')[0]}'`;
+    allowed.push(parsed);
+  }
+  return allowed;
+}
+
+function configurationOf(ctx: LinuxCommandContext, text: string): { listenPort?: number; fwmark?: number; privateKey?: Uint8Array; edits: PeerEdit[] } | string {
+  const device: { listenPort?: number; fwmark?: number; privateKey?: Uint8Array } = {};
+  const edits: { config: Partial<WireGuardPeerConfig>; keepalive?: number }[] = [];
+  let section: 'none' | 'interface' | 'peer' = 'none';
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/#.*$/, '').replace(/\s+/g, '');
+    if (line === '') continue;
+    if (/^\[interface\]$/i.test(line)) { section = 'interface'; continue; }
+    if (/^\[peer\]$/i.test(line)) { section = 'peer'; edits.push({ config: { allowedIps: [] } }); continue; }
+    const equals = line.indexOf('=');
+    const key = `${section}.${line.slice(0, Math.max(0, equals)).toLowerCase()}`;
+    const value = line.slice(equals + 1);
+    const peer = edits[edits.length - 1];
+    const refusal = ((): string | null => {
+      const take = <T>(parsed: T | string, keep: (accepted: T) => void): string | null => {
+        if (typeof parsed === 'string') return parsed;
+        keep(parsed);
+        return null;
+      };
+      switch (key) {
+        case 'interface.listenport': return take(parseListenPort(value), (port) => { device.listenPort = port; });
+        case 'interface.fwmark': return take(parseFwmark(value), (mark) => { device.fwmark = mark; });
+        case 'interface.privatekey': return take(parseKey(value), (privateKey) => { device.privateKey = privateKey; });
+        case 'peer.publickey': return take(parseKey(value), (publicKey) => { peer.config = { ...peer.config, publicKey }; });
+        case 'peer.presharedkey': return take(parseKey(value), (presharedKey) => { peer.config = { ...peer.config, presharedKey }; });
+        case 'peer.endpoint': return take(parseEndpoint(ctx, value), (endpoint) => { peer.config = { ...peer.config, endpoint }; });
+        case 'peer.allowedips': return take(parseAllowedIps(value), (allowed) => {
+          peer.config = { ...peer.config, allowedIps: [...(peer.config.allowedIps ?? []), ...allowed] };
+        });
+        case 'peer.persistentkeepalive': return take(parseKeepalive(value), (seconds) => { peer.keepalive = seconds; });
+        default: return `Line unrecognized: \`${line}'`;
+      }
+    })();
+    if (refusal !== null) return `${refusal}\nConfiguration parsing error`;
+  }
+  if (edits.some(({ config }) => config.publicKey === undefined)) return 'A peer is missing a public key\nInvalid configuration';
+  return { ...device, edits: edits.map(({ config, keepalive }) => ({ config: config as WireGuardPeerConfig, keepalive, remove: false, allowedMode: 'replace', removedAllowed: [] })) };
+}
+
+function readConfiguration(ctx: LinuxCommandContext, args: string[]): Outcome {
+  const fail = (message: string): Outcome => ({ output: '', exitCode: 1, stderr: message });
+  const [verb, name, path] = args;
+  if (args.length !== 3) return fail(`Usage: ${PROG} ${verb} <interface> <configuration filename>`);
+  const text = ctx.executor.readFile(ctx.executor.vfs.normalizePath(path, ctx.executor.getCwd()));
+  if (text === null) return fail('fopen: No such file or directory');
+  const read = configurationOf(ctx, text);
+  if (typeof read === 'string') return fail(read);
+  if (verb === 'addconf') return applyChange(ctx, name, { ...read, replacePeers: false });
+  const whole = { listenPort: read.listenPort ?? 0, fwmark: read.fwmark ?? 0, privateKey: read.privateKey ?? new Uint8Array(32) };
+  if (verb === 'setconf') return applyChange(ctx, name, { ...whole, edits: read.edits, replacePeers: true });
+  const kept = new Set(read.edits.map((edit) => keyText(edit.config.publicKey)));
+  const gone: PeerEdit[] = [...ctx.wireguard?.device(name)?.peers.values() ?? []].filter((peer) => !kept.has(keyText(peer.publicKey)))
+    .map((peer) => ({ config: { publicKey: peer.publicKey }, remove: true, removedAllowed: [] }));
+  return applyChange(ctx, name, { ...whole, edits: read.edits.length === 0 ? [] : [...gone, ...read.edits], replacePeers: read.edits.length === 0 });
+}
+
 function set(ctx: LinuxCommandContext, args: string[]): Outcome {
   if (args.length < 2) {
     return { output: '', exitCode: 1, stderr: `Usage: ${PROG} set <interface> [listen-port <port>] [fwmark <mark>] [private-key <file path>] [peer <base64 public key> [remove] [preshared-key <file path>] [endpoint <ip>:<port>] [persistent-keepalive <interval seconds>] [allowed-ips [+|-]<ip1>/<cidr1>[,[+|-]<ip2>/<cidr2>]...] ]...` };
@@ -245,13 +366,12 @@ function set(ctx: LinuxCommandContext, args: string[]): Outcome {
     const word = rest[index];
     const value = rest[index + 1];
     if (word === 'listen-port' && value !== undefined && current === undefined) {
-      if (value === '') return fail('Unable to parse empty port');
-      const port = Number(value);
-      if (!Number.isInteger(port) || port < 0 || port > 65535) return fail(`Servname not supported for ai_socktype: \`${value}'`);
+      const port = parseListenPort(value);
+      if (typeof port === 'string') return fail(port);
       listenPort = port; index += 2;
     } else if (word === 'fwmark' && value !== undefined && current === undefined) {
-      const mark = value.toLowerCase() === 'off' ? 0 : /^(0x[0-9a-f]+|\d+)$/i.test(value) ? Number(value) : Number.NaN;
-      if (Number.isNaN(mark) || mark > 0xffffffff) return fail(`Fwmark is neither 0/off nor 0-0xffffffff: \`${value}'`);
+      const mark = parseFwmark(value);
+      if (typeof mark === 'string') return fail(mark);
       fwmark = mark; index += 2;
     } else if (word === 'private-key' && value !== undefined && current === undefined) {
       const parsed = parseKeyFile(ctx, value);
@@ -281,8 +401,8 @@ function set(ctx: LinuxCommandContext, args: string[]): Outcome {
       current.config = { ...current.config, allowedIps: added };
       current.allowedMode = editing ? 'edit' : 'replace'; index += 2;
     } else if (word === 'persistent-keepalive' && value !== undefined && current !== undefined) {
-      const seconds = value.toLowerCase() === 'off' ? 0 : /^\d+$/.test(value) ? Number(value) : Number.NaN;
-      if (Number.isNaN(seconds) || seconds > 65535) return fail(`Persistent keepalive interval is neither 0/off nor 1-65535: \`${value}'`);
+      const seconds = parseKeepalive(value);
+      if (typeof seconds === 'string') return fail(seconds);
       current.keepalive = seconds; index += 2;
     } else if (word === 'preshared-key' && value !== undefined && current !== undefined) {
       const parsed = parseKeyFile(ctx, value);
@@ -290,25 +410,7 @@ function set(ctx: LinuxCommandContext, args: string[]): Outcome {
       current.config = { ...current.config, presharedKey: parsed }; index += 2;
     } else return fail(`Invalid argument: ${word}`);
   }
-  const device = ctx.wireguard?.device(args[0]);
-  if (device === undefined) return fail('Unable to modify interface: No such device');
-  if (privateKey !== undefined) device.setPrivateKey(privateKey.every((byte) => byte === 0) ? null : privateKey);
-  if (fwmark !== undefined) device.fwmark = fwmark;
-  if (listenPort !== undefined) {
-    const refusal = ctx.wireguard?.setListenPort(args[0], listenPort) ?? null;
-    if (refusal !== null) return fail(`Unable to modify interface: ${refusal}`);
-  }
-  for (const edit of edits) {
-    if (edit.remove) { device.removePeer(edit.config.publicKey); continue; }
-    const peer = device.setPeer(edit.config, { replaceAllowedIps: edit.allowedMode !== 'edit' });
-    if (edit.removedAllowed.length > 0) peer.allowedIps = peer.allowedIps.filter((entry) => !edit.removedAllowed.includes(entry.text));
-    if (edit.keepalive !== undefined) {
-      peer.persistentKeepalive = edit.keepalive;
-      if (edit.keepalive > 0 && peer.endpoint !== undefined && device.hasPrivateKey()) device.sendKeepalive(peer);
-    }
-    device.claimAllowedIps(peer);
-  }
-  return { output: '', exitCode: 0 };
+  return applyChange(ctx, args[0], { listenPort, fwmark, privateKey, edits, replacePeers: false });
 }
 
 function generateKey(args: string[], clamp: boolean): Outcome {
@@ -339,6 +441,7 @@ function run(ctx: LinuxCommandContext, args: string[], stdin?: string): Outcome 
     case 'show': return show(ctx, rest);
     case 'showconf': return showconf(ctx, rest);
     case 'set': return set(ctx, rest);
+    case 'setconf': case 'addconf': case 'syncconf': return readConfiguration(ctx, args);
     case 'genkey': return generateKey(args, true);
     case 'genpsk': return generateKey(args, false);
     case 'pubkey': return pubkey(args, stdin);

@@ -32,7 +32,7 @@ const caretUnder = (out: string, start: string, word: string, from = 0) => {
   return [lines[at + 1].indexOf('*'), lines[at].indexOf(word, from)];
 };
 
-const setup = () => sql('CREATE USER c##z_t IDENTIFIED BY x;', 'CREATE TABLE c##z_t.zd (id NUMBER, v NUMBER);', 'CREATE TABLE c##z_t.zs (id NUMBER, v NUMBER);', "INSERT INTO c##z_t.zs VALUES (1, 1);");
+const setup = () => sql('CREATE USER c##z_t IDENTIFIED BY x QUOTA UNLIMITED ON users;', 'CREATE TABLE c##z_t.zd (id NUMBER, v NUMBER);', 'CREATE TABLE c##z_t.zs (id NUMBER, v NUMBER);', "INSERT INTO c##z_t.zs VALUES (1, 1);");
 
 describe('MERGE errors', () => {
   it('too many values: ORA-00913, caret under the target name', async () => {

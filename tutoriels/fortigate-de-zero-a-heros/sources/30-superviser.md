@@ -89,7 +89,7 @@ Lisez-la à voix haute : « Quand survient l'événement 32002, envoie un courri
 Où trouve-t-on ces numéros ?
 :::
 
-Dans vos propres journaux ! Provoquez l'événement une fois, lisez son `logid` : `0100032002`. Les quatre premiers chiffres donnent la catégorie, les six derniers le numéro de l'événement.
+Dans vos propres journaux ! Provoquez l'événement une fois, lisez son `logid` : `0100032002`. Les quatre premiers chiffres (`0100`) donnent la famille du journal, les six derniers (`032002`) le numéro de l'événement, que l'on écrit sans le zéro de tête.
 
 ### L'épreuve de vérité
 
@@ -109,7 +109,7 @@ Enfin, le pare-feu tient le compte de ses automatismes :
 
 {{step:ch30-bilan}}
 
-`local hit: 1`, `done: 1` : déclenché une fois, exécuté une fois. Un écart entre les deux nombres signifierait que des alertes se perdent.
+Pour notre couture, `local hit: 1` et `done: 1` : déclenchée une fois, exécutée une fois. Un écart entre les deux nombres signifierait que des alertes se perdent.
 
 ### N'alerter que sur l'essentiel
 

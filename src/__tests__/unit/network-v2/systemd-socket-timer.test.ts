@@ -281,7 +281,7 @@ describe('socket activation over a real cable', () => {
     vfsOf(server).writeFile('/etc/systemd/system/relay.socket',
       ['[Unit]', 'Description=Relay Socket', '[Socket]', 'ListenStream=7777'].join('\n'), 0, 0, 0o644);
     vfsOf(server).writeFile('/etc/systemd/system/relay.service',
-      ['[Unit]', 'Description=Relay', '[Service]', 'ExecStart=/usr/bin/relay'].join('\n'), 0, 0, 0o644);
+      ['[Unit]', 'Description=Relay', '[Service]', 'ExecStart=/bin/sleep 1000'].join('\n'), 0, 0, 0o644);
     await server.executeCommand('systemctl daemon-reload');
     return { server, client };
   }

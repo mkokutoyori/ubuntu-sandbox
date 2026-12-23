@@ -1,3 +1,4 @@
+import { inSequence, whenReady, type Eventual } from '@/events/Eventual';
 import { DependencyGraph, fullUnitName, unitName } from '@/network/devices/linux/systemd/DependencyGraph';
 import { orderUnits } from '@/network/devices/linux/systemd/UnitOrdering';
 import type { Job, JobEngineHooks, JobResult, OperationResult } from '@/network/devices/linux/systemd/JobTypes';
@@ -50,23 +51,29 @@ export class SystemdJobEngine {
     return { jobs, conflicts: this.collectConflicts(closure, graph), requiredDeps };
   }
 
-  start(unit: string): OperationResult {
+  start(unit: string): Eventual<OperationResult> {
     return this.executeStart(this.buildStartTransaction(unit), unit);
   }
 
-  isolate(unit: string): OperationResult {
+  isolate(unit: string): Eventual<OperationResult> {
     const transaction = this.buildStartTransaction(unit);
     if (transaction.error) return { ok: false, error: transaction.error };
     const graph = this.hooks.graph();
     const keep = new Set(transaction.jobs.map((j) => j.unit));
     const outside = graph.allUnits().filter((u) => !keep.has(u) && this.hooks.isActive(u));
-    for (const u of this.stopOrder(outside, graph)) this.hooks.deactivate(u);
-    return this.executeStart(transaction, unit);
+    return whenReady(this.deactivateAll(this.stopOrder(outside, graph)), () => this.executeStart(transaction, unit));
   }
 
-  private executeStart(transaction: Transaction, unit: string): OperationResult {
+  private deactivateAll(units: readonly string[]): Eventual<boolean> {
+    return inSequence(units, (unit) => whenReady(this.hooks.isActive(unit) ? this.hooks.deactivate(unit) : { ok: true }, () => true));
+  }
+
+  private executeStart(transaction: Transaction, unit: string): Eventual<OperationResult> {
     if (transaction.error) return { ok: false, error: transaction.error };
-    const results = this.run(transaction);
+    return whenReady(this.run(transaction), (results) => this.verdictFor(unit, results));
+  }
+
+  private verdictFor(unit: string, results: readonly JobResult[]): OperationResult {
     const target = unitName(unit);
     const targetResult = results.find((r) => r.unit === target);
     if (targetResult && targetResult.outcome !== 'done' && targetResult.outcome !== 'skipped') {
@@ -132,39 +139,26 @@ export class SystemdJobEngine {
     return order;
   }
 
-  stop(unit: string): OperationResult {
-    this.run(this.buildStopTransaction(unit));
-    return { ok: true };
+  stop(unit: string): Eventual<OperationResult> {
+    return whenReady(this.run(this.buildStopTransaction(unit)), () => ({ ok: true }));
   }
 
-  run(transaction: Transaction): JobResult[] {
-    for (const conflict of transaction.conflicts) {
-      if (this.hooks.isActive(conflict)) this.hooks.deactivate(conflict);
-    }
-
+  run(transaction: Transaction): Eventual<JobResult[]> {
     const results = new Map<string, JobResult>();
-    for (const job of transaction.jobs) {
-      if (job.type === 'stop') {
-        if (this.hooks.isActive(job.unit)) this.hooks.deactivate(job.unit);
-        results.set(job.unit, { unit: job.unit, outcome: 'done' });
-        continue;
-      }
+    const runJob = (job: Job): Eventual<JobResult> => {
+      if (job.type === 'stop') return whenReady(this.deactivateAll([job.unit]), () => ({ unit: job.unit, outcome: 'done' as const }));
       const failedDep = (transaction.requiredDeps.get(job.unit) ?? [])
         .find((d) => results.get(d)?.outcome === 'failed' || results.get(d)?.outcome === 'dependency-failed');
-      if (failedDep) {
-        results.set(job.unit, { unit: job.unit, outcome: 'dependency-failed', error: `required dependency ${failedDep} failed` });
-        continue;
-      }
-      if (this.hooks.isActive(job.unit)) {
-        results.set(job.unit, { unit: job.unit, outcome: 'skipped' });
-        continue;
-      }
-      const outcome = this.hooks.activate(job.unit);
-      results.set(job.unit, outcome.ok
+      if (failedDep) return { unit: job.unit, outcome: 'dependency-failed', error: `required dependency ${failedDep} failed` };
+      if (this.hooks.isActive(job.unit)) return { unit: job.unit, outcome: 'skipped' };
+      return whenReady(this.hooks.activate(job.unit), (outcome): JobResult => (outcome.ok
         ? { unit: job.unit, outcome: 'done' }
-        : { unit: job.unit, outcome: 'failed', error: outcome.error, verbatim: outcome.verbatim });
-    }
-    return [...results.values()];
+        : { unit: job.unit, outcome: 'failed', error: outcome.error, verbatim: outcome.verbatim }));
+    };
+    return whenReady(this.deactivateAll(transaction.conflicts), () => whenReady(
+      inSequence(transaction.jobs, (job) => whenReady(runJob(job), (result) => { results.set(job.unit, result); return true; })),
+      () => [...results.values()],
+    ));
   }
 
   private collectConflicts(closure: readonly string[], graph: DependencyGraph): string[] {
