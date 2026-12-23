@@ -99,6 +99,26 @@ const RELP_TLS_FORWARDING = (host: string): string => [
 const LISTING = (name: string, mode: string, group: string): RegExp => new RegExp(`^${mode} 1 root ${group} +\\d+ \\w{3} [ \\d]\\d \\d\\d:\\d\\d ${name}$`, 'm');
 const SIGNED = (host: string): RegExp => new RegExp(`^Certificate request self-signature ok\\nsubject=CN = ${host}$`, 'm');
 const HANDSHAKE_REFUSED = (code: number, words: string): RegExp => new RegExp(`imrelp\\[2514\\]: error 'TLS handshake failed \\[gnutls error -${code}: ${words}\\]'`);
+const DAY_MS = 86_400_000;
+const SIZE = '[\\d.]+[KMG]?';
+const DISK_USE = (percent: string): RegExp => new RegExp(`^/dev/sda1 +48G +${SIZE} +${SIZE} +${percent}% /$`, 'm');
+const ROTATE_MACHINES = [
+  "cat > /etc/logrotate.d/machines <<'FIN'",
+  '/var/log/machines/*/*.log {',
+  '    daily',
+  '    rotate 30',
+  '    dateext',
+  '    compress',
+  '    delaycompress',
+  '    missingok',
+  '    notifempty',
+  '    sharedscripts',
+  '    postrotate',
+  '        /usr/lib/rsyslog/rsyslog-rotate',
+  '    endscript',
+  '}',
+  'FIN',
+].join('\n');
 
 export const PART_FOUR_STEPS: readonly TutorialStep[] = [
   linux('ch18-etat', 'SRV-LOGS', 'timedatectl', [/^System clock synchronized: no$/m, /^ +NTP service: active$/m, /^ +Time zone: Etc\/UTC \(UTC, \+0000\)$/m]),
@@ -217,4 +237,35 @@ export const PART_FOUR_STEPS: readonly TutorialStep[] = [
   linux('ch20-admin-arrive', 'SRV-LOGS', 'grep promis /var/log/machines/pc-admin/messages.log', [/pc-admin notice brulerie: Je suis srv-web, promis$/m], { advanceMs: 5000 }),
   linux('ch20-autre-porte', 'PC-ADMIN', 'logger -n srv-logs -T -P 514 --rfc3164 -t brulerie "Sans enveloppe et sans papiers"', [/^$/m], { advanceMs: 1000 }),
   linux('ch20-autre-porte-vue', 'SRV-LOGS', 'grep -r papiers /var/log/machines', [/pc-admin notice brulerie: Sans enveloppe et sans papiers$/m], { advanceMs: 1000 }),
+  linux('ch21-place', 'SRV-LOGS', 'cd /var/log/machines\ndf -h /var/log\ndu -sh *', [DISK_USE('1'), /^\d+K\tsrv-web$/m]),
+  linux('ch21-bavard', 'SRV-LOGS', 'fallocate -l 40G srv-web/messages.log\ndf -h /var/log', [DISK_USE('84')]),
+  linux('ch21-efface', 'SRV-LOGS', 'rm srv-web/messages.log\nls -l srv-web\ndf -h /var/log', [/^total 0$/m, DISK_USE('84')]),
+  linux('ch21-tenu', 'SRV-LOGS', 'lsof +L1', [/^rsyslogd +\d+ syslog +\d+w +REG +8,1 42949672960 +0 +\d+ \/var\/log\/machines\/srv-web\/messages\.log \(deleted\)$/m]),
+  linux('ch21-dans-le-vide', 'SRV-WEB', 'logger -t brulerie "Il y a quelqu un ?"', [/^$/m]),
+  linux('ch21-signal', 'SRV-LOGS', 'ls -l srv-web\nsystemctl kill -s HUP rsyslog\ndf -h /var/log', [/^total 0$/m, DISK_USE('1')], { advanceMs: 1000 }),
+  linux('ch21-un-deux', 'SRV-WEB', 'logger -t brulerie "Un, deux, un, deux"', [/^$/m]),
+  linux('ch21-rouvert', 'SRV-LOGS', 'cat srv-web/messages.log', [/srv-web notice brulerie: Un, deux, un, deux$/m], { advanceMs: 1000, forbids: [/quelqu un/] }),
+  linux('ch21-renomme', 'SRV-LOGS', 'mv srv-web/messages.log srv-web/hier.log', [/^$/m]),
+  linux('ch21-ecrit', 'SRV-WEB', 'logger -t brulerie "Dans quel fichier ?"', [/^$/m]),
+  linux('ch21-suit', 'SRV-LOGS', 'ls srv-web\ntail -n 1 srv-web/hier.log\nmv srv-web/hier.log srv-web/messages.log', [
+    /^(\x1b\[[\d;]*m)*hier\.log/m, /srv-web notice brulerie: Dans quel fichier \?$/m,
+  ], { advanceMs: 1000 }),
+  linux('ch21-script', 'SRV-LOGS', 'cat /usr/lib/rsyslog/rsyslog-rotate', [/^ {4}systemctl kill -s HUP rsyslog\.service$/m]),
+  linux('ch21-regle', 'SRV-LOGS', `${ROTATE_MACHINES}\nlogrotate -d /etc/logrotate.d/machines 2>&1 | grep rotations`, [/after 1 days \(30 rotations\)$/m]),
+  linux('ch21-force', 'SRV-LOGS', 'logrotate -f /etc/logrotate.d/machines\nls -l srv-web', [/^-rw-r----- 1 syslog adm +\d+ .* messages\.log-\d{8}$/m], { capture: { ROTATED: /(messages\.log-\d{8})$/m } }),
+  linux('ch21-minuteur', 'SRV-LOGS', 'systemctl list-timers logrotate.timer', [/ logrotate\.timer logrotate\.service$/m]),
+  linux('ch21-deux-nuits', 'SRV-LOGS', "ls -l srv-web\nzgrep -h 'Un, deux' srv-web/*.gz", [
+    / messages\.log$/m, / messages\.log-\d{8}\.gz$/m, / messages\.log-\d{8}$/m, /srv-web notice brulerie: Un, deux, un, deux$/m,
+  ], { advanceMs: 2 * DAY_MS }),
+  linux('ch21-plein', 'SRV-LOGS', 'dd if=/dev/zero of=/var/log/gros.log bs=1M\ndf -h /var/log', [
+    /^dd: error writing '\/var\/log\/gros\.log': No space left on device$/m, DISK_USE('100'),
+  ]),
+  linux('ch21-commande', 'SRV-WEB', 'logger -t brulerie "Commande 1205 payee"', [/^$/m]),
+  linux('ch21-crie', 'SRV-LOGS', 'grep -c 1205 srv-web/messages.log\njournalctl -u rsyslog -n 2 --no-pager', [
+    /^0$/m, /write error - see .* OS error: No space left on device/, /message lost, could not be processed/,
+  ], { advanceMs: 2000 }),
+  linux('ch21-libere', 'SRV-LOGS', 'rm /var/log/gros.log\ndf -h /var/log', [DISK_USE('1')]),
+  linux('ch21-suivante', 'SRV-WEB', 'logger -t brulerie "Commande 1206 payee"', [/^$/m]),
+  linux('ch21-trou', 'SRV-LOGS', 'grep Commande srv-web/messages.log', [/Commande 1206 payee$/m], { advanceMs: 61_000, forbids: [/1205/] }),
+  linux('ch21-copie', 'SRV-WEB', 'grep Commande /var/log/syslog', [/Commande 1205 payee$/m, /Commande 1206 payee$/m]),
 ];
