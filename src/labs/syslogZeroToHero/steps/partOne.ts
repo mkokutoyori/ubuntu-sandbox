@@ -7,6 +7,12 @@ const syslogLine = (rest: string): RegExp => new RegExp(`^${SYSLOG_STAMP} srv-we
 const IOS_STAMP = '\\*\\w{3} [ \\d]\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}';
 const iosLine = (rest: string): RegExp => new RegExp(`^${IOS_STAMP}: ${rest.replace(/[.()]/g, '\\$&')}$`, 'm');
 
+export const WEEKEND_VISIT = [
+  'for compte in root test stagiaire; do sshpass -p 123456 ssh -o StrictHostKeyChecking=no $compte@srv-web true; done',
+  'sshpass -p 123456 ssh -o StrictHostKeyChecking=no Administrator@srv-fichiers true',
+  'ip link set eth0 down; sleep 8; ip link set eth0 up',
+].join('\n');
+
 export const PART_ONE_STEPS: readonly TutorialStep[] = [
   linux('avant-propos-invite', 'SRV-LOGS', 'hostname', [/^srv-logs$/m]),
 
@@ -170,7 +176,7 @@ export const PART_ONE_STEPS: readonly TutorialStep[] = [
     new RegExp(`^<13>1 ${RFC5424_STAMP} srv-web brulerie - - - Lot pret pour l'emballage$`, 'm'),
   ]),
 
-  linux('ch07-scene', 'PC-ADMIN', 'for compte in root test stagiaire; do sshpass -p 123456 ssh -o StrictHostKeyChecking=no $compte@srv-web true; done\nsshpass -p 123456 ssh -o StrictHostKeyChecking=no Administrator@srv-fichiers true\nip link set eth0 down; sleep 8; ip link set eth0 up', [
+  linux('ch07-scene', 'PC-ADMIN', WEEKEND_VISIT, [
     /Permission denied, please try again\.(?:[\s\S]*Permission denied, please try again\.){3}/,
   ], { advanceMs: 30_000, forbids: [/Connection closed/, /Connection refused/, /Warning: Permanently added/] }),
   linux('ch07-failed', 'SRV-WEB', 'grep "Failed password" /var/log/auth.log', [
