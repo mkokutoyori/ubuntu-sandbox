@@ -22,6 +22,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import type { ClientProcess, ClientProgram } from '../equipment/HostCapabilities';
 import { GoogleAuthenticatorEnrolment } from './linux/otp/GoogleAuthenticator';
 import { enrolmentHost } from './linux/commands/iam/OneTimePasswords';
 import type { TypedLine } from '@/bash/history/TypedCommand';
@@ -6235,6 +6236,14 @@ export abstract class LinuxMachine extends EndHost
       read: path => within(host => host.read(path)),
       write: (path, content, umask) => within(host => host.write(path, content, umask)),
     };
+  }
+
+  startClientProcess(command: string, user?: string): ClientProcess {
+    return this.executor.startClientProcess(command, user);
+  }
+
+  clientProgram(): ClientProgram | null {
+    return this.executor.clientProgram();
   }
 
   oracleCaller(program: string, user?: string): OsSecurityContext {

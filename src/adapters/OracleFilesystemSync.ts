@@ -23,6 +23,7 @@
  * database when needed.
  */
 
+import type { ListenerLogEntry } from '@/database/oracle/listener/ListenerControl';
 import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { Errno } from '@/network/core/Errno';
@@ -198,10 +199,10 @@ export class OracleFilesystemSync {
         const entries = instance.listener.logEntries();
         const clock = instance.hostClock();
         const host = { name: instance.hostName(), address: instance.hostAddress() };
-        const xml = (entry: { at: number; line: string }): string => alertXmlMessage(
-          { wallIso: hostWallDate(clock, entry.at).toISOString().slice(0, -1), offset: hostOffsetLabel(clock), text: entry.line }, 'tnslsnr', host);
+        const xml = ({ at, messages }: ListenerLogEntry): string => messages.map(text => alertXmlMessage(
+          { wallIso: hostWallDate(clock, at).toISOString().slice(0, -1), offset: hostOffsetLabel(clock), text }, 'tnslsnr', host)).join('');
         const last = entries[entries.length - 1];
-        this.mirrorLog(dev, deviceId, `${home}/trace/listener.log`, entries.length, last.line + '\n', () => instance.getListenerLogLines().join('\n') + '\n');
+        this.mirrorLog(dev, deviceId, `${home}/trace/listener.log`, entries.length, instance.listener.logText([last], entries[entries.length - 2]), () => instance.listener.logText(entries));
         this.mirrorLog(dev, deviceId, `${home}/alert/log.xml`, entries.length, xml(last), () => entries.map(xml).join(''));
       }),
 

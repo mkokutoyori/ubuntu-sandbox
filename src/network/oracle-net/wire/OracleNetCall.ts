@@ -6,6 +6,7 @@ import type { DatabaseFileRequest, ShippedDatabaseFile } from '@/database/oracle
 import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
 import { NS_SDU_SIZE } from './NsPacket';
 import { encodeDataPackets } from './NsStream';
+import { decodeWireValue, encodeWireValue } from './OracleNetValue';
 import type { DescribedObject } from '@/database/oracle/commands/DescribeObject';
 
 const CORPS = { encode: new TextEncoder(), decode: new TextDecoder() };
@@ -36,6 +37,7 @@ export interface OracleNetClientIdentity {
   readonly terminal: string;
   readonly program: string;
   readonly nls?: ClientNls;
+  readonly pid?: number;
 }
 
 export function oracleNetClientIdentity(context: OsSecurityContext): OracleNetClientIdentity {
@@ -46,6 +48,7 @@ export function oracleNetClientIdentity(context: OsSecurityContext): OracleNetCl
     terminal: context.terminal,
     program: context.program,
     ...(context.nls === undefined ? {} : { nls: context.nls }),
+    ...(context.clientPid === undefined ? {} : { pid: context.clientPid }),
   };
 }
 
@@ -58,9 +61,16 @@ export interface OracleNetLogonRequest {
   readonly newPassword?: string;
 }
 
+export interface OracleNetBind {
+  readonly name: string;
+  readonly type: string;
+  readonly value: unknown;
+}
+
 export interface OracleNetExecuteRequest {
   readonly sql: string;
   readonly cursorText?: string;
+  readonly binds?: readonly OracleNetBind[];
 }
 
 export interface OracleNetDescribeRequest {
@@ -90,9 +100,16 @@ export interface OracleNetColumn {
   readonly nullable?: boolean;
 }
 
+export interface OracleNetServerIdentity {
+  readonly pid: number;
+  readonly sid: number;
+  readonly serial: number;
+}
+
 export interface OracleNetLogonGreeting {
   readonly previousLogon: string | null;
   readonly versionBanner: readonly string[];
+  readonly server: OracleNetServerIdentity;
 }
 
 export interface OracleNetResult {
@@ -103,6 +120,7 @@ export interface OracleNetResult {
   readonly message?: string;
   readonly report?: readonly string[];
   readonly currentSchema?: string;
+  readonly binds?: readonly OracleNetBind[];
   readonly logon?: OracleNetLogonGreeting;
   readonly described?: DescribedObject;
   readonly directPath?: DirectPathReply;
@@ -127,7 +145,7 @@ export type OracleNetResponse =
   | { readonly status: OracleNetCallStatus.Error; readonly error: string; readonly position?: number; readonly parse?: boolean };
 
 export function encodeRequest(request: OracleNetRequest): Uint8Array {
-  const body = CORPS.encode.encode(JSON.stringify(request.body));
+  const body = CORPS.encode.encode(encodeWireValue(request.body));
   const out = new Uint8Array(1 + body.length);
   out[0] = request.call;
   out.set(body, 1);
@@ -139,7 +157,7 @@ export function decodeRequest(payload: Uint8Array): OracleNetRequest | null {
   const call = payload[0] as OracleNetCallId;
   let body: unknown;
   try {
-    body = JSON.parse(CORPS.decode.decode(payload.subarray(1)) || '{}');
+    body = decodeWireValue(CORPS.decode.decode(payload.subarray(1)) || '{}');
   } catch {
     return null;
   }
@@ -178,7 +196,7 @@ export function decodeRequest(payload: Uint8Array): OracleNetRequest | null {
 
 export function encodeResponse(response: OracleNetResponse): Uint8Array {
   const payload = response.status === OracleNetCallStatus.Ok
-    ? JSON.stringify(response.result)
+    ? encodeWireValue(response.result)
     : JSON.stringify({ error: response.error, position: response.position, parse: response.parse });
   const body = CORPS.encode.encode(payload);
   const out = new Uint8Array(1 + body.length);
@@ -205,7 +223,7 @@ export function decodeResponse(payload: Uint8Array): OracleNetResponse | null {
   const status = payload[0] as OracleNetCallStatus;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(CORPS.decode.decode(payload.subarray(1)) || 'null');
+    parsed = decodeWireValue(CORPS.decode.decode(payload.subarray(1)) || 'null');
   } catch {
     return null;
   }

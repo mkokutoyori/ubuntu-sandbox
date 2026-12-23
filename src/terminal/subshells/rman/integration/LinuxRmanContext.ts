@@ -131,6 +131,7 @@ export class LinuxRmanContext implements IRmanOracleContext {
     const resolved = resolveOracleConnectTarget(
       local, identifier, getOracleDatabase);
     if (resolved.ok === false) return { ok: false, error: resolved.error };
+    resolved.session?.close();
     return {
       ok: true,
       dbName: resolved.db.instance.config.sid,

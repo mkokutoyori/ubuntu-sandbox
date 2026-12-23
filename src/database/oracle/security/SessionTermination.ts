@@ -74,6 +74,10 @@ function withoutCode(message: string): TerminationError {
   return { code: oracleErrorCode(message), message: message.replace(/^ORA-\d+: /, '') };
 }
 
+export function oracleErrorText({ code, message }: TerminationError): string {
+  return `ORA-${String(code).padStart(5, '0')}: ${message}`;
+}
+
 export const SESSION_KILLED: TerminationError = withoutCode(ORACLE_ERRORS.ORA_00028);
 
 export function lostContactError(victim: TerminationVictim): TerminationError {

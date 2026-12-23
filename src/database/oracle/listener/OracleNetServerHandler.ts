@@ -1,14 +1,14 @@
 import type { OracleDatabase, SessionEnding } from '../OracleDatabase';
 import type { OracleExecutor } from '../OracleExecutor';
-import type { OracleNetCallContext, OracleNetCallHandler } from '@/network/oracle-net/OracleNetService';
+import type { OracleNetCallContext, OracleNetCallHandler, OracleNetPeer } from '@/network/oracle-net/OracleNetService';
 import {
   OracleNetCallId, OracleNetCallStatus, decodeRequest, encodeResponse, oracleNetTraffic,
-  type OracleNetLogonRequest, type OracleNetShipRedoRequest,
+  type OracleNetLogonRequest, type OracleNetRequest, type OracleNetServerIdentity, type OracleNetShipRedoRequest,
 } from '@/network/oracle-net/wire/OracleNetCall';
 import type { DatabaseFileRequest, ShippedDatabaseFile } from '../ShippedDatabaseFile';
 import type { OsSecurityContext } from '../security/types';
 import type { ResultSet } from '../../engine/executor/ResultSet';
-import { oracleNetResultOf } from './OracleNetResultSet';
+import { bindMapOf, oracleNetResultOf, wireBindsOf } from './OracleNetResultSet';
 import { ORACLE_ERRORS } from '../OracleConfig';
 import { locateStatementError } from '../commands/ErrorPosition';
 import { relationCatalogOf } from '../commands/RelationColumns';
@@ -33,7 +33,10 @@ function errorText(error: unknown): string {
 export class OracleNetServerHandler implements OracleNetCallHandler {
   private readonly sessions = new Map<string, ServerSession>();
 
-  constructor(private readonly resolveDatabase: () => OracleDatabase | null) {}
+  constructor(
+    private readonly resolveDatabase: () => OracleDatabase | null,
+    private readonly handOver: ((peer: OracleNetPeer, serverPid: number | null) => void) | null = null,
+  ) {}
 
   handleCall(request: Uint8Array, context: OracleNetCallContext): Uint8Array | null {
     const decoded = decodeRequest(request);
@@ -51,7 +54,15 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       });
     }
     const key = sessionKeyOf(context);
+    this.handOver?.(context.peer, null);
+    const response = this.answer(database, key, request, decoded, context);
+    const session = this.sessions.get(key);
+    const serverPid = session === undefined ? undefined : database.instance.getServerProcess(session.sid)?.pid;
+    if (serverPid !== undefined) this.handOver?.(context.peer, serverPid);
+    return response;
+  }
 
+  private answer(database: OracleDatabase, key: string, request: Uint8Array, decoded: OracleNetRequest, context: OracleNetCallContext): Uint8Array {
     if (decoded.call === OracleNetCallId.Identify) {
       return encodeResponse({
         status: OracleNetCallStatus.Ok,
@@ -69,8 +80,11 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       return this.logon(database, key, decoded.body, context);
     }
     if (decoded.call === OracleNetCallId.Execute) {
-      return this.execute(request, key, (session) =>
-        database.executeSql(session.executor, decoded.body.sql, decoded.body.cursorText),
+      const binds = decoded.body.binds ?? [];
+      return this.execute(request, key, (session) => {
+        session.executor.sqlplusBinds = binds.length === 0 ? null : bindMapOf(binds);
+        return database.executeSql(session.executor, decoded.body.sql, decoded.body.cursorText);
+      },
         (session, error) => this.statementFailure(database, session, decoded.body.sql, error));
     }
     if (decoded.call === OracleNetCallId.ShipRedo) {
@@ -157,6 +171,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       program: body.identity?.program ?? context.programName ?? 'sqlplus',
       clientIp: context.peer.remoteIp,
       clientPort: context.peer.remotePort,
+      ...(body.identity?.pid === undefined ? {} : { clientPid: body.identity.pid }),
       ...(body.identity?.nls === undefined ? {} : { nls: body.identity.nls }),
     };
     try {
@@ -174,11 +189,18 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       session.executor.recordSqlPlusLogonCalls();
       return encodeResponse({
         status: OracleNetCallStatus.Ok,
-        result: { columns: [], rows: [], isQuery: false, logon: { previousLogon: session.previousLogon ?? null, versionBanner: database.instance.getVersionBanner() } },
+        result: { columns: [], rows: [], isQuery: false, logon: { previousLogon: session.previousLogon ?? null, versionBanner: database.instance.getVersionBanner(), server: this.serverIdentity(database, session.sid) } },
       });
     } catch (error) {
       return encodeResponse({ status: OracleNetCallStatus.Error, error: errorText(error) });
     }
+  }
+
+  private serverIdentity(database: OracleDatabase, sid: number): OracleNetServerIdentity {
+    return {
+      pid: database.instance.getServerProcess(sid)?.pid ?? 0, sid,
+      serial: database.getConnections().find(connection => connection.sid === sid)?.serial ?? 0,
+    };
   }
 
   private execute(
@@ -239,7 +261,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       const result = run(session);
       return encodeResponse({
         status: OracleNetCallStatus.Ok,
-        result: oracleNetResultOf(result, session.executor.getContext().currentSchema),
+        result: { ...oracleNetResultOf(result, session.executor.getContext().currentSchema), ...(session.executor.sqlplusBinds === null ? {} : { binds: wireBindsOf(session.executor.sqlplusBinds) }) },
       });
     } catch (error) {
       return failure(session, error);

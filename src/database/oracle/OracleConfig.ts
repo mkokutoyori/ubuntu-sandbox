@@ -716,6 +716,7 @@ export const ORACLE_ERRORS = {
   ORA_12545: 'ORA-12545: Connect failed because target host or object does not exist',
   ORA_12514: 'ORA-12514: TNS:listener does not currently know of service requested in connect descriptor',
   ORA_12528: 'ORA-12528: TNS:listener: all appropriate instances are blocking new connections',
+  ORA_12547: 'ORA-12547: TNS:lost contact',
   ORA_12541: 'ORA-12541: TNS:no listener',
 
   // ── Account Errors ──
@@ -1165,6 +1166,7 @@ export const TNS_ERRORS = {
   TNS_03505: 'TNS-03505: Failed to resolve name',
   /** No listener */
   TNS_01251: 'TNS-01251: Cannot set trace/log directory under ADR',
+  TNS_12528: 'TNS-12528: TNS:listener: all appropriate instances are blocking new connections',
   TNS_12541: 'TNS-12541: TNS:no listener',
   /** Connection refused — service unknown */
   TNS_12514: 'TNS-12514: TNS:listener does not currently know of service requested in connect descriptor',
