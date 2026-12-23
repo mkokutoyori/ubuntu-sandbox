@@ -3,6 +3,7 @@ import type { OracleInstance } from '../OracleInstance';
 import { datafileCheckpoint, type DatafileCheckpoint } from './_datafileCheckpoint';
 
 export const SEEDED_CREATION_SCN = 100;
+export const SEEDED_CREATION_TIME = new Date('2026-01-01T00:00:00Z');
 
 export interface DatafileHeader {
   readonly fileNo: number;

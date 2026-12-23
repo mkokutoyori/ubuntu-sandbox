@@ -11,7 +11,8 @@ import { hostBannerDate, hostWallIso, hostWallTime } from '@/database/oracle/tim
 import type { HostCapableDevice } from '@/network';
 import { getOracleDatabase, initOracleFilesystem } from './database';
 import { parseConnectIdentifier, resolveOracleConnectTarget } from './oracleNet';
-import { ORACLE_CONFIG, ORACLE_BANNER, TNS_ERRORS } from '@/database/oracle/OracleConfig';
+import { runAdrci } from './adrci';
+import { listenerDiagnosticHome, ORACLE_CONFIG, ORACLE_BANNER, TNS_ERRORS } from '@/database/oracle/OracleConfig';
 import { parseNameFilter, parseTableQuery } from '@/database/oracle/datapump/DataPumpFilters';
 import { DataPumpEngine, type TableExistsAction, type DataPumpDump } from '@/database/oracle/datapump/DataPumpEngine';
 
@@ -49,7 +50,7 @@ export function handleLsnrctl(
         addLine(`Starting ${ORACLE_CONFIG.HOME}/bin/tnslsnr: please wait...`);
         addLine('');
         addLine(`TNSLSNR for Linux: Version ${ORACLE_CONFIG.VERSION}.0.0.0 - Production`);
-        addLine(`Log messages written to ${ORACLE_CONFIG.BASE}/diag/tnslsnr/${hostname}/listener/alert/log.xml`);
+        addLine(`Log messages written to ${listenerDiagnosticHome(hostname)}/alert/log.xml`);
         addLine(`Listening on: (DESCRIPTION=(ADDRESS=(PROTOCOL=tcp)(HOST=0.0.0.0)(PORT=${ORACLE_CONFIG.PORT})))`);
         addLine('');
         addLine(`Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=${ORACLE_CONFIG.PORT})))`);
@@ -100,7 +101,7 @@ export function handleLsnrctl(
         break;
       }
       addLine(`Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=${ORACLE_CONFIG.PORT})))`);
-      const adrDirectory = `${ORACLE_CONFIG.BASE}/diag/tnslsnr/${hostname}/listener/alert`;
+      const adrDirectory = `${listenerDiagnosticHome(hostname)}/alert`;
       if (subcommand === 'SET' && (name === 'log_file' || name === 'log_directory')) {
         listener.recordCommand(name, 1251, hostname, TNS_ERRORS.TNS_01251);
         addLine(TNS_ERRORS.TNS_01251);
@@ -212,57 +213,8 @@ export function handleOrapwd(
   addLine(`Password file "${fileMatch[1]}" created successfully.`);
 }
 
-/**
- * Handle `adrci` — Automatic Diagnostic Repository Command Interpreter.
- * SHOW ALERT reads the live instance alert log (the same one the
- * filesystem sync materialises under the diag home).
- */
-export function handleAdrci(
-  device: HostCapableDevice,
-  args: string[],
-  addLine: OutputFn,
-): void {
-  initOracleFilesystem(device);
-  const db = getOracleDatabase(device.getId());
-
-  addLine('');
-  addLine('ADRCI: Release 19.0.0.0.0 - Production');
-  addLine('');
-  addLine(ORACLE_BANNER.COPYRIGHT);
-  addLine('');
-
-  if (args.length === 0) {
-    addLine('adrci> This is a simulated ADRCI environment.');
-    addLine('adrci> Available commands: SHOW HOMES, SHOW ALERT [-TAIL n], SHOW INCIDENT, EXIT');
-    addLine('');
-    return;
-  }
-
-  const subcmd = args.join(' ').toUpperCase();
-  const adrHomeRel = ORACLE_CONFIG.DIAG_HOME.startsWith(ORACLE_CONFIG.BASE + '/')
-    ? ORACLE_CONFIG.DIAG_HOME.slice(ORACLE_CONFIG.BASE.length + 1)
-    : ORACLE_CONFIG.DIAG_HOME;
-  if (subcmd.includes('SHOW HOMES') || subcmd.includes('SHOW HOME')) {
-    addLine('ADR Homes:');
-    addLine(`  ${adrHomeRel}`);
-  } else if (subcmd.includes('SHOW ALERT')) {
-    addLine(`ADR Home = ${ORACLE_CONFIG.DIAG_HOME}:`);
-    addLine('*************************************************************************');
-    const alertLog = db.instance.getAlertLog();
-    const tailMatch = subcmd.match(/-TAIL\s+(\d+)/);
-    const entries = tailMatch ? alertLog.slice(-parseInt(tailMatch[1], 10)) : alertLog;
-    if (entries.length === 0) {
-      addLine('No alert log entries.');
-    } else {
-      for (const line of entries) addLine(line);
-    }
-  } else if (subcmd.includes('SHOW INCIDENT')) {
-    addLine(`ADR Home = ${ORACLE_CONFIG.DIAG_HOME}:`);
-    addLine('');
-    addLine('0 incidents found.');
-  } else {
-    addLine(`DIA-48415: Syntax error found in string [${args.join(' ')}]`);
-  }
+export function handleAdrci(device: HostCapableDevice, args: string[], addLine: OutputFn): void {
+  for (const line of runAdrci(device, args, '').lines) addLine(line);
 }
 
 /**

@@ -52,6 +52,7 @@ export interface OracleServerProcessStoppedPayload extends OracleDeviceRef {
 
 export interface OracleAlertLogEntryAddedPayload extends OracleDeviceRef {
   line: string;
+  text: string;
 }
 
 export interface OracleListenerConnectionLoggedPayload extends OracleDeviceRef {

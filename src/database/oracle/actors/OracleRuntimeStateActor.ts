@@ -212,9 +212,9 @@ export class OracleRuntimeStateActor {
       })),
 
       this.bus.subscribe('oracle.instance.alert-log-entry-added', scoped<{
-        deviceId: string; line: string;
+        deviceId: string; text: string;
       }>((p) => {
-        this.state.alertEntries.push({ ts: hostNowMs(), line: p.line });
+        this.state.alertEntries.push({ ts: hostNowMs(), line: p.text });
         capArray(this.state.alertEntries, this.budget.alertEntries);
       })),
 

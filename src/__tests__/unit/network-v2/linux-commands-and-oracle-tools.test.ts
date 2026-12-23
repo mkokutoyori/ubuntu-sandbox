@@ -600,7 +600,7 @@ describe('Oracle adrci', () => {
     db.instance.logAlertEvent('Test marker entry for adrci');
 
     const lines: string[] = [];
-    handleAdrci(server, ['show', 'alert'], (text) => lines.push(text));
+    handleAdrci(server, ['exec=set home ORCL; show alert -term'], (text) => lines.push(text));
     const output = lines.join('\n');
     expect(output).toContain('ADR Home');
     expect(output).toContain('Test marker entry for adrci');
@@ -613,7 +613,7 @@ describe('Oracle adrci', () => {
     db.instance.logAlertEvent('newest entry');
 
     const lines: string[] = [];
-    handleAdrci(server, ['show', 'alert', '-tail', '1'], (text) => lines.push(text));
+    handleAdrci(server, ['exec=set home ORCL; show alert -tail 1'], (text) => lines.push(text));
     const output = lines.join('\n');
     expect(output).toContain('newest entry');
     expect(output).not.toContain('older entry');
