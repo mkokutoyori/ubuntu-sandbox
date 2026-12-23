@@ -75,7 +75,7 @@ describe('every platform follows the Cisco reference over the wire', () => {
     const { fortigate } = await lab();
     const status = await fortigate.executeCommand('diagnose sys ntp status');
     expect(status).toContain('synchronized: yes');
-    expect(status).toMatch(/ipv4 server\(10\.0\.0\.1\) -- reachable/);
+    expect(status).toMatch(/ipv4 server\(10\.0\.0\.1\) 10\.0\.0\.1 -- reachable/);
     expect(status).toContain('stratum=2');
   });
 

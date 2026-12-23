@@ -100,7 +100,7 @@ FGT-CLV # execute log display
 1 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-23 time=01:36:23 eventtime=1797986183766140200 logid="0419016384" type="utm" subtype="ips" level="alert" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=10 sessionid=10 srcip=198.51.100.20 srcport=33594 srcintf="wan1" dstip=192.0.2.9 dstport=80 dstintf="port2" proto=6 service="HTTP" profile="IPS-Publication" action="dropped" direction="outgoing" attack="Clairval.Lecture.Passwd" severity="high" msg="Clairval.Lecture.Passwd"
+1: date=2026-12-23 time=01:54:35 eventtime=1797987275073009200 logid="0419016384" type="utm" subtype="ips" level="alert" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=10 sessionid=10 srcip=198.51.100.20 srcport=52314 srcintf="wan1" dstip=192.0.2.9 dstport=80 dstintf="port2" proto=6 service="HTTP" profile="IPS-Publication" action="dropped" direction="outgoing" attack="Clairval.Lecture.Passwd" severity="high" msg="Clairval.Lecture.Passwd"
 ```
 
 L'adresse de l'attaquant, la cible, le nom de l'attaque, sa gravité, et surtout `action="dropped"` : elle a été **arrêtée**. Avec `detected`, elle aurait seulement été remarquée.
@@ -198,8 +198,8 @@ FGT-CLV # execute log display
 2 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-23 time=01:36:28 eventtime=1797986188766574300 logid="1059028705" type="utm" subtype="app-ctrl" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=1 sessionid=13 srcip=10.60.10.10 srcport=55380 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=22 dstintf="wan1" proto=6 service="SSH" applist="APPLIS-Agents" action="block" direction="outgoing" app="SSH" msg="SSH"
-2: date=2026-12-23 time=01:36:28 eventtime=1797986188766646300 logid="1059028705" type="utm" subtype="app-ctrl" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=1 sessionid=14 srcip=10.60.10.10 srcport=55906 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=8443 dstintf="wan1" proto=6 service="tcp/8443" applist="APPLIS-Agents" action="block" direction="outgoing" app="SSH" msg="SSH"
+1: date=2026-12-23 time=01:54:40 eventtime=1797987280073443300 logid="1059028705" type="utm" subtype="app-ctrl" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=1 sessionid=13 srcip=10.60.10.10 srcport=57734 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=22 dstintf="wan1" proto=6 service="SSH" applist="APPLIS-Agents" action="block" direction="outgoing" app="SSH" msg="SSH"
+2: date=2026-12-23 time=01:54:40 eventtime=1797987280073515300 logid="1059028705" type="utm" subtype="app-ctrl" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="signature" policyid=1 sessionid=14 srcip=10.60.10.10 srcport=33312 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=8443 dstintf="wan1" proto=6 service="tcp/8443" applist="APPLIS-Agents" action="block" direction="outgoing" app="SSH" msg="SSH"
 ```
 
 La seconde ligne est la plus parlante : `dstport=8443`, `service="tcp/8443"`, un port sans nom… et pourtant `app="SSH"`. Le port avait menti, l'application a été reconnue.

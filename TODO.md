@@ -7531,6 +7531,7 @@ path question of the VFS (type, owner, mode, existence) goes to the server. A Li
   et `TlsClientChannel` sont synchrones : un segment TLS perdu rend encore `curl: (35)` ou `(52)` au lieu d'attendre la retransmission. Fermer cela
   demande une poignee de main TLS asynchrone de bout en bout (client, serveur, proxy FortiGate). De meme, une REPONSE perdue apres que la requete a ete
   acquittee n'est pas attendue : un serveur muet et un serveur dont la reponse est perdue sont indistinguables sans le delai de `-m`.
+  L'attente s'arrete a cinq retransmissions (environ six secondes sur un LAN Linux) la ou un vrai noyau insiste un quart d'heure.
 - [fortios] `diagnose sys ntp status` n'imprime pas les compteurs `S:` et `T:` du vrai boitier : la capture 7.6.2 les montre (`S:0 T:6`), aucune source
   accessible ne dit ce qu'ils comptent.
 

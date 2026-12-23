@@ -235,7 +235,7 @@ Internet répond. Et le serveur visité a vu notre adresse, celle de la banque ;
 
 ```console
 root@externe:~# tail -n 1 /var/log/nginx/access.log
-203.0.113.200 - - [23/Dec/2026:00:39:31 +0000] "GET / HTTP/1.1" 200 56 "-" "curl/8.5.0"
+203.0.113.200 - - [23/Dec/2026:00:57:42 +0000] "GET / HTTP/1.1" 200 56 "-" "curl/8.5.0"
 root@externe:~# curl -s -m 5 http://203.0.113.10/
 <html><body><h1>Caisse de Brumevent - site public</h1></body></html>
 ```
@@ -433,17 +433,17 @@ FGT-SRG # execute log display
 11 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-23 time=01:36:53 eventtime=1797986213272319000 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.10.1 Up"
-2: date=2026-12-23 time=01:36:53 eventtime=1797986213272326700 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.20.1 Up"
-3: date=2026-12-23 time=01:39:31 eventtime=1797986371274299100 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.10.1 Down BGP Notification CEASE"
-4: date=2026-12-23 time=01:39:31 eventtime=1797986371274303000 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.20.1 Down BGP Notification CEASE"
-5: date=2026-12-23 time=01:41:31 eventtime=1797986491275511600 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.10.1 Up"
-6: date=2026-12-23 time=01:41:31 eventtime=1797986491275524400 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.20.1 Up"
-7: date=2026-12-23 time=01:42:01 eventtime=1797986521275861500 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.10.1 Down BGP Notification CEASE"
-8: date=2026-12-23 time=01:42:01 eventtime=1797986521275864300 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.20.1 Down BGP Notification CEASE"
-9: date=2026-12-23 time=01:44:01 eventtime=1797986641277067300 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.10.1 Up"
-10: date=2026-12-23 time=01:44:01 eventtime=1797986641277080600 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.20.1 Up"
-11: date=2026-12-23 time=01:44:34 eventtime=1797986674277425000 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.20.1 Down Interface Flap"
+1: date=2026-12-23 time=01:55:04 eventtime=1797987304578959400 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.10.1 Up"
+2: date=2026-12-23 time=01:55:04 eventtime=1797987304578967300 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.20.1 Up"
+3: date=2026-12-23 time=01:57:42 eventtime=1797987462581002000 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.10.1 Down BGP Notification CEASE"
+4: date=2026-12-23 time=01:57:42 eventtime=1797987462581005800 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.20.1 Down BGP Notification CEASE"
+5: date=2026-12-23 time=01:59:42 eventtime=1797987582582214400 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.10.1 Up"
+6: date=2026-12-23 time=01:59:42 eventtime=1797987582582227200 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.20.1 Up"
+7: date=2026-12-23 time=02:00:12 eventtime=1797987612582564600 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.10.1 Down BGP Notification CEASE"
+8: date=2026-12-23 time=02:00:12 eventtime=1797987612582567400 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.20.1 Down BGP Notification CEASE"
+9: date=2026-12-23 time=02:02:12 eventtime=1797987732583770600 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.10.1 Up"
+10: date=2026-12-23 time=02:02:12 eventtime=1797987732583783700 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.20.1 Up"
+11: date=2026-12-23 time=02:02:45 eventtime=1797987765584128000 logid="0103020300" type="event" subtype="router" level="warning" vd="root" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="BGP neighbor status changed" msg="BGP: %BGP-5-ADJCHANGE: VRF 0 neighbor 198.18.20.1 Down Interface Flap"
 ```
 
 `Up` et `Down` se succèdent, avec la raison : `CEASE` quand nous avons modifié les filtres, `Interface Flap` pour la coupure. Gardez en tête le numéro de cet événement, `0103020300` : nous nous en servirons au chapitre 31.

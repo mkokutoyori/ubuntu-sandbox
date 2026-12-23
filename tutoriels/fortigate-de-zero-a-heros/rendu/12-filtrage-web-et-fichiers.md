@@ -156,7 +156,7 @@ FGT-01 # execute log display
 1 logs found.
 [... 2 lignes omises ...]
 
-1: date=2026-12-23 time=01:24:03 eventtime=1797985443142391300 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" eventtype="urlfilter" policyid=1 sessionid=1 srcip=192.168.10.10 srcport=38932 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="example.com" profile="WEB-Agence" action="blocked" url="http://example.com/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
+1: date=2026-12-23 time=01:42:14 eventtime=1797986534449387800 logid="0315012544" type="utm" subtype="webfilter" level="warning" vd="root" devname="FGT-01" devid="FGVMEV0084683554" eventtype="urlfilter" policyid=1 sessionid=1 srcip=192.168.10.10 srcport=43216 srcintf="port1" dstip=198.51.100.10 dstport=80 dstintf="wan1" proto=6 service="HTTP" hostname="example.com" profile="WEB-Agence" action="blocked" url="http://example.com/" direction="outgoing" msg="URL was blocked because it is in the URL filter list"
 ```
 
 Cette fois, la catégorie est **3** : les journaux **UTM** (*Unified Threat Management*, gestion unifiée des menaces), qui enregistrent ce que les profils détectent. On y lit `subtype="webfilter"`, `action="blocked"`, le nom d'hôte (`example.com`) et le profil qui a décidé : tout ce qu'il faut pour répondre à « qui a tenté d'aller où ? ».
@@ -176,9 +176,9 @@ root@internet:~# printf 'MZ\x90\x00\x03\x00\x00\x00\x04\x00' | sudo tee /var/www
 root@internet:~# printf '\xff\xd8\xff\xe0 vraie image' | sudo tee /var/www/site/vraie.jpg >/dev/null
 root@internet:~# ls -l /var/www/site
 total 12
--rw-r--r-- 1 root root 58 Dec 23 00:24 index.html
--rw-r--r-- 1 root root 10 Dec 23 00:24 photo.jpg
--rw-r--r-- 1 root root 16 Dec 23 00:24 vraie.jpg
+-rw-r--r-- 1 root root 58 Dec 23 00:42 index.html
+-rw-r--r-- 1 root root 10 Dec 23 00:42 photo.jpg
+-rw-r--r-- 1 root root 16 Dec 23 00:42 vraie.jpg
 ```
 
 Créons le profil de filtrage et attachons-le à la politique :

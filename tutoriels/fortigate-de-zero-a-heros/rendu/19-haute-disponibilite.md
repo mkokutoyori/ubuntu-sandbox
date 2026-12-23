@@ -173,10 +173,10 @@ Group Name: CLUSTER-BRUMEVENT
 Group ID: 0
 Debug: 0
 Cluster Uptime: 0 days 0h:0m:20s
-Cluster state change time: 2026-12-23 01:28:04
+Cluster state change time: 2026-12-23 01:46:15
 Primary selected using:
-    <2026/12/23 01:28:04> FGVMEV0067247872 is selected as the primary because its override priority is larger than peer member FGVMEV0067247873.
-    <2026/12/23 01:28:04> FGVMEV0067247872 is selected as the primary because it's the only member in the cluster.
+    <2026/12/23 01:46:15> FGVMEV0067247872 is selected as the primary because its override priority is larger than peer member FGVMEV0067247873.
+    <2026/12/23 01:46:15> FGVMEV0067247872 is selected as the primary because it's the only member in the cluster.
 ses_pickup: enable, ses_pickup_delay=disable
 override: disable
 Configuration Status:
@@ -280,7 +280,7 @@ HA Health Status: OK
 Model: FortiGate-VM64-KVM
 Mode: HA A-P
 [... 6 lignes omises ...]
-    <2026/12/23 01:28:45> FGVMEV0067247873 is selected as the primary because EXE_FAIL_OVER flag is set on peer member FGVMEV0067247872.
+    <2026/12/23 01:46:56> FGVMEV0067247873 is selected as the primary because EXE_FAIL_OVER flag is set on peer member FGVMEV0067247872.
 [... 24 lignes omises ...]
 Primary     : FGT-B           , FGVMEV0067247873, HA cluster index = 0
 Secondary   : FGT-A           , FGVMEV0067247872, HA cluster index = 1

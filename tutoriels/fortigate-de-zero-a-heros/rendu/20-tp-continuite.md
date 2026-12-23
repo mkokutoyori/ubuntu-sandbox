@@ -186,10 +186,10 @@ R-OPB#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-OPB(config)#interface GigabitEthernet0/1
 R-OPB(config-if)#shutdown
-*Dec 23 00:32:28.746: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
-*Dec 23 00:32:28.746: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
+*Dec 23 00:50:40.053: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
+*Dec 23 00:50:40.053: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
 R-OPB(config-if)#end
-*Dec 23 00:32:28.746: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 00:50:40.053: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```fortios
@@ -226,10 +226,10 @@ R-OPB#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-OPB(config)#interface GigabitEthernet0/1
 R-OPB(config-if)#no shutdown
-*Dec 23 00:32:59.747: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-*Dec 23 00:32:59.747: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+*Dec 23 00:51:11.054: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+*Dec 23 00:51:11.054: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
 R-OPB(config-if)#end
-*Dec 23 00:32:59.747: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 00:51:11.054: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ::: warning
@@ -335,7 +335,7 @@ HA Health Status: OK
 Model: FortiGate-VM64-KVM
 Mode: HA A-P
 [... 6 lignes omises ...]
-    <2026/12/23 01:33:39> FGVMEV0067247873 is selected as the primary because its override priority is larger than peer member FGVMEV0067247872.
+    <2026/12/23 01:51:51> FGVMEV0067247873 is selected as the primary because its override priority is larger than peer member FGVMEV0067247872.
 [... 24 lignes omises ...]
 Primary     : FGT-B           , FGVMEV0067247873, HA cluster index = 0
 Secondary   : FGT-A           , FGVMEV0067247872, HA cluster index = 1

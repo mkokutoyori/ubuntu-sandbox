@@ -113,7 +113,7 @@ Et l'alerte est arrivée :
 
 ```console
 root@srv-sup:~# tail -n 8 /var/mail/securite
-	for <securite@brumevent.example>; Wed, 23 Dec 2026 00:48:34 +0000 (UTC)
+	for <securite@brumevent.example>; Wed, 23 Dec 2026 01:06:45 +0000 (UTC)
 From: fgt-srg@brumevent.example
 To: securite@brumevent.example
 Reply-To: DoNotReply@fortinet-notifications.com
@@ -185,7 +185,7 @@ Refusé pour l'une, et réduit à son propre domaine pour l'autre. Quant à la t
 root@srv-sup:~# grep -c "admin.filiale" /var/log/fortigate.log
 4
 root@srv-sup:~# grep "admin.filiale" /var/log/fortigate.log | tail -n 1
-Dec 23 00:51:04 10.70.10.1 date=2026-12-23 time=01:51:04 eventtime=1797987064288648700 logid="0100032003" type="event" subtype="system" level="information" vd="FILIALE" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="Admin logout successful" user="admin.filiale" ui="ssh(10.80.10.10)" method="ssh" srcip=10.80.10.10 dstip=10.80.10.1 action="logout" status="success" reason="none" msg="Administrator admin.filiale logged out from ssh(10.80.10.10)"
+Dec 23 01:09:15 10.70.10.1 date=2026-12-23 time=02:09:15 eventtime=1797988155595351600 logid="0100032003" type="event" subtype="system" level="information" vd="FILIALE" devname="FGT-SRG" devid="FGVMEV0025224903" logdesc="Admin logout successful" user="admin.filiale" ui="ssh(10.80.10.10)" method="ssh" srcip=10.80.10.10 dstip=10.80.10.1 action="logout" status="success" reason="none" msg="Administrator admin.filiale logged out from ssh(10.80.10.10)"
 ```
 
 On sait quand il s'est connecté, d'où, et quand il est parti. Réponse à l'auditrice, en une phrase : « Non, et oui. Voici les deux captures. »

@@ -182,7 +182,7 @@ Building dependency tree... Done
 Reading state information... Done
 The following NEW packages will be installed:
   strongswan
-0 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.
+0 upgraded, 1 newly installed, 0 to remove and 76 not upgraded.
 Selecting previously unselected package strongswan.
 Preparing to unpack .../strongswan_5.9.5-2ubuntu2_amd64.deb ...
 Unpacking strongswan (5.9.5-2ubuntu2) ...
@@ -221,7 +221,7 @@ root@portable:~# ipsec reload
 Reloading strongSwan IPsec configuration...
 root@portable:~# ipsec statusall siege
 Status of IKE charon daemon (strongSwan 5.9.5, Linux 5.15.0-130-generic, x86_64):
-  uptime: 0 seconds, since Dec 23 00:24:29 2026
+  uptime: 0 seconds, since Dec 23 00:42:40 2026
   worker threads: 11 of 16 idle, 5/0/0/0 working, job queue: 0/0/0/0, scheduled: 0
   loaded plugins: charon aesni aes rc2 sha2 sha1 md5 mgf1 random nonce x509 revocation constraints pubkey pkcs1 pkcs7 pkcs8 pkcs12 pgp dnskey sshkey pem openssl fips-prf gmp agent xcbc hmac gcm drbg attr kernel-netlink resolve socket-default connmark stroke updown eap-mschapv2 xauth-generic counters
 Listening IP addresses:
@@ -257,12 +257,12 @@ initiating Aggressive Mode IKE_SA siege[1] to 203.0.113.2
 selected proposal: IKE:AES_CBC_256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048
 XAuth authentication of 'marie.durand' (myself) successful
 IKE_SA siege[1] established between 203.0.113.10[203.0.113.10]...203.0.113.2[203.0.113.2]
-scheduling reauthentication in 10208s
-maximum IKE_SA lifetime 10748s
+scheduling reauthentication in 9871s
+maximum IKE_SA lifetime 10411s
 installing DNS server 192.168.10.1 to /etc/resolv.conf
 installing new virtual IP 192.168.200.10
 selected proposal: ESP:AES_CBC_256/HMAC_SHA2_256_128/MODP_2048/NO_EXT_SEQ
-CHILD_SA siege{1} established with SPIs 22aa8c15_i b4fbc8fd_o and TS 192.168.200.10/32 === 192.168.10.0/24
+CHILD_SA siege{1} established with SPIs 76a61ac1_i 2805344e_o and TS 192.168.200.10/32 === 192.168.10.0/24
 connection 'siege' established successfully
 ```
 
@@ -352,8 +352,8 @@ Quand Marie a fini sa journée, elle ferme le tunnel. L'adresse virtuelle, la ro
 
 ```console
 root@portable:~# ipsec down siege
-closing CHILD_SA siege{1} with SPIs 22aa8c15_i (252 bytes) b4fbc8fd_o (252 bytes) and TS 192.168.200.10/32 === 192.168.10.0/24
-sending DELETE for ESP CHILD_SA with SPI 22aa8c15
+closing CHILD_SA siege{1} with SPIs 76a61ac1_i (252 bytes) 2805344e_o (252 bytes) and TS 192.168.200.10/32 === 192.168.10.0/24
+sending DELETE for ESP CHILD_SA with SPI 76a61ac1
 deleting IKE_SA siege[1] between 203.0.113.10[203.0.113.10]...203.0.113.2[203.0.113.2]
 sending DELETE for IKE_SA siege[1]
 IKE_SA [1] closed successfully
@@ -443,7 +443,7 @@ Building dependency tree... Done
 Reading state information... Done
 The following NEW packages will be installed:
   tftpd-hpa
-0 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.
+0 upgraded, 1 newly installed, 0 to remove and 76 not upgraded.
 Selecting previously unselected package tftpd-hpa.
 Preparing to unpack .../tftpd-hpa_5.2+20150808-1ubuntu7_amd64.deb ...
 Unpacking tftpd-hpa (5.2+20150808-1ubuntu7) ...
@@ -479,8 +479,8 @@ root@pc-admin:~/pki# openssl req -x509 -new -key brumevent-ca.key -sha256 -days 
 root@pc-admin:~/pki# openssl x509 -in brumevent-ca.crt -noout -subject -issuer -dates
 subject=C = FR, O = Caisse locale de Brumevent, CN = Brumevent Root CA
 issuer=C = FR, O = Caisse locale de Brumevent, CN = Brumevent Root CA
-notBefore=Dec 23 00:24:31 2026 GMT
-notAfter=Dec 20 00:24:31 2036 GMT
+notBefore=Dec 23 00:42:42 2026 GMT
+notAfter=Dec 20 00:42:42 2036 GMT
 ```
 
 - `genrsa -out brumevent-ca.key 2048` : une clé RSA de 2048 bits ;
@@ -754,7 +754,7 @@ brumevent-ca.crt                        100%  1269     1.2KB/s   00:00
 ```console
 root@pc-admin:~/pki# curl -s http://192.168.20.10/brumevent-ca.crt | head -n 2
 -----BEGIN CERTIFICATE-----
-MIIDfTCCAmWgAwIBAgIUSMN2loPs7kh5rFQc2y+SO52AM1EwDQYJKoZIhvcNAQEL
+MIIDfTCCAmWgAwIBAgIUOxlqLPeo0Des/eBs0T8abg0L6ZQwDQYJKoZIhvcNAQEL
 ```
 
 ::: info
@@ -770,7 +770,7 @@ PS C:\Users\Administrator> Import-Certificate -FilePath C:\Users\Administrator\b
 
 Thumbprint                                Subject              EnhancedKeyUsageList
 ----------                                -------              --------------------
-8D7F7B97AAA5A657E5D632812B44843D4A69766F  CN=Brumevent Root C…
+43ADB183AD994AB33B35576352447C05D67F58FB  CN=Brumevent Root C…
 ```
 
 `Import-Certificate` affiche l'empreinte (*thumbprint*) et le début du sujet du certificat installé. Avant d'installer un certificat racine, on compare toujours son empreinte avec celle que donne l'administrateur par un autre canal (téléphone, courrier) : installer une fausse autorité, c'est accepter tous les faux serveurs qu'elle signera.

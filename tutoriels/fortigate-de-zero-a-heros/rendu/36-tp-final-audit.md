@@ -86,7 +86,7 @@ Parce que l'année prochaine, votre successeur relancera **le même**, et compar
 ```console
 root@pc-admin:~/audit/preuves# cd /root/audit/preuves
 root@pc-admin:~/audit/preuves# head -n 4 05-show-firewall-policy.txt
-# 2026-12-23 00:55:43 - show firewall policy
+# 2026-12-23 01:13:54 - show firewall policy
 config firewall policy
     edit 2
         set name "Compta-bloquee"
@@ -104,8 +104,8 @@ Troisième règle : pouvoir démontrer que rien n'a été retouché **après** l
 root@pc-admin:~/audit/preuves# cd /root/audit
 root@pc-admin:~/audit# sha256sum preuves/*.txt > empreintes.sha256
 root@pc-admin:~/audit# head -n 2 empreintes.sha256
-3722a99171b8b671676cc12663057e402759f38152035f51d6d38accd5fb75f7  preuves/01-get-system-status.txt
-fd4d6bec3ee68daf38c205d06258851de65a6f9314e8e1be01e01d4922949a25  preuves/02-show-system-admin.txt
+80f2279ffc98b89ecfce5831c05e26cdfa4c49540fbdf2cd957dd01c17aab65b  preuves/01-get-system-status.txt
+4a6858d2ebba8ce7ffede24cec7bec177aa963393cea190eeff905b882185757  preuves/02-show-system-admin.txt
 root@pc-admin:~/audit# sha256sum -c empreintes.sha256
 preuves/01-get-system-status.txt: OK
 preuves/02-show-system-admin.txt: OK

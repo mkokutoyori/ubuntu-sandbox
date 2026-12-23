@@ -34,13 +34,13 @@ Le `curl` n'affiche rien : il a expiré. Voyons pourquoi :
 
 ```fortios
 FGT-01 # diagnose debug enable
-id=20085 trace_id=2 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:48314->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=2 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:39734->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=2 msg="find a route: flag=04000000 gw-192.168.20.10 via port2"
 id=20085 trace_id=2 msg="Denied by forward policy check (policy 0)"
-id=20085 trace_id=3 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:48314->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=3 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:39734->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=3 msg="allocate a new session-00000006"
 id=20085 trace_id=3 msg="Denied by forward policy check (policy 0)"
-id=20085 trace_id=4 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:48314->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=4 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:39734->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=4 msg="allocate a new session-00000006"
 id=20085 trace_id=4 msg="Denied by forward policy check (policy 0)"
 ```
@@ -51,7 +51,7 @@ Sur un vrai FortiGate, la trace s'affiche en direct dans la console, au moment o
 
 Lisez ces lignes comme un journal de bord :
 
-- `received a packet(proto=6, 192.168.10.10:48314->192.168.20.10:80) … from port1` : un paquet TCP arrive par `port1` ;
+- `received a packet(proto=6, 192.168.10.10:39734->192.168.20.10:80) … from port1` : un paquet TCP arrive par `port1` ;
 - `find a route: … via port2` : le routage trouve l'interface de sortie ;
 - `Denied by forward policy check (policy 0)` : **verdict**. La politique 0, c'est le refus implicite : aucune politique ne correspondait.
 
@@ -97,11 +97,11 @@ Cette fois le serveur répond. Et le diagnostic ?
 
 ```fortios
 FGT-01 # diagnose debug enable
-id=20085 trace_id=6 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:48320->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=6 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:46362->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 id=20085 trace_id=6 msg="allocate a new session-00000007"
 id=20085 trace_id=6 msg="find a route: flag=04000000 gw-192.168.20.10 via port2"
 id=20085 trace_id=6 msg="Allowed by Policy-4:"
-id=20085 trace_id=7 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:48320->192.168.20.10:80) tun_id=0.0.0.0 from port1."
+id=20085 trace_id=7 msg="vd-root:0 received a packet(proto=6, 192.168.10.10:46362->192.168.20.10:80) tun_id=0.0.0.0 from port1."
 [... 12 lignes omises ...]
 id=20085 trace_id=11 msg="allocate a new session-00000007"
 id=20085 trace_id=11 msg="Allowed by Policy-4:"
@@ -176,9 +176,9 @@ FGT-01 # execute log display
 100.0% of logs has been searched.
 
 [... 2 lignes omises ...]
-3: date=2026-12-23 time=01:23:57 eventtime=1797985437142225700 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=5 srcip=198.51.100.10 srcport=50298 srcintf="wan1" dstip=203.0.113.2 dstport=80 dstintf="port2" proto=6 policyid=3 policyname="Internet-vers-Web" service="HTTP" trandisp="dnat" tranip=192.168.20.10 tranport=80 action="close" duration=1 sentbyte=394 rcvdbyte=589 sentpkt=6 rcvdpkt=5
-4: date=2026-12-23 time=01:23:58 eventtime=1797985438642178800 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=3 srcip=192.168.10.11 srcport=1 srcintf="port1" dstip=198.51.100.10 dstport=8 dstintf="wan1" proto=1 policyid=2 policyname="Compta-bloquee" service="PING" trandisp="noop" action="timeout" duration=5 sentbyte=0 rcvdbyte=0 sentpkt=0 rcvdpkt=0
-5: date=2026-12-23 time=01:24:00 eventtime=1797985440142264800 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=7 srcip=192.168.10.10 srcport=48320 srcintf="port1" dstip=192.168.20.10 dstport=80 dstintf="port2" proto=6 policyid=4 policyname="LAN-vers-DMZ" service="HTTP" trandisp="noop" action="close" duration=1 sentbyte=396 rcvdbyte=589 sentpkt=6 rcvdpkt=5
+3: date=2026-12-23 time=01:42:08 eventtime=1797986528449218600 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=5 srcip=198.51.100.10 srcport=37300 srcintf="wan1" dstip=203.0.113.2 dstport=80 dstintf="port2" proto=6 policyid=3 policyname="Internet-vers-Web" service="HTTP" trandisp="dnat" tranip=192.168.20.10 tranport=80 action="close" duration=1 sentbyte=394 rcvdbyte=589 sentpkt=6 rcvdpkt=5
+4: date=2026-12-23 time=01:42:09 eventtime=1797986529949175000 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=3 srcip=192.168.10.11 srcport=1 srcintf="port1" dstip=198.51.100.10 dstport=8 dstintf="wan1" proto=1 policyid=2 policyname="Compta-bloquee" service="PING" trandisp="noop" action="timeout" duration=5 sentbyte=0 rcvdbyte=0 sentpkt=0 rcvdpkt=0
+5: date=2026-12-23 time=01:42:11 eventtime=1797986531449261300 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root" devname="FGT-01" devid="FGVMEV0084683554" sessionid=7 srcip=192.168.10.10 srcport=46362 srcintf="port1" dstip=192.168.20.10 dstport=80 dstintf="port2" proto=6 policyid=4 policyname="LAN-vers-DMZ" service="HTTP" trandisp="noop" action="close" duration=1 sentbyte=396 rcvdbyte=589 sentpkt=6 rcvdpkt=5
 ```
 
 La commande `execute log filter category 0` sélectionne les journaux de **trafic** (la catégorie 0) ; `execute log display` les affiche. Chaque entrée est une suite de `clé=valeur`. Les plus utiles :

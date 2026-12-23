@@ -242,10 +242,10 @@ R-OPA#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-OPA(config)#interface GigabitEthernet0/1
 R-OPA(config-if)#shutdown
-*Dec 23 00:27:03.244: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
-*Dec 23 00:27:03.244: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
+*Dec 23 00:45:14.551: %LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to administratively down
+*Dec 23 00:45:14.551: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
 R-OPA(config-if)#end
-*Dec 23 00:27:03.244: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 00:45:14.551: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Laissons passer quelques secondes, puis regardons ce que le FortiGate en a compris :
@@ -285,10 +285,10 @@ R-OPA#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 R-OPA(config)#interface GigabitEthernet0/1
 R-OPA(config-if)#no shutdown
-*Dec 23 00:27:34.244: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
-*Dec 23 00:27:34.244: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
+*Dec 23 00:45:45.551: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to up
+*Dec 23 00:45:45.551: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to up
 R-OPA(config-if)#end
-*Dec 23 00:27:34.244: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 23 00:45:45.551: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Après quelques sondes réussies (`recoverytime`), le lien A reprend sa place :

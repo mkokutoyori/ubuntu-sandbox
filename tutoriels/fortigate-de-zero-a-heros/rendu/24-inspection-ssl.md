@@ -101,7 +101,7 @@ Building dependency tree... Done
 Reading state information... Done
 The following NEW packages will be installed:
   tftpd-hpa
-0 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.
+0 upgraded, 1 newly installed, 0 to remove and 79 not upgraded.
 Selecting previously unselected package tftpd-hpa.
 Preparing to unpack .../tftpd-hpa_5.2+20150808-1ubuntu7_amd64.deb ...
 Unpacking tftpd-hpa (5.2+20150808-1ubuntu7) ...
@@ -115,7 +115,7 @@ FGT-CLV # show vpn certificate ca
 config vpn certificate ca
     edit "CA_Cert_1"
         set ca "-----BEGIN CERTIFICATE-----
-MIIDKTCCAhGgAwIBAgIUdEWcvDFDvmly0DuYJW0eQvsaF9UwDQYJKoZIhvcNAQEL
+MIIDKTCCAhGgAwIBAgIUKA/GvoJghfJyBYO57yEHfdr2ZbEwDQYJKoZIhvcNAQEL
 [... 16 lignes omises ...]
 -----END CERTIFICATE-----
 "
@@ -232,8 +232,8 @@ FGT-CLV # execute log display
 2 logs returned.
 100.0% of logs has been searched.
 
-1: date=2026-12-23 time=01:36:23 eventtime=1797986183761950500 logid="0211008192" type="utm" subtype="virus" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="infected" policyid=1 sessionid=1 srcip=10.60.10.10 srcport=35062 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=80 dstintf="wan1" proto=6 service="HTTP" profile="AV-Clairval" action="blocked" direction="incoming" virus="EICAR_TEST_FILE" viruscat="Virus" dtype="av-engine" msg="File is infected."
-2: date=2026-12-23 time=01:36:23 eventtime=1797986183764608800 logid="0211008192" type="utm" subtype="virus" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="infected" policyid=1 sessionid=6 srcip=10.60.10.10 srcport=41246 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=443 dstintf="wan1" proto=6 service="HTTPS" profile="AV-Clairval" action="blocked" direction="incoming" virus="EICAR_TEST_FILE" viruscat="Virus" dtype="av-engine" msg="File is infected."
+1: date=2026-12-23 time=01:54:35 eventtime=1797987275068821800 logid="0211008192" type="utm" subtype="virus" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="infected" policyid=1 sessionid=1 srcip=10.60.10.10 srcport=43762 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=80 dstintf="wan1" proto=6 service="HTTP" profile="AV-Clairval" action="blocked" direction="incoming" virus="EICAR_TEST_FILE" viruscat="Virus" dtype="av-engine" msg="File is infected."
+2: date=2026-12-23 time=01:54:35 eventtime=1797987275071480300 logid="0211008192" type="utm" subtype="virus" level="warning" vd="root" devname="FGT-CLV" devid="FGVMEV0025209356" eventtype="infected" policyid=1 sessionid=6 srcip=10.60.10.10 srcport=46452 srcintf="VLAN-GUICHET" dstip=198.51.100.20 dstport=443 dstintf="wan1" proto=6 service="HTTPS" profile="AV-Clairval" action="blocked" direction="incoming" virus="EICAR_TEST_FILE" viruscat="Virus" dtype="av-engine" msg="File is infected."
 ```
 
 Deux lignes pour le même virus : la première fois en `service="HTTP"`, la seconde en `service="HTTPS"`, avec le poste, le site, le profil et le verdict.
