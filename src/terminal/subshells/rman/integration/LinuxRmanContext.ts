@@ -534,10 +534,12 @@ export class LinuxRmanContext implements IRmanOracleContext {
 
   private datafilesOverOracleNet(): DatafileInfo[] | null {
     const files = this.remoteRecords('SELECT * FROM V$DATAFILE');
-    return files === null ? null : files.map((row) => {
+    if (files === null) return null;
+    const tablespaces = new Map((this.remoteRecords('SELECT * FROM V$TABLESPACE') ?? []).map((row) => [Number(row['TS#']), String(row.NAME)]));
+    return files.map((row) => {
       const readOnly = row.ENABLED === 'READ ONLY';
       return {
-        fileNo: Number(row['FILE#']), path: String(row.NAME), sizeBytes: Number(row.BYTES), tablespace: String(row['TS#_NAME']),
+        fileNo: Number(row['FILE#']), path: String(row.NAME), sizeBytes: Number(row.BYTES), tablespace: tablespaces.get(Number(row['TS#'])) ?? '',
         readOnly, offline: row.STATUS === 'OFFLINE' || row.STATUS === 'SYSOFF' || row.STATUS === 'RECOVER',
         ...(readOnly ? { frozenCheckpointScn: Number(row['CHECKPOINT_CHANGE#']) } : {}),
       };

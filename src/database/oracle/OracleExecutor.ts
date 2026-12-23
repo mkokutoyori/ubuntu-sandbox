@@ -2237,7 +2237,7 @@ export class OracleExecutor extends BaseExecutor {
       }
       case 'AlterSessionStatement':
         if (statement.invalidOption === true) throw oracleFailure(ORACLE_ERRORS.ORA_00922);
-        return this.requireCommandHost().execAlterSession(statement, this.context);
+        return this.requireCommandHost().execAlterSession(statement, this.context, this.boundSid);
       case 'AlterCompileStatement': return this.requireCommandHost().execAlterCompile(statement, this.context);
       case 'CommentStatement': return this.securityDcl.executeComment(statement);
       default:
@@ -2407,6 +2407,10 @@ export class OracleExecutor extends BaseExecutor {
     return emptyResult('Constraint set.');
   }
 
+  private dbLinkCaller(): import('./SqlCommandHost').DbLinkCaller {
+    return { sid: this.boundSid, currentUser: this.context.currentUser };
+  }
+
   private executeRemoteDml(
     stmt: import('../engine/parser/ASTNode').InsertStatement
       | import('../engine/parser/ASTNode').UpdateStatement
@@ -2414,7 +2418,7 @@ export class OracleExecutor extends BaseExecutor {
   ): ResultSet {
     const { dbLink, ...table } = stmt.table;
     return this.requireCommandHost().execDbLinkDml(
-      this.context.currentUser, dbLink!, { ...stmt, table });
+      this.dbLinkCaller(), dbLink!, { ...stmt, table });
   }
 
   private readonly flashbackCaptured = new Set<string>();
@@ -2479,7 +2483,7 @@ export class OracleExecutor extends BaseExecutor {
     this.declaredReadOnly = false;
     this.transactionDeclared = false;
     this.constraintMode = 'DEFAULT';
-    this.commandHost?.settleDbLinkTransactions('COMMIT');
+    this.commandHost?.settleDbLinkTransactions('COMMIT', this.boundSid);
     this.txn.commit();
     this.emptyTransactionTemporaryTables();
     this.catalog.commitMaterializedViewStaleness();
@@ -2501,7 +2505,7 @@ export class OracleExecutor extends BaseExecutor {
     this.declaredReadOnly = false;
     this.transactionDeclared = false;
     this.constraintMode = 'DEFAULT';
-    this.commandHost?.settleDbLinkTransactions('ROLLBACK');
+    this.commandHost?.settleDbLinkTransactions('ROLLBACK', this.boundSid);
     const job = this.txn.beginRollback();
     const rollbackSlice = (): ResultSet => {
       if (!job.advance(() => this.sliceSpent())) return this.suspended(rollbackSlice);
@@ -3604,7 +3608,7 @@ export class OracleExecutor extends BaseExecutor {
     // silently ignored (the local table answered for the remote one).
     if (ref.dbLink) {
       const remote = this.requireCommandHost().fetchDbLinkRows(
-        this.context.currentUser, ref.dbLink, ref.schema, ref.name);
+        this.dbLinkCaller(), ref.dbLink, ref.schema, ref.name);
       const prefix = alias || tableName;
       const columns: StorageColMeta[] = remote.columns.map((c, i) => ({
         name: c.name,

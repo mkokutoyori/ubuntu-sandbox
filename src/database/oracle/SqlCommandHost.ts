@@ -25,6 +25,11 @@ export interface TriggerFiring {
   readonly updatedColumns?: readonly string[];
 }
 
+export interface DbLinkCaller {
+  readonly sid: number;
+  readonly currentUser: string;
+}
+
 export interface SqlCommandHost {
   connectionLostError(sid: number): TerminationError;
   auditShutdown(sessionSid: number, mode: ShutdownStatement['mode']): void;
@@ -40,7 +45,7 @@ export interface SqlCommandHost {
   execPluggableDatabase(stmt: PluggableDatabaseStatement, ctx: ExecutionContext): ResultSet;
   execCreateType(stmt: CreateTypeStatement, ctx: ExecutionContext): ResultSet;
   execAlterTableStorage(schema: string, table: string, action: AlterTableStorageAction): ResultSet;
-  execAlterSession(stmt: AlterSessionStatement, ctx: ExecutionContext): ResultSet;
+  execAlterSession(stmt: AlterSessionStatement, ctx: ExecutionContext, sid: number): ResultSet;
   runFgaHandler(executor: BaseExecutor, handlerSchema: string, handlerModule: string, objectSchema: string, objectName: string, policyName: string): void;
   /** SQL→PL/SQL bridge: evaluate a stored FUNCTION used in a SQL expression. */
   hasStoredFunction(executor: BaseExecutor, name: string): boolean;
@@ -53,17 +58,17 @@ export interface SqlCommandHost {
    * error ladder: ORA-02019 unknown link, TNS errors from resolution,
    * ORA-01017 bad link credentials, ORA-00942 unknown remote table.
    */
-  fetchDbLinkRows(currentUser: string, dbLink: string, schema: string | undefined, table: string):
+  fetchDbLinkRows(caller: DbLinkCaller, dbLink: string, schema: string | undefined, table: string):
     { rows: CellValue[][]; columns: { name: string; dataType: ColumnDataType }[] };
   /**
    * DML against `table@dbLink`: executed on the remote database as the
    * link user, inside a remote transaction that stays open until the
    * LOCAL transaction settles (two-phase-commit approximation).
    */
-  execDbLinkDml(currentUser: string, dbLink: string,
+  execDbLinkDml(caller: DbLinkCaller, dbLink: string,
     stmt: import('../engine/parser/ASTNode').Statement): ResultSet;
   /** COMMIT/ROLLBACK every remote transaction opened through a link. */
-  settleDbLinkTransactions(mode: 'COMMIT' | 'ROLLBACK'): void;
+  settleDbLinkTransactions(mode: 'COMMIT' | 'ROLLBACK', sid: number): void;
   /**
    * Re-read a file-backed external table's location file(s) into its
    * backing storage rows (read-on-query). No-op for ordinary tables.

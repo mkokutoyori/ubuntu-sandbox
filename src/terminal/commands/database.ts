@@ -52,6 +52,7 @@ import { attachRacCacheFusionAgent, _resetRacCacheFusionAgentAttachments } from 
 import { DEFAULT_HOST_CLOCK, type OracleHostClock } from '@/database/oracle/time/OracleHostClock';
 import type { DatabaseIdentity, OracleHostIdentity } from '@/database/oracle/OracleInstance';
 import { IPAddress } from '@/network/core/types';
+import type { ClientProgram } from '@/network/equipment/HostCapabilities';
 
 const detachedOracleBuses: Map<string, IEventBus> = new Map();
 
@@ -79,6 +80,11 @@ const oracleSystemdSyncs: Map<string, OracleSystemdSync> = new Map();
 const oracleAuditSyslogSyncs: Map<string, OracleAuditSyslogSync> = new Map();
 /** Per-device listener↔TcpStack binder — keeps TCP 1521 a genuinely connectable socket. */
 const oracleListenerTcpSyncs: Map<string, OracleListenerTcpSync> = new Map();
+
+function logWriterOf(database: OracleDatabase): ClientProgram {
+  const process = database.instance.getBackgroundProcesses().find(({ name }) => name === 'LGWR');
+  return { pid: process?.pid ?? 0, name: 'oracle', user: 'oracle' };
+}
 
 /**
  * Get or create an Oracle database for a device.
@@ -231,13 +237,13 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // Database links resolve their USING clause through the same Oracle
     // Net client as sqlplus@/tnsping — alias in this device's
     // tnsnames.ora or EZConnect, possibly to a remote topology host.
-    db.setDbLinkResolver((connectString) => {
+    db.setDbLinkResolver((connectString, client) => {
       const local = EquipmentRegistry.getInstance().getById(deviceId);
       if (!local) {
         return { ok: false, error: 'ORA-12154: TNS:could not resolve the connect identifier specified' };
       }
       return resolveOracleConnectTarget(
-        local as import('@/network').HostCapableDevice, connectString, getOracleDatabase);
+        local as import('@/network').HostCapableDevice, connectString, getOracleDatabase, client);
     });
 
     const startingDatabase = db;
@@ -252,7 +258,7 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
       resolveDevice: (id) => EquipmentRegistry.getInstance().getById(id) ?? null,
       resolveDatabase: (id) => oracleInstances.get(id) ?? null,
       dial: (local, identifier) => {
-        const r = resolveOracleConnectTarget(local, identifier, getOracleDatabase);
+        const r = resolveOracleConnectTarget(local, identifier, getOracleDatabase, logWriterOf(startingDatabase));
         if (r.ok === false) return { ok: false, error: r.error };
         return { ok: true, session: r.session as never };
       },
@@ -272,7 +278,7 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
       resolveDevice: (id) => EquipmentRegistry.getInstance().getById(id) ?? null,
       resolveDatabase: (id) => oracleInstances.get(id) ?? null,
       dial: (local, identifier) => {
-        const r = resolveOracleConnectTarget(local, identifier, getOracleDatabase);
+        const r = resolveOracleConnectTarget(local, identifier, getOracleDatabase, logWriterOf(startingDatabase));
         if (r.ok === false) return { ok: false, error: r.error };
         return { ok: true, session: r.session as never };
       },

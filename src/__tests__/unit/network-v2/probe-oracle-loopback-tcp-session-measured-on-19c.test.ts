@@ -3,7 +3,8 @@
  * (PORT, PROCESS), ss (sqlplus on one end, the dedicated server on the other), ps (logon string blanked) and listener.log; tnsping sends
  * a ping, which is no connection; SQL*Plus bind variables work through Oracle Net.
  *
- * Discriminated against bbc20d8e3: 7 of the 9 cases fail before the change. The two that pass either way are "leaves neither process
+ * Discriminated against bbc20d8e3: 9 of the 12 cases fail before the change. The three that pass either way are the RMAN one
+ * (the path was in memory; over a really remote target the tablespace names were lost), "leaves neither process
  * nor connection behind" (non-regression: nothing existed, so nothing was left) and the REFCURSOR one (non-regression of the in-memory
  * path the connection used to take).
  */
@@ -80,6 +81,36 @@ describe('listener.log', () => {
     expect(await server.executeCommand(`cat ${LOG}`)).toMatch(/ \* ping \* 0$/m);
     expect(await server.executeCommand(`grep -c establish ${LOG}`)).toMatch(/^0/);
     expect(await server.executeCommand('lsnrctl services')).toContain('"DEDICATED" established:0 refused:0');
+  });
+});
+
+describe('a database link', () => {
+  const LINK = "create database link l connect to system identified by oracle using '//localhost:1521/ORCL';";
+
+  it('is a connection of the dedicated server, not of sqlplus', async () => {
+    const [own, , linked, socket] = await script('/ as sysdba', SESSION, `${LINK}\nselect 'link' from dual@l;`,
+      "select s.port||' '||s.process||' '||s.program||' '||s.username from v$session s where s.port > 0;", 'host ss -tnp | grep "127.0.0.1:1521  *users.*oracle\\|:1521 .*oracle" | grep -v "127.0.0.1:1521  *127"');
+    const spid = own.split(' ')[2];
+    expect(linked).toMatch(new RegExp(`^\\d+ ${spid} oracle@ORA \\(TNS V1-V3\\) SYSTEM$`));
+    expect(socket).toContain(`127.0.0.1:${linked.split(' ')[0]}`);
+    expect(socket).toContain(`("oracle_${spid}_orcl",pid=${spid},`);
+    expect(await server.executeCommand(`cat ${LOG}`)).toContain('(CID=(PROGRAM=oracle)(HOST=ORA)(USER=oracle))');
+    expect(await server.executeCommand('ss -tn | grep 1521')).toBe('');
+  });
+
+  it('belongs to one session, and its connection serves the next one that opens it', async () => {
+    const opened = await script('/ as sysdba', LINK, 'select 1 from dual@l;', 'host echo "select count(*) from v\\$dblink;" | sqlplus -s / as sysdba | grep 0',
+      "select db_link||' '||in_transaction from v$dblink;");
+    expect(opened.map(line => line.trim())).toEqual(['1', '0', 'L YES']);
+    expect((await script('/ as sysdba', 'select 2 from dual@l;')).map(line => line.trim())).toEqual(['2']);
+  });
+});
+
+describe('RMAN through Oracle Net', () => {
+  it('names the tablespace of each datafile', async () => {
+    const output = await server.executeCommand("su - oracle -c \"echo 'report schema; backup tablespace users;' | rman target sys/oracle@//localhost:1521/ORCL\"");
+    expect(output).toMatch(/^4\s+\d+\s+USERS\s+NO\s/m);
+    expect(output).toContain('Finished backup at');
   });
 });
 

@@ -241,6 +241,8 @@ export const ORACLE_ERRORS = {
   ORA_12081: 'ORA-12081: update operation not allowed on table "%s"."%s"',
   ORA_54013: 'ORA-54013: INSERT operation disallowed on virtual columns',
   ORA_54017: 'ORA-54017: UPDATE operation disallowed on virtual columns',
+  ORA_02080: 'ORA-02080: database link is in use',
+  ORA_02081: 'ORA-02081: database link is not open',
   ORA_02183: 'ORA-02183: valid options: ISOLATION_LEVEL { SERIALIZABLE | READ COMMITTED }',
   ORA_02248: 'ORA-02248: invalid option for ALTER SESSION',
   ORA_02065: 'ORA-02065: illegal option for ALTER SYSTEM',

@@ -221,6 +221,7 @@ export interface RuntimeSessionMetricRecord {
 }
 
 export interface RuntimeDbLinkRecord {
+  sid: number;
   dbLink: string;
   owner: string;
   loggedOn: boolean;
@@ -228,7 +229,6 @@ export interface RuntimeDbLinkRecord {
   updateSent: boolean;
   heterogeneous: boolean;
   protocol: string;
-  openedAt: number;
 }
 
 function countersOver(statistics: StatisticsLedger) {
