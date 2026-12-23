@@ -692,7 +692,12 @@ export class VirtualFileSystem {
 
   attachPartition(path: string, capacityBytes: number): void {
     const key = this.normalizePath(path);
-    this.mkdirp(key, 0o755, 0, 0);
+    if (!this.exists(key)) {
+      const firstFree = this.nextInodeId;
+      this.nextInodeId = this.inodeCapacity + this.mountCapacities.size + 1;
+      this.mkdirp(key, 0o755, 0, 0);
+      this.nextInodeId = firstFree;
+    }
     this.mountCapacities.set(key, [capacityBytes]);
   }
 

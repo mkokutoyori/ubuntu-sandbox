@@ -1,6 +1,7 @@
 /**
  * `df` of a partition other than the root. Before: 16 % of its size, whatever it held, an inode count derived from that figure, and `/u01` mounted without a directory; its bytes were charged to `/`.
- * Discrimination (this file against the sources of the parent commit): 4 of 5 cases fail; `charges a file of the root to the root` passes either way (witness).
+ * The first draft gave /u01 the next inode number: 130 files of /etc then differed from the AIDE database saved in a lab.
+ * Discrimination (this file against the sources of the parent commit): 5 of 6 cases fail; `charges a file of the root to the root` passes either way (witness).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -19,6 +20,13 @@ describe('a partition is measured, not illustrated', () => {
   it('is empty when nothing was written, and its mount point exists', async () => {
     expect(await df('/u01')).toEqual({ size: 104857600, used: 0, free: 104857600, mount: '/u01' });
     expect((await run('ls -ld /u01')).split(/\s+/)[0]).toBe('drwxr-xr-x');
+  });
+
+  it('takes no inode number of the root for its mount point, so the files of a saved machine keep theirs', async () => {
+    const inode = async (path: string) => Number((await run(`stat -c %i ${path}`)).trim());
+    await run('touch /srv/last');
+    expect(await inode('/u01')).toBeGreaterThan(655360);
+    expect(await inode('/srv/last')).toBeLessThan(655360);
   });
 
   it('charges a file to the partition that holds it, not to the root', async () => {
