@@ -8,6 +8,7 @@ import { encryptApplicationData, decryptApplicationData } from '../http/https/Ap
 export interface TlsServerChannelHandlers {
   onHandshakeComplete?(): void;
   onHandshakeRejected?(): void;
+  onForeignBytes?(): void;
   readonly silentRejection?: boolean;
   onData(plaintext: Uint8Array): void;
   onEarlyData?(plaintext: Uint8Array): void;
@@ -24,7 +25,7 @@ export class TlsServerChannel {
     private readonly tls: TlsServerSession,
     private readonly handlers: TlsServerChannelHandlers,
   ) {
-    this.detach = attachTlsRecordPump(socket, (arrived) => this.receive(arrived));
+    this.detach = attachTlsRecordPump(socket, (arrived) => this.receive(arrived), handlers.onForeignBytes?.bind(handlers));
   }
 
   get session(): TlsServerSession {

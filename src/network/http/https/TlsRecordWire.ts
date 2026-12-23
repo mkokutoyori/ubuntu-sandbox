@@ -90,6 +90,7 @@ export interface TlsHandshakeSocket extends TlsRecordSink {
 export function attachTlsRecordPump(
   socket: TlsRecordSink,
   onRecords: (records: readonly TlsRecord[], raw: string) => void,
+  onForeignBytes?: () => void,
 ): () => void {
   socket.setNoDelay?.(true);
   let pending = new Uint8Array(0);
@@ -102,6 +103,10 @@ export function attachTlsRecordPump(
       pending = joined;
     } else {
       pending = arriving;
+    }
+    if (onForeignBytes !== undefined && pending.length > 0 && CONTENT_TYPE_FROM_CODE[pending[0]] === undefined) {
+      onForeignBytes();
+      return;
     }
     const { records, bytesConsumed } = decodeCompleteRecords(pending);
     if (records.length === 0) return;

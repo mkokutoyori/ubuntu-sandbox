@@ -108,7 +108,10 @@ export class UnitProcesses {
 
   signalGroup(unit: string, signal: 'SIGTERM' | 'SIGKILL'): number {
     const members = this.members(unit);
-    for (const pid of members) this.machine.processes.kill(pid, signal);
+    for (const pid of members) {
+      this.machine.processes.kill(pid, signal);
+      this.machine.processes.resume(pid);
+    }
     return members.length;
   }
 

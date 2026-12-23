@@ -2447,6 +2447,7 @@ export class LinuxServiceManager {
       // SIGTERM: the daemon gets to run its handler, and that is what
       // removes the pid file. A SIGKILL never reaches this path.
       this.processMgr.kill(u.mainPid, 'SIGTERM');
+      this.processMgr.resume(u.mainPid);
       this.clearRuntimeArtifacts(u);
       u.mainPid = undefined;
     }

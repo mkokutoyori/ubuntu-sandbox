@@ -10,10 +10,11 @@ import type {
   ChildExit, Datagram, DatagramOptions, HttpPostOutcome, HttpPostRequest, RsyslogHttp, FileChange, FileHandle, FileStat, KeepAliveOptions, OpenReadResult, ListenOptions, ListenOutcome, Listener, LocalSocketBinding, LocalSocketMessage, LocalSocketOptions,
   LocalStreamBinding, LocalStreamOptions, OpenFileOptions, OpenFileResult, ProcessDetails, ResourceUsage, RsyslogProcess, Resolution, RsyslogHost, SrvRecord, StreamConnection, StreamOptions, TerminalSink,
 } from '@/network/rsyslog/engine/Host';
-import { acceptTlsServer, openTlsClient } from '@/network/rsyslog/host/TlsStreams';
+import { acceptTlsServer, openTlsClient, tlsMaterialUsable } from '@/network/rsyslog/host/TlsStreams';
 import type { VirtualFileSystem, AppendCreation, AppendDescriptor, AppendFailure, INode } from '../VirtualFileSystem';
-import type { SyslogForwardSocket } from './SyslogForwardSocket';
+import { SYSLOG_SOCKET_QUEUE_LENGTH, type SyslogForwardSocket } from './SyslogForwardSocket';
 import type { LocalDatagramSockets, UnixStreamEnd } from './LocalDatagramSockets';
+import { SuspendableProcess } from './SuspendableProcess';
 import type { ClockTimers } from './ClockTimers';
 import type { ProcessUsage } from '../process/ProcessUsage';
 import type { LinuxNetKernel } from '../LinuxNetKernel';
@@ -112,6 +113,11 @@ function parseAddress(address: string): IPAddress | IPv6Address | null {
   return IPAddress.tryParse(address);
 }
 
+function releaseSocket(socket: TcpSocket): void {
+  if (socket.unreadBytes > 0) socket.abort();
+  else socket.close();
+}
+
 class SocketConnection implements StreamConnection {
   private data: ((bytes: Uint8Array) => void) | null = null;
   private close_: (() => void) | null = null;
@@ -156,7 +162,7 @@ class SocketConnection implements StreamConnection {
   }
 
   close(): void {
-    this.socket.close();
+    releaseSocket(this.socket);
   }
 
   onData(handler: (bytes: Uint8Array) => void): void {
@@ -215,6 +221,38 @@ class UnixConnection implements StreamConnection {
   onClose(handler: () => void): void {
     this.closeHandler = handler;
     if (this.finished) handler();
+  }
+}
+
+class SuspendableConnection implements StreamConnection {
+  constructor(private readonly connection: StreamConnection, private readonly execution: SuspendableProcess) {}
+
+  get remoteIp(): string {
+    return this.connection.remoteIp;
+  }
+
+  get remotePort(): number {
+    return this.connection.remotePort;
+  }
+
+  get closedByPeer(): boolean {
+    return this.connection.closedByPeer;
+  }
+
+  write(bytes: Uint8Array): Errno | null {
+    return this.connection.write(bytes);
+  }
+
+  close(): void {
+    this.connection.close();
+  }
+
+  onData(handler: (bytes: Uint8Array) => void): void {
+    this.connection.onData((bytes) => this.execution.deliver(() => handler(bytes)));
+  }
+
+  onClose(handler: () => void): void {
+    this.connection.onClose(() => this.execution.deliver(handler));
   }
 }
 
@@ -296,9 +334,29 @@ export class LinuxRsyslogHost implements RsyslogHost {
     run: (argv) => this.platform.runProgram(argv, this.credentials.uid, this.credentials.gid, this.platform.daemonPid()),
   };
 
+  readonly execution = new SuspendableProcess();
+  private journalBacklog = 0;
+
   private awakened(callback: () => void): void {
-    this.platform.usage.wake();
-    callback();
+    this.execution.deliver(() => {
+      this.platform.usage.wake();
+      callback();
+    });
+  }
+
+  private readonly heldSockets = new Set<TcpSocket>();
+
+  private holdSocket(socket: TcpSocket): void {
+    const release = this.execution.holds(socket);
+    this.heldSockets.add(socket);
+    socket.onClose(() => {
+      release();
+      this.heldSockets.delete(socket);
+    });
+  }
+
+  private accepted(connection: StreamConnection, onAccept: (connection: StreamConnection) => void): void {
+    this.awakened(() => onAccept(new SuspendableConnection(connection, this.execution)));
   }
 
   private accountRead(inode: INode, offset: number, length: number, size: number): void {
@@ -323,8 +381,10 @@ export class LinuxRsyslogHost implements RsyslogHost {
     return inode.generator ? inode.generator() : inode.content;
   }
 
-  whileWritingNothing(run: () => void): void {
+  dieSuddenly(run: () => void): void {
+    this.execution.suspend();
     this.writesNothing = true;
+    for (const socket of [...this.heldSockets]) releaseSocket(socket);
     try {
       run();
     } finally {
@@ -383,7 +443,8 @@ export class LinuxRsyslogHost implements RsyslogHost {
     },
     realpath: (path: string): string | null => this.platform.vfs.realpath(path),
     remove: (path: string): boolean => !this.writesNothing && this.platform.vfs.deleteFile(path),
-    observe: (listener: (change: FileChange) => void): (() => void) => this.platform.vfs.onChange(listener),
+    observe: (listener: (change: FileChange) => void): (() => void) =>
+      this.platform.vfs.onChange((change) => this.execution.deliver(() => listener(change))),
     read: (path: string): string | null => {
       const text = this.platform.vfs.readFile(path);
       const inode = text === null ? null : this.platform.vfs.resolveInode(path);
@@ -418,7 +479,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
       const directory = slash < 0 ? '/' : slash === 0 ? '/' : path.slice(0, slash);
       const name = path.slice(slash + 1);
       return this.platform.vfs.onDirectoryEvent(directory, (changed) => {
-        if (changed === name) onEvent();
+        if (changed === name) this.execution.deliver(onEvent);
       });
     },
   };
@@ -509,14 +570,19 @@ export class LinuxRsyslogHost implements RsyslogHost {
   readonly sockets = {
     listen: (path: string, options: LocalSocketOptions, onMessage: (message: LocalSocketMessage) => void): LocalSocketBinding => {
       if (path === JOURNAL_SYSLOG_SOCKET) {
-        const detach = this.platform.journal.attach((message) => onMessage({
-          text: message.text, pid: message.pid, uid: message.uid, gid: message.gid, receivedAtMs: message.receivedAtMs,
-        }));
+        const detach = this.platform.journal.attach((message) => {
+          if (this.journalBacklog >= SYSLOG_SOCKET_QUEUE_LENGTH) return;
+          this.journalBacklog++;
+          this.execution.deliver(() => {
+            this.journalBacklog--;
+            onMessage({ text: message.text, pid: message.pid, uid: message.uid, gid: message.gid, receivedAtMs: message.receivedAtMs });
+          });
+        });
         return { close: detach, acquiredFromSupervisor: true };
       }
-      const outcome = this.platform.localSockets.bind(path, { unlink: options.unlink, createPath: options.createPath }, (datagram) => onMessage({
+      const outcome = this.platform.localSockets.bind(path, { unlink: options.unlink, createPath: options.createPath }, (datagram) => this.execution.deliver(() => onMessage({
         text: datagram.text, pid: datagram.pid, uid: datagram.uid, gid: datagram.gid, receivedAtMs: datagram.receivedAtMs,
-      }));
+      })));
       if ('errno' in outcome) return { errno: outcome.errno };
       return { close: outcome.close, acquiredFromSupervisor: false };
     },
@@ -525,10 +591,8 @@ export class LinuxRsyslogHost implements RsyslogHost {
       const group = options.gid ?? this.credentials.gid;
       if (this.credentials.uid !== 0 && (owner !== this.credentials.uid || group !== this.credentials.gid)) return { errno: 'EPERM', stage: 'chown' };
       const outcome = this.platform.localSockets.listenStream(
-        path, { mode: options.mode, uid: owner, gid: group, unlink: options.unlink }, (end) => {
-          this.platform.usage.wake();
-          onAccept(new UnixConnection(end, () => this.platform.usage.wake()));
-        },
+        path, { mode: options.mode, uid: owner, gid: group, unlink: options.unlink },
+        (end) => this.accepted(new UnixConnection(end, () => this.platform.usage.wake()), onAccept),
       );
       return 'errno' in outcome ? { errno: outcome.errno, stage: 'bind' } : { close: outcome.close };
     },
@@ -541,7 +605,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
 
   readonly kernelLog = {
     open: (path: string, onData: (chunk: string) => void): { readonly close: () => void } | { readonly errno: Errno } =>
-      path === KERNEL_LOG_PATH ? { close: this.platform.openKernelLog(onData) } : { errno: 'ENOENT' },
+      path === KERNEL_LOG_PATH ? { close: this.platform.openKernelLog((chunk) => this.execution.deliver(() => onData(chunk))) } : { errno: 'ENOENT' },
     setConsoleLogLevel: (level: number): Errno | null => this.platform.setConsoleLogLevel(level),
     restoreConsoleLogLevel: (): void => this.platform.restoreConsoleLogLevel(),
   };
@@ -583,7 +647,15 @@ export class LinuxRsyslogHost implements RsyslogHost {
   }
 
   scheduleEvery(callback: () => void, periodMs: number): () => void {
-    return this.platform.timers.scheduleEvery(() => this.awakened(callback), periodMs);
+    let overdue = false;
+    return this.platform.timers.scheduleEvery(() => {
+      if (overdue) return;
+      overdue = true;
+      this.awakened(() => {
+        overdue = false;
+        callback();
+      });
+    }, periodMs);
   }
 
   syslog(priority: number, message: string): void {
@@ -596,6 +668,8 @@ export class LinuxRsyslogHost implements RsyslogHost {
     for (const close of [...this.tcpListeners]) close();
     this.tcpListeners.clear();
     this.openSockets.clear();
+    this.execution.forget();
+    this.journalBacklog = 0;
     this.credentials = { uid: 0, gid: 0, groups: [0], umask: 0o022 };
     this.platform.restoreProcessLimits();
   }
@@ -646,6 +720,9 @@ export class LinuxRsyslogHost implements RsyslogHost {
       const bound = (this.platform.addressesOfDevice(options.device) ?? []).find((candidate) => candidate.includes(':') === address.includes(':'));
       if (bound === undefined) return { errno: 'ENODEV' };
       localIp = bound;
+    } else if (options?.sourceAddress !== undefined) {
+      if (!this.localAddresses().includes(options.sourceAddress)) return { errno: 'EADDRNOTAVAIL' };
+      localIp = options.sourceAddress;
     }
     const socket = stack.connect(destination.toString(), port, { allowHalfOpen: true, ...(localIp === undefined ? {} : { localIp }) });
     if (socket === null) return { errno: stack.hasEgressTo(destination.toString()) ? 'ETIMEDOUT' : 'ENETUNREACH' };
@@ -657,8 +734,9 @@ export class LinuxRsyslogHost implements RsyslogHost {
     stack.setSocketOwner(socket, this.platform.daemonPid(), 'rsyslogd');
     if (options?.userTimeoutMs !== undefined && options.userTimeoutMs > 0) socket.setUserTimeout(options.userTimeoutMs);
     if (options?.keepAlive !== undefined) enableKeepAlive(socket, options.keepAlive);
+    this.holdSocket(socket);
     if (options?.tls !== undefined) return openTlsClient(socket, options.tls, this.platform.vfsReader, { nowMs: () => this.clock.wallMs() });
-    return new SocketConnection(socket, () => this.platform.usage.wake(), false);
+    return new SuspendableConnection(new SocketConnection(socket, () => this.platform.usage.wake(), options?.readsReplies === true), this.execution);
   }
 
   private familiesFor(address: string | null, options: ListenOptions): ('IPv4' | 'IPv6')[] {
@@ -683,8 +761,7 @@ export class LinuxRsyslogHost implements RsyslogHost {
     const receive = (delivery: { udp: { sourcePort: number; payload: unknown }; sourceIP: { toString(): string } }): void => {
       const bytes = payloadBytes(delivery.udp.payload);
       if (bytes === null) return;
-      this.platform.usage.wake();
-      onDatagram({ sourceIp: delivery.sourceIP.toString(), sourcePort: delivery.udp.sourcePort, payload: bytes });
+      this.awakened(() => onDatagram({ sourceIp: delivery.sourceIP.toString(), sourcePort: delivery.udp.sourcePort, payload: bytes }));
     };
     const udp = this.platform.udp;
     const pid = this.platform.daemonPid();
@@ -735,6 +812,9 @@ export class LinuxRsyslogHost implements RsyslogHost {
     const failures: ListenOutcome['failures'] = [];
     const stack = this.platform.tcp();
     const pid = this.platform.daemonPid();
+    if (options.tls?.library !== undefined && !tlsMaterialUsable(options.tls, this.platform.vfsReader, { nowMs: () => this.clock.wallMs() })) {
+      return { listeners, failures: [{ family: 'IPv4', errno: 'EPROTO' }] };
+    }
     for (const family of this.familiesFor(address, options)) {
       const bindAddress = address ?? WILDCARDS[family];
       try {
@@ -745,9 +825,9 @@ export class LinuxRsyslogHost implements RsyslogHost {
           ...(options.backlog === undefined ? {} : { backlog: options.backlog }),
           onAccept: (socket) => {
             if (options.keepAlive !== undefined) enableKeepAlive(socket, options.keepAlive);
-            this.platform.usage.wake();
-            if (options.tls === undefined) onAccept(new SocketConnection(socket, () => this.platform.usage.wake(), true));
-            else acceptTlsServer(socket, options.tls, this.platform.vfsReader, { nowMs: () => this.clock.wallMs() }, onAccept);
+            this.holdSocket(socket);
+            if (options.tls === undefined) this.accepted(new SocketConnection(socket, () => this.platform.usage.wake(), true), onAccept);
+            else acceptTlsServer(socket, options.tls, this.platform.vfsReader, { nowMs: () => this.clock.wallMs() }, (connection) => this.accepted(connection, onAccept));
           },
         }, bindAddress).localPort;
         const close = (): void => {

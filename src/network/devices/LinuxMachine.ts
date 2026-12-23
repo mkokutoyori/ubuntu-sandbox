@@ -671,6 +671,7 @@ export abstract class LinuxMachine extends EndHost
   protected override get tcpOptionPolicy(): TcpOptionPolicy { return this.ipv4Settings.optionPolicy; }
   protected override get tcpRestartsAfterIdle(): boolean { return this.ipv4Settings.restartsAfterIdle; }
   protected override get tcpTimeWaitReuse(): number { return this.ipv4Settings.timeWaitReuse; }
+  protected override get tcpFinWaitTimeoutMs(): number { return this.ipv4Settings.finWaitTimeoutMs; }
   protected override get tcpRetryPolicy(): TcpRetryPolicy { return this.ipv4Settings.retryPolicy; }
   protected override get tcpListenBacklogLimit(): number { return this.coreSettings.listenBacklogLimit; }
 
@@ -2414,13 +2415,22 @@ export abstract class LinuxMachine extends EndHost
       this.rsyslogSignalTrap?.();
       this.rsyslogSignalTrap = null;
       if (killed) daemon.vanish();
-      else daemon.stop();
+      else {
+        host.execution.resume();
+        daemon.stop();
+      }
       host.dispose();
       executor.resyncServicePorts('rsyslog');
     };
     this.getBus().subscribe('linux.process.exited', (event) => {
       const { pid, signal } = event.payload as { pid: number; signal?: string };
       if (daemon.isRunning && pid === runningPid) stopDaemon(signal === 'SIGKILL');
+    });
+    this.getBus().subscribe('linux.process.state-changed', (event) => {
+      const { pid, to } = event.payload as { pid: number; to: string };
+      if (!daemon.isRunning || pid !== runningPid) return;
+      if (to === 'T') host.execution.suspend();
+      else host.execution.resume();
     });
     executor.serviceMgr.onLifecycle((event, name) => {
       if (name === 'lldpd') {
@@ -4048,6 +4058,7 @@ export abstract class LinuxMachine extends EndHost
     const wasOn = this.getIsPoweredOn();
     super.powerOff();
     if (!wasOn) return;
+    this.rsyslogDaemon?.vanish();
     for (const socket of this.tcpv2.listSockets()) socket.abort();
     for (const session of [...this.shellSessions.values()]) if (session.shellPpid !== INIT_PID) this.closeShellSession(session);
     this.sessionTable.loseEverySession();

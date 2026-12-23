@@ -2,7 +2,7 @@ import type { RsyslogMessage } from '../Message';
 import { renderTemplate, renderTemplateJson } from '../Template';
 import type { ActionDefinition } from './Config';
 import type { FileHandle, RsyslogHost } from './Host';
-import type { ActionArguments, ActionOutcome, ActionWorker, ImmediateActionWorker, TransactionalActionWorker } from './Modules';
+import type { ActionArguments, ActionOutcome, ActionProgress, MessageByMessageActionWorker, ActionWorker, ImmediateActionWorker, TransactionalActionWorker } from './Modules';
 import type { Sleep } from './Execution';
 import { jsonText } from '../Json';
 import { RS_RET } from './Log';
@@ -32,6 +32,9 @@ export interface ActionServices {
   log(severity: number, code: number, text: string): void;
   markIntervalSeconds(): number;
 }
+
+const PEER_POLL_MS = 250;
+const LOCAL_RETRY_MS = 1000;
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
@@ -101,7 +104,7 @@ export class ActionRuntime {
   }
 
   private get transactional(): boolean {
-    if (this.transactionalWorker === null) this.transactionalWorker = 'commitTransaction' in this.ensureWorker();
+    if (this.transactionalWorker === null) this.transactionalWorker = !('doAction' in this.ensureWorker());
     return this.transactionalWorker;
   }
 
@@ -138,9 +141,34 @@ export class ActionRuntime {
     return outcome;
   }
 
+  private *sendEach(worker: MessageByMessageActionWorker, batch: readonly BatchEntry[]): Generator<Sleep, CommitCode> {
+    let retriedLocally = false;
+    for (let index = 0; index < batch.length;) {
+      if (this.state !== 'ready') yield* this.prepare();
+      if (this.state === 'ready') {
+        const outcome = yield* this.settled(() => worker.sendInTransaction(batch[index].args));
+        if (outcome === 'suspended') this.enterRetry();
+        else if (outcome === 'disable') this.state = 'disabled';
+        else this.resumeInRow = 0;
+      }
+      const code = this.stateCode();
+      if (code === 'suspended' && !retriedLocally) {
+        retriedLocally = true;
+        yield { sleepMs: LOCAL_RETRY_MS };
+        continue;
+      }
+      if (code !== 'ok') return code;
+      retriedLocally = false;
+      index++;
+    }
+    return this.stateCode();
+  }
+
   private *tryCommit(batch: readonly BatchEntry[], permitSleep: boolean, report: RetryReport): Generator<Sleep, CommitCode> {
     yield* this.prepare(permitSleep, report);
     if (this.state !== 'ready') return this.stateCode();
+    const worker = this.ensureWorker();
+    if ('sendInTransaction' in worker) return yield* this.sendEach(worker, batch);
     const outcome = yield* this.transact(batch);
     this.hardFailure = false;
     switch (outcome) {
@@ -293,7 +321,7 @@ export class ActionRuntime {
     report.slept = false;
     report.sleepDeferred = false;
     while (this.state === 'retry') {
-      let outcome: ActionOutcome = this.ensureWorker().tryResume?.() ?? 'ok';
+      let outcome = yield* this.settled(() => this.ensureWorker().tryResume?.() ?? 'ok');
       let treatOkAsSuspended = false;
       if (this.resumeInRow > 9 && this.resumeInRow % 10 === 0) {
         treatOkAsSuspended = true;
@@ -334,7 +362,18 @@ export class ActionRuntime {
       if (this.externalStateSuspends()) yield* this.externalStateRetryLoop();
       this.state = 'ready';
     }
-    if (this.state === 'ready' && !this.hardFailure && this.ensureWorker().beginTransaction?.() === 'suspended') this.enterRetry();
+    if (this.state !== 'ready' || this.hardFailure) return;
+    const begun = yield* this.settled(() => this.ensureWorker().beginTransaction?.() ?? 'ok');
+    if (begun === 'suspended') this.enterRetry();
+    else if (begun === 'disable') this.state = 'disabled';
+  }
+
+  private *settled(call: () => ActionProgress): Generator<Sleep, ActionOutcome> {
+    for (;;) {
+      const progress = call();
+      if (progress !== 'wait') return progress;
+      yield { sleepMs: PEER_POLL_MS };
+    }
   }
 
   private externalStateSuspends(): boolean {

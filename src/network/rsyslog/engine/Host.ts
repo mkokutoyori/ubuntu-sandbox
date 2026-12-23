@@ -127,6 +127,8 @@ export interface DatagramOptions {
 
 export interface StreamOptions {
   readonly tls?: StreamTlsOptions;
+  readonly sourceAddress?: string;
+  readonly readsReplies?: boolean;
   readonly device?: string;
   readonly networkNamespace?: string;
   readonly userTimeoutMs?: number;

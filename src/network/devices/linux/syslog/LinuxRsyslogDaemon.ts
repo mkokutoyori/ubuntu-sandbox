@@ -140,7 +140,7 @@ export class LinuxRsyslogDaemon implements ServiceSocketServer {
   vanish(): void {
     const engine = this.engine;
     if (engine === null) return;
-    this.host.whileWritingNothing(() => engine.vanish());
+    this.host.dieSuddenly(() => engine.vanish());
     this.forgetEngine();
   }
 

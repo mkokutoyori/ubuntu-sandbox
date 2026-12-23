@@ -346,7 +346,10 @@ export function cmdKill(args: string[], ctx: ProcessCmdContext): KillResult {
     }
     if (!ctx.pm.get(pid)) errors.push(`kill: (${target.kind === 'process' ? target.pid : pid}) - No such process`);
     else if (signal !== null && !ctx.pm.kill(pid, signal)) errors.push(`kill: (${target.kind === 'process' ? target.pid : pid}) - Operation not permitted`);
-    else succeeded = true;
+    else {
+      succeeded = true;
+      if (target.kind === 'job' && (signal === 'SIGTERM' || signal === 'SIGHUP')) ctx.pm.resume(pid);
+    }
   }
   return { output: '', exitCode: succeeded ? 0 : 1, ...(errors.length === 0 ? {} : { stderr: `${errors.join('\n')}\n` }) };
 }

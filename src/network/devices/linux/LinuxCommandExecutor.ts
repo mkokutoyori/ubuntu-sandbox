@@ -12190,6 +12190,7 @@ export class LinuxCommandExecutor {
       if (!this.processMgr.get(proc.pid)) return;
       if (invocation.verbose) notices.push(timeoutNotice(invocation, signal));
       this.processMgr.kill(proc.pid, signal);
+      this.processMgr.resume(proc.pid);
     };
     const timers: TimerHandle[] = [];
     if (invocation.durationSeconds > 0) {
