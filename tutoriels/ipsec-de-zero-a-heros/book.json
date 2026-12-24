@@ -12,6 +12,7 @@
     "rendu/02-le-laboratoire.md",
     "rendu/03-la-boite-a-outils-du-cryptographe.md",
     "rendu/04-se-mettre-d-accord-en-public.md",
-    "rendu/05-sous-le-capot-d-ipsec.md"
+    "rendu/05-sous-le-capot-d-ipsec.md",
+    "rendu/06-notre-premier-tunnel.md"
   ]
 }
