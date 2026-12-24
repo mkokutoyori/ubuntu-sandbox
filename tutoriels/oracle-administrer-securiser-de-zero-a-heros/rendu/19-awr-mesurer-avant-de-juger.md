@@ -97,8 +97,8 @@ SQL> SELECT * FROM (
 
    SNAP_ID PRISE_LE
 ---------- ----------------
-         2 28/12/2026 08:12
-         1 28/12/2026 08:10
+         2 28/12/2026 08:06
+         1 28/12/2026 08:05
 ```
 
 Deux photos, deux numéros qui se suivent. La plus récente est en tête.

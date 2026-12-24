@@ -70,5 +70,6 @@ export const PART_THREE_STEPS: readonly TutorialStep[] = [
   oracle('ch20-copier', ORA, "impdp tom/tom directory=hotel_exports dumpfile=hotel.dmp logfile=ecole_imp.log remap_schema=hotel:ecole tables=hotel.chambres,hotel.sejours", [/^\. \. imported "ECOLE"\."CHAMBRES"/m]),
   sql('ch20-verifier', 'SELECT table_name FROM dba_tables WHERE owner = \'ECOLE\' ORDER BY table_name;\nSELECT COUNT(*) FROM ecole.sejours;', [/^CHAMBRES$/m, /^\s+60000$/m]),
   oracle('ch20-curieux', ORA, "strings /u01/app/oracle/exports/hotel.dmp | grep -c 'Anne Dupin'", [/^[1-9]\d*$/m]),
+  oracle('ch20-menage', ORA, 'rm /u01/app/oracle/exports/hotel.dmp /u01/app/oracle/exports/hotel.sql\nls /u01/app/oracle/exports', [/hotel_exp\.log/, /ecole_imp\.log/], { forbids: [/hotel\.dmp$/m, /cannot/] }),
   oracle('ch20-exo', ORA, `cat > /home/oracle/semaine.par <<'FIN'\ndirectory=hotel_exports\ndumpfile=semaine.dmp\nlogfile=semaine.log\ntables=clients,reservations\nquery=reservations:"WHERE arrivee >= DATE '2026-12-28'"\nFIN\nexpdp hotel/hotel parfile=/home/oracle/semaine.par`, [/^\. \. exported "HOTEL"\."RESERVATIONS"\s+\S+ KB\s+[1-7] rows$/m, /successfully completed/]),
 ];
