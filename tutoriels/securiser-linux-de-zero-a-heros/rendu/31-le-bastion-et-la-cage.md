@@ -29,12 +29,12 @@ Il faut un compte pour Camille sur le coffre, avec sa clé publique. Nous sommes
 ```console
 root@srv-sauvegarde:~# useradd -m -s /bin/bash -c 'Camille Roussel' -G sudo camille
 root@srv-sauvegarde:~# install -d -m 700 -o camille -g camille /home/camille/.ssh
-root@srv-sauvegarde:~# echo 'from="192.168.20.10" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEaDSigVv7Eurkb1yru6WHw9K9G+K4tQlMarz2GywH7h camille@portable' > /home/camille/.ssh/authorized_keys
+root@srv-sauvegarde:~# echo 'from="192.168.20.10" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFUrGWpLMT2NdCVn+FlnliWVkTiAwAkchdigrrK/cExF camille@portable' > /home/camille/.ssh/authorized_keys
 root@srv-sauvegarde:~# chown camille:camille /home/camille/.ssh/authorized_keys
 root@srv-sauvegarde:~# chmod 600 /home/camille/.ssh/authorized_keys
 root@srv-sauvegarde:~# ls -l /home/camille/.ssh
 total 4
--rw------- 1 camille camille 119 Dec 24 06:08 authorized_keys
+-rw------- 1 camille camille 119 Dec 24 07:19 authorized_keys
 ```
 
 Regardez encore le mot `from=` : cette fois, l'adresse est celle de `SRV-TILLEULS`. Vu du coffre, c'est bien de là que vient la connexion, puisque le bastion fait le dernier pas. Cette clé ne fonctionnera donc qu'en passant par lui.
@@ -82,7 +82,7 @@ Clinique veterinaire des Tilleuls : acces reserve au personnel.
 Toute connexion est journalisee. Un acces non autorise est un delit
 (article 323-1 du Code penal).
 srv-sauvegarde
-192.168.20.10 47888 192.168.20.20 22
+192.168.20.10 42856 192.168.20.20 22
 ```
 
 `ssh sauvegarde`, et voilà. Chaque bloc `Host` porte un surnom, et les réglages qui vont avec : la vraie adresse (`HostName`), le compte (`User`), et le chemin (`ProxyJump`), qui peut utiliser le surnom d'un autre bloc. Les réglages s'appliquent aussi à `scp` et à `sftp`. C'est l'un des fichiers qui font gagner le plus de temps dans une vie d'administrateur.
@@ -91,7 +91,7 @@ srv-sauvegarde
 
 ```console
 root@srv-sauvegarde:~# grep "Accepted publickey for camille" /var/log/auth.log | tail -n 1
-Dec 24 06:08:04 srv-sauvegarde sshd[77]: Accepted publickey for camille from 192.168.20.10 port 47888 ssh2: ED25519 SHA256:j4gwEgrxlCb8qwaKloPEzs9xAxhGpetAiwePanMaoLs
+Dec 24 07:19:08 srv-sauvegarde sshd[75]: Accepted publickey for camille from 192.168.20.10 port 42856 ssh2: ED25519 SHA256:uq0BNjcSnm4oCBjhHruUULjVhqUJ5nS+z3Xbx7QpqbQ
 ```
 
 ::: info
@@ -128,8 +128,8 @@ root@srv-tilleuls:~# useradd -M -d /depot -s /usr/sbin/nologin -c 'Depot des rad
 root@srv-tilleuls:~# install -d -m 755 /srv/radios /etc/ssh/cles
 root@srv-tilleuls:~# install -d -m 2770 -o radios -g veto /srv/radios/depot
 root@srv-tilleuls:~# ls -ld /srv/radios /srv/radios/depot
-drwxr-xr-x 3 root   root 4096 Dec 24 06:08 /srv/radios
-drwxrws--- 2 radios veto 4096 Dec 24 06:08 /srv/radios/depot
+drwxr-xr-x 3 root   root 4096 Dec 24 07:19 /srv/radios
+drwxrws--- 2 radios veto 4096 Dec 24 07:19 /srv/radios/depot
 ```
 
 Un compte sans terminal (`nologin`), sans mot de passe, et deux dossiers :
@@ -180,31 +180,31 @@ Enter same passphrase again:
 Your identification has been saved in C:\Users\User\.ssh\radios
 Your public key has been saved in C:\Users\User\.ssh\radios.pub
 The key fingerprint is:
-SHA256:6LI63igaxcI6BiYep2T5C/qwMTPOr83LvAkBanDBRb8 radios@pc-accueil
+SHA256:FPro5EOflCBYW69LJfXksR8KcfvRwc7aEMsnHA1Raas radios@pc-accueil
 The key's randomart image is:
 +--[ED25519 256]--+
-| ..oo            |
-|  .. .           |
-|o .   .          |
-|=o.    o         |
-|=Xo.  E S        |
-|Xo*  .           |
-|X* .. .          |
-|*XOooo           |
-|=BB&=            |
+|    . . + + o*o. |
+|   o o + B +o.=. |
+|  . o + = =ooB.. |
+|     . O o +*o=  |
+|      * S . oB   |
+|     * + .  E .  |
+|      = o        |
+|       .         |
+|                 |
 +----[SHA256]-----+
 PS C:\Users\User> Get-Content $HOME\.ssh\radios.pub
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH67jnoEmnEgVAxpyKIpD39r1XQYvwuRzJoh0m4+gorZ radios@pc-accueil
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPUve3IfNq25f3XBEpi3sdYUk5G8zN78waH3FgjLp8QM radios@pc-accueil
 ```
 
 C'est un compromis, et il faut le compenser. Voilà pourquoi la cage est si étroite, et pourquoi la clé est posée avec le mot `restrict`, qui coupe d'avance tout ce qu'une clé peut permettre d'autre :
 
 ```console
-root@srv-tilleuls:~# echo "restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH67jnoEmnEgVAxpyKIpD39r1XQYvwuRzJoh0m4+gorZ radios@pc-accueil" > /etc/ssh/cles/radios
+root@srv-tilleuls:~# echo "restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPUve3IfNq25f3XBEpi3sdYUk5G8zN78waH3FgjLp8QM radios@pc-accueil" > /etc/ssh/cles/radios
 root@srv-tilleuls:~# chmod 644 /etc/ssh/cles/radios
 root@srv-tilleuls:~# ls -l /etc/ssh/cles
 total 4
--rw-r--r-- 1 root root 108 Dec 24 06:08 radios
+-rw-r--r-- 1 root root 108 Dec 24 07:19 radios
 ```
 
 `sftp` sait lire ses ordres dans un fichier (`-b`). J'en profite pour glisser à la fin deux ordres malhonnêtes : se promener dans `/etc`, et rapporter `/etc/passwd`.
@@ -220,7 +220,7 @@ sftp> pwd
 Remote working directory: /depot
 sftp> put moka-thorax.txt
 sftp> ls -l
--rw-r-----   1 radios   veto           44 Dec 24 06:08 moka-thorax.txt
+-rw-r-----   1 radios   veto           44 Dec 24 07:19 moka-thorax.txt
 sftp> cd /etc
 stat remote: No such file or directory
 ```
@@ -239,7 +239,7 @@ Côté serveur, le fichier est là, lisible par les vétérinaires et par eux se
 ```console
 root@srv-tilleuls:~# ls -l /srv/radios/depot
 total 4
--rw-r----- 1 radios veto 44 Dec 24 06:08 moka-thorax.txt
+-rw-r----- 1 radios veto 44 Dec 24 07:19 moka-thorax.txt
 root@srv-tilleuls:~# cat /srv/radios/depot/moka-thorax.txt
 Radiographie de Moka, thorax, profil gauche
 ```
@@ -251,7 +251,7 @@ Celui-ci coûte une heure à tout le monde, une fois. Un collègue zélé remarq
 ```console
 root@srv-tilleuls:~# chown radios /srv/radios
 root@srv-tilleuls:~# ls -ld /srv/radios
-drwxr-xr-x 3 radios root 4096 Dec 24 06:08 /srv/radios
+drwxr-xr-x 3 radios root 4096 Dec 24 07:19 /srv/radios
 ```
 
 ```powershell
@@ -266,7 +266,7 @@ Connection closed
 
 ```console
 root@srv-tilleuls:~# grep chroot /var/log/auth.log | tail -n 1
-Dec 24 06:08:04 srv-tilleuls sshd[54]: fatal: bad ownership or modes for chroot directory "/srv/radios" [postauth]
+Dec 24 07:19:08 srv-tilleuls sshd[54]: fatal: bad ownership or modes for chroot directory "/srv/radios" [postauth]
 root@srv-tilleuls:~# chown root /srv/radios
 ```
 

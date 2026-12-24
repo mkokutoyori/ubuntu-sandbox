@@ -17,6 +17,11 @@ export type { LinuxCommandContext } from './LinuxCommandContext';
 export { LinuxCommandRegistry } from './LinuxCommandRegistry';
 
 import type { LinuxCommand } from './LinuxCommand';
+import {
+  chageCommand, chfnCommand, chgpasswdCommand, chshCommand, gpasswdCommand, groupaddCommand, groupdelCommand, groupmemsCommand, groupmodCommand,
+  grpckCommand, grpconvCommand, grpunconvCommand, newusersCommand, passwdCommand, pwckCommand, pwconvCommand, pwunconvCommand, useraddCommand,
+  userdelCommand, usermodCommand, vigrCommand, vipwCommand,
+} from './iam/ShadowToolCommands';
 import { sysctlCommand } from './net/Sysctl';
 import { arpCommand } from './net/Arp';
 import { ifconfigCommand } from './net/Ifconfig';
@@ -105,18 +110,10 @@ import { fail2banClientCommand } from './net/Fail2banClient';
 import { iptablesCommand } from './net/Iptables';
 import { ipsetCommand } from './net/Ipset';
 import { ip6tablesCommand } from './net/Ip6tables';
-import { chageCommand } from './iam/Chage';
-import { useraddCommand } from './iam/Useradd';
 import { adduserCommand, addgroupCommand } from './iam/Adduser';
-import { usermodCommand } from './iam/Usermod';
-import { userdelCommand } from './iam/Userdel';
 import { deluserCommand } from './iam/Deluser';
-import { groupaddCommand, groupmodCommand, groupdelCommand } from './iam/Group';
 import { faillockCommand } from './iam/Faillock';
-import { passwdCommand } from './iam/Passwd';
 import { lastlogCommand } from './iam/Lastlog';
-import { pwckCommand } from './iam/Pwck';
-import { grpckCommand } from './iam/Grpck';
 import { visudoCommand } from './iam/Visudo';
 import { ausearchCommand } from './audit/Ausearch';
 import { aureportCommand } from './audit/Aureport';
@@ -185,7 +182,7 @@ import { aptConfigCommand, aptHelperCommand } from './system/AptConfig';
 import { aptMarkCommand } from './system/AptMark';
 import { dpkgCommand, dpkgQueryCommand } from './system/Dpkg';
 import { unattendedUpgradeCommand } from './system/UnattendedUpgrade';
-import { newgrpCommand } from './iam/Newgrp';
+import { newgrpCommand, sgCommand } from './iam/Newgrp';
 import { tracepathCommand } from './net/Tracepath';
 import { mtrCommand } from './net/MtrReport';
 import { conntrackCommand } from './net/Conntrack';
@@ -307,6 +304,7 @@ export {
   ipsetCommand,
   ip6tablesCommand,
   chageCommand,
+  gpasswdCommand,
   useraddCommand,
   adduserCommand,
   addgroupCommand,
@@ -319,8 +317,19 @@ export {
   faillockCommand,
   passwdCommand,
   lastlogCommand,
+  chfnCommand,
+  chshCommand,
+  chgpasswdCommand,
+  groupmemsCommand,
+  newusersCommand,
   pwckCommand,
   grpckCommand,
+  pwconvCommand,
+  pwunconvCommand,
+  grpconvCommand,
+  grpunconvCommand,
+  vipwCommand,
+  vigrCommand,
   visudoCommand,
   ausearchCommand,
   aureportCommand,
@@ -400,6 +409,7 @@ export {
   dpkgQueryCommand,
   unattendedUpgradeCommand,
   newgrpCommand,
+  sgCommand,
   tracepathCommand,
   mtrCommand,
   conntrackCommand,
@@ -533,6 +543,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   ipsetCommand,
   ip6tablesCommand,
   chageCommand,
+  gpasswdCommand,
   useraddCommand,
   adduserCommand,
   addgroupCommand,
@@ -545,8 +556,19 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   faillockCommand,
   passwdCommand,
   lastlogCommand,
+  chfnCommand,
+  chshCommand,
+  chgpasswdCommand,
+  groupmemsCommand,
+  newusersCommand,
   pwckCommand,
   grpckCommand,
+  pwconvCommand,
+  pwunconvCommand,
+  grpconvCommand,
+  grpunconvCommand,
+  vipwCommand,
+  vigrCommand,
   visudoCommand,
   ausearchCommand,
   aureportCommand,
@@ -626,6 +648,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   dpkgQueryCommand,
   unattendedUpgradeCommand,
   newgrpCommand,
+  sgCommand,
   tracepathCommand,
   mtrCommand,
   conntrackCommand,

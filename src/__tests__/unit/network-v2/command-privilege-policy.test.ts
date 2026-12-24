@@ -97,7 +97,7 @@ describe('the Linux executor consults the declarative privilege policy', () => {
   }
 
   it('denies useradd for the unprivileged default user', async () => {
-    const out = await buildPc().executeCommand('useradd -m bob');
+    const out = await buildPc().executeCommand('useradd -m newcomer');
     expect(out).toContain('useradd: Permission denied');
   });
 

@@ -1360,7 +1360,7 @@ describe('Group 6: Authentification et Fichiers Utilisateur', () => {
     it('should reject useradd without sudo from normal user', async () => {
       const pc = new LinuxPC('linux-pc', 'PC1');
 
-      const out = await pc.executeCommand('useradd alice');
+      const out = await pc.executeCommand('useradd newcomer');
       expect(out).toContain('Permission denied');
     });
 

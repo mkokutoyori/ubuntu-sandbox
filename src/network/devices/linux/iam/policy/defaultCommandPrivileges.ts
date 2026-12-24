@@ -15,8 +15,6 @@ import { CommandPrivilegePolicy, Deny } from './CommandPrivilegePolicy';
  * by a shared reference.
  */
 const ACCOUNT_MANAGEMENT = ['adduser', 'addgroup', 'deluser', 'faillock'] as const;
-const USER_DATABASE_TOOLS = ['useradd', 'usermod', 'userdel', 'chpasswd'] as const;
-const GROUP_DATABASE_TOOLS = ['groupadd', 'groupmod', 'groupdel'] as const;
 
 const AUDIT_TOOLS = ['ausearch', 'aureport', 'auditctl', 'augenrules', 'logrotate'] as const;
 
@@ -42,15 +40,7 @@ export function createDefaultCommandPrivileges(): CommandPrivilegePolicy {
       ...ACCOUNT_MANAGEMENT, ...AUDIT_TOOLS, ...FIREWALL_SAVE_RESTORE_TOOLS,
       ...FS_MKFS_TOOLS, ...LVM_TOOLS,
     ])
-    .declare(USER_DATABASE_TOOLS, { deny: Deny.accountsLocked('/etc/passwd') })
-    .declare(GROUP_DATABASE_TOOLS, { deny: Deny.accountsLocked('/etc/group') })
-    .declare('passwd', {
-      appliesWhen: (args) => args.length > 0 && !args[0].startsWith('-'),
-      deny: (_command, args) => ({
-        output: `passwd: You may not view or modify password information for ${args[0]}.`,
-        exitCode: 1,
-      }),
-    })
+    .declare('chpasswd', { deny: Deny.accountsLocked('/etc/passwd') })
     .declare('crontab', {
       appliesWhen: (args, actor) => {
         const flag = args.indexOf('-u');

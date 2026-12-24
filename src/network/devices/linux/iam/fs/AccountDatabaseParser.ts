@@ -131,7 +131,8 @@ export function parseAccountDatabase(
     if (seenUsers.has(username)) continue;
     seenUsers.add(username);
 
-    const sh = shadow.get(username);
+    const shadowed = f[1] === 'x';
+    const sh = shadowed ? shadow.get(username) : undefined;
     const prior = priorUsers.get(username);
     const account = new LinuxUserAccount({
       username,
@@ -142,7 +143,8 @@ export function parseAccountDatabase(
       shell: f[6],
       // No shadow line at all: the account exists with no password entry,
       // which is a state `pwck` names rather than one that deletes the user.
-      password: sh ? upgradedSecret(sh.secret) : '!',
+      password: sh ? upgradedSecret(sh.secret) : shadowed ? '!' : upgradedSecret(f[1]),
+      shadowed,
       locked: sh ? sh.locked : false,
       lastChange: sh ? sh.lastChange : 0,
       minDays: sh?.minDays,

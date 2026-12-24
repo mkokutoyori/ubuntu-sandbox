@@ -29,7 +29,6 @@ import {
   daysSinceEpoch,
 } from '@/network/devices/linux/iam/LinuxUserAccount';
 import { LinuxGroup } from '@/network/devices/linux/iam/LinuxGroup';
-import { parseUseraddArgs } from '@/network/devices/linux/iam/useraddOptions';
 import { parseAdduserArgs } from '@/network/devices/linux/iam/adduserOptions';
 import { buildLinuxInteractionPlan } from '@/network/devices/linux/interaction/LinuxInteractionPlanner';
 
@@ -99,56 +98,6 @@ describe('GecosInfo', () => {
     expect(original.fullName).toBe('Old');
     expect(updated.fullName).toBe('New');
     expect(updated).not.toBe(original);
-  });
-});
-
-// ═══════════════════════════════════════════════════════════════════
-// useradd option parser
-// ═══════════════════════════════════════════════════════════════════
-
-describe('parseUseraddArgs', () => {
-  it('extracts the username as the trailing bare token', () => {
-    expect(parseUseraddArgs(['alice']).username).toBe('alice');
-    expect(parseUseraddArgs(['-m', '-s', '/bin/bash', 'alice']).username).toBe('alice');
-  });
-
-  it('returns an empty username when none is supplied', () => {
-    expect(parseUseraddArgs([]).username).toBe('');
-    expect(parseUseraddArgs(['-m']).username).toBe('');
-  });
-
-  it('parses short boolean and value flags', () => {
-    const req = parseUseraddArgs([
-      '-m', '-r', '-o', '-u', '1500', '-g', 'staff',
-      '-G', 'sudo,adm', '-s', '/bin/zsh', '-c', 'Jo Bloggs', '-p', 'HASH', 'jo',
-    ]);
-    expect(req.createHome).toBe(true);
-    expect(req.systemAccount).toBe(true);
-    expect(req.nonUnique).toBe(true);
-    expect(req.uid).toBe(1500);
-    expect(req.primaryGroup).toBe('staff');
-    expect(req.supplementaryGroups).toEqual(['sudo', 'adm']);
-    expect(req.shell).toBe('/bin/zsh');
-    expect(req.comment).toBe('Jo Bloggs');
-    expect(req.passwordHash).toBe('HASH');
-    expect(req.username).toBe('jo');
-  });
-
-  it('parses long-form and --opt=value options', () => {
-    const req = parseUseraddArgs(['--create-home', '--system', '--comment=Big Name', '--uid=2000', 'x']);
-    expect(req.createHome).toBe(true);
-    expect(req.systemAccount).toBe(true);
-    expect(req.comment).toBe('Big Name');
-    expect(req.uid).toBe(2000);
-  });
-
-  it('ignores a non-numeric UID rather than throwing', () => {
-    expect(parseUseraddArgs(['-u', 'abc', 'x']).uid).toBeUndefined();
-  });
-
-  it('drops empty entries from a supplementary group list', () => {
-    expect(parseUseraddArgs(['-G', 'sudo,,adm,', 'x']).supplementaryGroups)
-      .toEqual(['sudo', 'adm']);
   });
 });
 

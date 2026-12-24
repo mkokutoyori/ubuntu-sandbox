@@ -19,6 +19,7 @@ export interface PamUserRecord {
   readonly home: string;
   readonly shell: string;
   readonly gecos: string;
+  readonly passwd?: string;
   readonly shadow: PamShadowRecord | null;
 }
 

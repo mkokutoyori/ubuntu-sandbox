@@ -1,30 +1,7 @@
-import { hashPassword, type CryptMethod } from '@/crypto/passwords';
-import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
+import { hashPassword } from '@/crypto/passwords';
+import { batchPasswordRequest, shaRounds, type BatchPasswordResult } from './BatchPasswordOptions';
 
 const PROGRAM = 'chpasswd';
-const USAGE = [
-  `Usage: ${PROGRAM} [options]`, '', 'Options:',
-  '  -c, --crypt-method METHOD     the crypt method (one of NONE DES MD5 SHA256 SHA512)',
-  '  -e, --encrypted               supplied passwords are encrypted',
-  '  -h, --help                    display this help message and exit',
-  '  -m, --md5                     encrypt the clear text password using',
-  '                                the MD5 algorithm',
-  '  -R, --root CHROOT_DIR         directory to chroot into',
-  '  -s, --sha-rounds              number of rounds for the SHA or BCRYPT',
-  '                                crypt algorithms', '', '',
-].join('\n');
-
-const LONG_OPTIONS: readonly LongOption[] = [
-  { name: 'crypt-method', letter: 'c', takesArgument: true }, { name: 'encrypted', letter: 'e', takesArgument: false },
-  { name: 'help', letter: 'h', takesArgument: false }, { name: 'md5', letter: 'm', takesArgument: false },
-  { name: 'root', letter: 'R', takesArgument: true }, { name: 'sha-rounds', letter: 's', takesArgument: true },
-];
-
-const METHODS: Readonly<Record<string, CryptMethod | null>> = { NONE: null, DES: 'des', MD5: 'md5', SHA256: 'sha256', SHA512: 'sha512' };
-const DEFAULT_SHA_ROUNDS = 5000;
-const MIN_SHA_ROUNDS = 1000;
-const MAX_SHA_ROUNDS = 999_999_999;
-const INTEGER = /^\s*[+-]?(?:0[xX][0-9a-fA-F]+|\d+)$/;
 
 export interface ChpasswdHost {
   readonly callerIsRoot: boolean;
@@ -37,46 +14,9 @@ export interface ChpasswdHost {
   storeHash(name: string, hash: string): void;
 }
 
-export interface ChpasswdResult { readonly output: string; readonly stderr: string; readonly exitCode: number }
-
-interface Request { method: CryptMethod | null; throughPam: boolean; rounds: number | null; root: string }
+export type ChpasswdResult = BatchPasswordResult;
 
 const failure = (...lines: string[]): ChpasswdResult => ({ output: '', stderr: lines.join('\n'), exitCode: 1 });
-const refused = (message: string): ChpasswdResult => ({ output: '', stderr: `${message}\n${USAGE}`, exitCode: 2 });
-
-function requestOf(host: ChpasswdHost, args: readonly string[]): Request | ChpasswdResult {
-  let method: string | null = null;
-  let rounds: number | null = null;
-  let encrypted = false;
-  let md5 = false;
-  let root = '';
-  for (const option of shortOptions(args, 'c:ehmR:s:', LONG_OPTIONS)) {
-    if (option.kind === 'operand') continue;
-    if (option.kind !== 'option') return refused(getoptDiagnostic(PROGRAM, option));
-    const value = option.argument ?? '';
-    if (option.letter === 'h') return { output: USAGE, stderr: '', exitCode: 0 };
-    if (option.letter === 'e') encrypted = true;
-    else if (option.letter === 'm') md5 = true;
-    else if (option.letter === 'c') method = value;
-    else if (option.letter === 'R') {
-      if (!value.startsWith('/')) return failure(`${PROGRAM}: invalid chroot path '${value}'`);
-      if (!host.directoryExists(value)) return failure(`${PROGRAM}: cannot access chroot directory ${value}: No such file or directory`);
-      root = value.replace(/\/+$/, '');
-    } else {
-      if (!INTEGER.test(value)) return refused(`${PROGRAM}: invalid numeric argument '${value}'`);
-      rounds = Number(value);
-    }
-  }
-  if (rounds !== null && method === null) return refused(`${PROGRAM}: -s flag is only allowed with the -c flag`);
-  if ((encrypted && (md5 || method !== null)) || (md5 && method !== null)) return refused(`${PROGRAM}: the -c, -e, and -m flags are exclusive`);
-  if (method !== null && !(method in METHODS)) return refused(`${PROGRAM}: unsupported crypt method: ${method}`);
-  return { method: md5 ? 'md5' : method === null ? null : METHODS[method], throughPam: !encrypted && !md5 && method === null, rounds, root };
-}
-
-function shaRounds(rounds: number | null): number | null {
-  if (rounds === null || rounds === 0) return null;
-  return Math.min(MAX_SHA_ROUNDS, Math.max(MIN_SHA_ROUNDS, rounds || DEFAULT_SHA_ROUNDS));
-}
 
 interface AccountStore {
   userExists(name: string): boolean;
@@ -106,7 +46,7 @@ function accountsUnder(host: ChpasswdHost, root: string): AccountStore | null {
 }
 
 export function runChpasswd(host: ChpasswdHost, args: readonly string[], input: string): ChpasswdResult {
-  const request = requestOf(host, args);
+  const request = batchPasswordRequest(PROGRAM, (path) => host.directoryExists(path), args);
   if ('exitCode' in request) return request;
   const accounts = accountsUnder(host, request.root);
   const throughPam = request.throughPam && request.root === '';

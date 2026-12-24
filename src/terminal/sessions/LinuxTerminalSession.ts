@@ -64,6 +64,7 @@ import {
   type CompletionPopupSource,
 } from './TerminalSession';
 import { followArguments, snapshotCommand } from '@/network/devices/linux/journal/JournalFollow';
+import type { VipwEdit } from '@/network/devices/linux/shadow/Vipw';
 import { LinuxMachine } from '@/network/devices/LinuxMachine';
 import { RdpDesktopShell } from '@/shell/adapters/RdpDesktopShell';
 import { sudoersTextSyntax } from '@/network/devices/linux/iam/VisudoCheck';
@@ -903,6 +904,7 @@ export class LinuxTerminalSession extends TerminalSession {
     if (this.tryStartPlannedStream(trimmed)) return;
     if (this.tryCrontabEdit(trimmed)) return;
     if (this.tryVisudoEdit(trimmed)) return;
+    if (this.tryVipwEdit(trimmed)) return;
     if (this.tryUnitEdit(trimmed)) return;
     if (await this.tryInteractiveRead(trimmed)) return;
     if (await this.tryOpenFullScreen(trimmed)) return;
@@ -1588,6 +1590,35 @@ export class LinuxTerminalSession extends TerminalSession {
     return true;
   }
 
+  private pendingVipwEdit: VipwEdit | null = null;
+
+  private showToolResult({ output, stderr, exitCode }: { readonly output: string; readonly stderr: string; readonly exitCode: number }): void {
+    const shown = `${stderr}${output}`.replace(/\n$/, '');
+    if (shown !== '') for (const line of shown.split('\n')) this.addLine(line);
+    if (this.shell) this.shell.lastExitCode = exitCode;
+  }
+
+  private tryVipwEdit(commandLine: string): boolean {
+    const dev = this.device;
+    if (!(dev instanceof LinuxMachine) || !this.shell) return false;
+    const [program, ...args] = commandLine.trim().split(/\s+/);
+    if ((program !== 'vipw' && program !== 'vigr') || this.shell.user !== 'root') return false;
+    const { result, edit } = dev.openVipw(program, args);
+    this.showToolResult(result);
+    this.pendingVipwEdit = edit;
+    if (edit === null) this.notify();
+    else this.openEditor(this.preferredEditor(), [edit.draft]);
+    return true;
+  }
+
+  private finishVipwEdit(): void {
+    const edit = this.pendingVipwEdit;
+    this.pendingVipwEdit = null;
+    this.inputMode = { type: 'normal' };
+    if (edit !== null && this.device instanceof LinuxMachine) this.showToolResult(this.device.closeVipw(edit, 'sensible-editor', 0));
+    this.notify();
+  }
+
   private finishVisudoEdit(saved: boolean): void {
     const pending = this._pendingVisudoEdit;
     this._pendingVisudoEdit = null;
@@ -1696,6 +1727,7 @@ export class LinuxTerminalSession extends TerminalSession {
     this.restoreAfterElevatedEditor();
     if (this._pendingCrontabEdit) { this.finishCrontabEdit(saved); return; }
     if (this._pendingVisudoEdit) { this.finishVisudoEdit(saved); return; }
+    if (this.pendingVipwEdit) { this.finishVipwEdit(); return; }
     if (this._pendingUnitEdit) { this.finishUnitEdit(); return; }
     this.inputMode = { type: 'normal' };
     if (notice !== '') this.addLines(notice.replace(/\n$/, '').split('\n'));

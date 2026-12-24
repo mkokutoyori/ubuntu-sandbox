@@ -79,6 +79,12 @@ export class LinuxLastlogRegistry {
     this.splice(uid, new Uint8Array(LASTLOG_RECORD_SIZE));
   }
 
+  move(from: number, to: number): void {
+    const record = this.recordBytes(from);
+    if (record !== null) this.splice(to, record);
+    else if (this.recordBytes(to) !== null) this.splice(to, new Uint8Array(LASTLOG_RECORD_SIZE));
+  }
+
   filePath(): string {
     return LASTLOG_PATH;
   }

@@ -162,7 +162,7 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
     'lspci', 'lsusb', 'macchanger', 'mail', 'mailx', 'man', 'mandb', 'manpath', 'md5sum', 'members', 'mkfifo', 'mpstat', 'mtr', 'named-checkconf', 'named-checkzone',
     'ncal', 'ncat', 'newgrp', 'nice', 'nl', 'nmap', 'nmcli', 'nohup', 'nping', 'nproc', 'nslookup', 'numfmt', 'oathtool', 'od', 'paste', 'pathchk', 'pgrep',
     'pidstat', 'pkill', 'pmap', 'pr', 'printenv', 'printf', 'pstree', 'ptx', 'radclient', 'radsniff', 'radtest', 'radwho', 'realpath', 'renice',
-    'reset', 'resolvectl', 'rev', 'rgrep', 'rscryutil', 'rsync', 'sensors', 'seq', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum',
+    'reset', 'resolvectl', 'rev', 'rgrep', 'rscryutil', 'rsync', 'sensors', 'seq', 'sg', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum',
     'shred', 'shuf', 'smbclient', 'snmpbulkget', 'snmpbulkwalk', 'snmpdelta', 'snmpget', 'snmpgetnext', 'snmpinform', 'snmpset', 'snmpstatus',
     'snmptable', 'snmptrap', 'snmpwalk', 'split', 'sshpass', 'stat', 'stdbuf', 'strings', 'sum', 'systemd-analyze', 'systemd-id128', 'tac', 'taskset',
     'tcpdump', 'telnet', 'test', 'timeout', 'top', 'tput', 'tracepath', 'traceroute', 'traceroute6', 'tree', 'truncate', 'tsort', 'tty', 'unexpand',
@@ -171,7 +171,7 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
   '/usr/sbin': [
     'addgroup', 'adduser', 'anacron', 'arp', 'chpasswd', 'deluser', 'dmidecode', 'dnsmasq', 'exportfs', 'faillock', 'freeradius', 'groupdel',
     'groupmod', 'grpck', 'hping3', 'hwinfo', 'ip6tables', 'ip6tables-restore', 'ip6tables-save', 'iptables-restore', 'iptables-save', 'netplan',
-    'nft', 'pwck', 'radmin', 'rndc', 'sendmail', 'snmpd', 'snmptrapd', 'sshd', 'visudo',
+    'nft', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'chgpasswd', 'newusers', 'groupmems', 'radmin', 'rndc', 'sendmail', 'snmpd', 'snmptrapd', 'sshd', 'visudo',
   ],
 };
 

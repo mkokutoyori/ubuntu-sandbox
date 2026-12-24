@@ -893,7 +893,7 @@ describe('Group 9: Edge cases and security', () => {
   it('should not allow empty username in useradd', async () => {
     const server = new LinuxServer('linux-server', 'SRV1');
     const result = await server.executeCommand('useradd');
-    expect(result).toContain('missing');
+    expect(result).toContain('Usage: useradd');
   });
 
   it('should reject duplicate useradd', async () => {

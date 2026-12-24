@@ -122,7 +122,7 @@ async function buildXLan(): Promise<XLan> {
     } } }).executor.userMgr;
     for (const u of ['alice', 'bob', 'carol', 'admin']) {
       if (!um.getUser(u)) {
-        um.useradd(u, { m: true, s: '/bin/bash' });
+        um.useradd(u, { m: true, s: '/bin/bash', ...(u === 'admin' ? { g: 'admin' } : {}) });
         if (u === 'alice' || u === 'admin') um.usermod(u, { aG: 'sudo' });
       }
       um.setPassword(u, 'admin');

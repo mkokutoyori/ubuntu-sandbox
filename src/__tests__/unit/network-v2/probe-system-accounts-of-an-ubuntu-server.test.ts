@@ -46,8 +46,8 @@ describe('the accounts', () => {
     ].join('\n'));
   });
 
-  it('pwck and grpck find nothing to say', async () => {
-    expect(await run('pwck -r; grpck -r')).toBe('pwck: no errors\ngrpck: no errors');
+  it('pwck names only the home directories Ubuntu never creates, grpck nothing', async () => {
+    expect((await run('pwck -r; grpck -r')).split('\n').filter((line) => !/^user '\w+': directory '.*' does not exist$/.test(line))).toEqual(['pwck: no changes']);
   });
 
   it('installing bind9 creates its account', async () => {

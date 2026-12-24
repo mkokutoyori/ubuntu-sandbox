@@ -67,6 +67,7 @@ export interface LinuxUserAccountInit {
   warnDays?: number;
   inactiveDays?: number;
   expireDate?: number;
+  shadowed?: boolean;
   systemAccount?: boolean;
   nonUnique?: boolean;
   createdAt?: number;
@@ -89,6 +90,7 @@ export class LinuxUserAccount implements UserEntry {
   warnDays: number;
   inactiveDays: number;
   expireDate: number;
+  readonly shadowed: boolean;
 
   /** `useradd -r` — a non-interactive daemon/service account. */
   systemAccount: boolean;
@@ -114,6 +116,7 @@ export class LinuxUserAccount implements UserEntry {
     this.warnDays = init.warnDays ?? 7;
     this.inactiveDays = init.inactiveDays ?? -1;
     this.expireDate = init.expireDate ?? -1;
+    this.shadowed = init.shadowed ?? true;
     this.systemAccount = init.systemAccount ?? init.uid < SYSTEM_UID_CEILING;
     this.nonUnique = init.nonUnique ?? false;
     this.createdAt = init.createdAt ?? simulationNowMs();
@@ -203,7 +206,7 @@ export class LinuxUserAccount implements UserEntry {
 
   /** Render the `/etc/passwd` line for this account. */
   toPasswdLine(): string {
-    return `${this.username}:x:${this.uid}:${this.gid}:${this.gecos}:${this.home}:${this.shell}`;
+    return `${this.username}:${this.shadowed ? 'x' : this.shadowSecret}:${this.uid}:${this.gid}:${this.gecos}:${this.home}:${this.shell}`;
   }
 
   /** Render the `/etc/shadow` line for this account. */

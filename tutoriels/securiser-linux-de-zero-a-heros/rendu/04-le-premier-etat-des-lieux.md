@@ -116,9 +116,9 @@ Pourquoi `nginx` apparaît-il trois fois sur la même ligne ? Parce qu'un serveu
 
 ```console
 root@srv-tilleuls:~# ps -ef | grep nginx
-root          65       1  0 02:43 ?        00:00:00 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
-www-data      66      65  0 02:43 ?        00:00:00 nginx: worker process
-www-data      67      65  0 02:43 ?        00:00:00 nginx: worker process
+root          65       1  0 03:53 ?        00:00:00 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
+www-data      66      65  0 03:53 ?        00:00:00 nginx: worker process
+www-data      67      65  0 03:53 ?        00:00:00 nginx: worker process
 ```
 
 Un **maître** (`master process`), lancé par `root`, ouvre le port 80 : sous Linux, seul un programme privilégié peut ouvrir un port inférieur à 1024. Puis il embauche des **ouvriers** (`worker process`), un par processeur, qui répondent aux visiteurs. Et les ouvriers tournent sous le compte `www-data`, un compte sans aucun privilège. Un visiteur malveillant qui piégerait un ouvrier ne serait donc pas `root` : il ne pourrait que ce que peut `www-data`. Retenez cette idée, elle reviendra tout au long du livre : **un programme exposé doit tourner avec le moins de droits possible**.
@@ -230,7 +230,7 @@ Passons sur `PC-PIRATE`. Au chapitre 1, `nmap` nous avait montré les portes ouv
 
 ```console
 root@pc-pirate:~# nmap -sV 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-24 02:43 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-24 03:54 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 Not shown: 997 closed tcp ports (reset)

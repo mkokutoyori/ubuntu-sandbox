@@ -58,7 +58,7 @@ import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { bytesToBase64 } from '@/crypto/encoding';
 import { sshUnreachableReason, relayScriptedShell } from '@/terminal/ssh/wireSshLogin';
 import type { TcpWireOutcome } from '../../tcp/types';
-import { LinuxUserManager } from './LinuxUserManager';
+import { LinuxUserManager, type ShadowToolCaller, type ShadowToolEnvironment } from './LinuxUserManager';
 import { loadSudoPolicy, SudoDefaults, SUDOERS_PATH, type SudoActor, type SudoPolicyLoadResult, type SudoTarget } from './iam/SudoPolicyEngine';
 import type { CommandSpec } from './iam/SudoersGrammar';
 import { checkDefaults } from './iam/SudoersChecks';
@@ -186,8 +186,7 @@ import { cmdDiff } from './coreutils/DiffCommand';
 import { awkReadsInput } from './awk';
 import { formatStatTime } from './time/FileTimes';
 import { runXargs } from './coreutils/Xargs';
-import { cmdUseradd, cmdUsermod, cmdPasswd, cmdGroupadd, cmdGroupmod, cmdGroupdel, cmdGpasswd, cmdWhoami, cmdGroups, cmdWho, cmdW } from './LinuxUserCommands';
-import { parseUseraddArgs } from './iam/useraddOptions';
+import { cmdWhoami, cmdGroups, cmdWho, cmdW } from './LinuxUserCommands';
 import {
   CommandPrivilegePolicy,
   evaluatePrivilegeRequirement,
@@ -204,13 +203,17 @@ import { BASE_GROUP_MASTER } from './iam/fs/UbuntuAccountFiles';
 import { SERVER_IMAGE_GROUP } from './iam/fs/SystemAccounts';
 import { CRONTAB_GROUP, CRONTAB_HEADER_LINES, CRONTAB_RCSID, CRONTABS_DIRECTORY } from './cron/CronSpool';
 import { formatCtime } from './time/ctime';
-import { accountFilesOpenedBy, shadowToolResult } from './iam/ShadowToolFiles';
 import { runWall, type WallHost } from './terminal/Wall';
 import { runExpiry, type ShadowAgeRecord } from './iam/ShadowAge';
 import { runUnixChkpwd } from './pam/UnixChkpwd';
 import { applySysctlDirectoriesAtBoot } from './commands/net/Sysctl';
 import { capabilitiesFromText, stateToFileCapabilities } from './security/FileCapabilities';
-import { IamAuthLogProjection } from './iam/fs/IamAuthLogProjection';
+import { isExpired } from './iam/ShadowAge';
+import type { PamVerdict, ShadowToolResult, ToolInput } from './shadow/AccountSession';
+import type { PasswordDialogueRequest } from './shadow/Passwd';
+import { openGroupShell, type GroupShellProgram } from './shadow/GroupShell';
+import { isShadowTool, SHADOW_TOOLS, type ShadowToolName } from './shadow/ShadowTools';
+import { closeVipw, openVipw, type VipwEdit, type VipwOpening, type VipwProgram } from './shadow/Vipw';
 import { IamPolicyFilesProjection } from './iam/fs/IamPolicyFilesProjection';
 import { HardwareProfile } from '../host/hardware';
 import { HostLifecycle } from '../host/lifecycle';
@@ -510,9 +513,9 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   // Users and groups
   'id', 'whoami', 'groups', 'who', 'w', 'last', 'lastb', 'hostname', 'uname', 'sleep', 'kill',
   'useradd', 'adduser', 'userdel', 'deluser', 'usermod', 'passwd', 'chage',
-  'faillock', 'ausearch', 'ausyscall', 'aulast', 'aulastlog', 'aureport', 'auditctl', 'auditd', 'autrace', 'augenrules', 'pwck', 'grpck', 'visudo',
+  'faillock', 'ausearch', 'ausyscall', 'aulast', 'aulastlog', 'aureport', 'auditctl', 'auditd', 'autrace', 'augenrules', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'visudo',
   'groupadd', 'addgroup', 'groupmod', 'groupdel', 'gpasswd', 'getent', 'sudo', 'su', 'runuser',
-  'logout', 'logname', 'users', 'lid', 'members', 'newgrp',
+  'logout', 'logname', 'users', 'lid', 'members', 'newgrp', 'sg', 'chfn', 'chsh', 'chgpasswd', 'newusers', 'groupmems',
   // Lookup
   'which', 'whereis', 'command', 'locate', 'updatedb', 'man', 'whatis', 'apropos', 'mandb', 'manpath',
   // System / processes / time
@@ -844,6 +847,7 @@ const SETUID_ROOT_BINARIES: readonly string[] = [
 const SETGID_BINARIES: readonly (readonly [string, string])[] = [
   ['chage', 'shadow'], ['expiry', 'shadow'], ['wall', 'tty'], ['ssh-agent', '_ssh'], ['unix_chkpwd', 'shadow'], ['pam_extrausers_chkpwd', 'shadow'],
 ];
+const SCREEN_EDITORS = /^(?:\S*\/)?(?:sensible-editor|editor|nano|rnano|pico|vi|view|vim(?:\.\w+)?)(?:\s|$)/;
 const EXTRAUSERS_SHADOW = '/var/lib/extrausers/shadow';
 const SETUID_DROPPING_SHELLS: ReadonlySet<string> = new Set(['bash', 'sh', 'dash', 'rbash']);
 
@@ -1097,7 +1101,7 @@ export class LinuxCommandExecutor {
 
   private shadowAgeOf(name: string): ShadowAgeRecord | null {
     const account = this.userMgr.getAccount(name);
-    if (account === undefined) return null;
+    if (account === undefined || !account.shadowed) return null;
     return {
       lastChange: account.lastChange, min: account.minDays, max: account.maxDays,
       warn: account.warnDays, inactive: account.inactiveDays, expire: account.expireDate,
@@ -1428,7 +1432,6 @@ export class LinuxCommandExecutor {
   /** Reactive service supervisor (auto-restart per Restart= policy). */
   private supervisor: LinuxServiceSupervisor | null = null;
   /** Reactive projection: IAM domain events → /var/log/auth.log. */
-  private iamAuthLog: IamAuthLogProjection | null = null;
   private iamPolicyFiles: IamPolicyFilesProjection | null = null;
   /** Unsubscribe handle for the identity-file re-seed subscription. */
   private readonly certificateZoneOffset = (atMs: number): number => ZonedDate.in(atMs, this.identity.timezone).offsetMinutes();
@@ -1747,8 +1750,6 @@ export class LinuxCommandExecutor {
       this.userMgr.usermod('user', { aG: 'sudo,adm' });
       // Set default password 'admin'
       this.userMgr.provisionPassword('user', 'admin');
-      // Create skeleton files
-      this.createSkeletonFiles('/home/user', uid, gid);
       this.userMgr.currentUser = 'user';
       this.userMgr.currentUid = uid;
       this.userMgr.currentGid = gid;
@@ -1764,8 +1765,6 @@ export class LinuxCommandExecutor {
         this.userMgr.useradd(u, { m: true, s: '/bin/bash' });
         this.userMgr.provisionPassword(u, u);
         this.userMgr.usermod(u, { aG: 'sudo' });
-        const seeded = this.userMgr.getUser(u);
-        if (seeded) this.createSkeletonFiles(seeded.home, seeded.uid, seeded.gid);
       }
     }
 
@@ -2539,8 +2538,7 @@ export class LinuxCommandExecutor {
     this.supervisor = new LinuxServiceSupervisor(bus, this.serviceMgr, deviceId);
     this.logMgr.attachBus(bus, deviceId);
     this.openServiceJournal();
-    this.iamAuthLog?.dispose();
-    this.iamAuthLog = new IamAuthLogProjection(bus, this.logMgr, deviceId);
+    this.userMgr.attachToolEnvironment(this.shadowToolEnvironment());
     this.auditTrail?.dispose();
     this.auditTrail = new AuditTrailProjection(bus, this.auditLog, deviceId, () => this.auditSender());
     this.fsAuditProjection?.dispose();
@@ -6817,20 +6815,6 @@ export class LinuxCommandExecutor {
     return { output: '', exitCode: errno === 'ENOENT' ? 127 : 126, stderr: line, interleaved: line };
   }
 
-  accountFilesRefusal(cmd: string, args: readonly string[]): { output: string; stderr: string; exitCode: number } | null {
-    const opens = accountFilesOpenedBy(cmd, args, {
-      userExists: (name) => this.userMgr.getUser(name) !== undefined,
-      groupExists: (name) => this.userMgr.getGroup(name) !== undefined,
-      fileExists: (path) => this.vfs.exists(path),
-      currentUser: () => this.userMgr.currentUser,
-    });
-    for (const [path, exitCode] of opens ?? []) {
-      const refused = this.userMgr.accountFileRefusal(cmd, path, this.currentBashPid());
-      if (refused !== null) return { output: '', stderr: refused, exitCode };
-    }
-    return null;
-  }
-
   private mayExecute(absPath: string): boolean {
     if (this.mountTable.resolve(absPath)?.options.has('noexec') === true) return false;
     return this.path(absPath).canExecute();
@@ -8395,11 +8379,10 @@ export class LinuxCommandExecutor {
       this.publishSyscall('execve', resolveExePath(cmd));
     }
 
-    const accountFiles = this.accountFilesRefusal(cmd, args);
-    if (accountFiles !== null) return accountFiles;
-
     const optionRefusal = refuseUnknownGnuOption(cmd, args);
     if (optionRefusal) return asStderrResult(optionRefusal);
+
+    if (isShadowTool(cmd)) return this.runShadowTool(cmd, args, stdin);
 
     switch (cmd) {
       // File commands
@@ -8710,28 +8693,9 @@ export class LinuxCommandExecutor {
       case 'mknod': return asDispatch(runMknod(c, args));
 
       // User commands
-      case 'useradd': {
-        const req = parseUseraddArgs(args);
-        const homeRequested = req.username !== '' && req.createHome === true && req.noCreateHome !== true;
-        const home = homeRequested ? this.userMgr.homeOf(req.username, req.home) : '';
-        const homeExisted = homeRequested && this.vfs.exists(home);
-        const out = cmdUseradd(c, args);
-        if (out) return { output: out, exitCode: 1 };
-        if (homeExisted) {
-          return { output: `useradd: warning: the home directory ${home} already exists.\nuseradd: Not copying any file from skel directory into it.`, exitCode: 0 };
-        }
-        if (homeRequested) {
-          const user = this.userMgr.getUser(req.username);
-          if (user) this.createSkeletonFiles(user.home, user.uid, user.gid);
-        }
-        return { output: '', exitCode: 0 };
-      }
       case 'adduser': return this.handleAdduser(args);
       case 'addgroup': return this.handleAdduser(args, true);
-      case 'usermod': return shadowToolResult(cmdUsermod(c, args));
-      case 'userdel': return this.handleUserdel(args);
       case 'deluser': return this.handleDeluser(args);
-      case 'passwd': return this.handlePasswd(args, stdin);
       case 'chpasswd': return runChpasswd(this.chpasswdHost(), args, stdin ?? '');
       case 'faillock': return this.runFaillock(args);
       // `batch` est le même binaire qu'`at` — seule la file change (`b`),
@@ -8771,11 +8735,8 @@ export class LinuxCommandExecutor {
       case 'auditd': return this.handleAuditd(args);
       case 'autrace': return this.handleAutrace(args);
       case 'augenrules': return this.handleAugenrules(args);
-      case 'groupadd': return shadowToolResult(cmdGroupadd(c, args));
-      case 'groupmod': return shadowToolResult(cmdGroupmod(c, args));
-      case 'groupdel': return shadowToolResult(cmdGroupdel(c, args));
-      case 'gpasswd': return this.handleGpasswd(args);
-      case 'chfn': return this.handleChfn(args);
+      case 'vipw': case 'vigr': return this.runVipw(cmd, args);
+      case 'newgrp': case 'sg': return this.runGroupShell(cmd, args, stdin);
       case 'finger': return this.handleFinger(args);
       case 'id': return asDispatch(runId(c, args));
       case 'whoami': return { output: cmdWhoami(c), exitCode: 0 };
@@ -10643,50 +10604,154 @@ export class LinuxCommandExecutor {
       readFile: (path) => this.vfs.readFile(path),
       writeFile: (path, content) => { this.vfs.writeFile(path, content, 0, this.userMgr.getGroup('shadow')?.gid ?? 0, 0o137); },
       userExists: (name) => this.userExists(name),
-      changeThroughPam: (name, password) => {
-        const caller = { uid: this.userMgr.currentUid, euid: 0, loginName: this.loginName() };
-        const session = new PamServiceSession(this.pam, 'chpasswd', { caller, identity: { tag: 'chpasswd', pid: this.logMgr.allocatePid() } }, { user: name });
-        const code = session.changeAuthtokWith(() => password);
-        session.end();
-        return code === PamReturn.SUCCESS ? null : pamStrError(code);
-      },
+      changeThroughPam: (name, password) => this.changePasswordThroughPam('chpasswd', name, password).failure,
       storeHash: (name, hash) => { this.userMgr.storePasswordHash(name, hash); },
     };
   }
 
-  handlePasswd(args: string[], input?: string): { output: string; exitCode: number } {
-    const hasFlag = args.some((a) => a.startsWith('-'));
-    if (!hasFlag) return this.changePasswordFromInput(args[0], input);
-
-    // Flag overloads — status / lock / unlock / expire / delete / aging.
-    const output = cmdPasswd(this.ctx(), args);
-    const exitCode = output.includes('does not exist') ? 1 : 0;
-    return { output, exitCode };
+  private accountToolSession(service: string, user: string): PamServiceSession {
+    const caller = { uid: this.userMgr.currentUid, euid: 0, loginName: this.loginName() };
+    return new PamServiceSession(this.pam, service, { caller, identity: { tag: service, pid: this.logMgr.allocatePid() } }, { user });
   }
 
-  handleUserdel(args: string[]): { output: string; exitCode: number; stderr?: string } {
-    const letters = args.filter((word) => /^-[A-Za-z]+$/.test(word)).join('');
-    const removeHome = letters.includes('r') || args.includes('--remove');
-    const force = letters.includes('f') || args.includes('--force');
-    const username = args.filter((word) => !word.startsWith('-')).pop() ?? '';
-    if (!username) return { output: 'userdel: missing username', exitCode: 1 };
+  private changePasswordThroughPam(service: string, name: string, password: string): PamVerdict {
+    const session = this.accountToolSession(service, name);
+    const code = session.changeAuthtokWith(() => password);
+    const messages = session.takeLoginMessages();
+    session.end();
+    return { messages, failure: code === PamReturn.SUCCESS ? null : pamStrError(code) };
+  }
 
-    const victim = this.userMgr.getUser(username);
-    if (victim === undefined) return { output: `userdel: user '${username}' does not exist`, exitCode: 6 };
-    const busy = this.processMgr.list().filter((proc) => proc.uid === victim.uid).map((proc) => proc.pid).sort((a, b) => a - b)[0];
-    const inUse = busy === undefined ? [] : [`userdel: user ${username} is currently used by process ${busy}`];
-    if (inUse.length > 0 && !force) return { output: '', stderr: inUse[0], exitCode: 8 };
-    const home = this.userMgr.getUser(username)?.home;
-    const mailbox = `${IAM_PATHS.mailSpoolDir}/${username}`;
-    const warnings: string[] = [...inUse];
-    if (removeHome && home !== undefined) {
-      if (!this.vfs.exists(mailbox)) warnings.push(`userdel: ${username} mail spool (${mailbox}) not found`);
-      if (!this.vfs.exists(home)) warnings.push(`userdel: ${username} home directory (${home}) not found`);
+  private editorCommand(): string {
+    const chosen = (name: string): string | undefined => this._cmdEnv?.[name] || this.env.get(name);
+    return chosen('VISUAL') || chosen('EDITOR') || 'sensible-editor';
+  }
+
+  runVipw(program: VipwProgram, args: readonly string[]): ShadowToolResult {
+    const { result, edit } = this.openVipw(program, args);
+    if (edit === null) return result;
+    const editor = this.editorCommand();
+    const interactive = SCREEN_EDITORS.test(editor);
+    const output = interactive ? '' : this.execute(`${editor} ${edit.draft}`);
+    const closed = this.closeVipw(edit, editor, interactive ? 1 : this.lastExitCode);
+    return { ...closed, output: [result.output, output, closed.output].filter((text) => text !== '').join('\n') };
+  }
+
+  openVipw(program: VipwProgram, args: readonly string[]): VipwOpening {
+    let opening: VipwOpening | null = null;
+    this.userMgr.runShadowTool((host) => {
+      opening = openVipw(program, host, args);
+      return opening.result;
+    }, this.accountToolCaller(this.userMgr.currentUid));
+    return opening!;
+  }
+
+  closeVipw(edit: VipwEdit, editor: string, status: number): ShadowToolResult {
+    return this.userMgr.runShadowTool((host) => closeVipw(host, edit, editor, status), this.accountToolCaller(this.userMgr.currentUid));
+  }
+
+  newgrpNeedsPassword(args: readonly string[]): boolean {
+    const caller = { gid: this.userMgr.currentGid, groups: this.userMgr.processGroups().map(({ gid }) => gid) };
+    return this.userMgr.runShadowTool(
+      (host) => openGroupShell('newgrp', host, caller, args, { answers: [], terminal: true }).result, this.accountToolCaller(this.userMgr.currentUid),
+    ).awaits !== undefined;
+  }
+
+  runGroupShell(program: GroupShellProgram, args: readonly string[], stdin?: string): ReturnType<typeof shellOutcome> {
+    const { currentGid } = this.userMgr;
+    const [answer, ...following] = (stdin ?? '').split('\n');
+    const caller = { gid: currentGid, groups: this.userMgr.processGroups().map(({ gid }) => gid) };
+    let opened: ReturnType<typeof openGroupShell> | null = null;
+    this.userMgr.runShadowTool((host) => {
+      opened = openGroupShell(program, host, caller, args, { answers: stdin === undefined ? [] : [answer], terminal: false });
+      return opened.result;
+    }, this.accountToolCaller(this.userMgr.currentUid));
+    const { result, shell } = opened as unknown as ReturnType<typeof openGroupShell>;
+    if (shell === null) return result;
+    const user = this.userMgr.getUserByUid(this.userMgr.currentUid);
+    if (user === undefined) return result;
+    const logged = (event: string): void => {
+      if (!shell.logged) return;
+      this.logMgr.logAuth(program, `user '${shell.user}' (login '${this.loginName() || '???'}' on ${this.terminalName(this.runsOnTerminal()) ?? '???'}) ${event}`, this.logMgr.allocatePid());
+    };
+    logged(`switched to group '${shell.group}'`);
+    const startup = this.enterUserShell(user, {
+      loginShell: shell.login, shell: user.shell, interactive: shell.command === null, keeps: 'all',
+      groups: [shell.gid, ...caller.groups.filter((gid) => gid !== shell.gid)], pamEnvironment: [], umask: this.umask,
+      close: () => logged(`returned to group '${shell.former}'`),
+    });
+    const before = `${result.output}${startup}`;
+    const script = shell.command ?? (following.join('\n').trim() === '' ? null : following.join('\n'));
+    if (script === null) return { output: before.replace(/\n+$/, ''), exitCode: 0 };
+    try {
+      return shellOutcome(before, this.executeCommandString(script));
+    } finally {
+      this.popSuFrame();
     }
+  }
 
-    const result = this.userMgr.userdel(username, removeHome);
-    if (result) return { output: result, exitCode: 1 };
-    return { output: '', exitCode: 0, ...(warnings.length === 0 ? {} : { stderr: warnings.join('\n') }) };
+  private accountToolCaller(uid: number): ShadowToolCaller {
+    return { uid, name: uid === 0 ? 'root' : this.userMgr.currentUser, tty: '/dev/pts/0' };
+  }
+
+  private shadowToolEnvironment(): ShadowToolEnvironment {
+    return {
+      callingPid: () => this.currentBashPid(),
+      workingDirectory: () => this.cwd,
+      processOf: (uid) => this.processMgr.list().filter((process) => process.uid === uid).map((process) => process.pid).sort((a, b) => a - b)[0] ?? null,
+      openLog: () => {
+        let pid: number | null = null;
+        return (program, priority, message) => {
+          pid ??= this.logMgr.allocatePid();
+          this.logMgr.logAuth(program, message, pid, undefined, priority, 'authpriv');
+        };
+      },
+      moveLastLogin: (from, to) => { this.lastlog.move(from, to); },
+      runCommand: (path, args) => { this.execute([path, ...args].map((word) => `'${word}'`).join(' ')); },
+      authenticate: (service, user, ask) => {
+        const session = this.accountToolSession(service, user);
+        const code = session.authenticate(ask, true);
+        const settled = code === PamReturn.SUCCESS ? session.account() : code;
+        const messages = session.takeLoginMessages();
+        session.end();
+        return { messages, failure: settled === PamReturn.SUCCESS ? null : pamStrError(settled) };
+      },
+      changePasswordThroughPam: (service, name, password) => this.changePasswordThroughPam(service, name, password),
+    };
+  }
+
+  runShadowTool(name: ShadowToolName, args: readonly string[], input?: string): ShadowToolResult {
+    const answers = input === undefined || input === '' ? [] : input.replace(/\n$/, '').split('\n');
+    return this.runShadowToolAs(this.userMgr.currentUid, name, args, { answers, terminal: false }, input);
+  }
+
+  private runShadowToolAs(uid: number, name: ShadowToolName, args: readonly string[], input: ToolInput, typed?: string): ShadowToolResult {
+    return this.userMgr.runShadowTool((host) => SHADOW_TOOLS[name].run(host, {
+      args, input, stdin: typed ?? '', changePassword: (request) => this.changePassword(request, typed),
+    }), this.accountToolCaller(uid));
+  }
+
+  shadowToolOnTerminal(name: ShadowToolName, args: readonly string[], asRoot: boolean): TerminalProgram {
+    const uid = asRoot ? 0 : this.userMgr.currentUid;
+    return async (terminal) => {
+      const answers: string[] = [];
+      for (;;) {
+        const { output, stderr, awaits } = this.runShadowToolAs(uid, name, args, { answers, terminal: true });
+        const shown = `${output}${stderr}`.replace(/\n$/, '');
+        if (shown !== '') terminal.print(shown);
+        if (awaits === undefined) return;
+        answers.push((await terminal.ask(awaits.prompt, awaits.hidden)) ?? '');
+      }
+    };
+  }
+
+  private changePassword({ user, onlyIfExpired }: PasswordDialogueRequest, input: string | undefined): ShadowToolResult {
+    const account = this.userMgr.getAccount(user);
+    if (onlyIfExpired && account !== undefined) {
+      const { lastChange, minDays: min, maxDays: max, warnDays: warn, inactiveDays: inactive, expireDate: expire } = account;
+      if (isExpired('x', { lastChange, min, max, warn, inactive, expire }, this.userMgr.daysSinceEpoch()) === 0) return { output: '', stderr: '', exitCode: 0 };
+    }
+    return { stderr: '', ...this.changePasswordFromInput(user, input) };
   }
 
   /**
@@ -10738,7 +10803,6 @@ export class LinuxCommandExecutor {
 
     const user = this.userMgr.getUser(req.name)!;
     if (createHome) {
-      this.createSkeletonFiles(user.home, user.uid, user.gid);
       this.vfs.chmod(user.home, adduserDirectoryMode(this.vfs.readFile(IAM_PATHS.adduserConf), req.ingroup === undefined));
     }
 
@@ -10891,28 +10955,6 @@ export class LinuxCommandExecutor {
     const result = this.userMgr.groupadd(name, { g: gid });
     if (result) return { output: `${cmd}: ${result}`, exitCode: 1 };
     return { output: verbose ? `Adding group \`${name}' (GID ${gid}) ...\nDone.` : '', exitCode: 0 };
-  }
-
-  private handleChfn(args: string[]): { output: string; exitCode: number } {
-    let f: string | undefined, r: string | undefined, w: string | undefined, h: string | undefined;
-    let username = '';
-
-    for (let i = 0; i < args.length; i++) {
-      switch (args[i]) {
-        case '-f': f = args[++i]; break;
-        case '-r': r = args[++i]; break;
-        case '-w': w = args[++i]; break;
-        case '-h': h = args[++i]; break;
-        default:
-          if (!args[i].startsWith('-')) username = args[i];
-          break;
-      }
-    }
-
-    if (!username) username = this.userMgr.currentUser;
-    const result = this.userMgr.chfn(username, { f, r, w, h });
-    if (result) return { output: result, exitCode: 1 };
-    return { output: '', exitCode: 0 };
   }
 
   private handleFinger(args: string[]): { output: string; exitCode: number } {
@@ -11183,8 +11225,7 @@ export class LinuxCommandExecutor {
     if (fromGroup) {
       const grp = this.userMgr.getGroup(fromGroup);
       if (!grp) return { output: `deluser: group '${fromGroup}' does not exist`, exitCode: 1 };
-      grp.members = grp.members.filter(m => m !== username);
-      this.userMgr.syncToFilesystem();
+      this.userMgr.gpasswd(['-d', username, fromGroup]);
       return { output: `Removing user \`${username}' from group \`${fromGroup}' ...\nDone.`, exitCode: 0 };
     }
 
@@ -11202,18 +11243,6 @@ export class LinuxCommandExecutor {
     return { output: lines.join('\n'), exitCode: 0 };
   }
 
-  private handleGpasswd(args: string[]): { output: string; exitCode: number } {
-    // gpasswd -d user group
-    if (args[0] === '-d' && args.length >= 3) {
-      const group = this.userMgr.getGroup(args[2]);
-      if (!group) return { output: `gpasswd: group '${args[2]}' does not exist`, exitCode: 1 };
-      group.members = group.members.filter(m => m !== args[1]);
-      this.userMgr.syncToFilesystem();
-      return { output: `Removing user ${args[1]} from group ${args[2]}`, exitCode: 0 };
-    }
-    return { output: cmdGpasswd(this.ctx(), args), exitCode: 0 };
-  }
-
   /** Check if the current user is allowed to use sudo at all (any rule,
    *  any command) — the real sudoers policy chain, not just group
    *  membership; fails closed if the chain has a syntax error anywhere. */
@@ -11221,25 +11250,6 @@ export class LinuxCommandExecutor {
     const user = this.userMgr.currentUser;
     if (user === 'root' || this.userMgr.currentUid === 0) return true;
     return this.sudoPolicy().engine?.hasAnyAccess(this.sudoActor(user)) === true;
-  }
-
-  // ─── Skeleton files ───────────────────────────────────────────────
-
-  /**
-   * Populate a freshly created home directory by copying `/etc/skel` — the
-   * same coherent path real `useradd -m` / `adduser` take. The skeleton
-   * directory itself is seeded by the IAM filesystem layer at boot.
-   */
-  createSkeletonFiles(home: string, uid: number, gid: number): void {
-    const entries = this.vfs.listDirectory('/etc/skel');
-    if (!entries) return;
-    for (const entry of entries) {
-      if (entry.name === '.' || entry.name === '..') continue;
-      const content = this.vfs.readFile(`/etc/skel/${entry.name}`);
-      if (content !== null) {
-        this.vfs.createFileAt(`${home}/${entry.name}`, content, 0o644, uid, gid);
-      }
-    }
   }
 
   // ─── Environment variable expansion ───────────────────────────────

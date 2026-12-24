@@ -27,7 +27,7 @@ import { parseAdduserArgs } from '../iam/adduserOptions';
 import { buildOpensslInteractionPlan } from './OpensslInteraction';
 import { ufwConfirmationSteps } from './UfwInteraction';
 import { googleAuthenticatorSteps, type EnrolmentDialogue } from './GoogleAuthenticatorInteraction';
-import { sshAddSteps, type TerminalProgram } from './TerminalDialogueInteraction';
+import { shadowToolSteps, sshAddSteps, type TerminalProgram } from './TerminalDialogueInteraction';
 import { rmInteractionSteps, type RmDryRun } from './RmInteraction';
 import { aptConfirmationSteps } from './AptInteraction';
 import { polkitSteps, type PolkitDialogue } from './PolkitInteraction';
@@ -72,6 +72,7 @@ export interface LinuxPlannerDevice {
   beginOtpEnrolment?(args: readonly string[]): EnrolmentDialogue;
   polkitChallenge?(words: readonly string[]): { readonly requests: readonly PolkitRequest[]; readonly dialogue: PolkitDialogue } | null;
   sshAddOnTerminal?(args: readonly string[]): TerminalProgram | null;
+  newgrpNeedsPassword?(args: readonly string[]): boolean;
 }
 
 export interface PasswordInvoker {
@@ -342,6 +343,9 @@ function sudoPlan(
     if (confirmation !== null) return { steps: [...asked, ...confirmation] };
   }
 
+  const accountDialogue = shadowToolSteps(fullCommand, subParts, true, device);
+  if (accountDialogue !== null) return { steps: [...asked, ...accountDialogue] };
+
   // Generic sudo <command> (includes sudo useradd — non-interactive body).
   return { steps: [...asked, executeCommandStep(fullCommand)] };
 }
@@ -499,6 +503,13 @@ export function buildLinuxInteractionPlan(
   if (parts[0] === 'ssh-add') {
     const steps = sshAddSteps(trimmed, tokenize(trimmed), device);
     return steps === null ? null : { steps };
+  }
+
+  const accountTool = shadowToolSteps(trimmed, tokenize(trimmed), isRoot, device);
+  if (accountTool !== null) return { steps: accountTool };
+
+  if (parts[0] === 'newgrp' && !isRoot && device.newgrpNeedsPassword?.(tokenize(trimmed).slice(1)) === true) {
+    return { steps: [suPasswordStep(), suExecuteStep(trimmed)] };
   }
 
   if (parts[0] === 'rm') {

@@ -78,7 +78,7 @@ function buildLan(): Lan {
     } } }).executor.userMgr;
     for (const u of ['alice', 'bob', 'carol', 'dave', 'admin', 'charlie']) {
       if (!um.getUser(u)) {
-        um.useradd(u, { m: true, s: '/bin/bash' });
+        um.useradd(u, { m: true, s: '/bin/bash', ...(u === 'admin' ? { g: 'admin' } : {}) });
         // alice and admin are sudoers (membership in the 'sudo' group);
         // bob/carol/dave/charlie deliberately are not.
         if (u === 'alice' || u === 'admin') um.usermod(u, { aG: 'sudo' });

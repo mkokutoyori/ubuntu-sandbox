@@ -26,12 +26,7 @@ import type { PasswordQualityPolicy } from '../policy/PasswordQualityPolicy';
 import { UBUNTU_PAM_FILES } from '../../pam/UbuntuPamFiles';
 import { IAM_PATHS, ACCOUNT_DB_BACKUPS } from './IamPaths';
 import { UBUNTU_ADDUSER_CONF, UBUNTU_ROOT_FILES, UBUNTU_SKEL_FILES } from './UbuntuAccountFiles';
-import { createMailbox } from '@/network/smtp/localDelivery';
 import { strerror, type Errno } from '@/network/core/Errno';
-
-/** Subordinate ID block size — `useradd` grants 65536 ids per regular user. */
-const SUBORDINATE_BLOCK_SIZE = 65536;
-const SUBORDINATE_BASE = 100000;
 
 export class IamFilesystem {
   constructor(private readonly vfs: VirtualFileSystem) {}
@@ -114,13 +109,14 @@ export class IamFilesystem {
   writeAccountDatabase(users: LinuxUserAccount[], groups: LinuxGroup[]): void {
     const rendered: Record<string, string> = {
       [IAM_PATHS.passwd]: joinLines(users.map((u) => u.toPasswdLine())),
-      [IAM_PATHS.shadow]: joinLines(users.map((u) => u.toShadowLine())),
+      [IAM_PATHS.shadow]: joinLines(users.filter((u) => u.shadowed).map((u) => u.toShadowLine())),
       [IAM_PATHS.group]: joinLines(groups.map((g) => g.toGroupLine())),
       [IAM_PATHS.gshadow]: joinLines(groups.map((g) => g.toGshadowLine())),
     };
 
     for (const [live, backup] of ACCOUNT_DB_BACKUPS) {
       const previous = this.vfs.readFile(live);
+      if (previous === null && live === IAM_PATHS.shadow && rendered[live] === '') continue;
       if (previous !== null) {
         this.vfs.writeFile(backup, previous, 0, 0, 0o022);
       }
@@ -134,37 +130,7 @@ export class IamFilesystem {
       this.vfs.chmod(path, 0o640);
     }
 
-    this.writeSubordinateIds(users);
-  }
-
-  /**
-   * Materialise `/etc/subuid` & `/etc/subgid` — the subordinate UID/GID
-   * ranges delegated to each regular user for unprivileged containers.
-   */
-  private writeSubordinateIds(users: LinuxUserAccount[]): void {
-    const regular = users
-      .filter((u) => !u.systemAccount && u.uid > 0 && u.uid < 65534)
-      .sort((a, b) => a.uid - b.uid);
-
-    const lines = regular.map((u, index) => {
-      const start = SUBORDINATE_BASE + index * SUBORDINATE_BLOCK_SIZE;
-      return `${u.username}:${start}:${SUBORDINATE_BLOCK_SIZE}`;
-    });
-    const content = joinLines(lines);
-
-    this.vfs.writeFile(IAM_PATHS.subuid, content, 0, 0, 0o022);
-    this.vfs.writeFile(IAM_PATHS.subgid, content, 0, 0, 0o022);
-  }
-
-  // ─── Mail spool ────────────────────────────────────────────────────────
-
-  createMailSpool(username: string, uid: number, gid: number): void {
-    createMailbox(this.vfs, `${IAM_PATHS.mailSpoolDir}/${username}`, { uid, gid });
-  }
-
-  /** Remove a user's mailbox (called by `userdel`). */
-  removeMailSpool(username: string): void {
-    this.vfs.rmrf(`${IAM_PATHS.mailSpoolDir}/${username}`);
+    for (const path of [IAM_PATHS.subuid, IAM_PATHS.subgid]) this.writeIfAbsent(path, '', 0o644);
   }
 
   // ─── Internals ─────────────────────────────────────────────────────────

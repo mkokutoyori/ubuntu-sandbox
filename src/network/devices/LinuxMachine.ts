@@ -1256,8 +1256,6 @@ export abstract class LinuxMachine extends EndHost
         const denial = evaluatePrivilegeRequirement(cmd.privilege, argv[0], args, actor);
         if (denial) { restore(); return Promise.resolve(denial); }
       }
-      const accountFiles = this.executor.accountFilesRefusal(argv[0], args);
-      if (accountFiles !== null) { restore(); return Promise.resolve(accountFiles); }
       const optionRefusal = refuseUnknownGnuOption(argv[0], args);
       if (optionRefusal) { restore(); return Promise.resolve(asStderrResult(optionRefusal)); }
       const ctx = this.buildCommandContext(outputPiped, argv[0]);
@@ -6955,6 +6953,15 @@ export abstract class LinuxMachine extends EndHost
 
   sshAddOnTerminal(args: readonly string[]): ReturnType<LinuxCommandExecutor['sshAddOnTerminal']> {
     return this.executor.sshAddOnTerminal(args);
+  }
+
+  newgrpNeedsPassword(args: readonly string[]): boolean { return this.executor.newgrpNeedsPassword(args); }
+
+  openVipw(...call: Parameters<LinuxCommandExecutor['openVipw']>): ReturnType<LinuxCommandExecutor['openVipw']> { return this.executor.openVipw(...call); }
+  closeVipw(...call: Parameters<LinuxCommandExecutor['closeVipw']>): ReturnType<LinuxCommandExecutor['closeVipw']> { return this.executor.closeVipw(...call); }
+
+  shadowToolOnTerminal(...call: Parameters<LinuxCommandExecutor['shadowToolOnTerminal']>): ReturnType<LinuxCommandExecutor['shadowToolOnTerminal']> {
+    return this.executor.shadowToolOnTerminal(...call);
   }
 
   beginOtpEnrolment(args: readonly string[]): GoogleAuthenticatorEnrolment {

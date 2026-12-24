@@ -74,7 +74,8 @@ export class LinuxPamAccounts implements PamAccountsPort {
       home: account.home,
       shell: account.shell,
       gecos: account.gecos,
-      shadow: {
+      ...(account.shadowed ? {} : { passwd: account.shadowSecret }),
+      shadow: !account.shadowed ? null : {
         hash: shadowAvailable ? (account.locked ? `!${account.password}` : account.password) : 'x',
         lastChange: account.lastChange,
         min: account.minDays,

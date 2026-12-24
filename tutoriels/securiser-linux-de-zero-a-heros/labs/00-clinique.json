@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "Securiser un serveur Linux de zero a heros - Clinique des Tilleuls",
-  "exportedAt": "2026-12-24T02:36:39.423Z",
+  "exportedAt": "2026-12-24T03:48:14.079Z",
   "devices": [
     {
-      "id": "1798079794307-1",
+      "id": "1798084090596-1",
       "type": "router-cisco",
       "name": "R-TILLEULS",
       "x": 420,
@@ -30,11 +30,11 @@
           "subnetMask": "255.255.255.0"
         }
       ],
-      "runningConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\n! Last configuration change at 02:36:34 UTC Thu Dec 24 2026 by console\n! NVRAM config last updated at 02:36:34 UTC Thu Dec 24 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend",
-      "startupConfigText": "Building configuration...\n\nCurrent configuration : 933 bytes\n!\n! Last configuration change at 02:36:34 UTC Thu Dec 24 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend"
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\n! Last configuration change at 03:48:10 UTC Thu Dec 24 2026 by console\n! NVRAM config last updated at 03:48:10 UTC Thu Dec 24 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend",
+      "startupConfigText": "Building configuration...\n\nCurrent configuration : 933 bytes\n!\n! Last configuration change at 03:48:10 UTC Thu Dec 24 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-TILLEULS\n!\nip domain-name tilleuls.lan\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes de la clinique\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nip dns server\nip host srv-tilleuls.tilleuls.lan 192.168.20.10\nip host srv-sauvegarde.tilleuls.lan 192.168.20.20\nip host pc-admin.tilleuls.lan 192.168.10.10\nip host pc-accueil.tilleuls.lan 192.168.10.20\n!\nend"
     },
     {
-      "id": "1798079794307-2",
+      "id": "1798084090596-2",
       "type": "switch-cisco",
       "name": "SW-POSTES",
       "x": 220,
@@ -174,7 +174,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-POSTES\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.10.2 255.255.255.0\n!\nip default-gateway 192.168.10.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1798079794307-3",
+      "id": "1798084090596-3",
       "type": "switch-cisco",
       "name": "SW-SERVEURS",
       "x": 620,
@@ -314,7 +314,7 @@
       "startupConfigText": "Building configuration...\n\nCurrent configuration : 1006 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-SERVEURS\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.20.2 255.255.255.0\n!\nip default-gateway 192.168.20.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
     },
     {
-      "id": "1798079794307-4",
+      "id": "1798084090596-4",
       "type": "linux-pc",
       "name": "PC-ADMIN",
       "x": 120,
@@ -449,13 +449,6 @@
           "mode": 420
         },
         {
-          "path": "/etc/shadow-",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20811:0:99999:7:::\ndaemon:*:20811:0:99999:7:::\nbin:*:20811:0:99999:7:::\nsys:*:20811:0:99999:7:::\nsync:*:20811:0:99999:7:::\ngames:*:20811:0:99999:7:::\nman:*:20811:0:99999:7:::\nlp:*:20811:0:99999:7:::\nmail:*:20811:0:99999:7:::\nnews:*:20811:0:99999:7:::\nuucp:*:20811:0:99999:7:::\nproxy:*:20811:0:99999:7:::\nwww-data:*:20811:0:99999:7:::\nbackup:*:20811:0:99999:7:::\nlist:*:20811:0:99999:7:::\nirc:*:20811:0:99999:7:::\ngnats:*:20811:0:99999:7:::\nnobody:*:20811:0:99999:7:::\nsystemd-network:*:20811:0:99999:7:::\nsystemd-resolve:*:20811:0:99999:7:::\nmessagebus:*:20811:0:99999:7:::\nsystemd-timesync:*:20811:0:99999:7:::\nsyslog:*:20811:0:99999:7:::\n_apt:*:20811:0:99999:7:::\ntss:*:20811:0:99999:7:::\nuuidd:*:20811:0:99999:7:::\ntcpdump:*:20811:0:99999:7:::\nsshd:*:20811:0:99999:7:::\npollinate:*:20811:0:99999:7:::\nlandscape:*:20811:0:99999:7:::\nfwupd-refresh:*:20811:0:99999:7:::\n_chrony:*:20811:0:99999:7:::\ndnsmasq:*:20811:0:99999:7:::\nfreerad:*:20811:0:99999:7:::\ndhcpd:*:20811:0:99999:7:::\n_lldpd:*:20811:0:99999:7:::\n_rpc:*:20811:0:99999:7:::\nstatd:*:20811:0:99999:7:::\npostfix:*:20811:0:99999:7:::\nDebian-snmp:*:20811:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20811:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20811:0:99999:7:::\n",
-          "uid": 0,
-          "gid": 42,
-          "mode": 416
-        },
-        {
           "path": "/etc/group-",
           "content": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:syslog,user\ntty:x:5:\ndisk:x:6:\nlp:x:7:\nmail:x:8:\nnews:x:9:\nuucp:x:10:\nman:x:12:\nproxy:x:13:\nkmem:x:15:\ndialout:x:20:\nfax:x:21:\nvoice:x:22:\ncdrom:x:24:\nfloppy:x:25:\ntape:x:26:\nsudo:x:27:user,dave\naudio:x:29:\ndip:x:30:\nwww-data:x:33:\nbackup:x:34:\noperator:x:37:\nlist:x:38:\nirc:x:39:\nsrc:x:40:\ngnats:x:41:\nshadow:x:42:freerad\nutmp:x:43:\nvideo:x:44:\nsasl:x:45:\nplugdev:x:46:\nstaff:x:50:\ngames:x:60:\nusers:x:100:\nnogroup:x:65534:\nsystemd-journal:x:101:\nsystemd-network:x:102:\nsystemd-resolve:x:103:\ncrontab:x:104:\nmessagebus:x:105:\nsystemd-timesync:x:106:\ninput:x:107:\nsgx:x:108:\nkvm:x:109:\nrender:x:110:\nsyslog:x:111:\ntss:x:112:\nuuidd:x:113:\ntcpdump:x:114:\n_ssh:x:115:\nlandscape:x:116:\nfwupd-refresh:x:999:\nadmin:x:117:\nnetdev:x:118:\nlxd:x:119:\n_chrony:x:120:\nfreerad:x:121:\ndhcpd:x:122:\n_lldpd:x:123:\npostfix:x:124:\npostdrop:x:125:\nDebian-snmp:x:126:\nuser:x:1000:\ndave:x:1004:\n",
           "uid": 0,
@@ -468,6 +461,27 @@
           "uid": 0,
           "gid": 42,
           "mode": 416
+        },
+        {
+          "path": "/etc/shadow-",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20811:0:99999:7:::\ndaemon:*:20811:0:99999:7:::\nbin:*:20811:0:99999:7:::\nsys:*:20811:0:99999:7:::\nsync:*:20811:0:99999:7:::\ngames:*:20811:0:99999:7:::\nman:*:20811:0:99999:7:::\nlp:*:20811:0:99999:7:::\nmail:*:20811:0:99999:7:::\nnews:*:20811:0:99999:7:::\nuucp:*:20811:0:99999:7:::\nproxy:*:20811:0:99999:7:::\nwww-data:*:20811:0:99999:7:::\nbackup:*:20811:0:99999:7:::\nlist:*:20811:0:99999:7:::\nirc:*:20811:0:99999:7:::\ngnats:*:20811:0:99999:7:::\nnobody:*:20811:0:99999:7:::\nsystemd-network:*:20811:0:99999:7:::\nsystemd-resolve:*:20811:0:99999:7:::\nmessagebus:*:20811:0:99999:7:::\nsystemd-timesync:*:20811:0:99999:7:::\nsyslog:*:20811:0:99999:7:::\n_apt:*:20811:0:99999:7:::\ntss:*:20811:0:99999:7:::\nuuidd:*:20811:0:99999:7:::\ntcpdump:*:20811:0:99999:7:::\nsshd:*:20811:0:99999:7:::\npollinate:*:20811:0:99999:7:::\nlandscape:*:20811:0:99999:7:::\nfwupd-refresh:*:20811:0:99999:7:::\n_chrony:*:20811:0:99999:7:::\ndnsmasq:*:20811:0:99999:7:::\nfreerad:*:20811:0:99999:7:::\ndhcpd:*:20811:0:99999:7:::\n_lldpd:*:20811:0:99999:7:::\n_rpc:*:20811:0:99999:7:::\nstatd:*:20811:0:99999:7:::\npostfix:*:20811:0:99999:7:::\nDebian-snmp:*:20811:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20811:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20811:0:99999:7:::\n",
+          "uid": 0,
+          "gid": 42,
+          "mode": 416
+        },
+        {
+          "path": "/etc/subuid-",
+          "content": "user:100000:65536\ndave:362144:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid-",
+          "content": "user:100000:65536\ndave:362144:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
         },
         {
           "path": "/etc/machine-id",
@@ -1479,14 +1493,14 @@
         },
         {
           "path": "/var/lib/dpkg/info/login.list",
-          "content": "/.\n/etc\n/etc/login.defs\n/etc/pam.d\n/etc/pam.d/login\n/usr\n/usr/bin\n/usr/bin/lastlog\n/usr/bin/newgrp\n/usr/sbin\n/usr/sbin/nologin\n",
+          "content": "/.\n/etc\n/etc/login.defs\n/etc/pam.d\n/etc/pam.d/login\n/usr\n/usr/bin\n/usr/bin/lastlog\n/usr/bin/newgrp\n/usr/bin/sg\n/usr/sbin\n/usr/sbin/nologin\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/var/lib/dpkg/info/login.md5sums",
-          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/bin/lastlog\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/newgrp\ne94551ffdd59a2bf56e97439ccd4bee6  usr/sbin/nologin\n",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/bin/lastlog\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/newgrp\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/sg\ne94551ffdd59a2bf56e97439ccd4bee6  usr/sbin/nologin\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -1969,14 +1983,14 @@
         },
         {
           "path": "/var/lib/dpkg/info/passwd.list",
-          "content": "/.\n/etc\n/etc/default\n/etc/default/useradd\n/etc/pam.d\n/etc/pam.d/chfn\n/etc/pam.d/chpasswd\n/etc/pam.d/chsh\n/etc/pam.d/newusers\n/etc/pam.d/passwd\n/usr\n/usr/bin\n/usr/bin/chage\n/usr/bin/chfn\n/usr/bin/chsh\n/usr/bin/expiry\n/usr/bin/gpasswd\n/usr/bin/passwd\n/usr/sbin\n/usr/sbin/chpasswd\n/usr/sbin/groupadd\n/usr/sbin/groupdel\n/usr/sbin/groupmod\n/usr/sbin/grpck\n/usr/sbin/pwck\n/usr/sbin/useradd\n/usr/sbin/userdel\n/usr/sbin/usermod\n",
+          "content": "/.\n/etc\n/etc/default\n/etc/default/useradd\n/etc/pam.d\n/etc/pam.d/chfn\n/etc/pam.d/chpasswd\n/etc/pam.d/chsh\n/etc/pam.d/newusers\n/etc/pam.d/passwd\n/usr\n/usr/bin\n/usr/bin/chage\n/usr/bin/chfn\n/usr/bin/chsh\n/usr/bin/expiry\n/usr/bin/gpasswd\n/usr/bin/passwd\n/usr/sbin\n/usr/sbin/chgpasswd\n/usr/sbin/chpasswd\n/usr/sbin/groupadd\n/usr/sbin/groupdel\n/usr/sbin/groupmems\n/usr/sbin/groupmod\n/usr/sbin/grpck\n/usr/sbin/grpconv\n/usr/sbin/grpunconv\n/usr/sbin/newusers\n/usr/sbin/pwck\n/usr/sbin/pwconv\n/usr/sbin/pwunconv\n/usr/sbin/useradd\n/usr/sbin/userdel\n/usr/sbin/usermod\n/usr/sbin/vigr\n/usr/sbin/vipw\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/var/lib/dpkg/info/passwd.md5sums",
-          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/bin/chage\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chfn\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chsh\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/expiry\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/gpasswd\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/passwd\n1a5829dcd9ad283b4843fda25f273930  usr/sbin/chpasswd\n299895b361b5542acccb856c88b38ea5  usr/sbin/groupadd\n6d132c676d8618538b24a4444032a88f  usr/sbin/groupdel\neddf0992b46046b3e9c91d44c7ffd204  usr/sbin/groupmod\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/grpck\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/pwck\nc27888cb50593ea628742efe2295fbfb  usr/sbin/useradd\nb6972b81e9ad712a2453d43cd13074a6  usr/sbin/userdel\n2b82761d275be1201daa493da6266e9b  usr/sbin/usermod\n",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/bin/chage\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chfn\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chsh\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/expiry\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/gpasswd\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/passwd\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/chgpasswd\n1a5829dcd9ad283b4843fda25f273930  usr/sbin/chpasswd\n299895b361b5542acccb856c88b38ea5  usr/sbin/groupadd\n6d132c676d8618538b24a4444032a88f  usr/sbin/groupdel\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/groupmems\neddf0992b46046b3e9c91d44c7ffd204  usr/sbin/groupmod\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/grpck\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/grpconv\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/grpunconv\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/newusers\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/pwck\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/pwconv\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/pwunconv\nc27888cb50593ea628742efe2295fbfb  usr/sbin/useradd\nb6972b81e9ad712a2453d43cd13074a6  usr/sbin/userdel\n2b82761d275be1201daa493da6266e9b  usr/sbin/usermod\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/vigr\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/vipw\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -2547,7 +2561,7 @@
       ]
     },
     {
-      "id": "1798079794307-5",
+      "id": "1798084090596-5",
       "type": "windows-pc",
       "name": "PC-ACCUEIL",
       "x": 320,
@@ -2611,7 +2625,7 @@
       }
     },
     {
-      "id": "1798079794307-6",
+      "id": "1798084090596-6",
       "type": "linux-server",
       "name": "SRV-TILLEULS",
       "x": 540,
@@ -2712,7 +2726,7 @@
         },
         {
           "path": "/etc/shadow",
-          "content": "root:$6$z9mF.i/hzikMnz5C$JtKsu8IpQNTQ4WiLJObSsPZrZ2Khrx4jjt8qBJSm/l5pXkAQPG90w2oO.oQ4g3imKqcjzivPu8AaElsP.bsaQ0:20811:0:99999:7:::\ndaemon:*:20811:0:99999:7:::\nbin:*:20811:0:99999:7:::\nsys:*:20811:0:99999:7:::\nsync:*:20811:0:99999:7:::\ngames:*:20811:0:99999:7:::\nman:*:20811:0:99999:7:::\nlp:*:20811:0:99999:7:::\nmail:*:20811:0:99999:7:::\nnews:*:20811:0:99999:7:::\nuucp:*:20811:0:99999:7:::\nproxy:*:20811:0:99999:7:::\nwww-data:*:20811:0:99999:7:::\nbackup:*:20811:0:99999:7:::\nlist:*:20811:0:99999:7:::\nirc:*:20811:0:99999:7:::\ngnats:*:20811:0:99999:7:::\nnobody:*:20811:0:99999:7:::\nsystemd-network:*:20811:0:99999:7:::\nsystemd-resolve:*:20811:0:99999:7:::\nmessagebus:*:20811:0:99999:7:::\nsystemd-timesync:*:20811:0:99999:7:::\nsyslog:*:20811:0:99999:7:::\n_apt:*:20811:0:99999:7:::\ntss:*:20811:0:99999:7:::\nuuidd:*:20811:0:99999:7:::\ntcpdump:*:20811:0:99999:7:::\nsshd:*:20811:0:99999:7:::\npollinate:*:20811:0:99999:7:::\nlandscape:*:20811:0:99999:7:::\nfwupd-refresh:*:20811:0:99999:7:::\n_chrony:*:20811:0:99999:7:::\ndnsmasq:*:20811:0:99999:7:::\nfreerad:*:20811:0:99999:7:::\ndhcpd:*:20811:0:99999:7:::\n_lldpd:*:20811:0:99999:7:::\n_rpc:*:20811:0:99999:7:::\nstatd:*:20811:0:99999:7:::\npostfix:*:20811:0:99999:7:::\nDebian-snmp:*:20811:0:99999:7:::\nftp:*:20811:0:99999:7:::\ncamille:$6$HpD8l/TjHdVAM.4N$QW1T2rcpxHwtPyFzJVqCYAJMIYV8DW8ODwfEFzG8DspBg6UvjdnRupttnXOPXXc1zubGBrGohGLsGaoAony7P1:20811:0:99999:7:::\njulien:$6$RrjbqXA4njWcFaEC$IIzaNiyblC/7QBwDY1R0cq81T19qAlGYCB/tm5rIFSvK7zFRtzoBC7pHDc5S4X4vgdQ4rB1xDI8N/hoHds8EQ0:20811:0:99999:7:::\nstagiaire:$6$NrpAfYKN5kARZ0lo$q0kuX31gIdmaDadAirYMZ69YdapTDZGQl4u2caskSBRFiCpU8Pj1oSZTGX/vAiKDPQ159n8IyeX26sxSs0FmQ/:20811:0:99999:7:::\n",
+          "content": "root:$6$WRVtVA7GKg1eOzkW$MyZQJ6gFbtwKEMMbXr7XShk6dHYWAK/3L3hJ810EiK0OfaGX7q75d.S6Ssn7vsB4z/iFgQeG47BVfHC0Wofi0.:20811:0:99999:7:::\ndaemon:*:20811:0:99999:7:::\nbin:*:20811:0:99999:7:::\nsys:*:20811:0:99999:7:::\nsync:*:20811:0:99999:7:::\ngames:*:20811:0:99999:7:::\nman:*:20811:0:99999:7:::\nlp:*:20811:0:99999:7:::\nmail:*:20811:0:99999:7:::\nnews:*:20811:0:99999:7:::\nuucp:*:20811:0:99999:7:::\nproxy:*:20811:0:99999:7:::\nwww-data:*:20811:0:99999:7:::\nbackup:*:20811:0:99999:7:::\nlist:*:20811:0:99999:7:::\nirc:*:20811:0:99999:7:::\ngnats:*:20811:0:99999:7:::\nnobody:*:20811:0:99999:7:::\nsystemd-network:*:20811:0:99999:7:::\nsystemd-resolve:*:20811:0:99999:7:::\nmessagebus:*:20811:0:99999:7:::\nsystemd-timesync:*:20811:0:99999:7:::\nsyslog:*:20811:0:99999:7:::\n_apt:*:20811:0:99999:7:::\ntss:*:20811:0:99999:7:::\nuuidd:*:20811:0:99999:7:::\ntcpdump:*:20811:0:99999:7:::\nsshd:*:20811:0:99999:7:::\npollinate:*:20811:0:99999:7:::\nlandscape:*:20811:0:99999:7:::\nfwupd-refresh:*:20811:0:99999:7:::\n_chrony:*:20811:0:99999:7:::\ndnsmasq:*:20811:0:99999:7:::\nfreerad:*:20811:0:99999:7:::\ndhcpd:*:20811:0:99999:7:::\n_lldpd:*:20811:0:99999:7:::\n_rpc:*:20811:0:99999:7:::\nstatd:*:20811:0:99999:7:::\npostfix:*:20811:0:99999:7:::\nDebian-snmp:*:20811:0:99999:7:::\nftp:*:20811:0:99999:7:::\ncamille:$6$cJdQarZFKTOO4X8L$I.ootuJtGmd3zzF5QS3KLJdR4aEe6eW9YFfYYwffi6Q95prdCgXvSNFVSOSCxbvm21ZdEw4rOTYDCpU0P71P/.:20811:0:99999:7:::\njulien:$6$qgYadWeyRkJZ4JO5$TTYlPSD01/YEepmCKnUpnekXrgGHcXkIDGYJpB.VfEozuOOUt/lIylXetHQPzLnZW7/C4bD7WQTPZO8r53F5v/:20811:0:99999:7:::\nstagiaire:$6$n.W5RnF27RMKZNFl$sccnnhKNVEUUA5G2UQ/9WjrFUUmbadvm.VUBlLH1F6jLeAQ6AdczaAuyiUgniI41NnzWkz5HehQLE9t6aDCsY1:20811:0:99999:7:::\n",
           "uid": 0,
           "gid": 42,
           "mode": 416
@@ -2760,13 +2774,6 @@
           "mode": 420
         },
         {
-          "path": "/etc/shadow-",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20811:0:99999:7:::\ndaemon:*:20811:0:99999:7:::\nbin:*:20811:0:99999:7:::\nsys:*:20811:0:99999:7:::\nsync:*:20811:0:99999:7:::\ngames:*:20811:0:99999:7:::\nman:*:20811:0:99999:7:::\nlp:*:20811:0:99999:7:::\nmail:*:20811:0:99999:7:::\nnews:*:20811:0:99999:7:::\nuucp:*:20811:0:99999:7:::\nproxy:*:20811:0:99999:7:::\nwww-data:*:20811:0:99999:7:::\nbackup:*:20811:0:99999:7:::\nlist:*:20811:0:99999:7:::\nirc:*:20811:0:99999:7:::\ngnats:*:20811:0:99999:7:::\nnobody:*:20811:0:99999:7:::\nsystemd-network:*:20811:0:99999:7:::\nsystemd-resolve:*:20811:0:99999:7:::\nmessagebus:*:20811:0:99999:7:::\nsystemd-timesync:*:20811:0:99999:7:::\nsyslog:*:20811:0:99999:7:::\n_apt:*:20811:0:99999:7:::\ntss:*:20811:0:99999:7:::\nuuidd:*:20811:0:99999:7:::\ntcpdump:*:20811:0:99999:7:::\nsshd:*:20811:0:99999:7:::\npollinate:*:20811:0:99999:7:::\nlandscape:*:20811:0:99999:7:::\nfwupd-refresh:*:20811:0:99999:7:::\n_chrony:*:20811:0:99999:7:::\ndnsmasq:*:20811:0:99999:7:::\nfreerad:*:20811:0:99999:7:::\ndhcpd:*:20811:0:99999:7:::\n_lldpd:*:20811:0:99999:7:::\n_rpc:*:20811:0:99999:7:::\nstatd:*:20811:0:99999:7:::\npostfix:*:20811:0:99999:7:::\nDebian-snmp:*:20811:0:99999:7:::\nftp:*:20811:0:99999:7:::\ncamille:$6$HpD8l/TjHdVAM.4N$QW1T2rcpxHwtPyFzJVqCYAJMIYV8DW8ODwfEFzG8DspBg6UvjdnRupttnXOPXXc1zubGBrGohGLsGaoAony7P1:20811:0:99999:7:::\njulien:$6$RrjbqXA4njWcFaEC$IIzaNiyblC/7QBwDY1R0cq81T19qAlGYCB/tm5rIFSvK7zFRtzoBC7pHDc5S4X4vgdQ4rB1xDI8N/hoHds8EQ0:20811:0:99999:7:::\nstagiaire:$6$NrpAfYKN5kARZ0lo$q0kuX31gIdmaDadAirYMZ69YdapTDZGQl4u2caskSBRFiCpU8Pj1oSZTGX/vAiKDPQ159n8IyeX26sxSs0FmQ/:20811:0:99999:7:::\n",
-          "uid": 0,
-          "gid": 42,
-          "mode": 416
-        },
-        {
           "path": "/etc/group-",
           "content": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:syslog\ntty:x:5:\ndisk:x:6:\nlp:x:7:\nmail:x:8:\nnews:x:9:\nuucp:x:10:\nman:x:12:\nproxy:x:13:\nkmem:x:15:\ndialout:x:20:\nfax:x:21:\nvoice:x:22:\ncdrom:x:24:\nfloppy:x:25:\ntape:x:26:\nsudo:x:27:camille\naudio:x:29:\ndip:x:30:\nwww-data:x:33:\nbackup:x:34:\noperator:x:37:\nlist:x:38:\nirc:x:39:\nsrc:x:40:\ngnats:x:41:\nshadow:x:42:freerad\nutmp:x:43:\nvideo:x:44:\nsasl:x:45:\nplugdev:x:46:\nstaff:x:50:\ngames:x:60:\nusers:x:100:\nnogroup:x:65534:\nsystemd-journal:x:101:\nsystemd-network:x:102:\nsystemd-resolve:x:103:\ncrontab:x:104:\nmessagebus:x:105:\nsystemd-timesync:x:106:\ninput:x:107:\nsgx:x:108:\nkvm:x:109:\nrender:x:110:\nsyslog:x:111:\ntss:x:112:\nuuidd:x:113:\ntcpdump:x:114:\n_ssh:x:115:\nlandscape:x:116:\nfwupd-refresh:x:999:\nadmin:x:117:\nnetdev:x:118:\nlxd:x:119:\n_chrony:x:120:\nfreerad:x:121:\ndhcpd:x:122:\n_lldpd:x:123:\npostfix:x:124:\npostdrop:x:125:\nDebian-snmp:x:126:\nftp:x:127:\nveto:x:1000:camille,julien,stagiaire\ncamille:x:1001:\njulien:x:1002:\nstagiaire:x:1003:\n",
           "uid": 0,
@@ -2779,6 +2786,27 @@
           "uid": 0,
           "gid": 42,
           "mode": 416
+        },
+        {
+          "path": "/etc/shadow-",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20811:0:99999:7:::\ndaemon:*:20811:0:99999:7:::\nbin:*:20811:0:99999:7:::\nsys:*:20811:0:99999:7:::\nsync:*:20811:0:99999:7:::\ngames:*:20811:0:99999:7:::\nman:*:20811:0:99999:7:::\nlp:*:20811:0:99999:7:::\nmail:*:20811:0:99999:7:::\nnews:*:20811:0:99999:7:::\nuucp:*:20811:0:99999:7:::\nproxy:*:20811:0:99999:7:::\nwww-data:*:20811:0:99999:7:::\nbackup:*:20811:0:99999:7:::\nlist:*:20811:0:99999:7:::\nirc:*:20811:0:99999:7:::\ngnats:*:20811:0:99999:7:::\nnobody:*:20811:0:99999:7:::\nsystemd-network:*:20811:0:99999:7:::\nsystemd-resolve:*:20811:0:99999:7:::\nmessagebus:*:20811:0:99999:7:::\nsystemd-timesync:*:20811:0:99999:7:::\nsyslog:*:20811:0:99999:7:::\n_apt:*:20811:0:99999:7:::\ntss:*:20811:0:99999:7:::\nuuidd:*:20811:0:99999:7:::\ntcpdump:*:20811:0:99999:7:::\nsshd:*:20811:0:99999:7:::\npollinate:*:20811:0:99999:7:::\nlandscape:*:20811:0:99999:7:::\nfwupd-refresh:*:20811:0:99999:7:::\n_chrony:*:20811:0:99999:7:::\ndnsmasq:*:20811:0:99999:7:::\nfreerad:*:20811:0:99999:7:::\ndhcpd:*:20811:0:99999:7:::\n_lldpd:*:20811:0:99999:7:::\n_rpc:*:20811:0:99999:7:::\nstatd:*:20811:0:99999:7:::\npostfix:*:20811:0:99999:7:::\nDebian-snmp:*:20811:0:99999:7:::\nftp:*:20811:0:99999:7:::\ncamille:$6$cJdQarZFKTOO4X8L$I.ootuJtGmd3zzF5QS3KLJdR4aEe6eW9YFfYYwffi6Q95prdCgXvSNFVSOSCxbvm21ZdEw4rOTYDCpU0P71P/.:20811:0:99999:7:::\njulien:$6$qgYadWeyRkJZ4JO5$TTYlPSD01/YEepmCKnUpnekXrgGHcXkIDGYJpB.VfEozuOOUt/lIylXetHQPzLnZW7/C4bD7WQTPZO8r53F5v/:20811:0:99999:7:::\nstagiaire:$6$n.W5RnF27RMKZNFl$sccnnhKNVEUUA5G2UQ/9WjrFUUmbadvm.VUBlLH1F6jLeAQ6AdczaAuyiUgniI41NnzWkz5HehQLE9t6aDCsY1:20811:0:99999:7:::\n",
+          "uid": 0,
+          "gid": 42,
+          "mode": 416
+        },
+        {
+          "path": "/etc/subuid-",
+          "content": "camille:100000:65536\njulien:165536:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid-",
+          "content": "camille:100000:65536\njulien:165536:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
         },
         {
           "path": "/etc/machine-id",
@@ -3930,14 +3958,14 @@
         },
         {
           "path": "/var/lib/dpkg/info/login.list",
-          "content": "/.\n/etc\n/etc/login.defs\n/etc/pam.d\n/etc/pam.d/login\n/usr\n/usr/bin\n/usr/bin/lastlog\n/usr/bin/newgrp\n/usr/sbin\n/usr/sbin/nologin\n",
+          "content": "/.\n/etc\n/etc/login.defs\n/etc/pam.d\n/etc/pam.d/login\n/usr\n/usr/bin\n/usr/bin/lastlog\n/usr/bin/newgrp\n/usr/bin/sg\n/usr/sbin\n/usr/sbin/nologin\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/var/lib/dpkg/info/login.md5sums",
-          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/bin/lastlog\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/newgrp\ne94551ffdd59a2bf56e97439ccd4bee6  usr/sbin/nologin\n",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/bin/lastlog\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/newgrp\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/sg\ne94551ffdd59a2bf56e97439ccd4bee6  usr/sbin/nologin\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -4441,14 +4469,14 @@
         },
         {
           "path": "/var/lib/dpkg/info/passwd.list",
-          "content": "/.\n/etc\n/etc/default\n/etc/default/useradd\n/etc/pam.d\n/etc/pam.d/chfn\n/etc/pam.d/chpasswd\n/etc/pam.d/chsh\n/etc/pam.d/newusers\n/etc/pam.d/passwd\n/usr\n/usr/bin\n/usr/bin/chage\n/usr/bin/chfn\n/usr/bin/chsh\n/usr/bin/expiry\n/usr/bin/gpasswd\n/usr/bin/passwd\n/usr/sbin\n/usr/sbin/chpasswd\n/usr/sbin/groupadd\n/usr/sbin/groupdel\n/usr/sbin/groupmod\n/usr/sbin/grpck\n/usr/sbin/pwck\n/usr/sbin/useradd\n/usr/sbin/userdel\n/usr/sbin/usermod\n",
+          "content": "/.\n/etc\n/etc/default\n/etc/default/useradd\n/etc/pam.d\n/etc/pam.d/chfn\n/etc/pam.d/chpasswd\n/etc/pam.d/chsh\n/etc/pam.d/newusers\n/etc/pam.d/passwd\n/usr\n/usr/bin\n/usr/bin/chage\n/usr/bin/chfn\n/usr/bin/chsh\n/usr/bin/expiry\n/usr/bin/gpasswd\n/usr/bin/passwd\n/usr/sbin\n/usr/sbin/chgpasswd\n/usr/sbin/chpasswd\n/usr/sbin/groupadd\n/usr/sbin/groupdel\n/usr/sbin/groupmems\n/usr/sbin/groupmod\n/usr/sbin/grpck\n/usr/sbin/grpconv\n/usr/sbin/grpunconv\n/usr/sbin/newusers\n/usr/sbin/pwck\n/usr/sbin/pwconv\n/usr/sbin/pwunconv\n/usr/sbin/useradd\n/usr/sbin/userdel\n/usr/sbin/usermod\n/usr/sbin/vigr\n/usr/sbin/vipw\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/var/lib/dpkg/info/passwd.md5sums",
-          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/bin/chage\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chfn\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chsh\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/expiry\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/gpasswd\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/passwd\n1a5829dcd9ad283b4843fda25f273930  usr/sbin/chpasswd\n299895b361b5542acccb856c88b38ea5  usr/sbin/groupadd\n6d132c676d8618538b24a4444032a88f  usr/sbin/groupdel\neddf0992b46046b3e9c91d44c7ffd204  usr/sbin/groupmod\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/grpck\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/pwck\nc27888cb50593ea628742efe2295fbfb  usr/sbin/useradd\nb6972b81e9ad712a2453d43cd13074a6  usr/sbin/userdel\n2b82761d275be1201daa493da6266e9b  usr/sbin/usermod\n",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/bin/chage\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chfn\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chsh\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/expiry\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/gpasswd\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/passwd\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/chgpasswd\n1a5829dcd9ad283b4843fda25f273930  usr/sbin/chpasswd\n299895b361b5542acccb856c88b38ea5  usr/sbin/groupadd\n6d132c676d8618538b24a4444032a88f  usr/sbin/groupdel\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/groupmems\neddf0992b46046b3e9c91d44c7ffd204  usr/sbin/groupmod\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/grpck\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/grpconv\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/grpunconv\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/newusers\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/pwck\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/pwconv\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/pwunconv\nc27888cb50593ea628742efe2295fbfb  usr/sbin/useradd\nb6972b81e9ad712a2453d43cd13074a6  usr/sbin/userdel\n2b82761d275be1201daa493da6266e9b  usr/sbin/usermod\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/vigr\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/vipw\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -5156,7 +5184,7 @@
       ]
     },
     {
-      "id": "1798079794307-7",
+      "id": "1798084090596-7",
       "type": "linux-server",
       "name": "SRV-SAUVEGARDE",
       "x": 720,
@@ -5291,13 +5319,6 @@
           "mode": 420
         },
         {
-          "path": "/etc/shadow-",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20811:0:99999:7:::\ndaemon:*:20811:0:99999:7:::\nbin:*:20811:0:99999:7:::\nsys:*:20811:0:99999:7:::\nsync:*:20811:0:99999:7:::\ngames:*:20811:0:99999:7:::\nman:*:20811:0:99999:7:::\nlp:*:20811:0:99999:7:::\nmail:*:20811:0:99999:7:::\nnews:*:20811:0:99999:7:::\nuucp:*:20811:0:99999:7:::\nproxy:*:20811:0:99999:7:::\nwww-data:*:20811:0:99999:7:::\nbackup:*:20811:0:99999:7:::\nlist:*:20811:0:99999:7:::\nirc:*:20811:0:99999:7:::\ngnats:*:20811:0:99999:7:::\nnobody:*:20811:0:99999:7:::\nsystemd-network:*:20811:0:99999:7:::\nsystemd-resolve:*:20811:0:99999:7:::\nmessagebus:*:20811:0:99999:7:::\nsystemd-timesync:*:20811:0:99999:7:::\nsyslog:*:20811:0:99999:7:::\n_apt:*:20811:0:99999:7:::\ntss:*:20811:0:99999:7:::\nuuidd:*:20811:0:99999:7:::\ntcpdump:*:20811:0:99999:7:::\nsshd:*:20811:0:99999:7:::\npollinate:*:20811:0:99999:7:::\nlandscape:*:20811:0:99999:7:::\nfwupd-refresh:*:20811:0:99999:7:::\n_chrony:*:20811:0:99999:7:::\ndnsmasq:*:20811:0:99999:7:::\nfreerad:*:20811:0:99999:7:::\ndhcpd:*:20811:0:99999:7:::\n_lldpd:*:20811:0:99999:7:::\n_rpc:*:20811:0:99999:7:::\nstatd:*:20811:0:99999:7:::\npostfix:*:20811:0:99999:7:::\nDebian-snmp:*:20811:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20811:0:99999:7:::\n",
-          "uid": 0,
-          "gid": 42,
-          "mode": 416
-        },
-        {
           "path": "/etc/group-",
           "content": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:syslog\ntty:x:5:\ndisk:x:6:\nlp:x:7:\nmail:x:8:\nnews:x:9:\nuucp:x:10:\nman:x:12:\nproxy:x:13:\nkmem:x:15:\ndialout:x:20:\nfax:x:21:\nvoice:x:22:\ncdrom:x:24:\nfloppy:x:25:\ntape:x:26:\nsudo:x:27:dave\naudio:x:29:\ndip:x:30:\nwww-data:x:33:\nbackup:x:34:\noperator:x:37:\nlist:x:38:\nirc:x:39:\nsrc:x:40:\ngnats:x:41:\nshadow:x:42:freerad\nutmp:x:43:\nvideo:x:44:\nsasl:x:45:\nplugdev:x:46:\nstaff:x:50:\ngames:x:60:\nusers:x:100:\nnogroup:x:65534:\nsystemd-journal:x:101:\nsystemd-network:x:102:\nsystemd-resolve:x:103:\ncrontab:x:104:\nmessagebus:x:105:\nsystemd-timesync:x:106:\ninput:x:107:\nsgx:x:108:\nkvm:x:109:\nrender:x:110:\nsyslog:x:111:\ntss:x:112:\nuuidd:x:113:\ntcpdump:x:114:\n_ssh:x:115:\nlandscape:x:116:\nfwupd-refresh:x:999:\nadmin:x:117:\nnetdev:x:118:\nlxd:x:119:\n_chrony:x:120:\nfreerad:x:121:\ndhcpd:x:122:\n_lldpd:x:123:\npostfix:x:124:\npostdrop:x:125:\nDebian-snmp:x:126:\ndave:x:1003:\n",
           "uid": 0,
@@ -5310,6 +5331,27 @@
           "uid": 0,
           "gid": 42,
           "mode": 416
+        },
+        {
+          "path": "/etc/shadow-",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20811:0:99999:7:::\ndaemon:*:20811:0:99999:7:::\nbin:*:20811:0:99999:7:::\nsys:*:20811:0:99999:7:::\nsync:*:20811:0:99999:7:::\ngames:*:20811:0:99999:7:::\nman:*:20811:0:99999:7:::\nlp:*:20811:0:99999:7:::\nmail:*:20811:0:99999:7:::\nnews:*:20811:0:99999:7:::\nuucp:*:20811:0:99999:7:::\nproxy:*:20811:0:99999:7:::\nwww-data:*:20811:0:99999:7:::\nbackup:*:20811:0:99999:7:::\nlist:*:20811:0:99999:7:::\nirc:*:20811:0:99999:7:::\ngnats:*:20811:0:99999:7:::\nnobody:*:20811:0:99999:7:::\nsystemd-network:*:20811:0:99999:7:::\nsystemd-resolve:*:20811:0:99999:7:::\nmessagebus:*:20811:0:99999:7:::\nsystemd-timesync:*:20811:0:99999:7:::\nsyslog:*:20811:0:99999:7:::\n_apt:*:20811:0:99999:7:::\ntss:*:20811:0:99999:7:::\nuuidd:*:20811:0:99999:7:::\ntcpdump:*:20811:0:99999:7:::\nsshd:*:20811:0:99999:7:::\npollinate:*:20811:0:99999:7:::\nlandscape:*:20811:0:99999:7:::\nfwupd-refresh:*:20811:0:99999:7:::\n_chrony:*:20811:0:99999:7:::\ndnsmasq:*:20811:0:99999:7:::\nfreerad:*:20811:0:99999:7:::\ndhcpd:*:20811:0:99999:7:::\n_lldpd:*:20811:0:99999:7:::\n_rpc:*:20811:0:99999:7:::\nstatd:*:20811:0:99999:7:::\npostfix:*:20811:0:99999:7:::\nDebian-snmp:*:20811:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20811:0:99999:7:::\n",
+          "uid": 0,
+          "gid": 42,
+          "mode": 416
+        },
+        {
+          "path": "/etc/subuid-",
+          "content": "dave:296608:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid-",
+          "content": "dave:296608:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
         },
         {
           "path": "/etc/machine-id",
@@ -6384,14 +6426,14 @@
         },
         {
           "path": "/var/lib/dpkg/info/login.list",
-          "content": "/.\n/etc\n/etc/login.defs\n/etc/pam.d\n/etc/pam.d/login\n/usr\n/usr/bin\n/usr/bin/lastlog\n/usr/bin/newgrp\n/usr/sbin\n/usr/sbin/nologin\n",
+          "content": "/.\n/etc\n/etc/login.defs\n/etc/pam.d\n/etc/pam.d/login\n/usr\n/usr/bin\n/usr/bin/lastlog\n/usr/bin/newgrp\n/usr/bin/sg\n/usr/sbin\n/usr/sbin/nologin\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/var/lib/dpkg/info/login.md5sums",
-          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/bin/lastlog\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/newgrp\ne94551ffdd59a2bf56e97439ccd4bee6  usr/sbin/nologin\n",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/bin/lastlog\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/newgrp\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/sg\ne94551ffdd59a2bf56e97439ccd4bee6  usr/sbin/nologin\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -6895,14 +6937,14 @@
         },
         {
           "path": "/var/lib/dpkg/info/passwd.list",
-          "content": "/.\n/etc\n/etc/default\n/etc/default/useradd\n/etc/pam.d\n/etc/pam.d/chfn\n/etc/pam.d/chpasswd\n/etc/pam.d/chsh\n/etc/pam.d/newusers\n/etc/pam.d/passwd\n/usr\n/usr/bin\n/usr/bin/chage\n/usr/bin/chfn\n/usr/bin/chsh\n/usr/bin/expiry\n/usr/bin/gpasswd\n/usr/bin/passwd\n/usr/sbin\n/usr/sbin/chpasswd\n/usr/sbin/groupadd\n/usr/sbin/groupdel\n/usr/sbin/groupmod\n/usr/sbin/grpck\n/usr/sbin/pwck\n/usr/sbin/useradd\n/usr/sbin/userdel\n/usr/sbin/usermod\n",
+          "content": "/.\n/etc\n/etc/default\n/etc/default/useradd\n/etc/pam.d\n/etc/pam.d/chfn\n/etc/pam.d/chpasswd\n/etc/pam.d/chsh\n/etc/pam.d/newusers\n/etc/pam.d/passwd\n/usr\n/usr/bin\n/usr/bin/chage\n/usr/bin/chfn\n/usr/bin/chsh\n/usr/bin/expiry\n/usr/bin/gpasswd\n/usr/bin/passwd\n/usr/sbin\n/usr/sbin/chgpasswd\n/usr/sbin/chpasswd\n/usr/sbin/groupadd\n/usr/sbin/groupdel\n/usr/sbin/groupmems\n/usr/sbin/groupmod\n/usr/sbin/grpck\n/usr/sbin/grpconv\n/usr/sbin/grpunconv\n/usr/sbin/newusers\n/usr/sbin/pwck\n/usr/sbin/pwconv\n/usr/sbin/pwunconv\n/usr/sbin/useradd\n/usr/sbin/userdel\n/usr/sbin/usermod\n/usr/sbin/vigr\n/usr/sbin/vipw\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/var/lib/dpkg/info/passwd.md5sums",
-          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/bin/chage\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chfn\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chsh\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/expiry\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/gpasswd\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/passwd\n1a5829dcd9ad283b4843fda25f273930  usr/sbin/chpasswd\n299895b361b5542acccb856c88b38ea5  usr/sbin/groupadd\n6d132c676d8618538b24a4444032a88f  usr/sbin/groupdel\neddf0992b46046b3e9c91d44c7ffd204  usr/sbin/groupmod\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/grpck\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/pwck\nc27888cb50593ea628742efe2295fbfb  usr/sbin/useradd\nb6972b81e9ad712a2453d43cd13074a6  usr/sbin/userdel\n2b82761d275be1201daa493da6266e9b  usr/sbin/usermod\n",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/bin/chage\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chfn\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chsh\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/expiry\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/gpasswd\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/passwd\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/chgpasswd\n1a5829dcd9ad283b4843fda25f273930  usr/sbin/chpasswd\n299895b361b5542acccb856c88b38ea5  usr/sbin/groupadd\n6d132c676d8618538b24a4444032a88f  usr/sbin/groupdel\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/groupmems\neddf0992b46046b3e9c91d44c7ffd204  usr/sbin/groupmod\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/grpck\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/grpconv\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/grpunconv\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/newusers\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/pwck\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/pwconv\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/pwunconv\nc27888cb50593ea628742efe2295fbfb  usr/sbin/useradd\nb6972b81e9ad712a2453d43cd13074a6  usr/sbin/userdel\n2b82761d275be1201daa493da6266e9b  usr/sbin/usermod\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/vigr\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/vipw\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -7508,7 +7550,7 @@
       ]
     },
     {
-      "id": "1798079794307-8",
+      "id": "1798084090596-8",
       "type": "linux-pc",
       "name": "PC-PIRATE",
       "x": 820,
@@ -7636,13 +7678,6 @@
           "mode": 420
         },
         {
-          "path": "/etc/shadow-",
-          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20811:0:99999:7:::\ndaemon:*:20811:0:99999:7:::\nbin:*:20811:0:99999:7:::\nsys:*:20811:0:99999:7:::\nsync:*:20811:0:99999:7:::\ngames:*:20811:0:99999:7:::\nman:*:20811:0:99999:7:::\nlp:*:20811:0:99999:7:::\nmail:*:20811:0:99999:7:::\nnews:*:20811:0:99999:7:::\nuucp:*:20811:0:99999:7:::\nproxy:*:20811:0:99999:7:::\nwww-data:*:20811:0:99999:7:::\nbackup:*:20811:0:99999:7:::\nlist:*:20811:0:99999:7:::\nirc:*:20811:0:99999:7:::\ngnats:*:20811:0:99999:7:::\nnobody:*:20811:0:99999:7:::\nsystemd-network:*:20811:0:99999:7:::\nsystemd-resolve:*:20811:0:99999:7:::\nmessagebus:*:20811:0:99999:7:::\nsystemd-timesync:*:20811:0:99999:7:::\nsyslog:*:20811:0:99999:7:::\n_apt:*:20811:0:99999:7:::\ntss:*:20811:0:99999:7:::\nuuidd:*:20811:0:99999:7:::\ntcpdump:*:20811:0:99999:7:::\nsshd:*:20811:0:99999:7:::\npollinate:*:20811:0:99999:7:::\nlandscape:*:20811:0:99999:7:::\nfwupd-refresh:*:20811:0:99999:7:::\n_chrony:*:20811:0:99999:7:::\ndnsmasq:*:20811:0:99999:7:::\nfreerad:*:20811:0:99999:7:::\ndhcpd:*:20811:0:99999:7:::\n_lldpd:*:20811:0:99999:7:::\n_rpc:*:20811:0:99999:7:::\nstatd:*:20811:0:99999:7:::\npostfix:*:20811:0:99999:7:::\nDebian-snmp:*:20811:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20811:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20811:0:99999:7:::\n",
-          "uid": 0,
-          "gid": 42,
-          "mode": 416
-        },
-        {
           "path": "/etc/group-",
           "content": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:syslog,user\ntty:x:5:\ndisk:x:6:\nlp:x:7:\nmail:x:8:\nnews:x:9:\nuucp:x:10:\nman:x:12:\nproxy:x:13:\nkmem:x:15:\ndialout:x:20:\nfax:x:21:\nvoice:x:22:\ncdrom:x:24:\nfloppy:x:25:\ntape:x:26:\nsudo:x:27:user,dave\naudio:x:29:\ndip:x:30:\nwww-data:x:33:\nbackup:x:34:\noperator:x:37:\nlist:x:38:\nirc:x:39:\nsrc:x:40:\ngnats:x:41:\nshadow:x:42:freerad\nutmp:x:43:\nvideo:x:44:\nsasl:x:45:\nplugdev:x:46:\nstaff:x:50:\ngames:x:60:\nusers:x:100:\nnogroup:x:65534:\nsystemd-journal:x:101:\nsystemd-network:x:102:\nsystemd-resolve:x:103:\ncrontab:x:104:\nmessagebus:x:105:\nsystemd-timesync:x:106:\ninput:x:107:\nsgx:x:108:\nkvm:x:109:\nrender:x:110:\nsyslog:x:111:\ntss:x:112:\nuuidd:x:113:\ntcpdump:x:114:\n_ssh:x:115:\nlandscape:x:116:\nfwupd-refresh:x:999:\nadmin:x:117:\nnetdev:x:118:\nlxd:x:119:\n_chrony:x:120:\nfreerad:x:121:\ndhcpd:x:122:\n_lldpd:x:123:\npostfix:x:124:\npostdrop:x:125:\nDebian-snmp:x:126:\nuser:x:1000:\ndave:x:1004:\n",
           "uid": 0,
@@ -7655,6 +7690,27 @@
           "uid": 0,
           "gid": 42,
           "mode": 416
+        },
+        {
+          "path": "/etc/shadow-",
+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20811:0:99999:7:::\ndaemon:*:20811:0:99999:7:::\nbin:*:20811:0:99999:7:::\nsys:*:20811:0:99999:7:::\nsync:*:20811:0:99999:7:::\ngames:*:20811:0:99999:7:::\nman:*:20811:0:99999:7:::\nlp:*:20811:0:99999:7:::\nmail:*:20811:0:99999:7:::\nnews:*:20811:0:99999:7:::\nuucp:*:20811:0:99999:7:::\nproxy:*:20811:0:99999:7:::\nwww-data:*:20811:0:99999:7:::\nbackup:*:20811:0:99999:7:::\nlist:*:20811:0:99999:7:::\nirc:*:20811:0:99999:7:::\ngnats:*:20811:0:99999:7:::\nnobody:*:20811:0:99999:7:::\nsystemd-network:*:20811:0:99999:7:::\nsystemd-resolve:*:20811:0:99999:7:::\nmessagebus:*:20811:0:99999:7:::\nsystemd-timesync:*:20811:0:99999:7:::\nsyslog:*:20811:0:99999:7:::\n_apt:*:20811:0:99999:7:::\ntss:*:20811:0:99999:7:::\nuuidd:*:20811:0:99999:7:::\ntcpdump:*:20811:0:99999:7:::\nsshd:*:20811:0:99999:7:::\npollinate:*:20811:0:99999:7:::\nlandscape:*:20811:0:99999:7:::\nfwupd-refresh:*:20811:0:99999:7:::\n_chrony:*:20811:0:99999:7:::\ndnsmasq:*:20811:0:99999:7:::\nfreerad:*:20811:0:99999:7:::\ndhcpd:*:20811:0:99999:7:::\n_lldpd:*:20811:0:99999:7:::\n_rpc:*:20811:0:99999:7:::\nstatd:*:20811:0:99999:7:::\npostfix:*:20811:0:99999:7:::\nDebian-snmp:*:20811:0:99999:7:::\nuser:$6$Ub2204user000000$7YM9DX39ecaA7fp60PGyNwBpF74dbUi32OZuYFxR.JsJKrrMJKAKxfIIEkv0pc2MgtcoqNEyj6J2yQDxE1GKd.:20811:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20811:0:99999:7:::\n",
+          "uid": 0,
+          "gid": 42,
+          "mode": 416
+        },
+        {
+          "path": "/etc/subuid-",
+          "content": "user:100000:65536\ndave:362144:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/subgid-",
+          "content": "user:100000:65536\ndave:362144:65536\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
         },
         {
           "path": "/etc/machine-id",
@@ -8666,14 +8722,14 @@
         },
         {
           "path": "/var/lib/dpkg/info/login.list",
-          "content": "/.\n/etc\n/etc/login.defs\n/etc/pam.d\n/etc/pam.d/login\n/usr\n/usr/bin\n/usr/bin/lastlog\n/usr/bin/newgrp\n/usr/sbin\n/usr/sbin/nologin\n",
+          "content": "/.\n/etc\n/etc/login.defs\n/etc/pam.d\n/etc/pam.d/login\n/usr\n/usr/bin\n/usr/bin/lastlog\n/usr/bin/newgrp\n/usr/bin/sg\n/usr/sbin\n/usr/sbin/nologin\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/var/lib/dpkg/info/login.md5sums",
-          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/bin/lastlog\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/newgrp\ne94551ffdd59a2bf56e97439ccd4bee6  usr/sbin/nologin\n",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/bin/lastlog\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/newgrp\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/sg\ne94551ffdd59a2bf56e97439ccd4bee6  usr/sbin/nologin\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -9156,14 +9212,14 @@
         },
         {
           "path": "/var/lib/dpkg/info/passwd.list",
-          "content": "/.\n/etc\n/etc/default\n/etc/default/useradd\n/etc/pam.d\n/etc/pam.d/chfn\n/etc/pam.d/chpasswd\n/etc/pam.d/chsh\n/etc/pam.d/newusers\n/etc/pam.d/passwd\n/usr\n/usr/bin\n/usr/bin/chage\n/usr/bin/chfn\n/usr/bin/chsh\n/usr/bin/expiry\n/usr/bin/gpasswd\n/usr/bin/passwd\n/usr/sbin\n/usr/sbin/chpasswd\n/usr/sbin/groupadd\n/usr/sbin/groupdel\n/usr/sbin/groupmod\n/usr/sbin/grpck\n/usr/sbin/pwck\n/usr/sbin/useradd\n/usr/sbin/userdel\n/usr/sbin/usermod\n",
+          "content": "/.\n/etc\n/etc/default\n/etc/default/useradd\n/etc/pam.d\n/etc/pam.d/chfn\n/etc/pam.d/chpasswd\n/etc/pam.d/chsh\n/etc/pam.d/newusers\n/etc/pam.d/passwd\n/usr\n/usr/bin\n/usr/bin/chage\n/usr/bin/chfn\n/usr/bin/chsh\n/usr/bin/expiry\n/usr/bin/gpasswd\n/usr/bin/passwd\n/usr/sbin\n/usr/sbin/chgpasswd\n/usr/sbin/chpasswd\n/usr/sbin/groupadd\n/usr/sbin/groupdel\n/usr/sbin/groupmems\n/usr/sbin/groupmod\n/usr/sbin/grpck\n/usr/sbin/grpconv\n/usr/sbin/grpunconv\n/usr/sbin/newusers\n/usr/sbin/pwck\n/usr/sbin/pwconv\n/usr/sbin/pwunconv\n/usr/sbin/useradd\n/usr/sbin/userdel\n/usr/sbin/usermod\n/usr/sbin/vigr\n/usr/sbin/vipw\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
         },
         {
           "path": "/var/lib/dpkg/info/passwd.md5sums",
-          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/bin/chage\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chfn\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chsh\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/expiry\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/gpasswd\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/passwd\n1a5829dcd9ad283b4843fda25f273930  usr/sbin/chpasswd\n299895b361b5542acccb856c88b38ea5  usr/sbin/groupadd\n6d132c676d8618538b24a4444032a88f  usr/sbin/groupdel\neddf0992b46046b3e9c91d44c7ffd204  usr/sbin/groupmod\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/grpck\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/pwck\nc27888cb50593ea628742efe2295fbfb  usr/sbin/useradd\nb6972b81e9ad712a2453d43cd13074a6  usr/sbin/userdel\n2b82761d275be1201daa493da6266e9b  usr/sbin/usermod\n",
+          "content": "3e2b31c72181b87149ff995e7202c0e3  usr/bin/chage\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chfn\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/chsh\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/expiry\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/gpasswd\n3e2b31c72181b87149ff995e7202c0e3  usr/bin/passwd\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/chgpasswd\n1a5829dcd9ad283b4843fda25f273930  usr/sbin/chpasswd\n299895b361b5542acccb856c88b38ea5  usr/sbin/groupadd\n6d132c676d8618538b24a4444032a88f  usr/sbin/groupdel\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/groupmems\neddf0992b46046b3e9c91d44c7ffd204  usr/sbin/groupmod\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/grpck\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/grpconv\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/grpunconv\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/newusers\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/pwck\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/pwconv\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/pwunconv\nc27888cb50593ea628742efe2295fbfb  usr/sbin/useradd\nb6972b81e9ad712a2453d43cd13074a6  usr/sbin/userdel\n2b82761d275be1201daa493da6266e9b  usr/sbin/usermod\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/vigr\n3e2b31c72181b87149ff995e7202c0e3  usr/sbin/vipw\n",
           "uid": 0,
           "gid": 0,
           "mode": 420
@@ -9736,51 +9792,51 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1798079794307-1",
+      "sourceDeviceId": "1798084090596-1",
       "sourceInterfaceId": "GigabitEthernet0/0",
-      "targetDeviceId": "1798079794307-2",
+      "targetDeviceId": "1798084090596-2",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798079794307-1",
+      "sourceDeviceId": "1798084090596-1",
       "sourceInterfaceId": "GigabitEthernet0/1",
-      "targetDeviceId": "1798079794307-3",
+      "targetDeviceId": "1798084090596-3",
       "targetInterfaceId": "FastEthernet0/1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798079794307-1",
+      "sourceDeviceId": "1798084090596-1",
       "sourceInterfaceId": "GigabitEthernet0/2",
-      "targetDeviceId": "1798079794307-8",
+      "targetDeviceId": "1798084090596-8",
       "targetInterfaceId": "eth0",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798079794307-4",
+      "sourceDeviceId": "1798084090596-4",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798079794307-2",
+      "targetDeviceId": "1798084090596-2",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798079794307-5",
+      "sourceDeviceId": "1798084090596-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798079794307-2",
+      "targetDeviceId": "1798084090596-2",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798079794307-6",
+      "sourceDeviceId": "1798084090596-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798079794307-3",
+      "targetDeviceId": "1798084090596-3",
       "targetInterfaceId": "FastEthernet0/2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798079794307-7",
+      "sourceDeviceId": "1798084090596-7",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798079794307-3",
+      "targetDeviceId": "1798084090596-3",
       "targetInterfaceId": "FastEthernet0/3",
       "type": "ethernet"
     }
