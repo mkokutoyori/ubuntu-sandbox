@@ -24,7 +24,7 @@ import type { SavedInstanceRecords } from '@/database/oracle/persistence/SavedIn
 import { forgetRmanRepository, restoreRmanRepository, savedRmanRepository, type SavedRmanRepository } from '@/terminal/subshells/rman/persistence/savedRepository';
 import { captureOracleDelta, restoreOracleDelta, type OracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
 import { PasswordFile, passwordEntry, passwordVerifier } from '@/database/oracle/passwordfile/PasswordFile';
-import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, ORACLE_OS_USER, parameterFilePath, passwordFilePath } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, ORACLE_OS_USER, ORACLE_STACK_UNIT, parameterFilePath, passwordFilePath } from '@/database/oracle/OracleConfig';
 import { databaseCreationParameterFile } from '@/database/oracle/ServerParameterFile';
 import { defaultOracleConfig } from '@/database/engine/types/DatabaseConfig';
 import { controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf } from '@/database/oracle/storage/ControlFileImage';
@@ -163,6 +163,7 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     const clock = hostClockOf(dev);
     if (clock !== null) db.instance.setHostClock(clock);
     if (dev) db.instance.setHostIdentity(() => hostIdentityOf(deviceId));
+    db.instance.setHostResolver((name) => (dev as unknown as { resolveHostnameSync?: (host: string) => IPAddress | null } | undefined)?.resolveHostnameSync?.(name) ?? null);
     const processHost = dev as unknown as { spawnSystemProcess?(user: string, command: string): number; nameSystemProcess?(pid: number, comm: string): void; reapSystemProcess?(pid: number): void } | undefined;
     if (typeof processHost?.spawnSystemProcess === 'function' && typeof processHost.reapSystemProcess === 'function') {
       db.instance.setOsProcessPort({
@@ -337,7 +338,8 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // A freshly provisioned server boots with the listener running
     // (dbstart/systemd would have started it); `lsnrctl stop` still
     // takes it down realistically (ORA-12541 on @connects).
-    db.instance.startListener();
+    const bootedHost = dev as unknown as { systemdUnitIsStopped?: (unit: string) => boolean } | undefined;
+    if (bootedHost?.systemdUnitIsStopped?.(ORACLE_STACK_UNIT) !== true) db.instance.startListener();
     // A RAC joiner shares the founding node's storage/catalog — installing
     // the demo schemas again would try to re-CREATE the same USERS/tables
     // against data that already has them.

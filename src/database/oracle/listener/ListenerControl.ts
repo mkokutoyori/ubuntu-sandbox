@@ -19,9 +19,10 @@ import type { InstanceState } from '../OracleInstance';
 import { readKeyword } from '@/network/oracle-net/wire/ConnectDescriptor';
 import { renderDateFormat } from '../functions/dateFormatModel';
 import {
-  DEFAULT_LISTENER, LISTENER_PARAMETER_FILE, listenerAddresses, listenerEndpoint, staticServicesOf, withSavedParameters,
+  DEFAULT_LISTENER, LISTENER_PARAMETER_FILE, listenerAddresses, listenerEndpoint, listenerFileParameter, staticServicesOf, withSavedParameters,
   type ListenerEndpoint, type ListenerParameterFile,
 } from './ListenerConfiguration';
+import { ValidNodeChecking, type NodeCheckingReading, type NodeResolver } from './ValidNodeChecking';
 import { ListenerSettings, traceLevelNumber, type ListenerSetting } from './ListenerSettings';
 
 export type ListenerConnectOutcome = { ok: true } | { ok: false; error: string };
@@ -78,6 +79,12 @@ const DEFAULT_PROCESS_ID = 2001;
 const THREAD_BASE = 140_000_000_000_000;
 const THREAD_STEP = 4_096;
 const CONNECTION_REFUSED = 'Linux Error: 111: Connection refused';
+const UNAUTHENTICATED = 1189;
+
+function unresolvedHostNotice(host: string | null): string[] {
+  return host === null ? [] : [`Error while resolving host ${host}`];
+}
+const CONNECTION_RESET = 'Linux Error: 104: Connection reset by peer';
 
 const CONNECT_DATA_COMMANDS: ReadonlySet<string> = new Set(['status', 'services', 'servacls', 'reload', 'stop']);
 
@@ -121,6 +128,8 @@ export class ListenerControl {
   private _processId: number | null = null;
   private _traceOpen = false;
   private _registeredBeforeFreeze: string[] | null = null;
+  private _nodeChecking = ValidNodeChecking.DISABLED;
+  private _losesStaticServices = false;
   private readonly _journal: { at: number; messages: () => readonly string[] }[] = [];
 
   constructor(private readonly env: {
@@ -131,6 +140,8 @@ export class ListenerControl {
     writeFile?: (path: string, content: string) => boolean;
     hostClock?: () => OracleHostClock;
     hostName?: () => string;
+    readFile?: (path: string) => string | null;
+    resolveHost?: NodeResolver;
   }) {
     this._alias = env.name ?? DEFAULT_LISTENER;
   }
@@ -163,7 +174,7 @@ export class ListenerControl {
   }
 
   private dynamicServices(): string[] {
-    if (this.serviceStatus() === null) return [];
+    if (this.serviceStatus() === null || !this.admitsRegistration()) return [];
     const offered = this.env.registeredServices?.() ?? [this.env.sid()];
     const frozen = this._registeredBeforeFreeze;
     return frozen === null ? offered : offered.filter(service => frozen.includes(service));
@@ -199,7 +210,7 @@ export class ListenerControl {
   }
 
   private staticServices(): string[] {
-    return staticServicesOf(this._parameterFile, this._alias);
+    return this._losesStaticServices ? [] : staticServicesOf(this._parameterFile, this._alias);
   }
 
   private staticallyRegistered(service: string): boolean {
@@ -299,9 +310,56 @@ export class ListenerControl {
     return { backup };
   }
 
-  reload(file: ListenerParameterFile): void {
+  reload(file: ListenerParameterFile): NodeCheckingReading {
     this._parameterFile = file;
     this.settings.reload(file, this._alias);
+    const reading = this.readNodeChecking(file);
+    this.adoptNodeChecking(reading);
+    return reading;
+  }
+
+  private readNodeChecking(file: ListenerParameterFile): NodeCheckingReading {
+    const directory = file.path.slice(0, file.path.lastIndexOf('/'));
+    return ValidNodeChecking.read(this.env.readFile?.(`${directory}/sqlnet.ora`) ?? null, (name) => this.env.resolveHost?.(name) ?? null);
+  }
+
+  private adoptNodeChecking(reading: NodeCheckingReading): void {
+    this._losesStaticServices = !('checking' in reading);
+    if ('checking' in reading) this._nodeChecking = reading.checking;
+  }
+
+  private instanceAddress(): string | null {
+    return this.env.resolveHost?.(this.env.hostName?.() ?? 'localhost')?.toString() ?? null;
+  }
+
+  private admitsRegistration(): boolean {
+    const address = this.instanceAddress();
+    return address === null || this.admits(address);
+  }
+
+  requestRegistration(): void {
+    const address = this.instanceAddress();
+    if (this._running && address !== null && !this.admits(address)) this.recordRejectedNode(address);
+  }
+
+  admits(address: string): boolean {
+    return this._nodeChecking.admits(address);
+  }
+
+  recordRejectedNode(address: string): void {
+    if (!this.logStatus) return;
+    const at = this.now().getTime();
+    this._journal.push({
+      at, messages: () => [
+        `Incoming connection from ${address} rejected `, `${this.stamp(at)} * 12546`,
+        TNS_ERRORS.TNS_12546, ` ${TNS_ERRORS.TNS_12560}`, `  ${TNS_ERRORS.TNS_00516}`, '',
+      ],
+    });
+    this._logSink?.();
+  }
+
+  get restrictsAdministration(): boolean {
+    return /^on$/i.test(listenerFileParameter(this._parameterFile, 'ADMIN_RESTRICTIONS', this._alias) ?? '');
   }
 
   recordCommand(
@@ -310,7 +368,7 @@ export class ListenerControl {
     if (!this.logStatus) return;
     const entry: ListenerCommandLogEntry = {
       timestamp: this.now().toISOString(), command, returnCode,
-      clientHost: CONNECT_DATA_COMMANDS.has(command) ? clientHost : null,
+      clientHost: CONNECT_DATA_COMMANDS.has(command) || returnCode === UNAUTHENTICATED ? clientHost : null,
       listenerName, error, preceding,
     };
     this._commandLog.push(entry);
@@ -368,9 +426,16 @@ export class ListenerControl {
 
   start(alias: string = this._alias, file: ListenerParameterFile = this._parameterFile): boolean {
     if (this._running) return false;
-    this._running = true;
     this._alias = alias;
     this.configure(file);
+    const nodes = this.readNodeChecking(file);
+    this.adoptNodeChecking(nodes);
+    if ('unresolved' in nodes) {
+      this._journal.push({ at: this.now().getTime(), messages: () => this.failedStartNotice(nodes.unresolved) });
+      this._logSink?.();
+      return false;
+    }
+    this._running = true;
     this._startedAt = this.now();
     this._processId = null;
     this._traceOpen = false;
@@ -389,6 +454,22 @@ export class ListenerControl {
     ];
   }
 
+  failedStartTranscript(): string[] {
+    return [
+      ...listenerLaunchLines(this._parameterFile.path, this.diagnosticHome()), ...this.endpointFailure(), '', '',
+      'Listener failed to start. See the error message(s) above...', '',
+    ];
+  }
+
+  private endpointFailure(): string[] {
+    const address = (listenerAddresses(this._parameterFile, this._alias) ?? this.endpoints())[0];
+    return [`Error listening on: ${address}`, TNS_ERRORS.TNS_12560, ` ${TNS_ERRORS.TNS_00584}`];
+  }
+
+  private failedStartNotice(unresolved: string | null): string[] {
+    return [...this.launchNotice(), ...unresolvedHostNotice(unresolved), ...this.endpointFailure(), ''];
+  }
+
   announceStart(): void {
     this.openTrace();
     this._logSink?.();
@@ -405,21 +486,30 @@ export class ListenerControl {
     return [...this.endpoints().map(endpoint => `No longer listening on: ${endpoint}`), 'Listener completed notification to CRS on stop'];
   }
 
-  reloadNotice(): string[] {
-    return [`System parameter file is ${this._parameterFile.path}`, ...this.traceNotice(), `Log messages written to ${this.diagnosticHome()}/alert/log.xml`];
+  reloadNotice(unresolved: string | null = null): string[] {
+    return [
+      `System parameter file is ${this._parameterFile.path}`, ...this.traceNotice(),
+      `Log messages written to ${this.diagnosticHome()}/alert/log.xml`, ...unresolvedHostNotice(unresolved),
+    ];
   }
 
   private traceNotice(): string[] {
     return [`Trace information written to ${this.traceFile()}`, `Trace level is currently ${traceLevelNumber(this.settings.read('trc_level'))}`];
   }
 
-  private startupNotice(): string[] {
+  private launchNotice(): string[] {
     return [
       '', `${LISTENER_BANNERS.PROCESS} `, LISTENER_BANNERS.RELEASE_UPDATE, '',
       `System parameter file is ${this._parameterFile.path}`,
       `Log messages written to ${this.diagnosticHome()}/alert/log.xml`,
       ...this.traceNotice(), '',
       `Started with pid=${this.processId}`,
+    ];
+  }
+
+  private startupNotice(): string[] {
+    return [
+      ...this.launchNotice(),
       ...this.endpoints().map(endpoint => `Listening on: ${endpoint}`),
       'Listener completed notification to CRS on start', '',
       'TIMESTAMP * CONNECT DATA [* PROTOCOL INFO] * EVENT [* SID] * RETURN CODE',
@@ -535,6 +625,10 @@ export class ListenerControl {
       `  ${TNS_ERRORS.TNS_00511}`,
       `   ${CONNECTION_REFUSED}`,
     ];
+  }
+
+  lostContactBody(): string[] {
+    return [TNS_ERRORS.TNS_12547, ` ${TNS_ERRORS.TNS_12560}`, `  ${TNS_ERRORS.TNS_00517}`, `   ${CONNECTION_RESET}`];
   }
 
   private instancesOf(service: string): { status: string; counters: HandlerCounters; registered: boolean }[] {

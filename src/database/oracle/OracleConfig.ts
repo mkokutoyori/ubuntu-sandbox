@@ -131,6 +131,7 @@ export const BACKGROUND_PROCESS_DESCRIPTIONS: Readonly<Record<string, string>> =
 };
 
 export const ORACLE_OS_USER = 'oracle';
+export const ORACLE_STACK_UNIT = 'oracle-ohasd';
 export const ORACLE_OS_UID = 54321;
 export const ORACLE_OS_GID = 54321;
 
@@ -613,6 +614,8 @@ export const ORACLE_ERRORS = {
   ORA_46263: 'ORA-46263: The audit trail is already initialized for cleanup',
   ORA_46265: 'ORA-46265: Subset of audit trail is already initialized',
   ORA_46350: 'ORA-46350: Audit policy %s already applied with the BY clause.',
+  ORA_28106: 'ORA-28106: input value for argument #%s is not valid',
+  ORA_28140: 'ORA-28140: Invalid column specified',
   ORA_46351: 'ORA-46351: Audit policy %s already applied with the EXCEPT clause.',
   ORA_46352: 'ORA-46352: NOAUDIT command with the EXCEPT clause is not allowed.',
   ORA_46353: 'ORA-46353: missing or invalid audit policy name.',
@@ -1387,6 +1390,13 @@ export const DATA_PUMP_CLIENT_ERRORS = {
 } as const;
 
 export const TNS_ERRORS = {
+  TNS_00516: 'TNS-00516: Permission denied',
+  TNS_00517: 'TNS-00517: Lost contact',
+  TNS_00584: 'TNS-00584: Valid node checking configuration error',
+  TNS_01176: 'TNS-01176: Error in loading the new parameter value',
+  TNS_12508: 'TNS-12508: TNS:listener could not resolve the COMMAND given',
+  TNS_12546: 'TNS-12546: TNS:permission denied',
+  TNS_12547: 'TNS-12547: TNS:lost contact',
   /** No listener (secondary) */
   TNS_00511: 'TNS-00511: No listener',
   /** Listener already started */

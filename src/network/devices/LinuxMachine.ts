@@ -244,7 +244,6 @@ const TNS_PORT = 1521;
 const STUB_DEVICE = 'lo';
 const TCP_BASE_HEADER_BYTES = 5 * 4;
 const BARE_SYN_IP_BYTES = ipv4HeaderBytesFor(undefined) + TCP_BASE_HEADER_BYTES;
-const TNS_BOOT_BANNER = '(CONNECT_DATA=(SERVICE_NAME=ORCL))\r\n';
 import { DnsRcode } from '../dns/wire/DnsHeaderFlags';
 import type { DnsMessage } from '../dns/wire/DnsMessage';
 import { normalizeDnsName } from '../dns/wire/DnsName';
@@ -4441,7 +4440,7 @@ export abstract class LinuxMachine extends EndHost
 
   private bindTnsListener(): void {
     const stack = this.getTcpStack();
-    const identity = { pid: 2001, processName: 'tnslsnr', banner: TNS_BOOT_BANNER };
+    const identity = { pid: 2001, processName: 'tnslsnr' };
     for (const addr of ['0.0.0.0', '::']) {
       try {
         stack.listen(TNS_PORT, { onAccept: (socket) => this.acceptTnsConnection(socket), identity }, addr);
@@ -6816,6 +6815,10 @@ export abstract class LinuxMachine extends EndHost
    * survives daemon-reload. Used by domain adapters (Oracle, ASM, …)
    * that want to expose themselves to the standard Linux service tooling.
    */
+  systemdUnitIsStopped(name: string): boolean {
+    return this.executor.serviceMgr.status(name) !== null && !this.executor.serviceMgr.isActive(name);
+  }
+
   systemdUnitMainPid(name: string): number | undefined {
     return this.executor.serviceMgr.status(name)?.mainPid;
   }

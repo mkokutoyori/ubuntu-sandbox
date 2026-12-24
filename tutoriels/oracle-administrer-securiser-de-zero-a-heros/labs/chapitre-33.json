@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "Oracle de zero a heros - Hotel des Trois Sapins",
-  "exportedAt": "2026-12-24T14:58:06.645Z",
+  "exportedAt": "2026-12-24T17:19:03.670Z",
   "devices": [
     {
       "id": "1798445110000-1",
@@ -2916,6 +2916,12 @@
                     }
                   }
                 ]
+              ]
+            },
+            "columnsUsed": {
+              "$set": [
+                "HOTEL.EMPLOYES.NOM",
+                "HOTEL.EMPLOYES.COMPTE"
               ]
             }
           }

@@ -10,6 +10,8 @@
  * as soon as the outer query selects it, even for a session the policy expression spares, while a plain column passes masked; a set
  * operation refuses a policed column facing another one. The four cases of 'a policed column behind a view' were added with that
  * rule: three fall before it, the plain column passes either way.
+ * Two policed columns were always allowed to meet in a set operation; 19.3 wants the same function, parameters and expression, and puts
+ * the caret on the second table when it is another one. The case 'combines two policed columns only when...' falls before that rule.
  * Named expressions (CREATE_POLICY_EXPRESSION, APPLY_POLICY_EXPR_TO_COL…) were absent: the last describe falls whole before them.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -184,6 +186,26 @@ describe('a policed column behind a view', () => {
     expect(cells('SELECT nom FROM zr.cl WHERE id = 1 UNION ALL SELECT SUBSTR(carte, 1, 4) FROM zr.cl WHERE id = 1;')).toEqual(['Anne Dupin', '****']);
     expect(sql('SELECT carte FROM zr.cl UNION SELECT nom FROM zr.cl;')).toMatch(/^ {21}\*\r?\nERROR at line 1:\r?\nORA-28094/m);
     expect(sql('SELECT nom FROM zr.cl UNION SELECT carte FROM zr.cl;')).toMatch(/^ {19}\*\r?\nERROR at line 1:\r?\nORA-28094/m);
+  });
+
+  it('combines two policed columns only when function, parameters and expression are the same', () => {
+    policy('1=1');
+    const MASK = "function_type=>DBMS_REDACT.PARTIAL, function_parameters=>'VVVVFVVVVFVVVVFVVVV,VVVV-VVVV-VVVV-VVVV,*,1,12'";
+    asSysdba();
+    sql('CREATE TABLE zr.deux (carte VARCHAR2(19), libre VARCHAR2(19));');
+    sql("INSERT INTO zr.deux VALUES ('4970-1012-3456-7890', 'x');");
+    sql('GRANT SELECT ON zr.deux TO zl;');
+    const twin = (expression: string): string => sql(`EXEC DBMS_REDACT.ADD_POLICY(object_schema=>'ZR', object_name=>'DEUX', policy_name=>'P2', column_name=>'CARTE', ${MASK}, expression=>'${expression}')`);
+    const union = 'SELECT carte FROM zr.cl WHERE id = 1 UNION SELECT carte FROM zr.deux;';
+    twin('1=1');
+    asReader();
+    expect(cells(union)).toEqual(['****-****-****-7890']);
+    asSysdba();
+    sql("EXEC DBMS_REDACT.DROP_POLICY('ZR', 'DEUX', 'P2')");
+    twin('1=0');
+    asReader();
+    expect(sql(union)).toMatch(/^ {64}\*\r?\nERROR at line 1:\r?\nORA-28094/m);
+    expect(sql('SELECT carte FROM zr.cl UNION SELECT libre FROM zr.deux;')).toMatch(/^ {51}\*\r?\nERROR at line 1:\r?\nORA-28094/m);
   });
 });
 

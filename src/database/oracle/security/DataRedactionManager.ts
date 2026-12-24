@@ -30,6 +30,11 @@ export interface RedactionColumn {
   expressionName: string | null;
 }
 
+export function redactionSignature(column: RedactionColumn, expression: string): string {
+  const { objectOwner: _owner, objectName: _object, columnName: _column, columnDescription: _description, expressionName: _name, ...masking } = column;
+  return JSON.stringify({ ...masking, expression });
+}
+
 export interface NamedRedactionExpression {
   readonly name: string;
   expression: string;

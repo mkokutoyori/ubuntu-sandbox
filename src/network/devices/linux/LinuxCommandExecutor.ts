@@ -13026,8 +13026,9 @@ export class LinuxCommandExecutor {
       gzip: (argv, input) => cmdGzip({ ...archives, stdin: input }, argv, 'gzip'),
       grep: (argv, input) => {
         const found = cmdGrep(shell, argv, input);
-        const text = found.output === '' ? '' : `${found.output}\n`;
-        return found.exitCode === 2 ? { output: '', stderr: text, exitCode: 2 } : { output: text, exitCode: found.exitCode };
+        const line = (text: string): string => (text === '' ? '' : `${text}\n`);
+        if (found.stderr !== undefined) return { output: line(found.output), stderr: line(found.stderr), exitCode: found.exitCode };
+        return found.exitCode === 2 ? { output: '', stderr: line(found.output), exitCode: 2 } : { output: line(found.output), exitCode: found.exitCode };
       },
       isRegularFile: (path) => this.vfs.resolveInode(this.vfs.normalizePath(path, archives.cwd))?.type === 'file',
       readFile: (path) => {
