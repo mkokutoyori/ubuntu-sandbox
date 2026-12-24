@@ -189,7 +189,7 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
       if (closesWithABlank(out[out.length - 1])) out.push('');
       if (filePrinted || opensWithABlank(shown)) out.push('');
       filePrinted ||= shown.some(entry => entry !== '');
-    } else if (continuation && !echoing) out[out.length - 1] += prompt;
+    } else if (continuation && !echoing && options.typedAtKeyboard !== true) out[out.length - 1] += prompt;
     else if (continuation) out.push(`${prompt}${(severalStatements ? line.slice(0, statementEnds(line)[0]) : line).trim()}`);
     else {
       for (let gap = rightAfterInclude || (blankLines > 0 && included) || (previousSilent && blankLines === 0 && !first) ? 0 : included ? (restEchoed ? 0 : 1) : gapAhead(); gap > 0; gap--) out.push('');
