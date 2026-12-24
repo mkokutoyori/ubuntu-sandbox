@@ -1378,13 +1378,13 @@ export class IPSecEngine implements IProtocolEngine {
     this.isakmpPolicies.set(priority, { priority, ...policy });
   }
 
-  getOrCreateISAKMPPolicy(priority: number): ISAKMPPolicy {
+  getOrCreateISAKMPPolicy(priority: number, auth = 'pre-share'): ISAKMPPolicy {
     if (!this.isakmpPolicies.has(priority)) {
       this.isakmpPolicies.set(priority, {
         priority,
         encryption: 'des',
         hash: 'sha',
-        auth: 'pre-share',
+        auth,
         group: 1,
         lifetime: 86400,
       });

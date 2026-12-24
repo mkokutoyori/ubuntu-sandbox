@@ -245,7 +245,7 @@ export function buildIPSecGlobalCommands(trie: CommandTrie, ctx: CiscoShellConte
     if (args.length < 1) return '% Incomplete command.';
     const priority = parseInt(args[0], 10);
     if (isNaN(priority)) return '% Invalid priority.';
-    eng(ctx).getOrCreateISAKMPPolicy(priority);
+    eng(ctx).getOrCreateISAKMPPolicy(priority, 'rsa-sig');
     ctx.setSelectedISAKMPPriority(priority);
     ctx.setMode('config-isakmp');
     return '';
