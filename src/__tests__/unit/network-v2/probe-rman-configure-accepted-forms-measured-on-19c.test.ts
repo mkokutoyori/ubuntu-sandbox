@@ -1,5 +1,5 @@
 /**
- * CONFIGURE forms the real RMAN 23.26.4 accepts (container ora; every one cleared in the same batch, `show all` compared identical to the capture taken before):
+ * CONFIGURE forms the real RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4) accepts (container ora; every one cleared in the same batch, `show all` compared identical to the capture taken before):
  * - `configure db_unique_name 'n' connect identifier 'x'` stores `CONFIGURE DB_UNIQUE_NAME 'n' CONNECT IDENTIFIER  'x';` (two spaces), `show db_unique_name` lists it, a second one for the same name
  *   prints the old block then the new one, `configure db_unique_name 'n' clear` prints the old line and `old RMAN configuration parameters are successfully deleted`; in SHOW ALL the line follows COMPRESSION ALGORITHM.
  * - `configure channel device type disk format 'x' maxpiecesize 0` is stored with the keyword in capitals (`MAXPIECESIZE 0`), where the simulator kept it as typed.
@@ -36,11 +36,12 @@ describe('CONFIGURE forms accepted by the real tool', () => {
     expect(run('show db_unique_name;')).toContain('RMAN configuration has no stored or default parameters');
   });
 
-  it('lists the DB_UNIQUE_NAME after the compression algorithm in SHOW ALL', () => {
+  it('lists the DB_UNIQUE_NAME between the compression algorithm and the RMAN output in SHOW ALL', () => {
     run("configure db_unique_name 'nosuch' connect identifier 'x';");
     const lines = run('show all;').split('\n');
     const at = lines.findIndex(entry => entry.startsWith('CONFIGURE DB_UNIQUE_NAME'));
     expect(lines[at - 1]).toMatch(/^CONFIGURE COMPRESSION ALGORITHM/);
+    expect(lines[at + 1]).toMatch(/^CONFIGURE RMAN OUTPUT/);
   });
 
   it('keeps the channel keywords in capitals', () => {

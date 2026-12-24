@@ -1,5 +1,5 @@
 /**
- * Valid LIST / REPORT / SHOW forms the simulator answered `unknown command`, measured on RMAN 23.26.4 (container ora, FREE). `list|report device type disk <form>` answers like the form without the clause
+ * Valid LIST / REPORT / SHOW forms the simulator answered `unknown command`, measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora, FREE). `list|report device type disk <form>` answers like the form without the clause
  * (`list device type disk backup|backupset [of ...]`, `report device type disk obsolete|need backup`, `report schema|unrecoverable device type disk`); after `list device type disk|sbt backup[set]` only `of` is accepted
  * (RMAN-01009 found "summary" expecting "of, ;" at the word's column, and after `of <scope>` the scope list of the real parser). `list recoverable archivelog all|backup|backupset` answers like the plain form,
  * `list foreign archivelog all` prints the foreign-log notice, `list datafilecopy all` answers like `list copy of database`, `list expired datafilecopy all` prints the datafile-copy notice, `list recoverable backup[set] <word>` and `... of <scope> <word>` are refused like the device-type form, `list recoverable archivelog all <word>` expects `;`, `list device type x archivelog|copy` is RMAN-06142, `list datafilecopy <key>` of a missing copy is RMAN-20230, `show auxiliary channel [for device type disk]` and `show encryption for tablespace` print
@@ -48,11 +48,11 @@ describe('only OF follows list device type x backup', () => {
     ['list device type sbt backup summary', 'summary', 29, 'of, ;'],
     ['list recoverable backup summary', 'summary', 25, 'of, ;'],
     ['list recoverable backup tag x', 'tag', 25, 'of, ;'],
-    ['list recoverable backup of controlfile summary', 'summary', 40, 'application, archivelog, controlfile, database, database root, datafile, foreign, plugin file, pluggable, raftlog, spfile, tablespace, ;'],
-    ['list recoverable backup of database summary', 'summary', 37, 'application, archivelog, controlfile, database, database root, datafile, foreign, plugin file, pluggable, raftlog, root, skip, spfile, tablespace, double-quoted-string, identifier, single-quoted-string, ;'],
+    ['list recoverable backup of controlfile summary', 'summary', 40, 'application, archivelog, controlfile, database, database root, datafile, foreign, pluggable, spfile, tablespace, ;'],
+    ['list recoverable backup of database summary', 'summary', 37, 'application, archivelog, controlfile, database, database root, datafile, foreign, pluggable, root, skip, spfile, tablespace, double-quoted-string, identifier, single-quoted-string, ;'],
     ['list recoverable archivelog all summary', 'summary', 33, ';'],
-    ['list device type disk backup of controlfile summary', 'summary', 45, 'application, archivelog, controlfile, database, database root, datafile, foreign, plugin file, pluggable, raftlog, spfile, tablespace, ;'],
-    ['list device type disk backupset of database summary', 'summary', 45, 'application, archivelog, controlfile, database, database root, datafile, foreign, plugin file, pluggable, raftlog, root, skip, spfile, tablespace, double-quoted-string, identifier, single-quoted-string, ;'],
+    ['list device type disk backup of controlfile summary', 'summary', 45, 'application, archivelog, controlfile, database, database root, datafile, foreign, pluggable, spfile, tablespace, ;'],
+    ['list device type disk backupset of database summary', 'summary', 45, 'application, archivelog, controlfile, database, database root, datafile, foreign, pluggable, root, skip, spfile, tablespace, double-quoted-string, identifier, single-quoted-string, ;'],
   ])('%s', (typed, word, column, expected) => {
     const out = batch(`${typed};`);
     expect(out).toContain(`RMAN-01009: syntax error: found "${word}": expecting one of: "${expected}"`);

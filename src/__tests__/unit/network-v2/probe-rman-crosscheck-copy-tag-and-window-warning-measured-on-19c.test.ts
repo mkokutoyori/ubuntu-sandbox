@@ -1,5 +1,5 @@
 /**
- * CROSSCHECK COPY TAG and the RECOVERY WINDOW warning measured on RMAN 23.26.4 (container ora; the one configure typed there was restored to its original explicit value; 5 forms).
+ * CROSSCHECK COPY TAG and the RECOVERY WINDOW warning measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora; the one configure typed there was restored to its original explicit value; 5 forms).
  * `crosscheck copy tag <t>` with no tagged copy prints the datafile copy and control file copy notices only (a tag selects no archived log, and the archived log notice appears only when the repository holds no log); `report obsolete recovery window of 1000 days` and `report obsolete`
  * under `configure retention policy to recovery window of 1000 days` print `RMAN-07553: warning: RECOVERY WINDOW is more than CONTROL_FILE_RECORD_KEEP_TIME` (7 days by default) before the verdict.
  * Discriminated with git stash on src/terminal: 3 of the 5 cases fall; the two witnesses (the notice with no log, a window within the keep time) pass either way.
@@ -34,7 +34,7 @@ describe('CROSSCHECK COPY TAG', () => {
   });
 
   it('WITNESS: with no archived log the notice is still printed', () => {
-    expect(run('CROSSCHECK COPY TAG NOSUCH;')).toContain('specification does not match any archived log in the repository');
+    expect(run('CROSSCHECK COPY TAG NOSUCH;')).toMatch(/specification does not match any datafile copy in the repository\nspecification does not match any control file copy in the repository\nspecification does not match any archived log in the repository\n$/);
   });
 });
 

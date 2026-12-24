@@ -1,5 +1,5 @@
 /**
- * Stray words after a valid prefix, the echo of a rejected statement, `list incarnation of database <name>` and bare ALTER, measured on RMAN 23.26.4 (container ora, FREE; statements typed with `foo bar baz` tails).
+ * Stray words after a valid prefix, the echo of a rejected statement, `list incarnation of database <name>` and bare ALTER, measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora, FREE; statements typed with `foo bar baz` tails).
  * RMAN stops at the FIRST word its grammar does not accept, wherever it sits in the statement: the simulator only looked at the LAST word and answered `unknown command` when more words followed. Statements whose prefix is measured now report that first word
  * (RMAN-01009 list, RMAN-01008, column), and `crosscheck|delete backuppiece|controlfilecopy all`, a stray word after a quoted SET value or after `list incarnation of database <name>` are refused too.
  * The batch echo of a rejected statement runs one token past the offending one for some statements (`delete backuppiece all foo;` is echoed whole, `list foo bar baz` stops after `foo `).

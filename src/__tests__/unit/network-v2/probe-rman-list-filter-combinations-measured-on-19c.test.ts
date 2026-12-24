@@ -1,5 +1,5 @@
 /**
- * LIST filter combinations measured on RMAN 23.26.4 (container ora, read-only statements):
+ * LIST filter combinations measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora, read-only statements):
  * - `list copy of archivelog all|from sequence n tag foo [recoverable]` prints nothing (no "specification does not match" line: a tag does not apply to archived log copies);
  * - RECOVERABLE after the filters is accepted (`list copy of datafile 1 tag foo recoverable`), and with RECOVERABLE a datafile section that has no copy prints nothing
  *   (`list copy tag foo recoverable` keeps only the control file notice, `list copy of database|tablespace users tag foo recoverable` prints nothing);
@@ -61,16 +61,16 @@ describe('LIST COPY with TAG and RECOVERABLE', () => {
 describe('LIST scope followed by a stray token', () => {
   it('stops at "not" of NOT BACKED UP', () => {
     const out = run('LIST BACKUP OF DATABASE NOT BACKED UP;');
-    expect(out).toContain('RMAN-01009: syntax error: found "not": expecting one of: "application, archivelog, backed, by, completed, controlfile, database, database root, datafile, device, foreign, for, guid, like, plugin file, pluggable, raftlog, recoverable, root, skip, spfile, summary, tablespace, tag, double-quoted-string, identifier, single-quoted-string, ;"');
+    expect(out).toContain('RMAN-01009: syntax error: found "not": expecting one of: "application, archivelog, backed, by, completed, controlfile, database, database root, datafile, device, foreign, for, guid, like, pluggable, recoverable, root, skip, spfile, summary, tablespace, tag, double-quoted-string, identifier, single-quoted-string, ;"');
     expect(out).toContain('RMAN-01007: at line 1 column 25 file: standard input');
   });
 
   it('stops at the second file number of a datafile list', () => {
     const backup = run('LIST BACKUP OF DATAFILE 1 2;');
-    expect(backup).toContain('found "integer": expecting one of: "application, archivelog, backed, by, completed, controlfile, database, database root, datafile, device, foreign, for, guid, like, plugin file, pluggable, raftlog, recoverable, spfile, summary, tablespace, tag, comma, ;"');
+    expect(backup).toContain('found "integer": expecting one of: "application, archivelog, backed, by, completed, controlfile, database, database root, datafile, device, foreign, for, guid, like, pluggable, recoverable, spfile, summary, tablespace, tag, comma, ;"');
     expect(backup).toContain('column 27');
     const copy = run('LIST COPY OF DATAFILE 1 2;');
-    expect(copy).toContain('found "integer": expecting one of: "application, archivelog, backed, completed, controlfile, database, database root, datafile, device, foreign, for, guid, like, plugin file, pluggable, raftlog, recoverable, spfile, tablespace, tag, comma, ;"');
+    expect(copy).toContain('found "integer": expecting one of: "application, archivelog, backed, completed, controlfile, database, database root, datafile, device, foreign, for, guid, like, pluggable, recoverable, spfile, tablespace, tag, comma, ;"');
     expect(copy).toContain('column 25');
   });
 

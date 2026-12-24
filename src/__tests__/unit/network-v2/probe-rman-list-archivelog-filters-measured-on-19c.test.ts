@@ -1,10 +1,10 @@
 /**
- * LIST ARCHIVELOG ALL filters measured on RMAN 23.26.4 (container ora, 17 archived logs, read-only).
+ * LIST ARCHIVELOG ALL filters measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora, 17 archived logs, read-only).
  * `completed after|before|between '<time>'` keeps the logs whose COMPLETION (the log switch that closed them, so the Low Time of the NEXT log, not their own Low Time) is in the window: on the container
  * `before sysdate-1` kept sequences 53 and 54 only, `after sysdate-1` the fifteen others, `between sysdate-10 and sysdate+1` all; `completed after 'sysdate+1'`, `like 'zzz'` and `tag foo` (no archived log
  * copy carries a tag) print NOTHING after the repository notice, where a sequence range with no match prints `specification does not match any archived log in the repository`.
  * The simulator answered `unknown command` for completed and tag, and the no-match message for like. `recoverable` stays in TODO.md (on the container it equals ALL, no discriminating case).
- * Also measured: an unreadable time is RMAN-03002 + ORA-01858 + Help line (the simulator said `RMAN-01009 ... invalid date` for LIST BACKUP and `unknown command` for LIST ARCHIVELOG), a bare `completed` expects `after, before, between` and a bare `tag` `like, double-quoted-string, identifier, single-quoted-string, ` at the semicolon.
+ * Also measured: an unreadable time is RMAN-03002 + ORA-01858 + Help line (the simulator said `RMAN-01009 ... invalid date` for LIST BACKUP and `unknown command` for LIST ARCHIVELOG), a bare `completed` expects `after, before, between` and a bare `tag` `double-quoted-string, identifier, single-quoted-string, ` at the semicolon.
  * Discriminated with git stash on src/terminal: 6 of the 7 cases fall; the witness (a sequence range with no match keeps its message) passes either way.
  * The product announces itself as 19.3, whose RMAN prints no `Help:` line and no long ORA-12154 text (no such line in the 19.3 captures; texts of its oraus.msg): both were dropped from the expectations.
  */
@@ -65,7 +65,7 @@ describe('LIST ARCHIVELOG ALL filters', () => {
 
   it('answers a bare completed or tag with the expected words at the semicolon', () => {
     expect(rman('LIST ARCHIVELOG ALL COMPLETED;')).toContain('RMAN-01009: syntax error: found ";": expecting one of: "after, before, between"\nRMAN-01007: at line 1 column 30');
-    expect(rman('LIST ARCHIVELOG ALL TAG;')).toContain('RMAN-01009: syntax error: found ";": expecting one of: "like, double-quoted-string, identifier, single-quoted-string, "\nRMAN-01007: at line 1 column 24');
+    expect(rman('LIST ARCHIVELOG ALL TAG;')).toContain('RMAN-01009: syntax error: found ";": expecting one of: "double-quoted-string, identifier, single-quoted-string, "\nRMAN-01007: at line 1 column 24');
   });
 
   it('keeps the no-match message of a sequence range (witness)', () => {
