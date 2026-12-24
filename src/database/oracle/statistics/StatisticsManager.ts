@@ -63,14 +63,32 @@ export class ColumnStatistics {
   ) {}
 }
 
-export function histogramSizeFor(methodOpt: string | undefined, column: string, all: readonly string[], indexed: readonly string[]): number {
-  const text = (methodOpt ?? '').toUpperCase().trim();
+const MOST_BUCKETS = 254;
+const AUTOMATIC_METHOD = 'FOR ALL COLUMNS SIZE AUTO';
+
+export function deservesHistogram(values: readonly CellValue[]): boolean {
+  const counts = new Map<string, number>();
+  for (const value of values) if (value !== null && value !== undefined) counts.set(String(value), (counts.get(String(value)) ?? 0) + 1);
+  if (counts.size === 0) return false;
+  if (counts.size <= MOST_BUCKETS) return true;
+  const popular = values.length / MOST_BUCKETS;
+  for (const count of counts.values()) if (count > popular) return true;
+  return false;
+}
+
+export interface AutomaticHistogram {
+  readonly used: boolean;
+  readonly deserved: () => boolean;
+}
+
+export function histogramSizeFor(methodOpt: string | undefined, column: string, all: readonly string[], indexed: readonly string[], automatic: AutomaticHistogram): number {
+  const text = (methodOpt ?? AUTOMATIC_METHOD).toUpperCase().trim();
   if (text === '') return 1;
   const upper = column.toUpperCase();
   let size = 1;
   for (const clause of text.split(/\bFOR\b/).map(part => part.trim()).filter(Boolean)) {
     const all_ = /^ALL\s+(?:INDEXED\s+|HIDDEN\s+)?COLUMNS\b\s*(?:SIZE\s+(\w+))?/.exec(clause);
-    const wanted = (token: string | undefined): number => (token === undefined ? 75 : token === 'AUTO' || token === 'SKEWONLY' ? 1 : token === 'REPEAT' ? 1 : Number(token));
+    const wanted = (token: string | undefined): number => (token === undefined ? 75 : token === 'SKEWONLY' || (token === 'AUTO' && automatic.used) ? (automatic.deserved() ? MOST_BUCKETS : 1) : token === 'AUTO' ? 1 : token === 'REPEAT' ? 1 : Number(token));
     if (all_ !== null) {
       const indexedOnly = /^ALL\s+INDEXED/.test(clause);
       if (!indexedOnly || indexed.some(name => name.toUpperCase() === upper)) size = wanted(all_[1]);
@@ -88,7 +106,7 @@ export function histogramSizeFor(methodOpt: string | undefined, column: string, 
       if (sized !== null && listed[1].split(/\s+/).filter(token => token.replace(/[",]/g, '') === upper).length > 0) size = wanted(sized[1]);
     }
   }
-  return Number.isFinite(size) ? Math.min(254, size) : 1;
+  return Number.isFinite(size) ? Math.min(MOST_BUCKETS, size) : 1;
 }
 
 export function buildHistogram(values: readonly CellValue[], size: number): { kind: HistogramKind; buckets: { endpoint: number; value: string }[] } | null {
@@ -173,9 +191,14 @@ export class StatisticsManager {
   private partitionIndexStats = new Map<string, { partitionName: string; position: number; stats: IndexStatistics }[]>();
   private partitionColumnStats = new Map<string, { partitionName: string; position: number; stats: ColumnStatistics }[]>();
 
+  private columnsUsed = new Set<string>();
   private lockedStatistics = new Map<string, Set<'DATA' | 'CACHE'>>();
 
   constructor(private readonly storage: OracleStorage) {}
+
+  noteColumnUse(owner: string, table: string, column: string): void {
+    this.columnsUsed.add(`${owner}.${table}.${column}`.toUpperCase());
+  }
 
   lockedStattype(owner: string, tableName: string): 'ALL' | 'DATA' | 'CACHE' | null {
     const locked = this.lockedStatistics.get(`${owner.toUpperCase()}.${tableName.toUpperCase()}`);
@@ -304,7 +327,8 @@ export class StatisticsManager {
       // Drop stale histogram buckets for this column, then re-fill.
       this.histogramBuckets = this.histogramBuckets.filter(b =>
         !(b.owner === owner && b.tableName === tableName && b.columnName === c.name.toUpperCase()));
-      const size = histogramSizeFor(methodOpt, c.name, meta.columns.map(column => column.name), this.storage.getIndexes(owner, tableName).flatMap(index => index.columns));
+      const size = analyze ? 1 : histogramSizeFor(methodOpt, c.name, meta.columns.map(column => column.name), this.storage.getIndexes(owner, tableName).flatMap(index => index.columns),
+        { used: this.columnsUsed.has(`${owner}.${tableName}.${c.name.toUpperCase()}`), deserved: () => deservesHistogram(values) });
       const built = size > 1 ? buildHistogram(values, size) : null;
       if (built !== null) {
         this.columnStats.set(`${owner}.${tableName}.${c.name}`, new ColumnStatistics(

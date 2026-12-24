@@ -70,6 +70,9 @@ export interface RuntimeSqlRecord {
   rowsProcessed: number;
   firstLoadTime: number;
   lastLoadTime: number;
+  loads: number;
+  invalidations: number;
+  invalidated: boolean;
 }
 
 export interface RuntimeTransactionRecord {
