@@ -45,7 +45,7 @@ import { EventBus, type IEventBus } from '@/events/EventBus';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { DeviceCatalogRegistry } from '@/terminal/subshells/rman/catalog/DeviceCatalogRegistry';
 import { reclaimableBytesInRecoveryArea } from '@/terminal/subshells/rman/policy/ReclaimableBackups';
-import { resolveOracleConnectTarget, primaryIpv4 } from './oracleNet';
+import { resolveOracleConnectTarget, storedLogonFor, primaryIpv4 } from './oracleNet';
 import { DeviceConfigRegistry } from '@/terminal/subshells/rman/session/DeviceConfigRegistry';
 import { databaseFindings } from '@/terminal/subshells/rman/core/dataRecoveryAdvisor';
 import { LinuxRmanContext } from '@/terminal/subshells/rman/integration/LinuxRmanContext';
@@ -498,7 +498,10 @@ export function createSQLPlusSession(
   let failoverEnabled = false;
   let connectService: string | null = null;
   if (connectIdentifier === null && connArg && localInstance.kind === 'refused') netError = localInstance.error;
-  if (connectIdentifier && localDevice) {
+  const asksStoredLogon = connectIdentifier !== null && connArg.startsWith('/@');
+  const storedLogon = asksStoredLogon && localDevice ? storedLogonFor(localDevice, connectIdentifier!) : null;
+  if (storedLogon !== null && 'error' in storedLogon) netError = storedLogon.error;
+  else if (connectIdentifier && localDevice) {
     const res = resolveOracleConnectTarget(localDevice, connectIdentifier, getOracleDatabase);
     if (res.ok === false) { netError = res.error; }
     else {
@@ -533,6 +536,7 @@ export function createSQLPlusSession(
   if (localDevice) {
     session.setTnsResolver((id) =>
       resolveOracleConnectTarget(localDevice, id, getOracleDatabase));
+    session.setStoredLogons((id) => storedLogonFor(localDevice, id));
   }
 
   session.setSilent(options.silent === true);
@@ -551,6 +555,8 @@ export function createSQLPlusSession(
   if (connArg) {
     if (connArg === '/' && (asSysdba || administrativeRole !== undefined || requestedPrivilege === 'SYSASM')) {
       // sqlplus / as sysdba
+    } else if (asksStoredLogon) {
+      if (storedLogon !== null && 'username' in storedLogon) ({ username, password } = storedLogon);
     } else if (connArg.includes('/')) {
       // First slash only — EZConnect identifiers carry slashes
       // (user/pass@//host:port/service); the @-part was already
@@ -579,7 +585,7 @@ export function createSQLPlusSession(
     loginOutput = session.logOn(username || 'SYS', password, true);
   } else if (connArg === '/') {
     loginOutput = session.logOnAsOsUser();
-  } else if (username) {
+  } else if (username || asksStoredLogon) {
     loginOutput = session.logOn(username, password);
   }
 

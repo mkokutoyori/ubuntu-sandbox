@@ -96,6 +96,8 @@ import { blanksToTabs } from './TerminalTabs';
 import { scanSubstitutions, verifyListing, type ScannedText } from './SqlPlusSubstitution';
 export type { ColumnFormat } from './QueryResultRenderer';
 
+type StoredLogon = { readonly username: string; readonly password: string } | { readonly error: string };
+
 export interface SQLPlusSettings {
   linesize: number;
   pagesize: number;
@@ -538,6 +540,7 @@ export class SQLPlusSession {
     { ok: true; db: OracleDatabase; session?: OracleNetSession; descriptor: { service: string } }
     | { ok: false; error: string }) | null = null;
   private connectIdentifier: string | null = null;
+  private storedLogons: ((connectString: string) => StoredLogon | null) | null = null;
   private connectService: string | null = null;
   /** Password from the last successful login/CONNECT — kept only so a
    *  transparent TAF reconnect (see executeSql) can re-authenticate
@@ -716,6 +719,10 @@ export class SQLPlusSession {
    * simulated network), the session re-binds to it, like a real
    * SQL*Plus CONNECT hops servers.
    */
+  setStoredLogons(lookup: (connectString: string) => StoredLogon | null): void {
+    this.storedLogons = lookup;
+  }
+
   setTnsResolver(resolver: (identifier: string) =>
     { ok: true; db: OracleDatabase; session?: OracleNetSession; descriptor: { service: string } }
     | { ok: false; error: string }): void {
@@ -3418,6 +3425,9 @@ export class SQLPlusSession {
     if (atIdx >= 0) {
       const alias = password.slice(atIdx + 1).trim();
       password = password.slice(0, atIdx).replace(/\u0001/g, '@');
+      const stored = username === '' && password === '' ? this.storedLogons?.(alias) ?? null : null;
+      if (stored !== null && 'error' in stored) return this.connectFailed([stored.error], wasConnected);
+      if (stored !== null && 'username' in stored) ({ username, password } = stored);
       if (this.tnsResolver) {
         const res = this.tnsResolver(alias);
         if (res.ok === false) return this.connectFailed([res.error], wasConnected);
