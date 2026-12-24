@@ -85,11 +85,6 @@ export class CdpAgent extends ReactiveAgentBase {
     return lines;
   }
 
-  asRunningConfigForInterface(ifName: string): string[] {
-    if (this.config.disabledPorts.has(ifName)) return [' no cdp enable'];
-    return [];
-  }
-
   setEnabled(on: boolean): void {
     if (this.config.enabled === on) return;
     this.config.enabled = on;

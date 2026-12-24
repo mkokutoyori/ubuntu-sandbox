@@ -53,6 +53,7 @@ export interface WinScheduledTask {
    */
   author?: string;
   runAsUser?: string;
+  principal?: { readonly userId: string; readonly runLevel: string };
   scheduleType?: string;
   /** Occurrences passées pendant que le planificateur était arrêté. */
   missedRuns?: number;
@@ -446,6 +447,8 @@ export function cmdSchtasks(ctx: WinSystemContext, args: string[]): string {
     if (ctx.scheduledTasks.has(tn.toLowerCase()) && flagIdx('/f') < 0) {
       return `ERROR: The task "${tn}" already exists. Use /F to overwrite it.`;
     }
+    const runLevel = flagVal('/rl')?.toUpperCase() ?? 'LIMITED';
+    if (runLevel !== 'LIMITED' && runLevel !== 'HIGHEST') return 'ERROR: Invalid value for /RL option.';
     const sc = flagVal('/sc')?.toUpperCase() ?? 'DAILY';
     const st = flagVal('/st');
     const mo = Number(flagVal('/mo')) || 1;
@@ -456,6 +459,7 @@ export function cmdSchtasks(ctx: WinSystemContext, args: string[]): string {
       taskName: tn, taskPath: '\\', state: 'Ready', command: tr,
       author: `${ctx.hostname}\\${ctx.currentUser}`,
       runAsUser: flagVal('/ru') ?? ctx.currentUser,
+      principal: { userId: flagVal('/ru') ?? ctx.currentUser, runLevel: runLevel === 'HIGHEST' ? 'Highest' : 'Limited' },
       scheduleType: SCHEDULE_LABELS[sc] ?? sc,
       startTime: st,
       startDate: base,

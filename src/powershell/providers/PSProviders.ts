@@ -12,6 +12,9 @@
  *     → all nulls, used by the standalone PSInterpreter (no Windows device)
  */
 
+import type { RegistryKeyInfo, RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
+import type { RegistryAce, RegistrySecurity } from '@/network/devices/windows/RegistryAccess';
+import type { AceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
 import type { LapsGrant, LapsOutcome, LapsPasswordView, LapsTarget } from '@/network/devices/windows/laps/LapsDirectory';
 import type { DefenderEngine } from '@/network/devices/windows/defender/DefenderEngine';
 
@@ -154,7 +157,7 @@ export interface EventLogEntryInfo {
 
 export type { NetAdapterEntry };
 
-export interface SyslogConnection {
+export interface SocketConnection {
   readonly ok: true;
   readonly localAddress: string;
   send(bytes: Uint8Array): boolean;
@@ -1476,6 +1479,14 @@ export interface IRemotingProvider {
 
 // ─── Provider interfaces ────────────────────────────────────────────────────
 
+export interface AuditRule {
+  principal: string;
+  flags: Array<'success' | 'failure'>;
+  permissions: string[];
+  inherit?: readonly AceInheritFlag[];
+  inherited?: boolean;
+}
+
 export interface IFileSystemProvider {
   /** Check if a path exists (file or directory). */
   exists(path: string): boolean;
@@ -1489,6 +1500,7 @@ export interface IFileSystemProvider {
   appendFile(path: string, content: string): void;
   /** List directory entries. */
   listDir(path: string): DirEntry[];
+  enumerateDir?(path: string): DirEntry[];
   readDenied?(path: string): boolean;
   /** Create a new empty file. */
   createFile(path: string): void;
@@ -1528,14 +1540,17 @@ export interface IFileSystemProvider {
   setAclProtected(path: string, isProtected: boolean, preserveInherited?: boolean): boolean;
   replaceAcl?(path: string, aces: Array<{ principal: string; type: 'allow' | 'deny'; permissions: string[]; inherit?: readonly string[] }>): boolean;
   /** SACL — la liste d'audit, distincte de la DACL (`Get-Acl -Audit`). */
-  getAudit?(path: string): Array<{ principal: string; flags: Array<'success' | 'failure'>; permissions: string[] }>;
-  setAudit?(path: string, rules: Array<{ principal: string; flags: Array<'success' | 'failure'>; permissions: string[] }>): boolean;
+  getAudit?(path: string): AuditRule[];
+  setAudit?(path: string, rules: AuditRule[]): boolean;
 }
 
 export interface IRegistryProvider {
   testPath(path: string): boolean;
-  getItem(path: string): string;
-  getChildItem(path: string): string;
+  keyInfo(path: string): RegistryKeyInfo | null;
+  childKeyInfos(path: string): RegistryKeyInfo[] | null;
+  readRefusal(path: string): string | null;
+  securityOf(path: string): RegistrySecurity | null;
+  secure(path: string, security: { readonly isProtected: boolean; readonly rules: readonly RegistryAce[] }): string;
   newItem(path: string, force: boolean): string;
   removeItem(path: string, recurse: boolean): string;
   getItemProperty(path: string, name?: string): string;
@@ -1546,7 +1561,7 @@ export interface IRegistryProvider {
    * parsing the human-readable formatted string.
    */
   getItemPropertyValues?(path: string): Record<string, string | number> | null;
-  setItemProperty(path: string, name: string, value: string | number): string;
+  setItemProperty(path: string, name: string, value: string | number, type?: RegistryValueType): string;
   removeItemProperty(path: string, name: string): string;
   getPSDrive(): string;
 }
@@ -1812,7 +1827,7 @@ export interface INetworkProvider {
     subject: string; body: string; smtpServer: string; port?: number;
     useSsl?: boolean; credential?: { username: string; password: string };
   }): { ok: boolean; error?: string };
-  openSyslogConnection?(server: string, port: number, transport: 'udp' | 'tcp'): SyslogConnection | { ok: false; error: string };
+  openSocketConnection?(server: string, port: number, transport: 'udp' | 'tcp'): SocketConnection | { ok: false; error: string };
   ipGlobalProperties?(): { hostName: string; domainName: string };
   /** Get-NetTCPConnection */
   getTcpConnections(): Array<{ localAddress: string; localPort: number; remoteAddress: string; remotePort: number; state: string; pid: number }>;

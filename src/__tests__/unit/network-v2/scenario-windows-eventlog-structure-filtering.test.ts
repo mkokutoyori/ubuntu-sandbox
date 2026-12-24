@@ -171,6 +171,7 @@ describe('Scénario 1 (Windows) — observateur d\'événements : structure, Eve
 
     it('EventID 4697 (service installé) fait partie des EventIDs de configuration système réellement câblés', async () => {
       const dc = new WindowsServer('DC01');
+      await run(ps(dc), 'auditpol /set /subcategory:"Security System Extension" /success:enable');
       await run(ps(dc), 'New-Service -Name "TestSvc" -BinaryPathName "C:\\svc.exe" -StartupType Automatic');
 
       const ids = (dc.eventLog.getEntriesStructured('Security', { newest: 50 }) ?? []).map(e => e.eventId);

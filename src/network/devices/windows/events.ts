@@ -197,6 +197,7 @@ export interface WindowsProcessEventPayload extends WindowsDeviceRef {
   parentName?: string;
   /** Compte sous lequel le processus s'exécute (`SubjectUserName`). */
   owner?: string;
+  imagePath?: string;
   /**
    * Ligne de commande complète. Windows ne la journalise dans 4688 que
    * si `ProcessCreationIncludeCmdLine_Enabled` vaut 1 — c'est
@@ -271,8 +272,9 @@ export type WindowsDomainEvent =
 /** `Set-Acl`/`icacls` changed the discretionary ACL on a filesystem object. */
 export interface WindowsFileAclChangedPayload extends WindowsDeviceRef {
   path: string;
-  identity: string;
-  permissions: string;
+  previousSddl: string;
+  currentSddl: string;
+  process: { pid: number; name: string };
   /** The username that made the change (for 4670 audit attribution). */
   changedBy: string;
 }

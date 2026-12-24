@@ -3,6 +3,7 @@ import type { StepExtra } from '@/labs/tutorial/oracleSteps';
 import { ARPEGE, DOMAIN_PASSWORDS, HARDENED_PASSWORDS } from '../plan';
 import { DOMAIN_SERVER, placeDomainServer } from '../domainServer';
 import { administrator, attackerAs, dotted, server } from './builders';
+import { configure, router } from './partFive';
 
 const { controller } = ARPEGE.servers;
 const FAILURE = /not recognized|Exception|HRESULT|Cannot |denied/;
@@ -22,7 +23,9 @@ export const PART_SEVEN_CHAPTER_TWENTY_SEVEN: readonly TutorialStep[] = [
   administrator('ch27-poste', 'PC-COMPTA', 'Get-LocalUser | Where-Object Enabled | Format-Table Name,PasswordLastSet\n(Get-CimInstance Win32_ComputerSystem).Workgroup', [/^Administrator\s/m, /^WORKGROUP$/m]),
   { ...domain('ch27-menage', 'Remove-LocalUser alice,bob,carl,dave,User\nRename-Computer -NewName SRV-DOMAINE -Force\nSet-LocalUser Administrator -Password (Read-Host "Nouveau mot de passe" -AsSecureString)\nGet-LocalUser', [/^Administrator\s+True/m], { typed: DOMAIN_PASSWORDS.administrator, forbids: [FAILURE, /alice/] }), newHardware: placeDomainServer },
   domain('ch27-adresse', `New-NetIPAddress -InterfaceAlias "Ethernet 0" -IPAddress ${controller} -PrefixLength 24 -DefaultGateway ${ARPEGE.router.servers} | Out-Null\nSet-DnsClientServerAddress -InterfaceAlias "Ethernet 0" -ServerAddresses ${controller}\nRestart-Computer`, [SILENT]),
-  domain('ch27-ping', `hostname\nping ${ARPEGE.offices.accounting}`, [/^SRV-DOMAINE$/m, /Received = 4/]),
+  domain('ch27-muet', `hostname\nping -n 2 ${ARPEGE.offices.accounting}`, [/^SRV-DOMAINE$/m], { forbids: [/Reply from 192\.168\.10\.20/] }),
+  router('ch27-routeur', configure(`ip access-list extended DEPUIS-BUREAUX\n80 permit ip 192.168.10.0 0.0.0.255 host ${controller}\nexit\nip access-list extended DEPUIS-SERVEURS\n35 permit ip host ${controller} 192.168.10.0 0.0.0.255`) + '\nwrite memory\nshow access-lists | include 192.168.20.30', [/^ {4}80 permit ip 192\.168\.10\.0 0\.0\.0\.255 host 192\.168\.20\.30/m, /^ {4}35 permit ip host 192\.168\.20\.30 192\.168\.10\.0 0\.0\.0\.255/m, /\[OK\]/]),
+  domain('ch27-ping', `ping ${ARPEGE.offices.accounting}`, [/Received = 4/]),
   domain('ch27-role', 'Install-WindowsFeature AD-Domain-Services -IncludeManagementTools', [/^True\s+No\s+Success/m]),
   domain('ch27-foret', '$restauration = Read-Host "Mot de passe de restauration" -AsSecureString\nInstall-ADDSForest -DomainName arpege.lan -DomainNetbiosName ARPEGE -SafeModeAdministratorPassword $restauration -Force | Out-Null', [/restauration/], { typed: DOMAIN_PASSWORDS.restoration }),
   domain('ch27-domaine', 'whoami\nGet-ADDomain | Format-List DNSRoot,NetBIOSName,PDCEmulator\nGet-Service NTDS,Kdc,DNS', [/^ARPEGE\\Administrator$/im, /^DNSRoot\s+: arpege\.lan$/m, /^Running\s+Kdc\s+Kerberos Key Distribution Center/m]),

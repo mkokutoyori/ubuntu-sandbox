@@ -135,6 +135,7 @@ export class WindowsSecurityAuditProjection {
 
   private onServiceCreated(p: WindowsServiceCreatedPayload): void {
     if (p.deviceId !== this.deviceId) return;
+    if (!this.gated('Security System Extension', 'success')) return;
     this.audit.serviceInstalled(p.serviceName, p.binaryPath, p.account, p.installedBy, p.startType, p.sharedProcess);
   }
 
@@ -150,7 +151,7 @@ export class WindowsSecurityAuditProjection {
   private onAclChanged(p: WindowsFileAclChangedPayload): void {
     if (p.deviceId !== this.deviceId) return;
     if (!this.gated('file system', 'success')) return;
-    this.audit.permissionChanged(p.path, p.identity, p.permissions, p.changedBy);
+    this.audit.permissionChanged(p.path, p.previousSddl, p.currentSddl, p.changedBy, p.process);
   }
 
   /** Detach every subscription — call before discarding the projection. */
@@ -299,7 +300,7 @@ export class WindowsSecurityAuditProjection {
       // plutôt que d'inclure le champ inconditionnellement, c'est ce qui
       // fait de ce réglage autre chose qu'une valeur décorative.
       commandLine: this.commandLineAudited?.() ? p.commandLine : undefined,
-      elevation: p.elevation,
+      elevation: p.elevation, imagePath: p.imagePath,
     };
     if (p.started) {
       if (!this.gated('Process Creation', 'success')) return;

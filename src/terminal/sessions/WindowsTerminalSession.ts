@@ -12,6 +12,7 @@ import type { CompletionItem } from '@/terminal/completion/sql/types';
  *   - Tab completion (PS cmdlets + device file paths)
  */
 
+import { asksNetUserPassword, readNetUserPassword } from '../subshells/NetUserPassword';
 import { SCREEN_REPAINT_MARK } from '@/network/protocols/ssh/server/SshScreenRepaint';
 import { Equipment } from '@/network';
 import { primaryShellKindFor } from '@/shell/shellKind';
@@ -817,6 +818,12 @@ export class WindowsTerminalSession extends TerminalSession {
         this.notify();
         return;
       }
+    }
+
+    if (this.device instanceof WindowsPC && asksNetUserPassword(trimmed)
+      && !await readNetUserPassword(this.device, (prompt, secret) => this.askThroughSsh(prompt, secret))) {
+      this.notify();
+      return;
     }
 
     if (lower === 'nslookup') {

@@ -1,4 +1,4 @@
-import type { FsAccessRight, WindowsFileSystem } from './WindowsFileSystem';
+import type { AuditedRight, FileActor, FsAccessRight, WindowsFileSystem } from './WindowsFileSystem';
 import { parentPathOf } from './windowsPath';
 
 export interface FsPrincipal {
@@ -15,7 +15,7 @@ function parentOf(path: string): string {
   return parentPathOf(path) || path;
 }
 
-function identities(who: FsPrincipal): ReadonlySet<string> {
+export function accessIdentities(who: FsPrincipal): ReadonlySet<string> {
   return new Set([
     who.name.toLowerCase(), 'everyone', 'authenticated users', 'users', 'interactive',
     ...who.groups.map((group) => group.toLowerCase()),
@@ -25,7 +25,7 @@ function identities(who: FsPrincipal): ReadonlySet<string> {
 export function permits(fs: WindowsFileSystem, path: string, who: FsPrincipal, right: FsRight): boolean {
   if (who.administrator || fs.isRemote(path)) return true;
   const target = fs.exists(path) ? path : nearestExisting(fs, parentOf(path));
-  return fs.accessAllowed(target, identities(who), fs.exists(path) ? right : 'read');
+  return fs.accessAllowed(target, accessIdentities(who), fs.exists(path) ? right : 'read');
 }
 
 function nearestExisting(fs: WindowsFileSystem, path: string): string {
@@ -58,19 +58,29 @@ const GUARDS: Readonly<Record<string, Guard>> = {
   moveFile: (fs, who, [from, to]) => (mayRemove(fs, from as string, who) && mayCreateAt(fs, to as string, who) ? null : DENIED),
   renameEntry: (fs, who, [path]) => (mayRemove(fs, path as string, who) ? null : DENIED),
   listDirectory: (fs, who, [path]) => (permits(fs, path as string, who, 'read') ? null : []),
+  enumerateDirectory: (fs, who, [path]) => (permits(fs, path as string, who, 'read') ? null : []),
   deleteGlob: (fs, who, [directory]) => (permits(fs, directory as string, who, 'write') ? null : 0),
 };
 
-export function guardedFileSystem(fs: WindowsFileSystem, who: FsPrincipal): WindowsFileSystem {
-  if (who.administrator) return fs;
+const REFUSED_RIGHT: Readonly<Record<string, AuditedRight>> = {
+  readFile: 'read', copyFile: 'read', listDirectory: 'read', enumerateDirectory: 'read', createFile: 'write', appendFile: 'write',
+  rmdir: 'delete', rmdirRecursive: 'delete', deleteFile: 'delete', deleteDirectory: 'delete', moveFile: 'delete', renameEntry: 'delete',
+};
+
+export function guardedFileSystem(fs: WindowsFileSystem, who: FsPrincipal, actor?: FileActor): WindowsFileSystem {
+  if (who.administrator && actor === undefined) return fs;
   return new Proxy(fs, {
     get(target, property) {
       const original = Reflect.get(target, property, target) as unknown;
       if (typeof original !== 'function') return original;
-      const guard = typeof property === 'string' ? GUARDS[property] : undefined;
+      const guard = typeof property === 'string' && !who.administrator ? GUARDS[property] : undefined;
       return (...args: unknown[]) => {
         const refusal = guard?.(target, who, args) ?? null;
-        return refusal !== null ? refusal : (original as (...a: unknown[]) => unknown).apply(target, args);
+        const perform = (): unknown => (original as (...a: unknown[]) => unknown).apply(target, args);
+        if (refusal === null) return actor === undefined ? perform() : target.actingAs(actor, perform);
+        const right = REFUSED_RIGHT[property as string];
+        if (right !== undefined) target.noteRefusal(args[0] as string, right, actor);
+        return refusal;
       };
     },
   });

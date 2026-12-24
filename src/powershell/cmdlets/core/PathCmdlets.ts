@@ -4,6 +4,7 @@
  * Test-Path delegates to the filesystem provider (or testPathHook via runtime).
  */
 
+import type { AceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
 import { rightsToken } from '@/network/devices/windows/WinIcacls';
 import { getWsmanItem, isWsmanPath, listWsmanItems, newWsmanItem, removeWsmanItem, setWsmanItem, wsmanItemExists } from './WsmanPaths';
 import { copyThroughSession } from './SessionCopy';
@@ -27,7 +28,8 @@ import {
   readNamespaceContent, removeNamespaceItems, renameNamespaceItem, resolveNamespacePaths, seekRefusal, setNamespaceItem, writeNamespaceContent,
 } from './NamespaceDrives';
 import { fileSystemDriveExists, pathInfoOf, providerPathOf } from './ProviderPaths';
-import { registryProviderPath } from '@/network/devices/windows/PSRegistryProvider';
+import { registryProviderPath, type RegistryKeyInfo, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
+import { registryKeyObject, registryNotes, registryRulesFrom, shownRegistryRules } from './RegistryKeyObject';
 import {
   certificateProviderPath, isCertificatePath, listCertificatePath, parseCertificatePath, type CertificateListing,
 } from '@/network/devices/windows/PSCertificatePaths';
@@ -388,9 +390,7 @@ export class GetChildItemCmdlet implements ICmdlet {
 
     if (isRegistryPath(path)) {
       if (!ctx.providers.registry) requireRegistryProvider(path);
-      // Returns a formatted listing string; the cmdlet layer wraps strings
-      // transparently so callers see a familiar Get-ChildItem output.
-      return ctx.providers.registry.getChildItem(path);
+      return listRegistryKeys(ctx, path, recurse ? depth ?? Infinity : 0);
     }
     if (isCertificatePath(path)) return certificateObjects(ctx, path);
     if (isWsmanPath(path)) return listWsmanItems(ctx, path);
@@ -480,7 +480,7 @@ export class GetChildItemCmdlet implements ICmdlet {
       ctx.emitFailure(unauthorizedAccess(dir, 'DirUnauthorizedAccessError'));
       return [];
     }
-    const entries = fs.listDir(dir).filter(e => wanted(e.attributes ?? new Set<string>()));
+    const entries = (fs.enumerateDir?.(dir) ?? fs.listDir(dir)).filter(e => wanted(e.attributes ?? new Set<string>()));
     const out: PSValue[] = entries.map(e => entryObject(dir, e));
     if (recurse && (depth === undefined || level < depth)) {
       for (const e of entries) {
@@ -843,6 +843,31 @@ function reportRegistryFailure(ctx: CmdletContext, failure: string): null {
   return null;
 }
 
+function readableRegistryKey(ctx: CmdletContext, path: string): RegistryKeyInfo | null {
+  const registry = ctx.providers.registry;
+  const info = registry?.keyInfo(path) ?? null;
+  if (registry === undefined || info === null) {
+    ctx.emitFailure(pathNotFound(path));
+    return null;
+  }
+  const refusal = registry.readRefusal(path);
+  if (refusal !== null) ctx.emitError(refusal);
+  return refusal === null ? info : null;
+}
+
+function registryKeyAt(ctx: CmdletContext, path: string): PSValue {
+  const info = readableRegistryKey(ctx, path);
+  return info === null ? null : registryKeyObject(info);
+}
+
+function listRegistryKeys(ctx: CmdletContext, path: string, depth: number): PSValue[] {
+  const parent = readableRegistryKey(ctx, path);
+  if (parent === null) return [];
+  return (ctx.providers.registry?.childKeyInfos(path) ?? []).flatMap((info) => [
+    registryKeyObject(info), ...(depth > 0 ? listRegistryKeys(ctx, info.fullName, depth - 1) : []),
+  ]);
+}
+
 function createItem(ctx: CmdletContext, path: string, typedType: string): PSValue {
   const force = ctx.named['force'] === true;
   if (isWsmanPath(path)) return newWsmanItem(ctx, path);
@@ -855,14 +880,14 @@ function createItem(ctx: CmdletContext, path: string, typedType: string): PSValu
   if (isRegistryPath(path)) {
     if (!ctx.providers.registry) requireRegistryProvider(path);
     if (!ctx.shouldProcess(`Item: ${registryProviderPath(path)}`, 'New Item')) return null;
-    const created = ctx.providers.registry.newItem(path, force);
-    if (/^New-Item ?:/.test(created)) return reportRegistryFailure(ctx, created);
+    const refusal = ctx.providers.registry.newItem(path, force);
+    if (refusal !== '') return reportRegistryFailure(ctx, refusal);
     const value = ctx.named['value'];
     if (value !== undefined) {
       const failure = ctx.providers.registry.setItemProperty(path, '(default)', psValueToString(value));
       if (failure !== '') ctx.emitError(failure);
     }
-    return created;
+    return registryKeyAt(ctx, path);
   }
 
   const fs = ctx.providers.filesystem;
@@ -1598,20 +1623,19 @@ export class GetItemPropertyCmdlet implements ICmdlet {
       if (!ctx.providers.registry) requireRegistryProvider(path);
       const reg = ctx.providers.registry;
       if (reg.getItemPropertyValues) {
-        const values = reg.getItemPropertyValues(path);
-        if (values === null) {
-          ctx.emitFailure(pathNotFound(path));
-          return null;
-        }
+        const info = readableRegistryKey(ctx, path);
+        const values = info === null ? null : reg.getItemPropertyValues(path);
+        if (info === null || values === null) return null;
+        const notes = registryNotes(info);
         if (name) {
           const key = Object.keys(values).find(k => k.toLowerCase() === name.toLowerCase());
           if (!key) {
             ctx.emitError(`Property '${name}' does not exist at path '${path}'.`);
             return null;
           }
-          return { [key]: values[key] } as Record<string, PSValue>;
+          return { [key]: values[key], ...notes } as Record<string, PSValue>;
         }
-        return values as Record<string, PSValue>;
+        return Object.keys(values).length === 0 ? null : { ...values, ...notes } as Record<string, PSValue>;
       }
       return reg.getItemProperty(path, name);
     }
@@ -1632,10 +1656,23 @@ export class GetItemPropertyValueCmdlet implements ICmdlet {
     const reader = new GetItemPropertyCmdlet();
     const values = names.flatMap((name) => {
       const read = reader.execute({ ...ctx, positional: ctx.positional.slice(0, 1), named: { ...ctx.named, name } });
-      return ([] as PSValue[]).concat(read ?? []).flatMap((entry) => Object.values(entry as Record<string, PSValue>));
+      return ([] as PSValue[]).concat(read ?? []).map((entry) => Object.values(entry as Record<string, PSValue>)[0]);
     });
     return values.length === 1 ? values[0] : values;
   }
+}
+
+const REGISTRY_VALUE_KINDS: readonly RegistryValueType[] = ['String', 'ExpandString', 'Binary', 'DWord', 'MultiString', 'QWord'];
+
+function registryKindOf(ctx: CmdletContext, parameter: 'type' | 'propertytype'): RegistryValueType | undefined | null {
+  const typed = ctx.named[parameter];
+  if (typed === undefined) return undefined;
+  const text = psValueToString(typed);
+  if (text.toLowerCase() === 'unknown') return undefined;
+  const kind = REGISTRY_VALUE_KINDS.find((name) => name.toLowerCase() === text.toLowerCase());
+  if (kind !== undefined) return kind;
+  ctx.emitError(`Could not bind parameter 'Type'. Could not convert "${text}" to "Microsoft.Win32.RegistryValueKind". The possible enumeration values are "String, ExpandString, Binary, DWord, MultiString, QWord, Unknown".`);
+  return null;
 }
 
 export class SetItemPropertyCmdlet implements ICmdlet {
@@ -1656,7 +1693,8 @@ export class SetItemPropertyCmdlet implements ICmdlet {
     const value = typeof raw === 'number' ? raw : psValueToString(raw ?? '');
     if (isRegistryPath(path)) {
       if (!ctx.providers.registry) requireRegistryProvider(path);
-      return reportRegistryFailure(ctx, ctx.providers.registry.setItemProperty(path, name, value));
+      const kind = registryKindOf(ctx, 'type');
+      return kind === null ? null : reportRegistryFailure(ctx, ctx.providers.registry.setItemProperty(path, name, value, kind));
     }
     if (hivePathMissingDrive(path)) {
       reportMissingDrive(ctx, path);
@@ -1695,11 +1733,9 @@ export class NewItemPropertyCmdlet implements ICmdlet {
   private create(ctx: CmdletContext, path: string): PSValue {
     const name = psValueToString(ctx.named['name'] ?? ctx.positional[1] ?? '');
     const raw  = ctx.named['value'] ?? ctx.positional[2];
-    const kind = psValueToString(ctx.named['propertytype'] ?? '').toLowerCase();
-    const numeric = kind === 'dword' || kind === 'qword';
-    const value: string | number = numeric
-      ? Number(psValueToString(raw ?? '0'))
-      : (typeof raw === 'number' ? raw : psValueToString(raw ?? ''));
+    const kind = registryKindOf(ctx, 'propertytype');
+    if (kind === null) return null;
+    const value: string | number = typeof raw === 'number' ? raw : psValueToString(raw ?? '');
     if (!path) { ctx.emitError('New-ItemProperty requires -Path'); return null; }
     if (!name) { ctx.emitError('New-ItemProperty requires -Name'); return null; }
 
@@ -1708,9 +1744,13 @@ export class NewItemPropertyCmdlet implements ICmdlet {
       const reg = ctx.providers.registry;
       // Sans `-Force`, PowerShell exige que la clé existe déjà ; le
       // fournisseur le dit lui-même par son message d'erreur.
-      const err = reg.setItemProperty(path, name, value);
-      if (err) { ctx.emitError(err); return null; }
-      return { [name]: value } as Record<string, PSValue>;
+      if (ctx.named['force'] !== true && Object.keys(reg.getItemPropertyValues?.(path) ?? {}).some((known) => known.toLowerCase() === name.toLowerCase())) {
+        ctx.emitError('The property already exists.');
+        return null;
+      }
+      const refusal = reg.setItemProperty(path, name, value, kind);
+      if (refusal !== '') return reportRegistryFailure(ctx, refusal.replace(/^Set-ItemProperty/, 'New-ItemProperty'));
+      return new GetItemPropertyCmdlet().execute({ ...ctx, positional: [], named: { path, name } });
     }
     if (hivePathMissingDrive(path)) {
       reportMissingDrive(ctx, path);
@@ -1805,7 +1845,7 @@ export class GetItemCmdlet implements ICmdlet {
     if (!path) { ctx.emitError('Get-Item requires -Path'); return null; }
     if (isRegistryPath(path)) {
       if (!ctx.providers.registry) requireRegistryProvider(path);
-      return ctx.providers.registry.getItem(path);
+      return registryKeyAt(ctx, path);
     }
     if (isWsmanPath(path)) return getWsmanItem(ctx, path);
     if (isCertificatePath(path)) {
@@ -1898,11 +1938,11 @@ function propagationFlagsText(inherit: readonly string[]): string {
   return flags.length === 0 ? 'None' : flags.join(', ');
 }
 
-function inheritFlagsOf(inheritance: string, propagation: string): string[] {
+function inheritFlagsOf(inheritance: string, propagation: string): AceInheritFlag[] {
   const has = (text: string, word: string): boolean => text.toLowerCase().includes(word.toLowerCase());
   return [
-    ...(has(inheritance, 'ObjectInherit') ? ['OI'] : []), ...(has(inheritance, 'ContainerInherit') ? ['CI'] : []),
-    ...(has(propagation, 'InheritOnly') ? ['IO'] : []), ...(has(propagation, 'NoPropagateInherit') ? ['NP'] : []),
+    ...(has(inheritance, 'ObjectInherit') ? ['OI' as const] : []), ...(has(inheritance, 'ContainerInherit') ? ['CI' as const] : []),
+    ...(has(propagation, 'InheritOnly') ? ['IO' as const] : []), ...(has(propagation, 'NoPropagateInherit') ? ['NP' as const] : []),
   ];
 }
 
@@ -1914,6 +1954,14 @@ export class GetAclCmdlet implements ICmdlet {
 
   execute(ctx: CmdletContext): PSValue {
     return perPath(ctx, path => this.aclOf(ctx, path));
+  }
+
+  private registryAclOf(ctx: CmdletContext, path: string): PSValue {
+    const info = readableRegistryKey(ctx, path);
+    const security = info === null ? null : ctx.providers.registry?.securityOf(path) ?? null;
+    if (info === null || security === null) return null;
+    const header = { path: psValueToString(registryNotes(info).PSPath), owner: security.owner, group: security.owner, isProtected: security.isProtected };
+    return accessControlObject(header, shownRegistryRules(security) as PSValue[], []);
   }
 
   private aclOf(ctx: CmdletContext, path: string): PSValue {
@@ -1940,6 +1988,7 @@ export class GetAclCmdlet implements ICmdlet {
       };
       return result;
     }
+    if (isRegistryPath(path)) return this.registryAclOf(ctx, path);
     const fs = ctx.providers.filesystem;
     if (!fs || !path) { ctx.emitError("Get-Acl : Cannot bind argument to parameter 'Path' because it is an empty string."); return null; }
     if (!fs.exists(path)) { missingPath(ctx, fs, path); return null; }
@@ -1964,12 +2013,21 @@ export class GetAclCmdlet implements ICmdlet {
       FileSystemRights:  a.permissions.join(', '),
       AuditFlags:        a.flags.map(f => f === 'success' ? 'Success' : 'Failure').join(', '),
       IdentityReference: a.principal,
-      IsInherited:       false,
+      IsInherited:       a.inherited === true,
+      InheritanceFlags:  inheritanceFlagsText(a.inherit ?? []),
+      PropagationFlags:  propagationFlagsText(a.inherit ?? []),
     } as unknown as PSValue));
+    return accessControlObject({ path, owner: acl.owner, group: 'BUILTIN\\Administrators', isProtected: acl.protected === true }, accessArr, auditArr);
+  }
+}
+
+interface AccessControlHeader { readonly path: string; readonly owner: string; readonly group: string; readonly isProtected: boolean }
+
+function accessControlObject(header: AccessControlHeader, accessArr: PSValue[], auditArr: PSValue[]): PSValue {
     const result: Record<string, PSValue> = {
-      Path:  path,
-      Owner: acl.owner,
-      Group: 'BUILTIN\\Administrators',
+      Path:  header.path,
+      Owner: header.owner,
+      Group: header.group,
       Access: accessArr as PSValue,
       Audit: auditArr as PSValue,
       AddAuditRule: ((rule: PSValue) => { auditArr.push(rule); return null; }) as unknown as PSValue,
@@ -1981,7 +2039,7 @@ export class GetAclCmdlet implements ICmdlet {
         if (idx >= 0) auditArr.splice(idx, 1);
         return null;
       }) as unknown as PSValue,
-      AreAccessRulesProtected: acl.protected === true,
+      AreAccessRulesProtected: header.isProtected,
       AddAccessRule: ((rule: PSValue) => { accessArr.push(rule); return null; }) as unknown as PSValue,
       RemoveAccessRule: ((rule: PSValue) => {
         const identity = psValueToString((rule as unknown as Record<string, PSValue>)['IdentityReference'] ?? '').toLowerCase();
@@ -2021,10 +2079,22 @@ export class GetAclCmdlet implements ICmdlet {
       }) as unknown as PSValue,
     };
     return result;
-  }
 }
 
 export class SetAclCmdlet implements ICmdlet {
+  private applyToRegistry(ctx: CmdletContext, path: string): null {
+    const registry = ctx.providers.registry;
+    const aclObj = ctx.named['aclobject'] ?? ctx.positional[1];
+    if (registry === undefined || readableRegistryKey(ctx, path) === null) return null;
+    if (typeof aclObj !== 'object' || aclObj === null || Array.isArray(aclObj)) {
+      ctx.emitError("Set-Acl : Cannot process argument because the value of argument 'AclObject' is not valid.");
+      return null;
+    }
+    const record = aclObj as Record<string, PSValue>;
+    const shown = Array.isArray(record['Access']) ? record['Access'] as unknown as Record<string, PSValue>[] : [];
+    return reportRegistryFailure(ctx, registry.secure(path, { isProtected: isTruthyPSValue(record['AreAccessRulesProtected'] ?? false), rules: registryRulesFrom(shown) }));
+  }
+
   readonly name = 'set-acl';
   readonly parameters = ['Path', 'LiteralPath', 'AclObject', 'InputObject', 'Passthru'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
@@ -2061,6 +2131,7 @@ export class SetAclCmdlet implements ICmdlet {
       if (!res.ok) ctx.emitError(`Set-Acl : ${res.message}`);
       return null;
     }
+    if (isRegistryPath(path)) return this.applyToRegistry(ctx, path);
     const fs = ctx.providers.filesystem;
     if (!fs) { ctx.emitFailure(driveNotFound('C')); return null; }
     if (!path) { ctx.emitError("Set-Acl : Cannot bind argument to parameter 'Path' because it is an empty string."); return null; }
@@ -2091,7 +2162,7 @@ export class SetAclCmdlet implements ICmdlet {
     // un descripteur, il ne l'ajoute pas au précédent.
     const audit = rec['Audit'];
     if (Array.isArray(audit) && fs.setAudit) {
-      fs.setAudit(path, audit.map(a => {
+      fs.setAudit(path, audit.filter(a => (a as unknown as Record<string, PSValue>)['IsInherited'] !== true).map(a => {
         const r = a as unknown as Record<string, PSValue>;
         const flagsRaw = psValueToString(r['AuditFlags'] ?? 'Success').toLowerCase();
         const flags: Array<'success' | 'failure'> = [];
@@ -2102,6 +2173,7 @@ export class SetAclCmdlet implements ICmdlet {
           flags: flags.length ? flags : ['success' as const],
           permissions: psValueToString(r['FileSystemRights'] ?? '')
             .split(',').map(x => x.trim()).filter(Boolean),
+          inherit: inheritFlagsOf(psValueToString(r['InheritanceFlags'] ?? 'None'), psValueToString(r['PropagationFlags'] ?? 'None')),
         };
       }).filter(r => r.principal));
     }

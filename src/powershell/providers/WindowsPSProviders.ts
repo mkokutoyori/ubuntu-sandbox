@@ -23,7 +23,7 @@ import { certificateThumbprint } from '@/network/pki/thumbprint';
 import type { DnsLookupFailure } from '@/network/devices/windows/dnsLookupFailure';
 import type { DhcpFailoverChanges, DhcpFailoverRequest } from '@/network/devices/windows/server/dhcp/WindowsDhcpServerRole';
 import { findWmiClass } from '@/network/devices/windows/WmiClasses';
-import { isAceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
+import { isAceInheritFlag, type WindowsFileSystem } from '@/network/devices/windows/WindowsFileSystem';
 import { CmdletRegistry } from '@/powershell/runtime/PSCmdletRegistry';
 import { RSAT_CAPABILITIES } from '@/powershell/cmdlets/core/rsatCapabilities';
 import { OPENSSH_CAPABILITIES, installOpenSsh, openSshCapabilityNamed, openSshInstalled, removeOpenSsh } from '@/network/devices/windows/openSshCapabilities';
@@ -33,7 +33,8 @@ import type { WindowsServer } from '@/network/devices/WindowsServer';
 import type { DirectoryStore } from '@/network/devices/windows/server/ad/DirectoryStore';
 import { MAIL_FOLDER_NAMES, type Mailbox as MailboxRecord } from '@/network/devices/windows/server/exchange/MailboxStore';
 import { domainOf } from '@/network/smtp/relay';
-import { PSRegistryProvider, WINDOWS_CLIENT_PRODUCT_IDENTITY, WINDOWS_SERVER_PRODUCT_IDENTITY } from '@/network/devices/windows/PSRegistryProvider';
+import { PSRegistryProvider, WINDOWS_CLIENT_PRODUCT_IDENTITY, WINDOWS_SERVER_PRODUCT_IDENTITY, type RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
+import type { RegistryAce, RegistryRight } from '@/network/devices/windows/RegistryAccess';
 import { PSEventLogProvider } from '@/network/devices/windows/PSEventLogProvider';
 import {
   LOOPBACK_IFINDEX, toDisplayName, toPortName, formatLinkSpeedMbps, withWindowsZone,
@@ -217,7 +218,6 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     const abs = this.abs(path);
     const r = this.fs().readFile(abs);
     if (!r.ok) throw dotNetIoError(abs, r.error);
-    this.pc.auditObjectAccess?.(abs, 'ReadData', '%%4416');
     return r.content ?? '';
   }
   tailFile(path: string, lines: number): string[] {
@@ -238,8 +238,9 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     const r = this.fs().appendFile(abs, content);
     if (!r.ok) throw dotNetIoError(abs, r.error);
   }
-  listDir(path: string): DirEntry[] {
-    const entries = this.fs().listDirectory(this.abs(path));
+  listDir(path: string): DirEntry[] { return this.directoryEntries(this.fs().listDirectory(this.abs(path))); }
+  enumerateDir(path: string): DirEntry[] { return this.directoryEntries(this.fs().enumerateDirectory(this.abs(path))); }
+  private directoryEntries(entries: ReturnType<WindowsFileSystem['listDirectory']>): DirEntry[] {
     return entries.map(e => ({
       name: e.name,
       isDirectory: e.entry.type === 'directory',
@@ -266,9 +267,6 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
         : this.fs().rmdir(abs);
       if (!r.ok) throw r.error === undefined ? new Error(`Cannot remove ${path}`) : dotNetIoError(abs, r.error);
     } else {
-      // L'audit précède la suppression : après, il n'y a plus d'objet
-      // dont lire la SACL.
-      this.pc.auditObjectAccess?.(abs, 'Delete', '%%1537');
       const r = this.fs().deleteFile(abs);
       if (!r.ok) throw r.error === undefined ? new Error(`Cannot remove ${path}`) : dotNetIoError(abs, r.error);
     }
@@ -343,14 +341,12 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
     const e = this.fs().resolve(abs);
     if (!e || this.fs().isRemote(abs)) return false;
     const users = this.pc.getUserManager();
-    const previous = new Set(e.acl.map((ace) => JSON.stringify(ace)));
+    const previous = this.fs().effectiveDescriptorOf(abs);
     e.acl = aces.map((ace) => ({
       principal: users.qualifiedAccountName(ace.principal) ?? ace.principal, type: ace.type, permissions: [...ace.permissions],
       ...(ace.inherit && ace.inherit.length > 0 ? { inherit: ace.inherit.filter(isAceInheritFlag) } : {}),
     }));
-    for (const ace of e.acl) {
-      if (!previous.has(JSON.stringify(ace))) this.announceAclChange(abs, ace, true);
-    }
+    if (previous !== null) this.pc.announceDescriptorChange(abs, previous);
     return true;
   }
   setOwner(path: string, owner: string): boolean {
@@ -358,38 +354,19 @@ class WindowsFileSystemAdapter implements IFileSystemProvider {
   }
   addAce(path: string, ace: { principal: string; type: 'allow' | 'deny'; permissions: string[] }): boolean {
     const abs = this.abs(path);
-    const before = JSON.stringify(this.fs().getACL(abs));
+    const previous = this.fs().effectiveDescriptorOf(abs);
     const ok = this.fs().addACE(abs, { ...ace });
-    if (ok) this.announceAclChange(abs, ace, JSON.stringify(this.fs().getACL(abs)) !== before);
+    if (ok && previous !== null) this.pc.announceDescriptorChange(abs, previous);
     return ok;
   }
-  private announceAclChange(abs: string, ace: { principal: string; permissions: readonly string[] }, changed: boolean): void {
-    if (changed) this.pc.auditPermissionChange?.(abs, ace.principal, ace.permissions.join(', '));
-    this.pc.getBus().publish({
-      topic: 'windows.filesystem.acl-changed',
-      payload: {
-        deviceId: this.pc.id,
-        path: abs,
-        identity: ace.principal,
-        permissions: ace.permissions.join(', '),
-        changedBy: this.pc.getUserManager().currentUser,
-      },
-    });
-  }
   getAudit(path: string) {
-    return this.fs().getSacl(this.abs(path));
+    return this.fs().saclOf(this.abs(path));
   }
-  setAudit(path: string, rules: Array<{ principal: string; flags: Array<'success' | 'failure'>; permissions: string[] }>): boolean {
+  setAudit(path: string, rules: Parameters<WindowsFileSystem['setSacl']>[1]): boolean {
     const abs = this.abs(path);
-    const before = JSON.stringify(this.fs().getSacl(abs));
+    const previous = this.fs().effectiveDescriptorOf(abs);
     const ok = this.fs().setSacl(abs, rules);
-    // 4670 ne se déclenche que si le descripteur a *changé* : appliquer
-    // deux fois la même SACL ne modifie rien, et l'annoncer serait
-    // exactement le genre d'affirmation sans fondement qu'on traque.
-    if (ok && JSON.stringify(this.fs().getSacl(abs)) !== before) {
-      this.pc.auditPermissionChange?.(abs, rules.map((r) => r.principal).join(', '),
-        `SACL: ${rules.map((r) => r.permissions.join('/')).join(', ')}`);
-    }
+    if (ok && previous !== null) this.pc.announceDescriptorChange(abs, previous);
     return ok;
   }
   setAclProtected(path: string, isProtected: boolean, preserveInherited = false): boolean {
@@ -1856,33 +1833,43 @@ class WindowsRegistryAdapter implements IRegistryProvider {
   // executor can share the same in-memory hive (see WindowsPSProviders ctor).
   constructor(
     private readonly reg: PSRegistryProvider,
-    private readonly mayWriteMachineHive: () => boolean,
+    private readonly mayAccess: (path: string, right: RegistryRight) => boolean,
   ) {}
 
-  private refused(cmdlet: string, path: string, mustExist: boolean): string | null {
-    if (!this.reg.targetsMachineHive(path) || this.mayWriteMachineHive()) return null;
-    if (mustExist && !this.reg.testPath(path)) return null;
-    return `${cmdlet}: Requested registry access is not allowed.`;
+  private refused(cmdlet: string, path: string, right: RegistryRight): string | null {
+    return this.mayAccess(path, right) ? null : `${cmdlet}: Requested registry access is not allowed.`;
   }
 
-  testPath(path: string): boolean              { return this.reg.testPath(path); }
-  getItem(path: string): string                 { return this.reg.getItem(path); }
-  getChildItem(path: string): string            { return this.reg.getChildItem(path); }
+  private refusedOnKey(cmdlet: string, path: string, right: RegistryRight): string | null {
+    return this.reg.testPath(path) ? this.refused(cmdlet, path, right) : null;
+  }
+
+  testPath(path: string): boolean { return this.reg.testPath(path); }
+  keyInfo(path: string) { return this.reg.keyInfo(path); }
+  childKeyInfos(path: string) { return this.reg.childKeyInfos(path); }
+  readRefusal(path: string): string | null { return this.mayAccess(path, 'ReadKey') ? null : 'Requested registry access is not allowed.'; }
+  securityOf(path: string) { return this.reg.securityOf(path); }
+  secure(path: string, security: { readonly isProtected: boolean; readonly rules: readonly RegistryAce[] }): string {
+    const refusal = this.refusedOnKey('Set-Acl', path, 'ChangePermissions');
+    if (refusal !== null) return refusal;
+    this.reg.secure(path, security);
+    return '';
+  }
   newItem(path: string, force: boolean): string {
-    return this.refused('New-Item', path, false) ?? this.reg.newItem(path, force);
+    return this.refused('New-Item', path, 'CreateSubKey') ?? this.reg.newItem(path, force);
   }
   removeItem(path: string, recurse: boolean): string {
-    return this.refused('Remove-Item', path, true) ?? this.reg.removeItem(path, recurse);
+    return this.refusedOnKey('Remove-Item', path, 'Delete') ?? this.reg.removeItem(path, recurse);
   }
   getItemProperty(path: string, name?: string): string { return this.reg.getItemProperty(path, name); }
   getItemPropertyValues(path: string) { return this.reg.getItemPropertyValues(path); }
-  setItemProperty(path: string, name: string, value: string | number): string {
-    return this.refused('Set-ItemProperty', path, true) ?? this.reg.setItemProperty(path, name, value);
+  setItemProperty(path: string, name: string, value: string | number, type?: RegistryValueType): string {
+    return this.refusedOnKey('Set-ItemProperty', path, 'SetValue') ?? this.reg.setItemProperty(path, name, value, type);
   }
   removeItemProperty(path: string, name: string): string {
-    return this.refused('Remove-ItemProperty', path, true) ?? this.reg.removeItemProperty(path, name);
+    return this.refusedOnKey('Remove-ItemProperty', path, 'SetValue') ?? this.reg.removeItemProperty(path, name);
   }
-  getPSDrive(): string                           { return this.reg.getPSDrive(); }
+  getPSDrive(): string { return this.reg.getPSDrive(); }
 }
 
 // ── Event-log adapter (minimal — returns parsed shape where possible) ──────
@@ -2576,7 +2563,7 @@ class WindowsNetworkAdapter implements INetworkProvider {
   clearDnsClientCache(): void { this.pc.dnsCache.flush(); }
   invokeWebRequest(url: string, options?: import('@/network/devices/windows/webRequest').WebRequestOptions) { return this.pc.invokeWebRequest(url, options); }
   sendMailMessage(opts: Parameters<WindowsPC['sendMailMessage']>[0]) { return this.pc.sendMailMessage(opts); }
-  openSyslogConnection(server: string, port: number, transport: 'udp' | 'tcp') { return this.pc.openSyslogConnection(server, port, transport); }
+  openSocketConnection(server: string, port: number, transport: 'udp' | 'tcp') { return this.pc.openSocketConnection(server, port, transport); }
   ipGlobalProperties() { return this.pc.ipGlobalProperties(); }
   testPingProbe(target: string, count = 1, options: PingProbeOptions = {}) {
     const ip = this.resolveTargetSync(target);
@@ -4178,7 +4165,7 @@ export function createWindowsPSProviders(
       advance: (ms) => (pc as unknown as { advanceTime: (ms: number) => void }).advanceTime(ms),
     }),
     users:          new WindowsUserAdapter(pc),
-    registry:       new WindowsRegistryAdapter(reg, () => pc.getUserManager().isCurrentUserAdmin()),
+    registry:       new WindowsRegistryAdapter(reg, (path, right) => pc.mayAccessRegistry(path, right)),
     eventLog:       new WindowsEventLogAdapter(log),
     directoryAudit: pc.directoryAudit(),
     pipelineAudit:  pc.pipelineAudit(),

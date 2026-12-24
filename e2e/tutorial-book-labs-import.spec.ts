@@ -206,6 +206,18 @@ test('21-fin-de-la-partie-4.json (Windows Server security book, end of part 4) o
   expect(opened.pageErrors).toEqual([]);
 });
 
+const WINDOWS_SECURITY_PART_SIX_LAB = join(process.cwd(), 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/26-fin-de-la-partie-6.json');
+
+test('26-fin-de-la-partie-6.json (Windows Server security book, end of part 6) opens through the Import button, every device and cable, with an audit that writes and a copy of the log on the other server', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, WINDOWS_SECURITY_PART_SIX_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.10')).toMatch(/\(0% loss\)/);
+  expect(await runOnLabDevice(page, 'SRV-ARPEGE', 'auditpol /get "/subcategory:File System"')).toMatch(/File System +Success and Failure/);
+  expect(await runOnLabDevice(page, 'SRV-SAUVEGARDE', "grep -c ' 1102 ' /var/log/distants/192.168.20.10.log")).toMatch(/^[1-9]\d*$/m);
+  expect(opened.pageErrors).toEqual([]);
+});
+
 const WINDOWS_SECURITY_PART_SEVEN_LAB = join(process.cwd(), 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/31-fin-de-la-partie-7.json');
 
 test('31-fin-de-la-partie-7.json (Windows Server security book, end of part 7) opens through the Import button, every device and cable, with a domain whose members, policies and controller hold', async ({ page }) => {

@@ -19,6 +19,7 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { PSLexer }  from '@/powershell/lexer/PSLexer';
+import { newSocketObject } from '@/powershell/runtime/SocketObjects';
 import { makePSCredentialFromSecret, isPSCredential, isSecureStringValue, SECURE_STRING_TYPE_NAME, PS_CREDENTIAL_TYPE_NAME } from '@/powershell/credential/PSCredential';
 import { PSParser } from '@/powershell/parser/PSParser';
 import { PS_OPERATOR_PARAMS } from '@/powershell/lexer/PSToken';
@@ -2535,6 +2536,9 @@ export class PSRuntime {
     const enumType = this.enums.get(tname);
     if (enumType !== undefined) return enumType.member(node.member) ?? null;
     if (tname === 'enum' || tname === 'system.enum') return this.enumStatics(node.member.toLowerCase());
+    if (node.member.toLowerCase() === 'new' && /(^|\.)(tcpclient|udpclient|streamwriter)$/.test(tname)) {
+      return ((...args: PSValue[]) => newSocketObject(tname, this.providers.network, args) ?? null) as unknown as PSValue;
+    }
     const exceptionType = resolveExceptionType(node.typeName);
     if (exceptionType !== null && node.member.toLowerCase() === 'new') {
       return ((message?: PSValue) => makeExceptionObject(exceptionType, message === undefined || message === null ? defaultExceptionMessage(exceptionType) : String(message))) as unknown as PSValue;
@@ -3347,7 +3351,7 @@ export class PSRuntime {
         const cur = (env.get(vname) as PSValue) ?? 0;
         const newVal = this.arithmetic(ce.name === '++' ? '+' : '-', cur, 1);
         env.update(vname, newVal);
-        return newVal;
+        return null;
       }
     }
 
@@ -5300,7 +5304,7 @@ export class PSRuntime {
       default: {
         // PowerShell array member enumeration: access member on each element,
         // unwrap to scalar if only one result.
-        const mapped = arr.map(el => this.getMember(el, member)).filter(v => v !== null && v !== undefined);
+        const mapped = arr.flatMap(el => this.getMember(el, member)).filter(v => v !== null && v !== undefined);
         if (mapped.length === 0) {
           this.memberEnumerationEmpty = arr.length === 0;
           return null;
