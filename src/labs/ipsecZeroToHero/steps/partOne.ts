@@ -137,7 +137,7 @@ const UNDER_THE_HOOD: readonly TutorialStep[] = [
   linux('ch05-assembler', 'SRV-LABO', `echo 'c0ffee01 00000001' | xxd -r -p > entete\ncat entete iv chiffre > corps\n${HMAC} -binary corps | head -c 16 > sceau\ncat corps sceau > paquet.esp\nxxd paquet.esp`, [/^00000000: c0ff ee01 0000 0001 /m, /^00000040: (?:[0-9a-f]{4} ){4}/m]),
   linux('ch05-spi', 'SRV-LABO', 'xxd -p -l 4 paquet.esp\nxxd -p -s 4 -l 4 paquet.esp', [/^c0ffee01\n00000001$/m]),
   linux('ch05-verifier', 'SRV-LABO', `tail -c 16 paquet.esp | xxd -p\nhead -c -16 paquet.esp > corps-recu\n${HMAC} -binary corps-recu | head -c 16 | xxd -p`, [/^([0-9a-f]{32})\n\1$/m]),
-  linux('ch05-ouvrir', 'SRV-LABO', 'openssl enc -d -aes-256-cbc -nopad -K $(cat cle.txt) -iv $(xxd -p -s 8 -l 16 paquet.esp) -in <(tail -c +25 corps-recu) | xxd', [/^00000000: 4672 6f6d 656e 7420 3a20 3430 2074 2e0a  Froment : 40 t\.\.$/m]),
+  linux('ch05-ouvrir', 'SRV-LABO', 'openssl enc -d -aes-256-cbc -nopad -K $(cat cle.txt) -iv $(xxd -p -s 8 -l 16 paquet.esp) -in <(tail -c +25 corps-recu) | xxd', [/^00000000: 4672 6f6d 656e 7420 3a20 3430 2074 2e0a {2}Froment : 40 t\.\.$/m]),
   linux('ch05-ex-coulisses', 'SRV-LABO', "(head -c 7 paquet.esp; printf '\\x02'; tail -c +9 paquet.esp) > suspect.esp\nxxd -l 16 suspect.esp", [/^00000000: c0ff ee01 0000 0002 /m]),
   linux('ch05-ex-verifier', 'SRV-LABO', `tail -c 16 suspect.esp | xxd -p\nhead -c -16 suspect.esp > corps-suspect\n${HMAC} -binary corps-suspect | head -c 16 | xxd -p`, [/^([0-9a-f]{32})\n(?!\1)[0-9a-f]{32}$/m]),
 ];
