@@ -2132,7 +2132,7 @@ export class LinuxServiceManager {
     this.environment.clear();
     this.daemonReload();
     this.reachTargetsBelowDefault();
-    for (const name of running) {
+    for (const name of socketsFirst(running, (each) => each)) {
       const u = this.unitNamed(name);
       if (u && !name.endsWith('.target') && u.state !== 'active' && u.enabled !== 'masked') this.startOne(name);
     }
@@ -2141,8 +2141,9 @@ export class LinuxServiceManager {
 
   private stopEveryUnit(keptRunning: ReadonlySet<string> = new Set()): string[] {
     const running: string[] = [];
+    const kept = new Set([...keptRunning].flatMap((name) => [name, ...this.socketsTriggering(name)]));
     for (const u of [...this.units.values()]) {
-      if (keptRunning.has(u.name)) continue;
+      if (kept.has(u.name)) continue;
       u.autoRestartPending = false;
       u.startLimitHit = false;
       u.restartEpochs = [];
@@ -2813,7 +2814,7 @@ export class LinuxServiceManager {
   private startEnabledServices(): void {
     this.reachTargetsBelowDefault();
     const reached = new Set(this.dependencyGraph().activationClosure(this.defaultTarget()));
-    for (const u of [...this.units.values()]) {
+    for (const u of socketsFirst([...this.units.values()], ({ name }) => name)) {
       const wanted = u.enabled === 'enabled' ? this.isWantedAtBoot(u, reached) : u.enabled === 'static' && this.isWantedByDistribution(u, reached);
       if (wanted && u.state !== 'active' && !u.name.endsWith('.target')) {
         this.startSocketsOf(u);
@@ -2940,6 +2941,11 @@ function unitNamesAfter(before: readonly string[] | undefined, value: string): s
 }
 
 const installNames = (before: readonly string[] | undefined, value: string): string[] => (value === '' ? [] : unitNamesAfter(before, value));
+
+function socketsFirst<T>(units: readonly T[], nameOf: (unit: T) => string): T[] {
+  const isSocket = (unit: T): boolean => unitSuffix(nameOf(unit)) === 'socket';
+  return [...units.filter(isSocket), ...units.filter((unit) => !isSocket(unit))];
+}
 
 function secondsOf(value: string): number | undefined {
   const span = parseSec(value);

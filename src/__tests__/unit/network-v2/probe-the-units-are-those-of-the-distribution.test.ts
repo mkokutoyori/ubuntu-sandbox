@@ -9,11 +9,13 @@
  * (2026-12-16); auditd 1:3.0.7-1build1, chrony 4.2-2ubuntu2, freeradius 3.0.26 and at 3.2.5-1ubuntu1 for theirs;
  * systemd 249.11 src/shared/install.c (UNIT_FILE_ALIAS).
  *
- * Discrimination (the probe run on commit 00aa02dd4): 7 of the 8 cases fall. The one that passes either way is the WITNESS:
+ * Discrimination (the probe run on commit 00aa02dd4): 7 of the 8 cases fall; the ninth, on an opened
+ * topology (systemd v249 src/core/socket.c, status_message_formats), falls on commit 38962c5f6. The one that passes either way is the WITNESS:
  * the services started at boot still run, and none failed.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
+import { exportTopology, importTopology } from '@/store/topologySerializer';
 
 let server: LinuxServer;
 const run = (line: string): Promise<string> => server.executeCommand(line);
@@ -66,6 +68,16 @@ describe('the sockets', () => {
       'route 1361 systemd-networkd.socket systemd-networkd.service', '7 sockets listed.',
     ]));
     expect(await run('systemctl is-active syslog.socket')).toBe('active');
+  });
+
+  it('listen before the services they activate when a saved topology is opened', async () => {
+    const saved = JSON.parse(JSON.stringify(exportTopology('p', new Map([[server.getId(), server]]), [])));
+    const { deviceInstances } = await importTopology(saved);
+    server = [...deviceInstances.values()][0] as LinuxServer;
+    expect(await run('systemctl is-active syslog.socket dbus.socket systemd-journald.socket')).toBe('active\nactive\nactive');
+    const journal = await run('journalctl --no-pager');
+    expect(journal).not.toMatch(/already active, refusing/);
+    expect(journal).toMatch(/Listening on Syslog Socket\.[\s\S]*Started System Logging Service\./);
   });
 
   it('WITNESS: the services started at boot run, and none failed', async () => {

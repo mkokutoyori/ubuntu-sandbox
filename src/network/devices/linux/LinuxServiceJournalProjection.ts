@@ -14,7 +14,7 @@ import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import { signalNumber } from '@/bash/runtime/Signals';
 import type { LinuxLogManager } from './LinuxLogManager';
 import { journalledExitStatus } from './systemd/ExitStatus';
-import { fullUnitName } from './systemd/DependencyGraph';
+import { fullUnitName, unitSuffix } from './systemd/DependencyGraph';
 import { describeEnd } from './systemd/ServiceRun';
 import type {
   ServiceLifecyclePayload,
@@ -28,6 +28,11 @@ import type {
 } from './events';
 
 export type UnitDescriber = (name: string) => string;
+
+interface JobResultWording { readonly started: string; readonly startFailed: string; readonly stopped: string }
+const SERVICE_WORDING: JobResultWording = { started: 'Started %s.', startFailed: 'Failed to start %s.', stopped: 'Stopped %s.' };
+const SOCKET_WORDING: JobResultWording = { started: 'Listening on %s.', startFailed: 'Failed to listen on %s.', stopped: 'Closed %s.' };
+const wordingOf = (name: string): JobResultWording => (unitSuffix(name) === 'socket' ? SOCKET_WORDING : SERVICE_WORDING);
 
 export class LinuxServiceJournalProjection {
   private readonly subscriptions: Unsubscribe[] = [];
@@ -82,7 +87,7 @@ export class LinuxServiceJournalProjection {
   private journalStarted(p: ServiceLifecyclePayload): void {
     if (p.deviceId !== this.deviceId) return;
     this.startJobs.delete(p.name);
-    this.journalJob(p, p.type === 'oneshot' ? 'Finished %s.' : 'Started %s.');
+    this.journalJob(p, p.type === 'oneshot' ? 'Finished %s.' : wordingOf(p.name).started);
   }
 
   private journalTarget(p: ServiceStateChangedPayload): void {
@@ -95,7 +100,7 @@ export class LinuxServiceJournalProjection {
     if (p.deviceId !== this.deviceId || p.name.endsWith('.target')) return;
     const unit = fullUnitName(p.name);
     if (p.resultJournaled !== true) this.logManager.logSystemd(unit, `${unit}: Deactivated successfully.`);
-    this.journalJob(p, 'Stopped %s.');
+    this.journalJob(p, wordingOf(p.name).stopped);
   }
 
   private journalMessage(p: ServiceMessagePayload): void {
@@ -109,7 +114,7 @@ export class LinuxServiceJournalProjection {
     const unit = fullUnitName(p.name);
     if (p.resultJournaled !== true) this.logManager.logSystemd(unit, `${unit}: Failed with result '${p.reason ?? 'failure'}'.`, 'warning');
     if (!this.startJobs.delete(p.name) && p.startJobFailed !== true) return;
-    this.journalJob(p, 'Failed to start %s.', 'err');
+    this.journalJob(p, wordingOf(p.name).startFailed, 'err');
   }
 
   private journalControlExit(p: ServiceControlExitedPayload): void {
