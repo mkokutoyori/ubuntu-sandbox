@@ -787,6 +787,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
         for (const packet of this.throughCryptoMap(ipPkt, p)) this.sendIpv4FrameArpAware(p, packet, nextHopIP);
       },
       resolveRoute: (targetIp: string) => this.resolveRouteForHost(targetIp),
+      pathMtu: (remoteIp: string, linkMtu: number) => Math.min(linkMtu, this.ipsecEngine?.tunnelMtuTowards(remoteIp) ?? linkMtu),
       resolveRoute6: (targetIp: string) => {
         const path = this.ipv6Engine.resolvePath(new IPv6Address(targetIp));
         return path ? { iface: path.iface, nextHopIp: path.nextHopIP.toString() } : null;

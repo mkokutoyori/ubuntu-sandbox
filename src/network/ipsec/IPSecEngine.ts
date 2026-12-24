@@ -5960,6 +5960,13 @@ export class IPSecEngine implements IProtocolEngine {
     return `permit ${protocol} ${side(localEnd(selector))} ${side(remoteEnd(selector))}`;
   }
 
+  tunnelMtuTowards(remoteIp: string): number | null {
+    const room = [...this.ipsecSADB.values()].flat()
+      .filter((sa) => selectorPairs(sa.trafficSelectors).some((pair) => sideCovers(pair.dstAddress, pair.dstWildcard, remoteIp)))
+      .map((sa) => sa.ipMTU);
+    return room.length === 0 ? null : Math.min(...room);
+  }
+
   cryptoSessions(): CryptoSession[] {
     const now = simulationNowMs();
     const peers = new Set<string>([...this.ikeSADB.keys(), ...this.ikev2SADB.keys(), ...this.ipsecSADB.keys()]);

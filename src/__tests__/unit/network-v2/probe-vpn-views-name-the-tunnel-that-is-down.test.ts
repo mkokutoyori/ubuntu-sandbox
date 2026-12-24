@@ -7,10 +7,10 @@
  * the cookies of the previous SA (or none), announced the deletion of an SA that never existed and lost the quotes of an all-digit SPI;
  * a refused IKEv2 proposal or proof left nothing in the log of the responder; `nat outbound` translated nothing on VRP, which has no inside interface;
  * VRP's hmac-sha1-96 was no known hash;
- * what a router answered in TCP to a host behind a tunnel left in clear; iptables knew neither esp nor ah by name;
+ * what a router answered in TCP to a host behind a tunnel left in clear, and overflowed it once encrypted; iptables knew neither esp nor ah by name;
  * an ESP packet read back from a pcap and replayed was not seen as ESP by the gateway.
  *
- * Discriminated on 6d7fabfd1: 13 of 14 cases fall. The one that passes either way is the witness, the tunnel of the same lab that comes up.
+ * Discriminated on 6d7fabfd1: 14 of 15 cases fall. The one that passes either way is the witness, the tunnel of the same lab that comes up.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resolve } from 'path';
@@ -101,6 +101,15 @@ describe('the views of a tunnel that is down', () => {
     expect(out[1]).toContain('1 received');
     expect(out[2]).toContain('succeeded');
   });
+
+  it('a long answer of a router fits in its own tunnel', async () => {
+    const out = await play(
+      [vrp, 'R-ANCELIN', 'system-view\nrsa local-key-pair create\nstelnet server enable\naaa\nlocal-user gerant password irreversible-cipher Tamis-Fin-7719\nlocal-user gerant privilege level 15\nlocal-user gerant service-type ssh\nquit\nssh user gerant authentication-type password\nssh user gerant service-type stelnet\nuser-interface vty 0 4\nauthentication-mode aaa\nprotocol inbound ssh\nquit\nquit'],
+      [fortios, 'FGT-TREVAL', 'config firewall policy\nedit 20\nset service "ALL"\nnext\nend'],
+      [linux, 'SRV-ERP', 'timeout 20 sshpass -p Tamis-Fin-7719 ssh -o StrictHostKeyChecking=accept-new gerant@10.30.0.1 "display current-configuration" | wc -l'],
+    );
+    expect(Number(out[2])).toBeGreaterThan(60);
+  }, 60_000);
 
   it('iptables knows the protocols of /etc/protocols by name', async () => {
     const [out] = await play([linux, 'GW-BREZAC', 'iptables -A INPUT -p esp -j ACCEPT\niptables -A INPUT -p zorglub -j ACCEPT\niptables -S INPUT']);
