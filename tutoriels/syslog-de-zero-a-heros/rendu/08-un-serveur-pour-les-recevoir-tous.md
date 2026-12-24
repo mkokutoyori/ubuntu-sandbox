@@ -230,7 +230,7 @@ Ne vous laissez pas impressionner par les caractères bizarres juste après la l
 |---|---|---|
 | PRI | `<132>` | `local0` (16) × 8 + `warning` (4) = 132 |
 | Version | `1` | format RFC 5424 |
-| Horodatage | `2026-12-20T…+00:00` | complet, avec l'année et le fuseau |
+| Horodatage | `2027-01-04T…+00:00` | complet, avec l'année et le fuseau |
 | Machine | `pc-admin` | l'émetteur, écrit par lui-même |
 | Programme | `torrefaction` | notre étiquette `-t` |
 | Processus, identifiant | `- -` | vides |
