@@ -5021,6 +5021,7 @@ export class IPSecEngine implements IProtocolEngine {
       if (refusal !== null) {
         this.respondingIke.delete(srcIp);
         this.rejectIke(srcIp, refusal, msg);
+        this.announceFailure(srcIp, 1, refusal);
         return;
       }
       if (session.offer.authMode === 'eap' && session.peerEntry?.eapServer !== undefined) {

@@ -5,10 +5,10 @@
  * Command Reference S to Z, Table 74: DOWN, DOWN-NEGOTIATING); a VRP ike peer offered every `ike proposal` instead of the one it names, and an
  * IKEv2 refusal was listed as v1; `get vpn ipsec stats tunnel` counted every selector up as soon as its tunnel was; the FortiGate VPN log named
  * the cookies of the previous SA (or none), announced the deletion of an SA that never existed and lost the quotes of an all-digit SPI;
- * a refused IKEv2 proposal left nothing in the log of the responder; `nat outbound` translated nothing on VRP, which has no inside interface;
+ * a refused IKEv2 proposal or proof left nothing in the log of the responder; `nat outbound` translated nothing on VRP, which has no inside interface;
  * an ESP packet read back from a pcap and replayed was not seen as ESP by the gateway.
  *
- * Discriminated on 6d7fabfd1: 8 of 9 cases fall. The one that passes either way is the witness, the tunnel of the same lab that comes up.
+ * Discriminated on 6d7fabfd1: 9 of 10 cases fall. The one that passes either way is the witness, the tunnel of the same lab that comes up.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resolve } from 'path';
@@ -84,6 +84,15 @@ describe('the views of a tunnel that is down', () => {
     expect(out[2]).toMatch(/203\.0\.113\.2:500 +v2:1/);
     expect(out[3]).toMatch(/cookies="(?!0{16})[0-9a-f]{16}\/[0-9a-f]{16}".*reason="peer SA proposal not match local policy"/);
     expect(out[3]).not.toContain('delete_phase1_sa');
+  });
+
+  it('a wrong key presented to the FortiGate is an error of its log too', async () => {
+    const out = await play(
+      [vrp, 'R-ANCELIN', 'system-view\nike peer TREVAL\npre-shared-key cipher Autre-Cle\nquit\nquit'],
+      [linux, 'PC-ANCELIN', 'ping -c 1 10.10.0.20'],
+      [fortios, 'FGT-TREVAL', VPN_LOG],
+    );
+    expect(out[2]).toMatch(/logid="0101037124".*reason="probable preshared key mismatch"/);
   });
 
   it('the FortiGate counts the selectors that are up, not those of a tunnel that is up', async () => {
