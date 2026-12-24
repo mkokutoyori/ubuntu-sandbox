@@ -28,7 +28,7 @@ Pour finir, il coche la facture 4 comme payée. Un petit cadeau à quelqu'un, sa
 
 ### Le sujet
 
-Oubliez ce que vous venez de taper. Il est 3 h 15, vous êtes en pyjama, et vous ne savez rien. Odile a besoin de réponses, dans cet ordre :
+Oubliez ce que vous venez de taper. Il est 3 h 15, vous êtes en pyjama, et vous ne savez rien. (Vos écrans, eux, afficheront l'heure de votre machine, et ce livre celle de la nôtre : le voleur est passé à 8 h 05. Jouez le jeu, lisez « 3 h ».) Odile a besoin de réponses, dans cet ordre :
 
 1. Que faut-il sauver **avant** de toucher à quoi que ce soit ?
 2. Quel compte, depuis quelle machine, à quelle heure ?
