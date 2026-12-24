@@ -96,7 +96,7 @@ Avec `use_last_arch_timestamp => TRUE`, rien n'est supprimé. Avec `FALSE`, **to
 
 ### Le ménage automatique
 
-La purge peut être confiée à un job, comme au chapitre 19. `DBMS_AUDIT_MGMT` le crée lui-même :
+La purge peut être confiée à un job, comme au chapitre 15. `DBMS_AUDIT_MGMT` le crée lui-même :
 
 {{step:ch43-menage}}
 

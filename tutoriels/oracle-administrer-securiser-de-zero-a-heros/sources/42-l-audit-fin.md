@@ -76,7 +76,7 @@ Que se passe-t-il si la procédure elle-même échoue ? Cassons son registre, po
 
 C'est logique : mieux vaut fermer la vitrine que la laisser sans surveillance. Mais imaginez la scène avec un gestionnaire qui envoie un courriel, le jour où le serveur de messagerie est arrêté. Plus personne ne peut payer. Et l'erreur, vue du guichet, est incompréhensible.
 
-D'où trois conseils : un gestionnaire doit être **court**, il doit **attraper ses propres erreurs** (`EXCEPTION WHEN OTHERS`) si l'activité passe avant l'alarme, et il ne doit jamais **attendre** un autre serveur. Il écrit dans une table, et un job du chapitre 19 se charge d'envoyer les courriels.
+D'où trois conseils : un gestionnaire doit être **court**, il doit **attraper ses propres erreurs** (`EXCEPTION WHEN OTHERS`) si l'activité passe avant l'alarme, et il ne doit jamais **attendre** un autre serveur. Il écrit dans une table, et un job du chapitre 15 se charge d'envoyer les courriels.
 
 Réparons :
 
