@@ -8,6 +8,7 @@ import {
   type ICMPPacket, type IPv4Packet, type MACAddress,
 } from '../../../../core/types';
 import { IPV4_FLAG_DF } from '../../../../core/Ipv4Fragmentation';
+import type { Nat46Destination } from '../../nat/FirewallNat46';
 import type { InterfaceTable } from '../../l3/InterfaceTable';
 import type { RouteTable } from '../../l3/RouteTable';
 import type { IntraSwitchPolicy } from '../../l3/SwitchGroupTable';
@@ -119,6 +120,15 @@ export interface FirewallServices {
   isBannedSource?: (address: string) => boolean;
   onDosAnomaly?: (finding: DosFinding, iface: string, traffic: DosTraffic) => void;
   ingressOptions?: IngressInterfaceOptionsReader;
+  nat46?: Nat46Gate;
+}
+
+export interface Nat46Gate {
+  destinationOf(ingress: string, zone: string, packet: IPv4Packet, nat44RuleId?: string): Nat46Destination | undefined;
+  egressOf(destination: Nat46Destination): string | undefined;
+  nafOf(ingress: string): string;
+  poolsFor(rule: SecurityRule, probe: PolicyProbe): readonly string[];
+  reserve(ingress: string, packet: IPv4Packet, destination: Nat46Destination, pools: readonly string[], simulated: boolean): boolean;
 }
 
 function vdom(services: FirewallServices, context: PacketContext): VdomServices {
@@ -190,6 +200,7 @@ function acceptsSessionWithoutSyn(context: PacketContext): boolean {
 
 const pendingTranslations = new WeakMap<object, SessionTranslation>();
 const expectedParents = new WeakMap<object, number>();
+const crossingToIpv6 = new WeakMap<object, Nat46Destination>();
 
 function deny(
   context: PacketContext, stage: string, reason: VerdictReason, ruleId?: string,
@@ -871,16 +882,36 @@ function natDestinationStage(services: FirewallServices): PipelineStage {
       if (routedWithoutInspection.has(context)) return proceed(context, 'nat-destination', 'asymroute');
       if (!packet || !vdom(services, context).nat) return proceed(context, 'nat-destination', 'no-nat');
 
+
       const outcome = vdom(services, context).nat.translateInbound(packet, natContextOf(context));
-      if (!outcome.translation) return proceed(context, 'nat-destination', 'no-match');
+      const nat44RuleId = outcome.translation === undefined ? undefined : outcome.matchedRuleId;
+      const crossing = services.nat46?.destinationOf(context.ingressPort, context.ingressZone ?? '', outcome.packet, nat44RuleId);
+      if (crossing !== undefined) {
+        crossingToIpv6.set(context, crossing);
+        context.translatedToIpv6 = crossing;
+      }
+      if (!outcome.translation && crossing === undefined) return proceed(context, 'nat-destination', 'no-match');
 
       context.packet = outcome.packet;
       context.destinationTranslated = true;
-      context.destinationNatRuleId = outcome.matchedRuleId;
-      pendingTranslations.set(context, outcome.translation);
-      return proceed(context, 'nat-destination', outcome.matchedRuleId);
+      context.destinationNatRuleId = crossing?.ruleId ?? outcome.matchedRuleId;
+      if (outcome.translation) pendingTranslations.set(context, outcome.translation);
+      return proceed(context, 'nat-destination', context.destinationNatRuleId);
     },
   };
+}
+
+function crossToIpv6(
+  services: FirewallServices, context: PacketContext, packet: IPv4Packet, crossing: Nat46Destination,
+): FilterVerdict<PacketContext> {
+  const rule = context.matchedPolicy;
+  const pools = rule === undefined ? [] : services.nat46?.poolsFor(rule, policyProbe(services, context, packet)) ?? [];
+  if (pools.length === 0) return deny(context, 'nat-source', 'nat-no-rule', rule?.id);
+  if (services.nat46?.reserve(context.ingressPort, packet, crossing, pools, context.simulated) !== true) {
+    return deny(context, 'nat-source', 'nat-port-exhausted', rule?.id);
+  }
+  context.egressPort = services.nat46.nafOf(context.ingressPort);
+  return proceed(context, 'nat-source', pools.join(','));
 }
 
 function natSourceStage(services: FirewallServices): PipelineStage {
@@ -889,6 +920,8 @@ function natSourceStage(services: FirewallServices): PipelineStage {
     apply(context) {
       const packet = ipv4(context);
       if (!packet || !vdom(services, context).nat) return proceed(context, 'nat-source', 'no-nat');
+      const crossing = crossingToIpv6.get(context);
+      if (crossing !== undefined) return crossToIpv6(services, context, packet, crossing);
 
       if (services.natOrder?.natIsPolicyField && vdom(services, context).centralNat !== true) {
         return applyPolicyNat(services, context, packet);
@@ -931,7 +964,7 @@ function policyRouteStage(services: FirewallServices): PipelineStage {
     apply(context) {
       const packet = ipv4(context);
       const table = vdom(services, context).policyRoutes;
-      if (!packet || !table || table.size() === 0) {
+      if (!packet || !table || table.size() === 0 || crossingToIpv6.has(context)) {
         return proceed(context, 'policy-route', 'no-policy-route');
       }
 
@@ -971,7 +1004,7 @@ function sdwanRuleStage(services: FirewallServices): PipelineStage {
     apply(context) {
       const packet = ipv4(context);
       const steering = services.sdwan?.();
-      if (!packet || !steering || context.egressPort !== undefined) {
+      if (!packet || !steering || context.egressPort !== undefined || crossingToIpv6.has(context)) {
         return proceed(context, 'sdwan', 'no-sdwan-rule');
       }
 
@@ -1002,6 +1035,12 @@ function routeLookupStage(services: FirewallServices): PipelineStage {
       if (!packet) return proceed(context, 'route-lookup', 'not-ipv4');
       if (context.egressPort !== undefined && context.policyRouteId !== undefined) {
         return proceed(context, 'route-lookup', 'policy-routed');
+      }
+      const crossing = crossingToIpv6.get(context);
+      if (crossing !== undefined) {
+        context.egressPort = services.nat46?.egressOf(crossing);
+        return context.egressPort === undefined
+          ? deny(context, 'route-lookup', 'no-route') : proceed(context, 'route-lookup', context.egressPort);
       }
 
       const resolved = vdom(services, context).routes.resolveNextHop(
@@ -1047,6 +1086,7 @@ function mtuCheckStage(services: FirewallServices): PipelineStage {
     apply(context) {
       const packet = ipv4(context);
       if (!packet) return proceed(context, 'mtu-check', 'not-ipv4');
+      if (crossingToIpv6.has(context)) return proceed(context, 'mtu-check', 'ipv6-path');
       if (context.egressPort === undefined) return proceed(context, 'mtu-check', 'no-egress');
 
       const mtu = services.interfaces.get(context.egressPort)?.mtu;
@@ -1364,6 +1404,8 @@ function policyProbe(services: FirewallServices, context: PacketContext, packet:
     application: context.identifiedApplication,
     destinationTranslated: context.destinationTranslated === true,
     destinationNatRuleId: context.destinationNatRuleId,
+    nat46: crossingToIpv6.has(context),
+    centralNat: vdom(services, context).centralNat === true,
   };
 }
 

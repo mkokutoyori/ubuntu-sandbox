@@ -74,6 +74,7 @@ const VIEWS: readonly GetView[] = Object.freeze([
   { words: ['router', 'info', 'routing-table', 'ospf'], help: 'OSPF routes only.' },
   { words: ['router', 'info', 'routing-table', 'rip'], help: 'RIP routes only.' },
   { words: ['router', 'info', 'routing-table', 'bgp'], help: 'BGP routes only.' },
+  { words: ['router', 'info6', 'routing-table', 'static'], help: 'IPv6 static routes only.' },
   { words: ['router', 'info6', 'routing-table'], help: 'IPv6 routing table.' },
 ]);
 

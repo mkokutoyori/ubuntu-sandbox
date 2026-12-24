@@ -22,13 +22,18 @@ function fieldValue(spec: FortiAttributeSpec, rawValues: readonly string[]): str
   return values.map(v => `"${v}"`).join(' ');
 }
 
+function isListed(object: FortiObject, spec: FortiAttributeSpec): boolean {
+  if (spec.shownInGetWhen !== undefined) return spec.shownInGetWhen(object);
+  return object.isAvailable(spec) && spec.showInGet !== false && (spec.unimplemented === undefined || spec.showInGet === true);
+}
+
 export function renderObjectFields(object: FortiObject): string[] {
   const rows: FieldRow[] = [];
   for (const spec of object.spec.attributes) {
-    if (!object.isAvailable(spec)) continue;
-    if (spec.showInGet === false || (spec.unimplemented && spec.showInGet !== true)) continue;
+    if (!isListed(object, spec)) continue;
     if (spec.absentFromGetWhenEmpty === true && object.effective(spec.name).every(value => value === '')) continue;
-    rows.push({ name: spec.name, value: fieldValue(spec, object.effective(spec.name)) });
+    const blank = spec.blankInGetUntilSet === true && !object.isExplicit(spec.name);
+    rows.push({ name: spec.name, value: blank ? '' : fieldValue(spec, object.effective(spec.name)) });
   }
 
   const lines = renderTable<FieldRow>(rows, [

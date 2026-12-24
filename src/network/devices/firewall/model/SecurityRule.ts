@@ -51,6 +51,7 @@ export interface SecurityRule {
   action: RuleAction;
   natEnabled?: boolean;
   nat64Enabled?: boolean;
+  nat46Enabled?: boolean;
   natPool?: string;
   natPools?: readonly string[];
   natPool6?: readonly string[];
@@ -128,6 +129,7 @@ export interface SecurityRuleInit {
   action?: RuleAction;
   natEnabled?: boolean;
   nat64Enabled?: boolean;
+  nat46Enabled?: boolean;
   natPool?: string;
   natPools?: readonly string[];
   natPool6?: readonly string[];
@@ -212,6 +214,7 @@ export function makeRule(init: SecurityRuleInit): SecurityRule {
     action: init.action ?? 'deny',
     natEnabled: init.natEnabled,
     nat64Enabled: init.nat64Enabled,
+    nat46Enabled: init.nat46Enabled,
     natPool: init.natPool,
     natPools: init.natPools,
     natPool6: init.natPool6,

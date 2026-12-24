@@ -1144,6 +1144,7 @@ export class FortiShell {
 
   private get(typed: readonly string[]): string {
     if (typed.length === 0) {
+      this.nav.settlePendingKey();
       const object = this.nav.currentObject();
       if (object && this.tree.spec(object.spec.path) === undefined) return renderObjectFields(object).join('\n');
       if (object) return renderGet(this.tree, object.spec.path, object.key)?.join('\n') ?? '';
@@ -1363,7 +1364,10 @@ export class FortiShell {
       return renderRoutingTable(this.fw.getRouteTable(), view, this.fw.getMonotonicClockMs());
     }
     if (path === 'router info6 routing-table') {
-      return this.ipv6RoutingTableView();
+      return this.ipv6RoutingTableView('all');
+    }
+    if (path === 'router info6 routing-table static') {
+      return this.ipv6RoutingTableView('static');
     }
     if (path === 'router info bgp summary') {
       const facts = this.fw.getRouting().getBgp().summaryFacts();
@@ -1386,13 +1390,13 @@ export class FortiShell {
     return null;
   }
 
-  private ipv6RoutingTableView(): string {
+  private ipv6RoutingTableView(view: 'all' | 'static'): string {
     const engine = this.fw.getIpv6().dataPlane();
     const vdom = this.vdom;
     const usable = engine.getRoutingTable().filter(route =>
       this.fw.getPort(route.iface)?.getIsUp() !== false && this.fw.getVdomRegistry().vdomOfInterface(route.iface) === vdom);
     const now = engine.neighborCacheNow();
-    return renderIpv6RoutingTable(usable, now, vdom, now - this.fw.getUptimeMs());
+    return renderIpv6RoutingTable(usable, now, vdom, now - this.fw.getUptimeMs(), view);
   }
 
   private bgpNetworkView(network: string | undefined, prefixLength: number | undefined): string {

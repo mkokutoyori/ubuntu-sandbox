@@ -57,7 +57,7 @@ const GATES: readonly Gate[] = [
     path: 'firewall policy',
     names: ['nat', 'capture-packet', 'utm-status', 'inspection-mode',
       'auto-asic-offload', 'diffserv-copy', 'diffserv-forward', 'diffserv-reverse',
-      'diffservcode-forward', 'diffservcode-rev', 'disclaimer', 'nat64', 'per-ip-shaper',
+      'diffservcode-forward', 'diffservcode-rev', 'disclaimer', 'nat64', 'nat46', 'per-ip-shaper',
       'traffic-shaper', 'traffic-shaper-reverse', 'tcp-session-without-syn',
       'firewall-session-dirty', 'policy-expiry-date', 'policy-expiry-date-utc'],
     when: equals('action', 'accept'),
@@ -65,7 +65,7 @@ const GATES: readonly Gate[] = [
   {
     path: 'firewall policy',
     names: ['ippool', 'fixedport'],
-    when: (object) => value(object, 'nat') === 'enable' || value(object, 'nat64') === 'enable',
+    when: (object) => value(object, 'nat') === 'enable' || value(object, 'nat64') === 'enable' || value(object, 'nat46') === 'enable',
   },
   {
     path: 'router bgp',
