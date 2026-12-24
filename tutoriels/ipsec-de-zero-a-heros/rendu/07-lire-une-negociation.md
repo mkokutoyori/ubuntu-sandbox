@@ -65,7 +65,7 @@ reading from file ikev1.pcap, link-type EN10MB (Ethernet), snapshot length 26214
             (t: #1 id=ike (type=enc value=aes)(type=hash value=sha2-256)(type=group desc value=modp2048)(type=auth value=preshared)(type=lifetype value=sec)(type=lifeduration value=7080)(type=keylen value=0100))))
     (vid: len=16)
     (vid: len=16)
-08:12:58.706806 IP (tos 0x0, ttl 63, id 44691, offset 0, flags [DF], proto UDP (17), length 152)
+08:12:58.706805 IP (tos 0x0, ttl 63, id 44691, offset 0, flags [DF], proto UDP (17), length 152)
     203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 00000000: phase 1 R ident:
     (sa: doi=ipsec situation=identity
         (p: #1 protoid=isakmp transform=1
@@ -88,12 +88,12 @@ reading from file ikev1.pcap, link-type EN10MB (Ethernet), snapshot length 26214
     203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 00000000: phase 1 I ident[E]: [encrypted id]
 08:12:58.706843 IP (tos 0x0, ttl 63, id 44693, offset 0, flags [DF], proto UDP (17), length 104)
     203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 00000000: phase 1 R ident[E]: [encrypted id]
-08:12:58.706850 IP (tos 0x0, ttl 63, id 43082, offset 0, flags [DF], proto UDP (17), length 216)
-    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 1d20f829: phase 2/others I oakley-quick[E]: [encrypted hash]
+08:12:58.706849 IP (tos 0x0, ttl 63, id 43082, offset 0, flags [DF], proto UDP (17), length 216)
+    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 4b0e2dd4: phase 2/others I oakley-quick[E]: [encrypted hash]
 08:12:58.706857 IP (tos 0x0, ttl 63, id 44694, offset 0, flags [DF], proto UDP (17), length 216)
-    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 1d20f829: phase 2/others R oakley-quick[E]: [encrypted hash]
+    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 4b0e2dd4: phase 2/others R oakley-quick[E]: [encrypted hash]
 08:12:58.706862 IP (tos 0x0, ttl 63, id 43083, offset 0, flags [DF], proto UDP (17), length 104)
-    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 1d20f829: phase 2/others I oakley-quick[E]: [encrypted hash]
+    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 4b0e2dd4: phase 2/others I oakley-quick[E]: [encrypted hash]
 [1]+  Done                    tcpdump -i eth0 -n -w ikev1.pcap udp port 500
 ```
 
@@ -112,8 +112,8 @@ Une dernière curiosité, avec `-vv` :
 ```console
 root@ecoute:~# tcpdump -n -vv -c 2 -r ikev1.pcap | grep cookie
 reading from file ikev1.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-    203.0.113.10.500 > 203.0.113.14.500: [no cksum] isakmp 1.0 msgid 00000000 cookie 627cfa54ba9c9355->0000000000000000: phase 1 I ident:
-    203.0.113.14.500 > 203.0.113.10.500: [no cksum] isakmp 1.0 msgid 00000000 cookie 627cfa54ba9c9355->37671741bd7b54b5: phase 1 R ident:
+    203.0.113.10.500 > 203.0.113.14.500: [no cksum] isakmp 1.0 msgid 00000000 cookie 0e41794343d6b394->0000000000000000: phase 1 I ident:
+    203.0.113.14.500 > 203.0.113.10.500: [no cksum] isakmp 1.0 msgid 00000000 cookie 0e41794343d6b394->8976387d32408557: phase 1 R ident:
 ```
 
 Le **cookie** est un numéro de dossier de huit octets. Dans le premier message, la moitié droite est à zéro : Ancelin n'a pas encore ouvert le sien. Dans la réponse, elle est remplie. Voilà comment deux passerelles qui mènent cinquante négociations de front ne les mélangent pas.
@@ -127,8 +127,8 @@ root@ecoute:~# tcpdump -n -X -c 1 -r ikev1.pcap
 reading from file ikev1.pcap, link-type EN10MB (Ethernet), snapshot length 262144
 08:12:58.706800 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
 	0x0000:  4500 0098 a847 4000 3f11 1af4 cb00 710a  E....G@.?.....q.
-	0x0010:  cb00 710e 01f4 01f4 0084 0000 627c fa54  ..q.........b|.T
-	0x0020:  ba9c 9355 0000 0000 0000 0000 0110 0200  ...U............
+	0x0010:  cb00 710e 01f4 01f4 0084 0000 0e41 7943  ..q..........AyC
+	0x0020:  43d6 b394 0000 0000 0000 0000 0110 0200  C...............
 	0x0030:  0000 0000 0000 007c 0d00 0038 0000 0001  .......|...8....
 	0x0040:  0000 0001 0000 002c 0101 0001 0000 0024  .......,.......$
 	0x0050:  0101 0000 8001 0007 8002 0004 8004 000e  ................
@@ -209,7 +209,7 @@ R-KERMARIC#show logging | include ISAKMP
 *Dec 28 08:12:58.706: ISAKMP (0): received packet from 203.0.113.14 dport 500 sport 500 Global (I) MM_KEY_EXCH
 *Dec 28 08:12:58.706: ISAKMP:(1001): SA has been authenticated with 203.0.113.14
 *Dec 28 08:12:58.706: ISAKMP:(1001): Old State = IKE_I_MM_KEY_EXCH  New State = IKE_P1_COMPLETE, QM_IDLE
-*Dec 28 08:12:58.706: ISAKMP:(1001): beginning Quick Mode exchange, M-ID of 1016521222
+*Dec 28 08:12:58.706: ISAKMP:(1001): beginning Quick Mode exchange, M-ID of 563039492
 *Dec 28 08:12:58.706: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) QM_IDLE
 *Dec 28 08:12:58.706: ISAKMP (0): received packet from 203.0.113.14 dport 500 sport 500 Global (I) QM_IDLE
 *Dec 28 08:12:58.706: ISAKMP:(0): sending packet to 203.0.113.14 my_port 500 peer_port 500 (I) QM_IDLE
@@ -324,10 +324,10 @@ root@ecoute:~# 6 packets captured
 0 packets dropped by kernel
 tcpdump -n -r cle.pcap
 reading from file cle.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:15:58.706951 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:15:58.706950 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
 08:15:58.706956 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
 08:15:58.706968 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-08:15:58.706982 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+08:15:58.706981 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
 08:15:58.706988 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
 08:15:58.706991 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R inf
 [1]+  Done                    tcpdump -i eth0 -n -w cle.pcap udp port 500
@@ -533,9 +533,9 @@ reading from file agressif.pcap, link-type EN10MB (Ethernet), snapshot length 26
     (nonce: n len=32)
     (hash: len=32)
     203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 00000000: phase 1 I agg[E]: [encrypted hash]
-    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid da76ca73: phase 2/others I oakley-quick[E]: [encrypted hash]
-    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid da76ca73: phase 2/others R oakley-quick[E]: [encrypted hash]
-    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid da76ca73: phase 2/others I oakley-quick[E]: [encrypted hash]
+    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 45845f99: phase 2/others I oakley-quick[E]: [encrypted hash]
+    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 45845f99: phase 2/others R oakley-quick[E]: [encrypted hash]
+    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 45845f99: phase 2/others I oakley-quick[E]: [encrypted hash]
 [1]+  Done                    tcpdump -i eth0 -n -w agressif.pcap udp port 500
 ```
 
@@ -709,10 +709,10 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -r autopsie.pcap
 reading from file autopsie.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:25:59.707423 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
+08:25:59.707422 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
 08:25:59.707428 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
 08:25:59.707440 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident
-08:25:59.707454 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
+08:25:59.707453 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident
 08:25:59.707460 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 1 I ident[E]
 08:25:59.707464 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 R ident[E]
 08:25:59.707471 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]

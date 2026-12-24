@@ -204,10 +204,10 @@ reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 26214
 08:31:05.807703 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
 08:31:05.807714 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
 08:31:05.807723 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
-08:31:05.807729 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x775f6343,seq=0x1), length 104
-08:31:05.807736 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0xc02df1f0,seq=0x1), length 104
-08:31:05.807742 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x775f6343,seq=0x2), length 104
-08:31:05.807751 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x775f6343,seq=0x3), length 168
+08:31:05.807728 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xe71c6fa0,seq=0x1), length 104
+08:31:05.807736 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0xdc449dd2,seq=0x1), length 104
+08:31:05.807742 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xe71c6fa0,seq=0x2), length 104
+08:31:05.807751 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xe71c6fa0,seq=0x3), length 168
 [1]+  Done                    tcpdump -i eth0 -n -w ikev2.pcap ip
 ```
 
@@ -225,7 +225,7 @@ reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 26214
             (t: #3 type=integ id=#12 )
             (t: #4 type=dh id=modp2048 )))
     (v2ke: len=256 group=modp2048)
-    (nonce: len=32 data=(58007ca808e65797325f...e19565697e80cb3e6309691d0a0a2a6386d05879))
+    (nonce: len=32 data=(2d2067416130e6c971a6...732a17b4dd06e36068e9af9d4f491672cc5fc127))
     (n: prot_id=#0 type=16388(nat_detection_source_ip))
     (n: prot_id=#0 type=16389(nat_detection_destination_ip))
 08:31:05.807703 IP (tos 0x0, ttl 63, id 30912, offset 0, flags [DF], proto UDP (17), length 460)
@@ -237,7 +237,7 @@ reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 26214
             (t: #3 type=integ id=#12 )
             (t: #4 type=dh id=modp2048 )))
     (v2ke: len=256 group=modp2048)
-    (nonce: len=32 data=(78d4855719df00b4fd24...2b737e220c1f74d1d10d3a8b91635d57c36cee6f))
+    (nonce: len=32 data=(5efb23bb12a66556d86f...f153ae8c96f06b5b37bd01a26f5c465394803632))
     (n: prot_id=#0 type=16388(nat_detection_source_ip))
     (n: prot_id=#0 type=16389(nat_detection_destination_ip))
 08:31:05.807714 IP (tos 0x0, ttl 63, id 43122, offset 0, flags [DF], proto UDP (17), length 252)
@@ -259,8 +259,8 @@ root@ecoute:~# tcpdump -n -X -c 1 -r ikev2.pcap udp port 500 | head -n 6
 reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 262144
 08:31:05.807686 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
 	0x0000:  4500 01cc a871 4000 3f11 19a2 cb00 710a  E....q@.?.....q.
-	0x0010:  cb00 7102 01f4 01f4 01b8 0000 2d0f 3fb9  ..q.........-.?.
-	0x0020:  a451 fd94 0000 0000 0000 0000 2120 2208  .Q..........!.".
+	0x0010:  cb00 7102 01f4 01f4 01b8 0000 5027 c7b5  ..q.........P'..
+	0x0020:  1be8 b7b1 0000 0000 0000 0000 2120 2208  ............!.".
 	0x0030:  0000 0000 0000 01b0 2200 0030 0000 002c  ........"..0...,
 	0x0040:  0101 0004 0300 000c 0100 000c 800e 0100  ................
 ```
@@ -298,7 +298,7 @@ Tunnel-id Local                 Remote                fvrf/ivrf            Statu
       Life/Active Time: 86400/80 sec
 Child sa: local selector  10.20.0.0/0 - 10.20.0.255/65535
           remote selector 10.10.0.0/0 - 10.10.0.255/65535
-          ESP spi in/out: 0xC02DF1F0/0x775F6343
+          ESP spi in/out: 0xDC449DD2/0xE71C6FA0
 
  IPv6 Crypto IKEv2 Session
 ```
@@ -377,22 +377,22 @@ R-KERMARIC#undebug all
 All possible debugging has been turned off
 R-KERMARIC#show logging | begin IKEv2:
 *Dec 28 08:34:05.807: IKEv2:Sending Packet [To 203.0.113.2:500/From 203.0.113.10:500/VRF i0:f0]
-*Dec 28 08:34:05.807: Initiator SPI : 494E7A99D1BA6B85 - Responder SPI : 0000000000000000 Message id: 0
+*Dec 28 08:34:05.807: Initiator SPI : 2EAFC88FF9A0893A - Responder SPI : 0000000000000000 Message id: 0
 *Dec 28 08:34:05.807: IKEv2 IKE_SA_INIT Exchange REQUEST
 *Dec 28 08:34:05.807: Payload contents:
 *Dec 28 08:34:05.807:  SA KE N NOTIFY(NAT_DETECTION_SOURCE_IP) NOTIFY(NAT_DETECTION_DESTINATION_IP)
 *Dec 28 08:34:05.807: IKEv2:Received Packet [From 203.0.113.2:500/To 203.0.113.10:500/VRF i0:f0]
-*Dec 28 08:34:05.807: Initiator SPI : 494E7A99D1BA6B85 - Responder SPI : 03348C84DBA6EA63 Message id: 0
+*Dec 28 08:34:05.807: Initiator SPI : 2EAFC88FF9A0893A - Responder SPI : 7844D182B56AFA4A Message id: 0
 *Dec 28 08:34:05.807: IKEv2 IKE_SA_INIT Exchange RESPONSE
 *Dec 28 08:34:05.807: Payload contents:
 *Dec 28 08:34:05.807:  SA KE N NOTIFY(NAT_DETECTION_SOURCE_IP) NOTIFY(NAT_DETECTION_DESTINATION_IP)
 *Dec 28 08:34:05.807: IKEv2:Sending Packet [To 203.0.113.2:500/From 203.0.113.10:500/VRF i0:f0]
-*Dec 28 08:34:05.807: Initiator SPI : 494E7A99D1BA6B85 - Responder SPI : 03348C84DBA6EA63 Message id: 1
+*Dec 28 08:34:05.807: Initiator SPI : 2EAFC88FF9A0893A - Responder SPI : 7844D182B56AFA4A Message id: 1
 *Dec 28 08:34:05.807: IKEv2 IKE_AUTH Exchange REQUEST
 *Dec 28 08:34:05.807: Payload contents:
 *Dec 28 08:34:05.807:  ENCR
 *Dec 28 08:34:05.807: IKEv2:Received Packet [From 203.0.113.2:500/To 203.0.113.10:500/VRF i0:f0]
-*Dec 28 08:34:05.807: Initiator SPI : 494E7A99D1BA6B85 - Responder SPI : 03348C84DBA6EA63 Message id: 1
+*Dec 28 08:34:05.807: Initiator SPI : 2EAFC88FF9A0893A - Responder SPI : 7844D182B56AFA4A Message id: 1
 *Dec 28 08:34:05.807: IKEv2 IKE_AUTH Exchange RESPONSE
 *Dec 28 08:34:05.807: Payload contents:
 *Dec 28 08:34:05.807:  ENCR
@@ -420,7 +420,7 @@ Tunnel-id Local                 Remote                fvrf/ivrf            Statu
       Life/Active Time: 86400/40 sec
       CE id: 1009, Session-id: 1
       Status Description: Negotiation done
-      Local spi: 494E7A99D1BA6B85       Remote spi: 03348C84DBA6EA63
+      Local spi: 2EAFC88FF9A0893A       Remote spi: 7844D182B56AFA4A
       Local id: 203.0.113.10
       Remote id: 203.0.113.2
       Local req msg id:  2              Remote req msg id:  0
@@ -627,7 +627,7 @@ R-KERMARIC(config)#crypto ipsec transform-set VIEUX esp-aes 128 esp-sha-hmac
 R-KERMARIC(cfg-crypto-trans)#crypto map MOULINS 20 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set transform-set VIEUX
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:38:57.808: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:38:57.908: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -691,12 +691,12 @@ root@ecoute:~# 6 packets captured
 0 packets dropped by kernel
 tcpdump -n -r enfant.pcap
 reading from file enfant.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:39:37.808368 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-08:39:37.808383 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
-08:39:37.808394 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
-08:39:37.808402 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
-08:39:41.808430 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  child_sa[I]
-08:39:41.808435 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  child_sa[R]
+08:39:37.908368 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+08:39:37.908383 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
+08:39:37.908394 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+08:39:37.908401 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
+08:39:41.908430 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  child_sa[I]
+08:39:41.908435 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  child_sa[R]
 [1]+  Done                    tcpdump -i eth0 -n -w enfant.pcap udp port 500
 ```
 
@@ -714,7 +714,7 @@ R-KERMARIC(config-crypto-map)#set transform-set AES256-SHA256
 R-KERMARIC(config-crypto-map)#exit
 R-KERMARIC(config)#no crypto ipsec transform-set VIEUX
 R-KERMARIC(config)#end
-*Dec 28 08:41:05.808: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:41:05.908: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 R-KERMARIC#write memory
 Building configuration...
@@ -758,7 +758,7 @@ R-KERMARIC(config)#crypto ikev2 keyring CLES
 R-KERMARIC(config-ikev2-keyring)#peer TREVAL
 R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key Froment-Dore-2460
 R-KERMARIC(config-ikev2-keyring-peer)#end
-*Dec 28 08:41:25.808: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:41:25.908: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -794,10 +794,10 @@ root@ecoute:~# 4 packets captured
 0 packets dropped by kernel
 tcpdump -n -r exercice.pcap
 reading from file exercice.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:42:05.808495 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-08:42:05.808511 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
-08:42:05.808522 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
-08:42:05.808527 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
+08:42:05.908495 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+08:42:05.908511 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
+08:42:05.908521 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+08:42:05.908527 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
 [1]+  Done                    tcpdump -i eth0 -n -w exercice.pcap udp port 500
 ```
 
@@ -821,7 +821,7 @@ R-KERMARIC(config)#crypto ikev2 keyring CLES
 R-KERMARIC(config-ikev2-keyring)#peer TREVAL
 R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key Froment-Dore-2406
 R-KERMARIC(config-ikev2-keyring-peer)#end
-*Dec 28 08:43:09.808: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:43:09.908: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 R-KERMARIC#write memory
 Building configuration...

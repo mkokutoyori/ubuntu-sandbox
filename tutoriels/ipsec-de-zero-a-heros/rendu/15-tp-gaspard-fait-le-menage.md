@@ -47,7 +47,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#no deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 13:00:59.339: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:05:44.741: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -90,7 +90,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
 R-KERMARIC(config-ext-nacl)#permit ip 10.21.0.0 0.0.0.255 10.10.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 12:59:19.239: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:04:04.641: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -162,9 +162,9 @@ Approximate round trip times in milli-seconds:
 
 ```fortios
 FGT-TREVAL # get vpn ipsec tunnel summary
-'VPN-KERMARIC' 203.0.113.10:0  selectors(total,up): 2/2  rx(pkt,err): 68/0  tx(pkt,err): 78/0
+'VPN-KERMARIC' 203.0.113.10:0  selectors(total,up): 2/2  rx(pkt,err): 94/0  tx(pkt,err): 113/0
 'VPN-BREZAC' 203.0.113.18:0  selectors(total,up): 1/1  rx(pkt,err): 20/0  tx(pkt,err): 19/0
-'VPN-ANCELIN' 203.0.113.14:0  selectors(total,up): 1/1  rx(pkt,err): 36/0  tx(pkt,err): 29/0
+'VPN-ANCELIN' 203.0.113.14:0  selectors(total,up): 1/1  rx(pkt,err): 48/0  tx(pkt,err): 39/0
 ```
 
 `selectors(total,up): 2/2`. Deux phases 2 sous une même phase 1.
@@ -193,11 +193,11 @@ IKE SA information :
   HRT--HEARTBEAT   LKG--LAST KNOWN GOOD SEQ NO.   BCK--BACKED UP
   M--ACTIVE   S--STANDBY   A--ALONE  NEG--NEGOTIATING
 <R-ANCELIN>display ipsec sa remote 203.0.113.2 | include packet
-      Outpacket count       : 19
-      Outpacket encap count : 19
+      Outpacket count       : 31
+      Outpacket encap count : 31
       Outpacket drop count  : 0
-      Inpacket count        : 12
-      Inpacket decap count  : 12
+      Inpacket count        : 22
+      Inpacket decap count  : 22
       Inpacket drop count   : 0
 ```
 
@@ -205,9 +205,9 @@ La phase 1 est là, la phase 2 aussi. Ancelin **envoie** : `Outpacket` a monté.
 
 ```fortios
 FGT-TREVAL # get vpn ipsec tunnel summary
-'VPN-KERMARIC' 203.0.113.10:0  selectors(total,up): 2/0  rx(pkt,err): 68/0  tx(pkt,err): 78/0
+'VPN-KERMARIC' 203.0.113.10:0  selectors(total,up): 2/0  rx(pkt,err): 94/0  tx(pkt,err): 113/0
 'VPN-BREZAC' 203.0.113.18:0  selectors(total,up): 1/1  rx(pkt,err): 20/0  tx(pkt,err): 19/0
-'VPN-ANCELIN' 203.0.113.14:0  selectors(total,up): 1/1  rx(pkt,err): 39/0  tx(pkt,err): 29/0
+'VPN-ANCELIN' 203.0.113.14:0  selectors(total,up): 1/1  rx(pkt,err): 51/0  tx(pkt,err): 39/0
 FGT-TREVAL # get router info routing-table static
 Routing table for VRF=0
 
@@ -249,7 +249,7 @@ C'est l'**opérateur** (`203.0.113.9`) qui répond *unreachable*. Or il n'aurait
 R-KERMARIC#show crypto session
 R-KERMARIC#show access-lists SORTIE-INTERNET
 Extended IP access list SORTIE-INTERNET
-    10 deny ip 10.20.0.0 0.0.0.255 10.10.0.0 0.0.0.255 (42 matches)
+    10 deny ip 10.20.0.0 0.0.0.255 10.10.0.0 0.0.0.255 (68 matches)
     30 permit ip 10.20.0.0 0.0.0.255 any (3 matches)
 ```
 
@@ -267,14 +267,14 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#15 deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 13:03:45.339: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 13:08:30.742: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear ip nat translation *
 R-KERMARIC#write memory
 Building configuration...
 [OK]
 R-KERMARIC#show access-lists SORTIE-INTERNET
 Extended IP access list SORTIE-INTERNET
-    10 deny ip 10.20.0.0 0.0.0.255 10.10.0.0 0.0.0.255 (42 matches)
+    10 deny ip 10.20.0.0 0.0.0.255 10.10.0.0 0.0.0.255 (68 matches)
     15 deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
     30 permit ip 10.20.0.0 0.0.0.255 any (3 matches)
 ```
