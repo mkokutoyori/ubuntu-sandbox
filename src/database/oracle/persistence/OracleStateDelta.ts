@@ -422,7 +422,7 @@ const SECURITY_STORES: readonly SecurityStore[] = [
     name: 'optimizerStatistics', hostIn: (db) => db.instance.statistics ?? undefined,
     fields: ['tableStats', 'columnStats', 'histogramBuckets', 'indexStats', 'modifications', 'partitionStats', 'partitionIndexStats', 'partitionColumnStats', 'lockedStatistics', 'columnsUsed'],
   },
-  { name: 'redaction', hostIn: (db) => db.instance.redaction, fields: ['policies', 'columns'] },
+  { name: 'redaction', hostIn: (db) => db.instance.redaction, fields: ['policies', 'columns', 'expressions'] },
 ];
 
 const security: DeltaSection = {

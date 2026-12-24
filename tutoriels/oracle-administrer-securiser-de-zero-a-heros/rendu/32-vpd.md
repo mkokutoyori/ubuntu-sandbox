@@ -86,7 +86,7 @@ SQL> BEGIN
   7      policy_function => 'MA_FICHE',
   8      statement_types => 'SELECT');
   9  END;
-  10  /
+ 10  /
 
 PL/SQL procedure successfully completed.
 ```
@@ -159,10 +159,10 @@ SQL> BEGIN
   7      function_schema       => 'HOTEL',
   8      policy_function       => 'MA_FICHE',
   9      statement_types       => 'SELECT',
-  10      sec_relevant_cols     => 'SALAIRE',
-  11      sec_relevant_cols_opt => DBMS_RLS.ALL_ROWS);
-  12  END;
-  13  /
+ 10      sec_relevant_cols     => 'SALAIRE',
+ 11      sec_relevant_cols_opt => DBMS_RLS.ALL_ROWS);
+ 12  END;
+ 13  /
 
 PL/SQL procedure successfully completed.
 
@@ -208,7 +208,7 @@ SQL> CREATE OR REPLACE PROCEDURE hotel.ouvrir_session IS
   7  EXCEPTION
   8    WHEN NO_DATA_FOUND THEN NULL;
   9  END;
-  10  /
+ 10  /
 
 Procedure created.
 

@@ -597,6 +597,113 @@ index 33610da3e..a2c4320bb 100644
 +    "rendu/15-tp-gaspard-fait-le-menage.md"
    ]
  }
+diff --git a/tutoriels/ipsec-de-zero-a-heros/figures/generate.mjs b/tutoriels/ipsec-de-zero-a-heros/figures/generate.mjs
+index 42e9408fc..982668c0a 100644
+--- a/tutoriels/ipsec-de-zero-a-heros/figures/generate.mjs
++++ b/tutoriels/ipsec-de-zero-a-heros/figures/generate.mjs
+@@ -225,6 +225,74 @@ const figures = {
+       { from: 'p1a', to: 'p1b', vertical: true }, { from: 'p1b', to: 'sa1', vertical: true }, { from: 'sa1', to: 'p2', vertical: true }, { from: 'p2', to: 'sa2', vertical: true },
+     ],
+   }),
++
++  'ikev1-ikev2': boxes({
++    width: 640, height: 290,
++    items: [
++      caption('v1', 10, 4, 300, 'IKEv1, mode principal : neuf messages'),
++      bar('v1a', 10, 30, 300, '1  2   Quels algorithmes ?', { ...CLEAR, h: 34 }),
++      bar('v1b', 10, 80, 300, '3  4   Diffie-Hellman', { ...CLEAR, h: 34 }),
++      bar('v1c', 10, 130, 300, '5  6   Qui es-tu ? Prouve-le', { ...SEALED, h: 34 }),
++      bar('v1d', 10, 180, 300, '7  8  9   Quoi protéger ? (mode rapide)', { ...SEALED, h: 34 }),
++      bar('v1e', 10, 240, 300, 'Le premier paquet ESP', { ...SAFE, h: 34 }),
++      caption('v2', 330, 4, 300, 'IKEv2 : quatre messages'),
++      bar('v2a', 330, 30, 300, '1  2   IKE_SA_INIT\nalgorithmes et Diffie-Hellman', { ...CLEAR, h: 84 }),
++      bar('v2b', 330, 130, 300, '3  4   IKE_AUTH\nidentités, preuves et premier tunnel', { ...SEALED, h: 84 }),
++      bar('v2c', 330, 240, 300, 'Le premier paquet ESP', { ...SAFE, h: 34 }),
++    ],
++    arrows: [
++      { from: 'v1a', to: 'v1b', vertical: true }, { from: 'v1b', to: 'v1c', vertical: true }, { from: 'v1c', to: 'v1d', vertical: true }, { from: 'v1d', to: 'v1e', vertical: true },
++      { from: 'v2a', to: 'v2b', vertical: true }, { from: 'v2b', to: 'v2c', vertical: true },
++    ],
++  }),
++
++  'politique-ou-route': boxes({
++    width: 640, height: 250,
++    items: [
++      caption('pol', 10, 4, 620, 'Par politique : une liste, à la porte de sortie (Cisco, Huawei)'),
++      { id: 'p1', x: 10, y: 36, w: 130, h: 56, text: 'Paquet vers\n10.30.0.10', ...PAPER },
++      { id: 'p2', x: 180, y: 36, w: 130, h: 56, text: 'Route\npar défaut', ...MUTED },
++      { id: 'p3', x: 350, y: 36, w: 130, h: 56, text: 'La crypto ACL\nle reconnaît', ...CLEAR },
++      { id: 'p4', x: 520, y: 36, w: 110, h: 56, text: 'ESP', ...SEALED },
++      caption('rou', 10, 130, 620, 'Par route : le tunnel est une interface (FortiGate)'),
++      { id: 'r1', x: 10, y: 162, w: 130, h: 56, text: 'Paquet vers\n10.30.0.10', ...PAPER },
++      { id: 'r2', x: 180, y: 162, w: 130, h: 56, text: 'Route vers\nVPN-ANCELIN', ...CLEAR },
++      { id: 'r3', x: 350, y: 162, w: 130, h: 56, text: 'La politique\nautorise', ...MUTED },
++      { id: 'r4', x: 520, y: 162, w: 110, h: 56, text: 'ESP', ...SEALED },
++    ],
++    arrows: [
++      { from: 'p1', to: 'p2' }, { from: 'p2', to: 'p3' }, { from: 'p3', to: 'p4' },
++      { from: 'r1', to: 'r2' }, { from: 'r2', to: 'r3' }, { from: 'r3', to: 'r4' },
++    ],
++  }),
++
++  'taille-esp': boxes({
++    width: 640, height: 130,
++    items: [
++      caption('avant', 5, 4, 300, 'Le ping, à la sortie du poste : 84 octets'),
++      { id: 'nu', x: 185, y: 28, w: 230, h: 34, text: 'Le paquet d’origine : 84', ...CLEAR },
++      ...row(82, 40, 5, [
++        ['ip', 60, 'IP\n20', PAPER], ['esp', 50, 'ESP\n8', MUTED], ['iv', 70, 'Vecteur\n16', MUTED],
++        ['corps', 230, 'Le paquet d’origine, chiffré\n84', SEALED],
++        ['pad', 100, 'Remplissage\n10 + 2', SEALED], ['icv', 65, 'Sceau\n16', SAFE], ['tot', 55, '= 156', SECRET],
++      ]),
++    ],
++    arrows: [],
++  }),
++
++  'trou-noir-mtu': boxes({
++    width: 640, height: 200,
++    items: [
++      { id: 'srv', x: 5, y: 60, w: 110, h: 70, text: 'SRV-ERP\nle catalogue', ...PAPER },
++      { id: 'fgt', x: 285, y: 60, w: 120, h: 70, text: 'FGT-TREVAL\nmaximum 1 446', ...SAFE },
++      { id: 'pc', x: 525, y: 60, w: 110, h: 70, text: 'PC-KERMARIC\nattend…', ...PAPER },
++      { id: 'gros', x: 140, y: 20, w: 125, h: 34, text: '1 500 octets, DF', ...CLEAR },
++      { id: 'icmp', x: 140, y: 140, w: 125, h: 44, text: 'ICMP « 1 446 ! »\njeté par le filtre', ...SECRET },
++    ],
++    arrows: [
++      { from: 'srv', to: 'fgt' }, { from: 'fgt', to: 'pc', dashed: true, label: 'rien' }, { from: 'fgt', to: 'icmp', dashed: true },
++    ],
++  }),
+ };
+ 
+ for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), `${svg}\n`);
+diff --git a/tutoriels/ipsec-de-zero-a-heros/figures/ikev1-ikev2.svg b/tutoriels/ipsec-de-zero-a-heros/figures/ikev1-ikev2.svg
+new file mode 100644
+index 000000000..33830fab0
+--- /dev/null
++++ b/tutoriels/ipsec-de-zero-a-heros/figures/ikev1-ikev2.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 290" width="640" height="290" font-family="Inter, sans-serif"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#2c3a44"/></marker></defs><line x1="160" y1="64" x2="160" y2="80" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><line x1="160" y1="114" x2="160" y2="130" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><line x1="160" y1="164" x2="160" y2="180" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><line x1="160" y1="214" x2="160" y2="240" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><line x1="480" y1="114" x2="480" y2="130" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><line x1="480" y1="214" x2="480" y2="240" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><rect x="10" y="4" width="300" height="18" rx="7" fill="#ffffff" stroke="#ffffff" stroke-width="1.6"/><text x="160" y="17" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">IKEv1, mode principal : neuf messages</text><rect x="10" y="30" width="300" height="34" rx="7" fill="#fff1e0" stroke="#d9822b" stroke-width="1.6"/><text x="160" y="51" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">1  2   Quels algorithmes ?</text><rect x="10" y="80" width="300" height="34" rx="7" fill="#fff1e0" stroke="#d9822b" stroke-width="1.6"/><text x="160" y="101" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">3  4   Diffie-Hellman</text><rect x="10" y="130" width="300" height="34" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="160" y="151" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">5  6   Qui es-tu ? Prouve-le</text><rect x="10" y="180" width="300" height="34" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="160" y="201" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">7  8  9   Quoi protéger ? (mode rapide)</text><rect x="10" y="240" width="300" height="34" rx="7" fill="#eef7e8" stroke="#3f7d20" stroke-width="1.6"/><text x="160" y="261" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Le premier paquet ESP</text><rect x="330" y="4" width="300" height="18" rx="7" fill="#ffffff" stroke="#ffffff" stroke-width="1.6"/><text x="480" y="17" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">IKEv2 : quatre messages</text><rect x="330" y="30" width="300" height="84" rx="7" fill="#fff1e0" stroke="#d9822b" stroke-width="1.6"/><text x="480" y="69.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">1  2   IKE_SA_INIT</text><text x="480" y="82.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">algorithmes et Diffie-Hellman</text><rect x="330" y="130" width="300" height="84" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="480" y="169.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">3  4   IKE_AUTH</text><text x="480" y="182.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">identités, preuves et premier tunnel</text><rect x="330" y="240" width="300" height="34" rx="7" fill="#eef7e8" stroke="#3f7d20" stroke-width="1.6"/><text x="480" y="261" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Le premier paquet ESP</text></svg>
+diff --git a/tutoriels/ipsec-de-zero-a-heros/figures/politique-ou-route.svg b/tutoriels/ipsec-de-zero-a-heros/figures/politique-ou-route.svg
+new file mode 100644
+index 000000000..0727d1e65
+--- /dev/null
++++ b/tutoriels/ipsec-de-zero-a-heros/figures/politique-ou-route.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 250" width="640" height="250" font-family="Inter, sans-serif"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#2c3a44"/></marker></defs><line x1="140" y1="64" x2="180" y2="64" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><line x1="310" y1="64" x2="350" y2="64" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><line x1="480" y1="64" x2="520" y2="64" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><line x1="140" y1="190" x2="180" y2="190" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><line x1="310" y1="190" x2="350" y2="190" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><line x1="480" y1="190" x2="520" y2="190" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><rect x="10" y="4" width="620" height="18" rx="7" fill="#ffffff" stroke="#ffffff" stroke-width="1.6"/><text x="320" y="17" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Par politique : une liste, à la porte de sortie (Cisco, Huawei)</text><rect x="10" y="36" width="130" height="56" rx="7" fill="#ffffff" stroke="#8a9aa6" stroke-width="1.6"/><text x="75" y="61.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Paquet vers</text><text x="75" y="74.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">10.30.0.10</text><rect x="180" y="36" width="130" height="56" rx="7" fill="#f2f5f9" stroke="#a9bad0" stroke-width="1.6"/><text x="245" y="61.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Route</text><text x="245" y="74.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">par défaut</text><rect x="350" y="36" width="130" height="56" rx="7" fill="#fff1e0" stroke="#d9822b" stroke-width="1.6"/><text x="415" y="61.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">La crypto ACL</text><text x="415" y="74.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">le reconnaît</text><rect x="520" y="36" width="110" height="56" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="575" y="68" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">ESP</text><rect x="10" y="130" width="620" height="18" rx="7" fill="#ffffff" stroke="#ffffff" stroke-width="1.6"/><text x="320" y="143" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Par route : le tunnel est une interface (FortiGate)</text><rect x="10" y="162" width="130" height="56" rx="7" fill="#ffffff" stroke="#8a9aa6" stroke-width="1.6"/><text x="75" y="187.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Paquet vers</text><text x="75" y="200.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">10.30.0.10</text><rect x="180" y="162" width="130" height="56" rx="7" fill="#fff1e0" stroke="#d9822b" stroke-width="1.6"/><text x="245" y="187.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Route vers</text><text x="245" y="200.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">VPN-ANCELIN</text><rect x="350" y="162" width="130" height="56" rx="7" fill="#f2f5f9" stroke="#a9bad0" stroke-width="1.6"/><text x="415" y="187.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">La politique</text><text x="415" y="200.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">autorise</text><rect x="520" y="162" width="110" height="56" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="575" y="194" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">ESP</text></svg>
+diff --git a/tutoriels/ipsec-de-zero-a-heros/figures/taille-esp.svg b/tutoriels/ipsec-de-zero-a-heros/figures/taille-esp.svg
+new file mode 100644
+index 000000000..ce7a6a106
+--- /dev/null
++++ b/tutoriels/ipsec-de-zero-a-heros/figures/taille-esp.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 130" width="640" height="130" font-family="Inter, sans-serif"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#2c3a44"/></marker></defs><rect x="5" y="4" width="300" height="18" rx="7" fill="#ffffff" stroke="#ffffff" stroke-width="1.6"/><text x="155" y="17" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Le ping, à la sortie du poste : 84 octets</text><rect x="185" y="28" width="230" height="34" rx="7" fill="#fff1e0" stroke="#d9822b" stroke-width="1.6"/><text x="300" y="49" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Le paquet d’origine : 84</text><rect x="5" y="82" width="60" height="40" rx="7" fill="#ffffff" stroke="#8a9aa6" stroke-width="1.6"/><text x="35" y="99.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">IP</text><text x="35" y="112.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">20</text><rect x="65" y="82" width="50" height="40" rx="7" fill="#f2f5f9" stroke="#a9bad0" stroke-width="1.6"/><text x="90" y="99.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">ESP</text><text x="90" y="112.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">8</text><rect x="115" y="82" width="70" height="40" rx="7" fill="#f2f5f9" stroke="#a9bad0" stroke-width="1.6"/><text x="150" y="99.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Vecteur</text><text x="150" y="112.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">16</text><rect x="185" y="82" width="230" height="40" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="300" y="99.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Le paquet d’origine, chiffré</text><text x="300" y="112.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">84</text><rect x="415" y="82" width="100" height="40" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="465" y="99.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Remplissage</text><text x="465" y="112.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">10 + 2</text><rect x="515" y="82" width="65" height="40" rx="7" fill="#eef7e8" stroke="#3f7d20" stroke-width="1.6"/><text x="547.5" y="99.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Sceau</text><text x="547.5" y="112.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">16</text><rect x="580" y="82" width="55" height="40" rx="7" fill="#fdecea" stroke="#c0392b" stroke-width="1.6"/><text x="607.5" y="106" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">= 156</text></svg>
+diff --git a/tutoriels/ipsec-de-zero-a-heros/figures/trou-noir-mtu.svg b/tutoriels/ipsec-de-zero-a-heros/figures/trou-noir-mtu.svg
+new file mode 100644
+index 000000000..ed9e85d47
+--- /dev/null
++++ b/tutoriels/ipsec-de-zero-a-heros/figures/trou-noir-mtu.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" width="640" height="200" font-family="Inter, sans-serif"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#2c3a44"/></marker></defs><line x1="115" y1="95" x2="285" y2="95" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><line x1="405" y1="95" x2="525" y2="95" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)" stroke-dasharray="6 4"/><text x="465" y="89" font-size="9.5" text-anchor="middle" fill="#5b6770">rien</text><line x1="405" y1="95" x2="140" y2="162" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)" stroke-dasharray="6 4"/><rect x="5" y="60" width="110" height="70" rx="7" fill="#ffffff" stroke="#8a9aa6" stroke-width="1.6"/><text x="60" y="92.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">SRV-ERP</text><text x="60" y="105.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">le catalogue</text><rect x="285" y="60" width="120" height="70" rx="7" fill="#eef7e8" stroke="#3f7d20" stroke-width="1.6"/><text x="345" y="92.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">FGT-TREVAL</text><text x="345" y="105.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">maximum 1 446</text><rect x="525" y="60" width="110" height="70" rx="7" fill="#ffffff" stroke="#8a9aa6" stroke-width="1.6"/><text x="580" y="92.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">PC-KERMARIC</text><text x="580" y="105.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">attend…</text><rect x="140" y="20" width="125" height="34" rx="7" fill="#fff1e0" stroke="#d9822b" stroke-width="1.6"/><text x="202.5" y="41" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">1 500 octets, DF</text><rect x="140" y="140" width="125" height="44" rx="7" fill="#fdecea" stroke="#c0392b" stroke-width="1.6"/><text x="202.5" y="159.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">ICMP « 1 446 ! »</text><text x="202.5" y="172.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">jeté par le filtre</text></svg>
 diff --git a/tutoriels/ipsec-de-zero-a-heros/ipsec-de-zero-a-heros.pdf b/tutoriels/ipsec-de-zero-a-heros/ipsec-de-zero-a-heros.pdf
 index d80d6506d36c656b8d018848698bf7f1f80bfffc..daf6a7f957eff840a6c29ddd7811e0397e8e299f 100644
 GIT binary patch
@@ -53179,7 +53286,7 @@ z=U@Kz%Rl|opZ?E({P$me^)SJgU;gyxzy9^_zp^?_^6Q^}`P2XUzyJQ%Um@hzKmYST
 k|MLI-{%?Q#`+xoIFaQ3FKr(IZAAk9WfB2XG{jb0L57bL5O8@`>
 
 diff --git a/tutoriels/ipsec-de-zero-a-heros/labs/00-depart.json b/tutoriels/ipsec-de-zero-a-heros/labs/00-depart.json
-index cf8b6b1e9..4e4828269 100644
+index cf8b6b1e9..fddd001e7 100644
 --- a/tutoriels/ipsec-de-zero-a-heros/labs/00-depart.json
 +++ b/tutoriels/ipsec-de-zero-a-heros/labs/00-depart.json
 @@ -1,7 +1,7 @@
@@ -53187,7 +53294,7 @@ index cf8b6b1e9..4e4828269 100644
    "version": 1,
    "projectName": "IPsec de zero a heros - Les Moulins de Treval",
 -  "exportedAt": "2026-12-24T10:01:16.259Z",
-+  "exportedAt": "2026-12-24T10:25:44.484Z",
++  "exportedAt": "2026-12-24T14:19:10.640Z",
    "devices": [
      {
        "id": "1798443000000-1",
@@ -53196,7 +53303,7 @@ index cf8b6b1e9..4e4828269 100644
          {
            "path": "/etc/shadow",
 -          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20815:0:99999:7:::\ndaemon:*:20815:0:99999:7:::\nbin:*:20815:0:99999:7:::\nsys:*:20815:0:99999:7:::\nsync:*:20815:0:99999:7:::\ngames:*:20815:0:99999:7:::\nman:*:20815:0:99999:7:::\nlp:*:20815:0:99999:7:::\nmail:*:20815:0:99999:7:::\nnews:*:20815:0:99999:7:::\nuucp:*:20815:0:99999:7:::\nproxy:*:20815:0:99999:7:::\nwww-data:*:20815:0:99999:7:::\nbackup:*:20815:0:99999:7:::\nlist:*:20815:0:99999:7:::\nirc:*:20815:0:99999:7:::\ngnats:*:20815:0:99999:7:::\nnobody:*:20815:0:99999:7:::\nsystemd-network:*:20815:0:99999:7:::\nsystemd-resolve:*:20815:0:99999:7:::\nmessagebus:*:20815:0:99999:7:::\nsystemd-timesync:*:20815:0:99999:7:::\nsyslog:*:20815:0:99999:7:::\n_apt:*:20815:0:99999:7:::\ntss:*:20815:0:99999:7:::\nuuidd:*:20815:0:99999:7:::\ntcpdump:*:20815:0:99999:7:::\nsshd:*:20815:0:99999:7:::\npollinate:*:20815:0:99999:7:::\nlandscape:*:20815:0:99999:7:::\nfwupd-refresh:*:20815:0:99999:7:::\n_chrony:*:20815:0:99999:7:::\ndnsmasq:*:20815:0:99999:7:::\nfreerad:*:20815:0:99999:7:::\ndhcpd:*:20815:0:99999:7:::\n_lldpd:*:20815:0:99999:7:::\n_rpc:*:20815:0:99999:7:::\nstatd:*:20815:0:99999:7:::\npostfix:*:20815:0:99999:7:::\nDebian-snmp:*:20815:0:99999:7:::\nalice:$6$Ub2204alice00000$DwczG0Qyq9foKbpcEFcWJDuAHH0AOmfKwWwTGjqh4Ax.wPHO/sSb4YIMFP7bCAy2Avy7EDvMQ76FHR1SfWIA4.:20815:0:99999:7:::\nbob:$6$Ub2204bob0000000$uPz1b5hhvgoHmTSdWbtnZDMP7IaM5lId/jQXXwTHgjs059Yet6iSuu9.nC75DZNF.G5qqDN.Zm8GGnWmHJ0jS.:20815:0:99999:7:::\ncarl:$6$Ub2204carl000000$6IIKSsnONlXzlQUy7oMKW9w79kQjvDf45lXI/cXNc6FlDIZaQYKIZUKFg29sZ0wX6EAJtjbI7ROXFoNSb.Qri0:20815:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20815:0:99999:7:::\nftp:*:20815:0:99999:7:::\nyannick:$y$j9T$FsT5kz8zhSV3rrLtEsUem1$JSex2Oqwl5HBPFkwggkySnKBRSbWWdqs6dfHsHtgWD0:20815:0:99999:7:::\n",
-+          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20815:0:99999:7:::\ndaemon:*:20815:0:99999:7:::\nbin:*:20815:0:99999:7:::\nsys:*:20815:0:99999:7:::\nsync:*:20815:0:99999:7:::\ngames:*:20815:0:99999:7:::\nman:*:20815:0:99999:7:::\nlp:*:20815:0:99999:7:::\nmail:*:20815:0:99999:7:::\nnews:*:20815:0:99999:7:::\nuucp:*:20815:0:99999:7:::\nproxy:*:20815:0:99999:7:::\nwww-data:*:20815:0:99999:7:::\nbackup:*:20815:0:99999:7:::\nlist:*:20815:0:99999:7:::\nirc:*:20815:0:99999:7:::\ngnats:*:20815:0:99999:7:::\nnobody:*:20815:0:99999:7:::\nsystemd-network:*:20815:0:99999:7:::\nsystemd-resolve:*:20815:0:99999:7:::\nmessagebus:*:20815:0:99999:7:::\nsystemd-timesync:*:20815:0:99999:7:::\nsyslog:*:20815:0:99999:7:::\n_apt:*:20815:0:99999:7:::\ntss:*:20815:0:99999:7:::\nuuidd:*:20815:0:99999:7:::\ntcpdump:*:20815:0:99999:7:::\nsshd:*:20815:0:99999:7:::\npollinate:*:20815:0:99999:7:::\nlandscape:*:20815:0:99999:7:::\nfwupd-refresh:*:20815:0:99999:7:::\n_chrony:*:20815:0:99999:7:::\ndnsmasq:*:20815:0:99999:7:::\nfreerad:*:20815:0:99999:7:::\ndhcpd:*:20815:0:99999:7:::\n_lldpd:*:20815:0:99999:7:::\n_rpc:*:20815:0:99999:7:::\nstatd:*:20815:0:99999:7:::\npostfix:*:20815:0:99999:7:::\nDebian-snmp:*:20815:0:99999:7:::\nalice:$6$Ub2204alice00000$DwczG0Qyq9foKbpcEFcWJDuAHH0AOmfKwWwTGjqh4Ax.wPHO/sSb4YIMFP7bCAy2Avy7EDvMQ76FHR1SfWIA4.:20815:0:99999:7:::\nbob:$6$Ub2204bob0000000$uPz1b5hhvgoHmTSdWbtnZDMP7IaM5lId/jQXXwTHgjs059Yet6iSuu9.nC75DZNF.G5qqDN.Zm8GGnWmHJ0jS.:20815:0:99999:7:::\ncarl:$6$Ub2204carl000000$6IIKSsnONlXzlQUy7oMKW9w79kQjvDf45lXI/cXNc6FlDIZaQYKIZUKFg29sZ0wX6EAJtjbI7ROXFoNSb.Qri0:20815:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20815:0:99999:7:::\nftp:*:20815:0:99999:7:::\nyannick:$y$j9T$ihSFS8n.I.5prtg2i0sUX/$yUoK6ivVuXw1AEyo6SL8yG8z1pIV/DadiKnLI7OMulA:20815:0:99999:7:::\n",
++          "content": "root:$6$Ub2204Sandbox001$dgFP9ggd3W2OWp9whytCKUmUEpSrJTqWz5soBjpS9lP7RXvIc8S.mJNb2tnHeAioCf5hYZXXi9rXca8BTtyx//:20815:0:99999:7:::\ndaemon:*:20815:0:99999:7:::\nbin:*:20815:0:99999:7:::\nsys:*:20815:0:99999:7:::\nsync:*:20815:0:99999:7:::\ngames:*:20815:0:99999:7:::\nman:*:20815:0:99999:7:::\nlp:*:20815:0:99999:7:::\nmail:*:20815:0:99999:7:::\nnews:*:20815:0:99999:7:::\nuucp:*:20815:0:99999:7:::\nproxy:*:20815:0:99999:7:::\nwww-data:*:20815:0:99999:7:::\nbackup:*:20815:0:99999:7:::\nlist:*:20815:0:99999:7:::\nirc:*:20815:0:99999:7:::\ngnats:*:20815:0:99999:7:::\nnobody:*:20815:0:99999:7:::\nsystemd-network:*:20815:0:99999:7:::\nsystemd-resolve:*:20815:0:99999:7:::\nmessagebus:*:20815:0:99999:7:::\nsystemd-timesync:*:20815:0:99999:7:::\nsyslog:*:20815:0:99999:7:::\n_apt:*:20815:0:99999:7:::\ntss:*:20815:0:99999:7:::\nuuidd:*:20815:0:99999:7:::\ntcpdump:*:20815:0:99999:7:::\nsshd:*:20815:0:99999:7:::\npollinate:*:20815:0:99999:7:::\nlandscape:*:20815:0:99999:7:::\nfwupd-refresh:*:20815:0:99999:7:::\n_chrony:*:20815:0:99999:7:::\ndnsmasq:*:20815:0:99999:7:::\nfreerad:*:20815:0:99999:7:::\ndhcpd:*:20815:0:99999:7:::\n_lldpd:*:20815:0:99999:7:::\n_rpc:*:20815:0:99999:7:::\nstatd:*:20815:0:99999:7:::\npostfix:*:20815:0:99999:7:::\nDebian-snmp:*:20815:0:99999:7:::\nalice:$6$Ub2204alice00000$DwczG0Qyq9foKbpcEFcWJDuAHH0AOmfKwWwTGjqh4Ax.wPHO/sSb4YIMFP7bCAy2Avy7EDvMQ76FHR1SfWIA4.:20815:0:99999:7:::\nbob:$6$Ub2204bob0000000$uPz1b5hhvgoHmTSdWbtnZDMP7IaM5lId/jQXXwTHgjs059Yet6iSuu9.nC75DZNF.G5qqDN.Zm8GGnWmHJ0jS.:20815:0:99999:7:::\ncarl:$6$Ub2204carl000000$6IIKSsnONlXzlQUy7oMKW9w79kQjvDf45lXI/cXNc6FlDIZaQYKIZUKFg29sZ0wX6EAJtjbI7ROXFoNSb.Qri0:20815:0:99999:7:::\ndave:$6$Ub2204dave000000$BJCHPrn3ulqsPjVS8V2pQ5S3WYvwFimY5C8lipmF6Ql8HMSfWN8tcSChdTHQnn8UJHB.UUtULXhvvar.i/GHW/:20815:0:99999:7:::\nftp:*:20815:0:99999:7:::\nyannick:$y$j9T$lKIceIgUSnmj98U0hqJYV/$fNU8zERN5wYvT63g6dQdwIFcKSovVYwISnF5rFzElv/:20815:0:99999:7:::\n",
            "uid": 0,
            "gid": 42,
            "mode": 416
@@ -57788,6 +57895,19 @@ index 000000000..31acfbf45
 +- Dans une liste d'accès, l'**ordre** décide. On numérote pour insérer au bon endroit.
 +- Symptôme, commande, cause, réparation, **ronde**.
 +:::
+diff --git a/tutoriels/ipsec-de-zero-a-heros/sources/08-ikev2.md b/tutoriels/ipsec-de-zero-a-heros/sources/08-ikev2.md
+index dd16a52eb..cdadf938d 100644
+--- a/tutoriels/ipsec-de-zero-a-heros/sources/08-ikev2.md
++++ b/tutoriels/ipsec-de-zero-a-heros/sources/08-ikev2.md
+@@ -94,6 +94,8 @@ Donc, plus de phase 1 et de phase 2 ?
+ 
+ Elles existent toujours, mais elles ont changé de nom. L'ancienne phase 1 s'appelle l'**IKE SA**, l'ancienne phase 2 une **Child SA** (« SA enfant »). La première naît avec un enfant ; si l'on a besoin d'un second tunnel entre les deux mêmes passerelles, un échange de deux messages, `CREATE_CHILD_SA`, suffit. Dans les couloirs, tout le monde continue de dire « phase 1 » et « phase 2 ». Faites de même.
+ 
++<figure><img src="figures/ikev1-ikev2.svg" alt="Neuf messages d'un côté, quatre de l'autre. Le bleu est chiffré."/><figcaption>Neuf messages d'un côté, quatre de l'autre. Le bleu est chiffré.</figcaption></figure>
++
+ ### Les vues
+ 
+ {{step:ch08-cisco-sa}}
 diff --git a/tutoriels/ipsec-de-zero-a-heros/sources/09-choisir-ses-algorithmes.md b/tutoriels/ipsec-de-zero-a-heros/sources/09-choisir-ses-algorithmes.md
 new file mode 100644
 index 000000000..68ca0f95e
@@ -58321,10 +58441,10 @@ index 000000000..38f08b8c2
 +:::
 diff --git a/tutoriels/ipsec-de-zero-a-heros/sources/13-politiques-ou-routes.md b/tutoriels/ipsec-de-zero-a-heros/sources/13-politiques-ou-routes.md
 new file mode 100644
-index 000000000..5c3b59aaf
+index 000000000..9515ddb2e
 --- /dev/null
 +++ b/tutoriels/ipsec-de-zero-a-heros/sources/13-politiques-ou-routes.md
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,148 @@
 +## Politiques ou routes ?
 +
 +Vous avez dû le sentir en configurant Tréval : le FortiGate et le Cisco ne *pensent* pas un tunnel de la même façon. L'un parle de route et d'interface, l'autre de liste d'accès. Ce n'est pas une affaire de goût. Ce sont deux familles, et le jour où un tunnel « est monté mais rien ne passe », savoir à laquelle appartient votre équipement vous fait gagner une heure.
@@ -58340,6 +58460,8 @@ index 000000000..5c3b59aaf
 +{{step:ch13-fgt-routes}}
 +
 +`10.20.0.0/24 … VPN-KERMARIC`. Un tunnel dans une table de routage, entre deux routes ordinaires.
++
++<figure><img src="figures/politique-ou-route.svg" alt="Le même paquet, deux façons de le conduire au tunnel."/><figcaption>Le même paquet, deux façons de le conduire au tunnel.</figcaption></figure>
 +
 +::: question
 +Alors, lequel est le meilleur ?
@@ -58473,10 +58595,10 @@ index 000000000..5c3b59aaf
 +:::
 diff --git a/tutoriels/ipsec-de-zero-a-heros/sources/14-la-taille-compte.md b/tutoriels/ipsec-de-zero-a-heros/sources/14-la-taille-compte.md
 new file mode 100644
-index 000000000..09f82b422
+index 000000000..12d99831f
 --- /dev/null
 +++ b/tutoriels/ipsec-de-zero-a-heros/sources/14-la-taille-compte.md
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,161 @@
 +## La taille compte
 +
 +Un lundi, Kermaric appelle. « Le site des commandes marche très bien. Mais le catalogue, impossible de l'ouvrir. La page reste blanche. » Vous vérifiez : le tunnel est monté, les `ping` passent, la page d'accueil s'affiche. Seuls les **gros** documents ne viennent pas.
@@ -58507,6 +58629,8 @@ index 000000000..09f82b422
 +| Longueur du remplissage, type du contenu | 2 |
 +| Sceau HMAC-SHA-256, tronqué | 16 |
 +| **Total** | **156** |
++
++<figure><img src="figures/taille-esp.svg" alt="Le même ping, avant et après la passerelle."/><figcaption>Le même ping, avant et après la passerelle.</figcaption></figure>
 +
 +Ce surpoids, une soixantaine d'octets, est à peu près constant. Pour un petit paquet, c'est énorme ; pour un gros, c'est 4 %.
 +
@@ -58563,6 +58687,8 @@ index 000000000..09f82b422
 +La page d'accueil arrive. Le catalogue : `000`, zéro octet.
 +
 +Que se passe-t-il ? Le serveur envoie un gros paquet. La passerelle de Tréval répond « trop grand, 1 446 maximum ». Mais le message ICMP est **jeté** par le filtre de Gaspard. Le serveur, sans nouvelles, renvoie le même gros paquet. Encore. Et encore. Jusqu'à ce que quelqu'un se lasse. Les petits paquets, eux, passent toujours : la connexion s'ouvre, la page d'accueil s'affiche, les `ping` répondent, et l'administrateur jure que « le réseau va très bien ».
++
++<figure><img src="figures/trou-noir-mtu.svg" alt="Le message qui aurait tout arrangé n'arrive jamais."/><figcaption>Le message qui aurait tout arrangé n'arrive jamais.</figcaption></figure>
 +
 +::: remember
 +Petit : ça passe. Gros : ça se fige. Si vous lisez un jour « la page se charge à moitié », « le partage de fichiers s'ouvre mais la copie se bloque », « le bureau à distance reste noir », pensez **MTU** avant toute autre chose. La preuve se fait en deux `ping` : un petit, puis un gros avec DF.

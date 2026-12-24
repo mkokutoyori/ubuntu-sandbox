@@ -62,6 +62,7 @@ const EVIDENCE: readonly Evidence[] = [
   { from: 31, to: LAST_CHAPTER, check: { device: ORA, command: asSysdba('CONNECT karim/"Neige-Bleue-26"', 'SELECT COUNT(*) FROM hotel.chambres;', 'SELECT * FROM hotel.factures;'), expects: [/^\s+8$/m, /ORA-00942/] } },
   counted(32, LAST_CHAPTER, 'vitrines', "dba_views WHERE owner = 'HOTEL' AND view_name IN ('CLIENTS_RECEPTION', 'FACTURES_A_PAYER', 'ANNUAIRE', 'BILAN')", 4),
   counted(33, LAST_CHAPTER, 'politiques', "dba_policies WHERE object_owner = 'HOTEL' AND object_name = 'EMPLOYES' AND enable = 'YES'", 2),
+  counted(34, LAST_CHAPTER, 'masques', "redaction_columns WHERE object_owner = 'HOTEL' AND object_name = 'CLIENTS'", 2),
 ];
 
 const evidenceFor = (chapter: number): readonly LabCheck[] => EVIDENCE.filter(({ from, to }) => from <= chapter && chapter <= to).map(({ check }) => check);

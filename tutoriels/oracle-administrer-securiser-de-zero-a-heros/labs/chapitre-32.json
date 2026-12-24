@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "Oracle de zero a heros - Hotel des Trois Sapins",
-  "exportedAt": "2026-12-24T13:07:57.267Z",
+  "exportedAt": "2026-12-24T13:53:51.935Z",
   "devices": [
     {
       "id": "1798445110000-1",
@@ -2527,6 +2527,287 @@
                   "LUCIE",
                   {
                     "$date": "2026-12-28T08:05:05.000Z"
+                  }
+                ]
+              ]
+            }
+          },
+          "optimizerStatistics": {
+            "modifications": {
+              "$map": [
+                [
+                  "HR.REGIONS",
+                  {
+                    "inserts": 4,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.COUNTRIES",
+                  {
+                    "inserts": 10,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.LOCATIONS",
+                  {
+                    "inserts": 8,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.DEPARTMENTS",
+                  {
+                    "inserts": 11,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.JOBS",
+                  {
+                    "inserts": 19,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.EMPLOYEES",
+                  {
+                    "inserts": 20,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HR.JOB_HISTORY",
+                  {
+                    "inserts": 5,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "SCOTT.DEPT",
+                  {
+                    "inserts": 4,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "SCOTT.EMP",
+                  {
+                    "inserts": 14,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "SCOTT.SALGRADE",
+                  {
+                    "inserts": 5,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.STTM_CUSTOMER",
+                  {
+                    "inserts": 12,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.STTM_KYC_MASTER",
+                  {
+                    "inserts": 12,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.STTM_KYC_RETAIL",
+                  {
+                    "inserts": 8,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.SMTB_USER",
+                  {
+                    "inserts": 6,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.STTM_CUST_ACCOUNT",
+                  {
+                    "inserts": 20,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.STTB_ACCOUNT",
+                  {
+                    "inserts": 20,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.CYTB_RATES_HISTORY",
+                  {
+                    "inserts": 14,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.ACTB_HISTORY",
+                  {
+                    "inserts": 24,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.ACTB_ACCBAL_HISTORY",
+                  {
+                    "inserts": 25,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.CLTB_ACCOUNT_APPS_MASTER",
+                  {
+                    "inserts": 3,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.CLTB_ACCOUNT_SCHEDULES",
+                  {
+                    "inserts": 29,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.DETB_RTL_TELLER",
+                  {
+                    "inserts": 5,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "FCUBSLIVE.FBTB_TILL_TXN_DETAIL_HIST",
+                  {
+                    "inserts": 7,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HOTEL.CLIENTS_RECEPTION",
+                  {
+                    "inserts": 1,
+                    "updates": 1,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
+                  }
+                ],
+                [
+                  "HOTEL.FACTURES_A_PAYER",
+                  {
+                    "inserts": 1,
+                    "updates": 0,
+                    "deletes": 0,
+                    "timestamp": {
+                      "$date": "2026-12-28T08:05:10.000Z"
+                    }
                   }
                 ]
               ]

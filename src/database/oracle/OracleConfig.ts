@@ -572,6 +572,7 @@ export const ORACLE_ERRORS = {
   ORA_28088: 'ORA-28088: The policy expression has an unsupported PL/SQL function %s.',
   ORA_28089: 'ORA-28089: invalid SYS_CONTEXT namespace %s in policy expression',
   ORA_28086: 'ORA-28086: The data redaction policy expression has an error.\n%s',
+  ORA_28092: "ORA-28092: The parameter %s with value '%s' has an error.",
   ORA_28094: 'ORA-28094: SQL construct not supported by data redaction',
   ORA_28101: 'ORA-28101: policy already exists',
   ORA_28102: 'ORA-28102: policy does not exist',

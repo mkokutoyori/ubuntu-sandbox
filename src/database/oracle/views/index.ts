@@ -452,6 +452,7 @@ import './dba_host_aces';
 // Data Redaction (DBMS_REDACT — 12c+)
 import './redaction_policies';
 import './redaction_columns';
+import './redaction_expressions';
 import './redaction_values_for_type_full';
 // Password / account administration native views
 import './dba_users_with_defpwd';
