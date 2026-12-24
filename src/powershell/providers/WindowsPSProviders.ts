@@ -14,6 +14,7 @@
  */
 
 
+import type { IisBinding } from '@/network/devices/windows/server/iis/IisBindings';
 import { WindowsLapsAdapter } from './WindowsLapsAdapter';
 import { WSUS_PORT } from '@/network/devices/windows/server/wsus/WsusRole';
 import { configureIntranetServer } from '@/network/devices/windows/updates/WindowsUpdatePolicy';
@@ -3298,16 +3299,18 @@ class WindowsIisAdapter implements IIisProvider {
     return role;
   }
 
-  newWebsite(name: string, physicalPath: string, port: number, applicationPool?: string): IisOpResult {
-    return this.requireRole('New-Website').newWebsite(name, physicalPath, port, applicationPool);
+  newWebsite(name: string, physicalPath: string, port: number, applicationPool?: string, binding?: IisBinding): IisOpResult {
+    return this.requireRole('New-Website').newWebsite(name, physicalPath, port, applicationPool, binding);
   }
   removeWebsite(name: string): IisOpResult { return this.requireRole('Remove-Website').removeWebsite(name); }
   getWebsite(name: string): WebsiteInfo | null { return this.requireRole('Get-Website').getWebsite(name); }
   listWebsites(): WebsiteInfo[] { return this.requireRole('Get-Website').listWebsites(); }
   startWebsite(name: string): IisOpResult { return this.requireRole('Start-Website').startSite(name); }
   stopWebsite(name: string): IisOpResult { return this.requireRole('Stop-Website').stopSite(name); }
-  newBinding(name: string, protocol: 'http' | 'https', port: number, certificateThumbprint?: string): IisOpResult {
-    return this.requireRole('New-WebBinding').newBinding(name, protocol, port, certificateThumbprint);
+  newBinding(siteName: string, binding: IisBinding): IisOpResult { return this.requireRole('New-WebBinding').newBinding(siteName, binding); }
+  removeBinding(siteName: string, binding: IisBinding): void { this.requireRole('Remove-WebBinding').removeBinding(siteName, binding); }
+  assignCertificate(siteName: string, binding: IisBinding, thumbprint: string): IisOpResult {
+    return this.requireRole('Get-WebBinding').assignCertificate(siteName, binding, thumbprint);
   }
 
   newAppPool(name: string, opts?: NewAppPoolOptions): IisOpResult { return this.requireRole('New-WebAppPool').newAppPool(name, opts); }

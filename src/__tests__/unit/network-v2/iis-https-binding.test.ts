@@ -54,9 +54,9 @@ describe('New-WebBinding -Protocol https (§5 P14) — certificate issued by AD 
     const thumbprint = /Thumbprint: (\S+)/.exec(certOut)?.[1];
     expect(thumbprint).toBeDefined();
 
-    const bindOut = await run(ps(srv1), `New-WebBinding -Name "Default Web Site" -Protocol https -Port 8443 -CertificateHash "${thumbprint}"`);
-    expect(bindOut).toContain('Default Web Site');
-    expect(bindOut).toContain('8443');
+    const bindOut = await run(ps(srv1), `New-WebBinding -Name "Default Web Site" -Protocol https -Port 8443; (Get-WebBinding -Name "Default Web Site" -Port 8443 -Protocol https).AddSslCertificate("${thumbprint}", "My")`);
+    expect(bindOut).toBe('');
+    expect(await run(ps(srv1), 'Get-WebBinding -Name "Default Web Site" -Protocol https')).toMatch(/^https\s+\*:8443:$/m);
 
     const caCert = srv1.getAdcsRole()!.getCaCertificate()!;
     const verifier = new CertificateVerifier({ trustAnchors: [caCert] });
@@ -78,7 +78,7 @@ describe('New-WebBinding -Protocol https (§5 P14) — self-signed certificate',
     const thumbprint = certOut.trim();
     expect(thumbprint.length).toBeGreaterThan(0);
 
-    await run(ps(srv1), `New-WebBinding -Name "Default Web Site" -Protocol https -Port 8443 -CertificateHash "${thumbprint}"`);
+    await run(ps(srv1), `New-WebBinding -Name "Default Web Site" -Protocol https -Port 8443; (Get-WebBinding -Name "Default Web Site" -Port 8443 -Protocol https).AddSslCertificate("${thumbprint}", "My")`);
 
     const entry = srv1.getCertStore().get(thumbprint)!;
     const verifier = new CertificateVerifier({ trustAnchors: [entry.cert] });
@@ -93,7 +93,7 @@ describe('New-WebBinding -Protocol https (§5 P14) — self-signed certificate',
     const { srv1, linuxClient } = await buildLan();
     const certOut = await run(ps(srv1), 'New-SelfSignedCertificate -DnsName srv1.lab.local | Select-Object -ExpandProperty Thumbprint');
     const thumbprint = certOut.trim();
-    await run(ps(srv1), `New-WebBinding -Name "Default Web Site" -Protocol https -Port 8443 -CertificateHash "${thumbprint}"`);
+    await run(ps(srv1), `New-WebBinding -Name "Default Web Site" -Protocol https -Port 8443; (Get-WebBinding -Name "Default Web Site" -Port 8443 -Protocol https).AddSslCertificate("${thumbprint}", "My")`);
 
     const rogueCert = generateSelfSignedCertificate('CN=rogue-ca', { now: Date.now() });
     const rogueVerifier = new CertificateVerifier({ trustAnchors: [rogueCert.cert] });
@@ -110,7 +110,7 @@ describe('New-WebBinding -Protocol https (§5 P14) — self-signed certificate',
       now: Date.now() - 400 * 24 * 3600 * 1000, validityMs: 30 * 24 * 3600 * 1000,
     });
     const thumbprint = srv1.getCertStore().add(expired.cert, expired.privateKey);
-    await run(ps(srv1), `New-WebBinding -Name "Default Web Site" -Protocol https -Port 8443 -CertificateHash "${thumbprint}"`);
+    await run(ps(srv1), `New-WebBinding -Name "Default Web Site" -Protocol https -Port 8443; (Get-WebBinding -Name "Default Web Site" -Port 8443 -Protocol https).AddSslCertificate("${thumbprint}", "My")`);
 
     const verifier = new CertificateVerifier({ trustAnchors: [expired.cert] });
     const client = new HttpsClientSession(linuxClient.getTcpStack(), '192.168.86.10', 8443, { verifier });
@@ -124,14 +124,14 @@ describe('New-WebBinding -Protocol https (§5 P14) — self-signed certificate',
 describe('New-WebBinding validation', () => {
   it('rejects https bindings for an unknown certificate hash', async () => {
     const { srv1 } = await buildLan();
-    const out = await run(ps(srv1), 'New-WebBinding -Name "Default Web Site" -Protocol https -Port 8443 -CertificateHash "deadbeef"');
-    expect(out).toMatch(/Cannot find the certificate hash/);
+    const out = await run(ps(srv1), 'New-WebBinding -Name "Default Web Site" -Protocol https -Port 8443; (Get-WebBinding -Name "Default Web Site" -Port 8443 -Protocol https).AddSslCertificate("deadbeef", "My")');
+    expect(out).toMatch(/Exception calling "AddSslCertificate" with "2" argument\(s\): "A specified logon session does not exist\./);
   });
 
   it('rejects an unknown site name', async () => {
     const { srv1 } = await buildLan();
     const certOut = await run(ps(srv1), 'New-SelfSignedCertificate -DnsName srv1.lab.local | Select-Object -ExpandProperty Thumbprint');
-    const out = await run(ps(srv1), `New-WebBinding -Name Ghost -Protocol https -Port 8443 -CertificateHash "${certOut.trim()}"`);
+    const out = await run(ps(srv1), `New-WebBinding -Name Ghost -Protocol https -Port 8443; (Get-WebBinding -Name Ghost -Port 8443 -Protocol https).AddSslCertificate("${certOut.trim()}", "My")`);
     expect(out).toMatch(/does not exist/);
   });
 });

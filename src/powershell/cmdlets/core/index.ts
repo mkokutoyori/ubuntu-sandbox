@@ -286,10 +286,10 @@ import {
 } from './GroupPolicyCmdlets';
 import {
   NewWebsiteCmdlet, GetWebsiteCmdlet, StartWebsiteCmdlet, StopWebsiteCmdlet, RemoveWebsiteCmdlet,
-  NewWebBindingCmdlet,
   NewWebAppPoolCmdlet, GetIISAppPoolCmdlet, RemoveWebAppPoolCmdlet, StartWebAppPoolCmdlet, StopWebAppPoolCmdlet,
   RestartWebAppPoolCmdlet, GetWebGlobalModuleCmdlet, SetWebConfigurationPropertyCmdlet, GetWebConfigurationPropertyCmdlet,
 } from './WebAdminCmdlets';
+import { webBindingCmdlets } from './WebBindingCmdlets';
 import { NewSelfSignedCertificateCmdlet, ExportCertificateCmdlet, ImportCertificateCmdlet } from './PkiCmdlets';
 import {
   InstallExchangeServerCmdlet, GetExchangeServerCmdlet,
@@ -876,7 +876,7 @@ export function registerServerCmdlets(registry: CmdletRegistry): void {
   registry.register(new StartWebsiteCmdlet());
   registry.register(new StopWebsiteCmdlet());
   registry.register(new RemoveWebsiteCmdlet());
-  registry.register(new NewWebBindingCmdlet());
+  for (const cmdlet of webBindingCmdlets()) registry.register(cmdlet);
   registry.register(new NewWebAppPoolCmdlet());
   registry.register(new GetIISAppPoolCmdlet());
   registry.register(new RemoveWebAppPoolCmdlet());

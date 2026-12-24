@@ -71,7 +71,7 @@ async function buildLab(options: { configure?: boolean } = {}) {
     server.getFileSystem().mkdirp('C:\\inetpub\\blog');
     server.getFileSystem().createFile('C:\\inetpub\\blog\\iisstart.htm', '<html><body>Blog home</body></html>');
     await ps('New-Website -Name Blog -PhysicalPath "C:\\inetpub\\blog" -Port 8080');
-    await ps(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 8443 -CertificateHash "${thumbprint}"`);
+    await ps(`New-WebBinding -Name "Default Web Site" -Protocol https -Port 8443; (Get-WebBinding -Name "Default Web Site" -Port 8443 -Protocol https).AddSslCertificate("${thumbprint}", "My")`);
     await ps('New-WebAppPool -Name BlogPool');
     await ps('Stop-WebAppPool -Name BlogPool');
     await ps('Restart-WebAppPool -Name DefaultAppPool');

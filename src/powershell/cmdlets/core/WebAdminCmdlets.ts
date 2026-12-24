@@ -10,25 +10,19 @@
 
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
-import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
-import type { IIisProvider, WebsiteInfo, AppPoolInfo, WebModuleInfo } from '@/powershell/providers/PSProviders';
-import { psValueToString } from '@/powershell/runtime/PSExpansion';
-import { commandNotFoundMessage } from '@/powershell/commandNotFound';
-
-function requireIis(ctx: CmdletContext, cmdletName: string): IIisProvider {
-  if (!ctx.providers.iis) {
-    throw new PSRuntimeError(commandNotFoundMessage(cmdletName));
-  }
-  return ctx.providers.iis;
-}
+import type { WebsiteInfo, AppPoolInfo, WebModuleInfo } from '@/powershell/providers/PSProviders';
+import { psValueToString, withTypeName } from '@/powershell/runtime/PSExpansion';
+import { WEBSITE_TYPE } from '@/network/devices/windows/server/iis/WebsiteView';
+import { requireIis } from './requireIis';
+import { requestedBinding } from './WebBindingCmdlets';
 
 function siteToPSObject(s: WebsiteInfo): Record<string, PSValue> {
-  return {
-    Name: s.name, PhysicalPath: s.physicalPath, Port: s.port, State: s.state,
-    HttpsPort: s.httpsPort ?? null, CertificateThumbprint: s.certificateThumbprint ?? null,
+  return withTypeName({
+    Name: s.name, Id: s.id, State: s.state, PhysicalPath: s.physicalPath,
+    Bindings: s.bindings.map(binding => `${binding.protocol} ${binding.bindingInformation}`),
     ApplicationPool: s.applicationPool,
-  };
+  }, WEBSITE_TYPE);
 }
 
 function appPoolToPSObject(p: AppPoolInfo): Record<string, PSValue> {
@@ -48,19 +42,21 @@ function nameOf(ctx: CmdletContext): string {
 export class NewWebsiteCmdlet implements ICmdlet {
   readonly name = 'new-website';
   readonly aliases = [] as const;
-  readonly parameters = ['Name', 'PhysicalPath', 'Port', 'ApplicationPool'] as const;
+  readonly parameters = ['Name', 'PhysicalPath', 'Port', 'IPAddress', 'HostHeader', 'ApplicationPool', 'Ssl', 'Id', 'Force'] as const;
+  readonly switchParameters = ['Ssl', 'Force'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const iis = requireIis(ctx, 'New-Website');
     const name = nameOf(ctx);
     const physicalPath = psValueToString(ctx.named['physicalpath'] ?? '');
-    const port = ctx.named['port'] !== undefined ? Number(psValueToString(ctx.named['port'])) : 80;
     if (!name || !physicalPath) {
       ctx.emitError('New-Website : Cannot process command because of one or more missing mandatory parameters: Name PhysicalPath.');
       return null;
     }
     const applicationPool = ctx.named['applicationpool'] !== undefined ? psValueToString(ctx.named['applicationpool']) : undefined;
-    const res = iis.newWebsite(name, physicalPath, port, applicationPool);
+    const binding = requestedBinding(ctx, 'New-Website', ctx.named['ssl'] === true ? 'https' : 'http');
+    if (binding === null) return null;
+    const res = iis.newWebsite(name, physicalPath, binding.port.value, applicationPool, binding);
     if (!res.ok) { ctx.emitError(`New-Website : ${res.message}`); return null; }
     const site = iis.getWebsite(name);
     return site ? siteToPSObject(site) : null;
@@ -107,31 +103,6 @@ export class StopWebsiteCmdlet implements ICmdlet {
     const res = iis.stopWebsite(nameOf(ctx));
     if (!res.ok) { ctx.emitError(`Stop-Website : ${res.message}`); return null; }
     return null;
-  }
-}
-
-// ── New-WebBinding (PRD-Windows-Server-Advanced.md §5 P14) ──────────────────
-
-export class NewWebBindingCmdlet implements ICmdlet {
-  readonly name = 'new-webbinding';
-  readonly aliases = [] as const;
-  readonly parameters = ['Name', 'Protocol', 'Port', 'CertificateHash'] as const;
-
-  execute(ctx: CmdletContext): PSValue {
-    const iis = requireIis(ctx, 'New-WebBinding');
-    const name = nameOf(ctx);
-    if (!name) {
-      ctx.emitError('New-WebBinding : Cannot process command because of one or more missing mandatory parameters: Name.');
-      return null;
-    }
-    const protocolRaw = psValueToString(ctx.named['protocol'] ?? 'http').toLowerCase();
-    const protocol = protocolRaw === 'https' ? 'https' : 'http';
-    const port = ctx.named['port'] !== undefined ? Number(psValueToString(ctx.named['port'])) : (protocol === 'https' ? 443 : 80);
-    const certificateHash = ctx.named['certificatehash'] !== undefined ? psValueToString(ctx.named['certificatehash']) : undefined;
-    const res = iis.newBinding(name, protocol, port, certificateHash);
-    if (!res.ok) { ctx.emitError(`New-WebBinding : ${res.message}`); return null; }
-    const site = iis.getWebsite(name);
-    return site ? siteToPSObject(site) : null;
   }
 }
 

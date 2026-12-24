@@ -15,20 +15,28 @@
 import type { EndHost } from '@/network/devices/EndHost';
 import type { ListenerIdentity } from '@/network/tcp/ListenerSocketSink';
 import type { WindowsFileSystem } from '@/network/devices/windows/WindowsFileSystem';
-import type { WindowsCertStore } from '@/network/devices/windows/CertStore';
+import type { StoredCertEntry, WindowsCertStore } from '@/network/devices/windows/CertStore';
 import { contentTypeForPath } from '@/network/http/HttpTypes';
-import { Http1ServerSession } from '@/network/http/http1/Http1ServerSession';
+import { Http1ServerSession, type Http1Peer } from '@/network/http/http1/Http1ServerSession';
 import { HttpsServerSession, type HttpsServerConfig } from '@/network/http/https/HttpsServerSession';
 import { buildHttpsServerConfig } from './IisHttpsBinding';
 import { createResponse, type HttpMessage } from '@/network/http/semantics/types';
+import {
+  bindingInfo, bindingInformation, defaultBinding, mostSpecific, parseBinding, sameEndpoint,
+  type IisBinding, type IisBindingInfo, type IisProtocol,
+} from './IisBindings';
 import { httpSysError } from '@/network/http/semantics/httpSys';
 import { binaryStringToBytes } from '@/crypto/encoding';
 
 export interface IisOpResult { ok: boolean; message: string }
 export interface WebsiteInfo {
-  name: string; physicalPath: string; port: number; state: 'Started' | 'Stopped';
-  httpsPort?: number; certificateThumbprint?: string; applicationPool: string;
+  id: number; name: string; physicalPath: string; port: number; state: 'Started' | 'Stopped';
+  bindings: IisBindingInfo[]; applicationPool: string;
 }
+
+export type SavedWebsite = Omit<WebsiteInfo, 'id' | 'bindings'> & {
+  id?: number; bindings?: IisBindingInfo[]; httpsPort?: number; certificateThumbprint?: string;
+};
 
 /**
  * App pool (PRD-Windows-Server-Advanced.md §5 P15, §2.1.14) — purely
@@ -75,9 +83,13 @@ const DEFAULT_PAGE = '<html><head><title>IIS Windows Server</title></head><body>
 export type IisAuthScheme = 'anonymous' | 'basic';
 export type IisAuthSettings = { anonymous?: boolean; basic?: boolean };
 
-interface SiteState extends WebsiteInfo {
-  server: Http1ServerSession | null;
-  httpsServer: HttpsServerSession | null;
+interface SiteState {
+  readonly id: number;
+  readonly name: string;
+  readonly physicalPath: string;
+  readonly applicationPool: string;
+  state: 'Started' | 'Stopped';
+  bindings: IisBinding[];
   authentication?: Map<string, IisAuthSettings>;
 }
 
@@ -89,10 +101,25 @@ function normalizeAuthPath(path: string): string {
 }
 
 export interface IisStateDelta {
-  sites: WebsiteInfo[];
+  sites: SavedWebsite[];
   removedSites: string[];
   appPools: AppPoolInfo[];
   removedAppPools: string[];
+}
+
+interface Endpoint { stop(): void }
+interface BoundSite { readonly site: SiteState; readonly binding: IisBinding }
+
+const siteMissing = (cmdlet: string, name: string): IisOpResult => ({ ok: false, message: `${cmdlet} : A website named "${name}" does not exist.` });
+const DONE: IisOpResult = { ok: true, message: '' };
+const NAME_IN_USE = 'Cannot create a file when that file already exists. (Exception from HRESULT: 0x800700B7)';
+const NO_SUCH_CERTIFICATE = 'A specified logon session does not exist. It may already have been terminated. (Exception from HRESULT: 0x80070520)';
+
+function savedBindings(saved: SavedWebsite): IisBinding[] {
+  if (saved.bindings !== undefined) return saved.bindings.flatMap(info => parseBinding(info) ?? []);
+  const plain = defaultBinding('http', saved.port);
+  if (saved.httpsPort === undefined) return [plain];
+  return [plain, { ...defaultBinding('https', saved.httpsPort), certificateHash: saved.certificateThumbprint ?? '' }];
 }
 
 const HTTP_SYS_URL_SEGMENT_MAX_LENGTH = 260;
@@ -101,6 +128,7 @@ const HTTP_SYS_MAX_REQUEST_BYTES = 16384;
 export class WindowsIisRole {
   private readonly sites = new Map<string, SiteState>();
   private readonly appPools = new Map<string, AppPoolInfo>();
+  private readonly endpoints = new Map<string, Endpoint>();
   private listening = false;
   private identity: ListenerIdentity = {};
 
@@ -115,121 +143,157 @@ export class WindowsIisRole {
     if (!this.fs.exists(indexPath)) this.fs.createFile(indexPath, DEFAULT_PAGE);
     this.appPools.set(DEFAULT_APP_POOL, this.makeAppPool(DEFAULT_APP_POOL, {}));
     this.sites.set(DEFAULT_SITE_NAME, {
-      name: DEFAULT_SITE_NAME, physicalPath: DEFAULT_PHYSICAL_PATH, port: 80, state: 'Started',
-      applicationPool: DEFAULT_APP_POOL, server: null, httpsServer: null,
+      id: 1, name: DEFAULT_SITE_NAME, physicalPath: DEFAULT_PHYSICAL_PATH, state: 'Started',
+      applicationPool: DEFAULT_APP_POOL, bindings: [defaultBinding('http')],
     });
   }
 
   start(identity: ListenerIdentity = {}): void {
     this.identity = identity;
     this.listening = true;
-    for (const site of this.sites.values()) this.listen(site);
+    this.openEndpoints();
   }
 
   stop(): void {
     this.listening = false;
-    for (const site of this.sites.values()) this.unlisten(site);
+    this.openEndpoints();
   }
 
   isRunning(): boolean { return [...this.sites.values()].some(s => s.state === 'Started'); }
 
   // ─── Sites (New-Website / Get-Website / Start-Website / Stop-Website) ──
 
-  newWebsite(name: string, physicalPath: string, port: number, applicationPool: string = DEFAULT_APP_POOL): IisOpResult {
+  newWebsite(
+    name: string, physicalPath: string, port: number, applicationPool: string = DEFAULT_APP_POOL, binding: IisBinding = defaultBinding('http', port),
+  ): IisOpResult {
     if (this.sites.has(name)) return { ok: false, message: `New-Website : A website named "${name}" already exists.` };
     this.fs.mkdirp(physicalPath);
-    this.sites.set(name, {
-      name, physicalPath, port, state: 'Stopped', applicationPool, server: null, httpsServer: null,
-    });
+    this.sites.set(name, { id: this.nextId(), name, physicalPath, state: 'Stopped', applicationPool, bindings: [binding] });
     this.startSite(name);
-    return { ok: true, message: '' };
+    return DONE;
+  }
+
+  private nextId(): number {
+    return Math.max(0, ...[...this.sites.values()].map(site => site.id)) + 1;
   }
 
   removeWebsite(name: string): IisOpResult {
-    const site = this.sites.get(name);
-    if (!site) return { ok: false, message: `Remove-Website : A website named "${name}" does not exist.` };
-    this.stopSite(name);
-    site.httpsServer?.stop();
-    this.sites.delete(name);
-    return { ok: true, message: '' };
+    if (!this.sites.delete(name)) return siteMissing('Remove-Website', name);
+    this.openEndpoints();
+    return DONE;
   }
 
-  /**
-   * `New-WebBinding -Name <site> -Protocol https -Port <port> -CertificateHash
-   * <thumbprint>` (PRD-Windows-Server-Advanced.md §5 P14) — binds a second,
-   * real TLS 1.3 listener to an existing site, serving the exact same
-   * content as its HTTP binding. The certificate must already be in the
-   * device's `WindowsCertStore` (issued by AD CS §5 P13, or self-signed) —
-   * zero new TLS primitive, `HttpsServerSession`/`TlsServerSession` do all
-   * the actual work.
-   */
-  newBinding(siteName: string, protocol: 'http' | 'https', port: number, certificateThumbprint?: string): IisOpResult {
+  newBinding(siteName: string, binding: IisBinding): IisOpResult {
     const site = this.sites.get(siteName);
-    if (!site) return { ok: false, message: `New-WebBinding : A website named "${siteName}" does not exist.` };
-    if (protocol === 'http') {
-      return { ok: false, message: 'New-WebBinding : A binding for this protocol already exists (use New-Website to create additional sites).' };
+    if (!site) return siteMissing('New-WebBinding', siteName);
+    if (site.bindings.some(existing => sameEndpoint(existing, binding))) {
+      return {
+        ok: false,
+        message: `New-WebBinding : Cannot add duplicate collection entry of type 'binding' with combined key attributes 'protocol, bindingInformation' respectively set to '${binding.protocol}, ${bindingInformation(binding)}'`,
+      };
     }
-    if (!certificateThumbprint) {
-      return { ok: false, message: 'New-WebBinding : Cannot process command because of one or more missing mandatory parameters: CertificateHash.' };
-    }
-    const entry = this.certStore.get(certificateThumbprint);
-    if (!entry) {
-      return { ok: false, message: `New-WebBinding : Cannot find the certificate hash specified: ${certificateThumbprint}.` };
-    }
-    site.httpsServer?.stop();
-    site.httpsServer = null;
-    site.httpsPort = port;
-    site.certificateThumbprint = certificateThumbprint;
-    if (this.listening && site.state === 'Started') this.listenHttps(site);
-    return { ok: true, message: '' };
+    this.replaceBindings(site, [...site.bindings, binding]);
+    return DONE;
+  }
+
+  removeBinding(siteName: string, binding: IisBinding): void {
+    const site = this.sites.get(siteName);
+    if (site) this.replaceBindings(site, site.bindings.filter(existing => !sameEndpoint(existing, binding)));
+  }
+
+  assignCertificate(siteName: string, binding: IisBinding, thumbprint: string): IisOpResult {
+    const site = this.sites.get(siteName);
+    if (!site) return siteMissing('Get-WebBinding', siteName);
+    if (thumbprint !== '' && this.certStore.get(thumbprint) === null) return { ok: false, message: NO_SUCH_CERTIFICATE };
+    this.replaceBindings(site, site.bindings.map(existing => (
+      sameEndpoint(existing, binding) ? { ...existing, certificateHash: thumbprint.toUpperCase() } : existing)));
+    return DONE;
+  }
+
+  private replaceBindings(site: SiteState, bindings: IisBinding[]): void {
+    site.bindings = bindings;
+    this.openEndpoints();
   }
 
   tlsPolicy: () => Partial<HttpsServerConfig> = () => ({});
 
   startSite(name: string): IisOpResult {
     const site = this.sites.get(name);
-    if (!site) return { ok: false, message: `Start-Website : A website named "${name}" does not exist.` };
-    if (site.state === 'Started') return { ok: true, message: '' };
+    if (!site) return siteMissing('Start-Website', name);
+    if (site.state === 'Started') return DONE;
+    const taken = this.boundSites().some(({ binding }) => site.bindings.some(own => sameEndpoint(own, binding)));
+    if (taken) return { ok: false, message: `Start-Website : ${NAME_IN_USE}` };
     site.state = 'Started';
-    if (this.listening) this.listen(site);
-    return { ok: true, message: '' };
+    this.openEndpoints();
+    return DONE;
   }
 
   stopSite(name: string): IisOpResult {
     const site = this.sites.get(name);
-    if (!site) return { ok: false, message: `Stop-Website : A website named "${name}" does not exist.` };
-    if (site.state === 'Stopped') return { ok: true, message: '' };
-    this.unlisten(site);
+    if (!site) return siteMissing('Stop-Website', name);
     site.state = 'Stopped';
-    return { ok: true, message: '' };
+    this.openEndpoints();
+    return DONE;
   }
 
-  private listen(site: SiteState): void {
-    if (site.state !== 'Started') return;
-    if (!site.server) {
-      const server = new Http1ServerSession(this.host.getTcpStack(), site.port, (req) => this.buildResponse(site, req));
-      server.start(this.identity);
-      site.server = server;
+  private boundSites(): BoundSite[] {
+    return [...this.sites.values()].filter(site => site.state === 'Started')
+      .flatMap(site => site.bindings.map(binding => ({ site, binding })));
+  }
+
+  private boundTo(protocol: IisProtocol, port: number): BoundSite[] {
+    return this.boundSites().filter(({ binding }) => binding.protocol === protocol && binding.port.value === port);
+  }
+
+  private certificateFor(port: number, localAddress?: string): StoredCertEntry | null {
+    const certified = this.boundTo('https', port).filter(({ binding }) => this.certStore.get(binding.certificateHash) !== null);
+    const chosen = mostSpecific(certified, localAddress, '') ?? certified[0] ?? null;
+    return chosen === null ? null : this.certStore.get(chosen.binding.certificateHash);
+  }
+
+  private openEndpoints(): void {
+    const wanted = new Map<string, () => Endpoint>();
+    for (const { binding } of this.listening ? this.boundSites() : []) {
+      const { protocol, port: { value: port } } = binding;
+      const answering = protocol === 'http' || this.certificateFor(port) !== null;
+      wanted.set(`${protocol}:${port}:${answering}`, () => (answering ? this.serve(protocol, port) : this.refuseHandshakes(port)));
     }
-    this.listenHttps(site);
+    for (const [key, endpoint] of this.endpoints) {
+      if (wanted.has(key)) continue;
+      endpoint.stop();
+      this.endpoints.delete(key);
+    }
+    for (const [key, open] of wanted) if (!this.endpoints.has(key)) this.endpoints.set(key, open());
   }
 
-  private listenHttps(site: SiteState): void {
-    if (site.httpsServer || site.httpsPort === undefined || site.certificateThumbprint === undefined) return;
-    const entry = this.certStore.get(site.certificateThumbprint);
-    if (!entry) return;
-    const httpsServer = new HttpsServerSession(
-      this.host.getTcpStack(), site.httpsPort, buildHttpsServerConfig(entry, this.tlsPolicy()), (req) => this.buildResponse(site, req),
+  private serve(protocol: IisProtocol, port: number): Endpoint {
+    const stack = this.host.getTcpStack();
+    const handler = (request: HttpMessage, peer?: Http1Peer): HttpMessage => this.route(protocol, port, request, peer);
+    if (protocol === 'http') {
+      const session = new Http1ServerSession(stack, port, handler);
+      session.start(this.identity);
+      return session;
+    }
+    const policy = this.tlsPolicy();
+    const opening = this.certificateFor(port) as StoredCertEntry;
+    const session = new HttpsServerSession(
+      stack, port, localAddress => buildHttpsServerConfig(this.certificateFor(port, localAddress) ?? opening, policy), handler,
     );
-    httpsServer.start(this.identity);
-    site.httpsServer = httpsServer;
+    session.start(this.identity);
+    return session;
   }
 
-  private unlisten(site: SiteState): void {
-    site.server?.stop();
-    site.server = null;
-    site.httpsServer?.stop();
-    site.httpsServer = null;
+  private refuseHandshakes(port: number): Endpoint {
+    const stack = this.host.getTcpStack();
+    stack.listen(port, { onAccept: socket => socket.abort(), identity: this.identity });
+    return { stop: () => stack.closeListener(port) };
+  }
+
+  private route(protocol: IisProtocol, port: number, request: HttpMessage, peer?: Http1Peer): HttpMessage {
+    const hostName = (request.headers.get('Host') ?? '').replace(/:\d+$/, '');
+    const bound = mostSpecific(this.boundTo(protocol, port), peer?.localIp, hostName);
+    if (bound === null) return httpSysError(400, 'Bad Request', 'Bad Request - Invalid Hostname', 'The request hostname is invalid.');
+    return this.buildResponse(bound.site, request);
   }
 
   /** `iisreset` — restarts every currently-running site (a site explicitly stopped via `Stop-Website` stays stopped, matching real IIS's per-site state surviving a W3SVC restart). */
@@ -241,8 +305,8 @@ export class WindowsIisRole {
 
   private toInfo(s: SiteState): WebsiteInfo {
     return {
-      name: s.name, physicalPath: s.physicalPath, port: s.port, state: s.state,
-      httpsPort: s.httpsPort, certificateThumbprint: s.certificateThumbprint, applicationPool: s.applicationPool,
+      id: s.id, name: s.name, physicalPath: s.physicalPath, port: s.bindings[0]?.port.value ?? 0, state: s.state,
+      bindings: s.bindings.map(bindingInfo), applicationPool: s.applicationPool,
     };
   }
 
@@ -316,14 +380,14 @@ export class WindowsIisRole {
     for (const name of state.removedSites) this.removeWebsite(name);
     for (const name of state.removedAppPools) this.appPools.delete(name);
     for (const pool of state.appPools) this.appPools.set(pool.name, { ...pool });
-    for (const info of state.sites) {
-      const existing = this.sites.get(info.name);
-      if (existing) this.unlisten(existing);
-      this.fs.mkdirp(info.physicalPath);
-      const site: SiteState = { ...info, server: null, httpsServer: null };
-      this.sites.set(info.name, site);
-      if (this.listening) this.listen(site);
+    for (const saved of state.sites) {
+      this.fs.mkdirp(saved.physicalPath);
+      this.sites.set(saved.name, {
+        id: saved.id ?? this.sites.get(saved.name)?.id ?? this.nextId(), name: saved.name, physicalPath: saved.physicalPath,
+        state: saved.state, applicationPool: saved.applicationPool, bindings: savedBindings(saved),
+      });
     }
+    this.openEndpoints();
   }
 
   verifyCredentials: (user: string, password: string) => boolean = () => false;

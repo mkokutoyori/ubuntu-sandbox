@@ -24,6 +24,7 @@ import { fileSystemChildrenTable } from './FileSystemView';
 import { appendComputerName, remotingView, showsComputerName } from './RemotingViews';
 import { processView } from './ProcessView';
 import { registryKeyView } from './RegistryView';
+import { websiteView } from './server/iis/WebsiteView';
 import { bitLockerVolumeView } from './bitlocker/BitLockerView';
 import { isHashtable } from '@/powershell/runtime/PSHashtable';
 import { JOB_TYPE } from '@/powershell/providers/JobTable';
@@ -812,7 +813,7 @@ function hotFixView(objects: PSObject[]): string | null {
 }
 
 function predefinedView(objects: PSObject[]): string | null {
-  const dictionary = dictionaryView(objects) ?? jobView(objects) ?? hotFixView(objects) ?? registryKeyView(objects) ?? bitLockerVolumeView(objects, renderPSCellValue);
+  const dictionary = dictionaryView(objects) ?? jobView(objects) ?? hotFixView(objects) ?? registryKeyView(objects) ?? bitLockerVolumeView(objects, renderPSCellValue) ?? websiteView(objects);
   if (dictionary !== null) return dictionary;
   const remoting = remotingView(objects);
   if (remoting !== null) return remoting;
@@ -996,6 +997,7 @@ function pickDefaultColumns(keys: string[]): string[] | null {
     return ['DriveLetter', 'FriendlyName', 'FileSystemType', 'DriveType', 'HealthStatus',
             'OperationalStatus', 'SizeRemaining', 'Size'];
   }
+  if (lower.has('bindinginformation') && lower.has('protocol')) return ['protocol', 'bindingInformation'];
   // Partition (Get-Partition): `DiskNumber` carries the grouping and is
   // not a column, exactly as `FullName` carries the directory banner.
   if (lower.has('partitionnumber') && lower.has('offset') && lower.has('disknumber')) {
