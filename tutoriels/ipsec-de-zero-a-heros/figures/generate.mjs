@@ -330,6 +330,18 @@ const figures = {
       { from: 'b', to: 'g3', leftward: true }, { from: 'g3', to: 'g4', leftward: true, label: 'protocole 50' }, { from: 'g4', to: 'a', leftward: true },
     ],
   }),
+  'cinq-temps-audit': boxes({
+    width: 640, height: 130,
+    items: [
+      { id: 'c1', x: 5, y: 35, w: 102, h: 60, text: 'Cadrer\nla grille', ...SEALED },
+      { id: 'c2', x: 137, y: 35, w: 102, h: 60, text: 'Collecter\nles preuves', ...PAPER },
+      { id: 'c3', x: 269, y: 35, w: 102, h: 60, text: 'Comparer\nles écarts', ...PAPER },
+      { id: 'c4', x: 401, y: 35, w: 102, h: 60, text: 'Conclure\nles constats', ...PAPER },
+      { id: 'c5', x: 533, y: 35, w: 102, h: 60, text: 'Suivre\nle contrôle', ...SEALED },
+      caption('note', 100, 106, 440, "Et l'on recommence : un audit est une photographie"),
+    ],
+    arrows: [['c1', 'c2'], ['c2', 'c3'], ['c3', 'c4'], ['c4', 'c5']].map(([from, to]) => ({ from, to })),
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), `${svg}\n`);
