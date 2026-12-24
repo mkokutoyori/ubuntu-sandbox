@@ -43,7 +43,7 @@ Une seconde après la naissance :
 ```ios
 R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include outbound spi|remaining|encaps
     #pkts encaps: 2, #pkts encrypt: 2, #pkts digest: 2
-     current outbound spi: 0x62F790D(103774477)
+     current outbound spi: 0x9FCEDD3A(2681134394)
         sa timing: remaining key lifetime (k/sec): (1843199/599)
         sa timing: remaining key lifetime (k/sec): (1843199/599)
 ```
@@ -53,7 +53,7 @@ R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include outbound spi|remaini
 ```ios
 R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include outbound spi|remaining|encaps
     #pkts encaps: 2, #pkts encrypt: 2, #pkts digest: 2
-     current outbound spi: 0x62F790D(103774477)
+     current outbound spi: 0x9FCEDD3A(2681134394)
         sa timing: remaining key lifetime (k/sec): (1843199/9)
         sa timing: remaining key lifetime (k/sec): (1843199/9)
 ```
@@ -63,7 +63,7 @@ Le même SPI, et **neuf secondes** à vivre. Encore vingt secondes :
 ```ios
 R-KERMARIC#show crypto ipsec sa peer 203.0.113.14 | include outbound spi|remaining|encaps
     #pkts encaps: 0, #pkts encrypt: 0, #pkts digest: 0
-     current outbound spi: 0x521C7CA2(1377598626)
+     current outbound spi: 0xA7D38987(2815658375)
         sa timing: remaining key lifetime (k/sec): (1843200/590)
         sa timing: remaining key lifetime (k/sec): (1843200/590)
 ```
@@ -91,17 +91,17 @@ root@ecoute:~# 20 packets captured
 0 packets dropped by kernel
 tcpdump -n -r vie.pcap | tail -n 11
 reading from file vie.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:39:17.408828 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x062f790d,seq=0x1), length 104
-08:39:17.408834 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x9f90e5d2,seq=0x1), length 104
-08:39:17.408840 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x062f790d,seq=0x2), length 104
-08:39:17.408847 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x9f90e5d2,seq=0x2), length 104
+08:39:17.408828 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x9fcedd3a,seq=0x1), length 104
+08:39:17.408834 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x6c639b4f,seq=0x1), length 104
+08:39:17.408840 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x9fcedd3a,seq=0x2), length 104
+08:39:17.408847 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x6c639b4f,seq=0x2), length 104
 08:49:17.709053 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
 08:49:17.709069 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R oakley-quick[E]
 08:49:17.709076 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I oakley-quick[E]
-08:49:48.459101 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x521c7ca2,seq=0x1), length 104
-08:49:48.459107 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x81a02b41,seq=0x1), length 104
-08:49:48.459113 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x521c7ca2,seq=0x2), length 104
-08:49:48.459120 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x81a02b41,seq=0x2), length 104
+08:49:48.459101 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xa7d38987,seq=0x1), length 104
+08:49:48.459107 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xc760263c,seq=0x1), length 104
+08:49:48.459113 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xa7d38987,seq=0x2), length 104
+08:49:48.459120 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0xc760263c,seq=0x2), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w vie.pcap host 203.0.113.14
 ```
 
@@ -336,7 +336,7 @@ tcpdump -n -r mort.pcap | tail -n +11
 reading from file mort.pcap, link-type EN10MB (Ethernet), snapshot length 262144
 08:55:14.709599 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 2/others R inf[E]
 08:55:24.709605 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
-08:55:27.709610 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
+08:55:27.709611 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
 08:55:30.709617 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
 08:55:33.709622 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]
 08:55:36.709628 IP 203.0.113.10.500 > 203.0.113.14.500: isakmp: phase 2/others I inf[E]

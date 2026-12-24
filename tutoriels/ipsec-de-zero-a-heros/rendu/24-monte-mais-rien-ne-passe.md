@@ -30,7 +30,7 @@ R-KERMARIC(config-ext-nacl)#exit
 R-KERMARIC(config)#interface GigabitEthernet0/0
 R-KERMARIC(config-if)#ip access-group FILTRE-INTERNET in
 R-KERMARIC(config-if)#end
-*Dec 28 11:01:52.726: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 11:01:52.826: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
 ```
 
@@ -86,10 +86,10 @@ root@ecoute:~# 32 packets captured
 0 packets dropped by kernel
 tcpdump -n -r muet.pcap esp | head -n 4
 reading from file muet.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-11:02:32.726605 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x39f219b0,seq=0x1), length 104
-11:02:32.726611 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x35ff088f,seq=0x1), length 104
-11:02:36.726628 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x39f219b0,seq=0x2), length 104
-11:02:36.726634 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x35ff088f,seq=0x2), length 104
+11:02:32.826597 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x14372e84,seq=0x1), length 104
+11:02:32.826603 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x9cea6cdc,seq=0x1), length 104
+11:02:36.826620 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x14372e84,seq=0x2), length 104
+11:02:36.826626 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x9cea6cdc,seq=0x2), length 104
 [1]+  Done                    tcpdump -i eth0 -n -w muet.pcap "host 203.0.113.14 and host 203.0.113.10"
 ```
 
@@ -115,12 +115,12 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended FILTRE-INTERNET
 R-KERMARIC(config-ext-nacl)#25 permit esp any any
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 11:04:24.726: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 11:04:24.826: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
 R-KERMARIC#clear crypto session
-*Dec 28 11:04:24.726: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
+*Dec 28 11:04:24.826: %CRYPTO-5-SESSION_STATUS: Crypto tunnel is DOWN.  Peer 203.0.113.14:500       Id: 203.0.113.14
 ```
 
 Le numéro 25 glisse la ligne au-dessus du `deny`, vous connaissez la chanson. On vérifie :
@@ -204,10 +204,10 @@ Huit paquets sortis, deux revenus : ceux du poste de la direction. Les six autre
 ```fortios
 FGT-TREVAL # diagnose sniffer packet port1 "host 10.30.0.10 and host 10.10.0.20" 4 0 l
 [... 20 lignes omises ...]
-2026-12-28 11:06:07.277350 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
-2026-12-28 11:06:08.277359 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
-2026-12-28 11:06:09.277369 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
-2026-12-28 11:06:10.277378 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
+2026-12-28 11:06:07.427341 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
+2026-12-28 11:06:08.427351 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
+2026-12-28 11:06:09.427360 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
+2026-12-28 11:06:10.427370 port1 -- 10.30.0.10 -> 10.10.0.20: icmp: echo request
 
 22 packets received by filter
 0 packets dropped by kernel
@@ -387,7 +387,7 @@ PING 10.10.0.10 (10.10.0.10) 56(84) bytes of data.
 rtt min/avg/max/mdev = 0.015/0.015/0.015/0.000 ms
 root@gw-brezac:~# ipsec status | tail -n 3
    treval[2]: ESTABLISHED 13 minutes ago, 203.0.113.18[203.0.113.18]...203.0.113.2[203.0.113.2]
-   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: 237f7e31_i 7e139d2c_o
+   treval{2}:  INSTALLED, TUNNEL, reqid 1, ESP SPIs: 1d8f78b8_i 1446b081_o
    treval{2}:   10.40.0.0/24 === 10.10.0.0/24
 ```
 

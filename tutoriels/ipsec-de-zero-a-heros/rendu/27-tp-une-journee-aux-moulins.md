@@ -5,7 +5,7 @@ Voici le dernier TP du cours. Il ne ressemble pas aux autres. Il n'annonce pas c
 Trois pannes, une demande nouvelle, un rapport à rendre avant 18 heures. Et une seule règle, celle du chapitre 22 : on lit, on pose le livre, on cherche, et l'on ne regarde la solution qu'ensuite.
 
 ::: info
-**Avant de commencer.** Enregistrez votre laboratoire. Ressortez vos cinq questions : *les passerelles se joignent-elles ? quelqu'un demande-t-il ? la phase 1 ? la phase 2, pour le bon réseau ? les compteurs, dans les deux sens ?* Prenez une feuille, tracez quatre colonnes : heure, ce que je vois, ce que j'en conclus, ce que je change. Vous la rendrez ce soir.
+**Avant de commencer.** Enregistrez votre laboratoire. Ressortez vos cinq questions : *les passerelles se joignent-elles ? quelqu'un demande-t-il ? la phase 1 ? la phase 2, pour le bon réseau ? les compteurs, dans les deux sens ?* Prenez une feuille, tracez quatre colonnes : heure, ce que je vois, ce que j'en conclus, ce que je change. Vous la rendrez ce soir. Et ne cherchez pas à faire coïncider l'horloge du laboratoire avec celle du récit : elle avance à son rythme, au gré de vos commandes.
 :::
 
 ### 8 h 30 : la ronde
@@ -28,10 +28,10 @@ FIN
 EOF
 root@srv-erp:~/audit/2026-12-28# chmod 700 /root/ronde.sh
 root@srv-erp:~/audit/2026-12-28# /root/ronde.sh
-11:45:26 kermaric 10.20.0.10 OK
-11:45:28 silo 10.21.0.1 OK
-11:45:30 ancelin 10.30.0.10 OK
-11:45:32 brezac 10.40.0.10 OK
+11:45:27 kermaric 10.20.0.10 OK
+11:45:29 silo 10.21.0.1 OK
+11:45:31 ancelin 10.30.0.10 OK
+11:45:33 brezac 10.40.0.10 OK
 ```
 
 Quatre lignes, quatre `OK`. Gardez cette sortie : dans une heure, elle prouvera que tout allait bien à 8 h 30, et donc que la cause est **postérieure**. Peu de preuves coûtent aussi peu cher.
@@ -217,7 +217,7 @@ FGT-TREVAL # execute log filter field level error
 FGT-TREVAL # execute log filter view-lines 100
 FGT-TREVAL # execute log display
 [... 23 lignes omises ...]
-20: date=2026-12-28 time=12:46:17 eventtime=1798458377407426800 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="1f5d195b1acd8a41/caba7fecccfdddde" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
+20: date=2026-12-28 time=12:46:17 eventtime=1798458377657418200 logid="0101037124" type="event" subtype="vpn" level="error" vd="root" devname="FGT-TREVAL" devid="FGVMEV0000278553" logdesc="IPsec phase 1 error" msg="IPsec phase 1 error" action="negotiate" remip=203.0.113.14 locip=203.0.113.2 remport=500 locport=500 outintf="wan1" cookies="6c7ad471ed6ba64d/e66b8a72bbceb022" user="N/A" group="N/A" xauthuser="N/A" xauthgroup="N/A" assignip=N/A vpntunnel="VPN-ANCELIN" status="negotiate_error" reason="peer SA proposal not match local policy"
 ```
 
 `peer SA proposal not match local policy` : même histoire, racontée par l'autre témoin. (Et son heure avance de soixante minutes sur celle d'Ancelin, souvenez-vous du chapitre 26.) On compare donc les deux recettes, ligne à ligne :
@@ -421,7 +421,7 @@ Rien ne passe, et c'est un silence. Au travail, sur la passerelle :
 ```console
 root@gw-brezac:~# ipsec statusall | grep -E 'ESTABLISHED|bytes_i'
    treval[1]: ESTABLISHED 23 minutes ago, 203.0.113.18[203.0.113.18]...203.0.113.2[203.0.113.2]
-   treval{2}:  AES_CBC_256/HMAC_SHA2_256_128, 50134 bytes_i (440 pkts, 513s ago), 54126 bytes_o (442 pkts, 513s ago), rekeying in 24 minutes
+   treval{2}:  AES_CBC_256/HMAC_SHA2_256_128, 50134 bytes_i (440 pkts, 513s ago), 54126 bytes_o (442 pkts, 513s ago), rekeying in 18 minutes
 root@gw-brezac:~# ping -c 2 -I 10.40.0.1 10.10.0.20
 PING 10.10.0.20 (10.10.0.20) from 10.40.0.1 : 56(84) bytes of data.
 64 bytes from 10.10.0.20: icmp_seq=1 ttl=63 time=0.015 ms
@@ -495,7 +495,7 @@ La clé :
 
 ```console
 root@gw-brezac:~# openssl rand -base64 24
-BslUhRLec8Y6grxd9RvcmiiJ0HAE4PGi
+zPyC8lILZALoxQYoOKkJ0lPfWBhBeJWx
 ```
 
 Brézac, les trois pièces en une fois :
@@ -516,7 +516,7 @@ conn ancelin
     dpdaction=restart
     dpddelay=10s
 EOF
-root@gw-brezac:~# echo '203.0.113.18 203.0.113.14 : PSK "BslUhRLec8Y6grxd9RvcmiiJ0HAE4PGi"' >> /etc/ipsec.secrets
+root@gw-brezac:~# echo '203.0.113.18 203.0.113.14 : PSK "zPyC8lILZALoxQYoOKkJ0lPfWBhBeJWx"' >> /etc/ipsec.secrets
 root@gw-brezac:~# iptables -I INPUT 3 -s 203.0.113.14 -p udp -m multiport --dports 500,4500 -j ACCEPT
 root@gw-brezac:~# iptables -I INPUT 4 -s 203.0.113.14 -p esp -j ACCEPT
 root@gw-brezac:~# netfilter-persistent save
@@ -540,7 +540,7 @@ Enter system view, return user view with return command.
 [R-ANCELIN]ike peer BREZAC
 [R-ANCELIN-ike-peer-BREZAC]undo version 1
 [R-ANCELIN-ike-peer-BREZAC]ike-proposal 20
-[R-ANCELIN-ike-peer-BREZAC]pre-shared-key cipher BslUhRLec8Y6grxd9RvcmiiJ0HAE4PGi
+[R-ANCELIN-ike-peer-BREZAC]pre-shared-key cipher zPyC8lILZALoxQYoOKkJ0lPfWBhBeJWx
 [R-ANCELIN-ike-peer-BREZAC]remote-address 203.0.113.18
 [R-ANCELIN-ike-peer-BREZAC]dpd type periodic
 [R-ANCELIN-ike-peer-BREZAC]dpd idle-time 10
@@ -609,7 +609,7 @@ Routed Connections:
   ancelin{2}:   10.40.0.0/24 === 10.30.0.0/24
 Security Associations (1 up, 0 connecting):
   ancelin[3]: ESTABLISHED 22 seconds ago, 203.0.113.18[203.0.113.18]...203.0.113.14[203.0.113.14]
-  ancelin{3}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: 30c3031d_i 8f49759b_o
+  ancelin{3}:  INSTALLED, TUNNEL, reqid 2, ESP SPIs: ef6fe454_i 084d1c4e_o
   ancelin{3}:   10.40.0.0/24 === 10.30.0.0/24
 ```
 
