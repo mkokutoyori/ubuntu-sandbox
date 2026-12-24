@@ -1,3 +1,4 @@
+import { shellSpacesItsPrompt } from '@/terminal/core/promptSpacing';
 import { autoPair, type PairEdit } from '@/terminal/completion/sql/autoPair';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
@@ -958,6 +959,15 @@ export abstract class TerminalSession {
     if (!silent) this.notify();
   }
 
+  get promptFollowsEmptyLine(): boolean {
+    return this.lines.length > 0 && this.shellSpacesPrompt();
+  }
+
+  protected shellSpacesPrompt(): boolean {
+    const shell = this.activeShell;
+    return shell !== null && this.inputMode.type === 'normal' && shellSpacesItsPrompt(shell);
+  }
+
   addLine(text: string, type: string = 'normal'): void {
     this.pushLine(
       { id: nextLineId(), text, type },
@@ -974,6 +984,7 @@ export abstract class TerminalSession {
    * for the transcript.
    */
   addEchoLine(promptText: string, command: string, type: string = 'prompt'): void {
+    if (this.promptFollowsEmptyLine) this.pushLine({ id: nextLineId(), text: '', type: 'normal' }, null, true);
     const promptSegments = this.promptSegmentsOf(promptText);
     this.pushLine({ id: nextLineId(), text: command, type, promptText, ...(promptSegments === null ? {} : { promptSegments }) }, 'input');
   }
