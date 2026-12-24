@@ -627,6 +627,16 @@ export interface DnsExchange {
   close(): void;
 }
 
+export interface SealedDatagram {
+  readonly packets: readonly IPv4Packet[];
+  readonly pathMtu: number | null;
+}
+
+export interface OpenedDatagram {
+  readonly packet: IPv4Packet;
+  readonly arrival?: ArrivalMacHeader;
+}
+
 export abstract class EndHost extends Equipment {
   // ─── Socket Table (L4) ──────────────────────────────────────────
   /** Per-device socket table — tracks listening and established sockets */
@@ -3070,8 +3080,10 @@ export abstract class EndHost extends Equipment {
       if (delivered === null) return;
       ipPkt = delivered;
 
+      if (ipPkt.protocol !== IP_PROTO_ESP && !this.admitsBySecurityPolicy('in', ipPkt, portName, arrival)) return;
+
       this.protocolCounters.ipInDelivers++;
-      this.dispatchUpward(portName, ipPkt, !!isBroadcast || isMulticast, srcMac);
+      this.dispatchUpward(portName, ipPkt, !!isBroadcast || isMulticast, srcMac, arrival);
       return;
     }
 
@@ -3103,7 +3115,9 @@ export abstract class EndHost extends Equipment {
     return whole;
   }
 
-  private dispatchUpward(portName: string, ipPkt: IPv4Packet, groupAddressed: boolean, srcMac?: string): void {
+  private dispatchUpward(
+    portName: string, ipPkt: IPv4Packet, groupAddressed: boolean, srcMac?: string, arrival?: ArrivalMacHeader,
+  ): void {
     if (ipPkt.protocol === IP_PROTO_ICMP) {
       this.handleICMP(portName, ipPkt);
     } else if (ipPkt.protocol === IP_PROTO_TCP) {
@@ -3112,13 +3126,15 @@ export abstract class EndHost extends Equipment {
       // Un multicast sans écouteur se jette en silence, comme un
       // broadcast : répondre « port injoignable » à un groupe
       // désignerait un coupable qui n'a rien demandé.
+      const carried = this.espInUdp(ipPkt);
+      if (carried !== null && this.deliverEsp(portName, carried, srcMac, arrival)) return;
       this.deliverUDP(portName, ipPkt, groupAddressed, srcMac);
     } else if (ipPkt.protocol === IP_PROTO_UDPLITE && this.udpLite) {
       this.udpLite.receive4(portName, ipPkt, groupAddressed, srcMac);
     } else if (ipPkt.protocol === IP_PROTO_GRE && this.greAgent) {
       const inner = this.greAgent.handleIp(portName, ipPkt.sourceIP, ipPkt);
       if (inner) this.handleIPv4(portName, inner, srcMac);
-    } else if (ipPkt.protocol === IP_PROTO_ESP && this.deliverEsp(portName, ipPkt, srcMac)) {
+    } else if (ipPkt.protocol === IP_PROTO_ESP && this.deliverEsp(portName, ipPkt, srcMac, arrival)) {
       return;
     } else {
       this.protocolCounters.ipInUnknownProtos++;
@@ -3131,6 +3147,7 @@ export abstract class EndHost extends Equipment {
 
   /** Forward an IPv4 packet when ipForwardEnabled is true (NAT gateway). */
   private forwardIPv4(inPort: string, ipPkt: IPv4Packet, arrival?: ArrivalMacHeader): void {
+    if (!this.admitsBySecurityPolicy('fwd', ipPkt, inPort, arrival)) return;
     const martien = martianSource(ipPkt.sourceIP);
     if (martien) {
       Logger.warn(this.id, 'ipv4:martian-source',
@@ -3181,6 +3198,17 @@ export abstract class EndHost extends Equipment {
 
     const fwdPkt = this.natPostRouting(inPort, route.port, route.nextHopIP, ipPkt, decision.packet);
     if (fwdPkt === null || !this.confirmForwarded(ipPkt)) return;
+
+    const sealed = this.xfrmOutput(fwdPkt, outPortName);
+    if (sealed !== null) {
+      if (sealed.pathMtu !== null) {
+        this.sendICMPError(inPort, ipPkt, 'destination-unreachable', ICMP_UNREACH_FRAG_NEEDED, sealed.pathMtu);
+        return;
+      }
+      if (sealed.packets.length > 0) this.protocolCounters.ipForwDatagrams++;
+      for (const outer of sealed.packets) this.originateSealed(outer);
+      return;
+    }
 
     const outgoingFragments = fragmentIPv4(fwdPkt, Math.min(effectiveMtu, fwdPkt.largestFragmentBytes ?? effectiveMtu));
     if (outgoingFragments.length > 1) {
@@ -3350,19 +3378,34 @@ export abstract class EndHost extends Equipment {
     return out;
   }
 
-  protected xfrmOutput(_packet: IPv4Packet): IPv4Packet[] | null {
+  protected xfrmOutput(_packet: IPv4Packet, _outPort: string): SealedDatagram | null {
     return null;
   }
 
-  protected xfrmInput(_packet: IPv4Packet): IPv4Packet | null | undefined {
+  protected xfrmInput(_packet: IPv4Packet, _arrival?: ArrivalMacHeader): OpenedDatagram | null | undefined {
     return undefined;
   }
 
-  private deliverEsp(portName: string, packet: IPv4Packet, srcMac?: string): boolean {
-    const inner = this.xfrmInput(packet);
-    if (inner === undefined) return false;
-    if (inner !== null) this.handleIPv4(portName, inner, srcMac);
+  protected espInUdp(_packet: IPv4Packet): IPv4Packet | null {
+    return null;
+  }
+
+  protected admitsBySecurityPolicy(
+    _direction: 'in' | 'fwd', _packet: IPv4Packet, _inPort: string, _arrival?: ArrivalMacHeader,
+  ): boolean {
     return true;
+  }
+
+  private deliverEsp(portName: string, packet: IPv4Packet, srcMac?: string, arrival?: ArrivalMacHeader): boolean {
+    const opened = this.xfrmInput(packet, arrival);
+    if (opened === undefined) return false;
+    if (opened !== null) this.handleIPv4(portName, opened.packet, srcMac, opened.arrival);
+    return true;
+  }
+
+  private originateSealed(outer: IPv4Packet): void {
+    const route = this.resolveRoute(outer.destinationIP);
+    if (route !== null) this.dispatchOrigination(this.originate(outer, route));
   }
 
   public sendIpv4FrameArpAware(outPortName: string, ipPkt: IPv4Packet, nextHopIP: IPAddress): void {
@@ -3370,12 +3413,10 @@ export abstract class EndHost extends Equipment {
     if (!port) return;
     const leaving = this.natLocalPostRouting(outPortName, ipPkt);
     if (leaving === null) return;
-    const sealed = this.xfrmOutput(leaving);
+    const sealed = this.xfrmOutput(leaving, outPortName);
     if (sealed !== null) {
-      for (const outer of sealed) {
-        const route = this.resolveRoute(outer.destinationIP);
-        if (route) this.sendIpv4FrameArpAware(route.iface, outer, route.nextHopIP);
-      }
+      if (sealed.pathMtu !== null) this.recordPathMtu(leaving.destinationIP, sealed.pathMtu);
+      for (const outer of sealed.packets) this.originateSealed(outer);
       return;
     }
     const packets = this.fragmentsForEgress(leaving, port.getMTU());

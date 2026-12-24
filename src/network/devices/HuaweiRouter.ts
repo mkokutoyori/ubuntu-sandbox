@@ -10,6 +10,8 @@
 import type { SshClientProfile } from '../protocols/ssh/SshClientProfile';
 import { SSH_HUAWEI_VRP_IDENTIFICATION } from '@/network/protocols/ssh/serverIdentification';
 import { Router } from './Router';
+import type { IPSecEngine } from '../ipsec/IPSecEngine';
+import { VRP_SA_LIFETIME_KILOBYTES } from './shells/huawei/HuaweiIpsecConfigLines';
 import type { Ipv4SendRequest } from '../layers/internet/Ipv4Egress';
 import type { UdpSendRequest } from '../layers/transport/UdpEgress';
 import { VRP_ACL_NUMBERING, VRP_SEQUENCING, VRP_DEFAULT_STEP } from './router/ACLEngine';
@@ -96,6 +98,14 @@ export class HuaweiRouter extends Router {
   private readonly tacacsClient: TacacsClientAgent;
   private readonly tacacsServer: TacacsServerAgent;
   private readonly vxlanAgent: VxlanAgent;
+  override _getOrCreateIPSecEngine(): IPSecEngine {
+    const existing = this._getIPSecEngineInternal();
+    if (existing) return existing;
+    const engine = super._getOrCreateIPSecEngine();
+    engine.setGlobalSALifetimeKB(VRP_SA_LIFETIME_KILOBYTES);
+    return engine;
+  }
+
   constructor(name: string = 'Router', x: number = 0, y: number = 0) {
     super('router-huawei', name, x, y);
     // VRP numérote autrement qu'IOS : 2000-2999 « basic », 3000-3999

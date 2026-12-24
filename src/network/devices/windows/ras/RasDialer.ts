@@ -34,7 +34,7 @@ export interface RasHost {
   interfaceDown(iface: string): boolean;
   interfaceMtu(iface: string): number | undefined;
   bindUdp(port: number, listener: (delivery: RasDelivery) => void): boolean;
-  sendUdp(destination: IPAddress, port: number, payload: unknown): boolean;
+  sendUdp(destination: IPAddress, port: number, payload: unknown, destinationPort?: number): boolean;
   trustedRoots(): readonly X509Certificate[];
   attachAdapter(
     connection: string, address: IPAddress, dnsServers: readonly IPAddress[], transmit: (packet: IPv4Packet) => void,
@@ -174,7 +174,7 @@ export class RasDialer {
     return true;
   }
 
-  xfrmInput(packet: IPv4Packet): IPv4Packet | null | undefined {
+  xfrmInput(packet: IPv4Packet): null | undefined {
     const engine = this.engine;
     if (engine === null) return undefined;
     const inner = engine.processInboundESP(packet);
@@ -203,7 +203,7 @@ export class RasDialer {
       interfaceDown: (iface) => host.interfaceDown(iface),
       interfaceMtu: (iface) => host.interfaceMtu(iface),
       egressInterfaceFor: (destination) => host.egressFor(destination)?.interfaceName,
-      sendUdp: (destination, port, payload) => host.sendUdp(destination, port, payload),
+      sendUdp: (destination, port, payload, destinationPort) => host.sendUdp(destination, port, payload, destinationPort),
     }));
     engine.setEventBus(host.bus());
     engine.start();
@@ -228,7 +228,7 @@ export class RasDialer {
       if (inner !== null) this.deliver(inner);
       return;
     }
-    engine.handleIkeDatagram(delivery.sourceIP.toString(), delivery.destinationIP.toString(), delivery.udp.payload);
+    engine.handleIkeDatagram(delivery.sourceIP.toString(), delivery.destinationIP.toString(), delivery.udp.payload, delivery.udp.sourcePort);
   }
 
   private program(

@@ -1,171 +1,118 @@
-/**
- * PasswordVerifier — Strategy pattern over the password-complexity
- * verify functions Oracle ships in `utlpwdmg.sql`.
- *
- * Each strategy is a concrete class implementing `IPasswordVerifier`
- * with the exact rules of the named PL/SQL function on a real 19c
- * install. The registry resolves the function name a profile points
- * to (`PASSWORD_VERIFY_FUNCTION` profile parameter) onto a strategy.
- *
- * Strategies are pure and stateless. They consult the
- * `COMMON_BAD_PASSWORDS` dictionary the way `ORA12C_STRONG_VERIFY_FUNCTION`
- * does, and they consult the database / company-name tokens too so
- * `password equals welcome1` and `password equals dbname` rules fire.
- */
+import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 
-export interface IPasswordVerifier {
-  readonly name: string;
-  /**
-   * Return `null` on success, or the precise `ORA-28003` message the
-   * real function would raise. Callers are expected to surface the
-   * message verbatim to SQL*Plus.
-   */
-  verify(username: string, password: string, oldPassword?: string): string | null;
+export interface PasswordCandidate {
+  readonly username: string;
+  readonly password: string;
+  readonly oldPassword?: string;
+  readonly databaseName: string;
 }
 
-/** Dictionary of well-known weak passwords used by ORA12C_STRONG_VERIFY_FUNCTION. */
-export const COMMON_BAD_PASSWORDS: ReadonlySet<string> = new Set([
-  'PASSWORD', 'WELCOME', 'DATABASE', 'ACCOUNT', 'USER', 'ORACLE',
-  'COMPUTER', 'ABCD', 'CHANGE_ON_INSTALL', 'MANAGER', 'SYS', 'SYSTEM',
-  'WELCOME1', 'PASSWORD1', 'ORACLE9I', 'ORACLE10', 'ORACLE11',
+type PasswordFunction = (candidate: PasswordCandidate) => string | null;
+
+interface Composition {
+  readonly chars: number;
+  readonly letter?: number;
+  readonly uppercase?: number;
+  readonly lowercase?: number;
+  readonly digit?: number;
+  readonly special?: number;
+}
+
+const APPLICATION_ERROR = 'ORA-20000: ';
+const reasonOf = (template: string, ...values: readonly string[]): string => APPLICATION_ERROR + oracleError(template, ...values).replace(/^ORA-\d+: /, '');
+const countOf = (text: string, pattern: RegExp): number => [...text].filter(character => pattern.test(character)).length;
+const reversed = (text: string): string => [...text].reverse().join('');
+const contains = (text: string, part: string): boolean => part !== '' && text.toLowerCase().includes(part.toLowerCase());
+const same = (left: string, right: string): boolean => left.toLowerCase() === right.toLowerCase();
+
+function complexityFault(password: string, required: Composition): string | null {
+  if (password.includes('"')) return reasonOf(ORACLE_ERRORS.ORA_28212);
+  if (password.length < required.chars) return reasonOf(ORACLE_ERRORS.ORA_28206, String(required.chars));
+  const rules: readonly (readonly [number | undefined, RegExp, string])[] = [
+    [required.letter, /\p{L}/u, ORACLE_ERRORS.ORA_28213],
+    [required.uppercase, /\p{Lu}/u, ORACLE_ERRORS.ORA_28214],
+    [required.lowercase, /\p{Ll}/u, ORACLE_ERRORS.ORA_28215],
+    [required.digit, /\d/, ORACLE_ERRORS.ORA_28216],
+    [required.special, /[^\p{L}\d]/u, ORACLE_ERRORS.ORA_28217],
+  ];
+  for (const [minimum, pattern, template] of rules) {
+    if (minimum !== undefined && countOf(password, pattern) < minimum) return reasonOf(template, String(minimum));
+  }
+  return null;
+}
+
+function editDistance(from: string, to: string): number {
+  let previous = Array.from({ length: to.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= from.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= to.length; j++) {
+      current[j] = from[i - 1] === to[j - 1] ? previous[j - 1] : 1 + Math.min(previous[j], current[j - 1], previous[j - 1]);
+    }
+    previous = current;
+  }
+  return previous[to.length];
+}
+
+const tooClose = (candidate: PasswordCandidate, minimum: number): boolean =>
+  candidate.oldPassword !== undefined && candidate.oldPassword !== '' && editDistance(candidate.oldPassword, candidate.password) < minimum;
+
+const resemblanceFault = (candidate: PasswordCandidate, minimum: number, spelled: string): string | null =>
+  tooClose(candidate, minimum) ? reasonOf(ORACLE_ERRORS.ORA_28211, spelled) : null;
+
+const LARGEST_SUFFIX = 100;
+const isNumbered = (password: string, stem: string): boolean => {
+  const suffix = same(password.slice(0, stem.length), stem) ? password.slice(stem.length) : '';
+  return /^[1-9]\d*$/.test(suffix) && Number(suffix) <= LARGEST_SUFFIX;
+};
+
+const SIMPLE_WORDS: ReadonlySet<string> = new Set(['welcome', 'database', 'account', 'user', 'password', 'oracle', 'computer', 'abcd']);
+const SIMPLE_WORDS_11G: ReadonlySet<string> = new Set(['welcome1', 'database1', 'account1', 'user1234', 'password1', 'oracle123', 'computer1', 'abcdefg1', 'change_on_install']);
+
+const BUILT_IN_FUNCTIONS: ReadonlyMap<string, PasswordFunction> = new Map<string, PasswordFunction>([
+  ['ORA12C_VERIFY_FUNCTION', candidate => {
+    const { username, password, databaseName } = candidate;
+    const fault = complexityFault(password, { chars: 8, letter: 1, digit: 1, special: 1 });
+    if (fault) return fault;
+    if (contains(password, username)) return reasonOf(ORACLE_ERRORS.ORA_28207);
+    if (contains(password, reversed(username))) return reasonOf(ORACLE_ERRORS.ORA_28208);
+    if (contains(password, databaseName)) return reasonOf(ORACLE_ERRORS.ORA_28209);
+    if (contains(password, 'oracle')) return reasonOf(ORACLE_ERRORS.ORA_28210);
+    return resemblanceFault(candidate, 3, 'three');
+  }],
+  ['ORA12C_STRONG_VERIFY_FUNCTION', candidate =>
+    complexityFault(candidate.password, { chars: 9, uppercase: 2, lowercase: 2, digit: 2, special: 2 }) ?? resemblanceFault(candidate, 4, 'four')],
+  ['ORA12C_STIG_VERIFY_FUNCTION', candidate =>
+    complexityFault(candidate.password, { chars: 15, uppercase: 1, lowercase: 1, digit: 1, special: 1 }) ?? resemblanceFault(candidate, 8, 'eight')],
+  ['VERIFY_FUNCTION_11G', candidate => {
+    const { username, password, databaseName } = candidate;
+    const fault = complexityFault(password, { chars: 8, letter: 1, digit: 1 });
+    if (fault) return fault;
+    if (same(password, username)) return 'ORA-20002: Password same as or similar to user';
+    if (isNumbered(password, username)) return 'ORA-20005: Password same as or similar to username ';
+    if (same(password, reversed(username))) return 'ORA-20003: Password same as username reversed';
+    if (same(password, databaseName)) return 'ORA-20004: Password same as or similar to server name';
+    if (isNumbered(password, databaseName)) return 'ORA-20005: Password same as or similar to server name ';
+    if (SIMPLE_WORDS_11G.has(password.toLowerCase())) return 'ORA-20006: Password too simple';
+    if (isNumbered(password, 'oracle')) return 'ORA-20006: Password too simple ';
+    return tooClose(candidate, 3) ? 'ORA-20011: Password should differ from the old password by at least 3 characters' : null;
+  }],
+  ['VERIFY_FUNCTION', candidate => {
+    if (same(candidate.password, candidate.username)) return 'ORA-20001: Password same as or similar to user';
+    const fault = complexityFault(candidate.password, { chars: 4, letter: 1, digit: 1, special: 1 });
+    if (fault) return fault;
+    if (SIMPLE_WORDS.has(candidate.password.toLowerCase())) return 'ORA-20002: Password too simple';
+    return tooClose(candidate, 3) ? 'ORA-20004: Password should differ by atleast 3 characters' : null;
+  }],
 ]);
 
-/** Per-character composition helpers reused by every verifier. */
-function composition(p: string) {
-  return {
-    hasUpper: /[A-Z]/.test(p),
-    hasLower: /[a-z]/.test(p),
-    hasDigit: /\d/.test(p),
-    hasSpecial: /[^A-Za-z0-9]/.test(p),
-    isNumeric: /^\d+$/.test(p),
-  };
-}
+export const builtInPasswordFunction = (name: string): PasswordFunction | undefined => BUILT_IN_FUNCTIONS.get(name.toUpperCase());
 
-const ORA_PREFIX = 'ORA-28003: password verification for the specified password failed';
-function fail(reason: string): string { return `${ORA_PREFIX} - ${reason}`; }
+export type SitePasswordFunction =
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'invalid-signature' }
+  | { readonly kind: 'callable'; readonly fault: (candidate: PasswordCandidate) => string | null };
 
-// ── Concrete strategies ─────────────────────────────────────────────
-
-/**
- * VERIFY_FUNCTION_11G — legacy 11g function. Minimum 8 characters,
- * different from username, contains at least one letter and one digit
- * or special character.
- */
-export class VerifyFunction11gStrategy implements IPasswordVerifier {
-  readonly name = 'VERIFY_FUNCTION_11G';
-  verify(username: string, password: string): string | null {
-    if (!password) return fail('Password is empty');
-    if (password.toUpperCase() === username.toUpperCase())
-      return fail('Password same as user');
-    if (password.length < 8)
-      return fail('Password length less than 8');
-    const c = composition(password);
-    if (!c.hasUpper && !c.hasLower)
-      return fail('Password should contain at least one alphabetic character');
-    if (!c.hasDigit && !c.hasSpecial)
-      return fail('Password should contain at least one digit or one special character');
-    return null;
-  }
-}
-
-/**
- * ORA12C_VERIFY_FUNCTION — 12c baseline. Minimum 8, must contain at
- * least one letter and one digit, not the username, not the username
- * reversed.
- */
-export class Ora12cVerifyStrategy implements IPasswordVerifier {
-  readonly name = 'ORA12C_VERIFY_FUNCTION';
-  verify(username: string, password: string): string | null {
-    if (!password) return fail('Password is empty');
-    const upU = username.toUpperCase();
-    if (password.toUpperCase() === upU)
-      return fail('Password same as or similar to user');
-    if (password.toUpperCase() === upU.split('').reverse().join(''))
-      return fail('Password is the username reversed');
-    if (password.length < 8)
-      return fail('Password length less than 8');
-    const c = composition(password);
-    if (!c.hasUpper && !c.hasLower)
-      return fail('Password should contain at least one alphabetic character');
-    if (!c.hasDigit)
-      return fail('Password should contain at least one digit');
-    return null;
-  }
-}
-
-/**
- * ORA12C_STRONG_VERIFY_FUNCTION — minimum 9 chars, must contain a
- * letter (upper + lower) + digit + special, not a "common" password.
- */
-export class Ora12cStrongVerifyStrategy implements IPasswordVerifier {
-  readonly name = 'ORA12C_STRONG_VERIFY_FUNCTION';
-  verify(username: string, password: string): string | null {
-    if (!password) return fail('Password is empty');
-    const upP = password.toUpperCase();
-    if (upP === username.toUpperCase())
-      return fail('Password same as user');
-    if (COMMON_BAD_PASSWORDS.has(upP))
-      return fail('Password is too simple (in deny-list)');
-    if (password.length < 9)
-      return fail('Password length less than 9');
-    const c = composition(password);
-    if (!c.hasUpper || !c.hasLower)
-      return fail('Password must contain both upper and lower case characters');
-    if (!c.hasDigit)
-      return fail('Password must contain at least one digit');
-    if (!c.hasSpecial)
-      return fail('Password must contain at least one special character');
-    return null;
-  }
-}
-
-/**
- * ORA12C_STIG_VERIFY_FUNCTION — DoD STIG profile. 15-char minimum, upper
- * + lower + digit + special required, must differ from previous by at
- * least 8 characters.
- */
-export class Ora12cStigVerifyStrategy implements IPasswordVerifier {
-  readonly name = 'ORA12C_STIG_VERIFY_FUNCTION';
-  verify(username: string, password: string, oldPassword?: string): string | null {
-    if (!password) return fail('Password is empty');
-    if (password.toUpperCase() === username.toUpperCase())
-      return fail('Password same as user');
-    if (password.length < 15)
-      return fail('Password length less than 15 (STIG)');
-    const c = composition(password);
-    if (!c.hasUpper || !c.hasLower || !c.hasDigit || !c.hasSpecial)
-      return fail('Password must contain upper, lower, digit and special (STIG)');
-    if (oldPassword) {
-      const diff = countDifferingChars(oldPassword, password);
-      if (diff < 8) return fail('New password must differ from old by at least 8 characters (STIG)');
-    }
-    return null;
-  }
-}
-
-function countDifferingChars(a: string, b: string): number {
-  let diff = Math.abs(a.length - b.length);
-  const len = Math.min(a.length, b.length);
-  for (let i = 0; i < len; i++) if (a[i] !== b[i]) diff++;
-  return diff;
-}
-
-// ── Registry ────────────────────────────────────────────────────────
-
-const REGISTRY = new Map<string, IPasswordVerifier>();
-function register(s: IPasswordVerifier): void { REGISTRY.set(s.name, s); }
-
-register(new VerifyFunction11gStrategy());
-register(new Ora12cVerifyStrategy());
-register(new Ora12cStrongVerifyStrategy());
-register(new Ora12cStigVerifyStrategy());
-
-/** Look up a verifier by its `PASSWORD_VERIFY_FUNCTION` name. */
-export function getPasswordVerifier(name: string): IPasswordVerifier | undefined {
-  return REGISTRY.get(name.toUpperCase());
-}
-
-/** Bulk introspection — used by the DBA_REGISTRY-like views. */
-export function listPasswordVerifiers(): IPasswordVerifier[] {
-  return [...REGISTRY.values()];
+export interface PasswordSite {
+  databaseName(): string;
+  functionNamed(name: string): SitePasswordFunction;
 }

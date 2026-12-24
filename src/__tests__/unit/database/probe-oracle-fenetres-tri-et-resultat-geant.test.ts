@@ -260,19 +260,19 @@ describe('limites de ressources du profil', () => {
   }
 
   test('LOGICAL_READS_PER_CALL coupe l\'instruction qui lit trop de blocs : ORA-02395', () => {
-    const user = limitedUser('LOGICAL_READS_PER_CALL 1000');
+    const user = limitedUser('LOGICAL_READS_PER_CALL 20');
     bigOwnerTable(20000);
     expect(() => db.executeSql(user, 'SELECT COUNT(*) FROM sys.owner_t')).toThrow(/ORA-02395/);
   }, 120_000);
 
   test('LOGICAL_READS_PER_CALL laisse passer une lecture de quelques blocs', () => {
-    const user = limitedUser('LOGICAL_READS_PER_CALL 1000');
+    const user = limitedUser('LOGICAL_READS_PER_CALL 20');
     bigOwnerTable(800);
     expect(db.executeSql(user, 'SELECT COUNT(*) FROM sys.owner_t').rows[0][0]).toBe(800);
   });
 
   test('LOGICAL_READS_PER_SESSION s\'accumule d\'un appel a l\'autre : ORA-02394 et la session est terminee', () => {
-    const user = limitedUser('LOGICAL_READS_PER_SESSION 1500');
+    const user = limitedUser('LOGICAL_READS_PER_SESSION 30');
     bigOwnerTable(8000);
     db.executeSql(user, 'SELECT COUNT(*) FROM sys.owner_t');
     expect(() => db.executeSql(user, 'SELECT COUNT(*) FROM sys.owner_t')).toThrow(/ORA-02394/);
@@ -290,7 +290,7 @@ describe('limites de ressources du profil', () => {
 
   test('COMPOSITE_LIMIT pese les ressources par RESOURCE_COST : ORA-02397', () => {
     exec('ALTER RESOURCE COST LOGICAL_READS_PER_SESSION 1');
-    const user = limitedUser('COMPOSITE_LIMIT 500');
+    const user = limitedUser('COMPOSITE_LIMIT 10');
     bigOwnerTable(8000);
     expect(() => db.executeSql(user, 'SELECT COUNT(*) FROM sys.owner_t')).toThrow(/ORA-02397/);
   }, 120_000);

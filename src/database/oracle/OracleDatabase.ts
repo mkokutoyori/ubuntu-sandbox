@@ -55,6 +55,7 @@ import {
 } from './DbLinkSession';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import { SecurityEngine } from './security/SecurityEngine';
+import type { SitePasswordFunction } from './security/PasswordVerifier';
 import { provisionPredefinedProfiles } from './security/classicProfiles';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from './security/types';
 import { ADMINISTRATIVE_AUDIT_SESSION_ID, OracleSession, connectAuthenticationType, type AdministrativeRole, type AuthenticationMethod } from './security/OracleSession';
@@ -86,6 +87,8 @@ import { missingRelation, oracleFailure } from './OracleFailure';
 import { isUnterminatedString } from '../engine/lexer/Token';
 import { dependencyRows } from './views/dba_dependencies';
 import { isSessionModifiable } from './views/_params';
+import { isStaticParameter } from './staticParameters';
+import { valuesRefusingOthers } from './parameterValidValues';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, osErrorLines, sessionTraceFileName } from './OracleConfig';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { ParserError } from '../engine/parser/ParserError';
@@ -501,6 +504,24 @@ export class OracleDatabase implements SqlCommandHost {
     return INSTANCE_DOWN_LINES;
   }
 
+  private sitePasswordFunction(name: string): SitePasswordFunction {
+    const unit = this.storedUnits.get(`SYS.${name}`);
+    if (unit?.type !== 'FUNCTION') return { kind: 'missing' };
+    const takesThreeTexts = unit.parameters.length === 3 && unit.parameters.every(parameter => /CHAR/i.test(parameter.dataType));
+    if (!takesThreeTexts || unit.returnType?.toUpperCase() !== 'BOOLEAN') return { kind: 'invalid-signature' };
+    return {
+      kind: 'callable',
+      fault: candidate => {
+        try {
+          const answer = this.execScalarFunctionCall(this.executorWithoutSession(), name, [candidate.username, candidate.password, candidate.oldPassword ?? null]);
+          return answer.value === 'TRUE' ? null : '';
+        } catch (failure) {
+          return failure instanceof Error ? failure.message.split('\n')[0] : String(failure);
+        }
+      },
+    };
+  }
+
   executorWithoutSession(user = 'SYS'): OracleExecutor {
     return this.auditEvaluator(user);
   }
@@ -853,6 +874,10 @@ export class OracleDatabase implements SqlCommandHost {
     this.instance.onInstanceEvent(event => this.fireInstanceTriggers(event));
     this.instance.lockManager.setObjectIdResolver((schema, table) => this.catalog.objectIdOf(schema, table));
     this.securityEngine = new SecurityEngine(this.catalog);
+    this.securityEngine.setPasswordSite({
+      databaseName: () => this.instance.databaseName,
+      functionNamed: name => this.sitePasswordFunction(name),
+    });
     if (!shared) {
       this.catalog.setStoredUnitsProvider(() => this.getStoredUnits());
       this.catalog.setStoredUnitsDropper(schema => this.dropUnitsOfSchema(schema));
@@ -1017,8 +1042,12 @@ export class OracleDatabase implements SqlCommandHost {
         const storedPassword = this.catalog.getStoredPassword(authUser);
         let authResult = this.securityEngine.authenticate(authUser, password, this.catalog, storedPassword);
         if (!authResult.success && authResult.errorCode === 28001 && newPassword !== undefined && upperProxy === undefined) {
-          const changed = this.catalog.changeUserPassword(authUser, newPassword);
-          if (!changed.ok) failLogon(changed.errorCode ?? 28007, changed.error ?? ORACLE_ERRORS.ORA_01017);
+          try {
+            this.catalog.changeUserPassword(authUser, newPassword, password);
+          } catch (refusal) {
+            if (!(refusal instanceof OracleError)) throw refusal;
+            failLogon(oracleErrorCode(refusal.message), refusal.message);
+          }
           this.instance.getBus().publish({
             topic: 'oracle.user.activity',
             payload: {
@@ -2050,21 +2079,14 @@ export class OracleDatabase implements SqlCommandHost {
           throw new OracleError(2183, ORACLE_ERRORS.ORA_02183.replace(/^ORA-\d+: /, ''));
         }
         if (ctx.currentUser.toUpperCase() === 'SYS' && /serializable/i.test(stmt.value)) throw oracleFailure(ORACLE_ERRORS.ORA_08178);
-      } else if (stmt.param === 'OPTIMIZER_MODE') {
-        const allowed = ['first_rows_1000', 'first_rows_100', 'first_rows_10', 'first_rows_1', 'first_rows', 'all_rows', 'choose', 'rule'];
-        const given = stmt.value.replace(/^'|'$/g, '');
-        if (!allowed.includes(given.toLowerCase())) throw new OracleError(96, oracleError(ORACLE_ERRORS.ORA_00096, given, 'optimizer_mode', allowed.join(', ')).replace(/^ORA-\d+: /, ''));
-      } else if (stmt.param === 'STATISTICS_LEVEL') {
-        const allowed = ['ALL', 'TYPICAL', 'BASIC'];
-        const given = stmt.value.replace(/^'|'$/g, '');
-        if (!allowed.includes(given.toUpperCase())) throw new OracleError(96, oracleError(ORACLE_ERRORS.ORA_00096, given.toUpperCase(), 'statistics_level', allowed.join(', ')).replace(/^ORA-\d+: /, ''));
-      } else if (stmt.param === 'CURSOR_SHARING') {
-        const allowed = ['SIMILAR', 'EXACT', 'FORCE'];
-        const given = stmt.value.replace(/^'|'$/g, '');
-        if (!allowed.includes(given.toUpperCase())) throw new OracleError(96, oracleError(ORACLE_ERRORS.ORA_00096, given.toUpperCase(), 'cursor_sharing', allowed.join(', ')).replace(/^ORA-\d+: /, ''));
+      }
+      const allowed = valuesRefusingOthers(stmt.param);
+      const wanted = stmt.value.replace(/^'|'$/g, '');
+      if (allowed !== null && !allowed.some(value => value.toUpperCase() === wanted.toUpperCase())) {
+        throw oracleFailure(oracleError(ORACLE_ERRORS.ORA_00096, wanted.toUpperCase(), stmt.param.toLowerCase(), allowed.join(', ')));
       }
       if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && this.instance.hasParameter(stmt.param.toLowerCase()) && !isSessionModifiable(stmt.param.toLowerCase())) {
-        throw oracleFailure(ORACLE_ERRORS.ORA_02096);
+        throw oracleFailure(isStaticParameter(stmt.param) ? ORACLE_ERRORS.ORA_02095 : ORACLE_ERRORS.ORA_02096);
       }
       if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && this.instance.hasParameter(stmt.param.toLowerCase())) {
         const given = stmt.value.replace(/^'|'$/g, '');
@@ -3021,7 +3043,9 @@ export class OracleDatabase implements SqlCommandHost {
         return (packageName === 'DBMS_OUTPUT' && DBMS_OUTPUT_ARITY[member] === undefined) || (packageName === 'DBMS_SQL' && !DBMS_SQL_MEMBERS.has(member));
       },
       namesQualifier: name => PUBLIC_PACKAGE_NAMES.has(name.toUpperCase()) || SYS_PACKAGE_NAMES.has(name.toUpperCase()) || name.toUpperCase() === 'STANDARD' || builtinPackageRegistry.hasPackage(name) || this.catalog.userExists(name),
-      accessFailure: session === null ? undefined : (qualifier, name, operation) => session.accessFailure(qualifier, name, operation),
+      accessFailure: (qualifier, name, operation) => session === null
+        ? executor.accessFailureWithoutRoles(qualifier, name, operation)
+        : session.accessFailure(qualifier, name, operation),
       exists: (qualifier, name) => relationVisible(this.storage, this.catalog, schema, qualifier, name),
       columns: (qualifier, name) => tableColumnNames(this.storage, this.catalog, schema, qualifier, name),
     };

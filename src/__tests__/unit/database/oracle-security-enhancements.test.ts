@@ -63,7 +63,7 @@ describe('ALTER USER password change surfaces the correct ORA code', () => {
   it('a weak password under a verifier profile raises ORA-28003, not ORA-28007', () => {
     const sh = newSession('pwc-1');
     sh.processLine("CREATE PROFILE verif_p LIMIT PASSWORD_VERIFY_FUNCTION ORA12C_VERIFY_FUNCTION;");
-    sh.processLine('CREATE USER UPWC IDENTIFIED BY "Str0ngPwd1" PROFILE verif_p;');
+    sh.processLine('CREATE USER UPWC IDENTIFIED BY "Str0ng#Pwd1" PROFILE verif_p;');
     const out = run(sh, 'ALTER USER UPWC IDENTIFIED BY "weak";');
     expect(out).toMatch(/ORA-28003/);
     expect(out).not.toMatch(/ORA-28007/);

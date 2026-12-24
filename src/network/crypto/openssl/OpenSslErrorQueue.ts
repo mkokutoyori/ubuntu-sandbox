@@ -35,6 +35,11 @@ export const BAD_DECRYPT: QueuedError = {
   file: '../providers/implementations/ciphers/ciphercommon_block.c', line: 124,
 };
 
+export const WRONG_FINAL_BLOCK_LENGTH: QueuedError = {
+  code: 0x1c80006b, library: 'Provider routines', routine: 'ossl_cipher_generic_block_final', reason: 'wrong final block length',
+  file: '../providers/implementations/ciphers/ciphercommon.c', line: 443,
+};
+
 export const PKCS12_CIPHERFINAL: QueuedError = {
   code: 0x11800074, library: 'PKCS12 routines', routine: 'PKCS12_pbe_crypt_ex', reason: 'pkcs12 cipherfinal error',
   file: '../crypto/pkcs12/p12_decr.c', line: 86, data: 'maybe wrong password',

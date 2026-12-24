@@ -113,7 +113,6 @@ export class ListenerControl {
   private _connectionLog: ListenerConnectionLogEntry[] = [];
   private _noBanner = false;
   private _logSink: (() => void) | null = null;
-  private readonly _pings: number[] = [];
   private _commandLog: ListenerCommandLogEntry[] = [];
   private readonly settings = new ListenerSettings();
   private _alias: string;
@@ -122,7 +121,7 @@ export class ListenerControl {
   private _processId: number | null = null;
   private _traceOpen = false;
   private _registeredBeforeFreeze: string[] | null = null;
-  private readonly _notices: { at: number; messages: () => readonly string[] }[] = [];
+  private readonly _journal: { at: number; messages: () => readonly string[] }[] = [];
 
   constructor(private readonly env: {
     name?: string;
@@ -233,17 +232,20 @@ export class ListenerControl {
   getConnectionLog(): readonly ListenerConnectionLogEntry[] { return [...this._connectionLog]; }
 
   private recordConnection(client: ListenerClient, service: string, result: 'established' | 'refused', returnCode: number): void {
-    this._connectionLog.push({
+    const entry: ListenerConnectionLogEntry = {
       timestamp: this.now().toISOString(), sourceIp: client.address, sourcePort: client.port ?? null,
       connectData: client.connectData ?? `(SERVICE_NAME=${service})`,
       service: service.toUpperCase(), requestedService: requestedServiceIn(client.connectData) ?? service, result, returnCode,
-    });
+    };
+    this._connectionLog.push(entry);
+    this._journal.push({ at: Date.parse(entry.timestamp), messages: () => this.connectionMessages(entry) });
     this._logSink?.();
   }
 
   recordPing(): void {
     if (!this.logStatus) return;
-    this._pings.push(this.now().getTime());
+    const at = this.now().getTime();
+    this._journal.push({ at, messages: () => [`${this.stamp(at)} * ping * 0`] });
     this._logSink?.();
   }
 
@@ -306,11 +308,13 @@ export class ListenerControl {
     command: string, returnCode: number, clientHost: string, error: string | null = null, preceding: readonly string[] = [], listenerName = this._alias,
   ): void {
     if (!this.logStatus) return;
-    this._commandLog.push({
+    const entry: ListenerCommandLogEntry = {
       timestamp: this.now().toISOString(), command, returnCode,
       clientHost: CONNECT_DATA_COMMANDS.has(command) ? clientHost : null,
       listenerName, error, preceding,
-    });
+    };
+    this._commandLog.push(entry);
+    this._journal.push({ at: Date.parse(entry.timestamp), messages: () => this.commandMessages(entry) });
     this._logSink?.();
   }
 
@@ -342,11 +346,7 @@ export class ListenerControl {
   getCommandLog(): readonly ListenerCommandLogEntry[] { return [...this._commandLog]; }
 
   logEntries(): ListenerLogEntry[] {
-    const connections = this._connectionLog.map(entry => ({ at: Date.parse(entry.timestamp), messages: this.connectionMessages(entry) }));
-    const commands = this._commandLog.map(entry => ({ at: Date.parse(entry.timestamp), messages: this.commandMessages(entry) }));
-    const pings = this._pings.map(at => ({ at, messages: [`${this.stamp(at)} * ping * 0`] }));
-    const notices = this._notices.map(({ at, messages }) => ({ at, messages: messages() }));
-    return [...notices, ...connections, ...commands, ...pings].sort((a, b) => a.at - b.at);
+    return this._journal.map(({ at, messages }) => ({ at, messages: messages() })).sort((a, b) => a.at - b.at);
   }
 
   logText(entries: readonly ListenerLogEntry[], preceding?: ListenerLogEntry): string {
@@ -376,7 +376,7 @@ export class ListenerControl {
     this._traceOpen = false;
     this._registeredBeforeFreeze = null;
     this.settings.load(this._parameterFile, alias);
-    this._notices.push({ at: this._startedAt.getTime(), messages: () => this.startupNotice() });
+    this._journal.push({ at: this._startedAt.getTime(), messages: () => this.startupNotice() });
     return true;
   }
 
@@ -434,7 +434,7 @@ export class ListenerControl {
   recordTimedOutConnection(client: { readonly address: string; readonly port: number }): void {
     if (!this.logStatus) return;
     const at = this.now().getTime();
-    this._notices.push({
+    this._journal.push({
       at, messages: () => [
         `${this.stamp(at)} * <unknown connect data> * (ADDRESS=(PROTOCOL=tcp)(HOST=${client.address})(PORT=${client.port})) * establish * <unknown sid> * 12525`,
         TNS_ERRORS.TNS_12525, ` ${TNS_ERRORS.TNS_12535}`, `  ${TNS_ERRORS.TNS_12606}`,

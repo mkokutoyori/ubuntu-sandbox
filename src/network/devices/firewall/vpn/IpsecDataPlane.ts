@@ -1,5 +1,6 @@
 import type { IPSecEngine } from '../../../ipsec/IPSecEngine';
-import { IP_PROTO_ESP, type IPv4Packet } from '../../../core/types';
+import { espInUdp } from '../../../ipsec/EspInUdp';
+import { IP_PROTO_ESP, type ESPPacket, type IPv4Packet } from '../../../core/types';
 import { inSameSubnet } from '../../../core/ip';
 import type { RouteTable } from '../l3/RouteTable';
 import type { IpsecTunnelTable, Phase2Tunnel } from './IpsecTunnelTable';
@@ -70,12 +71,13 @@ export function encryptForTunnel(
 export function decryptFromTunnel(
   engine: IPSecEngine, tunnels: IpsecTunnelTable, packet: IPv4Packet,
 ): TunnelDecryption | null {
-  if (packet.protocol !== IP_PROTO_ESP) return null;
+  const sealed = espInUdp(packet) ?? packet;
+  if (sealed.protocol !== IP_PROTO_ESP) return null;
 
-  const inner = engine.processInboundESP(packet);
+  const inner = engine.processInboundESP(sealed);
   if (!inner) return null;
 
-  const peer = packet.sourceIP.toString();
+  const peer = engine.peerOfInboundSpi((sealed.payload as ESPPacket).spi) ?? packet.sourceIP.toString();
   const candidates = tunnels.all().filter(entry => !entry.policyBased);
   const negotiated = engine.negotiatedEntryFor(peer);
   const tunnel = candidates.find(entry => entry.remoteGateway === peer)

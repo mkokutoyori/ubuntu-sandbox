@@ -456,7 +456,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '00922': return /^\s*alter\s+session\s*(?!\s*set\b)/i.exec(sql)?.[0].length ?? null;
     case '00921': return /^\s*alter\s+system\s*$/i.test(sql) ? sql.trimEnd().length : null;
     case '02065': case '02095': {
-      const match = /^\s*alter\s+system\s+(?:(?:set|reset)\s+)?/i.exec(sql);
+      const match = /^\s*alter\s+(?:session\s+set\s+|system\s+(?:(?:set|reset)\s+)?)/i.exec(sql);
       return match === null ? null : match[0].length;
     }
     case '02248': {

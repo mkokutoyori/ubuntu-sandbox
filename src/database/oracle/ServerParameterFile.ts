@@ -218,10 +218,7 @@ export function databaseCreationParameterFile(config: OracleDatabaseConfig): Ser
     entry('pga_aggregate_target', config.pgaAggregateTarget),
     entry('processes', String(config.processes)),
     entry('remote_login_passwordfile', 'EXCLUSIVE'),
-    entry('sessions', String(config.maxSessions)),
     entry('sga_target', config.sgaTarget),
-    entry('undo_management', config.undoManagement),
-    entry('undo_retention', '900'),
     entry('undo_tablespace', config.undoTablespace),
   ]);
 }

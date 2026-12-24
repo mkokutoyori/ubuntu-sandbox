@@ -17,6 +17,7 @@
  */
 
 
+import { PasswordDialog } from './PasswordDialog';
 import { ReportPosition } from './ReportPosition';
 import { spelledName, writtenName } from '../naming/QuotedNames';
 import type { StartupOutcome } from '../security/audit/InstanceLifecycleAudit';
@@ -944,20 +945,53 @@ export class SQLPlusSession {
   }
 
   private connectDialog: SqlPlusLoginDialog | null = null;
+  private passwordDialog: PasswordDialog | null = null;
+
+  private passwordCommand(account: string): SQLPlusResult {
+    if (!this.connected) return this.ok(this.clientTexts([ORACLE_ERRORS.SP2_0640, oracleError(ORACLE_ERRORS.SP2_0641, 'PASSWORD')]));
+    const self = this.currentUser;
+    const target = account === '' ? self : unquoted(account);
+    this.passwordDialog = new PasswordDialog(target, target.toUpperCase() === self);
+    return this.askingPassword([this.clientText(`Changing password for ${target}`)]);
+  }
+
+  private askingPassword(output: string[]): SQLPlusResult {
+    return { ...this.ok(output), pendingInput: { kind: 'password', promptText: this.clientText(this.passwordDialog!.question()) } };
+  }
+
+  private answerPasswordDialog(line: string): SQLPlusResult {
+    const dialog = this.passwordDialog!;
+    const answer = dialog.accept(line);
+    if (answer.kind === 'ask') return this.askingPassword([]);
+    this.passwordDialog = null;
+    if (answer.kind === 'mismatch') return this.ok(this.clientTexts([ORACLE_ERRORS.SP2_0650, 'Password unchanged']));
+    const refused = (reason: string): SQLPlusResult => this.ok(this.clientTexts(['ERROR:', ...reason.split('\n'), '', '', 'Password unchanged']));
+    if (answer.kind === 'empty') return refused(ORACLE_ERRORS.ORA_00988);
+    const old = answer.oldPassword === undefined ? '' : ` REPLACE "${answer.oldPassword}"`;
+    try {
+      this.queryServer(`ALTER USER "${dialog.username.toUpperCase()}" IDENTIFIED BY "${answer.newPassword}"${old}`);
+    } catch (failure) {
+      const reason = failure instanceof Error ? failure.message : String(failure);
+      return refused(oracleErrorCode(reason) === oracleErrorCode(ORACLE_ERRORS.ORA_01918) ? ORACLE_ERRORS.ORA_01017 : reason);
+    }
+    return this.ok([this.clientText('Password changed')]);
+  }
 
   private pendingReadPrompt(): string | null {
+    if (this.passwordDialog !== null) return this.clientText(this.passwordDialog.question());
     if (this.connectDialog !== null) return this.silent ? '' : this.clientText(this.connectDialog.prompt());
     if (this.pendingSubstitution !== null) return this.clientText(`Enter value for ${this.pendingSubstitution.names[this.pendingSubstitution.answered].name.toLowerCase()}: `);
     return this.pendingAccept === null ? null : this.pendingAccept.prompt;
   }
 
   private answerRead(line: string): SQLPlusResult {
+    if (this.passwordDialog !== null) return this.answerPasswordDialog(line);
     if (this.connectDialog !== null) return this.answerConnectDialog(line);
     return this.pendingSubstitution !== null ? this.answerSubstitution(line) : this.answerAccept(line);
   }
 
   private readIsHidden(): boolean {
-    return this.pendingAccept?.hidden === true || this.connectDialog?.askingPassword() === true;
+    return this.passwordDialog !== null || this.pendingAccept?.hidden === true || this.connectDialog?.askingPassword() === true;
   }
 
   private openConnectDialog(logon: string): SQLPlusResult {
@@ -995,6 +1029,7 @@ export class SQLPlusSession {
     }
     this.pendingAccept = null;
     this.connectDialog = null;
+    this.passwordDialog = null;
     return this.exitSession([], '');
   }
 
@@ -1769,6 +1804,12 @@ export class SQLPlusSession {
         },
       },
       {
+        name: 'PASSWORD',
+        speech: 'none',
+        matches: wordOrPrefix('PASSW', 'PASSWO', 'PASSWOR', 'PASSWORD'),
+        run: (trimmed) => this.passwordCommand(trimmed.replace(/^\S+/, '').replace(/;\s*$/, '').trim()),
+      },
+      {
         name: 'HELP',
         matches: (u) => u === 'HELP' || u === 'HELP INDEX',
         run: () => this.handleHelp(),
@@ -2280,7 +2321,7 @@ export class SQLPlusSession {
     const wrapped = this.wrapErrorMessage(message);
     if (message === ORACLE_ERRORS.ORA_01756) return ['ERROR:', wrapped];
     if (INSTANCE_LIFECYCLE_STATEMENT.test(sql) && !located.parse) return message === ORACLE_ERRORS.ORA_01034 ? ['ERROR:', wrapped] : [wrapped];
-    if (SESSION_PARAMETER_STATEMENT.test(sql) && !located.parse && message !== ORACLE_ERRORS.ORA_02248 && message !== ORACLE_ERRORS.ORA_02183 && message !== ORACLE_ERRORS.ORA_02096 && message !== ORACLE_ERRORS.ORA_00922) return ['ERROR:', wrapped];
+    if (SESSION_PARAMETER_STATEMENT.test(sql) && !located.parse && message !== ORACLE_ERRORS.ORA_02248 && message !== ORACLE_ERRORS.ORA_02183 && message !== ORACLE_ERRORS.ORA_02095 && message !== ORACLE_ERRORS.ORA_02096 && message !== ORACLE_ERRORS.ORA_00922) return ['ERROR:', wrapped];
     return [
       ...this.displayed([echoed], 'tabbed'),
       errorMarker(echoed, Math.min(column - 1, Math.max(0, echoed.length - 1))),
@@ -3701,8 +3742,12 @@ export class SQLPlusSession {
    * real client (ECHO never applies to interactive input).
    */
   private scriptFile(name: string): { path: string; content: string | null | undefined } {
-    const path = this.withDefaultSuffix(name);
+    const path = this.withDefaultSuffix(this.withOracleHome(name));
     return { path, content: this.readFile(this.fileIO ? this.fileIO.resolve(path) : path) };
+  }
+
+  private withOracleHome(name: string): string {
+    return name.replaceAll('?', this.environmentVariable('ORACLE_HOME') || ORACLE_CONFIG.HOME);
   }
 
   private withDefaultSuffix(name: string): string {

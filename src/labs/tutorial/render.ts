@@ -1,4 +1,4 @@
-import { TUTORIAL_VARIABLE_NAME, substituteVariables, type StepKind, type TutorialPart, type TutorialRecord, type TutorialRun } from './engine';
+import { TUTORIAL_VARIABLE_NAME, isNetworkConsole, substituteVariables, type StepKind, type TutorialPart, type TutorialRecord, type TutorialRun } from './engine';
 import { stripAnsi } from '@/terminal/core/OutputFormatter';
 import { ORACLE_HOME_VERSION_LINE } from '@/database/oracle/commands/OracleRelease';
 
@@ -6,7 +6,7 @@ export interface RenderOptions {
   readonly fenceLanguages?: boolean;
 }
 
-const FENCE_LANGUAGE: Readonly<Record<StepKind, string>> = { shell: 'console', sql: 'sqlplus', rman: 'rman', powershell: 'powershell', fortios: 'fortios', ios: 'ios' };
+const FENCE_LANGUAGE: Readonly<Record<StepKind, string>> = { shell: 'console', sql: 'sqlplus', rman: 'rman', powershell: 'powershell', fortios: 'fortios', ios: 'ios', vrp: 'vrp' };
 
 const RMAN_BANNER_OPENING = /^Recovery Manager: Release/;
 const BANNER = [RMAN_BANNER_OPENING, /^Copyright \(c\)/];
@@ -68,7 +68,7 @@ function networkConsole(record: TutorialRecord): string[] {
 
 export function renderStep(record: TutorialRecord, variables: Readonly<Record<string, string>>, options: RenderOptions = {}): string {
   const opening = options.fenceLanguages === true ? `\`\`\`${FENCE_LANGUAGE[record.step.kind]}` : '```';
-  if (record.step.kind === 'fortios' || record.step.kind === 'ios') {
+  if (isNetworkConsole(record.step.kind)) {
     return [opening, ...networkConsole(record), '```'].join('\n');
   }
   if (record.step.kind === 'shell' || record.step.kind === 'powershell') {

@@ -10,6 +10,37 @@ Format : `[famille] intitulé` puis constat / mesure / raison du report.
 
 ---
 
+## Routeur Huawei AR (VRP), IPsec
+
+### [ike] un pair sans `version` initie en IKEv1, la ou un AR initie en IKEv2
+Extrait du guide AR V200R009 (EDOC1000174118) : les deux versions sont
+actives par defaut, l'appareil INITIE en IKEv2 et repond aux deux.
+**Mesure** : `ike peer P` sans `undo version`, un ping sortant vers un
+Cisco IKEv1 : `display ike sa` rend `v1:1` avec `ST`, il a initie en IKEv1. La reponse aux deux versions, elle,
+est faite (sonde `huawei-ipsec-views-vrp-format`), de meme que
+`undo version 1` et `undo version 2`.
+**Pourquoi ce n'est pas ferme** : le choix de la version de l'initiateur est
+dans `negotiateTunnel` d'`IPSecEngine`, en cours de reecriture dans une autre
+branche ; le changer coupe aussi tout tunnel Huawei vers un pair IKEv1 seul
+qui ne porte pas `undo version 2`, lab du livre IPsec compris.
+
+### [ike] `ike-proposal N` ne restreint pas IKEv1, `local-address` ne choisit pas la source
+Les deux sont acceptees, rangees et rendues (une vraie machine les garde),
+mais l'offre IKEv1 porte toutes les propositions de la machine et l'adresse
+source reste celle de l'interface de sortie. En IKEv2 la proposition nommee
+est la seule offerte. **Pourquoi** : meme raison, `initiateIkeWire`.
+
+### [ike] vues non attestees : `display ike statistics`, `display ipsec profile`
+Aucune sortie verbatim n'est joignable (support.huawei.com rend une page
+vide, les blogs sont hors du reseau autorise). `display ike statistics`
+n'existe donc pas et `display ipsec profile`, `display ipsec session`,
+`display ike global-config`, `display ike pre-shared-key`,
+`display ipsec dynamic-policy`, `display ikev2 proposal|policy|profile` et
+`display ike v2 proposal|policy|profile|keyring` gardent leur texte d'avant,
+dont une partie est celui d'IOS. Le journal emis par `reset ike sa`
+(`%CRYPTO-5-IKMP_SA_NOT_AUTH`, `LoggingConfig.ts`) est aussi un mnemonique
+IOS. Il faut une capture d'AR pour chacun.
+
 ## Commutateur Huawei (VRP)
 
 ### [acl] VRP n'a pas d'ACL IPv6, et `acl ipv6` est refusee
@@ -3325,31 +3356,46 @@ lignes d'etat ; une capture sur le WAN voit 2 datagrammes IKE.
 reels (3 messages agressifs, transactions XAuth/mode-config, mode
 rapide), ce qui touche les routeurs et le pare-feu qui le partagent.
 
-### [strongswan] charon n'est qu'initiateur
-Une offre IKE recue sur 500 est ignoree : le moteur ne repond que si une
-carte de chiffrement est appliquee a une interface, et charon n'en pose
-aucune. Une passerelle strongSwan (repondeur, `rightsourceip` et ses
-reserves, `ipsec leases`, PSK agressif cote repondeur refuse par defaut
-— `Aggressive Mode PSK disabled for security reasons`) n'est pas
-construite.
-**Mesure** : un routeur IOS qui initie vers un poste strongSwan en
-`auto=add` n'obtient aucune reponse.
-**Report** : la partie repondeur de `stroke_config`/`ike_cfg` (choix de
-la connexion par adresses et identites) reste a porter.
+### [strongswan] une CHILD_SA ne porte qu'une paire de selecteurs de trafic
+Mesure : `leftsubnet=10.1.0.0/24,10.8.0.0/24` en IKEv2 n'installe que la
+premiere paire, ou strongSwan 5.9.5 met la liste entiere dans TSi / TSr et
+une politique par paire (`child_create.c`, `child_sa.c`). Pas ferme : un
+`SATrafficSelector` du moteur partage est une seule paire, lue par IOS, VRP,
+FortiOS et Windows ; en faire une liste est un chantier du moteur. En IKEv1
+la premiere paire seule est aussi ce que fait strongSwan. Contournement
+juste sur les deux : une `conn` par paire, elles partagent l'IKE_SA.
 
-### [strongswan] verbes de `ipsec` non construits, certificat client, EAP autre que MSCHAPv2
-`listalgs`, `listpubkeys`, `listcerts` et les autres `list*`, `listplugins`,
-`listcounters`, `resetcounters`, `leases`, `down-srcip`, `stroke`,
-`scepclient` et `pki` repondent « unknown command » alors que le vrai
-script les connait. Une connexion `leftauth=pubkey` (le defaut d'`authby`)
-s'arrete sur `no private key found for '...'` : `leftcert` et
-`/etc/ipsec.d/private` ne sont pas lus. `leftauth=eap-mschapv2` (et `eap`)
+### [strongswan] les deux sens d'une CHILD_SA portent la meme cle
+Mesure : les deux etats de `ip xfrm state` montrent la meme cle `enc` et la
+meme cle `auth-trunc`, ou le KEYMAT de la RFC 7296 2.17 en donne quatre
+distinctes. Un second `ipsec up` de la meme `conn` remplace aussi la
+CHILD_SA, ou strongSwan en ajoute une seconde de memes selecteurs. Pas
+ferme : `deriveCryptoKeys` et `installIpsecSALocal` appartiennent a la
+negociation du moteur partage, que toutes les plateformes lisent.
+
+### [xfrm] ce que le noyau Linux du simulateur refuse encore
+`ip xfrm` et le chemin de donnees sont ceux d'IPv4 et d'ESP. IPv6 repond
+« Address family not supported by protocol », `proto ah` et `proto comp`
+« Protocol not supported » (l'ICV d'AH est l'entree AH de ce fichier),
+`mark`, `if_id`, `ctx`, `coa`, `offload`, `output-mark`, `tfcpad`,
+`extra-flag`, `allocspi`, `policy set` et la cle GRE d'un selecteur
+« Operation not supported », et `-m policy --next` est une option
+inconnue. `type=passthrough|drop` de strongSwan n'installe pas de
+politique.
+**Mesure** : `ip xfrm state add src 2001:db8::1 ...` sort 2.
+**Report** : chacun demande sa brique (chemin IPv6 d'ESP, marque portee par
+le paquet jusqu'a la recherche de politique, interfaces xfrm).
+
+### [strongswan] verbes de `ipsec` non construits, EAP autre que MSCHAPv2
+`listalgs`, `listpubkeys`, `listcrls` et les autres `list*` que
+`listcerts`/`listcacerts`, `listplugins`, `listcounters`, `resetcounters`,
+`down-srcip`, `stroke`, `scepclient` et `pki` repondent « unknown command »
+alors que le vrai script les connait. `leftauth=eap-mschapv2` (et `eap`)
 avec `rightauth=pubkey` est negocie depuis le 2026-12-17 (sonde
 `probe-strongswan-eap-mschapv2-fortigate`) ; restent hors du chemin EAP :
 les autres methodes (`eap-md5`, `eap-tls`, `eap-peap`, `eap-ttls`,
 `eap-radius`), `rightauth=psk` avec un client EAP, et l'IKEv1 (refuses par
-« configuration uses unsupported authentication »). `/etc/ipsec.d/cacerts`
-n'est lu qu'en PEM (le DER des vrais `.der`/`.crt` ne l'est pas), aucune
+« configuration uses unsupported authentication »). Aucune
 CRL de `/etc/ipsec.d/crls` n'est consultee (le statut d'un certificat est
 toujours « not available »), et l'identite affichee d'une extremite
 `%defaultroute` sans `leftid` est omise dans `statusall` la ou stroke
@@ -3358,7 +3404,7 @@ borne a trois essais, faute de quoi `ipsec up` ne rendrait jamais la main.
 **Mesure** : `sudo ipsec listalgs` repond `/usr/sbin/ipsec: unknown
 command`, sortie 2.
 **Report** : chacun demande sa brique (inventaire d'algorithmes du
-moteur, cle privee et certificat client de charon, methodes EAP du moteur).
+moteur, methodes EAP du moteur).
 
 ### [identite] `diagnose firewall auth list` ne rend pas la ligne `flag(...)`
 Une vraie machine ecrit `flag(10): auth` ou `flag(30): radius idle` — un

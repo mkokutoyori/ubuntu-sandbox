@@ -168,7 +168,7 @@ import {
   type CiscoACLShellContext,
   buildNamedStdACLCommands, buildNamedExtACLCommands,
   buildIPv6ACLGlobalCommands,
-  aclShowSpecs,
+  aclShowSpecs, formatCiscoAclEntry,
   parseCiscoAce, aceAlreadyListed, texteDeRemarque, standardAclHost, extendedAclHost, ipv6AclHost,
   type NamedAclEditContext,
 } from './cisco/CiscoAclCommands';
@@ -205,6 +205,7 @@ import {
 import {
   gdoiGroupSpecs, gdoiGlobalSpecs,
 } from './cisco/CiscoGdoiCommands';
+import type { CryptoMapShowScope } from '@/cli/commands/show/showCrypto';
 import { registerIPSecShowCommands, cryptoShowSpecs } from './cisco/CiscoIPSecShowCommands';
 import {
   buildSecurityConfigCommands, buildSecurityInterfaceCommands,
@@ -1267,10 +1268,24 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     return pending as Record<string, unknown>;
   }
 
-  ipsecShow(method: string, ...args: string[]): string {
+  ipsecShow(method: string, ...args: Array<string | undefined>): string {
     const engine = this.d()._getIPSecEngineInternal() as unknown as
-      Record<string, ((...a: string[]) => string) | undefined> | null;
+      Record<string, ((...a: Array<string | undefined>) => string) | undefined> | null;
     return engine?.[method]?.(...args) ?? 'IPSec not configured.';
+  }
+
+  cryptoMapShow(scope: CryptoMapShowScope): string {
+    return this.d()._getIPSecEngineInternal()?.showCryptoMap(scope, (accessList) => this.cryptoAccessListRules(accessList))
+      ?? 'IPSec not configured.';
+  }
+
+  private cryptoAccessListRules(accessList: string): string[] {
+    const list = this.d()._getAccessListsInternal().find((acl) => (acl.name ?? String(acl.id)) === accessList);
+    return (list?.entries ?? []).map((entry) => formatCiscoAclEntry('extended', entry));
+  }
+
+  cryptoInterfaceName(typed: string): string {
+    return this.resolveInterfaceName(typed) ?? typed;
   }
 
   clearAllSecurityAssociations(): void {
