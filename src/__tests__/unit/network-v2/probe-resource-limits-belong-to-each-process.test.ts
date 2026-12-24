@@ -64,6 +64,10 @@ describe('a limit belongs to one process and its children', () => {
     expect(await run('grep "open files" /proc/$!/limits')).toBe('Max open files            77                   1048576              files     ');
   });
 
+  it('sg runs its shell under the limits of its caller, and gives none back', async () => {
+    expect(await run("ulimit -Sn 77; sg adm -c 'ulimit -n; ulimit -Sn 50; ulimit -n'; ulimit -n")).toBe('77\n50\n77');
+  });
+
   it('pam_limits gives a session its limits and leaves the caller alone', async () => {
     await run("echo 'eve hard nofile 4096' >> /etc/security/limits.conf; echo 'eve soft nproc 77' >> /etc/security/limits.conf");
     expect(await run("su - eve -c 'ulimit -n; ulimit -Hn; ulimit -u'; ulimit -Hn")).toBe('1024\n4096\n77\n1048576');

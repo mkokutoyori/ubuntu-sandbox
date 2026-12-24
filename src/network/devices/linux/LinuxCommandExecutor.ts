@@ -11720,7 +11720,7 @@ export class LinuxCommandExecutor {
     logged(`switched to group '${shell.group}'`);
     const startup = this.enterUserShell(user, {
       loginShell: shell.login, shell: user.shell, interactive: shell.command === null, keeps: 'all',
-      groups: [shell.gid, ...caller.groups.filter((gid) => gid !== shell.gid)], pamEnvironment: [], umask: this.umask,
+      groups: [shell.gid, ...caller.groups.filter((gid) => gid !== shell.gid)], pamEnvironment: [], umask: this.umask, limits: this.shellRlimits(),
       close: () => logged(`returned to group '${shell.former}'`),
     });
     const before = `${result.output}${startup}`;
