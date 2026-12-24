@@ -58,12 +58,17 @@ export class UnitInspector {
 
   readonly clock: SystemdClock;
   readonly nowUsec: number;
-  readonly processes: readonly InspectedProcess[];
 
   constructor(private readonly units: InspectedUnits, readonly machine: InspectedMachine) {
     this.clock = systemdClock(units.zone() ?? 'UTC');
     this.nowUsec = units.nowUsec();
-    this.processes = machine.processes();
+  }
+
+  private knownProcesses: readonly InspectedProcess[] | null = null;
+
+  get processes(): readonly InspectedProcess[] {
+    this.knownProcesses ??= this.machine.processes();
+    return this.knownProcesses;
   }
 
   commOf(pid: number): string {

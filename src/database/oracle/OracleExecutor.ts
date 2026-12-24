@@ -381,6 +381,20 @@ const ODCI_COLLECTION_TYPES: Readonly<Record<string, { name: string; precision?:
 
 const SECURITY_VIOLATION = 2004;
 
+const ROW_PSEUDO_COLUMNS: ReadonlySet<string> = new Set(['ROWID', 'ORA_ROWSCN']);
+
+function collectPseudoColumns(node: object, mentioned: Set<string>): void {
+  const { type, name } = node as { readonly type?: unknown; readonly name?: unknown };
+  if (type === 'Identifier' && typeof name === 'string') {
+    const upper = name.toUpperCase();
+    if (ROW_PSEUDO_COLUMNS.has(upper)) mentioned.add(upper);
+  }
+  for (const key in node) {
+    const child = (node as Record<string, unknown>)[key];
+    if (typeof child === 'object' && child !== null) collectPseudoColumns(child, mentioned);
+  }
+}
+
 export class OracleExecutor extends BaseExecutor {
   declare protected catalog: OracleCatalog;
   declare protected storage: OracleStorage;
@@ -796,8 +810,9 @@ export class OracleExecutor extends BaseExecutor {
 
   executeSliced(statement: Statement, sliceMs: number): ResultSet {
     this.uncorrelatedSubqueries.clear();
-    this.rowidWanted = this.mentionsPseudoColumn(statement, 'ROWID');
-    this.rowScnWanted = this.mentionsPseudoColumn(statement, 'ORA_ROWSCN');
+    const pseudoColumns = this.pseudoColumnsOf(statement);
+    this.rowidWanted = pseudoColumns.has('ROWID');
+    this.rowScnWanted = pseudoColumns.has('ORA_ROWSCN');
     const staticText = this.staticCursorText;
     this.staticCursorText = undefined;
     const parsed = this.emitSqlParsed(statement, staticText);
@@ -3722,21 +3737,15 @@ export class OracleExecutor extends BaseExecutor {
   private rowidWanted = false;
   private rowScnWanted = false;
   private rowidTarget: { schema: string; table: string } | null = null;
-  private readonly pseudoColumnMentions = { ROWID: new WeakMap<object, boolean>(), ORA_ROWSCN: new WeakMap<object, boolean>() };
+  private readonly pseudoColumnMentions = new WeakMap<object, ReadonlySet<string>>();
 
-  private mentionsPseudoColumn(node: unknown, name: 'ROWID' | 'ORA_ROWSCN'): boolean {
-    if (node === null || typeof node !== 'object') return false;
-    const cached = this.pseudoColumnMentions[name].get(node);
-    if (cached !== undefined) return cached;
-    let found = false;
-    if (Array.isArray(node)) found = node.some(child => this.mentionsPseudoColumn(child, name));
-    else {
-      const candidate = node as { type?: unknown; name?: unknown };
-      found = candidate.type === 'Identifier' && typeof candidate.name === 'string' && candidate.name.toUpperCase() === name
-        || Object.values(node).some(child => this.mentionsPseudoColumn(child, name));
-    }
-    this.pseudoColumnMentions[name].set(node, found);
-    return found;
+  private pseudoColumnsOf(statement: Statement): ReadonlySet<string> {
+    const known = this.pseudoColumnMentions.get(statement);
+    if (known !== undefined) return known;
+    const mentioned = new Set<string>();
+    collectPseudoColumns(statement, mentioned);
+    this.pseudoColumnMentions.set(statement, mentioned);
+    return mentioned;
   }
 
   private rowidOfTarget(row: StorageRow): string | null {
