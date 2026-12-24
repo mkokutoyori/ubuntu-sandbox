@@ -214,7 +214,7 @@ Interface: GigabitEthernet0/0/0
     Flow destination  : 10.10.0.0/255.255.255.0 0/0
 
     [Outbound ESP SAs]
-      SPI: 302322839 (0x12051497)
+      SPI: 2924160704 (0xae4b26c0)
       Proposal: ESP-ENCRYPT-AES-256 SHA2-256-128
       SA remaining key duration (kilobytes/sec): 1843199/3560
       Outpacket count       : 6
@@ -225,7 +225,7 @@ Interface: GigabitEthernet0/0/0
       UDP encapsulation used for NAT traversal: N
 
     [Inbound ESP SAs]
-      SPI: 3866265337 (0xe67286f9)
+      SPI: 3902170127 (0xe896640f)
       Proposal: ESP-ENCRYPT-AES-256 SHA2-256-128
       SA remaining key duration (kilobytes/sec): 1843199/3560
       Inpacket count        : 5

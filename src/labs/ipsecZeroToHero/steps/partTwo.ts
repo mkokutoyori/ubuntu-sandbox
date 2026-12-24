@@ -18,6 +18,11 @@ const REFUSED = { forbids: [/^%/m] };
 const VRP_REFUSED = { forbids: [/^Error/m] };
 const FORTIOS_REFUSED = { forbids: [/Command fail|command parse error|Unknown action/i] };
 
+const TWO_SIZES = `for s in 56 1372; do ping -c 1 -q -s $s ${kermaric.desk} | grep packets; done`;
+const TWICE_NO_LOSS = /(?:^.*, 0% packet loss.*\n?){2}/m;
+const ANCELIN_POLICY = (proposal: string): string => `system-view\nipsec policy MOULINS 10 isakmp\nproposal ${proposal}\nquit\nquit\nreset ike sa`;
+const KERMARIC_MAP = (transformSet: string): string => `configure terminal\ncrypto map MOULINS 10 ipsec-isakmp\nset transform-set ${transformSet}\nend\nclear crypto session`;
+
 const READING_IKEV1: readonly TutorialStep[] = [
   ios('ch07-remise-a-zero', 'R-KERMARIC', 'enable\nclear crypto session', SILENT),
   listen('ch07-ecoute', 'ikev1.pcap', 'udp port 500'),
@@ -145,10 +150,34 @@ const ALGORITHMS: readonly TutorialStep[] = [
   ios('ch09-gcm-cisco', 'R-KERMARIC', 'configure terminal\ncrypto ikev2 proposal PROP-MOULINS\nintegrity sha384\ngroup 19\nexit\ncrypto ipsec transform-set AES256-GCM esp-gcm 256\nmode tunnel\nexit\ncrypto map MOULINS 20 ipsec-isakmp\nset transform-set AES256-GCM\nset pfs group19\nend\nwrite memory\nclear crypto session', [/^\[OK\]$/m], REFUSED),
   fortios('ch09-gcm-raz', 'FGT-TREVAL', 'diagnose vpn ike gateway clear name VPN-KERMARIC', SILENT),
   listen('ch09-gcm-ecoute', 'gcm.pcap', 'esp'),
-  linux('ch09-gcm-ping', 'SRV-ERP', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
-  linux('ch09-cbc-ping', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
+  linux('ch09-gcm-ping', 'SRV-ERP', TWO_SIZES, [TWICE_NO_LOSS]),
+  linux('ch09-cbc-ping', 'PC-ANCELIN', TWO_SIZES, [TWICE_NO_LOSS]),
   stopAndRead('ch09-gcm-lecture', 'tcpdump -n -r gcm.pcap', [/203\.0\.113\.2 > 203\.0\.113\.10: ESP\(.*length 120$/m, /203\.0\.113\.14 > 203\.0\.113\.10: ESP\(.*length 136$/m]),
   ios('ch09-gcm-ike', 'R-KERMARIC', `show crypto ikev2 sa\nshow crypto ipsec sa peer ${treval.public} | include PFS|transform|IV|mtu`, [/PRF: SHA384, Hash: SHA384, DH Grp:19/, /IV size: 8 bytes/, /plaintext mtu 1446/]),
+
+  ios('ch09-peser-cisco', 'R-KERMARIC', `configure terminal\ncrypto ipsec transform-set ESSAI-1 esp-3des esp-sha-hmac\ncrypto ipsec transform-set ESSAI-2 esp-aes 256 esp-sha512-hmac\nend\n${KERMARIC_MAP('ESSAI-1')}`, [IOS_CONFIGURED], REFUSED),
+  vrp('ch09-peser-huawei', 'R-ANCELIN', `system-view\nipsec proposal ESSAI-1\nesp encryption-algorithm 3des\nesp authentication-algorithm sha1\nquit\nipsec proposal ESSAI-2\nesp encryption-algorithm aes-256\nesp authentication-algorithm sha2-512\nquit\nquit\n${ANCELIN_POLICY('ESSAI-1')}`, [VRP_CONFIGURED], VRP_REFUSED),
+  listen('ch09-peser-ecoute', 'pesee.pcap', 'esp'),
+  linux('ch09-peser-ping-1', 'PC-ANCELIN', TWO_SIZES, [TWICE_NO_LOSS]),
+  ios('ch09-peser-bascule-cisco', 'R-KERMARIC', KERMARIC_MAP('ESSAI-2'), [IOS_CONFIGURED], REFUSED),
+  vrp('ch09-peser-bascule-huawei', 'R-ANCELIN', ANCELIN_POLICY('ESSAI-2'), [VRP_CONFIGURED], VRP_REFUSED),
+  linux('ch09-peser-ping-2', 'PC-ANCELIN', TWO_SIZES, [TWICE_NO_LOSS]),
+  stopAndRead('ch09-peser-lecture', 'tcpdump -n -r pesee.pcap | grep "14 >"', [/length 116$/m, /length 1436$/m, /length 152$/m, /length 1464$/m]),
+  ios('ch09-peser-retour-cisco', 'R-KERMARIC', `${KERMARIC_MAP('AES256-SHA256')}\nconfigure terminal\nno crypto ipsec transform-set ESSAI-1\nno crypto ipsec transform-set ESSAI-2\nend\nwrite memory`, [/^\[OK\]$/m], REFUSED),
+  vrp('ch09-peser-retour-huawei', 'R-ANCELIN', `${ANCELIN_POLICY('AES256-SHA256')}\nsystem-view\nundo ipsec proposal ESSAI-1\nundo ipsec proposal ESSAI-2\nquit\nsave`, [/Save the configuration successfully\./], VRP_REFUSED),
+  linux('ch09-peser-verifier', 'PC-ANCELIN', TWO_SIZES, [TWICE_NO_LOSS]),
+
+  ios('ch09-prf-casser', 'R-KERMARIC', 'configure terminal\ncrypto ikev2 proposal PROP-MOULINS\nprf sha256\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
+  listen('ch09-prf-ecoute', 'prf.pcap', 'udp port 500'),
+  powershell('ch09-prf-ping', 'PC-KERMARIC', `ping -n 1 ${treval.desk}`, [NO_REPLY(1)]),
+  stopAndRead('ch09-prf-lecture', "tcpdump -n -v -r prf.pcap | grep -E 'init|type=prf|type=integ|type=14'", [/type=prf id=#5/, /type=integ id=#13/, /no_protocol_chosen/]),
+  ios('ch09-ike-gcm-cisco', 'R-KERMARIC', 'configure terminal\ncrypto ikev2 proposal PROP-MOULINS\nencryption aes-gcm-256\nno integrity\nprf sha384\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
+  fortios('ch09-ike-gcm-fgt', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset proposal aes256gcm-prfsha384\nnext\nend\ndiagnose vpn ike gateway clear name VPN-KERMARIC', SILENT, FORTIOS_REFUSED),
+  powershell('ch09-ike-gcm-ping', 'PC-KERMARIC', `ping -n 1 ${treval.desk}`, [REPLIES(1)]),
+  ios('ch09-ike-gcm-vue', 'R-KERMARIC', 'show crypto ikev2 sa', [/Encr: AES-GCM, keysize: 256, PRF: SHA384, Hash: None/]),
+  ios('ch09-ike-retour-cisco', 'R-KERMARIC', 'configure terminal\ncrypto ikev2 proposal PROP-MOULINS\nencryption aes-cbc-256\nintegrity sha384\nno prf\nend\nclear crypto session\nwrite memory', [/^\[OK\]$/m], REFUSED),
+  fortios('ch09-ike-retour-fgt', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset proposal aes256-sha384\nnext\nend\ndiagnose vpn ike gateway clear name VPN-KERMARIC', SILENT, FORTIOS_REFUSED),
+  powershell('ch09-ike-retour-ping', 'PC-KERMARIC', `ping -n 1 ${treval.desk}`, [REPLIES(1)]),
 ];
 
 const TUNNEL_LIFE: readonly TutorialStep[] = [
