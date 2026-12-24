@@ -15,6 +15,7 @@
  * Inversion + Observer).
  */
 
+import { copyRlimits, initRlimits, rlimitOf, serviceRlimits } from './limits/ResourceLimits';
 import { simulationNowMs } from '../../core/SystemClock';
 import type { IEventBus } from '@/events/EventBus';
 import type { LinuxProcessServiceDomainEvent } from './events';
@@ -95,6 +96,7 @@ export interface SpawnOptions {
   uid: number;
   gid: number;
   ppid?: number;
+  forkedBy?: number;
   tty?: string;
   cwd?: string;
   nice?: number;
@@ -166,6 +168,22 @@ const KERNEL_THREADS: ReadonlyArray<{ comm: string; state: ProcessState }> = [
   { comm: '[jbd2/sda1-8]', state: 'S' },
 ];
 
+function inheritScheduling(child: LinuxProcess, parent: LinuxProcess): void {
+  child.cpuAffinity = parent.cpuAffinity;
+  child.ioClass = parent.ioClass;
+  child.ioClassData = parent.ioClassData;
+  child.oomScoreAdj = parent.oomScoreAdj;
+  child.oomScoreAdjMin = parent.oomScoreAdjMin;
+  if (parent.schedResetOnFork) {
+    if (child.nice < 0) {
+      child.nice = 0;
+      child.priority = 20;
+    }
+    return;
+  }
+  child.schedPolicy = parent.schedPolicy;
+  child.rtPriority = parent.rtPriority;
+}
 const STOP_SIGNALS: ReadonlySet<Signal> = new Set(['SIGSTOP', 'SIGTSTP', 'SIGTTIN', 'SIGTTOU']);
 const DELIVERED_WHILE_STOPPED: ReadonlySet<Signal> = new Set(['SIGKILL', 'SIGCONT']);
 
@@ -175,6 +193,7 @@ export class LinuxProcessManager {
   setClock(now: () => number): void { this.nowMs = now; }
 
   private processes = new Map<number, LinuxProcess>();
+  tableVersion = 0;
   private nextPid = 2;
   private pidMaxValue = PID_MAX;
   /** Reactive sink — null until a device attaches its bus. */
@@ -212,7 +231,7 @@ export class LinuxProcessManager {
   }
 
   /** Spawn a new process and return its info. */
-  spawn(opts: SpawnOptions): ProcessInfo {
+  spawn(opts: SpawnOptions): LinuxProcess {
     const pid = this.reservePid();
     const tokens = tokenizeCommand(opts.command);
     const argv0 = tokens[0] || opts.command;
@@ -221,6 +240,7 @@ export class LinuxProcessManager {
     const args = tokens.slice(1);
     const ppid = opts.ppid ?? INIT_PID;
     const parent = this.processes.get(ppid);
+    const forker = this.processes.get(opts.forkedBy ?? ppid);
     const sessionLeader = opts.serviceName !== undefined && opts.ppid === undefined;
 
     const proc = new LinuxProcess({
@@ -243,16 +263,20 @@ export class LinuxProcessManager {
       // Un enfant HERITE la priorite de son parent — c'est ce qui fait
       // que `nice -n 19 sleep 300 &` laisse le `sleep` a 19, et que
       // `nice -n 3 nice -n 4 nice` rend 7 et non 4.
-      nice: opts.nice ?? parent?.nice ?? 0,
-      priority: 20 + (opts.nice ?? 0),
+      nice: opts.nice ?? forker?.nice ?? 0,
+      priority: 20 + (opts.nice ?? forker?.nice ?? 0),
       cwd: opts.cwd ?? '/',
       exe,
       serviceName: opts.serviceName,
       numThreads: opts.threads,
     });
+    if (forker !== undefined) inheritScheduling(proc, forker);
+    if (forker !== undefined && forker.pid !== INIT_PID) proc.rlimits = copyRlimits(forker.rlimits);
+    else if (opts.serviceName !== undefined) proc.rlimits = serviceRlimits();
     proc.environ = { ...(opts.environ ?? parent?.environ ?? {}) };
     proc.addressLayout = this.addressLayoutChooser();
     this.processes.set(pid, proc);
+    this.tableVersion++;
     this.publish({
       topic: 'linux.process.spawned',
       payload: {
@@ -400,76 +424,6 @@ export class LinuxProcessManager {
   }
 
   /**
-   * `RLIMIT_NPROC` — le nombre de processus qu'un UID peut avoir en vie
-   * SUR TOUTE LA MACHINE (docs/PRD-Pannes.md §F5.8).
-   *
-   * Le comptage est par utilisateur réel, pas par shell : c'est ce qui fait
-   * qu'une fork bomb d'un utilisateur laisse root travailler, et donc ce
-   * qui rend la panne réparable depuis une autre session. Compter par shell
-   * donnerait une machine qu'on ne peut plus sauver.
-   *
-   * La valeur par défaut est celle que `ulimit -u` affichait déjà, donc une
-   * machine intacte ne voit jamais la limite.
-   */
-  static readonly DEFAULT_NPROC = 15730;
-  private readonly nprocLimits = new Map<number, number>();
-
-  /** La limite en vigueur pour cet UID. */
-  nprocLimit(uid: number): number {
-    return this.nprocLimits.get(uid) ?? LinuxProcessManager.DEFAULT_NPROC;
-  }
-
-  /**
-   * La limite DURE : le plafond que la souple ne peut pas dépasser. Seul
-   * root la change, et c'est elle qui décide si un utilisateur peut se
-   * sortir tout seul de la panne.
-   */
-  private readonly nprocHardLimits = new Map<number, number>();
-
-  nprocHardLimit(uid: number): number {
-    return this.nprocHardLimits.get(uid) ?? LinuxProcessManager.DEFAULT_NPROC;
-  }
-
-  setNprocHardLimit(uid: number, limit: number): void {
-    this.nprocHardLimits.set(uid, limit);
-    // Une dure abaissée sous la souple emporte la souple avec elle.
-    if (this.nprocLimit(uid) > limit) this.nprocLimits.set(uid, limit);
-  }
-
-  /**
-   * `RLIMIT_NOFILE` — combien de descripteurs un processus peut tenir
-   * ouverts (§F9.3). 1024 est la valeur que `ulimit -n` affichait déjà,
-   * donc une machine intacte ne voit jamais la limite.
-   *
-   * Modélisée par UID comme `RLIMIT_NPROC`, et c'est une simplification
-   * assumée : la vraie limite est PAR PROCESSUS et s'hérite au fork, or ce
-   * simulateur n'a pas d'héritage de rlimits. Par UID, `ulimit -n` reste
-   * la commande qui la règle et le plafond reste opposable — ce qui change
-   * est qu'un second shell du même utilisateur voit la même valeur au lieu
-   * de sa propre copie.
-   */
-  static readonly DEFAULT_NOFILE = 1024;
-  private readonly nofileLimits = new Map<number, number>();
-  private readonly nofileHardLimits = new Map<number, number>();
-
-  nofileLimit(uid: number): number {
-    return this.nofileLimits.get(uid) ?? LinuxProcessManager.DEFAULT_NOFILE;
-  }
-
-  nofileHardLimit(uid: number): number {
-    return this.nofileHardLimits.get(uid) ?? LinuxProcessManager.DEFAULT_NOFILE;
-  }
-
-  setNofileLimit(uid: number, limit: number): void {
-    this.nofileLimits.set(uid, limit);
-  }
-
-  setNofileHardLimit(uid: number, limit: number): void {
-    this.nofileHardLimits.set(uid, limit);
-    if (this.nofileLimit(uid) > limit) this.nofileLimits.set(uid, limit);
-  }
-
-  /**
    * Ce processus peut-il ouvrir un descripteur de plus (§F9.3) ?
    *
    * Le compte vient de `descriptorCount`, la MÊME fonction qui numérote
@@ -487,12 +441,7 @@ export class LinuxProcessManager {
     // disparu » en `EMFILE` — et le noyau qui reprend le port d'un
     // processus mort n'aurait plus le droit de le rendre.
     if (!p) return true;
-    return descriptorCount(sources) < this.nofileLimit(p.uid);
-  }
-
-  /** `ulimit -u N` — la limite souple, celle que `fork()` consulte. */
-  setNprocLimit(uid: number, limit: number): void {
-    this.nprocLimits.set(uid, limit);
+    return descriptorCount(sources) < rlimitOf(p.rlimits, 'nofile').soft;
   }
 
   /** Combien de processus vivants appartiennent à cet UID. */
@@ -510,9 +459,9 @@ export class LinuxProcessManager {
    * (`kernel/fork.c`), ce qui est précisément ce qui laisse un
    * administrateur reprendre la main sur une machine saturée.
    */
-  canFork(uid: number): boolean {
-    if (uid === 0) return true;
-    return this.countForUid(uid) < this.nprocLimit(uid);
+  canFork(uid: number, pid: number): boolean {
+    const limits = this.processes.get(pid)?.rlimits;
+    return uid === 0 || limits === undefined || this.countForUid(uid) < rlimitOf(limits, 'nproc').soft;
   }
 
   /** Manually transition a process to a new state. */
@@ -784,6 +733,7 @@ export class LinuxProcessManager {
     const p = this.processes.get(pid);
     if (!p || p.state !== 'Z') return false;
     this.processes.delete(pid);
+    this.tableVersion++;
     this.publish({
       topic: 'linux.process.reaped',
       payload: { deviceId: this.deviceId, pid, comm: p.comm },
@@ -850,7 +800,9 @@ export class LinuxProcessManager {
       numThreads: 1,
     });
     init.environ = { ...INIT_ENVIRON };
+    init.rlimits = initRlimits();
     this.processes.set(INIT_PID, init);
+    this.tableVersion++;
 
     const kthreadd = new LinuxProcess({
       pid: KTHREADD_PID,
@@ -876,6 +828,7 @@ export class LinuxProcessManager {
       numThreads: 1,
     });
     this.processes.set(KTHREADD_PID, kthreadd);
+    this.tableVersion++;
 
     for (const kt of KERNEL_THREADS) {
       const pid = this.reservePid();
@@ -903,6 +856,7 @@ export class LinuxProcessManager {
         numThreads: 1,
       });
       this.processes.set(pid, proc);
+      this.tableVersion++;
     }
   }
 
@@ -948,6 +902,7 @@ export class LinuxProcessManager {
       }
     }
     this.processes.delete(pid);
+    this.tableVersion++;
     return reparented;
   }
 }

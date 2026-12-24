@@ -26,6 +26,7 @@ export interface InspectedProcess {
 export interface InspectedMachine {
   readonly limits: MachineLimits;
   hostname(): string;
+  readonly cpuCount: number;
   kernelError(message: string): void;
   processes(): readonly InspectedProcess[];
   readonly virtualization: string;

@@ -29,6 +29,7 @@ export class LinuxJobTable {
   readonly output = new BackgroundOutput((pid) => this.findByPid(pid));
   private currentId: number | null = null;
   private previousId: number | null = null;
+  private orphans: LinuxJob[] = [];
 
   /** Register a freshly spawned background job. Returns the LinuxJob. */
   add(pid: number, command: string, state: JobState = 'Running', extra: Partial<LinuxJobInit> = {}): LinuxJob {
@@ -73,6 +74,22 @@ export class LinuxJobTable {
     }
     this.nextId = Math.max(0, ...this.jobs.keys()) + 1;
     return true;
+  }
+
+  abandon(id: number): void {
+    const job = this.jobs.get(id);
+    if (job === undefined || !this.remove(id)) return;
+    if (job.isRunning()) this.orphans.push(job);
+  }
+
+  adoptOrphansOf(ended: LinuxJobTable): void {
+    this.orphans.push(...ended.orphans, ...ended.list().filter((job) => job.isRunning()));
+  }
+
+  takeOrphans(over: (job: LinuxJob) => boolean): readonly LinuxJob[] {
+    const taken = this.orphans.filter(over);
+    if (taken.length > 0) this.orphans = this.orphans.filter((job) => !taken.includes(job));
+    return taken;
   }
 
   retire(id: number): void {

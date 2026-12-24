@@ -1,3 +1,4 @@
+import { sizeToHumanString } from '../UtilLinuxSize';
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
 import type { LinuxCommandExecutor } from '../../LinuxCommandExecutor';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
@@ -53,7 +54,6 @@ For more details see fallocate(1).`;
 
 const BLOCK = 4096;
 const UNITS = 'KMGTPEZY';
-const HUMAN_UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB'];
 
 export function parseFallocateSize(text: string): number | null {
   const match = /^(\d+(?:\.\d+)?)([KMGTPEZY])?(iB|B)?$/i.exec(text.trim());
@@ -63,14 +63,6 @@ export function parseFallocateSize(text: string): number | null {
   const base = match[3]?.toLowerCase() === 'b' && unit >= 0 ? 1000 : 1024;
   const value = Math.round(parseFloat(match[1]) * base ** (unit + 1));
   return Number.isSafeInteger(value) ? value : null;
-}
-
-export function humanSizeWithUnit(bytes: number): string {
-  let unit = 0;
-  while (unit < HUMAN_UNITS.length - 1 && bytes >= 1024 ** (unit + 1)) unit++;
-  const value = bytes / 1024 ** unit;
-  const text = unit === 0 ? String(value) : (Math.round(value * 10) / 10).toString();
-  return `${text} ${HUMAN_UNITS[unit]}`;
 }
 
 type Outcome = { output: string; exitCode: number };
@@ -187,7 +179,7 @@ export function runFallocate(exec: LinuxCommandExecutor, args: string[]): Outcom
   }
   if (flags.has('v')) {
     const shown = length ?? span;
-    return { output: `${path}: ${humanSizeWithUnit(shown)} (${shown} bytes) ${verb}.`, exitCode: 0 };
+    return { output: `${path}: ${sizeToHumanString(shown, { spaced: true, suffix: 'three-letter' })} (${shown} bytes) ${verb}.`, exitCode: 0 };
   }
   return { output: '', exitCode: 0 };
 }
