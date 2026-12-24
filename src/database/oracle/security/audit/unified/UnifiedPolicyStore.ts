@@ -96,10 +96,10 @@ export class UnifiedPolicyStore {
 
   enable(nameText: string, kind: EnablementKind, entities: readonly string[], outcome: { success: boolean; failure: boolean }): void {
     const policy = this.require(nameText);
-    if (kind === 'EXCEPT USER' && policy.enabledFor.some(e => e.kind === 'BY USER' || e.kind === 'BY GRANTED ROLE')) {
+    if (kind === 'EXCEPT USER' && policy.enabledFor.some(e => e.kind !== 'EXCEPT USER')) {
       throw failure(ORACLE_ERRORS.ORA_46350, policy.name);
     }
-    if ((kind === 'BY USER' || kind === 'BY GRANTED ROLE') && policy.enabledFor.some(e => e.kind === 'EXCEPT USER')) {
+    if (kind !== 'EXCEPT USER' && policy.enabledFor.some(e => e.kind === 'EXCEPT USER')) {
       throw failure(ORACLE_ERRORS.ORA_46351, policy.name);
     }
     const names = kind === 'ALL USERS' ? [null] : upper(entities);

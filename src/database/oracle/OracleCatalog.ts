@@ -179,6 +179,7 @@ export interface AuditEntryCore {
   returncode: number;
   privUsed: string | null;
   sqlText: string | null;
+  sqlBind?: string | null;
   statementType: string | null;
 }
 
@@ -304,6 +305,7 @@ export interface FgaAuditRecord {
   objectName: string;
   policyName: string;
   sqlText: string | null;
+  sqlBind?: string | null;
   statementType: string;
   trail?: 'DB' | 'XML';
   scn?: number | null;

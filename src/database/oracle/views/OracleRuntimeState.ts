@@ -1,3 +1,4 @@
+import type { CursorBind } from '../cursor/CursorBinds';
 import type { OracleBlockCorruptionType } from '../events';
 import { hostNowMs } from '../time/OracleHostClock';
 import type { BackupDatafileRecord, RmanOutputLine, RmanStatusKey, RmanStatusRow } from '../events';
@@ -73,6 +74,8 @@ export interface RuntimeSqlRecord {
   loads: number;
   invalidations: number;
   invalidated: boolean;
+  binds: readonly CursorBind[];
+  bindsCapturedAt: number;
 }
 
 export interface RuntimeTransactionRecord {

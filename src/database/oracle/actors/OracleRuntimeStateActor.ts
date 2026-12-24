@@ -47,6 +47,8 @@ function sessionNumber(sessionId: string): number {
   return parseInt(sessionId, 10) || 0;
 }
 
+const BIND_CAPTURE_INTERVAL_MS = 900_000;
+
 export class OracleRuntimeStateActor {
   private subs: Unsubscribe[] = [];
   private nextSid = 100;
@@ -309,6 +311,10 @@ export class OracleRuntimeStateActor {
         } else if (existing) {
           existing.lastLoadTime = now;
           existing.parseCalls++;
+          if (p.binds.length > 0 && now - existing.bindsCapturedAt >= BIND_CAPTURE_INTERVAL_MS) {
+            existing.binds = p.binds;
+            existing.bindsCapturedAt = now;
+          }
         } else if (p.commandType !== null) {
           this.state.sqlCache.set(p.sqlId, {
             sqlId: p.sqlId,
@@ -330,6 +336,8 @@ export class OracleRuntimeStateActor {
             loads: 1,
             invalidations: 0,
             invalidated: false,
+            binds: p.binds,
+            bindsCapturedAt: now,
           });
         }
         const sid = sessionNumber(p.sessionId);

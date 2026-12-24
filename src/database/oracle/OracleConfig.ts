@@ -614,6 +614,8 @@ export const ORACLE_ERRORS = {
   ORA_46263: 'ORA-46263: The audit trail is already initialized for cleanup',
   ORA_46265: 'ORA-46265: Subset of audit trail is already initialized',
   ORA_46350: 'ORA-46350: Audit policy %s already applied with the BY clause.',
+  ORA_28106: 'ORA-28106: input value for argument #%s is not valid',
+  ORA_28140: 'ORA-28140: Invalid column specified',
   ORA_46351: 'ORA-46351: Audit policy %s already applied with the EXCEPT clause.',
   ORA_46352: 'ORA-46352: NOAUDIT command with the EXCEPT clause is not allowed.',
   ORA_46353: 'ORA-46353: missing or invalid audit policy name.',
