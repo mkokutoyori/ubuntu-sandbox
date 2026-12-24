@@ -1405,6 +1405,8 @@ export class OracleInstance {
     return this._standbyScn === null || log.firstScn === undefined || log.sequence === 1 || log.firstScn <= this._standbyScn;
   }
 
+  get createdAt(): Date { return new Date(this.getRuntimeState().startedAt); }
+
   get openReadOnly(): boolean { return this._openReadOnly && this._state === 'OPEN'; }
 
   applyLagSeconds(): number | null {

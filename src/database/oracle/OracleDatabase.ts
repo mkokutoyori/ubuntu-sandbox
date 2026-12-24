@@ -294,7 +294,7 @@ function withPlainUnitHeader(sql: string): string {
   return sql.replace(QUOTED_CODE_UNIT_NAME, (_whole, create: string, name: string) => create + name.replace(/"/g, ''));
 }
 
-const INSTANCE_DOWN_LINES = [ORACLE_ERRORS.ORA_01034, ORACLE_ERRORS.ORA_27101, ...missingFileOsLines(4376), osAdditionalInformation(1135834575)];
+export const INSTANCE_DOWN_LINES = [ORACLE_ERRORS.ORA_01034, ORACLE_ERRORS.ORA_27101, ...missingFileOsLines(4376), osAdditionalInformation(1135834575)];
 const LOGON_WITHOUT_SESSION = ['Process ID: 0', 'Session ID: 0 Serial number: 0'];
 
 const SESSION_ONLY_PARAMETERS: ReadonlySet<string> = new Set(['SERVEROUTPUT', 'CURRENT_SCHEMA', 'CONTAINER', 'TIME_ZONE', 'SQL_TRACE', 'EVENTS', 'ISOLATION_LEVEL', 'CONSTRAINTS', 'CONSTRAINT', 'EDITION', 'FLAGGER', 'TRACEFILE_IDENTIFIER', 'RECYCLEBIN', 'DDL_LOCK_TIMEOUT', 'COMMIT_WAIT', 'COMMIT_LOGGING', 'PLSQL_WARNINGS']);
