@@ -7,6 +7,7 @@
 
 
 import { localInstanceNamedBy, ORACLE_HOME_PROGRAMS, ORACLE_PROFILE_SCRIPT, type LocalInstance } from '@/database/oracle/client/LocalInstance';
+import { spelledName } from '@/database/oracle/naming/QuotedNames';
 import type { Errno } from '@/network/core/Errno';
 import { damagedBlocksIn } from '@/database/oracle/storage/DamagedBlocks';
 import { declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
@@ -379,6 +380,12 @@ export interface SqlPlusInvocation {
   readonly startScript: string | null;
 }
 
+const QUOTED_LOGON = /\sas\s+\w+$/i;
+
+export function withSplitLogon(args: readonly string[]): string[] {
+  return args.flatMap((arg) => (QUOTED_LOGON.test(arg.trim()) && !SQL_ARGUMENT.test(arg) ? arg.trim().split(/\s+/) : [arg]));
+}
+
 export function readsStandardInput(line: string): boolean {
   return /<</.test(line) || /(^|\s)<\s*\S/.test(line);
 }
@@ -468,7 +475,7 @@ export function createSQLPlusSession(
   let asSysdba = false;
   let netError: string | null = null;
 
-  const filtered = args.filter(a => !a.startsWith('-'));
+  const filtered = withSplitLogon(args).filter(a => !a.startsWith('-'));
   const asSysdbaIdx = filtered.findIndex(a => a.toUpperCase() === 'AS');
   const requestedPrivilege = asSysdbaIdx === -1 ? undefined : filtered[asSysdbaIdx + 1]?.toUpperCase();
   if (requestedPrivilege === 'SYSDBA') {
@@ -545,8 +552,8 @@ export function createSQLPlusSession(
       // (user/pass@//host:port/service); the @-part was already
       // extracted above as the connect identifier.
       const slash = connArg.indexOf('/');
-      username = connArg.slice(0, slash);
-      password = connArg.slice(slash + 1).replace(/@.*$/, '');
+      username = spelledName(connArg.slice(0, slash));
+      password = connArg.slice(slash + 1).replace(/@.*$/, '').replace(/^"(.*)"$/, '$1');
     } else if (connArg !== 'AS') {
       username = connArg;
       // Would need password prompt — default to empty for now
@@ -566,6 +573,8 @@ export function createSQLPlusSession(
     // password-file authentication; `sqlplus / as sysdba` is a local
     // bequeath connection (username/password empty → OS authentication).
     loginOutput = session.logOn(username || 'SYS', password, true);
+  } else if (connArg === '/') {
+    loginOutput = session.logOnAsOsUser();
   } else if (username) {
     loginOutput = session.logOn(username, password);
   }

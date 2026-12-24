@@ -332,7 +332,7 @@ input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 input datafile file number=00006 name=/u01/app/oracle/oradata/ORCL/archives01.dbf
 channel ORA_DISK_1: starting piece 1 at 21-DEC-26
 channel ORA_DISK_1: finished piece 1 at 21-DEC-26
-piece handle=/sauvegardes/ORCL_20261221_1h5aicri_1_1.bkp tag=TAG20261221T171218 comment=NONE
+piece handle=/sauvegardes/ORCL_20261221_1h5aicrh_1_1.bkp tag=TAG20261221T171217 comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:27
 Finished backup at 21-DEC-26
 

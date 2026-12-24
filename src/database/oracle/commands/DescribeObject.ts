@@ -2,6 +2,7 @@ import type { OracleDatabase } from '../OracleDatabase';
 import type { OracleExecutor } from '../OracleExecutor';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { identifierNamed, objectNameParts } from './SqlPlusObjectName';
+import { writtenName } from '../naming/QuotedNames';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { dictionaryColumns, relationColumns, type DescribedColumn } from './RelationColumns';
 import { describedType, typeRefText } from './DescribedType';
@@ -36,7 +37,22 @@ export type DescribedObject =
   | { readonly kind: 'circular-synonym' }
   | { readonly kind: 'missing'; readonly error: string };
 
-export function describeObject(
+export function describeObject(...request: Parameters<typeof describedAsStored>): DescribedObject {
+  const described = describedAsStored(...request);
+  switch (described.kind) {
+    case 'columns': return { ...described, columns: described.columns.map((column) => ({ ...column, name: writtenName(column.name) })) };
+    case 'package': return { ...described, members: described.members.map(withWrittenParameters) };
+    case 'unit': return withWrittenParameters(described);
+    case 'missing': return { ...described, error: writtenName(described.error) };
+    default: return described;
+  }
+}
+
+const withWrittenParameters = <T extends { readonly name: string; readonly parameters: readonly DescribedArgument[] }>(unit: T): T => ({
+  ...unit, name: writtenName(unit.name), parameters: unit.parameters.map((parameter) => ({ ...parameter, name: writtenName(parameter.name) })),
+});
+
+function describedAsStored(
   db: OracleDatabase,
   executor: OracleExecutor | null,
   currentSchema: string,
@@ -121,13 +137,17 @@ export function describeObject(
   };
 }
 
-export function describedColumnsTable(cols: ReadonlyArray<DescribedColumn>, lineWidth: number, numbered = false): string[] {
+export interface DescribeHeadings { readonly name: string; readonly nullable: string; readonly type: string }
+
+const DESCRIBE_HEADINGS: DescribeHeadings = { name: 'Name', nullable: 'Null?', type: 'Type' };
+
+export function describedColumnsTable(cols: ReadonlyArray<DescribedColumn>, lineWidth: number, numbered = false, headings = DESCRIBE_HEADINGS): string[] {
   const output: string[] = [];
   const typeWidth = Math.max(1, Math.round(0.4 * (lineWidth - 11)));
   const nameWidth = Math.max(1, lineWidth - 11 - typeWidth);
   const lead = numbered ? ' '.repeat(11) : ' ';
   const shownNameWidth = numbered ? nameWidth - 10 : nameWidth;
-  output.push(`${lead}${padToWidth('Name', shownNameWidth + 1)}Null?    Type`);
+  output.push(`${lead}${padToWidth(headings.name, shownNameWidth + 1)}${padToWidth(headings.nullable, 9)}${headings.type}`);
   output.push(`${lead}${'-'.repeat(shownNameWidth)} -------- ${'-'.repeat(typeWidth)}`);
   let lineNumber = 0;
   for (const col of cols) {
@@ -141,8 +161,8 @@ export function describedColumnsTable(cols: ReadonlyArray<DescribedColumn>, line
     } else if (col.precision !== undefined) {
       if (col.scale !== undefined && col.scale !== 0) typeStr += `(${col.precision},${col.scale})`;
       else typeStr += col.charSemantics ? `(${col.precision} CHAR)` : `(${col.precision})`;
-    } else if (col.type === 'NUMBER' && col.scale !== undefined && col.scale !== 0) {
-      typeStr += `(38,${col.scale})`;
+    } else if (col.type === 'NUMBER' && col.scale !== undefined) {
+      typeStr += col.scale === 0 ? '(38)' : `(38,${col.scale})`;
     }
     if (col.type === 'UROWID' && (col.precision === undefined || col.precision === 4000)) typeStr = 'ROWID';
     const prefix = numbered ? `${String(lineNumber).padStart(5)}      ` : ' ';

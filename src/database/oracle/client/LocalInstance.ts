@@ -17,10 +17,17 @@ export const ORACLE_HOME_PROGRAMS: Readonly<Record<string, number>> = {
   dgmgrl: 0o751,
   dbca: 0o750,
   oerr: 0o755,
+  dbv: 0o751,
 };
 
 export function isOracleHomeProgram(name: string): boolean {
   return Object.prototype.hasOwnProperty.call(ORACLE_HOME_PROGRAMS, name);
+}
+
+export interface MissingHomeReport {
+  readonly output: string;
+  readonly stderr?: string;
+  readonly exitCode: number;
 }
 
 const HOME_REPORTS: ReadonlyMap<string, readonly string[]> = new Map([
@@ -39,10 +46,16 @@ const DATABASE: LocalInstance = { kind: 'database' };
 
 const withoutTrailingSlashes = (path: string): string => path.replace(/\/+$/, '');
 
-export function missingHomeReport(program: string, environment: EnvironmentLookup): readonly string[] | null {
+const SQLLDR_FATAL_STATUS = 3;
+const printed = (lines: readonly string[]): MissingHomeReport => ({ output: `${lines.join('\n')}\n`, exitCode: 1 });
+
+export function missingHomeReport(program: string, environment: EnvironmentLookup): MissingHomeReport | null {
   const home = environment('ORACLE_HOME') ?? '';
-  if (program === 'adrci') return home === '' ? [ORACLE_ERRORS.ADRCI_ORACLE_HOME_NOT_SET] : null;
-  return withoutTrailingSlashes(home) === ORACLE_CONFIG.HOME ? null : HOME_REPORTS.get(program) ?? null;
+  if (program === 'adrci') return home === '' ? printed([ORACLE_ERRORS.ADRCI_ORACLE_HOME_NOT_SET]) : null;
+  if (withoutTrailingSlashes(home) === ORACLE_CONFIG.HOME) return null;
+  if (program === 'sqlldr') return { output: '', stderr: ORACLE_ERRORS.SQLLDR_MESSAGE_FILE_NOT_FOUND.repeat(2), exitCode: SQLLDR_FATAL_STATUS };
+  const lines = HOME_REPORTS.get(program);
+  return lines === undefined ? null : printed(lines);
 }
 
 export function localInstanceNamedBy(environment: EnvironmentLookup | undefined): LocalInstance {

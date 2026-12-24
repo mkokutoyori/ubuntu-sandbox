@@ -114,10 +114,14 @@ const UTL_FILE_EXCEPTIONS: ReadonlyArray<PredefinedException> = [
   ['CHARSETMISMATCH', ORACLE_ERRORS.ORA_29298],
 ].map(([name, defaultMessage]) => ({ name: `UTL_FILE.${name}`, errorCode: oracleErrorCode(defaultMessage), defaultMessage }));
 
+const DBMS_SQL_EXCEPTIONS: ReadonlyArray<PredefinedException> = [
+  { name: 'DBMS_SQL.INCONSISTENT_TYPE', errorCode: oracleErrorCode(ORACLE_ERRORS.ORA_06562), defaultMessage: ORACLE_ERRORS.ORA_06562 },
+];
+
 /** Look up a predefined exception by name. */
 export function findPredefinedException(name: string): PredefinedException | undefined {
   const wanted = name.toUpperCase().replace(/^SYS\./, '');
-  return [...PREDEFINED_EXCEPTIONS, ...UTL_FILE_EXCEPTIONS].find(e => e.name === wanted);
+  return [...PREDEFINED_EXCEPTIONS, ...UTL_FILE_EXCEPTIONS, ...DBMS_SQL_EXCEPTIONS].find(e => e.name === wanted);
 }
 
 /** Match a runtime error message to a predefined exception name. */

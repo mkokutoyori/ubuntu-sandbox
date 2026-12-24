@@ -206,6 +206,8 @@ const VISUDO_CHOICES = [
 
 const PAGERS: ReadonlySet<string> = new Set(['less', 'more']);
 
+const ORACLE_CLIENT_DIALOGS: ReadonlySet<string> = new Set(['expdp', 'impdp', 'sqlldr']);
+
 export class LinuxTerminalSession extends TerminalSession {
   currentPath: string;
   currentUser: string;
@@ -1015,6 +1017,12 @@ export class LinuxTerminalSession extends TerminalSession {
       const conversation = parts[0] === 'dgmgrl' ? dgmgrlConversation(words.slice(1)) : null;
       if (conversation !== null) {
         this.enterDgmgrl(conversation);
+        this.notify();
+        return;
+      }
+      const launch = ORACLE_CLIENT_DIALOGS.has(parts[0]) && this.device instanceof LinuxMachine ? this.device.launchOracleProgram(parts[0], {}, this.shell ?? undefined) : null;
+      if (launch?.kind === 'refused') {
+        for (const line of `${launch.output}${launch.stderr ?? ''}`.replace(/\n$/, '').split('\n')) this.addLine(line);
         this.notify();
         return;
       }
@@ -2159,7 +2167,7 @@ export class LinuxTerminalSession extends TerminalSession {
 
   private enterListenerControl(): void {
     const utility = new ListenerControlUtility(this.device, this.shell ?? undefined);
-    for (const line of utility.welcome()) this.addLine(line);
+    for (const line of utility.welcome().replace(/\n$/, '').split('\n')) this.addLine(line);
     this.activeSubShell = new ListenerControlSubShell(utility, () => (this.device as { syncTcpsListener?: () => void }).syncTcpsListener?.());
     this._inputBuf = '';
   }

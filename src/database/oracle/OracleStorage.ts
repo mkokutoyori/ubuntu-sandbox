@@ -5,7 +5,7 @@
  */
 
 import { captureFields } from './triggers/memento';
-import { restartNumbering } from '../engine/storage/RowIdentity';
+import { copyWithSerial, restartNumbering } from '../engine/storage/RowIdentity';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError } from './OracleConfig';
 import {
@@ -49,9 +49,21 @@ export interface DatafileEntry {
   restoredCheckpoint?: FrozenCheckpoint;
   frozenCheckpoint?: FrozenCheckpoint;
   creation?: FrozenCheckpoint;
+  createdSize?: string;
   stopScn?: number;
   copyTag?: string;
 }
+
+function resizeTo(file: DatafileEntry, size: string): void {
+  file.createdSize ??= file.size;
+  file.size = size;
+}
+
+export function autoextendIncrementBytes(file: DatafileEntry): number {
+  return file.nextSize ? parseSize(file.nextSize) : DEFAULT_AUTOEXTEND_BYTES;
+}
+
+const DEFAULT_AUTOEXTEND_BYTES = 8 * 1024 * 1024;
 
 export interface ListedDatafile {
   fileNo: number;
@@ -487,6 +499,10 @@ export class OracleStorage extends BaseStorage {
     return this.txnCoordinator.committedImageFor(NO_WRITER, schema, table, () => rows) ?? rows;
   }
 
+  committedRows(schema: string, table: string): StorageRow[] {
+    return this.committedRowsOf(schema, table, this.getRows(schema, table)).map(copyWithSerial);
+  }
+
   serializeTable(schema: string, table: string): SerializedTable | null {
     const held = this.tables.get(schema.toUpperCase())?.get(table.toUpperCase());
     if (held === undefined) return null;
@@ -618,7 +634,7 @@ export class OracleStorage extends BaseStorage {
   resizeDatafile(path: string, size: string): string | null {
     for (const ts of this.tablespaces.values()) {
       const df = ts.datafiles.find(d => d.path === path);
-      if (df) { df.size = size; return ts.name; }
+      if (df) { resizeTo(df, size); return ts.name; }
     }
     return null;
   }
@@ -716,7 +732,7 @@ export class OracleStorage extends BaseStorage {
       const increment = Math.max(shortfall, ts.nextExtent ?? ts.initialExtent);
       const newSize = Math.min(current + increment, maxBytes);
       if (newSize <= current) continue;
-      df.size = String(newSize);
+      resizeTo(df, String(newSize));
       free += newSize - current;
       this.alertSink?.(
         `Extending datafile ${df.path} from ${current} to ${newSize} bytes ` +

@@ -1,5 +1,5 @@
 import type { OracleDatabase } from '../OracleDatabase';
-import { MetadataExtractor } from '../metadata/MetadataExtractor';
+import { DictionaryDdl, ddlStatements } from '../metadata/DictionaryDdl';
 import { listSchemaObjects, type SchemaObjectKind } from '../metadata/SchemaObjects';
 import type { ObjectPath } from './objectPaths';
 
@@ -36,7 +36,7 @@ export function objectLabel(object: DumpObject): string {
 }
 
 export function collectDumpObjects(db: OracleDatabase, schemas: ReadonlySet<string>): DumpObject[] {
-  const extractor = new MetadataExtractor(db.storage, db.catalog, db.instance.types);
+  const extractor = new DictionaryDdl(db.storage, db.catalog, db.instance.types);
   const objects: DumpObject[] = [];
   const baseTypes = new Map<string, DumpObjectBase['type']>();
   for (const schema of schemas) for (const name of db.storage.getTableNames(schema)) baseTypes.set(`${schema}.${name}`, 'TABLE');
@@ -45,24 +45,23 @@ export function collectDumpObjects(db: OracleDatabase, schemas: ReadonlySet<stri
     if (!schemas.has(ref.owner)) continue;
     if (ref.kind === 'TRIGGER') {
       const trigger = db.storage.getAllTriggers().find(candidate => candidate.schema === ref.owner && candidate.name === ref.name);
-      const ddl = extractor.getDictionaryDdl('TRIGGER', ref.name, ref.owner);
+      const ddl = extractor.ddlOf('TRIGGER', ref.name, ref.owner);
       if (trigger === undefined || ddl === null) continue;
       const onTable = db.storage.tableExists(trigger.tableSchema, trigger.tableName);
       objects.push({
         path: onTable ? 'TABLE/TRIGGER' : 'VIEW/TRIGGER', type: 'TRIGGER', owner: ref.owner, name: ref.name,
-        statements: ddl.split(/\n(?=ALTER TRIGGER )/), base: { type: onTable ? 'TABLE' : 'VIEW', name: trigger.tableName.toUpperCase() },
+        statements: ddlStatements(ddl), base: { type: onTable ? 'TABLE' : 'VIEW', name: trigger.tableName.toUpperCase() },
       });
       continue;
     }
     const unit = UNIT_PATHS[ref.kind];
     if (unit === undefined) continue;
-    const ddl = extractor.getDictionaryDdl(ref.kind === 'PACKAGE' ? 'PACKAGE_SPEC' : ref.kind, ref.name, ref.owner)
-      ?? extractor.getDdl(ref.kind, ref.name, ref.owner);
+    const ddl = extractor.ddlOf(ref.kind === 'PACKAGE' ? 'PACKAGE_SPEC' : ref.kind, ref.name, ref.owner);
     if (ddl === null) continue;
     if (ref.kind === 'VIEW' || ref.kind === 'SEQUENCE' || ref.kind === 'PROCEDURE' || ref.kind === 'FUNCTION' || ref.kind === 'PACKAGE') baseTypes.set(`${ref.owner}.${ref.name}`, ref.kind);
     objects.push({
       ...unit, owner: ref.owner, name: ref.name,
-      statements: [ref.kind === 'SEQUENCE' ? resumingAtLastNumber(db, ref.owner, ref.name, ddl) : ref.kind === 'VIEW' ? ddl.replace(/^(\s*CREATE) OR REPLACE/, '$1') : ddl],
+      statements: [ref.kind === 'VIEW' ? ddl.replace(/^(\s*CREATE) OR REPLACE/, '$1') : ddl],
       ...(ref.kind === 'PACKAGE_BODY' ? { base: { type: 'PACKAGE' as const, name: ref.name } } : {}),
     });
     if (ref.kind === 'PROCEDURE' || ref.kind === 'FUNCTION' || ref.kind === 'PACKAGE') {
@@ -76,7 +75,7 @@ export function collectDumpObjects(db: OracleDatabase, schemas: ReadonlySet<stri
   }
   for (const type of db.instance.types.listSources()) {
     if (!schemas.has(type.owner)) continue;
-    const ddl = extractor.getDictionaryDdl('TYPE', type.name, type.owner);
+    const ddl = extractor.ddlOf('TYPE_SPEC', type.name, type.owner);
     if (ddl !== null) objects.push({ path: 'TYPE/TYPE_SPEC', type: 'TYPE', owner: type.owner, name: type.name, statements: [ddl] });
   }
   for (const [key, type] of baseTypes) {
@@ -94,12 +93,6 @@ export function collectDumpObjects(db: OracleDatabase, schemas: ReadonlySet<stri
     });
   }
   return objects;
-}
-
-function resumingAtLastNumber(db: OracleDatabase, owner: string, name: string, ddl: string): string {
-  const executor = db.executorWithoutSession();
-  const last = db.executeSql(executor, `SELECT last_number FROM dba_sequences WHERE sequence_owner = ${literal(owner)} AND sequence_name = ${literal(name)}`).rows[0]?.[0];
-  return last === undefined || last === null ? ddl : ddl.replace(/START WITH -?\d+/, `START WITH ${last}`);
 }
 
 function commentsOf(db: OracleDatabase, owner: string, base: DumpObjectBase & { type: 'TABLE' | 'VIEW' }): DumpObject[] {

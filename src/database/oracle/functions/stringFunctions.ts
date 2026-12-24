@@ -23,6 +23,19 @@ function padWithPattern(args: readonly CellValue[], left: boolean): CellValue {
   return withText(v, str => padTo(str, Number(lenArg), args.length > 2 ? String(padArg) : ' ', left));
 }
 
+const databaseEncoder = new TextEncoder();
+const databaseDecoder = new TextDecoder('utf-8', { ignoreBOM: true });
+
+function characterOfCode(code: number): string {
+  const bytes = [code >>> 24, (code >>> 16) & 0xff, (code >>> 8) & 0xff, code & 0xff];
+  const first = bytes.findIndex((byte) => byte !== 0);
+  return databaseDecoder.decode(Uint8Array.from(first < 0 ? [0] : bytes.slice(first)));
+}
+
+function codeOfFirstCharacter(text: string): number {
+  return databaseEncoder.encode(String.fromCodePoint(text.codePointAt(0)!)).reduce((code, byte) => code * 256 + byte, 0);
+}
+
 export const stringFunctions: SqlFunctionBundle = {
   UPPER: ([v]) => withText(v, t => t.toUpperCase()),
 
@@ -119,7 +132,7 @@ export const stringFunctions: SqlFunctionBundle = {
 
   CONCAT: ([a, b]) => (a != null ? implicitCharacterText(a) : '') + (b != null ? implicitCharacterText(b) : ''),
 
-  CHR: ([v]) => (v != null ? String.fromCharCode(Number(v)) : null),
+  CHR: ([v]) => (v != null ? characterOfCode(Math.trunc(Number(v))) : null),
 
-  ASCII: ([v]) => withText(v, t => (t.length ? t.charCodeAt(0) : null)),
+  ASCII: ([v]) => withText(v, t => (t.length ? codeOfFirstCharacter(t) : null)),
 };
