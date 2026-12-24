@@ -44,6 +44,7 @@ const EVIDENCE: readonly Evidence[] = [
   counted(10, 16, 'espaces', "dba_tablespaces WHERE tablespace_name IN ('HOTEL_INDEX', 'HOTEL_FACTURES')", 2),
   counted(11, 16, 'passages', "dba_tables WHERE owner = 'HOTEL' AND table_name = 'PASSAGES'", 1),
   counted(12, 16, 'membres', 'v$logfile WHERE group# IN (1, 2, 3)', 6),
+  counted(14, 16, 'lucie', "dba_tab_privs WHERE grantee = 'LUCIE' AND privilege = 'UPDATE' AND table_name = 'RESERVATIONS'", 1),
   counted(23, 24, 'tom', "dba_users WHERE username IN ('TOM', 'SCOTT') AND account_status = 'OPEN'", 2),
   counted(25, LAST_CHAPTER, 'scott', "dba_users WHERE username = 'SCOTT'", 0),
   counted(25, 30, 'tom', "dba_users WHERE username = 'TOM' AND account_status = 'LOCKED'", 1),
