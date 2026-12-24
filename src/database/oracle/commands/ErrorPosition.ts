@@ -469,6 +469,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const name = /'([^']+)'/.exec(message)?.[1];
       return name === undefined ? null : firstWord(sql, name);
     }
+    case '01935': return afterKeyword(sql, /^\s*(?:create|drop)\s+user\s+(\S+)/i);
     case '06575': {
       const name = /\b([A-Za-z_][\w$#]*)\b(?=\s+is in an invalid state)/i.exec(message)?.[1] ?? /ORA-06575: Package or function (\S+)/i.exec(message)?.[1];
       if (name === undefined) return null;
