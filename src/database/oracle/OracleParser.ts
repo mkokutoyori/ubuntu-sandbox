@@ -16,17 +16,29 @@ import { ORACLE_ERRORS } from './OracleConfig';
 import { parseSize } from './views/_fileSize';
 import type {
   Statement, ConnectByClause, StartupStatement, ShutdownStatement,
-  AlterSystemStatement, AlterDatabaseStatement,
+  AlterSystemStatement, AlterDatabaseStatement, ParameterValueForm,
   CreateTablespaceStatement, DropTablespaceStatement,
   MergeStatement, Expression, SetTransactionStatement,
   AuditStatement, NoauditStatement, CreateContextStatement, CreateControlFileStatement,
 } from '../engine/parser/ASTNode';
 import type { SourcePosition } from '../engine/lexer/Token';
 
+const PARAMETER_VALUE_FORMS: ReadonlyMap<string, ParameterValueForm> = new Map([
+  [TokenType.NUMBER_LITERAL, 'number'], [TokenType.STRING_LITERAL, 'string'], [TokenType.ARITHMETIC_OP, 'signed'],
+]);
+
 export const SESSION_TIMEOUT_NOT_INTEGER = 'TIMEOUT value is not an integer';
 export const SESSION_TIMEOUT_NOT_NUMBER = 'TIMEOUT value is not a number';
 
 const ALTER_SESSION_OPTIONS: ReadonlySet<string> = new Set(['ENABLE', 'DISABLE', 'FORCE', 'ADVISE', 'SYNC', 'SET', 'CLOSE']);
+
+export const EXPLAINED_STATEMENT_MISSING = 'No statement to explain';
+export const EXPLAINED_STATEMENT_REFUSED = 'A statement EXPLAIN PLAN does not take';
+const EXPLAINED_VERBS: ReadonlySet<string> = new Set(['SELECT', 'WITH', '(', 'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'CREATE', 'ALTER']);
+export const NO_SESSION_PARAMETER = 'Nothing after ALTER SESSION SET';
+export const FLUSH_GLOBAL_ALONE = 'Nothing after FLUSH GLOBAL';
+const FLUSH_TARGETS: readonly string[] = ['SHARED_POOL', 'BUFFER_POOL', 'FLASH_CACHE', 'BUFFER_CACHE', 'GLOBAL', 'PASSWORDFILE_METADATA_CACHE', 'REDO'];
+const BUFFER_POOLS: readonly string[] = ['DEFAULT', 'KEEP', 'RECYCLE', 'POOL_2K', 'POOL_4K', 'POOL_8K', 'POOL_16K', 'POOL_32K', 'ALL'];
 
 const CONTROL_FILE_LIMITS = ['MAXLOGFILES', 'MAXLOGMEMBERS', 'MAXLOGHISTORY', 'MAXDATAFILES', 'MAXINSTANCES'] as const;
 const LOG_FILE_UNITS = ['K', 'M', 'G'] as const;
@@ -53,22 +65,22 @@ export class OracleParser extends BaseParser {
 
     if (this.matchKeyword('START')) {
       this.expectKeyword('WITH');
-      const startWith = this.parseExpression();
+      const startWith = this.parseCondition();
       this.expectKeyword('CONNECT');
       this.expectKeyword('BY');
       const noCycle = this.matchKeyword('NOCYCLE');
-      const condition = this.parseExpression();
+      const condition = this.parseCondition();
       return { type: 'ConnectByClause', position: pos, condition, noCycle, startWith };
     }
 
     if (this.matchKeyword('CONNECT')) {
       this.expectKeyword('BY');
       const noCycle = this.matchKeyword('NOCYCLE');
-      const condition = this.parseExpression();
+      const condition = this.parseCondition();
       let startWith = undefined;
       if (this.matchKeyword('START')) {
         this.expectKeyword('WITH');
-        startWith = this.parseExpression();
+        startWith = this.parseCondition();
       }
       return { type: 'ConnectByClause', position: pos, condition, noCycle, startWith };
     }
@@ -268,7 +280,9 @@ export class OracleParser extends BaseParser {
       return { type: 'AlterSessionStatement', position: pos, closeDbLink };
     }
     if (this.matchKeyword('SET')) {
+      if (this.check(TokenType.EOF) || this.check(TokenType.SEMICOLON)) throw new ParserError(NO_SESSION_PARAMETER, pos);
       param = this.expectIdentifierOrKeyword().toUpperCase();
+      if (this.check(TokenType.EOF) || this.check(TokenType.SEMICOLON)) throw this.error("Expected '='");
       this.matchOperator(TokenType.COMPARISON_OP, '=');
       if (!this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
         const token = this.advance();
@@ -497,6 +511,35 @@ export class OracleParser extends BaseParser {
 
   protected override foldUnquotedAlias(alias: string): string { return alias.toUpperCase(); }
 
+  private parseFlushTarget(statementStart: SourcePosition): { parameter: string; value?: string } {
+    const word = this.checkKeywordOrIdentifier() ? this.current().value.toUpperCase() : '';
+    if (!FLUSH_TARGETS.includes(word)) throw new ParserError(`Missing ${FLUSH_TARGETS.join('/').replace('GLOBAL', 'GLOBAL CONTEXT').replace('/REDO', '')} keyword`, statementStart);
+    this.advance();
+    if (word === 'BUFFER_CACHE' || word === 'FLASH_CACHE') {
+      if (!this.matchWord('LOCAL')) this.matchWord('GLOBAL');
+    } else if (word === 'GLOBAL') {
+      if (this.check(TokenType.EOF) || this.check(TokenType.SEMICOLON)) throw this.error(FLUSH_GLOBAL_ALONE);
+      this.advance();
+    } else if (word === 'BUFFER_POOL') {
+      const pool = this.current().value.toUpperCase();
+      if (!BUFFER_POOLS.includes(pool)) throw new ParserError(`Missing ${BUFFER_POOLS.join('/')} keyword`, statementStart);
+      this.advance();
+      return { parameter: word, value: pool };
+    } else if (word === 'REDO') {
+      this.expectKeyword('TO');
+      const target = this.expectIdentifierOrString();
+      if (this.matchWord('NO')) this.expectWord('CONFIRM');
+      else if (!this.matchWord('CONFIRM')) return { parameter: word, value: target };
+      this.expectWord('APPLY');
+      return { parameter: word, value: target };
+    }
+    return { parameter: word };
+  }
+
+  private checkKeywordOrIdentifier(): boolean {
+    return this.check(TokenType.KEYWORD) || this.check(TokenType.IDENTIFIER);
+  }
+
   protected override parseOptionalAlias(): string | undefined {
     // Check for alias (optional AS keyword)
     if (this.checkKeyword('ON') || this.checkKeyword('USING') || this.checkKeyword('WHEN') ||
@@ -507,10 +550,8 @@ export class OracleParser extends BaseParser {
     if (this.matchKeyword('AS')) {
       return this.expectIdentifier();
     }
-    if (this.check(TokenType.IDENTIFIER)) {
-      return this.advance().value;
-    }
-    return undefined;
+    if (this.check(TokenType.IDENTIFIER) || this.check(TokenType.QUOTED_IDENTIFIER)) return this.expectIdentifier();
+    return this.clauseWordUsedAsAlias();
   }
 
   protected override parseDialectCreate(pos: SourcePosition, orReplace: boolean): Statement | null {
@@ -1064,7 +1105,9 @@ export class OracleParser extends BaseParser {
       const digits = this.advance().value;
       return this.check(TokenType.IDENTIFIER) && /^[KMGT]$/i.test(this.current().value) ? digits + this.advance().value : digits;
     }
-    return this.expectIdentifier();
+    const quoted = this.check(TokenType.QUOTED_IDENTIFIER);
+    const word = this.expectIdentifier();
+    return quoted ? word : word.toUpperCase();
   }
 
   private parseAlterSystem(pos: SourcePosition): AlterSystemStatement {
@@ -1085,11 +1128,15 @@ export class OracleParser extends BaseParser {
         return { type: 'AlterSystemStatement', position: pos, action: 'SET', parameter, value };
       }
       this.expect(TokenType.COMPARISON_OP, '=');
+      const valueToken = this.current();
+      if (valueToken.type === TokenType.ARITHMETIC_OP) this.advance();
       const values = [this.parseParameterValue()];
       while (this.match(TokenType.COMMA)) values.push(this.parseParameterValue());
       const value = values.join(', ');
+      const optionsOffset = this.current().position.offset;
       let scope: AlterSystemStatement['scope'];
       let comment: string | undefined;
+      let deferred: boolean | undefined;
       for (;;) {
         if (comment === undefined && this.matchKeyword('COMMENT')) {
           this.expect(TokenType.COMPARISON_OP, '=');
@@ -1098,13 +1145,13 @@ export class OracleParser extends BaseParser {
           this.expect(TokenType.COMPARISON_OP, '=');
           const s = this.expectIdentifier().toUpperCase();
           if (s === 'MEMORY' || s === 'SPFILE' || s === 'BOTH') scope = s;
-        } else break;
+        } else if (deferred === undefined && this.matchWord('DEFERRED')) deferred = scope === undefined;
+        else break;
       }
-      return { type: 'AlterSystemStatement', position: pos, action: 'SET', parameter, value, scope, ...(comment === undefined ? {} : { comment }) };
+      return { type: 'AlterSystemStatement', position: pos, action: 'SET', parameter, value, scope, deferred, valueOffset: valueToken.position.offset, optionsOffset, writtenAs: PARAMETER_VALUE_FORMS.get(valueToken.type) ?? 'word', ...(comment === undefined ? {} : { comment }) };
     }
     if (this.matchKeyword('FLUSH')) {
-      const target = this.expectIdentifier();
-      return { type: 'AlterSystemStatement', position: pos, action: 'FLUSH', parameter: target };
+      return { type: 'AlterSystemStatement', position: pos, action: 'FLUSH', ...this.parseFlushTarget(pos) };
     }
     if (this.matchKeyword('SWITCH')) {
       this.expectKeyword('LOGFILE');
@@ -1445,18 +1492,21 @@ export class OracleParser extends BaseParser {
     }
 
     let targetTable: string | undefined;
+    let targetTableOffset: number | undefined;
     if (this.matchKeyword('INTO')) {
+      targetTableOffset = this.current().position.offset;
       targetTable = this.expectIdentifier();
     }
 
     this.expectKeyword('FOR');
 
-    // Parse the inner statement (SELECT, INSERT, UPDATE, DELETE)
+    if (!EXPLAINED_VERBS.has(this.current().value.toUpperCase())) throw this.error(EXPLAINED_STATEMENT_MISSING);
     const statement = this.parseStatement();
+    if (statement.type === 'AlterTableStatement') throw this.error(EXPLAINED_STATEMENT_REFUSED);
 
     return {
       type: 'ExplainPlanStatement', position: pos,
-      statementId, targetTable, statement,
+      statementId, targetTable, targetTableOffset, statement,
     };
   }
 

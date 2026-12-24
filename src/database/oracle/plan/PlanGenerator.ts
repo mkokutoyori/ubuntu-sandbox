@@ -15,12 +15,14 @@
  * unmodified.
  */
 
-import { indexOwnerOf } from '../../engine/storage/BaseStorage';
-import type { Statement, SelectStatement, InsertStatement, UpdateStatement, DeleteStatement,
-  TableRef, TableReference, BinaryExpr, IdentifierExpr } from '../../engine/parser/ASTNode';
+import { indexOwnerOf, type IndexMeta } from '../../engine/storage/BaseStorage';
+import type { Expression, Statement, SelectStatement, InsertStatement, UpdateStatement, DeleteStatement,
+  CreateIndexStatement, CreateTableStatement, TableRef, TableReference } from '../../engine/parser/ASTNode';
+import { isAggregateFunction } from '../functions/aggregateFunctions';
+import { conjunctsOf, predicateText } from './PredicateText';
 import type { OracleStorage } from '../OracleStorage';
 import type { OracleInstance } from '../OracleInstance';
-import { ExecutionPlan, PlanNode, type PlanOperation } from './ExecutionPlan';
+import { ExecutionPlan, hasNoCost, hasNoEstimate, PlanNode, type PlanOperation } from './ExecutionPlan';
 
 /** Cost coefficients used to scale estimates — tuned to match what
  *  a small Oracle 19c database returns on similar queries. */
@@ -31,6 +33,8 @@ const COST_NESTED_LOOP_OVERHEAD = 2;
 const COST_HASH_JOIN_OVERHEAD = 4;
 const BLOCKS_PER_ROW = 1 / 8;
 const NESTED_LOOP_THRESHOLD_ROWS = 1000;
+const ROW_WIDTH = 100;
+const DUAL_ROW_WIDTH = 2;
 
 interface PlannedIndex {
   readonly owner: string;
@@ -38,6 +42,83 @@ interface PlannedIndex {
   readonly columns: string[];
   readonly unique: boolean;
   readonly fullKeyEquality: boolean;
+}
+
+const STATEMENT_ROWS_DEFAULT = 1;
+
+interface AccessedObject {
+  readonly owner: string;
+  readonly name: string;
+  readonly type: 'TABLE' | 'INDEX';
+}
+
+interface StepEstimate {
+  readonly rows: number;
+  readonly cost: number;
+  readonly width?: number;
+}
+
+interface StepPredicates {
+  readonly access?: string | null;
+  readonly filter?: string | null;
+}
+
+class PlanBuilder {
+  readonly nodes: PlanNode[] = [];
+
+  add(parent: PlanNode | null, operation: PlanOperation, options: string, object: AccessedObject | null,
+    { rows, cost, width = ROW_WIDTH }: StepEstimate, { access = null, filter = null }: StepPredicates = {}): PlanNode {
+    const position = parent === null ? 0 : 1 + this.nodes.filter((node) => node.parentId === parent.id).length;
+    const node = new PlanNode(
+      this.nodes.length, parent?.id ?? null, position, parent === null ? 0 : parent.depth + 1, operation, options,
+      object?.owner ?? null, object?.name ?? null, object?.type ?? null, Math.round(cost), rows, rows * width,
+      Math.max(1, Math.round(cost * 1000)), Math.round(cost), access, filter, null,
+    );
+    this.nodes.push(node);
+    return node;
+  }
+
+  settleRoot(): void {
+    const root = this.nodes[0];
+    const estimated = this.nodes.find((node) => node !== root && !hasNoEstimate(node));
+    if (estimated === undefined) return;
+    const costed = this.nodes.find((node) => node !== root && !hasNoEstimate(node) && !hasNoCost(node)) ?? estimated;
+    this.nodes[0] = new PlanNode(root.id, root.parentId, root.position, root.depth, root.operation, root.options,
+      root.objectOwner, root.objectName, root.objectType, costed.cost, estimated.cardinality, estimated.bytes,
+      root.cpuCost, root.ioCost, root.accessPredicates, root.filterPredicates, root.projection);
+  }
+}
+
+function isRownumLimit(expr: Expression): boolean {
+  return expr.type === 'BinaryExpr' && (expr.operator === '<' || expr.operator === '<=')
+    && expr.left.type === 'Identifier' && expr.left.table === undefined && expr.left.name.toUpperCase() === 'ROWNUM';
+}
+
+function onlyAggregates(select: SelectStatement): boolean {
+  return (select.groupBy === undefined || select.groupBy.length === 0)
+    && select.columns.some(({ expr }) => expr.type === 'FunctionCall' && expr.over === undefined && isAggregateFunction(expr.name.toUpperCase()));
+}
+
+function countsRowsOnly(select: SelectStatement): boolean {
+  return onlyAggregates(select) && select.columns.every(({ expr }) => expr.type === 'FunctionCall' && expr.args.length === 1 && expr.args[0].type === 'Star');
+}
+
+function soleExtreme(select: SelectStatement): string | null {
+  const only = select.columns.length === 1 ? select.columns[0].expr : null;
+  if (only?.type !== 'FunctionCall' || only.over !== undefined || !['MIN', 'MAX'].includes(only.name.toUpperCase())) return null;
+  const argument = only.args[0];
+  return argument?.type === 'Identifier' ? argument.name.toUpperCase() : null;
+}
+
+function readsDummyColumn(select: SelectStatement): boolean {
+  const mentions = (node: unknown): boolean => {
+    if (node === null || typeof node !== 'object') return false;
+    if (Array.isArray(node)) return node.some(mentions);
+    const { type, name } = node as { type?: string; name?: string };
+    if (type === 'Identifier' && name?.toUpperCase() === 'DUMMY') return true;
+    return Object.values(node).some(mentions);
+  };
+  return select.columns.some((item) => item.expr.type === 'Star') || mentions([select.columns, select.where, select.groupBy, select.having, select.orderBy]);
 }
 
 export class PlanGenerator {
@@ -48,229 +129,190 @@ export class PlanGenerator {
 
   /** Build an execution plan for the given statement. */
   generate(stmt: Statement, sqlId: string, sqlText: string, defaultSchema: string): ExecutionPlan {
-    let id = 0;
-    const nodes: PlanNode[] = [];
-    const add = (
-      parentId: number | null, depth: number, op: PlanOperation, options: string,
-      owner: string | null, name: string | null, type: string | null,
-      cardinality: number, cost: number,
-      access: string | null = null, filter: string | null = null,
-    ): PlanNode => {
-      const bytes = cardinality * 100;
-      const cpu = Math.max(1, Math.round(cost * 1000));
-      const node = new PlanNode(
-        id++, parentId, parentId === null ? 0 : 1, depth, op, options,
-        owner, name, type, Math.round(cost), cardinality, bytes,
-        cpu, Math.round(cost), access, filter, null,
-      );
-      nodes.push(node);
-      return node;
-    };
-
+    const plan = new PlanBuilder();
     switch (stmt.type) {
-      case 'SelectStatement': this.planSelect(stmt, defaultSchema, add); break;
-      case 'InsertStatement': this.planInsert(stmt, defaultSchema, add); break;
-      case 'UpdateStatement': this.planUpdate(stmt, defaultSchema, add); break;
-      case 'DeleteStatement': this.planDelete(stmt, defaultSchema, add); break;
-      default:
-        add(null, 0, 'SELECT STATEMENT', '', null, null, null, 1, 1);
-        break;
+      case 'SelectStatement': this.planSelect(plan, stmt, defaultSchema); break;
+      case 'InsertStatement': this.planInsert(plan, stmt, defaultSchema); break;
+      case 'UpdateStatement': this.planChange(plan, stmt, 'UPDATE', defaultSchema); break;
+      case 'DeleteStatement': this.planChange(plan, stmt, 'DELETE', defaultSchema); break;
+      case 'CreateTableStatement': this.planCreateTable(plan, stmt, defaultSchema); break;
+      case 'CreateIndexStatement': this.planCreateIndex(plan, stmt, defaultSchema); break;
+      default: plan.add(null, 'SELECT STATEMENT', '', null, { rows: 1, cost: 1 }); break;
     }
+    plan.settleRoot();
+    return new ExecutionPlan({ sqlId, sqlText, nodes: plan.nodes });
+  }
 
-    if (nodes.length > 1 && stmt.type === 'SelectStatement') {
-      const root = nodes[0];
-      nodes[0] = new PlanNode(root.id, root.parentId, root.position, root.depth, root.operation, root.options,
-        root.objectOwner, root.objectName, root.objectType, nodes[1].cost, root.cardinality, root.bytes,
-        root.cpuCost, root.ioCost, root.accessPredicates, root.filterPredicates, root.projection);
-    }
-    return new ExecutionPlan({ sqlId, sqlText, nodes });
+  private statement(plan: PlanBuilder, operation: PlanOperation): PlanNode {
+    return plan.add(null, operation, '', null, { rows: STATEMENT_ROWS_DEFAULT, cost: 1 });
   }
 
   // ── SELECT planning ─────────────────────────────────────────────
 
-  private planSelect(s: SelectStatement, defaultSchema: string,
-                     add: (parentId: number | null, depth: number, op: PlanOperation, options: string,
-                           owner: string | null, name: string | null, type: string | null,
-                           cardinality: number, cost: number, access?: string | null, filter?: string | null) => PlanNode): void {
-    const onlyDual = !!s.from && s.from.length === 1 && !s.joins?.length && s.from[0].type === 'TableRef'
-      && s.from[0].name.toUpperCase() === 'DUAL' && (!s.from[0].schema || s.from[0].schema.toUpperCase() === 'SYS');
-    if (!s.from || s.from.length === 0 || onlyDual) {
-      // SELECT FROM DUAL
-      const root = add(null, 0, 'SELECT STATEMENT', '', null, null, null, 1, 2);
-      add(root.id, 1, 'FAST DUAL', '', 'SYS', 'DUAL', 'TABLE', 1, 2);
+  private planSelect(plan: PlanBuilder, select: SelectStatement, defaultSchema: string): void {
+    this.planQuery(plan, this.statement(plan, 'SELECT STATEMENT'), select, defaultSchema);
+  }
+
+  private planQuery(plan: PlanBuilder, above: PlanNode, select: SelectStatement, defaultSchema: string, stopKey: Expression | null = null): void {
+    if (select.setOp?.op === 'UNION' || select.setOp?.op === 'UNION_ALL') {
+      this.planUnion(plan, above, select, defaultSchema);
+      return;
+    }
+    const from = select.from ?? [];
+    const soleTable = from.length === 1 && !select.joins?.length && from[0].type === 'TableRef' ? from[0] : null;
+    const onlyDual = soleTable?.name.toUpperCase() === 'DUAL' && (soleTable.schema ?? 'SYS').toUpperCase() === 'SYS';
+    if (from.length === 0 || (onlyDual && !readsDummyColumn(select))) {
+      plan.add(above, 'FAST DUAL', '', null, { rows: 1, cost: 2 });
+      return;
+    }
+    if (onlyDual && !select.groupBy?.length && !select.orderBy?.length) {
+      const wanted = conjunctsOf(select.where);
+      plan.add(above, 'TABLE ACCESS', 'FULL', { owner: 'SYS', name: 'DUAL', type: 'TABLE' }, { rows: 1, cost: 2, width: DUAL_ROW_WIDTH }, { filter: wanted.length === 0 ? null : predicateText(wanted) });
       return;
     }
 
-    const baseRows = this.estimateRowsFor(s.from[0], defaultSchema);
-    const finalRows = s.groupBy ? Math.max(1, Math.ceil(baseRows / 10)) : baseRows;
-    const root = add(null, 0, 'SELECT STATEMENT', '', null, null, null, finalRows, finalRows);
-
-    // Top-of-tree sort / aggregate operators.
-    let parent = root.id;
-    let depth = 1;
-    if (s.orderBy && s.orderBy.length > 0) {
-      const sortCost = baseRows * Math.max(1, Math.log2(baseRows));
-      const node = add(parent, depth, 'SORT ORDER BY', '', null, null, null, finalRows, sortCost);
-      parent = node.id; depth++;
+    const baseRows = this.estimateRowsFor(from[0], defaultSchema);
+    const conjuncts = conjunctsOf(select.where);
+    const limits = conjuncts.filter(isRownumLimit);
+    const remaining = conjuncts.filter((part) => !limits.includes(part));
+    const grouped = (select.groupBy?.length ?? 0) > 0;
+    const finalRows = grouped ? Math.max(1, Math.ceil(baseRows / 10)) : baseRows;
+    let parent = above;
+    if (select.orderBy && select.orderBy.length > 0) {
+      parent = plan.add(parent, 'SORT ORDER BY', stopKey === null ? '' : 'STOPKEY', null,
+        { rows: finalRows, cost: baseRows * Math.max(1, Math.log2(baseRows)) }, { filter: stopKey === null ? null : predicateText([stopKey]) });
     }
-    if (s.groupBy && s.groupBy.length > 0) {
-      const node = add(parent, depth, 'HASH GROUP BY', '', null, null, null, finalRows, baseRows);
-      parent = node.id; depth++;
+    if (select.distinct) parent = plan.add(parent, 'HASH UNIQUE', '', null, { rows: finalRows, cost: baseRows });
+    if (grouped) {
+      if (select.having !== undefined) parent = plan.add(parent, 'FILTER', '', null, { rows: finalRows, cost: baseRows }, { filter: predicateText(conjunctsOf(select.having)) });
+      parent = plan.add(parent, 'HASH GROUP BY', '', null, { rows: finalRows, cost: baseRows });
+    } else if (onlyAggregates(select)) {
+      parent = plan.add(parent, 'SORT AGGREGATE', '', null, { rows: 1, cost: baseRows, ...(countsRowsOnly(select) && remaining.length === 0 ? { width: 0 } : {}) });
     }
-
-    // Build join shape with the driving table on the left.
-    const tables: { tableRef: TableRef; rows: number }[] = [];
-    for (const t of s.from) {
-      if (t.type === 'TableRef') tables.push({ tableRef: t, rows: this.estimateRowsFor(t, defaultSchema) });
-    }
-    if (s.joins) {
-      for (const j of s.joins) {
-        if (j.table.type === 'TableRef') {
-          tables.push({ tableRef: j.table, rows: this.estimateRowsFor(j.table, defaultSchema) });
-        }
+    if (limits.length > 0) parent = plan.add(parent, 'COUNT', 'STOPKEY', null, { rows: finalRows, cost: baseRows }, { filter: predicateText(limits) });
+    if (soleTable !== null) {
+      if (remaining.length > 0 || !this.planKeyOnlyScan(plan, parent, select, soleTable, baseRows, defaultSchema)) {
+        this.planTableAccess(plan, parent, soleTable, baseRows, remaining, defaultSchema, 'QUERY');
       }
-    }
-    // For a single table this is just a TABLE ACCESS FULL.
-    if (tables.length === 1) {
-      this.planTableAccess(tables[0].tableRef, tables[0].rows, parent, depth, defaultSchema, s.where, tables.length === 1, add);
       return;
     }
+    this.planJoins(plan, parent, [...from, ...(select.joins ?? []).map((join) => join.table)], conjuncts, defaultSchema, limits[0] ?? null);
+  }
 
-    // For 2+ tables, fold them left-to-right.
-    let leftRows = tables[0].rows;
-    let joinParent = parent;
-    let joinDepth = depth;
-    let lastDriver: PlanNode | null = null;
-    for (let i = 1; i < tables.length; i++) {
-      const right = tables[i];
+  private planUnion(plan: PlanBuilder, above: PlanNode, select: SelectStatement, defaultSchema: string): void {
+    const branches: SelectStatement[] = [];
+    const operations = new Set<string>();
+    for (let branch: SelectStatement | undefined = select; branch !== undefined; branch = branch.setOp?.right) {
+      branches.push({ ...branch, setOp: undefined, ...(branch === select ? { orderBy: undefined } : {}) });
+      if (branch.setOp !== undefined) operations.add(branch.setOp.op);
+    }
+    const rows = branches.reduce((total, branch) => total + (branch.from?.[0] === undefined ? 1 : this.estimateRowsFor(branch.from[0], defaultSchema)), 0);
+    const sorted = select.orderBy && select.orderBy.length > 0 ? plan.add(above, 'SORT ORDER BY', '', null, { rows, cost: rows }) : above;
+    const unique = operations.has('UNION') ? plan.add(sorted, 'SORT UNIQUE', '', null, { rows, cost: rows }) : sorted;
+    const union = plan.add(unique, 'UNION-ALL', '', null, { rows, cost: rows });
+    for (const branch of branches) this.planQuery(plan, union, branch, defaultSchema);
+  }
+
+  private planKeyOnlyScan(plan: PlanBuilder, parent: PlanNode, select: SelectStatement, table: TableRef, rows: number, defaultSchema: string): boolean {
+    const schema = (table.schema ?? defaultSchema).toUpperCase();
+    const extreme = soleExtreme(select);
+    const key = countsRowsOnly(select) ? this.primaryKeyIndex(schema, table.name)
+      : extreme === null ? null : this.storage.getIndexes(schema, table.name.toUpperCase()).find((index) => index.columns[0]?.toUpperCase() === extreme) ?? null;
+    if (key === null) return false;
+    const index: AccessedObject = { owner: indexOwnerOf(key, schema), name: key.name, type: 'INDEX' };
+    if (extreme === null) plan.add(parent, 'INDEX', 'FULL SCAN', index, { rows, cost: 1, width: 0 });
+    else plan.add(parent, 'INDEX', 'FULL SCAN (MIN/MAX)', index, { rows: 1, cost: 1 });
+    return true;
+  }
+
+  private primaryKeyIndex(schema: string, table: string): IndexMeta | null {
+    const key = this.storage.getTableMeta(schema, table.toUpperCase())?.constraints.find((constraint) => constraint.type === 'PRIMARY_KEY');
+    if (key === undefined) return null;
+    const columns = key.columns.map((column) => column.toUpperCase()).join(',');
+    return this.storage.getIndexes(schema, table.toUpperCase()).find((index) => index.columns.map((column) => column.toUpperCase()).join(',') === columns) ?? null;
+  }
+
+  private planJoins(plan: PlanBuilder, above: PlanNode, sources: readonly TableReference[], where: readonly Expression[], defaultSchema: string, stopKey: Expression | null): void {
+    const access = (parent: PlanNode, source: TableReference): void => {
+      if (source.type === 'TableRef') {
+        this.planTableAccess(plan, parent, source, this.estimateRowsFor(source, defaultSchema), where, defaultSchema, 'JOIN');
+      } else if (source.type === 'SubqueryTableRef') {
+        const view = plan.add(parent, 'VIEW', '', null, { rows: this.estimateRowsFor(source, defaultSchema), cost: 1 });
+        this.planQuery(plan, view, source.query, defaultSchema, sources.length === 1 ? stopKey : null);
+      }
+    };
+    let leftRows = this.estimateRowsFor(sources[0], defaultSchema);
+    let parent = above;
+    if (sources.length === 1) access(parent, sources[0]);
+    for (let at = 1; at < sources.length; at++) {
+      const rightRows = this.estimateRowsFor(sources[at], defaultSchema);
       const useHash = leftRows >= NESTED_LOOP_THRESHOLD_ROWS;
-      const joinOp: PlanOperation = useHash ? 'HASH JOIN' : 'NESTED LOOPS';
-      const joinCost = leftRows + right.rows + (useHash ? COST_HASH_JOIN_OVERHEAD : COST_NESTED_LOOP_OVERHEAD);
-      const joinRows = Math.min(leftRows, right.rows);
-      const joinNode = add(joinParent, joinDepth, joinOp, '', null, null, null, joinRows, joinCost);
-      // Left child = previous driver / first table.
-      if (i === 1) {
-        this.planTableAccess(tables[0].tableRef, tables[0].rows, joinNode.id, joinDepth + 1, defaultSchema, s.where, tables.length === 1, add);
-      } else if (lastDriver) {
-        // The previous driver becomes the left child implicitly via the
-        // recorded parent_id; no extra row needed.
-      }
-      // Right child.
-      this.planTableAccess(right.tableRef, right.rows, joinNode.id, joinDepth + 1, defaultSchema, s.where, tables.length === 1, add);
-      lastDriver = joinNode;
-      leftRows = joinRows;
-      joinParent = joinNode.id;
-      joinDepth++;
+      const rows = Math.min(leftRows, rightRows);
+      const join = plan.add(parent, useHash ? 'HASH JOIN' : 'NESTED LOOPS', '', null,
+        { rows, cost: leftRows + rightRows + (useHash ? COST_HASH_JOIN_OVERHEAD : COST_NESTED_LOOP_OVERHEAD) });
+      if (at === 1) access(join, sources[0]);
+      access(join, sources[at]);
+      leftRows = rows;
+      parent = join;
     }
   }
 
-  private planTableAccess(
-    t: TableRef, rows: number, parentId: number, depth: number, defaultSchema: string,
-    where: SelectStatement['where'] | undefined, singleTable: boolean,
-    add: (parentId: number | null, depth: number, op: PlanOperation, options: string,
-          owner: string | null, name: string | null, type: string | null,
-          cardinality: number, cost: number, access?: string | null, filter?: string | null) => PlanNode,
-  ): PlanNode {
-    const schema = (t.schema ?? defaultSchema).toUpperCase();
-    const name = t.name.toUpperCase();
-    const indexUsed = where ? this.findIndexForPredicate(schema, name, where) : null;
-
-    if (indexUsed) {
-      const uniqueScan = indexUsed.unique && indexUsed.fullKeyEquality;
-      const scanRows = uniqueScan ? 1 : rows;
-      const idxCost = uniqueScan ? 1 : rows * COST_INDEX_RANGE_PER_ROW;
-      const accessCost = Math.max(1, Math.round(scanRows * BLOCKS_PER_ROW));
-      const split = singleTable ? this.splitConjuncts(where, indexUsed.columns) : { access: null, filter: null };
-      const access = add(parentId, depth, 'TABLE ACCESS', 'BY INDEX ROWID',
-        schema, name, 'TABLE', scanRows, uniqueScan ? idxCost : accessCost + idxCost, null, split.filter);
-      add(access.id, depth + 1, 'INDEX', uniqueScan ? 'UNIQUE SCAN' : 'RANGE SCAN',
-        indexUsed.owner, indexUsed.name, 'INDEX', scanRows, idxCost, split.access);
-      return access;
+  private planTableAccess(plan: PlanBuilder, parent: PlanNode, table: TableRef, rows: number, where: readonly Expression[], defaultSchema: string, use: 'QUERY' | 'JOIN' | 'CHANGE' | 'REMOVAL'): void {
+    const schema = (table.schema ?? defaultSchema).toUpperCase();
+    const name = table.name.toUpperCase();
+    const target: AccessedObject = { owner: schema, name, type: 'TABLE' };
+    const usable = where.map((part) => this.findIndexForPredicate(schema, name, part)).filter((index) => index !== null);
+    const found = usable.length === 0 ? null : this.findIndexForPredicate(schema, name, where.reduce((left, right): Expression => ({ type: 'BinaryExpr', operator: 'AND', left, right }) as Expression));
+    if (found === null) {
+      plan.add(parent, 'TABLE ACCESS', 'FULL', target,
+        { rows, cost: Math.max(2, Math.ceil(rows * BLOCKS_PER_ROW) * COST_FULL_SCAN_PER_BLOCK), ...(use === 'REMOVAL' && where.length === 0 ? { width: 0 } : {}) }, { filter: use === 'JOIN' ? null : predicateText(where) });
+      return;
     }
-    const blocks = Math.max(1, Math.ceil(rows * BLOCKS_PER_ROW));
-    return add(parentId, depth, 'TABLE ACCESS', 'FULL',
-      schema, name, 'TABLE', rows, Math.max(2, blocks * COST_FULL_SCAN_PER_BLOCK),
-      null, singleTable ? this.renderPredicate(where) : null);
+    const uniqueScan = found.unique && found.fullKeyEquality;
+    const scanRows = uniqueScan ? 1 : rows;
+    const indexCost = uniqueScan ? COST_INDEX_UNIQUE : rows * COST_INDEX_RANGE_PER_ROW;
+    const reachable = where.filter((part) => this.extractEqualityColumns(part).some((column) => found.columns.includes(column)));
+    const residual = where.filter((part) => !reachable.includes(part));
+    const estimate = { rows: scanRows, cost: uniqueScan ? indexCost : Math.max(1, Math.round(scanRows * BLOCKS_PER_ROW)) + indexCost };
+    const indexParent = (use === 'CHANGE' || use === 'REMOVAL') && residual.length === 0 ? parent
+      : plan.add(parent, 'TABLE ACCESS', uniqueScan || use !== 'QUERY' ? 'BY INDEX ROWID' : 'BY INDEX ROWID BATCHED', target, estimate, { filter: use === 'JOIN' ? null : predicateText(residual) });
+    plan.add(indexParent, 'INDEX', uniqueScan ? 'UNIQUE SCAN' : 'RANGE SCAN', { owner: found.owner, name: found.name, type: 'INDEX' },
+      { rows: scanRows, cost: indexCost }, { access: use === 'JOIN' ? null : predicateText(reachable) });
   }
 
-  private conjuncts(expr: unknown): unknown[] {
-    const e = expr as { type?: string; operator?: string; left?: unknown; right?: unknown; expr?: unknown } | null;
-    if (!e) return [];
-    if (e.type === 'ParenExpr') return this.conjuncts(e.expr);
-    if (e.type === 'BinaryExpr' && (e.operator ?? '').toUpperCase() === 'AND') return [...this.conjuncts(e.left), ...this.conjuncts(e.right)];
-    return [expr];
+  private planInsert(plan: PlanBuilder, insert: InsertStatement, defaultSchema: string): void {
+    const root = this.statement(plan, 'INSERT STATEMENT');
+    const load = plan.add(root, 'LOAD TABLE CONVENTIONAL', '',
+      { owner: (insert.table.schema ?? defaultSchema).toUpperCase(), name: insert.table.name.toUpperCase(), type: 'TABLE' }, { rows: 1, cost: 1 });
+    if (insert.query !== undefined) this.planQuery(plan, load, insert.query, defaultSchema);
   }
 
-  private splitConjuncts(where: unknown, indexColumns: string[]): { access: string | null; filter: string | null } {
-    const access: string[] = [];
-    const filter: string[] = [];
-    for (const part of this.conjuncts(where)) {
-      const p = part as { type?: string; operator?: string; left?: { type?: string; name?: string } };
-      const rendered = this.renderPredicate(part, true);
-      if (rendered === null) continue;
-      const onIndex = p.type === 'BinaryExpr' && p.operator === '=' && p.left?.type === 'Identifier'
-        && indexColumns.includes((p.left.name ?? '').toUpperCase());
-      (onIndex ? access : filter).push(rendered);
-    }
-    return { access: access.length ? access.join(' AND ') : null, filter: filter.length ? filter.join(' AND ') : null };
+  private planChange(plan: PlanBuilder, change: UpdateStatement | DeleteStatement, operation: 'UPDATE' | 'DELETE', defaultSchema: string): void {
+    const schema = (change.table.schema ?? defaultSchema).toUpperCase();
+    const rows = this.estimateRowsFor(change.table, defaultSchema);
+    const root = this.statement(plan, `${operation} STATEMENT`);
+    const target = plan.add(root, operation, '', { owner: schema, name: change.table.name.toUpperCase(), type: 'TABLE' }, { rows, cost: rows });
+    const key = operation === 'DELETE' && change.where === undefined ? this.primaryKeyIndex(schema, change.table.name) : null;
+    if (key !== null) plan.add(target, 'INDEX', 'FULL SCAN', { owner: indexOwnerOf(key, schema), name: key.name, type: 'INDEX' }, { rows, cost: 1 });
+    else this.planTableAccess(plan, target, change.table, rows, conjunctsOf(change.where), defaultSchema, operation === 'DELETE' ? 'REMOVAL' : 'CHANGE');
   }
 
-  private renderPredicate(expr: unknown, insideAnd = false): string | null {
-    if (!expr || typeof expr !== 'object') return null;
-    const e = expr as { type?: string; operator?: string; left?: unknown; right?: unknown; name?: string; value?: unknown; dataType?: string; expr?: unknown };
-    switch (e.type) {
-      case 'ParenExpr': return this.renderPredicate(e.expr, insideAnd);
-      case 'Identifier': return `"${(e.name ?? '').toUpperCase()}"`;
-      case 'Literal':
-        if (e.dataType === 'string') return `'${String(e.value).replace(/'/g, "''")}'`;
-        if (e.dataType === 'number') return String(e.value);
-        return null;
-      case 'BinaryExpr': {
-        const op = (e.operator ?? '').toUpperCase();
-        const left = this.renderPredicate(e.left, op === 'AND');
-        const right = this.renderPredicate(e.right, op === 'AND');
-        if (left === null || right === null) return null;
-        if (op === 'AND') return `${left} AND ${right}`;
-        if (op === 'OR') return insideAnd ? `(${left} OR ${right})` : `${left} OR ${right}`;
-        if (['=', '<', '>', '<=', '>=', '<>'].includes(op)) return `${left}${op}${right}`;
-        if (op === '!=' || op === '^=') return `${left}<>${right}`;
-        return null;
-      }
-      default: return null;
-    }
+  private planCreateTable(plan: PlanBuilder, create: CreateTableStatement, defaultSchema: string): void {
+    const root = this.statement(plan, 'CREATE TABLE STATEMENT');
+    if (create.asSelect === undefined) return;
+    const load = plan.add(root, 'LOAD AS SELECT', '', { owner: (create.schema ?? defaultSchema).toUpperCase(), name: create.name.toUpperCase(), type: 'TABLE' }, { rows: 1, cost: 1 });
+    const source = create.asSelect.from?.[0];
+    const rows = source === undefined ? 1 : this.estimateRowsFor(source, defaultSchema);
+    this.planQuery(plan, plan.add(load, 'OPTIMIZER STATISTICS GATHERING', '', null, { rows, cost: rows }), create.asSelect, defaultSchema);
   }
 
-  private planInsert(s: InsertStatement, defaultSchema: string,
-                     add: (parentId: number | null, depth: number, op: PlanOperation, options: string,
-                           owner: string | null, name: string | null, type: string | null,
-                           cardinality: number, cost: number, access?: string | null, filter?: string | null) => PlanNode): void {
-    const root = add(null, 0, 'INSERT STATEMENT', '', null, null, null, 1, 1);
-    const schema = (s.table.schema ?? defaultSchema).toUpperCase();
-    add(root.id, 1, 'LOAD TABLE CONVENTIONAL', '', schema, s.table.name.toUpperCase(), 'TABLE', 1, 1);
-  }
-
-  private planUpdate(s: UpdateStatement, defaultSchema: string,
-                     add: (parentId: number | null, depth: number, op: PlanOperation, options: string,
-                           owner: string | null, name: string | null, type: string | null,
-                           cardinality: number, cost: number, access?: string | null, filter?: string | null) => PlanNode): void {
-    const schema = (s.table.schema ?? defaultSchema).toUpperCase();
-    const name = s.table.name.toUpperCase();
-    const rows = this.estimateRowsFor(s.table, defaultSchema);
-    const root = add(null, 0, 'UPDATE STATEMENT', '', null, null, null, rows, rows);
-    const upd = add(root.id, 1, 'UPDATE', '', schema, name, 'TABLE', rows, rows);
-    add(upd.id, 2, 'TABLE ACCESS', 'FULL', schema, name, 'TABLE', rows, Math.max(1, Math.round(rows * BLOCKS_PER_ROW)));
-  }
-
-  private planDelete(s: DeleteStatement, defaultSchema: string,
-                     add: (parentId: number | null, depth: number, op: PlanOperation, options: string,
-                           owner: string | null, name: string | null, type: string | null,
-                           cardinality: number, cost: number, access?: string | null, filter?: string | null) => PlanNode): void {
-    const schema = (s.table.schema ?? defaultSchema).toUpperCase();
-    const name = s.table.name.toUpperCase();
-    const rows = this.estimateRowsFor(s.table, defaultSchema);
-    const root = add(null, 0, 'DELETE STATEMENT', '', null, null, null, rows, rows);
-    const del = add(root.id, 1, 'DELETE', '', schema, name, 'TABLE', rows, rows);
-    add(del.id, 2, 'TABLE ACCESS', 'FULL', schema, name, 'TABLE', rows, Math.max(1, Math.round(rows * BLOCKS_PER_ROW)));
+  private planCreateIndex(plan: PlanBuilder, create: CreateIndexStatement, defaultSchema: string): void {
+    const tableSchema = (create.tableSchema ?? defaultSchema).toUpperCase();
+    const table: TableRef = { type: 'TableRef', position: create.position, schema: tableSchema, name: create.table };
+    const rows = this.estimateRowsFor(table, defaultSchema);
+    const build = plan.add(this.statement(plan, 'CREATE INDEX STATEMENT'), 'INDEX', create.unique ? 'BUILD UNIQUE' : 'BUILD NON UNIQUE',
+      { owner: (create.schema ?? defaultSchema).toUpperCase(), name: create.name.toUpperCase(), type: 'INDEX' }, { rows, cost: rows });
+    this.planTableAccess(plan, plan.add(build, 'SORT CREATE INDEX', '', null, { rows, cost: rows }), table, rows, [], defaultSchema, 'QUERY');
   }
 
   // ── Estimation helpers ───────────────────────────────────────────
@@ -310,8 +352,7 @@ export class PlanGenerator {
     if (!expr || typeof expr !== 'object') return [];
     const e = expr as { type?: string; operator?: string; left?: unknown; right?: unknown; name?: string };
     const out: string[] = [];
-    // Recurse into AND / OR.
-    if (e.operator === 'AND' || e.operator === 'OR') {
+    if (e.operator === 'AND') {
       out.push(...this.extractEqualityColumns(e.left));
       out.push(...this.extractEqualityColumns(e.right));
       return out;

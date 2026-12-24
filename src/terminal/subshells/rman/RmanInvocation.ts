@@ -1,3 +1,4 @@
+import { unquoted } from './core/pureUtils';
 export interface RmanInvocation {
   readonly commandFile: string | null;
   readonly catalogScript?: string;
@@ -15,12 +16,12 @@ export function parseRmanInvocation(args: readonly string[]): RmanInvocation {
   for (const [index, arg] of args.entries()) {
     const option = OPTION.exec(arg);
     if (option !== null) {
-      const value = option[2].replace(/^(['"])(.*)\1$/, '$2');
+      const value = unquoted(option[2]);
       if (option[1].toLowerCase() === 'cmdfile') commandFile = value;
       else if (option[1].toLowerCase() === 'script') catalogScript = value;
       else logFile = value;
     } else if (arg.toLowerCase() === 'script' && index + 1 < args.length) {
-      catalogScript = args[index + 1].replace(/^(['"])(.*)\1$/, '$2');
+      catalogScript = unquoted(args[index + 1]);
     } else if (arg.startsWith('@') && arg.length > 1) {
       commandFile = arg.slice(1);
     } else if (arg.toLowerCase() === 'append') {

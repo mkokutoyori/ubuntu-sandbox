@@ -24,7 +24,7 @@ import { appendComputerName, remotingView, showsComputerName } from './RemotingV
 import { processView } from './ProcessView';
 import { isHashtable } from '@/powershell/runtime/PSHashtable';
 import { JOB_TYPE } from '@/powershell/providers/JobTable';
-import { cultureText, psValueToString, registeredDisplay } from '@/powershell/runtime/PSExpansion';
+import { psValueToString, registeredDisplay, toCultureString } from '@/powershell/runtime/PSExpansion';
 import { eventDefaultView } from './eventlog/EventViews';
 import { formatDouble } from '@/powershell/runtime/dotnetNumber';
 import { PSNumber } from '@/powershell/runtime/semantics/PSNumber';
@@ -774,7 +774,7 @@ function genericView(objects: PSObject[]): string {
 
 const DICTIONARY_COLUMNS: ReadonlyArray<TableColumn<readonly [string, unknown]>> = [
   { header: 'Name', width: 30, value: ([name]) => name },
-  { header: 'Value', value: ([, value]) => cultureText(value as never) },
+  { header: 'Value', value: ([, value]) => toCultureString(value as PSValue) },
 ];
 
 function dictionaryView(objects: PSObject[]): string | null {

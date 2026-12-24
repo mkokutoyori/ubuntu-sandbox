@@ -3,6 +3,8 @@ export const directoryNotFoundMessage = (path: string): string => `Could not fin
 
 export const fileNotFoundMessage = (path: string): string => `Could not find file '${path}'.`;
 
+export const sharingViolationMessage = (path: string): string => `The process cannot access the file '${path}' because it is being used by another process.`;
+
 export const unauthorizedAccessMessage = (path: string): string => `Access to the path '${path}' is denied.`;
 
 export class UnauthorizedAccessError extends Error {

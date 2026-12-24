@@ -4,6 +4,7 @@
  * depends on this exclusion).
  */
 
+import { autoextendIncrementBytes } from '../OracleStorage';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
@@ -35,7 +36,7 @@ registerView({
         df.autoextend ? 'YES' : 'NO',
         maxBytes,
         maxBlocks,
-        df.autoextend ? bytesToBlocks(df.nextSize ? parseSize(df.nextSize) : 8 * 1024 * 1024, ts.blockSize || DEFAULT_BLOCK_SIZE) : 0,
+        df.autoextend ? bytesToBlocks(autoextendIncrementBytes(df), ts.blockSize || DEFAULT_BLOCK_SIZE) : 0,
         userBytes,
         userBlocks,
         datafileStatus(ts, df),

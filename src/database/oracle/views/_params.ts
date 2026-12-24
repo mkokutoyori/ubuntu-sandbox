@@ -56,6 +56,8 @@ export const PARAMETER_DESCRIPTIONS: Record<string, string> = {
 };
 
 export const BOOLEAN_PARAMETER = 1;
+export const INTEGER_PARAMETER = 3;
+export const LARGEST_INTEGER = 2147483647;
 export const BIG_INTEGER_PARAMETER = 6;
 export const PARAMETER_TYPE_NAMES: Readonly<Record<number, string>> = { 1: 'boolean', 2: 'string', 3: 'integer', 4: 'file', 6: 'big integer' };
 export const PARAMETER_TYPE_NAME_LENGTH = Math.max(...Object.values(PARAMETER_TYPE_NAMES).map(typeName => typeName.length));
@@ -128,7 +130,7 @@ export function buildVParameter(instance: OracleInstance, sessionValues: Readonl
       return [
         definition.num, name, definition.type, reported,
         overridden || reported !== definition.value ? (reported === null ? null : parameterDisplay(name, reported)) : definition.displayValue, definition.defaultValue,
-        flag(!instance.wasSpecifiedAtStartup(name) && !changed), flag(definition.sessionModifiable), definition.systemModifiable,
+        flag(!instance.wasSpecifiedAtStartup(name)), flag(definition.sessionModifiable), definition.systemModifiable,
         flag(definition.pdbModifiable), flag(definition.instanceModifiable), isModified, 'FALSE',
         flag(definition.deprecated), flag(definition.basic), definition.description, instance.parameterUpdateComment(name), definition.hash, 0,
       ];

@@ -653,7 +653,7 @@ export function buildCryptoMapEntryCommands(trie: CommandTrie, ctx: CiscoShellCo
     return '';
   });
 
-  const selectedEntry = (): { transformSets: string[]; aclName?: string; pfsGroup?: string; peers: string[]; peerHostname?: string } | null => {
+  const selectedEntry = (): { transformSets: string[]; aclName?: string; pfsGroup?: string; saLifetimeSeconds?: number; peers: string[]; peerHostname?: string } | null => {
     const mapName = ctx.getSelectedCryptoMap();
     const seq     = ctx.getSelectedCryptoMapSeq();
     if (!mapName || seq === null) return null;
@@ -671,6 +671,12 @@ export function buildCryptoMapEntryCommands(trie: CommandTrie, ctx: CiscoShellCo
   trie.registerGreedy('no match address', 'Remove the crypto ACL', () => {
     const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
     entry.aclName = '';
+    return '';
+  });
+
+  trie.registerGreedy('no set security-association lifetime seconds', 'Restore the default SA lifetime', () => {
+    const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
+    entry.saLifetimeSeconds = undefined;
     return '';
   });
 

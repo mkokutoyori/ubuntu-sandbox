@@ -1,0 +1,20 @@
+{
+  "title": "IPsec, de zéro à héros",
+  "subtitle": "Relier des sites et des nomades par des tunnels chiffrés, pas à pas, avec les Moulins de Tréval",
+  "byline": "Un tutoriel Ubuntu Sandbox",
+  "footer": "IPsec, de zéro à héros",
+  "coverNote": "Tous les exercices se font dans le simulateur, à partir des labs du dossier labs/",
+  "emblem": "emblem.svg",
+  "output": "ipsec-de-zero-a-heros.pdf",
+  "chapters": [
+    "rendu/00-avant-propos.md",
+    "rendu/01-pourquoi-chiffrer.md",
+    "rendu/02-le-laboratoire.md",
+    "rendu/03-la-boite-a-outils-du-cryptographe.md",
+    "rendu/04-se-mettre-d-accord-en-public.md",
+    "rendu/05-sous-le-capot-d-ipsec.md",
+    "rendu/06-notre-premier-tunnel.md",
+    "rendu/07-lire-une-negociation.md",
+    "rendu/08-ikev2.md"
+  ]
+}

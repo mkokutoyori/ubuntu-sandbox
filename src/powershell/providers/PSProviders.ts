@@ -75,6 +75,8 @@ export interface ServiceInfo {
   /** Services that depend on this one (DependentServices) — reverse lookup. */
   dependents: string[];
   canPauseAndContinue: boolean;
+  canShutdown: boolean;
+  canStop: boolean;
   /** PID of the hosting process, or 0 when not running. */
   processId: number;
 }
@@ -95,6 +97,7 @@ export interface ProcessInfo {
   status: string;
   sessionId: number;
   critical: boolean;
+  path?: string;
 }
 
 export interface UserInfo {

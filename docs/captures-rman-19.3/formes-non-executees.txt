@@ -1,0 +1,692 @@
+{"validate":[104,92],"crosscheck":[77,54],"delete":[101,76],"change":[24,14],"list":[155,102],"report":[46,15],"catalog":[17,6],"backup":[101,35],"restore":[179,77],"recover":[163,107],"switch":[3,2],"convert":[13,12],"configure":[10,0],"show":[15,4],"set":[28,18],"repair":[38,35],"advise":[13,0],"flashback":[10,8],"reset":[2,0],"resync":[3,2],"unregister":[10,6],"register":[1,0],"import":[8,8],"upgrade":[4,3],"duplicate":[18,14]}
+validate database root
+validate database 'users'
+validate datafile 'users'
+validate database root skip readonly
+validate skip readonly database
+validate skip readonly database root
+validate corruption list
+validate database 'users' skip readonly
+validate archivelog like 'users'
+validate archivelog sequence 1
+validate pluggable database 'users'
+validate skip readonly database 'users'
+validate skip readonly tablespace 'users'
+validate skip readonly archivelog all
+validate skip readonly datafile 'users'
+validate skip readonly skip readonly database
+validate skip readonly backupset 1
+validate skip readonly datafilecopy 'users'
+validate skip readonly datafilecopy all
+validate skip readonly current controlfile
+validate skip readonly corruption list
+validate datafilecopy like 'users'
+validate device type 'users' database
+validate device type 'users' database root
+validate database 'users', 'users'
+validate database 'users' skip readonly skip readonly
+validate database device type 'users'
+validate database section size 1
+validate database include current controlfile
+validate tablespace 'users' : 'users'
+validate tablespace 'users' dba 1
+validate archivelog from sequence 1
+validate archivelog from time 'users'
+validate archivelog from scn 1
+validate archivelog until sequence 1
+validate archivelog until time 'users'
+validate archivelog sequence 1 all
+validate datafile 'users', 'users'
+validate datafile 'users' block 1
+validate application root database 'users'
+validate skip readonly database plus archivelog
+validate skip readonly archivelog sequence 1
+validate skip readonly pluggable database 'users'
+validate skip readonly skip readonly tablespace 'users'
+validate skip readonly skip readonly datafile 'users'
+validate skip readonly skip readonly backupset 1
+validate skip readonly skip readonly datafilecopy 'users'
+validate skip readonly skip readonly datafilecopy all
+validate skip readonly skip readonly current controlfile
+validate skip readonly skip readonly corruption list
+validate backupset 1, 1
+validate datafilecopy 'users', 'users'
+validate datafilecopy from tag 'users'
+validate corruption list corruption list
+validate device type 'users' database 'users'
+validate device type 'users' tablespace 'users'
+validate device type 'users' archivelog all
+validate device type 'users' datafile 'users'
+validate device type 'users' skip readonly database
+validate device type 'users' backupset 1
+validate device type 'users' datafilecopy 'users'
+validate device type 'users' datafilecopy all
+validate device type 'users' current controlfile
+validate device type 'users' corruption list
+validate database 'users' device type 'users'
+validate database 'users', 'users' skip readonly
+validate database 'users' section size 1
+validate database 'users' include current controlfile
+validate archivelog from sequence 1 all
+validate archivelog from sequence = 1
+validate archivelog from time = 'users'
+validate archivelog from scn = 1
+validate archivelog until sequence = 1
+validate archivelog until time = 'users'
+validate archivelog sequence 1 like 'users'
+validate archivelog sequence 1 incarnation 1
+validate pluggable database 'users', 'users'
+validate skip readonly database 'users' plus archivelog
+validate skip readonly database include current controlfile
+validate skip readonly tablespace 'users', 'users'
+validate skip readonly tablespace 'users' : 'users'
+validate skip readonly tablespace 'users' dba 1
+validate skip readonly archivelog from sequence 1
+validate skip readonly archivelog from time 'users'
+validate skip readonly archivelog from scn 1
+validate skip readonly archivelog until sequence 1
+validate skip readonly archivelog until time 'users'
+validate skip readonly datafile 'users', 'users'
+validate skip readonly datafile 'users' block 1
+validate skip readonly application root database 'users'
+validate skip readonly datafilecopy from tag 'users'
+validate datafilecopy from tag = 'users'
+crosscheck archivelog 'users'
+crosscheck archivelog 1
+crosscheck preplugin backupset
+crosscheck preplugin backup
+crosscheck preplugin copy
+crosscheck foreign archivelog all
+crosscheck backupset of database root
+crosscheck backup controlfile 'users'
+crosscheck backup controlfile 1
+crosscheck datafilecopy all noduplicates
+crosscheck archivelog 'users', 'users'
+crosscheck archivelog 1, 1
+crosscheck archivelog all tag 'users'
+crosscheck foreign archivelog like 'users'
+crosscheck foreign archivelog sequence 1
+crosscheck backupset device type 'users'
+crosscheck backupset of database 'users'
+crosscheck backupset of database database
+crosscheck backupset of database database root
+crosscheck backupset of database spfile
+crosscheck backupset of tablespace 'users'
+crosscheck backupset of datafile 'users'
+crosscheck backup controlfile tag 'users'
+crosscheck datafilecopy tag 'users' noduplicates
+crosscheck preplugin datafilecopy like 'users'
+crosscheck archivelog 'users' device type 'users'
+crosscheck archivelog from sequence 1 all
+crosscheck archivelog from sequence = 1
+crosscheck archivelog from time = 'users'
+crosscheck archivelog from scn = 1
+crosscheck archivelog all device type 'users'
+crosscheck archivelog until sequence = 1
+crosscheck archivelog until time = 'users'
+crosscheck archivelog sequence 1 like 'users'
+crosscheck archivelog sequence 1 incarnation 1
+crosscheck foreign archivelog from sequence 1
+crosscheck foreign archivelog from time 'users'
+crosscheck foreign archivelog from scn 1
+crosscheck foreign archivelog all dbid 1
+crosscheck foreign archivelog until sequence 1
+crosscheck foreign archivelog until time 'users'
+crosscheck foreign archivelog sequence 1 all
+crosscheck backupset of database 'users' database
+crosscheck backupset of database 'users' database root
+crosscheck backupset of database 'users' spfile
+crosscheck backupset of database database 'users'
+crosscheck backupset of database tablespace 'users'
+crosscheck backupset of database datafile 'users'
+crosscheck backupset of archivelog sequence 1
+crosscheck backupset of foreign archivelog all
+crosscheck backup controlfile 'users', 'users'
+crosscheck backup controlfile 1, 1
+crosscheck backup controlfile tag 'users' noduplicates
+crosscheck backup controlfile tag = 'users'
+delete archivelog 'users'
+delete archivelog 1
+delete force backupset
+delete force backup
+delete force copy
+delete force obsolete
+delete archivelog like 'users'
+delete foreign archivelog all
+delete force archivelog 'users'
+delete force archivelog 1
+delete force force backupset
+delete force force backup
+delete force force copy
+delete force force obsolete
+delete force datafilecopy all
+delete backupset of database root
+delete datafilecopy all noduplicates
+delete archivelog 'users', 'users'
+delete archivelog 1, 1
+delete archivelog from time 'users'
+delete archivelog all tag 'users'
+delete archivelog until time 'users'
+delete foreign archivelog like 'users'
+delete foreign archivelog sequence 1
+delete force force force backupset
+delete force force force backup
+delete force force force copy
+delete force force force obsolete
+delete force force datafilecopy all
+delete force backupset of database
+delete force backupset of database root
+delete force backupset of spfile
+delete force datafilecopy tag 'users'
+delete force datafilecopy all noduplicates
+delete backupset device type 'users'
+delete backupset for db_unique_name 'users'
+delete backupset of database 'users'
+delete backupset of tablespace 'users'
+delete backupset of datafile 'users'
+delete archivelog 'users' device type 'users'
+delete archivelog 'users' for db_unique_name 'users'
+delete archivelog from sequence 1 all
+delete archivelog from sequence = 1
+delete archivelog from time = 'users'
+delete archivelog from scn = 1
+delete archivelog all device type 'users'
+delete archivelog until sequence = 1
+delete archivelog until time = 'users'
+delete archivelog sequence 1 like 'users'
+delete archivelog sequence 1 incarnation 1
+delete foreign archivelog from sequence 1
+delete foreign archivelog from time 'users'
+delete foreign archivelog from scn 1
+delete foreign archivelog all dbid 1
+delete foreign archivelog until sequence 1
+delete foreign archivelog until time 'users'
+delete foreign archivelog sequence 1 all
+delete force archivelog 'users', 'users'
+delete force archivelog 1, 1
+delete force force force force backupset
+delete force force force force backup
+delete force force force force copy
+delete force force force force obsolete
+delete force force force datafilecopy all
+delete force force backupset of database
+delete force force backupset of database root
+delete force force backupset of spfile
+delete force force datafilecopy tag 'users'
+delete force force datafilecopy all noduplicates
+delete force backupset of database 'users'
+delete force backupset of tablespace 'users'
+delete force backupset of datafile 'users'
+delete force obsolete device type 'users'
+delete force obsolete until sequence 1
+delete backupset of archivelog sequence 1
+delete backupset of foreign archivelog all
+change archivelog 'users' delete
+change backupset reset db_unique_name
+change archivelog 'users' keep forever
+change archivelog 'users' reset db_unique_name
+change archivelog 'users' uncatalog noprompt
+change archivelog like 'users' uncatalog
+change failure 1 1 closed
+change archivelog 'users', 'users' delete
+change archivelog 'users', 'users' uncatalog
+change archivelog like 'users' keep forever
+change archivelog like 'users' reset db_unique_name
+change backupset delete device type 'users'
+change db_unique_name from 'users' to 'users'
+change failure 1 1 1 closed
+list archivelog 'users'
+list archivelog 1
+list backupset recoverable
+list backup recoverable
+list recoverable backupset
+list preplugin backupset
+list preplugin backup
+list preplugin copy
+list archivelog all recoverable
+list tag 'users' backupset
+list backupset by backup
+list backupset of database root
+list backup controlfile 'users'
+list backup controlfile 1
+list copy of database root
+list preplugin preplugin backupset
+list preplugin preplugin backup
+list preplugin preplugin copy
+list device type 'users' backupset
+list archivelog 'users', 'users'
+list archivelog 1, 1
+list archivelog like 'users' recoverable
+list tag 'users' archivelog all
+list foreign archivelog like 'users'
+list foreign archivelog sequence 1
+list backupset device type 'users'
+list backupset of database 'users'
+list backupset of database database
+list backupset of database database root
+list backupset of database spfile
+list backupset of tablespace 'users'
+list backupset of datafile 'users'
+list backup controlfile tag 'users'
+list copy of database 'users'
+list copy of database database
+list copy of database database root
+list copy of database spfile
+list copy of datafile 'users'
+list recoverable archivelog sequence 1
+list recoverable foreign archivelog all
+list recoverable backupset of database
+list recoverable backupset of database root
+list recoverable backupset of spfile
+list preplugin backupset by backup
+list preplugin datafilecopy like 'users'
+list preplugin preplugin preplugin backupset
+list preplugin preplugin preplugin backup
+list preplugin preplugin preplugin copy
+list device type 'users' archivelog all
+list device type 'users' recoverable backupset
+list archivelog from sequence 1 all
+list archivelog from sequence 1 recoverable
+list archivelog from sequence = 1
+list archivelog from time = 'users'
+list archivelog from scn = 1
+list archivelog all device type 'users'
+list archivelog until sequence = 1
+list archivelog until time = 'users'
+list archivelog sequence 1 incarnation 1
+list tag 'users' archivelog sequence 1
+list tag 'users' foreign archivelog all
+list tag 'users' backupset of database
+list tag 'users' backupset of database root
+list tag 'users' backupset of spfile
+list foreign archivelog from sequence 1
+list foreign archivelog from time 'users'
+list foreign archivelog from scn 1
+list foreign archivelog all dbid 1
+list foreign archivelog until sequence 1
+list foreign archivelog until time 'users'
+list foreign archivelog sequence 1 all
+list backupset of database 'users' database
+list backupset of database 'users' database root
+list backupset of database 'users' spfile
+list backupset of database database 'users'
+list backupset of database tablespace 'users'
+list backupset of database datafile 'users'
+list backupset of database by backup
+list backupset of foreign archivelog all
+list backup controlfile 'users', 'users'
+list backup controlfile 1, 1
+list backup controlfile tag 'users' noduplicates
+list backup controlfile tag = 'users'
+list copy of database 'users' database
+list copy of database 'users' database root
+list copy of database 'users' spfile
+list copy of database database 'users'
+list copy of database tablespace 'users'
+list copy of database datafile 'users'
+list copy of foreign archivelog all
+list recoverable archivelog from sequence 1
+list recoverable archivelog from time 'users'
+list recoverable archivelog from scn 1
+list recoverable archivelog until time 'users'
+list recoverable foreign archivelog sequence 1
+list recoverable backupset of database 'users'
+list recoverable backupset of tablespace 'users'
+list recoverable backupset of datafile 'users'
+list preplugin preplugin datafilecopy like 'users'
+list preplugin preplugin preplugin preplugin backupset
+list preplugin preplugin preplugin preplugin backup
+list preplugin preplugin preplugin preplugin copy
+report unrecoverable database root
+report unrecoverable database 'users'
+report device type 'users' obsolete
+report device type 'users' schema
+report device type 'users' unrecoverable
+report schema for db_unique_name 'users'
+report device type 'users' obsolete orphan
+report device type 'users' need backup
+report device type 'users' unrecoverable database
+report device type 'users' unrecoverable database root
+report device type = 'users' schema
+report device type = 'users' unrecoverable
+report schema for db_unique_name = 'users'
+report unrecoverable database skip tablespace 'users'
+report unrecoverable application root database 'users'
+catalog clone db_recovery_file_dest
+catalog backup controlfile 'users'
+catalog clone datafilecopy 'users'
+catalog clone start with 'users'
+catalog device type 'users' backuppiece 'users'
+catalog clone datafilecopy 'users', 'users'
+?? uncatalog
+backup datapump
+backup tablespace 'users'
+backup datafile 'users'
+backup skip readonly database
+backup skip readonly database root
+backup skip readonly datapump
+backup validate database root
+backup validate datapump
+backup datapump database
+backup datapump database root
+backup datapump datapump
+backup controlfilecopy 'users'
+backup backuppiece 'users'
+backup proxy database
+backup proxy database root
+backup proxy datapump
+backup ( database )
+backup device type 'users' database
+backup device type 'users' database root
+backup device type 'users' datapump
+backup tablespace 'users' : 'users'
+backup archivelog from time 'users'
+backup archivelog until time 'users'
+backup application root database 'users'
+backup datafilecopy from tag 'users'
+backup device type 'users' database 'users'
+backup device type 'users' database database
+backup device type 'users' database database root
+backup device type 'users' database datapump
+backup device type 'users' tablespace 'users'
+backup device type 'users' datafile 'users'
+backup device type 'users' backupset 1
+backup device type 'users' datafilecopy 'users'
+backup device type 'users' datafilecopy all
+backup device type 'users' current controlfile
+restore datafile 'users'
+restore spfile database
+restore spfile database root
+restore spfile spfile
+restore spfile controlfile
+restore spfile skip readonly
+restore controlfile database
+restore controlfile database root
+restore controlfile spfile
+restore controlfile controlfile
+restore controlfile skip readonly
+restore skip readonly database
+restore skip readonly database root
+restore skip readonly spfile
+restore skip readonly controlfile
+restore validate database
+restore validate database root
+restore validate spfile
+restore validate controlfile
+restore backupset 'users'
+restore preview database
+restore preview database root
+restore preview spfile
+restore preview controlfile
+restore standby controlfile
+restore from backupset database
+restore from backupset database root
+restore from backupset spfile
+restore from backupset controlfile
+restore skip readonly database 'users'
+restore skip readonly tablespace 'users'
+restore skip readonly archivelog all
+restore skip readonly datafile 'users'
+restore skip readonly backupset 'users'
+restore foreign datafile 1
+restore device type 'users' database
+restore device type 'users' database root
+restore device type 'users' spfile
+restore device type 'users' controlfile
+restore archivelog sequence 1 all
+restore from backupset database 'users'
+restore from backupset tablespace 'users'
+restore from backupset archivelog all
+restore from backupset datafile 'users'
+restore from backupset backupset 'users'
+restore application root database 'users'
+restore skip readonly database from 'users'
+restore skip readonly database from autobackup
+restore skip readonly archivelog sequence 1
+restore skip readonly spfile to 'users'
+restore skip readonly foreign datafile 1
+restore skip readonly ( database )
+restore device type 'users' database 'users'
+restore device type 'users' database database
+restore device type 'users' database database root
+restore device type 'users' database spfile
+restore device type 'users' database controlfile
+restore device type 'users' tablespace 'users'
+restore device type 'users' archivelog all
+restore device type 'users' datafile 'users'
+restore device type 'users' backupset 'users'
+restore archivelog sequence 1 like 'users'
+restore archivelog sequence 1 incarnation 1
+restore from backupset database from 'users'
+restore from backupset database from autobackup
+restore from backupset archivelog sequence 1
+restore from backupset spfile to 'users'
+restore from backupset foreign datafile 1
+restore from backupset ( database )
+restore skip readonly tablespace 'users' : 'users'
+restore skip readonly archivelog from sequence 1
+restore skip readonly archivelog from time 'users'
+restore skip readonly archivelog from scn 1
+restore skip readonly archivelog until time 'users'
+restore skip readonly archivelog sequence 1 all
+restore skip readonly application root database 'users'
+restore foreign datafile 1 to new
+recover standby database
+recover datafile 'users'
+recover skip readonly database
+recover skip readonly database root
+recover skip readonly standby database
+recover preview database
+recover preview database root
+recover preview standby database
+recover clear database
+recover clear database root
+recover clear standby database
+recover datafilecopy 'users'
+recover clone database
+recover clone database root
+recover clone standby database
+recover standby database skip readonly
+recover standby database preview
+recover standby database clear
+recover pluggable database 'users'
+recover from backupset database
+recover from backupset database root
+recover from backupset standby database
+recover skip readonly database 'users'
+recover skip readonly database database
+recover skip readonly tablespace 'users'
+recover skip readonly datafile 'users'
+recover skip readonly datafilecopy 'users'
+recover skip readonly corruption list
+recover copy of database root
+recover clone tablespace 'users'
+recover clone datafile 'users'
+recover clone datafilecopy 'users'
+recover clone corruption list
+recover device type 'users' database
+recover device type 'users' database root
+recover device type 'users' standby database
+recover archivelog tag 'users' database
+recover archivelog tag 'users' database root
+recover archivelog tag 'users' standby database
+recover from backupset database 'users'
+recover from backupset database database
+recover from backupset tablespace 'users'
+recover from backupset datafile 'users'
+recover from backupset datafilecopy 'users'
+recover from backupset corruption list
+recover datafile 'users', 'users'
+recover datafile 'users' block 1
+recover application root database 'users'
+recover skip readonly database database 'users'
+recover skip readonly database tablespace 'users'
+recover skip readonly copy of database
+recover skip readonly copy of database root
+recover copy of database 'users'
+recover copy of tablespace 'users'
+recover copy of datafile 'users'
+recover datafilecopy 'users', 'users'
+recover corruption list corruption list
+recover clone copy of database
+recover clone copy of database root
+recover table 'users' . 'users'
+recover device type 'users' database 'users'
+recover device type 'users' database database
+recover device type 'users' database database root
+recover device type 'users' database skip readonly
+recover device type 'users' database preview
+recover device type 'users' database clear
+recover device type 'users' tablespace 'users'
+recover device type 'users' datafile 'users'
+recover device type 'users' skip readonly database
+recover device type 'users' skip readonly database root
+recover device type 'users' skip readonly standby database
+recover device type 'users' datafilecopy 'users'
+recover device type 'users' corruption list
+recover device type = 'users' database
+recover device type = 'users' database root
+recover archivelog tag 'users' database 'users'
+recover archivelog tag 'users' database database
+recover archivelog tag 'users' tablespace 'users'
+recover archivelog tag 'users' datafile 'users'
+recover archivelog tag 'users' datafilecopy 'users'
+recover archivelog tag 'users' corruption list
+recover from backupset database database 'users'
+recover from backupset database tablespace 'users'
+recover from backupset copy of database
+recover from backupset copy of database root
+recover skip readonly database until sequence 1
+recover skip readonly database skip tablespace 'users'
+recover skip readonly tablespace 'users', 'users'
+recover skip readonly tablespace 'users' : 'users'
+recover skip readonly tablespace 'users' dba 1
+recover skip readonly datafile 'users', 'users'
+recover skip readonly datafile 'users' block 1
+recover skip readonly application root database 'users'
+recover skip readonly copy of database 'users'
+recover skip readonly copy of tablespace 'users'
+recover skip readonly copy of datafile 'users'
+recover skip readonly table 'users' . 'users'
+recover copy of database tablespace 'users'
+recover copy of pluggable database 'users'
+recover clone tablespace 'users', 'users'
+recover clone tablespace 'users' : 'users'
+recover clone tablespace 'users' dba 1
+recover clone datafile 'users' block 1
+recover clone application root database 'users'
+recover clone copy of tablespace 'users'
+recover clone copy of datafile 'users'
+recover clone table 'users' . 'users'
+switch database 'users' to copy
+switch pluggable database 'users' to copy
+convert database force
+convert database root force
+convert database 'users' force
+convert database db_file_name_convert 'users'
+convert datafile 'users' force
+convert database 'users' skip readonly force
+convert database 'users' db_file_name_convert 'users'
+convert datafile 'users' delete input
+convert datafile 'users' db_file_name_convert 'users'
+convert database 'users' from platform 'users'
+convert database 'users' skip readonly db_file_name_convert 'users'
+convert datafile 'users' force db_file_name_convert 'users'
+show all for db_unique_name 'users'
+show channel for device type 'users'
+show device type for db_unique_name 'users'
+show channel for device type = 'users'
+set database 'users'
+set incarnation 1
+set to restore point 'users'
+set long 1
+set passphrase off
+set duplex 1
+set database = 'users'
+set compression using 'users'
+set encryption using 'users'
+set encryption on on
+set encryption using 'users' on
+set encryption on using 'users'
+set rman output to clear
+set encryption using 'users' using 'users'
+set encryption using 'users' on on
+set event for 'users' to 1
+set limit channel 'users' maxopenfiles 1
+set limit channel 'users' maxpiecesize 1
+repair database
+repair database root
+repair database 'users'
+repair database database
+repair database database root
+repair tablespace 'users'
+repair datafile 'users'
+repair database root database
+repair database root database root
+repair database 'users' database
+repair database 'users' database root
+repair database database 'users'
+repair database tablespace 'users'
+repair database datafile 'users'
+repair database to restore point 'users'
+repair failure preview preview
+repair database 'users' database 'users'
+repair database 'users' database database
+repair database 'users' database database root
+repair database 'users' tablespace 'users'
+repair database 'users' datafile 'users'
+repair database 'users' to restore point 'users'
+repair database until sequence 1
+repair tablespace 'users' : 'users'
+repair application root database 'users'
+repair failure using repairid 1
+repair database 'users' database 'users' database
+repair database 'users' database 'users' database root
+repair database 'users' database database 'users'
+repair database 'users' database tablespace 'users'
+repair database 'users' database datafile 'users'
+repair database 'users' database to restore point 'users'
+repair database 'users' until sequence 1
+repair database tablespace 'users' : 'users'
+repair database application root database 'users'
+flashback database 'users' to restore point 'users'
+flashback database until sequence 1
+flashback preview database to restore point 'users'
+flashback database 'users' until sequence 1
+flashback database 'users' until time 'users'
+flashback database 'users' to restore point 'users' preview
+flashback validate header database to restore point 'users'
+flashback preview database until sequence 1
+resync catalog from controlfilecopy 'users'
+resync catalog from backup controlfile 'users'
+unregister db_unique_name 'users'
+unregister db_unique_name = 'users'
+unregister db_unique_name 'users' including backups
+unregister db_unique_name = 'users' noprompt
+unregister db_unique_name 'users' including backups noprompt
+unregister db_unique_name = 'users' including backups
+import catalog 'users'
+import catalog = 'users'
+import catalog 'users' dbid 1
+import catalog 'users' db_name 'users'
+import catalog 'users' no unregister
+import catalog 'users' dbid = 1
+import catalog 'users' db_name = 'users'
+import catalog = 'users' no unregister
+upgrade catalog noprompt
+upgrade catalog tablespace 'users'
+upgrade catalog tablespace 'users' noprompt
+duplicate for standby
+duplicate to 'users'
+duplicate for standby spfile
+duplicate database 'users' for standby
+duplicate for standby tablespace 'users'
+duplicate for standby db_file_name_convert 'users'
+duplicate database 'users' for standby spfile
+duplicate database 'users' for standby skip readonly
+duplicate for standby device type 'users'
+duplicate for standby pluggable database 'users'
+duplicate for standby spfile reset 'users'
+duplicate for standby spfile parameter_value_convert 'users'
+duplicate for standby until sequence 1
+duplicate for standby section size 1

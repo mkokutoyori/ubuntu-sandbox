@@ -14,6 +14,8 @@
  * session level, not at the device level. This device only handles cmd.exe.
  */
 
+import { ikePayloadLength } from '../ipsec/exchange/IkeWire';
+import { launchedImage } from './windows/serviceImage';
 import type { NetUtilityRun } from '@/terminal/commands/ListenerControlUtility';
 import { DEFENDER_SERVICE, DefenderEngine } from './windows/defender/DefenderEngine';
 import { DEFENDER_LOG, DEFENDER_SOURCE } from './windows/defender/DefenderEvents';
@@ -777,6 +779,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.fs.attachProcesses({
       driveDirectory: letter => this.driveDirectory(letter),
       directoriesInUse: () => this.directoriesInUse(),
+      imagesInUse: () => this.procMgr?.runningImages() ?? [],
     });
     this.fs.attachRemoteVolumes({
       volumeAt: letter => this.networkDriveAt(letter),
@@ -809,6 +812,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     // under `HKLM:\SYSTEM\CurrentControlSet\Services`, so `sc qc` and
     // `reg query` cannot end up describing the same service differently.
     this.svcMgr.attachRegistrySink(this.registry);
+    this.svcMgr.attachImageLocator({ locate: (commandLine) => launchedImage(commandLine, (path) => this.fs.isFile(path)) });
     this.procMgr = new WindowsProcessManager();
     this.procMgr.attachServiceManager(this.svcMgr, () => this.simulatedDate().getTime());
     // Une seule horloge pour la machine : celle que `Get-Date` lit est
@@ -4412,9 +4416,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
           if (sourceIP instanceof IPAddress && destinationIP instanceof IPAddress) listener({ sourceIP, destinationIP, udp });
         }, identity.processName, { pid: identity.pid, service: identity.service }) !== false;
       },
-      sendUdp: (destination, port, payload) => this.sendUdpDatagram({
-        destination, destinationPort: port, sourcePort: port, payload,
-        payloadBytes: payload instanceof Uint8Array ? payload.length : 64,
+      sendUdp: (destination, port, payload, destinationPort = port) => this.sendUdpDatagram({
+        destination, destinationPort, sourcePort: port, payload,
+        payloadBytes: ikePayloadLength(payload),
       }),
       trustedRoots: () => this.getTrustedCertificateAuthorities(),
       attachAdapter: (connection, address, dnsServers, transmit) => this.attachRasAdapter(connection, address, dnsServers, transmit),
@@ -4458,7 +4462,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.ports.delete(adapter);
   }
 
-  protected override xfrmInput(packet: IPv4Packet): IPv4Packet | null | undefined {
+  protected override xfrmInput(packet: IPv4Packet): null | undefined {
     return this.rasDialerInstance === null ? undefined : this.rasDialerInstance.xfrmInput(packet);
   }
 
@@ -5536,7 +5540,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       case 'sqlplus':
       case 'tnsping':  return this.runOracleClient(cmd, args, stdin ?? this._scenarioStdin);
       default:
-        return `'${cmd}' is not recognized as an internal or external command,\noperable program or batch file.`;
+        return `'${parts[0]}' is not recognized as an internal or external command,\noperable program or batch file.`;
     }
   }
 

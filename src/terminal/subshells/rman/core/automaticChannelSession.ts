@@ -1,7 +1,9 @@
 import type { ChannelSessions } from './channelSessions';
 import { MAINTENANCE_ALLOCATION_COMMAND, MAINTENANCE_CHANNEL_COMMANDS } from './maintenanceChannels';
 
-const FRESH_CHANNEL_COMMAND = /^(?:CROSSCHECK\s+(?:ARCHIVELOG|COPY|CONTROLFILECOPY|DATAFILECOPY)\b|CHANGE\s+ARCHIVELOG\b.*\bCROSSCHECK\b|CHANGE\s+(?:ARCHIVELOG|COPY|DATAFILECOPY)\b.*(?<!UN)AVAILABLE\b|DELETE\s+(?:NOPROMPT\s+)?(?:EXPIRED\s+)?(?:ARCHIVELOG|COPY)\b)/;
+const FRESH_CHANNEL_COMMAND = /^(?:CROSSCHECK\s+(?:ARCHIVELOG|COPY|CONTROLFILECOPY|DATAFILECOPY)\b|CHANGE\s+(?:ARCHIVELOG|COPY|DATAFILECOPY|CONTROLFILECOPY)\b.*\b(?:CROSSCHECK|VALIDATE)\b|CHANGE\s+(?:COPY|DATAFILECOPY|CONTROLFILECOPY)\b.*\bDELETE\b|CHANGE\s+(?:ARCHIVELOG|COPY|DATAFILECOPY|CONTROLFILECOPY)\b.*(?<!UN)AVAILABLE\b|DELETE\s+(?:NOPROMPT\s+)?(?:EXPIRED\s+(?:NOPROMPT\s+)?)?(?:ARCHIVELOG|COPY|DATAFILECOPY|CONTROLFILECOPY)\b)/;
+const DEVICE_COMMAND = /^(?:CROSSCHECK|DELETE|CHANGE)\b[^'"]*(?:(?:'[^']*'|"[^"]*")[^'"]*)*(?<!\bTO)\sDEVICE\s+TYPE\b/;
+const CHANNELLESS_COMMAND = /^CHANGE\b.*\sUNCATALOG(?:\s+NOPROMPT)?\s*;?$/;
 const REUSED_CHANNEL_COMMAND = /^(?:CROSSCHECK|DELETE|CHANGE|REPAIR|RESTORE\s+(?:CONTROLFILE|SPFILE))\b/;
 export const IMPLICIT_CROSSCHECK_STEP = 'implicit_crosscheck';
 const DATABASE_MOUNTED = 'database mounted';
@@ -14,6 +16,10 @@ const RELEASED = 'released channel: ORA_DISK_1';
 const CHANNEL_DETAIL = /^channel ORA_DISK_1: SID=\d+ device type=DISK$/;
 export const CHANNEL_CONFIGURATION_COMMAND = /^CONFIGURE\s+(?:DEVICE\s+TYPE|CHANNEL)\b/i;
 export const USER_CHANNEL_ALLOCATED = /^allocated channel: (?!ORA_)/;
+
+function withoutChannelLines(lines: readonly string[]): string[] {
+  return lines.filter(line => line !== ALLOCATED && line !== REUSED && !CHANNEL_DETAIL.test(line));
+}
 
 export class AutomaticChannelSession {
   private isAllocated = false;
@@ -37,6 +43,12 @@ export class AutomaticChannelSession {
 
   apply(command: string, channels: number, lines: readonly string[]): string[] {
     return DUPLICATE_COMMAND.test(command) ? [...lines] : this.widened(this.sequenced(command, lines), channels);
+  }
+
+  abandoned(): string[] {
+    if (!this.open) return [];
+    this.open = false;
+    return this.widened([RELEASED], this.width);
   }
 
   private widened(lines: readonly string[], channels: number): string[] {
@@ -97,7 +109,8 @@ export class AutomaticChannelSession {
       this.open = false;
       return released ? [...lines.slice(0, userAllocation), RELEASED, ...lines.slice(userAllocation)] : [...lines];
     }
-    const fresh = FRESH_CHANNEL_COMMAND.test(command);
+    if (CHANNELLESS_COMMAND.test(command)) return withoutChannelLines(lines);
+    const fresh = FRESH_CHANNEL_COMMAND.test(command) || DEVICE_COMMAND.test(command);
     const reused = !fresh && REUSED_CHANNEL_COMMAND.test(command);
     if (!fresh && !reused) {
       if (lines.some(line => line === ALLOCATED || line === REUSED)) this.open = true;

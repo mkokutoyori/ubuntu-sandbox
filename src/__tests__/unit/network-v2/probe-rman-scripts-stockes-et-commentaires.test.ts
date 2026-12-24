@@ -68,8 +68,8 @@ describe('scripts stockes', () => {
   });
 
   it('le script survit a la session qui l a cree', () => {
-    rman('CREATE SCRIPT keep { BACKUP DATABASE; }');
-    expect(rman('PRINT SCRIPT keep;')).toContain('BACKUP DATABASE;');
+    rman('CREATE SCRIPT kept { BACKUP DATABASE; }');
+    expect(rman('PRINT SCRIPT kept;')).toContain('BACKUP DATABASE;');
   });
 
   it('REPLACE change le corps, DELETE l efface, un script absent est refuse', () => {

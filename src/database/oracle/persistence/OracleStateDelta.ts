@@ -4,7 +4,7 @@ import type { TablespaceMeta } from '../OracleStorage';
 import type { OracleDatabase } from '../OracleDatabase';
 import type { QuotaRecord } from '../security/types';
 import { DataPumpEngine, EXCLUDED_SCHEMAS, type DataPumpDump } from '../datapump/DataPumpEngine';
-import { MetadataExtractor } from '../metadata/MetadataExtractor';
+import { DictionaryDdl, ddlStatements } from '../metadata/DictionaryDdl';
 import { listSchemaObjects, type SchemaObjectKind, type SchemaObjectRef } from '../metadata/SchemaObjects';
 
 export type { SchemaObjectKind, SchemaObjectRef };
@@ -153,7 +153,8 @@ const tables: DeltaSection = {
 };
 
 function ddlOf(db: OracleDatabase, ref: SchemaObjectRef): string | null {
-  return new MetadataExtractor(db.storage, db.catalog).getDdl(ref.kind, ref.name, ref.owner);
+  const dictionary = new DictionaryDdl(db.storage, db.catalog, db.instance.types, undefined, (sequence) => sequence.currentValue + sequence.incrementBy);
+  return dictionary.ddlOf(ref.kind === 'PACKAGE' ? 'PACKAGE_SPEC' : ref.kind, ref.name, ref.owner)?.trim() ?? null;
 }
 
 const CREATION_ORDER: readonly SchemaObjectKind[] = [
@@ -167,10 +168,13 @@ function dropStatement(ref: SchemaObjectRef, isPublicSynonym: boolean): string {
 }
 
 function replay(db: OracleDatabase, statement: string, subject: string): void {
+  const { executor, sid } = db.connectAsSysdba();
   try {
-    db.executeSql(db.connectAsSysdba().executor, statement);
+    db.executeSql(executor, statement);
   } catch (error) {
     Logger.warn('oracle', 'persistence.restore-failed', `${subject}: ${String(error)}`);
+  } finally {
+    db.disconnect(sid);
   }
 }
 
@@ -199,7 +203,7 @@ const schemaObjects: DeltaSection = {
     for (const object of ordered) {
       const replaceable = object.kind === 'SEQUENCE' || object.kind === 'INDEX';
       if (replaceable && ddlOf(db, object) !== null) replay(db, dropStatement(object, false), key(object));
-      replay(db, object.ddl, key(object));
+      for (const statement of ddlStatements(object.ddl)) replay(db, statement, key(object));
     }
   },
 };

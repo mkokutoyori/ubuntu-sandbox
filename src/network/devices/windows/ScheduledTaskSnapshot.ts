@@ -3,7 +3,7 @@ import type { WinScheduledTask } from './WinSystemCommands';
 
 type TaskInstants = Pick<WinScheduledTask, 'runAt' | 'lastRunTime' | 'startDate'>;
 
-export type ScheduledTaskSnapshot = Omit<WinScheduledTask, keyof TaskInstants | 'instance'> & { readonly [K in keyof TaskInstants]?: string };
+export type ScheduledTaskSnapshot = Omit<WinScheduledTask, keyof TaskInstants | 'instance'> & { readonly [K in keyof TaskInstants]?: string | number };
 
 const written = (instant: Date | undefined): string | undefined => instant?.toISOString();
 
@@ -12,7 +12,7 @@ export function snapshotScheduledTask({ instance: _running, runAt, lastRunTime, 
 }
 
 export function scheduledTaskOf({ runAt, lastRunTime, startDate, ...task }: ScheduledTaskSnapshot, now: Date): WinScheduledTask {
-  const read = (instant: string | undefined): Date | undefined => (instant === undefined ? undefined : likeDate(now, Date.parse(instant)));
+  const read = (instant: string | number | undefined): Date | undefined => (instant === undefined ? undefined : likeDate(now, new Date(instant).getTime()));
   const due = read(runAt);
   const missedForGood = due !== undefined && task.intervalMs === undefined && due.getTime() <= now.getTime();
   return {

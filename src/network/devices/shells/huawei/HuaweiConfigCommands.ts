@@ -1081,6 +1081,20 @@ export function buildInterfaceCommands(trie: CommandTrie, ctx: HuaweiShellContex
     }
     return '';
   });
+  trie.registerGreedy('tcp adjust-mss', 'Set the maximum segment size of the TCP connections that cross the interface', (args) => {
+    const ifName = ctx.getSelectedInterface();
+    if (!ifName) return '';
+    if (args.length < 1) return "Error: Incomplete command found at '^' position.";
+    const bytes = /^\d+$/.test(args[0]) ? Number(args[0]) : NaN;
+    if (args.length > 1 || !(bytes >= 128 && bytes <= 2048)) return VRP_WRONG_PARAMETER;
+    ctx.r().getPort(ifName)?.setTcpAdjustMss(bytes);
+    return '';
+  });
+  trie.register('undo tcp adjust-mss', 'Restore the maximum segment size', () => {
+    const ifName = ctx.getSelectedInterface();
+    if (ifName) ctx.r().getPort(ifName)?.setTcpAdjustMss(null);
+    return '';
+  });
   trie.registerGreedy('ipv6 mtu', 'Set IPv6 MTU', (args) => {
     const ifName = ctx.getSelectedInterface();
     if (!ifName) return '';

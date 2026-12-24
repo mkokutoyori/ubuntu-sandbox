@@ -1,4 +1,4 @@
-import { SHOW_ERRORS_OBJECT_TYPES, SHOW_OPTIONS_NOT_ANSWERED, SQLPLUS_OPTIONS } from '@/database/oracle/commands/SqlPlusOptions';
+import { SHOW_ERRORS_OBJECT_TYPES, SQLPLUS_OPTIONS } from '@/database/oracle/commands/SqlPlusOptions';
 
 const ON_OFF = '{ON|OFF}';
 
@@ -11,7 +11,7 @@ const abbreviated = (name: string): string => {
 
 const options = (...names: string[]): string => `{${names.map(abbreviated).join('|')}}`;
 
-const SHOWN_OPTIONS = SQLPLUS_OPTIONS.map(([name]) => name).filter((name) => !SHOW_OPTIONS_WITH_ARGUMENTS.has(name) && !SHOW_OPTIONS_NOT_ANSWERED.has(name));
+const SHOWN_OPTIONS = SQLPLUS_OPTIONS.map(([name]) => name).filter((name) => !SHOW_OPTIONS_WITH_ARGUMENTS.has(name));
 
 const SCOPE = '[ {SCOPE=BOTH|SCOPE=MEMORY|SCOPE=SPFILE} ]';
 

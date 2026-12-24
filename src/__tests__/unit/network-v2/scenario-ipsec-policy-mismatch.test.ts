@@ -6,6 +6,7 @@ import { Cable } from '@/network/hardware/Cable';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { pingOnSimulatedClock } from '../../support/fastPing';
+import { ikeFailures } from '@/__tests__/support/ikeDiagnostics';
 
 async function buildLab() {
   const r1 = new CiscoRouter('R1');
@@ -82,14 +83,14 @@ describe('Scénario 2 — Échec de négociation IKE par politique incompatible'
     expect(sa).not.toMatch(/QM_IDLE/);
   });
 
-  it('show crypto isakmp sa detail expose la cause exacte du rejet (No matching policy) et la phase', async () => {
+  it('le moteur retient la cause exacte du rejet (No matching policy), la vue IOS reste en MM_NO_STATE', async () => {
     const l = await buildLab();
     await configureIkev1(l.r1, '10.0.12.1', '10.0.12.2', '192.168.1.1', '192.168.1.0', '192.168.2.0', 'aes 256', 'sha256', 14, 'secret42');
     await configureIkev1(l.r2, '10.0.12.2', '10.0.12.1', '192.168.2.1', '192.168.2.0', '192.168.1.0', '3des', 'md5', 1, 'secret42');
     await seedPcs(l.pc1, l.pc2);
     await pingOnSimulatedClock(l.pc1, 'ping -c 1 192.168.2.10');
-    const detail = await l.r1.executeCommand('show crypto isakmp sa detail');
-    expect(detail).toMatch(/Last negotiation failure:.*No matching policy.*phase 1/i);
+    expect(await l.r1.executeCommand('show crypto isakmp sa')).toMatch(/MM_NO_STATE/);
+    expect(ikeFailures(l.r1)).toBe('No matching policy');
   });
 
   it('show crypto ipsec sa: aucun compteur encrypt/decrypt car la phase 2 n\'est jamais atteinte', async () => {
@@ -114,9 +115,8 @@ describe('Scénario 2 — Échec de négociation IKE par politique incompatible'
     await seedPcs(l.pc1, l.pc2);
     await pingOnSimulatedClock(l.pc1, 'ping -c 1 192.168.2.10');
     const r2Sa = await l.r2.executeCommand('show crypto isakmp sa');
-    const r2Detail = await l.r2.executeCommand('show crypto isakmp sa detail');
     expect(r2Sa).toMatch(/MM_NO_STATE/);
-    expect(r2Detail).toMatch(/No matching policy/i);
+    expect(ikeFailures(l.r2)).toMatch(/No matching policy/i);
   });
 
   it('après correction des politiques (mise en accord des deux côtés), un nouveau ping établit le tunnel', async () => {

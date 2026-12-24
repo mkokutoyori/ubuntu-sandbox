@@ -110,7 +110,7 @@ describe('a Windows machine prints its own time zone, not the one of the process
     it('cmd and PowerShell agree on the boot time of the machine', async () => {
       const { pc, ps } = await lab('UTC', 'Tokyo Standard Time');
       const wmic = await pc.executeCommand('wmic os get lastbootuptime');
-      const cim = (await ps.processLine('(Get-CimInstance Win32_OperatingSystem).LastBootUpTime')).output.join('\n');
+      const cim = (await ps.processLine('(Get-CimInstance Win32_OperatingSystem).LastBootUpTime')).output.join('\n').trim();
       expect(wmic).toMatch(/20261007032500\.\d{6}\+540/);
       expect(cim).toBe('Wednesday, October 7, 2026 3:25:00 AM');
     });

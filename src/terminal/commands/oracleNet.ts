@@ -148,11 +148,23 @@ export interface NetAdministrationFile {
   readonly content: string;
 }
 
+type ClientEnvironment = Readonly<Record<string, string>>;
+
+function clientEnvironment(device: HostCapableDevice, session?: LinuxShellSession): ClientEnvironment | undefined {
+  return (device as unknown as { oracleClientEnvironment?: (session?: LinuxShellSession) => ClientEnvironment }).oracleClientEnvironment?.(session);
+}
+
+export function readsNetMessageFile(device: HostCapableDevice, session?: LinuxShellSession): boolean {
+  const environment = clientEnvironment(device, session);
+  return environment === undefined || (environment.ORACLE_HOME ?? '').replace(/\/+$/, '') === ORACLE_CONFIG.HOME;
+}
+
 export function netAdministrationFile(localDevice: HostCapableDevice, name: string, session?: LinuxShellSession): NetAdministrationFile | null {
   const windowsClient = localDevice as unknown as { oracleClientFile?: (name: string) => NetAdministrationFile | null };
   if (windowsClient.oracleClientFile !== undefined) return windowsClient.oracleClientFile(name);
-  const environment = (localDevice as unknown as { exportedEnvironment?: (session?: LinuxShellSession) => Readonly<Record<string, string>> }).exportedEnvironment?.(session);
-  const directories = [environment?.TNS_ADMIN ?? '', `${ORACLE_CONFIG.HOME}/network/admin`].filter((directory) => directory !== '');
+  const environment = clientEnvironment(localDevice, session);
+  const home = environment === undefined ? ORACLE_CONFIG.HOME : environment.ORACLE_HOME ?? '';
+  const directories = [environment?.TNS_ADMIN ?? '', home === '' ? '' : `${home}/network/admin`].filter((directory) => directory !== '');
   for (const directory of directories) {
     const path = `${directory}/${name}`;
     const content = localDevice.readFileForEditor?.(path) ?? null;

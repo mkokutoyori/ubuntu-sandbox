@@ -206,3 +206,17 @@ test('17-fin-de-la-partie-3.json (Windows Server security book, end of part 3) o
   expect(await runOnLabDevice(page, 'PC-PIRATE', 'nmap -Pn 192.168.20.10')).toMatch(/1000 filtered/);
   expect(opened.pageErrors).toEqual([]);
 });
+
+const WINDOWS_SECURITY_PART_FOUR_LAB = join(process.cwd(), 'tutoriels/securiser-windows-server-de-zero-a-heros/labs/21-fin-de-la-partie-4.json');
+
+test('21-fin-de-la-partie-4.json (Windows Server security book, end of part 4) opens through the Import button, every device and cable, with a server up to date that passes its own daily check', async ({ page }) => {
+  const opened = await openLabThroughImportButton(page, WINDOWS_SECURITY_PART_FOUR_LAB);
+  expect(opened.missingCables).toEqual([]);
+  expect(opened.cables).toBe(opened.expectedCables);
+  expect(await runOnLabDevice(page, 'PC-COMPTA', 'ping -n 2 192.168.20.10')).toMatch(/\(0% loss\)/);
+  const checkup = await runOnLabDevice(page, 'SRV-ARPEGE', 'pwsh -File C:\\Administration\\controle.ps1');
+  expect(checkup).toMatch(/^Dernier correctif +: KB5073457$/m);
+  expect(checkup).toMatch(/^Services modifies +: *$/m);
+  expect(await runOnLabDevice(page, 'PC-PIRATE', 'nmap -Pn 192.168.20.10')).toMatch(/1000 filtered/);
+  expect(opened.pageErrors).toEqual([]);
+});

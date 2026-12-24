@@ -6,6 +6,7 @@
  */
 
 import type { IPv4Packet } from '../core/types';
+import type { IkeHeader } from './exchange/IkeExchange';
 // ─── SPD (Security Policy Database) — RFC 4301 §4.4.1 ───────────────
 
 /**
@@ -222,7 +223,11 @@ export type IKESAStatus =
   | 'MM_KEY_EXCH'
   | 'MM_KEY_AUTH'
   | 'QM_IDLE'
-  | 'AM_ACTIVE';
+  | 'AM_ACTIVE'
+  | 'AG_NO_STATE'
+  | 'AG_INIT_EXCH'
+  | 'CONF_XAUTH'
+  | 'CONF_ADDR';
 
 export interface IKE_SA {
   peerIP: string;
@@ -256,6 +261,8 @@ export interface IsakmpDpdMessage {
   type: 'isakmp-dpd';
   notify: 'R-U-THERE' | 'R-U-THERE-ACK';
   seq: number;
+  header?: IkeHeader;
+  natTraversalPort?: boolean;
 }
 
 export interface IkePolicyProposal {
@@ -316,6 +323,7 @@ export interface IkeOfferMessage {
   trafficSelectors?: SATrafficSelector;
   configRequest?: IkeConfigRequest;
   ppkIdentity?: string;
+  natSource?: string;
 }
 
 export interface EapRequestSeen {
@@ -472,6 +480,10 @@ export interface GdoiGroupConfig {
 
 export interface IsakmpDeleteMessage {
   type: 'isakmp-delete';
+  header?: IkeHeader;
+  childSpi?: number;
+  response?: boolean;
+  natTraversalPort?: boolean;
 }
 
 export type IkeWirePayload = IsakmpDpdMessage | IsakmpDeleteMessage | IkeMessage | GdoiMessage;

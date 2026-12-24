@@ -62,12 +62,12 @@ FIN         INPUT_TYPE    STATUS
 ----------- ------------- -----------------------
 19/01 11:00 ARCHIVELOG    COMPLETED
 19/01 12:00 ARCHIVELOG    COMPLETED
-19/01 12:51 DB FULL       COMPLETED
+19/01 12:54 DB FULL       COMPLETED
 19/01 13:00 ARCHIVELOG    COMPLETED
 19/01 14:00 ARCHIVELOG    COMPLETED
-19/01 14:23 ARCHIVELOG    COMPLETED
-19/01 14:35 ARCHIVELOG    COMPLETED
-19/01 14:45 DB FULL       COMPLETED
+19/01 14:25 ARCHIVELOG    COMPLETED
+19/01 14:38 ARCHIVELOG    COMPLETED
+19/01 14:48 DB FULL       COMPLETED
 
 8 rows selected.
 ```
@@ -92,12 +92,12 @@ no rows selected
 oracle@srv-ora:~$ rman target /
 [... 5 lignes omises ...]
 RMAN> RESTORE DATABASE VALIDATE;
-[... 9 lignes omises ...]
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_7f5cse7v_1_1.bkp tag=NOTAIRE
-[... 4 lignes omises ...]
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270119_9d5cuj4f_1_1.bkp tag=TAG20270119T144535
-[... 4 lignes omises ...]
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270119_9c5cuj4f_1_1.bkp tag=TAG20270119T144535
+[... 11 lignes omises ...]
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_7f5csed9_1_1.bkp tag=NOTAIRE
+[... 3 lignes omises ...]
+channel ORA_DISK_2: piece handle=/sauvegardes/ORCL_20270119_9d5cuj9s_1_1.bkp tag=TAG20270119T144828
+[... 3 lignes omises ...]
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270119_9c5cuj9s_1_1.bkp tag=TAG20270119T144828
 [... 2 lignes omises ...]
 Finished restore at 19-JAN-27
 [... 1 ligne omise ...]
@@ -126,6 +126,7 @@ CONFIGURE MAXSETSIZE TO UNLIMITED; # default
 CONFIGURE ENCRYPTION FOR DATABASE OFF; # default
 CONFIGURE ENCRYPTION ALGORITHM 'AES128'; # default
 CONFIGURE COMPRESSION ALGORITHM 'BASIC' AS OF RELEASE 'DEFAULT' OPTIMIZE FOR LOAD TRUE ; # default
+CONFIGURE RMAN OUTPUT TO KEEP FOR 7 DAYS; # default
 CONFIGURE ARCHIVELOG DELETION POLICY TO APPLIED ON ALL STANDBY BACKED UP 1 TIMES TO DISK;
 CONFIGURE SNAPSHOT CONTROLFILE NAME TO '/u01/app/oracle/product/19c/dbhome_1/dbs/snapcf_ORCL.f'; # default
 ```

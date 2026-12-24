@@ -4,9 +4,7 @@
  * captured. 23.26 follows every SP2 message with a `Help: https://docs.oracle.com/error-help/...` line that 19.3 does not print, and the
  * simulator announces 19c, so the probe drops those lines. Two lines carry the client's identity and are read in the 19.3 terms the
  * simulator announces, as a 19.3 client printed them in its own SHOW ALL (December 2026 capture): `release 1903000000` for
- * `release 2326040000` and `sqlpluscompatibility 19.0.0` for `sqlpluscompatibility 23.26.4`. The SHOW ALL capture also holds `lno 14`
- * and `pno 0`, which the simulator does not print: the line and page counters follow rules not settled yet (TODO.md [oracle-sqlplus-show]),
- * so the probe drops those two lines from that one capture. `set tab off` opens the batteries because the simulator starts with TAB OFF
+ * `release 2326040000` and `sqlpluscompatibility 19.0.0` for `sqlpluscompatibility 23.26.4`. `set tab off` opens the batteries because the simulator starts with TAB OFF
  * where the Linux client starts with ON, a recorded difference (TODO.md, layout entry).
  *
  * What SQL*Plus does. SHOW ALL lists 84 settings in alphabetical order, each in its own wording (`appinfo is OFF and set to "SQL*Plus"`,
@@ -41,8 +39,6 @@ const IDENTITY_AS_19_3: ReadonlyMap<string, string> = new Map([
   
 ]);
 
-const COUNTERS_NOT_SETTLED = /^(?:lno|pno) \d+$/;
-
 let server: LinuxServer;
 
 beforeEach(() => {
@@ -76,7 +72,7 @@ describe('SHOW as SQL*Plus reads and answers it', () => {
   });
 
   it('SHOW ALL lists every setting in alphabetical order and in its own wording', async () => {
-    expect(await runScript('showall01')).toEqual(expected('showall01', COUNTERS_NOT_SETTLED));
+    expect(await runScript('showall01')).toEqual(expected('showall01'));
   });
 
   it('every prefix of every option, the shortest abbreviation and the ones that name another option', async () => {

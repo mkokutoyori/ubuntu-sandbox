@@ -153,6 +153,7 @@ const copiedAuditAce = (ace: WinAuditACE): WinAuditACE => ({ ...ace, flags: [...
 export interface WindowsProcessDirectories {
   driveDirectory(letter: string): string;
   directoriesInUse(): readonly string[];
+  imagesInUse(): readonly string[];
 }
 
 const directoryKey = (path: string): string => path.toLowerCase().replace(/\\+$/, '');
@@ -680,6 +681,11 @@ export class WindowsFileSystem {
     return (this.processes?.directoriesInUse() ?? []).some(directory => directoryKey(directory) === key);
   }
 
+  private runsImage(absPath: string): boolean {
+    const key = directoryKey(absPath);
+    return (this.processes?.imagesInUse() ?? []).some(image => directoryKey(image) === key);
+  }
+
   private refusalToRemove(entry: WinFSEntry, absPath: string): string | null {
     if (entry.children.size > 0) return ERROR_DIR_NOT_EMPTY;
     return this.holdsDirectory(absPath) ? ERROR_SHARING_VIOLATION : null;
@@ -1010,6 +1016,7 @@ export class WindowsFileSystem {
     if (existing && existing.type === 'directory') {
       return { ok: false, error: 'Access is denied.' };
     }
+    if (existing && this.runsImage(absPath)) return { ok: false, error: ERROR_SHARING_VIOLATION };
     const entry = this.createEntry(childName, 'file', parent);
     if (existing) {
       entry.owner = existing.owner;
@@ -1039,6 +1046,7 @@ export class WindowsFileSystem {
     if (remote !== null) return this.appendRemoteFile(remote, content);
     const entry = this.resolve(absPath);
     if (entry && entry.type === 'file') {
+      if (this.runsImage(absPath)) return { ok: false, error: ERROR_SHARING_VIOLATION };
       entry.content += content;
       entry.size = entry.content.length;
       entry.mtime = this.now();
@@ -1071,7 +1079,7 @@ export class WindowsFileSystem {
     const key = childName.toLowerCase();
     const existing = parent.children.get(key);
     if (!existing) return { ok: false, error: 'The system cannot find the file specified.' };
-    if (existing.type === 'directory') return { ok: false, error: 'Access is denied.' };
+    if (existing.type === 'directory' || this.runsImage(absPath)) return { ok: false, error: 'Access is denied.' };
     parent.children.delete(key);
     parent.mtime = this.now();
     return { ok: true };
@@ -1120,6 +1128,7 @@ export class WindowsFileSystem {
     if (!created.ok) return created;
     const copy = this.resolve(target);
     if (copy) {
+      copy.size = srcEntry.size;
       copy.mtime = new Date(srcEntry.mtime);
       copy.attributes = new Set([...srcEntry.attributes, 'archive']);
       if (options.security) {

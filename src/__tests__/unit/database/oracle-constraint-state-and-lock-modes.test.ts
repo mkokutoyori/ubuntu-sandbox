@@ -1,6 +1,6 @@
 /**
  * Constraint state and LOCK TABLE against Oracle Database Free 23.26.4 (docker), b185-b186 batteries: SET CONSTRAINT of a name that does not exist is ORA-02448 (caret under the name), MODIFY CONSTRAINT
- * refuses DEFERRABLE (ORA-03049) and NOT DEFERRABLE (ORA-03048) with the last words of the statement quoted, INITIALLY IMMEDIATE / DEFERRED in MODIFY CONSTRAINT really changes DBA_CONSTRAINTS.DEFERRED (it was parsed and dropped),
+ * refuses DEFERRABLE and NOT DEFERRABLE (ORA-00933 on 19.3, capture p76), INITIALLY IMMEDIATE / DEFERRED in MODIFY CONSTRAINT really changes DBA_CONSTRAINTS.DEFERRED (it was parsed and dropped),
  * LOCK TABLE with an unknown mode is ORA-01737 (caret under MODE) and without IN ORA-01738.
  * Discrimination (git stash -- src/database): 6 of 7 cases fail before; the witness (a known constraint) passes either way.
  */
@@ -36,11 +36,11 @@ describe('constraint state and lock modes', () => {
   it('SET CONSTRAINT of an unknown name is ORA-02448', async () => {
     expect(await sql('set constraint c##z_nope deferred;')).toContain(refusal('set constraint c##z_nope deferred', 15, 'ORA-02448: constraint does not exist'));
   });
-  it('MODIFY CONSTRAINT DEFERRABLE is ORA-03049', async () => {
-    expect(await sql('alter table c##z_c modify constraint c##z_fk deferrable;')).toContain(refusal('alter table c##z_c modify constraint c##z_fk deferrable', 45, "ORA-03049: SQL keyword 'DEFERRABLE' is not syntactically valid following '...modify constraint c##z_fk '"));
+  it('MODIFY CONSTRAINT DEFERRABLE is ORA-00933', async () => {
+    expect(await sql('alter table c##z_c modify constraint c##z_fk deferrable;')).toContain(refusal('alter table c##z_c modify constraint c##z_fk deferrable', 45, 'ORA-00933: SQL command not properly ended'));
   });
-  it('MODIFY CONSTRAINT NOT DEFERRABLE is ORA-03048', async () => {
-    expect(await sql('alter table c##z_c modify constraint c##z_fk not deferrable;')).toContain("ORA-03048: SQL reserved word 'NOT' is not syntactically valid following '...modify constraint c##z_fk '");
+  it('MODIFY CONSTRAINT NOT DEFERRABLE is ORA-00933', async () => {
+    expect(await sql('alter table c##z_c modify constraint c##z_fk not deferrable;')).toContain(refusal('alter table c##z_c modify constraint c##z_fk not deferrable', 45, 'ORA-00933: SQL command not properly ended'));
   });
   it('INITIALLY IMMEDIATE changes the stored state', async () => {
     const out = flat(await sql('alter table c##z_c modify constraint c##z_fk initially immediate;', "select deferred from dba_constraints where constraint_name = 'C##Z_FK';"));

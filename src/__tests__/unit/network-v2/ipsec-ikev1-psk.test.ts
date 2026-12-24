@@ -332,9 +332,9 @@ describe('IPSec – IKEv1 Site-to-Site avec Pre-shared Keys', () => {
     // Vérification que la SA est présente et affiche la durée de vie restante
     const saDetail = await r1.executeCommand('show crypto isakmp sa detail');
     expect(saDetail).toContain('10.0.12.2');
-    expect(saDetail).toContain('QM_IDLE');
+    expect(saDetail).toContain('ACTIVE aes');
     // La durée de vie configurée doit apparaître dans le détail
-    expect(saDetail).toMatch(/lifetime.*120|120.*lifetime/i);
+    expect(saDetail).toMatch(/ 14 00:0[12]:\d\d/);
 
     // Vérification que la SA IPSec affiche aussi la durée de vie
     const ipsecSADetail = await r1.executeCommand('show crypto ipsec sa detail');

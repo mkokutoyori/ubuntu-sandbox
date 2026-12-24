@@ -1,0 +1,858 @@
+
+Tablespace altered.
+
+
+Recovery Manager: Release 19.0.0.0.0 - Production on Thu Dec 24 07:39:39 2026
+Version 19.3.0.0.0
+
+Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.
+
+connected to target database: ORCL (DBID=1780439976)
+
+RMAN> 
+echo set on
+
+
+RMAN> restore preview summary datafile 7;
+Starting restore at 24-DEC-26
+using target database control file instead of recovery catalog
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+
+List of Datafile Copies
+=======================
+
+Key     File S Completion Time Ckp SCN    Ckp Time        Sparse
+------- ---- - --------------- ---------- --------------- ------
+72      7    A 24-DEC-26       4840010    24-DEC-26       NO    
+        Name: /opt/oracle/fra/ORCL/datafile/o1_mf_users_olsk78ym_.dbf
+        Tag: C115
+
+using channel ORA_DISK_1
+
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+237     1    30      A 24-DEC-26
+        Name: /opt/oracle/arch/1_30_1252768993.dbf
+
+recovery will be done up to SCN 4840010
+Media recovery start SCN is 4840010
+Recovery must be done beyond SCN 4840010 to clear datafile fuzziness
+Finished restore at 24-DEC-26
+
+
+RMAN> restore datafile 7 force validate;
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+channel ORA_DISK_1: scanning datafile copy /opt/oracle/fra/ORCL/datafile/o1_mf_users_olsk78ym_.dbf
+Finished restore at 24-DEC-26
+
+
+RMAN> restore force validate datafile 7;
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+channel ORA_DISK_1: scanning datafile copy /opt/oracle/fra/ORCL/datafile/o1_mf_users_olsk78ym_.dbf
+Finished restore at 24-DEC-26
+
+
+RMAN> restore skip readonly validate datafile 9;
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+datafile 9 will be created automatically during restore operation
+restore not done; all files read only, offline, excluded, or already restored
+Finished restore at 24-DEC-26
+
+
+RMAN> restore validate skip readonly tablespace users;
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+datafile 6 will be created automatically during restore operation
+channel ORA_DISK_1: scanning datafile copy /opt/oracle/fra/ORCL/datafile/o1_mf_users_olsk78ym_.dbf
+Finished restore at 24-DEC-26
+
+
+RMAN> restore check readonly validate datafile 7;
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+channel ORA_DISK_1: scanning datafile copy /opt/oracle/fra/ORCL/datafile/o1_mf_users_olsk78ym_.dbf
+Finished restore at 24-DEC-26
+
+
+RMAN> restore from datafilecopy validate datafile 7;
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+channel ORA_DISK_1: scanning datafile copy /opt/oracle/fra/ORCL/datafile/o1_mf_users_olsk78ym_.dbf
+Finished restore at 24-DEC-26
+
+
+RMAN> restore from backupset validate datafile 7;
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of restore command at 12/24/2026 07:39:46
+RMAN-06026: some targets not found - aborting restore
+RMAN-06023: no backup or copy of datafile 7 found to restore
+
+
+RMAN> restore from tag 'C115' validate datafile 7;
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+channel ORA_DISK_1: scanning datafile copy /opt/oracle/fra/ORCL/datafile/o1_mf_users_olsk78ym_.dbf
+Finished restore at 24-DEC-26
+
+
+RMAN> restore device type disk validate datafile 7;
+Starting restore at 24-DEC-26
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+
+channel ORA_DISK_1: scanning datafile copy /opt/oracle/fra/ORCL/datafile/o1_mf_users_olsk78ym_.dbf
+Finished restore at 24-DEC-26
+
+
+RMAN> restore validate archivelog sequence 30;
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+channel ORA_DISK_1: scanning archived log /opt/oracle/arch/1_30_1252768993.dbf
+Finished restore at 24-DEC-26
+
+
+RMAN> restore validate controlfile;
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+channel ORA_DISK_1: starting validation of datafile backup set
+channel ORA_DISK_1: reading from backup piece /opt/oracle/bk/c-1780439976-20261224-2d
+channel ORA_DISK_1: piece handle=/opt/oracle/bk/c-1780439976-20261224-2d tag=TAG20261224T072401
+channel ORA_DISK_1: restored backup piece 1
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+Finished restore at 24-DEC-26
+
+
+RMAN> restore validate spfile;
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+channel ORA_DISK_1: starting validation of datafile backup set
+channel ORA_DISK_1: reading from backup piece /opt/oracle/bk/c-1780439976-20261224-2d
+channel ORA_DISK_1: piece handle=/opt/oracle/bk/c-1780439976-20261224-2d tag=TAG20261224T072401
+channel ORA_DISK_1: restored backup piece 1
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+Finished restore at 24-DEC-26
+
+
+RMAN> restore preview controlfile;
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+
+List of Backup Sets
+===================
+
+
+BS Key  Type LV Size       Device Type Elapsed Time Completion Time
+------- ---- -- ---------- ----------- ------------ ---------------
+577     Full    16.48M     DISK        00:00:00     24-DEC-26      
+        BP Key: 683   Status: AVAILABLE  Compressed: NO  Tag: TAG20261224T072401
+        Piece Name: /opt/oracle/bk/c-1780439976-20261224-2d
+  Control File Included: Ckp SCN: 4847792      Ckp time: 24-DEC-26
+
+archived logs generated after SCN 4847792 not found in repository
+recovery will be done up to SCN 4847792
+Media recovery start SCN is 4847792
+Recovery must be done beyond SCN 4847792 to clear datafile fuzziness
+Finished restore at 24-DEC-26
+
+
+RMAN> restore validate until sequence 30 datafile 7;
+Starting restore at 24-DEC-26
+using channel ORA_DISK_1
+
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of restore command at 12/24/2026 07:39:53
+RMAN-06026: some targets not found - aborting restore
+RMAN-06023: no backup or copy of datafile 7 found to restore
+
+
+RMAN> recover preview datafile 7;
+Starting recover at 24-DEC-26
+using channel ORA_DISK_1
+using channel ORA_DISK_1
+
+archived logs generated after SCN 4850918 not found in repository
+recovery will be done up to SCN 4850918
+Media recovery start SCN is 4850918
+Recovery must be done beyond SCN 4850918 to clear datafile fuzziness
+Finished recover at 24-DEC-26
+
+
+RMAN> recover datafile 7;
+Starting recover at 24-DEC-26
+using channel ORA_DISK_1
+
+starting media recovery
+media recovery failed
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of recover command at 12/24/2026 07:39:53
+ORA-00283: recovery session canceled due to errors
+RMAN-11003: failure during parse/execution of SQL statement: alter database recover
+ if needed datafile 7
+ORA-00283: recovery session canceled due to errors
+ORA-01124: cannot recover data file 7 - file is in use or recovery
+ORA-01110: data file 7: '/opt/oracle/oradata/ORCL/users01.dbf'
+
+
+RMAN> backup validate force datafile 7;
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished backup at 24-DEC-26
+
+
+RMAN> backup validate full datafile 7;
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished backup at 24-DEC-26
+
+
+RMAN> backup validate reuse datafile 7;
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished backup at 24-DEC-26
+
+
+RMAN> backup validate nochecksum datafile 7;
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished backup at 24-DEC-26
+
+
+RMAN> backup validate cumulative datafile 7;
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished backup at 24-DEC-26
+
+
+RMAN> backup validate consistent datafile 7;
+Starting backup at 24-DEC-26
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of backup command at 12/24/2026 07:39:59
+RMAN-06964: option consistent cannot be used with VALIDATE
+
+
+RMAN> backup validate noexclude datafile 7;
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished backup at 24-DEC-26
+
+
+RMAN> backup validate as backupset datafile 7;
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished backup at 24-DEC-26
+
+
+RMAN> backup validate pool 3 datafile 7;
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished backup at 24-DEC-26
+
+
+RMAN> backup validate (datafile 7);
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished backup at 24-DEC-26
+
+
+RMAN> backup validate (datafile 7) (datafile 6);
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00006 name=/opt/oracle/oradata/ORCL/users02.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+6    OK     0              373          640             4839645   
+  File Name: /opt/oracle/oradata/ORCL/users02.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              55              
+  Index      0              13              
+  Other      0              199             
+
+Finished backup at 24-DEC-26
+
+
+RMAN> backup validate (datafile 7 filesperset 1) (tablespace users);
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+input datafile file number=00006 name=/opt/oracle/oradata/ORCL/users02.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+6    OK     0              373          640             4839645   
+  File Name: /opt/oracle/oradata/ORCL/users02.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              55              
+  Index      0              13              
+  Other      0              199             
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished backup at 24-DEC-26
+
+
+RMAN> backup validate (datafile 7, 6 tag 'zz' format '/tmp/%U');
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+input datafile file number=00006 name=/opt/oracle/oradata/ORCL/users02.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+6    OK     0              373          640             4839645   
+  File Name: /opt/oracle/oradata/ORCL/users02.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              55              
+  Index      0              13              
+  Other      0              199             
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished backup at 24-DEC-26
+
+
+RMAN> backup validate datafile 7 datafile 6;
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00006 name=/opt/oracle/oradata/ORCL/users02.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+6    OK     0              373          640             4839645   
+  File Name: /opt/oracle/oradata/ORCL/users02.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              55              
+  Index      0              13              
+  Other      0              199             
+
+Finished backup at 24-DEC-26
+
+
+RMAN> backup validate datafile 7 spfile;
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+channel ORA_DISK_1: starting full datafile backup set
+channel ORA_DISK_1: specifying datafile(s) in backup set
+including current SPFILE in backup set
+channel ORA_DISK_1: backup set complete, elapsed time: 00:00:00
+List of Control File and SPFILE
+===============================
+File Type    Status Blocks Failing Blocks Examined
+------------ ------ -------------- ---------------
+SPFILE       OK     0              2               
+Finished backup at 24-DEC-26
+
+
+RMAN> backup validate database 'q';
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of backup command at 12/24/2026 07:40:13
+RMAN-07537: command only allowed in a container database
+
+
+RMAN> validate datafile 7 datafile 
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-00558: error encountered while parsing input commands
+RMAN-01009: syntax error: found "datafile": expecting one of: "block, check, device, from, include, mirror, noexclude, nonlogged, plus, section, skipoffline, skip readonly, skipinaccessible, comma, ;"
+RMAN-01007: at line 1 column 21 file: standard input
+
+RMAN> validate datafile 7 check logical;
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished validate at 24-DEC-26
+
+
+RMAN> validate check logical datafile 7;
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished validate at 24-DEC-26
+
+
+RMAN> validate datafile 7 skip readonly;
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished validate at 24-DEC-26
+
+
+RMAN> validate datafile 9 skip readonly;
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+skipping read-only file 9
+Finished validate at 24-DEC-26
+
+
+RMAN> validate datafile 7 device type disk;
+Starting validate at 24-DEC-26
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of validate command at 12/24/2026 07:40:16
+RMAN-06950: invalid validate option specified: DEVICE TYPE
+
+
+RMAN> validate database skip readonly skip offline;
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+skipping read-only file 9
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00001 name=/opt/oracle/oradata/ORCL/system01.dbf
+input datafile file number=00003 name=/opt/oracle/oradata/ORCL/sysaux01.dbf
+input datafile file number=00004 name=/opt/oracle/oradata/ORCL/undotbs01.dbf
+input datafile file number=00008 name=/opt/oracle/oradata/ORCL/t200.dbf
+input datafile file number=00011 name=/opt/oracle/oradata/ORCL/rcat01.dbf
+input datafile file number=00005 name=/opt/oracle/oradata/ORCL/refuge02.dbf
+input datafile file number=00002 name=/opt/oracle/oradata/ORCL/photos01.dbf
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+input datafile file number=00006 name=/opt/oracle/oradata/ORCL/users02.dbf
+input datafile file number=00010 name=/opt/oracle/oradata/ORCL/t15.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+1    OK     0              17828        121618          4851005   
+  File Name: /opt/oracle/oradata/ORCL/system01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              84945           
+  Index      0              13495           
+  Other      0              5332            
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+2    OK     0              1            3841            2043905   
+  File Name: /opt/oracle/oradata/ORCL/photos01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              0               
+  Index      0              0               
+  Other      0              3839            
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+3    OK     0              22070        78106           4849648   
+  File Name: /opt/oracle/oradata/ORCL/sysaux01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              7590            
+  Index      0              4922            
+  Other      0              43498           
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+4    OK     0              1            43544           4851326   
+  File Name: /opt/oracle/oradata/ORCL/undotbs01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              0               
+  Index      0              0               
+  Other      0              43519           
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+5    OK     0              1            6402            4081974   
+  File Name: /opt/oracle/oradata/ORCL/refuge02.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              33              
+  Index      0              5               
+  Other      0              6361            
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+6    OK     0              373          640             4839645   
+  File Name: /opt/oracle/oradata/ORCL/users02.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              55              
+  Index      0              13              
+  Other      0              199             
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4847735   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+8    OK     0              1            25601           2052073   
+  File Name: /opt/oracle/oradata/ORCL/t200.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              1406            
+  Index      0              0               
+  Other      0              24193           
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+10   OK     0              57           641             3096112   
+  File Name: /opt/oracle/oradata/ORCL/t15.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              5               
+  Index      0              0               
+  Other      0              578             
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+11   OK     0              10209        12800           4706683   
+  File Name: /opt/oracle/oradata/ORCL/rcat01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              564             
+  Index      0              484             
+  Other      0              1543            
+
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+including current control file for validation
+including current SPFILE in backup set
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Control File and SPFILE
+===============================
+File Type    Status Blocks Failing Blocks Examined
+------------ ------ -------------- ---------------
+SPFILE       OK     0              2               
+Control File OK     0              1048            
+Finished validate at 24-DEC-26
+
+
+RMAN> 
+
+Recovery Manager complete.
+
+Tablespace altered.
+

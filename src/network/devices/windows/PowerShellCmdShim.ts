@@ -192,11 +192,15 @@ export async function runPowerShellShim(
   }
 
   const source = rawArgs && rawArgs.length === args.length ? rawArgs : args;
-  const raw = source.slice(psScriptStart(args)).join(' ').trim();
-  if (!raw) return '';
-  const script = stripBalancedQuotes(raw);
+  const script = powerShellInlineScript(source);
+  if (script === null) return '';
   const state: State = ctx.shimState ?? createShimState();
   return evalScript(state, script, ctx);
+}
+
+export function powerShellInlineScript(args: string[]): string | null {
+  const script = stripBalancedQuotes(args.slice(psScriptStart(args)).join(' ').trim());
+  return script === '' ? null : script;
 }
 
 function stripBalancedQuotes(s: string): string {

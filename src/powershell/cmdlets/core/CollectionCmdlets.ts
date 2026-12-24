@@ -167,7 +167,7 @@ export class WhereObjectCmdlet implements ICmdlet {
   }
 }
 
-function isTruthy(val: PSValue): boolean {
+export function isTruthy(val: PSValue): boolean {
   if (val === null || val === undefined) return false;
   if (typeof val === 'boolean') return val;
   if (typeof val === 'number')  return val !== 0;
@@ -415,15 +415,13 @@ export class SortObjectCmdlet implements ICmdlet {
       : (ctx.positional.length ? flattenProps(ctx.positional) : []);
     const keyArgs: PSValue[] = keysRaw.length ? keysRaw : [null];
 
-    const keyVal = (item: PSValue, keyArg: PSValue): PSValue => keyOfItem(ctx, item, keyArg);
-    const cmp1 = (av: PSValue, bv: PSValue): number => compareKeys(av, bv, ci);
 
     // Stable multi-key sort (PowerShell's Sort-Object is stable).
     const sorted = input
       .map((v, i) => [v, i] as [PSValue, number])
       .sort(([a, ia], [b, ib]) => {
         for (const ka of keyArgs) {
-          const c = cmp1(keyVal(a, ka), keyVal(b, ka));
+          const c = compareKeys(keyOfItem(ctx, a, ka), keyOfItem(ctx, b, ka), ci);
           if (c !== 0) return desc ? -c : c;
         }
         return ia - ib; // stable
@@ -434,7 +432,7 @@ export class SortObjectCmdlet implements ICmdlet {
     if (uniq) {
       const seen = new Set<string>();
       result = sorted.filter(item => {
-        const joined = keyArgs.map(k => psValueToString(keyVal(item, k))).join(GROUP_KEY_DELIMITER);
+        const joined = keyArgs.map(k => psValueToString(keyOfItem(ctx, item, k))).join(GROUP_KEY_DELIMITER);
         const key = ci ? joined.toLowerCase() : joined;
         if (seen.has(key)) return false;
         seen.add(key);
