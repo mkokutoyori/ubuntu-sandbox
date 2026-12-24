@@ -3136,7 +3136,7 @@ export class RmanJobEngine implements IRmanJobEngine {
       if (!holds('DATAFILECOPY')) say(NO_DATAFILE_COPY);
       if (!holds('CONTROLFILECOPY')) say(NO_CONTROLFILE_COPY);
       const withLogs = job?.params?.withoutLogs !== 'true';
-      if (withLogs && this._archivedLogs().length === 0) say(NO_ARCHIVED_LOG);
+      if (this._archivedLogs().length === 0) say(NO_ARCHIVED_LOG);
       crosscheckCopies('DATAFILECOPY', 'CONTROLFILECOPY');
       if (withLogs) crosscheckArchivedLogs();
       return settle();

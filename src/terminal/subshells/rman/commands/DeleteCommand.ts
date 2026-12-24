@@ -236,11 +236,12 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const copies = copiesInListingOrder([...datafileCopies, ...controlfileCopies]);
     const archived = everything && tag === undefined ? this.archivelogPlan([], cmdCtx, expiredOnly) : null;
     const logs = archived?.selected ?? [];
+    const nothingArchived = tag === undefined ? logs.length === 0 : (cmdCtx.ctx.getArchivedLogs?.() ?? []).length === 0;
     const channel = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
     const missing = [
       ...(!controlfileOnly && datafileCopies.length === 0 ? [NO_DATAFILE_COPY] : []),
       ...(wantsControlfile && controlfileCopies.length === 0 ? [NO_CONTROLFILE_COPY] : []),
-      ...(everything && tag === undefined && logs.length === 0 ? [NO_ARCHIVED_LOG] : []),
+      ...(everything && nothingArchived ? [NO_ARCHIVED_LOG] : []),
     ];
     const listing = [
       ...channel, ...missing,

@@ -70,7 +70,7 @@ describe('RMAN spreads its work over the channels, as on 19.3', () => {
     expect(counts(rman('crosscheck copy of database;'), 'Crosschecked')).toEqual([1, 2, 2]);
     const deleted = rman('delete noprompt copy tag c1;');
     expect(counts(deleted, 'Deleted')).toEqual([1, 2, 2]);
-    expect(deleted).not.toContain('does not match any archived log');
+    expect(deleted).toContain('specification does not match any archived log in the repository');
     rman('configure controlfile autobackup off;\nbackup tablespace two filesperset 1 tag b1;');
     expect(counts(rman('delete noprompt backup tag b1;'), 'Deleted')).toEqual([1, 1]);
   });
