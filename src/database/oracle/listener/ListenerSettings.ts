@@ -6,6 +6,7 @@ interface SettingDefinition {
   readonly kind: SettingKind;
   readonly initial: string;
   readonly fileName?: string;
+  readonly outlivesReload?: boolean;
 }
 
 const DEFINITIONS = {
@@ -14,7 +15,7 @@ const DEFINITIONS = {
   connection_rate_limit: { kind: 'number', initial: '0', fileName: 'CONNECTION_RATE' },
   trc_level: { kind: 'trace', initial: 'off', fileName: 'TRACE_LEVEL' },
   log_status: { kind: 'log', initial: 'ON', fileName: 'LOGGING' },
-  save_config_on_stop: { kind: 'switch', initial: 'OFF', fileName: 'SAVE_CONFIG_ON_STOP' },
+  save_config_on_stop: { kind: 'switch', initial: 'OFF', fileName: 'SAVE_CONFIG_ON_STOP', outlivesReload: true },
   dynamic_registration: { kind: 'switch', initial: 'ON', fileName: 'DYNAMIC_REGISTRATION' },
   enable_global_dynamic_endpoint: { kind: 'switch', initial: 'OFF', fileName: 'ENABLE_GLOBAL_DYNAMIC_ENDPOINT' },
   valid_node_checking_registration: { kind: 'registration', initial: '', fileName: 'VALID_NODE_CHECKING_REGISTRATION' },
@@ -92,6 +93,8 @@ export class ListenerSettings {
       const written = definition.fileName === undefined ? undefined : listenerFileParameter(file, definition.fileName, listener);
       const parsed = written === undefined ? null : parseSetting(setting, written);
       if (parsed !== null && 'value' in parsed) this.values.set(setting, parsed.value);
+      else if (definition.outlivesReload !== true) this.values.delete(setting);
+      if (definition.outlivesReload !== true) this.changed.delete(setting);
     }
   }
 

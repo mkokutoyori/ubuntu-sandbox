@@ -9,7 +9,9 @@
  * like any machine when the address of the server is not invited (its service disappears, ALTER SYSTEM REGISTER is logged 12546);
  * lsnrctl from another machine reads TNS-01189, which the log of the listener keeps; ADMIN_RESTRICTIONS_<listener> = ON answers
  * TNS-12508 to every set command; VALID_NODE_CHECKING_REGISTRATION refuses an unknown word with TNS-01176.
- * Discriminated against the code before the change: 9 of the 10 cases fall; the WITNESS (both machines reach the listener when
+ * lsnrctl reload puts trc_level, inbound_connect_timeout, startup_waittime and log_status back to the file or their default, and
+ * keeps save_config_on_stop.
+ * Discriminated against the code before the change: 10 of the 11 cases fall; the WITNESS (both machines reach the listener when
  * nothing is configured) passes either way and proves the lab.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -150,6 +152,15 @@ describe('administration of the listener', () => {
     expect(await server('lsnrctl set log_status off')).toContain('TNS-12508: TNS:listener could not resolve the COMMAND given');
     expect(await server('lsnrctl show log_status')).toContain('LISTENER parameter "log_status" set to ON');
     expect(await log()).toContain(' * log_status * 12508\nTNS-12508: TNS:listener could not resolve the COMMAND given');
+  });
+
+  it('a reload forgets what set changed, except save_config_on_stop', async () => {
+    const { server } = await lab();
+    for (const change of ['trc_level user', 'inbound_connect_timeout 33', 'log_status off', 'save_config_on_stop on']) await server(`lsnrctl set ${change}`);
+    await server('lsnrctl reload');
+    for (const [setting, value] of [['trc_level', 'off'], ['inbound_connect_timeout', '60'], ['log_status', 'ON'], ['save_config_on_stop', 'ON']]) {
+      expect(await server(`lsnrctl show ${setting}`)).toContain(`LISTENER parameter "${setting}" set to ${value}`);
+    }
   });
 
   it('VALID_NODE_CHECKING_REGISTRATION takes the documented words only', async () => {
