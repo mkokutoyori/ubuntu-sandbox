@@ -933,6 +933,8 @@ export const ORACLE_ERRORS = {
   SP2_0564: 'SP2-0564: Object "%s" is INVALID, it may not be described.',
   SP2_0568: 'SP2-0568: No bind variables declared.',
   SP2_0676: 'SP2-0676: Bind variable length cannot exceed %s',
+  SP2_0614: 'SP2-0614: Server version too low for this feature',
+  SP2_1539: 'SP2-1539: Edition requires Oracle Database 11g or later.',
   SP2_0640: 'SP2-0640: Not connected',
   SP2_0611: 'SP2-0611: Error enabling STATISTICS report',
   SP2_0612: 'SP2-0612: Error generating AUTOTRACE %s report',

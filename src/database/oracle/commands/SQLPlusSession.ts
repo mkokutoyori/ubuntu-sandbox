@@ -43,10 +43,14 @@ import { OracleError } from '../../engine/types/DatabaseError';
 import type { RecoveryRunner } from './RecoveryRunner';
 import type { HostCommandRunner } from './HostCommandRunner';
 
-import { QueryResultRenderer, type ColumnFormat } from './QueryResultRenderer';
+import { QueryResultRenderer, type ColumnFormat, type RenderSettings } from './QueryResultRenderer';
 import { ReportSpecs } from './ReportSpecs';
-import { builtInColumnFormats, columnListing, findColumnFormat, parseColumnOptions, SHOW_PARAMETER_COLUMNS, SHOW_SPPARAMETER_COLUMNS } from './ColumnCommand';
-import { oracleVarchar2 } from '../../engine/catalog/DataType';
+import {
+  builtInColumnFormats, columnListing, findColumnFormat, parseColumnOptions, SHOW_CON_ID_COLUMN, SHOW_CON_NAME_COLUMN, SHOW_EDITION_COLUMN, SHOW_ERRORS_COLUMNS,
+  SHOW_PARAMETER_COLUMNS, SHOW_PDBS_COLUMNS, SHOW_RECYCLEBIN_COLUMNS, SHOW_SGA_COLUMNS, SHOW_SPPARAMETER_COLUMNS,
+} from './ColumnCommand';
+import { SQLPLUS_SGA_QUERY } from '../security/audit/InstanceLifecycleAudit';
+import { oracleVarchar2, parseOracleType } from '../../engine/catalog/DataType';
 import { describeServerOutput, formatServerOutput, parseServerOutput, type ServerOutputFormat } from './ServerOutput';
 import { CONTINUE_WITHOUT_TRANSACTION, NO_SUCH_FILE, decideExit, osMessage, parseWhenever, wheneverCondition, type ContinueTransaction, type ErrorAction, type ExitStatusContext, type OsError } from './SqlPlusExitStatus';
 import { bindDeclarationLines, bindDisplayType, declareBindType } from './SqlPlusBindVariable';
@@ -188,6 +192,15 @@ function raisedByOracleClient(message: string): boolean {
 const FRENCH_DESCRIBE_HEADINGS = { name: 'Nom', nullable: 'NULL ?', type: 'Type' };
 const ERROR_BLOCK_END: readonly string[] = ['', ''];
 const NO_LONGER_CONNECTED = 'Warning: You are no longer connected to ORACLE.';
+const EDITION_QUERY = "SELECT SYS_CONTEXT('USERENV', 'CURRENT_EDITION_NAME') FROM DUAL";
+const ERROR_PLACE_LENGTH = 81;
+const ERROR_TEXT_LENGTH = 4000;
+const RECYCLED_TYPE_LENGTH = 25;
+const DROP_TIME_LENGTH = 19;
+const SGA_LABEL_LENGTH = 24;
+const SGA_UNIT_LENGTH = 5;
+const CONTEXT_VALUE_LENGTH = 256;
+const PDB_STATE_LENGTH = 10;
 const PDBS_QUERY = 'SELECT CON_ID, NAME, OPEN_MODE, RESTRICTED FROM V$PDBS ORDER BY CON_ID';
 const SHOW_SPPARAMETER_QUERY = 'SELECT SID, NAME, TYPE, DISPLAY_VALUE FROM V$SPPARAMETER WHERE NAME LIKE';
 const RECYCLEBIN_TABLES_QUERY = "SELECT ORIGINAL_NAME, OBJECT_NAME, TYPE, DROPTIME FROM USER_RECYCLEBIN WHERE TYPE = 'TABLE' ORDER BY ORIGINAL_NAME, DROPTIME DESC, DROPSCN";
@@ -372,8 +385,6 @@ function lastLogonText(timestampTz: string, language: string): string {
 }
 
 
-const ERROR_TEXT_WIDTH = 65;
-
 function argumentTable(parameters: readonly DescribedArgument[]): string[] {
   if (parameters.length === 0) return [];
   return [
@@ -382,18 +393,6 @@ function argumentTable(parameters: readonly DescribedArgument[]): string[] {
     ...parameters.map(p => ` ${padToWidth(p.name, 31)}${padToWidth(p.dataType, 24)}${padToWidth(p.mode === 'IN OUT' ? 'IN/OUT' : p.mode, 6)}${p.hasDefault ? ' DEFAULT' : ''}`),
   ];
 }
-
-function wrapWords(line: string, width: number): string[] {
-  const out: string[] = [];
-  let current = '';
-  for (const word of line.split(' ')) {
-    if (current !== '' && current.length + 1 + word.length > width) { out.push(current); current = word; }
-    else current = current === '' ? word : `${current} ${word}`;
-  }
-  if (current !== '') out.push(current);
-  return out;
-}
-
 
 function endsWithContinuationMark(line: string): boolean {
   return line.length > 1 && line.endsWith('-') && !line.trimStart().startsWith('--');
@@ -2302,7 +2301,7 @@ export class SQLPlusSession {
     }).join('\n');
   }
 
-  private formatQueryResult(result: ResultSet, recsep: SQLPlusSettings['recsep'] = this.settings.recsep): string[] {
+  private formatQueryResult(result: ResultSet, overrides: Partial<RenderSettings> = {}): string[] {
     const session = this.executor?.getContext().session as { nlsDateFormat?: string; nlsTimestampFormat?: string; nlsTimestampTzFormat?: string; nls?: { numberLocale(): { decimal: string }; get(name: 'NLS_DATE_LANGUAGE'): string } } | undefined;
     const dateLanguage = session?.nls?.get('NLS_DATE_LANGUAGE');
     const renderer = new QueryResultRenderer(
@@ -2312,7 +2311,7 @@ export class SQLPlusSession {
         linesize: this.settings.linesize,
         colsep: this.settings.colsep,
         underline: this.settings.underline,
-        recsep,
+        recsep: this.settings.recsep,
         recsepchar: this.settings.recsepchar,
         newpage: this.settings.newpage,
         breaks: this.reportSpecs.breakSpecs(),
@@ -2343,6 +2342,7 @@ export class SQLPlusSession {
           release: SQLPLUS_RELEASE_NUMBER,
           variable: name => this.definedEntry(name),
         },
+        ...overrides,
       },
       this.columnFormats,
     );
@@ -2406,12 +2406,16 @@ export class SQLPlusSession {
 
   private compilationErrorLines(type: string, shownName: string, entry: StoredUnitErrors | undefined): string[] {
     if (entry === undefined || entry.errors.length === 0) return ['No errors.'];
-    const lines = [`Errors for ${type} ${shownName}:`, '', 'LINE/COL ERROR', '-------- ' + '-'.repeat(65)];
-    for (const err of [...entry.errors].sort((a, b) => a.line - b.line || a.position - b.position || (a.text < b.text ? -1 : a.text > b.text ? 1 : 0))) {
-      const wrapped = err.text.split('\n').map(line => line.trim()).filter(line => line !== '').flatMap(line => wrapWords(line, ERROR_TEXT_WIDTH));
-      wrapped.forEach((line, index) => lines.push(index === 0 ? `${padToWidth(`${err.line}/${err.position}`, 8)} ${line}` : `${' '.repeat(9)}${line}`));
-    }
-    return lines;
+    const errors = [...entry.errors].sort((a, b) => a.line - b.line || a.position - b.position || (a.text < b.text ? -1 : a.text > b.text ? 1 : 0));
+    return [`Errors for ${type} ${shownName}:`, ...this.formatQueryResult({
+      isQuery: true,
+      columns: [SQLPlusSession.textColumn(SHOW_ERRORS_COLUMNS.place, ERROR_PLACE_LENGTH), SQLPlusSession.textColumn(SHOW_ERRORS_COLUMNS.error, ERROR_TEXT_LENGTH)],
+      rows: errors.map(({ line, position, text }) => [`${line}/${position}`, text.split('\n').map(part => part.trim()).filter(part => part !== '').join('\n')]),
+    })];
+  }
+
+  private static textColumn(name: string, length: number): ColumnMeta {
+    return { name, dataType: oracleVarchar2(length) };
   }
 
   // ── SET command ──────────────────────────────────────────────────
@@ -2739,7 +2743,7 @@ export class SQLPlusSession {
 
   private showParameters(option: 'PARAMETERS' | 'SPPARAMETERS', search: string): string[] {
     if (!this.connected) return [ORACLE_ERRORS.SP2_0640];
-    const text = (name: string, length: number): ColumnMeta => ({ name, dataType: oracleVarchar2(length) });
+    const text = SQLPlusSession.textColumn;
     if (option === 'SPPARAMETERS') {
       let specified: ResultSet;
       try {
@@ -2752,7 +2756,7 @@ export class SQLPlusSession {
         isQuery: true,
         columns: [text(SHOW_SPPARAMETER_COLUMNS.sid, PARAMETER_NAME_LENGTH), text(SHOW_SPPARAMETER_COLUMNS.name, PARAMETER_NAME_LENGTH), text('TYPE', PARAMETER_TYPE_NAME_LENGTH), text(SHOW_SPPARAMETER_COLUMNS.value, PARAMETER_VALUE_LENGTH)],
         rows: specified.rows,
-      }, 'OFF');
+      }, { recsep: 'OFF' });
     }
     const matching = [...this.sessionParameters()].filter(([name]) => name.includes(search)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     if (matching.length === 0) return [];
@@ -2760,7 +2764,7 @@ export class SQLPlusSession {
       isQuery: true,
       columns: [text(SHOW_PARAMETER_COLUMNS.name, PARAMETER_NAME_LENGTH), text('TYPE', PARAMETER_TYPE_NAME_LENGTH), text(SHOW_PARAMETER_COLUMNS.value, PARAMETER_VALUE_LENGTH)],
       rows: matching.map(([name, value]) => [name, this.getParamTypeStr(value, name), parameterDisplay(name, parameterBytes(value))]),
-    }, 'OFF');
+    }, { recsep: 'OFF' });
   }
 
   private showRecyclebin(): string[] {
@@ -2772,11 +2776,44 @@ export class SQLPlusSession {
       return this.errorReport([err instanceof Error ? err.message : String(err)]);
     }
     if (dropped.rows.length === 0) return [];
-    return [
-      'ORIGINAL NAME    RECYCLEBIN NAME                OBJECT TYPE  DROP TIME',
-      `${'-'.repeat(16)} ${'-'.repeat(30)} ${'-'.repeat(12)} ${'-'.repeat(19)}`,
-      ...dropped.rows.map(([original, binName, type, droptime]) => `${padToWidth(String(original ?? ''), 16)} ${padToWidth(String(binName ?? ''), 30)} ${padToWidth(String(type ?? ''), 12)} ${String(droptime ?? '')}`),
-    ];
+    const text = SQLPlusSession.textColumn;
+    return this.formatQueryResult({
+      isQuery: true,
+      columns: [
+        text(SHOW_RECYCLEBIN_COLUMNS.originalName, PARAMETER_NAME_LENGTH), text(SHOW_RECYCLEBIN_COLUMNS.objectName, PARAMETER_NAME_LENGTH),
+        text(SHOW_RECYCLEBIN_COLUMNS.objectType, RECYCLED_TYPE_LENGTH), text(SHOW_RECYCLEBIN_COLUMNS.dropTime, DROP_TIME_LENGTH),
+      ],
+      rows: dropped.rows,
+    }, { heading: true, pagesize: Infinity, newpage: 'NONE', colsep: ' ', underline: '-', recsep: 'OFF', titles: undefined, breaks: [], computes: [] });
+  }
+
+  private showSga(): string[] {
+    if (!this.connected || (!this.executor && !this.netSession)) return [ORACLE_ERRORS.SP2_0640];
+    let areas: ResultSet;
+    try {
+      areas = this.executeOnServer(SQLPLUS_SGA_QUERY);
+    } catch (err: unknown) {
+      return this.errorReport([err instanceof Error ? err.message : String(err)]);
+    }
+    return this.formatQueryResult({
+      isQuery: true,
+      columns: [SQLPlusSession.textColumn(SHOW_SGA_COLUMNS.name, SGA_LABEL_LENGTH), { name: 'SUM(VALUE)', dataType: parseOracleType('NUMBER') }, SQLPlusSession.textColumn(SHOW_SGA_COLUMNS.units, SGA_UNIT_LENGTH)],
+      rows: areas.rows,
+    }, { heading: false });
+  }
+
+  private showContainerValue(column: string, value: () => string): string[] {
+    if (!this.connected || (!this.executor && !this.netSession)) return [ORACLE_ERRORS.SP2_0640, oracleError(ORACLE_ERRORS.SP2_0641, 'SHOW CONTAINER')];
+    return this.showContextValue(column, value);
+  }
+
+  private showContextValue(column: string, value: () => string): string[] {
+    return this.formatQueryResult({ isQuery: true, columns: [SQLPlusSession.textColumn(column, CONTEXT_VALUE_LENGTH)], rows: [[value()]] });
+  }
+
+  private showEdition(): string[] {
+    if (!this.connected || (!this.executor && !this.netSession)) return [ORACLE_ERRORS.SP2_0614, ORACLE_ERRORS.SP2_1539];
+    return this.showContextValue(SHOW_EDITION_COLUMN, () => String(this.executeOnServer(EDITION_QUERY).rows[0]?.[0] ?? ''));
   }
 
   private showPdbs(): string[] {
@@ -2789,12 +2826,15 @@ export class SQLPlusSession {
       return ['ERROR:', err instanceof Error ? err.message : String(err), ORACLE_ERRORS.SP2_1545];
     }
     if (pdbs.rows.length === 0) return [];
-    return [
-      '',
-      `${'CON_ID'.padStart(10)} ${padToWidth('CON_NAME', 30)} ${padToWidth('OPEN MODE', 10)} RESTRICTED`,
-      `${'-'.repeat(10)} ${'-'.repeat(30)} ${'-'.repeat(10)} ${'-'.repeat(10)}`,
-      ...pdbs.rows.map(([conId, name, openMode, restricted]) => `${String(conId ?? '').padStart(10)} ${padToWidth(String(name ?? ''), 30)} ${padToWidth(String(openMode ?? ''), 10)} ${String(restricted ?? '')}`.trimEnd()),
-    ];
+    const text = SQLPlusSession.textColumn;
+    return this.formatQueryResult({
+      isQuery: true,
+      columns: [
+        { name: SHOW_PDBS_COLUMNS.conId, dataType: parseOracleType('NUMBER') }, text(SHOW_PDBS_COLUMNS.name, PARAMETER_NAME_LENGTH),
+        text(SHOW_PDBS_COLUMNS.openMode, PDB_STATE_LENGTH), text(SHOW_PDBS_COLUMNS.restricted, PDB_STATE_LENGTH),
+      ],
+      rows: pdbs.rows,
+    });
   }
 
   private sessionParameters(): Map<string, string> {
@@ -2994,8 +3034,8 @@ export class SQLPlusSession {
       case 'COLSEP': return [`colsep "${this.settings.colsep}"`];
       case 'COMPATIBILITY': return ['compatibility version NATIVE'];
       case 'CONCAT': return [character('concat', this.settings.concat)];
-      case 'CON_ID': return ['', 'CON_ID', '------------------------------', String(this.currentContainer().id)];
-      case 'CON_NAME': return ['', 'CON_NAME', '------------------------------', this.currentContainer().name];
+      case 'CON_ID': return this.showContainerValue(SHOW_CON_ID_COLUMN, () => String(this.currentContainer().id));
+      case 'CON_NAME': return this.showContainerValue(SHOW_CON_NAME_COLUMN, () => this.currentContainer().name);
       case 'COPYCOMMIT': return ['copycommit 0'];
       case 'COPYTYPECHECK': return ['COPYTYPECHECK is ON'];
       case 'DEFINE': return [character('define', this.settings.define)];
@@ -3003,6 +3043,7 @@ export class SQLPlusSession {
       case 'DOCUMENT': return ['document ON'];
       case 'ECHO': return [`echo ${onOff(this.settings.echo && !this.silent)}`];
       case 'EDITFILE': return ['editfile "afiedt.buf"'];
+      case 'EDITION': return this.showEdition();
       case 'EMBEDDED': return ['embedded OFF'];
       case 'ERRORLOGGING': return ['errorlogging is OFF'];
       case 'ESCAPE': return [character('escape', this.settings.escape)];
@@ -3042,7 +3083,7 @@ export class SQLPlusSession {
       case 'SCAN': return [`scan ${onOff(this.settings.scan)}`];
       case 'SECUREDCOL': return ['securedcol is OFF'];
       case 'SERVEROUTPUT': return [this.describeServerOutput()];
-      case 'SGA': return !this.connected || !this.executor ? [ORACLE_ERRORS.SP2_0640] : ['', ...this.db.instance.sgaReport()];
+      case 'SGA': return this.showSga();
       case 'SHIFTINOUT': return ['shiftinout INVISIBLE'];
       case 'SHOWMODE': return ['showmode OFF'];
       case 'SPACE': return [`space ${this.settings.colsep.length}`];
@@ -3714,10 +3755,10 @@ export class SQLPlusSession {
       return this.ok(blocks.flatMap((block, index) => (index === 0 ? block : ['', ...block])));
     }
 
-    const nameEnd = args.search(/\s/);
-    const typedName = nameEnd < 0 ? args : args.slice(0, nameEnd);
+    const nameToken = /^(?:"[^"]*"|'[^']*'|\S+)/.exec(args)?.[0] ?? args;
+    const typedName = nameToken.replace(/^(["'])(.*)\1$/, '$2');
     const colName = typedName.toUpperCase();
-    const optionText = nameEnd < 0 ? '' : args.slice(nameEnd).trim();
+    const optionText = args.slice(nameToken.length).trim();
 
     const stored = findColumnFormat(this.columnFormats, typedName);
     if (optionText === '') {

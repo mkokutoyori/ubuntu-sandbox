@@ -111,17 +111,20 @@ interface TimestampDisplay { precision: number; zone: boolean }
 
 function wordWrap(text: string, width: number): string[] {
   const lines: string[] = [];
-  let current = '';
-  for (const word of text.split(/\s+/).filter(candidate => candidate !== '')) {
-    if (current !== '' && current.length + 1 + word.length <= width) { current += ` ${word}`; continue; }
-    if (current !== '') lines.push(current);
-    let rest = word;
-    while (rest.length > width) { lines.push(rest.slice(0, width)); rest = rest.slice(width); }
-    current = rest;
+  for (const paragraph of text.split('\n')) {
+    let rest = paragraph.trim();
+    while (rest !== '') {
+      const breakAt = rest.length <= width ? rest.length : rest.slice(0, width + 1).search(/\s+\S*$/);
+      const taken = breakAt > 0 ? breakAt : width;
+      lines.push(rest.slice(0, taken));
+      rest = rest.slice(taken).trimStart();
+    }
   }
-  if (current !== '') lines.push(current);
   return lines.length === 0 ? [''] : lines;
 }
+
+const chunksOf = (line: string, width: number): string[] =>
+  (line.length <= width ? [line] : Array.from({ length: Math.ceil(line.length / width) }, (_, i) => line.slice(i * width, (i + 1) * width)));
 
 type BodyEntry =
   | { readonly kind: 'row'; readonly row: number; readonly lines: readonly string[]; readonly atPageTop: readonly string[] }
@@ -555,18 +558,12 @@ export class QueryResultRenderer {
   private renderCellLines(value: unknown, col: RenderColumn): string[] {
     if (col.characterFormatOnNumber && value !== null && value !== undefined) return ['#'.repeat(col.width)];
     const text = this.renderValue(value, col.format, col.numeric, col.isDate, col.timestamp, col.isLong === true, col.nullText, col.interval, col.floating);
-    if (text.includes('\n')) {
-      return text.split('\n').flatMap(line => (line.length <= col.width ? [line] : Array.from({ length: Math.ceil(line.length / col.width) }, (_, i) => line.slice(i * col.width, (i + 1) * col.width))));
-    }
-    if (text.length <= col.width) return [text];
-    if (col.numeric && value !== null && value !== undefined) return ['#'.repeat(col.width)];
-    if (col.wrap === 'TRUNCATED' || (col.wrap === undefined && !this.settings.wrap)) return [text.slice(0, col.width)];
+    const overflows = col.numeric && value !== null && value !== undefined && text.length > col.width;
+    if (overflows) return ['#'.repeat(col.width)];
+    const cut = col.wrap === 'TRUNCATED' || (col.wrap === undefined && !this.settings.wrap);
+    if (cut) return [text.split('\n')[0].slice(0, col.width)];
     if (col.wrap === 'WORD_WRAPPED') return wordWrap(text, col.width);
-    const chunks: string[] = [];
-    for (let i = 0; i < text.length; i += col.width) {
-      chunks.push(text.slice(i, i + col.width));
-    }
-    return chunks;
+    return text.split('\n').flatMap(line => chunksOf(line, col.width));
   }
 
   private renderTimestamp(value: string, display: TimestampDisplay): string | null {

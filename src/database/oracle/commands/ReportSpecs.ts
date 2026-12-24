@@ -1,6 +1,6 @@
 export type ComputeFunction = 'AVG' | 'COUNT' | 'MINIMUM' | 'MAXIMUM' | 'NUMBER' | 'SUM' | 'STD' | 'VARIANCE';
 
-export type BreakTarget = { kind: 'column'; name: string } | { kind: 'report' } | { kind: 'row' };
+export type BreakTarget = { kind: 'column'; name: string; shown: string } | { kind: 'report' } | { kind: 'row' };
 
 export interface BreakSpec {
   target: BreakTarget;
@@ -15,6 +15,7 @@ export interface ComputeEntry {
 
 export interface ComputeSpec {
   column: string;
+  shown: string;
   on: BreakTarget;
   entries: ComputeEntry[];
 }
@@ -45,14 +46,16 @@ const tokenize = (text: string): string[] => text.match(/'[^']*'|"[^"]*"|\S+/g) 
 const sameTarget = (left: BreakTarget, right: BreakTarget): boolean =>
   left.kind === right.kind && (left.kind !== 'column' || (right.kind === 'column' && left.name === right.name));
 
+const shownName = (word: string): string => (unquote(word) === word ? word.toLowerCase() : unquote(word));
+
 const targetFor = (word: string): BreakTarget => {
-  const upper = word.toUpperCase();
+  const upper = unquote(word).toUpperCase();
   if (upper === 'REPORT') return { kind: 'report' };
   if (upper === 'ROW') return { kind: 'row' };
-  return { kind: 'column', name: upper };
+  return { kind: 'column', name: upper, shown: shownName(word) };
 };
 
-const targetName = (target: BreakTarget): string => (target.kind === 'column' ? target.name : target.kind);
+const targetName = (target: BreakTarget): string => (target.kind === 'column' ? target.shown : target.kind);
 
 export class ReportSpecs {
   private breaks: BreakSpec[] = [];
@@ -84,7 +87,7 @@ export class ReportSpecs {
       if (!/^(ON|BY|ACROSS)$/i.test(words[index])) return { output: [`SP2-0158: unknown BREAK option "${words[index].toLowerCase()}"`] };
       index++;
       if (index >= words.length) return { output: ['SP2-0017: missing column name after on keyword'] };
-      const spec: BreakSpec = { target: targetFor(unquote(words[index])), skip: 0, duplicates: false };
+      const spec: BreakSpec = { target: targetFor(words[index]), skip: 0, duplicates: false };
       index++;
       while (index < words.length && !/^(ON|BY|ACROSS)$/i.test(words[index])) {
         const word = words[index].toUpperCase();
@@ -132,16 +135,19 @@ export class ReportSpecs {
     }
     if (index >= words.length || entries.length === 0) return { output: ['SP2-0088: missing ON keyword'] };
     index++;
-    const columns: string[] = [];
-    while (index < words.length && words[index].toUpperCase() !== 'ON') columns.push(unquote(words[index++]).toUpperCase());
+    const columns: { name: string; shown: string }[] = [];
+    while (index < words.length && words[index].toUpperCase() !== 'ON') {
+      const typed = words[index++];
+      columns.push({ name: unquote(typed).toUpperCase(), shown: shownName(typed) });
+    }
     if (index >= words.length) return { output: ['SP2-0088: missing ON keyword'] };
     index++;
-    const targets = words.slice(index).map(word => targetFor(unquote(word)));
+    const targets = words.slice(index).map(word => targetFor(word));
     if (columns.length === 0 || targets.length === 0) return { output: ['SP2-0092: missing columns for ON keyword'] };
     for (const column of columns) {
       for (const on of targets) {
-        this.computes = this.computes.filter(existing => !(existing.column === column && sameTarget(existing.on, on)));
-        this.computes.push({ column, on, entries: entries.map(entry => ({ ...entry })) });
+        this.computes = this.computes.filter(existing => !(existing.column === column.name && sameTarget(existing.on, on)));
+        this.computes.push({ column: column.name, shown: column.shown, on, entries: entries.map(entry => ({ ...entry })) });
       }
     }
     return { output: warnings };
@@ -152,7 +158,7 @@ export class ReportSpecs {
     const ordered = [...this.breaks.filter(spec => spec.target.kind === 'report'), ...this.breaks.filter(spec => spec.target.kind !== 'report')];
     const lines = ordered.map((spec, i) => {
       const skip = spec.skip === 'PAGE' ? ' page ' : spec.skip > 0 ? ` skip ${spec.skip}` : '';
-      const body = `on ${targetName(spec.target).toLowerCase()}${skip} ${spec.duplicates ? 'dup' : 'nodup'}`;
+      const body = `on ${targetName(spec.target)}${skip} ${spec.duplicates ? 'dup' : 'nodup'}`;
       return i === 0 ? `break ${body}` : `          ${body}`;
     });
     return [...lines, ''];
@@ -160,6 +166,6 @@ export class ReportSpecs {
 
   private listComputes(): string[] {
     if (this.computes.length === 0) return ['SP2-0080: no COMPUTES currently defined'];
-    return [...this.computes.map(spec => `COMPUTE ${spec.entries.map(entry => `${entry.fn.toLowerCase()} LABEL '${entry.label}'`).join(' ')} OF ${spec.column.toLowerCase()} ON ${targetName(spec.on).toLowerCase()}`)];
+    return [...this.computes.map(spec => `COMPUTE ${spec.entries.map(entry => `${entry.fn.toLowerCase()} LABEL '${entry.label}'`).join(' ')} OF ${spec.shown} ON ${targetName(spec.on)}`)];
   }
 }
