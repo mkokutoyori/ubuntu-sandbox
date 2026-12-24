@@ -31,12 +31,12 @@ import { useNetworkStore } from '@/store/networkStore';
 import { getLocale, translate } from '@/i18n';
 import { useLocale } from '@/i18n/useLocale';
 import { saveTopologyToBrowser, loadTopologyFromBrowser } from '@/store/localStorageTopology';
+import { loadTopologySerializer } from '@/store/loadTopologySerializer';
 import { cn } from '@/lib/utils';
 import { lazyTerminalManager } from '@/terminal/lazyTerminalManager';
 import { reportChunkFailure } from '@/deploymentSkewBrowser';
 
 const TerminalModal = lazy(() => import('./TerminalModal').then((module) => ({ default: module.TerminalModal })));
-const loadTopologySerializer = () => import('@/store/topologySerializer');
 
 /** Available tiling layout modes */
 export type TileLayout = 'stack' | 'split-h' | 'split-v' | 'grid' | 'master-stack';
@@ -96,7 +96,7 @@ export function NetworkDesigner() {
   // via a confirm dialog rather than silently, per rapport 09 item #55.
   const runExport = useCallback(async () => {
     const { exportTopology, downloadTopologyJSON } = await loadTopologySerializer();
-    const topology = exportTopology(projectName, deviceInstances, connections);
+    const topology = exportTopology(projectName, deviceInstances, connections, { moment: 'timePasses' });
     downloadTopologyJSON(topology);
   }, [projectName, deviceInstances, connections]);
 
@@ -135,8 +135,8 @@ export function NetworkDesigner() {
   const handleSaveTopology = useCallback(async (name: string) => {
     try {
       const { exportTopology } = await loadTopologySerializer();
-      const topology = exportTopology(name, deviceInstances, connections);
-      saveTopologyToBrowser(name, topology);
+      const topology = exportTopology(name, deviceInstances, connections, { moment: 'timePasses' });
+      await saveTopologyToBrowser(name, topology);
       setProjectName(name);
     } catch (err) {
       setMessage({ title: translate(getLocale(), 'designer.saveFailed'), description: err instanceof Error ? err.message : String(err) });
@@ -146,7 +146,7 @@ export function NetworkDesigner() {
   const handleOpen = useCallback(() => setOpenDialogOpen(true), []);
 
   const handleOpenTopology = useCallback(async (name: string) => {
-    const topology = loadTopologyFromBrowser(name);
+    const topology = await loadTopologyFromBrowser(name);
     if (!topology) {
       setMessage({ title: translate(getLocale(), 'designer.openFailed'), description: translate(getLocale(), 'designer.openCorrupted') });
       return;

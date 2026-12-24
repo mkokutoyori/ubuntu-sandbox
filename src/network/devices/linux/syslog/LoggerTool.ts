@@ -2,6 +2,7 @@ import { END_OF_OPTIONS, GnuGetopt, type LongOption } from '../audit/tools/GnuGe
 import type { HostClock } from '../audit/tools/AuditHostClock';
 import { ExitSignal, ToolOutput, type ToolResult } from '../audit/tools/AuditToolHost';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { concatBytes } from '@/crypto/encoding';
 
 export const LOGGER_VERSION = 'util-linux 2.39.3';
 
@@ -37,6 +38,7 @@ export type LoggerOpen = { connection: LoggerConnection; type: number } | { erro
 
 export interface LoggerHost {
   nowMicros(): number;
+  clockMaxErrorMicros(): number | null;
   clock: HostClock;
   hostname(): string | null;
   pid(): number;
@@ -113,16 +115,6 @@ const OPTION_TABLE: readonly LongOption[] = [
 
 const encoder = new TextEncoder();
 const bytesOf = (text: string): Uint8Array => encoder.encode(text);
-
-function concat(...parts: Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
-}
 
 function cutAtNul(bytes: Uint8Array): Uint8Array {
   const end = bytes.indexOf(0);
@@ -352,7 +344,9 @@ export function runLogger(host: LoggerHost, argv: string[], program = 'logger'):
     if (ctl.rfc5424Tq && !hasStructuredId(ctl.reservedSds, 'timeQuality')) {
       addStructuredId(ctl.reservedSds, 'timeQuality');
       addStructuredParam(ctl.reservedSds, 'tzKnown="1"');
-      addStructuredParam(ctl.reservedSds, 'isSynced="0"');
+      const accuracy = host.clockMaxErrorMicros();
+      addStructuredParam(ctl.reservedSds, accuracy === null ? 'isSynced="0"' : 'isSynced="1"');
+      if (accuracy !== null) addStructuredParam(ctl.reservedSds, `syncAccuracy="${accuracy}"`);
     }
     const reserved = ctl.reservedSds.length > 0 ? structuredText(ctl.reservedSds) : null;
     const user = ctl.userSds.length > 0 ? structuredText(ctl.userSds) : null;
@@ -404,7 +398,7 @@ export function runLogger(host: LoggerHost, argv: string[], program = 'logger'):
     parts.push(ctl.header, text);
     if (!ctl.noact && ctl.connection !== null) {
       if (ctl.socketType === TYPE_TCP && !ctl.octetCount) parts.push(bytesOf('\n'));
-      const payload = concat(...parts);
+      const payload = concatBytes(parts);
       const credentials = ctl.pid && ctl.server === null && ctl.pid !== host.pid() && host.isRoot() && host.processExists(ctl.pid) ? ctl.pid : null;
       let failure = ctl.connection.send(payload, credentials);
       if (failure !== null) {
@@ -414,8 +408,8 @@ export function runLogger(host: LoggerHost, argv: string[], program = 'logger'):
       }
     }
     if (ctl.stderrPrintout) {
-      const body = concat(...parts);
-      const terminated = body[body.length - 1] === 10 ? body : concat(body, bytesOf('\n'));
+      const body = concatBytes(parts);
+      const terminated = body[body.length - 1] === 10 ? body : concatBytes([body, bytesOf('\n')]);
       out.eprintf(new TextDecoder().decode(terminated));
     }
   };

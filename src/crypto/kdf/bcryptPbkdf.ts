@@ -1,18 +1,12 @@
 import { Blowfish } from '../cipher/blowfish';
 import { sha512 } from '../hash/sha512';
 import { utf8ToBytes } from '../encoding';
+import { concatBytes } from '@/crypto/encoding';
 
 const HASH_SIZE = 32;
 const BLOCK_WORDS = 8;
 const MAGIC = utf8ToBytes('OxychromaticBlowfishSwatDynamite');
 const HASH_ROUNDS = 64;
-
-function concatBytes(...parts: Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
-  let at = 0;
-  for (const part of parts) { out.set(part, at); at += part.length; }
-  return out;
-}
 
 function bcryptHash(sha2pass: Uint8Array, sha2salt: Uint8Array): Uint8Array {
   const state = new Blowfish();
@@ -48,7 +42,7 @@ export function bcryptPbkdf(password: Uint8Array, salt: Uint8Array, keyLength: n
   let remaining = keyLength;
   for (let count = 1; remaining > 0; count++) {
     const counter = new Uint8Array([(count >>> 24) & 0xff, (count >>> 16) & 0xff, (count >>> 8) & 0xff, count & 0xff]);
-    let tmp = bcryptHash(sha2pass, sha512(concatBytes(salt, counter)));
+    let tmp = bcryptHash(sha2pass, sha512(concatBytes([salt, counter])));
     const out = tmp.slice();
     for (let i = 1; i < rounds; i++) {
       tmp = bcryptHash(sha2pass, sha512(tmp));

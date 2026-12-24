@@ -88,6 +88,7 @@ export const PACKAGED_FILES: Readonly<Record<string, readonly string[]>> = {
   ],
   'logrotate': [
     '/etc/logrotate.conf', '/etc/logrotate.d/btmp', '/etc/logrotate.d/wtmp',
+    '/lib/systemd/system/logrotate.service', '/lib/systemd/system/logrotate.timer',
   ],
   'macchanger': [
     '/usr/share/macchanger/OUI.list', '/usr/share/macchanger/wireless.list',

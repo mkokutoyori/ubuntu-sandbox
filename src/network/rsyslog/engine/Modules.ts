@@ -28,9 +28,11 @@ export interface ActionArguments {
   readonly json: unknown[];
 }
 
+export type ActionProgress = ActionOutcome | 'wait';
+
 interface ActionWorkerBase {
-  tryResume?(): ActionOutcome;
-  beginTransaction?(): ActionOutcome;
+  tryResume?(): ActionProgress;
+  beginTransaction?(): ActionProgress;
   pauseAfterAction?(): number;
   failureCode?(): number;
   close(): void;
@@ -44,7 +46,11 @@ export interface TransactionalActionWorker extends ActionWorkerBase {
   commitTransaction(batch: readonly ActionArguments[]): ActionOutcome;
 }
 
-export type ActionWorker = ImmediateActionWorker | TransactionalActionWorker;
+export interface MessageByMessageActionWorker extends ActionWorkerBase {
+  sendInTransaction(args: ActionArguments): ActionProgress;
+}
+
+export type ActionWorker = ImmediateActionWorker | TransactionalActionWorker | MessageByMessageActionWorker;
 
 export interface ActionModuleInstance {
   readonly moduleName: string;

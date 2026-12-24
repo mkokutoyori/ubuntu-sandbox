@@ -5,6 +5,7 @@
  * specifies — no length prefixes anywhere.
  */
 import type { TftpPacket, TftpMode, TftpOptions } from './types';
+import { concatBytes } from '@/crypto/encoding';
 
 const OPCODE_CODE: Readonly<Record<TftpPacket['opcode'], number>> = {
   RRQ: 1, WRQ: 2, DATA: 3, ACK: 4, ERROR: 5, OACK: 6,
@@ -38,14 +39,6 @@ function readCString(bytes: Uint8Array, offset: number): { value: string; next: 
   while (end < bytes.length && bytes[end] !== 0) end++;
   if (end >= bytes.length) throw new Error('tftp: unterminated string');
   return { value: decoder.decode(bytes.slice(offset, end)), next: end + 1 };
-}
-
-export function concatBytes(chunks: readonly Uint8Array[]): Uint8Array {
-  const total = chunks.reduce((sum, c) => sum + c.length, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) { out.set(c, offset); offset += c.length; }
-  return out;
 }
 
 function encodeOptions(options: TftpOptions | undefined): Uint8Array[] {

@@ -1,3 +1,6 @@
+import type { TimeZone } from '@/network/core/time/TimeZone';
+import { standardOffsetMinutes } from '@/network/core/time/TimeZoneRegistry';
+import { formatLocalTime } from '../../system/SystemInfo';
 import { printableByte } from './TcpdumpHex';
 import { DOS_ERRORS, HARD_ERRORS, NT_ERRORS, SERVER_ERRORS, type SmbErrorEntry } from './TcpdumpSmbTables';
 import { Truncated } from './TcpdumpTruncated';
@@ -13,6 +16,7 @@ export class SmbState {
 export interface SmbContext {
   readonly verbose: number;
   readonly state: SmbState;
+  readonly zone: TimeZone;
 }
 
 class LocalTruncation extends Error {}
@@ -234,18 +238,7 @@ function nameTypeText(type: number): string {
   }
 }
 
-function dayName(date: Date): string {
-  return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][date.getUTCDay()];
-}
-
-function timeText(epochSeconds: number): string {
-  const date = new Date(epochSeconds * 1000);
-  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][date.getUTCMonth()];
-  const two = (value: number): string => String(value).padStart(2, '0');
-  return `${dayName(date)} ${month} ${String(date.getUTCDate()).padStart(2, ' ')} ${two(date.getUTCHours())}:${two(date.getUTCMinutes())}:${two(date.getUTCSeconds())} ${date.getUTCFullYear()}`;
-}
-
-function dosDateToUnix(dosDate: number): number {
+function dosDateToUnix(dosDate: number, zone: TimeZone): number {
   if (dosDate === 0) return 0;
   const p0 = dosDate & 0xff;
   const p1 = (dosDate >>> 8) & 0xff;
@@ -257,7 +250,8 @@ function dosDateToUnix(dosDate: number): number {
   const day = p2 & 0x1f;
   const month = ((p2 >> 5) & 0xff) + ((p3 & 0x1) << 3) - 1;
   const year = ((p3 >> 1) & 0xff) + 80;
-  return Math.floor(Date.UTC(1900 + year, month, day, hours, minutes, seconds) / 1000);
+  const wall = Date.UTC(1900 + year, month, day, hours, minutes, seconds);
+  return Math.floor(wall / 1000) - standardOffsetMinutes(zone, wall) * 60;
 }
 
 function cString(bytes: readonly number[], at: number, limit = Number.MAX_SAFE_INTEGER): string {
@@ -718,13 +712,13 @@ class Printer {
             switch (atoi(format, at + 1)) {
               case 1: {
                 const x = this.le(buf, 4);
-                seconds = x === 0 || x === 0xffffffff ? 0 : dosDateToUnix(x);
+                seconds = x === 0 || x === 0xffffffff ? 0 : dosDateToUnix(x, this.ctx.zone);
                 buf += 4;
                 break;
               }
               case 2: {
                 const x = this.le(buf, 4);
-                seconds = x === 0 || x === 0xffffffff ? 0 : dosDateToUnix((((x & 0xffff) << 16) | ((x & 0xffff0000) >>> 16)) >>> 0);
+                seconds = x === 0 || x === 0xffffffff ? 0 : dosDateToUnix((((x & 0xffff) << 16) | ((x & 0xffff0000) >>> 16)) >>> 0, this.ctx.zone);
                 buf += 4;
                 break;
               }
@@ -740,7 +734,7 @@ class Printer {
               default:
                 seconds = 0;
             }
-            this.out += `${seconds !== 0 ? timeText(seconds) : 'NULL'}\n`;
+            this.out += `${seconds !== 0 ? formatLocalTime('%a %b %e %H:%M:%S %Y', seconds * 1000, this.ctx.zone.name) : 'NULL'}\n`;
             at++;
             while (isDigit(format[at])) at++;
             break;

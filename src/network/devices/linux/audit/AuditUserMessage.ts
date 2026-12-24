@@ -35,9 +35,15 @@ export function untrustedString(value: string): string {
   return needsEncoding(value) ? encodeValue(value) : `"${value}"`;
 }
 
+type OperationOrigin = Pick<AcctMessage, 'exe' | 'tty' | 'success' | 'hostname' | 'addr'>;
+
+const originFields = (m: OperationOrigin): string =>
+  `exe="${m.exe}" hostname=${m.hostname ?? '?'} addr=${m.addr ?? '?'} terminal=${m.tty ?? '?'} res=${m.success ? 'success' : 'failed'}`;
+
+export const operationBody = (m: OperationOrigin & Pick<AcctMessage, 'op'>): string => `op=${m.op} ${originFields(m)}`;
+
 export function acctMessageBody(m: AcctMessage): string {
-  const exe = `"${m.exe}"`;
-  const tail = `exe=${exe} hostname=${m.hostname ?? '?'} addr=${m.addr ?? '?'} terminal=${m.tty ?? '?'} res=${m.success ? 'success' : 'failed'}`;
+  const tail = originFields(m);
   if (m.name !== null && m.id === null) {
     return `op=${m.op} acct=${untrustedString(m.name)} ${tail}`;
   }

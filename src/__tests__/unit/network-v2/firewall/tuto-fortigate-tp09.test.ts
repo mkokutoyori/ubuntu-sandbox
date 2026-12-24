@@ -215,12 +215,16 @@ describe('TP 9 — voir le pare-feu penser avec `debug flow`', () => {
       .not.toContain('func=');
   });
 
-  it('`show console` n`existe plus sur un 7.6.2 : le mot est refuse', async () => {
-    const { fgt } = await laboratoire();
-    expect(await fgt.executeCommand('diagnose debug flow show console disable')).toMatch(/command parse error before 'console'/);
+  it('`show console` n\'existe pas en 7.6 : refuse, et la trace reste armee', async () => {
+    const { fgt, pcLan } = await laboratoire();
+    await armerTrace(fgt, '192.168.20.10');
+    expect(await fgt.executeCommand('diagnose debug flow show console disable')).toMatch(/parse error/i);
+    await pcLan.executeCommand('curl -sS --connect-timeout 3 http://192.168.20.10/');
+
+    expect(await fgt.executeCommand('diagnose debug enable')).toMatch(/Allowed by Policy-2/);
   });
 
-  it('la trace s`affiche sur la console par defaut — elle se lit sans la demander', async () => {
+  it('la trace se lit sans demander `show console`', async () => {
     const { fgt, pcLan } = await laboratoire();
     await armerTrace(fgt, '192.168.20.10');
     await pcLan.executeCommand('curl -sS --connect-timeout 3 http://192.168.20.10/');

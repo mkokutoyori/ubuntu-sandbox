@@ -57,7 +57,7 @@ async function lab(enableProvider: boolean) {
   await configureRouter(reference, '10.0.0.1', ['ntp master 2']);
   await configureRouter(cisco, '10.0.0.4', ['ntp server 10.0.0.2']);
   await win.executeCommand('w32tm /config /syncfromflags:manual /manualpeerlist:"10.0.0.1" /update');
-  converge(clock, 100_000);
+  converge(clock, 400_000);
   if (enableProvider) {
     await win.executeCommand(`reg add ${SERVER_KEY} /v Enabled /t REG_DWORD /d 1 /f`);
     await win.executeCommand('w32tm /config /update');

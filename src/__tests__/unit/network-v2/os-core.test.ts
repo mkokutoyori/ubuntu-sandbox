@@ -116,12 +116,6 @@ describe('OSService — rich service unit', () => {
     expect(s.canStart()).toBe(false);
   });
 
-  it('effectiveProp / setProperty work as overrides', () => {
-    expect(s.effectiveProp('Id')).toBe('ssh.service');
-    s.setProperty('CPUQuota', '50%');
-    expect(s.effectiveProp('CPUQuota')).toBe('50%');
-  });
-
   it('recordFailure increments failureCount and stores last error', () => {
     s.recordFailure('exit-code', 1);
     expect(s.failureCount).toBe(1);

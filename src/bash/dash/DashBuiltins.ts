@@ -1,3 +1,4 @@
+import { DASH_PRINTF, formatPrintf } from '../runtime/Printf';
 import { requoteSingle } from './DashQuoting';
 import { dashTestComplaint } from './DashTest';
 import { decodeBackslashEscapes } from '@/bash/runtime/EscapeSequences';
@@ -23,7 +24,7 @@ const OPTION_STRINGS: Readonly<Record<string, string>> = {
   alias: '', unalias: 'a', cd: 'LP', chdir: 'LP', pwd: 'LP', hash: 'r', command: 'pvV', jobs: 'lp', fg: '', bg: '', wait: '', read: 'p:r',
   umask: 'S', ulimit: 'HSatfdscmlpnvwr', export: 'p', readonly: 'p', local: '', unset: 'vf', printf: '', trap: '', '.': '',
 };
-const PARSES_NO_OPTIONS: ReadonlySet<string> = new Set(['alias']);
+const PARSES_NO_OPTIONS: ReadonlySet<string> = new Set(['alias', 'local']);
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const NUMBER = /^[0-9]+$/;
 
@@ -37,6 +38,7 @@ export interface SharedAnswer {
   readonly output: string;
   readonly stderr?: string;
   readonly exitCode: number;
+  readonly chunks?: ReadonlyArray<{ readonly fd: 1 | 2; readonly text: string }>;
 }
 
 export interface DashShell {
@@ -88,20 +90,10 @@ function dashEcho(args: readonly string[]): DashAnswer {
   return said(text + (silent || stopped ? '' : '\n'));
 }
 
-function printfComplaint(args: readonly string[]): string | null {
-  const format = args[0];
-  if (format === undefined) return 'usage: printf format [arg ...]';
-  for (const [whole, letter] of format.matchAll(/%[#\-+ 0]*(?:\*|[*0-9]*)(?:\.(?:\*|[*0-9]*))?(%|.|$)/gs)) {
-    if (letter === '') return 'missing format character';
-    if (!'%bcsdiouxXaAeEfFgG'.includes(letter)) return `${whole}: invalid directive`;
-  }
-  return null;
-}
-
-function printfWording(line: string): string {
-  const match = /^(?:bash: )?printf: (.*): invalid number\n?$/s.exec(line);
-  if (match === null) return line;
-  return `bash: printf: ${match[1]}: ${/^[-+]?\.?[0-9]/.test(match[1]) ? 'not completely converted' : 'expected numeric value'}\n`;
+function dashPrintf(args: readonly string[]): DashAnswer {
+  if (args.length === 0) return refused('printf', 'usage: printf format [arg ...]');
+  const { output, status, errors } = formatPrintf(args[0], args.slice(1), undefined, DASH_PRINTF);
+  return { output, stderr: errors.map((message) => `bash: printf: ${message}\n`).join(''), exitCode: status };
 }
 
 function trapsShown(output: string): string {
@@ -230,10 +222,7 @@ export function dashAnswer(name: string, args: readonly string[], shell: DashShe
     case 'set': return dashSet(args, shell);
     case 'trap': return dashTrap(operands);
     case 'kill': return killComplaint(args);
-    case 'printf': {
-      const message = printfComplaint(operands);
-      return message === null ? null : refused(name, message);
-    }
+    case 'printf': return dashPrintf(operands);
     case 'test': case '[': {
       const message = dashTestComplaint(name, args);
       return message === null ? null : refused(name, message);
@@ -277,7 +266,6 @@ export function dashWording(name: string, args: readonly string[], shared: Share
   const plain = { output: shared.output, stderr, exitCode: shared.exitCode };
   switch (name) {
     case 'cd': case 'chdir': return shared.exitCode === 0 ? plain : refused('cd', `can't cd to ${operands[0] ?? ''}`);
-    case 'printf': return { ...plain, stderr: stderr.split(/(?<=\n)/).map(printfWording).join('') };
     case 'trap': return { ...plain, output: trapsShown(shared.output) };
     case 'unalias': return { ...plain, stderr: stderr.replace(/^(?:bash: )?unalias: (.*): not found$/gm, 'unalias: $1 not found') };
     case 'read': return { ...plain, stderr: '' };
@@ -285,7 +273,7 @@ export function dashWording(name: string, args: readonly string[], shared: Share
     case 'getopts':
       return {
         ...plain,
-        stderr: stderr.replace(/^.*illegal option -- (.)$/gm, 'Illegal option -$1').replace(/^.*option requires an argument -- (.)$/gm, 'No arg for -$1 option'),
+        stderr: `${(shared.chunks ?? []).map(({ text }) => text).join('')}${stderr}`.replace(/^.*illegal option -- (.)$/gm, 'Illegal option -$1').replace(/^.*option requires an argument -- (.)$/gm, 'No arg for -$1 option'),
       };
     case 'export': case 'readonly': case 'set': return { ...plain, output: listingAsAssignments(name, shared.output) };
     case 'kill': return { ...plain, stderr: stderr.replace(/^.*(No such process|Operation not permitted)$/gm, 'bash: kill: $1\n') };

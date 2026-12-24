@@ -1,4 +1,4 @@
-import { BashRuntimeError } from '@/bash/runtime/Expansion';
+import { TopLevelJump } from '@/bash/runtime/ParameterExpansion';
 
 const EX_BADUSAGE = 2;
 const INTMAX_LIMIT = 2n ** 63n;
@@ -21,6 +21,6 @@ export function requestedStatus(name: string, words: readonly string[], inherite
   if (operands.length === 0) return { status: inherited, complaint: null };
   const value = legalNumber(operands[0]);
   if (value === null) return { status: EX_BADUSAGE, complaint: `bash: ${name}: ${operands[0]}: numeric argument required` };
-  if (operands.length > 1) throw new BashRuntimeError(`${name}: too many arguments`);
+  if (operands.length > 1) throw new TopLevelJump(`${name}: too many arguments`, 1);
   return { status: Number(BigInt.asUintN(8, value)), complaint: null };
 }

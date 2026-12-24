@@ -47,6 +47,7 @@ export interface WinRmServerContext {
   runCommand?: (line: string, identity: WinRmIdentity) => WinRmCommandResult;
   openShell?: (identity: WinRmIdentity) => WinRmShellHost | null;
   refreshPolicy?: (scope: 'both' | 'computer' | 'user', delayMinutes: number, identity: WinRmIdentity) => WinRmCommandResult;
+  heldByDirectory?: (username: string) => boolean;
   /** Domain-account fallback (PRD-Windows-Server.md §5 P6) — see `SmbServerContext.domainAuth`. */
   domainAuth?: (username: string, password: string) => { ok: boolean; sam: string; groups: string[]; authoritative?: boolean; cause?: 'unknown-user' | 'bad-password' | 'disabled' | 'locked' } | null;
   /** Windows Event Collector (PRD-Wecutil.md §2.1 P4) — absent on a
@@ -105,7 +106,7 @@ export class WinRmServerHandler {
         const username = String(parsed.username ?? '');
         const password = String(parsed.password ?? '');
         const claimed = parsed.workstation === undefined ? undefined : String(parsed.workstation);
-        const account = this.ctx.userMgr.getUser(username);
+        const account = this.ctx.heldByDirectory?.(username) ? undefined : this.ctx.userMgr.getUser(username);
         const localOk = account?.enabled && this.ctx.userMgr.checkPassword(username, password, 3, false, false);
         const domain = localOk ? null : this.ctx.domainAuth?.(username, password) ?? null;
         const domainOk = domain?.ok === true;

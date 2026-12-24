@@ -20,6 +20,7 @@ import {
   type ICMPType,
 } from './types';
 import type { Errno } from './Errno';
+import { IPV6_HEADER_BYTES } from '@/network/layers/internet/Ipv6Ingress';
 import { ICMP_EXTENDED_ORIGINAL_BYTES, icmpExtensionLength, type IcmpExtensionObject } from '@/network/icmp/IcmpExtensions';
 
 // ─── ICMP codes (RFC 792 / RFC 1812) ─────────────────────────────────
@@ -270,6 +271,13 @@ export function mayGenerateICMPError(offendingPkt: IPv4Packet): boolean {
 const ICMPV6_ERROR_TYPES: ReadonlySet<ICMPv6Type> = new Set<ICMPv6Type>([
   'destination-unreachable', 'packet-too-big', 'time-exceeded', 'parameter-problem',
 ]);
+
+const ICMPV6_ERROR_HEADER_BYTES = 8;
+export const IPV6_MINIMUM_MTU = 1280;
+
+export function icmpv6ErrorLength(invoking: IPv6Packet): number {
+  return Math.min(ICMPV6_ERROR_HEADER_BYTES + IPV6_HEADER_BYTES + invoking.payloadLength, IPV6_MINIMUM_MTU - IPV6_HEADER_BYTES);
+}
 
 export type Icmp6ErrorKind = 'destination-unreachable' | 'packet-too-big' | 'time-exceeded' | 'parameter-problem';
 

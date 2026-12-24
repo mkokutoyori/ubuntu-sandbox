@@ -9,6 +9,7 @@ import { kernelHostname } from './KernelHostname';
 import { VirtualFileSystem } from './VirtualFileSystem';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import { LinuxJournald } from './journal/LinuxJournald';
+import type { JournalOnDisk } from './journal/JournalStorage';
 import type { JournaldStorage, ProcessFacts } from './journal/JournaldServer';
 import { readJournaldConfig } from './journal/JournaldConfig';
 import { consoleLine, kmsgLine, wallText, type ForwardedMessage } from './journal/JournalForwarders';
@@ -25,6 +26,7 @@ import { decodeSealingKey, encodeSealingKey } from './journal/seal/SealingKeyFil
 import type { SealKey } from './journal/seal/SealChain';
 import type { JournalFile } from './journal/JournalFileSet';
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { controlGroupOfUnit } from './systemd/ControlGroups';
 import { systemdBootBanner } from './systemd/SystemdVersion';
 import { BTMP_PATH, WTMP_PATH } from './network/UtmpSync';
 import { LASTLOG_FILE } from './login/LastlogTool';
@@ -118,6 +120,21 @@ interface KernelRingEntry {
 
 const PRINTK_TIME = true;
 
+export interface BootOnKeptLogs {
+  readonly bootedAt: Date;
+  readonly restoreLogs: () => void;
+}
+
+export interface HeldLog {
+  readonly handle: AppendDescriptor;
+  readonly descriptor?: number;
+  release(): void;
+}
+
+export interface LogDescriptorSink {
+  open(file: AppendDescriptor): { readonly descriptor?: number; close(): void };
+}
+
 export class LinuxLogManager {
   private currentJournald: LinuxJournald;
   get journald(): LinuxJournald { return this.currentJournald; }
@@ -155,6 +172,37 @@ export class LinuxLogManager {
   private nowMs: () => number = simulationNowMs;
 
   setClock(now: () => number): void { this.nowMs = now; }
+
+  private silent = false;
+
+  whileSilent(run: () => void): void {
+    this.silent = true;
+    try {
+      run();
+    } finally {
+      this.silent = false;
+    }
+  }
+
+  endJournal(): void {
+    this.journald.stop();
+  }
+
+  beginNextBoot(bootedAt: Date): void {
+    this.seeding = true;
+    this.bootTime = bootedAt;
+    if (this.journald.directory.startsWith('/run/')) {
+      this.currentJournald = this.openJournald();
+      this.journald.onRecord((record) => this.onJournalRecord(record));
+    }
+    this.reloadJournaldConfig();
+    this.kernelRing = [];
+    this.dmesgBuffer = [];
+    this.kmsgReadSerial = this.nextKernelSerial;
+    this.populateBootMessages(false);
+    this.seeding = false;
+    this.syncJournalFiles();
+  }
 
   private zoneName: () => string | undefined = () => undefined;
   setZone(zone: () => string | undefined): void { this.zoneName = zone; }
@@ -276,21 +324,32 @@ export class LinuxLogManager {
     this.vfs.registerWritableGeneratedFile('/dev/kmsg', () => this.kernelRingRecords(), (content) => this.writeKernelRing(content), 0o644, 0, 0);
   }
 
-  recordNewBoot(): void {
+  recordNewBoot(past?: BootOnKeptLogs): void {
     const previous = this.journald;
     this.seeding = true;
+    if (past !== undefined) this.bootTime = past.bootedAt;
     for (const file of previous.files()) if (this.vfs.lstat(file.path) !== null) this.vfs.deleteFile(file.path);
     this.kernelRing = [];
     this.dmesgBuffer = [];
     this.kmsgReadSerial = this.nextKernelSerial;
     this.syslogSocket.reopen();
     this.emptyTextLogs();
+    past?.restoreLogs();
     this.currentJournald = this.openJournald();
+    if (past !== undefined) this.journald.adopt(this.journalsOnDisk());
     this.reloadJournaldConfig();
     this.journald.onRecord((record) => this.onJournalRecord(record));
     this.populateBootMessages(false);
     this.seeding = false;
     this.syncJournalFiles();
+  }
+
+  private journalsOnDisk(): JournalOnDisk[] {
+    const directory = this.journald.directory;
+    return (this.vfs.listDirectory(directory) ?? []).filter(({ inode }) => inode.type === 'file').map(({ name }) => {
+      const path = `${directory}/${name}`;
+      return { path, bytes: fileTextToBytes(this.vfs.readFile(path) ?? '') };
+    });
   }
 
   private emptyTextLogs(directory = '/var/log'): void {
@@ -493,9 +552,9 @@ export class LinuxLogManager {
     });
   }
 
-  logSystemd(unit: string, message: string, priority = 'info'): void {
+  logSystemd(unit: string, message: string, priority: string | number = 'info'): void {
     this.addEntry({
-      priority: PRIORITY_NAMES[priority] ?? PRIORITY_NAMES.info,
+      priority: typeof priority === 'number' ? priority : PRIORITY_NAMES[priority] ?? PRIORITY_NAMES.info,
       facility: FACILITY_NAMES.daemon,
       unit,
       tag: 'systemd',
@@ -642,6 +701,7 @@ export class LinuxLogManager {
     tag: string; message: string; pid: number; hostname: string;
     displayPid?: boolean; unitField?: string;
   }, atMs: number = this.nowMs()): void {
+    if (this.silent) return;
     const run = (): void => {
       if (opts.facility === FACILITY_NAMES.kern) {
         this.appendToKernelRing((opts.facility << 3) | opts.priority, opts.message, atMs);
@@ -681,7 +741,7 @@ export class LinuxLogManager {
     const service = unit.replace(/\.service$/, '');
     let cgroup: string | null = null;
     if (pid === 1) cgroup = '/init.scope';
-    else if (service !== '') cgroup = `/system.slice/${service}.service`;
+    else if (service !== '') cgroup = controlGroupOfUnit(service);
     return { uid: 0, gid: 0, comm: tag.slice(0, 15), exe: null, cmdline: null, capeff: null, label: null, auditId: null, loginUid: null, cgroup, invocationId: null };
   }
 
@@ -755,29 +815,24 @@ export class LinuxLogManager {
     return `${ts} ${entry.hostname} ${entry.tag}${pidPart}: ${entry.message}`;
   }
 
-  private readonly heldFiles = new Set<AppendDescriptor>();
-  private readonly namedDescriptors = new Map<string, AppendDescriptor>();
+  private readonly namedLogs = new Map<string, HeldLog>();
 
-  private descriptorSink?: {
-    open(path: string): void;
-    close(path: string): void;
-    closeAll(): void;
-  };
+  private descriptorSink?: LogDescriptorSink;
 
-  attachDescriptorSink(sink: { open(path: string): void; close(path: string): void; closeAll(): void }): void {
+  attachDescriptorSink(sink: LogDescriptorSink): void {
     this.descriptorSink = sink;
   }
 
-  holdFile(path: string, creation: AppendCreation): { readonly handle: AppendDescriptor; readonly release: () => void } | AppendFailure {
+  holdFile(path: string, creation: AppendCreation): HeldLog | AppendFailure {
     const opened = this.vfs.openAppend(path, creation);
     if ('error' in opened) return opened;
-    this.heldFiles.add(opened);
-    this.descriptorSink?.open(opened.path);
+    const held = this.descriptorSink?.open(opened);
     return {
       handle: opened,
+      descriptor: held?.descriptor,
       release: () => {
-        this.heldFiles.delete(opened);
-        this.descriptorSink?.close(opened.path);
+        opened.close();
+        held?.close();
       },
     };
   }
@@ -787,24 +842,16 @@ export class LinuxLogManager {
   }
 
   openNamedLog(path: string): AppendDescriptor | null {
-    const descriptor = this.namedDescriptors.get(path);
-    if (descriptor !== undefined && !(descriptor.unlinked && this.vfs.exists(path))) return descriptor;
-    if (descriptor !== undefined) this.heldFiles.delete(descriptor);
+    const open = this.namedLogs.get(path);
+    if (open !== undefined && !(open.handle.unlinked && this.vfs.exists(path))) return open.handle;
+    open?.release();
     const held = this.holdFile(path, { mode: 0o640, uid: 0, gid: 4, directoryMode: 0o755, directoryUid: 0, directoryGid: 0, createDirectories: true });
     if ('error' in held) {
-      this.namedDescriptors.delete(path);
+      this.namedLogs.delete(path);
       return null;
     }
-    this.namedDescriptors.set(path, held.handle);
+    this.namedLogs.set(path, held);
     return held.handle;
-  }
-
-  deletedLogHandles(): Array<{ path: string; lostLines: number; lostBytes: number }> {
-    const out: Array<{ path: string; lostLines: number; lostBytes: number }> = [];
-    for (const held of this.heldFiles) {
-      if (held.lostLines > 0 && held.unlinked) out.push({ path: held.path, lostLines: held.lostLines, lostBytes: held.lostBytes });
-    }
-    return out;
   }
 
   private parsePriority(spec: string): { facility: number; priority: number } | null {

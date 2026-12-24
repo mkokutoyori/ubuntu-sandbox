@@ -226,7 +226,7 @@ describe('the exit builtin reads its argument like get_exitstat', () => {
     ['logout', "bash: line 1: logout: not login shell: use `exit'\nrc=1"],
     ['trap "false; exit" EXIT; exit 5', 'rc=5'],
     ['f() { return 3x; }; f', 'environment: line 1: return: 3x: numeric argument required\nrc=2'],
-    ['trap "echo bye" EXIT; kill -9 $$', 'rc=137'],
+    ['trap "echo bye" EXIT; kill -9 $$', 'Killed\nrc=137'],
   ])('bash -c %s', async (script, expected) => {
     expect(await pc.executeCommand(`bash -c '${script}'; echo rc=$?`)).toBe(expected);
   });

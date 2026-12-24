@@ -1,5 +1,5 @@
 import type { TcpdumpOptions } from './TcpdumpCli';
-import { strftime } from './CaptureFileWriter';
+import { formatLocalTime } from '../../system/SystemInfo';
 import { hexAndAsciiLines, printableByte } from './TcpdumpHex';
 import { ieee802154Inner } from './TcpdumpIeee802154';
 import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
@@ -15,7 +15,7 @@ function timestamp(read: (at: number, width: number) => number, at: number): str
   const fractionRatio = Math.fround(fraction / FMAXINT);
   const parts = Math.trunc(fractionRatio * 1000000000.0) >>> 0;
   let text = `${seconds >>> 0}.${String(parts | 0).padStart(9, '0')}`;
-  if ((seconds | 0) !== 0) text += ` (${strftime('%Y/%m/%d %H:%M:%S', new Date(((seconds | 0) - JAN_1970) * 1000))})`;
+  if ((seconds | 0) !== 0) text += ` (${formatLocalTime('%Y/%m/%d %H:%M:%S', ((seconds | 0) - JAN_1970) * 1000)})`;
   return text;
 }
 

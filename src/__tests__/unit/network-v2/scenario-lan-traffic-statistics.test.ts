@@ -2,12 +2,9 @@
  * Scénario 7 — Analyse statistique de trafic LAN avec tcpdump et outils
  * shell natifs.
  *
- * `dd`/`nc -l`/la redirection `/dev/tcp` du scénario ne sont pas
- * implémentées par la plateforme (nc est connect-only, pas de mode listen ;
- * pas de pseudo-périphérique `/dev/tcp`) : le trafic TCP est généré via un
- * envoi direct sur `TcpStack`, avec un volume exact connu à l'avance —
- * substitution plus rigoureuse que `dd`/`nc` pour vérifier "volume TCP
- * cohérent avec la taille du transfert", pas une simplification. Les
+ * Le trafic TCP est généré via un envoi direct sur `TcpStack`, avec un
+ * volume exact connu à l'avance, pour vérifier "volume TCP cohérent avec
+ * la taille du transfert". Les
  * réponses DNS rendent leur longueur entre parenthèses (`(N)`), pas
  * `length N` comme les autres protocoles (vrai tcpdump fait pareil) ; le
  * calcul de volume par protocole se limite donc à ICMP/TCP, seuls

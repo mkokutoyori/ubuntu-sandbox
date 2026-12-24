@@ -34,6 +34,19 @@ export interface OSFileHandle {
   offset: number;
   /** Inode-like identity; OS adapters fill this in. */
   inodeId?: string;
+  readonly description?: OSFileDescription;
+}
+
+export interface OSOpenInode {
+  readonly id: number;
+  readonly type: string;
+  readonly size: number;
+  readonly linkCount: number;
+}
+
+export interface OSFileDescription {
+  readonly inode: OSOpenInode;
+  currentName(): string;
 }
 
 /** A real socket endpoint owned by a process. */
@@ -192,7 +205,6 @@ export class OSProcess {
   // ─── file descriptors / sockets ────────────────────────────────────
   openFiles: OSFileHandle[];
   sockets: OSSocketHandle[] = [];
-  private nextFd = 3;  // 0/1/2 reserved for stdin/stdout/stderr
 
   // ─── service / session linkage ─────────────────────────────────────
   serviceName?: string;
@@ -266,10 +278,17 @@ export class OSProcess {
     this.priority = 20 + clamped;
   }
 
+  private lowestFreeDescriptor(): number {
+    const taken = new Set([...this.openFiles, ...this.sockets].map(({ fd }) => fd));
+    let fd = 3;
+    while (taken.has(fd)) fd++;
+    return fd;
+  }
+
   /** Allocate the next fd and register an open file. */
-  addOpenFile(path: string, mode: FileMode): number {
-    const fd = this.nextFd++;
-    this.openFiles.push({ fd, path, mode, offset: 0 });
+  addOpenFile(path: string, mode: FileMode, description?: OSFileDescription): number {
+    const fd = this.lowestFreeDescriptor();
+    this.openFiles.push({ fd, path, mode, offset: 0, ...(description === undefined ? {} : { description }) });
     return fd;
   }
 
@@ -281,7 +300,6 @@ export class OSProcess {
   holdDescriptor(fd: number, path: string, mode: FileMode): void {
     this.openFiles = this.openFiles.filter((f) => f.fd !== fd);
     this.openFiles.push({ fd, path, mode, offset: 0 });
-    this.nextFd = Math.max(this.nextFd, fd + 1);
   }
 
   closeOpenFile(fd: number): boolean {
@@ -292,7 +310,7 @@ export class OSProcess {
 
   /** Register a socket (net/unix). Returns the allocated fd. */
   addSocket(sock: Omit<OSSocketHandle, 'fd'>): number {
-    const fd = this.nextFd++;
+    const fd = this.lowestFreeDescriptor();
     this.sockets.push({ ...sock, fd });
     return fd;
   }

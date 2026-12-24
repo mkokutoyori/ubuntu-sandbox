@@ -56,7 +56,7 @@ export interface ArchiveCtx {
   access?: ArchiveAccess;
 }
 
-export interface CmdResult { output: string; exitCode: number; stderr?: string }
+export interface CmdResult { output: string; exitCode: number; stderr?: string; interleaved?: string }
 
 // ── Envelope format ─────────────────────────────────────────────────
 

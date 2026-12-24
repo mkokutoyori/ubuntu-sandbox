@@ -6,6 +6,7 @@ import {
 } from './CoreutilsKit';
 import { argumentFailure, matchArgument } from './BackupControl';
 import { formatLongDouble } from './LongDouble';
+import { concatBytes } from '@/crypto/encoding';
 
 const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'address-radix', letter: 'A', takesArgument: true },
@@ -345,9 +346,7 @@ export function runOd(args: readonly string[], io: CoreutilsIO): CoreutilsRun {
     chunks.push(toBytes(read.text));
   }
   const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-  const all = new Uint8Array(total);
-  let cursor = 0;
-  for (const chunk of chunks) { all.set(chunk, cursor); cursor += chunk.length; }
+  const all = concatBytes(chunks);
   if (skip > BigInt(total)) {
     if (chunks.length > 0 || operands.length === 0) {
       streams.diagnostic('od: cannot skip past end of combined input');

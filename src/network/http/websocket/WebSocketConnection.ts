@@ -2,7 +2,7 @@ import type { TcpSocket } from '@/network/tcp/TcpStack';
 import { encodeFrame, decodeFrame, type WebSocketOpcode } from './WebSocketFrame';
 import type { IEventBus } from '@/events/EventBus';
 import { randomHttpConnectionId } from '../events';
-import { binaryStringToBytes, bytesToBinaryString } from '@/crypto/encoding';
+import { binaryStringToBytes, bytesToBinaryString, concatBytes } from '@/crypto/encoding';
 
 export type WebSocketRole = 'client' | 'server';
 
@@ -34,14 +34,6 @@ function decodeCloseBody(payload: Uint8Array): { code: number; reason: string } 
   const code = (payload[0] << 8) | payload[1];
   const reason = new TextDecoder().decode(payload.slice(2));
   return { code, reason };
-}
-
-function concatBytes(chunks: Uint8Array[]): Uint8Array {
-  const total = chunks.reduce((sum, c) => sum + c.length, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) { out.set(c, offset); offset += c.length; }
-  return out;
 }
 
 /**

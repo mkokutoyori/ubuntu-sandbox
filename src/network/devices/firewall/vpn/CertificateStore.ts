@@ -56,6 +56,11 @@ export class CertificateStore {
     return this.locals.has(name);
   }
 
+  isFactoryLocal(name: string): boolean {
+    const entry = this.locals.get(name);
+    return typeof entry === 'function' || entry?.source === 'factory';
+  }
+
   removeLocal(name: string): boolean {
     return this.locals.delete(name);
   }

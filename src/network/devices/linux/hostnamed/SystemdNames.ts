@@ -62,27 +62,6 @@ export function isLocalhostName(name: string): boolean {
     || ['.localhost', '.localhost.', '.localhost.localdomain', '.localhost.localdomain.'].some((suffix) => lower.endsWith(suffix));
 }
 
-export function levenshtein(x: string, y: string): number {
-  if (x === y) return 0;
-  if (x === '') return y.length;
-  if (y === '') return x.length;
-  let t0 = new Array<number>(y.length + 1).fill(0);
-  let t1 = Array.from({ length: y.length + 1 }, (_, index) => index);
-  for (let i = 0; i < x.length; i++) {
-    const t2 = new Array<number>(y.length + 1).fill(0);
-    t2[0] = i + 1;
-    for (let j = 0; j < y.length; j++) {
-      t2[j + 1] = t1[j] + (x[i] !== y[j] ? 1 : 0);
-      if (i > 0 && j > 0 && x[i - 1] === y[j] && x[i] === y[j - 1] && t2[j + 1] > t0[j - 1] + 1) t2[j + 1] = t0[j - 1] + 1;
-      if (t2[j + 1] > t1[j + 1] + 1) t2[j + 1] = t1[j + 1] + 1;
-      if (t2[j + 1] > t2[j] + 1) t2[j + 1] = t2[j] + 1;
-    }
-    t0 = t1;
-    t1 = t2;
-  }
-  return t1[y.length];
-}
-
 const hasControlCharacter = (value: string): boolean => [...value].some((character) => character.charCodeAt(0) < 0x20 || character.charCodeAt(0) === 0x7f);
 
 export function stringHasControlCharacters(value: string): boolean {

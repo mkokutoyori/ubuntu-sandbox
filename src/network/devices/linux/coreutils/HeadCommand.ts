@@ -1,3 +1,4 @@
+import { holdsRecords } from '@/bash/runtime/InputNeeds';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import {
   Streams, docsResult, parseSizeWithSuffix, quoteLocale, quoteShell, takeBytes, usageFailure, utf8Bytes,
@@ -59,7 +60,7 @@ function headText(text: string, options: HeadOptions): string {
   return lines.slice(0, keep).join('');
 }
 
-export function runHead(args: readonly string[], io: CoreutilsIO): CoreutilsRun {
+function parseHead(args: readonly string[]): { readonly options: HeadOptions; readonly operands: string[] } | CoreutilsRun {
   const options: HeadOptions = { unit: 'lines', count: 10, allButLast: false, quiet: false, verbose: false, delimiter: '\n' };
   const obsolete = obsoleteCount(args);
   if (obsolete !== null) obsolete.apply(options);
@@ -91,7 +92,22 @@ export function runHead(args: readonly string[], io: CoreutilsIO): CoreutilsRun 
       default: break;
     }
   }
+  return { options, operands };
+}
 
+export function headIsServed(args: readonly string[]): (available: string) => boolean {
+  const parsed = parseHead(args);
+  if (!('options' in parsed)) return () => true;
+  const { options } = parsed;
+  if (options.allButLast) return () => false;
+  if (options.unit === 'bytes') return (text) => utf8Bytes(text) >= options.count;
+  return (text) => holdsRecords(text, options.delimiter, options.count);
+}
+
+export function runHead(args: readonly string[], io: CoreutilsIO): CoreutilsRun {
+  const parsed = parseHead(args);
+  if (!('options' in parsed)) return parsed;
+  const { options, operands } = parsed;
   const streams = new Streams();
   const names = operands.length === 0 ? ['-'] : operands;
   const showHeaders = options.verbose || (!options.quiet && names.length > 1);

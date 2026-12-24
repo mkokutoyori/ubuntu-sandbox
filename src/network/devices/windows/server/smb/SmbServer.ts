@@ -29,6 +29,7 @@ export interface SmbServerContext {
   now(): number;
   /** This server's own hostname — `/user:<hostname>\name` is a local-SAM reference and gets its qualifier stripped; any other qualifier is treated as a domain reference (PRD §5 P6). */
   hostname: string;
+  heldByDirectory?: (username: string) => boolean;
   /**
    * Domain-account fallback (PRD-Windows-Server.md §5 P6): tried when the
    * local SAM has no match. Null/undefined on a machine that isn't
@@ -206,7 +207,7 @@ export class SmbServerHandler {
           const rawUsername = String(parsed.username ?? '');
           const password = String(parsed.password ?? '');
           const username = stripLocalQualifier(rawUsername, this.ctx.hostname);
-          const account = this.ctx.userMgr.getUser(username);
+          const account = this.ctx.heldByDirectory?.(rawUsername) ? undefined : this.ctx.userMgr.getUser(username);
           let localFailure: ReturnType<WindowsUserManager['checkCredentials']> = 'unknown-user';
           let authedUser: string | null = null;
           let authedGroups: string[] | null = null;

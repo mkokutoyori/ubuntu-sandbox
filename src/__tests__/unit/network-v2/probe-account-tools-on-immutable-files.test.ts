@@ -26,7 +26,7 @@ describe('the account tools cannot open an immutable database', () => {
   it('usermod, userdel, chsh and chfn on /etc/passwd', async () => {
     const s = await lab();
     await s.executeCommand('chattr +i /etc/passwd');
-    expect(await s.executeCommand('usermod -s /bin/sh camille; echo $?')).toBe('usermod: cannot open /etc/passwd\n1');
+    expect(await s.executeCommand('usermod -s /bin/dash camille; echo $?')).toBe('usermod: cannot open /etc/passwd\n1');
     expect(await s.executeCommand('userdel camille; echo $?')).toBe('userdel: cannot open /etc/passwd\n1');
     expect(await s.executeCommand('chsh -s /bin/sh camille; echo $?')).toBe('chsh: cannot open /etc/passwd\n1');
     expect(await s.executeCommand('chfn -r 12 camille; echo $?')).toBe('chfn: cannot open /etc/passwd\n1');
@@ -39,7 +39,7 @@ describe('the account tools cannot open an immutable database', () => {
     expect(await s.executeCommand('groupadd g2; echo $?')).toBe('groupadd: cannot open /etc/group\n10');
     expect(await s.executeCommand('groupdel equipe; echo $?')).toBe('groupdel: cannot open /etc/group\n10');
     expect(await s.executeCommand('groupmod -n eq2 equipe; echo $?')).toBe('groupmod: cannot open /etc/group\n10');
-    expect(await s.executeCommand('gpasswd -a camille equipe; echo $?')).toBe('gpasswd: cannot open /etc/group\n1');
+    expect(await s.executeCommand('gpasswd -a camille equipe; echo $?')).toBe('Adding user camille to group equipe\ngpasswd: cannot open /etc/group\n1');
     expect(await s.executeCommand('usermod -aG equipe camille; echo $?')).toBe('usermod: cannot open /etc/group\n10');
   });
 
@@ -78,6 +78,6 @@ describe('the exit status of the group tools and usermod', () => {
 
   it('WITNESS: a database that is not immutable is written', async () => {
     const s = await lab();
-    expect(await s.executeCommand('usermod -s /bin/sh camille; echo $?; getent passwd camille | cut -d: -f7')).toBe('0\n/bin/sh');
+    expect(await s.executeCommand('usermod -s /bin/dash camille; echo $?; getent passwd camille | cut -d: -f7')).toBe('0\n/bin/dash');
   });
 });

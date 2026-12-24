@@ -1,10 +1,9 @@
 import { type SystemdClock, type TimestampStyle, formatTimestamp, type Zone } from '../systemd/SystemdTime';
 import { type JournalRecord, cursorOf, fieldNameIsValid } from './JournalRecord';
-import {
-  JSON_THRESHOLD, PRINT_CHAR_THRESHOLD, PRINT_LINE_THRESHOLD, concat, ellipsizeMem, formatBytes, isPrintableUtf8, stripTabAnsi, text, utf8,
-} from './JournalText';
+import { JSON_THRESHOLD, PRINT_CHAR_THRESHOLD, PRINT_LINE_THRESHOLD, ellipsizeMem, formatBytes, isPrintableUtf8, stripTabAnsi, text, utf8 } from './JournalText';
 import { logColors, systemdPalette, type LogColors, type SystemdPalette } from '../systemd/SystemdColors';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { concatBytes } from '@/crypto/encoding';
 
 export type OutputMode = 'short' | 'short-full' | 'short-iso' | 'short-iso-precise' | 'short-precise' | 'short-monotonic' | 'short-delta'
 | 'short-unix' | 'verbose' | 'export' | 'json' | 'json-pretty' | 'json-sse' | 'json-seq' | 'cat' | 'with-unit';
@@ -128,10 +127,9 @@ function monotonicText(mode: OutputMode, display: Display, state: DisplayState):
 
 function highlightedBytes(bytes: Uint8Array, { from, to }: HighlightedSpan, colors: LogColors): Uint8Array {
   const until = Math.min(bytes.length, to);
-  return concat(
+  return concatBytes([
     utf8(colors.on), bytes.slice(0, from), utf8(colors.highlight), bytes.slice(from, until),
-    ...(until < bytes.length ? [utf8(colors.on), bytes.slice(until)] : []), utf8(colors.off),
-  );
+    ...(until < bytes.length ? [utf8(colors.on), bytes.slice(until)] : []), utf8(colors.off)]);
 }
 
 function recordColors(record: JournalRecord, palette: SystemdPalette): LogColors {
@@ -147,7 +145,7 @@ function printMultiline(out: ByteSink, prefix: number, columns: number, flags: O
   let ellipsized = false;
   if (message.length === 0) out.write(utf8('\n'));
   const NL = 0x0a;
-  const painted = (bytes: Uint8Array): Uint8Array => concat(utf8(colors.on), bytes, utf8(colors.off));
+  const painted = (bytes: Uint8Array): Uint8Array => concatBytes([utf8(colors.on), bytes, utf8(colors.off)]);
   for (let pos = 0, line = 0; pos < message.length; line++) {
     const indent = line > 0 ? prefix : 0;
     let end = pos;
@@ -158,16 +156,16 @@ function printMultiline(out: ByteSink, prefix: number, columns: number, flags: O
     const pad = ' '.repeat(indent);
     if (flags.fullWidth || flags.showAll || (prefix + len + 1 < columns && !tailLine)) {
       const highlighted = highlight !== null && pos <= highlight.from && highlight.from < len;
-      out.write(concat(utf8(pad), highlighted ? highlightedBytes(body, highlight, colors) : painted(body), utf8('\n')));
+      out.write(concatBytes([utf8(pad), highlighted ? highlightedBytes(body, highlight, colors) : painted(body), utf8('\n')]));
       pos = end + 1;
       continue;
     }
     ellipsized = true;
     if (prefix < columns && columns - prefix >= 3) {
-      if (columns - prefix > len + 3) out.write(concat(utf8(pad), painted(concat(body, utf8('...'))), utf8('\n')));
+      if (columns - prefix > len + 3) out.write(concatBytes([utf8(pad), painted(concatBytes([body, utf8('...')])), utf8('\n')]));
       else {
         const shortened = ellipsizeMem(body, columns - prefix, tailLine ? 100 : 90, utf8Locale);
-        out.write(concat(utf8(pad), painted(shortened ?? body), utf8('\n')));
+        out.write(concatBytes([utf8(pad), painted(shortened ?? body), utf8('\n')]));
       }
     } else out.write(utf8('...\n'));
     if (tailLine) break;
@@ -246,7 +244,7 @@ function outputShort(out: ByteSink, record: JournalRecord, mode: OutputMode, fla
     n += fakePid.length + 2;
   }
   parts.push(utf8(': '));
-  out.write(concat(...parts));
+  out.write(concatBytes(parts));
   let ellipsized = false;
   if (!flags.showAll && !isPrintableUtf8(message)) out.write(utf8(`[${formatBytes(message.length)} blob data]\n`));
   else ellipsized = printMultiline(out, n + 2, ctx.columns, flags, message, ctx.utf8Locale, recordColors(record, flags.palette), highlight);
@@ -267,7 +265,7 @@ function outputVerbose(out: ByteSink, record: JournalRecord, flags: OutputFlags,
     if (!fieldNameIsValid(name, true)) return -1;
     if (outputFields !== null && !outputFields.has(name)) continue;
     const length = name.length + 1 + value.length;
-    const whole = concat(utf8(`${name}=`), value);
+    const whole = concatBytes([utf8(`${name}=`), value]);
     const [on, off] = name === 'MESSAGE' ? [flags.palette.highlight, flags.palette.normal] : ['', ''];
     if (flags.showAll || ((length < PRINT_CHAR_THRESHOLD || flags.fullWidth) && isPrintableUtf8(whole))) {
       out.write(utf8(`    ${on}${name}=`));
@@ -285,12 +283,12 @@ function outputExport(out: ByteSink, record: JournalRecord, outputFields: Readon
     if (name === '_BOOT_ID') continue;
     if (!fieldNameIsValid(name, true)) return -1;
     if (outputFields !== null && !outputFields.has(name)) continue;
-    const whole = concat(utf8(`${name}=`), value);
-    if (isPrintableUtf8(whole, false)) out.write(concat(whole, utf8('\n')));
+    const whole = concatBytes([utf8(`${name}=`), value]);
+    if (isPrintableUtf8(whole, false)) out.write(concatBytes([whole, utf8('\n')]));
     else {
       const length = new Uint8Array(8);
       new DataView(length.buffer).setBigUint64(0, BigInt(value.length), true);
-      out.write(concat(utf8(`${name}\n`), length, value, utf8('\n')));
+      out.write(concatBytes([utf8(`${name}\n`), length, value, utf8('\n')]));
     }
   }
   out.write(utf8('\n'));
@@ -381,7 +379,7 @@ function outputCat(out: ByteSink, record: JournalRecord, flags: OutputFlags, out
     const value = firstField(record, name);
     if (value === null) continue;
     const span = name === 'MESSAGE' ? highlight : null;
-    out.write(concat(span === null ? concat(utf8(colors.on), value, utf8(colors.off)) : highlightedBytes(value, span, colors), utf8('\n')));
+    out.write(concatBytes([span === null ? concatBytes([utf8(colors.on), value, utf8(colors.off)]) : highlightedBytes(value, span, colors), utf8('\n')]));
   }
   return 0;
 }

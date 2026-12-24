@@ -1,5 +1,6 @@
 import type { NtpPacket, NtpMode, NtpLeapIndicator, NtpVersion, NtpExtensionField } from './types';
 import { joinTimestamp, splitTimestamp, type NtpTimestamp } from './timestamp';
+import { concatBytes } from '@/crypto/encoding';
 
 export const NTP_HEADER_BYTES = 48;
 export const NTP_MIN_EXTENSION_BYTES = 16;
@@ -108,11 +109,7 @@ export function encodeExtensionFields(fields: readonly NtpExtensionField[] | und
     out.set(body, 4);
     return out;
   });
-  const total = parts.reduce((sum, part) => sum + part.length, 0);
-  const joined = new Uint8Array(total);
-  let at = 0;
-  for (const part of parts) { joined.set(part, at); at += part.length; }
-  return joined;
+  return concatBytes(parts);
 }
 
 export function signedOctets(packet: NtpPacket): Uint8Array {

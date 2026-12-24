@@ -19,10 +19,6 @@
   "command": "declare -A",
   "reason": "not reproduced yet, see TODO.md"
  },
- "88": {
-  "command": "wait abc",
-  "reason": "not reproduced yet, see TODO.md"
- },
  "91": {
   "command": "fg",
   "reason": "not reproduced yet, see TODO.md"
@@ -33,34 +29,6 @@
  },
  "93": {
   "command": "fg %9",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "94": {
-  "command": "disown",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "104": {
-  "command": "hash -z",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "112": {
-  "command": "dirs -z",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "116": {
-  "command": "ulimit -z",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "117": {
-  "command": "ulimit abc",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "119": {
-  "command": "ulimit -n -1",
-  "reason": "not reproduced yet, see TODO.md"
- },
- "127": {
-  "command": "command -z",
   "reason": "not reproduced yet, see TODO.md"
  },
  "136": {
@@ -150,14 +118,6 @@
  "273": {
   "command": "nohup nosuchcommand",
   "reason": "not reproduced yet, see TODO.md"
- },
- "275": {
-  "command": "timeout abc sleep 1",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
- },
- "278": {
-  "command": "timeout -s NOSIG 1 sleep 1",
-  "reason": "quoting style: 13 older probes pin the opposite wording for the same message, see TODO.md"
  },
  "279": {
   "command": "nice -n abc ls",

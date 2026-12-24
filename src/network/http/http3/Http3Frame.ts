@@ -4,6 +4,7 @@
 // server push (CANCEL_PUSH/PUSH_PROMISE/MAX_PUSH_ID) — out of scope, cf.
 // PRD-HTTP.md §2.2.
 import { encodeVarint, decodeVarint } from '@/network/quic/varint';
+import { concatBytes } from '@/crypto/encoding';
 
 export type Http3FrameType = 'DATA' | 'HEADERS' | 'SETTINGS' | 'GOAWAY';
 
@@ -33,14 +34,6 @@ export interface Http3UnknownFrame {
 }
 
 export type DecodedHttp3Frame = Http3Frame | Http3UnknownFrame;
-
-function concatBytes(chunks: Uint8Array[]): Uint8Array {
-  const total = chunks.reduce((sum, c) => sum + c.length, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) { out.set(c, offset); offset += c.length; }
-  return out;
-}
 
 export function encodeFrame(frame: Http3Frame): Uint8Array {
   return concatBytes([encodeVarint(TYPE_TO_CODE[frame.type]), encodeVarint(frame.payload.length), frame.payload]);

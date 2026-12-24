@@ -2,6 +2,7 @@ import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { SyslogConnection } from '@/powershell/providers/PSProviders';
+import { PSRuntimeError } from '@/powershell/runtime/PSRuntimeError';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { EnumType } from '@/powershell/runtime/semantics/PSEnum';
 import { castToNumeric } from '@/powershell/runtime/semantics/PSConvert';
@@ -48,7 +49,16 @@ const MANDATORY = ['Server', 'Message', 'Severity', 'Facility'] as const;
 const RFC5424_ONLY = ['ProcessID', 'MessageID', 'StructuredData'] as const;
 const PORT_ALIASES = ['port', 'udpport', 'tcpport'] as const;
 
+const PARAMETER_BINDING = 'System.Management.Automation.ParameterBindingException';
+const METHOD_INVOCATION = 'System.Management.Automation.MethodInvocationException';
+
 class BindingFailure extends Error {}
+
+function rethrownByModule(method: string, argumentCount: number, reason: string): PSRuntimeError {
+  const failure = new PSRuntimeError(`Exception calling "${method}" with "${argumentCount}" argument(s): "${reason}"`, METHOD_INVOCATION);
+  failure.thrownFromThrowStatement = true;
+  return failure;
+}
 
 type Arguments = Map<string, PSValue>;
 
@@ -205,7 +215,9 @@ export class SendSyslogMessageCmdlet implements ICmdlet {
       this.run(ctx);
     } catch (error) {
       if (!(error instanceof BindingFailure)) throw error;
-      ctx.emitError(`${this.displayName} : ${error.message}`);
+      const refused = new PSRuntimeError(error.message, PARAMETER_BINDING);
+      refused.commandName = this.displayName;
+      throw refused;
     }
     return null;
   }
@@ -286,7 +298,7 @@ export class SendSyslogMessageCmdlet implements ICmdlet {
     const udp = transport === 0;
     ctx.emitVerbose(udp ? 'Selected Transport is UDP' : 'Selected Transport is TCP');
     const opened = network.openSyslogConnection(server, port, udp ? 'udp' : 'tcp');
-    if (!opened.ok) throw new BindingFailure((opened as { error: string }).error);
+    if (!opened.ok) throw rethrownByModule('Connect', 2, (opened as { error: string }).error);
     const connection = opened as SyslogConnection;
     let hostname = explicitHostname;
     if (hostname === undefined) {
@@ -333,7 +345,7 @@ export class SendSyslogMessageCmdlet implements ICmdlet {
     }
     ctx.emitVerbose(payload);
     if (!connection.send(Uint8Array.from(payload, character => character.charCodeAt(0)))) {
-      throw new BindingFailure(`The network path to '${server}' is not reachable.`);
+      throw rethrownByModule(framing === null ? 'Send' : 'Write', framing === null ? 2 : 3, `The network path to '${server}' is not reachable.`);
     }
   }
 

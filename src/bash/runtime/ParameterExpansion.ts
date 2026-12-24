@@ -8,6 +8,13 @@ export class BashRuntimeError extends Error {
   }
 }
 
+export class TopLevelJump extends BashRuntimeError {
+  constructor(message: string, readonly status: 1 | 128) {
+    super(message);
+    this.name = 'TopLevelJump';
+  }
+}
+
 export interface ParameterHost {
   readonly env: Environment;
   arithmetic(expression: string): string;

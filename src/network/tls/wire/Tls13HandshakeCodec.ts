@@ -1,10 +1,10 @@
-import { bytesToHex, hexToBytes, utf8ToBytes, bytesToUtf8 } from '@/crypto/encoding';
+import { bytesToHex, bytesToUtf8, concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
 import { encodeName, decodeName } from '@/network/pki/der/DistinguishedName';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { OcspResponseMessage } from '@/network/pki/OcspWire';
 import { encodeOcspResponse, decodeOcspResponse } from '@/network/pki/der/OcspDer';
 import { encodeCertificate, decodeCertificate } from '@/network/pki/der/X509Der';
-import { der, children, parseDer, integerMagnitude, unsignedIntegerBytes, concatBytes } from '@/network/pki/der/Asn1';
+import { der, children, parseDer, integerMagnitude, unsignedIntegerBytes } from '@/network/pki/der/Asn1';
 import { HELLO_RETRY_REQUEST_RANDOM } from '../types';
 import type {
   ClientHello, ServerHello, HelloRetryRequest, EncryptedExtensionsMessage, CertificateRequest,

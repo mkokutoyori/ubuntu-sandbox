@@ -286,7 +286,7 @@ describe('§5.3 — `timedatectl` dit ce qu\'il sait', () => {
   it('une fois synchronise, les deux disent oui', async () => {
     const srv = await serveur();
     const pc = await poste(srv);
-    await ecrireConf(pc, CONF_TUTO);
+    await ecrireConf(pc, `${CONF_TUTO}\nrtcsync\n`);
     await pc.executeCommand('sudo systemctl restart chrony');
     converge(clock);
     const t = await pc.executeCommand('timedatectl');
@@ -343,7 +343,7 @@ describe('§5.3 — le fuseau horaire', () => {
   it('un fuseau qui n\'existe pas est refuse', async () => {
     const pc = new LinuxPC(`P${++serie}`);
     expect(await pc.executeCommand('sudo timedatectl set-timezone Mars/Olympus'))
-      .toContain('Invalid or not installed time zone');
+      .toContain("Invalid or not installed time zone 'Mars/Olympus'");
     expect(await pc.executeCommand('timedatectl')).toContain('Etc/UTC');
   });
 });

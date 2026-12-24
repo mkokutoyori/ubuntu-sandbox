@@ -21,6 +21,8 @@ import {
 import {
   RemoteEntry, type RemoteVolume, type RemoteVolumeInformation, type RemoteVolumes,
 } from './RemoteVolume';
+import { SYSTEM_CONFIG_PATH } from '@/powershell/policySettings';
+import { SHIPPED_POWERSHELL_CONFIG } from '@/powershell/executionPolicy';
 import { HostsFile } from '../HostsFile';
 import { accountNameOf } from './PrincipalName';
 
@@ -425,6 +427,7 @@ export class WindowsFileSystem {
       ['C:\\Users\\User\\ntuser.dat.LOG1', '', 524288, ['system', 'hidden']],
       ['C:\\Users\\User\\ntuser.ini', '', 20, ['system', 'hidden']],
       // Program Files
+      [SYSTEM_CONFIG_PATH, SHIPPED_POWERSHELL_CONFIG, SHIPPED_POWERSHELL_CONFIG.length, []],
       ['C:\\Program Files\\desktop.ini', '[.ShellClassInfo]\nLocalizedResourceName=@%SystemRoot%\\system32\\shell32.dll,-21781\n', 174, ['system', 'hidden']],
       ['C:\\Program Files (x86)\\desktop.ini', '[.ShellClassInfo]\nLocalizedResourceName=@%SystemRoot%\\system32\\shell32.dll,-21781\n', 174, ['system', 'hidden']],
     ];

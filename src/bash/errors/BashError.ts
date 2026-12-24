@@ -39,6 +39,13 @@ export class ExitSignal extends BashError {
   }
 }
 
+export class KilledSignal extends ExitSignal {
+  constructor(public readonly signal: string, exitCode: number) {
+    super(exitCode);
+    this.name = 'KilledSignal';
+  }
+}
+
 export class InterruptSignal extends ExitSignal {
   constructor(exitCode: number) {
     super(exitCode);

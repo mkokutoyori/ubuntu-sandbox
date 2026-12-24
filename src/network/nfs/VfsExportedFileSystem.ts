@@ -1,4 +1,4 @@
-import { MATERIALIZED_FILE_LIMIT, type INode, type VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
+import type { INode, VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
 import {
   ACCESS3_DELETE, ACCESS3_EXECUTE, ACCESS3_EXTEND, ACCESS3_LOOKUP, ACCESS3_MODIFY, ACCESS3_READ,
   Ftype3, NfsStatus,
@@ -95,13 +95,8 @@ export class VfsExportedFileSystem implements NfsExportedFileSystem {
   }
 
   truncateFile(path: string, size: number, who: NfsCredentials): NfsStatus {
-    const text = this.vfs.readFile(path);
-    if (text === null) return NfsStatus.NFS3ERR_NOENT;
-    const content = fileTextToBytes(text);
-    const sparse = size > content.length && size > MATERIALIZED_FILE_LIMIT;
-    const next = new Uint8Array(sparse ? content.length : size);
-    next.set(content.subarray(0, next.length));
-    return this.vfs.writeFile(path, bytesToFileText(next), who.uid, who.gid, this.umask, false, sparse ? size : undefined)
+    if (!this.vfs.exists(path)) return NfsStatus.NFS3ERR_NOENT;
+    return this.vfs.truncateFile(path, size, who.uid, who.gid, this.umask)
       ? NfsStatus.NFS3_OK
       : NfsStatus.NFS3ERR_ACCES;
   }

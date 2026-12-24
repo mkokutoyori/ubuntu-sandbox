@@ -137,16 +137,12 @@ describe('cron integration — run-parts and periodic directories', () => {
     // cron.daily scripts are executable; run-parts skips non-exec files.
     vfsOf(pc).writeFile('/etc/cron.daily/report', '#!/bin/sh\ntouch /tmp/daily-ran\n', 0, 0, 0o022);
     await pc.executeCommand('sudo chmod +x /etc/cron.daily/report');
-    const at = (days: number, hour: number, minute: number): void => {
-      const day = new Date();
-      pc.cronTick(new Date(day.getFullYear(), day.getMonth(), day.getDate() + days, hour, minute));
-    };
-    at(1, 23, 36);
+    await pc.executeCommand('sudo date -s "2030-01-01 23:29:30"; sleep 900');
     vfsOf(pc).deleteFile('/tmp/daily-ran');
     vfsOf(pc).deleteFile('/var/spool/anacron/cron.daily');
-    at(2, 6, 25);
+    await pc.executeCommand('sudo date -s "2030-01-02 06:24:30"; sleep 90');
     expect(vfsOf(pc).exists('/tmp/daily-ran')).toBe(false);
-    at(2, 7, 36);
+    await pc.executeCommand('sudo date -s "2030-01-02 07:29:30"; sleep 900');
     expect(vfsOf(pc).exists('/tmp/daily-ran')).toBe(true);
   });
 

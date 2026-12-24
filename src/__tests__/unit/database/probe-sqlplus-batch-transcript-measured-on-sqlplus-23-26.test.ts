@@ -30,8 +30,9 @@
  * passes either way: ACCEPT in -S, which the former model (the PROMPT text glued to the next output line) rendered right only
  * there, where no command prompt comes between the two.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
+import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { ShellFactory } from '@/shell/ShellFactory';
 import { reinstallDefaultShells } from '@/shell/registerDefaults';
 import type { IShell } from '@/shell/IShell';
@@ -52,8 +53,14 @@ const ONE = '\n         1\n----------\n         1\n\n';
 let server: LinuxServer;
 
 beforeEach(() => {
+  resetAllOracleInstances();
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-10T11:50:29Z') });
   server = new LinuxServer('linux-server', 'DB');
   server.getSystemClock().set(Date.parse('2026-12-10T11:50:29Z'));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 const run = async (command: string): Promise<string> => String(await server.executeCommand(command));

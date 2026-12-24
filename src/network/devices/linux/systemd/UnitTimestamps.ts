@@ -8,7 +8,7 @@ export interface UnitTimestamps {
   inactiveEnterUsec?: number;
 }
 
-const isInactiveOrFailed = (state: ServiceState): boolean => state === 'inactive' || state === 'failed';
+export const isInactiveOrFailed = (state: ServiceState): boolean => state === 'inactive' || state === 'failed';
 const isActiveOrReloading = (state: ServiceState): boolean => state === 'active';
 
 export function stampUnitTransition(

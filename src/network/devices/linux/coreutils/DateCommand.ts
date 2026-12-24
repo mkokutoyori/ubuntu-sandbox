@@ -1,6 +1,5 @@
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { formatLocalTime, parseDateSpec, positionalSetSpec } from '../system/SystemInfo';
-import { TimeZone } from '../../../core/time/TimeZone';
 import { argumentFailure, matchArgument } from './BackupControl';
 import { Streams, docsResult, quoteLocale, usageFailure, type CoreutilsRun } from './CoreutilsKit';
 
@@ -39,12 +38,6 @@ const RFC3339_FORMATS: readonly (readonly [string, string])[] = [
 ];
 const RFC_EMAIL = '%a, %d %b %Y %H:%M:%S %z';
 const DEFAULT_FORMAT = '%a %b %e %H:%M:%S %Z %Y';
-
-function withZonePrefix(spec: string, fallback: string | undefined): { spec: string; zone: string | undefined } {
-  const match = /^\s*TZ="([^"]*)"\s*(.*)$/.exec(spec);
-  if (match === null) return { spec, zone: fallback };
-  return { spec: match[2], zone: TimeZone.parse(match[1]) === null ? fallback : match[1] };
-}
 
 export function runDate(args: readonly string[], timezone: string | undefined, host: DateHost): CoreutilsRun {
   const streams = new Streams();
@@ -123,8 +116,7 @@ export function runDate(args: readonly string[], timezone: string | undefined, h
     const lines = host.readLines(fileName);
     if (lines === null) return fail(`date: ${fileName}: ${host.readRefusal?.(fileName) ?? 'No such file or directory'}`);
     for (const line of lines) {
-      const prefixed = withZonePrefix(line, zone);
-      const parsed = parseDateSpec(prefixed.spec, host.nowMs, prefixed.zone);
+      const parsed = parseDateSpec(line, host.nowMs, zone);
       if (parsed === null) {
         streams.diagnostic(`date: invalid date ${quoteLocale(line)}`);
         streams.exitCode = 1;
@@ -140,8 +132,7 @@ export function runDate(args: readonly string[], timezone: string | undefined, h
     if (mtime === null) return fail(`date: ${reference}: No such file or directory`);
     at = mtime;
   } else if (dateSpec !== null) {
-    const prefixed = withZonePrefix(dateSpec, zone);
-    const parsed = parseDateSpec(prefixed.spec, host.nowMs, prefixed.zone);
+    const parsed = parseDateSpec(dateSpec, host.nowMs, zone);
     if (parsed === null) return fail(`date: invalid date ${quoteLocale(dateSpec)}`);
     at = parsed.getTime();
   }

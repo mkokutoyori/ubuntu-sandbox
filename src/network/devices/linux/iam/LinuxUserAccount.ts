@@ -183,6 +183,11 @@ export class LinuxUserAccount implements UserEntry {
     this.locked = false;
   }
 
+  replaceSecret(secret: string): void {
+    this.locked = secret.startsWith('!');
+    this.password = this.locked ? secret.slice(1) : secret;
+  }
+
   /** Whether the password has aged past `maxDays` as of `today` (days since epoch). */
   isPasswordExpired(today: number = daysSinceEpoch()): boolean {
     if (this.maxDays >= 99999 || this.maxDays < 0) return false;
@@ -213,9 +218,8 @@ export class LinuxUserAccount implements UserEntry {
 
   toShadowLine(): string {
     const secret = this.shadowSecret;
-    const inactive = this.inactiveDays === -1 ? '' : String(this.inactiveDays);
-    const expire = this.expireDate === -1 ? '' : String(this.expireDate);
-    return `${this.username}:${secret}:${this.lastChange}:${this.minDays}:${this.maxDays}:${this.warnDays}:${inactive}:${expire}:`;
+    const aging = [this.lastChange, this.minDays, this.maxDays, this.warnDays, this.inactiveDays, this.expireDate];
+    return `${this.username}:${secret}:${aging.map((days) => (days === -1 ? '' : String(days))).join(':')}:`;
   }
 
   /** Project back to a plain `UserEntry` record. */

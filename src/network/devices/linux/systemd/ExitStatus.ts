@@ -21,7 +21,7 @@ const EXIT_STATUSES: ReadonlyMap<number, { readonly name: string; readonly group
 ]);
 
 export function journalledExitStatus(code: number): string {
-  return `${code}/${EXIT_STATUSES.get(code)?.name ?? 'n/a'}`;
+  return `${code}/${exitStatusLabel(code)}`;
 }
 
 export function shownExitStatus(code: number): string {
@@ -29,7 +29,34 @@ export function shownExitStatus(code: number): string {
   return status !== undefined && (status.group === 'libc' || status.group === 'systemd') ? `${code}/${status.name}` : String(code);
 }
 
+export function exitStatusLabel(code: number): string {
+  return EXIT_STATUSES.get(code)?.name ?? 'n/a';
+}
+
+export function exitStatusNamed(name: string): number | null {
+  for (const [code, status] of EXIT_STATUSES) if (status.name === name) return code;
+  return null;
+}
+
 export const EXIT_CHDIR = 200;
 export const EXIT_EXEC = 203;
 export const EXIT_USER = 217;
+export const EXIT_GROUP = 216;
 export const EXIT_NAMESPACE = 226;
+
+const CLASS_NAMES: Readonly<Record<ExitStatusClass, string>> = { libc: 'libc', systemd: 'systemd', lsb: 'LSB', bsd: 'BSD' };
+
+export interface ExitStatusEntry {
+  readonly code: number;
+  readonly name: string | null;
+  readonly group: string | null;
+}
+
+export function exitStatusEntry(code: number): ExitStatusEntry {
+  const status = EXIT_STATUSES.get(code);
+  return status === undefined ? { code, name: null, group: null } : { code, name: status.name, group: CLASS_NAMES[status.group] };
+}
+
+export function namedExitStatuses(): ExitStatusEntry[] {
+  return [...EXIT_STATUSES.keys()].sort((a, b) => a - b).map(exitStatusEntry);
+}

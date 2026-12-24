@@ -170,7 +170,8 @@ export class RemoteChronyView implements ChronyViewPort {
   private trackingValue: TrackingReport | null = null;
   private activityValue: ActivityReport | null = null;
   private smoothingValue: SmoothingReport | null = null;
-  private knownName: string | null = null;
+  private readonly names = new Map<string, string>();
+  wantsNames = false;
   private count = 0;
   private countFresh = false;
   manualSamples: { atMs: number; slewed: number; original: number; residual: number }[] = [];
@@ -210,6 +211,7 @@ export class RemoteChronyView implements ChronyViewPort {
             const reply = await this.exchange(REQ.SOURCE_DATA, RPY.SOURCE_DATA, (w) => w.u32(i));
             if ('ok' in reply) return reply;
             const d = readSourceData(new WireReader(reply.bytes, REPLY_HEADER_LENGTH));
+            if (this.wantsNames && d.ip) await this.fetch('sourcename', d.ip);
             this.sourceList.push({
               ip: d.ip ?? '0.0.0.0', mode: d.mode === 1 ? 'peer' : 'client', state: SOURCE_STATE_NAMES[d.state] ?? 'nonselectable',
               stratum: d.stratum, poll: d.poll, reachability: d.reachability, sinceSample: d.sinceSample,
@@ -220,6 +222,7 @@ export class RemoteChronyView implements ChronyViewPort {
             const reply = await this.exchange(REQ.SOURCESTATS, RPY.SOURCESTATS, (w) => w.u32(i));
             if ('ok' in reply) return reply;
             const d = readSourcestats(new WireReader(reply.bytes, REPLY_HEADER_LENGTH));
+            if (this.wantsNames && d.ip) await this.fetch('sourcename', d.ip);
             this.statsList.push({
               ip: d.ip ?? '0.0.0.0', samples: d.samples, runs: d.runs, spanSeconds: d.spanSeconds,
               residualFrequencyPpm: d.residualFrequencyPpm, skewPpm: d.skewPpm, estimatedOffset: d.estimatedOffset,
@@ -266,7 +269,7 @@ export class RemoteChronyView implements ChronyViewPort {
       case 'sourcename': {
         const reply = await this.exchange(REQ.NTP_SOURCE_NAME, RPY.NTP_SOURCE_NAME, (w) => w.ip(line));
         if ('ok' in reply) return reply;
-        this.knownName = new WireReader(reply.bytes, REPLY_HEADER_LENGTH).text(256);
+        this.names.set(line, new WireReader(reply.bytes, REPLY_HEADER_LENGTH).text(256));
         return { ok: true };
       }
       default:
@@ -323,8 +326,9 @@ export class RemoteChronyView implements ChronyViewPort {
   sourcestats(): SourcestatsReport[] { return this.statsList; }
   tracking(): TrackingReport { return this.trackingValue!; }
   smoothingReport(): SmoothingReport | null { return this.smoothingValue; }
+  sourceName(address: string): string { return this.names.get(address) ?? address; }
   findSource(ip: string): NtpAssociation | undefined {
-    return this.knownName !== null && this.knownName === ip ? ({ serverIp: ip } as NtpAssociation) : undefined;
+    return this.names.has(ip) ? ({ serverIp: ip } as NtpAssociation) : undefined;
   }
   matching(): NtpAssociation[] { return Array.from({ length: this.count }, () => ({}) as NtpAssociation); }
   authData(): AuthReport[] { return Array.from({ length: this.count }, () => ({}) as AuthReport); }

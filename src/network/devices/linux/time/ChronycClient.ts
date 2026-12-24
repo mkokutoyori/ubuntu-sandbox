@@ -240,7 +240,7 @@ export class ChronycSession {
   }
 
   private formatName(ip: string, truncate: number, source: boolean): string {
-    let name = source && this.sourceNames ? ip : this.reverseName(ip);
+    let name = source && this.sourceNames ? (this.remote ?? this.host.view)?.sourceName(ip) ?? ip : this.reverseName(ip);
     if (truncate > 0 && name.length > truncate) name = `${name.slice(0, truncate - 1)}>`;
     return name;
   }
@@ -306,6 +306,7 @@ export class ChronycSession {
     for (; this.remoteIndex < this.remoteViews.length; this.remoteIndex++) {
       const view = this.remoteViews[this.remoteIndex];
       view.configure(this.remoteTimeoutMs, this.remoteRetries);
+      view.wantsNames = this.sourceNames;
       const outcome = await view.fetch(command, line);
       if (outcome.ok || outcome.text !== null) return outcome;
     }
@@ -589,7 +590,7 @@ export class ChronycSession {
       return false;
     }
     if (!this.authorised(false)) return false;
-    const result = service.addSource(kind, address, splitWord(rest)[1]);
+    const result = service.addSource(kind, source.hote, splitWord(rest)[1]);
     if (result.ok === false) {
       return result.status === 'already' ? this.status('alreadyknown', true) : this.fail(result.status);
     }
@@ -807,7 +808,7 @@ export class ChronycSession {
       this.status('nosuchsource', false);
       return false;
     }
-    this.report('%s\n', [address]);
+    this.report('%s\n', [view.sourceName(address)]);
     return true;
   }
 

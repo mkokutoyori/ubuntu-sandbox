@@ -7,6 +7,7 @@ import { SHA1 } from '@/crypto/hash/sha1';
 import { SHA256 } from '@/crypto/hash/sha256';
 import { SHA512 } from '@/crypto/hash/sha512';
 import type { HashAlgorithm } from '@/crypto/hash/HashAlgorithm';
+import { concatBytes } from '@/crypto/encoding';
 
 export const SSH_PACKET_MAX_SIZE = 256 * 1024;
 export const SSH_MIN_PADDING = 4;
@@ -40,13 +41,6 @@ export interface MacSpec {
   readonly keyLength: number;
   readonly etm: boolean;
   create(key: Uint8Array): PacketMac;
-}
-
-function concat(...parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((sum, p) => sum + p.length, 0));
-  let offset = 0;
-  for (const p of parts) { out.set(p, offset); offset += p.length; }
-  return out;
 }
 
 function uint32(n: number): Uint8Array {
@@ -179,11 +173,11 @@ function aesGcm(name: string, keyLength: number): CipherSpec {
           const aad = input.subarray(0, aadLength);
           if (encrypt) {
             const { ciphertext, tag } = aesGcmEncrypt(key, nextIv(), aad, input.subarray(aadLength));
-            return concat(aad, ciphertext, tag);
+            return concatBytes([aad, ciphertext, tag]);
           }
           const body = input.subarray(aadLength, input.length - tagLength);
           const plaintext = aesGcmDecrypt(key, nextIv(), aad, body, input.subarray(input.length - tagLength));
-          return plaintext === null ? null : concat(aad, plaintext);
+          return plaintext === null ? null : concatBytes([aad, plaintext]);
         },
         length: (_seq, head) => readUint32(head, 0),
       };
@@ -212,8 +206,8 @@ const chacha20Poly1305: CipherSpec = {
         }
         const header = chacha20Xor(headerKey, 0, nonce, input.subarray(0, aadLength));
         const body = chacha20Xor(mainKey, 1, nonce, input.subarray(aadLength, covered));
-        const out = concat(header, body);
-        return encrypt ? concat(out, poly1305(polyKey, out)) : out;
+        const out = concatBytes([header, body]);
+        return encrypt ? concatBytes([out, poly1305(polyKey, out)]) : out;
       },
       length: (seq, head) => readUint32(chacha20Xor(headerKey, 0, uint64Nonce(seq), head.subarray(0, LENGTH_FIELD)), 0),
     };
@@ -244,7 +238,7 @@ function hmacSpec(name: string, hash: HashAlgorithm, etm: boolean, truncatedBits
     create: (key) => ({
       length,
       etm,
-      compute: (seq, data) => hmac(hash, key, concat(uint32(seq), data)).slice(0, length),
+      compute: (seq, data) => hmac(hash, key, concatBytes([uint32(seq), data])).slice(0, length),
     }),
   };
 }
@@ -284,11 +278,11 @@ export function encodePacket(
   let paddingLength = blockSize - (aligned % blockSize);
   if (paddingLength < SSH_MIN_PADDING) paddingLength += blockSize;
   const padding = cipher === NONE_CIPHER ? new Uint8Array(paddingLength) : random(paddingLength);
-  const packet = concat(uint32(1 + payload.length + paddingLength), new Uint8Array([paddingLength]), payload, padding);
+  const packet = concatBytes([uint32(1 + payload.length + paddingLength), new Uint8Array([paddingLength]), payload, padding]);
   const plainMac = mac !== null && !mac.etm ? mac.compute(seq, packet) : null;
   const sealed = cipher.crypt(seq, packet, aadLength, true)!;
   if (mac === null) return sealed;
-  return concat(sealed, plainMac ?? mac.compute(seq, sealed));
+  return concatBytes([sealed, plainMac ?? mac.compute(seq, sealed)]);
 }
 
 export type PacketReadResult =
@@ -307,7 +301,7 @@ export class PacketReader {
   private packetLength: number | null = null;
 
   push(bytes: Uint8Array): void {
-    this.buffer = concat(this.buffer, bytes);
+    this.buffer = concatBytes([this.buffer, bytes]);
   }
 
   get pending(): number {
@@ -364,7 +358,7 @@ export class PacketReader {
     let packet: Uint8Array | null;
     if (firstBlock !== null) {
       const rest = cipher.crypt(seq, sealed.subarray(firstBlock.length), 0, false)!;
-      packet = concat(firstBlock, rest);
+      packet = concatBytes([firstBlock, rest]);
     } else {
       packet = cipher.crypt(seq, sealed, aadLength, false);
     }

@@ -18,7 +18,7 @@
  * prints "Connected.", EXIT still prints the two "Disconnected from" lines, `sqlplus -s` still prints nothing at logon, and EXIT after a STARTUP from an
  * idle instance prints them too.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { GenericSwitch } from '@/network/devices/GenericSwitch';
 import { Cable } from '@/network/hardware/Cable';
@@ -40,9 +40,12 @@ const at = (time: string): number => Date.parse(`2026-12-10T${time}Z`);
 let server: LinuxServer;
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
   EquipmentRegistry.getInstance().clear(); resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset();
   server = new LinuxServer('linux-server', 'DB');
 });
+
+afterEach(() => { vi.useRealTimers(); });
 
 const launch = (line: string, time: string): IShell => {
   server.getSystemClock().set(at(time));

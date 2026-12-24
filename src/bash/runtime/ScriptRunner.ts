@@ -10,10 +10,11 @@
  * - Shebang detection (#!/bin/bash, #!/bin/sh)
  */
 
+import type { TypedCompletion } from './TypedCompletion';
 import type { ShellContext } from '@/network/devices/linux/LinuxFileCommands';
 import type { INode } from '@/network/devices/linux/VirtualFileSystem';
 import { parseScript } from '@/bash/parser/ParseScript';
-import { BashInterpreter, type BackgroundChunk, type InterruptToken, type IOContext } from '@/bash/interpreter/BashInterpreter';
+import { BashInterpreter, type BackgroundChunk, type Effects, type InterruptToken, type IOContext, type ProgramOutcome } from '@/bash/interpreter/BashInterpreter';
 import { DaemonParkSignal } from '@/bash/errors/BashError';
 import type { ShellMemory } from '@/bash/runtime/ShellMemory';
 import type { AliasTable } from '@/bash/runtime/AliasTable';
@@ -34,6 +35,7 @@ export interface ScriptResult {
   stderr?: string;
   chunks?: readonly BackgroundChunk[];
   exited?: boolean;
+  killedBy?: string;
   /** True when a `daemonMode` job parked in an unconditional loop instead
    *  of running forever — see {@link DaemonParkSignal}. `interp` is the
    *  live interpreter, kept alive so `kill -SIGNAL` can fire its traps. */
@@ -77,7 +79,7 @@ export function runScriptContent(
   executeCommand: (args: string[], env?: Record<string, string>, background?: boolean, outputPiped?: boolean, stdin?: string) => { output: string; exitCode: number; backgroundPid?: number },
   variables?: Record<string, string>,
   io?: IOContext,
-  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; asyncJob?: boolean; stdin?: string; interactive?: boolean; fromStandardInput?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; memory?: ShellMemory; firstLine?: number },
+  identity?: { pid?: number; ppid?: number; initialExitCode?: number; daemonMode?: boolean; asyncJob?: boolean; stdin?: string; interactive?: boolean; fromStandardInput?: boolean; dashDiagnostics?: boolean; restricted?: boolean; login?: boolean; prettyPrint?: boolean; commandString?: boolean; memory?: ShellMemory; firstLine?: number; completing?: TypedCompletion },
   aliases?: AliasTable,
   functions?: Map<string, import('@/bash/parser/ASTNode').Command>,
 ): ScriptResult {
@@ -107,6 +109,7 @@ export function runScriptContent(
       restricted: identity?.restricted,
       login: identity?.login,
       prettyPrint: identity?.prettyPrint,
+      completing: identity?.completing,
       commandString: identity?.commandString,
       memory: identity?.memory,
       stdin: identity?.stdin,
@@ -129,6 +132,27 @@ export function runScriptContent(
     const normalized = msg.replace(/Lexer error|Parse error/, 'syntax error');
     return { output: `bash: ${scriptName}: ${normalized}\n`, exitCode: 2 };
   }
+}
+
+export interface OpenedScript {
+  readonly interpreter: BashInterpreter;
+  readonly steps: Effects<ProgramOutcome>;
+}
+
+export function openScript(
+  content: string,
+  scriptName: string,
+  scriptArgs: readonly string[],
+  variables: Record<string, string>,
+  io: IOContext,
+  identity: { readonly pid: number; readonly ppid: number; readonly dashDiagnostics?: boolean; readonly commandString?: boolean; readonly login?: boolean; readonly restricted?: boolean },
+): OpenedScript {
+  const ast = parseScript(stripShebang(content), 1, 'declared', identity.dashDiagnostics === true ? 'dash' : 'bash');
+  const interpreter = new BashInterpreter({
+    executeCommand: () => { throw new Error('a stepped script hands its commands to its driver'); },
+    variables, scriptName, positionalArgs: [...scriptArgs], io, ...identity,
+  });
+  return { interpreter, steps: interpreter.steps(ast) };
 }
 
 /**
@@ -231,9 +255,9 @@ const SHELL_SCRIPT_SAMPLE_SIZE = 80;
 const EX_NOEXEC = 126;
 const EX_BINARY_FILE = 126;
 
-type Preflight = { readonly refused: ScriptResult } | { readonly content: string };
+export type Preflight = { readonly refused: ScriptResult } | { readonly content: string };
 
-function scriptPreflight(ctx: ShellContext, scriptPath: string, invocation: 'direct' | 'interpreter', dash: boolean, shellName: string): Preflight {
+export function scriptPreflight(ctx: ShellContext, scriptPath: string, invocation: 'direct' | 'interpreter', dash: boolean, shellName: string): Preflight {
   const absPath = ctx.vfs.normalizePath(scriptPath, ctx.cwd);
   const refused = (exitCode: number, reason: string): Preflight => ({ refused: { output: `${reason}\n`, exitCode } });
   const inode = ctx.vfs.resolveInode(absPath);

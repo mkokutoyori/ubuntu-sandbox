@@ -10,6 +10,7 @@
 import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
 import type { RndcRequest, RndcResponse } from './RndcWireCodec';
 import { signRndcEnvelope, encodeRndcEnvelope, decodeRndcEnvelope, verifyRndcEnvelope } from './RndcWireCodec';
+import { concatBytes } from '@/crypto/encoding';
 
 export interface RndcClientResult {
   readonly ok: boolean;
@@ -18,13 +19,6 @@ export interface RndcClientResult {
 
 const DEFAULT_TIMEOUT_MS = 5000;
 const NONCE_SPACE = 0xffffffff;
-
-function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
-  const out = new Uint8Array(a.length + b.length);
-  out.set(a, 0);
-  out.set(b, a.length);
-  return out;
-}
 
 export async function sendRndcCommand(
   tcpStack: TcpStack,
@@ -63,7 +57,7 @@ export async function sendRndcCommand(
     socket = tcpStack.connect(serverIp, port, {
       onData: (data) => {
         if (!(data instanceof Uint8Array)) return;
-        buffer = concat(buffer, data);
+        buffer = concatBytes([buffer, data]);
         let decoded;
         try {
           decoded = decodeRndcEnvelope(buffer);

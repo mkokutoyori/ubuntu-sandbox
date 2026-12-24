@@ -5,7 +5,7 @@ import { Tm, strptime } from '../time/Strptime';
 import { abreviationA, trouverTimezone } from '../time/TimezoneDatabase';
 
 export const USEC_PER_SEC = 1_000_000;
-const USEC_PER_MSEC = 1_000;
+export const USEC_PER_MSEC = 1_000;
 const USEC_PER_MINUTE = 60 * USEC_PER_SEC;
 const USEC_PER_HOUR = 60 * USEC_PER_MINUTE;
 const USEC_PER_DAY = 24 * USEC_PER_HOUR;

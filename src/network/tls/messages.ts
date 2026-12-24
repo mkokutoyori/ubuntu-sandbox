@@ -11,6 +11,7 @@ import type { CipherSuite } from './types';
 import { HELLO_RETRY_REQUEST_RANDOM } from './types';
 import { encodeTls13Message, decodeTls13Message, splitHandshakeMessages } from './wire/Tls13HandshakeCodec';
 import { TlsDecodeError } from './wire/TlsBytes';
+import { concatBytes } from '@/crypto/encoding';
 
 export interface ClientHelloExtensions {
   readonly supportedVersions: readonly string[];
@@ -146,10 +147,7 @@ export function decodeHandshakeMessage(bytes: Uint8Array): TlsHandshakeMessage {
 
 export function encodeMessages(messages: readonly TlsHandshakeMessage[]): Uint8Array {
   const parts = messages.map(encodeTls13Message);
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let offset = 0;
-  for (const part of parts) { out.set(part, offset); offset += part.length; }
-  return out;
+  return concatBytes(parts);
 }
 
 export function decodeMessages(bytes: Uint8Array): TlsHandshakeMessage[] {

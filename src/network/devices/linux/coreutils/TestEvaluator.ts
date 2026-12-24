@@ -29,6 +29,9 @@ export interface TestEnv {
   egid?: number;
   cwd: string;
   isatty?: (fd: number) => boolean;
+  isSet?: (reference: string) => boolean;
+  isReference?: (name: string) => boolean;
+  isEnabled?: (option: string) => boolean;
 }
 
 export type TestResultKind = 'true' | 'false' | 'error';
@@ -44,7 +47,7 @@ export const UNARY_OPS = new Set<string>([
   '-a','-b','-c','-d','-e','-f','-g','-h','-k','-L','-N','-O','-G',
   '-p','-r','-s','-S','-t','-u','-w','-x',
   '-n','-z',
-  '-o',
+  '-o', '-v', '-R',
 ]);
 
 /** Catalogue of binary operators (string/integer/file). */
@@ -84,6 +87,10 @@ export class TestEvaluator {
     }
   }
 
+  knows(op: string): boolean {
+    return op === '-v' ? this.env.isSet !== undefined : op === '-R' ? this.env.isReference !== undefined : true;
+  }
+
   /** Apply a unary operator to a single operand. */
   unary(op: string, operand: string): boolean {
     switch (op) {
@@ -94,7 +101,9 @@ export class TestEvaluator {
         if (!Number.isFinite(fd)) return false;
         return this.env.isatty ? this.env.isatty(fd) : false;
       }
-      case '-o': return false; // shell-option probe; the simulator has none enabled
+      case '-o': return this.env.isEnabled?.(operand) === true;
+      case '-v': return this.env.isSet?.(operand) === true;
+      case '-R': return this.env.isReference?.(operand) === true;
     }
     if (operand === '') return false;
     const abs = this.fs.normalizePath(operand, this.env.cwd);
@@ -210,7 +219,7 @@ class TestParser {
   }
 
   private isUnary(argument: string): boolean {
-    return argument.length === 2 && argument[0] === '-' && UNARY_OPS.has(argument);
+    return argument.length === 2 && argument[0] === '-' && UNARY_OPS.has(argument) && this.e.knows(argument);
   }
 
   private twoArguments(): boolean {

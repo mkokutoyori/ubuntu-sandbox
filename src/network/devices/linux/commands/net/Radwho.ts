@@ -106,7 +106,7 @@ export async function runRadwho(ctx: LinuxCommandContext, args: string[]): Promi
   const showName = options.showName < 0 ? true : options.showName === 1;
   const showCallerId = options.flags.has('c');
   const showSessionId = options.flags.has('i');
-  const zone = ctx.executor.identity.timezone;
+  const zone = ctx.executor.localZone();
   const nowMs = ctx.executor.simulatedDate().getTime();
   const lines: string[] = [];
   if (!raw && !radiusOutput) lines.push(showName ? HEADER_WITH_NAME : HEADER_WITHOUT_NAME);

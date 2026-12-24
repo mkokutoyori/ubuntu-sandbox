@@ -61,6 +61,13 @@ function expandTilde(source: string, ctx: Context): string {
   if (env.isDash() && (user === '+' || user === '-')) return source;
   if (user === '+') return (env.get('PWD') ?? source) + (env.get('PWD') === undefined ? '' : tail);
   if (user === '-') return (env.get('OLDPWD') ?? source) + (env.get('OLDPWD') === undefined ? '' : tail);
+  const position = env.isDash() ? null : /^([+-]?)(\d+)$/.exec(user);
+  if (position !== null) {
+    const stack = env.wholeDirectoryStack();
+    const count = Number(position[2]);
+    const directory = stack[position[1] === '-' ? stack.length - 1 - count : count];
+    return directory === undefined ? source : directory + tail;
+  }
   if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(user)) return source;
   const home = ctx.homeFor?.(user);
   return home == null ? source : home + tail;

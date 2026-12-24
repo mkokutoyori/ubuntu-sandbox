@@ -1,3 +1,4 @@
+import { civilUtcMs } from './CivilUtc';
 import { TimeZone } from './TimeZone';
 import { offsetMinutesAt, partsAt, utcMsForLocal } from './TimeZoneRegistry';
 
@@ -42,7 +43,7 @@ export class ZonedDate extends Date {
   }
 
   private commit(wall: Wall): number {
-    const naive = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second, wall.milli);
+    const naive = civilUtcMs(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second, wall.milli);
     return this.setTime(this.zone === null ? naive : utcMsForLocal(this.zone, naive));
   }
 

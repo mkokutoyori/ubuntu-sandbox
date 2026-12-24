@@ -17,17 +17,11 @@ import type { AclHostEnvironment } from './NamedAcl';
 import type { RndcChannel } from './RndcChannel';
 import type { RndcRequest, RndcResponse, RndcWireEnvelope } from './RndcWireCodec';
 import { decodeRndcEnvelope, encodeRndcEnvelope, verifyRndcEnvelope, signRndcEnvelope } from './RndcWireCodec';
+import { concatBytes } from '@/crypto/encoding';
 
 const WILDCARD_ADDRESS = '0.0.0.0';
 const LOOPBACK_ADDRESS = '127.0.0.1';
 const NOT_AUTHENTICATED = 1;
-
-function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
-  const out = new Uint8Array(a.length + b.length);
-  out.set(a, 0);
-  out.set(b, a.length);
-  return out;
-}
 
 export class RndcServer {
   private readonly listening: { readonly ip: string; readonly port: number }[] = [];
@@ -75,7 +69,7 @@ export class RndcServer {
     let buffer = new Uint8Array(0);
     socket.onData((data) => {
       if (!(data instanceof Uint8Array)) return;
-      buffer = concat(buffer, data);
+      buffer = concatBytes([buffer, data]);
       for (;;) {
         let decoded;
         try {

@@ -58,6 +58,10 @@ export const Deny = {
     output: `${command}: Operation not permitted`,
     exitCode: 1,
   })) as PrivilegeDenialRenderer,
+  asRootOnlyAccountChange: ((command) => ({
+    output: `${command}: Only root may add a user or group to the system.`,
+    exitCode: 1,
+  })) as PrivilegeDenialRenderer,
   accountsLocked(file: '/etc/passwd' | '/etc/group'): PrivilegeDenialRenderer {
     return (command) => ({ output: `${command}: Permission denied.\n${command}: cannot lock ${file}; try again later.`, exitCode: 1 });
   },

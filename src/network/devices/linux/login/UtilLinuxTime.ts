@@ -1,9 +1,8 @@
 import type { HostClock } from '../audit/tools/AuditHostClock';
 import { strptime, type Tm } from '../time/Strptime';
+import { USEC_PER_MSEC, USEC_PER_SEC } from '../systemd/SystemdTime';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
-const USEC_PER_SEC = 1_000_000;
-const USEC_PER_MSEC = 1_000;
 const USEC_PER_MINUTE = 60 * USEC_PER_SEC;
 const USEC_PER_HOUR = 60 * USEC_PER_MINUTE;
 const USEC_PER_DAY = 24 * USEC_PER_HOUR;
@@ -229,12 +228,17 @@ export function ctimeText(epochSec: number, clock: HostClock): string {
   return `${days[tm.wday]} ${months[tm.mon]} ${padToWidth(String(tm.mday), 2, 'right')} ${pad2(tm.hour)}:${pad2(tm.min)}:${pad2(tm.sec)} ${tm.year}`;
 }
 
-export function isoTimestamp(epochSec: number, clock: HostClock): string {
+interface IsoStyle {
+  readonly separator: 'T' | ' ';
+  readonly micros: number | null;
+}
+
+export function isoTimestamp(epochSec: number, clock: HostClock, { separator, micros }: IsoStyle = { separator: 'T', micros: null }): string {
   const tm = clock.localTime(epochSec);
   const offsetSeconds = Math.round(Date.UTC(tm.year, tm.mon, tm.mday, tm.hour, tm.min, tm.sec) / 1000) - epochSec;
   const minutes = Math.trunc(offsetSeconds / 60);
   const zoneHour = Math.trunc(minutes / 60);
   const zoneMinute = Math.abs(minutes % 60);
   const signed = `${zoneHour < 0 ? '-' : '+'}${pad2(Math.abs(zoneHour))}`;
-  return `${padToWidth(String(tm.year), 4, 'right')}-${pad2(tm.mon + 1)}-${pad2(tm.mday)}T${pad2(tm.hour)}:${pad2(tm.min)}:${pad2(tm.sec)}${signed}:${pad2(zoneMinute)}`;
+  return `${padToWidth(String(tm.year), 4, 'right')}-${pad2(tm.mon + 1)}-${pad2(tm.mday)}${separator}${pad2(tm.hour)}:${pad2(tm.min)}:${pad2(tm.sec)}${micros === null ? '' : `.${String(micros).padStart(6, '0')}`}${signed}:${pad2(zoneMinute)}`;
 }

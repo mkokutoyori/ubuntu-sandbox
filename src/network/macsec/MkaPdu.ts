@@ -1,5 +1,5 @@
 import { aesCmac } from '@/crypto/mac';
-import { bytesToHex, hexToBytes } from '@/crypto/encoding';
+import { bytesToHex, concatBytes, hexToBytes } from '@/crypto/encoding';
 import { MACAddress } from '../core/types';
 import { ETHERTYPE_EAPOL, type SecureChannelId } from './MacsecSecY';
 
@@ -65,13 +65,6 @@ function parameterHeader(type: number, byte2: number, length: number): Uint8Arra
   return Uint8Array.from([type, byte2, (length >> 8) & 0x0f, length & 0xff]);
 }
 
-function concat(parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of parts) { out.set(part, at); at += part.length; }
-  return out;
-}
-
 function u32(value: number): Uint8Array {
   return Uint8Array.from([(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff]);
 }
@@ -89,12 +82,12 @@ function sciFromBytes(bytes: Uint8Array, at: number): SecureChannelId {
 }
 
 function peerList(type: number, peers: readonly PeerId[]): Uint8Array {
-  const body = concat(peers.map((peer) => concat([hexToBytes(peer.mi), u32(peer.mn)])));
-  return concat([parameterHeader(type, 0, body.length), body]);
+  const body = concatBytes(peers.map((peer) => concatBytes([hexToBytes(peer.mi), u32(peer.mn)])));
+  return concatBytes([parameterHeader(type, 0, body.length), body]);
 }
 
 function icvInput(destination: MACAddress, source: MACAddress, eapol: Uint8Array): Uint8Array {
-  return concat([
+  return concatBytes([
     Uint8Array.from(destination.getOctets()), Uint8Array.from(source.getOctets()),
     Uint8Array.from([(ETHERTYPE_EAPOL >> 8) & 0xff, ETHERTYPE_EAPOL & 0xff]), eapol,
   ]);
@@ -102,7 +95,7 @@ function icvInput(destination: MACAddress, source: MACAddress, eapol: Uint8Array
 
 export function encodeMkpdu(mkpdu: Mkpdu, ick: Uint8Array, destination: MACAddress, source: MACAddress): Uint8Array {
   const basic = mkpdu.basic;
-  const basicBody = concat([
+  const basicBody = concatBytes([
     sciToBytes(basic.sci), hexToBytes(basic.mi), u32(basic.mn), MKA_ALGORITHM_AGILITY, basic.ckn,
   ]);
   const flags = (basic.keyServer ? 0x80 : 0) | (basic.macsecDesired ? 0x40 : 0) | ((basic.capability & 0x03) << 4);
@@ -113,19 +106,19 @@ export function encodeMkpdu(mkpdu: Mkpdu, ick: Uint8Array, destination: MACAddre
   if (mkpdu.sakUse) {
     const use = mkpdu.sakUse;
     const flagsByte = ((use.latestAn & 0x03) << 6) | (use.latestTx ? 0x20 : 0) | (use.latestRx ? 0x10 : 0);
-    const body = concat([hexToBytes(use.serverMi), u32(use.kn), u32(use.lowestPn), new Uint8Array(12 + 8)]);
-    parts.push(concat([parameterHeader(PARAMETER_SAK_USE, flagsByte, body.length), body]));
+    const body = concatBytes([hexToBytes(use.serverMi), u32(use.kn), u32(use.lowestPn), new Uint8Array(12 + 8)]);
+    parts.push(concatBytes([parameterHeader(PARAMETER_SAK_USE, flagsByte, body.length), body]));
   }
   if (mkpdu.distributedSak) {
     const sak = mkpdu.distributedSak;
-    const body = concat([u32(sak.kn), sak.cipherSuite === null ? new Uint8Array(0) : hexToBytes(sak.cipherSuite), sak.wrapped]);
-    parts.push(concat([parameterHeader(PARAMETER_DISTRIBUTED_SAK, ((sak.an & 0x03) << 6) | ((sak.confidentialityOffset & 0x03) << 4), body.length), body, new Uint8Array(pad4(body.length) - body.length)]));
+    const body = concatBytes([u32(sak.kn), sak.cipherSuite === null ? new Uint8Array(0) : hexToBytes(sak.cipherSuite), sak.wrapped]);
+    parts.push(concatBytes([parameterHeader(PARAMETER_DISTRIBUTED_SAK, ((sak.an & 0x03) << 6) | ((sak.confidentialityOffset & 0x03) << 4), body.length), body, new Uint8Array(pad4(body.length) - body.length)]));
   }
-  const params = concat(parts);
+  const params = concatBytes(parts);
   const bodyLength = params.length + MKA_ICV_LENGTH;
   const header = Uint8Array.from([EAPOL_VERSION, EAPOL_TYPE_MKA, (bodyLength >> 8) & 0xff, bodyLength & 0xff]);
-  const withoutIcv = concat([header, params]);
-  return concat([withoutIcv, aesCmac(ick, icvInput(destination, source, withoutIcv))]);
+  const withoutIcv = concatBytes([header, params]);
+  return concatBytes([withoutIcv, aesCmac(ick, icvInput(destination, source, withoutIcv))]);
 }
 
 export function decodeBasic(bytes: Uint8Array): MkpduBasic | null {

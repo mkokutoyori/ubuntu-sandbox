@@ -2,6 +2,7 @@ import type { Environment } from './Environment';
 import {
   SET_OPTIONS, SHOPT_OPTIONS, isReadOnlyShellOption, isShellOptionEnabled, setShellOption,
 } from './ShellOptions';
+import { builtinCall } from './BuiltinOptions';
 import { builtinUsage } from './HelpBuiltin';
 
 const SET_USAGE = `set: usage: ${builtinUsage('set')}\n`;
@@ -89,26 +90,14 @@ export function runSet(args: readonly string[], env: Environment): OptionResult 
 }
 
 export function runShopt(args: readonly string[], env: Environment): OptionResult {
-  let mode: 's' | 'u' | null = null;
-  let quiet = false;
-  let reusable = false;
-  let setStyle = false;
-  const names: string[] = [];
-  for (const arg of args) {
-    if (/^-[squpo]+$/.test(arg) && names.length === 0) {
-      for (const letter of arg.slice(1)) {
-        if (letter === 's' || letter === 'u') mode = letter;
-        else if (letter === 'q') quiet = true;
-        else if (letter === 'p') reusable = true;
-        else setStyle = true;
-      }
-      continue;
-    }
-    if (arg.startsWith('-') && names.length === 0 && arg.length > 1) {
-      return { output: '', stderr: `bash: shopt: ${arg}: invalid option\nshopt: usage: shopt [-pqsu] [-o] [optname ...]\n`, exitCode: 2 };
-    }
-    names.push(arg);
+  const { letters, operands: names } = builtinCall('shopt', args);
+  if (letters.has('s') && letters.has('u')) {
+    return { output: '', stderr: 'bash: shopt: cannot set and unset shell options simultaneously\n', exitCode: 1 };
   }
+  const mode = letters.has('s') ? 's' : letters.has('u') ? 'u' : null;
+  const quiet = letters.has('q');
+  const reusable = letters.has('p');
+  const setStyle = letters.has('o');
   const table = setStyle ? SET_OPTIONS.map((option) => option.name) : SHOPT_OPTIONS.map((option) => option.name);
   const variable = setStyle ? 'SHELLOPTS' : 'BASHOPTS';
   const known = new Set(table);
@@ -127,7 +116,7 @@ export function runShopt(args: readonly string[], env: Environment): OptionResul
   for (const name of names) {
     if (!known.has(name)) {
       stderr += `bash: shopt: ${name}: invalid ${setStyle ? 'option name' : 'shell option name'}\n`;
-      exitCode = 1;
+      if (!setStyle || mode === null) exitCode = 1;
       continue;
     }
     if (mode !== null) {

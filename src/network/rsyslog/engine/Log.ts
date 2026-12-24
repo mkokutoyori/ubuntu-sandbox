@@ -101,6 +101,8 @@ export const RS_RET = {
   JSON_PARSE_ERR: -2303,
   READ_ERR: -2356,
   NONE: -2000,
+  RELP_ERR: -2291,
+  RELP_AUTH_FAIL: -2353,
 } as const;
 
 export type LogSeverity = 'error' | 'warning' | 'info';

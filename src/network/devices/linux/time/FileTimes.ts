@@ -1,6 +1,7 @@
 import { TimeZone } from '../../../core/time/TimeZone';
 import { utcMsForLocal } from '../../../core/time/TimeZoneRegistry';
 import { parseGnuDate } from '../../../core/time/GnuDateInput';
+import { abbreviationInTzdata } from './TimezoneDatabase';
 import { formatLocalTime } from '../system/SystemInfo';
 
 const SIX_MONTHS_MS = 6 * 30 * 24 * 60 * 60 * 1000;
@@ -54,5 +55,5 @@ export function parseTouchStamp(token: string, zone: string | undefined, nowMs: 
 
 export function parseTouchDate(spec: string, zone: string | undefined, nowMs: number): number | null {
   const fuseau = zone === undefined ? null : TimeZone.parse(zone);
-  return parseGnuDate(spec, { nowMs, zone: fuseau });
+  return parseGnuDate(spec, { nowMs, zone: fuseau, abbreviationAt: abbreviationInTzdata });
 }

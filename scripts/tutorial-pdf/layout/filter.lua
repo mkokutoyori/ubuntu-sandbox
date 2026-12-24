@@ -39,6 +39,10 @@ local boxes = {
   audit = true,
 }
 
+local passedThrough = {
+  ["part-intro"] = true,
+}
+
 function Div(div)
   if div.classes:includes("summary") then
     local content = { pandoc.Div({ pandoc.Plain({ pandoc.Str("En résumé") }) }, pandoc.Attr("", { "summary-title" })) }
@@ -52,6 +56,7 @@ function Div(div)
         pandoc.Div(div.content, pandoc.Attr("", { "box-body" })),
       }, pandoc.Attr(div.identifier, { "box", "box-" .. class }))
     end
+    if not passedThrough[class] then error("the layout has no block named '" .. class .. "'") end
   end
   return nil
 end

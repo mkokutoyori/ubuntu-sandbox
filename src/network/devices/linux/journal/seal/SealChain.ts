@@ -1,6 +1,7 @@
 import { hmac } from '@/crypto/mac/hmac';
 import { SHA256 } from '@/crypto/hash/sha256';
 import { epochOf, evolve, stateKey } from './Fsprg';
+import { concatBytes } from '@/crypto/encoding';
 
 export const OBJECT_DATA = 1;
 export const OBJECT_FIELD = 2;
@@ -40,16 +41,6 @@ export function objectHeader(type: number, size: number): Uint8Array {
   const out = new Uint8Array(16);
   out[0] = type;
   out.set(littleEndian(size, 8), 8);
-  return out;
-}
-
-export function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
   return out;
 }
 

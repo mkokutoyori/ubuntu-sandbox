@@ -203,6 +203,7 @@ export function wildcardAddressOf(family: IpFamily): string {
 }
 
 const TCP_TW_REUSE_GLOBAL = 1;
+const ORPHAN_TIMEOUT_IN_RTOS = 3.5;
 const TCP_TW_REUSE_LOOPBACK_ONLY = 2;
 const TIME_WAIT_SEQUENCE_GAP = 65535 + 2;
 
@@ -364,6 +365,7 @@ export interface TcpHost {
   optionPolicy?(): TcpOptionPolicy;
   restartsAfterIdle?(): boolean;
   timeWaitReuse?(): number | null;
+  finWaitTimeoutMs?(): number | null;
   retryPolicy?(): TcpRetryPolicy;
   listenBacklogLimit?(): number;
   readonly mib?: TcpMibSink;
@@ -417,6 +419,7 @@ export interface TcpExchangeOptions {
   owner?: { pid: number; service?: string };
   halfOpen?: TcpSocket;
   keepHalfOpen?: boolean;
+  allowHalfOpen?: boolean;
   rawBytes?: boolean;
 }
 
@@ -658,8 +661,11 @@ export class TcpSocket {
   _fireUrgent(lastUrgentByte: string): void {
     for (const handler of [...this.urgentHandlers]) handler(lastUrgentByte);
   }
+  shutdownWrite(): TcpUserCallResult { return this.stack._initiateClose(this); }
+
   close(): TcpUserCallResult {
     this.appClosed = true;
+    this.stack._limitOrphan(this);
     return this.stack._initiateClose(this);
   }
 
@@ -1461,6 +1467,7 @@ export class TcpStack {
       ...(opts.ttl === undefined ? {} : { ttl: opts.ttl }),
       ...(opts.diffServ === undefined ? {} : { diffServ: opts.diffServ }),
       ...(opts.ttlFloor === undefined ? {} : { ttlFloor: opts.ttlFloor }),
+      ...(opts.allowHalfOpen === undefined ? {} : { allowHalfOpen: opts.allowHalfOpen }),
     });
     if (!socket) return { outcome: this.hasEgressTo(remoteIp) ? 'timeout' : 'unreachable', socket: null };
     if (!socket.everEstablished) {
@@ -1506,7 +1513,7 @@ export class TcpStack {
       else if (chunk instanceof Uint8Array) received += opts.rawBytes === true ? bytesToBinaryString(chunk) : new TextDecoder().decode(chunk);
     });
     if (payload.length > 0) socket.write(payload);
-    if (opts.shutdownWrite === true) socket.close();
+    if (opts.shutdownWrite === true) socket.shutdownWrite();
     stop();
     socket.close();
     return { outcome: 'open', received };
@@ -2629,7 +2636,10 @@ export class TcpStack {
     this.retransmitAsLastResort(socket);
     switch (socket.state) {
       case 'fin-wait-1':
-        if (this.ourFinAcknowledged(socket)) this._transition(socket, 'fin-wait-2');
+        if (this.ourFinAcknowledged(socket)) {
+          this._transition(socket, 'fin-wait-2');
+          this._limitOrphan(socket);
+        }
         return true;
       case 'closing':
         if (this.ourFinAcknowledged(socket)) this.enterTimeWait(socket);
@@ -2852,6 +2862,11 @@ export class TcpStack {
   ): void {
     const state = socket.state;
     if (state !== 'established' && state !== 'fin-wait-1' && state !== 'fin-wait-2') return;
+    if (socket.appClosed && payloadSize > 0 && seqLt(socket.recvNext, (seg.sequence + payloadSize) >>> 0)) {
+      this.sendRst(socket.localIp, socket.remoteIp, seg);
+      this._teardown(socket, 'rst');
+      return;
+    }
     const window = this.heldWindow(socket);
     const skip = seqLt(seg.sequence, socket.recvNext) ? (socket.recvNext - seg.sequence) >>> 0 : 0;
     const textStart = (seg.sequence + skip) >>> 0;
@@ -2961,6 +2976,19 @@ export class TcpStack {
     if (!socket.delayedAckTimer) return;
     this.timers.clear(socket.delayedAckTimer);
     socket.delayedAckTimer = null;
+  }
+
+  _limitOrphan(socket: TcpSocket): void {
+    if (socket.state !== 'fin-wait-2' || !socket.appClosed || socket.timeWaitTimer !== null) return;
+    const configured = this.host.finWaitTimeoutMs?.() ?? null;
+    if (configured === null) return;
+    const finTime = Math.max(configured, socket.rtt.currentRto() * ORPHAN_TIMEOUT_IN_RTOS);
+    const lifetime = finTime > TCP_TIME_WAIT_MS ? 2 * (finTime - TCP_TIME_WAIT_MS) : finTime;
+    this._disableKeepAlive(socket);
+    socket.timeWaitTimer = this.timers.setTimeout(() => {
+      socket.timeWaitTimer = null;
+      this._teardown(socket, 'fin');
+    }, lifetime);
   }
 
   private enterTimeWait(socket: TcpSocket): void {

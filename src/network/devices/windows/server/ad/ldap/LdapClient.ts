@@ -25,6 +25,7 @@ import { describeGssFailure } from '@/network/kerberos/gssapi/GssStatus';
 import { GssTokenError } from '@/network/kerberos/gssapi/GssSecurityContext';
 import { GssSaslLayer } from '@/network/ldap/gssapi/GssSaslLayer';
 import { LAYER_CONFIDENTIALITY, LAYER_NONE, MAX_BUFFER_FIELD, chooseClientLayer, type LayerPolicy } from '@/network/ldap/gssapi/Rfc4752';
+import { concatBytes } from '@/crypto/encoding';
 
 export interface LdapConnectResult { ok: boolean; error?: string; client?: LdapClient; reason?: 'refused' | 'unroutable' | 'unanswered' }
 export interface LdapSearchResultItem { dn: string; attributes: PartialAttribute[] }
@@ -82,13 +83,7 @@ export class LdapClient {
     for (let offset = 0; offset < bytes.length; offset += maxSend) {
       frames.push(layer.encode(bytes.subarray(offset, Math.min(bytes.length, offset + maxSend))).data);
     }
-    const joined = new Uint8Array(frames.reduce((total, frame) => total + frame.length, 0));
-    let position = 0;
-    for (const frame of frames) {
-      joined.set(frame, position);
-      position += frame.length;
-    }
-    return joined;
+    return concatBytes(frames);
   }
 
   private unprotect(bytes: Uint8Array): Uint8Array {

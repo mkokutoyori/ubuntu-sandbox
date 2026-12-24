@@ -63,7 +63,7 @@ export function journalctlHost(executor: LinuxCommandExecutor, onTty = false, pa
     journalDirectory: () => journald.directory,
     hasJournalFiles: () => journald.records().length > 0,
     nowUsec: () => simulationNowMs() * 1000,
-    zoneName: () => executor.identity.timezone || 'UTC',
+    zoneName: () => executor.localZone(),
     uid: () => userMgr.currentUid,
     canReadJournal: () => userMgr.currentUid === 0 || groupNames().some((name) => name === 'adm' || name === 'systemd-journal'),
     currentBootId: () => journald.bootId,

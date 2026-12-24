@@ -42,7 +42,7 @@ export class OmfileStream implements FileHandle {
   private cancelTimer: (() => void) | null = null;
   private closed = false;
   disabled = false;
-  lastFailure: 'disabled' | 'no-size-limit-command' | null = null;
+  lastFailure: 'disabled' | 'no-size-limit-command' | 'reopen' | 'write' | null = null;
 
   constructor(
     readonly path: string,
@@ -80,7 +80,10 @@ export class OmfileStream implements FileHandle {
 
   private physicalWrite(text: string, flushCompressor: boolean): string | null {
     const failure = this.ensureOpen();
-    if (failure !== null) return failure;
+    if (failure !== null) {
+      this.lastFailure = 'reopen';
+      return failure;
+    }
     let data = bytesOf(text);
     let binary = false;
     if (this.settings.zipLevel > 0) {
@@ -104,8 +107,17 @@ export class OmfileStream implements FileHandle {
     }
     const payload = binary ? bytesToFileText(data) : text;
     if (payload.length === 0) return null;
-    const written = (this.handle as FileHandle).write(payload);
-    if (written === null) this.offset += fileTextByteLength(payload);
+    const handle = this.handle as FileHandle;
+    const written = handle.write(payload);
+    if (written === null) {
+      this.offset += fileTextByteLength(payload);
+      return null;
+    }
+    this.lastFailure = 'write';
+    this.services.report(
+      `file '${this.path}'[${handle.descriptor ?? -1}] write error - see https://www.rsyslog.com/solving-rsyslog-write-errors/ for help OS error: ${written}`,
+      RS_RET.IO_ERROR,
+    );
     return written;
   }
 
@@ -146,10 +158,10 @@ export class OmfileStream implements FileHandle {
     return null;
   }
 
-  flush(): void {
+  flush(): string | null {
     this.cancelTimer?.();
     this.cancelTimer = null;
-    this.flushBuffer(true);
+    return this.flushBuffer(true);
   }
 
   private closeFile(): void {
