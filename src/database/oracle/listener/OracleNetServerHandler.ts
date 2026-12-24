@@ -274,7 +274,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       const result = run(session);
       return encodeResponse({
         status: OracleNetCallStatus.Ok,
-        result: { ...oracleNetResultOf(result, session.executor.getContext().currentSchema), ...(session.executor.sqlplusBinds === null ? {} : { binds: wireBindsOf(session.executor.sqlplusBinds) }) },
+        result: { ...oracleNetResultOf(result, session.executor.getContext().currentSchema, session.executor.messageLanguage()), ...(session.executor.sqlplusBinds === null ? {} : { binds: wireBindsOf(session.executor.sqlplusBinds) }) },
       });
     } catch (error) {
       return failure(session, error);

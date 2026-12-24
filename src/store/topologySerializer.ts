@@ -696,9 +696,8 @@ function onSavedDisk(device: LinuxMachine, moment: boolean): (path: string) => b
   return (path) => (isCapturableVfsPath(path) || (moment && underLogRoot(path))) && !volatile(path);
 }
 
-function packedInodeTable(device: LinuxMachine, twin: LinuxMachine, installedAt: number): string {
-  const table = captureInodeTable(linuxVfs(device), linuxVfs(twin), installedAt, onSavedDisk(device, true));
-  return packedJson(table);
+function packedInodeTable(device: LinuxMachine, installedAt: number): string {
+  return packedJson(captureInodeTable(linuxVfs(device), installedAt, onSavedDisk(device, true)));
 }
 
 function unpackedInodeTable(packed: string): SavedInode[] {
@@ -1482,7 +1481,7 @@ function captureDevice(
       symlinks: captureLinuxSymlinks(device, twin),
       removed: captureLinuxRemovals(device, twin),
       hardLinks: captureHardLinks(linuxVfs(device), linuxVfs(twin), onSavedDisk(device, moment)),
-      ...(installedAt === undefined ? {} : { inodes: packedInodeTable(device, twin, installedAt) }),
+      ...(installedAt === undefined ? {} : { inodes: packedInodeTable(device, installedAt) }),
     }));
     if (disk.files.length > 0) entry.files = disk.files;
     if (disk.directories.length > 0) entry.directories = disk.directories;
@@ -2010,10 +2009,10 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
         restoreLinuxFiles(device, devData.files ?? [], devData.directories ?? [], devData.removedPaths ?? [], devData.symlinks ?? []);
       }
       if (devData.hardLinks) restoreHardLinks(linuxVfs(device), devData.hardLinks);
-      if (devData.inodes !== undefined && factoryTimes !== null) {
+      if (devData.inodes !== undefined && factoryTimes !== null && installed !== null) {
         const table = unpackedInodeTable(devData.inodes);
-        restoreInodeTable(linuxVfs(device), factoryTimes, table);
-        if (!startsAgain) settledDisks.push(() => restoreInodeTable(linuxVfs(device), factoryTimes, table));
+        restoreInodeTable(linuxVfs(device), factoryTimes, table, installed);
+        if (!startsAgain) settledDisks.push(() => restoreInodeTable(linuxVfs(device), factoryTimes, table, installed));
       }
       // After the files, because a unit file the lab wrote has to exist
       // before the manager can be asked to enable or start it.

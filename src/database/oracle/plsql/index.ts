@@ -3,6 +3,8 @@ import { PlsqlInterpreter } from './PlsqlInterpreter';
 import { booleanMisuse } from './BooleanMisuse';
 import { PlsqlException } from './PlsqlException';
 import { PlsqlLexParseError } from './PlsqlLexer';
+import type { PlsqlCompilationError } from './unitSource';
+import type { Block } from './PlsqlAst';
 import { GotoSignal, type PlsqlHost, type Scalar } from './PlsqlValue';
 
 export { PlsqlLexParseError } from './PlsqlLexer';
@@ -20,6 +22,7 @@ export interface PlsqlRunOutcome {
   parseErrorLine?: number;
   parseErrorColumn?: number;
   error: PlsqlException | null;
+  compilation?: readonly PlsqlCompilationError[];
 }
 
 export interface PlsqlVariableRun {
@@ -54,17 +57,26 @@ export function runAnonymousBlock(source: string, host: PlsqlHost): PlsqlRunOutc
   return step.value;
 }
 
-export function* runAnonymousBlockSteps(source: string, host: PlsqlHost, binds?: Map<string, { type: string; value: Scalar }>): Generator<void, PlsqlRunOutcome, void> {
-  let block;
+export function compileAnonymousBlock(source: string, host: PlsqlHost, bindNames: ReadonlySet<string> = new Set()): { readonly block: Block } | { readonly failure: PlsqlRunOutcome } {
+  let block: Block;
   try {
     block = parsePlsql(source);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     const position = e instanceof PlsqlLexParseError && e.column > 0 ? { parseErrorLine: e.line, parseErrorColumn: e.column } : {};
-    return { ok: false, parseError: true, parseErrorMessage: msg, ...position, error: null };
+    return { failure: { ok: false, parseError: true, parseErrorMessage: msg, ...position, error: null } };
   }
   const misuse = booleanMisuse(block);
-  if (misuse !== null) return { ok: false, parseError: false, error: misuse };
+  if (misuse !== null) return { failure: { ok: false, parseError: false, error: misuse } };
+  const compilation = host.compilationErrors?.(block, source, bindNames) ?? [];
+  if (compilation.length > 0) return { failure: { ok: false, parseError: false, error: null, compilation } };
+  return { block };
+}
+
+export function* runAnonymousBlockSteps(source: string, host: PlsqlHost, binds?: Map<string, { type: string; value: Scalar }>): Generator<void, PlsqlRunOutcome, void> {
+  const compiled = compileAnonymousBlock(source, host, new Set(binds?.keys() ?? []));
+  if ('failure' in compiled) return compiled.failure;
+  const { block } = compiled;
   const interp = new PlsqlInterpreter(host);
   try {
     yield* (binds && binds.size > 0 ? interp.runStepsWithBinds(block, binds) : interp.runSteps(block));

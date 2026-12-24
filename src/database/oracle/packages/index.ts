@@ -22,9 +22,11 @@ import { DbmsPrivilegeCapture } from './DbmsPrivilegeCapture';
 import { DbmsErrlog } from './DbmsErrlog';
 import { DbmsService } from './DbmsService';
 import { DbmsDatapumpUtl } from './DbmsDatapumpUtl';
+import { DbmsMetadata } from './DbmsMetadata';
 
 DbmsApplicationInfo.register();
 DbmsSession.register();
+DbmsMetadata.register();
 DbmsWorkloadRepository.register();
 DbmsResourceManager.register();
 DbmsStats.register();

@@ -48,5 +48,5 @@ export interface UnifiedAuditEvent {
   objectType: string | null;
   component: UnifiedActionComponent;
   topLevel: boolean;
-  grantedRoles: readonly string[];
+  grantedRoles: () => readonly string[];
 }
