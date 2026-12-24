@@ -62,6 +62,12 @@ const brezacReachesTreval = (lab: string): readonly TutorialStep[] => health(lab
   linux('brezac-associations', 'GW-BREZAC', 'ipsec status', [/ROUTED, TUNNEL/, /INSTALLED, TUNNEL, reqid 1, ESP SPIs/]),
 ]);
 
+const theFourMillsTalk = (lab: string): readonly TutorialStep[] => health(lab, [
+  administrator('kermaric-ancelin', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [/Received = 2, Lost = 0/]),
+  administrator('kermaric-treval', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2, Lost = 0/]),
+  ios('sessions', 'R-KERMARIC', 'enable\nshow crypto session', [/UP-ACTIVE\nPeer: 203\.0\.113\.14/, /UP-ACTIVE\nPeer: 203\.0\.113\.2 /]),
+]);
+
 const workbenchIsReady = (lab: string): readonly TutorialStep[] => health(lab, [
   linux('paillasse', 'SRV-LABO', 'ls /root/chimie', [/cle-hmac\.txt/, /paquet\.esp/]),
   linux('identite', 'GW-BREZAC', 'openssl dgst -sha256 -verify /root/identite.pub -signature /root/brezac.sig /root/brezac.pub', [/^Verified OK$/m]),
@@ -71,4 +77,5 @@ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
   '00-depart.json': [...internetWorks('00'), ...gatewaysAreBlank('00')],
   '01-fin-partie-1.json': [...internetWorks('01'), ...gatewaysReachEachOther('01'), ...kermaricReachesAncelin('01'), ...workbenchIsReady('01')],
   '02-fin-partie-2.json': [...internetWorks('02'), ...gatewaysReachEachOther('02'), ...kermaricReachesAncelin('02'), ...kermaricReachesTreval('02'), ...theTriangleIsClosed('02'), ...brezacReachesTreval('02'), ...workbenchIsReady('02')],
+  '04-fin-partie-4.json': [...internetWorks('04'), ...gatewaysReachEachOther('04'), ...theFourMillsTalk('04'), ...theTriangleIsClosed('04'), ...brezacReachesTreval('04')],
 };

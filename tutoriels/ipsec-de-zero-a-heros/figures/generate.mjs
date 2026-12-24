@@ -293,6 +293,26 @@ const figures = {
       { from: 'srv', to: 'fgt' }, { from: 'fgt', to: 'pc', dashed: true, label: 'rien' }, { from: 'fgt', to: 'icmp', dashed: true },
     ],
   }),
+  'arbre-depannage': boxes({
+    width: 640, height: 400,
+    items: [
+      ...[
+        ['q1', '1. Les passerelles\nse joignent ?', 'Opérateur, câble, adresse,\nroute par défaut'],
+        ['q2', '2. Quelqu’un demande\nle tunnel ?', 'Avant IKE : route, liste d’accès,\nNAT, carte non posée'],
+        ['q3', '3. La phase 1\nest debout ?', 'UDP 500 filtré, version, algorithmes,\nclé, identité'],
+        ['q4', '4. La phase 2, pour\nce réseau, est debout ?', 'Réseaux en miroir, algorithmes\nESP, PFS'],
+        ['q5', '5. Les compteurs montent\ndans les deux sens ?', 'ESP filtré, route de retour,\npolitique, relais IP'],
+      ].flatMap(([id, question, cause], index) => [
+        { id, x: 40, y: 5 + index * 68, w: 220, h: 44, text: question, ...SEALED },
+        { id: `${id}n`, x: 380, y: 5 + index * 68, w: 250, h: 44, text: cause, ...SECRET },
+      ]),
+      { id: 'fin', x: 40, y: 350, w: 220, h: 44, text: 'Le tunnel va bien :\nposte, serveur, taille des paquets', ...SAFE },
+    ],
+    arrows: [
+      ...['q1', 'q2', 'q3', 'q4', 'q5'].map((id) => ({ from: id, to: `${id}n`, label: 'non' })),
+      ...[['q1', 'q2'], ['q2', 'q3'], ['q3', 'q4'], ['q4', 'q5'], ['q5', 'fin']].map(([from, to]) => ({ from, to, vertical: true, label: 'oui' })),
+    ],
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), `${svg}\n`);
