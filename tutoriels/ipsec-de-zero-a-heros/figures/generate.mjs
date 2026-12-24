@@ -313,6 +313,23 @@ const figures = {
       ...[['q1', 'q2'], ['q2', 'q3'], ['q3', 'q4'], ['q4', 'q5'], ['q5', 'fin']].map(([from, to]) => ({ from, to, vertical: true, label: 'oui' })),
     ],
   }),
+  'dix-etapes': boxes({
+    width: 640, height: 210,
+    items: [
+      { id: 'a', x: 5, y: 65, w: 90, h: 80, text: 'Le poste\nqui appelle', ...PAPER },
+      { id: 'g1', x: 140, y: 40, w: 110, h: 44, text: 'Ma passerelle\nsortie : +1', ...SEALED },
+      { id: 'g2', x: 390, y: 40, w: 110, h: 44, text: 'Sa passerelle\nentrée : +1', ...SEALED },
+      { id: 'b', x: 545, y: 65, w: 90, h: 80, text: 'Le serveur\nqui répond', ...PAPER },
+      { id: 'g3', x: 390, y: 126, w: 110, h: 44, text: 'Sa passerelle\nsortie : +1', ...SEALED },
+      { id: 'g4', x: 140, y: 126, w: 110, h: 44, text: 'Ma passerelle\nentrée : +1', ...SEALED },
+      caption('aller', 180, 10, 280, "L'aller : route, liste, NAT, chiffrement"),
+      caption('retour', 180, 184, 280, 'Le retour : route, politique, chiffrement'),
+    ],
+    arrows: [
+      { from: 'a', to: 'g1' }, { from: 'g1', to: 'g2', label: 'protocole 50' }, { from: 'g2', to: 'b' },
+      { from: 'b', to: 'g3', leftward: true }, { from: 'g3', to: 'g4', leftward: true, label: 'protocole 50' }, { from: 'g4', to: 'a', leftward: true },
+    ],
+  }),
 };
 
 for (const [name, svg] of Object.entries(figures)) writeFileSync(join(here, `${name}.svg`), `${svg}\n`);
