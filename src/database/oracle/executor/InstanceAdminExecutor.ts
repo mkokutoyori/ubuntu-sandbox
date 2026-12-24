@@ -31,7 +31,7 @@ import type { OracleCatalog } from '../OracleCatalog';
 import type { OracleInstance } from '../OracleInstance';
 import type { PrivilegeEnforcer } from '../security/PrivilegeEnforcer';
 import { errnoNumber, strerror } from '@/network/core/Errno';
-import { LRM_ERRORS, ORACLE_CONFIG, ORACLE_ERRORS, missingDatafilePath, missingFileOsLines, oracleError, oracleErrorCode, osAdditionalInformation, parameterFilePath, sessionTraceFileName } from '../OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, missingDatafilePath, missingFileOsLines, oracleError, oracleErrorCode, osAdditionalInformation, parameterFilePath, sessionTraceFileName } from '../OracleConfig';
 import { instantMsOf } from '../functions/dateSupport';
 import { hostZoneOf } from '../time/OracleHostClock';
 import { datafileFailure, oracleFailure } from '../OracleFailure';
@@ -44,8 +44,10 @@ import { renderControlFileTrace, type ControlFileTraceForm } from '../storage/Co
 const BIGFILE_MINIMUM_BLOCKS = 784;
 const SMALLFILE_MINIMUM_BLOCKS = 11;
 const TABLESPACE_BLOCK_SIZE = 8192;
+import { parameterDefinition } from '../parameterDefinitions';
 import { isStaticParameter } from '../staticParameters';
-import { paramType } from '../views/_params';
+import { boundsOfParameter, valuesRefusingOthers } from '../parameterValidValues';
+import { BIG_INTEGER_PARAMETER, BOOLEAN_PARAMETER, INTEGER_PARAMETER, LARGEST_INTEGER, paramType, parameterBytes } from '../views/_params';
 import { disconnectSessionTermination, killSessionTermination, type KillOutcome, type SessionTermination } from '../security/SessionTermination';
 
 export interface InstanceAdminDeps {
@@ -195,29 +197,48 @@ export class InstanceAdminExecutor {
     if (refusal !== null) throw oracleFailure(refusal);
   }
 
+  private requireParameterValue(stmt: AlterSystemStatement, name: string, given: string): void {
+    const type = paramType(this.instance.getParameter(name) ?? '', name.toLowerCase());
+    const refuseAt = (template: string, offset = stmt.valueOffset): never => { throw new OracleError(oracleErrorCode(template), template, offset); };
+    if (type === INTEGER_PARAMETER) {
+      if (stmt.writtenAs !== 'number' || !/^\d+[KMGT]?$/i.test(given) || Number.parseInt(given, 10) > LARGEST_INTEGER) refuseAt(ORACLE_ERRORS.ORA_02017);
+      const bounds = boundsOfParameter(name);
+      const value = Number(parameterBytes(given));
+      if (bounds !== null && (value < bounds[0] || value > bounds[1])) {
+        throw oracleFailure(oracleError(ORACLE_ERRORS.ORA_00068, given, name.toLowerCase(), String(bounds[0]), String(bounds[1])));
+      }
+    }
+    if (type === BOOLEAN_PARAMETER && (stmt.writtenAs !== 'word' || !/^(?:TRUE|FALSE)$/i.test(given))) refuseAt(ORACLE_ERRORS.ORA_00922);
+    if (type === BIG_INTEGER_PARAMETER && !/^\d+[KMGT]?$/i.test(given)) throw oracleFailure(oracleError(ORACLE_ERRORS.ORA_32005, given));
+    if (parameterDefinition(name.toLowerCase())?.systemModifiable === 'DEFERRED' && stmt.scope !== 'SPFILE' && stmt.deferred !== true) refuseAt(ORACLE_ERRORS.ORA_02096, stmt.optionsOffset);
+    const allowed = valuesRefusingOthers(name);
+    if (allowed !== null && !allowed.some(value => value.toUpperCase() === given.toUpperCase())) {
+      throw oracleFailure(oracleError(ORACLE_ERRORS.ORA_00096, given, name.toLowerCase(), allowed.join(', ')));
+    }
+  }
+
+  private undoTablespaceRefusal(name: string, given: string): string | null {
+    const wanted = given.toUpperCase();
+    if (name.toLowerCase() !== 'undo_tablespace' || wanted === '' || this.storage.getAllTablespaces().some(ts => ts.name === wanted && ts.type === 'UNDO')) return null;
+    return `${ORACLE_ERRORS.ORA_02097}\n${oracleError(ORACLE_ERRORS.ORA_30012, wanted)}`;
+  }
+
   executeAlterSystem(stmt: AlterSystemStatement): ResultSet {
     this.deps.privileges.requireSystemPrivilege('ALTER SYSTEM');
     if (stmt.action === 'SET' && stmt.parameter && stmt.value !== undefined) {
       const scope = stmt.scope as 'MEMORY' | 'SPFILE' | 'BOTH' | undefined;
-      if (isStaticParameter(stmt.parameter) && scope !== 'SPFILE') {
-        if (stmt.parameter.toLowerCase() === 'processes') throw new OracleError(2097, `${ORACLE_ERRORS.ORA_02097.replace(/^ORA-\d+: /, '')}\n${ORACLE_ERRORS.ORA_02095}`);
-        throw oracleFailure(ORACLE_ERRORS.ORA_02095);
-      }
-      if (stmt.parameter.replace(/"/g, '').toLowerCase() === BROKER_COMMAND_PARAMETER) {
+      const parameterName = stmt.parameter.replace(/"/g, '');
+      if (parameterName.toLowerCase() === BROKER_COMMAND_PARAMETER) {
         return emptyResult(this.instance.requestBrokerCommand(decodeBrokerCommand(stmt.value)));
       }
-      if (!this.instance.hasParameter(stmt.parameter.replace(/"/g, ''))) {
+      if (isStaticParameter(parameterName) && scope !== 'SPFILE') throw oracleFailure(ORACLE_ERRORS.ORA_02095);
+      if (!this.instance.hasParameter(parameterName)) {
         throw new OracleError(2065, 'illegal option for ALTER SYSTEM');
       }
-      const parameterName = stmt.parameter.replace(/"/g, '');
-      const currentType = paramType(this.instance.getParameter(parameterName) ?? '');
       const given = stmt.value.replace(/^'|'$/g, '');
-      const integerWanted = currentType === 3 && !/^\d+$/.test(given) && !/^\d+[KMG]$/i.test(given);
-      if (integerWanted) {
-        throw new OracleError(2017, `${ORACLE_ERRORS.ORA_02017.replace(/^ORA-\d+: /, '')}\n${oracleError(LRM_ERRORS.LRM_00104, given, parameterName.toLowerCase())}`);
-      }
+      this.requireParameterValue(stmt, parameterName, given);
       if (scope !== 'SPFILE' && this.instance.state !== 'SHUTDOWN') {
-        const refusal = this.instance.parameterChangeRefusal(parameterName, given);
+        const refusal = this.undoTablespaceRefusal(parameterName, given) ?? this.instance.parameterChangeRefusal(parameterName, given);
         if (refusal !== null) throw oracleFailure(refusal);
       }
       this.requireWritableSpfile(scope);

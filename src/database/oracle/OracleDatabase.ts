@@ -86,6 +86,8 @@ import { missingRelation, oracleFailure } from './OracleFailure';
 import { isUnterminatedString } from '../engine/lexer/Token';
 import { dependencyRows } from './views/dba_dependencies';
 import { isSessionModifiable } from './views/_params';
+import { isStaticParameter } from './staticParameters';
+import { valuesRefusingOthers } from './parameterValidValues';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, osErrorLines, sessionTraceFileName } from './OracleConfig';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { ParserError } from '../engine/parser/ParserError';
@@ -2049,21 +2051,14 @@ export class OracleDatabase implements SqlCommandHost {
           throw new OracleError(2183, ORACLE_ERRORS.ORA_02183.replace(/^ORA-\d+: /, ''));
         }
         if (ctx.currentUser.toUpperCase() === 'SYS' && /serializable/i.test(stmt.value)) throw oracleFailure(ORACLE_ERRORS.ORA_08178);
-      } else if (stmt.param === 'OPTIMIZER_MODE') {
-        const allowed = ['first_rows_1000', 'first_rows_100', 'first_rows_10', 'first_rows_1', 'first_rows', 'all_rows', 'choose', 'rule'];
-        const given = stmt.value.replace(/^'|'$/g, '');
-        if (!allowed.includes(given.toLowerCase())) throw new OracleError(96, oracleError(ORACLE_ERRORS.ORA_00096, given, 'optimizer_mode', allowed.join(', ')).replace(/^ORA-\d+: /, ''));
-      } else if (stmt.param === 'STATISTICS_LEVEL') {
-        const allowed = ['ALL', 'TYPICAL', 'BASIC'];
-        const given = stmt.value.replace(/^'|'$/g, '');
-        if (!allowed.includes(given.toUpperCase())) throw new OracleError(96, oracleError(ORACLE_ERRORS.ORA_00096, given.toUpperCase(), 'statistics_level', allowed.join(', ')).replace(/^ORA-\d+: /, ''));
-      } else if (stmt.param === 'CURSOR_SHARING') {
-        const allowed = ['SIMILAR', 'EXACT', 'FORCE'];
-        const given = stmt.value.replace(/^'|'$/g, '');
-        if (!allowed.includes(given.toUpperCase())) throw new OracleError(96, oracleError(ORACLE_ERRORS.ORA_00096, given.toUpperCase(), 'cursor_sharing', allowed.join(', ')).replace(/^ORA-\d+: /, ''));
+      }
+      const allowed = valuesRefusingOthers(stmt.param);
+      const wanted = stmt.value.replace(/^'|'$/g, '');
+      if (allowed !== null && !allowed.some(value => value.toUpperCase() === wanted.toUpperCase())) {
+        throw oracleFailure(oracleError(ORACLE_ERRORS.ORA_00096, wanted.toUpperCase(), stmt.param.toLowerCase(), allowed.join(', ')));
       }
       if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && this.instance.hasParameter(stmt.param.toLowerCase()) && !isSessionModifiable(stmt.param.toLowerCase())) {
-        throw oracleFailure(ORACLE_ERRORS.ORA_02096);
+        throw oracleFailure(isStaticParameter(stmt.param) ? ORACLE_ERRORS.ORA_02095 : ORACLE_ERRORS.ORA_02096);
       }
       if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && this.instance.hasParameter(stmt.param.toLowerCase())) {
         const given = stmt.value.replace(/^'|'$/g, '');
