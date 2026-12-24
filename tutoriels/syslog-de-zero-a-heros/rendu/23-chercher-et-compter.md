@@ -29,7 +29,7 @@ Doucement ! Souvenez-vous du chapitre 21 : chaque nuit, logrotate tourne la page
 
 ```console
 root@srv-logs:/var/log/machines# zgrep 'Commande 120' */messages.log*
-srv-web/messages.log-20261226.gz:2026-12-25T22:16:46.844000+00:00 srv-web notice brulerie: Commande 1206 payee
+srv-web/messages.log-20270107.gz:2027-01-06T09:22:52.654000+00:00 srv-web notice brulerie: Commande 1206 payee
 ```
 
 La voilà, avec son jour, son heure et sa machine. M. Fabre a raison, et son café part ce matin.
@@ -44,8 +44,8 @@ La preuve : quelque chose manque ici, et l'avez-vous remarqué ? Entre la 1206 e
 
 ```console
 root@srv-web:/etc/rsyslog.tls# zgrep -h 'Commande 120' /var/log/syslog*
-Dec 25 22:16:44 srv-web brulerie: Commande 1205 payee
-Dec 25 22:16:46 srv-web brulerie: Commande 1206 payee
+Jan  6 09:22:50 srv-web brulerie: Commande 1205 payee
+Jan  6 09:22:52 srv-web brulerie: Commande 1206 payee
 ```
 
 Elle y est bien. C'est elle que notre collecteur avait perdue, le soir du disque plein. Un trou dans le collecteur se comble avec le journal de la machine : raison de plus pour garder les deux.
@@ -74,9 +74,9 @@ Impossible de chercher un mot : nous n'en avons pas. En revanche, nous avons une
 
 ```console
 root@srv-logs:/var/log/machines# date +%FT%R
-2026-12-28T10:08
+2027-01-09T08:44
 root@srv-logs:/var/log/machines# date -d '10 minutes ago' +%FT%R
-2026-12-28T09:58
+2027-01-09T08:34
 ```
 
 Il reste à demander les lignes dont le premier mot est plus grand que cette borne. Ce travail revient à `awk`.
@@ -88,9 +88,11 @@ Il reste à demander les lignes dont le premier mot est plus grand que cette bor
 ```console
 root@srv-logs:/var/log/machines# debut=$(date -d '10 minutes ago' +%FT%R)
 root@srv-logs:/var/log/machines# awk -v debut=$debut '$1 >= debut' */messages.log | sort
-2026-12-28T10:04:58.076000+00:00 srv-web err brulerie: Commande 1210 refusee: la banque ne repond pas
-2026-12-28T10:04:58.076000+00:00 srv-web notice brulerie: Commande 1211 payee
-2026-12-28T10:04:58.076000+00:00 srv-web warning brulerie: La banque met 30 secondes a repondre
+2027-01-09T08:34:00.001000+00:00 pc-admin info systemd[1]: Started Run anacron jobs.
+2027-01-09T08:34:00.001000+00:00 pc-admin info systemd[1]: anacron.service: Deactivated successfully.
+2027-01-09T08:40:01.252000+00:00 srv-web err brulerie: Commande 1210 refusee: la banque ne repond pas
+2027-01-09T08:40:01.252000+00:00 srv-web notice brulerie: Commande 1211 payee
+2027-01-09T08:40:01.252000+00:00 srv-web warning brulerie: La banque met 30 secondes a repondre
 ```
 
 Toutes les machines sont là, mélangées et dans l'ordre. « Ça », c'était la banque.
@@ -101,9 +103,9 @@ Trouver l'erreur, c'est bien. Savoir ce qui l'a précédée, c'est mieux, car la
 
 ```console
 root@srv-logs:/var/log/machines# grep -B 1 -A 1 refusee srv-web/messages.log
-2026-12-28T10:04:58.076000+00:00 srv-web warning brulerie: La banque met 30 secondes a repondre
-2026-12-28T10:04:58.076000+00:00 srv-web err brulerie: Commande 1210 refusee: la banque ne repond pas
-2026-12-28T10:04:58.076000+00:00 srv-web notice brulerie: Commande 1211 payee
+2027-01-09T08:40:01.252000+00:00 srv-web warning brulerie: La banque met 30 secondes a repondre
+2027-01-09T08:40:01.252000+00:00 srv-web err brulerie: Commande 1210 refusee: la banque ne repond pas
+2027-01-09T08:40:01.252000+00:00 srv-web notice brulerie: Commande 1211 payee
 ```
 
 L'histoire se lit d'elle-même : la banque ralentit, une commande est refusée, la suivante passe. Une panne brève, et qui ne vient pas de chez nous.
@@ -114,33 +116,33 @@ Une ligne raconte un événement. Mille lignes racontent autre chose, à conditi
 
 ```console
 root@srv-logs:/var/log/machines# zcat -f */messages.log* | awk '{ n[$3]++ } END { for (g in n) print n[g], g }' | sort -rn
-1043 info
-262 notice
+1184 info
+283 notice
 53 err
 18 warning
-10 21:56:52
-7 21:51:07
-6 21:56:55
-2 21:57:02
-1 21:57:22
-1 21:51:16
-1 21:51:10
+10 09:02:58
+7 08:57:13
+6 09:03:01
+2 09:03:08
+1 09:03:28
+1 08:57:22
+1 08:57:16
 ```
 
 Le petit programme d'`awk` mérite une explication. `n` est un carnet de comptes : à chaque ligne, on ajoute 1 à la page qui porte le nom de la gravité. `END` désigne ce qu'il faut faire une fois tout lu, ici afficher chaque page. Quant à `zcat -f`, il affiche les fichiers, compressés ou non. Enfin, `sort -rn` classe les nombres, du plus grand au plus petit.
 
 ::: question
-Très bien, mais depuis quand une gravité s'appelle-t-elle `21:51:40` ?
+Très bien, mais depuis quand une gravité s'appelle-t-elle `09:02:58` ?
 :::
 
-Bien vu. Ces lignes-là viennent du **tout début**, avant le chapitre 15, quand nos dates s'écrivaient encore `Dec 23 21:51:40`. Dans ce vieux format, le troisième mot est une heure ! `awk` ne sait pas ce qu'il compte. Il compte ce qu'on lui montre.
+Bien vu. Ces lignes-là viennent du **tout début**, avant le chapitre 15, quand nos dates commençaient encore par le nom du mois. Dans ce vieux format, le troisième mot est une heure ! `awk` ne sait pas ce qu'il compte. Il compte ce qu'on lui montre.
 
 Ne gardons que les lignes qui commencent par une année :
 
 ```console
 root@srv-logs:/var/log/machines# zgrep -h '^20' */messages.log* | awk '{ n[$3]++ } END { for (g in n) print n[g], g }' | sort -rn
-1043 info
-262 notice
+1184 info
+283 notice
 53 err
 18 warning
 ```
@@ -156,18 +158,18 @@ Un nombre, c'est froid. Un dessin se lit d'un coup d'œil. Les treize premiers c
 ```console
 root@srv-logs:/var/log/machines# zgrep -h '^20' */messages.log* | cut -c1-13 | sort | uniq -c | tail -n 12 |
   awk '{ printf "%s h %4d ", $2, $1; for (i = 0; i < $1 / 5; i++) printf "#"; print "" }'
-2026-12-27T23 h   64 #############
-2026-12-28T00 h   20 ####
-2026-12-28T01 h   14 ###
-2026-12-28T02 h    8 ##
-2026-12-28T03 h    8 ##
-2026-12-28T04 h    8 ##
-2026-12-28T05 h    8 ##
-2026-12-28T06 h   22 #####
-2026-12-28T07 h   15 ###
-2026-12-28T08 h   15 ###
-2026-12-28T09 h   15 ###
-2026-12-28T10 h    3 #
+2027-01-08T21 h   12 ###
+2027-01-08T22 h   12 ###
+2027-01-08T23 h   12 ###
+2027-01-09T00 h   14 ###
+2027-01-09T01 h   14 ###
+2027-01-09T02 h    8 ##
+2027-01-09T03 h    8 ##
+2027-01-09T04 h    8 ##
+2027-01-09T05 h    8 ##
+2027-01-09T06 h   25 #####
+2027-01-09T07 h   15 ###
+2027-01-09T08 h   24 #####
 ```
 
 Pas besoin d'un logiciel hors de prix pour voir à quoi ressemble la nuit d'une brûlerie. Une heure dépasse les autres ? Demandons laquelle bat tous les records, et qui parlait à ce moment-là :
@@ -175,12 +177,12 @@ Pas besoin d'un logiciel hors de prix pour voir à quoi ressemble la nuit d'une 
 ```console
 root@srv-logs:/var/log/machines# pointe=$(zgrep -h '^20' */messages.log* | cut -c1-13 | sort | uniq -c | sort -rn | awk 'NR == 1 { print $2 }')
 root@srv-logs:/var/log/machines# echo $pointe
-2026-12-23T22
+2027-01-04T09
 root@srv-logs:/var/log/machines# zgrep -h "^$pointe" */messages.log* | awk '{ print $4 }' | sort | uniq -c | sort -rn | head -n 5
      76 rsyslogd:
      28 systemd[1]:
      18 systemd-logind[45]:
-     12 kernel:
+     11 kernel:
       9 systemd-networkd[33]:
 ```
 
@@ -236,7 +238,7 @@ root@srv-web:/etc/rsyslog.tls# systemctl restart rsyslog
 
 ```console
 root@srv-logs:/var/log/machines# tail -n 1 /var/log/boutique.log
-message repeated 3 times: [192.168.10.21 - - [28/Dec/2026:10:08:58 +0000] "GET / HTTP/1.1" 200 77 "-" "Mozilla/5.0 (Windows NT 10.0; Microsoft Windows 10.0.22631; en-US) PowerShell/7.6.0"]
+message repeated 3 times: [192.168.10.21 - - [09/Jan/2027:08:44:01 +0000] "GET / HTTP/1.1" 200 77 "-" "Mozilla/5.0 (Windows NT 10.0; Microsoft Windows 10.0.22631; en-US) PowerShell/7.6.0"]
 ```
 
 Les voilà, les trois visites, sur une seule ligne. Pour un programme qui rabâche une plainte, c'est une excellente idée. Pour compter des visiteurs, c'est une catastrophe : une ligne n'est plus une visite. Vérifions que, désormais, chacune a la sienne :
@@ -338,8 +340,8 @@ Le patron et la comptable travaillent sous Windows. Envoyons-leur le fichier :
 
 ```console
 root@srv-logs:/var/log/machines# head -n 2 /var/log/journal.json
-{"heure":"2026-12-28T10:09:48.391000+00:00", "machine":"srv-web", "gravite":"crit", "programme":"brulerie", "message":" Fumee dans l'atelier"}
-{"heure":"2026-12-28T10:09:48.391000+00:00", "machine":"srv-web", "gravite":"err", "programme":"rsyslogd", "message":" librelp error 10008 forwarding to server srv-logs:2514 - suspending  [v8.2610.0 try https:\/\/www.rsyslog.com\/e\/2291 ]"}
+{"heure":"2027-01-09T08:44:51.381000+00:00", "machine":"srv-web", "gravite":"crit", "programme":"brulerie", "message":" Fumee dans l'atelier"}
+{"heure":"2027-01-09T08:44:51.381000+00:00", "machine":"srv-web", "gravite":"err", "programme":"rsyslogd", "message":" librelp error 10008 forwarding to server srv-logs:2514 - suspending  [v8.2610.0 try https:\/\/www.rsyslog.com\/e\/2291 ]"}
 root@srv-logs:/var/log/machines# sshpass -p admin scp -o StrictHostKeyChecking=no /var/log/journal.json Administrator@srv-fichiers:
 Warning: Permanently added 'srv-fichiers' (ED25519) to the list of known hosts.
 journal.json                            100%  2807     2.7KB/s   00:00
@@ -360,7 +362,7 @@ PS C:\Users\Administrator> $journal = Get-Content journal.json | ConvertFrom-Jso
 PS C:\Users\Administrator> $journal.Count
 12
 PS C:\Users\Administrator> $journal[0]
-heure     : 12/28/2026 10:09:48 AM
+heure     : 1/9/2027 8:44:51 AM
 machine   : srv-web
 gravite   : crit
 programme : brulerie
@@ -393,10 +395,10 @@ Et chercher aussi. Quels soucis sérieux notre programme a-t-il signalés ?
 
 ```powershell
 PS C:\Users\Administrator> $journal | Where-Object { $_.gravite -in 'err', 'crit' -and $_.programme -eq 'brulerie' } | Format-Table heure, machine, message
-                 heure machine  message
-                 ----- -------  -------
-12/28/2026 10:09:48 AM srv-web   Fumee dans l'atelier
-12/28/2026 10:10:48 AM pc-admin  L'imprimante n'a plus d'encre
+              heure machine  message
+              ----- -------  -------
+1/9/2027 8:44:51 AM srv-web   Fumee dans l'atelier
+1/9/2027 8:45:51 AM pc-admin  L'imprimante n'a plus d'encre
 ```
 
 Il ne reste plus qu'à en faire un fichier que le tableur de la comptable saura ouvrir :
@@ -405,7 +407,7 @@ Il ne reste plus qu'à en faire un fichier que le tableur de la comptable saura 
 PS C:\Users\Administrator> $journal | Export-Csv journal.csv
 PS C:\Users\Administrator> Get-Content journal.csv -TotalCount 2
 "heure","machine","gravite","programme","message"
-"12/28/2026 10:09:48 AM","srv-web","crit","brulerie"," Fumee dans l'atelier"
+"1/9/2027 8:44:51 AM","srv-web","crit","brulerie"," Fumee dans l'atelier"
 ```
 
 ::: summary

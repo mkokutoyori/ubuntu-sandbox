@@ -717,6 +717,15 @@ et `schema.f` est lu comme une colonne. Avec des parentheses (`c##t86a.f()`) la 
 **Pourquoi ce n'est pas ferme** : c'est la resolution des noms dans l'evaluateur d'expressions SQL (colonne d'abord, puis
 fonction du schema), pas le chemin d'appel PL/SQL que #86 a aligne ; a reprendre avec la position de l'etoile.
 
+### [horloge] un `sleep` dans une tache cron ne fait pas attendre les autres machines
+**Mesure** : `/etc/cron.d/x` lance a 03:14 un script de 40 tours `sshpass … ssh admin@srv-web; sleep 5`. Sur la machine qui
+l'execute, chaque commande est bien datee cinq secondes plus tard que la precedente ; sur SRV-WEB, les quarante refus de
+sshd portent tous 03:14:00 a 03:14:03.
+**Pourquoi ce n'est pas ferme** : une tache sans terminal (cron, at, unite) compte ses pauses dans sa propre portee
+(`LinuxCommandExecutor.waitScopes`, lue par `pendingWaitMs`), pour ne pas figer le shell du premier plan, qui partage le meme
+executeur. Faire vraiment attendre la tache sur l'ordonnanceur demande un executeur par processus ; c'est un chantier du modele
+de temps, pas un correctif. Le livre Syslog s'en passe : sa tache cron revient chaque minute au lieu de dormir.
+
 ### [horloge] le temps de vol des trames s'ajoute a l'horloge de simulation
 **Mesure** : `PathClock.horizon()` est le maximum des arrivees et ne redescend
 jamais ; `schedulerWallClock` et `simulationNowMs` l'ajoutent a l'heure de

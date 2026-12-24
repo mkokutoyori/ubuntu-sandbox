@@ -1,6 +1,6 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
-import { BRULERIE } from '../plan';
-import { administrator, dotted, linux, powershell } from './builders';
+import { BRULERIE, WEBMASTER } from '../plan';
+import { administrator, dotted, ios, linux, powershell } from './builders';
 
 const { offices: o } = BRULERIE;
 const ISO_STAMP = '\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d[.\\d]*\\+00:00';
@@ -27,9 +27,145 @@ const JSON_COPY = [
   CHECK_AND_RESTART,
 ].join('\n');
 
+const SUBJECTS = "grep ^Subject: /var/mail/patron | uniq -c";
+const MAIL_RULE = [
+  "cat > /etc/rsyslog.d/24-courriel.conf <<'FIN'",
+  'module(load="ommail")',
+  'template(name="Sujet" type="string" string="[%syslogseverity-text%] %HOSTNAME% %programname%")',
+  'template(name="Courriel" type="string" string="%timereported:::date-rfc3339%\\n%msg%\\n")',
+  '',
+  'ruleset(name="courriel") {',
+  '    if $syslogseverity <= 2 then {',
+  '        action(type="ommail" mode="sendmail" mailfrom="rsyslog" mailto="patron"',
+  '               subject.template="Sujet" template="Courriel")',
+  '    }',
+  '}',
+  'FIN',
+].join('\n');
+const MAIL_CALL = `sed -i '/call securite/i\\    call courriel' /etc/rsyslog.d/25-machines.conf\ngrep -A 2 ranger /etc/rsyslog.d/25-machines.conf | head -n 3\n${CHECK_AND_RESTART}`;
+const ONE_MAIL_IN_TEN_MINUTES = `sed -i 's/template="Courriel")/template="Courriel"\\n               action.execOnlyOnceEveryInterval="600")/' /etc/rsyslog.d/24-courriel.conf\ntail -n 7 /etc/rsyslog.d/24-courriel.conf\n${CHECK_AND_RESTART}`;
+const OVEN_APART = [
+  "cat > /etc/rsyslog.d/24-courriel.conf <<'FIN'",
+  'module(load="ommail")',
+  'template(name="Sujet" type="string" string="[%syslogseverity-text%] %HOSTNAME% %programname%")',
+  'template(name="Courriel" type="string" string="%timereported:::date-rfc3339%\\n%msg%\\n")',
+  '',
+  'ruleset(name="courriel") {',
+  '    if $syslogseverity <= 2 then {',
+  '        if $programname == "four" then {',
+  '            action(type="ommail" mode="sendmail" mailfrom="rsyslog" mailto="patron"',
+  '                   subject.template="Sujet" template="Courriel"',
+  '                   action.execOnlyOnceEveryInterval="600")',
+  '        } else {',
+  '            action(type="ommail" mode="sendmail" mailfrom="rsyslog" mailto="patron"',
+  '                   subject.template="Sujet" template="Courriel")',
+  '        }',
+  '    }',
+  '}',
+  'FIN',
+  CHECK_AND_RESTART,
+].join('\n');
+const OVEN = (first: number): string => `for i in {1..20}; do logger -p user.crit -t four "Temperature : $((${first} + i)) degres"; done`;
+const TALKING_CHECKUP = [
+  "sed -i 's/logger -p user.err/logger -s -p user.err/' /usr/local/sbin/bilan",
+  "sed -i '1i MAILTO=patron' /etc/cron.d/bilan",
+  'cat /etc/cron.d/bilan',
+].join('\n');
+
+const CHAPTER_24: readonly TutorialStep[] = [
+  linux('ch24-nom', 'SRV-LOGS', 'postconf myhostname\npostconf -e myhostname=srv-logs.mirabelle.lan\nsystemctl enable --now postfix\nsystemctl is-active postfix', [/^myhostname = /m, /^active$/m]),
+  linux('ch24-patron', 'SRV-LOGS', 'useradd -m patron\necho "La cafetiere est prete" | mail -s "Premier essai" patron\ncat /var/mail/patron', [/^To: patron$/m, /^Subject: Premier essai$/m, /^From: root <root@srv-logs\.mirabelle\.lan>$/m, /^La cafetiere est prete$/m]),
+  linux('ch24-regle', 'SRV-LOGS', MAIL_RULE, [/^$/m]),
+  linux('ch24-appel', 'SRV-LOGS', MAIL_CALL, [/^ {4}call courriel\n {4}call securite$/m, CONFIG_VALID], { forbids: [/error/] }),
+  linux('ch24-fumee', 'SRV-WEB', `logger -p user.crit -t brulerie "Fumee dans l'atelier"`, [/^$/m], { advanceMs: 5_000 }),
+  linux('ch24-recu', 'SRV-LOGS', 'tail -n 9 /var/mail/patron', [/^To: <patron>$/m, /^Subject: \[crit\] srv-web brulerie$/m, /^ Fumee dans l'atelier$/m], { advanceMs: 5_000 }),
+  linux('ch24-four', 'PC-ADMIN', OVEN(240), [/^$/m], { advanceMs: MINUTE_MS }),
+  linux('ch24-deluge', 'SRV-LOGS', SUBJECTS, [/^ +1 Subject: \[crit\] srv-web brulerie\n +20 Subject: \[crit\] pc-admin four$/m], { advanceMs: 5_000 }),
+  linux('ch24-intervalle', 'SRV-LOGS', ONE_MAIL_IN_TEN_MINUTES, [/action\.execOnlyOnceEveryInterval="600"\)$/m, CONFIG_VALID], { forbids: [/error/] }),
+  linux('ch24-four-bis', 'PC-ADMIN', OVEN(260), [/^$/m], { advanceMs: MINUTE_MS }),
+  linux('ch24-fuite', 'SRV-WEB', `logger -p user.crit -t brulerie "Fuite d'eau dans la reserve"`, [/^$/m], { advanceMs: MINUTE_MS }),
+  linux('ch24-silence', 'SRV-LOGS', `${SUBJECTS}\ngrep Fuite /var/log/alertes.log`, [/^ +21 Subject: \[crit\] pc-admin four$/m, /srv-web CRIT brulerie: Fuite d'eau dans la reserve$/m], { advanceMs: 5_000 }),
+  linux('ch24-a-part', 'SRV-LOGS', OVEN_APART, [CONFIG_VALID], { advanceMs: 10 * MINUTE_MS, forbids: [/error/] }),
+  linux('ch24-four-ter', 'PC-ADMIN', OVEN(280), [/^$/m], { advanceMs: MINUTE_MS }),
+  linux('ch24-fuite-bis', 'SRV-WEB', `logger -p user.crit -t brulerie "L'eau monte dans la reserve"`, [/^$/m], { advanceMs: MINUTE_MS }),
+  linux('ch24-entendue', 'SRV-LOGS', SUBJECTS, [/^ +22 Subject: \[crit\] pc-admin four\n +1 Subject: \[crit\] srv-web brulerie$/m], { advanceMs: 5_000 }),
+  linux('ch24-greve', 'SRV-LOGS', 'systemctl stop postfix', [/^$/m]),
+  linux('ch24-greve-message', 'SRV-WEB', 'logger -p user.crit -t brulerie "Plus de courant dans la boutique"', [/^$/m], { advanceMs: MINUTE_MS }),
+  linux('ch24-file', 'SRV-LOGS', 'mailq', [/^-Queue ID-/m, /^ +patron$/m, /^-- \d+ Kbytes in 1 Request\.$/m], { advanceMs: 5_000 }),
+  linux('ch24-reprise', 'SRV-LOGS', 'systemctl start postfix\nmailq\ntail -n 5 /var/mail/patron', [/^Mail queue is empty$/m, /^ Plus de courant dans la boutique$/m]),
+  linux('ch24-journal', 'SRV-LOGS', 'tail -n 5 /var/log/mail.log', [/status=sent \(delivered to mailbox\)$/m], { advanceMs: 2_000 }),
+  linux('ch24-bilan', 'SRV-LOGS', TALKING_CHECKUP, [/^MAILTO=patron\n0 7 \* \* \* root \/usr\/local\/sbin\/bilan$/m]),
+  linux('ch24-calme', 'SRV-LOGS', 'bilan', [/^$/m]),
+  linux('ch24-gros', 'SRV-LOGS', 'fallocate -l 40G /var/tmp/film-de-vacances\ndf -h /var/log\nbilan', [/^\/dev\/\S+ .* 8\d% \/$/m, /bilan: disque plein a 8\d %$/m]),
+  linux('ch24-matin', 'SRV-LOGS', 'tail -n 16 /var/mail/patron', [/^To: patron$/m, /^Subject: Cron <root@srv-logs> \/usr\/local\/sbin\/bilan$/m, /bilan: disque plein a 8\d %$/m], { untilUtcClock: '08:00' }),
+  linux('ch24-menage', 'SRV-LOGS', 'rm /var/tmp/film-de-vacances\nbilan', [/^$/m]),
+];
+
+const FROM_ADMIN = `from ${dotted(o.admin)} port \\d+ ssh2$`;
+const AS_MARGOT = (command: string): string => `sshpass -p ${WEBMASTER.password} ssh margot@srv-web "echo ${WEBMASTER.password} | sudo -S ${command}"`;
+const REFUSED = /^Permission denied, please try again\.$/m;
+
+const CHAPTER_25: readonly TutorialStep[] = [
+  linux('ch25-faveur', 'SRV-WEB', 'usermod -aG sudo margot\nid margot', [/^uid=\d+\(margot\) .*27\(sudo\)$/m]),
+  linux('ch25-essais', 'PC-ADMIN', 'for essai in margot2024 cafe Mirabelle; do sshpass -p $essai ssh margot@srv-web; sleep 4; done', [/^(Permission denied, please try again\.\n?){3}$/m], { untilUtcClock: '19:02' }),
+  linux('ch25-farce', 'PC-ADMIN', AS_MARGOT("sed -i 's/en ligne/gratuite/' /var/www/site/index.html"), [/^\[sudo\] password for margot:/m], { advanceMs: 20_000 }),
+  linux('ch25-gomme', 'PC-ADMIN', AS_MARGOT('truncate -s 0 /var/log/auth.log /var/log/syslog'), [/^\[sudo\] password for margot:/m], { advanceMs: MINUTE_MS }),
+  linux('ch25-vitrine', 'PC-ADMIN', 'curl -s http://srv-web/', [/la boutique gratuite/], { untilUtcClock: '08:00' }),
+  linux('ch25-fichier', 'SRV-WEB', 'ls -l /var/www/site/index.html', [/ 19:02 \/var\/www\/site\/index\.html$/m]),
+  linux('ch25-vide', 'SRV-WEB', 'head -n 3 /var/log/auth.log\ngrep -c Failed /var/log/auth.log', [/^\w{3} [ \d]\d 19:03:\d\d srv-web /m, /^0$/m]),
+  linux('ch25-commandes', 'SRV-LOGS', 'cd /var/log/machines\nzgrep -h COMMAND= srv-web/messages.log* | tail -n 2', [/COMMAND=\/usr\/bin\/sed .*gratuite/, /COMMAND=\/usr\/bin\/truncate -s 0/]),
+  linux('ch25-portes', 'SRV-LOGS', "zgrep -hE '(Failed|Accepted) password for margot' srv-web/messages.log*", [
+    new RegExp(`(.*Failed password for margot ${FROM_ADMIN}\\n){3}(.*Accepted password for margot ${FROM_ADMIN}\\n?){2}`, 'm'),
+  ]),
+  linux('ch25-frise', 'SRV-LOGS', "hier=$(date -d yesterday +%F)\nzgrep -h \"^${hier}T19:0\" */messages.log* | sort | grep -E 'password for|COMMAND=' | cut -c12-19,33-", [
+    /^19:02:\d\d srv-web info sshd\[\d+\]: Failed/m, /^19:02:\d\d srv-web info sudo: +margot .*gratuite/m, /^19:03:\d\d srv-web info sudo: +margot .*truncate/m,
+  ]),
+  linux('ch25-secret', 'SRV-LOGS', `zgrep -h ${WEBMASTER.password.split('-')[0]} /var/log/*.log*`, [new RegExp(`Failed password for invalid user ${WEBMASTER.password} ${FROM_ADMIN}`, 'm')]),
+  linux('ch25-scelle', 'SRV-LOGS', 'mkdir -m 700 /root/enquete\ncp -p srv-web/messages.log* /root/enquete/\ncd /root/enquete\nsha256sum messages.log* > empreintes\nchmod 400 *\nhead -n 1 empreintes', [/^[0-9a-f]{64} {2}messages\.log$/m]),
+  linux('ch25-verifie', 'SRV-LOGS', 'sha256sum -c empreintes', [/^messages\.log: OK$/m], { forbids: [/FAILED/] }),
+  linux('ch25-remede', 'SRV-WEB', "sed -i 's/gratuite/en ligne/' /var/www/site/index.html\ngpasswd -d margot sudo\npasswd -l margot\npasswd -S margot", [/^Removing user margot from group sudo$/m, /^margot L /m]),
+  linux('ch25-ferme', 'PC-ADMIN', `sshpass -p ${WEBMASTER.password} ssh margot@srv-web id`, [REFUSED], { forbids: [/uid=/] }),
+  linux('ch25-traces', 'SRV-LOGS', 'tail -n 20 /var/log/machines/srv-web/messages.log | grep passwd', [/gpasswd\[\d+\]: user margot removed by root from group sudo$/m, /passwd\[\d+\]: password for 'margot' changed by 'root'$/m]),
+];
+
+const PHOTO_COPY = [
+  'useradd -m neveu',
+  'mkdir /home/neveu/photos',
+  'touch /home/neveu/photos/moka.jpg',
+  "cat > /usr/local/bin/copie-photos <<'FIN'",
+  '#!/bin/bash',
+  'sshpass -p cafe scp -o StrictHostKeyChecking=no /home/neveu/photos/*.jpg admin@srv-web:',
+  'FIN',
+  'chmod +x /usr/local/bin/copie-photos',
+  "echo '14-53 3 * * 0 neveu /usr/local/bin/copie-photos 2>/dev/null' > /etc/cron.d/copie-photos",
+].join('\n');
+const LINK_UP = (port: string): RegExp => new RegExp(`T03:10:\\d\\d.* ${port}, changed state to up$`, 'm');
+const ATTEMPTS = 'zgrep -h "^${nuit}T03" srv-web/messages.log* | grep \'Failed password\'';
+const ROUTER = 'R-MIRABELLE';
+
+const CHAPTER_26: readonly TutorialStep[] = [
+  linux('ch26-decor', 'PC-ADMIN', PHOTO_COPY, [/^$/m]),
+  linux('ch26-coupure', 'PC-ADMIN', 'curl -m 5 http://srv-web/', [/^curl: \(6\) Could not resolve host: srv-web$/m], { untilUtcClock: 'Sun 03:02', powerSwitch: { device: ROUTER, to: 'off' } }),
+  linux('ch26-retour', 'PC-ADMIN', 'curl http://srv-web/', [/la boutique en ligne/], { untilUtcClock: '03:10', powerSwitch: { device: ROUTER, to: 'on' } }),
+  linux('ch26-cables', 'SRV-LOGS', 'nuit=$(date -d yesterday +%F)\nzgrep -h "^$nuit" /var/log/cables.log*', [
+    /T03:02:\d\d.* SW-SERVEURS Interface FastEthernet0\/1, changed state to down$/m,
+    LINK_UP('SW-BUREAU Interface FastEthernet0/1'), LINK_UP('SW-SERVEURS Interface FastEthernet0/1'), LINK_UP('R-MIRABELLE Interface GigabitEthernet0/0'),
+  ], { untilUtcClock: 'Mon 08:05' }),
+  ios('ch26-bureau', 'SW-BUREAU', 'enable\nshow logging | include 0/1,', [/Interface FastEthernet0\/1, changed state to down$/m, /Interface FastEthernet0\/1, changed state to up$/m]),
+  linux('ch26-routeur', 'SRV-LOGS', `zgrep -h "^\${nuit}T03" /var/log/machines/${ROUTER}/messages.log* | cut -c12-140`, [/^03:10:\d\d\.\d+\+00:00 R-MIRABELLE notice %SYS-5-RESTART: System restarted/m], { forbids: [/^03:0[0-9]/m] }),
+  ios('ch26-version', ROUTER, 'enable\nshow version | include uptime|System', [/uptime is 1 day, 4 hours, 5\d minutes$/m, /^System returned to ROM by power-on$/m, /^System restarted at 03:10:\d\d UTC Sun /m]),
+  ios('ch26-voisin', 'SW-SERVEURS', 'enable\nshow version | include uptime|System', [/uptime is \d week/m]),
+  linux('ch26-essais', 'SRV-LOGS', `cd /var/log/machines\n${ATTEMPTS} | wc -l\n${ATTEMPTS} | cut -c12-19,33- | sed -n '1,3p;$p'\nzgrep -h "^\${nuit}T03" srv-web/messages.log* | grep -c Accepted`, [
+    /^40$/m, new RegExp(`^03:14:0\\d srv-web info sshd\\[\\d+\\]: Failed password for invalid user admin ${FROM_ADMIN}`, 'm'), /^03:53:0\d /m, /^0$/m,
+  ]),
+  linux('ch26-qui', 'SRV-LOGS', 'zgrep -h "^${nuit}T03:14" pc-admin/messages.log* | grep CRON | cut -c12-19,33-', [/CRON\[\d+\]: \(neveu\) CMD \(\/usr\/local\/bin\/copie-photos 2>\/dev\/null\)$/m]),
+  linux('ch26-script', 'PC-ADMIN', 'cat /etc/cron.d/copie-photos /usr/local/bin/copie-photos', [/^14-53 3 \* \* 0 neveu /m, /admin@srv-web:$/m]),
+  linux('ch26-menage', 'PC-ADMIN', 'rm /etc/cron.d/copie-photos', [/^$/m]),
+];
+
 export const PART_FIVE_STEPS: readonly TutorialStep[] = [
-  linux('ch23-cherche', 'SRV-LOGS', "cd /var/log/machines\ngrep -r 'Commande 120' .", [/^$/m], { advanceMs: 10 * HOUR_MS, forbids: [/payee/] }),
-  linux('ch23-zcherche', 'SRV-LOGS', "zgrep 'Commande 120' */messages.log*", [/^srv-web\/messages\.log-\d{8}\.gz:.*brulerie: Commande 1206 payee$/m], { forbids: [/1205/] }),
+  linux('ch23-cherche', 'SRV-LOGS', "cd /var/log/machines\ngrep -r 'Commande 120' .", [/^$/m], { advanceMs: 10 * HOUR_MS, untilUtcClock: '08:00', forbids: [/payee/] }),
+  linux('ch23-zcherche', 'SRV-LOGS', "zgrep 'Commande 120' */messages.log*", [/^srv-web\/messages\.log-\d{8}\.gz:.*brulerie: Commande 1206 payee$/m], { forbids: [/Commande 1205/] }),
   linux('ch23-temoin', 'SRV-WEB', "zgrep -h 'Commande 120' /var/log/syslog*", [/Commande 1205 payee$[\s\S]*Commande 1206 payee$/m]),
   linux('ch23-matinee', 'SRV-WEB', 'for n in 1207 1208 1209; do logger -t brulerie "Commande $n payee"; done', [/^$/m]),
   linux('ch23-panne', 'SRV-WEB', [
@@ -72,4 +208,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
   administrator('ch23-ps-compter', 'SRV-FICHIERS', '$journal | Group-Object gravite -NoElement | Sort-Object Count -Descending\n$journal | Group-Object machine, programme -NoElement', [/^ +1 crit$/m, /^ +\d+ srv-web, brulerie$/m]),
   administrator('ch23-ps-filtrer', 'SRV-FICHIERS', "$journal | Where-Object { $_.gravite -in 'err', 'crit' -and $_.programme -eq 'brulerie' } | Format-Table heure, machine, message", [/srv-web +Fumee dans l'atelier/, /pc-admin +L'imprimante n'a plus d'encre/]),
   administrator('ch23-ps-csv', 'SRV-FICHIERS', '$journal | Export-Csv journal.csv\nGet-Content journal.csv -TotalCount 2', [/^"heure","machine","gravite","programme","message"$/m]),
+  ...CHAPTER_24,
+  ...CHAPTER_25,
+  ...CHAPTER_26,
 ];

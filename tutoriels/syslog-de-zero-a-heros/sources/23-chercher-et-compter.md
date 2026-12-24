@@ -34,7 +34,7 @@ L'étoile finale de `messages.log*` compte autant que le `z` : elle ramasse le j
 « Je n'ai rien trouvé » ne veut pas dire « il ne s'est rien passé ». Avant de conclure, demandez-vous toujours **où** vous avez cherché.
 :::
 
-La preuve : quelque chose manque ici, et l'avez-vous remarqué ? Entre la 1206 et les autres, où est la commande 1205 ? Interrogeons la boutique :
+La preuve : quelque chose manque ici, l'avez-vous remarqué ? La boutique numérote ses commandes une par une, et notre motif `120` devrait aussi ramasser la 1205. Où est-elle ? Interrogeons la boutique :
 
 {{step:ch23-temoin}}
 
@@ -104,7 +104,7 @@ Un nombre, c'est froid. Un dessin se lit d'un coup d'œil. Les treize premiers c
 
 {{step:ch23-heures}}
 
-Pas besoin d'un logiciel hors de prix pour voir à quoi ressemble la nuit d'une brûlerie. Une heure dépasse les autres ? Demandons laquelle bat tous les records, et qui parlait à ce moment-là :
+Pas besoin d'un logiciel hors de prix pour voir à quoi ressemble la nuit d'une brûlerie. Pour une période plus longue, on ne lit plus les dièses un par un : demandons à la machine quelle heure bat tous les records, et qui parlait à ce moment-là :
 
 {{step:ch23-pointe}}
 
