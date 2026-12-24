@@ -171,7 +171,7 @@ export interface SegmentPlacement {
   readonly tablespace: string;
 }
 
-const NO_WRITER: UndoRecordsProvider = { undoRecordsFor: () => [] };
+const NO_WRITER: UndoRecordsProvider = { sessionId: '0', undoRecordsFor: () => [] };
 
 function segmentKeyOf(schema: string, table: string): string {
   return `${schema.toUpperCase()}.${table.toUpperCase()}`;

@@ -319,6 +319,7 @@ export interface SQLPlusResult {
   hostShell?: boolean;
   hostShellCommand?: string;
   continuation?: () => SQLPlusResult;
+  waiting?: boolean;
   pendingInput?: { readonly kind: 'password'; readonly promptText: string };
   logonFailed?: boolean;
   exitCode?: number;
@@ -2261,7 +2262,7 @@ export class SQLPlusSession {
         return finish(this.receivedResult(result));
       }
       return {
-        output: [], exit: false, needsMoreInput: false, prompt: this.promptText(),
+        output: [], exit: false, needsMoreInput: false, prompt: this.promptText(), waiting: result.waiting,
         continuation: () => {
           try {
             return follow(next());

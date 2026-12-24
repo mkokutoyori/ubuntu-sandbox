@@ -94,6 +94,7 @@ import { sqlIdentity } from './views/sqlId';
 import { ALL_OBJECT_PRIVILEGES, type GrantableObjectKind } from './security/objectPrivilegeKinds';
 import { CALL_COMMAND_TYPE, FIRST_SQL_EXEC_ID, auditOrGrantAction, failsAtParse, statementCommandType, idleCursorAfter, opensSessionCursor, sharedCursorCommandType, type IdleCursor } from './cursor/cursorLifecycle';
 import type { SqlIdentity } from './views/sqlId';
+import { DeadlockError } from './lock/LockManager';
 import { TransactionManager } from './transaction/TransactionManager';
 import { PrivilegeEnforcer, type DmlOperation } from './security/PrivilegeEnforcer';
 import { collectSelectColumnUsage, collectExpressionColumns, BARE_STAR, type SelectColumnUsage } from './security/SelectColumnUsage';
@@ -129,11 +130,11 @@ import { liveInternalIds, unusedColumnName } from './UnusedColumns';
 import { commonType, expressionType, maximumBytesPerCharacter } from './executor/ExpressionTypes';
 import { allocateExtents, blocksOfRows } from './storage/BlockModel';
 import { centiseconds, type StatisticName } from './statistics/SystemStatistics';
-import { restoreRows, type UndoRecord } from './transaction/TransactionManager';
+import { restoreRows, rowSignature, type UndoRecord } from './transaction/TransactionManager';
 import type { HistoryMoment, TableHistory } from './flashback/TableHistory';
 import { rowVersionsBetween, type RowVersion } from './flashback/RowVersions';
 import { addsPlainColumnsOnly, leadingOperandOffset, rawTransactionId, VERSION_PSEUDO_COLUMNS, type SnapshotKind } from './flashback/VersionsClause';
-import { numberRows } from '../engine/storage/RowIdentity';
+import { numberRows, serialOf } from '../engine/storage/RowIdentity';
 import { renderRedoStream } from './storage/RedoStream';
 import { segmentChanges } from './storage/SegmentRedo';
 import { describeSegments } from './storage/SegmentCatalog';
@@ -330,6 +331,12 @@ type FgaAction = 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE';
 interface FgaHit {
   readonly policy: FgaPolicy;
   readonly action: FgaAction;
+}
+
+interface RowsHeldElsewhere {
+  readonly committed: readonly StorageRow[];
+  readonly holderOf: (row: StorageRow) => string | undefined;
+  readonly changedElsewhere: (row: StorageRow) => boolean;
 }
 
 interface GroupBucket { key: CellValue[]; rows: StorageRow[]; nulled?: ReadonlySet<string> }
@@ -630,7 +637,7 @@ export class OracleExecutor extends BaseExecutor {
         this.emitTxnCommitted(txId, durationMs);
       },
       onRollback: txId => this.emitTxnRolledBack(txId),
-    }, storage.getTransactionCoordinator());
+    }, storage.getTransactionCoordinator(), () => this._sessionId || '0');
     this.userAdmin = new UserAdminExecutor({
       storage, catalog, instance, context,
       privileges: this.privileges,
@@ -2655,7 +2662,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private driveSliced(steps: Generator<void, ResultSet, void>): ResultSet {
     const step = steps.next();
-    return step.done ? step.value : this.suspended(() => this.driveSliced(steps));
+    return step.done ? step.value : { ...this.suspended(() => this.driveSliced(steps)), waiting: this.instance.lockManager.rowWait(this._sessionId || '0') !== undefined };
   }
 
   private *selectSteps(stmt: SelectStatement): Generator<void, ResultSet, void> {
@@ -3136,7 +3143,12 @@ export class OracleExecutor extends BaseExecutor {
     // ── Step 2a: FOR UPDATE row-level locking (single table) ───────
     if (stmt.forUpdate && stmt.from!.length === 1 && stmt.from![0].type === 'TableRef'
         && (!stmt.joins || stmt.joins.length === 0)) {
-      rows = this.lockForUpdateRows(stmt.from![0], rows, stmt.forUpdate);
+      const locked = this.lockForUpdateRows(stmt.from![0], rows, stmt.forUpdate);
+      if (locked === null) {
+        yield;
+        return yield* this.selectSteps(stmt);
+      }
+      rows = locked;
     }
 
     // ── Step 2b: CONNECT BY (hierarchical query) ─────────────────
@@ -3453,6 +3465,73 @@ export class OracleExecutor extends BaseExecutor {
    * two sessions would both believe they hold. Rows are keyed by primary
    * key when present, else by full content. Self re-locks are fine.
    */
+  private rowKeyOf(meta: TableMeta): (row: StorageRow) => string {
+    const pk = meta.constraints.find(c => c.type === 'PRIMARY_KEY');
+    const pkIdx = pk?.columns.map(cn => meta.columns.findIndex(c => c.name === cn.toUpperCase())) ?? null;
+    return row => (pkIdx ? pkIdx.map(i => (i >= 0 ? String(row[i]) : '')).join(String.fromCharCode(1)) : JSON.stringify(row));
+  }
+
+  private rowsHeldElsewhere(schema: string, table: string, meta: TableMeta): RowsHeldElsewhere | null {
+    const lm = this.instance.lockManager;
+    const sessionId = this._sessionId || '0';
+    const writers = this.txn.otherWritersOf(schema, table);
+    const locked = lm.hasRowLocksOfOthers(sessionId, schema, table);
+    if (writers.length === 0 && !locked) return null;
+    const rows = this.storage.getRows(schema, table);
+    numberRows(meta, rows);
+    const committed = this.txn.visibleRows(schema, table) ?? rows;
+    const stored = new Map(rows.map(row => [serialOf(row), row]));
+    const committedBySerial = new Map(committed.map(row => [serialOf(row), row]));
+    const holders = new Map<string, string>();
+    const writerOf = (signature: string): string => (writers.find(writer => writer.undoRecordsFor(schema, table)
+      .some(record => record.kind !== 'insert' && rowSignature(record.kind === 'update' ? record.before : record.row) === signature)) ?? writers[0]).sessionId;
+    for (const row of writers.length === 0 ? [] : committed) {
+      const present = stored.get(serialOf(row));
+      const signature = rowSignature(row);
+      if (present === undefined || rowSignature(present) !== signature) holders.set(signature, writerOf(signature));
+    }
+    const keyOf = this.rowKeyOf(meta);
+    return {
+      committed,
+      holderOf: row => {
+        const byLock = locked ? lm.rowLockHolder(schema, table, keyOf(row)) : undefined;
+        return byLock !== undefined && byLock !== sessionId ? byLock : holders.get(rowSignature(row));
+      },
+      changedElsewhere: row => {
+        const before = committedBySerial.get(serialOf(row));
+        return before === undefined || (before !== row && rowSignature(before) !== rowSignature(row));
+      },
+    };
+  }
+
+  private waitForRowOf(holder: string, schema: string, table: string, at: number): void {
+    if (this.sliceUntil === Infinity) throw this.positionedFailure(at, ORACLE_ERRORS.ORA_00054);
+    const sessionId = this._sessionId || '0';
+    try {
+      this.instance.lockManager.waitForRow({ sessionId, sid: parseInt(sessionId, 10) || 0, holder, schema, table });
+    } catch (failure) {
+      if (failure instanceof DeadlockError) throw this.positionedFailure(at, ORACLE_ERRORS.ORA_00060);
+      throw failure;
+    }
+  }
+
+  private waitedForRow(
+    held: RowsHeldElsewhere | null, schema: string, table: string, at: number, targeted: (row: StorageRow) => boolean, retry: () => ResultSet,
+  ): ResultSet | null {
+    const holder = held?.committed.map(row => ({ row, holder: held.holderOf(row) }))
+      .find(candidate => candidate.holder !== undefined && targeted(candidate.row))?.holder;
+    if (holder === undefined) {
+      this.instance.lockManager.endRowWait(this._sessionId || '0');
+      return null;
+    }
+    this.waitForRowOf(holder, schema, table, at);
+    return { ...this.suspended(retry), waiting: true };
+  }
+
+  private offsetOfTableName(ref: import('../engine/parser/ASTNode').TableRef): number {
+    return ref.position.offset + (ref.schema === undefined ? 0 : ref.schema.length + 1);
+  }
+
   private lockForUpdateRows(
     ref: import('../engine/parser/ASTNode').TableRef,
     rows: StorageRow[],
@@ -3461,28 +3540,27 @@ export class OracleExecutor extends BaseExecutor {
     const schema = this.resolveSchema(ref.schema);
     const table = ref.name.toUpperCase();
     const meta = this.storage.getTableMeta(schema, table);
-    if (!meta) return rows; // view / dictionary row source — nothing to lock
+    if (!meta) return rows;
     for (const column of forUpdate.columns ?? []) {
       const bare = column.split('.').pop()!.toUpperCase();
       if (!meta.columns.some(candidate => candidate.name.toUpperCase() === bare)) throw oracleFailure(ORACLE_ERRORS.ORA_00904, bare);
     }
     const sessionId = this._sessionId || '0';
     const lm = this.instance.lockManager;
-    const pk = meta.constraints.find(c => c.type === 'PRIMARY_KEY');
-    const pkIdx = pk?.columns.map(cn => meta.columns.findIndex(c => c.name === cn.toUpperCase())) ?? null;
-    const keyOf = (row: StorageRow): string =>
-      pkIdx ? pkIdx.map(i => (i >= 0 ? String(row[i]) : '')).join(String.fromCharCode(1)) : JSON.stringify(row);
+    const keyOf = this.rowKeyOf(meta);
+    const held = this.rowsHeldElsewhere(schema, table, meta);
 
     const out: StorageRow[] = [];
     for (const row of rows) {
       const key = keyOf(row);
-      const holder = lm.rowLockHolder(schema, table, key);
-      if (holder !== undefined && holder !== sessionId) {
+      const holder = held?.holderOf(row);
+      if (holder !== undefined) {
         if (forUpdate.wait === 'SKIP_LOCKED') continue;
-        if (typeof forUpdate.wait === 'number') {
-          throw new OracleError(30006, 'resource busy; acquire with WAIT timeout expired');
+        if (forUpdate.wait === undefined && this.sliceUntil !== Infinity) {
+          this.waitForRowOf(holder, schema, table, this.offsetOfTableName(ref));
+          return null;
         }
-        throw new OracleError(54, 'resource busy and acquire with NOWAIT specified or timeout expired');
+        throw this.positionedFailure(this.offsetOfTableName(ref), typeof forUpdate.wait === 'number' ? ORACLE_ERRORS.ORA_30006 : ORACLE_ERRORS.ORA_00054);
       }
       // FOR UPDATE opens a transaction; COMMIT/ROLLBACK is what releases
       // the row locks (via the transaction.* events the lock actor hears).
@@ -3490,6 +3568,7 @@ export class OracleExecutor extends BaseExecutor {
       lm.acquireRowLock(sessionId, schema, table, key);
       out.push(row);
     }
+    lm.endRowWait(sessionId);
     return out;
   }
 
@@ -6725,6 +6804,21 @@ export class OracleExecutor extends BaseExecutor {
 
   // ── UPDATE ────────────────────────────────────────────────────────
 
+  private dmlTarget(
+    ref: import('../engine/parser/ASTNode').TableRef, meta: TableMeta, where: Expression | undefined, visible: ((row: StorageRow) => boolean) | null,
+  ): (row: StorageRow) => boolean {
+    const columns = this.qualifiedForAlias(meta.columns, ref.alias ?? ref.name);
+    let matched = 0;
+    return row => {
+      if (visible && !visible(row)) return false;
+      if (where === undefined) return true;
+      this._currentRowNum = matched + 1;
+      const holds = this.evaluateCondition(where, row, columns);
+      if (holds) matched++;
+      return holds;
+    };
+  }
+
   private executeUpdate(stmt: UpdateStatement): ResultSet {
     if (stmt.table.inlineQuery !== undefined) return this.throughInlineView(stmt, rewritten => this.executeUpdate(rewritten));
     this.requireDmlColumnNames(stmt);
@@ -6779,6 +6873,9 @@ export class OracleExecutor extends BaseExecutor {
     }
 
     const visible = this.rlsRowGuard(schema, tableName, 'UPDATE', tableMeta.columns);
+    const held = this.rowsHeldElsewhere(schema, tableName, tableMeta);
+    const waited = this.waitedForRow(held, schema, tableName, stmt.assignments[0].position.offset, this.dmlTarget(stmt.table, tableMeta, stmt.where, visible), () => this.executeUpdate(stmt));
+    if (waited !== null) return waited;
     const checkOption = this.rlsRowGuard(schema, tableName, 'UPDATE', tableMeta.columns, true);
 
     const indexed = this.indexedRowSet(stmt.table, schema, tableName, stmt.where);
@@ -6801,7 +6898,7 @@ export class OracleExecutor extends BaseExecutor {
       return holds;
     };
     const predicate = (row: StorageRow): boolean =>
-      (indexed === null || indexed.has(row)) && (!visible || visible(row))
+      !held?.changedElsewhere(row) && (indexed === null || indexed.has(row)) && (!visible || visible(row))
       && (targetPartition === null || targetPartition(row))
       && (!stmt.where || whereHolds(row));
     const keyConflicts: StorageRow[] = [];
@@ -6911,6 +7008,9 @@ export class OracleExecutor extends BaseExecutor {
     });
 
     const visible = this.rlsRowGuard(schema, tableName, 'DELETE', tableMeta.columns);
+    const held = this.rowsHeldElsewhere(schema, tableName, tableMeta);
+    const waited = this.waitedForRow(held, schema, tableName, this.offsetOfTableName(stmt.table), this.dmlTarget(stmt.table, tableMeta, stmt.where, visible), () => this.executeDelete(stmt));
+    if (waited !== null) return waited;
     const indexed = this.indexedRowSet(stmt.table, schema, tableName, stmt.where);
     const candidates = indexed === null ? this.storage.getRows(schema, tableName).length : indexed.size;
     this.requireReadableBlocks(schema, tableName, indexed === null ? null : [...indexed]);
@@ -6926,7 +7026,7 @@ export class OracleExecutor extends BaseExecutor {
       return holds;
     };
     const deletable = (row: StorageRow): boolean =>
-      (indexed === null || indexed.has(row)) && (!visible || visible(row))
+      !held?.changedElsewhere(row) && (indexed === null || indexed.has(row)) && (!visible || visible(row))
       && (targetPartition === null || targetPartition(row))
       && (!stmt.where || whereHolds(row));
 
