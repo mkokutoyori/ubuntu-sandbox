@@ -1,0 +1,179 @@
+## Le site que tout le monde peut lire
+
+Julien a eu une bonne idée. Au lieu d'appeler l'accueil pour savoir qui a rendez-vous avec qui, chacun ouvrirait une page : l'**agenda** du cabinet. Il a même pensé au mot de passe. « Comme ça c'est sécurisé », dit-il.
+
+C'est une bonne idée. C'est même une excellente occasion de vérifier ce que ce mot de passe devient entre le poste et le serveur.
+
+### Ouvrir le guichet
+
+Le serveur web de Windows s'appelle **IIS** (*Internet Information Services*). Nous ajoutons avec lui l'authentification `Basic`, la plus ancienne et la plus simple : le navigateur demande un nom et un mot de passe.
+
+{{step:ch33-role}}
+
+Un site est livré d'office, `Default Web Site`. Il ne sert qu'à dire « ça marche ». Le chapitre 20 nous a appris quoi faire de ce qui ne sert à rien :
+
+{{step:ch33-agenda}}
+
+Lisez la dernière colonne, `Bindings`. Une **liaison** dit par où l'on entre dans le site : un protocole, une adresse, un port. `http *:80:` se lit « en HTTP, par toutes les adresses du serveur, sur le port 80 ».
+
+Puis le mot de passe de Julien : on éteint l'accès anonyme, on allume `Basic`. Et l'on ouvre le pare-feu, aux bureaux seulement :
+
+{{step:ch33-mot-de-passe}}
+
+`401` : « qui êtes-vous ? ». La page n'est donnée qu'à ceux qui répondent. Julien est ravi.
+
+### Écouter à la porte
+
+Installons-nous sur `PC-ADMIN`, et demandons la page avec un compte d'essai. L'option `-v` de `curl` montre tout ce qui part sur le câble :
+
+{{step:ch33-ecoute}}
+
+La ligne qui compte commence par `> Authorization: Basic`. Derrière, une suite de lettres sans queue ni tête. Chiffrée ?
+
+{{step:ch33-decoder}}
+
+Non. C'est du **base64**, une façon d'écrire des octets avec des lettres. Cela se lit à l'envers aussi facilement qu'un mot dans un miroir. Quiconque voit passer ces paquets, sur le Wi-Fi, sur un commutateur mal réglé, sur un routeur piraté, a le mot de passe. Et avec lui le compte Windows, puisque c'est le même.
+
+::: question
+**Il suffirait donc de chiffrer le mot de passe avant de l'envoyer ?**
+
+Non, pour deux raisons. D'abord, la page elle-même voyage en clair : « contrôle fiscal de M. Dubois » n'a pas besoin de mot de passe pour intéresser quelqu'un. Ensuite, rien ne prouve que la machine qui répond est bien notre serveur. Un menteur bien placé peut répondre à sa place, et recevoir le mot de passe, chiffré ou non, puisque c'est à lui qu'on l'envoie.
+:::
+
+Il nous faut donc deux choses : une conversation que personne ne peut lire, et la preuve de l'identité du serveur. C'est exactement ce que fait **TLS**, et HTTPS n'est rien d'autre que HTTP dans un tuyau TLS.
+
+### Une carte d'identité pour le serveur
+
+La preuve d'identité, c'est le **certificat**. Il contient un nom, une date de fin, et une clé **publique**. La clé **privée** qui va avec ne quitte jamais le serveur : c'est elle qui prouve qu'il est bien le titulaire de la carte, et pas quelqu'un qui en a trouvé une photocopie.
+
+Le nom doit être **exactement** celui que les gens tapent. Chez nous, `srv-arpege.arpege.lan` :
+
+{{step:ch33-certificat}}
+
+`Subject` : à qui appartient la carte. `Issuer` : qui l'a signée. Les deux sont identiques. Ce certificat est **auto-signé** : le serveur a rédigé lui-même sa carte d'identité, et l'a tamponnée. Un douanier apprécierait moyennement. Nous réglerons ce point dans un instant.
+
+::: info
+Sur Internet, c'est une **autorité de certification** qui signe, et les navigateurs connaissent déjà les principales. Let's Encrypt le fait gratuitement, mais pour un nom qui existe sur Internet. `arpege.lan` n'existe que chez nous : aucune autorité ne peut le vérifier. Une entreprise de cent personnes installerait sa propre autorité dans le domaine, avec le rôle AD CS. Pour un seul site et deux postes, un certificat auto-signé et bien distribué suffit.
+:::
+
+### Une seconde entrée
+
+Ajoutons au site une liaison `https`, sur le port 443 :
+
+{{step:ch33-liaison-vide}}
+
+La liaison existe, le port est ouvert, et pourtant la conversation s'arrête net. C'est une panne classique : la porte est posée, mais personne n'a donné sa carte au portier. Il faut **attacher** le certificat à la liaison, en le désignant par son empreinte (`Thumbprint`) :
+
+{{step:ch33-attacher}}
+
+`401`, en HTTPS. Le site répond, à travers TLS. Le `-k` de `curl` veut dire « ne vérifie rien » ; nous venons de l'utiliser une fois, pour savoir si la porte s'ouvre. Voyons ce qui se passe quand on ne triche pas.
+
+### La méfiance est une qualité
+
+Depuis `PC-ADMIN` :
+
+{{step:ch33-mefiance}}
+
+`self-signed certificate`. Le poste a reçu la carte, l'a trouvée bien écrite, et ne connaît pas le signataire. C'est ce que votre navigateur traduit par une grande page rouge. Il ne dit pas que le serveur est un pirate. Il dit : **je ne peux pas savoir**.
+
+::: warning
+La plus mauvaise réponse est « cliquez sur *Continuer quand même*, c'est normal chez nous ». Le jour où un menteur se glissera au milieu, l'écran sera **le même**, et tout le monde aura appris à cliquer. Un avertissement que l'on ignore tous les jours ne protège plus de rien.
+:::
+
+La bonne réponse : donner aux postes, **une fois**, et par un chemin sûr, la photo de la carte. On exporte le certificat depuis le serveur. Sans la clé privée, bien sûr :
+
+{{step:ch33-exporter}}
+
+`BEGIN CERTIFICATE`, et rien d'autre. S'il était écrit `PRIVATE KEY` quelque part, il faudrait tout arrêter. Puis, sur `PC-ADMIN`, on le range parmi les autorités de confiance :
+
+{{step:ch33-confiance}}
+
+Sans `-k`, sans avertissement : `ssl_verify_result` vaut `0`, aucune erreur. Le poste sait maintenant à qui il parle.
+
+{{step:ch33-autre-nom}}
+
+Le même serveur, par son adresse, est refusé : `192.168.20.10` n'est pas écrit sur la carte. Les postes ont confiance dans **ce nom**, pas dans tout ce qui répond au bout du câble.
+
+::: info
+Sur vingt postes, on ne passe pas de bureau en bureau : une GPO distribue le certificat, dans *Computer Configuration*, *Public Key Policies*, *Trusted Root Certification Authorities*. Vous connaissez la mécanique depuis le chapitre 29.
+:::
+
+### Ce que voit maintenant un curieux
+
+Refaisons l'expérience du début, en HTTPS :
+
+{{step:ch33-chiffre}}
+
+::: question
+**Je vois encore `Authorization: Basic` ! Rien n'a changé ?**
+
+Vous le voyez parce que vous êtes **dans** `curl`, à une extrémité du tuyau. Regardez ce qui vient avant : le nom de la version, `TLSv1.3`, et le certificat vérifié. Tout ce qui suit est parti chiffré. Quelqu'un posté sur le câble ne voit que des octets, une adresse, et le nom du serveur demandé.
+:::
+
+Au chapitre 22, nous avions éteint dans le registre les vieilles versions de TLS. Nous n'avions pas de site pour le vérifier. Maintenant, si :
+
+{{step:ch33-versions}}
+
+La version 1.1 est refusée, la 1.2 passe. Le réglage de **Schannel** vaut pour tout ce qui parle TLS sur ce serveur, sites compris, même ceux que nous n'avions pas encore créés.
+
+Et parce qu'un seul témoin ne suffit jamais, demandons à une autre machine, avec un autre outil. `openssl` est le couteau suisse des certificats ; il est installé sur `SRV-SAUVEGARDE` :
+
+{{step:ch33-openssl}}
+
+Trois lignes à relire dans n'importe quel dépannage : **quel nom**, **signé par qui**, **jusqu'à quand**.
+
+### Laisser entrer les bureaux
+
+`PC-COMPTA` n'y arrive pas encore, et vous savez pourquoi : au chapitre 23, le routeur n'a laissé aux bureaux que quatre services.
+
+{{step:ch33-compta-bloquee}}
+
+Une ligne de plus, et une seule. Le port 80 n'est pas invité :
+
+{{step:ch33-routeur}}
+
+{{step:ch33-compta}}
+
+### Fermer l'ancienne porte
+
+Le site répond en HTTPS, et tout le monde est content. Mais il répond **aussi** en HTTP. Qui tape l'adresse sans réfléchir passera par l'ancienne porte, mot de passe compris. Installer une porte blindée à côté de l'ancienne n'a jamais arrêté personne :
+
+{{step:ch33-fermer-http}}
+
+::: info
+Sur un site public, on garde souvent le port 80 pour une seule chose : répondre « l'adresse a changé, revenez en `https` ». Chez nous, il y a deux postes, et leur favori est déjà le bon.
+:::
+
+### Une date dans le calendrier
+
+Un certificat meurt. Le nôtre est valable un an, et ce jour-là, tout s'arrête d'un coup, un matin, sans prévenir. C'est l'une des pannes les plus fréquentes au monde ; de très grandes entreprises y ont eu droit.
+
+{{step:ch33-expiration}}
+
+Aucun certificat ne meurt dans les trente jours. Gardez cette commande au chaud, elle servira au prochain chapitre.
+
+### Mettre à jour la photographie
+
+Nous avons ouvert un port, ajouté des règles et changé des services. Que dit le contrôle du matin ?
+
+{{step:ch33-controle}}
+
+Il dit la vérité : ce serveur ne ressemble plus à sa photo. Chaque ligne correspond à quelque chose que nous avons voulu, et que nous savons expliquer. **Alors seulement**, on refait la photo :
+
+{{step:ch33-photo}}
+
+Et pour finir, un coup d'œil depuis la rue :
+
+{{step:ch33-pirate}}
+
+Rien n'a changé pour lui. C'est le but.
+
+::: summary
+- `Basic` n'est pas du chiffrement : le mot de passe voyage en **base64**, lisible par tous.
+- **TLS** apporte deux choses : une conversation illisible, et la preuve de l'identité du serveur.
+- Un **certificat** porte un nom, un signataire et une date de fin. Le nom doit être celui que l'on tape.
+- `New-WebBinding -Protocol https`, puis `AddSslCertificate(empreinte, "My")`. Une liaison sans certificat ouvre le port et ne répond pas.
+- Un certificat auto-signé se **distribue** (`Export-Certificate`, `Import-Certificate` dans `Root`, ou une GPO). On n'apprend jamais aux gens à cliquer sur « Continuer ».
+- On retire la liaison `http` quand la liaison `https` marche.
+- Un certificat expire : la date se surveille.
+:::
