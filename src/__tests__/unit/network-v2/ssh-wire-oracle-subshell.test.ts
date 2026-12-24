@@ -16,6 +16,7 @@ import { ShellFactory } from '@/shell/ShellFactory';
 import { AbstractShell } from '@/shell/AbstractShell';
 import type { ShellLineResult } from '@/shell/IShell';
 import { noopSshLocalFs } from './_helpers/noopSshLocalFs';
+import { plainPrompt } from '@/bash/runtime/PromptString';
 
 beforeEach(() => {
   installDefaultShells();
@@ -57,7 +58,7 @@ describe('Oracle sub-shells stack on the server side of the wire (docs/PRD-SSH-U
     const ch = await oracleShell();
     const res = await ch.runLine('whoami') as Reply;
     expect(res.stdout).toContain('alice');
-    expect(res.prompt).toMatch(/^alice@/);
+    expect(plainPrompt(res.prompt!)).toMatch(/^alice@/);
   }, 30000);
 
   it('sqlplus switches the prompt to SQL>', async () => {
@@ -80,7 +81,7 @@ describe('Oracle sub-shells stack on the server side of the wire (docs/PRD-SSH-U
     await ch.runLine('exit');
     const res = await ch.runLine('whoami') as Reply;
     expect(res.stdout).toContain('alice');
-    expect(res.prompt).toMatch(/^alice@/);
+    expect(plainPrompt(res.prompt!)).toMatch(/^alice@/);
   }, 30000);
 
   it('rman switches the prompt to RMAN>', async () => {
@@ -140,6 +141,6 @@ describe('a newly registered interpreter reaches the wire with no further wiring
     await ch.runLine('\\q');
     const back = await ch.runLine('whoami') as Reply;
     expect(back.stdout).toContain('alice');
-    expect(back.prompt).toMatch(/^alice@/);
+    expect(plainPrompt(back.prompt!)).toMatch(/^alice@/);
   }, 30000);
 });
