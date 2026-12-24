@@ -46,7 +46,7 @@ Pour une bêtise de dix heures du matin, la copie d'une heure du matin est un pe
 
 {{step:ch36-cliche}}
 
-La photo est instantanée et ne pèse presque rien : Windows ne copie que les morceaux qui changent *ensuite*. Elle n'a pas de lettre de lecteur, seulement ce long nom qui commence par `\\?\GLOBALROOT`. PowerShell s'en contente :
+La photo est instantanée et ne pèse presque rien : Windows ne copie que les morceaux qui changent *ensuite*. Elle n'a pas de lettre de lecteur, seulement ce long nom qui commence par `\\?\GLOBALROOT`. PowerShell s'en contente, à condition d'écrire `-LiteralPath`, « prends ce nom à la lettre » : sans cela, il verrait un joker dans le point d'interrogation.
 
 {{step:ch36-cliche-lire}}
 

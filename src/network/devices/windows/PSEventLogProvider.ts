@@ -260,6 +260,17 @@ export class PSEventLogProvider {
     this.bootEntries = new Set(BOOT_LOGS.flatMap((name) => this.logs.get(name)?.entries ?? []));
   }
 
+  recordNumbering(): Record<string, number> {
+    return Object.fromEntries([...this.logs.values()].map((meta) => [meta.logName, meta.nextRecordId ?? entriesEnd(meta.entries)]));
+  }
+
+  resumeNumbering(numbering: Readonly<Record<string, number>>): void {
+    for (const [logName, next] of Object.entries(numbering)) {
+      const meta = this.logs.get(logName.toLowerCase());
+      if (meta !== undefined) meta.nextRecordId = Math.max(next, meta.nextRecordId ?? entriesEnd(meta.entries));
+    }
+  }
+
   savedLogs(): SavedEventLogs {
     return { logs: [...this.logs.values()].map((meta) => ({ ...meta, nextRecordId: meta.nextRecordId ?? entriesEnd(meta.entries), entries: [...meta.entries] })) };
   }

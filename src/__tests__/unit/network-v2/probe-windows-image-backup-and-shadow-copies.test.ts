@@ -101,6 +101,22 @@ describe('from PowerShell', () => {
     expect(await lines('wbadmin start backup -backupTarget:$place "-include:C:\\Compta" -quiet')).toMatch(/^The backup operation successfully completed\.$/m);
     expect(await lines('wbadmin get versions -backupTarget:D:')).toMatch(/^Version identifier: /m);
   });
+
+  it('a captured group of a match is an object with its value, by number and by name', async () => {
+    const { server } = await preparedServer();
+    const shell = PowerShellSubShell.create(server).subShell;
+    const lines = async (line: string): Promise<string> => (await shell.processLine(line)).output.join('\n').trim();
+    expect(await lines("('port 445' | Select-String 'port (\\d+)').Matches.Groups[1].Value")).toBe('445');
+    expect(await lines("[regex]::Match('port 445','port (?<n>\\d+)').Groups['n'].Value")).toBe('445');
+  });
+
+  it('a destination typed after -LiteralPath is the destination', async () => {
+    const { server, cmd } = await preparedServer();
+    const shell = PowerShellSubShell.create(server).subShell;
+    const device = /Shadow Copy Volume Name: (\S+)/.exec(await cmd('vssadmin create shadow /for=C:'))![1];
+    await shell.processLine(`Copy-Item -LiteralPath '${device}\\Compta\\clients.csv' C:\\copie.csv`);
+    expect(await cmd('type C:\\copie.csv')).toContain('Dupain');
+  });
 });
 
 describe('vssadmin', () => {
@@ -140,6 +156,16 @@ describe('the copy leaves the machine', () => {
     expect(await vault.executeCommand('find /srv/c -name "*.vhdx" | wc -l')).toMatch(/^1\s*$/);
     expect(await vault.executeCommand("smbclient //10.0.0.1/Copies -A /tmp/id -c 'mget *'")).toBe('NT_STATUS_NO_SUCH_FILE listing \\*');
     expect(await vault.executeCommand("smbclient //10.0.0.1/Copies -A /tmp/absent -c ls")).toContain('ERROR: Unable to open credentials file!');
+  });
+
+  it('the numbering of the event records goes on after a reopening', async () => {
+    const server = new WindowsServer('SRV');
+    for (let made = 0; made < 30; made++) server.eventLog.writeEventLog('Security', 'essai', 4688, 'Information', 'x');
+    const next = server.eventLog.recordNumbering().Security;
+    const saved = exportTopology('p', new Map([[server.getId(), server]]) as never, []);
+    EquipmentRegistry.resetInstance();
+    const { deviceInstances } = await importTopology(JSON.parse(JSON.stringify(saved)));
+    expect(([...deviceInstances.values()][0] as unknown as WindowsServer).eventLog.recordNumbering().Security).toBeGreaterThanOrEqual(next);
   });
 
   it('a file of D: survives an export of the topology', async () => {
