@@ -78,6 +78,8 @@ Mesures : /tmp/ip/p4/*.txt (scripts) *.out, lanceur /tmp/ip/p4/run.sh LAB SCRIPT
 - Ensuite : chapitres 22 a 28 et annexes (aucun ecrit). Audit : `display local-user` d'Ancelin montre alice, bob, carl, dave : constat a relever.
 - 22 et 23 ecrits et commites (sources + etapes ; rendu a generer a la fin). Suite : 24. Regression moteur a relancer : /tmp/ip/p4/reg.lst (78 fichiers), un seul echec vu (8.08, corrige).
 - 24 commite. Suite : 25 (labs intermediaires /tmp/ip/p4/l23.json, l24.json).
+- 25 commite (moteur : TCP du routeur par la crypto map, propositions IKEv2 du pair VRP, iptables -p esp, hmac-sha1-96). Lab /tmp/ip/p4/l25.json. Suite : 26 audit.
+- Defauts laisses : cle RSA (crypto key generate / rsa local-key-pair) non exportee -> SSH refuse apres import ; ESP ne passe pas par iptables INPUT ; no ip access-list retire aussi l'access-group ; UDP emis par un routeur (syslog) ne passe pas par la crypto map ; nat inside accepte en VRP ; charon rightid non verifie.
 # ipsec-swan : reste a faire (worktree /home/user/wt-swan, sans push)
 FAIT et commite : fusion du nouveau mandeng, Charon.ts adapte, ESP dans UDP 4500 (NOMADE-LNX ping 2/2),
 plusieurs CHILD_SA par IKE_SA, renouvellements sur place ; sondes 18/18 et 15/15.
