@@ -80,6 +80,7 @@ import { binaryFloatingLiteral, binaryFloatingTypeNamed } from '../functions/bin
 import { LocatedStatementFailure, locateStatementError } from './ErrorPosition';
 import { dictionaryColumns, relationCatalogOf, relationColumns, type DescribedColumn } from './RelationColumns';
 import type { DirectPathReply, DirectPathRequest } from '../sqlloader/DirectPathLoad';
+import { describedColumnLines } from './DescribeLayout';
 import { describeObject, type DescribedArgument, type DescribedObject, type DescribedSubprogram } from './DescribeObject';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { blanksToTabs } from './TerminalTabs';
@@ -3063,35 +3064,7 @@ export class SQLPlusSession {
 
   /** Render a column list in classic SQL*Plus DESCRIBE format. */
   private formatDescribe(cols: ReadonlyArray<DescribedColumn>): SQLPlusResult {
-    const output: string[] = [];
-    const typeWidth = Math.max(1, Math.round(0.4 * (this.settings.linesize - 11)));
-    const nameWidth = Math.max(1, this.settings.linesize - 11 - typeWidth);
-    const numbered = this.settings.describeLinenum;
-    const lead = numbered ? ' '.repeat(11) : ' ';
-    const shownNameWidth = numbered ? nameWidth - 10 : nameWidth;
-    output.push(`${lead}${padToWidth('Name', shownNameWidth + 1)}Null?    Type`);
-    output.push(`${lead}${'-'.repeat(shownNameWidth)} -------- ${'-'.repeat(typeWidth)}`);
-    let lineNumber = 0;
-    for (const col of cols) {
-      lineNumber++;
-      const nullable = col.nullable ? '' : 'NOT NULL';
-      let typeStr = col.type;
-      if (col.type.startsWith('INTERVAL')) {
-        typeStr = col.type;
-      } else if (col.type.startsWith('TIMESTAMP') && col.precision !== undefined) {
-        typeStr = col.type.replace('TIMESTAMP', `TIMESTAMP(${col.precision})`);
-      } else if (col.precision !== undefined) {
-        if (col.scale !== undefined && col.scale !== 0) typeStr += `(${col.precision},${col.scale})`;
-        else typeStr += col.charSemantics ? `(${col.precision} CHAR)` : `(${col.precision})`;
-      } else if (col.type === 'NUMBER' && col.scale !== undefined && col.scale !== 0) {
-        typeStr += `(38,${col.scale})`;
-      }
-      if (col.type === 'UROWID' && (col.precision === undefined || col.precision === 4000)) typeStr = 'ROWID';
-      const prefix = numbered ? `${String(lineNumber).padStart(5)}      ` : ' ';
-      const typeLines = Array.from({ length: Math.max(1, Math.ceil(typeStr.length / typeWidth)) }, (_, i) => typeStr.slice(i * typeWidth, (i + 1) * typeWidth));
-      output.push(`${prefix}${padToWidth(col.name, shownNameWidth + 1)}${padToWidth(nullable, 9)}${typeLines[0]}`);
-      for (const continuation of typeLines.slice(1)) output.push(`${prefix.replace(/\S/g, ' ')}${' '.repeat(shownNameWidth + 1 + 9)}${continuation}`);
-    }
+    const output = describedColumnLines(cols, this.settings.linesize, this.settings.describeLinenum);
     return { output: [...this.displayed(output, 'tabbed'), ''], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 

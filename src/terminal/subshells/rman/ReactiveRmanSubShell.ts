@@ -47,7 +47,8 @@ import { RmanSpool } from './RmanSpool';
 import { backupPieceListing } from './core/backupPieceListing';
 import { RMAN_CURRENT_LOG_ARCHIVED, RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, RMAN_REPOSITORY_NOTICE, RMAN_SCRIPT_BODY_KEYWORDS, rmanErrorCode, rmanMessage, rmanStack } from './core/RmanMessages';
 import { echoGap, echoedCommand } from './core/batchEcho';
-import { RmanStatementReader, positionInStatement, type ReadStatement } from './core/statementReader';
+import { isDatabaseStatement, isDescribeStatement, sqlOpeningOf } from './core/sqlStatement';
+import { RmanStatementReader, positionInStatement, type ReadStatement, type ReadUnit } from './core/statementReader';
 import { unknownWordSyntaxError } from './core/storedScriptSyntax';
 import type { DeletionPreview } from './commands/DeleteCommand';
 
@@ -69,7 +70,15 @@ const DEVICE_ALLOCATION_ERROR = oracleErrorCode(ORACLE_ERRORS.ORA_19554);
 const CATALOG_DEFAULT_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG, '');
 const CATALOG_OPEN_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG_OPEN_CHANNEL, '');
 const ANNOUNCED_JOB = /^Starting (?:backup|restore|recover|validate) at /;
-const REPOSITORY_COMMAND = /^(SHOW|CONFIGURE|LIST|ADVISE|REPAIR|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|CONVERT|SEND|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
+const readsRepository = (statement: string): boolean => REPOSITORY_COMMAND.test(statement) || isDatabaseStatement(statement);
+const REPOSITORY_COMMAND = /^(ALTER|SHOW|CONFIGURE|LIST|ADVISE|REPAIR|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|CONVERT|SEND|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
+
+function openingOf(unit: ReadUnit): SubShellResult['opening'] {
+  const text = unit.kind === 'line' ? unit.text : unit.statement.text;
+  if (!isDatabaseStatement(text)) return undefined;
+  const closedByItsLine = unit.kind === 'line' || sqlOpeningOf(text) === 'block' || !text.trimEnd().endsWith(';');
+  return closedByItsLine ? 'after a newline' : 'verbatim';
+}
 
 export interface RmanLaunch {
   readonly user?: string;
@@ -323,8 +332,10 @@ export class ReactiveRmanSubShell implements ISubShell {
     const units = this._reader.read(line);
     const output: string[] = [];
     let hostShell: SubShellResult['hostShell'];
+    let opening: SubShellResult['opening'];
     for (const unit of units) {
       const result = unit.kind === 'line' ? this._runStatement(unit.text) : this._runReadStatement(unit.statement);
+      if (output.length === 0) opening = openingOf(unit);
       output.push(...result.output);
       hostShell = result.hostShell ?? hostShell;
       if (result.exit) {
@@ -337,7 +348,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       }
     }
     if (this._session.continuing?.() === true) this._blockLine = 2;
-    return { output, exit: false, prompt: this.getPrompt(), ...(hostShell ? { hostShell } : {}) };
+    return { output, exit: false, prompt: this.getPrompt(), ...(hostShell ? { hostShell } : {}), ...(opening ? { opening } : {}) };
   }
 
   private _runReadStatement(statement: ReadStatement): SubShellResult {
@@ -398,7 +409,7 @@ export class ReactiveRmanSubShell implements ISubShell {
 
     if (result.ok === false) {
       const parseFailure = result.error.code === 'RMAN_01009' || result.error.code === 'RMAN_00558' || rmanErrorCode(result.error.message.split('\n')[0]) === 558;
-      const failureNotice = !parseFailure && !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog && REPOSITORY_COMMAND.test(trimmed);
+      const failureNotice = !parseFailure && !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog && (this._isConnected() ? readsRepository(trimmed) : REPOSITORY_COMMAND.test(trimmed) || isDescribeStatement(trimmed));
       if (failureNotice) this._repositoryNoticePrinted = true;
       const announced = this._noticeAhead(result.error.preamble ?? []);
       const preamble = announced.length > 0 ? this._channels.apply(trimmed.toUpperCase(), this._session.automaticChannelCount?.() ?? 1, announced) : [];
@@ -417,7 +428,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     const exitNow = this._shouldExit || statement === 'EXIT' || statement === 'QUIT';
 
     const printsNotice = !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog
-      && REPOSITORY_COMMAND.test(trimmed) && result.value.length > 0;
+      && readsRepository(trimmed) && result.value.length > 0;
     if (printsNotice) this._repositoryNoticePrinted = true;
     const readingAt = this._repositoryNoticePrinted || this._session.usesRecoveryCatalog ? -1 : result.value.findIndex(line => REPOSITORY_READING_LINES.has(line));
     const reported = readingAt === -1 ? result.value : [...result.value.slice(0, readingAt + 1), RMAN_REPOSITORY_NOTICE, ...result.value.slice(readingAt + 1)];

@@ -12,6 +12,9 @@
  * canonical ORCL/OPEN defaults so RMAN remains usable on a plain device.
  */
 
+import type { ResultSet } from '@/database/engine/executor/ResultSet';
+import { describeObject, type DescribedObject } from '@/database/oracle/commands/DescribeObject';
+import { databaseStatementText } from '../core/sqlStatement';
 import type { StandbyCriterion } from '@/database/oracle/dataguard/StandbyContact';
 import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
 import { declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
@@ -24,7 +27,7 @@ import { DbId } from '../values/DbId';
 import { ok, err, type Result } from '../core/Result';
 import type {
   IRmanOracleContext, DatafileInfo, TempfileInfo, VfsAdapter, ConnectTargetOutcome, MountedControlFilePort, RecordedBackupPiece,
-  SqlStatementOutcome, SqlQueryOutcome, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
+  SqlStatementOutcome, SqlQueryOutcome, SqlFetchOutcome, SqlSessionFormats, RmanCredentials, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
 } from './IRmanOracleContext';
 import type { DatabaseFileRequest, ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
 import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
@@ -80,7 +83,10 @@ interface SqlAnswer {
   readonly rows?: ReadonlyArray<ReadonlyArray<unknown>>;
   readonly message?: string;
   readonly report?: readonly string[];
+  readonly isQuery?: boolean;
 }
+
+const SYSDBA_SCHEMA = 'SYS';
 
 const ORADATA_BASE = `${ORACLE_CONFIG.BASE}/oradata`;
 
@@ -481,12 +487,35 @@ export class LinuxRmanContext implements IRmanOracleContext {
     return { ok: true, columns: (executed.result.columns ?? []).map(column => column.name), rows: executed.result.rows ?? [] };
   }
 
+  fetchSqlStatement(statement: string): SqlFetchOutcome {
+    const executed = this._executeSql(statement);
+    if (executed.ok === false) return executed;
+    const { columns = [], rows = [], isQuery = false, message } = executed.result;
+    return { ok: true, result: { columns, rows, isQuery, message } as ResultSet, formats: this._sessionFormats() };
+  }
+
+  private _sessionFormats(): SqlSessionFormats {
+    const session = this._sysdbaExecutor?.getContext().session as { nlsDateFormat?: string; nlsTimestampFormat?: string; nlsTimestampTzFormat?: string; nls?: { get(name: 'NLS_DATE_LANGUAGE'): string } } | undefined;
+    return { date: session?.nlsDateFormat, timestamp: session?.nlsTimestampFormat, zonedTimestamp: session?.nlsTimestampTzFormat, language: session?.nls?.get('NLS_DATE_LANGUAGE') };
+  }
+
+  describeSqlObject(name: string): DescribedObject {
+    if (this._netSession) {
+      const answer = callOverOracleNet(this._netSession, { call: OracleNetCallId.Describe, body: { objectName: name } });
+      if (answer.status === OracleNetCallStatus.Error) return { kind: 'missing', error: answer.error };
+      return answer.result?.described ?? { kind: 'missing', error: ORACLE_ERRORS.ORA_03113 };
+    }
+    const oracle = this._oracle;
+    if (!oracle) return { kind: 'missing', error: ORACLE_ERRORS.ORA_01034 };
+    return describeObject(oracle, this._rmanExecutor(oracle), SYSDBA_SCHEMA, name);
+  }
+
   private _executeSql(statement: string): { readonly ok: true; readonly result: SqlAnswer } | { readonly ok: false; readonly error: string } {
     if (this._netSession) return this._executeOverOracleNet(statement);
     const oracle = this._oracle;
     if (!oracle) return { ok: false, error: ORACLE_ERRORS.ORA_01034 };
     try {
-      return { ok: true, result: oracle.executeSql(this._rmanExecutor(oracle), statement.replace(/;$/, '')) };
+      return { ok: true, result: oracle.executeSql(this._rmanExecutor(oracle), databaseStatementText(statement)) };
     } catch (e) {
       if (e instanceof ParserError) {
         const lines = statement.replace(/;$/, '').split('\n');

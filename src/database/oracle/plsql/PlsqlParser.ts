@@ -112,16 +112,19 @@ export class PlsqlParser {
   private err(msg: string): never {
     throw new PlsqlLexParseError(`PLS-00103: ${msg}`, this.cur().line, this.columnOf(this.cur()), this.cur().pos);
   }
+  private symbolOf(token: PlsqlToken): string {
+    if (token.type === 'eof') return 'end-of-file';
+    return token.type === 'ident' ? token.upper : token.value;
+  }
   private encounteredExpecting(expected: readonly string[], substitute?: string): never {
     const token = this.cur();
-    const symbol = token.type === 'eof' ? 'end-of-file' : token.type === 'ident' ? token.upper : token.value;
-    throw new PlsqlLexParseError(encounteredMessage(symbol, expected, substitute), token.line, this.columnOf(token), token.pos);
+    throw new PlsqlLexParseError(encounteredMessage(this.symbolOf(token), expected, substitute), token.line, this.columnOf(token), token.pos);
   }
 
   private encountered(): never {
     const token = this.cur();
     const column = token.pos - (this.source.lastIndexOf('\n', token.pos - 1) + 1) + 1;
-    throw new PlsqlLexParseError(oracleError(ORACLE_ERRORS.PLS_00103, token.value), token.line, column, token.pos);
+    throw new PlsqlLexParseError(oracleError(ORACLE_ERRORS.PLS_00103, this.symbolOf(token)), token.line, column, token.pos);
   }
 
   parseProgram(): Block {

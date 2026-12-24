@@ -3,6 +3,8 @@
  * outside world (VFS, OracleInstance).
  */
 
+import type { ResultSet } from '@/database/engine/executor/ResultSet';
+import type { DescribedObject } from '@/database/oracle/commands/DescribeObject';
 import type { StandbyCriterion } from '@/database/oracle/dataguard/StandbyContact';
 import type { ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
 import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
@@ -211,6 +213,8 @@ export interface IRmanOracleContext {
   getIncarnations?(): ReadonlyArray<RegisteredIncarnation>;
   runSqlStatement?(statement: string): SqlStatementOutcome;
   querySqlStatement?(statement: string): SqlQueryOutcome;
+  fetchSqlStatement?(statement: string): SqlFetchOutcome;
+  describeSqlObject?(name: string): DescribedObject;
   recordBackupPiece?(piece: RecordedBackupPiece): void;
   recordAggregateInput?(blocks: number, startedAt: number, updatedAt: number): void;
   recordBackupPieceDeleted?(handle: string): void;
@@ -253,6 +257,17 @@ export type SqlStatementOutcome =
 
 export type SqlQueryOutcome =
   | { readonly ok: true;  readonly columns: readonly string[]; readonly rows: ReadonlyArray<ReadonlyArray<unknown>> }
+  | { readonly ok: false; readonly error: string };
+
+export interface SqlSessionFormats {
+  readonly date?: string;
+  readonly timestamp?: string;
+  readonly zonedTimestamp?: string;
+  readonly language?: string;
+}
+
+export type SqlFetchOutcome =
+  | { readonly ok: true; readonly result: ResultSet; readonly formats: SqlSessionFormats }
   | { readonly ok: false; readonly error: string };
 
 export interface RecordedBackupPiece {

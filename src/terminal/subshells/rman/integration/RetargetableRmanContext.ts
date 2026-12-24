@@ -1,8 +1,9 @@
+import type { DescribedObject } from '@/database/oracle/commands/DescribeObject';
 import type { StandbyCriterion } from '@/database/oracle/dataguard/StandbyContact';
 import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
 import type {
   IRmanOracleContext, VfsAdapter, DatafileInfo, TempfileInfo, ConnectTargetOutcome, ConnectPeerOutcome, RecordedBackupPiece,
-  MountedControlFilePort, SqlStatementOutcome, SqlQueryOutcome, RmanCredentials, ArchivedLogKeys, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
+  MountedControlFilePort, SqlStatementOutcome, SqlQueryOutcome, SqlFetchOutcome, RmanCredentials, ArchivedLogKeys, ArchivedLogRecord, BlockCorruptionType, KnownBlockCorruption, SegmentOwnership,
 } from './IRmanOracleContext';
 import type { RmanOutputLine, RmanStatusKey, RmanStatusRow } from '@/database/oracle/events';
 import type { RmanAuditRecord } from '../audit/RmanAuditClassifier';
@@ -99,6 +100,8 @@ export class RetargetableRmanContext implements IRmanOracleContext {
     return this._current.runSqlStatement(statement);
   }
   querySqlStatement(statement: string): SqlQueryOutcome { return this._current.querySqlStatement(statement); }
+  fetchSqlStatement(statement: string): SqlFetchOutcome { return this._current.fetchSqlStatement(statement); }
+  describeSqlObject(name: string): DescribedObject { return this._current.describeSqlObject(name); }
   recordBackupPiece(piece: RecordedBackupPiece): void { this._current.recordBackupPiece(piece); }
   recordAggregateInput(blocks: number, startedAt: number, updatedAt: number): void { this._current.recordAggregateInput?.(blocks, startedAt, updatedAt); }
   recordBackupPieceDeleted(handle: string): void { this._current.recordBackupPieceDeleted(handle); }

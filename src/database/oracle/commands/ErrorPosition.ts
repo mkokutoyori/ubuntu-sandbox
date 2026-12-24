@@ -700,6 +700,13 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected keyword 'SET'/.test(parserMessage) && /^\s*update\b/i.test(statement)) return ORACLE_ERRORS.ORA_00971;
   if (/^Unsupported CREATE target: *$/.test(parserMessage)) return ORACLE_ERRORS.ORA_00921;
   if (/^Unsupported ALTER target: *$/.test(parserMessage)) return ORACLE_ERRORS.ORA_00921;
+  if (/^Unsupported CREATE target: /.test(parserMessage)) return /^\s*create\s+or\s+replace\b/i.test(statement) ? ORACLE_ERRORS.ORA_00922 : ORACLE_ERRORS.ORA_00901;
+  if (/^Unexpected token after statement: /.test(parserMessage)) return /^\s*commit\b/i.test(statement) ? ORACLE_ERRORS.ORA_02185 : ORACLE_ERRORS.ORA_00933;
+  if (/^Expected keyword 'TABLE'/.test(parserMessage) && /^\s*lock\b/i.test(statement)) return ORACLE_ERRORS.ORA_00966;
+  if (/^Expected keyword 'TABLE'/.test(parserMessage) && /^\s*truncate\b/i.test(statement)) return ORACLE_ERRORS.ORA_03290;
+  if (/^Expected keyword 'TO'/.test(parserMessage) && /^\s*rename\b/i.test(statement)) return ORACLE_ERRORS.ORA_00946;
+  if (/^Expected keyword 'ON'/.test(parserMessage) && /^\s*comment\b/i.test(statement)) return ORACLE_ERRORS.ORA_00969;
+  if (/^Expected identifier/.test(parserMessage) && /^\s*delete\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00903;
   const alterTarget = /^Unsupported ALTER target: (\S+)$/.exec(parserMessage)?.[1];
   if (alterTarget !== undefined && !ALTER_OBJECT_WORDS.has(alterTarget.toUpperCase())) return ORACLE_ERRORS.ORA_00940;
   if (/^Expected identifier or keyword/.test(parserMessage) && /^\s*grant\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00990;

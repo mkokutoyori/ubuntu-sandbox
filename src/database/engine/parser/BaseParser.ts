@@ -60,6 +60,7 @@ export abstract class BaseParser {
       if (this.check(TokenType.SEMICOLON)) { this.advance(); continue; }
       statements.push(this.parseStatement());
       if (this.check(TokenType.SEMICOLON)) this.advance();
+      else if (!this.check(TokenType.EOF)) throw this.error(`Unexpected token after statement: ${this.current().value}`);
     }
     return statements;
   }

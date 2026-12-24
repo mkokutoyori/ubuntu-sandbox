@@ -48,6 +48,7 @@ import { connectedToAuxiliary, connectedToTarget, RMAN_ERRORS, RMAN_ERROR_STACK_
 import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { rmanClientLogonError, rmanSessionLogonFailure, type RmanConnection } from '../RmanClientNls';
 import { MaintenanceChannels, isMaintenanceAllocation } from '../core/maintenanceChannels';
+import { PLSQL_TERMINATOR, databaseStatementText, describeSyntaxError, isDatabaseStatement } from '../core/sqlStatement';
 import { databaseNotCatalogedError, notConnectedToTargetError } from '../core/notConnected';
 import { allocateChannelOutsideRunError, switchDatafileOutsideBlockError, firstRefusedStatement, incompleteStatementError, maintenanceChannelIncompleteError, releaseChannelNameError, runBodySyntaxError, scriptBodySyntaxError, scriptStatementError, statementGateError, strayWordStatementError, topLevelSyntaxError } from '../core/storedScriptSyntax';
 
@@ -88,9 +89,9 @@ function doubleDashAt(line: string): number {
   return -1;
 }
 
-function punctuationStack(): string[] {
+function punctuationStack(symbol: string): string[] {
   return [
-    RMAN_ERRORS.RMAN_00558, RMAN_ERRORS.RMAN_01006, rmanMessage(RMAN_ERRORS.RMAN_02001, '-'),
+    RMAN_ERRORS.RMAN_00558, RMAN_ERRORS.RMAN_01006, rmanMessage(RMAN_ERRORS.RMAN_02001, symbol),
   ];
 }
 
@@ -269,7 +270,12 @@ export class RmanSession implements IRmanSession {
     return ok(undefined);
   }
 
+  private _awaitsDatabaseStatement(line: string): boolean {
+    return this._block === null && this._scriptCapture === null && this._scriptHead === null && isDatabaseStatement(line);
+  }
+
   parseError(line: string): RmanError | null {
+    if (this._awaitsDatabaseStatement(line)) return describeSyntaxError(line);
     const cleaned = withoutComment(line).trim().replace(/;$/, '').trim();
     if (cleaned === '' || this._block !== null || this._scriptCapture !== null || this._scriptHead !== null || SCRIPT_HEAD.test(cleaned)) return null;
     const cleanedUpper = cleaned.toUpperCase();
@@ -288,6 +294,11 @@ export class RmanSession implements IRmanSession {
 
   processLine(line: string): Result<string[], RmanError> {
     this._journal.statement();
+    if (this._awaitsDatabaseStatement(line)) {
+      const refused = describeSyntaxError(line);
+      if (refused !== null) return err(refused);
+      return this._targetConnected() ? this._dispatchAudited(databaseStatementText(line)) : err(notConnectedToTargetError(line, this.wallNow()));
+    }
     const uncommented = withoutComment(line);
     const trimmed = uncommented.trim();
     if (this._scriptCapture !== null) return this._captureScriptLine(uncommented, line);
@@ -316,15 +327,16 @@ export class RmanSession implements IRmanSession {
     }
 
     const dashes = doubleDashAt(trimmed);
-    if (dashes === 0) return err(rmanStack(...punctuationStack()));
+    if (dashes === 0) return err(rmanStack(...punctuationStack('-')));
     if (dashes > 0) {
       const head = this.processLine(trimmed.slice(0, dashes));
       if (!head.ok) return head;
-      return ok([...head.value, ...RMAN_ERROR_STACK_HEADER, ...punctuationStack()]);
+      return ok([...head.value, ...RMAN_ERROR_STACK_HEADER, ...punctuationStack('-')]);
     }
 
     if (this._block !== null || /^(?:RUN(?![\w$#])\s*(?:\{|$)|\{)/i.test(trimmed)) return this._blockLine(uncommented, trimmed);
     if (trimmed === '}') return err(topLevelSyntaxError('}'));
+    if (trimmed === PLSQL_TERMINATOR) return err(rmanStack(...punctuationStack(PLSQL_TERMINATOR)));
 
     // One-shot line — strip optional trailing semicolon.
     const cleaned = trimmed.endsWith(';') ? trimmed.slice(0, -1).trim() : trimmed;
@@ -672,7 +684,7 @@ export class RmanSession implements IRmanSession {
     try {
       for (const [index, cmd] of lines.entries()) {
         if (!BACKUP_STATEMENT.test(cmd)) this._runOwedAutobackup();
-        const asked = /^DELETE\b/i.test(cmd) && !/\bNOPROMPT\b/i.test(cmd) ? this._dispatcher.preview(cmd, this._cmdCtx()) : null;
+        const asked = /^DELETE\b/i.test(cmd) && !isDatabaseStatement(cmd) && !/\bNOPROMPT\b/i.test(cmd) ? this._dispatcher.preview(cmd, this._cmdCtx()) : null;
         if (asked?.ok === true && asked.value !== null) {
           const shown = asked.value;
           const rest = lines.slice(index + 1);

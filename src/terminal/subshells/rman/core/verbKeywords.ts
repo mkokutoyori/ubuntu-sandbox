@@ -8,6 +8,8 @@ export const RMAN_VERB_KEYWORDS: Readonly<Record<string, string>> = {
   CROSSCHECK: "archivelog, backuppiece, backupset, backup, controlfilecopy, copy, datafilecopy, foreign, proxy, preplugin, raftlog",
   VALIDATE: "application, archivelog, backupset, backup, check, controlfilecopy, copy, corruption, current, database, database root, datafilecopy, datafile, db_recovery_file_dest, device, from, mirror, noexclude, nonlogged, pluggable, raftlog, recovery, section, skip offline, skip readonly, skipinaccessible, spfile, tablespace",
   CONFIGURE: "archivelog, auxiliary, auxname, backup, channel, compression, controlfile, datafile, db_unique_name, default, device, encryption, exclude, incremental, maxsetsize, raftlog, retention, snapshot, ",
+  PRINT: "global, script",
+  SET: "archivelog, autobackup, auxiliary, auxname, backup, catalog, command, compression, controlfile, database, dbid, decryption, default, echo, encryption, high, incarnation, incremental, long, maxcorrupt, maxseq, newname, nocfau, numwidth, passphrase, preplugin, restore, snapshot, to restore point, until restore point, until, ",
   CHANGE: "archivelog, backuppiece, backupset, backup, controlfilecopy, copy, datafilecopy, db_unique_name, foreign, proxy, preplugin, raftlog",
   CATALOG: "archivelog, backuppiece, backup, controlfilecopy, datafilecopy, db_recovery_file_dest, device, foreign, preplugin, raftlog, recovery, start",
 };

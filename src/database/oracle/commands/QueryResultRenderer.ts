@@ -96,6 +96,19 @@ interface RenderColumn {
   foldAfter?: boolean;
 }
 
+export type TabulatedKind = 'number' | 'binary floating' | 'date' | 'timestamp' | 'zoned timestamp' | 'interval' | 'raw' | 'long' | 'text';
+
+export interface TabulatedColumn {
+  readonly heading: string;
+  readonly width: number;
+  readonly kind: TabulatedKind;
+}
+
+export interface TabulatedResult {
+  readonly columns: readonly TabulatedColumn[];
+  readonly rows: ReadonlyArray<readonly string[]>;
+}
+
 interface TimestampDisplay { precision: number; zone: boolean }
 
 function wordWrap(text: string, width: number): string[] {
@@ -136,6 +149,24 @@ export class QueryResultRenderer {
   ) {}
 
   private readonly absentCells = new WeakSet<string[]>();
+
+  tabulate(result: ResultSet): TabulatedResult {
+    const plan = this.planColumns(result);
+    return {
+      columns: plan.map(col => ({ heading: col.header.join(' '), width: col.width, kind: this.tabulatedKind(col, result) })),
+      rows: result.rows.map(row => plan.map(col => this.renderValue(row[col.sourceIndex], col.format, col.numeric, col.isDate, col.timestamp, col.isLong === true, col.nullText, col.interval, col.floating))),
+    };
+  }
+
+  private tabulatedKind(col: RenderColumn, result: ResultSet): TabulatedKind {
+    if (col.floating !== undefined) return 'binary floating';
+    if (col.numeric) return 'number';
+    if (col.isDate) return 'date';
+    if (col.timestamp !== undefined) return col.timestamp.zone ? 'zoned timestamp' : 'timestamp';
+    if (col.interval !== undefined) return 'interval';
+    if (col.isLong === true) return 'long';
+    return result.columns[col.sourceIndex].dataType?.baseType === 'RAW' ? 'raw' : 'text';
+  }
 
   render(result: ResultSet): string[] {
     const plan = this.planColumns(result);

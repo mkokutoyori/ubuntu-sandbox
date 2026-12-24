@@ -4,6 +4,7 @@
  * then the ORA line and its `Help:` line (`alter database archivelog` on an open database is ORA-01126; the real server also answers ORA-02231 to `alter database foo` and a bare `alter database`, which the SQL engine here still accepts: recorded in TODO.md).
  * Discriminated with git stash on src/terminal: 4 of the 5 cases fall (the words were an unknown command); the case that passes either way is the witness that MOUNT and OPEN keep their own output.
  * The product announces itself as 19.3, whose RMAN prints no `Help:` line and no long ORA-12154 text (no such line in the 19.3 captures; texts of its oraus.msg): both were dropped from the expectations.
+ * The first statement of a session that reaches the target prints `using target database control file instead of recovery catalog` (19.3, capture p71): added to the three cases that open with it.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -11,6 +12,8 @@ import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman/ReactiveRmanSubShell';
+
+const FIRST_TARGET_ACCESS = 'using target database control file instead of recovery catalog';
 
 let lab: RmanLab;
 
@@ -36,15 +39,15 @@ describe('ALTER at the RMAN prompt', () => {
 
   it('ALTER DATABASE ARCHIVELOG on an open database is ORA-01126 behind a sql statement stack', () => {
     const out = session()('ALTER DATABASE ARCHIVELOG;');
-    expect(out).toMatch(/^RMAN-00571[^\n]*\nRMAN-00569[^\n]*\nRMAN-00571[^\n]*\nRMAN-03002: failure of sql statement command at \S+ \S+\nORA-01126: [^\n]+$/);
+    expect(out).toMatch(/^using target database control file instead of recovery catalog\nRMAN-00571[^\n]*\nRMAN-00569[^\n]*\nRMAN-00571[^\n]*\nRMAN-03002: failure of sql statement command at \S+ \S+\nORA-01126: [^\n]+$/);
   });
 
   it('ALTER SYSTEM SWITCH LOGFILE is processed', () => {
-    expect(session()('ALTER SYSTEM SWITCH LOGFILE;')).toBe('Statement processed');
+    expect(session()('ALTER SYSTEM SWITCH LOGFILE;')).toBe(`${FIRST_TARGET_ACCESS}\nStatement processed`);
   });
 
   it('ALTER DATABASE FORCE LOGGING is processed', () => {
-    expect(session()('ALTER DATABASE FORCE LOGGING;')).toBe('Statement processed');
+    expect(session()('ALTER DATABASE FORCE LOGGING;')).toBe(`${FIRST_TARGET_ACCESS}\nStatement processed`);
   });
 
   it('WITNESS: MOUNT and OPEN keep their own output', () => {
