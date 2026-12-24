@@ -43,6 +43,7 @@
     "rendu/33-data-redaction.md",
     "rendu/34-tde.md",
     "rendu/35-injection-sql.md",
-    "rendu/36-tp-la-carte-de-mme-dupin.md"
+    "rendu/36-tp-la-carte-de-mme-dupin.md",
+    "rendu/37-durcir-le-listener.md"
   ]
 }
