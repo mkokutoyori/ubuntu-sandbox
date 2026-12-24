@@ -1003,7 +1003,7 @@ export class OracleCatalog extends BaseCatalog {
     const hits = this.unifiedPolicies.matching({
       user, action: 'LOGON', returncode, privilegesUsed: [privilege], objectOwner: null, objectName: null,
       objectType: null, component: 'Standard', topLevel: true,
-      grantedRoles: this.securityEngine?.privileges.getGrantedRoles(user) ?? [],
+      grantedRoles: () => this.securityEngine?.privileges.getGrantedRoles(user) ?? [],
     }, unified.conditionHolds, context.unifiedAudit?.enablements ?? null);
     if (hits.length === 0 && !unified.mandatory) return;
     this.recordUnifiedAudit({
@@ -1032,7 +1032,7 @@ export class OracleCatalog extends BaseCatalog {
     const hits = this.unifiedPolicies.matching({
       user, action: 'LOGOFF', returncode: 0, privilegesUsed: [privilege], objectOwner: null, objectName: null,
       objectType: null, component: 'Standard', topLevel: true,
-      grantedRoles: this.securityEngine?.privileges.getGrantedRoles(user) ?? [],
+      grantedRoles: () => this.securityEngine?.privileges.getGrantedRoles(user) ?? [],
     }, unified.conditionHolds, context.unifiedAudit?.enablements ?? null);
     if (hits.length === 0 && !unified.mandatory) return;
     this.recordUnifiedAudit({
@@ -1075,7 +1075,7 @@ export class OracleCatalog extends BaseCatalog {
     const username = user.toUpperCase();
     const hits = this.unifiedPolicies.matching({
       user: username, action, returncode: 0, privilegesUsed: [], objectOwner: null, objectName: null, objectType: null,
-      component, topLevel: true, grantedRoles: this.securityEngine?.privileges.getGrantedRoles(username) ?? [],
+      component, topLevel: true, grantedRoles: () => this.securityEngine?.privileges.getGrantedRoles(username) ?? [],
     }, () => true, unifiedAudit?.enablements ?? null);
     if (hits.length === 0) return;
     this.recordUnifiedAudit({

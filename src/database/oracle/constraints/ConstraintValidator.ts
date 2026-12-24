@@ -56,6 +56,21 @@ function parseCheckExpression(checkExpression: string): Expression | null {
   return where;
 }
 
+const EVALUATION_ORDER: readonly { readonly covers: (type: string) => boolean; readonly newestFirst: boolean }[] = [
+  { covers: type => type === 'CHECK', newestFirst: true },
+  { covers: type => type === 'PRIMARY_KEY', newestFirst: false },
+  { covers: type => type !== 'CHECK' && type !== 'PRIMARY_KEY' && type !== 'FOREIGN_KEY', newestFirst: false },
+  { covers: type => type === 'FOREIGN_KEY', newestFirst: true },
+];
+
+function inEvaluationOrder(constraints: readonly ConstraintMeta[]): readonly ConstraintMeta[] {
+  if (constraints.length < 2) return constraints;
+  return EVALUATION_ORDER.flatMap(({ covers, newestFirst }) => {
+    const covered = constraints.filter(constraint => covers(constraint.type));
+    return newestFirst ? covered.reverse() : covered;
+  });
+}
+
 export class ConstraintValidator {
   constructor(
     private readonly storage: BaseStorage,
@@ -87,11 +102,7 @@ export class ConstraintValidator {
         }
       }
     }
-    const evaluationRank = (type: string): number => (type === 'CHECK' ? 0 : type === 'PRIMARY_KEY' ? 1 : type === 'FOREIGN_KEY' ? 3 : 2);
-    const newestFirst = (type: string): boolean => type === 'CHECK' || type === 'FOREIGN_KEY';
-    const ordered = tableMeta.constraints.map((constraint, position) => ({ constraint, position }))
-      .sort((a, b) => evaluationRank(a.constraint.type) - evaluationRank(b.constraint.type) || (newestFirst(a.constraint.type) ? b.position - a.position : a.position - b.position));
-    for (const { constraint } of ordered) {
+    for (const constraint of inEvaluationOrder(tableMeta.constraints)) {
       if (constraint.enabled === false) continue;
       if ((constraint.type === 'PRIMARY_KEY' || constraint.type === 'UNIQUE') && !isDeferred?.(constraint)) {
         this.assertUniqueKey(schema, tableName, tableMeta, constraint.columns, constraint.name, row, excludeRow);
@@ -120,9 +131,10 @@ export class ConstraintValidator {
   validateUniqueIndexes(
     schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow, excludeRow?: StorageRow,
   ): void {
-    const constraintNames = new Set(tableMeta.constraints.filter(c => c.enabled !== false).flatMap(c => [`${schema}.${c.name}`, `${c.indexOwner ?? schema}.${c.indexName ?? c.name}`]));
+    const backsConstraint = (owner: string, name: string): boolean => tableMeta.constraints.some(c => c.enabled !== false
+      && ((c.name === name && owner === schema) || ((c.indexName ?? c.name) === name && (c.indexOwner ?? schema) === owner)));
     for (const index of this.storage.getIndexes(schema, tableName)) {
-      if (!index.unique || constraintNames.has(`${indexOwnerOf(index, schema)}.${index.name}`) || index.expressions?.some(e => e != null)) continue;
+      if (!index.unique || backsConstraint(indexOwnerOf(index, schema), index.name) || index.expressions?.some(e => e != null)) continue;
       if (index.unusable === true) {
         throw new OracleError(1502, `index '${indexOwnerOf(index, schema)}.${index.name}' or partition of such index is in unusable state`);
       }

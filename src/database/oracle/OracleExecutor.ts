@@ -108,7 +108,7 @@ import type { NlsSettings } from './nls/NlsSettings';
 import { DEFAULT_MESSAGE_LANGUAGE } from './nls/MessageLanguage';
 import { collationFor, type Collation } from './nls/Collation';
 import { rowAddresses } from './storage/RowLocator';
-import { usedBlocksOf } from './storage/SegmentCatalog';
+import { highWaterBlocksOf, usedBlocksOf } from './storage/SegmentCatalog';
 import { EXTENT_BLOCKS, SpaceQuota, type QuotaRefusal, type TableGrowth } from './storage/SpaceQuota';
 import { composeExtendedRowid } from './executor/RowId';
 import { DirectPathLoad, type DirectPathReply, type DirectPathRequest } from './sqlloader/DirectPathLoad';
@@ -736,16 +736,18 @@ export class OracleExecutor extends BaseExecutor {
     return total;
   }
 
-  private undoStatements: { txId: number; end: number; urec: number }[] = [];
+  private undoStatements: { txId: number; end: number; usedUrec: number }[] = [];
 
   private publishUndoMeasure(): void {
     if (!this.txn.isActive) { this.undoStatements = []; return; }
     const txId = this.txn.activeTxId;
     const log = this.txn.uncommittedChanges();
-    this.undoStatements = this.undoStatements.filter(entry => entry.txId === txId && entry.end <= log.length);
-    const previousEnd = this.undoStatements[this.undoStatements.length - 1]?.end ?? 0;
-    if (log.length > previousEnd) this.undoStatements.push({ txId, end: log.length, urec: this.undoStatementWeight(log.slice(previousEnd)) });
-    const usedUrec = this.undoStatements.reduce((sum, entry) => sum + entry.urec, 0);
+    if (this.undoStatements[0]?.txId !== txId) this.undoStatements = [];
+    const measured = this.undoStatements;
+    while (measured.length > 0 && measured[measured.length - 1].end > log.length) measured.pop();
+    const previous = measured[measured.length - 1] ?? { end: 0, usedUrec: 0 };
+    if (log.length > previous.end) measured.push({ txId, end: log.length, usedUrec: previous.usedUrec + this.undoStatementWeight(log.slice(previous.end)) });
+    const usedUrec = measured[measured.length - 1]?.usedUrec ?? 0;
     this.bus.publish({
       topic: 'oracle.transaction.undo-measured',
       payload: { ...this.ref(), txId, usedUrec, usedUblk: usedUrec === 0 ? 0 : Math.max(1, Math.ceil(usedUrec / 80)) },
@@ -797,8 +799,9 @@ export class OracleExecutor extends BaseExecutor {
 
   executeSliced(statement: Statement, sliceMs: number): ResultSet {
     this.uncorrelatedSubqueries.clear();
-    this.rowidWanted = this.mentionsPseudoColumn(statement, 'ROWID');
-    this.rowScnWanted = this.mentionsPseudoColumn(statement, 'ORA_ROWSCN');
+    const { rowid, rowScn } = this.pseudoColumnsOf(statement);
+    this.rowidWanted = rowid;
+    this.rowScnWanted = rowScn;
     const staticText = this.staticCursorText;
     this.staticCursorText = undefined;
     const parsed = this.emitSqlParsed(statement, staticText);
@@ -1266,7 +1269,7 @@ export class OracleExecutor extends BaseExecutor {
       objectOwner: objInfo.owner, objectName: objInfo.name,
       objectType: objInfo.owner && objInfo.name ? catalog.resolveObjectType(objInfo.owner, objInfo.name) : null,
       component: 'Standard', topLevel: this.executionDepth + this.recursiveDepth <= 1,
-      grantedRoles: catalog.getSecurityEngine()?.privileges.getGrantedRoles(username) ?? [],
+      grantedRoles: () => catalog.getSecurityEngine()?.privileges.getGrantedRoles(username) ?? [],
     };
     const policies = catalog.unifiedPolicies.matching(event, policy => this.auditConditionHolds(policy), unifiedAudit?.enablements ?? null);
     if (policies.length === 0 && !mandatory) return;
@@ -1969,6 +1972,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private readonly spaceQuota: SpaceQuota;
   private tableGrowth: TableGrowth = new Map();
+  private roomChecked: { readonly meta: TableMeta; readonly growth: TableGrowth; readonly table: number; readonly index: number } | null = null;
 
   private quotaFailure(refusal: QuotaRefusal, writtenName?: string): OracleError {
     const offset = writtenName === undefined ? 0 : this.offsetOfWord(writtenName, 0) ?? 0;
@@ -3723,21 +3727,26 @@ export class OracleExecutor extends BaseExecutor {
   private rowidWanted = false;
   private rowScnWanted = false;
   private rowidTarget: { schema: string; table: string } | null = null;
-  private readonly pseudoColumnMentions = { ROWID: new WeakMap<object, boolean>(), ORA_ROWSCN: new WeakMap<object, boolean>() };
+  private readonly pseudoColumnMentions = new WeakMap<Statement, { rowid: boolean; rowScn: boolean }>();
 
-  private mentionsPseudoColumn(node: unknown, name: 'ROWID' | 'ORA_ROWSCN'): boolean {
-    if (node === null || typeof node !== 'object') return false;
-    const cached = this.pseudoColumnMentions[name].get(node);
-    if (cached !== undefined) return cached;
-    let found = false;
-    if (Array.isArray(node)) found = node.some(child => this.mentionsPseudoColumn(child, name));
-    else {
-      const candidate = node as { type?: unknown; name?: unknown };
-      found = candidate.type === 'Identifier' && typeof candidate.name === 'string' && candidate.name.toUpperCase() === name
-        || Object.values(node).some(child => this.mentionsPseudoColumn(child, name));
-    }
-    this.pseudoColumnMentions[name].set(node, found);
-    return found;
+  private pseudoColumnsOf(statement: Statement): { rowid: boolean; rowScn: boolean } {
+    const known = this.pseudoColumnMentions.get(statement);
+    if (known !== undefined) return known;
+    const mentions = { rowid: false, rowScn: false };
+    const visit = (node: unknown): void => {
+      if (node === null || typeof node !== 'object') return;
+      if (Array.isArray(node)) { for (const child of node) visit(child); return; }
+      const { type, name } = node as { type?: unknown; name?: unknown };
+      if (type === 'Identifier' && typeof name === 'string') {
+        const upper = name.toUpperCase();
+        if (upper === 'ROWID') mentions.rowid = true;
+        else if (upper === 'ORA_ROWSCN') mentions.rowScn = true;
+      }
+      for (const key in node) visit((node as Record<string, unknown>)[key]);
+    };
+    visit(statement);
+    this.pseudoColumnMentions.set(statement, mentions);
+    return mentions;
   }
 
   private rowidOfTarget(row: StorageRow): string | null {
@@ -5895,15 +5904,26 @@ export class OracleExecutor extends BaseExecutor {
   private insertRowChecked(schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow, targetPartition: ((row: StorageRow) => boolean) | null = null): void {
     this.partitions.routeInsert(tableMeta, row);
     if (targetPartition !== null) this.partitions.requireInTarget(row, targetPartition);
-    const tsName = tableMeta.tablespace ?? 'USERS';
-    const capacity = this.storage.reserveTablespaceSpace(tsName, ROW_FOOTPRINT_BYTES);
-    if (!capacity.ok) {
-      throw new OracleError(1653,
-        `unable to extend table ${schema}.${tableName} by ${Math.ceil(capacity.shortfallBytes / 8192)} in tablespace ${tsName}`);
-    }
+    if (this.highWaterMoved(tableMeta)) this.requireTablespaceRoom(schema, tableName, tableMeta.tablespace ?? 'USERS');
     this.spaceQuota.observe(this.tableGrowth, schema, tableMeta);
     this.storage.insertRow(schema, tableName, row);
     if (tableMeta.organizationIndex) this.keepIndexOrganised(schema, tableName, tableMeta);
+  }
+
+  private highWaterMoved(meta: TableMeta): boolean {
+    if (meta.partitioning !== undefined) return true;
+    const { table, index } = highWaterBlocksOf(meta);
+    const known = this.roomChecked;
+    if (known !== null && known.meta === meta && known.growth === this.tableGrowth && known.table === table && known.index === index) return false;
+    this.roomChecked = { meta, growth: this.tableGrowth, table, index };
+    return true;
+  }
+
+  private requireTablespaceRoom(schema: string, tableName: string, tablespace: string): void {
+    const capacity = this.storage.reserveTablespaceSpace(tablespace, ROW_FOOTPRINT_BYTES);
+    if (capacity.ok) return;
+    this.roomChecked = null;
+    throw new OracleError(1653, `unable to extend table ${schema}.${tableName} by ${Math.ceil(capacity.shortfallBytes / 8192)} in tablespace ${tablespace}`);
   }
 
   private keepIndexOrganised(schema: string, tableName: string, tableMeta: TableMeta): void {
