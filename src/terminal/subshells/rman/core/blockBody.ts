@@ -1,13 +1,14 @@
 import type { RmanError } from './RmanError';
-import { RmanStatementReader } from './statementReader';
+import { RmanStatementReader, type ReadStatement } from './statementReader';
 import { isPlsqlBlock } from './sqlStatement';
-import { blockSyntaxError, braceBeforeTheEndError, isRefusedBeforeItsEnd } from '../grammar/syntaxRefusal';
+import { blockSyntaxError, braceSyntaxError, isRefusedBeforeItsEnd } from '../grammar/syntaxRefusal';
 
 export interface BodyStatement {
   readonly text: string;
   readonly source: string;
   readonly line: number;
   readonly column: number;
+  readonly endsWithTheLine?: boolean;
 }
 
 export class BlockBody {
@@ -23,8 +24,6 @@ export class BlockBody {
 
   get statements(): ReadonlyArray<string> { return this._statements; }
 
-  get unfinished(): string { return this._reader.pendingText(); }
-
   add(typed: string): RmanError | null {
     this._line++;
     for (const statement of this._read(typed)) {
@@ -36,21 +35,35 @@ export class BlockBody {
   }
 
   close(typed: string, brace: number): RmanError | null {
-    const error = this.add(typed.slice(0, brace));
-    if (error !== null) return error;
-    if (this.unfinished !== '') return braceBeforeTheEndError(this.unfinished, this._line, brace + 1);
-    return this._line === 1 && this._statements.length === 0 ? braceBeforeTheEndError('', 1, brace + 1) : null;
+    this._line++;
+    const inside = typed.slice(0, brace);
+    const statements = this._read(inside);
+    for (const statement of statements) {
+      const unterminated = statement.endsWithTheLine && inside.trim() !== '' && !statement.source.trimEnd().endsWith(';');
+      const error = (unterminated ? braceSyntaxError : blockSyntaxError)(statement.source, statement.line, statement.column);
+      if (error !== null) return error;
+      if (statement.text !== '') this._statements.push(statement.text);
+    }
+    const unfinished = this._reader.pendingStatement();
+    if (unfinished.pieces.length > 0) {
+      const { source, line, column } = this._placed(unfinished);
+      return braceSyntaxError(source + ' '.repeat(Math.max(0, inside.length - inside.trimEnd().length - (source.length - source.trimEnd().length))), line, column);
+    }
+    return this._line === 1 && this._statements.length === 0 ? braceSyntaxError('', 1, brace + 1) : null;
+  }
+
+  private _placed({ pieces }: ReadStatement): BodyStatement {
+    const [first] = pieces;
+    const last = pieces[pieces.length - 1];
+    const source = pieces.map((piece, index) => `${index === 0 ? '' : '\n'.repeat(Math.max(1, piece.line - pieces[index - 1].line))}${piece.text}`).join('');
+    return { text: withoutTerminator(pieces.map(piece => piece.text.trim()).join(' ')), source, line: this._line - Math.max(0, last.line - first.line), column: first.column };
   }
 
   private _read(typed: string): BodyStatement[] {
     return this._reader.read(typed).map(unit => {
-      if (unit.kind === 'line') return { text: withoutTerminator(unit.text), source: unit.text, line: this._line, column: 1 };
+      if (unit.kind === 'line') return { text: withoutTerminator(unit.text), source: unit.text, line: this._line, column: 1, endsWithTheLine: true };
       if (isPlsqlBlock(unit.statement.text)) return { text: unit.statement.text, source: '', line: this._line, column: 1 };
-      const { pieces } = unit.statement;
-      const [first] = pieces;
-      const last = pieces[pieces.length - 1];
-      const source = pieces.map((piece, index) => `${index === 0 ? '' : '\n'.repeat(Math.max(1, piece.line - pieces[index - 1].line))}${piece.text}`).join('');
-      return { text: withoutTerminator(pieces.map(piece => piece.text.trim()).join(' ')), source, line: this._line - Math.max(0, last.line - first.line), column: first.column };
+      return this._placed(unit.statement);
     });
   }
 }

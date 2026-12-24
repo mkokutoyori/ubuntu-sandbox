@@ -9,7 +9,7 @@ export interface SourcePosition {
   readonly column: number;
 }
 
-export type StatementEnd = ';' | 'newline' | 'end of input' | 'unfinished';
+export type StatementEnd = ';' | 'newline' | '}' | 'unfinished';
 
 export interface SyntaxRefusal {
   readonly found: string;
@@ -29,7 +29,7 @@ const REFUSED_IN_A_BLOCK: ReadonlySet<string> = new Set(['connect', 'exit', 'qui
 function handedToAnotherReader(terminal: string, state: number, root: RmanGrammarRoot): boolean {
   if (!HANDED_TO_ANOTHER_READER.has(terminal)) return false;
   if (state === rootState(root)) return root === 'prompt' || !REFUSED_IN_A_BLOCK.has(terminal);
-  return expectedAt(state).split(', ').includes(terminal);
+  return state === stateAfter(rootState(root), 'sql');
 }
 
 export function syntaxRefusal(source: string, root: RmanGrammarRoot, end: StatementEnd): SyntaxRefusal | null {
@@ -80,8 +80,12 @@ const START_OF_INPUT: SourcePosition = { line: 1, column: 1 };
 function statementError(source: string, root: RmanGrammarRoot, start: SourcePosition): RmanError | null {
   const terminated = source.trimEnd().endsWith(';');
   const body = terminated ? source.trimEnd().slice(0, -1) : source;
-  const refusal = syntaxRefusal(body, root, terminated || !isLineCommand(body) ? ';' : 'newline');
-  return refusal === null ? null : errorAt(refusal, positionOf(refusal.index, source, start));
+  return errorBefore(body, root, start, terminated || !isLineCommand(body) ? ';' : 'newline');
+}
+
+function errorBefore(body: string, root: RmanGrammarRoot, start: SourcePosition, end: StatementEnd): RmanError | null {
+  const refusal = syntaxRefusal(body, root, end);
+  return refusal === null ? null : errorAt(refusal, positionOf(refusal.index, body, start));
 }
 
 export function promptSyntaxError(source: string): RmanError | null {
@@ -93,12 +97,11 @@ export function blockSyntaxError(source: string, line: number, column: number): 
 }
 
 export function openingSyntaxError(source: string): RmanError | null {
-  const refusal = syntaxRefusal(source, 'prompt', 'unfinished');
-  return refusal === null ? null : errorAt(refusal, positionOf(refusal.index, source, START_OF_INPUT));
+  return errorBefore(source, 'prompt', START_OF_INPUT, 'unfinished');
 }
 
-export function braceBeforeTheEndError(unfinished: string, line: number, column: number): RmanError {
-  return errorAt({ found: '}', index: 0, expected: expectedAfter(unfinished, 'block') }, { line, column });
+export function braceSyntaxError(unterminated: string, line: number, column: number): RmanError | null {
+  return errorBefore(unterminated, 'block', { line, column }, '}');
 }
 
 export function isRefusedBeforeItsEnd(source: string, root: RmanGrammarRoot): boolean {
@@ -106,6 +109,6 @@ export function isRefusedBeforeItsEnd(source: string, root: RmanGrammarRoot): bo
 }
 
 export function expectedAfter(source: string, root: RmanGrammarRoot): string {
-  const refusal = syntaxRefusal(source, root, 'end of input');
+  const refusal = syntaxRefusal(source, root, '}');
   return refusal?.expected ?? ';';
 }

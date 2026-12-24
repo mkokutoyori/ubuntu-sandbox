@@ -789,6 +789,19 @@
      ]
     },
     {
+     "position": 60,
+     "statement": "list expired backup tag k1 summary;",
+     "output": [
+      "",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00558: error encountered while parsing input commands",
+      "RMAN-01009: syntax error: found \"summary\": expecting one of: \"backed, completed, device, for, guid, like, recoverable, tag, ;\"",
+      "RMAN-01007: at line 1 column 28 file: standard input"
+     ]
+    },
+    {
      "position": 61,
      "statement": "delete noprompt expired backup tag k2;",
      "output": [
@@ -1475,7 +1488,7 @@
  [
   {
    "name": "101",
-   "script": "rman target / <<'Q' > /tmp/p101.out\nconfigure device type disk parallelism 1;\nconfigure controlfile autobackup off;\nrun { set backup copies 2; backup datafile 4 tag d1 format '/tmp/d101a_%U','/tmp/d101b_%U'; }\nbackup datafile 4 tag d2 format '/tmp/d101c_%U';\nlist backup summary;\nQ\nK=$(awk '$NF==\"D1\"{print $1}' /tmp/p101.out)\nK2=$(awk '$NF==\"D2\"{print $1}' /tmp/p101.out)\nB=$(ls /tmp/d101b_*)\nC=$(ls /tmp/d101c_*)\nmv $B /tmp/m99/\nrman target / <<Q\ncrosscheck backup tag d1;\nlist expired backup;\nlist expired backup summary;\nlist expired backup by file;\nlist expired backup by file tag d1;\nlist expired backupset $K2;\nlist expired backuppiece '$B';\nlist expired backuppiece '$C';\nlist expired backuppiece tag d1;\nlist expired backuppiece tag d2;\nlist expired backuppiece tag zz;\nlist backuppiece '$B','$C';\nlist backuppiece tag d1;\nlist backup tag d1;\nlist backup summary tag d1;\nlist expired backup recoverable;\nlist expired backup of datafile 4 summary;\nlist expired backup of datafile 4 tag d1;\nlist expired backup completed after 'sysdate-1';\nlist expired backupset;\ncrosscheck backuppiece '$B','$C';\nchange backuppiece '$B','$C' unavailable;\nchange backuppiece '$C' available;\nchange backuppiece tag d1 validate;\nchange backupset $K2 validate;\ncrosscheck backup like '/tmp/d101c%';\ndelete noprompt backup like '/tmp/d101c%';\nchange backup like '/tmp/d101c%' available;\ncrosscheck backup of datafile 4 device type disk;\ncrosscheck backup device type sbt;\ncrosscheck backup of datafile 4 tag d2 completed after 'sysdate-1';\ncrosscheck backup completed between 'sysdate-1' and 'sysdate';\ncrosscheck backup backed up 1 times to disk;\nchange backupset completed after 'sysdate-1' crosscheck;\ncrosscheck backupset;\nchange backup of datafile 4 tag d2 unavailable;\nchange backup of datafile 4 tag d2 available;\nchange backup tag d1 delete noprompt;\nchange backup of datafile 4 tag d2 uncatalog;\nlist backup of datafile 4;\ncatalog backuppiece '$C';\ndelete noprompt backuppiece '$C';\ndelete noprompt expired backup;\nchange backup tag d1 available;\ndelete noprompt backup tag d1;\nconfigure device type disk parallelism 2;\nconfigure controlfile autobackup on;\nQ",
+   "script": "rman target / <<'Q' > /tmp/p101.out\nconfigure device type disk parallelism 1;\nconfigure controlfile autobackup off;\nrun { set backup copies 2; backup datafile 4 tag d1 format '/tmp/d101a_%U','/tmp/d101b_%U'; }\nbackup datafile 4 tag d2 format '/tmp/d101c_%U';\nlist backup summary;\nQ\nK=$(awk '$NF==\"D1\"{print $1}' /tmp/p101.out)\nK2=$(awk '$NF==\"D2\"{print $1}' /tmp/p101.out)\nB=$(ls /tmp/d101b_*)\nC=$(ls /tmp/d101c_*)\nmv $B /tmp/m99/\nrman target / <<Q\ncrosscheck backup tag d1;\nlist expired backup;\nlist expired backup summary;\nlist expired backup by file;\nlist expired backup by file tag d1;\nlist expired backupset $K;\nlist expired backupset $K2;\nlist expired backupset $K,$K2;\nlist expired backuppiece '$B';\nlist expired backuppiece '$C';\nlist expired backuppiece tag d1;\nlist expired backuppiece tag d2;\nlist expired backuppiece tag zz;\nlist backuppiece '$B','$C';\nlist backuppiece tag d1;\nlist backup tag d1;\nlist backup summary tag d1;\nlist expired backup recoverable;\nlist expired backup of datafile 4 summary;\nlist expired backup of datafile 4 tag d1;\nlist expired backup completed after 'sysdate-1';\nlist expired backupset;\ncrosscheck backuppiece '$B','$C';\nchange backuppiece '$B','$C' unavailable;\ncrosscheck backupset $K;\nchange backuppiece '$C' available;\nchange backuppiece tag d1 validate;\nchange backupset $K2 validate;\ncrosscheck backup like '/tmp/d101c%';\ndelete noprompt backup like '/tmp/d101c%';\nchange backup like '/tmp/d101c%' available;\ncrosscheck backup of datafile 4 device type disk;\ncrosscheck backup device type sbt;\ncrosscheck backup of datafile 4 tag d2 completed after 'sysdate-1';\ncrosscheck backup completed between 'sysdate-1' and 'sysdate';\ncrosscheck backup backed up 1 times to disk;\nchange backupset completed after 'sysdate-1' crosscheck;\ncrosscheck backupset;\nchange backup of datafile 4 tag d2 unavailable;\nchange backup of datafile 4 tag d2 available;\nchange backup tag d1 delete noprompt;\nchange backup of datafile 4 tag d2 uncatalog;\nlist backup of datafile 4;\ncatalog backuppiece '$C';\ndelete noprompt backuppiece '$C';\ndelete noprompt expired backup;\nchange backup tag d1 available;\ndelete noprompt backup tag d1;\nconfigure device type disk parallelism 2;\nconfigure controlfile autobackup on;\nQ",
    "statements": [
     {
      "position": 0,
@@ -1556,6 +1569,32 @@
     },
     {
      "position": 5,
+     "statement": "list expired backupset $K;",
+     "output": [
+      "",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00558: error encountered while parsing input commands",
+      "RMAN-01009: syntax error: found \"channel\": expecting one of: \"backed, by, completed, device, for, guid, like, of, recoverable, summary, tag, integer, ;\"",
+      "RMAN-01007: at line 1 column 24 file: standard input"
+     ]
+    },
+    {
+     "position": 6,
+     "statement": "list expired backupset $K; (the line read again)",
+     "output": [
+      "",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00558: error encountered while parsing input commands",
+      "RMAN-01009: syntax error: found \"integer\": expecting one of: \"advise, allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, connect, convert, copy, create, create catalog, create global, create or replace global, create or replace script, create script, crosscheck, declare, delete, delete from, describe, describe catalog, disassociate statistics, drop, drop catalog, drop database, duplicate, exit, explain plan, flashback, flashback table, grant, grant catalog, grant register, host, import, insert, list, lock, merge, mount, noaudit, open, print, purge, quit, recover, register, release\"",
+      "RMAN-01007: at line 1 column 1 file: standard input"
+     ]
+    },
+    {
+     "position": 7,
      "statement": "list expired backupset $K2;",
      "output": [
       "",
@@ -1567,7 +1606,33 @@
      ]
     },
     {
-     "position": 6,
+     "position": 8,
+     "statement": "list expired backupset $K,$K2;",
+     "output": [
+      "",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00558: error encountered while parsing input commands",
+      "RMAN-01009: syntax error: found \"channel\": expecting one of: \"backed, by, completed, device, for, guid, like, of, recoverable, summary, tag, integer, ;\"",
+      "RMAN-01007: at line 1 column 24 file: standard input"
+     ]
+    },
+    {
+     "position": 9,
+     "statement": "list expired backupset $K,$K2; (the line read again)",
+     "output": [
+      "",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00558: error encountered while parsing input commands",
+      "RMAN-01009: syntax error: found \"integer\": expecting one of: \"advise, allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, connect, convert, copy, create, create catalog, create global, create or replace global, create or replace script, create script, crosscheck, declare, delete, delete from, describe, describe catalog, disassociate statistics, drop, drop catalog, drop database, duplicate, exit, explain plan, flashback, flashback table, grant, grant catalog, grant register, host, import, insert, list, lock, merge, mount, noaudit, open, print, purge, quit, recover, register, release\"",
+      "RMAN-01007: at line 1 column 1 file: standard input"
+     ]
+    },
+    {
+     "position": 10,
      "statement": "list expired backuppiece '$B';",
      "output": [
       "",
@@ -1579,7 +1644,7 @@
      ]
     },
     {
-     "position": 7,
+     "position": 11,
      "statement": "list expired backuppiece '$C';",
      "output": [
       "",
@@ -1592,7 +1657,7 @@
      ]
     },
     {
-     "position": 8,
+     "position": 12,
      "statement": "list expired backuppiece tag d1;",
      "output": [
       "",
@@ -1604,7 +1669,7 @@
      ]
     },
     {
-     "position": 9,
+     "position": 13,
      "statement": "list expired backuppiece tag d2;",
      "output": [
       "",
@@ -1616,7 +1681,7 @@
      ]
     },
     {
-     "position": 10,
+     "position": 14,
      "statement": "list expired backuppiece tag zz;",
      "output": [
       "",
@@ -1628,7 +1693,7 @@
      ]
     },
     {
-     "position": 11,
+     "position": 15,
      "statement": "list backuppiece '$B','$C';",
      "output": [
       "",
@@ -1641,7 +1706,7 @@
      ]
     },
     {
-     "position": 12,
+     "position": 16,
      "statement": "list backuppiece tag d1;",
      "output": [
       "",
@@ -1654,7 +1719,7 @@
      ]
     },
     {
-     "position": 13,
+     "position": 17,
      "statement": "list backup tag d1;",
      "output": [
       "",
@@ -1693,7 +1758,7 @@
      ]
     },
     {
-     "position": 14,
+     "position": 18,
      "statement": "list backup summary tag d1;",
      "output": [
       "",
@@ -1706,7 +1771,7 @@
      ]
     },
     {
-     "position": 15,
+     "position": 19,
      "statement": "list expired backup recoverable;",
      "output": [
       "",
@@ -1727,7 +1792,7 @@
      ]
     },
     {
-     "position": 16,
+     "position": 20,
      "statement": "list expired backup of datafile 4 summary;",
      "output": [
       "",
@@ -1740,7 +1805,7 @@
      ]
     },
     {
-     "position": 17,
+     "position": 21,
      "statement": "list expired backup of datafile 4 tag d1;",
      "output": [
       "",
@@ -1761,7 +1826,7 @@
      ]
     },
     {
-     "position": 18,
+     "position": 22,
      "statement": "list expired backup completed after 'sysdate-1';",
      "output": [
       "",
@@ -1782,7 +1847,7 @@
      ]
     },
     {
-     "position": 19,
+     "position": 23,
      "statement": "list expired backupset;",
      "output": [
       "",
@@ -1803,7 +1868,7 @@
      ]
     },
     {
-     "position": 20,
+     "position": 24,
      "statement": "crosscheck backuppiece '$B','$C';",
      "output": [
       "",
@@ -1816,7 +1881,7 @@
      ]
     },
     {
-     "position": 21,
+     "position": 25,
      "statement": "change backuppiece '$B','$C' unavailable;",
      "output": [
       "",
@@ -1828,7 +1893,33 @@
      ]
     },
     {
-     "position": 22,
+     "position": 26,
+     "statement": "crosscheck backupset $K;",
+     "output": [
+      "",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00558: error encountered while parsing input commands",
+      "RMAN-01009: syntax error: found \"channel\": expecting one of: \"backed, completed, device, guid, like, of, tag, integer, ;\"",
+      "RMAN-01007: at line 1 column 22 file: standard input"
+     ]
+    },
+    {
+     "position": 27,
+     "statement": "crosscheck backupset $K; (the line read again)",
+     "output": [
+      "",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00558: error encountered while parsing input commands",
+      "RMAN-01009: syntax error: found \"integer\": expecting one of: \"advise, allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, connect, convert, copy, create, create catalog, create global, create or replace global, create or replace script, create script, crosscheck, declare, delete, delete from, describe, describe catalog, disassociate statistics, drop, drop catalog, drop database, duplicate, exit, explain plan, flashback, flashback table, grant, grant catalog, grant register, host, import, insert, list, lock, merge, mount, noaudit, open, print, purge, quit, recover, register, release\"",
+      "RMAN-01007: at line 1 column 1 file: standard input"
+     ]
+    },
+    {
+     "position": 28,
      "statement": "change backuppiece '$C' available;",
      "output": [
       "",
@@ -1839,7 +1930,7 @@
      ]
     },
     {
-     "position": 23,
+     "position": 29,
      "statement": "change backuppiece tag d1 validate;",
      "output": [
       "",
@@ -1850,7 +1941,7 @@
      ]
     },
     {
-     "position": 24,
+     "position": 30,
      "statement": "change backupset $K2 validate;",
      "output": [
       "",
@@ -1861,7 +1952,7 @@
      ]
     },
     {
-     "position": 25,
+     "position": 31,
      "statement": "crosscheck backup like '/tmp/d101c%';",
      "output": [
       "",
@@ -1874,7 +1965,7 @@
      ]
     },
     {
-     "position": 26,
+     "position": 32,
      "statement": "delete noprompt backup like '/tmp/d101c%';",
      "output": [
       "",
@@ -1887,7 +1978,7 @@
      ]
     },
     {
-     "position": 27,
+     "position": 33,
      "statement": "change backup like '/tmp/d101c%' available;",
      "output": [
       "",
@@ -1900,7 +1991,7 @@
      ]
     },
     {
-     "position": 28,
+     "position": 34,
      "statement": "crosscheck backup of datafile 4 device type disk;",
      "output": [
       "",
@@ -1915,7 +2006,7 @@
      ]
     },
     {
-     "position": 29,
+     "position": 35,
      "statement": "crosscheck backup device type sbt;",
      "output": [
       "",
@@ -1928,7 +2019,7 @@
      ]
     },
     {
-     "position": 30,
+     "position": 36,
      "statement": "crosscheck backup of datafile 4 tag d2 completed after 'sysdate-1';",
      "output": [
       "",
@@ -1940,7 +2031,7 @@
      ]
     },
     {
-     "position": 31,
+     "position": 37,
      "statement": "crosscheck backup completed between 'sysdate-1' and 'sysdate';",
      "output": [
       "",
@@ -1953,7 +2044,7 @@
      ]
     },
     {
-     "position": 32,
+     "position": 38,
      "statement": "crosscheck backup backed up 1 times to disk;",
      "output": [
       "",
@@ -1966,7 +2057,7 @@
      ]
     },
     {
-     "position": 33,
+     "position": 39,
      "statement": "change backupset completed after 'sysdate-1' crosscheck;",
      "output": [
       "",
@@ -1979,7 +2070,7 @@
      ]
     },
     {
-     "position": 34,
+     "position": 40,
      "statement": "crosscheck backupset;",
      "output": [
       "",
@@ -1992,7 +2083,7 @@
      ]
     },
     {
-     "position": 35,
+     "position": 41,
      "statement": "change backup of datafile 4 tag d2 unavailable;",
      "output": [
       "",
@@ -2002,7 +2093,7 @@
      ]
     },
     {
-     "position": 36,
+     "position": 42,
      "statement": "change backup of datafile 4 tag d2 available;",
      "output": [
       "",
@@ -2013,7 +2104,20 @@
      ]
     },
     {
-     "position": 38,
+     "position": 43,
+     "statement": "change backup tag d1 delete noprompt;",
+     "output": [
+      "",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00558: error encountered while parsing input commands",
+      "RMAN-01009: syntax error: found \"noprompt\": expecting one of: \"device, ;\"",
+      "RMAN-01007: at line 1 column 29 file: standard input"
+     ]
+    },
+    {
+     "position": 44,
      "statement": "change backup of datafile 4 tag d2 uncatalog;",
      "output": [
       "",
@@ -2931,6 +3035,19 @@
      ]
     },
     {
+     "position": 22,
+     "statement": "list backup of datafile 4 backed up 1 times to disk summary;",
+     "output": [
+      "",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00558: error encountered while parsing input commands",
+      "RMAN-01009: syntax error: found \"summary\": expecting one of: \"backed, completed, device, for, guid, like, recoverable, tag, ;\"",
+      "RMAN-01007: at line 1 column 53 file: standard input"
+     ]
+    },
+    {
      "position": 24,
      "statement": "crosscheck backup of datafile 4 backed up 1 times to disk;",
      "output": [
@@ -3549,6 +3666,19 @@
       "RMAN-00571: ===========================================================",
       "RMAN-03002: failure of unavailable command at 12/24/2026 02:50:29",
       "RMAN-06142: DEVICE TYPE cannot be specified with this command"
+     ]
+    },
+    {
+     "position": 18,
+     "statement": "list backuppiece '$A' device type disk;",
+     "output": [
+      "",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00558: error encountered while parsing input commands",
+      "RMAN-01009: syntax error: found \"device\": expecting one of: \"for, comma, ;\"",
+      "RMAN-01007: at line 1 column 44 file: standard input"
      ]
     },
     {
@@ -5152,6 +5282,20 @@
       "RMAN-01009: syntax error: found \"identifier\": expecting one of: \"output\"",
       "RMAN-01008: the bad identifier was: foo",
       "RMAN-01007: at line 1 column 11 file: standard input"
+     ]
+    },
+    {
+     "position": 12,
+     "statement": "show rman output foo;",
+     "output": [
+      "",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============",
+      "RMAN-00571: ===========================================================",
+      "RMAN-00558: error encountered while parsing input commands",
+      "RMAN-01009: syntax error: found \"identifier\": expecting one of: \"for, ;\"",
+      "RMAN-01008: the bad identifier was: foo",
+      "RMAN-01007: at line 1 column 18 file: standard input"
      ]
     }
    ]

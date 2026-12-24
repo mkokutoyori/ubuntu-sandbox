@@ -62,22 +62,24 @@ function namePatternAfter(before: readonly RmanLexeme[]): RegExp | null {
   }
 }
 
-function lexemeAt(source: string, index: number, before: readonly RmanLexeme[]): string {
+function lexemeAt(source: string, index: number, before: readonly RmanLexeme[]): { readonly text: string; readonly named: boolean } {
   const name = /\s|#/.test(source[index]) ? null : namePatternAfter(before);
   for (const pattern of name === null ? [LEXEME] : [name, LEXEME]) {
     pattern.lastIndex = index;
     const text = pattern.exec(source)?.[0];
-    if (text !== undefined) return text;
+    if (text !== undefined) return { text, named: pattern === name };
   }
-  return source[index];
+  return { text: source[index], named: false };
 }
 
 function simpleLexemes(source: string): RmanLexeme[] {
   const lexemes: RmanLexeme[] = [];
-  for (let index = 0, text = ''; index < source.length; index += text.length) {
-    text = lexemeAt(source, index, lexemes);
+  for (let index = 0, length = 0; index < source.length; index += length) {
+    const { text, named } = lexemeAt(source, index, lexemes);
+    length = text.length;
     if (/^(?:\s|#)/.test(text)) continue;
-    if (text.length > 1 || /^\w$/.test(text) ? text[0] !== '_' : text === "'" || text === '"') lexemes.push({ name: nameOf(text), text, index });
+    if (named) lexemes.push({ name: nameOf(text), text, index });
+    else if (text.length > 1 || /^\w$/.test(text) ? text[0] !== '_' : text === "'" || text === '"') lexemes.push({ name: nameOf(text), text, index });
     else if (PUNCTUATION[text] !== undefined) lexemes.push({ name: PUNCTUATION[text], text, index });
     else lexemes.push({ unrecognized: text, index });
   }

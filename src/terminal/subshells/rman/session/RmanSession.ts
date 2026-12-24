@@ -107,8 +107,8 @@ const CATALOG_STATEMENT = /^(?:(?:CREATE|DROP|UPGRADE)\s+CATALOG\b|CREATE\s+VIRT
 const CATALOGED_REPOSITORY_STATEMENT = /^(?:LIST|REPORT)\b/i;
 const REPOSITORY_STATEMENT = /^(?:BACKUP|RESTORE|RECOVER|VALIDATE|CROSSCHECK|DELETE|CHANGE|LIST(?!\s+(?:DB_UNIQUE_NAME|FAILURE)\b)|REPORT|SHOW|CONFIGURE|SWITCH|RESET\s+DATABASE|(?:CREATE|REPLACE|PRINT|EXECUTE)\s+(?:GLOBAL\s+)?SCRIPT)\b/i;
 const RESOLVES_ITS_DATABASE = /^(?:LIST\s+INCARNATION\b|\w+\s+(?:(?:ALL|GLOBAL)\s+)?SCRIPT\b)/i;
-const SCRIPT_HEAD = /^(?:CREATE|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b[^{;]*$/i;
-const SCRIPT_OPENING = /^(CREATE|REPLACE)\s+(?:(GLOBAL)\s+)?SCRIPT\s+(\S+?)\s*(?:COMMENT\s+('[^']*')\s*)?\{([\s\S]*)$/i;
+const SCRIPT_HEAD = /^(?:CREATE(?:\s+OR\s+REPLACE)?|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b[^{;]*$/i;
+const SCRIPT_OPENING = /^(CREATE\s+OR\s+REPLACE|CREATE|REPLACE)\s+(?:(GLOBAL)\s+)?SCRIPT\s+(\S+?)\s*(?:COMMENT\s+('[^']*')\s*)?\{([\s\S]*)$/i;
 const BACKUP_STATEMENT = /^BACKUP\b/i;
 const JOB_STATEMENT = /^(?:RESTORE|RECOVER|BACKUP|VALIDATE|DUPLICATE|BLOCKRECOVER)\b/i;
 
@@ -300,7 +300,7 @@ export class RmanSession implements IRmanSession {
     if (scriptOpening !== null && closingBraceAt(scriptOpening[5]) < 0) {
       const body = BlockBody.openedAtFirstLine();
       this._scriptCapture = {
-        verb: `${scriptOpening[1]}${scriptOpening[2] === undefined ? '' : ' GLOBAL'}`.toUpperCase() as 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL', name: scriptOpening[3], comment: scriptOpening[4] ?? '',
+        verb: `${/REPLACE$/i.test(scriptOpening[1]) ? 'REPLACE' : 'CREATE'}${scriptOpening[2] === undefined ? '' : ' GLOBAL'}` as 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL', name: scriptOpening[3], comment: scriptOpening[4] ?? '',
         body, text: [`{${line.trimEnd().slice(line.indexOf('{') + 1)}`],
       };
       const refused = scriptOpening[5].trim() === '' ? null : body.add(scriptOpening[5]);
@@ -333,9 +333,9 @@ export class RmanSession implements IRmanSession {
     }
     if (/^SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT|BACKUP\s+COPIES|ARCHIVELOG\s+DESTINATION)\b/.test(cleanedUpper)) return err(rmanStack(RMAN_ERRORS.RMAN_03031));
 
-    const oneLineScript = /^((?:CREATE|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b[^{]*\{)(.*)\}$/is.exec(cleaned);
+    const oneLineScript = /^((?:CREATE(?:\s+OR\s+REPLACE)?|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b[^{]*\{)(.*)\}$/is.exec(cleaned);
     if (oneLineScript !== null) {
-      const refused = BlockBody.openedAtFirstLine().close(' '.repeat(oneLineScript[1].length) + oneLineScript[2], oneLineScript[1].length + oneLineScript[2].length);
+      const refused = new BlockBody().close(' '.repeat(oneLineScript[1].length) + oneLineScript[2], oneLineScript[1].length + oneLineScript[2].length);
       if (refused !== null) return err(refused);
     }
 
@@ -459,9 +459,10 @@ export class RmanSession implements IRmanSession {
       this._block = null;
       return err(refused);
     }
-    if (opening && this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB') return err(notConnectedToTargetError(trimmed, this.wallNow()));
     const unclosed = block.close(body, brace);
-    return unclosed === null ? this._runBlock([...block.statements]) : err(unclosed);
+    if (unclosed !== null) return err(unclosed);
+    if (opening && this._state !== 'CONNECTED' && this._state !== 'RUNNING_JOB') return err(notConnectedToTargetError(trimmed, this.wallNow()));
+    return this._runBlock([...block.statements]);
   }
 
   private _captureScriptLine(raw: string, typed: string): Result<string[], RmanError> {

@@ -16,7 +16,7 @@ export type ReadUnit =
   | { readonly kind: 'statement'; readonly statement: ReadStatement };
 
 const LINE_COMMAND = /^(?:@|(?:STARTUP|SHUTDOWN|CONNECT|SPOOL|DEBUG|DESC(?:RIBE)?|EXIT|QUIT|SET\s+(?:ECHO|DBID))(?![\w$#]))/i;
-const BLOCK_OPENING = /^(?:\{|RUN(?![\w$#])|(?:CREATE|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT(?![\w$#]))/i;
+const BLOCK_OPENING = /^(?:\{|RUN(?![\w$#])|(?:CREATE(?:\s+OR\s+REPLACE)?|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT(?![\w$#]))/i;
 
 function isInsideAName(line: string, index: number): boolean {
   return index > 0 && /[\w$#]/.test(line[index - 1]);
@@ -58,6 +58,11 @@ export class RmanStatementReader {
   get nextLine(): number { return this._pieces.length === 0 ? 1 : this._pieces[this._pieces.length - 1].line + 1; }
 
   pendingText(): string { return this._pieces.map(piece => piece.text.trim()).filter(text => text !== '').join(' '); }
+
+  pendingStatement(): ReadStatement {
+    const pieces = this._pieces.filter(piece => piece.text.trim() !== '');
+    return { text: pieces.map(piece => piece.text).join(' '), pieces };
+  }
 
   clear(): void {
     this._pieces = [];

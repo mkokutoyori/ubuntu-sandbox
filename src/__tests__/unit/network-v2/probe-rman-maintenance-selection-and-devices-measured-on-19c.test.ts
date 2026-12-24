@@ -19,7 +19,7 @@ import { resetAllOracleInstances } from '@/terminal/commands/database';
 import labs from './rman-maintenance-19c-corpus.json';
 
 const NORMALIZED: ReadonlyArray<readonly [RegExp, string]> = [
-  [/_[a-z0-9]{8}_(\d+_\d+)/g, '_PIECE_$1'], [/expecting one of: ".*/, 'expecting one of'], [/\d\d\/\d\d\/\d{4} [\d:]+/g, 'TIME'], [/\d\d-[A-Z]{3}-\d\d/g, 'DAY'],
+  [/_[a-z0-9]{8}_(\d+_\d+)/g, '_PIECE_$1'], [/\d\d\/\d\d\/\d{4} [\d:]+/g, 'TIME'], [/\d\d-[A-Z]{3}-\d\d/g, 'DAY'],
   [/\d+\.\d+[MGK]/g, 'SIZE'], [/\d\d:\d\d:\d\d/g, 'ELAPSED'], [/(RECID|STAMP|SID|DBID|[Kk]ey: ?)=?\d+/g, '$1=N'], [/^ *\d+ +/, 'N '], [/^N +\d+ /, 'N N '],
   [/ \d{3,} /g, ' N '], [/(backup set )\d+/g, '$1N'], [/\S*\/(?:undotbs|users)01\.dbf/g, 'DATAFILE'], [/\S*\/snapcf_ORCL\.f/g, 'SNAPSHOT'], [/\s+/g, ' '],
 ];

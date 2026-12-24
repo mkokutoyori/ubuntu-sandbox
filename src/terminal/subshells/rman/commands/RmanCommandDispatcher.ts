@@ -100,7 +100,7 @@ function filesPerSetClausesLast(text: string): string {
   return clauses.length === 0 ? text : text.replace(/\s+(?:FILESPERSET|COPIES)\s+\d+\b/gi, '') + clauses.join('');
 }
 
-const HOLDS_SCRIPT_BODY = /^(?:CREATE|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b/i;
+const HOLDS_SCRIPT_BODY = /^(?:CREATE(?:\s+OR\s+REPLACE)?|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b/i;
 
 function singleSpaced(statement: string): string {
   if (HOLDS_SCRIPT_BODY.test(statement)) return statement;
@@ -266,12 +266,12 @@ export class RmanCommandDispatcher {
       // Stored scripts
       { pattern: /^CREATE SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i,  command: new CreateScriptCommand() },
       { pattern: /^CREATE GLOBAL SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i,  command: new CreateScriptCommand('global') },
-      { pattern: /^REPLACE SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i, command: new ReplaceScriptCommand() },
-      { pattern: /^REPLACE GLOBAL SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i, command: new ReplaceScriptCommand('global') },
+      { pattern: /^(?:CREATE OR )?REPLACE SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i, command: new ReplaceScriptCommand() },
+      { pattern: /^(?:CREATE OR )?REPLACE GLOBAL SCRIPT (\S+?)\s*(?:COMMENT\s+'([^']*)'\s*)?\{([\s\S]*)\}\s*;?$/i, command: new ReplaceScriptCommand('global') },
       { pattern: /^CREATE SCRIPT (\S+)\s*(?:COMMENT\s+'([^']*)'\s*)?FROM\s+FILE\s+'([^']+)'$/i, command: new CreateScriptCommand('local', true) },
       { pattern: /^CREATE GLOBAL SCRIPT (\S+)\s*(?:COMMENT\s+'([^']*)'\s*)?FROM\s+FILE\s+'([^']+)'$/i, command: new CreateScriptCommand('global', true) },
-      { pattern: /^REPLACE SCRIPT (\S+)\s*(?:COMMENT\s+'([^']*)'\s*)?FROM\s+FILE\s+'([^']+)'$/i, command: new ReplaceScriptCommand('local', true) },
-      { pattern: /^REPLACE GLOBAL SCRIPT (\S+)\s*(?:COMMENT\s+'([^']*)'\s*)?FROM\s+FILE\s+'([^']+)'$/i, command: new ReplaceScriptCommand('global', true) },
+      { pattern: /^(?:CREATE OR )?REPLACE SCRIPT (\S+)\s*(?:COMMENT\s+'([^']*)'\s*)?FROM\s+FILE\s+'([^']+)'$/i, command: new ReplaceScriptCommand('local', true) },
+      { pattern: /^(?:CREATE OR )?REPLACE GLOBAL SCRIPT (\S+)\s*(?:COMMENT\s+'([^']*)'\s*)?FROM\s+FILE\s+'([^']+)'$/i, command: new ReplaceScriptCommand('global', true) },
       { pattern: /^PRINT SCRIPT (\S+) TO FILE '([^']+)'$/i,                       command: new PrintScriptCommand() },
       { pattern: /^PRINT GLOBAL SCRIPT (\S+) TO FILE '([^']+)'$/i,                command: new PrintScriptCommand('global') },
       { pattern: /^DELETE SCRIPT (\S+)$/i,                                       command: new DeleteScriptCommand() },
