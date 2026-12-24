@@ -1,3 +1,4 @@
+import type { StaticCursor } from './staticSqlText';
 import type { PlsqlCompilationError } from './unitSource';
 import type { TypeRef, Block, CursorDecl, SubprogramDecl } from './PlsqlAst';
 import { PlsqlException } from './PlsqlException';
@@ -240,7 +241,7 @@ export interface StoredUnitLike {
 export interface PlsqlHost {
   metadataText?(name: import('../metadata/MetadataApi').MetadataFunction, args: import('../../engine/storage/BaseStorage').CellValue[]): import('../../engine/storage/BaseStorage').CellValue;
   sliceSpent?(): boolean;
-  runSql(sql: string, cursorText?: string): {
+  runSql(sql: string, cursor?: StaticCursor): {
     rows: Scalar[][];
     columns: string[];
     isQuery: boolean;
@@ -248,7 +249,7 @@ export interface PlsqlHost {
     message?: string;
     columnMeta?: unknown[];
   };
-  runSqlReturning?(sql: string, cursorText?: string): { affectedRows: number; returned: Scalar[][] };
+  runSqlReturning?(sql: string, cursor?: StaticCursor): { affectedRows: number; returned: Scalar[][] };
   putLine(text: string): void;
   takeOutputLines?(count: number): string[];
   setOutputBuffer?(enabled: boolean, limit?: number): void;
