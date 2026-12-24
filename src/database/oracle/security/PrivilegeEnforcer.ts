@@ -29,6 +29,14 @@ const OBJECT_PRIVILEGE_KINDS = [
   'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'REFERENCES', 'ALTER', 'INDEX',
 ] as const;
 
+const TABLE_REVEALING_PRIVILEGES = [
+  'SELECT ANY TABLE', 'READ ANY TABLE', 'INSERT ANY TABLE', 'UPDATE ANY TABLE', 'DELETE ANY TABLE', 'CREATE ANY TABLE', 'ALTER ANY TABLE',
+  'DROP ANY TABLE', 'LOCK ANY TABLE', 'COMMENT ANY TABLE', 'FLASHBACK ANY TABLE', 'UNDER ANY TABLE', 'CREATE ANY INDEX', 'ANALYZE ANY',
+  'AUDIT ANY', 'GRANT ANY OBJECT PRIVILEGE',
+] as const;
+
+const NO_ROLES: ReadonlySet<string> = new Set();
+
 export type DmlOperation = 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE';
 
 export class PrivilegeEnforcer {
@@ -43,8 +51,18 @@ export class PrivilegeEnforcer {
 
   actingAs<T>(owner: string, run: () => T): T {
     const previous = this.definer;
+    const rolesWereIgnored = this.rolesIgnored;
     this.definer = owner.toUpperCase();
-    try { return run(); } finally { this.definer = previous; }
+    this.rolesIgnored = false;
+    try { return run(); } finally { this.definer = previous; this.rolesIgnored = rolesWereIgnored; }
+  }
+
+  private rolesIgnored = false;
+
+  withoutRoles<T>(run: () => T): T {
+    const previous = this.rolesIgnored;
+    this.rolesIgnored = true;
+    try { return run(); } finally { this.rolesIgnored = previous; }
   }
 
   private usedPrivileges: string[] = [];
@@ -90,6 +108,7 @@ export class PrivilegeEnforcer {
    * takes effect on the very next statement.
    */
   private get enabledRoles(): ReadonlySet<string> | null {
+    if (this.rolesIgnored) return NO_ROLES;
     const session = this.context.session as
       { getEnabledRoles?: () => ReadonlySet<string> | null } | undefined;
     return session?.getEnabledRoles?.() ?? null;
@@ -224,6 +243,7 @@ export class PrivilegeEnforcer {
     const hasAnyObjectPriv = OBJECT_PRIVILEGE_KINDS.some(op =>
       engine.privileges.hasObjectPrivilege(user, op, targetUpper, objNameUpper, enabled));
     if (hasAnyObjectPriv) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
+    if (TABLE_REVEALING_PRIVILEGES.some(privilege => engine.privileges.anyPrivilegeCovers(user, privilege, targetUpper, enabled))) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
     throw missingRelation();
   }
 

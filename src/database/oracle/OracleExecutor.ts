@@ -8665,6 +8665,15 @@ export class OracleExecutor extends BaseExecutor {
     return names.every((name): name is string => name !== undefined) ? names : undefined;
   }
 
+  private requireViewSourcesWithoutRoles(query: SelectStatement): void {
+    try {
+      this.privileges.withoutRoles(() => this.executeSelect(withoutRows(query)));
+    } catch (failure) {
+      if (!(failure instanceof OracleError) || failure.code !== 'ORA-00942') throw failure;
+      throw Object.assign(oracleFailure(ORACLE_ERRORS.ORA_01031), { position: failure.position });
+    }
+  }
+
   private executeCreateView(stmt: CreateViewStatement): ResultSet {
     const schema = this.resolveSchema(stmt.schema);
     const name = stmt.name.toUpperCase();
@@ -8685,6 +8694,7 @@ export class OracleExecutor extends BaseExecutor {
       else if (!stmt.force) throw failure;
       else { compilationFailed = true; compilationMessage = `${failure.code}: ${failure.message.replace(/^ORA-\d+: /, '')}`; }
     }
+    if (described !== undefined && schema === this.context.currentUser) this.requireViewSourcesWithoutRoles(stmt.query);
     this.requireNamedViewColumns(stmt, described);
     const columns = stmt.columns?.map(c => c.toUpperCase()) ?? described?.columns.map(c => c.name) ?? this.writtenViewColumns(stmt.query);
     const frozen = this.freezeViewStar(stmt, described);
@@ -10557,6 +10567,10 @@ export class OracleExecutor extends BaseExecutor {
     } catch (error) {
       return error instanceof OracleError ? error.message : null;
     }
+  }
+
+  accessFailureWithoutRoles(qualifier: string | null, name: string, operation: DmlOperation): string | null {
+    return this.privileges.withoutRoles(() => this.accessFailure(qualifier, name, operation));
   }
 
   private static readonly unknownFunctions = new Map<string, boolean>();
