@@ -98,7 +98,7 @@ import { TransactionManager } from './transaction/TransactionManager';
 import { PrivilegeEnforcer, type DmlOperation } from './security/PrivilegeEnforcer';
 import { collectSelectColumnUsage, collectExpressionColumns, BARE_STAR, type SelectColumnUsage } from './security/SelectColumnUsage';
 import type { FgaPolicy } from './OracleCatalog';
-import { resolveRlsPredicate, type RlsHost, type RlsOperation, type RlsPolicyRecord, type ReferencedColumns } from './security/RlsPredicateApplier';
+import { resolveRlsColumnMasks, resolveRlsPredicate, type RlsHost, type RlsOperation, type RlsPolicyRecord, type ReferencedColumns } from './security/RlsPredicateApplier';
 import { compareValues as compareOracleValues } from './functions/valueUtils';
 import { BINARY_FLOATING_CONSTANTS, binaryFloatingAsNumber, binaryFloatingText, binaryFloatingTypeOf, parseBinaryFloating, strongerBinaryFloatingType, toBinaryFloating } from './functions/binaryFloating';
 import { dateTimeKindOf, isFullCellText } from './plsql/DateTimeValue';
@@ -3510,6 +3510,16 @@ export class OracleExecutor extends BaseExecutor {
     return rows.filter(row => this.evaluateCondition(predicate, row, columns));
   }
 
+  private maskRlsColumns(schema: string, tableName: string, rows: StorageRow[], columns: StorageColMeta[], referenced?: ReferencedColumns): StorageRow[] {
+    const masks = resolveRlsColumnMasks(this.rlsHost, schema, tableName, referenced)
+      .map(({ predicate, columns: hidden }) => ({ predicate, hidden: columns.flatMap((column, index) => (hidden.includes(column.name.toUpperCase()) ? [index] : [])) }));
+    if (masks.length === 0) return rows;
+    return rows.map((row) => {
+      const blanked = new Set(masks.filter(({ predicate }) => !this.evaluateCondition(predicate, row, columns)).flatMap(({ hidden }) => hidden));
+      return blanked.size === 0 ? row : row.map((cell, index) => (blanked.has(index) ? null : cell)) as StorageRow;
+    });
+  }
+
   /**
    * A row test for the policies guarding a write, or `null` when none
    * apply. `UPDATE`/`DELETE` use it on the rows they would touch; with
@@ -3869,7 +3879,7 @@ export class OracleExecutor extends BaseExecutor {
         _qualifiedNames: [name, `${prefix}.${name}`],
       } as unknown as StorageColMeta);
     };
-    let shown = rows;
+    let shown = this.maskRlsColumns(schema, tableName, rows, meta.columns, this.selectColumnScope.get(ref));
     if (this.rowidWanted && rows.length === storageRows.length) {
       const rowids = this.rowidsOf(schema, tableName, meta, storageRows);
       pseudoColumn('ROWID', 'ROWID');
@@ -6201,9 +6211,10 @@ export class OracleExecutor extends BaseExecutor {
     else this.privileges.actingAs(owner, check);
   }
 
-  private throughViewAsOwner(schema: string, view: string, operation: 'INSERT' | 'UPDATE' | 'DELETE', filtered: boolean, run: () => ResultSet): ResultSet {
+  private throughViewAsOwner(schema: string, view: string, operation: 'INSERT' | 'UPDATE' | 'DELETE', filtered: boolean, written: readonly string[], run: () => ResultSet): ResultSet {
     this.targetPrivileges(() => {
       this.privileges.requireObjectAccess(schema, view, operation);
+      if (operation !== 'DELETE') this.privileges.requireColumnAccess(schema, view, operation, written);
       if (filtered) this.privileges.requireObjectAccess(schema, view, 'SELECT');
     });
     const previous = this.viewDmlOwner;
@@ -6261,12 +6272,17 @@ export class OracleExecutor extends BaseExecutor {
     return named === null ? null : listStart + 1 + named.index;
   }
 
+  private updateSetOffset(column: string): number | null {
+    const set = /^\s*update\b[\s\S]*?\bset\b/i.exec(this._lastSqlText);
+    return set === null ? null : this.offsetOfWord(column, set[0].length) ?? null;
+  }
+
   private viewBaseColumn(target: UpdatableView, written: string): string {
     const index = target.viewColumns.findIndex(c => c.toUpperCase() === written.toUpperCase());
     if (index < 0) throw new OracleError(904, `${quotedIdentifier(written.toUpperCase())}: invalid identifier`);
     const base = target.baseColumns[index];
     if (base === null) {
-      const offset = this.insertListOffset(written);
+      const offset = this.insertListOffset(written) ?? this.updateSetOffset(written);
       if (offset !== null) throw this.positionedFailure(offset, ORACLE_ERRORS.ORA_01733);
       refuseIndex(ORACLE_ERRORS.ORA_01733);
     }
@@ -6471,7 +6487,7 @@ export class OracleExecutor extends BaseExecutor {
       }
       return rowsCreated(stmt.values.length);
     }
-    if (this.storage.viewExists(schema, tableName)) return this.throughViewAsOwner(schema, tableName, 'INSERT', false, () => this.executeViewInsert(stmt, schema, tableName));
+    if (this.storage.viewExists(schema, tableName)) return this.throughViewAsOwner(schema, tableName, 'INSERT', false, stmt.columns ?? this.storage.getViewMeta(schema, tableName)?.columns ?? [], () => this.executeViewInsert(stmt, schema, tableName));
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTableWritable(tableMeta);
     this.requireTablespaceWritable(schema, tableName);
@@ -6762,7 +6778,7 @@ export class OracleExecutor extends BaseExecutor {
       }
       return emptyResult(`${count} row${count !== 1 ? 's' : ''} updated.`, count);
     }
-    if (this.storage.viewExists(schema, tableName)) return this.throughViewAsOwner(schema, tableName, 'UPDATE', stmt.where !== undefined, () => this.executeViewUpdate(stmt, schema, tableName));
+    if (this.storage.viewExists(schema, tableName)) return this.throughViewAsOwner(schema, tableName, 'UPDATE', stmt.where !== undefined, stmt.assignments.map(a => a.column), () => this.executeViewUpdate(stmt, schema, tableName));
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTableWritable(tableMeta);
     this.requireTablespaceWritable(schema, tableName);
@@ -6899,7 +6915,7 @@ export class OracleExecutor extends BaseExecutor {
       }
       return emptyResult(`${count} row${count !== 1 ? 's' : ''} deleted.`, count);
     }
-    if (this.storage.viewExists(schema, tableName)) return this.throughViewAsOwner(schema, tableName, 'DELETE', stmt.where !== undefined, () => this.executeViewDelete(stmt, schema, tableName));
+    if (this.storage.viewExists(schema, tableName)) return this.throughViewAsOwner(schema, tableName, 'DELETE', stmt.where !== undefined, [], () => this.executeViewDelete(stmt, schema, tableName));
     const tableMeta = this.requireTableMeta(schema, tableName);
     this.requireTableWritable(tableMeta);
     this.requireTablespaceWritable(schema, tableName);
