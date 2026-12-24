@@ -8,7 +8,7 @@
 - Echecs dans 3 fichiers de la regression MSS, NON attribues : comparer avec la base (journaux livre-mesures/reg3.log et reg4.log) :
   new_firewall/fortigate-battery-03-security-pbr-ipsec-qos (cas 141), le fichier du cas OCSP, probe-ike-crosses-the-wire-message-by-message ("two lines of the crypto list are two pairs of SAs").
 
-## En cours : partie 2 (steps/partTwo.ts a creer, puis BOOK_PARTS, LAB_HEALTH, book.json)
+## En cours : chapitres 7 a 10 faits et commites ; reste 12, 13, 14, 15 (TP)
 Ordre : 07 lire IKEv1, 08 IKEv2, 09 algorithmes, 10 vie d'un tunnel, (11 strongSwan, plus tard), 12 Huawei-FortiGate, 13 politiques ou routes, 14 MTU, 15 TP. Point de controle 02-fin-partie-2.json.
 La premiere source de la partie 2 porte `# Partie 2 : Construire comme un pro {.part}` et part-intro.
 
@@ -37,6 +37,7 @@ Vues et CLI :
 - ip xfrm (vues), genpkey X25519/DH, `kill %1; wait`, vsftpd.log, comptes par defaut Huawei, routing-table VRP sans /32.
 - IOS `crypto isakmp aggressive-mode disable` accepte mais jamais evalue : apres la commande sur R-KERMARIC, R-ANCELIN en `exchange-mode aggressive` monte encore son tunnel (IPSecEngine.aggressiveMode n'est qu'un drapeau d'emission).
 ## Runner partie 2 : src/__tests__/unit/labs/_scratch_p2.test.ts (non commite), sortie /tmp/lv/p2.out et p2.fail, FROM=ch08 pour filtrer
+- FortiOS : plusieurs phase2-interface (IpsecProgramming.ts) corrige, regression en cours /tmp/lv/fw.log ; etapes ch12-ch15 ecrites dans partTwo.ts, prose a ecrire
 # ipsec-swan : reste a faire (worktree /home/user/wt-swan, sans push)
 FAIT et commite : fusion du nouveau mandeng, Charon.ts adapte, ESP dans UDP 4500 (NOMADE-LNX ping 2/2),
 plusieurs CHILD_SA par IKE_SA, renouvellements sur place ; sondes 18/18 et 15/15.
