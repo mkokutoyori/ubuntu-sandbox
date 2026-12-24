@@ -1,0 +1,332 @@
+diff --git a/src/network/devices/firewall/vendors/fortios/log/fortiLogFormat.ts b/src/network/devices/firewall/vendors/fortios/log/fortiLogFormat.ts
+index 3591712f1..31839d6e3 100644
+--- a/src/network/devices/firewall/vendors/fortios/log/fortiLogFormat.ts
++++ b/src/network/devices/firewall/vendors/fortios/log/fortiLogFormat.ts
+@@ -106,7 +106,7 @@ const UNQUOTED_LOG_FIELDS: readonly string[] = Object.freeze([
+ ]);
+ 
+ const QUOTED_LOG_FIELDS: readonly string[] = Object.freeze([
+-  'logid', 'trandisp',
++  'logid', 'trandisp', 'in_spi', 'out_spi',
+ ]);
+ 
+ const NEVER_QUOTED: ReadonlySet<string> = new Set(UNQUOTED_LOG_FIELDS);
+diff --git a/src/network/devices/firewall/vendors/fortios/view/ipsecStats.ts b/src/network/devices/firewall/vendors/fortios/view/ipsecStats.ts
+index 1d3e4cd5f..ff8079074 100644
+--- a/src/network/devices/firewall/vendors/fortios/view/ipsecStats.ts
++++ b/src/network/devices/firewall/vendors/fortios/view/ipsecStats.ts
+@@ -5,8 +5,7 @@ export function renderIpsecTunnelStats(tunnels: IpsecTunnelTable): string {
+   const states = all.map(tunnel => tunnels.stateOf(tunnel.name));
+ 
+   const selectors = all.flatMap(tunnel =>
+-    tunnels.selectorsOf(tunnel.name)
+-      .map(() => tunnels.stateOf(tunnel.name)?.status === 'up'));
++    tunnels.selectorsOf(tunnel.name).map(selector => tunnels.selectorIsUp(selector)));
+ 
+   return [
+     'tunnels',
+diff --git a/src/network/devices/firewall/vpn/VpnEventLog.ts b/src/network/devices/firewall/vpn/VpnEventLog.ts
+index 0d16252c1..fc9ccb26e 100644
+--- a/src/network/devices/firewall/vpn/VpnEventLog.ts
++++ b/src/network/devices/firewall/vpn/VpnEventLog.ts
+@@ -71,7 +71,7 @@ export class VpnEventLog {
+     switch (event.topic) {
+       case 'ipsec.ike.sa-installed': return this.phaseOneUp(event.payload);
+       case 'ipsec.ike.sa-deleted':
+-        this.write(event.payload.peerIp, MESSAGES.phaseOneDeleted);
++        if (this.facts.has(event.payload.peerIp)) this.write(event.payload.peerIp, MESSAGES.phaseOneDeleted);
+         return;
+       case 'ipsec.sa.installed':
+         return this.phaseTwoUp(event.payload.peerIp, event.payload.spiInbound, event.payload.spiOutbound);
+@@ -79,10 +79,13 @@ export class VpnEventLog {
+       case 'ipsec.dpd.peer-down':
+         this.write(event.payload.peerIp, MESSAGES.deadPeer, { status: 'dpd_failure' });
+         return;
+-      case 'ipsec.negotiation.failed':
+-        this.write(event.payload.peerIp, event.payload.phase === 1 ? MESSAGES.phaseOneError : MESSAGES.phaseTwoError, {
+-          status: 'negotiate_error', reason: negotiationErrorOf(event.payload.reason),
++      case 'ipsec.negotiation.failed': {
++        const { peerIp, phase, reason, spiInitiator, spiResponder } = event.payload;
++        this.write(peerIp, phase === 1 ? MESSAGES.phaseOneError : MESSAGES.phaseTwoError, {
++          status: 'negotiate_error', reason: negotiationErrorOf(reason),
++          ...(spiInitiator === undefined ? {} : { cookies: `${cookieText(spiInitiator)}/${cookieText(spiResponder)}` }),
+         });
++      }
+     }
+   }
+ 
+diff --git a/src/network/ipsec/CryptoSessionView.ts b/src/network/ipsec/CryptoSessionView.ts
+index f425355b6..5bcd36268 100644
+--- a/src/network/ipsec/CryptoSessionView.ts
++++ b/src/network/ipsec/CryptoSessionView.ts
+@@ -27,7 +27,7 @@ export interface CryptoSession {
+   port: number;
+   interfaceName: string;
+   phase1Id: string;
+-  uptimeSeconds: number;
++  uptimeSeconds: number | null;
+   ike: SessionIke[];
+   flows: SessionFlow[];
+ }
+@@ -44,10 +44,10 @@ export function shortCryptoInterfaceName(name: string): string {
+ 
+ export function sessionStatus(session: CryptoSession): string {
+   const hasIke = session.ike.some((sa) => sa.active);
+-  if (hasIke && session.flows.length > 0) return 'UP-ACTIVE';
+-  if (hasIke) return 'UP-IDLE';
+-  if (session.flows.length > 0) return 'UP-NO-IKE';
+-  return 'DOWN';
++  const hasIpsec = session.flows.some((flow) => flow.activeSas > 0);
++  if (hasIke) return hasIpsec ? 'UP-ACTIVE' : 'UP-IDLE';
++  if (hasIpsec) return 'UP-NO-IKE';
++  return session.ike.length > 0 ? 'DOWN-NEGOTIATING' : 'DOWN';
+ }
+ 
+ function statusCode(session: CryptoSession): string {
+@@ -55,6 +55,7 @@ function statusCode(session: CryptoSession): string {
+   if (status === 'UP-ACTIVE') return 'UA';
+   if (status === 'UP-IDLE') return 'UI';
+   if (status === 'UP-NO-IKE') return 'UK';
++  if (status === 'DOWN-NEGOTIATING') return 'DN';
+   return 'D';
+ }
+ 
+@@ -73,7 +74,7 @@ function brief(sessions: readonly CryptoSession[]): string {
+   ];
+   for (const session of sessions) {
+     lines.push(`${padToWidth(session.peer, 20)}${padToWidth(shortCryptoInterfaceName(session.interfaceName), 13)}${padToWidth('-', 17)}`
+-      + `${padToWidth(session.phase1Id, 25)}${padToWidth(formatClockDuration(session.uptimeSeconds), 9)}${statusCode(session)}`);
++      + `${padToWidth(session.phase1Id, 25)}${padToWidth(session.uptimeSeconds === null ? '' : formatClockDuration(session.uptimeSeconds), 9)}${statusCode(session)}`);
+   }
+   return lines.join('\n');
+ }
+@@ -84,7 +85,7 @@ function full(sessions: readonly CryptoSession[], detail: boolean): string {
+   sessions.forEach((session, index) => {
+     if (index > 0) lines.push('');
+     lines.push(`Interface: ${session.interfaceName}`);
+-    if (detail) lines.push(`Uptime: ${formatClockDuration(session.uptimeSeconds)}`);
++    if (detail && session.uptimeSeconds !== null) lines.push(`Uptime: ${formatClockDuration(session.uptimeSeconds)}`);
+     lines.push(`Session status: ${sessionStatus(session)}`);
+     lines.push(detail
+       ? `Peer: ${session.peer} port ${session.port} fvrf: (none) ivrf: (none)`
+diff --git a/src/network/ipsec/IPSecEngine.ts b/src/network/ipsec/IPSecEngine.ts
+index db2004645..e8a17efec 100644
+--- a/src/network/ipsec/IPSecEngine.ts
++++ b/src/network/ipsec/IPSecEngine.ts
+@@ -888,6 +888,13 @@ export class IPSecEngine implements IProtocolEngine {
+       .sort((a, b) => a.priority - b.priority);
+   }
+ 
++  private isakmpPoliciesFor(entries: readonly CryptoMapEntry[]): ISAKMPPolicy[] {
++    const all = this.effectiveIsakmpPolicies();
++    if (entries.length === 0 || entries.some((entry) => entry.isakmpPolicyPriority === undefined)) return all;
++    const referenced = new Set(entries.map((entry) => entry.isakmpPolicyPriority));
++    return all.filter((policy) => referenced.has(policy.priority));
++  }
++
+   private transformSetsOf(entry: { transformSets: string[] }): TransformSet[] {
+     const named = entry.transformSets.map((n) => this.transformSets.get(n)).filter(Boolean) as TransformSet[];
+     if (named.length > 0 || entry.transformSets.length > 0) return named;
+@@ -4015,7 +4022,9 @@ export class IPSecEngine implements IProtocolEngine {
+   ): boolean {
+     const transforms: IkeTransformProposal[] = this.transformSetsOf(entry)
+       .map((t) => ({ name: t.name, transforms: t.transforms, mode: t.mode }));
+-    const policies: IkePolicyProposal[] = this.effectiveIsakmpPolicies()
++    this.attemptedIkeVersion.set(peerIP, version);
++    this.attemptedIke.delete(peerIP);
++    const policies: IkePolicyProposal[] = this.isakmpPoliciesFor([entry])
+       .map((p) => ({ priority: p.priority, encryption: p.encryption, hash: p.hash, group: p.group, auth: p.auth, lifetime: p.lifetime }));
+     const ikev2Proposals = this.ikev2ProposalsOffered(entry);
+     const haveIke = version === 2 ? ikev2Proposals.length > 0 : policies.length > 0;
+@@ -4087,6 +4096,7 @@ export class IPSecEngine implements IProtocolEngine {
+       eapPeer: eapClient === undefined ? undefined : new PeapMsChapV2InnerAuthPeer(eapClient.identity, eapClient.password),
+     };
+     this.pendingIke.set(peerIP, pending);
++    this.attemptedIke.set(peerIP, pending);
+     this.childFailures.delete(peerIP);
+ 
+     const reusable = scope === 'ike' ? undefined : this.ikeContexts.get(peerIP);
+@@ -4628,7 +4638,10 @@ export class IPSecEngine implements IProtocolEngine {
+   }
+ 
+   private announceFailure(peerIP: string, phase: 1 | 2, reason: string): void {
+-    this.getBus().publish({ topic: 'ipsec.negotiation.failed', payload: { ...this.deviceRef(), peerIp: peerIP, phase, reason } });
++    const attempt = this.attemptedIke.get(peerIP);
++    this.getBus().publish({ topic: 'ipsec.negotiation.failed', payload: {
++      ...this.deviceRef(), peerIp: peerIP, phase, reason, spiInitiator: attempt?.offer.initiatorSpi, spiResponder: attempt?.responderSpi,
++    } });
+   }
+ 
+   private recordChildFailure(peerIP: string, reason: string): void {
+@@ -4675,18 +4688,22 @@ export class IPSecEngine implements IProtocolEngine {
+       this.cryptoSyslog('informational', 'IKMP_MODE_FAILURE', `Processing of Aggressive mode failed with peer at ${srcIp}`);
+       return;
+     }
++    this.attemptedIkeVersion.set(srcIp, offer.version);
+     const candidates = this.entriesForPeer(offer.identity, srcIp);
+     if (candidates.length > 0 && !candidates.some((entry) => this.acceptsExchange(entry, offer))) return;
+     const session: ResponderNegotiation = {
+       offer, responderSpi: randomIkeSpi(), dhSecret: null, natT: false, psk: '', peerEntry: null, ikeLifetime: 0, dstIp,
+     };
+-    const refusal = offer.version === 2 ? this.chooseIkev2(session) : this.chooseIsakmpPolicy(srcIp, session);
++    this.attemptedIke.set(srcIp, session);
++    const refusal = offer.version === 2 ? this.chooseIkev2(session) : this.chooseIsakmpPolicy(srcIp, session, candidates);
+     if (refusal !== null) {
+       this.rejectIke(srcIp, refusal, msg);
+       if (offer.version === 1) {
+         this.createFailedIKESA(srcIp, 'responder', refusal);
+         this.cryptoSyslog('informational', 'IKMP_MODE_FAILURE',
+           `Processing of ${msg.kind === 'main' ? 'Main' : 'Aggressive'} mode failed with peer at ${srcIp}`);
++      } else {
++        this.announceFailure(srcIp, 1, refusal);
+       }
+       return;
+     }
+@@ -4786,11 +4803,11 @@ export class IPSecEngine implements IProtocolEngine {
+     return acceptable === undefined ? 'No matching IKEv2 proposal' : null;
+   }
+ 
+-  private chooseIsakmpPolicy(srcIp: string, session: ResponderNegotiation): string | null {
++  private chooseIsakmpPolicy(srcIp: string, session: ResponderNegotiation, candidates: readonly CryptoMapEntry[]): string | null {
+     this.dbgIsakmp(`ISAKMP:(0): SA request profile is (NULL)`);
+     this.dbgIsakmp(`ISAKMP: Created a peer struct for ${srcIp}, peer port 500`);
+     this.dbgIsakmp(`ISAKMP:(0): Processing SA payload.  message ID = 0`);
+-    for (const mine of this.effectiveIsakmpPolicies()) {
++    for (const mine of this.isakmpPoliciesFor(candidates)) {
+       for (const [index, off] of session.offer.policies.entries()) {
+         this.dbgIsakmp(`ISAKMP:(0): Checking ISAKMP transform ${index + 1} against priority ${mine.priority} policy`);
+         this.dbgPolicyAttributes(off);
+@@ -5393,6 +5410,9 @@ export class IPSecEngine implements IProtocolEngine {
+     return (egress === undefined ? null : this.router._ipsecLocalIp(egress)) ?? '';
+   }
+ 
++  private readonly attemptedIkeVersion = new Map<string, IkeVersion>();
++  private readonly attemptedIke = new Map<string, Pick<InitiatorNegotiation, 'offer' | 'responderSpi'>>();
++
+   private createFailedIKESA(peerIP: string, role: 'initiator' | 'responder', reason: string, stage: IKESAStatus = 'MM_NO_STATE'): void {
+     if (this.deferredIke.has(peerIP)) queueMicrotask(() => this.settleIke(peerIP, false));
+     const phase: 1 | 2 = /No matching (transform|IPSec)|Child SA|Phase 2/i.test(reason) ? 2 : 1;
+@@ -5411,6 +5431,7 @@ export class IPSecEngine implements IProtocolEngine {
+       if (!existing.failureReason || (isSpecific(reason) && !currentSpecific) || (!isSpecific(reason) && !currentSpecific)) {
+         existing.failureReason = reason;
+         existing.failedPhase = phase;
++        existing.ikeVersion = this.attemptedIkeVersion.get(peerIP) ?? existing.ikeVersion;
+         existing.status = stage === 'QM_IDLE' ? 'MM_NO_STATE' : stage;
+       }
+       return;
+@@ -5424,6 +5445,7 @@ export class IPSecEngine implements IProtocolEngine {
+       role,
+       natT: false,
+       dpdEnabled: false,
++      ikeVersion: this.attemptedIkeVersion.get(peerIP) ?? 1,
+       failureReason: reason,
+       failedPhase: phase,
+     });
+@@ -5569,9 +5591,11 @@ export class IPSecEngine implements IProtocolEngine {
+     });
+     if (version !== 2) {
+       for (const [peer, sa] of this.ikeSADB) {
++        const spoken = sa.ikeVersion ?? 1;
++        if (version !== undefined && spoken !== version) continue;
+         const entry = this.entryNegotiatedWith(peer);
+         views.push({
+-          ...common(sa, entry), version: 1, state: sa.status, initiator: sa.role === 'initiator',
++          ...common(sa, entry), version: spoken, state: sa.status, initiator: sa.role === 'initiator',
+           established: sa.status === 'QM_IDLE' || sa.status === 'AM_ACTIVE',
+           encryption: sa.encryption, integrity: sa.hash, dhGroup: sa.group,
+           authentication: this.isakmpAuthentication(sa, entry), liveness: sa.dpdEnabled ? this.livenessView() : null,
+@@ -5911,8 +5935,7 @@ export class IPSecEngine implements IProtocolEngine {
+     return ids;
+   }
+ 
+-  private flowText(sa: IPSec_SA): string {
+-    const selector = sa.trafficSelectors;
++  private flowText(selector: SATrafficSelector): string {
+     const protocol = ({ 0: 'ip', 1: 'icmp', 6: 'tcp', 17: 'udp' } as Record<number, string>)[selector.protocol] ?? String(selector.protocol);
+     const side = (end: SelectorEnd): string => (end.mask === '255.255.255.255' ? `host ${end.address}` : `${end.address}/${end.mask}`);
+     return `permit ${protocol} ${side(localEnd(selector))} ${side(remoteEnd(selector))}`;
+@@ -5953,7 +5976,7 @@ export class IPSecEngine implements IProtocolEngine {
+         peer, port: natT ? 4500 : 500, interfaceName, phase1Id: peer,
+         uptimeSeconds: Math.floor((now - created) / 1000), ike,
+         flows: ipsec.map((sa) => ({
+-          permit: this.flowText(sa), activeSas: 2, origin: 'crypto map',
++          permit: this.flowText(sa.trafficSelectors), activeSas: 2, origin: 'crypto map',
+           decapsulated: sa.pktsDecaps, decapsulationDrops: sa.recvErrors,
+           encapsulated: sa.pktsEncaps, encapsulationDrops: sa.sendErrors,
+           remainingKilobytes: Math.max(0, sa.lifetimeKB - Math.floor((sa.bytesEncaps + sa.bytesDecaps) / 1024)),
+@@ -5961,9 +5984,30 @@ export class IPSecEngine implements IProtocolEngine {
+         })),
+       });
+     }
++    for (const [interfaceName, mapName] of this.ifaceCryptoMap) this.addConfiguredFlows(sessions, interfaceName, mapName);
+     return sessions;
+   }
+ 
++  private addConfiguredFlows(sessions: CryptoSession[], interfaceName: string, mapName: string): void {
++    for (const entry of this.cryptoMaps.get(mapName)?.staticEntries.values() ?? []) {
++      for (const peer of entry.peers) {
++        let session = sessions.find((known) => known.peer === peer);
++        if (session === undefined) {
++          session = { peer, port: 500, interfaceName, phase1Id: '(none)', uptimeSeconds: null, ike: [], flows: [] };
++          sessions.push(session);
++        }
++        const listed = new Set(session.flows.map((flow) => flow.permit));
++        for (const permit of this.allSelectorsForEntry(entry).map((selector) => this.flowText(selector))) {
++          if (listed.has(permit)) continue;
++          session.flows.push({
++            permit, activeSas: 0, origin: 'crypto map', decapsulated: 0, decapsulationDrops: 0,
++            encapsulated: 0, encapsulationDrops: 0, remainingKilobytes: 0, remainingSeconds: 0,
++          });
++        }
++      }
++    }
++  }
++
+   showCryptoIPSecSALifetime(): string {
+     return formatSaLifetime(this.globalSALifetimeKB, this.globalSALifetimeSeconds);
+   }
+diff --git a/src/network/ipsec/IPSecTypes.ts b/src/network/ipsec/IPSecTypes.ts
+index 78b857270..25447ad35 100644
+--- a/src/network/ipsec/IPSecTypes.ts
++++ b/src/network/ipsec/IPSecTypes.ts
+@@ -108,6 +108,7 @@ export interface CryptoMapEntry {
+   peerHostname?: string;
+   /** Huawei `ike-peer NAME` — named peer whose remote-address feeds `peers`. */
+   ikePeerName?: string;
++  isakmpPolicyPriority?: number;
+   localIdentity?: string;
+   acceptedPeerIdentities?: readonly string[];
+   requirePeerIdentity?: boolean;
+@@ -256,6 +257,7 @@ export interface IKE_SA {
+   exchangeMode?: 'main' | 'aggressive';
+   failureReason?: string;
+   failedPhase?: 1 | 2;
++  ikeVersion?: 1 | 2;
+ }
+ 
+ /** DPD notify carried over UDP 500 — the ACK must echo the probe's seq (RFC 3706). */
+diff --git a/src/network/ipsec/events.ts b/src/network/ipsec/events.ts
+index ca9d87d8a..7a57dd3f5 100644
+--- a/src/network/ipsec/events.ts
++++ b/src/network/ipsec/events.ts
+@@ -72,6 +72,8 @@ export interface IpsecNegotiationFailedPayload extends IpsecDeviceRef {
+   peerIp: string;
+   phase: 1 | 2;
+   reason: string;
++  spiInitiator?: string;
++  spiResponder?: string;
+ }
+ 
+ // ── DPD (Dead Peer Detection) ──────────────────────────────────────────
+diff --git a/src/network/ipsec/views/VrpIkePeer.ts b/src/network/ipsec/views/VrpIkePeer.ts
+index d3ab07ff0..cccf02700 100644
+--- a/src/network/ipsec/views/VrpIkePeer.ts
++++ b/src/network/ipsec/views/VrpIkePeer.ts
+@@ -117,6 +117,7 @@ function applyToEntry(entry: CryptoMapEntry, peer: VrpKeyringPeer, fallbackName:
+   entry.ikeVersion = peer.onlyVersion;
+   entry.exchangeMode = peer.onlyVersion === 2 ? undefined : peer.exchangeMode;
+   entry.ikev2ProfileName = peer.onlyVersion === 2 ? profileName : undefined;
++  entry.isakmpPolicyPriority = peer.proposal;
+   entry.localIdentity = localIdentityOf(peer, fallbackName);
+   const checked = peer.remoteId !== undefined && peer.remoteIdType !== 'any' && peer.remoteIdType !== 'none';
+   entry.acceptedPeerIdentities = checked ? [peer.remoteId!] : undefined;

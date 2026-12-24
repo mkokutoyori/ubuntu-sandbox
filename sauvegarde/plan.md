@@ -41,6 +41,20 @@ Vues et CLI :
 - Partie 2 terminee : regression, typecheck, PDF, e2e faits. Reste le chapitre 11 (agent wt-swan).
 # Partie 4 (worktree /home/user/wt-partie4, branche ipsec-partie4)
 Chapitres 22 a 28 + annexes. Numeros : 16-21 = partie 3 (agent livre). 22 methode, 23 phase 1, 24 monte mais rien ne passe, 25 durcir, 26 auditer, 27 TP une journee aux Moulins, 28 Et maintenant ?, annexes A B C (29, 30, 31).
+Mesures : /tmp/ip/p4/*.txt (scripts) *.out, lanceur /tmp/ip/p4/run.sh LAB SCRIPT OUT [SAVE].
+## Defauts mesures
+- FGT `get vpn ipsec stats tunnel` : selectors up = total meme si un selecteur est tombe.
+- IOS `show crypto session` : aucune ligne pour un pair de crypto map sans SA (vrai IOS : Session status: DOWN).
+- VRP display ike sa verbose IKEv1 : pas de cookie initiateur, cookie repondeur a moitie nul.
+- IOS `show crypto session` : IKE inactive sans SA IPsec -> doit dire DOWN-NEGOTIATING (table 74 de la ref. S-Z), et lister les pairs sans SA en DOWN avec IPSEC FLOW / Active SAs: 0.
+- VRP : IKEv1 propose TOUTES les ike proposal, pas celle de l'ike peer (vu en mode agressif : transform=2) ; echec IKEv2 note v1 dans display ike sa / error-info.
+- FGT journal : echecs avec cookies perimes ou a zero, evenement delete_phase1_sa pour une SA qui n'a jamais existe.
+- VRP `nat outbound ACL` sur le WAN ne traduit rien tant qu'on n'a pas tape un `nat inside` qui n'existe pas en VRP.
+- tcpreplay d'un pcap ESP : les paquets rejoues n'atteignent pas le compteur Replay Failure (charge ESP opaque).
+- iptables : cible TCPMSS absente (--clamp-mss-to-pmtu, --set-mss).
+- FGT journal : in_spi sans guillemets quand il n'a que des chiffres.
+- charon : rightid jamais verifie cote initiateur ; identite FQDN affichee avec son '@' (vrai charon : sans). A voir avec la branche livre.
+- FGT : refus d'identite (peertype one / peerid) comme repondeur : rien au journal VPN.
 # ipsec-swan : reste a faire (worktree /home/user/wt-swan, sans push)
 FAIT et commite : fusion du nouveau mandeng, Charon.ts adapte, ESP dans UDP 4500 (NOMADE-LNX ping 2/2),
 plusieurs CHILD_SA par IKE_SA, renouvellements sur place ; sondes 18/18 et 15/15.
