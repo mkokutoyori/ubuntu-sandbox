@@ -47,10 +47,8 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#no deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 10:22:37.922: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:22:37.919: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 10:22:37.922: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.14 (manual)
-*Dec 28 10:22:37.922: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
 ```
 
 Lundi, huit heures. Ancelin ne peut plus commander de farine :
@@ -92,7 +90,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
 R-KERMARIC(config-ext-nacl)#permit ip 10.21.0.0 0.0.0.255 10.10.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 10:20:57.822: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:20:57.869: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -145,8 +143,8 @@ La phase 1 n'a pas bougé : même correspondant, même bureau. Et une **seule** 
 ```powershell
 PS C:\Users\User> ping -n 2 10.21.0.1
 Pinging 10.21.0.1 with 32 bytes of data:
-Reply from 10.21.0.1: bytes=32 time=<1ms TTL=254
-Reply from 10.21.0.1: bytes=32 time=<1ms TTL=254
+Reply from 10.21.0.1: bytes=32 time<1ms TTL=254
+Reply from 10.21.0.1: bytes=32 time<1ms TTL=254
 
 Ping statistics for 10.21.0.1:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
@@ -154,7 +152,7 @@ Approximate round trip times in milli-seconds:
     Minimum = 0ms, Maximum = 0ms, Average = 0ms
 PS C:\Users\User> ping -n 1 10.20.0.10
 Pinging 10.20.0.10 with 32 bytes of data:
-Reply from 10.20.0.10: bytes=32 time=<1ms TTL=126
+Reply from 10.20.0.10: bytes=32 time<1ms TTL=126
 
 Ping statistics for 10.20.0.10:
     Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
@@ -269,7 +267,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended SORTIE-INTERNET
 R-KERMARIC(config-ext-nacl)#15 deny ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 10:25:23.923: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:25:23.920: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear ip nat translation *
 R-KERMARIC#write memory
 Building configuration...
@@ -284,8 +282,8 @@ Extended IP access list SORTIE-INTERNET
 ```powershell
 PS C:\Users\User> ping -n 2 10.30.0.10
 Pinging 10.30.0.10 with 32 bytes of data:
-Reply from 10.30.0.10: bytes=32 time=<1ms TTL=62
-Reply from 10.30.0.10: bytes=32 time=<1ms TTL=62
+Reply from 10.30.0.10: bytes=32 time<1ms TTL=62
+Reply from 10.30.0.10: bytes=32 time<1ms TTL=62
 
 Ping statistics for 10.30.0.10:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),

@@ -170,7 +170,7 @@ R-KERMARIC(config-crypto-map)#set transform-set AES256-SHA256
 R-KERMARIC(config-crypto-map)#set ikev2-profile PROFIL-TREVAL
 R-KERMARIC(config-crypto-map)#match address KERMARIC-TREVAL
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:24:15.807: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:24:15.707: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -182,7 +182,7 @@ Une seule carte par interface, mais autant de **lignes** que de correspondants :
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w ikev2.pcap ip &
-[1] 60
+[1] 62
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -195,19 +195,19 @@ PS C:\Users\User> curl.exe -s http://10.10.0.20/
 
 ```console
 root@ecoute:~# kill %1
-root@ecoute:~# 17 packets captured
-17 packets received by filter
+root@ecoute:~# 15 packets captured
+15 packets received by filter
 0 packets dropped by kernel
 tcpdump -n -r ikev2.pcap -c 8
 reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:24:37.807477 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-08:24:37.807494 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
-08:24:37.807505 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
-08:24:37.807514 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
-08:24:37.807520 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x78b0960b,seq=0x1), length 104
-08:24:37.807527 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0xd5bd7c73,seq=0x1), length 104
-08:24:37.807533 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x78b0960b,seq=0x2), length 104
-08:24:37.807542 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x78b0960b,seq=0x3), length 168
+08:24:37.707477 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+08:24:37.707494 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
+08:24:37.707505 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+08:24:37.707514 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
+08:24:37.707519 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x5540564a,seq=0x1), length 104
+08:24:37.707527 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x032f257e,seq=0x1), length 104
+08:24:37.707533 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x5540564a,seq=0x2), length 104
+08:24:37.707542 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x5540564a,seq=0x3), length 168
 [1]+  Done                    tcpdump -i eth0 -n -w ikev2.pcap ip
 ```
 
@@ -216,7 +216,7 @@ Comptez : `ikev2_init`, deux messages ; `ikev2_auth`, deux messages ; et ESP dé
 ```console
 root@ecoute:~# tcpdump -n -v -c 4 -r ikev2.pcap udp port 500
 reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:24:37.807477 IP (tos 0x0, ttl 63, id 43115, offset 0, flags [DF], proto UDP (17), length 460)
+08:24:37.707477 IP (tos 0x0, ttl 63, id 43115, offset 0, flags [DF], proto UDP (17), length 460)
     203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[I]:
     (sa: len=44
         (p: #1 protoid=isakmp transform=4 len=44
@@ -225,10 +225,10 @@ reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 26214
             (t: #3 type=integ id=#12 )
             (t: #4 type=dh id=modp2048 )))
     (v2ke: len=256 group=modp2048)
-    (nonce: len=32 data=(53bb0878ccd55c2297b2...79a2beb6f0ed8d95f25d7e504fba98f53aac008b))
+    (nonce: len=32 data=(0761bdbe6afa4f15b69b...43ca6be38da0f71a47cbf7197ea762024f6befe6))
     (n: prot_id=#0 type=16388(nat_detection_source_ip))
     (n: prot_id=#0 type=16389(nat_detection_destination_ip))
-08:24:37.807494 IP (tos 0x0, ttl 63, id 30912, offset 0, flags [DF], proto UDP (17), length 460)
+08:24:37.707494 IP (tos 0x0, ttl 63, id 30912, offset 0, flags [DF], proto UDP (17), length 460)
     203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[R]:
     (sa: len=44
         (p: #1 protoid=isakmp transform=4 len=44
@@ -237,13 +237,13 @@ reading from file ikev2.pcap, link-type EN10MB (Ethernet), snapshot length 26214
             (t: #3 type=integ id=#12 )
             (t: #4 type=dh id=modp2048 )))
     (v2ke: len=256 group=modp2048)
-    (nonce: len=32 data=(8caa3c429e876db39242...d408bef289f4fc481fb89046f56033423974a3dd))
+    (nonce: len=32 data=(76f05ec5a22685260020...cfac94d709907f063dcef3e3535f48842aeca332))
     (n: prot_id=#0 type=16388(nat_detection_source_ip))
     (n: prot_id=#0 type=16389(nat_detection_destination_ip))
-08:24:37.807505 IP (tos 0x0, ttl 63, id 43116, offset 0, flags [DF], proto UDP (17), length 252)
+08:24:37.707505 IP (tos 0x0, ttl 63, id 43116, offset 0, flags [DF], proto UDP (17), length 252)
     203.0.113.10.500 > 203.0.113.2.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[I]:
     (v2e: len=192)
-08:24:37.807514 IP (tos 0x0, ttl 63, id 30913, offset 0, flags [DF], proto UDP (17), length 252)
+08:24:37.707514 IP (tos 0x0, ttl 63, id 30913, offset 0, flags [DF], proto UDP (17), length 252)
     203.0.113.2.500 > 203.0.113.10.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[R]:
     (v2e: len=192)
 ```
@@ -269,7 +269,7 @@ R-KERMARIC#show crypto ikev2 sa
 Tunnel-id Local                 Remote                fvrf/ivrf            Status
 1         203.0.113.10/500      203.0.113.2/500       none/none            READY
       Encr: AES-CBC, keysize: 256, PRF: SHA256, Hash: SHA256, DH Grp:14, Auth sign: PSK, Auth verify: PSK
-      Life/Active Time: 3600/60 sec
+      Life/Active Time: 86400/60 sec
 
  IPv6 Crypto IKEv2  SA
 R-KERMARIC#show crypto ikev2 session
@@ -280,10 +280,10 @@ Session-id:1, Status:UP-ACTIVE, IKE count:1, CHILD count:1
 Tunnel-id Local                 Remote                fvrf/ivrf            Status
 1         203.0.113.10/500      203.0.113.2/500       none/none            READY
       Encr: AES-CBC, keysize: 256, PRF: SHA256, Hash: SHA256, DH Grp:14, Auth sign: PSK, Auth verify: PSK
-      Life/Active Time: 3600/60 sec
+      Life/Active Time: 86400/60 sec
 Child sa: local selector  10.20.0.0/0 - 10.20.0.255/65535
           remote selector 10.10.0.0/0 - 10.10.0.255/65535
-          ESP spi in/out: 0xD5BD7C73/0x78B0960B
+          ESP spi in/out: 0x32F257E/0x5540564A
 
  IPv6 Crypto IKEv2 Session
 ```
@@ -326,8 +326,8 @@ IPsec SA: created 1/1
 ```powershell
 PS C:\Users\User> ping -n 2 10.20.0.10
 Pinging 10.20.0.10 with 32 bytes of data:
-Reply from 10.20.0.10: bytes=32 time=<1ms TTL=126
-Reply from 10.20.0.10: bytes=32 time=<1ms TTL=126
+Reply from 10.20.0.10: bytes=32 time<1ms TTL=126
+Reply from 10.20.0.10: bytes=32 time<1ms TTL=126
 
 Ping statistics for 10.20.0.10:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
@@ -341,7 +341,7 @@ Un détail vous a peut-être gratté. Dans `IKE_SA_INIT`, on envoie sa valeur Di
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w groupes.pcap udp port 500 &
-[1] 61
+[1] 63
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -357,7 +357,7 @@ FGT-TREVAL # diagnose vpn ike gateway clear name VPN-KERMARIC
 ```powershell
 PS C:\Users\User> ping -n 1 10.20.0.10
 Pinging 10.20.0.10 with 32 bytes of data:
-Reply from 10.20.0.10: bytes=32 time=<1ms TTL=126
+Reply from 10.20.0.10: bytes=32 time<1ms TTL=126
 
 Ping statistics for 10.20.0.10:
     Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
@@ -369,8 +369,8 @@ Aucune coupure. Pourtant, il s'est passé quelque chose :
 
 ```console
 root@ecoute:~# kill %1
-root@ecoute:~# 10 packets captured
-10 packets received by filter
+root@ecoute:~# 8 packets captured
+8 packets received by filter
 0 packets dropped by kernel
 tcpdump -n -v -r groupes.pcap | grep -E 'ikev2_|v2ke|type=17'
 reading from file groupes.pcap, link-type EN10MB (Ethernet), snapshot length 262144
@@ -397,7 +397,7 @@ Mais retirons le second choix :
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w refus.pcap udp port 500 &
-[1] 63
+[1] 65
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -458,15 +458,14 @@ R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
 R-KERMARIC(config-ext-nacl)#no permit ip 10.20.0.0 0.0.0.255 10.10.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#permit ip 10.20.0.0 0.0.0.255 host 10.10.0.20
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 08:28:45.807: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:28:45.707: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 08:28:45.807: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.14 (manual)
 ```
 
 ```powershell
 PS C:\Users\User> ping -n 1 10.10.0.20
 Pinging 10.10.0.20 with 32 bytes of data:
-Reply from 10.10.0.20: bytes=32 time=<1ms TTL=62
+Reply from 10.10.0.20: bytes=32 time<1ms TTL=62
 
 Ping statistics for 10.10.0.20:
     Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
@@ -501,9 +500,8 @@ R-KERMARIC(config)#ip access-list extended KERMARIC-TREVAL
 R-KERMARIC(config-ext-nacl)#no permit ip 10.20.0.0 0.0.0.255 host 10.10.0.20
 R-KERMARIC(config-ext-nacl)#permit ip 10.20.0.0 0.0.0.255 10.10.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 08:29:49.808: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:29:49.707: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 08:29:49.808: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -537,9 +535,8 @@ R-KERMARIC(config)#crypto ikev2 keyring CLES
 R-KERMARIC(config-ikev2-keyring)#peer TREVAL
 R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key Froment-Dore-2460
 R-KERMARIC(config-ikev2-keyring-peer)#end
-*Dec 28 08:30:29.808: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:30:29.708: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 08:30:29.808: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
 ```
 
 ### Exercice : une clé retapée de mémoire
@@ -554,7 +551,7 @@ R-KERMARIC#clear crypto session
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w exercice.pcap udp port 500 &
-[1] 67
+[1] 69
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -574,10 +571,10 @@ root@ecoute:~# 4 packets captured
 0 packets dropped by kernel
 tcpdump -n -r exercice.pcap
 reading from file exercice.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:31:09.808180 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
-08:31:09.808196 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
-08:31:09.808206 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
-08:31:09.808212 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
+08:31:09.708059 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: parent_sa ikev2_init[I]
+08:31:09.708075 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: parent_sa ikev2_init[R]
+08:31:09.708086 IP 203.0.113.10.500 > 203.0.113.2.500: isakmp: child_sa  ikev2_auth[I]
+08:31:09.708091 IP 203.0.113.2.500 > 203.0.113.10.500: isakmp: child_sa  ikev2_auth[R]
 [1]+  Done                    tcpdump -i eth0 -n -w exercice.pcap udp port 500
 ```
 
@@ -597,9 +594,8 @@ R-KERMARIC(config)#crypto ikev2 keyring CLES
 R-KERMARIC(config-ikev2-keyring)#peer TREVAL
 R-KERMARIC(config-ikev2-keyring-peer)#pre-shared-key Froment-Dore-2406
 R-KERMARIC(config-ikev2-keyring-peer)#end
-*Dec 28 08:32:13.808: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:32:13.708: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear crypto session
-*Dec 28 08:32:13.808: %CRYPTO-5-IKMP_SA_NOT_AUTH: IKE SA deleted with peer 203.0.113.2 (manual)
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -608,8 +604,8 @@ Building configuration...
 ```powershell
 PS C:\Users\User> ping -n 2 10.10.0.10
 Pinging 10.10.0.10 with 32 bytes of data:
-Reply from 10.10.0.10: bytes=32 time=<1ms TTL=126
-Reply from 10.10.0.10: bytes=32 time=<1ms TTL=126
+Reply from 10.10.0.10: bytes=32 time<1ms TTL=126
+Reply from 10.10.0.10: bytes=32 time<1ms TTL=126
 
 Ping statistics for 10.10.0.10:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),

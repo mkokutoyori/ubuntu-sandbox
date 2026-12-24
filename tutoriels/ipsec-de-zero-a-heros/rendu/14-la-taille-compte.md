@@ -10,7 +10,7 @@ Sur un lien Ethernet, un paquet IP fait au plus 1 500 octets. C'est la **MTU** (
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w taille.pcap esp &
-[1] 91
+[1] 93
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -33,8 +33,8 @@ root@ecoute:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -v -c 1 -r taille.pcap
 reading from file taille.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-10:15:08.719985 IP (tos 0x0, ttl 62, id 44931, offset 0, flags [DF], proto ESP (50), length 156)
-    203.0.113.14 > 203.0.113.10: ESP(spi=0xb3a38825,seq=0x4), length 136
+10:15:08.717070 IP (tos 0x0, ttl 62, id 44931, offset 0, flags [DF], proto ESP (50), length 156)
+    203.0.113.14 > 203.0.113.10: ESP(spi=0xa6b2d167,seq=0x4), length 136
 [1]+  Done                    tcpdump -i eth0 -n -w taille.pcap esp
 ```
 
@@ -84,7 +84,7 @@ Sous Windows, les options sont `-f` et `-l` :
 ```powershell
 PS C:\Users\User> ping -n 1 -f -l 1410 10.30.0.10
 Pinging 10.30.0.10 with 1410 bytes of data:
-Reply from 10.30.0.10: bytes=1410 time=<1ms TTL=62
+Reply from 10.30.0.10: bytes=1410 time<1ms TTL=62
 
 Ping statistics for 10.30.0.10:
     Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),
@@ -189,7 +189,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#interface GigabitEthernet0/1
 R-KERMARIC(config-if)#ip tcp adjust-mss 1360
 R-KERMARIC(config-if)#end
-*Dec 28 10:18:33.821: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:18:33.868: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -205,7 +205,7 @@ Le maximum théorique serait 1 438 − 40 = 1 398. On prend de la marge pour les
 
 ```console
 root@srv-erp:~# tcpdump -i eth0 -n -c 2 -w syn.pcap tcp port 80 &
-[1] 95
+[1] 97
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -220,8 +220,8 @@ root@srv-erp:~# 2 packets captured
 0 packets dropped by kernel
 tcpdump -n -r syn.pcap
 reading from file syn.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-10:19:13.721853 IP 10.20.0.10.49156 > 10.10.0.20.80: Flags [S], seq 3350747901, win 65535, options [mss 1360,sackOK,TS val 10150800 ecr 0,nop,wscale 7], length 0
-10:19:13.721853 IP 10.10.0.20.80 > 10.20.0.10.49156: Flags [S.], seq 1367923947, ack 3350747902, win 65535, options [mss 1460,sackOK,TS val 10150800 ecr 10150800,nop,wscale 7], length 0
+10:19:13.868791 IP 10.20.0.10.49156 > 10.10.0.20.80: Flags [S], seq 1799588192, win 65535, options [mss 1360,sackOK,TS val 10150850 ecr 0,nop,wscale 7], length 0
+10:19:13.868791 IP 10.10.0.20.80 > 10.20.0.10.49156: Flags [S.], seq 1906153470, ack 1799588193, win 65535, options [mss 1460,sackOK,TS val 10150850 ecr 10150850,nop,wscale 7], length 0
 [1]+  Done                    tcpdump -i eth0 -n -c 2 -w syn.pcap tcp port 80
 ```
 
