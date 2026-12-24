@@ -576,6 +576,7 @@ export const ORACLE_ERRORS = {
   ORA_28101: 'ORA-28101: policy already exists',
   ORA_28102: 'ORA-28102: policy does not exist',
   ORA_28103: 'ORA-28103: adding a policy to an object owned by SYS is not allowed',
+  ORA_28113: 'ORA-28113: policy predicate has error',
   ORA_28104: 'ORA-28104: input value for %s is not valid',
   ORA_28138: 'ORA-28138: Error in Policy Predicate',
   ORA_46250: "ORA-46250: Invalid value for argument '%s'",

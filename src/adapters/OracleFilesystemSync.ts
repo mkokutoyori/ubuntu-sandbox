@@ -30,6 +30,7 @@ import type { Errno } from '@/network/core/Errno';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
+import type { OracleInstance } from '@/database/oracle/OracleInstance';
 import { alertXmlMessage, databaseAlertXmlPath, type AlertLogEntry } from '@/database/oracle/alert/AlertLog';
 import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, oracleError } from '@/database/oracle/OracleConfig';
 import { hostNowMs, hostOffsetLabel, hostWallDate } from '@/database/oracle/time/OracleHostClock';
@@ -185,11 +186,7 @@ export class OracleFilesystemSync {
           writeAsOracle(dev, `${ORACLE_CONFIG.DIAG_TRACE}/alert_${sid}.log`, line + '\n');
           return;
         }
-        const entries = instance.alertLog().entries();
-        const host = { name: instance.hostName(), address: instance.hostAddress() };
-        const xml = (entry: AlertLogEntry): string => alertXmlMessage(entry, 'rdbms', host);
-        this.mirrorLog(dev, deviceId, `${ORACLE_CONFIG.DIAG_TRACE}/alert_${sid}.log`, entries.length, line + '\n', () => instance.getAlertLog().join('\n') + '\n');
-        this.mirrorLog(dev, deviceId, databaseAlertXmlPath(), entries.length, xml(entries[entries.length - 1]), () => entries.map(xml).join(''));
+        this.mirrorAlertLog(dev, deviceId, sid, instance, line);
       }),
 
       this.bus.subscribe('oracle.listener.connection-logged', (e) => {
@@ -642,6 +639,22 @@ export class OracleFilesystemSync {
     const storage = db.storage as import('@/database/oracle/OracleStorage').OracleStorage;
     return controlFileStructureOf(
       db.instance.databaseName, db.instance.getDbId(), storage.listDatafiles());
+  }
+
+  private mirrorAlertLog(dev: FsEquipment, deviceId: string, sid: string, instance: OracleInstance, added: string): void {
+    const entries = instance.alertLog().entries();
+    const host = { name: instance.hostName(), address: instance.hostAddress() };
+    const xml = (entry: AlertLogEntry): string => alertXmlMessage(entry, 'rdbms', host);
+    this.mirrorLog(dev, deviceId, `${ORACLE_CONFIG.DIAG_TRACE}/alert_${sid}.log`, entries.length, added + '\n', () => instance.getAlertLog().join('\n') + '\n');
+    this.mirrorLog(dev, deviceId, databaseAlertXmlPath(), entries.length, xml(entries[entries.length - 1]), () => entries.map(xml).join(''));
+  }
+
+  rewriteAlertLog(deviceId: string): void {
+    const dev = this.dev(deviceId);
+    const instance = this.ctx.resolveDatabase(deviceId)?.instance;
+    if (!dev || !instance || instance.alertLog().entries().length === 0) return;
+    for (const key of [...this.linesWritten.keys()]) if (key.startsWith(`${deviceId}:${ORACLE_CONFIG.DIAG_TRACE}/alert_`) || key === `${deviceId}:${databaseAlertXmlPath()}`) this.linesWritten.delete(key);
+    this.mirrorAlertLog(dev, deviceId, instance.config.sid, instance, '');
   }
 
   private mirrorLog(dev: FsEquipment, deviceId: string, path: string, count: number, added: string, whole: () => string): void {

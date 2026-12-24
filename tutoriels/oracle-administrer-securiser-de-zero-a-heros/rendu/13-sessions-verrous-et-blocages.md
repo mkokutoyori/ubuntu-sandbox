@@ -26,7 +26,7 @@ Grant succeeded.
 
 ```sqlplus
 oracle@srv-ora:~$ sqlplus karim/karim
-Last Successful login time: Mon Dec 28 2026 08:16:56 +00:00
+Last Successful login time: Mon Dec 28 2026 08:17:03 +00:00
 
 Connected to:
 Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -49,7 +49,7 @@ Il n'a pas tapé `COMMIT`. Le téléphone a sonné.
 
 ```sqlplus
 oracle@srv-ora:~$ sqlplus lucie/compta
-Last Successful login time: Mon Dec 28 2026 08:16:56 +00:00
+Last Successful login time: Mon Dec 28 2026 08:17:03 +00:00
 
 Connected to:
 Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -112,9 +112,9 @@ SQL> SELECT sid, serial#, username, status, blocking_session, event, seconds_in_
 
        SID    SERIAL# USERNAME STATUS   BLOCKING_SESSION EVENT                            SECONDES
 ---------- ---------- -------- -------- ---------------- ------------------------------ ----------
-        42      32799 KARIM    INACTIVE                  SQL*Net message from client             0
-        43      24262 LUCIE    ACTIVE                 42 enq: TX - row lock contention          95
-        44      48616 SYS      ACTIVE                    SQL*Net message from client             0
+        26      30306 KARIM    INACTIVE                  SQL*Net message from client             0
+        27      12221 LUCIE    ACTIVE                 26 enq: TX - row lock contention          95
+        28      37609 SYS      ACTIVE                    SQL*Net message from client             0
 ```
 
 Lisons ligne par ligne :
@@ -134,10 +134,10 @@ SQL> SELECT sid, type, lmode, request, block FROM v$lock WHERE type IN ('TM', 'T
 
        SID TY      LMODE    REQUEST      BLOCK
 ---------- -- ---------- ---------- ----------
-        42 TM          3          0          0
-        42 TX          6          0          1
-        43 TM          3          0          0
-        43 TX          0          6          0
+        26 TM          3          0          0
+        26 TX          6          0          1
+        27 TM          3          0          0
+        27 TX          0          6          0
 ```
 
 Deux types de verrous nous intéressent :
@@ -161,8 +161,8 @@ SQL> SELECT o.object_name, l.oracle_username, l.session_id, l.locked_mode
 
 OBJECT_NAME      ORACLE_USERNAME  SESSION_ID LOCKED_MODE
 ---------------- ---------------- ---------- -----------
-RESERVATIONS     KARIM                    42           3
-RESERVATIONS     LUCIE                    43           3
+RESERVATIONS     KARIM                    26           3
+RESERVATIONS     LUCIE                    27           3
 ```
 
 ### Le dénouement
@@ -332,7 +332,7 @@ SQL> SELECT a.username AS attend, b.username AS bloque, b.sid, b.serial#, b.mach
 
 ATTEND   BLOQUE          SID    SERIAL# MACHINE    STATUS
 -------- -------- ---------- ---------- ---------- --------
-LUCIE    KARIM            42      32799 srv-ora    INACTIVE
+LUCIE    KARIM            26      30306 srv-ora    INACTIVE
 ```
 
 Avant toute chose, on **téléphone**. « Karim, vous avez une modification en cours, je peux ? » Fermer une session, c'est annuler tout ce qu'elle n'a pas validé. Peut-être une ligne, peut-être une matinée de saisie.
@@ -340,7 +340,7 @@ Avant toute chose, on **téléphone**. « Karim, vous avez une modification en c
 Karim ne répond pas. La transaction dure depuis vingt minutes, la comptabilité est arrêtée : vous tranchez.
 
 ```sqlplus
-SQL> ALTER SYSTEM KILL SESSION '42,32799' IMMEDIATE;
+SQL> ALTER SYSTEM KILL SESSION '26,30306' IMMEDIATE;
 
 System altered.
 ```
@@ -373,8 +373,8 @@ SELECT nuits FROM hotel.reservations WHERE reservation_id = 5
 *
 ERROR at line 1:
 ORA-03135: connection lost contact
-Process ID: 103
-Session ID: 42 Serial number: 32799
+Process ID: 89
+Session ID: 26 Serial number: 30306
 ```
 
 ::: error
@@ -414,7 +414,7 @@ SQL> SELECT prix_nuit FROM hotel.chambres WHERE chambre_id = 101;
 
 ```sqlplus
 oracle@srv-ora:~$ sqlplus hotel/hotel
-Last Successful login time: Mon Dec 28 2026 08:55:01 +00:00
+Last Successful login time: Mon Dec 28 2026 09:08:03 +00:00
 
 Connected to:
 Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -440,7 +440,7 @@ SQL> SELECT b.username AS bloque, a.username AS attend, a.seconds_in_wait AS sec
 
 BLOQUE   ATTEND     SECONDES ORDRE
 -------- -------- ---------- --------------------------------------------------
-HOTEL    HOTEL           420 ALTER SYSTEM KILL SESSION '49,28531';
+HOTEL    HOTEL           420 ALTER SYSTEM KILL SESSION '33,18552';
 ```
 
 Pour écrire une apostrophe dans un texte SQL, on la double : c'est ce qui donne ces drôles de `'''`. Gardez cette requête sous la main, elle vous servira toute votre carrière.

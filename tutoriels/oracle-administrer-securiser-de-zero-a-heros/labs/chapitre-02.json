@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "Oracle de zero a heros - Hotel des Trois Sapins",
-  "exportedAt": "2026-12-24T12:09:30.730Z",
+  "exportedAt": "2026-12-24T12:16:55.083Z",
   "devices": [
     {
       "id": "1798445100000-1",
@@ -1733,6 +1733,52 @@
         ],
         "archiveLogMode": false,
         "forceLogging": false
+      },
+      "oracleControlFile": {
+        "alertLog": [
+          {
+            "recordId": 1,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Starting ORACLE instance (normal)"
+          },
+          {
+            "recordId": 2,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 3,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 4,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 5,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1000432"
+          },
+          {
+            "recordId": 6,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE OPEN"
+          }
+        ]
       }
     },
     {

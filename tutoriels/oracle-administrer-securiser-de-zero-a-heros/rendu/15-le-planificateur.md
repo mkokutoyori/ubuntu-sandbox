@@ -107,7 +107,7 @@ SQL> SELECT * FROM hotel.occupation;
 
 RELEVE_LE        CHAMBRES_PRISES
 ---------------- ---------------
-28/12/2026 09:09               4
+28/12/2026 09:17               4
 ```
 
 Une ligne dans la table : le travail est fait. S'il y avait eu une erreur, elle se serait affichée ici, dans votre session.
@@ -125,7 +125,7 @@ SQL> SELECT * FROM hotel.occupation ORDER BY releve_le;
 
 RELEVE_LE        CHAMBRES_PRISES
 ---------------- ---------------
-28/12/2026 09:09               4
+28/12/2026 09:17               4
 29/12/2026 02:30               3
 30/12/2026 02:30               3
 ```
@@ -147,7 +147,7 @@ SQL> SELECT TO_CHAR(actual_start_date, 'DD/MM/YYYY HH24:MI') AS debut, status, e
 
 DEBUT            STATUS         ERROR# DUREE
 ---------------- ---------- ---------- --------------
-28/12/2026 09:09 SUCCEEDED           0 +000 00:00:00
+28/12/2026 09:17 SUCCEEDED           0 +000 00:00:00
 29/12/2026 02:30 SUCCEEDED           0 +000 00:00:00
 30/12/2026 02:30 SUCCEEDED           0 +000 00:00:00
 ```

@@ -174,7 +174,7 @@ PL/SQL procedure successfully completed.
 
 ```sqlplus
 user@pc-admin:~$ sqlplus karim/karim@srv-ora/annexe
-Last Successful login time: Mon Dec 28 2026 08:16:52 +00:00
+Last Successful login time: Mon Dec 28 2026 08:17:03 +00:00
 
 Connected to:
 Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -249,7 +249,7 @@ Cent passages la veille. L'essai immédiat prouve que la procédure marche **et*
 
 ```sqlplus
 oracle@srv-ora:~$ sqlplus hotel/hotel
-Last Successful login time: Mon Dec 28 2026 08:52:01 +00:00
+Last Successful login time: Mon Dec 28 2026 09:08:03 +00:00
 
 Connected to:
 Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -262,7 +262,7 @@ SQL> UPDATE hotel.annexe_chambres SET prix_nuit = 129;
 
 ```sqlplus
 oracle@srv-ora:~$ sqlplus hotel/hotel
-Last Successful login time: Thu Dec 31 2026 03:01:29 +00:00
+Last Successful login time: Thu Dec 31 2026 03:01:27 +00:00
 
 Connected to:
 Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production
@@ -285,13 +285,13 @@ SQL> SELECT b.username AS bloque, b.sid, b.serial#, b.status, b.machine, a.secon
 
 BLOQUE          SID    SERIAL# STATUS   MACHINE      SECONDES EVENT
 -------- ---------- ---------- -------- ---------- ---------- ------------------------------
-HOTEL            53        887 INACTIVE srv-ora           600 enq: TX - row lock contention
+HOTEL            37      24050 INACTIVE srv-ora           600 enq: TX - row lock contention
 ```
 
 Tout est là. La session bloquante est `INACTIVE` depuis un bon moment : quelqu'un a voulu passer **toutes** les cabanes à 129 euros (regardez, il manquait un `WHERE`…) et n'a jamais validé. Dans la vraie vie, vous téléphonez. Ici, c'est vous, et vous vous donnez l'autorisation :
 
 ```sqlplus
-SQL> ALTER SYSTEM KILL SESSION '53,887' IMMEDIATE;
+SQL> ALTER SYSTEM KILL SESSION '37,24050' IMMEDIATE;
 
 System altered.
 ```

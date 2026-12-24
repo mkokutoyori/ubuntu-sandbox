@@ -17,8 +17,10 @@
  * fichiers de la base en `rw-r-----`, viennent de la capture 19.3 `p33`
  * (`Clearing online redo logfile 1 complete`).
  *
- * Discrimination (`git stash`) : 11 des 12 cas tombent
- * avant le correctif. Passe des deux cotes : la base intacte, qui n'exporte
+ * Discrimination (`git stash`) : 11 des 12 premiers cas
+ * tombent avant le correctif ; le journal d'alerte (avant-dernier cas) et les vues posees sur
+ * un tablespace cree (dernier cas : rejouees avant que les fichiers de donnees existent, elles tombaient en ORA-01116 sans un mot, et le compte
+ * suivant reprenait un USER_ID deja pris) tombent chacun avec les sources d'avant leur propre correctif. Passe des deux cotes : la base intacte, qui n'exporte
  * aucun enregistrement (non-regression : les fichiers de lab existants ne
  * grossissent pas).
  */
@@ -176,5 +178,28 @@ describe('OPEN RESETLOGS et les fichiers de la base', () => {
   it('les fichiers de donnees, de controle et de redo sont en rw-r-----', async () => {
     const modes = new Set((await as('oracle', `ls -l ${ORADATA}`)).split('\n').slice(1).filter(Boolean).map((line) => line.slice(0, 10)));
     expect([...modes]).toEqual(['-rw-r-----']);
+  });
+
+  it('reopens with its alert log: the same entries at the same instants, and the next one is appended', async () => {
+    await sql("ALTER SYSTEM SET open_cursors = 451 SCOPE = MEMORY;\nCREATE TABLESPACE garage DATAFILE '/u01/app/oracle/oradata/ORCL/garage01.dbf' SIZE 5M;");
+    const file = 'cat /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log';
+    const before = await as('oracle', file);
+    expect(before).toContain('ALTER SYSTEM SET open_cursors=451 SCOPE=MEMORY;');
+    await reopen();
+    expect(await as('oracle', file)).toBe(before);
+    expect(await sql("SELECT COUNT(*) FROM v$diag_alert_ext WHERE message_text LIKE '%open_cursors=451%';")).toMatch(/^\s*1\s*$/);
+    await sql('ALTER SYSTEM SET open_cursors = 452 SCOPE = MEMORY;');
+    const after = await as('oracle', file);
+    expect(after.startsWith(before)).toBe(true);
+    expect(after).toContain('open_cursors=452');
+  });
+
+  it('reopens with the views over tables of its own tablespaces, numbers the next account after the last one, and rewrites no index of a constraint', async () => {
+    await sql("CREATE TABLESPACE garage DATAFILE '/u01/app/oracle/oradata/ORCL/garage01.dbf' SIZE 5M;\nCREATE USER gardien IDENTIFIED BY gardien QUOTA UNLIMITED ON garage;\nCREATE TABLE gardien.places (id NUMBER PRIMARY KEY, plaque VARCHAR2(10)) TABLESPACE garage;\nINSERT INTO gardien.places VALUES (1, 'AB-123-CD');\nCOMMIT;\nCREATE VIEW gardien.plaques AS SELECT plaque FROM gardien.places WITH READ ONLY;");
+    const saved = await reopen();
+    expect((saved.oracle?.objects ?? []).filter(({ kind }) => kind === 'INDEX')).toEqual([]);
+    expect(await sql('SELECT * FROM gardien.plaques;')).toMatch(/^AB-123-CD$/m);
+    await sql('CREATE USER remplacant IDENTIFIED BY remplacant;');
+    expect(await sql("SELECT COUNT(DISTINCT user_id) FROM dba_users WHERE username IN ('GARDIEN', 'REMPLACANT');")).toMatch(/^\s*2\s*$/);
   });
 });

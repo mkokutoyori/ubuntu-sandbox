@@ -26,7 +26,7 @@ Diag Alert             /u01/app/oracle/diag/rdbms/orcl/ORCL/alert
 Diag Incident          /u01/app/oracle/diag/rdbms/orcl/ORCL/incident
 Diag Cdump             /u01/app/oracle/diag/rdbms/orcl/ORCL/cdump
 Health Monitor         /u01/app/oracle/diag/rdbms/orcl/ORCL/hm
-Default Trace File     /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_311.trc
+Default Trace File     /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_87.trc
 Active Problem Count   0
 Active Incident Count  0
 ORACLE_HOME            /u01/app/oracle/product/19c/dbhome_1
@@ -51,14 +51,6 @@ On commence par la fin, avec `tail` :
 
 ```console
 oracle@srv-ora:~$ tail -n 15 /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log
-Completed checkpoint up to RBA, SCN: 1000880
-ALTER DATABASE ADD LOGFILE GROUP 4 ('/u01/app/oracle/oradata/ORCL/redo04.log') SIZE 50M
-Completed: ALTER DATABASE ADD LOGFILE GROUP 4 ('/u01/app/oracle/oradata/ORCL/redo04.log') SIZE 50M
-ALTER DATABASE DROP LOGFILE GROUP          2
-ORA-1623 signalled during: ALTER DATABASE DROP LOGFILE GROUP          2...
-ALTER DATABASE ADD LOGFILE MEMBER '/u01/app/oracle/fast_recovery_area/redo01b.log' TO GROUP 1
-Completed: ALTER DATABASE ADD LOGFILE MEMBER '/u01/app/oracle/fast_recovery_area/redo01b.log' TO GROUP 1
-ALTER DATABASE ADD LOGFILE MEMBER '/u01/app/oracle/fast_recovery_area/redo02b.log' TO GROUP 2
 Completed: ALTER DATABASE ADD LOGFILE MEMBER '/u01/app/oracle/fast_recovery_area/redo02b.log' TO GROUP 2
 ALTER DATABASE ADD LOGFILE MEMBER '/u01/app/oracle/fast_recovery_area/redo03b.log' TO GROUP 3
 Completed: ALTER DATABASE ADD LOGFILE MEMBER '/u01/app/oracle/fast_recovery_area/redo03b.log' TO GROUP 3
@@ -66,6 +58,14 @@ ALTER DATABASE ADD LOGFILE MEMBER '/u01/app/oracle/fast_recovery_area/redo04b.lo
 Completed: ALTER DATABASE ADD LOGFILE MEMBER '/u01/app/oracle/fast_recovery_area/redo04b.log' TO GROUP 4
 Started service reception/reception/reception
 Started service compta/compta/compta
+2026-12-28T08:52:01.000000+00:00
+Process termination requested for pid 89 [source = rdbms], [info = 2] [request issued by pid: 114, uid: 54321]
+KILL SESSION for sid=(26, 30306):
+  Reason = alter system kill session
+  Mode = KILL HARD SAFE -/-/-
+  Requestor = USER (orapid = 13, ospid = 114, inst = 1)
+  Owner = Process: USER (orapid = 11, ospid = 89)
+  Result = ORA-0
 ```
 
 Si vous avez suivi les chapitres précédents, vous reconnaissez vos propres gestes ! Chaque instruction qui touche à la structure de la base y laisse deux lignes : l'instruction, puis `Completed:` si elle a réussi. Et quand elle échoue, `signalled during:` précédé du numéro de l'erreur.
@@ -126,13 +126,13 @@ L'utilisateur a vu l'erreur à l'écran. Il a peut-être cliqué sur « OK » sa
 
 ```console
 oracle@srv-ora:~$ grep -B 1 "ORA-" /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log | tail -n 8
-DROP TABLESPACE placard
-ORA-1549 signalled during: DROP TABLESPACE placard...
---
 ALTER DATABASE DROP LOGFILE GROUP          2
 ORA-1623 signalled during: ALTER DATABASE DROP LOGFILE GROUP          2...
 --
-2026-12-28T08:17:30.000000+00:00
+  Owner = Process: USER (orapid = 11, ospid = 89)
+  Result = ORA-0
+--
+2026-12-28T09:17:23.000000+00:00
 ORA-1653: unable to extend table SYS.MINIBAR_JOURNAL by 128 in tablespace MINIBAR
 ```
 
@@ -170,11 +170,17 @@ SQL> SELECT TO_CHAR(originating_timestamp, 'DD/MM HH24:MI:SS') AS quand, message
 
 QUAND             MESSAGE_TEXT
 ----------------- ------------------------------------------------------------------------------
-28/12 08:17:30    ORA-1653: unable to extend table SYS.MINIBAR_JOURNAL by 128 in tablespace
+28/12 09:17:23    ORA-1653: unable to extend table SYS.MINIBAR_JOURNAL by 128 in tablespace
                   MINIBAR
 
-28/12 08:17:06    ORA-1623 signalled during: ALTER DATABASE DROP LOGFILE GROUP          2...
-28/12 08:05:53    ORA-1549 signalled during: DROP TABLESPACE placard...
+28/12 08:52:01    KILL SESSION for sid=(26, 30306):
+                  Reason = alter system kill session
+                  Mode = KILL HARD SAFE -/-/-
+                  Requestor = USER (orapid = 13, ospid = 114, inst = 1)
+                  Owner = Process: USER (orapid = 11, ospid = 89)
+                  Result = ORA-0
+
+28/12 08:17:03    ORA-1623 signalled during: ALTER DATABASE DROP LOGFILE GROUP          2...
 ```
 
 Les trois dernières erreurs, de la plus récente à la plus ancienne. Remplacez le filtre par une date et vous répondrez à « que s'est-il passé entre deux et trois heures du matin ? ».
@@ -194,12 +200,18 @@ On en choisit une, et on demande par exemple les dernières lignes du journal :
 
 ```console
 oracle@srv-ora:~$ adrci exec="set home diag/rdbms/orcl/ORCL; show alert -tail 5"
-2026-12-28 08:17:06.000000 +00:00
-Started service reception/reception/reception
-Started service compta/compta/compta
+2026-12-28 08:52:01.000000 +00:00
+Process termination requested for pid 89 [source = rdbms], [info = 2] [request issued by pid: 114, uid: 54321]
+KILL SESSION for sid=(26, 30306):
+  Reason = alter system kill session
+  Mode = KILL HARD SAFE -/-/-
+  Requestor = USER (orapid = 13, ospid = 114, inst = 1)
+  Owner = Process: USER (orapid = 11, ospid = 89)
+  Result = ORA-0
+2026-12-28 09:17:01.000000 +00:00
 CREATE TABLESPACE minibar DATAFILE '/u01/app/oracle/oradata/ORCL/minibar01.dbf' SIZE 2M
 Completed: CREATE TABLESPACE minibar DATAFILE '/u01/app/oracle/oradata/ORCL/minibar01.dbf' SIZE 2M
-2026-12-28 08:17:30.000000 +00:00
+2026-12-28 09:17:23.000000 +00:00
 ORA-1653: unable to extend table SYS.MINIBAR_JOURNAL by 128 in tablespace MINIBAR
 ```
 
@@ -251,11 +263,12 @@ grep "ORA-" $JOURNAL | sort | uniq -c | sort -rn | head -n 5
 EOF
 oracle@srv-ora:~$ chmod +x /home/oracle/scripts/ronde.sh
 oracle@srv-ora:~$ /home/oracle/scripts/ronde.sh
-Erreurs dans le journal d'alerte : 4
+Erreurs dans le journal d'alerte : 5
       1 ORA-1653: unable to extend table SYS.MINIBAR_JOURNAL by 128 in tablespace MINIBAR
       1 ORA-1653: unable to extend table HOTEL.OBJETS_TROUVES by 128 in tablespace PLACARD
       1 ORA-1623 signalled during: ALTER DATABASE DROP LOGFILE GROUP          2...
       1 ORA-1549 signalled during: DROP TABLESPACE placard...
+      1   Result = ORA-0
 ```
 
 `uniq -c` compte les lignes identiques qui se suivent, d'où le premier `sort` ; le second les range de la plus fréquente à la plus rare. Nous confierons ce genre de tâche à un planificateur au chapitre suivant.

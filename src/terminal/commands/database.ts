@@ -54,6 +54,7 @@ import { resolveRacMembership, joinOrCreateCluster, resetRacClusterRegistry } fr
 import { attachRacCssAgent, _resetRacCssAgentAttachments } from '@/database/oracle/rac/RacCssAgent';
 import { attachRacCacheFusionAgent, _resetRacCacheFusionAgentAttachments } from '@/database/oracle/rac/RacCacheFusionAgent';
 import { DEFAULT_HOST_CLOCK, type OracleHostClock } from '@/database/oracle/time/OracleHostClock';
+import type { AlertLogEntry } from '@/database/oracle/alert/AlertLog';
 import type { DatabaseIdentity, OracleHostIdentity } from '@/database/oracle/OracleInstance';
 import { IPAddress } from '@/network/core/types';
 import type { ClientProgram } from '@/network/equipment/HostCapabilities';
@@ -654,6 +655,14 @@ export interface OracleControlFileState {
   readonly instance?: SavedInstanceRecords;
   readonly rman?: SavedRmanRepository;
   readonly damage?: SavedDatabaseDamage;
+  readonly alertLog?: readonly AlertLogEntry[];
+}
+
+function savedAlertLog(db: OracleDatabase): readonly AlertLogEntry[] {
+  const entries = db.instance.alertLog().entries();
+  const factory = factoryOracleDatabase().instance.alertLog().entries();
+  const untouched = entries.length === factory.length && entries.every((entry, index) => entry.text === factory[index].text);
+  return untouched ? [] : entries.map((entry) => ({ ...entry }));
 }
 
 export function captureOracleControlFile(deviceId: string): OracleControlFileState | null {
@@ -662,8 +671,9 @@ export function captureOracleControlFile(deviceId: string): OracleControlFileSta
   const instance = db.instance.savedRecords();
   const rman = savedRmanRepository(deviceId);
   const damage = oracleFsSyncs.get(deviceId)?.savedDamage(deviceId) ?? null;
-  if (instance === null && rman === null && damage === null) return null;
-  return { ...(instance === null ? {} : { instance }), ...(rman === null ? {} : { rman }), ...(damage === null ? {} : { damage }) };
+  const alertLog = savedAlertLog(db);
+  if (instance === null && rman === null && damage === null && alertLog.length === 0) return null;
+  return { ...(alertLog.length === 0 ? {} : { alertLog }), ...(instance === null ? {} : { instance }), ...(rman === null ? {} : { rman }), ...(damage === null ? {} : { damage }) };
 }
 
 export function restoreOracleControlFile(deviceId: string, state: OracleControlFileState): void {
@@ -674,13 +684,17 @@ export function restoreOracleControlFile(deviceId: string, state: OracleControlF
   sync?.materializeRestoredStorage(deviceId);
   sync?.recordInControlFiles(deviceId, { ...db.instance.controlFileRecords(), backupSets: state.rman?.backupSets ?? [] });
   if (state.damage) sync?.inflictSavedDamage(deviceId, state.damage);
+  if (state.alertLog) {
+    db.instance.alertLog().adopt(state.alertLog);
+    sync?.rewriteAlertLog(deviceId);
+  }
 }
 
 /** Rebuild the database a topology file describes, accounts first. */
 export function restoreOracleState(deviceId: string, state: OracleTopologyState): void {
   const db = getOracleDatabase(deviceId);
   const sync = oracleFsSyncs.get(deviceId);
-  restoreOracleDelta(db, state);
+  restoreOracleDelta(db, state, () => sync?.materializeRestoredStorage(deviceId));
   sync?.materializeRestoredStorage(deviceId);
   sync?.removeFilesTheDatabaseLeft(deviceId, factoryDatabaseFiles());
 }
