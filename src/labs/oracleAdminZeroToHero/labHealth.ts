@@ -48,6 +48,7 @@ const EVIDENCE: readonly Evidence[] = [
   counted(16, 16, 'jobs', "dba_scheduler_jobs WHERE owner = 'HOTEL' AND state = 'SCHEDULED'", 2),
   counted(18, 22, 'index', "dba_indexes WHERE owner = 'HOTEL' AND index_name = 'SEJOURS_CLIENT_DATE' AND status = 'VALID'", 1),
   counted(19, 22, 'statistiques', "dba_tab_statistics WHERE owner = 'HOTEL' AND table_name = 'DOSSIERS' AND num_rows = 70000", 1),
+  counted(20, 22, 'awr', "dba_hist_baseline WHERE baseline_name = 'journee_normale'", 1),
   counted(23, 24, 'tom', "dba_users WHERE username IN ('TOM', 'SCOTT') AND account_status = 'OPEN'", 2),
   counted(25, LAST_CHAPTER, 'scott', "dba_users WHERE username = 'SCOTT'", 0),
   counted(25, 30, 'tom', "dba_users WHERE username = 'TOM' AND account_status = 'LOCKED'", 1),
