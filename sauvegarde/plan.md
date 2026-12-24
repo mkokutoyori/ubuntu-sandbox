@@ -39,6 +39,8 @@ Vues et CLI :
 ## Runner partie 2 : src/__tests__/unit/labs/_scratch_p2.test.ts (non commite), sortie /tmp/lv/p2.out et p2.fail, FROM=ch08 pour filtrer
 - FortiOS : plusieurs phase2-interface (IpsecProgramming.ts) corrige, regression en cours /tmp/lv/fw.log ; etapes ch12-ch15 ecrites dans partTwo.ts, prose a ecrire
 - Partie 2 terminee : regression, typecheck, PDF, e2e faits. Reste le chapitre 11 (agent wt-swan).
+# Partie 4 (worktree /home/user/wt-partie4, branche ipsec-partie4)
+Chapitres 22 a 28 + annexes. Numeros : 16-21 = partie 3 (agent livre). 22 methode, 23 phase 1, 24 monte mais rien ne passe, 25 durcir, 26 auditer, 27 TP une journee aux Moulins, 28 Et maintenant ?, annexes A B C (29, 30, 31).
 # ipsec-swan : reste a faire (worktree /home/user/wt-swan, sans push)
 FAIT et commite : fusion du nouveau mandeng, Charon.ts adapte, ESP dans UDP 4500 (NOMADE-LNX ping 2/2),
 plusieurs CHILD_SA par IKE_SA, renouvellements sur place ; sondes 18/18 et 15/15.
