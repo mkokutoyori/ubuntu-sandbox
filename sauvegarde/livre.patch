@@ -1567,6 +1567,127 @@ index 000000000..2be384e2b
 +    expect(await lab.r1.executeCommand('show crypto ipsec sa')).toContain('plaintext mtu 1438');
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/probe-interface-mss-ceiling-and-crypto-undo-forms.test.ts b/src/__tests__/unit/network-v2/probe-interface-mss-ceiling-and-crypto-undo-forms.test.ts
+new file mode 100644
+index 000000000..aef188a5a
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-interface-mss-ceiling-and-crypto-undo-forms.test.ts
+@@ -0,0 +1,115 @@
++/*
++ * `ip tcp adjust-mss 1360` (IOS) et `tcp adjust-mss 1360` (VRP) : l'annonce MSS des SYN qui traversent l'interface, dans un sens comme
++ * dans l'autre, est abaissee (Cisco, IP Application Services Command Reference : « adjust the maximum segment size value of TCP SYN
++ * packets going through a router »). MESURE avant correctif : IOS stockait et affichait la valeur sans jamais toucher un SYN, VRP
++ * refusait la commande, et `no ip tcp adjust-mss` laissait une ligne « undefined ». Dans la meme visite, les formes qui defont un
++ * reglage du livre IPsec manquaient : `no set security-association lifetime seconds`, `no proposal` d'une police IKEv2,
++ * `undo sa duration time-based`, et `dpd idle-time` / `dpd retry-limit`, les mots que `display ike peer verbose` affiche deja, dont la
++ * configuration ne gardait rien.
++ * Avant correctif (git stash), 7 des 8 cas tombent ; passe dans les deux etats : le TEMOIN sans plafond.
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import { Cable } from '@/network/hardware/Cable';
++import { CiscoRouter } from '@/network/devices/CiscoRouter';
++import { HuaweiRouter } from '@/network/devices/HuaweiRouter';
++import { LinuxServer } from '@/network/devices/LinuxServer';
++import type { Equipment } from '@/network';
++
++const type = async (device: Equipment, ...lines: string[]): Promise<string> => {
++  const said: string[] = [];
++  for (const line of lines) said.push(await device.executeCommand(line));
++  return said.join('\n');
++};
++
++interface Path { readonly client: LinuxServer; readonly server: LinuxServer; readonly router: Equipment }
++
++async function pathThrough(router: Equipment, ports: readonly [string, string]): Promise<Path> {
++  const client = new LinuxServer('linux-server', 'CLIENT');
++  const server = new LinuxServer('linux-server', 'SERVEUR');
++  for (const device of [client, server, router]) device.powerOn();
++  new Cable('client').connect(client.getPort('eth0')!, router.getPort(ports[0])!);
++  new Cable('server').connect(server.getPort('eth0')!, router.getPort(ports[1])!);
++  await type(client, 'ip addr add 10.1.0.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.1.0.1');
++  await type(server, 'ip addr add 10.2.0.10/24 dev eth0', 'ip link set eth0 up', 'ip route add default via 10.2.0.1');
++  return { client, server, router };
++}
++
++const ciscoPath = async (): Promise<Path> => {
++  const router = new CiscoRouter('R1');
++  const path = await pathThrough(router, ['GigabitEthernet0/0', 'GigabitEthernet0/1']);
++  await type(router, 'enable', 'configure terminal', 'interface GigabitEthernet0/0', 'ip address 10.1.0.1 255.255.255.0', 'no shutdown',
++    'interface GigabitEthernet0/1', 'ip address 10.2.0.1 255.255.255.0', 'no shutdown');
++  return path;
++};
++
++const huaweiPath = async (): Promise<Path> => {
++  const router = new HuaweiRouter('AR1');
++  const path = await pathThrough(router, ['GE0/0/0', 'GE0/0/1']);
++  await type(router, 'system-view', 'interface GigabitEthernet0/0/0', 'ip address 10.1.0.1 24', 'quit',
++    'interface GigabitEthernet0/0/1', 'ip address 10.2.0.1 24');
++  return path;
++};
++
++async function announcedAtBothEnds({ client, server }: Path): Promise<string[]> {
++  for (const end of [client, server]) await type(end, 'tcpdump -i eth0 -n -c 2 -w /tmp/syn.pcap tcp port 22 &');
++  await type(client, 'nc -z -w 2 10.2.0.10 22');
++  const heard = await Promise.all([client, server].map((end) => type(end, 'tcpdump -n -r /tmp/syn.pcap')));
++  return heard.map((text) => [...text.matchAll(/mss (\d+)/g)].map((match) => match[1]).join(' '));
++}
++
++describe('the MSS ceiling of an interface', () => {
++  it('WITNESS: without a ceiling both ends announce 1460', async () => {
++    expect(await announcedAtBothEnds(await ciscoPath())).toEqual(['1460 1460', '1460 1460']);
++  });
++
++  it('IOS lowers the SYN and the SYN-ACK that cross the interface', async () => {
++    const path = await ciscoPath();
++    await type(path.router, 'ip tcp adjust-mss 1360', 'end');
++    expect(await announcedAtBothEnds(path)).toEqual(['1460 1360', '1360 1460']);
++  });
++
++  it('IOS forgets the ceiling with no ip tcp adjust-mss', async () => {
++    const path = await ciscoPath();
++    await type(path.router, 'ip tcp adjust-mss 1360', 'no ip tcp adjust-mss', 'end');
++    expect(await type(path.router, 'show running-config interface GigabitEthernet0/1')).not.toMatch(/adjust-mss/);
++  });
++
++  it('VRP lowers them too, and writes the line in its configuration', async () => {
++    const path = await huaweiPath();
++    expect(await type(path.router, 'tcp adjust-mss 1360')).toBe('');
++    expect(await type(path.router, 'display this')).toMatch(/^ tcp adjust-mss 1360$/m);
++    expect(await announcedAtBothEnds(path)).toEqual(['1460 1360', '1360 1460']);
++  });
++});
++
++describe('what a crypto setting takes, its undo form gives back', () => {
++  let cisco: CiscoRouter;
++  let huawei: HuaweiRouter;
++  beforeEach(() => {
++    cisco = new CiscoRouter('R1');
++    huawei = new HuaweiRouter('AR1');
++  });
++
++  it('no set security-association lifetime seconds', async () => {
++    await type(cisco, 'enable', 'configure terminal', 'crypto map M 10 ipsec-isakmp', 'set security-association lifetime seconds 600',
++      'no set security-association lifetime seconds', 'end');
++    expect(await type(cisco, 'show running-config | section crypto map')).not.toMatch(/lifetime/);
++  });
++
++  it('no proposal in an IKEv2 policy', async () => {
++    await type(cisco, 'enable', 'configure terminal', 'crypto ikev2 proposal A', 'exit', 'crypto ikev2 proposal B', 'exit', 'crypto ikev2 policy P', 'proposal A', 'proposal B', 'no proposal A', 'end');
++    expect(await type(cisco, 'show running-config | section ikev2 policy')).toMatch(/^crypto ikev2 policy P\n proposal B$/m);
++  });
++
++  it('undo sa duration time-based', async () => {
++    await type(huawei, 'system-view', 'ipsec policy P 10 isakmp', 'sa duration time-based 600');
++    expect(await type(huawei, 'undo sa duration time-based', 'quit', 'quit', 'display current-configuration')).not.toMatch(/time-based/);
++  });
++
++  it('dpd idle-time and dpd retry-limit are kept, shown, and undone', async () => {
++    await type(huawei, 'system-view', 'ike peer NORD', 'dpd type periodic', 'dpd idle-time 20', 'dpd retry-limit 4', 'quit', 'quit');
++    expect(await type(huawei, 'display current-configuration')).toMatch(/^ dpd type periodic\n dpd idle-time 20\n dpd retry-limit 4$/m);
++    await type(huawei, 'system-view', 'ike peer NORD', 'undo dpd type', 'quit', 'quit');
++    expect(await type(huawei, 'display current-configuration')).not.toMatch(/dpd/);
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-isakmp-cle-par-nom.test.ts b/src/__tests__/unit/network-v2/probe-isakmp-cle-par-nom.test.ts
 index cd4d779fb..831a54b38 100644
 --- a/src/__tests__/unit/network-v2/probe-isakmp-cle-par-nom.test.ts
@@ -2160,6 +2281,123 @@ index 13a4033cf..d72fffc98 100644
    {
      id: 'show-crypto-session',
      path: ['show', 'crypto', 'session', {
+diff --git a/src/labs/ipsecZeroToHero/keys.ts b/src/labs/ipsecZeroToHero/keys.ts
+new file mode 100644
+index 000000000..200da2c0e
+--- /dev/null
++++ b/src/labs/ipsecZeroToHero/keys.ts
+@@ -0,0 +1,5 @@
++export const PRE_SHARED_KEYS = {
++  kermaricAncelin: 'Meule-Bise-1187',
++  trevalKermaric: 'Froment-Dore-2406',
++  trevalAncelin: 'Epeautre-Gris-3315',
++} as const;
+diff --git a/src/labs/ipsecZeroToHero/labHealth.ts b/src/labs/ipsecZeroToHero/labHealth.ts
+index bce4f5466..04ca684fe 100644
+--- a/src/labs/ipsecZeroToHero/labHealth.ts
++++ b/src/labs/ipsecZeroToHero/labHealth.ts
+@@ -36,6 +36,12 @@ const gatewaysReachEachOther = (lab: string): readonly TutorialStep[] => health(
+   linux('sans-tunnel', 'PC-ANCELIN', `ping -c 2 ${brezac.server}`, [/100% packet loss/]),
+ ]);
+ 
++const kermaricReachesAncelin = (lab: string): readonly TutorialStep[] => health(lab, [
++  administrator('tunnel-kermaric-ancelin', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [/Received = 2, Lost = 0/]),
++  ios('phase-1', 'R-KERMARIC', 'show crypto isakmp sa', [/203\.0\.113\.14 .*QM_IDLE/]),
++  linux('recette-par-le-tunnel', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
++]);
++
+ const workbenchIsReady = (lab: string): readonly TutorialStep[] => health(lab, [
+   linux('paillasse', 'SRV-LABO', 'ls /root/chimie', [/cle-hmac\.txt/, /paquet\.esp/]),
+   linux('identite', 'GW-BREZAC', 'openssl dgst -sha256 -verify /root/identite.pub -signature /root/brezac.sig /root/brezac.pub', [/^Verified OK$/m]),
+@@ -43,5 +49,5 @@ const workbenchIsReady = (lab: string): readonly TutorialStep[] => health(lab, [
+ 
+ export const LAB_HEALTH: Readonly<Record<string, readonly TutorialStep[]>> = {
+   '00-depart.json': [...internetWorks('00'), ...gatewaysAreBlank('00')],
+-  '01-fin-partie-1.json': [...internetWorks('01'), ...gatewaysReachEachOther('01'), ...workbenchIsReady('01')],
++  '01-fin-partie-1.json': [...internetWorks('01'), ...gatewaysReachEachOther('01'), ...kermaricReachesAncelin('01'), ...workbenchIsReady('01')],
+ };
+diff --git a/src/labs/ipsecZeroToHero/steps/listening.ts b/src/labs/ipsecZeroToHero/steps/listening.ts
+new file mode 100644
+index 000000000..2bc0d391d
+--- /dev/null
++++ b/src/labs/ipsecZeroToHero/steps/listening.ts
+@@ -0,0 +1,11 @@
++import type { TutorialStep } from '@/labs/tutorial/engine';
++import { linux } from '@/labs/tutorial/deviceSteps';
++
++export const IOS_CONFIGURED = /^Enter configuration commands, one per line\./m;
++export const VRP_CONFIGURED = /^Enter system view, return user view with return command\.$/m;
++
++export const listen = (id: string, file: string, filter: string): TutorialStep =>
++  linux(id, 'ECOUTE', `tcpdump -i eth0 -n -w ${file} ${filter} &`, [/^tcpdump: listening on eth0/m]);
++
++export const stopAndRead = (id: string, reading: string, expects: readonly RegExp[], forbids: readonly RegExp[] = []): TutorialStep =>
++  linux(id, 'ECOUTE', `kill %1\n${reading}`, expects, { forbids: [/no such job/, ...forbids] });
+diff --git a/src/labs/ipsecZeroToHero/steps/partOne.ts b/src/labs/ipsecZeroToHero/steps/partOne.ts
+index 9c7377385..08ec35704 100644
+--- a/src/labs/ipsecZeroToHero/steps/partOne.ts
++++ b/src/labs/ipsecZeroToHero/steps/partOne.ts
+@@ -1,6 +1,8 @@
+ import type { TutorialStep } from '@/labs/tutorial/engine';
+ import { dotted, fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
++import { PRE_SHARED_KEYS } from '../keys';
+ import { MILLS, RECIPE_FILE, SALES_ACCOUNT } from '../plan';
++import { IOS_CONFIGURED, VRP_CONFIGURED, listen, stopAndRead } from './listening';
+ 
+ const { treval, hotel, extranet, kermaric, ancelin, brezac, core } = MILLS;
+ const DROPBOX = `ftp://${SALES_ACCOUNT.login}:${SALES_ACCOUNT.password}@${extranet.public}`;
+@@ -142,8 +144,50 @@ const UNDER_THE_HOOD: readonly TutorialStep[] = [
+   linux('ch05-ex-verifier', 'SRV-LABO', `tail -c 16 suspect.esp | xxd -p\nhead -c -16 suspect.esp > corps-suspect\n${HMAC} -binary corps-suspect | head -c 16 | xxd -p`, [/^([0-9a-f]{32})\n(?!\1)[0-9a-f]{32}$/m]),
+ ];
+ 
++const LINK_LAN = '0.0.0.255';
++const REPLIES = (count: number): RegExp => new RegExp(`Received = ${count}, Lost = 0 \\(0% loss\\)`);
++const ESP = /IP 203\.0\.113\.10 > 203\.0\.113\.14: ESP\(spi=0x[0-9a-f]{8},seq=0x1\), length 104$/m;
++const PING_ANCELIN = `ping -n 4 ${ancelin.desk}`;
++
++const FIRST_TUNNEL: readonly TutorialStep[] = [
++  ios('ch06-cisco-phase1', 'R-KERMARIC', `configure terminal\ncrypto isakmp policy 10\nencryption aes 256\nhash sha256\nauthentication pre-share\ngroup 14\nlifetime 28800\nexit\ncrypto isakmp key ${PRE_SHARED_KEYS.kermaricAncelin} address ${ancelin.public}\nend`, [IOS_CONFIGURED], { forbids: [/^%/m] }),
++  ios('ch06-cisco-phase1-verif', 'R-KERMARIC', 'show crypto isakmp policy', [/AES - Advanced Encryption Standard \(256 bit keys\)/, /#14 \(2048 bit\)/, /28800 seconds/]),
++  ios('ch06-cisco-phase2', 'R-KERMARIC', `configure terminal\ncrypto ipsec transform-set AES256-SHA256 esp-aes 256 esp-sha256-hmac\nmode tunnel\nexit\nip access-list extended KERMARIC-ANCELIN\npermit ip 10.20.0.0 ${LINK_LAN} 10.30.0.0 ${LINK_LAN}\nexit`, [IOS_CONFIGURED], { forbids: [/^%/m] }),
++  ios('ch06-cisco-map', 'R-KERMARIC', `crypto map MOULINS 10 ipsec-isakmp\nset peer ${ancelin.public}\nset transform-set AES256-SHA256\nmatch address KERMARIC-ANCELIN\nexit\ninterface GigabitEthernet0/0\ncrypto map MOULINS\nend\nwrite memory`, [/^\[OK\]$/m], { forbids: [/^%/m] }),
++  ios('ch06-cisco-map-verif', 'R-KERMARIC', 'show crypto map', [/Peer = 203\.0\.113\.14/, /AES256-SHA256: \{ esp-aes 256 esp-sha256-hmac \}/, /Interfaces using crypto map MOULINS:\n\s+GigabitEthernet0\/0/]),
++  vrp('ch06-huawei-phase1', 'R-ANCELIN', `system-view\nike proposal 10\nencryption-algorithm aes-256\nauthentication-algorithm sha2-256\nauthentication-method pre-share\ndh group14\nsa duration 28800\nquit\nike peer KERMARIC\nundo version 2\nexchange-mode main\npre-shared-key cipher ${PRE_SHARED_KEYS.kermaricAncelin}\nike-proposal 10\nremote-address ${kermaric.public}\nquit`, [VRP_CONFIGURED], { forbids: [/^Error/m] }),
++  vrp('ch06-huawei-phase2', 'R-ANCELIN', `acl number 3000\nrule 5 permit ip source 10.30.0.0 ${LINK_LAN} destination 10.20.0.0 ${LINK_LAN}\nquit\nipsec proposal AES256-SHA256\nencapsulation-mode tunnel\ntransform esp\nesp authentication-algorithm sha2-256\nesp encryption-algorithm aes-256\nquit\nipsec policy MOULINS 10 isakmp\nsecurity acl 3000\nike-peer KERMARIC\nproposal AES256-SHA256\nquit\ninterface GigabitEthernet0/0/0\nipsec policy MOULINS\nquit\nquit\nsave`, [/Save the configuration successfully\./], { forbids: [/^Error/m] }),
++  vrp('ch06-huawei-verif', 'R-ANCELIN', 'display ike proposal number 10\ndisplay ipsec policy', [/DH group +: MODP-2048/, /Encryption algorithm +: AES-CBC-256/, /Security data flow: 3000/, /Peer name +: +KERMARIC/]),
++  ios('ch06-rien-encore', 'R-KERMARIC', 'show crypto isakmp sa\nshow crypto ipsec sa', [/^No IPSec SAs established\.$/m], { forbids: [/QM_IDLE/] }),
++
++  listen('ch06-ecoute', 'premier.pcap', 'ip'),
++  powershell('ch06-premier-ping', 'PC-KERMARIC', PING_ANCELIN, [REPLIES(4)]),
++  stopAndRead('ch06-ecoute-lecture', 'tcpdump -n -r premier.pcap', [/isakmp: phase 1 I ident$/m, /oakley-quick\[E\]$/m, ESP], [/ICMP|10\.[23]0\./]),
++  ios('ch06-isakmp-sa', 'R-KERMARIC', 'show crypto isakmp sa', [/^203\.0\.113\.14 +203\.0\.113\.10 +QM_IDLE +1001 +ACTIVE$/m]),
++  ios('ch06-ipsec-sa', 'R-KERMARIC', 'show crypto ipsec sa', [/#pkts encaps: 4, #pkts encrypt: 4/, /#pkts decaps: 4, #pkts decrypt: 4/, /plaintext mtu 1438/, /Status: ACTIVE\(ACTIVE\)/]),
++  vrp('ch06-huawei-ike-sa', 'R-ANCELIN', 'display ike sa', [/^ +1001 +203\.0\.113\.10:500 +RD\|A +v1:1 /m, /^ +1 +203\.0\.113\.10:500 +RD\|A +v1:2 /m]),
++  vrp('ch06-huawei-ipsec-sa', 'R-ANCELIN', 'display ipsec sa', [/Outpacket count +: 4/, /Inpacket count +: 4/, /Flow source +: 10\.30\.0\.0/]),
++  ios('ch06-ping-routeur', 'R-KERMARIC', `ping ${ancelin.desk}\nping ${ancelin.desk} source GigabitEthernet0/1`, [/Success rate is 0 percent \(0\/5\)/, /Success rate is 100 percent \(5\/5\)/]),
++
++  linux('ch06-tp-recette', 'PC-ANCELIN', "apt install -y nginx > /dev/null 2>&1\ncat > /var/www/html/recette.txt <<'EOF'\nFARINE DE TREVAL\nLe secret : torrefier le seigle 12 minutes a 160 degres.\nEOF\ncurl -s http://localhost/recette.txt", [/^FARINE DE TREVAL$/m]),
++  listen('ch06-tp-ecoute', 'preuve.pcap', 'ip'),
++  powershell('ch06-tp-telecharger', 'PC-KERMARIC', `curl.exe -s http://${ancelin.desk}/recette.txt`, [/^FARINE DE TREVAL$/m]),
++  stopAndRead('ch06-tp-preuve', "strings preuve.pcap | grep -c -E 'FARINE|secret|HTTP'\ntcpdump -n -r preuve.pcap | cut -d ' ' -f 2-5 | sort | uniq -c", [/^0$/m, /^ +\d+ IP 203\.0\.113\.10 > 203\.0\.113\.14:$/m], [/10\.[23]0\./]),
++  vrp('ch06-tp-coulisses', 'R-ANCELIN', `system-view\nacl number 3000\nundo rule 5\nrule 5 permit ip source 10.30.0.0 0.0.255.255 destination 10.20.0.0 ${LINK_LAN}\nquit\nquit`, [VRP_CONFIGURED], { forbids: [/^Error/m] }),
++  ios('ch06-tp-coulisses-reset', 'R-KERMARIC', 'clear crypto session', [/./]),
++  linux('ch06-tp-ancelin-appelle', 'PC-ANCELIN', `ping -c 3 ${kermaric.desk}`, [ALL_LOST]),
++  ios('ch06-tp-constat', 'R-KERMARIC', 'show crypto isakmp sa\nshow crypto ipsec sa', [/QM_IDLE/, /^No IPSec SAs established\.$/m]),
++  powershell('ch06-tp-kermaric-appelle', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
++  linux('ch06-tp-ancelin-rappelle', 'PC-ANCELIN', `ping -c 3 ${kermaric.desk}`, [NO_LOSS]),
++  vrp('ch06-tp-acl-huawei', 'R-ANCELIN', 'display acl 3000', [/rule 5 permit ip source 10\.30\.0\.0 0\.0\.255\.255/]),
++  ios('ch06-tp-acl-cisco', 'R-KERMARIC', 'show access-lists KERMARIC-ANCELIN', [/10 permit ip 10\.20\.0\.0 0\.0\.0\.255 10\.30\.0\.0 0\.0\.0\.255/]),
++  vrp('ch06-tp-reparer', 'R-ANCELIN', `system-view\nacl number 3000\nundo rule 5\nrule 5 permit ip source 10.30.0.0 ${LINK_LAN} destination 10.20.0.0 ${LINK_LAN}\nquit\nquit\nsave`, [/Save the configuration successfully\./], { forbids: [/^Error/m] }),
++  ios('ch06-tp-repartir', 'R-KERMARIC', 'clear crypto session', [/./]),
++  linux('ch06-tp-verifier', 'PC-ANCELIN', `ping -c 3 ${kermaric.desk}`, [NO_LOSS]),
++];
++
+ const READING_PAUSE_MS = 20_000;
+ 
+ export const PART_ONE_STEPS: readonly TutorialStep[] = [
+-  ...FOREWORD, ...WHY_ENCRYPT, ...LABORATORY, ...TOOLBOX, ...AGREEING_IN_PUBLIC, ...UNDER_THE_HOOD,
++  ...FOREWORD, ...WHY_ENCRYPT, ...LABORATORY, ...TOOLBOX, ...AGREEING_IN_PUBLIC, ...UNDER_THE_HOOD, ...FIRST_TUNNEL,
+ ].map((step) => ({ advanceMs: READING_PAUSE_MS, ...step }));
 diff --git a/src/network/core/types.ts b/src/network/core/types.ts
 index 156dd3f0e..da4452d59 100644
 --- a/src/network/core/types.ts
@@ -2261,7 +2499,7 @@ index 887dfe478..7b2e40cf0 100644
        addVirtualIp: (iface, address) => { this.addSecondaryInterfaceIP(iface, address, SubnetMask.fromCIDR(32)); },
        removeVirtualIp: (iface, address) => { this.removeSecondaryInterfaceIP(iface, address); },
 diff --git a/src/network/devices/Router.ts b/src/network/devices/Router.ts
-index e957c2fdb..c9832787a 100644
+index e957c2fdb..3f1a6107a 100644
 --- a/src/network/devices/Router.ts
 +++ b/src/network/devices/Router.ts
 @@ -35,6 +35,7 @@
@@ -2272,7 +2510,15 @@ index e957c2fdb..c9832787a 100644
  import { yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
  import type { IkeRsaProvider } from '../ipsec/IPSecTypes';
  import type { ZoneFirewallPort } from './router/security/ZoneFirewall';
-@@ -3376,7 +3377,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
+@@ -165,6 +166,7 @@ import type { IpSlaEgress } from '../ipsla/types';
+ import { dialHttp } from '../http/HttpClient';
+ import { md5Hex } from '@/crypto/hash/md5';
+ import type { KeyChainRepository } from './inspection/config/KeyChainRepository';
++import { clampSynMss } from '../ipsec/TcpMssClamper';
+ import { fragmentIPv4, IPv4Reassembler, IPV4_FLAG_DF } from '../core/Ipv4Fragmentation';
+ import type { FhrpDataPlane } from '../fhrp/types';
+ import { DHCPServer, type DhcpUtilizationCrossing } from '../dhcp/DHCPServer';
+@@ -3376,7 +3378,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
    }
  
    /** @internal ISAKMP payload as a UDP 500→500 datagram through the FIB (DPD). */
@@ -2281,7 +2527,7 @@ index e957c2fdb..c9832787a 100644
      const dst = new IPAddress(destIp);
      const route = this.lookupRoute(dst);
      if (!route) return false;
-@@ -3384,10 +3385,10 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
+@@ -3384,10 +3386,10 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
      const srcIp = egress?.getIPAddress();
      if (!egress || !srcIp) return false;
      const udp: UDPPacket = {
@@ -2295,7 +2541,7 @@ index e957c2fdb..c9832787a 100644
      const arpHit = this.arpTable.get(
        (route.nextHop ?? dst).toString(),
      ) ?? this.arpTable.get(dst.toString());
-@@ -3413,7 +3414,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
+@@ -3413,7 +3415,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
        length: 8 + 1, checksum: 0,
        payload: { type: 'nat-t-keepalive', bytes: new Uint8Array([0xff]) },
      };
@@ -2304,7 +2550,28 @@ index e957c2fdb..c9832787a 100644
      const arpHit = this.arpTable.get(
        (route.nextHop ?? dst).toString(),
      ) ?? this.arpTable.get(dst.toString());
-@@ -3857,7 +3858,10 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
+@@ -3432,6 +3434,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
+ 
+   getNetFlowAgent(): NetFlowAgent | null { return null; }
+ 
++  private withInterfaceMssCeiling(packet: IPv4Packet, interfaces: readonly string[]): IPv4Packet {
++    const ceilings = interfaces.map((name) => this.ports.get(name)?.getTcpAdjustMss() ?? null).filter((bytes): bytes is number => bytes !== null);
++    return ceilings.length === 0 ? packet : clampSynMss(packet, Math.min(...ceilings));
++  }
++
+   private sampleNetflowForward(pkt: IPv4Packet, nextHopIP: IPAddress): void {
+     let sourcePort: number | undefined;
+     let destinationPort: number | undefined;
+@@ -3601,6 +3608,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
+       return;
+     }
+ 
++    fwdPkt = this.withInterfaceMssCeiling(fwdPkt, [inPort, route.iface]);
++
+     const isHairpin = !this.natEngine.isOutsideInterface(route.iface)
+       && originalPkt.destinationIP.toString() !== fwdPkt.destinationIP.toString();
+     const natOutbound = this.natEngine.translateOutbound(fwdPkt, route.iface, inPort,
+@@ -3857,7 +3866,10 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
        owner: 'isakmp',
        receive: (inPort, ipPkt, udp) => { this.ipsecEngine?.handleIkeUdp(inPort, ipPkt, udp); },
      });
@@ -2316,7 +2583,7 @@ index e957c2fdb..c9832787a 100644
      claims.set(MPLS_ECHO_UDP_PORT, {
        owner: 'mpls-oam',
        receive: (inPort, ipPkt) => {
-@@ -3937,12 +3941,21 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
+@@ -3937,12 +3949,21 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
      if (!route) return false;
      const outPort = this.ports.get(route.iface);
      if (!outPort) return false;
@@ -2341,7 +2608,7 @@ index e957c2fdb..c9832787a 100644
    private sendICMPRedirect(inPort: string, offendingPkt: IPv4Packet, redirectGW: IPAddress): void {
      if (!mayGenerateICMPError(offendingPkt)) return;
      if (!this.isIcmpRedirectsEnabled(inPort)) return;
-@@ -6765,32 +6778,13 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
+@@ -6765,32 +6786,13 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
      } else if (!this.zoneFirewallPermits(null, iface, ipPkt)) {
        Logger.info(this.id, 'router:zone-firewall-drop',
          `${this.name}: zone firewall dropped ${ipPkt.sourceIP} → ${ipPkt.destinationIP} from the router (self → ${iface})`);
@@ -2471,6 +2738,34 @@ index f5b297e13..59a6a84eb 100644
      _sendNatTKeepalive: (destIp: string) =>
        deps.sendUdp(destIp, NAT_T_PORT,
          { type: 'nat-t-keepalive', bytes: new Uint8Array([0xff]) }),
+diff --git a/src/network/devices/firewall/pipeline/stages/coreStages.ts b/src/network/devices/firewall/pipeline/stages/coreStages.ts
+index e17f97466..abab9e2e5 100644
+--- a/src/network/devices/firewall/pipeline/stages/coreStages.ts
++++ b/src/network/devices/firewall/pipeline/stages/coreStages.ts
+@@ -1,5 +1,5 @@
+ import { computeIPv4Checksum } from '../../../../core/types';
+-import { computeTcpChecksum } from '../../../../tcp/types';
++import { clampSynMss } from '../../../../ipsec/TcpMssClamper';
+ import { Continue, Drop, type FilterVerdict } from '../../../../core/FilterChain';
+ import { decrementForForwarding } from '../../../../layers/internet/InternetLayer';
+ import { getPacketDstPort, getPacketSrcPort, rewriteSrcIP } from '../../../../nat/rewrite';
+@@ -1189,13 +1189,9 @@ function clampMss(context: PacketContext, rule: SecurityRule | undefined): strin
+   }
+   const ceiling = segment.flags.ack ? rule?.tcpMssReceiver : rule?.tcpMssSender;
+   if (ceiling === undefined || ceiling <= 0) return 'unset';
+-  const clamped = segment.options.map(option =>
+-    option.kind === 'mss' && option.value > ceiling ? { ...option, value: ceiling } : option);
+-  if (clamped.every((option, index) => option === segment.options[index])) return 'within';
+-  const rewritten: TcpSegment = { ...segment, options: clamped, checksum: 0 };
+-  rewritten.checksum = computeTcpChecksum(
+-    rewritten, packet.sourceIP.toString(), packet.destinationIP.toString());
+-  context.packet = { ...packet, payload: rewritten };
++  const clamped = clampSynMss(packet, ceiling);
++  if (clamped === packet) return 'within';
++  context.packet = clamped;
+   return `clamped-${ceiling}`;
+ }
+ 
 diff --git a/src/network/devices/linux/ipsec/Charon.ts b/src/network/devices/linux/ipsec/Charon.ts
 index de868c1ab..6a240156d 100644
 --- a/src/network/devices/linux/ipsec/Charon.ts
@@ -2603,6 +2898,75 @@ index d0f2547dc..5fcc8fe55 100644
        // En vue systeme, la vue courante EST la machine : rendre toute la
        // configuration y est juste, et non un defaut.
        default:
+diff --git a/src/network/devices/shells/cisco/CiscoConfigCommands.ts b/src/network/devices/shells/cisco/CiscoConfigCommands.ts
+index 6ee6fb1c8..adf0e5f27 100644
+--- a/src/network/devices/shells/cisco/CiscoConfigCommands.ts
++++ b/src/network/devices/shells/cisco/CiscoConfigCommands.ts
+@@ -818,7 +818,7 @@ export function buildConfigIfCommands(trie: CommandTrie, ctx: CiscoShellContext)
+   trie.register('no ip tcp adjust-mss', 'Remove TCP MSS clamp', () => {
+     if (!ctx.getSelectedInterface()) return '';
+     const port = ctx.r().getPort(ctx.getSelectedInterface()!);
+-    if (port) delete (port as unknown as { tcpAdjustMss?: number }).tcpAdjustMss;
++    port?.setTcpAdjustMss(null);
+     return '';
+   });
+   trie.register('ip accounting', 'Enable IP accounting', () => {
+diff --git a/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts b/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts
+index cf491191f..e75d50133 100644
+--- a/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts
++++ b/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts
+@@ -653,7 +653,7 @@ export function buildCryptoMapEntryCommands(trie: CommandTrie, ctx: CiscoShellCo
+     return '';
+   });
+ 
+-  const selectedEntry = (): { transformSets: string[]; aclName?: string; pfsGroup?: string; peers: string[]; peerHostname?: string } | null => {
++  const selectedEntry = (): { transformSets: string[]; aclName?: string; pfsGroup?: string; saLifetimeSeconds?: number; peers: string[]; peerHostname?: string } | null => {
+     const mapName = ctx.getSelectedCryptoMap();
+     const seq     = ctx.getSelectedCryptoMapSeq();
+     if (!mapName || seq === null) return null;
+@@ -674,6 +674,12 @@ export function buildCryptoMapEntryCommands(trie: CommandTrie, ctx: CiscoShellCo
+     return '';
+   });
+ 
++  trie.registerGreedy('no set security-association lifetime seconds', 'Restore the default SA lifetime', () => {
++    const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
++    entry.saLifetimeSeconds = undefined;
++    return '';
++  });
++
+   trie.registerGreedy('no set pfs', 'Remove PFS', () => {
+     const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
+     entry.pfsGroup = '';
+diff --git a/src/network/devices/shells/cisco/CiscoIPSecIKEv2Commands.ts b/src/network/devices/shells/cisco/CiscoIPSecIKEv2Commands.ts
+index 4b7e8ce3a..0b62ee9db 100644
+--- a/src/network/devices/shells/cisco/CiscoIPSecIKEv2Commands.ts
++++ b/src/network/devices/shells/cisco/CiscoIPSecIKEv2Commands.ts
+@@ -222,7 +222,16 @@ export function buildIKEv2PolicyCommands(trie: CommandTrie, ctx: CiscoShellConte
+     const priority = ctx.getSelectedIKEv2Policy();
+     if (priority === null) return '% No IKEv2 policy selected';
+     const pol = eng(ctx).getOrCreateIKEv2Policy(priority);
+-    pol.proposalNames.push(...args);
++    pol.proposalNames.push(...args.filter((name) => !pol.proposalNames.includes(name)));
++    return '';
++  });
++
++  trie.registerGreedy('no proposal', 'Remove an IKEv2 proposal from the policy', (args) => {
++    const priority = ctx.getSelectedIKEv2Policy();
++    if (priority === null) return '% No IKEv2 policy selected';
++    if (args.length < 1) return '% Incomplete command.';
++    const pol = eng(ctx).getOrCreateIKEv2Policy(priority);
++    pol.proposalNames = pol.proposalNames.filter((name) => !args.includes(name));
+     return '';
+   });
+ 
+@@ -514,6 +523,7 @@ export function ikev2PolicySpecs(ctx: CiscoShellContext): CommandSpec[] {
+       buildIKEv2PolicyCommands(collector as unknown as CommandTrie, ctx),
+     {
+       modes: ['config-ikev2-policy'], minPrivilege: 15,
++      undoFromNegatedPaths: true,
+       argumentFor: (path) => IKEV2_POLICY_ARGUMENTS[path],
+     },
+   );
 diff --git a/src/network/devices/shells/cisco/CiscoIPSecShowCommands.ts b/src/network/devices/shells/cisco/CiscoIPSecShowCommands.ts
 index e6ec0706f..ee2f6492e 100644
 --- a/src/network/devices/shells/cisco/CiscoIPSecShowCommands.ts
@@ -2705,8 +3069,33 @@ index e6ec0706f..ee2f6492e 100644
        skip: (path) => !CONFIEES_AU_SOCLE.test(path) || DEJA_AU_SOCLE.has(path),
      },
    );
+diff --git a/src/network/devices/shells/huawei/HuaweiConfigCommands.ts b/src/network/devices/shells/huawei/HuaweiConfigCommands.ts
+index 1dadadc66..c6cdbe543 100644
+--- a/src/network/devices/shells/huawei/HuaweiConfigCommands.ts
++++ b/src/network/devices/shells/huawei/HuaweiConfigCommands.ts
+@@ -1081,6 +1081,20 @@ export function buildInterfaceCommands(trie: CommandTrie, ctx: HuaweiShellContex
+     }
+     return '';
+   });
++  trie.registerGreedy('tcp adjust-mss', 'Set the maximum segment size of the TCP connections that cross the interface', (args) => {
++    const ifName = ctx.getSelectedInterface();
++    if (!ifName) return '';
++    if (args.length < 1) return "Error: Incomplete command found at '^' position.";
++    const bytes = /^\d+$/.test(args[0]) ? Number(args[0]) : NaN;
++    if (args.length > 1 || !(bytes >= 128 && bytes <= 2048)) return VRP_WRONG_PARAMETER;
++    ctx.r().getPort(ifName)?.setTcpAdjustMss(bytes);
++    return '';
++  });
++  trie.register('undo tcp adjust-mss', 'Restore the maximum segment size', () => {
++    const ifName = ctx.getSelectedInterface();
++    if (ifName) ctx.r().getPort(ifName)?.setTcpAdjustMss(null);
++    return '';
++  });
+   trie.registerGreedy('ipv6 mtu', 'Set IPv6 MTU', (args) => {
+     const ifName = ctx.getSelectedInterface();
+     if (!ifName) return '';
 diff --git a/src/network/devices/shells/huawei/HuaweiDisplayCommands.ts b/src/network/devices/shells/huawei/HuaweiDisplayCommands.ts
-index a89833b1a..b7c8fb0ce 100644
+index a89833b1a..85060f5eb 100644
 --- a/src/network/devices/shells/huawei/HuaweiDisplayCommands.ts
 +++ b/src/network/devices/shells/huawei/HuaweiDisplayCommands.ts
 @@ -7,6 +7,7 @@
@@ -2776,8 +3165,16 @@ index a89833b1a..b7c8fb0ce 100644
  
    lines.push(...router.localUserInterfaces.console.renderAllHuawei('console'), ...router.localUserInterfaces.aux.renderAllHuawei('aux'));
  
+@@ -1369,6 +1322,7 @@ export function renderHuaweiInterfaceExtras(router: Router, port: any, portName:
+     lines.push(` arp expire-time ${arpExpireTime}`);
+   }
+   if (typeof port.getMTU === 'function' && port.getMTU() !== 1500) lines.push(` mtu ${port.getMTU()}`);
++  if (typeof port.getTcpAdjustMss === 'function' && port.getTcpAdjustMss() !== null) lines.push(` tcp adjust-mss ${port.getTcpAdjustMss()}`);
+   if (typeof port.getBandwidthKbps === 'function' && port.getBandwidthKbps() > 0) lines.push(` bandwidth ${port.getBandwidthKbps()}`);
+   if (port.configuredMacAddress) lines.push(` mac-address ${port.configuredMacAddress}`);
+   if (port.loopbackInternal) lines.push(` loopback internal`);
 diff --git a/src/network/devices/shells/huawei/HuaweiIPSecCommands.ts b/src/network/devices/shells/huawei/HuaweiIPSecCommands.ts
-index a593d4c44..9685d147d 100644
+index a593d4c44..08d452ee1 100644
 --- a/src/network/devices/shells/huawei/HuaweiIPSecCommands.ts
 +++ b/src/network/devices/shells/huawei/HuaweiIPSecCommands.ts
 @@ -14,7 +14,21 @@
@@ -2803,7 +3200,7 @@ index a593d4c44..9685d147d 100644
  
  // ─── Context interface for Huawei IPSec sub-modes ────────────────────
  
-@@ -46,12 +60,58 @@ function engOrNull(router: Router) {
+@@ -46,12 +60,64 @@ function engOrNull(router: Router) {
    return (router as any)._getIPSecEngineInternal?.() ?? null;
  }
  
@@ -2828,6 +3225,12 @@ index a593d4c44..9685d147d 100644
 +}
 +
 +const WRONG_PARAMETER = "Error: Wrong parameter found at '^' position.";
++
++function boundedNumber(args: readonly string[], lowest: number, highest: number): number | string {
++  if (args.length < 1) return "Error: Incomplete command found at '^' position.";
++  const value = /^\d+$/.test(args[0]) ? Number(args[0]) : NaN;
++  return args.length === 1 && value >= lowest && value <= highest ? value : WRONG_PARAMETER;
++}
 +
 +function setPeerVersion(peer: VrpKeyringPeer, version: string | undefined, enabled: boolean): string {
 +  if (version !== '1' && version !== '2') return WRONG_PARAMETER;
@@ -2863,7 +3266,7 @@ index a593d4c44..9685d147d 100644
  
    // ── ike proposal N ─────────────────────────────────────────────
    trie.registerGreedy('ike proposal', 'Create or enter IKE proposal view', (args) => {
-@@ -81,6 +141,11 @@ export function registerHuaweiIPSecSystemCommands(
+@@ -81,6 +147,11 @@ export function registerHuaweiIPSecSystemCommands(
      if (!kr.peers.has(name)) {
        kr.peers.set(name, { name, address: '0.0.0.0', preSharedKey: '' });
      }
@@ -2875,7 +3278,7 @@ index a593d4c44..9685d147d 100644
      ctx.setSelectedIKEPeer(name);
      ctx.setMode('ike-peer');
      return '';
-@@ -407,9 +472,10 @@ export function registerHuaweiIPSecSystemCommands(
+@@ -407,9 +478,10 @@ export function registerHuaweiIPSecSystemCommands(
  // ─── IKE Proposal sub-view ───────────────────────────────────────────
  
  export function buildHuaweiIKEProposalCommands(
@@ -2887,7 +3290,7 @@ index a593d4c44..9685d147d 100644
  
    trie.registerGreedy('encryption-algorithm', 'Set encryption algorithm', (args) => {
      const n = ctx.getSelectedIKEProposal();
-@@ -423,7 +489,6 @@ export function buildHuaweiIKEProposalCommands(
+@@ -423,7 +495,6 @@ export function buildHuaweiIKEProposalCommands(
      };
      const raw = args.join('-').toLowerCase();
      policy.encryption = algoMap[raw] || args.join(' ').toLowerCase();
@@ -2895,7 +3298,7 @@ index a593d4c44..9685d147d 100644
      return '';
    });
  
-@@ -450,7 +515,7 @@ export function buildHuaweiIKEProposalCommands(
+@@ -450,7 +521,7 @@ export function buildHuaweiIKEProposalCommands(
      if (n === null) return 'Error: No IKE proposal selected.';
      const policy = eng(ctx).getOrCreateISAKMPPolicy(n);
      const method = args[0]?.toLowerCase() || 'pre-share';
@@ -2904,7 +3307,7 @@ index a593d4c44..9685d147d 100644
      return '';
    });
  
-@@ -479,75 +544,81 @@ export function buildHuaweiIKEProposalCommands(
+@@ -479,75 +550,81 @@ export function buildHuaweiIKEProposalCommands(
  
  // ─── IKE Peer sub-view ───────────────────────────────────────────────
  
@@ -3039,7 +3442,35 @@ index a593d4c44..9685d147d 100644
  
    trie.registerGreedy('nat keepalive', 'Set NAT-T keepalive interval (seconds)', (args) => {
      if (args.length < 1) return 'Error: Incomplete command.';
-@@ -668,9 +739,10 @@ export function buildHuaweiIPSecProposalCommands(
+@@ -562,6 +639,27 @@ export function buildHuaweiIKEPeerCommands(
+     return '';
+   });
+ 
++  trie.registerGreedy('dpd idle-time', 'Set the time a silent peer is left alone (seconds)', (args) => {
++    const seconds = boundedNumber(args, 10, 3600);
++    if (typeof seconds === 'string') return seconds;
++    const current = eng(ctx).getDPDConfig();
++    eng(ctx).setDPD(seconds, current?.retries ?? 3, current?.mode ?? 'periodic');
++    return '';
++  });
++
++  trie.registerGreedy('dpd retry-limit', 'Set the number of unanswered DPD messages before the peer is dead', (args) => {
++    const count = boundedNumber(args, 3, 10);
++    if (typeof count === 'string') return count;
++    const current = eng(ctx).getDPDConfig();
++    eng(ctx).setDPD(current?.interval ?? 30, count, current?.mode ?? 'periodic');
++    return '';
++  });
++
++  trie.register('undo dpd type', 'Disable DPD', () => {
++    eng(ctx).clearDPD();
++    return '';
++  });
++
+   trie.registerGreedy('dpd interval', 'Set DPD keepalive interval (seconds)', (args) => {
+     if (args.length < 1) return 'Error: Incomplete command.';
+     const interval = parseInt(args[0], 10);
+@@ -668,9 +766,10 @@ export function buildHuaweiIPSecProposalCommands(
  // ─── IPSec Policy sub-view ───────────────────────────────────────────
  
  export function buildHuaweiIPSecPolicyCommands(
@@ -3051,7 +3482,7 @@ index a593d4c44..9685d147d 100644
  
    trie.registerGreedy('security acl', 'Set traffic selection ACL', (args) => {
      const name = ctx.getSelectedIPSecPolicy();
-@@ -715,7 +787,9 @@ export function buildHuaweiIPSecPolicyCommands(
+@@ -715,7 +814,9 @@ export function buildHuaweiIPSecPolicyCommands(
      const seq = ctx.getSelectedIPSecPolicySeq();
      if (!name || seq === null) return 'Error: No IPSec policy selected.';
      const entry = eng(ctx).getOrCreateCryptoMapEntry(name, seq);
@@ -3062,7 +3493,22 @@ index a593d4c44..9685d147d 100644
      return '';
    });
  
-@@ -1013,58 +1087,62 @@ export function registerHuaweiIPSecDisplayCommands(
+@@ -728,6 +829,14 @@ export function buildHuaweiIPSecPolicyCommands(
+     return '';
+   });
+ 
++  trie.registerGreedy('undo sa duration time-based', 'Restore the default SA lifetime', () => {
++    const name = ctx.getSelectedIPSecPolicy();
++    const seq = ctx.getSelectedIPSecPolicySeq();
++    if (!name || seq === null) return 'Error: No IPSec policy selected.';
++    eng(ctx).getOrCreateCryptoMapEntry(name, seq).saLifetimeSeconds = undefined;
++    return '';
++  });
++
+   trie.registerGreedy('sa duration traffic-based', 'Set SA lifetime (kilobytes)', (args) => {
+     const kb = parseInt(args[0] ?? '4608000', 10);
+     if (!isNaN(kb)) eng(ctx).setGlobalSALifetimeKB(kb);
+@@ -1013,58 +1122,62 @@ export function registerHuaweiIPSecDisplayCommands(
    getRouter: () => Router,
  ): void {
  
@@ -3168,7 +3614,7 @@ index a593d4c44..9685d147d 100644
    });
  
    trie.register('display ipsec profile', 'Display IPSec profiles', () => {
-@@ -1074,42 +1152,24 @@ export function registerHuaweiIPSecDisplayCommands(
+@@ -1074,42 +1187,24 @@ export function registerHuaweiIPSecDisplayCommands(
    });
  
    trie.registerGreedy('display ike peer', 'Display configured IKE peers', (args) => {
@@ -3229,7 +3675,7 @@ index a593d4c44..9685d147d 100644
  
    trie.register('display ikev2 proposal', 'Display IKEv2 proposals', () => {
      const e = engOrNull(getRouter());
-@@ -1118,6 +1178,7 @@ export function registerHuaweiIPSecDisplayCommands(
+@@ -1118,6 +1213,7 @@ export function registerHuaweiIPSecDisplayCommands(
      if (!props || props.size === 0) return 'Info: No IKEv2 proposal configured.';
      const lines: string[] = [];
      for (const [name, p] of props) {
@@ -3237,7 +3683,7 @@ index a593d4c44..9685d147d 100644
        lines.push(`IKEv2 proposal: ${name}`);
        if (p.encryption?.length) lines.push(`  Encryption  : ${p.encryption.join(', ')}`);
        if (p.integrity?.length) lines.push(`  Integrity   : ${p.integrity.join(', ')}`);
-@@ -1148,6 +1209,7 @@ export function registerHuaweiIPSecDisplayCommands(
+@@ -1148,6 +1244,7 @@ export function registerHuaweiIPSecDisplayCommands(
      if (!profs || profs.size === 0) return 'Info: No IKEv2 profile configured.';
      const lines: string[] = [];
      for (const [name, p] of profs) {
@@ -3245,7 +3691,7 @@ index a593d4c44..9685d147d 100644
        lines.push(`IKEv2 profile: ${name}`);
        if (p.matchIdentityRemoteAddress) lines.push(`  Match remote: ${p.matchIdentityRemoteAddress}`);
        if (p.authLocal) lines.push(`  Auth local  : ${p.authLocal}`);
-@@ -1157,18 +1219,6 @@ export function registerHuaweiIPSecDisplayCommands(
+@@ -1157,18 +1254,6 @@ export function registerHuaweiIPSecDisplayCommands(
      return lines.join('\n');
    });
  
@@ -3264,7 +3710,7 @@ index a593d4c44..9685d147d 100644
    trie.register('display ipsec security-policy', 'Display IPSec security policies (SPD)', () => {
      const e = engOrNull(getRouter());
      if (!e) return 'Info: No IPSec configuration.';
-@@ -1201,15 +1251,30 @@ export function registerHuaweiIPSecDisplayCommands(
+@@ -1201,15 +1286,30 @@ export function registerHuaweiIPSecDisplayCommands(
  
    // ── reset commands (privileged) ────────────────────────────────
  
@@ -3303,7 +3749,7 @@ index a593d4c44..9685d147d 100644
  
    trie.registerGreedy('debugging ike', 'Enable IKE debug output', () => {
      const e = engOrNull(getRouter());
-@@ -1262,21 +1327,17 @@ export function registerHuaweiIPSecDisplayCommands(
+@@ -1262,21 +1362,17 @@ export function registerHuaweiIPSecDisplayCommands(
      return e.showCryptoIKEv2Keyring?.() ?? 'Info: No IKEv2 keyrings.';
    });
  
@@ -3336,10 +3782,10 @@ index a593d4c44..9685d147d 100644
    trie.register('debugging ike v2', 'Enable IKEv2 debug output', () => {
 diff --git a/src/network/devices/shells/huawei/HuaweiIpsecConfigLines.ts b/src/network/devices/shells/huawei/HuaweiIpsecConfigLines.ts
 new file mode 100644
-index 000000000..30cfd62aa
+index 000000000..9b9dcb8a9
 --- /dev/null
 +++ b/src/network/devices/shells/huawei/HuaweiIpsecConfigLines.ts
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,118 @@
 +import { cipherShapeOf, dhGroupNumber, hashNameOf } from '@/network/ipsec/views/IkeAlgorithms';
 +import type { IPSecEngine } from '@/network/ipsec/IPSecEngine';
 +import type { CryptoMapEntry, ISAKMPPolicy, TransformSet } from '@/network/ipsec/IPSecTypes';
@@ -3380,7 +3826,14 @@ index 000000000..30cfd62aa
 +  ];
 +}
 +
-+function ikePeerLines(peer: VrpKeyringPeer): string[] {
++function livenessLines(engine: IPSecEngine): string[] {
++  const liveness = engine.getDPDConfig();
++  return liveness === null ? [] : [
++    ` dpd type ${liveness.mode}`, ` dpd idle-time ${liveness.interval}`, ` dpd retry-limit ${liveness.retries}`,
++  ];
++}
++
++function ikePeerLines(engine: IPSecEngine, peer: VrpKeyringPeer): string[] {
 +  return [
 +    '#', `ike peer ${peer.name}`,
 +    ...(peer.onlyVersion ? [` undo version ${peer.onlyVersion === 1 ? 2 : 1}`] : []),
@@ -3393,6 +3846,7 @@ index 000000000..30cfd62aa
 +    ...(peer.remoteId ? [` remote-id ${peer.remoteId}`] : []),
 +    ...(peer.localAddress ? [` local-address ${peer.localAddress}`] : []),
 +    ...(peer.address && peer.address !== '0.0.0.0' ? [` remote-address ${peer.address}`] : []),
++    ...livenessLines(engine),
 +  ];
 +}
 +
@@ -3442,7 +3896,7 @@ index 000000000..30cfd62aa
 +  return [
 +    ...(globals.length > 0 ? ['#', ...globals] : []),
 +    ...engine.getISAKMPPolicies().flatMap(ikeProposalLines),
-+    ...vrpKeyringPeers(engine).flatMap(ikePeerLines),
++    ...vrpKeyringPeers(engine).flatMap((peer) => ikePeerLines(engine, peer)),
 +    ...engine.getTransformSets().flatMap(ipsecProposalLines),
 +    ...engine.ipsecPolicies().flatMap((policy) => policy.entries.flatMap(({ entry }) => policyLines(policy.name, entry))),
 +    ...engine.getIPSecProfiles().flatMap((profile) => [
@@ -6975,6 +7429,34 @@ index 162735ccc..30da6ea7d 100644
    _sendNatTKeepalive(destIp: string): boolean;
    _getHostnameInternal(): string;
    _getHostsTable(): RouterHostsTable;
+diff --git a/src/network/ipsec/TcpMssClamper.ts b/src/network/ipsec/TcpMssClamper.ts
+index d96dceeb5..c4ff1ebd0 100644
+--- a/src/network/ipsec/TcpMssClamper.ts
++++ b/src/network/ipsec/TcpMssClamper.ts
+@@ -1,3 +1,6 @@
++import { computeTcpChecksum, type TcpSegment } from '../tcp/types';
++import { IP_PROTO_TCP, type IPv4Packet } from '../core/types';
++
+ const OUTER_IP_HEADER_BYTES = 20;
+ const ESP_OVERHEAD_BYTES = 50;
+ const AH_OVERHEAD_BYTES = 24;
+@@ -53,6 +56,16 @@ export interface TcpMssCarrier {
+   options?: TcpOptionLike[];
+ }
+ 
++export function clampSynMss(packet: IPv4Packet, ceiling: number): IPv4Packet {
++  const segment = packet.payload as TcpSegment | undefined;
++  if (packet.protocol !== IP_PROTO_TCP || segment?.type !== 'tcp' || !segment.flags.syn) return packet;
++  const options = segment.options.map((option) => (option.kind === 'mss' && option.value > ceiling ? { ...option, value: ceiling } : option));
++  if (options.every((option, index) => option === segment.options[index])) return packet;
++  const rewritten: TcpSegment = { ...segment, options, checksum: 0 };
++  rewritten.checksum = computeTcpChecksum(rewritten, packet.sourceIP.toString(), packet.destinationIP.toString());
++  return { ...packet, payload: rewritten };
++}
++
+ export class TcpMssClamper {
+   static clamp(seg: TcpMssCarrier, maxMss: number): TcpMssClampResult {
+     if (!Number.isFinite(maxMss) || maxMss <= 0) {
 diff --git a/src/network/ipsec/exchange/IkeExchange.ts b/src/network/ipsec/exchange/IkeExchange.ts
 new file mode 100644
 index 000000000..65ebeb8a1
@@ -8483,3 +8965,16 @@ index 000000000..276dea97f
 +    ...rows,
 +  ].join('\n');
 +}
+diff --git a/tutoriels/ipsec-de-zero-a-heros/book.json b/tutoriels/ipsec-de-zero-a-heros/book.json
+index 3619e80d7..d0306e2f0 100644
+--- a/tutoriels/ipsec-de-zero-a-heros/book.json
++++ b/tutoriels/ipsec-de-zero-a-heros/book.json
+@@ -12,6 +12,7 @@
+     "rendu/02-le-laboratoire.md",
+     "rendu/03-la-boite-a-outils-du-cryptographe.md",
+     "rendu/04-se-mettre-d-accord-en-public.md",
+-    "rendu/05-sous-le-capot-d-ipsec.md"
++    "rendu/05-sous-le-capot-d-ipsec.md",
++    "rendu/06-notre-premier-tunnel.md"
+   ]
+ }
