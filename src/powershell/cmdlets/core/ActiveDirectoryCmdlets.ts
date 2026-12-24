@@ -18,6 +18,7 @@ import type { CmdletContext } from '../CmdletContext';
 import { NON_INTERACTIVE_HOST, confirmationDue } from '../confirmation';
 import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
+import type { UserStateChanges } from '@/network/devices/windows/server/ad/DirectoryStore';
 import type {
   IAdProvider, AdUserInfo, AdGroupInfo, AdComputerInfo, AdOrgUnitInfo, AdSiteInfo, AdMemberLink,
   AdSubnetInfo, AdSiteLinkInfo,
@@ -284,6 +285,7 @@ function userToPSObject(u: AdUserInfo): Record<string, PSValue> {
     ChangePasswordAtLogon: u.changePasswordAtLogon,
     ...u.flags,
     ...u.properties,
+    whenCreated: (u.properties.whenCreated ? new Date(u.properties.whenCreated) : '') as unknown as PSValue,
   };
 }
 function groupToPSObject(g: AdGroupInfo, links?: AdMemberLink[]): Record<string, PSValue> {
@@ -671,16 +673,27 @@ function hashtableProp(ctx: CmdletContext, argKey: string, propName: string): st
   return (Array.isArray(v) ? v : [v]).map(psValueToString);
 }
 
+const SET_USER_DEDICATED: ReadonlySet<string> = new Set(['DisplayName', 'Department', 'Title', 'ProfilePath', 'HomeDirectory', 'HomeDrive']);
+
 export class SetADUserCmdlet implements ICmdlet {
   readonly name = 'set-aduser';
   readonly aliases = [] as const;
-  readonly parameters = ['Identity', 'Enabled', 'DisplayName', 'AccountPassword', 'Department', 'Title', 'Add', 'Remove', 'Credential', 'ProfilePath', 'HomeDirectory', 'HomeDrive', 'SamAccountName'] as const;
+  readonly parameters = ['Identity', 'Enabled', 'DisplayName', 'AccountPassword', 'Department', 'Title', 'Add', 'Remove', 'Credential', 'ProfilePath', 'HomeDirectory', 'HomeDrive', 'SamAccountName',
+    'AccountExpirationDate', 'ChangePasswordAtLogon', 'CannotChangePassword',
+    ...USER_PROPERTY_PARAMETERS.filter(parameter => !SET_USER_DEDICATED.has(parameter)), ...USER_FLAG_PARAMETERS.filter(parameter => parameter !== 'Enabled')] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const ad = requireAd(ctx, 'Set-ADUser');
     const identity = identityOf(ctx);
     if (!identity) { ctx.emitError("Set-ADUser : Cannot process command because of one or more missing mandatory parameters: Identity."); return null; }
-    const opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; actingSam?: string; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string } = {};
+    const opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; actingSam?: string; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string } & UserStateChanges = {};
+    const attributes = userAttributesFrom(ctx);
+    if (Object.keys(attributes).length > 0) opts.attributes = attributes;
+    const { Enabled: _enabled, ...flags } = userFlagsFrom(ctx);
+    if (Object.keys(flags).length > 0) opts.flags = flags;
+    if (ctx.named['accountexpirationdate'] !== undefined) opts.accountExpires = accountExpiresValue(new Date(psValueToString(ctx.named['accountexpirationdate'])));
+    if (ctx.named['changepasswordatlogon'] !== undefined) opts.changePasswordAtLogon = booleanArg(ctx, 'changepasswordatlogon');
+    if (ctx.named['cannotchangepassword'] !== undefined) opts.cannotChangePassword = booleanArg(ctx, 'cannotchangepassword');
     if (ctx.named['enabled'] !== undefined) opts.enabled = ctx.named['enabled'] === true;
     if (ctx.named['displayname'] !== undefined) opts.fullName = psValueToString(ctx.named['displayname']);
     if (ctx.named['department'] !== undefined) opts.department = psValueToString(ctx.named['department']);
@@ -706,7 +719,7 @@ export class SetADUserCmdlet implements ICmdlet {
     else if (opts.enabled === false) audit?.accountDisabled(identity, subject);
     if (opts.password !== undefined) audit?.passwordReset(identity, subject);
     if (opts.samAccountName !== undefined && opts.samAccountName.toLowerCase() !== identity.toLowerCase()) audit?.accountRenamed(identity, opts.samAccountName, subject);
-    if (opts.fullName !== undefined || opts.department !== undefined || opts.title !== undefined || opts.addSpns || opts.removeSpns
+    if (opts.attributes || opts.flags || opts.accountExpires !== undefined || opts.fullName !== undefined || opts.department !== undefined || opts.title !== undefined || opts.addSpns || opts.removeSpns
       || opts.profilePath !== undefined || opts.homeDirectory !== undefined || opts.homeDrive !== undefined) {
       audit?.accountChanged(identity, subject);
     }
@@ -1092,6 +1105,21 @@ export class RemoveADGroupMemberCmdlet implements ICmdlet {
   }
 }
 
+function leafMembersOf(ad: ReturnType<typeof requireAd>, group: string): ReturnType<ReturnType<typeof requireAd>['getGroupMembers']> {
+  const visited = new Set<string>();
+  const leaves = new Map<string, ReturnType<typeof ad.getGroupMembers>[number]>();
+  const visit = (identity: string): void => {
+    if (visited.has(identity.toLowerCase())) return;
+    visited.add(identity.toLowerCase());
+    for (const member of ad.getGroupMembers(identity)) {
+      if (member.objectClass === 'group') visit(member.sam);
+      else leaves.set(member.dn.toLowerCase(), member);
+    }
+  };
+  visit(group);
+  return [...leaves.values()];
+}
+
 export class GetADGroupMemberCmdlet implements ICmdlet {
   readonly name = 'get-adgroupmember';
   readonly displayName = 'Get-ADGroupMember';
@@ -1103,7 +1131,8 @@ export class GetADGroupMemberCmdlet implements ICmdlet {
     const identity = identityOf(ctx);
     if (!identity) { ctx.emitError("Get-ADGroupMember : Cannot process command because of one or more missing mandatory parameters: Identity."); return null; }
     if (!ad.getGroup(identity)) { ctx.emitError(`Get-ADGroupMember : Cannot find an object with identity: '${identity}'.`); return null; }
-    return ad.getGroupMembers(identity).map(m => ({
+    const members = ctx.named['recursive'] === true ? leafMembersOf(ad, identity) : ad.getGroupMembers(identity);
+    return members.map(m => ({
       distinguishedName: m.dn, name: /^CN=((?:\\,|[^,])+)/i.exec(m.dn)?.[1].replace(/\\,/g, ',') ?? m.sam, objectClass: m.objectClass,
       objectGUID: m.guid, SamAccountName: m.sam, SID: m.sid,
     } as Record<string, PSValue>)) as PSValue;
