@@ -79,7 +79,7 @@ import type {
   INetworkProvider, PingProbeOptions, IProcessProvider, IUserProvider, IEventLogProvider,
   IVpnProvider, IScheduledTaskProvider, IDiskProvider, IEnvironmentProvider,
   IRemotingProvider, RemoteConnectionRequest, RemoteRunspace, PSSessionEntry, ICapabilityProvider, CapabilityInfo,
-  IRoleProvider, WindowsFeatureInfo,
+  IRoleProvider, IBitLockerProvider, WindowsFeatureInfo,
   ISmbProvider, SmbShareInfo, SmbSessionInfo,
   IAdProvider, AdUserInfo, AdGroupInfo, AdComputerInfo, AdOrgUnitInfo, AdOpResult, AdSiteInfo,
   AdSubnetInfo, AdSiteLinkInfo, AdUpToDatenessVectorRowInfo,
@@ -455,6 +455,15 @@ class WindowsServiceAdapter implements IServiceProvider {
 }
 
 // ── Role adapter (Server Manager — WindowsServer only) ─────────────────────
+
+function bitLockerProviderOf(pc: WindowsPC): IBitLockerProvider {
+  return {
+    get computerName() { return pc.getHostname().toUpperCase(); },
+    available: () => pc.hasBitLocker(),
+    elevated: () => pc.getUserManager().isCurrentUserAdmin(),
+    volumes: () => pc.bitLocker,
+  };
+}
 
 class WindowsRoleAdapter implements IRoleProvider {
   constructor(private readonly pc: WindowsPC) {}
@@ -3075,8 +3084,13 @@ class WindowsDiskAdapter implements IDiskProvider {
 
   listVolumes(): VolumeInfo[] {
     const fs = this.pc.getFileSystem();
-    return fs.listDrives().map(drive => {
-      const letter = drive.charAt(0).toUpperCase();
+    return fs.localDriveLetters().map(letter => {
+      if (this.pc.bitLocker.isLocked(letter)) {
+        return {
+          driveLetter: letter, fileSystemLabel: '', fileSystem: 'Unknown', sizeRemaining: 0, size: 0,
+          driveType: 'Fixed', healthStatus: 'Healthy', operationalStatus: 'Unknown',
+        };
+      }
       return {
         driveLetter: letter,
         fileSystemLabel: fs.getVolumeLabel(letter) || 'Local Disk',
@@ -4193,6 +4207,7 @@ export function createWindowsPSProviders(
     nps:            pc.getRoleManager() ? new WindowsNpsAdapter(pc) : null,
     gpo:            new WindowsGpoAdapter(pc),
     laps:           new WindowsLapsAdapter(pc),
+    bitlocker:      bitLockerProviderOf(pc),
     iis:            pc.getRoleManager() ? new WindowsIisAdapter(pc) : null,
     exchange:       pc.getRoleManager() ? new WindowsExchangeAdapter(pc) : null,
     adcs:           pc.getRoleManager() ? new WindowsAdcsAdapter(pc) : null,

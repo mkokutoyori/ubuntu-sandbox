@@ -18,7 +18,7 @@ export const WINDOWS_PROGRAMS: readonly WinProgram[] = [
     ['fc.exe', 30208], ['find.exe', 17920], ['findstr.exe', 32256], ['fsutil.exe', 124416],
     ['getmac.exe', 43520], ['gpresult.exe', 80384], ['gpupdate.exe', 64000], ['hostname.exe', 11264],
     ['icacls.exe', 88064], ['ipconfig.exe', 26624], ['klist.exe', 58880], ['logoff.exe', 15360],
-    ['lpr.exe', 30208], ['more.com', 49152], ['nbtstat.exe', 33280], ['net.exe', 62464],
+    ['lpr.exe', 30208], ['manage-bde.exe', 223744], ['more.com', 49152], ['nbtstat.exe', 33280], ['net.exe', 62464],
     ['net1.exe', 196608], ['netsh.exe', 96768], ['netstat.exe', 40448], ['nltest.exe', 99840],
     ['nslookup.exe', 80896], ['pathping.exe', 41472], ['ping.exe', 22528], ['print.exe', 18432],
     ['qwinsta.exe', 28160], ['query.exe', 15360], ['reg.exe', 88576], ['robocopy.exe', 190464],

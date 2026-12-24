@@ -39,11 +39,17 @@ export interface WindowsFeatureDef {
    * installed, matching real `Get-WindowsFeature` grouping.
    */
   readonly aliases?: readonly string[];
+  readonly restartRequired?: true;
 }
 
 const LSASS = 'C:\\Windows\\System32\\lsass.exe';
 
 export const WINDOWS_FEATURE_CATALOG: readonly WindowsFeatureDef[] = [
+  {
+    name: 'BitLocker', displayName: 'BitLocker Drive Encryption',
+    featureType: 'Feature',
+    services: [], psModule: 'BitLocker', restartRequired: true,
+  },
   {
     name: 'FS-FileServer', displayName: 'File Server',
     featureType: 'Role Service',

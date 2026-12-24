@@ -38,6 +38,7 @@ export function nullProviders(): PSProviders {
     nps:            null,
     gpo:            null,
     laps:           null,
+    bitlocker:      null,
     iis:            null,
     exchange:       null,
     adcs:           null,
