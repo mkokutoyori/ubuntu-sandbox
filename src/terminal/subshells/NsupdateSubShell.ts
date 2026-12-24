@@ -45,7 +45,7 @@ export class NsupdateSubShell implements ISubShell {
 
   private async send(): Promise<SubShellResult> {
     if (this.script.updates.length === 0 && this.script.prerequisites.length === 0) {
-      return reply(['']);
+      return reply([]);
     }
     if (!this.script.server) {
       return reply(['nsupdate: no server given and this build does not guess one']);
@@ -69,16 +69,16 @@ export class NsupdateSubShell implements ISubShell {
       return reply(['nsupdate: no answer from the server']);
     }
     this.lastRcode = outcome.rcode;
-    if (outcome.rcode === DnsRcode.NOERROR) return reply(['']);
+    if (outcome.rcode === DnsRcode.NOERROR) return reply([]);
     return reply([`update failed: ${nsupdateRcodeName(outcome.rcode)}`]);
   }
 
   processLine(line: string): SubShellResult | Promise<SubShellResult> {
     const trimmed = line.trim();
-    if (trimmed.length === 0) return reply(['']);
+    if (trimmed.length === 0) return reply([]);
 
     const verb = trimmed.split(/\s+/)[0].toLowerCase();
-    if (verb === 'quit' || verb === 'exit') return { output: [''], exit: true, prompt: '' };
+    if (verb === 'quit' || verb === 'exit') return { output: [], exit: true, prompt: '' };
     if (verb === 'send') return this.send();
     if (verb === 'show') return reply(this.pendingLines());
     if (verb === 'answer') {
@@ -88,7 +88,7 @@ export class NsupdateSubShell implements ISubShell {
     }
 
     const error = parseNsupdateLine(trimmed, this.script);
-    return reply(error ? [error] : ['']);
+    return reply(error ? [error] : []);
   }
 
   dispose(): void {

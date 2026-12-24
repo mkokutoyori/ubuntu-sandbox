@@ -4,7 +4,7 @@
  * SET UNUSED column list, ORA-23290 under the first word for RENAME COLUMN, ORA-14047 after RENAME TO), CREATE and ALTER
  * USER or ROLE ORA-00922, CREATE INDEX ORA-02158, ALTER SYSTEM SET ORA-02065, TRUNCATE ORA-03291, and so on; ORA-00933
  * is only the default. The table holds the statement, the ORA number and the column of the caret, copied from the capture.
- * Before the fix 44 of the 105 cases fail (every one answered ORA-00933); the others are the ORA-00933 rows and the
+ * Before the fix 50 of the 111 cases fail (they answered ORA-00933 or executed); the others are the ORA-00933 rows and the
  * COMMIT and modify constraint rows, which are the witnesses that the lab and the table are sound.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -28,6 +28,7 @@ const MEASURED: ReadonlyArray<readonly [string, string, number]> = [
   ['alter tablespace users nologging zorglub', '00933', 33],
   ['set transaction read only zorglub', '00933', 26],
   ['set transaction zorglub', '00900', 16],
+  ['set role none zorglub', '00933', 14],
   ['savepoint a zorglub', '00933', 12],
   ['rollback zorglub', '02181', 9],
   ['rollback to a zorglub', '00933', 14],
@@ -88,7 +89,10 @@ const MEASURED: ReadonlyArray<readonly [string, string, number]> = [
   ['create role agb_r identified by x zorglub', '00922', 34],
   ['alter role dba not identified zorglub', '00922', 30],
   ['create directory agb_d as \'/tmp\' zorglub', '00901', 33],
+  ['alter table agb_t set unused column d zorglub', '00933', 38],
+  ['alter table agb_t set unused (d) zorglub', '00933', 33],
   ['alter table agb_t drop (d) zorglub', '00933', 27],
+  ['alter table agb_t drop unused columns zorglub', '00933', 38],
   ['alter table agb_t drop primary key zorglub', '01735', 35],
   ['alter table agb_t rename constraint agb_c to agb_c2 zorglub', '23290', 0],
   ['alter table agb_t modify (d varchar2(3)) zorglub', '01735', 41],
@@ -114,6 +118,8 @@ const MEASURED: ReadonlyArray<readonly [string, string, number]> = [
   ['create materialized view agb_m as select 1 x from dual zorglub zorglub', '00933', 63],
   ['drop database link agb_l zorglub', '00933', 25],
   ['noaudit select on agb_t zorglub', '00933', 24],
+  ['set constraints all immediate zorglub', '00933', 30],
+  ['set constraint all deferred zorglub', '00933', 28],
   ['merge into agb_t a using dual on (1=0) when matched then update set d=\'a\' zorglub', '00933', 74],
   ['with x as (select 1 a from dual) select * from x zorglub zorglub', '00933', 57],
   ['create pfile=\'/tmp/agb.ora\' from spfile zorglub', '00933', 40],

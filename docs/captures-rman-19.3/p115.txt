@@ -1,0 +1,865 @@
+
+Recovery Manager: Release 19.0.0.0.0 - Production on Thu Dec 24 07:08:23 2026
+Version 19.3.0.0.0
+
+Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.
+
+connected to target database: ORCL (DBID=1780439976)
+
+RMAN> 
+Starting backup at 24-DEC-26
+using target database control file instead of recovery catalog
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+channel ORA_DISK_1: starting datafile copy
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+output file name=/opt/oracle/fra/ORCL/datafile/o1_mf_users_olsk78ym_.dbf tag=C115 RECID=72 STAMP=1252825705
+channel ORA_DISK_1: datafile copy complete, elapsed time: 00:00:01
+Finished backup at 24-DEC-26
+
+Starting Control File and SPFILE Autobackup at 24-DEC-26
+piece handle=/opt/oracle/bk/c-1780439976-20261224-1a comment=NONE
+Finished Control File and SPFILE Autobackup at 24-DEC-26
+
+RMAN> 
+Starting backup at 24-DEC-26
+using channel ORA_DISK_1
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of backup command at 12/24/2026 07:08:27
+RMAN-20242: specification does not match any archived log in the repository
+
+RMAN> 
+sql statement: alter system archive log current
+
+RMAN> 
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+219     1    12      A 23-DEC-26
+        Name: /opt/oracle/arch/1_12_1252768993.dbf
+
+225     1    13      A 23-DEC-26
+        Name: /opt/oracle/arch/1_13_1252768993.dbf
+
+221     1    14      A 23-DEC-26
+        Name: /opt/oracle/arch/1_14_1252768993.dbf
+
+229     1    15      A 23-DEC-26
+        Name: /opt/oracle/arch/1_15_1252768993.dbf
+
+224     1    16      A 23-DEC-26
+        Name: /opt/oracle/arch/1_16_1252768993.dbf
+
+226     1    17      A 23-DEC-26
+        Name: /opt/oracle/arch/1_17_1252768993.dbf
+
+227     1    18      A 23-DEC-26
+        Name: /opt/oracle/arch/1_18_1252768993.dbf
+
+222     1    19      A 23-DEC-26
+        Name: /opt/oracle/arch/1_19_1252768993.dbf
+
+228     1    20      A 23-DEC-26
+        Name: /opt/oracle/arch/1_20_1252768993.dbf
+
+223     1    21      A 23-DEC-26
+        Name: /opt/oracle/arch/1_21_1252768993.dbf
+
+220     1    22      A 23-DEC-26
+        Name: /opt/oracle/arch/1_22_1252768993.dbf
+
+218     1    23      A 23-DEC-26
+        Name: /opt/oracle/arch/1_23_1252768993.dbf
+
+230     1    24      A 24-DEC-26
+        Name: /opt/oracle/arch/1_24_1252768993.dbf
+
+231     1    25      A 24-DEC-26
+        Name: /opt/oracle/arch/1_25_1252768993.dbf
+
+232     1    26      A 24-DEC-26
+        Name: /opt/oracle/arch/1_26_1252768993.dbf
+
+233     1    27      A 24-DEC-26
+        Name: /opt/oracle/arch/1_27_1252768993.dbf
+
+234     1    28      A 24-DEC-26
+        Name: /opt/oracle/arch/1_28_1252768993.dbf
+
+235     1    29      A 24-DEC-26
+        Name: /opt/oracle/arch/1_29_1252768993.dbf
+
+236     1    30      A 24-DEC-26
+        Name: /opt/oracle/arch/1_30_1252768993.dbf
+
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile backup set
+channel ORA_DISK_1: reading from backup piece /opt/oracle/fra/ORCL/backupset/2026_12_24/o1_mf_nnndf_P113_olsk3r66_.bkp
+channel ORA_DISK_1: piece handle=/opt/oracle/fra/ORCL/backupset/2026_12_24/o1_mf_nnndf_P113_olsk3r66_.bkp tag=P113
+channel ORA_DISK_1: restored backup piece 1
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile backup set
+channel ORA_DISK_1: reading from backup piece /opt/oracle/fra/ORCL/backupset/2026_12_24/o1_mf_nnndf_P113_olsk3r66_.bkp
+channel ORA_DISK_1: piece handle=/opt/oracle/fra/ORCL/backupset/2026_12_24/o1_mf_nnndf_P113_olsk3r66_.bkp tag=P113
+channel ORA_DISK_1: restored backup piece 1
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4839695   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00004 name=/opt/oracle/oradata/ORCL/undotbs01.dbf
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+4    OK     0              1            43544           4839838   
+  File Name: /opt/oracle/oradata/ORCL/undotbs01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              0               
+  Index      0              0               
+  Other      0              43519           
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4839695   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished validate at 24-DEC-26
+
+RMAN> 
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-00558: error encountered while parsing input commands
+RMAN-01009: syntax error: found "tablespace": expecting one of: "block, check, device, from, include, mirror, noexclude, nonlogged, plus, section, skipoffline, skip readonly, skipinaccessible, comma, ;"
+RMAN-01007: at line 1 column 21 file: standard input
+
+RMAN> 
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-00558: error encountered while parsing input commands
+RMAN-01009: syntax error: found "datafile": expecting one of: "block, check, device, from, include, mirror, noexclude, nonlogged, plus, section, skipoffline, skip readonly, skipinaccessible, comma, ;"
+RMAN-01007: at line 1 column 21 file: standard input
+
+RMAN> 
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-00558: error encountered while parsing input commands
+RMAN-01009: syntax error: found "(": expecting one of: "application, archivelog, backupset, backup, check, controlfilecopy, copy, corruption, current, database, database root, datafilecopy, datafile, db_recovery_file_dest, device, from, mirror, noexclude, nonlogged, pluggable, recovery, section, skipoffline, skip readonly, skipinaccessible, spfile, tablespace"
+RMAN-01007: at line 1 column 10 file: standard input
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+input datafile file number=00006 name=/opt/oracle/oradata/ORCL/users02.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+6    OK     0              373          640             4839645   
+  File Name: /opt/oracle/oradata/ORCL/users02.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              55              
+  Index      0              13              
+  Other      0              199             
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4839695   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+input datafile file number=00006 name=/opt/oracle/oradata/ORCL/users02.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+6    OK     0              373          640             4839645   
+  File Name: /opt/oracle/oradata/ORCL/users02.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              55              
+  Index      0              13              
+  Other      0              199             
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4839695   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of validate command at 12/24/2026 07:08:34
+RMAN-20202: Tablespace not found in the recovery catalog
+RMAN-06019: could not translate tablespace name "NOPE"
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of validate command at 12/24/2026 07:08:34
+RMAN-20201: datafile not found in the recovery catalog
+RMAN-06010: error while looking up datafile: 99
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of validate command at 12/24/2026 07:08:34
+RMAN-20201: datafile not found in the recovery catalog
+RMAN-06010: error while looking up datafile: /nope.dbf
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00001 name=/opt/oracle/oradata/ORCL/system01.dbf
+input datafile file number=00003 name=/opt/oracle/oradata/ORCL/sysaux01.dbf
+input datafile file number=00004 name=/opt/oracle/oradata/ORCL/undotbs01.dbf
+input datafile file number=00008 name=/opt/oracle/oradata/ORCL/t200.dbf
+input datafile file number=00009 name=/opt/oracle/oradata/ORCL/t100.dbf
+input datafile file number=00011 name=/opt/oracle/oradata/ORCL/rcat01.dbf
+input datafile file number=00005 name=/opt/oracle/oradata/ORCL/refuge02.dbf
+input datafile file number=00002 name=/opt/oracle/oradata/ORCL/photos01.dbf
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+input datafile file number=00006 name=/opt/oracle/oradata/ORCL/users02.dbf
+input datafile file number=00010 name=/opt/oracle/oradata/ORCL/t15.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:03
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+1    OK     0              17828        121618          4839838   
+  File Name: /opt/oracle/oradata/ORCL/system01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              84945           
+  Index      0              13495           
+  Other      0              5332            
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+2    OK     0              1            3841            2043905   
+  File Name: /opt/oracle/oradata/ORCL/photos01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              0               
+  Index      0              0               
+  Other      0              3839            
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+3    OK     0              22078        78106           4839383   
+  File Name: /opt/oracle/oradata/ORCL/sysaux01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              7586            
+  Index      0              4922            
+  Other      0              43494           
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+4    OK     0              1            43544           4839838   
+  File Name: /opt/oracle/oradata/ORCL/undotbs01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              0               
+  Index      0              0               
+  Other      0              43519           
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+5    OK     0              1            6402            4081974   
+  File Name: /opt/oracle/oradata/ORCL/refuge02.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              33              
+  Index      0              5               
+  Other      0              6361            
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+6    OK     0              373          640             4839645   
+  File Name: /opt/oracle/oradata/ORCL/users02.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              55              
+  Index      0              13              
+  Other      0              199             
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4839695   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+8    OK     0              1            25601           2052073   
+  File Name: /opt/oracle/oradata/ORCL/t200.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              1406            
+  Index      0              0               
+  Other      0              24193           
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+9    OK     0              1            12801           2051631   
+  File Name: /opt/oracle/oradata/ORCL/t100.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              1406            
+  Index      0              0               
+  Other      0              11393           
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+10   OK     0              57           641             3096112   
+  File Name: /opt/oracle/oradata/ORCL/t15.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              5               
+  Index      0              0               
+  Other      0              578             
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+11   OK     0              10209        12800           4706683   
+  File Name: /opt/oracle/oradata/ORCL/rcat01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              564             
+  Index      0              484             
+  Other      0              1543            
+
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+including current control file for validation
+including current SPFILE in backup set
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Control File and SPFILE
+===============================
+File Type    Status Blocks Failing Blocks Examined
+------------ ------ -------------- ---------------
+SPFILE       OK     0              2               
+Control File OK     0              1048            
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of validate command at 12/24/2026 07:08:39
+RMAN-07537: command only allowed in a container database
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of validate command at 12/24/2026 07:08:39
+RMAN-07537: command only allowed in a container database
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of validate command at 12/24/2026 07:08:39
+RMAN-07537: command only allowed in a container database
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+validate cancelled because there are no files to validate
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+specification does not match any archived log in the repository
+validate cancelled because there are no files to validate
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+specification does not match any archived log in the repository
+validate cancelled because there are no files to validate
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+specification does not match any archived log in the repository
+validate cancelled because there are no files to validate
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of archived log
+channel ORA_DISK_1: specifying archived log(s) for validation
+input archived log thread=1 sequence=12 RECID=219 STAMP=1252803916
+input archived log thread=1 sequence=13 RECID=225 STAMP=1252803916
+input archived log thread=1 sequence=14 RECID=221 STAMP=1252803916
+input archived log thread=1 sequence=15 RECID=229 STAMP=1252803916
+input archived log thread=1 sequence=16 RECID=224 STAMP=1252803916
+input archived log thread=1 sequence=17 RECID=226 STAMP=1252803916
+input archived log thread=1 sequence=18 RECID=227 STAMP=1252803916
+input archived log thread=1 sequence=19 RECID=222 STAMP=1252803916
+input archived log thread=1 sequence=20 RECID=228 STAMP=1252803916
+input archived log thread=1 sequence=21 RECID=223 STAMP=1252803916
+input archived log thread=1 sequence=22 RECID=220 STAMP=1252803916
+input archived log thread=1 sequence=23 RECID=218 STAMP=1252803916
+input archived log thread=1 sequence=24 RECID=230 STAMP=1252808868
+input archived log thread=1 sequence=25 RECID=231 STAMP=1252808868
+input archived log thread=1 sequence=26 RECID=232 STAMP=1252810189
+input archived log thread=1 sequence=27 RECID=233 STAMP=1252821206
+input archived log thread=1 sequence=28 RECID=234 STAMP=1252822222
+input archived log thread=1 sequence=29 RECID=235 STAMP=1252822256
+input archived log thread=1 sequence=30 RECID=236 STAMP=1252825707
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Archived Logs
+=====================
+Thrd Seq     Status Blocks Failing Blocks Examined Name
+---- ------- ------ -------------- --------------- ---------------
+1    12      OK     0              378             /opt/oracle/arch/1_12_1252768993.dbf
+1    13      OK     0              3834            /opt/oracle/arch/1_13_1252768993.dbf
+1    14      OK     0              81              /opt/oracle/arch/1_14_1252768993.dbf
+1    15      OK     0              262             /opt/oracle/arch/1_15_1252768993.dbf
+1    16      OK     0              24985           /opt/oracle/arch/1_16_1252768993.dbf
+1    17      OK     0              146879          /opt/oracle/arch/1_17_1252768993.dbf
+1    18      OK     0              1               /opt/oracle/arch/1_18_1252768993.dbf
+1    19      OK     0              1               /opt/oracle/arch/1_19_1252768993.dbf
+1    20      OK     0              282             /opt/oracle/arch/1_20_1252768993.dbf
+1    21      OK     0              2804            /opt/oracle/arch/1_21_1252768993.dbf
+1    22      OK     0              2100            /opt/oracle/arch/1_22_1252768993.dbf
+1    23      OK     0              13625           /opt/oracle/arch/1_23_1252768993.dbf
+1    24      OK     0              59004           /opt/oracle/arch/1_24_1252768993.dbf
+1    25      OK     0              1               /opt/oracle/arch/1_25_1252768993.dbf
+1    26      OK     0              1524            /opt/oracle/arch/1_26_1252768993.dbf
+1    27      OK     0              33758           /opt/oracle/arch/1_27_1252768993.dbf
+1    28      OK     0              22159           /opt/oracle/arch/1_28_1252768993.dbf
+1    29      OK     0              50              /opt/oracle/arch/1_29_1252768993.dbf
+1    30      OK     0              22632           /opt/oracle/arch/1_30_1252768993.dbf
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of archived log
+channel ORA_DISK_1: specifying archived log(s) for validation
+input archived log thread=1 sequence=12 RECID=219 STAMP=1252803916
+input archived log thread=1 sequence=13 RECID=225 STAMP=1252803916
+input archived log thread=1 sequence=14 RECID=221 STAMP=1252803916
+input archived log thread=1 sequence=15 RECID=229 STAMP=1252803916
+input archived log thread=1 sequence=16 RECID=224 STAMP=1252803916
+input archived log thread=1 sequence=17 RECID=226 STAMP=1252803916
+input archived log thread=1 sequence=18 RECID=227 STAMP=1252803916
+input archived log thread=1 sequence=19 RECID=222 STAMP=1252803916
+input archived log thread=1 sequence=20 RECID=228 STAMP=1252803916
+input archived log thread=1 sequence=21 RECID=223 STAMP=1252803916
+input archived log thread=1 sequence=22 RECID=220 STAMP=1252803916
+input archived log thread=1 sequence=23 RECID=218 STAMP=1252803916
+input archived log thread=1 sequence=24 RECID=230 STAMP=1252808868
+input archived log thread=1 sequence=25 RECID=231 STAMP=1252808868
+input archived log thread=1 sequence=26 RECID=232 STAMP=1252810189
+input archived log thread=1 sequence=27 RECID=233 STAMP=1252821206
+input archived log thread=1 sequence=28 RECID=234 STAMP=1252822222
+input archived log thread=1 sequence=29 RECID=235 STAMP=1252822256
+input archived log thread=1 sequence=30 RECID=236 STAMP=1252825707
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Archived Logs
+=====================
+Thrd Seq     Status Blocks Failing Blocks Examined Name
+---- ------- ------ -------------- --------------- ---------------
+1    12      OK     0              378             /opt/oracle/arch/1_12_1252768993.dbf
+1    13      OK     0              3834            /opt/oracle/arch/1_13_1252768993.dbf
+1    14      OK     0              81              /opt/oracle/arch/1_14_1252768993.dbf
+1    15      OK     0              262             /opt/oracle/arch/1_15_1252768993.dbf
+1    16      OK     0              24985           /opt/oracle/arch/1_16_1252768993.dbf
+1    17      OK     0              146879          /opt/oracle/arch/1_17_1252768993.dbf
+1    18      OK     0              1               /opt/oracle/arch/1_18_1252768993.dbf
+1    19      OK     0              1               /opt/oracle/arch/1_19_1252768993.dbf
+1    20      OK     0              282             /opt/oracle/arch/1_20_1252768993.dbf
+1    21      OK     0              2804            /opt/oracle/arch/1_21_1252768993.dbf
+1    22      OK     0              2100            /opt/oracle/arch/1_22_1252768993.dbf
+1    23      OK     0              13625           /opt/oracle/arch/1_23_1252768993.dbf
+1    24      OK     0              59004           /opt/oracle/arch/1_24_1252768993.dbf
+1    25      OK     0              1               /opt/oracle/arch/1_25_1252768993.dbf
+1    26      OK     0              1524            /opt/oracle/arch/1_26_1252768993.dbf
+1    27      OK     0              33758           /opt/oracle/arch/1_27_1252768993.dbf
+1    28      OK     0              22159           /opt/oracle/arch/1_28_1252768993.dbf
+1    29      OK     0              50              /opt/oracle/arch/1_29_1252768993.dbf
+1    30      OK     0              22632           /opt/oracle/arch/1_30_1252768993.dbf
+Finished validate at 24-DEC-26
+
+RMAN> 
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-00558: error encountered while parsing input commands
+RMAN-01009: syntax error: found "tag": expecting one of: "all, from, like, double-quoted-string, single-quoted-string"
+RMAN-01007: at line 1 column 23 file: standard input
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of validate command at 12/24/2026 07:08:41
+RMAN-20230: datafile copy not found in the repository
+RMAN-06015: error while looking up datafile copy name: /nope
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: including datafile copy of datafile 00007 in backup set
+input file name=/opt/oracle/fra/ORCL/datafile/o1_mf_users_olsk78ym_.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Datafile Copies
+=======================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4839695   
+  File Name: /opt/oracle/fra/ORCL/datafile/o1_mf_users_olsk78ym_.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished validate at 24-DEC-26
+
+RMAN> 
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-00558: error encountered while parsing input commands
+RMAN-01009: syntax error: found "tag": expecting one of: "check, device, from, include, mirror, noexclude, nonlogged, plus, section, skipoffline, skip readonly, skipinaccessible, comma, ;"
+RMAN-01007: at line 1 column 29 file: standard input
+
+RMAN> 
+Starting validate at 24-DEC-26
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of validate command at 12/24/2026 07:08:42
+RMAN-06950: invalid validate option specified: DEVICE TYPE
+
+RMAN> 
+Starting validate at 24-DEC-26
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of validate command at 12/24/2026 07:08:42
+RMAN-06950: invalid validate option specified: DEVICE TYPE
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4839695   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of archived log
+channel ORA_DISK_1: specifying archived log(s) for validation
+input archived log thread=1 sequence=12 RECID=219 STAMP=1252803916
+input archived log thread=1 sequence=13 RECID=225 STAMP=1252803916
+input archived log thread=1 sequence=14 RECID=221 STAMP=1252803916
+input archived log thread=1 sequence=15 RECID=229 STAMP=1252803916
+input archived log thread=1 sequence=16 RECID=224 STAMP=1252803916
+input archived log thread=1 sequence=17 RECID=226 STAMP=1252803916
+input archived log thread=1 sequence=18 RECID=227 STAMP=1252803916
+input archived log thread=1 sequence=19 RECID=222 STAMP=1252803916
+input archived log thread=1 sequence=20 RECID=228 STAMP=1252803916
+input archived log thread=1 sequence=21 RECID=223 STAMP=1252803916
+input archived log thread=1 sequence=22 RECID=220 STAMP=1252803916
+input archived log thread=1 sequence=23 RECID=218 STAMP=1252803916
+input archived log thread=1 sequence=24 RECID=230 STAMP=1252808868
+input archived log thread=1 sequence=25 RECID=231 STAMP=1252808868
+input archived log thread=1 sequence=26 RECID=232 STAMP=1252810189
+input archived log thread=1 sequence=27 RECID=233 STAMP=1252821206
+input archived log thread=1 sequence=28 RECID=234 STAMP=1252822222
+input archived log thread=1 sequence=29 RECID=235 STAMP=1252822256
+input archived log thread=1 sequence=30 RECID=236 STAMP=1252825707
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:02
+List of Archived Logs
+=====================
+Thrd Seq     Status Blocks Failing Blocks Examined Name
+---- ------- ------ -------------- --------------- ---------------
+1    12      OK     0              378             /opt/oracle/arch/1_12_1252768993.dbf
+1    13      OK     0              3834            /opt/oracle/arch/1_13_1252768993.dbf
+1    14      OK     0              81              /opt/oracle/arch/1_14_1252768993.dbf
+1    15      OK     0              262             /opt/oracle/arch/1_15_1252768993.dbf
+1    16      OK     0              24985           /opt/oracle/arch/1_16_1252768993.dbf
+1    17      OK     0              146879          /opt/oracle/arch/1_17_1252768993.dbf
+1    18      OK     0              1               /opt/oracle/arch/1_18_1252768993.dbf
+1    19      OK     0              1               /opt/oracle/arch/1_19_1252768993.dbf
+1    20      OK     0              282             /opt/oracle/arch/1_20_1252768993.dbf
+1    21      OK     0              2804            /opt/oracle/arch/1_21_1252768993.dbf
+1    22      OK     0              2100            /opt/oracle/arch/1_22_1252768993.dbf
+1    23      OK     0              13625           /opt/oracle/arch/1_23_1252768993.dbf
+1    24      OK     0              59004           /opt/oracle/arch/1_24_1252768993.dbf
+1    25      OK     0              1               /opt/oracle/arch/1_25_1252768993.dbf
+1    26      OK     0              1524            /opt/oracle/arch/1_26_1252768993.dbf
+1    27      OK     0              33758           /opt/oracle/arch/1_27_1252768993.dbf
+1    28      OK     0              22159           /opt/oracle/arch/1_28_1252768993.dbf
+1    29      OK     0              50              /opt/oracle/arch/1_29_1252768993.dbf
+1    30      OK     0              22632           /opt/oracle/arch/1_30_1252768993.dbf
+Finished validate at 24-DEC-26
+
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              2259         2881            4839695   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              107             
+  Index      0              17              
+  Other      0              497             
+
+Finished validate at 24-DEC-26
+
+RMAN> 
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-00558: error encountered while parsing input commands
+RMAN-01009: syntax error: found "spfile": expecting one of: "check, device, for, from, include, mirror, noexclude, nonlogged, plus, section, skipoffline, skip readonly, skipinaccessible, ;"
+RMAN-01007: at line 1 column 30 file: standard input
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+including current SPFILE in backup set
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:00
+List of Control File and SPFILE
+===============================
+File Type    Status Blocks Failing Blocks Examined
+------------ ------ -------------- ---------------
+SPFILE       OK     0              2               
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              0            1               0         
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              0               
+  Index      0              0               
+  Other      0              1               
+
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00004 name=/opt/oracle/oradata/ORCL/undotbs01.dbf
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+4    OK     0              0            1               4836352   
+  File Name: /opt/oracle/oradata/ORCL/undotbs01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              0               
+  Index      0              0               
+  Other      0              1               
+
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              0            2               4839695   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              0               
+  Index      0              0               
+  Other      0              2               
+
+Finished validate at 24-DEC-26
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+channel ORA_DISK_1: starting validation of datafile
+channel ORA_DISK_1: specifying datafile(s) for validation
+input datafile file number=00007 name=/opt/oracle/oradata/ORCL/users01.dbf
+channel ORA_DISK_1: validation complete, elapsed time: 00:00:01
+List of Datafiles
+=================
+File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
+---- ------ -------------- ------------ --------------- ----------
+7    OK     0              0            5               4839695   
+  File Name: /opt/oracle/oradata/ORCL/users01.dbf
+  Block Type Blocks Failing Blocks Processed
+  ---------- -------------- ----------------
+  Data       0              0               
+  Index      0              0               
+  Other      0              5               
+
+Finished validate at 24-DEC-26
+
+RMAN> 
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-00558: error encountered while parsing input commands
+RMAN-01009: syntax error: found "datafile": expecting one of: "check, device, from, include, mirror, noexclude, nonlogged, plus, section, skipoffline, skip readonly, skipinaccessible, comma, ;"
+RMAN-01007: at line 1 column 24 file: standard input
+
+RMAN> 
+Starting validate at 24-DEC-26
+using channel ORA_DISK_1
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of validate command at 12/24/2026 07:08:49
+RMAN-20215: backup set not found
+RMAN-06159: error while looking up backup set
+
+RMAN> 
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-00558: error encountered while parsing input commands
+RMAN-01009: syntax error: found "completed": expecting one of: "integer"
+RMAN-01007: at line 1 column 20 file: standard input
+
+RMAN> 
+
+Recovery Manager complete.

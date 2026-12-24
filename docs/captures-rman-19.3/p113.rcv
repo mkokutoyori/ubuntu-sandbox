@@ -1,0 +1,9 @@
+configure device type disk parallelism 1;
+backup datafile 4 tag 'p113';
+list backup tag 'p113' summary;
+validate backupset 999999;
+host 'false';
+host 'exit 3';
+host 'true';
+host 'nosuchcmd';
+list backup summary;

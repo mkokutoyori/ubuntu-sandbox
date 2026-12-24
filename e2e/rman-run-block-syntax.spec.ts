@@ -29,7 +29,7 @@ async function modalText(page: Page): Promise<string> {
   return (await page.locator('[data-testid="terminal-modal"]').innerText()).trim();
 }
 
-test.describe('RMAN : erreurs de syntaxe dans un bloc RUN (mesures sur RMAN 23.26)', () => {
+test.describe('RMAN : erreurs de syntaxe dans un bloc RUN (mesures sur RMAN 19.3)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/', { timeout: 60_000 });
     await waitForStore(page);
@@ -42,7 +42,7 @@ test.describe('RMAN : erreurs de syntaxe dans un bloc RUN (mesures sur RMAN 23.2
     await typeCmd(page, 'rman target /');
     await typeCmd(page, 'run { list backup summary; }');
     const list = await modalText(page);
-    expect(list.slice(list.lastIndexOf('run { list backup summary; }'))).toMatch(/found "list": expecting one of: "allocate, alter[^\n]*\nRMAN-01007: at line 1 column 7 file: standard input/);
+    expect(list.slice(list.lastIndexOf('run { list backup summary; }'))).toMatch(/found "list": expecting one of: "advise, allocate, alter[^\n]*\nRMAN-01007: at line 1 column 7 file: standard input/);
     await typeCmd(page, 'run { report schema; foo; }');
     const unknown = await modalText(page);
     expect(unknown.slice(unknown.lastIndexOf('foo; }'))).toMatch(/found "identifier"[^\n]*\nRMAN-01008: the bad identifier was: foo\nRMAN-01007: at line 1 column 22/);

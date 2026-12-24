@@ -43,6 +43,7 @@ import { HostCommand } from './HostCommand';
 import { SwitchCommand } from './SwitchCommand';
 import { AdviseFailureCommand, ChangeFailureCommand, ListFailureCommand, RepairFailureCommand } from './FailureCommands';
 import { ValidateCommand } from './ValidateCommand';
+import { ValidateStatementCommand } from './ValidateStatementCommand';
 import {
   CatalogPrivilegeCommand, ConfirmedCatalogCommand, CreateCatalogCommand, ListDbUniqueNameCommand,
   RegisterDatabaseCommand, ResyncCatalogCommand, UnregisterDatabaseCommand,
@@ -64,6 +65,7 @@ import { JobBuilder } from '../job/JobBuilder';
 import { isSqlStatement } from '../core/sqlStatement';
 import { DescribeCommand, SqlStatementCommand } from './SqlStatementCommand';
 import { NO_BACKUP } from '../core/datafileCopyListing';
+import { promptSyntaxError } from '../grammar/syntaxRefusal';
 import { backupNameRefusal } from '../core/backupNameRefusal';
 
 function quotedBareTags(line: string): string {
@@ -96,10 +98,15 @@ const STATEMENT_SYNONYMS: ReadonlyArray<readonly [RegExp, string]> = [
 ];
 
 
-function filesPerSetClausesLast(text: string): string {
+const BACKUP_COUNT_CLAUSE = /\s+(?:FILESPERSET|COPIES|DISKRATIO)\s+\d+\b/gi;
+const LEADING_BACKUP_CLAUSES = new RegExp(
+  `^(BACKUP(?: VALIDATE)?(?: CHECK LOGICAL)?(?: AS (?:COPY|(?:COMPRESSED )?BACKUPSET))?(?: INCREMENTAL LEVEL \\d(?: CUMULATIVE)?)?)((?: (?:TAG (?:${QUOTED_TEXT}|[A-Za-z_][\\w$#]*)|FORMAT ${QUOTED_TEXT}(?: ?, ?${QUOTED_TEXT})*|SKIP (?:READONLY|OFFLINE|INACCESSIBLE)|NOEXCLUDE|MAXSETSIZE \\d+ ?[KMGT]?|SECTION SIZE \\d+ ?[KMGT]?))+) (?=DATABASE\\b|TABLESPACE |DATAFILE |ARCHIVELOG |CURRENT CONTROLFILE|SPFILE)(.*?)(;?)$`, 'i');
+
+function backupClausesLast(text: string): string {
   if (!/^BACKUP\b/i.test(text)) return text;
-  const clauses = [...text.matchAll(/\s+(?:FILESPERSET|COPIES)\s+\d+\b/gi)].map(match => match[0]);
-  return clauses.length === 0 ? text : text.replace(/\s+(?:FILESPERSET|COPIES)\s+\d+\b/gi, '') + clauses.join('');
+  const scopeFirst = text.replace(LEADING_BACKUP_CLAUSES, '$1 $3$2$4');
+  const counts = [...scopeFirst.matchAll(BACKUP_COUNT_CLAUSE)].map(match => match[0]);
+  return counts.length === 0 ? scopeFirst : scopeFirst.replace(BACKUP_COUNT_CLAUSE, '') + counts.join('');
 }
 
 const HOLDS_SCRIPT_BODY = /^(?:CREATE(?:\s+OR\s+REPLACE)?|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b/i;
@@ -110,7 +117,7 @@ function singleSpaced(statement: string): string {
 }
 
 function normalizedBackupLine(line: string): string {
-  return filesPerSetClausesLast(STATEMENT_SYNONYMS.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), logSequenceAliasRemoved(quotedBareTags(singleSpaced(line.trim())))).replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
+  return backupClausesLast(STATEMENT_SYNONYMS.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), logSequenceAliasRemoved(quotedBareTags(singleSpaced(line.trim())))).replace(/^(BACKUP)\s+AS\s+(COMPRESSED\s+)?BACKUPSET\s+(.*)$/i,
     (_, verb: string, compressed: string | undefined, rest: string) => `${verb} ${rest}${compressed ? ' COMPRESSED' : ''}`));
 }
 
@@ -229,7 +236,7 @@ export class RmanCommandDispatcher {
   }
 
   unrecognizedError(trimmed: string): RmanError {
-    return rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, trimmed);
+    return promptSyntaxError(trimmed) ?? rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, trimmed);
   }
 
   previews(line: string): boolean {
@@ -294,23 +301,21 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST GLOBAL SCRIPT NAMES$/i,                                  command: new ListScriptNamesCommand('global') },
       { pattern: /^LIST ALL SCRIPT NAMES$/i,                                     command: new ListScriptNamesCommand('all') },
       // VALIDATE / CONTROLFILE / INCREMENTAL — match before plain "BACKUP DATABASE"
-      { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATABASE$/i,      command: new ValidateCommand('DATABASE', true, 'BACKUP') },
-      { pattern: /^BACKUP VALIDATE CHECK LOGICAL TABLESPACE ([^\s,]+(?:\s*,\s*[^\s,]+)*)$/i, command: new ValidateCommand('TABLESPACE', true, 'BACKUP') },
-      { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATAFILE (\d+(?:\s*,\s*\d+)*)$/i,   command: new ValidateCommand('DATAFILE', true, 'BACKUP') },
-      { pattern: /^BACKUP VALIDATE DATABASE PLUS ARCHIVELOG$/i,    command: new ValidateCommand('DATABASE', false, 'BACKUP', true) },
-      { pattern: /^BACKUP VALIDATE TABLESPACE ([^\s,]+(?:\s*,\s*[^\s,]+)*) PLUS ARCHIVELOG$/i, command: new ValidateCommand('TABLESPACE', false, 'BACKUP', true) },
-      { pattern: /^BACKUP VALIDATE DATAFILE (\d+(?:\s*,\s*\d+)*) PLUS ARCHIVELOG$/i,   command: new ValidateCommand('DATAFILE', false, 'BACKUP', true) },
-      { pattern: /^BACKUP VALIDATE CURRENT CONTROLFILE PLUS ARCHIVELOG$/i, command: new ValidateCommand('CONTROLFILE', false, 'BACKUP', true) },
-      { pattern: /^BACKUP VALIDATE SPFILE PLUS ARCHIVELOG$/i,        command: new ValidateCommand('SPFILE', false, 'BACKUP', true) },
-      { pattern: /^BACKUP VALIDATE CURRENT CONTROLFILE$/i,         command: new ValidateCommand('CONTROLFILE', false, 'BACKUP') },
-      { pattern: /^BACKUP VALIDATE SPFILE$/i,                      command: new ValidateCommand('SPFILE', false, 'BACKUP') },
-      { pattern: /^BACKUP VALIDATE ARCHIVELOG ALL$/i,              command: new ValidateCommand('ARCHIVELOG', false, 'BACKUP') },
-      { pattern: /^BACKUP VALIDATE DATABASE$/i,                    command: new ValidateCommand('DATABASE', false, 'BACKUP') },
-      { pattern: /^BACKUP VALIDATE DATABASE SKIP (INACCESSIBLE|READONLY|OFFLINE)$/i, command: new ValidateCommand('DATABASE', false, 'BACKUP') },
-      { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATABASE SKIP (INACCESSIBLE|READONLY|OFFLINE)$/i, command: new ValidateCommand('DATABASE', true, 'BACKUP') },
-      { pattern: /^BACKUP VALIDATE TABLESPACE ([^\s,]+(?:\s*,\s*[^\s,]+)*) SKIP (INACCESSIBLE|READONLY|OFFLINE)$/i, command: new ValidateCommand('TABLESPACE', false, 'BACKUP') },
-      { pattern: /^BACKUP VALIDATE TABLESPACE ([^\s,]+(?:\s*,\s*[^\s,]+)*)$/i,            command: new ValidateCommand('TABLESPACE', false, 'BACKUP') },
-      { pattern: /^BACKUP VALIDATE DATAFILE (\d+(?:\s*,\s*\d+)*)$/i,              command: new ValidateCommand('DATAFILE', false, 'BACKUP') },
+      { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATABASE((?: SKIP (?:INACCESSIBLE|READONLY|OFFLINE)| NOEXCLUDE)*)$/i, command: new ValidateCommand('DATABASE', true) },
+      { pattern: /^BACKUP VALIDATE CHECK LOGICAL TABLESPACE ([^\s,]+(?:\s*,\s*[^\s,]+)*)$/i, command: new ValidateCommand('TABLESPACE', true) },
+      { pattern: /^BACKUP VALIDATE CHECK LOGICAL DATAFILE (\d+(?:\s*,\s*\d+)*)$/i,   command: new ValidateCommand('DATAFILE', true) },
+      { pattern: /^BACKUP VALIDATE DATABASE((?: SKIP (?:INACCESSIBLE|READONLY|OFFLINE)| NOEXCLUDE)*) PLUS ARCHIVELOG$/i, command: new ValidateCommand('DATABASE', false, true) },
+      { pattern: /^BACKUP VALIDATE TABLESPACE ([^\s,]+(?:\s*,\s*[^\s,]+)*) PLUS ARCHIVELOG$/i, command: new ValidateCommand('TABLESPACE', false, true) },
+      { pattern: /^BACKUP VALIDATE DATAFILE (\d+(?:\s*,\s*\d+)*) PLUS ARCHIVELOG$/i,   command: new ValidateCommand('DATAFILE', false, true) },
+      { pattern: /^BACKUP VALIDATE CURRENT CONTROLFILE PLUS ARCHIVELOG$/i, command: new ValidateCommand('CONTROLFILE', false, true) },
+      { pattern: /^BACKUP VALIDATE SPFILE PLUS ARCHIVELOG$/i,        command: new ValidateCommand('SPFILE', false, true) },
+      { pattern: /^BACKUP VALIDATE CURRENT CONTROLFILE$/i,         command: new ValidateCommand('CONTROLFILE') },
+      { pattern: /^BACKUP VALIDATE SPFILE$/i,                      command: new ValidateCommand('SPFILE') },
+      { pattern: /^BACKUP VALIDATE ARCHIVELOG ALL$/i,              command: new ValidateCommand('ARCHIVELOG') },
+      { pattern: /^BACKUP VALIDATE DATABASE((?: SKIP (?:INACCESSIBLE|READONLY|OFFLINE)| NOEXCLUDE)*)$/i, command: new ValidateCommand('DATABASE') },
+      { pattern: /^BACKUP VALIDATE TABLESPACE ([^\s,]+(?:\s*,\s*[^\s,]+)*) SKIP (INACCESSIBLE|READONLY|OFFLINE)$/i, command: new ValidateCommand('TABLESPACE') },
+      { pattern: /^BACKUP VALIDATE TABLESPACE ([^\s,]+(?:\s*,\s*[^\s,]+)*)$/i,            command: new ValidateCommand('TABLESPACE') },
+      { pattern: /^BACKUP VALIDATE DATAFILE (\d+(?:\s*,\s*\d+)*)$/i,              command: new ValidateCommand('DATAFILE') },
       { pattern: /^BACKUP CURRENT CONTROLFILE(.*)$/i,              command: new BackupCommand('controlfile') },
       { pattern: /^BACKUP AS COPY CURRENT CONTROLFILE(.*)$/i,        command: new BackupCommand('controlfile', false, false, true) },
       { pattern: /^BACKUP INCREMENTAL LEVEL (\d) FOR RECOVER OF COPY WITH TAG '([^']+)' DATABASE(.*)$/i, command: new BackupCommand('incrementalForRecoverOfCopy') },
@@ -328,9 +333,9 @@ export class RmanCommandDispatcher {
       { pattern: /^BACKUP DATABASE(.*)$/i,                         command: new BackupCommand('database') },
       { pattern: /^BACKUP ARCHIVELOG ALL(.*)$/i,                   command: new BackupCommand('archivelog') },
       { pattern: new RegExp(`^BACKUP ARCHIVELOG ((?:${ARCHIVED_LOG_SCN_RANGE_PATTERN}(?!.*\\bTHREAD\\b)|(?:FROM SEQUENCE|UNTIL SEQUENCE|SEQUENCE) \\d+).*)$`, 'i'), command: new BackupCommand('archivelog') },
-      { pattern: /^BACKUP TABLESPACE ([\w$#\uE000-\uEFFF]+(?:\s*,\s*[\w$#\uE000-\uEFFF]+)*)(\s+PLUS\s+ARCHIVELOG\b.*|\s+TAG\b.*|\s+TO\s+DESTINATION\b.*|\s+FORMAT\b.*|\s+FILESPERSET\b.*|\s+COPIES\b.*|\s+MAXSETSIZE\b.*|\s+SECTION\s+SIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE|INACCESSIBLE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
+      { pattern: /^BACKUP TABLESPACE ([\w$#\uE000-\uEFFF]+(?:\s*,\s*[\w$#\uE000-\uEFFF]+)*)(\s+PLUS\s+ARCHIVELOG\b.*|\s+TAG\b.*|\s+TO\s+DESTINATION\b.*|\s+FORMAT\b.*|\s+FILESPERSET\b.*|\s+COPIES\b.*|\s+MAXSETSIZE\b.*|\s+SECTION\s+SIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|\s+DISKRATIO\s+\d+\b.*|\s+NOEXCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE|INACCESSIBLE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
                                                                    command: new BackupCommand('tablespace') },
-      { pattern: /^BACKUP DATAFILE (\d+(?:\s*,\s*\d+)*)(\s+PLUS\s+ARCHIVELOG\b.*|\s+TAG\b.*|\s+TO\s+DESTINATION\b.*|\s+FORMAT\b.*|\s+FILESPERSET\b.*|\s+COPIES\b.*|\s+MAXSETSIZE\b.*|\s+SECTION\s+SIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE|INACCESSIBLE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
+      { pattern: /^BACKUP DATAFILE (\d+(?:\s*,\s*\d+)*)(\s+PLUS\s+ARCHIVELOG\b.*|\s+TAG\b.*|\s+TO\s+DESTINATION\b.*|\s+FORMAT\b.*|\s+FILESPERSET\b.*|\s+COPIES\b.*|\s+MAXSETSIZE\b.*|\s+SECTION\s+SIZE\b.*|\s+COMPRESSED\b.*|\s+KEEP\b.*|\s+DELETE\b.*|\s+INCLUDE\b.*|\s+DISKRATIO\s+\d+\b.*|\s+NOEXCLUDE\b.*|(?:\s+SKIP\s+(?:READONLY|OFFLINE|INACCESSIBLE))+\b.*|\s+NOT\s+BACKED\s+UP\s+SINCE\s+TIME\b.*|\s+NOT\s+BACKED\s+UP\s+\d+\s+TIMES\b.*|)$/i,
                                                                    command: new BackupCommand('datafile')   },
       { pattern: /^BACKUP SPFILE(.*)$/i,                           command: new BackupCommand('spfile')     },
       { pattern: /^(BACKUP (?:RECOVERY (?:AREA|FILES)|DB_RECOVERY_FILE_DEST)(?:\s.*)?)$/i,   command: new BackupCommand('recoveryArea') },
@@ -385,31 +390,7 @@ export class RmanCommandDispatcher {
       { pattern: /^LIST BACKUP TAG '?([^'\s]+)'?$/i, command: new ListBackupCommand('TAG') },
       { pattern: /^LIST BACKUPSET (\d+(?:\s*,\s*\d+)*)$/i, command: new ListBackupCommand('BACKUPSET') },
       { pattern: /^LIST INCARNATION(?:\s+OF DATABASE(?:\s+(?:'([^']*)'|"([^"]*)"|([A-Za-z_][\w$#]*)))?)?$/i, command: new ListBackupCommand('INCARNATION') },
-      // VALIDATE (12c+) — distinct from BACKUP VALIDATE
-      { pattern: /^VALIDATE CHECK LOGICAL DATABASE$/i,     command: new ValidateCommand('DATABASE', true) },
-      { pattern: /^VALIDATE CHECK LOGICAL TABLESPACE ([^\s,]+(?:\s*,\s*[^\s,]+)*)$/i, command: new ValidateCommand('TABLESPACE', true) },
-      { pattern: /^VALIDATE CHECK LOGICAL DATAFILE (\d+(?:\s*,\s*\d+)*)$/i,   command: new ValidateCommand('DATAFILE', true) },
-      { pattern: /^VALIDATE CHECK LOGICAL BACKUPSET (\d+)$/i,  command: new ValidateCommand('BACKUPSET', true) },
-      { pattern: /^VALIDATE CURRENT CONTROLFILE$/i,          command: new ValidateCommand('CONTROLFILE') },
-      { pattern: /^VALIDATE SPFILE$/i,                        command: new ValidateCommand('SPFILE') },
-      { pattern: /^VALIDATE DATAFILECOPY ALL$/i,              command: new ValidateCommand('DATAFILECOPY') },
-      { pattern: /^VALIDATE DATAFILECOPY '([^']+)'$/i,        command: new ValidateCommand('DATAFILECOPY') },
-      { pattern: /^VALIDATE COPY OF DATAFILE (\d+)$/i,        command: new ValidateCommand('COPY_OF_DATAFILE') },
-      { pattern: /^VALIDATE COPY OF TABLESPACE (\S+)$/i,      command: new ValidateCommand('COPY_OF_TABLESPACE') },
-      { pattern: /^VALIDATE DATABASE$/i,            command: new ValidateCommand('DATABASE') },
-      { pattern: /^VALIDATE DATABASE SKIP (INACCESSIBLE|READONLY|OFFLINE)$/i, command: new ValidateCommand('DATABASE') },
-      { pattern: /^VALIDATE COPY OF DATABASE$/i,          command: new ValidateCommand('COPY_OF_DATABASE') },
-      { pattern: /^VALIDATE CONTROLFILECOPY ALL$/i,       command: new ValidateCommand('CONTROLFILECOPY') },
-      { pattern: /^VALIDATE CONTROLFILECOPY '([^']+)'$/i, command: new ValidateCommand('CONTROLFILECOPY') },
-      { pattern: /^(VALIDATE ARCHIVELOG ALL)$/i,          command: new ValidateCommand('ARCHIVELOG') },
-      { pattern: /^(VALIDATE (?:RECOVERY AREA|DB_RECOVERY_FILE_DEST))$/i, command: new ValidateCommand('RECOVERY_AREA') },
-      { pattern: /^(VALIDATE RECOVERY FILES)$/i,          command: new ValidateCommand('RECOVERY_FILES') },
-      { pattern: /^VALIDATE TABLESPACE ([^\s,]+(?:\s*,\s*[^\s,]+)*)$/i,          command: new ValidateCommand('TABLESPACE') },
-      { pattern: /^VALIDATE TABLESPACE ([^\s,]+(?:\s*,\s*[^\s,]+)*) SKIP (INACCESSIBLE|READONLY|OFFLINE)$/i, command: new ValidateCommand('TABLESPACE') },
-      { pattern: /^VALIDATE DATAFILE (\d+) BLOCK (\d+(?:\s*,\s*\d+)*)$/i, command: new ValidateCommand('DATAFILE_BLOCK') },
-      { pattern: /^VALIDATE DATAFILE (\d+(?:\s*,\s*\d+)*)$/i,            command: new ValidateCommand('DATAFILE') },
-      { pattern: /^VALIDATE DATAFILE (\d+(?:\s*,\s*\d+)*) SECTION SIZE (\d+(?:\s*[KMG])?)$/i, command: new ValidateCommand('DATAFILE') },
-      { pattern: /^VALIDATE BACKUPSET (\d+)$/i,           command: new ValidateCommand('BACKUPSET') },
+      { pattern: /^(VALIDATE .+)$/i, command: new ValidateStatementCommand() },
       { pattern: /^REPORT SCHEMA(?:\s+(AT\s+(?:TIME|SCN|SEQUENCE)\s+.+))?$/i, command: new ReportCommand('SCHEMA') },
       { pattern: /^REPORT NEED BACKUP(?:\s+(.+))?$/i,                                 command: new ReportCommand('NEED_BACKUP') },
       { pattern: /^REPORT OBSOLETE(?:\s+(.+))?$/i,                                    command: new ReportCommand('OBSOLETE') },
@@ -507,6 +488,7 @@ export class RmanCommandDispatcher {
       { pattern: /^SET NOCFAU$/i,                                        command: new SetCommand('NOCFAU') },
       { pattern: /^SET DECRYPTION IDENTIFIED BY\s+(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)(?:\s*,\s*(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*))*$/i, command: new SetCommand('DECRYPTION') },
       { pattern: /^SET ENCRYPTION(?=\s+\S)(?:\s+(?:ON|OFF))?(?:\s+IDENTIFIED BY\s+(?:'[^']*'|"[^"]*"|[A-Za-z_][\w$#]*)(?:\s+ONLY)?)?(?:\s+FOR ALL TABLESPACES)?(?:\s+ALGORITHM\s+'[^']*')?$/i, command: new SetCommand('ENCRYPTION') },
+      { pattern: /^SET COMPRESSION ALGORITHM ('[^']*'|"[^"]*")(?: AS OF RELEASE ('[^']*'|"[^"]*"))?(?: OPTIMIZE FOR LOAD (?:TRUE|FALSE))?$/i, command: new SetCommand('COMPRESSION') },
       { pattern: /^SET ECHO (ON|OFF)$/i,                                  command: new SetCommand('ECHO') },
       { pattern: /^SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE (?:DISK|SBT) TO '([^']+)'$/i, command: new SetCommand('AUTOBACKUP_FORMAT') },
       { pattern: /^SET MAXCORRUPT FOR DATAFILE (\d+) TO (\d+)$/i,    command: new SetCommand('MAXCORRUPT') },

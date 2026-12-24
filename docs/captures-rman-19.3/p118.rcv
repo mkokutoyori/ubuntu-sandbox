@@ -1,0 +1,14 @@
+list archivelog from time "";
+backup;
+list backup of pluggable database x;
+allocate channel for maintenance device type disk;
+allocate channel for maintenance device type disk;
+release channel;
+run { list backup summary; }
+run { set until scn 5; }
+run { set until restore point foo; }
+run { allocate channel c1 device type disk zorglub; }
+execute script a;
+foo;
+backup database zorglub;
+sql 'foo bar';
