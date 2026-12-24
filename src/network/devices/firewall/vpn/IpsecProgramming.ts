@@ -173,7 +173,10 @@ function programIkev2(engine: IPSecEngine, tunnel: Phase1Tunnel): string {
   const name = cryptoMapName(tunnel.name);
   const proposal = engine.getOrCreateIKEv2Proposal(name);
   proposal.encryption = [...new Set(tunnel.proposals.map(entry => ikev2Encryption(entry.cipher)))];
-  proposal.integrity = [...new Set(tunnel.proposals.map(entry => entry.integrity))];
+  const functions = tunnel.proposals.map(entry => entry.integrity).filter(name => name.startsWith('prf'));
+  proposal.integrity = [...new Set(tunnel.proposals.map(entry => entry.integrity).filter(name => !name.startsWith('prf')))];
+  proposal.prf = functions.length === 0 ? undefined
+    : [...new Set([...functions.map(name => name.slice(3)), ...proposal.integrity])];
   proposal.dhGroup = [...tunnel.dhGroups];
   engine.getOrCreateIKEv2Policy(name).proposalNames = [name];
   const keyring = engine.getOrCreateIKEv2Keyring(name);
@@ -186,7 +189,7 @@ function programIkev2(engine: IPSecEngine, tunnel: Phase1Tunnel): string {
   profile.keyringName = name;
   profile.lifetime = tunnel.keyLifeSeconds;
   profile.dpd = tunnel.dpd === 'disable' ? undefined : {
-    interval: tunnel.dpdRetryIntervalSeconds, retry: tunnel.dpdRetryCount,
+    interval: tunnel.dpdRetryIntervalSeconds, retries: tunnel.dpdRetryCount,
     mode: tunnel.dpd === 'on-idle' ? 'periodic' : 'on-demand',
   };
   return name;

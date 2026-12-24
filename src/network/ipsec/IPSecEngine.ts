@@ -651,6 +651,23 @@ function dhGroupNumber(name: string | undefined): number | null {
   return digits === null ? null : Number(digits[1]);
 }
 
+export function isCombinedModeIke(encryption: string): boolean {
+  return encryption.startsWith('aes-gcm') || encryption.startsWith('chacha20');
+}
+
+function agreedIkev2Algorithms(mine: IKEv2Proposal, off: IkeV2ProposalWire): Pick<IkeV2Chosen, 'enc' | 'int' | 'prf'> | null {
+  const functionsOf = (proposal: { prf?: string[]; integrity: string[] }): string[] =>
+    (proposal.prf !== undefined && proposal.prf.length > 0 ? proposal.prf : proposal.integrity);
+  const prf = functionsOf(mine).find((name) => functionsOf(off).includes(name));
+  const int = mine.integrity.find((name) => off.integrity.includes(name));
+  for (const enc of mine.encryption.filter((name) => off.encryption.includes(name))) {
+    if (prf === undefined) return null;
+    if (isCombinedModeIke(enc)) return { enc, int: '', prf };
+    if (int !== undefined) return { enc, int, prf };
+  }
+  return null;
+}
+
 function randomIkeSpi(): string {
   return `0x${bytesToHex(systemRandom(8))}`;
 }
@@ -658,6 +675,30 @@ function randomIkeSpi(): string {
 const DYNAMIC_ENTRY_SEQUENCE = -1;
 
 const CERTIFICATE_KEY_SEED = 'cert-auth-key';
+
+const IOS_DPD_RETRY_SECONDS = 2;
+
+function awaitsAnAnswer(sa: IPSec_SA): boolean {
+  return (sa.lastSentMs ?? 0) > (sa.lastReceivedMs ?? 0);
+}
+
+function livenessViewOf(dpd: DPDConfig): LivenessView {
+  return {
+    intervalSeconds: dpd.interval, retryIntervalSeconds: dpd.retryInterval ?? null,
+    retries: dpd.retries, onDemand: dpd.mode === 'on-demand',
+  };
+}
+
+function isakmpKeepaliveArguments(dpd: DPDConfig): string {
+  const words = [String(dpd.interval)];
+  if (dpd.retryInterval !== undefined && dpd.retryInterval !== IOS_DPD_RETRY_SECONDS) words.push(String(dpd.retryInterval));
+  if (dpd.mode === 'periodic') words.push('periodic');
+  return words.join(' ');
+}
+
+function completeDpdArguments(dpd: DPDConfig): string {
+  return `${dpd.interval} ${dpd.retryInterval ?? dpd.interval} ${dpd.mode}`;
+}
 
 type SaRemovalReason = 'manual' | 'lifetime' | 'dpd' | 'replaced' | 'shutdown' | 'peer';
 
@@ -899,9 +940,8 @@ export class IPSecEngine implements IProtocolEngine {
   private ikev2Policies: Map<string, IKEv2Policy> = new Map();
   private ikev2Keyrings: Map<string, IKEv2Keyring> = new Map();
   private ikev2Profiles: Map<string, IKEv2Profile> = new Map();
-  private ikev2GlobalDpdInterval?: number;
-  private ikev2GlobalDpdRetry?: number;
-  private ikev2GlobalDpdMode?: string;
+  private ikev2GlobalDpd: DPDConfig | null = null;
+  private sessionLogging = false;
   private ikev2NatKeepalive?: number;
   private ikev2CookieChallenge?: number;
   private ikev2WindowSize?: number;
@@ -1524,8 +1564,8 @@ export class IPSecEngine implements IProtocolEngine {
     return this.natKeepaliveInterval;
   }
 
-  setDPD(interval: number, retries: number, mode: 'periodic' | 'on-demand'): void {
-    this.dpdConfig = { interval, retries, mode };
+  setDPD(interval: number, retries: number, mode: DPDConfig['mode'], retryInterval?: number): void {
+    this.dpdConfig = { interval, retries, mode, retryInterval };
   }
 
   initiateTunnel(peerIP: string, entry: CryptoMapEntry, egressIface: string): boolean {
@@ -1855,10 +1895,8 @@ export class IPSecEngine implements IProtocolEngine {
     return this.ikev2Profiles.get(name)!;
   }
 
-  setIkev2GlobalDpd(interval?: number, retry?: number, mode?: string): void {
-    if (interval !== undefined) this.ikev2GlobalDpdInterval = interval;
-    if (retry !== undefined) this.ikev2GlobalDpdRetry = retry;
-    if (mode !== undefined) this.ikev2GlobalDpdMode = mode;
+  setIkev2GlobalDpd(dpd: DPDConfig | null): void {
+    this.ikev2GlobalDpd = dpd;
   }
 
   setIkev2NatKeepalive(interval: number): void {
@@ -1879,21 +1917,13 @@ export class IPSecEngine implements IProtocolEngine {
   /** Resolve the IKEv2 SA lifetime for `entry`: its bound profile's lifetime, else the global default. */
   private resolveIkev2Lifetime(entry: CryptoMapEntry | null): number {
     const profile = entry?.ikev2ProfileName ? this.ikev2Profiles.get(entry.ikev2ProfileName) : undefined;
-    return profile?.lifetime ?? this.globalSALifetimeSeconds;
+    return profile?.lifetime ?? IPSEC_CONSTANTS.DEFAULT_IKEV2_SA_LIFETIME_S;
   }
 
   /** Resolve the IKEv2 DPD config for `entry`: its bound profile's dpd, else the global `crypto ikev2 dpd`, else disabled. */
-  private resolveIkev2Dpd(entry: CryptoMapEntry | null): { interval: number; retry: number; mode: string } | null {
+  private resolveIkev2Dpd(entry: CryptoMapEntry | null): DPDConfig | undefined {
     const profile = entry?.ikev2ProfileName ? this.ikev2Profiles.get(entry.ikev2ProfileName) : undefined;
-    if (profile?.dpd) return profile.dpd;
-    if (this.ikev2GlobalDpdInterval !== undefined) {
-      return {
-        interval: this.ikev2GlobalDpdInterval,
-        retry: this.ikev2GlobalDpdRetry ?? 2,
-        mode: this.ikev2GlobalDpdMode ?? 'periodic',
-      };
-    }
-    return null;
+    return profile?.dpd ?? this.ikev2GlobalDpd ?? undefined;
   }
 
   getOrCreateIPSecProfile(name: string): IPSecProfile {
@@ -2049,6 +2079,11 @@ export class IPSecEngine implements IProtocolEngine {
   // ── Aggressive Mode IKEv1 ──────────────────────────────────────
 
   private aggressiveMode: boolean = false;
+  private aggressiveModeRefused = false;
+
+  setAggressiveModeRefused(refused: boolean): void {
+    this.aggressiveModeRefused = refused;
+  }
 
   setAggressiveMode(enabled: boolean): void {
     this.aggressiveMode = enabled;
@@ -2190,6 +2225,7 @@ export class IPSecEngine implements IProtocolEngine {
     const staying = sas.filter((sa) => !leaving.includes(sa));
     if (staying.length > 0) this.ipsecSADB.set(peerIP, staying);
     else this.ipsecSADB.delete(peerIP);
+    if (staying.length === 0 && leaving.length > 0) this.logSession(peerIP, leaving[0], 'DOWN.');
     for (const sa of leaving) {
       this.spiToSA.delete(sa.spiIn);
       this.getBus().publish({
@@ -2209,148 +2245,72 @@ export class IPSecEngine implements IProtocolEngine {
     const events: string[] = [];
     const now = simulationNowMs();
 
-    if (this.dpdConfig) {
-      const intervalMs = this.dpdConfig.interval * 1000;
-
-      for (const [peerIP, ikeSA] of this.ikeSADB) {
-        if (!ikeSA.dpdEnabled || ikeSA.status !== 'QM_IDLE') continue;
-
-        // Initialize DPD tracking on first check
-        if (ikeSA.lastDPDActivity === undefined) {
-          ikeSA.lastDPDActivity = now;
-          ikeSA.dpdTimeouts = 0;
-          continue;
-        }
-
-        // Check if it's time for a DPD probe
-        if (now - ikeSA.lastDPDActivity < intervalMs) continue;
-
-        // In on-demand mode, only probe if there are active IPsec SAs
-        if (this.dpdConfig.mode === 'on-demand') {
-          const sas = this.ipsecSADB.get(peerIP);
-          if (!sas || sas.length === 0) {
-            ikeSA.lastDPDActivity = now;
-            continue;
-          }
-        }
-
-        const seq = (ikeSA.dpdSeq ?? 0) + 1;
-        ikeSA.dpdSeq = seq;
-        ikeSA.dpdAwaitingAck = true;
-        this.sendIke(peerIP, {
-          type: 'isakmp-dpd', notify: 'R-U-THERE', seq, ...this.informationalEnvelope(peerIP),
-        } satisfies IsakmpDpdMessage);
-        if (!ikeSA.dpdAwaitingAck) {
-          ikeSA.lastDPDActivity = now;
-          ikeSA.dpdTimeouts = 0;
-          if (this.debugIsakmp) {
-            Logger.info(this.router.id, 'debug:isakmp',
-              `ISAKMP: DPD R-U-THERE-ACK received from ${peerIP} (seq ${seq})`);
-          }
-          continue;
-        }
-        ikeSA.dpdAwaitingAck = false;
-
-        // Peer unreachable — increment timeout counter
-        ikeSA.dpdTimeouts = (ikeSA.dpdTimeouts || 0) + 1;
-        ikeSA.lastDPDActivity = now;
-
-        // Reactive: announce the DPD probe attempt (telemetry, replay).
-        this.getBus().publish({
-          topic: 'ipsec.dpd.request-sent',
-          payload: { ...this.deviceRef(), peerIp: peerIP, attempt: ikeSA.dpdTimeouts },
-        });
-
-        if (this.debugIsakmp) {
-          Logger.info(this.router.id, 'debug:isakmp',
-            `ISAKMP: DPD R-U-THERE timeout ${ikeSA.dpdTimeouts}/${this.dpdConfig.retries} for peer ${peerIP}`);
-        }
-
-        if (ikeSA.dpdTimeouts >= this.dpdConfig.retries) {
-          events.push(`DPD: peer ${peerIP} declared dead after ${ikeSA.dpdTimeouts} timeouts`);
-          Logger.info(this.router.id, 'ipsec:dpd-dead',
-            `${this.router.name}: DPD declared peer ${peerIP} dead — clearing SAs`);
-          // Reactive: announce peer-down BEFORE clearing SAs so consumers
-          // see the cause-effect chain on the bus.
-          this.getBus().publish({
-            topic: 'ipsec.dpd.peer-down',
-            payload: { ...this.deviceRef(), peerIp: peerIP, retries: ikeSA.dpdTimeouts },
-          });
-          this.clearSAsForPeer(peerIP, 'dpd');
-          this.reresolveDdnsPeer(peerIP);
-        }
+    if (this.dpdConfig !== null) {
+      for (const [peerIP, sa] of this.ikeSADB) {
+        if (sa.dpdEnabled && sa.status === 'QM_IDLE') this.checkLiveness(peerIP, sa, this.dpdConfig, now, events);
       }
     }
-
-    // IKEv2 liveness check (RFC 7296 §2.4) — same synchronous R-U-THERE
-    // mechanism, but the interval/retries are resolved per-SA (from the
-    // profile or global `crypto ikev2 dpd` at SA-creation time) rather
-    // than one engine-wide config, since different peers may use
-    // different IKEv2 profiles.
-    for (const [peerIP, ikeSA] of this.ikev2SADB) {
-      if (!ikeSA.dpdEnabled || ikeSA.status !== 'READY') continue;
-      const intervalMs = (ikeSA.dpdIntervalSec ?? 10) * 1000;
-      const retries = ikeSA.dpdRetries ?? 2;
-
-      if (ikeSA.lastDPDActivity === undefined) {
-        ikeSA.lastDPDActivity = now;
-        ikeSA.dpdTimeouts = 0;
-        continue;
-      }
-      if (now - ikeSA.lastDPDActivity < intervalMs) continue;
-
-      if (ikeSA.dpdMode === 'on-demand') {
-        const sas = this.ipsecSADB.get(peerIP);
-        if (!sas || sas.length === 0) {
-          ikeSA.lastDPDActivity = now;
-          continue;
-        }
-      }
-
-      const seq = (ikeSA.dpdSeq ?? 0) + 1;
-      ikeSA.dpdSeq = seq;
-      ikeSA.dpdAwaitingAck = true;
-      this.sendIke(peerIP, {
-        type: 'isakmp-dpd', notify: 'R-U-THERE', seq, ...this.informationalEnvelope(peerIP),
-      } satisfies IsakmpDpdMessage);
-      if (!ikeSA.dpdAwaitingAck) {
-        ikeSA.lastDPDActivity = now;
-        ikeSA.dpdTimeouts = 0;
-        if (this.debugIkev2) {
-          Logger.info(this.router.id, 'debug:ikev2',
-            `IKEv2: DPD liveness check ACK received from ${peerIP} (seq ${seq})`);
-        }
-        continue;
-      }
-      ikeSA.dpdAwaitingAck = false;
-
-      ikeSA.dpdTimeouts = (ikeSA.dpdTimeouts || 0) + 1;
-      ikeSA.lastDPDActivity = now;
-
-      this.getBus().publish({
-        topic: 'ipsec.dpd.request-sent',
-        payload: { ...this.deviceRef(), peerIp: peerIP, attempt: ikeSA.dpdTimeouts },
-      });
-
-      if (this.debugIkev2) {
-        Logger.info(this.router.id, 'debug:ikev2',
-          `IKEv2: DPD liveness check timeout ${ikeSA.dpdTimeouts}/${retries} for peer ${peerIP}`);
-      }
-
-      if (ikeSA.dpdTimeouts >= retries) {
-        events.push(`DPD: peer ${peerIP} declared dead after ${ikeSA.dpdTimeouts} timeouts`);
-        Logger.info(this.router.id, 'ipsec:dpd-dead',
-          `${this.router.name}: DPD declared peer ${peerIP} dead — clearing SAs`);
-        this.getBus().publish({
-          topic: 'ipsec.dpd.peer-down',
-          payload: { ...this.deviceRef(), peerIp: peerIP, retries: ikeSA.dpdTimeouts },
-        });
-        this.clearSAsForPeer(peerIP, 'dpd');
-        this.reresolveDdnsPeer(peerIP);
-      }
+    for (const [peerIP, sa] of this.ikev2SADB) {
+      if (sa.dpd !== undefined && sa.status === 'READY') this.checkLiveness(peerIP, sa, sa.dpd, now, events);
     }
-
     return events;
+  }
+
+  private checkLiveness(peerIP: string, sa: IKE_SA | IKEv2_SA, policy: DPDConfig, now: number, events: string[]): void {
+    sa.lastDPDActivity ??= now;
+    const missed = sa.dpdTimeouts ?? 0;
+    const waitSeconds = missed > 0 ? policy.retryInterval ?? policy.interval : policy.interval;
+    const children = this.ipsecSADB.get(peerIP) ?? [];
+    const onDemand = policy.mode === 'on-demand' && missed === 0;
+    const lastHeard = onDemand
+      ? Math.max(sa.lastDPDActivity, ...children.map((child) => child.lastReceivedMs ?? 0)) : sa.lastDPDActivity;
+    if (now - lastHeard < waitSeconds * 1000) return;
+    if (onDemand && !children.some(awaitsAnAnswer)) return;
+    if (policy.retryInterval !== undefined && missed > policy.retries) {
+      this.declarePeerDead(peerIP, missed, events);
+      return;
+    }
+
+    const seq = (sa.dpdSeq ?? 0) + 1;
+    sa.dpdSeq = seq;
+    sa.dpdAwaitingAck = true;
+    sa.lastDPDActivity = now;
+    this.sendIke(peerIP, {
+      type: 'isakmp-dpd', notify: 'R-U-THERE', seq, ...this.informationalEnvelope(peerIP),
+    } satisfies IsakmpDpdMessage);
+    if (!sa.dpdAwaitingAck) {
+      sa.dpdTimeouts = 0;
+      this.debugLiveness(sa, `R-U-THERE-ACK received from ${peerIP} (seq ${seq})`);
+      return;
+    }
+    sa.dpdAwaitingAck = false;
+    sa.dpdTimeouts = missed + 1;
+    this.getBus().publish({
+      topic: 'ipsec.dpd.request-sent',
+      payload: { ...this.deviceRef(), peerIp: peerIP, attempt: sa.dpdTimeouts },
+    });
+    this.debugLiveness(sa, `R-U-THERE timeout ${sa.dpdTimeouts}/${policy.retries} for peer ${peerIP}`);
+    if (policy.retryInterval === undefined && sa.dpdTimeouts >= policy.retries) {
+      this.declarePeerDead(peerIP, sa.dpdTimeouts, events);
+    }
+  }
+
+  private debugLiveness(sa: IKE_SA | IKEv2_SA, text: string): void {
+    const version2 = 'spiLocal' in sa;
+    if (version2 ? this.debugIkev2 : this.debugIsakmp) {
+      Logger.info(this.router.id, version2 ? 'debug:ikev2' : 'debug:isakmp', `${version2 ? 'IKEv2' : 'ISAKMP'}: DPD ${text}`);
+    }
+  }
+
+  private declarePeerDead(peerIP: string, missed: number, events: string[]): void {
+    events.push(`DPD: peer ${peerIP} declared dead after ${missed} timeouts`);
+    Logger.info(this.router.id, 'ipsec:dpd-dead', `${this.router.name}: DPD declared peer ${peerIP} dead — clearing SAs`);
+    this.getBus().publish({
+      topic: 'ipsec.dpd.peer-down',
+      payload: { ...this.deviceRef(), peerIp: peerIP, retries: missed },
+    });
+    this.clearSAsForPeer(peerIP, 'dpd');
+    this.reresolveDdnsPeer(peerIP);
   }
 
   // ── IKE SA Rekeying (RFC 7296 §2.8) ─────────────────────────────
@@ -2488,23 +2448,9 @@ export class IPSecEngine implements IProtocolEngine {
 
   /** Clear all SAs associated with a given interface (called when interface goes down) */
   clearSAsForInterface(ifName: string): void {
-    // Clear IPSec SAs with matching outbound interface
-    for (const [peerIP, sas] of this.ipsecSADB) {
-      const matching = sas.filter(sa => sa.outIface === ifName);
-      if (matching.length > 0) {
-        for (const sa of matching) {
-          this.spiToSA.delete(sa.spiIn);
-        }
-        const remaining = sas.filter(sa => sa.outIface !== ifName);
-        if (remaining.length > 0) {
-          this.ipsecSADB.set(peerIP, remaining);
-        } else {
-          this.ipsecSADB.delete(peerIP);
-          // Also clear the IKE SA for this peer
-          this.ikeSADB.delete(peerIP);
-          this.ikev2SADB.delete(peerIP);
-        }
-      }
+    for (const peerIP of [...this.ipsecSADB.keys()]) {
+      const cleared = this.dropChildren(peerIP, (sa) => sa.outIface === ifName, 'manual');
+      if (cleared > 0 && !this.ipsecSADB.has(peerIP)) this.dropIkeSA(peerIP, 'manual');
     }
   }
 
@@ -3108,7 +3054,6 @@ export class IPSecEngine implements IProtocolEngine {
       this.dbgIpsec(`  (sa) sa_dest= ${peerIP}, sa_proto= 50,`);
       this.dbgIpsec(`  sa_spi= 0x${sa.spiOut.toString(16).toUpperCase()} (0x${sa.spiOut.toString(16).toUpperCase()}),`);
       this.dbgIpsec(`  sa_trans= ${(entry.transformSets.map((n) => this.transformSets.get(n)?.transforms.join(' ')).filter(Boolean)[0]) ?? 'esp-aes esp-sha-hmac'}`);
-      this.cryptoSyslog('notifications', 'SESSION_STATUS', `Crypto tunnel is UP. Peer ${peerIP}:500 Id: ${peerIP}`);
     }
 
     const interfaceMtu = this.router._ipsecInterfaceMtu(egressIface) ?? sa.pathMTU;
@@ -3299,6 +3244,7 @@ export class IPSecEngine implements IProtocolEngine {
     sa.pktsEncaps++;
 
     sa.lastActivityMs = simulationNowMs();
+    sa.lastSentMs = sa.lastActivityMs;
     sa.outboundSeqNum++;
     sa.bytesEncaps += innerPkt.totalLength;
 
@@ -3671,6 +3617,7 @@ export class IPSecEngine implements IProtocolEngine {
     sa.pktsDecaps++;
 
     sa.lastActivityMs = simulationNowMs();
+    sa.lastReceivedMs = sa.lastActivityMs;
     sa.bytesDecaps += (inner?.totalLength || 0);
 
     if (inner && !this.acceptsEcnOnDecap(outerPkt, inner, sa)) return null;
@@ -3701,6 +3648,7 @@ export class IPSecEngine implements IProtocolEngine {
     sa.pktsDecaps++;
 
     sa.lastActivityMs = simulationNowMs();
+    sa.lastReceivedMs = sa.lastActivityMs;
     sa.bytesDecaps += (ah.innerPacket?.totalLength || 0);
 
     // SA bundle (RFC 4301 §4.5): combined AH+ESP — unwrap both layers here
@@ -3712,6 +3660,7 @@ export class IPSecEngine implements IProtocolEngine {
         if (espInner === null) { sa.recvErrors++; return null; }
         sa.pktsDecaps++;
         sa.lastActivityMs = simulationNowMs();
+        sa.lastReceivedMs = sa.lastActivityMs;
         sa.bytesDecaps += (espInner?.totalLength || 0);
         if (espInner && !this.acceptsEcnOnDecap(outerPkt, espInner, sa)) return null;
         return espInner;
@@ -3933,7 +3882,7 @@ export class IPSecEngine implements IProtocolEngine {
       cryptoKeys: p.cryptoKeys, created: now,
       lifetime: p.lifetime, lifetimeKB: p.lifetimeKB,
       mode: p.mode, trafficSelectors: p.trafficSelectors,
-      statefulFragCheck: p.mode === 'Tunnel',
+      statefulFragCheck: p.mode === 'Tunnel' && (p.trafficSelectors.srcPort !== 0 || p.trafficSelectors.dstPort !== 0),
       dfBitPolicy: this.resolveDfBit(p.outIface), dscpEcnConfig: defaultDscpEcnConfig(),
       idleTimeSec: this.idleTimeGlobalSec ?? undefined, lastActivityMs: now,
       pathMTU,
@@ -3955,6 +3904,7 @@ export class IPSecEngine implements IProtocolEngine {
     for (const old of existing) if (!kept.includes(old)) this.spiToSA.delete(old.spiIn);
     this.ipsecSADB.set(peerKey, [...kept, sa]);
     this.spiToSA.set(sa.spiIn, sa);
+    if (existing.length === 0) this.logSession(peerKey, sa, 'UP  .');
     this.getBus().publish({
       topic: 'ipsec.sa.installed',
       payload: {
@@ -3985,6 +3935,16 @@ export class IPSecEngine implements IProtocolEngine {
     this.dbgIsakmp(`ISAKMP:(0): sending packet to ${destIp} my_port ${message.natTraversalPort ? 4500 : 500} peer_port ${message.natTraversalPort ? 4500 : 500}`
       + ` (${message.header.fromInitiator ? 'I' : 'R'}) ${this.ikeStateName(destIp)}`);
     return this.sendIke(destIp, { type: 'ike', step: 'exchange', ...message });
+  }
+
+  setSessionLogging(enabled: boolean): void {
+    this.sessionLogging = enabled;
+  }
+
+  private logSession(peerKey: string, sa: IPSec_SA, state: string): void {
+    if (!this.sessionLogging) return;
+    const address = peerAddress(peerKey);
+    this.cryptoSyslog('notifications', 'SESSION_STATUS', `Crypto tunnel is ${state}  Peer ${address}:${sa.natT ? 4500 : 500}       Id: ${address}`);
   }
 
   private cryptoSyslog(severity: 'warnings' | 'notifications' | 'informational', mnemonic: string, text: string): void {
@@ -4136,7 +4096,7 @@ export class IPSecEngine implements IProtocolEngine {
     const named = [...this.ikev2Policies.values()].flatMap((policy) => policy.proposalNames ?? []);
     const offered = own ? [own] : named.map((name) => this.ikev2Proposals.get(name)).filter((p): p is IKEv2Proposal => p !== undefined);
     return (offered.length > 0 ? offered : [...this.ikev2Proposals.values()])
-      .map((p) => ({ name: p.name, encryption: [...p.encryption], integrity: [...p.integrity], dhGroup: [...p.dhGroup] }));
+      .map((p) => ({ name: p.name, encryption: [...p.encryption], integrity: [...p.integrity], dhGroup: [...p.dhGroup], prf: [...(p.prf ?? [])] }));
   }
 
   private initiatorHeader(pending: InitiatorNegotiation, messageId = pending.messageId): IkeHeader {
@@ -4520,10 +4480,9 @@ export class IPSecEngine implements IProtocolEngine {
       peerIP: srcIp, localIP: pending.localIP, status: 'READY',
       spiLocal: pending.offer.initiatorSpi, spiRemote: pending.responderSpi, role: 'Initiator',
       proposalUsed: chosen.propName, encryptionUsed: chosen.enc,
-      integrityUsed: chosen.int, dhGroupUsed: chosen.grp,
+      integrityUsed: chosen.int, prfUsed: chosen.prf, dhGroupUsed: chosen.grp,
       created: simulationNowMs(), natT: pending.natT, lifetime,
-      dpdEnabled: !!dpd,
-      dpdIntervalSec: dpd?.interval, dpdRetries: dpd?.retry, dpdMode: dpd?.mode,
+      dpdEnabled: dpd !== undefined, dpd,
       lastDPDActivity: simulationNowMs(), dpdTimeouts: 0,
     });
     if (accept.configReply) this.configReplies.set(srcIp, accept.configReply);
@@ -4679,6 +4638,10 @@ export class IPSecEngine implements IProtocolEngine {
       identity: '', destination: dstIp, pskProof: '', policies: [], transforms: [], lifetimeSec: this.globalSALifetimeSeconds,
       lifetimeKB: this.globalSALifetimeKB, ipsecSpiIn: 0, natTHint: false, ...msg.offer,
     };
+    if (msg.kind === 'aggressive' && this.aggressiveModeRefused) {
+      this.cryptoSyslog('informational', 'IKMP_MODE_FAILURE', `Processing of Aggressive mode failed with peer at ${srcIp}`);
+      return;
+    }
     const candidates = this.entriesForPeer(offer.identity, srcIp);
     if (candidates.length > 0 && !candidates.some((entry) => this.acceptsExchange(entry, offer))) return;
     const session: ResponderNegotiation = {
@@ -4734,7 +4697,7 @@ export class IPSecEngine implements IProtocolEngine {
       header: this.responderHeader(session, 0), kind: 'aggressive', number: 2, vendorIds,
       accept: {
         chosenPolicy: session.chosenPolicy, ikeLifetimeSec: session.ikeLifetime, keyExchange: session.keyExchange, natT: session.natT,
-        pskProof: this.ikePskProof(psk),
+        pskProof: this.ikePskProof(psk), identity: session.dstIp,
         certPayload: certAuth ? this.responderCertificate(certAuth, session) : undefined,
       },
     });
@@ -4774,12 +4737,11 @@ export class IPSecEngine implements IProtocolEngine {
     let acceptable: IkeV2Chosen | undefined;
     for (const mine of this.ikev2Proposals.values()) {
       for (const off of session.offer.ikev2Proposals ?? []) {
-        const enc = mine.encryption.find((e) => off.encryption.includes(e));
-        const int_ = mine.integrity.find((i) => off.integrity.includes(i));
+        const algorithms = agreedIkev2Algorithms(mine, off);
         const groups = mine.dhGroup.filter((g) => off.dhGroup.includes(g));
-        if (!enc || !int_ || groups.length === 0) continue;
+        if (algorithms === null || groups.length === 0) continue;
         const grp = groups.find((g) => g === wanted) ?? groups[0];
-        const chosen: IkeV2Chosen = { enc, int: int_, grp, propName: mine.name };
+        const chosen: IkeV2Chosen = { ...algorithms, grp, propName: mine.name };
         acceptable ??= chosen;
         if (grp === wanted) {
           session.chosenIkev2 = chosen;
@@ -4975,10 +4937,9 @@ export class IPSecEngine implements IProtocolEngine {
         peerIP: srcIp, localIP: dstIp, status: 'READY',
         spiLocal: session.responderSpi, spiRemote: offer.initiatorSpi, role: 'Responder',
         proposalUsed: chosen.propName, encryptionUsed: chosen.enc,
-        integrityUsed: chosen.int, dhGroupUsed: chosen.grp,
+        integrityUsed: chosen.int, prfUsed: chosen.prf, dhGroupUsed: chosen.grp,
         created: simulationNowMs(), natT, lifetime,
-        dpdEnabled: !!dpd,
-        dpdIntervalSec: dpd?.interval, dpdRetries: dpd?.retry, dpdMode: dpd?.mode,
+        dpdEnabled: dpd !== undefined, dpd,
         lastDPDActivity: simulationNowMs(), dpdTimeouts: 0,
       });
       this.ikeUp(srcIp, dstIp, lifetime, context);
@@ -5539,8 +5500,7 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private livenessView(): LivenessView | null {
-    if (this.dpdConfig === null) return null;
-    return { intervalSeconds: this.dpdConfig.interval, retries: this.dpdConfig.retries, onDemand: this.dpdConfig.mode === 'on-demand' };
+    return this.dpdConfig === null ? null : livenessViewOf(this.dpdConfig);
   }
 
   private cookieText(spi: string): string {
@@ -5584,10 +5544,9 @@ export class IPSecEngine implements IProtocolEngine {
         const entry = this.entryNegotiatedWith(peer);
         views.push({
           ...common(sa, entry), version: 2, state: sa.status, initiator: sa.role === 'Initiator', established: sa.status === 'READY',
-          encryption: sa.encryptionUsed, integrity: sa.integrityUsed, dhGroup: sa.dhGroupUsed,
+          encryption: sa.encryptionUsed, integrity: sa.integrityUsed, prf: sa.prfUsed, dhGroup: sa.dhGroupUsed,
           authentication: this.certAuthOf(entry) ? 'rsa-sig' : 'pre-share',
-          liveness: sa.dpdEnabled
-            ? { intervalSeconds: sa.dpdIntervalSec ?? 0, retries: sa.dpdRetries ?? 0, onDemand: sa.dpdMode === 'on-demand' } : null,
+          liveness: sa.dpd ? livenessViewOf(sa.dpd) : null,
           localSpi: this.cookieText(sa.spiLocal), remoteSpi: this.cookieText(sa.spiRemote),
         });
       }
@@ -5682,7 +5641,7 @@ export class IPSecEngine implements IProtocolEngine {
       lines.push(`IKE Keepalive: nat keepalive ${this.natKeepaliveInterval}`);
     }
     if (this.dpdConfig) {
-      lines.push(`IKE Keepalive: keepalive ${this.dpdConfig.interval} ${this.dpdConfig.retries} ${this.dpdConfig.mode}`);
+      lines.push(`IKE Keepalive: keepalive ${completeDpdArguments(this.dpdConfig)}`);
     }
     if (this.aggressiveMode) {
       lines.push('IKE Exchange Mode: Aggressive');
@@ -6284,7 +6243,9 @@ export class IPSecEngine implements IProtocolEngine {
     if (this.passiveMode && this.optionalRetrySeconds !== DEFAULT_OPTIONAL_RETRY_SECONDS) lines.push(`crypto ipsec optional retry ${this.optionalRetrySeconds}`);
     if (this.replayCheckingDisabled) lines.push('crypto ipsec security-association replay disable');
     if (this.idleTimeGlobalSec !== null) lines.push(`crypto ipsec security-association idle-time ${this.idleTimeGlobalSec}`);
-    if (this.aggressiveMode) lines.push('no crypto isakmp aggressive-mode disable');
+    if (this.sessionLogging) lines.push('crypto logging session');
+    if (this.ikev2GlobalDpd) lines.push(`crypto ikev2 dpd ${completeDpdArguments(this.ikev2GlobalDpd)}`);
+    if (this.aggressiveModeRefused) lines.push('crypto isakmp aggressive-mode disable');
     if (this.esnDefault) lines.push('crypto ipsec security-association esn');
     if (this.dfBitGlobal !== 'copy') lines.push(`crypto ipsec df-bit ${this.dfBitGlobal}`);
     if (this.fragmentationGlobal !== 'before-encryption') lines.push(`crypto ipsec fragmentation ${this.fragmentationGlobal}`);
@@ -6303,7 +6264,7 @@ export class IPSecEngine implements IProtocolEngine {
       lines.push(`crypto isakmp nat keepalive ${this.natKeepaliveInterval}`);
     }
     if (this.dpdConfig) {
-      lines.push(`crypto isakmp keepalive ${this.dpdConfig.interval} ${this.dpdConfig.retries} ${this.dpdConfig.mode}`);
+      lines.push(`crypto isakmp keepalive ${isakmpKeepaliveArguments(this.dpdConfig)}`);
     }
     for (const [, ts] of this.transformSets) {
       if (ts.name.startsWith(EZVPN_TRANSFORM_PREFIX)) continue;
@@ -6358,6 +6319,7 @@ export class IPSecEngine implements IProtocolEngine {
       lines.push(`crypto ikev2 proposal ${prop.name}`);
       if (prop.encryption.length) lines.push(` encryption ${prop.encryption.join(' ')}`);
       if (prop.integrity.length) lines.push(` integrity ${prop.integrity.join(' ')}`);
+      if (prop.prf?.length) lines.push(` prf ${prop.prf.join(' ')}`);
       if (prop.dhGroup.length) lines.push(` group ${prop.dhGroup.join(' ')}`);
     }
     for (const [, pol] of this.ikev2Policies) {
@@ -6381,6 +6343,8 @@ export class IPSecEngine implements IProtocolEngine {
       if (prof.authRemote) lines.push(` authentication remote ${prof.authRemote}`);
       if (prof.keyringName) lines.push(` keyring ${prof.keyringName}`);
       if (prof.keyringLocalName) lines.push(` keyring local ${prof.keyringLocalName}`);
+      if (prof.lifetime !== undefined && prof.lifetime !== IPSEC_CONSTANTS.DEFAULT_IKEV2_SA_LIFETIME_S) lines.push(` lifetime ${prof.lifetime}`);
+      if (prof.dpd) lines.push(` dpd ${completeDpdArguments(prof.dpd)}`);
     }
     return lines;
   }

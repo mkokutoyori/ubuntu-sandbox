@@ -86,12 +86,16 @@ function v2Transform(type: number, id: number, bits: number | undefined, last: b
   return [last ? 0 : 3, 0, ...u16(attributes.length + 8), type, 0, ...u16(id), ...attributes];
 }
 
+function pseudoRandomFunctions(proposal: IkeV2ProposalWire): readonly string[] {
+  return proposal.prf !== undefined && proposal.prf.length > 0 ? proposal.prf : proposal.integrity;
+}
+
 function v2SaPayload(proposals: readonly IkeV2ProposalWire[]): Payload {
   const body = proposals.flatMap((proposal, index) => {
     const wanted: [number, number, number?][] = [
       ...proposal.encryption.map((name): [number, number, number?] => { const [id, bits] = V2_ENCRYPTION[name] ?? [12, 128]; return [1, id, bits]; }),
-      ...proposal.integrity.map((name): [number, number] => [2, (V2_INTEGRITY[name] ?? V2_INTEGRITY.sha256)[1]]),
-      ...proposal.integrity.map((name): [number, number] => [3, (V2_INTEGRITY[name] ?? V2_INTEGRITY.sha256)[0]]),
+      ...pseudoRandomFunctions(proposal).map((name): [number, number] => [2, (V2_INTEGRITY[name] ?? V2_INTEGRITY.sha256)[1]]),
+      ...proposal.integrity.filter((name) => name !== '').map((name): [number, number] => [3, (V2_INTEGRITY[name] ?? V2_INTEGRITY.sha256)[0]]),
       ...proposal.dhGroup.map((group): [number, number] => [4, group]),
     ];
     const transforms = wanted.flatMap(([type, id, bits], at) => v2Transform(type, id, bits, at === wanted.length - 1));
@@ -139,7 +143,7 @@ function notifyV2(type: number, data: readonly number[] = []): Payload {
 
 function selectedV2(message: IkeExchangeMessage): IkeV2ProposalWire[] {
   const chosen = message.accept?.chosenIkev2;
-  if (chosen !== undefined) return [{ name: chosen.propName, encryption: [chosen.enc], integrity: [chosen.int], dhGroup: [chosen.grp] }];
+  if (chosen !== undefined) return [{ name: chosen.propName, encryption: [chosen.enc], integrity: [chosen.int], dhGroup: [chosen.grp], prf: chosen.prf === undefined ? [] : [chosen.prf] }];
   return message.offer?.ikev2Proposals ?? [];
 }
 
@@ -167,7 +171,7 @@ function clearPayloads(message: IkeExchangeMessage): Payload[] {
     return [v1SaPayload(policies), ...vendorIds];
   }
   const policies = message.accept?.chosenPolicy === undefined ? message.offer?.policies ?? [] : [message.accept.chosenPolicy];
-  const identity: Payload = { type: V1.id, body: identityBytes(message.offer?.identity ?? '0.0.0.0') };
+  const identity: Payload = { type: V1.id, body: identityBytes(message.offer?.identity ?? message.accept?.identity ?? '0.0.0.0') };
   const proof: Payload[] = number === 2 ? [{ type: V1.hash, body: opaque(seedOf(message, 'hash'), 32) }] : [];
   return [v1SaPayload(policies), ...keyPayload(message), nonce, identity, ...proof, ...(number === 2 ? natD : []), ...vendorIds];
 }

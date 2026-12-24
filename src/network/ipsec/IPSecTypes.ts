@@ -173,6 +173,7 @@ export interface IKEv2Proposal {
   encryption: string[];  // e.g. ['aes-cbc-128', 'aes-cbc-256', '3des']
   integrity: string[];   // e.g. ['sha256', 'sha384', 'sha512']
   dhGroup: number[];     // e.g. [14, 19, 20]
+  prf?: string[];
 }
 
 export interface IKEv2Policy {
@@ -202,7 +203,7 @@ export interface IKEv2Profile {
   keyringLocalName?: string;
   identityLocal?: string;
   selfIdentity?: string;
-  dpd?: { interval: number; retry: number; mode: string };
+  dpd?: DPDConfig;
   lifetime?: number;
 }
 
@@ -285,6 +286,7 @@ export interface IkeV2ProposalWire {
   encryption: string[];
   integrity: string[];
   dhGroup: number[];
+  prf?: string[];
 }
 
 export interface IkeV2Chosen {
@@ -292,6 +294,7 @@ export interface IkeV2Chosen {
   int: string;
   grp: number;
   propName: string;
+  prf?: string;
 }
 
 export interface X509CertPayload {
@@ -404,6 +407,7 @@ export interface IkeAcceptMessage {
   /** RFC 7296 §2.9 — the selectors the responder narrowed to, seen from
    *  the initiator's side. Absent when the child was refused. */
   narrowedSelectors?: SATrafficSelector;
+  identity?: string;
 }
 
 export interface IkeRejectMessage {
@@ -506,15 +510,14 @@ export interface IKEv2_SA {
   proposalUsed: string;
   encryptionUsed: string;
   integrityUsed: string;
+  prfUsed?: string;
   dhGroupUsed: number;
   created: number;
   natT: boolean;
   /** SA lifetime in seconds (RFC 7296 §2.8) — from the bound profile or the global default. */
   lifetime: number;
   dpdEnabled: boolean;
-  dpdIntervalSec?: number;
-  dpdRetries?: number;
-  dpdMode?: string;
+  dpd?: DPDConfig;
   /** Timestamp of last DPD activity (sent or received) */
   lastDPDActivity?: number;
   /** Number of consecutive DPD timeouts */
@@ -685,6 +688,8 @@ export interface IPSec_SA {
   dfBitPolicy: DfBitPolicy;
   idleTimeSec?: number;
   lastActivityMs: number;
+  lastSentMs?: number;
+  lastReceivedMs?: number;
 
   // ── Field #15: DSCP / ECN (RFC 4301 §5.1.2 / RFC 6040) ──
   dscpEcnConfig: SADscpEcnConfig;
@@ -785,6 +790,7 @@ export interface DPDConfig {
   interval: number;    // seconds
   retries: number;
   mode: 'periodic' | 'on-demand';
+  retryInterval?: number;
 }
 
 // ─── Tunnel Protection (for GRE over IPSec) ──────────────────────────

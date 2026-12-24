@@ -108,6 +108,7 @@ const PEER_HOSTNAME: ArgumentSpec = {
 };
 
 const DEFAULT_DPD_RETRY_SECONDS = 2;
+export const IOS_DPD_RETRIES = 5;
 
 function isakmpKeySpecs(ctx: CiscoShellContext): CommandSpec[] {
   const base = { modes: ['config'], minPrivilege: 15 };
@@ -173,12 +174,12 @@ function isakmpKeepaliveSpecs(ctx: CiscoShellContext): CommandSpec[] {
       ...(withRetries ? [retries] : []), ...(mode ? [mode] : [])],
     description: 'Configure IKE DPD keepalive', undoDescription: 'Disable IKE DPD',
     run: (_session, args) => {
-      eng(ctx).setDPD(Number(args.interval), Number(args.retries ?? DEFAULT_DPD_RETRY_SECONDS),
-        mode ?? 'periodic');
+      eng(ctx).setDPD(Number(args.interval), IOS_DPD_RETRIES, mode ?? 'on-demand',
+        Number(args.retries ?? DEFAULT_DPD_RETRY_SECONDS));
       return '';
     },
     undo: () => {
-      (eng(ctx) as unknown as { dpdConfig: unknown }).dpdConfig = null;
+      eng(ctx).clearDPD();
       return '';
     },
   });
@@ -186,6 +187,13 @@ function isakmpKeepaliveSpecs(ctx: CiscoShellContext): CommandSpec[] {
     ...[false, true].flatMap((withRetries) =>
       [undefined, 'periodic', 'on-demand'].map((mode) =>
         keepalive(withRetries, mode as 'periodic' | 'on-demand' | undefined))),
+    {
+      ...base, id: 'config-crypto-logging-session',
+      path: ['crypto', 'logging', 'session'],
+      description: 'Generate a log message when a crypto session goes up or down',
+      run: () => { eng(ctx).setSessionLogging(true); return ''; },
+      undo: () => { eng(ctx).setSessionLogging(false); return ''; },
+    },
     {
       ...base, id: 'config-crypto-isakmp-nat-keepalive',
       path: ['crypto', 'isakmp', 'nat', 'keepalive', {
@@ -341,12 +349,12 @@ export function buildIPSecGlobalCommands(trie: CommandTrie, ctx: CiscoShellConte
 
   // ── crypto isakmp aggressive-mode ───────────────────────────────
   trie.register('crypto isakmp aggressive-mode disable', 'Disable Aggressive Mode', () => {
-    eng(ctx).setAggressiveMode(false);
+    eng(ctx).setAggressiveModeRefused(true);
     return '';
   });
 
   trie.register('no crypto isakmp aggressive-mode disable', 'Enable Aggressive Mode (default)', () => {
-    eng(ctx).setAggressiveMode(true);
+    eng(ctx).setAggressiveModeRefused(false);
     return '';
   });
 

@@ -1196,16 +1196,6 @@ export class LoggingConfig {
       // assigned` et `%SYS-5-NOTIFICATIONS: TCP listener bound` qui s'y
       // trouvaient étaient inventés — et le premier mélangeait en plus
       // la notation CIDR et le masque pointé.
-      bus.subscribeWhere('ipsec.ike.sa-installed', isOurs, (e) => {
-        const p = e.payload as unknown as { peerIp?: string; spiInitiator?: number };
-        this.append('notifications', 'crypto',
-          `IKE SA installed with peer ${p.peerIp ?? '?'} (SPI 0x${(p.spiInitiator ?? 0).toString(16)})`, true, 'IKMP_SA_AUTH');
-      }),
-      bus.subscribeWhere('ipsec.ike.sa-deleted', isOurs, (e) => {
-        const p = e.payload as unknown as { peerIp?: string; reason?: string };
-        this.append('notifications', 'crypto',
-          `IKE SA deleted with peer ${p.peerIp ?? '?'} (${p.reason ?? 'deleted'})`, true, 'IKMP_SA_NOT_AUTH');
-      }),
       bus.subscribeWhere('ipsec.dpd.peer-down', isOurs, (e) => {
         const p = e.payload as unknown as { peerIp?: string };
         this.append('warnings', 'crypto',

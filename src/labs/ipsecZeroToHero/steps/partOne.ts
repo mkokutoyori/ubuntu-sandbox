@@ -174,7 +174,7 @@ const FIRST_TUNNEL: readonly TutorialStep[] = [
   powershell('ch06-tp-telecharger', 'PC-KERMARIC', `curl.exe -s http://${ancelin.desk}/recette.txt`, [/^FARINE DE TREVAL$/m]),
   stopAndRead('ch06-tp-preuve', "strings preuve.pcap | grep -c -E 'FARINE|secret|HTTP'\ntcpdump -n -r preuve.pcap | cut -d ' ' -f 2-5 | sort | uniq -c", [/^0$/m, /^ +\d+ IP 203\.0\.113\.10 > 203\.0\.113\.14:$/m], [/10\.[23]0\./]),
   vrp('ch06-tp-coulisses', 'R-ANCELIN', `system-view\nacl number 3000\nundo rule 5\nrule 5 permit ip source 10.30.0.0 0.0.255.255 destination 10.20.0.0 ${LINK_LAN}\nquit\nquit`, [VRP_CONFIGURED], { forbids: [/^Error/m] }),
-  ios('ch06-tp-coulisses-reset', 'R-KERMARIC', 'clear crypto session', [/./]),
+  ios('ch06-tp-coulisses-reset', 'R-KERMARIC', 'clear crypto session', [/^\s*$/]),
   linux('ch06-tp-ancelin-appelle', 'PC-ANCELIN', `ping -c 3 ${kermaric.desk}`, [ALL_LOST]),
   ios('ch06-tp-constat', 'R-KERMARIC', 'show crypto isakmp sa\nshow crypto ipsec sa', [/QM_IDLE/, /^No IPSec SAs established\.$/m]),
   powershell('ch06-tp-kermaric-appelle', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
@@ -182,7 +182,7 @@ const FIRST_TUNNEL: readonly TutorialStep[] = [
   vrp('ch06-tp-acl-huawei', 'R-ANCELIN', 'display acl 3000', [/rule 5 permit ip source 10\.30\.0\.0 0\.0\.255\.255/]),
   ios('ch06-tp-acl-cisco', 'R-KERMARIC', 'show access-lists KERMARIC-ANCELIN', [/10 permit ip 10\.20\.0\.0 0\.0\.0\.255 10\.30\.0\.0 0\.0\.0\.255/]),
   vrp('ch06-tp-reparer', 'R-ANCELIN', `system-view\nacl number 3000\nundo rule 5\nrule 5 permit ip source 10.30.0.0 ${LINK_LAN} destination 10.20.0.0 ${LINK_LAN}\nquit\nquit\nsave`, [/Save the configuration successfully\./], { forbids: [/^Error/m] }),
-  ios('ch06-tp-repartir', 'R-KERMARIC', 'clear crypto session', [/./]),
+  ios('ch06-tp-repartir', 'R-KERMARIC', 'clear crypto session', [/^\s*$/]),
   linux('ch06-tp-verifier', 'PC-ANCELIN', `ping -c 3 ${kermaric.desk}`, [NO_LOSS]),
 ];
 
