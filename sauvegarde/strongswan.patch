@@ -160,6 +160,39 @@ index aef188a5a..c9bbbc72b 100644
    it('no proposal in an IKEv2 policy', async () => {
      await type(cisco, 'enable', 'configure terminal', 'crypto ikev2 proposal A', 'exit', 'crypto ikev2 proposal B', 'exit', 'crypto ikev2 policy P', 'proposal A', 'proposal B', 'no proposal A', 'end');
      expect(await type(cisco, 'show running-config | section ikev2 policy')).toMatch(/^crypto ikev2 policy P\n proposal B$/m);
+diff --git a/src/__tests__/unit/network-v2/probe-ios-isakmp-policy-defaults-to-rsa-signatures.test.ts b/src/__tests__/unit/network-v2/probe-ios-isakmp-policy-defaults-to-rsa-signatures.test.ts
+new file mode 100644
+index 000000000..626cf0a62
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-ios-isakmp-policy-defaults-to-rsa-signatures.test.ts
+@@ -0,0 +1,27 @@
++/*
++ * A `crypto isakmp policy` in which no `authentication` was typed. Measured before the fix: the policy was created with preshared keys,
++ * so a policy the operator had left incomplete matched the peer and the tunnel came up, which a real router refuses.
++ *
++ * Authority: official_docs, Cisco IOS Security Command Reference A to C, `authentication (IKE policy)`:
++ * "Command Default: The RSA signatures authentication method is used."
++ *
++ * Discriminated on the previous commit: 1 of 2 cases falls. The WITNESS (the method once typed) passes either way.
++ */
++import { describe, it, expect } from 'vitest';
++import { CiscoRouter } from '@/network/devices/CiscoRouter';
++
++async function policyAfter(...lines: string[]): Promise<string> {
++  const router = new CiscoRouter('R1');
++  for (const line of ['enable', 'configure terminal', 'crypto isakmp policy 99', ...lines, 'end']) await router.executeCommand(line);
++  return router.executeCommand('show crypto isakmp policy');
++}
++
++describe('the default authentication of an IKEv1 policy', () => {
++  it('is RSA signatures', async () => {
++    expect(await policyAfter()).toMatch(/authentication method: +Rivest-Shamir-Adleman Signature/);
++  });
++
++  it('WITNESS: is replaced by the method typed', async () => {
++    expect(await policyAfter('authentication pre-share')).toMatch(/authentication method: +Pre-Shared Key/);
++  });
++});
 diff --git a/src/labs/ipsecZeroToHero/steps/partTwo.ts b/src/labs/ipsecZeroToHero/steps/partTwo.ts
 index cd5037647..f35f3600a 100644
 --- a/src/labs/ipsecZeroToHero/steps/partTwo.ts
