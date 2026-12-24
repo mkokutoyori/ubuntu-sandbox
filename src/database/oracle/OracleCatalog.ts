@@ -2158,7 +2158,7 @@ export class OracleCatalog extends BaseCatalog {
     // Built-in catalog views — SYS-owned, marked ORACLE_MAINTAINED.
     // Use the instance's runtime startedAt as the creation timestamp so
     // it matches V$INSTANCE.STARTUP_TIME on a real database.
-    const builtinCreated = new Date(this.instance.getRuntimeState().startedAt);
+    const builtinCreated = this.instance.createdAt;
     let viewIdx = 0;
     for (const v of this.mergedCatalogViews().values()) {
       const created = builtinCreated;

@@ -26,7 +26,7 @@ import {
 } from './time/OracleTimeZone';
 import { OracleStorage } from './OracleStorage';
 import { parseDatafileImage } from './storage/DatafileImage';
-import { OracleCatalog, type AuditRecordContext, type DependentsScope, type LogoffStatistics, type PackageMemberRow } from './OracleCatalog';
+import { OracleCatalog, UNIFIED_AUDIT_OWNER, type AuditRecordContext, type DependentsScope, type LogoffStatistics, type PackageMemberRow } from './OracleCatalog';
 import { sysOperationsAudited, type OsAuditProcess } from './security/audit/OsAuditTrail';
 import { sysAuditRecord, type SysAuditFields } from './security/audit/OsAuditFile';
 import {
@@ -294,7 +294,7 @@ function withPlainUnitHeader(sql: string): string {
   return sql.replace(QUOTED_CODE_UNIT_NAME, (_whole, create: string, name: string) => create + name.replace(/"/g, ''));
 }
 
-const INSTANCE_DOWN_LINES = [ORACLE_ERRORS.ORA_01034, ORACLE_ERRORS.ORA_27101, ...missingFileOsLines(4376), osAdditionalInformation(1135834575)];
+export const INSTANCE_DOWN_LINES = [ORACLE_ERRORS.ORA_01034, ORACLE_ERRORS.ORA_27101, ...missingFileOsLines(4376), osAdditionalInformation(1135834575)];
 const LOGON_WITHOUT_SESSION = ['Process ID: 0', 'Session ID: 0 Serial number: 0'];
 
 const SESSION_ONLY_PARAMETERS: ReadonlySet<string> = new Set(['SERVEROUTPUT', 'CURRENT_SCHEMA', 'CONTAINER', 'TIME_ZONE', 'SQL_TRACE', 'EVENTS', 'ISOLATION_LEVEL', 'CONSTRAINTS', 'CONSTRAINT', 'EDITION', 'FLAGGER', 'TRACEFILE_IDENTIFIER', 'RECYCLEBIN', 'DDL_LOCK_TIMEOUT', 'COMMIT_WAIT', 'COMMIT_LOGGING', 'PLSQL_WARNINGS']);
@@ -431,18 +431,23 @@ export class OracleDatabase implements SqlCommandHost {
       drainServiceSessions: (service, termination, seconds) => this.drainServiceSessions(service, termination, seconds),
       runDataPumpJob: (user, request) => runDataPumpJob(this, user, request),
       evaluateTimestamp: expression => this.evaluateTimestamp(expression),
-      relationColumns: (schema, relation) => this.executeSql(this.auditEvaluator('SYS'), `SELECT * FROM "${schema}"."${relation}" WHERE 1 = 0`).columns,
+      relationColumns: (schema, relation) => this.evaluatedInternally('SYS', `SELECT * FROM "${schema}"."${relation}" WHERE 1 = 0`).columns,
       evaluateCondition: (condition, user) => this.evaluateCondition(condition, user),
     };
   }
 
+  private evaluatedInternally(user: string, query: string): ResultSet {
+    const evaluator = this.auditEvaluator(user);
+    return evaluator.withoutAudit(() => this.executeSql(evaluator, query));
+  }
+
   private evaluateCondition(condition: string, user: string): boolean {
-    const result = this.executeSql(this.auditEvaluator(user), `SELECT COUNT(*) FROM DUAL WHERE (${condition})`);
+    const result = this.evaluatedInternally(user, `SELECT COUNT(*) FROM DUAL WHERE (${condition})`);
     return Number(result.rows[0]?.[0] ?? 0) > 0;
   }
 
   private evaluateTimestamp(expression: string): Date | null {
-    const result = this.executeSql(this.auditEvaluator('SYS'), `SELECT CAST((${expression}) AS TIMESTAMP) FROM DUAL`);
+    const result = this.evaluatedInternally('SYS', `SELECT CAST((${expression}) AS TIMESTAMP) FROM DUAL`);
     const cell = result.rows[0]?.[0];
     if (cell instanceof Date) return cell;
     const parsed = new Date(String(cell));
@@ -457,18 +462,19 @@ export class OracleDatabase implements SqlCommandHost {
 
   private readonly auditManagement = new AuditManagement({
     now: () => hostNowDate(),
+    tablespaceType: name => this.storage.getTablespace(name)?.type,
     purge: (trail, before) => trail === 'AUD_STD' ? this.catalog.purgeAuditTrail(before)
       : trail === 'FGA_STD' ? this.catalog.purgeFgaTrail(before) : this.catalog.purgeUnifiedTrail(before),
     purgeFiles: (extension, before) => this.auditFilePurger?.(extension, before) ?? 0,
     createJob: job => this.scheduler.createJob({
-      owner: 'SYS', jobName: job.name, jobType: 'PLSQL_BLOCK', enabled: job.enabled,
-      jobAction: `BEGIN DBMS_AUDIT_MGMT.CLEAN_AUDIT_TRAIL(DBMS_AUDIT_MGMT.${AuditManagement.symbolOf(job.trail)}, ${job.useLastArchiveTimestamp ? 'TRUE' : 'FALSE'}); END;`,
+      owner: UNIFIED_AUDIT_OWNER, jobName: job.name, jobType: 'PLSQL_BLOCK', enabled: job.enabled,
+      jobAction: `BEGIN AUDSYS.DBMS_AUDIT_MGMT.CLEAN_AUDIT_TRAIL(${AuditManagement.codeOf(job.trail)}, ${job.useLastArchiveTimestamp ? 'TRUE' : 'FALSE'}, 1);  END;`,
       repeatInterval: `FREQ=HOURLY;INTERVAL=${job.intervalHours}`,
-      comments: 'Audit trail purge job',
+      comments: `Audit clean job = '${job.name}'`,
     }),
-    dropJob: name => { this.scheduler.dropJob('SYS', name); },
-    setJobEnabled: (name, enabled) => { if (enabled) this.scheduler.enableJob('SYS', name); else this.scheduler.disableJob('SYS', name); },
-    setJobInterval: (name, hours) => { this.scheduler.setAttribute('SYS', name, 'repeat_interval', `FREQ=HOURLY;INTERVAL=${hours}`); },
+    dropJob: name => { this.scheduler.dropJob(UNIFIED_AUDIT_OWNER, name); },
+    setJobEnabled: (name, enabled) => { if (enabled) this.scheduler.enableJob(UNIFIED_AUDIT_OWNER, name); else this.scheduler.disableJob(UNIFIED_AUDIT_OWNER, name); },
+    setJobInterval: (name, hours) => { this.scheduler.setAttribute(UNIFIED_AUDIT_OWNER, name, 'repeat_interval', `FREQ=HOURLY;INTERVAL=${hours}`); },
   });
 
   /**
@@ -2682,7 +2688,14 @@ export class OracleDatabase implements SqlCommandHost {
     return this.storedUnits.get(`${target.schema}.${target.name}`);
   }
 
-  private routeBuiltinPackageCall(executor: OracleExecutor, call: string, output: string[], callingUnit: string | null): boolean {
+  private withoutPackageOwner(call: string): string {
+    const [qualifier, owner, packageName] = /^([A-Z_][\w$#]*)\.([A-Z_][\w$#]*)\./i.exec(call) ?? [];
+    if (qualifier === undefined || !builtinPackageRegistry.hasPackage(packageName)) return call;
+    return owner.toUpperCase() === (mandatorilyAuditedPackageOwner(packageName) ?? 'SYS') ? call.slice(owner.length + 1) : call;
+  }
+
+  private routeBuiltinPackageCall(executor: OracleExecutor, writtenCall: string, output: string[], callingUnit: string | null): boolean {
+    const call = this.withoutPackageOwner(writtenCall);
     const upper = call.toUpperCase();
     const noVars = new Map<string, { type: string; value: import('../engine/storage/BaseStorage').CellValue }>();
     const packageName = /^([A-Z_][A-Z0-9_$#]*)\./.exec(upper)?.[1];

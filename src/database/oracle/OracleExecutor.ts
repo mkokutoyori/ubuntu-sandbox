@@ -1560,6 +1560,14 @@ export class OracleExecutor extends BaseExecutor {
 
   private recursiveDepth = 0;
 
+  private audits = true;
+
+  withoutAudit<T>(run: () => T): T {
+    const previous = this.audits;
+    this.audits = false;
+    try { return run(); } finally { this.audits = previous; }
+  }
+
   runRecursive<T>(run: () => T): T {
     this.recursiveDepth += 1;
     try { return run(); } finally { this.recursiveDepth -= 1; }
@@ -1638,7 +1646,7 @@ export class OracleExecutor extends BaseExecutor {
   }
 
   private recordAuditForStatement(statement: Statement, returncode: number, fgaHits: readonly FgaHit[]): void {
-    if (this.directPaths.size > 0 && statement.type === 'InsertStatement') return;
+    if (!this.audits || (this.directPaths.size > 0 && statement.type === 'InsertStatement')) return;
     const catalog = this.catalog as OracleCatalog;
     const actionName = this.getActionName(statement);
 

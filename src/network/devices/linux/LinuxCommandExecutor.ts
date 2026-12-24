@@ -378,7 +378,7 @@ import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
 import { ORACLE_CONFIG, ORACLE_OS_USER } from '@/database/oracle/OracleConfig';
 import { runOerr } from '@/database/oracle/messages/oerr';
 import type { DbVerifyFiles } from '@/terminal/commands/dbVerify';
-import { isOracleHomeProgram, missingHomeReport, ORACLE_HOME_BIN, ORACLE_PROFILE_SCRIPT } from '@/database/oracle/client/LocalInstance';
+import { isOracleHomeProgram, missingHomeReport, oracleProgramPath, ORACLE_PROFILE_SCRIPT } from '@/database/oracle/client/LocalInstance';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
 import { BSD_TELNET, telnetWireFailure } from '@/terminal/subshells/telnetDialect';
 import { NetkitTelnetClient } from '@/network/protocols/telnet/client/NetkitTelnetClient';
@@ -7851,7 +7851,7 @@ export class LinuxCommandExecutor {
   prepareOracleProgram(typed: string, environment: Readonly<Record<string, string>>): OracleProgramLaunch | null {
     const program = typed.slice(typed.lastIndexOf('/') + 1);
     if (this._oracleProvision === null || !isOracleHomeProgram(program)) return null;
-    if (program !== typed && this.vfs.normalizePath(typed, this.cwd) !== `${ORACLE_HOME_BIN}/${program}`) return null;
+    if (program !== typed && this.vfs.normalizePath(typed, this.cwd) !== oracleProgramPath(program)) return null;
     this._oracleProvision();
     const adopted = this.withOracleProfile(environment);
     const failure = this.execvpErrno(typed, adopted);
@@ -7929,7 +7929,7 @@ export class LinuxCommandExecutor {
   }
 
   private shippedBinaryInvocation(argv: string[]): string[] {
-    if (!argv[0].startsWith('/')) return argv;
+    if (!argv[0].includes('/')) return argv;
     const path = this.vfs.normalizePath(argv[0], this.cwd);
     const command = shippedCommandAt(path, this.vfs.readFile(path));
     return command === null ? argv : [command, ...argv.slice(1)];
@@ -10499,6 +10499,8 @@ export class LinuxCommandExecutor {
       case 'impdp':
       case 'dgmgrl':
       case 'adrci':
+      case 'opatch':
+      case 'datapatch':
       case 'dbv': {
         if (this.isServer && this._oracleUtil) {
           const output = this._oracleUtil(cmd, args, stdin);

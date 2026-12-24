@@ -17,7 +17,12 @@ import { IPAddress, IPv6Address, type DeviceType, type EthernetFrame, type IPv4P
 import { LinuxMachine } from './LinuxMachine';
 import { LINUX_SERVER_PROFILE } from './linux/LinuxProfile';
 import { oracleSqlConnector } from '@/adapters/RadiusOracleSql';
-import { createSQLPlusSession, getOracleDatabase, initOracleFilesystem, isSilentSqlPlus, serveOracleNetConnection, sqlPlusBatchInput } from '@/terminal/commands/database';
+import { ORACLE_OS_GID, ORACLE_OS_UID } from '@/database/oracle/OracleConfig';
+import { runDatapatchOn } from '@/database/oracle/patching/datapatch';
+import { runOpatch } from '@/database/oracle/patching/opatch';
+import { SQLPATCH_LOGS, type PatchingHost } from '@/database/oracle/patching/HomeInventory';
+import { DEFAULT_HOST_CLOCK, hostWallDate } from '@/database/oracle/time/OracleHostClock';
+import { createSQLPlusSession, getOracleDatabase, hostClockOf, initOracleFilesystem, isSilentSqlPlus, serveOracleNetConnection, sqlPlusBatchInput } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { runListenerControl } from '@/terminal/commands/ListenerControlUtility';
@@ -163,6 +168,10 @@ export class LinuxServer extends LinuxMachine {
         });
       }
       if (cmd === 'sqlldr') return runSqlLoader(this as unknown as HostCapableDevice, args, stdin ?? '');
+      if (cmd === 'opatch') return runOpatch(args, this.patchingHost());
+      if (cmd === 'datapatch') {
+        return runDatapatchOn(this.patchingHost(), args, getOracleDatabase(this.id), this.localOracleCaller('datapatch'), (name) => this.executor.commandEnvironment()[name]);
+      }
       if (cmd === 'dbv') {
         return runDbv(this as unknown as HostCapableDevice, args, this.executor.oracleDatafileFiles(), (name) => this.executor.commandEnvironment()[name], this.localOracleCaller('dbv'));
       }
@@ -185,6 +194,17 @@ export class LinuxServer extends LinuxMachine {
         step = steps.next();
       }
       return step.value;
+    };
+  }
+
+  private patchingHost(): PatchingHost {
+    const clock = hostClockOf(this as unknown as HostCapableDevice) ?? DEFAULT_HOST_CLOCK;
+    return {
+      hostname: this.getHostname(), now: () => hostWallDate(clock),
+      append: (path, text) => {
+        const { vfs } = this.executor;
+        vfs.writeFile(path, `${vfs.readFile(path) ?? ''}${text}`, ORACLE_OS_UID, ORACLE_OS_GID, path.startsWith(SQLPATCH_LOGS) ? 0o022 : 0o027);
+      },
     };
   }
 

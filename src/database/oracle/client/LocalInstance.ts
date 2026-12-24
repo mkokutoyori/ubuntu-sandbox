@@ -3,6 +3,7 @@ import { ORACLE_CONFIG, ORACLE_ERRORS } from '../OracleConfig';
 
 export const ORACLE_PROFILE_SCRIPT = '/etc/profile.d/oracle.sh';
 export const ORACLE_HOME_BIN = `${ORACLE_CONFIG.HOME}/bin`;
+export const OPATCH_DIRECTORY = `${ORACLE_CONFIG.HOME}/OPatch`;
 
 export const ORACLE_HOME_PROGRAMS: Readonly<Record<string, number>> = {
   sqlplus: 0o755,
@@ -20,8 +21,18 @@ export const ORACLE_HOME_PROGRAMS: Readonly<Record<string, number>> = {
   dbv: 0o751,
 };
 
+export const ORACLE_PATCHING_PROGRAMS: Readonly<Record<string, number>> = {
+  opatch: 0o750,
+  datapatch: 0o750,
+};
+
+export function oracleProgramPath(name: string): string | null {
+  if (Object.prototype.hasOwnProperty.call(ORACLE_HOME_PROGRAMS, name)) return `${ORACLE_HOME_BIN}/${name}`;
+  return Object.prototype.hasOwnProperty.call(ORACLE_PATCHING_PROGRAMS, name) ? `${OPATCH_DIRECTORY}/${name}` : null;
+}
+
 export function isOracleHomeProgram(name: string): boolean {
-  return Object.prototype.hasOwnProperty.call(ORACLE_HOME_PROGRAMS, name);
+  return oracleProgramPath(name) !== null;
 }
 
 export interface MissingHomeReport {
@@ -53,6 +64,7 @@ export function missingHomeReport(program: string, environment: EnvironmentLooku
   const home = environment('ORACLE_HOME') ?? '';
   if (program === 'adrci') return home === '' ? printed([ORACLE_ERRORS.ADRCI_ORACLE_HOME_NOT_SET]) : null;
   if (withoutTrailingSlashes(home) === ORACLE_CONFIG.HOME) return null;
+  if (program === 'datapatch') return { output: '', stderr: `${OPATCH_DIRECTORY}/datapatch: line 23: ${home}/sqlpatch/sqlpatch: No such file or directory\n`, exitCode: 127 };
   if (program === 'sqlldr') return { output: '', stderr: ORACLE_ERRORS.SQLLDR_MESSAGE_FILE_NOT_FOUND.repeat(2), exitCode: SQLLDR_FATAL_STATUS };
   const lines = HOME_REPORTS.get(program);
   return lines === undefined ? null : printed(lines);

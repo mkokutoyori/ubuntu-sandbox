@@ -7,7 +7,8 @@
 
 
 import { PASSWORD_MANAGEMENT_SCRIPT } from '@/database/oracle/security/passwordManagementScript';
-import { localInstanceNamedBy, ORACLE_HOME_PROGRAMS, ORACLE_PROFILE_SCRIPT, type LocalInstance } from '@/database/oracle/client/LocalInstance';
+import { INVENTORY_POINTER, INVENTORY_POINTER_TEXT, OPATCH_VERSION } from '@/database/oracle/patching/HomeInventory';
+import { localInstanceNamedBy, OPATCH_DIRECTORY, ORACLE_HOME_PROGRAMS, ORACLE_PATCHING_PROGRAMS, ORACLE_PROFILE_SCRIPT, type LocalInstance } from '@/database/oracle/client/LocalInstance';
 import { spelledName } from '@/database/oracle/naming/QuotedNames';
 import type { Errno } from '@/network/core/Errno';
 import { damagedBlocksIn } from '@/database/oracle/storage/DamagedBlocks';
@@ -1012,6 +1013,7 @@ Completed: ALTER DATABASE OPEN
 
     // ── Fast Recovery Area ────────────────────────────────────
     [`${ORACLE_CONFIG.FRA}/.keep`]: '',
+    '/etc/oraInst.loc': INVENTORY_POINTER_TEXT,
   };
 
   const install = (device as unknown as {
@@ -1033,8 +1035,13 @@ Completed: ALTER DATABASE OPEN
     ...Object.entries(ORACLE_HOME_PROGRAMS).map(([program, mode]): [string, string, number] => [program, binaryStubContent(program), mode]),
     ...Object.entries(ORACLE_HOME_SCRIPTS).map(([script, mode]): [string, string, number] => [script, SHIPPED_STUB_CONTENT, mode]),
   ];
-  for (const [name, content, mode] of homeFiles) {
-    const path = `${ORACLE_CONFIG.BIN_DIR}/${name}`;
+  const placed: Array<[string, string, number]> = [
+    ...homeFiles.map(([name, content, mode]): [string, string, number] => [`${ORACLE_CONFIG.BIN_DIR}/${name}`, content, mode]),
+    ...Object.entries(ORACLE_PATCHING_PROGRAMS).map(([program, mode]): [string, string, number] => [`${OPATCH_DIRECTORY}/${program}`, binaryStubContent(program), mode]),
+    [`${OPATCH_DIRECTORY}/version.txt`, `OPATCH_VERSION:${OPATCH_VERSION}\n`, 0o640],
+    [INVENTORY_POINTER, INVENTORY_POINTER_TEXT, 0o640],
+  ];
+  for (const [path, content, mode] of placed) {
     if (install) install(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode);
     else device.writeFileFromEditor?.(path, content);
   }
