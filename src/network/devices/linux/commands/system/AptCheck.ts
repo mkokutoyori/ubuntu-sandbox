@@ -4,6 +4,7 @@ import { sourcesOf, pendingUpgrades, withoutHeld } from '../../packages/AptUpgra
 import { archiveVersions } from '../../packages/AptArchive';
 import { compareDebianVersions } from '../../packages/DebianVersion';
 import type { PackageHost } from '../../packages/PackageInstaller';
+import { packageRecords, type DpkgRecord } from '../../packages/PackageState';
 import { readAptConfiguration } from '../../packages/AptConfiguration';
 
 const PROGRAM = 'apt-check';
@@ -14,9 +15,9 @@ export interface UpdateCount {
   readonly security: number;
 }
 
-export function countUpdates(host: PackageHost): UpdateCount {
+export function countUpdates(host: PackageHost, records: readonly DpkgRecord[] = packageRecords(host)): UpdateCount {
   const sources = sourcesOf(host);
-  const { chosen } = withoutHeld(pendingUpgrades(host));
+  const { chosen } = withoutHeld(pendingUpgrades(host, records));
   const security = chosen.filter(({ record }) => archiveVersions(record.entry.name, sources)
     .some((known) => known.suites.includes(SECURITY_SUITE) && compareDebianVersions(known.version, record.version) > 0));
   return { names: chosen.map(({ record }) => record.entry.name), security: security.length };

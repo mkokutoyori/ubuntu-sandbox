@@ -185,8 +185,8 @@ Qui lance tout cela ? Souvenez-vous des minuteurs du chapitre précédent :
 ```console
 root@srv-tilleuls:/srv/dossiers# systemctl list-timers apt-daily.timer apt-daily-upgrade.timer
 NEXT                        LEFT          LAST                        PASSED      UNIT                    ACTIVATES
-Thu 2026-12-24 06:32:05 UTC 3h 10min left Thu 2026-12-24 01:21:15 UTC 2h 0min ago apt-daily-upgrade.timer apt-daily-upgrade.service
-Thu 2026-12-24 17:44:03 UTC 14h left      Thu 2026-12-24 01:21:15 UTC 2h 0min ago apt-daily.timer         apt-daily.service
+Thu 2026-12-24 06:32:05 UTC 1h 47min left Thu 2026-12-24 02:43:08 UTC 2h 1min ago apt-daily-upgrade.timer apt-daily-upgrade.service
+Thu 2026-12-24 17:44:03 UTC 12h left      Thu 2026-12-24 02:43:08 UTC 2h 1min ago apt-daily.timer         apt-daily.service
 
 2 timers listed.
 ```
@@ -267,9 +267,9 @@ root@srv-tilleuls:/srv/dossiers# unattended-upgrade
 root@srv-tilleuls:/srv/dossiers# echo $?
 0
 root@srv-tilleuls:/srv/dossiers# tail -n 3 /var/log/unattended-upgrades/unattended-upgrades.log
-2026-12-24 03:21:57,014 INFO All upgrades installed
-2026-12-24 03:21:57,014 INFO Package systemd is blacklisted.
-2026-12-24 03:21:57,014 INFO Package systemd-sysv is blacklisted.
+2026-12-24 04:44:21,141 INFO All upgrades installed
+2026-12-24 04:44:21,141 INFO Package systemd is blacklisted.
+2026-12-24 04:44:21,141 INFO Package systemd-sysv is blacklisted.
 root@srv-tilleuls:/srv/dossiers# ssh -V
 OpenSSH_8.9p1 Ubuntu-3ubuntu0.18, OpenSSL 3.0.2 15 Mar 2022
 ```

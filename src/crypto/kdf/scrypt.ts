@@ -77,7 +77,7 @@ function blockMix(B: Uint32Array, Y: Uint32Array, r: number): void {
 
   for (let i = 0; i < 2 * r; i++) {
     for (let k = 0; k < 16; k++) X[k] ^= B[i * 16 + k];
-    salsa20_8(X);
+    salsa20Core(X, 8);
     Y.set(X, i * 16);
   }
   // Reorder: Y0, Y2, …, Y(2r-2), Y1, Y3, …, Y(2r-1)
@@ -89,12 +89,11 @@ function blockMix(B: Uint32Array, Y: Uint32Array, r: number): void {
 
 const rotl = (a: number, b: number): number => (a << b) | (a >>> (32 - b));
 
-/** Salsa20/8 core (RFC 7914 §3) on a 16-word block, in place. */
-function salsa20_8(B: Uint32Array): void {
+export function salsa20Core(B: Uint32Array, rounds: number): void {
   const x = new Uint32Array(16);
   for (let i = 0; i < 16; i++) x[i] = B[i];
 
-  for (let round = 0; round < 8; round += 2) {
+  for (let round = 0; round < rounds; round += 2) {
     x[4] ^= rotl((x[0] + x[12]) | 0, 7);   x[8] ^= rotl((x[4] + x[0]) | 0, 9);
     x[12] ^= rotl((x[8] + x[4]) | 0, 13);  x[0] ^= rotl((x[12] + x[8]) | 0, 18);
     x[9] ^= rotl((x[5] + x[1]) | 0, 7);    x[13] ^= rotl((x[9] + x[5]) | 0, 9);
@@ -117,7 +116,7 @@ function salsa20_8(B: Uint32Array): void {
   for (let i = 0; i < 16; i++) B[i] = (B[i] + x[i]) | 0;
 }
 
-function bytesToWordsLE(bytes: Uint8Array): Uint32Array {
+export function bytesToWordsLE(bytes: Uint8Array): Uint32Array {
   const words = new Uint32Array(bytes.length / 4);
   for (let i = 0; i < words.length; i++) {
     words[i] = (bytes[i * 4] | (bytes[i * 4 + 1] << 8) | (bytes[i * 4 + 2] << 16) | (bytes[i * 4 + 3] << 24)) >>> 0;
@@ -125,7 +124,7 @@ function bytesToWordsLE(bytes: Uint8Array): Uint32Array {
   return words;
 }
 
-function wordsToBytesLE(words: Uint32Array): Uint8Array {
+export function wordsToBytesLE(words: Uint32Array): Uint8Array {
   const bytes = new Uint8Array(words.length * 4);
   for (let i = 0; i < words.length; i++) {
     bytes[i * 4] = words[i] & 0xff;

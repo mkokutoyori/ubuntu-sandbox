@@ -104,6 +104,7 @@ import { LinuxLogManager, fmtSyslogTimestamp } from './LinuxLogManager';
 import { LinuxPam } from './pam/LinuxPam';
 import { PamServiceSession } from './pam/PamServiceSession';
 import type { PamDialogue } from './pam/PamDialogue';
+import { runChpasswd, type ChpasswdHost } from './iam/Chpasswd';
 import { runFaillock } from './pam/FaillockTool';
 import { confinedMountTable, coversOf, type UnitConfinement } from './systemd/UnitConfinement';
 import { SUDO_LOGIN_SERVICE, SudoPamSessions, type SudoEntry } from './pam/SudoPamSessions';
@@ -508,7 +509,7 @@ const KNOWN_LINUX_COMMANDS: readonly string[] = [
   'let', 'history', 'jobs', 'bg', 'fg', 'wait', 'disown',
   // Users and groups
   'id', 'whoami', 'groups', 'who', 'w', 'last', 'lastb', 'hostname', 'uname', 'sleep', 'kill',
-  'useradd', 'adduser', 'userdel', 'deluser', 'usermod', 'passwd', 'chpasswd', 'chage',
+  'useradd', 'adduser', 'userdel', 'deluser', 'usermod', 'passwd', 'chage',
   'faillock', 'ausearch', 'ausyscall', 'aulast', 'aulastlog', 'aureport', 'auditctl', 'auditd', 'autrace', 'augenrules', 'pwck', 'grpck', 'visudo',
   'groupadd', 'addgroup', 'groupmod', 'groupdel', 'gpasswd', 'getent', 'sudo', 'su', 'runuser',
   'logout', 'logname', 'users', 'lid', 'members', 'newgrp',
@@ -650,6 +651,7 @@ function sudoNotInSudoers(user: string): string {
 }
 
 const ALWAYS_READ_STDIN: ReadonlySet<string> = new Set([
+  'passwd', 'chpasswd',
   'tee', 'rm', 'cp', 'mv', 'sh', 'bash', 'dash', 'xargs', 'sqlplus', 'chpasswd', 'iptables-restore', 'ip6tables-restore',
   'mail', 'mailx', 'sendmail',
 ]);
@@ -8730,7 +8732,7 @@ export class LinuxCommandExecutor {
       case 'userdel': return this.handleUserdel(args);
       case 'deluser': return this.handleDeluser(args);
       case 'passwd': return this.handlePasswd(args, stdin);
-      case 'chpasswd': return this.runChpasswd(stdin ?? '');
+      case 'chpasswd': return runChpasswd(this.chpasswdHost(), args, stdin ?? '');
       case 'faillock': return this.runFaillock(args);
       // `batch` est le même binaire qu'`at` — seule la file change (`b`),
       // et l'heure n'est pas demandée. Les deux partagent donc le cas.
@@ -10633,27 +10635,23 @@ export class LinuxCommandExecutor {
     return runFaillock(args, this.pam.faillockToolHost());
   }
 
-  runChpasswd(input: string): { output: string; exitCode: number } {
-    const out: string[] = [];
-    let errors = 0;
-    input.split('\n').forEach((raw, index) => {
-      if (raw.trim() === '') return;
-      const line = index + 1;
-      const colon = raw.indexOf(':');
-      if (colon < 0) { out.push(`chpasswd: line ${line}: missing new password`); errors++; return; }
-      const name = raw.slice(0, colon);
-      const password = raw.slice(colon + 1);
-      const caller = { uid: this.userMgr.currentUid, euid: 0, loginName: this.loginName() };
-      const session = new PamServiceSession(this.pam, 'chpasswd', { caller, identity: { tag: 'chpasswd', pid: this.logMgr.allocatePid() } }, { user: name });
-      const code = session.changeAuthtokWith(() => password);
-      session.end();
-      if (code !== PamReturn.SUCCESS) {
-        out.push(`chpasswd: (user ${name}) pam_chauthtok() failed, error:\n${pamStrError(code)}`);
-        out.push(`chpasswd: (line ${line}, user ${name}) password not changed`);
-        errors++;
-      }
-    });
-    return { output: out.join('\n'), exitCode: errors > 0 ? 1 : 0 };
+  private chpasswdHost(): ChpasswdHost {
+    return {
+      callerIsRoot: this.userMgr.currentUid === 0,
+      today: this.userMgr.daysSinceEpoch(),
+      directoryExists: (path) => this.vfs.exists(path),
+      readFile: (path) => this.vfs.readFile(path),
+      writeFile: (path, content) => { this.vfs.writeFile(path, content, 0, this.userMgr.getGroup('shadow')?.gid ?? 0, 0o137); },
+      userExists: (name) => this.userExists(name),
+      changeThroughPam: (name, password) => {
+        const caller = { uid: this.userMgr.currentUid, euid: 0, loginName: this.loginName() };
+        const session = new PamServiceSession(this.pam, 'chpasswd', { caller, identity: { tag: 'chpasswd', pid: this.logMgr.allocatePid() } }, { user: name });
+        const code = session.changeAuthtokWith(() => password);
+        session.end();
+        return code === PamReturn.SUCCESS ? null : pamStrError(code);
+      },
+      storeHash: (name, hash) => { this.userMgr.storePasswordHash(name, hash); },
+    };
   }
 
   handlePasswd(args: string[], input?: string): { output: string; exitCode: number } {

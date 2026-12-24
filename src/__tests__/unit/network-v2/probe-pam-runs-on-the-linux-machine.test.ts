@@ -103,7 +103,7 @@ describe('PAM on the Linux machine', () => {
     const first = machine.pc.getPam().begin('changer', { caller: own });
     first.handle.user = 'user';
     expect(runPamSync(first.chauthtok(), recording(['admin', 'second-pw', 'second-pw']).converse)).toBe(PamReturn.SUCCESS);
-    expect(machine.vfs.readFile('/etc/security/opasswd')).toMatch(/^user:1000:1:\$6\$[./0-9A-Za-z]{16}\$[./0-9A-Za-z]{86}\n$/);
+    expect(machine.vfs.readFile('/etc/security/opasswd')).toMatch(/^user:1000:1:\$1\$[./0-9A-Za-z]{8}\$[./0-9A-Za-z]{22}\n$/);
     const again = machine.pc.getPam().begin('changer', { caller: own });
     again.handle.user = 'user';
     const conversation = recording(['second-pw', 'admin', 'admin']);

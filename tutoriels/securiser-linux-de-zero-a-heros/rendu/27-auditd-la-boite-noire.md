@@ -60,10 +60,10 @@ Allons voir la boîte noire. `ausearch` cherche par étiquette, et `-i` traduit 
 ```console
 root@srv-tilleuls:~# ausearch -k dossiers -i | tail -n 5
 ----
-type=PROCTITLE msg=audit(12/24/2026 03:24:42.450:81) : proctitle=head -n 2 /srv/dossiers/patients.csv
-type=PATH msg=audit(12/24/2026 03:24:42.450:81) : item=0 name=/srv/dossiers/patients.csv inode=9813 dev=fd:00 mode=file,660 ouid=root ogid=veto rdev=00:00 nametype=NORMAL cap_fp=none cap_fi=none cap_fe=0 cap_fver=0 cap_frootid=0
-type=CWD msg=audit(12/24/2026 03:24:42.450:81) : cwd=/home/camille
-type=SYSCALL msg=audit(12/24/2026 03:24:42.450:81) : arch=x86_64 syscall=openat success=yes exit=3 a0=AT_FDCWD a1=0x5522c36a1800 a2=O_RDONLY a3=0x1b6 items=1 ppid=519 pid=532 auid=camille uid=camille gid=camille euid=camille suid=camille fsuid=camille egid=camille sgid=camille fsgid=camille tty=(none) ses=16 comm=head exe=/usr/bin/head subj=unconfined key=dossiers
+type=PROCTITLE msg=audit(12/24/2026 04:47:06.576:81) : proctitle=head -n 2 /srv/dossiers/patients.csv
+type=PATH msg=audit(12/24/2026 04:47:06.576:81) : item=0 name=/srv/dossiers/patients.csv inode=9906 dev=fd:00 mode=file,660 ouid=root ogid=veto rdev=00:00 nametype=NORMAL cap_fp=none cap_fi=none cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(12/24/2026 04:47:06.576:81) : cwd=/home/camille
+type=SYSCALL msg=audit(12/24/2026 04:47:06.576:81) : arch=x86_64 syscall=openat success=yes exit=3 a0=AT_FDCWD a1=0x5522c36a1800 a2=O_RDONLY a3=0x1b6 items=1 ppid=520 pid=533 auid=camille uid=camille gid=camille euid=camille suid=camille fsuid=camille egid=camille sgid=camille fsgid=camille tty=(none) ses=16 comm=head exe=/usr/bin/head subj=unconfined key=dossiers
 ```
 
 C'est effrayant, mais c'est une seule scène, racontée par quatre témoins. On la lit de haut en bas :
@@ -237,8 +237,8 @@ Login Report
 ============================================
 # date time auid host term exe success event
 ============================================
-1. 12/24/2026 03:25:07 camille 192.168.10.10 /dev/pts/0 /usr/sbin/sshd yes 95
-2. 12/24/2026 03:25:27 camille 192.168.10.10 /dev/pts/0 /usr/sbin/sshd yes 124
+1. 12/24/2026 04:47:31 camille 192.168.10.10 /dev/pts/0 /usr/sbin/sshd yes 95
+2. 12/24/2026 04:47:51 camille 192.168.10.10 /dev/pts/0 /usr/sbin/sshd yes 124
 ```
 
 Combien d'événements par étiquette, par programme, et la liste des connexions. Lancé avec notre rapport du matin, il donne l'allure générale en dix lignes. Un programme inconnu dans la liste, une étiquette qui passe de six à six cents : c'est là qu'il faut creuser avec `ausearch`.

@@ -151,7 +151,7 @@ const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
   ],
   '/sbin': [
     'blkid', 'dhclient', 'dumpe2fs', 'e2label', 'ethtool', 'fdisk', 'fstrim', 'halt', 'hdparm', 'ifdown', 'ifup', 'lvdisplay', 'mkfs', 'mkfs.btrfs', 'mkfs.ext4', 'mkfs.xfs', 'parted',
-    'poweroff', 'pvdisplay', 'route', 'runlevel', 'showmount', 'sysctl', 'tc', 'tune2fs', 'vgdisplay',
+    'pam-auth-update', 'poweroff', 'pvdisplay', 'route', 'runlevel', 'showmount', 'sysctl', 'tc', 'tune2fs', 'vgdisplay',
   ],
   '/usr/bin': [
     '[', 'aide', 'apt', 'apt-cache', 'apt-config', 'apt-get', 'apt-mark', 'apropos', 'arch', 'arping', 'at', 'atq', 'atrm', 'aulast', 'aulastlog', 'ausyscall', 'b2sum', 'base32',

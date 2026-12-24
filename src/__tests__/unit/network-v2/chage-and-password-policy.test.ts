@@ -157,8 +157,10 @@ describe('passwd — account maintenance flags', () => {
 // ═══════════════════════════════════════════════════════════════════
 
 describe('password-policy filesystem coherence', () => {
-  it('seeds /etc/security/pwquality.conf at boot', async () => {
+  it('libpam-pwquality, once installed, brings /etc/security/pwquality.conf', async () => {
     const srv = new LinuxServer('linux-server', 'SRV1');
+    expect(await srv.executeCommand(`cat ${IAM_PATHS.pwqualityConf}`)).toContain('No such file or directory');
+    await srv.executeCommand('sudo apt-get install -y libpam-pwquality');
     const content = await srv.executeCommand(`cat ${IAM_PATHS.pwqualityConf}`);
     expect(content).toContain('minlen = 8');
     expect(content).toContain('enforcing = 1');
@@ -171,8 +173,10 @@ describe('password-policy filesystem coherence', () => {
     expect(content.split('\n').filter((line) => line.trim() !== '' && !line.startsWith('#'))).toEqual([]);
   });
 
-  it('seeds /etc/pam.d/common-password referencing pam_pwquality', async () => {
+  it('seeds /etc/pam.d/common-password with pam_unix alone, and libpam-pwquality adds its line', async () => {
     const srv = new LinuxServer('linux-server', 'SRV1');
+    expect(await srv.executeCommand(`grep ^password ${IAM_PATHS.pamCommonPassword} | head -1`)).toContain('pam_unix.so obscure yescrypt');
+    await srv.executeCommand('sudo apt-get install -y libpam-pwquality');
     expect(await srv.executeCommand(`cat ${IAM_PATHS.pamCommonPassword}`)).toContain('pam_pwquality.so');
   });
 });

@@ -1,3 +1,5 @@
+import { PWQUALITY_PROFILE } from '../pam/PamAuthUpdateFiles';
+import { SECURITY_PWQUALITY_CONF } from '../pam/UbuntuPamFiles';
 import { AIDE_CONFIGURATION_FILES, AIDE_DIRECTORIES, AIDE_PROGRAM_FILES } from '../aide/AidePackageFiles';
 import { kernelHostname } from '../KernelHostname';
 import { provisionPostfix } from '../mail/PostfixFiles';
@@ -142,6 +144,8 @@ function provisionAide(host: PackageHost): void {
   host.vfs.chmod('/run/aide', 0o700);
 }
 
+const PWQUALITY_CONF = '/etc/security/pwquality.conf';
+
 const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
   'netfilter-persistent': (host) => unpackFiles(host, NETFILTER_PERSISTENT_FILES, NETFILTER_PERSISTENT_DIRECTORIES),
   'iptables-persistent': provisionIptablesPersistent,
@@ -155,6 +159,8 @@ const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
   postfix: (host) => provisionPostfix(host, kernelHostname(host.vfs)),
   'tftpd-hpa': provisionTftpd,
   auditd: (host) => provisionAuditPackageFiles(host.vfs),
+  'libpwquality-common': (host) => unpackFiles(host, [{ path: PWQUALITY_CONF, content: SECURITY_PWQUALITY_CONF, mode: 0o644 }], []),
+  'libpam-pwquality': (host) => { unpackFiles(host, [PWQUALITY_PROFILE], []); host.runMaintainerScript('pam-auth-update --package'); },
   'unattended-upgrades': (host) => provisionUnattendedUpgrades(host.vfs),
 };
 
@@ -236,6 +242,7 @@ export function upgradePackage(host: PackageHost, entry: PackageEntry, version: 
 }
 
 export function removePackage(host: PackageHost, entry: PackageEntry, purge: boolean): void {
+  if (entry.name === 'libpam-pwquality') host.runMaintainerScript('pam-auth-update --package --remove pwquality');
   const conffiles = packageRecords(host).find((record) => record.entry.name === entry.name)?.conffiles ?? [];
   const units = entry.units ?? [];
   for (const unit of units) {

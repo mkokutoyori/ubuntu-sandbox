@@ -34,7 +34,7 @@ import { IAM_PATHS } from './iam/fs/IamPaths';
 import { BASE_GROUP_MASTER, BASE_PASSWD_MASTER } from './iam/fs/UbuntuAccountFiles';
 import { SERVER_ACCOUNT_SEED } from './iam/fs/SystemAccounts';
 import { parseAccountDatabase } from './iam/fs/AccountDatabaseParser';
-import { hashPassword, sha512Crypt, verifyCrypt } from '@/crypto/passwords';
+import { hashPassword, sha512Crypt, verifyCrypt, type HashChoice } from '@/crypto/passwords';
 import {
   parseNsswitchConf, sourcesFor, DEFAULT_NSSWITCH_CONF,
 } from './nss/NssConfig';
@@ -191,7 +191,7 @@ export class LinuxUserManager {
     // Seed the policy / defaults configuration and the skeleton directory,
     // the PAM password-policy stack, then materialise the account database.
     this.iamFs.seedConfiguration(this.loginDefs, this.useraddDefaults);
-    this.iamFs.seedPasswordPolicy(this.passwordPolicy);
+    this.iamFs.seedPasswordPolicy();
     this.syncToFilesystem();
   }
 
@@ -210,7 +210,7 @@ export class LinuxUserManager {
     return numberOf('HOME_MODE') ?? (0o777 & ~(numberOf('UMASK') ?? 0o022));
   }
 
-  private daysSinceEpoch(): number {
+  daysSinceEpoch(): number {
     return daysSinceEpochOf(this.nowMs());
   }
 
@@ -881,11 +881,16 @@ export class LinuxUserManager {
     return '';
   }
 
-  setPassword(username: string, password: string): string {
+  setPassword(username: string, password: string, choice: HashChoice = {}): string {
+    return this.storePasswordHash(username, hashPassword(password, choice));
+  }
+
+  storePasswordHash(username: string, hash: string): string {
     const user = this.users.get(username);
     if (!user) return `passwd: user '${username}' does not exist`;
 
-    user.password = hashPassword(password);
+    user.locked = hash.startsWith('!');
+    user.password = user.locked ? hash.slice(1) : hash;
     user.lastChange = this.daysSinceEpoch();
     this.syncToFilesystem();
     this.publish({

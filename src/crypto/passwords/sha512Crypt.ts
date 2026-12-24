@@ -1,10 +1,10 @@
 import { sha256, sha512 } from '../hash';
 import { utf8ToBytes } from '../encoding';
 import { systemRandom, type RandomSource } from '../random';
+import { ITOA64 } from './itoa64';
 
 const MAX_SALT_LENGTH = 16;
 const DEFAULT_ROUNDS = 5000;
-const ITOA64 = './0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 
 interface ShaCryptVariant {
   readonly magic: string;
@@ -154,8 +154,4 @@ function verifyShaCrypt(
 
 export function newSha512Salt(random: RandomSource = systemRandom): string {
   return Array.from(random(MAX_SALT_LENGTH), (byte) => ITOA64[byte & 0x3f]).join('');
-}
-
-export function hashPassword(password: string, random: RandomSource = systemRandom): string {
-  return sha512Crypt(password, newSha512Salt(random));
 }

@@ -23,7 +23,7 @@ import type { LoginDefs } from './LoginDefs';
 import type { UseraddDefaults } from './UseraddDefaults';
 import type { PasswordPolicy } from '../policy/PasswordPolicy';
 import type { PasswordQualityPolicy } from '../policy/PasswordQualityPolicy';
-import { UBUNTU_PAM_FILES, renderUbuntuCommonPassword } from '../../pam/UbuntuPamFiles';
+import { UBUNTU_PAM_FILES } from '../../pam/UbuntuPamFiles';
 import { IAM_PATHS, ACCOUNT_DB_BACKUPS } from './IamPaths';
 import { UBUNTU_ADDUSER_CONF, UBUNTU_ROOT_FILES, UBUNTU_SKEL_FILES } from './UbuntuAccountFiles';
 import { createMailbox } from '@/network/smtp/localDelivery';
@@ -65,16 +65,11 @@ export class IamFilesystem {
    * and `/etc/pam.d/common-password`. Idempotent
    * — existing files (operator edits) are preserved.
    */
-  seedPasswordPolicy(policy: PasswordPolicy): void {
+  seedPasswordPolicy(): void {
     this.vfs.mkdirp(IAM_PATHS.securityDir, 0o755, 0, 0);
     this.vfs.mkdirp(IAM_PATHS.pamDir, 0o755, 0, 0);
     this.vfs.mkdirp(IAM_PATHS.faillockTallyDir, 0o755, 0, 0);
 
-    this.writeIfAbsent(
-      IAM_PATHS.pamCommonPassword,
-      renderUbuntuCommonPassword(policy.quality.retry),
-      0o644,
-    );
     this.vfs.mkdirp('/etc/security/limits.d', 0o755, 0, 0);
     this.vfs.mkdirp('/etc/security/namespace.d', 0o755, 0, 0);
     for (const file of UBUNTU_PAM_FILES) this.writeIfAbsent(file.path, file.content, file.mode);
@@ -87,7 +82,8 @@ export class IamFilesystem {
   writeQualityConfig(quality: PasswordQualityPolicy): void {
     this.vfs.mkdirp(IAM_PATHS.securityDir, 0o755, 0, 0);
     this.vfs.writeFile(IAM_PATHS.pwqualityConf, quality.render(), 0, 0, 0o022);
-    this.vfs.writeFile(IAM_PATHS.pamCommonPassword, renderUbuntuCommonPassword(quality.retry), 0, 0, 0o022);
+    const stack = this.vfs.readFile(IAM_PATHS.pamCommonPassword);
+    if (stack !== null) this.vfs.writeFile(IAM_PATHS.pamCommonPassword, stack.replace(/(pam_pwquality\.so .*\bretry=)\d+/, `$1${quality.retry}`), 0, 0, 0o022);
   }
 
   /** Rewrite `/etc/login.defs` after the aging policy changed. */

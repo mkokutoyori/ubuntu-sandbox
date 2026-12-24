@@ -179,6 +179,7 @@ import { dumpe2fsCommand, e2labelCommand, tune2fsCommand } from './fs/Ext4Tools'
 import { fstrimCommand } from './fs/Fstrim';
 import { systemdTmpfilesCommand } from './system/SystemdTmpfiles';
 import { systemdUserSessionsCommand } from './system/SystemdUserSessions';
+import { pamAuthUpdateCommand } from './system/PamAuthUpdate';
 import { aptCheckCommand } from './system/AptCheck';
 import { aptConfigCommand, aptHelperCommand } from './system/AptConfig';
 import { aptMarkCommand } from './system/AptMark';
@@ -387,6 +388,7 @@ export {
   aptConfigCommand,
   aptHelperCommand,
   aptCheckCommand,
+  pamAuthUpdateCommand,
   systemdUserSessionsCommand,
   systemdTmpfilesCommand,
   fstrimCommand,
@@ -612,6 +614,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   aptConfigCommand,
   aptHelperCommand,
   aptCheckCommand,
+  pamAuthUpdateCommand,
   systemdUserSessionsCommand,
   systemdTmpfilesCommand,
   fstrimCommand,

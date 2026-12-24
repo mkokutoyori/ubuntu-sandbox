@@ -132,11 +132,11 @@ Le dossier personnel n'est pas vide : `useradd -m` y a copié les fichiers du **
 ```console
 root@srv-tilleuls:~# ls -la /home/lea
 total 20
-drwxr-x--- 2 lea  lea  4096 Dec 24 01:21 .
-drwxr-xr-x 7 root root 4096 Dec 24 01:21 ..
--rw-r--r-- 1 lea  lea   220 Dec 24 01:21 .bash_logout
--rw-r--r-- 1 lea  lea  3771 Dec 24 01:21 .bashrc
--rw-r--r-- 1 lea  lea   807 Dec 24 01:21 .profile
+drwxr-x--- 2 lea  lea  4096 Dec 24 02:43 .
+drwxr-xr-x 7 root root 4096 Dec 24 02:43 ..
+-rw-r--r-- 1 lea  lea   220 Dec 24 02:43 .bash_logout
+-rw-r--r-- 1 lea  lea  3771 Dec 24 02:43 .bashrc
+-rw-r--r-- 1 lea  lea   807 Dec 24 02:43 .profile
 ```
 
 Ce sont des fichiers cachés (leur nom commence par un point) : `.bashrc` et `.profile` règlent le terminal, `.bash_logout` est lu à la déconnexion. Remarquez que le dossier appartient bien à `lea` et à son groupe `lea`, et regardez ses droits : `drwxr-x---`. Nous apprendrons à lire ces lettres au chapitre 7 ; retenez pour l'instant que les autres utilisateurs n'ont **pas** le droit d'entrer dans le dossier de Léa. C'est un réglage de sécurité d'Ubuntu (depuis la version 21.04), fixé par la ligne `HOME_MODE 0750` du fichier `/etc/login.defs`, qui règle le comportement de `useradd`.
@@ -230,13 +230,13 @@ Pour finir, trois commandes qui permettent de savoir qui utilise la machine, et 
 
 ```console
 root@srv-tilleuls:~# who
-root     tty1         2026-12-24 01:21
+root     tty1         2026-12-24 02:43
 root@srv-tilleuls:~# last
-root     pts/0        203.0.113.66     Thu Dec 24 01:21 - 01:21  (00:00)
-root     tty1                          Thu Dec 24 01:21   still logged in
-reboot   system boot  5.15.0-130-gener Thu Dec 24 01:21   still running
+root     pts/0        203.0.113.66     Thu Dec 24 02:43 - 02:43  (00:00)
+root     tty1                          Thu Dec 24 02:43   still logged in
+reboot   system boot  5.15.0-130-gener Thu Dec 24 02:43   still running
 
-wtmp begins Thu Dec 24 01:21:15 2026
+wtmp begins Thu Dec 24 02:43:08 2026
 ```
 
 `who` ne montre qu'une session : celle de `root`, sur `tty1`, la console de la machine (le clavier et l'écran branchés dessus). `last`, lui, se souvient de tout ce qui s'est passé depuis le démarrage, du plus récent au plus ancien : la session de console, toujours ouverte (`still logged in`), le démarrage de la machine (`reboot system boot`)… et, sur `pts/0`, une connexion de `root` depuis `203.0.113.66`. Cette adresse, vous la connaissez : c'est celle de `PC-PIRATE`. C'est l'intrusion du chapitre 1, et elle a laissé sa trace. Remarquez enfin que la tentative ratée de Léa n'apparaît pas : `last` ne retient que les connexions **réussies**. Nous apprendrons à mener l'enquête sur les échecs dans la partie 7.
