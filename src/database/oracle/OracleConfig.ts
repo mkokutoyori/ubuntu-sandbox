@@ -377,6 +377,9 @@ export const ORACLE_ERRORS = {
   ORA_01536: "ORA-01536: space quota exceeded for tablespace '%s'",
   ORA_01950: "ORA-01950: no privileges on tablespace '%s'",
   ORA_01931: 'ORA-01931: cannot grant %s to a role',
+  ORA_30051: 'ORA-30051: VERSIONS clause not allowed here',
+  ORA_30054: 'ORA-30054: invalid upper limit snapshot expression',
+  ORA_30055: 'ORA-30055: NULL snapshot expression not allowed here',
   ORA_30041: 'ORA-30041: Cannot grant quota on the tablespace',
   ORA_01653: 'ORA-01653: unable to extend table %s.%s by %s in tablespace %s',
   /** Invalid number */

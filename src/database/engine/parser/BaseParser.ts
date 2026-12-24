@@ -417,6 +417,7 @@ export abstract class BaseParser {
 
     const { partition, partitionFor, subpartition } = this.parsePartitionExtension();
 
+    const versions = this.parseOptionalVersions();
     let asOf: import('./ASTNode').TableRef['asOf'];
     if (this.checkKeyword('AS') && this.peekNext()?.value?.toUpperCase() === 'OF') {
       this.advance();
@@ -428,7 +429,19 @@ export abstract class BaseParser {
     const sample = this.parseOptionalSample();
     const pivot = this.parseOptionalPivot();
     const alias = this.parseOptionalAlias();
-    return { type: 'TableRef', position: pos, schema, name, alias, dbLink, partition, partitionFor, subpartition, asOf, sample, pivot: pivot ?? this.parseOptionalPivot() };
+    return { type: 'TableRef', position: pos, schema, name, alias, dbLink, partition, partitionFor, subpartition, ...(versions === undefined ? {} : { versions }), asOf, sample, pivot: pivot ?? this.parseOptionalPivot() };
+  }
+
+  private parseOptionalVersions(): import('./ASTNode').VersionsClause | undefined {
+    if (!this.checkIdentifierOrKeyword('VERSIONS') || this.peekNext()?.value.toUpperCase() !== 'BETWEEN') return undefined;
+    this.advance();
+    this.advance();
+    const kind = this.matchWord('SCN') ? 'SCN' : 'TIMESTAMP';
+    if (kind === 'TIMESTAMP') this.expectKeyword('TIMESTAMP');
+    const low = this.matchWord('MINVALUE') ? null : this.parseAddition();
+    this.expectKeyword('AND');
+    const high = this.matchWord('MAXVALUE') ? null : this.parseAddition();
+    return { kind, low, high };
   }
 
   /** Match a word that may tokenize as a keyword OR a bare identifier

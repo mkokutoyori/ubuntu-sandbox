@@ -703,6 +703,8 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected keyword 'INTO'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00925;
   if (/^Expected RPAREN/.test(parserMessage)) return /^\s*insert\s+into\s+\S+\s*\(\s*[\w$#",\s]*$/i.test(before) ? ORACLE_ERRORS.ORA_00917 : ORACLE_ERRORS.ORA_00907;
   if (/^Expected keyword 'VALUES'/.test(parserMessage) && /^\s*insert\b/i.test(statement)) return ORACLE_ERRORS.ORA_00926;
+  if (/^Expected keyword 'SET'/.test(parserMessage) && previousWord === 'VERSIONS' && /^\s*between\b/i.test(statement.slice(offset))) return ORACLE_ERRORS.ORA_30051;
+  if (/^Expected keyword 'TIMESTAMP'/.test(parserMessage) && previousWord === 'BETWEEN') return ORACLE_ERRORS.ORA_00905;
   if (/^Expected keyword 'SET'/.test(parserMessage) && /^\s*update\b/i.test(statement)) return ORACLE_ERRORS.ORA_00971;
   if (/^Unsupported CREATE target: *$/.test(parserMessage)) return ORACLE_ERRORS.ORA_00921;
   if (/^Unsupported ALTER target: *$/.test(parserMessage)) return ORACLE_ERRORS.ORA_00921;

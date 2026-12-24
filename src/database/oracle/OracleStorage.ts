@@ -5,7 +5,7 @@
  */
 
 import { captureFields } from './triggers/memento';
-import { restartNumbering } from '../engine/storage/RowIdentity';
+import { copyWithSerial, restartNumbering } from '../engine/storage/RowIdentity';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError } from './OracleConfig';
 import {
@@ -485,6 +485,10 @@ export class OracleStorage extends BaseStorage {
 
   private committedRowsOf(schema: string, table: string, rows: StorageRow[]): StorageRow[] {
     return this.txnCoordinator.committedImageFor(NO_WRITER, schema, table, () => rows) ?? rows;
+  }
+
+  committedRows(schema: string, table: string): StorageRow[] {
+    return this.committedRowsOf(schema, table, this.getRows(schema, table)).map(copyWithSerial);
   }
 
   serializeTable(schema: string, table: string): SerializedTable | null {
