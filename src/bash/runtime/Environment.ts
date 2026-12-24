@@ -811,6 +811,7 @@ export class Environment implements ArithmeticScope {
     sub.restriction = this.rootRestriction();
     sub.loginShell = this.isLoginShell();
     sub.subshell = true;
+    sub.backgroundPid = this.root().backgroundPid;
     return sub;
   }
 
@@ -828,14 +829,14 @@ export class Environment implements ArithmeticScope {
   set lastExitCode(code: number) { this._lastExitCode = code; }
 
   recordBackgroundPid(pid: string): void {
-    this.backgroundPid = pid;
+    this.root().backgroundPid = pid;
   }
 
   private getSpecial(name: string): string | undefined {
     switch (name) {
       case '?': return String(this._lastExitCode);
       case '$': return String(this.pid);
-      case '!': return this.backgroundPid;
+      case '!': return this.root().backgroundPid;
       case '#': return String(this.positionalList().length);
       case '0': return this.scriptNameValue();
       case '@':

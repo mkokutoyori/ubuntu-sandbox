@@ -26,6 +26,7 @@
  * branching workflows use a state machine.
  */
 
+import { jsonCopy } from './JsonCopy';
 import { type IEventBus } from '@/events/EventBus';
 import { ownBusProvider } from '@/events/BusHolder';
 
@@ -330,7 +331,7 @@ export class FilterChain<T> {
     if (payload === null || payload === undefined) return payload;
     if (typeof payload !== 'object') return payload;
     try {
-      return JSON.parse(JSON.stringify(payload));
+      return jsonCopy(payload);
     } catch {
       return '[unserialisable]';
     }

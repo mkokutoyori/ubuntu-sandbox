@@ -1,3 +1,4 @@
+import { kernelListText, kernelMaskText } from './tools/CpuSet';
 import type { ProcessTask } from './ProcessTask';
 
 const STATE_LABELS: Readonly<Record<string, string>> = {
@@ -38,7 +39,7 @@ export function renderProcPidStat(task: ProcessTask, rssPages: number): string {
   return `${fields.join(' ')}\n`;
 }
 
-export function renderProcPidStatus(task: ProcessTask, umask: number): string {
+export function renderProcPidStatus(task: ProcessTask, umask: number, signalLimit: number): string {
   const label = STATE_LABELS[task.state] ?? 'sleeping';
   const lines = [
     `Name:\t${task.cmd}`,
@@ -82,7 +83,7 @@ export function renderProcPidStatus(task: ProcessTask, umask: number): string {
     'CoreDumping:\t0',
     'THP_enabled:\t1',
     `Threads:\t${task.nlwp}`,
-    'SigQ:\t0/31886',
+    `SigQ:\t0/${signalLimit}`,
     `SigPnd:\t${task.sigPending}`,
     'ShdPnd:\t0000000000000000',
     `SigBlk:\t${task.sigBlocked}`,
@@ -97,8 +98,8 @@ export function renderProcPidStatus(task: ProcessTask, umask: number): string {
     'Seccomp:\t0',
     'Seccomp_filters:\t0',
     'Speculation_Store_Bypass:\tthread vulnerable',
-    'Cpus_allowed:\tf',
-    'Cpus_allowed_list:\t0-3',
+    `Cpus_allowed:\t${kernelMaskText(task.allowedCpus, task.cpuCount)}`,
+    `Cpus_allowed_list:\t${kernelListText(task.allowedCpus)}`,
     'Mems_allowed:\t00000001',
     'Mems_allowed_list:\t0',
     'voluntary_ctxt_switches:\t0',

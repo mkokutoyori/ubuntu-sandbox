@@ -1,3 +1,4 @@
+import { sizeToHumanString } from '../UtilLinuxSize';
 import type { HardwareProfile } from '@/network/devices/host/hardware/HardwareProfile';
 import type { StorageDevice, DiskPartition } from '@/network/devices/host/hardware/StorageDevice';
 import type { LinuxCommand } from '../LinuxCommand';
@@ -74,7 +75,7 @@ function renderDisk(disk: StorageDevice): string {
     const end = cursor + sectors - 1;
     const boot = !bootSet && (p.mountPoint === '/boot' || (p.mountPoint === '/' && !disk.partitions.some(x => x.mountPoint === '/boot'))) ? '*' : ' ';
     if (boot === '*') bootSet = true;
-    const sizeStr = humanSize(p.sizeBytes);
+    const sizeStr = sizeToHumanString(p.sizeBytes);
     const type = fsToType(p.fsType);
     lines.push(`${padToWidth(devNode(disk, p), 11)}${padToWidth(boot, 3)}${padToWidth(String(start), 10, 'right')} ${padToWidth(String(end), 9, 'right')} ${padToWidth(String(sectors), 9, 'right')} ${padToWidth(sizeStr, 5, 'right')} ${type.id} ${type.name}`);
     cursor = end + 1;
@@ -99,13 +100,6 @@ function fsToType(fs: string): { id: string; name: string } {
     default:
       return { id: '83', name: 'Linux' };
   }
-}
-
-function humanSize(bytes: number): string {
-  const gib = bytes / 1024 ** 3;
-  if (gib >= 1) return `${gib.toFixed(0)}G`;
-  const mib = bytes / 1024 ** 2;
-  return `${mib.toFixed(0)}M`;
 }
 
 function pseudoId(name: string): string {

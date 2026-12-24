@@ -1,16 +1,11 @@
 import type { PamConversationFlow, PamHandle } from '../PamHandle';
-import {
-  PAM_RLIMIT_RESOURCES,
-  type LinuxPamHost,
-  type PamRlimit,
-  type PamRlimitResource,
-} from '../PamLinuxHost';
+import type { LinuxPamHost } from '../PamLinuxHost';
+import { NR_OPEN, resourceLabelled, RLIMIT_RESOURCES, type Rlimit, type RlimitResource } from '../../limits/ResourceLimits';
 import type { PamModuleImplementation } from '../PamModule';
 import { PamReturn } from '../PamReturnCode';
 
 const LIMITS_FILE = '/etc/security/limits.conf';
 const LIMITS_DIRECTORY = '/etc/security/limits.d';
-const NR_OPEN = 1_048_576;
 const INFINITY = Number.POSITIVE_INFINITY;
 
 const SOURCE_USER = 0;
@@ -23,29 +18,10 @@ const SOURCE_NONE = 6;
 
 const SOURCE_NAMES = ['USER', 'GROUP', 'ALLGROUP', 'ALL', 'DEFAULT', 'KERNEL', 'NONE'];
 
-const KERNEL_LIMIT_NAMES: Readonly<Record<string, PamRlimitResource>> = {
-  'Max cpu time': 'cpu',
-  'Max file size': 'fsize',
-  'Max data size': 'data',
-  'Max stack size': 'stack',
-  'Max core file size': 'core',
-  'Max resident set': 'rss',
-  'Max processes': 'nproc',
-  'Max open files': 'nofile',
-  'Max locked memory': 'memlock',
-  'Max address space': 'as',
-  'Max file locks': 'locks',
-  'Max pending signals': 'sigpending',
-  'Max msgqueue size': 'msgqueue',
-  'Max nice priority': 'nice',
-  'Max realtime priority': 'rtprio',
-  'Max realtime timeout': 'rttime',
-};
-
 type Range = 'error' | 'none' | 'one' | 'min' | 'mm';
 
 interface SourcedLimit {
-  limit: PamRlimit;
+  limit: Rlimit;
   softSource: number;
   hardSource: number;
 }
@@ -60,7 +36,7 @@ interface LimitsState {
   numSysLogins: boolean;
   priority: number;
   loginGroup: string;
-  limits: Map<PamRlimitResource, SourcedLimit>;
+  limits: Map<RlimitResource, SourcedLimit>;
 }
 
 function parseOptions(pamh: PamHandle<LinuxPamHost>, args: readonly string[], state: LimitsState): void {
@@ -84,7 +60,7 @@ function parseKernelLimits(pamh: PamHandle<LinuxPamHost>, state: LimitsState): v
   for (const line of content.split('\n')) {
     const match = /^(Max .+?)\s{2,}(\S+)\s+(\S+)(?:\s+\S+)?$/.exec(line.trimEnd());
     if (match === null) continue;
-    const resource = KERNEL_LIMIT_NAMES[match[1]];
+    const resource = resourceLabelled(match[1]);
     if (resource === undefined) {
       if (state.debug) pamh.syslog('debug', `Unknown kernel rlimit '${match[1]}' ignored`);
       continue;
@@ -98,7 +74,7 @@ function parseKernelLimits(pamh: PamHandle<LinuxPamHost>, state: LimitsState): v
 }
 
 function initLimits(pamh: PamHandle<LinuxPamHost>, state: LimitsState): void {
-  for (const resource of PAM_RLIMIT_RESOURCES) {
+  for (const resource of RLIMIT_RESOURCES) {
     const current = pamh.host.process.limits.get(resource) ?? { soft: INFINITY, hard: INFINITY };
     state.limits.set(resource, { limit: { ...current }, softSource: SOURCE_NONE, hardSource: SOURCE_NONE });
   }
@@ -130,7 +106,7 @@ function processLimit(
   pamh: PamHandle<LinuxPamHost>, state: LimitsState, source: number, type: string, item: string, value: string,
 ): void {
   if (state.debug) pamh.syslog('debug', `processLimit: processing ${type} ${item} ${value} for ${SOURCE_NAMES[source]}`);
-  const resource = (PAM_RLIMIT_RESOURCES as readonly string[]).includes(item) ? item as PamRlimitResource : null;
+  const resource = (RLIMIT_RESOURCES as readonly string[]).includes(item) ? item as RlimitResource : null;
   const isLogin = item === 'maxlogins';
   const isSysLogin = item === 'maxsyslogins';
   const isPriority = item === 'priority';
@@ -359,7 +335,7 @@ function setupLimits(pamh: PamHandle<LinuxPamHost>, state: LimitsState, applican
   const process = pamh.host.process;
   const privileged = pamh.host.caller.euid === 0;
   let limitError = false;
-  for (const resource of PAM_RLIMIT_RESOURCES) {
+  for (const resource of RLIMIT_RESOURCES) {
     const entry = state.limits.get(resource);
     if (entry === undefined || (entry.softSource === SOURCE_NONE && entry.hardSource === SOURCE_NONE)) continue;
     if (entry.limit.soft > entry.limit.hard) entry.limit.soft = entry.limit.hard;
