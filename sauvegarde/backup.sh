@@ -3,7 +3,7 @@
 R=/home/user/ubuntu-sandbox; OUT=/tmp/ip/bk; mkdir -p $OUT
 cd $R || exit 1
 git fetch -q origin mandeng || exit 1
-for pair in moteur:$R vues:/home/user/wt-vues strongswan:/home/user/wt-swan livre:/home/user/wt-livre; do
+for pair in moteur:$R partie4:/home/user/wt-partie4 strongswan:/home/user/wt-swan livre:/home/user/wt-livre; do
   n=${pair%%:*}; d=${pair#*:}; [ -d $d ] || continue
   idx=/tmp/ip/idx.$n; rm -f $idx
   ( cd $d; export GIT_INDEX_FILE=$idx; git read-tree HEAD
@@ -16,7 +16,7 @@ for try in 1 2 3 4; do
   tip=$(git rev-parse origin/mandeng); git read-tree $tip
   git rm -rfq --cached --ignore-unmatch sauvegarde
   { echo "Sauvegarde automatique du chantier IPsec en cours. A supprimer quand le chantier est fusionne."; echo "Reprise : git checkout <base> ; git apply --binary sauvegarde/<nom>.patch"; echo; cat $OUT/*.base; } > $OUT/LISEZMOI.txt
-  cat /tmp/ip/plan*.md > $OUT/plan.md; cp /tmp/ip/usage.py /tmp/ip/observer.py /tmp/ip/backup.sh $OUT/; for f in usage.py observer.py backup.sh plan.md LISEZMOI.txt moteur.patch vues.patch strongswan.patch livre.patch; do
+  cat /tmp/ip/plan*.md > $OUT/plan.md; cp /tmp/ip/usage.py /tmp/ip/observer.py /tmp/ip/backup.sh $OUT/; for f in usage.py observer.py backup.sh plan.md LISEZMOI.txt moteur.patch partie4.patch strongswan.patch livre.patch; do
     [ -s $OUT/$f ] || continue
     h=$(git hash-object -w --no-filters $OUT/$f); git update-index --add --cacheinfo 100644,$h,sauvegarde/$f
   done

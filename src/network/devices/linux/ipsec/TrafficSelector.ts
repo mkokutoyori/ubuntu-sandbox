@@ -1,5 +1,6 @@
 import { IPAddress, SubnetMask } from '../../../core/types';
 import type { SATrafficSelector } from '../../../ipsec/IPSecTypes';
+import { selectorPairs } from '../../../ipsec/SelectorPairs';
 import { ANY_SELECTOR, type XfrmSelector } from '../xfrm/XfrmTypes';
 
 function prefixOfWildcard(wildcard: string): number {
@@ -50,10 +51,6 @@ export class TrafficSelector {
     return other.prefix >= this.prefix && this.contains(other.network);
   }
 
-  narrowedTo(negotiated: TrafficSelector): TrafficSelector {
-    return this.covers(negotiated) ? negotiated : this;
-  }
-
   wildcard(): string {
     return this.mask.toString().split('.').map(octet => 255 - Number(octet)).join('.');
   }
@@ -61,6 +58,58 @@ export class TrafficSelector {
   toString(): string {
     return `${this.network}/${this.prefix}`;
   }
+}
+
+export class SelectorList {
+  private constructor(readonly selectors: readonly TrafficSelector[]) {}
+
+  static of(selectors: readonly TrafficSelector[]): SelectorList {
+    return new SelectorList(selectors.filter((selector, index) => !selectors.some((other, position) =>
+      other.covers(selector) && (!selector.covers(other) || position < index))));
+  }
+
+  static parse(text: string): SelectorList | null {
+    const selectors = text.split(',').map(part => TrafficSelector.parse(part));
+    return selectors.some(selector => selector === null) ? null : SelectorList.of(selectors.filter(selector => selector !== null));
+  }
+
+  static host(address: IPAddress): SelectorList {
+    return new SelectorList([TrafficSelector.host(address)]);
+  }
+
+  static localOf(selector: SATrafficSelector): SelectorList {
+    return SelectorList.of(selectorPairs(selector).map(pair => TrafficSelector.localOf(pair)));
+  }
+
+  static remoteOf(selector: SATrafficSelector): SelectorList {
+    return SelectorList.of(selectorPairs(selector).map(pair => TrafficSelector.remoteOf(pair)));
+  }
+
+  get first(): TrafficSelector {
+    return this.selectors[0];
+  }
+
+  contains(address: IPAddress): boolean {
+    return this.selectors.some(selector => selector.contains(address));
+  }
+
+  narrowedTo(negotiated: SelectorList): SelectorList {
+    const common = this.selectors.flatMap(own => negotiated.selectors.flatMap(other =>
+      (own.covers(other) ? [other] : other.covers(own) ? [own] : [])));
+    return common.length === 0 ? this : SelectorList.of(common);
+  }
+
+  meets(negotiated: SelectorList): boolean {
+    return negotiated.selectors.every(other => this.selectors.some(own => own.covers(other)));
+  }
+
+  toString(): string {
+    return this.selectors.join(' ');
+  }
+}
+
+export function pairsBetween(local: SelectorList, remote: SelectorList): { readonly local: TrafficSelector; readonly remote: TrafficSelector }[] {
+  return local.selectors.flatMap(own => remote.selectors.map(other => ({ local: own, remote: other })));
 }
 
 export function xfrmSelectorOf(source: TrafficSelector, destination: TrafficSelector): XfrmSelector {

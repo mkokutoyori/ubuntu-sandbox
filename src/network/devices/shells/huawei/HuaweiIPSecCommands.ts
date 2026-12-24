@@ -83,6 +83,10 @@ function selectedPeer(ctx: HuaweiIPSecContext): VrpKeyringPeer | undefined {
 
 const WRONG_PARAMETER = "Error: Wrong parameter found at '^' position.";
 
+const VRP_PRF_WORDS: ReadonlyMap<string, string> = new Map([
+  ['hmac-md5', 'md5'], ['hmac-sha1', 'sha1'], ['hmac-sha2-256', 'sha256'], ['hmac-sha2-384', 'sha384'], ['hmac-sha2-512', 'sha512'],
+]);
+
 function boundedNumber(args: readonly string[], lowest: number, highest: number): number | string {
   if (args.length < 1) return "Error: Incomplete command found at '^' position.";
   const value = /^\d+$/.test(args[0]) ? Number(args[0]) : NaN;
@@ -516,6 +520,15 @@ export function buildHuaweiIKEProposalCommands(
   };
   trie.registerGreedy('authentication-algorithm', 'Set authentication (hash) algorithm', setIkeHash);
   trie.registerGreedy('integrity-algorithm', 'Set integrity (hash) algorithm', setIkeHash);
+
+  trie.registerGreedy('prf', 'Set the pseudo-random function used by IKEv2', (args) => {
+    const n = ctx.getSelectedIKEProposal();
+    if (n === null) return 'Error: No IKE proposal selected.';
+    const chosen = VRP_PRF_WORDS.get(args[0]?.toLowerCase() ?? '');
+    if (args.length !== 1 || chosen === undefined) return WRONG_PARAMETER;
+    eng(ctx).getOrCreateISAKMPPolicy(n).prf = chosen;
+    return '';
+  });
 
   trie.registerGreedy('authentication-method', 'Set authentication method', (args) => {
     const n = ctx.getSelectedIKEProposal();

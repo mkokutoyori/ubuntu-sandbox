@@ -205,11 +205,254 @@ index 000000000..11f8cf4fa
 +    expect(comesBack()).toBe(INSIDE);
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/probe-openssl-ca-reads-its-configuration.test.ts b/src/__tests__/unit/network-v2/probe-openssl-ca-reads-its-configuration.test.ts
+new file mode 100644
+index 000000000..32a079b14
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-openssl-ca-reads-its-configuration.test.ts
+@@ -0,0 +1,126 @@
++/*
++ * `openssl ca -config ca.cnf` : la section `[ ca ]`, puis la section designee par `default_ca`, donnent la cle, le certificat, l'index, la
++ * serie, la politique, les extensions et les durees. MESURE avant correctif : « openssl: ca: -cert and -keyfile are required », `-config`
++ * etait lu et ignore, et l'index vivait toujours dans /etc/ssl/CA.
++ * Autorite : OpenSSL 3.0.2, apps/ca.c (ca_main, lookup_conf, do_body, do_revoke) et apps/lib/apps.c (load_index) ; « Database updated »
++ * reste le texte deja mesure par openssl-ca-confirmation-probe.
++ * Avant correctif (git stash), 8 cas tombent sur 9 ; passe dans les deux etats : le TEMOIN, la forme `-cert`/`-keyfile` sans
++ * configuration, que d'autres labs emploient.
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import { LinuxServer } from '@/network/devices/LinuxServer';
++
++let server: LinuxServer;
++const type = async (...lines: string[]): Promise<string> => {
++  const said: string[] = [];
++  for (const line of lines) said.push(await server.executeCommand(line));
++  return said.join('\n');
++};
++
++const CONFIGURATION = (extra = '', organisation = 'match'): string => `cat > /root/pki/ca.cnf <<'EOF'
++[ ca ]
++default_ca = moulins
++
++[ moulins ]
++dir = /root/pki
++certificate = $dir/ca.crt
++private_key = $dir/ca.key
++database = $dir/index.txt
++serial = $dir/serial
++crlnumber = $dir/crlnumber
++new_certs_dir = $dir/emis
++default_md = sha256
++default_days = 825
++default_crl_days = 7
++policy = politique
++x509_extensions = passerelle
++${extra}
++
++[ politique ]
++countryName = optional
++organizationName = ${organisation}
++commonName = supplied
++
++[ passerelle ]
++basicConstraints = critical, CA:FALSE
++extendedKeyUsage = serverAuth
++crlDistributionPoints = URI:http://192.0.2.1/m.crl
++EOF`;
++
++const request = (name: string, subject: string, ...more: string[]): string[] => [
++  `openssl genrsa -out /root/pki/${name}.key 1024`,
++  `openssl req -new -key /root/pki/${name}.key -subj "${subject}" -out /root/pki/${name}.csr ${more.join(' ')}`,
++];
++const sign = (name: string): string => `openssl ca -config /root/pki/ca.cnf -batch -notext -in /root/pki/${name}.csr -out /root/pki/${name}.crt`;
++
++beforeEach(async () => {
++  server = new LinuxServer('linux-server', 'AC');
++  server.powerOn();
++  await type('mkdir -p /root/pki/emis', 'touch /root/pki/index.txt', 'echo 1000 > /root/pki/serial', 'echo 0A > /root/pki/crlnumber',
++    'openssl req -x509 -newkey rsa:1024 -nodes -keyout /root/pki/ca.key -out /root/pki/ca.crt -days 3650 -subj "/C=FR/O=Moulins/CN=Racine"',
++    CONFIGURATION(), ...request('a', '/C=FR/ST=Bretagne/O=Moulins/CN=a.lab'));
++});
++
++describe('openssl ca reads its configuration', () => {
++  it('WITNESS: the form without a configuration still signs', async () => {
++    expect(await type('openssl ca -batch -cert /root/pki/ca.crt -keyfile /root/pki/ca.key -in /root/pki/a.csr -out /tmp/a.crt')).toContain('Database updated');
++  });
++
++  it('signs with the key, the serial, the duration and the extensions it names', async () => {
++    expect(await type(sign('a'))).toContain('Using configuration from /root/pki/ca.cnf');
++    const text = await type('openssl x509 -in /root/pki/a.crt -noout -text');
++    expect(text).toContain('Serial Number: 4096 (0x1000)');
++    expect(text).toContain('URI:http://192.0.2.1/m.crl');
++    expect(text).toContain('TLS Web Server Authentication');
++    expect(await type('cat /root/pki/serial', 'ls /root/pki/emis')).toBe('1001\n1000.pem');
++  });
++
++  it('leaves out of the subject what the policy does not mention', async () => {
++    await type(sign('a'));
++    expect((await type('openssl x509 -in /root/pki/a.crt -noout -subject')).trim()).toBe('subject=C = FR, O = Moulins, CN = a.lab');
++    expect(await type('cat /root/pki/index.txt')).toMatch(/^V\t\d{12}Z\t\t1000\tunknown\t\/C=FR\/O=Moulins\/CN=a\.lab$/);
++  });
++
++  it('refuses an organisation other than its own when the policy says match', async () => {
++    await type(...request('b', '/O=Autre/CN=b.lab'));
++    expect(await type(sign('b'))).toContain('The organizationName field is different between\nCA certificate (Moulins) and the request (Autre)');
++    await type(...request('c', '/O=Moulins'));
++    expect(await type(sign('c'))).toContain('The commonName field needed to be supplied and was missing');
++  });
++
++  it('refuses a second valid certificate for one subject, unless unique_subject = no', async () => {
++    await type(sign('a'));
++    expect(await type(sign('a'))).toContain('ERROR:There is already a certificate for /C=FR/O=Moulins/CN=a.lab');
++    await type(CONFIGURATION('unique_subject = no'));
++    expect(await type(sign('a'))).toContain('Database updated');
++  });
++
++  it('copies the names of the request only when told to', async () => {
++    await type(...request('d', '/O=Moulins/CN=d.lab', '-addext "subjectAltName = DNS:d.lab"'), sign('d'));
++    expect(await type('openssl x509 -in /root/pki/d.crt -noout -text')).not.toContain('DNS:d.lab');
++    await type(CONFIGURATION('unique_subject = no\ncopy_extensions = copy'), sign('d'));
++    expect(await type('openssl x509 -in /root/pki/d.crt -noout -text')).toContain('DNS:d.lab');
++  });
++
++  it('revokes in its own index and publishes a list valid for default_crl_days', async () => {
++    await type(sign('a'));
++    expect(await type('openssl ca -config /root/pki/ca.cnf -revoke /root/pki/a.crt')).toContain('Revoking Certificate 1000.');
++    expect(await type('openssl ca -config /root/pki/ca.cnf -revoke /root/pki/a.crt')).toContain('ERROR:Already revoked, serial number 1000');
++    await type('openssl ca -config /root/pki/ca.cnf -gencrl -out /root/pki/m.crl');
++    const list = await type('openssl crl -in /root/pki/m.crl -noout -text');
++    expect(list).toContain('Serial Number: 1000');
++    const [, from, until] = /Last Update: (.*) GMT\n\s*Next Update: (.*) GMT/.exec(list)!;
++    expect(Date.parse(`${until} UTC`) - Date.parse(`${from} UTC`)).toBe(7 * 86_400_000);
++    expect(await type('cat /root/pki/crlnumber')).toBe('0B');
++  });
++
++  it('names the variable it does not find', async () => {
++    await type("sed -i '/^private_key/d' /root/pki/ca.cnf");
++    expect(await type(sign('a'))).toContain('variable lookup failed for moulins::private_key');
++  });
++
++  it('says that the index cannot be read', async () => {
++    await type('rm /root/pki/index.txt');
++    expect(await type(sign('a'))).toContain('Problem with index file: /root/pki/index.txt (could not load/parse file)');
++  });
++});
+diff --git a/src/labs/ipsecZeroToHero/keys.ts b/src/labs/ipsecZeroToHero/keys.ts
+index 200da2c0e..2e83a6089 100644
+--- a/src/labs/ipsecZeroToHero/keys.ts
++++ b/src/labs/ipsecZeroToHero/keys.ts
+@@ -3,3 +3,5 @@ export const PRE_SHARED_KEYS = {
+   trevalKermaric: 'Froment-Dore-2406',
+   trevalAncelin: 'Epeautre-Gris-3315',
+ } as const;
++
++export const ESSAY_KEY = 'Biscotte-Molle-1111';
+diff --git a/src/labs/ipsecZeroToHero/steps/listening.ts b/src/labs/ipsecZeroToHero/steps/listening.ts
+index 2bc0d391d..0b2d006ce 100644
+--- a/src/labs/ipsecZeroToHero/steps/listening.ts
++++ b/src/labs/ipsecZeroToHero/steps/listening.ts
+@@ -4,6 +4,11 @@ import { linux } from '@/labs/tutorial/deviceSteps';
+ export const IOS_CONFIGURED = /^Enter configuration commands, one per line\./m;
+ export const VRP_CONFIGURED = /^Enter system view, return user view with return command\.$/m;
+ 
++export const SILENT = [/^\s*$/];
++export const REFUSED = { forbids: [/^%/m] };
++export const VRP_REFUSED = { forbids: [/^Error/m] };
++export const FORTIOS_REFUSED = { forbids: [/Command fail|command parse error|Unknown action/i] };
++
+ export const listen = (id: string, file: string, filter: string): TutorialStep =>
+   linux(id, 'ECOUTE', `tcpdump -i eth0 -n -w ${file} ${filter} &`, [/^tcpdump: listening on eth0/m]);
+ 
+diff --git a/src/labs/ipsecZeroToHero/steps/partThree.ts b/src/labs/ipsecZeroToHero/steps/partThree.ts
+new file mode 100644
+index 000000000..860135699
+--- /dev/null
++++ b/src/labs/ipsecZeroToHero/steps/partThree.ts
+@@ -0,0 +1,59 @@
++import type { TutorialStep } from '@/labs/tutorial/engine';
++import { fortios, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
++import { ESSAY_KEY } from '../keys';
++import { MILLS } from '../plan';
++import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, SILENT, listen, stopAndRead } from './listening';
++
++const { treval, hotel } = MILLS;
++const NO_LOSS = /, 0% packet loss/;
++const ALL_LOST = /, 100% packet loss/;
++const ROAMER = '10.99.0.10';
++const CONNECTED = /^connection 'moulins' established successfully$/m;
++
++const CROSSING_A_NAT: readonly TutorialStep[] = [
++  ios('ch16-boite', 'BOX-HOTEL', 'enable\nshow ip nat translations', [/No NAT translations|Inside global/]),
++  linux('ch16-traduit', 'NOMADE-LNX', `ping -c 1 ${treval.public}`, [NO_LOSS]),
++  ios('ch16-traduit-table', 'BOX-HOTEL', 'show ip nat translations', [/icmp +203\.0\.113\.6:\d+ +192\.168\.1\.21:\d+/]),
++
++  fortios('ch16-fgt-phase1', 'FGT-TREVAL', `config vpn ipsec phase1-interface\nedit "VPN-ESSAI"\nset type dynamic\nset interface "wan1"\nset ike-version 2\nset peertype any\nset net-device disable\nset proposal aes256-sha256\nset dhgrp 14\nset nattraversal disable\nset mode-cfg enable\nset ipv4-start-ip ${ROAMER}\nset ipv4-end-ip 10.99.0.50\nset ipv4-netmask 255.255.255.0\nset psksecret "${ESSAY_KEY}"\nnext\nend`, [/new entry 'VPN-ESSAI' added/], FORTIOS_REFUSED),
++  fortios('ch16-fgt-suite', 'FGT-TREVAL', 'config vpn ipsec phase2-interface\nedit "VPN-ESSAI-P2"\nset phase1name "VPN-ESSAI"\nset proposal aes256-sha256\nset pfs disable\nnext\nend\nconfig firewall policy\nedit 30\nset name "Essai-vers-Treval"\nset srcintf "VPN-ESSAI"\nset dstintf "port1"\nset srcaddr "all"\nset dstaddr "NET-TREVAL"\nset action accept\nset schedule "always"\nset service "ALL"\nnext\nedit 31\nset name "Treval-vers-Essai"\nset srcintf "port1"\nset dstintf "VPN-ESSAI"\nset srcaddr "NET-TREVAL"\nset dstaddr "all"\nset action accept\nset schedule "always"\nset service "ALL"\nnext\nend', [/new entry '31' added/], FORTIOS_REFUSED),
++  linux('ch16-installer', 'NOMADE-LNX', 'apt install -y strongswan', [/Setting up strongswan/]),
++  linux('ch16-configurer', 'NOMADE-LNX', `cat > /etc/ipsec.conf <<'EOF'\nconn moulins\n    keyexchange=ikev2\n    left=%defaultroute\n    leftsourceip=%config\n    right=${treval.public}\n    rightsubnet=10.10.0.0/24\n    authby=secret\n    ike=aes256-sha256-modp2048!\n    esp=aes256-sha256!\n    auto=add\nEOF\necho '${treval.public} : PSK "${ESSAY_KEY}"' >> /etc/ipsec.secrets\nipsec restart`, [/Starting strongSwan 5\.9\.5 IPsec/]),
++  listen('ch16-sans-ecoute', 'sans-natt.pcap', `host ${hotel.public}`),
++  linux('ch16-sans-monter', 'NOMADE-LNX', 'ipsec up moulins', [CONNECTED]),
++  linux('ch16-sans-ping', 'NOMADE-LNX', `ping -c 3 ${treval.server}`, [ALL_LOST]),
++  stopAndRead('ch16-sans-lecture', 'tcpdump -n -r sans-natt.pcap', [/203\.0\.113\.6 > 203\.0\.113\.2: ESP/, /203\.0\.113\.2 > 203\.0\.113\.6: ESP/], [/4500/]),
++  linux('ch16-sans-compteurs', 'NOMADE-LNX', 'ipsec statusall | grep bytes_i', [/ 0 bytes_i, 252 bytes_o \(3 pkts/]),
++  ios('ch16-sans-table', 'BOX-HOTEL', 'show ip nat translations', [/^50 +203\.0\.113\.6:\d+ +192\.168\.1\.21:0/m]),
++
++  linux('ch16-avec-fermer', 'NOMADE-LNX', 'ipsec down moulins', [/closed successfully/]),
++  fortios('ch16-avec-natt', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-ESSAI"\nset nattraversal enable\nnext\nend', SILENT, FORTIOS_REFUSED),
++  listen('ch16-avec-ecoute', 'avec-natt.pcap', `host ${hotel.public}`),
++  linux('ch16-avec-monter', 'NOMADE-LNX', `ipsec up moulins\nping -c 3 ${treval.server}`, [CONNECTED, NO_LOSS]),
++  stopAndRead('ch16-avec-lecture', 'tcpdump -n -r avec-natt.pcap', [/203\.0\.113\.6\.4500 > 203\.0\.113\.2\.4500: NONESP-encap: isakmp: child_sa  ikev2_auth\[I\]/, /203\.0\.113\.6\.4500 > 203\.0\.113\.2\.4500: UDP-encap: ESP/]),
++  linux('ch16-avec-empreintes', 'ECOUTE', "tcpdump -n -v -r avec-natt.pcap udp port 500 | grep -E 'isakmp|nat_detection'", [/nat_detection_source_ip/]),
++  linux('ch16-avec-taille', 'ECOUTE', "tcpdump -n -v -r avec-natt.pcap | grep 'length 164' | head -n 1", [/proto UDP \(17\), length 164/]),
++  ios('ch16-avec-table', 'BOX-HOTEL', 'show ip nat translations', [/203\.0\.113\.6:4500 +192\.168\.1\.21:4500/]),
++  fortios('ch16-avec-passerelle', 'FGT-TREVAL', 'diagnose vpn ike gateway list name VPN-ESSAI', [/203\.0\.113\.2:4500 -> 203\.0\.113\.6:4500/, /assigned IPv4 address: 10\.99\.0\.10/]),
++
++  ios('ch16-silence-boite', 'BOX-HOTEL', 'configure terminal\nip nat translation udp-timeout 60\nend', [IOS_CONFIGURED], REFUSED),
++  linux('ch16-silence-client', 'NOMADE-LNX', "grep 'keep_alive =' /etc/strongswan.d/charon.conf\nsed -i 's/# keep_alive = 20s/keep_alive = 0/' /etc/strongswan.d/charon.conf\nipsec restart\nipsec up moulins", [/# keep_alive = 20s/, CONNECTED]),
++  linux('ch16-silence-avant', 'SRV-ERP', `ping -c 2 ${ROAMER}`, [NO_LOSS]),
++  linux('ch16-silence-apres', 'SRV-ERP', `ping -c 2 ${ROAMER}`, [ALL_LOST], { advanceMs: 90_000 }),
++  ios('ch16-silence-table', 'BOX-HOTEL', 'show ip nat translations', [/No NAT translations/]),
++  linux('ch16-vivant-client', 'NOMADE-LNX', "sed -i 's/keep_alive = 0/keep_alive = 20s/' /etc/strongswan.d/charon.conf\nipsec restart\nipsec up moulins", [CONNECTED]),
++  listen('ch16-vivant-ecoute', 'vivant.pcap', `host ${hotel.public}`),
++  linux('ch16-vivant-apres', 'SRV-ERP', `ping -c 2 ${ROAMER}`, [NO_LOSS], { advanceMs: 90_000 }),
++  stopAndRead('ch16-vivant-lecture', 'tcpdump -n -r vivant.pcap | head -n 4', [/isakmp-nat-keep-alive/]),
++  linux('ch16-vivant-journal', 'NOMADE-LNX', "grep 'keep alive' /var/log/syslog | tail -n 3", [/sending keep alive to 203\.0\.113\.2\[4500\]/]),
++
++  ios('ch16-exo-coulisses', 'BOX-HOTEL', 'configure terminal\nip access-list extended HOTEL\ndeny udp any any eq 4500\npermit ip any any\nexit\ninterface GigabitEthernet0/1\nip access-group HOTEL in\nend', [IOS_CONFIGURED], REFUSED),
++  linux('ch16-exo-panne', 'NOMADE-LNX', 'ipsec down moulins\nipsec up moulins', [/giving up after/]),
++  linux('ch16-exo-ecouter', 'ECOUTE', `timeout 30 tcpdump -i eth0 -n host ${hotel.public}`, []),
++];
++
++const READING_PAUSE_MS = 20_000;
++
++export const PART_THREE_STEPS: readonly TutorialStep[] = [
++  ...CROSSING_A_NAT,
++].map((step) => ({ advanceMs: READING_PAUSE_MS, ...step }));
 diff --git a/src/labs/ipsecZeroToHero/steps/partTwo.ts b/src/labs/ipsecZeroToHero/steps/partTwo.ts
-index ca7ccc4de..eebe038b0 100644
+index ca7ccc4de..629862007 100644
 --- a/src/labs/ipsecZeroToHero/steps/partTwo.ts
 +++ b/src/labs/ipsecZeroToHero/steps/partTwo.ts
-@@ -39,6 +39,10 @@ const READING_IKEV1: readonly TutorialStep[] = [
+@@ -2,7 +2,7 @@ import type { TutorialStep } from '@/labs/tutorial/engine';
+ import { fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
+ import { PRE_SHARED_KEYS } from '../keys';
+ import { MILLS } from '../plan';
+-import { IOS_CONFIGURED, VRP_CONFIGURED, listen, stopAndRead } from './listening';
++import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, SILENT, VRP_CONFIGURED, VRP_REFUSED, listen, stopAndRead } from './listening';
+ 
+ const { treval, kermaric, ancelin, extranet } = MILLS;
+ const SILO = '10.21.0.1';
+@@ -12,10 +12,6 @@ const ALL_LOST = /, 100% packet loss/;
+ const LINK_LAN = '0.0.0.255';
+ const REPLIES = (count: number): RegExp => new RegExp(`Received = ${count}, Lost = 0`);
+ const NO_REPLY = (count: number): RegExp => new RegExp(`Received = 0, Lost = ${count}`);
+-const SILENT = [/^\s*$/];
+-const REFUSED = { forbids: [/^%/m] };
+-const VRP_REFUSED = { forbids: [/^Error/m] };
+-const FORTIOS_REFUSED = { forbids: [/Command fail|command parse error|Unknown action/i] };
+ 
+ const READING_IKEV1: readonly TutorialStep[] = [
+   ios('ch07-remise-a-zero', 'R-KERMARIC', 'enable\nclear crypto session', SILENT),
+@@ -39,6 +35,10 @@ const READING_IKEV1: readonly TutorialStep[] = [
    listen('ch07-agressif-ecoute', 'agressif.pcap', 'udp port 500'),
    linux('ch07-agressif-ping', 'PC-ANCELIN', `ping -c 1 ${kermaric.desk}`, [NO_LOSS]),
    stopAndRead('ch07-agressif-lecture', "tcpdump -n -v -r agressif.pcap | grep -E 'phase|hash: len|nonce|ke: key'", [/phase 1 I agg:/, /phase 1 R agg:/, /\(hash: len=32\)/]),
@@ -220,13 +463,26 @@ index ca7ccc4de..eebe038b0 100644
    vrp('ch07-principal', 'R-ANCELIN', 'system-view\nike peer KERMARIC\nexchange-mode main\nquit\nquit\nreset ike sa\nsave', [/Save the configuration successfully\./], VRP_REFUSED),
    linux('ch07-principal-ping', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
  
+diff --git a/src/network/crypto/openssl/OpenSslArgs.ts b/src/network/crypto/openssl/OpenSslArgs.ts
+index 81f9ca5bb..989170b2b 100644
+--- a/src/network/crypto/openssl/OpenSslArgs.ts
++++ b/src/network/crypto/openssl/OpenSslArgs.ts
+@@ -60,7 +60,7 @@ const VALUED: Readonly<Record<string, readonly string[]>> = {
+   req: ['-days', '-subj', '-newkey', '-addext', '-extensions', '-reqexts'],
+   x509: ['-days', '-CA', '-CAkey', '-CAserial', '-checkend', '-ext', '-set_serial', '-signkey', '-extfile', '-extensions'],
+   verify: ['-CAfile', '-CApath', '-untrusted', '-purpose', '-attime', '-CRLfile'],
+-  ca: ['-cert', '-keyfile', '-days', '-subj', '-infiles', '-revoke', '-extfile', '-extensions', '-crl_reason', '-crldays', '-crlhours', '-startdate', '-enddate'],
++  ca: ['-cert', '-keyfile', '-days', '-subj', '-infiles', '-revoke', '-extfile', '-extensions', '-crl_reason', '-crldays', '-crlhours', '-startdate', '-enddate', '-name', '-policy'],
+   s_client: ['-connect', '-servername', '-CAfile', '-verify', '-port', '-cipher', '-alpn', '-cert', '-key', '-sess_in', '-sess_out', '-early_data', '-curves', '-groups', '-CRLfile', '-starttls', '-name'],
+   s_server: ['-accept', '-cert', '-key', '-port', '-cipher', '-WWWdir', '-CAfile', '-Verify', '-verify'],
+   crl: ['-CAfile'],
 diff --git a/src/network/crypto/openssl/OpenSslCa.ts b/src/network/crypto/openssl/OpenSslCa.ts
 new file mode 100644
-index 000000000..40ac6b2de
+index 000000000..82f0fe880
 --- /dev/null
 +++ b/src/network/crypto/openssl/OpenSslCa.ts
-@@ -0,0 +1,104 @@
-+import { opensslDistinguishedName, multilineDistinguishedName, splitDistinguishedName, renderDistinguishedName, type NameAttribute } from '@/network/pki/der/DistinguishedName';
+@@ -0,0 +1,98 @@
++import { attributeTypeNamed, opensslDistinguishedName, multilineDistinguishedName, splitDistinguishedName, renderDistinguishedName, type NameAttribute } from '@/network/pki/der/DistinguishedName';
 +import type { X509Certificate } from '@/network/pki/X509Certificate';
 +import { certificateText } from './OpenSslCertificateText';
 +import { openFailed, withErrors } from './OpenSslErrorQueue';
@@ -245,12 +501,6 @@ index 000000000..40ac6b2de
 +  readonly detailed: boolean;
 +  readonly uniqueSubject: boolean;
 +}
-+
-+const ATTRIBUTE_TYPES: Readonly<Record<string, string>> = {
-+  countryName: 'C', stateOrProvinceName: 'ST', localityName: 'L', organizationName: 'O', organizationalUnitName: 'OU',
-+  commonName: 'CN', emailAddress: 'emailAddress', domainComponent: 'DC', serialNumber: 'serialNumber', surname: 'SN',
-+  givenName: 'GN', title: 'title', streetAddress: 'street', userId: 'UID',
-+};
 +
 +const lookupFailed = (section: string, name: string): string => `variable lookup failed for ${section}::${name}`;
 +const isYes = (text: string | undefined, fallback: boolean): boolean => (text === undefined ? fallback : /^[yYtT1]/.test(text) || (!/^[nNfF0]/.test(text) && fallback));
@@ -293,7 +543,7 @@ index 000000000..40ac6b2de
 +  const own = splitDistinguishedName(issuer);
 +  const kept: NameAttribute[] = [];
 +  for (const [attribute, demand] of rules) {
-+    const type = ATTRIBUTE_TYPES[attribute] ?? Object.values(ATTRIBUTE_TYPES).find((short) => short === attribute);
++    const type = attributeTypeNamed(attribute);
 +    if (type === undefined) return refused(`${attribute}:unknown object type in 'policy' configuration`);
 +    const given = asked.filter((entry) => entry.type === type);
 +    if (demand === 'supplied' && given.length === 0) return refused(`The ${attribute} field needed to be supplied and was missing`);
@@ -330,6 +580,274 @@ index 000000000..40ac6b2de
 +
 +export const certificateWithText = (cert: X509Certificate, pem: string): string =>
 +  `${certificateText(cert, opensslDistinguishedName).join('\n')}\n${pem}`;
+diff --git a/src/network/crypto/openssl/OpenSslEngine.ts b/src/network/crypto/openssl/OpenSslEngine.ts
+index d4e7dffd3..fbfe4e722 100644
+--- a/src/network/crypto/openssl/OpenSslEngine.ts
++++ b/src/network/crypto/openssl/OpenSslEngine.ts
+@@ -28,7 +28,7 @@ import { encodeOcspRequest, decodeOcspRequest, encodeOcspResponse, decodeOcspRes
+ import { parseGroupList } from '@/network/tls/legacy/sslConf';
+ import { signCertificate, type X509Certificate } from '@/network/pki/X509Certificate';
+ import { canonicalSerial, sameSerial } from '@/network/pki/der/X509Der';
+-import { opensslDistinguishedName, slashDistinguishedName, splitDistinguishedName } from '@/network/pki/der/DistinguishedName';
++import { longAttributeName, opensslDistinguishedName, slashDistinguishedName, splitDistinguishedName } from '@/network/pki/der/DistinguishedName';
+ import { certToPem, pemToCert as strictPemToCert, pemToCertChain, pemToCsr as strictPemToCsr, crlToPem, pemToCrl as strictPemToCrl, type CertificateRequest, derFromPem, pemToPrivateKeyWithPassphrase } from '@/network/pki/pem';
+ 
+ function pemToCert(text: string): X509Certificate | null { return strictPemToCert(inputPem(text, 'CERTIFICATE')); }
+@@ -71,6 +71,9 @@ import { inputPem, passPhraseSource, pemToPrivateKey, privateKeyInput } from './
+ import {
+   briefReport, connectionRefused, failedHandshakeReport, isDnsName, lookupFailed, peerVerification, type PeerVerification,
+ } from './OpenSslSClientReport';
++import { openFailed, printErrors, storeOpenFailed, withErrors } from './OpenSslErrorQueue';
++import { caSetting, certificateDetails, certificateWithText, indexProblem, loadCaConfiguration, requiredCaSetting, subjectUnderPolicy } from './OpenSslCa';
++import type { CertificateExtensions } from './X509v3Config';
+ import { runReq } from './OpenSslReq';
+ import { runVerify } from './OpenSslVerify';
+ import { extensionsFromFile, runX509 } from './OpenSslX509';
+@@ -101,6 +104,10 @@ function unreadable(host: OpenSslHost, path: string): string {
+   return strerror(host.readErrno(path) ?? 'ENOENT');
+ }
+ 
++function missingFile(host: OpenSslHost, what: string, path: string): string {
++  return `${withErrors(host, `Could not open file or uri for loading ${what} from ${path}`, storeOpenFailed(path, host.readErrno(path) ?? 'ENOENT'))}\nUnable to load ${what}`;
++}
++
+ function unwritable(host: OpenSslHost, path: string): string {
+   return strerror(host.writeErrno(path) ?? 'ENOSPC');
+ }
+@@ -399,12 +406,12 @@ function lireIndex(host: OpenSslHost, chemin: string = CA_INDEX): CaIndexEntry[]
+   return out;
+ }
+ 
+-function ecrireIndex(host: OpenSslHost, entrees: readonly CaIndexEntry[]): boolean {
++function ecrireIndex(host: OpenSslHost, entrees: readonly CaIndexEntry[], chemin: string = CA_INDEX): boolean {
+   const texte = entrees
+     .map((e) => `${e.etat}\t${e.expiration}\t${e.revocation}\t${e.serie}\tunknown\t${e.sujet}`)
+     .join('\n');
+-  host.ensureDirectory(CA_INDEX.slice(0, CA_INDEX.lastIndexOf('/')));
+-  return host.writeFile(CA_INDEX, texte + '\n');
++  host.ensureDirectory(chemin.slice(0, chemin.lastIndexOf('/')));
++  return host.writeFile(chemin, texte + '\n');
+ }
+ 
+ /** `YYMMDDHHMMSSZ` — le format de date de l'index et des CRL. */
+@@ -696,35 +703,51 @@ function runOcsp(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
+   return finish(printed.ok ? code : 1);
+ }
+ 
+-const LONG_ATTRIBUTE_NAMES: Readonly<Record<string, string>> = {
+-  C: 'countryName', ST: 'stateOrProvinceName', L: 'localityName', O: 'organizationName',
+-  OU: 'organizationalUnitName', CN: 'commonName', emailAddress: 'emailAddress', DC: 'domainComponent',
+-  serialNumber: 'serialNumber', title: 'title', SN: 'surname', GN: 'givenName', street: 'streetAddress', UID: 'userId',
+-};
+-
+ function subjectAttributeLines(subject: string): string[] {
+   return splitDistinguishedName(subject).map(({ type, value }) => {
+     const kind = type === 'C' || type === 'serialNumber' ? 'PRINTABLE' : type === 'DC' || type === 'emailAddress' ? 'IA5STRING' : 'ASN.1 12';
+-    return `${padToWidth(LONG_ATTRIBUTE_NAMES[type] ?? type, 22)}:${kind}:'${value}'`;
++    return `${padToWidth(longAttributeName(type), 22)}:${kind}:'${value}'`;
+   });
+ }
+ 
+ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
+   const { opts } = parseArgs('ca', argv);
+-  const cheminCa = opts.get('-cert');
+-  const cheminCle = opts.get('-keyfile');
++  const configPath = textOption(opts, '-config');
++  const configuration = configPath === undefined ? null : loadCaConfiguration(host, configPath, textOption(opts, '-name'));
++  if (configuration?.ok === false) return fail(configuration.error);
++  const configured = configuration?.value;
++  const using = configured === undefined ? '' : `Using configuration from ${configured.file}\n`;
++  const settings = new Map<string, string>();
++  if (configured !== undefined) {
++    const demanded = [
++      ...(opts.has('-keyfile') ? [] : ['private_key']), ...(opts.has('-cert') ? [] : ['certificate']), 'database',
++      ...(opts.has('-in') || opts.has('-infiles') ? ['new_certs_dir', 'serial'] : []),
++    ];
++    for (const name of demanded) {
++      const value = requiredCaSetting(configured, name);
++      if (value.ok === false) return fail(using + value.error);
++      settings.set(name, value.value);
++    }
++  }
++  const cheminCa = opts.get('-cert') ?? settings.get('certificate');
++  const cheminCle = opts.get('-keyfile') ?? settings.get('private_key');
++  const databasePath = settings.get('database') ?? CA_INDEX;
++  const serialPath = settings.get('serial') ?? CA_SERIAL;
++  const crlNumberPath = configured === undefined ? CA_CRL_NUMBER : caSetting(configured, 'crlnumber');
+   if (typeof cheminCa !== 'string' || typeof cheminCle !== 'string') {
+     return fail('openssl: ca: -cert and -keyfile are required');
+   }
+   const texteCa = host.readFile(cheminCa);
+   const texteCle = host.readFile(cheminCle);
+-  if (texteCa === null) return fail(`unable to load CA certificate: ${cheminCa}`);
+-  if (texteCle === null) return fail(`unable to load CA private key: ${cheminCle}`);
++  if (texteCle === null) return fail(`${using}${configured === undefined ? `unable to load CA private key: ${cheminCle}` : missingFile(host, 'CA private key', cheminCle)}`);
++  if (texteCa === null) return fail(`${using}${configured === undefined ? `unable to load CA certificate: ${cheminCa}` : missingFile(host, 'CA certificate', cheminCa)}`);
+   const ca = pemToCert(texteCa);
+   const cleCa = privateKeyFrom(host, texteCle, opts);
+   if (!ca || !cleCa) return fail('unable to load CA certificate or key');
+ 
+-  const index = lireIndex(host);
++  const brokenIndex = configured === undefined ? null : indexProblem(host, databasePath);
++  if (brokenIndex !== null) return fail(using + brokenIndex);
++  const index = lireIndex(host, databasePath);
+ 
+   // ── révocation ──
+   const aRevoquer = opts.get('-revoke');
+@@ -741,10 +764,11 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
+       reason = CRL_REASON_NAMES.find((name) => name.toLowerCase() === reasonText.toLowerCase());
+       if (reason === undefined) return fail(`Unknown CRL reason ${reasonText}`);
+     }
++    if (configured !== undefined && entree.etat === 'R') return fail(`${using}ERROR:Already revoked, serial number ${shownSerial(cert.serialNumber)}`);
+     entree.etat = 'R';
+     entree.revocation = reason ? `${dateIndex(host.now())},${reason}` : dateIndex(host.now());
+-    ecrireIndex(host, index);
+-    return { output: '', stderr: `Revoking Certificate ${shownSerial(cert.serialNumber)}.\nDatabase updated`, exitCode: 0 };
++    ecrireIndex(host, index, databasePath);
++    return { output: '', stderr: `${using}Revoking Certificate ${shownSerial(cert.serialNumber)}.\nDatabase updated`, exitCode: 0 };
+   }
+ 
+   // ── publication de la CRL ──
+@@ -754,12 +778,14 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
+     // personne : n'importe qui pouvait en écrire une, et rien ne pouvait
+     // la distinguer de celle de l'autorité. C'est ce qui manquait pour
+     // que `verify -crl_check` puisse exister.
+-    const crlDays = Number(opts.get('-crldays') ?? 0);
+-    const crlHours = Number(opts.get('-crlhours') ?? 0);
++    const typedDelay = opts.has('-crldays') || opts.has('-crlhours');
++    const crlDays = Number(opts.get('-crldays') ?? (typedDelay || configured === undefined ? 0 : caSetting(configured, 'default_crl_days') ?? 0));
++    const crlHours = Number(opts.get('-crlhours') ?? (typedDelay || configured === undefined ? 0 : caSetting(configured, 'default_crl_hours') ?? 0));
++    if (configured !== undefined && crlDays === 0 && crlHours === 0) return fail(`${using}cannot lookup how long until the next CRL is issued`);
+     const nextUpdateMs = crlDays === 0 && crlHours === 0
+       ? 30 * 24 * 3600 * 1000
+       : (crlDays * 24 + crlHours) * 3600 * 1000;
+-    const crlNumberText = host.readFile(CA_CRL_NUMBER);
++    const crlNumberText = crlNumberPath === undefined ? null : host.readFile(crlNumberPath);
+     const crlNumber = crlNumberText === null ? undefined : Number.parseInt(crlNumberText.trim() || '0', 16);
+     if (crlNumber !== undefined && Number.isNaN(crlNumber)) return fail('error while loading CRL number');
+     const crl = CertificateRevocationList.sign({
+@@ -780,15 +806,15 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
+       }),
+       ...(crlNumber !== undefined ? { crlNumber } : {}),
+     }, cleCa);
+-    if (crlNumber !== undefined) {
+-      host.writeFile(CA_CRL_NUMBER, `${(crlNumber + 1).toString(16).toUpperCase().padStart(2, '0')}\n`);
++    if (crlNumber !== undefined && crlNumberPath !== undefined) {
++      host.writeFile(crlNumberPath, `${(crlNumber + 1).toString(16).toUpperCase().padStart(2, '0')}\n`);
+     }
+     const pem = crlToPem(crl);
+     const out = opts.get('-out');
+     if (typeof out === 'string') {
+-      return host.writeFile(out, pem) ? ok() : fail(`Can't open "${out}" for writing, ${unwritable(host, out)}`);
++      return host.writeFile(out, pem) ? { output: '', stderr: using.trimEnd(), exitCode: 0 } : fail(`Can't open "${out}" for writing, ${unwritable(host, out)}`);
+     }
+-    return ok(pem);
++    return { output: pem, stderr: using.trimEnd(), exitCode: 0 };
+   }
+ 
+   // ── signature d'une demande ──
+@@ -804,35 +830,59 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
+     const digits = value.toString(16).toUpperCase();
+     return digits.length % 2 === 1 ? `0${digits}` : digits;
+   };
+-  const serieCourante = Number.parseInt(host.readFile(CA_SERIAL)?.trim() ?? '1000', 16);
++  const serieCourante = Number.parseInt(host.readFile(serialPath)?.trim() ?? '1000', 16);
+   const serie = evenHex(serieCourante);
+ 
++  if (configured !== undefined && host.readFile(serialPath) === null) {
++    return fail(`${using}${serialPath}: ${unreadable(host, serialPath)}\n${printErrors(host, openFailed(serialPath, 'r', host.readErrno(serialPath) ?? 'ENOENT'))}\nerror while loading serial number`);
++  }
++  const ownSection = textOption(opts, '-extensions') ?? (configured === undefined ? undefined : caSetting(configured, 'x509_extensions'));
++  const separateFile = textOption(opts, '-extfile');
++  const requested = csr.extensions as CertificateExtensions | undefined;
++  const inherited = configured === undefined
++    ? (requested?.subjectAltName ? { subjectAltName: requested.subjectAltName } : undefined)
++    : configured.copy === 'none' ? undefined : requested;
+   const caExtensions = extensionsFromFile(host, {
+-    file: textOption(opts, '-extfile'), section: textOption(opts, '-extensions'),
+-    inherited: csr.extensions?.subjectAltName ? { subjectAltName: csr.extensions.subjectAltName } : undefined,
++    file: separateFile ?? (ownSection === undefined ? undefined : configPath), section: ownSection, inherited,
+   }, csr, ca);
+-  if ('error' in caExtensions) return fail(caExtensions.error);
++  if ('error' in caExtensions) return fail(using + (separateFile === undefined ? caExtensions.error.replace('extension section', 'certificate extension config section') : caExtensions.error));
++  const issuedExtensions = configured?.copy === 'copyall' ? { ...caExtensions.extensions, ...requested } : caExtensions.extensions;
++  const checkedSoFar = `${using}Check that the request matches the signature\nSignature ok\n`;
++  const issuedSubject = configured === undefined ? null
++    : subjectUnderPolicy(configured, textOption(opts, '-policy'), textOption(opts, '-subj')?.replace(/^\//, '').replace(/\//g, ',') ?? csr.subject, ca.subject);
++  if (issuedSubject?.ok === false) return fail(checkedSoFar + issuedSubject.error);
++  const subject = issuedSubject?.value ?? csr.subject;
+   const startText = opts.get('-startdate');
+   const endText = opts.get('-enddate');
+   const startMs = typeof startText === 'string' ? asn1TimeToMs(startText) : host.now();
+   if (startMs === null) return fail('start date is invalid, it should be YYMMDDHHMMSSZ or YYYYMMDDHHMMSSZ');
+   const endMs = typeof endText === 'string' ? asn1TimeToMs(endText) : null;
+   if (typeof endText === 'string' && endMs === null) return fail('end date is invalid, it should be YYMMDDHHMMSSZ or YYYYMMDDHHMMSSZ');
+-  const joursDemandes = opts.has('-days') ? Number(opts.get('-days')) : 0;
+-  const jours = endMs === null ? (opts.has('-days') ? joursDemandes : 365) : 0;
++  const defaultDays = configured === undefined ? 365 : Number(caSetting(configured, 'default_days') ?? 0);
++  const jours = endMs === null ? (opts.has('-days') ? Number(opts.get('-days')) : defaultDays) : 0;
++  if (endMs === null && jours === 0 && configured !== undefined) return fail(`${using}cannot lookup how many days to certify for`);
+   const champs = {
+     version: 3 as const,
+     serialNumber: serie,
+-    subject: csr.subject,
++    subject,
+     issuer: ca.subject,
+     notBefore: startMs,
+     notAfter: endMs ?? startMs + jours * 24 * 3600 * 1000,
+     publicKey: csr.publicKey,
+     signatureAlgorithm: 'sha256WithRSAEncryption' as const,
+-    extensions: caExtensions.extensions,
++    extensions: issuedExtensions,
+   };
+   const cert: X509Certificate = signCertificate(champs, cleCa);
+ 
++  const twin = configured?.uniqueSubject ? index.find((e) => e.etat === 'V' && e.sujet === slashDistinguishedName(subject)) : undefined;
++  if (twin !== undefined) {
++    return fail([
++      `${checkedSoFar}The Subject's Distinguished Name is as follows`, ...subjectAttributeLines(csr.subject),
++      `ERROR:There is already a certificate for ${twin.sujet}`, 'The matching entry has the following details', 'Type          :Valid',
++      `Expires on    :${twin.expiration}`, `Serial Number :${twin.serie}`, 'File name     :unknown', `Subject Name  :${twin.sujet}`,
++    ].join('\n'));
++  }
++
+   const batch = opts.has('-batch');
+   const typed = (host.stdin() ?? '').split('\n');
+   if (typed[typed.length - 1] === '') typed.pop();
+@@ -841,8 +891,7 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
+     `Using configuration from ${typeof opts.get('-config') === 'string' ? opts.get('-config') : '/usr/lib/ssl/openssl.cnf'}`,
+     'Check that the request matches the signature',
+     'Signature ok',
+-    "The Subject's Distinguished Name is as follows",
+-    ...subjectAttributeLines(csr.subject),
++    ...(configured?.detailed ? certificateDetails(cert) : ["The Subject's Distinguished Name is as follows", ...subjectAttributeLines(csr.subject)]),
+     `Certificate is to be certified until ${opensslDate(cert.notAfter)}${jours > 0 ? ` (${jours} days)` : ''}`,
+   ].join('\n') + '\n';
+   const declined = (prompt: string, refusal: string): OpenSslResult | null => {
+@@ -863,17 +912,19 @@ function runCa(host: OpenSslHost, argv: readonly string[]): OpenSslResult {
+   }
+   trace += `Write out database with 1 new entries\nDatabase updated`;
+ 
+-  host.writeFile(CA_SERIAL, evenHex(serieCourante + 1) + '\n');
++  host.writeFile(serialPath, evenHex(serieCourante + 1) + '\n');
+   index.push({
+     etat: 'V',
+     expiration: dateIndex(cert.notAfter),
+     revocation: '',
+     serie,
+-    sujet: slashDistinguishedName(csr.subject),
++    sujet: slashDistinguishedName(subject),
+   });
+-  ecrireIndex(host, index);
++  ecrireIndex(host, index, databasePath);
+ 
+-  const pem = certToPem(cert);
++  const pem = configured === undefined || opts.has('-notext') ? certToPem(cert) : certificateWithText(cert, certToPem(cert));
++  const keptCopies = settings.get('new_certs_dir');
++  if (keptCopies !== undefined) host.writeFile(`${keptCopies}/${serie}.pem`, pem);
+   const out = opts.get('-out');
+   const text = trace;
+   if (typeof out === 'string') {
 diff --git a/src/network/devices/linux/ipsec/Charon.ts b/src/network/devices/linux/ipsec/Charon.ts
 index d5844431a..d9cfc0b18 100644
 --- a/src/network/devices/linux/ipsec/Charon.ts
@@ -577,6 +1095,29 @@ index e9a83ba62..d903d7991 100644
    if (payload instanceof Uint8Array) return payload.length;
    return isIkeDatagram(payload) ? ikeDatagramBytes(payload).length : UNDECODED_PAYLOAD_BYTES;
  }
+diff --git a/src/network/pki/der/DistinguishedName.ts b/src/network/pki/der/DistinguishedName.ts
+index 4c7577a11..a6dc3bb7f 100644
+--- a/src/network/pki/der/DistinguishedName.ts
++++ b/src/network/pki/der/DistinguishedName.ts
+@@ -139,8 +139,17 @@ export function rfc2253DistinguishedName(text: string): string {
+   return splitDistinguishedName(text).reverse().map(({ type, value }) => `${type}=${value.replace(/([,+"\\<>;])/g, '\\$1')}`).join(',');
+ }
+ 
++export function longAttributeName(type: string): string {
++  return LONG_ATTRIBUTE_NAMES[type] ?? type;
++}
++
++export function attributeTypeNamed(name: string): string | undefined {
++  const short = Object.entries(LONG_ATTRIBUTE_NAMES).find(([, long]) => long === name)?.[0] ?? name;
++  return isKnownAttributeType(short) ? short : undefined;
++}
++
+ export function multilineDistinguishedName(text: string, indent: string): string {
+-  return splitDistinguishedName(text).map(({ type, value }) => `${indent}${(LONG_ATTRIBUTE_NAMES[type] ?? type).padEnd(25)} = ${value}`).join('\n');
++  return splitDistinguishedName(text).map(({ type, value }) => `${indent}${longAttributeName(type).padEnd(25)} = ${value}`).join('\n');
+ }
+ 
+ export function canonicalNameBytes(name: DerNode): Uint8Array {
 diff --git a/tutoriels/ipsec-de-zero-a-heros/labs/00-depart.json b/tutoriels/ipsec-de-zero-a-heros/labs/00-depart.json
 index a2b57284d..6d33154e1 100644
 --- a/tutoriels/ipsec-de-zero-a-heros/labs/00-depart.json

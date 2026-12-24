@@ -1,6 +1,6 @@
 import { Logger } from '@/network/core/Logger';
 import type { CatalogPrivilege, CatalogRole, CatalogUser } from '../../engine/catalog/BaseCatalog';
-import type { TablespaceMeta } from '../OracleStorage';
+import type { SerializedTable, TablespaceMeta } from '../OracleStorage';
 import type { OracleDatabase } from '../OracleDatabase';
 import type { QuotaRecord } from '../security/types';
 import { DataPumpEngine, EXCLUDED_SCHEMAS, type DataPumpDump } from '../datapump/DataPumpEngine';
@@ -23,6 +23,7 @@ export interface SchemaObjectState extends SchemaObjectRef {
 export interface OracleDelta {
   users: Array<{ record: CatalogUser; password?: string }>;
   dump: unknown;
+  sealedTables?: SerializedTable[];
   quotas?: QuotaRecord[];
   droppedUsers?: string[];
   droppedTables?: Array<{ schema: string; name: string }>;
@@ -145,8 +146,12 @@ const tables: DeltaSection = {
     const droppedTables = [...factoryTables.keys()]
       .filter((k) => !liveTables.has(k))
       .map((k) => ({ schema: k.slice(0, k.indexOf('.')), name: k.slice(k.indexOf('.') + 1) }));
+    const captured = [...changed, ...tablesAddedToSystemSchemas(live, factory)];
+    const sealedTables = captured.filter((t) => live.storage.encryptsRowsOf(t.schema, t.name)).flatMap((t) => live.storage.serializeTable(t.schema, t.name) ?? []);
+    const sealedNames = new Set(sealedTables.map((t) => `${t.schema}.${t.table}`));
     return {
-      dump: { ...dump, tables: [...changed, ...tablesAddedToSystemSchemas(live, factory)] },
+      dump: { ...dump, tables: captured.filter((t) => !sealedNames.has(`${t.schema}.${t.name}`)) },
+      ...(sealedTables.length > 0 ? { sealedTables } : {}),
       ...(droppedTables.length > 0 ? { droppedTables } : {}),
     };
   },
@@ -156,6 +161,7 @@ const tables: DeltaSection = {
     }
     const parsed = DataPumpEngine.parse(JSON.stringify(delta.dump));
     if (parsed) new DataPumpEngine(db).import(parsed, { tableExistsAction: 'REPLACE' });
+    for (const sealed of delta.sealedTables ?? []) db.storage.loadSegment(sealed);
   },
 };
 

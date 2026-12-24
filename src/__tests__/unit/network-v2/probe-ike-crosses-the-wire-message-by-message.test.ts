@@ -9,7 +9,7 @@
  * guide for MM_KEY_EXCH, IKMP_BAD_MESSAGE and "proxy identities not supported".
  *
  * Discriminated on the previous commit: 9 of the first 10 cases fall, the witness (the tunnel carries a ping) passes
- * either way; the 4 cases of the third block fall on the commit that introduced the staged exchange.
+ * either way; the 4 cases of the third block fall on the commit that introduced the staged exchange, the last one on the commit that follows them.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters, MACAddress, type EthernetFrame, type IPv4Packet, type UDPPacket } from '@/network/core/types';
@@ -206,5 +206,19 @@ describe('ESP (RFC 4303)', () => {
     await ping(lab);
     expect(lab.wire[0].totalLength).toBe(20 + 8 + 16 + 96 + 16);
     expect(await lab.r1.executeCommand('show crypto ipsec sa')).toContain('plaintext mtu 1438');
+  });
+});
+
+describe('show crypto isakmp sa names the responder first', () => {
+  it('prints the same row on both routers, and an address in both columns when the keys differ', async () => {
+    const lab = await ipsecLab();
+    await ping(lab);
+    const row = /^10\.0\.12\.2 {7}10\.0\.12\.1 {7}QM_IDLE/m;
+    expect(await lab.r1.executeCommand('show crypto isakmp sa')).toMatch(row);
+    expect(await lab.r2.executeCommand('show crypto isakmp sa')).toMatch(row);
+    await configure(lab.r2, 'no crypto isakmp key VpnSecret!1 address 10.0.12.1', 'crypto isakmp key AutreCle!9 address 10.0.12.1');
+    await lab.r1.executeCommand('clear crypto session');
+    await ping(lab);
+    expect(await lab.r2.executeCommand('show crypto isakmp sa')).toMatch(/^10\.0\.12\.2 {7}10\.0\.12\.1 {7}MM_KEY_EXCH/m);
   });
 });

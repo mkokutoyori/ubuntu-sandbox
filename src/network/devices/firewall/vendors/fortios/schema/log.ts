@@ -272,6 +272,8 @@ export const LOG_DISK_SETTING: FortiTableSpec = {
   },
 };
 
+const LOGGED_EVENT_SUBTYPES = ['system', 'vpn', 'user', 'router'] as const;
+
 export const LOG_EVENTFILTER: FortiTableSpec = {
   path: ['log', 'eventfilter'],
   kind: 'object',
@@ -297,7 +299,10 @@ export const LOG_EVENTFILTER: FortiTableSpec = {
     enable('switch-controller', 'Enable/disable Switch-Controller logging.', true),
     enable('webproxy', 'Enable/disable web proxy event logging.', true),
   ],
-  onCommit() {},
+  onCommit(object, context) {
+    const disabled = (name: string): boolean => object.effective(name)[0] === 'disable';
+    context.device.silenceLogEvents(LOGGED_EVENT_SUBTYPES.filter((subtype) => disabled('event') || disabled(subtype)));
+  },
 };
 
 export const LOG_THREAT_WEIGHT: FortiTableSpec = {

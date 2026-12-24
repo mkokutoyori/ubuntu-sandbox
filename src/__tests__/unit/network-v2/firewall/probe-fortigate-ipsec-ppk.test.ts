@@ -54,8 +54,10 @@ function lab(aPpk: readonly string[], bPpk: readonly string[]) {
 }
 
 const up = (s: { fw: FortiGate }, peer: string): boolean => s.fw.getIpsecEngine().getIPSecSAs(peer).length > 0;
-const espKey = (s: { fw: FortiGate }, peer: string): string | undefined =>
-  (s.fw.getIpsecEngine().getIPSecSAs(peer)[0] as unknown as { cryptoKeys?: { espEncKey: string } } | undefined)?.cryptoKeys?.espEncKey;
+const espKeys = (s: { fw: FortiGate }, peer: string): { out?: string; in?: string } => {
+  const sa = s.fw.getIpsecEngine().getIPSecSAs(peer)[0];
+  return { out: sa?.cryptoKeys.espEncKey, in: sa?.inboundKeys.espEncKey };
+};
 const ppk = (mode: string, secret = 'QuantumSecret01') => [`set ppk ${mode}`, 'set ppk-identity "ppk-1"', `set ppk-secret "${secret}"`];
 
 describe('ipsec ppk (RFC 8784)', () => {
@@ -72,8 +74,9 @@ describe('ipsec ppk (RFC 8784)', () => {
 
   it('both ends of a PPK tunnel derive the same child SA key', () => {
     const { a, b } = lab(ppk('require'), ppk('require'));
-    expect(espKey(a, '203.0.113.2')).toBeDefined();
-    expect(espKey(a, '203.0.113.2')).toBe(espKey(b, '203.0.113.1'));
+    const [near, far] = [espKeys(a, '203.0.113.2'), espKeys(b, '203.0.113.1')];
+    expect(near.out).toBeDefined();
+    expect([near.out, near.in]).toEqual([far.in, far.out]);
   });
 
   it('require against an end without PPK fails the negotiation', () => {
@@ -88,7 +91,7 @@ describe('ipsec ppk (RFC 8784)', () => {
 
   it('the same identity with different secrets derives different keys', () => {
     const { a, b } = lab(ppk('require', 'QuantumSecret01'), ppk('require', 'QuantumSecret02'));
-    expect(espKey(a, '203.0.113.2')).not.toBe(espKey(b, '203.0.113.1'));
+    expect(espKeys(a, '203.0.113.2').out).not.toBe(espKeys(b, '203.0.113.1').in);
   });
 
   it('ppk is refused without IKEv2 or without identity and secret', () => {

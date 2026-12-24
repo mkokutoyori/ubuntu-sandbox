@@ -663,6 +663,10 @@ export class OracleStorage extends BaseStorage {
     for (const index of restored) if (!present.has(keyOf(index))) this.createIndex(indexOwnerOf(index, schema), { ...index });
   }
 
+  loadSegment(held: SerializedTable): boolean {
+    return this.loadTable(held);
+  }
+
   loadTablespace(payload: TablespacePayload): number {
     if (payload.checkpointScn !== undefined) {
       const kept = new Set(payload.tables.map((held) => segmentKeyOf(held.schema, held.table)));
@@ -685,6 +689,7 @@ export class OracleStorage extends BaseStorage {
     const rows = this.openedRows(held);
     if (rows === null) {
       this.pendingImages.set(segmentKeyOf(schema, table), held);
+      this.restoreIndexes(schema, table, held.indexes);
       return true;
     }
     if (columnLayoutOf(held.meta) !== columnLayoutOf(target.meta)) {
