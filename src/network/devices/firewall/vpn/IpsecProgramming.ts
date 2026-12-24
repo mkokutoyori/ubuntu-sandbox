@@ -15,10 +15,16 @@ export function cryptoMapName(tunnel: string): string {
   return `FORTI_${tunnel}`;
 }
 
+const FIRST_SELECTOR = 1;
+
+export function cryptoEntriesFor(engine: IPSecEngine, tunnel: string): readonly CryptoMapEntry[] {
+  return [...engine.getCryptoMap(cryptoMapName(tunnel))?.staticEntries.values() ?? []];
+}
+
 export function cryptoEntryFor(
-  engine: IPSecEngine, tunnel: string,
+  engine: IPSecEngine, tunnel: string, selectorIndex = 0,
 ): CryptoMapEntry | undefined {
-  return engine.getCryptoMap(cryptoMapName(tunnel))?.staticEntries.get(1);
+  return engine.getCryptoMap(cryptoMapName(tunnel))?.staticEntries.get(FIRST_SELECTOR + selectorIndex);
 }
 
 function wildcardOf(mask: string): string {
@@ -49,8 +55,8 @@ export function requestsConfiguration(tunnel: {
     && (tunnel.poolEnd ?? '').length === 0;
 }
 
-export function transformSetName(tunnel: string): string {
-  return `TS_${tunnel}`;
+export function transformSetName(tunnel: string, selectorIndex = 0): string {
+  return selectorIndex === 0 ? `TS_${tunnel}` : `TS_${tunnel}_P${selectorIndex + 1}`;
 }
 
 const ESP_CIPHER_TRANSFORMS: Readonly<Record<string, string>> = Object.freeze({
@@ -83,9 +89,9 @@ export function transformsOf(proposal: IpsecProposal): string[] {
   return [...(cipher ? [cipher] : []), ...(integrity ? [integrity] : [])];
 }
 
-function transformSetsOf(engine: IPSecEngine, tunnel: string, proposals: readonly IpsecProposal[]): string[] {
+function transformSetsOf(engine: IPSecEngine, base: string, proposals: readonly IpsecProposal[]): string[] {
   return proposals.map((proposal, index) => {
-    const name = index === 0 ? transformSetName(tunnel) : `${transformSetName(tunnel)}_${index + 1}`;
+    const name = index === 0 ? base : `${base}_${index + 1}`;
     engine.addTransformSet(name, transformsOf(proposal));
     return name;
   });
@@ -109,7 +115,6 @@ export function programIpsecEngine(
 
   for (const tunnel of tunnels.all()) {
     const selectors = tunnels.selectorsOf(tunnel.name);
-    const proposals = selectors[0]?.proposals ?? tunnel.proposals;
 
     for (const proposal of tunnel.proposals) {
       for (const group of tunnel.dhGroups) {
@@ -126,23 +131,30 @@ export function programIpsecEngine(
       engine.addPreSharedKey(tunnel.remoteGateway, tunnel.presharedKey);
     }
 
-    const entry = engine.getOrCreateCryptoMapEntry(cryptoMapName(tunnel.name), 1);
-    entry.peers = [tunnel.remoteGateway];
-    entry.transformSets = transformSetsOf(engine, tunnel.name, proposals);
-    entry.saLifetimeSeconds = selectors[0]?.keyLifeSeconds ?? tunnel.keyLifeSeconds;
-    entry.localIdentity = tunnel.localId;
-    entry.ppk = tunnel.ppk;
-    entry.acceptedPeerIdentities = acceptedIdentities(tunnel, identities);
-    entry.ikeAuthentication = tunnel.authMethod === 'signature' ? 'signature' : 'pre-share';
-    entry.ikeCertAuth = certificateAuthFor(tunnel, certificates, now, identities.pkiPeers, identities.ocsp);
-    entry.requirePeerIdentity = tunnel.peerType === 'one';
-    entry.trafficSelectors = selectorsOf(selectors[0]);
-    if (selectors[0]?.pfs) entry.pfsGroup = `group${selectors[0].dhGroups[0] ?? 14}`;
-    entry.ikeVersion = tunnel.ikeVersion;
-    entry.exchangeMode = tunnel.ikeVersion === 1 ? tunnel.exchangeMode ?? 'main' : undefined;
-    entry.requireXauth = tunnel.ikeVersion === 1 && XAUTH_SERVER_TYPES.includes(tunnel.xauthType ?? 'disable');
-    entry.eapServer = eapServerFor(tunnel, identities);
-    entry.ikev2ProfileName = tunnel.ikeVersion === 2 ? programIkev2(engine, tunnel) : undefined;
+    const ikev2ProfileName = tunnel.ikeVersion === 2 ? programIkev2(engine, tunnel) : undefined;
+    const programmed = Math.max(1, selectors.length);
+    for (let index = 0; index < programmed; index++) {
+      const selector = selectors[index];
+      const entry = engine.getOrCreateCryptoMapEntry(cryptoMapName(tunnel.name), FIRST_SELECTOR + index);
+      entry.peers = [tunnel.remoteGateway];
+      entry.transformSets = transformSetsOf(engine, transformSetName(tunnel.name, index), selector?.proposals ?? tunnel.proposals);
+      entry.saLifetimeSeconds = selector?.keyLifeSeconds ?? tunnel.keyLifeSeconds;
+      entry.localIdentity = tunnel.localId;
+      entry.ppk = tunnel.ppk;
+      entry.acceptedPeerIdentities = acceptedIdentities(tunnel, identities);
+      entry.ikeAuthentication = tunnel.authMethod === 'signature' ? 'signature' : 'pre-share';
+      entry.ikeCertAuth = certificateAuthFor(tunnel, certificates, now, identities.pkiPeers, identities.ocsp);
+      entry.requirePeerIdentity = tunnel.peerType === 'one';
+      entry.trafficSelectors = selectorsOf(selector);
+      if (selector?.pfs) entry.pfsGroup = `group${selector.dhGroups[0] ?? 14}`;
+      entry.ikeVersion = tunnel.ikeVersion;
+      entry.exchangeMode = tunnel.ikeVersion === 1 ? tunnel.exchangeMode ?? 'main' : undefined;
+      entry.requireXauth = tunnel.ikeVersion === 1 && XAUTH_SERVER_TYPES.includes(tunnel.xauthType ?? 'disable');
+      entry.eapServer = eapServerFor(tunnel, identities);
+      entry.ikev2ProfileName = ikev2ProfileName;
+    }
+    const entries = engine.getCryptoMap(cryptoMapName(tunnel.name))?.staticEntries;
+    for (const seq of [...entries?.keys() ?? []]) if (seq >= FIRST_SELECTOR + programmed) entries?.delete(seq);
 
     if (tunnel.boundInterface.length > 0) {
       engine.applyCryptoMapToInterface(tunnel.boundInterface, cryptoMapName(tunnel.name));
@@ -290,9 +302,10 @@ export function bringUpTunnel(
   const declared = tunnels.getPhase1(name);
   if (!declared) return false;
 
-  const entry = cryptoEntryFor(engine, name);
-  if (entry && declared.boundInterface.length > 0) {
-    engine.initiateTunnel(declared.remoteGateway, entry, declared.boundInterface);
+  if (declared.boundInterface.length > 0) {
+    for (const entry of cryptoEntriesFor(engine, name)) {
+      engine.initiateTunnel(declared.remoteGateway, entry, declared.boundInterface);
+    }
   }
 
   const gatewayUp = engine.hasIkeSA(declared.remoteGateway);
