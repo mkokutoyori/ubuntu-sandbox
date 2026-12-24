@@ -1,3 +1,26 @@
+diff --git a/src/__tests__/unit/network-v2/ipsec-child-sa-rekey.test.ts b/src/__tests__/unit/network-v2/ipsec-child-sa-rekey.test.ts
+index 9242fc488..0c8bcc4d1 100644
+--- a/src/__tests__/unit/network-v2/ipsec-child-sa-rekey.test.ts
++++ b/src/__tests__/unit/network-v2/ipsec-child-sa-rekey.test.ts
+@@ -125,6 +125,18 @@ function expectPaired(r1: CiscoRouter, r2: CiscoRouter): void {
+   expect(left.cryptoKeys.espEncKey).not.toBe(left.inboundKeys.espEncKey);
+ }
+ 
++it('the smaller traffic volume of the two crypto maps ends the child', async () => {
++  const { r1, r2 } = await buildIkev2Tunnel();
++  await run(r2, ['enable', 'configure terminal', 'crypto map CMAP 10 ipsec-isakmp', 'set security-association lifetime kilobytes 2560', 'end', 'clear crypto session']);
++  await r1.executeCommand('ping 10.0.12.2');
++  const before = childSa(r1, '10.0.12.2');
++  expect([before.lifetimeKB, childSa(r2, '10.0.12.1').lifetimeKB]).toEqual([2560, 2560]);
++  before.bytesEncaps = 2560 * 1024;
++  engineOf(r1).rekeyExpiredChildren();
++  expect(childSa(r1, '10.0.12.2').spiIn).not.toBe(before.spiIn);
++  expectPaired(r1, r2);
++});
++
+ describe('renewing the IKE SA', () => {
+   it('IKEv1: a new Main Mode replaces the IKE SA on both ends and leaves the child alone', async () => {
+     const { r1, r2 } = await buildTunnel();
 diff --git a/src/__tests__/unit/network-v2/probe-cisco-ikev2-listes-d-algorithmes.test.ts b/src/__tests__/unit/network-v2/probe-cisco-ikev2-listes-d-algorithmes.test.ts
 index 1b2603ed7..1ad65e40e 100644
 --- a/src/__tests__/unit/network-v2/probe-cisco-ikev2-listes-d-algorithmes.test.ts
@@ -26,6 +49,34 @@ index 1b2603ed7..1ad65e40e 100644
 +    expect(lines.filter((line) => /^(encryption|integrity|group|prf) /.test(line))).toHaveLength(3);
 +  });
  });
+diff --git a/src/__tests__/unit/network-v2/probe-interface-mss-ceiling-and-crypto-undo-forms.test.ts b/src/__tests__/unit/network-v2/probe-interface-mss-ceiling-and-crypto-undo-forms.test.ts
+index aef188a5a..c9bbbc72b 100644
+--- a/src/__tests__/unit/network-v2/probe-interface-mss-ceiling-and-crypto-undo-forms.test.ts
++++ b/src/__tests__/unit/network-v2/probe-interface-mss-ceiling-and-crypto-undo-forms.test.ts
+@@ -6,6 +6,8 @@
+  * reglage du livre IPsec manquaient : `no set security-association lifetime seconds`, `no proposal` d'une police IKEv2,
+  * `undo sa duration time-based`, et `dpd idle-time` / `dpd retry-limit`, les mots que `display ike peer verbose` affiche deja, dont la
+  * configuration ne gardait rien.
++ * `set security-association lifetime kilobytes` d'une crypto map etait refuse d'un caret (Cisco, IOS Security Command Reference, crypto
++ * ipsec security-association lifetime : la forme de l'entree prime sur la globale) ; cas ajoute, il tombe sur ses sources d'avant.
+  * Avant correctif (git stash), 7 des 8 cas tombent ; passe dans les deux etats : le TEMOIN sans plafond.
+  */
+ import { beforeEach, describe, expect, it } from 'vitest';
+@@ -96,6 +98,14 @@ describe('what a crypto setting takes, its undo form gives back', () => {
+     expect(await type(cisco, 'show running-config | section crypto map')).not.toMatch(/lifetime/);
+   });
+ 
++  it('set security-association lifetime kilobytes holds in the crypto map, and its no form restores the default', async () => {
++    await type(cisco, 'enable', 'configure terminal', 'crypto map M 10 ipsec-isakmp', 'set security-association lifetime kilobytes 2560', 'end');
++    expect(await type(cisco, 'show running-config | section crypto map')).toMatch(/^ set security-association lifetime kilobytes 2560$/m);
++    expect(await type(cisco, 'show crypto map')).toContain('Security association lifetime: 2560 kilobytes/3600 seconds');
++    await type(cisco, 'configure terminal', 'crypto map M 10 ipsec-isakmp', 'no set security-association lifetime kilobytes', 'end');
++    expect(await type(cisco, 'show crypto map')).toContain('Security association lifetime: 4608000 kilobytes/3600 seconds');
++  });
++
+   it('no proposal in an IKEv2 policy', async () => {
+     await type(cisco, 'enable', 'configure terminal', 'crypto ikev2 proposal A', 'exit', 'crypto ikev2 proposal B', 'exit', 'crypto ikev2 policy P', 'proposal A', 'proposal B', 'no proposal A', 'end');
+     expect(await type(cisco, 'show running-config | section ikev2 policy')).toMatch(/^crypto ikev2 policy P\n proposal B$/m);
 diff --git a/src/labs/ipsecZeroToHero/steps/partTwo.ts b/src/labs/ipsecZeroToHero/steps/partTwo.ts
 index cd5037647..3a07359c9 100644
 --- a/src/labs/ipsecZeroToHero/steps/partTwo.ts
@@ -169,6 +220,92 @@ index cd5037647..3a07359c9 100644
  ];
  
  const TUNNEL_LIFE: readonly TutorialStep[] = [
+diff --git a/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts b/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts
+index 235d621a4..f8c7beffb 100644
+--- a/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts
++++ b/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts
+@@ -661,7 +661,7 @@ export function buildCryptoMapEntryCommands(trie: CommandTrie, ctx: CiscoShellCo
+     return '';
+   });
+ 
+-  const selectedEntry = (): { transformSets: string[]; aclName?: string; pfsGroup?: string; saLifetimeSeconds?: number; peers: string[]; peerHostname?: string } | null => {
++  const selectedEntry = (): { transformSets: string[]; aclName?: string; pfsGroup?: string; saLifetimeSeconds?: number; saLifetimeKilobytes?: number; peers: string[]; peerHostname?: string } | null => {
+     const mapName = ctx.getSelectedCryptoMap();
+     const seq     = ctx.getSelectedCryptoMapSeq();
+     if (!mapName || seq === null) return null;
+@@ -682,6 +682,18 @@ export function buildCryptoMapEntryCommands(trie: CommandTrie, ctx: CiscoShellCo
+     return '';
+   });
+ 
++  trie.registerGreedy('set security-association lifetime kilobytes', 'Set the traffic volume an SA may protect', (args) => {
++    const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
++    entry.saLifetimeKilobytes = Number(args[0]);
++    return '';
++  });
++
++  trie.registerGreedy('no set security-association lifetime kilobytes', 'Restore the default SA volume', () => {
++    const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
++    entry.saLifetimeKilobytes = undefined;
++    return '';
++  });
++
+   trie.registerGreedy('no set security-association lifetime seconds', 'Restore the default SA lifetime', () => {
+     const entry = selectedEntry(); if (!entry) return '% No crypto map selected';
+     entry.saLifetimeSeconds = undefined;
+@@ -757,8 +769,8 @@ export function buildIPSecProfileCommands(trie: CommandTrie, ctx: CiscoShellCont
+   trie.registerGreedy('set security-association lifetime kilobytes', 'Set SA lifetime KB', (args) => {
+     const name = ctx.getSelectedIPSecProfile();
+     if (!name) return '% No IPSec profile selected';
+-    const profile = eng(ctx).getOrCreateIPSecProfile(name) as any;
+-    profile.saLifetimeKb = parseInt(args[0] ?? '', 10);
++    const profile = eng(ctx).getOrCreateIPSecProfile(name);
++    profile.saLifetimeKilobytes = Number(args[0]);
+     return '';
+   });
+ }
+@@ -922,6 +934,10 @@ const DUREE_SA: ArgumentSpec = {
+   description: 'Security association duration in seconds',
+ };
+ 
++const VOLUME_SA: ArgumentSpec = {
++  name: 'kilooctets', type: 'INT', description: 'Security association duration in kilobytes of traffic',
++};
++
+ const TFSET_ARGUMENTS:
+ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
+   mode: CRYPTO_ENUM('encapsulation', 'IPSec encapsulation mode', [
+@@ -936,10 +952,7 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
+     { name: 'transformations', type: 'REST', description: 'Transforms to apply' },
+   ],
+   'crypto ipsec security-association lifetime seconds': DUREE_SA,
+-  'crypto ipsec security-association lifetime kilobytes': {
+-    name: 'kilooctets', type: 'INT',
+-    description: 'Security association duration in kilobytes of traffic',
+-  },
++  'crypto ipsec security-association lifetime kilobytes': VOLUME_SA,
+ };
+ 
+ const IPSEC_PROFILE_ARGUMENTS:
+@@ -947,10 +960,7 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
+   'set transform-set': NOM_JEU,
+   'set pfs': GROUPE_PFS,
+   'set security-association lifetime seconds': DUREE_SA,
+-  'set security-association lifetime kilobytes': {
+-    name: 'kilooctets', type: 'INT',
+-    description: 'Security association duration in kilobytes of traffic',
+-  },
++  'set security-association lifetime kilobytes': VOLUME_SA,
+   'set ikev2-profile': {
+     name: 'nom', type: 'WORD', description: 'Name of the IKEv2 profile',
+   },
+@@ -1014,6 +1024,7 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
+     { name: 'autres', type: 'REST', optional: true, values: [], description: '' }],
+   'set pfs': GROUPE_PFS,
+   'set security-association lifetime seconds': DUREE_SA,
++  'set security-association lifetime kilobytes': VOLUME_SA,
+   'set ikev2-profile': {
+     name: 'nom', type: 'WORD', description: 'Name of the IKEv2 profile',
+   },
 diff --git a/src/network/devices/shells/cisco/CiscoIPSecIKEv2Commands.ts b/src/network/devices/shells/cisco/CiscoIPSecIKEv2Commands.ts
 index 3ae135a07..a8ccfff65 100644
 --- a/src/network/devices/shells/cisco/CiscoIPSecIKEv2Commands.ts
@@ -240,6 +377,83 @@ index 3ae135a07..a8ccfff65 100644
        argumentFor: (path) => IKEV2_PROPOSAL_ARGUMENTS[path],
      },
    );
+diff --git a/src/network/ipsec/IPSecEngine.ts b/src/network/ipsec/IPSecEngine.ts
+index f5fe6b831..ba1d4a000 100644
+--- a/src/network/ipsec/IPSecEngine.ts
++++ b/src/network/ipsec/IPSecEngine.ts
+@@ -3022,7 +3022,7 @@ export class IPSecEngine implements IProtocolEngine {
+       peers: [],   // determined by tunnel destination
+       transformSets: [profile.transformSetName],
+       aclName: '',
+-      saLifetimeSeconds: profile.saLifetimeSeconds,
++      saLifetimeSeconds: profile.saLifetimeSeconds, saLifetimeKilobytes: profile.saLifetimeKilobytes,
+     };
+   }
+ 
+@@ -4063,7 +4063,7 @@ export class IPSecEngine implements IProtocolEngine {
+       policies, ikev2Proposals, transforms,
+       pfsGroup: entry.pfsGroup === '' ? undefined : entry.pfsGroup,
+       lifetimeSec: entry.saLifetimeSeconds ?? this.globalSALifetimeSeconds,
+-      lifetimeKB: this.globalSALifetimeKB,
++      lifetimeKB: entry.saLifetimeKilobytes ?? this.globalSALifetimeKB,
+       ipsecSpiIn: spiInitIn,
+       natTHint: this.natTraversalDecision(apparentSrcIP !== localIP),
+       ppkIdentity: entry.ppk && entry.ppk.mode !== 'disable' && entry.ppk.secret.length > 0 ? entry.ppk.identity : undefined,
+@@ -5146,7 +5146,7 @@ export class IPSecEngine implements IProtocolEngine {
+     const selectors = this.narrowForEntry(offer.trafficSelectors, entry);
+     if (selectors === null || (context.version === 1 && !sameProposal(offer.trafficSelectors, selectors))) return 'TS_UNACCEPTABLE';
+     const lifetimeSec = Math.min(offer.lifetimeSec ?? this.globalSALifetimeSeconds, entry?.saLifetimeSeconds ?? this.globalSALifetimeSeconds);
+-    const lifetimeKB = Math.min(offer.lifetimeKB ?? this.globalSALifetimeKB, this.globalSALifetimeKB);
++    const lifetimeKB = Math.min(offer.lifetimeKB ?? this.globalSALifetimeKB, entry?.saLifetimeKilobytes ?? this.globalSALifetimeKB);
+     const spiRespIn = randomSPI();
+     const { transforms } = chosen;
+     this.installIpsecSALocal(srcIp, this.buildIpsecSAStruct({
+@@ -5662,7 +5662,8 @@ export class IPSecEngine implements IProtocolEngine {
+         .map((entry) => ({
+           sequence: entry.seq, entry,
+           currentPeer: entry.peers.find((peer) => this.hasIkeSA(peer)) ?? entry.peers[0] ?? null,
+-          lifetimeSeconds: entry.saLifetimeSeconds ?? this.globalSALifetimeSeconds, lifetimeKilobytes: this.globalSALifetimeKB,
++          lifetimeSeconds: entry.saLifetimeSeconds ?? this.globalSALifetimeSeconds,
++          lifetimeKilobytes: entry.saLifetimeKilobytes ?? this.globalSALifetimeKB,
+           transformSets: entry.transformSets.length > 0
+             ? entry.transformSets.map((name) => ({ name, transforms: this.transformSets.get(name)?.transforms ?? [] }))
+             : this.transformSetsOf(entry),
+@@ -6337,6 +6338,7 @@ export class IPSecEngine implements IProtocolEngine {
+       lines.push(`crypto ipsec profile ${prof.name}`);
+       if (prof.transformSetName) lines.push(` set transform-set ${prof.transformSetName}`);
+       if (prof.saLifetimeSeconds) lines.push(` set security-association lifetime seconds ${prof.saLifetimeSeconds}`);
++      if (prof.saLifetimeKilobytes) lines.push(` set security-association lifetime kilobytes ${prof.saLifetimeKilobytes}`);
+     }
+     for (const [, cmap] of this.cryptoMaps) {
+       for (const [, entry] of [...cmap.staticEntries].sort((a, b) => a[0] - b[0])) {
+@@ -6347,6 +6349,7 @@ export class IPSecEngine implements IProtocolEngine {
+         if (entry.aclName) lines.push(` match address ${entry.aclName}`);
+         if (entry.pfsGroup) lines.push(` set pfs ${entry.pfsGroup}`);
+         if (entry.saLifetimeSeconds) lines.push(` set security-association lifetime seconds ${entry.saLifetimeSeconds}`);
++        if (entry.saLifetimeKilobytes) lines.push(` set security-association lifetime kilobytes ${entry.saLifetimeKilobytes}`);
+         if (entry.ikev2ProfileName) lines.push(` set ikev2-profile ${entry.ikev2ProfileName}`);
+         if (entry.identityName) lines.push(` set identity ${entry.identityName}`);
+       }
+diff --git a/src/network/ipsec/IPSecTypes.ts b/src/network/ipsec/IPSecTypes.ts
+index 78b857270..9c0eba464 100644
+--- a/src/network/ipsec/IPSecTypes.ts
++++ b/src/network/ipsec/IPSecTypes.ts
+@@ -97,6 +97,7 @@ export interface CryptoMapEntry {
+   aclName: string;
+   pfsGroup?: string;                 // e.g. 'group14'
+   saLifetimeSeconds?: number;
++  saLifetimeKilobytes?: number;
+   ikev2ProfileName?: string;
+   isakmpProfileName?: string;
+   ikeVersion?: 1 | 2;
+@@ -215,6 +216,7 @@ export interface IPSecProfile {
+   transformSetName: string;
+   mode: 'tunnel' | 'transport';
+   saLifetimeSeconds?: number;
++  saLifetimeKilobytes?: number;
+ }
+ 
+ // ─── IKE SA Database ─────────────────────────────────────────────────
 diff --git a/tutoriels/ipsec-de-zero-a-heros/labs/00-depart.json b/tutoriels/ipsec-de-zero-a-heros/labs/00-depart.json
 index d273021b0..56600ab52 100644
 --- a/tutoriels/ipsec-de-zero-a-heros/labs/00-depart.json

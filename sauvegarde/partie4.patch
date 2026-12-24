@@ -18,21 +18,23 @@ index 19c3ffaf6..9ef683213 100644
    it('lists the session with the book wording and the flow as address/mask', async () => {
 diff --git a/src/__tests__/unit/network-v2/probe-vpn-views-name-the-tunnel-that-is-down.test.ts b/src/__tests__/unit/network-v2/probe-vpn-views-name-the-tunnel-that-is-down.test.ts
 new file mode 100644
-index 000000000..2f3f25a6f
+index 000000000..e7073ebdf
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-vpn-views-name-the-tunnel-that-is-down.test.ts
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,170 @@
 +/*
 + * What the four gateways of the IPsec book say about a tunnel that is down. Lab: the checkpoint 02-fin-partie-2.json of the book.
 + *
 + * Measured before the fix: `show crypto session` was empty for a peer without SA and said DOWN while IKE was negotiating (Cisco IOS Security
-+ * Command Reference S to Z, Table 74: DOWN, DOWN-NEGOTIATING); a VRP ike peer offered every `ike proposal` instead of the one it names, and an
++ * Command Reference S to Z, Table 74: DOWN, DOWN-NEGOTIATING); a VRP ike peer offered and accepted every `ike proposal` instead of the one it names, and an
 + * IKEv2 refusal was listed as v1; `get vpn ipsec stats tunnel` counted every selector up as soon as its tunnel was; the FortiGate VPN log named
 + * the cookies of the previous SA (or none), announced the deletion of an SA that never existed and lost the quotes of an all-digit SPI;
 + * a refused IKEv2 proposal or proof left nothing in the log of the responder; `nat outbound` translated nothing on VRP, which has no inside interface;
++ * VRP's hmac-sha1-96 was no known hash;
++ * what a router answered in TCP to a host behind a tunnel left in clear; iptables knew neither esp nor ah by name;
 + * an ESP packet read back from a pcap and replayed was not seen as ESP by the gateway.
 + *
-+ * Discriminated on 6d7fabfd1: 9 of 10 cases fall. The one that passes either way is the witness, the tunnel of the same lab that comes up.
++ * Discriminated on 6d7fabfd1: 13 of 14 cases fall. The one that passes either way is the witness, the tunnel of the same lab that comes up.
 + */
 +import { describe, it, expect, beforeEach } from 'vitest';
 +import { resolve } from 'path';
@@ -95,6 +97,39 @@ index 000000000..2f3f25a6f
 +    );
 +    expect(out[3]).toContain('transform=1');
 +    expect(out[3]).not.toContain('3des');
++  });
++
++  it('a VRP peer refuses in IKEv2 what only the proposal of another peer allows', async () => {
++    const out = await play(
++      [vrp, 'R-ANCELIN', 'system-view\nike proposal 30\nencryption-algorithm aes-128\nauthentication-algorithm sha2-512\nintegrity-algorithm hmac-sha2-512\ndh group14\nquit\nike peer TREVAL\nike-proposal 30\nquit\nike peer KERMARIC\nversion 2\nundo version 1\nike-proposal 20\nquit\nquit'],
++      [linux, 'SRV-ERP', 'ping -c 1 10.30.0.10'], [linux, 'PC-ANCELIN', 'ping -c 1 10.10.0.20'],
++    );
++    expect(out.slice(1).map((text) => text.includes('1 received'))).toEqual([false, false]);
++  });
++
++  it('hmac-sha1-96 is SHA-1 for the negotiation and for the view', async () => {
++    const out = await play(
++      [fortios, 'FGT-TREVAL', editPhaseOne('VPN-ANCELIN', 'set proposal 3des-sha1\nset dhgrp 2')],
++      [vrp, 'R-ANCELIN', 'system-view\nike proposal 20\nencryption-algorithm 3des\nauthentication-algorithm sha1\nintegrity-algorithm hmac-sha1-96\ndh group2\nquit\nquit\ndisplay ike proposal number 20'],
++      [linux, 'PC-ANCELIN', 'ping -c 1 10.10.0.20'],
++    );
++    expect(out[1]).toMatch(/Authentication algorithm +: SHA1\n/);
++    expect(out[2]).toContain('1 received');
++  });
++
++  it('the TCP a router answers through a tunnel is encrypted like its pings', async () => {
++    const out = await play(
++      [ios, 'R-KERMARIC', 'enable\nconfigure terminal\nip domain-name moulins.example\ncrypto key generate rsa modulus 2048\nline vty 0 4\ntransport input ssh\nend'],
++      [linux, 'SRV-ERP', 'ping -c 1 10.20.0.1'], [linux, 'SRV-ERP', 'nc -z -v -w 3 10.20.0.1 22'],
++    );
++    expect(out[1]).toContain('1 received');
++    expect(out[2]).toContain('succeeded');
++  });
++
++  it('iptables knows the protocols of /etc/protocols by name', async () => {
++    const [out] = await play([linux, 'GW-BREZAC', 'iptables -A INPUT -p esp -j ACCEPT\niptables -A INPUT -p zorglub -j ACCEPT\niptables -S INPUT']);
++    expect(out).toContain('-A INPUT -p esp -j ACCEPT');
++    expect(out).toContain('unknown protocol "zorglub"');
 +  });
 +
 +  it('a refused IKEv2 negotiation is a v2 error on VRP, and the FortiGate that refused it logs it with the cookies of the attempt', async () => {
@@ -237,11 +272,12 @@ index 2bc0d391d..0b2d006ce 100644
  
 diff --git a/src/labs/ipsecZeroToHero/steps/partFour.ts b/src/labs/ipsecZeroToHero/steps/partFour.ts
 new file mode 100644
-index 000000000..105d8345a
+index 000000000..45cfe2083
 --- /dev/null
 +++ b/src/labs/ipsecZeroToHero/steps/partFour.ts
-@@ -0,0 +1,10 @@
+@@ -0,0 +1,11 @@
 +import type { TutorialStep } from '@/labs/tutorial/engine';
++import { HARDENING } from './partFour/hardening';
 +import { TROUBLESHOOTING_METHOD } from './partFour/method';
 +import { UP_BUT_NOTHING_PASSES } from './partFour/dataPlane';
 +import { PHASE_ONE_DOES_NOT_COME_UP } from './partFour/phaseOne';
@@ -249,7 +285,7 @@ index 000000000..105d8345a
 +const READING_PAUSE_MS = 20_000;
 +
 +export const PART_FOUR_STEPS: readonly TutorialStep[] = [
-+  ...TROUBLESHOOTING_METHOD, ...PHASE_ONE_DOES_NOT_COME_UP, ...UP_BUT_NOTHING_PASSES,
++  ...TROUBLESHOOTING_METHOD, ...PHASE_ONE_DOES_NOT_COME_UP, ...UP_BUT_NOTHING_PASSES, ...HARDENING,
 +].map((step) => ({ advanceMs: READING_PAUSE_MS, ...step }));
 diff --git a/src/labs/ipsecZeroToHero/steps/partFour/dataPlane.ts b/src/labs/ipsecZeroToHero/steps/partFour/dataPlane.ts
 new file mode 100644
@@ -348,6 +384,79 @@ index 000000000..ede1bf808
 +  administrator('ch24-exo-coupable', 'PC-KERMARIC', 'Get-NetFirewallProfile | Format-Table Name, Enabled, DefaultInboundAction', [/Block/]),
 +  administrator('ch24-exo-reparer', 'PC-KERMARIC', 'New-NetFirewallRule -DisplayName "Ping depuis les moulins" -Direction Inbound -Protocol ICMPv4 -IcmpType 8 -RemoteAddress 10.0.0.0/8 -Action Allow | Format-Table DisplayName, Enabled, Action', [/Ping depuis les moulins/]),
 +  linux('ch24-exo-verifier', 'SRV-ERP', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
++];
+diff --git a/src/labs/ipsecZeroToHero/steps/partFour/hardening.ts b/src/labs/ipsecZeroToHero/steps/partFour/hardening.ts
+new file mode 100644
+index 000000000..82e13ff09
+--- /dev/null
++++ b/src/labs/ipsecZeroToHero/steps/partFour/hardening.ts
+@@ -0,0 +1,67 @@
++import type { TutorialStep } from '@/labs/tutorial/engine';
++import { fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
++import { MILLS } from '../../plan';
++import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, SILENT, VRP_CONFIGURED, VRP_REFUSED } from '../listening';
++import { ALL_LOST, IOS_SAVED, NO_LOSS, REPLIES, VRP_SAVED, WILDCARD, editPhaseOne } from './shared';
++
++const { treval, extranet, kermaric, ancelin, brezac } = MILLS;
++const SILO = '10.21.0.1';
++export const MANAGER = { login: 'gerant', password: 'Tamis-Fin-7719-Bluteau' } as const;
++const RANDOM_KEY = /^([A-Za-z0-9+/=]{32})$/m;
++const gatewaysOnly = (service: string): readonly string[] =>
++  [treval.public, ancelin.public].map((peer) => `permit ${service.startsWith('esp') ? 'esp' : 'udp'} host ${peer} host ${kermaric.public}${service === 'esp' ? '' : ` eq ${service}`}`);
++const phaseTwoLifetime = (name: string): string => `edit "${name}"\nset keylifeseconds 3600\nnext`;
++export const manage = (address: string, command: string, login: string = MANAGER.login): string =>
++  `sshpass -p ${MANAGER.password} ssh -o StrictHostKeyChecking=accept-new ${login}@${address} "${command}"`;
++export const OLD_CISCO_SSH = `-o KexAlgorithms=+diffie-hellman-group14-sha1 -o HostKeyAlgorithms=+ssh-rsa`;
++
++export const HARDENING: readonly TutorialStep[] = [
++  linux('ch25-cle-neuve', 'GW-BREZAC', 'openssl rand -base64 24', [RANDOM_KEY], { capture: { CLE_NEUVE: RANDOM_KEY } }),
++  ios('ch25-v2-cisco', 'R-KERMARIC', `configure terminal\ncrypto ikev2 proposal PROP-ANCELIN\nencryption aes-cbc-256\nintegrity sha256\ngroup 19\nexit\ncrypto ikev2 policy POL-MOULINS\nproposal PROP-ANCELIN\nexit\ncrypto ikev2 keyring CLES\npeer ANCELIN\naddress ${ancelin.public}\npre-shared-key $CLE_NEUVE\nexit\nexit\ncrypto ikev2 profile PROFIL-ANCELIN\nmatch identity remote address ${ancelin.public} 255.255.255.255\nauthentication remote pre-share\nauthentication local pre-share\nkeyring local CLES\nlifetime 28800\ndpd 10 3 periodic\nexit\ncrypto map MOULINS 10 ipsec-isakmp\nset ikev2-profile PROFIL-ANCELIN\nset pfs group19\nend`, [IOS_CONFIGURED], REFUSED),
++  vrp('ch25-v2-huawei', 'R-ANCELIN', 'system-view\nike peer KERMARIC\nversion 2\nundo version 1\nike-proposal 20\npre-shared-key cipher $CLE_NEUVE\nquit\nipsec policy MOULINS 10 isakmp\npfs dh-group19\nquit\nquit\ndisplay ike peer brief\nreset ike sa', [/KERMARIC +v2 +main +20/], VRP_REFUSED),
++  ios('ch25-v2-raz', 'R-KERMARIC', 'clear crypto session', SILENT),
++  powershell('ch25-v2-ping', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
++  ios('ch25-v2-etat', 'R-KERMARIC', 'show crypto ikev2 sa\nshow crypto isakmp sa', [/203\.0\.113\.14\/500 .*READY *\n.*DH Grp:19/], { forbids: [/QM_IDLE/] }),
++  linux('ch25-v2-retour', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}\nping -c 2 ${SILO}`, [/(?:[\s\S]*, 0% packet loss){2}/]),
++
++  ios('ch25-placard-vider', 'R-KERMARIC', `configure terminal\nno crypto isakmp key Meule-Bise-1187 address ${ancelin.public}\nno crypto isakmp policy 10\nend`, [IOS_CONFIGURED], REFUSED),
++  ios('ch25-placard-surprise', 'R-KERMARIC', 'show crypto isakmp policy', [/Default protection suite/, /triple DES/], { head: 8, tail: 6 }),
++  ios('ch25-placard-fermer', 'R-KERMARIC', 'configure terminal\nno crypto isakmp default policy\nend\nshow crypto isakmp policy\nwrite memory', IOS_SAVED, { forbids: [/^%|protection suite/m] }),
++  vrp('ch25-placard-huawei', 'R-ANCELIN', 'system-view\nundo ike proposal 10\nquit\ndisplay ike proposal\nsave', [/Number of IKE Proposals: 1/, ...VRP_SAVED], VRP_REFUSED),
++
++  ios('ch25-porte-cisco', 'R-KERMARIC', `configure terminal\nip access-list extended PORTE-INTERNET\nremark Les passerelles des moulins, et elles seules\n${[...gatewaysOnly('isakmp'), ...gatewaysOnly('non500-isakmp'), ...gatewaysOnly('esp')].join('\n')}\nremark Ce que le reseau doit pouvoir nous dire\npermit icmp any host ${kermaric.public} echo\npermit icmp any any echo-reply\npermit icmp any any unreachable\npermit icmp any any time-exceeded\nremark Les reponses a nos postes\npermit tcp any any established\ndeny ip any any log\nexit\ninterface GigabitEthernet0/0\nip access-group PORTE-INTERNET in\nexit\nno ip access-list extended FILTRE-INTERNET\nend\nclear crypto session\nwrite memory`, IOS_SAVED, REFUSED),
++  powershell('ch25-porte-pings', 'PC-KERMARIC', `ping -n 1 ${ancelin.desk}\nping -n 1 ${treval.server}\nping -n 1 ${extranet.public}`, [/(?:[\s\S]*Received = 1, Lost = 0){3}/]),
++  linux('ch25-porte-curieux', 'ECOUTE', `nmap -sU -p 500 ${kermaric.public}\nnmap -p 22,23 ${kermaric.public}`, [/22\/tcp +filtered/]),
++  ios('ch25-porte-compteurs', 'R-KERMARIC', 'show ip access-lists PORTE-INTERNET', [/permit udp host 203\.0\.113\.14 host 203\.0\.113\.10 eq 500 \(\d+ match/, /permit esp host 203\.0\.113\.14 .*\(\d+ match/, /deny ip any any log \(\d+ match/]),
++  vrp('ch25-porte-huawei', 'R-ANCELIN', `system-view\nacl number 3100\nrule 5 permit udp source ${treval.public} 0 destination ${ancelin.public} 0 destination-port eq 500\nrule 10 permit udp source ${kermaric.public} 0 destination ${ancelin.public} 0 destination-port eq 500\nrule 15 permit udp source ${treval.public} 0 destination ${ancelin.public} 0 destination-port eq 4500\nrule 20 permit udp source ${kermaric.public} 0 destination ${ancelin.public} 0 destination-port eq 4500\nrule 25 permit 50 source ${treval.public} 0 destination ${ancelin.public} 0\nrule 30 permit 50 source ${kermaric.public} 0 destination ${ancelin.public} 0\nrule 35 permit icmp\nrule 40 permit tcp tcp-flag established\nrule 45 deny ip\nquit\ninterface GigabitEthernet0/0/0\ntraffic-filter inbound acl 3100\nquit\nquit\nsave`, VRP_SAVED, VRP_REFUSED),
++  linux('ch25-porte-linux', 'GW-BREZAC', `iptables -A INPUT -i lo -j ACCEPT\niptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\niptables -A INPUT -s ${treval.public} -p udp -m multiport --dports 500,4500 -j ACCEPT\niptables -A INPUT -s ${treval.public} -p esp -j ACCEPT\niptables -A INPUT -p icmp -j ACCEPT\niptables -A INPUT -s ${treval.network}/24 -p tcp --dport 22 -m policy --dir in --pol ipsec -j ACCEPT\niptables -P INPUT DROP\napt install -y iptables-persistent | tail -n 1\nnetfilter-persistent save\nipsec restart`, [/Setting up iptables-persistent/], { forbids: [/unknown|Bad argument/] }),
++  linux('ch25-porte-verifier', 'SRV-ERP', `for ip in ${kermaric.desk} ${ancelin.desk} ${brezac.server}; do ping -c 3 -q $ip | grep packets; done`, [/(?:^.*[23] received.*\n?){3}/m]),
++  linux('ch25-porte-linux-dehors', 'ECOUTE', `nmap -p 22 ${brezac.public}`, [/22\/tcp +filtered/]),
++
++  ios('ch25-gestion-cisco', 'R-KERMARIC', `configure terminal\nip domain-name moulins.example\ncrypto key generate rsa modulus 2048\nip ssh version 2\nusername ${MANAGER.login} privilege 15 secret ${MANAGER.password}\nip access-list standard GESTION\npermit ${treval.network} ${WILDCARD}\nexit\nline vty 0 4\nlogin local\ntransport input ssh\naccess-class GESTION in\nexec-timeout 5 0\nend\nwrite memory`, IOS_SAVED, { forbids: [/Invalid input/] }),
++  vrp('ch25-gestion-huawei', 'R-ANCELIN', `system-view\nrsa local-key-pair create\nstelnet server enable\naaa\nlocal-user ${MANAGER.login} password irreversible-cipher ${MANAGER.password}\nlocal-user ${MANAGER.login} privilege level 15\nlocal-user ${MANAGER.login} service-type ssh\nquit\nssh user ${MANAGER.login} authentication-type password\nssh user ${MANAGER.login} service-type stelnet\nacl number 2001\nrule 5 permit source ${treval.network} ${WILDCARD}\nquit\nuser-interface vty 0 4\nauthentication-mode aaa\nprotocol inbound ssh\nacl 2001 inbound\nquit\nquit\nsave`, VRP_SAVED, VRP_REFUSED),
++  fortios('ch25-gestion-fgt', 'FGT-TREVAL', `show system interface wan1 | grep allowaccess\nconfig system admin\nedit "admin"\nset password ${MANAGER.password}\nset trusthost1 ${treval.network} 255.255.255.0\nnext\nend`, [/set allowaccess ping$/m], FORTIOS_REFUSED),
++  linux('ch25-gestion-ok', 'SRV-ERP', `apt install -y sshpass > /dev/null 2>&1\n${manage(ancelin.lanGateway, 'display ike peer brief')}`, [/TREVAL +v2/]),
++  linux('ch25-gestion-vieux', 'SRV-ERP', manage(kermaric.lanGateway, 'show crypto session brief'), [/Unable to negotiate .*no matching key exchange method found/]),
++  linux('ch25-gestion-vieux-ok', 'SRV-ERP', manage(kermaric.lanGateway, 'show crypto session brief').replace('ssh -o', `ssh ${OLD_CISCO_SSH} -o`), [/203\.0\.113\.14 +Gi0\/0 .*UA/]),
++  linux('ch25-gestion-refus', 'PC-ANCELIN', `ssh -o StrictHostKeyChecking=accept-new ${MANAGER.login}@${kermaric.lanGateway} "show clock"\nssh -o StrictHostKeyChecking=accept-new admin@${treval.lanGateway} "get system status"`, [/Connection (?:refused|timed out)[\s\S]*Connection (?:refused|timed out)/]),
++
++  fortios('ch25-durees-fgt', 'FGT-TREVAL', `config vpn ipsec phase2-interface\n${phaseTwoLifetime('VPN-ANCELIN-P2')}\n${phaseTwoLifetime('VPN-BREZAC-P2')}\nend\ndiagnose vpn tunnel list name VPN-ANCELIN | grep -e dpd -e life`, [/dpd: mode=on-demand/, /life=3600 pfs=enabled dh=19/], FORTIOS_REFUSED),
++
++  linux('ch25-rotation-cle', 'GW-BREZAC', 'openssl rand -base64 24', [RANDOM_KEY], { capture: { CLE_SUIVANTE: RANDOM_KEY } }),
++  vrp('ch25-rotation-huawei', 'R-ANCELIN', 'system-view\nike peer TREVAL\npre-shared-key cipher $CLE_SUIVANTE\nquit\nquit\nsave', VRP_SAVED, VRP_REFUSED),
++  linux('ch25-rotation-pendant', 'PC-ANCELIN', `ping -c 2 ${treval.server}`, [NO_LOSS]),
++  fortios('ch25-rotation-fgt', 'FGT-TREVAL', `${editPhaseOne('VPN-ANCELIN', 'set psksecret "$CLE_SUIVANTE"')}\ndiagnose vpn ike gateway clear name VPN-ANCELIN`, SILENT, FORTIOS_REFUSED),
++  linux('ch25-rotation-verifier', 'PC-ANCELIN', `ping -c 2 ${treval.server}`, [NO_LOSS]),
++  linux('ch25-rotation-verifier-retour', 'SRV-ERP', `ping -c 2 ${ancelin.desk}`, [NO_LOSS]),
++
++  fortios('ch25-exo-coulisses', 'FGT-TREVAL', editPhaseOne('VPN-ANCELIN', 'set proposal aes256-sha256 3des-sha1', 'set dhgrp 19 2'), SILENT, FORTIOS_REFUSED),
++  linux('ch25-exo-marche', 'PC-ANCELIN', `ping -c 2 ${treval.server}`, [NO_LOSS]),
++  vrp('ch25-exo-vieil-equipement', 'R-ANCELIN', 'system-view\nike proposal 30\nencryption-algorithm 3des\nauthentication-algorithm sha1\nintegrity-algorithm hmac-sha1-96\ndh group2\nquit\nike peer TREVAL\nike-proposal 30\nquit\nquit\nreset ike sa', [VRP_CONFIGURED], VRP_REFUSED),
++  linux('ch25-exo-hop', 'PC-ANCELIN', `ping -c 2 ${treval.server}`, [NO_LOSS]),
++  vrp('ch25-exo-constat', 'R-ANCELIN', `display ike sa verbose remote ${treval.public} | include Version|Algorithm`, [/3DES/, /SHA1/]),
++  fortios('ch25-exo-reparer', 'FGT-TREVAL', `${editPhaseOne('VPN-ANCELIN', 'set proposal aes256-sha256', 'set dhgrp 19')}\ndiagnose vpn ike gateway clear name VPN-ANCELIN`, SILENT, FORTIOS_REFUSED),
++  linux('ch25-exo-refus', 'PC-ANCELIN', `ping -c 2 ${treval.server}`, [ALL_LOST]),
++  vrp('ch25-exo-remettre', 'R-ANCELIN', 'system-view\nike peer TREVAL\nike-proposal 20\nquit\nundo ike proposal 30\nquit\nreset ike sa\nsave', VRP_SAVED, VRP_REFUSED),
++  linux('ch25-exo-verifier', 'PC-ANCELIN', `ping -c 2 ${treval.server}`, [NO_LOSS]),
 +];
 diff --git a/src/labs/ipsecZeroToHero/steps/partFour/method.ts b/src/labs/ipsecZeroToHero/steps/partFour/method.ts
 new file mode 100644
@@ -548,6 +657,22 @@ index 73b979e1d..79abd2835 100644
    return undecodedPayload(upper.slice());
  }
  
+diff --git a/src/network/devices/Router.ts b/src/network/devices/Router.ts
+index 97eedba8e..2320cd0f8 100644
+--- a/src/network/devices/Router.ts
++++ b/src/network/devices/Router.ts
+@@ -783,8 +783,9 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
+       getPort: (n: string) => this.getPort(n),
+       getPorts: () => this.getPorts(),
+       sendFrame: (p: string, f: EthernetFrame) => { this.sendFrame(p, f); },
+-      sendIpv4FrameArpAware: (p: string, ipPkt: IPv4Packet, nextHopIP: IPAddress) =>
+-        this.sendIpv4FrameArpAware(p, ipPkt, nextHopIP),
++      sendIpv4FrameArpAware: (p: string, ipPkt: IPv4Packet, nextHopIP: IPAddress) => {
++        for (const packet of this.throughCryptoMap(ipPkt, p)) this.sendIpv4FrameArpAware(p, packet, nextHopIP);
++      },
+       resolveRoute: (targetIp: string) => this.resolveRouteForHost(targetIp),
+       resolveRoute6: (targetIp: string) => {
+         const path = this.ipv6Engine.resolvePath(new IPv6Address(targetIp));
 diff --git a/src/network/devices/firewall/vendors/fortios/FortiShell.ts b/src/network/devices/firewall/vendors/fortios/FortiShell.ts
 index 4b9c1fa4f..a4dbf6d07 100644
 --- a/src/network/devices/firewall/vendors/fortios/FortiShell.ts
@@ -624,6 +749,35 @@ index 0d16252c1..fc9ccb26e 100644
      }
    }
  
+diff --git a/src/network/devices/linux/LinuxIptablesManager.ts b/src/network/devices/linux/LinuxIptablesManager.ts
+index 9e49a6a4e..a3615e821 100644
+--- a/src/network/devices/linux/LinuxIptablesManager.ts
++++ b/src/network/devices/linux/LinuxIptablesManager.ts
+@@ -15,6 +15,7 @@
+  * - Real packet filtering with counter updates
+  */
+ 
++import { ETC_PROTOCOLS } from './nss/SystemFiles';
+ import { simulationNowMs } from '@/network/core/SystemClock';
+ import { formatCtime } from './time/ctime';
+ import { parseStateList } from './netfilter/ConntrackStates';
+@@ -511,10 +512,15 @@ const PROTOCOL_NUMBERS: Readonly<Record<string, number>> = {
+   icmpv6: IP_PROTO_ICMPV6, 'ipv6-icmp': IP_PROTO_ICMPV6, udplite: IP_PROTO_UDPLITE,
+ };
+ 
++const DECLARED_PROTOCOLS: ReadonlyMap<string, number> = new Map(ETC_PROTOCOLS.split('\n').flatMap((line) => {
++  const [name, number, ...aliases] = line.replace(/#.*$/, '').trim().split(/\s+/);
++  return number === undefined ? [] : [name, ...aliases].map((word) => [word, Number(number)] as const);
++}));
++
+ function protocolNumberOf(text: string): number | null {
+   if (Object.prototype.hasOwnProperty.call(PROTOCOL_NUMBERS, text)) return PROTOCOL_NUMBERS[text];
+   if (/^\d+$/.test(text) && Number(text) <= 255) return Number(text);
+-  return null;
++  return DECLARED_PROTOCOLS.get(text) ?? null;
+ }
+ const VALID_BUILTIN_POLICIES = new Set<string>(['ACCEPT', 'DROP']);
+ const VALID_TARGETS = new Set<string>(['ACCEPT', 'DROP', 'REJECT', 'LOG', 'MASQUERADE', 'DNAT', 'SNAT', 'REDIRECT', 'RETURN', 'MARK', 'CONNMARK', 'NOTRACK', 'SET']);
 diff --git a/src/network/devices/linux/network/tcpdump/CaptureFrame.ts b/src/network/devices/linux/network/tcpdump/CaptureFrame.ts
 index 5aaf5dcfb..7528571d6 100644
 --- a/src/network/devices/linux/network/tcpdump/CaptureFrame.ts
@@ -790,7 +944,7 @@ index 8988d2781..ca1c39947 100644
    const header = [...u32(esp.spi >>> 0), ...u32(esp.sequenceNumber >>> 0)];
    const icv = esp.icv === undefined ? [] : Array.from(hexToBytes(esp.icv));
 diff --git a/src/network/ipsec/IPSecEngine.ts b/src/network/ipsec/IPSecEngine.ts
-index db2004645..26e30d3c6 100644
+index db2004645..951700490 100644
 --- a/src/network/ipsec/IPSecEngine.ts
 +++ b/src/network/ipsec/IPSecEngine.ts
 @@ -335,6 +335,8 @@ function ikeKeyLength(enc: string): number | null {
@@ -862,7 +1016,26 @@ index db2004645..26e30d3c6 100644
      this.childFailures.delete(peerIP);
  
      const reusable = scope === 'ike' ? undefined : this.ikeContexts.get(peerIP);
-@@ -4628,7 +4649,10 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4117,12 +4138,17 @@ export class IPSecEngine implements IProtocolEngine {
+ 
+   private ikev2ProposalsOffered(entry: CryptoMapEntry): IkeV2ProposalWire[] {
+     const own = this.ikev2Proposals.get(entry.ikev2ProfileName ?? '');
++    const referenced = entry.ikev2ProposalNames;
+     const named = [...this.ikev2Policies.values()].flatMap((policy) => policy.proposalNames ?? []);
+     const offered = own ? [own] : named.map((name) => this.ikev2Proposals.get(name)).filter((p): p is IKEv2Proposal => p !== undefined);
+-    return (offered.length > 0 ? offered : [...this.ikev2Proposals.values()])
++    return (offered.length > 0 && referenced === undefined ? offered : this.ikev2ProposalsAmong(referenced))
+       .map((p) => ({ name: p.name, encryption: [...p.encryption], integrity: [...p.integrity], dhGroup: [...p.dhGroup], prf: [...(p.prf ?? [])] }));
+   }
+ 
++  private ikev2ProposalsAmong(names: readonly string[] | undefined): IKEv2Proposal[] {
++    return [...this.ikev2Proposals.values()].filter((proposal) => names === undefined || names.includes(proposal.name));
++  }
++
+   private initiatorHeader(pending: InitiatorNegotiation, messageId = pending.messageId): IkeHeader {
+     return {
+       version: pending.offer.version, initiatorSpi: pending.offer.initiatorSpi, responderSpi: pending.responderSpi,
+@@ -4628,7 +4654,10 @@ export class IPSecEngine implements IProtocolEngine {
    }
  
    private announceFailure(peerIP: string, phase: 1 | 2, reason: string): void {
@@ -874,7 +1047,7 @@ index db2004645..26e30d3c6 100644
    }
  
    private recordChildFailure(peerIP: string, reason: string): void {
-@@ -4675,18 +4699,22 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4675,18 +4704,22 @@ export class IPSecEngine implements IProtocolEngine {
        this.cryptoSyslog('informational', 'IKMP_MODE_FAILURE', `Processing of Aggressive mode failed with peer at ${srcIp}`);
        return;
      }
@@ -886,7 +1059,7 @@ index db2004645..26e30d3c6 100644
      };
 -    const refusal = offer.version === 2 ? this.chooseIkev2(session) : this.chooseIsakmpPolicy(srcIp, session);
 +    this.attemptedIke.set(srcIp, session);
-+    const refusal = offer.version === 2 ? this.chooseIkev2(session) : this.chooseIsakmpPolicy(srcIp, session, candidates);
++    const refusal = offer.version === 2 ? this.chooseIkev2(session, candidates) : this.chooseIsakmpPolicy(srcIp, session, candidates);
      if (refusal !== null) {
        this.rejectIke(srcIp, refusal, msg);
        if (offer.version === 1) {
@@ -898,7 +1071,22 @@ index db2004645..26e30d3c6 100644
        }
        return;
      }
-@@ -4786,11 +4814,11 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4765,10 +4798,12 @@ export class IPSecEngine implements IProtocolEngine {
+     return null;
+   }
+ 
+-  private chooseIkev2(session: ResponderNegotiation): string | null {
++  private chooseIkev2(session: ResponderNegotiation, candidates: readonly CryptoMapEntry[]): string | null {
++    const referenced = candidates.length > 0 && candidates.every((entry) => entry.ikev2ProposalNames !== undefined)
++      ? candidates.flatMap((entry) => entry.ikev2ProposalNames ?? []) : undefined;
+     const wanted = session.offer.keyExchange?.group;
+     let acceptable: IkeV2Chosen | undefined;
+-    for (const mine of this.ikev2Proposals.values()) {
++    for (const mine of this.ikev2ProposalsAmong(referenced)) {
+       for (const off of session.offer.ikev2Proposals ?? []) {
+         const algorithms = agreedIkev2Algorithms(mine, off);
+         const groups = mine.dhGroup.filter((g) => off.dhGroup.includes(g));
+@@ -4786,11 +4821,11 @@ export class IPSecEngine implements IProtocolEngine {
      return acceptable === undefined ? 'No matching IKEv2 proposal' : null;
    }
  
@@ -912,7 +1100,7 @@ index db2004645..26e30d3c6 100644
        for (const [index, off] of session.offer.policies.entries()) {
          this.dbgIsakmp(`ISAKMP:(0): Checking ISAKMP transform ${index + 1} against priority ${mine.priority} policy`);
          this.dbgPolicyAttributes(off);
-@@ -4993,6 +5021,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4993,6 +5028,7 @@ export class IPSecEngine implements IProtocolEngine {
        if (refusal !== null) {
          this.respondingIke.delete(srcIp);
          this.rejectIke(srcIp, refusal, msg);
@@ -920,7 +1108,7 @@ index db2004645..26e30d3c6 100644
          return;
        }
        if (session.offer.authMode === 'eap' && session.peerEntry?.eapServer !== undefined) {
-@@ -5393,6 +5422,9 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5393,6 +5429,9 @@ export class IPSecEngine implements IProtocolEngine {
      return (egress === undefined ? null : this.router._ipsecLocalIp(egress)) ?? '';
    }
  
@@ -930,7 +1118,7 @@ index db2004645..26e30d3c6 100644
    private createFailedIKESA(peerIP: string, role: 'initiator' | 'responder', reason: string, stage: IKESAStatus = 'MM_NO_STATE'): void {
      if (this.deferredIke.has(peerIP)) queueMicrotask(() => this.settleIke(peerIP, false));
      const phase: 1 | 2 = /No matching (transform|IPSec)|Child SA|Phase 2/i.test(reason) ? 2 : 1;
-@@ -5411,6 +5443,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5411,6 +5450,7 @@ export class IPSecEngine implements IProtocolEngine {
        if (!existing.failureReason || (isSpecific(reason) && !currentSpecific) || (!isSpecific(reason) && !currentSpecific)) {
          existing.failureReason = reason;
          existing.failedPhase = phase;
@@ -938,7 +1126,7 @@ index db2004645..26e30d3c6 100644
          existing.status = stage === 'QM_IDLE' ? 'MM_NO_STATE' : stage;
        }
        return;
-@@ -5424,6 +5457,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5424,6 +5464,7 @@ export class IPSecEngine implements IProtocolEngine {
        role,
        natT: false,
        dpdEnabled: false,
@@ -946,7 +1134,7 @@ index db2004645..26e30d3c6 100644
        failureReason: reason,
        failedPhase: phase,
      });
-@@ -5569,9 +5603,11 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5569,9 +5610,11 @@ export class IPSecEngine implements IProtocolEngine {
      });
      if (version !== 2) {
        for (const [peer, sa] of this.ikeSADB) {
@@ -959,7 +1147,7 @@ index db2004645..26e30d3c6 100644
            established: sa.status === 'QM_IDLE' || sa.status === 'AM_ACTIVE',
            encryption: sa.encryption, integrity: sa.hash, dhGroup: sa.group,
            authentication: this.isakmpAuthentication(sa, entry), liveness: sa.dpdEnabled ? this.livenessView() : null,
-@@ -5911,8 +5947,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5911,8 +5954,7 @@ export class IPSecEngine implements IProtocolEngine {
      return ids;
    }
  
@@ -969,7 +1157,7 @@ index db2004645..26e30d3c6 100644
      const protocol = ({ 0: 'ip', 1: 'icmp', 6: 'tcp', 17: 'udp' } as Record<number, string>)[selector.protocol] ?? String(selector.protocol);
      const side = (end: SelectorEnd): string => (end.mask === '255.255.255.255' ? `host ${end.address}` : `${end.address}/${end.mask}`);
      return `permit ${protocol} ${side(localEnd(selector))} ${side(remoteEnd(selector))}`;
-@@ -5953,7 +5988,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5953,7 +5995,7 @@ export class IPSecEngine implements IProtocolEngine {
          peer, port: natT ? 4500 : 500, interfaceName, phase1Id: peer,
          uptimeSeconds: Math.floor((now - created) / 1000), ike,
          flows: ipsec.map((sa) => ({
@@ -978,7 +1166,7 @@ index db2004645..26e30d3c6 100644
            decapsulated: sa.pktsDecaps, decapsulationDrops: sa.recvErrors,
            encapsulated: sa.pktsEncaps, encapsulationDrops: sa.sendErrors,
            remainingKilobytes: Math.max(0, sa.lifetimeKB - Math.floor((sa.bytesEncaps + sa.bytesDecaps) / 1024)),
-@@ -5961,9 +5996,30 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5961,9 +6003,30 @@ export class IPSecEngine implements IProtocolEngine {
          })),
        });
      }
@@ -1010,18 +1198,19 @@ index db2004645..26e30d3c6 100644
      return formatSaLifetime(this.globalSALifetimeKB, this.globalSALifetimeSeconds);
    }
 diff --git a/src/network/ipsec/IPSecTypes.ts b/src/network/ipsec/IPSecTypes.ts
-index 78b857270..25447ad35 100644
+index 78b857270..0adc00eef 100644
 --- a/src/network/ipsec/IPSecTypes.ts
 +++ b/src/network/ipsec/IPSecTypes.ts
-@@ -108,6 +108,7 @@ export interface CryptoMapEntry {
+@@ -108,6 +108,8 @@ export interface CryptoMapEntry {
    peerHostname?: string;
    /** Huawei `ike-peer NAME` — named peer whose remote-address feeds `peers`. */
    ikePeerName?: string;
 +  isakmpPolicyPriority?: number;
++  ikev2ProposalNames?: readonly string[];
    localIdentity?: string;
    acceptedPeerIdentities?: readonly string[];
    requirePeerIdentity?: boolean;
-@@ -256,6 +257,7 @@ export interface IKE_SA {
+@@ -256,6 +258,7 @@ export interface IKE_SA {
    exchangeMode?: 'main' | 'aggressive';
    failureReason?: string;
    failedPhase?: 1 | 2;
@@ -1042,18 +1231,78 @@ index ca9d87d8a..7a57dd3f5 100644
  }
  
  // ── DPD (Dead Peer Detection) ──────────────────────────────────────────
+diff --git a/src/network/ipsec/views/IkeAlgorithms.ts b/src/network/ipsec/views/IkeAlgorithms.ts
+index afa0f962d..91ad9f661 100644
+--- a/src/network/ipsec/views/IkeAlgorithms.ts
++++ b/src/network/ipsec/views/IkeAlgorithms.ts
+@@ -21,8 +21,8 @@ export type HashName = 'md5' | 'sha1' | 'sha256' | 'sha384' | 'sha512';
+ 
+ export function hashNameOf(word: string): HashName | null {
+   const compact = word.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^hmac|^esp|^ah/, '').replace(/hmac$/, '');
+-  if (compact === 'md5') return 'md5';
+-  if (compact === 'sha' || compact === 'sha1') return 'sha1';
++  if (compact === 'md5' || compact === 'md596') return 'md5';
++  if (compact === 'sha' || compact === 'sha1' || compact === 'sha196') return 'sha1';
+   if (compact === 'sha256' || compact === 'sha2256') return 'sha256';
+   if (compact === 'sha384' || compact === 'sha2384') return 'sha384';
+   if (compact === 'sha512' || compact === 'sha2512') return 'sha512';
 diff --git a/src/network/ipsec/views/VrpIkePeer.ts b/src/network/ipsec/views/VrpIkePeer.ts
-index d3ab07ff0..cccf02700 100644
+index d3ab07ff0..db0db808e 100644
 --- a/src/network/ipsec/views/VrpIkePeer.ts
 +++ b/src/network/ipsec/views/VrpIkePeer.ts
-@@ -117,6 +117,7 @@ function applyToEntry(entry: CryptoMapEntry, peer: VrpKeyringPeer, fallbackName:
+@@ -87,11 +87,18 @@ function proposalsFor(engine: IPSecEngine, peer: VrpKeyringPeer): ISAKMPPolicy[]
+     .sort((a, b) => a.priority - b.priority);
+ }
+ 
+-function programIkev2(engine: IPSecEngine, peer: VrpKeyringPeer): string {
++interface ProgrammedPeer {
++  readonly profileName: string;
++  readonly proposalNames: readonly string[];
++}
++
++function programIkev2(engine: IPSecEngine, peer: VrpKeyringPeer): ProgrammedPeer {
+   const profileName = `${VRP_PROGRAMMED_PREFIX}${peer.name}`;
++  const proposalNames: string[] = [];
+   const policies = proposalsFor(engine, peer);
+   for (const policy of policies) {
+     const proposal = engine.getOrCreateIKEv2Proposal(`${profileName}-${policy.priority}`);
++    proposalNames.push(proposal.name);
+     proposal.encryption = [ikev2Cipher(policy.encryption)];
+     proposal.integrity = [hashNameOf(policy.hash) ?? policy.hash];
+     proposal.dhGroup = [policy.group];
+@@ -105,7 +112,7 @@ function programIkev2(engine: IPSecEngine, peer: VrpKeyringPeer): string {
+     const liveness = engine.getDPDConfig();
+     profile.dpd = liveness ?? undefined;
+   }
+-  return profileName;
++  return { profileName, proposalNames };
+ }
+ 
+ function localIdentityOf(peer: VrpKeyringPeer, fallbackName: string): string | undefined {
+@@ -113,10 +120,12 @@ function localIdentityOf(peer: VrpKeyringPeer, fallbackName: string): string | u
+   return peer.localId ?? fallbackName;
+ }
+ 
+-function applyToEntry(entry: CryptoMapEntry, peer: VrpKeyringPeer, fallbackName: string, profileName: string | undefined): void {
++function applyToEntry(entry: CryptoMapEntry, peer: VrpKeyringPeer, fallbackName: string, programmed: ProgrammedPeer | undefined): void {
    entry.ikeVersion = peer.onlyVersion;
    entry.exchangeMode = peer.onlyVersion === 2 ? undefined : peer.exchangeMode;
-   entry.ikev2ProfileName = peer.onlyVersion === 2 ? profileName : undefined;
+-  entry.ikev2ProfileName = peer.onlyVersion === 2 ? profileName : undefined;
++  entry.ikev2ProfileName = peer.onlyVersion === 2 ? programmed?.profileName : undefined;
++  entry.ikev2ProposalNames = programmed?.proposalNames;
 +  entry.isakmpPolicyPriority = peer.proposal;
    entry.localIdentity = localIdentityOf(peer, fallbackName);
    const checked = peer.remoteId !== undefined && peer.remoteIdType !== 'any' && peer.remoteIdType !== 'none';
    entry.acceptedPeerIdentities = checked ? [peer.remoteId!] : undefined;
+@@ -126,7 +135,7 @@ function applyToEntry(entry: CryptoMapEntry, peer: VrpKeyringPeer, fallbackName:
+ export function programVrpIkePeers(engine: IPSecEngine, sysname: string): void {
+   engine.forgetIkev2Objects(VRP_PROGRAMMED_PREFIX);
+   const fallbackName = vrpKeyring(engine).localName ?? sysname;
+-  const profiles = new Map<string, string>();
++  const profiles = new Map<string, ProgrammedPeer>();
+   for (const peer of vrpKeyringPeers(engine)) {
+     if (peer.onlyVersion !== 1) profiles.set(peer.name, programIkev2(engine, peer));
+   }
 diff --git a/tutoriels/ipsec-de-zero-a-heros/book.json b/tutoriels/ipsec-de-zero-a-heros/book.json
 index 361a4148e..af1e6d008 100644
 --- a/tutoriels/ipsec-de-zero-a-heros/book.json

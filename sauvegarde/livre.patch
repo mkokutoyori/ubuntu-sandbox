@@ -714,17 +714,17 @@ index 2bc0d391d..0b2d006ce 100644
  
 diff --git a/src/labs/ipsecZeroToHero/steps/partThree.ts b/src/labs/ipsecZeroToHero/steps/partThree.ts
 new file mode 100644
-index 000000000..0cbed73d5
+index 000000000..53480b103
 --- /dev/null
 +++ b/src/labs/ipsecZeroToHero/steps/partThree.ts
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,190 @@
 +import type { TutorialStep } from '@/labs/tutorial/engine';
 +import { fortios, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
 +import { ESSAY_KEY } from '../keys';
-+import { MILLS } from '../plan';
++import { MILLS, SALES_ACCOUNT } from '../plan';
 +import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, SILENT, listen, stopAndRead } from './listening';
 +
-+const { treval, hotel } = MILLS;
++const { treval, hotel, extranet, kermaric, ancelin, brezac } = MILLS;
 +const NO_LOSS = /, 0% packet loss/;
 +const ALL_LOST = /, 100% packet loss/;
 +const ROAMER = '10.99.0.10';
@@ -779,10 +779,134 @@ index 000000000..0cbed73d5
 +  fortios('ch16-ranger-fgt', 'FGT-TREVAL', 'config firewall policy\ndelete 30\ndelete 31\nend\nconfig vpn ipsec phase2-interface\ndelete "VPN-ESSAI-P2"\nend\nconfig vpn ipsec phase1-interface\ndelete "VPN-ESSAI"\nend\nget vpn ipsec tunnel summary', [/'VPN-BREZAC'/], { forbids: [/ESSAI'|Command fail|parse error/] }),
 +];
 +
++const PKI = '/root/pki';
++const PEM = (label: string): RegExp => new RegExp(`(-----BEGIN ${label}-----[\\s\\S]*?-----END ${label}-----)`);
++const READ_CERTIFICATE = '-noout -serial -subject -issuer -dates -ext basicConstraints,keyUsage,extendedKeyUsage,crlDistributionPoints';
++const SIGN = 'openssl ca -config ca.cnf -batch -notext';
++const EDGES = { head: 2, tail: 2 };
++const HASH = /([0-9a-f]{64})/;
++const DROPBOX = `ftp://${SALES_ACCOUNT.login}:${SALES_ACCOUNT.password}@${extranet.public}`;
++const BREZAC_NAMES = `-subj "/C=FR/O=Les Moulins de Treval/CN=${brezac.public}" -addext "subjectAltName=IP:${brezac.public}"`;
++
++const THE_AUTHORITY: readonly TutorialStep[] = [
++  linux('ch17-atelier', 'SRV-ERP', `mkdir -p -m 700 ${PKI}\ncd ${PKI}\nmkdir emis\ntouch index.txt\necho 1000 > serial\necho 1000 > crlnumber`, SILENT),
++  linux('ch17-cle', 'SRV-ERP', 'openssl genrsa -out ca.key 4096\nls -l ca.key', [/^-rw------- 1 root root/m]),
++  linux('ch17-racine', 'SRV-ERP', 'openssl req -x509 -new -key ca.key -sha256 -days 3650 -subj "/C=FR/O=Les Moulins de Treval/CN=Moulins Root CA" -out moulins-ca.crt', SILENT),
++  linux('ch17-racine-lire', 'SRV-ERP', `openssl x509 -in moulins-ca.crt ${READ_CERTIFICATE}`, [/issuer=C = FR, O = Les Moulins de Treval, CN = Moulins Root CA/, /CA:TRUE/]),
++  linux('ch17-reglement', 'SRV-ERP', `cat > ca.cnf <<'EOF'
++[ ca ]
++default_ca = moulins
++
++[ moulins ]
++dir              = ${PKI}
++certificate      = $dir/moulins-ca.crt
++private_key      = $dir/ca.key
++database         = $dir/index.txt
++serial           = $dir/serial
++crlnumber        = $dir/crlnumber
++new_certs_dir    = $dir/emis
++default_md       = sha256
++default_days     = 825
++default_crl_days = 7
++policy           = politique
++x509_extensions  = passerelle
++copy_extensions  = copy
++unique_subject   = no
++
++[ politique ]
++countryName            = optional
++stateOrProvinceName    = optional
++localityName           = optional
++organizationName       = match
++organizationalUnitName = optional
++commonName             = supplied
++
++[ passerelle ]
++basicConstraints      = critical, CA:FALSE
++keyUsage              = critical, digitalSignature
++extendedKeyUsage      = serverAuth, clientAuth
++crlDistributionPoints = URI:http://${extranet.public}/moulins.crl
++EOF`, SILENT),
++  linux('ch17-guichet', 'SRV-ERP', `apt install -y tftpd-hpa > /dev/null 2>&1\nsed -i 's/--secure"/--secure --create"/' /etc/default/tftpd-hpa\nmkdir -p /srv/tftp\nchown tftp:tftp /srv/tftp\nsystemctl restart tftpd-hpa\ncp moulins-ca.crt /srv/tftp/`, SILENT),
++
++  fortios('ch17-fgt-demande', 'FGT-TREVAL', `execute vpn certificate local generate rsa FGT-VPN 2048 ${treval.public} FR Bretagne Treval "Les Moulins de Treval" Informatique\nexecute vpn certificate local export tftp FGT-VPN csr FGT-VPN.csr ${treval.server}`, SILENT, FORTIOS_REFUSED),
++  linux('ch17-fgt-demande-lire', 'SRV-ERP', 'openssl req -in /srv/tftp/FGT-VPN.csr -noout -verify -subject', [/CN = 203\.0\.113\.2/]),
++  linux('ch17-fgt-signer', 'SRV-ERP', `${SIGN} -in /srv/tftp/FGT-VPN.csr -out /srv/tftp/FGT-VPN.crt`, [/^Signature ok$/m, /^Database updated$/m]),
++  linux('ch17-fgt-lire', 'SRV-ERP', `openssl x509 -in /srv/tftp/FGT-VPN.crt ${READ_CERTIFICATE}`, [/^serial=1000$/m, /CA:FALSE/]),
++  linux('ch17-registre', 'SRV-ERP', 'cat index.txt\nls emis\ncat serial', [/^V\t/m, /^1000\.pem$/m, /^1001$/m]),
++  linux('ch17-verifier', 'SRV-ERP', 'openssl verify -CAfile moulins-ca.crt /srv/tftp/FGT-VPN.crt', [/FGT-VPN\.crt: OK$/m]),
++  fortios('ch17-fgt-importer', 'FGT-TREVAL', `execute vpn certificate ca import tftp moulins-ca.crt ${treval.server}\nexecute vpn certificate local import tftp FGT-VPN.crt ${treval.server}`, SILENT, FORTIOS_REFUSED),
++  fortios('ch17-fgt-vue', 'FGT-TREVAL', 'get vpn certificate ca\nget vpn certificate local | grep FGT', [/CA_Cert_1/, /FGT-VPN/]),
++
++  ios('ch17-cisco-cle', 'R-KERMARIC', 'enable\nconfigure terminal\nip domain-name moulins.example\ncrypto key generate rsa general-keys label KERMARIC modulus 2048', [/The name for the keys will be: KERMARIC/], { forbids: [/^% (?:Invalid|Please)/m] }),
++  ios('ch17-cisco-confiance', 'R-KERMARIC', `crypto pki trustpoint MOULINS\nenrollment terminal\nsubject-name CN=${kermaric.public},O=Les Moulins de Treval,C=FR\nrsakeypair KERMARIC\nrevocation-check crl\nexit`, SILENT, REFUSED),
++  linux('ch17-racine-pem', 'SRV-ERP', 'cat moulins-ca.crt', [PEM('CERTIFICATE')], { capture: { CA: PEM('CERTIFICATE') }, ...EDGES }),
++  ios('ch17-cisco-ca', 'R-KERMARIC', 'crypto pki authenticate MOULINS', [/Trustpoint CA certificate accepted\./], { typed: '$CA\nquit' }),
++  linux('ch17-empreinte', 'SRV-ERP', 'openssl x509 -in moulins-ca.crt -noout -fingerprint -md5\nopenssl x509 -in moulins-ca.crt -noout -fingerprint -sha1', [/^sha1 Fingerprint=/im]),
++  ios('ch17-cisco-demande', 'R-KERMARIC', 'crypto pki enroll MOULINS', [PEM('CERTIFICATE REQUEST')], { capture: { KERMARIC: PEM('CERTIFICATE REQUEST') } }),
++  linux('ch17-cisco-signer', 'SRV-ERP', `cat > kermaric.csr <<'EOF'\n$KERMARIC\nEOF\n${SIGN} -in kermaric.csr -out kermaric.crt\ncat kermaric.crt`, [/^Database updated$/m], { capture: { SIGNED: PEM('CERTIFICATE') }, head: 14, tail: 2 }),
++  ios('ch17-cisco-importer', 'R-KERMARIC', 'crypto pki import MOULINS certificate', [/% Router Certificate successfully imported/], { typed: '$SIGNED\nquit' }),
++  ios('ch17-cisco-vue', 'R-KERMARIC', 'end\nwrite memory\nshow crypto pki certificates MOULINS verbose', [/^Certificate$/m, /^CA Certificate$/m, /Associated Trustpoints: MOULINS/], { ...REFUSED, head: 24, tail: 1 }),
++
++  fortios('ch17-sortie', 'FGT-TREVAL', `config firewall address\nedit "SRV-ERP"\nset subnet ${treval.server} 255.255.255.255\nnext\nedit "SRV-EXTRANET"\nset subnet ${extranet.public} 255.255.255.255\nnext\nend\nconfig firewall policy\nedit 50\nset name "ERP-vers-Extranet"\nset srcintf "port1"\nset dstintf "wan1"\nset srcaddr "SRV-ERP"\nset dstaddr "SRV-EXTRANET"\nset action accept\nset schedule "always"\nset service "FTP" "HTTP" "SSH"\nset nat enable\nnext\nend`, [/new entry '50' added/], FORTIOS_REFUSED),
++  linux('ch17-publier-racine', 'SRV-ERP', `CASIER=${DROPBOX}\ncurl -s -T moulins-ca.crt $CASIER/`, SILENT),
++  linux('ch17-faux-direct', 'ECOUTE', `CASIER=${DROPBOX}\ncurl -s $CASIER/moulins-ca.crt -o moulins-ca.crt\nopenssl req -x509 -newkey rsa:2048 -nodes -keyout faux.key -days 825 -subj "/C=FR/O=Les Moulins de Treval/CN=${treval.public}" -out faux.crt 2> /dev/null\nopenssl verify -CAfile moulins-ca.crt faux.crt`, [/error 18/, /verification failed/]),
++  linux('ch17-faux-ca', 'ECOUTE', `openssl req -x509 -newkey rsa:2048 -nodes -keyout fausse-ca.key -days 3650 -subj "/C=FR/O=Les Moulins de Treval/CN=Moulins Root CA" -out fausse-ca.crt 2> /dev/null\nopenssl req -new -key faux.key -subj "/C=FR/O=Les Moulins de Treval/CN=${treval.public}" -out faux.csr\nopenssl x509 -req -in faux.csr -CA fausse-ca.crt -CAkey fausse-ca.key -CAcreateserial -days 825 -out faux.crt\nopenssl x509 -in faux.crt -noout -issuer\nopenssl verify -CAfile moulins-ca.crt faux.crt`, [/issuer=C = FR, O = Les Moulins de Treval, CN = Moulins Root CA/, /error 7/, /verification failed/]),
++  linux('ch17-duree', 'SRV-ERP', 'openssl x509 -in moulins-ca.crt -noout -enddate\nopenssl x509 -in kermaric.crt -noout -enddate\nopenssl x509 -in kermaric.crt -noout -checkend 31536000', [/^Certificate will not expire$/m]),
++
++  linux('ch17-exo-gaspard', 'SRV-LABO', `openssl req -new -newkey rsa:2048 -nodes -keyout secours.key ${BREZAC_NAMES} -out secours.csr 2> /dev/null\ncurl -s -T secours.csr ${DROPBOX}/demande-1.csr`, SILENT),
++  linux('ch17-exo-brezac', 'GW-BREZAC', `cd /etc/ipsec.d\nopenssl req -new -newkey rsa:2048 -nodes -keyout private/brezac.key ${BREZAC_NAMES} -out brezac.csr 2> /dev/null\nchmod 600 private/brezac.key\nCASIER=${DROPBOX}\ncurl -s -T brezac.csr $CASIER/demande-2.csr`, SILENT),
++  linux('ch17-exo-lire', 'SRV-ERP', 'for n in 1 2; do curl -s $CASIER/demande-$n.csr -o demande-$n.csr; openssl req -in demande-$n.csr -noout -verify -subject; done', [/^subject=.*203\.0\.113\.18\n[\s\S]*^subject=.*203\.0\.113\.18$/m]),
++  linux('ch17-exo-telephone', 'GW-BREZAC', 'openssl pkey -in private/brezac.key -pubout | openssl sha256', [HASH], { capture: { DICTEE: HASH } }),
++  linux('ch17-exo-empreintes', 'SRV-ERP', 'for n in 1 2; do echo "demande $n"; openssl req -in demande-$n.csr -noout -pubkey | openssl sha256; done', [/^demande 2$/m]),
++  linux('ch17-exo-signer', 'SRV-ERP', `rm demande-1.csr\n${SIGN} -in demande-2.csr -out brezac.crt 2> /dev/null\nopenssl x509 -in brezac.crt -noout -serial -subject -ext subjectAltName,extendedKeyUsage\ncurl -s -T brezac.crt $CASIER/\ncat index.txt`, [/IP Address:203\.0\.113\.18/, /(?:^V\t.*\n?){3}/m]),
++  linux('ch17-exo-installer', 'GW-BREZAC', 'curl -s $CASIER/moulins-ca.crt -o cacerts/moulins-ca.crt\ncurl -s $CASIER/brezac.crt -o certs/brezac.crt\nopenssl verify -CAfile cacerts/moulins-ca.crt certs/brezac.crt\nopenssl x509 -in cacerts/moulins-ca.crt -noout -fingerprint -sha1\nipsec rereadall\nipsec listcacerts', [/brezac\.crt: OK/, /Moulins Root CA/]),
++];
++
++const CRL_URL = `http://${extranet.public}/moulins.crl`;
++const SHOW_LAST_PKI_LINES = 'show logging | include PKI|CRYPTO';
++
++const CERTIFICATE_TUNNEL: readonly TutorialStep[] = [
++  linux('ch18-site-crl', 'SRV-EXTRANET', 'systemctl enable --now nginx\nchown yannick /var/www/html', [/nginx/]),
++  linux('ch18-crl', 'SRV-ERP', 'openssl ca -config ca.cnf -gencrl -out moulins.crl\nopenssl crl -in moulins.crl -noout -issuer -lastupdate -nextupdate -crlnumber\nopenssl crl -in moulins.crl -outform DER -out moulins.der', [/^nextUpdate=/m]),
++  linux('ch18-ssh', 'SRV-ERP', `ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/id_ed25519\nssh-copy-id -o StrictHostKeyChecking=accept-new yannick@${extranet.public}`, [/Number of key\(s\) added: 1/], { typed: SALES_ACCOUNT.password }),
++  linux('ch18-script', 'SRV-ERP', `cat > /root/pki/publier-crl.sh <<'EOF'\n#!/bin/bash\ncd /root/pki || exit 1\nopenssl ca -config ca.cnf -gencrl -out moulins.crl\nopenssl crl -in moulins.crl -outform DER -out moulins.der\nscp -q moulins.der yannick@${extranet.public}:/var/www/html/moulins.crl\nEOF\nchmod 700 publier-crl.sh\n./publier-crl.sh\ncurl -sI ${CRL_URL} | head -n 1`, [/200 OK/]),
++  linux('ch18-cron', 'SRV-ERP', "echo '0 3 * * * root /root/pki/publier-crl.sh' > /etc/cron.d/publier-crl\ncat /etc/cron.d/publier-crl", [/0 3 \* \* \*/]),
++  fortios('ch18-fgt-pair', 'FGT-TREVAL', `config user peer\nedit "PAIR-KERMARIC"\nset ca "CA_Cert_1"\nset cn "${kermaric.public}"\nnext\nend\nconfig vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset authmethod signature\nset certificate "FGT-VPN"\nset peertype peer\nset peer "PAIR-KERMARIC"\nnext\nend`, [/new entry 'PAIR-KERMARIC' added/], FORTIOS_REFUSED),
++  fortios('ch18-fgt-lire', 'FGT-TREVAL', 'show vpn ipsec phase1-interface VPN-KERMARIC', [/set authmethod signature/]),
++  ios('ch18-cisco-relancer', 'R-KERMARIC', 'clear crypto session', SILENT),
++  powershell('ch18-moitie', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 0/]),
++  ios('ch18-moitie-journal', 'R-KERMARIC', SHOW_LAST_PKI_LINES, [/./]),
++  ios('ch18-cisco-profil', 'R-KERMARIC', 'configure terminal\ncrypto ikev2 profile PROFIL-TREVAL\nno authentication local pre-share\nno authentication remote pre-share\nauthentication local rsa-sig\nauthentication remote rsa-sig\nno keyring local CLES\npki trustpoint MOULINS\nend\nwrite memory\nshow running-config | section ikev2 profile', [/pki trustpoint MOULINS/], REFUSED),
++  listen('ch18-ecoute', 'certificats.pcap', `host ${treval.public} and host ${kermaric.public}`),
++  powershell('ch18-pings', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2/]),
++  stopAndRead('ch18-lecture', 'tcpdump -n -v -r certificats.pcap udp', [/isakmp/]),
++  ios('ch18-cisco-sa', 'R-KERMARIC', 'show crypto ikev2 sa', [/Auth sign: RSA, Auth verify: RSA/]),
++  ios('ch18-cisco-crl', 'R-KERMARIC', 'show crypto pki crls', [/203\.0\.113\.22\/moulins\.crl/]),
++  linux('ch18-nginx', 'SRV-EXTRANET', 'cat /var/log/nginx/access.log', [/^203\.0\.113\.10 .*GET \/moulins\.crl/m]),
++  powershell('ch18-ancelin', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [/Received = 2/]),
++  ios('ch18-oublier-cle-cisco', 'R-KERMARIC', 'configure terminal\nno crypto ikev2 keyring CLES\nend\nwrite memory\nshow running-config | include Froment', [/\[OK\]/], REFUSED),
++  fortios('ch18-oublier-cle-fgt', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nunset psksecret\nnext\nend\nshow vpn ipsec phase1-interface VPN-KERMARIC', [/authmethod signature/], FORTIOS_REFUSED),
++
++  linux('ch18-revoquer', 'SRV-ERP', 'openssl ca -config ca.cnf -revoke emis/1000.pem -crl_reason keyCompromise\nhead -n 1 index.txt\n./publier-crl.sh\nopenssl crl -in moulins.crl -noout -text | sed -n "/Revoked Certificates/,/Signature/p"', [/^R\t/m, /Serial Number: 1000/]),
++  ios('ch18-toujours-crl', 'R-KERMARIC', 'clear crypto session\nshow crypto pki crls', [/NextUpdate/]),
++  powershell('ch18-toujours', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2/]),
++  ios('ch18-relire-crl', 'R-KERMARIC', 'clear crypto pki crls\nclear crypto session', SILENT),
++  powershell('ch18-refuse', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 0/]),
++  ios('ch18-refuse-journal', 'R-KERMARIC', SHOW_LAST_PKI_LINES, [/%PKI-3-CERTIFICATE_REVOKED/]),
++  fortios('ch18-renouveler', 'FGT-TREVAL', `execute vpn certificate local generate rsa FGT-VPN-2 2048 ${treval.public} FR Bretagne Treval "Les Moulins de Treval" Informatique\nexecute vpn certificate local export tftp FGT-VPN-2 csr FGT-VPN-2.csr ${treval.server}`, SILENT, FORTIOS_REFUSED),
++  linux('ch18-renouveler-signer', 'SRV-ERP', `${SIGN} -in /srv/tftp/FGT-VPN-2.csr -out /srv/tftp/FGT-VPN-2.crt 2> /dev/null\ncut -c 1-60 index.txt`, [/^R\t[\s\S]*^V\t/m]),
++  fortios('ch18-renouveler-poser', 'FGT-TREVAL', `execute vpn certificate local import tftp FGT-VPN-2.crt ${treval.server}\nconfig vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset certificate "FGT-VPN-2"\nnext\nend\nconfig vpn certificate local\ndelete "FGT-VPN"\nend`, SILENT, FORTIOS_REFUSED),
++  powershell('ch18-renouveler-pings', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2/]),
++
++  fortios('ch18-exo-fgt', 'FGT-TREVAL', `config user peer\nedit "PAIR-BREZAC"\nset ca "CA_Cert_1"\nset cn "${brezac.public}"\nnext\nend\nconfig vpn ipsec phase1-interface\nedit "VPN-BREZAC"\nset authmethod signature\nset certificate "FGT-VPN-2"\nset peertype peer\nset peer "PAIR-BREZAC"\nunset psksecret\nnext\nend`, [/new entry 'PAIR-BREZAC' added/], FORTIOS_REFUSED),
++  linux('ch18-exo-conf', 'GW-BREZAC', 'cat /etc/ipsec.conf /etc/ipsec.secrets', [/conn/]),
++];
++
 +const READING_PAUSE_MS = 20_000;
 +
 +export const PART_THREE_STEPS: readonly TutorialStep[] = [
-+  ...CROSSING_A_NAT,
++  ...CROSSING_A_NAT, ...THE_AUTHORITY, ...CERTIFICATE_TUNNEL,
 +].map((step) => ({ advanceMs: READING_PAUSE_MS, ...step }));
 diff --git a/src/labs/ipsecZeroToHero/steps/partTwo.ts b/src/labs/ipsecZeroToHero/steps/partTwo.ts
 index cd5037647..6f0d84a3a 100644
@@ -1223,25 +1347,65 @@ index d4e7dffd3..41b19c394 100644
    const out = opts.get('-out');
    const text = trace;
    if (typeof out === 'string') {
+diff --git a/src/network/devices/CiscoRouter.ts b/src/network/devices/CiscoRouter.ts
+index e7db79ecb..fecffe6d5 100644
+--- a/src/network/devices/CiscoRouter.ts
++++ b/src/network/devices/CiscoRouter.ts
+@@ -143,6 +143,8 @@ export class CiscoRouter extends Router {
+     localKey: import('../pki/PkiKeyPair').PkiPrivateKey;
+     trustAnchors: readonly import('../pki/X509Certificate').X509Certificate[];
+     crls?: readonly import('../pki/CertificateRevocationList').CertificateRevocationList[];
++    crlSource?: (cert: import('../pki/X509Certificate').X509Certificate) => import('../pki/CertificateRevocationList').CertificateRevocationList | null;
++    trustpoint?: string;
+     revocationCheck?: 'none' | 'crl' | 'crl-strict' | 'ocsp';
+     clock?: () => number;
+     ocspResponder?: import('../pki/OcspResponder').IOcspResponder;
+@@ -150,6 +152,7 @@ export class CiscoRouter extends Router {
+     const verifier = new CertificateVerifierImpl({
+       trustAnchors: config.trustAnchors,
+       crls: config.crls,
++      crlSource: config.crlSource,
+       revocationCheck: config.revocationCheck ?? 'none',
+       clock: config.clock ?? (() => this.getSystemClockMs()),
+       ocspResponder: config.ocspResponder,
+@@ -162,7 +165,7 @@ export class CiscoRouter extends Router {
+       revocationCheck: config.revocationCheck,
+       clock: config.clock ?? (() => this.getSystemClockMs()),
+       verifier,
+-    });
++    }, config.trustpoint);
+   }
+ 
+   clearIkeCertAuth(): void {
+diff --git a/src/network/devices/inspection/config/LoggingConfig.ts b/src/network/devices/inspection/config/LoggingConfig.ts
+index 8e7942a55..c2f900848 100644
+--- a/src/network/devices/inspection/config/LoggingConfig.ts
++++ b/src/network/devices/inspection/config/LoggingConfig.ts
+@@ -59,8 +59,8 @@ const EVENT_MNEMONICS: Readonly<Record<string, string | null>> = {
+   'equipment:send-error': null,
+   'host:route-add-fail': null,
+   'ipsec:anti-replay': 'PKT_REPLAY_ERR',
+-  'ipsec:cert-revoked': 'IKMP_INVAL_CERT',
+-  'ipsec:cert-verify-failed': 'IKMP_INVAL_CERT',
++  'ipsec:cert-revoked': null,
++  'ipsec:cert-verify-failed': null,
+   'ipsec:mcast-invalid': 'RECVD_PKT_INV_SPI',
+   'ipsec:mcast-no-sa': 'RECVD_PKT_INV_SPI',
+   'ipsec:mcast-unknown-spi': 'RECVD_PKT_INV_SPI',
 diff --git a/src/network/devices/linux/ipsec/Charon.ts b/src/network/devices/linux/ipsec/Charon.ts
-index 7b687e784..27c81a3f8 100644
+index 7b687e784..e46a8b005 100644
 --- a/src/network/devices/linux/ipsec/Charon.ts
 +++ b/src/network/devices/linux/ipsec/Charon.ts
-@@ -1,3 +1,4 @@
-+import { parseDuration } from '../coreutils';
- import { IPAddress, SubnetMask, IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP, UDP_PORT_IKE, UDP_PORT_IKE_NAT_T, icmpTypeNumber } from '../../../core/types';
- import type { ICMPPacket, IPv4Packet, UDPPacket } from '../../../core/types';
- import type { IEventBus } from '@/events/EventBus';
-@@ -63,6 +64,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
+@@ -63,6 +63,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
  const PSK_METHOD = 'pre-shared key';
  const CERTIFICATE_AUTHENTICATED = '';
  const CHARON_CONF_PATH = '/etc/strongswan.d/charon.conf';
 +const STRONGSWAN_CONF_PATH = '/etc/strongswan.conf';
-+const DEFAULT_NAT_KEEPALIVE = '20s';
++const DEFAULT_NAT_KEEPALIVE = 20;
  const AUTHENTICATION_REASONS = /PSK mismatch|AUTHENTICATION_FAILED|Certificate|Peer ID|TS_UNACCEPTABLE|No matching transform/;
  const EAP_CLIENT_METHODS: ReadonlySet<string> = new Set(['eap', 'eap-mschapv2']);
  const MSCHAPV2_ERROR_NAMES: Readonly<Record<number, string>> = Object.freeze({
-@@ -341,6 +344,7 @@ export class Charon {
+@@ -341,6 +343,7 @@ export class Charon {
      const engine = new IPSecEngine(this.engineHost());
      engine.setEventBus(this.host.bus());
      engine.setReplayWindowSize(REPLAY_WINDOW);
@@ -1249,7 +1413,7 @@ index 7b687e784..27c81a3f8 100644
      engine.setConfigMethod((peerIp, request, entry) => this.assignConfiguration(peerIp, request, entry ?? null));
      engine.start();
      this.engine = engine;
-@@ -641,9 +645,9 @@ export class Charon {
+@@ -641,9 +644,9 @@ export class Charon {
      const opening = dbg0('IKE', resolved.version === 1
        ? `initiating ${isAggressive(conn) ? 'Aggressive' : 'Main'} Mode IKE_SA ${ikeName}[${uniqueId}] to ${peer}`
        : `initiating IKE_SA ${ikeName}[${uniqueId}] to ${peer}`);
@@ -1261,7 +1425,7 @@ index 7b687e784..27c81a3f8 100644
  
      const localRounds = authRoundsOf(conn, 'left');
      const remoteRounds = authRoundsOf(conn, 'right');
-@@ -720,6 +724,16 @@ export class Charon {
+@@ -720,6 +723,16 @@ export class Charon {
        ...(credential === null && psk === null ? [] : [dbg0('IKE', `establishing CHILD_SA ${name}{${this.nextChildId}}${this.traps.has(name)
          ? ` reqid ${this.traps.get(name)?.policies.endpoints.reqid}` : ''}`)]),
      ]);
@@ -1278,7 +1442,7 @@ index 7b687e784..27c81a3f8 100644
      if (!engine.hasIkeSA(peer.toString()) && authLines.length > 0) {
        lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth(), ...authLines);
        return fail();
-@@ -1188,9 +1202,20 @@ export class Charon {
+@@ -1188,9 +1201,20 @@ export class Charon {
      return exchange;
    }
  
@@ -1297,11 +1461,11 @@ index 7b687e784..27c81a3f8 100644
 +  }
 +
 +  private natKeepaliveSeconds(): number {
-+    return parseDuration(this.daemonOption('keep_alive') ?? DEFAULT_NAT_KEEPALIVE) ?? 0;
++    return parseDuration(this.daemonOption('keep_alive'), DEFAULT_NAT_KEEPALIVE);
    }
  
    private serves(resolved: ResolvedConn, delivery: CharonDelivery, version: 1 | 2): boolean {
-@@ -1858,6 +1883,7 @@ export class Charon {
+@@ -1858,6 +1882,7 @@ export class Charon {
        egressInterfaceFor: (destination) => host.egressFor(destination)?.interfaceName,
        sendUdp: (destination, port, payload, destinationPort) => {
          if (isIkeExchange(payload)) this.answering(destination, payload);
@@ -1372,6 +1536,323 @@ index 61f39eec7..c435dde5a 100644
    /**
     * Age out stale sessions using per-protocol timeouts (RFC 4787/6146).
     * Call without arguments to use the configured timeout values.
+diff --git a/src/network/devices/router/pki/CertificateDisplay.ts b/src/network/devices/router/pki/CertificateDisplay.ts
+index b10f9ddd6..1753e715d 100644
+--- a/src/network/devices/router/pki/CertificateDisplay.ts
++++ b/src/network/devices/router/pki/CertificateDisplay.ts
+@@ -22,17 +22,19 @@ export function certificateFingerprints(certificate: X509Certificate): { md5: st
+   return { md5: colonHex(md5(der)), sha1: colonHex(sha1(der)) };
+ }
+ 
++export const displayedSerial = (serial: string): string => serial.replace(/^(?:00)+(?=..)/, '');
++
+ const nameLines = (distinguishedName: string): string[] =>
+   distinguishedName.split(',').map((part) => `  ${part.trim().toLowerCase()}`);
+ 
+ export function describeCertificate(certificate: X509Certificate, title: string, associated: string, usage: string, verbose: boolean): string[] {
+   if (!verbose) {
+-    return [title, '  Status: Available', `  Certificate Serial Number: ${certificate.serialNumber}`, `  Key Usage: ${usage}`];
++    return [title, '  Status: Available', `  Certificate Serial Number: ${displayedSerial(certificate.serialNumber)}`, `  Key Usage: ${usage}`];
+   }
+   const fingerprints = certificateFingerprints(certificate);
+   const usages = certificate.extensions?.keyUsage ?? [];
+   return [
+-    title, '  Status: Available', '  Version: 3', `  Certificate Serial Number: ${certificate.serialNumber}`,
++    title, '  Status: Available', '  Version: 3', `  Certificate Serial Number: ${displayedSerial(certificate.serialNumber)}`,
+     `  Certificate Usage: ${usage}`,
+     '  Issuer:', ...nameLines(certificate.issuer).map((line) => `  ${line}`),
+     '  Subject:', ...nameLines(certificate.subject).map((line) => `  ${line}`),
+diff --git a/src/network/devices/router/pki/PublishedCrl.ts b/src/network/devices/router/pki/PublishedCrl.ts
+new file mode 100644
+index 000000000..90ce59ae3
+--- /dev/null
++++ b/src/network/devices/router/pki/PublishedCrl.ts
+@@ -0,0 +1,26 @@
++import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
++import type { X509Certificate } from '@/network/pki/X509Certificate';
++import { fetchPublishedCrl } from '@/network/http/crl/CrlHttpClient';
++import type { TcpStack } from '@/network/tcp/TcpStack';
++import type { PkiTrustpoint } from '../security/CiscoSecurityConfig';
++
++interface CrlRequester {
++  getTcpStack(): TcpStack;
++  getSystemClockMs(): number;
++  readonly hostsTable: { resolve(name: string): string | null };
++}
++
++export function publishedCrlFor(router: CrlRequester, trustpoint: PkiTrustpoint, cert: X509Certificate): CertificateRevocationList | null {
++  const held = trustpoint.crl;
++  if (held !== undefined && held.issuer === cert.issuer && held.isFresh(router.getSystemClockMs())) return held;
++  const authority = trustpoint.caCert;
++  if (authority === undefined || authority.subject !== cert.issuer) return null;
++  for (const url of cert.extensions?.crlDistributionPoints ?? []) {
++    const crl = fetchPublishedCrl({ tcpStack: () => router.getTcpStack(), resolve: (name) => router.hostsTable.resolve(name) }, url);
++    if (crl === null || !crl.isValidSignature(authority.publicKey)) continue;
++    trustpoint.crl = crl;
++    trustpoint.crlOrigin = url;
++    return crl;
++  }
++  return null;
++}
+diff --git a/src/network/devices/router/pki/TrustpointEnrollment.ts b/src/network/devices/router/pki/TrustpointEnrollment.ts
+index 5cb956661..739ffd0a9 100644
+--- a/src/network/devices/router/pki/TrustpointEnrollment.ts
++++ b/src/network/devices/router/pki/TrustpointEnrollment.ts
+@@ -171,6 +171,7 @@ export async function requestCrl(host: TrustpointEnrollmentHost, name: string):
+   const crl = pemToCrl(reply.body);
+   if (!crl || !crl.isValidSignature(trustpoint.caCert.publicKey)) return '% The CRL received is not signed by the Certificate Authority';
+   trustpoint.crl = crl;
++  trustpoint.crlOrigin = undefined;
+   host.install(trustpoint);
+   const previous = crlTimers.get(trustpoint);
+   if (previous !== undefined) host.cancel(previous);
+@@ -181,6 +182,7 @@ export async function requestCrl(host: TrustpointEnrollmentHost, name: string):
+ export function clearCrls(host: TrustpointEnrollmentHost): void {
+   for (const trustpoint of host.security().pkiTrustpoints.values()) {
+     trustpoint.crl = undefined;
++    trustpoint.crlOrigin = undefined;
+     const timer = crlTimers.get(trustpoint);
+     if (timer !== undefined) host.cancel(timer);
+     crlTimers.delete(trustpoint);
+@@ -194,7 +196,7 @@ export function renderCrls(host: TrustpointEnrollmentHost): string {
+     const crl = trustpoint.crl;
+     if (!crl) continue;
+     out.push('CRL Issuer Name:', `    ${crl.issuer}`, `LastUpdate: ${iosDate(crl.thisUpdate)}`, `NextUpdate: ${iosDate(crl.nextUpdate)}`,
+-      'Retrieved from CRL Distribution Point:', '** CDP Not Published - Retrieved via SCEP');
++      'Retrieved from CRL Distribution Point:', trustpoint.crlOrigin === undefined ? '** CDP Not Published - Retrieved via SCEP' : `    ${trustpoint.crlOrigin}`);
+   }
+   return out.join('\n');
+ }
+diff --git a/src/network/devices/router/pki/TrustpointIdentity.ts b/src/network/devices/router/pki/TrustpointIdentity.ts
+new file mode 100644
+index 000000000..40b1470e2
+--- /dev/null
++++ b/src/network/devices/router/pki/TrustpointIdentity.ts
+@@ -0,0 +1,20 @@
++import type { CiscoRouter } from '../../CiscoRouter';
++import { getSecurityConfig, mapRevocationCheck } from '../../shells/cisco/CiscoSecurityCommands';
++import type { PkiTrustpoint } from '../security/CiscoSecurityConfig';
++import { publishedCrlFor } from './PublishedCrl';
++
++export function installTrustpointIdentity(router: CiscoRouter, trustpoint: PkiTrustpoint): void {
++  if (!trustpoint.caCert || !trustpoint.localCert || !trustpoint.localKey) return;
++  router.installIkeCertAuth({
++    trustpoint: trustpoint.name,
++    crlSource: (cert) => publishedCrlFor(router, trustpoint, cert),
++    localCert: trustpoint.localCert, localKey: trustpoint.localKey,
++    trustAnchors: getSecurityConfig(router).trustAnchorsFor(trustpoint),
++    crls: trustpoint.crl ? [trustpoint.crl] : [],
++    revocationCheck: mapRevocationCheck(trustpoint.revocationCheck),
++  });
++}
++
++export function installTrustpointIdentities(router: CiscoRouter): void {
++  for (const trustpoint of getSecurityConfig(router).pkiTrustpoints.values()) installTrustpointIdentity(router, trustpoint);
++}
+diff --git a/src/network/devices/router/security/CiscoSecurityConfig.ts b/src/network/devices/router/security/CiscoSecurityConfig.ts
+index 348d47223..57493e42f 100644
+--- a/src/network/devices/router/security/CiscoSecurityConfig.ts
++++ b/src/network/devices/router/security/CiscoSecurityConfig.ts
+@@ -309,6 +309,7 @@ export interface PkiTrustpoint {
+   keyExportable?: boolean;
+   /** The revocation list fetched from the CA by `crypto pki crl request` or at enrollment. */
+   crl?: import('../../../pki/CertificateRevocationList').CertificateRevocationList;
++  crlOrigin?: string;
+ }
+ 
+ export interface ParameterMapInspect {
+diff --git a/src/network/devices/shells/CiscoIOSShell.ts b/src/network/devices/shells/CiscoIOSShell.ts
+index e68bafb15..bac20039a 100644
+--- a/src/network/devices/shells/CiscoIOSShell.ts
++++ b/src/network/devices/shells/CiscoIOSShell.ts
+@@ -76,7 +76,7 @@ import { resolveCiscoInterfaceName } from './cli-utils';
+ import type { EzvpnClient } from '../../ipsec/ezvpn/EzvpnClient';
+ import { authenticateTrustpoint, authenticateFromTerminal, importRouterCertificate, requestFromTerminal, enrollTrustpoint, requestCrl, clearCrls, renderCrls, type TrustpointEnrollmentHost } from '../router/pki/TrustpointEnrollment';
+ import { PkiEnrollmentClient, parseDocumentUrl } from '../router/pki/PkiEnrollmentClient';
+-import { mapRevocationCheck } from './cisco/CiscoSecurityCommands';
++import { installTrustpointIdentities, installTrustpointIdentity } from '../router/pki/TrustpointIdentity';
+ import { parseBundle, mergeIntoTrustpool } from '../router/pki/TrustpoolBundle';
+ import { renderCertificates, renderCertificatesPem, renderTrustpool } from '../router/pki/CertificateDisplay';
+ import type { PkiTrustpoint } from '../router/security/CiscoSecurityConfig';
+@@ -1680,20 +1680,17 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
+         resolve: (name) => router().hostsTable.resolve(name),
+       }),
+       hostname: () => router()._getHostnameInternal(),
+-      install: (tp) => {
+-        if (!tp.caCert || !tp.localCert || !tp.localKey) return;
+-        router().installIkeCertAuth({
+-          localCert: tp.localCert, localKey: tp.localKey, trustAnchors: getSecurityConfig(router()).trustAnchorsFor(tp),
+-          crls: tp.crl ? [tp.crl] : [],
+-          revocationCheck: mapRevocationCheck(tp.revocationCheck),
+-        });
+-      },
++      install: (tp) => installTrustpointIdentity(router(), tp),
+       now: () => router().getSystemClockMs(),
+       after: (ms, fn) => router().scheduleAfter(ms, fn),
+       cancel: (handle) => router().cancelScheduled(handle),
+     };
+   }
+ 
++  trustpointChanged(trustpoint: PkiTrustpoint): void {
++    installTrustpointIdentity(this.d() as CiscoRouter, trustpoint);
++  }
++
+   private pkiHost(): PkiHost {
+     const device = this.d() as CiscoRouter;
+     const router = () => device;
+@@ -1765,7 +1762,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
+         const target = router();
+         if (source === null) {
+           getSecurityConfig(target).trustpool.certificates = [];
+-          this.reinstallIdentities(target);
++          installTrustpointIdentities(target);
+           return '';
+         }
+         this._pendingAsync = this.readUrl(source).then((read) =>
+@@ -1782,13 +1779,13 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
+       },
+       setChainValidation: (enabled) => {
+         getSecurityConfig(router()).trustpool.chainValidation = enabled;
+-        this.reinstallIdentities(router());
++        installTrustpointIdentities(router());
+       },
+       resetTrustpoolPolicy: () => {
+         const pool = getSecurityConfig(router()).trustpool;
+         pool.cabundleUrl = undefined;
+         pool.chainValidation = false;
+-        this.reinstallIdentities(router());
++        installTrustpointIdentities(router());
+       },
+       renderTrustpool: (policy) => renderTrustpool(getSecurityConfig(router()).trustpool, policy),
+       selectServer: (name) => { this.selectedPkiServer = name; },
+@@ -1874,17 +1871,10 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
+     const parsed = parseBundle(text);
+     if ('error' in parsed) return parsed.error;
+     mergeIntoTrustpool(getSecurityConfig(device).trustpool, parsed.certificates, clean);
+-    this.reinstallIdentities(device);
++    installTrustpointIdentities(device);
+     return '% PKI Trustpool import succeeded.';
+   }
+ 
+-  private reinstallIdentities(device: CiscoRouter): void {
+-    const enrollment = this.enrollmentHostFor(device);
+-    for (const trustpoint of getSecurityConfig(device).pkiTrustpoints.values()) {
+-      if (trustpoint.localCert && trustpoint.localKey && trustpoint.caCert) enrollment.install(trustpoint);
+-    }
+-  }
+-
+   private trustpointsNamed(device: CiscoRouter, name: string | null): PkiTrustpoint[] | string {
+     const all = getSecurityConfig(device).pkiTrustpoints;
+     if (name === null) return [...all.values()];
+@@ -1902,11 +1892,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
+     if (imported.error) return imported.error;
+     installTrustpointPem(trustpoint, imported, exportable);
+     if (trustpoint.caCert && trustpoint.localCert && trustpoint.localKey) {
+-      device.installIkeCertAuth({
+-        localCert: trustpoint.localCert, localKey: trustpoint.localKey, trustAnchors: getSecurityConfig(device).trustAnchorsFor(trustpoint),
+-        crls: trustpoint.crl ? [trustpoint.crl] : [],
+-        revocationCheck: mapRevocationCheck(trustpoint.revocationCheck),
+-      });
++      this.enrollmentHostFor(device).install(trustpoint);
+       return success;
+     }
+     return '% CA certificate imported.';
+diff --git a/src/network/devices/shells/cisco/CiscoIPSecIKEv2Commands.ts b/src/network/devices/shells/cisco/CiscoIPSecIKEv2Commands.ts
+index 3ae135a07..54543f41b 100644
+--- a/src/network/devices/shells/cisco/CiscoIPSecIKEv2Commands.ts
++++ b/src/network/devices/shells/cisco/CiscoIPSecIKEv2Commands.ts
+@@ -352,6 +352,45 @@ export function buildIKEv2ProfileCommands(trie: CommandTrie, ctx: CiscoShellCont
+     return '';
+   });
+ 
++  const selectedProfile = () => {
++    const name = ctx.getSelectedIKEv2Profile();
++    return name ? eng(ctx).getOrCreateIKEv2Profile(name) : null;
++  };
++  trie.registerGreedy('no keyring', 'Remove the keyring from the profile', () => {
++    const profile = selectedProfile();
++    if (profile) { profile.keyringName = undefined; profile.keyringLocalName = undefined; }
++    return '';
++  });
++  trie.registerGreedy('no keyring local', 'Remove the local keyring from the profile', () => {
++    const profile = selectedProfile();
++    if (profile) profile.keyringLocalName = undefined;
++    return '';
++  });
++  trie.registerGreedy('no authentication local', 'Remove the local authentication method', () => {
++    const profile = selectedProfile();
++    if (profile) profile.authLocal = '';
++    return '';
++  });
++  trie.registerGreedy('no authentication remote', 'Remove the remote authentication method', () => {
++    const profile = selectedProfile();
++    if (profile) profile.authRemote = '';
++    return '';
++  });
++  trie.registerGreedy('pki trustpoint', 'Trustpoint used by the RSA signature authentication method', ([trustpoint, use]) => {
++    const profile = selectedProfile();
++    if (!profile) return '';
++    if (use !== 'verify') profile.signTrustpoint = trustpoint;
++    if (use !== 'sign') profile.verifyTrustpoint = trustpoint;
++    return '';
++  });
++  trie.registerGreedy('no pki trustpoint', 'Remove a trustpoint from the profile', ([trustpoint, use]) => {
++    const profile = selectedProfile();
++    if (!profile) return '';
++    if (use !== 'verify' && profile.signTrustpoint === trustpoint) profile.signTrustpoint = undefined;
++    if (use !== 'sign' && profile.verifyTrustpoint === trustpoint) profile.verifyTrustpoint = undefined;
++    return '';
++  });
++
+   trie.registerGreedy('identity local', 'Set local identity', (args) => {
+     const name = ctx.getSelectedIKEv2Profile();
+     if (!name) return '';
+@@ -490,6 +529,13 @@ Readonly<Record<string, ArgumentSpec | readonly ArgumentSpec[] | null>> = {
+   'authentication remote': METHODE_AUTH,
+   keyring: { name: 'nom', type: 'WORD', description: 'Name of the IKEv2 keyring' },
+   'keyring local': { name: 'nom', type: 'WORD', description: 'Name of the local IKEv2 keyring' },
++  'pki trustpoint': [
++    { name: 'trustpoint', type: 'WORD', description: 'The trustpoint name as defined in the global configuration' },
++    { ...IKEV2_ENUM('use', 'What the trustpoint is used for', [
++      ['sign', 'Use its certificate to create the digital signature sent to the peer'],
++      ['verify', 'Use its certificates to validate digital signatures received from the peer'],
++    ]), optional: true },
++  ],
+   'identity local': [IKEV2_ENUM('genre', 'Local identity', [
+     ['address', 'Use the interface address as the identity'],
+     ['dn', 'Use the certificate distinguished name'],
+@@ -564,6 +610,7 @@ export function ikev2ProfileSpecs(ctx: CiscoShellContext): CommandSpec[] {
+       buildIKEv2ProfileCommands(collector as unknown as CommandTrie, ctx),
+     {
+       modes: ['config-ikev2-profile'], minPrivilege: 15,
++      undoFromNegatedPaths: true,
+       argumentFor: (path) => IKEV2_PROFILE_ARGUMENTS[path],
+     },
+   );
+diff --git a/src/network/devices/shells/cisco/CiscoSecurityCommands.ts b/src/network/devices/shells/cisco/CiscoSecurityCommands.ts
+index 1361dc564..d05b96c0f 100644
+--- a/src/network/devices/shells/cisco/CiscoSecurityCommands.ts
++++ b/src/network/devices/shells/cisco/CiscoSecurityCommands.ts
+@@ -153,6 +153,7 @@ export function getSecurityConfig(router: object): CiscoSecurityConfig {
+ export interface CiscoSecurityShellContext extends CiscoShellContext {
+   setPkiTrustpoint?(name: string | null): void;
+   getPkiTrustpoint?(): string | null;
++  trustpointChanged?(trustpoint: PkiTrustpoint): void;
+   setClassMap?(name: string | null): void;
+   getClassMap?(): string | null;
+   setPolicyMap?(name: string | null): void;
+@@ -821,7 +822,10 @@ export function trustpointSubmodeSpecs(ctx: CiscoSecurityShellContext): CommandS
+       ['revocation-check', place('method', 'ENUM', 'How to check the revocation status',
+         { values: REVOCATION_MODES })],
+       'Set revocation check method',
+-      (entry, args) => { entry.revocationCheck = args.method.toLowerCase() as typeof entry.revocationCheck; }),
++      (entry, args) => {
++        entry.revocationCheck = args.method.toLowerCase() as typeof entry.revocationCheck;
++        ctx.trustpointChanged?.(entry);
++      }),
+     setting('trustpoint-rsakeypair',
+       ['rsakeypair', place('key', 'WORD', 'Name of the RSA key pair to bind')],
+       'Bind RSA keypair', (entry, args) => { entry.rsaKeypair = args.key; }),
 diff --git a/src/network/devices/windows/ras/RasDialer.ts b/src/network/devices/windows/ras/RasDialer.ts
 index 4e0a90e73..22fd97686 100644
 --- a/src/network/devices/windows/ras/RasDialer.ts
@@ -1393,11 +1874,66 @@ index 4e0a90e73..22fd97686 100644
      engine.setEventBus(host.bus());
      engine.start();
      host.bindUdp(UDP_PORT_IKE, (delivery) => this.receive(engine, delivery));
+diff --git a/src/network/http/crl/CrlHttpClient.ts b/src/network/http/crl/CrlHttpClient.ts
+new file mode 100644
+index 000000000..714f0891e
+--- /dev/null
++++ b/src/network/http/crl/CrlHttpClient.ts
+@@ -0,0 +1,31 @@
++import type { TcpStack } from '@/network/tcp/TcpStack';
++import { bytesToFileText } from '@/crypto/encoding';
++import { IPAddress } from '@/network/core/types';
++import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
++import { armourDer, isDerText, pemToCrl } from '@/network/pki/pem';
++import { parseDocumentUrl } from '@/network/devices/router/pki/PkiEnrollmentClient';
++import { Http1ClientSession } from '../http1/Http1ClientSession';
++import { createRequest } from '../semantics/types';
++
++export interface CrlWireDeps {
++  tcpStack(): TcpStack;
++  resolve(name: string): string | null;
++}
++
++export function fetchPublishedCrl(deps: CrlWireDeps, url: string): CertificateRevocationList | null {
++  const target = parseDocumentUrl(url);
++  if (target === null) return null;
++  const address = IPAddress.tryParse(target.host)?.toString() ?? deps.resolve(target.host);
++  if (address === null) return null;
++  const socket = deps.tcpStack().connect(address, target.port);
++  if (!socket || socket.state !== 'established') return null;
++  const session = new Http1ClientSession(deps.tcpStack(), address, target.port);
++  session.adopt(socket);
++  const request = createRequest('GET', target.path);
++  request.headers.set('Host', target.host);
++  const result = session.send(request);
++  session.close();
++  if (!result.ok || result.response?.statusCode !== 200) return null;
++  const body = bytesToFileText(result.response.body ?? new Uint8Array(0));
++  return isDerText(body) ? pemToCrl(armourDer(body, 'X509 CRL')) : null;
++}
 diff --git a/src/network/ipsec/IPSecEngine.ts b/src/network/ipsec/IPSecEngine.ts
-index db2004645..cc93f862c 100644
+index db2004645..6a43a2bbf 100644
 --- a/src/network/ipsec/IPSecEngine.ts
 +++ b/src/network/ipsec/IPSecEngine.ts
-@@ -780,6 +780,7 @@ interface IkeContext {
+@@ -104,6 +104,8 @@ import { IPSecSignalRefreshActor } from './actors';
+ import { PkiKeyPair } from '../pki/PkiKeyPair';
+ import { verificationToIkeReason } from './IkeCertAuthConfig';
+ import type { X509Certificate } from '../pki/X509Certificate';
++import type { VerificationFailure } from '../pki/CertificateVerifier';
++import { displayedSerial } from '../devices/router/pki/CertificateDisplay';
+ import { DdnsResolver } from './DdnsResolver';
+ import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+ 
+@@ -724,6 +726,8 @@ const ANNOUNCED_REMOVALS: ReadonlySet<SaRemovalReason> = new Set(['manual', 'lif
+ 
+ type IkeNegotiationScope = 'full' | 'ike' | 'child';
+ 
++const PUBLIC_KEY_AUTHENTICATION = /^(?:rsa|ecdsa)-sig/;
++
+ interface InitiatorNegotiation {
+   readonly entry: CryptoMapEntry;
+   readonly egressIface: string;
+@@ -780,6 +784,7 @@ interface IkeContext {
    readonly dhSecret: string | null;
    readonly ppkSecret?: string;
    readonly natT: boolean;
@@ -1405,7 +1941,7 @@ index db2004645..cc93f862c 100644
    readonly localIP: string;
    readonly entry?: CryptoMapEntry;
    readonly identity: string;
-@@ -939,6 +940,8 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -939,6 +944,8 @@ export class IPSecEngine implements IProtocolEngine {
    private readonly peerBySpi = new Map<string, string>();
    private readonly openingPorts = new Map<string, number>();
    private natKeepaliveInterval: number = 0;
@@ -1414,7 +1950,52 @@ index db2004645..cc93f862c 100644
    private readonly natKeepaliveTimers: Map<string, symbol> = new Map();
    private dpdConfig: DPDConfig | null = null;
    private natTraversalPolicy: NatTraversalPolicy = 'enable';
-@@ -1550,12 +1553,46 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -975,6 +982,7 @@ export class IPSecEngine implements IProtocolEngine {
+   // ── SA Database ──────────────────────────────────────────────────
+   /** peerIP → IKE_SA */
+   private ikeSADB: Map<string, IKE_SA> = new Map();
++  private readonly trustpointCertAuth: Map<string, import('./IkeCertAuthConfig').IkeCertAuthConfig> = new Map();
+   private ikeCertAuth: import('./IkeCertAuthConfig').IkeCertAuthConfig | null = null;
+   /** peerIP → IKEv2_SA */
+   private ikev2SADB: Map<string, IKEv2_SA> = new Map();
+@@ -1039,12 +1047,26 @@ export class IPSecEngine implements IProtocolEngine {
+   readonly outboundChain: FilterChain<IPSecOutboundContext>;
+ 
+   /** Test-only / multi-topology bus injection. */
+-  setIkeCertAuth(config: import('./IkeCertAuthConfig').IkeCertAuthConfig): void {
++  setIkeCertAuth(config: import('./IkeCertAuthConfig').IkeCertAuthConfig, trustpoint?: string): void {
+     this.ikeCertAuth = config;
++    if (trustpoint !== undefined) this.trustpointCertAuth.set(trustpoint, config);
+   }
+ 
+   private certAuthOf(entry: CryptoMapEntry | null | undefined): import('./IkeCertAuthConfig').IkeCertAuthConfig | null {
+-    return entry?.ikeAuthentication === undefined ? this.ikeCertAuth : entry.ikeCertAuth ?? null;
++    if (entry?.ikeAuthentication !== undefined) return entry.ikeCertAuth ?? null;
++    const profile = this.ikev2Profiles.get(entry?.ikev2ProfileName ?? '');
++    if (profile === undefined) return this.isakmpAsksForPreSharedKeysOnly(entry) ? null : this.ikeCertAuth;
++    if (!PUBLIC_KEY_AUTHENTICATION.test(profile.authLocal)) return null;
++    const signing = this.trustpointCertAuth.get(profile.signTrustpoint ?? '') ?? this.ikeCertAuth;
++    const verifying = this.trustpointCertAuth.get(profile.verifyTrustpoint ?? '') ?? signing;
++    return signing === null || verifying === null ? signing
++      : { ...signing, trustAnchors: verifying.trustAnchors, verifier: verifying.verifier, revocationCheck: verifying.revocationCheck };
++  }
++
++  private isakmpAsksForPreSharedKeysOnly(entry: CryptoMapEntry | null | undefined): boolean {
++    const policies = [...this.isakmpPolicies.values()];
++    return entry !== null && entry !== undefined && !this.dialsIkev2(entry)
++      && policies.length > 0 && policies.every((policy) => policy.auth === 'pre-share');
+   }
+ 
+   private entryServing(compatible: readonly CryptoMapEntry[], offer: IkeOfferMessage, srcIp: string): CryptoMapEntry | null {
+@@ -1063,6 +1085,7 @@ export class IPSecEngine implements IProtocolEngine {
+ 
+   clearIkeCertAuth(): void {
+     this.ikeCertAuth = null;
++    this.trustpointCertAuth.clear();
+   }
+ 
+   setEventBus(bus: IEventBus | null): void {
+@@ -1550,12 +1573,46 @@ export class IPSecEngine implements IProtocolEngine {
      }
    }
  
@@ -1461,7 +2042,7 @@ index db2004645..cc93f862c 100644
      const interval = version === 2 ? (this.ikev2NatKeepalive ?? this.natKeepaliveInterval) : this.natKeepaliveInterval;
      if (interval <= 0) return;
      const periodMs = interval * 1000;
-@@ -3957,9 +3994,17 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -3957,9 +4014,17 @@ export class IPSecEngine implements IProtocolEngine {
    private sendExchange(destIp: string, message: Omit<IkeExchangeMessage, 'type' | 'step'>): boolean {
      this.dbgIsakmp(`ISAKMP:(0): sending packet to ${destIp} my_port ${message.natTraversalPort ? 4500 : 500} peer_port ${message.natTraversalPort ? 4500 : 500}`
        + ` (${message.header.fromInitiator ? 'I' : 'R'}) ${this.ikeStateName(destIp)}`);
@@ -1479,7 +2060,27 @@ index db2004645..cc93f862c 100644
    setSessionLogging(enabled: boolean): void {
      this.sessionLogging = enabled;
    }
-@@ -4411,7 +4456,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -3970,9 +4035,17 @@ export class IPSecEngine implements IProtocolEngine {
+     this.cryptoSyslog('notifications', 'SESSION_STATUS', `Crypto tunnel is ${state}  Peer ${address}:${sa.natT ? 4500 : 500}       Id: ${address}`);
+   }
+ 
+-  private cryptoSyslog(severity: 'warnings' | 'notifications' | 'informational', mnemonic: string, text: string): void {
++  private refusedCertificate(certificate: X509Certificate, verdict: VerificationFailure): string {
++    if (verdict.reason === 'revoked') {
++      this.cryptoSyslog('errors', 'CERTIFICATE_REVOKED',
++        `Certificate chain validation has failed. The certificate (SN: ${displayedSerial(certificate.serialNumber)}) is revoked`, 'pki');
++    }
++    return verificationToIkeReason(verdict);
++  }
++
++  private cryptoSyslog(severity: 'errors' | 'warnings' | 'notifications' | 'informational', mnemonic: string, text: string, facility = 'crypto'): void {
+     (this.router as unknown as { getLoggingConfig?: () => { append: (s: string, t: string, m: string, r?: boolean, mn?: string) => void } | null })
+-      .getLoggingConfig?.()?.append(severity, 'crypto', text, true, mnemonic);
++      .getLoggingConfig?.()?.append(severity, facility, text, true, mnemonic);
+   }
+ 
+   private ikeStateName(peerIP: string): string {
+@@ -4411,7 +4484,7 @@ export class IPSecEngine implements IProtocolEngine {
      }));
      this.ikeUp(srcIp, pending.localIP, pending.ikeLifetimeSec ?? policy.lifetime, {
        version: 1, initiatorSpi: pending.offer.initiatorSpi, responderSpi: pending.responderSpi, weInitiated: true,
@@ -1488,7 +2089,7 @@ index db2004645..cc93f862c 100644
        entry: pending.entry, identity: srcIp,
      });
    }
-@@ -4515,7 +4560,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4515,7 +4588,7 @@ export class IPSecEngine implements IProtocolEngine {
      if (accept.configReply) this.configReplies.set(srcIp, accept.configReply);
      this.ikeUp(srcIp, pending.localIP, lifetime, {
        version: 2, initiatorSpi: pending.offer.initiatorSpi, responderSpi: pending.responderSpi, weInitiated: true,
@@ -1497,7 +2098,25 @@ index db2004645..cc93f862c 100644
        entry: pending.entry, identity: srcIp,
        ppkSecret: accept.ppkUsed === true ? ppkPolicy?.secret : undefined,
      });
-@@ -4957,7 +5002,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4562,7 +4635,7 @@ export class IPSecEngine implements IProtocolEngine {
+       if (!accept.certPayload) return 'Certificate unknown';
+       const peerCert = accept.certPayload.cert as X509Certificate;
+       const peerVerdict = certAuth.verifier.verify(peerCert);
+-      if (!peerVerdict.ok) return verificationToIkeReason(peerVerdict);
++      if (!peerVerdict.ok) return this.refusedCertificate(peerCert, peerVerdict);
+       const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
+       if (unwanted !== null) return unwanted;
+       if (!PkiKeyPair.verify(peerCert.publicKey, signed, accept.certPayload.authSignature)) return 'Certificate signature invalid';
+@@ -4839,7 +4912,7 @@ export class IPSecEngine implements IProtocolEngine {
+       if (!certAuth || !offer.certPayload) return 'Certificate unknown';
+       const peerCert = offer.certPayload.cert as X509Certificate;
+       const peerVerdict = certAuth.verifier.verify(peerCert);
+-      if (!peerVerdict.ok) return verificationToIkeReason(peerVerdict);
++      if (!peerVerdict.ok) return this.refusedCertificate(peerCert, peerVerdict);
+       const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
+       if (unwanted !== null) return unwanted;
+       const signed = `${offer.natSource ?? srcIp}|${offer.destination}|${offer.initiatorSpi}`;
+@@ -4957,7 +5030,7 @@ export class IPSecEngine implements IProtocolEngine {
      const { offer, peerEntry, natT } = session;
      const context: IkeContext = {
        version: offer.version, initiatorSpi: offer.initiatorSpi, responderSpi: session.responderSpi, weInitiated: false,
@@ -1506,6 +2125,57 @@ index db2004645..cc93f862c 100644
        identity: offer.identity, ppkSecret: session.ppkSecret,
      };
      this.childFailures.delete(srcIp);
+@@ -5393,17 +5466,23 @@ export class IPSecEngine implements IProtocolEngine {
+     return (egress === undefined ? null : this.router._ipsecLocalIp(egress)) ?? '';
+   }
+ 
++  private reportBadCertificate(peerKey: string, reason: string): void {
++    const verdict = /CRL stale/.test(reason) ? 'CA request failed!' : /signature/.test(reason) ? 'bad signature' : 'certificate invalid';
++    this.cryptoSyslog('notifications', 'IKMP_INVAL_CERT', `Certificate received from ${peerAddress(peerKey)} is bad: ${verdict}`);
++  }
++
+   private createFailedIKESA(peerIP: string, role: 'initiator' | 'responder', reason: string, stage: IKESAStatus = 'MM_NO_STATE'): void {
+     if (this.deferredIke.has(peerIP)) queueMicrotask(() => this.settleIke(peerIP, false));
+     const phase: 1 | 2 = /No matching (transform|IPSec)|Child SA|Phase 2/i.test(reason) ? 2 : 1;
+     this.announceFailure(peerIP, phase, reason);
+     const isSpecific = (r: string): boolean => /No matching|PSK mismatch|Interface down|No local policy|Certificate|CRL|RSA|AUTHENTICATION_FAILED|AUTHORIZATION_FAILED|MAX_USERS|MAX_LOGINS|NO_GROUP|pool|Peer ID|EAP method/i.test(r);
++    if (/Certificate|CRL/i.test(reason)) this.reportBadCertificate(peerIP, reason);
+     if (/Certificate revoked/i.test(reason)) {
+       Logger.warn(this.router.id, 'ipsec:cert-revoked',
+-        `${this.router.name}: %CRYPTO-4-IKE_QUICK_MODE_BAD_CERT peer=${peerIP} reason="Certificate revoked"`);
++        `${this.router.name}: certificate of ${peerIP} refused: Certificate revoked`);
+     } else if (/Certificate/i.test(reason) || /CRL/i.test(reason)) {
+       Logger.warn(this.router.id, 'ipsec:cert-verify-failed',
+-        `${this.router.name}: %CRYPTO-4-IKE_QUICK_MODE_BAD_CERT peer=${peerIP} reason="${reason}"`);
++        `${this.router.name}: certificate of ${peerIP} refused: ${reason}`);
+     }
+     const existing = this.ikeSADB.get(peerIP);
+     if (existing) {
+@@ -6387,6 +6466,11 @@ export class IPSecEngine implements IProtocolEngine {
+       if (prof.authRemote) lines.push(` authentication remote ${prof.authRemote}`);
+       if (prof.keyringName) lines.push(` keyring ${prof.keyringName}`);
+       if (prof.keyringLocalName) lines.push(` keyring local ${prof.keyringLocalName}`);
++      if (prof.signTrustpoint !== undefined && prof.signTrustpoint === prof.verifyTrustpoint) lines.push(` pki trustpoint ${prof.signTrustpoint}`);
++      else {
++        if (prof.signTrustpoint) lines.push(` pki trustpoint ${prof.signTrustpoint} sign`);
++        if (prof.verifyTrustpoint) lines.push(` pki trustpoint ${prof.verifyTrustpoint} verify`);
++      }
+       if (prof.lifetime !== undefined && prof.lifetime !== IPSEC_CONSTANTS.DEFAULT_IKEV2_SA_LIFETIME_S) lines.push(` lifetime ${prof.lifetime}`);
+       if (prof.dpd) lines.push(` dpd ${completeDpdArguments(prof.dpd)}`);
+     }
+diff --git a/src/network/ipsec/IPSecTypes.ts b/src/network/ipsec/IPSecTypes.ts
+index 78b857270..15cb2c2fa 100644
+--- a/src/network/ipsec/IPSecTypes.ts
++++ b/src/network/ipsec/IPSecTypes.ts
+@@ -202,6 +202,8 @@ export interface IKEv2Profile {
+   authRemote: string;  // 'pre-share'
+   keyringName?: string;
+   keyringLocalName?: string;
++  signTrustpoint?: string;
++  verifyTrustpoint?: string;
+   identityLocal?: string;
+   selfIdentity?: string;
+   dpd?: DPDConfig;
 diff --git a/src/network/ipsec/exchange/IkeWire.ts b/src/network/ipsec/exchange/IkeWire.ts
 index 7eee38191..dfcc76f39 100644
 --- a/src/network/ipsec/exchange/IkeWire.ts
@@ -1518,6 +2188,44 @@ index 7eee38191..dfcc76f39 100644
    if (payload instanceof Uint8Array) return payload.length;
    return isIkeDatagram(payload) ? ikeDatagramBytes(payload).length : UNDECODED_PAYLOAD_BYTES;
  }
+diff --git a/src/network/pki/CertificateVerifier.ts b/src/network/pki/CertificateVerifier.ts
+index 27f0dcf1b..87bfd5657 100644
+--- a/src/network/pki/CertificateVerifier.ts
++++ b/src/network/pki/CertificateVerifier.ts
+@@ -36,6 +36,7 @@ export type RevocationCheckMode = 'none' | 'crl' | 'crl-strict' | 'ocsp';
+ export interface CertificateVerifierOptions {
+   readonly trustAnchors: readonly X509Certificate[];
+   readonly crls?: readonly CertificateRevocationList[];
++  readonly crlSource?: (cert: X509Certificate) => CertificateRevocationList | null;
+   readonly revocationCheck?: RevocationCheckMode;
+   readonly clock?: () => number;
+   readonly ocspResponder?: IOcspResponder;
+@@ -53,6 +54,7 @@ export interface CertificateVerifierOptions {
+ export class CertificateVerifier {
+   private readonly trustAnchors: readonly X509Certificate[];
+   private readonly crls: readonly CertificateRevocationList[];
++  private readonly crlSource?: (cert: X509Certificate) => CertificateRevocationList | null;
+   private readonly revocationCheck: RevocationCheckMode;
+   private readonly clock: () => number;
+   private readonly ocspResponder?: IOcspResponder;
+@@ -73,6 +75,7 @@ export class CertificateVerifier {
+   constructor(opts: CertificateVerifierOptions) {
+     this.trustAnchors = opts.trustAnchors;
+     this.crls = opts.crls ?? [];
++    this.crlSource = opts.crlSource;
+     this.revocationCheck = opts.revocationCheck ?? 'none';
+     this.clock = opts.clock ?? simulationNowMs;
+     this.ocspResponder = opts.ocspResponder;
+@@ -143,7 +146,8 @@ export class CertificateVerifier {
+   }
+ 
+   private crlFailure(cert: X509Certificate, issuer: X509Certificate, now: number): VerificationFailure | null {
+-    const crl = this.crls.find((candidate) => candidate.issuer === cert.issuer);
++    const held = this.crls.find((candidate) => candidate.issuer === cert.issuer);
++    const crl = held?.isFresh(now) ? held : this.crlSource?.(cert) ?? held;
+     if (!crl) return this.crlMode === 'crl-strict' && !this.missingCrlOk ? { ok: false, reason: 'crl-stale' } : null;
+     if (!crl.isValidSignature(issuer.publicKey)) return { ok: false, reason: 'crl-untrusted' };
+     if (!crl.isFresh(now) && this.crlMode === 'crl-strict' && !this.allowStaleCrl) return { ok: false, reason: 'crl-stale' };
 diff --git a/src/network/pki/der/DistinguishedName.ts b/src/network/pki/der/DistinguishedName.ts
 index 4c7577a11..a6dc3bb7f 100644
 --- a/src/network/pki/der/DistinguishedName.ts
@@ -1541,6 +2249,112 @@ index 4c7577a11..a6dc3bb7f 100644
  }
  
  export function canonicalNameBytes(name: DerNode): Uint8Array {
+diff --git a/src/store/ciscoPki.ts b/src/store/ciscoPki.ts
+new file mode 100644
+index 000000000..b284c75eb
+--- /dev/null
++++ b/src/store/ciscoPki.ts
+@@ -0,0 +1,63 @@
++import { CiscoRouter } from '@/network/devices/CiscoRouter';
++import type { Router } from '@/network/devices/Router';
++import type { Switch } from '@/network/devices/Switch';
++import { installTrustpointIdentities } from '@/network/devices/router/pki/TrustpointIdentity';
++import type { CryptoRsaKey, PkiTrustpoint } from '@/network/devices/router/security/CiscoSecurityConfig';
++import { getSecurityConfig } from '@/network/devices/shells/cisco/CiscoSecurityCommands';
++import { certToPem, crlToPem, pemToCert, pemToCrl, pemToPrivateKey, privateKeyToPem } from '@/network/pki/pem';
++import { reserveCertificateSerial } from '@/network/pki/serialReservation';
++
++interface SavedTrustpoint {
++  name: string;
++  authority?: string;
++  certificate?: string;
++  privateKey?: string;
++  keyExportable?: boolean;
++  crl?: string;
++  crlOrigin?: string;
++}
++
++export interface CiscoPkiState {
++  rsaKeys?: CryptoRsaKey[];
++  trustpoints?: SavedTrustpoint[];
++}
++
++const savedTrustpoint = (trustpoint: PkiTrustpoint): SavedTrustpoint => ({
++  name: trustpoint.name,
++  ...(trustpoint.caCert ? { authority: certToPem(trustpoint.caCert) } : {}),
++  ...(trustpoint.localCert ? { certificate: certToPem(trustpoint.localCert) } : {}),
++  ...(trustpoint.localKey ? { privateKey: privateKeyToPem(trustpoint.localKey) } : {}),
++  ...(trustpoint.keyExportable ? { keyExportable: true } : {}),
++  ...(trustpoint.crl ? { crl: crlToPem(trustpoint.crl) } : {}),
++  ...(trustpoint.crlOrigin ? { crlOrigin: trustpoint.crlOrigin } : {}),
++});
++
++export function captureCiscoPki(device: Router | Switch): CiscoPkiState | undefined {
++  if (!device.getOSType().startsWith('cisco')) return undefined;
++  const security = getSecurityConfig(device);
++  const trustpoints = [...security.pkiTrustpoints.values()].filter((trustpoint) => trustpoint.caCert ?? trustpoint.localCert).map(savedTrustpoint);
++  const state: CiscoPkiState = {
++    ...(security.cryptoKeys.length > 0 ? { rsaKeys: security.cryptoKeys.map((key) => ({ ...key })) } : {}),
++    ...(trustpoints.length > 0 ? { trustpoints } : {}),
++  };
++  return Object.keys(state).length > 0 ? state : undefined;
++}
++
++export function restoreCiscoPki(device: Router | Switch, saved: CiscoPkiState): void {
++  const security = getSecurityConfig(device);
++  if (saved.rsaKeys) {
++    security.cryptoKeys = saved.rsaKeys.map((key) => ({ ...key }));
++    device._refreshSshAvailability();
++  }
++  for (const entry of saved.trustpoints ?? []) {
++    const trustpoint = security.ensurePkiTrustpoint(entry.name);
++    trustpoint.caCert = (entry.authority && pemToCert(entry.authority)) || undefined;
++    trustpoint.localCert = (entry.certificate && pemToCert(entry.certificate)) || undefined;
++    trustpoint.localKey = (entry.privateKey && pemToPrivateKey(entry.privateKey)) || undefined;
++    trustpoint.keyExportable = entry.keyExportable;
++    trustpoint.crl = (entry.crl && pemToCrl(entry.crl)) || undefined;
++    trustpoint.crlOrigin = entry.crlOrigin;
++    for (const certificate of [trustpoint.caCert, trustpoint.localCert]) if (certificate) reserveCertificateSerial(certificate.serialNumber);
++  }
++  if (device instanceof CiscoRouter) installTrustpointIdentities(device);
++}
+diff --git a/src/store/topologySerializer.ts b/src/store/topologySerializer.ts
+index 0d3d16f5b..4275030dd 100644
+--- a/src/store/topologySerializer.ts
++++ b/src/store/topologySerializer.ts
+@@ -86,6 +86,7 @@ import { downloadBlob } from '@/lib/download';
+ import { diffDirectory, promotionKind, type DirectoryPromotion } from '@/network/devices/windows/server/ad/DirectoryDelta';
+ import type { DirectoryDelta, DirectorySnapshot } from '@/network/devices/windows/server/ad/DirectoryStore';
+ import { resetForestRegistry, withIsolatedForestRegistry, type ForestFsmoRoles } from '@/network/devices/windows/server/ad/forest/Forest';
++import { captureCiscoPki, restoreCiscoPki, type CiscoPkiState } from './ciscoPki';
+ import { captureWindowsCertificates, restoreWindowsCertificates, type WindowsCertificateState } from './windowsCertificates';
+ import { captureWindowsSecurityPolicy, restoreWindowsSecurityPolicy, type WindowsSecurityPolicyState } from './windowsSecurityPolicy';
+ import {
+@@ -372,6 +373,7 @@ interface TopologyDeviceExport {
+   windowsFeatures?: { installed: string[]; removed?: string[] };
+   windowsCapabilities?: { added: string[]; removed: string[] };
+   windowsCertificates?: WindowsCertificateState;
++  ciscoPki?: CiscoPkiState;
+   windowsDomain?: WindowsDomainState;
+   windowsDnsServers?: { interface: string; servers: string[] }[];
+   dhcpLeases?: TopologyDhcpLeaseExport[];
+@@ -1569,6 +1571,8 @@ function captureDevice(
+   if ((device instanceof Router && twin instanceof Router) || (device instanceof Switch && twin instanceof Switch)) {
+     const running = device.getRunningConfig();
+     if (running && !sameText(running, twin.getRunningConfig())) entry.runningConfigText = running;
++    const ciscoPki = captureCiscoPki(device);
++    if (ciscoPki) entry.ciscoPki = ciscoPki;
+     const live = device.getCredentialStore();
+     const removed = twin.getCredentialStore().list().map((account) => account.name).filter((name) => !live.has(name));
+     if (removed.length > 0) entry.removedAccounts = removed;
+@@ -2069,6 +2073,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
+     }
+     if ((device instanceof Router || device instanceof Switch) && devData.runningConfigText) {
+       await replayVendorConfig(device, devData.runningConfigText);
++      if (devData.ciscoPki) restoreCiscoPki(device, devData.ciscoPki);
+       if (devData.startupConfigText) device._captureStartupConfig(devData.startupConfigText);
+     } else if (device instanceof Router || device instanceof Switch) {
+       await device.loadStartupConfig();
 diff --git a/tutoriels/ipsec-de-zero-a-heros/book.json b/tutoriels/ipsec-de-zero-a-heros/book.json
 index 361a4148e..703f051f0 100644
 --- a/tutoriels/ipsec-de-zero-a-heros/book.json
@@ -1554,11 +2368,18 @@ index 361a4148e..703f051f0 100644
 +    "rendu/16-traverser-la-box-de-l-hotel.md"
    ]
  }
+diff --git a/tutoriels/ipsec-de-zero-a-heros/figures/certificat.svg b/tutoriels/ipsec-de-zero-a-heros/figures/certificat.svg
+new file mode 100644
+index 000000000..5555a8811
+--- /dev/null
++++ b/tutoriels/ipsec-de-zero-a-heros/figures/certificat.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 260" width="640" height="260" font-family="Inter, sans-serif"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#2c3a44"/></marker></defs><line x1="320" y1="66" x2="100" y2="120" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><line x1="320" y1="66" x2="320" y2="120" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><line x1="320" y1="66" x2="540" y2="120" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><rect x="225" y="10" width="190" height="56" rx="7" fill="#fdecea" stroke="#c0392b" stroke-width="1.6"/><text x="320" y="35.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Moulins Root CA</text><text x="320" y="48.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">signe avec ca.key</text><rect x="10" y="120" width="180" height="56" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="100" y="145.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Certificat n° 1000</text><text x="100" y="158.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">203.0.113.2</text><rect x="230" y="120" width="180" height="56" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="320" y="145.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Certificat n° 1001</text><text x="320" y="158.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">203.0.113.10</text><rect x="450" y="120" width="180" height="56" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="540" y="145.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Certificat n° 1002</text><text x="540" y="158.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">203.0.113.18</text><rect x="10" y="206" width="180" height="40" rx="7" fill="#f2f5f9" stroke="#a9bad0" stroke-width="1.6"/><text x="100" y="230" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">clé privée : reste au FortiGate</text><rect x="230" y="206" width="180" height="40" rx="7" fill="#f2f5f9" stroke="#a9bad0" stroke-width="1.6"/><text x="320" y="230" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">clé privée : reste au routeur</text><rect x="450" y="206" width="180" height="40" rx="7" fill="#f2f5f9" stroke="#a9bad0" stroke-width="1.6"/><text x="540" y="230" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">clé privée : reste à Brézac</text></svg>
 diff --git a/tutoriels/ipsec-de-zero-a-heros/figures/generate.mjs b/tutoriels/ipsec-de-zero-a-heros/figures/generate.mjs
-index b5b9f11f3..3837b4dad 100644
+index b5b9f11f3..8fcc74c08 100644
 --- a/tutoriels/ipsec-de-zero-a-heros/figures/generate.mjs
 +++ b/tutoriels/ipsec-de-zero-a-heros/figures/generate.mjs
-@@ -293,6 +293,21 @@ const figures = {
+@@ -293,6 +293,35 @@ const figures = {
        { from: 'srv', to: 'fgt' }, { from: 'fgt', to: 'pc', dashed: true, label: 'rien' }, { from: 'fgt', to: 'icmp', dashed: true },
      ],
    }),
@@ -1576,6 +2397,20 @@ index b5b9f11f3..3837b4dad 100644
 +      ]),
 +    ],
 +    arrows: [{ from: 'yan', to: 'box' }, { from: 'box', to: 'fgt' }],
++  }),
++
++  certificat: boxes({
++    width: 640, height: 260,
++    items: [
++      { id: 'ac', x: 225, y: 10, w: 190, h: 56, text: 'Moulins Root CA\nsigne avec ca.key', ...SECRET },
++      { id: 'fgt', x: 10, y: 120, w: 180, h: 56, text: 'Certificat n° 1000\n203.0.113.2', ...SEALED },
++      { id: 'ker', x: 230, y: 120, w: 180, h: 56, text: 'Certificat n° 1001\n203.0.113.10', ...SEALED },
++      { id: 'bre', x: 450, y: 120, w: 180, h: 56, text: 'Certificat n° 1002\n203.0.113.18', ...SEALED },
++      { id: 'kf', x: 10, y: 206, w: 180, h: 40, text: 'clé privée : reste au FortiGate', ...MUTED },
++      { id: 'kk', x: 230, y: 206, w: 180, h: 40, text: 'clé privée : reste au routeur', ...MUTED },
++      { id: 'kb', x: 450, y: 206, w: 180, h: 40, text: 'clé privée : reste à Brézac', ...MUTED },
++    ],
++    arrows: [{ from: 'ac', to: 'fgt', vertical: true }, { from: 'ac', to: 'ker', vertical: true }, { from: 'ac', to: 'bre', vertical: true }],
 +  }),
  };
  
@@ -9973,3 +10808,310 @@ index 000000000..2a79b6499
 +- Côté FortiGate, un nomade est un tunnel `type dynamic`, à qui l'on **prête une adresse** (`mode-cfg`).
 +- Une clé partagée par tous les nomades n'identifie personne et ne se retire à personne.
 +:::
+diff --git a/tutoriels/ipsec-de-zero-a-heros/sources/17-l-autorite-des-moulins.md b/tutoriels/ipsec-de-zero-a-heros/sources/17-l-autorite-des-moulins.md
+new file mode 100644
+index 000000000..c0620b927
+--- /dev/null
++++ b/tutoriels/ipsec-de-zero-a-heros/sources/17-l-autorite-des-moulins.md
+@@ -0,0 +1,301 @@
++## L'autorité de certification des Moulins
++
++Imaginez que vous arriviez pour la première fois au moulin d'Ancelin, un soir, sous la pluie. Vous sonnez. Une voix demande, de l'autre côté de la porte : « Qui est là ? »
++
++Vous pouvez répondre « c'est moi », ce qui n'a jamais convaincu personne. Vous pouvez chuchoter le mot de passe de l'entreprise, celui que connaissent aussi le livreur, le stagiaire de l'été dernier et la cousine de Gaspard. Ou vous pouvez glisser votre **carte d'identité** sous la porte.
++
++La personne derrière la porte ne vous connaît pas. Mais elle connaît la **mairie**. Elle sait à quoi ressemble une vraie carte, elle sait que la mairie ne les donne pas à n'importe qui, et cela lui suffit pour vous ouvrir.
++
++Dans ce chapitre, nous allons ouvrir une mairie.
++
++### Ce qu'il manquait à nos signatures
++
++Vous savez déjà presque tout. Au chapitre 4, vous avez fabriqué des paires de clés : une **privée**, que l'on garde, et une **publique**, que l'on distribue. Vous avez signé avec la première et vérifié avec la seconde. Une signature prouve que son auteur possède la clé privée correspondante.
++
++Il restait un trou, et `ECOUTE` s'y était glissé avec délices : quand une clé publique arrive par le réseau, **à qui est-elle ?** L'espion avait simplement donné la sienne en disant « je suis Brézac ». La signature était parfaite. Le nom était faux.
++
++Nous avions bouché ce trou avec une clé pré-partagée. Et nous venons de voir, avec les nomades, pourquoi cela ne suffit plus.
++
++Un **certificat** le bouche autrement. C'est un petit fichier qui contient trois choses :
++
++1. un **nom** ;
++2. une **clé publique** ;
++3. la **signature d'un tiers**, qui déclare : « j'ai vérifié, cette clé est bien à ce nom ».
++
++Ce tiers s'appelle une **autorité de certification**, en abrégé une **AC** (ou *CA*, pour *Certificate Authority*, le sigle que vous verrez dans toutes les commandes).
++
++<figure><img src="figures/certificat.svg" alt="Chaque passerelle garde sa clé privée ; l'autorité signe son nom et sa clé publique, et tout le monde vérifie avec le certificat de l'autorité"/><figcaption>Chaque passerelle garde sa clé privée ; l'autorité signe son nom et sa clé publique, et tout le monde vérifie avec le certificat de l'autorité</figcaption></figure>
++
++::: question
++Je ne vois pas le gain. Avant, il fallait connaître la clé de chacun. Maintenant, il faut connaître celle de l'autorité. On a déplacé le problème !
++:::
++
++Exactement, et c'est tout l'intérêt. Avec trois moulins, un siège et deux nomades, les clés pré-partagées font jusqu'à quinze secrets, un par couple. Avec une autorité, chacun a **un** certificat, le sien, et connaît **un** certificat de référence, celui de l'autorité. Un nouveau moulin ouvre ? On lui fait un certificat, et personne d'autre n'a rien à changer.
++
++Et surtout : le certificat de l'autorité est **public**. On peut le mettre sur le site Web, dans le casier, sur un panneau à l'entrée du village. Il ne sert qu'à vérifier, jamais à signer.
++
++### La mairie s'installe à Tréval
++
++Il faut une machine. Dans une grande entreprise, l'autorité racine vit sur un ordinateur **éteint**, dans un coffre, que l'on ne rallume que pour signer. Les Moulins ont un coffre, mais il contient la recette de 1902 et une bouteille de calvados. Nous prendrons `SRV-ERP`, au siège, et nous noterons quelque part que ce n'est pas idéal.
++
++L'autorité a besoin d'un peu de paperasse, comme toute mairie :
++
++{{step:ch17-atelier}}
++
++`emis` recevra une copie de chaque certificat délivré ; `index.txt` sera le registre ; `serial` contient le prochain numéro de série, en hexadécimal ; et `crlnumber` servira au prochain chapitre. Le `700` sur le dossier signifie que personne d'autre que `root` n'y entre.
++
++Vient la clé privée. C'est **l'objet le plus précieux de tout ce livre** :
++
++{{step:ch17-cle}}
++
++4 096 bits, au lieu des 2 048 que nous donnerons aux passerelles : l'autorité vivra dix ans, on lui donne une marge.
++
++::: danger
++Celui qui copie `ca.key` peut fabriquer un certificat au nom de n'importe qui, et tous vos équipements le croiront. Dans la vraie vie, protégez-la par une phrase secrète (ajoutez `-aes256` à la commande, `openssl` vous la demandera à chaque signature), sauvegardez-la hors ligne, et ne la laissez jamais traîner sur un serveur qui fait aussi autre chose. Oui, c'est exactement ce que nous sommes en train de faire. Faites ce que je dis…
++:::
++
++Qui signe le certificat de l'autorité ? Personne n'est au-dessus d'elle. Elle le signe donc **elle-même** :
++
++{{step:ch17-racine}}
++
++`-x509` demande un certificat et non une demande, `-new` avec `-key` utilise notre clé, et `-subj` donne le nom, écrit dans le vieux style des annuaires : `C` pour le pays, `O` pour l'organisation, `CN` (*common name*) pour le nom usuel. Lisons le résultat :
++
++{{step:ch17-racine-lire}}
++
++- `subject` et `issuer`, le titulaire et l'émetteur, sont **identiques** : un certificat auto-signé ;
++- `CA:TRUE` : ce certificat a le droit d'en signer d'autres ;
++- dix ans de validité.
++
++::: question
++Mais alors, n'importe qui peut fabriquer un certificat auto-signé qui dit « je suis l'autorité des Moulins » ?
++:::
++
++Oui ! Et nous le ferons tout à l'heure. Un certificat racine ne **prouve** rien par lui-même. On lui fait confiance parce qu'on l'a reçu par un chemin sûr, une bonne fois pour toutes. C'est le seul moment de l'histoire où la confiance ne vient pas des mathématiques, mais d'un être humain qui regarde ce qu'il fait. Gardez cette phrase, elle vaut pour tout le chapitre.
++
++### Le règlement intérieur
++
++On pourrait signer à la main, option par option. Mais une mairie qui improvise finit par délivrer un permis de conduire à un chien. `openssl ca` sait suivre un règlement écrit :
++
++{{step:ch17-reglement}}
++
++Prenez le temps de le lire, ces trente lignes sont une politique de sécurité en miniature.
++
++- `[ moulins ]` dit où sont rangées les choses, et pour combien de temps on signe : **825 jours**, un peu plus de deux ans.
++- `copy_extensions = copy` : si une demande contient des informations supplémentaires, on les recopie. Pratique, mais cela veut dire qu'il faut **lire** la demande avant de signer. `openssl` ne lira pas à votre place.
++- `[ politique ]` : ce que l'on exige du nom. `match` : l'organisation doit être la même que celle de l'autorité. Un certificat pour « La Boulangerie d'en face » sera refusé. `supplied` : il doit y avoir un `commonName`.
++- `[ passerelle ]` : ce que l'on écrit dans chaque certificat délivré, quoi que dise la demande.
++
++Cette dernière section mérite une loupe :
++
++| Extension | Ce qu'elle dit |
++|---|---|
++| `CA:FALSE` | cette carte d'identité ne permet pas d'ouvrir une mairie |
++| `keyUsage: digitalSignature` | la clé sert à signer, donc à s'authentifier |
++| `extendedKeyUsage: serverAuth` | son titulaire a le droit de jouer le rôle du serveur ; Windows y tiendra beaucoup au chapitre 19 |
++| `crlDistributionPoints` | l'adresse où consulter la liste des cartes annulées ; le chapitre 18 l'ouvrira |
++
++`critical` signifie « si vous ne comprenez pas cette extension, refusez le certificat ».
++
++### La première demande : le FortiGate
++
++Voici la règle d'or, celle que l'on oublie quand on est pressé : **la clé privée ne voyage jamais**. Ce n'est pas l'autorité qui fabrique les clés et les distribue. Chaque équipement fabrique la sienne, la garde, et n'envoie qu'une **demande de signature**, une *CSR* (*Certificate Signing Request*) : son nom, sa clé publique, et une signature qui prouve qu'il possède bien la clé privée correspondante.
++
++Les pare-feux adorent échanger des fichiers par TFTP, un protocole antique, sans mot de passe et sans chiffrement. Pour une demande de signature, cela n'a aucune importance : elle ne contient rien de secret. Installons un petit guichet sur `SRV-ERP`, avec le certificat racine en libre-service :
++
++{{step:ch17-guichet}}
++
++Le FortiGate fabrique sa paire de clés et dépose sa demande :
++
++{{step:ch17-fgt-demande}}
++
++Dans l'ordre : le nom de l'objet (`FGT-VPN`), 2 048 bits, puis le **CN**, et enfin le pays, la région, la ville, l'organisation et le service.
++
++::: question
++Pourquoi mettre une adresse IP comme nom usuel ? « FortiGate de Tréval », c'était plus joli.
++:::
++
++Parce que le correspondant va comparer. Quand Kermaric appelle `203.0.113.2` et reçoit un certificat, il a besoin de savoir que ce certificat est bien celui de **la machine qu'il voulait appeler**, et pas celui d'un autre équipement des Moulins, tout aussi valable. Le nom doit donc être quelque chose qu'il connaît d'avance : ici, l'adresse. Avec un DNS public, on utiliserait `vpn.moulins.example`, et ce serait mieux : une adresse IP change plus souvent qu'un nom.
++
++L'autorité examine la demande :
++
++{{step:ch17-fgt-demande-lire}}
++
++`self-signature verify OK` : la demande est signée avec la clé privée qui correspond à la clé publique qu'elle contient. Le nom est correct. On signe :
++
++{{step:ch17-fgt-signer}}
++
++`-batch` évite les questions de confirmation, `-notext` évite de recopier tout le contenu en clair au début du fichier. Et voici la carte d'identité toute fraîche :
++
++{{step:ch17-fgt-lire}}
++
++Comparez avec la racine : l'émetteur (`issuer`) n'est plus le titulaire. Le numéro de série est `1000`, et toutes les extensions du règlement sont là. Le registre s'est rempli tout seul :
++
++{{step:ch17-registre}}
++
++`V` pour *valid*, puis la date d'expiration, le numéro, et le nom. Un registre bien tenu est ce qui distingue une autorité d'un tas de fichiers : le jour où l'on vous demandera « combien de certificats sont en circulation, et à qui ? », la réponse sera une commande.
++
++Vérifions, comme le fera n'importe quel correspondant :
++
++{{step:ch17-verifier}}
++
++Il ne reste qu'à rapporter les deux fichiers au FortiGate. Le certificat de l'autorité d'abord, le sien ensuite :
++
++{{step:ch17-fgt-importer}}
++
++{{step:ch17-fgt-vue}}
++
++Le FortiGate a rangé l'autorité sous le nom `CA_Cert_1`. Retenez-le, nous en aurons besoin pour dire « je n'accepte que les certificats signés par celle-ci ». Son propre certificat a rejoint la clé privée qui l'attendait sous le nom `FGT-VPN`.
++
++### La deuxième demande : le routeur de Kermaric
++
++Kermaric n'a pas de serveur TFTP, et `SRV-ERP` est à l'autre bout de la Bretagne. Ce n'est pas grave : une demande de signature est du texte. Nous allons la faire voyager comme la plupart des secrets de l'humanité : par **copier-coller**.
++
++Chez Cisco, tout commence par une paire de clés, et une clé a besoin d'un nom de domaine :
++
++{{step:ch17-cisco-cle}}
++
++Vient ensuite un objet nouveau, le **point de confiance**, *trustpoint*. Il regroupe tout ce que le routeur sait d'une autorité : comment la joindre, quel nom lui donner, quelle clé utiliser, et comment vérifier les révocations.
++
++{{step:ch17-cisco-confiance}}
++
++`enrollment terminal` veut dire « par copier-coller ». Avec `revocation-check crl`, nous promettons de consulter la liste des cartes annulées avant de faire confiance à quelqu'un ; notez-le, cette promesse va compter.
++
++Premier copier-coller : le certificat de l'**autorité**. On l'affiche au siège :
++
++{{step:ch17-racine-pem}}
++
++Ce format s'appelle **PEM** : du binaire traduit en lettres, entre deux lignes de tirets. On sélectionne tout, tirets compris, et on colle dans le routeur, en terminant par `quit` :
++
++{{step:ch17-cisco-ca}}
++
++Le routeur a affiché deux **empreintes**, et il a accepté.
++
++Arrêtez-vous une seconde. Vous venez de vivre **le** moment délicat, celui où la confiance vient d'un être humain. Si quelqu'un avait remplacé le texte dans votre presse-papiers, dans le courriel ou sur la clé USB, le routeur ferait désormais confiance à une fausse mairie. La parade tient en un coup de téléphone : la personne qui est au siège lit l'empreinte de l'original, et vous comparez.
++
++{{step:ch17-empreinte}}
++
++Ce sont les mêmes chiffres, seule la ponctuation change. Vous pouvez raccrocher.
++
++Deuxième copier-coller, dans l'autre sens : la demande du routeur.
++
++{{step:ch17-cisco-demande}}
++
++L'autorité la reçoit, la signe, et affiche le résultat :
++
++{{step:ch17-cisco-signer}}
++
++Troisième et dernier voyage, le certificat rentre à la maison :
++
++{{step:ch17-cisco-importer}}
++
++::: info
++Si vous collez le certificat d'un autre, le routeur s'en aperçoit tout de suite : la clé publique ne correspond pas à la clé privée qu'il a gardée. Essayez avec celui du FortiGate, si vous êtes d'humeur taquine.
++:::
++
++Le portefeuille de Kermaric, au complet :
++
++{{step:ch17-cisco-vue}}
++
++Deux certificats : le sien, et celui de l'autorité, que nous avons coupé pour ne pas remplir la page. Remarquez l'adresse sous `CRL Distribution Points` : elle vient de notre règlement, et le routeur s'en servira.
++
++### Ce que l'espion peut faire, et ce qu'il ne peut pas
++
++Il est temps d'éprouver notre mairie. Pour cela, tout le monde doit avoir accès au certificat racine, y compris l'espion : il est public, assumons-le. Nous le poserons dans le casier. `SRV-ERP` n'a pas encore le droit de sortir vers Internet ; donnons-lui le strict nécessaire, un seul serveur et trois services :
++
++{{step:ch17-sortie}}
++
++{{step:ch17-publier-racine}}
++
++Passons du côté obscur. L'espion veut se faire passer pour le FortiGate. Première idée : fabriquer un certificat au même nom, `203.0.113.2`, et le signer lui-même.
++
++{{step:ch17-faux-direct}}
++
++`self-signed certificate`. Il a fabriqué une carte d'identité au feutre, avec « signé : moi ». Personne n'en veut.
++
++Il est tenace. Deuxième idée : fabriquer une **fausse mairie**, avec exactement le même nom que la vraie, et lui faire signer le certificat.
++
++{{step:ch17-faux-ca}}
++
++Regardez la ligne `issuer` : lettre pour lettre, le nom de notre autorité. Un être humain s'y tromperait. Mais la vérification ne compare pas des noms, elle vérifie une **signature** avec la clé publique de la vraie autorité : `certificate signature failure`. Raté.
++
++Que lui reste-t-il ?
++
++- Il peut **copier** le vrai certificat du FortiGate, qui n'est pas secret : le FortiGate le montre à tous ceux qui l'appellent. Mais il n'a pas la **clé privée**, et IKE lui demandera de signer quelque chose avec. Montrer la carte ne suffit pas, il faut que la photo vous ressemble.
++- Il peut **voler** la clé privée du FortiGate. Là, oui, il devient le FortiGate, jusqu'à ce que l'on annule la carte.
++- Il peut voler `ca.key`. Là, c'est la fin du film.
++- Ou il peut **demander poliment** un certificat à quelqu'un qui signe sans regarder. C'est de loin la méthode la plus employée, et c'est le sujet de l'exercice.
++
++::: warning
++Un certificat prouve une seule chose : « l'autorité affirme que cette clé est à ce nom ». Il ne dit pas que le titulaire est honnête, ni que sa machine est saine, ni qu'il a le droit d'entrer chez vous. Le certificat de Kermaric et celui de Brézac seront tous les deux parfaitement valables ; à vous de vérifier que c'est bien Kermaric qui se présente à la porte de Kermaric. L'**identité** d'abord, l'**autorisation** ensuite.
++:::
++
++### Une carte d'identité se périme
++
++Un dernier détail, qui a cassé plus de tunnels que tous les espions réunis :
++
++{{step:ch17-duree}}
++
++`-checkend` demande « sera-t-il encore valable dans tant de secondes ? », ici un an. C'est une commande à mettre dans votre supervision **aujourd'hui**, pas le jour où le tunnel tombera, un samedi, parce que deux ans et trois mois ont passé et que plus personne ne se souvient de ce fichier.
++
++Et puisque l'on compare des dates, il faut une **horloge**. Un routeur qui sort d'une panne de courant et se croit en 1993 refusera tous vos certificats, avec un message du genre *not yet valid*. Des certificats sans NTP, c'est un rendez-vous sans montre.
++
++### Exercez-vous
++
++Brézac veut aussi son certificat. Il y a deux demandes dans le casier ce matin. La première a été déposée par Gaspard, depuis une machine de secours « au cas où ». Tapez-la sans la commenter :
++
++{{step:ch17-exo-gaspard}}
++
++La seconde vient de la passerelle de Brézac elle-même. Ses fichiers iront dans `/etc/ipsec.d`, où strongSwan les cherchera :
++
++{{step:ch17-exo-brezac}}
++
++### Exercice : deux demandes pour un nom
++
++1. Au siège, récupérez les deux demandes et examinez-les. Laquelle est la bonne ?
++2. Comment en être certain, avec un téléphone pour seul outil ?
++3. Signez la bonne, publiez le certificat, installez-le à Brézac avec celui de l'autorité.
++4. Gaspard proteste : « Mais la mienne était signée aussi, `verify OK` ! » Expliquez-lui.
++5. La demande de Brézac contient un nom de plus que celles du FortiGate et du routeur. Lequel, et qui l'a laissé passer ?
++
++#### Correction
++
++**1.** Regardons :
++
++{{step:ch17-exo-lire}}
++
++Même nom, même organisation, et deux signatures correctes. Rien, absolument rien, ne permet de choisir. Si vous avez répondu « la deuxième, parce que je viens de lire l'énoncé », vous avez triché, mais avec élégance.
++
++**2.** Ce qui distingue les deux demandes, c'est leur **clé publique**. On appelle donc la personne qui est à Brézac, devant la machine, et on lui demande l'empreinte de **sa** clé :
++
++{{step:ch17-exo-telephone}}
++
++Puis on calcule celle des deux demandes :
++
++{{step:ch17-exo-empreintes}}
++
++La deuxième est la bonne. C'est la même manœuvre que pour le certificat racine : une empreinte, lue à voix haute par quelqu'un dont vous reconnaissez la voix.
++
++**3.** On jette la première, on signe la seconde :
++
++{{step:ch17-exo-signer}}
++
++{{step:ch17-exo-installer}}
++
++Remarquez que Brézac a, lui aussi, comparé l'empreinte de la racine avant de s'en servir. Le casier est un serveur FTP en clair, l'espion y a ses habitudes ; tout ce qui en sort se vérifie.
++
++**4.** `verify OK` prouve que l'auteur de la demande possède la clé privée qui va avec. Gaspard possède bien la sienne ! Mais cela ne prouve pas qu'il **est** la passerelle de Brézac. La signature d'une demande répond à « as-tu la clé ? », jamais à « es-tu bien celui que tu dis ? ». Cette deuxième question, c'est le travail de l'autorité, autrement dit le vôtre. Si vous aviez signé la première, une clé privée capable de se faire passer pour Brézac dormirait en ce moment sur une machine que personne ne surveille.
++
++**5.** `subjectAltName`, le **nom alternatif du sujet**, avec l'adresse `203.0.113.18`. C'est l'endroit moderne où écrire les adresses et les noms DNS d'une machine ; les clients récents ignorent parfois le CN et ne regardent que lui. S'il se retrouve dans le certificat final, c'est grâce à `copy_extensions = copy` dans notre règlement. Et c'est la raison pour laquelle on lit une demande en entier : quelqu'un aurait pu y glisser une adresse de trop.
++
++::: summary
++- Un **certificat** lie un **nom** à une **clé publique**, sous la signature d'une **autorité**.
++- Chaque équipement fabrique sa clé privée et la garde. Seule voyage la **demande** (CSR), puis le certificat : rien de cela n'est secret.
++- Le certificat **racine** est auto-signé : il faut comparer son **empreinte** par un autre chemin, une seule fois, avec soin.
++- `ca.key` est le secret de tous les secrets. Hors ligne, sous phrase secrète, sauvegardée.
++- `openssl ca -config` applique un règlement et tient un registre, `index.txt` : `V` valide, `R` révoqué, `E` expiré.
++- Le nom (CN et `subjectAltName`) doit être celui que le correspondant **s'attend** à trouver.
++- `verify OK` sur une demande prouve la possession de la clé, pas l'identité du demandeur. Avant de signer, on téléphone.
++- Un certificat expire : surveillez-le avec `-checkend`, et gardez les horloges à l'heure.
++:::
++
++La mairie est ouverte, les cartes sont distribuées, et aucun tunnel ne s'en sert encore. Au prochain chapitre, nous retirons la première clé pré-partagée des Moulins. Et nous annulerons une carte, pour voir qui s'en aperçoit.
