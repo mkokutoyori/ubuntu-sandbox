@@ -260,15 +260,15 @@ RMAN> RESTORE DATAFILE 5;
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=475 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=476 device type=DISK
 
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
 channel ORA_DISK_1: restoring datafile 00005 to /u01/app/oracle/oradata/ORCL/refuge01.dbf
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4u5cr85g_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4u5cr85g_1_1.bkp tag=TAG20270118T081947
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4u5cr85h_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4u5cr85h_1_1.bkp tag=TAG20270118T081948
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
 Finished restore at 18-JAN-27
@@ -361,9 +361,9 @@ RMAN> RECOVER DATAFILE 5;
 Starting recover at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=484 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=485 device type=DISK
 
 starting media recovery
 
@@ -374,8 +374,8 @@ archived log for thread 1 with sequence 36 is already on disk as file /u01/app/o
 channel ORA_DISK_1: starting archived log restore to default destination
 channel ORA_DISK_1: restoring archived log
 archived log thread=1 sequence=32
-channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4v5cr85i_1_1.bkp
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4v5cr85i_1_1.bkp tag=TAG20270118T082002
+channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270118_4v5cr85j_1_1.bkp
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_4v5cr85j_1_1.bkp tag=TAG20270118T082003
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
 archived log file name=/u01/app/oracle/archivelog/1_32_1252283503.dbf thread=1 sequence=32

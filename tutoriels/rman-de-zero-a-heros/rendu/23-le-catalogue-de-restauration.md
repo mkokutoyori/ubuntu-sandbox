@@ -55,9 +55,9 @@ Une formalité d'abord. Au chapitre 12, nous avons avancé l'horloge de `srv-ora
 
 ```console
 root@srv-sauv:~# date
-Sat Dec 26 19:04:27 UTC 2026
+Sat Dec 26 19:04:29 UTC 2026
 root@srv-sauv:~# date -s '+23 days'
-Mon Jan 18 19:04:27 UTC 2027
+Mon Jan 18 19:04:29 UTC 2027
 ```
 
 ::: info
@@ -138,7 +138,7 @@ RMAN> LIST BACKUP SUMMARY;
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of list command at 01/18/2027 19:04:27
+RMAN-03002: failure of list command at 01/18/2027 19:04:29
 RMAN-06428: recovery catalog is not installed
 ```
 
@@ -176,7 +176,7 @@ RMAN> LIST BACKUP SUMMARY;
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of list command at 01/18/2027 19:04:27
+RMAN-03002: failure of list command at 01/18/2027 19:04:29
 RMAN-06004: Oracle error from recovery catalog database: RMAN-20001: target database not found in recovery catalog
 ```
 
@@ -307,20 +307,20 @@ RMAN> BACKUP DATAFILE 9 TAG 'SANS_TEMOIN';
 Starting backup at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=831 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=832 device type=DISK
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00009 name=/u01/app/oracle/oradata/ORCL/refuge02.dbf
 channel ORA_DISK_1: starting piece 1 at 18-JAN-27
 channel ORA_DISK_1: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_755cse78_1_1.bkp tag=SANS_TEMOIN comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_745cse79_1_1.bkp tag=SANS_TEMOIN comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 18-JAN-27
 
 Starting Control File and SPFILE Autobackup at 18-JAN-27
-piece handle=/sauvegardes/c-1603570525-20270118-1b comment=NONE
+piece handle=/sauvegardes/c-1603570525-20270118-1a comment=NONE
 Finished Control File and SPFILE Autobackup at 18-JAN-27
 ```
 
@@ -354,7 +354,7 @@ SELECT bs_key, tag FROM rc_backup_piece WHERE tag = 'SANS_TEMOIN';
 FIN
     BS_KEY TAG
 ---------- --------------------------------
-      1144 SANS_TEMOIN
+      1143 SANS_TEMOIN
 ```
 
 ::: remember
@@ -449,9 +449,9 @@ connected to recovery catalog database
 RMAN> BACKUP DATABASE TAG 'NOTAIRE' KEEP FOREVER;
 Starting backup at 18-JAN-27
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=843 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=844 device type=DISK
 backup will never be obsolete
 archived logs required to recover from this backup will be backed up
 channel ORA_DISK_1: starting full datafile backup set
@@ -464,12 +464,12 @@ channel ORA_DISK_1: starting piece 1 at 18-JAN-27
 [... 44 lignes omises ...]
 channel ORA_DISK_1: starting piece 1 at 18-JAN-27
 channel ORA_DISK_1: finished piece 1 at 18-JAN-27
-piece handle=/sauvegardes/ORCL_20270118_7j5cse8g_1_1.bkp tag=NOTAIRE comment=NONE
+piece handle=/sauvegardes/ORCL_20270118_7i5cse8h_1_1.bkp tag=NOTAIRE comment=NONE
 channel ORA_DISK_1: backup set complete, elapsed time: 00:00:01
 Finished backup at 18-JAN-27
 
 Starting Control File and SPFILE Autobackup at 18-JAN-27
-piece handle=/sauvegardes/c-1603570525-20270118-1d comment=NONE
+piece handle=/sauvegardes/c-1603570525-20270118-1c comment=NONE
 Finished Control File and SPFILE Autobackup at 18-JAN-27
 ```
 
@@ -540,7 +540,7 @@ using target database control file instead of recovery catalog
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of list command at 01/18/2027 19:10:10
+RMAN-03002: failure of list command at 01/18/2027 19:10:11
 ORA-01507: database not mounted
 ```
 
@@ -557,12 +557,12 @@ connected to recovery catalog database
 RMAN> RESTORE CONTROLFILE;
 Starting restore at 18-JAN-27
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=852 device type=DISK
 
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: restoring control file
-channel ORA_DISK_1: reading from backup piece /sauvegardes/c-1603570525-20270118-1d
-channel ORA_DISK_1: piece handle=/sauvegardes/c-1603570525-20270118-1d tag=TAG20270118T191009
+channel ORA_DISK_1: reading from backup piece /sauvegardes/c-1603570525-20270118-1c
+channel ORA_DISK_1: piece handle=/sauvegardes/c-1603570525-20270118-1c tag=TAG20270118T191010
 channel ORA_DISK_1: restored backup piece 1
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
 output file name=/u01/app/oracle/oradata/ORCL/control01.ctl
@@ -633,7 +633,7 @@ RMAN> BACKUP DATABASE PLUS ARCHIVELOG;
 [... 12 lignes omises ...]
 
 Starting Control File and SPFILE Autobackup at 18-JAN-27
-piece handle=/sauvegardes/c-1603570525-20270118-1f comment=NONE
+piece handle=/sauvegardes/c-1603570525-20270118-1e comment=NONE
 Finished Control File and SPFILE Autobackup at 18-JAN-27
 ```
 
@@ -643,7 +643,7 @@ Tout service supplémentaire peut tomber en panne à son tour. Arrêtons l'écou
 
 ```console
 oracle@srv-sauv:~$ lsnrctl stop
-LSNRCTL for Linux: Version 19c.0.0.0 - Production on Mon Jan 18 2027
+LSNRCTL for Linux: Version 19.0.0.0.0 - Production on 18-JAN-2027 19:10:33
 
 Connecting to (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=0.0.0.0)(PORT=1521)))
 The command completed successfully
@@ -700,13 +700,13 @@ RMAN> BACKUP DATABASE;
 Starting backup at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=37 device type=DISK
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of backup command at 01/18/2027 19:10:32
+RMAN-03002: failure of backup command at 01/18/2027 19:10:33
 RMAN-06149: cannot BACKUP DATABASE in NOARCHIVELOG mode
 ```
 
@@ -743,7 +743,7 @@ connected to target database: ORCL (DBID=2256424894)
 RMAN> BACKUP DATABASE PLUS ARCHIVELOG;
 Starting backup at 18-JAN-27
 [... 9 lignes omises ...]
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_annnn_TAG20270118T191032_d37sp9xb_.bkp tag=TAG20270118T191032 comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_annnn_TAG20270118T191033_jyx5g5qn_.bkp tag=TAG20270118T191033 comment=NONE
 [... 1 ligne omise ...]
 Finished backup at 18-JAN-27
 
@@ -751,18 +751,18 @@ Starting backup at 18-JAN-27
 [... 7 lignes omises ...]
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/rcat01.dbf
 [... 2 lignes omises ...]
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_nnndf_TAG20270118T191033_4855geho_.bkp tag=TAG20270118T191033 comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_nnndf_TAG20270118T191034_uwafk50z_.bkp tag=TAG20270118T191034 comment=NONE
 [... 1 ligne omise ...]
 Finished backup at 18-JAN-27
 
 Starting backup at 18-JAN-27
 [... 7 lignes omises ...]
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_annnn_TAG20270118T191100_axj2n4s9_.bkp tag=TAG20270118T191100 comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2027_01_18/o1_mf_annnn_TAG20270118T191101_kjjll5gv_.bkp tag=TAG20270118T191101 comment=NONE
 [... 1 ligne omise ...]
 Finished backup at 18-JAN-27
 
 Starting Control File and SPFILE Autobackup at 18-JAN-27
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2027_01_18/o1_mf_s_1255029061_w46qu9u0_.bkp comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/autobackup/2027_01_18/o1_mf_s_1255029062_k8ebm473_.bkp comment=NONE
 Finished Control File and SPFILE Autobackup at 18-JAN-27
 ```
 
@@ -806,7 +806,7 @@ FIN
 COMMAND_ID INPUT_TYPE   STATUS     FIN
 ---------- ------------ ---------- -----------
 nuit       DB INCR      COMPLETED  18/01 19:09
-nuit       DB INCR      COMPLETED  19/01 02:31
+nuit       DB INCR      COMPLETED  19/01 02:30
 
 RESYNC_TYPE LE
 ----------- -----------
