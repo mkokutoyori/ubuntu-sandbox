@@ -5,7 +5,7 @@ Un message d'erreur n'est pas une insulte. C'est la base qui vous aide, avec le 
 ### Se connecter
 
 | Le message | Ce qu'il veut dire | Par où commencer | Chap. |
-|---|---|---|---|
+|---------|----------------|----------------|----|
 | `ORA-01017` | nom ou mot de passe refusé, sans dire lequel | la casse, puis `DBA_USERS` | 24 |
 | `ORA-01034` | l'instance n'est pas démarrée | `STARTUP`, ou un `ORACLE_SID` faux | 6 |
 | `ORA-12154` | le client ne connaît pas cet alias | `tnsnames.ora` | 12 |
@@ -19,7 +19,7 @@ Un message d'erreur n'est pas une insulte. C'est la base qui vous aide, avec le 
 ### Démarrer et régler
 
 | Le message | Ce qu'il veut dire | Par où commencer | Chap. |
-|---|---|---|---|
+|---------|----------------|----------------|----|
 | `ORA-01078` | aucun fichier de paramètres lisible | `$ORACLE_HOME/dbs` | 8 |
 | `ORA-01219` | la base est montée, pas ouverte | `ALTER DATABASE OPEN` | 6 |
 | `ORA-02095` | ce paramètre ne se change pas à chaud | `SCOPE = SPFILE`, puis redémarrer | 8 |
@@ -29,7 +29,7 @@ Un message d'erreur n'est pas une insulte. C'est la base qui vous aide, avec le 
 ### Manquer de place
 
 | Le message | Ce qu'il veut dire | Par où commencer | Chap. |
-|---|---|---|---|
+|---------|----------------|----------------|----|
 | `ORA-01653` | la table ne peut plus grandir | agrandir le tablespace | 9 |
 | `ORA-01652` | le temporaire est plein | la requête qui trie trop | 11 |
 | `ORA-01950` | ce compte n'a pas de quota ici | `ALTER USER … QUOTA` | 9 |
@@ -39,7 +39,7 @@ Un message d'erreur n'est pas une insulte. C'est la base qui vous aide, avec le 
 ### Travailler à plusieurs
 
 | Le message | Ce qu'il veut dire | Par où commencer | Chap. |
-|---|---|---|---|
+|---------|----------------|----------------|----|
 | `ORA-00054` | la ligne ou la table est prise | `DBA_WAITERS` | 13 |
 | `ORA-30006` | vous avez attendu, elle l'est toujours | pareil | 13 |
 | `ORA-00060` | deux sessions s'attendent l'une l'autre | l'ordre des mises à jour dans l'application | 13 |
@@ -48,7 +48,7 @@ Un message d'erreur n'est pas une insulte. C'est la base qui vous aide, avec le 
 ### Ne pas avoir le droit
 
 | Le message | Ce qu'il veut dire | Par où commencer | Chap. |
-|---|---|---|---|
+|---------|----------------|----------------|----|
 | `ORA-00942` | la table n'existe pas… **ou** vous n'avez aucun droit dessus | `DBA_TAB_PRIVS` | 26 |
 | `ORA-01031` | elle existe, mais ce geste-là vous est interdit | `DBA_TAB_PRIVS` | 26 |
 | `ORA-01402` | la vue refuse une ligne qu'elle ne montrerait pas | `WITH CHECK OPTION` | 31 |

@@ -9,7 +9,7 @@ Personne ne connaît toutes les vues par cœur. On retient la **question**, et l
 ### L'instance et la base
 
 | La question | Regardez… | Chap. |
-|---|---|---|
+|--------------------|--------------------|----|
 | L'instance est-elle démarrée, montée, ouverte ? | `V$INSTANCE` | 3 |
 | Nom, archivage, mode d'ouverture ? | `V$DATABASE` | 3 |
 | Quelle version, exactement ? | `V$INSTANCE.VERSION_FULL` | 44 |
@@ -22,7 +22,7 @@ Personne ne connaît toutes les vues par cœur. On retient la **question**, et l
 ### Le stockage
 
 | La question | Regardez… | Chap. |
-|---|---|---|
+|--------------------|--------------------|----|
 | Quels tablespaces ? | `DBA_TABLESPACES` | 9 |
 | Quels fichiers, quelle taille, quelle limite ? | `DBA_DATA_FILES`, `DBA_TEMP_FILES` | 9 |
 | Combien de place libre ? | `DBA_FREE_SPACE`, `DBA_TEMP_FREE_SPACE` | 9, 11 |
@@ -34,7 +34,7 @@ Personne ne connaît toutes les vues par cœur. On retient la **question**, et l
 ### Les sessions et les performances
 
 | La question | Regardez… | Chap. |
-|---|---|---|
+|--------------------|--------------------|----|
 | Qui est connecté, d'où, et que fait-il ? | `V$SESSION` | 13 |
 | Qui bloque qui ? | `DBA_WAITERS`, `V$LOCK` | 13 |
 | Quels ordres coûtent cher en ce moment ? | `V$SQL` | 19, 22 |
@@ -47,7 +47,7 @@ Personne ne connaît toutes les vues par cœur. On retient la **question**, et l
 ### Les comptes et les droits
 
 | La question | Regardez… | Chap. |
-|---|---|---|
+|--------------------|--------------------|----|
 | Quels comptes, dans quel état ? | `DBA_USERS` | 24 |
 | Lesquels ont un mot de passe d'usine ? | `DBA_USERS_WITH_DEFPWD` | 24 |
 | Quelles règles de mot de passe ? | `DBA_PROFILES` | 25 |
@@ -62,7 +62,7 @@ Personne ne connaît toutes les vues par cœur. On retient la **question**, et l
 ### La protection des données
 
 | La question | Regardez… | Chap. |
-|---|---|---|
+|--------------------|--------------------|----|
 | Quelles tables ont une colonne `CARTE` ? | `DBA_TAB_COLUMNS` | 36 |
 | Quelles vues, et de quoi dépendent-elles ? | `DBA_VIEWS`, `DBA_DEPENDENCIES` | 31 |
 | Quelles politiques filtrent les lignes ? | `DBA_POLICIES` | 32 |
@@ -77,7 +77,7 @@ Personne ne connaît toutes les vues par cœur. On retient la **question**, et l
 ### L'audit et les correctifs
 
 | La question | Regardez… | Chap. |
-|---|---|---|
+|--------------------|--------------------|----|
 | Que s'est-il passé ? | `UNIFIED_AUDIT_TRAIL` | 41 |
 | Quelles politiques sont allumées ? | `AUDIT_UNIFIED_ENABLED_POLICIES` | 41 |
 | Que contiennent-elles ? | `AUDIT_UNIFIED_POLICIES` | 41 |

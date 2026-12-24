@@ -1,6 +1,6 @@
 ## Annexe D : glossaire
 
-Les mots que l'on emploie sans y penser, et que l'on n'ose plus demander au bout de trois mois. Le numéro du chapitre est entre parenthèses.
+Les mots que l'on n'ose plus demander au bout de trois mois. Entre parenthèses, le chapitre.
 
 **Audit fin (FGA)** : une surveillance posée sur une colonne ou une condition précise, qui peut sonner une alarme (42).
 
@@ -20,7 +20,7 @@ Les mots que l'on emploie sans y penser, et que l'on n'ose plus demander au bout
 
 **Journaux de reprise (redo)** : le cahier où chaque changement est écrit avant d'être rangé (11).
 
-**Keystore** : le coffre qui contient les clés de chiffrement. Sans lui, les données chiffrées sont perdues, pour tout le monde (34).
+**Keystore** : le coffre qui contient les clés de chiffrement. Sans lui, les données sont perdues (34).
 
 **Listener** : le portier. Il reçoit les appels du réseau et les conduit à la base (12).
 

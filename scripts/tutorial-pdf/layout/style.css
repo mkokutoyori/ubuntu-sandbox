@@ -349,3 +349,6 @@ hr { border: none; border-top: 0.6pt solid #c9ced4; margin: 5mm 0; }
 }
 
 .part-intro { font-size: 10.8pt; }
+
+ul.task-list { list-style: none; padding-left: 0.4em; }
+ul.task-list input { margin-right: 0.5em; }
