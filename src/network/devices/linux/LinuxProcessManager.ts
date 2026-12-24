@@ -862,6 +862,8 @@ export class LinuxProcessManager {
 
   get pidMax(): number { return this.pidMaxValue; }
 
+  get latestPid(): number { return this.nextPid - 1; }
+
   setPidMax(value: number): boolean {
     if (!Number.isInteger(value) || value < PID_MAX_MINIMUM || value > PID_MAX) return false;
     this.pidMaxValue = value;
