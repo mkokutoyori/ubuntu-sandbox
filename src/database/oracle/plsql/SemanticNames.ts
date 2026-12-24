@@ -22,6 +22,7 @@ type Components = ReadonlySet<string> | null;
 const PSEUDO_NAMES = new Set(['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'USER', 'UID', 'SQLCODE', 'SQLERRM', 'ROWNUM', 'LEVEL', 'TRUE', 'FALSE', 'NULL', 'DBTIMEZONE', 'SESSIONTIMEZONE', 'SQL', 'DEFAULT', 'YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE', 'SECOND']);
 const STANDALONE_CALLS = new Set(['RAISE_APPLICATION_ERROR', 'COMMIT', 'ROLLBACK', 'SAVEPOINT', 'NULL', 'SET', 'PIPE']);
 const CURSOR_STATEMENTS = new Set(['open', 'fetch', 'close']);
+const NAMED_PARTS = 2;
 const PLAIN_NAME = /^[A-Z\uE000-\uEFFF][\w$#\uE000-\uEFFF]*$/;
 
 class SemanticRefusal extends Error {
@@ -29,7 +30,7 @@ class SemanticRefusal extends Error {
 }
 
 function undeclared(name: string, offset: number): SemanticRefusal {
-  return new SemanticRefusal(oracleError(ORACLE_ERRORS.PLS_00201, writtenName(name)), offset);
+  return new SemanticRefusal(oracleError(ORACLE_ERRORS.PLS_00201, writtenName(name.split('.').slice(0, NAMED_PARTS).join('.'))), offset);
 }
 
 function missingComponent(name: string, offset: number): SemanticRefusal {
