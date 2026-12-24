@@ -22,7 +22,12 @@ import {
 } from '@/shell/input';
 import type { HeadlessAnswers } from '@/shell/interaction/HeadlessInteraction';
 
-export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell' | 'fortios' | 'ios';
+export type StepKind = 'shell' | 'sql' | 'rman' | 'powershell' | 'fortios' | 'ios' | 'vrp';
+
+const NETWORK_CONSOLES: ReadonlySet<StepKind> = new Set<StepKind>(['fortios', 'ios', 'vrp']);
+const LOGGING_CONSOLES: ReadonlySet<StepKind> = new Set<StepKind>(['ios', 'vrp']);
+
+export const isNetworkConsole = (kind: StepKind): boolean => NETWORK_CONSOLES.has(kind);
 
 export const TUTORIAL_VARIABLE_NAME = '[A-Z][A-Z0-9_]*';
 
@@ -124,7 +129,7 @@ function shellCommands(input: string): string[] {
 
 function commandsOf(step: TutorialStep, device: Equipment | undefined, variables: Readonly<Record<string, string>>): string[] {
   const input = substituteVariables(step.input, variables);
-  if (step.kind === 'powershell' || step.kind === 'fortios' || step.kind === 'ios') return input.split('\n').filter((line) => line.trim() !== '');
+  if (step.kind === 'powershell' || isNetworkConsole(step.kind)) return input.split('\n').filter((line) => line.trim() !== '');
   if (step.kind === 'sql' || step.kind === 'rman') return input.split('\n');
   return device instanceof WindowsPC ? input.split('\n') : shellCommands(input);
 }
@@ -327,7 +332,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
         loginShells.set(reopened, reopened.shellPid);
         await settle(device.executeCommandInSession!(`su - ${user}`, reopened));
       }
-      const consoleTap = step.kind === 'ios' ? tapConsole(device) : null;
+      const consoleTap = LOGGING_CONSOLES.has(step.kind) ? tapConsole(device) : null;
       for (const single of commands) {
         const prompt = promptBefore(devices.get(step.device) as Equipment, step, sessions.get(key));
         const machine = devices.get(step.device);
@@ -337,7 +342,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
           : null;
         const answer = played ?? await settle(device.executeCommandInSession !== undefined
           ? device.executeCommandInSession(single, shellSession, typed === undefined ? undefined : { typed: typed })
-          : step.kind === 'ios' && typed !== undefined
+          : LOGGING_CONSOLES.has(step.kind) && typed !== undefined
             ? device.executeCommand(single, { passwordInput: typed, textInput: typed })
             : device.executeCommand(single));
         const output = [answer.replace(/\n$/, ''), ...(consoleTap?.drain() ?? [])].filter((text) => text !== '').join('\n');
