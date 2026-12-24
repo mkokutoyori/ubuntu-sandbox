@@ -206,7 +206,7 @@ export class RmanSession implements IRmanSession {
     this.activeChannels$  = this._aggregations.activeChannels$;
 
     this.sessionId = _options.sessionId ?? `rman-${simulationNowMs().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    this._journal = new RmanJobJournal(this._ctx, this.sessionId);
+    this._journal = new RmanJobJournal(this._ctx, this.sessionId, () => this._config.snapshot().outputKeptDays);
     if (_options.sharedBus) {
       this._bridge = new RmanBusBridge(_options.sharedBus, this.sessionId, this.events$);
       this._bridge.start();

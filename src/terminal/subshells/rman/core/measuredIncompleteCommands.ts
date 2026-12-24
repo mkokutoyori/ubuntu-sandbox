@@ -346,6 +346,7 @@ const EXPECTATION_LISTS: ReadonlyArray<string> = [
   'check, device, from, g, k, mirror, m, noexclude, nonlogged, section, skip offline, skip readonly, skipinaccessible, ;',
   'all, incarnation, include, like, plus, thread, ;',
   'application, archivelog, backupset, backup, check, controlfilecopy, copy, corruption, current, database, database root, datafilecopy, datafile, db_recovery_file_dest, device, from, g, k, mirror, m, noexclude, nonlogged, pluggable, raftlog, recovery, section, skip offline, skip readonly, skipinaccessible, spfile, tablespace',
+  'keep',
 ];
 
 const INCOMPLETE_COMMANDS: Readonly<Record<string, number>> = {
@@ -392,6 +393,10 @@ const INCOMPLETE_COMMANDS: Readonly<Record<string, number>> = {
   'configure channel 1 device': 28,
   'configure rman': 212,
   'configure rman output': 178,
+  'configure rman output to': 347,
+  'configure rman output to keep': 109,
+  'configure rman output to keep for': 29,
+  'show rman': 212,
   'restore database from tag': 91,
   'delete archivelog until': 52,
   'delete archivelog all completed': 81,

@@ -1,6 +1,7 @@
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 import { likeRegExp } from '@/database/oracle/functions/likePattern';
 import { selectDatafileCopies } from './datafileCopyListing';
+import { unquoted } from './pureUtils';
 import { RMAN_ERRORS, rmanMessage } from './RmanMessages';
 import type { BackupSet } from '../catalog/types';
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
@@ -10,12 +11,6 @@ export type DatafileCopyChoice =
   | { readonly refusal: readonly string[] };
 
 const ITEM = /\d+|'[^']*'|"[^"]*"/g;
-const unquoted = (text: string): string => text.trim().replace(/^(['"])(.*)\1$/, '$2');
-
-export function requiredDatafileCopies(specification: string, sets: readonly BackupSet[], ctx: IRmanOracleContext): DatafileCopyChoice {
-  const choice = chosenDatafileCopies(specification, sets, ctx);
-  return 'copies' in choice && choice.copies.length === 0 ? { refusal: [RMAN_ERRORS.RMAN_20230] } : choice;
-}
 
 export function chosenDatafileCopies(specification: string, sets: readonly BackupSet[], ctx: IRmanOracleContext): DatafileCopyChoice {
   const all = selectDatafileCopies(sets, ctx, {});

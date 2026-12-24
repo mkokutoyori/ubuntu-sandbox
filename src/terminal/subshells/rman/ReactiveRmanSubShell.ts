@@ -271,6 +271,8 @@ export class ReactiveRmanSubShell implements ISubShell {
     return this._pendingDeletion === null && (this._reader.pending || this._session.continuing?.() === true);
   }
 
+  get awaitsConfirmation(): boolean { return this._pendingDeletion !== null; }
+
   endOfInput(): string[] | null {
     if (!this.continuing() || (this._session.continuing?.() !== true && this._reader.pendingText() === '')) return null;
     const list = this._session.continuing?.() === true ? RMAN_SCRIPT_BODY_KEYWORDS : this._expectedAfter(this._reader.pendingText());
@@ -508,7 +510,10 @@ export class ReactiveRmanSubShell implements ISubShell {
       const failureNotice = !parseFailure && !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog && readsRepository;
       if (failureNotice) this._repositoryNoticePrinted = true;
       const announced = this._noticeAhead(result.error.preamble ?? []);
-      const preamble = announced.length > 0 ? this._channels.apply(running, this._session.automaticChannelCount?.() ?? 1, announced) : [];
+      const preamble = [
+        ...(announced.length > 0 ? this._channels.apply(running, this._session.automaticChannelCount?.() ?? 1, announced) : []),
+        ...([RMAN_ERRORS.RMAN_06471, ORACLE_ERRORS.ORA_27211].some(cause => result.error.message.includes(cause)) ? this._channels.abandoned() : []),
+      ];
       const named = (line: string): string => (this._channels.isOpen && line.startsWith(CATALOG_DEFAULT_CHANNEL) ? CATALOG_OPEN_CHANNEL + line.slice(CATALOG_DEFAULT_CHANNEL.length) : line);
       const failed = [...(failureNotice ? [RMAN_REPOSITORY_NOTICE] : []), ...preamble, ...this._formatRmanError(result.error)].map(named);
       this._printed(failed);
@@ -802,7 +807,7 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push('');
         break;
       case 'JOB_FAILED':
-        if (TARGET_LOOKUP_FAILURE.test(rmanErrorMessage(e.error))) {
+        if (SILENT_OPERATIONS.has(e.operation) || TARGET_LOOKUP_FAILURE.test(rmanErrorMessage(e.error))) {
           if (this._blankAfterChannel && this._outputBuffer[this._outputBuffer.length - 1] === '') this._outputBuffer.pop();
         } else if (this._outputBuffer[this._outputBuffer.length - 1] !== '' && !writesPieces(e.operation) && !this._duplicating) this._push('');
         for (const name of this._userChannelNames()) this._push(`released channel: ${name}`);

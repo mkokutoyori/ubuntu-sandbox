@@ -1,7 +1,8 @@
 import { channelsInForce } from './channelAllocation';
-import { oracleStamp } from './pureUtils';
+import { archivedLogStamp, oracleStamp } from './pureUtils';
 import { recidOf } from '../catalog/recovery/CatalogedRepository';
 import type { BackupPiece } from '../catalog/types';
+import type { ArchivedLogRecord } from '../integration/IRmanOracleContext';
 import type { RmanCommandContext } from '../commands/types';
 import type { AvailabilityObject, AvailabilityStatus, RepositoryObjectKind } from './availabilityChange';
 
@@ -20,5 +21,13 @@ export function pieceAvailability(kind: Exclude<RepositoryObjectKind, 'archived 
       else catalog.setSetStatus(piece.bsKey, verdict, [piece.key.bpKey]);
       ctx.recordBackupPieceExpired?.(piece.path, verdict === 'EXPIRED');
     },
+  };
+}
+
+export function archivedLogAvailability(log: ArchivedLogRecord, { ctx }: RmanCommandContext): AvailabilityObject {
+  return {
+    kind: 'archived log', path: log.path, identity: `RECID=${log.recid ?? 0} STAMP=${archivedLogStamp(ctx, log)}`,
+    present: ctx.vfs.fileExists(log.path),
+    change: verdict => (verdict === 'EXPIRED' ? ctx.recordArchivedLogExpired?.(log.path, true) : ctx.recordArchivedLogUnavailable?.(log.path, verdict === 'UNAVAILABLE')),
   };
 }

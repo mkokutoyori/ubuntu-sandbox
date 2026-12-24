@@ -1,6 +1,6 @@
 /**
  * ChangeCommand — CHANGE {BACKUPSET k[,k] | BACKUP [TAG 't'] [OF ...] [COMPLETED BEFORE|AFTER ...]}
- * {UNAVAILABLE | AVAILABLE | NOKEEP | KEEP UNTIL TIME 't' | KEEP FOREVER}, measured on RMAN 23.26.4.
+ * {UNAVAILABLE | AVAILABLE | NOKEEP | KEEP UNTIL TIME 't' | KEEP FOREVER}.
  * DELETE and UNCATALOG are the DeleteCommand's confirmation flow (see the dispatcher).
  */
 
@@ -14,7 +14,7 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { RMAN_ERRORS, rmanMessage, rmanStack, rmanStackAfter } from '../core/RmanMessages';
 import { formatFailureTime, formatOracleDate, oracleStamp, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { parseRmanTime } from '../core/completedTime';
-import { selectBackupSetsByFilter } from '../core/backupSelection';
+import { chosenBackups } from '../core/backupChoice';
 import type { BackupSet } from '../catalog/types';
 import { NO_BACKUP } from '../core/datafileCopyListing';
 
@@ -28,32 +28,12 @@ export class ChangeCommand implements IRmanCommand<string[]> {
     const action = (args[1] ?? '').toUpperCase().replace(/\s+/g, ' ');
     const snapshot = catalog.listAll();
     if (snapshot.ok === false) return snapshot;
-    const catalogued = snapshot.value.sets.filter(set => set.type !== 'DATAFILECOPY' && set.type !== 'CONTROLFILECOPY');
     const verb = action === 'AVAILABLE' || action === 'UNAVAILABLE' ? action.toLowerCase() : 'keep';
-    const withChannel = action !== 'UNAVAILABLE';
-    const channel = withChannel ? automaticChannelOpening(pool) : [];
-
-    const pieceKeys = /^BACKUPPIECE\s+(\d+(?:\s*,\s*\d+)*)$/i.exec(scope)?.[1];
-    if (pieceKeys !== undefined) {
-      const wanted = pieceKeys.split(',').map(key => Number(key.trim()));
-      const found = wanted.map(key => ({ key, piece: catalogued.flatMap(set => set.pieces).find(piece => piece.key.bpKey === key) }));
-      const missing = found.find(entry => entry.piece === undefined);
-      if (missing !== undefined) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, action.toLowerCase(), formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_20260, RMAN_ERRORS.RMAN_06092));
-      const status = action === 'AVAILABLE' ? 'AVAILABLE' : 'UNAVAILABLE';
-      return ok([...channel, ...changeAvailability(found.flatMap(entry => (entry.piece === undefined ? [] : [pieceAvailability('backup piece', entry.piece, context)])), status, channelWidth(status, context)), '']);
-    }
-
-    const keys = /^BACKUPSET\s+(\d+(?:\s*,\s*\d+)*)$/i.exec(scope)?.[1];
-    let selected: BackupSet[];
-    if (keys !== undefined) {
-      const wanted = keys.split(',').map(key => Number(key.trim()));
-      if (wanted.some(key => !catalogued.some(set => set.bsKey === key))) {
-        return err(rmanStackAfter(channel, rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, verb, formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_20215, RMAN_ERRORS.RMAN_06159));
-      }
-      selected = wanted.flatMap(key => catalogued.find(set => set.bsKey === key) ?? []);
-    } else {
-      selected = selectBackupSetsByFilter(scope, catalogued, ctx);
-    }
+    const channel = action === 'UNAVAILABLE' ? [] : automaticChannelOpening(pool);
+    if (action === 'UNAVAILABLE' && /^BACKUPPIECE\b.*\sDEVICE TYPE \w+$/i.test(scope)) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, verb, formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_06142));
+    const choice = chosenBackups(scope, snapshot.value.sets, ctx);
+    if ('refusal' in choice) return err(rmanStackAfter(channel, rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, verb, formatFailureTime(rmanWall(ctx))), ...choice.refusal));
+    const selected = choice.sets;
     if (selected.length === 0) return ok([...channel, NO_BACKUP, '']);
 
     if (action === 'KEEP FOREVER' && recoveryCatalog == null) {

@@ -1,5 +1,5 @@
 import { echoGap, echoedCommand, echoedStatement } from './batchEcho';
-import { RMAN_ERRORS, closesWithABlank, rmanErrorCode, printsABlankFirst } from './RmanMessages';
+import { RMAN_ERRORS, RMAN_NO_RESPONSE, closesWithABlank, rmanErrorCode, printsABlankFirst } from './RmanMessages';
 import { statementEnds } from './statementReader';
 import { endsWithItsLine } from './sqlStatement';
 
@@ -9,6 +9,7 @@ export interface TranscriptShell {
   processLine(line: string): { readonly output: string[]; readonly exit: boolean; readonly statements?: readonly string[][]; readonly verbatim?: boolean };
   continuing?(): boolean;
   endOfInput?(): string[] | null;
+  readonly awaitsConfirmation?: boolean;
   includeOpened?(line: string): void;
   includeClosed?(): void;
 }
@@ -107,6 +108,7 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
     const echoing = shell.echoesCommands || included;
     const continuation = previousSilent && shell.continuing?.() === true;
     const prompt = shell.getPrompt();
+    const answering = shell.awaitsConfirmation === true;
     const res = shell.processLine(line);
     const blank = line.trim() === '' && !continuation;
     let shown = [...res.output];
@@ -137,6 +139,7 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
     echoingAfterPrevious = shell.echoesCommands;
     previousConnected = /^CONNECT\b/i.test(line.trim()) && !res.output.includes(RMAN_ERRORS.RMAN_00571);
     previousFailed = res.output.some(entry => rmanErrorCode(entry) === 558);
+    if (answering && shell.awaitsConfirmation === true && !echoing && shown.length > 0) out[out.length - 1] += shown.shift();
     const closingLine = res.exit ? shown.pop() : undefined;
     if (severalStatements) {
       const statements = res.statements ?? [];
@@ -170,6 +173,7 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
   if (!exited && options.closing) {
     trimTrailingBlanks();
     pushGap();
+    if (shell.awaitsConfirmation === true) out.push(lastPrompt, RMAN_NO_RESPONSE, '');
     out.push('RMAN> ', '');
     out.push('Recovery Manager complete.');
   }

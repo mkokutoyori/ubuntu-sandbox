@@ -54,7 +54,10 @@ export function datafileCopyTable(copies: ReadonlyArray<BackupSet>, ctx: IRmanOr
 }
 
 export function controlfileCopyLines(unordered: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, expired: ReadonlySet<number> = new Set()): string[] {
-  const copies = [...unordered].sort(byNewest);
+  return controlfileCopyTable([...unordered].sort(byNewest), ctx, expired);
+}
+
+export function controlfileCopyTable(copies: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, expired: ReadonlySet<number> = new Set()): string[] {
   const shortDate = (epochMs: number): string => formatOracleDate(rmanWall(ctx, epochMs));
   const columns: ReadonlyArray<TableColumn<BackupSet>> = [
     { header: 'Key',             width: 7,  value: set => String(set.bsKey) },

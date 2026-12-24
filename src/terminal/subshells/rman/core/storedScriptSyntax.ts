@@ -65,7 +65,7 @@ const REPORT_NEED_BACKUP_AFTER_SCOPE = 'device, of, tag, using, with, comma, ;';
 const VERBS_BEYOND_THE_LISTED_ONES = 'rename, replace, report, reset, restore, resync, revoke, rollback, run, select, send, set, setlimit, show, shutdown, spool, sql, startup, switch, transport, truncate, unregister, update, upgrade, validate, summary, verbose, by, file, of';
 
 const KNOWN_KEYWORDS: ReadonlySet<string> = new Set(
-  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt, append, cancel, available, skip, blockrecover, thread', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
+  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt, append, cancel, available, skip, blockrecover, thread, rman, output, keep, days, none', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
     .flatMap(list => list.split(',').map(word => word.trim().toLowerCase()))
     .filter(word => word !== ''));
 
@@ -563,6 +563,10 @@ export function configureSyntaxError(statement: string): RmanError | null {
     [/^CONFIGURE\s+DB_UNIQUE_NAME\s+(?:'[^']*'|"[^"]*"|[A-Za-z_]\w*)$/i, () => identifierError(';', 'clear, connect', end)],
     [/^CONFIGURE\s+DB_UNIQUE_NAME\s+(?:'[^']*'|"[^"]*"|[A-Za-z_]\w*)\s+CONNECT$/i, () => identifierError(';', 'identifier', end)],
     [/^CONFIGURE\s+DB_UNIQUE_NAME\s+(?:'[^']*'|"[^"]*"|[A-Za-z_]\w*)\s+CONNECT\s+IDENTIFIER$/i, () => identifierError(';', 'double-quoted-string, single-quoted-string', end)],
+    [/^CONFIGURE\s+RMAN\s+OUTPUT\s+TO\s+(?!KEEP\b)([A-Za-z_]\w*)/i, match => wordError(match[1], 'keep', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+RMAN\s+OUTPUT\s+TO\s+KEEP\s+FOR\s+\d+$/i, () => identifierError(';', 'days', end)],
+    [/^CONFIGURE\s+RMAN\s+OUTPUT\s+TO\s+KEEP\s+FOR\s+\d+\s+(?!DAYS\b)([A-Za-z_]\w*)/i, match => wordError(match[1], 'days', match[0].length - match[1].length + 1)],
+    [/^CONFIGURE\s+RMAN\s+OUTPUT\s+(?:CLEAR|TO\s+KEEP\s+FOR\s+\d+\s+DAYS)\s+([A-Za-z_]\w*)/i, match => wordError(match[1], 'for, ;', match[0].length - match[1].length + 1)],
     [/^CONFIGURE\s+EXCLUDE\s+(CLEAR)\b/i, match => identifierError('clear', 'for', match[0].length - match[1].length + 1)],
     [/^CONFIGURE\s+AUXNAME\s+FOR\s+DATAFILE\s+(ALL)\b/i, match => identifierError('all', 'double-quoted-string, integer, single-quoted-string', match[0].length - match[1].length + 1)],
   ];

@@ -155,6 +155,7 @@ export const RMAN_ERRORS = {
   RMAN_06092: 'RMAN-06092: error while looking up backup piece',
   RMAN_20242: 'RMAN-20242: specification does not match any archived log in the repository',
   RMAN_06159: 'RMAN-06159: error while looking up backup set',
+  RMAN_06168: 'RMAN-06168: no backup pieces with this tag found: %s',
   RMAN_06160: 'RMAN-06160: no backup pieces found for backup set key: %s',
   RMAN_06478: "RMAN-06478: warning: datafile copy '%s' cannot be found on disk",
   RMAN_06479: "RMAN-06479: warning: control file copy '%s' cannot be found on disk",
@@ -208,6 +209,8 @@ export const RMAN_ERRORS = {
   RMAN_06492: 'RMAN-06492: control file AUTOBACKUP format "%s" must specify a "%F" format specifier',
   RMAN_06184: 'RMAN-06184: duplicate object in backup specifier: %s',
   RMAN_06183: 'RMAN-06183: datafile or datafile copy %s (file number %s) larger than MAXSETSIZE',
+  RMAN_06471: 'RMAN-06471: no configuration found to allocate channels for SBT_TAPE',
+  RMAN_06536: 'RMAN-06536: BACKED UP ... TIMES option is supported only for archived logs',
   RMAN_06535: 'RMAN-06535: LIST COPY OF SPFILE is not supported',
   RMAN_06603: 'RMAN-06603: TO DESTINATION option must be specified with RECOVERY AREA, RECOVERY FILES or DB_RECOVERY_FILE_DEST on disk device',
   RMAN_06917: 'RMAN-06917: skipping backup sets; RECOVERY FILES, RECOVERY AREA or DB_RECOVERY_FILE_DEST option cannot validate backup set',
@@ -271,7 +274,7 @@ export function opensWithABlank(lines: readonly string[]): boolean {
   return printed[1] === RMAN_CURRENT_LOG_ARCHIVED;
 }
 export function printsABlankFirst(lines: readonly string[]): boolean {
-  return /^List of (?:Backup Sets|Backups|Database Incarnations)$/.test(lines.find(line => line !== '') ?? '') || sqlAnswerOpensWithABlank(lines);
+  return /^List of (?:Backup Sets|Backups|Backup Pieces|Datafile Backups|Database Incarnations)$/.test(lines.find(line => line !== '') ?? '') || sqlAnswerOpensWithABlank(lines);
 }
 
 export function sqlAnswerOpensWithABlank(lines: readonly string[]): boolean {
@@ -288,6 +291,7 @@ export const RMAN_REPAIR_PROMPT = 'Do you really want to execute the above repai
 export const RMAN_OPEN_PROMPT = 'Do you want to open the database (enter YES or NO)? ';
 export const RMAN_CHANGE_FAILURE_PROMPT = 'Do you really want to change the above failures (enter YES or NO)? ';
 export const RMAN_UNREGISTER_CONFIRMATION_PROMPT = 'Do you really want to unregister the database (enter YES or NO)? ';
+export const RMAN_NO_RESPONSE = 'Error occurred getting response - assuming NO response';
 export const RMAN_INVALID_RESPONSE = '"%s" is an invalid response - please re-enter.';
 
 type ConnectedInstanceState = 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN' | undefined;

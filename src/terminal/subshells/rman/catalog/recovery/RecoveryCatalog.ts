@@ -191,6 +191,12 @@ export class RecoveryCatalog {
     this.resynchronizer.forget();
   }
 
+  forgetBackupPiece(bpKey: number): void {
+    this.store.remove('BP', [], { BP_KEY: bpKey });
+    this.store.commit();
+    this.resynchronizer.forget();
+  }
+
   setPieceStatus(bpKey: number, status: string): void {
     this.store.update('BP', shapeOf('STATUS:1'), { STATUS: status }, { BP_KEY: bpKey });
     this.store.commit();

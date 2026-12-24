@@ -1,5 +1,6 @@
 import type { BackupSet } from '../catalog/types';
 import type { ArchivedLogRecord, IRmanOracleContext } from '../integration/IRmanOracleContext';
+import { copyNumbersOf, piecesOfCopy } from './backupSetCopies';
 import { formatOracleDate, rmanWall } from './pureUtils';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
@@ -24,9 +25,11 @@ export function obsoleteTableLines(obsolete: ReadonlyArray<BackupSet>, ctx: IRma
       lines.push(`${padToWidth('Datafile Copy', 20)} ${padToWidth(String(s.bsKey), 6)} ${padToWidth(ts, 18)} ${s.pieces[0]?.path ?? ''}`);
       continue;
     }
-    lines.push(`${padToWidth('Backup Set', 20)} ${padToWidth(String(s.bsKey), 6)} ${padToWidth(ts, 18)}`);
-    for (const p of s.pieces) {
-      lines.push(`${padToWidth('  Backup Piece', 20)} ${padToWidth(String(p.key.bpKey), 6)} ${padToWidth(ts, 18)} ${p.path}`);
+    for (const copy of copyNumbersOf(s)) {
+      lines.push(`${padToWidth('Backup Set', 20)} ${padToWidth(String(s.bsKey), 6)} ${padToWidth(ts, 18)}`);
+      for (const p of piecesOfCopy(s, copy)) {
+        lines.push(`${padToWidth('  Backup Piece', 20)} ${padToWidth(String(p.key.bpKey), 6)} ${padToWidth(ts, 18)} ${p.path}`);
+      }
     }
   }
   return lines;

@@ -55,7 +55,7 @@ import { channelRateBytes, maxPieceSizeBytes } from '../core/channelLimits';
 import { channelTally } from '../core/channelTally';
 import { crosscheckableSets, isCrosscheckable } from '../core/availabilityChange';
 import { runOnChannels, type ChannelFailure, type ChannelWork, type FailureOutcome, type WorkItem } from './channelScheduler';
-import { availableCopiesOf, pieceNumberOf, pieceReadLines, readableCopyOf } from '../core/backupSetCopies';
+import { availableCopiesOf, listedPieces, pieceNumberOf, restrictedTo, pieceReadLines, readableCopyOf } from '../core/backupSetCopies';
 import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
 import { IncarnationLineage } from '@/database/oracle/storage/IncarnationLineage';
 import { newestSupplierOf, restoreSuppliers } from '../core/restoreSuppliers';
@@ -3130,9 +3130,9 @@ export class RmanJobEngine implements IRmanJobEngine {
     };
     const say = (message: string): void => { this._bus.emit({ type: 'PROGRESS_UPDATED', jobId, stepName: 'crosscheck', pct: 50, message }); };
     const emptyMessage = job?.params?.emptyMessage;
-    if (emptyMessage !== undefined && scope !== 'BACKUP') { say(emptyMessage); return ok(undefined); }
+    if (emptyMessage !== undefined && scope !== 'BACKUP') { if (emptyMessage !== '') say(emptyMessage); return ok(undefined); }
     const setKeys = job?.params?.setKeys === undefined ? undefined : new Set(job.params.setKeys.split(',').map(Number));
-    const pieceKeys = job?.params?.pieceKeys === undefined ? undefined : new Set(job.params.pieceKeys.split(',').map(Number));
+    const pieceKeys = job?.params?.pieceKeys?.split(',').map(Number);
     const wantedLogs = job?.params?.logs === undefined ? undefined : new Set(job.params.logs.split('\n'));
     if (scope === 'COPY') {
       const catalogued = this._catalog.listAll();
@@ -3179,11 +3179,12 @@ export class RmanJobEngine implements IRmanJobEngine {
       ? undefined
       : new Set(snap.value.sets.filter(set => set.type !== 'ARCHIVELOG' && set.type !== 'CONTROLFILE' && set.datafiles.some(entry => wanted.has(entry.fileNo))).map(set => set.bsKey));
     const imageCopies = new Set(snap.value.sets.filter(set => set.type === 'DATAFILECOPY' || set.type === 'CONTROLFILECOPY').map(set => set.bsKey));
-    for (const p of snap.value.pieces) {
+    const inTypedOrder = pieceKeys === undefined ? snap.value.pieces : [...snap.value.pieces].sort((a, b) => pieceKeys.indexOf(a.key.bpKey) - pieceKeys.indexOf(b.key.bpKey));
+    for (const p of inTypedOrder) {
       if (setKeys === undefined && imageCopies.has(p.bsKey)) continue;
       if (keptSets !== undefined && !keptSets.has(p.bsKey)) continue;
       if (setKeys !== undefined && !setKeys.has(p.bsKey)) continue;
-      if (pieceKeys !== undefined && !pieceKeys.has(p.key.bpKey)) continue;
+      if (pieceKeys !== undefined && !pieceKeys.includes(p.key.bpKey)) continue;
       if (!isCrosscheckable(p)) continue;
       const found = checkBackupPieceHeader(this._ctx.vfs, p.path).fault === null;
       checks.push({
@@ -3205,18 +3206,11 @@ export class RmanJobEngine implements IRmanJobEngine {
     const expired = this._catalog.listExpired();
     if (expired.ok === false) return expired;
     const keys = [...new Set(expired.value.map(p => p.bsKey))];
-    return this._deleteBackupSets(job, keys, NO_BACKUP, true);
+    return this._deleteBackupSets({ ...job, params: { ...job.params, pieceKeys: expired.value.map(p => p.key.bpKey).join(',') } }, keys, NO_BACKUP, true);
   }
 
   private _doDeleteObsolete(job: RmanJob): Result<void, RmanError> {
     const keys = (job.params?.setKeys ?? '').split(',').filter(Boolean).map(Number);
-    if (job.params?.requireKeys === 'true') {
-      const snapshot = this._catalog.listAll();
-      if (snapshot.ok === false) return snapshot;
-      if (keys.some(key => !snapshot.value.sets.some(set => set.bsKey === key))) {
-        return err(rmanStack(RMAN_ERRORS.RMAN_20215, RMAN_ERRORS.RMAN_06159));
-      }
-    }
     const logRecids = (job.params?.obsoleteLogs ?? '').split(',').filter(Boolean).map(Number);
     return this._deleteBackupSets(job, keys, job.params?.emptyMessage, job.params?.expired === 'true', logRecids, job.params?.uncatalog === 'true');
   }
@@ -3224,18 +3218,16 @@ export class RmanJobEngine implements IRmanJobEngine {
   private _deleteBackupSets(job: RmanJob, bsKeys: readonly number[], emptyMessage?: string, expired = false, logRecids: readonly number[] = [], uncatalog = false): Result<void, RmanError> {
     const snapshot = this._catalog.listAll();
     if (snapshot.ok === false) return snapshot;
-    const doomed = bsKeys.flatMap(bsKey => snapshot.value.sets.find(s => s.bsKey === bsKey) ?? []);
-    const expiredList = expired ? this._catalog.listExpired() : null;
-    const expiredKeys = new Set(expiredList?.ok === true ? expiredList.value.map(piece => piece.key.bpKey) : []);
-    const listed = doomed.flatMap(set => set.pieces.flatMap((piece, index) => (expired && !expiredKeys.has(piece.key.bpKey) ? [] : [{
-      bpKey: piece.key.bpKey, bsKey: set.bsKey, pieceNo: pieceNumberOf(set, index), copyNo: piece.key.copy, status: expired ? 'EXPIRED' : piece.status, path: piece.path,
-    }])));
+    const pieceKeys = job.params?.pieceKeys === undefined ? undefined : new Set(job.params.pieceKeys.split(',').map(Number));
+    const doomed = bsKeys.flatMap(bsKey => snapshot.value.sets.find(s => s.bsKey === bsKey) ?? [])
+      .map(set => (pieceKeys === undefined ? set : restrictedTo(set, set.pieces.filter(piece => pieceKeys.has(piece.key.bpKey)))));
+    const listed = listedPieces(snapshot.value.sets, doomed);
     if (listed.length > 0 && job.params?.pieceListing !== 'false') this._bus.emit({ type: 'DELETE_LISTING', pieces: listed });
     if (job.params?.preview === 'true') return ok(undefined);
     const deletions: RmanEvent[] = [];
     const doomedLogs = (this._ctx.getArchivedLogs?.() ?? []).filter(log => logRecids.includes(log.recid ?? -1));
     const timeline = [
-      ...bsKeys.flatMap(bsKey => snapshot.value.sets.find(s => s.bsKey === bsKey) ?? []).map(set => ({ at: set.completionTime, order: set.bsKey, set, log: undefined as ArchivedLogRecord | undefined })),
+      ...doomed.map(set => ({ at: set.completionTime, order: set.bsKey, set, log: undefined as ArchivedLogRecord | undefined })),
       ...doomedLogs.map(log => ({ at: log.nextTime ?? 0, order: log.recid ?? 0, set: undefined as BackupSet | undefined, log })),
     ];
     if (doomedLogs.length > 0) timeline.sort((a, b) => a.at - b.at || a.order - b.order);
@@ -3274,7 +3266,7 @@ export class RmanJobEngine implements IRmanJobEngine {
   }
 
   private _uncatalogBackupSet(set: BackupSet): readonly BackupSet['pieces'][number][] {
-    this._catalog.deleteBackupSet(set.bsKey);
+    if (this._catalog.deleteBackupSet(set.bsKey, set.pieces.map(piece => piece.key.bpKey)).ok) rememberUncataloged(this._catalog, set);
     return set.pieces;
   }
 

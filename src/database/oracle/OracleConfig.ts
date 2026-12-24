@@ -986,7 +986,7 @@ export const ORACLE_ERRORS = {
   ORA_27420: 'ORA-27420: Following  message from %s interval interpreter',
   ORA_27465: 'ORA-27465: invalid value %s for attribute %s',
   ORA_27469: 'ORA-27469: %s is not a valid job attribute',
-  ORA_27211: 'ORA-27211: failed to load media management library',
+  ORA_27211: 'ORA-27211: Failed to load Media Management Library',
   ORA_19573: 'ORA-19573: cannot obtain exclusive enqueue for datafile %s',
   ORA_32015: 'ORA-32015: unable to restore SPFILE',
   ORA_07391: 'ORA-07391: sftopn: fopen error, unable to open text file.',

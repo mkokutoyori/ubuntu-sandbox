@@ -84,12 +84,13 @@ export class RmanJobJournal {
   private _commandFileOutputs: number | null = null;
   private _stackPrinted = false;
   private _phased = false;
+  private _silenced = false;
   private _phases = 0;
   private _statementObjectType: string | null = null;
   private _promptCommandId: string | null = null;
   private _blockCommandId: string | null = null;
 
-  constructor(private readonly _ctx: IRmanOracleContext, private readonly _clientSessionId: string) {
+  constructor(private readonly _ctx: IRmanOracleContext, private readonly _clientSessionId: string, private readonly _keptDays: () => number) {
     this._invokedAt = rmanNowMs(_ctx);
   }
 
@@ -284,6 +285,9 @@ export class RmanJobJournal {
   private _record(output: string, owner: JournalEntry | null): void {
     const session = this._session;
     if (session === null) return;
+    const afterSilence = this._silenced;
+    this._silenced = this._keptDays() === 0;
+    if (this._silenced || (afterSilence && output.trim() === '')) return;
     this._ctx.recordRmanOutput?.({ session: keyOf(session), owner: owner === null ? null : keyOf(owner), output: output.slice(0, OUTPUT_WIDTH), rmanSid: this._sid });
   }
 

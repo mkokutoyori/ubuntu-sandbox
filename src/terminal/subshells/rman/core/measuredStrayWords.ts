@@ -230,7 +230,7 @@ export const STRAY_WORD_PREFIXES: Readonly<Record<string, number>> = {
   "replace script users": 71,
 };
 
-const ACCEPTED_BUT_UNLISTED: Readonly<Record<string, readonly string[]>> = { set: ['autolocate'], 'report obsolete': ['orphan'] };
+const ACCEPTED_BUT_UNLISTED: Readonly<Record<string, readonly string[]>> = { set: ['autolocate'], 'report obsolete': ['orphan'], configure: ['rman'], show: ['rman'] };
 
 const PREFIX_PATTERNS: ReadonlyArray<{ readonly pattern: RegExp; readonly list: string; readonly words: number; readonly prefix: string }> = Object.entries(STRAY_WORD_PREFIXES)
   .map(([prefix, index]) => ({

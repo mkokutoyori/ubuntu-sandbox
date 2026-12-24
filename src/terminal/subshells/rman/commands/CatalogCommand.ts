@@ -10,7 +10,7 @@
  */
 
 import { recidOf } from '../catalog/recovery/CatalogedRepository';
-import { archivedLogStamp, formatFailureTime, oracleStamp, rmanNowMs, rmanWall } from '../core/pureUtils';
+import { archivedLogStamp, formatFailureTime, oracleStamp, rmanNowMs, rmanWall, unquoted } from '../core/pureUtils';
 import type { BackupSet } from '../catalog/types';
 import type { IRmanCatalogRepository } from '../catalog/IRmanCatalogRepository';
 
@@ -238,7 +238,7 @@ export function catalogRecoveryAreaFiles(repository: Repository): string[] {
   return new CatalogCommand('RECOVERY_AREA').catalogEverything(repository);
 }
 
-export type UncatalogByNameKind = 'BACKUPPIECE' | 'ARCHIVELOG' | 'ARCHIVELOG_ALL' | 'CONTROLFILECOPY';
+export type UncatalogByNameKind = 'ARCHIVELOG' | 'ARCHIVELOG_ALL';
 
 export class UncatalogByNameCommand implements IRmanCommand<string[]> {
   readonly name = 'CHANGE';
@@ -246,31 +246,11 @@ export class UncatalogByNameCommand implements IRmanCommand<string[]> {
   constructor(private readonly _kind: UncatalogByNameKind) {}
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
-    const path = (args[0] ?? '').trim().match(/^'([^']+)'$/)?.[1] ?? '';
-    const snap = cmdCtx.catalog.listAll();
-    if (snap.ok === false) return snap;
     if (this._kind === 'ARCHIVELOG_ALL') return ok(this._uncatalogLogs(cmdCtx, undefined));
-    const isLog = this._kind === 'ARCHIVELOG';
-    const known = isLog
-      ? (cmdCtx.ctx.getArchivedLogs?.() ?? []).some(log => log.path === path)
-      : snap.value.sets.some(set => set.pieces.some(piece => piece.path === path));
-    if (isLog && known) return ok(this._uncatalogLogs(cmdCtx, path));
-    const owner = isLog ? undefined : snap.value.sets.find(set => set.pieces.some(piece => piece.path === path));
-    if (known && owner !== undefined) {
-      const piece = owner.pieces.find(candidate => candidate.path === path)!;
-      const removed = cmdCtx.catalog.deleteBackupSet(owner.bsKey);
-      if (!removed.ok) return removed as Result<string[], RmanError>;
-      rememberUncataloged(cmdCtx.catalog, owner);
-      const kind = this._kind === 'CONTROLFILECOPY' ? 'control file copy' : 'backup piece';
-      const handle = this._kind === 'BACKUPPIECE' ? 'handle' : 'file name';
-      return ok([`uncataloged ${kind}`, `${kind} ${handle}=${path} RECID=${recidOf(piece)} STAMP=${oracleStamp(cmdCtx.ctx, piece.completionTime)}`, 'Uncataloged 1 objects', '', '']);
-    }
-    if (known) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_UNKNOWN_COMMAND, `change ${this._kind.toLowerCase()} '${path}' uncatalog`));
-    const at = formatFailureTime(rmanWall(cmdCtx.ctx));
-    const failure = rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'uncatalog', at);
-    if (this._kind === 'ARCHIVELOG') return err(rmanStack(failure, RMAN_ERRORS.RMAN_20240, rmanMessage(RMAN_ERRORS.RMAN_06046, path)));
-    if (this._kind === 'CONTROLFILECOPY') return err(rmanStack(failure, RMAN_ERRORS.RMAN_20220, rmanMessage(RMAN_ERRORS.RMAN_06090, path)));
-    return err(rmanStack(failure, RMAN_ERRORS.RMAN_20260, RMAN_ERRORS.RMAN_06092));
+    const path = unquoted(args[0] ?? '');
+    if ((cmdCtx.ctx.getArchivedLogs?.() ?? []).some(log => log.path === path)) return ok(this._uncatalogLogs(cmdCtx, path));
+    const failure = rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'uncatalog', formatFailureTime(rmanWall(cmdCtx.ctx)));
+    return err(rmanStack(failure, RMAN_ERRORS.RMAN_20240, rmanMessage(RMAN_ERRORS.RMAN_06046, path)));
   }
 
   private _uncatalogLogs(cmdCtx: RmanCommandContext, only: string | undefined): string[] {
