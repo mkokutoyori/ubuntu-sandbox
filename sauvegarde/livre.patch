@@ -1,3 +1,42 @@
+diff --git a/src/__tests__/support/tutorialBook.ts b/src/__tests__/support/tutorialBook.ts
+index a7135eb40..689758b2b 100644
+--- a/src/__tests__/support/tutorialBook.ts
++++ b/src/__tests__/support/tutorialBook.ts
+@@ -35,10 +35,10 @@ export function openBookAt(epochMs: number): void {
+   blankCanvas();
+ }
+ 
+-export function exportCanvas(projectName: string, file: string): void {
++export function exportCanvas(projectName: string, file: string, options: Parameters<typeof exportTopology>[3] = {}): void {
+   const { deviceInstances, connections } = useNetworkStore.getState();
+   mkdirSync(dirname(file), { recursive: true });
+-  writeFileSync(file, `${JSON.stringify(exportTopology(projectName, deviceInstances, connections), null, 2)}\n`);
++  writeFileSync(file, `${JSON.stringify(exportTopology(projectName, deviceInstances, connections, options), null, 2)}\n`);
+ }
+ 
+ export async function openedLikeTheImportButton(file: string): Promise<{ devices: Map<string, Equipment>; topology: TopologyExport; warnings: string[]; errors: string[] }> {
+diff --git a/src/__tests__/unit/labs/ipsec-zero-to-hero.test.ts b/src/__tests__/unit/labs/ipsec-zero-to-hero.test.ts
+index 670ac807c..4ef0cd7e6 100644
+--- a/src/__tests__/unit/labs/ipsec-zero-to-hero.test.ts
++++ b/src/__tests__/unit/labs/ipsec-zero-to-hero.test.ts
+@@ -48,7 +48,7 @@ describe('Livre IPsec, de zero a heros', () => {
+     expect(refused.map((step) => `${step.device}> ${step.command}\n${step.output}`)).toEqual([]);
+     expect([...lab.devices.keys()].sort()).toEqual([...MILLS_DEVICES].sort());
+     expect(useNetworkStore.getState().connections).toHaveLength(MILLS_LINKS);
+-    if (UPDATES_LABS) exportCanvas(PROJECT_NAME, DEPARTURE_FILE);
++    if (UPDATES_LABS) exportCanvas(PROJECT_NAME, DEPARTURE_FILE, { moment: 'frozen' });
+   }, 300_000);
+ 
+   it.skipIf(!existsSync(DEPARTURE_FILE) && !UPDATES_LABS)('replays every part from the previous checkpoint and each step prints what the book says', async () => {
+@@ -66,7 +66,7 @@ describe('Livre IPsec, de zero a heros', () => {
+       }
+       expect(stepFailures(run), part.name).toEqual([]);
+       checkpoint = join(LAB_DIR, part.snapshot);
+-      if (UPDATES_LABS) exportCanvas(PROJECT_NAME, checkpoint);
++      if (UPDATES_LABS) exportCanvas(PROJECT_NAME, checkpoint, { moment: 'frozen' });
+       blankCanvas();
+     }
+     if (process.env.UPDATE_TUTORIAL === '1') {
 diff --git a/src/__tests__/unit/network-v2/_caConfiguration.ts b/src/__tests__/unit/network-v2/_caConfiguration.ts
 new file mode 100644
 index 000000000..6f7c60698
@@ -151,6 +190,102 @@ index 317730a54..5afa25523 100644
    });
  
    it('oui puis oui : trace identique à openssl réel', async () => {
+diff --git a/src/__tests__/unit/network-v2/probe-fortigate-reads-the-revocation-list-it-is-given.test.ts b/src/__tests__/unit/network-v2/probe-fortigate-reads-the-revocation-list-it-is-given.test.ts
+new file mode 100644
+index 000000000..845e2699c
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-fortigate-reads-the-revocation-list-it-is-given.test.ts
+@@ -0,0 +1,90 @@
++/**
++ * FortiOS 7.6.7 CLI reference (official_docs/forti-cli-ref-767.txt): `config vpn certificate crl` with `http-url` and
++ * `update-interval` ("Set to 0 to update only when it expires"), `execute vpn certificate crl import auto <name>`
++ * ("Update CRL."), and `config crl-verification` under `config vpn certificate setting` (`expiry`, `leaf-crl-absence`,
++ * `chain-crl-absence`, all `ignore` by default). `ocsp-status enable`: "OCSP is performed if CRL is not checked."
++ *
++ * Lab: a FortiGate cabled to a web server that publishes the DER list of an offline CA; the policy store that every
++ * certificate tunnel of the FortiGate asks is read through the device.
++ *
++ * Measured with src stashed to HEAD: every case falls. The table existed, was rendered and was never read: a revoked
++ * peer was accepted, `execute vpn certificate crl` and `crl-verification` were unknown.
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
++import { LinuxServer } from '@/network/devices/LinuxServer';
++import { Cable } from '@/network/hardware/Cable';
++import { CertificateAuthority } from '@/network/pki/CertificateAuthority';
++import { crlToPem } from '@/network/pki/pem';
++import { resetCounters } from '@/network/core/types';
++
++const DAY = 86_400_000;
++const CRL_TABLE = ['config vpn certificate crl', 'edit "LIST"', 'set http-url "http://10.0.0.2/ca.crl"', 'next', 'end'];
++const strict = (setting: string): string[] => ['config vpn certificate setting', 'config crl-verification', `set ${setting} revoke`, 'end', 'end'];
++
++beforeEach(() => resetCounters());
++
++async function lab() {
++  const gateway = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
++  const web = new LinuxServer('linux-server', 'WEB');
++  new Cable('wan').connect(gateway.getPort('wan1')!, web.getPort('eth0')!);
++  const type = async (lines: readonly string[]): Promise<string> => {
++    const out: string[] = [];
++    for (const line of lines) out.push(await gateway.executeCommand(line));
++    return out.join('\n');
++  };
++  await type(['config system interface', 'edit "wan1"', 'set mode static', 'set ip 10.0.0.1 255.255.255.0', 'next', 'end']);
++  for (const line of ['ip addr add 10.0.0.2/24 dev eth0', 'ip link set eth0 up', 'apt install -y nginx', 'systemctl start nginx']) await web.executeCommand(line);
++  const now = (): number => gateway.getSystemClockMs();
++  const authority = CertificateAuthority.generate('CN=OfflineCA', { now: now() });
++  const { cert } = authority.issueCertificate({ subject: 'CN=10.0.0.9', notBefore: now(), notAfter: now() + 365 * DAY });
++  const publish = async (validity = 7 * DAY): Promise<void> => {
++    await web.executeCommand(`cat > /root/ca.pem <<'EOF'\n${crlToPem(authority.publishCRL(now(), validity)).trimEnd()}\nEOF`);
++    await web.executeCommand('openssl crl -in /root/ca.pem -outform DER -out /var/www/html/ca.crl');
++  };
++  const verdict = () => gateway.crlVerdictFor(cert, authority.rootCertificate);
++  return { type, publish, verdict, revoke: () => authority.revoke(cert.serialNumber, now()) };
++}
++
++describe('the revocation list of a FortiGate', () => {
++  it('is downloaded from its http-url and accepts a certificate it does not name', async () => {
++    const l = await lab();
++    await l.publish();
++    await l.type(CRL_TABLE);
++    expect(l.verdict()).toEqual({ checked: true, refusal: null });
++  });
++
++  it('refuses a revoked certificate once the list has been updated', async () => {
++    const l = await lab();
++    await l.publish();
++    await l.type(CRL_TABLE);
++    l.verdict();
++    l.revoke();
++    await l.publish();
++    expect(l.verdict().refusal).toBeNull();
++    expect((await l.type(['execute vpn certificate crl import auto LIST'])).trim()).toBe('');
++    expect(l.verdict().refusal).toBe('Certificate revoked');
++  });
++
++  it('lets a certificate through when no list can be read, unless leaf-crl-absence says revoke', async () => {
++    const l = await lab();
++    await l.type(CRL_TABLE);
++    expect(l.verdict()).toEqual({ checked: false, refusal: null });
++    await l.type(strict('leaf-crl-absence'));
++    expect(l.verdict().refusal).toBe('CRL absent');
++  });
++
++  it('keeps an expired list by default and refuses with expiry revoke', async () => {
++    const l = await lab();
++    await l.publish(-1000);
++    await l.type(CRL_TABLE);
++    expect(l.verdict().refusal).toBeNull();
++    await l.type(strict('expiry'));
++    expect(l.verdict().refusal).toBe('CRL stale');
++  });
++
++  it('names a list that does not exist', async () => {
++    const l = await lab();
++    expect(await l.type(['execute vpn certificate crl import auto NOPE'])).toContain('CRL "NOPE" does not exist.');
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-ios-trustpoint-follows-the-ikev2-profile-and-survives-a-reopened-lab.test.ts b/src/__tests__/unit/network-v2/probe-ios-trustpoint-follows-the-ikev2-profile-and-survives-a-reopened-lab.test.ts
 new file mode 100644
 index 000000000..70336e863
@@ -656,6 +791,68 @@ index 000000000..32a079b14
 +    expect(await type(sign('a'))).toContain('Problem with index file: /root/pki/index.txt (could not load/parse file)');
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/probe-two-roamers-behind-one-nat-reach-the-fortigate.test.ts b/src/__tests__/unit/network-v2/probe-two-roamers-behind-one-nat-reach-the-fortigate.test.ts
+index 1731724cb..917dba1cb 100644
+--- a/src/__tests__/unit/network-v2/probe-two-roamers-behind-one-nat-reach-the-fortigate.test.ts
++++ b/src/__tests__/unit/network-v2/probe-two-roamers-behind-one-nat-reach-the-fortigate.test.ts
+@@ -9,8 +9,11 @@
+  * and 2.16 (after EAP the last message holds AUTH, no certificate).
+  *
+  * Discriminated on the previous commit: 3 of 4 fall; the witness (the hotel reaches the FortiGate in clear) passes either way.
++ *
++ * Added later: the last two cases. A NAT keepalive carries no IKE header, was attributed to the first client and moved its port, so its replies
++ * went to the second one; the event log lost the user of a tunnel going down and ignored a refusal in IKE_AUTH. Both fall without the fix.
+  */
+-import { beforeAll, describe, expect, it } from 'vitest';
++import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+ import { restoreProductionDefaults } from '../../support/productionDefaults';
+ import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
+ import { buildMills } from '@/labs/ipsecZeroToHero/mills';
+@@ -50,6 +53,7 @@ const profile = (address: string): string[] => [
+ 
+ type Devices = Parameters<typeof runTutorial>[0];
+ let devices: Devices;
++const clock = new VirtualTimeScheduler();
+ 
+ async function type(device: string, kind: TutorialStep['kind'], lines: readonly string[]): Promise<string> {
+   const step: TutorialStep = { id: 's', device, kind, input: lines.join('\n'), expects: [], ...(kind === 'shell' ? { user: 'root' } : {}) };
+@@ -57,7 +61,7 @@ async function type(device: string, kind: TutorialStep['kind'], lines: readonly
+ }
+ 
+ beforeAll(async () => {
+-  __setDefaultScheduler(new VirtualTimeScheduler());
++  __setDefaultScheduler(clock);
+   restoreProductionDefaults();
+   devices = (await buildMills()).devices as Devices;
+   await type('FGT-TREVAL', 'fortios', GATEWAY.slice(0, -2));
+@@ -79,6 +83,8 @@ beforeAll(async () => {
+   ]);
+ }, 120_000);
+ 
++beforeEach(() => __setDefaultScheduler(clock));
++
+ describe('IKEv2 clients behind the translating router of a hotel', () => {
+   it('WITNESS: the hotel reaches the FortiGate in clear', async () => {
+     expect(await type('NOMADE-WIN', 'powershell', ['ping -n 1 203.0.113.2'])).toContain('Reply from 203.0.113.2');
+@@ -110,4 +116,18 @@ describe('IKEv2 clients behind the translating router of a hotel', () => {
+     expect(gateways).toMatch(/-> 203\.0\.113\.6:1024$/m);
+     expect(await type('NOMADE-WIN', 'powershell', ['ping -n 2 10.10.0.10'])).toContain('Received = 2');
+   });
++
++  it('the NAT keepalive of the second client does not move the port of the first', async () => {
++    const listings = await runTutorial(devices, Array.from({ length: 45 }, (_, second): TutorialStep => (
++      { id: `s${second}`, device: 'FGT-TREVAL', kind: 'fortios', input: 'diagnose vpn ike gateway list', expects: [], advanceMs: 1000 })));
++    for (const { output } of listings.records) expect(output).toMatch(/-> 203\.0\.113\.6:4500$/m);
++    expect(await type('NOMADE-WIN', 'powershell', ['ping -n 2 10.10.0.10'])).toContain('Received = 2');
++  });
++
++  it('the VPN event log names who left and records a refused password', async () => {
++    await type('NOMADE-WIN', 'powershell', ['rasdial Moulins /disconnect', 'rasdial Moulins solene Mauvais']);
++    const journal = await type('FGT-TREVAL', 'fortios', ['execute log filter category event', 'execute log filter field subtype vpn', 'execute log filter view-lines 200', 'execute log display']);
++    expect(journal).toMatch(/action="tunnel-down".*user="solene".*assignip=10\.99\.0\.10/);
++    expect(journal).toMatch(/status="negotiate_error"/);
++  });
+ });
 diff --git a/src/labs/ipsecZeroToHero/keys.ts b/src/labs/ipsecZeroToHero/keys.ts
 index 78ab4863b..17f196c1f 100644
 --- a/src/labs/ipsecZeroToHero/keys.ts
@@ -714,12 +911,12 @@ index 2bc0d391d..0b2d006ce 100644
  
 diff --git a/src/labs/ipsecZeroToHero/steps/partThree.ts b/src/labs/ipsecZeroToHero/steps/partThree.ts
 new file mode 100644
-index 000000000..53480b103
+index 000000000..5cae2acb7
 --- /dev/null
 +++ b/src/labs/ipsecZeroToHero/steps/partThree.ts
-@@ -0,0 +1,190 @@
+@@ -0,0 +1,260 @@
 +import type { TutorialStep } from '@/labs/tutorial/engine';
-+import { fortios, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
++import { administrator, fortios, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
 +import { ESSAY_KEY } from '../keys';
 +import { MILLS, SALES_ACCOUNT } from '../plan';
 +import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, SILENT, listen, stopAndRead } from './listening';
@@ -854,7 +1051,7 @@ index 000000000..53480b103
 +  linux('ch17-faux-ca', 'ECOUTE', `openssl req -x509 -newkey rsa:2048 -nodes -keyout fausse-ca.key -days 3650 -subj "/C=FR/O=Les Moulins de Treval/CN=Moulins Root CA" -out fausse-ca.crt 2> /dev/null\nopenssl req -new -key faux.key -subj "/C=FR/O=Les Moulins de Treval/CN=${treval.public}" -out faux.csr\nopenssl x509 -req -in faux.csr -CA fausse-ca.crt -CAkey fausse-ca.key -CAcreateserial -days 825 -out faux.crt\nopenssl x509 -in faux.crt -noout -issuer\nopenssl verify -CAfile moulins-ca.crt faux.crt`, [/issuer=C = FR, O = Les Moulins de Treval, CN = Moulins Root CA/, /error 7/, /verification failed/]),
 +  linux('ch17-duree', 'SRV-ERP', 'openssl x509 -in moulins-ca.crt -noout -enddate\nopenssl x509 -in kermaric.crt -noout -enddate\nopenssl x509 -in kermaric.crt -noout -checkend 31536000', [/^Certificate will not expire$/m]),
 +
-+  linux('ch17-exo-gaspard', 'SRV-LABO', `openssl req -new -newkey rsa:2048 -nodes -keyout secours.key ${BREZAC_NAMES} -out secours.csr 2> /dev/null\ncurl -s -T secours.csr ${DROPBOX}/demande-1.csr`, SILENT),
++  linux('ch17-exo-gaspard', 'SRV-EXTRANET', `openssl req -new -newkey rsa:2048 -nodes -keyout secours.key ${BREZAC_NAMES} -out /home/yannick/demande-1.csr 2> /dev/null`, SILENT),
 +  linux('ch17-exo-brezac', 'GW-BREZAC', `cd /etc/ipsec.d\nopenssl req -new -newkey rsa:2048 -nodes -keyout private/brezac.key ${BREZAC_NAMES} -out brezac.csr 2> /dev/null\nchmod 600 private/brezac.key\nCASIER=${DROPBOX}\ncurl -s -T brezac.csr $CASIER/demande-2.csr`, SILENT),
 +  linux('ch17-exo-lire', 'SRV-ERP', 'for n in 1 2; do curl -s $CASIER/demande-$n.csr -o demande-$n.csr; openssl req -in demande-$n.csr -noout -verify -subject; done', [/^subject=.*203\.0\.113\.18\n[\s\S]*^subject=.*203\.0\.113\.18$/m]),
 +  linux('ch17-exo-telephone', 'GW-BREZAC', 'openssl pkey -in private/brezac.key -pubout | openssl sha256', [HASH], { capture: { DICTEE: HASH } }),
@@ -868,7 +1065,7 @@ index 000000000..53480b103
 +
 +const CERTIFICATE_TUNNEL: readonly TutorialStep[] = [
 +  linux('ch18-site-crl', 'SRV-EXTRANET', 'systemctl enable --now nginx\nchown yannick /var/www/html', [/nginx/]),
-+  linux('ch18-crl', 'SRV-ERP', 'openssl ca -config ca.cnf -gencrl -out moulins.crl\nopenssl crl -in moulins.crl -noout -issuer -lastupdate -nextupdate -crlnumber\nopenssl crl -in moulins.crl -outform DER -out moulins.der', [/^nextUpdate=/m]),
++  linux('ch18-crl', 'SRV-ERP', 'openssl ca -config ca.cnf -gencrl -out moulins.crl\nopenssl crl -in moulins.crl -noout -issuer -lastupdate -nextupdate\nopenssl crl -in moulins.crl -outform DER -out moulins.der', [/^nextUpdate=/m]),
 +  linux('ch18-ssh', 'SRV-ERP', `ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/id_ed25519\nssh-copy-id -o StrictHostKeyChecking=accept-new yannick@${extranet.public}`, [/Number of key\(s\) added: 1/], { typed: SALES_ACCOUNT.password }),
 +  linux('ch18-script', 'SRV-ERP', `cat > /root/pki/publier-crl.sh <<'EOF'\n#!/bin/bash\ncd /root/pki || exit 1\nopenssl ca -config ca.cnf -gencrl -out moulins.crl\nopenssl crl -in moulins.crl -outform DER -out moulins.der\nscp -q moulins.der yannick@${extranet.public}:/var/www/html/moulins.crl\nEOF\nchmod 700 publier-crl.sh\n./publier-crl.sh\ncurl -sI ${CRL_URL} | head -n 1`, [/200 OK/]),
 +  linux('ch18-cron', 'SRV-ERP', "echo '0 3 * * * root /root/pki/publier-crl.sh' > /etc/cron.d/publier-crl\ncat /etc/cron.d/publier-crl", [/0 3 \* \* \*/]),
@@ -876,17 +1073,18 @@ index 000000000..53480b103
 +  fortios('ch18-fgt-lire', 'FGT-TREVAL', 'show vpn ipsec phase1-interface VPN-KERMARIC', [/set authmethod signature/]),
 +  ios('ch18-cisco-relancer', 'R-KERMARIC', 'clear crypto session', SILENT),
 +  powershell('ch18-moitie', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 0/]),
-+  ios('ch18-moitie-journal', 'R-KERMARIC', SHOW_LAST_PKI_LINES, [/./]),
 +  ios('ch18-cisco-profil', 'R-KERMARIC', 'configure terminal\ncrypto ikev2 profile PROFIL-TREVAL\nno authentication local pre-share\nno authentication remote pre-share\nauthentication local rsa-sig\nauthentication remote rsa-sig\nno keyring local CLES\npki trustpoint MOULINS\nend\nwrite memory\nshow running-config | section ikev2 profile', [/pki trustpoint MOULINS/], REFUSED),
 +  listen('ch18-ecoute', 'certificats.pcap', `host ${treval.public} and host ${kermaric.public}`),
 +  powershell('ch18-pings', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2/]),
-+  stopAndRead('ch18-lecture', 'tcpdump -n -v -r certificats.pcap udp', [/isakmp/]),
++  stopAndRead('ch18-lecture', "tcpdump -n -v -r certificats.pcap udp | grep -E 'proto|isakmp|v2e'", [/length 12\d\d\)/, /v2e/]),
 +  ios('ch18-cisco-sa', 'R-KERMARIC', 'show crypto ikev2 sa', [/Auth sign: RSA, Auth verify: RSA/]),
 +  ios('ch18-cisco-crl', 'R-KERMARIC', 'show crypto pki crls', [/203\.0\.113\.22\/moulins\.crl/]),
 +  linux('ch18-nginx', 'SRV-EXTRANET', 'cat /var/log/nginx/access.log', [/^203\.0\.113\.10 .*GET \/moulins\.crl/m]),
 +  powershell('ch18-ancelin', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [/Received = 2/]),
 +  ios('ch18-oublier-cle-cisco', 'R-KERMARIC', 'configure terminal\nno crypto ikev2 keyring CLES\nend\nwrite memory\nshow running-config | include Froment', [/\[OK\]/], REFUSED),
 +  fortios('ch18-oublier-cle-fgt', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nunset psksecret\nnext\nend\nshow vpn ipsec phase1-interface VPN-KERMARIC', [/authmethod signature/], FORTIOS_REFUSED),
++
++  fortios('ch18-fgt-crl', 'FGT-TREVAL', `config vpn certificate crl\nedit "MOULINS-CRL"\nset http-url "${CRL_URL}"\nset update-interval 86400\nnext\nend\nconfig vpn certificate setting\nconfig crl-verification\nset leaf-crl-absence revoke\nset expiry revoke\nend\nend\nexecute vpn certificate crl import auto MOULINS-CRL`, [/new entry 'MOULINS-CRL' added/], FORTIOS_REFUSED),
 +
 +  linux('ch18-revoquer', 'SRV-ERP', 'openssl ca -config ca.cnf -revoke emis/1000.pem -crl_reason keyCompromise\nhead -n 1 index.txt\n./publier-crl.sh\nopenssl crl -in moulins.crl -noout -text | sed -n "/Revoked Certificates/,/Signature/p"', [/^R\t/m, /Serial Number: 1000/]),
 +  ios('ch18-toujours-crl', 'R-KERMARIC', 'clear crypto session\nshow crypto pki crls', [/NextUpdate/]),
@@ -900,13 +1098,82 @@ index 000000000..53480b103
 +  powershell('ch18-renouveler-pings', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2/]),
 +
 +  fortios('ch18-exo-fgt', 'FGT-TREVAL', `config user peer\nedit "PAIR-BREZAC"\nset ca "CA_Cert_1"\nset cn "${brezac.public}"\nnext\nend\nconfig vpn ipsec phase1-interface\nedit "VPN-BREZAC"\nset authmethod signature\nset certificate "FGT-VPN-2"\nset peertype peer\nset peer "PAIR-BREZAC"\nunset psksecret\nnext\nend`, [/new entry 'PAIR-BREZAC' added/], FORTIOS_REFUSED),
-+  linux('ch18-exo-conf', 'GW-BREZAC', 'cat /etc/ipsec.conf /etc/ipsec.secrets', [/conn/]),
++  linux('ch18-exo-conf', 'GW-BREZAC', `sed -i 's/authby=secret/authby=pubkey/' /etc/ipsec.conf\ncat >> /etc/ipsec.conf <<'EOF'\n    leftcert=brezac.crt\n    rightid="C=FR, ST=*, L=*, O=Les Moulins de Treval, OU=*, CN=${treval.public}"\nEOF\necho ': RSA brezac.key' > /etc/ipsec.secrets\ncat /etc/ipsec.conf`, [/leftcert=brezac\.crt/]),
++  linux('ch18-exo-monter', 'GW-BREZAC', `ipsec restart\nipsec up treval`, [/^connection 'treval' established successfully$/m, /with RSA signature successful/]),
++  linux('ch18-exo-coulisses', 'SRV-ERP', 'openssl ca -config ca.cnf -revoke emis/1002.pem\n./publier-crl.sh', [/Database updated/]),
++  fortios('ch18-exo-coulisses-fgt', 'FGT-TREVAL', 'execute vpn certificate crl import auto MOULINS-CRL', SILENT, FORTIOS_REFUSED),
++  linux('ch18-exo-panne', 'GW-BREZAC', 'ipsec restart\nipsec up treval | tail -n 4', [/received AUTHENTICATION_FAILED/]),
++  fortios('ch18-exo-journal', 'FGT-TREVAL', 'execute log filter reset\nexecute log filter category event\nexecute log filter field subtype vpn\nexecute log filter field level error\nexecute log filter view-lines 3\nexecute log display', [/./], FORTIOS_REFUSED),
++  linux('ch18-exo-registre', 'SRV-ERP', 'cut -c 1-60 index.txt\nopenssl crl -in moulins.crl -noout -text | grep Serial', [/^R\t.*1002/m, /Serial Number: 1002/]),
++  linux('ch18-exo-refaire', 'SRV-ERP', `${SIGN} -in demande-2.csr -out brezac.crt 2> /dev/null\nopenssl x509 -in brezac.crt -noout -serial -subject\ncurl -s -T brezac.crt $CASIER/`, [/^serial=1004$/m]),
++  linux('ch18-exo-installer', 'GW-BREZAC', 'curl -s $CASIER/brezac.crt -o certs/brezac.crt\nopenssl verify -CAfile cacerts/moulins-ca.crt certs/brezac.crt\nipsec restart\nipsec up treval | tail -n 1', [/brezac\.crt: OK/, /established successfully/]),
++  linux('ch18-exo-verifier', 'SRV-LABO', `ping -c 2 ${treval.server}`, [NO_LOSS]),
++];
++
++const SOLENE = { login: 'solene', password: 'Sarrasin-2026' } as const;
++const YANNICK = { login: 'yannick', password: 'Epeautre-2026' } as const;
++const NEW_SOLENE_PASSWORD = 'Levain-Chef-7';
++const PROFILE = 'Moulins';
++const DIAL = `rasdial ${PROFILE} ${SOLENE.login} ${SOLENE.password}`;
++const VPN_JOURNAL = 'execute log filter reset\nexecute log filter category event\nexecute log filter field subtype vpn\nexecute log filter view-lines 100';
++
++const SOLENE_AT_THE_HOTEL: readonly TutorialStep[] = [
++  powershell('ch19-avant', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 0|unreachable/]),
++  fortios('ch19-comptes', 'FGT-TREVAL', `config user local\nedit "${SOLENE.login}"\nset type password\nset passwd "${SOLENE.password}"\nnext\nedit "${YANNICK.login}"\nset type password\nset passwd "${YANNICK.password}"\nnext\nend\nconfig user group\nedit "GRP-NOMADES"\nset member "${SOLENE.login}" "${YANNICK.login}"\nnext\nend`, [/new entry 'GRP-NOMADES' added/], FORTIOS_REFUSED),
++  fortios('ch19-phase1', 'FGT-TREVAL', `config vpn ipsec phase1-interface\nedit "VPN-NOMADES"\nset type dynamic\nset interface "wan1"\nset ike-version 2\nset authmethod signature\nset certificate "FGT-VPN-2"\nset peertype any\nset net-device disable\nset proposal aes256-sha256\nset dhgrp 14\nset eap enable\nset eap-identity send-request\nset authusrgrp "GRP-NOMADES"\nset mode-cfg enable\nset ipv4-start-ip ${ROAMER}\nset ipv4-end-ip 10.99.0.50\nset ipv4-netmask 255.255.255.0\nset ipv4-dns-server1 ${treval.server}\nset dpd on-idle\nset dpd-retryinterval 20\nnext\nend\nconfig vpn ipsec phase2-interface\nedit "VPN-NOMADES-P2"\nset phase1name "VPN-NOMADES"\nset proposal aes256-sha256\nset pfs enable\nset dhgrp 14\nnext\nend`, [/new entry 'VPN-NOMADES' added/], FORTIOS_REFUSED),
++  fortios('ch19-politique', 'FGT-TREVAL', 'config firewall address\nedit "NET-NOMADES"\nset subnet 10.99.0.0 255.255.255.0\nnext\nend\nconfig firewall policy\nedit 60\nset name "Nomades-vers-Treval"\nset srcintf "VPN-NOMADES"\nset dstintf "port1"\nset srcaddr "NET-NOMADES"\nset dstaddr "NET-TREVAL"\nset action accept\nset schedule "always"\nset service "HTTP" "PING" "DNS"\nnext\nend', [/new entry '60' added/], FORTIOS_REFUSED),
++  administrator('ch19-profil', 'NOMADE-WIN', `Add-VpnConnection -Name "${PROFILE}" -ServerAddress "${treval.public}" -TunnelType Ikev2 -AuthenticationMethod Eap -SplitTunneling -AllUserConnection\nGet-VpnConnection -Name "${PROFILE}" -AllUserConnection`, [/TunnelType +: Ikev2/]),
++  administrator('ch19-essai-1', 'NOMADE-WIN', DIAL, [/error 13868 - Policy match error/]),
++  administrator('ch19-algorithmes', 'NOMADE-WIN', `Set-VpnConnectionIPsecConfiguration -ConnectionName "${PROFILE}" -AllUserConnection -EncryptionMethod AES256 -IntegrityCheckMethod SHA256 -DHGroup Group14 -CipherTransformConstants AES256 -AuthenticationTransformConstants SHA256128 -PfsGroup PFS2048 -Force`, SILENT),
++  administrator('ch19-essai-2', 'NOMADE-WIN', DIAL, [/error 13801 - IKE authentication credentials are unacceptable/]),
++  administrator('ch19-racine', 'NOMADE-WIN', `curl.exe -s ${DROPBOX}/moulins-ca.crt -o C:\\moulins-ca.crt\nImport-Certificate -FilePath C:\\moulins-ca.crt -CertStoreLocation Cert:\\LocalMachine\\Root`, [/CN=Moulins Root CA/]),
++  linux('ch19-empreinte', 'SRV-ERP', 'openssl x509 -in moulins-ca.crt -noout -fingerprint -sha1', [/^sha1 Fingerprint=/m]),
++  administrator('ch19-route', 'NOMADE-WIN', `Add-VpnConnectionRoute -ConnectionName "${PROFILE}" -AllUserConnection -DestinationPrefix 10.10.0.0/24`, SILENT),
++  listen('ch19-ecoute', 'solene.pcap', `host ${hotel.public}`),
++  administrator('ch19-connexion', 'NOMADE-WIN', DIAL, [/Successfully connected to Moulins\./]),
++  administrator('ch19-pings', 'NOMADE-WIN', `ping -n 2 ${treval.server}\ncurl.exe -s http://${treval.server}/`, [/Received = 2/, /commandes de farine/]),
++  stopAndRead('ch19-lecture', "tcpdump -n -r solene.pcap | head -n 14", [/4500/]),
++  administrator('ch19-adresse', 'NOMADE-WIN', 'ipconfig', [/10\.99\.0\.10/]),
++  administrator('ch19-routes', 'NOMADE-WIN', 'Get-NetRoute -AddressFamily IPv4 | Where-Object DestinationPrefix -in "0.0.0.0/0","10.10.0.0/24" | Format-Table DestinationPrefix, NextHop, InterfaceAlias', [/10\.10\.0\.0\/24/]),
++  administrator('ch19-internet', 'NOMADE-WIN', `tracert -d ${extranet.public}`, [/192\.168\.1\.1/, /203\.0\.113\.22/]),
++  fortios('ch19-passerelle', 'FGT-TREVAL', 'diagnose vpn ike gateway list name VPN-NOMADES', [/eap-user: solene/]),
++  fortios('ch19-journal', 'FGT-TREVAL', `${VPN_JOURNAL}\nexecute log filter field action tunnel-up\nexecute log display | grep NOMADES`, [/user="solene"/]),
++  administrator('ch19-raccrocher', 'NOMADE-WIN', `rasdial ${PROFILE} /disconnect`, [/completed successfully/]),
++  administrator('ch19-faux-mot', 'NOMADE-WIN', `rasdial ${PROFILE} ${SOLENE.login} Sarrasin-2025`, [/691/]),
++  fortios('ch19-faux-journal', 'FGT-TREVAL', 'execute log filter field action negotiate\nexecute log display | grep negotiate_error', [/negotiate_error/]),
++
++  administrator('ch19-exo-coulisses', 'NOMADE-WIN', DIAL, [/Successfully connected/]),
++  fortios('ch19-exo-fermer', 'FGT-TREVAL', `config user local\nedit "${SOLENE.login}"\nset status disable\nnext\nend`, SILENT, FORTIOS_REFUSED),
++  administrator('ch19-exo-toujours', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 2/]),
++  fortios('ch19-exo-couper', 'FGT-TREVAL', 'diagnose vpn ike gateway list name VPN-NOMADES\ndiagnose vpn ike gateway clear name VPN-NOMADES_0\ndiagnose vpn ike gateway list name VPN-NOMADES', [/eap-user: solene/]),
++  administrator('ch19-exo-refuse', 'NOMADE-WIN', `ping -n 2 ${treval.server}\n${DIAL}`, [/Received = 0/, /691/]),
++  fortios('ch19-exo-journal', 'FGT-TREVAL', 'execute log filter field action tunnel-down\nexecute log display | grep NOMADES', [/tunnel-down/]),
++  fortios('ch19-exo-retablir', 'FGT-TREVAL', `config user local\nedit "${SOLENE.login}"\nset passwd "${NEW_SOLENE_PASSWORD}"\nset status enable\nnext\nend`, SILENT, FORTIOS_REFUSED),
++  administrator('ch19-exo-verifier', 'NOMADE-WIN', `rasdial ${PROFILE} ${SOLENE.login} ${NEW_SOLENE_PASSWORD}\nping -n 2 ${treval.server}\nrasdial ${PROFILE} /disconnect`, [/Successfully connected/, /Received = 2/]),
++];
++
++const CONN_NOMADE = `cat > /etc/ipsec.conf <<'EOF'\nconn moulins\n    keyexchange=ikev2\n    left=%defaultroute\n    leftsourceip=%config\n    leftauth=eap-mschapv2\n    eap_identity=${YANNICK.login}\n    right=${treval.public}\n    rightauth=pubkey\n    rightid="C=FR, ST=*, L=*, O=Les Moulins de Treval, OU=*, CN=${treval.public}"\n    rightsubnet=10.10.0.0/24\n    ike=aes256-sha256-modp2048!\n    esp=aes256-sha256-modp2048!\n    dpdaction=restart\n    dpddelay=30s\n    auto=add\nEOF`;
++
++const YANNICK_NEXT_DOOR: readonly TutorialStep[] = [
++  administrator('ch20-solene', 'NOMADE-WIN', `rasdial ${PROFILE} ${SOLENE.login} ${NEW_SOLENE_PASSWORD}`, [/Successfully connected/]),
++  linux('ch20-racine', 'NOMADE-LNX', `curl -s ${DROPBOX}/moulins-ca.crt -o /etc/ipsec.d/cacerts/moulins-ca.crt\nopenssl x509 -in /etc/ipsec.d/cacerts/moulins-ca.crt -noout -fingerprint -sha1`, [/sha1 Fingerprint/]),
++  linux('ch20-conf', 'NOMADE-LNX', `${CONN_NOMADE}\necho '${YANNICK.login} : EAP "${YANNICK.password}"' > /etc/ipsec.secrets\nchmod 600 /etc/ipsec.secrets\nipsec restart`, [/Starting strongSwan/]),
++  linux('ch20-monter', 'NOMADE-LNX', 'ipsec up moulins', [CONNECTED, /EAP method EAP_MSCHAPV2 succeeded/]),
++  linux('ch20-commandes', 'NOMADE-LNX', `curl -s http://${treval.server}/`, [/commandes de farine/]),
++  administrator('ch20-solene-encore', 'NOMADE-WIN', `ping -n 2 ${treval.server}`, [/Received = 2/]),
++  fortios('ch20-passerelles', 'FGT-TREVAL', 'diagnose vpn ike gateway list', [/eap-user: solene/, /eap-user: yannick/]),
++  ios('ch20-carnet', 'BOX-HOTEL', 'show ip nat translations', [/4500/]),
++  linux('ch20-adresse', 'NOMADE-LNX', 'ip -br address\nip route show table 220\ncat /etc/resolv.conf', [/10\.99\.0\.11/]),
++  linux('ch20-traces', 'NOMADE-LNX', `traceroute -n -q 1 ${extranet.public}`, [/203\.0\.113\.22/]),
++  linux('ch20-interdit', 'NOMADE-LNX', `ping -c 1 ${kermaric.desk}`, [/packet loss/]),
++  linux('ch20-ssh', 'NOMADE-LNX', `nc -zv -w 3 ${treval.server} 22`, [/./]),
 +];
 +
 +const READING_PAUSE_MS = 20_000;
 +
 +export const PART_THREE_STEPS: readonly TutorialStep[] = [
 +  ...CROSSING_A_NAT, ...THE_AUTHORITY, ...CERTIFICATE_TUNNEL,
++  ...SOLENE_AT_THE_HOTEL, ...YANNICK_NEXT_DOOR,
 +].map((step) => ({ advanceMs: READING_PAUSE_MS, ...step }));
 diff --git a/src/labs/ipsecZeroToHero/steps/partTwo.ts b/src/labs/ipsecZeroToHero/steps/partTwo.ts
 index cd5037647..6f0d84a3a 100644
@@ -1377,6 +1644,396 @@ index e7db79ecb..fecffe6d5 100644
    }
  
    clearIkeCertAuth(): void {
+diff --git a/src/network/devices/firewall/Firewall.ts b/src/network/devices/firewall/Firewall.ts
+index 9cbbc26fc..727d58c84 100644
+--- a/src/network/devices/firewall/Firewall.ts
++++ b/src/network/devices/firewall/Firewall.ts
+@@ -182,6 +182,8 @@ import { ceilingOf, type VdomResource, type VdomResourceLimits } from './vdom/Vd
+ import type { GatewaySecurityAssociation, IpsecTunnelTable, Phase1Tunnel, Phase2Tunnel } from './vpn/IpsecTunnelTable';
+ import type { CertificateStore } from './vpn/CertificateStore';
+ import type { PkiPeerStore } from './vpn/PkiPeers';
++import type { X509Certificate } from '../../pki/X509Certificate';
++import type { CrlPolicyDeps, CrlPolicyStore, CrlVerdict } from './vpn/CrlPolicy';
+ import type { OcspPolicyStore } from './vpn/OcspPolicy';
+ import type { IpsecConcentratorStore } from './vpn/IpsecConcentratorStore';
+ import type { FirewallRouting } from './routing/FirewallRouting';
+@@ -1955,6 +1957,7 @@ export class Firewall extends Equipment {
+       serverName: () => this.getHostname(),
+       pkiPeers: vdom.pkiPeers,
+       ocsp: { policy: vdom.ocsp, deps: { tcpStack: () => this.tcp, now: this.services.now } },
++      crls: { policy: vdom.crls, deps: this.crlDeps() },
+     });
+     this.ipsec.setConfigMethod((peer, request, negotiated) => this.answerConfigMethod(peer, request, negotiated));
+   }
+@@ -1963,6 +1966,18 @@ export class Firewall extends Equipment {
+ 
+   getOcspPolicy(v?: string): OcspPolicyStore { return this.getVdom(v).ocsp; }
+ 
++  getCrlPolicy(v?: string): CrlPolicyStore { return this.getVdom(v).crls; }
++
++  updateCrl(name: string, v?: string): boolean { return this.getCrlPolicy(v).update(name, this.crlDeps()); }
++
++  crlVerdictFor(certificate: X509Certificate, issuer: X509Certificate, v?: string): CrlVerdict {
++    return this.getCrlPolicy(v).verdictFor(certificate, issuer, this.crlDeps());
++  }
++
++  private crlDeps(): CrlPolicyDeps {
++    return { tcpStack: () => this.tcp, now: this.services.now, resolve: (name) => this.resolveHostName(name) };
++  }
++
+   getIpsecConcentrators(v?: string): IpsecConcentratorStore { return this.getVdom(v).ipsecConcentrators; }
+ 
+   applyIpsecConcentrator(
+diff --git a/src/network/devices/firewall/vdom/VdomRegistry.ts b/src/network/devices/firewall/vdom/VdomRegistry.ts
+index 9b7b1120d..fdf295284 100644
+--- a/src/network/devices/firewall/vdom/VdomRegistry.ts
++++ b/src/network/devices/firewall/vdom/VdomRegistry.ts
+@@ -30,6 +30,7 @@ import { IpsecTunnelTable, type Phase1Tunnel, type TunnelStatus } from '../vpn/I
+ import { CertificateStore } from '../vpn/CertificateStore';
+ import { PkiPeerStore } from '../vpn/PkiPeers';
+ import { OcspPolicyStore } from '../vpn/OcspPolicy';
++import { CrlPolicyStore } from '../vpn/CrlPolicy';
+ import { IpsecConcentratorStore } from '../vpn/IpsecConcentratorStore';
+ import { seedFactoryCertificates } from '../vpn/FactoryCertificates';
+ import { NetworkOsCredentialStore } from '../../router/aaa/NetworkOsCredentialStore';
+@@ -81,6 +82,7 @@ export interface VdomContext {
+   readonly certificates: CertificateStore;
+   readonly pkiPeers: PkiPeerStore;
+   readonly ocsp: OcspPolicyStore;
++  readonly crls: CrlPolicyStore;
+   readonly ipsecConcentrators: IpsecConcentratorStore;
+   readonly settings: VdomSettings;
+ }
+@@ -324,6 +326,7 @@ export class VdomRegistry {
+       certificates: buildCertificateStore(this.deps.now()),
+       pkiPeers: new PkiPeerStore(),
+       ocsp: new OcspPolicyStore(),
++      crls: new CrlPolicyStore(),
+       ipsecConcentrators: new IpsecConcentratorStore(),
+       users: new UserDirectory({
+         credentials: new NetworkOsCredentialStore({
+diff --git a/src/network/devices/firewall/vendors/fortios/FortiShell.ts b/src/network/devices/firewall/vendors/fortios/FortiShell.ts
+index 4b9c1fa4f..0bc28386b 100644
+--- a/src/network/devices/firewall/vendors/fortios/FortiShell.ts
++++ b/src/network/devices/firewall/vendors/fortios/FortiShell.ts
+@@ -1998,6 +1998,16 @@ export class FortiShell {
+     return '';
+   }
+ 
++  private executeCrlImport(rest: readonly string[]): string {
++    const [verb, source, name] = rest;
++    if (verb !== 'import') return verb === undefined ? FortiMessages.incompleteSubcommand('`import`') : FortiMessages.parseError(verb);
++    if (source !== 'auto') return source === undefined ? FortiMessages.incompleteSubcommand('`auto`') : FortiMessages.parseError(source);
++    if (name === undefined) return FortiMessages.incomplete('a CRL name');
++    const known = this.fw.getCrlPolicy().source(unquote(name));
++    if (known === undefined) return FortiMessages.commandFail(`CRL "${unquote(name)}" does not exist.`);
++    return this.fw.updateCrl(known.name) ? '' : FortiMessages.commandFail(`no CRL could be read from "${known.httpUrl}".`);
++  }
++
+   private executeCertificate(rest: readonly string[]): string {
+     if (rest[0] === 'local' && rest[1] === 'generate') {
+       return this.executeCertificateGenerate(rest.slice(2));
+@@ -2005,6 +2015,7 @@ export class FortiShell {
+     if (rest[1] === 'import' && (rest[0] === 'local' || rest[0] === 'ca')) {
+       return this.executeCertificateImport(rest.slice(2), rest[0]);
+     }
++    if (rest[0] === 'crl') return this.executeCrlImport(rest.slice(1));
+     if ((rest[0] !== 'local' && rest[0] !== 'ca') || rest[1] !== 'export') {
+       const offending = rest[0] === 'local' || rest[0] === 'ca' ? rest[1] : rest[0];
+       return offending === undefined
+diff --git a/src/network/devices/firewall/vendors/fortios/execute/executeVocabulary.ts b/src/network/devices/firewall/vendors/fortios/execute/executeVocabulary.ts
+index c66e6ec89..c6a06146a 100644
+--- a/src/network/devices/firewall/vendors/fortios/execute/executeVocabulary.ts
++++ b/src/network/devices/firewall/vendors/fortios/execute/executeVocabulary.ts
+@@ -168,6 +168,9 @@ export const FORTI_EXECUTE_COMMANDS: readonly FortiExecuteCommand[] = Object.fre
+               { keyword: 'export', description: 'Export a certificate.',
+                 options: [{ keyword: 'tftp', description: 'Send to a TFTP server.', argument: '<name> <file> <server>' }] },
+             ] },
++          { keyword: 'crl', description: 'Certificate revocation lists.',
++            options: [{ keyword: 'import', description: 'Import a certificate revocation list.',
++              options: [{ keyword: 'auto', description: 'Update CRL.', argument: '<name>' }] }] },
+           { keyword: 'ca', description: 'CA certificates.',
+             options: [
+               { keyword: 'import', description: 'Import a certificate.',
+diff --git a/src/network/devices/firewall/vendors/fortios/runtime/commitDevice.ts b/src/network/devices/firewall/vendors/fortios/runtime/commitDevice.ts
+index 25cbc7192..6f2ea5f76 100644
+--- a/src/network/devices/firewall/vendors/fortios/runtime/commitDevice.ts
++++ b/src/network/devices/firewall/vendors/fortios/runtime/commitDevice.ts
+@@ -553,6 +553,15 @@ export function buildCommitDevice(
+       removeOcspServer(name) {
+         fw.getOcspPolicy().removeServer(name);
+       },
++      applyCrlSource(source) {
++        fw.getCrlPolicy().setSource(source);
++      },
++      removeCrlSource(name) {
++        fw.getCrlPolicy().removeSource(name);
++      },
++      applyCrlVerification(verification) {
++        fw.getCrlPolicy().setVerification(verification);
++      },
+       applyCertificateSettings(settings) {
+         fw.getOcspPolicy().setSettings(settings);
+       },
+diff --git a/src/network/devices/firewall/vendors/fortios/schema/absentBranches2.ts b/src/network/devices/firewall/vendors/fortios/schema/absentBranches2.ts
+index 9f26a8e85..2f9789500 100644
+--- a/src/network/devices/firewall/vendors/fortios/schema/absentBranches2.ts
++++ b/src/network/devices/firewall/vendors/fortios/schema/absentBranches2.ts
+@@ -694,6 +694,15 @@ export const VPN_CERTIFICATE_CRL_GEN2: FortiTableSpec = {
+     count('update-interval', 'Time in seconds before the FortiGate checks for an updated CRL. Set to 0 to update only when it expires.', 0, 4294967295, 0),
+     { ...address('source-ip', 'Source IP address for communications to a HTTP or SCEP CA server.', '0.0.0.0'), rejects: sourceAddressOnInterface() },
+   ],
++  onCommit(object, context) {
++    context.device.applyCrlSource({
++      name: object.key, pem: object.effective('crl')[0] ?? '', httpUrl: object.effective('http-url')[0] ?? '',
++      updateIntervalSeconds: Number(object.effective('update-interval')[0] ?? 0),
++    });
++  },
++  onDelete(key, context) {
++    context.device.removeCrlSource(key);
++  },
+ };
+ 
+ export const VPN_CERTIFICATE_REMOTE_GEN2: FortiTableSpec = {
+diff --git a/src/network/devices/firewall/vendors/fortios/schema/types.ts b/src/network/devices/firewall/vendors/fortios/schema/types.ts
+index eb4322b43..3b29faf49 100644
+--- a/src/network/devices/firewall/vendors/fortios/schema/types.ts
++++ b/src/network/devices/firewall/vendors/fortios/schema/types.ts
+@@ -1,4 +1,5 @@
+ import type { AccessProxyVip, AccessProxyDefinition, AccessProxyVirtualHost } from '../../../ztna/AccessProxyRegistry';
++import type { CrlSource, CrlVerification } from '../../../vpn/CrlPolicy';
+ import type { OcspServerEntry, CertificateSettings } from '../../../vpn/OcspPolicy';
+ import type { VdomResource, VdomResourceLimits } from '../../../vdom/VdomLimits';
+ import type { ConsoleSettingsPatch } from '../../../mgmt/ConsoleSettings';
+@@ -634,6 +635,9 @@ export interface FortiCommitDevice {
+   setBanPersistency(persistency: string): void;
+   applyOcspServer(entry: OcspServerEntry): void;
+   removeOcspServer(name: string): void;
++  applyCrlSource(source: CrlSource): void;
++  removeCrlSource(name: string): void;
++  applyCrlVerification(verification: CrlVerification): void;
+   applyCertificateSettings(settings: CertificateSettings): void;
+   removePkiPeer(name: string): void;
+   applyPkiPeerGroup(name: string, members: readonly string[]): void;
+diff --git a/src/network/devices/firewall/vendors/fortios/schema/vpn.ts b/src/network/devices/firewall/vendors/fortios/schema/vpn.ts
+index dacb87291..e56c6b5eb 100644
+--- a/src/network/devices/firewall/vendors/fortios/schema/vpn.ts
++++ b/src/network/devices/firewall/vendors/fortios/schema/vpn.ts
+@@ -10,6 +10,7 @@ import { passwordPolicyRefusal } from './passwordPolicy';
+ import * as rejections from './rejections';
+ import { emptyPresharedKey, shortPresharedKey } from './rejections';
+ import type { PeerType } from '../../../vpn/IpsecTunnelTable';
++import type { CrlVerificationAction } from '../../../vpn/CrlPolicy';
+ 
+ const POLICY_BASED_HINT = 'policy-based IPsec (`config vpn ipsec phase1`, '
+   + 'without `-interface`) is the legacy mode: the tunnel is not an interface, '
+@@ -568,6 +569,36 @@ const RESIGNING_KEYS: readonly (readonly [string, string])[] = [
+   ['ed25519', '253 bit EdDSA'], ['ed448', '456 bit EdDSA'],
+ ];
+ 
++const crlVerificationChoice = (name: string, when: string, ignored: string, revoked: string): FortiAttributeSpec =>
++  choice(name, `CRL verification option when ${when} (default = ignore).`, [
++    { keyword: 'ignore', description: ignored }, { keyword: 'revoke', description: revoked },
++  ], 'ignore');
++
++const crlAction = (object: FortiObjectView, name: string): CrlVerificationAction =>
++  (object.effective(name)[0] === 'revoke' ? 'revoke' : 'ignore');
++
++const CRL_VERIFICATION: FortiTableSpec = {
++  path: ['crl-verification'],
++  kind: 'object',
++  scope: 'vdom',
++  accessGroup: 'vpngrp',
++  renderOrder: 117.21,
++  help: 'CRL verification options.',
++  attributes: [
++    crlVerificationChoice('expiry', 'CRL is expired',
++      'Certificate status will be verified even if CRL is expired.', 'Certificate will be revoked if CRL is expired.'),
++    crlVerificationChoice('leaf-crl-absence', 'leaf CRL is absent',
++      'CRL verification against leaf certificate is ignored if CRL is absent.', 'Certificate will be revoked if CRL of leaf certificate is absent.'),
++    crlVerificationChoice('chain-crl-absence', 'CRL of any certificate in chain is absent',
++      'CRL verification is ignored if CRL of any certificate in chain is absent.', 'Certificate will be revoked if CRL of any certificate in chain is absent.'),
++  ],
++  onCommit(object, context) {
++    context.device.applyCrlVerification({
++      expiry: crlAction(object, 'expiry'), leafAbsence: crlAction(object, 'leaf-crl-absence'), chainAbsence: crlAction(object, 'chain-crl-absence'),
++    });
++  },
++};
++
+ export const VPN_CERTIFICATE_SETTING: FortiTableSpec = {
+   path: ['vpn', 'certificate', 'setting'],
+   kind: 'object',
+@@ -611,6 +642,7 @@ export const VPN_CERTIFICATE_SETTING: FortiTableSpec = {
+       strict: object.effective('strict-ocsp-check')[0] === 'enable',
+     });
+   },
++  children: [CRL_VERIFICATION],
+ };
+ 
+ export const VPN_SSL_WEB_REALM: FortiTableSpec = {
+diff --git a/src/network/devices/firewall/vpn/CrlPolicy.ts b/src/network/devices/firewall/vpn/CrlPolicy.ts
+new file mode 100644
+index 000000000..cea935709
+--- /dev/null
++++ b/src/network/devices/firewall/vpn/CrlPolicy.ts
+@@ -0,0 +1,93 @@
++import { fetchPublishedCrl, type CrlWireDeps } from '../../../http/crl/CrlHttpClient';
++import type { CertificateRevocationList } from '../../../pki/CertificateRevocationList';
++import { pemToCrl } from '../../../pki/pem';
++import type { X509Certificate } from '../../../pki/X509Certificate';
++
++export type CrlVerificationAction = 'ignore' | 'revoke';
++
++export interface CrlSource {
++  readonly name: string;
++  readonly pem: string;
++  readonly httpUrl: string;
++  readonly updateIntervalSeconds: number;
++}
++
++export interface CrlVerification {
++  readonly expiry: CrlVerificationAction;
++  readonly leafAbsence: CrlVerificationAction;
++  readonly chainAbsence: CrlVerificationAction;
++}
++
++export interface CrlPolicyDeps extends CrlWireDeps {
++  now(): number;
++}
++
++export interface CrlVerdict {
++  readonly checked: boolean;
++  readonly refusal: string | null;
++}
++
++interface HeldCrl {
++  readonly source: CrlSource;
++  crl: CertificateRevocationList | null;
++  readAtMs: number;
++}
++
++const TOLERANT: CrlVerification = { expiry: 'ignore', leafAbsence: 'ignore', chainAbsence: 'ignore' };
++
++export class CrlPolicyStore {
++  private readonly held = new Map<string, HeldCrl>();
++  private verification: CrlVerification = TOLERANT;
++
++  setSource(source: CrlSource): void {
++    const before = this.held.get(source.name);
++    const keeps = before !== undefined && before.source.httpUrl === source.httpUrl && before.source.pem === source.pem;
++    this.held.set(source.name, {
++      source, crl: keeps ? before.crl : pemToCrl(source.pem), readAtMs: keeps ? before.readAtMs : Number.NEGATIVE_INFINITY,
++    });
++  }
++
++  removeSource(name: string): void { this.held.delete(name); }
++  setVerification(verification: CrlVerification): void { this.verification = verification; }
++  source(name: string): CrlSource | undefined { return this.held.get(name)?.source; }
++
++  update(name: string, deps: CrlPolicyDeps): boolean {
++    const entry = this.held.get(name);
++    return entry !== undefined && this.download(entry, deps);
++  }
++
++  verdictFor(certificate: X509Certificate, issuer: X509Certificate | undefined, deps: CrlPolicyDeps): CrlVerdict {
++    if (issuer === undefined) return { checked: false, refusal: null };
++    for (const entry of this.held.values()) if (this.isDue(entry, deps.now())) this.download(entry, deps);
++    const issued = this.listOf(issuer);
++    if (issued === null) return { checked: false, refusal: this.verification.leafAbsence === 'revoke' ? 'CRL absent' : null };
++    if (this.verification.expiry === 'revoke' && !issued.isFresh(deps.now())) return { checked: true, refusal: 'CRL stale' };
++    if (issued.contains(certificate.serialNumber)) return { checked: true, refusal: 'Certificate revoked' };
++    const authorityIsRoot = issuer.subject === issuer.issuer;
++    const chainIsCovered = authorityIsRoot || [...this.held.values()].some((entry) => entry.crl?.issuer === issuer.issuer);
++    return { checked: true, refusal: !chainIsCovered && this.verification.chainAbsence === 'revoke' ? 'CRL absent' : null };
++  }
++
++  private listOf(issuer: X509Certificate): CertificateRevocationList | null {
++    for (const { crl } of this.held.values()) {
++      if (crl !== null && crl.issuer === issuer.subject && crl.isValidSignature(issuer.publicKey)) return crl;
++    }
++    return null;
++  }
++
++  private isDue(entry: HeldCrl, now: number): boolean {
++    if (entry.source.httpUrl === '') return false;
++    if (entry.crl === null || !entry.crl.isFresh(now)) return true;
++    const interval = entry.source.updateIntervalSeconds * 1000;
++    return interval > 0 && now - entry.readAtMs >= interval;
++  }
++
++  private download(entry: HeldCrl, deps: CrlPolicyDeps): boolean {
++    if (entry.source.httpUrl === '') return false;
++    const crl = fetchPublishedCrl(deps, entry.source.httpUrl);
++    if (crl === null) return false;
++    entry.crl = crl;
++    entry.readAtMs = deps.now();
++    return true;
++  }
++}
+diff --git a/src/network/devices/firewall/vpn/IpsecProgramming.ts b/src/network/devices/firewall/vpn/IpsecProgramming.ts
+index 0b6c7fc2d..50c3376a4 100644
+--- a/src/network/devices/firewall/vpn/IpsecProgramming.ts
++++ b/src/network/devices/firewall/vpn/IpsecProgramming.ts
+@@ -1,5 +1,6 @@
+ import type { PkiPeerStore } from './PkiPeers';
+ import { PeapMsChapV2InnerAuthServer } from '../../../radius/eaptls/PeapMsChapV2InnerAuth';
++import type { CrlPolicyDeps, CrlPolicyStore } from './CrlPolicy';
+ import type { OcspPolicyStore } from './OcspPolicy';
+ import type { OcspWireDeps } from '../../../http/ocsp/OcspHttpClient';
+ import type { IkeCertAuthConfig } from '../../../ipsec/IkeCertAuthConfig';
+@@ -103,6 +104,7 @@ export interface IpsecIdentitySources {
+   serverName?(): string;
+   readonly pkiPeers?: PkiPeerStore;
+   readonly ocsp?: { readonly policy: OcspPolicyStore; readonly deps: OcspWireDeps };
++  readonly crls?: { readonly policy: CrlPolicyStore; readonly deps: CrlPolicyDeps };
+ }
+ 
+ export function programIpsecEngine(
+@@ -143,7 +145,7 @@ export function programIpsecEngine(
+       entry.ppk = tunnel.ppk;
+       entry.acceptedPeerIdentities = acceptedIdentities(tunnel, identities);
+       entry.ikeAuthentication = tunnel.authMethod === 'signature' ? 'signature' : 'pre-share';
+-      entry.ikeCertAuth = certificateAuthFor(tunnel, certificates, now, identities.pkiPeers, identities.ocsp);
++      entry.ikeCertAuth = certificateAuthFor(tunnel, certificates, now, identities.pkiPeers, identities.ocsp, identities.crls);
+       entry.requirePeerIdentity = tunnel.peerType === 'one';
+       entry.trafficSelectors = selectorsOf(selector);
+       if (selector?.pfs) entry.pfsGroup = `group${selector.dhGroups[0] ?? 14}`;
+@@ -262,6 +264,7 @@ function programLiveness(engine: IPSecEngine, tunnels: IpsecTunnelTable): void {
+ function certificateAuthFor(
+   tunnel: Phase1Tunnel, certificates: CertificateStore, now?: () => number, peers?: PkiPeerStore,
+   ocsp?: { readonly policy: OcspPolicyStore; readonly deps: OcspWireDeps },
++  crls?: { readonly policy: CrlPolicyStore; readonly deps: CrlPolicyDeps },
+ ): IkeCertAuthConfig | undefined {
+   const local = tunnel.authMethod === 'signature' ? certificates.local(tunnel.certificate) : undefined;
+   if (local === undefined) return undefined;
+@@ -278,20 +281,22 @@ function certificateAuthFor(
+       trustAnchors, revocationCheck: 'none', clock: now,
+     }),
+     peerAcceptable: (_peerIp, cert) => {
+-      const ocspRefusal = (override: string): string | null => {
+-        if (!ocsp) return null;
++      const revocationRefusal = (override: string): string | null => {
+         const issuer = certificates.authorityNames()
+           .map(name => certificates.authority(name)?.certificate)
+           .find(candidate => candidate !== undefined && candidate.subject === cert.issuer);
++        const listed = crls?.policy.verdictFor(cert, issuer, crls.deps) ?? { checked: false, refusal: null };
++        if (listed.refusal !== null) return listed.refusal;
++        if (!ocsp || (listed.checked && ocsp.policy.currentSettings().status === 'enable')) return null;
+         const verdict = ocsp.policy.verdictFor(cert, issuer, trustAnchors, override, ocsp.deps);
+         return 'reason' in verdict ? verdict.reason : null;
+       };
+-      if (!restricted) return ocspRefusal('');
++      if (!restricted) return revocationRefusal('');
+       const matched = peers?.acceptingPeer(
+         tunnel.peerType === 'peer' ? tunnel.peerName : undefined,
+         tunnel.peerType === 'peergrp' ? tunnel.peerGroupName : undefined, cert,
+         ca => certificates.authority(ca)?.certificate.subject);
+-      return matched ? ocspRefusal(matched.ocspOverrideServer ?? '') : 'Peer certificate not accepted';
++      return matched ? revocationRefusal(matched.ocspOverrideServer ?? '') : 'Peer certificate not accepted';
+     },
+   };
+ }
 diff --git a/src/network/devices/inspection/config/LoggingConfig.ts b/src/network/devices/inspection/config/LoggingConfig.ts
 index 8e7942a55..c2f900848 100644
 --- a/src/network/devices/inspection/config/LoggingConfig.ts
@@ -1912,7 +2569,7 @@ index 000000000..714f0891e
 +  return isDerText(body) ? pemToCrl(armourDer(body, 'X509 CRL')) : null;
 +}
 diff --git a/src/network/ipsec/IPSecEngine.ts b/src/network/ipsec/IPSecEngine.ts
-index db2004645..6a43a2bbf 100644
+index db2004645..43c58124f 100644
 --- a/src/network/ipsec/IPSecEngine.ts
 +++ b/src/network/ipsec/IPSecEngine.ts
 @@ -104,6 +104,8 @@ import { IPSecSignalRefreshActor } from './actors';
@@ -2060,16 +2717,18 @@ index db2004645..6a43a2bbf 100644
    setSessionLogging(enabled: boolean): void {
      this.sessionLogging = enabled;
    }
-@@ -3970,9 +4035,17 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -3970,9 +4035,19 @@ export class IPSecEngine implements IProtocolEngine {
      this.cryptoSyslog('notifications', 'SESSION_STATUS', `Crypto tunnel is ${state}  Peer ${address}:${sa.natT ? 4500 : 500}       Id: ${address}`);
    }
  
 -  private cryptoSyslog(severity: 'warnings' | 'notifications' | 'informational', mnemonic: string, text: string): void {
-+  private refusedCertificate(certificate: X509Certificate, verdict: VerificationFailure): string {
++  private refusedCertificate(peer: string, certificate: X509Certificate, verdict: VerificationFailure): string {
 +    if (verdict.reason === 'revoked') {
 +      this.cryptoSyslog('errors', 'CERTIFICATE_REVOKED',
 +        `Certificate chain validation has failed. The certificate (SN: ${displayedSerial(certificate.serialNumber)}) is revoked`, 'pki');
 +    }
++    const outcome = verdict.reason === 'crl-stale' ? 'CA request failed!' : verdict.reason === 'bad-signature' ? 'bad signature' : 'certificate invalid';
++    this.cryptoSyslog('notifications', 'IKMP_INVAL_CERT', `Certificate received from ${peer} is bad: ${outcome}`);
 +    return verificationToIkeReason(verdict);
 +  }
 +
@@ -2080,7 +2739,7 @@ index db2004645..6a43a2bbf 100644
    }
  
    private ikeStateName(peerIP: string): string {
-@@ -4411,7 +4484,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4411,7 +4486,7 @@ export class IPSecEngine implements IProtocolEngine {
      }));
      this.ikeUp(srcIp, pending.localIP, pending.ikeLifetimeSec ?? policy.lifetime, {
        version: 1, initiatorSpi: pending.offer.initiatorSpi, responderSpi: pending.responderSpi, weInitiated: true,
@@ -2089,7 +2748,7 @@ index db2004645..6a43a2bbf 100644
        entry: pending.entry, identity: srcIp,
      });
    }
-@@ -4515,7 +4588,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4515,7 +4590,7 @@ export class IPSecEngine implements IProtocolEngine {
      if (accept.configReply) this.configReplies.set(srcIp, accept.configReply);
      this.ikeUp(srcIp, pending.localIP, lifetime, {
        version: 2, initiatorSpi: pending.offer.initiatorSpi, responderSpi: pending.responderSpi, weInitiated: true,
@@ -2098,25 +2757,25 @@ index db2004645..6a43a2bbf 100644
        entry: pending.entry, identity: srcIp,
        ppkSecret: accept.ppkUsed === true ? ppkPolicy?.secret : undefined,
      });
-@@ -4562,7 +4635,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4562,7 +4637,7 @@ export class IPSecEngine implements IProtocolEngine {
        if (!accept.certPayload) return 'Certificate unknown';
        const peerCert = accept.certPayload.cert as X509Certificate;
        const peerVerdict = certAuth.verifier.verify(peerCert);
 -      if (!peerVerdict.ok) return verificationToIkeReason(peerVerdict);
-+      if (!peerVerdict.ok) return this.refusedCertificate(peerCert, peerVerdict);
++      if (!peerVerdict.ok) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
        const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
        if (unwanted !== null) return unwanted;
        if (!PkiKeyPair.verify(peerCert.publicKey, signed, accept.certPayload.authSignature)) return 'Certificate signature invalid';
-@@ -4839,7 +4912,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4839,7 +4914,7 @@ export class IPSecEngine implements IProtocolEngine {
        if (!certAuth || !offer.certPayload) return 'Certificate unknown';
        const peerCert = offer.certPayload.cert as X509Certificate;
        const peerVerdict = certAuth.verifier.verify(peerCert);
 -      if (!peerVerdict.ok) return verificationToIkeReason(peerVerdict);
-+      if (!peerVerdict.ok) return this.refusedCertificate(peerCert, peerVerdict);
++      if (!peerVerdict.ok) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
        const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
        if (unwanted !== null) return unwanted;
        const signed = `${offer.natSource ?? srcIp}|${offer.destination}|${offer.initiatorSpi}`;
-@@ -4957,7 +5030,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4957,7 +5032,7 @@ export class IPSecEngine implements IProtocolEngine {
      const { offer, peerEntry, natT } = session;
      const context: IkeContext = {
        version: offer.version, initiatorSpi: offer.initiatorSpi, responderSpi: session.responderSpi, weInitiated: false,
@@ -2125,33 +2784,20 @@ index db2004645..6a43a2bbf 100644
        identity: offer.identity, ppkSecret: session.ppkSecret,
      };
      this.childFailures.delete(srcIp);
-@@ -5393,17 +5466,23 @@ export class IPSecEngine implements IProtocolEngine {
-     return (egress === undefined ? null : this.router._ipsecLocalIp(egress)) ?? '';
-   }
- 
-+  private reportBadCertificate(peerKey: string, reason: string): void {
-+    const verdict = /CRL stale/.test(reason) ? 'CA request failed!' : /signature/.test(reason) ? 'bad signature' : 'certificate invalid';
-+    this.cryptoSyslog('notifications', 'IKMP_INVAL_CERT', `Certificate received from ${peerAddress(peerKey)} is bad: ${verdict}`);
-+  }
-+
-   private createFailedIKESA(peerIP: string, role: 'initiator' | 'responder', reason: string, stage: IKESAStatus = 'MM_NO_STATE'): void {
-     if (this.deferredIke.has(peerIP)) queueMicrotask(() => this.settleIke(peerIP, false));
-     const phase: 1 | 2 = /No matching (transform|IPSec)|Child SA|Phase 2/i.test(reason) ? 2 : 1;
-     this.announceFailure(peerIP, phase, reason);
+@@ -5400,10 +5475,10 @@ export class IPSecEngine implements IProtocolEngine {
      const isSpecific = (r: string): boolean => /No matching|PSK mismatch|Interface down|No local policy|Certificate|CRL|RSA|AUTHENTICATION_FAILED|AUTHORIZATION_FAILED|MAX_USERS|MAX_LOGINS|NO_GROUP|pool|Peer ID|EAP method/i.test(r);
-+    if (/Certificate|CRL/i.test(reason)) this.reportBadCertificate(peerIP, reason);
      if (/Certificate revoked/i.test(reason)) {
        Logger.warn(this.router.id, 'ipsec:cert-revoked',
 -        `${this.router.name}: %CRYPTO-4-IKE_QUICK_MODE_BAD_CERT peer=${peerIP} reason="Certificate revoked"`);
-+        `${this.router.name}: certificate of ${peerIP} refused: Certificate revoked`);
++        `${this.router.name}: certificate refused peer=${peerIP} reason="Certificate revoked"`);
      } else if (/Certificate/i.test(reason) || /CRL/i.test(reason)) {
        Logger.warn(this.router.id, 'ipsec:cert-verify-failed',
 -        `${this.router.name}: %CRYPTO-4-IKE_QUICK_MODE_BAD_CERT peer=${peerIP} reason="${reason}"`);
-+        `${this.router.name}: certificate of ${peerIP} refused: ${reason}`);
++        `${this.router.name}: certificate refused peer=${peerIP} reason="${reason}"`);
      }
      const existing = this.ikeSADB.get(peerIP);
      if (existing) {
-@@ -6387,6 +6466,11 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -6387,6 +6462,11 @@ export class IPSecEngine implements IProtocolEngine {
        if (prof.authRemote) lines.push(` authentication remote ${prof.authRemote}`);
        if (prof.keyringName) lines.push(` keyring ${prof.keyringName}`);
        if (prof.keyringLocalName) lines.push(` keyring local ${prof.keyringLocalName}`);
@@ -11115,3 +11761,296 @@ index 000000000..c0620b927
 +:::
 +
 +La mairie est ouverte, les cartes sont distribuées, et aucun tunnel ne s'en sert encore. Au prochain chapitre, nous retirons la première clé pré-partagée des Moulins. Et nous annulerons une carte, pour voir qui s'en aperçoit.
+diff --git a/tutoriels/ipsec-de-zero-a-heros/sources/18-un-tunnel-par-certificats.md b/tutoriels/ipsec-de-zero-a-heros/sources/18-un-tunnel-par-certificats.md
+new file mode 100644
+index 000000000..51a74cf8f
+--- /dev/null
++++ b/tutoriels/ipsec-de-zero-a-heros/sources/18-un-tunnel-par-certificats.md
+@@ -0,0 +1,287 @@
++## Un tunnel par certificats
++
++Vous vous souvenez de `Froment-Dore-2406` ? C'est la clé pré-partagée du tunnel entre Tréval et Kermaric. Elle a bien servi, au chapitre 8, au chapitre 12, un peu partout. Elle est écrite en clair dans la configuration d'un routeur, dans votre cahier, dans deux fichiers de sauvegarde, et je crois l'avoir aperçue sur un pense-bête, au moulin, à côté du numéro du boulanger.
++
++Aujourd'hui, elle prend sa retraite.
++
++Le programme de ce chapitre tient en trois verbes : **remplacer** la clé par des certificats, **annuler** un certificat, et **renouveler** celui que l'on vient d'annuler. Le premier se fait une fois. Les deux autres sont ceux que l'on découvre, d'habitude, un mauvais jour.
++
++### Avant tout, une liste noire
++
++Au chapitre précédent, notre règlement a écrit une adresse dans chaque certificat : `http://203.0.113.22/moulins.crl`. À cette adresse, pour l'instant, il n'y a rien du tout.
++
++Une **CRL** (*Certificate Revocation List*) est la liste des cartes annulées. L'autorité la rédige, la signe, la date, et la publie à un endroit accessible à tous. Avant de faire confiance à un certificat, on va lire la liste ; si le numéro de série s'y trouve, on claque la porte.
++
++::: question
++Pourquoi ne pas simplement effacer le mauvais certificat ?
++:::
++
++Parce qu'il n'est plus chez vous ! Une copie se promène sur une clé USB, et elle restera mathématiquement valable jusqu'en 2029. Vous ne pouvez pas la détruire. Vous pouvez seulement prévenir tout le monde qu'il ne faut plus la croire. C'est exactement comme une carte bancaire volée : la banque ne récupère pas la carte, elle fait opposition.
++
++Il faut un serveur Web pour l'afficher. `SRV-EXTRANET` en a un, endormi depuis toujours :
++
++{{step:ch18-site-crl}}
++
++L'autorité rédige sa première liste, qui est vide, et c'est une bonne nouvelle :
++
++{{step:ch18-crl}}
++
++Deux détails importants dans ces quelques lignes.
++
++- `nextUpdate` : la liste est valable **sept jours**. Au-delà, un correspondant strict la considère comme périmée, et refuse **tout le monde**. Une liste noire qui n'est plus tenue à jour ne prouve plus rien.
++- La conversion en **DER**, la forme binaire. Les équipements réseau attendent ce format-là quand ils téléchargent une CRL par HTTP ; c'est ce que demande la norme.
++
++Sept jours, cela veut dire qu'il faut recommencer chaque semaine, toute la vie de l'entreprise. Vous êtes en train de vous dire que vous y penserez. Non. Personne n'y pense. Donnons ce travail à quelqu'un qui n'oublie jamais. D'abord, une clé SSH pour que le script puisse entrer sans mot de passe :
++
++{{step:ch18-ssh}}
++
++Le script, ensuite, qui rédige, convertit, et publie :
++
++{{step:ch18-script}}
++
++Et le rendez-vous, chaque nuit à trois heures :
++
++{{step:ch18-cron}}
++
++Une nouvelle liste **chaque nuit**, valable **sept jours**. Il faudrait donc sept pannes d'affilée pour que la liste se périme. Cette marge n'est pas un luxe, c'est le temps de revenir de vacances.
++
++::: warning
++C'est la première chose qui cassera. Dans six mois, quelqu'un éteindra le serveur Web « parce qu'il ne sert à rien », et une semaine plus tard, tous les tunnels stricts tomberont en même temps, sans que personne n'ait touché à un VPN. Écrivez-le quelque part, en rouge.
++:::
++
++### Tréval change de papiers
++
++Commençons par le FortiGate. Il nous faut deux choses : dire quel certificat il présente, et dire **qui** il accepte en face.
++
++{{step:ch18-fgt-pair}}
++
++Le premier objet, le `user peer`, est celui que l'on oublie. Il dit : « le correspondant de ce tunnel doit présenter un certificat signé par `CA_Cert_1`, **et** au nom de `203.0.113.10` ».
++
++::: question
++Signé par notre autorité, ce n'est pas suffisant ?
++:::
++
++Avec `peertype any`, si, cela suffirait. Et c'est là le piège ! La passerelle de Brézac possède un certificat signé par la même autorité. Demain, le portable d'un commercial en aura peut-être un aussi. Tous seraient acceptés à la porte de Kermaric. Rappelez-vous la fin du chapitre précédent : l'identité d'abord, l'autorisation ensuite. Le `user peer` est notre autorisation.
++
++{{step:ch18-fgt-lire}}
++
++La vieille clé est encore là, mais elle ne sert plus à rien : `authmethod signature` a pris sa place. Nous ferons le ménage quand tout marchera, pas avant.
++
++Que se passe-t-il si l'on s'arrête en chemin ?
++
++{{step:ch18-cisco-relancer}}
++
++{{step:ch18-moitie}}
++
++Un côté montre une carte d'identité, l'autre attend un mot de passe. Aucune des deux méthodes n'est mauvaise, mais elles ne parlent pas de la même chose. Un changement de méthode d'authentification **coupe** le tunnel tant que les deux côtés n'ont pas basculé : prévoyez une fenêtre, prévenez les gens, et gardez un autre chemin pour administrer la machine d'en face.
++
++### Kermaric change aussi
++
++{{step:ch18-cisco-profil}}
++
++Quatre lignes disparaissent ou changent dans le profil du chapitre 8 :
++
++- `authentication local rsa-sig` : je me présente avec une signature ;
++- `authentication remote rsa-sig` : j'exige la même chose en face ;
++- plus de `keyring` : il n'y a plus de clé partagée à chercher ;
++- `pki trustpoint MOULINS` : pour signer et pour vérifier, sers-toi de **ce** point de confiance. Si vous ne le précisez pas, le routeur accepte tous ceux qu'il connaît, y compris ceux que le fabricant a installés pour ses propres besoins.
++
++Et la ligne `match identity remote address 203.0.113.2` ? Elle n'a pas bougé, et elle joue ici le rôle du `user peer` : ce profil ne vaut que pour le correspondant qui se présente sous cette adresse.
++
++Notez ce que nous n'avons **pas** touché : ni les propositions, ni la PFS, ni les sélecteurs, ni les routes, ni les politiques. L'authentification est une pièce à part du moteur. On la change sans démonter le reste.
++
++On écoute, et on essaie :
++
++{{step:ch18-ecoute}}
++
++{{step:ch18-pings}}
++
++Il ne se passe rien de spectaculaire, et c'est bien le but. Le routeur confirme :
++
++{{step:ch18-cisco-sa}}
++
++`Auth sign: RSA, Auth verify: RSA`. Au chapitre 8, au même endroit, il y avait `PSK` deux fois.
++
++### Ce qui a changé sur le fil
++
++{{step:ch18-lecture}}
++
++Toujours quatre messages : IKEv2 n'en demande pas un de plus. Mais regardez les tailles. Au chapitre 8, les deux `ikev2_auth` faisaient environ 250 octets. Les voici à plus de **1 200**, parce que chacun transporte maintenant un certificat complet et une signature.
++
++::: info
++Avec une clé de 4 096 bits et une autorité intermédiaire, ce message dépasse allègrement 1 500 octets, et il faut le couper en morceaux. Or certaines box jettent les fragments UDP. Résultat : `ikev2_init` passe, `ikev2_auth` disparaît, et cela ressemble à s'y méprendre au port 4500 bloqué du chapitre 16. IKEv2 a appris à découper **lui-même** ses messages pour éviter cela (RFC 7383, la « fragmentation IKE »). Si un tunnel marchait avec une clé et ne marche plus avec un certificat, pensez-y en premier.
++:::
++
++Et le certificat de Tréval, l'espion peut-il le lire au passage ? Non : en IKEv2, il voyage dans la partie chiffrée. `v2e`, rien d'autre.
++
++### Le routeur a tenu sa promesse
++
++Nous avions écrit `revocation-check crl`. A-t-il vraiment vérifié ?
++
++{{step:ch18-cisco-crl}}
++
++{{step:ch18-nginx}}
++
++Les deux bouts de l'histoire. Pendant la négociation, au moment où il a reçu le certificat du FortiGate, le routeur a lu l'adresse écrite dedans, a téléchargé la liste, a vérifié sa signature, et n'y a pas trouvé le numéro `1000`. Tout cela entre deux messages, et le journal du serveur Web en garde la trace.
++
++::: info
++Vous voyez le cercle vicieux qui guette ? Si la liste était publiée sur un serveur **derrière** le tunnel, il faudrait le tunnel pour lire la liste, et la liste pour monter le tunnel. Une CRL se publie toujours dehors.
++:::
++
++Une vérification par acquit de conscience, car nous avons modifié un routeur qui sert à deux tunnels :
++
++{{step:ch18-ancelin}}
++
++Le tunnel avec Ancelin est toujours en clé pré-partagée, et il vit sa vie. Chaque correspondant a sa méthode.
++
++Maintenant seulement, le ménage. Au revoir, `Froment-Dore-2406` :
++
++{{step:ch18-oublier-cle-cisco}}
++
++{{step:ch18-oublier-cle-fgt}}
++
++### Et le FortiGate, il vérifie ?
++
++Non.
++
++Je préfère le dire franchement, parce que l'interface ne le crie pas : un FortiGate n'ira pas lire la liste de lui-même. Il faut la lui déclarer.
++
++{{step:ch18-fgt-crl}}
++
++La première partie donne l'adresse, la deuxième décide de ce que l'on fait quand la liste manque ou se périme. Le réglage d'usine est `ignore` : pas de liste, pas de question. Nous choisissons `revoke`, plus sévère, celui que le routeur de Kermaric applique déjà avec son `revocation-check crl`.
++
++C'est un vrai choix, et il n'a pas de bonne réponse universelle :
++
++| Si la liste est introuvable | Avantage | Inconvénient |
++|---|---|---|
++| on **laisse passer** | un serveur Web en panne ne coupe pas l'entreprise | un voleur n'a qu'à empêcher la lecture de la liste |
++| on **refuse** | la révocation est réelle | le serveur Web devient aussi vital que la passerelle |
++
++Nous avons choisi le refus, avec sept jours de marge. C'est un compromis raisonnable, à condition d'avoir pris au sérieux l'avertissement en rouge.
++
++### La clé USB du marché
++
++Samedi, dix heures. Gaspard vous appelle, et sa voix est un peu trop enjouée.
++
++« Tu te souviens de la sauvegarde complète du FortiGate ? Celle avec la configuration et tout ? Je l'avais mise sur une clé USB, par prudence. Eh bien, je l'ai toujours. Enfin, quelqu'un l'a. Je l'ai perdue au marché. »
++
++Une sauvegarde complète contient la clé privée. Peu importe qui l'a ramassée : cette clé est **compromise**, un point c'est tout. On fait opposition.
++
++{{step:ch18-revoquer}}
++
++Dans le registre, `V` est devenu `R`, avec la date et le motif. Et la nouvelle liste, publiée dans la foulée, contient le numéro `1000`. À Kermaric, on relance le tunnel pour voir la porte claquer :
++
++{{step:ch18-toujours-crl}}
++
++{{step:ch18-toujours}}
++
++La porte n'a pas claqué du tout.
++
++::: question
++Mais… il est révoqué ! Le routeur vérifie la liste !
++:::
++
++Il vérifie **sa copie** de la liste. Regardez `LastUpdate` : c'est celle d'avant, et `NextUpdate` lui promet qu'elle reste bonne jusqu'à la semaine prochaine. Pourquoi irait-il en chercher une autre ?
++
++Voilà le point faible de toutes les CRL, et il faut le connaître **avant** le jour du marché : entre l'annulation et le moment où tout le monde est au courant, il peut s'écouler toute la durée de vie de la liste. Sept jours de marge contre les pannes, ce sont aussi sept jours de sursis pour le voleur. Il existe un protocole, **OCSP**, où l'on demande « et celui-ci, là, maintenant ? » à chaque connexion. Il est plus réactif, et exige un serveur qui réponde toujours.
++
++En situation d'urgence, on passe donc soi-même sur chaque équipement, et on jette l'ancienne copie :
++
++{{step:ch18-relire-crl}}
++
++{{step:ch18-refuse}}
++
++{{step:ch18-refuse-journal}}
++
++`Certificate chain validation has failed. The certificate (SN: 1000) is revoked`. Un message rare et précieux : complet, exact, avec le numéro de série. Savourez, ils ne sont pas tous comme cela.
++
++::: warning
++Remarquez aussi la première commande de cette séquence. Un tunnel **déjà monté** n'est pas coupé par une révocation : on ne redemande pas les papiers de quelqu'un qui est déjà à table. Annuler un certificat empêche la **prochaine** authentification. Pour mettre quelqu'un dehors tout de suite, il faut annuler **et** couper.
++:::
++
++### Refaire les papiers
++
++Un certificat révoqué ne se répare pas, et sa clé ne doit plus jamais servir. On en fabrique une **nouvelle** :
++
++{{step:ch18-renouveler}}
++
++{{step:ch18-renouveler-signer}}
++
++{{step:ch18-renouveler-poser}}
++
++{{step:ch18-renouveler-pings}}
++
++Kermaric n'a rien eu à faire. Rien. Pas une ligne de configuration, pas un coup de fil : le nouveau certificat porte le même nom, il est signé par la même autorité, il est accepté. Refaites la même scène avec une clé pré-partagée perdue au marché : il aurait fallu choisir une nouvelle clé, la transmettre par un chemin sûr, et modifier les deux côtés en même temps.
++
++C'est pour ce moment précis que l'on se donne la peine d'installer une autorité.
++
++::: info
++Le renouvellement **normal**, celui de 2029, est encore plus doux : on installe le nouveau certificat à côté de l'ancien, quelques semaines avant l'échéance, on change `set certificate`, et l'on supprime l'ancien quand tout va bien. Aucune coupure, aucune urgence, à la seule condition d'y avoir pensé.
++:::
++
++### Exercez-vous
++
++Brézac a ses papiers depuis le chapitre précédent, rangés dans `/etc/ipsec.d`. À vous de les lui faire porter.
++
++### Exercice : Brézac, et le doigt de Gaspard
++
++1. Passez le tunnel entre Tréval et Brézac en certificats : le FortiGate d'abord, strongSwan ensuite. Pour ce dernier, trois mots suffisent : `authby=pubkey`, `leftcert` et `rightid`. Et une ligne `: RSA` dans `/etc/ipsec.secrets`.
++2. Quand tout marche, Gaspard, plein de remords, tient à vous aider. Il veut « finir de révoquer l'ancien ». Tapez sa contribution sans la commenter :
++
++{{step:ch18-exo-coulisses}}
++
++{{step:ch18-exo-coulisses-fgt}}
++
++Au moulin de Brézac, on relance la machine :
++
++{{step:ch18-exo-panne}}
++
++3. De quel côté vient le refus ? Pour quelle raison ? Prouvez-le.
++4. Peut-on « dé-révoquer » ? Réparez, sans fabriquer de nouvelle clé. Avez-vous le droit ?
++
++#### Correction
++
++**1.** Côté Tréval, la même recette que pour Kermaric, avec un second `user peer` et le **nouveau** certificat :
++
++{{step:ch18-exo-fgt}}
++
++Côté Brézac :
++
++{{step:ch18-exo-conf}}
++
++`leftcert` désigne le fichier dans `certs/`, et `: RSA` sa clé privée dans `private/`. `rightid` est le pendant du `user peer` : c'est le nom complet que le certificat d'en face doit porter. Les étoiles acceptent n'importe quelle valeur, mais l'organisation et l'adresse sont exigées.
++
++{{step:ch18-exo-monter}}
++
++`authentication of … with RSA signature successful`, dans les deux sens.
++
++**3.** Le message `received AUTHENTICATION_FAILED` dit que c'est **l'autre côté** qui a refusé : Brézac a présenté ses papiers, Tréval les a rejetés. Par politesse, ou par prudence, on ne donne jamais la raison à celui que l'on refuse. Il faut donc aller la lire à la source :
++
++{{step:ch18-exo-registre}}
++
++`1002`, révoqué : le certificat de Brézac. Gaspard voulait annuler celui du FortiGate, il s'est trompé de numéro. Et comme le FortiGate a relu la liste, il applique la consigne à la lettre.
++
++**4.** Non, on ne ressuscite pas un certificat. Les correspondants qui ont lu la liste ont peut-être déjà pris leurs dispositions, et une annulation que l'on peut annuler ne vaudrait plus rien. On en délivre un **nouveau**.
++
++En revanche, la **clé** de Brézac n'a jamais fui : seul son numéro a été annulé, par erreur. Nous avons donc le droit de signer une deuxième fois la même demande, `demande-2.csr`, que nous avions gardée :
++
++{{step:ch18-exo-refaire}}
++
++{{step:ch18-exo-installer}}
++
++{{step:ch18-exo-verifier}}
++
++Un registre de cinq lignes, deux annulées, trois valides. Si la clé avait fui, il aurait fallu tout reprendre depuis `openssl req`. Retenez la différence : on renouvelle un **certificat** quand on a perdu confiance dans le papier, on change la **clé** quand on a perdu confiance dans le secret.
++
++::: summary
++- Passer aux certificats ne change **que** l'authentification : `authmethod signature` chez Fortinet, `rsa-sig` et `pki trustpoint` chez Cisco, `authby=pubkey` chez strongSwan.
++- « Signé par mon autorité » ne suffit pas : exigez aussi le **nom** (`user peer`, `match identity`, `rightid`).
++- Les messages `ikev2_auth` grossissent beaucoup : gare aux fragments.
++- Une **CRL** est une liste signée et datée des certificats annulés. Elle se publie dehors, en DER, automatiquement, avec de la marge.
++- Cisco la télécharge à l'adresse écrite dans le certificat ; le FortiGate attend qu'on la lui déclare.
++- Une révocation n'est vue qu'à la lecture de la **prochaine** liste, et ne coupe pas un tunnel déjà monté.
++- `AUTHENTICATION_FAILED` reçu : la raison est dans le journal de l'**autre** côté.
++- Clé compromise : nouvelle clé. Certificat annulé par erreur : nouvelle signature.
++:::
++
++Deux tunnels sur quatre n'ont plus aucun secret partagé. Et surtout, le FortiGate possède désormais un certificat que n'importe quel client, même un portable sous Windows au fond d'un hôtel, peut vérifier. Solène attend depuis deux chapitres. Allons la chercher.
