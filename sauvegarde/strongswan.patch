@@ -1,8 +1,8 @@
 diff --git a/src/__tests__/unit/network-v2/firewall/probe-fortigate-vpn-event-log.test.ts b/src/__tests__/unit/network-v2/firewall/probe-fortigate-vpn-event-log.test.ts
-index 46900e81c..6fcfd1d0b 100644
+index 46900e81c..14dd46bee 100644
 --- a/src/__tests__/unit/network-v2/firewall/probe-fortigate-vpn-event-log.test.ts
 +++ b/src/__tests__/unit/network-v2/firewall/probe-fortigate-vpn-event-log.test.ts
-@@ -8,6 +8,10 @@
+@@ -8,10 +8,19 @@
   *
   * Discriminated on the previous commit: 6 of 6 cases fall (each log case first requires a record the previous
   * commit never wrote; the last one counted every selector as up as soon as the tunnel was, and printed a DH group with PFS disabled).
@@ -10,31 +10,42 @@ index 46900e81c..6fcfd1d0b 100644
 + * "a phase 2 refused for its PFS group or its selectors" (2 cases) falls on the commit before it was added: the
 + * simulator printed its own words, `reason="PFS mismatch"` and `reason="TS_UNACCEPTABLE"`. Authority: Fortinet Community, "Technical
 + * Tip: IPsec Not Match Local Policy": one text covers proposals, PFS group and phase 2 selectors.
++ *
++ * "an SPI made of digits only" falls on the same commit: in_spi and out_spi are strings in the message reference, and one SPI in
++ * forty or so lost its quotes, which made the first case fail at random.
   */
  import { describe, it, expect, beforeEach } from 'vitest';
  import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
-@@ -95,6 +99,28 @@ describe('FortiGate VPN event log', () => {
+ import { FortiShell } from '@/network/devices/firewall/vendors/fortios/FortiShell';
++import { formatLogRecord } from '@/network/devices/firewall/vendors/fortios/log/fortiLogFormat';
++import type { FirewallLogRecord } from '@/network/devices/firewall/logging/FirewallLogStore';
+ import { Cable } from '@/network/hardware/Cable';
+ import { resetCounters, MACAddress } from '@/network/core/types';
+ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
+@@ -95,6 +104,30 @@ describe('FortiGate VPN event log', () => {
    });
  });
  
-+describe('a phase 2 refused for its PFS group or its selectors', () => {
-+  const secondPhaseTwo = (gate: Gateway, source: string, destination: string, group: number): string => gate.type(
-+    'config vpn ipsec phase2-interface', 'edit "VPN-SILO"', 'set phase1name "VPN"', 'set proposal aes256-sha256', 'set pfs enable',
-+    `set dhgrp ${group}`, `set src-subnet ${source} 255.255.255.0`, `set dst-subnet ${destination} 255.255.255.0`, 'next', 'end');
++it('an SPI made of digits only keeps its quotes', () => {
++  const line = formatLogRecord({
++    id: '0101037133', at: 0, type: 'event', subtype: 'vpn', level: 'notice', vdom: 'root',
++    fields: [['in_spi', '73254523'], ['out_spi', '0016c557'], ['remport', '500']],
++  } as unknown as FirewallLogRecord, 'default', { hostname: 'OUEST', serial: 'FGVM', version: '7.6.4', facility: 23 });
++  expect(line).toContain('in_spi="73254523" out_spi="0016c557" remport=500');
++});
 +
++describe('a phase 2 refused for its PFS group or its selectors', () => {
 +  it.each([
-+    ['PFS group', 5, '10.9.0.0'],
-+    ['selectors', 14, '10.8.0.0'],
-+  ])('%s: the log blames the local policy, in one and the same sentence', (_what, group, remoteSource) => {
++    ['PFS group', 'set dhgrp 5'],
++    ['selectors', 'set src-subnet 10.8.0.0 255.255.255.0'],
++  ])('%s: the log blames the local policy, in one and the same sentence', (_what, change) => {
 +    const west = gateway('OUEST', '203.0.113.1', '203.0.113.2', '10.1.0', '10.2.0');
 +    const east = gateway('EST', '203.0.113.2', '203.0.113.1', '10.2.0', '10.1.0');
 +    new Cable('wan').connect(west.fw.getPort('port2')!, east.fw.getPort('port2')!);
-+    secondPhaseTwo(west, '10.1.0.0', '10.9.0.0', 14);
-+    secondPhaseTwo(east, remoteSource, '10.1.0.0', group);
++    for (const gate of [west, east]) gate.type('config vpn ipsec phase1-interface', 'edit "VPN"', 'set ike-version 1', 'next', 'end');
++    west.type('config vpn ipsec phase2-interface', 'edit "VPN-P2"', 'set dhgrp 14', 'next', 'end');
++    east.type('config vpn ipsec phase2-interface', 'edit "VPN-P2"', 'set dhgrp 14', change, 'next', 'end');
 +    west.type('diagnose vpn tunnel up VPN');
-+    for (const gate of [west, east]) {
-+      expect(vpnLog(gate)).not.toMatch(/reason="(PFS mismatch|TS_UNACCEPTABLE)"/);
-+    }
 +    expect(vpnLog(east)).toMatch(/logid="0101037125" .* status="negotiate_error" reason="peer SA proposal not match local policy"/);
 +  });
 +});
@@ -307,6 +318,45 @@ index cd5037647..f35f3600a 100644
  ];
  
  const THREE_BRANDS: readonly TutorialStep[] = [
+diff --git a/src/network/devices/firewall/vendors/fortios/diag/FortiDiagCommands.ts b/src/network/devices/firewall/vendors/fortios/diag/FortiDiagCommands.ts
+index dbf8cf252..0d54fd095 100644
+--- a/src/network/devices/firewall/vendors/fortios/diag/FortiDiagCommands.ts
++++ b/src/network/devices/firewall/vendors/fortios/diag/FortiDiagCommands.ts
+@@ -905,7 +905,7 @@ function diagnoseDebug(rest: readonly string[], deps: FortiDiagDeps): string {
+   if (rest[0] === 'enable') {
+     deps.fw.getDhcpDebug().setEnabled(true);
+     state.enabled = true;
+-    const text = renderDebugFlow(deps.fw.recentTraces(), state, deps.vdom());
++    const text = state.traceCount > 0 ? renderDebugFlow(deps.fw.recentTraces(), state, deps.vdom()) : '';
+     state.nextTraceId += Math.max(1, countTraces(text));
+     return state.showConsole ? text : '';
+   }
+diff --git a/src/network/devices/firewall/vendors/fortios/log/fortiLogFormat.ts b/src/network/devices/firewall/vendors/fortios/log/fortiLogFormat.ts
+index 3591712f1..31839d6e3 100644
+--- a/src/network/devices/firewall/vendors/fortios/log/fortiLogFormat.ts
++++ b/src/network/devices/firewall/vendors/fortios/log/fortiLogFormat.ts
+@@ -106,7 +106,7 @@ const UNQUOTED_LOG_FIELDS: readonly string[] = Object.freeze([
+ ]);
+ 
+ const QUOTED_LOG_FIELDS: readonly string[] = Object.freeze([
+-  'logid', 'trandisp',
++  'logid', 'trandisp', 'in_spi', 'out_spi',
+ ]);
+ 
+ const NEVER_QUOTED: ReadonlySet<string> = new Set(UNQUOTED_LOG_FIELDS);
+diff --git a/src/network/devices/firewall/vpn/VpnEventLog.ts b/src/network/devices/firewall/vpn/VpnEventLog.ts
+index 0d16252c1..be0a17ac7 100644
+--- a/src/network/devices/firewall/vpn/VpnEventLog.ts
++++ b/src/network/devices/firewall/vpn/VpnEventLog.ts
+@@ -57,7 +57,7 @@ const hexSpi = (spi: number): string => (spi >>> 0).toString(16).padStart(8, '0'
+ 
+ function negotiationErrorOf(reason: string): string {
+   if (/PSK mismatch|AUTHENTICATION_FAILED/.test(reason)) return 'probable preshared key mismatch';
+-  if (/No matching transform|NO_PROPOSAL|No matching (ISAKMP|IKE)/i.test(reason)) return 'peer SA proposal not match local policy';
++  if (/No matching transform|NO_PROPOSAL|No matching (ISAKMP|IKE)|PFS mismatch|TS_UNACCEPTABLE/i.test(reason)) return 'peer SA proposal not match local policy';
+   return reason;
+ }
+ 
 diff --git a/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts b/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts
 index 235d621a4..f8c7beffb 100644
 --- a/src/network/devices/shells/cisco/CiscoIPSecIKEv1Commands.ts

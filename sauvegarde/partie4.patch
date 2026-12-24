@@ -18,10 +18,10 @@ index 19c3ffaf6..9ef683213 100644
    it('lists the session with the book wording and the flow as address/mask', async () => {
 diff --git a/src/__tests__/unit/network-v2/probe-vpn-views-name-the-tunnel-that-is-down.test.ts b/src/__tests__/unit/network-v2/probe-vpn-views-name-the-tunnel-that-is-down.test.ts
 new file mode 100644
-index 000000000..e7073ebdf
+index 000000000..4c68beeda
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-vpn-views-name-the-tunnel-that-is-down.test.ts
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,179 @@
 +/*
 + * What the four gateways of the IPsec book say about a tunnel that is down. Lab: the checkpoint 02-fin-partie-2.json of the book.
 + *
@@ -31,10 +31,10 @@ index 000000000..e7073ebdf
 + * the cookies of the previous SA (or none), announced the deletion of an SA that never existed and lost the quotes of an all-digit SPI;
 + * a refused IKEv2 proposal or proof left nothing in the log of the responder; `nat outbound` translated nothing on VRP, which has no inside interface;
 + * VRP's hmac-sha1-96 was no known hash;
-+ * what a router answered in TCP to a host behind a tunnel left in clear; iptables knew neither esp nor ah by name;
++ * what a router answered in TCP to a host behind a tunnel left in clear, and overflowed it once encrypted; iptables knew neither esp nor ah by name;
 + * an ESP packet read back from a pcap and replayed was not seen as ESP by the gateway.
 + *
-+ * Discriminated on 6d7fabfd1: 13 of 14 cases fall. The one that passes either way is the witness, the tunnel of the same lab that comes up.
++ * Discriminated on 6d7fabfd1: 14 of 15 cases fall. The one that passes either way is the witness, the tunnel of the same lab that comes up.
 + */
 +import { describe, it, expect, beforeEach } from 'vitest';
 +import { resolve } from 'path';
@@ -125,6 +125,15 @@ index 000000000..e7073ebdf
 +    expect(out[1]).toContain('1 received');
 +    expect(out[2]).toContain('succeeded');
 +  });
++
++  it('a long answer of a router fits in its own tunnel', async () => {
++    const out = await play(
++      [vrp, 'R-ANCELIN', 'system-view\nrsa local-key-pair create\nstelnet server enable\naaa\nlocal-user gerant password irreversible-cipher Tamis-Fin-7719\nlocal-user gerant privilege level 15\nlocal-user gerant service-type ssh\nquit\nssh user gerant authentication-type password\nssh user gerant service-type stelnet\nuser-interface vty 0 4\nauthentication-mode aaa\nprotocol inbound ssh\nquit\nquit'],
++      [fortios, 'FGT-TREVAL', 'config firewall policy\nedit 20\nset service "ALL"\nnext\nend'],
++      [linux, 'SRV-ERP', 'timeout 20 sshpass -p Tamis-Fin-7719 ssh -o StrictHostKeyChecking=accept-new gerant@10.30.0.1 "display current-configuration" | wc -l'],
++    );
++    expect(Number(out[2])).toBeGreaterThan(60);
++  }, 60_000);
 +
 +  it('iptables knows the protocols of /etc/protocols by name', async () => {
 +    const [out] = await play([linux, 'GW-BREZAC', 'iptables -A INPUT -p esp -j ACCEPT\niptables -A INPUT -p zorglub -j ACCEPT\niptables -S INPUT']);
@@ -733,10 +742,10 @@ index 73b979e1d..79abd2835 100644
  }
  
 diff --git a/src/network/devices/Router.ts b/src/network/devices/Router.ts
-index 97eedba8e..2320cd0f8 100644
+index 97eedba8e..f54b9dbf0 100644
 --- a/src/network/devices/Router.ts
 +++ b/src/network/devices/Router.ts
-@@ -783,8 +783,9 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
+@@ -783,9 +783,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
        getPort: (n: string) => this.getPort(n),
        getPorts: () => this.getPorts(),
        sendFrame: (p: string, f: EthernetFrame) => { this.sendFrame(p, f); },
@@ -746,8 +755,10 @@ index 97eedba8e..2320cd0f8 100644
 +        for (const packet of this.throughCryptoMap(ipPkt, p)) this.sendIpv4FrameArpAware(p, packet, nextHopIP);
 +      },
        resolveRoute: (targetIp: string) => this.resolveRouteForHost(targetIp),
++      pathMtu: (remoteIp: string, linkMtu: number) => Math.min(linkMtu, this.ipsecEngine?.tunnelMtuTowards(remoteIp) ?? linkMtu),
        resolveRoute6: (targetIp: string) => {
          const path = this.ipv6Engine.resolvePath(new IPv6Address(targetIp));
+         return path ? { iface: path.iface, nextHopIp: path.nextHopIP.toString() } : null;
 diff --git a/src/network/devices/firewall/vendors/fortios/FortiShell.ts b/src/network/devices/firewall/vendors/fortios/FortiShell.ts
 index 4b9c1fa4f..a4dbf6d07 100644
 --- a/src/network/devices/firewall/vendors/fortios/FortiShell.ts
@@ -1019,7 +1030,7 @@ index 8988d2781..ca1c39947 100644
    const header = [...u32(esp.spi >>> 0), ...u32(esp.sequenceNumber >>> 0)];
    const icv = esp.icv === undefined ? [] : Array.from(hexToBytes(esp.icv));
 diff --git a/src/network/ipsec/IPSecEngine.ts b/src/network/ipsec/IPSecEngine.ts
-index db2004645..951700490 100644
+index db2004645..4403da148 100644
 --- a/src/network/ipsec/IPSecEngine.ts
 +++ b/src/network/ipsec/IPSecEngine.ts
 @@ -335,6 +335,8 @@ function ikeKeyLength(enc: string): number | null {
@@ -1222,7 +1233,7 @@ index db2004645..951700490 100644
            established: sa.status === 'QM_IDLE' || sa.status === 'AM_ACTIVE',
            encryption: sa.encryption, integrity: sa.hash, dhGroup: sa.group,
            authentication: this.isakmpAuthentication(sa, entry), liveness: sa.dpdEnabled ? this.livenessView() : null,
-@@ -5911,8 +5954,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5911,13 +5954,19 @@ export class IPSecEngine implements IProtocolEngine {
      return ids;
    }
  
@@ -1232,7 +1243,19 @@ index db2004645..951700490 100644
      const protocol = ({ 0: 'ip', 1: 'icmp', 6: 'tcp', 17: 'udp' } as Record<number, string>)[selector.protocol] ?? String(selector.protocol);
      const side = (end: SelectorEnd): string => (end.mask === '255.255.255.255' ? `host ${end.address}` : `${end.address}/${end.mask}`);
      return `permit ${protocol} ${side(localEnd(selector))} ${side(remoteEnd(selector))}`;
-@@ -5953,7 +5995,7 @@ export class IPSecEngine implements IProtocolEngine {
+   }
+ 
++  tunnelMtuTowards(remoteIp: string): number | null {
++    const room = [...this.ipsecSADB.values()].flat()
++      .filter((sa) => selectorPairs(sa.trafficSelectors).some((pair) => sideCovers(pair.dstAddress, pair.dstWildcard, remoteIp)))
++      .map((sa) => sa.ipMTU);
++    return room.length === 0 ? null : Math.min(...room);
++  }
++
+   cryptoSessions(): CryptoSession[] {
+     const now = simulationNowMs();
+     const peers = new Set<string>([...this.ikeSADB.keys(), ...this.ikev2SADB.keys(), ...this.ipsecSADB.keys()]);
+@@ -5953,7 +6002,7 @@ export class IPSecEngine implements IProtocolEngine {
          peer, port: natT ? 4500 : 500, interfaceName, phase1Id: peer,
          uptimeSeconds: Math.floor((now - created) / 1000), ike,
          flows: ipsec.map((sa) => ({
@@ -1241,7 +1264,7 @@ index db2004645..951700490 100644
            decapsulated: sa.pktsDecaps, decapsulationDrops: sa.recvErrors,
            encapsulated: sa.pktsEncaps, encapsulationDrops: sa.sendErrors,
            remainingKilobytes: Math.max(0, sa.lifetimeKB - Math.floor((sa.bytesEncaps + sa.bytesDecaps) / 1024)),
-@@ -5961,9 +6003,30 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5961,9 +6010,30 @@ export class IPSecEngine implements IProtocolEngine {
          })),
        });
      }

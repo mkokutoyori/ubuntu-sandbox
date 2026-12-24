@@ -151,6 +151,102 @@ index 317730a54..5afa25523 100644
    });
  
    it('oui puis oui : trace identique à openssl réel', async () => {
+diff --git a/src/__tests__/unit/network-v2/probe-fortigate-reads-the-revocation-list-it-is-given.test.ts b/src/__tests__/unit/network-v2/probe-fortigate-reads-the-revocation-list-it-is-given.test.ts
+new file mode 100644
+index 000000000..845e2699c
+--- /dev/null
++++ b/src/__tests__/unit/network-v2/probe-fortigate-reads-the-revocation-list-it-is-given.test.ts
+@@ -0,0 +1,90 @@
++/**
++ * FortiOS 7.6.7 CLI reference (official_docs/forti-cli-ref-767.txt): `config vpn certificate crl` with `http-url` and
++ * `update-interval` ("Set to 0 to update only when it expires"), `execute vpn certificate crl import auto <name>`
++ * ("Update CRL."), and `config crl-verification` under `config vpn certificate setting` (`expiry`, `leaf-crl-absence`,
++ * `chain-crl-absence`, all `ignore` by default). `ocsp-status enable`: "OCSP is performed if CRL is not checked."
++ *
++ * Lab: a FortiGate cabled to a web server that publishes the DER list of an offline CA; the policy store that every
++ * certificate tunnel of the FortiGate asks is read through the device.
++ *
++ * Measured with src stashed to HEAD: every case falls. The table existed, was rendered and was never read: a revoked
++ * peer was accepted, `execute vpn certificate crl` and `crl-verification` were unknown.
++ */
++import { beforeEach, describe, expect, it } from 'vitest';
++import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
++import { LinuxServer } from '@/network/devices/LinuxServer';
++import { Cable } from '@/network/hardware/Cable';
++import { CertificateAuthority } from '@/network/pki/CertificateAuthority';
++import { crlToPem } from '@/network/pki/pem';
++import { resetCounters } from '@/network/core/types';
++
++const DAY = 86_400_000;
++const CRL_TABLE = ['config vpn certificate crl', 'edit "LIST"', 'set http-url "http://10.0.0.2/ca.crl"', 'next', 'end'];
++const strict = (setting: string): string[] => ['config vpn certificate setting', 'config crl-verification', `set ${setting} revoke`, 'end', 'end'];
++
++beforeEach(() => resetCounters());
++
++async function lab() {
++  const gateway = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
++  const web = new LinuxServer('linux-server', 'WEB');
++  new Cable('wan').connect(gateway.getPort('wan1')!, web.getPort('eth0')!);
++  const type = async (lines: readonly string[]): Promise<string> => {
++    const out: string[] = [];
++    for (const line of lines) out.push(await gateway.executeCommand(line));
++    return out.join('\n');
++  };
++  await type(['config system interface', 'edit "wan1"', 'set mode static', 'set ip 10.0.0.1 255.255.255.0', 'next', 'end']);
++  for (const line of ['ip addr add 10.0.0.2/24 dev eth0', 'ip link set eth0 up', 'apt install -y nginx', 'systemctl start nginx']) await web.executeCommand(line);
++  const now = (): number => gateway.getSystemClockMs();
++  const authority = CertificateAuthority.generate('CN=OfflineCA', { now: now() });
++  const { cert } = authority.issueCertificate({ subject: 'CN=10.0.0.9', notBefore: now(), notAfter: now() + 365 * DAY });
++  const publish = async (validity = 7 * DAY): Promise<void> => {
++    await web.executeCommand(`cat > /root/ca.pem <<'EOF'\n${crlToPem(authority.publishCRL(now(), validity)).trimEnd()}\nEOF`);
++    await web.executeCommand('openssl crl -in /root/ca.pem -outform DER -out /var/www/html/ca.crl');
++  };
++  const verdict = () => gateway.crlVerdictFor(cert, authority.rootCertificate);
++  return { type, publish, verdict, revoke: () => authority.revoke(cert.serialNumber, now()) };
++}
++
++describe('the revocation list of a FortiGate', () => {
++  it('is downloaded from its http-url and accepts a certificate it does not name', async () => {
++    const l = await lab();
++    await l.publish();
++    await l.type(CRL_TABLE);
++    expect(l.verdict()).toEqual({ checked: true, refusal: null });
++  });
++
++  it('refuses a revoked certificate once the list has been updated', async () => {
++    const l = await lab();
++    await l.publish();
++    await l.type(CRL_TABLE);
++    l.verdict();
++    l.revoke();
++    await l.publish();
++    expect(l.verdict().refusal).toBeNull();
++    expect((await l.type(['execute vpn certificate crl import auto LIST'])).trim()).toBe('');
++    expect(l.verdict().refusal).toBe('Certificate revoked');
++  });
++
++  it('lets a certificate through when no list can be read, unless leaf-crl-absence says revoke', async () => {
++    const l = await lab();
++    await l.type(CRL_TABLE);
++    expect(l.verdict()).toEqual({ checked: false, refusal: null });
++    await l.type(strict('leaf-crl-absence'));
++    expect(l.verdict().refusal).toBe('CRL absent');
++  });
++
++  it('keeps an expired list by default and refuses with expiry revoke', async () => {
++    const l = await lab();
++    await l.publish(-1000);
++    await l.type(CRL_TABLE);
++    expect(l.verdict().refusal).toBeNull();
++    await l.type(strict('expiry'));
++    expect(l.verdict().refusal).toBe('CRL stale');
++  });
++
++  it('names a list that does not exist', async () => {
++    const l = await lab();
++    expect(await l.type(['execute vpn certificate crl import auto NOPE'])).toContain('CRL "NOPE" does not exist.');
++  });
++});
 diff --git a/src/__tests__/unit/network-v2/probe-ios-trustpoint-follows-the-ikev2-profile-and-survives-a-reopened-lab.test.ts b/src/__tests__/unit/network-v2/probe-ios-trustpoint-follows-the-ikev2-profile-and-survives-a-reopened-lab.test.ts
 new file mode 100644
 index 000000000..70336e863
@@ -714,10 +810,10 @@ index 2bc0d391d..0b2d006ce 100644
  
 diff --git a/src/labs/ipsecZeroToHero/steps/partThree.ts b/src/labs/ipsecZeroToHero/steps/partThree.ts
 new file mode 100644
-index 000000000..53480b103
+index 000000000..24ddd283e
 --- /dev/null
 +++ b/src/labs/ipsecZeroToHero/steps/partThree.ts
-@@ -0,0 +1,190 @@
+@@ -0,0 +1,200 @@
 +import type { TutorialStep } from '@/labs/tutorial/engine';
 +import { fortios, ios, linux, powershell } from '@/labs/tutorial/deviceSteps';
 +import { ESSAY_KEY } from '../keys';
@@ -854,7 +950,7 @@ index 000000000..53480b103
 +  linux('ch17-faux-ca', 'ECOUTE', `openssl req -x509 -newkey rsa:2048 -nodes -keyout fausse-ca.key -days 3650 -subj "/C=FR/O=Les Moulins de Treval/CN=Moulins Root CA" -out fausse-ca.crt 2> /dev/null\nopenssl req -new -key faux.key -subj "/C=FR/O=Les Moulins de Treval/CN=${treval.public}" -out faux.csr\nopenssl x509 -req -in faux.csr -CA fausse-ca.crt -CAkey fausse-ca.key -CAcreateserial -days 825 -out faux.crt\nopenssl x509 -in faux.crt -noout -issuer\nopenssl verify -CAfile moulins-ca.crt faux.crt`, [/issuer=C = FR, O = Les Moulins de Treval, CN = Moulins Root CA/, /error 7/, /verification failed/]),
 +  linux('ch17-duree', 'SRV-ERP', 'openssl x509 -in moulins-ca.crt -noout -enddate\nopenssl x509 -in kermaric.crt -noout -enddate\nopenssl x509 -in kermaric.crt -noout -checkend 31536000', [/^Certificate will not expire$/m]),
 +
-+  linux('ch17-exo-gaspard', 'SRV-LABO', `openssl req -new -newkey rsa:2048 -nodes -keyout secours.key ${BREZAC_NAMES} -out secours.csr 2> /dev/null\ncurl -s -T secours.csr ${DROPBOX}/demande-1.csr`, SILENT),
++  linux('ch17-exo-gaspard', 'SRV-EXTRANET', `openssl req -new -newkey rsa:2048 -nodes -keyout secours.key ${BREZAC_NAMES} -out /home/yannick/demande-1.csr 2> /dev/null`, SILENT),
 +  linux('ch17-exo-brezac', 'GW-BREZAC', `cd /etc/ipsec.d\nopenssl req -new -newkey rsa:2048 -nodes -keyout private/brezac.key ${BREZAC_NAMES} -out brezac.csr 2> /dev/null\nchmod 600 private/brezac.key\nCASIER=${DROPBOX}\ncurl -s -T brezac.csr $CASIER/demande-2.csr`, SILENT),
 +  linux('ch17-exo-lire', 'SRV-ERP', 'for n in 1 2; do curl -s $CASIER/demande-$n.csr -o demande-$n.csr; openssl req -in demande-$n.csr -noout -verify -subject; done', [/^subject=.*203\.0\.113\.18\n[\s\S]*^subject=.*203\.0\.113\.18$/m]),
 +  linux('ch17-exo-telephone', 'GW-BREZAC', 'openssl pkey -in private/brezac.key -pubout | openssl sha256', [HASH], { capture: { DICTEE: HASH } }),
@@ -868,7 +964,7 @@ index 000000000..53480b103
 +
 +const CERTIFICATE_TUNNEL: readonly TutorialStep[] = [
 +  linux('ch18-site-crl', 'SRV-EXTRANET', 'systemctl enable --now nginx\nchown yannick /var/www/html', [/nginx/]),
-+  linux('ch18-crl', 'SRV-ERP', 'openssl ca -config ca.cnf -gencrl -out moulins.crl\nopenssl crl -in moulins.crl -noout -issuer -lastupdate -nextupdate -crlnumber\nopenssl crl -in moulins.crl -outform DER -out moulins.der', [/^nextUpdate=/m]),
++  linux('ch18-crl', 'SRV-ERP', 'openssl ca -config ca.cnf -gencrl -out moulins.crl\nopenssl crl -in moulins.crl -noout -issuer -lastupdate -nextupdate\nopenssl crl -in moulins.crl -outform DER -out moulins.der', [/^nextUpdate=/m]),
 +  linux('ch18-ssh', 'SRV-ERP', `ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/id_ed25519\nssh-copy-id -o StrictHostKeyChecking=accept-new yannick@${extranet.public}`, [/Number of key\(s\) added: 1/], { typed: SALES_ACCOUNT.password }),
 +  linux('ch18-script', 'SRV-ERP', `cat > /root/pki/publier-crl.sh <<'EOF'\n#!/bin/bash\ncd /root/pki || exit 1\nopenssl ca -config ca.cnf -gencrl -out moulins.crl\nopenssl crl -in moulins.crl -outform DER -out moulins.der\nscp -q moulins.der yannick@${extranet.public}:/var/www/html/moulins.crl\nEOF\nchmod 700 publier-crl.sh\n./publier-crl.sh\ncurl -sI ${CRL_URL} | head -n 1`, [/200 OK/]),
 +  linux('ch18-cron', 'SRV-ERP', "echo '0 3 * * * root /root/pki/publier-crl.sh' > /etc/cron.d/publier-crl\ncat /etc/cron.d/publier-crl", [/0 3 \* \* \*/]),
@@ -876,17 +972,18 @@ index 000000000..53480b103
 +  fortios('ch18-fgt-lire', 'FGT-TREVAL', 'show vpn ipsec phase1-interface VPN-KERMARIC', [/set authmethod signature/]),
 +  ios('ch18-cisco-relancer', 'R-KERMARIC', 'clear crypto session', SILENT),
 +  powershell('ch18-moitie', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 0/]),
-+  ios('ch18-moitie-journal', 'R-KERMARIC', SHOW_LAST_PKI_LINES, [/./]),
 +  ios('ch18-cisco-profil', 'R-KERMARIC', 'configure terminal\ncrypto ikev2 profile PROFIL-TREVAL\nno authentication local pre-share\nno authentication remote pre-share\nauthentication local rsa-sig\nauthentication remote rsa-sig\nno keyring local CLES\npki trustpoint MOULINS\nend\nwrite memory\nshow running-config | section ikev2 profile', [/pki trustpoint MOULINS/], REFUSED),
 +  listen('ch18-ecoute', 'certificats.pcap', `host ${treval.public} and host ${kermaric.public}`),
 +  powershell('ch18-pings', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2/]),
-+  stopAndRead('ch18-lecture', 'tcpdump -n -v -r certificats.pcap udp', [/isakmp/]),
++  stopAndRead('ch18-lecture', "tcpdump -n -v -r certificats.pcap udp | grep -E 'proto|isakmp|v2e'", [/length 12\d\d\)/, /v2e/]),
 +  ios('ch18-cisco-sa', 'R-KERMARIC', 'show crypto ikev2 sa', [/Auth sign: RSA, Auth verify: RSA/]),
 +  ios('ch18-cisco-crl', 'R-KERMARIC', 'show crypto pki crls', [/203\.0\.113\.22\/moulins\.crl/]),
 +  linux('ch18-nginx', 'SRV-EXTRANET', 'cat /var/log/nginx/access.log', [/^203\.0\.113\.10 .*GET \/moulins\.crl/m]),
 +  powershell('ch18-ancelin', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [/Received = 2/]),
 +  ios('ch18-oublier-cle-cisco', 'R-KERMARIC', 'configure terminal\nno crypto ikev2 keyring CLES\nend\nwrite memory\nshow running-config | include Froment', [/\[OK\]/], REFUSED),
 +  fortios('ch18-oublier-cle-fgt', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nunset psksecret\nnext\nend\nshow vpn ipsec phase1-interface VPN-KERMARIC', [/authmethod signature/], FORTIOS_REFUSED),
++
++  fortios('ch18-fgt-crl', 'FGT-TREVAL', `config vpn certificate crl\nedit "MOULINS-CRL"\nset http-url "${CRL_URL}"\nset update-interval 86400\nnext\nend\nconfig vpn certificate setting\nconfig crl-verification\nset leaf-crl-absence revoke\nset expiry revoke\nend\nend\nexecute vpn certificate crl import auto MOULINS-CRL`, [/new entry 'MOULINS-CRL' added/], FORTIOS_REFUSED),
 +
 +  linux('ch18-revoquer', 'SRV-ERP', 'openssl ca -config ca.cnf -revoke emis/1000.pem -crl_reason keyCompromise\nhead -n 1 index.txt\n./publier-crl.sh\nopenssl crl -in moulins.crl -noout -text | sed -n "/Revoked Certificates/,/Signature/p"', [/^R\t/m, /Serial Number: 1000/]),
 +  ios('ch18-toujours-crl', 'R-KERMARIC', 'clear crypto session\nshow crypto pki crls', [/NextUpdate/]),
@@ -900,7 +997,16 @@ index 000000000..53480b103
 +  powershell('ch18-renouveler-pings', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [/Received = 2/]),
 +
 +  fortios('ch18-exo-fgt', 'FGT-TREVAL', `config user peer\nedit "PAIR-BREZAC"\nset ca "CA_Cert_1"\nset cn "${brezac.public}"\nnext\nend\nconfig vpn ipsec phase1-interface\nedit "VPN-BREZAC"\nset authmethod signature\nset certificate "FGT-VPN-2"\nset peertype peer\nset peer "PAIR-BREZAC"\nunset psksecret\nnext\nend`, [/new entry 'PAIR-BREZAC' added/], FORTIOS_REFUSED),
-+  linux('ch18-exo-conf', 'GW-BREZAC', 'cat /etc/ipsec.conf /etc/ipsec.secrets', [/conn/]),
++  linux('ch18-exo-conf', 'GW-BREZAC', `sed -i 's/authby=secret/authby=pubkey/' /etc/ipsec.conf\ncat >> /etc/ipsec.conf <<'EOF'\n    leftcert=brezac.crt\n    rightid="C=FR, ST=*, L=*, O=Les Moulins de Treval, OU=*, CN=${treval.public}"\nEOF\necho ': RSA brezac.key' > /etc/ipsec.secrets\ncat /etc/ipsec.conf`, [/leftcert=brezac\.crt/]),
++  linux('ch18-exo-monter', 'GW-BREZAC', `ipsec restart\nipsec up treval`, [/^connection 'treval' established successfully$/m, /with RSA signature successful/]),
++  linux('ch18-exo-coulisses', 'SRV-ERP', 'openssl ca -config ca.cnf -revoke emis/1002.pem\n./publier-crl.sh', [/Database updated/]),
++  fortios('ch18-exo-coulisses-fgt', 'FGT-TREVAL', 'execute vpn certificate crl import auto MOULINS-CRL', SILENT, FORTIOS_REFUSED),
++  linux('ch18-exo-panne', 'GW-BREZAC', 'ipsec restart\nipsec up treval | tail -n 4', [/received AUTHENTICATION_FAILED/]),
++  fortios('ch18-exo-journal', 'FGT-TREVAL', 'execute log filter reset\nexecute log filter category event\nexecute log filter field subtype vpn\nexecute log filter field level error\nexecute log filter view-lines 3\nexecute log display', [/./], FORTIOS_REFUSED),
++  linux('ch18-exo-registre', 'SRV-ERP', 'cut -c 1-60 index.txt\nopenssl crl -in moulins.crl -noout -text | grep Serial', [/^R\t.*1002/m, /Serial Number: 1002/]),
++  linux('ch18-exo-refaire', 'SRV-ERP', `${SIGN} -in demande-2.csr -out brezac.crt 2> /dev/null\nopenssl x509 -in brezac.crt -noout -serial -subject\ncurl -s -T brezac.crt $CASIER/`, [/^serial=1004$/m]),
++  linux('ch18-exo-installer', 'GW-BREZAC', 'curl -s $CASIER/brezac.crt -o certs/brezac.crt\nopenssl verify -CAfile cacerts/moulins-ca.crt certs/brezac.crt\nipsec restart\nipsec up treval | tail -n 1', [/brezac\.crt: OK/, /established successfully/]),
++  linux('ch18-exo-verifier', 'SRV-LABO', `ping -c 2 ${treval.server}`, [NO_LOSS]),
 +];
 +
 +const READING_PAUSE_MS = 20_000;
@@ -1377,6 +1483,396 @@ index e7db79ecb..fecffe6d5 100644
    }
  
    clearIkeCertAuth(): void {
+diff --git a/src/network/devices/firewall/Firewall.ts b/src/network/devices/firewall/Firewall.ts
+index 9cbbc26fc..727d58c84 100644
+--- a/src/network/devices/firewall/Firewall.ts
++++ b/src/network/devices/firewall/Firewall.ts
+@@ -182,6 +182,8 @@ import { ceilingOf, type VdomResource, type VdomResourceLimits } from './vdom/Vd
+ import type { GatewaySecurityAssociation, IpsecTunnelTable, Phase1Tunnel, Phase2Tunnel } from './vpn/IpsecTunnelTable';
+ import type { CertificateStore } from './vpn/CertificateStore';
+ import type { PkiPeerStore } from './vpn/PkiPeers';
++import type { X509Certificate } from '../../pki/X509Certificate';
++import type { CrlPolicyDeps, CrlPolicyStore, CrlVerdict } from './vpn/CrlPolicy';
+ import type { OcspPolicyStore } from './vpn/OcspPolicy';
+ import type { IpsecConcentratorStore } from './vpn/IpsecConcentratorStore';
+ import type { FirewallRouting } from './routing/FirewallRouting';
+@@ -1955,6 +1957,7 @@ export class Firewall extends Equipment {
+       serverName: () => this.getHostname(),
+       pkiPeers: vdom.pkiPeers,
+       ocsp: { policy: vdom.ocsp, deps: { tcpStack: () => this.tcp, now: this.services.now } },
++      crls: { policy: vdom.crls, deps: this.crlDeps() },
+     });
+     this.ipsec.setConfigMethod((peer, request, negotiated) => this.answerConfigMethod(peer, request, negotiated));
+   }
+@@ -1963,6 +1966,18 @@ export class Firewall extends Equipment {
+ 
+   getOcspPolicy(v?: string): OcspPolicyStore { return this.getVdom(v).ocsp; }
+ 
++  getCrlPolicy(v?: string): CrlPolicyStore { return this.getVdom(v).crls; }
++
++  updateCrl(name: string, v?: string): boolean { return this.getCrlPolicy(v).update(name, this.crlDeps()); }
++
++  crlVerdictFor(certificate: X509Certificate, issuer: X509Certificate, v?: string): CrlVerdict {
++    return this.getCrlPolicy(v).verdictFor(certificate, issuer, this.crlDeps());
++  }
++
++  private crlDeps(): CrlPolicyDeps {
++    return { tcpStack: () => this.tcp, now: this.services.now, resolve: (name) => this.resolveHostName(name) };
++  }
++
+   getIpsecConcentrators(v?: string): IpsecConcentratorStore { return this.getVdom(v).ipsecConcentrators; }
+ 
+   applyIpsecConcentrator(
+diff --git a/src/network/devices/firewall/vdom/VdomRegistry.ts b/src/network/devices/firewall/vdom/VdomRegistry.ts
+index 9b7b1120d..fdf295284 100644
+--- a/src/network/devices/firewall/vdom/VdomRegistry.ts
++++ b/src/network/devices/firewall/vdom/VdomRegistry.ts
+@@ -30,6 +30,7 @@ import { IpsecTunnelTable, type Phase1Tunnel, type TunnelStatus } from '../vpn/I
+ import { CertificateStore } from '../vpn/CertificateStore';
+ import { PkiPeerStore } from '../vpn/PkiPeers';
+ import { OcspPolicyStore } from '../vpn/OcspPolicy';
++import { CrlPolicyStore } from '../vpn/CrlPolicy';
+ import { IpsecConcentratorStore } from '../vpn/IpsecConcentratorStore';
+ import { seedFactoryCertificates } from '../vpn/FactoryCertificates';
+ import { NetworkOsCredentialStore } from '../../router/aaa/NetworkOsCredentialStore';
+@@ -81,6 +82,7 @@ export interface VdomContext {
+   readonly certificates: CertificateStore;
+   readonly pkiPeers: PkiPeerStore;
+   readonly ocsp: OcspPolicyStore;
++  readonly crls: CrlPolicyStore;
+   readonly ipsecConcentrators: IpsecConcentratorStore;
+   readonly settings: VdomSettings;
+ }
+@@ -324,6 +326,7 @@ export class VdomRegistry {
+       certificates: buildCertificateStore(this.deps.now()),
+       pkiPeers: new PkiPeerStore(),
+       ocsp: new OcspPolicyStore(),
++      crls: new CrlPolicyStore(),
+       ipsecConcentrators: new IpsecConcentratorStore(),
+       users: new UserDirectory({
+         credentials: new NetworkOsCredentialStore({
+diff --git a/src/network/devices/firewall/vendors/fortios/FortiShell.ts b/src/network/devices/firewall/vendors/fortios/FortiShell.ts
+index 4b9c1fa4f..0bc28386b 100644
+--- a/src/network/devices/firewall/vendors/fortios/FortiShell.ts
++++ b/src/network/devices/firewall/vendors/fortios/FortiShell.ts
+@@ -1998,6 +1998,16 @@ export class FortiShell {
+     return '';
+   }
+ 
++  private executeCrlImport(rest: readonly string[]): string {
++    const [verb, source, name] = rest;
++    if (verb !== 'import') return verb === undefined ? FortiMessages.incompleteSubcommand('`import`') : FortiMessages.parseError(verb);
++    if (source !== 'auto') return source === undefined ? FortiMessages.incompleteSubcommand('`auto`') : FortiMessages.parseError(source);
++    if (name === undefined) return FortiMessages.incomplete('a CRL name');
++    const known = this.fw.getCrlPolicy().source(unquote(name));
++    if (known === undefined) return FortiMessages.commandFail(`CRL "${unquote(name)}" does not exist.`);
++    return this.fw.updateCrl(known.name) ? '' : FortiMessages.commandFail(`no CRL could be read from "${known.httpUrl}".`);
++  }
++
+   private executeCertificate(rest: readonly string[]): string {
+     if (rest[0] === 'local' && rest[1] === 'generate') {
+       return this.executeCertificateGenerate(rest.slice(2));
+@@ -2005,6 +2015,7 @@ export class FortiShell {
+     if (rest[1] === 'import' && (rest[0] === 'local' || rest[0] === 'ca')) {
+       return this.executeCertificateImport(rest.slice(2), rest[0]);
+     }
++    if (rest[0] === 'crl') return this.executeCrlImport(rest.slice(1));
+     if ((rest[0] !== 'local' && rest[0] !== 'ca') || rest[1] !== 'export') {
+       const offending = rest[0] === 'local' || rest[0] === 'ca' ? rest[1] : rest[0];
+       return offending === undefined
+diff --git a/src/network/devices/firewall/vendors/fortios/execute/executeVocabulary.ts b/src/network/devices/firewall/vendors/fortios/execute/executeVocabulary.ts
+index c66e6ec89..c6a06146a 100644
+--- a/src/network/devices/firewall/vendors/fortios/execute/executeVocabulary.ts
++++ b/src/network/devices/firewall/vendors/fortios/execute/executeVocabulary.ts
+@@ -168,6 +168,9 @@ export const FORTI_EXECUTE_COMMANDS: readonly FortiExecuteCommand[] = Object.fre
+               { keyword: 'export', description: 'Export a certificate.',
+                 options: [{ keyword: 'tftp', description: 'Send to a TFTP server.', argument: '<name> <file> <server>' }] },
+             ] },
++          { keyword: 'crl', description: 'Certificate revocation lists.',
++            options: [{ keyword: 'import', description: 'Import a certificate revocation list.',
++              options: [{ keyword: 'auto', description: 'Update CRL.', argument: '<name>' }] }] },
+           { keyword: 'ca', description: 'CA certificates.',
+             options: [
+               { keyword: 'import', description: 'Import a certificate.',
+diff --git a/src/network/devices/firewall/vendors/fortios/runtime/commitDevice.ts b/src/network/devices/firewall/vendors/fortios/runtime/commitDevice.ts
+index 25cbc7192..6f2ea5f76 100644
+--- a/src/network/devices/firewall/vendors/fortios/runtime/commitDevice.ts
++++ b/src/network/devices/firewall/vendors/fortios/runtime/commitDevice.ts
+@@ -553,6 +553,15 @@ export function buildCommitDevice(
+       removeOcspServer(name) {
+         fw.getOcspPolicy().removeServer(name);
+       },
++      applyCrlSource(source) {
++        fw.getCrlPolicy().setSource(source);
++      },
++      removeCrlSource(name) {
++        fw.getCrlPolicy().removeSource(name);
++      },
++      applyCrlVerification(verification) {
++        fw.getCrlPolicy().setVerification(verification);
++      },
+       applyCertificateSettings(settings) {
+         fw.getOcspPolicy().setSettings(settings);
+       },
+diff --git a/src/network/devices/firewall/vendors/fortios/schema/absentBranches2.ts b/src/network/devices/firewall/vendors/fortios/schema/absentBranches2.ts
+index 9f26a8e85..2f9789500 100644
+--- a/src/network/devices/firewall/vendors/fortios/schema/absentBranches2.ts
++++ b/src/network/devices/firewall/vendors/fortios/schema/absentBranches2.ts
+@@ -694,6 +694,15 @@ export const VPN_CERTIFICATE_CRL_GEN2: FortiTableSpec = {
+     count('update-interval', 'Time in seconds before the FortiGate checks for an updated CRL. Set to 0 to update only when it expires.', 0, 4294967295, 0),
+     { ...address('source-ip', 'Source IP address for communications to a HTTP or SCEP CA server.', '0.0.0.0'), rejects: sourceAddressOnInterface() },
+   ],
++  onCommit(object, context) {
++    context.device.applyCrlSource({
++      name: object.key, pem: object.effective('crl')[0] ?? '', httpUrl: object.effective('http-url')[0] ?? '',
++      updateIntervalSeconds: Number(object.effective('update-interval')[0] ?? 0),
++    });
++  },
++  onDelete(key, context) {
++    context.device.removeCrlSource(key);
++  },
+ };
+ 
+ export const VPN_CERTIFICATE_REMOTE_GEN2: FortiTableSpec = {
+diff --git a/src/network/devices/firewall/vendors/fortios/schema/types.ts b/src/network/devices/firewall/vendors/fortios/schema/types.ts
+index eb4322b43..3b29faf49 100644
+--- a/src/network/devices/firewall/vendors/fortios/schema/types.ts
++++ b/src/network/devices/firewall/vendors/fortios/schema/types.ts
+@@ -1,4 +1,5 @@
+ import type { AccessProxyVip, AccessProxyDefinition, AccessProxyVirtualHost } from '../../../ztna/AccessProxyRegistry';
++import type { CrlSource, CrlVerification } from '../../../vpn/CrlPolicy';
+ import type { OcspServerEntry, CertificateSettings } from '../../../vpn/OcspPolicy';
+ import type { VdomResource, VdomResourceLimits } from '../../../vdom/VdomLimits';
+ import type { ConsoleSettingsPatch } from '../../../mgmt/ConsoleSettings';
+@@ -634,6 +635,9 @@ export interface FortiCommitDevice {
+   setBanPersistency(persistency: string): void;
+   applyOcspServer(entry: OcspServerEntry): void;
+   removeOcspServer(name: string): void;
++  applyCrlSource(source: CrlSource): void;
++  removeCrlSource(name: string): void;
++  applyCrlVerification(verification: CrlVerification): void;
+   applyCertificateSettings(settings: CertificateSettings): void;
+   removePkiPeer(name: string): void;
+   applyPkiPeerGroup(name: string, members: readonly string[]): void;
+diff --git a/src/network/devices/firewall/vendors/fortios/schema/vpn.ts b/src/network/devices/firewall/vendors/fortios/schema/vpn.ts
+index dacb87291..e56c6b5eb 100644
+--- a/src/network/devices/firewall/vendors/fortios/schema/vpn.ts
++++ b/src/network/devices/firewall/vendors/fortios/schema/vpn.ts
+@@ -10,6 +10,7 @@ import { passwordPolicyRefusal } from './passwordPolicy';
+ import * as rejections from './rejections';
+ import { emptyPresharedKey, shortPresharedKey } from './rejections';
+ import type { PeerType } from '../../../vpn/IpsecTunnelTable';
++import type { CrlVerificationAction } from '../../../vpn/CrlPolicy';
+ 
+ const POLICY_BASED_HINT = 'policy-based IPsec (`config vpn ipsec phase1`, '
+   + 'without `-interface`) is the legacy mode: the tunnel is not an interface, '
+@@ -568,6 +569,36 @@ const RESIGNING_KEYS: readonly (readonly [string, string])[] = [
+   ['ed25519', '253 bit EdDSA'], ['ed448', '456 bit EdDSA'],
+ ];
+ 
++const crlVerificationChoice = (name: string, when: string, ignored: string, revoked: string): FortiAttributeSpec =>
++  choice(name, `CRL verification option when ${when} (default = ignore).`, [
++    { keyword: 'ignore', description: ignored }, { keyword: 'revoke', description: revoked },
++  ], 'ignore');
++
++const crlAction = (object: FortiObjectView, name: string): CrlVerificationAction =>
++  (object.effective(name)[0] === 'revoke' ? 'revoke' : 'ignore');
++
++const CRL_VERIFICATION: FortiTableSpec = {
++  path: ['crl-verification'],
++  kind: 'object',
++  scope: 'vdom',
++  accessGroup: 'vpngrp',
++  renderOrder: 117.21,
++  help: 'CRL verification options.',
++  attributes: [
++    crlVerificationChoice('expiry', 'CRL is expired',
++      'Certificate status will be verified even if CRL is expired.', 'Certificate will be revoked if CRL is expired.'),
++    crlVerificationChoice('leaf-crl-absence', 'leaf CRL is absent',
++      'CRL verification against leaf certificate is ignored if CRL is absent.', 'Certificate will be revoked if CRL of leaf certificate is absent.'),
++    crlVerificationChoice('chain-crl-absence', 'CRL of any certificate in chain is absent',
++      'CRL verification is ignored if CRL of any certificate in chain is absent.', 'Certificate will be revoked if CRL of any certificate in chain is absent.'),
++  ],
++  onCommit(object, context) {
++    context.device.applyCrlVerification({
++      expiry: crlAction(object, 'expiry'), leafAbsence: crlAction(object, 'leaf-crl-absence'), chainAbsence: crlAction(object, 'chain-crl-absence'),
++    });
++  },
++};
++
+ export const VPN_CERTIFICATE_SETTING: FortiTableSpec = {
+   path: ['vpn', 'certificate', 'setting'],
+   kind: 'object',
+@@ -611,6 +642,7 @@ export const VPN_CERTIFICATE_SETTING: FortiTableSpec = {
+       strict: object.effective('strict-ocsp-check')[0] === 'enable',
+     });
+   },
++  children: [CRL_VERIFICATION],
+ };
+ 
+ export const VPN_SSL_WEB_REALM: FortiTableSpec = {
+diff --git a/src/network/devices/firewall/vpn/CrlPolicy.ts b/src/network/devices/firewall/vpn/CrlPolicy.ts
+new file mode 100644
+index 000000000..cea935709
+--- /dev/null
++++ b/src/network/devices/firewall/vpn/CrlPolicy.ts
+@@ -0,0 +1,93 @@
++import { fetchPublishedCrl, type CrlWireDeps } from '../../../http/crl/CrlHttpClient';
++import type { CertificateRevocationList } from '../../../pki/CertificateRevocationList';
++import { pemToCrl } from '../../../pki/pem';
++import type { X509Certificate } from '../../../pki/X509Certificate';
++
++export type CrlVerificationAction = 'ignore' | 'revoke';
++
++export interface CrlSource {
++  readonly name: string;
++  readonly pem: string;
++  readonly httpUrl: string;
++  readonly updateIntervalSeconds: number;
++}
++
++export interface CrlVerification {
++  readonly expiry: CrlVerificationAction;
++  readonly leafAbsence: CrlVerificationAction;
++  readonly chainAbsence: CrlVerificationAction;
++}
++
++export interface CrlPolicyDeps extends CrlWireDeps {
++  now(): number;
++}
++
++export interface CrlVerdict {
++  readonly checked: boolean;
++  readonly refusal: string | null;
++}
++
++interface HeldCrl {
++  readonly source: CrlSource;
++  crl: CertificateRevocationList | null;
++  readAtMs: number;
++}
++
++const TOLERANT: CrlVerification = { expiry: 'ignore', leafAbsence: 'ignore', chainAbsence: 'ignore' };
++
++export class CrlPolicyStore {
++  private readonly held = new Map<string, HeldCrl>();
++  private verification: CrlVerification = TOLERANT;
++
++  setSource(source: CrlSource): void {
++    const before = this.held.get(source.name);
++    const keeps = before !== undefined && before.source.httpUrl === source.httpUrl && before.source.pem === source.pem;
++    this.held.set(source.name, {
++      source, crl: keeps ? before.crl : pemToCrl(source.pem), readAtMs: keeps ? before.readAtMs : Number.NEGATIVE_INFINITY,
++    });
++  }
++
++  removeSource(name: string): void { this.held.delete(name); }
++  setVerification(verification: CrlVerification): void { this.verification = verification; }
++  source(name: string): CrlSource | undefined { return this.held.get(name)?.source; }
++
++  update(name: string, deps: CrlPolicyDeps): boolean {
++    const entry = this.held.get(name);
++    return entry !== undefined && this.download(entry, deps);
++  }
++
++  verdictFor(certificate: X509Certificate, issuer: X509Certificate | undefined, deps: CrlPolicyDeps): CrlVerdict {
++    if (issuer === undefined) return { checked: false, refusal: null };
++    for (const entry of this.held.values()) if (this.isDue(entry, deps.now())) this.download(entry, deps);
++    const issued = this.listOf(issuer);
++    if (issued === null) return { checked: false, refusal: this.verification.leafAbsence === 'revoke' ? 'CRL absent' : null };
++    if (this.verification.expiry === 'revoke' && !issued.isFresh(deps.now())) return { checked: true, refusal: 'CRL stale' };
++    if (issued.contains(certificate.serialNumber)) return { checked: true, refusal: 'Certificate revoked' };
++    const authorityIsRoot = issuer.subject === issuer.issuer;
++    const chainIsCovered = authorityIsRoot || [...this.held.values()].some((entry) => entry.crl?.issuer === issuer.issuer);
++    return { checked: true, refusal: !chainIsCovered && this.verification.chainAbsence === 'revoke' ? 'CRL absent' : null };
++  }
++
++  private listOf(issuer: X509Certificate): CertificateRevocationList | null {
++    for (const { crl } of this.held.values()) {
++      if (crl !== null && crl.issuer === issuer.subject && crl.isValidSignature(issuer.publicKey)) return crl;
++    }
++    return null;
++  }
++
++  private isDue(entry: HeldCrl, now: number): boolean {
++    if (entry.source.httpUrl === '') return false;
++    if (entry.crl === null || !entry.crl.isFresh(now)) return true;
++    const interval = entry.source.updateIntervalSeconds * 1000;
++    return interval > 0 && now - entry.readAtMs >= interval;
++  }
++
++  private download(entry: HeldCrl, deps: CrlPolicyDeps): boolean {
++    if (entry.source.httpUrl === '') return false;
++    const crl = fetchPublishedCrl(deps, entry.source.httpUrl);
++    if (crl === null) return false;
++    entry.crl = crl;
++    entry.readAtMs = deps.now();
++    return true;
++  }
++}
+diff --git a/src/network/devices/firewall/vpn/IpsecProgramming.ts b/src/network/devices/firewall/vpn/IpsecProgramming.ts
+index 0b6c7fc2d..50c3376a4 100644
+--- a/src/network/devices/firewall/vpn/IpsecProgramming.ts
++++ b/src/network/devices/firewall/vpn/IpsecProgramming.ts
+@@ -1,5 +1,6 @@
+ import type { PkiPeerStore } from './PkiPeers';
+ import { PeapMsChapV2InnerAuthServer } from '../../../radius/eaptls/PeapMsChapV2InnerAuth';
++import type { CrlPolicyDeps, CrlPolicyStore } from './CrlPolicy';
+ import type { OcspPolicyStore } from './OcspPolicy';
+ import type { OcspWireDeps } from '../../../http/ocsp/OcspHttpClient';
+ import type { IkeCertAuthConfig } from '../../../ipsec/IkeCertAuthConfig';
+@@ -103,6 +104,7 @@ export interface IpsecIdentitySources {
+   serverName?(): string;
+   readonly pkiPeers?: PkiPeerStore;
+   readonly ocsp?: { readonly policy: OcspPolicyStore; readonly deps: OcspWireDeps };
++  readonly crls?: { readonly policy: CrlPolicyStore; readonly deps: CrlPolicyDeps };
+ }
+ 
+ export function programIpsecEngine(
+@@ -143,7 +145,7 @@ export function programIpsecEngine(
+       entry.ppk = tunnel.ppk;
+       entry.acceptedPeerIdentities = acceptedIdentities(tunnel, identities);
+       entry.ikeAuthentication = tunnel.authMethod === 'signature' ? 'signature' : 'pre-share';
+-      entry.ikeCertAuth = certificateAuthFor(tunnel, certificates, now, identities.pkiPeers, identities.ocsp);
++      entry.ikeCertAuth = certificateAuthFor(tunnel, certificates, now, identities.pkiPeers, identities.ocsp, identities.crls);
+       entry.requirePeerIdentity = tunnel.peerType === 'one';
+       entry.trafficSelectors = selectorsOf(selector);
+       if (selector?.pfs) entry.pfsGroup = `group${selector.dhGroups[0] ?? 14}`;
+@@ -262,6 +264,7 @@ function programLiveness(engine: IPSecEngine, tunnels: IpsecTunnelTable): void {
+ function certificateAuthFor(
+   tunnel: Phase1Tunnel, certificates: CertificateStore, now?: () => number, peers?: PkiPeerStore,
+   ocsp?: { readonly policy: OcspPolicyStore; readonly deps: OcspWireDeps },
++  crls?: { readonly policy: CrlPolicyStore; readonly deps: CrlPolicyDeps },
+ ): IkeCertAuthConfig | undefined {
+   const local = tunnel.authMethod === 'signature' ? certificates.local(tunnel.certificate) : undefined;
+   if (local === undefined) return undefined;
+@@ -278,20 +281,22 @@ function certificateAuthFor(
+       trustAnchors, revocationCheck: 'none', clock: now,
+     }),
+     peerAcceptable: (_peerIp, cert) => {
+-      const ocspRefusal = (override: string): string | null => {
+-        if (!ocsp) return null;
++      const revocationRefusal = (override: string): string | null => {
+         const issuer = certificates.authorityNames()
+           .map(name => certificates.authority(name)?.certificate)
+           .find(candidate => candidate !== undefined && candidate.subject === cert.issuer);
++        const listed = crls?.policy.verdictFor(cert, issuer, crls.deps) ?? { checked: false, refusal: null };
++        if (listed.refusal !== null) return listed.refusal;
++        if (!ocsp || (listed.checked && ocsp.policy.currentSettings().status === 'enable')) return null;
+         const verdict = ocsp.policy.verdictFor(cert, issuer, trustAnchors, override, ocsp.deps);
+         return 'reason' in verdict ? verdict.reason : null;
+       };
+-      if (!restricted) return ocspRefusal('');
++      if (!restricted) return revocationRefusal('');
+       const matched = peers?.acceptingPeer(
+         tunnel.peerType === 'peer' ? tunnel.peerName : undefined,
+         tunnel.peerType === 'peergrp' ? tunnel.peerGroupName : undefined, cert,
+         ca => certificates.authority(ca)?.certificate.subject);
+-      return matched ? ocspRefusal(matched.ocspOverrideServer ?? '') : 'Peer certificate not accepted';
++      return matched ? revocationRefusal(matched.ocspOverrideServer ?? '') : 'Peer certificate not accepted';
+     },
+   };
+ }
 diff --git a/src/network/devices/inspection/config/LoggingConfig.ts b/src/network/devices/inspection/config/LoggingConfig.ts
 index 8e7942a55..c2f900848 100644
 --- a/src/network/devices/inspection/config/LoggingConfig.ts
@@ -1912,7 +2408,7 @@ index 000000000..714f0891e
 +  return isDerText(body) ? pemToCrl(armourDer(body, 'X509 CRL')) : null;
 +}
 diff --git a/src/network/ipsec/IPSecEngine.ts b/src/network/ipsec/IPSecEngine.ts
-index db2004645..6a43a2bbf 100644
+index db2004645..43c58124f 100644
 --- a/src/network/ipsec/IPSecEngine.ts
 +++ b/src/network/ipsec/IPSecEngine.ts
 @@ -104,6 +104,8 @@ import { IPSecSignalRefreshActor } from './actors';
@@ -2060,16 +2556,18 @@ index db2004645..6a43a2bbf 100644
    setSessionLogging(enabled: boolean): void {
      this.sessionLogging = enabled;
    }
-@@ -3970,9 +4035,17 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -3970,9 +4035,19 @@ export class IPSecEngine implements IProtocolEngine {
      this.cryptoSyslog('notifications', 'SESSION_STATUS', `Crypto tunnel is ${state}  Peer ${address}:${sa.natT ? 4500 : 500}       Id: ${address}`);
    }
  
 -  private cryptoSyslog(severity: 'warnings' | 'notifications' | 'informational', mnemonic: string, text: string): void {
-+  private refusedCertificate(certificate: X509Certificate, verdict: VerificationFailure): string {
++  private refusedCertificate(peer: string, certificate: X509Certificate, verdict: VerificationFailure): string {
 +    if (verdict.reason === 'revoked') {
 +      this.cryptoSyslog('errors', 'CERTIFICATE_REVOKED',
 +        `Certificate chain validation has failed. The certificate (SN: ${displayedSerial(certificate.serialNumber)}) is revoked`, 'pki');
 +    }
++    const outcome = verdict.reason === 'crl-stale' ? 'CA request failed!' : verdict.reason === 'bad-signature' ? 'bad signature' : 'certificate invalid';
++    this.cryptoSyslog('notifications', 'IKMP_INVAL_CERT', `Certificate received from ${peer} is bad: ${outcome}`);
 +    return verificationToIkeReason(verdict);
 +  }
 +
@@ -2080,7 +2578,7 @@ index db2004645..6a43a2bbf 100644
    }
  
    private ikeStateName(peerIP: string): string {
-@@ -4411,7 +4484,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4411,7 +4486,7 @@ export class IPSecEngine implements IProtocolEngine {
      }));
      this.ikeUp(srcIp, pending.localIP, pending.ikeLifetimeSec ?? policy.lifetime, {
        version: 1, initiatorSpi: pending.offer.initiatorSpi, responderSpi: pending.responderSpi, weInitiated: true,
@@ -2089,7 +2587,7 @@ index db2004645..6a43a2bbf 100644
        entry: pending.entry, identity: srcIp,
      });
    }
-@@ -4515,7 +4588,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4515,7 +4590,7 @@ export class IPSecEngine implements IProtocolEngine {
      if (accept.configReply) this.configReplies.set(srcIp, accept.configReply);
      this.ikeUp(srcIp, pending.localIP, lifetime, {
        version: 2, initiatorSpi: pending.offer.initiatorSpi, responderSpi: pending.responderSpi, weInitiated: true,
@@ -2098,25 +2596,25 @@ index db2004645..6a43a2bbf 100644
        entry: pending.entry, identity: srcIp,
        ppkSecret: accept.ppkUsed === true ? ppkPolicy?.secret : undefined,
      });
-@@ -4562,7 +4635,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4562,7 +4637,7 @@ export class IPSecEngine implements IProtocolEngine {
        if (!accept.certPayload) return 'Certificate unknown';
        const peerCert = accept.certPayload.cert as X509Certificate;
        const peerVerdict = certAuth.verifier.verify(peerCert);
 -      if (!peerVerdict.ok) return verificationToIkeReason(peerVerdict);
-+      if (!peerVerdict.ok) return this.refusedCertificate(peerCert, peerVerdict);
++      if (!peerVerdict.ok) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
        const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
        if (unwanted !== null) return unwanted;
        if (!PkiKeyPair.verify(peerCert.publicKey, signed, accept.certPayload.authSignature)) return 'Certificate signature invalid';
-@@ -4839,7 +4912,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4839,7 +4914,7 @@ export class IPSecEngine implements IProtocolEngine {
        if (!certAuth || !offer.certPayload) return 'Certificate unknown';
        const peerCert = offer.certPayload.cert as X509Certificate;
        const peerVerdict = certAuth.verifier.verify(peerCert);
 -      if (!peerVerdict.ok) return verificationToIkeReason(peerVerdict);
-+      if (!peerVerdict.ok) return this.refusedCertificate(peerCert, peerVerdict);
++      if (!peerVerdict.ok) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
        const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
        if (unwanted !== null) return unwanted;
        const signed = `${offer.natSource ?? srcIp}|${offer.destination}|${offer.initiatorSpi}`;
-@@ -4957,7 +5030,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4957,7 +5032,7 @@ export class IPSecEngine implements IProtocolEngine {
      const { offer, peerEntry, natT } = session;
      const context: IkeContext = {
        version: offer.version, initiatorSpi: offer.initiatorSpi, responderSpi: session.responderSpi, weInitiated: false,
@@ -2125,33 +2623,20 @@ index db2004645..6a43a2bbf 100644
        identity: offer.identity, ppkSecret: session.ppkSecret,
      };
      this.childFailures.delete(srcIp);
-@@ -5393,17 +5466,23 @@ export class IPSecEngine implements IProtocolEngine {
-     return (egress === undefined ? null : this.router._ipsecLocalIp(egress)) ?? '';
-   }
- 
-+  private reportBadCertificate(peerKey: string, reason: string): void {
-+    const verdict = /CRL stale/.test(reason) ? 'CA request failed!' : /signature/.test(reason) ? 'bad signature' : 'certificate invalid';
-+    this.cryptoSyslog('notifications', 'IKMP_INVAL_CERT', `Certificate received from ${peerAddress(peerKey)} is bad: ${verdict}`);
-+  }
-+
-   private createFailedIKESA(peerIP: string, role: 'initiator' | 'responder', reason: string, stage: IKESAStatus = 'MM_NO_STATE'): void {
-     if (this.deferredIke.has(peerIP)) queueMicrotask(() => this.settleIke(peerIP, false));
-     const phase: 1 | 2 = /No matching (transform|IPSec)|Child SA|Phase 2/i.test(reason) ? 2 : 1;
-     this.announceFailure(peerIP, phase, reason);
+@@ -5400,10 +5475,10 @@ export class IPSecEngine implements IProtocolEngine {
      const isSpecific = (r: string): boolean => /No matching|PSK mismatch|Interface down|No local policy|Certificate|CRL|RSA|AUTHENTICATION_FAILED|AUTHORIZATION_FAILED|MAX_USERS|MAX_LOGINS|NO_GROUP|pool|Peer ID|EAP method/i.test(r);
-+    if (/Certificate|CRL/i.test(reason)) this.reportBadCertificate(peerIP, reason);
      if (/Certificate revoked/i.test(reason)) {
        Logger.warn(this.router.id, 'ipsec:cert-revoked',
 -        `${this.router.name}: %CRYPTO-4-IKE_QUICK_MODE_BAD_CERT peer=${peerIP} reason="Certificate revoked"`);
-+        `${this.router.name}: certificate of ${peerIP} refused: Certificate revoked`);
++        `${this.router.name}: certificate refused peer=${peerIP} reason="Certificate revoked"`);
      } else if (/Certificate/i.test(reason) || /CRL/i.test(reason)) {
        Logger.warn(this.router.id, 'ipsec:cert-verify-failed',
 -        `${this.router.name}: %CRYPTO-4-IKE_QUICK_MODE_BAD_CERT peer=${peerIP} reason="${reason}"`);
-+        `${this.router.name}: certificate of ${peerIP} refused: ${reason}`);
++        `${this.router.name}: certificate refused peer=${peerIP} reason="${reason}"`);
      }
      const existing = this.ikeSADB.get(peerIP);
      if (existing) {
-@@ -6387,6 +6466,11 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -6387,6 +6462,11 @@ export class IPSecEngine implements IProtocolEngine {
        if (prof.authRemote) lines.push(` authentication remote ${prof.authRemote}`);
        if (prof.keyringName) lines.push(` keyring ${prof.keyringName}`);
        if (prof.keyringLocalName) lines.push(` keyring local ${prof.keyringLocalName}`);
