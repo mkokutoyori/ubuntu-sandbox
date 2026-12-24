@@ -1,4 +1,3 @@
-import { parseDuration } from '../coreutils';
 import { IPAddress, SubnetMask, IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP, UDP_PORT_IKE, UDP_PORT_IKE_NAT_T, icmpTypeNumber } from '../../../core/types';
 import type { ICMPPacket, IPv4Packet, UDPPacket } from '../../../core/types';
 import type { IEventBus } from '@/events/EventBus';
@@ -65,7 +64,7 @@ const PSK_METHOD = 'pre-shared key';
 const CERTIFICATE_AUTHENTICATED = '';
 const CHARON_CONF_PATH = '/etc/strongswan.d/charon.conf';
 const STRONGSWAN_CONF_PATH = '/etc/strongswan.conf';
-const DEFAULT_NAT_KEEPALIVE = '20s';
+const DEFAULT_NAT_KEEPALIVE = 20;
 const AUTHENTICATION_REASONS = /PSK mismatch|AUTHENTICATION_FAILED|Certificate|Peer ID|TS_UNACCEPTABLE|No matching transform/;
 const EAP_CLIENT_METHODS: ReadonlySet<string> = new Set(['eap', 'eap-mschapv2']);
 const MSCHAPV2_ERROR_NAMES: Readonly<Record<number, string>> = Object.freeze({
@@ -1215,7 +1214,7 @@ export class Charon {
   }
 
   private natKeepaliveSeconds(): number {
-    return parseDuration(this.daemonOption('keep_alive') ?? DEFAULT_NAT_KEEPALIVE) ?? 0;
+    return parseDuration(this.daemonOption('keep_alive'), DEFAULT_NAT_KEEPALIVE);
   }
 
   private serves(resolved: ResolvedConn, delivery: CharonDelivery, version: 1 | 2): boolean {

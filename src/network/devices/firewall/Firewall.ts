@@ -182,6 +182,8 @@ import { ceilingOf, type VdomResource, type VdomResourceLimits } from './vdom/Vd
 import type { GatewaySecurityAssociation, IpsecTunnelTable, Phase1Tunnel, Phase2Tunnel } from './vpn/IpsecTunnelTable';
 import type { CertificateStore } from './vpn/CertificateStore';
 import type { PkiPeerStore } from './vpn/PkiPeers';
+import type { X509Certificate } from '../../pki/X509Certificate';
+import type { CrlPolicyDeps, CrlPolicyStore, CrlVerdict } from './vpn/CrlPolicy';
 import type { OcspPolicyStore } from './vpn/OcspPolicy';
 import type { IpsecConcentratorStore } from './vpn/IpsecConcentratorStore';
 import type { FirewallRouting } from './routing/FirewallRouting';
@@ -1955,6 +1957,7 @@ export class Firewall extends Equipment {
       serverName: () => this.getHostname(),
       pkiPeers: vdom.pkiPeers,
       ocsp: { policy: vdom.ocsp, deps: { tcpStack: () => this.tcp, now: this.services.now } },
+      crls: { policy: vdom.crls, deps: this.crlDeps() },
     });
     this.ipsec.setConfigMethod((peer, request, negotiated) => this.answerConfigMethod(peer, request, negotiated));
   }
@@ -1962,6 +1965,18 @@ export class Firewall extends Equipment {
   getPkiPeers(v?: string): PkiPeerStore { return this.getVdom(v).pkiPeers; }
 
   getOcspPolicy(v?: string): OcspPolicyStore { return this.getVdom(v).ocsp; }
+
+  getCrlPolicy(v?: string): CrlPolicyStore { return this.getVdom(v).crls; }
+
+  updateCrl(name: string, v?: string): boolean { return this.getCrlPolicy(v).update(name, this.crlDeps()); }
+
+  crlVerdictFor(certificate: X509Certificate, issuer: X509Certificate, v?: string): CrlVerdict {
+    return this.getCrlPolicy(v).verdictFor(certificate, issuer, this.crlDeps());
+  }
+
+  private crlDeps(): CrlPolicyDeps {
+    return { tcpStack: () => this.tcp, now: this.services.now, resolve: (name) => this.resolveHostName(name) };
+  }
 
   getIpsecConcentrators(v?: string): IpsecConcentratorStore { return this.getVdom(v).ipsecConcentrators; }
 

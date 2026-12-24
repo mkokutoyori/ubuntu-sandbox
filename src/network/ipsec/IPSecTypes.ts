@@ -202,6 +202,8 @@ export interface IKEv2Profile {
   authRemote: string;  // 'pre-share'
   keyringName?: string;
   keyringLocalName?: string;
+  signTrustpoint?: string;
+  verifyTrustpoint?: string;
   identityLocal?: string;
   selfIdentity?: string;
   dpd?: DPDConfig;

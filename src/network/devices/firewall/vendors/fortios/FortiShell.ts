@@ -1998,6 +1998,16 @@ export class FortiShell {
     return '';
   }
 
+  private executeCrlImport(rest: readonly string[]): string {
+    const [verb, source, name] = rest;
+    if (verb !== 'import') return verb === undefined ? FortiMessages.incompleteSubcommand('`import`') : FortiMessages.parseError(verb);
+    if (source !== 'auto') return source === undefined ? FortiMessages.incompleteSubcommand('`auto`') : FortiMessages.parseError(source);
+    if (name === undefined) return FortiMessages.incomplete('a CRL name');
+    const known = this.fw.getCrlPolicy().source(unquote(name));
+    if (known === undefined) return FortiMessages.commandFail(`CRL "${unquote(name)}" does not exist.`);
+    return this.fw.updateCrl(known.name) ? '' : FortiMessages.commandFail(`no CRL could be read from "${known.httpUrl}".`);
+  }
+
   private executeCertificate(rest: readonly string[]): string {
     if (rest[0] === 'local' && rest[1] === 'generate') {
       return this.executeCertificateGenerate(rest.slice(2));
@@ -2005,6 +2015,7 @@ export class FortiShell {
     if (rest[1] === 'import' && (rest[0] === 'local' || rest[0] === 'ca')) {
       return this.executeCertificateImport(rest.slice(2), rest[0]);
     }
+    if (rest[0] === 'crl') return this.executeCrlImport(rest.slice(1));
     if ((rest[0] !== 'local' && rest[0] !== 'ca') || rest[1] !== 'export') {
       const offending = rest[0] === 'local' || rest[0] === 'ca' ? rest[1] : rest[0];
       return offending === undefined

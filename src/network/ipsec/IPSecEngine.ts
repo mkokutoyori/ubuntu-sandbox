@@ -104,6 +104,8 @@ import { IPSecSignalRefreshActor } from './actors';
 import { PkiKeyPair } from '../pki/PkiKeyPair';
 import { verificationToIkeReason } from './IkeCertAuthConfig';
 import type { X509Certificate } from '../pki/X509Certificate';
+import type { VerificationFailure } from '../pki/CertificateVerifier';
+import { displayedSerial } from '../devices/router/pki/CertificateDisplay';
 import { DdnsResolver } from './DdnsResolver';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
@@ -724,6 +726,8 @@ const ANNOUNCED_REMOVALS: ReadonlySet<SaRemovalReason> = new Set(['manual', 'lif
 
 type IkeNegotiationScope = 'full' | 'ike' | 'child';
 
+const PUBLIC_KEY_AUTHENTICATION = /^(?:rsa|ecdsa)-sig/;
+
 interface InitiatorNegotiation {
   readonly entry: CryptoMapEntry;
   readonly egressIface: string;
@@ -978,6 +982,7 @@ export class IPSecEngine implements IProtocolEngine {
   // ── SA Database ──────────────────────────────────────────────────
   /** peerIP → IKE_SA */
   private ikeSADB: Map<string, IKE_SA> = new Map();
+  private readonly trustpointCertAuth: Map<string, import('./IkeCertAuthConfig').IkeCertAuthConfig> = new Map();
   private ikeCertAuth: import('./IkeCertAuthConfig').IkeCertAuthConfig | null = null;
   /** peerIP → IKEv2_SA */
   private ikev2SADB: Map<string, IKEv2_SA> = new Map();
@@ -1042,12 +1047,26 @@ export class IPSecEngine implements IProtocolEngine {
   readonly outboundChain: FilterChain<IPSecOutboundContext>;
 
   /** Test-only / multi-topology bus injection. */
-  setIkeCertAuth(config: import('./IkeCertAuthConfig').IkeCertAuthConfig): void {
+  setIkeCertAuth(config: import('./IkeCertAuthConfig').IkeCertAuthConfig, trustpoint?: string): void {
     this.ikeCertAuth = config;
+    if (trustpoint !== undefined) this.trustpointCertAuth.set(trustpoint, config);
   }
 
   private certAuthOf(entry: CryptoMapEntry | null | undefined): import('./IkeCertAuthConfig').IkeCertAuthConfig | null {
-    return entry?.ikeAuthentication === undefined ? this.ikeCertAuth : entry.ikeCertAuth ?? null;
+    if (entry?.ikeAuthentication !== undefined) return entry.ikeCertAuth ?? null;
+    const profile = this.ikev2Profiles.get(entry?.ikev2ProfileName ?? '');
+    if (profile === undefined) return this.isakmpAsksForPreSharedKeysOnly(entry) ? null : this.ikeCertAuth;
+    if (!PUBLIC_KEY_AUTHENTICATION.test(profile.authLocal)) return null;
+    const signing = this.trustpointCertAuth.get(profile.signTrustpoint ?? '') ?? this.ikeCertAuth;
+    const verifying = this.trustpointCertAuth.get(profile.verifyTrustpoint ?? '') ?? signing;
+    return signing === null || verifying === null ? signing
+      : { ...signing, trustAnchors: verifying.trustAnchors, verifier: verifying.verifier, revocationCheck: verifying.revocationCheck };
+  }
+
+  private isakmpAsksForPreSharedKeysOnly(entry: CryptoMapEntry | null | undefined): boolean {
+    const policies = [...this.isakmpPolicies.values()];
+    return entry !== null && entry !== undefined && !this.dialsIkev2(entry)
+      && policies.length > 0 && policies.every((policy) => policy.auth === 'pre-share');
   }
 
   private entryServing(compatible: readonly CryptoMapEntry[], offer: IkeOfferMessage, srcIp: string): CryptoMapEntry | null {
@@ -1066,6 +1085,7 @@ export class IPSecEngine implements IProtocolEngine {
 
   clearIkeCertAuth(): void {
     this.ikeCertAuth = null;
+    this.trustpointCertAuth.clear();
   }
 
   setEventBus(bus: IEventBus | null): void {
@@ -4015,9 +4035,19 @@ export class IPSecEngine implements IProtocolEngine {
     this.cryptoSyslog('notifications', 'SESSION_STATUS', `Crypto tunnel is ${state}  Peer ${address}:${sa.natT ? 4500 : 500}       Id: ${address}`);
   }
 
-  private cryptoSyslog(severity: 'warnings' | 'notifications' | 'informational', mnemonic: string, text: string): void {
+  private refusedCertificate(peer: string, certificate: X509Certificate, verdict: VerificationFailure): string {
+    if (verdict.reason === 'revoked') {
+      this.cryptoSyslog('errors', 'CERTIFICATE_REVOKED',
+        `Certificate chain validation has failed. The certificate (SN: ${displayedSerial(certificate.serialNumber)}) is revoked`, 'pki');
+    }
+    const outcome = verdict.reason === 'crl-stale' ? 'CA request failed!' : verdict.reason === 'bad-signature' ? 'bad signature' : 'certificate invalid';
+    this.cryptoSyslog('notifications', 'IKMP_INVAL_CERT', `Certificate received from ${peer} is bad: ${outcome}`);
+    return verificationToIkeReason(verdict);
+  }
+
+  private cryptoSyslog(severity: 'errors' | 'warnings' | 'notifications' | 'informational', mnemonic: string, text: string, facility = 'crypto'): void {
     (this.router as unknown as { getLoggingConfig?: () => { append: (s: string, t: string, m: string, r?: boolean, mn?: string) => void } | null })
-      .getLoggingConfig?.()?.append(severity, 'crypto', text, true, mnemonic);
+      .getLoggingConfig?.()?.append(severity, facility, text, true, mnemonic);
   }
 
   private ikeStateName(peerIP: string): string {
@@ -4607,7 +4637,7 @@ export class IPSecEngine implements IProtocolEngine {
       if (!accept.certPayload) return 'Certificate unknown';
       const peerCert = accept.certPayload.cert as X509Certificate;
       const peerVerdict = certAuth.verifier.verify(peerCert);
-      if (!peerVerdict.ok) return verificationToIkeReason(peerVerdict);
+      if (!peerVerdict.ok) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
       const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
       if (unwanted !== null) return unwanted;
       if (!PkiKeyPair.verify(peerCert.publicKey, signed, accept.certPayload.authSignature)) return 'Certificate signature invalid';
@@ -4884,7 +4914,7 @@ export class IPSecEngine implements IProtocolEngine {
       if (!certAuth || !offer.certPayload) return 'Certificate unknown';
       const peerCert = offer.certPayload.cert as X509Certificate;
       const peerVerdict = certAuth.verifier.verify(peerCert);
-      if (!peerVerdict.ok) return verificationToIkeReason(peerVerdict);
+      if (!peerVerdict.ok) return this.refusedCertificate(srcIp, peerCert, peerVerdict);
       const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
       if (unwanted !== null) return unwanted;
       const signed = `${offer.natSource ?? srcIp}|${offer.destination}|${offer.initiatorSpi}`;
@@ -5445,10 +5475,10 @@ export class IPSecEngine implements IProtocolEngine {
     const isSpecific = (r: string): boolean => /No matching|PSK mismatch|Interface down|No local policy|Certificate|CRL|RSA|AUTHENTICATION_FAILED|AUTHORIZATION_FAILED|MAX_USERS|MAX_LOGINS|NO_GROUP|pool|Peer ID|EAP method/i.test(r);
     if (/Certificate revoked/i.test(reason)) {
       Logger.warn(this.router.id, 'ipsec:cert-revoked',
-        `${this.router.name}: %CRYPTO-4-IKE_QUICK_MODE_BAD_CERT peer=${peerIP} reason="Certificate revoked"`);
+        `${this.router.name}: certificate refused peer=${peerIP} reason="Certificate revoked"`);
     } else if (/Certificate/i.test(reason) || /CRL/i.test(reason)) {
       Logger.warn(this.router.id, 'ipsec:cert-verify-failed',
-        `${this.router.name}: %CRYPTO-4-IKE_QUICK_MODE_BAD_CERT peer=${peerIP} reason="${reason}"`);
+        `${this.router.name}: certificate refused peer=${peerIP} reason="${reason}"`);
     }
     const existing = this.ikeSADB.get(peerIP);
     if (existing) {
@@ -6432,6 +6462,11 @@ export class IPSecEngine implements IProtocolEngine {
       if (prof.authRemote) lines.push(` authentication remote ${prof.authRemote}`);
       if (prof.keyringName) lines.push(` keyring ${prof.keyringName}`);
       if (prof.keyringLocalName) lines.push(` keyring local ${prof.keyringLocalName}`);
+      if (prof.signTrustpoint !== undefined && prof.signTrustpoint === prof.verifyTrustpoint) lines.push(` pki trustpoint ${prof.signTrustpoint}`);
+      else {
+        if (prof.signTrustpoint) lines.push(` pki trustpoint ${prof.signTrustpoint} sign`);
+        if (prof.verifyTrustpoint) lines.push(` pki trustpoint ${prof.verifyTrustpoint} verify`);
+      }
       if (prof.lifetime !== undefined && prof.lifetime !== IPSEC_CONSTANTS.DEFAULT_IKEV2_SA_LIFETIME_S) lines.push(` lifetime ${prof.lifetime}`);
       if (prof.dpd) lines.push(` dpd ${completeDpdArguments(prof.dpd)}`);
     }

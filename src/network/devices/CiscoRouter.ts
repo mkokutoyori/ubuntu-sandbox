@@ -143,6 +143,8 @@ export class CiscoRouter extends Router {
     localKey: import('../pki/PkiKeyPair').PkiPrivateKey;
     trustAnchors: readonly import('../pki/X509Certificate').X509Certificate[];
     crls?: readonly import('../pki/CertificateRevocationList').CertificateRevocationList[];
+    crlSource?: (cert: import('../pki/X509Certificate').X509Certificate) => import('../pki/CertificateRevocationList').CertificateRevocationList | null;
+    trustpoint?: string;
     revocationCheck?: 'none' | 'crl' | 'crl-strict' | 'ocsp';
     clock?: () => number;
     ocspResponder?: import('../pki/OcspResponder').IOcspResponder;
@@ -150,6 +152,7 @@ export class CiscoRouter extends Router {
     const verifier = new CertificateVerifierImpl({
       trustAnchors: config.trustAnchors,
       crls: config.crls,
+      crlSource: config.crlSource,
       revocationCheck: config.revocationCheck ?? 'none',
       clock: config.clock ?? (() => this.getSystemClockMs()),
       ocspResponder: config.ocspResponder,
@@ -162,7 +165,7 @@ export class CiscoRouter extends Router {
       revocationCheck: config.revocationCheck,
       clock: config.clock ?? (() => this.getSystemClockMs()),
       verifier,
-    });
+    }, config.trustpoint);
   }
 
   clearIkeCertAuth(): void {

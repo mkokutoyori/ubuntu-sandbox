@@ -153,6 +153,7 @@ export function getSecurityConfig(router: object): CiscoSecurityConfig {
 export interface CiscoSecurityShellContext extends CiscoShellContext {
   setPkiTrustpoint?(name: string | null): void;
   getPkiTrustpoint?(): string | null;
+  trustpointChanged?(trustpoint: PkiTrustpoint): void;
   setClassMap?(name: string | null): void;
   getClassMap?(): string | null;
   setPolicyMap?(name: string | null): void;
@@ -821,7 +822,10 @@ export function trustpointSubmodeSpecs(ctx: CiscoSecurityShellContext): CommandS
       ['revocation-check', place('method', 'ENUM', 'How to check the revocation status',
         { values: REVOCATION_MODES })],
       'Set revocation check method',
-      (entry, args) => { entry.revocationCheck = args.method.toLowerCase() as typeof entry.revocationCheck; }),
+      (entry, args) => {
+        entry.revocationCheck = args.method.toLowerCase() as typeof entry.revocationCheck;
+        ctx.trustpointChanged?.(entry);
+      }),
     setting('trustpoint-rsakeypair',
       ['rsakeypair', place('key', 'WORD', 'Name of the RSA key pair to bind')],
       'Bind RSA keypair', (entry, args) => { entry.rsaKeypair = args.key; }),
