@@ -966,35 +966,53 @@ export abstract class BaseParser {
     let name = this.expectIdentifier();
     if (this.match(TokenType.DOT)) { schema = name; name = this.expectIdentifier(); }
 
-    let asSelectColumns: string[] | undefined;
-    if (this.check(TokenType.LPAREN) && this.looksLikeColumnNameList()) {
-      this.advance();
-      asSelectColumns = [];
-      do { asSelectColumns.push(this.expectIdentifier()); } while (this.match(TokenType.COMMA));
+    const fromQuery = this.createsTableFromQuery();
+    const columns: ColumnDefinition[] = [];
+    const constraints: TableConstraint[] = [];
+    if (!fromQuery || this.check(TokenType.LPAREN)) {
+      this.expect(TokenType.LPAREN);
+      do {
+        // Table-level constraint?
+        if (this.checkKeyword('CONSTRAINT') || this.checkKeyword('PRIMARY') || this.checkKeyword('FOREIGN') || this.checkKeyword('UNIQUE') || this.checkKeyword('CHECK')) {
+          constraints.push(this.parseTableConstraint());
+        } else {
+          columns.push(this.parseColumnDefinition(fromQuery));
+        }
+      } while (this.match(TokenType.COMMA));
       this.expect(TokenType.RPAREN);
     }
 
-    // AS SELECT
-    if (this.matchKeyword('AS')) {
-      const asSelect = this.parseSelect();
-      return { type: 'CreateTableStatement', position: pos, schema, name, columns: [], constraints: [], asSelect, asSelectColumns };
-    }
+    const properties = this.parseTableProperties(temporary);
+    if (!fromQuery) return { type: 'CreateTableStatement', position: pos, schema, name, columns, constraints, ...properties };
+    this.expectKeyword('AS');
+    return { type: 'CreateTableStatement', position: pos, schema, name, columns, constraints, ...properties, asSelect: this.parseCreatingQuery() };
+  }
 
-    this.expect(TokenType.LPAREN);
-    const columns: ColumnDefinition[] = [];
-    const constraints: TableConstraint[] = [];
-
-    do {
-      // Table-level constraint?
-      if (this.checkKeyword('CONSTRAINT') || this.checkKeyword('PRIMARY') || this.checkKeyword('FOREIGN') || this.checkKeyword('UNIQUE') || this.checkKeyword('CHECK')) {
-        constraints.push(this.parseTableConstraint());
-      } else {
-        columns.push(this.parseColumnDefinition());
-      }
-    } while (this.match(TokenType.COMMA));
-
+  private parseCreatingQuery(): SelectStatement {
+    if (!this.match(TokenType.LPAREN)) return this.parseSelect();
+    const query = this.parseCreatingQuery();
     this.expect(TokenType.RPAREN);
+    return this.parseSetOperation(query);
+  }
 
+  private createsTableFromQuery(): boolean {
+    let depth = 0;
+    for (let at = this.pos; at < this.tokens.length; at++) {
+      const token = this.tokens[at];
+      if (token.type === TokenType.LPAREN) depth++;
+      else if (token.type === TokenType.RPAREN) depth--;
+      else if (depth === 0 && this.isAsBeforeQuery(at)) return true;
+    }
+    return false;
+  }
+
+  private isAsBeforeQuery(at: number): boolean {
+    if (this.tokens[at]?.type !== TokenType.KEYWORD || this.tokens[at].value.toUpperCase() !== 'AS') return false;
+    const next = this.tokens[at + 1];
+    return next === undefined || next.type === TokenType.LPAREN || next.type === TokenType.EOF || next.type === TokenType.SEMICOLON || ['SELECT', 'WITH'].includes(next.value.toUpperCase());
+  }
+
+  private parseTableProperties(temporary: boolean): import('./ASTNode').TableProperties {
     let tablespace: string | undefined;
     let partitioning: import('./ASTNode').PartitioningClause | undefined;
     let onCommit: 'DELETE_ROWS' | 'PRESERVE_ROWS' | undefined;
@@ -1007,7 +1025,7 @@ export abstract class BaseParser {
     let rowMovement: boolean | undefined;
     let segmentCreation: 'IMMEDIATE' | 'DEFERRED' | undefined;
     let safety = 1000;
-    while (--safety > 0 && !this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF)) {
+    while (--safety > 0 && !this.check(TokenType.SEMICOLON) && !this.check(TokenType.EOF) && !this.isAsBeforeQuery(this.pos)) {
       if (this.matchKeyword('TABLESPACE')) { tablespace = this.expectIdentifier(); continue; }
       if (organizationIndex && this.parseIndexOrganizationOption(indexOrganization)) continue;
       if (this.checkIdentifierOrKeyword('LOB') && this.peekNext()?.type === TokenType.LPAREN) { lobStorage.push(this.parseLobStorageClause()); continue; }
@@ -1058,8 +1076,7 @@ export abstract class BaseParser {
     }
 
     return {
-      type: 'CreateTableStatement', position: pos, schema, name,
-      columns, constraints, tablespace, partitioning, onCommit, organizationIndex,
+      tablespace, partitioning, onCommit, organizationIndex,
       indexOrganization: organizationIndex ? indexOrganization : undefined, lobStorage: lobStorage.length > 0 ? lobStorage : undefined,
       physical: Object.keys(physical).length > 0 ? physical : undefined, compress, hybridColumnar, rowMovement, segmentCreation,
     };
@@ -1152,17 +1169,6 @@ export abstract class BaseParser {
       }
     }
     return { columns, options };
-  }
-
-  private looksLikeColumnNameList(): boolean {
-    let at = this.pos + 1;
-    for (;;) {
-      const word = this.tokens[at];
-      if (!word || (word.type !== TokenType.IDENTIFIER && word.type !== TokenType.QUOTED_IDENTIFIER)) return false;
-      const next = this.tokens[at + 1];
-      if (next?.type === TokenType.COMMA) { at += 2; continue; }
-      return next?.type === TokenType.RPAREN && this.tokens[at + 2]?.value.toUpperCase() === 'AS';
-    }
   }
 
   /**
@@ -1319,7 +1325,7 @@ export abstract class BaseParser {
     return bound;
   }
 
-  protected parseColumnDefinition(): ColumnDefinition {
+  protected parseColumnDefinition(typedByQuery = false): ColumnDefinition {
     const pos = this.current().position;
     const name = this.expectIdentifier();
     // ALTER TABLE MODIFY (col NOT NULL) carries no type — only a
@@ -1331,7 +1337,8 @@ export abstract class BaseParser {
       || this.checkKeyword('REFERENCES') || this.checkKeyword('DEFAULT')
       || this.checkIdentifierOrKeyword('INVISIBLE') || this.checkIdentifierOrKeyword('VISIBLE')
       || (this.checkIdentifierOrKeyword('GENERATED') && this.peekAfterGenerated() === 'IDENTITY') || this.checkKeyword('DROP')
-      || (this.checkKeyword('AS') && this.peekNext()?.type === TokenType.LPAREN);
+      || (this.checkKeyword('AS') && this.peekNext()?.type === TokenType.LPAREN)
+      || (typedByQuery && (this.check(TokenType.COMMA) || this.check(TokenType.RPAREN)));
     const dataType: TypeSpec = typeless
       ? { type: 'TypeSpec', position: pos, name: '' }
       : this.parseTypeSpec();
