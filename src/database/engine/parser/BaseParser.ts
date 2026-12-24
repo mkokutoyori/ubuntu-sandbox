@@ -1353,6 +1353,7 @@ export abstract class BaseParser {
     let virtual: { expr: Expression; text: string } | undefined;
     let identity: import('./ASTNode').IdentityClause | undefined;
     let dropIdentity = false;
+    let encryption: import('./ASTNode').ColumnEncryptionClause | undefined;
     const constraints: ColumnConstraint[] = [];
 
     for (;;) {
@@ -1361,6 +1362,9 @@ export abstract class BaseParser {
         const defaultStart = this.pos;
         defaultValue = this.parseExpression();
         defaultText = this.writtenText(defaultStart, this.pos);
+      } else if (this.checkIdentifierOrKeyword('ENCRYPT')) {
+        this.advance();
+        encryption = this.parseColumnEncryption();
       } else if (this.checkIdentifierOrKeyword('INVISIBLE')) {
         this.advance();
         invisible = true;
@@ -1399,7 +1403,25 @@ export abstract class BaseParser {
       constraints.push(constraint);
     }
 
-    return { type: 'ColumnDefinition', position: pos, name, dataType, defaultValue, defaultText, defaultOnNull: defaultOnNull || undefined, invisible, virtual, identity, dropIdentity: dropIdentity || undefined, constraints };
+    return { type: 'ColumnDefinition', position: pos, name, dataType, defaultValue, defaultText, defaultOnNull: defaultOnNull || undefined, invisible, virtual, encryption, identity, dropIdentity: dropIdentity || undefined, constraints };
+  }
+
+  protected parseEncryptionAlgorithm(): import('./ASTNode').EncryptionAlgorithmName {
+    const { offset } = this.current().position;
+    return { name: this.expectIdentifierOrString(), offset };
+  }
+
+  private parseColumnEncryption(): import('./ASTNode').ColumnEncryptionClause {
+    let algorithm: import('./ASTNode').EncryptionAlgorithmName | undefined;
+    let salt = true;
+    let integrity = 'SHA-1';
+    for (;;) {
+      if (this.matchWord('USING')) algorithm = this.parseEncryptionAlgorithm();
+      else if (this.checkIdentifierOrKeyword('IDENTIFIED')) { this.advance(); this.expectKeyword('BY'); this.expectIdentifierOrString(); }
+      else if (this.check(TokenType.STRING_LITERAL)) integrity = this.expectIdentifierOrString().replace(/^'|'$/g, '').toUpperCase();
+      else if (this.checkIdentifierOrKeyword('NO') && this.peekNext()?.value.toUpperCase() === 'SALT') { this.advance(); this.advance(); salt = false; }
+      else if (!this.matchWord('SALT')) return { algorithm, salt, integrity };
+    }
   }
 
   private peekAfterGenerated(): 'IDENTITY' | 'EXPRESSION' {
@@ -2056,22 +2078,12 @@ export abstract class BaseParser {
         // standard `MODIFY (col TYPE [NOT NULL ...])` list. Peek the
         // token after the column name to decide.
         do {
+          const { offset } = this.current().position;
           const colName = this.expectIdentifier();
           if (this.matchKeyword('ENCRYPT')) {
-            let algorithm: string | undefined;
-            let salt = true;
-            let integrity: string | undefined;
-            while (!this.check(TokenType.RPAREN) && !this.check(TokenType.COMMA)) {
-              if (this.matchKeyword('USING')) algorithm = this.expectIdentifierOrString();
-              else if (this.matchKeyword('NO')) { this.expectKeyword('SALT'); salt = false; }
-              else if (this.matchKeyword('SALT')) { salt = true; }
-              else if (this.matchKeyword('IDENTIFIED')) { this.expectKeyword('BY'); this.expectIdentifierOrString(); }
-              else if (this.matchKeyword('INTEGRITY')) integrity = this.expectIdentifierOrString();
-              else this.advance();
-            }
-            actions.push({ action: 'ENCRYPT_COLUMN', columnName: colName, algorithm, salt, integrity });
+            actions.push({ action: 'ENCRYPT_COLUMN', columnName: colName, offset, encryption: this.parseColumnEncryption() });
           } else if (this.matchKeyword('DECRYPT')) {
-            actions.push({ action: 'DECRYPT_COLUMN', columnName: colName });
+            actions.push({ action: 'DECRYPT_COLUMN', columnName: colName, offset });
           } else {
             // Standard MODIFY (col TYPE …). Rewind so parseColumnDefinition
             // sees the column name again.
@@ -2346,6 +2358,8 @@ export abstract class BaseParser {
       let archive: string | undefined;
       if (this.check(TokenType.IDENTIFIER)) archive = this.advance().value;
       actions.push({ action: 'FLASHBACK_ARCHIVE', archive });
+    } else if (this.matchWord('REKEY')) {
+      actions.push({ action: 'REKEY', algorithm: this.matchWord('USING') ? this.parseEncryptionAlgorithm() : undefined });
     } else if (this.checkIdentifierOrKeyword('INMEMORY')) {
       this.advance();
       this.consumeRestOfStatement();

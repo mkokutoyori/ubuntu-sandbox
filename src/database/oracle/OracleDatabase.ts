@@ -860,6 +860,7 @@ export class OracleDatabase implements SqlCommandHost {
     this.instance = new OracleInstance(config);
     this.storage = shared?.storage ?? new OracleStorage();
     if (!shared) {
+      this.storage.useKeyRing(this.instance.keystore);
       // The instance checks datafile existence at OPEN time but does not
       // own the storage layer — give it the canonical V$DATAFILE list.
       this.instance.setDatafileLister(() => this.storage.listDatafiles());

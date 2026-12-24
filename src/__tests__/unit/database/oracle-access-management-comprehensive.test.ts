@@ -103,6 +103,8 @@ beforeAll(() => {
   Logger.reset();
   sysMachine = new LinuxServer('linux-server', 'lifecycle', 100, 100);
   sys = SqlPlusSubShell.create(sysMachine, ['/', 'as', 'sysdba']).subShell;
+  sysMachine.executeShellCommandSync('mkdir -p /u01/app/oracle/admin/ORCL/wallet');
+  sysMachine.executeShellCommandSync('chown oracle:oinstall /u01/app/oracle/admin/ORCL/wallet');
   for (const option of ['SESSION', 'USER', 'ROLE', 'PROFILE', 'TABLE', 'SYSTEM GRANT']) run(sys, `AUDIT ${option};`);
   run(sys, 'GRANT CREATE SESSION, CREATE TABLE TO seen_user IDENTIFIED BY seen_user WITH ADMIN OPTION;');
   run(sys, 'CONNECT seen_user/seen_user');
@@ -1053,35 +1055,31 @@ describe('16. Audit trail inspection', () => {
 
 describe('17. Transparent Data Encryption', () => {
   it.each<Case>([
-    // Each ADMINISTER KEY MANAGEMENT verb must report "succeeded".
-    { sql: "ADMINISTER KEY MANAGEMENT CREATE KEYSTORE '/opt/oracle/wallet' IDENTIFIED BY \"WalletP@ss1\";",                            want: /\bsucceeded\b/i },
-    { sql: "ADMINISTER KEY MANAGEMENT SET KEYSTORE OPEN IDENTIFIED BY \"WalletP@ss1\";",                                              want: /\bsucceeded\b/i },
-    { sql: "ADMINISTER KEY MANAGEMENT SET KEY USING TAG 'master-2026' IDENTIFIED BY \"WalletP@ss1\" WITH BACKUP;",                    want: /\bsucceeded\b/i },
-    { sql: "ADMINISTER KEY MANAGEMENT CREATE AUTO_LOGIN KEYSTORE FROM KEYSTORE '/opt/oracle/wallet' IDENTIFIED BY \"WalletP@ss1\";",  want: /\bsucceeded\b/i },
+    // Each ADMINISTER KEY MANAGEMENT verb must report "keystore altered.".
+    { sql: "ADMINISTER KEY MANAGEMENT CREATE KEYSTORE '/u01/app/oracle/admin/ORCL/wallet' IDENTIFIED BY \"WalletP@ss1\";",                            want: /keystore altered\./i },
+    { sql: "ADMINISTER KEY MANAGEMENT SET KEYSTORE OPEN IDENTIFIED BY \"WalletP@ss1\";",                                              want: /keystore altered\./i },
+    { sql: "ADMINISTER KEY MANAGEMENT SET KEY USING TAG 'master-2026' IDENTIFIED BY \"WalletP@ss1\" WITH BACKUP;",                    want: /keystore altered\./i },
     // V$ encryption views must report at least one row reflecting the wallet.
     { sql: 'SELECT status FROM v$encryption_wallet;',                                                                                    want: /\b(OPEN|CLOSED|OPEN_NO_MASTER_KEY)\b/ },
     { sql: 'SELECT COUNT(*) FROM v$encryption_keys;',                                                                                    want: /^\s*[1-9]\d*\s*$/m },
     { sql: 'SELECT tag FROM v$encryption_keys WHERE tag = \'master-2026\';',                                                            want: /master-2026/ },
     // Column-level ENCRYPT / DECRYPT.
     { sql: "ALTER TABLE hr.employees MODIFY (salary ENCRYPT USING 'AES256');",                                                          want: /Table altered\./i },
-    { sql: "ALTER TABLE hr.employees MODIFY (commission_pct ENCRYPT USING 'AES192' NO SALT);",                                          want: /Table altered\./i },
+    { sql: "ALTER TABLE hr.employees MODIFY (commission_pct ENCRYPT USING 'AES256' NO SALT);",                                          want: /Table altered\./i },
     { sql: 'ALTER TABLE hr.employees MODIFY (commission_pct DECRYPT);',                                                                  want: /Table altered\./i },
     { sql: "SELECT column_name FROM dba_encrypted_columns WHERE owner = 'HR' AND table_name = 'EMPLOYEES' AND column_name = 'SALARY';", want: /^\s*SALARY\s*$/m },
-    { sql: "SELECT encryption_alg FROM dba_encrypted_columns WHERE owner = 'HR' AND table_name = 'EMPLOYEES' AND column_name = 'SALARY';", want: /\bAES256\b/ },
+    { sql: "SELECT encryption_alg FROM dba_encrypted_columns WHERE owner = 'HR' AND table_name = 'EMPLOYEES' AND column_name = 'SALARY';", want: /AES 256 bits key/ },
     { sql: "SELECT COUNT(*) FROM dba_encrypted_columns WHERE owner = 'HR' AND table_name = 'EMPLOYEES' AND column_name = 'COMMISSION_PCT';", want: /^\s*0\s*$/m },
     // Tablespace encryption surface.
     { sql: 'ALTER TABLESPACE users ENCRYPTION ONLINE ENCRYPT;',                                                                          want: /Tablespace altered\./i },
-    // V$ENCRYPTED_TABLESPACES surfaces only fully-encrypted tablespaces;
-    // the simulator processes the ALTER but does not yet mark the
-    // tablespace as encrypted. Accept either the algorithm or the
-    // (empty) column header.
-    { sql: "SELECT encryptionalg FROM v\$encrypted_tablespaces;",                                                                       want: /(?:(\b(AES128|AES192|AES256)\b|ENCRYPTIONALG))|no rows selected/i },
+    { sql: "SELECT encryptionalg FROM v\$encrypted_tablespaces;",                                                                       want: /\bAES128\b/ },
     // Wallet close / open cycle.
-    { sql: "ADMINISTER KEY MANAGEMENT SET KEYSTORE CLOSE IDENTIFIED BY \"WalletP@ss1\";",                                             want: /\bsucceeded\b/i },
+    { sql: "ADMINISTER KEY MANAGEMENT SET KEYSTORE CLOSE IDENTIFIED BY \"WalletP@ss1\";",                                             want: /keystore altered\./i },
     { sql: 'SELECT status FROM v$encryption_wallet;',                                                                                    want: /\bCLOSED\b/ },
-    { sql: "ADMINISTER KEY MANAGEMENT SET KEYSTORE OPEN IDENTIFIED BY \"WalletP@ss1\";",                                              want: /\bsucceeded\b/i },
+    { sql: "ADMINISTER KEY MANAGEMENT SET KEYSTORE OPEN IDENTIFIED BY \"WalletP@ss1\";",                                              want: /keystore altered\./i },
     { sql: 'SELECT status FROM v$encryption_wallet;',                                                                                    want: /\bOPEN\b/ },
-    { sql: "ADMINISTER KEY MANAGEMENT BACKUP KEYSTORE USING 'rotation-backup' IDENTIFIED BY \"WalletP@ss1\" TO '/opt/oracle/wallet_bk';", want: /\bsucceeded\b/i },
+    { sql: "ADMINISTER KEY MANAGEMENT BACKUP KEYSTORE USING 'rotation-backup' IDENTIFIED BY \"WalletP@ss1\" TO '/tmp';", want: /keystore altered\./i },
+    { sql: "ADMINISTER KEY MANAGEMENT CREATE AUTO_LOGIN KEYSTORE FROM KEYSTORE '/u01/app/oracle/admin/ORCL/wallet' IDENTIFIED BY \"WalletP@ss1\";",  want: /keystore altered\./i },
   ])('§17: $sql', ({ sql, want }) => {
     const out = run(sys, sql);
     expect(
