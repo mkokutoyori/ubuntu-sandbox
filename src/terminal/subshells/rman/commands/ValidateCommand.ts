@@ -27,7 +27,7 @@ import { sectionSizeBytes } from './BackupCommand';
 import { channelRateBytes } from '../core/channelLimits';
 import { channelSettingsInForce } from '../core/channelAllocation';
 
-export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'DATAFILE_BLOCK' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY_OF_DATAFILE' | 'COPY_OF_TABLESPACE' | 'DATAFILECOPY' | 'COPY_OF_DATABASE' | 'PLUGGABLE' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
+export type ValidateScope = 'DATABASE' | 'TABLESPACE' | 'DATAFILE' | 'DATAFILE_BLOCK' | 'BACKUPSET' | 'CONTROLFILE' | 'SPFILE' | 'COPY_OF_DATAFILE' | 'COPY_OF_TABLESPACE' | 'DATAFILECOPY' | 'COPY_OF_DATABASE' | 'CONTROLFILECOPY' | 'ARCHIVELOG' | 'RECOVERY_AREA' | 'RECOVERY_FILES';
 
 export class ValidateCommand implements IRmanCommand<void> {
   readonly name = 'VALIDATE';
@@ -52,8 +52,6 @@ export class ValidateCommand implements IRmanCommand<void> {
       return engine.run(JobBuilder.validateArchivedLogsAsBackup({ afterSequence: lastSequence }));
     }
     switch (this.scope) {
-      case 'PLUGGABLE':
-        return engine.run(JobBuilder.validate({ scope: 'PLUGGABLE', pluggable: (args[0] ?? '').toUpperCase() }));
       case 'DATABASE': {
         const skip = (args[0] ?? '').toUpperCase();
         return engine.run(JobBuilder.validate({ scope: 'DATABASE', checkLogical: this.checkLogical, flavor: this.flavor, skipReadOnly: skip === 'READONLY', skipInaccessible: skip === 'INACCESSIBLE', skipOffline: skip === 'OFFLINE' }));

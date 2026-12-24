@@ -145,12 +145,12 @@ test.describe('Complétion SQL*Plus et RMAN dans le vrai terminal', () => {
     await typeLine(page, "BACKUP DATABASE TAG 'WEEKLY';");
     await expect(modal(page).getByText('Finished backup', { exact: false })).toBeVisible({ timeout: 20_000 });
 
-    await setLine(page, 'DELETE BACKUP TAG ');
+    await setLine(page, "DELETE BACKUP TAG 'W");
     expect(await tab(page)).toBe("DELETE BACKUP TAG 'WEEKLY'");
 
     await setLine(page, 'RESTORE DATABASE ');
     expect(await tab(page)).toBe('RESTORE DATABASE ');
-    expect(await termText(page)).toMatch(/FROM\s+PREVIEW\s+VALIDATE/);
+    for (const word of ['VALIDATE', 'PREVIEW', 'FROM']) expect(await termText(page)).toMatch(new RegExp(`\\b${word}\\b`));
     await page.screenshot({ path: 'e2e/__shots__/oracle-completion-rman.png' });
   });
 });

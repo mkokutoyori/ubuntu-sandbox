@@ -237,6 +237,7 @@ export class RmanSession implements IRmanSession {
       return listed.ok ? listed.value : null;
     };
     return {
+      inBlock: () => this._block !== null || this._scriptCapture !== null,
       tablespaces: () => [...new Set(this._ctx.getDatafiles().map((file) => file.tablespace))],
       datafiles: () => this._ctx.getDatafiles().map((file) => file.fileNo),
       tags: () => [...new Set((snapshot()?.sets ?? []).map((set) => set.tag.label))],

@@ -1,6 +1,6 @@
 /**
- * ALLOCATE CHANNEL options and BACKUP DATABASE pieces measured on RMAN 23.26.4 (throwaway container from the image of `ora`, box FREE):
- * - an option the statement does not know is refused with RMAN-01009 `found "identifier": expecting one of: "auxiliary, connect, format, input, maxopenfiles, maxpiecesize, parms, rate, send, to, ;"`,
+ * ALLOCATE CHANNEL options and BACKUP DATABASE pieces measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4) (throwaway container from the image of `ora`, box FREE):
+ * - an option the statement does not know is refused with RMAN-01009 `found "identifier": expecting one of: "auxiliary, connect, format, maxopenfiles, maxpiecesize, parms, rate, send, to, ;"`,
  *   RMAN-01008 and the column of the word (44 for `run { allocate channel c1 device type disk foo 5; }`); `maxpiecesize` without a number stops at `;` with `expecting one of: "integer, "`;
  * - FORMAT and MAXPIECESIZE of the channel that does the work apply to the backup (c1 here, the first one allocated: a MAXPIECESIZE given to c2 changes nothing);
  * - a BACKUP DATABASE cut by MAXPIECESIZE writes ONE set of N pieces per container (#Pieces N in LIST BACKUP SUMMARY), not N sets;
@@ -38,7 +38,7 @@ const handles = (out: string): string[] => [...out.matchAll(/piece handle=(\S+)/
 describe('ALLOCATE CHANNEL options', () => {
   it('refuses a word it does not know, with the list and the column', () => {
     const out = run('run { allocate channel c1 device type disk foo 5; }');
-    expect(out).toContain('RMAN-01009: syntax error: found "identifier": expecting one of: "auxiliary, connect, format, input, maxopenfiles, maxpiecesize, parms, rate, send, to, ;"');
+    expect(out).toContain('RMAN-01009: syntax error: found "identifier": expecting one of: "auxiliary, connect, format, maxopenfiles, maxpiecesize, parms, rate, send, to, ;"');
     expect(out).toContain('RMAN-01008: the bad identifier was: foo');
     expect(out).toContain('RMAN-01007: at line 1 column 44 file: standard input');
   });

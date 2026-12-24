@@ -8,8 +8,7 @@
  * finds it in the buffer, END; included. A blank line ends a SQL statement the same way, while a blank line inside a block is kept. A second `/` runs
  * the buffer again. Nothing collected runs at the end of the input, a statement without its `;` included, and a script that ends in the middle of a
  * statement leaves SQL*Plus collecting it, so the next line typed continues it. A query row tab is expanded (the simulator starts with TAB OFF, see
- * TODO.md). u2 compares the position of the error and the lines after it, not its text: 19c writes `ORA-00933: SQL command not properly ended` where the simulator
- * writes the 23ai `ORA-03049` (TODO.md, the column-width entry, point 6).
+ * TODO.md).
  *
  * Discriminated with `git stash`: 11 of the 18 cases fail before the change (s1, s3, s10, u1: a block ran at its END;, s2: a statement piped without
  * its `;` ran at the end of the input, s4: the PROMPT after END; ran as a command and the block before it, s5, u3: `.` was a line of the block,
@@ -26,8 +25,6 @@ import { resetAllOracleInstances } from '@/terminal/commands/database';
 
 const CONNECT = 'system/oracle';
 const expandTabs = (line: string): string => line.replace(/^\t/, '        ');
-const ERROR_TEXT_LEFT_OUT = new Set(['u2']);
-const positionAndTail = (lines: readonly string[]): string[] => [...lines.slice(0, 3), ...lines.slice(-3)];
 
 interface PipedCase {
   readonly name: string;
@@ -75,8 +72,7 @@ describe('what SQL*Plus runs, and when, as 19c does it', () => {
       const screen = await server.executeCommand(`sqlplus -s ${CONNECT} < /tmp/pl1/${entry.name}.in; echo "[exit $?]"`);
       const expected = entry.output.map(expandTabs);
       const printed = screen.split('\n');
-      if (ERROR_TEXT_LEFT_OUT.has(entry.name)) expect(positionAndTail(printed)).toEqual(positionAndTail(expected));
-      else expect(printed).toEqual(expected);
+      expect(printed).toEqual(expected);
     });
   }
 });

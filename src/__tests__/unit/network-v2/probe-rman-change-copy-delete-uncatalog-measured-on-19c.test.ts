@@ -1,5 +1,5 @@
 /**
- * CHANGE COPY OF DATAFILE|TABLESPACE and CHANGE DATAFILECOPY ALL|TAG ... DELETE|UNCATALOG, measured on RMAN 23.26.4 (container ora, `rman target /` fed through stdin; two datafile copies of USERS tagged PC1 and PC2).
+ * CHANGE COPY OF DATAFILE|TABLESPACE and CHANGE DATAFILECOPY ALL|TAG ... DELETE|UNCATALOG, measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora, `rman target /` fed through stdin; two datafile copies of USERS tagged PC1 and PC2).
  * UNCATALOG takes no confirmation and opens no channel: `uncataloged datafile copy` + `datafile copy file name=<copy> RECID= STAMP=` per copy, then `Uncataloged n objects`, and the files stay on disk. DELETE lists `List of Datafile
  * Copies` and asks `Do you really want to delete the above objects (enter YES or NO)?` like DELETE COPY. An unknown datafile or tablespace is RMAN-20201/06010 or RMAN-20202/06019 under `failure of uncatalog|delete command`
  * (a channel is allocated for DELETE only); a tag that matches no datafile copy is RMAN-20232; a spec with no copy says `specification does not match any datafile copy in the repository`. After the copies are gone LIST COPY
@@ -62,7 +62,7 @@ describe('CHANGE COPY ... DELETE|UNCATALOG', () => {
 
   it('an unknown tag is RMAN-20232 and an unknown target RMAN-20201', () => {
     expect(run('CHANGE DATAFILECOPY TAG zz UNCATALOG;')).toMatch(/RMAN-03002: failure of uncatalog command at \S+ \S+\nRMAN-20232: tag does not match any datafile copy in the recovery catalog$/);
-    expect(run('CHANGE DATAFILECOPY TAG zz DELETE;')).toMatch(/using channel ORA_DISK_1\n[\s\S]*RMAN-03002: failure of delete command at \S+ \S+\nRMAN-20232/);
+    expect(run('CHANGE DATAFILECOPY TAG zz DELETE;')).toMatch(/^released channel: ORA_DISK_1\nallocated channel: ORA_DISK_1\nchannel ORA_DISK_1: SID=\d+ device type=DISK\n[\s\S]*RMAN-03002: failure of delete command at \S+ \S+\nRMAN-20232/);
     expect(run('CHANGE COPY OF DATAFILE 999 UNCATALOG;')).toMatch(/RMAN-03002: failure of uncatalog command at \S+ \S+\nRMAN-20201: datafile not found in the recovery catalog\nRMAN-06010: error while looking up datafile: 999$/);
     expect(run('CHANGE COPY OF TABLESPACE nope DELETE;')).toMatch(/RMAN-03002: failure of delete command at \S+ \S+\nRMAN-20202: Tablespace not found in the recovery catalog\nRMAN-06019: could not translate tablespace name "NOPE"$/);
   });
