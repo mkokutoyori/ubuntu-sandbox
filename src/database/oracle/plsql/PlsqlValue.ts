@@ -116,6 +116,7 @@ export class Scope {
   exceptions: Map<string, { code: number; named?: boolean }> = new Map();
   recordTypes: Map<string, RecordTypeDef> = new Map();
   collectionTypes: Map<string, CollectionTypeDef> = new Map();
+  subtypes: Map<string, TypeRef> = new Map();
   cursorDecls: Map<string, CursorDecl> = new Map();
   subprograms: Map<string, SubprogramDecl> = new Map();
 
@@ -150,6 +151,10 @@ export class Scope {
 
   findCursorDecl(name: string): CursorDecl | undefined {
     return walkScopes(this, s => s.cursorDecls.get(name.toUpperCase()));
+  }
+
+  findSubtype(name: string): TypeRef | undefined {
+    return walkScopes(this, s => s.subtypes.get(name.toUpperCase()));
   }
 
   findException(name: string): { code: number; named?: boolean } | undefined {
@@ -231,6 +236,7 @@ export interface PlsqlHost {
    * Returns undefined when no such package is visible to the caller —
    * the interpreter then falls back to its other resolution paths.
    */
+  packageSubtype?(name: string): TypeRef | undefined;
   resolvePackage?(name: string): import('./PackageUnit').PackageRuntimeHandle | undefined;
   callBuiltin(name: string, argumentsText: string, callingUnit: string | null): boolean;
   /** Server-side file I/O backing the UTL_FILE package, when available. */

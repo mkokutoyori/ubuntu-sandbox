@@ -227,8 +227,9 @@ export class PlsqlInterpreter {
   private declare(d: Declaration, scope: Scope): void {
     switch (d.kind) {
       case 'var': {
-        const value = d.init ? this.coerceToType(this.evalExpr(d.init, scope), d.type, scope) : this.defaultForType(d.type, scope);
-        scope.declareVar(d.name, { type: d.type, value, constant: d.constant });
+        const type = d.notNull ? { ...this.withoutSubtype(d.type, scope), notNull: true } : this.withoutSubtype(d.type, scope);
+        const value = d.init ? this.coerceToType(this.evalExpr(d.init, scope), type, scope) : this.defaultForType(type, scope);
+        scope.declareVar(d.name, { type, value, constant: d.constant });
         break;
       }
       case 'exception':
@@ -247,6 +248,8 @@ export class PlsqlInterpreter {
       case 'type':
         if (d.def.form === 'record') {
           scope.recordTypes.set(d.name, { fields: d.def.fields });
+        } else if (d.def.form === 'subtype') {
+          scope.subtypes.set(d.name, d.def.base);
         } else if (d.def.form === 'table') {
           scope.collectionTypes.set(d.name, { form: 'table', element: d.def.element, indexed: d.def.indexed, stringKeys: d.def.stringKeys, limit: null });
         } else {
@@ -268,7 +271,25 @@ export class PlsqlInterpreter {
     return scope.findCollectionType(name) ?? this.host.collectionType?.(name);
   }
 
-  private defaultForType(type: TypeRef, scope: Scope): PlsqlValue {
+  private withoutSubtype(type: TypeRef, scope: Scope): TypeRef {
+    let resolved = type;
+    for (const seen = new Set<string>(); !seen.has(resolved.name);) {
+      const base = scope.findSubtype(resolved.name) ?? (resolved.name.includes('.') ? this.host.packageSubtype?.(resolved.name) : undefined);
+      if (base === undefined) return resolved;
+      seen.add(resolved.name);
+      const range = resolved.range ?? base.range;
+      resolved = {
+        ...base,
+        args: resolved.args.length > 0 ? resolved.args : base.args,
+        ...(range !== undefined ? { range } : {}),
+        ...(resolved.notNull === true || base.notNull === true ? { notNull: true } : {}),
+      };
+    }
+    return resolved;
+  }
+
+  private defaultForType(declared: TypeRef, scope: Scope): PlsqlValue {
+    const type = this.withoutSubtype(declared, scope);
     const rt = scope.findRecordType(type.name);
     if (rt) {
       const rec = new PlsqlRecord(type.name);
@@ -287,7 +308,23 @@ export class PlsqlInterpreter {
     return null;
   }
 
-  private coerceToType(value: PlsqlValue, type: TypeRef, scope: Scope): PlsqlValue {
+  private coerceToType(value: PlsqlValue, declared: TypeRef, scope: Scope): PlsqlValue {
+    const type = this.withoutSubtype(declared, scope);
+    if (value === null && type.notNull === true) throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error');
+    const converted = this.convertedToType(value, type);
+    if (type.range !== undefined && typeof converted === 'number' && (converted < type.range.low || converted > type.range.high)) {
+      throw new PlsqlException('VALUE_ERROR', 6502, 'ORA-06502: PL/SQL: numeric or value error');
+    }
+    return converted;
+  }
+
+  private formalType(declared: TypeRef, scope: Scope): TypeRef {
+    const type = this.withoutSubtype(declared, scope);
+    if (type === declared) return declared;
+    return { ...type, args: [] };
+  }
+
+  private convertedToType(value: PlsqlValue, type: TypeRef): PlsqlValue {
     if (value === null) return null;
     if (value instanceof PlsqlRecord || value instanceof PlsqlCollection) return value;
     const base = type.name.toUpperCase();
@@ -352,7 +389,12 @@ export class PlsqlInterpreter {
     switch (s.kind) {
       case 'null': case 'labelMark': return;
       case 'block': yield* this.execBlockSteps(s, scope); return;
-      case 'assign': this.execAssign(s.target, this.evalExpr(s.value, scope), scope); return;
+      case 'assign':
+        if (s.value.kind === 'null' && s.target.kind === 'ident' && scope.findSlot(s.target.name)?.type.notNull === true) {
+          throw new PlsqlException('USER_DEFINED', 6550, 'PLS-00382: expression is of wrong type');
+        }
+        this.execAssign(s.target, this.evalExpr(s.value, scope), scope);
+        return;
       case 'if': {
         for (const b of s.branches) {
           if (this.truth(this.evalExpr(b.cond, scope))) { yield* this.execStmtsSteps(b.body, scope); return; }
@@ -1109,7 +1151,8 @@ export class PlsqlInterpreter {
       if (arg) v = this.evalExpr(arg.value, callerScope);
       else if (p.init) v = this.evalExpr(p.init, callScope);
       else v = null;
-      callScope.declareVar(p.name, { type: p.type, value: this.coerceToType(v, p.type, callScope), constant: false });
+      const formal = this.formalType(p.type, callScope);
+      callScope.declareVar(p.name, { type: formal, value: this.coerceToType(v, formal, callScope), constant: false });
       if ((p.mode === 'OUT' || p.mode === 'IN OUT') && arg && arg.value.kind === 'ident') {
         outBindings.push({ param: p, target: { kind: 'ident', name: arg.value.name } });
       } else if ((p.mode === 'OUT' || p.mode === 'IN OUT') && arg) {

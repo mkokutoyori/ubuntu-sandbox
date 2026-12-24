@@ -184,6 +184,7 @@ export class PlsqlParser {
     if (this.isKw('CURSOR')) return this.parseCursorDecl();
 
     if (this.isKw('TYPE')) return this.parseTypeDecl();
+    if (this.isKw('SUBTYPE') && this.isKw('IS', 2)) return this.parseSubtypeDecl();
 
     if (this.isKw('PROCEDURE') || this.isKw('FUNCTION')) return this.parseSubprogram();
 
@@ -205,7 +206,7 @@ export class PlsqlParser {
       this.advance();
       init = this.parseExpr();
     }
-    if (notNull && init === null) throw new PlsqlLexParseError(ORACLE_ERRORS.PLS_00218, typeToken.line, this.columnOf(typeToken), typeToken.pos);
+    if ((notNull || this.notNullSubtypes.has(type.name)) && init === null) throw new PlsqlLexParseError(ORACLE_ERRORS.PLS_00218, typeToken.line, this.columnOf(typeToken), typeToken.pos);
     this.eatOp(';');
     const decl: VarDecl = { kind: 'var', name: name.toUpperCase(), type, constant, notNull, init };
     return decl;
@@ -233,6 +234,32 @@ export class PlsqlParser {
     const query = this.captureSqlText();
     this.eatOp(';');
     return { kind: 'cursor', name, params, query };
+  }
+
+  private readonly notNullSubtypes = new Set<string>();
+
+  private parseSubtypeDecl(): Declaration {
+    this.advance();
+    const name = this.advance().upper;
+    this.eatKw('IS');
+    const base = this.parseTypeRef();
+    if (this.isKw('RANGE')) {
+      this.advance();
+      const low = this.parseRangeBound();
+      this.eatOp('..');
+      base.range = { low, high: this.parseRangeBound() };
+    }
+    if (this.isKw('NOT') && this.isKw('NULL', 1)) { this.advance(); this.advance(); base.notNull = true; }
+    if (base.notNull === true || this.notNullSubtypes.has(base.name)) this.notNullSubtypes.add(name);
+    this.eatOp(';');
+    return { kind: 'type', name, def: { form: 'subtype', base } };
+  }
+
+  private parseRangeBound(): number {
+    const negative = this.isOp('-');
+    if (negative) this.advance();
+    const bound = Number(this.advance().value);
+    return negative ? -bound : bound;
   }
 
   private parseTypeDecl(): Declaration {
@@ -354,6 +381,7 @@ export class PlsqlParser {
       const kind = kindTok === 'ROWTYPE' ? 'ROWTYPE' : 'TYPE';
       return { name: kind === 'ROWTYPE' ? 'ROWTYPE' : 'TYPE', args: [], anchored: { target: name.toUpperCase(), kind } };
     }
+    const qualifier = this.typeQualifier(name.toUpperCase());
     const args: number[] = [];
     if (this.isOp('(')) {
       this.advance();
@@ -365,10 +393,29 @@ export class PlsqlParser {
       this.eatOp(')');
     }
     if (this.isKw('CHAR') || this.isKw('BYTE')) this.advance();
-    if (this.isKw('WITH')) {
-      while (!this.isOp(';') && !this.isOp(':=') && !this.isKw('DEFAULT') && !this.atEof()) this.advance();
-    }
-    return { name: name.toUpperCase(), args };
+    const zone = this.isKw('WITH') ? this.words(this.isKw('LOCAL', 1) ? 4 : 3) : undefined;
+    const described = qualifier ?? zone;
+    return { name: name.toUpperCase(), args, ...(described !== undefined ? { qualifier: described } : {}) };
+  }
+
+  private words(count: number): string {
+    return Array.from({ length: count }, () => this.advance().upper).join(' ');
+  }
+
+  private typeQualifier(name: string): string | undefined {
+    if ((name === 'LONG' && this.isKw('RAW')) || (name === 'DOUBLE' && this.isKw('PRECISION'))) return this.words(1);
+    if (name !== 'INTERVAL' || !(this.isKw('DAY') || this.isKw('YEAR'))) return undefined;
+    const from = this.words(1);
+    this.skipPrecision();
+    const to = this.words(2);
+    this.skipPrecision();
+    return `${from} ${to}`;
+  }
+
+  private skipPrecision(): void {
+    if (!this.isOp('(')) return;
+    while (!this.isOp(')')) this.advance();
+    this.advance();
   }
 
   private parseHandlers(out: ExceptionHandler[]): void {

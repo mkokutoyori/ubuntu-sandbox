@@ -363,7 +363,7 @@ function argumentTable(parameters: readonly DescribedArgument[]): string[] {
   return [
     ' Argument Name                  Type                    In/Out Default?',
     ' ------------------------------ ----------------------- ------ --------',
-    ...parameters.map(p => ` ${padToWidth(p.name, 31)}${padToWidth(p.dataType, 24)}${padToWidth(p.mode === 'IN OUT' ? 'IN/OUT' : p.mode, 6)}${p.hasDefault ? ' DEFAULT' : ''}`),
+    ...parameters.map(p => ` ${p.name.padEnd(30)} ${p.dataType.padEnd(23)} ${padToWidth(p.mode === 'IN OUT' ? 'IN/OUT' : p.mode, 6)}${p.hasDefault ? ' DEFAULT' : ''}`),
   ];
 }
 
@@ -3042,7 +3042,7 @@ export class SQLPlusSession {
     members: readonly DescribedSubprogram[],
   ): SQLPlusResult {
     const output: string[] = [];
-    for (const m of [...members].sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const m of [...members].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
       output.push(m.kind === 'FUNCTION'
         ? `FUNCTION ${m.name} RETURNS ${m.returnType ?? 'VARCHAR2'}`
         : `PROCEDURE ${m.name}`);
