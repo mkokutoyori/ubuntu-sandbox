@@ -4,11 +4,16 @@
  *   twenty; DURATION is INTERVAL DAY(3) TO SECOND(0), as RUN_DURATION of the run details, and prints +000 04:00:00;
  * - DBA_HIST_WR_CONTROL prints its INTERVAL DAY(5) TO SECOND(1) as +00000 01:00:00.0;
  * - a STORED_PROCEDURE job whose procedure is invalid ends FAILED with ORA-06575, written in ERRORS and ADDITIONAL_INFO.
- * Before: three windows (one of them WEEKEND_WINDOW, enabled), +00 04:00:00.000000 everywhere, error 6550 and an empty ERRORS.
- * The four cases fall before the change except the WITNESS, a job that succeeds.
+ * - an exported lab keeps its jobs, their next run and their history, as the datafiles of a real database do.
+ * Before: three windows (one of them WEEKEND_WINDOW, enabled), +00 04:00:00.000000 everywhere, error 6550 and an empty ERRORS, and no job at all after a
+ * lab was reopened.
+ * The five cases fall before the change except the WITNESS, a job that succeeds.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
+import { OracleDatabase } from '@/database/oracle/OracleDatabase';
+import { captureOracleDelta, restoreOracleDelta } from '@/database/oracle/persistence/OracleStateDelta';
+import { getOracleDatabase } from '@/terminal/commands/database';
 
 describe('scheduler windows, intervals and job errors', () => {
   let server: LinuxServer;
@@ -41,5 +46,17 @@ describe('scheduler windows, intervals and job errors', () => {
     const out = await sql('CREATE PROCEDURE system.p AS BEGIN INSERT INTO system.nope VALUES (1); END;', '/', "EXEC DBMS_SCHEDULER.CREATE_JOB(job_name => 'SYSTEM.J', job_type => 'STORED_PROCEDURE', job_action => 'SYSTEM.P')",
       "EXEC DBMS_SCHEDULER.RUN_JOB('SYSTEM.J', FALSE)", "SELECT error# || ' [' || errors || ']' FROM dba_scheduler_job_run_details WHERE job_name = 'J';");
     expect(out).toContain('6575 [ORA-06575: Package or function P is in an invalid state');
+  });
+
+  it('keeps the jobs, their next run and their history when the lab is reopened', async () => {
+    await sql("EXEC DBMS_SCHEDULER.CREATE_JOB(job_name => 'SYSTEM.J', job_type => 'PLSQL_BLOCK', job_action => 'BEGIN NULL; END;', repeat_interval => 'FREQ=DAILY; BYHOUR=5', enabled => TRUE)", "EXEC DBMS_SCHEDULER.RUN_JOB('SYSTEM.J')");
+    const live = getOracleDatabase(server.getId());
+    const file = JSON.parse(JSON.stringify(captureOracleDelta(live, new OracleDatabase())));
+    const reopened = new OracleDatabase();
+    restoreOracleDelta(reopened, file);
+    const [job] = reopened.scheduler.getAllJobs();
+    expect(job).toMatchObject({ owner: 'SYSTEM', jobName: 'J', state: 'SCHEDULED', repeatInterval: 'FREQ=DAILY; BYHOUR=5' });
+    expect(job.nextRunDate).toEqual(live.scheduler.getJob('SYSTEM', 'J')!.nextRunDate);
+    expect(reopened.scheduler.getAllRuns().map(run => run.status)).toEqual(['SUCCEEDED']);
   });
 });
