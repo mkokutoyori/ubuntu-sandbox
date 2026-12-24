@@ -19,6 +19,7 @@ import type { CompletionItem } from '@/terminal/completion/sql/types';
 import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
 import { INVALID_LOGON, SqlPlusLoginDialog } from '@/database/oracle/commands/SqlPlusLoginDialog';
 import { parseRestrictLevel } from '@/database/oracle/commands/SqlPlusRestriction';
+import { launchMarkup } from '@/database/oracle/commands/SqlPlusMarkup';
 import { asksForUsage, asksForVersion, SQLPLUS_USAGE, SQLPLUS_VERSION_BANNER } from '@/database/oracle/commands/SqlPlusUsage';
 import { SqlPlusCompleter } from './sqlplus/SqlPlusCompleter';
 import { sqlPlusCompletionSources, sqlPlusMetadata } from './sqlplus/SqlPlusSources';
@@ -139,16 +140,19 @@ export class SqlPlusSubShell implements ISubShell {
 
   private static launchClient(
     device: Equipment,
-    launchArgs: string[],
+    typedArgs: string[],
     paths: (prefix: string) => readonly string[],
     bind: (session: SQLPlusSession) => void,
     osCtx: OsSecurityContext | undefined,
-    launchOptions: SqlPlusSessionOptions,
+    typedOptions: SqlPlusSessionOptions,
   ): SqlPlusLaunch {
     const deviceId = device.getId();
+    const markup = launchMarkup(typedArgs);
+    const launchArgs = [...markup.args];
+    const launchOptions: SqlPlusSessionOptions = markup.csv === null ? typedOptions : { ...typedOptions, markup: markup.csv };
     const restrictAt = launchArgs.findIndex((arg) => /^-R(?:ESTRICT)?$/i.test(arg));
     const restrictLevel = restrictAt === -1 ? 0 : parseRestrictLevel(launchArgs[restrictAt + 1]);
-    const informative = asksForVersion(launchArgs) ? SQLPLUS_VERSION_BANNER : restrictLevel === null || asksForUsage(launchArgs) ? SQLPLUS_USAGE : null;
+    const informative = asksForVersion(launchArgs) ? SQLPLUS_VERSION_BANNER : markup.refusal !== null ? [...markup.refusal, ...SQLPLUS_USAGE] : restrictLevel === null || asksForUsage(launchArgs) ? SQLPLUS_USAGE : null;
     if (informative !== null) {
       const { session } = createSQLPlusSession(deviceId, [], osCtx, launchOptions);
       return { subShell: new SqlPlusSubShell(session, '', paths), banner: [], loginOutput: [], startupOutput: [...informative], exited: true, exitCode: SQLPLUS_USAGE_STATUS };

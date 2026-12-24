@@ -74,10 +74,15 @@ export interface OracleNetBind {
   readonly value: unknown;
 }
 
+export interface OracleNetServerOutput {
+  readonly limit?: number;
+}
+
 export interface OracleNetExecuteRequest {
   readonly sql: string;
   readonly cursorText?: string;
   readonly binds?: readonly OracleNetBind[];
+  readonly serverOutput?: OracleNetServerOutput;
 }
 
 export interface OracleNetDescribeRequest {
@@ -132,6 +137,8 @@ export interface OracleNetResult {
   readonly mountedDatabase?: MountedDatabaseDescription;
   readonly standby?: StandbyContact;
   readonly implicitResults?: readonly OracleNetResult[];
+  readonly serverOutputLines?: readonly string[];
+  readonly printedBefore?: readonly string[];
 }
 
 export type OracleNetRequest =

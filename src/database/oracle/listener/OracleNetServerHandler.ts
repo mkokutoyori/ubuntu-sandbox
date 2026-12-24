@@ -94,6 +94,7 @@ export class OracleNetServerHandler implements OracleNetCallHandler {
       const binds = decoded.body.binds ?? [];
       return this.execute(request, key, (session) => {
         session.executor.sqlplusBinds = binds.length === 0 ? null : bindMapOf(binds);
+        session.executor.updateContext({ serverOutput: decoded.body.serverOutput !== undefined, serverOutputLimit: decoded.body.serverOutput?.limit });
         return database.executeSql(session.executor, decoded.body.sql, decoded.body.cursorText);
       },
         (session, error) => this.statementFailure(database, session, decoded.body.sql, error));

@@ -686,6 +686,15 @@ mesure. L'alignement des erreurs de syntaxe SQL 23ai vers 19.3 (ORA-00920, 00933
 **Mesure** : `cp /bin/ls ./myls; ./myls` n'affiche rien ; un vrai Linux execute la copie.
 **Pourquoi ce n'est pas ferme** : releve en travaillant sur PATH, non analyse.
 
+### [oracle] SQL*Plus : `SET MARKUP HTML ON` est refuse, et `CURSOR(...)` dans une liste SELECT aussi
+
+Vu en ecrivant le chapitre 45 du livre d'administration. `SET MARKUP CSV` est evalue (mesure sur la 19.3, sonde
+`probe-sqlplus-set-markup-csv-measured-on-19-3`). `SET MARKUP HTML ON` repond `SP2-0306` alors que la vraie rend chaque
+rapport en tableau HTML : le rendu (HEAD, BODY, TABLE, SPOOL, ENTMAP, PREFORMAT) n'est pas encore mesure, et c'est un second
+moteur de rendu a part entiere. `SELECT 1, CURSOR(SELECT ...) FROM DUAL` repond `ORA-00907` ; la vraie imprime
+`CURSOR STATEMENT : 2` puis le resultat imbrique : il manque une valeur « curseur » dans une ligne de resultat, a porter aussi
+par Oracle Net.
+
 ### [oracle] un mot en trop encore avale, ou refuse avec la mauvaise erreur
 **Mesure** (19.3, 142 phrases, `docs/captures-rman-19.3/stm.*` et `stn.*`). Avales, la phrase s'execute : `ALTER TABLE t MOVE x`
 (ORA-14133), `CREATE TABLE t (...) x` (ORA-00922), `ALTER INDEX i REBUILD x` (ORA-02243) et `UNUSABLE x` (ORA-14048),

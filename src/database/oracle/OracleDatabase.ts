@@ -2229,7 +2229,7 @@ export class OracleDatabase implements SqlCommandHost {
       const limit = ctx.serverOutputLimit;
       used += length;
       if (ctx.serverOutput && typeof limit === 'number' && used > limit) {
-        throw new Error(`ORA-20000: ORU-10027: buffer overflow, limit of ${limit} bytes\nORA-06512: at "SYS.DBMS_OUTPUT", line 32\nORA-06512: at "SYS.DBMS_OUTPUT", line 145\nORA-06512: at "SYS.DBMS_OUTPUT", line 167`);
+        throw new Error(`ORA-20000: ORU-10027: buffer overflow, limit of ${limit} bytes\nORA-06512: at "SYS.DBMS_OUTPUT", line 32\nORA-06512: at "SYS.DBMS_OUTPUT", line 97\nORA-06512: at "SYS.DBMS_OUTPUT", line 112`);
       }
     };
     const host: PlsqlHost = {

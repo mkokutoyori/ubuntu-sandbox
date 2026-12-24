@@ -6,6 +6,7 @@
  */
 
 
+import type { CsvMarkup } from '@/database/oracle/commands/SqlPlusMarkup';
 import { PASSWORD_MANAGEMENT_SCRIPT } from '@/database/oracle/security/passwordManagementScript';
 import { INVENTORY_POINTER, INVENTORY_POINTER_TEXT, OPATCH_VERSION } from '@/database/oracle/patching/HomeInventory';
 import { localInstanceNamedBy, OPATCH_DIRECTORY, ORACLE_HOME_PROGRAMS, ORACLE_PATCHING_PROGRAMS, ORACLE_PROFILE_SCRIPT, type LocalInstance } from '@/database/oracle/client/LocalInstance';
@@ -441,6 +442,7 @@ export interface SqlPlusRun {
 export interface SqlPlusSessionOptions {
   readonly clientOnly?: boolean;
   readonly silent?: boolean;
+  readonly markup?: CsvMarkup;
   readonly restrictLevel?: SqlPlusRestrictLevel;
   readonly environment?: (name: string) => string | undefined;
 }
@@ -545,6 +547,7 @@ export function createSQLPlusSession(
   }
 
   session.setSilent(options.silent === true);
+  if (options.markup !== undefined) session.setMarkup(options.markup);
   session.setRestrictLevel(options.restrictLevel ?? 0);
   if (options.environment !== undefined) session.setEnvironment(options.environment);
   const banner = session.getBanner(hostClockOf(localDevice) ?? DEFAULT_HOST_CLOCK);
