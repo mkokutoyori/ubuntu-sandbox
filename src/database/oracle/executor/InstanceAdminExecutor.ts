@@ -267,6 +267,7 @@ export class InstanceAdminExecutor {
     if (stmt.action === 'SWITCH LOGFILE') {
       return emptyResult(this.instance.switchLogfile());
     }
+    if (stmt.action === 'REGISTER') this.instance.registerServices();
     if (stmt.action === 'CHECKPOINT') {
       // Real checkpoint: advances the SCN and stamps it into the
       // datafile headers (V$DATAFILE / V$DATAFILE_HEADER read it back).

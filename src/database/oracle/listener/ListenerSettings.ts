@@ -1,6 +1,6 @@
 import { listenerFileParameter, type ListenerParameterFile, type SavedListenerParameter } from './ListenerConfiguration';
 
-type SettingKind = 'log' | 'trace' | 'switch' | 'number' | 'text';
+type SettingKind = 'log' | 'trace' | 'switch' | 'number' | 'text' | 'registration';
 
 interface SettingDefinition {
   readonly kind: SettingKind;
@@ -17,7 +17,7 @@ const DEFINITIONS = {
   save_config_on_stop: { kind: 'switch', initial: 'OFF', fileName: 'SAVE_CONFIG_ON_STOP' },
   dynamic_registration: { kind: 'switch', initial: 'ON', fileName: 'DYNAMIC_REGISTRATION' },
   enable_global_dynamic_endpoint: { kind: 'switch', initial: 'OFF', fileName: 'ENABLE_GLOBAL_DYNAMIC_ENDPOINT' },
-  valid_node_checking_registration: { kind: 'text', initial: '', fileName: 'VALID_NODE_CHECKING_REGISTRATION' },
+  valid_node_checking_registration: { kind: 'registration', initial: '', fileName: 'VALID_NODE_CHECKING_REGISTRATION' },
   registration_invited_nodes: { kind: 'text', initial: '', fileName: 'REGISTRATION_INVITED_NODES' },
   registration_excluded_nodes: { kind: 'text', initial: '', fileName: 'REGISTRATION_EXCLUDED_NODES' },
   remote_registration_address: { kind: 'text', initial: '' },
@@ -26,7 +26,9 @@ const DEFINITIONS = {
 
 export type ListenerSetting = keyof typeof DEFINITIONS;
 
-export type SettingRefusal = 'log' | 'trace' | 'value';
+export type SettingRefusal = 'log' | 'trace' | 'value' | 'load';
+
+const REGISTRATION_CHECKS = /^(on|off|local|subnet|[012])$/i;
 
 const SETTINGS = Object.keys(DEFINITIONS) as ListenerSetting[];
 
@@ -59,6 +61,7 @@ export function parseSetting(setting: ListenerSetting, text: string): { value: s
   const { kind } = DEFINITIONS[setting];
   if (kind === 'number') return text === '' ? { refusal: 'value' } : { value: leadingNumber(text) };
   if (kind === 'text') return { value: text };
+  if (kind === 'registration') return REGISTRATION_CHECKS.test(text) ? { value: text } : { refusal: 'load' };
   const value = kind === 'trace' ? traceLevelNamed(text) : onOrOff(text);
   if (value !== null) return { value };
   return { refusal: kind === 'switch' ? 'value' : kind };
