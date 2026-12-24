@@ -4629,6 +4629,17 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return this.resolveHostname(targetStr);
   }
 
+  protected override resolveHost6ForCommand(targetStr: string): Promise<IPv6Address | null> {
+    return this.resolveHostname6(targetStr);
+  }
+
+  async resolvePingTarget(name: string, family: 4 | 6 | null): Promise<IPAddress | IPv6Address | null> {
+    const found = await resolveCurlName(name, family, {
+      v4: (n) => this.resolveHostname(n), v6: (n) => this.resolveHostname6(n), destinations: this.destinationSelectionPort(),
+    });
+    return found === null ? null : IPv6Address.tryParse(found) ?? new IPAddress(found);
+  }
+
   resolveHostnameSync(name: string): IPAddress | null {
     try { return new IPAddress(name); } catch { /* not an IP */ }
     const ip = this.readHostsFile().resolve(name, 4);
@@ -5936,6 +5947,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       // Hostname resolution
       resolveHostname: (name: string) => this.resolveHostname(name),
       resolveHostname6: (name: string) => this.resolveHostname6(name),
+      resolvePingTarget: (name, family) => this.resolvePingTarget(name, family),
+      canReach6: (target) => this.canReach6(target),
+      executePing6Sequence: (target, count, timeoutMs, opts) => this.executePing6Sequence(target, count, timeoutMs, opts),
       executeTraceroute6: (
         target: IPv6Address, maxHops?: number, timeoutMs?: number,
         hooks?: { onHop?: (hop: TracerouteHop) => void; shouldStop?: () => boolean; compressedWaitMs?: number; probesInSequence?: boolean },

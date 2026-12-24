@@ -167,7 +167,7 @@ describe('the output of a native program is lines', () => {
     const { ps } = machine();
 
     expect(await ps('ipconfig | Select-String "IPv4"')).toBe('   IPv4 Address. . . . . . . . . . . : 10.0.0.5');
-    expect(await ps('ping -n 1 127.0.0.1 | Select-String TTL')).toBe('Reply from 127.0.0.1: bytes=32 time=<1ms TTL=128');
+    expect(await ps('ping -n 1 127.0.0.1 | Select-String TTL')).toBe('Reply from 127.0.0.1: bytes=32 time<1ms TTL=128');
   });
 
   it('hands piped text to a native program', async () => {
@@ -183,7 +183,7 @@ describe('an asynchronous native program sits anywhere in a line', () => {
   it('pipes ping into Select-String and Select-Object', async () => {
     const { ps } = machine();
 
-    expect(await ps('ping -n 1 127.0.0.1 | Select-String Reply')).toBe('Reply from 127.0.0.1: bytes=32 time=<1ms TTL=128');
+    expect(await ps('ping -n 1 127.0.0.1 | Select-String Reply')).toBe('Reply from 127.0.0.1: bytes=32 time<1ms TTL=128');
     expect(await ps('netstat -an | Select-Object -First 3')).toBe('\nActive Connections\n');
     expect((await ps('tasklist | Select-Object -First 4')).split('\n').length).toBe(4);
   });
@@ -194,14 +194,14 @@ describe('an asynchronous native program sits anywhere in a line', () => {
     const out = (await ps('ping -n 1 127.0.0.1; "after"')).split('\n');
     expect(out[out.length - 1]).toBe('after');
     expect(await ps('hostname; ping -n 1 127.0.0.1 | Select-String TTL; hostname'))
-      .toBe('WIN-NAT\nReply from 127.0.0.1: bytes=32 time=<1ms TTL=128\nWIN-NAT');
+      .toBe('WIN-NAT\nReply from 127.0.0.1: bytes=32 time<1ms TTL=128\nWIN-NAT');
   });
 
   it('runs it once per iteration of a loop', async () => {
     const { ps } = machine();
 
     expect(await ps('foreach ($h in "127.0.0.1","10.0.0.5") { ping -n 1 $h | Select-String "Reply from" }'))
-      .toBe('Reply from 127.0.0.1: bytes=32 time=<1ms TTL=128\nReply from 10.0.0.5: bytes=32 time=<1ms TTL=128');
+      .toBe('Reply from 127.0.0.1: bytes=32 time<1ms TTL=128\nReply from 10.0.0.5: bytes=32 time<1ms TTL=128');
     expect(await ps('1..2 | ForEach-Object { ping -n 1 127.0.0.1 | Select-String Packets }'))
       .toBe('    Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),\n    Packets: Sent = 1, Received = 1, Lost = 0 (0% loss),');
   });
