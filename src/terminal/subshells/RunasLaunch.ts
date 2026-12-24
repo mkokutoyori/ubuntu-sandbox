@@ -1,5 +1,6 @@
 import type { WindowsPC } from '@/network/devices/WindowsPC';
 import { parseRunasArgs, runasIncorrectPasswordMessage, runasPasswordPrompt } from '@/network/devices/windows/WinRunas';
+import { logonFailureCode } from '@/network/devices/windows/server/rdp/RdpLogonScreen';
 import type { RdpDesktop, RdpDesktopScreen } from '@/network/devices/windows/server/rdp/RdpMessages';
 import { RdpDesktopShell, type DesktopWindow } from '@/shell/adapters/RdpDesktopShell';
 import type { CredentialPrompt, RemoteDesktopLaunch } from './RemoteDesktopLaunch';
@@ -43,7 +44,9 @@ export async function launchRunasWindow(device: WindowsPC, request: RunasWindowR
   if (password === null) return { output: [] };
   const starting = `Attempting to start ${request.program} as user "${request.userName}" ...`;
   const opened = device.openRunasWindow(request.userName, password);
-  if (opened === null) return { output: [starting, ...runasIncorrectPasswordMessage(request.program).split('\n')] };
+  if ('failure' in opened) {
+    return { output: [starting, ...runasIncorrectPasswordMessage(request.program, logonFailureCode(opened.failure)).split('\n')] };
+  }
   const desktop = new LocalDesktopWindow(opened.desktop, () => opened.close());
   const opening = await desktop.open();
   const childShell = new RdpDesktopShell({ device, user: request.userName, computerName: device.getHostname(), desktop });

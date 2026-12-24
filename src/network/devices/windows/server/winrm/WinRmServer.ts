@@ -75,7 +75,7 @@ export class WinRmServerHandler {
       ...(clientPort === undefined ? {} : { ipPort: String(clientPort) }), processId: '0x0', processName: '-',
       ...(package_ === 'NTLM'
         ? NTLM_NETWORK_LOGON
-        : { logonProcess: 'Kerberos', authenticationPackage: 'Kerberos' }),
+        : KERBEROS_NETWORK_LOGON),
     });
 
     conn.onClose?.(() => {

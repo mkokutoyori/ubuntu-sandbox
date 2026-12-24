@@ -510,6 +510,15 @@ function refusalSeenBy(offered: { username: string; password: string } | undefin
 
 const LAPS_CYCLE_MS = 3_600_000;
 
+interface DomainLogon {
+  readonly tickets: KerberosTicketCache;
+  readonly drives: Map<string, NetUseEntry>;
+  readonly shares: Map<string, NetUseEntry>;
+  readonly secret: string | null;
+}
+
+const leafName = (qualified: string): string => qualified.slice(qualified.indexOf('\\') + 1);
+
 export class WindowsPC extends EndHost implements UserAccountHost {
   protected override echoPayload(dataSize: number): readonly number[] {
     return windowsEchoData(dataSize);
@@ -745,9 +754,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   readonly smbShares: SmbShareTable = new SmbShareTable();
   readonly smbServerConfiguration = new SmbServerConfiguration();
   /** `net use` drive-letter mappings — instance-owned. */
-  readonly netUseTable: Map<string, NetUseEntry> = new Map();
+  netUseTable: Map<string, NetUseEntry> = new Map();
   private readonly networkDrives = new WeakMap<NetUseEntry, NetworkDrive>();
-  private readonly implicitShares = new Map<string, NetUseEntry>();
+  private implicitShares = new Map<string, NetUseEntry>();
+  private domainLogonSecret: string | null = null;
   private readonly deviceTemporaryDrives: Array<{ letter: string; depth: number }> = [];
   /** Live inbound SMB sessions (`Get-SmbSession` / `net session`). */
   readonly smbSessions: SmbSessionTable = new SmbSessionTable();
@@ -1852,23 +1862,23 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return opened.desktop;
   }
 
-  private interactiveDomainLogon(userName: string, password: string | null): { readonly session: DomainSession | null; readonly tickets: KerberosTicketCache } {
-    const tickets = new KerberosTicketCache();
+  private interactiveDomainLogon(userName: string, password: string | null): { readonly session: DomainSession | null; readonly logon: DomainLogon } {
+    const logon: DomainLogon = { tickets: new KerberosTicketCache(), drives: new Map(), shares: new Map(), secret: password };
     const parsed = this.domainMembership === null ? null : parseDomainQualifiedUser(userName, this.domainMembership);
-    if (parsed === null) return { session: null, tickets };
-    if (password !== null) this.requestKerberosTgt(tickets, parsed.sam, password);
-    return { session: this.lookedUpDomainSession(parsed.sam), tickets };
+    if (parsed === null) return { session: null, logon };
+    if (password !== null) this.requestKerberosTgt(logon.tickets, parsed.sam, password);
+    return { session: this.lookedUpDomainSession(parsed.sam), logon };
   }
 
   private openDesktop(
     userName: string, password: string | null, logonSession: { readonly logon: TokenLogon; readonly sessionId: number },
     endedElsewhere: () => boolean = () => false, onClosed: () => void = () => undefined,
   ): { readonly desktop: RdpDesktop; close(): void } | null {
-    const { session, tickets } = this.interactiveDomainLogon(userName, password);
+    const { session, logon } = this.interactiveDomainLogon(userName, password);
     const account = session?.sam ?? this.resolveAccountName(userName) ?? userName;
     const directory = `C:\\Users\\${account}`;
     this.fs.mkdirp(directory);
-    const vty = this.createVtyShell(account, { primaryKind: 'powershell', directory, logonSession, domainSession: session, tickets });
+    const vty = this.createVtyShell(account, { primaryKind: 'powershell', directory, logonSession, domainSession: session, ...(session === null ? {} : { logon }) });
     if (vty === null) return null;
     const screen = (output: string): RdpDesktopScreen => {
       const endedHere = vty.lastEndedSession();
@@ -1889,10 +1899,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return { desktop, close: () => vty.close() };
   }
 
-  openRunasWindow(userName: string, password: string): { readonly desktop: RdpDesktop; close(): void } | null {
-    if (!this.resolveLocalOrDomainCredentials(userName, password).ok) return null;
-    this.runasHost().onLogon?.(userName, this.userMgr.currentUser);
-    return this.openDesktop(userName, password, { logon: 'interactive', sessionId: CONSOLE_SESSION_ID });
+  openRunasWindow(userName: string, password: string): { readonly desktop: RdpDesktop; close(): void } | { readonly failure: WindowsLogonFailureCause } {
+    const domain = this.tryDomainAuth(userName, password);
+    const account = stripLocalQualifier(userName, this.hostname);
+    const failure = domain === null ? this.userMgr.checkCredentials(account, password, 2, false) : domain.ok ? null : domain.cause ?? 'bad-password';
+    if (failure !== null) return { failure };
+    this.runasHost().onLogon?.(account, this.userMgr.currentUser);
+    return this.openDesktop(account, password, { logon: 'interactive', sessionId: CONSOLE_SESSION_ID }) ?? { failure: 'unknown-user' };
   }
 
   private closeRdpDesktop(sessionId: number): void {
@@ -2336,6 +2349,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       hostname: this.hostname,
       heldByDirectory: (u) => this.heldByOwnDirectory(u),
       domainAuth: (u, p) => this.tryDomainAuth(u, p),
+      kerberosAuth: (apReq) => this.acceptKerberosClient(apReq),
       dfsNamespaces: () => this.getDfsNamespaceRole(),
       networkTokenFiltered: (u) => this.uacFiltersToken(u, 'network'),
     });
@@ -2347,8 +2361,22 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * cables and a stopped `LanmanServer` on the far end all behave exactly
    * as they do for any other TCP client on this device.
    */
-  dialSmbShare(targetIp: string, shareName: string, username: string, password: string, requirements: SmbMappingRequirements = {}): SmbDialResult {
-    return dialSmbShare({ tcpStack: this.getTcpStack(), targetIp, shareName, username, password, workstation: this.hostname, ...requirements });
+  dialSmbShare(targetIp: string, shareName: string, username: string, password: string, requirements: SmbMappingRequirements = {}, serverName = ''): SmbDialResult {
+    const apReq = this.smbServiceTicket(username, serverName);
+    return dialSmbShare({
+      tcpStack: this.getTcpStack(), targetIp, shareName, username, password, workstation: this.hostname, ...(apReq === null ? {} : { apReq }), ...requirements,
+    });
+  }
+
+  private smbServiceTicket(username: string, serverName: string): Uint8Array | null {
+    if (serverName === '' || IPAddress.tryParse(serverName) !== null || this.activeDomainSession() === null) return null;
+    return username.toLowerCase() === this.networkIdentity().account.toLowerCase() ? this.kerberosApReqFor(serverName.split('.')[0]) : null;
+  }
+
+  private acceptKerberosClient(apReq: Uint8Array): { sam: string; groups: string[] } | null {
+    const identity = this.kerberosServiceIdentity();
+    const sam = identity === undefined ? null : verifyApReq(apReq, identity);
+    return sam === null ? null : { sam, groups: this.domainGroupsOf(sam) };
   }
 
   /** Build a WinRmServerHandler ready to be hooked onto a TcpConnection (one per accept). */
@@ -2458,7 +2486,9 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private domainGroupsOf(sam: string): string[] {
     const store = this.getDirectoryStore();
-    return store ? store.groupsForUser(sam).map(g => g.name) : this.lookedUpDomainSession(sam)?.groups ?? [];
+    if (store) return store.groupsForUser(sam).map(g => g.name);
+    const session = this.lookedUpDomainSession(sam);
+    return [...new Set([...session?.groups ?? [], ...session?.token?.groups.map(group => leafName(group.name)) ?? []])];
   }
 
   private isRemoteAdministrator(identity: WinRmIdentity): boolean {
@@ -3533,7 +3563,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       '',
       'COMPUTER SETTINGS',
       '------------------',
-      `    Last time Group Policy was applied: ${this.gpoLastAppliedAt ? this.gpoLastAppliedAt.toString() : 'N/A'}`,
+      `    Last time Group Policy was applied: ${this.gpoLastAppliedAt ? `${this.gpoLastAppliedAt.toLocaleDateString('en-US', { timeZone: 'UTC' })} at ${this.gpoLastAppliedAt.toLocaleTimeString('en-US', { timeZone: 'UTC' })}` : 'N/A'}`,
       `    Group Policy was applied from:      ${domain.dcAddress}`,
       `    Domain Name:                        ${domain.netbiosName}`,
       `    Domain Type:                        Windows Active Directory`,
@@ -3606,6 +3636,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const bare = named.includes('\\') ? named.slice(named.indexOf('\\') + 1) : named;
     const secret = this.userMgr.getSavedCredential(named)
       ?? this.userMgr.getSavedCredential(bare)
+      ?? (this.activeDomainSession()?.sam.toLowerCase() === bare.toLowerCase() ? this.domainLogonSecret : null)
       ?? this.userMgr.getLogonSecret(bare)
       ?? '';
     return { account: named, secret };
@@ -3673,7 +3704,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const identity = mapped.secret !== undefined && mapped.user !== ''
       ? { account: mapped.user, secret: mapped.secret }
       : this.networkIdentity(mapped.user || undefined);
-    const dial = this.dialSmbShare(targetIp.toString(), parsed[2], identity.account, identity.secret, mapped.requirements);
+    const dial = this.dialSmbShare(targetIp.toString(), parsed[2], identity.account, identity.secret, mapped.requirements, parsed[1]);
     if (!dial.ok || !dial.connection) return plainNetworkError(dial.error);
     mapped.connection = dial.connection;
     mapped.status = 'OK';
@@ -6027,8 +6058,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       smbShares: this.smbShares,
       netUseTable: this.netUseTable,
       smbSessions: this.smbSessions,
-      dialSmbShare: (targetIp: string, shareName: string, username: string, password: string, requirements?: SmbMappingRequirements) =>
-        this.dialSmbShare(targetIp, shareName, username, password, requirements),
+      dialSmbShare: (targetIp: string, shareName: string, username: string, password: string, requirements?: SmbMappingRequirements, serverName?: string) =>
+        this.dialSmbShare(targetIp, shareName, username, password, requirements, serverName),
       registry: this.registry,
       localDrives: () => this.fs.listDrives(),
       requestDfsReferral: (targetIp: string, path: string, username: string, password: string) =>
@@ -6626,7 +6657,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   createVtyShell(user: string, options: {
     primaryKind?: 'cmd' | 'powershell'; directory?: string; logonSession?: { readonly logon: TokenLogon; readonly sessionId: number };
-    elevated?: boolean; domainSession?: DomainSession | null; tickets?: KerberosTicketCache;
+    elevated?: boolean; domainSession?: DomainSession | null; logon?: DomainLogon;
   } = {}): {
     execute(rawInput: string): Promise<string>;
     getPrompt(): string;
@@ -6664,7 +6695,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     // `cls` is a screen wipe, and the screen belongs to the client — so
     // the intent is remembered here and reported over the wire rather
     // than silently dropped (docs/PRD-SSH-Unification.md §4bis B4).
-    const tickets = options.tickets ?? new KerberosTicketCache();
+    const { logon } = options;
+    const tickets = logon?.tickets ?? new KerberosTicketCache();
     let cleared = false;
     let pending: { kind: 'password' | 'text'; promptText: string } | null = null;
     // `exit` at the bottom cmd logs the channel out. The exit word is the
@@ -6698,9 +6730,17 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       };
       switchTo(sessionUser, tickets);
       this.domainSession = options.domainSession ?? null;
+      const held = { drives: this.netUseTable, shares: this.implicitShares, secret: this.domainLogonSecret };
+      const connectAs = ({ drives, shares, secret }: typeof held): void => {
+        this.netUseTable = drives;
+        this.implicitShares = shares;
+        this.domainLogonSecret = secret;
+      };
+      if (logon !== undefined) connectAs(logon);
       return () => {
         switchTo(previous, previousTickets);
         this.domainSession = previousDomain;
+        connectAs(held);
         this.logonSession = previousSession;
         this.logonElevation = previousElevation;
       };

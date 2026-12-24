@@ -47,8 +47,13 @@ function registryValueToPSObject(v: GpRegistryValueInfo): Record<string, PSValue
   };
 }
 
+function pipedProperty(ctx: CmdletContext, property: string): PSValue | undefined {
+  const piped = Array.isArray(ctx.pipeInput) ? ctx.pipeInput[0] : ctx.pipeInput;
+  return piped !== null && typeof piped === 'object' ? (piped as Record<string, PSValue>)[property] : undefined;
+}
+
 function nameOf(ctx: CmdletContext): string {
-  return psValueToString(ctx.named['name'] ?? ctx.positional[0] ?? '');
+  return psValueToString(ctx.named['name'] ?? ctx.positional[0] ?? pipedProperty(ctx, 'DisplayName') ?? '');
 }
 
 const YES_NO = new Map([['yes', true], ['true', true], ['no', false], ['false', false]]);
@@ -313,7 +318,7 @@ export class GetGPInheritanceCmdlet implements ICmdlet {
 
   execute(ctx: CmdletContext): PSValue {
     const gpo = requireGpo(ctx, 'Get-GPInheritance');
-    const target = psValueToString(ctx.named['target'] ?? '');
+    const target = psValueToString(ctx.named['target'] ?? ctx.positional[0] ?? '');
     if (!target) { ctx.emitError('Get-GPInheritance : Cannot process command because of one or more missing mandatory parameters: Target.'); return null; }
     if (!domainMatches(ctx, gpo, 'Get-GPInheritance')) return null;
     const res = gpo.getGpInheritance(target);
