@@ -13,6 +13,7 @@ import { alphanumericFormatWidth, findColumnFormat } from './ColumnCommand';
 import { FUNCTION_ORDER, type BreakSpec, type ComputeFunction, type ComputeSpec } from './ReportSpecs';
 import { renderReportTitle, renderTitle, type SqlPlusTitle, type TitleContext, type TitlePosition } from './SqlPlusTitle';
 import type { SqlPlusDefineValue } from './SqlPlusDefine';
+import { csvHeading, csvText, type CsvMarkup } from './SqlPlusMarkup';
 
 export interface DataColumn {
   readonly name: string;
@@ -168,6 +169,36 @@ export class QueryResultRenderer {
     return this.paginate(body, this.headerLines(plan), result);
   }
 
+  renderCsv(result: ResultSet, markup: CsvMarkup, heading: boolean): string[] {
+    const columns = result.columns.map((column, index) => {
+      const name = column.alias || column.name;
+      const stored = this.columnFormats.get(name.toUpperCase());
+      const format = stored?.off === true ? undefined : stored;
+      return { index, format, heading: format?.noprint === true ? '' : this.headingLines(format?.heading ?? name)[0], display: this.valueDisplay(result, index, format) };
+    });
+    const cell = (value: unknown, { format, display }: (typeof columns)[number]): string => {
+      const text = display.render(value);
+      if (value === null || value === undefined) return text === '' ? '' : csvText(text, markup);
+      return display.numeric && format?.format === undefined && (this.settings.numFormat ?? '') === '' ? text : csvText(text, markup);
+    };
+    const rows = result.rows.flatMap(row => columns.map(column => cell(row[column.index], column)).join(markup.delimiter).split('\n'));
+    return heading ? ['', columns.map(column => csvHeading(column.heading, markup)).join(markup.delimiter), ...rows] : rows;
+  }
+
+  private valueDisplay(result: ResultSet, index: number, format?: ColumnFormat): { numeric: boolean; render: (value: unknown) => string } {
+    const { dataType } = result.columns[index];
+    const numeric = this.isNumericColumn(result, index);
+    const isDate = dataType?.baseType === 'DATE';
+    const timestamp = this.timestampDisplay(dataType);
+    const interval = intervalPrecisionOf(dataType?.name ?? '') ?? undefined;
+    const floating = binaryFloatingTypeOf(dataType) ?? undefined;
+    const model = format?.format ?? (numeric ? this.settings.numFormat : undefined);
+    return { numeric, render: value => {
+      const text = this.renderValue(value, model, numeric, isDate, timestamp, dataType?.baseType === 'CLOB', format?.nullText, interval, floating);
+      return numeric ? text.trim() : text;
+    } };
+  }
+
   private renderWithoutPrintedColumns(result: ResultSet): string[] {
     const rows = result.rows.map(() => '');
     if (this.settings.pagesize === 0 || rows.length === 0) return rows;
@@ -177,17 +208,13 @@ export class QueryResultRenderer {
   dataColumns(result: ResultSet): DataColumn[] {
     return result.columns.map((column, index): DataColumn => {
       const { dataType } = column;
-      const numeric = this.isNumericColumn(result, index);
-      const isDate = dataType?.baseType === 'DATE';
-      const timestamp = this.timestampDisplay(dataType);
-      const interval = intervalPrecisionOf(dataType?.name ?? '') ?? undefined;
-      const floating = binaryFloatingTypeOf(dataType) ?? undefined;
+      const { numeric, render } = this.valueDisplay(result, index);
       return {
         name: column.alias || column.name,
         typeName: (dataType?.name ?? '').toUpperCase(),
-        width: isDate ? this.dateDisplayWidth() : this.declaredWidth(dataType) ?? null,
+        width: dataType?.baseType === 'DATE' ? this.dateDisplayWidth() : this.declaredWidth(dataType) ?? null,
         numeric,
-        texts: result.rows.map(row => this.renderValue(row[index], undefined, numeric, isDate, timestamp, dataType?.baseType === 'CLOB', undefined, interval, floating)),
+        texts: result.rows.map(row => render(row[index])),
       };
     });
   }

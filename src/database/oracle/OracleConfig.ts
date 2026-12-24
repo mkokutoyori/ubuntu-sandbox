@@ -1024,6 +1024,7 @@ export const ORACLE_ERRORS = {
   ORA_01114: 'ORA-01114: IO error writing block to file %s (block # %s)',
   SP2_0157: 'SP2-0157: unable to CONNECT to ORACLE after 3 attempts, exiting SQL*Plus',
   SP2_0306: 'SP2-0306: Invalid option.',
+  SP2_1660: 'SP2-1660: Invalid option. Only a single character be specified.',
   SP2_0545: 'SP2-0545: SET command requires an argument.',
   SP2_0546: 'SP2-0546: User requested Interrupt or EOF detected.',
   SP2_0751: 'SP2-0751: Unable to connect to Oracle.  Exiting SQL*Plus',

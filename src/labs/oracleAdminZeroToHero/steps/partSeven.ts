@@ -78,4 +78,63 @@ export const PART_SEVEN_STEPS: readonly TutorialStep[] = [
   oracle('ch44-vide', ORA, 'mkdir -p /tmp/correctif && cd /tmp/correctif\n$ORACLE_HOME/OPatch/opatch apply\necho "code de retour : $?"', [/ZOP-51/, /^code de retour : 135$/m]),
   sql('ch44-retrait', "DROP RESTORE POINT avant_correctif;\nSELECT COUNT(*) FROM v$restore_point;", [/^Restore point dropped\.$/m, /^\s+0$/m]),
   oracle('ch44-exo', ORA, "cat > ~/correctifs.sh <<'FIN'\n#!/bin/bash\nmaison=$($ORACLE_HOME/OPatch/opatch lspatches | grep 'Database Release Update' | cut -d';' -f1)\nbase=$(sqlplus -s / as sysdba <<'SQL'\nSET PAGESIZE 0 FEEDBACK OFF\nSELECT TRIM(patch_id) FROM dba_registry_sqlpatch\nWHERE patch_type = 'RU' AND status = 'SUCCESS'\nORDER BY action_time DESC FETCH FIRST 1 ROW ONLY;\nSQL\n)\necho \"maison : $maison, base : $base\"\nif [ \"$maison\" = \"$base\" ]; then echo \"d'accord\"; else echo \"ALERTE : datapatch oublie ?\"; exit 1; fi\nFIN\nchmod 750 ~/correctifs.sh\n~/correctifs.sh", [/^maison : 29517242, base : 29517242$/m, /^d'accord$/m]),
+
+  { ...oracle('ch45-vol', PC, `cat > vol.sql <<'FIN'
+SET SERVEROUTPUT ON FEEDBACK OFF
+DECLARE
+  devine VARCHAR2(19);
+  trouve NUMBER;
+BEGIN
+  FOR victime IN (SELECT nom FROM hotel.clients WHERE nom LIKE 'A%' OR nom LIKE 'P%') LOOP
+    devine := '';
+    WHILE NVL(LENGTH(devine), 0) < 19 LOOP
+      FOR essai IN 1 .. 11 LOOP
+        SELECT COUNT(*) INTO trouve FROM hotel.clients
+        WHERE nom = victime.nom AND carte LIKE devine || SUBSTR('0123456789-', essai, 1) || '%';
+        IF trouve = 1 THEN
+          devine := devine || SUBSTR('0123456789-', essai, 1);
+          EXIT;
+        END IF;
+      END LOOP;
+    END LOOP;
+    DBMS_OUTPUT.PUT_LINE(victime.nom || ' ' || devine);
+  END LOOP;
+END;
+/
+EXEC hotel.encaisser(4)
+EXIT
+FIN
+for annee in 24 25 26; do
+  sqlplus -s -L lucie/"Renne-Rouge-$annee"@${DATABASE} @vol.sql | grep --color=never -v '^ERROR'
+done`, [/^Anne Dupin 4970-1012-3456-7890$/m, /^Paul Roche 4970-2023-4567-8901$/m]), user: 'user' },
+  oracle('ch45-geler', ORA, `mkdir -p ~/enquete && cd ~/enquete
+cp /u01/app/oracle/diag/tnslsnr/srv-ora/listener/trace/listener.log .
+cat > piste.sql <<'FIN'
+SET MARKUP CSV ON
+SET FEEDBACK OFF TERMOUT OFF
+SPOOL piste.csv
+SELECT event_timestamp, dbusername, os_username, userhost, action_name, object_name, return_code, sql_text, sql_binds
+FROM unified_audit_trail ORDER BY event_timestamp;
+SPOOL OFF
+EXIT
+FIN
+sqlplus -s / as sysdba @piste.sql
+sha256sum listener.log piste.csv | tee empreintes.txt
+wc -l piste.csv`, [/^[0-9a-f]{64} {2}piste\.csv$/m, /^\d{3,} piste\.csv$/m]),
+  sql('ch45-qui', `${TRAIL_PAGE}\nCOLUMN os_username FORMAT a8\nSELECT TO_CHAR(event_timestamp, 'HH24:MI') AS heure, dbusername, os_username, userhost, return_code\nFROM unified_audit_trail\nWHERE action_name = 'LOGON' AND userhost = 'pc-admin' AND event_timestamp > SYSTIMESTAMP - INTERVAL '1' HOUR\nORDER BY event_timestamp;`, [/LUCIE\s+user\s+pc-admin\s+1017$/m]),
+  root('ch45-porte', ORA, "grep --color=never 'HOST=pc-admin' ~oracle/enquete/listener.log | tail -n 3 | cut -c1-150", [/HOST=pc-admin/]),
+  sql('ch45-lu', `${TRAIL_PAGE}\nSELECT sql_text, COUNT(*) AS fois\nFROM (SELECT TO_CHAR(sql_text) AS sql_text FROM unified_audit_trail\n      WHERE dbusername = 'LUCIE' AND userhost = 'pc-admin' AND action_name = 'SELECT')\nGROUP BY sql_text;`, [/:B3/, /\s231$/m]),
+  sql('ch45-valeurs', `SET LINESIZE 100 PAGESIZE 60\nCOLUMN sql_binds FORMAT a70\nSELECT sql_binds FROM unified_audit_trail\nWHERE dbusername = 'LUCIE' AND userhost = 'pc-admin' AND sql_binds LIKE '%Dupin%'\nORDER BY event_timestamp DESC FETCH FIRST 5 ROWS ONLY;`, [/Anne Dupin #2\(18\):4970-1012-3456-789 /]),
+  sql('ch45-victimes', `COLUMN victime FORMAT a20\nSELECT REGEXP_SUBSTR(TO_CHAR(sql_binds), ':([^#]+) #2', 1, 1, NULL, 1) AS victime,\n       COUNT(*) AS essais,\n       MAX(TO_NUMBER(REGEXP_SUBSTR(TO_CHAR(sql_binds), '#2.([0-9]+)', 1, 1, NULL, 1))) AS chiffres_connus\nFROM unified_audit_trail\nWHERE dbusername = 'LUCIE' AND userhost = 'pc-admin' AND sql_binds IS NOT NULL\nGROUP BY REGEXP_SUBSTR(TO_CHAR(sql_binds), ':([^#]+) #2', 1, 1, NULL, 1);`, [/^Anne Dupin\s+\d+\s+18$/m, /^Paul Roche\s+\d+\s+18$/m]),
+  sql('ch45-modifie', `SET LINESIZE 100\nCOLUMN quand FORMAT a10\nSELECT facture_id, payee, versions_operation AS op, TO_CHAR(versions_starttime, 'HH24:MI:SS') AS quand\nFROM hotel.factures VERSIONS BETWEEN SCN MINVALUE AND MAXVALUE\nWHERE facture_id = 4\nORDER BY versions_startscn NULLS FIRST;`, [/^\s+4 N/m, /^\s+4 O U/m]),
+  sql('ch45-compte-base', `SELECT COUNT(*) FROM unified_audit_trail\nWHERE dbusername = 'LUCIE' AND userhost = 'pc-admin' AND action_name = 'SELECT';`, [/^\s+232$/m]),
+  root('ch45-compte-coffre', VAULT, `grep --color=never 'DBUSER:"LUCIE"' /var/log/audit-oracle.log | grep -c 'ACTION:"3"'`, [/^232$/m]),
+  sql('ch45-stop', `ALTER USER lucie ACCOUNT LOCK;\nCOLUMN username FORMAT a10\nCOLUMN machine FORMAT a12\nSELECT sid, serial#, username, machine FROM v$session WHERE username = 'LUCIE';`, [/^User altered\.$/m, /^no rows selected$/m]),
+  sql('ch45-cause', `SET LINESIZE 100\nCOLUMN grantee FORMAT a14\nCOLUMN table_name FORMAT a20\nCOLUMN column_name FORMAT a12\nSELECT p.grantee, p.table_name, p.privilege\nFROM dba_tab_privs p JOIN dba_tab_columns c ON c.owner = p.owner AND c.table_name = p.table_name\nWHERE p.owner = 'HOTEL' AND c.column_name = 'CARTE' AND p.privilege = 'SELECT'\nORDER BY 1, 2;`, [/^COMPTABILITE\s+CLIENTS\s+SELECT$/m, /^RECEPTION\s+CLIENTS_RECEPTION\s+SELECT$/m]),
+  sql('ch45-repare', `CREATE VIEW hotel.clients_compta AS\n  SELECT client_id, nom, courriel FROM hotel.clients;\nGRANT SELECT ON hotel.clients_compta TO comptabilite;\nREVOKE SELECT ON hotel.clients FROM comptabilite;\nCREATE OR REPLACE VIEW hotel.clients_reception AS\n  SELECT client_id, nom, courriel FROM hotel.clients;`, [/^View created\.$/m, /^Revoke succeeded\.$/m]),
+  sql('ch45-lucie', `ALTER USER lucie IDENTIFIED BY "mes vaches broutent du basilic" ACCOUNT UNLOCK;`, [/^User altered\.$/m]),
+  { ...oracle('ch45-rejoue', PC, `sqlplus -s -L 'lucie/"mes vaches broutent du basilic"'@${DATABASE} @vol.sql | head -n 12`, [/ORA-00942/]), user: 'user' },
+  sql('ch45-travail', `CONNECT lucie/"mes vaches broutent du basilic"\nSELECT nom, courriel FROM hotel.clients_compta WHERE client_id = 1;\nSELECT facture_id, montant FROM hotel.factures_a_payer;`, [/^Connected\.$/m, /^Anne Dupin/m]),
+  sql('ch45-facture', `SELECT facture_id, payee FROM hotel.factures WHERE facture_id = 4;\nUPDATE hotel.factures SET payee = 'N' WHERE facture_id = 4;\nCOMMIT;`, [/^1 row updated\.$/m, /^Commit complete\.$/m]),
+  sql('ch45-alarme', `COLUMN qui FORMAT a10\nSELECT TO_CHAR(quand, 'HH24:MI') AS minute, qui, COUNT(*) AS sonneries\nFROM hotel.alertes\nGROUP BY TO_CHAR(quand, 'HH24:MI'), qui\nHAVING COUNT(*) > 20;`, [/LUCIE\s+\d+$/m]),
 ];
