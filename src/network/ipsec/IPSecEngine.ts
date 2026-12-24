@@ -655,6 +655,8 @@ function randomIkeSpi(): string {
   return `0x${bytesToHex(systemRandom(8))}`;
 }
 
+const DYNAMIC_ENTRY_SEQUENCE = -1;
+
 const CERTIFICATE_KEY_SEED = 'cert-auth-key';
 
 type SaRemovalReason = 'manual' | 'lifetime' | 'dpd' | 'replaced' | 'shutdown' | 'peer';
@@ -2971,7 +2973,7 @@ export class IPSecEngine implements IProtocolEngine {
         if (!dynEntry.aclName || this.matchACL(dynEntry.aclName, pkt)) {
           // Build a synthetic CryptoMapEntry for the dynamic case
           return {
-            seq: -1,
+            seq: DYNAMIC_ENTRY_SEQUENCE,
             type: 'ipsec-isakmp',
             peers: ['0.0.0.0'],   // any peer
             transformSets: dynEntry.transformSets,
@@ -2983,6 +2985,11 @@ export class IPSecEngine implements IProtocolEngine {
       }
     }
     return null;
+  }
+
+  awaitsItsPeer(entry: CryptoMapEntry, pkt: IPv4Packet): boolean {
+    return entry.seq === DYNAMIC_ENTRY_SEQUENCE
+      && ![...this.ipsecSADB.values()].some((sas) => sas.some((sa) => selectorsCover(sa.trafficSelectors, pkt)));
   }
 
   findAllMatchingCryptoEntries(pkt: IPv4Packet, egressIface: string): CryptoMapEntry[] {

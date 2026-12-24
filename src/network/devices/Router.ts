@@ -3941,7 +3941,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
 
   private throughCryptoMap(ipPkt: IPv4Packet, iface: string): readonly IPv4Packet[] {
     const entry = this.ipsecEngine?.findMatchingCryptoEntry(ipPkt, iface);
-    if (!this.ipsecEngine || !entry) return [ipPkt];
+    if (!this.ipsecEngine || !entry || this.ipsecEngine.awaitsItsPeer(entry, ipPkt)) return [ipPkt];
     return this.ipsecEngine.processOutbound(ipPkt, iface, entry)
       ?? (this.ipsecEngine.consumeClearTextFallback() ? [ipPkt] : []);
   }
