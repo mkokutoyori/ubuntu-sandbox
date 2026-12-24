@@ -25,6 +25,7 @@ import { inspectedProcess } from './service/InspectedProcesses';
 import type { DaemonDescription, WorkerProcess } from './service/DaemonProcesses';
 import { APACHE2_UNIT_FILE, DAEMON_DEFAULTS_FILES, DISTRIBUTION_UNIT_FILES, DISTRIBUTION_WANTS, NGINX_UNIT_FILE } from './service/PackagedUnitFiles';
 import type { IEventBus } from '@/events/EventBus';
+import type { DomainEvent } from '@/events/types';
 import { LinuxService, type UnitCheck } from './service/LinuxService';
 import { conditionsHold } from './systemd/conditions/ConditionTests';
 import type { ConditionHost } from './systemd/conditions/ConditionHost';
@@ -1042,7 +1043,7 @@ export class LinuxServiceManager {
   }
 
   private journalUnitMessage(name: string, message: string, priority: 'info' | 'notice' | 'warning'): void {
-    this.bus?.publish({ topic: 'linux.service.message', payload: { deviceId: this.deviceId, name, message, priority } });
+    this.announce({ topic: 'linux.service.message', payload: { deviceId: this.deviceId, name, message, priority } });
   }
 
   mirrorUnit(name: string): void {
@@ -1153,7 +1154,7 @@ export class LinuxServiceManager {
       return;
     }
     u.failedReason = result;
-    this.bus?.publish({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: result, resultJournaled: true, startJobFailed: true } });
+    this.announce({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: result, resultJournaled: true, startJobFailed: true } });
   }
 
   private runOver(u: LinuxService, result: ServiceResult, stopped: boolean): void {
@@ -1166,7 +1167,7 @@ export class LinuxServiceManager {
     if (u.state !== 'failed') return;
     const alreadyReported = u.failedReason === result;
     u.failedReason = result;
-    if (!alreadyReported) this.bus?.publish({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: result, resultJournaled: true } });
+    if (!alreadyReported) this.announce({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: result, resultJournaled: true } });
   }
 
   private reportSettings(u: LinuxService): void {
@@ -1199,7 +1200,7 @@ export class LinuxServiceManager {
   }
 
   private reportUnitFile(u: LinuxService, text: string, priority = LOG_ERR): void {
-    this.bus?.publish({ topic: 'linux.service.unit-file-problem', payload: { deviceId: this.deviceId, name: u.name, text, priority } });
+    this.announce({ topic: 'linux.service.unit-file-problem', payload: { deviceId: this.deviceId, name: u.name, text, priority } });
   }
 
   private configChecks = new Map<string, (job: 'start' | 'reload') => OperationResult>();
@@ -1214,6 +1215,7 @@ export class LinuxServiceManager {
   /** Reactive sink — null until a device attaches its bus. */
   private bus: IEventBus | null = null;
   private deviceId = '';
+  private announcedBeforeTheBus: DomainEvent[] = [];
 
   constructor(
     readonly vfs: VirtualFileSystem,
@@ -1233,6 +1235,17 @@ export class LinuxServiceManager {
   attachBus(bus: IEventBus, deviceId: string): void {
     this.bus = bus;
     this.deviceId = deviceId;
+  }
+
+  private announce(event: DomainEvent): void {
+    if (this.bus === null) this.announcedBeforeTheBus.push(event);
+    else this.bus.publish(event);
+  }
+
+  takeFirstBootEvents(): readonly DomainEvent[] {
+    const events = this.announcedBeforeTheBus.map((event) => ({ ...event, payload: { ...event.payload, deviceId: this.deviceId } }) as DomainEvent);
+    this.announcedBeforeTheBus = [];
+    return events;
   }
 
   /**
@@ -1284,7 +1297,7 @@ export class LinuxServiceManager {
     if (event === 'restart' && this.unitNamed(name)?.conditionCheck?.holds === false) return;
     for (const l of this.listeners) l(event, name);
     const u = this.unitNamed(name);
-    this.bus?.publish({
+    this.announce({
       topic: LinuxServiceManager.LIFECYCLE_TOPIC[event],
       payload: {
         deviceId: this.deviceId,
@@ -1299,7 +1312,7 @@ export class LinuxServiceManager {
 
   private controlCommandVerdict(name: string, job: 'start' | 'reload', verdict: OperationResult): OperationResult {
     if (verdict.ok || verdict.controlExit === undefined) return verdict;
-    this.bus?.publish({
+    this.announce({
       topic: 'linux.service.control-exited',
       payload: { deviceId: this.deviceId, name, job, ...verdict.controlExit },
     });
@@ -1308,7 +1321,7 @@ export class LinuxServiceManager {
 
   private emitJob(topic: 'linux.service.starting' | 'linux.service.stopping' | 'linux.service.reloading', name: string): void {
     this.jobs.installed++;
-    this.bus?.publish({ topic, payload: { deviceId: this.deviceId, name } });
+    this.announce({ topic, payload: { deviceId: this.deviceId, name } });
   }
 
   private emitEnablement(
@@ -1317,14 +1330,14 @@ export class LinuxServiceManager {
     name: string,
     enabled: EnabledState,
   ): void {
-    this.bus?.publish({ topic, payload: { deviceId: this.deviceId, name, enabled } });
+    this.announce({ topic, payload: { deviceId: this.deviceId, name, enabled } });
   }
 
   private emitStateChanged(name: string, from: ServiceState, to: ServiceState): void {
     if (from === to) return;
     const unit = this.unitNamed(name);
     if (unit) stampUnitTransition(unit.timestamps, from, to, this.nowUsec(), this.journalMark(), this.unitsLeavingInactive.has(name));
-    this.bus?.publish({
+    this.announce({
       topic: 'linux.service.state-changed',
       payload: { deviceId: this.deviceId, name, from, to },
     });
@@ -1540,7 +1553,7 @@ export class LinuxServiceManager {
   }
 
   private decline(u: LinuxService, unmet: 'condition' | 'assert', outcome: OperationResult): OperationResult {
-    this.bus?.publish({ topic: 'linux.service.start-declined', payload: { deviceId: this.deviceId, name: u.name, unmet } });
+    this.announce({ topic: 'linux.service.start-declined', payload: { deviceId: this.deviceId, name: u.name, unmet } });
     return outcome;
   }
 
@@ -1567,7 +1580,7 @@ export class LinuxServiceManager {
     const refusal = triggerRefusal(u.name, { name: triggered, state: this.unitNamed(triggered)?.state ?? null });
     if (refusal === null) return null;
     this.reportUnitFile(u, `${fullUnitName(u.name)}: ${refusal}`);
-    this.bus?.publish({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: 'resources', resultJournaled: true, startJobFailed: true } });
+    this.announce({ topic: 'linux.service.failed', payload: { deviceId: this.deviceId, name: u.name, reason: 'resources', resultJournaled: true, startJobFailed: true } });
     return { ok: false, verbatim: true, error: jobFailedMessage(u.name) };
   }
 
@@ -2079,7 +2092,7 @@ export class LinuxServiceManager {
     // paths drift, and one of them forgetting is a residue that outlives
     // what a real box would have wiped.
     this.clearRuntimeDirectory(u);
-    this.bus?.publish({
+    this.announce({
       topic: 'linux.service.main-exited',
       payload: {
         deviceId: this.deviceId, name,
@@ -2112,7 +2125,7 @@ export class LinuxServiceManager {
     stampUnitTransition(u.timestamps, from, 'failed', this.nowUsec(), this.journalMark());
     this.emitStateChanged(name, from, 'activating');
     stampUnitTransition(u.timestamps, 'failed', 'activating', this.nowUsec(), this.journalMark());
-    this.bus?.publish({
+    this.announce({
       topic: 'linux.service.restart-scheduled',
       payload: { deviceId: this.deviceId, name, counter, delayMs },
     });
@@ -2136,7 +2149,7 @@ export class LinuxServiceManager {
     if (!u) return;
     u.startLimitHit = true;
     u.autoRestartPending = false;
-    this.bus?.publish({
+    this.announce({
       topic: 'linux.service.start-limited',
       payload: { deviceId: this.deviceId, name },
     });
@@ -2208,7 +2221,7 @@ export class LinuxServiceManager {
     u.failedReason = reason;
     u.mainPid = undefined;
     this.emitStateChanged(name, from, 'failed');
-    this.bus?.publish({
+    this.announce({
       topic: 'linux.service.failed',
       payload: { deviceId: this.deviceId, name, reason },
     });

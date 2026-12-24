@@ -775,7 +775,7 @@ export abstract class LinuxMachine extends EndHost
     //    inventory, lifecycle and system identity so lscpu / free / /proc /
     //    uptime / uname / hostnamectl stay coherent with the device.
     this.executor = new LinuxCommandExecutor(
-      profile.isServer, this.hardware, this.lifecycle, this.identity,
+      profile.isServer, this.hardware, this.lifecycle, this.identity, this.hostname,
     );
     // Wire the socket table before the event bus: the reactive
     // ServicePortProjection created in attachEventBus needs the table.

@@ -199,7 +199,7 @@ export class LinuxLogManager {
     this.kernelRing = [];
     this.dmesgBuffer = [];
     this.kmsgReadSerial = this.nextKernelSerial;
-    this.populateBootMessages(false);
+    this.populateBootMessages();
     this.seeding = false;
     this.syncJournalFiles();
   }
@@ -339,7 +339,7 @@ export class LinuxLogManager {
     if (past !== undefined) this.journald.adopt(this.journalsOnDisk());
     this.reloadJournaldConfig();
     this.journald.onRecord((record) => this.onJournalRecord(record));
-    this.populateBootMessages(false);
+    this.populateBootMessages();
     this.seeding = false;
     this.syncJournalFiles();
   }
@@ -879,7 +879,7 @@ export class LinuxLogManager {
   }
 
   // ── Boot message population ────────────────────────────────────
-  private populateBootMessages(seedUnitStarts = true): void {
+  private populateBootMessages(): void {
     const bt = this.bootTime;
 
     for (const km of kernelBootMessages(this.bootFacts)) {
@@ -888,51 +888,7 @@ export class LinuxLogManager {
 
     this.journald.withStamp(bt.getTime() * 1000 + 2_000_000, () => this.journald.start());
 
-    // Systemd boot messages
-    const systemdMsgs: Array<{ tag: string; unit: string; pid: number; msg: string; pri: number; fac: number }> = [
-      { tag: 'systemd', unit: 'systemd', pid: 1, msg: systemdBootBanner(), pri: 6, fac: 3 },
-      { tag: 'systemd', unit: 'systemd-journald.service', pid: 1, msg: 'Started Journal Service.', pri: 6, fac: 3 },
-      { tag: 'systemd', unit: 'systemd-logind.service', pid: 1, msg: 'Started User Login Management.', pri: 6, fac: 3 },
-      { tag: 'systemd', unit: 'cron.service', pid: 1, msg: 'Started Regular background program processing daemon.', pri: 6, fac: 3 },
-      { tag: 'systemd', unit: 'ssh.service', pid: 1, msg: 'Started OpenBSD Secure Shell server.', pri: 6, fac: 3 },
-      { tag: 'systemd', unit: 'multi-user.target', pid: 1, msg: 'Reached target Multi-User System.', pri: 6, fac: 3 },
-    ].filter((line) => seedUnitStarts || line.unit === 'systemd');
-
-    let offset = 2.0;
-    for (const sm of systemdMsgs) {
-      offset += 0.1;
-      this.addEntry({ priority: sm.pri, facility: sm.fac, unit: sm.unit, tag: sm.tag, message: sm.msg, pid: sm.pid, hostname: this.currentHostname(), ...(sm.unit === 'systemd' ? {} : { unitField: sm.unit }) }, bt.getTime() + offset * 1000);
-    }
-
-    // No seeded sshd lines here, deliberately.
-    //
-    // `Server listening on 0.0.0.0 port 22.` is already produced by the
-    // real event — `tcp.listener.changed` when the ssh unit binds its
-    // socket — and `PortActivityLogProjection` writes it with the pid the
-    // daemon actually has in the process table. Seeding a copy meant the
-    // same machine showed that line twice, once under an invented
-    // `sshd[1234]` that `ps aux | grep sshd` never matched.
-    //
-    // Son jumeau IPv6 (`Server listening on :: port 22.`) n'est pas
-    // ensemencé non plus, et pour la même raison : il vient de
-    // l'événement réel. Il l'a d'ailleurs longtemps été à tort — cette
-    // ligne était absente parce que le simulateur ne liait aucune écoute
-    // IPv6, et l'annoncer aurait décrit une socket inexistante. Depuis
-    // que `attachSshTcpListeners` ouvre les deux familles
-    // (docs/PRD-Sockets-Une-Seule-Verite.md §P2b), la socket existe, donc
-    // la ligne existe — écrite par le même pid que sa jumelle v4.
-
-    // Auth/logind messages
-    const logindPid = 456;
-    const authMsgs = [
-      'New seat seat0.',
-      'Watching system buttons on /dev/input/event0 (Power Button)',
-    ];
-    offset = 2.5;
-    for (const msg of authMsgs) {
-      offset += 0.1;
-      this.addEntry({ priority: 6, facility: 4, unit: 'systemd-logind', tag: 'systemd-logind', message: msg, pid: logindPid, hostname: this.currentHostname() }, bt.getTime() + offset * 1000);
-    }
+    this.addEntry({ priority: 6, facility: 3, unit: 'systemd', tag: 'systemd', message: systemdBootBanner(), pid: 1, hostname: this.currentHostname() }, bt.getTime() + 2_100);
 
     // Write initial log files
     this.writeInitialLogFiles();
