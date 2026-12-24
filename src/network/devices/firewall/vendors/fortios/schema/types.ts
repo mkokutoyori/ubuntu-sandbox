@@ -104,6 +104,8 @@ export interface FortiAttributeSpec {
   readonly unimplemented?: string;
   readonly showDefault?: boolean;
   readonly showInGet?: boolean;
+  readonly blankInGetUntilSet?: boolean;
+  readonly shownInGetWhen?: (object: FortiObjectView) => boolean;
   readonly getDisplay?: (value: string) => string;
   readonly getDisplayAll?: (values: readonly string[]) => string;
   readonly canonical?: (value: string) => string;
@@ -244,8 +246,24 @@ export interface FortiNat64VipPatch extends Omit<FortiVip6Patch, 'mappedFrom'> {
   readonly addRoute: boolean;
 }
 
+export interface FortiNat46VipPatch {
+  readonly name: string;
+  readonly externalFrom: string;
+  readonly externalTo: string;
+  readonly mappedFrom: string;
+  readonly externalInterfaces: readonly string[];
+  readonly sourceFilters: readonly string[];
+  readonly arpReply: boolean;
+  readonly addRoute: boolean;
+  readonly followsNat44: boolean;
+  readonly portForward?: FortiVip6Patch['portForward'];
+}
+
 export type FortiIpPool6Patch =
-  | { readonly name: string; readonly type: 'overload'; readonly startIP: string; readonly endIP: string }
+  | {
+    readonly name: string; readonly type: 'overload'; readonly startIP: string; readonly endIP: string;
+    readonly nat46: boolean; readonly addNat46Route: boolean;
+  }
   | { readonly name: string; readonly type: 'nptv6'; readonly internalPrefix: string; readonly externalPrefix: string };
 
 export interface FortiIpPoolPatch {
@@ -329,7 +347,7 @@ export interface FortiCentralSnat6Patch {
   readonly destinationAddresses: readonly string[];
   readonly protocol: number;
   readonly pools: readonly string[];
-  readonly nat64: boolean;
+  readonly family: 'nat66' | 'nat64' | 'nat46';
   readonly destinationPort: number;
 }
 
@@ -507,6 +525,7 @@ export interface FortiCommitDevice {
   applyShapingPolicy(draft: import('../../../model/PolicyStore').RuleDraft, position: number): void;
   removeShapingPolicy(id: string): void;
   applyVip(vip: FortiVipPatch): void;
+  applyNat46Vip(vip: FortiNat46VipPatch): void;
   applyFqdnVip(vip: FortiFqdnVipPatch): string | void;
   removeVip(name: string): void;
   applyCentralSnat(entry: FortiCentralSnatPatch): void;

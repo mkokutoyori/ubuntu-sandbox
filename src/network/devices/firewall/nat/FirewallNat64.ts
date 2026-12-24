@@ -1,16 +1,16 @@
 import {
-  computeIPv4Checksum, IP_PROTO_ICMP, IP_PROTO_TCP, type IPv4Packet, type IPv6Address, type IPv6Packet,
+  computeIPv4Checksum, IP_PROTO_ICMP, type IPv4Packet, type IPv6Address, type IPv6Packet,
 } from '@/network/core/types';
 import { decrementForForwarding } from '@/network/layers/internet/InternetLayer';
-import { Nat64Translator, type Nat64NexthopMtu, type Nat64Protocol, type Nat64SourcePool } from '@/network/nat/nat64/Nat64Translator';
+import { Nat64Translator, type Nat64SourcePool } from '@/network/nat/nat64/Nat64Translator';
+import type { Nat64NexthopMtu, Nat64Protocol } from '@/network/nat/nat64/PacketTranslation';
 import { Nat64Vip, type Nat64VipDefinition } from '@/network/nat/nat64/Nat64Vip';
 import type { AdmittedFlow } from '../l3/FirewallIpv6';
 import type { SecurityRule } from '../model/SecurityRule';
 import { flowKeyFromIpv6Packet, flowKeyFromPacket, icmpv6ErrorFlowKey, protocolOfIpv6 } from '../session/FlowKey';
-import type { FirewallSession, SessionTable } from '../session/SessionTable';
+import type { SessionTable } from '../session/SessionTable';
+import { linkCrossFamily, mirrorTcpState, nafInterface } from './CrossFamilySession';
 import { poolContains, type IpPool, type IpPoolAllocator } from './IpPool';
-
-export const NAF_INTERFACE_PREFIX = 'naf.';
 
 export interface TranslatedLeg {
   readonly policyEgress: string;
@@ -58,10 +58,6 @@ function fragmentable(packet: IPv4Packet): IPv4Packet {
   return released;
 }
 
-export function nafInterface(vdom: string): string { return `${NAF_INTERFACE_PREFIX}${vdom}`; }
-
-export function isNafInterface(iface: string): boolean { return iface.startsWith(NAF_INTERFACE_PREFIX); }
-
 export function nat64RuleId(vip: string): string { return `vip64:${vip}`; }
 
 export function nat64RouteId(pool: string): string { return `nat64:${pool}`; }
@@ -83,18 +79,6 @@ export class FirewallNat64 {
   forgetPool(vdom: string, pool: string): void {
     this.translators.delete(poolKey(vdom, pool));
     this.deps.sessions(vdom).clearMatching(session => session.crossFamily?.pool === pool);
-  }
-
-  onSessionClosed(vdom: string, session: FirewallSession): void {
-    const link = session.crossFamily;
-    if (link === undefined) return;
-    session.crossFamily = undefined;
-    link.peer.crossFamily = undefined;
-    const { c2s } = link.leg === 2 ? session : link.peer;
-    const local = { ip: c2s.sourceIP, port: c2s.sourcePort };
-    this.translators.get(poolKey(vdom, link.pool))?.releaseSession(
-      PROTOCOLS[c2s.protocol], local, { ip: c2s.destIP, port: c2s.protocol === IP_PROTO_ICMP ? local.port : c2s.destPort });
-    this.deps.sessions(vdom).close(link.peer, session.closeReason ?? 'clear');
   }
 
   forward6(ingress: string, packet: IPv6Packet): boolean {
@@ -153,7 +137,8 @@ export class FirewallNat64 {
       this.deps.observe(naf, 'in', translated);
       this.deps.injectIpv6(translated);
     }
-    if (held !== undefined) this.mirrorState(sessions, held.session);
+    const client = held?.session.crossFamily?.peer;
+    if (held !== undefined && client !== undefined) mirrorTcpState(sessions, client, held.session);
     return true;
   }
 
@@ -203,7 +188,7 @@ export class FirewallNat64 {
     const held = sessions.lookup(key);
     if (held !== undefined) {
       sessions.recordTraffic(held.session, held.direction, packet.totalLength);
-      this.mirrorState(sessions, held.session);
+      mirrorTcpState(sessions, ipv6Leg, held.session);
       return;
     }
     if (admitted.rule === undefined) return;
@@ -211,16 +196,12 @@ export class FirewallNat64 {
       ingressZone: '', egressZone: '', ingressInterface: nafInterface(vdom), egressInterface: egress,
       timeoutSec: ipv6Leg.timeoutSec, policyId: ipv6Leg.policyId, tcpState: ipv6Leg.tcpState,
     });
-    leg.crossFamily = { leg: 2, peer: ipv6Leg, pool };
-    ipv6Leg.crossFamily = { leg: 1, peer: leg, pool };
+    const local = { ip: key.sourceIP, port: key.sourcePort };
+    const remote = { ip: key.destIP, port: key.protocol === IP_PROTO_ICMP ? local.port : key.destPort };
+    linkCrossFamily(ipv6Leg, leg, pool, () => {
+      this.translators.get(poolKey(vdom, pool))?.releaseSession(PROTOCOLS[key.protocol], local, remote);
+    });
     sessions.recordTraffic(leg, 'c2s', packet.totalLength);
-  }
-
-  private mirrorState(sessions: SessionTable, ipv4Leg: FirewallSession): void {
-    const peer = ipv4Leg.crossFamily?.peer;
-    if (peer === undefined || ipv4Leg.c2s.protocol !== IP_PROTO_TCP) return;
-    ipv4Leg.tcpState = peer.tcpState;
-    if (ipv4Leg.timeoutSec !== peer.timeoutSec) sessions.setTimeout(ipv4Leg, peer.timeoutSec);
   }
 
   private poolOwning(address: string): { vdom: string; pool: IpPool } | undefined {
