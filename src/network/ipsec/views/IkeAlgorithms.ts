@@ -21,8 +21,8 @@ export type HashName = 'md5' | 'sha1' | 'sha256' | 'sha384' | 'sha512';
 
 export function hashNameOf(word: string): HashName | null {
   const compact = word.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^hmac|^esp|^ah/, '').replace(/hmac$/, '');
-  if (compact === 'md5') return 'md5';
-  if (compact === 'sha' || compact === 'sha1') return 'sha1';
+  if (compact === 'md5' || compact === 'md596') return 'md5';
+  if (compact === 'sha' || compact === 'sha1' || compact === 'sha196') return 'sha1';
   if (compact === 'sha256' || compact === 'sha2256') return 'sha256';
   if (compact === 'sha384' || compact === 'sha2384') return 'sha384';
   if (compact === 'sha512' || compact === 'sha2512') return 'sha512';

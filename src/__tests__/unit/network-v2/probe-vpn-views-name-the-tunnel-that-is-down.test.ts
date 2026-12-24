@@ -6,10 +6,11 @@
  * IKEv2 refusal was listed as v1; `get vpn ipsec stats tunnel` counted every selector up as soon as its tunnel was; the FortiGate VPN log named
  * the cookies of the previous SA (or none), announced the deletion of an SA that never existed and lost the quotes of an all-digit SPI;
  * a refused IKEv2 proposal or proof left nothing in the log of the responder; `nat outbound` translated nothing on VRP, which has no inside interface;
+ * VRP's hmac-sha1-96 was no known hash;
  * what a router answered in TCP to a host behind a tunnel left in clear; iptables knew neither esp nor ah by name;
  * an ESP packet read back from a pcap and replayed was not seen as ESP by the gateway.
  *
- * Discriminated on 6d7fabfd1: 12 of 13 cases fall. The one that passes either way is the witness, the tunnel of the same lab that comes up.
+ * Discriminated on 6d7fabfd1: 13 of 14 cases fall. The one that passes either way is the witness, the tunnel of the same lab that comes up.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resolve } from 'path';
@@ -80,6 +81,16 @@ describe('the views of a tunnel that is down', () => {
       [linux, 'SRV-ERP', 'ping -c 1 10.30.0.10'], [linux, 'PC-ANCELIN', 'ping -c 1 10.10.0.20'],
     );
     expect(out.slice(1).map((text) => text.includes('1 received'))).toEqual([false, false]);
+  });
+
+  it('hmac-sha1-96 is SHA-1 for the negotiation and for the view', async () => {
+    const out = await play(
+      [fortios, 'FGT-TREVAL', editPhaseOne('VPN-ANCELIN', 'set proposal 3des-sha1\nset dhgrp 2')],
+      [vrp, 'R-ANCELIN', 'system-view\nike proposal 20\nencryption-algorithm 3des\nauthentication-algorithm sha1\nintegrity-algorithm hmac-sha1-96\ndh group2\nquit\nquit\ndisplay ike proposal number 20'],
+      [linux, 'PC-ANCELIN', 'ping -c 1 10.10.0.20'],
+    );
+    expect(out[1]).toMatch(/Authentication algorithm +: SHA1\n/);
+    expect(out[2]).toContain('1 received');
   });
 
   it('the TCP a router answers through a tunnel is encrypted like its pings', async () => {
