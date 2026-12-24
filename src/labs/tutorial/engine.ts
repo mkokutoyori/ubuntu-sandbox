@@ -13,6 +13,7 @@ import { plainPrompt } from '@/bash/runtime/PromptString';
 import { bashPromptParts, formatBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
+import type { SubShellResult } from '@/terminal/subshells/ISubShell';
 import type { LoggingMonitorSource } from '@/network/devices/inspection/config/LoggingConfig';
 import { InteractionPlanRunner } from '@/shell/interaction/InteractionPlanRunner';
 import type { IShell, PendingInputDirective } from '@/shell/IShell';
@@ -53,6 +54,13 @@ export interface TutorialStep {
   readonly untilUtcClock?: string;
   readonly powerSwitch?: { readonly device: string; readonly to: 'off' | 'on' };
   readonly keepBanner?: boolean;
+  readonly window?: string;
+  readonly leavesWaiting?: boolean;
+}
+
+interface SqlWindow {
+  readonly subShell: SqlPlusSubShell;
+  waiting?: { readonly command: string; readonly prompt: string; readonly answer: Promise<SubShellResult> };
 }
 
 export interface TutorialPart {
@@ -269,6 +277,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
   const loggedOn = new Map<string, string>();
   const variables: Record<string, string> = {};
   const records: TutorialRecord[] = [];
+  const sqlWindows = new Map<string, SqlWindow>();
   const loginShells = new WeakMap<LinuxShellSession, number | null>();
   for (const step of steps) {
     const device = devices.get(step.device) as unknown as SessionCapableDevice | undefined;
@@ -291,15 +300,39 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
     if (step.kind === 'sql') {
       const logon = substituteVariables(step.logon ?? SYSDBA_LOGON, variables);
       const launchPrompt = launchPromptOf(devices.get(step.device) as Equipment, user);
-      const { subShell, loginOutput, startupOutput, exited } = SqlPlusSubShell.create(devices.get(step.device) as Equipment, logon.split(' '), user);
-      if (step.logon !== undefined) parts.push({ command: `sqlplus ${logon}`, prompt: launchPrompt, output: [...loginOutput, ...startupOutput].join('\n') });
-      for (const line of exited ? [] : commands) {
-        const prompt = subShell.getPrompt();
-        const result = await settle(Promise.resolve(subShell.processLineCooperative(line)));
-        parts.push({ command: line, prompt, output: result.output.join('\n') });
-        if (result.exit) break;
+      const opened = step.window === undefined ? undefined : sqlWindows.get(step.window);
+      const launched = opened ?? SqlPlusSubShell.create(devices.get(step.device) as Equipment, logon.split(' '), user);
+      const window: SqlWindow = opened ?? { subShell: launched.subShell };
+      let closed = false;
+      if ('exited' in launched) {
+        closed = launched.exited;
+        if (step.logon !== undefined) parts.push({ command: `sqlplus ${logon}`, prompt: launchPrompt, output: [...launched.loginOutput, ...launched.startupOutput].join('\n') });
       }
-      subShell.dispose();
+      if (window.waiting !== undefined) {
+        const { command, prompt, answer } = window.waiting;
+        window.waiting = undefined;
+        parts.push({ command, prompt, output: (await settle(answer)).output.join('\n') });
+      }
+      const typedLines = closed || (opened !== undefined && step.input === '') ? [] : commands;
+      for (const [position, line] of typedLines.entries()) {
+        const prompt = window.subShell.getPrompt();
+        const answer = Promise.resolve(window.subShell.processLineCooperative(line));
+        if (step.leavesWaiting === true && position === typedLines.length - 1) {
+          window.waiting = { command: line, prompt, answer };
+          parts.push({ command: line, prompt, output: '' });
+          break;
+        }
+        const result = await settle(answer);
+        parts.push({ command: line, prompt, output: result.output.join('\n') });
+        closed = result.exit;
+        if (closed) break;
+      }
+      if (step.window !== undefined && !closed) {
+        sqlWindows.set(step.window, window);
+      } else {
+        if (step.window !== undefined) sqlWindows.delete(step.window);
+        window.subShell.dispose();
+      }
     } else if (step.kind === 'rman') {
       const { subShell, banner } = ReactiveRmanSubShell.create(devices.get(step.device) as Equipment, [...RMAN_LAUNCH.slice(1)], { user });
       const transcript = [...banner];
@@ -369,5 +402,6 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
       forbidden: (step.forbids ?? []).filter((pattern) => pattern.test(shown)).map(String),
     });
   }
+  for (const { subShell } of sqlWindows.values()) subShell.dispose();
   return { records, variables };
 }

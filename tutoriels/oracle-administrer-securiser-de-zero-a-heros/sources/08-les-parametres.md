@@ -3,7 +3,7 @@
 Bienvenue dans la deuxième partie ! Vous savez maintenant ce qu'est une base, comment lui parler et comment la réveiller le matin. Il est temps d'en prendre soin tous les jours : régler, agrandir, surveiller, réparer, automatiser.
 
 ::: info
-Cette partie repart d'une base neuve. Dans le simulateur, réimportez `labs/00-hotel.json` avant de commencer : vous retrouverez l'hôtel tel qu'il était au premier jour, avec ses défauts. Les parties 1 et 2 ne dépendent pas l'une de l'autre, et vous pouvez donc suivre celle-ci même si vous avez tout cassé dans la précédente. (Bravo, d'ailleurs. C'est comme ça qu'on apprend.)
+Cette partie repart d'une base neuve. Dans le simulateur, importez `labs/chapitre-08.json` avant de commencer : vous retrouverez l'hôtel tel qu'il était au premier jour, avec ses défauts. Les parties 1 et 2 ne dépendent pas l'une de l'autre, et vous pouvez donc suivre celle-ci même si vous avez tout cassé dans la précédente. (Bravo, d'ailleurs. C'est comme ça qu'on apprend.)
 :::
 
 Commençons par les réglages. Mme Sapin a acheté un nouveau logiciel de caisse. L'installateur, un monsieur pressé avec une mallette, a laissé un mot sur le comptoir : « Pour que ça marche, il faut mettre `open_cursors` à 500 et `processes` à 400. » Puis il est parti. À vous de jouer !
