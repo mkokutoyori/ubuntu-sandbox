@@ -2,7 +2,7 @@ import type { TutorialStep } from '@/labs/tutorial/engine';
 import { fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
 import { PRE_SHARED_KEYS } from '../keys';
 import { MILLS } from '../plan';
-import { IOS_CONFIGURED, VRP_CONFIGURED, listen, stopAndRead } from './listening';
+import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, SILENT, VRP_CONFIGURED, VRP_REFUSED, listen, stopAndRead } from './listening';
 
 const { treval, kermaric, ancelin, extranet } = MILLS;
 const SILO = '10.21.0.1';
@@ -12,10 +12,6 @@ const ALL_LOST = /, 100% packet loss/;
 const LINK_LAN = '0.0.0.255';
 const REPLIES = (count: number): RegExp => new RegExp(`Received = ${count}, Lost = 0`);
 const NO_REPLY = (count: number): RegExp => new RegExp(`Received = 0, Lost = ${count}`);
-const SILENT = [/^\s*$/];
-const REFUSED = { forbids: [/^%/m] };
-const VRP_REFUSED = { forbids: [/^Error/m] };
-const FORTIOS_REFUSED = { forbids: [/Command fail|command parse error|Unknown action/i] };
 
 const READING_IKEV1: readonly TutorialStep[] = [
   ios('ch07-remise-a-zero', 'R-KERMARIC', 'enable\nclear crypto session', SILENT),
