@@ -53,8 +53,8 @@ Bernard cherche de la place sur le disque. Il tombe sur deux fichiers de même t
 
 ```console
 oracle@srv-ora:~$ ls -l /u01/app/oracle/oradata/ORCL/*.ctl
--rw-r----- 1 oracle oinstall 15941632 Jan 18 13:23 /u01/app/oracle/oradata/ORCL/control01.ctl
--rw-r----- 1 oracle oinstall 15941632 Jan 18 13:23 /u01/app/oracle/oradata/ORCL/control02.ctl
+-rw-r----- 1 oracle oinstall 15941632 Jan 18 13:25 /u01/app/oracle/oradata/ORCL/control01.ctl
+-rw-r----- 1 oracle oinstall 15941632 Jan 18 13:25 /u01/app/oracle/oradata/ORCL/control02.ctl
 oracle@srv-ora:~$ rm /u01/app/oracle/oradata/ORCL/control02.ctl
 ```
 
@@ -129,7 +129,7 @@ Bernard veut se faire pardonner. « La prochaine fois, je serai prêt ! » Et il
 ```console
 oracle@srv-ora:~$ cp /u01/app/oracle/oradata/ORCL/control02.ctl /tmp/control02_au_cas_ou.ctl
 oracle@srv-ora:~$ ls -l /tmp/control02_au_cas_ou.ctl
--rw-r----- 1 oracle oinstall 15941632 Jan 18 13:35 /tmp/control02_au_cas_ou.ctl
+-rw-r----- 1 oracle oinstall 15941632 Jan 18 13:37 /tmp/control02_au_cas_ou.ctl
 ```
 
 L'intention est bonne. Mais la base, elle, continue de vivre. Un changement de journal, puis un arrêt :
@@ -333,7 +333,7 @@ AUTOBACKUP search with format "%F" not attempted because DBID was not set
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of restore command at 01/18/2027 14:15:07
+RMAN-03002: failure of restore command at 01/18/2027 14:17:53
 RMAN-06172: no AUTOBACKUP found or specified handle is not a valid copy or piece
 ```
 
@@ -371,8 +371,8 @@ RMAN> SET DBID 1603570525;
 executing command: SET DBID
 
 RMAN> RUN {
-2> SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/sauvegardes/%F';
-3> RESTORE CONTROLFILE FROM AUTOBACKUP;
+2>   SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/sauvegardes/%F';
+3>   RESTORE CONTROLFILE FROM AUTOBACKUP;
 4> }
 executing command: SET CONTROLFILE AUTOBACKUP FORMAT
 
@@ -611,8 +611,8 @@ RMAN> SET DBID 1603570525;
 executing command: SET DBID
 
 RMAN> RUN {
-2> SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/sauvegardes/%F';
-3> RESTORE SPFILE FROM AUTOBACKUP;
+2>   SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/sauvegardes/%F';
+3>   RESTORE SPFILE FROM AUTOBACKUP;
 4> }
 executing command: SET CONTROLFILE AUTOBACKUP FORMAT
 
