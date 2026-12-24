@@ -41,6 +41,7 @@ beforeEach(() => {
   installSimulationClock(new SimulationClock({ startPump: () => () => undefined, originMs: CAPTURE_DAY_MS }));
   resetAllOracleInstances();
   db = new OracleDatabase();
+  db.instance.startup();
   executor = db.connectAsSysdba().executor;
 });
 

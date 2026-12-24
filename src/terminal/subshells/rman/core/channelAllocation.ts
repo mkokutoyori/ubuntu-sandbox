@@ -1,9 +1,14 @@
+import type { IChannelPool } from '../channel/IChannelPool';
 import type { ChannelHandle } from '../channel/types';
 import type { RmanConfigSnapshot } from '../session/RmanConfig';
 
 const OPTIONS = new WeakMap<ChannelHandle, string>();
 
 export const FIRST_AUTOMATIC_CHANNEL = 'ORA_DISK_1';
+
+export function automaticChannelOpening(pool: Pick<IChannelPool, 'sidOf'> | undefined): string[] {
+  return [`allocated channel: ${FIRST_AUTOMATIC_CHANNEL}`, `channel ${FIRST_AUTOMATIC_CHANNEL}: SID=${pool?.sidOf(FIRST_AUTOMATIC_CHANNEL) ?? 0} device type=DISK`];
+}
 
 export function rememberChannelOptions(handle: ChannelHandle, options: string): void {
   if (options.trim() !== '') OPTIONS.set(handle, options);

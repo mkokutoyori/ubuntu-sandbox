@@ -1,11 +1,11 @@
-import { renderTable, type TableCell, type TableColumn } from '../../logind/SystemdTable';
+import { renderTable, type TableCell, type TableColumn } from '../SystemdTable';
 import type { SysCtlResult } from '../../LinuxProcessCommands';
 import type { LinuxService } from '../../service/LinuxService';
 import { fullUnitName, unitSuffix } from '../DependencyGraph';
 import { formatTimestamp, formatTimestampRelative } from '../SystemdTime';
 import type { UnitInspector } from '../properties/UnitInspector';
 import { listenedAddresses, type UnitFacts } from '../properties/UnitProperties';
-import { ANSI_HIGHLIGHT, ANSI_HIGHLIGHT_RED, painted } from './Highlight';
+import { painted, systemdPalette } from '../SystemdColors';
 
 export interface ActivationListRequest {
   readonly units: readonly LinuxService[];
@@ -28,8 +28,8 @@ function factsOf(type: 'timer' | 'socket', request: ActivationListRequest, inspe
 }
 
 function listed(columns: readonly TableColumn[], rows: readonly (readonly TableCell[])[], noun: string, { legend, all, color }: ActivationListRequest): SysCtlResult {
-  const table = rows.length === 0 && !legend ? '' : renderTable(columns, rows, legend);
-  const count = painted(`${rows.length} ${noun} listed.`, rows.length > 0 ? ANSI_HIGHLIGHT : ANSI_HIGHLIGHT_RED, color);
+  const table = rows.length === 0 && !legend ? '' : renderTable(columns, rows, legend, systemdPalette(color));
+  const count = painted(`${rows.length} ${noun} listed.`, rows.length > 0 ? 'highlight' : 'highlightRed', color);
   const hint = all ? '' : `\nPass --all to see loaded but inactive ${noun}, too.`;
   return { output: (table + (legend ? `\n${count}${hint}` : '')).replace(/\n$/, ''), exitCode: 0 };
 }

@@ -23,6 +23,7 @@
  * database when needed.
  */
 
+import type { ListenerLogEntry } from '@/database/oracle/listener/ListenerControl';
 import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { Errno } from '@/network/core/Errno';
@@ -30,7 +31,7 @@ import type { Equipment } from '@/network/equipment/Equipment';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
 import { alertXmlMessage, databaseAlertXmlPath, type AlertLogEntry } from '@/database/oracle/alert/AlertLog';
-import { listenerDiagnosticHome, ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, oracleError } from '@/database/oracle/OracleConfig';
 import { hostNowMs, hostOffsetLabel, hostWallDate } from '@/database/oracle/time/OracleHostClock';
 import { osAuditFileName } from '@/database/oracle/security/audit/OsAuditFile';
 import { datafileBytesOnDisk, declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
@@ -41,7 +42,7 @@ import { FLASHBACK_LOG_BYTES } from '@/database/oracle/storage/FlashbackLogs';
 import { FlashbackImageStore } from '@/database/oracle/storage/FlashbackImageStore';
 import { renderRedoStream, type RedoRecord } from '@/database/oracle/storage/RedoStream';
 import {
-  controlFileBanner, controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf,
+  hasControlFileBanner, controlFileBody, latestControlFileVersion, mergeControlFileImage, parseControlFileImage, controlFileStructureOf,
   type ControlFileImage, type ControlFileRecords, type ControlFileStructure,
 } from '@/database/oracle/storage/ControlFileImage';
 
@@ -139,6 +140,8 @@ function writeAsOracle(
     : dev.installSystemFile(path, content, 0, 0, mode, placed);
 }
 
+const BROKER_CONFIGURATION_FILE_BYTES = 8192;
+const BROKER_CONFIGURATION_FILE_CONTENT = '[ORACLE DATA GUARD BROKER CONFIGURATION FILE]';
 const FLASHBACK_LOG_HEADER_BYTES = 8192;
 
 export class OracleFilesystemSync {
@@ -190,18 +193,19 @@ export class OracleFilesystemSync {
       }),
 
       this.bus.subscribe('oracle.listener.connection-logged', (e) => {
-        const { deviceId } = e.payload;
+        const { deviceId, listener: name } = e.payload;
         const dev = this.dev(deviceId);
         const instance = this.ctx.resolveDatabase(deviceId)?.instance;
-        if (!dev || !instance) return;
-        const home = listenerDiagnosticHome(instance.hostName());
-        const entries = instance.listener.logEntries();
+        const listener = instance?.listenerNamed(name) ?? null;
+        if (!dev || !instance || listener === null) return;
+        const home = listener.diagnosticHome();
+        const entries = listener.logEntries();
         const clock = instance.hostClock();
         const host = { name: instance.hostName(), address: instance.hostAddress() };
-        const xml = (entry: { at: number; line: string }): string => alertXmlMessage(
-          { wallIso: hostWallDate(clock, entry.at).toISOString().slice(0, -1), offset: hostOffsetLabel(clock), text: entry.line }, 'tnslsnr', host);
+        const xml = ({ at, messages }: ListenerLogEntry): string => messages.map(text => alertXmlMessage(
+          { wallIso: hostWallDate(clock, at).toISOString().slice(0, -1), offset: hostOffsetLabel(clock), text }, 'tnslsnr', host)).join('');
         const last = entries[entries.length - 1];
-        this.mirrorLog(dev, deviceId, `${home}/trace/listener.log`, entries.length, last.line + '\n', () => instance.getListenerLogLines().join('\n') + '\n');
+        this.mirrorLog(dev, deviceId, `${home}/trace/${listener.alias.toLowerCase()}.log`, entries.length, listener.logText([last], entries[entries.length - 2]), () => listener.logText(entries));
         this.mirrorLog(dev, deviceId, `${home}/alert/log.xml`, entries.length, xml(last), () => entries.map(xml).join(''));
       }),
 
@@ -306,6 +310,13 @@ export class OracleFilesystemSync {
         });
         if (outcome === 'refused') e.payload.refuse('EACCES');
         else if (outcome !== 'written') e.payload.refuse(outcome);
+      }),
+
+      this.bus.subscribe('oracle.dataguard.broker-files-requested', (e) => {
+        const dev = this.dev(e.payload.deviceId);
+        for (const path of e.payload.paths) {
+          if (dev !== null && !this.fileExists(dev, path)) dev.createFileAsOracle?.(path, BROKER_CONFIGURATION_FILE_CONTENT, { declaredSizeBytes: BROKER_CONFIGURATION_FILE_BYTES, mode: ORACLE_CREATED_FILE_MODE, exclusive: false });
+        }
       }),
 
       this.bus.subscribe('oracle.block-change-tracking.file-removed', (e) => {
@@ -648,10 +659,12 @@ export class OracleFilesystemSync {
     const db = this.ctx.resolveDatabase(deviceId);
     if (!dev || !db) return;
     const structure = this.controlFileStructure(deviceId);
-    db.instance.getControlFilePaths().forEach((path, index) => {
-      const current = this.readAsOracle(dev, path);
-      if (current === null || !current.startsWith(controlFileBanner(index))) return;
-      const merged = { ...mergeControlFileImage(parseControlFileImage(current), structure), ...records };
+    const copies = db.instance.getControlFilePaths().map((path) => ({ path, text: this.readAsOracle(dev, path) }));
+    const mounted = db.instance.state === 'MOUNT' || db.instance.state === 'OPEN';
+    const written = mounted ? { version: latestControlFileVersion(copies) + 1 } : {};
+    copies.forEach(({ path, text: current }, index) => {
+      if (current === null || !hasControlFileBanner(current)) return;
+      const merged = { ...mergeControlFileImage(parseControlFileImage(current), structure), ...records, ...written };
       writeAsOracle(dev, path, controlFileBody(index, merged));
     });
   }
@@ -661,9 +674,9 @@ export class OracleFilesystemSync {
     const db = this.ctx.resolveDatabase(deviceId);
     if (!dev || !db) return;
     const instance = db.instance;
-    const corruptControlFiles = instance.getControlFilePaths().filter((path, index) => {
+    const corruptControlFiles = instance.getControlFilePaths().filter((path) => {
       const current = this.readAsOracle(dev, path);
-      return current !== null && !current.startsWith(controlFileBanner(index));
+      return current !== null && !hasControlFileBanner(current);
     });
     const system = (db.storage as import('@/database/oracle/OracleStorage').OracleStorage).listDatafiles().find((file) => file.tablespace === 'SYSTEM');
     const systemImage = system === undefined ? null : this.readAsOracle(dev, system.path);

@@ -111,6 +111,7 @@ export interface OsSecurityContext {
   /** Client's real IPv4, set only for TCP (Oracle Net) connections — used by DCD. */
   clientIp?: string;
   clientPort?: number;
+  clientPid?: number;
   nls?: ClientNls;
 }
 

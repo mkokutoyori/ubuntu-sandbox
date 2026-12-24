@@ -12,6 +12,7 @@
  *   any ──dispose()/EXIT──▶ DISCONNECTED
  */
 
+import { ChannelSessions } from '../core/channelSessions';
 import { FailureSessionState } from '../commands/FailureCommands';
 import { ORACLE_HOME_VERSION_LINE, ORACLE_TOOLS_COPYRIGHT_LINE, RMAN_RELEASE_LINE } from '@/database/oracle/commands/OracleRelease';
 import type { DeletionPreview } from '../commands/DeleteCommand';
@@ -22,6 +23,9 @@ import { RmanEventBus } from '../reactive/RmanEventBus';
 import { createAggregations, type ReactiveAggregations, type SessionMetrics } from '../reactive/aggregations';
 import { ReactiveChannelPool } from '../channel/ReactiveChannelPool';
 import { channelsInForce } from '../core/channelAllocation';
+import { DEFAULT_NUMBER_WIDTH } from '../core/queryReport';
+import { isPlsqlBlock, isSqlStatement } from '../core/sqlStatement';
+import { commentStart } from '../core/statementReader';
 import { BlockBody, closingBraceAt, withoutBlockOpening } from '../core/blockBody';
 import { RmanBusBridge } from '../RmanBusBridge';
 import { InMemoryRmanCatalog } from '../catalog/InMemoryRmanCatalog';
@@ -45,7 +49,7 @@ import type { CatalogSnapshot } from '../catalog/types';
 import type { RmanJob } from '../job/types';
 import type { RmanCompletionSources } from '../completion/RmanCompleter';
 import { connectedToAuxiliary, connectedToTarget, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, rmanFailure, rmanBareMessage, rmanMessage, rmanStack } from '../core/RmanMessages';
-import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { rmanClientLogonError, rmanSessionLogonFailure, type RmanConnection } from '../RmanClientNls';
 import { MaintenanceChannels, isMaintenanceAllocation } from '../core/maintenanceChannels';
 import { databaseNotCatalogedError, notConnectedToTargetError } from '../core/notConnected';
@@ -95,18 +99,7 @@ function punctuationStack(): string[] {
 }
 
 function withoutComment(line: string): string {
-  let quote: string | null = null;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (quote !== null) {
-      if (ch === quote) quote = null;
-    } else if (ch === "'" || ch === '"') {
-      quote = ch;
-    } else if (ch === '#') {
-      return line.slice(0, i);
-    }
-  }
-  return line;
+  return line.slice(0, commentStart(line, null));
 }
 
 const SESSION_HANDLED_STATEMENT = /^(?:EXIT|QUIT|CONNECT\s+(?:TARGET|CATALOG|AUXILIARY)\b|RELEASE\s+CHANNEL\b|SET\s+(?:UNTIL|NEWNAME|MAXCORRUPT|BACKUP\s+COPIES|ARCHIVELOG\s+DESTINATION)\b)/;
@@ -119,6 +112,8 @@ const SCRIPT_HEAD = /^(?:CREATE|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT\b[^{;]*$/i;
 const SCRIPT_OPENING = /^(CREATE|REPLACE)\s+(?:(GLOBAL)\s+)?SCRIPT\s+(\S+?)\s*(?:COMMENT\s+('[^']*')\s*)?\{([\s\S]*)$/i;
 const BACKUP_STATEMENT = /^BACKUP\b/i;
 const JOB_STATEMENT = /^(?:RESTORE|RECOVER|BACKUP|VALIDATE|DUPLICATE|BLOCKRECOVER)\b/i;
+
+const STATEMENT_WITHOUT_TARGET = /^SET\s+(?:ECHO|DBID)\b/i;
 
 export class RmanSession implements IRmanSession {
   private readonly _bus:        RmanEventBus;
@@ -142,7 +137,8 @@ export class RmanSession implements IRmanSession {
   private _scriptCapture: { verb: 'CREATE' | 'REPLACE' | 'CREATE GLOBAL' | 'REPLACE GLOBAL'; name: string; comment: string; body: BlockBody; text: string[] } | null = null;
   /** User-aliased channels held by ALLOCATE CHANNEL. */
   private readonly _userChannels = new Map<string, import('../channel/types').ChannelHandle>();
-  private readonly _maintenanceChannels = new MaintenanceChannels();
+  private readonly _maintenanceChannels: MaintenanceChannels;
+  readonly channelSessions: ChannelSessions;
   /** Rename map populated by SET NEWNAME FOR DATAFILE inside a RUN block. */
   private readonly _setNewname = new Map<number, string>();
   private readonly _setMaxCorrupt = new Map<number, number>();
@@ -150,7 +146,7 @@ export class RmanSession implements IRmanSession {
   private readonly _connection = { announcedNotStarted: false };
   private readonly _setBackupCopies: { value?: number } = {};
   private readonly _setAutobackupFormat: { value?: string } = {};
-  private readonly _setEcho: { value: boolean } = { value: true };
+  private readonly _setEcho: { value: boolean } = { value: false };
   /** UNTIL TIME / UNTIL SCN binding set inside a RUN block — cleared on block close. */
   private readonly _setUntil: { untilTime?: string; untilScn?: number; untilRestorePoint?: string } = {};
   private readonly _detachedContext: IRmanOracleContext;
@@ -181,7 +177,9 @@ export class RmanSession implements IRmanSession {
       getDatafiles: { value: () => this._catalogedDatafiles() },
     });
     this._bus        = new RmanEventBus();
-    this._pool       = new ReactiveChannelPool(_options.channelConfigs);
+    this.channelSessions = new ChannelSessions(_ctx);
+    this._maintenanceChannels = new MaintenanceChannels(this.channelSessions);
+    this._pool       = new ReactiveChannelPool(_options.channelConfigs, this.channelSessions);
     if (_options.catalog) {
       this._catalog    = _options.catalog;
       this._ownsCatalog = false;
@@ -274,6 +272,7 @@ export class RmanSession implements IRmanSession {
     if (cleaned === '' || this._block !== null || this._scriptCapture !== null || this._scriptHead !== null || SCRIPT_HEAD.test(cleaned)) return null;
     const cleanedUpper = cleaned.toUpperCase();
     if (/^EXECUTE\b/.test(cleanedUpper)) return topLevelSyntaxError('execute');
+    if (isSqlStatement(cleaned)) return null;
     const verdict = allocateChannelOutsideRunError(cleaned) ?? maintenanceChannelIncompleteError(cleaned) ?? this._statementSyntaxError(cleaned);
     if (verdict !== null) return verdict;
     const stray = releaseChannelNameError(cleaned) ?? strayWordStatementError(cleaned);
@@ -288,6 +287,9 @@ export class RmanSession implements IRmanSession {
 
   processLine(line: string): Result<string[], RmanError> {
     this._journal.statement();
+    if (this._block === null && this._scriptCapture === null && isPlsqlBlock(line)) {
+      return this._dispatchOnTarget(line);
+    }
     const uncommented = withoutComment(line);
     const trimmed = uncommented.trim();
     if (this._scriptCapture !== null) return this._captureScriptLine(uncommented, line);
@@ -329,6 +331,7 @@ export class RmanSession implements IRmanSession {
     // One-shot line — strip optional trailing semicolon.
     const cleaned = trimmed.endsWith(';') ? trimmed.slice(0, -1).trim() : trimmed;
     const cleanedUpper = cleaned.toUpperCase();
+    if (isSqlStatement(cleaned)) return this._dispatchOnTarget(cleaned);
 
     if (/^EXECUTE\b/.test(cleanedUpper)) return err(topLevelSyntaxError('execute'));
 
@@ -336,7 +339,7 @@ export class RmanSession implements IRmanSession {
     if (allocateOutside !== null) return err(allocateOutside);
     const maintenanceIncomplete = maintenanceChannelIncompleteError(cleaned);
     if (maintenanceIncomplete !== null) return err(maintenanceIncomplete);
-    if (isMaintenanceAllocation(cleaned)) return this._maintenanceChannels.allocate(cleaned, formatFailureTime(this.wallNow?.()), `${ORACLE_CONFIG.NETWORK_ADMIN}/tnsnames.ora`);
+    if (isMaintenanceAllocation(cleaned)) return this._maintenanceChannels.allocate(cleaned, formatFailureTime(this.wallNow?.()));
     if (cleanedUpper === 'RELEASE CHANNEL' && this._maintenanceChannels.allocated) return ok(this._maintenanceChannels.release());
     if (cleanedUpper === 'RELEASE CHANNEL' && this._userChannels.size === 0) {
       return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'release', formatFailureTime(this.wallNow?.())), RMAN_ERRORS.RMAN_06474));
@@ -360,6 +363,7 @@ export class RmanSession implements IRmanSession {
     }
 
     if (cleanedUpper.startsWith('CONNECT TARGET')) {
+      if (this._targetConnected()) return err(rmanFailure(RMAN_ERRORS.RMAN_06167));
       const refused = this._clientLogonRefusal('target') ?? this._bequeathLogonRefusal(cleaned);
       if (refused !== null) return err(refused);
       const identifier = /@(\S+)/.exec(cleaned)?.[1]?.replace(/;$/, '');
@@ -369,11 +373,14 @@ export class RmanSession implements IRmanSession {
       if (outcome && outcome.ok === false) {
         return err(rmanFailure(RMAN_ERRORS.RMAN_04006, outcome.error));
       }
+      const name = outcome?.ok === true ? outcome.dbName : this._ctx.dbName;
+      const id = outcome?.ok === true ? outcome.dbId : this._ctx.dbId.value;
+      if (this._setDbid.value !== undefined && this._setDbid.value !== id && this._instanceMounted()) {
+        return err(rmanFailure(rmanMessage(RMAN_ERRORS.RMAN_06189, this._setDbid.value, id)));
+      }
       const r = this.connect(cleaned);
       if (!r.ok) return r as Result<string[], RmanError>;
       this._targetUser = (credentialsOf(cleaned)?.username || 'SYS').toUpperCase();
-      const name = outcome?.ok === true ? outcome.dbName : this._ctx.dbName;
-      const id = outcome?.ok === true ? outcome.dbId : this._ctx.dbId.value;
       return ok([this._announceTarget(name, id)]);
     }
 
@@ -385,12 +392,17 @@ export class RmanSession implements IRmanSession {
       return this._connectAuxiliary(cleaned);
     }
 
-    if (!this._targetConnected() && !this._answeredByCatalog(cleaned)) {
+    if (!this._targetConnected() && !this._answeredByCatalog(cleaned) && !STATEMENT_WITHOUT_TARGET.test(cleaned)) {
       return err(notConnectedToTargetError(cleaned, this.wallNow()));
     }
 
     this._selfShutdown = /^(?:SHUTDOWN|STARTUP\s+FORCE)\b/i.test(cleanedUpper);
     return this._dispatchAudited(cleaned);
+  }
+
+  private _dispatchOnTarget(statement: string): Result<string[], RmanError> {
+    if (!this._targetConnected()) return err(notConnectedToTargetError(statement, this.wallNow()));
+    return this._dispatchAudited(statement);
   }
 
   takeSuspendedDeletion(): DeletionPreview | null {
@@ -488,13 +500,21 @@ export class RmanSession implements IRmanSession {
     return err(refused);
   }
 
+  isTargetConnected(): boolean {
+    return this._targetConnected();
+  }
+
   private _targetConnected(): boolean {
     return this._state === 'CONNECTED' || this._state === 'RUNNING_JOB';
   }
 
-  private _controlFileMounted(): boolean {
+  private _instanceMounted(): boolean {
     const state = this._ctx.getInstanceState?.();
-    return this._targetConnected() && (state === undefined || state === 'MOUNT' || state === 'OPEN');
+    return state === undefined || state === 'MOUNT' || state === 'OPEN';
+  }
+
+  private _controlFileMounted(): boolean {
+    return this._targetConnected() && this._instanceMounted();
   }
 
   private _answeredByCatalog(statement: string): boolean {
@@ -617,7 +637,11 @@ export class RmanSession implements IRmanSession {
       setBackupCopies: this._setBackupCopies,
       setAutobackupFormat: this._setAutobackupFormat,
       setEcho:      this._setEcho,
-      setCommandId: (id: string) => this._journal.setCommandId(id, this._blockDepth > 0),
+      setNumberWidth: this._setNumberWidth,
+      setCommandId: (id: string) => {
+        this._journal.setCommandId(id, this._blockDepth > 0);
+        if (this._blockDepth > 0) this.channelSessions.identifyCommands(id);
+      },
       setUntil:     this._setUntil,
       runBlock:     (lines: string[], scriptName?: string) => this._runBlock(lines, scriptName),
       failures:     this._failures,
@@ -628,6 +652,8 @@ export class RmanSession implements IRmanSession {
 
   private readonly _auditedOperations = new Set<string>();
   private _targetUser = 'SYS';
+
+  private readonly _setNumberWidth = { value: DEFAULT_NUMBER_WIDTH };
 
   private _failedJob: RmanError | null = null;
 
@@ -709,7 +735,7 @@ export class RmanSession implements IRmanSession {
           return r;
         }
         if (r.value.length > 0) printed = true;
-        const separated = JOB_STATEMENT.test(cmd) || r.value.length === 0 || index === lines.length - 1 ? r.value : [...r.value, ''];
+        const separated = JOB_STATEMENT.test(cmd) || r.value.length === 0 || r.value.at(-1) === '' || index === lines.length - 1 ? r.value : [...r.value, ''];
         if (interleaved) this._emitBlockOutput(separated);
         else output.push(...separated);
       }
@@ -759,6 +785,7 @@ export class RmanSession implements IRmanSession {
   dispose(): void {
     if (this._disposed) return;
     this._disposed = true;
+    this.channelSessions.close();
     this._journal.close();
     if (this._state !== 'DISCONNECTED') this._transition('DISCONNECTED');
     this._bus.emit({ type: 'DISCONNECTED' });

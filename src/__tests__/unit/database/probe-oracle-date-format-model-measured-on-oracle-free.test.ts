@@ -36,6 +36,7 @@ let executor: ReturnType<OracleDatabase['connectAsSysdba']>['executor'];
 beforeEach(() => {
   resetAllOracleInstances();
   db = new OracleDatabase();
+  db.instance.startup();
   executor = db.connectAsSysdba().executor;
 });
 

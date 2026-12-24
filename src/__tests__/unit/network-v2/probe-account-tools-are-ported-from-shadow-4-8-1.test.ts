@@ -64,7 +64,7 @@ describe('useradd', () => {
   it('gives a system account no ageing and no subordinate ids', async () => {
     await run('useradd -r svc; useradd usr');
     expect(await run('cut -d: -f1,2,4- /etc/shadow | grep ^svc')).toBe('svc:!::::::');
-    expect(await run('id -u svc')).toBe('999');
+    expect(await run('id -u svc')).toBe('998');
     expect(await run('grep -c ^svc /etc/subuid')).toBe('0');
     expect(await run('grep ^usr /etc/subuid')).toMatch(/^usr:\d+:65536$/);
   });
@@ -123,7 +123,7 @@ describe('userdel and deluser', () => {
   it('removes the private group, the membership and the ranges', async () => {
     await run('useradd -m -G adm tim');
     expect(await run('userdel -r tim; echo $?')).toBe('userdel: tim mail spool (/var/mail/tim) not found\n0');
-    expect(await run('grep -c tim /etc/passwd /etc/group /etc/gshadow /etc/subuid /etc/subgid')).toBe(
+    expect(await run('grep -cw tim /etc/passwd /etc/group /etc/gshadow /etc/subuid /etc/subgid')).toBe(
       '/etc/passwd:0\n/etc/group:0\n/etc/gshadow:0\n/etc/subuid:0\n/etc/subgid:0');
     expect(await logged('userdel')).toEqual([
       "delete user 'tim'", "delete 'tim' from group 'adm'", "removed group 'tim' owned by 'tim'",

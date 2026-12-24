@@ -23,7 +23,7 @@ import { yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
 import { millisecondsSinceUtcMidnight, simulationNowMs } from '@/network/core/SystemClock';
 
 import { PathClock } from '../core/time/PathClock';
-import { awaitQuotedIcmpError, collectTraceHops, type TraceProbeOutcome } from './host/traceHops';
+import { awaitQuotedIcmpError, collectTraceHops, type TraceHopHooks, type TraceProbeOutcome } from './host/traceHops';
 import { armEchoWait, type EchoOutcome } from './host/echoWait';
 import { dhcpv6WireLength } from '../dhcpv6/Dhcpv6Codec';
 import { Equipment } from '../equipment/Equipment';
@@ -122,7 +122,7 @@ import { PacketQueue } from '../core/PacketQueue';
 import {
   buildICMPError,
   mayGenerateICMPError,
-  mayGenerateICMPv6Error,
+  icmpv6ErrorLength, mayGenerateICMPv6Error,
   ICMP_FRAG_REASSEMBLY_TIME_EXCEEDED,
   ICMP_UNREACH_NET,
   ICMP_UNREACH_PROTO,
@@ -838,6 +838,10 @@ export abstract class EndHost extends Equipment {
   protected neighborParameters(_iface: string): NeighborParameters { return DEFAULT_NEIGHBOR_PARAMETERS; }
   protected adoptAdvertisedLinkParameters(_portName: string, _advertisement: NDPRouterAdvertisement): void {}
   protected get udpDiscoversPathMtu(): boolean { return false; }
+  protected tcpConnectDestination(remoteIp: string): string {
+    return remoteIp;
+  }
+
   protected get tcpEcnPolicy(): TcpEcnPolicy { return 'off'; }
   protected get tcpEcnFallsBack(): boolean { return true; }
   protected get tcpOptionPolicy(): TcpOptionPolicy { return { sack: true, timestamps: true, windowScaling: true }; }
@@ -1367,6 +1371,7 @@ export abstract class EndHost extends Equipment {
         return destination ? this.pathMtuTo(destination, linkMtu) : linkMtu;
       },
       ecnPolicy: () => this.tcpEcnPolicy,
+      connectDestination: (remoteIp) => this.tcpConnectDestination(remoteIp),
       ecnFallback: () => this.tcpEcnFallsBack,
       optionPolicy: () => this.tcpOptionPolicy,
       restartsAfterIdle: () => this.tcpRestartsAfterIdle,
@@ -4850,7 +4855,7 @@ export abstract class EndHost extends Equipment {
     if (this.isLocalAddress6(offendingPkt.sourceIP)) {
       const looped = createIPv6Packet(
         errorSource ?? offendingPkt.destinationIP, offendingPkt.sourceIP, IP_PROTO_ICMPV6, this.hopLimitTowards(offendingPkt.sourceIP),
-        { type: 'icmpv6', icmpType, code, invokingPacket: offendingPkt, ...extra }, 48,
+        { type: 'icmpv6', icmpType, code, invokingPacket: offendingPkt, ...extra }, icmpv6ErrorLength(offendingPkt),
       );
       if (this.loopLocal(looped).delivery === 'delivered') this.handleICMPv6('lo', looped);
       return;
@@ -4864,7 +4869,7 @@ export abstract class EndHost extends Equipment {
       type: 'icmpv6', icmpType, code, invokingPacket: offendingPkt, ...extra,
     };
     const errorPkt = createIPv6Packet(
-      srcIP, offendingPkt.sourceIP, IP_PROTO_ICMPV6, this.hopLimitTowards(offendingPkt.sourceIP), icmpError, 48,
+      srcIP, offendingPkt.sourceIP, IP_PROTO_ICMPV6, this.hopLimitTowards(offendingPkt.sourceIP), icmpError, icmpv6ErrorLength(offendingPkt),
     );
 
     const route = this.resolveIPv6Route(offendingPkt.sourceIP);
@@ -4944,6 +4949,7 @@ export abstract class EndHost extends Equipment {
     }
     const wire = this.encodeDnsQuery(name, qtype, options);
     if (!wire) return null;
+    options.onTransaction?.(wire.id);
 
     return new Promise<DnsMessage | null>((resolve) => {
       let timer: symbol | null = null;
@@ -4988,9 +4994,11 @@ export abstract class EndHost extends Equipment {
     serverIP: IPAddress | IPv6Address,
     name: string,
     qtype: string,
+    options: Pick<DnsQueryOptions, 'onTransaction'> = {},
   ): DnsExchange | null {
     const wire = this.encodeDnsQuery(name, qtype);
     if (!wire) return null;
+    options.onTransaction?.(wire.id);
     let sourcePort: number;
     try {
       sourcePort = this.socketTable.allocateEphemeralPort();
@@ -6258,7 +6266,7 @@ export abstract class EndHost extends Equipment {
     timeoutMs: number = 2000,
     probesPerHop: number = 3,
     firstTtl: number = 1,
-    hooks?: { onHop?: (hop: TracerouteHopResult) => void; shouldStop?: () => boolean; compressedWaitMs?: number },
+    hooks?: TraceHopHooks,
     method: TraceProbeMethod = { kind: 'icmp' },
     socket: TraceSocketOptions = {},
   ): Promise<TracerouteHopResult[]> {
@@ -6365,7 +6373,7 @@ export abstract class EndHost extends Equipment {
     timeoutMs: number = 2000,
     probesPerHop: number = 3,
     firstTtl: number = 1,
-    hooks?: { onHop?: (hop: TracerouteHopResult) => void; shouldStop?: () => boolean; compressedWaitMs?: number },
+    hooks?: TraceHopHooks,
     method: TraceProbeMethod = { kind: 'icmp' },
     socket: TraceSocketOptions = {},
   ): Promise<TracerouteHopResult[]> {

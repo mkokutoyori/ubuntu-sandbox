@@ -89,7 +89,7 @@ describe('the OS identity an Oracle client sends, as 19c records it', () => {
 
   it('a remote rman sends its OS user, host and program, and the target audits the same CLIENT USER and USERHOST', async () => {
     const { server, backup } = buildLab();
-    await backup.executeCommand(`cat > /tmp/who.rman <<'EOF'\nsql "create table rman_seen as select program p, module m, osuser o, machine h from v$session where program like 'rman%'";\nexit;\nEOF`);
+    await backup.executeCommand(`cat > /tmp/who.rman <<'EOF'\nsql "create table rman_seen as select distinct program p, module m, osuser o, machine h from v$session where program like 'rman%'";\nexit;\nEOF`);
     await backup.executeCommand(`rman target sys/oracle@${ORACLE_IP}:1521/ORCL cmdfile=/tmp/who.rman`);
     expect(await asOracle(server, ["SELECT p || '|' || m || '|' || o || '|' || h FROM rman_seen;"])).toEqual([
       'rman@srv-backup (TNS V1-V3)|rman@srv-backup (TNS V1-V3)|root|srv-backup',

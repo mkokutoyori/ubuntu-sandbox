@@ -86,15 +86,7 @@ export class UnitPrograms {
       host.report(unit.id, 'Failed to load environment files: No such file or directory');
       return 'No such file or directory';
     }
-    const environment: Record<string, string> = {
-      ...host.managerEnvironment(),
-      ...(mainPid === null ? {} : { MAINPID: String(mainPid) }),
-      ...unit.directoryVariables,
-      ...extra,
-      ...(unit.ownsAccount && identity !== null ? this.accountVariables(identity) : {}),
-      ...settings.environment,
-      ...files,
-    };
+    const environment = this.environmentOf(unit, settings, files, mainPid, extra);
     const directory = settings.workingDirectory;
     const wanted = directory === null ? '/' : directory.path === '~' ? identity?.home ?? '/' : directory.path;
     const confinement = command.escapesSandbox ? null : unit.confinement;
@@ -130,6 +122,25 @@ export class UnitPrograms {
         this.complainAboutStep(unit.id, process.pid, refusal.step, command.path, refusal.reason);
         process.begin(refusal.step);
       },
+    };
+  }
+
+  argumentsOf(unit: UnitIdentity, settings: ServiceSettings, command: ExecCommand): string[] {
+    return expandedArguments(command, this.environmentOf(unit, settings, this.environmentFiles(settings) ?? {}, null, {}));
+  }
+
+  private environmentOf(
+    unit: UnitIdentity, settings: ServiceSettings, files: Readonly<Record<string, string>>, mainPid: number | null, extra: Readonly<Record<string, string>>,
+  ): Record<string, string> {
+    const identity = this.host.account(unit.user);
+    return {
+      ...this.host.managerEnvironment(),
+      ...(mainPid === null ? {} : { MAINPID: String(mainPid) }),
+      ...unit.directoryVariables,
+      ...extra,
+      ...(unit.ownsAccount && identity !== null ? this.accountVariables(identity) : {}),
+      ...settings.environment,
+      ...files,
     };
   }
 

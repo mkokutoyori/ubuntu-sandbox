@@ -55,13 +55,13 @@ type Values = Map<StatisticName, number>;
 export class StatisticsLedger {
   private readonly system: Values = new Map();
   private readonly sessions = new Map<number, Values>();
+  private peakSessions = 0;
 
-  constructor(private readonly backgroundSessions: number) {
-    this.seedBackground();
-  }
+  get sessionsHighWater(): number { return this.peakSessions; }
 
   logon(sid: number): void {
     this.sessions.set(sid, new Map());
+    this.peakSessions = Math.max(this.peakSessions, this.sessions.size);
     this.add(sid, 'logons cumulative', 1);
   }
 
@@ -92,14 +92,10 @@ export class StatisticsLedger {
   clear(): void {
     this.system.clear();
     this.sessions.clear();
-    this.seedBackground();
+    this.peakSessions = 0;
   }
 
   private addToSystem(name: StatisticName, amount: number): void {
     this.system.set(name, (this.system.get(name) ?? 0) + amount);
-  }
-
-  private seedBackground(): void {
-    this.system.set('logons cumulative', this.backgroundSessions);
   }
 }

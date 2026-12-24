@@ -65,7 +65,7 @@ FIN         INPUT_TYPE    STATUS
 19/01 12:51 DB FULL       COMPLETED
 19/01 13:00 ARCHIVELOG    COMPLETED
 19/01 14:00 ARCHIVELOG    COMPLETED
-19/01 14:22 ARCHIVELOG    COMPLETED
+19/01 14:23 ARCHIVELOG    COMPLETED
 19/01 14:35 ARCHIVELOG    COMPLETED
 19/01 14:45 DB FULL       COMPLETED
 
@@ -93,11 +93,11 @@ oracle@srv-ora:~$ rman target /
 [... 5 lignes omises ...]
 RMAN> RESTORE DATABASE VALIDATE;
 [... 9 lignes omises ...]
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_7a5cse7s_1_1.bkp tag=NOTAIRE
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270118_7f5cse7v_1_1.bkp tag=NOTAIRE
 [... 4 lignes omises ...]
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270119_905cuj42_1_1.bkp tag=TAG20270119T144522
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270119_9d5cuj4f_1_1.bkp tag=TAG20270119T144535
 [... 4 lignes omises ...]
-channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270119_8v5cuj42_1_1.bkp tag=TAG20270119T144522
+channel ORA_DISK_1: piece handle=/sauvegardes/ORCL_20270119_9c5cuj4f_1_1.bkp tag=TAG20270119T144535
 [... 2 lignes omises ...]
 Finished restore at 19-JAN-27
 [... 1 ligne omise ...]
@@ -564,7 +564,7 @@ connected to target database: ORCL (DBID=1603570525)
 RMAN> BACKUP DATABASE PLUS ARCHIVELOG;
 [... 80 lignes omises ...]
 Starting Control File and SPFILE Autobackup at 19-JAN-27
-piece handle=/sauvegardes/c-1603570525-20270119-0f comment=NONE
+piece handle=/sauvegardes/c-1603570525-20270119-11 comment=NONE
 Finished Control File and SPFILE Autobackup at 19-JAN-27
 ```
 

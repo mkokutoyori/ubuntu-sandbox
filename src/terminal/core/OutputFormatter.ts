@@ -107,6 +107,7 @@ export function parseAnsiToSegments(text: string): TextSegment[] {
   let underline = false;
   let inverse = false;
   let fg: string | undefined;
+  let baseColor: number | undefined;
   let bg: string | undefined;
   let match: RegExpExecArray | null;
 
@@ -117,8 +118,9 @@ export function parseAnsiToSegments(text: string): TextSegment[] {
     // de RENDU, donc elle est appliquée au moment de construire le
     // segment. Sans couleur explicite, on retombe sur les couleurs par
     // défaut d'un terminal sombre, sinon inverser ne se verrait pas.
-    const av = inverse ? (bg ?? DEFAULT_BG) : fg;
-    const ar = inverse ? (fg ?? DEFAULT_FG) : bg;
+    const shown = baseColor === undefined ? fg : ANSI_FG[bold ? baseColor + 60 : baseColor];
+    const av = inverse ? (bg ?? DEFAULT_BG) : shown;
+    const ar = inverse ? (shown ?? DEFAULT_FG) : bg;
     segments.push(buildSegment(chunk, av, ar, bold, { dim, italic, underline }));
   };
 
@@ -131,7 +133,7 @@ export function parseAnsiToSegments(text: string): TextSegment[] {
       const code = codes[i];
       if (code === 0) {
         bold = dim = italic = underline = inverse = false;
-        fg = bg = undefined;
+        fg = bg = baseColor = undefined;
       } else if (code === 1) bold = true;
       else if (code === 2) dim = true;
       else if (code === 3) italic = true;
@@ -141,11 +143,12 @@ export function parseAnsiToSegments(text: string): TextSegment[] {
       else if (code === 23) italic = false;
       else if (code === 24) underline = false;
       else if (code === 27) inverse = false;
-      else if (code === 38) { const r = couleurEtendue(codes, i); fg = r.couleur ?? fg; i = r.fin; }
+      else if (code === 38) { const r = couleurEtendue(codes, i); fg = r.couleur ?? fg; if (r.couleur) baseColor = undefined; i = r.fin; }
       else if (code === 48) { const r = couleurEtendue(codes, i); bg = r.couleur ?? bg; i = r.fin; }
-      else if (code === 39) fg = undefined;
+      else if (code === 39) fg = baseColor = undefined;
       else if (code === 49) bg = undefined;
-      else if (ANSI_FG[code]) fg = ANSI_FG[bold ? code + 60 : code] ?? ANSI_FG[code];
+      else if (code >= 30 && code <= 37) baseColor = code;
+      else if (ANSI_FG[code]) { fg = ANSI_FG[code]; baseColor = undefined; }
       else if (ANSI_BG[code]) bg = ANSI_BG[code];
     }
   }

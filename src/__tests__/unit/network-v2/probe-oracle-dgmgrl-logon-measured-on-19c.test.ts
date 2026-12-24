@@ -12,6 +12,9 @@
  * logon: the remote broker commands then went with a hard-coded SYS/oracle and a hard-coded client identity
  * ('oracle'@'primary').
  *
+ * Typed commands are not echoed when they come from a pipe, and -silent prints no prompt; the broker of this lab is not
+ * started, so a connected session answers ORA-16525.
+ *
  * Discriminated with `git stash push -- src/terminal`: 8 of the 9 cases fail (the OS-authentication case, a member of
  * dba with a wrong SYS password still connected AS SYSDBA, fails on the -silent line it reads; it also keeps the new
  * logon from refusing what 19c admits). The WITNESS (a credentialed local connect reaches the broker AS SYSDBA) passes
@@ -90,33 +93,32 @@ describe('how dgmgrl logs on, as 19c does', () => {
     const { server } = buildLab();
     const out = String(await server.executeCommand(`su - oracle -c "dgmgrl -silent <<'EOF'\nshow configuration;\nconnect /\nshow configuration;\nEOF"`));
     expect(lines(out)).toEqual([
-      'DGMGRL> show configuration',
       'not logged on',
-      'DGMGRL> connect /',
       'Connected to "ORCL"',
-      'DGMGRL> show configuration',
-      'ORA-16532: Oracle Data Guard broker configuration does not exist',
+      'ORA-16525: The Oracle Data Guard broker is not yet available.',
+      '',
+      'Configuration details cannot be determined by DGMGRL',
     ]);
   });
 
   it('a remote logon with a wrong password is refused with ORA-01017, and nothing reaches the broker', async () => {
     const { client } = buildLab();
     const out = await asOracle(client, `dgmgrl sys/wrong@${ORACLE_IP}:1521/ORCL`);
-    expect(out).toContain('Welcome to DGMGRL, type "help" for information.\nORA-01017: invalid username/password; logon denied\n\nDGMGRL> show configuration\nnot logged on');
+    expect(out).toContain('Welcome to DGMGRL, type "help" for information.\nORA-01017: invalid username/password; logon denied\n\nDGMGRL> not logged on');
     expect(out).not.toContain('Connected');
   });
 
   it('a listener nobody serves answers Unable to connect, the error and Failed.', async () => {
     const { client } = buildLab();
     const out = await asOracle(client, `dgmgrl sys/oracle@${ORACLE_IP}:1599/ORCL`);
-    expect(out).toContain(`Unable to connect to database using ${ORACLE_IP}:1599/ORCL\nORA-12541: TNS:no listener\n\nFailed.\nDGMGRL> show configuration\nnot logged on`);
+    expect(out).toContain(`Unable to connect to database using ${ORACLE_IP}:1599/ORCL\nORA-12541: TNS:no listener\n\nFailed.\nDGMGRL> not logged on`);
   });
 
   it('remote broker commands go with the typed credentials and the client identity', async () => {
     const { server, client } = buildLab();
     await server.executeCommand(`su - oracle -c "sqlplus -s / as sysdba <<'EOF'\nALTER USER sys IDENTIFIED BY Changed_1;\nEOF"`);
     const out = await asOracle(client, `dgmgrl sys/Changed_1@${ORACLE_IP}:1521/ORCL`);
-    expect(out).toContain('Connected as SYSDBA.\nDGMGRL> show configuration\nORA-16532: Oracle Data Guard broker configuration does not exist');
+    expect(out).toContain('Connected as SYSDBA.\nDGMGRL> ORA-16525: The Oracle Data Guard broker is not yet available.');
     const hosts = lines(await server.executeCommand(`grep -h "USERHOST:" ${ADUMP}/*.aud | sort -u`));
     expect(hosts).toContain("USERHOST:[10] 'srv-backup'");
     expect(hosts).not.toContain("USERHOST:[7] 'primary'");
@@ -125,12 +127,12 @@ describe('how dgmgrl logs on, as 19c does', () => {
   it('a member of dba with a wrong SYS password is connected AS SYSDBA: OS authentication wins', async () => {
     const { server } = buildLab();
     const out = await asOracle(server, 'dgmgrl -silent sys/wrong');
-    expect(lines(out).slice(0, 3)).toEqual(['Connected to "ORCL"', 'DGMGRL> show configuration', 'ORA-16532: Oracle Data Guard broker configuration does not exist']);
+    expect(lines(out).slice(0, 3)).toEqual(['Connected to "ORCL"', 'ORA-16525: The Oracle Data Guard broker is not yet available.', '']);
   });
 
   it('WITNESS — a credentialed local connect reaches the broker AS SYSDBA', async () => {
     const { server } = buildLab();
     const out = await asOracle(server, 'dgmgrl sys/oracle');
-    expect(out).toContain('Connected to "ORCL"\nConnected as SYSDBA.\nDGMGRL> show configuration\nORA-16532: Oracle Data Guard broker configuration does not exist');
+    expect(out).toContain('Connected to "ORCL"\nConnected as SYSDBA.\nDGMGRL> ORA-16525: The Oracle Data Guard broker is not yet available.');
   });
 });

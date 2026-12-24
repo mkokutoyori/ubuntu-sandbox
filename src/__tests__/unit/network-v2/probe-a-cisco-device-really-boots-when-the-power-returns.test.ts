@@ -16,7 +16,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';
 import { CiscoSwitch } from '@/network/devices/CiscoSwitch';
 import { LinuxServer } from '@/network/devices/LinuxServer';
-import { VirtualTimeScheduler, __setDefaultScheduler, getDefaultScheduler } from '@/events/Scheduler';
+import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
 import { Cable } from '@/network/hardware/Cable';
 import { restoreProductionDefaults } from '../../support/productionDefaults';
 
@@ -52,9 +52,12 @@ async function routerWithCollector(): Promise<{ router: CiscoRouter; collector: 
   return { router, collector };
 }
 
+let clock: VirtualTimeScheduler;
+
 describe('a Cisco device boots when the power returns', () => {
   beforeEach(() => {
-    __setDefaultScheduler(new VirtualTimeScheduler());
+    clock = new VirtualTimeScheduler();
+    __setDefaultScheduler(clock);
     restoreProductionDefaults();
   });
 
@@ -98,11 +101,11 @@ describe('a Cisco device boots when the power returns', () => {
     const { router, collector } = await routerWithCollector();
     await collector.executeCommand('printf "local stratum 8\\nallow all\\n" >> /etc/chrony/chrony.conf; systemctl restart chrony');
     await type(router, 'configure terminal', 'ntp server 10.0.0.9', 'end');
-    getDefaultScheduler().advance(600_000);
+    clock.advance(600_000);
     expect(await type(router, 'show ntp status')).toContain('Clock is synchronized');
     cutThePower(router);
     expect(await type(router, 'enable', 'show ntp status')).toContain('Clock is unsynchronized');
-    getDefaultScheduler().advance(1_200_000);
+    clock.advance(1_200_000);
     expect(await type(router, 'show ntp status')).toContain('Clock is synchronized');
   });
 

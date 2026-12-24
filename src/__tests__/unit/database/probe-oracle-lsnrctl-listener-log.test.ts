@@ -4,13 +4,15 @@
  * is derived from the one observed encoding major<<24 | minor<<16 | patch<<12: 23.26.4 -> 387596288, hence 19.0.0.0.0 ->
  * 318767104) and the Net Services Administrator's Guide 23ai section "Analyzing Listener Logs" (entry grammar
  * `Timestamp * Connect Data [* Protocol Info] * Event [* SID | Service] * Return Code`; PROGRAM is empty for lsnrctl).
- * Captured on the container: timestamps carry milliseconds (DD-MON-YYYY HH24:MI:SS:FF3); status, services, reload and stop
- * write the CONNECT_DATA form with COMMAND=, ARGUMENTS=64, SERVICE=LISTENER, VERSION= and CONNECTION_ID=; set and show of
+ * Measured again on a 19c 19.9 listener, whose form the simulator writes: DD-MON-YYYY HH24:MI:SS (23ai adds milliseconds and a
+ * CONNECTION_ID) and an ISO timestamp line above the first entry of each second. Captured on the container: status, services, reload and stop
+ * write the CONNECT_DATA form with COMMAND=, ARGUMENTS=64, SERVICE=LISTENER and VERSION=; set and show of
  * log_status, trc_level, log_file and log_directory write `* <parameter> * 0`; `set log_status off` is itself logged and
  * `set log_status on` is not (logging is off when it is processed); `set log_file|log_directory` under ADR answers
  * TNS-01251 and logs `* log_file * 1251` followed by the TNS line; `set bogus` answers NL-00853 and logs nothing; a status
- * against a stopped listener logs nothing. Not modelled: CRS=ON in the stop entry (container only), the ISO timestamp lines
- * and "WARNING: Subscription for node down event" noise the real file also carries, ADR disabled mode.
+ * against a stopped listener logs nothing. The start, stop and reload notices, CRS=ON and
+ * the "WARNING: Subscription for node down event" line are covered by probe-oracle-lsnrctl-tnsping-measured-on-19c. Not
+ * modelled: ADR disabled mode.
  * Measured before the change: no lsnrctl command wrote anything to listener.log, and `lsnrctl set|show` answered
  * LSNRCTL-00112. All 8 cases fall before the change, the witness included (no listener.log existed until a client connected);
  * the witness only proves, after the change, that the file is created by an lsnrctl command and not by a connection.
@@ -38,7 +40,7 @@ function lab() {
   return { srv, run, log };
 }
 
-const STAMP = String.raw`\d{2}-[A-Z]{3}-\d{4} \d{2}:\d{2}:\d{2}:\d{3}`;
+const STAMP = String.raw`\d{2}-[A-Z]{3}-\d{4} \d{2}:\d{2}:\d{2}`;
 
 describe('listener.log and lsnrctl', () => {
   it('witness: the file exists once the listener ran a command', async () => {
@@ -54,7 +56,7 @@ describe('listener.log and lsnrctl', () => {
     await l.run('lsnrctl reload');
     const text = await l.log();
     for (const command of ['status', 'services', 'reload']) {
-      expect(text).toMatch(new RegExp(`^${STAMP} \\* \\(CONNECT_DATA=\\(CID=\\(PROGRAM=\\)\\(HOST=[^)]+\\)\\(USER=oracle\\)\\)\\(COMMAND=${command}\\)\\(ARGUMENTS=64\\)\\(SERVICE=LISTENER\\)\\(VERSION=318767104\\)\\(CONNECTION_ID=[^)]+\\)\\) \\* ${command} \\* 0$`, 'm'));
+      expect(text).toMatch(new RegExp(`^${STAMP} \\* \\(CONNECT_DATA=\\(CID=\\(PROGRAM=\\)\\(HOST=[^)]+\\)\\(USER=oracle\\)\\)\\(COMMAND=${command}\\)\\(ARGUMENTS=64\\)\\(SERVICE=LISTENER\\)\\(VERSION=318767104\\)\\) \\* ${command} \\* 0$`, 'm'));
     }
   });
 
@@ -103,11 +105,11 @@ describe('listener.log and lsnrctl', () => {
     expect(await l.log()).toBe(before);
   });
 
-  it('keeps timestamps in host wall time with milliseconds in the order the commands ran', async () => {
+  it('keeps timestamps in host wall time in the order the commands ran', async () => {
     const l = lab();
     await l.run('lsnrctl status');
     await l.run('lsnrctl services');
-    const stamps = (await l.log()).split('\n').map((line) => /^(\d{2}-[A-Z]{3}-\d{4} \d{2}:\d{2}:\d{2}:\d{3})/.exec(line)?.[1]).filter(Boolean) as string[];
+    const stamps = (await l.log()).split('\n').map((line) => /^(\d{2}-[A-Z]{3}-\d{4} \d{2}:\d{2}:\d{2})/.exec(line)?.[1]).filter(Boolean) as string[];
     expect(stamps.length).toBe(2);
     expect(stamps[0] <= stamps[1]).toBe(true);
   });

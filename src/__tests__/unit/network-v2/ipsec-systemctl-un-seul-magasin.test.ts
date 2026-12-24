@@ -15,9 +15,8 @@
  * `After=syslog.target network-online.target`, aucun `ExecReload`. Le
  * drapeau est supprime : `ipsec start|stop|restart` et la question « est-
  * ce que ca tourne ? » passent toutes par le gestionnaire, donc les deux
- * vues ne PEUVENT plus diverger. `strongswan` est resolu vers
- * `strongswan-starter` par la table d'alias qui porte deja
- * `chronyd`/`bind9`, cette image ne portant qu'un seul demon IPsec.
+ * vues ne PEUVENT plus diverger. L'unite de jammy n'a pas
+ * d'`Alias=` : `strongswan-starter` est son seul nom.
  *
  * Une consequence assumee et mesuree : l'unite est ENABLED par defaut,
  * comme apres un `apt install strongswan` sur Debian, donc le demon
@@ -62,7 +61,7 @@ describe('strongSwan : une machine, un seul etat de demon', () => {
     const pc = await poste();
     expect(await pc.executeCommand('sudo ipsec status'))
       .toContain('Security Associations (0 up, 0 connecting)');
-    expect(await pc.executeCommand('systemctl is-active strongswan')).toContain('active');
+    expect(await pc.executeCommand('systemctl is-active strongswan-starter')).toContain('active');
   });
 
   it('l unite strongswan-starter existe et porte l ExecStart amont', async () => {
@@ -74,19 +73,19 @@ describe('strongSwan : une machine, un seul etat de demon', () => {
     expect(chat).not.toContain('syslog.target');
   });
 
-  it('systemctl status strongswan repond au lieu de nier l unite', async () => {
+  it('systemctl status strongswan-starter repond au lieu de nier l unite', async () => {
     const pc = await poste();
-    const sortie = await pc.executeCommand('systemctl status strongswan');
+    const sortie = await pc.executeCommand('systemctl status strongswan-starter');
     expect(sortie).not.toContain('could not be found');
     expect(sortie).toContain('strongswan-starter');
   });
 
   it('ipsec start rend l unite active pour systemctl', async () => {
     const pc = await poste();
-    await pc.executeCommand('sudo systemctl stop strongswan');
+    await pc.executeCommand('sudo systemctl stop strongswan-starter');
     await pc.executeCommand('sudo ipsec start');
-    expect(await pc.executeCommand('systemctl is-active strongswan')).toContain('active');
-    expect(await pc.executeCommand('systemctl status strongswan')).toContain('running');
+    expect(await pc.executeCommand('systemctl is-active strongswan-starter')).toContain('active');
+    expect(await pc.executeCommand('systemctl status strongswan-starter')).toContain('running');
   });
 
   it('ipsec status apres ipsec start decrit le demon', async () => {
@@ -99,7 +98,7 @@ describe('strongSwan : une machine, un seul etat de demon', () => {
   it('systemctl stop coupe le demon que ipsec status observe', async () => {
     const pc = await poste();
     await pc.executeCommand('sudo ipsec start');
-    await pc.executeCommand('sudo systemctl stop strongswan');
+    await pc.executeCommand('sudo systemctl stop strongswan-starter');
     expect((await pc.executeCommand('sudo ipsec status')).trim()).toBe('');
   });
 
@@ -107,13 +106,13 @@ describe('strongSwan : une machine, un seul etat de demon', () => {
     const pc = await poste();
     await pc.executeCommand('sudo ipsec start');
     await pc.executeCommand('sudo ipsec stop');
-    expect(await pc.executeCommand('systemctl is-active strongswan')).toContain('inactive');
+    expect(await pc.executeCommand('systemctl is-active strongswan-starter')).toContain('inactive');
   });
 
-  it('systemctl start strongswan suffit a ouvrir les vues de ipsec', async () => {
+  it('systemctl start strongswan-starter suffit a ouvrir les vues de ipsec', async () => {
     const pc = await poste();
     await pc.executeCommand('sudo ipsec stop');
-    await pc.executeCommand('sudo systemctl start strongswan');
+    await pc.executeCommand('sudo systemctl start strongswan-starter');
     expect(await pc.executeCommand('sudo ipsec statusall'))
       .toContain('Status of IKE charon daemon');
   });

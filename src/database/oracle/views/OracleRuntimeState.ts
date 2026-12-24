@@ -2,7 +2,6 @@ import type { OracleBlockCorruptionType } from '../events';
 import { hostNowMs } from '../time/OracleHostClock';
 import type { BackupDatafileRecord, RmanOutputLine, RmanStatusKey, RmanStatusRow } from '../events';
 import { StatisticsLedger } from '../statistics/SystemStatistics';
-import { BACKGROUND_SESSIONS } from './_sessionCounts';
 /**
  * OracleRuntimeState — event-fed collections that back the dynamic
  * V$/GV$/DBA_HIST_ views.
@@ -228,6 +227,7 @@ export interface RuntimeSessionMetricRecord {
 }
 
 export interface RuntimeDbLinkRecord {
+  sid: number;
   dbLink: string;
   owner: string;
   loggedOn: boolean;
@@ -235,7 +235,6 @@ export interface RuntimeDbLinkRecord {
   updateSent: boolean;
   heterogeneous: boolean;
   protocol: string;
-  openedAt: number;
 }
 
 function countersOver(statistics: StatisticsLedger) {
@@ -281,7 +280,7 @@ export class OracleRuntimeState {
   listenerEndpoint = '';
 
   /** Aggregated counters maintained by the actor. */
-  readonly statistics = new StatisticsLedger(BACKGROUND_SESSIONS.length);
+  readonly statistics = new StatisticsLedger();
 
   readonly counters = countersOver(this.statistics);
 

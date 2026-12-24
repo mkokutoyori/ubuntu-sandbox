@@ -1,5 +1,6 @@
 import type { RmanError } from './RmanError';
 import { RMAN_ERRORS, rmanMessage, rmanStack, rmanStackAfter } from './RmanMessages';
+import { isDescribe, isSqlStatement } from './sqlStatement';
 import { formatFailureTime, formatOracleDate } from './pureUtils';
 
 const ANNOUNCING_VERBS: ReadonlySet<string> = new Set(['backup', 'restore', 'recover', 'validate']);
@@ -11,7 +12,8 @@ function failedCommand(statement: string): string {
   const words = text.split(/\s+/);
   const first = (words[0] ?? '').toLowerCase();
   if (first === 'change') return (words[words.length - 1] ?? first).toLowerCase();
-  if (first === 'alter') return 'sql statement';
+  if (isSqlStatement(text)) return 'sql statement';
+  if (isDescribe(text)) return 'DESCRIBE';
   return first;
 }
 
@@ -32,6 +34,7 @@ export function notConnectedToTargetError(statement: string, at: Date): RmanErro
   const failure = rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, command, formatFailureTime(at));
   const tail = command === 'crosscheck' ? [RMAN_ERRORS.RMAN_12010] : [];
   const stack = [failure, ...tail, RMAN_ERRORS.RMAN_06171_TARGET];
+  if (/^SET\s+COMMAND\s+ID\b/i.test(statement.trim())) return rmanStackAfter(['executing command: SET COMMAND ID'], ...stack);
   return ANNOUNCING_VERBS.has(command)
     ? rmanStackAfter([`Starting ${command} at ${formatOracleDate(at)}`], ...stack)
     : rmanStack(...stack);

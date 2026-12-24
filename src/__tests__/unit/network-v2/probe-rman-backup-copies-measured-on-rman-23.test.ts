@@ -44,7 +44,7 @@ const REAL_DATAFILE_SET = [
   '  Backup Set Copy #2 of backup set 152', '  Device Type Elapsed Time Completion Time Compressed Tag', '  ----------- ------------ --------------- ---------- ---', '  DISK        00:00:00     13-DEC-26       NO         CP',
   '',
   '    List of Backup Pieces for backup set 152 Copy #2', '    BP Key  Pc# Status      Piece Name', '    ------- --- ----------- ----------', '    197     1   AVAILABLE   /opt/oracle/product/26ai/dbhomeFree/dbs/d5ihujti_421_1_2',
-  '', '',
+  '',
 ].map(shapeLine);
 
 const REAL_ARCHIVELOG_SET_HEAD = [

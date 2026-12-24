@@ -19,7 +19,7 @@ export interface ArchiveDestination {
 const DEFAULT_REOPEN_SECONDS = 300;
 
 function clause(raw: string, nom: string): string | null {
-  const m = new RegExp(`\\b${nom}\\s*=\\s*([^,\\s)]+)`, 'i').exec(raw);
+  const m = new RegExp(`\\b${nom}\\s*=\\s*"?([^",\\s)]+)`, 'i').exec(raw);
   return m ? m[1] : null;
 }
 

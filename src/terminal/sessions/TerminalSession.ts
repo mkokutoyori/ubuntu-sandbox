@@ -940,7 +940,7 @@ export abstract class TerminalSession {
   }
   setPasswordBuf(value: string): void {
     this._passwordBuf = value;
-    this.notify();
+    this.notifyNow();
   }
 
   getInputBuf(): string {

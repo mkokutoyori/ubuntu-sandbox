@@ -48,7 +48,7 @@ Report of obsolete backups and copies
 Type                 Key    Completion Time    Filename/Handle
 -------------------- ------ ------------------ --------------------
 Backup Set           1      21-DEC-26
-  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_s2rwfxgj_.bkp
+  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_5fvzxga0_.bkp
 Backup Set           2      21-DEC-26
 [... 170 lignes omises ...]
   Backup Piece       92     21-DEC-26          /sauvegardes/c-1603570525-20261221-23
@@ -178,7 +178,7 @@ Report of obsolete backups and copies
 Type                 Key    Completion Time    Filename/Handle
 -------------------- ------ ------------------ --------------------
 Backup Set           1      21-DEC-26
-  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_s2rwfxgj_.bkp
+  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_5fvzxga0_.bkp
 Backup Set           2      21-DEC-26
 [... 170 lignes omises ...]
   Backup Piece       92     21-DEC-26          /sauvegardes/c-1603570525-20261221-23
@@ -216,14 +216,15 @@ using target database control file instead of recovery catalog
 RMAN retention policy will be applied to the command
 RMAN retention policy is set to recovery window of 7 days
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=301 device type=DISK
 Deleting the following obsolete backups and copies:
 Type                 Key    Completion Time    Filename/Handle
 -------------------- ------ ------------------ --------------------
 Backup Set           1      21-DEC-26
-  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_s2rwfxgj_.bkp
+  Backup Piece       1      21-DEC-26          /u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T170801_5fvzxga0_.bkp
 Backup Set           2      21-DEC-26
-[... 172 lignes omises ...]
+[... 171 lignes omises ...]
+Backup Set           90     21-DEC-26
   Backup Piece       94     21-DEC-26          /sauvegardes/c-1603570525-20261221-24
 
 Do you really want to delete the above objects (enter YES or NO)? NO
@@ -241,14 +242,14 @@ using target database control file instead of recovery catalog
 RMAN retention policy will be applied to the command
 RMAN retention policy is set to recovery window of 7 days
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=304 device type=DISK
 Deleting the following obsolete backups and copies:
 Type                 Key    Completion Time    Filename/Handle
 -------------------- ------ ------------------ --------------------
 Backup Set           1      21-DEC-26
 [... 109 lignes omises ...]
 Datafile Copy        57     21-DEC-26          /sauvegardes/ORCL_20261221_data_D-ORCL_I-1603570525_TS-REFUGE_DATA_FNO-5_1p5aicte.bkp
-[... 67 lignes omises ...]
+[... 66 lignes omises ...]
 Do you really want to delete the above objects (enter YES or NO)? YES
 [... 110 lignes omises ...]
 deleted datafile copy
@@ -310,7 +311,7 @@ RMAN> BACKUP DATABASE TAG 'bilan_2026'
 Starting backup at 05-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=309 device type=DISK
 backup will be obsolete on date 05-JAN-28
 archived logs required to recover from this backup will be backed up
 channel ORA_DISK_1: starting full datafile backup set
@@ -421,7 +422,7 @@ RMAN> BACKUP DATABASE TAG 'eternel' KEEP FOREVER;
 Starting backup at 05-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=316 device type=DISK
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
@@ -454,7 +455,7 @@ RMAN> BACKUP INCREMENTAL LEVEL 0 DATABASE TAG 'dimanche';
 Starting backup at 05-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=319 device type=DISK
 skipping datafile 6; already backed up 2 time(s)
 channel ORA_DISK_1: starting incremental level 0 datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
@@ -536,7 +537,7 @@ using target database control file instead of recovery catalog
 RMAN retention policy will be applied to the command
 RMAN retention policy is set to recovery window of 7 days
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=326 device type=DISK
 Deleting the following obsolete backups and copies:
 Type                 Key    Completion Time    Filename/Handle
 -------------------- ------ ------------------ --------------------

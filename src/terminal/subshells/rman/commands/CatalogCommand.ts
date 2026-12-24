@@ -188,7 +188,7 @@ export class CatalogCommand implements IRmanCommand<string[]> {
       header = ['searching for all files in the recovery area', ''];
       if (!area) {
         const at = formatFailureTime(rmanWall(cmdCtx.ctx));
-        return err({ ...rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'catalog', at), ORACLE_ERRORS.ORA_19801, 'Help: https://docs.oracle.com/error-help/db/ora-19801/'), preamble: header });
+        return err({ ...rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'catalog', at), ORACLE_ERRORS.ORA_19801), preamble: header });
       }
       prefix = area;
     } else {

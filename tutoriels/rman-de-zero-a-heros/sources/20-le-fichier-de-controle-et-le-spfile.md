@@ -58,6 +58,42 @@ Exactement. Les deux copies étaient identiques à l'octet près, et celle qui a
 Il reste **un** fichier de contrôle ? On ne restaure rien. On arrête la base, on copie le survivant à la place du disparu, on redémarre. Aucune perte, aucun `RESETLOGS`.
 :::
 
+### Le mauvais jumeau
+
+Bernard veut se faire pardonner. « La prochaine fois, je serai prêt ! » Et il met une copie du jumeau de côté, dans un coin, au cas où :
+
+{{step:ch20-vieux-jumeau}}
+
+L'intention est bonne. Mais la base, elle, continue de vivre. Un changement de journal, puis un arrêt :
+
+{{step:ch20-arret-propre}}
+
+Bernard profite de l'arrêt pour « réparer » `control02.ctl` avec sa copie toute neuve. Enfin, toute neuve… elle a déjà un peu vieilli.
+
+{{step:ch20-mauvais-jumeau}}
+
+{{step:ch20-00214}}
+
+Les deux fichiers sont là, lisibles, et pourtant la base refuse de se monter. Chaque fichier de contrôle porte un **numéro de version**, qui augmente à chaque écriture. Oracle les compare au montage : s'ils diffèrent, les jumeaux n'en sont plus, et il ne sait pas à qui faire confiance. Regardez la phrase : le fichier nommé **en premier** est toujours le plus récent.
+
+::: question
+Donc c'est lui qu'il faut garder ?
+:::
+
+Oui. On copie le plus récent par-dessus le plus vieux, jamais l'inverse :
+
+{{step:ch20-bon-jumeau}}
+
+L'instance était restée démarrée. Il suffit de reprendre l'escalier là où elle s'était arrêtée :
+
+{{step:ch20-remontee}}
+
+La colonne `CONTROLFILE_SEQUENCE#` de `V$DATABASE` donne ce fameux numéro de version.
+
+::: warning
+La copie d'un fichier de contrôle faite avec `cp` se périme en quelques minutes. Pour en garder une, on passe par RMAN, dont c'est le métier.
+:::
+
 ### Séparer les jumeaux
 
 Nous avons eu de la chance. Deux copies dans le **même répertoire**, cela protège de Bernard, pas d'un disque mort. Profitons-en pour installer la seconde sur l'autre disque.
@@ -235,7 +271,7 @@ Le grand classique : tout a disparu en même temps. Les deux fichiers de contrô
 {{step:ch20-ex-piece}}
 
 ::: info
-Le numéro de fin est en hexadécimal : après `09` vient `0a`, et après `0e` viendra `0f`. L'ordre alphabétique reste donc le bon.
+Le numéro de fin est en hexadécimal : après `09` vient `0a`, et après `0f` vient `10`. L'ordre alphabétique reste donc le bon.
 :::
 
 **Le SPFILE**, depuis le mannequin. On connaît le nom exact de la pièce, donc plus besoin de format ni de recherche ; le DBID, lui, reste demandé tant que l'instance est factice :
@@ -261,6 +297,7 @@ Fichiers de données, journaux, fichier de contrôle, SPFILE : vous savez mainte
 ::: summary
 - Le **fichier de contrôle** contient la carte de la base et la mémoire de RMAN. **`V$CONTROLFILE`** dit où il est, **`V$CONTROLFILE_RECORD_SECTION`** ce qu'il contient.
 - **Une copie perdue** : on arrête, on copie le survivant, on redémarre. Gardez les copies sur des **disques différents** (paramètre `control_files`).
+- **Deux copies d'âge différent** (`ORA-00214`) : on copie la plus récente, celle que le message nomme en premier, par-dessus l'autre.
 - **Toutes les copies perdues** (`ORA-00205`) : `STARTUP NOMOUNT`, **`SET DBID`**, **`RESTORE CONTROLFILE FROM AUTOBACKUP`**, `ALTER DATABASE MOUNT`, **`RECOVER DATABASE`**, **`ALTER DATABASE OPEN RESETLOGS`**. Rien n'est perdu si les journaux sont là.
 - Sans fichier de contrôle, RMAN a oublié ses réglages : on lui redonne le format avec **`SET CONTROLFILE AUTOBACKUP FORMAT`**, ou le nom de la pièce avec **`FROM '…'`**.
 - **`V$DATABASE.CONTROLFILE_TYPE`** vaut `BACKUP` tant que la base n'est pas rouverte avec `RESETLOGS`.

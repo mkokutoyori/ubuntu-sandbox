@@ -20,7 +20,7 @@ Moka est à rappeler, tout marche. Beaucoup s'arrêteraient là.
 
 {{step:ch33-note}}
 
-`9.6 UNSAFE`, avec un petit visage effrayé. Et nous sommes en bonne compagnie : presque tous les services du serveur ont la même note.
+`9.6 UNSAFE`, avec un petit visage effrayé. Et nous sommes en bonne compagnie : la plupart des services du serveur ont la même note. La plupart, mais pas tous : regardez `chrony`, à 3,9, ou `systemd-logind`, à 2,8. Leurs auteurs les ont déjà mis en cage. C'est exactement ce que nous allons apprendre à faire.
 
 ::: info
 Cette note ne dit pas que le service est **attaqué**, ni même qu'il est fragile. Elle mesure ce qu'il pourrait faire si on en prenait le contrôle. C'est une mesure des dégâts possibles, pas du danger.

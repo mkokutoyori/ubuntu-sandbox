@@ -20,7 +20,7 @@ import { oracleSqlConnector } from '@/adapters/RadiusOracleSql';
 import { createSQLPlusSession, getOracleDatabase, initOracleFilesystem, isSilentSqlPlus, serveOracleNetConnection, sqlPlusBatchInput } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
-import { handleLsnrctl } from '@/terminal/commands/OracleCommands';
+import { runListenerControl } from '@/terminal/commands/ListenerControlUtility';
 import { runSqlLoader } from '@/terminal/commands/sqlLoader';
 import { runDataPump } from '@/terminal/commands/dataPump';
 import { runAdrci } from '@/terminal/commands/adrci';
@@ -144,22 +144,24 @@ export class LinuxServer extends LinuxMachine {
     // Both the interactive terminal and the programmatic shell path
     // (executeShellCommandSync / SSH / scripts) go through the same real
     // handlers so lsnrctl/tnsping never diverge.
-    this.executor._oracleListener = (args: string[]) => {
-      const lines: string[] = [];
-      handleLsnrctl(this as unknown as HostCapableDevice, args, (text) => lines.push(text));
+    this.executor._oracleListener = (args: string[], stdin?: string) => {
+      const run = runListenerControl(this as unknown as HostCapableDevice, args, stdin);
       this.syncTcpsListener();
-      return lines.join('\n');
+      return run;
     };
     this.executor._oracleUtil = (cmd: string, args: string[], stdin?: string) => {
       if (cmd === 'adrci') {
         const run = runAdrci(this as unknown as HostCapableDevice, args, stdin ?? '');
         return { output: run.lines.join('\n'), exitCode: run.exitCode };
       }
-      if (cmd === 'dgmgrl') return runDgmgrl(this as unknown as HostCapableDevice, args, stdin, this.localOracleCaller('dgmgrl'));
+      if (cmd === 'dgmgrl') {
+        return runDgmgrl(this as unknown as HostCapableDevice, args, stdin, this.localOracleCaller('dgmgrl'), {
+          files: this.executor.oracleClientFiles(), host: (command) => this.executor.execute(command),
+        });
+      }
       if (cmd === 'sqlldr') return runSqlLoader(this as unknown as HostCapableDevice, args, stdin ?? '');
       if (cmd !== 'expdp' && cmd !== 'impdp') return null;
-      const run = runDataPump(cmd, this as unknown as HostCapableDevice, args, stdin ?? '');
-      return { output: run.lines.map(line => `${line}\n`).join(''), exitCode: run.exitCode };
+      return runDataPump(cmd, this as unknown as HostCapableDevice, args, stdin ?? '');
     };
     // `rman target / <<EOF … EOF` and `echo "BACKUP …;" | rman target /`
     // drive the real reactive RMAN engine, not a banner-only stub.

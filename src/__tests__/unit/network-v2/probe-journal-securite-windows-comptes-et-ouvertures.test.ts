@@ -9,7 +9,10 @@
  * paquet MSV1_0 ; ni l'un ni l'autre ne transmet l'adresse du client à la LSA,
  * qui reste « - » (c'est le journal OpenSSH/Operational qui la porte). Un
  * sshd qui refuse un utilisateur de lui-même (DenyUsers, mauvaise clé) ne
- * demande rien à Windows : aucun événement de sécurité. Pour les champs des
+ * laisse pas entrer le compte, mais auth_password() appelle windows_password_auth()
+ * avec le leurre NOUSER avant de regarder authctxt->valid (v9.5.0.0, auth.c et
+ * auth-passwd.c) : un mot de passe offert laisse un 4625 NOUSER, une clé aucun. Les
+ * deux cas qui affirmaient l'inverse ont été corrigés. Pour les champs des
  * événements 4624/4625/4634/4672/4719/4720-4726/4731-4734/4738/4740/4767 :
  * le schéma Microsoft-Windows-Security-Auditing (noms d'EventData et
  * sous-statuts NTSTATUS) ; le texte exact des messages n'a pas pu être relu à
@@ -161,11 +164,12 @@ describe('ouvertures de session SSH', () => {
     expect(data(xml, 'TargetUserSid')).toMatch(/^S-1-5-21-/);
   }, 120_000);
 
-  it('un compte inconnu n\'atteint pas Windows par SSH (sshd refuse seul) ; une ouverture locale donne 0xC0000064 et le SID nul', async () => {
+  it('un compte inconnu par SSH est demandé à Windows sous le nom NOUSER ; une ouverture locale donne 0xC0000064 et le SID nul', async () => {
     const { client, server } = await lab();
     const before = count(await events(server, 4625));
     await client.executeCommand('sshpass -p x ssh -o PubkeyAuthentication=no -o StrictHostKeyChecking=no ghost@10.97.0.20 whoami');
-    expect(count(await events(server, 4625))).toBe(before);
+    expect(count(await events(server, 4625))).toBe(before + 1);
+    expect(data(newest(await events(server, 4625)), 'TargetUserName')).toBe('NOUSER');
     server.getUserManager().checkPassword('ghost', 'x');
     const xml = newest(await events(server, 4625));
     expect(data(xml, 'SubStatus')).toBe('0xC0000064');
@@ -207,7 +211,7 @@ describe('ouvertures de session SSH', () => {
     expect(data(xml, 'Status')).toBe('0xC0000072');
   }, 120_000);
 
-  it('une mauvaise clé ou DenyUsers ne demandent rien à Windows : aucun 4625', async () => {
+  it('sous DenyUsers, un mot de passe laisse un 4625 pour NOUSER et une clé aucun', async () => {
     const { client, server } = await lab();
     await server.executeCommand('echo DenyUsers erin> C:\\sshd_config.new');
     await server.executeCommand('type C:\\ProgramData\\ssh\\sshd_config>> C:\\sshd_config.new');
@@ -216,8 +220,10 @@ describe('ouvertures de session SSH', () => {
     await server.executeCommand('net start sshd');
     const before = count(await events(server, 4625));
     await client.executeCommand(PASSWORD('Passw0rd!'));
+    expect(count(await events(server, 4625))).toBe(before + 1);
+    expect(data(newest(await events(server, 4625)), 'TargetUserName')).toBe('NOUSER');
     await client.executeCommand(KEY);
-    expect(count(await events(server, 4625))).toBe(before);
+    expect(count(await events(server, 4625))).toBe(before + 1);
   }, 120_000);
 
   it('un administrateur quelconque reçoit un 4672 à l\'ouverture', async () => {

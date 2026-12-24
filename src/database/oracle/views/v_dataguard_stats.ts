@@ -15,9 +15,8 @@ registerView({
     const lag = (n: number) => `+00 ${String(Math.floor(n / 3600)).padStart(2, '0')}:${String(Math.floor((n % 3600) / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
     if (instance.databaseRole === 'PHYSICAL STANDBY') {
       const received = runtime.archivedLogs.filter((log) => log.registrar === 'RFS');
-      const behind = received.find((log) => !instance.logIsApplied(log));
-      const applying = instance.managedRecoveryActive || instance.appliedSequence > 0;
-      const applyLag = !applying ? null : lag(behind === undefined ? 0 : Math.max(1, Math.floor((now.getTime() - behind.firstTime) / 1000)));
+      const applyLagSeconds = instance.applyLagSeconds();
+      const applyLag = applyLagSeconds === null ? null : lag(applyLagSeconds);
       const source = instance.dbUniqueName;
       const daysToSeconds = 'day(2) to second(0) interval';
       rows.push(

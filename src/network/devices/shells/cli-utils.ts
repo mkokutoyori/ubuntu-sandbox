@@ -459,25 +459,11 @@ function extractSections(lines: string[], pattern: string): string[] {
 
 // ─── Interface Name Resolution ────────────────────────────────────
 
-/** Cisco interface abbreviation → full prefix */
-const CISCO_INTERFACE_PREFIXES: Record<string, string> = {
-  'g': 'GigabitEthernet',
-  'gi': 'GigabitEthernet',
-  'gig': 'GigabitEthernet',
-  'giga': 'GigabitEthernet',
-  'gigabit': 'GigabitEthernet',
-  'gigabitethernet': 'GigabitEthernet',
-  'fa': 'FastEthernet',
-  'fast': 'FastEthernet',
-  'fastethernet': 'FastEthernet',
-  'se': 'Serial',
-  'serial': 'Serial',
-  'lo': 'Loopback',
-  'loopback': 'Loopback',
-  'tu': 'Tunnel',
-  'tunnel': 'Tunnel',
-  'ge': 'GE',
-};
+function ciscoInterfaceTypeOf(portNames: readonly string[], prefix: string): string | null {
+  const types = new Set(portNames.map((name) => /^[A-Za-z-]+/.exec(name)?.[0] ?? ''));
+  const matching = [...types].filter((type) => type.toLowerCase().startsWith(prefix));
+  return matching.length === 1 ? matching[0] : null;
+}
 
 /**
  * Les types d'interface de VRP. L'abreviation n'est PAS une liste
@@ -527,11 +513,12 @@ export function resolveCiscoInterfaceName(
   portNames: Iterable<string>,
   input: string,
 ): string | null {
+  const names = [...portNames];
   const combined = input.replace(/\s+/g, '');
   const lower = combined.toLowerCase();
 
   // Direct match
-  for (const name of portNames) {
+  for (const name of names) {
     if (name.toLowerCase() === lower || name === input.trim()) return name;
   }
 
@@ -540,15 +527,9 @@ export function resolveCiscoInterfaceName(
   if (!match) return null;
 
   const [, prefix, numbers] = match;
-  const fullPrefix = CISCO_INTERFACE_PREFIXES[prefix];
-  if (!fullPrefix) return null;
-
-  const resolved = `${fullPrefix}${numbers}`;
-  for (const name of portNames) {
-    if (name === resolved) return name;
-  }
-
-  return null;
+  const type = ciscoInterfaceTypeOf(names, prefix);
+  const resolved = type === null ? null : `${type}${numbers}`;
+  return resolved !== null && names.includes(resolved) ? resolved : null;
 }
 
 /**

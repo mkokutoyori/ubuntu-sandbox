@@ -13,6 +13,17 @@ import { FUNCTION_ORDER, type BreakSpec, type ComputeFunction, type ComputeSpec 
 import { renderReportTitle, renderTitle, type SqlPlusTitle, type TitleContext, type TitlePosition } from './SqlPlusTitle';
 import type { SqlPlusDefineValue } from './SqlPlusDefine';
 
+export interface DataColumn {
+  readonly name: string;
+  readonly typeName: string;
+  readonly width: number | null;
+  readonly numeric: boolean;
+  readonly texts: readonly string[];
+}
+
+const FULL_NUMBER_WIDTH = 40;
+const DATE_SAMPLE = new Date(Date.UTC(2024, 8, 25, 15, 4, 5));
+
 export interface ColumnFormat {
   name: string;
   format?: string;
@@ -151,6 +162,38 @@ export class QueryResultRenderer {
     const rows = result.rows.map(() => '');
     if (this.settings.pagesize === 0 || rows.length === 0) return rows;
     return ['', ...(this.settings.heading ? [''] : []), ...rows];
+  }
+
+  dataColumns(result: ResultSet): DataColumn[] {
+    return result.columns.map((column, index): DataColumn => {
+      const { dataType } = column;
+      const numeric = this.isNumericColumn(result, index);
+      const isDate = dataType?.baseType === 'DATE';
+      const timestamp = this.timestampDisplay(dataType);
+      const interval = intervalPrecisionOf(dataType?.name ?? '') ?? undefined;
+      const floating = binaryFloatingTypeOf(dataType) ?? undefined;
+      return {
+        name: column.alias || column.name,
+        typeName: (dataType?.name ?? '').toUpperCase(),
+        width: isDate ? this.dateDisplayWidth() : this.declaredWidth(dataType) ?? null,
+        numeric,
+        texts: result.rows.map(row => this.renderValue(row[index], undefined, numeric, isDate, timestamp, dataType?.baseType === 'CLOB', undefined, interval, floating)),
+      };
+    });
+  }
+
+  private timestampDisplay(dataType: ResultSet['columns'][number]['dataType'] | undefined): TimestampDisplay | undefined {
+    return dataType?.baseType === 'TIMESTAMP' ? { precision: dataType.precision ?? 6, zone: dataType.name === 'TIMESTAMP WITH TIME ZONE' } : undefined;
+  }
+
+  private dateDisplayWidth(): number {
+    return renderDateFormat(DATE_SAMPLE, this.settings.dateFormat, 'date', { language: this.settings.dateLanguage }).length;
+  }
+
+  private declaredWidth(dataType: ResultSet['columns'][number]['dataType'] | undefined): number | undefined {
+    if (dataType?.precision === undefined) return undefined;
+    if (dataType.baseType === 'VARCHAR' || dataType.baseType === 'CHAR') return dataType.precision;
+    return dataType.baseType === 'RAW' ? 2 * dataType.precision : undefined;
   }
 
   numberText(value: number, model?: string): string {
@@ -399,7 +442,7 @@ export class QueryResultRenderer {
       const columnFormat = fmt?.format ?? (numeric ? this.settings.numFormat : undefined);
       const isDate = col.dataType?.baseType === 'DATE';
       const isLong = col.dataType?.baseType === 'CLOB';
-      const timestamp = col.dataType?.baseType === 'TIMESTAMP' ? { precision: col.dataType.precision ?? 6, zone: col.dataType.name === 'TIMESTAMP WITH TIME ZONE' } : undefined;
+      const timestamp = this.timestampDisplay(col.dataType);
       const interval = intervalPrecisionOf(col.dataType?.name ?? '') ?? undefined;
       const floating = binaryFloatingTypeOf(col.dataType) ?? undefined;
       const header = this.headingLines(fmt?.heading ?? displayName);
@@ -409,18 +452,13 @@ export class QueryResultRenderer {
       let width = characterFormatOnNumber ? Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH) : fmt?.width ?? 0;
       if (numeric && fmt?.format !== undefined && width > 0) width = Math.max(width, headerWidth);
       if (!width) {
-        const declared = (col.dataType?.baseType === 'VARCHAR' || col.dataType?.baseType === 'CHAR') && col.dataType.precision !== undefined ? col.dataType.precision
-          : col.dataType?.baseType === 'RAW' && col.dataType.precision !== undefined ? 2 * col.dataType.precision : undefined;
-        width = declared ?? headerWidth;
+        width = this.declaredWidth(col.dataType) ?? headerWidth;
         if (col.dataType?.baseType === 'BOOLEAN') width = BOOLEAN_DISPLAY_WIDTH;
         if (isLong) width = this.settings.longChunkSize ?? 80;
         if (col.dataType?.baseType === 'BLOB') width = BLOB_DISPLAY_WIDTH;
         if (numeric && !columnFormat) width = Math.max(headerWidth, this.settings.numWidth ?? NUMBER_DISPLAY_WIDTH);
         if (numeric && columnFormat) width = Math.max(headerWidth, this.formatWithModel(0, columnFormat)?.length ?? 0);
-        if (isDate && !columnFormat) {
-          const dateWidth = renderDateFormat(new Date(Date.UTC(2024, 8, 25, 15, 4, 5)), this.settings.dateFormat, 'date', { language: this.settings.dateLanguage }).length;
-          width = dateWidth;
-        }
+        if (isDate && !columnFormat) width = this.dateDisplayWidth();
         if ((timestamp !== undefined || interval !== undefined) && !columnFormat) width = DATETIME_DISPLAY_WIDTH;
         if (getSqlPlusColumnWidthMode() === 'compact' && !columnFormat && !isLong && col.dataType?.baseType !== 'BLOB') width = headerWidth;
         if (result.rows.some(row => asTypeInstance(row[i])?.kind !== undefined && asTypeInstance(row[i])!.kind !== 'OBJECT')) width = this.settings.linesize;
@@ -634,4 +672,18 @@ export class QueryResultRenderer {
       return null;
     }
   }
+}
+
+export interface SessionDisplay {
+  readonly nlsDateFormat?: string;
+  readonly nlsTimestampFormat?: string;
+  readonly nlsTimestampTzFormat?: string;
+}
+
+export function dataColumnsOf(result: ResultSet, session: SessionDisplay | undefined, serverZone: TimeZone | undefined, longLength: number): DataColumn[] {
+  return new QueryResultRenderer({
+    heading: true, pagesize: 0, linesize: longLength, colsep: ' ', underline: '-', recsep: 'OFF', recsepchar: ' ', newpage: 0,
+    breaks: [], computes: [], nullDisplay: '', wrap: false, numWidth: FULL_NUMBER_WIDTH, longLength,
+    dateFormat: session?.nlsDateFormat ?? 'DD-MON-RR', timestampFormat: session?.nlsTimestampFormat, timestampTzFormat: session?.nlsTimestampTzFormat, serverZone,
+  }, new Map()).dataColumns(result);
 }

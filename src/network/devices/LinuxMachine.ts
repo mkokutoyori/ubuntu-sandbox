@@ -24,6 +24,7 @@
 
 import { mentionsNetworkPath } from '@/bash/runtime/ShellConnection';
 import { ShellNetworkPort } from './linux/ShellNetworkPort';
+import type { ClientProcess, ClientProgram } from '../equipment/HostCapabilities';
 import { GoogleAuthenticatorEnrolment } from './linux/otp/GoogleAuthenticator';
 import { enrolmentHost } from './linux/commands/iam/OneTimePasswords';
 import type { TypedLine } from '@/bash/history/TypedCommand';
@@ -84,7 +85,7 @@ import { getAddrInfo } from './linux/nss/HostLookup';
 import { GAI_CONF_PATH, parseGaiConf } from './linux/network/GaiConf';
 import { GLIBC_POLICY, type DestinationPolicy } from '../layers/internet/DestinationSelection';
 import { LinuxNginxService, type NginxHostFs } from './linux/http/nginx/LinuxNginxService';
-import { apacheProcesses, nginxProcesses, postfixProcesses, sshdProcesses } from './linux/service/DaemonProcesses';
+import { apacheProcesses, chronydProcesses, nginxProcesses, postfixProcesses, sshdProcesses } from './linux/service/DaemonProcesses';
 import { LinuxTftpdService } from './linux/tftp/LinuxTftpdService';
 import { LinuxVsftpdService } from './linux/ftp/LinuxVsftpdService';
 import { LinuxRadvdService, type RadvdPortView, RADVD_CONFIG_PATH } from './linux/radvd/LinuxRadvdService';
@@ -108,6 +109,7 @@ import { cmdUname } from './linux/system/SystemInfo';
 import { kernelHostname } from './linux/KernelHostname';
 import { MINUTE_MS } from './linux/cron/CronEngine';
 import { readResolverIP } from './linux/commands/dns/resolverIP';
+import { systemdColorsEnabled, systemdPalette } from './linux/systemd/SystemdColors';
 import { journalctlHost } from './linux/journal/LinuxJournalctlHost';
 import { runJournalctl } from './linux/journal/JournalctlTool';
 import { cursorOf } from './linux/journal/JournalRecord';
@@ -244,6 +246,7 @@ const BARE_SYN_IP_BYTES = ipv4HeaderBytesFor(undefined) + TCP_BASE_HEADER_BYTES;
 const TNS_BOOT_BANNER = '(CONNECT_DATA=(SERVICE_NAME=ORCL))\r\n';
 import { DnsRcode } from '../dns/wire/DnsHeaderFlags';
 import type { DnsMessage } from '../dns/wire/DnsMessage';
+import { normalizeDnsName } from '../dns/wire/DnsName';
 import { buildLegacyResponseMessage, rrTypeName } from '../dns/compat/DnsWireCompat';
 import { buildRecursiveResponse } from '../dns/resolver/RecursiveResponse';
 import { findOpt, makeOptRecord } from '../dns/wire/EdnsOptRecord';
@@ -672,6 +675,10 @@ export abstract class LinuxMachine extends EndHost
     return this.ipv6NeighborStore;
   }
   protected override get udpDiscoversPathMtu(): boolean { return true; }
+  protected override tcpConnectDestination(remoteIp: string): string {
+    return remoteIp === '0.0.0.0' ? '127.0.0.1' : remoteIp === '::' ? '::1' : remoteIp;
+  }
+
   protected override get tcpEcnPolicy(): TcpEcnPolicy { return this.ipv4Settings.ecnPolicy; }
   protected override get tcpEcnFallsBack(): boolean { return this.ipv4Settings.ecnFallsBack; }
   protected override get tcpOptionPolicy(): TcpOptionPolicy { return this.ipv4Settings.optionPolicy; }
@@ -689,6 +696,10 @@ export abstract class LinuxMachine extends EndHost
 
   runHostCommandSync(line: string): string {
     return this.executor.execute(line);
+  }
+
+  hostCommandExitCode(): number {
+    return this.executor.lastExitCode;
   }
 
   /** MaxStartups-style brute-force throttler for inbound SSH. */
@@ -1413,16 +1424,16 @@ export abstract class LinuxMachine extends EndHost
 
   private openActivationSocket(name: string): void {
     if (this.activationSockets.has(name)) return;
-    const entry = this.executor.serviceMgr.socketEntries().find((s) => s.unit === name);
-    if (!entry) return;
+    const port = this.executor.serviceMgr.activationPortOf(name);
+    if (port === undefined) return;
     try {
-      this.getTcpStack().listen(entry.port, {
+      this.getTcpStack().listen(port, {
         onAccept: () => { this.executor.serviceMgr.triggerSocket(name); },
       });
     } catch {
       return;
     }
-    this.activationSockets.set(name, entry.port);
+    this.activationSockets.set(name, port);
   }
 
   private closeActivationSocket(name: string): void {
@@ -1668,6 +1679,26 @@ export abstract class LinuxMachine extends EndHost
     }, UPSTREAM_TIMEOUT_MS);
   }
 
+  private readonly resolvedTransactions = new Map<number, string>();
+
+  private openResolvedExchange(server: IPAddress, name: string, qtype: string): DnsExchange | null {
+    let transaction: number | null = null;
+    const forget = (): void => { if (transaction !== null) this.resolvedTransactions.delete(transaction); };
+    const exchange = this.openDnsExchange(server, name, qtype, {
+      onTransaction: (id) => { transaction = id; this.resolvedTransactions.set(id, name); },
+    });
+    if (exchange === null) {
+      forget();
+      return null;
+    }
+    return { ...exchange, close: () => { forget(); exchange.close(); } };
+  }
+
+  private isOwnResolvedTransaction(query: DnsMessage): boolean {
+    const asked = this.resolvedTransactions.get(query.id);
+    return asked !== undefined && query.questions[0] !== undefined && normalizeDnsName(asked) === normalizeDnsName(query.questions[0].qname);
+  }
+
   private takePendingUpstream(server: IPAddress, name: string, qtype: string): DnsExchange | undefined {
     const key = this.pendingUpstreamKey(server, name, qtype);
     const held = this.pendingUpstream.get(key);
@@ -1699,12 +1730,15 @@ export abstract class LinuxMachine extends EndHost
             adopted.close();
             return readUpstreamAnswer(late);
           }
+          let transaction: number | null = null;
           const reply = await this.queryDnsServer(
             serverIP, name, qtype, UPSTREAM_TIMEOUT_MS, {
               dnssecOk, tls: encrypted,
+              onTransaction: (id) => { transaction = id; this.resolvedTransactions.set(id, name); },
               ...(word.port !== 0 ? { port: word.port } : {}),
               ...(word.serverName !== null ? { serverName: word.serverName } : {}),
             });
+          if (transaction !== null) this.resolvedTransactions.delete(transaction);
           return readUpstreamAnswer(reply);
         },
         queryUpstreamSync: (server, name, qtype) => {
@@ -1712,7 +1746,7 @@ export abstract class LinuxMachine extends EndHost
           if (word === null) return null;
           let serverIP: IPAddress;
           try { serverIP = new IPAddress(word.address); } catch { return null; }
-          const exchange = this.openDnsExchange(serverIP, name, qtype);
+          const exchange = this.openResolvedExchange(serverIP, name, qtype);
           if (exchange === null) return null;
           const reply = exchange.immediate();
           if (reply !== null) {
@@ -1842,6 +1876,7 @@ export abstract class LinuxMachine extends EndHost
     this.closeResolvedStubEndpoints();
     const global = this.getResolvedService().getGlobal();
     const handler = (query: DnsMessage): DnsMessage | null | Promise<DnsMessage | null> => {
+      if (this.isOwnResolvedTransaction(query)) return null;
       const immediate = this.answerResolvedQuerySync(query);
       return immediate ?? this.answerResolvedQuery(query);
     };
@@ -2198,6 +2233,7 @@ export abstract class LinuxMachine extends EndHost
       this.nginxService?.workerCount(this.executor.hardware.cpu.logicalCpus) ?? 1,
     ));
     this.executor.serviceMgr.describeDaemon('postfix', postfixProcesses);
+    this.executor.serviceMgr.describeDaemon('chrony', chronydProcesses);
     this.executor.serviceMgr.onLifecycle((event, name) => {
       if (name !== 'nginx') return;
       if (event === 'start') this.trapDaemonSignals('nginx', { reload: ['SIGHUP'], quit: ['SIGTERM', 'SIGINT', 'SIGQUIT'] });
@@ -6357,6 +6393,14 @@ export abstract class LinuxMachine extends EndHost
     };
   }
 
+  startClientProcess(command: string, user?: string): ClientProcess {
+    return this.executor.startClientProcess(command, user);
+  }
+
+  clientProgram(): ClientProgram | null {
+    return this.executor.clientProgram();
+  }
+
   oracleCaller(program: string, user?: string): OsSecurityContext {
     return this.executor.oracleCaller(program, user);
   }
@@ -7229,9 +7273,15 @@ export abstract class LinuxMachine extends EndHost
     }
   }
 
-  runCommandFrameInSession(commandLine: string, session: LinuxShellSession): string {
+  runCommandFrameInSession(commandLine: string, session: LinuxShellSession, onTerminal = false): string {
     if (!this.isPoweredOn || session.disposed) return '';
-    return this.executor.executeInSession(commandLine, session);
+    const shown = this.executor.displayColor;
+    this.executor.displayColor = onTerminal;
+    try {
+      return this.executor.executeInSession(commandLine, session);
+    } finally {
+      this.executor.displayColor = shown;
+    }
   }
 
   subscribeCapture(listener: (pkt: import('./linux/network/PacketCaptureLog').CapturedPacket) => void): () => void {
@@ -7471,8 +7521,8 @@ export abstract class LinuxMachine extends EndHost
     return this.executor.connectUnixStream(path, handlers);
   }
 
-  followJournal(args: string[], sink: (line: string) => void): () => void {
-    const host = journalctlHost(this.executor);
+  followJournal(args: string[], sink: (line: string) => void, onTerminal = false): () => void {
+    const host = journalctlHost(this.executor, onTerminal, systemdPalette(systemdColorsEnabled(onTerminal, this.executor.environmentOfCommand())));
     const journald = this.executor.logMgr.journald;
     const tail = journald.records()[journald.records().length - 1];
     let last = tail === undefined ? null : cursorOf(tail);
@@ -7548,7 +7598,7 @@ export abstract class LinuxMachine extends EndHost
   }
 
   followDmesg(
-    opts: { raw?: boolean; humanTime?: boolean; levelFilter?: readonly string[] },
+    opts: { raw?: boolean; humanTime?: boolean; colored?: boolean; levelFilter?: readonly string[] },
     listener: (line: string) => void,
   ): () => void {
     return this.executor.logMgr.followDmesg(opts, listener);

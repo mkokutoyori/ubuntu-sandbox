@@ -1205,6 +1205,20 @@ export class OracleExecutor extends BaseExecutor {
     ]);
   }
 
+  private journaledInAlert(statement: Statement, run: () => ResultSet): ResultSet {
+    const text = this.statementText(statement).trim().replace(/;$/, '');
+    if (this.instance.state === 'SHUTDOWN') return run();
+    this.instance.logAlertEvent(text);
+    try {
+      const result = run();
+      this.instance.logStatementCompletion(text);
+      return result;
+    } catch (failure) {
+      if (failure instanceof Error && failure.message.startsWith('ORA-')) this.instance.logStatementFailure(text, failure.message);
+      throw failure;
+    }
+  }
+
   private statementText(stmt: Statement): string {
     const s = stmt as unknown as { sourceText?: string; type: string };
     return s.sourceText ?? stmt.type;
@@ -2091,10 +2105,10 @@ export class OracleExecutor extends BaseExecutor {
       case 'StartupStatement': return this.instanceAdmin.executeStartup(statement);
       case 'ShutdownStatement': return this.instanceAdmin.executeShutdown(statement);
       case 'AlterSystemStatement': return this.instanceAdmin.executeAlterSystem(statement);
-      case 'AlterDatabaseStatement': return this.instanceAdmin.executeAlterDatabase(statement);
-      case 'CreateTablespaceStatement': return this.instanceAdmin.executeCreateTablespace(statement);
-      case 'DropTablespaceStatement': return this.instanceAdmin.executeDropTablespace(statement);
-      case 'AlterTablespaceStatement': return this.instanceAdmin.executeAlterTablespace(statement);
+      case 'AlterDatabaseStatement': return this.journaledInAlert(statement, () => this.instanceAdmin.executeAlterDatabase(statement));
+      case 'CreateTablespaceStatement': return this.journaledInAlert(statement, () => this.instanceAdmin.executeCreateTablespace(statement));
+      case 'DropTablespaceStatement': return this.journaledInAlert(statement, () => this.instanceAdmin.executeDropTablespace(statement));
+      case 'AlterTablespaceStatement': return this.journaledInAlert(statement, () => this.instanceAdmin.executeAlterTablespace(statement));
       case 'AnalyzeStatement': {
         const s = statement as import('../engine/parser/ASTNode').AnalyzeStatement;
         const schema = this.resolveSchema(s.schema);
@@ -2118,7 +2132,7 @@ export class OracleExecutor extends BaseExecutor {
       }
       case 'FlashbackStatement': {
         const s = statement as import('../engine/parser/ASTNode').FlashbackStatement;
-        if (s.target === 'DATABASE') return this.instanceAdmin.executeFlashbackDatabase(s);
+        if (s.target === 'DATABASE') return this.journaledInAlert(statement, () => this.instanceAdmin.executeFlashbackDatabase(s));
         if (s.target === 'TABLE' && (s.toKind === 'RESTORE_POINT' || ((s.toKind === 'SCN' || s.toKind === 'TIMESTAMP') && s.toExpr))) {
           const point = s.toKind === 'RESTORE_POINT' ? this.instance.getRestorePoints().find(p => p.name === s.restorePoint) : undefined;
           if (s.toKind === 'RESTORE_POINT' && !point) throw oracleFailure(ORACLE_ERRORS.ORA_38780, s.restorePoint ?? '');
@@ -2180,7 +2194,7 @@ export class OracleExecutor extends BaseExecutor {
         }
         return emptyResult('Recyclebin purged.');
       }
-      case 'CreateControlFileStatement': return this.instanceAdmin.executeCreateControlFile(statement);
+      case 'CreateControlFileStatement': return this.journaledInAlert(statement, () => this.instanceAdmin.executeCreateControlFile(statement));
       case 'CreatePfileSpfileStatement': return this.instanceAdmin.executeCreatePfileSpfile(statement);
       case 'CreateDiskgroupStatement': return this.instanceAdmin.executeCreateDiskgroup(statement);
       case 'DropDiskgroupStatement': return this.instanceAdmin.executeDropDiskgroup(statement);
@@ -2237,7 +2251,7 @@ export class OracleExecutor extends BaseExecutor {
       }
       case 'AlterSessionStatement':
         if (statement.invalidOption === true) throw oracleFailure(ORACLE_ERRORS.ORA_00922);
-        return this.requireCommandHost().execAlterSession(statement, this.context);
+        return this.requireCommandHost().execAlterSession(statement, this.context, this.boundSid);
       case 'AlterCompileStatement': return this.requireCommandHost().execAlterCompile(statement, this.context);
       case 'CommentStatement': return this.securityDcl.executeComment(statement);
       default:
@@ -2407,6 +2421,10 @@ export class OracleExecutor extends BaseExecutor {
     return emptyResult('Constraint set.');
   }
 
+  private dbLinkCaller(): import('./SqlCommandHost').DbLinkCaller {
+    return { sid: this.boundSid, currentUser: this.context.currentUser };
+  }
+
   private executeRemoteDml(
     stmt: import('../engine/parser/ASTNode').InsertStatement
       | import('../engine/parser/ASTNode').UpdateStatement
@@ -2414,7 +2432,7 @@ export class OracleExecutor extends BaseExecutor {
   ): ResultSet {
     const { dbLink, ...table } = stmt.table;
     return this.requireCommandHost().execDbLinkDml(
-      this.context.currentUser, dbLink!, { ...stmt, table });
+      this.dbLinkCaller(), dbLink!, { ...stmt, table });
   }
 
   private readonly flashbackCaptured = new Set<string>();
@@ -2479,7 +2497,7 @@ export class OracleExecutor extends BaseExecutor {
     this.declaredReadOnly = false;
     this.transactionDeclared = false;
     this.constraintMode = 'DEFAULT';
-    this.commandHost?.settleDbLinkTransactions('COMMIT');
+    this.commandHost?.settleDbLinkTransactions('COMMIT', this.boundSid);
     this.txn.commit();
     this.emptyTransactionTemporaryTables();
     this.catalog.commitMaterializedViewStaleness();
@@ -2501,7 +2519,7 @@ export class OracleExecutor extends BaseExecutor {
     this.declaredReadOnly = false;
     this.transactionDeclared = false;
     this.constraintMode = 'DEFAULT';
-    this.commandHost?.settleDbLinkTransactions('ROLLBACK');
+    this.commandHost?.settleDbLinkTransactions('ROLLBACK', this.boundSid);
     const job = this.txn.beginRollback();
     const rollbackSlice = (): ResultSet => {
       if (!job.advance(() => this.sliceSpent())) return this.suspended(rollbackSlice);
@@ -3604,7 +3622,7 @@ export class OracleExecutor extends BaseExecutor {
     // silently ignored (the local table answered for the remote one).
     if (ref.dbLink) {
       const remote = this.requireCommandHost().fetchDbLinkRows(
-        this.context.currentUser, ref.dbLink, ref.schema, ref.name);
+        this.dbLinkCaller(), ref.dbLink, ref.schema, ref.name);
       const prefix = alias || tableName;
       const columns: StorageColMeta[] = remote.columns.map((c, i) => ({
         name: c.name,

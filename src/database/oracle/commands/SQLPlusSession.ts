@@ -28,7 +28,7 @@ import { OracleExecutor } from '../OracleExecutor';
 import { through, settle } from '../../engine/executor/Continuation';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from '../security/types';
 import type { AdministrativeRole } from '../security/OracleSession';
-import type { ResultSet, ColumnMeta } from '../../engine/executor/ResultSet';
+import { anonymousBlockFailed, type ResultSet, type ColumnMeta } from '../../engine/executor/ResultSet';
 import { ORACLE_CONFIG, ORACLE_ERRORS, diagnosticHome, oracleError, oracleErrorCode, sessionTraceFileName } from '../OracleConfig';
 import { archiveLogListDestination, localArchiveDestination } from '../storage/ArchivedLogNaming';
 import { anonymousBlockOfExecute } from '../cursor/cursorLifecycle';
@@ -52,7 +52,7 @@ import { CONTINUE_WITHOUT_TRANSACTION, NO_SUCH_FILE, decideExit, osMessage, pars
 import { bindDeclarationLines, bindDisplayType, declareBindType } from './SqlPlusBindVariable';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 const CONNECTION_LOST_ERRORS = ['ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-12571'];
-const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+SET\b/i;
+const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+(?:SET|CLOSE)\b/i;
 const INSTANCE_LIFECYCLE_STATEMENT = /^\s*(?:STARTUP|SHUTDOWN)\b/i;
 const SERVER_TERMINATION_CODES: ReadonlySet<string> = new Set(['ORA-00028', 'ORA-00045', 'ORA-02396', 'ORA-02399']);
 const SEVERED_CONNECTION_CODES: ReadonlySet<string> = new Set(['ORA-03113', 'ORA-03135']);
@@ -66,7 +66,7 @@ import {
   type OracleNetRequest, type OracleNetResponse,
 } from '@/network/oracle-net/wire/OracleNetCall';
 import { clientNlsOf } from '../nls/ClientNls';
-import { oracleNetResultOf, resultSetOf } from '../listener/OracleNetResultSet';
+import { bindMapOf, oracleNetResultOf, resultSetOf, wireBindsOf, type SqlPlusBinds } from '../listener/OracleNetResultSet';
 import { openDbLinkSession, type DbLinkSession, type DbLinkTarget } from '../DbLinkSession';
 import {
   AUTOTRACE_OFF, AUTOTRACE_USAGE, PLAN_DISPLAY_QUERY, SESSION_IDENTIFIER_QUERY, STATISTIC_NUMBERS_QUERY,
@@ -80,7 +80,7 @@ import { binaryFloatingLiteral, binaryFloatingTypeNamed } from '../functions/bin
 import { LocatedStatementFailure, locateStatementError } from './ErrorPosition';
 import { dictionaryColumns, relationCatalogOf, relationColumns, type DescribedColumn } from './RelationColumns';
 import type { DirectPathReply, DirectPathRequest } from '../sqlloader/DirectPathLoad';
-import { describeObject, type DescribedArgument, type DescribedObject, type DescribedSubprogram } from './DescribeObject';
+import { describedColumnsTable, describeObject, type DescribedArgument, type DescribedObject, type DescribedSubprogram } from './DescribeObject';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { blanksToTabs } from './TerminalTabs';
 import { scanSubstitutions, verifyListing, type ScannedText } from './SqlPlusSubstitution';
@@ -458,6 +458,7 @@ export class SQLPlusSession {
     return `'${String(value).replace(/'/g, "''")}'`;
   }
 
+  private statementBinds: SqlPlusBinds | null = null;
   private bindHeadings: Array<{ literal: string; original: string; type: string | null }> = [];
 
   private relabelBindColumns(result: ResultSet): ResultSet {
@@ -478,14 +479,13 @@ export class SQLPlusSession {
   private withBinds(statement: string, isBlock: boolean): string {
     this.bindHeadings = [];
     const names = this.referencedBinds(statement);
-    if (names.length === 0 || !this.executor) return statement;
+    if (names.length === 0) return statement;
     const returningTail = isBlock ? null : /\bRETURN(?:ING)?\b[\s\S]*?\bINTO\b([\s\S]*)$/i.exec(statement);
-    const outputs = returningTail === null ? new Set<string>() : new Set([...returningTail[1].matchAll(/:([A-Za-z_]\w*)/g)].map(match => match[1].toUpperCase()));
-    const replaced = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):([A-Za-z_]\w*)/g, (whole, literal: string | undefined, name: string | undefined) => {
-      if (literal !== undefined || name === undefined) return whole;
+    const outputsFrom = returningTail === null ? Infinity : statement.length - returningTail[1].length;
+    const replaced = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):([A-Za-z_]\w*)/g, (whole, literal: string | undefined, name: string | undefined, offset: number) => {
+      if (literal !== undefined || name === undefined || offset >= outputsFrom) return whole;
       const bind = this.bindVariables.get(name.toUpperCase());
       if (!bind) return whole;
-      if (outputs.has(name.toUpperCase())) return whole;
       if (isBlock) return name;
       const rendered = this.bindLiteral(bind.value, bind.type);
       const outside = statement.replace(/('(?:[^']|'')*')|(?<![:\w]):([A-Za-z_]\w*)/g, (m, lit: string | undefined) => (lit !== undefined ? m : ' '));
@@ -494,8 +494,8 @@ export class SQLPlusSession {
       }
       return rendered;
     });
-    if (isBlock || outputs.size > 0) {
-      this.executor.sqlplusBinds = new Map(names.map(name => [name, this.bindVariables.get(name) as { type: string; value: never }]));
+    if (isBlock || returningTail !== null) {
+      this.statementBinds = new Map(names.map(name => [name, this.bindVariables.get(name) as { type: string; value: never }]));
     }
     return replaced;
   }
@@ -770,8 +770,8 @@ export class SQLPlusSession {
     }
   }
 
-  private executeOverOracleNet(sql: string, cursorText?: string): ResultSet {
-    const body = { sql, ...(cursorText === undefined ? {} : { cursorText }) };
+  private executeOverOracleNet(sql: string, cursorText?: string, binds: SqlPlusBinds | null = null): ResultSet {
+    const body = { sql, ...(cursorText === undefined ? {} : { cursorText }), ...(binds === null ? {} : { binds: wireBindsOf(binds) }) };
     let answer = this.callOverOracleNet({
       call: OracleNetCallId.Execute,
       body,
@@ -788,6 +788,10 @@ export class SQLPlusSession {
     const result = answer.result;
     if (!result) {
       throw new Error('ORA-03113: end-of-file on communication channel');
+    }
+    for (const [name, { value }] of bindMapOf(result.binds ?? [])) {
+      const bind = binds?.get(name);
+      if (bind !== undefined) bind.value = value;
     }
     if (result.currentSchema !== undefined) this.serverCurrentSchema = result.currentSchema;
     return resultSetOf(result);
@@ -1952,13 +1956,14 @@ export class SQLPlusSession {
       if (undeclared !== null) return { output: [oracleError(ORACLE_ERRORS.SP2_0552, undeclared)], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
     }
 
-    if (this.executor) this.executor.sqlplusBinds = null;
+    this.statementBinds = null;
     if (block === null || block.entersBuffer) {
       this.lastStatement = block?.written ?? typed;
       this.editLine = Math.max(0, this.lastStatement.split('\n').length - 1);
     }
     const sentToServer = sql;
     sql = this.withBinds(sql, /^\s*(?:BEGIN|DECLARE|CALL)\b/i.test(sql));
+    if (this.executor) this.executor.sqlplusBinds = this.statementBinds;
     const output: string[] = [...scanned.warnings, ...(this.settings.verify ? verifyListing(cased) : [])];
     const sliceMs = this.lineDepth === 1 ? this.lineSliceMs : Infinity;
     const startTime = hostNowMs();
@@ -1986,7 +1991,7 @@ export class SQLPlusSession {
           if (this.settings.feedback) feedbackLines.push('', ...(result.rows.length >= this.settings.feedbackRows ? [result.rows.length === 1 ? '1 row selected.' : `${result.rows.length} rows selected.`, ''] : []));
         }
       } else if (result.report !== undefined) {
-        output.push(...instanceReportLines(result.report));
+        output.push(...instanceReportLines(result.report).map((line) => (ORACLE_ERROR_LINE.test(line) ? this.wrapErrorMessage(line) : line)));
       } else if (result.message) {
         const failedBlock = this.blockErrorLines(sentToServer, result.message);
         if (failedBlock) {
@@ -2062,7 +2067,7 @@ export class SQLPlusSession {
 
     try {
       return follow(this.netSession
-        ? this.executeOverOracleNet(sql)
+        ? this.executeOverOracleNet(sql, undefined, this.statementBinds)
         : this.db.executeSqlSliced(this.executor, sql, sliceMs));
     } catch (err: unknown) {
       return failedOnServer(err);
@@ -2078,7 +2083,7 @@ export class SQLPlusSession {
     const source = this.blockSource !== null && this.blockSource.executed === sql ? this.blockSource.written : sql;
     const executed = anonymousBlockOfExecute(source);
     if (executed === null && !/^\s*(?:DECLARE|BEGIN)\b/i.test(source)) return null;
-    if (!/^(?:ORA|PLS)-\d+/.test(message) || message.endsWith('PL/SQL procedure successfully completed.')) return null;
+    if (!anonymousBlockFailed(message)) return null;
     const lines = executed !== null ? [executed] : source.replace(/\s+$/, '').split('\n');
     const position = /^ORA-06550: line (\d+), column (\d+)/.exec(message);
     const line = position ? Math.min(Math.max(Number(position[1]), 1), lines.length) : 1;
@@ -3058,35 +3063,7 @@ export class SQLPlusSession {
 
   /** Render a column list in classic SQL*Plus DESCRIBE format. */
   private formatDescribe(cols: ReadonlyArray<DescribedColumn>): SQLPlusResult {
-    const output: string[] = [];
-    const typeWidth = Math.max(1, Math.round(0.4 * (this.settings.linesize - 11)));
-    const nameWidth = Math.max(1, this.settings.linesize - 11 - typeWidth);
-    const numbered = this.settings.describeLinenum;
-    const lead = numbered ? ' '.repeat(11) : ' ';
-    const shownNameWidth = numbered ? nameWidth - 10 : nameWidth;
-    output.push(`${lead}${padToWidth('Name', shownNameWidth + 1)}Null?    Type`);
-    output.push(`${lead}${'-'.repeat(shownNameWidth)} -------- ${'-'.repeat(typeWidth)}`);
-    let lineNumber = 0;
-    for (const col of cols) {
-      lineNumber++;
-      const nullable = col.nullable ? '' : 'NOT NULL';
-      let typeStr = col.type;
-      if (col.type.startsWith('INTERVAL')) {
-        typeStr = col.type;
-      } else if (col.type.startsWith('TIMESTAMP') && col.precision !== undefined) {
-        typeStr = col.type.replace('TIMESTAMP', `TIMESTAMP(${col.precision})`);
-      } else if (col.precision !== undefined) {
-        if (col.scale !== undefined && col.scale !== 0) typeStr += `(${col.precision},${col.scale})`;
-        else typeStr += col.charSemantics ? `(${col.precision} CHAR)` : `(${col.precision})`;
-      } else if (col.type === 'NUMBER' && col.scale !== undefined && col.scale !== 0) {
-        typeStr += `(38,${col.scale})`;
-      }
-      if (col.type === 'UROWID' && (col.precision === undefined || col.precision === 4000)) typeStr = 'ROWID';
-      const prefix = numbered ? `${String(lineNumber).padStart(5)}      ` : ' ';
-      const typeLines = Array.from({ length: Math.max(1, Math.ceil(typeStr.length / typeWidth)) }, (_, i) => typeStr.slice(i * typeWidth, (i + 1) * typeWidth));
-      output.push(`${prefix}${padToWidth(col.name, shownNameWidth + 1)}${padToWidth(nullable, 9)}${typeLines[0]}`);
-      for (const continuation of typeLines.slice(1)) output.push(`${prefix.replace(/\S/g, ' ')}${' '.repeat(shownNameWidth + 1 + 9)}${continuation}`);
-    }
+    const output = describedColumnsTable(cols, this.settings.linesize, this.settings.describeLinenum);
     return { output: [...this.displayed(output, 'tabbed'), ''], exit: false, needsMoreInput: false, prompt: this.getPrompt() };
   }
 

@@ -1,7 +1,7 @@
 import { ORACLE_ERRORS, oracleError, osAdditionalInformation, osErrorLines } from '@/database/oracle/OracleConfig';
 import type { Errno } from '@/network/core/Errno';
 export { OS_ERROR_NO_SUCH_FILE } from '@/database/oracle/OracleConfig';
-import type { RmanError } from './RmanError';
+import { rmanErrorMessage, type RmanError } from './RmanError';
 
 export const RMAN_ERRORS = {
   RMAN_00554: 'RMAN-00554: initialization of internal recovery manager package failed',
@@ -141,7 +141,7 @@ export const RMAN_ERRORS = {
   RMAN_03031: 'RMAN-03031: this option of set command needs to be used inside a run block',
   RMAN_06148: 'RMAN-06148: redundancy count must be greater than zero',
   RMAN_06474: 'RMAN-06474: maintenance channels are not allocated',
-  RMAN_03009_BACKUP_CHANNEL: 'RMAN-03009: failure of backup command on %s channel at %s',
+  RMAN_03009_BACKUP_CHANNEL: 'RMAN-03009: failure of %s command on %s channel at %s',
   RMAN_03009_ALLOCATE: 'RMAN-03009: failure of allocate command on %s channel at %s',
   RMAN_12001: 'RMAN-12001: could not open channel %s',
   RMAN_10008: 'RMAN-10008: could not create channel context',
@@ -150,6 +150,7 @@ export const RMAN_ERRORS = {
   RMAN_06214_PIECE: 'RMAN-06214: Backup Piece    %s',
   RMAN_03009_CATALOG: 'RMAN-03009: failure of catalog command on default channel at %s',
   RMAN_03009_CATALOG_OPEN_CHANNEL: 'RMAN-03009: failure of catalog command on ORA_DISK_1 channel at %s',
+  RMAN_06135: 'RMAN-06135: error executing host command: Additional information: %s',
   RMAN_06137: 'RMAN-06137: must have recovery catalog for REPORT SCHEMA AT TIME',
   RMAN_06092: 'RMAN-06092: error while looking up backup piece',
   RMAN_20242: 'RMAN-20242: specification does not match any archived log in the repository',
@@ -228,6 +229,9 @@ export const RMAN_ERRORS = {
   RMAN_07543: 'RMAN-07543: recovery catalog does not have VPD support enabled',
   RMAN_20022: 'RMAN-20022: user not found',
   RMAN_06167: 'RMAN-06167: already connected',
+  RMAN_06897: 'RMAN-06897: procedure, function, package, sequence, or type is not supported here',
+  RMAN_20003: 'RMAN-20003: target database incarnation not found in recovery catalog',
+  RMAN_06189: 'RMAN-06189: current DBID %s does not match target mounted database (%s)',
   RMAN_06740: 'RMAN-06740: database name is not specified',
   RMAN_08005: 'RMAN-08005: new incarnation of database registered in recovery catalog',
   RMAN_03009_COMMAND: 'RMAN-03009: failure of %s command on default channel at %s',
@@ -237,7 +241,7 @@ export type RmanErrorKey = keyof typeof RMAN_ERRORS;
 
 export const RMAN_LIST_KEYWORDS = 'all, archivelog, backed, backuppiece, backupset, backup, blocking, completed, connected_users, controlfilecopy, copy, datafilecopy, db_unique_name, device, expired, foreign, global, guid, incarnation, like, proxy, preplugin, raftlog, recoverable, restore, script, tag, waiting';
 
-export const RMAN_TOP_LEVEL_KEYWORDS = 'allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, connect, convert, copy, create, create catalog, create global, create or replace global, create or replace script, create script, crosscheck, declare, delete, delete from, describe, describe catalog, disassociate statistics, drop, drop catalog, drop database, duplicate, exit, explain plan, flashback, flashback table, grant, grant catalog, grant register, host, import, insert, list, lock, merge, mount, noaudit, open, print, purge, quit, recover, register, release, rename';
+export const RMAN_TOP_LEVEL_KEYWORDS = 'advise, allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, connect, convert, copy, create, create catalog, create global, create or replace global, create or replace script, create script, crosscheck, declare, delete, delete from, describe, describe catalog, disassociate statistics, drop, drop catalog, drop database, duplicate, exit, explain plan, flashback, flashback table, grant, grant catalog, grant register, host, import, insert, list, lock, merge, mount, noaudit, open, print, purge, quit, recover, register, release';
 
 export const RMAN_SCRIPT_BODY_KEYWORDS = 'allocate, alter, analyze, associate statistics, audit, backup, begin, @, call, catalog, change, comment, commit, configure, convert, copy, create, crosscheck, declare, delete, delete from, describe, describe catalog, disassociate statistics, drop, drop database, duplicate, execute, explain plan, flashback, flashback table, grant, host, insert, lock, merge, mount, noaudit, open, purge, recover, release, rename, report, reset, restore, resync, revoke, rollback, savepoint, select, send, set, set constraint, set role, set transaction, show, shutdown, sql, startup, switch, transport, truncate, ';
 
@@ -259,6 +263,13 @@ export function closesWithABlank(line: string | undefined): boolean {
 export function opensWithABlank(lines: readonly string[]): boolean {
   const printed = lines.filter(line => line !== '');
   return printed[1] === RMAN_CURRENT_LOG_ARCHIVED || ECHO_SETTING.test(printed[0] ?? '');
+}
+export function printsABlankFirst(lines: readonly string[]): boolean {
+  return /^List of (?:Backup Sets|Backups|Database Incarnations)$/.test(lines.find(line => line !== '') ?? '') || sqlAnswerOpensWithABlank(lines);
+}
+
+export function sqlAnswerOpensWithABlank(lines: readonly string[]): boolean {
+  return /^(?:no rows selected$|DBGSQL:)/.test(lines.find(line => line !== '') ?? '');
 }
 export const RMAN_REPOSITORY_NOTICE = 'using target database control file instead of recovery catalog';
 export const RMAN_CONNECTED_TO_TARGET = 'connected to target database: %s (DBID=%s)';
@@ -336,6 +347,11 @@ export function rmanDatabaseNotMounted(): RmanError {
 
 export function rmanCreatedFileExists(path: string): RmanError {
   return rmanStack(oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27038, osAdditionalInformation(1));
+}
+
+export function rmanAutobackupCreateFailed(failure: RmanError): RmanError {
+  return rmanStack(...rmanErrorMessage(failure).split('\n').map((line) => (
+    line === ORACLE_ERRORS.ORA_27040 ? ORACLE_ERRORS.ORA_27041 : line === osAdditionalInformation(1) ? osAdditionalInformation(9) : line)));
 }
 
 export function rmanFileCreateFailed(path: string, errno?: Errno): RmanError {

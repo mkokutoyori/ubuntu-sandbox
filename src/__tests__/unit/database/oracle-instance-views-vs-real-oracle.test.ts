@@ -5,7 +5,7 @@
  * carried invented properties - SYSTEM and UNDOTBS1 are MANUAL segment space management, TEMP is NOLOGGING, UNIFORM, 1 MB extents, NEXT_EXTENT is NULL for a system-allocated tablespace; 44 views of the column
  * ratchet (probe-oracle-view-columns-vs-real-oracle) lacked only CON_ID (V$LOG, V$PGASTAT, V$SGAINFO, V$OPTION, V$RESOURCE_LIMIT, ...): it is 0 for what belongs to the whole CDB and 1 for what belongs to the
  * session's container, as measured, and those views left the ratchet's known-different list.
- * Not closed (TODO.md): V$DATAFILE keeps two invented columns (AUTOEXTENSIBLE, RECOVER) that RMAN reads, and lacks 24 real ones; BIGFILE tablespaces by default; 262 other views differ.
+ * Not closed (TODO.md): V$DATAFILE lacks 24 real columns; BIGFILE tablespaces by default; 262 other views differ.
  * Discrimination (git stash -- src/database): 7 of 8 cases fail before; the witness (V$LOGFILE has one row per member) passes either way.
  */
 import { describe, it, expect, beforeEach } from 'vitest';

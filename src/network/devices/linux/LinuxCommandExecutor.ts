@@ -9,7 +9,9 @@ import { UnitProcesses, type LoadedProgram, type ProcessAccount, type ProcessCon
 import type { UnitTimers } from './systemd/ServiceRuns';
 import { finishedProgram, loneCommand, type NetworkAnswer } from './process/SteppedProcess';
 import { ShellSignals } from '@/bash/runtime/ShellSignals';
+import type { NetUtilityRun } from '@/terminal/commands/ListenerControlUtility';
 import { aclAccountNames, type AclCommandHost } from './acl/AclHost';
+import type { ClientProcess, ClientProgram } from '@/network/equipment/HostCapabilities';
 import { runGetfacl } from './acl/GetfaclCommand';
 import { runSetfacl } from './acl/SetfaclCommand';
 import { settleOrderedDeliveries } from '@/network/hardware/FrameLineage';
@@ -202,6 +204,7 @@ import {
   type ArchiveCtx,
 } from './coreutils';
 import { archiveAccessOf } from './coreutils/ArchiveAccess';
+import { systemdColorsEnabled, systemdPalette, type SystemdPalette } from './systemd/SystemdColors';
 import { cmdDiff } from './coreutils/DiffCommand';
 import { awkReadsInput } from './awk';
 import { formatStatTime } from './time/FileTimes';
@@ -342,7 +345,7 @@ import { runPstree } from './PstreeCommand';
 import { whenReady, type Eventual } from '@/events/Eventual';
 import { inspectedProcess } from './service/InspectedProcesses';
 import { initScriptPath, serviceInvocation, type ServiceWrapperHost } from './service/ServiceWrapper';
-import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, runSystemctlJobs, serviceStatusAll, parseSignalArg, resolveUnitAlias, unitAliasesOf, type SysCtlResult } from './LinuxProcessCommands';
+import { cmdTop, runTop, cmdKill, cmdPidof, cmdPgrep, cmdPkill, cmdKillall, cmdSystemctl, runSystemctlJobs, serviceStatusAll, parseSignalArg, type SysCtlResult } from './LinuxProcessCommands';
 import { getoptDiagnostic, shortOptions, type LongOption } from './commands/Getopt';
 import {
   parseSudoCommandLine, sudoHelp, sudoLoggedArguments, sudoRunCommand, sudoRunInvocation, sudoShellCommand, sudoUsage,
@@ -972,6 +975,7 @@ export interface ForegroundResult {
   exitCode: number;
   stderr?: string;
   interleaved?: string;
+  chunks?: readonly WrittenChunk[];
 }
 
 const UNIX_FILE_DEVICE_MAJOR = 254;
@@ -994,8 +998,11 @@ const DAEMON_UNITS: Readonly<Record<string, string>> = { sshd: 'ssh', 'systemd-l
 
 const SYSTEMCTL_STATE_QUERIES: ReadonlySet<string> = new Set(['status', 'cat', 'is-active', 'is-enabled', 'is-failed', 'is-system-running']);
 
+const ORACLE_CONSOLES: ReadonlySet<string> = new Set(['sqlplus', 'rman', 'dgmgrl', 'lsnrctl', 'tnsping']);
+
 function printsResultOnFailure(cmd: string, args: readonly string[], exitCode: number): boolean {
   if (exitCode === 0) return false;
+  if (ORACLE_CONSOLES.has(cmd)) return true;
   if (cmd === 'cmp' || cmd === 'grep' || cmd === 'egrep' || cmd === 'fgrep') return exitCode === 1;
   return cmd === 'systemctl' && args.some((arg) => SYSTEMCTL_STATE_QUERIES.has(arg));
 }
@@ -1525,12 +1532,12 @@ export class LinuxCommandExecutor {
 
   _oracleBootstrap: ((args: string[], stdin?: string) => SqlPlusRun | null) | null = null;
   /** Optional Oracle listener hook — backs `lsnrctl`. */
-  _oracleListener: ((args: string[]) => string) | null = null;
+  _oracleListener: ((args: string[], stdin?: string) => NetUtilityRun) | null = null;
   mailSubmission: MailSubmissionService | null = null;
   /** Optional Oracle TNS hook — backs `tnsping`. */
-  _oracleTnsping: ((args: string[]) => string) | null = null;
+  _oracleTnsping: ((args: string[]) => NetUtilityRun) | null = null;
   /** Optional Oracle utility hook — backs `expdp` / `impdp` / `adrci`. */
-  _oracleUtil: ((cmd: string, args: string[], stdin?: string) => string | { output: string; exitCode: number } | null) | null = null;
+  _oracleUtil: ((cmd: string, args: string[], stdin?: string) => string | ForegroundResult | null) | null = null;
   /** Optional Oracle RMAN hook — backs `rman` (batch via stdin / @script). */
   oracleCaller(program: string, user: string = this.userMgr.currentUser): OsSecurityContext {
     const users = this.userMgr;
@@ -1799,6 +1806,8 @@ export class LinuxCommandExecutor {
         this.userMgr.useradd(u, { m: true, s: '/bin/bash' });
         this.userMgr.provisionPassword(u, u);
         this.userMgr.usermod(u, { aG: 'sudo' });
+        const seeded = this.userMgr.getUser(u);
+        if (seeded) this.createSkeletonFiles(seeded.home, seeded.uid, seeded.gid);
       }
     }
 
@@ -5224,11 +5233,11 @@ export class LinuxCommandExecutor {
     return { output: '', stderr: told.join('\n'), exitCode: 0 };
   }
 
-  private systemctl(args: string[], onTerminal: boolean): SysCtlResult {
+  private systemctl(args: string[], onTerminal: boolean, palette: SystemdPalette): SysCtlResult {
     const restartsAuditd = args[0] === 'restart' && (args[1] ?? '').replace(/\.service$/, '') === 'auditd';
     if (restartsAuditd) this.auditRules.deleteAll();
-    const out = this.runSystemctl(args, () => cmdSystemctl(args, this.serviceMgr, onTerminal, (unitId, notBefore) => showJournalByUnit(
-      journalctlHost(this, onTerminal), unitId,
+    const out = this.runSystemctl(args, () => cmdSystemctl(args, this.serviceMgr, palette.normal !== '', (unitId, notBefore) => showJournalByUnit(
+      journalctlHost(this, onTerminal, palette), unitId,
       notBefore === undefined ? { monotonicUsec: 0 } : { monotonicUsec: this.logMgr.journald.monotonicAt(notBefore.realtimeUsec), seqnum: notBefore.journalMark },
       10,
     )));
@@ -5284,7 +5293,6 @@ export class LinuxCommandExecutor {
       kernelError: (message) => this.logMgr.logKernel('kernel', message, 'err'),
       processes: () => this.processMgr.list().map((process) => inspectedProcess(process, this.cgroupPathFor(process.pid))),
       accountId: (kind, name) => (kind === 'user' ? this.userMgr.getUser(name)?.uid : this.userMgr.getGroup(name)?.gid) ?? this.dynamicUsers.byName(name)?.[kind === 'user' ? 'uid' : 'gid'] ?? null,
-      aliasesOf: unitAliasesOf,
     });
   }
 
@@ -6112,10 +6120,15 @@ export class LinuxCommandExecutor {
       nowMs: this.wallNow,
       deviceOf: (absPath: string) => this.mountTable.deviceOf(absPath),
       hostname: () => kernelHostname(this.vfs),
+      environment: () => this.environmentOfCommand(),
     };
   }
 
   displayColor = false;
+
+  systemdPalette(outputPiped = false): SystemdPalette {
+    return systemdPalette(systemdColorsEnabled(this.ctx(outputPiped).color === true, this.environmentOfCommand()));
+  }
 
   /**
    * Execute a command string through the bash interpreter.
@@ -6963,6 +6976,36 @@ export class LinuxCommandExecutor {
     }
   }
 
+  private runningClient: ClientProgram | null = null;
+
+  clientProgram(): ClientProgram | null {
+    return this.runningClient;
+  }
+
+  startClientProcess(command: string, user: string = this.userMgr.currentUser): ClientProcess {
+    const account = this.userMgr.getUser(user);
+    const { pid } = this.processMgr.spawn({
+      command, comm: command.split(' ')[0], user,
+      uid: account?.uid ?? this.userMgr.currentUid, gid: account?.gid ?? this.userMgr.currentGid,
+      ppid: this.currentBashPid(), tty: 'pts/0', cwd: this.cwd, environ: this.environmentOfCommand(),
+    });
+    return {
+      pid,
+      run: (work) => {
+        const outer = this.runningClient;
+        this.runningClient = { pid, name: command.split(' ')[0], user };
+        try {
+          return this.withProcessIdentity(pid, work);
+        } finally {
+          this.runningClient = outer;
+        }
+      },
+      end: (exitCode) => {
+        if (this.processMgr.get(pid) !== undefined) this.processMgr.exit(pid, exitCode);
+      },
+    };
+  }
+
   async withProcessIdentityAsync<T>(pid: number, fn: () => Promise<T>): Promise<T> {
     this.bashPids.push(pid);
     try {
@@ -7381,7 +7424,7 @@ export class LinuxCommandExecutor {
     const bare = (name: string): string => name.replace(/\.service$/, '');
     const writable = (path: string): string | null => this.openRefusal(path);
     return {
-      resolveUnit: (name) => fullUnitName(resolveUnitAlias(bare(name))),
+      resolveUnit: (name) => fullUnitName(this.serviceMgr.canonicalName(name)),
       unitFiles: (name) => this.serviceMgr.unitFiles(bare(name)),
       exists: (path) => this.vfs.exists(path),
       read: (path) => this.vfs.readFile(path),
@@ -9562,11 +9605,11 @@ export class LinuxCommandExecutor {
         return { output: result.stdout, exitCode: result.exitCode, ...(result.stderr === '' ? {} : { stderr: result.stderr, interleaved: result.interleaved }) };
       }
       case 'journalctl': {
-        const result = runJournalctl(journalctlHost(this, !c.isPiped), args, cmd);
+        const result = runJournalctl(journalctlHost(this, !c.isPiped, this.systemdPalette(outputPiped)), args, cmd);
         return { output: result.stdout, exitCode: result.exitCode, ...(result.stderr === '' ? {} : { stderr: result.stderr, interleaved: result.interleaved }) };
       }
       case 'dmesg': {
-        const out = this.logMgr.executeDmesg(args);
+        const out = this.logMgr.executeDmesg(args, c.color === true && !['', 'dumb'].includes(this.environmentOfCommand().TERM ?? ''));
         return { output: out, exitCode: 0 };
       }
       case 'logrotate': return this.cmdLogrotate(args);
@@ -9665,7 +9708,7 @@ export class LinuxCommandExecutor {
         if (editing !== null) return this.runUnitEditor(editing);
         return this.asManagerClient(args, (allowed) => (allowed[0] === 'import-environment'
           ? this.importManagerEnvironment(allowed.slice(1).filter((word) => !word.startsWith('-')))
-          : this.systemctl(allowed, !c.isPiped)));
+          : this.systemctl(allowed, !c.isPiped, this.systemdPalette(outputPiped))));
       }
       case 'service': {
         if (args.length === 1 && args[0] === '--status-all') return serviceStatusAll(this.serviceMgr);
@@ -9765,8 +9808,8 @@ export class LinuxCommandExecutor {
         now: () => this.simulatedDate().getTime(),
         list: (p) => this.fileAccess().listDirectory(p)?.map((entry) => entry.name) ?? null,
         formatTime: (ms) => formatStatTime(ms, this.localZone()),
-      }, this.cwd, args);
-        return compared.exitCode === 2 ? { output: '', stderr: compared.output, exitCode: 2 } : { ...compared, stderr: '' };
+      }, this.cwd, args, { isTerminal: c.color === true, term: this.environmentOfCommand().TERM ?? '' });
+        return compared.exitCode === 2 ? { output: '', stderr: compared.output, exitCode: 2 } : { ...compared, stderr: compared.warning ?? '' };
       }
       case 'tar': return cmdTar({ ...this.archiveCtx(), stdin }, args);
       case 'gzip': return cmdGzip({ ...this.archiveCtx(), stdin }, args, 'gzip');
@@ -9885,7 +9928,7 @@ export class LinuxCommandExecutor {
       }
       case 'lsnrctl': {
         if (this.isServer && this._oracleListener) {
-          return { output: this._oracleListener(args), exitCode: 0 };
+          return this._oracleListener(args, stdin);
         }
         return { output: 'LSNRCTL: command not found on this host', exitCode: 1 };
       }
@@ -9900,10 +9943,7 @@ export class LinuxCommandExecutor {
         };
       }
       case 'tnsping': {
-        if (this._oracleTnsping) {
-          const output = this._oracleTnsping(args);
-          return { output, exitCode: /TNS-\d|TNS:/.test(output) ? 1 : 0 };
-        }
+        if (this._oracleTnsping) return this._oracleTnsping(args);
         const target = args[0] || '';
         return {
           output:

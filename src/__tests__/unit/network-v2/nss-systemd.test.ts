@@ -59,7 +59,7 @@ describe('nss-systemd — synthesised root/nobody', () => {
 
   it('synthesises the root and nobody groups', async () => {
     expect((await getent(pc, '-s systemd group root')).output).toMatch(/^root:x:0:/);
-    expect((await getent(pc, '-s systemd group nobody')).output).toMatch(/^nobody:x:65534:/);
+    expect((await getent(pc, '-s systemd group nogroup')).output).toMatch(/^nogroup:x:65534:/);
   });
 
   it('returns a locked shadow entry for nobody via systemd', async () => {
