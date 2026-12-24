@@ -8,10 +8,19 @@
  *
  * Discriminated on the previous commit: 6 of 6 cases fall (each log case first requires a record the previous
  * commit never wrote; the last one counted every selector as up as soon as the tunnel was, and printed a DH group with PFS disabled).
+ *
+ * "a phase 2 refused for its PFS group or its selectors" (2 cases) falls on the commit before it was added: the
+ * simulator printed its own words, `reason="PFS mismatch"` and `reason="TS_UNACCEPTABLE"`. Authority: Fortinet Community, "Technical
+ * Tip: IPsec Not Match Local Policy": one text covers proposals, PFS group and phase 2 selectors.
+ *
+ * "an SPI made of digits only" falls on the same commit: in_spi and out_spi are strings in the message reference, and one SPI in
+ * forty or so lost its quotes, which made the first case fail at random.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
 import { FortiShell } from '@/network/devices/firewall/vendors/fortios/FortiShell';
+import { formatLogRecord } from '@/network/devices/firewall/vendors/fortios/log/fortiLogFormat';
+import type { FirewallLogRecord } from '@/network/devices/firewall/logging/FirewallLogStore';
 import { Cable } from '@/network/hardware/Cable';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
@@ -92,6 +101,30 @@ describe('FortiGate VPN event log', () => {
     expect(vpnLog(west).match(/subtype="vpn"/g)).toHaveLength(before);
     west.type('config log eventfilter', 'set vpn enable', 'end', 'diagnose vpn ike gateway clear name VPN');
     expect(vpnLog(west).match(/subtype="vpn"/g)!.length).toBeGreaterThan(before);
+  });
+});
+
+it('an SPI made of digits only keeps its quotes', () => {
+  const line = formatLogRecord({
+    id: '0101037133', at: 0, type: 'event', subtype: 'vpn', level: 'notice', vdom: 'root',
+    fields: [['in_spi', '73254523'], ['out_spi', '0016c557'], ['remport', '500']],
+  } as unknown as FirewallLogRecord, 'default', { hostname: 'OUEST', serial: 'FGVM', version: '7.6.4', facility: 23 });
+  expect(line).toContain('in_spi="73254523" out_spi="0016c557" remport=500');
+});
+
+describe('a phase 2 refused for its PFS group or its selectors', () => {
+  it.each([
+    ['PFS group', 'set dhgrp 5'],
+    ['selectors', 'set src-subnet 10.8.0.0 255.255.255.0'],
+  ])('%s: the log blames the local policy, in one and the same sentence', (_what, change) => {
+    const west = gateway('OUEST', '203.0.113.1', '203.0.113.2', '10.1.0', '10.2.0');
+    const east = gateway('EST', '203.0.113.2', '203.0.113.1', '10.2.0', '10.1.0');
+    new Cable('wan').connect(west.fw.getPort('port2')!, east.fw.getPort('port2')!);
+    for (const gate of [west, east]) gate.type('config vpn ipsec phase1-interface', 'edit "VPN"', 'set ike-version 1', 'next', 'end');
+    west.type('config vpn ipsec phase2-interface', 'edit "VPN-P2"', 'set dhgrp 14', 'next', 'end');
+    east.type('config vpn ipsec phase2-interface', 'edit "VPN-P2"', 'set dhgrp 14', change, 'next', 'end');
+    west.type('diagnose vpn tunnel up VPN');
+    expect(vpnLog(east)).toMatch(/logid="0101037125" .* status="negotiate_error" reason="peer SA proposal not match local policy"/);
   });
 });
 
