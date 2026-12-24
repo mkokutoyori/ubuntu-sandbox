@@ -1,6 +1,6 @@
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { TimerSet } from '@/events/TimerSet';
-import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { ORACLE_ERRORS, TNS_ERRORS } from '@/database/oracle/OracleConfig';
 import type { ListenerControl } from '@/database/oracle/listener/ListenerControl';
 import {
   NsPacketType, NsRefuseReason, NS_SDU_SIZE, NS_MAX_TDU_SIZE, NS_SERVICE_OPTIONS,
@@ -8,7 +8,7 @@ import {
   readNsHeader,
 } from './wire/NsPacket';
 import { NsDataAssembler, NsPacketStream, encodeDataPackets } from './wire/NsStream';
-import { asksForPing, findBalancedGroups, pingAccepted, parseConnectDescriptor } from './wire/ConnectDescriptor';
+import { administrationCommand, asksForPing, findBalancedGroups, pingAccepted, parseConnectDescriptor } from './wire/ConnectDescriptor';
 
 export interface OracleNetPeer {
   readonly remoteIp: string;
@@ -31,11 +31,13 @@ export interface OracleNetCallHandler {
 export interface OracleNetSocket extends OracleNetPeer {
   send(data: unknown): void;
   close(): void;
+  reset?(): void;
   onData(handler: (data: unknown) => void): () => void;
   onClose(handler: (reason: unknown) => void): () => void;
 }
 
 const ACCEPT_DATA = '';
+const UNAUTHENTICATED = 1189;
 
 class OracleNetConnection {
   private readonly stream = new NsPacketStream();
@@ -52,6 +54,12 @@ class OracleNetConnection {
   ) {}
 
   attach(): void {
+    if (!this.listener.admits(this.socket.remoteIp)) {
+      this.listener.recordRejectedNode(this.socket.remoteIp);
+      if (this.socket.reset === undefined) this.socket.close();
+      else this.socket.reset();
+      return;
+    }
     this.limitWaitForRequest();
     this.socket.onData((data) => this.receive(data));
     this.socket.onClose(() => {
@@ -91,6 +99,12 @@ class OracleNetConnection {
     }
     if (asksForPing(body.connectData)) {
       this.answerPing();
+      return;
+    }
+    const administration = administrationCommand(body.connectData);
+    if (administration !== null) {
+      this.listener.recordCommand(administration.command, UNAUTHENTICATED, administration.hostName, TNS_ERRORS.TNS_01189, [], administration.listener);
+      this.refuse(NsRefuseReason.User, TNS_ERRORS.TNS_01189);
       return;
     }
     const descriptor = parseConnectDescriptor(body.connectData);
@@ -151,7 +165,7 @@ class OracleNetConnection {
 }
 
 function errorNumber(text: string): number {
-  const match = /ORA-(\d+)/.exec(text);
+  const match = /(?:ORA|TNS)-(\d+)/.exec(text);
   return match ? Number.parseInt(match[1], 10) : 12500;
 }
 

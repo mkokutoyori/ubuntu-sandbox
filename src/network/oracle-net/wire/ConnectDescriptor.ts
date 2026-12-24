@@ -96,6 +96,22 @@ export function asksForPing(connectData: string): boolean {
   return readKeyword(connectData, 'COMMAND')?.toLowerCase() === 'ping';
 }
 
+export interface AdministrationCommand {
+  readonly command: string;
+  readonly hostName: string;
+  readonly listener: string;
+}
+
+export function administrationCommand(connectData: string): AdministrationCommand | null {
+  const command = readKeyword(connectData, 'COMMAND');
+  if (command === undefined) return null;
+  return { command, hostName: readKeyword(findBalancedGroups(connectData, 'CID')[0] ?? '', 'HOST') ?? '', listener: readKeyword(connectData, 'SERVICE') ?? '' };
+}
+
+export function renderAdministrationDescriptor({ host, port }: ConnectAddress, { command, hostName, listener }: AdministrationCommand): string {
+  return `(DESCRIPTION=(CONNECT_DATA=(CID=(PROGRAM=)(HOST=${hostName})(USER=oracle))(COMMAND=${command})(ARGUMENTS=64)(SERVICE=${listener}))(ADDRESS=(PROTOCOL=TCP)(HOST=${host})(PORT=${port})))`;
+}
+
 export function renderConnectDescriptor(request: ConnectDescriptorRequest): string {
   return '(DESCRIPTION='
     + `(ADDRESS=(PROTOCOL=TCP)(HOST=${request.host})(PORT=${request.port}))`

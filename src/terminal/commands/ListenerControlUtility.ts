@@ -14,7 +14,7 @@ import { readConnectAddresses } from '@/network/oracle-net/wire/ConnectDescripto
 import { renderDateFormat } from '@/database/oracle/functions/dateFormatModel';
 import { DEFAULT_HOST_CLOCK, hostWallDate } from '@/database/oracle/time/OracleHostClock';
 import { getOracleDatabase, hostClockOf, initOracleFilesystem } from './database';
-import { isLocalAddress, listenerAcceptsConnection, netAdministrationFile, readsNetMessageFile } from './oracleNet';
+import { administerRemoteListener, clientAddressOf, directHostTarget, isLocalAddress, listenerAcceptsConnection, namingMethods, netAdministrationFile, readsNetMessageFile } from './oracleNet';
 
 export const LSNRCTL_PROMPT = 'LSNRCTL> ';
 
@@ -57,9 +57,12 @@ const REFUSALS: Readonly<Record<SettingRefusal, readonly string[]>> = {
   log: [TNS_ERRORS.TNS_01014, ''],
   value: [TNS_ERRORS.TNS_01015, ''],
   trace: [TNS_ERRORS.TNS_01107],
+  load: [TNS_ERRORS.TNS_01176, ''],
 };
 
 const PENDING_SUBSCRIPTION = 'WARNING: Subscription for node down event still pending';
+
+const EVERY_ADDRESS = '0.0.0.0';
 
 const COMPLETED = 'The command completed successfully';
 
@@ -187,34 +190,54 @@ export class ListenerControlUtility {
     const configured = listenerAddresses(this.parameterFile(), name);
     if (configured !== null) return configured;
     const alias = netParameter(netAdministrationFile(this.device, 'tnsnames.ora', this.session)?.content ?? '', name);
-    return alias === undefined ? null : [withoutBlanks(alias.value)];
+    if (alias !== undefined) return [withoutBlanks(alias.value)];
+    const direct = directHostTarget(this.device, name, namingMethods(netAdministrationFile(this.device, 'sqlnet.ora', this.session)?.content ?? null));
+    return direct === null ? null : [direct.text];
   }
 
-  private contact(name: string, work: (listener: ListenerControl) => ListenerReply): ListenerReply {
+  private contact(command: string, name: string, work: (listener: ListenerControl) => ListenerReply): ListenerReply {
     const addresses = this.addressesOf(name);
     if (addresses === null) return { lines: [oracleError(TNS_ERRORS.TNS_01101, name)], failed: true };
     const failures: string[] = [];
     for (const address of addresses) {
       failures.push(`Connecting to ${address}`);
-      const listener = this.answering(address);
-      if (listener === 'remote') return { lines: [...failures, TNS_ERRORS.TNS_01189], failed: true };
+      const [target] = readConnectAddresses(address);
+      const failure = target !== undefined && !isLocalAddress(this.device, target.host)
+        ? this.remoteRefusal(administerRemoteListener(this.device, target.host, target.port, command, name))
+        : null;
+      const listener = failure === null ? this.answering(address) : null;
       if (listener !== null) {
         const reply = work(listener);
         return { ...reply, lines: [...failures, ...reply.lines] };
       }
-      failures.push(...this.instance.listener.notRunningBody());
+      failures.push(...(failure ?? this.localFailure(target?.host ?? '')));
     }
     return { lines: failures, failed: true };
   }
 
-  private answering(address: string): ListenerControl | 'remote' | null {
+  private remoteRefusal(answer: string): readonly string[] {
+    if (answer === TNS_ERRORS.TNS_01189) return [TNS_ERRORS.TNS_01189];
+    return answer === TNS_ERRORS.TNS_12547 ? this.instance.listener.lostContactBody() : this.instance.listener.notRunningBody();
+  }
+
+  private localFailure(host: string): readonly string[] {
+    const listener = this.instance.listener;
+    return this.rejectsThisHost(listener, host) ? listener.lostContactBody() : listener.notRunningBody();
+  }
+
+  private rejectsThisHost(listener: ListenerControl, host: string): boolean {
+    const address = host === '' ? null : clientAddressOf(this.device, host);
+    return listener.running && address !== null && address !== EVERY_ADDRESS && !listener.admits(address);
+  }
+
+  private answering(address: string): ListenerControl | null {
     const [target] = readConnectAddresses(address);
-    if (target !== undefined && !isLocalAddress(this.device, target.host)) return listenerAcceptsConnection(this.device, target.host, target.port) ? 'remote' : null;
     const port = target?.port ?? ORACLE_CONFIG.PORT;
     const listener = this.instance.listenerServing(port) ?? this.instance.listenerServing(port, 'tcps');
     if (listener === null || !listener.running) return null;
     const host = target?.host ?? '';
-    return host === '' || listenerAcceptsConnection(this.device, host, port) ? listener : null;
+    if (host === '') return listener;
+    return listenerAcceptsConnection(this.device, host, port) && !this.rejectsThisHost(listener, host) ? listener : null;
   }
 
   private named(name: string | undefined): string {
@@ -223,7 +246,7 @@ export class ListenerControlUtility {
 
   report(command: string, name: string | undefined, body: (listener: ListenerControl) => readonly string[]): ListenerReply {
     const wanted = this.named(name);
-    return this.contact(wanted, (listener) => {
+    return this.contact(command, wanted, (listener) => {
       this.log(listener, command, wanted, command === 'status' ? [PENDING_SUBSCRIPTION] : []);
       return { lines: body(listener) };
     });
@@ -253,13 +276,14 @@ export class ListenerControlUtility {
     }
     const lines = this.instance.startListener(wanted, file).split('\n');
     const started = this.instance.listenerNamed(wanted);
-    if (started !== null) this.log(started, 'status', wanted, [PENDING_SUBSCRIPTION]);
+    if (started?.running !== true) return { lines, failed: true };
+    this.log(started, 'status', wanted, [PENDING_SUBSCRIPTION]);
     return { lines };
   }
 
   stop(name: string | undefined): ListenerReply {
     const wanted = this.named(name);
-    return this.contact(wanted, (listener) => {
+    return this.contact('stop', wanted, (listener) => {
       if (listener.setting('save_config_on_stop') === 'ON') listener.saveConfiguration();
       this.log(listener, 'stop', wanted, listener.stopNotice());
       this.instance.stopListener(listener.name);
@@ -269,9 +293,14 @@ export class ListenerControlUtility {
 
   reload(name: string | undefined): ListenerReply {
     const wanted = this.named(name);
-    return this.contact(wanted, (listener) => {
-      listener.reload({ path: listener.parameterFile.path, content: this.instance.readDeviceFile(listener.parameterFile.path) });
+    return this.contact('reload', wanted, (listener) => {
+      const nodes = listener.reload({ path: listener.parameterFile.path, content: this.instance.readDeviceFile(listener.parameterFile.path) });
+      if ('unresolved' in nodes) {
+        listener.recordCommand('reload', 12560, this.device.getHostname(), `${TNS_ERRORS.TNS_12560}\n ${TNS_ERRORS.TNS_00584}\n`, listener.reloadNotice(nodes.unresolved), wanted);
+        return { lines: [TNS_ERRORS.TNS_00584, ` ${TNS_ERRORS.TNS_12560}`], failed: true };
+      }
       this.log(listener, 'reload', wanted, listener.reloadNotice());
+      listener.requestRegistration();
       return { lines: [COMPLETED] };
     });
   }
@@ -279,7 +308,8 @@ export class ListenerControlUtility {
   trace(level: string, name: string | undefined): ListenerReply {
     const wanted = traceLevelNamed(level);
     if (wanted === null) return { lines: REFUSALS.trace, failed: true };
-    return this.contact(this.named(name), (listener) => {
+    return this.contact('trace', this.named(name), (listener) => {
+      if (listener.restrictsAdministration) return this.restricted(listener, 'trace');
       const opened = listener.trace(wanted, this.device.getHostname());
       return { lines: [...(opened === null ? [] : [`Opened trace file: ${opened}`]), COMPLETED] };
     });
@@ -288,7 +318,7 @@ export class ListenerControlUtility {
   spawn(args: readonly string[]): ListenerReply {
     const described = args[args.length - 1].startsWith('(') ? args.slice(0, -1) : args;
     const alias = described[described.length - 1] ?? '';
-    return this.contact(this.named(described.length > 1 ? described[0] : undefined), () => ({
+    return this.contact('spawn', this.named(described.length > 1 ? described[0] : undefined), () => ({
       lines: [NL_ERRORS.NL_00408, ` ${oracleError(TNS_ERRORS.TNS_01161, alias)}`], failed: true,
     }));
   }
@@ -300,6 +330,11 @@ export class ListenerControlUtility {
     const values = args.slice(1);
     if (values.length > 1) return wrongArguments(completion.name, 0, 1);
     return verb === 'set' ? this.set(completion.name, values[0]) : this.show(completion.name, values[0]);
+  }
+
+  private restricted(listener: ListenerControl, command: string): ListenerReply {
+    listener.recordCommand(command, 12508, this.device.getHostname(), TNS_ERRORS.TNS_12508);
+    return { lines: [TNS_ERRORS.TNS_12508], failed: true };
   }
 
   private set(name: string, value: string | undefined): ListenerReply {
@@ -314,7 +349,8 @@ export class ListenerControlUtility {
       this.displayMode = mode;
     }
     if (DIAGNOSTIC_PATHS.has(name)) {
-      return this.contact(this.currentListener, (listener) => {
+      return this.contact(name, this.currentListener, (listener) => {
+        if (listener.restrictsAdministration) return this.restricted(listener, name);
         listener.recordCommand(name, 1251, this.device.getHostname(), TNS_ERRORS.TNS_01251);
         return { lines: [TNS_ERRORS.TNS_01251], failed: true };
       });
@@ -322,7 +358,8 @@ export class ListenerControlUtility {
     if (!isListenerSetting(name)) return this.show(name, undefined);
     const parsed = parseSetting(name, value ?? '');
     if ('refusal' in parsed) return { lines: REFUSALS[parsed.refusal], failed: true };
-    return this.contact(this.currentListener, (listener) => {
+    return this.contact(name, this.currentListener, (listener) => {
+      if (listener.restrictsAdministration) return this.restricted(listener, name);
       listener.changeSetting(name, parsed.value, this.device.getHostname());
       return shownParameter(this.currentListener, name, parsed.value);
     });
@@ -333,7 +370,7 @@ export class ListenerControlUtility {
     if (name === 'current_listener') return { lines: [`Current Listener is ${this.currentListener}`] };
     if (name === 'rawmode') return { lines: [`Raw mode is ${this.rawMode}`] };
     if (name === 'displaymode') return { lines: [`Service display mode is ${this.displayMode}`] };
-    return this.contact(this.currentListener, (listener) => {
+    return this.contact(name, this.currentListener, (listener) => {
       this.log(listener, name, this.currentListener);
       if (name === 'rules') return { lines: ['No filtering rules currently in effect.', COMPLETED] };
       if (name === 'oracle_home') return { lines: [`ORACLE_HOME="${ORACLE_CONFIG.HOME}"`, COMPLETED] };

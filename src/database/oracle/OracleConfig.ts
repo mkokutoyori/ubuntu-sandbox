@@ -131,6 +131,7 @@ export const BACKGROUND_PROCESS_DESCRIPTIONS: Readonly<Record<string, string>> =
 };
 
 export const ORACLE_OS_USER = 'oracle';
+export const ORACLE_STACK_UNIT = 'oracle-ohasd';
 export const ORACLE_OS_UID = 54321;
 export const ORACLE_OS_GID = 54321;
 
@@ -1387,6 +1388,13 @@ export const DATA_PUMP_CLIENT_ERRORS = {
 } as const;
 
 export const TNS_ERRORS = {
+  TNS_00516: 'TNS-00516: Permission denied',
+  TNS_00517: 'TNS-00517: Lost contact',
+  TNS_00584: 'TNS-00584: Valid node checking configuration error',
+  TNS_01176: 'TNS-01176: Error in loading the new parameter value',
+  TNS_12508: 'TNS-12508: TNS:listener could not resolve the COMMAND given',
+  TNS_12546: 'TNS-12546: TNS:permission denied',
+  TNS_12547: 'TNS-12547: TNS:lost contact',
   /** No listener (secondary) */
   TNS_00511: 'TNS-00511: No listener',
   /** Listener already started */
