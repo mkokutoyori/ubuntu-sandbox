@@ -83,19 +83,24 @@ export function parseIpsecSecrets(text: string): IpsecSecret[] {
   return out;
 }
 
+function ownerMatch(secret: IpsecSecret, identity: string): number {
+  if (secret.selectors.includes(identity)) return 2;
+  return secret.selectors.length === 0 || secret.selectors.includes('%any') ? 1 : 0;
+}
+
 export function secretFor(
   secrets: readonly IpsecSecret[], local: string, remote: string,
 ): string | null {
-  const matches = (selector: string, address: string) =>
-    selector === '%any' || selector === address;
+  let best: { readonly secret: string; readonly local: number; readonly remote: number } | null = null;
   for (const entry of secrets) {
     if (entry.kind !== 'PSK') continue;
-    if (entry.selectors.length === 0) return entry.secret;
-    const covered = entry.selectors.some(s => matches(s, local))
-      && entry.selectors.some(s => matches(s, remote));
-    if (covered) return entry.secret;
+    const candidate = { secret: entry.secret, local: ownerMatch(entry, local), remote: ownerMatch(entry, remote) };
+    if (candidate.local === 0 && candidate.remote === 0) continue;
+    const better = best === null || candidate.remote > best.remote
+      || (candidate.remote === best.remote && candidate.local > best.local);
+    if (better) best = candidate;
   }
-  return null;
+  return best?.secret ?? null;
 }
 
 export type IkeVersionName = 'IKEv1' | 'IKEv2' | 'IKEv1/2';

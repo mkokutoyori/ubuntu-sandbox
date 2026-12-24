@@ -179,6 +179,7 @@ describe('ipsec down and a DELETE from the peer', () => {
     expect((await laptop.executeCommand('sudo ipsec down siege')).split('\n')).toEqual([
       'deleting IKE_SA siege[1] between 203.0.113.50[203.0.113.50]...203.0.113.1[CN=203.0.113.1]',
       'sending DELETE for IKE_SA siege[1]',
+      'IKE_SA deleted',
       'IKE_SA [1] closed successfully',
     ]);
   });
@@ -215,13 +216,15 @@ describe('IKEv2 refusals in the IKEv2 wording', () => {
     expect(await charonLines(laptop, '/var/log/syslog')).toContainEqual(expect.stringMatching(logged('IKE', 'received AUTHENTICATION_FAILED notify error')));
   });
 
-  it('a missing pre-shared key is the single psk_authenticator.c line', async () => {
+  it('a missing pre-shared key ends on the psk_authenticator.c refusal', async () => {
     const { laptop } = await strongswanDialupLab({ conn: connWith(IKEV2_PSK), gateway: ['set ike-version 2'] });
     await laptop.executeCommand("printf '' | sudo tee /etc/ipsec.secrets");
     await laptop.executeCommand('sudo ipsec rereadsecrets');
 
     expect((await laptop.executeCommand('sudo ipsec up siege')).split('\n')).toEqual([
       'initiating IKE_SA siege[1] to 203.0.113.1',
+      'selected proposal: IKE:AES_CBC_256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048',
+      "authentication of '203.0.113.50' (myself) with pre-shared key",
       "no shared key found for '203.0.113.50' - '203.0.113.1'",
       "establishing connection 'siege' failed",
     ]);

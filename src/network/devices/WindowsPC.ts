@@ -4438,7 +4438,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.ports.delete(adapter);
   }
 
-  protected override xfrmInput(packet: IPv4Packet): IPv4Packet | null | undefined {
+  protected override xfrmInput(packet: IPv4Packet): null | undefined {
     return this.rasDialerInstance === null ? undefined : this.rasDialerInstance.xfrmInput(packet);
   }
 

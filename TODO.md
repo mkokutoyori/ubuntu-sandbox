@@ -3245,31 +3245,42 @@ lignes d'etat ; une capture sur le WAN voit 2 datagrammes IKE.
 reels (3 messages agressifs, transactions XAuth/mode-config, mode
 rapide), ce qui touche les routeurs et le pare-feu qui le partagent.
 
-### [strongswan] charon n'est qu'initiateur
-Une offre IKE recue sur 500 est ignoree : le moteur ne repond que si une
-carte de chiffrement est appliquee a une interface, et charon n'en pose
-aucune. Une passerelle strongSwan (repondeur, `rightsourceip` et ses
-reserves, `ipsec leases`, PSK agressif cote repondeur refuse par defaut
-— `Aggressive Mode PSK disabled for security reasons`) n'est pas
-construite.
-**Mesure** : un routeur IOS qui initie vers un poste strongSwan en
-`auto=add` n'obtient aucune reponse.
-**Report** : la partie repondeur de `stroke_config`/`ike_cfg` (choix de
-la connexion par adresses et identites) reste a porter.
+### [strongswan] un pair n'a qu'une CHILD_SA dans le moteur IKE partage
+`IPSecEngine` garde une seule SA IPsec par adresse de pair
+(`installIpsecSALocal` remplace la precedente) et un seul couple de
+selecteurs par SA. Une `leftsubnet=`/`rightsubnet=` a plusieurs reseaux
+n'installe donc que le premier, deux `conn` vers le meme pair se
+remplacent, un second `ipsec up` remplace la CHILD_SA au lieu d'en ajouter
+une, et `ipsec down 'nom{n}'` n'est pas construit. `keymat` donne aussi la
+meme cle aux deux sens, que `ip xfrm state` montre telle quelle.
+**Mesure** : `leftsubnet=10.1.0.0/24,10.4.0.0/24` ne monte que
+`10.1.0.0/24` dans `ipsec statusall`.
+**Report** : la negociation du moteur est en cours de reecriture dans une
+autre branche ; la base de SA par pair doit suivre ce chantier.
 
-### [strongswan] verbes de `ipsec` non construits, certificat client, EAP autre que MSCHAPv2
-`listalgs`, `listpubkeys`, `listcerts` et les autres `list*`, `listplugins`,
-`listcounters`, `resetcounters`, `leases`, `down-srcip`, `stroke`,
-`scepclient` et `pki` repondent « unknown command » alors que le vrai
-script les connait. Une connexion `leftauth=pubkey` (le defaut d'`authby`)
-s'arrete sur `no private key found for '...'` : `leftcert` et
-`/etc/ipsec.d/private` ne sont pas lus. `leftauth=eap-mschapv2` (et `eap`)
+### [xfrm] ce que le noyau Linux du simulateur refuse encore
+`ip xfrm` et le chemin de donnees sont ceux d'IPv4 et d'ESP. IPv6 repond
+« Address family not supported by protocol », `proto ah` et `proto comp`
+« Protocol not supported » (l'ICV d'AH est l'entree AH de ce fichier),
+`mark`, `if_id`, `ctx`, `coa`, `offload`, `output-mark`, `tfcpad`,
+`extra-flag`, `allocspi`, `policy set` et la cle GRE d'un selecteur
+« Operation not supported », et `-m policy --next` est une option
+inconnue. `type=passthrough|drop` de strongSwan n'installe pas de
+politique.
+**Mesure** : `ip xfrm state add src 2001:db8::1 ...` sort 2.
+**Report** : chacun demande sa brique (chemin IPv6 d'ESP, marque portee par
+le paquet jusqu'a la recherche de politique, interfaces xfrm).
+
+### [strongswan] verbes de `ipsec` non construits, EAP autre que MSCHAPv2
+`listalgs`, `listpubkeys`, `listcrls` et les autres `list*` que
+`listcerts`/`listcacerts`, `listplugins`, `listcounters`, `resetcounters`,
+`down-srcip`, `stroke`, `scepclient` et `pki` repondent « unknown command »
+alors que le vrai script les connait. `leftauth=eap-mschapv2` (et `eap`)
 avec `rightauth=pubkey` est negocie depuis le 2026-12-17 (sonde
 `probe-strongswan-eap-mschapv2-fortigate`) ; restent hors du chemin EAP :
 les autres methodes (`eap-md5`, `eap-tls`, `eap-peap`, `eap-ttls`,
 `eap-radius`), `rightauth=psk` avec un client EAP, et l'IKEv1 (refuses par
-« configuration uses unsupported authentication »). `/etc/ipsec.d/cacerts`
-n'est lu qu'en PEM (le DER des vrais `.der`/`.crt` ne l'est pas), aucune
+« configuration uses unsupported authentication »). Aucune
 CRL de `/etc/ipsec.d/crls` n'est consultee (le statut d'un certificat est
 toujours « not available »), et l'identite affichee d'une extremite
 `%defaultroute` sans `leftid` est omise dans `statusall` la ou stroke
@@ -3278,7 +3289,7 @@ borne a trois essais, faute de quoi `ipsec up` ne rendrait jamais la main.
 **Mesure** : `sudo ipsec listalgs` repond `/usr/sbin/ipsec: unknown
 command`, sortie 2.
 **Report** : chacun demande sa brique (inventaire d'algorithmes du
-moteur, cle privee et certificat client de charon, methodes EAP du moteur).
+moteur, methodes EAP du moteur).
 
 ### [identite] `diagnose firewall auth list` ne rend pas la ligne `flag(...)`
 Une vraie machine ecrit `flag(10): auth` ou `flag(30): radius idle` — un
