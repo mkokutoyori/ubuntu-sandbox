@@ -4,6 +4,7 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
 import type { RmanJob } from '../job/types';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
+import { excludedFromWholeDatabase, parseBackupOptions } from './BackupCommand';
 import { channelRateBytes } from '../core/channelLimits';
 import { channelSettingsInForce } from '../core/channelAllocation';
 
@@ -32,8 +33,11 @@ export class ValidateCommand implements IRmanCommand<void> {
     }
     switch (this.scope) {
       case 'DATABASE': {
-        const skip = (args[0] ?? '').toUpperCase();
-        return engine.run(JobBuilder.validate({ scope: 'DATABASE', checkLogical: this.checkLogical, flavor: 'BACKUP', skipReadOnly: skip === 'READONLY', skipInaccessible: skip === 'INACCESSIBLE', skipOffline: skip === 'OFFLINE' }));
+        const clauses = args[0] ?? '';
+        const { skipReadOnly, skipInaccessible, skipOffline } = parseBackupOptions(clauses);
+        return engine.run(JobBuilder.withoutTablespaces(
+          JobBuilder.validate({ scope: 'DATABASE', checkLogical: this.checkLogical, flavor: 'BACKUP', skipReadOnly, skipInaccessible, skipOffline }),
+          excludedFromWholeDatabase(cmdCtx, clauses)));
       }
       case 'TABLESPACE': {
         const ts = (args[0] ?? '').toUpperCase();

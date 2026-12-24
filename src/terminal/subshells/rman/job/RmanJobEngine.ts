@@ -48,7 +48,7 @@ import { dropBackupSet } from '../core/dropBackupSet';
 import { archivedLogStamp, formatElapsed, formatFailureTime, formatOracleDate, generatePieceName, oracleStamp, rmanCurrentScn, rmanNowMs, rmanWall, rmanWallDay, simulateBackupElapsedMs } from '../core/pureUtils';
 import { omfDatafileCopyPath, type OmfBackupKind } from '@/database/oracle/storage/OracleManagedFiles';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation } from '@/database/oracle/OracleConfig';
-import { NOTHING_TO_VALIDATE, NO_ARCHIVED_LOG, NO_BACKUP, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, copiesInListingOrder } from '../core/datafileCopyListing';
+import { NOTHING_TO_VALIDATE, NO_ARCHIVED_LOG, excludedFromWholeBackup, NO_BACKUP, NO_BACKUP_SET, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, copiesInListingOrder } from '../core/datafileCopyListing';
 import { datafileSetOpening, filesPerSetLimit, groupArchivedLogsPerSet, groupDatafilesPerSet, validationSetOpening } from '../core/datafileSetGrouping';
 import { FIRST_AUTOMATIC_CHANNEL, type JobChannel } from '../core/channelAllocation';
 import { channelRateBytes, maxPieceSizeBytes } from '../core/channelLimits';
@@ -146,6 +146,10 @@ function validationInput(file: { readonly fileNo: number; readonly path: string 
   return `input datafile file number=${String(file.fileNo).padStart(5, '0')} name=${file.path}`;
 }
 
+function excludedTablespacesOf(params: Readonly<Record<string, string>>): ReadonlySet<string> {
+  return new Set((params.excludeTablespaces ?? '').split(',').map(name => name.trim().toUpperCase()).filter(Boolean));
+}
+
 export class RmanJobEngine implements IRmanJobEngine {
   private readonly _cancelled = new Set<string>();
   // Set once an actual RESTORE has put datafiles back at an older
@@ -237,6 +241,7 @@ export class RmanJobEngine implements IRmanJobEngine {
 
     try {
       this._announceKeep(job);
+      this._announceExclusions(job);
       const ownOpenings = this._opensItsOwnSets(job);
       for (const step of job.steps.filter(step => step.beforeChannel !== true && !ownOpenings)) {
         if (this._cancelled.has(job.id)) {
@@ -319,6 +324,13 @@ export class RmanJobEngine implements IRmanJobEngine {
     lines.forEach(message => this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'keep', pct: 5, message }));
   }
 
+  private _announceExclusions(job: RmanJob): void {
+    const excluded = excludedTablespacesOf(job.params ?? {});
+    const files = this._ctx.getDatafiles().filter(file => excluded.has(file.tablespace.toUpperCase()));
+    if (files.length === 0) return;
+    this._bus.emit({ type: 'PROGRESS_UPDATED', jobId: job.id, stepName: 'excluded_files', pct: 5, message: files.map(file => excludedFromWholeBackup(file.fileNo)).join('\n') });
+  }
+
   private _unmountedControlFile(job: RmanJob): RmanError | null {
     const repositoryOnly = job.operation === 'CROSSCHECK' || job.operation === 'DELETE_OBSOLETE' || job.operation === 'DELETE_EXPIRED';
     if (this._ctx.getInstanceState?.() !== 'NOMOUNT') return null;
@@ -375,9 +387,7 @@ export class RmanJobEngine implements IRmanJobEngine {
   private _selectedDatafiles(params: Readonly<Record<string, string>>): ReadonlyArray<DatafileInfo> {
     const fileFilters = params.fileNo ? params.fileNo.split(',').map(s => Number(s.trim())).filter(Number.isFinite) : null;
     const tsFilters = params.tablespace ? params.tablespace.split(',').map(s => s.trim().toUpperCase()) : null;
-    const tsExclusions = new Set(
-      (params.excludeTablespaces ?? '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean),
-    );
+    const tsExclusions = excludedTablespacesOf(params);
     const rankOf = (df: DatafileInfo): number => fileFilters?.indexOf(df.fileNo) ?? tsFilters?.indexOf(df.tablespace.toUpperCase()) ?? 0;
     return this._ctx.getDatafiles().filter(df => {
       if (tsExclusions.has(df.tablespace.toUpperCase())) return false;

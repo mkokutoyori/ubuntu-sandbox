@@ -52,9 +52,10 @@ import type { Equipment } from '@/network';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { RmanSpool } from './RmanSpool';
 import { backupPieceListing } from './core/backupPieceListing';
+import { readsRepositoryWhileSetting, repositoryNoticeInPlace } from './core/repositoryNotice';
 import { RMAN_CURRENT_LOG_ARCHIVED, RMAN_DELETE_CONFIRMATION_PROMPT, RMAN_ERRORS, RMAN_ERROR_STACK_HEADER, RMAN_INVALID_RESPONSE, RMAN_REPOSITORY_NOTICE, rmanErrorCode, rmanMessage, rmanStack } from './core/RmanMessages';
 import { echoGap, echoedCommand } from './core/batchEcho';
-import { closingBraceAt } from './core/blockBody';
+import { closingBraceAt, oneLineBlockStatements } from './core/blockBody';
 import { RmanStatementReader, opensABlock, statementEnds, positionInStatement, type ReadStatement } from './core/statementReader';
 import { expectedAfter, isRefusedBeforeItsEnd } from './grammar/syntaxRefusal';
 import { endsWithItsLine, isDescribe, isPlsqlBlock, isSqlStatement } from './core/sqlStatement';
@@ -72,13 +73,11 @@ const REPOSITORY_LOOKUP_ERROR = /^RMAN-202\d\d: /;
 const TARGET_LOOKUP_FAILURE = /^RMAN-(?:20201|20202|20215|20242|20230|20232|06587|06950|07537)\b/;
 
 const SILENT_OPERATIONS: ReadonlySet<string> = new Set(['CROSSCHECK', 'DELETE_EXPIRED', 'DELETE_OBSOLETE']);
-const REPOSITORY_READING_LINES: ReadonlySet<string> = new Set(['executing command: SET MAX CORRUPT', 'executing command: SET encryption']);
 const writesPieces = (operation: string): boolean => operation.startsWith('BACKUP_') || operation === 'AUTOBACKUP_CONTROLFILE';
 const DEVICE_ALLOCATION_ERROR = oracleErrorCode(ORACLE_ERRORS.ORA_19554);
 const CATALOG_DEFAULT_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG, '');
 const CATALOG_OPEN_CHANNEL = rmanMessage(RMAN_ERRORS.RMAN_03009_CATALOG_OPEN_CHANNEL, '');
 const ANNOUNCED_JOB = /^Starting (?:backup|restore|recover|validate) at /;
-const ONE_STATEMENT_BLOCK = /^RUN\s*\{\s*([^;{}]+?)\s*;\s*\}\s*;?$/i;
 const LEAVING_COMMAND = /^(?:EXIT|QUIT)\s*;?$/i;
 const REPOSITORY_COMMAND = /^(SHOW|CROSSCHECK|CONFIGURE|LIST|ADVISE|REPAIR|REPORT|SWITCH|SQL|DELETE|SHUTDOWN|CHANGE|CATALOG|CONVERT|SEND|ALLOCATE\s+CHANNEL\s+FOR\s+MAINTENANCE)\b/i;
 
@@ -495,10 +494,10 @@ export class ReactiveRmanSubShell implements ISubShell {
       return { output: shown, exit: false, prompt: this.getPrompt() };
     }
 
-    const inBlock = this._session.blockStatements?.() ?? null;
+    const inBlock = this._session.blockStatements?.() ?? oneLineBlockStatements(trimmed);
     const connected = this._isConnected();
     const result = this._session.processLine(line);
-    const running = (inBlock?.length === 1 ? inBlock[0] : ONE_STATEMENT_BLOCK.exec(trimmed)?.[1] ?? trimmed).toUpperCase();
+    const running = (inBlock?.length === 1 ? inBlock[0] : trimmed).toUpperCase();
     const readsRepository = [trimmed, ...(inBlock ?? [])].some(statement => this._needsRepository(statement));
 
     if (result.ok === false) {
@@ -511,7 +510,8 @@ export class ReactiveRmanSubShell implements ISubShell {
         ...([RMAN_ERRORS.RMAN_06471, ORACLE_ERRORS.ORA_27211].some(cause => result.error.message.includes(cause)) ? this._channels.abandoned() : []),
       ];
       const named = (line: string): string => (this._channels.isOpen && line.startsWith(CATALOG_DEFAULT_CHANNEL) ? CATALOG_OPEN_CHANNEL + line.slice(CATALOG_DEFAULT_CHANNEL.length) : line);
-      const failed = [...(failureNotice ? [RMAN_REPOSITORY_NOTICE] : []), ...preamble, ...this._formatRmanError(result.error)].map(named);
+      const settingReads = this._firstReadBySetting(preamble);
+      const failed = [...repositoryNoticeInPlace([...(failureNotice ? [RMAN_REPOSITORY_NOTICE] : []), ...preamble, ...(settingReads ? [RMAN_REPOSITORY_NOTICE] : [])]), ...this._formatRmanError(result.error)].map(named);
       this._printed(failed);
       return {
         output: failed,
@@ -528,11 +528,10 @@ export class ReactiveRmanSubShell implements ISubShell {
     const printsNotice = !this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog
       && readsRepository && result.value.length > 0;
     if (printsNotice) this._repositoryNoticePrinted = true;
-    const readingAt = this._repositoryNoticePrinted || this._session.usesRecoveryCatalog ? -1 : result.value.findIndex(line => REPOSITORY_READING_LINES.has(line));
+    const settingReads = this._firstReadBySetting(result.value);
     const rereads = !connected && this._isConnected() && this._repositoryNoticePrinted && !this._session.usesRecoveryCatalog;
-    const reported = rereads ? [...result.value, RMAN_REPOSITORY_NOTICE] : readingAt === -1 ? result.value : [...result.value.slice(0, readingAt + 1), RMAN_REPOSITORY_NOTICE, ...result.value.slice(readingAt + 1)];
-    if (readingAt !== -1) this._repositoryNoticePrinted = true;
-    const output = this._channels.apply(running, this._session.automaticChannelCount?.() ?? 1, this._noticeAhead([...(printsNotice ? [RMAN_REPOSITORY_NOTICE] : []), ...reported, ...this._outputBuffer]));
+    const reported = rereads || settingReads ? [...result.value, RMAN_REPOSITORY_NOTICE] : result.value;
+    const output = this._channels.apply(running, this._session.automaticChannelCount?.() ?? 1, repositoryNoticeInPlace(this._noticeAhead([...(printsNotice ? [RMAN_REPOSITORY_NOTICE] : []), ...reported, ...this._outputBuffer])));
     this._outputBuffer.length = 0;
     this._pendingDeletion = this._session.takeSuspendedDeletion?.() ?? null;
     this._printed(output);
@@ -854,6 +853,12 @@ export class ReactiveRmanSubShell implements ISubShell {
   private _maintenanceCommandRunning = false;
   private readonly _automaticChannelsAnnounced = new Set<string>();
   private readonly _channels: AutomaticChannelSession;
+  private _firstReadBySetting(lines: readonly string[]): boolean {
+    if (this._repositoryNoticePrinted || this._session.usesRecoveryCatalog || !readsRepositoryWhileSetting(lines)) return false;
+    this._repositoryNoticePrinted = true;
+    return true;
+  }
+
   private _noticeAhead(lines: readonly string[]): string[] {
     if (!this._noticeBeforeUserChannel) {
       const restoring = this._repositoryNoticePrinted || this._session.usesRecoveryCatalog ? -1 : lines.findIndex((line, index) => line.startsWith('Starting restore at ') && /^(?:allocated|using) channel/.test(lines[index + 1] ?? ''));

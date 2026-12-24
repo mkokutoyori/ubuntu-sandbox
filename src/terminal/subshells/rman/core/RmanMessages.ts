@@ -205,6 +205,7 @@ export const RMAN_ERRORS = {
   RMAN_06141: 'RMAN-06141: cannot specify ARCHIVELOG LIKE option with RESTORE',
   RMAN_06027: 'RMAN-06027: no archived logs found that match specification',
   RMAN_06763: 'RMAN-06763: specified encryption algorithm not supported',
+  RMAN_06966: 'RMAN-06966: Invalid release number %s',
   RMAN_06806: "RMAN-06806: compression algorithm '%s' of release %s not found",
   RMAN_06492: 'RMAN-06492: control file AUTOBACKUP format "%s" must specify a "%F" format specifier',
   RMAN_06184: 'RMAN-06184: duplicate object in backup specifier: %s',

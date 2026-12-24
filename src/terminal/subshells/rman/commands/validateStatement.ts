@@ -26,6 +26,7 @@ export interface ValidateStatement {
   readonly sectionSize?: number;
   readonly namesDevice: boolean;
   readonly plusArchivelog: boolean;
+  readonly noExclude: boolean;
 }
 
 interface Word {
@@ -34,7 +35,7 @@ interface Word {
 }
 
 const SKIPPED: Readonly<Record<string, SkippedFiles>> = { readonly: 'READONLY', offline: 'OFFLINE', inaccessible: 'INACCESSIBLE' };
-const ENDS_THE_RANGE: ReadonlySet<string> = new Set(['skip', 'check', 'plus', 'device', 'include', 'section']);
+const ENDS_THE_RANGE: ReadonlySet<string> = new Set(['skip', 'check', 'plus', 'device', 'include', 'section', 'noexclude']);
 
 function wordsOfStatement(statement: string): Word[] | null {
   const words: Word[] = [];
@@ -178,8 +179,8 @@ export function parseValidateStatement(statement: string): ValidateStatement | n
   const reader = new StatementReader(words);
   if (!reader.take('validate')) return null;
   const skip = new Set<SkippedFiles>();
-  const read: { target?: ValidationTarget; checkLogical: boolean; sectionSize?: number; namesDevice: boolean; plusArchivelog: boolean } = {
-    checkLogical: false, namesDevice: false, plusArchivelog: false,
+  const read: { target?: ValidationTarget; checkLogical: boolean; sectionSize?: number; namesDevice: boolean; plusArchivelog: boolean; noExclude: boolean } = {
+    checkLogical: false, namesDevice: false, plusArchivelog: false, noExclude: false,
   };
   while (!reader.ended) {
     if (reader.take('check', 'logical')) read.checkLogical = true;
@@ -195,6 +196,7 @@ export function parseValidateStatement(statement: string): ValidateStatement | n
       if (size === null) return null;
       read.sectionSize = size;
     } else if (reader.take('plus', 'archivelog')) read.plusArchivelog = true;
+    else if (reader.take('noexclude')) read.noExclude = true;
     else if (reader.take('include', 'current', 'controlfile')) continue;
     else {
       const found = read.target === undefined ? target(reader) : null;

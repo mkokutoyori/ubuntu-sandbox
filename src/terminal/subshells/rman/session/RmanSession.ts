@@ -144,6 +144,7 @@ export class RmanSession implements IRmanSession {
   private readonly _setDbid: { value?: number } = {};
   private readonly _connection = { announcedNotStarted: false };
   private readonly _setBackupCopies: { value?: number } = {};
+  private readonly _setCompressionAlgorithm: { value?: string } = {};
   private readonly _setAutobackupFormat: { value?: string } = {};
   private readonly _setEcho: { value: boolean } = { value: false };
   /** UNTIL TIME / UNTIL SCN binding set inside a RUN block — cleared on block close. */
@@ -619,6 +620,7 @@ export class RmanSession implements IRmanSession {
       setDbid:      this._setDbid,
       connection:   this._connection,
       setBackupCopies: this._setBackupCopies,
+      setCompressionAlgorithm: this._setCompressionAlgorithm,
       setAutobackupFormat: this._setAutobackupFormat,
       setEcho:      this._setEcho,
       setNumberWidth: this._setNumberWidth,
@@ -696,7 +698,7 @@ export class RmanSession implements IRmanSession {
           output.push(...shown.listing);
           return ok(output);
         }
-        const r: Result<string[], RmanError> = /^SET\s+(?:ECHO|DECRYPTION|ENCRYPTION)\b/i.test(cmd) ? err(rmanStack(RMAN_ERRORS.RMAN_03032)) : this._dispatchAudited(cmd);
+        const r: Result<string[], RmanError> = /^SET\s+(?:ECHO|DECRYPTION|ENCRYPTION|COMPRESSION)\b/i.test(cmd) ? err(rmanStack(RMAN_ERRORS.RMAN_03032)) : this._dispatchAudited(cmd);
         const jobFailed = r.ok && this._failedJob !== null;
         if (r.ok === false || jobFailed) {
           if (this._owedAutobackup !== undefined) this._owedAutobackup.job = undefined;

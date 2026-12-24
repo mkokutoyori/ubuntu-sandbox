@@ -26,7 +26,8 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { RedundancyPolicy } from '../policy/RedundancyPolicy';
 import { RecoveryWindowPolicy } from '../policy/RecoveryWindowPolicy';
 import { NonePolicy } from '../policy/NonePolicy';
-import { COMPRESSION_ALGORITHMS, DEFAULT_OUTPUT_KEPT_DAYS, type ConfigDelta, type RmanConfig } from '../session/RmanConfig';
+import { compressionAlgorithmRefusal } from '../core/compressionAlgorithms';
+import { DEFAULT_OUTPUT_KEPT_DAYS, type ConfigDelta, type RmanConfig } from '../session/RmanConfig';
 import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { unknownTargetFailure } from '../core/unknownTarget';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
@@ -266,7 +267,8 @@ export class ConfigureCommand implements IRmanCommand<string[]> {
     }
     // COMPRESSION ALGORITHM ─────────────────────────────────────────
     const mComp = text.match(/^COMPRESSION ALGORITHM '([^']*)'(?:\s+AS OF RELEASE '([^']*)')?(?:\s+OPTIMIZE FOR LOAD (TRUE|FALSE))?$/i);
-    if (mComp && !COMPRESSION_ALGORITHMS.includes(mComp[1].toUpperCase())) return failure(rmanMessage(RMAN_ERRORS.RMAN_06806, mComp[1], mComp[2] ?? 'DEFAULT'));
+    const compressionRefusal = mComp === null ? null : compressionAlgorithmRefusal(mComp[1], mComp[2]);
+    if (compressionRefusal !== null) return failure(compressionRefusal);
     if (mComp) delta = cfg.setCompressionAlgorithm(mComp[1], (mComp[3] ?? 'TRUE').toUpperCase() === 'TRUE');
     // SNAPSHOT CONTROLFILE NAME ─────────────────────────────────────
     if (/^SNAPSHOT CONTROLFILE NAME TO ''$/i.test(text)) return failure(ORACLE_ERRORS.ORA_07202);

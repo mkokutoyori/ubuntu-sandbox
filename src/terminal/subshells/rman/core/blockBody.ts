@@ -88,6 +88,15 @@ export function withoutBlockOpening(line: string): string {
   return ' '.repeat(opening.length) + line.slice(opening.length);
 }
 
+export function oneLineBlockStatements(line: string): ReadonlyArray<string> | null {
+  if (!/^\s*RUN\s*\{/i.test(line)) return null;
+  const inside = withoutBlockOpening(line);
+  const brace = closingBraceAt(inside);
+  if (brace < 0) return null;
+  const body = new BlockBody();
+  return body.close(inside, brace) === null ? body.statements : null;
+}
+
 function withoutTerminator(text: string): string {
   const trimmed = text.trim();
   return trimmed.endsWith(';') ? trimmed.slice(0, -1).trim() : trimmed;

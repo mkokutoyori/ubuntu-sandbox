@@ -40,6 +40,11 @@ export const JobBuilder = {
     return Object.freeze({ ...job, params: { ...job.params, compressionAlgorithm: algorithm } });
   },
 
+  withoutTablespaces(job: RmanJob, excluded: Iterable<string>): RmanJob {
+    const names = [...excluded];
+    return names.length === 0 ? job : Object.freeze({ ...job, params: { ...job.params, excludeTablespaces: names.join(',') } });
+  },
+
   withDestination(job: RmanJob, destination: string): RmanJob {
     return Object.freeze({ ...job, params: { ...job.params, destination } });
   },
@@ -88,7 +93,6 @@ export const JobBuilder = {
     keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none';
     maxPieceSize?: number; encrypted?: boolean;
     notBackedUpNTimes?: number;
-    excludeTablespaces?: ReadonlyArray<string>;
     asCopy?: boolean;
     maxCorrupt?: string;
     refusal?: string;
@@ -110,9 +114,6 @@ export const JobBuilder = {
     if (opts.maxPieceSize !== undefined) params.maxPieceSize = String(opts.maxPieceSize);
     if (opts.encrypted)        params.encrypted     = 'true';
     if (opts.notBackedUpNTimes !== undefined) params.notBackedUpNTimes = String(opts.notBackedUpNTimes);
-    if (opts.excludeTablespaces && opts.excludeTablespaces.length > 0) {
-      params.excludeTablespaces = opts.excludeTablespaces.map(s => s.toUpperCase()).join(',');
-    }
     if (opts.asCopy) params.asCopy = 'true';
     return _make('BACKUP_DATABASE', opts.asCopy || opts.keepForever || opts.refusal || opts.deleteInput || opts.skipReadOnly || opts.skipOffline || opts.skipInaccessible || opts.notBackedUpSince || opts.notBackedUpNTimes !== undefined ? [] : [
       { name: 'start_backup',  pct: 10, message: `channel ORA_DISK_1: starting${opts.compressed ? ' compressed' : ''} full datafile backup set` },
@@ -223,7 +224,6 @@ export const JobBuilder = {
   }): RmanJob {
     const params: Record<string, string> = { validate: 'true', validateScope: opts.scope };
     if (opts.checkLogical) params.checkLogical = 'true';
-    if (opts.pluggable !== undefined) params.pluggable = opts.pluggable;
     if (opts.skipReadOnly) params.skipReadOnly = 'true';
     if (opts.skipInaccessible) params.skipInaccessible = 'true';
     if (opts.skipOffline) params.skipOffline = 'true';

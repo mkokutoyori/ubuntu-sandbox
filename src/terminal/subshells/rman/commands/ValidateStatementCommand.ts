@@ -4,6 +4,7 @@ import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
 import type { RmanJob } from '../job/types';
 import { RMAN_ERRORS, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { excludedFromWholeDatabase } from './BackupCommand';
 import { channelRateBytes } from '../core/channelLimits';
 import { channelSettingsInForce } from '../core/channelAllocation';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
@@ -27,7 +28,8 @@ export class ValidateStatementCommand implements IRmanCommand<void> {
         ...options, checkLogical: parsed.checkLogical,
         skipReadOnly: parsed.skip.has('READONLY'), skipOffline: parsed.skip.has('OFFLINE'), skipInaccessible: parsed.skip.has('INACCESSIBLE'),
       });
-      return cmdCtx.engine.run(rate === undefined ? job : JobBuilder.withRate(job, rate));
+      const whole = options.scope === 'DATABASE' ? JobBuilder.withoutTablespaces(job, excludedFromWholeDatabase(cmdCtx, parsed.noExclude ? 'NOEXCLUDE' : '')) : job;
+      return cmdCtx.engine.run(rate === undefined ? whole : JobBuilder.withRate(whole, rate));
     };
     if (parsed.plusArchivelog) {
       const logs = run({ scope: 'ARCHIVELOG' });

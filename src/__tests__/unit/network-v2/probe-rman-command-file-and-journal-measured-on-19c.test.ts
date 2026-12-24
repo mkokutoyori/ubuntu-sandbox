@@ -12,6 +12,8 @@
  * command files whose first statement is a query or a comment ("include blanks", "file sql", "file sql in the middle", "file alter, plsql", "file,
  * comments first", "connect first"), already right for another reason: nothing there is refused, included or journaled. Witnesses: "rman bad argument
  * stderr" and "stdout", whose text already went to the right stream and prove that the redirections of the lab are sound.
+ * Two channels that change two copies report in the order they finish (the capture has the second copy first; the statement replayed six times gave one report with the first copy first), so
+ * these reports are compared whatever their order.
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -2483,7 +2485,13 @@ function comparable(output: string): string[] {
     .filter(line => !/any archived log in the repository|^\d+ rows selected\.$/.test(line))
     .map(line => NORMALIZED.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), line));
   while (lines.at(-1) === '') lines.pop();
-  return lines;
+  return channelReportsInNameOrder(lines);
+}
+
+function channelReportsInNameOrder(lines: readonly string[]): string[] {
+  const oneCopyChanged = /(?:changed datafile copy available\ndatafile copy file name=\S+ RECID=N STAMP=N\nChanged 1 objects to AVAILABLE status\n\n){2,}/g;
+  const text = lines.join('\n').replace(oneCopyChanged, reports => (reports.match(/changed[^]*?\n\n/g) ?? []).sort().join(''));
+  return text.split('\n');
 }
 
 let server: LinuxServer;
@@ -2499,6 +2507,6 @@ beforeAll(async () => {
 describe('RMAN command files, here-documents and their journal, as on Oracle 19.3', () => {
   it.each(CAPTURES.map(([title, script, expected]) => ({ title, script, expected })))('$title', async ({ script, expected }) => {
     await server.executeCommand(`cat > /tmp/case.sh <<'ZZEND'\n${JOURNAL}\n${script}\nZZEND`);
-    expect(comparable(String(await server.executeCommand('bash /tmp/case.sh 2>&1')))).toEqual(expected);
+    expect(comparable(String(await server.executeCommand('bash /tmp/case.sh 2>&1')))).toEqual(channelReportsInNameOrder(expected));
   });
 });

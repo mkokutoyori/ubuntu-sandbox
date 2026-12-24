@@ -38,6 +38,7 @@ export interface RmanCommandContext {
   readonly setDbid?:     { value?: number };
   readonly connection?:  { announcedNotStarted: boolean };
   readonly setBackupCopies?: { value?: number };
+  readonly setCompressionAlgorithm?: { value?: string };
   readonly setAutobackupFormat?: { value?: string };
   readonly setEcho?: { value: boolean };
   readonly setNumberWidth?: { value: number };
