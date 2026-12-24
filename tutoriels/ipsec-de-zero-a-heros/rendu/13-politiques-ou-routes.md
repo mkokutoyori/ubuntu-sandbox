@@ -50,7 +50,7 @@ R-KERMARIC(config)#interface Loopback10
 R-KERMARIC(config-if)#description Automate du silo
 R-KERMARIC(config-if)#ip address 10.21.0.1 255.255.255.0
 R-KERMARIC(config-if)#end
-*Dec 28 10:09:01.515: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:15:29.765: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Ancelin veut le superviser. Le tunnel existe, il marche, essayons :
@@ -71,13 +71,13 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#ip access-list extended KERMARIC-ANCELIN
 R-KERMARIC(config-ext-nacl)#permit ip 10.21.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 R-KERMARIC(config-ext-nacl)#end
-*Dec 28 10:09:43.015: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:16:11.265: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
 R-KERMARIC#show access-lists KERMARIC-ANCELIN
 Extended IP access list KERMARIC-ANCELIN
-    10 permit ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255 (28 matches)
+    10 permit ip 10.20.0.0 0.0.0.255 10.30.0.0 0.0.0.255 (30 matches)
     20 permit ip 10.21.0.0 0.0.0.255 10.30.0.0 0.0.0.255
 ```
 
@@ -120,7 +120,7 @@ Les deux passent. Regardez maintenant ce qui s'est construit :
 R-KERMARIC#show crypto isakmp sa
 IPv4 Crypto ISAKMP SA
 dst             src             state          conn-id status
-203.0.113.10    203.0.113.14    QM_IDLE        1009    ACTIVE
+203.0.113.10    203.0.113.14    QM_IDLE        1012    ACTIVE
 
 IPv6 Crypto ISAKMP SA
 R-KERMARIC#show crypto session
@@ -150,12 +150,12 @@ Avec Ancelin, **une** seule phase 1, et **deux** flux (`IPSEC FLOW`). À chaque 
 IPSec SA information:
   Src address      Dst address      SPI         VPN  Protocol  Algorithm
   ----------------------------------------------------------------------------------
-  203.0.113.2      203.0.113.14     2872234524       ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.14     203.0.113.2      2295624727       ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.10     203.0.113.14     2596287922       ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.14     203.0.113.10     3554652459       ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.10     203.0.113.14     1337008156       ESP       E:AES-256 A:SHA2_256_128
-  203.0.113.14     203.0.113.10     2454432370       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.2      203.0.113.14     2061318186       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.14     203.0.113.2      3157113310       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.10     203.0.113.14     2257788949       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.14     203.0.113.10     4197257920       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.10     203.0.113.14     3244448462       ESP       E:AES-256 A:SHA2_256_128
+  203.0.113.14     203.0.113.10     2218975230       ESP       E:AES-256 A:SHA2_256_128
 
   Number of IPSec SA: 6
   ----------------------------------------------------------------------------------
@@ -231,7 +231,7 @@ R-KERMARIC(config-if)#exit
 R-KERMARIC(config)#interface GigabitEthernet0/1
 R-KERMARIC(config-if)#ip nat inside
 R-KERMARIC(config-if)#end
-*Dec 28 10:13:07.516: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:19:35.766: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 ```powershell
@@ -257,8 +257,8 @@ Internet marche ! Et le tunnel ne marche plus. `Destination net unreachable`, r�
 ```ios
 R-KERMARIC#show ip nat translations
 Pro  Inside global          Inside local           Outside local          Outside global
-icmp 203.0.113.10:18        10.20.0.10:18          203.0.113.22:18        203.0.113.22:18
-icmp 203.0.113.10:19        10.20.0.10:19          10.30.0.10:19          10.30.0.10:19
+icmp 203.0.113.10:20        10.20.0.10:20          203.0.113.22:20        203.0.113.22:20
+icmp 203.0.113.10:21        10.20.0.10:21          10.30.0.10:21          10.30.0.10:21
 ```
 
 La seconde ligne avoue tout. Notre `ping` vers `10.30.0.10` a été **traduit** : son expéditeur n'est plus `10.20.0.10`, mais `203.0.113.10`. Et sur un routeur Cisco, le NAT passe **avant** la crypto map. Quand la liste demande « ce paquet vient-il de `10.20.0.0/24` ? », la réponse est devenue non. Il part en clair, vers une adresse privée, et l'opérateur le renvoie dans ses buts.
@@ -281,7 +281,7 @@ R-KERMARIC(config)#no ip nat inside source list 100 interface GigabitEthernet0/0
 R-KERMARIC(config)#no access-list 100
 R-KERMARIC(config)#ip nat inside source list SORTIE-INTERNET interface GigabitEthernet0/0 overload
 R-KERMARIC(config)#end
-*Dec 28 10:14:08.516: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 10:20:36.767: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#clear ip nat translation *
 R-KERMARIC#write memory
 Building configuration...
