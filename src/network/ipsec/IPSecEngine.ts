@@ -2191,9 +2191,13 @@ export class IPSecEngine implements IProtocolEngine {
   handleIkeDatagram(srcIp: string, destinationIp: string, payload: unknown, sourcePort: number = UDP_PORT_IKE): void {
     if (!this.ikeEnabled) return;
     const peer = this.peerBehind(srcIp, sourcePort, payload);
+    if (isIkeDatagram(payload) && payload.header !== undefined) this.followTranslatedPort(peer, sourcePort);
+    this.handleFromPeer(peer, destinationIp, payload);
+  }
+
+  private followTranslatedPort(peer: string, sourcePort: number): void {
     if (sourcePort === UDP_PORT_IKE || sourcePort === UDP_PORT_IKE_NAT_T) this.translatedPorts.delete(peer);
     else this.translatedPorts.set(peer, sourcePort);
-    this.handleFromPeer(peer, destinationIp, payload);
   }
 
   private peerBehind(address: string, sourcePort: number, payload: unknown): string {
@@ -5068,6 +5072,7 @@ export class IPSecEngine implements IProtocolEngine {
       if (refusal !== null) {
         this.respondingIke.delete(srcIp);
         this.rejectIke(srcIp, refusal, msg);
+        this.announceFailure(srcIp, 1, refusal);
         return;
       }
       if (session.offer.authMode === 'eap' && session.peerEntry?.eapServer !== undefined) {
@@ -5079,6 +5084,7 @@ export class IPSecEngine implements IProtocolEngine {
       if (typeof verdict === 'string') {
         this.respondingIke.delete(srcIp);
         this.rejectIke(srcIp, verdict, msg);
+        this.announceFailure(srcIp, 1, verdict);
         return;
       }
       this.installResponderIke(srcIp, dstIp, session);
@@ -5129,6 +5135,7 @@ export class IPSecEngine implements IProtocolEngine {
         header: { ...msg.header, fromInitiator: false }, kind: 'auth', number: msg.number + 1, natTraversalPort: session.natT,
         eap: answer.next === null ? undefined : bytesToHex(answer.next), reject: 'AUTHENTICATION_FAILED',
       });
+      this.announceFailure(srcIp, 1, 'EAP authentication failed');
       return;
     }
     if (answer.result !== null && user !== null) {
