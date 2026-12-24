@@ -376,6 +376,7 @@ import { resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
 import { ORACLE_OS_USER } from '@/database/oracle/OracleConfig';
 import { runOerr } from '@/database/oracle/messages/oerr';
+import type { DbVerifyFiles } from '@/terminal/commands/dbVerify';
 import { isOracleHomeProgram, missingHomeReport, ORACLE_HOME_BIN, ORACLE_PROFILE_SCRIPT } from '@/database/oracle/client/LocalInstance';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
 import { BSD_TELNET, telnetWireFailure } from '@/terminal/subshells/telnetDialect';
@@ -6139,6 +6140,21 @@ export class LinuxCommandExecutor {
     };
   }
 
+  oracleDatafileFiles(): DbVerifyFiles {
+    const files = this.fileAccess();
+    const client = this.oracleClientFiles();
+    return {
+      open: (path) => {
+        const absolute = files.normalizePath(path, this.cwd);
+        const inode = files.resolveInode(absolute);
+        const content = inode?.type === 'directory' ? null : client.read(path);
+        const kind = inode?.type === 'directory' ? 'directory' : content === null ? 'missing' : 'file';
+        return { kind, content, overwritten: files.overwrittenRanges(absolute) };
+      },
+      write: (path, content) => client.write(path, content),
+    };
+  }
+
   get machineExecutor(): LinuxCommandExecutor { return this; }
 
   forCommands(): LinuxCommandExecutor {
@@ -10046,7 +10062,8 @@ export class LinuxCommandExecutor {
       case 'expdp':
       case 'impdp':
       case 'dgmgrl':
-      case 'adrci': {
+      case 'adrci':
+      case 'dbv': {
         if (this.isServer && this._oracleUtil) {
           const output = this._oracleUtil(cmd, args, stdin);
           if (typeof output === 'string') return { output, exitCode: /ORA-\d|error/i.test(output) ? 1 : 0 };

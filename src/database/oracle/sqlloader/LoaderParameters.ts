@@ -1,5 +1,8 @@
-import { LRM_ERRORS, ORACLE_ERRORS, oracleError } from '../OracleConfig';
+import { ParameterError, commandLineKeywords } from '../client/KeywordParameters';
+import { LRM_ERRORS, oracleError } from '../OracleConfig';
 import { SQLLDR_USAGE } from './sqlldrUsage';
+
+export { ParameterError };
 
 export const POSITIONAL_KEYWORDS = [
   'USERID', 'CONTROL', 'LOG', 'BAD', 'DATA', 'DISCARD', 'DISCARDMAX', 'SKIP', 'LOAD', 'ERRORS', 'ROWS', 'BINDSIZE', 'SILENT', 'DIRECT',
@@ -20,25 +23,11 @@ export type Silence = typeof SILENCES[number];
 
 const DEFAULTS: Readonly<Record<string, number>> = { SKIP: 0, ERRORS: 50, BINDSIZE: 1048576, READSIZE: 1048576, STREAMSIZE: 256000, COLUMNARRAYROWS: 5000, DATE_CACHE: 1000 };
 
-export class ParameterError extends Error {
-  constructor(readonly lines: readonly string[]) { super(lines.join('\n')); }
-}
-
 export class LoaderParameters {
   private constructor(private readonly values: ReadonlyMap<string, string>) {}
 
   static parse(args: readonly string[], readFile: (path: string) => string | null): LoaderParameters {
-    const typed = keywordValues(args);
-    const parameterFile = typed.get('PARFILE');
-    if (parameterFile === undefined) return new LoaderParameters(typed);
-    const text = readFile(parameterFile);
-    const processing = oracleError(LRM_ERRORS.LRM_00113, parameterFile);
-    if (text === null) throw new ParameterError([oracleError(ORACLE_ERRORS.LRM_00109, parameterFile), processing]);
-    try {
-      return new LoaderParameters(new Map([...keywordValues(parameterFileWords(text)), ...typed]));
-    } catch (error) {
-      throw error instanceof ParameterError ? new ParameterError([...error.lines, processing]) : error;
-    }
+    return new LoaderParameters(commandLineKeywords(args, { keywords: KEYWORDS, positional: POSITIONAL_KEYWORDS, checked }, readFile));
   }
 
   with(entries: Iterable<readonly [string, string]>): LoaderParameters {
@@ -70,31 +59,6 @@ export class LoaderParameters {
 
 function silenceWords(value: string): string[] {
   return value.toUpperCase().replace(/[()]/g, '').split(/[,\s]+/).filter(word => word !== '');
-}
-
-function parameterFileWords(text: string): string[] {
-  return text.split('\n').map(line => line.replace(/(^|\s)#.*$/, '').trim()).filter(line => line !== '').map(line => line.replace(/\s*=\s*/, '='));
-}
-
-function keywordValues(args: readonly string[]): Map<string, string> {
-  const values = new Map<string, string>();
-  let previous: string | null = null;
-  args.forEach((arg, position) => {
-    const assignment = /^(\w+)\s*=([\s\S]*)$/.exec(arg);
-    if (assignment === null) {
-      if (previous !== null) throw new ParameterError([oracleError(LRM_ERRORS.LRM_00112, previous)]);
-      const keyword = POSITIONAL_KEYWORDS[position];
-      if (keyword === undefined) throw new ParameterError([oracleError(LRM_ERRORS.LRM_00108, arg)]);
-      values.set(keyword, checked(keyword, arg));
-      return;
-    }
-    const keyword = assignment[1].toUpperCase();
-    if (!KEYWORDS.has(keyword)) throw new ParameterError([oracleError(LRM_ERRORS.LRM_00101, assignment[1])]);
-    if (assignment[2] === '') throw new ParameterError([LRM_ERRORS.LRM_00118]);
-    previous = assignment[1].toLowerCase();
-    values.set(keyword, checked(keyword, assignment[2]));
-  });
-  return values;
 }
 
 function checked(keyword: string, value: string): string {

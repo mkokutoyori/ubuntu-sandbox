@@ -1193,6 +1193,22 @@ export const LRM_ERRORS = {
   LRM_00118: "LRM-00118: syntax error at '=' at the end of input",
   LRM_00121: "LRM-00121: '%s' is not an allowable value for '%s'",
 } as const;
+  LRM_00122: "LRM-00122: value '%s' for '%s' must be between '%s' and '%s'",
+} as const;
+
+export const DBV_ERRORS = {
+  DBV_00001: 'DBV-00001: Illegal command line syntax - parse error = (%s)',
+  DBV_00002: 'DBV-00002: Illegal START (%s) or END (%s) value',
+  DBV_00003: 'DBV-00003: Illegal BLOCKSIZE (%s) value',
+  DBV_00004: 'DBV-00004: File must be specified',
+  DBV_00005: 'DBV-00005: File must not be specified',
+  DBV_00009: 'DBV-00009: Illegal highest block scn number specified',
+  DBV_00100: 'DBV-00100: Specified File (%s) not accessible',
+  DBV_00101: 'DBV-00101: Logfile (%s) not accessible',
+  DBV_00102: 'DBV-00102: File I/O error on File (%s) during the following operation: %s (%s)',
+  DBV_00103: 'DBV-00103: Specified BLOCKSIZE (%s) differs from actual (%s)',
+  DBV_00107: 'DBV-00107: Unknown header format (%s) (%s)',
+  DBV_00111: 'DBV-00111: OCI failure (%s) (%s)',
 
 export const SQLLDR_ERRORS = {
   COMMAND_LINE: 'SQL*Loader-100: Syntax error on command-line',
