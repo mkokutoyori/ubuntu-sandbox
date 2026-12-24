@@ -34,6 +34,7 @@ function ikeProposalLines(policy: ISAKMPPolicy): string[] {
     ` encryption-algorithm ${cipherKeyword(policy.encryption)}`,
     ` dh group${policy.group}`,
     ` authentication-algorithm ${hashKeyword(policy.hash)}`,
+    ...(policy.prf !== undefined ? [` prf hmac-${hashKeyword(policy.prf)}`] : []),
     ...(policy.auth === 'rsa-sig' ? [' authentication-method rsa-signature'] : []),
     ...(policy.lifetime !== DEFAULT_IKE_LIFETIME_SECONDS ? [` sa duration ${policy.lifetime}`] : []),
   ];

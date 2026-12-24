@@ -179,7 +179,7 @@ import type { TacacsClientAgent } from '../../tacacs/TacacsClientAgent';
 import type { IdentityTable } from './identity/IdentityTable';
 import type { RemoteServer, UserDirectory } from './identity/UserDirectory';
 import { ceilingOf, type VdomResource, type VdomResourceLimits } from './vdom/VdomLimits';
-import type { GatewaySecurityAssociation, IpsecTunnelTable, Phase1Tunnel } from './vpn/IpsecTunnelTable';
+import type { GatewaySecurityAssociation, IpsecTunnelTable, Phase1Tunnel, Phase2Tunnel } from './vpn/IpsecTunnelTable';
 import type { CertificateStore } from './vpn/CertificateStore';
 import type { PkiPeerStore } from './vpn/PkiPeers';
 import type { OcspPolicyStore } from './vpn/OcspPolicy';
@@ -237,6 +237,7 @@ import {
   DNS_PORT, FirewallDnsClient, } from './l3/FirewallDnsClient';
 import { FirewallDdns } from './l3/FirewallDdns';
 import { DhcpDebug } from './l3/DhcpDebug';
+import { VpnEventLog, type VpnEventOwner } from './vpn/VpnEventLog';
 import { ikeDebugLine } from './vpn/IkeDebugLines';
 import { FirewallDnsServer, type FirewallDns64Settings } from './l3/FirewallDnsServer';
 import { transferTransportOf } from '../../dns/transfer/ZoneTransferClient';
@@ -250,7 +251,7 @@ import type {
 import type { SslVpnPortal, SslVpnSettings } from './vpn/SslVpnPortal';
 import type { IPSecEngine } from '../../ipsec/IPSecEngine';
 import { ikePayloadLength } from '../../ipsec/exchange/IkeWire';
-import { bringUpTunnel, cryptoEntriesFor, programIpsecEngine } from './vpn/IpsecProgramming';
+import { bringUpTunnel, cryptoEntriesFor, programIpsecEngine, selectorsOf } from './vpn/IpsecProgramming';
 import { RouterHostsTable } from '../router/dns/RouterHostsTable';
 import type { VdomServices } from './pipeline/stages/coreStages';
 import { ScheduleStore, type ScheduleObject } from './model/ScheduleObject';
@@ -1035,6 +1036,7 @@ export class Firewall extends Equipment {
         if (!event.topic.startsWith('ipsec.')) return;
         const payload = event.payload as { deviceId?: string };
         if (!ours(payload)) return;
+        this.vpnEvents.observe(event);
         const line = ikeDebugLine(event, (peer) => this.tunnelNameForPeer(peer));
         if (line !== null) this.dhcpDebug.emitRaw('ike', line);
       }),
@@ -1042,12 +1044,32 @@ export class Firewall extends Equipment {
     this.detachTrapSources = () => { for (const unsubscribe of unsubscribers) unsubscribe(); };
   }
 
+  private readonly vpnEvents = new VpnEventLog({
+    now: () => this.now(),
+    childrenOf: (peer) => this.ipsec.getIPSecSAs(peer).length,
+    ownerOf: (peer) => this.tunnelOfPeer(peer),
+    addressOf: (iface) => this.interfaces.get(iface)?.ip,
+    append: (vdom, draft) => { this.getLogStore(vdom).append(draft); },
+  });
+
+  private tunnelOfPeer(peer: string): VpnEventOwner | undefined {
+    const negotiated = this.ipsec.negotiatedEntryFor(peer);
+    const owner = (negotiated && this.tunnelNegotiatedBy(negotiated)) ?? this.declaredTunnelTowards(peer);
+    return owner && { ...owner, assignment: this.modeCfg.assignmentOf(owner.tunnel.name, peer) };
+  }
+
+  private declaredTunnelTowards(peer: string): VpnEventOwner | undefined {
+    const declared = this.vdoms.names().flatMap((vdom) => this.getVdom(vdom).tunnels.all().map((tunnel) => ({ tunnel, vdom })));
+    return declared.find(({ tunnel }) => tunnel.remoteGateway === peer) ?? declared.find(({ tunnel }) => tunnel.type === 'dynamic');
+  }
+
+  selectorIsUp(selector: Phase2Tunnel, tunnel: Phase1Tunnel): boolean {
+    const peers = tunnel.type === 'dynamic' ? this.ikeGatewaysOf(tunnel.name).map((gateway) => gateway.peer) : [tunnel.remoteGateway];
+    return peers.some((peer) => this.ipsec.carriesSelectors(peer, selectorsOf(selector)));
+  }
+
   private tunnelNameForPeer(peer: string): string {
-    for (const vdom of this.vdoms.names()) {
-      const tunnel = this.getVdom(vdom).tunnels.all().find((entry) => entry.remoteGateway === peer);
-      if (tunnel) return tunnel.name;
-    }
-    return peer;
+    return this.tunnelOfPeer(peer)?.tunnel.name ?? peer;
   }
 
   override setEventBus(bus: IEventBus | null): void {

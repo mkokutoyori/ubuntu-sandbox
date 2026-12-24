@@ -1266,7 +1266,7 @@ export class FortiShell {
       ].join('\n');
     }
     if (path === 'vpn ipsec tunnel summary') {
-      return renderVpnTunnelSummary(this.fw.getTunnelTable());
+      return renderVpnTunnelSummary(this.fw.getTunnelTable(), this.fw);
     }
     if (path.startsWith('vpn ipsec tunnel name ')) {
       const wanted = path.slice('vpn ipsec tunnel name '.length).trim();

@@ -2230,7 +2230,10 @@ export class IPSecEngine implements IProtocolEngine {
       this.spiToSA.delete(sa.spiIn);
       this.getBus().publish({
         topic: 'ipsec.sa.deleted',
-        payload: { ...this.deviceRef(), peerIp: peerIP, spiInbound: sa.spiIn, reason },
+        payload: {
+          ...this.deviceRef(), peerIp: peerIP, spiInbound: sa.spiIn, spiOutbound: sa.spiOut,
+          bytesSent: sa.bytesEncaps, bytesReceived: sa.bytesDecaps, reason,
+        },
       });
     }
     return leaving.length;
@@ -3996,7 +3999,7 @@ export class IPSecEngine implements IProtocolEngine {
     const ikev2Proposals = this.ikev2ProposalsOffered(entry);
     const haveIke = version === 2 ? ikev2Proposals.length > 0 : policies.length > 0;
     if (!haveIke || transforms.length === 0) {
-      this.createFailedIKESA(peerIP, egressIface, 'No local policy/transform');
+      this.createFailedIKESA(peerIP, 'initiator', 'No local policy/transform');
       return false;
     }
     const myPSK = version === 2
@@ -4043,12 +4046,12 @@ export class IPSecEngine implements IProtocolEngine {
     if (version === 1 && policies[0]?.auth === 'rsa-encr') {
       const provider = this.rsaProvider();
       if (!provider?.privateKey()) {
-        this.createFailedIKESA(peerIP, egressIface, 'RSA key pair not found');
+        this.createFailedIKESA(peerIP, 'initiator', 'RSA key pair not found');
         return false;
       }
       const peerKey = provider.peerPublicKey(peerIP, this.hostnamesFor(peerIP));
       if (!peerKey) {
-        this.createFailedIKESA(peerIP, egressIface, 'RSA public key of the peer not found');
+        this.createFailedIKESA(peerIP, 'initiator', 'RSA public key of the peer not found');
         return false;
       }
       rsaNonce = bytesToHex(systemRandom(16));
@@ -4086,7 +4089,7 @@ export class IPSecEngine implements IProtocolEngine {
     if (!pending.answered) {
       this.dbgIsakmp(`ISAKMP:(0): retransmitting phase 1 ${pending.stage}...`);
       if (up) this.clearSAsForPeer(peerIP, 'lifetime');
-      this.createFailedIKESA(peerIP, pending.egressIface, 'IKE negotiation failed', pending.stage);
+      this.createFailedIKESA(peerIP, 'initiator', 'IKE negotiation failed', pending.stage);
     }
     return false;
   }
@@ -4160,7 +4163,7 @@ export class IPSecEngine implements IProtocolEngine {
 
   private abandonNegotiation(peerIP: string, pending: InitiatorNegotiation, reason: string): void {
     pending.over = true;
-    this.createFailedIKESA(peerIP, pending.egressIface, reason, pending.stage);
+    this.createFailedIKESA(peerIP, 'initiator', reason, pending.stage);
     this.settleIke(peerIP, false);
   }
 
@@ -4398,7 +4401,9 @@ export class IPSecEngine implements IProtocolEngine {
     if (context.natT) this.rearmNatTKeepalive(peerIP, context.version);
     this.getBus().publish({
       topic: 'ipsec.ike.sa-installed',
-      payload: { ...this.deviceRef(), peerIp: peerIP, localIp: localIP, version: context.version, lifetimeSec },
+      payload: { ...this.deviceRef(), peerIp: peerIP, localIp: localIP, version: context.version, lifetimeSec,
+        spiInitiator: context.initiatorSpi, spiResponder: context.responderSpi, weInitiated: context.weInitiated, natTraversal: context.natT,
+      },
     });
   }
 
@@ -4599,8 +4604,13 @@ export class IPSecEngine implements IProtocolEngine {
       context?.psk ?? '', secret, Math.min(spiA, spiB), Math.max(spiA, spiB), transforms, context?.ppkSecret));
   }
 
+  private announceFailure(peerIP: string, phase: 1 | 2, reason: string): void {
+    this.getBus().publish({ topic: 'ipsec.negotiation.failed', payload: { ...this.deviceRef(), peerIp: peerIP, phase, reason } });
+  }
+
   private recordChildFailure(peerIP: string, reason: string): void {
     this.childFailures.set(peerIP, reason);
+    this.announceFailure(peerIP, 2, reason);
     this.dbgIpsec(`IPSEC(ipsec_process_proposal): proposal refused by ${peerIP}: ${reason}`);
   }
 
@@ -4651,7 +4661,7 @@ export class IPSecEngine implements IProtocolEngine {
     if (refusal !== null) {
       this.rejectIke(srcIp, refusal, msg);
       if (offer.version === 1) {
-        this.createFailedIKESA(srcIp, '', refusal);
+        this.createFailedIKESA(srcIp, 'responder', refusal);
         this.cryptoSyslog('informational', 'IKMP_MODE_FAILURE',
           `Processing of ${msg.kind === 'main' ? 'Main' : 'Aggressive'} mode failed with peer at ${srcIp}`);
       }
@@ -4690,7 +4700,7 @@ export class IPSecEngine implements IProtocolEngine {
     const psk = certAuth ? CERTIFICATE_KEY_SEED : this.isakmpKeyFor(session, srcIp);
     if (psk === '') {
       this.rejectIke(srcIp, 'PSK mismatch', msg);
-      this.createFailedIKESA(srcIp, '', 'PSK mismatch', 'AG_NO_STATE');
+      this.createFailedIKESA(srcIp, 'responder', 'PSK mismatch', 'AG_NO_STATE');
       return;
     }
     this.sendExchange(srcIp, {
@@ -4857,7 +4867,7 @@ export class IPSecEngine implements IProtocolEngine {
     if (refusal !== null) {
       this.respondingIke.delete(srcIp);
       this.rejectIke(srcIp, refusal, msg);
-      this.createFailedIKESA(srcIp, '', refusal, msg.kind === 'main' ? 'MM_KEY_EXCH' : 'AG_NO_STATE');
+      this.createFailedIKESA(srcIp, 'responder', refusal, msg.kind === 'main' ? 'MM_KEY_EXCH' : 'AG_NO_STATE');
       if (refusal === 'PSK mismatch') {
         this.cryptoSyslog('warnings', 'IKMP_BAD_MESSAGE', `IKE message from ${srcIp} failed its sanity check or is malformed`);
       }
@@ -5241,7 +5251,7 @@ export class IPSecEngine implements IProtocolEngine {
     if (this.router._ipsecInterfaceDown(egressIface)) {
       Logger.info(this.router.id, 'ipsec:port-down',
         `${this.router.name}: IKE negotiation failed — interface ${egressIface} is down`);
-      this.createFailedIKESA(peerIP, egressIface, 'Interface down');
+      this.createFailedIKESA(peerIP, 'initiator', 'Interface down');
       return false;
     }
 
@@ -5347,7 +5357,7 @@ export class IPSecEngine implements IProtocolEngine {
     return new Promise<boolean>((resolve) => {
       const timer = this.timers.setTimeout(() => {
         this.settleIke(peerIP, false);
-        this.createFailedIKESA(peerIP, '', 'IKE negotiation timed out');
+        this.createFailedIKESA(peerIP, 'initiator', 'IKE negotiation timed out');
       }, IKE_DEFERRED_TIMEOUT_MS);
       const waiters = this.ikeWaiters.get(peerIP) ?? [];
       waiters.push((up) => { this.timers.clear(timer); resolve(up); });
@@ -5355,9 +5365,15 @@ export class IPSecEngine implements IProtocolEngine {
     });
   }
 
-  private createFailedIKESA(peerIP: string, _iface: string, reason: string, stage: IKESAStatus = 'MM_NO_STATE'): void {
+  private localAddressTowards(peerIP: string): string {
+    const egress = this.router._ipsecEgressInterfaceFor(peerAddress(peerIP));
+    return (egress === undefined ? null : this.router._ipsecLocalIp(egress)) ?? '';
+  }
+
+  private createFailedIKESA(peerIP: string, role: 'initiator' | 'responder', reason: string, stage: IKESAStatus = 'MM_NO_STATE'): void {
     if (this.deferredIke.has(peerIP)) queueMicrotask(() => this.settleIke(peerIP, false));
     const phase: 1 | 2 = /No matching (transform|IPSec)|Child SA|Phase 2/i.test(reason) ? 2 : 1;
+    this.announceFailure(peerIP, phase, reason);
     const isSpecific = (r: string): boolean => /No matching|PSK mismatch|Interface down|No local policy|Certificate|CRL|RSA|AUTHENTICATION_FAILED|AUTHORIZATION_FAILED|MAX_USERS|MAX_LOGINS|NO_GROUP|pool|Peer ID|EAP method/i.test(r);
     if (/Certificate revoked/i.test(reason)) {
       Logger.warn(this.router.id, 'ipsec:cert-revoked',
@@ -5377,12 +5393,12 @@ export class IPSecEngine implements IProtocolEngine {
       return;
     }
     this.ikeSADB.set(peerIP, {
-      peerIP, localIP: '',
+      peerIP, localIP: this.localAddressTowards(peerIP),
       status: stage === 'QM_IDLE' ? 'MM_NO_STATE' : stage,
       encryption: '', hash: '', group: 0, lifetime: 0,
       created: simulationNowMs(),
       spi: spiHex(randomSPI()),
-      role: 'initiator',
+      role,
       natT: false,
       dpdEnabled: false,
       failureReason: reason,
@@ -5487,8 +5503,9 @@ export class IPSecEngine implements IProtocolEngine {
   showCryptoISAKMPSA(): string {
     const lines = ['IPv4 Crypto ISAKMP SA', 'dst             src             state          conn-id status'];
     for (const sa of this.ikeSecurityAssociations(1)) {
+      const [responder, initiator] = sa.initiator ? [sa.remoteAddress, sa.localAddress] : [sa.localAddress, sa.remoteAddress];
       lines.push(
-        `${padToWidth(sa.remoteAddress, 16)}${padToWidth(sa.localAddress, 16)}${padToWidth(sa.state, 15)}${padToWidth(String(sa.connId), 8)}ACTIVE`,
+        `${padToWidth(responder, 16)}${padToWidth(initiator, 16)}${padToWidth(sa.state, 15)}${padToWidth(String(sa.connId), 8)}ACTIVE`,
       );
     }
     lines.push('', 'IPv6 Crypto ISAKMP SA', '');
@@ -6148,6 +6165,10 @@ export class IPSecEngine implements IProtocolEngine {
 
   getIPSecProfiles(): readonly IPSecProfile[] {
     return [...this.ipsecProfiles.values()];
+  }
+
+  carriesSelectors(peerIP: string, wanted: SATrafficSelector | undefined): boolean {
+    return this.getIPSecSAs(peerIP).some((sa) => wanted === undefined || selectorsOverlap(sa.trafficSelectors, wanted));
   }
 
   getIPSecSAs(peerIP: string): readonly IPSec_SA[] {

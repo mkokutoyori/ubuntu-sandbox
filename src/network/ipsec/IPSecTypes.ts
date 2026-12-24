@@ -71,6 +71,7 @@ export interface ISAKMPPolicy {
   auth: string;        // 'pre-share', 'rsa-sig'
   group: number;       // DH group number
   lifetime: number;    // seconds (default 86400)
+  prf?: string;
 }
 
 export interface TransformSet {
