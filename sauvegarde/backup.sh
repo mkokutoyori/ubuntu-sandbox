@@ -16,7 +16,7 @@ for try in 1 2 3 4; do
   tip=$(git rev-parse origin/mandeng); git read-tree $tip
   git rm -rfq --cached --ignore-unmatch sauvegarde
   { echo "Sauvegarde automatique du chantier IPsec en cours. A supprimer quand le chantier est fusionne."; echo "Reprise : git checkout <base> ; git apply --binary sauvegarde/<nom>.patch"; echo; cat $OUT/*.base; } > $OUT/LISEZMOI.txt
-  cp /tmp/ip/plan.md $OUT/plan.md; cp /tmp/ip/usage.py /tmp/ip/observer.py /tmp/ip/backup.sh $OUT/; for f in usage.py observer.py backup.sh plan.md LISEZMOI.txt moteur.patch vues.patch strongswan.patch livre.patch; do
+  cat /tmp/ip/plan*.md > $OUT/plan.md; cp /tmp/ip/usage.py /tmp/ip/observer.py /tmp/ip/backup.sh $OUT/; for f in usage.py observer.py backup.sh plan.md LISEZMOI.txt moteur.patch vues.patch strongswan.patch livre.patch; do
     [ -s $OUT/$f ] || continue
     h=$(git hash-object -w --no-filters $OUT/$f); git update-index --add --cacheinfo 100644,$h,sauvegarde/$f
   done

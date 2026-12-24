@@ -25,7 +25,7 @@
 import type { StorageRow, UndoSink } from '../../engine/storage/BaseStorage';
 import { copyWithSerial, sortByPlace } from '../../engine/storage/RowIdentity';
 import { OracleError } from '../../engine/types/DatabaseError';
-import type { TransactionCoordinator } from './TransactionCoordinator';
+import type { TransactionCoordinator, UndoRecordsProvider } from './TransactionCoordinator';
 
 /** The slice of the storage layer needed to record and apply row undo. */
 export interface SnapshotableStorage {
@@ -147,7 +147,6 @@ export class TransactionManager implements UndoSink {
   private active = false;
   /** True while this manager is reverse-applying its own log. */
   private applyingUndo = false;
-  /** Monotonic per session; bumped on each implicit BEGIN. */
   private txIdCounter = 0;
   private txId = 0;
   private startedAt = 0;
@@ -157,7 +156,14 @@ export class TransactionManager implements UndoSink {
     private readonly storage: SnapshotableStorage,
     private readonly observer: TransactionObserver,
     private readonly coordinator?: TransactionCoordinator,
+    private readonly sessionIdOf: () => string = () => '0',
   ) {}
+
+  get sessionId(): string { return this.sessionIdOf(); }
+
+  otherWritersOf(schema: string, tableName: string): UndoRecordsProvider[] {
+    return this.coordinator?.otherWritersOf(this, schema, tableName) ?? [];
+  }
 
   get isActive(): boolean { return this.active; }
 
@@ -217,7 +223,7 @@ export class TransactionManager implements UndoSink {
     if (this.active) return;
     this.undoLog = [];
     this.active = true;
-    this.txId = ++this.txIdCounter;
+    this.txId = this.coordinator?.nextTransactionId() ?? ++this.txIdCounter;
     this.startedAt = performance.now();
     this.coordinator?.registerWriter(this);
     this.observer.onBegin(this.txId);

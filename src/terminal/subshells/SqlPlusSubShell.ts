@@ -10,7 +10,7 @@ import type { ClientProcess } from '@/network/equipment/HostCapabilities';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { ISubShell, SubShellResult } from './ISubShell';
 import type { SQLPlusSession, SQLPlusResult } from '@/database/oracle/commands/SQLPlusSession';
-import { yieldToEventLoop } from '@/events/CooperativeYield';
+import { pauseBeforeRetry, yieldToEventLoop } from '@/events/CooperativeYield';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { createSQLPlusSession, initOracleFilesystem, isSilentSqlPlus, parseSqlPlusInvocation, withSplitLogon, type SqlPlusRun, type SqlPlusSessionOptions } from '@/terminal/commands/database';
 import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '@/database/oracle/OracleConfig';
@@ -342,7 +342,7 @@ export class SqlPlusSubShell implements ISubShell {
   private async settleAcrossTurns(line: string, pending: SQLPlusResult): Promise<SubShellResult> {
     let current = pending;
     while (current.continuation !== undefined) {
-      await yieldToEventLoop();
+      await (current.waiting === true ? pauseBeforeRetry() : yieldToEventLoop());
       current = current.continuation();
     }
     return this.settled(this.subShellResult(line, current));

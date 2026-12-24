@@ -124,7 +124,7 @@ Guéri, tout seul, sans que personne ne touche à un clavier. Voici le film comp
 
 {{step:ch10-dpd-lecture}}
 
-Les messages `inf` (*informational*) sont les « Tu es là ? ». Trois restent sans réponse, `I` sans `R` : décès. Plus tard, au premier trafic, une phase 1 toute neuve, une phase 2, et la routine reprend.
+Les messages `inf` (*informational*) sont les « Tu es là ? ». Le premier resté sans réponse, un `I` que ne suit aucun `R`, part après dix secondes de silence. Le routeur s'inquiète, et change de rythme : cinq relances, une toutes les **trois** secondes. Il attend encore trois secondes, au cas où, puis signe l'acte de décès. Faites le compte : 10 + 3 + 5 × 3, soit 28 secondes entre la panne et le constat. Le « 3 » de `keepalive 10 3` est donc un **délai**, et non un nombre d'essais ; beaucoup de gens s'y trompent, et le nombre d'essais, cinq, ne se règle pas. Plus tard, au premier trafic, une phase 1 toute neuve, une phase 2, et la routine reprend.
 
 ::: info
 Il existe deux façons de faire. **Périodique** : on demande régulièrement, quoi qu'il arrive ; on découvre vite les décès, au prix d'un peu de bavardage. **À la demande** (*on-demand*) : on ne demande que si l'on a envoyé des données sans rien recevoir en retour ; c'est le réglage d'origine du FortiGate, plus économe quand on a trois cents tunnels.

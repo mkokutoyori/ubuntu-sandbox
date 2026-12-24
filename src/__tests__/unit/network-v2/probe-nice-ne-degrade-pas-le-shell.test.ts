@@ -146,7 +146,7 @@ describe('les deux refus de nice', () => {
 
     const sortie = await pc.executeCommand('nice -n abc true; echo rc=$?');
 
-    expect(sortie).toContain("nice: invalid adjustment 'abc'");
+    expect(sortie).toContain('nice: invalid adjustment ‘abc’');
     expect(sortie).toContain('rc=125');
   });
 });
@@ -165,6 +165,6 @@ describe('TEMOIN', () => {
   it('renice sur le PID 1 reste refuse a un simple utilisateur', async () => {
     const pc = poste();
 
-    expect(await pc.executeCommand('renice -n 3 -p 1')).toContain('Permission denied');
+    expect(await pc.executeCommand('renice -n 3 -p 1')).toContain('failed to set priority for 1 (process ID): Operation not permitted');
   });
 });

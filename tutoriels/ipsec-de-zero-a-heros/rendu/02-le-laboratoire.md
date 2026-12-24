@@ -381,8 +381,8 @@ Il a son adresse, `10.10.0.10`, et sa passerelle par défaut, `10.10.0.1` : le F
 ```powershell
 PS C:\Users\User> ping -n 2 10.10.0.1
 Pinging 10.10.0.1 with 32 bytes of data:
-Reply from 10.10.0.1: bytes=32 time=<1ms TTL=64
-Reply from 10.10.0.1: bytes=32 time=<1ms TTL=64
+Reply from 10.10.0.1: bytes=32 time<1ms TTL=64
+Reply from 10.10.0.1: bytes=32 time<1ms TTL=64
 
 Ping statistics for 10.10.0.1:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
@@ -455,7 +455,7 @@ Dernier réglage : notre poste d'observation. `ECOUTE` va nous servir de juge pe
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n icmp -w ping.pcap &
-[1] 59
+[1] 60
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -499,7 +499,7 @@ Une énigme, pour vérifier que vous avez bien tout en tête. Relancez le magné
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n icmp -w enigme.pcap &
-[1] 60
+[1] 61
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 

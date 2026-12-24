@@ -43,6 +43,7 @@ beforeEach(async () => {
   const [west, east] = middle.getPorts();
   new Cable('ouest').connect(left.getPort('GigabitEthernet0/0')!, west);
   new Cable('est').connect(right.getPort('GigabitEthernet0/0')!, east);
+  await type(right, 'write memory');
   await type(left, PING);
 });
 

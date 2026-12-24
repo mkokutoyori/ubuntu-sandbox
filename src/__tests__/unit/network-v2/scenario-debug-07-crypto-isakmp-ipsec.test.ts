@@ -75,7 +75,7 @@ describe('Scénario 7 (debug) — debug crypto isakmp / debug crypto ipsec', () 
       'enable', 'configure terminal',
       `interface ${wan}`, `ip address ${wanIp} 255.255.255.0`, 'no shutdown', 'exit',
       `interface ${lan}`, `ip address ${lanIp} 255.255.255.0`, 'no shutdown', 'exit',
-      'crypto isakmp policy 10',
+      'crypto logging session', 'crypto isakmp policy 10',
       `encryption ${chiffrement}`, `hash ${hachage}`, 'authentication pre-share',
       `group ${groupe}`, 'lifetime 86400', 'exit',
       `crypto isakmp key Mandeng2025 address ${peer}`,

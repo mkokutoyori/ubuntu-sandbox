@@ -15,16 +15,19 @@
  *   DBA_HIST_ACTIVE_SESS_HISTORY (active session samples)
  */
 
+export const SQL_COUNTERS = ['executions', 'parseCalls', 'elapsedMicros', 'cpuMicros', 'bufferGets', 'diskReads', 'rowsProcessed'] as const;
+
+export type SqlCounters = Record<(typeof SQL_COUNTERS)[number], number>;
+
 export interface SqlStatSnapshot {
   sqlId: string;
   text: string;
+  commandType: number;
   parsingSchema: string;
-  executions: number;
-  elapsedMicros: number;
-  cpuMicros: number;
-  bufferGets: number;
-  diskReads: number;
-  rowsProcessed: number;
+  module: string | null;
+  action: string | null;
+  total: SqlCounters;
+  delta: SqlCounters;
 }
 
 export interface SysStatSnapshot {

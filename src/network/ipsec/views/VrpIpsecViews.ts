@@ -4,6 +4,7 @@ import type {
   IkeProposalView, IkeSaView, IpsecDefaultsView, IpsecPolicyEntryView, IpsecPolicyView, IpsecProposalView, IpsecSaView,
 } from './IpsecReadModel';
 import { localEnd, remoteEnd, type SelectorEnd } from './SelectorText';
+import type { DPDConfig } from '../IPSecTypes';
 import type { VrpIkePeer } from './VrpIkePeer';
 
 const SA_RULE = `  ${'-'.repeat(82)}`;
@@ -135,9 +136,7 @@ export function renderVrpIkeProposals(proposals: readonly IkeProposalView[]): st
   return lines.join('\n');
 }
 
-const DPD_IDLE_SECONDS = 30;
-const DPD_RETRANSMIT_SECONDS = 15;
-const DPD_RETRY_LIMIT = 3;
+export const VRP_DPD_DEFAULTS = { interval: 30, retryInterval: 15, retries: 3, mode: 'periodic' } as const satisfies DPDConfig;
 
 const VERSION_LABEL = { 1: 'Version one', 2: 'Version two', both: 'Version one and two' } as const;
 const VERSION_SHORT = { 1: 'v1', 2: 'v2', both: 'v1v2' } as const;
@@ -155,9 +154,9 @@ export function renderVrpIkePeers(peers: readonly VrpIkePeer[], defaults: IpsecD
       field('Local ID type', identityLabel(peer.localIdType)),
       field('DPD', defaults.liveness ? 'Enable' : 'Disable'),
       field('DPD mode', defaults.liveness?.onDemand ? 'On-demand' : 'Periodic'),
-      field('DPD idle time', String(defaults.liveness?.intervalSeconds ?? DPD_IDLE_SECONDS)),
-      field('DPD retransmit interval', String(DPD_RETRANSMIT_SECONDS)),
-      field('DPD retry limit', String(defaults.liveness?.retries ?? DPD_RETRY_LIMIT)),
+      field('DPD idle time', String(defaults.liveness?.intervalSeconds ?? VRP_DPD_DEFAULTS.interval)),
+      field('DPD retransmit interval', String(defaults.liveness?.retryIntervalSeconds ?? VRP_DPD_DEFAULTS.retryInterval)),
+      field('DPD retry limit', String(defaults.liveness?.retries ?? VRP_DPD_DEFAULTS.retries)),
       field('Peer ID type', peer.remoteIdType ? identityLabel(peer.remoteIdType) : ''),
       field('Host name', ''),
       field('Peer IP address', peer.remoteAddress ?? ''),

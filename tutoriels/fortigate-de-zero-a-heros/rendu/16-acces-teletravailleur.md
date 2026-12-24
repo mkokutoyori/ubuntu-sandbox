@@ -403,8 +403,8 @@ Ethernet adapter Ethernet 3:
    Media State . . . . . . . . . . . : Media disconnected
 PS C:\Users\Administrator> ping -n 2 203.0.113.2
 Pinging 203.0.113.2 with 32 bytes of data:
-Reply from 203.0.113.2: bytes=32 time=<1ms TTL=63
-Reply from 203.0.113.2: bytes=32 time=<1ms TTL=63
+Reply from 203.0.113.2: bytes=32 time<1ms TTL=63
+Reply from 203.0.113.2: bytes=32 time<1ms TTL=63
 
 Ping statistics for 203.0.113.2:
     Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
@@ -827,9 +827,9 @@ Et la preuve par le ping, avec la table de routage de Windows :
 ```powershell
 PS C:\Users\Administrator> ping -n 3 192.168.10.10
 Pinging 192.168.10.10 with 32 bytes of data:
-Reply from 192.168.10.10: bytes=32 time=<1ms TTL=63
-Reply from 192.168.10.10: bytes=32 time=<1ms TTL=63
-Reply from 192.168.10.10: bytes=32 time=<1ms TTL=63
+Reply from 192.168.10.10: bytes=32 time<1ms TTL=63
+Reply from 192.168.10.10: bytes=32 time<1ms TTL=63
+Reply from 192.168.10.10: bytes=32 time<1ms TTL=63
 
 Ping statistics for 192.168.10.10:
     Packets: Sent = 3, Received = 3, Lost = 0 (0% loss),

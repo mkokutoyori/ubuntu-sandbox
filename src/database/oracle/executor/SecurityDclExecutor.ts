@@ -305,14 +305,13 @@ export class SecurityDclExecutor {
           throw new OracleError(1749, 'you may not GRANT/REVOKE privileges to/from yourself');
         }
       }
+      this.assertGrantedColumnsExist(schema, objName, privileges.flatMap(priv => stmt.privilegeColumns?.[priv.toUpperCase()] ?? []));
       for (const grantee of grantees) {
         for (const priv of privileges) {
           const cols = stmt.privilegeColumns?.[priv.toUpperCase()];
           if (cols && cols.length > 0) {
             // Column-level grant: only DBA_COL_PRIVS, not DBA_TAB_PRIVS.
             for (const c of cols) {
-              const colExists = this.storage.getTableMeta(schema, objName)?.columns.some(co => co.name === c.toUpperCase());
-              if (!colExists) throw new OracleError(904, `"${c.toUpperCase()}": invalid identifier`);
               catalog.grantColumnPrivilege(grantee, priv, schema, objName, c, this.grantorFor(schema, objName, priv, user), stmt.withGrantOption);
             }
           } else {
@@ -355,6 +354,13 @@ export class SecurityDclExecutor {
       }
     }
     return emptyResult('Grant succeeded.');
+  }
+
+  private assertGrantedColumnsExist(schema: string, objectName: string, columns: readonly string[]): void {
+    const known = this.storage.getTableMeta(schema, objectName)?.columns.map(column => column.name)
+      ?? this.storage.getViewMeta?.(schema, objectName)?.columns ?? [];
+    const unknown = columns.find(column => !known.some(name => name.toUpperCase() === column.toUpperCase()));
+    if (unknown !== undefined) throw this.failure(ORACLE_ERRORS.ORA_00904, unknown.toUpperCase());
   }
 
   private assertKnownPrivilegeNames(names: string[]): void {

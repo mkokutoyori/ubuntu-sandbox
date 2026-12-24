@@ -829,7 +829,7 @@ export abstract class BaseParser {
       do {
         this.expect(TokenType.LPAREN);
         values.push(this.parseExpressionList());
-        this.expect(TokenType.RPAREN);
+        this.expectEndOfValues();
       } while (this.match(TokenType.COMMA));
     } else if (this.checkKeyword('SELECT') || this.checkKeyword('WITH')) {
       query = this.parseSelect();
@@ -840,6 +840,10 @@ export abstract class BaseParser {
     const returning = this.parseReturningClause();
     const errorLogging = this.parseErrorLoggingClause();
     return { type: 'InsertStatement', position: pos, table, columns, ...(columnTargets === undefined ? {} : { columnTargets }), values, query, returning: returning || undefined, ...(errorLogging === null ? {} : { errorLogging }) };
+  }
+
+  private expectEndOfValues(): void {
+    if (!this.match(TokenType.RPAREN)) throw this.error('Expected COMMA in VALUES');
   }
 
   protected parseMultiTableInsert(pos: import('../lexer/Token').SourcePosition): InsertStatement {
@@ -853,7 +857,7 @@ export abstract class BaseParser {
         if (this.matchKeyword('VALUES')) {
           this.expect(TokenType.LPAREN);
           values = this.parseExpressionList();
-          this.expect(TokenType.RPAREN);
+          this.expectEndOfValues();
         }
         list.push({ table, columns: columnTargets?.map(target => target.column), ...(columnTargets === undefined ? {} : { columnTargets }), values });
       }

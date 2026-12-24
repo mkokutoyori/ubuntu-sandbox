@@ -1,7 +1,8 @@
+import { unitScheduling } from '../UnitScheduling';
 import { signalNumber } from '@/bash/runtime/Signals';
 import type { FinishedCommand, LinuxService } from '../../service/LinuxService';
 import { CAPABILITY_NAMES } from '../../pam/PamLinuxHost';
-import { defaultRlimits } from '../../pam/PamRlimitDefaults';
+import { unitLimit } from '../UnitLimits';
 import { normalizeCalendar } from '../CalendarSpec';
 import type { ExecCommand } from '../ExecCommand';
 import { timerSettingsOf, type TimerValueView, type TimerView } from '../TimerUnits';
@@ -59,7 +60,6 @@ const CODE_EXITED = 1;
 const CODE_KILLED = 2;
 const DEFAULT_DIRECTORY_MODE = 0o755;
 const SOMAXCONN = 4096;
-const SERVICE_NOFILE_HARD_LIMIT = 524_288;
 const SECCOMP_ERROR_NUMBER_KILL = 2 ** 31 - 2;
 const DEFAULT_TIMER_SLACK_NSEC = 50_000;
 const DAEMON_FACILITY = 3;
@@ -467,12 +467,12 @@ const READINGS: Readonly<Record<string, Reading>> = {
   ExtensionImages: ({ settings }) => text(settings.words('ExtensionImages').join(' ')),
   MountImages: ({ settings }) => text(settings.words('MountImages').join(' ')),
   CoredumpFilter: ({ settings }) => text(`0x${(settings.has('CoredumpFilter') ? parseInt(settings.text('CoredumpFilter'), 16) || DEFAULT_COREDUMP_FILTER : DEFAULT_COREDUMP_FILTER).toString(16)}`),
-  IOSchedulingClass: ({ settings }) => {
-    const named = settings.text('IOSchedulingClass');
-    const index = /^[0-3]$/.test(named) ? Number(named) : ['none', 'realtime', 'best-effort', 'idle'].indexOf(named);
-    return index >= 0 ? index : settings.has('IOSchedulingPriority') ? 2 : 0;
-  },
-  CPUSchedulingPolicy: ({ settings }) => Math.max(0, ['other', 'fifo', 'rr', 'batch', '', 'idle'].indexOf(settings.text('CPUSchedulingPolicy', 'other'))),
+  Nice: ({ settings }) => unitScheduling(settings).nice ?? 0,
+  OOMScoreAdjust: ({ settings }) => unitScheduling(settings).oomScoreAdjust ?? 0,
+  IOSchedulingClass: ({ settings }) => unitScheduling(settings).io?.ioClass ?? 0,
+  IOSchedulingPriority: ({ settings }) => unitScheduling(settings).io?.data ?? 0,
+  CPUSchedulingPolicy: ({ settings }) => unitScheduling(settings).cpu?.policy ?? 0,
+  CPUSchedulingPriority: ({ settings }) => unitScheduling(settings).cpu?.priority ?? 0,
   CPUAffinity: ({ settings }) => text(settings.text('CPUAffinity') === 'numa' ? '' : settings.cpuSet('CPUAffinity')),
   CPUAffinityFromNUMA: ({ settings }) => settings.text('CPUAffinity') === 'numa',
   NUMAPolicy: ({ settings }) => text(settings.text('NUMAPolicy', 'n/a')),
@@ -582,27 +582,8 @@ const READINGS: Readonly<Record<string, Reading>> = {
   Refs: always([]),
 };
 
-const RLIMITS = defaultRlimits(new Map([['nofile', { soft: 1024, hard: SERVICE_NOFILE_HARD_LIMIT }]]));
-
-function resourceLimit(settings: UnitSettingReader, name: string): number {
-  const soft = name.endsWith('Soft');
-  const key = soft ? name.slice(0, -4) : name;
-  const fallback = [...RLIMITS].find(([resource]) => resource === key.slice('Limit'.length).toLowerCase())?.[1] ?? { soft: Infinity, hard: Infinity };
-  if (!settings.has(key)) return soft ? fallback.soft : fallback.hard;
-  const [first, second = first] = settings.text(key).split(':');
-  const value = soft ? first : second;
-  return value === 'infinity' ? Infinity : parseSize(value, 1024) ?? (soft ? fallback.soft : fallback.hard);
-}
-
-export const defaultLimit = (name: string): number => {
-  const soft = name.endsWith('Soft');
-  const resource = (soft ? name.slice(0, -4) : name).slice('DefaultLimit'.length).toLowerCase();
-  const limit = [...RLIMITS].find(([known]) => known === resource)?.[1];
-  return (soft ? limit?.soft : limit?.hard) ?? Infinity;
-};
-
 function genericValue({ name, signature }: PropertyDeclaration, { settings }: UnitFacts): PropertyValue {
-  if (name.startsWith('Limit')) return resourceLimit(settings, name);
+  if (name.startsWith('Limit')) return unitLimit(settings, name);
   switch (signature) {
     case 'b': return settings.boolean(name, TRUE_BY_DEFAULT.has(name));
     case 's': return CHOICES[name] === undefined ? settings.text(name) : settings.choice(name, ...CHOICES[name]);

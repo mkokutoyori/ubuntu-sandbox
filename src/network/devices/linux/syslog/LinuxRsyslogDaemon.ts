@@ -10,7 +10,7 @@ import type { LinuxRsyslogHost } from './LinuxRsyslogHost';
 
 export const RSYSLOG_CONFIG_PATH = '/etc/rsyslog.conf';
 export const RSYSLOG_MODULE_DIRECTORY = '/usr/lib/x86_64-linux-gnu/rsyslog';
-export const RSYSLOG_BINARY_MODULES = ['imudp', 'imtcp', 'imptcp', 'imuxsock', 'imklog', 'immark', 'impstats', 'imfile', 'pmciscoios'] as const;
+export const RSYSLOG_BINARY_MODULES = ['imudp', 'imtcp', 'imptcp', 'imuxsock', 'imklog', 'immark', 'impstats', 'imfile', 'ommail', 'pmciscoios'] as const;
 
 const LOG_SYSLOG_FACILITY = 5;
 const LOG_INFO = 6;
@@ -55,7 +55,7 @@ export class LinuxRsyslogDaemon implements ServiceSocketServer {
   ) {}
 
   private load(path: string = RSYSLOG_CONFIG_PATH): { loader: ConfigLoader; config: ReturnType<ConfigLoader['loadFile']> } {
-    const submitter: InputSubmitter = { submit: (info: InputSubmission) => this.holder.engine?.submit(info) };
+    const submitter: InputSubmitter = { submit: (info: InputSubmission) => this.holder.engine?.submit(info), submitParsed: (message) => this.holder.engine?.submitParsed(message) };
     const catalog = new BuiltinModuleCatalog(RSYSLOG_MODULE_DIRECTORY, this.moduleFileExists);
     const loader = new ConfigLoader({ host: this.host, catalog, submitter });
     return { loader, config: loader.loadFile(path) };
@@ -120,6 +120,10 @@ export class LinuxRsyslogDaemon implements ServiceSocketServer {
 
   permitsCtlC(): boolean {
     return this.engine?.config.settings.permitCtlC === true;
+  }
+
+  retrySuspendedActions(): void {
+    if (this.isRunning) this.engine?.retrySuspendedActions();
   }
 
   hup(): void {

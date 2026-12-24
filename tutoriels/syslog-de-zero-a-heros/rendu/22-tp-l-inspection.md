@@ -156,9 +156,9 @@ root@pc-admin:~/autorite# logger -t brulerie "Avec papiers"
 
 ```console
 root@srv-logs:~# grep -r 'papiers' /var/log/machines --include=messages.log
-/var/log/machines/pc-admin/messages.log:2026-12-25T20:34:53.745000+00:00 pc-admin notice brulerie: Avec papiers
+/var/log/machines/pc-admin/messages.log:2027-01-06T09:23:53.712000+00:00 pc-admin notice brulerie: Avec papiers
 root@srv-logs:~# tail -n 1 /var/log/ufw.log
-Dec 25 20:34:56 srv-logs kernel: [177566.651603] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:40:02:00:00:00:00:02:08:00 SRC=192.168.10.20 DST=192.168.50.10 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=21189 DF PROTO=TCP SPT=36506 DPT=514 WINDOW=65535 RES=0x00 SYN URGP=0
+Jan  6 09:23:56 srv-logs kernel: [177566.712703] [UFW BLOCK] IN=eth0 OUT= MAC=02:00:00:00:00:40:02:00:00:00:00:02:08:00 SRC=192.168.10.20 DST=192.168.50.10 LEN=60 TOS=0x00 PREC=0x00 TTL=63 ID=21639 DF PROTO=TCP SPT=60940 DPT=514 WINDOW=65535 RES=0x00 SYN URGP=0
 ```
 
 Le premier n'est pas entré, le second est à sa place. Et le pare-feu a noté la tentative dans son propre journal, `ufw.log` : `SRC` donne l'adresse du curieux, `DPT` la porte où il a frappé. Un refus est aussi une information.
@@ -174,15 +174,15 @@ Permission denied, please try again.
 SW-BUREAU#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-BUREAU(config)#end
-Dec 25 20:34:58.747: %SYS-5-CONFIG_I: Configured from console by console
+Jan  6 09:23:58.714: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Laissons à la tâche planifiée de Windows le temps de passer :
 
 ```console
 root@srv-logs:~# tail -q -n 1 /var/log/machines/{SW-BUREAU,SRV-FICHIERS*}/messages.log
-2026-12-25T20:34:58.747+00:00 SW-BUREAU notice %SYS-5-CONFIG_I: Configured from console by console
-2026-12-25T20:34:58.747000+00:00 SRV-FICHIERS.mirabelle.lan warning Transfert-Echecs.ps1[7500] Echec de connexion pour Administrator via sshd.exe (evenement 4604)
+2027-01-06T09:23:58.714+00:00 SW-BUREAU notice %SYS-5-CONFIG_I: Configured from console by console
+2027-01-06T09:23:58.714000+00:00 SRV-FICHIERS.mirabelle.lan warning Transfert-Echecs.ps1[7608] Echec de connexion pour Administrator via sshd.exe (evenement 4604)
 ```
 
 Les deux sont là.
@@ -217,12 +217,12 @@ root@srv-web:/etc/rsyslog.tls# logger -t brulerie "Fin de la demonstration"
 
 ```console
 root@srv-logs:~# grep 'Preuve\|demonstration' /var/log/machines/srv-web/messages.log
-2026-12-25T20:40:58.756000+00:00 srv-web notice brulerie: Preuve 1
-2026-12-25T20:40:58.756000+00:00 srv-web notice brulerie: Preuve 2
-2026-12-25T20:40:58.756000+00:00 srv-web notice brulerie: Preuve 3
-2026-12-25T20:40:58.756000+00:00 srv-web notice brulerie: Preuve 4
-2026-12-25T20:40:58.756000+00:00 srv-web notice brulerie: Preuve 5
-2026-12-25T21:40:58.866000+00:00 srv-web notice brulerie: Fin de la demonstration
+2027-01-06T09:29:58.723000+00:00 srv-web notice brulerie: Preuve 1
+2027-01-06T09:29:58.723000+00:00 srv-web notice brulerie: Preuve 2
+2027-01-06T09:29:58.723000+00:00 srv-web notice brulerie: Preuve 3
+2027-01-06T09:29:58.723000+00:00 srv-web notice brulerie: Preuve 4
+2027-01-06T09:29:58.723000+00:00 srv-web notice brulerie: Preuve 5
+2027-01-06T10:29:58.846000+00:00 srv-web notice brulerie: Fin de la demonstration
 ```
 
 Cinq preuves envoyées, cinq preuves reçues, dans l'ordre. Regardez surtout l'heure : elles portent celle où elles ont été **écrites**, une heure avant leur arrivée. C'est la file d'attente de `SRV-WEB` qui les a gardées au chaud, et RELP qui s'est assuré qu'elles étaient bien livrées.
@@ -284,9 +284,9 @@ Essayons :
 ```console
 root@srv-logs:~# bilan
 root@srv-logs:~# grep bilan /var/log/syslog | tail -n 5
-Dec 25 21:41:58 srv-logs bilan: plus de nouvelles de R-MIRABELLE
-Dec 25 21:41:58 srv-logs bilan: plus de nouvelles de SW-SERVEURS
-Dec 25 21:41:58 srv-logs bilan: verification terminee, disque a 1 %
+Jan  6 10:30:58 srv-logs bilan: plus de nouvelles de R-MIRABELLE
+Jan  6 10:30:58 srv-logs bilan: plus de nouvelles de SW-SERVEURS
+Jan  6 10:30:58 srv-logs bilan: verification terminee, disque a 1 %
 ```
 
 Des machines muettes ? Voyons lesquelles. Le routeur et un commutateur, qui ne parlent que lorsqu'il se passe quelque chose. Personne n'a touché à leurs câbles aujourd'hui, et leur silence est plutôt une bonne nouvelle. Un serveur Linux, au contraire, bavarde toute la journée : s'il se tait, c'est qu'il est arrivé quelque chose.
@@ -299,7 +299,7 @@ root@srv-logs:~# grep tiroir /usr/local/sbin/bilan | head -n 1
 for tiroir in /var/log/machines/{srv-web,pc-admin}; do
 root@srv-logs:~# bilan
 root@srv-logs:~# grep bilan /var/log/syslog | tail -n 1
-Dec 25 21:41:58 srv-logs bilan: verification terminee, disque a 1 %
+Jan  6 10:30:58 srv-logs bilan: verification terminee, disque a 1 %
 ```
 
 Entre accolades, bash déplie la liste : la boucle passe par `srv-web`, puis par `pc-admin`. Plus aucune fausse alerte.
@@ -350,15 +350,15 @@ Deux nuits passent…
 
 ```console
 root@srv-logs:~# date
-Sun Dec 27 21:42:03 UTC 2026
+Fri Jan  8 08:00:01 UTC 2027
 root@srv-logs:~# cat /var/log/alertes.log
-ecrit 2026-12-27T07:00:54.401000+00:00 recu 2026-12-27T07:00:54.401000+00:00 srv-logs ERR bilan: plus de nouvelles de srv-web
+ecrit 2027-01-08T07:00:01.002000+00:00 recu 2027-01-08T07:00:01.002000+00:00 srv-logs ERR bilan: plus de nouvelles de srv-web
 root@srv-logs:~# ls /var/log/*.log-*
-/var/log/alertes.log-20261227	/var/log/cables.log-20261227
-/var/log/boutique.log-20261227	/var/log/cisco.log-20261227
+/var/log/alertes.log-20270108	/var/log/cables.log-20270108
+/var/log/boutique.log-20270108	/var/log/cisco.log-20270108
 ```
 
-À sept heures et quelques secondes, l'alerte est là. Au passage, les règles de la première question ont fait leur travail : les journaux par sujet ont tourné leur page, tandis que `securite.log`, mensuel, attend son tour. Voilà d'ailleurs pourquoi `alertes.log` est si court ce matin.
+À sept heures précises, l'alerte est là. Au passage, les règles de la première question ont fait leur travail : les journaux par sujet ont tourné leur page, tandis que `securite.log`, mensuel, attend son tour. Voilà d'ailleurs pourquoi `alertes.log` est si court ce matin.
 
 N'oublions pas de rendre la parole à la boutique :
 

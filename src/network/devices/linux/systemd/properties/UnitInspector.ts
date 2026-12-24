@@ -2,7 +2,8 @@ import type { ServiceUnit, UnitFileFragment } from '../../LinuxServiceManager';
 import type { LinuxService } from '../../service/LinuxService';
 import { assignmentsOf } from '../ConfigFiles';
 import { controlGroupOfUnit, sliceOfUnit } from '../ControlGroups';
-import { fullUnitName, unitSuffix } from '../DependencyGraph';
+import { fullUnitName, unitSuffix, unitName } from '../DependencyGraph';
+import type { OrderedUnits } from '../UnitOrdering';
 import { systemdClock, type SystemdClock, type TimestampStyle } from '../SystemdTime';
 import type { TimerView } from '../TimerUnits';
 import type { ManagerFacts } from './ManagerProperties';
@@ -26,6 +27,7 @@ export interface InspectedProcess {
 export interface InspectedMachine {
   readonly limits: MachineLimits;
   hostname(): string;
+  readonly cpuCount: number;
   kernelError(message: string): void;
   processes(): readonly InspectedProcess[];
   readonly virtualization: string;
@@ -58,12 +60,17 @@ export class UnitInspector {
 
   readonly clock: SystemdClock;
   readonly nowUsec: number;
-  readonly processes: readonly InspectedProcess[];
 
   constructor(private readonly units: InspectedUnits, readonly machine: InspectedMachine) {
     this.clock = systemdClock(units.zone() ?? 'UTC');
     this.nowUsec = units.nowUsec();
-    this.processes = machine.processes();
+  }
+
+  private knownProcesses: readonly InspectedProcess[] | null = null;
+
+  get processes(): readonly InspectedProcess[] {
+    this.knownProcesses ??= this.machine.processes();
+    return this.knownProcesses;
   }
 
   commOf(pid: number): string {
@@ -150,6 +157,12 @@ export class UnitInspector {
       memoryBytes: members.reduce((total, { rssKib }) => total + rssKib * 1024, 0),
       tasks: members.reduce((total, { threads }) => total + threads, 0),
       cpuUsec: members.reduce((total, { cpuMs }) => total + cpuMs * 1000, 0),
+    };
+  }
+
+  bootOrder(): OrderedUnits {
+    return {
+      edges: (unit, kind) => this.relations().of(fullUnitName(unit), kind === 'after' ? 'After' : 'Before').map(unitName),
     };
   }
 

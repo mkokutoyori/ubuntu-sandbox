@@ -1,6 +1,6 @@
 import { declaredNoneditionable } from './views/dba_source';
 import { recycledConstraintNames } from './metadata/RecycledTable';
-import { FIRST_CREATED_USER_ID_19C, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
+import { FIRST_CREATED_USER_ID_19C, RESERVED_USER_IDS_FROM, ADMINISTRATIVE_ACCOUNT_GRANTS_19C, MAINTAINED_ACCOUNTS_19C, MAINTAINED_ACCOUNTS_CREATED_19C, MAINTAINED_USER_IDS_19C } from './security/maintainedAccounts19c';
 import { captureFields } from './triggers/memento';
 import type { SystemTrigger } from './triggers/SystemTrigger';
 import type { OsAuditProcess } from './security/audit/OsAuditTrail';
@@ -918,6 +918,10 @@ export class OracleCatalog extends BaseCatalog {
     return this.nextUserId++;
   }
 
+  resumeUserIds(): void {
+    this.nextUserId = Math.max(this.nextUserId, ...this.getAllUsers().map((user) => user.userId + 1).filter((next) => next < RESERVED_USER_IDS_FROM));
+  }
+
   // ── Audit trail recording ──────────────────────────────────────
 
   /** Record an audit trail entry */
@@ -1761,6 +1765,7 @@ export class OracleCatalog extends BaseCatalog {
     enabled: boolean;
     /** Columns that activate the policy (DBMS_RLS sec_relevant_cols). */
     secRelevantCols: string[];
+    secRelevantColsAllRows: boolean;
     policyType: 'STATIC' | 'SHARED_STATIC' | 'CONTEXT_SENSITIVE' | 'SHARED_CONTEXT_SENSITIVE' | 'DYNAMIC';
     /** DBMS_RLS `update_check`: the written row must satisfy the predicate. */
     updateCheck: boolean;
@@ -1778,6 +1783,7 @@ export class OracleCatalog extends BaseCatalog {
     statementTypes?: string; policyType?: string;
     policyGroup?: string;
     secRelevantCols?: string;
+    secRelevantColsAllRows?: boolean;
     updateCheck?: string | boolean;
   }): void {
     const parts = p.policyFunction.split('.');
@@ -1805,6 +1811,7 @@ export class OracleCatalog extends BaseCatalog {
       },
       enabled: true,
       secRelevantCols: (p.secRelevantCols || '').split(',').map(c => c.trim().toUpperCase()).filter(Boolean),
+      secRelevantColsAllRows: p.secRelevantColsAllRows === true,
       policyType: (p.policyType || 'DYNAMIC') as 'DYNAMIC',
       updateCheck: typeof p.updateCheck === 'boolean'
         ? p.updateCheck

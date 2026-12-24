@@ -51,6 +51,7 @@ import { runPasswd } from './shadow/Passwd';
 import { runUseradd } from './shadow/Useradd';
 import { runUserdel } from './shadow/Userdel';
 import { runUsermod } from './shadow/Usermod';
+import { rememberingText } from '@/network/core/Remembered';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 // Re-export the structural contracts so existing importers keep working.
@@ -117,6 +118,7 @@ const UNATTENDED: ShadowToolEnvironment = {
 const ROOT_CALLER: ShadowToolCaller = { uid: 0, name: 'root', tty: null };
 
 const ROOT_FACTORY_SALT = 'Ub2204Sandbox001';
+const shippedPasswordHash = rememberingText((saltThenPassword) => sha512Crypt(saltThenPassword.slice(16), saltThenPassword.slice(0, 16)));
 
 export class LinuxUserManager {
   private nowMs: () => number = simulationNowMs;
@@ -240,7 +242,7 @@ export class LinuxUserManager {
     // moment anything re-read the database.
     this.addUser(new LinuxUserAccount({
       username: 'root', uid: 0, gid: 0, gecos: 'root', home: '/root', shell: '/bin/bash',
-      password: sha512Crypt('admin', ROOT_FACTORY_SALT), locked: false, systemAccount: true,
+      password: shippedPasswordHash(`${ROOT_FACTORY_SALT}admin`), locked: false, systemAccount: true,
     }));
     for (const line of BASE_PASSWD_MASTER.split('\n')) {
       const [username, , uid, gid, gecos, home, shell] = line.split(':');
@@ -441,10 +443,14 @@ export class LinuxUserManager {
   private currentStamp(): string {
     const t = this.accountDbText();
     const nss = this.vfs.readFile(IAM_PATHS.nsswitchConf);
-    return [t.passwd, t.shadow, t.group, t.gshadow, nss]
-      .map((v) => (v === null ? '\u0001' : v))
-      .join('\u0000');
+    const texts = [t.passwd, t.shadow, t.group, t.gshadow, nss];
+    if (this.stamped !== null && this.stamped.texts.every((text, index) => text === texts[index])) return this.stamped.stamp;
+    const stamp = texts.map((v) => (v === null ? '\u0001' : v)).join('\u0000');
+    this.stamped = { texts, stamp };
+    return stamp;
   }
+
+  private stamped: { readonly texts: ReadonlyArray<string | null>; readonly stamp: string } | null = null;
 
   /** Content of the database as this manager last wrote or read it. */
   private lastKnownStamp: string | null = null;
@@ -658,7 +664,7 @@ export class LinuxUserManager {
     const user = this.users.get(username);
     if (!user) return `passwd: user '${username}' does not exist`;
     user.locked = false;
-    user.password = sha512Crypt(password, `Ub2204${username}`.padEnd(16, '0').slice(0, 16));
+    user.password = shippedPasswordHash(`Ub2204${username}`.padEnd(16, '0').slice(0, 16) + password);
     user.lastChange = this.daysSinceEpoch();
     this.syncToFilesystem();
     return '';

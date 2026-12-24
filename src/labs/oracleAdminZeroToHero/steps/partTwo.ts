@@ -1,7 +1,7 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
 import { oracleStepBuilders } from '@/labs/tutorial/oracleSteps';
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
-import { HOSTS, SCRIPT_DIR } from '../plan';
+import { ALERT_LOG, HOSTS, SCRIPT_DIR } from '../plan';
 
 const ORA = HOSTS.oracle.device;
 const PC = HOSTS.admin.device;
@@ -11,8 +11,10 @@ const WIDE_PAGE = 'SET LINESIZE 100 PAGESIZE 50';
 const PARAMETER_PAGE = `${WIDE_PAGE}\nCOLUMN name FORMAT a28\nCOLUMN value FORMAT a34`;
 const DATA = ORACLE_CONFIG.ORADATA;
 const RECOVERY = ORACLE_CONFIG.FRA;
+const SESSION_PAGE = 'SET LINESIZE 110\nCOLUMN username FORMAT a8\nCOLUMN event FORMAT a30\nCOLUMN machine FORMAT a10\nCOLUMN attend FORMAT a8\nCOLUMN bloque FORMAT a8';
 const FILE_PAGE = `${WIDE_PAGE}\nCOLUMN tablespace_name FORMAT a14\nCOLUMN file_name FORMAT a42`;
 const SEGMENT_PAGE = `${WIDE_PAGE}\nCOLUMN owner FORMAT a8\nCOLUMN segment_name FORMAT a16\nCOLUMN segment_type FORMAT a12\nCOLUMN tablespace_name FORMAT a14`;
+const JOB_PAGE = `${WIDE_PAGE}\nCOLUMN job_name FORMAT a16\nCOLUMN repeat_interval FORMAT a36\nCOLUMN debut FORMAT a16\nCOLUMN duree FORMAT a14\nCOLUMN status FORMAT a10\nCOLUMN errors FORMAT a50`;
 const MEASURE = 'SET AUTOTRACE TRACEONLY STATISTICS\nSELECT COUNT(note) FROM hotel.passages;';
 const NO_REFUSAL = { forbids: [/ORA-\d|SP2-\d/] };
 
@@ -124,4 +126,83 @@ export const PART_TWO_STEPS: readonly TutorialStep[] = [
   sql('ch12-exo-service', "BEGIN\n  DBMS_SERVICE.CREATE_SERVICE(service_name => 'compta', network_name => 'compta');\n  DBMS_SERVICE.START_SERVICE('compta');\nEND;\n/", [/^PL\/SQL procedure successfully completed\.$/m]),
   oracle('ch12-exo-alias', ORA, "cat >> $ORACLE_HOME/network/admin/tnsnames.ora <<'EOF'\nCOMPTA =\n  (DESCRIPTION =\n    (ADDRESS = (PROTOCOL = TCP)(HOST = srv-ora)(PORT = 1521))\n    (CONNECT_DATA = (SERVICE_NAME = compta))\n  )\nEOF\ntnsping compta", [/^OK \(\d+ msec\)$/m]),
   logon('ch12-exo-lucie', ORA, 'oracle', 'lucie/compta@compta', "COLUMN qui FORMAT a10\nCOLUMN service FORMAT a10\nSELECT USER AS qui, SYS_CONTEXT('USERENV', 'SERVICE_NAME') AS service FROM dual;", [/^LUCIE\s+compta$/m]),
+
+  sql('ch13-droits', 'GRANT UPDATE ON hotel.reservations TO lucie;', [/^Grant succeeded\.$/m]),
+  sql('ch13-karim', 'UPDATE hotel.reservations SET nuits = 6 WHERE reservation_id = 5;\nSELECT reservation_id, nuits FROM hotel.reservations WHERE reservation_id = 5;', [/^1 row updated\.$/m, /^\s+5\s+6$/m], { window: 'karim', logon: 'karim/karim' }),
+  sql('ch13-lucie-lit', 'SELECT reservation_id, nuits FROM hotel.reservations WHERE reservation_id = 5;', [/^\s+5\s+4$/m], { window: 'lucie', logon: 'lucie/compta' }),
+  sql('ch13-lucie-ailleurs', 'UPDATE hotel.reservations SET nuits = 3 WHERE reservation_id = 6;\nCOMMIT;', [/^1 row updated\.$/m, /^Commit complete\.$/m], { window: 'lucie' }),
+  sql('ch13-lucie-bloquee', 'UPDATE hotel.reservations SET nuits = 5 WHERE reservation_id = 5;', [/^$/], { window: 'lucie', leavesWaiting: true }),
+  sql('ch13-sessions', `${SESSION_PAGE}\nSELECT sid, serial#, username, status, blocking_session, event, seconds_in_wait AS secondes\nFROM v$session WHERE type = 'USER' AND username IS NOT NULL;`, [/^\s+\d+\s+\d+ LUCIE\s+ACTIVE\s+\d+ enq: TX - row lock contention/m], { advanceMs: 95_000 }),
+  sql('ch13-verrous', "SELECT sid, type, lmode, request, block FROM v$lock WHERE type IN ('TM', 'TX') ORDER BY sid, type;", [/^\s+\d+ TX\s+6\s+0\s+1$/m, /^\s+\d+ TX\s+0\s+6\s+0$/m]),
+  sql('ch13-objets', `${SESSION_PAGE}\nCOLUMN object_name FORMAT a16\nCOLUMN oracle_username FORMAT a16\nSELECT o.object_name, l.oracle_username, l.session_id, l.locked_mode\nFROM v$locked_object l JOIN dba_objects o ON o.object_id = l.object_id;`, [/^RESERVATIONS\s+KARIM\s+\d+\s+3$/m]),
+  sql('ch13-karim-valide', 'COMMIT;', [/^Commit complete\.$/m], { window: 'karim' }),
+  sql('ch13-lucie-liberee', 'ROLLBACK;', [/^1 row updated\.$/m, /^Rollback complete\.$/m], { window: 'lucie' }),
+  sql('ch13-karim-reserve', 'SELECT reservation_id, nuits FROM hotel.reservations WHERE reservation_id = 5 FOR UPDATE;', [/^\s+5\s+6$/m], { window: 'karim' }),
+  sql('ch13-lucie-nowait', 'SELECT nuits FROM hotel.reservations WHERE reservation_id = 5 FOR UPDATE NOWAIT;\nSELECT nuits FROM hotel.reservations WHERE reservation_id = 5 FOR UPDATE WAIT 5;\nSELECT reservation_id, nuits FROM hotel.reservations WHERE reservation_id >= 4 FOR UPDATE SKIP LOCKED;\nROLLBACK;', [/ORA-00054/, /ORA-30006/, /^\s+4\s+1$/m], { window: 'lucie' }),
+  sql('ch13-dead-karim', 'ROLLBACK;\nUPDATE hotel.reservations SET nuits = 2 WHERE reservation_id = 1;', [/^1 row updated\.$/m], { window: 'karim' }),
+  sql('ch13-dead-lucie', 'UPDATE hotel.reservations SET nuits = 2 WHERE reservation_id = 3;', [/^1 row updated\.$/m], { window: 'lucie' }),
+  sql('ch13-dead-karim-attend', 'UPDATE hotel.reservations SET nuits = 2 WHERE reservation_id = 3;', [/^$/], { window: 'karim', leavesWaiting: true }),
+  sql('ch13-dead-lucie-attend', 'UPDATE hotel.reservations SET nuits = 2 WHERE reservation_id = 1;', [/^$/], { window: 'lucie', leavesWaiting: true }),
+  sql('ch13-dead-verdict', 'ROLLBACK;', [/ORA-00060/, /^Rollback complete\.$/m], { window: 'karim' }),
+  sql('ch13-dead-suite', 'ROLLBACK;', [/^1 row updated\.$/m, /^Rollback complete\.$/m], { window: 'lucie' }),
+  sql('ch13-oubli', 'UPDATE hotel.reservations SET nuits = 7 WHERE reservation_id = 5;', [/^1 row updated\.$/m], { window: 'karim' }),
+  sql('ch13-oubli-lucie', 'UPDATE hotel.reservations SET nuits = 5 WHERE reservation_id = 5;', [/^$/], { window: 'lucie', leavesWaiting: true }),
+  sql('ch13-qui', `${SESSION_PAGE}\nSELECT a.username AS attend, b.username AS bloque, b.sid, b.serial#, b.machine, b.status\nFROM v$session a JOIN v$session b ON b.sid = a.blocking_session;`, [/^LUCIE\s+KARIM\s+\d+\s+\d+ srv-ora\s+INACTIVE$/m], { advanceMs: 1_200_000, capture: { SID: /^LUCIE\s+KARIM\s+(\d+)/m, SERIAL: /^LUCIE\s+KARIM\s+\d+\s+(\d+)/m } }),
+  sql('ch13-tuer', "ALTER SYSTEM KILL SESSION '$SID,$SERIAL' IMMEDIATE;", [/^System altered\.$/m]),
+  sql('ch13-lucie-repart', 'COMMIT;\nSELECT reservation_id, nuits FROM hotel.reservations WHERE reservation_id = 5;', [/^1 row updated\.$/m, /^\s+5\s+5$/m], { window: 'lucie' }),
+  sql('ch13-karim-revient', 'SELECT nuits FROM hotel.reservations WHERE reservation_id = 5;', [/ORA-03135/], { window: 'karim' }),
+  sql('ch13-exo-odile', "UPDATE hotel.chambres SET prix_nuit = 72 WHERE chambre_id = 101;", [/^1 row updated\.$/m], { window: 'hotel', logon: 'hotel/hotel' }),
+  sql('ch13-exo-lucie', 'SELECT prix_nuit FROM hotel.chambres WHERE chambre_id = 101;', [/^\s+68$/m], { window: 'lucie' }),
+  sql('ch13-exo-attente', "SELECT chambre_id FROM hotel.chambres WHERE chambre_id = 101 FOR UPDATE;", [/^Connected to:$/m], { window: 'attente', logon: 'hotel/hotel', leavesWaiting: true }),
+  sql('ch13-exo-rapport', `${SESSION_PAGE}\nCOLUMN ordre FORMAT a50\nSELECT b.username AS bloque, a.username AS attend, a.seconds_in_wait AS secondes,\n       'ALTER SYSTEM KILL SESSION ''' || b.sid || ',' || b.serial# || ''';' AS ordre\nFROM v$session a JOIN v$session b ON b.sid = a.blocking_session\nWHERE a.seconds_in_wait > 300;`, [/^HOTEL\s+HOTEL\s+\d+ ALTER SYSTEM KILL SESSION '\d+,\d+';$/m], { advanceMs: 420_000 }),
+  sql('ch13-exo-fin', 'ROLLBACK;\nEXIT', [/^Rollback complete\.$/m], { window: 'hotel' }),
+  sql('ch13-exo-libre', 'ROLLBACK;\nEXIT', [/^\s+101$/m], { window: 'attente' }),
+
+  sql('ch14-diag-info', `${WIDE_PAGE}\nCOLUMN name FORMAT a22\nCOLUMN value FORMAT a66\nSELECT name, value FROM v$diag_info;`, [/^Diag Trace\s+\/u01\/app\/oracle\/diag\/rdbms\/orcl\/ORCL\/trace$/m]),
+  oracle('ch14-tail', ORA, `tail -n 15 ${ALERT_LOG}`, [/\S/]),
+  oracle('ch14-demarrages', ORA, `grep -n "Starting ORACLE instance" ${ALERT_LOG}`, [/Starting ORACLE instance/]),
+  oracle('ch14-qui-a-change', ORA, `grep "ALTER SYSTEM SET" ${ALERT_LOG}`, [/ALTER SYSTEM SET undo_retention=3600/]),
+  sql('ch14-panne', `CREATE TABLESPACE minibar DATAFILE '${DATA}/minibar01.dbf' SIZE 2M;\nCREATE TABLE sys.minibar_journal (texte VARCHAR2(200)) TABLESPACE minibar;\nINSERT INTO sys.minibar_journal SELECT RPAD('cacahuetes', 200, '.') FROM dual CONNECT BY LEVEL <= 20000;`, [/^ORA-01653: unable to extend table SYS\.MINIBAR_JOURNAL/m]),
+  oracle('ch14-grep', ORA, `grep -B 1 "ORA-" ${ALERT_LOG} | tail -n 8`, [/ORA-1653: unable to extend table SYS\.MINIBAR_JOURNAL/]),
+  oracle('ch14-oerr', ORA, 'oerr ora 1653', [/^\/\/ \*Action:/m]),
+  sql('ch14-ext', `${WIDE_PAGE}\nCOLUMN quand FORMAT a17\nCOLUMN message_text FORMAT a78 WORD_WRAPPED\nSELECT TO_CHAR(originating_timestamp, 'DD/MM HH24:MI:SS') AS quand, message_text\nFROM v$diag_alert_ext\nWHERE message_text LIKE '%ORA-%'\nORDER BY originating_timestamp DESC FETCH FIRST 3 ROWS ONLY;`, [/ORA-1653/]),
+  oracle('ch14-adrci-homes', ORA, 'adrci exec="show homes"', [/^diag\/rdbms\/orcl\/ORCL$/m, /^diag\/tnslsnr\/srv-ora\/listener$/m]),
+  oracle('ch14-adrci-alert', ORA, 'adrci exec="set home diag/rdbms/orcl/ORCL; show alert -tail 5"', [/\S/]),
+  oracle('ch14-adrci-incident', ORA, 'adrci exec="set home diag/rdbms/orcl/ORCL; show incident"', [/^0 rows fetched$/m]),
+  sql('ch14-nettoyer', 'DROP TABLESPACE minibar INCLUDING CONTENTS AND DATAFILES;', [/^Tablespace dropped\.$/m]),
+  oracle('ch14-exo-script', ORA, `cat > ${SCRIPT_DIR}/ronde.sh <<'EOF'\n#!/bin/bash\nJOURNAL=${ALERT_LOG}\nNOMBRE=$(grep -c "ORA-" $JOURNAL)\necho "Erreurs dans le journal d'alerte : $NOMBRE"\ngrep "ORA-" $JOURNAL | sort | uniq -c | sort -rn | head -n 5\nEOF\nchmod +x ${SCRIPT_DIR}/ronde.sh\n${SCRIPT_DIR}/ronde.sh`, [/^Erreurs dans le journal d'alerte : [1-9]\d*$/m]),
+  oracle('ch14-exo-journaux', ORA, `grep -c "advanced to log sequence" ${ALERT_LOG}`, [/^\d+$/m]),
+
+  sql('ch15-procedure', `CREATE TABLE hotel.occupation (\n  releve_le       DATE,\n  chambres_prises NUMBER\n);\nALTER USER hotel QUOTA UNLIMITED ON hotel_data;\nCREATE OR REPLACE PROCEDURE hotel.photo_occupation AS\nBEGIN\n  INSERT INTO hotel.occupation\n  SELECT SYSDATE, COUNT(*) FROM hotel.reservations\n  WHERE TRUNC(SYSDATE) BETWEEN arrivee AND arrivee + nuits - 1;\n  COMMIT;\nEND;\n/`, [/^Procedure created\.$/m]),
+  sql('ch15-creer-job', "BEGIN\n  DBMS_SCHEDULER.CREATE_JOB(\n    job_name        => 'HOTEL.PHOTO_DE_NUIT',\n    job_type        => 'STORED_PROCEDURE',\n    job_action      => 'HOTEL.PHOTO_OCCUPATION',\n    start_date      => SYSTIMESTAMP,\n    repeat_interval => 'FREQ=DAILY; BYHOUR=2; BYMINUTE=30',\n    enabled         => TRUE,\n    comments        => 'taux d''occupation, demande de Mme Sapin');\nEND;\n/", [/^PL\/SQL procedure successfully completed\.$/m]),
+  sql('ch15-voir-job', `${JOB_PAGE}\nSELECT job_name, enabled, state, TO_CHAR(next_run_date, 'DD/MM/YYYY HH24:MI') AS prochain, repeat_interval\nFROM dba_scheduler_jobs WHERE owner = 'HOTEL';`, [/^PHOTO_DE_NUIT\s+TRUE\s+SCHEDULED\s+29\/12\/2026 02:30/m]),
+  sql('ch15-essai', "EXEC DBMS_SCHEDULER.RUN_JOB('HOTEL.PHOTO_DE_NUIT')\nALTER SESSION SET NLS_DATE_FORMAT = 'DD/MM/YYYY HH24:MI';\nSELECT * FROM hotel.occupation;", [/^28\/12\/2026 \d\d:\d\d\s+\d+$/m]),
+  sql('ch15-nuits', `ALTER SESSION SET NLS_DATE_FORMAT = 'DD/MM/YYYY HH24:MI';\nSELECT * FROM hotel.occupation ORDER BY releve_le;`, [/^29\/12\/2026 02:30\s+\d+$/m, /^30\/12\/2026 02:30\s+\d+$/m], { untilUtcClock: '03:00', advanceMs: 86_400_000 }),
+  sql('ch15-historique', `${JOB_PAGE}\nSELECT TO_CHAR(actual_start_date, 'DD/MM/YYYY HH24:MI') AS debut, status, error#, run_duration AS duree\nFROM dba_scheduler_job_run_details\nWHERE owner = 'HOTEL' AND job_name = 'PHOTO_DE_NUIT'\nORDER BY log_id;`, [/^30\/12\/2026 02:30\s+SUCCEEDED\s+0/m]),
+  sql('ch15-casser', 'ALTER TABLE hotel.occupation RENAME TO occupation_2026;', [/^Table altered\.$/m]),
+  sql('ch15-echec', `${JOB_PAGE}\nSELECT TO_CHAR(actual_start_date, 'DD/MM/YYYY HH24:MI') AS debut, status, error#, errors\nFROM dba_scheduler_job_run_details\nWHERE owner = 'HOTEL' AND job_name = 'PHOTO_DE_NUIT' AND status <> 'SUCCEEDED';`, [/FAILED/], { untilUtcClock: '03:00' }),
+  sql('ch15-compteurs', `${JOB_PAGE}\nSELECT job_name, run_count, failure_count, state FROM dba_scheduler_jobs WHERE owner = 'HOTEL';`, [/^PHOTO_DE_NUIT\s+\d+\s+1\s+SCHEDULED$/m]),
+  sql('ch15-reparer', "ALTER TABLE hotel.occupation_2026 RENAME TO occupation;\nEXEC DBMS_SCHEDULER.RUN_JOB('HOTEL.PHOTO_DE_NUIT')", [/^PL\/SQL procedure successfully completed\.$/m], { forbids: [/ORA-/] }),
+  sql('ch15-modifier', `BEGIN\n  DBMS_SCHEDULER.SET_ATTRIBUTE('HOTEL.PHOTO_DE_NUIT', 'repeat_interval', 'FREQ=DAILY; BYHOUR=4; BYMINUTE=0');\nEND;\n/\n${JOB_PAGE}\nSELECT job_name, enabled, TO_CHAR(next_run_date, 'DD/MM/YYYY HH24:MI') AS prochain, repeat_interval\nFROM dba_scheduler_jobs WHERE owner = 'HOTEL';`, [/BYHOUR=4/]),
+  sql('ch15-pause', `EXEC DBMS_SCHEDULER.DISABLE('HOTEL.PHOTO_DE_NUIT')\n${JOB_PAGE}\nSELECT job_name, enabled, state FROM dba_scheduler_jobs WHERE owner = 'HOTEL';\nEXEC DBMS_SCHEDULER.ENABLE('HOTEL.PHOTO_DE_NUIT')`, [/^PHOTO_DE_NUIT\s+FALSE\s+DISABLED$/m]),
+  sql('ch15-autotask', `${WIDE_PAGE}\nCOLUMN client_name FORMAT a34\nSELECT client_name, status FROM dba_autotask_client ORDER BY client_name;`, [/^auto optimizer stats collection\s+ENABLED$/m]),
+  sql('ch15-fenetres', `${WIDE_PAGE}\nCOLUMN window_name FORMAT a18\nCOLUMN repeat_interval FORMAT a56\nCOLUMN duration FORMAT a14\nSELECT window_name, repeat_interval, duration FROM dba_scheduler_windows WHERE enabled = 'TRUE';`, [/^MONDAY_WINDOW\s+freq=daily;byday=MON;byhour=22/m]),
+  sql('ch15-exo', "CREATE OR REPLACE PROCEDURE hotel.menage_occupation AS\nBEGIN\n  DELETE FROM hotel.occupation WHERE releve_le < SYSDATE - 365;\n  COMMIT;\nEND;\n/\nBEGIN\n  DBMS_SCHEDULER.CREATE_JOB(\n    job_name        => 'HOTEL.MENAGE_DU_MOIS',\n    job_type        => 'STORED_PROCEDURE',\n    job_action      => 'HOTEL.MENAGE_OCCUPATION',\n    start_date      => SYSTIMESTAMP,\n    repeat_interval => 'FREQ=MONTHLY; BYMONTHDAY=1; BYHOUR=5; BYMINUTE=0',\n    enabled         => TRUE);\nEND;\n/", [/^PL\/SQL procedure successfully completed\.$/m], NO_REFUSAL),
+  sql('ch15-exo-verifier', `EXEC DBMS_SCHEDULER.RUN_JOB('HOTEL.MENAGE_DU_MOIS')\n${JOB_PAGE}\nSELECT job_name, state, TO_CHAR(next_run_date, 'DD/MM/YYYY HH24:MI') AS prochain FROM dba_scheduler_jobs WHERE owner = 'HOTEL' ORDER BY job_name;\nSELECT job_name, status FROM dba_scheduler_job_run_details WHERE owner = 'HOTEL' AND job_name = 'MENAGE_DU_MOIS';`, [/^MENAGE_DU_MOIS\s+SCHEDULED\s+01\/01\/2027 05:00$/m, /^MENAGE_DU_MOIS\s+SUCCEEDED$/m]),
+
+  sql('ch16-etat', `${WIDE_PAGE}\nCOLUMN tablespace_name FORMAT a16\nSELECT tablespace_name, status FROM dba_tablespaces ORDER BY tablespace_name;\nSELECT COUNT(*) AS erreurs FROM v$diag_alert_ext WHERE message_text LIKE '%ORA-%' AND originating_timestamp > SYSTIMESTAMP - INTERVAL '1' HOUR;`, [/^HOTEL_FACTURES\s+ONLINE$/m]),
+  sql('ch16-tablespace', `CREATE TABLESPACE annexe_data\n  DATAFILE '${DATA}/annexe01.dbf' SIZE 5M\n  AUTOEXTEND ON NEXT 5M MAXSIZE 100M;\nALTER USER hotel QUOTA 50M ON annexe_data;`, [/^Tablespace created\.$/m, /^User altered\.$/m], NO_REFUSAL),
+  sql('ch16-tables', "CREATE TABLE hotel.annexe_chambres (\n  chambre_id NUMBER PRIMARY KEY USING INDEX TABLESPACE hotel_index,\n  categorie  VARCHAR2(12) NOT NULL,\n  prix_nuit  NUMBER(6,2)  NOT NULL\n) TABLESPACE annexe_data;\nCREATE TABLE hotel.annexe_passages (\n  passage_id NUMBER,\n  chambre_id NUMBER REFERENCES hotel.annexe_chambres,\n  entree     DATE,\n  remarque   VARCHAR2(100)\n) TABLESPACE annexe_data;\nINSERT INTO hotel.annexe_chambres SELECT 400 + LEVEL, 'CABANE', 119 FROM dual CONNECT BY LEVEL <= 6;\nCOMMIT;", [/^Table created\.$/m, /^6 rows created\.$/m, /^Commit complete\.$/m], NO_REFUSAL),
+  sql('ch16-charger', "INSERT INTO hotel.annexe_passages\nSELECT LEVEL, 401 + MOD(LEVEL, 6), TRUNC(SYSDATE) - LEVEL / 100, RPAD('reprise de l''ancien cahier', 90, '.')\nFROM dual CONNECT BY LEVEL <= 40000;\nCOMMIT;", [/^40000 rows created\.$/m, /^Commit complete\.$/m], NO_REFUSAL),
+  sql('ch16-place', `${SEGMENT_PAGE}\nCOLUMN segment_name FORMAT a20\nCOLUMN tablespace_name FORMAT a16\nSELECT segment_name, segment_type, tablespace_name, bytes/1024/1024 AS mo\nFROM dba_segments WHERE owner = 'HOTEL' AND segment_name LIKE 'ANNEXE%';\nCOLUMN file_name FORMAT a48\nSELECT file_name, bytes/1024/1024 AS mo, maxbytes/1024/1024 AS max_mo FROM dba_data_files WHERE tablespace_name = 'ANNEXE_DATA';`, [/^ANNEXE_PASSAGES\s+TABLE\s+ANNEXE_DATA\s+\d+$/m, /annexe01\.dbf\s+\d+\s+100$/m]),
+  sql('ch16-service', "BEGIN\n  DBMS_SERVICE.CREATE_SERVICE(service_name => 'annexe', network_name => 'annexe');\n  DBMS_SERVICE.START_SERVICE('annexe');\nEND;\n/", [/^PL\/SQL procedure successfully completed\.$/m]),
+  logon('ch16-connexion', PC, 'user', 'karim/karim@srv-ora/annexe', "COLUMN service FORMAT a10\nSELECT SYS_CONTEXT('USERENV', 'SERVICE_NAME') AS service FROM dual;\nSELECT COUNT(*) AS cabanes FROM hotel.annexe_chambres;", [/^annexe$/m, /^\s+6$/m]),
+  sql('ch16-job', "CREATE TABLE hotel.annexe_releves (jour DATE, passages NUMBER) TABLESPACE annexe_data;\nCREATE OR REPLACE PROCEDURE hotel.releve_annexe AS\nBEGIN\n  INSERT INTO hotel.annexe_releves SELECT TRUNC(SYSDATE) - 1, COUNT(*) FROM hotel.annexe_passages\n  WHERE entree >= TRUNC(SYSDATE) - 1 AND entree < TRUNC(SYSDATE);\n  COMMIT;\nEND;\n/\nBEGIN\n  DBMS_SCHEDULER.CREATE_JOB(\n    job_name        => 'HOTEL.RELEVE_DE_L_ANNEXE',\n    job_type        => 'STORED_PROCEDURE',\n    job_action      => 'HOTEL.RELEVE_ANNEXE',\n    start_date      => SYSTIMESTAMP,\n    repeat_interval => 'FREQ=DAILY; BYHOUR=5; BYMINUTE=0; BYSECOND=0',\n    enabled         => TRUE);\nEND;\n/", [/^PL\/SQL procedure successfully completed\.$/m], NO_REFUSAL),
+  sql('ch16-job-essai', "EXEC DBMS_SCHEDULER.RUN_JOB('HOTEL.RELEVE_DE_L_ANNEXE')\nSELECT * FROM hotel.annexe_releves;", [/^\d\d-DEC-26\s+100$/m]),
+  sql('ch16-panne-karim', "UPDATE hotel.annexe_chambres SET prix_nuit = 129;", [/^6 rows updated\.$/m], { window: 'karim16', logon: 'hotel/hotel' }),
+  sql('ch16-panne-lucie', "UPDATE hotel.annexe_chambres SET prix_nuit = 139 WHERE chambre_id = 403;", [/^Connected to:$/m], { window: 'lucie16', logon: 'hotel/hotel', leavesWaiting: true }),
+  sql('ch16-diagnostic', `${SESSION_PAGE}\nSELECT b.username AS bloque, b.sid, b.serial#, b.status, b.machine, a.seconds_in_wait AS secondes, a.event\nFROM v$session a JOIN v$session b ON b.sid = a.blocking_session;`, [/^HOTEL\s+\d+\s+\d+ INACTIVE srv-ora\s+\d+ enq: TX - row lock contention$/m], { advanceMs: 600_000, capture: { SID: /^HOTEL\s+(\d+)/m, SERIAL: /^HOTEL\s+\d+\s+(\d+)/m } }),
+  sql('ch16-remede', "ALTER SYSTEM KILL SESSION '$SID,$SERIAL' IMMEDIATE;", [/^System altered\.$/m]),
+  sql('ch16-libre', "COMMIT;\nSELECT * FROM hotel.annexe_chambres WHERE chambre_id IN (402, 403);", [/^\s+402 CABANE\s+119$/m, /^\s+403 CABANE\s+139$/m], { window: 'lucie16' }),
+  sql('ch16-rapport', `${WIDE_PAGE}\nCOLUMN controle FORMAT a34\nCOLUMN resultat FORMAT a20\nSELECT 'Tablespace ANNEXE_DATA' AS controle, status AS resultat FROM dba_tablespaces WHERE tablespace_name = 'ANNEXE_DATA'\nUNION ALL\nSELECT 'Service annexe', MAX(name) FROM v$active_services WHERE name = 'annexe'\nUNION ALL\nSELECT 'Releve de 5 heures', state FROM dba_scheduler_jobs WHERE job_name = 'RELEVE_DE_L_ANNEXE'\nUNION ALL\nSELECT 'Objets invalides', TO_CHAR(COUNT(*)) FROM dba_objects WHERE owner = 'HOTEL' AND status = 'INVALID'\nUNION ALL\nSELECT 'Sessions bloquees', TO_CHAR(COUNT(*)) FROM v$session WHERE blocking_session IS NOT NULL;`, [/^Tablespace ANNEXE_DATA\s+ONLINE$/m, /^Service annexe\s+annexe$/m, /^Releve de 5 heures\s+SCHEDULED$/m, /^Objets invalides\s+0$/m, /^Sessions bloquees\s+0$/m]),
 ];

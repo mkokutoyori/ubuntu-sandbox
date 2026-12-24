@@ -23,6 +23,7 @@ export default defineConfig(() => ({
   },
   build: {
     minify: 'esbuild',
+    target: ['chrome87', 'edge88', 'firefox78', 'safari14.1'],
   },
   test: {
     globals: true,

@@ -15,7 +15,7 @@
 import type { CommandTrie } from '../CommandTrie';
 import type { Router } from '../../Router';
 import type { IPSecEngine } from '@/network/ipsec/IPSecEngine';
-import type { ISAKMPPolicy } from '@/network/ipsec/IPSecTypes';
+import type { DPDConfig, ISAKMPPolicy } from '@/network/ipsec/IPSecTypes';
 import { dhGroupNumber } from '@/network/ipsec/views/IkeAlgorithms';
 import type { IkeSaView } from '@/network/ipsec/views/IpsecReadModel';
 import {
@@ -25,6 +25,7 @@ import {
   renderVrpIkeErrors, renderVrpIkePeers, renderVrpIkePeersBrief, renderVrpIkeProposals, renderVrpIkeSas,
   renderVrpIkeSasVerbose, renderVrpIpsecInterfaces, renderVrpIpsecPolicies, renderVrpIpsecPoliciesBrief,
   renderVrpIpsecProposals, renderVrpIpsecSas, renderVrpIpsecSasBrief, renderVrpIpsecStatistics, type VrpClock,
+  VRP_DPD_DEFAULTS,
 } from '@/network/ipsec/views/VrpIpsecViews';
 import { huaweiDecipher, looksLikeReversibleCipher } from '@/crypto/passwords/huawei';
 import { IPAddress } from '@/network/core/types';
@@ -342,12 +343,12 @@ export function registerHuaweiIPSecSystemCommands(
   });
 
   trie.register('ike aggressive-mode disable', 'Disable IKE aggressive mode', () => {
-    eng(ctx).setAggressiveMode(false);
+    eng(ctx).setAggressiveModeRefused(true);
     return '';
   });
 
   trie.register('undo ike aggressive-mode disable', 'Enable IKE aggressive mode (default)', () => {
-    eng(ctx).setAggressiveMode(true);
+    eng(ctx).setAggressiveModeRefused(false);
     return '';
   });
 
@@ -639,51 +640,30 @@ export function buildHuaweiIKEPeerCommands(
     return '';
   });
 
-  trie.registerGreedy('dpd idle-time', 'Set the time a silent peer is left alone (seconds)', (args) => {
-    const seconds = boundedNumber(args, 10, 3600);
-    if (typeof seconds === 'string') return seconds;
-    const current = eng(ctx).getDPDConfig();
-    eng(ctx).setDPD(seconds, current?.retries ?? 3, current?.mode ?? 'periodic');
+  const adjustDpd = (change: Partial<DPDConfig>): string => {
+    const dpd = { ...VRP_DPD_DEFAULTS, ...eng(ctx).getDPDConfig(), ...change };
+    eng(ctx).setDPD(dpd.interval, dpd.retries, dpd.mode, dpd.retryInterval);
     return '';
-  });
-
-  trie.registerGreedy('dpd retry-limit', 'Set the number of unanswered DPD messages before the peer is dead', (args) => {
-    const count = boundedNumber(args, 3, 10);
-    if (typeof count === 'string') return count;
-    const current = eng(ctx).getDPDConfig();
-    eng(ctx).setDPD(current?.interval ?? 30, count, current?.mode ?? 'periodic');
-    return '';
-  });
+  };
+  const boundedDpd = (word: string, help: string, range: [number, number], field: 'interval' | 'retries' | 'retryInterval'): void => {
+    trie.registerGreedy(`dpd ${word}`, help, (args) => {
+      const value = boundedNumber(args, ...range);
+      return typeof value === 'string' ? value : adjustDpd({ [field]: value });
+    });
+  };
+  boundedDpd('idle-time', 'Set the time a silent peer is left alone (seconds)', [10, 3600], 'interval');
+  boundedDpd('retransmit-interval', 'Set the time between two unanswered DPD messages (seconds)', [2, 60], 'retryInterval');
+  boundedDpd('retry-limit', 'Set the number of unanswered DPD messages before the peer is dead', [3, 10], 'retries');
+  boundedDpd('interval', 'Set DPD keepalive interval (seconds)', [10, 3600], 'interval');
+  boundedDpd('retries', 'Set DPD retry count', [3, 10], 'retries');
 
   trie.register('undo dpd type', 'Disable DPD', () => {
     eng(ctx).clearDPD();
     return '';
   });
 
-  trie.registerGreedy('dpd interval', 'Set DPD keepalive interval (seconds)', (args) => {
-    if (args.length < 1) return 'Error: Incomplete command.';
-    const interval = parseInt(args[0], 10);
-    if (isNaN(interval) || interval < 1) return 'Error: Invalid interval value.';
-    const current = eng(ctx).getDPDConfig();
-    eng(ctx).setDPD(interval, current?.retries ?? 3, current?.mode ?? 'periodic');
-    return '';
-  });
-
-  trie.registerGreedy('dpd retries', 'Set DPD retry count', (args) => {
-    if (args.length < 1) return 'Error: Incomplete command.';
-    const retries = parseInt(args[0], 10);
-    if (isNaN(retries) || retries < 1) return 'Error: Invalid retries value.';
-    const current = eng(ctx).getDPDConfig();
-    eng(ctx).setDPD(current?.interval ?? 10, retries, current?.mode ?? 'periodic');
-    return '';
-  });
-
-  trie.registerGreedy('dpd type', 'Set DPD mode (periodic or on-demand)', (args) => {
-    const mode = args[0]?.toLowerCase() === 'on-demand' ? 'on-demand' : 'periodic';
-    const current = eng(ctx).getDPDConfig();
-    eng(ctx).setDPD(current?.interval ?? 10, current?.retries ?? 3, mode as 'periodic' | 'on-demand');
-    return '';
-  });
+  trie.registerGreedy('dpd type', 'Set DPD mode (periodic or on-demand)', (args) =>
+    adjustDpd({ mode: args[0]?.toLowerCase() === 'on-demand' ? 'on-demand' : 'periodic' }));
 }
 
 // ─── IPSec Proposal sub-view ─────────────────────────────────────────

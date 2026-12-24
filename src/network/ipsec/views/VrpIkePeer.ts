@@ -102,7 +102,7 @@ function programIkev2(engine: IPSecEngine, peer: VrpKeyringPeer): string {
     profile.keyringName = PEER_KEYRING;
     profile.lifetime = policies[0]?.lifetime;
     const liveness = engine.getDPDConfig();
-    profile.dpd = liveness ? { interval: liveness.interval, retry: liveness.retries, mode: liveness.mode } : undefined;
+    profile.dpd = liveness ?? undefined;
   }
   return profileName;
 }

@@ -567,6 +567,11 @@ export class WindowsFileSystem {
     try { return work(); } finally { this.actor = previous; }
   }
 
+  stampModified(absPath: string, epochMs: number): void {
+    const entry = this.resolve(absPath);
+    if (entry) entry.mtime = new Date(epochMs);
+  }
+
   withoutInspection<T>(work: () => T): T {
     const inspector = this.contentInspector;
     this.contentInspector = null;

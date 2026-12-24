@@ -1507,7 +1507,7 @@ export class Charon {
     profile.keyringName = ENGINE_NAME;
     profile.lifetime = resolved.ikeLifetime;
     profile.dpd = resolved.dpd === null ? undefined
-      : { interval: resolved.dpd.delay, retry: retriesFor(resolved.dpd.delay), mode: 'periodic' };
+      : { interval: resolved.dpd.delay, retries: retriesFor(resolved.dpd.delay), mode: 'periodic' };
     entry.peers = [peer?.toString() ?? ANY_PEER];
     entry.transformSets = resolved.esp.map((proposal, index) => {
       const setName = `${conn.name}-${index + 1}`;

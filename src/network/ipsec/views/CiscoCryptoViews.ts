@@ -196,7 +196,8 @@ function ikev2Hash(word: string): string {
 function ikev2SaLines(sa: IkeSaView, tunnelId: number, detail: boolean): string[] {
   const combined = cipherShapeOf(sa.encryption).family === 'AES-GCM';
   const auth = sa.authentication === 'pre-share' ? 'PSK' : 'RSA';
-  const prf = (hashNameOf(sa.integrity) ?? sa.integrity).toUpperCase();
+  const agreed = sa.prf ?? sa.integrity;
+  const prf = (hashNameOf(agreed) ?? agreed).toUpperCase();
   const lines = [
     `${padToWidth(String(tunnelId), 10)}${padToWidth(`${sa.localAddress}/${sa.port}`, 22)}${padToWidth(`${sa.remoteAddress}/${sa.port}`, 22)}`
       + `${padToWidth('none/none', 21)}${padToWidth(sa.state, 7)}`,
@@ -220,7 +221,7 @@ function ikev2SaLines(sa: IkeSaView, tunnelId: number, detail: boolean): string[
     pair('next msg id', own, peer),
     pair('req queued', own, peer),
     pair('window', 5, 5),
-    `      DPD configured for ${sa.liveness?.intervalSeconds ?? 0} seconds, retry ${sa.liveness?.retries ?? 0}`,
+    `      DPD configured for ${sa.liveness?.intervalSeconds ?? 0} seconds, retry ${sa.liveness?.retryIntervalSeconds ?? sa.liveness?.retries ?? 0}`,
     '      Fragmentation not  configured.',
     '      Dynamic Route Update: enabled',
     '      Extended Authentication not configured.',

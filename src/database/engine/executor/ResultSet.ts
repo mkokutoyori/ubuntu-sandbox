@@ -47,6 +47,7 @@ export interface ResultSet {
   /** Row count reported by some producers (EXPLAIN PLAN, utilities). */
   rowCount?: number;
   continuation?: () => ResultSet;
+  waiting?: boolean;
 }
 
 export function anonymousBlockFailed(message: string): boolean {

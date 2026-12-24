@@ -459,6 +459,7 @@ export class HuaweiRouter extends Router {
     return [this.vrrpAgent];
   }
   getNtpAgent(): NtpAgent { return this.ntpAgent; }
+  protected override restartNtp(): void { this.ntpAgent.restart(); }
   getBfdAgent(): BfdAgent { return this.bfdAgent; }
   getIgmpAgent(): IgmpAgent { return this.igmpAgent; }
   getPimAgent(): PimAgent { return this.pimAgent; }

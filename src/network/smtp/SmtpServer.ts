@@ -1,3 +1,4 @@
+import { fileTextOfWireString } from '@/crypto/encoding';
 import type { TcpStack, TcpSocket, TcpListener } from '@/network/tcp/TcpStack';
 import type { ListenerIdentity } from '@/network/tcp/ListenerSocketSink';
 import { type IScheduler, type TimerHandle, getDefaultScheduler } from '@/events/Scheduler';
@@ -27,6 +28,13 @@ export interface SmtpServerOptions {
   readonly remoteIpAllowed?: (ip: string) => boolean;
   /** Transport Rule categorizer stage (docs/PRD-Exchange.md §2.1 P6) — runs before the final DATA reply is written, so a policy rejection replaces the accept reply with a real `550`, never a silent post-accept drop. */
   readonly beforeMessageAccepted?: (delivered: SmtpAcceptedMessage) => { reject?: string } | undefined;
+}
+
+const END_OF_DATA = /(?:^|\r\n)\.\r\n/;
+
+function endOfData(received: string): number | null {
+  const found = END_OF_DATA.exec(received);
+  return found === null ? null : found.index + found[0].length;
 }
 
 export class SmtpServer {
@@ -62,9 +70,9 @@ export class SmtpServer {
     this.beforeMessageAccepted = opts.beforeMessageAccepted;
   }
 
-  start(identity?: ListenerIdentity): void {
+  start(identity?: ListenerIdentity, backlog?: number): void {
     if (this.listener) return;
-    this.listener = this.tcpStack.listen(this.port, { onAccept: (socket) => this.handleConnection(socket), identity });
+    this.listener = this.tcpStack.listen(this.port, { onAccept: (socket) => this.handleConnection(socket), identity, backlog });
   }
 
   stop(): void {
@@ -86,6 +94,7 @@ export class SmtpServer {
     const session = new SmtpServerSession(sessionConfig, socket.remoteIp);
     this.config.eventBus?.publish({ topic: 'smtp.session.opened', payload: { connectionId: session.connectionId, remoteIp: session.getRemoteIp() } });
     let awaitingDataBody = false;
+    let dataReceived = '';
     let finished = false;
     const finish = (reason?: 'timeout' | 'lost connection'): void => {
       if (finished) return;
@@ -181,10 +190,21 @@ export class SmtpServer {
       } else {
         text = String(data);
       }
+      receive(text);
+    });
 
+    const receive = (text: string): void => {
       if (awaitingDataBody) {
+        dataReceived += text;
+        const end = endOfData(dataReceived);
+        if (end === null) {
+          armIdle();
+          return;
+        }
+        const blob = dataReceived.slice(0, end);
+        dataReceived = '';
         awaitingDataBody = false;
-        const dataReply = session.handleDataBody(text);
+        const dataReply = session.handleDataBody(fileTextOfWireString(blob));
         if (session.lastDelivered && this.beforeMessageAccepted) {
           const verdict = this.beforeMessageAccepted(session.lastDelivered);
           if (verdict?.reject) {
@@ -247,6 +267,6 @@ export class SmtpServer {
         if (awaitingDataBody || session.isAwaitingAuthContinuation()) break;
       }
       armIdle();
-    });
+    };
   }
 }

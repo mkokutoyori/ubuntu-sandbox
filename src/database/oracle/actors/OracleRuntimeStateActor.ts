@@ -301,7 +301,12 @@ export class OracleRuntimeStateActor {
       this.bus.subscribe('oracle.sql.parsed', scoped<OracleSqlParsedPayload>((p) => {
         const now = hostNowMs();
         const existing = this.state.sqlCache.get(p.sqlId);
-        if (existing) {
+        if (existing?.invalidated) {
+          Object.assign(existing, {
+            lastLoadTime: now, loads: existing.loads + 1, invalidated: false, parseCalls: 1,
+            executions: 0, elapsedMicros: 0, cpuMicros: 0, bufferGets: 0, diskReads: 0, rowsProcessed: 0,
+          });
+        } else if (existing) {
           existing.lastLoadTime = now;
           existing.parseCalls++;
         } else if (p.commandType !== null) {
@@ -322,6 +327,9 @@ export class OracleRuntimeStateActor {
             rowsProcessed: 0,
             firstLoadTime: now,
             lastLoadTime: now,
+            loads: 1,
+            invalidations: 0,
+            invalidated: false,
           });
         }
         const sid = sessionNumber(p.sessionId);

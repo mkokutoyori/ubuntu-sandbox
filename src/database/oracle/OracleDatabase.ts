@@ -84,7 +84,7 @@ import type { ExecutionContext } from '../engine/executor/BaseExecutor';
 import type { ColumnMeta, ResultSet, Row } from '../engine/executor/ResultSet';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import { missingRelation, oracleFailure } from './OracleFailure';
-import { isUnterminatedString } from '../engine/lexer/Token';
+import { isUnterminatedString, type Token } from '../engine/lexer/Token';
 import { dependencyRows } from './views/dba_dependencies';
 import { isSessionModifiable } from './views/_params';
 import { isStaticParameter } from './staticParameters';
@@ -1413,6 +1413,17 @@ export class OracleDatabase implements SqlCommandHost {
     this.instance.getBus().publish({ topic: 'oracle.security.connection-traced', payload });
   }
 
+  private firstFaultBefore(unterminated: Token, tokens: Token[]): Error {
+    try {
+      new OracleParser().parseMultiple(tokens);
+    } catch (error) {
+      const position = (error as { position?: number | { offset: number } }).position;
+      const offset = typeof position === 'number' ? position : position?.offset;
+      if (error instanceof Error && offset !== undefined && offset < unterminated.position.offset) return error;
+    }
+    return oracleFailure(ORACLE_ERRORS.ORA_01756);
+  }
+
   /**
    * Single entry point that recognises PL/SQL constructs and routes them
    * to the PL/SQL subsystem. Returns the result when the statement is a
@@ -1520,7 +1531,10 @@ export class OracleDatabase implements SqlCommandHost {
         let slice: ResultSet;
         try {
           this.catalog.compilingLanguage = executor.messageLanguage();
-          slice = this.atHostTime(() => scope.run(run));
+          slice = this.atHostTime(() => scope.run(() => {
+            if (activeMs > 0) this.noticeSessionTermination(executor);
+            return run();
+          }));
         } catch (e: unknown) {
           activeMs += performance.now() - startedAt;
           if (topLevel && e instanceof Error) e.message = writtenName(e.message);
@@ -1599,7 +1613,8 @@ export class OracleDatabase implements SqlCommandHost {
     }
 
     const tokens = this.lexer.tokenize(trimmed);
-    if (tokens.some(isUnterminatedString)) throw oracleFailure(ORACLE_ERRORS.ORA_01756);
+    const unterminated = tokens.find(isUnterminatedString);
+    if (unterminated !== undefined) throw this.firstFaultBefore(unterminated, tokens);
     const parser = new OracleParser();
     const statements = parser.parseMultiple(tokens);
 
@@ -3795,7 +3810,8 @@ export class OracleDatabase implements SqlCommandHost {
   private evaluatedPackageArgument(executor: OracleExecutor, argument: string): string {
     const text = argument.trim();
     if (/^NULL$/i.test(text)) return "''";
-    if (!/^(?:user|[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)?\s*\([\s\S]*\))$/i.test(text)) return argument;
+    const arithmetic = /^[\d.\s()+*/-]*\d[\s)]*[-+*/][\d.\s()+*/-]*$/.test(text);
+    if (!arithmetic && !/^(?:user|[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)?\s*\([\s\S]*\))$/i.test(text)) return argument;
     try {
       const outcome = this.executeSql(executor, `SELECT ${text} FROM dual`);
       const value = outcome.rows[0]?.[0];
