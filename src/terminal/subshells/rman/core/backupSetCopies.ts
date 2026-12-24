@@ -1,4 +1,5 @@
 import type { BackupPiece, BackupSet } from '../catalog/types';
+import type { ListedBackupPiece } from './backupPieceListing';
 
 export function copyNumbersOf(set: BackupSet): ReadonlyArray<number> {
   return [...new Set(set.pieces.map(piece => piece.key.copy))].sort((a, b) => a - b);
@@ -21,7 +22,7 @@ export function pieceNumberOf(set: BackupSet, index: number): number {
   return piece === undefined ? index + 1 : piecesOfCopy(set, piece.key.copy).indexOf(piece) + 1;
 }
 
-function restrictedTo(set: BackupSet, pieces: ReadonlyArray<BackupPiece>): BackupSet {
+export function restrictedTo(set: BackupSet, pieces: ReadonlyArray<BackupPiece>): BackupSet {
   return pieces.length === set.pieces.length ? set : Object.freeze({ ...set, pieces: Object.freeze([...pieces]) });
 }
 
@@ -58,4 +59,14 @@ export function pieceReadLines(channel: string, set: object, piece: { readonly p
     `channel ${channel}: failover to piece handle=${piece.path} tag=${piece.tag.label}`,
     `channel ${channel}: restored backup piece ${pieceNumber}`,
   ];
+}
+
+export function listedPieces(recorded: ReadonlyArray<BackupSet>, chosen: ReadonlyArray<BackupSet>): ListedBackupPiece[] {
+  return chosen.flatMap(set => {
+    const whole = recorded.find(candidate => candidate.bsKey === set.bsKey) ?? set;
+    return set.pieces.map(piece => ({
+      bpKey: piece.key.bpKey, bsKey: set.bsKey, copyNo: piece.key.copy, status: piece.status, path: piece.path,
+      pieceNo: pieceNumberOf(whole, whole.pieces.findIndex(candidate => candidate.key.bpKey === piece.key.bpKey)),
+    }));
+  });
 }

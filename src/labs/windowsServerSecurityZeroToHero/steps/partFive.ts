@@ -91,9 +91,9 @@ export const PART_FIVE_CHAPTER_TWENTY_TWO: readonly TutorialStep[] = [
 export const ROUTER_ENABLE = 'Un-aiguillage-bien-garde-7';
 export const ROUTER_TECHNICIAN = 'La-cle-du-local-technique-9';
 const { offices: o, internet: { attacker: pirate } } = ARPEGE;
-const router = (id: string, input: string, expects: readonly RegExp[], extra: { forbids?: readonly RegExp[]; typed?: string; advanceMs?: number } = {}): TutorialStep =>
+export const router = (id: string, input: string, expects: readonly RegExp[], extra: { forbids?: readonly RegExp[]; typed?: string; advanceMs?: number } = {}): TutorialStep =>
   ios(id, 'R-ARPEGE', input, expects, { ...extra, forbids: [/^% (?!The key|Generating)/m, ...(extra.forbids ?? [])] });
-const configure = (lines: string): string => `configure terminal\n${lines}\nend`;
+export const configure = (lines: string): string => `configure terminal\n${lines}\nend`;
 const OUTSIDE = 'show access-lists DEPUIS-INTERNET';
 const OFFICES = 'show access-lists DEPUIS-BUREAUX';
 const SERVERS = 'show access-lists DEPUIS-SERVEURS';

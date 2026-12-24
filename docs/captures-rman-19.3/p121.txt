@@ -1,0 +1,145 @@
+delete noprompt archivelog 239;
+delete force noprompt archivelog '/opt/oracle/arch/1_31_1252768993.dbf';
+delete noprompt archivelog 99999;
+delete noprompt archivelog '/nope.arc';
+delete noprompt archivelog like '/nope%';
+delete noprompt force archivelog 240;
+delete noprompt archivelog sequence 34 device type disk;
+delete noprompt archivelog 239;
+crosscheck foreign archivelog all;
+delete noprompt foreign archivelog all;
+list foreign archivelog all;
+crosscheck backupset of database root;
+crosscheck archivelog sequence 30 incarnation 1;
+crosscheck archivelog from sequence 29 all;
+crosscheck backupset;
+crosscheck backupset of tablespace nope;
+crosscheck backupset of datafile 99;
+crosscheck backupset of archivelog all;
+crosscheck backupset of foreign archivelog all;
+crosscheck backup controlfile 1;
+crosscheck backup controlfile 'x';
+crosscheck backup controlfile tag 'x';
+crosscheck preplugin backup;
+crosscheck datafilecopy tag 'x';
+crosscheck datafilecopy all noduplicates;
+delete force noprompt backupset of spfile;
+delete force noprompt obsolete;
+delete force force noprompt copy;
+delete noprompt backupset of datafile 99;
+delete noprompt datafilecopy all noduplicates;
+change archivelog like '/nope%' uncatalog;
+change archivelog '/nope' delete;
+change archivelog '/opt/oracle/arch/1_30_1252768993.dbf' reset db_unique_name;
+switch database 'x' to copy;
+switch pluggable database 'x' to copy;
+catalog device type disk backuppiece '/nope';
+catalog clone datafilecopy '/nope';
+upgrade catalog;
+import catalog 'x';
+=====
+
+Recovery Manager: Release 19.0.0.0.0 - Production on Thu Dec 24 07:44:36 2026
+Version 19.3.0.0.0
+
+Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.
+
+connected to target database: ORCL (DBID=1780439976)
+
+RMAN> 
+using target database control file instead of recovery catalog
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+239     1    32      A 24-DEC-26
+        Name: /opt/oracle/arch/1_32_1252768993.dbf
+
+deleted archived log
+archived log file name=/opt/oracle/arch/1_32_1252768993.dbf RECID=239 STAMP=1252827850
+Deleted 1 objects
+
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+242     1    31      A 24-DEC-26
+        Name: /opt/oracle/arch/1_31_1252768993.dbf
+
+deleted archived log
+archived log file name=/opt/oracle/arch/1_31_1252768993.dbf RECID=242 STAMP=1252827861
+Deleted 1 objects
+
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of delete command at 12/24/2026 07:44:40
+RMAN-20240: archived log not found in the repository
+RMAN-06125: error while looking up archived log key: 99999
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-03002: failure of delete command at 12/24/2026 07:44:40
+RMAN-20240: archived log not found in the repository
+RMAN-06046: archived log name: /nope.arc
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+specification does not match any archived log in the repository
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+List of Archived Log Copies for database with db_unique_name ORCL
+=====================================================================
+
+Key     Thrd Seq     S Low Time 
+------- ---- ------- - ---------
+240     1    33      A 24-DEC-26
+        Name: /opt/oracle/arch/1_33_1252768993.dbf
+
+deleted archived log
+archived log file name=/opt/oracle/arch/1_33_1252768993.dbf RECID=240 STAMP=1252827851
+Deleted 1 objects
+
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+RMAN-08137: warning: archived log not deleted, needed for standby or upstream capture process
+archived log file name=/opt/oracle/arch/1_34_1252768993.dbf thread=1 sequence=34
+
+RMAN> 
+released channel: ORA_DISK_1
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-00601: fatal error in recovery manager
+RMAN-03012: fatal error during compilation of command
+RMAN-03028: fatal error code for command delete : 600
+RMAN-00600: internal error, arguments [8196] [] [] [] []

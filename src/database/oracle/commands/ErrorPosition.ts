@@ -1,15 +1,15 @@
 import { spelledName } from '../naming/QuotedNames';
 import { auditOptionFault } from '../security/audit/classic/AuditOptionCatalog';
+import { answerToStrayWordAfter } from './StrayWord';
 import { ErrorTriggerRefusal } from '../triggers/systemEvents';
-import { RESERVED_WORDS } from '../../engine/parser/ReservedWords';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { isAdministrativePrivilege, isSystemPrivilege } from '../security/systemPrivileges';
 import { ParserError } from '../../engine/parser/ParserError';
-import { INVALID_TABLE_OPTION, MEMOPTIMIZED_ROWSTORE, MISSING_TABLE_OPTION_KEYWORD } from '../../engine/parser/BaseParser';
+import { INVALID_RELATIONAL_OPERATOR, INVALID_TABLE_OPTION, MEMOPTIMIZED_ROWSTORE, MISSING_TABLE_OPTION_KEYWORD, NO_ALTER_USER_OPTION } from '../../engine/parser/BaseParser';
 import { isReadableBeforeOpen, isReadFromTheControlFile } from '../MountedStateGuard';
 import { DatabaseError, OracleError } from '../../engine/types/DatabaseError';
 import { PlsqlException } from '../plsql/PlsqlException';
-import { SESSION_TIMEOUT_NOT_INTEGER, SESSION_TIMEOUT_NOT_NUMBER } from '../OracleParser';
+import { SESSION_TIMEOUT_NOT_INTEGER, SESSION_TIMEOUT_NOT_NUMBER, EXPLAINED_STATEMENT_MISSING, EXPLAINED_STATEMENT_REFUSED, FLUSH_GLOBAL_ALONE, NO_SESSION_PARAMETER } from '../OracleParser';
 
 export type RelationExists = (name: string) => boolean;
 
@@ -453,8 +453,10 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
     case '04063': return afterKeyword(sql, /\bfrom\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?((?:"[^"]+"|[A-Za-z][\w$#]*))/i);
     case '12702': return afterKeyword(sql, /\bfrom\s+((?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?(?:"[^"]+"|[A-Za-z][\w$#]*))/i);
     case '00913': return /^\s*select\b/i.test(sql) ? afterKeyword(sql, /(?:\b(?:in|all|any|some)|[=<>])\s*\(\s*(select\b)/i) : /^\s*update\b/i.test(sql) ? afterKeyword(sql, /=\s*\(\s*(select\b)/i) : afterKeyword(sql, /\binto\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?((?:"[^"]+"|[A-Za-z][\w$#]*))/i);
+    case '00922': return /^\s*alter\s+session\s*(?!\s*set\b)/i.exec(sql)?.[0].length ?? null;
+    case '00921': return /^\s*alter\s+system\s*$/i.test(sql) ? sql.trimEnd().length : null;
     case '02065': case '02095': {
-      const match = /^\s*alter\s+system\s+(?:set|reset)\s+/i.exec(sql);
+      const match = /^\s*alter\s+(?:session\s+set\s+|system\s+(?:(?:set|reset)\s+)?)/i.exec(sql);
       return match === null ? null : match[0].length;
     }
     case '02248': {
@@ -467,6 +469,7 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
       const name = /'([^']+)'/.exec(message)?.[1];
       return name === undefined ? null : firstWord(sql, name);
     }
+    case '01935': return afterKeyword(sql, /^\s*(?:create|drop)\s+user\s+(\S+)/i);
     case '06575': {
       const name = /\b([A-Za-z_][\w$#]*)\b(?=\s+is in an invalid state)/i.exec(message)?.[1] ?? /ORA-06575: Package or function (\S+)/i.exec(message)?.[1];
       if (name === undefined) return null;
@@ -684,13 +687,6 @@ export function errorOffset(sql: string, message: string, exists: RelationExists
   }
 }
 
-function truncatedFollowing(text: string): string {
-  if (text.length <= 30) return text;
-  const boundaries = [...text.matchAll(/\s+(?=\S)/g)].map(match => match.index! + match[0].length);
-  const start = boundaries.find(index => text.length - index <= 30) ?? text.length;
-  return `...${text.slice(start)}`;
-}
-
 const ALTER_OBJECT_WORDS: ReadonlySet<string> = new Set([
   'ANALYTIC', 'ATTRIBUTE', 'AUDIT', 'CLUSTER', 'DATABASE', 'DIMENSION', 'DISKGROUP', 'EDITION', 'FLASHBACK', 'FUNCTION', 'HIERARCHY', 'INDEX', 'INDEXTYPE', 'INMEMORY', 'JAVA', 'LIBRARY',
   'LOCKDOWN', 'MATERIALIZED', 'OPERATOR', 'OUTLINE', 'PACKAGE', 'PLUGGABLE', 'PROCEDURE', 'PROFILE', 'RESOURCE', 'ROLE', 'ROLLBACK', 'SEQUENCE', 'SESSION', 'SHARED', 'SYNONYM', 'SYSTEM',
@@ -700,35 +696,56 @@ const ALTER_OBJECT_WORDS: ReadonlySet<string> = new Set([
 export function syntaxErrorMessage(parserMessage: string, statement: string, offset: number): string | null {
   const before = statement.slice(0, Math.max(0, offset)).trimEnd();
   const previousWord = /([A-Za-z_]+|[(,])$/.exec(before)?.[1]?.toUpperCase() ?? '';
+  if (/^Expected keyword 'NULL'/.test(parserMessage) && previousWord === 'IS') return ORACLE_ERRORS.ORA_00908;
+  if (/^Expected LPAREN/.test(parserMessage) && previousWord === 'IN' && /^\s*(?:select|with|update|delete)\b/i.test(statement)) return ORACLE_ERRORS.ORA_00936;
+  if (/^Expected identifier/.test(parserMessage) && /^\s*with\s*$/i.test(before)) return ORACLE_ERRORS.ORA_00903;
+  if (/^Unexpected token after statement: /.test(parserMessage)) return answerToStrayWordAfter(before);
+  const missingFlushWord = /^Missing (\S.*) keyword$/.exec(parserMessage)?.[1];
+  if (missingFlushWord !== undefined) return oracleError(ORACLE_ERRORS.ORA_02000, missingFlushWord);
+  if (parserMessage === EXPLAINED_STATEMENT_MISSING) return ORACLE_ERRORS.ORA_00905;
+  if (parserMessage === EXPLAINED_STATEMENT_REFUSED) return ORACLE_ERRORS.ORA_00900;
+  if (/^Expected keyword '(?:PLAN|FOR)'/.test(parserMessage) && /^\s*explain\b/i.test(statement)) return ORACLE_ERRORS.ORA_00905;
+  if (parserMessage === NO_SESSION_PARAMETER) return ORACLE_ERRORS.ORA_00922;
+  if (parserMessage === FLUSH_GLOBAL_ALONE) return ORACLE_ERRORS.ORA_00921;
+  if (/^Expected keyword 'TO'/.test(parserMessage) && /^\s*alter\s+system\s+flush\s+redo\b/i.test(statement)) return ORACLE_ERRORS.ORA_00946;
+  if (/^Expected identifier/.test(parserMessage) && /^\s*alter\s+system\s+flush\s+redo\s+to\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00921;
+  if (parserMessage === NO_ALTER_USER_OPTION) return ORACLE_ERRORS.ORA_02157;
+  if (parserMessage.startsWith('Expected identifier') && /^\s*(?:no)?audit\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00956;
+  if (parserMessage.startsWith('Expected identifier') && /^\s*(?:grant|revoke)\b[\s\S]*\b(?:to|from)\b[^()]*,$/i.test(before)) return ORACLE_ERRORS.ORA_00987;
+  if (parserMessage === INVALID_RELATIONAL_OPERATOR) return ORACLE_ERRORS.ORA_00920;
   if (parserMessage === INVALID_TABLE_OPTION) return ORACLE_ERRORS.ORA_00922;
   if (parserMessage === MISSING_TABLE_OPTION_KEYWORD) return ORACLE_ERRORS.ORA_00905;
   if (parserMessage === MEMOPTIMIZED_ROWSTORE) return ORACLE_ERRORS.ORA_12754;
   if (/^Expected keyword 'BY'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00924;
   if (/^Expected keyword 'IN'/.test(parserMessage) && /^\s*lock\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_01738;
-  const modifyConstraintWord = /^Unexpected token: (NOT|DEFERRABLE)$/i.exec(parserMessage)?.[1];
-  if (modifyConstraintWord !== undefined && /^\s*alter\s+table\b[\s\S]*\bmodify\s+constraint\s+\S+\s*$/i.test(before + ' ')) {
-    const word = modifyConstraintWord.toUpperCase();
-    return oracleError(word === 'NOT' ? ORACLE_ERRORS.ORA_03048 : ORACLE_ERRORS.ORA_03049, word, truncatedFollowing(before + ' '));
-  }
+  if (/^Unexpected token: (?:NOT|DEFERRABLE)$/i.test(parserMessage) && /^\s*alter\s+table\b[\s\S]*\bmodify\s+constraint\s+\S+\s*$/i.test(before + ' ')) return ORACLE_ERRORS.ORA_00933;
   if (/^Expected keyword 'ON'/.test(parserMessage) && /^\s*alter\s+table\s+\S+\s+comment\b/i.test(statement)) return ORACLE_ERRORS.ORA_01735;
   if (/^Expected keyword 'ON'/.test(parserMessage) && /^\s*(?:grant|revoke)\b/i.test(statement)) return ORACLE_ERRORS.ORA_00969;
   if (/^Expected keyword 'USING'/.test(parserMessage) && /^\s*create\s+(?:or\s+replace\s+)?context\b/i.test(statement)) return ORACLE_ERRORS.ORA_02012;
   if (/^Expected keyword 'INTO'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00925;
   if (/^Expected RPAREN/.test(parserMessage)) return /^\s*insert\s+into\s+\S+\s*\(\s*[\w$#",\s]*$/i.test(before) ? ORACLE_ERRORS.ORA_00917 : ORACLE_ERRORS.ORA_00907;
   if (/^Expected keyword 'VALUES'/.test(parserMessage) && /^\s*insert\b/i.test(statement)) return ORACLE_ERRORS.ORA_00926;
+  if (/^Expected keyword 'SET'/.test(parserMessage) && previousWord === 'VERSIONS' && /^\s*between\b/i.test(statement.slice(offset))) return ORACLE_ERRORS.ORA_30051;
+  if (/^Expected keyword 'TIMESTAMP'/.test(parserMessage) && previousWord === 'BETWEEN') return ORACLE_ERRORS.ORA_00905;
   if (/^Expected keyword 'SET'/.test(parserMessage) && /^\s*update\b/i.test(statement)) return ORACLE_ERRORS.ORA_00971;
   if (/^Unsupported CREATE target: *$/.test(parserMessage)) return ORACLE_ERRORS.ORA_00921;
   if (/^Unsupported ALTER target: *$/.test(parserMessage)) return ORACLE_ERRORS.ORA_00921;
+  if (/^Unsupported CREATE target: /.test(parserMessage)) return /^\s*create\s+or\s+replace\b/i.test(statement) ? ORACLE_ERRORS.ORA_00922 : ORACLE_ERRORS.ORA_00901;
+  if (/^Expected keyword 'TABLE'/.test(parserMessage) && /^\s*lock\b/i.test(statement)) return ORACLE_ERRORS.ORA_00966;
+  if (/^Expected keyword 'TABLE'/.test(parserMessage) && /^\s*truncate\b/i.test(statement)) return ORACLE_ERRORS.ORA_03290;
+  if (/^Expected keyword 'TO'/.test(parserMessage) && /^\s*rename\b/i.test(statement)) return ORACLE_ERRORS.ORA_00946;
+  if (/^Expected keyword 'ON'/.test(parserMessage) && /^\s*comment\b/i.test(statement)) return ORACLE_ERRORS.ORA_00969;
+  if (/^Expected identifier/.test(parserMessage) && /^\s*delete\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00903;
   const alterTarget = /^Unsupported ALTER target: (\S+)$/.exec(parserMessage)?.[1];
   if (alterTarget !== undefined && !ALTER_OBJECT_WORDS.has(alterTarget.toUpperCase())) return ORACLE_ERRORS.ORA_00940;
   if (/^Expected identifier or keyword/.test(parserMessage) && /^\s*grant\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00990;
   if (/^Expected identifier/.test(parserMessage) && /^\s*(?:create|alter)\s+user\b[\s\S]*\bidentified\s+by\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00988;
   if (/^Expected keyword 'UPDATE'/.test(parserMessage) && /^\s*merge\b/i.test(statement)) return ORACLE_ERRORS.ORA_00905;
-  const missingKeyword = /^Expected keyword '(AND|UPDATE)'/.exec(parserMessage)?.[1];
-  if (missingKeyword !== undefined) return oracleError(ORACLE_ERRORS.ORA_02000, missingKeyword);
+  if (/^Expected keyword '(?:AND|UPDATE)'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00905;
   if (/^Expected keyword 'WHEN'/.test(parserMessage) && /^\s*merge\b/i.test(statement)) return ORACLE_ERRORS.ORA_00905;
   if (/^Expected keyword 'SELECT'/.test(parserMessage)) return ORACLE_ERRORS.ORA_00928;
   if (/^Expected keyword 'THEN'/.test(parserMessage) && (previousWord === 'WHEN' || previousWord === 'THEN')) return ORACLE_ERRORS.ORA_00936;
+  if (/^Expected keyword '(?:TO|FROM)'/.test(parserMessage) && /^\s*(?:grant|revoke)\b/i.test(statement)) return /^\s*revoke\s+from\b/i.test(statement) ? ORACLE_ERRORS.ORA_00990 : ORACLE_ERRORS.ORA_00905;
   if (/^Unexpected token/.test(parserMessage) && /^\s*(?:grant|revoke)\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*drop\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*alter\s+system\s+(?:kill|disconnect)\s+session\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
@@ -738,25 +755,22 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (parserMessage === 'Invalid ALTER TABLESPACE option') return ORACLE_ERRORS.ORA_02142;
   if (parserMessage === 'Missing ON or OFF in AUTOEXTEND clause') return ORACLE_ERRORS.ORA_02491;
   if (parserMessage === 'Invalid option after OR REPLACE') return ORACLE_ERRORS.ORA_00922;
-  if (parserMessage === "Expected keyword 'FROM'" && statement[offset] === ')' && statement.slice(0, offset).split('(').length < statement.slice(0, offset + 1).split(')').length) return oracleError(ORACLE_ERRORS.ORA_03048, ')', statement.slice(0, Math.max(0, offset)).trim());
   if (parserMessage === "Expected keyword 'FROM'" && /^\s*(?:with\b[\s\S]*)?select\b/i.test(statement)) return ORACLE_ERRORS.ORA_00923;
   if (/^Expected LPAREN/.test(parserMessage) && /^\s*create\s+table\s+(?:(?:"[^"]+"|[\w$#]+)\.)?(?:"[^"]+"|[\w$#]+)\s+(?!(?:tablespace|pctfree|pctused|initrans|maxtrans|storage|logging|nologging|compress|nocompress|parallel|noparallel|organization|partition|segment)\b)[A-Za-z]/i.test(statement) && !/^\s*create\s+table\s+(?:(?:"[^"]+"|[\w$#]+)\.)?(?:"[^"]+"|[\w$#]+)\s*\(/i.test(statement)) return ORACLE_ERRORS.ORA_00922;
   if (/^Expected LPAREN/.test(parserMessage)) return previousWord === 'VALUES' ? ORACLE_ERRORS.ORA_00936 : ORACLE_ERRORS.ORA_00906;
   if (/^Expected '='/.test(parserMessage)) return ORACLE_ERRORS.ORA_00927;
   if (/^Unsupported DROP target/.test(parserMessage)) return ORACLE_ERRORS.ORA_00950;
   if (/^Unexpected token in expression/.test(parserMessage)) return ORACLE_ERRORS.ORA_00936;
-  if (/^Unexpected token: \)/.test(parserMessage)) return oracleError(ORACLE_ERRORS.ORA_03048, ')', statement.slice(0, Math.max(0, offset)).trim());
+  if (/^Unexpected token: \)/.test(parserMessage)) return ORACLE_ERRORS.ORA_00933;
   if (/^Expected identifier or key/.test(parserMessage) && /^\s*(?:create|alter)\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_02263;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*select\b/i.test(statement) && !/\bfrom\b/i.test(statement.slice(0, offset + 1))) return ORACLE_ERRORS.ORA_00923;
   const stray = /^Unexpected token: (\w+)$/.exec(parserMessage)?.[1];
-  if (stray !== undefined && /^\s*set\s+transaction\b/i.test(statement)) return ORACLE_ERRORS.ORA_00900;
   if (stray !== undefined && /^\s*alter\s+table\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?(?:"[^"]+"|[A-Za-z][\w$#]*)\s*$/i.test(before)) return ORACLE_ERRORS.ORA_01735;
   if (stray?.toUpperCase() === 'ON' && /^\s*select\b[\s\S]*\bcross\s+join\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
   if (stray !== undefined && /^(?:UN)?PIVOT$/i.test(stray) && /^\s*select\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
-  if (stray !== undefined && /^\s*select\b/i.test(statement)) {
-    const word = stray.toUpperCase();
-    return oracleError(RESERVED_WORDS.has(word) ? ORACLE_ERRORS.ORA_03048 : ORACLE_ERRORS.ORA_03049, word, statement.slice(0, Math.max(0, offset)));
-  }
+  if (stray !== undefined && /^\s*select\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
+  if (parserMessage.startsWith('Expected') && /^\s*(?:create|alter|drop)\s+user\b/i.test(statement) && /^\s*(?:create|alter|drop)\s+user\s*$/i.test(before)) return ORACLE_ERRORS.ORA_01935;
+  if (parserMessage.startsWith('Expected') && /^\s*(create|drop)\s+role\s*$/i.test(before)) return /^\s*create/i.test(before) ? ORACLE_ERRORS.ORA_01937 : ORACLE_ERRORS.ORA_01935;
   if (/^Expected identifier/.test(parserMessage)) {
     if (previousWord === 'SET') return ORACLE_ERRORS.ORA_00921;
     if (previousWord === 'TABLESPACE') return ORACLE_ERRORS.ORA_02216;
@@ -804,10 +818,12 @@ export function locateStatementError(sql: string, statement: string, err: unknow
     message = syntaxErrorMessage(text, statement, offset) ?? message;
     if (statement.slice(offset).trim() === '') offset = statement.length;
     if (message === ORACLE_ERRORS.ORA_12754) offset = 0;
-    if (message === ORACLE_ERRORS.ORA_02263 || (message === ORACLE_ERRORS.ORA_01735 && !/^Unexpected token: /.test(text))) {
+    if (message === ORACLE_ERRORS.ORA_02263 || (message === ORACLE_ERRORS.ORA_01735 && !/^Unexpected token/.test(text))) {
       const named = /([A-Za-z_][\w$#]*)\s*$/.exec(statement.slice(0, offset));
       if (named !== null) offset = named.index;
     }
+    if (message === ORACLE_ERRORS.ORA_23290) offset = statement.length - parsed.length;
+    if (message === ORACLE_ERRORS.ORA_00990) offset = afterKeyword(statement, /^\s*(?:grant|revoke)\s+(\S)/i) ?? offset;
     return { message, offset, parse: true };
   }
   if (err instanceof DatabaseError && typeof err.position === 'number') return { message, offset: err.position + (sql.length - sql.trimStart().length), parse: false };

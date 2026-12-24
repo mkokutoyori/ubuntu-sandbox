@@ -127,6 +127,7 @@ export class RetargetableRmanContext implements IRmanOracleContext {
   updateRmanStatusRow(row: RmanStatusRow): void { this._current.updateRmanStatusRow(row); }
   setRmanStatusRow(key: RmanStatusKey | null): void { this._current.setRmanStatusRow(key); }
   recordRmanOutput(line: Omit<RmanOutputLine, 'recid' | 'stamp'>): void { this._current.recordRmanOutput(line); }
+  expireRmanOutput(keptDays: number): void { this._current.expireRmanOutput(keptDays); }
   setRmanClientInfo(info: string | null): void { this._current.setRmanClientInfo(info); }
   recordAudit(record: RmanAuditRecord): void { this._current.recordAudit(record); }
   recordArchivedLogDeleted(path: string): void { this._current.recordArchivedLogDeleted(path); }

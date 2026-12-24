@@ -145,6 +145,7 @@ CONFIGURE MAXSETSIZE TO UNLIMITED; # default
 CONFIGURE ENCRYPTION FOR DATABASE OFF; # default
 CONFIGURE ENCRYPTION ALGORITHM 'AES128'; # default
 CONFIGURE COMPRESSION ALGORITHM 'BASIC' AS OF RELEASE 'DEFAULT' OPTIMIZE FOR LOAD TRUE ; # default
+CONFIGURE RMAN OUTPUT TO KEEP FOR 7 DAYS; # default
 CONFIGURE ARCHIVELOG DELETION POLICY TO NONE; # default
 CONFIGURE SNAPSHOT CONTROLFILE NAME TO '/u01/app/oracle/product/19c/dbhome_1/dbs/snapcf_ORCL.f'; # default
 ```
@@ -251,8 +252,8 @@ oracle@srv-ora:~$ rman target /
 connected to target database: ORCL (DBID=1603570525)
 
 RMAN> RUN {
-2> ALLOCATE CHANNEL c1 DEVICE TYPE DISK;
-3> BACKUP DATAFILE 4;
+2>   ALLOCATE CHANNEL c1 DEVICE TYPE DISK;
+3>   BACKUP DATAFILE 4;
 4> }
 using target database control file instead of recovery catalog
 allocated channel: c1
@@ -264,7 +265,7 @@ channel c1: specifying datafile(s) in backup set
 input datafile file number=00004 name=/u01/app/oracle/oradata/ORCL/users01.dbf
 channel c1: starting piece 1 at 21-DEC-26
 channel c1: finished piece 1 at 21-DEC-26
-piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T171055_6upk0us2_.bkp tag=TAG20261221T171055 comment=NONE
+piece handle=/u01/app/oracle/fast_recovery_area/ORCL/backupset/2026_12_21/o1_mf_nnndf_TAG20261221T171055_xm8omghv_.bkp tag=TAG20261221T171055 comment=NONE
 channel c1: backup set complete, elapsed time: 00:00:01
 Finished backup at 21-DEC-26
 

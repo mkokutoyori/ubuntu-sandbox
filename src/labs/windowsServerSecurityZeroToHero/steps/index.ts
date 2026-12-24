@@ -1,4 +1,5 @@
 import type { TutorialStep } from '@/labs/tutorial/engine';
+import { ARPEGE_DEVICES, ARPEGE_DOMAIN_DEVICES } from '../plan';
 import { PART_ONE_CHAPTER_FOUR, PART_ONE_CHAPTER_THREE, PART_ONE_STEPS } from './partOne';
 import {
   PART_TWO_CHAPTER_EIGHT, PART_TWO_CHAPTER_FIVE, PART_TWO_CHAPTER_NINE, PART_TWO_CHAPTER_SEVEN, PART_TWO_CHAPTER_SIX, PART_TWO_CHAPTER_TEN,
@@ -24,12 +25,12 @@ export const BOOK_STEPS: readonly TutorialStep[] = [...PART_ONE_STEPS, ...PART_O
   ...PART_SEVEN_CHAPTER_TWENTY_SEVEN, ...PART_SEVEN_CHAPTER_TWENTY_EIGHT, ...PART_SEVEN_CHAPTER_TWENTY_NINE, ...PART_SEVEN_CHAPTER_THIRTY,
   ...PART_SEVEN_CHAPTER_THIRTY_ONE];
 
-export const CHECKPOINT_LABS: ReadonlyArray<{ readonly file: string; readonly through: string }> = [
-  { file: '10-fin-de-la-partie-2.json', through: 'ch10-contre-visite' },
-  { file: '17-fin-de-la-partie-3.json', through: 'ch17-pirate-fin' },
-  { file: '21-fin-de-la-partie-4.json', through: 'ch21-pirate' },
-  { file: '26-fin-de-la-partie-6.json', through: 'ch26-retour' },
-  { file: '31-fin-de-la-partie-7.json', through: 'ch31-pirate' },
+export const CHECKPOINT_LABS: ReadonlyArray<{ readonly file: string; readonly through: string; readonly devices: readonly string[] }> = [
+  { file: '10-fin-de-la-partie-2.json', through: 'ch10-contre-visite', devices: ARPEGE_DEVICES },
+  { file: '17-fin-de-la-partie-3.json', through: 'ch17-pirate-fin', devices: ARPEGE_DEVICES },
+  { file: '21-fin-de-la-partie-4.json', through: 'ch21-pirate', devices: ARPEGE_DEVICES },
+  { file: '26-fin-de-la-partie-6.json', through: 'ch26-retour', devices: ARPEGE_DEVICES },
+  { file: '31-fin-de-la-partie-7.json', through: 'ch31-pirate', devices: ARPEGE_DOMAIN_DEVICES },
 ];
 
 export function stepsThrough(stepId: string): readonly TutorialStep[] {

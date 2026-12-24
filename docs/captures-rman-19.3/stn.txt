@@ -1,0 +1,75 @@
+alter index agb_i rename to agb_j zorglub
+alter index agb_i unusable zorglub
+alter index agb_i invisible zorglub
+rollback work zorglub
+drop user agb_u cascade zorglub
+drop tablespace agb_ts zorglub
+drop tablespace agb_ts including contents zorglub
+drop synonym agb_y zorglub
+drop directory agb_d zorglub
+drop profile agb_p zorglub
+drop trigger agb_g zorglub
+drop procedure agb_q zorglub
+drop package agb_k zorglub
+drop materialized view agb_m zorglub
+drop public synonym agb_y zorglub
+alter sequence agb_s increment by 2 zorglub
+create sequence agb_s2 increment by 2 zorglub
+create role agb_r not identified zorglub
+create role agb_r identified by x zorglub
+alter role dba not identified zorglub
+create directory agb_d as '/tmp' zorglub
+create profile agb_p limit sessions_per_user 1 zorglub
+alter profile default limit sessions_per_user unlimited zorglub
+create tablespace agb_ts datafile '/tmp/agb.dbf' size 1m zorglub
+alter table agb_t set unused column d zorglub
+alter table agb_t set unused (d) zorglub
+alter table agb_t drop (d) zorglub
+alter table agb_t drop unused columns zorglub
+alter table agb_t drop primary key zorglub
+alter table agb_t rename constraint agb_c to agb_c2 zorglub
+alter table agb_t modify (d varchar2(3)) zorglub
+alter table agb_t add constraint agb_c3 check (id>0) zorglub
+alter table agb_t disable constraint agb_c zorglub
+alter table agb_t nologging zorglub
+alter table agb_t truncate partition p1 zorglub
+alter table agb_t drop partition p1 zorglub
+alter table agb_t shrink space zorglub
+alter trigger agb_g disable zorglub
+alter procedure agb_q compile zorglub
+alter package agb_k compile zorglub
+alter user system default role all zorglub
+alter user system quota 1m on users zorglub
+alter user system password expire zorglub
+grant dba to system with admin option zorglub
+grant select on agb_t to system with grant option zorglub
+grant dba zorglub
+revoke dba from system zorglub
+alter system set open_cursors=300 scope=memory zorglub
+alter system kill session '1,2' zorglub
+alter system archive log current zorglub
+alter system flush shared_pool zorglub
+alter system reset open_cursors zorglub
+alter database open zorglub
+alter database datafile 1 online zorglub
+alter database backup controlfile to trace zorglub
+alter database default tablespace users zorglub
+alter session enable parallel dml zorglub
+truncate table agb_t drop storage zorglub
+truncate table agb_t reuse storage zorglub
+create or replace view agb_v as select 1 x from dual with read only zorglub
+create global temporary table agb_w (a number) on commit preserve rows zorglub
+create table agb_w (a number) tablespace users zorglub
+create unique index agb_i2 on agb_t(id,d) tablespace users zorglub
+create database link agb_l connect to a identified by b using 'x' zorglub
+create materialized view agb_m as select 1 x from dual zorglub zorglub
+drop database link agb_l zorglub
+noaudit select on agb_t zorglub
+analyze table agb_t validate structure zorglub
+set constraints all immediate zorglub
+set constraint all deferred zorglub
+merge into agb_t a using dual on (1=0) when matched then update set d='a' zorglub
+with x as (select 1 a from dual) select * from x zorglub zorglub
+create pfile='/tmp/agb.ora' from spfile zorglub
+savepoint
+comment on column agb_t.d is 'a' zorglub

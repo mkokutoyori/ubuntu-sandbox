@@ -1,3 +1,4 @@
+import { TAPE } from './configurationLines';
 import { RMAN_ERRORS, rmanMessage, rmanStack } from './RmanMessages';
 import { ORACLE_ERRORS, oracleError, osAdditionalInformation } from '@/database/oracle/OracleConfig';
 import type { RmanError } from './RmanError';
@@ -32,7 +33,7 @@ export class MaintenanceChannels {
     if (deviceType === 'SBT_TAPE') {
       return err(rmanStack(
         rmanMessage(RMAN_ERRORS.RMAN_03009_ALLOCATE, `ORA_MAINT_SBT_TAPE_${attempt}`, failureTime),
-        oracleError(ORACLE_ERRORS.ORA_19554, 'SBT_TAPE', ''), ORACLE_ERRORS.ORA_27211, osAdditionalInformation(2),
+        oracleError(ORACLE_ERRORS.ORA_19554, TAPE, ''), ORACLE_ERRORS.ORA_27211, osAdditionalInformation(2),
       ));
     }
     const alias = /\bCONNECT\s+['"][^'"@]*@([^'"\s]+)['"]/i.exec(parsed?.[2] ?? '')?.[1];

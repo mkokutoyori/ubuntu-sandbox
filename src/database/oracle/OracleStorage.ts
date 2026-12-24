@@ -5,7 +5,7 @@
  */
 
 import { captureFields } from './triggers/memento';
-import { restartNumbering } from '../engine/storage/RowIdentity';
+import { copyWithSerial, restartNumbering } from '../engine/storage/RowIdentity';
 import { OracleError } from '../engine/types/DatabaseError';
 import { ORACLE_ERRORS, oracleError } from './OracleConfig';
 import {
@@ -499,6 +499,10 @@ export class OracleStorage extends BaseStorage {
     return this.txnCoordinator.committedImageFor(NO_WRITER, schema, table, () => rows) ?? rows;
   }
 
+  committedRows(schema: string, table: string): StorageRow[] {
+    return this.committedRowsOf(schema, table, this.getRows(schema, table)).map(copyWithSerial);
+  }
+
   serializeTable(schema: string, table: string): SerializedTable | null {
     const held = this.tables.get(schema.toUpperCase())?.get(table.toUpperCase());
     if (held === undefined) return null;
@@ -725,7 +729,8 @@ export class OracleStorage extends BaseStorage {
       const maxBytes = this.datafileMaxBytes(df);
       if (current >= maxBytes) continue;
       const shortfall = growthBytes - free;
-      const increment = Math.max(shortfall, ts.nextExtent ?? ts.initialExtent);
+      const step = autoextendIncrementBytes(df);
+      const increment = Math.max(1, Math.ceil(shortfall / step)) * step;
       const newSize = Math.min(current + increment, maxBytes);
       if (newSize <= current) continue;
       resizeTo(df, String(newSize));

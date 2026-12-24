@@ -90,7 +90,7 @@ RMAN rappelle l'ancien réglage (`old RMAN configuration parameters`) avant de c
 
 ### Deux exemplaires valent mieux qu'un
 
-Une sauvegarde, c'est un fichier, et un fichier peut se perdre : un disque qui lâche, un administrateur qui fait le ménage un peu trop vite. RMAN sait écrire **plusieurs exemplaires** d'un même jeu de sauvegarde en une seule passe, ce qu'on appelle le *multiplexage* ou *duplexage*. On le demande avec `COPIES` :
+Une sauvegarde, c'est un fichier, et un fichier peut se perdre : un disque qui lâche, un administrateur qui fait le ménage un peu trop vite. RMAN sait écrire **plusieurs exemplaires** d'un même jeu de sauvegarde en une seule passe, ce qu'on appelle le *multiplexage* ou *duplexage*. On le demande avec `COPIES`, placé **avant** ce qu'on sauvegarde (écrit après `TABLESPACE refuge_data`, RMAN le refuse par une erreur de syntaxe) :
 
 {{step:ch10-copies}}
 

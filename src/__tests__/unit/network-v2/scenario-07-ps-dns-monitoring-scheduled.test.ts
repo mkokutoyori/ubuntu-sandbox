@@ -4,7 +4,7 @@
  * différentielle).
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { resetCounters, IPAddress, SubnetMask } from '@/network/core/types';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -338,9 +338,11 @@ describe('Scénario 7 — intégration avec le Planificateur de tâches', () => 
     await win.executeCommand('echo 6.6.6.6 intranet >> C:\\Windows\\System32\\drivers\\etc\\hosts');
     win.advanceTime(5 * 60 * 1000 + 1000);
 
-    const out = await ps("Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='DnsMonitorScript'} -ErrorAction SilentlyContinue | Where-Object { $_.Id -eq 1 } | Format-List Message");
-    expect(out).toContain('CachePoisoningLocal');
-    expect(out).toContain('intranet');
+    await vi.waitFor(async () => {
+      const out = await ps("Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='DnsMonitorScript'} -ErrorAction SilentlyContinue | Where-Object { $_.Id -eq 1 } | Format-List Message");
+      expect(out).toContain('CachePoisoningLocal');
+      expect(out).toContain('intranet');
+    }, 10_000);
   }, 30000);
 
   it('la tâche planifiée survit à un redémarrage du poste et reprend sa surveillance', async () => {
@@ -364,7 +366,9 @@ describe('Scénario 7 — intégration avec le Planificateur de tâches', () => 
     dns.dnsService.updateRecord({ name: 'intranet', type: 'A', value: '6.6.6.6', ttl: 3600 });
     win.advanceTime(5 * 60 * 1000 + 1000);
 
-    const out = await ps("(Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='DnsMonitorScript'} -ErrorAction SilentlyContinue | Where-Object { $_.Id -eq 1 } | Measure-Object).Count");
-    expect(Number(out.trim())).toBeGreaterThan(0);
+    await vi.waitFor(async () => {
+      const out = await ps("(Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='DnsMonitorScript'} -ErrorAction SilentlyContinue | Where-Object { $_.Id -eq 1 } | Measure-Object).Count");
+      expect(Number(out.trim())).toBeGreaterThan(0);
+    }, 10_000);
   }, 30000);
 });

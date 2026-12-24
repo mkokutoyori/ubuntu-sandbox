@@ -69,12 +69,12 @@ describe('Livre Administrer et securiser un serveur Windows, de zero a heros', (
     }
   }, 300_000);
 
-  it.each(CHECKPOINT_LABS)('builds the checkpoint lab $file by replaying the book through $through', async ({ file, through }) => {
+  it.each(CHECKPOINT_LABS)('builds the checkpoint lab $file by replaying the book through $through', async ({ file, through, devices: expectedDevices }) => {
     const { devices } = await openedLikeTheImportButton(DEPARTURE_LAB);
     expect(stepFailures(await runTutorial(devices, stepsThrough(through))), file).toEqual([]);
     const { deviceInstances, connections } = useNetworkStore.getState();
     const topology = exportTopology(PROJECT_NAME, deviceInstances, connections);
-    expect(topology.devices.map((device) => device.name).sort()).toEqual([...ARPEGE_DEVICES].sort());
+    expect(topology.devices.map((device) => device.name).sort()).toEqual([...expectedDevices].sort());
     if (process.env.UPDATE_LABS === '1') writeFileSync(join(LAB_DIR, file), `${JSON.stringify(topology, null, 2)}\n`);
   }, 1_800_000);
 

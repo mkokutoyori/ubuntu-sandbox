@@ -151,9 +151,9 @@ export class RestoreSystemCommand implements IRmanCommand<string[]> {
       if (!repositoryReadable) return stack(rmanMessage(RMAN_ERRORS.RMAN_06563));
       const holders = holderSets();
       if (holders.length === 0) return spfile ? stack(RMAN_ERRORS.RMAN_06026_ABORT, RMAN_ERRORS.RMAN_06729) : failure(RMAN_ERRORS.RMAN_06172);
-      const block = setValidationLines(ctx.vfs, holders[0]);
+      const block = setValidationLines(ctx.vfs, holders[0], channel);
       if ('fault' in block) return err({ code: 'ERROR_STACK', message: block.fault, preamble: started });
-      return ok([...started, ...block.lines, ...finished]);
+      return ok([...started, block.starting, block.reading, ...block.closing, ...finished]);
     }
     if (spfile && to === undefined && ctx.spfileInUse?.() !== null) return stack(rmanMessage(RMAN_ERRORS.RMAN_06564));
     if (!spfile && to === undefined && (state === 'OPEN' || state === 'MOUNT')) return stack(rmanMessage(RMAN_ERRORS.RMAN_06496));

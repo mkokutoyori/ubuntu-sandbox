@@ -4,13 +4,14 @@
  *
  * Measured on Oracle 19.9.1 through sqlplus -s. `_get-ddl-19c.json` carries the two scripts typed on that
  * database and the text of each object it answered (`~` marks the end of a line in the capture and is removed),
- * tabs being widened to spaces;
+ * tabs being widened to spaces, and the ORACLE_SID of the measured machine being the one of the simulated machine;
  * the numbers of the system-named subpartitions are replaced by `n`.
  * Discriminated with `git stash push -- src/database src/terminal`: 107 of the 114 cases fail. The 7 WITNESS table options pass either way.
  */
 import { describe, it, expect } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { getOracleDatabase } from '@/terminal/commands/database';
+import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 import capture from './_get-ddl-19c.json';
 
 type Lab = keyof typeof capture;
@@ -35,7 +36,7 @@ function answersOf(lab: Lab): Promise<Map<string, string>> {
   if (known !== undefined) return known;
   const server = new LinuxServer('linux-server', 'srv-oracle', 0, 0);
   getOracleDatabase(server.id);
-  server.writeTextFile('/tmp/capture.sh', capture[lab].script);
+  server.writeTextFile('/tmp/capture.sh', capture[lab].script.replace('ORACLE_SID=ORCLCDB', `ORACLE_SID=${ORACLE_CONFIG.SID}`));
   const running = server.executeCommand('bash /tmp/capture.sh').then(sectionsOf);
   answered.set(lab, running);
   return running;

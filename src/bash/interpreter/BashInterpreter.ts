@@ -78,7 +78,8 @@ import { parseKill } from '@/bash/runtime/KillBuiltin';
 import { runHash } from '@/bash/runtime/HashBuiltin';
 
 import { ShellMemory, type OutputConsole, type Sink } from '@/bash/runtime/ShellMemory';
-import { shellLevel } from '@/bash/runtime/ShellInvocation';
+import { BASH_DEFAULT_PATH, shellLevel } from '@/bash/runtime/ShellInvocation';
+import { SHELL_CATALOG } from '@/network/devices/linux/resolve/ShellCatalog';
 import { CONFSTR_CS_PATH } from '@/network/devices/linux/commands/system/Getconf';
 import { chunkText, OutputLog, withTrailingNewline } from '@/bash/runtime/OutputLog';
 import type { Newline } from '@/bash/runtime/OutputLog';
@@ -1659,6 +1660,23 @@ export class BashInterpreter {
     return this.io?.executablePath?.(name, searchPath) ?? null;
   }
 
+  private refusesUnreachable(name: string): boolean {
+    if (name.includes('/') || isShellBuiltinName(name) || this.io?.executablePath === undefined) return false;
+    const searchPath = this.env.get('PATH') ?? '';
+    if (this.io.executablePath(name, searchPath === '' ? '.' : searchPath) !== null) return false;
+    if (searchPath !== '' && this.io.executablePath(name, BASH_DEFAULT_PATH) === null) return false;
+    this.emitError(`bash: ${name}: ${searchPath === '' && !this.dashDiagnostics ? 'No such file or directory' : 'command not found'}`);
+    this.env.lastExitCode = 127;
+    return true;
+  }
+
+  private relativelyFound(name: string): string | null {
+    if (name.includes('/') || isShellBuiltinName(name)) return null;
+    const searchPath = this.env.get('PATH') ?? '';
+    const path = this.io?.executablePath?.(name, searchPath === '' ? '.' : searchPath) ?? null;
+    return path === null || path.startsWith('/') ? null : path;
+  }
+
   private programTail(program: Program, fromString: boolean): InPlaceTail | null {
     if (program.resume !== undefined) return null;
     if (this.asyncJob) return soleCommandTail(program.body);
@@ -1945,7 +1963,8 @@ export class BashInterpreter {
         this.env.lastExitCode = 127;
         return undefined;
       }
-      const hashed = this.locateHashed(cmdName, node);
+      if (this.refusesUnreachable(cmdName)) return undefined;
+      const hashed = this.relativelyFound(cmdName) ?? this.locateHashed(cmdName, node);
       if (hashed === null) return undefined;
       const words = own?.remaining ?? (hashed === cmdName ? args : [hashed, ...args.slice(1)]);
       const background = this.pendingBackground || undefined;
@@ -2402,6 +2421,7 @@ export class BashInterpreter {
       this.refuseRestricted(restrictedCommandName(name));
       return;
     }
+    if (!defaultPath && this.refusesUnreachable(name)) return;
     yield* this.runFile(target, this.externalEnvironment(name, this.childEnvironment(), {
       dropsShellLevel: inPlace, namesCommand: true, searchPath: defaultPath ? CONFSTR_CS_PATH : undefined,
     }));
@@ -2566,6 +2586,9 @@ export class BashInterpreter {
    * registry and the VFS.
    */
   private *describeResolution(name: string, verbose: boolean, searchPath?: string): Effects<string | null> {
+    const alias = isShellOptionEnabled(this.env, 'expand_aliases') ? this.aliases.get(name) : undefined;
+    if (alias !== undefined) return verbose ? `${name} is aliased to \`${alias.value}'` : alias.format();
+    if (SHELL_CATALOG.keyword(name) !== undefined) return verbose ? `${name} is a shell keyword` : name;
     if (this.builtinActive(name)) {
       return verbose ? `${name} is a shell builtin` : name;
     }
@@ -2579,7 +2602,7 @@ export class BashInterpreter {
     }
     const hashed = this.memory.hashed.under(this.env).use(name);
     if (hashed !== undefined && this.aliases.get(name) === undefined) return verbose ? `${name} is hashed (${hashed})` : hashed;
-    const probe = normalizeResult(yield { argv: ['command', verbose ? '-V' : '-v', name] });
+    const probe = normalizeResult(yield { argv: ['command', verbose ? '-V' : '-v', name], env: this.childEnvironment() });
     const text = probe.output.trim();
     if (probe.exitCode === 0 && text) return text;
     return null;

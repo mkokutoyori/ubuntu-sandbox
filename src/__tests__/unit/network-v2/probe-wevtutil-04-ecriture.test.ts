@@ -28,9 +28,8 @@ describe('Scénario 1 — `sl` change réellement quelque chose', () => {
   it('un journal désactivé cesse d\'accepter des entrées', async () => {
     const dc = new WindowsServer('DC01');
     dc.auditPolicy.set('Process Creation', { success: true });
-    const before = await records(dc, 'Security');
-
     expect(await dc.executeCmdCommand('wevtutil sl Security /e:false')).toBe('');
+    const before = await records(dc, 'Security');
     dc.getProcessManager().spawnProcess('notepad.exe', 100, 'DC01\\Administrator', {});
 
     expect(

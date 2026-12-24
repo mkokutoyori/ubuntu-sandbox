@@ -29,7 +29,7 @@ async function modalText(page: Page): Promise<string> {
   return (await page.locator('[data-testid="terminal-modal"]').innerText()).trim();
 }
 
-test.describe('RMAN : commandes incompletes (mesures sur RMAN 23.26)', () => {
+test.describe('RMAN : commandes incompletes (mesures sur RMAN 19.3)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/', { timeout: 60_000 });
     await waitForStore(page);
@@ -42,7 +42,7 @@ test.describe('RMAN : commandes incompletes (mesures sur RMAN 23.26)', () => {
     await typeCmd(page, 'rman target /');
     await typeCmd(page, 'backup;');
     const bare = await modalText(page);
-    expect(bare.slice(bare.lastIndexOf('backup;'))).toMatch(/RMAN-01009: syntax error: found ";": expecting one of: "application, archivelog, as, auxiliary,[^\n]*xml backup, "\nRMAN-01007: at line 1 column 7 file: standard input/);
+    expect(bare.slice(bare.lastIndexOf('backup;'))).toMatch(/RMAN-01009: syntax error: found ";": expecting one of: "application, archivelog, as, auxiliary, backuppiece, backupset, backup,[^\n]*"\nRMAN-01007: at line 1 column 7 file: standard input/);
     await typeCmd(page, 'backup tag;');
     const tag = await modalText(page);
     expect(tag.slice(tag.lastIndexOf('backup tag;'))).toMatch(/found ";": expecting one of: "double-quoted-string, identifier, single-quoted-string, "\nRMAN-01007: at line 1 column 11/);

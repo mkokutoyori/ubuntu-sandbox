@@ -9,6 +9,7 @@ import type { UnifiedAuditSession } from './security/audit/unified/UnifiedAuditS
 import { standardAuditFields, standardAuditRecord, unifiedSyslogMessage } from './security/audit/OsAuditFile';
 import { ApplicationContextCatalog, CONTEXT_OBJECT_NAMESPACE } from './security/ApplicationContexts';
 import { PUBLIC_FIXED_VIEWS } from './security/publicFixedViews';
+import { DICTIONARY_ENTRIES } from './views/dictionaryEntries';
 import { USER_VIEWS_KEEPING_OWNER } from './views/userViewsKeepingOwner';
 import { withRealColumnTypes } from './views/realColumnTypes';
 import { relationReferences } from './plsql/SqlRelationReferences';
@@ -763,27 +764,28 @@ export class OracleCatalog extends BaseCatalog {
     return this.passwords.get(username.toUpperCase());
   }
 
+  forgetPassword(username: string): void {
+    const upper = username.toUpperCase();
+    this.passwords.delete(upper);
+    this.storedVerifiers.delete(upper);
+  }
+
   setPassword(username: string, password: string): void {
     const upper = username.toUpperCase();
     this.passwords.set(upper, password);
     this.storedVerifiers.delete(upper);
   }
 
-  changeUserPassword(username: string, password: string): { ok: boolean; error?: string; errorCode?: number } {
+  changeUserPassword(username: string, password: string, oldPassword?: string): void {
     const upper = username.toUpperCase();
     const user = this.getUser(upper);
-    const engine = this.getSecurityEngine();
-    if (engine) {
-      const result = engine.changePassword(upper, password, user?.profile ?? 'DEFAULT');
-      if (!result.ok) return result;
-    }
+    this.getSecurityEngine()?.changePassword(upper, password, user?.profile ?? 'DEFAULT', oldPassword);
     this.setPassword(upper, password);
     this.updatePasswordFileVerifier(upper);
     if (user) {
       user.authenticationType = 'PASSWORD';
       user.externalName = undefined;
     }
-    return { ok: true };
   }
 
   getStoredVerifiers(username: string): OracleStoredVerifiers | undefined {
@@ -1840,6 +1842,10 @@ export class OracleCatalog extends BaseCatalog {
     return true;
   }
 
+  forgetRlsPolicies(objectSchema: string, objectName: string): void {
+    this.rlsPolicies = this.rlsPolicies.filter(policy => policy.objectOwner !== objectSchema.toUpperCase() || policy.objectName !== objectName.toUpperCase());
+  }
+
   getRlsPolicies(): readonly typeof this.rlsPolicies[number][] { return this.rlsPolicies; }
   getRlsPolicyGroups(): readonly { objectOwner: string; objectName: string; policyGroup: string }[] { return this.rlsPolicyGroups; }
   getRlsPolicyContexts(): readonly { objectOwner: string; objectName: string; namespace: string; attribute: string }[] { return this.rlsPolicyContexts; }
@@ -1940,8 +1946,7 @@ export class OracleCatalog extends BaseCatalog {
 
   override dropUser(username: string): void {
     const upper = username.toUpperCase();
-    this.passwords.delete(upper);
-    this.storedVerifiers.delete(upper);
+    this.forgetPassword(upper);
     const passwordFile = this.passwordFile();
     if (passwordFile?.find(upper)) this.writePasswordFile(passwordFile.without(upper));
     super.dropUser(upper);
@@ -1998,7 +2003,7 @@ export class OracleCatalog extends BaseCatalog {
     if (upper.startsWith('USER_')) return withRealColumnTypes(upper, this.queryUSER(upper, currentUser));
 
     // Special tables
-    if (upper === 'DICTIONARY' || upper === 'DICT') return this.queryDictionary();
+    if (upper === 'DICTIONARY' || upper === 'DICT') return this.queryDictionary(currentUser);
     if (upper === 'RECYCLEBIN') return withRealColumnTypes('USER_RECYCLEBIN', this.queryUSER('USER_RECYCLEBIN', currentUser));
     if (upper === 'DUAL' || upper === 'SYS.DUAL') return this.queryDual();
     if (upper === 'TAB' || upper === 'CAT') return this.queryTabCat(currentUser, upper === 'CAT');
@@ -2121,6 +2126,15 @@ export class OracleCatalog extends BaseCatalog {
     return true;
   }
 
+  canDescribeSysPackage(user: string, name: string, grantees: readonly string[]): boolean {
+    const upper = user.toUpperCase();
+    if (upper === 'SYS' || grantees.includes('PUBLIC') || grantees.includes(upper)) return true;
+    const privileges = this.getSecurityEngine()?.privileges;
+    return privileges === undefined
+      || privileges.getEffectiveRoles(upper, null).some(role => grantees.includes(role))
+      || privileges.hasObjectPrivilege(upper, 'EXECUTE', 'SYS', name);
+  }
+
   private canAccessFixedView(user: string, name: string): boolean {
     if (this.canAccessDictionaryViews(user)) return true;
     if (PUBLIC_FIXED_VIEWS.has(name.replace(/^GV\$/, 'V$'))) return true;
@@ -2176,19 +2190,16 @@ export class OracleCatalog extends BaseCatalog {
     return times;
   }
 
-  private readonly ddlScns = new Map<string, number>();
-
-  lastDdlScnOf(type: string, owner: string, name: string): number {
-    return this.ddlScns.get(`${type}:${owner}.${name}`.toUpperCase()) ?? 0;
-  }
-
-  stampObjectDdl(action: string, owner: string, name: string, replacing = false): void {
+  stampObjectDdl(action: string, owner: string, name: string, replacing = false, keepsHistory = false): void {
     const [verb, ...rest] = action.split(' ');
     const type = rest.join(' ');
     if (type === '') return;
-    if (verb === 'CREATE' || verb === 'ALTER' || verb === 'TRUNCATE') this.ddlScns.set(`${type}:${owner}.${name}`.toUpperCase(), this.instance.advanceScn());
     const key = `${type}:${owner}.${name}`.toUpperCase();
     const now = hostNowDate();
+    if (verb === 'CREATE' || verb === 'ALTER' || verb === 'TRUNCATE') {
+      const scn = this.instance.advanceScn();
+      if (type === 'TABLE' && !keepsHistory) this.tableHistory.restart(owner, name, { scn, timeMs: now.getTime() });
+    }
     if (verb === 'CREATE' && replacing && this.objectTimes.has(key)) this.objectTimes.get(key)!.lastDdl = now;
     else if (verb === 'CREATE') this.objectTimes.set(key, { created: now, lastDdl: now });
     else if (verb === 'DROP') this.objectTimes.delete(key);
@@ -2691,18 +2702,13 @@ export class OracleCatalog extends BaseCatalog {
 
   // ── DICTIONARY view ──────────────────────────────────────────────
 
-  private queryDictionary(): ResultSet {
-    // Derived from the same merged catalog used by DBA_VIEWS — a
-    // self-registered view automatically appears in DICTIONARY / DICT.
-    const views = [...this.mergedCatalogViews().values()]
-      .map(v => [v.name, v.comment ?? `${v.name} (catalog view)`] as [string, string])
-      .sort((a, b) => a[0].localeCompare(b[0]));
+  private queryDictionary(currentUser: string): ResultSet {
     return queryResult(
       [
-        { name: 'TABLE_NAME', dataType: oracleVarchar2(30) },
+        { name: 'TABLE_NAME', dataType: oracleVarchar2(128) },
         { name: 'COMMENTS', dataType: oracleVarchar2(4000) },
       ],
-      views
+      DICTIONARY_ENTRIES.filter(([name]) => this.canQueryDictionaryView(currentUser, name)).map(entry => [...entry]),
     );
   }
 }

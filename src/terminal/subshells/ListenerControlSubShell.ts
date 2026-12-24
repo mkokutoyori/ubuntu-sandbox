@@ -20,7 +20,7 @@ export class ListenerControlSubShell implements ISubShell {
     const reply = this.utility.run(listenerCommandWords(line));
     this.afterCommand();
     const exit = reply.exit === true;
-    return { output: [...reply.lines], exit, prompt: exit ? '' : LSNRCTL_PROMPT };
+    return { output: reply.lines.length === 0 ? [] : this.utility.shown(reply.lines).replace(/\n$/, '').split('\n'), exit, prompt: exit ? '' : LSNRCTL_PROMPT };
   }
 
   dispose(): void {

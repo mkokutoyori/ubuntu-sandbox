@@ -34,8 +34,8 @@ function namedByRman(line: string): string {
 }
 
 function tracedBlock(block: string): string[] {
-  const [first, ...rest] = block.split('\n');
-  return ['', `DBGSQL:     TARGET> ${first} `, ...rest.map(line => `DBGSQL:     ${line}`), 'DBGSQL:     ', `DBGSQL:        sqlcode = ${PLSQL_COMPILATION_ERROR}`];
+  const [first, ...rest] = block.trimStart().replace(/^(\w+)[ \t]?/, '$1 ').split('\n');
+  return ['', `DBGSQL:     TARGET> ${first}`, ...rest.map(line => `DBGSQL:     ${line}`), 'DBGSQL:     ', `DBGSQL:        sqlcode = ${PLSQL_COMPILATION_ERROR}`];
 }
 
 export class SqlStatementCommand implements IRmanCommand<string[]> {
@@ -44,7 +44,7 @@ export class SqlStatementCommand implements IRmanCommand<string[]> {
   execute([statement = '']: string[], ctx: RmanCommandContext): Result<string[], RmanError> {
     const outcome = ctx.ctx.reportSqlStatement?.(statement.replace(/^[a-z]+/i, verb => verb.toLowerCase())) ?? { ok: false as const, error: ORACLE_ERRORS.ORA_01034 };
     if (outcome.ok === true) return ok(outcome.columns === null ? ['Statement processed'] : queryReport(outcome.columns, ctx.setNumberWidth?.value ?? DEFAULT_NUMBER_WIDTH));
-    const cause = outcome.error.split('\n').filter(line => oracleErrorCode(line) !== CALL_STACK_ERROR).map(namedByRman);
+    const cause = outcome.error.split('\n').filter(line => oracleErrorCode(line) !== CALL_STACK_ERROR && oracleErrorCode(line) !== USER_ERRORS.first).map(namedByRman);
     const compiled = oracleErrorCode(outcome.error) !== PLSQL_COMPILATION_ERROR;
     return err(failure('sql statement', ctx, compiled || !isPlsqlBlock(statement) ? [] : tracedBlock(statement), ...cause));
   }

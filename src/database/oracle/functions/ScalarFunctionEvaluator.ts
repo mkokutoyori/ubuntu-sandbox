@@ -9,6 +9,7 @@
  */
 
 
+import { MAX_FRACTIONAL_PRECISION, withFractionalPrecision } from '../time/OracleTimeZone';
 import { dateTimeKindOf, DateTimeValue, isFullCellText } from '../plsql/DateTimeValue';
 import { extractIntervalField } from './intervalValue';
 import { transactionXid } from '../views/v_transaction';
@@ -56,7 +57,7 @@ export interface ScalarFunctionHost {
   objectVisible(qualifier: string | null, name: string): boolean;
   getContext(): ExecutionContext;
   serverZone(): TimeZone | null;
-  clockText(): { sysdate: string; systimestamp: string };
+  clockText(): { sysdate: string; systimestamp: string; currentTimestamp: string; localTimestamp: string };
   /** Optional SQL→PL/SQL bridge for stored functions (SELECT pkg.fn(…)). */
   callStoredFunction?(qualifiedName: string, args: CellValue[], argNames?: (string | null)[]): { handled: boolean; value: CellValue };
   constructType?(qualifiedName: string, args: CellValue[]): CellValue | undefined;
@@ -120,6 +121,12 @@ export class ScalarFunctionEvaluator {
     const session = this.host.getContext().session as { nls?: NlsSettings } | undefined;
     const base = session?.nls?.numberLocale() ?? DEFAULT_NUMBER_LOCALE;
     return parameterString == null ? base : numberLocaleWith(base, String(parameterString));
+  }
+
+  private clockAtPrecision(expr: FunctionCallExpr, timestamp: string, digits: CellValue | undefined): string {
+    if (digits === undefined || digits === null) return timestamp;
+    if (Number(digits) > MAX_FRACTIONAL_PRECISION) this.atArgument(expr, 0, () => { throw oracleFailure(ORACLE_ERRORS.ORA_30088); });
+    return withFractionalPrecision(timestamp, Number(digits));
   }
 
   private wallDate(value: CellValue): Date | null {
@@ -330,7 +337,9 @@ export class ScalarFunctionEvaluator {
 
       // Date functions
       case 'SYSDATE': return this.host.clockText().sysdate;
-      case 'SYSTIMESTAMP': return this.host.clockText().systimestamp;
+      case 'SYSTIMESTAMP': return this.clockAtPrecision(expr, this.host.clockText().systimestamp, args[0]);
+      case 'CURRENT_TIMESTAMP': return this.clockAtPrecision(expr, this.host.clockText().currentTimestamp, args[0]);
+      case 'LOCALTIMESTAMP': return this.clockAtPrecision(expr, this.host.clockText().localTimestamp, args[0]);
       case 'TIMESTAMP_TO_SCN': {
         if (args[0] == null) return null;
         const instant = instantMsOf(args[0], this.host.serverZone());

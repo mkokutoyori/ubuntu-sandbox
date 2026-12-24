@@ -374,6 +374,10 @@ import {
 } from './network/LinuxSshClient';
 import { resolveSshTarget } from '@/terminal/ssh/wireSshLogin';
 import { OPENSSH_SSH } from '@/terminal/ssh/sshDialect';
+import { ORACLE_CONFIG, ORACLE_OS_USER } from '@/database/oracle/OracleConfig';
+import { runOerr } from '@/database/oracle/messages/oerr';
+import type { DbVerifyFiles } from '@/terminal/commands/dbVerify';
+import { isOracleHomeProgram, missingHomeReport, ORACLE_HOME_BIN, ORACLE_PROFILE_SCRIPT } from '@/database/oracle/client/LocalInstance';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
 import { BSD_TELNET, telnetWireFailure } from '@/terminal/subshells/telnetDialect';
 import { NetkitTelnetClient } from '@/network/protocols/telnet/client/NetkitTelnetClient';
@@ -670,6 +674,10 @@ interface SudoLead {
   readonly asksNobody: boolean;
   readonly prompt: string | null;
 }
+const CONSOLE_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games';
+export type OracleProgramLaunch =
+  | { readonly kind: 'ready'; readonly program: string; readonly environment: Record<string, string> }
+  | { readonly kind: 'refused'; readonly output: string; readonly stderr?: string; readonly exitCode: number };
 const SU_DEFAULT_PATH = '/usr/local/bin:/bin:/usr/bin';
 const SU_DEFAULT_ROOT_PATH = '/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin';
 const SHELL_MAINTAINED_VARIABLES: ReadonlySet<string> = new Set(['PWD', 'OLDPWD', 'SHLVL', '_', 'UID', 'EUID']);
@@ -685,7 +693,7 @@ function sudoNotInSudoers(user: string): string {
 
 const ALWAYS_READ_STDIN: ReadonlySet<string> = new Set([
   'passwd', 'chpasswd',
-  'tee', 'rm', 'cp', 'mv', 'sh', 'bash', 'dash', 'xargs', 'sqlplus', 'chpasswd', 'iptables-restore', 'ip6tables-restore',
+  'tee', 'rm', 'cp', 'mv', 'sh', 'bash', 'dash', 'xargs', 'sqlplus', 'dgmgrl', 'iptables-restore', 'ip6tables-restore',
   'mail', 'mailx', 'sendmail',
 ]);
 
@@ -758,6 +766,10 @@ const OPTIONS_GIVING_THE_PROGRAM: Readonly<Record<string, ReadonlySet<string>>> 
   awk: new Set(['-f', '--file']),
 };
 
+function withoutTrailingStdin(argv: readonly string[], stdin: string | undefined): readonly string[] {
+  return stdin !== undefined && stdin !== '' && argv.length > 1 && argv[argv.length - 1] === stdin ? argv.slice(0, -1) : argv;
+}
+
 function readsStandardInput(command: string, args: readonly string[]): boolean {
   if (ALWAYS_READ_STDIN.has(command)) return true;
   if (command === 'dd') return !args.some(arg => arg.startsWith('if='));
@@ -794,7 +806,7 @@ function readsStandardInput(command: string, args: readonly string[]): boolean {
   return READ_STDIN_WITH_ONE_OPERAND.has(command) && operands <= allowed;
 }
 
-const RAW_STDOUT_COMMANDS: ReadonlySet<string> = new Set(['run-parts', 'man', 'whatis', 'apropos', 'mandb', 'manpath', 'tput', 'dpkg', 'dpkg-query', 'apt-mark',
+const RAW_STDOUT_COMMANDS: ReadonlySet<string> = new Set(['lsnrctl', 'run-parts', 'man', 'whatis', 'apropos', 'mandb', 'manpath', 'tput', 'dpkg', 'dpkg-query', 'apt-mark',
   'du',
   'id', 'printenv',
   'find', 'diff', 'pr', 'join', 'factor', 'tsort', 'strings', 'ptx', 'shuf', 'csplit', 'numfmt', 'base32', 'basenc', 'md5sum', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum', 'b2sum', 'cut', 'uniq', 'sort', 'basename', 'dirname', 'seq', 'od', 'date', 'split', 'base64', 'cmp', 'cksum', 'fmt', 'readlink', 'realpath', 'rev', 'paste', 'comm', 'fold', 'expand', 'unexpand', 'nl', 'cat', 'head', 'tail', 'tee', 'tr', 'sed', 'awk', 'gawk', 'dd', 'base64', 'rev', 'tac', 'basenc', 'xxd', 'fold',
@@ -1563,6 +1575,7 @@ export class LinuxCommandExecutor {
     };
   }
 
+  _oracleProvision: (() => void) | null = null;
   _oracleRman: ((args: string[], stdin?: string) => RmanRun | null) | null = null;
   _oracleRmanAsync: ((args: string[], stdin?: string) => Promise<RmanRun>) | null = null;
   /**
@@ -1788,7 +1801,7 @@ export class LinuxCommandExecutor {
     this.nss.seedConfigIfMissing();
 
     // Default environment
-    this.env.set('PATH', '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games');
+    this.env.set('PATH', CONSOLE_PATH);
 
     if (!isServer) {
       // Regular PC: default user is 'user' (non-root)
@@ -2469,7 +2482,7 @@ export class LinuxCommandExecutor {
   pathScript(name: string): string | null {
     if (name === '' || name.includes('/')) return null;
     const searchPath = this.commandEnvironment().PATH ?? '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
-    if (!searchPath.split(':').some((directory) => this.vfs.getType(`${directory === '' ? '.' : directory}/${name}`) === 'file')) return null;
+    if (!searchPath.split(':').some((directory) => this.vfs.getType(this.vfs.normalizePath(`${directory === '' ? '.' : directory}/${name}`, this.cwd)) === 'file')) return null;
     if (STANDARD_BIN_PATHS[name] !== undefined || this.knownCommandSet().has(name)) return null;
     const resolved = this.resolveExecutablePath(name, searchPath);
     if (resolved === null) return null;
@@ -6127,6 +6140,21 @@ export class LinuxCommandExecutor {
     };
   }
 
+  oracleDatafileFiles(): DbVerifyFiles {
+    const files = this.fileAccess();
+    const client = this.oracleClientFiles();
+    return {
+      open: (path) => {
+        const absolute = files.normalizePath(path, this.cwd);
+        const inode = files.resolveInode(absolute);
+        const content = inode?.type === 'directory' ? null : client.read(path);
+        const kind = inode?.type === 'directory' ? 'directory' : content === null ? 'missing' : 'file';
+        return { kind, content, overwritten: files.overwrittenRanges(absolute) };
+      },
+      write: (path, content) => client.write(path, content),
+    };
+  }
+
   get machineExecutor(): LinuxCommandExecutor { return this; }
 
   forCommands(): LinuxCommandExecutor {
@@ -6740,14 +6768,21 @@ export class LinuxCommandExecutor {
     // that policy check entirely. `sudo bash script.sh` therefore still
     // takes the pre-existing synchronous path (a known, narrower residual
     // gap) rather than risk bypassing sudoers enforcement.
-    if (!background && argv[0] === 'rman' && stdin && this.isServer && this._oracleRmanAsync) {
-      return this._oracleRmanAsync(argv.slice(1), stdin);
+    const rmanAsync = this._oracleRmanAsync;
+    if (!background && argv.length > 0 && /(^|\/)rman$/.test(argv[0]) && stdin && this.isServer && rmanAsync) {
+      const launch = this.prepareOracleProgram(argv[0], env ?? this.commandEnvironment());
+      if (launch?.kind === 'refused') return { output: launch.output, exitCode: launch.exitCode };
+      if (launch !== null) {
+        const outerEnv = this._cmdEnv;
+        this._cmdEnv = launch.environment;
+        return rmanAsync(withoutTrailingStdin(argv, stdin).slice(1), stdin).then(run => ({ ...run, stderr: '' })).finally(() => { this._cmdEnv = outerEnv; });
+      }
     }
     if (!background && argv.length > 0) {
       const sudoLead = this.sudoRun(argv);
       const effective = argv[0] !== 'sudo' ? argv : [...(sudoLead?.command ?? [])];
       const cmd0 = effective[0] ?? '';
-      const rest = stdin !== undefined && stdin !== '' && effective.length > 1 && effective[effective.length - 1] === stdin ? effective.slice(1, -1) : effective.slice(1);
+      const rest = withoutTrailingStdin(effective, stdin).slice(1);
       if (env?.PWD) this.syncCwdFromScript(env.PWD);
       const childEnv = this.environmentBehind(sudoLead, env);
       const underCommandEnv = <T extends Promise<unknown> | null>(start: () => T): T => {
@@ -7398,6 +7433,50 @@ export class LinuxCommandExecutor {
     return candidates.some((candidate) => this.execveErrno(candidate.path ?? '') === null) ? null : 'EACCES';
   }
 
+  prepareOracleProgram(typed: string, environment: Readonly<Record<string, string>>): OracleProgramLaunch | null {
+    const program = typed.slice(typed.lastIndexOf('/') + 1);
+    if (this._oracleProvision === null || !isOracleHomeProgram(program)) return null;
+    if (program !== typed && this.vfs.normalizePath(typed, this.cwd) !== `${ORACLE_HOME_BIN}/${program}`) return null;
+    this._oracleProvision();
+    const adopted = this.withOracleProfile(environment);
+    const failure = this.execvpErrno(typed, adopted);
+    if (failure === 'ENOENT') return { kind: 'refused', output: `${typed}: ${typed === program ? 'command not found' : 'No such file or directory'}`, exitCode: 127 };
+    if (failure === 'EACCES') return { kind: 'refused', output: `${typed}: Permission denied`, exitCode: 126 };
+    const report = missingHomeReport(program, (name) => adopted[name]);
+    if (report !== null) return { kind: 'refused', ...report };
+    return { kind: 'ready', program, environment: adopted };
+  }
+
+  oracleClientEnvironment(): Readonly<Record<string, string>> {
+    const environment = this.commandEnvironment();
+    if (this._oracleProvision === null) return { ORACLE_HOME: ORACLE_CONFIG.HOME, ...environment };
+    this._oracleProvision();
+    return this.withOracleProfile(environment);
+  }
+
+  private withOracleProfile(environment: Readonly<Record<string, string>>): Record<string, string> {
+    if (environment.ORACLE_HOME !== undefined || !this.pathsOfLoginShells().has(environment.PATH ?? '')) return { ...environment };
+    const profile = this.sourceStartupFile('bash', ORACLE_PROFILE_SCRIPT, { ...environment });
+    if (profile === null) return { ...environment };
+    const adopted = { ...environment };
+    for (const name of profile.exported ?? []) {
+      const value = profile.variables[name];
+      if (value === undefined || (name !== 'PATH' && environment[name] !== undefined)) continue;
+      adopted[name] = value;
+      if (value !== environment[name] && (name === 'PATH' || !this.env.has(name))) this.env.set(name, value);
+    }
+    return adopted;
+  }
+
+  private pathsOfLoginShells(): ReadonlySet<string> {
+    const loginDefs = this.vfs.readFile('/etc/login.defs');
+    return new Set([
+      CONSOLE_PATH,
+      loginDefsEnvironment(loginDefs, 'PATH', 'ENV_PATH', SU_DEFAULT_PATH),
+      loginDefsEnvironment(loginDefs, 'PATH', 'ENV_SUPATH', null) ?? SU_DEFAULT_ROOT_PATH,
+    ].flatMap((path) => path ?? []));
+  }
+
   private execveErrno(path: string): 'ENOENT' | 'EACCES' | null {
     const inode = this.vfs.resolveInode(path);
     if (inode === null) return 'ENOENT';
@@ -7535,6 +7614,13 @@ export class LinuxCommandExecutor {
       this.cwdSetByDispatch = env['PWD'];
     }
     if (argv.length === 0) return { output: '', exitCode: 0 };
+    const oracle = background ? null : this.prepareOracleProgram(argv[0], this.commandEnvironment());
+    if (oracle?.kind === 'refused') return { output: oracle.output, exitCode: oracle.exitCode, ...(oracle.stderr === undefined ? {} : { stderr: oracle.stderr }) };
+    if (oracle !== null) {
+      argv = [oracle.program, ...argv.slice(1)];
+      env = oracle.environment;
+      this._cmdEnv = env;
+    }
     const unexecutable = this.unexecutableShippedBinary(argv[0]);
     if (unexecutable !== null) return unexecutable;
     const setuidOwner = this.setuidOwnerOf(argv[0]);
@@ -7634,6 +7720,13 @@ export class LinuxCommandExecutor {
       if (sudoParentUmask !== null) this.umask = sudoParentUmask;
       closeSudo();
       return { output: '', exitCode: 0 };
+    }
+
+    if (isSudo && this._oracleProvision !== null && isOracleHomeProgram(cmdArgs[0]) && this.sudoCommandMissing(cmdArgs[0])) {
+      if (savedUser) { this.userMgr.currentUser = savedUser.user; this.userMgr.currentUid = savedUser.uid; this.userMgr.currentGid = savedUser.gid; }
+      if (sudoParentUmask !== null) this.umask = sudoParentUmask;
+      closeSudo();
+      return { output: '', stderr: `sudo: ${cmdArgs[0]}: command not found\n`, exitCode: 1 };
     }
 
     const actualCmd = isSudo ? cmdArgs[0] : cmd;
@@ -7810,6 +7903,7 @@ export class LinuxCommandExecutor {
 
   private runSudoShell(invocation: SudoInvocation, typedWords: readonly string[]): { output: string; exitCode: number; stderr?: string } {
     const words = [...typedWords];
+    if (invocation.flags.has('login-shell') && words.some(isOracleHomeProgram)) this._oracleProvision?.();
     const last = words[words.length - 1];
     const piped = last !== undefined && last.includes('\n') ? words.pop() : undefined;
     const passwordInput = invocation.settings.stdinPassword ? piped ?? null : null;
@@ -9296,7 +9390,7 @@ export class LinuxCommandExecutor {
       case 'apropos': return runManualSearch(cmd, args, this.manualEnvironment());
       case 'mandb': return runMandb(args);
       case 'manpath': return { output: `${MANUAL_PATH}\n`, exitCode: 0 };
-      case 'command': return cmdCommand(c, args);
+      case 'command': return cmdCommand(c, args, (name) => this.resolveExecutablePath(name));
       case 'updatedb': return { output: cmdUpdatedb(c), exitCode: 0 };
 
       // Permission commands
@@ -9975,7 +10069,8 @@ export class LinuxCommandExecutor {
       case 'expdp':
       case 'impdp':
       case 'dgmgrl':
-      case 'adrci': {
+      case 'adrci':
+      case 'dbv': {
         if (this.isServer && this._oracleUtil) {
           const output = this._oracleUtil(cmd, args, stdin);
           if (typeof output === 'string') return { output, exitCode: /ORA-\d|error/i.test(output) ? 1 : 0 };
@@ -9991,6 +10086,8 @@ export class LinuxCommandExecutor {
           nowMs: () => simulationNowMs(),
         });
       }
+      case 'oerr':
+        return runOerr(args, (name) => this.commandEnvironment()[name]);
       case 'orapwd':
         return runOrapwd(args, this.oracleClientFiles(), stdin);
       case 'dbca':
@@ -10748,6 +10845,7 @@ export class LinuxCommandExecutor {
     request: SuRequest, stdin?: string,
   ): { ok: true; restore: () => void; messages: string; input: string | undefined } | { ok: false; result: { output: string; exitCode: number; stderr?: string } } {
     const { program, targetUser, loginShell, shell, command } = request;
+    if (targetUser === ORACLE_OS_USER) this._oracleProvision?.();
     const user = this.userMgr.getUser(targetUser);
     const refuse = (reason: string): { ok: false; result: { output: string; stderr: string; exitCode: number } } =>
       ({ ok: false, result: { output: '', stderr: `${program}: ${reason}\n`, exitCode: 1 } });
@@ -10889,6 +10987,7 @@ export class LinuxCommandExecutor {
   }
 
   startLoginShell(shell: string): string {
+    if (this.userMgr.currentUser === ORACLE_OS_USER) this._oracleProvision?.();
     return this.runEntryStartupFiles(shell, ['-l', '-i']);
   }
 
@@ -11712,12 +11811,12 @@ export class LinuxCommandExecutor {
     }
   }
 
-  private shellIntrospection(searchPath = this.env.get('PATH') ?? '', shell: PresentedShell | null = null): ShellIntrospection {
-    const pathDirs = searchPath.split(':').filter(Boolean);
+  private shellIntrospection(searchPath = this.commandEnvironment().PATH ?? '', shell: PresentedShell | null = null): ShellIntrospection {
+    const pathDirs = searchPath === '' ? [] : searchPath.split(':').map((directory) => directory === '' ? '.' : directory);
     const vfs = this.vfs;
     const cwd = this.cwd;
     const toLocation = (path: string): FileLocation => {
-      const inode = vfs.resolveInode(path);
+      const inode = vfs.resolveInode(vfs.normalizePath(path, cwd));
       const slash = path.lastIndexOf('/');
       return {
         path,
@@ -11751,7 +11850,8 @@ export class LinuxCommandExecutor {
         }
         for (const dir of pathDirs) {
           const p = `${dir}/${n}`;
-          if (vfs.exists(p) && vfs.getType(p) !== 'directory') out.push(toLocation(p));
+          const file = vfs.normalizePath(p, cwd);
+          if (vfs.exists(file) && vfs.getType(file) !== 'directory') out.push(toLocation(p));
         }
         return out;
       },

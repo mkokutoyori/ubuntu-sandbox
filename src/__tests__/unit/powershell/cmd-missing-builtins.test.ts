@@ -96,8 +96,8 @@ describe('cmd: start / setx / schtasks / nbtstat / wmic / reg', () => {
     await p.executeCmdCommand('reg add HKCU\\Software\\CohReg /v Version /t REG_SZ /d "1.0.0" /f');
     // Query through the PSRegistryProvider directly — same instance the
     // PowerShell interpreter sees via the registry provider.
-    const reg = (p as unknown as { registry: { getItem(p: string): string } }).registry;
-    const dump = reg.getItem('HKCU:\\Software\\CohReg');
-    expect(dump).toContain('CohReg');
+    const reg = (p as unknown as { registry: { getItemProperty(p: string): string } }).registry;
+    const dump = reg.getItemProperty('HKCU:\\Software\\CohReg');
+    expect(dump).toMatch(/Version\s*:\s*1\.0\.0/);
   });
 });

@@ -57,7 +57,7 @@ describe('SQL plan (V$SQL_PLAN)', () => {
     sh.processLine("SELECT * FROM PLAN_IDX WHERE code = 'X';");
     const out = run(sh, "SELECT OPERATION, OPTIONS, OBJECT_NAME FROM V$SQL_PLAN WHERE OBJECT_NAME IN ('PLAN_IDX_CODE_IX','PLAN_IDX');");
     expect(out).toMatch(/INDEX\s+RANGE SCAN\s+PLAN_IDX_CODE_IX/);
-    expect(out).toMatch(/TABLE ACCESS\s+BY INDEX ROWID\s+PLAN_IDX/);
+    expect(out).toMatch(/TABLE ACCESS\s+BY INDEX ROWID BATCHED\s+PLAN_IDX/);
     sh.dispose();
   });
 });
