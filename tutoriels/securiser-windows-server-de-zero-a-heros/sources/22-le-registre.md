@@ -161,7 +161,7 @@ La vieille méthode est refusée, avec le bon mot de passe pourtant. La nouvelle
 
 #### Fermer les vieux chiffrements
 
-L'administration à distance du chapitre 14 passe par TLS, le même chiffrement que les sites web. Lui aussi a ses vieilles versions. `curl` sait se faire passer pour un ancêtre :
+L'administration à distance du chapitre 14 passe par TLS, le même chiffrement que les sites web. Lui aussi a ses vieilles versions. `curl` sait se faire passer pour un ancêtre : `--tlsv1.0` et `--tls-max 1.1` bornent les versions qu'il propose, et `SECLEVEL=0` lui permet d'oublier ses propres exigences, car lui aussi refuse ces vieilleries par défaut :
 
 {{step:ch22-tls-avant}}
 
@@ -171,7 +171,7 @@ TLS 1.1 date de 2006, et il est officiellement abandonné depuis 2021. Windows S
 
 {{step:ch22-tls-apres}}
 
-La première tentative n'obtient plus de connexion chiffrée. La seconde, sans contrainte, négocie TLS 1.3, la version la plus récente.
+La première tentative reçoit `alert protocol version` : le serveur refuse la version, avant même de parler de mot de passe. La seconde, sans contrainte, négocie TLS 1.3, la version la plus récente.
 
 ::: info
 Sur un vrai serveur, prévoyez un redémarrage après avoir touché à `SCHANNEL` : les programmes déjà lancés gardent souvent les anciens réglages. Cela tombe bien, nous avons justement un redémarrage à faire.

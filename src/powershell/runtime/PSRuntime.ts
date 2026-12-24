@@ -5304,7 +5304,7 @@ export class PSRuntime {
       default: {
         // PowerShell array member enumeration: access member on each element,
         // unwrap to scalar if only one result.
-        const mapped = arr.map(el => this.getMember(el, member)).filter(v => v !== null && v !== undefined);
+        const mapped = arr.flatMap(el => this.getMember(el, member)).filter(v => v !== null && v !== undefined);
         if (mapped.length === 0) {
           this.memberEnumerationEmpty = arr.length === 0;
           return null;

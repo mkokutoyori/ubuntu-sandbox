@@ -4,7 +4,9 @@
  * decrement operator, and ran `--tls-max …` as a second statement. PowerShell
  * passes such a word as text (tokenizer.cs, tag v7.6.0, ScanGenericToken).
  * `++$x` alone on a line also printed its value, where PowerShell prints nothing.
- * Before the fix three of the four cases fail; the postfix one is the witness.
+ * `(…).Property` on two keys without values gave two empty lists instead of
+ * nothing: member access enumeration flattens the collections it meets.
+ * Before the fix four of the five cases fail; the postfix one is the witness.
  */
 import { describe, it, expect } from 'vitest';
 import { PSInterpreter } from '@/powershell/interpreter/PSInterpreter';
@@ -36,6 +38,11 @@ describe('a word that starts with two dashes', () => {
   it('leaves a lone prefix increment silent', () => {
     expect(interpreter().executeInteractive('$x = 5; --$x; $x').trim()).toBe('4');
     expect(interpreter().executeInteractive('$x = 5; (++$x)').trim()).toBe('6');
+  });
+
+  it('flattens the collections met by member access enumeration', () => {
+    expect(interpreter().executeInteractive('$two = @{ P = @() }, @{ P = @() }; "[" + ($two.P -join ", ") + "]"').trim()).toBe('[]');
+    expect(interpreter().executeInteractive('$two = @{ P = 1, 2 }, @{ P = 3 }; ($two.P).Count').trim()).toBe('3');
   });
 
   it('keeps the postfix operators', () => {

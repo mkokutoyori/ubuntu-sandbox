@@ -1375,6 +1375,8 @@ function interfaceConfigLines(
       }
     }
   }
+  const discovery = router as unknown as { getCdpAgent?: () => { runningConfigInterfaceLines(port: string): string[] }; getLldpAgent?: () => { runningConfigInterfaceLines(port: string): string[] } };
+  for (const agent of [discovery.getCdpAgent?.(), discovery.getLldpAgent?.()]) lines.push(...(agent?.runningConfigInterfaceLines(name) ?? []).map((line) => ` ${line}`));
   return lines;
 }
 

@@ -1764,6 +1764,11 @@ export async function replayVendorConfig(device: Router | Switch, text: string):
   // transition the shell already made on its own.
   const toBase = huawei ? ['return', 'system-view'] : ['end', 'configure terminal'];
 
+  const credentials = device.getCredentialStore();
+  for (const { name, factoryDefault } of huawei ? [] : credentials.list()) {
+    if (factoryDefault && !text.includes(`\nusername ${name} `)) credentials.remove(name);
+  }
+
   await device.loadStartupConfig(async () => {
     for (const line of enterBase) await device.executeCommand(line);
     let isBase = true;

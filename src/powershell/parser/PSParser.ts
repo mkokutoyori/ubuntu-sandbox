@@ -486,6 +486,10 @@ export class PSParser {
     return this.isIncrDecr() && !this.standsAlone();
   }
 
+  private startsDoubleDashedWord(): boolean {
+    return this.startsDoubleDashedToken() && this.peekAt(1)?.type === PSTokenType.WORD;
+  }
+
   private startsCommandArgument(): boolean {
     if (this.startsDashedGenericToken() || this.startsDoubleDashedToken()) return true;
     const t = this.peek().type;
@@ -2021,7 +2025,7 @@ export class PSParser {
       }
 
       // Postfix ++ / -- : convert to assignment expression ($x++ → $x += 1)
-      if (expr.type === 'CommandExpression' && this.isIncrDecr()) break;
+      if (this.isIncrDecr() && (expr.type === 'CommandExpression' || expr.type === 'LiteralExpression' || this.startsDoubleDashedWord())) break;
       if (this.check(PSTokenType.INCREMENT)) {
         const pos = this.pos_();
         this.advance();
