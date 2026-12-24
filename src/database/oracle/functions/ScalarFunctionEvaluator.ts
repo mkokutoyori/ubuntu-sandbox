@@ -71,6 +71,7 @@ export interface ScalarFunctionHost {
   userId?(username: string): number | null;
   applicationContextValue?(namespace: string, attribute: string): string | null;
   sysGuid(): CellValue;
+  callOut?(): import('../network/UtlNetworkEngine').UtlNetworkEngine | undefined;
 }
 
 const PACKAGES_WITHOUT_PUBLIC_EXECUTE: ReadonlySet<string> = new Set(['DBMS_CRYPTO', 'DBMS_LOCK', 'DBMS_FLASHBACK']);
@@ -607,6 +608,7 @@ export class ScalarFunctionEvaluator {
       schemaExists: name => this.host.schemaExists(name),
       objectVisible: (qualifier, name) => this.host.objectVisible(qualifier, name),
       sysGuid: () => this.host.sysGuid(),
+      callOut: () => this.host.callOut?.(),
     };
   }
 

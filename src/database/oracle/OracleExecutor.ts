@@ -15,6 +15,8 @@ import { transactionXid } from './views/v_transaction';
 import { jsonPathMatches, parseJson, type JsonValue } from './functions/jsonPath';
 import { corruptBlockFailure, datafileFailure, invalidNumber, lostDatafileFailure, missingRelation, oracleFailure } from './OracleFailure';
 import { DEFAULT_COLUMN_ALGORITHM, knownTdeAlgorithm } from './security/TdeCipher';
+import type { NetworkPrivilege } from './security/NetworkAclManager';
+import type { UtlNetworkEngine } from './network/UtlNetworkEngine';
 import { rolesEnabledFor } from './security/enabledRoles';
 import { SESSION_ROLES_NAMESPACE } from './security/redactionExpression';
 import { BUILT_IN_CONTEXT_NAMESPACE } from './security/ApplicationContexts';
@@ -442,6 +444,7 @@ export class OracleExecutor extends BaseExecutor {
     activeTransactionId: () => (this.txn.isActive ? this.txn.activeTxId : null),
     userId: (name) => (this.catalog as OracleCatalog).getUser(name.toUpperCase())?.userId ?? null,
     applicationContextValue: (namespace, attribute) => this.applicationContextValue(namespace, attribute),
+    callOut: () => this.utlNetwork,
     sysGuid: () => rawCell(this.instance.nextSysGuid((this.context.session as { sid?: number } | undefined)?.sid)),
   });
 
@@ -9535,6 +9538,16 @@ export class OracleExecutor extends BaseExecutor {
         }
       }
     }
+  }
+
+  utlNetwork: UtlNetworkEngine | undefined;
+
+  mayReach(host: string, port: number | null, privileges: readonly NetworkPrivilege[]): boolean {
+    const { currentUser } = this.context;
+    const session = this.context.session as OracleSession | undefined;
+    const ownRights = session === undefined || session.sessionUser === currentUser;
+    const roles = ownRights ? rolesEnabledFor(this.catalog, currentUser, session?.getEnabledRoles()) : [];
+    return currentUser === 'SYS' || this.instance.networkAcls.isAllowed(currentUser, [...roles], host, port, privileges);
   }
 
   withDefinerRights<T>(owner: string, run: () => T): T {

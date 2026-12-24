@@ -11,7 +11,9 @@ import { PlsqlException, backtraceLine, isBacktraceLine, findPredefinedException
 import { parsePlsql, PlsqlParser } from './PlsqlParser';
 import { ORACLE_ERRORS, oracleError, oracleMessageOfCode, sqlerrmOfCode, oracleErrorCode } from '../OracleConfig';
 import { buildSubprogramSource, absoluteLineOf } from './unitSource';
-import { UtlFilePackage, type UtlFileOutcome } from './UtlFilePackage';
+import { UtlFilePackage } from './UtlFilePackage';
+import { callNetworkPackage } from './UtlNetworkPackages';
+import type { PackageCallSite, PackageOutcome } from './PackageArguments';
 import { DbmsSqlPackage, type DynamicSqlOutcome } from './DbmsSqlPackage';
 import { placeholdersOf, replacePlaceholders } from './placeholders';
 import type { PackageRuntimeHandle } from './PackageUnit';
@@ -987,7 +989,7 @@ export class PlsqlInterpreter {
       return;
     }
 
-    if (this.callUtlFile(up, args, scope).handled || this.callDbmsSql(up, args, scope).handled) return;
+    if (this.callUtlFile(up, args, scope).handled || this.callUtlNetwork(up, args, scope).handled || this.callDbmsSql(up, args, scope).handled) return;
 
     if (up.startsWith('DBMS_LOB.') && this.execLobProc(up.slice('DBMS_LOB.'.length), args, scope)) return;
 
@@ -1520,6 +1522,8 @@ export class PlsqlInterpreter {
 
     const utlFile = this.callUtlFile(up, args, scope);
     if (utlFile.handled) return utlFile.value;
+    const answered = this.callUtlNetwork(up, args, scope);
+    if (answered.handled) return answered.value;
     const dynamicSql = this.callDbmsSql(up, args, scope);
     if (dynamicSql.handled) return dynamicSql.value;
 
@@ -1529,17 +1533,25 @@ export class PlsqlInterpreter {
     throw new PlsqlException('USER_DEFINED', 6550, `PLS-00201: identifier '${up}' must be declared`);
   }
 
-  private callUtlFile(name: string, args: CallArg[], scope: Scope): UtlFileOutcome {
+  private callUtlFile(name: string, args: CallArg[], scope: Scope): PackageOutcome {
     const member = /^(?:SYS\.)?UTL_FILE\.(\w+)$/.exec(name)?.[1];
     if (this.host.utlFile === undefined || member === undefined) return { handled: false };
-    return new UtlFilePackage(this.host.utlFile).call(member, args, {
+    return new UtlFilePackage(this.host.utlFile).call(member, args, this.packageCallSite(scope));
+  }
+
+  private callUtlNetwork(name: string, args: CallArg[], scope: Scope): PackageOutcome {
+    return this.host.utlNetwork === undefined ? { handled: false } : callNetworkPackage(this.host.utlNetwork, name, args, this.packageCallSite(scope));
+  }
+
+  private packageCallSite(scope: Scope): PackageCallSite {
+    return {
       evaluate: argument => this.evalExpr(argument.value, scope),
       assign: (argument, value) => {
         const target = this.exprToTarget(argument.value);
         if (target) this.execAssign(target, value, scope);
       },
       text: value => this.toText(value),
-    });
+    };
   }
 
   callDynamicSqlFunction(member: string, args: readonly Scalar[]): PlsqlValue {
@@ -1800,6 +1812,7 @@ export class PlsqlInterpreter {
       userId: () => (this.host.runSql('SELECT UID FROM DUAL').rows[0]?.[0] ?? null) as number | null,
       schemaExists: name => this.host.schemaExists?.(name) ?? false,
       objectVisible: (qualifier, name) => this.host.objectVisible?.(qualifier, name) ?? false,
+      callOut: () => this.host.utlNetwork,
       sysGuid: () => (this.host.runSql('SELECT SYS_GUID() FROM DUAL').rows[0]?.[0] ?? null) as CellValue,
     };
   }

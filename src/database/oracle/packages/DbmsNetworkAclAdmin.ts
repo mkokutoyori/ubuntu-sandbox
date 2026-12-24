@@ -151,7 +151,7 @@ const ROUTINES: readonly IPackageRoutine[] = [
     parameters: ['HOST', 'LOWER_PORT', 'UPPER_PORT', 'ACE', 'REMOVE_EMPTY_ACL'],
     invoke(a, ctx) {
       const ace = parseAce(a[3]);
-      guarded(() => manager(ctx).removeHostAce(text(a[0]), port(a[1]), port(a[2]), ace.principal, ace.privileges, ace.granted));
+      guarded(() => manager(ctx).removeHostAce(text(a[0]), port(a[1]), port(a[2]), ace.principal, ace.privileges, ace.granted, flag(a[4], false)));
       return null;
     },
   },

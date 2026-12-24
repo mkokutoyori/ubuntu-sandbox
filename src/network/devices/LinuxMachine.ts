@@ -5732,6 +5732,10 @@ export abstract class LinuxMachine extends EndHost
     return this.resolveHostnameOverWire(name);
   }
 
+  hostNameOfAddress(address: string): string | null {
+    return reverseNameOf(this.executor.nss, address);
+  }
+
   resolveHostnameSync(name: string): IPAddress | null {
     try { return new IPAddress(name); } catch { /* not a literal address */ }
     const resolved = this.executor.resolvedHost(name);
