@@ -36,6 +36,7 @@ export interface CrossFamilyLeg {
   readonly leg: 1 | 2;
   readonly peer: FirewallSession;
   readonly pool: string;
+  release(): void;
 }
 
 export interface FirewallSession {

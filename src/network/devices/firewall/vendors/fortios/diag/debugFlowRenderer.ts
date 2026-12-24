@@ -28,6 +28,7 @@ export const DEBUG_FLOW_ID = 'id=20085';
 const FUNCTIONS: Readonly<Record<string, { name: string; line: number }>> = Object.freeze({
   received: { name: 'print_pkt_detail', line: 5590 },
   allocate: { name: 'init_ip_session_common', line: 5760 },
+  dnat46: { name: 'get_vip46_addr', line: 1150 },
   route: { name: 'vf_ip_route_input_common', line: 2611 },
   allowed: { name: 'fw_forward_handler', line: 771 },
   denied: { name: 'fw_forward_handler', line: 749 },
@@ -115,6 +116,11 @@ function renderOne(
     say('allocate', `allocate a new session-${context.session.id.toString(16).padStart(8, '0')}`);
   }
 
+  const crossing = context.translatedToIpv6;
+  if (crossing !== undefined) {
+    say('dnat46', `find DNAT46: IP-${crossing.address.toFullString()}, port-${crossing.port}`);
+  }
+
   const routed = findTrace(context.trace, 'route-lookup') ?? findTrace(context.trace, 'policy-route');
   if (context.egressPort !== undefined && routed) {
     say('route', `find a route: flag=04000000 gw-${packet.destinationIP} via ${context.egressPort}`);
@@ -133,8 +139,8 @@ function renderOne(
   const snat = translatedSource(context);
   if (snat) say('translate', `SNAT ${packet.sourceIP}->${snat}`);
 
-  if (context.destinationTranslated) {
-    const current = context.packet as IPv4Packet;
+  const current = context.packet as IPv4Packet;
+  if (context.destinationTranslated && !current.destinationIP.equals(packet.destinationIP)) {
     say('reverse', `DNAT ${packet.destinationIP}->${current.destinationIP}`);
   }
   return out;

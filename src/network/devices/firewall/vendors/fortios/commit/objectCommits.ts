@@ -1,14 +1,14 @@
 import { nat64RuleId } from '../../../nat/FirewallNat64';
 import { IPAddress, IP_PROTO_TCP, IPv6Address } from '../../../../../core/types';
 import { ipv6FromBigInt, ipv6ToBigInt } from '../../../../../core/Ipv6Arithmetic';
-import { vipAddress } from '../../../model/AddressObject';
+import { addressObjectMatches, literalAddress, vipAddress } from '../../../model/AddressObject';
 import { proxyOwnerKey, type Firewall } from '../../../Firewall';
 import type {
   CategoryAction, CategoryFilterEntry, FilterTable, UntrustedCertAction, UrlFilterEntry, UtmAction,
 } from '../../../inspection/UtmProfiles';
 import type {
   FortiCategoryFilterPatch, FortiCentralSnatPatch, FortiFilterTablePatch,
-  FortiUrlFilterPatch, FortiVipPatch, FortiVip6Patch, FortiNat64VipPatch, FortiIpPool6Patch, FortiFqdnVipPatch, FortiBalancedVipPatch,
+  FortiUrlFilterPatch, FortiVipPatch, FortiVip6Patch, FortiNat46VipPatch, FortiNat64VipPatch, FortiIpPool6Patch, FortiFqdnVipPatch, FortiBalancedVipPatch,
 } from '../schema/types';
 
 export function utmAction(declared: string): UtmAction {
@@ -133,7 +133,11 @@ export function applyVip6ToFirewall(fw: Firewall, vip: FortiVip6Patch): void {
 }
 
 export function applyIpPool6ToFirewall(fw: Firewall, pool: FortiIpPool6Patch): void {
+  fw.removeNat46Pool(pool.name);
+  fw.getNat66().removePool(pool.name);
   if (pool.type === 'overload') {
+    const range = { name: pool.name, from: ipv6Value(pool.startIP), to: ipv6Value(pool.endIP) };
+    if (pool.nat46) { fw.applyNat46Pool(range, { addRoute: pool.addNat46Route }); return; }
     fw.getNat66().setPool(pool.name, { kind: 'overload', from: pool.startIP, to: pool.endIP });
     return;
   }
@@ -146,8 +150,33 @@ export function applyIpPool6ToFirewall(fw: Firewall, pool: FortiIpPool6Patch): v
   });
 }
 
+export function applyNat46VipToFirewall(fw: Firewall, vip: FortiNat46VipPatch): void {
+  const from = new IPAddress(vip.externalFrom).toUint32();
+  const to = new IPAddress(vip.externalTo).toUint32();
+  const ruleId = vipRuleId(vip.name);
+  const filters = vip.sourceFilters.map(literalAddress).filter(filter => filter !== undefined);
+  fw.applyNat46Vip({
+    name: vip.name, externalFrom: BigInt(from), externalTo: BigInt(to), mappedFrom: ipv6Value(vip.mappedFrom),
+    interfaces: vip.externalInterfaces, followsNat44: vip.followsNat44, portForward: vip.portForward,
+    admitsSource: (address) => filters.length === 0 || filters.some(filter => addressObjectMatches(filter, address, {})),
+  }, { ruleId, addRoute: vip.addRoute });
+  if (vip.followsNat44) return;
+  fw.getObjectStore().upsertAddress(
+    vipAddress(vip.name, vip.externalFrom, ruleId, vip.externalTo === vip.externalFrom ? undefined : vip.externalTo));
+  publishVipProxyArp(fw, vip.name, vip.arpReply, { from: vip.externalFrom, to: vip.externalTo }, vip.externalInterfaces);
+}
+
+function publishVipProxyArp(
+  fw: Firewall, name: string, replies: boolean, range: { from: string; to?: string }, interfaces: readonly string[],
+): void {
+  const owner = proxyOwnerKey('vip', name);
+  if (!replies) { fw.clearProxyArpEntries(owner); return; }
+  fw.setProxyArpEntries(owner, interfaces.length === 0 ? [range] : interfaces.map(iface => ({ ...range, iface })));
+}
+
 export function applyVipToFirewall(fw: Firewall, vip: FortiVipPatch): void {
   const interfaces = vip.externalInterfaces.filter(name => name !== 'any');
+  fw.removeNat46Vip(vip.name);
   fw.setSslOffload(vipRuleId(vip.name), vip.name, undefined);
 
   fw.getNatPolicy().upsert({
@@ -176,14 +205,7 @@ export function applyVipToFirewall(fw: Firewall, vip: FortiVipPatch): void {
   fw.getObjectStore().upsertAddress(
     vipAddress(vip.name, vip.mappedAddress, vipRuleId(vip.name), vip.mappedEndAddress));
 
-  const owner = proxyOwnerKey('vip', vip.name);
-  if (!vip.arpReply) { fw.clearProxyArpEntries(owner); return; }
-
-  fw.setProxyArpEntries(owner, interfaces.length === 0
-    ? [{ from: vip.externalAddress, to: vip.externalEndAddress }]
-    : interfaces.map(iface => ({
-      from: vip.externalAddress, to: vip.externalEndAddress, iface,
-    })));
+  publishVipProxyArp(fw, vip.name, vip.arpReply, { from: vip.externalAddress, to: vip.externalEndAddress }, interfaces);
 }
 
 export function applyBalancedVipToFirewall(
@@ -216,14 +238,7 @@ export function applyBalancedVipToFirewall(
   fw.getObjectStore().upsertAddress(
     vipAddress(vip.name, vip.externalAddress, vipRuleId(vip.name), vip.externalEndAddress));
 
-  const owner = proxyOwnerKey('vip', vip.name);
-  if (!vip.arpReply) { fw.clearProxyArpEntries(owner); return; }
-
-  fw.setProxyArpEntries(owner, interfaces.length === 0
-    ? [{ from: vip.externalAddress, to: vip.externalEndAddress }]
-    : interfaces.map(iface => ({
-      from: vip.externalAddress, to: vip.externalEndAddress, iface,
-    })));
+  publishVipProxyArp(fw, vip.name, vip.arpReply, { from: vip.externalAddress, to: vip.externalEndAddress }, interfaces);
 }
 
 export function applyCentralSnatToFirewall(fw: Firewall, entry: FortiCentralSnatPatch): void {

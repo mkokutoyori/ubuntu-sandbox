@@ -1,0 +1,6 @@
+{
+  "114": {
+    "command": "set type load-balance",
+    "reason": "the type is not modelled: neither the CLI reference nor the administration guide says how the box picks an address of the mapped range"
+  }
+}

@@ -1,22 +1,17 @@
 import type { TcpSegment } from '../../tcp/types';
 import {
-  IPAddress, IPv6Address, IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_IPV6_FRAGMENT, computeIPv4Checksum, createIPv4Packet, createIPv6Packet,
-  type ICMPPacket, type ICMPType, type ICMPv6Packet, type ICMPv6Type, type IPv4Packet, type IPv6Packet, type UDPPacket,
+  IPAddress, IPv6Address, IP_PROTO_IPV6_FRAGMENT, computeIPv4Checksum, createIPv4Packet, createIPv6Packet,
+  type ICMPPacket, type ICMPv6Packet, type IPv4Packet, type IPv6Packet, type UDPPacket,
 } from '@/network/core/types';
 import { IPV4_FLAG_MF, isIPv4Fragment } from '@/network/core/Ipv4Fragmentation';
-import { IPV6_FRAGMENT_HEADER_BYTES, fragmentIPv6, ipv6FirstFragmentView, ipv6FragmentCapacity, ipv6FragmentOf, type IPv6FragmentHeader } from '@/network/layers/internet/Ipv6Fragmentation';
-import { IPV6_MINIMUM_MTU, icmpv6ErrorLength } from '@/network/core/IcmpErrors';
-import { recomputeL4Checksum } from '@/network/nat/rewrite';
+import { IPV6_FRAGMENT_HEADER_BYTES, ipv6FirstFragmentView, ipv6FragmentOf, type IPv6FragmentHeader } from '@/network/layers/internet/Ipv6Fragmentation';
+import {
+  fitToIpv6Path, icmpErrorToIpv4, icmpErrorToIpv6, rewriteToIpv4, rewriteToIpv6, translatableProtocol, wrapIpv4Error, wrapIpv6Error,
+  type Nat64Endpoint, type Nat64NexthopMtu, type Nat64Protocol,
+} from './PacketTranslation';
 
-const IP_PROTO_TCP = 6;
-const IP_PROTO_UDP = 17;
-const DF = 0b010;
-const DF_LENGTH_THRESHOLD = 1260;
-const MTU_PLATEAUS = [65535, 32000, 17914, 8166, 4352, 2002, 1492, 1006, 508, 296, 68];
 const LOW_PORT_CEILING = 1024;
 const WELL_KNOWN_CEILING = 512;
-
-export type Nat64Protocol = 'tcp' | 'udp' | 'icmp';
 
 export type Nat64TcpState =
   | 'v4-init' | 'v6-init' | 'established' | 'v4-fin-rcv' | 'v6-fin-rcv' | 'v6-fin-v4-fin-rcv' | 'trans';
@@ -37,19 +32,12 @@ export const NAT64_DEFAULT_TIMEOUTS: Nat64Timeouts = {
   tcpInitialMs: 6_000,
 };
 
-export interface Nat64NexthopMtu {
-  ipv4(destination: IPAddress): number | undefined;
-  ipv6(destination: IPv6Address): number | undefined;
-}
-
 export interface Nat64DestinationMap {
   contains(address: IPv6Address): boolean;
   extract(address: IPv6Address): IPAddress | null;
   synthesize(address: IPAddress): IPv6Address | null;
   mappedPort?(port: number): number;
 }
-
-export interface Nat64Endpoint { readonly ip: string; readonly port: number }
 
 export interface Nat64SourcePool {
   allocate(protocol: Nat64Protocol, source: Nat64Endpoint): Nat64Endpoint | null;
@@ -93,42 +81,14 @@ export type Nat64DropReason =
   | 'not-in-prefix' | 'non-global-destination' | 'unsupported-protocol' | 'pool-exhausted'
   | 'no-binding' | 'filtered' | 'unsupported-icmp' | 'fragment-without-head';
 
-const HEADER_GROWTH = 20;
-const IPV6_HEADER_BYTES = 40;
-const ICMP_ERROR_HEADER_BYTES = 8;
-const IPV4_HEADER_BYTES = 20;
 const FRAGMENT_STATE_MS = 60_000;
 
 interface Fragments6 { readonly source: IPAddress; readonly protocol: number; readonly identification: number; readonly createdAt: number }
 interface Fragments4 { readonly source: IPv6Address; readonly destination: IPv6Address; readonly nextHeader: number; readonly createdAt: number }
 
-interface ErrorMapping<T> { readonly type: T; readonly code: number; readonly pointer?: number }
-
-const V4_UNREACHABLE_TO_V6: Readonly<Record<number, ErrorMapping<ICMPv6Type>>> = {
-  0: { type: 'destination-unreachable', code: 0 }, 1: { type: 'destination-unreachable', code: 0 },
-  2: { type: 'parameter-problem', code: 1, pointer: 6 }, 3: { type: 'destination-unreachable', code: 4 },
-  5: { type: 'destination-unreachable', code: 0 }, 6: { type: 'destination-unreachable', code: 0 },
-  7: { type: 'destination-unreachable', code: 0 }, 8: { type: 'destination-unreachable', code: 0 },
-  9: { type: 'destination-unreachable', code: 1 }, 10: { type: 'destination-unreachable', code: 1 },
-  11: { type: 'destination-unreachable', code: 0 }, 12: { type: 'destination-unreachable', code: 0 },
-  13: { type: 'destination-unreachable', code: 1 }, 15: { type: 'destination-unreachable', code: 1 },
-};
-
-const V4_POINTER_TO_V6: Readonly<Record<number, number>> = { 0: 0, 1: 1, 2: 4, 3: 4, 8: 7, 9: 6, 12: 8, 13: 8, 14: 8, 15: 8, 16: 24, 17: 24, 18: 24, 19: 24 };
-const V6_POINTER_TO_V4: Readonly<Record<number, number>> = { 0: 0, 1: 1, 4: 2, 5: 2, 6: 9, 7: 8 };
-
-const V6_UNREACHABLE_TO_V4: Readonly<Record<number, number>> = { 0: 1, 1: 10, 2: 1, 3: 1, 4: 3 };
-
 export type Nat64Result<T> = { readonly ok: true; readonly packet: T } | { readonly ok: false; readonly reason: Nat64DropReason };
 
 type Endpoint = Nat64Endpoint;
-
-function protocolOf(number: number): Nat64Protocol | null {
-  if (number === IP_PROTO_TCP) return 'tcp';
-  if (number === IP_PROTO_UDP) return 'udp';
-  if (number === IP_PROTO_ICMP || number === IP_PROTO_ICMPV6) return 'icmp';
-  return null;
-}
 
 const bindingKey6 = (protocol: Nat64Protocol, endpoint: Endpoint) => `${protocol}|${endpoint.ip}|${endpoint.port}`;
 const bindingKey4 = bindingKey6;
@@ -162,7 +122,7 @@ export class Nat64Translator {
     if (remote === null) return { ok: false, reason: 'non-global-destination' };
     const fragment = ipv6FragmentOf(packet);
     if (fragment !== null) return this.translateFragment6to4(packet, fragment, remote, via);
-    const protocol = protocolOf(packet.nextHeader);
+    const protocol = translatableProtocol(packet.nextHeader);
     if (protocol === null) return { ok: false, reason: 'unsupported-protocol' };
     const payload = packet.payload as TcpSegment | UDPPacket | ICMPv6Packet;
     if (payload.type === 'icmpv6' && payload.icmpType !== 'echo-request' && payload.icmpType !== 'echo-reply') {
@@ -179,19 +139,15 @@ export class Nat64Translator {
     const session = this.sessionFor6(protocol, source, { ip: packet.destinationIP.toString(), port: dialled }, destination, binding, via);
     this.advanceTcp(session, payload, 'v6');
 
-    const v4Source = new IPAddress(binding.v4Address);
-    const translated = this.translatePayload6to4(payload, binding.v4Port, destination.port);
-    const out = createIPv4Packet(v4Source, remote, packet.nextHeader === IP_PROTO_ICMPV6 ? IP_PROTO_ICMP : packet.nextHeader,
-      packet.hopLimit, translated, packet.payloadLength,
-      { tos: packet.trafficClass, flags: packet.payloadLength + IPV4_HEADER_BYTES > DF_LENGTH_THRESHOLD ? DF : 0 });
-    out.payload = translated;
-    recomputeL4Checksum(out);
-    return { ok: true, packet: out };
+    return {
+      ok: true,
+      packet: rewriteToIpv4(packet, { source: { ip: binding.v4Address, port: binding.v4Port }, destination }),
+    };
   }
 
   translate4to6(packet: IPv4Packet): Nat64Result<IPv6Packet> {
     if (isIPv4Fragment(packet)) return this.translateFragment4to6(packet);
-    const protocol = protocolOf(packet.protocol);
+    const protocol = translatableProtocol(packet.protocol);
     if (protocol === null) return { ok: false, reason: 'unsupported-protocol' };
     const payload = packet.payload as TcpSegment | UDPPacket | ICMPPacket;
     if (payload.type === 'icmp' && payload.icmpType !== 'echo-request' && payload.icmpType !== 'echo-reply') {
@@ -208,44 +164,20 @@ export class Nat64Translator {
     if (session === null) return { ok: false, reason: 'filtered' };
     this.advanceTcp(session, payload, 'v4');
 
-    const v6Source = new IPv6Address(session.v6Destination);
-    const v6Destination = new IPv6Address(binding.v6Address);
-    const translated = this.translatePayload4to6(payload, session.v6DestinationPort, binding.v6Port);
-    const length = packet.totalLength - packet.ihl * 4;
-    const out = createIPv6Packet(v6Source, v6Destination, packet.protocol === IP_PROTO_ICMP ? IP_PROTO_ICMPV6 : packet.protocol,
-      packet.ttl, translated, length, { trafficClass: packet.tos });
-    recomputeL4Checksum(out);
-    return { ok: true, packet: out };
+    return {
+      ok: true,
+      packet: rewriteToIpv6(packet, {
+        source: { ip: session.v6Destination, port: session.v6DestinationPort },
+        destination: { ip: binding.v6Address, port: binding.v6Port },
+      }),
+    };
   }
 
   translate4to6Fitted(packet: IPv4Packet): Nat64Result<IPv6Packet[]> {
     const result = this.translate4to6(packet);
     if (result.ok === false) return result;
-    const translated = result.packet;
-    const mtu = this.config.nexthopMtu?.ipv6(translated.destinationIP);
-    const bytes = IPV6_HEADER_BYTES + translated.payloadLength;
-    if (mtu === undefined || bytes <= mtu) return { ok: true, packet: [translated] };
-    const header = ipv6FragmentOf(translated);
-    if (header !== null) return { ok: true, packet: this.refragment(translated, header, mtu) };
-    if ((packet.flags & DF) !== 0) return { ok: true, packet: [translated] };
-    return { ok: true, packet: fragmentIPv6(translated, mtu, () => packet.identification) };
-  }
-
-  private refragment(packet: IPv6Packet, header: IPv6FragmentHeader, mtu: number): IPv6Packet[] {
-    const capacity = ipv6FragmentCapacity(mtu);
-    if (capacity <= 0) return [packet];
-    const pieces: IPv6Packet[] = [];
-    for (let start = 0; start < header.length; start += capacity) {
-      const length = Math.min(capacity, header.length - start);
-      const piece: IPv6FragmentHeader = {
-        ...header, length,
-        fragmentOffset: header.fragmentOffset + start / 8,
-        moreFragments: start + length < header.length ? true : header.moreFragments,
-        payload: start === 0 ? header.payload : { type: 'ipv6-fragment-data', length },
-      };
-      pieces.push({ ...packet, payloadLength: IPV6_FRAGMENT_HEADER_BYTES + length, payload: piece });
-    }
-    return pieces;
+    const mtu = this.config.nexthopMtu?.ipv6(result.packet.destinationIP);
+    return { ok: true, packet: fitToIpv6Path(packet, result.packet, mtu) };
   }
 
   private translateFragment6to4(packet: IPv6Packet, fragment: IPv6FragmentHeader, remote: IPAddress, via: Nat64DestinationMap): Nat64Result<IPv4Packet> {
@@ -480,19 +412,11 @@ export class Nat64Translator {
 
   private translateError6to4(packet: IPv6Packet, remote: IPAddress, icmp: ICMPv6Packet): Nat64Result<IPv4Packet> {
     const invoking = icmp.invokingPacket;
-    const mapped = this.errorToV4(icmp, invoking?.destinationIP, remote);
+    const mapped = icmpErrorToIpv4(this.config.nexthopMtu, icmp, invoking?.destinationIP, remote);
     if (mapped === null || invoking === undefined) return { ok: false, reason: 'unsupported-icmp' };
     const original = this.embedded6to4(invoking);
     if (original === null) return { ok: false, reason: 'no-binding' };
-    const payload: ICMPPacket = {
-      type: 'icmp', icmpType: mapped.type, code: mapped.code, id: 0, sequence: 0, dataSize: 0,
-      originalPacket: original.packet, ...(mapped.mtu === undefined ? {} : { mtu: mapped.mtu }),
-      ...(mapped.pointer === undefined ? {} : { pointer: mapped.pointer }),
-    };
-    const out = createIPv4Packet(new IPAddress(original.binding.v4Address), remote, IP_PROTO_ICMP, packet.hopLimit, payload,
-      ICMP_ERROR_HEADER_BYTES + original.packet.totalLength,
-      { tos: packet.trafficClass, flags: ICMP_ERROR_HEADER_BYTES + original.packet.totalLength + IPV4_HEADER_BYTES > DF_LENGTH_THRESHOLD ? DF : 0 });
-    return { ok: true, packet: out };
+    return { ok: true, packet: wrapIpv4Error(packet, mapped, original.packet, { from: new IPAddress(original.binding.v4Address), to: remote }) };
   }
 
   private translateError4to6(packet: IPv4Packet, icmp: ICMPPacket): Nat64Result<IPv6Packet> {
@@ -500,70 +424,14 @@ export class Nat64Translator {
     if (original === undefined) return { ok: false, reason: 'unsupported-icmp' };
     const embedded = this.embedded4to6(original, packet.sourceIP);
     if (embedded === null) return { ok: false, reason: 'no-binding' };
-    const mapped = this.errorToV6(icmp, original.destinationIP, new IPv6Address(embedded.binding.v6Address));
+    const host = new IPv6Address(embedded.binding.v6Address);
+    const mapped = icmpErrorToIpv6(this.config.nexthopMtu, icmp, original.destinationIP, host);
     if (mapped === null) return { ok: false, reason: 'unsupported-icmp' };
-    const payload: ICMPv6Packet = {
-      type: 'icmpv6', icmpType: mapped.type, code: mapped.code, invokingPacket: embedded.packet,
-      ...(mapped.mtu === undefined ? {} : { mtu: mapped.mtu }),
-      ...(mapped.pointer === undefined ? {} : { pointer: mapped.pointer }),
-    };
-    const out = createIPv6Packet(embedded.reporter, new IPv6Address(embedded.binding.v6Address),
-      IP_PROTO_ICMPV6, packet.ttl, payload, icmpv6ErrorLength(embedded.packet),
-      { trafficClass: packet.tos });
-    return { ok: true, packet: out };
-  }
-
-  private errorToV4(icmp: ICMPv6Packet, v6Hop: IPv6Address | undefined, v4Sender: IPAddress): { type: ICMPType; code: number; mtu?: number; pointer?: number } | null {
-    if (icmp.icmpType === 'packet-too-big') {
-      const nexthop = this.config.nexthopMtu;
-      const v4Mtu = nexthop?.ipv4(v4Sender);
-      const v6Mtu = v6Hop === undefined ? undefined : nexthop?.ipv6(v6Hop);
-      const candidates = [(icmp.mtu ?? IPV6_MINIMUM_MTU) - HEADER_GROWTH];
-      if (v4Mtu !== undefined) candidates.push(v4Mtu);
-      if (v6Mtu !== undefined) candidates.push(v6Mtu - HEADER_GROWTH);
-      return { type: 'destination-unreachable', code: 4, mtu: Math.min(...candidates) };
-    }
-    if (icmp.icmpType === 'time-exceeded') return { type: 'time-exceeded', code: icmp.code };
-    if (icmp.icmpType === 'destination-unreachable') {
-      const code = V6_UNREACHABLE_TO_V4[icmp.code];
-      return code === undefined ? null : { type: 'destination-unreachable', code };
-    }
-    if (icmp.icmpType === 'parameter-problem' && icmp.code === 1) return { type: 'destination-unreachable', code: 2 };
-    if (icmp.icmpType === 'parameter-problem' && icmp.code === 0) {
-      const pointer = V6_POINTER_TO_V4[icmp.pointer ?? -1];
-      return pointer === undefined ? null : { type: 'parameter-problem', code: 0, pointer };
-    }
-    return null;
-  }
-
-  private errorToV6(icmp: ICMPPacket, v4Hop: IPAddress | undefined, v6Host: IPv6Address): { type: ICMPv6Type; code: number; mtu?: number; pointer?: number } | null {
-    if (icmp.icmpType === 'time-exceeded') return { type: 'time-exceeded', code: icmp.code };
-    if (icmp.icmpType === 'parameter-problem') {
-      const pointer = V4_POINTER_TO_V6[icmp.pointer ?? -1];
-      return (icmp.code === 0 || icmp.code === 2) && pointer !== undefined ? { type: 'parameter-problem', code: 0, pointer } : null;
-    }
-    if (icmp.icmpType !== 'destination-unreachable') return null;
-    if (icmp.code === 4) {
-      const known = icmp.mtu !== undefined && icmp.mtu > 0 ? icmp.mtu : this.plateauBelow(icmp.originalPacket?.totalLength ?? 0);
-      const nexthop = this.config.nexthopMtu;
-      const v4Mtu = v4Hop === undefined ? undefined : nexthop?.ipv4(v4Hop);
-      const candidates = [known + HEADER_GROWTH];
-      if (v6Host !== undefined) {
-        const v6Mtu = nexthop?.ipv6(v6Host);
-        if (v6Mtu !== undefined) candidates.push(v6Mtu);
-      }
-      if (v4Mtu !== undefined) candidates.push(v4Mtu + HEADER_GROWTH);
-      return { type: 'packet-too-big', code: 0, mtu: Math.max(IPV6_MINIMUM_MTU, Math.min(...candidates)) };
-    }
-    return V4_UNREACHABLE_TO_V6[icmp.code] ?? null;
-  }
-
-  private plateauBelow(totalLength: number): number {
-    return MTU_PLATEAUS.find((plateau) => plateau < totalLength && plateau >= IPV6_MINIMUM_MTU) ?? IPV6_MINIMUM_MTU;
+    return { ok: true, packet: wrapIpv6Error(packet, mapped, embedded.packet, { from: embedded.reporter, to: host }) };
   }
 
   private sessionOfOriginal(original: IPv4Packet): { session: Nat64Session; binding: Nat64Binding } | null {
-    const protocol = protocolOf(original.protocol);
+    const protocol = translatableProtocol(original.protocol);
     if (protocol === null) return null;
     const inner = original.payload as TcpSegment | UDPPacket | ICMPPacket;
     const local = { ip: original.sourceIP.toString(), port: inner.type === 'icmp' ? inner.id : inner.sourcePort };
@@ -577,20 +445,15 @@ export class Nat64Translator {
     const held = this.sessionOfOriginal(original);
     if (held === null) return null;
     const { session, binding } = held;
-    const inner = original.payload as TcpSegment | UDPPacket | ICMPPacket;
-    const payload = inner.type === 'icmp'
-      ? { type: 'icmpv6', icmpType: 'echo-request', code: 0, id: binding.v6Port, sequence: inner.sequence, dataSize: inner.dataSize } as ICMPv6Packet
-      : { ...inner, sourcePort: binding.v6Port, destinationPort: session.v6DestinationPort };
-    const dialled = new IPv6Address(session.v6Destination);
-    const packet = createIPv6Packet(new IPv6Address(binding.v6Address), dialled,
-      original.protocol === IP_PROTO_ICMP ? IP_PROTO_ICMPV6 : original.protocol, original.ttl, payload,
-      original.totalLength - original.ihl * 4, { trafficClass: original.tos });
-    recomputeL4Checksum(packet);
-    return { packet, binding, reporter: session.via.synthesize(sender) ?? dialled };
+    const packet = rewriteToIpv6(original, {
+      source: { ip: binding.v6Address, port: binding.v6Port },
+      destination: { ip: session.v6Destination, port: session.v6DestinationPort },
+    });
+    return { packet, binding, reporter: session.via.synthesize(sender) ?? new IPv6Address(session.v6Destination) };
   }
 
   private embedded6to4(invoking: IPv6Packet): { packet: IPv4Packet; binding: Nat64Binding } | null {
-    const protocol = protocolOf(invoking.nextHeader);
+    const protocol = translatableProtocol(invoking.nextHeader);
     if (protocol === null) return null;
     const inner = invoking.payload as TcpSegment | UDPPacket | ICMPv6Packet;
     const local = { ip: invoking.destinationIP.toString(), port: inner.type === 'icmpv6' ? (inner.id ?? 0) : inner.destinationPort };
@@ -598,35 +461,10 @@ export class Nat64Translator {
     const binding = this.bindings6.get(bindingKey6(protocol, local));
     const session = this.sessionsFrom6.get(sessionKey(protocol, local, remote));
     if (binding === undefined || session === undefined) return null;
-    const payload = inner.type === 'icmpv6'
-      ? { type: 'icmp', icmpType: 'echo-reply', code: 0, id: binding.v4Port, sequence: inner.sequence ?? 0, dataSize: inner.dataSize ?? 56 } as ICMPPacket
-      : { ...inner, sourcePort: session.v4DestinationPort, destinationPort: binding.v4Port };
-    const packet = createIPv4Packet(new IPAddress(session.v4Destination), new IPAddress(binding.v4Address),
-      invoking.nextHeader === IP_PROTO_ICMPV6 ? IP_PROTO_ICMP : invoking.nextHeader, invoking.hopLimit, payload,
-      invoking.payloadLength, { tos: invoking.trafficClass, flags: invoking.payloadLength + IPV4_HEADER_BYTES > DF_LENGTH_THRESHOLD ? DF : 0 });
-    recomputeL4Checksum(packet);
+    const packet = rewriteToIpv4(invoking, {
+      source: { ip: session.v4Destination, port: session.v4DestinationPort },
+      destination: { ip: binding.v4Address, port: binding.v4Port },
+    });
     return { packet, binding };
-  }
-
-  private translatePayload6to4(payload: TcpSegment | UDPPacket | ICMPv6Packet, sourcePort: number, destinationPort: number): unknown {
-    if (payload.type === 'icmpv6') {
-      const echo: ICMPPacket = {
-        type: 'icmp', icmpType: 'echo-request', code: 0, id: sourcePort,
-        sequence: payload.sequence ?? 0, dataSize: payload.dataSize ?? 56,
-      };
-      return echo;
-    }
-    return { ...payload, sourcePort, destinationPort };
-  }
-
-  private translatePayload4to6(payload: TcpSegment | UDPPacket | ICMPPacket, sourcePort: number, destinationPort: number): unknown {
-    if (payload.type === 'icmp') {
-      const echo: ICMPv6Packet = {
-        type: 'icmpv6', icmpType: 'echo-reply', code: 0, id: destinationPort,
-        sequence: payload.sequence, dataSize: payload.dataSize,
-      };
-      return echo;
-    }
-    return { ...payload, sourcePort, destinationPort };
   }
 }
