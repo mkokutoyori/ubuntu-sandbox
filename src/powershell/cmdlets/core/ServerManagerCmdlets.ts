@@ -42,11 +42,11 @@ function featureObjects(features: WindowsFeatureInfo[]): PSValue {
   return features.map(featureObject) as PSValue;
 }
 
-function operationResult(success: boolean, changed: WindowsFeatureInfo[]): PSValue {
+function operationResult(success: boolean, changed: WindowsFeatureInfo[], restartNeeded = false): PSValue {
   return {
     Success: success,
-    RestartNeeded: 'No',
-    ExitCode: success ? 'Success' : 'Failed',
+    RestartNeeded: restartNeeded ? 'Yes' : 'No',
+    ExitCode: !success ? 'Failed' : restartNeeded ? 'SuccessRestartRequired' : 'Success',
     FeatureResult: changed.map(c => c.displayName) as PSValue,
   } as PSValue;
 }
@@ -101,6 +101,7 @@ export class InstallWindowsFeatureCmdlet implements ICmdlet {
     const whatIf = ctx.named['whatif'] === true;
 
     const changed: WindowsFeatureInfo[] = [];
+    let restartNeeded = false;
     for (const n of names) {
       const res = roles.installFeature(n, { includeManagementTools, whatIf });
       if (!res.ok) {
@@ -108,8 +109,10 @@ export class InstallWindowsFeatureCmdlet implements ICmdlet {
         return null;
       }
       changed.push(...res.changed);
+      restartNeeded ||= res.restartNeeded === true;
     }
-    return operationResult(true, changed);
+    if (restartNeeded && ctx.named['restart'] === true) ctx.providers.power?.request('restart');
+    return operationResult(true, changed, restartNeeded);
   }
 }
 
@@ -132,6 +135,7 @@ export class UninstallWindowsFeatureCmdlet implements ICmdlet {
     const names = Array.isArray(nameArg) ? nameArg.map(psValueToString) : [psValueToString(nameArg)];
 
     const changed: WindowsFeatureInfo[] = [];
+    let restartNeeded = false;
     for (const n of names) {
       const res = roles.uninstallFeature(n);
       if (!res.ok) {
@@ -139,7 +143,9 @@ export class UninstallWindowsFeatureCmdlet implements ICmdlet {
         return null;
       }
       changed.push(...res.changed);
+      restartNeeded ||= res.restartNeeded === true;
     }
-    return operationResult(true, changed);
+    if (restartNeeded && ctx.named['restart'] === true) ctx.providers.power?.request('restart');
+    return operationResult(true, changed, restartNeeded);
   }
 }

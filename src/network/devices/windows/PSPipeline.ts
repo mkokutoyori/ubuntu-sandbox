@@ -24,6 +24,7 @@ import { fileSystemChildrenTable } from './FileSystemView';
 import { appendComputerName, remotingView, showsComputerName } from './RemotingViews';
 import { processView } from './ProcessView';
 import { registryKeyView } from './RegistryView';
+import { bitLockerVolumeView } from './bitlocker/BitLockerView';
 import { isHashtable } from '@/powershell/runtime/PSHashtable';
 import { JOB_TYPE } from '@/powershell/providers/JobTable';
 import { psValueToString, registeredDisplay, toCultureString } from '@/powershell/runtime/PSExpansion';
@@ -811,7 +812,7 @@ function hotFixView(objects: PSObject[]): string | null {
 }
 
 function predefinedView(objects: PSObject[]): string | null {
-  const dictionary = dictionaryView(objects) ?? jobView(objects) ?? hotFixView(objects) ?? registryKeyView(objects);
+  const dictionary = dictionaryView(objects) ?? jobView(objects) ?? hotFixView(objects) ?? registryKeyView(objects) ?? bitLockerVolumeView(objects, renderPSCellValue);
   if (dictionary !== null) return dictionary;
   const remoting = remotingView(objects);
   if (remoting !== null) return remoting;
@@ -980,7 +981,7 @@ function serverManagerView(objects: PSObject[]): string | null {
       const list = noms.length > 0 ? `{${noms.join(', ')}}` : '{}';
       return `${padToWidth(o.Success === true ? 'True' : 'False', 8)}`
         + `${padToWidth(String(o.RestartNeeded ?? 'No'), 15)}`
-        + `${padToWidth(String(o.ExitCode ?? ''), 15)}${list}`;
+        + `${padToWidth(cut(String(o.ExitCode ?? ''), 14), 15)}${list}`;
     });
     return [header, '------- -------------- ---------      --------------', ...rows].join('\n');
   }

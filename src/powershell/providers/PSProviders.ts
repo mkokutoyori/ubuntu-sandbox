@@ -15,6 +15,7 @@
 import type { RegistryKeyInfo, RegistryValueType } from '@/network/devices/windows/PSRegistryProvider';
 import type { RegistryAce, RegistrySecurity } from '@/network/devices/windows/RegistryAccess';
 import type { AceInheritFlag } from '@/network/devices/windows/WindowsFileSystem';
+import type { BitLockerVolumes } from '@/network/devices/windows/bitlocker/BitLockerVolumes';
 import type { LapsGrant, LapsOutcome, LapsPasswordView, LapsTarget } from '@/network/devices/windows/laps/LapsDirectory';
 import type { DefenderEngine } from '@/network/devices/windows/defender/DefenderEngine';
 
@@ -225,7 +226,7 @@ export interface PSSessionEntry {
 export interface WindowsFeatureInfo {
   name: string;
   displayName: string;
-  installState: 'Installed' | 'Available';
+  installState: 'Installed' | 'InstallPending' | 'Available';
   featureType: 'Role' | 'Role Service' | 'Feature';
   psModule?: string;
 }
@@ -235,8 +236,8 @@ export interface IRoleProvider {
   getFeature(name: string): WindowsFeatureInfo | null;
   isInstalled(name: string): boolean;
   installFeature(name: string, opts?: { includeManagementTools?: boolean; whatIf?: boolean }):
-    { ok: boolean; message: string; changed: readonly WindowsFeatureInfo[] };
-  uninstallFeature(name: string): { ok: boolean; message: string; changed: readonly WindowsFeatureInfo[] };
+    { ok: boolean; message: string; changed: readonly WindowsFeatureInfo[]; restartNeeded?: boolean };
+  uninstallFeature(name: string): { ok: boolean; message: string; changed: readonly WindowsFeatureInfo[]; restartNeeded?: boolean };
 }
 
 export interface SmbShareInfo {
@@ -656,6 +657,13 @@ export interface GpoLinkResultInfo { displayName: string; enabled: boolean; enfo
 export interface GpLinkOptions { linkEnabled?: boolean; enforced?: boolean; order?: number }
 
 export interface GpRegistryValueInfo { key: string; valueName: string; type: string; value: string }
+
+export interface IBitLockerProvider {
+  readonly computerName: string;
+  available(): boolean;
+  elevated(): boolean;
+  volumes(): BitLockerVolumes;
+}
 
 export interface ILapsProvider {
   processPolicy(forceRotation: boolean): string;
@@ -2105,6 +2113,7 @@ export interface PSProviders {
   readonly nps:            INpsProvider            | null;
   readonly gpo:            IGpoProvider            | null;
   readonly laps:           ILapsProvider           | null;
+  readonly bitlocker:      IBitLockerProvider      | null;
   readonly iis:            IIisProvider            | null;
   readonly exchange:       IExchangeProvider       | null;
   readonly adcs:           IAdcsProvider           | null;

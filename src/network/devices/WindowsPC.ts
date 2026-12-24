@@ -300,6 +300,8 @@ import { expandTokenIdentity, logonDomainUser, lookupDomainSession, lookupDomain
 import { pullGroupPolicy } from './windows/domain/GpoPullClient';
 import { processLapsPolicy } from './windows/laps/LapsClient';
 import { LapsDirectory } from './windows/laps/LapsDirectory';
+import { BitLockerVolumes, BITLOCKER_LOG, BITLOCKER_PROVIDER } from './windows/bitlocker/BitLockerVolumes';
+import { runManageBde } from './windows/bitlocker/ManageBde';
 import { LAPS_POLICY_KEY } from './windows/laps/LapsPolicy';
 import { LAPS_OPERATIONAL_LOG, LAPS_PROVIDER } from './windows/laps/LapsEvents';
 import { GROUP_POLICY_SYSTEM_KEY, backgroundRefreshDisabled, refreshDelayMs } from './windows/domain/GroupPolicyRefresh';
@@ -801,6 +803,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       shareAt: (server, share) => this.networkShareAt(server, share),
       letters: () => [...this.netUseTable.values()].map(entry => entry.local).filter(local => local !== ''),
     });
+    this.fs.attachVolumeLocks(this.bitLocker);
     this.seedVolumesFromHardware();
     seedWindowsOpenSshFiles(this.fs);
     // Materialise the event logs as .evtx files under winevt\Logs.
@@ -1360,6 +1363,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         this.eventLog.writeEventLog('System', 'Microsoft-Windows-Wininit', 12, 'Information', 'LSASS.exe was started as a protected process with level: 4');
       }
       this.updateAgent.completeAtBoot();
+      this.getRoleManager()?.completeAtBoot();
+      this.bitLocker.completeAtBoot();
     }
     super.powerOn();
     this.prefixPolicies.boot();
@@ -5447,6 +5452,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         { serviceManager: this.svcMgr, processManager: this.procMgr, isAdmin: this.userMgr.isCurrentUserAdmin(), currentUser: this.userMgr.currentUser }, args);
       case 'secedit':
       case 'secedit.exe': return this.runSecedit(args, fileCtx.fs, fileCtx.cwd);
+      case 'manage-bde':
+      case 'manage-bde.exe': return this.runManageBde(args);
       case 'auditpol':
       case 'auditpol.exe': return cmdAuditpol(this.auditPolicy, args, this.userMgr.isCurrentUserAdmin(), {
         resolvePath: (p) => fileCtx.fs.normalizePath(p, fileCtx.cwd),
@@ -6379,6 +6386,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         args,
       );
     }
+    if (lower === 'manage-bde' || lower === 'manage-bde.exe') return this.runManageBde(args);
     if (lower === 'auditpol' || lower === 'auditpol.exe') {
       return cmdAuditpol(this.auditPolicy, args, this.userMgr.isCurrentUserAdmin(), {
         resolvePath: (p) => this.fs.normalizePath(p, this.cwd),
@@ -7863,6 +7871,30 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * `WindowsServer`; always null on a client, overridden by `WindowsServer`.
    */
   getPrintServerRole(): import('./windows/server/print/PrintServerRole').WindowsPrintServerRole | null { return null; }
+
+  readonly bitLocker: BitLockerVolumes = new BitLockerVolumes({
+    letters: () => this.fs.localDriveLetters(),
+    label: (letter) => this.fs.getVolumeLabel(letter),
+    capacityBytes: (letter) => this.fs.getDriveCapacity(letter),
+    usedBytes: (letter) => this.fs.withoutInspection(() => this.fs.getUsedSpace(letter)),
+    inUse: (letter) => this.fs.isDirectoryInUse(`${letter}:\\`),
+    nowMs: () => this.getSystemClockMs(),
+    log: (eventId, message) => { this.eventLog.writeEventLog(BITLOCKER_LOG, BITLOCKER_PROVIDER, eventId, 'Information', message); },
+  });
+
+  hasBitLocker(): boolean {
+    const features = this.getRoleManager();
+    return features === null || features.isInstalled('BitLocker');
+  }
+
+  private runManageBde(args: string[]): string {
+    if (!this.hasBitLocker()) return `'manage-bde' is not recognized as an internal or external command,\noperable program or batch file.`;
+    const run = runManageBde(this.bitLocker, args, {
+      build: this.identity.kernel.release, elevated: this.userMgr.isCurrentUserAdmin(),
+    });
+    this.commandExitStatus = run.exitCode;
+    return run.output;
+  }
 
   readonly power: WindowsPowerControl = new WindowsPowerControl({
     computer: () => this.hostname.toUpperCase(),

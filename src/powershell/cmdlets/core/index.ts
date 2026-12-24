@@ -279,6 +279,7 @@ import {
   SetLapsADResetPasswordPermissionCmdlet, FindLapsADExtendedRightsCmdlet, SetLapsADPasswordExpirationTimeCmdlet,
   GetLapsADPasswordCmdlet, InvokeLapsPolicyProcessingCmdlet, ResetLapsPasswordCmdlet,
 } from './LapsCmdlets';
+import { bitLockerCmdlets } from './BitLockerCmdlets';
 import {
   NewGPOCmdlet, GetGPOCmdlet, RemoveGPOCmdlet, RenameGPOCmdlet, NewGPLinkCmdlet, SetGPLinkCmdlet, RemoveGPLinkCmdlet,
   SetGPRegistryValueCmdlet, GetGPRegistryValueCmdlet, RemoveGPRegistryValueCmdlet, SetGPInheritanceCmdlet, GetGPInheritanceCmdlet, InvokeGPUpdateCmdlet,
@@ -657,6 +658,7 @@ export function registerCoreCmdlets(registry: CmdletRegistry, opts: { includeSer
   registry.register(new RemoveComputerCmdlet());
   registry.register(new RenameComputerCmdlet());
   registry.register(new TestComputerSecureChannelCmdlet());
+  for (const cmdlet of bitLockerCmdlets()) registry.register(cmdlet);
   registry.register(new UpdateLapsADSchemaCmdlet());
   registry.register(new SetLapsADComputerSelfPermissionCmdlet());
   registry.register(new SetLapsADReadPasswordPermissionCmdlet());

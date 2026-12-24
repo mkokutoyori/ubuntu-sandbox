@@ -6,7 +6,6 @@ export interface WindowsFileSecurityState {
   descriptors?: Array<{ path: string } & WinSecurityDescriptor>;
 }
 
-const SYSTEM_DRIVE = 'C:\\';
 const CREATION_OWNER = 'BUILTIN\\Administrators';
 
 function childPath(dir: string, name: string): string {
@@ -41,11 +40,13 @@ export function captureWindowsFileSecurity(
     const changed = factory ? !sameDescriptor(live, factory) : !isCreationDefault(live);
     if (changed) descriptors.push({ path, ...live });
   };
-  visit(SYSTEM_DRIVE, true);
-  for (const dir of fs.listDirectoryRecursive(SYSTEM_DRIVE)) {
-    for (const e of dir.entries) {
-      const path = childPath(dir.path, e.name);
-      if (isCapturable(path)) visit(path, e.entry.type === 'directory');
+  for (const root of fs.localDriveLetters().map((letter) => `${letter}:\\`)) {
+    visit(root, true);
+    for (const dir of fs.listDirectoryRecursive(root)) {
+      for (const e of dir.entries) {
+        const path = childPath(dir.path, e.name);
+        if (isCapturable(path)) visit(path, e.entry.type === 'directory');
+      }
     }
   }
   const created = [...writtenFiles, ...directories];

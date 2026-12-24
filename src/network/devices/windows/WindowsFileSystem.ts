@@ -9,6 +9,7 @@
  *   - NTFS-style ACLs (owner + access control entries)
  */
 
+import { BITLOCKER_ERRORS } from './bitlocker/BitLockerErrors';
 import { deferContent } from '@/network/core/DeferredContent';
 import { simulationNowMs } from '../../core/SystemClock';
 import { IanaServiceRegistry } from '../../core/ports/IanaServiceRegistry';
@@ -196,9 +197,15 @@ const directoriesFirstByName = (a: WinDirEntry, b: WinDirEntry): number => {
 
 const LARGEST_INSPECTED_FILE = 4096;
 
+export interface VolumeLocks {
+  isLocked(letter: string): boolean;
+}
+
 export class WindowsFileSystem {
   /** Root of each drive: key = uppercase drive letter with colon, e.g. 'C:' */
   private drives: Map<string, WinFSEntry> = new Map();
+
+  private volumeLocks: VolumeLocks | null = null;
 
   private processes: WindowsProcessDirectories | null = null;
 
@@ -580,9 +587,12 @@ export class WindowsFileSystem {
   withoutInspection<T>(work: () => T): T {
     const inspector = this.contentInspector;
     const auditor = this.accessAuditor;
+    const locks = this.volumeLocks;
     this.contentInspector = null;
     this.accessAuditor = null;
+    this.volumeLocks = null;
     try { return work(); } finally {
+      this.volumeLocks = locks;
       this.contentInspector = inspector;
       this.accessAuditor = auditor;
     }
@@ -614,6 +624,18 @@ export class WindowsFileSystem {
     if (entry.size <= LARGEST_INSPECTED_FILE) this.contentInspector?.written(absPath, entry.content, this.actor);
   }
 
+  attachVolumeLocks(locks: VolumeLocks): void { this.volumeLocks = locks; }
+
+  private isLockedDrive(drive: string): boolean { return this.volumeLocks?.isLocked(drive.charAt(0)) === true; }
+
+  private openedDrive(drive: string): WinFSEntry | undefined {
+    return this.isLockedDrive(drive) ? undefined : this.drives.get(drive);
+  }
+
+  localDriveLetters(): string[] {
+    return [...this.drives.keys()].map(drive => drive.charAt(0).toUpperCase()).sort();
+  }
+
   attachRemoteVolumes(volumes: RemoteVolumes): void {
     this.remoteVolumes = volumes;
   }
@@ -626,9 +648,9 @@ export class WindowsFileSystem {
     return this.remoteAt(absPath) !== null;
   }
 
-  remoteRefusal(absPath: string): string | null {
+  volumeRefusal(absPath: string): string | null {
     const remote = this.remoteAt(absPath);
-    if (remote === null) return null;
+    if (remote === null) return this.isLockedDrive(absPath) ? BITLOCKER_ERRORS.LOCKED_VOLUME.text : null;
     const found = remote.volume.stat(remote.path);
     if (found.ok || found.error === ERROR_FILE_NOT_FOUND || found.error === ERROR_PATH_NOT_FOUND) return null;
     return found.error ?? null;
@@ -661,7 +683,7 @@ export class WindowsFileSystem {
 
   hasDrive(letter: string): boolean {
     const key = `${letter.toUpperCase()}:`;
-    return this.drives.has(key) || (this.remoteVolumes?.volumeAt(key) ?? null) !== null;
+    return (this.drives.has(key) && !this.isLockedDrive(key)) || (this.remoteVolumes?.volumeAt(key) ?? null) !== null;
   }
 
   canonicalPath(absPath: string): string {
@@ -671,7 +693,7 @@ export class WindowsFileSystem {
       const relative = found.ok ? found.canonical ?? remote.path : remote.path;
       return relative === '' && remote.root.startsWith('\\\\') ? remote.root : `${remote.root}\\${relative}`;
     }
-    const root = this.drives.get(absPath.substring(0, 2).toUpperCase());
+    const root = this.openedDrive(absPath.substring(0, 2).toUpperCase());
     const letter = `${absPath.substring(0, 1).toUpperCase()}:`;
     if (!root) return absPath;
     const names: string[] = [];
@@ -749,7 +771,7 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return this.remoteEntry(remote);
     const drive = absPath.substring(0, 2).toUpperCase();
-    const root = this.drives.get(drive);
+    const root = this.openedDrive(drive);
     if (!root) return null;
 
     // Just the drive root?
@@ -783,7 +805,7 @@ export class WindowsFileSystem {
     if (lastSep <= 2) {
       // Parent is drive root
       const drive = absPath.substring(0, 2).toUpperCase();
-      const root = this.drives.get(drive);
+      const root = this.openedDrive(drive);
       if (!root) return null;
       return [root, absPath.substring(3)];
     }
@@ -816,7 +838,7 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return this.makeRemoteDirectory(remote);
     const pair = this.resolveParent(absPath);
-    if (!pair) return { ok: false, error: 'The system cannot find the path specified.' };
+    if (!pair) return { ok: false, error: this.volumeRefusal(absPath) ?? 'The system cannot find the path specified.' };
     const [parent, childName] = pair;
     const key = childName.toLowerCase();
     if (parent.children.has(key)) {
@@ -836,6 +858,7 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return this.makeRemoteTree(remote);
     const drive = absPath.substring(0, 2).toUpperCase();
+    if (this.isLockedDrive(drive)) return { ok: false, error: BITLOCKER_ERRORS.LOCKED_VOLUME.text };
     let root = this.drives.get(drive);
     if (!root) {
       root = this.createEntry(drive, 'directory');
@@ -870,7 +893,7 @@ export class WindowsFileSystem {
       return remote.volume.removeDirectory(remote.path);
     }
     const entry = this.resolve(absPath);
-    if (!entry) return { ok: false, error: ERROR_PATH_NOT_FOUND };
+    if (!entry) return { ok: false, error: this.volumeRefusal(absPath) ?? ERROR_PATH_NOT_FOUND };
     if (entry.type !== 'directory') return { ok: false, error: ERROR_DIRECTORY };
     const refusal = this.refusalToRemove(entry, absPath);
     if (refusal !== null) return { ok: false, error: refusal };
@@ -888,7 +911,7 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return this.removeRemoteTree(remote, absPath);
     const entry = this.resolve(absPath);
-    if (!entry) return { ok: false, error: ERROR_PATH_NOT_FOUND };
+    if (!entry) return { ok: false, error: this.volumeRefusal(absPath) ?? ERROR_PATH_NOT_FOUND };
     if (entry.type !== 'directory') return { ok: false, error: ERROR_DIRECTORY };
 
     const pair = this.resolveParent(absPath);
@@ -1045,7 +1068,7 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return remote.volume.write(remote.path, content);
     const pair = this.resolveParent(absPath);
-    if (!pair) return { ok: false, error: 'The system cannot find the path specified.' };
+    if (!pair) return { ok: false, error: this.volumeRefusal(absPath) ?? 'The system cannot find the path specified.' };
     const [parent, childName] = pair;
     const key = childName.toLowerCase();
     const existing = parent.children.get(key);
@@ -1101,7 +1124,7 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return remote.volume.read(remote.path);
     const entry = this.resolve(absPath);
-    if (!entry) return { ok: false, error: 'The system cannot find the file specified.' };
+    if (!entry) return { ok: false, error: this.volumeRefusal(absPath) ?? 'The system cannot find the file specified.' };
     if (entry.type !== 'file') return { ok: false, error: 'Access is denied.' };
     const infected = this.openRefusal(absPath);
     if (infected !== null) return { ok: false, error: infected };
@@ -1113,7 +1136,7 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return remote.volume.remove(remote.path);
     const pair = this.resolveParent(absPath);
-    if (!pair) return { ok: false, error: 'The system cannot find the file specified.' };
+    if (!pair) return { ok: false, error: this.volumeRefusal(absPath) ?? 'The system cannot find the file specified.' };
     const [parent, childName] = pair;
     const key = childName.toLowerCase();
     const existing = parent.children.get(key);
@@ -1130,7 +1153,7 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return this.removeRemoteTree(remote, absPath);
     const pair = this.resolveParent(absPath);
-    if (!pair) return { ok: false, error: 'The system cannot find the path specified.' };
+    if (!pair) return { ok: false, error: this.volumeRefusal(absPath) ?? 'The system cannot find the path specified.' };
     const [parent, childName] = pair;
     const key = childName.toLowerCase();
     const existing = parent.children.get(key);
@@ -1148,7 +1171,7 @@ export class WindowsFileSystem {
       return { ok: false, error: ERROR_NOT_SUPPORTED };
     }
     const srcEntry = this.resolve(srcPath);
-    if (!srcEntry) return { ok: false, error: 'The system cannot find the file specified.' };
+    if (!srcEntry) return { ok: false, error: this.volumeRefusal(srcPath) ?? 'The system cannot find the file specified.' };
     if (srcEntry.type !== 'file') return { ok: false, error: 'Access is denied.' };
 
     const destEntry = this.resolve(destPath);
@@ -1191,7 +1214,7 @@ export class WindowsFileSystem {
 
   moveFile(srcPath: string, destPath: string): { ok: boolean; error?: string } {
     const srcEntry = this.resolve(srcPath);
-    if (!srcEntry) return { ok: false, error: 'The system cannot find the file specified.' };
+    if (!srcEntry) return { ok: false, error: this.volumeRefusal(srcPath) ?? 'The system cannot find the file specified.' };
 
     const destEntry = this.resolve(destPath);
     if (destEntry && destEntry.type === 'directory') {
@@ -1213,7 +1236,7 @@ export class WindowsFileSystem {
     if (this.isRemote(srcPath) || this.isRemote(destPath)) return this.moveAcrossVolumes(srcEntry, srcPath, destPath);
 
     const pair = this.resolveParent(destPath);
-    if (!pair) return { ok: false, error: 'The system cannot find the path specified.' };
+    if (!pair) return { ok: false, error: this.volumeRefusal(destPath) ?? 'The system cannot find the path specified.' };
     const [destParent, destName] = pair;
     const existing = destParent.children.get(destName.toLowerCase());
     if (existing && (existing.type === 'directory' || existing.attributes.has('readonly'))) {
@@ -1238,7 +1261,7 @@ export class WindowsFileSystem {
     const remote = this.remoteAt(absPath);
     if (remote !== null) return this.renameRemote(remote, absPath, newName);
     const pair = this.resolveParent(absPath);
-    if (!pair) return { ok: false, error: 'The system cannot find the file specified.' };
+    if (!pair) return { ok: false, error: this.volumeRefusal(absPath) ?? 'The system cannot find the file specified.' };
     const [parent, oldName] = pair;
     const oldKey = oldName.toLowerCase();
     const entry = parent.children.get(oldKey);
@@ -1404,6 +1427,7 @@ export class WindowsFileSystem {
    */
   listDrives(): string[] {
     return [...this.drives.keys()]
+      .filter((d) => !this.isLockedDrive(d))
       .map((d) => d.replace(/:.*$/, ':').toUpperCase())
       .sort();
   }
