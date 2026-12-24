@@ -1,3 +1,4 @@
+import { nameArgument, writtenName } from '../naming/QuotedNames';
 import type { OracleDatabase } from '../OracleDatabase';
 import { EXTENT_BLOCKS, SpaceQuota } from '../storage/SpaceQuota';
 import { ORACLE_ERRORS, missingFileOsLines, oracleError, osAdditionalInformation, osErrorLines } from '../OracleConfig';
@@ -68,11 +69,6 @@ function transferLine(action: 'exported' | 'imported', object: TableDataObject):
   return `${aligned(`. . ${action} `, dataObjectName(object), sizeText(object.bytes))}${String(object.rows).padStart(8)} rows`;
 }
 
-function identifier(text: string): string {
-  const trimmed = text.trim();
-  return /^".*"$/.test(trimmed) ? trimmed.slice(1, -1) : trimmed.toUpperCase();
-}
-
 function listOf(value: string | undefined): string[] | undefined {
   return value === undefined ? undefined : splitOutsideQuotes(value.trim().replace(/^\((.*)\)$/s, '$1'));
 }
@@ -111,8 +107,8 @@ class DataPumpJob {
       this.lines.push(...failure.lines, '');
       exitCode = EXIT_FATAL;
     }
-    if (this.logPath !== null) this.db.instance.writeDeviceFile(this.logPath, `${[';;; ', ...this.request.banner.slice(0, -1), ';;; ', this.connectedLine(), ...this.loggedLines()].join('\n')}\n`, TEXT_FILE_MODE);
-    return { lines: this.lines, exitCode };
+    if (this.logPath !== null) this.db.instance.writeDeviceFile(this.logPath, `${[';;; ', ...this.request.banner.slice(0, -1), ';;; ', this.connectedLine(), ...this.loggedLines()].map(writtenName).join('\n')}\n`, TEXT_FILE_MODE);
+    return { lines: this.lines.map(writtenName), exitCode };
   }
 
   private loggedLines(): string[] {
@@ -160,7 +156,7 @@ class DataPumpJob {
     const qualified = /^([^:/]+):(.+)$/.exec(spec.trim());
     const directory = qualified?.[1] ?? this.value('DIRECTORY') ?? (this.privileged ? DEFAULT_DIRECTORY : undefined);
     if (directory === undefined) return refuse(...prefix, ORACLE_ERRORS.ORA_39145, '');
-    return `${this.directoryPath(identifier(directory), access, prefix)}/${qualified?.[2] ?? spec.trim()}`;
+    return `${this.directoryPath(nameArgument(directory), access, prefix)}/${qualified?.[2] ?? spec.trim()}`;
   }
 
   private openLog(defaultName: string): void {
@@ -208,8 +204,8 @@ class DataPumpJob {
   private tableSelections(): TableSelection[] | undefined {
     return listOf(this.value('TABLES'))?.map(spec => {
       const match = /^(?:("[^"]+"|[^".:]+)\.)?("[^"]+"|[^".:]+)(?::(.+))?$/.exec(spec);
-      if (match === null) return { schema: this.user, pattern: identifier(spec), partition: null };
-      return { schema: match[1] === undefined ? this.user : identifier(match[1]), pattern: identifier(match[2]), partition: match[3] === undefined ? null : identifier(match[3]) };
+      if (match === null) return { schema: this.user, pattern: nameArgument(spec), partition: null };
+      return { schema: match[1] === undefined ? this.user : nameArgument(match[1]), pattern: nameArgument(match[2]), partition: match[3] === undefined ? null : nameArgument(match[3]) };
     });
   }
 
@@ -217,7 +213,7 @@ class DataPumpJob {
     const mode = this.mode();
     const estimateOnly = this.flag('ESTIMATE_ONLY');
     const selections = this.tableSelections();
-    const schemas = mode === 'SCHEMA' ? (listOf(this.value('SCHEMAS')) ?? [this.user]).map(identifier) : [...new Set((selections ?? []).map(selection => selection.schema))];
+    const schemas = mode === 'SCHEMA' ? (listOf(this.value('SCHEMAS')) ?? [this.user]).map(nameArgument) : [...new Set((selections ?? []).map(selection => selection.schema))];
     if (mode === 'FULL' && !this.privileged) refuse(ORACLE_ERRORS.ORA_31631, ORACLE_ERRORS.ORA_39161);
     if (!this.privileged && schemas.some(schema => schema !== this.user)) refuse(ORACLE_ERRORS.ORA_31631, ORACLE_ERRORS.ORA_39109);
     if (estimateOnly && this.value('DUMPFILE') !== undefined) refuse(ORACLE_ERRORS.ORA_39002, ORACLE_ERRORS.ORA_39201);
@@ -230,7 +226,7 @@ class DataPumpJob {
 
     const job = this.jobName(`SYS_EXPORT_${mode}`);
     this.lines.push(this.startingLine(job));
-    this.audit('EXPORT', `JOB_TYPE=${mode};DUMPER DIRECTORY=${identifier(this.value('DIRECTORY') ?? DEFAULT_DIRECTORY)}`, filters.content === 'METADATA_ONLY');
+    this.audit('EXPORT', `JOB_TYPE=${mode};DUMPER DIRECTORY=${nameArgument(this.value('DIRECTORY') ?? DEFAULT_DIRECTORY)}`, filters.content === 'METADATA_ONLY');
     const dump = this.unload(mode, schemas, selections, filters);
     const paths = exportedPaths(dump, mode, filters, this.privileged);
     if (estimateOnly) return this.estimate(job, mode, dump, paths);
@@ -342,7 +338,7 @@ class DataPumpJob {
   }
 
   private pairOf(text: string): [string, string] {
-    const parts = text.split(':').map(identifier);
+    const parts = text.split(':').map(nameArgument);
     return [parts[0], parts[parts.length - 1]];
   }
 
@@ -356,7 +352,7 @@ class DataPumpJob {
   private tableRemaps(): ReadonlyMap<string, string> {
     return new Map((listOf(this.value('REMAP_TABLE')) ?? []).map(spec => {
       const [from, to] = spec.split(':');
-      return [from.split('.').map(identifier).join('.'), identifier(to)];
+      return [from.split('.').map(nameArgument).join('.'), nameArgument(to)];
     }));
   }
 
@@ -380,7 +376,7 @@ class DataPumpJob {
   private selectFromDump(dump: DataPumpDump, mode: DataPumpMode): DataPumpDump {
     const objects = dump.objects ?? [];
     if (mode === 'SCHEMA') {
-      const wanted = (listOf(this.value('SCHEMAS')) ?? []).map(identifier);
+      const wanted = (listOf(this.value('SCHEMAS')) ?? []).map(nameArgument);
       const present = new Set([...dump.tables.map(entry => entry.schema), ...objects.map(object => object.owner), ...(dump.users ?? []).map(user => user.name)]);
       const missing = wanted.find(schema => !present.has(schema));
       if (missing !== undefined) refuse(ORACLE_ERRORS.ORA_39002, oracleError(ORACLE_ERRORS.ORA_39165, missing));

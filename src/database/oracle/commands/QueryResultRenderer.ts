@@ -5,7 +5,7 @@ import { binaryFloatingDisplay, binaryFloatingTypeOf, type BinaryFloatingType } 
 import type { ResultSet } from '../../engine/executor/ResultSet';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { coerceDateValue } from '../functions/dateSupport';
-import { renderDateFormat } from '../functions/dateFormatModel';
+import { dateColumnWidth, renderDateFormat } from '../functions/dateFormatModel';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { formatInterval, intervalPrecisionOf, parseIntervalText, type IntervalPrecision } from '../functions/intervalValue';
 import { alphanumericFormatWidth, findColumnFormat } from './ColumnCommand';
@@ -61,6 +61,7 @@ export interface PageTitles {
 }
 
 export interface RenderSettings {
+  bytesPerCharacter?: number;
   heading: boolean;
   pagesize: number;
   linesize: number;
@@ -190,7 +191,7 @@ export class QueryResultRenderer {
   }
 
   private dateDisplayWidth(): number {
-    return renderDateFormat(DATE_SAMPLE, this.settings.dateFormat, 'date', { language: this.settings.dateLanguage }).length;
+    return dateColumnWidth(DATE_SAMPLE, this.settings.dateFormat, this.settings.dateLanguage, this.settings.bytesPerCharacter ?? 1);
   }
 
   private declaredWidth(dataType: ResultSet['columns'][number]['dataType'] | undefined): number | undefined {

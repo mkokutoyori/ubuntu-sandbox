@@ -6,6 +6,7 @@
  */
 
 
+import { spelledName } from '@/database/oracle/naming/QuotedNames';
 import type { Errno } from '@/network/core/Errno';
 import { damagedBlocksIn } from '@/database/oracle/storage/DamagedBlocks';
 import { declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
@@ -534,8 +535,8 @@ export function createSQLPlusSession(
       // (user/pass@//host:port/service); the @-part was already
       // extracted above as the connect identifier.
       const slash = connArg.indexOf('/');
-      username = connArg.slice(0, slash);
-      password = connArg.slice(slash + 1).replace(/@.*$/, '');
+      username = spelledName(connArg.slice(0, slash));
+      password = connArg.slice(slash + 1).replace(/@.*$/, '').replace(/^"(.*)"$/, '$1');
     } else if (connArg !== 'AS') {
       username = connArg;
       // Would need password prompt — default to empty for now

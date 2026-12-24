@@ -17,6 +17,7 @@
  */
 
 
+import { spelledName, writtenName } from '../naming/QuotedNames';
 import type { StartupOutcome } from '../security/audit/InstanceLifecycleAudit';
 import { getSqlPlusColumnWidthMode } from './SqlPlusColumnWidthMode';
 import { PARAMETER_NAME_LENGTH, PARAMETER_TYPE_NAME_LENGTH, PARAMETER_TYPE_NAMES, PARAMETER_VALUE_LENGTH, paramType, effectiveParameterValues, parameterBytes, parameterDisplay } from '../views/_params';
@@ -2327,6 +2328,7 @@ export class SQLPlusSession {
         timestampTzFormat: session?.nlsTimestampTzFormat,
         decimalCharacter: session?.nls?.numberLocale().decimal,
         dateLanguage,
+        bytesPerCharacter: this.characterSet().bytesPerCharacter,
         serverZone: this.executor?.serverZone(),
         titles: {
           top: this.topTitle,
@@ -3107,7 +3109,7 @@ export class SQLPlusSession {
       case 'TRIMSPOOL': return [`trimspool ${onOff(this.settings.trimspool)}`];
       case 'TTITLE': return titleListing('ttitle', this.topTitle);
       case 'UNDERLINE': return [character('underline', this.settings.underline)];
-      case 'USER': return [`USER is "${this.currentUser}"`];
+      case 'USER': return [`USER is "${writtenName(this.currentUser)}"`];
       case 'VERIFY': return [`verify ${onOff(this.settings.verify)}`];
       case 'WRAP': return [`wrap : lines will be ${this.settings.wrap ? 'wrapped' : 'truncated'}`];
       case 'XMLOPTIMIZATIONCHECK': return ['xmloptimizationcheck OFF'];
@@ -3320,7 +3322,7 @@ export class SQLPlusSession {
     const credentials = connStr.includes('@') ? connStr.slice(0, connStr.indexOf('@')) : connStr;
     if (!credentials.includes('/')) return this.openConnectDialog(args);
     const slash = connStr.indexOf('/');
-    username = connStr.slice(0, slash);
+    username = spelledName(connStr.slice(0, slash));
     password = connStr.slice(slash + 1);
 
     // user/password@connect_identifier goes through Oracle Net (local
@@ -3755,10 +3757,10 @@ export class SQLPlusSession {
       return this.ok(blocks.flatMap((block, index) => (index === 0 ? block : ['', ...block])));
     }
 
-    const nameToken = /^(?:"[^"]*"|'[^']*'|\S+)/.exec(args)?.[0] ?? args;
-    const typedName = nameToken.replace(/^(["'])(.*)\1$/, '$2');
+    const nameLength = /^(?:"[^"]*"|'[^']*'|\S+)/.exec(args)![0].length;
+    const typedName = unquoted(args.slice(0, nameLength));
     const colName = typedName.toUpperCase();
-    const optionText = args.slice(nameToken.length).trim();
+    const optionText = args.slice(nameLength).trim();
 
     const stored = findColumnFormat(this.columnFormats, typedName);
     if (optionText === '') {

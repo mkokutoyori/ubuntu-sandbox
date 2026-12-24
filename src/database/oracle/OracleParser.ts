@@ -507,9 +507,7 @@ export class OracleParser extends BaseParser {
     if (this.matchKeyword('AS')) {
       return this.expectIdentifier();
     }
-    if (this.check(TokenType.IDENTIFIER)) {
-      return this.advance().value;
-    }
+    if (this.check(TokenType.IDENTIFIER) || this.check(TokenType.QUOTED_IDENTIFIER)) return this.expectIdentifier();
     return undefined;
   }
 

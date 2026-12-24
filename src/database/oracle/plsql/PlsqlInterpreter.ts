@@ -59,6 +59,7 @@ const PLS_INTEGER_SUBTYPE_FLOOR: Readonly<Record<string, number>> = { POSITIVE: 
 
 const UNHANDLED_USER_EXCEPTION = 'ORA-06510: PL/SQL: unhandled user-defined exception';
 const USER_DEFINED_SQLCODE = 1;
+const OPERAND_EXPECTED = /(?:[=<>+\-*/(,|]|\b(?:select|where|and|or|not|between|like|values|when|then|else|in|on|having|by))\s*$/i;
 const USER_DEFINED_SQLERRM = 'User-Defined Exception';
 
 function splitTopLevel(text: string): string[] {
@@ -819,8 +820,8 @@ export class PlsqlInterpreter {
   }
 
   private expandRecordDml(sql: string, scope: Scope): string {
-    const insert = /^(\s*INSERT\s+INTO\s+((?:[A-Za-z][\w$#]*\.)?[A-Za-z][\w$#]*)\s+VALUES\s+)([A-Za-z][\w$#]*)(\s*(?:RETURN(?:ING)?\b[\s\S]*)?;?\s*)$/i.exec(sql);
-    const update = /^(\s*UPDATE\s+((?:[A-Za-z][\w$#]*\.)?[A-Za-z][\w$#]*)(?:\s+[A-Za-z][\w$#]*)?\s+SET\s+)ROW\s*=\s*([A-Za-z][\w$#]*)(\s[\s\S]*|;?\s*)$/i.exec(sql);
+    const insert = /^(\s*INSERT\s+INTO\s+((?:[A-Za-z][\w$#\uE000-\uEFFF]*\.)?[A-Za-z][\w$#\uE000-\uEFFF]*)\s+VALUES\s+)([A-Za-z][\w$#\uE000-\uEFFF]*)(\s*(?:RETURN(?:ING)?\b[\s\S]*)?;?\s*)$/i.exec(sql);
+    const update = /^(\s*UPDATE\s+((?:[A-Za-z][\w$#\uE000-\uEFFF]*\.)?[A-Za-z][\w$#\uE000-\uEFFF]*)(?:\s+[A-Za-z][\w$#\uE000-\uEFFF]*)?\s+SET\s+)ROW\s*=\s*([A-Za-z][\w$#\uE000-\uEFFF]*)(\s[\s\S]*|;?\s*)$/i.exec(sql);
     const match = insert ?? update;
     if (match === null) return sql;
     const record = scope.findSlot(match[3])?.value;
@@ -1875,6 +1876,14 @@ export class PlsqlInterpreter {
       const c = sql[i];
       if (c === "'" || c === '"') {
         const end = quotedEnd(sql, i);
+        const quotedName = sql.slice(i + 1, end - 1);
+        const variable = c === '"' && OPERAND_EXPECTED.test(sql.slice(0, i)) && !/^\s*(?:\.|\(|=>)/.test(sql.slice(end)) && !listed.has(i) && columns?.has(quotedName.toUpperCase()) !== true
+          ? scope.findSlot(quotedName) : undefined;
+        if (variable) {
+          emit(this.toSqlLiteral(variable.value), { kind: this.hostBindSlots.has(variable) ? 'hostBind' : 'variable', key: quotedName.toUpperCase() });
+          i = end;
+          continue;
+        }
         emit(sql.slice(i, end), { kind: 'verbatim', text: sql.slice(i, end) });
         i = end;
         continue;

@@ -1,4 +1,5 @@
 import { ChannelSessions } from './core/channelSessions';
+import { writtenName } from '@/database/oracle/naming/QuotedNames';
 import type { ClientProcess, HostCapableDevice } from '@/network/equipment/HostCapabilities';
 import { fileLines, scriptTranscript } from './core/scriptTranscript';
 import { rmanNumbersMessages, rmanUsesNoCatalog } from './RmanCommandLine';
@@ -326,7 +327,7 @@ export class ReactiveRmanSubShell implements ISubShell {
     if (recorded && !answering) this._typed.push(line);
     if (/^\s*(?:EXIT|QUIT)\s*;?\s*$/i.test(line) && this._typed.length === 1) this._recordTyped('\n');
     const processed = this._processLine(line);
-    const result = { ...processed, output: this._resyncAnnounced(processed.output) };
+    const result = { ...processed, output: this._resyncAnnounced(processed.output).map(writtenName) };
     if (!connected && !this._readsCommandFile && this._isConnected()) this._session.recordPrompt?.(1);
     if (recorded && !this.continuing() && this._pendingDeletion === null && !result.exit) {
       this._recordTyped();
@@ -500,7 +501,8 @@ export class ReactiveRmanSubShell implements ISubShell {
     if (statement.trim() !== '') this._session.recordTyped?.(`${statement}${ending}`);
   }
 
-  private _printed(lines: readonly string[]): void {
+  private _printed(printed: readonly string[]): void {
+    const lines = printed.map(writtenName);
     if (lines.length > 0) this._recordTyped();
     this._spool.record(lines);
     this._session.recordPrinted?.(lines);

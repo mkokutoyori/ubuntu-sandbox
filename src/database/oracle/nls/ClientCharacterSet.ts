@@ -8,7 +8,10 @@ const FIRST_UPPER_BYTE = 0x80;
 const terminalEncoder = new TextEncoder();
 const terminalDecoder = new TextDecoder('utf-8');
 
+const MULTIBYTE_CLIENTS: Readonly<Record<string, number>> = { AL32UTF8: 4, UTF8: 3, ZHS16GBK: 2, JA16SJIS: 2 };
+
 export interface ClientCharacterSet {
+  readonly bytesPerCharacter: number;
   typed(text: string): string;
   shown(text: string): string;
   toServer(text: string): string;
@@ -17,9 +20,10 @@ export interface ClientCharacterSet {
 
 const unchanged = (text: string): string => text;
 
-const UNICODE_CLIENT: ClientCharacterSet = { typed: unchanged, shown: unchanged, toServer: unchanged, fromServer: unchanged };
+const unconvertedClient = (bytesPerCharacter: number): ClientCharacterSet => ({ bytesPerCharacter, typed: unchanged, shown: unchanged, toServer: unchanged, fromServer: unchanged });
 
 class SingleByteClient implements ClientCharacterSet {
+  readonly bytesPerCharacter = 1;
   private readonly encoded: ReadonlyMap<string, string>;
 
   constructor(private readonly table: SingleByteTable) {
@@ -52,7 +56,7 @@ const singleByteClients = new Map<string, ClientCharacterSet>();
 
 export function clientCharacterSetOf(name: string): ClientCharacterSet {
   const table = SINGLE_BYTE_TABLES[name.toUpperCase()];
-  if (table === undefined) return UNICODE_CLIENT;
+  if (table === undefined) return unconvertedClient(MULTIBYTE_CLIENTS[name.toUpperCase()] ?? 1);
   const known = singleByteClients.get(name) ?? new SingleByteClient(table);
   singleByteClients.set(name, known);
   return known;

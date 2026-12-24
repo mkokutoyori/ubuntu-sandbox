@@ -2,6 +2,7 @@ import type { OracleDatabase } from '../OracleDatabase';
 import type { OracleExecutor } from '../OracleExecutor';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { identifierNamed, objectNameParts } from './SqlPlusObjectName';
+import { writtenName } from '../naming/QuotedNames';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { dictionaryColumns, relationColumns, type DescribedColumn } from './RelationColumns';
 
@@ -34,7 +35,22 @@ export type DescribedObject =
   | { readonly kind: 'circular-synonym' }
   | { readonly kind: 'missing'; readonly error: string };
 
-export function describeObject(
+export function describeObject(...request: Parameters<typeof describedAsStored>): DescribedObject {
+  const described = describedAsStored(...request);
+  switch (described.kind) {
+    case 'columns': return { ...described, columns: described.columns.map((column) => ({ ...column, name: writtenName(column.name) })) };
+    case 'package': return { ...described, members: described.members.map(withWrittenParameters) };
+    case 'unit': return withWrittenParameters(described);
+    case 'missing': return { ...described, error: writtenName(described.error) };
+    default: return described;
+  }
+}
+
+const withWrittenParameters = <T extends { readonly name: string; readonly parameters: readonly DescribedArgument[] }>(unit: T): T => ({
+  ...unit, name: writtenName(unit.name), parameters: unit.parameters.map((parameter) => ({ ...parameter, name: writtenName(parameter.name) })),
+});
+
+function describedAsStored(
   db: OracleDatabase,
   executor: OracleExecutor | null,
   currentSchema: string,

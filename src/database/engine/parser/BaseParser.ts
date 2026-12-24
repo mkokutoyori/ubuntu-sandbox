@@ -3805,6 +3805,7 @@ export abstract class BaseParser {
   protected parseOptionalAlias(): string | undefined {
     if (this.pivotAhead()) return undefined;
     if (this.matchKeyword('AS')) return this.expectIdentifierOrString();
+    if (this.check(TokenType.QUOTED_IDENTIFIER)) return this.expectIdentifier();
     if (this.check(TokenType.IDENTIFIER) && !this.isStatementBoundary()) {
       return this.advance().value;
     }

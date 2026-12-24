@@ -87,7 +87,7 @@ function unknownWhereName(sql: string, known: ReadonlySet<string>, declared: Rea
   const start = where.index + where[0].length;
   const masked = sql.slice(start).replace(/'(?:[^']|'')*'/g, quoted => ' '.repeat(quoted.length)).replace(/"[^"]*"/g, quoted => ' '.repeat(quoted.length));
   if (COMPLEX_WHERE.test(masked)) return null;
-  for (const token of masked.matchAll(/(?<![\w$#.:"@])([A-Za-z_][\w$#]*)(?![\w$#]*\s*[.(@])/g)) {
+  for (const token of masked.matchAll(/(?<![\w$#.:"@])([A-Za-z_][\w$#\uE000-\uEFFF]*)(?![\w$#\uE000-\uEFFF]*\s*[.(@])/g)) {
     const upper = token[1].toUpperCase();
     if (WHERE_WORDS.has(upper) || PSEUDO_COLUMNS.has(upper) || PLSQL_PSEUDO_NAMES.has(upper) || known.has(upper) || declared.has(upper)) continue;
     return { name: token[1], offset: start + token.index };
@@ -97,16 +97,16 @@ function unknownWhereName(sql: string, known: ReadonlySet<string>, declared: Rea
 
 function unknownColumn(sql: string, table: string[], declared: ReadonlySet<string>): { name: string; offset: number } | null {
   const known = new Set(table);
-  const update = /^\s*UPDATE\s+(?:[\w$#]+\s*\.\s*)?[\w$#]+(?:\s+[\w$#]+)?\s+SET\s+([\s\S]*?)(?:\bWHERE\b|$)/i.exec(sql);
+  const update = /^\s*UPDATE\s+(?:[\w$#\uE000-\uEFFF]+\s*\.\s*)?[\w$#\uE000-\uEFFF]+(?:\s+[\w$#\uE000-\uEFFF]+)?\s+SET\s+([\s\S]*?)(?:\bWHERE\b|$)/i.exec(sql);
   if (update !== null) {
-    for (const assignment of update[1].matchAll(/(?:^|,)\s*([\w$#]+)\s*=/g)) {
+    for (const assignment of update[1].matchAll(/(?:^|,)\s*([\w$#\uE000-\uEFFF]+)\s*=/g)) {
       if (!known.has(assignment[1].toUpperCase())) return { name: assignment[1], offset: update.index + update[0].indexOf(update[1]) + assignment.index + assignment[0].indexOf(assignment[1]) };
     }
     return unknownWhereName(sql, known, declared);
   }
-  const select = /^\s*SELECT\s+([\w$#\s,]+?)\s+(?:INTO\s+[\w$#\s,.]+?\s+)?FROM\s+(?:[\w$#]+\s*\.\s*)?[\w$#]+(?:\s+[\w$#]+)?\s*(?:WHERE\b[\s\S]*)?$/i.exec(sql);
+  const select = /^\s*SELECT\s+([\w$#\s,]+?)\s+(?:INTO\s+[\w$#\s,.]+?\s+)?FROM\s+(?:[\w$#\uE000-\uEFFF]+\s*\.\s*)?[\w$#\uE000-\uEFFF]+(?:\s+[\w$#\uE000-\uEFFF]+)?\s*(?:WHERE\b[\s\S]*)?$/i.exec(sql);
   if (select !== null && !/\b(?:JOIN|UNION|GROUP|ORDER|CONNECT)\b/i.test(sql)) {
-    for (const item of select[1].matchAll(/[\w$#]+/g)) {
+    for (const item of select[1].matchAll(/[\w$#\uE000-\uEFFF]+/g)) {
       const upper = item[0].toUpperCase();
       if (upper === 'DISTINCT' || upper === 'ALL' || upper === 'AS' || PSEUDO_COLUMNS.has(upper) || /^\d/.test(upper) || known.has(upper)) continue;
       if (select[1].slice(0, item.index).trimEnd().match(/\w$/) !== null && !select[1].slice(0, item.index).trimEnd().endsWith(',')) continue;
@@ -311,7 +311,7 @@ function invalidCallErrors(unit: StoredUnitLike, sourceLines: readonly string[],
   const bodyStart = header === null ? 0 : header.index + header[0].length;
   for (const [name, qualified] of invalidUnits) {
     if (name === unit.name.toUpperCase()) continue;
-    const occurrence = new RegExp(`(?:^|[^\\w.])(${name.replace(/[$#]/g, '\\$&')})(?![\\w$#])`, 'i').exec(code.slice(bodyStart));
+    const occurrence = new RegExp(`(?:^|[^\\w.])(${name.replace(/[$#]/g, '\\$&')})(?![\\w$#\\uE000-\\uEFFF])`, 'i').exec(code.slice(bodyStart));
     if (occurrence === null) continue;
     const identifierAt = bodyStart + occurrence.index + occurrence[0].length - name.length;
     const boundaries = [...code.slice(0, identifierAt).matchAll(/(?:;|\b(?:BEGIN|THEN|ELSE|LOOP)\b)\s*/gi)];
@@ -331,7 +331,7 @@ function defaultedOutputErrors(unit: StoredUnitLike, sourceLines: readonly strin
   const errors: PlsqlCompilationError[] = [];
   if (defaulted.size === 0) return errors;
   const { text, lineStarts } = flatSource(sourceLines);
-  for (const word of text.matchAll(/(?<=[(,]\s*)[\w$#]+(?=\s)/g)) {
+  for (const word of text.matchAll(/(?<=[(,]\s*)[\w$#\uE000-\uEFFF]+(?=\s)/g)) {
     if (defaulted.delete(word[0].toUpperCase())) errors.push({ ...positionOf(word.index, lineStarts), text: ORACLE_ERRORS.PLS_00230 });
   }
   return errors;

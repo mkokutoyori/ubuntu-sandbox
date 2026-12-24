@@ -403,6 +403,17 @@ export function renderDateFormat(d: Date, format: string, subject: DateFormatSub
   return rendered;
 }
 
+const CALENDAR_NAME_ELEMENTS: ReadonlySet<string> = new Set(['MONTH', 'MON', 'DAY', 'DY']);
+
+export function dateColumnWidth(sample: Date, format: string, language: string | undefined, bytesPerCharacter: number): number {
+  const names = languageNames(language);
+  const nameBytes = tokenizeDateFormat(format, 'date').reduce((total, token) => {
+    const spec = token.kind === 'element' && CALENDAR_NAME_ELEMENTS.has(token.name) ? ELEMENTS.get(token.name) : undefined;
+    return spec?.kind === 'text' ? total + spec.render(sample, true, 'upper', names).length * (bytesPerCharacter - 1) : total;
+  }, 0);
+  return renderDateFormat(sample, format, 'date', { language }).length + nameBytes;
+}
+
 export function dateFormatLength(format: string, bytesPerCharacter: number, subject: DateFormatSubject = 'timestamp'): number {
   let length = 0;
   for (const token of tokenizeDateFormat(format, subject)) {
