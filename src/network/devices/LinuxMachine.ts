@@ -22,6 +22,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { ikePayloadLength } from '../ipsec/exchange/IkeWire';
 import { mentionsNetworkPath } from '@/bash/runtime/ShellConnection';
 import { ShellNetworkPort } from './linux/ShellNetworkPort';
 import type { ClientProcess, ClientProgram } from '../equipment/HostCapabilities';
@@ -189,7 +190,7 @@ import {
 } from '../core/types';
 
 // Linux kernel / userspace
-import { LinuxCommandExecutor, afterPrompts, type ForegroundResult, type SudoChallenge } from './linux/LinuxCommandExecutor';
+import { LinuxCommandExecutor, afterPrompts, type ForegroundResult, type OracleProgramLaunch, type SudoChallenge } from './linux/LinuxCommandExecutor';
 import { INIT_PID, SIGNAL_NUMBERS, type ProcessInfo, type Signal } from './linux/LinuxProcessManager';
 import { sampleVmstat } from './linux/system/Vmstat';
 import { sampleMpstat, mpstatBanner, type MpstatArgs } from './linux/system/Mpstat';
@@ -423,6 +424,8 @@ interface NetworkState {
 const WEB_SERVER_USER = 'www-data';
 const SSHD_REEXEC = '/usr/sbin/sshd -D -R';
 const NOBODY: PathActor = { uid: 65534, gid: 65534 };
+
+const CRON_WAKES_AFTER_THE_MINUTE_MS = 1_000;
 
 export abstract class LinuxMachine extends EndHost
   implements UserAccountHost, ShellIdentityHost, FileEditorHost {
@@ -1382,9 +1385,9 @@ export abstract class LinuxMachine extends EndHost
         if (sourceIP instanceof IPAddress && destinationIP instanceof IPAddress) listener({ sourceIP, destinationIP, udp });
       }, 'charon', { pid: this.charonPid ?? undefined, uid: 0 }) !== false,
       closeUdp: (port) => this.udpClose(port),
-      sendUdp: (destination, port, payload) => this.sendUdpDatagram({
-        destination, destinationPort: port, sourcePort: port, payload,
-        payloadBytes: payload instanceof Uint8Array ? payload.length : 64,
+      sendUdp: (destination, port, payload, destinationPort = port) => this.sendUdpDatagram({
+        destination, destinationPort, sourcePort: port, payload,
+        payloadBytes: ikePayloadLength(payload),
       }),
       addVirtualIp: (iface, address) => { this.addSecondaryInterfaceIP(iface, address, SubnetMask.fromCIDR(32)); },
       removeVirtualIp: (iface, address) => { this.removeSecondaryInterfaceIP(iface, address); },
@@ -2143,8 +2146,16 @@ export abstract class LinuxMachine extends EndHost
   private cronTimer: symbol | null = null;
   private startCronTicker(): void {
     if (this.cronTimer !== null) return;
-    this.cronTimer = this.hostTimers.setInterval(() => this.cronTick(), 60_000);
+    this.armCronWakeUp();
     this.cronTick(this.executor.simulatedDate(), 'align');
+  }
+
+  private armCronWakeUp(): void {
+    const intoTheMinute = this.executor.simulatedDate().getTime() % 60_000;
+    this.cronTimer = this.hostTimers.setTimeout(() => {
+      this.armCronWakeUp();
+      this.cronTick();
+    }, 60_000 - intoTheMinute + CRON_WAKES_AFTER_THE_MINUTE_MS);
   }
 
   cronTick(at: Date = this.executor.simulatedDate(), tour: 'run' | 'align' = 'run'): void {
@@ -6490,6 +6501,16 @@ export abstract class LinuxMachine extends EndHost
   exportedEnvironment(session?: LinuxShellSession): Readonly<Record<string, string>> {
     const read = (): Readonly<Record<string, string>> => ({ ...this.executor.commandEnvironment() });
     return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, read, { capture: false }) : read();
+  }
+
+  oracleClientEnvironment(session?: LinuxShellSession): Readonly<Record<string, string>> {
+    const read = (): Readonly<Record<string, string>> => this.executor.oracleClientEnvironment();
+    return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, read) : read();
+  }
+
+  launchOracleProgram(program: string, assignments: Readonly<Record<string, string>>, session?: LinuxShellSession): OracleProgramLaunch | null {
+    const prepare = (): OracleProgramLaunch | null => this.executor.prepareOracleProgram(program, { ...this.executor.commandEnvironment(), ...assignments });
+    return session !== undefined && !session.disposed ? this.sessionSwap.withinSync(session, prepare) : prepare();
   }
 
   oracleClientFiles(session?: LinuxShellSession): ClientFiles {

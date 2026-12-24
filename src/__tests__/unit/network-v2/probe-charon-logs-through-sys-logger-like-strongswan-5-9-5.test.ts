@@ -192,13 +192,15 @@ describe('ipsec down and a DELETE from the peer', () => {
     await v2.laptop.executeCommand('sudo ipsec up siege');
     v2.fgt.getIpsecEngine().clearSAsForPeer('203.0.113.50');
 
-    const tail = async (laptop: LinuxPC) => (await charonLines(laptop, '/var/log/syslog')).slice(-3);
-    expect(await tail(v1.laptop)).toEqual([
+    const tail = async (laptop: LinuxPC, count: number) => (await charonLines(laptop, '/var/log/syslog')).slice(-count);
+    expect(await tail(v1.laptop, 5)).toEqual([
       expect.stringMatching(/\[IKE\] CHILD_SA siege\{1\} established/),
+      expect.stringMatching(/\[IKE\] received DELETE for ESP CHILD_SA with SPI [0-9a-f]{8}$/),
+      expect.stringMatching(/\[IKE\] closing CHILD_SA siege\{1\} with SPIs [0-9a-f]{8}_i \(0 bytes\) [0-9a-f]{8}_o \(0 bytes\) and TS /),
       expect.stringMatching(logged('IKE', 'received DELETE for IKE_SA siege[1]')),
       expect.stringMatching(logged('IKE', 'deleting IKE_SA siege[1] between 203.0.113.50[203.0.113.50]...203.0.113.1[203.0.113.1]')),
     ]);
-    expect(await tail(v2.laptop)).toEqual([
+    expect(await tail(v2.laptop, 3)).toEqual([
       expect.stringMatching(logged('IKE', 'received DELETE for IKE_SA siege[1]')),
       expect.stringMatching(logged('IKE', 'deleting IKE_SA siege[1] between 203.0.113.50[203.0.113.50]...203.0.113.1[CN=203.0.113.1]')),
       expect.stringMatching(logged('IKE', 'IKE_SA deleted')),

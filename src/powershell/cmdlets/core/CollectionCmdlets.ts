@@ -165,7 +165,7 @@ export class WhereObjectCmdlet implements ICmdlet {
   }
 }
 
-function isTruthy(val: PSValue): boolean {
+export function isTruthy(val: PSValue): boolean {
   if (val === null || val === undefined) return false;
   if (typeof val === 'boolean') return val;
   if (typeof val === 'number')  return val !== 0;
@@ -370,6 +370,14 @@ export class SelectObjectCmdlet implements ICmdlet {
 
 // ─── Sort-Object ──────────────────────────────────────────────────────────
 
+function compareSortKeys(left: PSValue, right: PSValue, ignoreCase: boolean): number {
+  const leftNumber = Number(left), rightNumber = Number(right);
+  const numeric = !isNaN(leftNumber) && !isNaN(rightNumber) && left !== null && left !== '' && right !== null && right !== '';
+  if (numeric) return leftNumber - rightNumber;
+  const leftText = String(left ?? ''), rightText = String(right ?? '');
+  return ignoreCase ? leftText.toLowerCase().localeCompare(rightText.toLowerCase()) : leftText.localeCompare(rightText);
+}
+
 export class SortObjectCmdlet implements ICmdlet {
   readonly name = 'sort-object';
   readonly parameters = ['Property', 'InputObject', 'Descending', 'Unique', 'CaseSensitive', 'Culture', 'Stable', 'Top', 'Bottom'] as const;
@@ -406,22 +414,12 @@ export class SortObjectCmdlet implements ICmdlet {
       return item;
     };
 
-    const cmp1 = (av: PSValue, bv: PSValue): number => {
-      const an = Number(av), bn = Number(bv);
-      const bothNum = !isNaN(an) && !isNaN(bn)
-        && av !== null && av !== '' && bv !== null && bv !== '';
-      if (bothNum) return an - bn;
-      const as = String(av ?? ''), bs = String(bv ?? '');
-      return ci ? as.toLowerCase().localeCompare(bs.toLowerCase())
-                : as.localeCompare(bs);
-    };
-
     // Stable multi-key sort (PowerShell's Sort-Object is stable).
     const sorted = input
       .map((v, i) => [v, i] as [PSValue, number])
       .sort(([a, ia], [b, ib]) => {
         for (const ka of keyArgs) {
-          const c = cmp1(keyVal(a, ka), keyVal(b, ka));
+          const c = compareSortKeys(keyVal(a, ka), keyVal(b, ka), ci);
           if (c !== 0) return desc ? -c : c;
         }
         return ia - ib; // stable
@@ -505,27 +503,29 @@ export class GroupObjectCmdlet implements ICmdlet {
     const sb = isScriptBlockValue(keyArg) ? (keyArg as PSScriptBlock) : null;
     const props = sb ? [] : stringArgs(ctx.positional, ctx.named, 'property');
 
-    const keyOf = (item: PSValue): string => {
-      if (sb) return psValueToString(ctx.invokeBlock(sb, item));
-      if (props.length === 0) return psValueToString(item);
-      // Multi-property keys join with ", " (matches real Group-Object).
+    const ignoreCase = !isTruthy(ctx.named['casesensitive'] ?? false);
+    const keysOf = (item: PSValue): PSValue[] => {
+      if (sb) return [ctx.invokeBlock(sb, item)];
+      if (props.length === 0) return [item];
       const rec = item as Record<string, PSValue>;
       return props.map(p => {
         const k = Object.keys(rec).find(x => x.toLowerCase() === p.toLowerCase());
-        return psValueToString(k ? rec[k] : null);
-      }).join(', ');
+        return k ? rec[k] : null;
+      });
     };
+    const compare = (left: PSValue[], right: PSValue[]): number =>
+      left.map((key, index) => compareSortKeys(key, right[index], ignoreCase)).find(order => order !== 0) ?? 0;
 
-    const groups: Record<string, PSValue[]> = {};
-    for (const item of input) {
-      const key = keyOf(item);
-      if (!groups[key]) groups[key] = [];
-      groups[key].push(item);
+    const groups: { readonly keys: PSValue[]; readonly members: PSValue[] }[] = [];
+    for (const entry of input.map(item => ({ item, keys: keysOf(item) })).sort((a, b) => compare(a.keys, b.keys))) {
+      const last = groups[groups.length - 1];
+      if (last && compare(last.keys, entry.keys) === 0) last.members.push(entry.item);
+      else groups.push({ keys: entry.keys, members: [entry.item] });
     }
 
-    return Object.entries(groups).map(([k, v]) => {
-      const obj: Record<string, PSValue> = { Name: k, Count: v.length };
-      if (!noElement) obj['Group'] = v;
+    return groups.map(({ keys, members }) => {
+      const obj: Record<string, PSValue> = { Name: keys.map(psValueToString).join(', '), Count: members.length };
+      if (!noElement) obj['Group'] = members;
       return obj;
     });
   }

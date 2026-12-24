@@ -1,3 +1,4 @@
+import { shellSpacesItsPrompt } from '@/terminal/core/promptSpacing';
 import { autoPair, type PairEdit } from '@/terminal/completion/sql/autoPair';
 import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
@@ -110,6 +111,7 @@ export interface OutputLine {
    * scrollback (the `@` would appear to belong to a foreign vendor).
    */
   promptText?: string;
+  followsEmptyLine?: boolean;
   promptSegments?: TextSegment[];
 }
 
@@ -958,6 +960,15 @@ export abstract class TerminalSession {
     if (!silent) this.notify();
   }
 
+  get promptFollowsEmptyLine(): boolean {
+    return this.lines.length > 0 && this.shellSpacesPrompt();
+  }
+
+  protected shellSpacesPrompt(): boolean {
+    const shell = this.activeShell;
+    return shell !== null && this.inputMode.type === 'normal' && shellSpacesItsPrompt(shell);
+  }
+
   addLine(text: string, type: string = 'normal'): void {
     this.pushLine(
       { id: nextLineId(), text, type },
@@ -975,7 +986,7 @@ export abstract class TerminalSession {
    */
   addEchoLine(promptText: string, command: string, type: string = 'prompt'): void {
     const promptSegments = this.promptSegmentsOf(promptText);
-    this.pushLine({ id: nextLineId(), text: command, type, promptText, ...(promptSegments === null ? {} : { promptSegments }) }, 'input');
+    this.pushLine({ id: nextLineId(), text: command, type, promptText, ...(this.promptFollowsEmptyLine ? { followsEmptyLine: true } : {}), ...(promptSegments === null ? {} : { promptSegments }) }, 'input');
   }
 
   /**

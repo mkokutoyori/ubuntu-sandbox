@@ -84,7 +84,9 @@ export const packageFunctions: SqlFunctionBundle = {
 
   'DBMS_UTILITY.FORMAT_ERROR_STACK': () => '',
 
-  'DBMS_METADATA.GET_DDL': (args, ctx) => ctx.metadataDdl(args),
+  'DBMS_METADATA.GET_DDL': (args, ctx) => ctx.metadataFunction('GET_DDL', args),
+  'DBMS_METADATA.GET_DEPENDENT_DDL': (args, ctx) => ctx.metadataFunction('GET_DEPENDENT_DDL', args),
+  'DBMS_METADATA.GET_GRANTED_DDL': (args, ctx) => ctx.metadataFunction('GET_GRANTED_DDL', args),
 
   'DBMS_STATS.GET_PREFS': ([name]) => {
     const preference = STATISTICS_PREFERENCES[String(name ?? '').toUpperCase()];

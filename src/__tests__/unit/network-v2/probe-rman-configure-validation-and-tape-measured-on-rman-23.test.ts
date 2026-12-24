@@ -46,7 +46,7 @@ describe('CONFIGURE validation', () => {
 });
 
 describe('the tape device', () => {
-  const failure = /Starting backup at \S+\n[\s\S]*RMAN-03002: failure of backup command at [^\n]*\nORA-19554: error allocating device, device type: SBT_TAPE, device name: \nORA-27211: failed to load media management library\nAdditional information: 2/;
+  const failure = /Starting backup at \S+\n[\s\S]*RMAN-03002: failure of backup command at [^\n]*\nORA-19554: error allocating device, device type: SBT_TAPE, device name: \nORA-27211: Failed to load Media Management Library\nAdditional information: 2/;
 
   it('a default device type SBT makes BACKUP fail without a channel or a set', () => {
     run('CONFIGURE DEFAULT DEVICE TYPE TO SBT;');

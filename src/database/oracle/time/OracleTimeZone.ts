@@ -50,6 +50,16 @@ export function oracleDateText(atMs: number, offsetMin: number): string {
   return shifted(atMs, offsetMin).toISOString().slice(0, 19).replace('T', ' ');
 }
 
+export const MAX_FRACTIONAL_PRECISION = 9;
+
+export function withFractionalPrecision(timestamp: string, digits: number): string {
+  const [, wall, zone] = /^(\S+ \S+)( .*)?$/.exec(timestamp) ?? ['', timestamp, ''];
+  if (digits >= 3) return timestamp;
+  const unit = 10 ** (3 - digits);
+  const rounded = new Date(Math.round(Date.parse(`${wall.replace(' ', 'T')}Z`) / unit) * unit);
+  return `${rounded.toISOString().slice(0, 23).replace('T', ' ')}${zone ?? ''}`;
+}
+
 export function oracleTimestampText(atMs: number, offsetMin: number): string {
   const stamp = shifted(atMs, offsetMin).toISOString().slice(0, 23).replace('T', ' ');
   return `${stamp} ${formatOracleOffset(offsetMin)}`;

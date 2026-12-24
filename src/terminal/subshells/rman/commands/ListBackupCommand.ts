@@ -29,7 +29,7 @@ const RMAN_TABLE: TableStyle = { gap: 1, rule: true };
 
 export const LIST_BACKUP_SCOPE = 'DATABASE|DATAFILE\\s+\\d+(?:\\s*,\\s*\\d+)*|TABLESPACE\\s+\\w[\\w$#]*(?:\\s*,\\s*\\w[\\w$#]*)*|ARCHIVELOG ALL|CONTROLFILE|SPFILE';
 
-export type ListVariant = 'LIKE_REFUSED' | 'COPY_FILTERED' | 'ARCHIVELOG_COPY_TAGGED' | 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'EXPIRED_COPY' | 'EXPIRED_COPY_RECOVERABLE' | 'COPY' | 'COPY_RECOVERABLE' | 'INCARNATION' | 'TAG' | 'BACKUPSET' | 'RESTORE_POINT' | 'PLUGGABLE' | 'FOREIGN_ARCHIVELOG' | 'EXPIRED_DATAFILECOPY' | 'DATAFILECOPY_KEY' | 'RAFTLOG' | 'DATAFILECOPY_TAG' | 'DATAFILECOPY_NAME' | 'DATAFILECOPY_LIKE';
+export type ListVariant = 'LIKE_REFUSED' | 'COPY_FILTERED' | 'ARCHIVELOG_COPY_TAGGED' | 'SUMMARY' | 'DETAIL' | 'OF' | 'BY_FILE' | 'ARCHIVELOG' | 'EXPIRED' | 'EXPIRED_COPY_RECOVERABLE' | 'COPY' | 'COPY_RECOVERABLE' | 'INCARNATION' | 'TAG' | 'BACKUPSET' | 'RESTORE_POINT' | 'FOREIGN_ARCHIVELOG';
 
 export function backsUp(set: BackupSet, specification: string, tablespaceFiles: ReadonlySet<number>): boolean {
   if (/^TABLESPACE\s+\S+/i.test(specification)) return set.datafiles.some(entry => tablespaceFiles.has(entry.fileNo));
@@ -112,12 +112,7 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
       ];
       return ok([...renderTable(shown, columns, { gap: 1, rule: true }), '']);
     }
-    if (this.variant === 'EXPIRED_DATAFILECOPY') return ok([NO_DATAFILE_COPY, '']);
     if (this.variant === 'FOREIGN_ARCHIVELOG') return ok([NO_FOREIGN_ARCHIVED_LOG, '']);
-    if (this.variant === 'EXPIRED_COPY') return ok([NO_DATAFILE_COPY, NO_CONTROLFILE_COPY, NO_ARCHIVED_LOG, '']);
-    if (this.variant === 'PLUGGABLE') {
-      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), rmanMessage(RMAN_ERRORS.RMAN_06813, (args[0] ?? '').toUpperCase())));
-    }
     if (this.variant === 'INCARNATION') {
       const named = args.find(arg => arg !== undefined && arg !== '');
       if (named !== undefined && named.toUpperCase() !== ctx.dbName.toUpperCase()) return ok(['']);
@@ -160,35 +155,6 @@ export class ListBackupCommand implements IRmanCommand<string[]> {
     }
     if (this.variant === 'EXPIRED' && /^ARCHIVELOG\b/i.test(args[0] ?? '') && ctx.getArchivedLogs) {
       return ok(this._archivedLogCopies(parseArchivedLogRange(args[0]), snap.value.sets, ctx, true));
-    }
-    if (this.variant === 'EXPIRED') {
-      const expiredKeys = new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey));
-      const expiredSets = snap.value.sets.filter(set => expiredKeys.has(set.bsKey));
-      if (expiredSets.length === 0) return ok([NO_BACKUP, '']);
-      return ok((args[0] ?? '').toUpperCase() === 'SUMMARY' ? backupSummaryLines(expiredSets, ctx) : this._detail(expiredSets, ctx));
-    }
-    if (this.variant === 'RAFTLOG') return ok([]);
-    if (this.variant === 'DATAFILECOPY_TAG') {
-      const tag = (args[0] ?? '').replace(/^'|'$/g, '').toUpperCase();
-      const tagged = selectDatafileCopies(snap.value.sets, ctx, {}).filter(set => set.tag.label.toUpperCase() === tag);
-      if (tagged.length > 0) return ok([...datafileCopyLines(tagged, ctx), '']);
-      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_20232));
-    }
-    if (this.variant === 'DATAFILECOPY_NAME' || this.variant === 'DATAFILECOPY_LIKE') {
-      const text = (args[0] ?? '').replace(/^'|'$/g, '');
-      const all = selectDatafileCopies(snap.value.sets, ctx, {});
-      const absolute = text.startsWith('/') ? text : `${ORACLE_CONFIG.HOME}/dbs/${text}`;
-      const matches = this.variant === 'DATAFILECOPY_NAME' ? (set: BackupSet): boolean => set.pieces.some(piece => piece.path === absolute) : ((): ((set: BackupSet) => boolean) => { const pattern = likeRegExp(text); return set => set.pieces.some(piece => pattern.test(piece.path)); })();
-      const found = all.filter(matches);
-      if (found.length > 0) return ok([...datafileCopyLines(found, ctx), '']);
-      if (this.variant === 'DATAFILECOPY_LIKE') return ok([NO_DATAFILE_COPY, '']);
-      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_20230, rmanMessage(RMAN_ERRORS.RMAN_06015, absolute)));
-    }
-    if (this.variant === 'DATAFILECOPY_KEY') {
-      const key = Number(args[0]);
-      const found = selectDatafileCopies(snap.value.sets, ctx, {}).filter(set => set.bsKey === key);
-      if (found.length === 0) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'list', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_20230));
-      return ok([...datafileCopyLines(found, ctx), '']);
     }
     if (this.variant === 'EXPIRED_COPY_RECOVERABLE') {
       if (args[0] !== undefined) return this._copies(snap.value.sets, args[0], ctx, new Set<number>(), true);

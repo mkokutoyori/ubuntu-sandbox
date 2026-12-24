@@ -27,6 +27,11 @@ export class PartitionAdmin {
     });
   }
 
+  private describeTemplate(meta: TableMeta): void {
+    const subpartitioning = meta.partitioning?.subpartitioning;
+    for (const entry of subpartitioning?.template ?? []) if ((entry.bounds ?? []).length > 0) entry.highValue = renderHighValue(entry.bounds!, meta.columns, subpartitioning!);
+  }
+
   describe(meta: TableMeta, partition: PartitionMeta): void {
     partition.highValue = renderHighValue(partition.bounds ?? [], meta.columns, meta.partitioning!);
     this.populateSubpartitions(meta, partition);
@@ -137,9 +142,9 @@ export class PartitionAdmin {
     meta.partitioning!.partitions[at.partition].subpartitions![at.sub].name = newName.toUpperCase();
   }
 
-  requireInTarget(meta: TableMeta, schema: string, table: string, row: StorageRow, target: (row: StorageRow) => boolean): void {
+  requireInTarget(row: StorageRow, target: (row: StorageRow) => boolean): void {
     if (!target(row)) {
-      fail(ORACLE_ERRORS.ORA_14401, renderKey(keyOf(meta, row)[0] ?? null), `${schema}.${table}`);
+      fail(ORACLE_ERRORS.ORA_14401);
     }
   }
 
@@ -168,6 +173,7 @@ export class PartitionAdmin {
   initialise(meta: TableMeta): void {
     const partitioning = meta.partitioning;
     if (!partitioning) return;
+    this.describeTemplate(meta);
     for (const column of partitioning.columns) {
       if (!meta.columns.some(candidate => candidate.name.toUpperCase() === column.toUpperCase())) fail(ORACLE_ERRORS.ORA_14030);
     }
@@ -194,17 +200,14 @@ export class PartitionAdmin {
     }
   }
 
-  routeInsert(meta: TableMeta, schema: string, table: string, row: StorageRow): void {
+  routeInsert(meta: TableMeta, row: StorageRow): void {
     const partitioning = meta.partitioning;
     if (!partitioning) return;
     const located = locatePartition(meta, row);
     if (located >= 0) {
       if (partitioning.subpartitioning) {
         const locatedSub = locateSubpartition(meta, row, located);
-        if (locatedSub < 0) {
-          const keys = [...keyOf(meta, row), ...subpartitionKeyOf(meta, row)];
-          fail(ORACLE_ERRORS.ORA_14400, `${schema}.${table}`, `[${keys.map(k => renderKey(k ?? null)).join(', ')}]`);
-        }
+        if (locatedSub < 0) fail(ORACLE_ERRORS.ORA_14400);
         partitioning.partitions[located].subpartitions![locatedSub].segmentCreated = true;
       }
       partitioning.partitions[located].segmentCreated = true;
@@ -221,12 +224,10 @@ export class PartitionAdmin {
       return;
     }
     if (isIntervalPartitioned(meta)) fail(ORACLE_ERRORS.ORA_14300);
-    const keys = partitioning.subpartitioning ? [...keyOf(meta, row), ...subpartitionKeyOf(meta, row)] : keyOf(meta, row).slice(0, 1);
-    const rendered = keys.map(k => renderKey(k ?? null));
-    fail(ORACLE_ERRORS.ORA_14400, `${schema}.${table}`, rendered.length > 1 ? `[${rendered.join(', ')}]` : rendered[0]);
+    fail(ORACLE_ERRORS.ORA_14400);
   }
 
-  routeUpdate(meta: TableMeta, schema: string, table: string, oldRow: StorageRow, newRow: StorageRow): void {
+  routeUpdate(meta: TableMeta, oldRow: StorageRow, newRow: StorageRow): void {
     if (!meta.partitioning) return;
     const before = locatePartition(meta, oldRow);
     const keyChanged = keyOf(meta, oldRow).some((value, i) => compareValues(value, keyOf(meta, newRow)[i]) !== 0)
@@ -237,7 +238,7 @@ export class PartitionAdmin {
       const lands = target >= 0 ? target !== before : isIntervalPartitioned(meta) && intervalBoundFor(meta, newRow) !== null;
       if (lands) fail(ORACLE_ERRORS.ORA_14402);
     }
-    this.routeInsert(meta, schema, table, newRow);
+    this.routeInsert(meta, newRow);
     const after = locatePartition(meta, newRow);
     const moved = after !== before || locateSubpartition(meta, newRow, after) !== locateSubpartition(meta, oldRow, before);
     if (moved && meta.rowMovement !== true) fail(ORACLE_ERRORS.ORA_14402);
@@ -301,7 +302,7 @@ export class PartitionAdmin {
       for (const existing of partitioning.partitions) {
         for (const value of bounds) {
           if ((existing.bounds ?? []).some(b => (isDefaultBound(b) && isDefaultBound(value)) || (!isDefaultBound(b) && !isDefaultBound(value) && compareValues(b as CellValue, value as CellValue) === 0))) {
-            fail(ORACLE_ERRORS.ORA_14312, existing.name);
+            fail(ORACLE_ERRORS.ORA_14312, renderKey(value as CellValue), existing.name);
           }
         }
       }

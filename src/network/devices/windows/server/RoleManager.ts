@@ -102,6 +102,7 @@ export class RoleManager {
       this.services.createService(name, {
         binaryPath: image ?? `C:\\Windows\\System32\\svchost.exe -k ${name.toLowerCase()}`,
         startType: ROLE_SERVICE_START_TYPE,
+        imageShipped: true,
       }, isAdmin);
     } else if (existing.startType !== ROLE_SERVICE_START_TYPE) {
       this.services.setStartType(name, ROLE_SERVICE_START_TYPE, isAdmin);

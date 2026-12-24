@@ -15,6 +15,8 @@
 import { simulationDate } from '@/network/core/SystemClock';
 
 import type { IEventBus } from '@/events/EventBus';
+import { WIN32_MESSAGES } from './Win32Messages';
+import type { ShippedService } from './server/shippedServices';
 
 export type ServiceState =
   | 'Running' | 'Stopped' | 'Paused'
@@ -71,6 +73,9 @@ export interface WindowsService {
   /** Critical OS services that cannot be stopped */
   critical?: boolean;
   protected?: boolean;
+  markedForDelete?: boolean;
+  launchedImage?: string;
+  imageShipped?: boolean;
 }
 
 export const SHARED_HOST_IMAGES: ReadonlySet<string> = new Set(['svchost.exe', 'lsass.exe']);
@@ -78,6 +83,47 @@ export const SHARED_HOST_IMAGES: ReadonlySet<string> = new Set(['svchost.exe', '
 export function serviceImageOf(binaryPath: string, fallback: string): string {
   const match = /^\s*"?([^"]*?\.exe)(?=$|[\s"])/i.exec(binaryPath);
   return match ? match[1].slice(match[1].lastIndexOf('\\') + 1) : fallback;
+}
+
+const SHIPPED_IMAGES: Readonly<Record<string, string>> = {
+  tcpip: 'C:\\Windows\\System32\\drivers\\tcpip.sys',
+  afd: 'C:\\Windows\\System32\\drivers\\afd.sys',
+  dhcp: 'C:\\Windows\\System32\\svchost.exe -k LocalServiceNetworkRestricted -p',
+  dnscache: 'C:\\Windows\\System32\\svchost.exe -k NetworkService -p',
+  iphlpsvc: 'C:\\Windows\\System32\\svchost.exe -k NetSvcs -p',
+  netbt: 'C:\\Windows\\System32\\DRIVERS\\netbt.sys',
+  rpcss: 'C:\\Windows\\System32\\svchost.exe -k rpcss -p',
+  rpceptmapper: 'C:\\Windows\\System32\\svchost.exe -k RPCSS -p',
+  samss: 'C:\\Windows\\System32\\lsass.exe',
+  lanmanserver: 'C:\\Windows\\System32\\svchost.exe -k smbsvcs',
+  lanmanworkstation: 'C:\\Windows\\System32\\svchost.exe -k NetworkService -p',
+  mpssvc: 'C:\\Windows\\System32\\svchost.exe -k LocalServiceNoNetworkFirewall -p',
+  eventlog: 'C:\\Windows\\System32\\svchost.exe -k LocalServiceNetworkRestricted -p',
+  w32time: 'C:\\Windows\\System32\\svchost.exe -k LocalService',
+  cryptsvc: 'C:\\Windows\\System32\\svchost.exe -k NetworkService -p',
+  winmgmt: 'C:\\Windows\\System32\\svchost.exe -k netsvcs -p',
+  termservice: 'C:\\Windows\\System32\\svchost.exe -k termsvcs',
+  winrm: 'C:\\Windows\\System32\\svchost.exe -k NetworkService -p',
+  wecsvc: 'C:\\Windows\\System32\\svchost.exe -k NetworkService -p',
+  bthserv: 'C:\\Windows\\System32\\svchost.exe -k LocalService -p',
+  lsm: 'C:\\Windows\\System32\\svchost.exe -k DcomLaunch -p',
+  schedule: 'C:\\Windows\\System32\\svchost.exe -k netsvcs -p',
+  audiosrv: 'C:\\Windows\\System32\\svchost.exe -k LocalServiceNetworkRestricted -p',
+  themes: 'C:\\Windows\\System32\\svchost.exe -k netsvcs -p',
+};
+
+const LOCAL_SYSTEM = 'LocalSystem';
+
+const shippedImageOf = (name: string): string => SHIPPED_IMAGES[name.toLowerCase()] ?? 'C:\\Windows\\System32\\svchost.exe -k netsvcs -p';
+
+function accountOfImage(binaryPath: string): string {
+  const group = /svchost\.exe -k (\S+)/i.exec(binaryPath)?.[1].toLowerCase() ?? '';
+  if (/^localservice/.test(group)) return 'NT AUTHORITY\\LocalService';
+  return ['networkservice', 'rpcss', 'termsvcs'].includes(group) ? 'NT AUTHORITY\\NetworkService' : LOCAL_SYSTEM;
+}
+
+export interface ServiceImageLocator {
+  locate(binaryPath: string): string | null;
 }
 
 export interface ServiceProcessHost {
@@ -123,6 +169,7 @@ export function wmiServiceState(state: ServiceState): string {
 
 export const ServiceControlError = {
   None: 0,
+  FileNotFound: 2,
   AccessDenied: 5,
   DependentServicesRunning: 1051,
   InvalidServiceControl: 1052,
@@ -130,6 +177,7 @@ export const ServiceControlError = {
   ServiceDisabled: 1058,
   ServiceDoesNotExist: 1060,
   ServiceNotActive: 1062,
+  ServiceMarkedForDelete: 1072,
 } as const;
 
 export type ServiceControlError = typeof ServiceControlError[keyof typeof ServiceControlError];
@@ -181,6 +229,7 @@ export class WindowsServiceManager {
   private bus: IEventBus | null = null;
   private deviceId = '';
   private processHost: ServiceProcessHost | null = null;
+  private imageLocator: ServiceImageLocator | null = null;
 
   private readonly withdrawn = new Map<string, WindowsService>();
   private failureConfigs: Map<string, FailureActionsConfig> = new Map();
@@ -207,6 +256,14 @@ export class WindowsServiceManager {
     bus.subscribe('device.power-on', (e) => {
       if (e.payload.id === deviceId) this.applyBootStartupPolicy();
     });
+  }
+
+  attachImageLocator(locator: ServiceImageLocator): void {
+    this.imageLocator = locator;
+  }
+
+  private imageMissing(svc: WindowsService): boolean {
+    return !svc.builtIn && !svc.imageShipped && this.imageLocator !== null && this.imageLocator.locate(svc.binaryPath) === null;
   }
 
   attachProcessHost(host: ServiceProcessHost): void {
@@ -249,17 +306,60 @@ export class WindowsServiceManager {
   private applyBootStartupPolicy(): void {
     for (const svc of this.services.values()) {
       const target = WindowsServiceManager.AUTO_START_TYPES.has(svc.startType) ? 'Running' : 'Stopped';
-      if (svc.state !== target) this.applyRunning(svc, target === 'Running');
+      if (target === 'Running' && this.imageMissing(svc)) this.failAtBoot(svc);
+      else if (svc.state !== target) this.applyRunning(svc, target === 'Running');
+      else if (target === 'Running' && !svc.builtIn && !svc.imageShipped) this.relaunch(svc);
     }
+  }
+
+  private failAtBoot(svc: WindowsService): void {
+    if (svc.state === 'Running') this.processHost?.onServiceStopped(svc.name);
+    svc.state = 'Stopped';
+    this.publishStartFailed(svc);
+  }
+
+  private relaunch(svc: WindowsService): void {
+    this.processHost?.onServiceStopped(svc.name);
+    this.processHost?.onServiceStarted(this.asLaunched(svc));
   }
 
   private applyRunning(svc: WindowsService, running: boolean): void {
     const prev = svc.state;
     svc.state = running ? 'Running' : 'Stopped';
-    if (running) this.processHost?.onServiceStarted(svc);
+    if (running) this.processHost?.onServiceStarted(this.asLaunched(svc));
     else this.processHost?.onServiceStopped(svc.name);
     this.publishServiceState(svc, running);
     this.notifyWatchers(svc, prev);
+    if (!running && svc.markedForDelete) this.forget(svc);
+  }
+
+  private asLaunched(svc: WindowsService): WindowsService {
+    const image = svc.builtIn ? null : this.imageLocator?.locate(svc.binaryPath) ?? null;
+    return image === null ? svc : { ...svc, launchedImage: image, processName: image.slice(image.lastIndexOf('\\') + 1) };
+  }
+
+  private forget(svc: WindowsService): void {
+    this.services.delete(svc.name.toLowerCase());
+    this.registrySink?.removeServiceKey(svc.name);
+  }
+
+  shipServices(shipped: readonly ShippedService[], onDemand: readonly string[]): void {
+    for (const { name, displayName, description, startType, binaryPath } of shipped) {
+      const ownProcess = !SHARED_HOST_IMAGES.has(serviceImageOf(binaryPath, 'svchost.exe').toLowerCase());
+      this.addService(name, displayName, description, {
+        startType, binaryPath, state: 'Stopped', processName: serviceImageOf(binaryPath, 'svchost.exe'),
+        serviceType: ownProcess ? 'WIN32_OWN_PROCESS' : 'WIN32_SHARE_PROCESS',
+      });
+      if (startType === 'Automatic') this.shipRunning(name);
+    }
+    for (const name of onDemand) {
+      const svc = this.services.get(name.toLowerCase());
+      if (svc === undefined) continue;
+      svc.startType = 'Manual';
+      svc.state = 'Stopped';
+      this.processHost?.onServiceStopped(svc.name);
+      this.syncRegistry(name);
+    }
   }
 
   shipRunning(name: string): void {
@@ -275,6 +375,13 @@ export class WindowsServiceManager {
     this.bus?.publish({
       topic: 'windows.service.control-sent',
       payload: { deviceId: this.deviceId, serviceName: svc.name, displayName: svc.displayName, control },
+    });
+  }
+
+  private publishStartFailed(svc: WindowsService): void {
+    this.bus?.publish({
+      topic: 'windows.service.start-failed',
+      payload: { deviceId: this.deviceId, serviceName: svc.name, displayName: svc.displayName, reason: WIN32_MESSAGES.get(ServiceControlError.FileNotFound)! },
     });
   }
 
@@ -302,8 +409,8 @@ export class WindowsServiceManager {
         state: opts.state ?? 'Running',
         startType: opts.startType ?? 'Automatic',
         serviceType: opts.serviceType ?? 'WIN32_SHARE_PROCESS',
-        binaryPath: opts.binaryPath ?? `C:\\Windows\\System32\\svchost.exe -k ${name.toLowerCase()}`,
-        account: opts.account ?? 'NT AUTHORITY\\LocalService',
+        binaryPath: opts.binaryPath ?? shippedImageOf(name),
+        account: opts.account ?? accountOfImage(opts.binaryPath ?? shippedImageOf(name)),
         dependencies: opts.dependencies ?? [],
         canPauseAndContinue: opts.canPauseAndContinue ?? false,
         acceptsShutdown: opts.acceptsShutdown ?? true,
@@ -319,60 +426,60 @@ export class WindowsServiceManager {
       { serviceType: 'KERNEL_DRIVER', startType: 'Boot', account: '', processName: 'System', acceptsShutdown: false });
     svc('Afd', 'Ancillary Function Driver for Winsock', 'Winsock helper',
       { serviceType: 'KERNEL_DRIVER', startType: 'System', account: '', processName: 'System', acceptsShutdown: false });
-    svc('Dhcp', 'DHCP Client', 'Registers and updates IP addresses and DNS records',
+    svc('Dhcp', 'DHCP Client', 'Registers and updates IP addresses and DNS records for this computer. If you stop this service, this computer doesn\'t receive dynamic IP addresses and DNS updates. If you disable this service, then any services that explicitly depend on it are unable to start.',
       { dependencies: ['Afd', 'Tcpip'], account: 'NT Authority\\LocalService' });
-    svc('Dnscache', 'DNS Client', 'Caches DNS names and registers the full computer name',
+    svc('Dnscache', 'DNS Client', 'The DNS Client service (dnscache) caches Domain Name System (DNS) names and registers the full computer name for this computer. If you stop this service, the dnscache continues to resolve DNS names. However, the results of DNS name queries aren\'t cached, so the computer\'s name isn\'t registered. If you disable this service, any services that explicitly depend on it don\'t start.',
       { dependencies: ['Tcpip'], account: 'NT AUTHORITY\\NetworkService' });
-    svc('iphlpsvc', 'IP Helper', 'Provides tunnel connectivity using IPv6 transition technologies (6to4, ISATAP, Port Proxy, and Teredo), and IP-HTTPS.',
-      { dependencies: ['RpcSs', 'Tcpip'], account: 'NT AUTHORITY\\SYSTEM' });
+    svc('iphlpsvc', 'IP Helper', 'Provides tunnel connectivity using IPv6 transition technologies (6to4, ISATAP, Port Proxy, and Teredo) and IP-HTTPS. If you stop this service, the computer loses the enhanced connectivity benefits that these technologies offer.',
+      { dependencies: ['RpcSs', 'Tcpip'], account: 'LocalSystem' });
     svc('NetBT', 'NetBT', 'NetBIOS over TCP/IP',
       { serviceType: 'KERNEL_DRIVER', startType: 'System', dependencies: ['Tcpip'], account: '', processName: 'System', acceptsShutdown: false });
 
     // RPC (many services depend on this)
-    svc('RpcSs', 'Remote Procedure Call (RPC)', 'The RPCSS service is the Service Control Manager for COM and DCOM servers',
+    svc('RpcSs', 'Remote Procedure Call (RPC)', 'The RPCSS service is the Service Control Manager for COM and DCOM servers. It performs object activations requests, object exporter resolutions and distributed garbage collection for COM and DCOM servers. If you stop or disable this service, programs using COM or DCOM stop functioning properly. We highly recommend that you leave the RPCSS service running.',
       { account: 'NT AUTHORITY\\NetworkService' });
-    svc('RpcEptMapper', 'RPC Endpoint Mapper', 'Resolves RPC interfaces identifiers to transport endpoints',
+    svc('RpcEptMapper', 'RPC Endpoint Mapper', 'Resolves Remote Procedure Call (RPC) interfaces identifiers to transport endpoints. If you stop or disable this service, programs using RPC services stop functioning properly.',
       { account: 'NT AUTHORITY\\NetworkService' });
 
     // Security
-    svc('SamSs', 'Security Accounts Manager', 'Stores security information for local user accounts',
-      { dependencies: ['RpcSs'], account: 'NT AUTHORITY\\SYSTEM' });
+    svc('SamSs', 'Security Accounts Manager', 'The startup of this service signals other services that the Security Accounts Manager (SAM) is ready to accept requests. Disabling this service prevents the system from notifying other services when the SAM is ready, which can prevent those services from starting correctly. You shouldn\'t disable this service.',
+      { dependencies: ['RpcSs'], account: 'LocalSystem' });
 
     // Network sharing
-    svc('LanmanServer', 'Server', 'Supports file, print, and named-pipe sharing over the network',
-      { dependencies: ['SamSs'], canPauseAndContinue: true, account: 'NT AUTHORITY\\SYSTEM' });
-    svc('LanmanWorkstation', 'Workstation', 'Creates and maintains client network connections to remote servers',
+    svc('LanmanServer', 'Server', 'Supports file, print, and named-pipe sharing over the network for this computer. If you stop this service, these functions become unavailable. If you disable this service, any services that explicitly depend on it become unable to start.',
+      { dependencies: ['SamSs'], canPauseAndContinue: true, account: 'LocalSystem' });
+    svc('LanmanWorkstation', 'Workstation', 'Creates and maintains client network connections to remote servers using the SMB protocol. If you stop this service, these connections will be unavailable. If you disable this service, any services that explicitly depend on it become unable to start.',
       { account: 'NT AUTHORITY\\NetworkService' });
 
     // Firewall
-    svc('mpssvc', 'Windows Defender Firewall', 'Helps protect your computer by preventing unauthorized users from gaining access',
+    svc('mpssvc', 'Windows Defender Firewall', 'Windows Firewall protects your computer by preventing unauthorized users from gaining access to your computer through the Internet or a network.',
       { dependencies: ['RpcSs'], account: 'NT AUTHORITY\\LocalService' });
 
     const defender = { startType: 'Automatic', serviceType: 'WIN32_OWN_PROCESS', protected: true } as const;
-    svc('WinDefend', 'Microsoft Defender Antivirus Service', 'Helps protect users from malware and other potentially unwanted software',
+    svc('WinDefend', 'Microsoft Defender Antivirus Service', 'Helps protect users from malware and other potentially unwanted software.',
       { ...defender, dependencies: ['RpcSs'], account: 'LocalSystem', processName: 'MsMpEng.exe',
         binaryPath: '"C:\\Program Files\\Windows Defender\\MsMpEng.exe"' });
 
     // Event log
-    svc('EventLog', 'Windows Event Log', 'Manages events and event logs',
+    svc('EventLog', 'Windows Event Log', 'This service manages events and event logs. It supports logging events, querying events, subscribing to events, archiving event logs, and managing event metadata. Windows Event Log can display events in both XML and plaintext format. Stopping this service may compromise system security and reliability.',
       { account: 'NT AUTHORITY\\LocalService' });
 
     // Time
-    svc('W32Time', 'Windows Time', 'Maintains date and time synchronization on all clients and servers',
+    svc('W32Time', 'Windows Time', 'Maintains date and time synchronization on all clients and servers in the network. If you stop this service, date and time synchronization will be unavailable. If you disable this service, any services that explicitly depend on it become unable to start.',
       { account: 'NT AUTHORITY\\LocalService' });
 
     // Cryptography
-    svc('CryptSvc', 'Cryptographic Services', 'Provides cryptographic key management services',
+    svc('CryptSvc', 'Cryptographic Services', 'Provides three management services: Catalog Database Service, which confirms the signatures of Windows files and allows new programs to be installed; Protected Root Service, which adds and removes Trusted Root Certification Authority certificates from this computer; and Automatic Root Certificate Update Service, which retrieves root certificates from Windows Update and enable scenarios such as SSL. If you stop this service, these management services are unable to function properly and any services that explicitly depend on it are unable to start.',
       { dependencies: ['RpcSs'], account: 'NT AUTHORITY\\NetworkService' });
 
     // Management
-    svc('Winmgmt', 'Windows Management Instrumentation', 'Provides a common interface and object model for WMI',
-      { dependencies: ['RpcSs'], account: 'NT AUTHORITY\\SYSTEM' });
+    svc('Winmgmt', 'Windows Management Instrumentation', 'Provides a common interface and object model to access management information about operating system, devices, applications and services. If you stop this service, most Windows-based software will not function properly. If you disable this service, any services that explicitly depend on it become unable to start.',
+      { dependencies: ['RpcSs'], account: 'LocalSystem' });
     svc('TermService', 'Remote Desktop Services',
-      'Allows users to connect interactively to a remote computer. Remote Desktop and Remote Desktop Session Host Server depend on this service.',
+      'Allows users to connect interactively to a remote computer. Remote Desktop and Remote Desktop Session Host Server depend on this service. To prevent remote use of this computer, clear the checkboxes on the Remote tab of the System properties control panel item.',
       { dependencies: ['RpcSs'], account: 'NT AUTHORITY\\NetworkService' });
     svc('WinRM', 'Windows Remote Management (WS-Management)',
-      'Windows Remote Management (WinRM) service',
+      'Windows Remote Management (WinRM) service implements the WS-Management protocol for remote management. WS-Management is a standard web services protocol used for remote software and hardware management. The WinRM service listens on the network for WS-Management requests and processes them. The WinRM Service needs to be configured with a listener using winrm.cmd command line tool or through Group Policy in order for it to listen over the network. The WinRM service provides access to WMI data and enables event collection. Event collection and subscription to events require that the service is running. WinRM messages use HTTP and HTTPS as transports. The WinRM service does not depend on IIS but is preconfigured to share a port with IIS on the same machine. The WinRM service reserves the /wsman URL prefix. To prevent conflicts with IIS, administrators should ensure that any websites hosted on IIS do not use the /wsman URL prefix.',
       { dependencies: ['RpcSs'], startType: 'Manual', state: 'Stopped', account: 'NT AUTHORITY\\NetworkService' });
 
     // Windows Event Collector — subscription-based centralized event
@@ -380,26 +487,24 @@ export class WindowsServiceManager {
     // default, same as WinRM, until `wecutil qc` (or a manual
     // Set-Service/Start-Service) configures it.
     svc('Wecsvc', 'Windows Event Collector',
-      'This service manages persistent subscriptions to events from remote sources that support WS-Management protocol. This includes Windows Vista event logs, hardware and IPMI-enabled event sources.',
+      'This service manages persistent subscriptions to events from remote sources that support the Windows Server Management protocol. Event sources include Windows Vista event logs and hardware and IPMI-enabled event sources. The service stores forwarded events in a local Event Log. If you stop or disable this service, the system can\'t create event subscriptions or accept forwarded events.',
       { dependencies: ['WinRM'], startType: 'Manual', state: 'Stopped', account: 'NT AUTHORITY\\NetworkService' });
 
     // Bluetooth
-    svc('bthserv', 'Bluetooth Support Service', 'Supports Bluetooth HID devices and Audio',
+    svc('bthserv', 'Bluetooth Support Service', 'The Bluetooth service supports discovery and association of remote Bluetooth devices. Stopping or disabling this service may cause already installed Bluetooth devices to fail to operate properly and prevent new devices from being discovered or associated.',
       { startType: 'Manual', state: 'Stopped', account: 'NT AUTHORITY\\LocalService' });
 
-    // Windows Logon (critical — cannot be stopped)
-    svc('winlogon', 'Windows Logon Application', 'Manages user logon and logoff',
-      { account: 'NT AUTHORITY\\SYSTEM', critical: true } as any);
+    svc('LSM', 'Local Session Manager', 'Core Windows Service that manages local user sessions. Stopping or disabling this service causes system instability.', { critical: true });
 
     // Print
-    svc('Spooler', 'Print Spooler', 'Loads files to memory for later printing',
+    svc('Spooler', 'Print Spooler', 'This service spools print jobs and handles interaction with the printer. If you turn off this service, you can\'t print or see your printers.',
       { dependencies: ['RpcSs'], canPauseAndContinue: true,
         processName: 'spoolsv.exe', binaryPath: 'C:\\Windows\\System32\\spoolsv.exe',
-        account: 'NT AUTHORITY\\SYSTEM', serviceType: 'WIN32_OWN_PROCESS' } as any);
+        account: 'LocalSystem', serviceType: 'WIN32_OWN_PROCESS' } as any);
 
     // Task scheduler
-    svc('Schedule', 'Task Scheduler', 'Enables a user to configure and schedule automated tasks',
-      { dependencies: ['RpcSs'], account: 'NT AUTHORITY\\SYSTEM' });
+    svc('Schedule', 'Task Scheduler', 'Lets users configure and schedule automated tasks on this computer. The service also hosts multiple Windows system-critical tasks. If you stop or disable this service, these tasks don\'t run at their scheduled times, and any services that explicitly depend on it become unable to start.',
+      { dependencies: ['RpcSs'], account: 'LocalSystem' });
 
     // OpenSSH SSH Server — inbound `ssh` / SFTP transport on port 22.
     svc('sshd', 'OpenSSH SSH Server',
@@ -407,7 +512,7 @@ export class WindowsServiceManager {
       {
         dependencies: ['RpcSs'], processName: 'sshd.exe',
         binaryPath: 'C:\\Windows\\System32\\OpenSSH\\sshd.exe',
-        account: 'NT AUTHORITY\\SYSTEM', serviceType: 'WIN32_OWN_PROCESS',
+        account: 'LocalSystem', serviceType: 'WIN32_OWN_PROCESS',
       });
 
     svc('ssh-agent', 'OpenSSH Authentication Agent',
@@ -415,31 +520,27 @@ export class WindowsServiceManager {
       {
         startType: 'Disabled', state: 'Stopped', processName: 'ssh-agent.exe',
         binaryPath: 'C:\\Windows\\System32\\OpenSSH\\ssh-agent.exe',
-        account: 'NT AUTHORITY\\SYSTEM', serviceType: 'WIN32_OWN_PROCESS',
+        account: 'LocalSystem', serviceType: 'WIN32_OWN_PROCESS',
       });
 
-    const onDemand = { startType: 'Manual', state: 'Stopped', account: 'NT AUTHORITY\\SYSTEM' } as const;
-    svc('wuauserv', 'Windows Update', 'Enables the detection, download, and installation of updates for Windows and other programs. If this service is disabled, users of this computer will not be able to use Windows Update or its automatic updating feature, and programs will not be able to use the Windows Update Agent (WUA) API.',
+    const onDemand = { startType: 'Manual', state: 'Stopped', account: 'LocalSystem' } as const;
+    svc('wuauserv', 'Windows Update', 'Enables the detection, download, and installation of updates for Windows and other programs. If you disable this service, users of this computer will not be able to use Windows Update or its automatic updating feature, and programs will not be able to use the Windows Update Agent (WUA) API.',
       { ...onDemand, dependencies: ['RpcSs'], binaryPath: 'C:\\Windows\\system32\\svchost.exe -k netsvcs -p' });
-    svc('BITS', 'Background Intelligent Transfer Service', 'Transfers files in the background using idle network bandwidth. If the service is disabled, then any applications that depend on BITS, such as Windows Update or MSN Explorer, will be unable to automatically download programs and other information.',
+    svc('BITS', 'Background Intelligent Transfer Service', 'Transfers files in the background using idle network bandwidth. If the service is disabled, then any applications that depend on BITS, such as Windows Update or MSN Explorer, are unable to automatically download programs and other information.',
       { ...onDemand, dependencies: ['RpcSs'], binaryPath: 'C:\\Windows\\System32\\svchost.exe -k netsvcs -p' });
     svc('UsoSvc', 'Update Orchestrator Service', 'Manages Windows Updates. If stopped, your devices will not be able to download and install latest updates.',
       { ...onDemand, dependencies: ['RpcSs'], binaryPath: 'C:\\Windows\\system32\\svchost.exe -k netsvcs -p' });
-    svc('TrustedInstaller', 'Windows Modules Installer', 'Enables installation, modification, and removal of Windows updates and optional components. If this service is disabled, install or uninstall of Windows updates might fail for this computer.',
+    svc('TrustedInstaller', 'Windows Modules Installer', 'Enables installation, modification, and removal of Windows updates and optional components. If you disable this service, install or uninstall of Windows updates might fail for this computer.',
       { ...onDemand, dependencies: [], processName: 'TrustedInstaller.exe', serviceType: 'WIN32_OWN_PROCESS',
         binaryPath: 'C:\\Windows\\servicing\\TrustedInstaller.exe' });
 
     // Audio
-    svc('AudioSrv', 'Windows Audio', 'Manages audio for Windows-based programs',
+    svc('AudioSrv', 'Windows Audio', 'Manages audio for Windows-based programs. If you stop this service, audio devices and effects stop functioning properly. If you disable this service, any services that explicitly depend on it become unable to start.',
       { dependencies: ['RpcSs'], account: 'NT AUTHORITY\\LocalService' });
 
     // Themes
-    svc('Themes', 'Themes', 'Provides user experience theme management',
-      { account: 'NT AUTHORITY\\SYSTEM' });
-
-    // Update Spooler binaryPath (overriding svchost default)
-    const spooler = this.services.get('spooler');
-    if (spooler) spooler.binaryPath = 'C:\\Windows\\System32\\spoolsv.exe';
+    svc('Themes', 'Themes', 'Provides user experience theme management.',
+      { account: 'LocalSystem' });
   }
 
   /**
@@ -460,8 +561,8 @@ export class WindowsServiceManager {
       state: opts.state ?? 'Running',
       startType: opts.startType ?? 'Automatic',
       serviceType: opts.serviceType ?? 'WIN32_SHARE_PROCESS',
-      binaryPath: opts.binaryPath ?? `C:\\Windows\\System32\\svchost.exe -k ${name.toLowerCase()}`,
-      account: opts.account ?? 'NT AUTHORITY\\LocalService',
+      binaryPath: opts.binaryPath ?? shippedImageOf(name),
+      account: opts.account ?? accountOfImage(opts.binaryPath ?? shippedImageOf(name)),
       dependencies: opts.dependencies ?? [],
       canPauseAndContinue: opts.canPauseAndContinue ?? false,
       acceptsShutdown: opts.acceptsShutdown ?? true,
@@ -545,7 +646,9 @@ export class WindowsServiceManager {
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return ServiceControlError.ServiceDoesNotExist;
     if (svc.state === 'Running') return ServiceControlError.ServiceAlreadyRunning;
+    if (svc.markedForDelete) return ServiceControlError.ServiceMarkedForDelete;
     if (svc.startType === 'Disabled') return ServiceControlError.ServiceDisabled;
+    if (this.imageMissing(svc)) return ServiceControlError.FileNotFound;
     return ServiceControlError.None;
   }
 
@@ -557,6 +660,10 @@ export class WindowsServiceManager {
     switch (refusal) {
       case ServiceControlError.ServiceAlreadyRunning: return `An instance of the service is already running.`;
       case ServiceControlError.ServiceDisabled: return `The service cannot be started because it is disabled.`;
+      case ServiceControlError.ServiceMarkedForDelete: return WIN32_MESSAGES.get(ServiceControlError.ServiceMarkedForDelete)!;
+      case ServiceControlError.FileNotFound:
+        this.publishStartFailed(svc);
+        return WIN32_MESSAGES.get(ServiceControlError.FileNotFound)!;
     }
     this.publishControlSent(svc, 'start');
     this.applyRunning(svc, true);
@@ -773,6 +880,17 @@ export class WindowsServiceManager {
     return '';
   }
 
+  setBinaryPath(name: string, binaryPath: string, isAdmin: boolean): string {
+    if (!isAdmin) return 'Access is denied.';
+    const svc = this.services.get(name.toLowerCase());
+    if (!svc) return `The specified service does not exist.`;
+    if (svc.protected) return 'Access is denied.';
+    svc.binaryPath = binaryPath;
+    svc.processName = serviceImageOf(binaryPath, svc.processName);
+    this.syncRegistry(name);
+    return '';
+  }
+
   setDescription(name: string, description: string, isAdmin: boolean): string {
     if (!isAdmin) return 'Access is denied.';
     const svc = this.services.get(name.toLowerCase());
@@ -809,12 +927,13 @@ export class WindowsServiceManager {
 
   createService(name: string, opts: {
     binaryPath: string; displayName?: string; description?: string;
-    startType?: ServiceStartType; account?: string; dependencies?: string[];
+    startType?: ServiceStartType; account?: string; dependencies?: string[]; imageShipped?: boolean;
   }, isAdmin: boolean, installedBy: string = 'NT AUTHORITY\\SYSTEM'): string {
     if (!isAdmin) return 'Access is denied.';
-    if (this.services.has(name.toLowerCase())) return `The specified service already exists.`;
+    const existing = this.services.get(name.toLowerCase());
+    if (existing) return WIN32_MESSAGES.get(existing.markedForDelete ? ServiceControlError.ServiceMarkedForDelete : 1073)!;
     const displayName = opts.displayName ?? name;
-    const account = opts.account ?? 'NT AUTHORITY\\SYSTEM';
+    const account = opts.account ?? 'LocalSystem';
     const image = serviceImageOf(opts.binaryPath, name.toLowerCase() + '.exe');
     this.services.set(name.toLowerCase(), {
       name,
@@ -830,6 +949,7 @@ export class WindowsServiceManager {
       acceptsShutdown: false,
       processName: image,
       builtIn: false,
+      imageShipped: opts.imageShipped,
     });
     this.syncRegistry(name);
     this.bus?.publish({
@@ -870,9 +990,9 @@ export class WindowsServiceManager {
     if (!svc) return `The specified service does not exist.`;
     if (svc.protected) return 'Access is denied.';
     if (svc.builtIn) return `Cannot delete built-in service '${svc.name}'.`;
-    if (svc.state === 'Running') return `The service must be stopped before deleting.`;
-    this.services.delete(name.toLowerCase());
-    this.registrySink?.removeServiceKey(svc.name);
+    if (svc.markedForDelete) return WIN32_MESSAGES.get(ServiceControlError.ServiceMarkedForDelete)!;
+    if (svc.state === 'Stopped') this.forget(svc);
+    else svc.markedForDelete = true;
     return '';
   }
 
@@ -952,6 +1072,14 @@ export class WindowsServiceManager {
     lines.push(`        SERVICE_START_NAME : ${svc.account || 'LocalSystem'}`);
 
     return lines.join('\n');
+  }
+
+  formatScEnumDependents(svc: WindowsService): string {
+    const dependents = this.getAllDependents(svc.name);
+    return [
+      `[SC] EnumDependentServices: entriesread = ${dependents.length}`,
+      ...dependents.map(dependent => this.formatServiceStatus(dependent).replace(/^(SERVICE_NAME: .*)$/m, `$1\nDISPLAY_NAME: ${dependent.displayName}`)),
+    ].join('\n');
   }
 
   formatScDescription(svc: WindowsService): string {

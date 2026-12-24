@@ -16,6 +16,7 @@ import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
 import { parseArchivedLogRange } from '../core/archivedLogRange';
+import { excludedFromWholeDatabase } from './BackupCommand';
 import { parseUntilClause } from './untilClause';
 import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 import { rmanNowMs } from '../core/pureUtils';
@@ -23,7 +24,8 @@ import { rmanNowMs } from '../core/pureUtils';
 export class RestoreCommand implements IRmanCommand<void> {
   readonly name = 'RESTORE';
 
-  execute(args: string[], { engine, setUntil, ctx, setNewname }: RmanCommandContext): Result<void, RmanError> {
+  execute(args: string[], cmdCtx: RmanCommandContext): Result<void, RmanError> {
+    const { engine, setUntil, ctx, setNewname } = cmdCtx;
     const scope = (args[0] ?? 'DATABASE').toUpperCase();
     const trailing = (scope === 'DATABASE' ? args[1] : args[2]) ?? '';
     const tagMatch = trailing.match(/\bFROM\s+TAG\s+'([^']+)'/i);
@@ -55,7 +57,7 @@ export class RestoreCommand implements IRmanCommand<void> {
     }
 
     if (scope === 'DATABASE') {
-      return engine.run(JobBuilder.restoreDatabase(opts));
+      return engine.run(JobBuilder.withoutTablespaces(JobBuilder.restoreDatabase(opts), excludedFromWholeDatabase(cmdCtx)));
     }
     if (scope === 'TABLESPACE') {
       const ts = (args[1] ?? '').toUpperCase().replace(/\s+/g, '');

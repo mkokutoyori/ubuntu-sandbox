@@ -29,7 +29,7 @@ async function modalText(page: Page): Promise<string> {
   return (await page.locator('[data-testid="terminal-modal"]').innerText()).trim();
 }
 
-test.describe('RMAN : formes de LIST et REPORT (mesures sur RMAN 23.26)', () => {
+test.describe('RMAN : formes de LIST et REPORT (mesures sur RMAN 19.3)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/', { timeout: 60_000 });
     await waitForStore(page);
@@ -50,7 +50,7 @@ test.describe('RMAN : formes de LIST et REPORT (mesures sur RMAN 23.26)', () => 
     expect(expired.slice(expired.lastIndexOf('list expired copy;'))).toMatch(/specification does not match any datafile copy in the repository\nspecification does not match any control file copy in the repository\nspecification does not match any archived log in the repository/);
     await typeCmd(page, 'list backup of pluggable database x;');
     const pdb = await modalText(page);
-    expect(pdb.slice(pdb.lastIndexOf('pluggable database x;'))).toMatch(/RMAN-06813: could not translate pluggable database X/);
+    expect(pdb.slice(pdb.lastIndexOf('pluggable database x;'))).toMatch(/RMAN-07537: command only allowed in a container database/);
     await typeCmd(page, "report schema at time 'sysdate-1';");
     const schema = await modalText(page);
     expect(schema.slice(schema.lastIndexOf('report schema at time'))).toMatch(/RMAN-06137: must have recovery catalog for REPORT SCHEMA AT TIME/);

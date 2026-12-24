@@ -4,8 +4,10 @@ import type { IEventBus } from '@/events/EventBus';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { IPSecEngine } from '../../../ipsec/IPSecEngine';
 import { ipsecEngineHostFor } from '../../../ipsec/IpsecEngineHost';
+import { ikePortFor } from '../../../ipsec/exchange/IkeWire';
+import { isIkeExchange, type IkeExchangeKind, type IkeExchangeMessage } from '../../../ipsec/exchange/IkeExchange';
 import type {
-  CryptoMapEntry, EapClientCredentials, EapRequestSeen, IkeConfigReply, IkeConfigRequest, IPSec_SA,
+  CryptoMapEntry, EapClientCredentials, EapRequestSeen, IkeConfigReply, IkeConfigRequest, IPSec_SA, SATrafficSelector,
 } from '../../../ipsec/IPSecTypes';
 import type { IkeCertAuthConfig } from '../../../ipsec/IkeCertAuthConfig';
 import { CertificateVerifier, type VerificationResult } from '../../../pki/CertificateVerifier';
@@ -26,7 +28,7 @@ import {
   secretFor, xauthSecretFor, type AuthRound, type IpsecConn, type IpsecSecret,
 } from './IpsecConf';
 import {
-  childAlgorithmsText, combinationsOf, defaultStrongswanProposal, formatStrongswanProposal,
+  childAlgorithmsText, combinationsOf, defaultStrongswanProposal, formatStrongswanProposal, groupName,
   parseStrongswanProposals, type SelectedProposal, type StrongswanProposal,
 } from './StrongswanProposal';
 import { certificateListing } from './CharonCertificates';
@@ -50,11 +52,13 @@ const DEFAULT_LIFETIME = 3600;
 const DEFAULT_MARGIN = 540;
 const DEFAULT_DPD_DELAY = 30;
 const RETRANSMISSION_SECONDS = 165;
-const HALF_OPEN_TIMEOUT_MS = 30_000;
 const REPLAY_WINDOW = 32;
+const REKEY_RETRY_SECONDS = 15;
+const REKEY_RETRY_JITTER = 10;
 const ENGINE_NAME = 'charon';
 const ANY_PEER = '0.0.0.0';
-const RESPONSE_STEPS: ReadonlySet<string> = new Set(['accept', 'reject', 'rekey', 'processing', 'eap']);
+const OPENING_KINDS: ReadonlySet<IkeExchangeKind> = new Set(['main', 'aggressive', 'sa-init']);
+const CHILD_KINDS: ReadonlySet<IkeExchangeKind> = new Set(['quick', 'create-child-sa']);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const PSK_METHOD = 'pre-shared key';
 const CERTIFICATE_AUTHENTICATED = '';
@@ -97,7 +101,7 @@ export interface CharonHost {
   interfaceMtu(iface: string): number | undefined;
   bindUdp(port: number, listener: (delivery: CharonDelivery) => void): boolean;
   closeUdp(port: number): void;
-  sendUdp(destination: IPAddress, port: number, payload: unknown): boolean;
+  sendUdp(destination: IPAddress, port: number, payload: unknown, destinationPort?: number): boolean;
   addVirtualIp(iface: string, address: IPAddress): void;
   removeVirtualIp(iface: string, address: IPAddress): void;
   addRoute(table: number, network: IPAddress, mask: SubnetMask, nextHop: IPAddress, source: IPAddress): void;
@@ -129,7 +133,7 @@ interface VirtualAddressLease {
 
 interface IkeSa {
   readonly name: string;
-  readonly uniqueId: number;
+  uniqueId: number;
   readonly resolved: ResolvedConn;
   readonly version: 1 | 2;
   readonly initiator: boolean;
@@ -140,10 +144,9 @@ interface IkeSa {
   readonly egress: CharonEgress;
   readonly entry: CryptoMapEntry;
   readonly proposal: SelectedProposal;
-  readonly establishedAt: number;
-  readonly renewal: { readonly kind: 'reauthentication' | 'rekeying'; readonly at: number } | null;
-  readonly spiI: string;
-  readonly spiR: string;
+  establishedAt: number;
+  renewal: { readonly kind: 'reauthentication' | 'rekeying'; readonly at: number } | null;
+  spis: IkeSpis;
   readonly localRounds: readonly AuthRound[];
   readonly virtualIp: IPAddress | null;
   readonly remoteXauthId: string | null;
@@ -153,12 +156,17 @@ interface IkeSa {
   cancelRenewal: () => void;
 }
 
+interface IkeSpis {
+  readonly initiator: string;
+  readonly responder: string;
+}
+
 interface HalfOpenExchange {
   readonly thread: number;
   readonly uniqueId: number;
   readonly version: 1 | 2;
-  readonly startedAtMs: number;
-  readonly identity: string;
+  identity: string;
+  readonly group: number;
   readonly localHost: IPAddress;
   selection: CharonLine[];
   readonly authLines: CharonLine[];
@@ -168,18 +176,15 @@ interface HalfOpenExchange {
   lease: VirtualAddressLease | null;
 }
 
+interface InitiationAttempt {
+  readonly lines: CharonLine[];
+  readonly opening: CharonLine;
+  group?: number;
+}
+
 interface TrapPolicy {
   readonly uniqueId: number;
   readonly policies: InstalledPolicies;
-}
-
-interface IkeWireMessage {
-  readonly type?: string;
-  readonly step?: string;
-  readonly version?: 1 | 2;
-  readonly exchangeMode?: string;
-  readonly identity?: string;
-  readonly reason?: string;
 }
 
 interface ResolvedConn {
@@ -216,10 +221,6 @@ function randomBelow(bound: number): number {
 
 function hex(value: number, width: number): string {
   return (value >>> 0).toString(16).padStart(width, '0');
-}
-
-function randomSpi64(): string {
-  return hex(Math.floor(Math.random() * 0x100000000), 8) + hex(Math.floor(Math.random() * 0x100000000), 8);
 }
 
 export function timeDelta(seconds: number): string {
@@ -276,8 +277,9 @@ export class Charon {
   private pools = new Map<string, AddressPool>();
   private kernel: CharonKernel;
   private readonly entryOwners = new WeakMap<CryptoMapEntry, string>();
-  private readonly initiating = new Set<string>();
+  private readonly initiating = new Map<string, InitiationAttempt>();
   private readonly halfOpen = new Map<string, HalfOpenExchange>();
+  private readonly offeredSelectors = new Map<string, SATrafficSelector>();
   private readonly pendingTimers = new Set<() => void>();
   private unsubscribe: (() => void) | null = null;
   private lastWorkerThread = 0;
@@ -355,7 +357,7 @@ export class Charon {
         }
       }),
       bus.subscribe('ipsec.ike.sa-deleted', ({ payload }) => {
-        if (!own(payload) || payload.reason === 'replaced' || payload.reason === 'manual') return;
+        if (!own(payload) || payload.reason === 'replaced' || payload.reason === 'manual' || this.initiating.has(payload.peerIp)) return;
         if (payload.reason === 'peer') {
           for (const sa of this.sasWith(payload.peerIp)) this.publish(this.nextWorkerThread(), this.deletedByPeerLines(sa));
         }
@@ -398,6 +400,7 @@ export class Charon {
   }
 
   private lost(peerIp: string, reason: string): void {
+    if (this.engine?.getIPSecSAs(peerIp).length) this.engine.clearSAsForPeer(peerIp, 'replaced');
     for (const sa of this.sasWith(peerIp)) {
       const hadChildren = sa.children.length > 0;
       this.release(sa);
@@ -479,6 +482,7 @@ export class Charon {
     for (const cancel of [...this.pendingTimers]) cancel();
     this.pendingTimers.clear();
     this.halfOpen.clear();
+    this.offeredSelectors.clear();
     engine.stop();
     this.engine = null;
     this.host.xfrm.register(null);
@@ -649,7 +653,7 @@ export class Charon {
       });
     }
 
-    this.initiating.add(peer.toString());
+    this.initiating.set(peer.toString(), { lines, opening });
     try {
       for (let attempt = 1; ; attempt++) {
         lines.push(opening);
@@ -736,9 +740,7 @@ export class Charon {
     });
     lines.push(...configured);
     if (!this.adoptChild(engine, ikeSa, lines)) {
-      lines.push(dbg1('IKE', resolved.version === 1
-        ? 'received NO_PROPOSAL_CHOSEN error notify'
-        : 'received NO_PROPOSAL_CHOSEN notify, no CHILD_SA built'));
+      lines.push(this.childRefusal(engine, ikeSa.version, peer.toString()));
       return fail();
     }
     lines.push(strokeReply(`connection '${name}' established successfully`));
@@ -754,32 +756,30 @@ export class Charon {
     const nowMs = simulationNowMs();
     lines.push(dbg0('IKE', `IKE_SA ${conn.name}[${facts.uniqueId}] established between `
       + `${facts.localHost}[${facts.localId}]...${facts.peer}[${facts.remoteId}]`));
-    const kind = resolved.reauthenticates || engine.ikeSAFor(facts.peer.toString()) !== undefined ? 'reauthentication' : 'rekeying';
-    const renewIn = resolved.ikeLifetime - resolved.margin - randomBelow(resolved.margin);
-    if (resolved.rekeys) {
-      lines.push(dbg1('IKE', `scheduling ${kind} in ${renewIn}s`), dbg1('IKE', `maximum IKE_SA lifetime ${renewIn + resolved.margin}s`));
-    }
-    const { spiI, spiR } = this.ikeSpis(engine, facts.peer);
+    const { spis, version } = this.negotiatedIke(engine, facts.peer);
     const sa: IkeSa = {
-      ...facts, name: conn.name, resolved, version: engine.ikev2SAFor(facts.peer.toString()) === undefined ? 1 : 2,
-      entry: { ...this.entryOf(engine, resolved), peers: [facts.peer.toString()] },
-      establishedAt: nowMs, renewal: resolved.rekeys ? { kind, at: nowMs + renewIn * 1000 } : null, spiI, spiR, children: [],
-      cancelRenewal: () => {},
+      ...facts, name: conn.name, resolved, version, entry: { ...this.entryOf(engine, resolved), peers: [facts.peer.toString()] },
+      establishedAt: nowMs, renewal: null, spis, children: [], cancelRenewal: () => {},
     };
     this.sas.push(sa);
-    if (resolved.rekeys && facts.initiator) sa.cancelRenewal = this.later(renewIn * 1000, () => this.renew(sa));
+    this.scheduleRenewal(sa, lines);
     return sa;
   }
 
-  private ikeSpis(engine: IPSecEngine, peer: IPAddress): { spiI: string; spiR: string } {
-    const v2 = engine.ikev2SAFor(peer.toString());
-    const digits = (spi: string | undefined): string => {
-      const text = (spi ?? '').replace(/^0x/i, '').toLowerCase();
-      return text.length >= 16 ? text.slice(0, 16) : randomSpi64();
-    };
-    const local = digits(v2?.spiLocal);
-    const remote = digits(v2?.spiRemote);
-    return v2?.role === 'Responder' ? { spiI: remote, spiR: local } : { spiI: local, spiR: remote };
+  private scheduleRenewal(sa: IkeSa, lines: CharonLine[]): void {
+    const { resolved } = sa;
+    if (!resolved.rekeys) return;
+    const kind = resolved.reauthenticates || sa.version === 1 ? 'reauthentication' : 'rekeying';
+    const renewIn = resolved.ikeLifetime - resolved.margin - randomBelow(resolved.margin);
+    lines.push(dbg1('IKE', `scheduling ${kind} in ${renewIn}s`), dbg1('IKE', `maximum IKE_SA lifetime ${renewIn + resolved.margin}s`));
+    sa.renewal = { kind, at: simulationNowMs() + renewIn * 1000 };
+    if (sa.initiator) sa.cancelRenewal = this.later(renewIn * 1000, () => this.renew(sa));
+  }
+
+  private negotiatedIke(engine: IPSecEngine, peer: IPAddress): { readonly version: 1 | 2; readonly spis: IkeSpis } {
+    const header = engine.ikeHeaderOf(peer.toString());
+    const digits = (spi: string | undefined): string => (spi ?? '').replace(/^0x/i, '').toLowerCase().padStart(16, '0');
+    return { version: header?.version ?? 2, spis: { initiator: digits(header?.initiatorSpi), responder: digits(header?.responderSpi) } };
   }
 
   private renew(sa: IkeSa): void {
@@ -794,7 +794,47 @@ export class Charon {
         dbg0('IKE', 'IKE_SA deleted'), dbg1('IKE', `restarting CHILD_SA ${sa.name}`),
       ]);
     }
-    this.publish(thread, this.initiate(sa.name).lines);
+    if (sa.renewal?.kind !== 'rekeying') {
+      this.publish(thread, this.initiate(sa.name).lines);
+      return;
+    }
+    if (this.exchangeWith(sa, () => engine.renewIkeSA(sa.peer.toString()))) this.ikeRekeyed(sa, true);
+    else this.unanswered(engine, sa, thread);
+  }
+
+  private exchangeWith(sa: IkeSa, exchange: () => boolean): boolean {
+    const peer = sa.peer.toString();
+    this.initiating.set(peer, { lines: [], opening: dbg0('IKE', '') });
+    try {
+      return exchange();
+    } finally {
+      this.initiating.delete(peer);
+    }
+  }
+
+  private unanswered(engine: IPSecEngine, sa: IkeSa, thread: number): void {
+    this.publish(thread, [dbg1('IKE', `giving up after ${RETRANSMIT_TRIES} retransmits`)]);
+    engine.clearSAsForPeer(sa.peer.toString(), 'dpd');
+    this.lost(sa.peer.toString(), 'dpd');
+  }
+
+  private ikeRekeyed(sa: IkeSa, byUs: boolean): void {
+    const engine = this.engine;
+    if (engine === null) return;
+    const former = `IKE_SA ${sa.name}[${sa.uniqueId}]`;
+    const lines: CharonLine[] = [];
+    sa.uniqueId = this.nextIkeId++;
+    lines.push(dbg0('IKE', byUs ? `initiating IKE_SA ${sa.name}[${sa.uniqueId}] to ${sa.peer}` : `${sa.peer} is initiating an IKE_SA`),
+      dbg1('CFG', `selected proposal: ${formatStrongswanProposal(sa.proposal)}`),
+      dbg0('IKE', `IKE_SA ${sa.name}[${sa.uniqueId}] rekeyed between ${this.saEndpoints(sa)}`));
+    sa.cancelRenewal();
+    sa.establishedAt = simulationNowMs();
+    sa.spis = this.negotiatedIke(engine, sa.peer).spis;
+    this.scheduleRenewal(sa, lines);
+    const deleting = dbg0('IKE', `deleting ${former} between ${this.saEndpoints(sa)}`);
+    lines.push(...(byUs ? [deleting, dbg1('IKE', `sending DELETE for ${former}`)] : [dbg1('IKE', `received DELETE for ${former}`), deleting]),
+      dbg0('IKE', 'IKE_SA deleted'));
+    this.publish(this.nextWorkerThread(), lines);
   }
 
   private adoptChild(engine: IPSecEngine, ike: IkeSa, lines: CharonLine[]): boolean {
@@ -833,39 +873,42 @@ export class Charon {
     const child: ChildSa = {
       name: ike.name, uniqueId: this.nextChildId++, endpoints, sa, proposal, installedAt: nowMs,
       rekeyAt: rekeys ? nowMs + rekeyIn * 1000 : null, policies: this.kernel.installPolicies(endpoints, false, sa.spiOut), states,
-      cancelRekey: rekeys && ike.initiator ? this.later(rekeyIn * 1000, () => this.rekeyChild(ike)) : () => {},
+      cancelRekey: rekeys && ike.initiator ? this.later(rekeyIn * 1000, () => this.rekeyChild(ike, child)) : () => {},
     };
     ike.children.push(child);
     return child;
   }
 
-  private rekeyChild(ike: IkeSa): void {
+  private rekeyChild(ike: IkeSa, old: ChildSa): void {
     const engine = this.engine;
-    const old = ike.children[0];
-    if (engine === null || old === undefined || !this.sas.includes(ike)) return;
+    if (engine === null || !ike.children.includes(old) || !this.sas.includes(ike)) return;
     const thread = this.nextWorkerThread();
     const peer = ike.peer.toString();
     this.publish(thread, [
       dbg1('KNL', `creating rekey job for CHILD_SA ESP/0x${hex(old.sa.spiIn, 8)}/${ike.localHost}`),
       dbg0('IKE', `establishing CHILD_SA ${old.name}{${this.nextChildId}} reqid ${old.endpoints.reqid}`),
     ]);
-    this.focus(engine, [ike.resolved], { peer: ike.peer, identity: ike.remoteId, localHost: ike.localHost, authLines: [], learnServer: () => {} });
-    this.initiating.add(peer);
-    try {
-      engine.clearSAsForPeer(peer, 'replaced');
-      engine.initiateTunnel(peer, this.entryOf(engine, ike.resolved), ike.egress.interfaceName);
-    } finally {
-      this.initiating.delete(peer);
-    }
-    if (engine.hasIkeSA(peer)) {
-      this.adoptNewChildren(engine, ike, thread);
+    if (this.exchangeWith(ike, () => engine.renewChildSA(peer, old.sa.spiIn))) {
+      this.adoptNewChildren(engine, ike, thread, true);
       return;
     }
-    this.publish(thread, [dbg1('IKE', `giving up after ${RETRANSMIT_TRIES} retransmits`)]);
-    this.lost(peer, 'dpd');
+    if (!engine.hasIkeSA(peer)) {
+      this.unanswered(engine, ike, thread);
+      return;
+    }
+    const retry = REKEY_RETRY_SECONDS - randomBelow(REKEY_RETRY_JITTER);
+    this.publish(thread, [this.childRefusal(engine, ike.version, peer), dbg1('IKE', 'failed to establish CHILD_SA, keeping IKE_SA'),
+      dbg1('IKE', `CHILD_SA rekeying failed, trying again in ${retry} seconds`)]);
+    this.later(retry * 1000, () => this.rekeyChild(ike, old));
   }
 
-  private adoptNewChildren(engine: IPSecEngine, ike: IkeSa, thread: number): void {
+  private childRefusal(engine: IPSecEngine, version: 1 | 2, peer: string): CharonLine {
+    const mismatched = engine.ikeFailureReason(peer) === 'TS_UNACCEPTABLE';
+    if (version === 1) return dbg1('IKE', `received ${mismatched ? 'INVALID_ID_INFORMATION' : 'NO_PROPOSAL_CHOSEN'} error notify`);
+    return dbg1('IKE', `received ${mismatched ? 'TS_UNACCEPTABLE' : 'NO_PROPOSAL_CHOSEN'} notify, no CHILD_SA built`);
+  }
+
+  private adoptNewChildren(engine: IPSecEngine, ike: IkeSa, thread: number, byUs: boolean): void {
     const live = engine.getIPSecSAs(ike.peer.toString());
     const superseded = ike.children.filter(child => !live.includes(child.sa));
     const lines: CharonLine[] = [];
@@ -873,14 +916,29 @@ export class Charon {
       if (ike.children.some(child => child.sa === sa)) continue;
       const proposal = this.selectedEsp(ike.resolved, sa);
       const child = this.installChild(engine, ike, sa, proposal);
-      lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(proposal)}`), dbg0('IKE', `CHILD_SA ${this.childText(child)}`));
+      const old = superseded.find(candidate => candidate.endpoints.reqid === child.endpoints.reqid);
+      lines.push(...this.adoptionLines(ike, child, old, byUs));
+      if (old !== undefined) this.dropChild(ike, old);
     }
-    if (lines.length === 0) return;
-    for (const old of superseded) {
-      lines.push(this.closingLine(old), dbg1('IKE', `sending DELETE for ESP CHILD_SA with SPI ${hex(old.sa.spiIn, 8)}`));
-      this.dropChild(ike, old);
+    if (lines.length > 0) this.publish(thread, lines);
+  }
+
+  private adoptionLines(ike: IkeSa, child: ChildSa, old: ChildSa | undefined, byUs: boolean): CharonLine[] {
+    const selected = dbg1('CFG', `selected proposal: ${formatStrongswanProposal(child.proposal)}`);
+    const established = dbg0('IKE', `CHILD_SA ${this.childText(child)}`);
+    if (old === undefined) return [selected, established];
+    const received = dbg1('IKE', `received DELETE for ESP CHILD_SA with SPI ${hex(old.sa.spiOut, 8)}`);
+    const sending = dbg1('IKE', `sending DELETE for ESP CHILD_SA with SPI ${hex(old.sa.spiIn, 8)}`);
+    const closing = this.closingLine(old);
+    if (ike.version === 1) {
+      return byUs ? [selected, established, closing, sending]
+        : [dbg1('IKE', `detected rekeying of CHILD_SA ${old.name}{${old.uniqueId}}`), selected, established, received, closing];
     }
-    this.publish(thread, lines);
+    const inbound = dbg0('IKE', `inbound CHILD_SA ${this.childText(child)}`);
+    const outbound = dbg0('IKE', `outbound CHILD_SA ${this.childText(child)}`);
+    const closed = dbg1('IKE', 'CHILD_SA closed');
+    return byUs ? [selected, inbound, outbound, closing, sending, received, closed]
+      : [selected, inbound, received, closing, sending, closed, outbound];
   }
 
   private closingLine(child: ChildSa): CharonLine {
@@ -902,7 +960,7 @@ export class Charon {
   private childInstalled(peerIp: string): void {
     const engine = this.engine;
     if (engine === null || this.initiating.has(peerIp) || this.halfOpen.has(peerIp)) return;
-    for (const ike of this.sasWith(peerIp)) this.adoptNewChildren(engine, ike, this.nextWorkerThread());
+    for (const ike of this.sasWith(peerIp)) this.adoptNewChildren(engine, ike, this.nextWorkerThread(), false);
   }
 
   private ikeInstalled(peerIp: string, localIp: string): void {
@@ -940,52 +998,76 @@ export class Charon {
       }
       lines.push(...opened.authLines);
     }
-    const ike = this.establish(engine, resolved, lines, {
+    this.establish(engine, resolved, lines, {
       uniqueId: opened.uniqueId, initiator: false, peer, localHost, localId, remoteId, egress,
       proposal: this.selectedIke(engine, resolved, peer), localRounds, virtualIp: null,
       remoteXauthId: opened.xauthId, lease: opened.lease, dnsServers: [],
     });
     lines.push(...opened.configLines);
-    if (!this.adoptChild(engine, ike, lines)) {
-      lines.push(dbg1('IKE', 'traffic selectors unacceptable'), dbg1('IKE', 'failed to establish CHILD_SA, keeping IKE_SA'));
-    }
     this.publish(opened.thread, lines);
   }
 
   private receive(delivery: CharonDelivery): void {
     const engine = this.engine;
     if (engine === null) return;
-    const message = delivery.udp.payload as IkeWireMessage | undefined;
+    const message = delivery.udp.payload;
     const peerIp = delivery.sourceIP.toString();
-    const opens = message?.type === 'ike' && !this.initiating.has(peerIp) && !RESPONSE_STEPS.has(message.step ?? '');
-    if (opens && !this.prepareResponder(engine, delivery, message)) return;
-    engine.handleIkeDatagram(peerIp, delivery.destinationIP.toString(), delivery.udp.payload);
+    const forward = () => engine.handleIkeDatagram(peerIp, delivery.destinationIP.toString(), message, delivery.udp.sourcePort);
+    if (!isIkeExchange(message)) return forward();
+    this.keyGroupRefused(peerIp, message);
+    if (message.offer?.trafficSelectors !== undefined) this.offeredSelectors.set(peerIp, message.offer.trafficSelectors);
+    const opens = message.number === 1 && OPENING_KINDS.has(message.kind);
+    const identifies = message.offer?.identity !== undefined && this.halfOpen.has(peerIp);
+    if ((opens || identifies) && !this.prepareResponder(engine, delivery, message)) return;
+    forward();
+    const rekeyed = message.rekeyIke === true && message.offer !== undefined ? this.sasWith(peerIp)[0] : undefined;
+    if (rekeyed !== undefined && this.negotiatedIke(engine, rekeyed.peer).spis.initiator !== rekeyed.spis.initiator) this.ikeRekeyed(rekeyed, false);
   }
 
-  private prepareResponder(engine: IPSecEngine, delivery: CharonDelivery, message: IkeWireMessage): boolean {
+  private keyGroupRefused(peerIp: string, message: IkeExchangeMessage): void {
+    const attempt = this.initiating.get(peerIp);
+    if (attempt?.group === undefined || message.kind !== 'sa-init' || message.invalidKeGroup === undefined) return;
+    attempt.lines.push(
+      dbg1('IKE', `peer didn't accept DH group ${groupName(attempt.group)}, it requested ${groupName(message.invalidKeGroup)}`),
+      attempt.opening);
+  }
+
+  private refuse(delivery: CharonDelivery, message: IkeExchangeMessage, reject: string): false {
+    const { header, kind, number, natTraversalPort } = message;
+    const refusal: IkeExchangeMessage = {
+      type: 'ike', step: 'exchange', header: { ...header, fromInitiator: !header.fromInitiator }, kind, number: number + 1, reject, natTraversalPort,
+    };
+    this.host.sendUdp(delivery.sourceIP, ikePortFor(refusal), refusal, delivery.udp.sourcePort);
+    return false;
+  }
+
+  private prepareResponder(engine: IPSecEngine, delivery: CharonDelivery, message: IkeExchangeMessage): boolean {
     const peer = delivery.sourceIP;
     const peerIp = peer.toString();
-    const known = this.halfOpen.get(peerIp);
-    const live = known !== undefined && simulationNowMs() - known.startedAtMs < HALF_OPEN_TIMEOUT_MS && message.step !== 'offer';
-    const version = message.version ?? known?.version ?? 2;
+    const { version } = message.header;
     const candidates = this.resolvedConnections().filter(resolved => this.serves(resolved, delivery, version));
     if (candidates.length === 0) {
       this.publish(this.nextWorkerThread(), [dbg1('IKE',
         `no IKE config found for ${delivery.destinationIP}...${peer}, sending NO_PROPOSAL_CHOSEN`)]);
-      this.host.sendUdp(peer, UDP_PORT_IKE, { type: 'ike', step: 'reject', reason: version === 2 ? 'No matching IKEv2 proposal' : 'No matching policy' });
-      return false;
+      return this.refuse(delivery, message, version === 2 ? 'No matching IKEv2 proposal' : 'No matching policy');
     }
-    const opening = live ? known : message.step !== 'offer' && this.sasWith(peerIp).length > 0 ? undefined
-      : this.openExchange(delivery, message, version);
-    const aggressivePsk = version === 1 && message.exchangeMode === 'aggressive'
+    const opening = message.number === 1 ? this.openExchange(delivery, message) : this.halfOpen.get(peerIp);
+    const aggressivePsk = message.kind === 'aggressive'
       && candidates.every(({ conn }) => authRoundsOf(conn, 'right')[0].authClass === 'pre-shared key');
     if (aggressivePsk && !this.aggressivePskAllowed()) {
       this.halfOpen.delete(peerIp);
       this.publish(this.nextWorkerThread(), [dbg1('IKE', 'Aggressive Mode PSK disabled for security reasons')]);
-      this.host.sendUdp(peer, UDP_PORT_IKE, { type: 'ike', step: 'reject', reason: 'AUTHENTICATION_FAILED' });
-      return false;
+      return this.refuse(delivery, message, 'AUTHENTICATION_FAILED');
     }
-    const identity = message.identity ?? opening?.identity ?? peerIp;
+    const known = message.offer?.identity;
+    if (opening !== undefined && known !== undefined) opening.identity = known;
+    if (known === undefined) {
+      this.focus(engine, candidates, {
+        peer, identity: null, localHost: delivery.destinationIP, authLines: opening?.authLines ?? [], learnServer: () => {},
+      });
+      return true;
+    }
+    const identity = known;
     const matching = candidates.filter(({ conn }) => {
       const round = authRoundsOf(conn, 'right')[0];
       return round.authClass === 'public key' || identityMatches(identity, round.identity);
@@ -1012,15 +1094,17 @@ export class Charon {
     ];
   }
 
-  private openExchange(delivery: CharonDelivery, message: IkeWireMessage, version: 1 | 2): HalfOpenExchange {
+  private openExchange(delivery: CharonDelivery, message: IkeExchangeMessage): HalfOpenExchange {
     const thread = this.nextWorkerThread();
+    const { version } = message.header;
     const exchange: HalfOpenExchange = {
-      thread, uniqueId: this.nextIkeId++, version, startedAtMs: simulationNowMs(), localHost: delivery.destinationIP, selection: [],
-      identity: message.identity ?? delivery.sourceIP.toString(), authLines: [], configLines: [], remoteId: null, xauthId: null, lease: null,
+      thread, uniqueId: this.nextIkeId++, version, group: message.offer?.keyExchange?.group ?? 0,
+      localHost: delivery.destinationIP, selection: [],
+      identity: message.offer?.identity ?? delivery.sourceIP.toString(), authLines: [], configLines: [], remoteId: null, xauthId: null, lease: null,
     };
     this.halfOpen.set(delivery.sourceIP.toString(), exchange);
     this.publish(thread, [dbg0('IKE', version === 1
-      ? `${delivery.sourceIP} is initiating a ${message.exchangeMode === 'aggressive' ? 'Aggressive' : 'Main'} Mode IKE_SA`
+      ? `${delivery.sourceIP} is initiating a ${message.kind === 'aggressive' ? 'Aggressive' : 'Main'} Mode IKE_SA`
       : `${delivery.sourceIP} is initiating an IKE_SA`)]);
     return exchange;
   }
@@ -1044,6 +1128,44 @@ export class Charon {
     return this.host.resolveHostSync(right)?.equals(delivery.sourceIP) ?? false;
   }
 
+  private answering(destination: IPAddress, message: IkeExchangeMessage): void {
+    const peerIp = destination.toString();
+    const attempt = this.initiating.get(peerIp);
+    if (attempt !== undefined) {
+      attempt.group = message.offer?.keyExchange?.group ?? attempt.group;
+      return;
+    }
+    if (CHILD_KINDS.has(message.kind) && message.reject !== undefined) this.childRefused(peerIp, message.reject);
+    else if (message.accept?.childRejected !== undefined) this.childRefused(peerIp, message.accept.childRejected);
+    else if (message.invalidKeGroup !== undefined) this.keyGroupUnacceptable(peerIp, message.invalidKeGroup);
+    else if (message.reject !== undefined) this.rejected(peerIp, message.reject);
+  }
+
+  private keyGroupUnacceptable(peerIp: string, wanted: number): void {
+    const opened = this.halfOpen.get(peerIp);
+    if (opened === undefined) return;
+    this.halfOpen.delete(peerIp);
+    this.publish(opened.thread, [dbg1('IKE', `DH group ${groupName(opened.group)} unacceptable, requesting ${groupName(wanted)}`)]);
+  }
+
+  private childRefused(peerIp: string, reason: string): void {
+    const ike = this.sasWith(peerIp)[0];
+    const offered = this.offeredSelectors.get(peerIp);
+    if (ike === undefined) return;
+    const local = offered === undefined ? 'dynamic' : TrafficSelector.remoteOf(offered);
+    const remote = offered === undefined ? 'dynamic' : TrafficSelector.localOf(offered);
+    const mismatched = reason === 'TS_UNACCEPTABLE';
+    if (ike.version === 1) {
+      this.publish(this.nextWorkerThread(), [dbg1('IKE', mismatched ? `no matching CHILD_SA config found for ${remote} === ${local}`
+        : 'no matching proposal found, sending NO_PROPOSAL_CHOSEN')]);
+      return;
+    }
+    this.publish(this.nextWorkerThread(), [
+      dbg1('IKE', mismatched ? `traffic selectors ${local} === ${remote} unacceptable` : 'no acceptable proposal found'),
+      dbg1('IKE', 'failed to establish CHILD_SA, keeping IKE_SA'),
+    ]);
+  }
+
   private rejected(peerIp: string, reason: string): void {
     const opened = this.halfOpen.get(peerIp);
     if (opened === undefined) return;
@@ -1053,8 +1175,6 @@ export class Charon {
     const localId = opened.localHost.toString();
     if (/^No matching (policy|IKEv2 proposal)/.test(reason)) {
       lines.push(dbg1('IKE', 'received proposals unacceptable'));
-    } else if (reason === 'No matching transform') {
-      lines.push(dbg1('IKE', 'no acceptable proposal found'), dbg1('IKE', 'failed to establish CHILD_SA, keeping IKE_SA'));
     } else if (reason === 'PSK mismatch') {
       const secret = this.pskFor(localId, opened.identity, opened.localHost, new IPAddress(peerIp));
       lines.push(dbg1('IKE', secret === null ? `no shared key found for '${localId}' - '${opened.identity}'`
@@ -1599,8 +1719,8 @@ export class Charon {
       const renewal = sa.renewal === null ? 'rekeying disabled'
         : `${sa.renewal.kind === 'reauthentication' ? `${classes} reauthentication` : 'rekeying'} in ${timeDelta((sa.renewal.at - now) / 1000)}`;
       if (sa.remoteXauthId !== null) lines.push(`${pad12(`${sa.name}[${sa.uniqueId}]`)}: Remote XAuth identity: ${sa.remoteXauthId}`);
-      lines.push(`${pad12(`${sa.name}[${sa.uniqueId}]`)}: IKEv${sa.version} SPIs: ${sa.spiI}_i${sa.initiator ? '*' : ''}`
-        + ` ${sa.spiR}_r${sa.initiator ? '' : '*'}, ${renewal}`);
+      lines.push(`${pad12(`${sa.name}[${sa.uniqueId}]`)}: IKEv${sa.version} SPIs: ${sa.spis.initiator}_i${sa.initiator ? '*' : ''}`
+        + ` ${sa.spis.responder}_r${sa.initiator ? '' : '*'}, ${renewal}`);
       lines.push(`${pad12(`${sa.name}[${sa.uniqueId}]`)}: IKE proposal: ${formatStrongswanProposal(sa.proposal).slice(4)}`);
     }
     for (const child of sa.children) {
@@ -1631,10 +1751,9 @@ export class Charon {
       interfaceDown: (iface) => host.interfaceDown(iface),
       interfaceMtu: (iface) => host.interfaceMtu(iface),
       egressInterfaceFor: (destination) => host.egressFor(destination)?.interfaceName,
-      sendUdp: (destination, port, payload) => {
-        const message = payload as IkeWireMessage | undefined;
-        if (message?.type === 'ike' && message.step === 'reject') this.rejected(destination.toString(), message.reason ?? '');
-        return host.sendUdp(destination, port, payload);
+      sendUdp: (destination, port, payload, destinationPort) => {
+        if (isIkeExchange(payload)) this.answering(destination, payload);
+        return host.sendUdp(destination, port, payload, destinationPort);
       },
     });
   }

@@ -100,13 +100,23 @@ export interface ValidatableSet {
   readonly pieces: ReadonlyArray<{ readonly path: string; readonly tag: { readonly label: string } }>;
 }
 
-export function setValidationLines(vfs: VfsAdapter, set: ValidatableSet): { readonly lines: string[] } | { readonly fault: string } {
-  const lines = [`channel ORA_DISK_1: starting validation of ${set.type === 'ARCHIVELOG' ? 'archived log' : 'datafile'} backup set`];
+export interface SetValidation {
+  readonly starting: string;
+  readonly reading: string;
+  readonly closing: ReadonlyArray<string>;
+}
+
+export function setValidationOpening(set: ValidatableSet, channel: string): string {
+  return `channel ${channel}: starting validation of ${set.type === 'ARCHIVELOG' ? 'archived log' : 'datafile'} backup set`;
+}
+
+export function setValidationLines(vfs: VfsAdapter, set: ValidatableSet, channel: string): SetValidation | { readonly fault: string } {
+  const reads: string[] = [];
   for (const [index, piece] of set.pieces.entries()) {
     const verdict = validateBackupPiece(vfs, piece.path);
     if (verdict.fault !== null) return { fault: pieceFaultMessage(verdict) };
-    lines.push(...pieceReadLines('ORA_DISK_1', set, piece, index + 1));
+    reads.push(...pieceReadLines(channel, set, piece, index + 1));
   }
-  lines.push('channel ORA_DISK_1: validation complete, elapsed time: 00:00:01');
-  return { lines };
+  const [reading, ...read] = reads;
+  return { starting: setValidationOpening(set, channel), reading, closing: [...read, `channel ${channel}: validation complete, elapsed time: 00:00:01`] };
 }

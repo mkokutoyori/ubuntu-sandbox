@@ -147,7 +147,8 @@ import { NON_INTERACTIVE_HOST } from '@/powershell/cmdlets/confirmation';
 import type { CredentialRequest } from '@/powershell/credential/CredentialRequest';
 import { newGuid } from '@/powershell/runtime/newGuid';
 import { WIN32_MESSAGES } from '@/network/devices/windows/Win32Messages';
-import { directoryNotFoundMessage, fileNotFoundMessage, UnauthorizedAccessError, VirusInfectedError } from '@/powershell/runtime/semantics/DotNetIoMessages';
+import { shippedImagePath } from '@/network/devices/windows/WinPrograms';
+import { directoryNotFoundMessage, fileNotFoundMessage, sharingViolationMessage, UnauthorizedAccessError, VirusInfectedError } from '@/powershell/runtime/semantics/DotNetIoMessages';
 import { powerShellModulePath } from '@/powershell/runtime/ModulePath';
 
 function defaultNamingContextOf(client: LdapClient): string | null {
@@ -180,6 +181,7 @@ function userInfoOf(u: AdUser): AdUserInfo {
 const DOTNET_IO_MESSAGES: ReadonlyArray<readonly [string | undefined, (path: string) => string]> = [
   [WIN32_MESSAGES.get(3), directoryNotFoundMessage],
   [WIN32_MESSAGES.get(2), fileNotFoundMessage],
+  [WIN32_MESSAGES.get(32), sharingViolationMessage],
 ];
 
 function dotNetIoMessage(absPath: string, win32Error: string | undefined): string {
@@ -398,7 +400,9 @@ class WindowsServiceAdapter implements IServiceProvider {
   private isAdmin(): boolean { return this.pc.getUserManager().isCurrentUserAdmin(); }
 
   listServices(nameFilter?: string): ServiceInfo[] {
-    const all = this.mgr().getAllServices();
+    const all = this.mgr().getAllServices()
+      .filter(s => s.serviceType !== 'KERNEL_DRIVER')
+      .sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
     const filtered = nameFilter
       ? all.filter(s => s.name.toLowerCase().includes(nameFilter.toLowerCase()))
       : all;
@@ -411,7 +415,7 @@ class WindowsServiceAdapter implements IServiceProvider {
   startService(name: string): number {
     const admin = this.isAdmin();
     const refusal = this.mgr().startRefusal(name, admin);
-    if (refusal === ServiceControlError.None) this.mgr().startService(name, admin);
+    if (refusal === ServiceControlError.None || refusal === ServiceControlError.FileNotFound) this.mgr().startService(name, admin);
     return refusal;
   }
   stopService(name: string, force?: boolean): number {
@@ -1619,6 +1623,8 @@ function toServiceInfo(
     dependencies: [...s.dependencies],
     dependents: mgr.getAllDependents(s.name).map(d => d.name),
     canPauseAndContinue: s.canPauseAndContinue,
+    canShutdown: s.acceptsShutdown,
+    canStop: s.state === 'Running' && !s.critical && !s.protected,
     processId: procMgr.getPidForService(s.name),
   };
 }
@@ -1705,6 +1711,7 @@ function toProcessInfo(p: import('@/network/devices/windows/WindowsProcessManage
     status: p.status,
     sessionId: p.sessionId,
     critical: p.critical,
+    path: p.imagePath ?? shippedImagePath(p.name),
   };
 }
 

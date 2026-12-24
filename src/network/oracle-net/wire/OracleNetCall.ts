@@ -117,6 +117,7 @@ export interface OracleNetResult {
   readonly message?: string;
   readonly report?: readonly string[];
   readonly currentSchema?: string;
+  readonly nlsLanguage?: string;
   readonly binds?: readonly OracleNetBind[];
   readonly logon?: OracleNetLogonGreeting;
   readonly described?: DescribedObject;
@@ -124,6 +125,7 @@ export interface OracleNetResult {
   readonly fileText?: string;
   readonly mountedDatabase?: MountedDatabaseDescription;
   readonly standby?: StandbyContact;
+  readonly implicitResults?: readonly OracleNetResult[];
 }
 
 export type OracleNetRequest =

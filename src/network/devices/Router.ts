@@ -35,6 +35,7 @@
  *   - SNMP-ready performance counters
  */
 
+import { ikePayloadLength, ikePortFor } from '../ipsec/exchange/IkeWire';
 import { yieldWhenSliceIsSpent } from '@/events/CooperativeYield';
 import type { IkeRsaProvider } from '../ipsec/IPSecTypes';
 import type { ZoneFirewallPort } from './router/security/ZoneFirewall';
@@ -3376,7 +3377,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   }
 
   /** @internal ISAKMP payload as a UDP 500→500 datagram through the FIB (DPD). */
-  _sendIkeUdp(destIp: string, payload: unknown): boolean {
+  _sendIkeUdp(destIp: string, payload: unknown, destinationPort = ikePortFor(payload)): boolean {
     const dst = new IPAddress(destIp);
     const route = this.lookupRoute(dst);
     if (!route) return false;
@@ -3384,10 +3385,10 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     const srcIp = egress?.getIPAddress();
     if (!egress || !srcIp) return false;
     const udp: UDPPacket = {
-      type: 'udp', sourcePort: UDP_PORT_IKE, destinationPort: UDP_PORT_IKE,
-      length: 8 + 64, checksum: 0, payload,
+      type: 'udp', sourcePort: ikePortFor(payload), destinationPort,
+      length: 8 + ikePayloadLength(payload), checksum: 0, payload,
     };
-    const ipPkt = createIPv4Packet(srcIp, dst, IP_PROTO_UDP, 64, udp, 8 + 64);
+    const ipPkt = createIPv4Packet(srcIp, dst, IP_PROTO_UDP, 64, udp, udp.length);
     const arpHit = this.arpTable.get(
       (route.nextHop ?? dst).toString(),
     ) ?? this.arpTable.get(dst.toString());
@@ -3413,7 +3414,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       length: 8 + 1, checksum: 0,
       payload: { type: 'nat-t-keepalive', bytes: new Uint8Array([0xff]) },
     };
-    const ipPkt = createIPv4Packet(srcIp, dst, IP_PROTO_UDP, 64, udp, 20 + 8 + 1);
+    const ipPkt = createIPv4Packet(srcIp, dst, IP_PROTO_UDP, 64, udp, udp.length);
     const arpHit = this.arpTable.get(
       (route.nextHop ?? dst).toString(),
     ) ?? this.arpTable.get(dst.toString());
@@ -3857,7 +3858,10 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       owner: 'isakmp',
       receive: (inPort, ipPkt, udp) => { this.ipsecEngine?.handleIkeUdp(inPort, ipPkt, udp); },
     });
-    claims.set(UDP_PORT_IKE_NAT_T, { owner: 'isakmp-natt', receive: () => undefined });
+    claims.set(UDP_PORT_IKE_NAT_T, {
+      owner: 'isakmp-natt',
+      receive: (inPort, ipPkt, udp) => { this.ipsecEngine?.handleIkeUdp(inPort, ipPkt, udp); },
+    });
     claims.set(MPLS_ECHO_UDP_PORT, {
       owner: 'mpls-oam',
       receive: (inPort, ipPkt) => {
@@ -3937,10 +3941,19 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     if (!route) return false;
     const outPort = this.ports.get(route.iface);
     if (!outPort) return false;
-    this.counters.ifOutOctets += ipPkt.totalLength;
-    this.sendIpv4FrameArpAware(
-      route.iface, ipPkt, this.nextHopTarget(route.nextHop, destination));
+    for (const packet of this.throughCryptoMap(ipPkt, route.iface)) {
+      this.counters.ifOutOctets += packet.totalLength;
+      this.sendIpv4FrameArpAware(
+        route.iface, packet, this.nextHopTarget(route.nextHop, destination));
+    }
     return true;
+  }
+
+  private throughCryptoMap(ipPkt: IPv4Packet, iface: string): readonly IPv4Packet[] {
+    const entry = this.ipsecEngine?.findMatchingCryptoEntry(ipPkt, iface);
+    if (!this.ipsecEngine || !entry) return [ipPkt];
+    return this.ipsecEngine.processOutbound(ipPkt, iface, entry)
+      ?? (this.ipsecEngine.consumeClearTextFallback() ? [ipPkt] : []);
   }
 
   private sendICMPRedirect(inPort: string, offendingPkt: IPv4Packet, redirectGW: IPAddress): void {
@@ -6765,32 +6778,13 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     } else if (!this.zoneFirewallPermits(null, iface, ipPkt)) {
       Logger.info(this.id, 'router:zone-firewall-drop',
         `${this.name}: zone firewall dropped ${ipPkt.sourceIP} → ${ipPkt.destinationIP} from the router (self → ${iface})`);
-    } else if (this.ipsecEngine) {
-      const entry = this.ipsecEngine.findMatchingCryptoEntry(ipPkt, iface);
-      if (entry) {
-        const encPkts = this.ipsecEngine.processOutbound(ipPkt, iface, entry);
-        const outgoing = encPkts ?? (this.ipsecEngine.consumeClearTextFallback() ? [ipPkt] : null);
-        if (outgoing) {
-          for (const p of outgoing) {
-            this.sendFrame(iface, {
-              srcMAC: port.getMAC(), dstMAC,
-              etherType: ETHERTYPE_IPV4, payload: p,
-            });
-          }
-        }
-        // If processOutbound returned null, packet is dropped — the timeout
-        // will reject. Either way, fall through to the wait below.
-      } else {
+    } else {
+      for (const packet of this.throughCryptoMap(ipPkt, iface)) {
         this.sendFrame(iface, {
           srcMAC: port.getMAC(), dstMAC,
-          etherType: ETHERTYPE_IPV4, payload: ipPkt,
+          etherType: ETHERTYPE_IPV4, payload: packet,
         });
       }
-    } else {
-      this.sendFrame(iface, {
-        srcMAC: port.getMAC(), dstMAC,
-        etherType: ETHERTYPE_IPV4, payload: ipPkt,
-      });
     }
 
     try {

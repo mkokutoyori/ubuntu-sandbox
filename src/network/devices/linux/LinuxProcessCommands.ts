@@ -36,7 +36,7 @@ import { renderSystemStatus } from './systemd/systemctl/SystemStatus';
 import { alarming, renderUnitStatus, unitFileChangedWarning } from './systemd/systemctl/UnitStatus';
 import { renderDependencyTree } from './systemd/DependencyTree';
 import { systemdVersionText } from './systemd/SystemdVersion';
-import { listUnitFiles, type UnitFileListRequest } from './systemd/UnitFileList';
+import { compareUnitIds, listUnitFiles, type UnitFileListRequest } from './systemd/UnitFileList';
 import { jobTypeOf } from './systemd/ManagerCalls';
 import { systemState } from './systemd/properties/ManagerProperties';
 import { UnitFileInstaller, type InstallerOutcome } from './systemd/UnitFileInstaller';
@@ -793,7 +793,8 @@ export function cmdSystemctl(rawArgs: string[], sm: LinuxServiceManager, color =
           active: u.state === 'active' ? 'active' : u.state === 'failed' ? 'failed' : 'inactive',
           sub: u.subState(),
           description: u.description,
-        }));
+        }))
+        .sort((a, b) => compareUnitIds(a.unit, b.unit));
       const kept = states.length > 0
         ? rows.filter((r) => states.includes(r.load) || states.includes(r.active) || states.includes(r.sub))
         : rows.filter((r) => showAll || r.sub !== 'dead');

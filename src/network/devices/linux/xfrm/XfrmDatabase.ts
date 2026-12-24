@@ -1,5 +1,6 @@
-import { IP_PROTO_ESP, IP_PROTO_UDP } from '../../../core/types';
+import { IP_PROTO_UDP } from '../../../core/types';
 import type { ESPPacket, IPAddress, IPv4Packet, UDPPacket } from '../../../core/types';
+import { espInUdp } from '../../../ipsec/EspInUdp';
 import { IPSecEngine } from '../../../ipsec/IPSecEngine';
 import type { SACryptoKeys } from '../../../ipsec/IPSecTypes';
 import { StaticSaCarrier } from './StaticSaCarrier';
@@ -315,13 +316,10 @@ export class XfrmDatabase {
   }
 
   encapsulatedEsp(packet: IPv4Packet): IPv4Packet | null {
-    if (packet.protocol !== IP_PROTO_UDP) return null;
-    const udp = packet.payload as UDPPacket | undefined;
-    const esp = udp?.payload as ESPPacket | undefined;
-    if (udp === undefined || esp?.type !== 'esp' || !this.bypassedPorts.has(udp.destinationPort)) return null;
-    const state = this.findState(packet.destinationIP, esp.spi);
-    if (state === undefined || state.encapsulation === null) return null;
-    return { ...packet, protocol: IP_PROTO_ESP, payload: esp };
+    const carried = espInUdp(packet);
+    if (carried === null || !this.bypassedPorts.has((packet.payload as UDPPacket).destinationPort)) return null;
+    const state = this.findState(packet.destinationIP, (carried.payload as ESPPacket).spi);
+    return state === undefined || state.encapsulation === null ? null : carried;
   }
 
   input(outer: IPv4Packet): XfrmDecapsulated | null | undefined {

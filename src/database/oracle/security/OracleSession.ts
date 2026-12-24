@@ -18,6 +18,7 @@
 
 
 
+import { DEFAULT_DDL_TRANSFORM } from '../metadata/DdlTransform';
 import { NlsSettings } from '../nls/NlsSettings';
 import { CLIENT_CHARACTER_SET_WITHOUT_NLS_LANG } from '../nls/ClientNls';
 import { ORACLE_ERRORS } from '../OracleConfig';
@@ -210,6 +211,7 @@ export class OracleSession {
   action: string | null;
   clientInfo: string | null;
   clientIdentifier: string | null;
+  ddlTransform: import('../metadata/DdlTransform').DdlTransform = DEFAULT_DDL_TRANSFORM;
 
   // ── NLS settings (mutable via ALTER SESSION SET NLS_*) ──────────
   readonly nls = new NlsSettings();

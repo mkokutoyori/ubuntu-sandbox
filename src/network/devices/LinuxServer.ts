@@ -22,10 +22,12 @@ import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { installOracleClientHooks } from './linux/oracleClientHooks';
 import { runListenerControl } from '@/terminal/commands/ListenerControlUtility';
 import { runSqlLoader } from '@/terminal/commands/sqlLoader';
+import { runDbv } from '@/terminal/commands/dbVerify';
 import { runDataPump } from '@/terminal/commands/dataPump';
 import { runAdrci } from '@/terminal/commands/adrci';
 import { runDgmgrl } from '@/terminal/commands/DgmgrlCommands';
 import { ReactiveRmanSubShell } from '@/terminal/subshells/rman';
+import { commandFileTranscript } from '@/terminal/subshells/rman/core/commandFileTranscript';
 import { fileLines, scriptTranscript } from '@/terminal/subshells/rman/core/scriptTranscript';
 import { parseRmanInvocation } from '@/terminal/subshells/rman/RmanInvocation';
 import { rmanChecksSyntaxOnly, rmanCommandLineFailure, rmanMissingCmdfileFailure } from '@/terminal/subshells/rman/RmanCommandLine';
@@ -135,6 +137,7 @@ export class LinuxServer extends LinuxMachine {
     this.smtpImplicitTlsServer = new SmtpServer(this.getTcpStack(), smtpConfig, SMTP_SUBMISSION_TLS_PORT, { tls: smtpTls, implicitTls: true });
 
     installOracleClientHooks(this as unknown as HostCapableDevice, this.executor);
+    this.executor._oracleProvision = () => initOracleFilesystem(this as unknown as HostCapableDevice);
     this.executor._oracleBootstrap = (args: string[], stdin?: string) =>
       SqlPlusSubShell.runBatch(this, args, sqlPlusBatchInput(args, stdin), this.localOracleCaller('sqlplus'), {
         silent: isSilentSqlPlus(args), environment: (name) => this.executor.commandEnvironment()[name],
@@ -158,6 +161,9 @@ export class LinuxServer extends LinuxMachine {
         });
       }
       if (cmd === 'sqlldr') return runSqlLoader(this as unknown as HostCapableDevice, args, stdin ?? '');
+      if (cmd === 'dbv') {
+        return runDbv(this as unknown as HostCapableDevice, args, this.executor.oracleDatafileFiles(), (name) => this.executor.commandEnvironment()[name], this.localOracleCaller('dbv'));
+      }
       if (cmd !== 'expdp' && cmd !== 'impdp') return null;
       return runDataPump(cmd, this as unknown as HostCapableDevice, args, stdin ?? '');
     };
@@ -260,14 +266,9 @@ export class LinuxServer extends LinuxMachine {
     if (invocation.catalogScript !== undefined) {
       out.push(...subShell.processLine(`run { execute script '${invocation.catalogScript}'; }`).output, ...(out.at(-1) === '' ? [] : ['']), 'Recovery Manager complete.');
     } else {
-      yield* scriptTranscript(subShell, fileLines(source), out, {
-        fromFile: invocation.commandFile !== null,
-        fileName: invocation.commandFile ?? undefined,
-        checkSyntaxOnly: rmanChecksSyntaxOnly(args),
-        asInclude: false,
-        closing: true,
-        readScript: path => vfs.readFile(vfs.normalizePath(path, cwd)),
-      });
+      const readScript = (path: string): string | null => vfs.readFile(vfs.normalizePath(path, cwd));
+      if (invocation.commandFile === null) yield* scriptTranscript(subShell, fileLines(source), out, { asInclude: false, closing: true, readScript });
+      else yield* commandFileTranscript(subShell, fileLines(source), out, { fileName: invocation.commandFile, checkSyntaxOnly: rmanChecksSyntaxOnly(args), readScript });
     }
     subShell.dispose();
     const output = out.join('\n');

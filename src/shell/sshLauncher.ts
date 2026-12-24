@@ -13,6 +13,7 @@
  *    terminal masks keystrokes regardless of which shell intercepted.
  */
 
+import { greetingLinesOf } from '@/terminal/ssh/loginGreeting';
 import { Equipment } from '@/network/equipment/Equipment';
 import { WireRemoteShell } from './WireRemoteShell';
 import {
@@ -336,8 +337,7 @@ async function outcomeOf(
     const closing = (channel.takeUnclaimedOutput?.() ?? '').replace(/\n+$/, '');
     return { kind: 'refused', message: closing };
   }
-  const greeting = (channel.initialMotd?.() ?? '').replace(/\n+$/, '');
-  const motd = greeting === '' ? [] : greeting.split('\n').filter((line) => line.length > 0);
+  const motd = greetingLinesOf(channel);
   const reached = run.endpoint() ?? auth;
   const opening = channel.initialPrompt?.() ?? null;
   const promptHost = (opening !== null ? parseBashPrompt(opening)?.hostname : undefined) ?? reached.host;

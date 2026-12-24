@@ -23,7 +23,7 @@ import { makePSCredentialFromSecret, isPSCredential, isSecureStringValue, PS_CRE
 import { PSParser } from '@/powershell/parser/PSParser';
 import { PS_OPERATOR_PARAMS } from '@/powershell/lexer/PSToken';
 import { PSEnvironment, PSValue, seedBuiltins, seedProfilePaths } from '@/powershell/runtime/PSEnvironment';
-import { expandString, psValueToString, registeredDisplay } from '@/powershell/runtime/PSExpansion';
+import { displayedDate, expandString, psValueToString, registeredDisplay } from '@/powershell/runtime/PSExpansion';
 import { commentBlockBefore } from '@/powershell/help/CommentHelp';
 import {
   type ProcessPolicyPort, PROCESS_POLICY_VARIABLE,
@@ -31,7 +31,6 @@ import {
 } from '@/powershell/executionPolicy';
 import { isTimeSpan, makeTimeSpan, timeSpanMember, timeSpanStatics } from '@/powershell/runtime/dotnetTimeSpan';
 import { booleanMember, boxedNumberMember, charMember, formatNumber, numberMember } from '@/powershell/runtime/dotnetNumber';
-import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
 import { adoptMachineDates, dateMember, dateTimeStatics, likeDate, parseDateTime, timeZoneInfoStatics } from '@/powershell/runtime/dotnetDateTime';
 import { CmdletRegistry } from '@/powershell/runtime/PSCmdletRegistry';
 import { nullProviders } from '@/powershell/providers/NullProviders';
@@ -596,7 +595,7 @@ export class PSRuntime {
       return;
     }
     if (result instanceof Date) {
-      this.outputLines.push(formatDotNetDate(result, 'dddd, MMMM d, yyyy h:mm:ss tt'));
+      this.outputLines.push('', displayedDate(result), '');
       return;
     }
     const items = Array.isArray(result) ? result as PSValue[] : [result];

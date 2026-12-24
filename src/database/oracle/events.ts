@@ -318,6 +318,10 @@ export interface OracleRmanOutputPayload extends OracleDeviceRef {
   line: RmanOutputLine;
 }
 
+export interface OracleRmanOutputExpiredPayload extends OracleDeviceRef {
+  beforeStamp: number;
+}
+
 export interface OracleBackupDeletedPayload extends OracleDeviceRef {
   handle: string;
 }
@@ -815,6 +819,7 @@ export type OracleDomainEvent =
   | { topic: 'oracle.backup.expired';                    payload: OracleBackupExpiredPayload }
   | { topic: 'oracle.rman.status';                       payload: OracleRmanStatusPayload }
   | { topic: 'oracle.rman.output';                       payload: OracleRmanOutputPayload }
+  | { topic: 'oracle.rman.output.expired';               payload: OracleRmanOutputExpiredPayload }
   | { topic: 'oracle.archive-log.deleted';               payload: OracleArchiveLogDeletedPayload }
   | { topic: 'oracle.archive-log.expired';               payload: OracleArchiveLogExpiredPayload }
   | { topic: 'oracle.archive-log.unavailable';           payload: OracleArchiveLogUnavailablePayload }

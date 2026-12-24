@@ -249,6 +249,7 @@ import type {
 } from './sdwan/SdwanTable';
 import type { SslVpnPortal, SslVpnSettings } from './vpn/SslVpnPortal';
 import type { IPSecEngine } from '../../ipsec/IPSecEngine';
+import { ikePayloadLength } from '../../ipsec/exchange/IkeWire';
 import { bringUpTunnel, cryptoEntryFor, programIpsecEngine } from './vpn/IpsecProgramming';
 import { RouterHostsTable } from '../router/dns/RouterHostsTable';
 import type { VdomServices } from './pipeline/stages/coreStages';
@@ -847,7 +848,7 @@ export class Firewall extends Equipment {
         return entry === undefined || ip === undefined ? undefined : { ip, mtu: entry.mtu, up: entry.up };
       },
       isLocalAddress: (ip) => this.interfaces.owningInterface(ip.toString()) !== undefined,
-      sendUdp: (destIp, port, payload) => this.sendUdpToPeer(destIp, port, payload),
+      sendUdp: (destIp, port, payload, destinationPort) => this.sendUdpToPeer(destIp, port, payload, destinationPort),
       ...ipsecHostFacts({
         interfaces: this.interfaces,
         egressFor: (peer) => this.tunnelInterfaceTowards(peer) ?? this.localEgress(peer, {})?.iface,
@@ -2128,12 +2129,12 @@ export class Firewall extends Equipment {
     return true;
   }
 
-  private sendUdpToPeer(destIp: string, port: number, payload: unknown): boolean {
+  private sendUdpToPeer(destIp: string, port: number, payload: unknown, destinationPort = port): boolean {
     const iface = this.tunnelInterfaceTowards(destIp);
     return this.sendUdpDatagram({
       destination: new IPAddress(destIp),
-      destinationPort: port, sourcePort: port, payload,
-      payloadBytes: payload instanceof Uint8Array ? payload.length : 64,
+      destinationPort, sourcePort: port, payload,
+      payloadBytes: ikePayloadLength(payload),
       ...(iface === undefined ? {} : { iface }),
     });
   }

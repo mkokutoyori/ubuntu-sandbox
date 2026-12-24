@@ -24,7 +24,7 @@ beforeEach(() => {
   server = new LinuxServer('linux-server', 'ORA');
 });
 
-const sql = (...lines: string[]) => server.executeCommand(`sqlplus -s / as sysdba <<'EOF'\nset pagesize 0 linesize 150\n${lines.join('\n')}\nEXIT\nEOF`);
+const sql = (...lines: string[]) => server.executeCommand(`NLS_LANG=AMERICAN_AMERICA.AL32UTF8 sqlplus -s / as sysdba <<'EOF'\nset pagesize 0 linesize 150\n${lines.join('\n')}\nEXIT\nEOF`);
 const last = (out: string) => out.split('\n').map(line => line.trimEnd()).filter(line => line.trim() !== '' && !/selected\.$/.test(line) && !/^(Session|Disconnected)/.test(line)).pop() ?? '';
 
 describe('NLS_NUMERIC_CHARACTERS and the currencies', () => {

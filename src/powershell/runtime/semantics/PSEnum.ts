@@ -103,6 +103,14 @@ const BUILTIN_ENUMS: ReadonlyArray<{ name: string; fullName: string; flags: bool
     members: [['None', 0], ['RemoveEmptyEntries', 1], ['TrimEntries', 2]],
   },
   {
+    name: 'ServiceControllerStatus', fullName: 'System.ServiceProcess.ServiceControllerStatus', flags: false,
+    members: [['Stopped', 1], ['StartPending', 2], ['StopPending', 3], ['Running', 4], ['ContinuePending', 5], ['PausePending', 6], ['Paused', 7]],
+  },
+  {
+    name: 'ServiceStartMode', fullName: 'System.ServiceProcess.ServiceStartMode', flags: false,
+    members: [['Boot', 0], ['System', 1], ['Automatic', 2], ['Manual', 3], ['Disabled', 4]],
+  },
+  {
     name: 'DayOfWeek', fullName: 'System.DayOfWeek', flags: false,
     members: [['Sunday', 0], ['Monday', 1], ['Tuesday', 2], ['Wednesday', 3], ['Thursday', 4], ['Friday', 5], ['Saturday', 6]],
   },

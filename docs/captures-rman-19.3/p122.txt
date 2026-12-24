@@ -1,0 +1,52 @@
+delete noprompt archivelog 239;
+crosscheck foreign archivelog all;
+delete noprompt foreign archivelog all;
+list foreign archivelog all;
+crosscheck backupset of database root;
+crosscheck archivelog sequence 27 incarnation 1;
+crosscheck archivelog from sequence 26 all;
+crosscheck backupset;
+crosscheck backupset of tablespace nope;
+crosscheck backupset of datafile 99;
+crosscheck backupset of archivelog all;
+crosscheck backupset of foreign archivelog all;
+crosscheck backup controlfile 1;
+crosscheck backup controlfile 'x';
+crosscheck backup controlfile tag 'x';
+crosscheck preplugin backup;
+crosscheck datafilecopy tag 'x';
+crosscheck datafilecopy all noduplicates;
+delete force noprompt backupset of spfile;
+delete force noprompt obsolete;
+delete force force noprompt copy;
+delete noprompt backupset of datafile 99;
+delete noprompt datafilecopy all noduplicates;
+change archivelog like '/nope%' uncatalog;
+change archivelog '/nope' delete;
+change archivelog '/opt/oracle/arch/1_27_1252768993.dbf' reset db_unique_name;
+switch database 'x' to copy;
+switch pluggable database 'x' to copy;
+catalog device type disk backuppiece '/nope';
+catalog clone datafilecopy '/nope';
+upgrade catalog;
+import catalog 'x';
+=====
+
+Recovery Manager: Release 19.0.0.0.0 - Production on Thu Dec 24 07:44:54 2026
+Version 19.3.0.0.0
+
+Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.
+
+connected to target database: ORCL (DBID=1780439976)
+
+RMAN> 
+using target database control file instead of recovery catalog
+allocated channel: ORA_DISK_1
+channel ORA_DISK_1: SID=392 device type=DISK
+RMAN-00571: ===========================================================
+RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
+RMAN-00571: ===========================================================
+RMAN-00601: fatal error in recovery manager
+RMAN-03012: fatal error during compilation of command
+RMAN-03028: fatal error code for command delete : 600
+RMAN-00600: internal error, arguments [8196] [] [] [] []

@@ -1,7 +1,7 @@
 import type { RmanCommandContext } from '../commands/types';
 import type { IRmanOracleContext } from '../integration/IRmanOracleContext';
 import { snapshotControlfilePath } from './snapshotControlfile';
-import type { RmanConfig } from '../session/RmanConfig';
+import { DEFAULT_OUTPUT_KEPT_DAYS, type RmanConfig } from '../session/RmanConfig';
 
 export type ConfiguredScope =
   | 'RETENTION_POLICY' | 'DEFAULT_DEVICE_TYPE'
@@ -9,12 +9,13 @@ export type ConfiguredScope =
   | 'BACKUP_OPTIMIZATION' | 'DEVICE_TYPE' | 'DATAFILE_BACKUP_COPIES' | 'ARCHIVELOG_BACKUP_COPIES'
   | 'MAXSETSIZE' | 'ENCRYPTION_FOR_DATABASE' | 'ENCRYPTION_ALGORITHM' | 'COMPRESSION_ALGORITHM'
   | 'EXCLUDE' | 'ARCHIVELOG_DELETION_POLICY' | 'SNAPSHOT_CONTROLFILE' | 'AUXNAME' | 'DB_UNIQUE_NAME'
-  | 'AUXILIARY_CHANNEL' | 'ENCRYPTION_FOR_TABLESPACE';
+  | 'IGNORED_CHANNEL' | 'RMAN_OUTPUT' | 'AUXILIARY_CHANNEL' | 'ENCRYPTION_FOR_TABLESPACE';
 
 export interface ConfigurationLine {
   readonly scope: ConfiguredScope;
   readonly text: string;
   readonly record?: string;
+  readonly device?: string;
 }
 
 export type ConfigurationSource = Pick<RmanCommandContext, 'policy' | 'config'> & {
@@ -31,6 +32,10 @@ export const DEFAULT_MARK = ' # default';
 
 export const recordKey = (scope: ConfiguredScope, selector = ''): string => (selector === '' ? scope : `${scope} ${selector}`);
 
+const deviceSelector = (device: string, number = ''): string => [...(device === 'DISK' ? [] : [device]), ...(number === '' ? [] : [number])].join(' ');
+
+const TAPE_SCOPES: readonly ConfiguredScope[] = ['CONTROLFILE_AUTOBACKUP_FORMAT', 'DATAFILE_BACKUP_COPIES', 'ARCHIVELOG_BACKUP_COPIES'];
+
 const RECORD_NAMES: Readonly<Partial<Record<ConfiguredScope, string>>> = {
   RETENTION_POLICY: 'RETENTION POLICY',
   BACKUP_OPTIMIZATION: 'BACKUP OPTIMIZATION',
@@ -46,15 +51,23 @@ const RECORD_NAMES: Readonly<Partial<Record<ConfiguredScope, string>>> = {
   ENCRYPTION_ALGORITHM: 'ENCRYPTION ALGORITHM',
   COMPRESSION_ALGORITHM: 'COMPRESSION ALGORITHM',
   DB_UNIQUE_NAME: 'DB_UNIQUE_NAME',
+  RMAN_OUTPUT: 'RMAN OUTPUT',
   ARCHIVELOG_DELETION_POLICY: 'ARCHIVELOG DELETION POLICY',
   SNAPSHOT_CONTROLFILE: 'SNAPSHOT CONTROLFILE NAME',
 };
+
+export const TAPE = 'SBT_TAPE';
+const CHANNEL_IGNORED = 'configuration for %s channel %s is ignored';
+
+function channelOptionsText(options: string): string {
+  return spacedSize(options).replace(/\bFORMAT\s+'/i, "FORMAT   '").replace(/\bPARMS\s+(['"])/i, 'PARMS  $1');
+}
 
 function spacedSize(text: string): string {
   return text.replace(/(\d)([KMGT])\b/gi, (_, digits: string, unit: string) => `${digits} ${unit.toUpperCase()}`);
 }
 
-export function configurationLines(cmdCtx: ConfigurationSource, withTouchedTapeDefault = false): ConfigurationLine[] {
+export function configurationLines(cmdCtx: ConfigurationSource): ConfigurationLine[] {
   const { policy, config } = cmdCtx;
   const c = config?.snapshot();
   const recorded = (record: string): boolean => config?.isRecorded(record) ?? false;
@@ -71,8 +84,8 @@ export function configurationLines(cmdCtx: ConfigurationSource, withTouchedTapeD
   const optim       = c?.backupOptimization ? 'ON' : 'OFF';
   const typedDefault = c?.defaultDeviceType ?? 'DISK';
   const customDevice = typedDefault === 'DISK' || typedDefault === 'SBT' ? null : typedDefault;
-  const defDev      = customDevice !== null ? 'DISK' : typedDefault === 'SBT' ? 'SBT_TAPE' : 'DISK';
-  const quotedDev   = customDevice !== null ? `'${customDevice}'` : defDev === 'DISK' ? defDev : `'${defDev}'`;
+  const defaultDevice = customDevice ?? (typedDefault === 'SBT' ? TAPE : 'DISK');
+  const quoted      = (device: string): string => (device === 'DISK' ? device : `'${device}'`);
   const cfAuto      = c?.controlfileAutobackup === false ? 'OFF' : 'ON';
   const cfFormat    = c?.controlfileAutobackupFormat ?? '%F';
   const parallel    = c?.deviceParallelism ?? 1;
@@ -86,15 +99,27 @@ export function configurationLines(cmdCtx: ConfigurationSource, withTouchedTapeD
   const compAlg     = c?.compressionAlgorithm ?? 'BASIC';
   const compOptimize = c?.compressionOptimizeForLoad ?? true;
   const arDelPol    = c?.archivelogDeletionPolicy ?? 'NONE';
-  const channelFormat = c?.channelFormat;
-  const defaultChannelOptions = c?.channelOptions.get('');
-  const defaultChannelLine: ConfigurationLine[] = channelFormat === undefined && defaultChannelOptions === undefined ? []
-    : [{ scope: 'CHANNEL', record: recordKey('CHANNEL'), text: `CONFIGURE CHANNEL DEVICE TYPE ${defDev}${channelFormat === undefined ? '' : ` FORMAT   '${channelFormat}'`}${defaultChannelOptions === undefined ? '' : ` ${spacedSize(defaultChannelOptions)}`};` }];
-  const numberedChannelLines: ConfigurationLine[] = [...(c?.channelOptions ?? [])]
-    .filter(([selector]) => selector !== '')
-    .sort(([a], [b]) => Number(a) - Number(b))
-    .map(([selector, options]): ConfigurationLine => ({ scope: 'CHANNEL', record: recordKey('CHANNEL', selector), text: `CONFIGURE CHANNEL ${selector} DEVICE TYPE ${defDev} ${spacedSize(options).replace(/\bFORMAT\s+'/, "FORMAT   '")};` }));
-  const channelFormatLines: ConfigurationLine[] = inRecordOrder([...defaultChannelLine, ...numberedChannelLines]);
+  const tape = c?.tapeDevice ?? null;
+  const tapeSettings = c?.tapeSettings;
+  const channelLine = (device: string, number: string, options: string): ConfigurationLine => ({
+    scope: 'CHANNEL', device, record: recordKey('CHANNEL', deviceSelector(device, number)),
+    text: `CONFIGURE CHANNEL ${number === '' ? '' : `${number} `}DEVICE TYPE ${quoted(device)} ${channelOptionsText(options)};`,
+  });
+  const diskChannels: ReadonlyArray<readonly [string, string]> = [
+    ...[...(c?.channelOptions ?? [])].filter(([number]) => number !== ''),
+    ...(c?.channelFormat === undefined && c?.channelOptions.get('') === undefined ? []
+      : [['', [...(c.channelFormat === undefined ? [] : [`FORMAT '${c.channelFormat}'`]), ...(c.channelOptions.get('') === undefined ? [] : [c.channelOptions.get('')])].join(' ')] as const]),
+  ];
+  const tapeChannels = tapeSettings?.channelOptions ?? [];
+  const channelLines = inRecordOrder([
+    ...diskChannels.map(([number, options]) => channelLine('DISK', number, options)),
+    ...tapeChannels.map(([number, options]) => channelLine(TAPE, number, options)),
+  ]);
+  const ignoredChannels = channelLines.flatMap((entry): ConfigurationLine[] => {
+    const number = /^CONFIGURE CHANNEL (\d+) /.exec(entry.text)?.[1];
+    const width = entry.device === TAPE ? tape?.parallelism ?? 1 : parallel;
+    return number === undefined || Number(number) <= width ? [] : [{ scope: 'IGNORED_CHANNEL', text: CHANNEL_IGNORED.replace('%s', entry.device ?? '').replace('%s', number) }];
+  });
   const excluded = c?.excludedTablespaces;
   const excludedLines = excluded && excluded.size > 0 ? [...excluded].sort().map(ts => `CONFIGURE EXCLUDE FOR TABLESPACE '${ts}';`) : [];
   const auxnameLines = [...(c?.auxnames ?? [])].sort(([a], [b]) => a - b).flatMap(([fileNo, name]) => {
@@ -102,36 +127,47 @@ export function configurationLines(cmdCtx: ConfigurationSource, withTouchedTapeD
     return file === undefined ? [] : [`CONFIGURE AUXNAME FOR DATAFILE '${file.path}' TO '${name}';`];
   });
   const dbUniqueNameLines = inRecordOrder([...(c?.dbUniqueNames ?? [])].map(([name, identifier]): ConfigurationLine => ({ scope: 'DB_UNIQUE_NAME', record: recordKey('DB_UNIQUE_NAME', name), text: `CONFIGURE DB_UNIQUE_NAME '${name}' CONNECT IDENTIFIER  '${identifier}';` })));
-  const tape = c?.tapeDevice ?? null;
-  const tapeDeviceLines: ConfigurationLine[] = tape !== null
-    ? [line('DEVICE_TYPE', `CONFIGURE DEVICE TYPE 'SBT_TAPE' ${tape.backupTypeFirst ? `BACKUP TYPE TO ${tape.backupType} PARALLELISM ${tape.parallelism}` : `PARALLELISM ${tape.parallelism} BACKUP TYPE TO ${tape.backupType}`};`, 'SBT_TAPE')]
-    : withTouchedTapeDefault && c?.tapeDeviceTouched === true ? [line('DEVICE_TYPE', 'CONFIGURE DEVICE TYPE SBT_TAPE PARALLELISM 1 BACKUP TYPE TO BACKUPSET;', 'SBT_TAPE')] : [];
+  const usesTape = defaultDevice === TAPE || tape !== null || tapeChannels.length > 0
+    || TAPE_SCOPES.some(scope => recorded(recordKey(scope, TAPE)));
+  const configuredDevices = inRecordOrder([
+    { scope: 'DEVICE_TYPE', text: 'DISK', record: recordKey('DEVICE_TYPE', 'DISK') }, { scope: 'DEVICE_TYPE', text: TAPE, record: recordKey('DEVICE_TYPE', TAPE) },
+  ]).filter(entry => recorded(entry.record ?? '')).map(entry => entry.text);
+  const devices = [...new Set([...configuredDevices, defaultDevice, 'DISK', ...(usesTape ? [TAPE] : [])])];
+  const perDevice = (scope: ConfiguredScope, text: (device: string, name: string) => string, selectorOf = deviceSelector): ConfigurationLine[] => {
+    const entries = devices.map(device => ({ device, isStored: recorded(recordKey(scope, selectorOf(device))) }))
+      .map(({ device, isStored }) => ({ isStored, entry: line(scope, `${text(device, isStored ? quoted(device) : device)};`, selectorOf(device)) }));
+    return [
+      ...inRecordOrder(entries.filter(({ isStored }) => isStored).map(({ entry }) => entry)),
+      ...(scope === 'CONTROLFILE_AUTOBACKUP_FORMAT' ? ignoredChannels : []),
+      ...entries.filter(({ isStored }) => !isStored).map(({ entry }) => entry),
+    ];
+  };
+  const deviceTypeText = (device: string, name: string): string => {
+    const settings = device === 'DISK' ? { parallelism: parallel, backupType, backupTypeFirst } : device === TAPE && tape !== null ? tape : { parallelism: 1, backupType: 'BACKUPSET', backupTypeFirst: false };
+    const width = `PARALLELISM ${settings.parallelism}`;
+    const type = `BACKUP TYPE TO ${settings.backupType}`;
+    return `CONFIGURE DEVICE TYPE ${name} ${settings.backupTypeFirst ? `${type} ${width}` : `${width} ${type}`}`;
+  };
+  const settingOf = <T,>(device: string, disk: T, onTape: T | undefined, otherwise: T): T => (device === 'DISK' ? disk : device === TAPE ? onTape ?? otherwise : otherwise);
 
   const compressionRecorded = recorded(recordKey('COMPRESSION_ALGORITHM'));
 
   return [
     line('RETENTION_POLICY', `CONFIGURE RETENTION POLICY TO ${retention};`),
     line('BACKUP_OPTIMIZATION', `CONFIGURE BACKUP OPTIMIZATION ${optim};`),
-    line('DEFAULT_DEVICE_TYPE', `CONFIGURE DEFAULT DEVICE TYPE TO ${quotedDev};`),
+    line('DEFAULT_DEVICE_TYPE', `CONFIGURE DEFAULT DEVICE TYPE TO ${quoted(defaultDevice)};`),
     line('CONTROLFILE_AUTOBACKUP', `CONFIGURE CONTROLFILE AUTOBACKUP ${cfAuto};`),
-    ...(tape === null ? [] : [line('CONTROLFILE_AUTOBACKUP_FORMAT', "CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE SBT_TAPE TO '%F';", 'SBT_TAPE')]),
-    ...(customDevice === null ? [] : [line('CONTROLFILE_AUTOBACKUP_FORMAT', `CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE ${customDevice} TO '%F';`, customDevice)]),
-    line('CONTROLFILE_AUTOBACKUP_FORMAT', `CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE ${defDev} TO '${cfFormat}';`),
-    ...tapeDeviceLines,
-    ...(customDevice === null ? [] : [line('DEVICE_TYPE', `CONFIGURE DEVICE TYPE ${customDevice} PARALLELISM 1 BACKUP TYPE TO BACKUPSET;`, customDevice)]),
-    line('DEVICE_TYPE', `CONFIGURE DEVICE TYPE DISK ${backupTypeFirst ? `BACKUP TYPE TO ${backupType} PARALLELISM ${parallel}` : `PARALLELISM ${parallel} BACKUP TYPE TO ${backupType}`};`, 'DISK'),
-    ...(tape === null ? [] : [line('DATAFILE_BACKUP_COPIES', 'CONFIGURE DATAFILE BACKUP COPIES FOR DEVICE TYPE SBT_TAPE TO 1;', 'SBT_TAPE')]),
-    ...(customDevice === null ? [] : [line('DATAFILE_BACKUP_COPIES', `CONFIGURE DATAFILE BACKUP COPIES FOR DEVICE TYPE ${customDevice} TO 1;`, customDevice)]),
-    line('DATAFILE_BACKUP_COPIES', `CONFIGURE DATAFILE BACKUP COPIES FOR DEVICE TYPE ${defDev} TO ${dfCopies};`),
-    ...(tape === null ? [] : [line('ARCHIVELOG_BACKUP_COPIES', 'CONFIGURE ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE SBT_TAPE TO 1;', 'SBT_TAPE')]),
-    ...(customDevice === null ? [] : [line('ARCHIVELOG_BACKUP_COPIES', `CONFIGURE ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE ${customDevice} TO 1;`, customDevice)]),
-    line('ARCHIVELOG_BACKUP_COPIES', `CONFIGURE ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE ${defDev} TO ${arCopies};`),
-    ...channelFormatLines,
+    ...perDevice('CONTROLFILE_AUTOBACKUP_FORMAT', (device, name) => `CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE ${name} TO '${settingOf(device, cfFormat, tapeSettings?.autobackupFormat, '%F')}'`),
+    ...perDevice('DEVICE_TYPE', deviceTypeText, device => device),
+    ...perDevice('DATAFILE_BACKUP_COPIES', (device, name) => `CONFIGURE DATAFILE BACKUP COPIES FOR DEVICE TYPE ${name} TO ${settingOf(device, dfCopies, tapeSettings?.datafileBackupCopies, 1)}`),
+    ...perDevice('ARCHIVELOG_BACKUP_COPIES', (device, name) => `CONFIGURE ARCHIVELOG BACKUP COPIES FOR DEVICE TYPE ${name} TO ${settingOf(device, arCopies, tapeSettings?.archivelogBackupCopies, 1)}`),
+    ...channelLines,
     line('MAXSETSIZE', `CONFIGURE MAXSETSIZE TO ${maxSize};`),
     line('ENCRYPTION_FOR_DATABASE', `CONFIGURE ENCRYPTION FOR DATABASE ${encDb};`),
     line('ENCRYPTION_ALGORITHM', `CONFIGURE ENCRYPTION ALGORITHM '${encAlg}';`),
     line('COMPRESSION_ALGORITHM', `CONFIGURE COMPRESSION ALGORITHM '${compAlg}' AS OF RELEASE 'DEFAULT' OPTIMIZE FOR LOAD ${compAlg === 'BASIC' && compOptimize && !compressionRecorded ? 'TRUE ' : compOptimize ? 'TRUE' : 'FALSE'};`),
     ...dbUniqueNameLines,
+    line('RMAN_OUTPUT', `CONFIGURE RMAN OUTPUT TO KEEP FOR ${c?.outputKeptDays ?? DEFAULT_OUTPUT_KEPT_DAYS} DAYS;`),
     ...excludedLines.map((text): ConfigurationLine => ({ scope: 'EXCLUDE', text })),
     ...auxnameLines.map((text): ConfigurationLine => ({ scope: 'AUXNAME', text })),
     line('ARCHIVELOG_DELETION_POLICY', `CONFIGURE ARCHIVELOG DELETION POLICY TO ${arDelPol};`),

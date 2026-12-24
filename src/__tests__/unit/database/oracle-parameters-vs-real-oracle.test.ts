@@ -1,5 +1,5 @@
 /**
- * ALTER SYSTEM / ALTER SESSION SET and their read-back against Oracle Database Free 23.26.4 (docker): ALTER SYSTEM SET open_cursors='abc' printed "System altered." (ORA-02017 + LRM-00104 now), the marker of
+ * ALTER SYSTEM / ALTER SESSION SET and their read-back against Oracle Database Free 23.26.4 (docker): ALTER SYSTEM SET open_cursors='abc' printed "System altered." (ORA-02017 now; the LRM-00104 line of 23.26 is absent from a real 19.3, which decides), the marker of
  * ORA-02065 / ORA-02095 sits under the parameter name, ALTER SESSION SET with an unknown parameter was accepted (ORA-02248, marker under the name), optimizer_mode=bogus too (ORA-00096 printed as an
  * "ERROR:" block, no echo), and SHOW PARAMETER / V$PARAMETER ignored the session value set by ALTER SESSION SET NLS_DATE_FORMAT. Error messages longer than LINESIZE are wrapped at word boundaries
  * (ORA-00096 lists eight values; ORA-02291 and ORA-00001 wrap at 80), as SQL*Plus does.
@@ -27,10 +27,10 @@ const flat = (text: string) => text.replace(/\s+/g, ' ');
 
 describe('ALTER SYSTEM SET', () => {
   it('witness: a valid integer is accepted', async () => { expect(await sql('ALTER SYSTEM SET open_cursors=400 SCOPE=BOTH;')).toContain('System altered.'); });
-  it('a non-numeric value for an integer parameter is ORA-02017 with the LRM line', async () => {
+  it('a non-numeric value for an integer parameter is ORA-02017 alone, as on a real 19.3', async () => {
     const text = await sql("ALTER SYSTEM SET open_cursors='abc';");
     expect(text).toContain('ORA-02017: integer value required');
-    expect(text).toContain("LRM-00104: 'abc' is not a legal integer for 'open_cursors'");
+    expect(text).not.toContain('LRM-');
     expect(text).not.toContain('System altered.');
   });
   it('the marker of ORA-02065 sits under the parameter name', async () => {

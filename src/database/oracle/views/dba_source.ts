@@ -7,6 +7,10 @@ import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 
 const UNIT_START = /^\s*create\s+(?:or\s+replace\s+)?(?:(?:non)?editionable\s+)?/i;
+
+export function declaredNoneditionable(source: string): boolean {
+  return /^\s*create\s+(?:or\s+replace\s+)?noneditionable\b/i.test(source);
+}
 const OWNER_PREFIX = /^((?:procedure|function|package(?:\s+body)?)\s+)("?[\w$#]+"?\s*\.\s*)/i;
 
 export function dictionarySourceLines(sourceLines: readonly string[]): string[] {

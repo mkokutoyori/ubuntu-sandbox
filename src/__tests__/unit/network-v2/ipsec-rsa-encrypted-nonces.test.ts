@@ -30,6 +30,7 @@ import { sshPublicKeyFromBlob } from '@/network/devices/linux/network/SshKeygenM
 import { base64ToBytes } from '@/crypto/encoding';
 import { decodeRsaPublicKey, parseHexKeyString } from '@/network/ipsec/RsaPublicKeyDer';
 import { ipsecLab, type IpsecLab } from './_helpers/ipsecLab';
+import { ikeFailures } from '@/__tests__/support/ikeDiagnostics';
 
 let clock: VirtualTimeScheduler;
 
@@ -66,16 +67,16 @@ async function exchange(lab: IpsecLab): Promise<void> {
   await install(lab.r2, '10.0.12.1', r1Key);
 }
 
-function ikeOnWire(lab: IpsecLab): Array<{ step: string; rsaNonce?: string; authMode?: string }> {
-  const seen: Array<{ step: string; rsaNonce?: string; authMode?: string }> = [];
+function ikeOnWire(lab: IpsecLab): Array<{ step: string; rsaNonce?: string }> {
+  const seen: Array<{ step: string; rsaNonce?: string }> = [];
   for (const router of [lab.r1, lab.r2]) {
     router.getPort('GigabitEthernet0/1')!.attachTap(({ direction, frame }: { direction: string; frame: EthernetFrame }) => {
       if (direction !== 'out') return;
       const packet = frame.payload as IPv4Packet | undefined;
-      const udp = packet?.type === 'ipv4' ? packet.payload as { type?: string; destinationPort?: number; payload?: { type?: string; step?: string; rsaNonce?: string; authMode?: string } } : undefined;
-      if (udp?.type === 'udp' && udp.destinationPort === 500 && udp.payload?.type === 'ike') {
-        seen.push({ step: udp.payload.step ?? '', rsaNonce: udp.payload.rsaNonce, authMode: udp.payload.authMode });
-      }
+      const udp = packet?.type === 'ipv4' ? packet.payload as { type?: string; destinationPort?: number; payload?: { type?: string; offer?: { rsaNonce?: string }; accept?: { rsaNonce?: string } } } : undefined;
+      if (udp?.type !== 'udp' || udp.destinationPort !== 500 || udp.payload?.type !== 'ike') return;
+      if (udp.payload.offer?.rsaNonce !== undefined) seen.push({ step: 'offer', rsaNonce: udp.payload.offer.rsaNonce });
+      if (udp.payload.accept?.rsaNonce !== undefined) seen.push({ step: 'accept', rsaNonce: udp.payload.accept.rsaNonce });
     });
   }
   return seen;
@@ -137,7 +138,6 @@ describe('IKE authentication rsa-encr', () => {
     expect(await ping(lab)).toContain('2 received');
     const offer = ike.find((m) => m.step === 'offer')!;
     const accept = ike.find((m) => m.step === 'accept')!;
-    expect(offer.authMode).toBe('rsa-encr');
     expect(offer.rsaNonce!.length).toBe(MODULUS / 4);
     expect(accept.rsaNonce!.length).toBe(MODULUS / 4);
     expect(await lab.r1.executeCommand('show crypto isakmp policy')).toContain('Rivest-Shamir-Adleman Encryption');
@@ -151,7 +151,7 @@ describe('IKE authentication rsa-encr', () => {
     await install(lab.r2, '10.0.12.1', r1Key);
     expect(await ping(lab)).not.toContain('2 received');
     expect(ike.filter((m) => m.step === 'offer').length).toBe(0);
-    expect(await lab.r1.executeCommand('show crypto isakmp sa detail')).toContain('RSA public key of the peer not found');
+    expect(ikeFailures(lab.r1)).toContain('RSA public key of the peer not found');
   });
 
   it('with a WRONG key for the responder, the responder cannot decrypt the nonce and refuses', async () => {
@@ -164,7 +164,7 @@ describe('IKE authentication rsa-encr', () => {
     expect(await ping(lab)).not.toContain('2 received');
     expect(ike.some((m) => m.step === 'offer')).toBe(true);
     expect(ike.some((m) => m.step === 'accept')).toBe(false);
-    expect(await lab.r2.executeCommand('show crypto isakmp sa detail')).toContain('RSA nonce decryption failed');
+    expect(ikeFailures(lab.r2)).toContain('RSA nonce decryption failed');
   });
 
   it('without the initiator\'s public key the responder refuses', async () => {
@@ -175,7 +175,7 @@ describe('IKE authentication rsa-encr', () => {
     await install(lab.r1, '10.0.12.2', r2Key);
     expect(await ping(lab)).not.toContain('2 received');
     expect(ike.some((m) => m.step === 'accept')).toBe(false);
-    expect(await lab.r2.executeCommand('show crypto isakmp sa detail')).toContain('RSA public key of the peer not found');
+    expect(ikeFailures(lab.r2)).toContain('RSA public key of the peer not found');
   });
 
   it('a responder with no RSA key pair of its own refuses', async () => {
@@ -187,6 +187,6 @@ describe('IKE authentication rsa-encr', () => {
     await lab.r2.executeCommand('end');
     await install(lab.r1, '10.0.12.2', r2Key);
     expect(await ping(lab)).not.toContain('2 received');
-    expect(await lab.r2.executeCommand('show crypto isakmp sa detail')).toContain('RSA key pair not found');
+    expect(ikeFailures(lab.r2)).toContain('RSA key pair not found');
   });
 });

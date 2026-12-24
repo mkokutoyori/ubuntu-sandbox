@@ -239,6 +239,7 @@ export interface IRmanOracleContext {
   updateRmanStatusRow?(row: RmanStatusRow): void;
   setRmanStatusRow?(key: RmanStatusKey | null): void;
   recordRmanOutput?(line: Omit<RmanOutputLine, 'recid' | 'stamp'>): void;
+  expireRmanOutput?(keptDays: number): void;
   setRmanClientInfo?(info: string | null): void;
   recordAudit?(record: RmanAuditRecord): void;
   recordArchivedLogDeleted?(path: string): void;

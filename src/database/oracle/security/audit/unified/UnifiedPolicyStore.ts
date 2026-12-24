@@ -174,7 +174,7 @@ export class UnifiedPolicyStore {
       if (!(succeeded ? entry.success : entry.failure)) continue;
       if (entry.kind === 'ALL USERS' || entry.kind === 'EXCEPT USER') allowed = true;
       else if (entry.kind === 'BY USER' && entry.entity === user) allowed = true;
-      else if (entry.kind === 'BY GRANTED ROLE' && entry.entity !== null && event.grantedRoles.includes(entry.entity)) allowed = true;
+      else if (entry.kind === 'BY GRANTED ROLE' && entry.entity !== null && event.grantedRoles().includes(entry.entity)) allowed = true;
     }
     return allowed;
   }

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { installServiceImages } from '../../support/serviceImages';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { GenericSwitch } from '@/network/devices/GenericSwitch';
 import { Cable } from '@/network/hardware/Cable';
@@ -21,6 +22,7 @@ function buildLan() {
   const win1 = new WindowsPC('windows-pc', 'PC-WIN-1', 0, 0);
   const win2 = new WindowsPC('windows-pc', 'PC-WIN-2', 0, 0);
   const win3 = new WindowsPC('windows-pc', 'PC-WIN-3', 0, 0);
+  for (const node of [win1, win2, win3]) installServiceImages(node, `C:\\Services\\${SERVICE_NAME}.exe`);
   const sw = new GenericSwitch('switch-generic', 'core-sw', 8, 0, 0);
   [admin, win1, win2, win3].forEach((d, i) => {
     const cable = new Cable(`c-${d.getHostname()}`);

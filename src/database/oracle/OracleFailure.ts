@@ -6,9 +6,9 @@ export function oracleFailure(template: string, ...values: readonly string[]): O
   return new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
 }
 
-export function datafileFailure(template: string, file: { readonly fileNo: number; readonly path: string }): OracleError {
+export function datafileFailure(template: string, file: { readonly fileNo: number; readonly path: string }, offset?: number): OracleError {
   const message = oracleError(template, String(file.fileNo));
-  return new OracleError(oracleErrorCode(message), `${message.replace(/^ORA-\d+: /, '')}\n${oracleError(ORACLE_ERRORS.ORA_01110, String(file.fileNo), file.path)}`);
+  return new OracleError(oracleErrorCode(message), `${message.replace(/^ORA-\d+: /, '')}\n${oracleError(ORACLE_ERRORS.ORA_01110, String(file.fileNo), file.path)}`, offset);
 }
 
 export function corruptBlockLines(file: { readonly fileNo: number; readonly path: string }, block: number): string[] {

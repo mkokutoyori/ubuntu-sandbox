@@ -7,6 +7,7 @@
  * Also provides registerDisplayCommands() to wire them onto a CommandTrie.
  */
 
+import { huaweiIpsecConfigLines } from './HuaweiIpsecConfigLines';
 import { huaweiHeaderHost, headerConfigLines } from './HuaweiHeaders';
 import type { Router } from '../../Router';
 import { huaweiDnsConfigLines } from './HuaweiDnsCommands';
@@ -672,56 +673,8 @@ export function displayCurrentConfig(
   }
 
   // IPSec/IKE configuration
-  const ipsecEng = (router as any)._getIPSecEngineInternal?.() ?? null;
-  if (ipsecEng) {
-    const isakmpPolicies: Map<number, any> = (ipsecEng as any).isakmpPolicies;
-    for (const [n, policy] of isakmpPolicies) {
-      lines.push('#');
-      lines.push(`ike proposal ${n}`);
-      if (policy.huaweiEncryption) lines.push(` encryption-algorithm ${policy.huaweiEncryption}`);
-      if (policy.hash) lines.push(` authentication-algorithm ${policy.hash}`);
-      if (policy.group) lines.push(` dh group${policy.group}`);
-    }
-    const kr: any = (ipsecEng as any).ikev2Keyrings?.get('default');
-    if (kr) {
-      for (const [peerName, peer] of kr.peers as Map<string, any>) {
-        lines.push('#');
-        lines.push(`ike peer ${peerName}`);
-        if (peer.address && peer.address !== '0.0.0.0') lines.push(` remote-address ${peer.address}`);
-        if (peer.preSharedKey) lines.push(` pre-shared-key simple ${peer.preSharedKey}`);
-      }
-    }
-    const transformSets: Map<string, any> = (ipsecEng as any).transformSets;
-    for (const [name, ts] of transformSets) {
-      lines.push('#');
-      lines.push(`ipsec proposal ${name}`);
-      if ((ts as any).protocol) lines.push(` transform ${(ts as any).protocol}`);
-      if (ts.mode) lines.push(` encapsulation-mode ${ts.mode}`);
-      const espEnc = ts.transforms.find((t: string) => t.match(/^esp-(aes|des|3des)/));
-      if (espEnc) lines.push(` esp encryption-algorithm ${espEnc.replace('esp-', '')}`);
-      const espAuth = ts.transforms.find((t: string) => t.includes('-hmac'));
-      if (espAuth) {
-        const algo = espAuth.replace('esp-', '').replace('-hmac', '');
-        lines.push(` esp authentication-algorithm ${algo}`);
-      }
-    }
-    const cryptoMaps: Map<string, any> = (ipsecEng as any).cryptoMaps;
-    for (const [mapName, cmap] of cryptoMaps) {
-      for (const [seq, entry] of cmap.staticEntries as Map<number, any>) {
-        lines.push('#');
-        lines.push(`ipsec policy ${mapName} ${seq} isakmp`);
-        const peerRef = entry.ikePeerName ?? (entry.peers?.length > 0 ? entry.peers[0] : null);
-        if (peerRef) lines.push(` ike-peer ${peerRef}`);
-        if (entry.transformSets?.length > 0) lines.push(` proposal ${entry.transformSets.join(' ')}`);
-      }
-    }
-    const ipsecProfiles: Map<string, any> = (ipsecEng as any).ipsecProfiles;
-    for (const [profName, prof] of ipsecProfiles) {
-      lines.push('#');
-      lines.push(`ipsec profile ${profName}`);
-      if (prof.transformSetName) lines.push(` proposal ${prof.transformSetName}`);
-    }
-  }
+  const ipsecEng = router._getIPSecEngineInternal();
+  if (ipsecEng) lines.push(...huaweiIpsecConfigLines(ipsecEng));
 
   lines.push(...router.localUserInterfaces.console.renderAllHuawei('console'), ...router.localUserInterfaces.aux.renderAllHuawei('aux'));
 
