@@ -142,7 +142,7 @@ import { buildLogonToken, type AccessToken, type TokenLogon } from './windows/se
 import { UAC_POLICY_KEY, tokenIsFiltered, uacSettingsFrom, type UacSettings } from './windows/security/UacPolicy';
 import { askForElevation, elevationDemandOf, type ElevationAnswer, type ElevationPrompt } from './windows/security/ElevationConsent';
 import { DoskeyTable } from './windows/cli/DoskeyTable';
-import { runPowerShellShim, createShimState, powerShellFileCall, powerShellProcessPolicy, type PsShimState } from './windows/PowerShellCmdShim';
+import { runPowerShellShim, createShimState, powerShellProcessPolicy, powerShellProcessScript, POWERSHELL_BAD_COMMAND_LINE, type PsShimState } from './windows/PowerShellCmdShim';
 import { PSInterpreter, PSRuntimeError, createClientCmdletOverlay } from '@/powershell/interpreter/PSInterpreter';
 import { answeredOrStopped, NativeCommandNeedsAsync, translateNativeAnswer, nativeNotRecognized, type ReplayAwait, type StartedWork } from '@/powershell/nativeAsync';
 import { createWindowsPSProviders } from '@/powershell/providers/WindowsPSProviders';
@@ -348,6 +348,8 @@ import type { DnsQueryFn } from '../dns/compat/DnsWireCompat';
 import { SessionWorkQueue } from './host/session/SessionWorkQueue';
 import { SessionSwapWindow, type SwapWindowOptions } from './host/session/SessionSwapWindow';
 import * as WinSys from './windows/WinSystemCommands';
+import { hresultFromWin32 } from './windows/TaskResult';
+import { whenReady, type Eventual } from '@/events/Eventual';
 import { formatLocalTime } from './linux/system/SystemInfo';
 import { windowsZoneNameAt, windowsZoneOf } from '../core/time/WindowsTimeZones';
 import { TimeZone } from '../core/time/TimeZone';
@@ -645,14 +647,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
           if (e instanceof PSRuntimeError) return e.message;
           throw e;
         }
-        const answer = await this.runProgram(e.commandLine, e.stdin ?? undefined);
-        interpreter.provideNativeResult({
-          output: translateNativeAnswer(e.command, answer.output),
-          exitCode: answer.exitCode,
-          notRecognized: nativeNotRecognized(e.command, answer.output),
-        });
+        await this.answerNativeCommand(interpreter, e);
       }
     }
+  }
+
+  private async answerNativeCommand(interpreter: PSInterpreter, needed: NativeCommandNeedsAsync): Promise<void> {
+    const answer = await this.runProgram(needed.commandLine, needed.stdin ?? undefined);
+    interpreter.provideNativeResult({
+      output: translateNativeAnswer(needed.command, answer.output),
+      exitCode: answer.exitCode,
+      notRecognized: nativeNotRecognized(needed.command, answer.output),
+    });
   }
 
   private powerShellKnows(word: string): boolean {
@@ -6280,11 +6286,19 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const pid = WinSys.runScheduledProgram(task, this.procMgr, now);
     if (!task.command) return;
     const instanceId = this.logTaskLaunched(task, pid, trigger);
-    if (pid !== null && this.executePowerShellFileCommand(task.command, pid)) {
+    const outcome = this.runTaskProgram(task.command, pid);
+    if (outcome === null) return this.logTaskCompleted(task, instanceId, 0);
+    void whenReady(outcome, (exitCode) => this.finishTaskInstance(task, instanceId, pid, exitCode));
+  }
+
+  private finishTaskInstance(task: WinSys.WinScheduledTask, instanceId: string, pid: number | null, exitCode: number): void {
+    if (pid !== null) {
+      if (task.instance?.pid !== pid) return;
       this.procMgr.killProcess(pid, true, true);
-      task.instance = undefined;
     }
-    this.logTaskCompleted(task, instanceId);
+    task.instance = undefined;
+    task.lastResult = exitCode;
+    this.logTaskCompleted(task, instanceId, exitCode);
   }
 
   endScheduledTask(task: WinSys.WinScheduledTask): boolean {
@@ -6323,12 +6337,13 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return instanceId;
   }
 
-  private logTaskCompleted(task: WinSys.WinScheduledTask, instanceId: string): void {
+  private logTaskCompleted(task: WinSys.WinScheduledTask, instanceId: string, exitCode: number): void {
+    const returned = hresultFromWin32(exitCode);
     const command = task.command ?? '';
     const name = `\\${task.taskName}`;
     const runAs = this.taskPrincipalContext(task);
-    this.taskEvent(201, `Task Scheduler successfully completed task "${name}" ; instance "${instanceId}" ; action "${command}" with return code 0.`,
-      { TaskName: name, TaskInstanceId: instanceId, ActionName: command, ResultCode: '0' });
+    this.taskEvent(201, `Task Scheduler successfully completed task "${name}" ; instance "${instanceId}" ; action "${command}" with return code ${returned}.`,
+      { TaskName: name, TaskInstanceId: instanceId, ActionName: command, ResultCode: String(returned) });
     this.taskEvent(102, `Task Scheduler successfully finished "${instanceId}" instance of the "${name}" task for user "${runAs}".`,
       { InstanceId: instanceId, TaskName: name, UserContext: runAs });
   }
@@ -6455,20 +6470,37 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     }
   }
 
-  private executePowerShellFileCommand(command: string, processId: number): boolean {
+  private runTaskProgram(command: string, processId: number | null): Eventual<number> | null {
     const [program = '', ...args] = splitCmdArgs(command.trim());
-    if (!/^(?:.*\\)?(?:powershell|pwsh)(?:\.exe)?$/i.test(program)) return false;
-    const call = powerShellFileCall(args);
-    if (call === null) return false;
+    if (/^(?:.*\\)?(?:powershell|pwsh)(?:\.exe)?$/i.test(program)) return this.runPowerShellProcess(args, processId);
+    if (/^(?:.*\\)?cmd(?:\.exe)?$/i.test(program) && /^\/c$/i.test(args[0] ?? '') || /\.(?:bat|cmd)$/i.test(program)) {
+      return this.runProgram(command.trim()).then(({ exitCode }) => exitCode);
+    }
+    return null;
+  }
+
+  private runPowerShellProcess(args: string[], processId: number | null): Eventual<number> | null {
     const processPolicy = powerShellProcessPolicy(args);
-    if ('error' in processPolicy) return true;
+    if ('error' in processPolicy) return POWERSHELL_BAD_COMMAND_LINE;
+    const script = powerShellProcessScript(args);
+    if (script === null) return null;
     const runspace = new PSInterpreter(
       createWindowsPSProviders(this), { edition: this.getWindowsEdition(), registry: this.cmdletOverlay },
     );
-    runspace.setVariable('PID', processId);
+    if (processId !== null) runspace.setVariable('PID', processId);
     if (processPolicy.policy !== null) runspace.setVariable(PROCESS_POLICY_VARIABLE, processPolicy.policy);
-    runspace.executeInteractive(call);
-    return true;
+    runspace.beginProcess(script.text, script.fromFile);
+    return this.finishPowerShellProcess(runspace);
+  }
+
+  private finishPowerShellProcess(runspace: PSInterpreter): Eventual<number> {
+    try {
+      runspace.resumeInteractive();
+    } catch (e) {
+      if (!(e instanceof NativeCommandNeedsAsync)) return runspace.processExitCode(e);
+      return this.answerNativeCommand(runspace, e).then(() => this.finishPowerShellProcess(runspace));
+    }
+    return runspace.processExitCode(null);
   }
 
   /** `sc failure ... actions= run/<delay>` fires: a transient `powershell.exe`
@@ -6476,8 +6508,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private runRecoveryCommand(command: string): void {
     if (!command) return;
     const proc = this.procMgr.spawnProcess('powershell.exe', 620, 'NT AUTHORITY\\SYSTEM', { systemOwned: true });
-    this.executePowerShellFileCommand(command, proc.pid);
-    this.procMgr.killProcess(proc.pid, true, true);
+    void whenReady(this.runTaskProgram(command, proc.pid), () => { this.procMgr.killProcess(proc.pid, true, true); });
   }
 
   private cmdSysteminfoChecked(args: string[]): string {
