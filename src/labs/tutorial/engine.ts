@@ -35,6 +35,7 @@ export interface TutorialStep {
   readonly device: string;
   readonly user?: string;
   readonly typed?: string;
+  readonly logon?: string;
   readonly kind: StepKind;
   readonly input: string;
   readonly expects: readonly RegExp[];
@@ -108,6 +109,7 @@ async function playInteraction(machine: LinuxMachine, session: LinuxShellSession
 
 const RMAN_LAUNCH = ['rman', 'target', '/'] as const;
 const RMAN_PROMPT = 'RMAN> ';
+const SYSDBA_LOGON = '/ as sysdba';
 
 function shellCommands(input: string): string[] {
   const commands: string[] = [];
@@ -282,8 +284,11 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
     const commands = commandsOf(step, devices.get(step.device), variables);
     const parts: TutorialPart[] = [];
     if (step.kind === 'sql') {
-      const { subShell } = SqlPlusSubShell.create(devices.get(step.device) as Equipment, ['/', 'as', 'sysdba'], user);
-      for (const line of commands) {
+      const logon = substituteVariables(step.logon ?? SYSDBA_LOGON, variables);
+      const launchPrompt = launchPromptOf(devices.get(step.device) as Equipment, user);
+      const { subShell, loginOutput, startupOutput, exited } = SqlPlusSubShell.create(devices.get(step.device) as Equipment, logon.split(' '), user);
+      if (step.logon !== undefined) parts.push({ command: `sqlplus ${logon}`, prompt: launchPrompt, output: [...loginOutput, ...startupOutput].join('\n') });
+      for (const line of exited ? [] : commands) {
         const prompt = subShell.getPrompt();
         const result = await settle(Promise.resolve(subShell.processLineCooperative(line)));
         parts.push({ command: line, prompt, output: result.output.join('\n') });

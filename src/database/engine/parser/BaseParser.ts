@@ -41,6 +41,10 @@ const JOINED_RELATION_STARTS: ReadonlySet<TokenType> = new Set([TokenType.IDENTI
 export const NO_ALTER_USER_OPTION = 'No options specified for ALTER USER';
 export const INVALID_RELATIONAL_OPERATOR = 'Invalid relational operator';
 
+const NO_SUPPLIED_NAME: ReadonlySet<string> = new Set();
+const SUPPLIED_USER_NAMES: ReadonlySet<string> = new Set(['PUBLIC']);
+const SUPPLIED_ROLE_NAMES: ReadonlySet<string> = new Set(['CONNECT', 'PUBLIC', 'RESOURCE']);
+
 const ARITHMETIC_OPERATORS: ReadonlySet<string> = new Set(['+', '-', '*', '/', '||']);
 
 function isScalarOnly(expression: Expression): boolean {
@@ -1840,7 +1844,7 @@ export abstract class BaseParser {
   }
 
   protected parseCreateUser(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').CreateUserStatement {
-    const username = this.expectPrincipalName();
+    const username = this.expectPrincipalName(SUPPLIED_USER_NAMES);
     let password: string | undefined;
     let authenticationKind: 'NONE' | 'PASSWORD' | 'EXTERNAL' | 'GLOBAL' | undefined;
     let externalName: string | undefined;
@@ -1909,7 +1913,7 @@ export abstract class BaseParser {
   }
 
   protected parseCreateRole(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').CreateRoleStatement {
-    const name = this.expectPrincipalName();
+    const name = this.expectPrincipalName(SUPPLIED_ROLE_NAMES);
     return { type: 'CreateRoleStatement', position: pos, name, ...this.parseRoleAuthentication() };
   }
 
@@ -2078,13 +2082,15 @@ export abstract class BaseParser {
       } else {
         columnNames.push(this.expectIdentifier().toUpperCase());
       }
-      this.consumeRestOfStatement();
+      if (this.matchKeyword('CASCADE')) this.expectWord('CONSTRAINTS');
+      this.matchWord('INVALIDATE');
+      this.matchWord('ONLINE');
       actions.push({ action: 'SET_UNUSED', columnNames });
     } else if (this.matchKeyword('DROP')) {
       if (this.checkIdentifierOrKeyword('UNUSED')) {
         this.advance();
         if (this.checkIdentifierOrKeyword('COLUMNS')) this.advance(); else this.expectKeyword('COLUMN');
-        this.consumeRestOfStatement();
+        if (this.matchWord('CHECKPOINT')) this.expect(TokenType.NUMBER_LITERAL);
         actions.push({ action: 'DROP_UNUSED_COLUMNS' });
       } else if (this.match(TokenType.LPAREN)) {
         do { actions.push({ action: 'DROP_COLUMN', columnName: this.expectIdentifier() }); } while (this.match(TokenType.COMMA));
@@ -2357,7 +2363,7 @@ export abstract class BaseParser {
 
   protected parseAlterUser(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').AlterUserStatement {
     this.expectKeyword('USER');
-    const username = this.expectPrincipalName();
+    const username = this.expectPrincipalName(SUPPLIED_USER_NAMES);
     if (this.check(TokenType.SEMICOLON) || this.check(TokenType.EOF)) throw this.error(NO_ALTER_USER_OPTION);
     let password: string | undefined;
     let accountLock: boolean | undefined;
@@ -2522,13 +2528,13 @@ export abstract class BaseParser {
   }
 
   protected parseDropUser(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').DropUserStatement {
-    const username = this.expectPrincipalName();
+    const username = this.expectPrincipalName(SUPPLIED_USER_NAMES);
     const cascade = this.matchKeyword('CASCADE');
     return { type: 'DropUserStatement', position: pos, username, cascade: cascade || undefined };
   }
 
   protected parseDropRole(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').DropRoleStatement {
-    const name = this.expectPrincipalName();
+    const name = this.expectPrincipalName(SUPPLIED_ROLE_NAMES);
     return { type: 'DropRoleStatement', position: pos, name };
   }
 
@@ -2735,7 +2741,6 @@ export abstract class BaseParser {
       let mode: 'DEFERRED' | 'IMMEDIATE' = 'IMMEDIATE';
       if (this.matchKeyword('DEFERRED')) mode = 'DEFERRED';
       else this.matchKeyword('IMMEDIATE');
-      this.consumeRestOfStatement();
       return { type: 'SetConstraintsStatement', position: pos, all, names: all ? undefined : names, nameOffsets: all ? undefined : nameOffsets, mode };
     }
     if (this.matchKeyword('ROLE')) return this.parseSetRoleBody(pos);
@@ -2752,13 +2757,11 @@ export abstract class BaseParser {
    */
   protected parseSetRoleBody(pos: import('../lexer/Token').SourcePosition): import('./ASTNode').SetRoleStatement {
     if (this.matchKeyword('NONE')) {
-      this.consumeRestOfStatement();
       return { type: 'SetRoleStatement', position: pos, mode: 'NONE', roles: [] };
     }
     const roles: { name: string; password?: string }[] = [];
     const all = this.matchKeyword('ALL');
     if (all && !this.matchKeyword('EXCEPT')) {
-      this.consumeRestOfStatement();
       return { type: 'SetRoleStatement', position: pos, mode: 'ALL', roles: [] };
     }
     do {
@@ -2770,7 +2773,6 @@ export abstract class BaseParser {
       }
       roles.push({ name, password });
     } while (this.match(TokenType.COMMA));
-    this.consumeRestOfStatement();
     return { type: 'SetRoleStatement', position: pos, mode: all ? 'ALL' : 'LIST', roles };
   }
 
@@ -4052,8 +4054,9 @@ export abstract class BaseParser {
     return this.tokens[this.pos - 1];
   }
 
-  protected expectPrincipalName(): string {
-    if (this.check(TokenType.KEYWORD) && RESERVED_WORDS.has(this.current().value.toUpperCase())) throw this.error('Expected identifier');
+  protected expectPrincipalName(suppliedNames: ReadonlySet<string> = NO_SUPPLIED_NAME): string {
+    const word = this.current().value.toUpperCase();
+    if (this.check(TokenType.KEYWORD) && RESERVED_WORDS.has(word) && !suppliedNames.has(word)) throw this.error('Expected identifier');
     return this.expectIdentifier();
   }
 

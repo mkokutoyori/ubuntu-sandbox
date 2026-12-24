@@ -56,31 +56,32 @@ function timeLiteralError(raw: string | undefined, nowMs: number, zone?: string)
 }
 
 export function parseArchivedLogRange(specification: string, nowMs?: number, zone?: string): ArchivedLogRange {
-  const rawTime = (keyword: RegExp): string | undefined => keyword.exec(specification)?.[1];
-  const timeOf = (keyword: RegExp): number | undefined => {
-    const raw = rawTime(keyword);
+  const rawTime = (...forms: readonly RegExp[]): string | undefined => forms.map(form => form.exec(specification)?.[1]).find(found => found !== undefined);
+  const from = [new RegExp(`\\bFROM TIME (${QUOTED_TIME})`, 'i'), new RegExp(`\\bTIME BETWEEN (${QUOTED_TIME}) AND ${QUOTED_TIME}`, 'i')];
+  const until = [new RegExp(`\\bUNTIL TIME (${QUOTED_TIME})`, 'i'), new RegExp(`\\bTIME BETWEEN ${QUOTED_TIME} AND (${QUOTED_TIME})`, 'i')];
+  const timeOf = (raw: string | undefined): number | undefined => {
     return raw === undefined || nowMs === undefined ? undefined : parseRmanTime(raw, nowMs, zone) ?? undefined;
   };
-  const fromRaw = rawTime(new RegExp(`\\bFROM TIME (${QUOTED_TIME})`, 'i'));
-  const untilRaw = rawTime(new RegExp(`\\bUNTIL TIME (${QUOTED_TIME})`, 'i'));
+  const fromRaw = rawTime(...from);
+  const untilRaw = rawTime(...until);
   const timeError = nowMs === undefined ? undefined : timeLiteralError(fromRaw, nowMs, zone) ?? timeLiteralError(untilRaw, nowMs, zone);
   const read = (keyword: RegExp): number | undefined => {
     const match = keyword.exec(specification);
     return match === null ? undefined : Number(match[1]);
   };
   return {
-    fromSequence: read(/\bFROM SEQUENCE (\d+)/i),
-    untilSequence: read(/\bUNTIL SEQUENCE (\d+)/i),
+    fromSequence: read(/\bFROM SEQUENCE (\d+)/i) ?? read(/\bSEQUENCE BETWEEN (\d+) AND \d+/i),
+    untilSequence: read(/\bUNTIL SEQUENCE (\d+)/i) ?? read(/\bSEQUENCE BETWEEN \d+ AND (\d+)/i),
     sequence: read(/(?:^|\s)SEQUENCE (\d+)/i) ?? undefined,
     thread: read(/\bTHREAD (\d+)/i),
     fromScn: read(/\bFROM SCN (\d+)/i) ?? read(/\bSCN BETWEEN (\d+) AND \d+/i),
     untilScn: read(/\bUNTIL SCN (\d+)/i) ?? read(/\bSCN BETWEEN \d+ AND (\d+)/i),
     onTape: / DEVICE TYPE SBT$/i.test(specification) || undefined,
     backedUpTimes: read(/(?<!NOT\s)\bBACKED UP (\d+) TIMES/i),
-    fromTime: timeOf(new RegExp(`\\bFROM TIME (${QUOTED_TIME})`, 'i')),
-    untilTime: timeOf(new RegExp(`\\bUNTIL TIME (${QUOTED_TIME})`, 'i')),
+    fromTime: timeOf(fromRaw),
+    untilTime: timeOf(untilRaw),
     ...(timeError === undefined ? {} : { timeError }),
-    like: /\bLIKE '([^']*)'/i.exec(specification)?.[1],
+    like: /\bLIKE (['"])(.*?)\1/i.exec(specification)?.[2],
     completed: nowMs === undefined ? undefined : parseCompletedClause(/\bCOMPLETED\s+(?:AFTER|BEFORE|BETWEEN)\s+.+$/i.exec(specification)?.[0] ?? '', nowMs, zone) ?? undefined,
   };
 }

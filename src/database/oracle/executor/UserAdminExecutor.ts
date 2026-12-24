@@ -80,7 +80,7 @@ export class UserAdminExecutor {
   executeCreateUser(stmt: CreateUserStatement): ResultSet {
     this.privileges.requireSystemPrivilege('CREATE USER');
     const catalog = this.catalog;
-    if (stmt.username.toUpperCase() === 'PUBLIC') throw new OracleError(1935, 'missing or invalid user name');
+    if (stmt.username.toUpperCase() === 'PUBLIC') throw oracleFailure(ORACLE_ERRORS.ORA_01935);
     if (stmt.passwordByHash === true && !PASSWORD_VERIFIER.test(stmt.password ?? '')) throw oracleFailure(ORACLE_ERRORS.ORA_02153);
     if (stmt.username === '' || stmt.password === '') throw oracleFailure(ORACLE_ERRORS.ORA_01741);
     const profileName = (stmt.profile || 'DEFAULT').toUpperCase();
@@ -264,7 +264,7 @@ export class UserAdminExecutor {
     this.privileges.requireSystemPrivilege('DROP USER');
     const catalog = this.catalog;
     const username = stmt.username.toUpperCase();
-    if (username === 'PUBLIC') throw new OracleError(1935, 'missing or invalid user name');
+    if (username === 'PUBLIC') throw oracleFailure(ORACLE_ERRORS.ORA_01935);
     if (ORACLE_MAINTAINED_USERS.has(username)) {
       throw new OracleError(28050, 'The specified database user or role cannot be dropped.');
     }
@@ -354,7 +354,7 @@ export class UserAdminExecutor {
       }
     }
     this.requireRoleAdministration(upperName, 'DROP ANY ROLE');
-    if (upperName === 'PUBLIC') throw new OracleError(1937, 'missing or invalid role name');
+    if (upperName === 'PUBLIC') throw oracleFailure(ORACLE_ERRORS.ORA_01937);
     if (!catalog.roleExists(stmt.name)) {
       throw oracleFailure(ORACLE_ERRORS.ORA_01919, upperName);
     }

@@ -7,6 +7,8 @@ export const NO_DATAFILE_COPY = 'specification does not match any datafile copy 
 export const NO_CONTROLFILE_COPY = 'specification does not match any control file copy in the repository';
 export const NO_BACKUP_SET = 'specification does not match any backup set in the repository';
 export const NO_FOREIGN_ARCHIVED_LOG = 'specification does not match any foreign archived log in the repository';
+export const NOTHING_TO_VALIDATE = 'validate cancelled because there are no files to validate';
+export const excludedFromWholeBackup = (fileNo: number): string => `file ${fileNo} is excluded from whole database backup`;
 export const NO_ARCHIVED_LOG = 'specification does not match any archived log in the repository';
 export const NO_BACKUP = 'specification does not match any backup in the repository';
 

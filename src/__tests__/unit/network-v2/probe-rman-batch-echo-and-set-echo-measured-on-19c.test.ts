@@ -1,5 +1,5 @@
 /**
- * Batch input echo and SET ECHO measured on RMAN 23.26.4 (container ora; stdin, cmdfile=; 9 forms).
+ * Batch input echo and SET ECHO measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora; stdin, cmdfile=; 9 forms).
  * RMAN 19c, the release the simulator announces, starts with the echo OFF (probe-rman-piped-input-echo-measured-on-19c); the cases below turn it on first, as their capture had it.
  * With a non-terminal stdin RMAN echoes `RMAN> <command>` before each command (two blank lines after a normal output while the echo is on, one after an error stack or while it is off), a syntax error echoes the text read up to and including the
  * offending token and the whitespace after it (`RMAN> listt ` for `listt backup;`, `RMAN> catalog;` for `catalog;`), the end of the input prints a bare `RMAN> `, a blank line and `Recovery Manager complete.`.
@@ -68,7 +68,7 @@ describe('cmdfile', () => {
   };
 
   it('echoes the whole file once with numbered continuation prompts', () => {
-    expect(run()).toMatch(/\n\nRMAN> set echo on;\n2> show retention policy;\n3> set echo off;\n4> show retention policy;\n5> \n\necho set on\n/);
+    expect(run()).toMatch(/\n\nRMAN> set echo on;\n2> show retention policy;\n3> set echo off;\n4> show retention policy;\n5> \necho set on\n/);
   });
 
   it('prints no per-command prompt and closes with the blank line and the closing line', () => {

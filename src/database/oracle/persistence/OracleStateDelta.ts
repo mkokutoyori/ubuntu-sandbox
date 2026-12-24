@@ -168,10 +168,13 @@ function dropStatement(ref: SchemaObjectRef, isPublicSynonym: boolean): string {
 }
 
 function replay(db: OracleDatabase, statement: string, subject: string): void {
+  const { executor, sid } = db.connectAsSysdba();
   try {
-    db.executeSql(db.connectAsSysdba().executor, statement);
+    db.executeSql(executor, statement);
   } catch (error) {
     Logger.warn('oracle', 'persistence.restore-failed', `${subject}: ${String(error)}`);
+  } finally {
+    db.disconnect(sid);
   }
 }
 

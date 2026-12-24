@@ -1,5 +1,5 @@
 /**
- * Manual channels and SEND measured on RMAN 23.26.4 (container ora; 6 forms).
+ * Manual channels and SEND measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora; 6 forms).
  * `allocate channel c1 device type disk;` outside a RUN block is a syntax error (`found "identifier": expecting one of: "for"`, the bad identifier is the channel name, column 18); inside `run { }` it prints
  * the two allocation lines ONCE, and the block releases a channel it did not release itself (`released channel: c1` after the last command); `send 'x'` with a channel prints `sent command to channel: c1`
  * for each channel, `send device type disk 'x'` and `send channel c1 'x'` select by device type or name. The simulator printed the allocation lines twice (command output and pool event), kept the channel after
@@ -69,12 +69,12 @@ describe('jobs in a RUN block use the allocated channel', () => {
 });
 
 describe('two allocated channels', () => {
-  it('print no warning on Enterprise Edition, run a one-file job on the first channel and release both', () => {
+  it('print no warning on Enterprise Edition, back up datafile 1 on the first channel, the control file on the second, and release both', () => {
     const out = run('RUN { ALLOCATE CHANNEL c1 DEVICE TYPE DISK; ALLOCATE CHANNEL c2 DEVICE TYPE DISK; BACKUP VALIDATE DATAFILE 1; }');
     expect(out).toMatch(/allocated channel: c1\nchannel c1: SID=\d+ device type=DISK\n\nallocated channel: c2\nchannel c2: SID=\d+ device type=DISK\n\nStarting backup at /);
     expect(out).not.toContain('RMAN-06908');
     expect(out).toContain('channel c1: starting full datafile backup set');
-    expect(out).not.toContain('channel c2: starting');
+    expect(out).toContain('channel c2: starting full datafile backup set\nchannel c2: specifying datafile(s) in backup set\nincluding current control file in backup set');
     expect(out).toMatch(/Finished backup at [^\n]*\n+released channel: c1\nreleased channel: c2\s*$/);
   });
 });
