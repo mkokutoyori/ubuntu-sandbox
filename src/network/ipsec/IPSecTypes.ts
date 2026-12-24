@@ -657,6 +657,7 @@ export interface IPSec_SA {
    * algorithms. No real crypto operations are performed.
    */
   cryptoKeys: SACryptoKeys;
+  inboundKeys: SACryptoKeys;
 
   // ── Field #10: Lifetime (RFC 4301 §4.4.2) ──
   created: number;

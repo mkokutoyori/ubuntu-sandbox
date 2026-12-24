@@ -144,7 +144,7 @@ export class CharonKernel {
       destination: direction === 'in' ? endpoints.localHost : endpoints.peer,
       spi: (direction === 'in' ? sa.spiIn : sa.spiOut) >>> 0,
       mode: endpoints.mode, reqid: endpoints.reqid, replayWindow: direction === 'in' ? REPLAY_WINDOW : 0, flags,
-      algorithms: algorithmsOfKeys(sa.cryptoKeys),
+      algorithms: algorithmsOfKeys(direction === 'in' ? sa.inboundKeys : sa.cryptoKeys),
       selector: endpoints.mode === 'tunnel' ? { ...ANY_SELECTOR, specified: false }
         : direction === 'in' ? xfrmSelectorOf(endpoints.remote, endpoints.local) : xfrmSelectorOf(endpoints.local, endpoints.remote),
       encapsulation: sa.natT

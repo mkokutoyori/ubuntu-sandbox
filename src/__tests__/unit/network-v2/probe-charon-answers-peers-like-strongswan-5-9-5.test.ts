@@ -15,6 +15,8 @@
  * Discrimination (sources de mandeng d97b61ad4, avant le repondeur) : les 20 cas tombent, tous montent un tunnel entre
  * deux passerelles strongSwan, ce qu'aucune ne savait accepter. Les temoins sont internes a chaque cas : la
  * cle juste monte la ou la fausse est refusee, le mode principal la ou l'agressif est refuse.
+ * « each direction has its own ... keys » : mesure a part, sources au commit b06d0c6a8, les 2 cas tombent (une
+ * seule cle pour les deux sens ; RFC 2409 5.5 : le KEYMAT depend du SPI, RFC 7296 2.17 : un jeu par sens).
  * « a child deleted by the peer » publie lui-meme les deux evenements du moteur dans l'ordre d'un pair
  * IKEv1 (un DELETE par CHILD_SA, puis celui de l'IKE_SA) : c'est le contrat entre le moteur et charon.
  */
@@ -98,6 +100,20 @@ describe('charon answers a peer', () => {
     expect(await on(lab.westGateway, 'sudo ip xfrm state')).toBe('');
     expect(await on(lab.westGateway, 'sudo ip xfrm policy list nosock')).toBe('');
     expect(await on(lab.eastGateway, 'sudo ip xfrm state')).toBe('');
+  });
+
+  it.each(['ikev1', 'ikev2'])('%s: each direction has its own encryption and integrity keys, the same ones on both gateways', async (version) => {
+    const between = (ends: Readonly<Record<string, string>>): string[] => conn('site', ends, [`keyexchange=${version}`, 'authby=secret', ...SUITE, 'auto=add']);
+    await strongswan(lab.eastGateway, between(EAST), [SECRET]);
+    await strongswan(lab.westGateway, between(WEST), [SECRET]);
+    await on(lab.westGateway, 'sudo ipsec up site');
+    const keys = async (gateway: LinuxServer) => [...(await on(gateway, 'sudo ip xfrm state'))
+      .matchAll(/^src (\S+) dst .*\n\tproto esp spi (\S+) .*\n.*\n\tauth-trunc \S+ (\S+) 128\n\tenc \S+ (\S+)$/gm)].map(match => match.slice(1)).sort();
+    const west = await keys(lab.westGateway);
+    expect(west.map(([source]) => source)).toEqual(['198.51.100.1', '198.51.100.2']);
+    expect(await keys(lab.eastGateway)).toEqual(west);
+    expect(new Set(west.flatMap(([, , integrity, encryption]) => [integrity, encryption])).size).toBe(4);
+    expect(await on(lab.west, 'ping -c 1 10.2.0.10')).toContain('1 received');
   });
 
   it('a transit packet that meets a trap raises the tunnel, only the first packet is lost', async () => {

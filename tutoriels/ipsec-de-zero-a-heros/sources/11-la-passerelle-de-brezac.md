@@ -116,14 +116,10 @@ Puis la **SAD**, le registre des contrats :
 
 {{step:ch11-noyau-sad}}
 
-Deux contrats, un par sens. Vous reconnaissez les SPI, les algorithmes, la fenêtre anti-rejeu… et après `enc` et `auth-trunc`, en toutes lettres, **les clés**.
+Deux contrats, un par sens. Vous reconnaissez les SPI, les algorithmes, la fenêtre anti-rejeu… et après `enc` et `auth-trunc`, en toutes lettres, **les clés**. Comparez-les : quatre valeurs, toutes différentes. Chaque sens a les siennes.
 
 ::: warning
 Ne collez jamais la sortie de `ip xfrm state` dans un courriel ou sur un forum. Avec ces clés et une capture, n'importe qui déchiffre votre trafic : ce sont précisément les deux champs que Wireshark demande pour le faire.
-:::
-
-::: info
-Notre laboratoire donne la même clé aux deux sens. Une vraie négociation en fabrique une paire **par** sens : sur un vrai Linux, vous lirez quatre valeurs différentes.
 :::
 
 Reste une curiosité. Nous n'avons ajouté aucune route sur `GW-BREZAC`. Pourtant :

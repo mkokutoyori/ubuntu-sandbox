@@ -3591,7 +3591,7 @@ export class IPSecEngine implements IProtocolEngine {
     // sender, so a genuine packet's HMAC matches; a tampered inner packet or
     // a key mismatch is dropped. Packets that carry no ICV (no integrity
     // transform, or a transform we don't model) are accepted unchanged.
-    const expectedIcv = computeEspIcv(sa.cryptoKeys, esp);
+    const expectedIcv = computeEspIcv(sa.inboundKeys, esp);
     if (expectedIcv !== undefined && esp.icv !== undefined && esp.icv !== expectedIcv) {
       sa.recvErrors++;
       if (this.debugIpsec) {
@@ -3604,7 +3604,7 @@ export class IPSecEngine implements IProtocolEngine {
     // Decrypt (RFC 4303 §3.4.5): rebuild the real inner packet from the
     // ciphertext using the SA's shared encryption key. A decryption failure
     // (corrupt ciphertext / wrong key) drops the packet.
-    const inner = openEsp(sa.cryptoKeys, esp);
+    const inner = openEsp(sa.inboundKeys, esp);
     if (inner === null) {
       sa.recvErrors++;
       if (this.debugIpsec) {
@@ -3656,7 +3656,7 @@ export class IPSecEngine implements IProtocolEngine {
     if (ah.innerPacket && ah.innerPacket.protocol === IP_PROTO_ESP) {
       const esp = ah.innerPacket.payload as ESPPacket;
       if (esp && esp.type === 'esp') {
-        const espInner = openEsp(sa.cryptoKeys, esp);
+        const espInner = openEsp(sa.inboundKeys, esp);
         if (espInner === null) { sa.recvErrors++; return null; }
         sa.pktsDecaps++;
         sa.lastActivityMs = simulationNowMs();
@@ -3865,7 +3865,7 @@ export class IPSecEngine implements IProtocolEngine {
 
   private buildIpsecSAStruct(p: {
     peerIP: string; localIP: string; spiIn: number; spiOut: number;
-    cryptoKeys: SACryptoKeys; lifetime: number; lifetimeKB: number;
+    cryptoKeys: SACryptoKeys; inboundKeys: SACryptoKeys; lifetime: number; lifetimeKB: number;
     mode: 'Tunnel' | 'Transport'; trafficSelectors: SATrafficSelector;
     transforms: string[]; aclName: string; pfsGroup?: string; natT: boolean;
     outIface: string; hasESP: boolean; hasAH: boolean;
@@ -3879,7 +3879,7 @@ export class IPSecEngine implements IProtocolEngine {
       replayBitmap: createReplayBitmap(this.replayCheckingDisabled ? 0 : this.replayWindowSize),
       replayWindowLastSeq: 0, esnEnabled: this.esnDefault,
       outboundSeqNumHigh: 0, replayWindowLastSeqHigh: 0,
-      cryptoKeys: p.cryptoKeys, created: now,
+      cryptoKeys: p.cryptoKeys, inboundKeys: p.inboundKeys, created: now,
       lifetime: p.lifetime, lifetimeKB: p.lifetimeKB,
       mode: p.mode, trafficSelectors: p.trafficSelectors,
       statefulFragCheck: p.mode === 'Tunnel' && (p.trafficSelectors.srcPort !== 0 || p.trafficSelectors.dstPort !== 0),
@@ -4577,7 +4577,7 @@ export class IPSecEngine implements IProtocolEngine {
     const spiInitIn = pending.spiInitIn;
     this.installIpsecSALocal(srcIp, this.buildIpsecSAStruct({
       peerIP: srcIp, localIP: pending.localIP, spiIn: spiInitIn, spiOut: accept.ipsecSpiIn,
-      cryptoKeys: this.childKeys(context, transforms, spiInitIn, accept.ipsecSpiIn, pending.pfsSecret),
+      ...this.childKeys(context, transforms, spiInitIn, accept.ipsecSpiIn, pending.pfsSecret),
       lifetime: accept.lifetimeSec ?? pending.offer.lifetimeSec, lifetimeKB: accept.lifetimeKB ?? pending.offer.lifetimeKB,
       mode: accept.chosenTransform.mode === 'transport' ? 'Transport' : 'Tunnel',
       trafficSelectors: accept.narrowedSelectors ?? pending.offer.trafficSelectors ?? this.selectorsForEntry(pending.entry),
@@ -4592,11 +4592,12 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private childKeys(
-    context: IkeContext | undefined, transforms: string[], spiA: number, spiB: number, pfsSecret: string | undefined,
-  ): SACryptoKeys {
+    context: IkeContext | undefined, transforms: string[], spiIn: number, spiOut: number, pfsSecret: string | undefined,
+  ): Pick<IPSec_SA, 'cryptoKeys' | 'inboundKeys'> {
     const secret = pfsSecret === undefined ? context?.dhSecret ?? null : `${context?.dhSecret ?? 'no-dh'}|pfs:${pfsSecret}`;
-    return deriveCryptoKeys(transforms, ikeKeymatSeed(
-      context?.psk ?? '', secret, Math.min(spiA, spiB), Math.max(spiA, spiB), transforms, context?.ppkSecret));
+    const seed = ikeKeymatSeed(context?.psk ?? '', secret, Math.min(spiIn, spiOut), Math.max(spiIn, spiOut), transforms, context?.ppkSecret);
+    const keysToward = (spi: number): SACryptoKeys => deriveCryptoKeys(transforms, `${seed}|spi:${spi}`);
+    return { cryptoKeys: keysToward(spiOut), inboundKeys: keysToward(spiIn) };
   }
 
   private recordChildFailure(peerIP: string, reason: string): void {
@@ -5100,7 +5101,7 @@ export class IPSecEngine implements IProtocolEngine {
     const { transforms } = chosen;
     this.installIpsecSALocal(srcIp, this.buildIpsecSAStruct({
       peerIP: srcIp, localIP: dstIp, spiIn: spiRespIn, spiOut: offer.ipsecSpiIn ?? 0,
-      cryptoKeys: this.childKeys(context, transforms, offer.ipsecSpiIn ?? 0, spiRespIn, pfsSecret),
+      ...this.childKeys(context, transforms, spiRespIn, offer.ipsecSpiIn ?? 0, pfsSecret),
       lifetime: lifetimeSec, lifetimeKB, mode: chosen.mode === 'transport' ? 'Transport' : 'Tunnel',
       trafficSelectors: selectors, transforms, aclName: entry?.aclName || '',
       pfsGroup: entry?.pfsGroup ?? offer.pfsGroup, natT: context.natT, outIface: this.findInterfaceForPeer(srcIp) || '',
@@ -5394,7 +5395,7 @@ export class IPSecEngine implements IProtocolEngine {
     const sa: IPSec_SA = {
       ...this.buildIpsecSAStruct({
         peerIP: spec.destination.toString(), localIP: spec.source.toString(), spiIn: spec.spi, spiOut: spec.spi,
-        cryptoKeys: spec.cryptoKeys, lifetime: Infinity, lifetimeKB: 0, mode: spec.mode,
+        cryptoKeys: spec.cryptoKeys, inboundKeys: spec.cryptoKeys, lifetime: Infinity, lifetimeKB: 0, mode: spec.mode,
         trafficSelectors: defaultTrafficSelectors(), transforms: [], aclName: '', natT: spec.udpEncapsulated,
         outIface: spec.source.toString(), hasESP: true, hasAH: false,
       }),
