@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "Oracle de zero a heros - Hotel des Trois Sapins",
-  "exportedAt": "2026-12-24T12:10:00.644Z",
+  "exportedAt": "2026-12-24T12:17:32.003Z",
   "devices": [
     {
       "id": "1798445100000-1",
@@ -1992,6 +1992,297 @@
         ],
         "archiveLogMode": false,
         "forceLogging": false
+      },
+      "oracleControlFile": {
+        "alertLog": [
+          {
+            "recordId": 1,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Starting ORACLE instance (normal)"
+          },
+          {
+            "recordId": 2,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 3,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 4,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 5,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1000432"
+          },
+          {
+            "recordId": 6,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 7,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER SYSTEM SET open_cursors=500 COMMENT='logiciel de caisse' SCOPE=BOTH;"
+          },
+          {
+            "recordId": 8,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER SYSTEM SET job_queue_processes=20 SCOPE=MEMORY;"
+          },
+          {
+            "recordId": 9,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER SYSTEM SET processes=400 SCOPE=SPFILE;"
+          },
+          {
+            "recordId": 10,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Shutting down ORACLE instance (immediate)"
+          },
+          {
+            "recordId": 11,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Shutting down instance: further logons disabled"
+          },
+          {
+            "recordId": 12,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE CLOSE NORMAL"
+          },
+          {
+            "recordId": 13,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1000803"
+          },
+          {
+            "recordId": 14,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE CLOSE NORMAL"
+          },
+          {
+            "recordId": 15,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE DISMOUNT"
+          },
+          {
+            "recordId": 16,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE DISMOUNT"
+          },
+          {
+            "recordId": 17,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Instance shutdown complete"
+          },
+          {
+            "recordId": 18,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Starting ORACLE instance (normal)"
+          },
+          {
+            "recordId": 19,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 20,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 21,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 22,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1000804"
+          },
+          {
+            "recordId": 23,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 24,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER SYSTEM RESET open_cursors SCOPE=SPFILE;"
+          },
+          {
+            "recordId": 25,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER SYSTEM SET sga_max_size=1G SCOPE=SPFILE;"
+          },
+          {
+            "recordId": 26,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER SYSTEM SET sga_target=8G SCOPE=SPFILE;"
+          },
+          {
+            "recordId": 27,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Shutting down ORACLE instance (immediate)"
+          },
+          {
+            "recordId": 28,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Shutting down instance: further logons disabled"
+          },
+          {
+            "recordId": 29,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE CLOSE NORMAL"
+          },
+          {
+            "recordId": 30,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1000805"
+          },
+          {
+            "recordId": 31,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE CLOSE NORMAL"
+          },
+          {
+            "recordId": 32,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE DISMOUNT"
+          },
+          {
+            "recordId": 33,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE DISMOUNT"
+          },
+          {
+            "recordId": 34,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Instance shutdown complete"
+          },
+          {
+            "recordId": 35,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Starting ORACLE instance (normal)"
+          },
+          {
+            "recordId": 36,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 37,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 38,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 39,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1000806"
+          },
+          {
+            "recordId": 40,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 41,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER SYSTEM SET undo_retention=3600 COMMENT='corrections de la reception' SCOPE=BOTH;"
+          }
+        ]
       }
     },
     {

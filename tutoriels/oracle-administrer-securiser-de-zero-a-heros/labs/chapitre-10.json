@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projectName": "Oracle de zero a heros - Hotel des Trois Sapins",
-  "exportedAt": "2026-12-24T12:10:05.782Z",
+  "exportedAt": "2026-12-24T12:17:36.796Z",
   "devices": [
     {
       "id": "1798445100000-1",
@@ -548,7 +548,7 @@
                 "nextSize": "5M",
                 "creation": {
                   "scn": 1001206,
-                  "timeMs": 1798445152000
+                  "timeMs": 1798445149000
                 },
                 "fileNo": 8
               }
@@ -594,7 +594,7 @@
           "format": "ORACLE-SIM-DATAPUMP",
           "version": 1,
           "mode": "FULL",
-          "exportedAt": "2026-12-28T08:05:52.000Z",
+          "exportedAt": "2026-12-28T08:05:49.000Z",
           "tables": [
             {
               "schema": "SCOTT",
@@ -2106,7 +2106,7 @@
                     "lockedAt": null,
                     "lockReason": null,
                     "lastSuccessAt": {
-                      "$date": "2026-12-28T08:05:52.000Z"
+                      "$date": "2026-12-28T08:05:49.000Z"
                     }
                   }
                 ]
@@ -2171,6 +2171,486 @@
         ],
         "archiveLogMode": false,
         "forceLogging": false
+      },
+      "oracleControlFile": {
+        "alertLog": [
+          {
+            "recordId": 1,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Starting ORACLE instance (normal)"
+          },
+          {
+            "recordId": 2,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 3,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 4,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 5,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1000432"
+          },
+          {
+            "recordId": 6,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 7,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER SYSTEM SET open_cursors=500 COMMENT='logiciel de caisse' SCOPE=BOTH;"
+          },
+          {
+            "recordId": 8,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER SYSTEM SET job_queue_processes=20 SCOPE=MEMORY;"
+          },
+          {
+            "recordId": 9,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER SYSTEM SET processes=400 SCOPE=SPFILE;"
+          },
+          {
+            "recordId": 10,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Shutting down ORACLE instance (immediate)"
+          },
+          {
+            "recordId": 11,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Shutting down instance: further logons disabled"
+          },
+          {
+            "recordId": 12,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE CLOSE NORMAL"
+          },
+          {
+            "recordId": 13,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1000803"
+          },
+          {
+            "recordId": 14,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE CLOSE NORMAL"
+          },
+          {
+            "recordId": 15,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE DISMOUNT"
+          },
+          {
+            "recordId": 16,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE DISMOUNT"
+          },
+          {
+            "recordId": 17,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Instance shutdown complete"
+          },
+          {
+            "recordId": 18,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Starting ORACLE instance (normal)"
+          },
+          {
+            "recordId": 19,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 20,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 21,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 22,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1000804"
+          },
+          {
+            "recordId": 23,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 24,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER SYSTEM RESET open_cursors SCOPE=SPFILE;"
+          },
+          {
+            "recordId": 25,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER SYSTEM SET sga_max_size=1G SCOPE=SPFILE;"
+          },
+          {
+            "recordId": 26,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER SYSTEM SET sga_target=8G SCOPE=SPFILE;"
+          },
+          {
+            "recordId": 27,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Shutting down ORACLE instance (immediate)"
+          },
+          {
+            "recordId": 28,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Shutting down instance: further logons disabled"
+          },
+          {
+            "recordId": 29,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE CLOSE NORMAL"
+          },
+          {
+            "recordId": 30,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1000805"
+          },
+          {
+            "recordId": 31,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE CLOSE NORMAL"
+          },
+          {
+            "recordId": 32,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE DISMOUNT"
+          },
+          {
+            "recordId": 33,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE DISMOUNT"
+          },
+          {
+            "recordId": 34,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Instance shutdown complete"
+          },
+          {
+            "recordId": 35,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Starting ORACLE instance (normal)"
+          },
+          {
+            "recordId": 36,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 37,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 38,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 39,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1000806"
+          },
+          {
+            "recordId": 40,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 41,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER SYSTEM SET undo_retention=3600 COMMENT='corrections de la reception' SCOPE=BOTH;"
+          },
+          {
+            "recordId": 42,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "CREATE TABLESPACE hotel_index\n  DATAFILE '/u01/app/oracle/oradata/ORCL/hotel_index01.dbf' SIZE 10M\n  AUTOEXTEND ON NEXT 5M MAXSIZE 50M"
+          },
+          {
+            "recordId": 43,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: CREATE TABLESPACE hotel_index\n  DATAFILE '/u01/app/oracle/oradata/ORCL/hotel_index01.dbf' SIZE 10M\n  AUTOEXTEND ON NEXT 5M MAXSIZE 50M"
+          },
+          {
+            "recordId": 44,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE DATAFILE '/u01/app/oracle/oradata/ORCL/hotel01.dbf' RESIZE 40M"
+          },
+          {
+            "recordId": 45,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE DATAFILE '/u01/app/oracle/oradata/ORCL/hotel01.dbf' RESIZE 40M"
+          },
+          {
+            "recordId": 46,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER TABLESPACE hotel_data ADD DATAFILE '/u01/app/oracle/oradata/ORCL/hotel02.dbf' SIZE 20M\n  AUTOEXTEND ON NEXT 10M MAXSIZE 200M"
+          },
+          {
+            "recordId": 47,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER TABLESPACE hotel_data ADD DATAFILE '/u01/app/oracle/oradata/ORCL/hotel02.dbf' SIZE 20M\n  AUTOEXTEND ON NEXT 10M MAXSIZE 200M"
+          },
+          {
+            "recordId": 48,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "CREATE TABLESPACE placard DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' SIZE 2M"
+          },
+          {
+            "recordId": 49,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: CREATE TABLESPACE placard DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' SIZE 2M"
+          },
+          {
+            "recordId": 50,
+            "atMs": 1798445123000,
+            "wallIso": "2026-12-28T08:05:23.000",
+            "offset": "+00:00",
+            "text": "ORA-1653: unable to extend table HOTEL.OBJETS_TROUVES by 128 in tablespace PLACARD "
+          },
+          {
+            "recordId": 51,
+            "atMs": 1798445123000,
+            "wallIso": "2026-12-28T08:05:23.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' AUTOEXTEND ON NEXT 1M MAXSIZE 20M"
+          },
+          {
+            "recordId": 52,
+            "atMs": 1798445123000,
+            "wallIso": "2026-12-28T08:05:23.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' AUTOEXTEND ON NEXT 1M MAXSIZE 20M"
+          },
+          {
+            "recordId": 53,
+            "atMs": 1798445143000,
+            "wallIso": "2026-12-28T08:05:43.000",
+            "offset": "+00:00",
+            "text": "Extending datafile /u01/app/oracle/oradata/ORCL/placard01.dbf from 2097152 to 3145728 bytes (tablespace PLACARD AUTOEXTEND)"
+          },
+          {
+            "recordId": 54,
+            "atMs": 1798445146000,
+            "wallIso": "2026-12-28T08:05:46.000",
+            "offset": "+00:00",
+            "text": "Extending datafile /u01/app/oracle/oradata/ORCL/placard01.dbf from 3145728 to 4194304 bytes (tablespace PLACARD AUTOEXTEND)"
+          },
+          {
+            "recordId": 55,
+            "atMs": 1798445147000,
+            "wallIso": "2026-12-28T08:05:47.000",
+            "offset": "+00:00",
+            "text": "Extending datafile /u01/app/oracle/oradata/ORCL/placard01.dbf from 4194304 to 5242880 bytes (tablespace PLACARD AUTOEXTEND)"
+          },
+          {
+            "recordId": 56,
+            "atMs": 1798445148000,
+            "wallIso": "2026-12-28T08:05:48.000",
+            "offset": "+00:00",
+            "text": "Extending datafile /u01/app/oracle/oradata/ORCL/placard01.dbf from 5242880 to 6291456 bytes (tablespace PLACARD AUTOEXTEND)"
+          },
+          {
+            "recordId": 57,
+            "atMs": 1798445149000,
+            "wallIso": "2026-12-28T08:05:49.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE MOVE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' TO '/u01/app/oracle/oradata/ORCL/objets_trouves01.dbf'"
+          },
+          {
+            "recordId": 58,
+            "atMs": 1798445149000,
+            "wallIso": "2026-12-28T08:05:49.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE MOVE DATAFILE '/u01/app/oracle/oradata/ORCL/placard01.dbf' TO '/u01/app/oracle/oradata/ORCL/objets_trouves01.dbf'"
+          },
+          {
+            "recordId": 59,
+            "atMs": 1798445149000,
+            "wallIso": "2026-12-28T08:05:49.000",
+            "offset": "+00:00",
+            "text": "ALTER TABLESPACE placard OFFLINE"
+          },
+          {
+            "recordId": 60,
+            "atMs": 1798445149000,
+            "wallIso": "2026-12-28T08:05:49.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER TABLESPACE placard OFFLINE"
+          },
+          {
+            "recordId": 61,
+            "atMs": 1798445149000,
+            "wallIso": "2026-12-28T08:05:49.000",
+            "offset": "+00:00",
+            "text": "ALTER TABLESPACE placard ONLINE"
+          },
+          {
+            "recordId": 62,
+            "atMs": 1798445149000,
+            "wallIso": "2026-12-28T08:05:49.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER TABLESPACE placard ONLINE"
+          },
+          {
+            "recordId": 63,
+            "atMs": 1798445149000,
+            "wallIso": "2026-12-28T08:05:49.000",
+            "offset": "+00:00",
+            "text": "DROP TABLESPACE placard"
+          },
+          {
+            "recordId": 64,
+            "atMs": 1798445149000,
+            "wallIso": "2026-12-28T08:05:49.000",
+            "offset": "+00:00",
+            "text": "ORA-1549 signalled during: DROP TABLESPACE placard..."
+          },
+          {
+            "recordId": 65,
+            "atMs": 1798445149000,
+            "wallIso": "2026-12-28T08:05:49.000",
+            "offset": "+00:00",
+            "text": "DROP TABLESPACE placard INCLUDING CONTENTS AND DATAFILES"
+          },
+          {
+            "recordId": 66,
+            "atMs": 1798445149000,
+            "wallIso": "2026-12-28T08:05:49.000",
+            "offset": "+00:00",
+            "text": "Completed: DROP TABLESPACE placard INCLUDING CONTENTS AND DATAFILES"
+          },
+          {
+            "recordId": 67,
+            "atMs": 1798445149000,
+            "wallIso": "2026-12-28T08:05:49.000",
+            "offset": "+00:00",
+            "text": "CREATE TABLESPACE hotel_factures\n  DATAFILE '/u01/app/oracle/oradata/ORCL/factures01.dbf' SIZE 5M AUTOEXTEND ON NEXT 5M MAXSIZE 30M"
+          },
+          {
+            "recordId": 68,
+            "atMs": 1798445149000,
+            "wallIso": "2026-12-28T08:05:49.000",
+            "offset": "+00:00",
+            "text": "Completed: CREATE TABLESPACE hotel_factures\n  DATAFILE '/u01/app/oracle/oradata/ORCL/factures01.dbf' SIZE 5M AUTOEXTEND ON NEXT 5M MAXSIZE 30M"
+          }
+        ]
       }
     },
     {

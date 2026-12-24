@@ -26,7 +26,7 @@ Diag Alert             /u01/app/oracle/diag/rdbms/orcl/ORCL/alert
 Diag Incident          /u01/app/oracle/diag/rdbms/orcl/ORCL/incident
 Diag Cdump             /u01/app/oracle/diag/rdbms/orcl/ORCL/cdump
 Health Monitor         /u01/app/oracle/diag/rdbms/orcl/ORCL/hm
-Default Trace File     /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_311.trc
+Default Trace File     /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/ORCL_ora_101.trc
 Active Problem Count   0
 Active Incident Count  0
 ORACLE_HOME            /u01/app/oracle/product/19c/dbhome_1
@@ -51,7 +51,7 @@ On commence par la fin, avec `tail` :
 
 ```console
 oracle@srv-ora:~$ tail -n 15 /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log
-Completed checkpoint up to RBA, SCN: 1000880
+Completed checkpoint up to RBA, SCN: 1002002
 ALTER DATABASE ADD LOGFILE GROUP 4 ('/u01/app/oracle/oradata/ORCL/redo04.log') SIZE 50M
 Completed: ALTER DATABASE ADD LOGFILE GROUP 4 ('/u01/app/oracle/oradata/ORCL/redo04.log') SIZE 50M
 ALTER DATABASE DROP LOGFILE GROUP          2
@@ -132,7 +132,7 @@ ORA-1549 signalled during: DROP TABLESPACE placard...
 ALTER DATABASE DROP LOGFILE GROUP          2
 ORA-1623 signalled during: ALTER DATABASE DROP LOGFILE GROUP          2...
 --
-2026-12-28T08:17:30.000000+00:00
+2026-12-28T08:17:11.000000+00:00
 ORA-1653: unable to extend table SYS.MINIBAR_JOURNAL by 128 in tablespace MINIBAR
 ```
 
@@ -170,11 +170,11 @@ SQL> SELECT TO_CHAR(originating_timestamp, 'DD/MM HH24:MI:SS') AS quand, message
 
 QUAND             MESSAGE_TEXT
 ----------------- ------------------------------------------------------------------------------
-28/12 08:17:30    ORA-1653: unable to extend table SYS.MINIBAR_JOURNAL by 128 in tablespace
+28/12 08:17:11    ORA-1653: unable to extend table SYS.MINIBAR_JOURNAL by 128 in tablespace
                   MINIBAR
 
-28/12 08:17:06    ORA-1623 signalled during: ALTER DATABASE DROP LOGFILE GROUP          2...
-28/12 08:05:53    ORA-1549 signalled during: DROP TABLESPACE placard...
+28/12 08:16:50    ORA-1623 signalled during: ALTER DATABASE DROP LOGFILE GROUP          2...
+28/12 08:05:49    ORA-1549 signalled during: DROP TABLESPACE placard...
 ```
 
 Les trois dernières erreurs, de la plus récente à la plus ancienne. Remplacez le filtre par une date et vous répondrez à « que s'est-il passé entre deux et trois heures du matin ? ».
@@ -194,12 +194,12 @@ On en choisit une, et on demande par exemple les dernières lignes du journal :
 
 ```console
 oracle@srv-ora:~$ adrci exec="set home diag/rdbms/orcl/ORCL; show alert -tail 5"
-2026-12-28 08:17:06.000000 +00:00
+2026-12-28 08:16:50.000000 +00:00
 Started service reception/reception/reception
 Started service compta/compta/compta
 CREATE TABLESPACE minibar DATAFILE '/u01/app/oracle/oradata/ORCL/minibar01.dbf' SIZE 2M
 Completed: CREATE TABLESPACE minibar DATAFILE '/u01/app/oracle/oradata/ORCL/minibar01.dbf' SIZE 2M
-2026-12-28 08:17:30.000000 +00:00
+2026-12-28 08:17:11.000000 +00:00
 ORA-1653: unable to extend table SYS.MINIBAR_JOURNAL by 128 in tablespace MINIBAR
 ```
 

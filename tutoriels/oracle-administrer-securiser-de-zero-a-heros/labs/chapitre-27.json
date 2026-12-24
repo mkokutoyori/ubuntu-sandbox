@@ -1,10 +1,10 @@
 {
   "version": 1,
   "projectName": "Oracle de zero a heros - Hotel des Trois Sapins",
-  "exportedAt": "2026-12-24T12:10:32.591Z",
+  "exportedAt": "2026-12-24T12:45:04.167Z",
   "devices": [
     {
-      "id": "1798445103000-1",
+      "id": "1798445105000-1",
       "type": "switch-generic",
       "name": "SW-HOTEL",
       "x": 420,
@@ -110,7 +110,7 @@
       ]
     },
     {
-      "id": "1798445103000-2",
+      "id": "1798445105000-2",
       "type": "linux-server",
       "name": "SRV-ORA",
       "x": 120,
@@ -529,7 +529,7 @@
               "defaultTablespace": "USERS",
               "temporaryTablespace": "TEMP",
               "accountStatus": "LOCKED",
-              "lockDate": "2026-12-28T08:05:03.000Z",
+              "lockDate": "2026-12-28T08:05:05.000Z",
               "expiryDate": null,
               "created": "2026-12-28T08:05:00.000Z",
               "profile": "DEFAULT",
@@ -540,13 +540,13 @@
           {
             "record": {
               "username": "NADIA",
-              "userId": 107,
+              "userId": 1279991,
               "defaultTablespace": "USERS",
               "temporaryTablespace": "TEMP",
               "accountStatus": "OPEN",
               "lockDate": null,
               "expiryDate": null,
-              "created": "2026-12-28T08:05:03.000Z",
+              "created": "2026-12-28T08:05:05.000Z",
               "profile": "PERSONNEL",
               "authenticationType": "PASSWORD"
             },
@@ -555,13 +555,13 @@
           {
             "record": {
               "username": "ARCHIVES",
-              "userId": 108,
+              "userId": 1279992,
               "defaultTablespace": "USERS",
               "temporaryTablespace": "TEMP",
               "accountStatus": "OPEN",
               "lockDate": null,
               "expiryDate": null,
-              "created": "2026-12-28T08:05:03.000Z",
+              "created": "2026-12-28T08:05:05.000Z",
               "profile": "DEFAULT",
               "authenticationType": "NONE"
             }
@@ -625,7 +625,7 @@
           "format": "ORACLE-SIM-DATAPUMP",
           "version": 1,
           "mode": "FULL",
-          "exportedAt": "2026-12-28T08:05:03.000Z",
+          "exportedAt": "2026-12-28T08:05:05.000Z",
           "tables": [
             {
               "schema": "HOTEL",
@@ -1558,36 +1558,6 @@
             "ddl": "CREATE SEQUENCE  \"SYS\".\"AUDSES$\"  MINVALUE 1 MAXVALUE 2000000000 INCREMENT BY 1 START WITH 27 CACHE 10000 NOORDER  CYCLE  NOKEEP  NOSCALE  GLOBAL"
           },
           {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010043",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010043\" ON \"HOTEL\".\"CHAMBRES\" (\"CHAMBRE_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010045",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010045\" ON \"HOTEL\".\"CLIENTS\" (\"CLIENT_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010050",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010050\" ON \"HOTEL\".\"RESERVATIONS\" (\"RESERVATION_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010056",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010056\" ON \"HOTEL\".\"FACTURES\" (\"FACTURE_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HOTEL",
-            "name": "SYS_C010061",
-            "ddl": "CREATE UNIQUE INDEX \"HOTEL\".\"SYS_C010061\" ON \"HOTEL\".\"EMPLOYES\" (\"EMPLOYE_ID\") \n  PCTFREE 10 INITRANS 2 MAXTRANS 255 \n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"HOTEL_DATA\""
-          },
-          {
             "kind": "FUNCTION",
             "owner": "SYS",
             "name": "VERIF_HOTEL",
@@ -1609,46 +1579,6 @@
             "kind": "SEQUENCE",
             "owner": "HR",
             "name": "LOCATIONS_SEQ"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010000"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010001"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010003"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010005"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010007"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "HR",
-            "name": "SYS_C010012"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "SCOTT",
-            "name": "SYS_C010017"
-          },
-          {
-            "kind": "INDEX",
-            "owner": "SCOTT",
-            "name": "SYS_C010018"
           },
           {
             "kind": "PROCEDURE",
@@ -1979,7 +1909,7 @@
                   {
                     "failedCount": 1,
                     "lastFailedAt": {
-                      "$date": "2026-12-28T08:05:00.000Z"
+                      "$date": "2026-12-28T08:05:01.000Z"
                     },
                     "lockedAt": null,
                     "lockReason": null,
@@ -1994,7 +1924,7 @@
                     "lockedAt": null,
                     "lockReason": null,
                     "lastSuccessAt": {
-                      "$date": "2026-12-28T08:05:03.000Z"
+                      "$date": "2026-12-28T08:05:05.000Z"
                     }
                   }
                 ],
@@ -2006,7 +1936,7 @@
                     "lockedAt": null,
                     "lockReason": null,
                     "lastSuccessAt": {
-                      "$date": "2026-12-28T08:05:03.000Z"
+                      "$date": "2026-12-28T08:05:05.000Z"
                     }
                   }
                 ],
@@ -2016,11 +1946,11 @@
                     "failedCount": 0,
                     "lastFailedAt": null,
                     "lockedAt": {
-                      "$date": "2026-12-28T08:05:03.000Z"
+                      "$date": "2026-12-28T08:05:05.000Z"
                     },
                     "lockReason": "DBA",
                     "lastSuccessAt": {
-                      "$date": "2026-12-28T08:05:03.000Z"
+                      "$date": "2026-12-28T08:05:05.000Z"
                     }
                   }
                 ],
@@ -2032,7 +1962,7 @@
                     "lockedAt": null,
                     "lockReason": null,
                     "lastSuccessAt": {
-                      "$date": "2026-12-28T08:05:03.000Z"
+                      "$date": "2026-12-28T08:05:05.000Z"
                     }
                   }
                 ],
@@ -2044,7 +1974,7 @@
                     "lockedAt": null,
                     "lockReason": null,
                     "lastSuccessAt": {
-                      "$date": "2026-12-28T08:05:03.000Z"
+                      "$date": "2026-12-28T08:05:05.000Z"
                     }
                   }
                 ],
@@ -2056,7 +1986,7 @@
                     "lockedAt": null,
                     "lockReason": null,
                     "lastSuccessAt": {
-                      "$date": "2026-12-28T08:05:03.000Z"
+                      "$date": "2026-12-28T08:05:05.000Z"
                     }
                   }
                 ]
@@ -2072,13 +2002,13 @@
                     {
                       "password": "Renne-Rouge-26",
                       "changedAt": {
-                        "$date": "2026-12-28T08:05:03.000Z"
+                        "$date": "2026-12-28T08:05:05.000Z"
                       }
                     },
                     {
                       "password": "Provisoire-26",
                       "changedAt": {
-                        "$date": "2026-12-28T08:05:03.000Z"
+                        "$date": "2026-12-28T08:05:05.000Z"
                       }
                     }
                   ]
@@ -2089,13 +2019,13 @@
                     {
                       "password": "un chamois sur la crete",
                       "changedAt": {
-                        "$date": "2026-12-28T08:05:03.000Z"
+                        "$date": "2026-12-28T08:05:05.000Z"
                       }
                     },
                     {
                       "password": "une marmotte sous la neige",
                       "changedAt": {
-                        "$date": "2026-12-28T08:05:03.000Z"
+                        "$date": "2026-12-28T08:05:05.000Z"
                       }
                     }
                   ]
@@ -2125,13 +2055,13 @@
                 [
                   "KARIM",
                   {
-                    "$date": "2026-12-28T08:05:03.000Z"
+                    "$date": "2026-12-28T08:05:05.000Z"
                   }
                 ],
                 [
                   "LUCIE",
                   {
-                    "$date": "2026-12-28T08:05:03.000Z"
+                    "$date": "2026-12-28T08:05:05.000Z"
                   }
                 ],
                 [
@@ -2143,7 +2073,7 @@
                 [
                   "NADIA",
                   {
-                    "$date": "2026-12-28T08:05:03.000Z"
+                    "$date": "2026-12-28T08:05:05.000Z"
                   }
                 ]
               ]
@@ -2153,7 +2083,7 @@
                 [
                   "LUCIE",
                   {
-                    "$date": "2026-12-28T08:05:03.000Z"
+                    "$date": "2026-12-28T08:05:05.000Z"
                   }
                 ]
               ]
@@ -2175,10 +2105,56 @@
         ],
         "archiveLogMode": false,
         "forceLogging": false
+      },
+      "oracleControlFile": {
+        "alertLog": [
+          {
+            "recordId": 1,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Starting ORACLE instance (normal)"
+          },
+          {
+            "recordId": 2,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 3,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 4,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 5,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1000432"
+          },
+          {
+            "recordId": 6,
+            "atMs": 1798445100000,
+            "wallIso": "2026-12-28T08:05:00.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE OPEN"
+          }
+        ]
       }
     },
     {
-      "id": "1798445103000-3",
+      "id": "1798445105000-3",
       "type": "linux-server",
       "name": "SRV-APPLI",
       "x": 270,
@@ -2406,7 +2382,7 @@
       ]
     },
     {
-      "id": "1798445103000-4",
+      "id": "1798445105000-4",
       "type": "linux-server",
       "name": "SRV-COFFRE",
       "x": 420,
@@ -2621,7 +2597,7 @@
       ]
     },
     {
-      "id": "1798445103000-5",
+      "id": "1798445105000-5",
       "type": "linux-pc",
       "name": "PC-VISITEUR",
       "x": 570,
@@ -2842,17 +2818,63 @@
           {
             "key": 1,
             "resetScn": 1,
-            "resetTime": "2026-12-28T08:05:00.000Z",
+            "resetTime": "2026-12-28T08:05:01.000Z",
             "status": "CURRENT",
             "priorKey": 0
           }
         ],
         "archiveLogMode": false,
         "forceLogging": false
+      },
+      "oracleControlFile": {
+        "alertLog": [
+          {
+            "recordId": 1,
+            "atMs": 1798445105000,
+            "wallIso": "2026-12-28T08:05:05.000",
+            "offset": "+00:00",
+            "text": "Starting ORACLE instance (normal)"
+          },
+          {
+            "recordId": 2,
+            "atMs": 1798445105000,
+            "wallIso": "2026-12-28T08:05:05.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 3,
+            "atMs": 1798445105000,
+            "wallIso": "2026-12-28T08:05:05.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE   MOUNT"
+          },
+          {
+            "recordId": 4,
+            "atMs": 1798445105000,
+            "wallIso": "2026-12-28T08:05:05.000",
+            "offset": "+00:00",
+            "text": "ALTER DATABASE OPEN"
+          },
+          {
+            "recordId": 5,
+            "atMs": 1798445105000,
+            "wallIso": "2026-12-28T08:05:05.000",
+            "offset": "+00:00",
+            "text": "Completed checkpoint up to RBA, SCN: 1000368"
+          },
+          {
+            "recordId": 6,
+            "atMs": 1798445105000,
+            "wallIso": "2026-12-28T08:05:05.000",
+            "offset": "+00:00",
+            "text": "Completed: ALTER DATABASE OPEN"
+          }
+        ]
       }
     },
     {
-      "id": "1798445103000-6",
+      "id": "1798445105000-6",
       "type": "linux-pc",
       "name": "PC-ADMIN",
       "x": 720,
@@ -3062,37 +3084,37 @@
   ],
   "connections": [
     {
-      "sourceDeviceId": "1798445103000-2",
+      "sourceDeviceId": "1798445105000-2",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445103000-1",
+      "targetDeviceId": "1798445105000-1",
       "targetInterfaceId": "eth1",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798445103000-3",
+      "sourceDeviceId": "1798445105000-3",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445103000-1",
+      "targetDeviceId": "1798445105000-1",
       "targetInterfaceId": "eth2",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798445103000-4",
+      "sourceDeviceId": "1798445105000-4",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445103000-1",
+      "targetDeviceId": "1798445105000-1",
       "targetInterfaceId": "eth3",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798445103000-5",
+      "sourceDeviceId": "1798445105000-5",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445103000-1",
+      "targetDeviceId": "1798445105000-1",
       "targetInterfaceId": "eth4",
       "type": "ethernet"
     },
     {
-      "sourceDeviceId": "1798445103000-6",
+      "sourceDeviceId": "1798445105000-6",
       "sourceInterfaceId": "eth0",
-      "targetDeviceId": "1798445103000-1",
+      "targetDeviceId": "1798445105000-1",
       "targetInterfaceId": "eth5",
       "type": "ethernet"
     }
