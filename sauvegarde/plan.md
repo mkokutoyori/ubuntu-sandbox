@@ -64,14 +64,19 @@ Reste, dans l'ordre :
    Discriminer probe-fortigate-reads-the-revocation-list-it-is-given par git stash (son en-tete affirme 5/5, non verifie). Typecheck sous flock : reference 246 erreurs (mandeng), releve avant les editions CRL FortiGate.
 2. Ch17-18 : `fortios('ch18-exo-journal')` n'est montre nulle part (a montrer ou retirer) ; prose 18 a relire contre les sorties ; book.json += 17, 18 ; /tmp/lv/book.sh ; labHealth 03 (certificats) ; commit ; PREVENIR le coordinateur (16 a 18).
 3. Defauts mesures, NON corriges (src/network) :
-   a. IPSecEngine.handleIkeDatagram : un keepalive NAT (sans en-tete IKE) du 2e client ecrit translatedPorts du 1er ; Solene perd ses reponses des que Yannick est connecte. Ne suivre le port que si payload.header existe. Sonde : attendre 20 s entre les deux.
-   b. answerAuth (IKEv2 repondeur) : un refus n'appelle pas announceFailure, donc aucun journal VPN FortiGate pour certificat refuse ou mot de passe faux.
-   c. VpnEventLog : user et assignip a N/A sur phase2-down / tunnel-down.
+   a. [CORRIGE] IPSecEngine.handleIkeDatagram : un keepalive NAT (sans en-tete IKE) du 2e client ecrit translatedPorts du 1er ; Solene perd ses reponses des que Yannick est connecte. Ne suivre le port que si payload.header existe. Sonde : attendre 20 s entre les deux.
+   b. [CORRIGE] answerAuth (IKEv2 repondeur) : un refus n'appelle pas announceFailure, donc aucun journal VPN FortiGate pour certificat refuse ou mot de passe faux.
+   c. [CORRIGE] VpnEventLog : user et assignip a N/A sur phase2-down / tunnel-down.
    d. Windows : InterfaceAlias « ppp0 » dans Get-NetRoute au lieu du nom de la connexion.
    e. revocation-check absent : la vue dit crl, le moteur ne verifie rien.
    f. ordre de `execute log display` (plus ancien d'abord) : non sourcable ici.
 4. Ch19 : etapes dans partThree.ts (dependent de 3a a 3c), dernier essai /tmp/lv/p2.out et p2.fail, prose a ecrire. Ch20 : etapes ebauchees (DNS, droits, split tunnel a completer). Ch21 TP. Puis 03 definitif, e2e, PDF, typecheck, chapitres 7 a 15 a allonger.
 _scratch_livre et _scratch_p2 : non commites, dans src/__tests__/unit/labs.
+
+# POINT SUIVANT
+Chapitres 16, 17, 18 TERMINES et commites (livre 4/4, labs 5/5). Points 2, 3a, 3b, 3c ci-dessus regles ; sonde CRL verifiee (5 cas tombent sur 00722939d).
+Etapes ch19/ch20 ecrites, exportees par partThree.ts (SOLENE_AT_THE_HOTEL, YANNICK_NEXT_DOOR), NON branchees dans PART_THREE_STEPS.
+RESTE : regression /tmp/lv/pki2.txt (jamais terminee), typecheck, prose 19 et 20, TP 21, 3d et 3e, e2e, PDF, allonger 7 a 15.
 # Partie 4 (worktree /home/user/wt-partie4, branche ipsec-partie4)
 Chapitres 22 a 28 + annexes. Numeros : 16-21 = partie 3 (agent livre). 22 methode, 23 phase 1, 24 monte mais rien ne passe, 25 durcir, 26 auditer, 27 TP une journee aux Moulins, 28 Et maintenant ?, annexes A B C (29, 30, 31).
 Mesures : /tmp/ip/p4/*.txt (scripts) *.out, lanceur /tmp/ip/p4/run.sh LAB SCRIPT OUT [SAVE].
@@ -120,7 +125,7 @@ Worktree /home/user/wt-swan, branche ipsec-swan, pas de push. Ne pas committer _
   les tests qui omettaient authentication pre-share, ajouter la sonde, verifier le livre. Si trop d'echecs : revert du commit WIP.
 
 ## Reste
-1. ch12 (917 mots) : section "pieges des valeurs par defaut" (FGT : creer un brouillon phase1/phase2, show full-configuration | grep ;
+1. FAIT ch12, ch13 ; ancien : ch12 (917 mots) : section "pieges des valeurs par defaut" (FGT : creer un brouillon phase1/phase2, show full-configuration | grep ;
    VRP : ike proposal 99 + display this = des/group1/sha1, ike peer v1 et v2 ; IOS : crypto isakmp policy 99 + show crypto isakmp policy ;
    effacer les brouillons). Panne d'interoperabilite MESUREE (/tmp/ip-swan/b12.txt et o12) : set dhgrp 14 sur VPN-ANCELIN-P2, tunnel clear,
    curl 10.10.0.20 marche, +3560 s il ne marche plus (display ike sa : v2:1 sans v2:2 ; journal FGT level error : phase 2 error,
@@ -132,6 +137,7 @@ Worktree /home/user/wt-swan, branche ipsec-swan, pas de push. Ne pas committer _
    (TUTORIAL_PDF_CHROMIUM=/opt/pw-browsers/chromium), pages de la partie 2 en image, e2e labs 00-02, rapport.
 Etapes : src/labs/ipsecZeroToHero/steps/partTwo.ts ; regenerer avec /tmp/ip-swan/book.sh ; explorer avec /tmp/ip-swan/x.sh ETAPE SCRIPT.
 L'etat final de 02-fin-partie-2.json (cles, tunnels) ne doit pas changer.
+ch14 FAIT
 # Chantier du livre « IPsec, de zero a heros » (modele : tutoriels/rman-de-zero-a-heros)
 Trois agents : vues (ecrans Huawei VRP + Cisco), strongswan (passerelle, repondeur, ip xfrm, cles publiques), livre (partie 1 et infrastructure). Moteur IKE par etapes : session principale.
 ## Table des matieres
