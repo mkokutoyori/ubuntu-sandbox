@@ -9,6 +9,9 @@
 
 export interface AdUser {
   readonly sam: string;
+  readonly guid: string;
+  readonly commonName: string;
+  readonly memberOfDns: string[];
   readonly upn: string;
   readonly dn: string;
   readonly sid: string;
@@ -185,6 +188,9 @@ export function decodeGpLink(raw: string): { gpoDn: string; linkEnabled: boolean
 /** `Gpo { id; name; links; settings }` — the exact minimal model from PRD-Windows-Server.md §4.4. */
 export interface Gpo {
   readonly id: string;
+  readonly createdAt: string;
+  readonly modifiedAt: string;
+  readonly versions: { user: number; computer: number };
   readonly name: string;
   readonly description: string;
   links: string[];
@@ -200,6 +206,8 @@ export interface AdComputer {
   lastKnownIp?: string;
   servicePrincipalNames: string[];
   sam?: string;
+  sid?: string;
+  guid?: string;
 }
 
 export interface AdOrgUnit {

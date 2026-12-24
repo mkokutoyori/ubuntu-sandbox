@@ -24,6 +24,7 @@ export interface WindowsFeatureDef {
   /** WindowsServiceManager service names this feature's install brings up. */
   readonly services: readonly string[];
   readonly images?: Readonly<Record<string, string>>;
+  readonly serviceDisplayNames?: Readonly<Record<string, string>>;
   /** PowerShell module the feature unlocks (e.g. `SmbShare`, `DnsServer`). */
   readonly psModule?: string;
   /** Companion tool feature installed when `-IncludeManagementTools` is passed. */
@@ -53,6 +54,7 @@ export const WINDOWS_FEATURE_CATALOG: readonly WindowsFeatureDef[] = [
     featureType: 'Role',
     services: ['NTDS', 'Netlogon', 'Kdc'], psModule: 'ActiveDirectory',
     images: { NTDS: LSASS, Netlogon: LSASS, Kdc: LSASS },
+    serviceDisplayNames: { NTDS: 'Active Directory Domain Services', Kdc: 'Kerberos Key Distribution Center' },
     managementToolsFeature: 'RSAT-AD-PowerShell',
   },
   {
@@ -60,6 +62,7 @@ export const WINDOWS_FEATURE_CATALOG: readonly WindowsFeatureDef[] = [
     featureType: 'Role',
     services: ['DNS'], psModule: 'DnsServer',
     images: { DNS: 'C:\\Windows\\System32\\dns.exe' },
+    serviceDisplayNames: { DNS: 'DNS Server' },
   },
   {
     name: 'DHCP', displayName: 'DHCP Server',

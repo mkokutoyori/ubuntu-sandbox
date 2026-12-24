@@ -14,6 +14,7 @@
  */
 
 
+import { WindowsLapsAdapter } from './WindowsLapsAdapter';
 import { WSUS_PORT } from '@/network/devices/windows/server/wsus/WsusRole';
 import { configureIntranetServer } from '@/network/devices/windows/updates/WindowsUpdatePolicy';
 import { certToPem, pemToCert } from '@/network/pki/pem';
@@ -164,8 +165,17 @@ function groupInfoOf(g: AdGroup): AdGroupInfo {
   };
 }
 
+function gpoInfoOf(gpo: Gpo, store: DirectoryStore): GpoInfo {
+  return {
+    id: gpo.id, name: gpo.name, description: gpo.description, links: gpo.links,
+    createdAt: gpo.createdAt, modifiedAt: gpo.modifiedAt, versions: gpo.versions,
+    domainName: store.dnsName, netbiosName: store.netbiosName,
+  };
+}
+
 function userInfoOf(u: AdUser): AdUserInfo {
   return {
+    guid: u.guid, commonName: u.commonName, memberOfDns: [...u.memberOfDns],
     sam: u.sam, upn: u.upn, dn: u.dn, sid: u.sid, enabled: u.enabled, memberOf: u.memberOf, fullName: u.fullName,
     department: u.department, title: u.title, emailAddress: u.emailAddress, passwordLastSet: u.passwordLastSet,
     passwordNeverExpires: u.passwordNeverExpires, servicePrincipalNames: u.servicePrincipalNames,
@@ -601,7 +611,7 @@ class WindowsAdAdapter implements IAdProvider {
   installDomainController(
     domainName: string, netbiosName: string | undefined, sourceDcAddress: string,
     credentialUser: string, credentialPassword: string, safeModeAdminPassword: string,
-    opts?: { installDns?: boolean },
+    opts?: { installDns?: boolean; siteName?: string },
   ): AdOpResult {
     this.requireRole('Install-ADDSDomainController');
     const denied = this.requireAdmin('Install-ADDSDomainController');
@@ -996,7 +1006,7 @@ class WindowsAdAdapter implements IAdProvider {
       { permissiveModify: opts.permissiveModify },
     );
   }
-  getGroupMembers(groupIdentity: string): Array<{ sam: string; dn: string; objectClass: 'user' | 'computer' | 'group' | 'foreignSecurityPrincipal' }> {
+  getGroupMembers(groupIdentity: string): Array<{ sam: string; dn: string; guid: string; sid: string; objectClass: 'user' | 'computer' | 'group' | 'foreignSecurityPrincipal' }> {
     const store = this.requireStore('Get-ADGroupMember');
     return store.getGroupMembersDetailed(store.resolveIdentity(groupIdentity));
   }
@@ -3210,12 +3220,14 @@ class WindowsGpoAdapter implements IGpoProvider {
   }
 
   getGpo(name: string): GpoInfo | null {
-    const gpo = this.requireDc('Get-GPO').getGpo(name);
-    return gpo ? { id: gpo.id, name: gpo.name, description: gpo.description, links: gpo.links } : null;
+    const store = this.requireDc('Get-GPO');
+    const gpo = store.getGpo(name);
+    return gpo ? gpoInfoOf(gpo, store) : null;
   }
 
   listGpos(): GpoInfo[] {
-    return this.requireDc('Get-GPO').listGpos().map(g => ({ id: g.id, name: g.name, description: g.description, links: g.links }));
+    const store = this.requireDc('Get-GPO');
+    return store.listGpos().map(gpo => gpoInfoOf(gpo, store));
   }
 
   newGPLink(gpoName: string, targetDn: string, opts?: GpLinkOptions): AdOpResult {
@@ -4169,6 +4181,7 @@ export function createWindowsPSProviders(
     dhcp:           pc.getRoleManager() ? new WindowsDhcpServerAdapter(pc) : null,
     nps:            pc.getRoleManager() ? new WindowsNpsAdapter(pc) : null,
     gpo:            new WindowsGpoAdapter(pc),
+    laps:           new WindowsLapsAdapter(pc),
     iis:            pc.getRoleManager() ? new WindowsIisAdapter(pc) : null,
     exchange:       pc.getRoleManager() ? new WindowsExchangeAdapter(pc) : null,
     adcs:           pc.getRoleManager() ? new WindowsAdcsAdapter(pc) : null,

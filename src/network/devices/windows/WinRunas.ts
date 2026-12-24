@@ -14,6 +14,7 @@
  *    for SSH's top-level password challenge (see
  *    `WindowsTerminalSession.tryStartRunasInteractive`/`submitRunasPassword`).
  */
+import { WIN32_MESSAGES } from './Win32Messages';
 
 export interface RunasUserLookup {
   readonly name: string;
@@ -114,7 +115,11 @@ export async function runRunasNonInteractive(host: RunasHost, args: string[]): P
   return runAsUser(host, userName, command);
 }
 
+export function runasPasswordPrompt(userName: string): string {
+  return `Enter the password for ${userName}:`;
+}
+
 /** Real runas.exe's wrong-password message — a single attempt, no retry (unlike SSH). */
-export function runasIncorrectPasswordMessage(command: string): string {
-  return `RUNAS ERROR: Unable to run - ${command}.\n1326: The user name or password is incorrect.`;
+export function runasIncorrectPasswordMessage(command: string, code = 1326): string {
+  return `RUNAS ERROR: Unable to run - ${command}.\n${code}: ${WIN32_MESSAGES.get(code)}`;
 }

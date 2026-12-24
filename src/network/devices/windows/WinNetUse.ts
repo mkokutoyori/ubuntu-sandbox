@@ -224,7 +224,7 @@ export function establishMapping(
   const targetIp = ctx.resolveHostnameSync?.(unc.server);
   if (!targetIp) return { ok: false, error: ERROR_53 };
 
-  let dial = ctx.dialSmbShare(targetIp.toString(), unc.share, request.username, request.password, request.requirements);
+  let dial = ctx.dialSmbShare(targetIp.toString(), unc.share, request.username, request.password, request.requirements, unc.server);
   // `\\domain\namespace` is not a share on the machine that answers for the
   // domain — it is a DFS root. A real client asks that machine for a
   // referral and dials the share it names instead of giving up.
@@ -235,7 +235,7 @@ export function establishMapping(
       if (!parsed) continue;
       const targetAddress = ctx.resolveHostnameSync?.(parsed.server);
       if (!targetAddress) continue;
-      const viaDfs = ctx.dialSmbShare(targetAddress.toString(), parsed.share, request.username, request.password, request.requirements);
+      const viaDfs = ctx.dialSmbShare(targetAddress.toString(), parsed.share, request.username, request.password, request.requirements, parsed.server);
       if (viaDfs.ok) { dial = viaDfs; break; }
     }
   }

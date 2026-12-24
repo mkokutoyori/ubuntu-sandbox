@@ -74,6 +74,7 @@ export interface LdapServerContext {
   /** This DC's own name and site, published in the rootDSE as `dnsHostName`/`serverName` — how a client learns WHICH DC answered it. */
   serverIdentity?: () => { hostname: string; dnsName: string; site: string | null };
   clientSite?: () => string | null;
+  attributeAccess?: (subject: string, dn: DistinguishedName, attribute: string, access: 'read' | 'write') => number;
 }
 
 const MEMBER_ATTRIBUTE = 'member';
@@ -162,6 +163,7 @@ function selectAttributes(
 export class LdapServerHandler {
   private bound = false;
   private authenticated = false;
+  private subject = '';
   /** Non-null once an `extendedRequest` StartTLS has been accepted — `result === null` while the handshake itself is still in progress (§5 P11). */
   private tls: TlsServerSession | null = null;
   private tlsSendSeq = 0;
@@ -247,6 +249,15 @@ export class LdapServerHandler {
     socket.send(this.stringWire ? bytesToBinaryString(bytes) : bytes);
   }
 
+  private accessResult(dn: DistinguishedName, attribute: string, access: 'read' | 'write'): number {
+    return this.ctx.attributeAccess?.(this.subject, dn, attribute, access) ?? LdapResultCode.success;
+  }
+
+  private readableAttributes(entry: DirectoryEntry): PartialAttribute[] {
+    return entryToAttributes(this.ctx.tree, entry)
+      .filter(attribute => this.accessResult(entry.dn, attribute.type, 'read') === LdapResultCode.success);
+  }
+
   private handle(socket: TcpSocket, msg: LdapMessage): void {
     const op = msg.protocolOp;
     const unavailable = msg.controls?.find(c => c.criticality && !SUPPORTED_CONTROLS.includes(c.controlType));
@@ -292,6 +303,7 @@ export class LdapServerHandler {
         }
         this.bound = anonymous || this.ctx.auth.checkBind(op.name, op.password);
         this.authenticated = this.bound && !anonymous;
+        this.subject = this.authenticated ? op.name : '';
         this.reply(socket, msg.messageID, {
           kind: 'bindResponse',
           result: this.bound ? ldapResult(LdapResultCode.success) : ldapResult(LdapResultCode.invalidCredentials, '', INVALID_CREDENTIALS_TEXT),
@@ -381,7 +393,7 @@ export class LdapServerHandler {
           this.reply(socket, msg.messageID, {
             kind: 'searchResultEntry',
             objectName: formatDN(entry.dn),
-            attributes: selectAttributes(entryToAttributes(this.ctx.tree, entry), op.attributes, op.typesOnly).map(attributeToWire),
+            attributes: selectAttributes(this.readableAttributes(entry), op.attributes, op.typesOnly).map(attributeToWire),
           });
         }
         if (paged.responseControls) responseControls.push(...paged.responseControls);
@@ -409,6 +421,8 @@ export class LdapServerHandler {
         if (!this.authenticated) { this.reply(socket, msg.messageID, { kind: 'modifyResponse', result: NOT_BOUND }); return; }
         const dn = this.tryParseDn(op.object);
         if (!dn) { this.reply(socket, msg.messageID, { kind: 'modifyResponse', result: ldapResult(LdapResultCode.invalidDNSyntax) }); return; }
+        const refusal = op.changes.map(c => this.accessResult(dn, c.modification.type, 'write')).find(code => code !== LdapResultCode.success);
+        if (refusal !== undefined) { this.reply(socket, msg.messageID, { kind: 'modifyResponse', result: ldapResult(refusal) }); return; }
         const ttls: Array<{ member: string; seconds: number }> = [];
         const res = this.ctx.tree.modifyEntry(dn, op.changes.map(c => {
           const expiring = expiringLinkTtl(c.modification.type);
@@ -438,6 +452,8 @@ export class LdapServerHandler {
         if (!this.authenticated) { this.reply(socket, msg.messageID, { kind: 'compareResponse', result: NOT_BOUND }); return; }
         const dn = this.tryParseDn(op.entry);
         if (!dn) { this.reply(socket, msg.messageID, { kind: 'compareResponse', result: ldapResult(LdapResultCode.invalidDNSyntax) }); return; }
+        const refusal = this.accessResult(dn, op.attributeDesc, 'read');
+        if (refusal !== LdapResultCode.success) { this.reply(socket, msg.messageID, { kind: 'compareResponse', result: ldapResult(refusal) }); return; }
         const outcome = this.ctx.tree.compare(dn, op.attributeDesc, op.assertionValue);
         const result = outcome === 'noSuchObject' ? ldapResult(LdapResultCode.noSuchObject)
           : outcome === 'true' ? ldapResult(LdapResultCode.compareTrue) : ldapResult(LdapResultCode.compareFalse);
@@ -624,6 +640,7 @@ export class LdapServerHandler {
     this.gssapi = null;
     this.bound = true;
     this.authenticated = true;
+    this.subject = step.peer.name.join('/');
     this.reply(socket, messageID, { kind: 'bindResponse', result: ldapResult(LdapResultCode.success), serverSaslCreds: step.finalCredentials });
     if (step.layer !== null) this.installSaslLayer(step.layer);
   }

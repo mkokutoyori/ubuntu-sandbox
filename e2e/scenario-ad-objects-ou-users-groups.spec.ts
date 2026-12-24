@@ -40,7 +40,8 @@ test.describe('Scénario 2 (e2e) — objets AD : OUs, utilisateurs, groupes AGDL
     await openTerminal(page, id);
     await typeCmd(page, 'powershell');
     await typeCmd(page, 'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools -IncludeAllSubFeature -Restart:$false');
-    await typeCmd(page, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -Force:$true');
+    await typeCmd(page, 'net user Administrator "DSRM@Mandeng2025!"');
+    await typeCmd(page, 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -NoRebootOnCompletion -Force:$true');
     await page.waitForTimeout(500);
   });
 

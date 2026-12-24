@@ -14,6 +14,10 @@ const FAILURE_CODES: Partial<Record<WindowsLogonFailureCause, number>> = {
   locked: 1909,
 };
 
+export function logonFailureCode(cause: WindowsLogonFailureCause): number {
+  return FAILURE_CODES[cause] ?? ERROR_LOGON_FAILURE;
+}
+
 export class RdpLogonScreen implements RdpDesktop {
   private userName: string | null;
 
@@ -42,7 +46,7 @@ export class RdpLogonScreen implements RdpDesktop {
     const outcome = this.signIn({ username: this.userName!, password });
     if (typeof outcome !== 'string') return outcome.open();
     this.userName = null;
-    return this.ask(WIN32_MESSAGES.get(FAILURE_CODES[outcome] ?? ERROR_LOGON_FAILURE));
+    return this.ask(WIN32_MESSAGES.get(logonFailureCode(outcome)));
   }
 
   private ask(message = ''): RdpDesktopScreen {

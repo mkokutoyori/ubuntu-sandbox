@@ -47,6 +47,7 @@ export interface TutorialStep {
   readonly untilUtcClock?: string;
   readonly powerSwitch?: 'off' | 'on';
   readonly keepBanner?: boolean;
+  readonly newHardware?: (devices: Map<string, Equipment>) => Promise<void>;
 }
 
 export interface TutorialPart {
@@ -147,15 +148,15 @@ interface PlayedLine {
 
 interface PowerShellRunner {
   readonly prompt: () => string;
-  readonly run: (line: string, typed?: string) => Promise<string>;
+  readonly run: (line: string, typed?: string, firstLine?: boolean) => Promise<string>;
 }
 
 class TypedKeyboard implements InputHost {
   private answers: string[] | null = null;
   private shown: string[] = [];
 
-  type(typed: string | undefined): void {
-    this.answers = typed === undefined ? null : typed.split('\n');
+  type(typed: string | undefined, firstLine: boolean): void {
+    if (firstLine || !this.answers?.length) this.answers = typed === undefined ? null : typed.split('\n');
     this.shown = [];
   }
 
@@ -193,9 +194,9 @@ function powershellOf(runners: Map<string, PowerShellRunner>, name: string, devi
     const children: IShell[] = [];
     runner = {
       prompt: () => children[children.length - 1]?.getPrompt() ?? shell.getPrompt(),
-      run: async (line, typed) => {
+      run: async (line, typed, firstLine = true) => {
         const child = children[children.length - 1];
-        keyboard.type(typed);
+        keyboard.type(typed, firstLine);
         const output: string[] = [];
         let result: PlayedLine = child === undefined ? await shell.processLine(line) : await child.processLine(line);
         output.push(...keyboard.takeShown(), ...result.output);
@@ -256,7 +257,8 @@ function launchPromptOf(device: Equipment, user: string): string | undefined {
   return device instanceof LinuxMachine ? bashPromptOf(device, user, device.homeDirectoryOf(user)) : undefined;
 }
 
-export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps: readonly TutorialStep[]): Promise<TutorialRun> {
+export async function runTutorial(given: ReadonlyMap<string, Equipment>, steps: readonly TutorialStep[]): Promise<TutorialRun> {
+  const devices = new Map(given);
   const sessions = new Map<string, unknown>();
   const powershells = new Map<string, PowerShellRunner>();
   const loggedOn = new Map<string, string>();
@@ -264,6 +266,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
   const records: TutorialRecord[] = [];
   const loginShells = new WeakMap<LinuxShellSession, number | null>();
   for (const step of steps) {
+    await step.newHardware?.(devices);
     const device = devices.get(step.device) as unknown as SessionCapableDevice | undefined;
     if (device === undefined) throw new Error(`tutorial step ${step.id}: no device named ${step.device}`);
     const scheduler = getDefaultScheduler() as { advance?: (ms: number) => void; advanceBy?: (ms: number) => Promise<void>; advanceUntilSettled?: <T>(work: Promise<T>) => Promise<T> };
@@ -308,7 +311,7 @@ export async function runTutorial(devices: ReadonlyMap<string, Equipment>, steps
         const prompt = runner.prompt();
         keyboard.setTypedInput?.(typed);
         try {
-          parts.push({ command: single, prompt, output: await settle(runner.run(single, typed)) });
+          parts.push({ command: single, prompt, output: await settle(runner.run(single, typed, parts.length === 0)) });
         } finally {
           keyboard.setTypedInput?.(undefined);
         }

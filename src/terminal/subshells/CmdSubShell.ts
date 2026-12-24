@@ -12,6 +12,7 @@ import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { ISubShell, SubShellResult } from './ISubShell';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { MSTSC_COMMAND, launchRemoteDesktop, typedLinePrompt } from './RemoteDesktopLaunch';
+import { launchRunasWindow, runasWindowRequest } from './RunasLaunch';
 
 export class CmdSubShell implements ISubShell {
   readonly kind = 'cmd';
@@ -63,9 +64,11 @@ export class CmdSubShell implements ISubShell {
     }
 
     const mstsc = MSTSC_COMMAND.exec(trimmed);
-    if (mstsc && this.device instanceof WindowsPC) {
+    const runas = runasWindowRequest(trimmed);
+    if ((mstsc || runas) && this.device instanceof WindowsPC) {
       const shown: string[] = [];
-      const launched = await launchRemoteDesktop(this.device, mstsc[1] ?? '', typedLinePrompt(this.device, shown));
+      const ask = typedLinePrompt(this.device, shown);
+      const launched = runas ? await launchRunasWindow(this.device, runas, ask) : await launchRemoteDesktop(this.device, mstsc?.[1] ?? '', ask);
       const childShell = launched.childShell;
       return {
         output: [...shown, ...launched.output], exit: false,

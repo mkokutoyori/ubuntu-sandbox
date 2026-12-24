@@ -23,6 +23,7 @@ import type { IEventBus } from '@/events/EventBus';
 import { WindowsPC } from './WindowsPC';
 import { RoleManager } from './windows/server/RoleManager';
 import { DirectoryStore } from './windows/server/ad/DirectoryStore';
+import { DEFAULT_DOMAIN_CONTROLLERS_POLICY } from './windows/server/ad/adGpo';
 import { AD_NULL_GUID } from './windows/server/ad/AdTypes';
 import type { SharePermission } from './windows/server/smb/SmbTypes';
 import { WindowsDnsServerRole, type DnsZoneFileSink } from './windows/server/dns/WindowsDnsServerRole';
@@ -65,6 +66,7 @@ import { createResponse, type HttpMessage } from '@/network/http/semantics/types
 import { IPAddress } from '@/network/core/types';
 import { mirroredDirection, type TrustDirection, type TrustInfo, type TrustRecord } from './windows/server/ad/forest/TrustRelationship';
 import { type AddsForestOptions, DEFAULT_AD_FUNCTIONAL_LEVEL, netbiosNameProblem, parseAdFunctionalLevel } from './windows/server/ad/adFunctionalLevels';
+import { firstAdministratorPassword } from './windows/server/ad/adPromotionPolicy';
 import { promotionKind, snapshotAsDelta, type ChildDomainPromotion, type DirectoryPromotion, type ForestPromotion, type ReplicaPromotion } from './windows/server/ad/DirectoryDelta';
 import type { DirectorySnapshot } from './windows/server/ad/DirectoryStore';
 import { W32TIME_NTP_SERVER_KEY } from './windows/W32TimeRegistry';
@@ -564,10 +566,11 @@ export class WindowsServer extends WindowsPC {
     if (opts.whatIf) {
       return { ok: true, message: `What if: Performing the operation "Install-ADDSForest" on target "${this.getHostname()}".` };
     }
-    this.directoryStore = new DirectoryStore(domainName, netbios, safeModeAdminPassword, { now: () => this.directoryDate(), invocationId: opts.invocationId });
+    const administratorPassword = opts.administratorPassword ?? this.firstDomainAdministratorPassword(safeModeAdminPassword);
+    this.directoryStore = new DirectoryStore(domainName, netbios, administratorPassword, { now: () => this.directoryDate(), invocationId: opts.invocationId });
     this.getUserManager().trustDomainGroups(netbios);
     this.directoryPromotion = {
-      kind: 'forest', domainName, netbiosName: netbios, safeModeAdminPassword,
+      kind: 'forest', domainName, netbiosName: netbios, safeModeAdminPassword, administratorPassword,
       forestMode: forestLevel.keyword, domainMode: domainLevel.keyword,
       installDns: opts.installDns, databasePath: opts.databasePath, logPath: opts.logPath, sysvolPath: opts.sysvolPath,
       invocationId: this.directoryStore.getInvocationId(), promotedAt: this.directoryDate().getTime(),
@@ -609,7 +612,7 @@ export class WindowsServer extends WindowsPC {
     switch (promotionKind(promotion)) {
       case 'childDomain': {
         const child = promotion as ChildDomainPromotion;
-        return this.provisionChildDomain(child);
+        return this.provisionChildDomain({ ...child, administratorPassword: child.administratorPassword ?? child.safeModeAdminPassword });
       }
       case 'replica': {
         const replica = promotion as ReplicaPromotion;
@@ -628,9 +631,14 @@ export class WindowsServer extends WindowsPC {
           logPath: forest.logPath,
           sysvolPath: forest.sysvolPath,
           invocationId: forest.invocationId,
+          administratorPassword: forest.administratorPassword ?? forest.safeModeAdminPassword,
         });
       }
     }
+  }
+
+  private firstDomainAdministratorPassword(safeModePassword: string): string {
+    return firstAdministratorPassword(this.getUserManager().getPlaintextPassword('Administrator'), safeModePassword);
   }
 
   private pointDnsClientAtLoopback(): void {
@@ -1461,16 +1469,17 @@ export class WindowsServer extends WindowsPC {
 
   private provisionChildDomain(promotion: ChildDomainPromotion): AdDsOpResult {
     const { domainName: newDomainDnsName, netbiosName: netbios, parentDomainName, safeModeAdminPassword } = promotion;
+    const administratorPassword = promotion.administratorPassword ?? this.firstDomainAdministratorPassword(safeModeAdminPassword);
     const join = joinForestAsChildDomain(parentDomainName, newDomainDnsName, netbios);
     if (!join.ok) {
       return { ok: false, message: `New-ADDomain : ${join.message}` };
     }
 
-    this.directoryStore = new DirectoryStore(newDomainDnsName, netbios, safeModeAdminPassword, {
+    this.directoryStore = new DirectoryStore(newDomainDnsName, netbios, administratorPassword, {
       sharedSchemaValidator: join.schemaValidator, now: () => this.directoryDate(), invocationId: promotion.invocationId,
     });
     this.getUserManager().trustDomainGroups(netbios);
-    this.directoryPromotion = { ...promotion, invocationId: this.directoryStore.getInvocationId(), promotedAt: promotion.promotedAt ?? this.directoryDate().getTime() };
+    this.directoryPromotion = { ...promotion, administratorPassword, invocationId: this.directoryStore.getInvocationId(), promotedAt: promotion.promotedAt ?? this.directoryDate().getTime() };
     this.directoryStore.promoteDomainController(this.getHostname(), safeModeAdminPassword);
     this.directoryStore.ensureKrbtgtPrincipal(randomSecret());
     this.directoryStore.newSite(DEFAULT_SITE_NAME);
@@ -1675,7 +1684,7 @@ export class WindowsServer extends WindowsPC {
   installADDSDomainController(
     domainName: string, netbiosName: string | undefined, sourceDcAddress: string,
     credentialUser: string, credentialPassword: string, safeModeAdminPassword: string,
-    opts: { installDns?: boolean } = {},
+    opts: { installDns?: boolean; siteName?: string } = {},
   ): AdDsOpResult {
     if (!this.roleManager.isInstalled('AD-Domain-Services')) {
       return { ok: false, message: 'Install-ADDSDomainController : The Active Directory Domain Services role is not installed on this computer.' };
@@ -1703,12 +1712,16 @@ export class WindowsServer extends WindowsPC {
     const netbios = netbiosName ?? domainName.split('.')[0].toUpperCase();
     const promotion: ReplicaPromotion = {
       kind: 'replica', domainName, netbiosName: netbios, sourceDcAddress, safeModeAdminPassword, installDns: opts.installDns,
+      ...(opts.siteName ? { siteName: opts.siteName } : {}),
     };
     const store = this.newReplicaStore(promotion);
     const sync = pullReplication(this.getTcpStack(), sourceDcAddress, store);
     if (!sync.ok) {
       this.recordReplicationCycle(sourceDcAddress, sync, store, 'intra-site');
       return { ok: false, message: `Install-ADDSDomainController : Initial synchronization with ${sourceDcAddress} failed: ${sync.error}` };
+    }
+    if (opts.siteName && !store.getSite(opts.siteName)) {
+      return { ok: false, message: `Install-ADDSDomainController : Cannot find an object with identity: '${opts.siteName}'.` };
     }
     const promote = store.promoteDomainController(this.getHostname(), safeModeAdminPassword);
     if (!promote.ok) {
@@ -1750,7 +1763,7 @@ export class WindowsServer extends WindowsPC {
     const iface = this.getInterfaces().find(p => p.getIPAddress() !== null);
     const ownIp = iface?.getIPAddress()?.toString() ?? null;
     // Default-First-Site-Name always already exists at this point — replicated in above from the source DC, which created it at its own promotion.
-    const initialSite = (ownIp ? store.siteForIp(ownIp) : null) ?? DEFAULT_SITE_NAME;
+    const initialSite = promotion.siteName ?? (ownIp ? store.siteForIp(ownIp) : null) ?? DEFAULT_SITE_NAME;
     store.assignServerToSite(this.getHostname(), initialSite, ownIp ?? undefined);
     this.directoryPromotion = { ...promotion, invocationId: store.getInvocationId(), promotedAt: promotion.promotedAt ?? this.directoryDate().getTime() };
     this.directoryStore = store;
@@ -1806,6 +1819,8 @@ export class WindowsServer extends WindowsPC {
       },
     });
     store.newGPLink('Default Domain Policy', store.getDomainDn());
+    store.newGpo(DEFAULT_DOMAIN_CONTROLLERS_POLICY);
+    store.newGPLink(DEFAULT_DOMAIN_CONTROLLERS_POLICY, `OU=Domain Controllers,${store.getDomainDn()}`);
   }
 
   /**

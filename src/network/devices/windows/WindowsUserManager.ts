@@ -620,6 +620,21 @@ export class WindowsUserManager {
     return '';
   }
 
+  managedAdministrator(configuredName: string): { name: string; rid: string } | null {
+    const user = configuredName === ''
+      ? [...this.users.values()].find(candidate => candidate.sid.endsWith('-500'))
+      : this.users.get(configuredName.toLowerCase());
+    return user ? { name: user.name, rid: user.sid.slice(user.sid.lastIndexOf('-') + 1) } : null;
+  }
+
+  setManagedPassword(name: string, password: string): string {
+    const user = this.users.get(name.toLowerCase());
+    if (!user) return 'The user name could not be found.';
+    const failure = this.storePassword(user, password);
+    if (failure === '') this.publishAccount(user.name, 'password-reset');
+    return failure;
+  }
+
   private storePassword(user: WindowsUser, value: string): string {
     const current = this.passwords.get(user.name.toLowerCase()) ?? '';
     const blankAllowed = value === '' && !user.passwordRequired;

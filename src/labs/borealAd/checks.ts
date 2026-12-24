@@ -43,7 +43,7 @@ export const BOREAL_CHECKS: readonly LabCheck[] = [
   },
   {
     id: 'global-group-membership', device: 'DC1', shell: 'powershell', command: 'Get-ADGroupMember -Identity GG-Compta',
-    expects: [/acompta\s+Awa Compta/],
+    expects: [/name\s*:\s*Awa Compta/],
     lesson: 'Le groupe global GG-Compta rassemble les comptables ; on donne les droits au groupe, jamais a la personne.',
   },
   {

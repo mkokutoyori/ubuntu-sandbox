@@ -270,7 +270,7 @@ export interface WinCommandContext {
   /** Live inbound SMB sessions on this device (`net session`). */
   smbSessions: import('./server/smb/SmbSessionTable').SmbSessionTable;
   /** Dial a remote SMB share over the real network (`net use` add-form). */
-  dialSmbShare(targetIp: string, shareName: string, username: string, password: string, requirements?: import('./server/smb/SmbClient').SmbMappingRequirements):
+  dialSmbShare(targetIp: string, shareName: string, username: string, password: string, requirements?: import('./server/smb/SmbClient').SmbMappingRequirements, serverName?: string):
     import('./server/smb/SmbClient').SmbDialResult;
   /** This machine's own registry — `net use` keeps its reconnect-at-logon default and its persistent mappings where Windows keeps them. */
   registry?: import('./PSRegistryProvider').PSRegistryProvider;

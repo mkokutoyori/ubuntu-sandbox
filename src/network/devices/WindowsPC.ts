@@ -141,7 +141,7 @@ import { BatchInterpreter } from '@/cmd/interpreter/BatchInterpreter';
 import { createWindowsBatchHost } from './windows/WindowsBatchHost';
 import { WindowsAccountsPolicy } from './windows/security/WindowsAccountsPolicy';
 import { UserRightsAssignment } from './windows/security/UserRights';
-import { buildLogonToken, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
+import { buildLogonToken, isBuiltinAlias, type AccessToken, type TokenLogon } from './windows/security/AccessToken';
 import { UAC_POLICY_KEY, tokenIsFiltered, uacSettingsFrom, type UacSettings } from './windows/security/UacPolicy';
 import { askForElevation, elevationDemandOf, type ElevationAnswer, type ElevationPrompt } from './windows/security/ElevationConsent';
 import { DoskeyTable } from './windows/cli/DoskeyTable';
@@ -289,10 +289,14 @@ import { peerLiveness } from '@/network/protocols/ssh/sessionLiveness';
 // eslint-disable-next-line no-restricted-imports
 import { EquipmentRegistry } from '../equipment/EquipmentRegistry';
 import type { EventLogEntry } from './windows/PSEventLogProvider';
-import { type DomainMembership, type DomainPrincipal, type DomainPrincipals, type DomainSession, type GroupPolicyClientState, type WindowsDomainState, parseDomainQualifiedUser } from './windows/domain/DomainTypes';
+import { type DomainMembership, type DomainPrincipal, type DomainPrincipals, type DomainSession, DomainTokenIdentity, type GroupPolicyClientState, type WindowsDomainState, parseDomainQualifiedUser } from './windows/domain/DomainTypes';
 import { joinDomain, type DomainJoinResult } from './windows/domain/DomainJoinClient';
-import { logonDomainUser, lookupDomainGroups, lookupDomainPrincipal } from './windows/domain/DomainLogonClient';
+import { expandTokenIdentity, logonDomainUser, lookupDomainSession, lookupDomainPrincipal } from './windows/domain/DomainLogonClient';
 import { pullGroupPolicy } from './windows/domain/GpoPullClient';
+import { processLapsPolicy } from './windows/laps/LapsClient';
+import { LapsDirectory } from './windows/laps/LapsDirectory';
+import { LAPS_POLICY_KEY } from './windows/laps/LapsPolicy';
+import { LAPS_OPERATIONAL_LOG, LAPS_PROVIDER } from './windows/laps/LapsEvents';
 import { GROUP_POLICY_SYSTEM_KEY, backgroundRefreshDisabled, refreshDelayMs } from './windows/domain/GroupPolicyRefresh';
 import { resetComputerSecretOverWire, removeComputerAccountOverWire, renameComputerAccountOverWire } from './windows/domain/ComputerSecureChannelClient';
 import { randomSecret } from '@/network/kerberos/crypto';
@@ -320,6 +324,7 @@ import { DFSR_PORT, DfsrServerHandler } from './windows/server/dfs/DfsReplicatio
 import { WindowsRdpConfig } from './windows/WindowsRdpConfig';
 import { cmdLogoff, cmdQuerySession, cmdQueryUser, cmdTsdiscon, type RdpCommandContext, type RdpCommandResult } from './windows/WinRdpCommands';
 import { PWSH_BANNER } from './windows/PSConstants';
+import type { RdpCredentials } from './windows/server/rdp/CredSsp';
 import { SERVICES_SESSION_ID, CONSOLE_SESSION_ID } from './windows/server/rdp/RdpSession';
 import { NETWORK_LOGON, REMOTE_INTERACTIVE_LOGON, RdpServerHandler } from './windows/server/rdp/RdpServer';
 import { connectRdp, dialRdp, type RdpConnection, type RdpDialResult } from './windows/server/rdp/RdpClient';
@@ -505,6 +510,16 @@ function refusalSeenBy(offered: { username: string; password: string } | undefin
 }
 
 const SELF_ANNOUNCED_PROGRAMS = new Set(['powershell', 'pwsh']);
+const LAPS_CYCLE_MS = 3_600_000;
+
+interface DomainLogon {
+  readonly tickets: KerberosTicketCache;
+  readonly drives: Map<string, NetUseEntry>;
+  readonly shares: Map<string, NetUseEntry>;
+  readonly secret: string | null;
+}
+
+const leafName = (qualified: string): string => qualified.slice(qualified.indexOf('\\') + 1);
 
 export class WindowsPC extends EndHost implements UserAccountHost {
   protected override echoPayload(dataSize: number): readonly number[] {
@@ -563,7 +578,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   /** The active domain logon (`LAB\alice`/`alice@lab.local`), if any — distinct from `userMgr.currentUser`, which domain logon also updates for prompt/env-var purposes. */
   private domainSession: DomainSession | null = null;
   /** Real Kerberos ticket cache (PRD-Windows-Server-Advanced.md §5 P2) — populated by an actual AS exchange as a side effect of domain logon, backing `klist`. */
-  private readonly kerberosTicketCache: KerberosTicketCache = new KerberosTicketCache();
+  private kerberosTicketCache: KerberosTicketCache = new KerberosTicketCache();
   /** One entry per `replicateFrom` cycle, annotated intra-/inter-site (PRD-Windows-Server-Advanced.md §5 P6) — this simulator's minimal stand-in for a real replication event log (full observability arrives at §5 P12). */
   /** `repadmin /options` (PRD-Repadmin.md P8) — this DC's NTDS Settings flags. `DISABLE_OUTBOUND_REPL`/`DISABLE_INBOUND_REPL` have a real causal effect on `ReplicationServerHandler`/`replicateFrom`; `IS_GC`/`DISABLE_SPN_REGISTRATION` are declarative storage only (§2.1 P8). */
   private readonly ntdsOptions = new Set<NtdsOption>();
@@ -741,9 +756,10 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   readonly smbShares: SmbShareTable = new SmbShareTable();
   readonly smbServerConfiguration = new SmbServerConfiguration();
   /** `net use` drive-letter mappings — instance-owned. */
-  readonly netUseTable: Map<string, NetUseEntry> = new Map();
+  netUseTable: Map<string, NetUseEntry> = new Map();
   private readonly networkDrives = new WeakMap<NetUseEntry, NetworkDrive>();
-  private readonly implicitShares = new Map<string, NetUseEntry>();
+  private implicitShares = new Map<string, NetUseEntry>();
+  private domainLogonSecret: string | null = null;
   private readonly deviceTemporaryDrives: Array<{ letter: string; depth: number }> = [];
   /** Live inbound SMB sessions (`Get-SmbSession` / `net session`). */
   readonly smbSessions: SmbSessionTable = new SmbSessionTable();
@@ -1828,7 +1844,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
           u, p, logonType, false, false, workstation === undefined ? undefined : { workstation }),
         checkDomain: (u, p) => Boolean(this.tryDomainAuth(u, p)?.ok),
       },
-      desktopOf: (sessionId, userName) => this.rdpDesktopOf(sessionId, userName),
+      desktopOf: (sessionId, userName, credentials) => this.rdpDesktopOf(sessionId, userName, credentials),
       reportLogon: (user, logonType, clientAddress, failure, workstation) => {
         this.getBus().publish({
           topic: 'windows.account.logon',
@@ -1856,19 +1872,41 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private readonly rdpDesktops = new Map<number, { readonly desktop: RdpDesktop; close(): void }>();
 
-  private rdpDesktopOf(sessionId: number, userName: string): RdpDesktop | null {
+  private rdpDesktopOf(sessionId: number, userName: string, credentials: RdpCredentials | null): RdpDesktop | null {
     const existing = this.rdpDesktops.get(sessionId);
     if (existing !== undefined) return existing.desktop;
-    const account = this.resolveAccountName(userName) ?? userName;
+    const opened = this.openDesktop(userName, credentials?.password ?? null, { logon: 'remote-interactive', sessionId }, () => {
+      const ended = this.rdp.sessions.get(sessionId) === null;
+      if (ended) this.closeRdpDesktop(sessionId);
+      return ended;
+    }, () => this.closeRdpDesktop(sessionId));
+    if (opened === null) return null;
+    this.rdpDesktops.set(sessionId, opened);
+    return opened.desktop;
+  }
+
+  private interactiveDomainLogon(userName: string, password: string | null): { readonly session: DomainSession | null; readonly logon: DomainLogon } {
+    const logon: DomainLogon = { tickets: new KerberosTicketCache(), drives: new Map(), shares: new Map(), secret: password };
+    const parsed = this.domainMembership === null ? null : parseDomainQualifiedUser(userName, this.domainMembership);
+    if (parsed === null) return { session: null, logon };
+    if (password !== null) this.requestKerberosTgt(logon.tickets, parsed.sam, password);
+    return { session: this.lookedUpDomainSession(parsed.sam), logon };
+  }
+
+  private openDesktop(
+    userName: string, password: string | null, logonSession: { readonly logon: TokenLogon; readonly sessionId: number },
+    endedElsewhere: () => boolean = () => false, onClosed: () => void = () => undefined,
+  ): { readonly desktop: RdpDesktop; close(): void } | null {
+    const { session, logon } = this.interactiveDomainLogon(userName, password);
+    const account = session?.sam ?? this.resolveAccountName(userName) ?? userName;
     const directory = `C:\\Users\\${account}`;
     this.fs.mkdirp(directory);
-    const vty = this.createVtyShell(account, {
-      primaryKind: 'powershell', directory, logonSession: { logon: 'remote-interactive', sessionId },
-    });
+    const vty = this.createVtyShell(account, { primaryKind: 'powershell', directory, logonSession, domainSession: session, ...(session === null ? {} : { logon }) });
     if (vty === null) return null;
     const screen = (output: string): RdpDesktopScreen => {
-      const closed = vty.lastEndedSession() || this.rdp.sessions.get(sessionId) === null;
-      if (closed) this.closeRdpDesktop(sessionId);
+      const endedHere = vty.lastEndedSession();
+      const closed = endedElsewhere() || endedHere;
+      if (endedHere) onClosed();
       return { output, prompt: vty.getPrompt(), cleared: vty.lastClearedScreen(), pending: vty.lastPendingInput(), closed };
     };
     let shown = false;
@@ -1881,8 +1919,16 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       type: async (line) => screen(await vty.execute(line)),
       answer: async (value) => screen(await vty.handleInput(value)),
     };
-    this.rdpDesktops.set(sessionId, { desktop, close: () => vty.close() });
-    return desktop;
+    return { desktop, close: () => vty.close() };
+  }
+
+  openRunasWindow(userName: string, password: string): { readonly desktop: RdpDesktop; close(): void } | { readonly failure: WindowsLogonFailureCause } {
+    const domain = this.tryDomainAuth(userName, password);
+    const account = stripLocalQualifier(userName, this.hostname);
+    const failure = domain === null ? this.userMgr.checkCredentials(account, password, 2, false) : domain.ok ? null : domain.cause ?? 'bad-password';
+    if (failure !== null) return { failure };
+    this.runasHost().onLogon?.(account, this.userMgr.currentUser);
+    return this.openDesktop(account, password, { logon: 'interactive', sessionId: CONSOLE_SESSION_ID }) ?? { failure: 'unknown-user' };
   }
 
   private closeRdpDesktop(sessionId: number): void {
@@ -2326,6 +2372,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       hostname: this.hostname,
       heldByDirectory: (u) => this.heldByOwnDirectory(u),
       domainAuth: (u, p) => this.tryDomainAuth(u, p),
+      kerberosAuth: (apReq) => this.acceptKerberosClient(apReq),
       dfsNamespaces: () => this.getDfsNamespaceRole(),
       networkTokenFiltered: (u) => this.uacFiltersToken(u, 'network'),
       shareConnected: (share, path, user, address, port) => this.auditShareAccessed(share, path, user, address, port),
@@ -2338,8 +2385,22 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * cables and a stopped `LanmanServer` on the far end all behave exactly
    * as they do for any other TCP client on this device.
    */
-  dialSmbShare(targetIp: string, shareName: string, username: string, password: string, requirements: SmbMappingRequirements = {}): SmbDialResult {
-    return dialSmbShare({ tcpStack: this.getTcpStack(), targetIp, shareName, username, password, workstation: this.hostname, ...requirements });
+  dialSmbShare(targetIp: string, shareName: string, username: string, password: string, requirements: SmbMappingRequirements = {}, serverName = ''): SmbDialResult {
+    const apReq = this.smbServiceTicket(username, serverName);
+    return dialSmbShare({
+      tcpStack: this.getTcpStack(), targetIp, shareName, username, password, workstation: this.hostname, ...(apReq === null ? {} : { apReq }), ...requirements,
+    });
+  }
+
+  private smbServiceTicket(username: string, serverName: string): Uint8Array | null {
+    if (serverName === '' || IPAddress.tryParse(serverName) !== null || this.activeDomainSession() === null) return null;
+    return username.toLowerCase() === this.networkIdentity().account.toLowerCase() ? this.kerberosApReqFor(serverName.split('.')[0]) : null;
+  }
+
+  private acceptKerberosClient(apReq: Uint8Array): { sam: string; groups: string[] } | null {
+    const identity = this.kerberosServiceIdentity();
+    const sam = identity === undefined ? null : verifyApReq(apReq, identity);
+    return sam === null ? null : { sam, groups: this.domainGroupsOf(sam) };
   }
 
   /** Build a WinRmServerHandler ready to be hooked onto a TcpConnection (one per accept). */
@@ -2436,19 +2497,22 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private domainSessionOf(identity: WinRmIdentity): DomainSession | null {
     const domain = this.domainPrincipals();
-    return identity.viaDomain && domain !== null
-      ? { netbiosName: domain.netbios, sam: identity.sam, groups: this.domainGroupsOf(identity.sam) }
-      : null;
+    if (!identity.viaDomain || domain === null) return null;
+    return this.lookedUpDomainSession(identity.sam)
+      ?? { netbiosName: domain.netbios, sam: identity.sam, groups: this.domainGroupsOf(identity.sam) };
+  }
+
+  private lookedUpDomainSession(sam: string): DomainSession | null {
+    return this.domainMembership === null || this.getDirectoryStore() !== null ? null : lookupDomainSession(
+      this.getTcpStack(), this.domainMembership,
+      { user: `${this.getHostname()}$`, password: this.domainMembership.machineSecret }, sam);
   }
 
   private domainGroupsOf(sam: string): string[] {
     const store = this.getDirectoryStore();
-    return store
-      ? store.groupsForUser(sam).map(g => g.name)
-      : this.domainMembership
-        ? lookupDomainGroups(this.getTcpStack(), this.domainMembership,
-          { user: `${this.getHostname()}$`, password: this.domainMembership.machineSecret }, sam) ?? []
-        : [];
+    if (store) return store.groupsForUser(sam).map(g => g.name);
+    const session = this.lookedUpDomainSession(sam);
+    return [...new Set([...session?.groups ?? [], ...session?.token?.groups.map(group => leafName(group.name)) ?? []])];
   }
 
   private isRemoteAdministrator(identity: WinRmIdentity): boolean {
@@ -2841,14 +2905,18 @@ export class WindowsPC extends EndHost implements UserAccountHost {
    * `klist` showing no cached tickets.
    */
   private acquireKerberosTgt(sam: string, password: string): void {
-    if (!this.domainMembership) return;
     this.kerberosTicketCache.clear();
+    this.requestKerberosTgt(this.kerberosTicketCache, sam, password);
+  }
+
+  private requestKerberosTgt(cache: KerberosTicketCache, sam: string, password: string): void {
+    if (!this.domainMembership) return;
     const conn = dialKdc(this.getTcpStack(), this.domainMembership.dcAddress);
     if (!conn.ok || !conn.client) return;
     const realm = this.domainMembership.dnsName.toUpperCase();
     const result = conn.client.asExchange(sam, password, realm);
     if (!result.ok || !result.ticket || !result.encKdcRepPart || !result.sessionKey) return;
-    this.kerberosTicketCache.add({
+    cache.add({
       clientPrincipal: `${sam} @ ${realm}`,
       serverPrincipal: `krbtgt/${realm} @ ${realm}`,
       ticket: result.ticket, sessionKey: result.sessionKey, encKdcRepPart: result.encKdcRepPart,
@@ -3203,6 +3271,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   private gpoAppliedUserNames: string[] = [];
   private readonly gpoPolicyValues = new Map<string, { key: string; valueName: string }>();
   private gpoRefreshDueAt: number | null = null;
+  private lapsDueAt = 0;
   private gpoRefreshCycle = 0;
   private gpoLastSignature: string | null = null;
   private gpoLastAppliedAt: Date | null = null;
@@ -3317,14 +3386,26 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     );
   }
 
+  private directoryTokenIdentity(account: string): DomainTokenIdentity | null {
+    const store = this.getDirectoryStore();
+    if (!store) return null;
+    const sam = account.slice(account.lastIndexOf('\\') + 1);
+    return expandTokenIdentity(store.netbiosName, store.accountView(sam), dn => store.accountViewAt(dn));
+  }
+
   currentAccessToken(): AccessToken | null {
     const current = this.userMgr.currentUser;
     const logon = this.currentLogon();
     const filtered = this.uacFiltersToken(current, logon);
-    if (this.activeDomainSession() === null) return this.userMgr.logonToken(current, logon, filtered);
+    const session = this.activeDomainSession();
+    const identity = this.directoryTokenIdentity(current) ?? session?.token ?? null;
+    if (session === null && identity === null) return this.userMgr.logonToken(current, logon, filtered);
+    const groups = identity?.groups ?? [];
+    const ownAliases = this.userMgr.tokenAliasesOf(current);
+    const directoryAliases = this.getDirectoryStore() ? groups.filter(group => isBuiltinAlias(group.sid) && !ownAliases.some(alias => alias.sid === group.sid)) : [];
     return buildLogonToken({
-      userSid: 'S-1-5-21-0-0-0-0', localAccount: false, logon, rights: this.userRights,
-      filtered, aliases: this.userMgr.tokenAliasesOf(current),
+      userSid: identity?.userSid ?? 'S-1-5-21-0-0-0-0', domainGroups: groups.filter(group => !isBuiltinAlias(group.sid)), localAccount: false, logon, rights: this.userRights,
+      filtered, aliases: [...ownAliases, ...directoryAliases],
     });
   }
 
@@ -3401,7 +3482,26 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       this.logGroupPolicyProcessed(appliedGpoNames.length + appliedUserGpoNames.length, JSON.stringify({ appliedGpoNames, appliedUserGpoNames, settings }));
     }
     this.gpoRefreshDueAt = null;
+    if (wantsComputer) this.processLapsPolicy(false);
     return { ok: true, message: '' };
+  }
+
+  processLapsPolicy(forceRotation: boolean): boolean {
+    this.lapsDueAt = this.simulatedDate().getTime() + LAPS_CYCLE_MS;
+    return processLapsPolicy({
+      computerName: this.getHostname(),
+      tcpStack: () => this.getTcpStack(),
+      membership: () => this.domainMembership,
+      policyValues: () => this.registry.getItemPropertyValues(LAPS_POLICY_KEY),
+      managedAccount: configured => this.userMgr.managedAdministrator(configured),
+      storeManagedPassword: (account, password) => this.userMgr.setManagedPassword(account, password),
+      now: () => this.simulatedDate(),
+      log: event => this.eventLog.writeEventLog(LAPS_OPERATIONAL_LOG, LAPS_PROVIDER, event.id, event.type, event.message),
+    }, { forceRotation });
+  }
+
+  private runBackgroundLapsPolicy(): void {
+    if (this.domainMembership && this.simulatedDate().getTime() >= this.lapsDueAt) this.processLapsPolicy(false);
   }
 
   private cmdGpupdate(args: readonly string[]): string {
@@ -3487,7 +3587,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       '',
       'COMPUTER SETTINGS',
       '------------------',
-      `    Last time Group Policy was applied: ${this.gpoLastAppliedAt ? this.gpoLastAppliedAt.toString() : 'N/A'}`,
+      `    Last time Group Policy was applied: ${this.gpoLastAppliedAt ? `${this.gpoLastAppliedAt.toLocaleDateString('en-US', { timeZone: 'UTC' })} at ${this.gpoLastAppliedAt.toLocaleTimeString('en-US', { timeZone: 'UTC' })}` : 'N/A'}`,
       `    Group Policy was applied from:      ${domain.dcAddress}`,
       `    Domain Name:                        ${domain.netbiosName}`,
       `    Domain Type:                        Windows Active Directory`,
@@ -3560,6 +3660,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const bare = named.includes('\\') ? named.slice(named.indexOf('\\') + 1) : named;
     const secret = this.userMgr.getSavedCredential(named)
       ?? this.userMgr.getSavedCredential(bare)
+      ?? (this.activeDomainSession()?.sam.toLowerCase() === bare.toLowerCase() ? this.domainLogonSecret : null)
       ?? this.userMgr.getLogonSecret(bare)
       ?? '';
     return { account: named, secret };
@@ -3627,7 +3728,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     const identity = mapped.secret !== undefined && mapped.user !== ''
       ? { account: mapped.user, secret: mapped.secret }
       : this.networkIdentity(mapped.user || undefined);
-    const dial = this.dialSmbShare(targetIp.toString(), parsed[2], identity.account, identity.secret, mapped.requirements);
+    const dial = this.dialSmbShare(targetIp.toString(), parsed[2], identity.account, identity.secret, mapped.requirements, parsed[1]);
     if (!dial.ok || !dial.connection) return plainNetworkError(dial.error);
     mapped.connection = dial.connection;
     mapped.status = 'OK';
@@ -5988,8 +6089,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       smbShares: this.smbShares,
       netUseTable: this.netUseTable,
       smbSessions: this.smbSessions,
-      dialSmbShare: (targetIp: string, shareName: string, username: string, password: string, requirements?: SmbMappingRequirements) =>
-        this.dialSmbShare(targetIp, shareName, username, password, requirements),
+      dialSmbShare: (targetIp: string, shareName: string, username: string, password: string, requirements?: SmbMappingRequirements, serverName?: string) =>
+        this.dialSmbShare(targetIp, shareName, username, password, requirements, serverName),
       registry: this.registry,
       localDrives: () => this.fs.listDrives(),
       requestDfsReferral: (targetIp: string, path: string, username: string, password: string) =>
@@ -6469,6 +6570,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     this.fireDueScheduledTasks();
     this.armScheduledTaskTrigger();
     this.runBackgroundGroupPolicyRefresh(ms);
+    this.runBackgroundLapsPolicy();
     this.getDnsServerRole()?.tick();
     this.getDhcpServerRole()?.tick();
     this.svcMgr.advanceRecoveryTimers(this.simulatedDate().getTime());
@@ -6626,7 +6728,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   createVtyShell(user: string, options: {
     primaryKind?: 'cmd' | 'powershell'; directory?: string; logonSession?: { readonly logon: TokenLogon; readonly sessionId: number };
-    elevated?: boolean; domainSession?: DomainSession | null;
+    elevated?: boolean; domainSession?: DomainSession | null; logon?: DomainLogon;
   } = {}): {
     execute(rawInput: string): Promise<string>;
     getPrompt(): string;
@@ -6664,6 +6766,8 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     // `cls` is a screen wipe, and the screen belongs to the client — so
     // the intent is remembered here and reported over the wire rather
     // than silently dropped (docs/PRD-SSH-Unification.md §4bis B4).
+    const { logon } = options;
+    const tickets = logon?.tickets ?? new KerberosTicketCache();
     let cleared = false;
     let pending: { kind: 'password' | 'text'; promptText: string } | null = null;
     // `exit` at the bottom cmd logs the channel out. The exit word is the
@@ -6689,11 +6793,25 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       if (options.logonSession !== undefined) {
         this.logonSession = { ...options.logonSession, consoleUser: previousSession?.consoleUser ?? previous };
       }
-      if (previous !== sessionUser) this.setCurrentUser(sessionUser);
+      const previousTickets = this.kerberosTicketCache;
+      const switchTo = (account: string, cache: KerberosTicketCache): void => {
+        this.kerberosTicketCache = new KerberosTicketCache();
+        if (account !== this.userMgr.currentUser) this.setCurrentUser(account);
+        this.kerberosTicketCache = cache;
+      };
+      switchTo(sessionUser, tickets);
       this.domainSession = options.domainSession ?? null;
+      const held = { drives: this.netUseTable, shares: this.implicitShares, secret: this.domainLogonSecret };
+      const connectAs = ({ drives, shares, secret }: typeof held): void => {
+        this.netUseTable = drives;
+        this.implicitShares = shares;
+        this.domainLogonSecret = secret;
+      };
+      if (logon !== undefined) connectAs(logon);
       return () => {
-        if (previous !== sessionUser) this.setCurrentUser(previous);
+        switchTo(previous, previousTickets);
         this.domainSession = previousDomain;
+        connectAs(held);
         this.logonSession = previousSession;
         this.logonElevation = previousElevation;
       };
@@ -7372,6 +7490,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
         site: store.siteForDc(this.getHostname()),
       }),
       clientSite: () => store.siteForIp(socket.remoteIp),
+      attributeAccess: (subject, dn, attribute, access) => new LapsDirectory(store).accessResult(subject, dn, attribute, access),
     }).register(socket);
   }
 
