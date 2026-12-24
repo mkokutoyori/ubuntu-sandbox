@@ -418,8 +418,12 @@ const SECURITY_STORES: readonly SecurityStore[] = [
     fields: [
       'stmtAuditOpts', 'objAuditOpts', 'defaultObjectAudit', 'fgaPolicies', 'proxyUsers', 'proxyOnlyUsers', 'externalNames', 'defaultRoleSpecs',
       'rlsPolicies', 'rlsPolicyGroups', 'rlsPolicyContexts', 'dvRealms', 'dvRoles', 'dvRealmAuth', 'dvCommandRules', 'dvFactors',
-      'dbLinks', 'directories', 'auditManagement',
+      'dbLinks', 'directories',
     ],
+  },
+  {
+    name: 'auditManagement', hostIn: (db) => db.catalog.auditManagement ?? undefined,
+    fields: ['initialized', 'properties', 'lastArchive', 'locations', 'jobs', 'events'],
   },
   { name: 'unifiedPolicies', hostIn: (db) => db.catalog.unifiedPolicies, fields: ['policies', 'contexts'] },
   { name: 'logins', hostIn: (db) => db.catalog.getSecurityEngine()?.loginTracker, fields: ['attempts'] },

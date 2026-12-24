@@ -26,7 +26,7 @@ import {
 } from './time/OracleTimeZone';
 import { OracleStorage } from './OracleStorage';
 import { parseDatafileImage } from './storage/DatafileImage';
-import { OracleCatalog, type AuditRecordContext, type DependentsScope, type LogoffStatistics, type PackageMemberRow } from './OracleCatalog';
+import { OracleCatalog, UNIFIED_AUDIT_OWNER, type AuditRecordContext, type DependentsScope, type LogoffStatistics, type PackageMemberRow } from './OracleCatalog';
 import { sysOperationsAudited, type OsAuditProcess } from './security/audit/OsAuditTrail';
 import { sysAuditRecord, type SysAuditFields } from './security/audit/OsAuditFile';
 import {
@@ -457,18 +457,19 @@ export class OracleDatabase implements SqlCommandHost {
 
   private readonly auditManagement = new AuditManagement({
     now: () => hostNowDate(),
+    tablespaceType: name => this.storage.getTablespace(name)?.type,
     purge: (trail, before) => trail === 'AUD_STD' ? this.catalog.purgeAuditTrail(before)
       : trail === 'FGA_STD' ? this.catalog.purgeFgaTrail(before) : this.catalog.purgeUnifiedTrail(before),
     purgeFiles: (extension, before) => this.auditFilePurger?.(extension, before) ?? 0,
     createJob: job => this.scheduler.createJob({
-      owner: 'SYS', jobName: job.name, jobType: 'PLSQL_BLOCK', enabled: job.enabled,
-      jobAction: `BEGIN DBMS_AUDIT_MGMT.CLEAN_AUDIT_TRAIL(DBMS_AUDIT_MGMT.${AuditManagement.symbolOf(job.trail)}, ${job.useLastArchiveTimestamp ? 'TRUE' : 'FALSE'}); END;`,
+      owner: UNIFIED_AUDIT_OWNER, jobName: job.name, jobType: 'PLSQL_BLOCK', enabled: job.enabled,
+      jobAction: `BEGIN AUDSYS.DBMS_AUDIT_MGMT.CLEAN_AUDIT_TRAIL(${AuditManagement.codeOf(job.trail)}, ${job.useLastArchiveTimestamp ? 'TRUE' : 'FALSE'}, 1);  END;`,
       repeatInterval: `FREQ=HOURLY;INTERVAL=${job.intervalHours}`,
-      comments: 'Audit trail purge job',
+      comments: `Audit clean job = '${job.name}'`,
     }),
-    dropJob: name => { this.scheduler.dropJob('SYS', name); },
-    setJobEnabled: (name, enabled) => { if (enabled) this.scheduler.enableJob('SYS', name); else this.scheduler.disableJob('SYS', name); },
-    setJobInterval: (name, hours) => { this.scheduler.setAttribute('SYS', name, 'repeat_interval', `FREQ=HOURLY;INTERVAL=${hours}`); },
+    dropJob: name => { this.scheduler.dropJob(UNIFIED_AUDIT_OWNER, name); },
+    setJobEnabled: (name, enabled) => { if (enabled) this.scheduler.enableJob(UNIFIED_AUDIT_OWNER, name); else this.scheduler.disableJob(UNIFIED_AUDIT_OWNER, name); },
+    setJobInterval: (name, hours) => { this.scheduler.setAttribute(UNIFIED_AUDIT_OWNER, name, 'repeat_interval', `FREQ=HOURLY;INTERVAL=${hours}`); },
   });
 
   /**
@@ -2680,7 +2681,14 @@ export class OracleDatabase implements SqlCommandHost {
     return this.storedUnits.get(`${target.schema}.${target.name}`);
   }
 
-  private routeBuiltinPackageCall(executor: OracleExecutor, call: string, output: string[], callingUnit: string | null): boolean {
+  private withoutPackageOwner(call: string): string {
+    const [qualifier, owner, packageName] = /^([A-Z_][\w$#]*)\.([A-Z_][\w$#]*)\./i.exec(call) ?? [];
+    if (qualifier === undefined || !builtinPackageRegistry.hasPackage(packageName)) return call;
+    return owner.toUpperCase() === (mandatorilyAuditedPackageOwner(packageName) ?? 'SYS') ? call.slice(owner.length + 1) : call;
+  }
+
+  private routeBuiltinPackageCall(executor: OracleExecutor, writtenCall: string, output: string[], callingUnit: string | null): boolean {
+    const call = this.withoutPackageOwner(writtenCall);
     const upper = call.toUpperCase();
     const noVars = new Map<string, { type: string; value: import('../engine/storage/BaseStorage').CellValue }>();
     const packageName = /^([A-Z_][A-Z0-9_$#]*)\./.exec(upper)?.[1];
