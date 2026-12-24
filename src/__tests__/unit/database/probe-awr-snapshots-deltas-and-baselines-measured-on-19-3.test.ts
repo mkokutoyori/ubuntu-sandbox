@@ -6,6 +6,7 @@
  * - CREATE_BASELINE writes a STATIC row with the name as typed, ORA-13506 for a wrong range, ORA-13528 for a name in use, ORA-13526 to drop an unknown one.
  * Before: DBA_HIST_SQLSTAT repeated the shared pool under invented snapshot numbers, DBA_HIST_SQLTEXT, CREATE_BASELINE and DROP_BASELINE did not exist,
  * DBA_HIST_WR_CONTROL was a constant, named arguments were refused, and an exported lab lost its snapshots.
+ * An argument written as an operation (2 - 1) reached the package as text.
  * All cases fall before the change except the WITNESS, two snapshots with consecutive numbers.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -50,6 +51,13 @@ describe('AWR snapshots, deltas and baselines', () => {
     expect(out).toContain('ORA-13528: name (normal_day) is already used by an existing baseline');
     expect(out).toContain('ORA-13506: operation failed due to invalid snapshot range (2, 1)');
     expect(out).toContain('ORA-13526: baseline (NORMAL_DAY) does not exist');
+  });
+
+  it('computes the arithmetic written in an argument', async () => {
+    const out = await sql(SNAP, SNAP, "EXEC DBMS_WORKLOAD_REPOSITORY.CREATE_BASELINE(2 - 1, 2, 'computed')", 'EXEC DBMS_WORKLOAD_REPOSITORY.MODIFY_SNAPSHOT_SETTINGS(retention => 60 * 24 * 30)',
+      "SELECT 'from ' || start_snap_id FROM dba_hist_baseline WHERE baseline_name = 'computed';", 'SELECT retention FROM dba_hist_wr_control;');
+    expect(out).toMatch(/^from 1$/m);
+    expect(out).toMatch(/^\+00030 00:00:00\.0$/m);
   });
 
   it('keeps snapshots, settings and baselines when the lab is reopened', async () => {
