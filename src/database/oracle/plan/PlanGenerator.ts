@@ -308,7 +308,7 @@ export class PlanGenerator {
 
   private planCreateIndex(plan: PlanBuilder, create: CreateIndexStatement, defaultSchema: string): void {
     const tableSchema = (create.tableSchema ?? defaultSchema).toUpperCase();
-    const table: TableRef = { type: 'TableRef', schema: tableSchema, name: create.table };
+    const table: TableRef = { type: 'TableRef', position: create.position, schema: tableSchema, name: create.table };
     const rows = this.estimateRowsFor(table, defaultSchema);
     const build = plan.add(this.statement(plan, 'CREATE INDEX STATEMENT'), 'INDEX', create.unique ? 'BUILD UNIQUE' : 'BUILD NON UNIQUE',
       { owner: (create.schema ?? defaultSchema).toUpperCase(), name: create.name.toUpperCase(), type: 'INDEX' }, { rows, cost: rows });
