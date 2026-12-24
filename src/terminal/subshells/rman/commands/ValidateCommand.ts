@@ -70,12 +70,12 @@ export class ValidateCommand implements IRmanCommand<void> {
       }
       case 'DATAFILE_BLOCK':
       case 'DATAFILE': {
-        const n = Number(args[0]);
-        if (!Number.isFinite(n)) {
+        const fileNos = (args[0] ?? '').split(',').map(part => parseInt(part.trim(), 10));
+        if (!fileNos.every(Number.isFinite)) {
           return err(rmanFailure(RMAN_ERRORS.RMAN_01009_VALIDATE_DATAFILE));
         }
         return engine.run(JobBuilder.validate({
-          scope: 'DATAFILE', fileNo: n,
+          scope: 'DATAFILE', fileNos,
           checkLogical: this.checkLogical, flavor: this.flavor,
           sectionSize: args[1] === undefined || this.scope === 'DATAFILE_BLOCK' ? undefined : sectionSizeBytes(`SECTION SIZE ${args[1]}`),
           blocks: this.scope === 'DATAFILE_BLOCK' ? args[1].split(',').map(Number) : undefined,
@@ -85,7 +85,7 @@ export class ValidateCommand implements IRmanCommand<void> {
       case 'SPFILE':
         return engine.run(JobBuilder.validate({ scope: this.scope, flavor: this.flavor }));
       case 'COPY_OF_DATAFILE':
-        return engine.run(JobBuilder.validate({ scope: 'COPY', fileNo: Number(args[0]) }));
+        return engine.run(JobBuilder.validate({ scope: 'COPY', fileNos: [Number(args[0])] }));
       case 'COPY_OF_TABLESPACE':
         return engine.run(JobBuilder.validate({ scope: 'COPY', tablespace: args[0] ?? '' }));
       case 'COPY_OF_DATABASE':

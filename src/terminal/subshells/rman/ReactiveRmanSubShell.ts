@@ -582,8 +582,8 @@ export class ReactiveRmanSubShell implements ISubShell {
         this._push(`media recovery complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
         break;
       case 'VALIDATION_REPORT':
-        if (e.completion !== 'none') this._push(`channel ORA_DISK_1: ${e.completion ?? 'validation'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
-        if (e.completion !== 'none' && e.throttleMs !== undefined) this._push(`channel ORA_DISK_1: throttle time: ${formatElapsed(e.throttleMs).replace(/^0/, '')}`);
+        if (e.completion !== 'none') this._push(`channel ${e.channelId ?? FIRST_AUTOMATIC_CHANNEL}: ${e.completion ?? 'validation'} complete, elapsed time: ${formatElapsed(e.elapsedMs)}`);
+        if (e.completion !== 'none' && e.throttleMs !== undefined) this._push(`channel ${e.channelId ?? FIRST_AUTOMATIC_CHANNEL}: throttle time: ${formatElapsed(e.throttleMs).replace(/^0/, '')}`);
         if (e.files.length > 0 && e.listing === 'archived logs') {
           this._push('List of Archived Logs');
           this._push('=====================');
@@ -643,6 +643,7 @@ export class ReactiveRmanSubShell implements ISubShell {
       case 'DELETE_DONE':
         if (e.deleted > 0) this._push(e.kind === 'UNCATALOG' ? `Uncataloged ${e.deleted} objects` : `Deleted ${e.deleted} ${e.kind === 'EXPIRED' ? 'EXPIRED ' : ''}objects`);
         else if (e.emptyMessage) this._push(e.emptyMessage);
+        if (e.moreToCome === true) this._push('');
         break;
       case 'CROSSCHECK_PIECE':
         if (e.kind === 'archived log') {

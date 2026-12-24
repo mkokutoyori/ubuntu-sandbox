@@ -24,8 +24,10 @@ import type { IRetentionPolicy } from '../policy/IRetentionPolicy';
 import { completedWithin, parseCompletedClause } from '../core/completedTime';
 import { archivedLogStamp, formatFailureTime, oracleStamp, rmanNowMs, rmanWall } from '../core/pureUtils';
 import { unknownCopyTargetFailure } from '../core/unknownTarget';
+import { channelsInForce } from '../core/channelAllocation';
+import { withChannelTallies } from '../core/channelTally';
 import { dropBackupSet } from '../core/dropBackupSet';
-import { controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_BACKUP, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
+import { copiesInListingOrder, controlfileCopyLines, datafileCopyLines, NO_ARCHIVED_LOG, NO_BACKUP, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectControlfileCopies, selectDatafileCopies } from '../core/datafileCopyListing';
 import { inCurrentIncarnation, parseArchivedLogRange, selectArchivedLogs, timesBackedUp } from '../core/archivedLogRange';
 import { archivedLogLines } from '../core/backupSetReport';
 import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
@@ -231,14 +233,14 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     const expiredKeys = new Set(snap.value.pieces.filter(piece => piece.status === 'EXPIRED').map(piece => piece.bsKey));
     const datafileCopies = controlfileOnly ? [] : selectDatafileCopies(snap.value.sets, ctx, { fileNo, tablespace, tag }).filter(set => !expiredOnly || expiredKeys.has(set.bsKey));
     const controlfileCopies = wantsControlfile ? selectControlfileCopies(snap.value.sets, { tag }).filter(set => !expiredOnly || expiredKeys.has(set.bsKey)) : [];
-    const copies = [...datafileCopies, ...controlfileCopies];
+    const copies = copiesInListingOrder([...datafileCopies, ...controlfileCopies]);
     const archived = everything && tag === undefined ? this.archivelogPlan([], cmdCtx, expiredOnly) : null;
     const logs = archived?.selected ?? [];
     const channel = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
     const missing = [
       ...(!controlfileOnly && datafileCopies.length === 0 ? [NO_DATAFILE_COPY] : []),
       ...(wantsControlfile && controlfileCopies.length === 0 ? [NO_CONTROLFILE_COPY] : []),
-      ...(everything && logs.length === 0 ? [NO_ARCHIVED_LOG] : []),
+      ...(everything && tag === undefined && logs.length === 0 ? [NO_ARCHIVED_LOG] : []),
     ];
     const listing = [
       ...channel, ...missing,
@@ -256,7 +258,7 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     if (plan === null) return ok([]);
     const { copies, logs, channel, missing, listing, expiredOnly } = plan;
     if (copies.length + logs.length === 0) return ok([...(this.uncatalog ? [] : channel), ...missing, '']);
-    const deletedCopies = copies.flatMap(set => {
+    const deletedCopies = copies.map(set => {
       const piece = set.pieces[0];
       if (this.uncatalog) catalog.deleteBackupSet(set.bsKey);
       else dropBackupSet(ctx, catalog, set);
@@ -264,14 +266,18 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
       return [`${this.uncatalog ? 'uncataloged' : 'deleted'} ${kind}`, `${kind} file name=${piece.path} RECID=${recidOf(piece)} STAMP=${oracleStamp(ctx, piece.completionTime)}`];
     });
     const deletedLogs = this.archivedLogDeletions(logs, cmdCtx, expiredOnly);
-    const deleted = [...deletedCopies, ...deletedLogs];
-    const summary = [`${this.uncatalog ? 'Uncataloged' : 'Deleted'} ${copies.length + logs.length} ${expiredOnly ? 'EXPIRED ' : ''}objects`, '', ''];
-    return ok(stage === 'proceed' ? [...deleted, ...summary] : [...(this.uncatalog ? [] : listing), ...deleted, ...summary]);
+    const deleted = [...this.tallied([...deletedCopies, ...deletedLogs], cmdCtx, expiredOnly), ''];
+    return ok(stage === 'proceed' || this.uncatalog ? deleted : [...listing, ...deleted]);
   }
 
-  private archivedLogDeletions(selected: ReadonlyArray<{ path: string; recid?: number; nextTime?: number }>, cmdCtx: RmanCommandContext, expiredOnly: boolean): string[] {
+  private tallied(objects: ReadonlyArray<ReadonlyArray<string>>, cmdCtx: RmanCommandContext, expiredOnly: boolean): string[] {
+    const channels = this.uncatalog ? 1 : channelsInForce(cmdCtx.userChannels, cmdCtx.config?.snapshot()).length;
+    return withChannelTallies(objects, channels, count => `${this.uncatalog ? 'Uncataloged' : 'Deleted'} ${count} ${expiredOnly ? 'EXPIRED ' : ''}objects`);
+  }
+
+  private archivedLogDeletions(selected: ReadonlyArray<{ path: string; recid?: number; nextTime?: number }>, cmdCtx: RmanCommandContext, expiredOnly: boolean): string[][] {
     const { ctx } = cmdCtx;
-    return selected.flatMap((log, index) => {
+    return selected.map((log, index) => {
       if (!expiredOnly) ctx.vfs.deleteFile(log.path);
       ctx.recordArchivedLogDeleted?.(log.path);
       return ['deleted archived log', `archived log file name=${log.path} RECID=${log.recid ?? index + 1} STAMP=${archivedLogStamp(ctx, log)}`];
@@ -304,14 +310,13 @@ export class DeleteCommand implements IRmanCommand<string[] | void> {
     if (plan === null) return ok([]);
     const { range, expiredOnly, candidates, channel, selected, kept, mismatched, listing } = plan;
     if (candidates.length === 0) return ok([...channel, range.backedUpTimes === undefined || expiredOnly ? NO_ARCHIVED_LOG : '', '']);
-    const deleted = this.archivedLogDeletions(selected, cmdCtx, expiredOnly);
-    const summary = selected.length > 0 ? [`Deleted ${selected.length} ${expiredOnly ? 'EXPIRED ' : ''}objects`, '', ''] : [];
+    const deleted = selected.length === 0 ? [] : [...this.tallied(this.archivedLogDeletions(selected, cmdCtx, expiredOnly), cmdCtx, expiredOnly), ''];
     const warning = mismatched.length === 0 ? [] : [
       '',
       rmanMessage(RMAN_ERRORS.RMAN_06207, mismatched.length, 'DISK'), RMAN_ERRORS.RMAN_06208, RMAN_ERRORS.RMAN_06210,
       RMAN_ERRORS.RMAN_06211, RMAN_ERRORS.RMAN_06212, RMAN_ERRORS.RMAN_06213,
       ...mismatched.map(log => rmanMessage(RMAN_ERRORS.RMAN_06214, log.path)), '', '',
     ];
-    return ok(stage === 'proceed' ? [...deleted, ...summary, ...warning] : [...channel, ...kept, ...(expiredOnly ? [] : listing), ...deleted, ...summary, ...warning]);
+    return ok(stage === 'proceed' ? [...deleted, ...warning] : [...channel, ...kept, ...(expiredOnly ? [] : listing), ...deleted, ...warning]);
   }
 }
