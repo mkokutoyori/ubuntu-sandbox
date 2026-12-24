@@ -49,7 +49,7 @@ describe('a saved lab and a factory disk that changed since', () => {
     const server = await poweredServer();
     const before = await server.executeCommand(STATE);
     expect(before.split('\n').length).toBeGreaterThan(500);
-    const text = JSON.stringify(exportTopology('essai', new Map<string, Equipment>([[server.id, server]]), [], { moment: true }));
+    const text = JSON.stringify(exportTopology('essai', new Map<string, Equipment>([[server.id, server]]), [], { moment: 'frozen' }));
     shiftTheFactory(7);
     const { deviceInstances } = await importTopology(JSON.parse(text));
     expect(await ([...deviceInstances.values()][0] as LinuxServer).executeCommand(STATE)).toBe(before);
