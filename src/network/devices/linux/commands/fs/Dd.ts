@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandExecutor } from '../../LinuxCommandExecutor';
 import { quoteShell, scanSuffixedNumber } from '../../coreutils/CoreutilsKit';
@@ -341,10 +342,21 @@ function runDdMerged(
     abs, bytesToFileText(content), exec.userMgr.currentUid, exec.userMgr.currentGid, exec.getUmask(),
     false, materialised ? undefined : Math.max(size, content.length),
   );
+  if (!ok && exec.vfs.writeErrno === 'EFBIG') {
+    const written = Math.max(0, (exec.vfs.resolveInode(abs)?.size ?? 0) - offset);
+    const blocks = Math.floor(written / o.blockSize);
+    return {
+      output: [
+        `dd: error writing ${quoteShell(o.output)}: ${strerror('EFBIG')}`,
+        report(o, blocks, written % o.blockSize === 0 ? 0 : 1, written, startMs, `${blocks + 1}+0`),
+      ].filter((line) => line !== '').join('\n'),
+      exitCode: 1,
+    };
+  }
   if (!ok) {
     return {
       output: [
-        `dd: error writing '${o.output}': No space left on device`,
+        `dd: error writing '${o.output}': ${strerror(exec.vfs.writeErrno)}`,
         exec.vfs.resolveInode(abs)?.deviceType === 'full' ? report(o, 0, 0, 0, startMs, full > 0 ? '1+0' : '0+1') : report(o, full, 0, 0, startMs),
       ].filter((l) => l.length > 0).join('\n'),
       exitCode: 1,

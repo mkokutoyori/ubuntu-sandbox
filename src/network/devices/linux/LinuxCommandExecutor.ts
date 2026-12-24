@@ -439,7 +439,8 @@ import { sshOptionValues, sshReplyWithoutSession } from '../../protocols/ssh/Ssh
 import { OPENSSH_UBUNTU_22_04 } from '../../protocols/ssh/OpenSshRelease';
 import { KERNEL_HOSTNAME_PATH, STATIC_HOSTNAME_PATH, kernelHostname, staticHostname } from './KernelHostname';
 import { systemdArchitecture } from './systemd/SystemdArchitecture';
-import { copyRlimits, defaultRlimits, renderProcPidLimits, rlimitOf, setRlimit, type ResourceLimits } from './limits/ResourceLimits';
+import { writesOnlyItsOwnFiles, type FileSizeCeiling } from './limits/FileSizeCeiling';
+import { RLIM_INFINITY, copyRlimits, defaultRlimits, renderProcPidLimits, rlimitOf, setRlimit, type ResourceLimits } from './limits/ResourceLimits';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
 import { isOk } from '../../protocols/ssh/Result';
 import type { TcpConnector } from '@/network/tcp/types';
@@ -7435,6 +7436,19 @@ export class LinuxCommandExecutor {
     return this.linuxProcess(this.currentBashPid())?.rlimits ?? defaultRlimits();
   }
 
+  private fileSizeExceeded = false;
+
+  private fileSizeCeiling(): FileSizeCeiling | null {
+    const { soft } = rlimitOf(this.shellRlimits(), 'fsize');
+    return soft === RLIM_INFINITY ? null : { bytes: soft, exceeded: () => { this.fileSizeExceeded = true; } };
+  }
+
+  private takeFileSizeExcess(): number | null {
+    const exceeded = this.fileSizeExceeded;
+    this.fileSizeExceeded = false;
+    return exceeded ? this.processMgr.latestPid : null;
+  }
+
   private shellLimitsPort(): ShellLimitsPort {
     const { uid } = this.ctx();
     return {
@@ -7962,7 +7976,8 @@ export class LinuxCommandExecutor {
     this.stdoutCaptured = outerCapture || outputPiped === true;
     let ran: ReturnType<LinuxCommandExecutor['dispatchResolved']>;
     try {
-      ran = this.readingStandardInputByName(argv, interpreterStdin, () => this.dispatchResolved(argv, env, background, outputPiped, interpreterStdin));
+      const dispatch = () => this.readingStandardInputByName(argv, interpreterStdin, () => this.dispatchResolved(argv, env, background, outputPiped, interpreterStdin));
+      ran = writesOnlyItsOwnFiles(basenameOf(argv[0] ?? '')) ? this.vfs.underFileSizeCeiling(this.fileSizeCeiling(), dispatch) : dispatch();
     } finally {
       this.stdoutCaptured = outerCapture;
     }
@@ -8841,9 +8856,11 @@ export class LinuxCommandExecutor {
         const refusal = this.openedByShell(() => this.openRefusal(absPath, append));
         if (refusal !== null) throw new Error(`bash: ${path}: ${refusal}`);
         const room = this.vfs.hasRoomFor(absPath, content, append);
-        const written = this.openedByShell(() => this.vfs.writeFile(
+        const written = this.vfs.underFileSizeCeiling(this.fileSizeCeiling(), () => this.openedByShell(() => this.vfs.writeFile(
           absPath, content, this.ctx().uid, this.ctx().gid, this.umask, append,
-          undefined, false, this.currentPathActor().gids ?? []));
+          undefined, false, this.currentPathActor().gids ?? [])));
+        const childPid = this.takeFileSizeExcess();
+        if (childPid !== null) throw new RedirectWriteError(strerror('EFBIG'), { name: 'XFSZ', childPid });
         if (!written && existing?.writer !== undefined) throw new RedirectWriteError('Invalid argument');
         if (!written && !room) throw new RedirectWriteError(strerror('ENOSPC'));
         this.auditRules.onAccessIndirect(absPath, 'w', 'openat', this.openedByShell(() => this.snapshotActor()));
@@ -8868,6 +8885,7 @@ export class LinuxCommandExecutor {
       getUmask: () => this.umask,
       setUmask: (mask: number) => { this.umask = mask; },
       shellLimits: this.shellLimitsPort(),
+      takeFileSizeExcess: () => this.takeFileSizeExcess(),
       forkLimits: () => this.forkShellLimits(),
       bindBackgroundStderr: (pid: number, path: string, append: boolean) => {
         this.bindBackgroundStderr(pid, this.vfs.normalizePath(path, this.cwd), append);

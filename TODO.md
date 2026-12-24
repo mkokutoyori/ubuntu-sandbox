@@ -1579,14 +1579,16 @@ de `/var/lib/apt/periodic`. Restent, mesures en le portant :
 
 ### [linux] des limites de ressources lues partout, appliquees par personne
 Chaque processus porte ses seize limites : `ulimit`, `prlimit`, `/proc/<pid>/limits`, `pam_limits` et `Limit*=` d'une unite les lisent et les
-changent (sonde `probe-resource-limits-belong-to-each-process`). `nofile`, `nproc`, `nice` et `rtprio` decident. Les autres sont acceptees et
-affichees comme sur la vraie machine, sans effet.
-**Mesure** (bash 5.2.21, uid 1000, `ulimit -f 1; head -c 5000 /dev/zero > f1; echo rc=$?`) : le vrai ecrit 1024 octets, tue `head` par SIGXFSZ
-(`File size limit exceeded`, statut 153), et `head: error writing 'standard output': File too large` quand SIGXFSZ est ignore ; le simulateur
-ecrit les 5000 octets et repond 0.
+changent (sonde `probe-resource-limits-belong-to-each-process`). `nofile`, `nproc`, `nice` et `rtprio` decident ; `fsize` arrete la redirection
+du shell, `cp`, `dd`, `tee`, `truncate` et `fallocate` (sonde `probe-the-file-size-limit-stops-the-writer`). Les autres limites sont acceptees
+et affichees comme sur la vraie machine, sans effet.
+`fsize` n'arrete pas encore les programmes qui ecrivent eux-memes un autre fichier (`sort -o`, `split`, `tar`, `gzip`, `curl -o`, `sed -i`...) :
+le systeme de fichiers virtuel ne sait pas distinguer leur ecriture de celle d'un demon qu'ils font travailler (`logger` et rsyslogd, `systemctl`
+et un service), et il faut d'abord que chaque ecriture nomme son processus. Quand le DERNIER maillon d'un tube est tue, le vrai bash decrit
+tout le tube, une ligne par maillon avec son PID ; le simulateur n'ecrit que la ligne du programme tue.
 **Pourquoi ce n'est pas ferme** : `cpu` et `rttime` demandent un ordonnanceur qui consomme du temps processeur ; `as`, `data`, `stack`, `memlock`
 et `rss` un modele de la memoire demandee par chaque programme ; `core` des images memoire ; `msgqueue` les files POSIX ; `sigpending` des
-signaux temps reel en file. `fsize` demande seulement que l'ecriture d'un fichier connaisse le processus qui ecrit : c'est l'increment suivant.
+signaux temps reel en file.
 `cat` sous `ulimit -n 3` n'echoue pas non plus au chargement de sa libc (`error while loading shared libraries`).
 
 ### [linux] des disques sans noeud dans `/dev`, et deux outils absents
