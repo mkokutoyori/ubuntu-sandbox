@@ -1,3 +1,14 @@
+/**
+ * The command grammar of RMAN, captured on a real Oracle 19.3 (container ora19, RMAN started without a target: every statement below is refused at
+ * parse time, nothing runs). Closing a prefix with " };" makes RMAN print the exact list of words it expected there, which is how the automaton of
+ * grammar/rmanGrammarTable.ts was learned. rman-grammar-19c-corpus.json holds 1800 refusals closed that way ("refusals"), 540 statements as an
+ * operator would type them ("typed", taken over from nine probes measured on release 23 and asked again on 19.3) and 14 statements that are valid.
+ * Compared: the word found, the whole list, the bad identifier, the column.
+ *
+ * Discrimination: 85 of the 106 cases fail before the change (tables of expected words of release 23). The 21 others pass either way: the 14 WITNESS
+ * cases, proving that a valid statement is not refused, and seven bare verbs (allocate, release, connect, duplicate, convert, switch, flashback)
+ * whose list is the same in both releases.
+ */
 import { afterEach, describe, expect, it } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { __setSuperuserIsOsdba } from '@/network/devices/linux/OracleOsAuthentication';

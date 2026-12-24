@@ -1,5 +1,6 @@
 import { spelledName } from '../naming/QuotedNames';
 import { auditOptionFault } from '../security/audit/classic/AuditOptionCatalog';
+import { answerToStrayWordAfter } from './StrayWord';
 import { ErrorTriggerRefusal } from '../triggers/systemEvents';
 import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import { isAdministrativePrivilege, isSystemPrivilege } from '../security/systemPrivileges';
@@ -697,13 +698,13 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected keyword 'NULL'/.test(parserMessage) && previousWord === 'IS') return ORACLE_ERRORS.ORA_00908;
   if (/^Expected LPAREN/.test(parserMessage) && previousWord === 'IN' && /^\s*(?:select|with|update|delete)\b/i.test(statement)) return ORACLE_ERRORS.ORA_00936;
   if (/^Expected identifier/.test(parserMessage) && /^\s*with\s*$/i.test(before)) return ORACLE_ERRORS.ORA_00903;
+  if (/^Unexpected token after statement: /.test(parserMessage)) return answerToStrayWordAfter(before);
   const missingFlushWord = /^Missing (\S.*) keyword$/.exec(parserMessage)?.[1];
   if (missingFlushWord !== undefined) return oracleError(ORACLE_ERRORS.ORA_02000, missingFlushWord);
   if (parserMessage === NO_SESSION_PARAMETER) return ORACLE_ERRORS.ORA_00922;
   if (parserMessage === FLUSH_GLOBAL_ALONE) return ORACLE_ERRORS.ORA_00921;
   if (/^Expected keyword 'TO'/.test(parserMessage) && /^\s*alter\s+system\s+flush\s+redo\b/i.test(statement)) return ORACLE_ERRORS.ORA_00946;
   if (/^Expected identifier/.test(parserMessage) && /^\s*alter\s+system\s+flush\s+redo\s+to\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00921;
-  if (/^Unexpected token after statement/.test(parserMessage) && /^\s*alter\s+system\s+flush\s+redo\b/i.test(statement)) return ORACLE_ERRORS.ORA_00922;
   if (parserMessage === NO_ALTER_USER_OPTION) return ORACLE_ERRORS.ORA_02157;
   if (parserMessage.startsWith('Expected identifier') && /^\s*(?:no)?audit\s*$/i.test(statement)) return ORACLE_ERRORS.ORA_00956;
   if (parserMessage.startsWith('Expected identifier') && /^\s*(?:grant|revoke)\b[\s\S]*\b(?:to|from)\b[^()]*,$/i.test(before)) return ORACLE_ERRORS.ORA_00987;
@@ -724,7 +725,6 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Unsupported CREATE target: *$/.test(parserMessage)) return ORACLE_ERRORS.ORA_00921;
   if (/^Unsupported ALTER target: *$/.test(parserMessage)) return ORACLE_ERRORS.ORA_00921;
   if (/^Unsupported CREATE target: /.test(parserMessage)) return /^\s*create\s+or\s+replace\b/i.test(statement) ? ORACLE_ERRORS.ORA_00922 : ORACLE_ERRORS.ORA_00901;
-  if (/^Unexpected token after statement: /.test(parserMessage)) return /^\s*commit\b/i.test(statement) ? ORACLE_ERRORS.ORA_02185 : ORACLE_ERRORS.ORA_00933;
   if (/^Expected keyword 'TABLE'/.test(parserMessage) && /^\s*lock\b/i.test(statement)) return ORACLE_ERRORS.ORA_00966;
   if (/^Expected keyword 'TABLE'/.test(parserMessage) && /^\s*truncate\b/i.test(statement)) return ORACLE_ERRORS.ORA_03290;
   if (/^Expected keyword 'TO'/.test(parserMessage) && /^\s*rename\b/i.test(statement)) return ORACLE_ERRORS.ORA_00946;
@@ -759,7 +759,6 @@ export function syntaxErrorMessage(parserMessage: string, statement: string, off
   if (/^Expected identifier or key/.test(parserMessage) && /^\s*(?:create|alter)\s+table\b/i.test(statement)) return ORACLE_ERRORS.ORA_02263;
   if (/^Unexpected token: /.test(parserMessage) && /^\s*select\b/i.test(statement) && !/\bfrom\b/i.test(statement.slice(0, offset + 1))) return ORACLE_ERRORS.ORA_00923;
   const stray = /^Unexpected token: (\w+)$/.exec(parserMessage)?.[1];
-  if (stray !== undefined && /^\s*set\s+transaction\b/i.test(statement)) return ORACLE_ERRORS.ORA_00900;
   if (stray !== undefined && /^\s*alter\s+table\s+(?:(?:"[^"]+"|[A-Za-z][\w$#]*)\.)?(?:"[^"]+"|[A-Za-z][\w$#]*)\s*$/i.test(before)) return ORACLE_ERRORS.ORA_01735;
   if (stray?.toUpperCase() === 'ON' && /^\s*select\b[\s\S]*\bcross\s+join\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
   if (stray !== undefined && /^(?:UN)?PIVOT$/i.test(stray) && /^\s*select\b/i.test(statement)) return ORACLE_ERRORS.ORA_00933;
@@ -813,10 +812,11 @@ export function locateStatementError(sql: string, statement: string, err: unknow
     message = syntaxErrorMessage(text, statement, offset) ?? message;
     if (statement.slice(offset).trim() === '') offset = statement.length;
     if (message === ORACLE_ERRORS.ORA_12754) offset = 0;
-    if (message === ORACLE_ERRORS.ORA_02263 || (message === ORACLE_ERRORS.ORA_01735 && !/^Unexpected token: /.test(text))) {
+    if (message === ORACLE_ERRORS.ORA_02263 || (message === ORACLE_ERRORS.ORA_01735 && !/^Unexpected token/.test(text))) {
       const named = /([A-Za-z_][\w$#]*)\s*$/.exec(statement.slice(0, offset));
       if (named !== null) offset = named.index;
     }
+    if (message === ORACLE_ERRORS.ORA_23290) offset = statement.length - parsed.length;
     if (message === ORACLE_ERRORS.ORA_00990) offset = afterKeyword(statement, /^\s*(?:grant|revoke)\s+(\S)/i) ?? offset;
     return { message, offset, parse: true };
   }

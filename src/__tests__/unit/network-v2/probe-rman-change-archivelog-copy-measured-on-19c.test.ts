@@ -1,9 +1,9 @@
 /**
- * CHANGE ARCHIVELOG and CHANGE COPY|DATAFILECOPY ... UNAVAILABLE|AVAILABLE measured on RMAN 23.26.4 (container ora, ARCHIVELOG, pty transcripts). UNAVAILABLE opens no channel and prints per log
+ * CHANGE ARCHIVELOG and CHANGE COPY|DATAFILECOPY ... UNAVAILABLE|AVAILABLE measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora, ARCHIVELOG, pty transcripts). UNAVAILABLE opens no channel and prints per log
  * `changed archived log unavailable` + `archived log file name=<path> RECID=n STAMP=n`, then `Changed n objects to UNAVAILABLE status`; AVAILABLE opens a channel like CROSSCHECK ARCHIVELOG
  * (`allocated channel`, and from the second time `released channel` first) and prints `changed archived log available`; LIST ARCHIVELOG ALL then shows U in the S column for the changed logs and V$ARCHIVED_LOG
  * reads STATUS U. `CHANGE ARCHIVELOG SEQUENCE 9999 ...` prints `specification does not match any archived log in the repository`. A datafile copy answers `changed datafile copy unavailable` +
- * `datafile copy file name=<path> RECID=n STAMP=n`; LIST COPY OF DATAFILE n shows U; `CHANGE DATAFILECOPY ALL` is the same command for every copy.
+ * `datafile copy file name=<path> RECID=n STAMP=n`; LIST COPY OF DATAFILE n shows U; `CHANGE DATAFILECOPY ALL` is the same command for every copy, RMAN-20230 when there is none.
  * Discriminated with git stash on src/terminal and src/database: 5 of the 6 cases fall (the commands were unknown); the witness that passes either way is the status column of LIST ARCHIVELOG ALL before any change.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -39,7 +39,7 @@ describe('CHANGE ARCHIVELOG', () => {
     const out = text('CHANGE ARCHIVELOG ALL UNAVAILABLE;');
     expect(out).toMatch(/^using target database control file instead of recovery catalog\nchanged archived log unavailable\narchived log file name=\S+ RECID=\d+ STAMP=\d+\n/);
     expect(out).not.toContain('allocated channel');
-    expect(out).toMatch(/Changed \d+ objects to UNAVAILABLE status\n$/);
+    expect(out).toMatch(/Changed \d+ objects to UNAVAILABLE status\n\n$/);
   });
 
   it('LIST ARCHIVELOG ALL and V$ARCHIVED_LOG show U afterwards, AVAILABLE restores A', () => {
@@ -65,7 +65,7 @@ describe('CHANGE COPY', () => {
     const text = session();
     text("BACKUP AS COPY DATAFILE 4 TAG 'CP1';");
     const changed = text('CHANGE COPY OF DATAFILE 4 UNAVAILABLE;');
-    expect(changed).toMatch(/changed datafile copy unavailable\ndatafile copy file name=\S+ RECID=\d+ STAMP=\d+\nChanged 1 objects to UNAVAILABLE status\n$/);
+    expect(changed).toMatch(/changed datafile copy unavailable\ndatafile copy file name=\S+ RECID=\d+ STAMP=\d+\nChanged 1 objects to UNAVAILABLE status\n\n$/);
     expect(changed).not.toContain('allocated channel');
     expect(text('LIST COPY OF DATAFILE 4;')).toMatch(/\n\d+ +4 +U /);
     expect(text('CHANGE COPY OF DATAFILE 4 AVAILABLE;')).toContain('changed datafile copy available');
@@ -74,7 +74,7 @@ describe('CHANGE COPY', () => {
 
   it('CHANGE DATAFILECOPY ALL reaches every copy and a missing copy is announced', () => {
     const text = session();
-    expect(text('CHANGE DATAFILECOPY ALL UNAVAILABLE;')).toContain('specification does not match any datafile copy in the repository');
+    expect(text('CHANGE DATAFILECOPY ALL UNAVAILABLE;')).toMatch(/RMAN-03002: failure of unavailable command at \S+ \S+\nRMAN-20230: datafile copy not found in the repository$/);
     text("BACKUP AS COPY DATAFILE 4 TAG 'CP1';");
     expect(text('CHANGE DATAFILECOPY ALL UNAVAILABLE;')).toContain('Changed 1 objects to UNAVAILABLE status');
   });

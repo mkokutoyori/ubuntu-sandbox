@@ -18,6 +18,7 @@ import { chosenBackups } from '../core/backupChoice';
 import type { BackupSet } from '../catalog/types';
 import { NO_BACKUP } from '../core/datafileCopyListing';
 
+const KEEP_COMMAND = 'KEEP';
 
 export class ChangeCommand implements IRmanCommand<string[]> {
   readonly name = 'CHANGE';
@@ -28,7 +29,7 @@ export class ChangeCommand implements IRmanCommand<string[]> {
     const action = (args[1] ?? '').toUpperCase().replace(/\s+/g, ' ');
     const snapshot = catalog.listAll();
     if (snapshot.ok === false) return snapshot;
-    const verb = action === 'AVAILABLE' || action === 'UNAVAILABLE' ? action.toLowerCase() : 'keep';
+    const verb = action === 'AVAILABLE' || action === 'UNAVAILABLE' ? action.toLowerCase() : KEEP_COMMAND;
     const channel = action === 'UNAVAILABLE' ? [] : automaticChannelOpening(pool);
     if (action === 'UNAVAILABLE' && /^BACKUPPIECE\b.*\sDEVICE TYPE \w+$/i.test(scope)) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, verb, formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_06142));
     const choice = chosenBackups(scope, snapshot.value.sets, ctx);
@@ -37,7 +38,7 @@ export class ChangeCommand implements IRmanCommand<string[]> {
     if (selected.length === 0) return ok([...channel, NO_BACKUP, '']);
 
     if (action === 'KEEP FOREVER' && recoveryCatalog == null) {
-      return err(rmanStackAfter(channel, rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'keep', formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_06522));
+      return err(rmanStackAfter(channel, rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, KEEP_COMMAND, formatFailureTime(rmanWall(ctx))), RMAN_ERRORS.RMAN_06522));
     }
     const setLine = (set: BackupSet): string => `backup set key=${set.bsKey} RECID=${set.recid ?? set.bsKey} STAMP=${oracleStamp(ctx, set.pieces[0]?.completionTime ?? set.completionTime)}`;
     if (action === 'KEEP FOREVER') {
@@ -47,7 +48,7 @@ export class ChangeCommand implements IRmanCommand<string[]> {
     const keepUntil = /^KEEP UNTIL TIME '([^']+)'$/i.exec(args[1] ?? '')?.[1];
     if (keepUntil !== undefined) {
       const until = parseRmanTime(keepUntil, rmanNowMs(ctx), ctx.hostZoneName?.());
-      if (until === null) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'keep', formatFailureTime(rmanWall(ctx))), rmanMessage(RMAN_ERRORS.RMAN_01009_SET_UNTIL_TIME)));
+      if (until === null) return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, KEEP_COMMAND, formatFailureTime(rmanWall(ctx))), rmanMessage(RMAN_ERRORS.RMAN_01009_SET_UNTIL_TIME)));
       for (const set of selected) catalog.setSetKeep(set.bsKey, until);
       return ok([...channel, ...selected.flatMap(set => [
         'keep attributes for the backup are changed',

@@ -1,8 +1,8 @@
 /**
- * LIST and REPORT forms measured on RMAN 23.26.4 (container ora, `rman target /` fed through stdin). `LIST ARCHIVELOG FROM TIME 't'` keeps the logs whose NEXT_TIME is at or after t, `UNTIL TIME 't'` the logs whose
+ * LIST and REPORT forms measured on RMAN 19.3.0.0.0 (container ora19; first captured on 23.26.4, container ora, `rman target /` fed through stdin). `LIST ARCHIVELOG FROM TIME 't'` keeps the logs whose NEXT_TIME is at or after t, `UNTIL TIME 't'` the logs whose
  * FIRST_TIME is at or before t (measured with a time between the first and next time of one log: FROM lists it and the one before is gone, UNTIL lists it and every older log), `LIKE 'p'` matches the file name with
  * the SQL wildcards % and _ ; `LIST RESTORE POINT ALL` prints the empty table `SCN RSP Time Type Time Name`; `LIST EXPIRED COPY` names the three missing kinds; `LIST BACKUP OF PLUGGABLE DATABASE x` is
- * RMAN-03002 + RMAN-06813; `LIST BACKUP OF SPFILE` lists the SPFILE sets, autobackups included; `LIST BACKUP OF DATABASE COMPLETED AFTER 't'` combines both filters; `REPORT UNRECOVERABLE DATABASE` answers like
+ * RMAN-03002 + RMAN-07537; `LIST BACKUP OF SPFILE` lists the SPFILE sets, autobackups included; `LIST BACKUP OF DATABASE COMPLETED AFTER 't'` combines both filters; `REPORT UNRECOVERABLE DATABASE` answers like
  * REPORT UNRECOVERABLE; `REPORT SCHEMA AT TIME|SCN ...` is RMAN-03002 + RMAN-06137 without a recovery catalog.
  * Discriminated with git stash on src/terminal: 7 of the 8 cases fall (unknown commands); the case that passes either way is the witness that LIST ARCHIVELOG ALL still lists every log.
  */
@@ -63,9 +63,9 @@ describe('other LIST and REPORT forms', () => {
     expect(text('LIST EXPIRED COPY;')).toMatch(/specification does not match any datafile copy in the repository\nspecification does not match any control file copy in the repository\nspecification does not match any archived log in the repository/);
   });
 
-  it('LIST BACKUP OF PLUGGABLE DATABASE x is RMAN-06813 and OF SPFILE lists the SPFILE sets', () => {
+  it('LIST BACKUP OF PLUGGABLE DATABASE x is RMAN-07537 and OF SPFILE lists the SPFILE sets', () => {
     const text = session();
-    expect(text('LIST BACKUP OF PLUGGABLE DATABASE x;')).toMatch(/RMAN-03002: failure of list command at \S+ \S+\nRMAN-06813: could not translate pluggable database X$/);
+    expect(text('LIST BACKUP OF PLUGGABLE DATABASE x;')).toMatch(/RMAN-03002: failure of list command at \S+ \S+\nRMAN-07537: command only allowed in a container database$/);
     text("BACKUP SPFILE TAG 'S1';");
     text("BACKUP DATAFILE 4 TAG 'D1';");
     const out = text('LIST BACKUP OF SPFILE;');

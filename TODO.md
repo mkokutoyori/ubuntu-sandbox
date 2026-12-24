@@ -7616,3 +7616,25 @@ Bloque par l'autorite : les textes exacts de l'echec et des questions d'enregist
 de la cle ne sont pas lisibles (`support.huawei.com` repond 403 aux acces automatises,
 et les pages de `info.support.huawei.com` y renvoient). Deposer le PDF de la reference
 AR dans `official_docs/` permet de le fermer.
+
+### [oracle] Deux colonnes de sauvegarde ne suivent pas encore 19c, a cause du code RMAN et des labs
+
+Mesure sur 19.3 (ora19) le 2026-12-24 en posant les vues `V$BACKUP_*_DETAILS` / `_SUMMARY`. (1) `V$RMAN_BACKUP_JOB_DETAILS.*_DISPLAY` rend `0.00K`
+la ou `dbms_rcvman.num2displaysize` cadre sur neuf caracteres (`    0.00K`) ; `displayedSize` (`views/_backupDetails.ts`) le fait pour les nouvelles
+vues. (2) `V$BACKUP_PIECE.COMPRESSED` et `V$BACKUP_SET_DETAILS.COMPRESSED` rendent toujours `NO` : l'evenement publie par
+`src/terminal/subshells/rman/` a la fin d'un morceau ne porte pas la compression. **Pourquoi ce n'est pas ferme** : (1) elargit les colonnes
+`FORMAT a8` ecrites dans `src/labs/rmanZeroToHero` et (2) se corrige dans `rman/**` ; ces deux repertoires etaient en cours de modification par
+d'autres au moment de la mesure.
+
+### [oracle] `oerr` se tait sur les codes que le simulateur ne connait pas
+
+`oraus.msg` de 19.3 pese 6,3 Mo : `src/database/oracle/messages/errorMessageFile.json` ne porte que les entrees des codes cites par le simulateur, ses
+tutoriels et ses docs, plus `dbv`, `lrm`, `nl` et `opw` en entier. Un autre code reel ne rend rien, la ou 19c rend son entree. **Pourquoi ce n'est pas
+ferme** : le volume du fichier dans le paquet livre au navigateur.
+
+### [oracle] Des textes du catalogue sont ceux de 23ai, pas ceux de 19.3
+
+Releve le 2026-12-24 en comparant `OracleConfig.ts` a `oraus.msg` de 19.3 : ORA-00074, 02205, 02225, 14400, 14401, 28101, 28102, 28201, 46114, 46212,
+46215, 46250, 46350 a 46355, 46359 a 46361, 46368, 46369, 47951. Exemple : ORA-14400 vaut `inserted partition key does not map to any partition` en 19.3
+et le catalogue dit `no partition found in table %s for inserted partition key %s`. `oerr` affiche le vrai texte de 19.3, l'instruction celui de 23ai. A
+aligner avec les sondes qui epinglent ces textes.
