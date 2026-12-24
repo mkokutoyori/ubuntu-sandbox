@@ -5451,7 +5451,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       svc.setAclFilterEvaluator((aclName, line, faits) => this.debugLineMatchesAcl(aclName, line, faits));
       svc.setCategoryRenderer('ip.dhcp.server', () => this._getDHCPServerInternal().formatDebugShow());
       this.ipsecEngine?.setDebugEmitter((kind, line) => {
-        svc.emitLine(kind === 'ipsec' ? 'crypto.ipsec' : 'crypto.isakmp', line);
+        svc.emitLine(`crypto.${kind}`, line);
       });
       // `no logging on` and `logging rate-limit N` govern debug output too:
       // both are read live, so a change applies to the very next line
@@ -6855,7 +6855,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       const svc = this._debugService;
       if (svc) {
         this.ipsecEngine.setDebugEmitter((kind, line) => {
-          svc.emitLine(kind === 'ipsec' ? 'crypto.ipsec' : 'crypto.isakmp', line);
+          svc.emitLine(`crypto.${kind}`, line);
         });
       }
     }

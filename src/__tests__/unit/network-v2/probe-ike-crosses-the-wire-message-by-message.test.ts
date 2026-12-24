@@ -9,7 +9,8 @@
  * guide for MM_KEY_EXCH, IKMP_BAD_MESSAGE and "proxy identities not supported".
  *
  * Discriminated on the previous commit: 9 of the first 10 cases fall, the witness (the tunnel carries a ping) passes
- * either way; the 4 cases of the third block fall on the commit that introduced the staged exchange, the last one on the commit that follows them.
+ * either way; the 4 cases of the third block fall on the commit that introduced the staged exchange, the last two on the commits that follow them.
+ * The IKEv2 debug lines follow the captures of Cisco tech note 115934 and of the Cisco community, not a command reference.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters, MACAddress, type EthernetFrame, type IPv4Packet, type UDPPacket } from '@/network/core/types';
@@ -220,5 +221,22 @@ describe('show crypto isakmp sa names the responder first', () => {
     await lab.r1.executeCommand('clear crypto session');
     await ping(lab);
     expect(await lab.r2.executeCommand('show crypto isakmp sa')).toMatch(/^10\.0\.12\.2 {7}10\.0\.12\.1 {7}MM_KEY_EXCH/m);
+  });
+});
+
+describe('debug crypto ikev2', () => {
+  it('prints each message with its two SPIs, its number and its payloads, and leaves ISAKMP silent', async () => {
+    const lab = await ipsecLab();
+    await configure(lab.r1, ...IKEV2('10.0.12.2'));
+    await configure(lab.r2, ...IKEV2('10.0.12.1'));
+    await lab.r1.executeCommand('debug crypto ikev2');
+    await lab.r1.executeCommand('debug crypto isakmp');
+    await ping(lab);
+    const log = await lab.r1.executeCommand('show logging');
+    expect(log).toMatch(/IKEv2:Sending Packet \[To 10\.0\.12\.2:500\/From 10\.0\.12\.1:500\/VRF i0:f0\]/);
+    expect(log).toMatch(/Initiator SPI : [0-9A-F]{16} - Responder SPI : 0{16} Message id: 0\s[^]*?IKEv2 IKE_SA_INIT Exchange REQUEST/);
+    expect(log).toMatch(/SA KE N .*NOTIFY\(NAT_DETECTION_SOURCE_IP\)/);
+    expect(log).toMatch(/IKEv2 IKE_AUTH Exchange RESPONSE\s[^]*?ENCR/);
+    expect(log).not.toMatch(/ISAKMP:?\s?\(0\): (sending|received) packet/);
   });
 });
