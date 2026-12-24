@@ -94,6 +94,10 @@ export class OptimizerStatistics {
     };
   }
 
+  noteUse(schema: string, table: string, column: string): void {
+    if (this.storage.getTableMeta(schema, table) !== undefined) this.instance.statistics?.noteColumnUse(schema, table, column);
+  }
+
   isMandatory(schema: string, table: string, column: string): boolean {
     const meta = this.storage.getTableMeta(schema, table);
     return meta?.columns.find(candidate => candidate.name.toUpperCase() === column)?.dataType.nullable === false

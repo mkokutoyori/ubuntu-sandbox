@@ -7803,3 +7803,25 @@ l'en-tete d'un bloc ecrase et les sommes de controle sont derivees de l'adresse 
 (19c a un SCN par bloc). Un bloc 1 abime rend, dans 19c, toutes les pages suivantes `Bad header` avec un numero de fichier faux ; ici seul ce bloc est
 declare corrompu. `dbv blocksize=512` sur un journal en ligne declare chaque page corrompue ou en flux dans 19c ; ici `start read (-1)`. **Pourquoi ce n'est
 pas ferme** : il faudrait des blocs reels sur le disque simule.
+
+### [oracle] Ce que les chapitres 8 a 22 du livre d'administration ont rencontre et n'ont pas ferme
+
+Releve en decembre 2026 sur le conteneur 19.3 et sur le simulateur ; aucun chapitre ne s'appuie dessus. Pas ferme faute de temps ou parce que c'est un
+chantier de sous-systeme, comme indique.
+- **`DBMS_XPLAN.DISPLAY_CURSOR` manque** (ORA-00907 sur `format =>`), avec `GATHER_PLAN_STATISTICS`, E-Rows et A-Rows. L'executeur ne suit pas le plan : il
+  ne sait pas ce que chaque operation a rendu. Le chapitre 18 le dit au lecteur. Chantier.
+- **Rapport AWR** : `awrrpt.sql` et `DBMS_WORKLOAD_REPOSITORY.AWR_REPORT_TEXT` n'existent pas, et aucun instantane horaire n'est pris tout seul. Le chapitre 19
+  le dit. Chantier.
+- **Resource Manager** : `switch_time`, `switch_elapsed_time`, `CANCEL_SQL` (ORA-00040), `active_sess_pool_p1` et `max_idle_time` sont ranges et affiches, pas
+  appliques. Il n'y a pas de processeur a partager dans la simulation.
+- **`DBMS_SCHEDULER.EVALUATE_CALENDAR_STRING`** manque.
+- **Verrous de ligne** : un UPDATE en conflit dans un bloc PL/SQL ou par une connexion Oracle Net echoue tout de suite (ORA-00054) ; `WAIT n` rend ORA-30006
+  sans attendre ; ORA-00060 n'est pas ecrit dans le journal d'alerte. L'executeur est synchrone.
+- **Cout de l'optimiseur** : un parcours complet de 60 000 lignes coute 216 pour 223 en 19.3, sans part de CPU.
+- **Vues et colonnes** : `DBA_UNDO_EXTENTS` et `DBA_LOCKS` manquent ; `V$UNDOSTAT` est vide ; `V$TRANSACTION`
+  donne `START_TIME` au format ISO ; les noms de segments d'annulation n'ont pas leur suffixe ; `V$SYSTEM_EVENT` ne range pas toutes les classes d'attente ;
+  l'ordre de `DBA_AUTOTASK_CLIENT` n'est pas celui de 19.3 ; `V$SQL` n'a ni `CHILD_NUMBER` ni `PLAN_HASH_VALUE` remplis.
+- **`DBMS_SPACE.SPACE_USAGE`** ne rend rien ; les segments d'index gardent la taille de pointe de la table apres `TRUNCATE` ou `MOVE`.
+- **Refus absents** : ORA-30013 quand on supprime le tablespace d'annulation actif, ORA-01723 dans un CTAS, ORA-00068 hors de `open_cursors` et
+  `optimizer_index_cost_adj`. `ALTER SYSTEM SET … SID='*'` n'est pas lu. `tracefile_identifier` ne change pas `V$DIAG_INFO`.
+- **`SELECT … AS OF`** dans les secondes qui suivent un CTAS rend ORA-01466 ; **`ALTER DATABASE MOVE DATAFILE`** vers `/tmp` laisse ORA-01157.
