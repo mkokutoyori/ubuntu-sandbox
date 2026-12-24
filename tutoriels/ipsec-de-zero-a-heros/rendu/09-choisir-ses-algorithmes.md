@@ -34,7 +34,7 @@ R-KERMARIC(config-isakmp)#group ?
 R-KERMARIC(config-isakmp)#exit
 R-KERMARIC(config)#no crypto isakmp policy 99
 R-KERMARIC(config)#end
-*Dec 28 08:32:53.808: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:34:15.208: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
 Tout est là, le meilleur et le pire, sans la moindre étiquette. `des` y figure à côté d'`aes`, comme si l'un valait l'autre. Un routeur est un serveur de restaurant très poli : il vous apportera le poisson de la semaine dernière sans sourciller, si c'est ce que vous commandez.
@@ -98,7 +98,7 @@ Enter configuration commands, one per line.  End with CNTL/Z.
 R-KERMARIC(config)#crypto map MOULINS 10 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set pfs group14
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:33:13.808: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:34:35.208: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -143,7 +143,7 @@ Que voit-on passer ? Comparons les tailles des neuf messages :
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w pfs.pcap udp port 500 &
-[1] 70
+[1] 80
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -222,7 +222,7 @@ R-KERMARIC(config)#crypto map MOULINS 20 ipsec-isakmp
 R-KERMARIC(config-crypto-map)#set transform-set AES256-GCM
 R-KERMARIC(config-crypto-map)#set pfs group19
 R-KERMARIC(config-crypto-map)#end
-*Dec 28 08:36:15.308: %SYS-5-CONFIG_I: Configured from console by console
+*Dec 28 08:37:36.708: %SYS-5-CONFIG_I: Configured from console by console
 R-KERMARIC#write memory
 Building configuration...
 [OK]
@@ -239,7 +239,7 @@ Mettons les deux recettes côte à côte. Le même `ping`, une fois depuis Trév
 
 ```console
 root@ecoute:~# tcpdump -i eth0 -n -w gcm.pcap esp &
-[1] 80
+[1] 81
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ```
 
@@ -272,14 +272,14 @@ root@ecoute:~# 8 packets captured
 0 packets dropped by kernel
 tcpdump -n -r gcm.pcap
 reading from file gcm.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-08:37:15.308531 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x9c73b7ce,seq=0x1), length 120
-08:37:15.308538 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xc709eb62,seq=0x1), length 120
-08:37:16.308547 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0x9c73b7ce,seq=0x2), length 120
-08:37:16.308554 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0xc709eb62,seq=0x2), length 120
-08:37:36.308648 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x29e95a89,seq=0x1), length 136
-08:37:36.308656 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xa844dc15,seq=0x1), length 136
-08:37:37.308663 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x29e95a89,seq=0x2), length 136
-08:37:37.308671 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0xa844dc15,seq=0x2), length 136
+08:38:36.708584 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0xeed8fd1e,seq=0x1), length 120
+08:38:36.708591 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x7b79c189,seq=0x1), length 120
+08:38:37.708600 IP 203.0.113.2 > 203.0.113.10: ESP(spi=0xeed8fd1e,seq=0x2), length 120
+08:38:37.708607 IP 203.0.113.10 > 203.0.113.2: ESP(spi=0x7b79c189,seq=0x2), length 120
+08:38:57.708720 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x831659e8,seq=0x1), length 136
+08:38:57.708728 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x8d24c2ea,seq=0x1), length 136
+08:38:58.708736 IP 203.0.113.14 > 203.0.113.10: ESP(spi=0x831659e8,seq=0x2), length 136
+08:38:58.708743 IP 203.0.113.10 > 203.0.113.14: ESP(spi=0x8d24c2ea,seq=0x2), length 136
 [1]+  Done                    tcpdump -i eth0 -n -w gcm.pcap esp
 ```
 

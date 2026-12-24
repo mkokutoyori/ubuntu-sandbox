@@ -88,12 +88,12 @@ reading from file ikev1.pcap, link-type EN10MB (Ethernet), snapshot length 26214
     203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 00000000: phase 1 I ident[E]: [encrypted id]
 08:12:58.606843 IP (tos 0x0, ttl 63, id 44693, offset 0, flags [DF], proto UDP (17), length 104)
     203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 00000000: phase 1 R ident[E]: [encrypted id]
-08:12:58.606850 IP (tos 0x0, ttl 63, id 43082, offset 0, flags [DF], proto UDP (17), length 216)
-    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 010668dc: phase 2/others I oakley-quick[E]: [encrypted hash]
-08:12:58.606858 IP (tos 0x0, ttl 63, id 44694, offset 0, flags [DF], proto UDP (17), length 216)
-    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 010668dc: phase 2/others R oakley-quick[E]: [encrypted hash]
+08:12:58.606849 IP (tos 0x0, ttl 63, id 43082, offset 0, flags [DF], proto UDP (17), length 216)
+    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid d6f4f0ee: phase 2/others I oakley-quick[E]: [encrypted hash]
+08:12:58.606857 IP (tos 0x0, ttl 63, id 44694, offset 0, flags [DF], proto UDP (17), length 216)
+    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid d6f4f0ee: phase 2/others R oakley-quick[E]: [encrypted hash]
 08:12:58.606862 IP (tos 0x0, ttl 63, id 43083, offset 0, flags [DF], proto UDP (17), length 104)
-    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 010668dc: phase 2/others I oakley-quick[E]: [encrypted hash]
+    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid d6f4f0ee: phase 2/others I oakley-quick[E]: [encrypted hash]
 [1]+  Done                    tcpdump -i eth0 -n -w ikev1.pcap udp port 500
 ```
 
@@ -112,8 +112,8 @@ Une dernière curiosité, avec `-vv` :
 ```console
 root@ecoute:~# tcpdump -n -vv -c 2 -r ikev1.pcap | grep cookie
 reading from file ikev1.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-    203.0.113.10.500 > 203.0.113.14.500: [no cksum] isakmp 1.0 msgid 00000000 cookie 411e793e787cdc86->0000000000000000: phase 1 I ident:
-    203.0.113.14.500 > 203.0.113.10.500: [no cksum] isakmp 1.0 msgid 00000000 cookie 411e793e787cdc86->8d343a745d1cb791: phase 1 R ident:
+    203.0.113.10.500 > 203.0.113.14.500: [no cksum] isakmp 1.0 msgid 00000000 cookie cdcde533834f13f1->0000000000000000: phase 1 I ident:
+    203.0.113.14.500 > 203.0.113.10.500: [no cksum] isakmp 1.0 msgid 00000000 cookie cdcde533834f13f1->9f0319d1cc9540be: phase 1 R ident:
 ```
 
 Le **cookie** est un numéro de dossier de huit octets. Dans le premier message, la moitié droite est à zéro : Ancelin n'a pas encore ouvert le sien. Dans la réponse, elle est remplie. Voilà comment deux passerelles qui mènent cinquante négociations de front ne les mélangent pas.
@@ -292,9 +292,9 @@ reading from file agressif.pcap, link-type EN10MB (Ethernet), snapshot length 26
     (nonce: n len=32)
     (hash: len=32)
     203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 00000000: phase 1 I agg[E]: [encrypted hash]
-    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 17945b3b: phase 2/others I oakley-quick[E]: [encrypted hash]
-    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid 17945b3b: phase 2/others R oakley-quick[E]: [encrypted hash]
-    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid 17945b3b: phase 2/others I oakley-quick[E]: [encrypted hash]
+    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid c5d76c51: phase 2/others I oakley-quick[E]: [encrypted hash]
+    203.0.113.10.500 > 203.0.113.14.500: isakmp 1.0 msgid c5d76c51: phase 2/others R oakley-quick[E]: [encrypted hash]
+    203.0.113.14.500 > 203.0.113.10.500: isakmp 1.0 msgid c5d76c51: phase 2/others I oakley-quick[E]: [encrypted hash]
 [1]+  Done                    tcpdump -i eth0 -n -w agressif.pcap udp port 500
 ```
 
@@ -308,8 +308,52 @@ Si votre clé est `moulin2024`, elle ne tiendra pas la soirée. Si elle est long
 
 En mode principal, la même empreinte existe, mais elle voyage dans les messages 5 et 6, sous enveloppe. Les trois messages économisés coûtent décidément très cher.
 
+Il ne suffit pas de ne pas s'en servir : encore faut-il ne pas **répondre** à ceux qui le demandent. Kermaric, jusqu'ici, a joué le jeu sans protester. Une ligne lui apprend à dire non :
+
+```ios
+R-KERMARIC#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+R-KERMARIC(config)#crypto isakmp aggressive-mode disable
+R-KERMARIC(config)#end
+*Dec 28 08:18:26.607: %SYS-5-CONFIG_I: Configured from console by console
+R-KERMARIC#write memory
+Building configuration...
+[OK]
+R-KERMARIC#clear crypto session
+```
+
+Ancelin, lui, n'a pas changé d'avis, et réessaie en mode agressif :
+
+```console
+root@ecoute:~# tcpdump -i eth0 -n -w refus-agressif.pcap udp port 500 &
+[1] 62
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+```
+
+```console
+root@pc-ancelin:~# ping -c 2 10.20.0.10
+PING 10.20.0.10 (10.20.0.10) 56(84) bytes of data.
+
+--- 10.20.0.10 ping statistics ---
+2 packets transmitted, 0 received, 100% packet loss, time 1000ms
+```
+
+```console
+root@ecoute:~# kill %1
+root@ecoute:~# 2 packets captured
+2 packets received by filter
+0 packets dropped by kernel
+tcpdump -n -r refus-agressif.pcap
+reading from file refus-agressif.pcap, link-type EN10MB (Ethernet), snapshot length 262144
+08:19:06.607159 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 I agg
+08:19:07.607175 IP 203.0.113.14.500 > 203.0.113.10.500: isakmp: phase 1 I agg
+[1]+  Done                    tcpdump -i eth0 -n -w refus-agressif.pcap udp port 500
+```
+
+Ancelin parle, et parle seul. Kermaric n'a pas renvoyé de message `agg` : l'empreinte n'est pas sortie du moulin. Nous garderons cette ligne jusqu'à la fin du livre. Elle ne coûte rien, et elle ferme une porte que beaucoup de routeurs laissent entrouverte sans le savoir.
+
 ::: warning
-N'utilisez pas le mode agressif avec une clé pré-partagée. Sur un routeur Cisco, `crypto isakmp aggressive-mode disable` existe pour refuser ces demandes. Si un partenaire vous l'impose, proposez-lui IKEv2, qui rend toute la question caduque.
+Pas de mode agressif avec une clé pré-partagée, ni pour appeler, ni pour répondre. Si un partenaire vous l'impose, proposez-lui IKEv2, qui rend toute la question caduque.
 :::
 
 Revenons à la civilité, et vérifions :

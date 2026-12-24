@@ -39,6 +39,10 @@ const READING_IKEV1: readonly TutorialStep[] = [
   listen('ch07-agressif-ecoute', 'agressif.pcap', 'udp port 500'),
   linux('ch07-agressif-ping', 'PC-ANCELIN', `ping -c 1 ${kermaric.desk}`, [NO_LOSS]),
   stopAndRead('ch07-agressif-lecture', "tcpdump -n -v -r agressif.pcap | grep -E 'phase|hash: len|nonce|ke: key'", [/phase 1 I agg:/, /phase 1 R agg:/, /\(hash: len=32\)/]),
+  ios('ch07-agressif-interdit', 'R-KERMARIC', 'configure terminal\ncrypto isakmp aggressive-mode disable\nend\nwrite memory\nclear crypto session', [/^\[OK\]$/m], REFUSED),
+  listen('ch07-agressif-refus-ecoute', 'refus-agressif.pcap', 'udp port 500'),
+  linux('ch07-agressif-refuse', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [ALL_LOST]),
+  stopAndRead('ch07-agressif-refus-lecture', 'tcpdump -n -r refus-agressif.pcap', [/phase 1 I agg/], [/phase 1 R agg/, /oakley-quick/]),
   vrp('ch07-principal', 'R-ANCELIN', 'system-view\nike peer KERMARIC\nexchange-mode main\nquit\nquit\nreset ike sa\nsave', [/Save the configuration successfully\./], VRP_REFUSED),
   linux('ch07-principal-ping', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
 

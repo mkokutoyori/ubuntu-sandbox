@@ -133,8 +133,22 @@ Si votre clé est `moulin2024`, elle ne tiendra pas la soirée. Si elle est long
 
 En mode principal, la même empreinte existe, mais elle voyage dans les messages 5 et 6, sous enveloppe. Les trois messages économisés coûtent décidément très cher.
 
+Il ne suffit pas de ne pas s'en servir : encore faut-il ne pas **répondre** à ceux qui le demandent. Kermaric, jusqu'ici, a joué le jeu sans protester. Une ligne lui apprend à dire non :
+
+{{step:ch07-agressif-interdit}}
+
+Ancelin, lui, n'a pas changé d'avis, et réessaie en mode agressif :
+
+{{step:ch07-agressif-refus-ecoute}}
+
+{{step:ch07-agressif-refuse}}
+
+{{step:ch07-agressif-refus-lecture}}
+
+Ancelin parle, et parle seul. Kermaric n'a pas renvoyé de message `agg` : l'empreinte n'est pas sortie du moulin. Nous garderons cette ligne jusqu'à la fin du livre. Elle ne coûte rien, et elle ferme une porte que beaucoup de routeurs laissent entrouverte sans le savoir.
+
 ::: warning
-N'utilisez pas le mode agressif avec une clé pré-partagée. Sur un routeur Cisco, `crypto isakmp aggressive-mode disable` existe pour refuser ces demandes. Si un partenaire vous l'impose, proposez-lui IKEv2, qui rend toute la question caduque.
+Pas de mode agressif avec une clé pré-partagée, ni pour appeler, ni pour répondre. Si un partenaire vous l'impose, proposez-lui IKEv2, qui rend toute la question caduque.
 :::
 
 Revenons à la civilité, et vérifions :
