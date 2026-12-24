@@ -5,7 +5,7 @@ export interface TranscriptShell {
   readonly echoesCommands: boolean;
   parseFailureOf?(line: string): string[] | null;
   getPrompt(): string;
-  processLine(line: string): { readonly output: string[]; readonly exit: boolean; readonly opening?: 'verbatim' | 'after a newline' };
+  processLine(line: string): { readonly output: string[]; readonly exit: boolean };
   continuing?(): boolean;
   endOfInput?(): string[] | null;
   recordCommandFile?(lines: readonly string[]): void;
@@ -63,10 +63,9 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
   let echoingAfterPrevious = true;
   let rightAfterInclude = options.asInclude;
   let previousSilent = false;
-  let previousEndedByNewline = false;
   let includeDepth = options.asInclude ? 1 : 0;
   const trimTrailingBlanks = (): void => { while (out.length > 0 && out[out.length - 1] === '') out.pop(); };
-  const pushGap = (): void => { for (let gap = echoGap(previousFailed || previousConnected || previousEndedByNewline, first, echoingAfterPrevious); gap > 0; gap--) out.push(''); };
+  const pushGap = (): void => { for (let gap = echoGap(previousFailed || previousConnected, first, echoingAfterPrevious); gap > 0; gap--) out.push(''); };
   if (fromFile) {
     trimTrailingBlanks();
     out.push('');
@@ -130,14 +129,12 @@ export function* scriptTranscript(shell: TranscriptShell, script: readonly strin
     } else if (continuation && !echoing) out[out.length - 1] += prompt;
     else if (continuation) out.push(`${prompt}${line.trim()}`);
     else {
-      for (let gap = rightAfterInclude || (previousSilent && !first) ? 0 : included ? 1 : echoGap(previousFailed || previousConnected || previousEndedByNewline, first, echoingAfterPrevious); gap > 0; gap--) out.push('');
+      for (let gap = rightAfterInclude || (previousSilent && !first) ? 0 : included ? 1 : echoGap(previousFailed || previousConnected, first, echoingAfterPrevious); gap > 0; gap--) out.push('');
       rightAfterInclude = false;
       out.push(`${prompt}${options.typedAtKeyboard === true ? line.trim() : echoing ? echoedCommand(line, res.output) : ''}`);
     }
     previousSilent = !fromFile && res.output.every(entry => entry === '');
-    while (res.opening === undefined && shown.length > 0 && shown[0] === '') shown = shown.slice(1);
-    previousEndedByNewline = res.opening === 'after a newline';
-    if (previousEndedByNewline && echoing && !fromFile) out.push('');
+    while (shown.length > 0 && shown[0] === '') shown = shown.slice(1);
     if (res.exit && !fromFile) out.push('');
     first = false;
     echoingAfterPrevious = shell.echoesCommands;

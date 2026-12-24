@@ -1,5 +1,3 @@
-import { PLSQL_TERMINATOR, sqlOpeningOf, type SqlOpening } from './sqlStatement';
-
 export interface StatementPiece {
   readonly text: string;
   readonly line: number;
@@ -15,11 +13,10 @@ export type ReadUnit =
   | { readonly kind: 'line'; readonly text: string }
   | { readonly kind: 'statement'; readonly statement: ReadStatement };
 
-const LINE_COMMAND = /^(?:@|\/$|DESC(?:RIBE)?(?![\w$#])(?!\s+CATALOG\b)|(?:STARTUP|SHUTDOWN|CONNECT|SPOOL|DEBUG|EXIT|QUIT|SET\s+(?:ECHO|DBID))(?![\w$#]))/i;
+const LINE_COMMAND = /^(?:@|(?:STARTUP|SHUTDOWN|CONNECT|SPOOL|DEBUG|EXIT|QUIT|SET\s+(?:ECHO|DBID))(?![\w$#]))/i;
 const BLOCK_OPENING = /^(?:\{|RUN(?![\w$#])|(?:CREATE|REPLACE)\s+(?:GLOBAL\s+)?SCRIPT(?![\w$#]))/i;
 
 function commentStart(line: string, quote: string | null): number {
-  if (sqlOpeningOf(line) !== null) return line.length;
   let open = quote;
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
@@ -41,8 +38,6 @@ export function isLineCommand(text: string): boolean {
 export class RmanStatementReader {
   private _pieces: StatementPiece[] = [];
   private _quote: string | null = null;
-  private _sql: SqlOpening | null = null;
-  private _inComment = false;
 
   constructor(private readonly _alreadyWrong: (text: string) => boolean = () => false) {}
 
@@ -50,13 +45,11 @@ export class RmanStatementReader {
 
   get nextLine(): number { return this._pieces.length === 0 ? 1 : this._pieces[this._pieces.length - 1].line + 1; }
 
-  pendingText(): string { return this._pieces.map(piece => (this._sql === null ? piece.text.trim() : piece.text)).filter(text => text.trim() !== '').join(this._sql === null ? ' ' : '\n').trim(); }
+  pendingText(): string { return this._pieces.map(piece => piece.text.trim()).filter(text => text !== '').join(' '); }
 
   clear(): void {
     this._pieces = [];
     this._quote = null;
-    this._sql = null;
-    this._inComment = false;
   }
 
   read(line: string): ReadUnit[] {
@@ -65,29 +58,23 @@ export class RmanStatementReader {
       if (line.trim() === '') return [];
       if (LINE_COMMAND.test(statementStart) || BLOCK_OPENING.test(statementStart)) return [{ kind: 'line', text: line }];
     }
-    if (this._sql !== null && line.trim() === PLSQL_TERMINATOR) return [this._finished()];
     const units: ReadUnit[] = [];
     let lineNumber = this.nextLine;
     let start = 0;
     let end = line.length;
     for (let i = 0; i < line.length; i++) {
       const ch = line[i];
-      if (this._pieces.length === 0 && /\S/.test(ch) && line.slice(start, i).trim() === '') this._sql = sqlOpeningOf(line.slice(i));
-      if (this._inComment) {
-        if (ch === '*' && line[i + 1] === '/') { this._inComment = false; i++; }
-        continue;
-      }
       if (this._quote !== null) {
         if (ch === this._quote) this._quote = null;
         continue;
       }
       if (ch === "'" || ch === '"') { this._quote = ch; continue; }
-      if (this._sql !== null && ch === '/' && line[i + 1] === '*') { this._inComment = true; i++; continue; }
-      if (this._sql !== null && ch === '-' && line[i + 1] === '-') { end = i; break; }
-      if (this._sql === null && ch === '#') { end = i; break; }
-      if (ch !== ';' || this._sql === 'block') continue;
+      if (ch === '#') { end = i; break; }
+      if (ch !== ';') continue;
       this._pieces.push({ text: line.slice(start, i + 1), line: lineNumber, column: start + 1 });
-      units.push(this._finished());
+      const pieces = this._pieces.filter(piece => piece.text.trim() !== '');
+      units.push({ kind: 'statement', statement: { text: pieces.map(piece => piece.text).join(' '), pieces } });
+      this._pieces = [];
       start = i + 1;
       lineNumber = 0;
     }
@@ -96,15 +83,10 @@ export class RmanStatementReader {
     if (units.length > 0 && LINE_COMMAND.test(rest.trim())) return [...units, { kind: 'line', text: rest.trim() }];
     this._pieces.push({ text: rest, line: lineNumber, column: start + 1 });
     const pendingText = this.pendingText();
-    if (pendingText === '' || this._sql !== null || !this._alreadyWrong(pendingText)) return units;
-    return [...units, this._finished()];
-  }
-
-  private _finished(): ReadUnit {
+    if (pendingText === '' || !this._alreadyWrong(pendingText)) return units;
     const pieces = this._pieces.filter(piece => piece.text.trim() !== '');
-    const text = pieces.map(piece => piece.text).join(this._sql === null ? ' ' : '\n');
     this.clear();
-    return { kind: 'statement', statement: { text, pieces } };
+    return [...units, { kind: 'statement', statement: { text: pieces.map(piece => piece.text).join(' '), pieces } }];
   }
 }
 

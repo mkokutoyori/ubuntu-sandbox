@@ -1,6 +1,5 @@
 import type { RmanError } from './RmanError';
 import { RmanStatementReader } from './statementReader';
-import { databaseStatementText, describeSyntaxError, isDatabaseStatement } from './sqlStatement';
 import { emptyBlockError, unterminatedStatementError } from './storedScriptSyntax';
 
 export interface BodyStatement {
@@ -32,7 +31,7 @@ export class BlockBody {
   add(typed: string): RmanError | null {
     this._line++;
     for (const statement of this._read(typed)) {
-      const error = isDatabaseStatement(statement.source) ? describeSyntaxError(statement.source) : this._check(statement.source, statement.line, statement.column);
+      const error = this._check(statement.source, statement.line, statement.column);
       if (error !== null) return error;
       if (statement.text !== '') this._statements.push(statement.text);
     }
@@ -52,9 +51,6 @@ export class BlockBody {
       const { pieces } = unit.statement;
       const [first] = pieces;
       const last = pieces[pieces.length - 1];
-      if (isDatabaseStatement(unit.statement.text)) {
-        return { text: databaseStatementText(unit.statement.text), source: unit.statement.text, line: this._line - Math.max(0, last.line - first.line), column: first.column };
-      }
       const source = pieces.map((piece, index) => `${index === 0 ? '' : '\n'.repeat(Math.max(1, piece.line - pieces[index - 1].line))}${piece.text}`).join('');
       return { text: withoutTerminator(pieces.map(piece => piece.text.trim()).join(' ')), source, line: this._line - Math.max(0, last.line - first.line), column: first.column };
     });

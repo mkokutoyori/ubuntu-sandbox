@@ -1,6 +1,5 @@
 import type { RmanError } from './RmanError';
 import { RMAN_ERRORS, rmanMessage, rmanStack, rmanStackAfter } from './RmanMessages';
-import { isDescribeStatement, sqlOpeningOf } from './sqlStatement';
 import { formatFailureTime, formatOracleDate } from './pureUtils';
 
 const ANNOUNCING_VERBS: ReadonlySet<string> = new Set(['backup', 'restore', 'recover', 'validate']);
@@ -12,8 +11,7 @@ function failedCommand(statement: string): string {
   const words = text.split(/\s+/);
   const first = (words[0] ?? '').toLowerCase();
   if (first === 'change') return (words[words.length - 1] ?? first).toLowerCase();
-  if (first === 'alter' || sqlOpeningOf(text) !== null) return 'sql statement';
-  if (isDescribeStatement(text)) return 'DESCRIBE';
+  if (first === 'alter') return 'sql statement';
   return first;
 }
 

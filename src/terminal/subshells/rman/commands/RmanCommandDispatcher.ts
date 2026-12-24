@@ -56,8 +56,6 @@ import { parseListBackup } from '../core/listBackupGrammar';
 import { RMAN_ERRORS, RMAN_LIST_KEYWORDS, retentionPolicyLines, rmanFailure, rmanMessage, rmanStack, rmanStackAfter } from '../core/RmanMessages';
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { JobBuilder } from '../job/JobBuilder';
-import { databaseStatementText, isDatabaseStatement, isDescribeStatement } from '../core/sqlStatement';
-import { DescribeCommand, SqlStatementCommand } from './SqlStatementCommands';
 import { backupTailVerdict, listArchivelogTailError, listCopyTailError, recoverableArchivelogTailError, spoolLogWordError, listBackupClauseOrderError, listSyntaxError, unknownWordSyntaxError } from '../core/storedScriptSyntax';
 
 function quotedBareTags(line: string): string {
@@ -139,14 +137,11 @@ export class RmanCommandDispatcher {
   }
 
   recognizes(line: string): boolean {
-    if (isDatabaseStatement(line)) return true;
     const trimmed = normalizedBackupLine(line);
     return this._entries.some(({ pattern }) => pattern.test(trimmed.toUpperCase()));
   }
 
   dispatch(line: string, cmdCtx: RmanCommandContext): Result<string[], RmanError> {
-    if (isDescribeStatement(line)) return new DescribeCommand().execute([line], cmdCtx);
-    if (isDatabaseStatement(line)) return new SqlStatementCommand().execute([databaseStatementText(line)], cmdCtx);
     const trimmed = normalizedBackupLine(line);
     const allocated = new Set([...(cmdCtx.userChannels?.keys() ?? [])].map(name => name.toUpperCase()));
     const backupTail = backupTailVerdict(typedBackupLine(line), allocated);
@@ -249,7 +244,7 @@ export class RmanCommandDispatcher {
   }
 
   previews(line: string): boolean {
-    return !isDatabaseStatement(line) && /^(?:DELETE|CHANGE|CATALOG|REPAIR)\b/i.test(line) && !/\bNOPROMPT\b/i.test(line);
+    return /^(?:DELETE|CHANGE|CATALOG|REPAIR)\b/i.test(line) && !/\bNOPROMPT\b/i.test(line);
   }
 
   preview(line: string, cmdCtx: RmanCommandContext): Result<DeletionPreview | null, RmanError> {

@@ -62,13 +62,10 @@ export function firstRefusedStatement(text: string): RefusedStatement | null {
 export const REPORT_NEED_BACKUP_KEYWORDS = 'application, database, database root, datafile, days, device, incremental, of, pluggable, recovery, redundancy, tablespace, tag, using, with, ;';
 const REPORT_NEED_BACKUP_AFTER_SCOPE = 'device, of, tag, using, with, comma, ;';
 
-const VERBS_BEYOND_THE_LISTED_ONES = 'rename, replace, report, reset, restore, resync, revoke, rollback, run, select, send, set, setlimit, show, shutdown, spool, sql, startup, switch, transport, truncate, unregister, update, upgrade, validate';
-const WORDS_THAT_START_NO_STATEMENT = 'with, summary, verbose, by, file, of';
-
-const KEYWORDS_NO_VERB_TAKES_FIRST: ReadonlySet<string> = new Set(['parameter']);
+const VERBS_BEYOND_THE_LISTED_ONES = 'rename, replace, report, reset, restore, resync, revoke, rollback, run, select, send, set, setlimit, show, shutdown, spool, sql, startup, switch, transport, truncate, unregister, update, upgrade, validate, with, summary, verbose, by, file, of';
 
 const KNOWN_KEYWORDS: ReadonlySet<string> = new Set(
-  [VERBS_BEYOND_THE_LISTED_ONES, WORDS_THAT_START_NO_STATEMENT, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt, append, cancel, available, skip, blockrecover, thread', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
+  [VERBS_BEYOND_THE_LISTED_ONES, REPORT_NEED_BACKUP_KEYWORDS, REPORT_NEED_BACKUP_AFTER_SCOPE, 'need, backup, window, using, with, type, disk, sbt, append, cancel, available, skip, blockrecover, thread', RMAN_TOP_LEVEL_KEYWORDS, RMAN_LIST_KEYWORDS, ...Object.values(RMAN_VERB_KEYWORDS)]
     .flatMap(list => list.split(',').map(word => word.trim().toLowerCase()))
     .filter(word => word !== ''));
 
@@ -85,14 +82,12 @@ export function unknownWordSyntaxError(statement: string): RmanError | null {
   const words = statement.trim().split(/\s+/);
   const first = words[0] ?? '';
   const verb = first.toUpperCase();
-  if (first.startsWith('(')) return identifierError('(', RMAN_TOP_LEVEL_KEYWORDS, statement.indexOf(first) + 1);
   if (!KNOWN_KEYWORDS.has(first.toLowerCase()) || !(VERBS_BEYOND_THE_LISTED_ONES.split(', ').concat(RMAN_TOP_LEVEL_KEYWORDS.split(', '))).includes(first.toLowerCase())) {
     const known = KNOWN_KEYWORDS.has(first.toLowerCase());
     return identifierError(known ? first.toLowerCase() : 'identifier', RMAN_TOP_LEVEL_KEYWORDS, statement.indexOf(first) + 1, known ? undefined : first);
   }
   const list = verb === 'LIST' ? RMAN_LIST_KEYWORDS : RMAN_VERB_KEYWORDS[verb];
   const second = words[1];
-  if (list !== undefined && second !== undefined && KEYWORDS_NO_VERB_TAKES_FIRST.has(second.toLowerCase())) return identifierError(second.toLowerCase(), list, statement.indexOf(second, first.length) + 1);
   if (list === undefined || second === undefined || KNOWN_KEYWORDS.has(second.toLowerCase()) || !/^[A-Za-z_][\w$#]*$/.test(second)) return null;
   return identifierError('identifier', list, statement.indexOf(second, first.length) + 1, second);
 }

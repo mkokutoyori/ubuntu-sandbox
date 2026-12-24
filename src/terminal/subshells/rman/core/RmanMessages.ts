@@ -200,7 +200,6 @@ export const RMAN_ERRORS = {
   RMAN_06763: 'RMAN-06763: specified encryption algorithm not supported',
   RMAN_06806: "RMAN-06806: compression algorithm '%s' of release %s not found",
   RMAN_06492: 'RMAN-06492: control file AUTOBACKUP format "%s" must specify a "%F" format specifier',
-  RMAN_06897: 'RMAN-06897: procedure, function, package, sequence, or type is not supported here',
   RMAN_06184: 'RMAN-06184: duplicate object in backup specifier: %s',
   RMAN_06183: 'RMAN-06183: datafile or datafile copy %s (file number %s) larger than MAXSETSIZE',
   RMAN_06535: 'RMAN-06535: LIST COPY OF SPFILE is not supported',
