@@ -2171,12 +2171,9 @@ export class LinuxServiceManager {
     whileDown();
     this.environment.clear();
     this.daemonReload();
-    this.reachTargetsBelowDefault();
-    for (const name of socketsFirst(running, (each) => each)) {
-      const u = this.unitNamed(name);
-      if (u && !name.endsWith('.target') && u.state !== 'active' && u.enabled !== 'masked') this.startOne(name);
-    }
-    this.activateDefaultTarget();
+    const reached = this.dependencyGraph().activationClosure(this.defaultTarget());
+    this.startInOrder([...this.units.values()].filter((u) =>
+      this.isTargetReached(u, reached) || (running.includes(u.name) && u.enabled !== 'masked')));
   }
 
   private stopEveryUnit(keptRunning: ReadonlySet<string> = new Set()): string[] {
@@ -2852,11 +2849,21 @@ export class LinuxServiceManager {
     }
   }
 
+  private isTargetReached(unit: LinuxService, reached: ReadonlySet<string>): boolean {
+    return unit.name.endsWith('.target') && reached.has(unitName(unit.name));
+  }
+
   private startEnabledServices(): void {
     const reached = this.dependencyGraph().activationClosure(this.defaultTarget());
-    const wanted = [...this.units.values()].filter((u) => reached.has(unitName(u.name)) && u.name.endsWith('.target')
-      || (u.enabled === 'enabled' ? this.isWantedAtBoot(u, reached) : u.enabled === 'static' && this.isWantedByDistribution(u, reached)));
-    const names = socketsFirst(wanted.map((u) => unitName(u.name)), (name) => name);
+    this.startInOrder([...this.units.values()].filter((u) => this.isTargetReached(u, reached)
+      || (u.enabled === 'enabled' && this.isWantedAtBoot(u, reached))
+      || (u.enabled === 'static' && this.isWantedByDistribution(u, reached))));
+  }
+
+  private startInOrder(units: readonly LinuxService[]): void {
+    const early = this.dependencyGraph().activationClosure('sysinit.target');
+    const byName = units.map((u) => unitName(u.name)).sort();
+    const names = socketsFirst([...byName.filter((name) => early.has(name)), ...byName.filter((name) => !early.has(name))], (name) => name);
     const { order } = orderUnits(names, this.inspector().bootOrder());
     for (const name of new Set([...order, ...names])) {
       const u = this.unitNamed(name);
@@ -2866,25 +2873,6 @@ export class LinuxServiceManager {
         this.startSocketsOf(u);
         this.startOne(u.name);
       }
-    }
-  }
-
-  private activateDefaultTarget(): void {
-    for (const name of this.dependencyGraph().activationClosure(this.defaultTarget())) {
-      const u = this.unitNamed(name);
-      if (u && u.name.endsWith('.target') && u.state !== 'active') {
-        this.activate(u);
-      }
-    }
-  }
-
-  private reachTargetsBelowDefault(): void {
-    const defaultTarget = this.defaultTarget();
-    const graph = this.dependencyGraph();
-    const ordering = orderUnits([...graph.activationClosure(defaultTarget)].reverse(), graph);
-    for (const name of ordering.order) {
-      const u = this.unitNamed(name);
-      if (u && name !== defaultTarget && name.endsWith('.target') && u.state !== 'active') this.activate(u);
     }
   }
 }

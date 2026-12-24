@@ -26,13 +26,10 @@ export function orderUnits(units: readonly string[], graph: OrderedUnits): Order
   const order: string[] = [];
   const placed = new Set<string>();
   while (order.length < members.size) {
-    const ready = [...members]
-      .filter((u) => !placed.has(u) && [...predecessors.get(u)!].every((p) => placed.has(p)))
-      .sort();
-    if (ready.length === 0) {
+    const next = [...members].find((u) => !placed.has(u) && [...predecessors.get(u)!].every((p) => placed.has(p)));
+    if (next === undefined) {
       return { order, cycle: findCycle(members, predecessors, placed) };
     }
-    const next = ready[0];
     order.push(next);
     placed.add(next);
   }
