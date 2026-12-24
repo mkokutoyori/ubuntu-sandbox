@@ -1,15 +1,19 @@
 import type { AdministrativeRole } from '@/database/oracle/security/OracleSession';
 import type { DatabaseFileRequest, ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { lostContactError, oracleErrorText } from '@/database/oracle/security/SessionTermination';
+import type { StandbyStatusRequest } from '@/database/oracle/dataguard/StandbyContact';
 import type { OracleNetSession } from './OracleNetClient';
 import {
   OracleNetCallId, OracleNetCallStatus, encodeRequest, decodeResponse,
-  type OracleNetClientIdentity, type OracleNetRequest, type OracleNetResponse,
+  type OracleNetClientIdentity, type OracleNetRequest, type OracleNetResponse, type OracleNetShipRedoRequest,
 } from './wire/OracleNetCall';
 
-const CHANNEL_LOST: OracleNetResponse = {
-  status: OracleNetCallStatus.Error,
-  error: 'ORA-03113: end-of-file on communication channel',
-};
+function channelLost(session: OracleNetSession | null): OracleNetResponse {
+  const server = session?.server ?? null;
+  const error = server === null ? ORACLE_ERRORS.ORA_03113 : oracleErrorText(lostContactError({ ...server, overNetwork: true }));
+  return { status: OracleNetCallStatus.Error, error };
+}
 
 /**
  * One request, one reply, over a session that is really open — the only
@@ -20,9 +24,11 @@ const CHANNEL_LOST: OracleNetResponse = {
 export function callOverOracleNet(
   session: OracleNetSession | null, request: OracleNetRequest,
 ): OracleNetResponse {
-  if (!session || !session.isOpen()) return CHANNEL_LOST;
+  if (!session || !session.isOpen()) return channelLost(session);
   const answer = session.call(encodeRequest(request));
-  return (answer ? decodeResponse(answer) : null) ?? CHANNEL_LOST;
+  const response = answer ? decodeResponse(answer) : null;
+  if (response?.status === OracleNetCallStatus.Ok && response.result?.logon !== undefined) session.server = response.result.logon.server;
+  return response ?? channelLost(session);
 }
 
 export function logonOverOracleNet(
@@ -67,22 +73,13 @@ export function executeOverOracleNet(
 
 export function shipRedoOverOracleNet(
   session: OracleNetSession | null,
-  journal: {
-    thread: number; sequence: number; name: string; scn: number;
-    body: string; fromDbUniqueName: string;
-  },
+  journal: OracleNetShipRedoRequest,
 ): OracleNetResponse {
-  return callOverOracleNet(session, {
-    call: OracleNetCallId.ShipRedo,
-    body: {
-      thread: journal.thread,
-      sequence: journal.sequence,
-      name: journal.name,
-      scn: journal.scn,
-      body: journal.body,
-      fromDbUniqueName: journal.fromDbUniqueName,
-    },
-  });
+  return callOverOracleNet(session, { call: OracleNetCallId.ShipRedo, body: journal });
+}
+
+export function standbyStatusOverOracleNet(session: OracleNetSession | null, request: StandbyStatusRequest): OracleNetResponse {
+  return callOverOracleNet(session, { call: OracleNetCallId.StandbyStatus, body: request });
 }
 
 export function shipDatafileOverOracleNet(session: OracleNetSession | null, file: ShippedDatabaseFile): OracleNetResponse {

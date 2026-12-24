@@ -72,8 +72,6 @@ export interface OSServiceInit {
   environment?: Record<string, string>;
   environmentFiles?: string[];
   workingDirectory?: string;
-  /** Service-aware default property overrides. */
-  props?: Record<string, string>;
 }
 
 const AUTO_RESTART: ReadonlySet<RestartPolicy> = new Set<RestartPolicy>([
@@ -151,11 +149,8 @@ export class OSService {
   assertPathExists: string[] = [];
 
   // ─── resource control (cgroup v2 / job objects) ────────────────────
-  cpuQuota?: string;
-  memoryMax?: string;
   memoryHigh?: string;
   memoryLow?: string;
-  tasksMax?: string;
   ioWeight?: number;
 
   // ─── recovery / watchdog ───────────────────────────────────────────
@@ -178,9 +173,6 @@ export class OSService {
   processId?: number;
   /** sidType: None | Unrestricted | Restricted. */
   sidType?: string;
-
-  // ─── overrides ─────────────────────────────────────────────────────
-  props: Record<string, string>;
 
   constructor(init: OSServiceInit) {
     this.name = init.name;
@@ -217,7 +209,6 @@ export class OSService {
     this.environment = init.environment ?? {};
     this.environmentFiles = init.environmentFiles ?? [];
     this.workingDirectory = init.workingDirectory ?? '/';
-    this.props = { ...(init.props ?? {}) };
   }
 
   // ─── queries ───────────────────────────────────────────────────────
@@ -235,47 +226,6 @@ export class OSService {
   /** systemd `Loaded:` parenthetical, e.g. "enabled; preset: enabled". */
   loadStateLabel(): string {
     return `${this.enabled}; preset: enabled`;
-  }
-
-  // ─── properties (systemctl show -p KEY) ────────────────────────────
-
-  /** Resolve `systemctl show -p KEY` (override wins over derived). */
-  effectiveProp(key: string): string {
-    const override = this.props[key];
-    if (override !== undefined) return override;
-    switch (key) {
-      case 'Id':           return `${this.name}.service`;
-      case 'Names':        return `${this.name}.service`;
-      case 'Description':  return this.description;
-      case 'MainPID':      return String(this.mainPid ?? 0);
-      case 'ActiveState':  return this.state;
-      case 'SubState':     return this.subState();
-      case 'LoadState':    return this.isMasked() ? 'masked' : 'loaded';
-      case 'UnitFileState': return this.enabled;
-      case 'Type':         return this.type;
-      case 'User':         return this.user;
-      case 'Group':        return this.group;
-      case 'ExecStart':    return this.execStart;
-      case 'Restart':      return this.restart;
-      case 'FragmentPath': return this.loadedFrom;
-      case 'WantedBy':     return this.wantedBy.join(' ');
-      case 'After':        return this.after.join(' ');
-      case 'CPUQuota':     return this.cpuQuota ?? '';
-      case 'MemoryMax':    return this.memoryMax ?? 'infinity';
-      case 'TasksMax':     return this.tasksMax ?? '4915';
-      case 'NRestarts':    return String(this.nRestarts);
-      default:             return '';
-    }
-  }
-
-  setProperty(key: string, value: string): void {
-    this.props[key] = value;
-    // Mirror well-known keys to first-class fields for type-safe access.
-    switch (key) {
-      case 'CPUQuota':  this.cpuQuota = value; break;
-      case 'MemoryMax': this.memoryMax = value; break;
-      case 'TasksMax':  this.tasksMax = value; break;
-    }
   }
 
   subState(): string {

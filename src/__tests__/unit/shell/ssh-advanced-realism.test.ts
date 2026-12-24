@@ -156,7 +156,7 @@ describe('SSH advanced realism — multi-hop, service control, user admin', () =
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await winSshLogin(t, 'ssh alice@10.0.0.3', 'alice');
-    await typeSub(t, 'echo alice | sudo -S systemctl stop cron');
+    await sudoSub(t, 'sudo systemctl stop cron', 'alice');
     await typeSub(t, 'systemctl is-active cron');
     expectAnyLine(t, /^inactive$/);
   });
@@ -166,8 +166,8 @@ describe('SSH advanced realism — multi-hop, service control, user admin', () =
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await winSshLogin(t, 'ssh alice@10.0.0.3', 'alice');
-    await typeSub(t, 'echo alice | sudo -S systemctl stop cron');
-    await typeSub(t, 'echo alice | sudo -S systemctl start cron');
+    await sudoSub(t, 'sudo systemctl stop cron', 'alice');
+    await sudoSub(t, 'sudo systemctl start cron', 'alice');
     await typeSub(t, 'systemctl is-active cron');
     expectAnyLine(t, /^active$/);
   });
@@ -177,7 +177,7 @@ describe('SSH advanced realism — multi-hop, service control, user admin', () =
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await winSshLogin(t, 'ssh alice@10.0.0.3', 'alice');
-    await typeSub(t, 'echo alice | sudo -S systemctl restart ssh');
+    await sudoSub(t, 'sudo systemctl restart ssh', 'alice');
     await typeSub(t, 'systemctl is-active ssh');
     expectAnyLine(t, /^active$/);
   });

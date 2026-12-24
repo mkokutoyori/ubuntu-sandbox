@@ -11,7 +11,7 @@
  */
 import { CONTENT_TYPE_CODE, CONTENT_TYPE_FROM_CODE } from '@/network/tls/types';
 import type { TlsRecord } from '@/network/tls/recordLayer';
-import { bytesToBinaryString, binaryStringToBytes } from '@/crypto/encoding';
+import { bytesToBinaryString, binaryStringToBytes, concatBytes } from '@/crypto/encoding';
 
 const RECORD_HEADER_LENGTH = 5;
 const MAX_FRAGMENT_LENGTH = 0xffff;
@@ -35,14 +35,7 @@ export function encodeRecord(record: TlsRecord): Uint8Array {
 /** Concatenates the wire encoding of a whole flight (e.g. a ClientHello + subsequent protected records). */
 export function encodeRecords(records: readonly TlsRecord[]): Uint8Array {
   const encoded = records.map(encodeRecord);
-  const total = encoded.reduce((sum, e) => sum + e.length, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const e of encoded) {
-    out.set(e, offset);
-    offset += e.length;
-  }
-  return out;
+  return concatBytes(encoded);
 }
 
 export function decodeRecord(bytes: Uint8Array, offset: number): { record: TlsRecord; bytesConsumed: number } {
@@ -97,6 +90,7 @@ export interface TlsHandshakeSocket extends TlsRecordSink {
 export function attachTlsRecordPump(
   socket: TlsRecordSink,
   onRecords: (records: readonly TlsRecord[], raw: string) => void,
+  onForeignBytes?: () => void,
 ): () => void {
   socket.setNoDelay?.(true);
   let pending = new Uint8Array(0);
@@ -109,6 +103,10 @@ export function attachTlsRecordPump(
       pending = joined;
     } else {
       pending = arriving;
+    }
+    if (onForeignBytes !== undefined && pending.length > 0 && CONTENT_TYPE_FROM_CODE[pending[0]] === undefined) {
+      onForeignBytes();
+      return;
     }
     const { records, bytesConsumed } = decodeCompleteRecords(pending);
     if (records.length === 0) return;

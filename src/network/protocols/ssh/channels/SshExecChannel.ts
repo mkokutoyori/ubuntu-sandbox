@@ -1,4 +1,4 @@
-import { bytesToFileText, fileTextToBytes, utf8ToBytes } from '@/crypto/encoding';
+import { bytesToFileText, fileTextToBytes, utf8ToBytes, concatBytes } from '@/crypto/encoding';
 import type { ConnectionChannel, SshConnection } from '../connection/SshConnection';
 import {
   decodeExitStatus, encodeEnvRequest, encodePtyRequest, encodeStringPayload,
@@ -11,13 +11,7 @@ import type { ExecChannelOptions, ExecResult, ExecWrite, ISshExecChannel } from 
 const EXIT_ON_SIGNAL = 255;
 
 function joinChunks(chunks: readonly Uint8Array[]): string {
-  const merged = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
-  let at = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, at);
-    at += chunk.length;
-  }
-  return bytesToFileText(merged);
+  return bytesToFileText(concatBytes(chunks));
 }
 
 function inArrivalOrder(pieces: readonly { readonly fd: 1 | 2; readonly bytes: Uint8Array }[]): ExecWrite[] {

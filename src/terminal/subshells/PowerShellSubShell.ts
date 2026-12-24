@@ -19,6 +19,7 @@ import { isRegistryPath } from '@/network/devices/windows/PSRegistryProvider';
 import { NativeCommandNeedsAsync, PendingHostStep, PipelineStopped, translateNativeAnswer, nativeNotRecognized } from '@/powershell/nativeAsync';
 import { PWSH_BANNER } from '@/network/devices/windows/PSConstants';
 import { PSInterpreter, PSRuntimeError } from '@/powershell/interpreter/PSInterpreter';
+import { ExitSignal } from '@/powershell/runtime/PSRuntime';
 import { PSParserError, renderParseFailure } from '@/powershell/parser/PSParserError';
 import { PSLexerError } from '@/powershell/lexer/PSLexerError';
 import { powershellInputIsIncomplete } from '@/powershell/lexer/PSInputCompleteness';
@@ -57,7 +58,7 @@ import { completeProviderPath, type ProviderPathSources } from './PowerShellProv
 export const CONTINUATION_PROMPT = '>> ';
 
 type CommandProgress =
-  | { readonly kind: 'done'; readonly text: string | null }
+  | { readonly kind: 'done'; readonly text: string | null; readonly exits?: boolean }
   | { readonly kind: 'console'; readonly step: NativeCommandNeedsAsync };
 
 const ACTION_PREFERENCES = ['Continue', 'Ignore', 'Inquire', 'SilentlyContinue', 'Stop', 'Suspend'] as const;
@@ -114,6 +115,8 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
   ): { subShell: PowerShellSubShell; banner: string[] } {
     const subShell = new PowerShellSubShell(device);
     subShell.session = opts?.session ?? null;
+    const profile = subShell.session?.env.get('USERPROFILE');
+    if (profile !== undefined) subShell.interp.adoptUserProfile(profile);
     // Prefer the caller-provided cwd (per-terminal session); fall back to
     // the device's shared cwd so legacy call sites still work.
     if (opts?.initialCwd && !subShell.session) (device as unknown as { setCwd(p: string): void }).setCwd(opts.initialCwd);
@@ -286,6 +289,11 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
       this.device.recordPowerShellExecution(trimmed, output.join('\n'));
     }
 
+    if (progress.exits === true) {
+      if (this.device instanceof WindowsPC) this.device.endPowerShellHost(true, this.hostPid);
+      return { output, exit: true, prompt: this.getPrompt() };
+    }
+
     if (consoleOutcome?.childShell !== undefined || consoleOutcome?.pendingInput !== undefined) {
       const { childShell, pendingInput } = consoleOutcome;
       return { output, exit: false, prompt: this.getPrompt(), ...(childShell === undefined ? {} : { childShell }), ...(pendingInput === undefined ? {} : { pendingInput }) };
@@ -399,7 +407,12 @@ export class PowerShellSubShell implements ISubShell, ScriptHost {
       } catch (e) {
         if (this.runsOnConsole(e)) return { kind: 'console', step: e };
         try {
-          if (!await this.settleHostStep(e)) return { kind: 'done', text: this.formatInterpreterError(e, line) };
+          if (!await this.settleHostStep(e)) {
+            const shown = this.interp.shownBeforeFailure();
+            if (e instanceof ExitSignal) return { kind: 'done', text: shown, exits: true };
+            const failure = this.formatInterpreterError(e, line);
+            return { kind: 'done', text: shown === '' ? failure : `${shown}\n${failure}` };
+          }
         } catch (stop) {
           if (!(stop instanceof PipelineStopped)) throw stop;
           return { kind: 'done', text: this.interp.stopPipeline() };

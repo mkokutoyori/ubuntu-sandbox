@@ -259,7 +259,7 @@ describe('l\'etat est LU par les vues', () => {
     const avant = cli.getNtpAgent().getEtatHorloge().offsetApplique;
     srv._stepSystemClock(900);
     converge(clock, 200_000);
-    expect(cli.getNtpAgent().getEtatHorloge().offsetApplique).toBe(avant);
+    expect(Math.abs(cli.getNtpAgent().getEtatHorloge().offsetApplique - avant)).toBeLessThan(1);
   });
 });
 

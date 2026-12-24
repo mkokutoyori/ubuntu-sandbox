@@ -5,6 +5,7 @@
  * codes that were previously scattered across database.ts, OracleCommands.ts,
  * OracleCatalog.ts, and other files.
  */
+import { ORACLE_HOME_VERSION_LINE } from './commands/OracleRelease';
 
 import { errnoNumber, strerror, type Errno } from '@/network/core/Errno';
 
@@ -85,8 +86,8 @@ export function backgroundProcessCommand(processName: string, sid: string): stri
   return `ora_${processName.toLowerCase()}_${sid}`;
 }
 
-export function listenerDiagnosticHome(hostName: string): string {
-  return `${ORACLE_CONFIG.BASE}/diag/tnslsnr/${hostName.toLowerCase()}/listener`;
+export function listenerDiagnosticHome(hostName: string, listener = 'listener'): string {
+  return `${ORACLE_CONFIG.BASE}/diag/tnslsnr/${hostName.toLowerCase()}/${listener.toLowerCase()}`;
 }
 
 export function sessionTraceFileName(sid: string, pid: number): string {
@@ -94,32 +95,39 @@ export function sessionTraceFileName(sid: string, pid: number): string {
 }
 
 export const BACKGROUND_PROCESS_DESCRIPTIONS: Readonly<Record<string, string>> = {
-  PMON: 'Process Monitor',
-  SMON: 'System Monitor',
-  DBW0: 'Database Writer 0',
-  LGWR: 'Log Writer',
-  CKPT: 'Checkpoint',
-  RECO: 'Recovery',
-  SVCB: 'services background monitor',
-  MMON: 'Manageability Monitor',
-  MMNL: 'Manageability Monitor Light',
-  ARC0: 'Archiver 0',
-  ARC1: 'Archiver 1',
-  ARC2: 'Archiver 2',
-  ARC3: 'Archiver 3',
-  DIA0: 'Diagnostic 0',
-  DIAG: 'Diagnostic',
-  PSP0: 'Process Spawner',
-  VKTM: 'Virtual Keeper of Time',
-  GEN0: 'Generic Task Process',
-  MMAN: 'Memory Manager',
-  CJQ0: 'Job Coordinator',
-  QMNC: 'AQ Coordinator',
-  RVWR: 'Recovery Writer',
+  ARC0: 'Archival Process 0',
+  ARC1: 'Archival Process 1',
+  ARC2: 'Archival Process 2',
+  ARC3: 'Archival Process 3',
+  CJQ0: 'Job Queue Coordinator',
+  CKPT: 'checkpoint',
+  CLMN: 'process cleanup',
   CTWR: 'Change Tracking Writer',
+  DBW0: 'db writer process 0',
+  DIA0: 'diagnosibility process 0',
+  DIAG: 'diagnosibility process',
+  DMON: 'DG Broker Monitor Process',
+  FSFP: 'Data Guard Broker FSFO Pinger',
+  GEN0: 'generic0',
+  INSV: 'Data Guard Broker INstance SlaVe Process',
+  LGWR: 'Redo etc.',
   LREG: 'Listener Registration',
-  W000: 'Space Management Worker',
-  W001: 'Space Management Worker',
+  MMAN: 'Memory Manager',
+  MMNL: 'Manageability Monitor Process 2',
+  MMON: 'Manageability Monitor Process',
+  MRP0: 'Managed Standby Recovery',
+  NSV0: 'Data Guard Broker NetSlave Process 0',
+  NSV1: 'Data Guard Broker NetSlave Process 1',
+  PMON: 'process cleanup',
+  PSP0: 'process spawner 0',
+  RECO: 'distributed recovery',
+  RSM0: 'Data Guard Broker Resource Guard Process 0',
+  RVWR: 'Recovery Writer',
+  SMON: 'System Monitor Process',
+  SVCB: 'services background monitor',
+  VKTM: 'Virtual Keeper of TiMe process',
+  W000: 'space management slave pool',
+  W001: 'space management slave pool',
 };
 
 export const ORACLE_OS_USER = 'oracle';
@@ -241,6 +249,8 @@ export const ORACLE_ERRORS = {
   ORA_12081: 'ORA-12081: update operation not allowed on table "%s"."%s"',
   ORA_54013: 'ORA-54013: INSERT operation disallowed on virtual columns',
   ORA_54017: 'ORA-54017: UPDATE operation disallowed on virtual columns',
+  ORA_02080: 'ORA-02080: database link is in use',
+  ORA_02081: 'ORA-02081: database link is not open',
   ORA_02183: 'ORA-02183: valid options: ISOLATION_LEVEL { SERIALIZABLE | READ COMMITTED }',
   ORA_02248: 'ORA-02248: invalid option for ALTER SESSION',
   ORA_02065: 'ORA-02065: illegal option for ALTER SYSTEM',
@@ -707,7 +717,6 @@ export const ORACLE_ERRORS = {
   /** TNS: could not resolve the connect identifier */
   ORA_12538: 'ORA-12538: TNS:no such protocol adapter',
   ORA_12154: 'ORA-12154: TNS:could not resolve the connect identifier specified',
-  ORA_12154_ALIAS: 'ORA-12154: Cannot connect to database. Cannot find alias %s in %s.\nHelp: https://docs.oracle.com/error-help/db/ora-12154/',
   /** TNS: connect timeout */
   ORA_12170: 'ORA-12170: TNS:Connect timeout occurred',
   ORA_28759: 'ORA-28759: failure to open file',
@@ -716,6 +725,7 @@ export const ORACLE_ERRORS = {
   ORA_12545: 'ORA-12545: Connect failed because target host or object does not exist',
   ORA_12514: 'ORA-12514: TNS:listener does not currently know of service requested in connect descriptor',
   ORA_12528: 'ORA-12528: TNS:listener: all appropriate instances are blocking new connections',
+  ORA_12547: 'ORA-12547: TNS:lost contact',
   ORA_12541: 'ORA-12541: TNS:no listener',
 
   // ── Account Errors ──
@@ -835,7 +845,17 @@ export const ORACLE_ERRORS = {
   ORA_38729: 'ORA-38729: Not enough flashback database log data to do FLASHBACK.',
   ORA_38754: 'ORA-38754: FLASHBACK DATABASE not started; required redo log is not available',
   ORA_38724: 'ORA-38724: Invalid option to the FLASHBACK DATABASE command.',
+  ORA_01665: 'ORA-01665: control file is not a standby control file',
+  ORA_16000: 'ORA-16000: database or pluggable database open for read-only access',
   ORA_16005: 'ORA-16005: database requires recovery',
+  ORA_16047: 'ORA-16047: DGID mismatch between destination setting and target database',
+  ORA_10456: 'ORA-10456: cannot open standby database; media recovery session may be in progress',
+  ORA_01153: 'ORA-01153: an incompatible media recovery is active',
+  ORA_16136: 'ORA-16136: Managed Standby Recovery not active',
+  ORA_16464: 'ORA-16464: operation must be initiated on a physical standby database',
+  ORA_16466: 'ORA-16466: invalid switchover target',
+  ORA_16470: 'ORA-16470: Redo Apply is not running on switchover target',
+  ORA_16475: 'ORA-16475: succeeded with warnings, check alert log for more details',
   ORA_16789: 'ORA-16789: standby redo logs configured incorrectly',
   ORA_16693: 'ORA-16693: requirements not met for enabling fast-start failover',
   ORA_16819: 'ORA-16819: fast-start failover observer not started',
@@ -843,16 +863,17 @@ export const ORACLE_ERRORS = {
   ORA_16844: 'ORA-16844: database does not have a valid fast-start failover target standby database',
   ORA_16654: 'ORA-16654: fast-start failover is enabled',
   ORA_16647: 'ORA-16647: maximum number of observers has already been started',
-  ORA_16627: 'ORA-16627: operation disallowed since no standby databases would remain to support protection mode',
-  ORA_16603: 'ORA-16603: detected configuration already exists',
+  ORA_16627: 'ORA-16627: operation disallowed since no member would remain to support protection mode',
+  ORA_16603: 'ORA-16603: member is part of another Data Guard broker configuration',
   ORA_16532: 'ORA-16532: Oracle Data Guard broker configuration does not exist',
   ORA_16642: 'ORA-16642: DB_UNIQUE_NAME mismatch',
-  ORA_16652: 'ORA-16652: Fast-Start Failover target standby not found',
-  ORA_16596: 'ORA-16596: property value is invalid',
+  ORA_16652: 'ORA-16652: fast-start failover target standby database is disabled',
+  ORA_16596: 'ORA-16596: member not part of the Oracle Data Guard broker configuration',
   ORA_16541: 'ORA-16541: member is not enabled',
   ORA_16626: 'ORA-16626: failed to enable specified member',
-  ORA_16698: 'ORA-16698: member has a LOG_ARCHIVE_DEST_n parameter setting conflict',
+  ORA_16698: 'ORA-16698: member has a LOG_ARCHIVE_DEST_n parameter with SERVICE attribute set',
   ORA_16778: 'ORA-16778: redo transport error for one or more members',
+  ORA_00214: "ORA-00214: control file '%s' version %s inconsistent with file '%s' version %s",
   ORA_00227: 'ORA-00227: corrupt block detected in control file: (block %s, # blocks %s)',
   ORA_00205: 'ORA-00205: error in identifying control file, check alert log for more info',
   ORA_00210: 'ORA-00210: cannot open the specified control file',
@@ -930,6 +951,7 @@ export const ORACLE_ERRORS = {
   ORA_00257: 'ORA-00257: Archiver error. Connect AS SYSDBA only until resolved.',
   ORA_00258: 'ORA-00258: manual archiving in NOARCHIVELOG mode must identify log',
   ORA_00271: 'ORA-00271: there are no logs that need archiving',
+  ORA_19624: 'ORA-19624: operation failed, retry possible',
   ORA_19504: 'ORA-19504: failed to create file "%s"',
   ORA_19554: 'ORA-19554: error allocating device, device type: %s, device name: %s',
   ORA_07202: 'ORA-07202: sltln: invalid parameter to sltln.',
@@ -1012,6 +1034,39 @@ export const ORACLE_ERRORS = {
   ORA_01110: "ORA-01110: data file %s: '%s'",
   ORA_00283: 'ORA-00283: recovery session canceled due to errors',
   ORA_01124: 'ORA-01124: cannot recover data file %s - file is in use or recovery',
+  ORA_16504: 'ORA-16504: The Oracle Data Guard broker configuration already exists.',
+  ORA_16516: 'ORA-16516: current state is invalid for the attempted operation',
+  ORA_16525: 'ORA-16525: The Oracle Data Guard broker is not yet available.',
+  ORA_16538: 'ORA-16538: no match on requested item',
+  ORA_16540: 'ORA-16540: invalid argument',
+  ORA_16557: 'ORA-16557: member already exists',
+  ORA_16558: 'ORA-16558: database specified for switchover is not a standby database',
+  ORA_16569: 'ORA-16569: Oracle Data Guard configuration is not enabled',
+  ORA_16573: 'ORA-16573: attempt to change or access configuration file for an enabled broker configuration',
+  ORA_16585: 'ORA-16585: operation cannot be performed on a primary database',
+  ORA_16600: 'ORA-16600: not connected to target standby database for failover',
+  ORA_16608: 'ORA-16608: one or more members have warnings',
+  ORA_16619: 'ORA-16619: condition for fast-start failover is already enabled',
+  ORA_16625: 'ORA-16625: cannot reach member "%s"',
+  ORA_16629: 'ORA-16629: database reports a different protection level from the protection mode',
+  ORA_16664: 'ORA-16664: unable to receive the result from a member',
+  ORA_16749: 'ORA-16749: The member was disabled manually.',
+  ORA_16766: 'ORA-16766: Redo Apply is stopped',
+  ORA_16790: 'ORA-16790: the value of the configurable property is invalid',
+  ORA_16814: 'ORA-16814: duplicate name specified for observer',
+  ORA_16815: 'ORA-16815: member does not need to be reinstated',
+  ORA_16867: 'ORA-16867: cannot remove a database that is specified in a FastStartFailoverTarget configuration property',
+  ORA_16873: 'ORA-16873: The observer with the specified name is not started.',
+  ORA_16877: 'ORA-16877: no registered observers',
+  ORA_16902: 'ORA-16902: The specified standby database is not a valid fast-start failover target.',
+  ORA_16905: 'ORA-16905: The member was not enabled yet.',
+  ORA_00240: 'ORA-00240: control file enqueue held for more than %s seconds',
+  ORA_27102: 'ORA-27102: out of memory',
+  ORA_24374: 'ORA-24374: define not done before fetch or execute and fetch',
+  ORA_16817: 'ORA-16817: unsynchronized fast-start failover configuration',
+  ORA_16809: 'ORA-16809: multiple warnings detected for the member',
+  ORA_16810: 'ORA-16810: multiple errors or warnings detected for the member',
+  ORA_16824: 'ORA-16824: multiple warnings, including fast-start failover-related warnings, detected for the database',
   ORA_16524: 'ORA-16524: unsupported command, option, or argument',
   ORA_16661: 'ORA-16661: the standby database needs to be reinstated',
   ORA_16653: 'ORA-16653: failed to reinstate database',
@@ -1057,6 +1112,11 @@ export const ORACLE_ERRORS = {
 export function oracleError(template: string, ...values: readonly (string | number)[]): string {
   let index = 0;
   return template.replace(/%s/g, () => String(values[index++] ?? ''));
+}
+
+export function oracleMessageTemplate(code: number): string | undefined {
+  const prefix = `ORA-${String(code).padStart(5, '0')}: `;
+  return Object.values(ORACLE_ERRORS).find(template => template.startsWith(prefix))?.slice(prefix.length);
 }
 
 export function oracleMessageOfCode(code: number): string | undefined {
@@ -1160,11 +1220,23 @@ export const TNS_ERRORS = {
   /** No listener (secondary) */
   TNS_00511: 'TNS-00511: No listener',
   /** Listener already started */
-  TNS_01106: 'TNS-01106: Listener using listener name LISTENER has already been started',
+  TNS_01106: 'TNS-01106: Listener using listener name %s has already been started',
   /** Failed to resolve name */
   TNS_03505: 'TNS-03505: Failed to resolve name',
   /** No listener */
+  TNS_01014: 'TNS-01014: set|show log_{ } [<value>]: set|show log parameters of current listener',
+  TNS_01015: 'TNS-01015: set|show parm_name [<value>]: sets|shows current listener parm values',
+  TNS_01101: 'TNS-01101: Could not find listener name or service name %s',
+  TNS_01107: 'TNS-01107: A valid trace level was not specified',
+  TNS_01151: 'TNS-01151: Missing listener name, %s, in LISTENER.ORA',
+  TNS_01161: 'TNS-01161: Spawn alias %s was not found. Check listener parameter file',
+  TNS_03502: 'TNS-03502: Insufficient arguments.  Usage:  tnsping <address> [<count>]',
+  TNS_12525: "TNS-12525: TNS:listener has not received client's request in time allowed",
+  TNS_12535: 'TNS-12535: TNS:operation timed out',
+  TNS_12606: 'TNS-12606: TNS: Application timeout occurred',
+  TNS_01189: 'TNS-01189: The listener could not authenticate the user',
   TNS_01251: 'TNS-01251: Cannot set trace/log directory under ADR',
+  TNS_12528: 'TNS-12528: TNS:listener: all appropriate instances are blocking new connections',
   TNS_12541: 'TNS-12541: TNS:no listener',
   /** Connection refused — service unknown */
   TNS_12514: 'TNS-12514: TNS:listener does not currently know of service requested in connect descriptor',
@@ -1172,12 +1244,33 @@ export const TNS_ERRORS = {
   TNS_12560: 'TNS-12560: TNS:protocol adapter error',
 } as const;
 
+export const NL_ERRORS = {
+  NL_00408: 'NL-00408: cannot find or read value',
+  NL_00853: 'NL-00853: undefined %scommand "%s".  Try "help%s"',
+  NL_00857: 'NL-00857: wrong number (%s - %s needed) of arguments to "%s"',
+} as const;
+
 // ─── Oracle Output Templates ──────────────────────────────────────
+
+export const LISTENER_BANNERS = {
+  LISTENER: 'TNSLSNR for Linux: Version 19.0.0.0.0 - Production',
+  PROCESS: 'LISTENER for Linux: Version 19.0.0.0.0 - Production',
+  RELEASE_UPDATE: ORACLE_HOME_VERSION_LINE,
+  ADAPTERS: [
+    'TNS for Linux: Version 19.0.0.0.0 - Production',
+    'Unix Domain Socket IPC NT Protocol Adaptor for Linux: Version 19.0.0.0.0 - Production',
+    'Oracle Bequeath NT Protocol Adapter for Linux: Version 19.0.0.0.0 - Production',
+    'TCP/IP NT Protocol Adapter for Linux: Version 19.0.0.0.0 - Production,,',
+  ],
+} as const;
 
 export const ORACLE_BANNER = {
   SQLPLUS_HEADER: `SQL*Plus: Release ${ORACLE_CONFIG.VERSION}.0 - Production`,
   COPYRIGHT: 'Copyright (c) 1982, 2024, Oracle. All rights reserved.',
   UTILITIES_COPYRIGHT: 'Copyright (c) 1982, 2019, Oracle and/or its affiliates.  All rights reserved.',
-  LSNRCTL_HEADER: `LSNRCTL for Linux: Version ${ORACLE_CONFIG.VERSION}.0.0.0 - Production`,
-  TNSPING_HEADER: `TNS Ping Utility for Linux: Version ${ORACLE_CONFIG.VERSION}.0.0.0 - Production`,
+  LSNRCTL_HEADER: 'LSNRCTL for Linux: Version 19.0.0.0.0 - Production',
+  LSNRCTL_COPYRIGHT: 'Copyright (c) 1991, 2019, Oracle.  All rights reserved.',
+  TNSPING_HEADER: 'TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production',
+  TNSPING_WINDOWS_HEADER: 'TNS Ping Utility for 64-bit Windows: Version 19.0.0.0.0 - Production',
+  TNSPING_COPYRIGHT: 'Copyright (c) 1997, 2019, Oracle.  All rights reserved.',
 } as const;

@@ -2,22 +2,23 @@
  * LinuxService — Linux-flavoured {@link OSService}.
  *
  * Adds systemd-specific behaviour on top of the cross-OS base:
- *   - `props` is mandatory-shaped (no undefined access)
  *   - `wantsAutoRestart` honours the Linux subset of restart policies
- *   - DEFAULT_SHOW_KEYS for `systemctl show <unit>` formatting
  *   - structurally compatible with the legacy ServiceUnit interface
  *
  * State transitions stay in {@link LinuxServiceManager} (aggregate
  * root + event publisher).
  */
 
+import type { ConfigDiagnostic } from '../systemd/ConfigFiles';
+import type { UnitConditions } from '../systemd/conditions/UnitCondition';
 import { OSService } from '../../os/OSService';
 import type {
-  ServiceUnit, ServiceType, ServiceState, EnabledState, RestartPolicy, UnitCommands, UnitInstall, UnitSettings,
+  ServiceUnit, ServiceType, ServiceState, EnabledState, RestartPolicy, UnitFileFragment, UnitInstall,
 } from '../LinuxServiceManager';
+import type { ServiceSettings } from '../systemd/ServiceSettings';
+import type { RunState } from '../systemd/ServiceRun';
 import type { UnitTimestamps } from '../systemd/UnitTimestamps';
-import { fullUnitName, unitSuffix } from '../systemd/DependencyGraph';
-import { unitResult } from './UnitResult';
+import { unitSuffix } from '../systemd/DependencyGraph';
 
 const ACTIVE_SUBSTATE_OF_NON_SERVICE: Record<Exclude<ReturnType<typeof unitSuffix>, 'service'>, string> = {
   target: 'active',
@@ -29,12 +30,24 @@ const AUTO_RESTART: ReadonlySet<RestartPolicy> = new Set<RestartPolicy>([
   'always', 'on-failure', 'on-abnormal',
 ]);
 
-export interface ExitedCommand {
-  readonly directive: string;
-  readonly argv: readonly string[];
-  readonly pid: number;
-  readonly exitCode: number;
+export interface UnitCheck {
+  readonly holds: boolean;
+  readonly usec: number;
 }
+
+const NO_CONDITIONS: UnitConditions = { conditions: [], asserts: [] };
+
+export interface FinishedCommand {
+  readonly key: string;
+  readonly argv: string;
+  readonly pid: number;
+  readonly startUsec?: number;
+  readonly exitUsec?: number;
+  readonly code?: number;
+  readonly signal?: string;
+}
+
+const triggeredUnitRuns = new WeakMap<LinuxService, () => boolean>();
 
 export class LinuxService extends OSService implements ServiceUnit {
   // Re-declare with the Linux-specific narrowed types from the legacy
@@ -47,32 +60,37 @@ export class LinuxService extends OSService implements ServiceUnit {
   dynamicUser: boolean;
   allowIsolate?: boolean;
   defaultDependencies: boolean;
+  install: UnitInstall;
   restartSec?: number;
   startLimitBurst?: number;
   startLimitIntervalSec?: number;
   logRateLimitIntervalUsec?: number;
   logRateLimitBurst?: number;
   listenStream?: number;
-  onActiveSec?: number;
-  onBootSec?: number;
-  onUnitActiveSec?: number;
-  onCalendar?: string;
-  persistent?: boolean;
+  timerState?: 'running' | 'waiting' | 'elapsed';
   activates?: string;
   lastExit?: { code?: number; signal?: string; pid?: number };
   failedReason?: string;
   startLimitHit?: boolean;
   autoRestartPending?: boolean;
+  runState?: RunState;
+  finishedCommands?: FinishedCommand[];
+  ownsAccount?: boolean;
   restartEpochs?: number[];
   readinessDelayMs?: number;
   portOverride?: { port: number; source: 'cli' | 'env' | 'config-reload'; cliArg?: string };
   timestamps: UnitTimestamps;
   documentation: string[];
-  exited: ExitedCommand[] = [];
-  exec: UnitCommands;
-  settings: UnitSettings;
-  install: UnitInstall;
-  dropIns: readonly string[];
+  mainStartUsec?: number;
+  mainExitUsec?: number;
+  readonly fragments: readonly UnitFileFragment[];
+  readonly slice?: string;
+  readonly loadSettings?: () => ServiceSettings;
+  conditions: UnitConditions = NO_CONDITIONS;
+  settingProblems: readonly ConfigDiagnostic[] = [];
+  conditionCheck?: UnitCheck;
+  assertCheck?: UnitCheck;
+  private loadedSettings?: ServiceSettings;
 
   constructor(init: ServiceUnit) {
     super({
@@ -96,15 +114,16 @@ export class LinuxService extends OSService implements ServiceUnit {
       loadedFrom: init.loadedFrom,
       state: init.state as ServiceState,
       enabled: init.enabled as EnabledState,
-      props: init.props,
     });
     if (init.mainPid !== undefined) this.mainPid = init.mainPid;
     this.timestamps = { ...init.timestamps };
+    this.loadSettings = init.loadSettings;
+    this.fragments = init.fragments ?? [];
+    this.slice = init.slice;
+    this.runState = init.runState;
+    this.ownsAccount = init.ownsAccount;
     this.documentation = [...(init.documentation ?? [])];
-    this.exec = init.exec ?? {};
-    this.settings = init.settings ?? {};
     this.install = init.install ?? {};
-    this.dropIns = init.dropIns ?? [];
     this.dynamicUser = init.dynamicUser ?? false;
     this.remainAfterExit = init.remainAfterExit ?? false;
     this.defaultDependencies = init.defaultDependencies ?? true;
@@ -119,55 +138,39 @@ export class LinuxService extends OSService implements ServiceUnit {
     this.startLimitHit = init.startLimitHit;
     this.restartEpochs = init.restartEpochs;
     this.listenStream = init.listenStream;
-    this.onActiveSec = init.onActiveSec;
-    this.onBootSec = init.onBootSec;
-    this.onUnitActiveSec = init.onUnitActiveSec;
-    this.onCalendar = init.onCalendar;
-    this.persistent = init.persistent;
     this.activates = init.activates;
+  }
+
+  reloadedAs(loaded: LinuxService): this {
+    Object.assign(this, loaded);
+    this.loadedSettings = undefined;
+    return this;
+  }
+
+  get settings(): ServiceSettings | undefined {
+    this.loadedSettings ??= this.loadSettings?.();
+    return this.loadedSettings;
   }
 
   get activeSince(): Date | undefined {
     return this.state === 'active' && this.timestamps.activeEnterUsec !== undefined ? new Date(this.timestamps.activeEnterUsec / 1000) : undefined;
   }
 
+  observeTriggeredUnit(runs: () => boolean): void {
+    triggeredUnitRuns.set(this, runs);
+  }
+
   override subState(): string {
     const suffix = unitSuffix(this.name);
+    if (this.autoRestartPending === true) return 'auto-restart';
+    if (this.runState !== undefined && this.state !== 'inactive') return this.runState;
     if (this.state !== 'active' || suffix === 'service') return super.subState();
-    return ACTIVE_SUBSTATE_OF_NON_SERVICE[suffix];
+    if (suffix === 'socket' && triggeredUnitRuns.get(this)?.() === true) return 'running';
+    return suffix === 'timer' && this.timerState !== undefined ? this.timerState : ACTIVE_SUBSTATE_OF_NON_SERVICE[suffix];
   }
 
   /** Linux supervisor only resurrects these three restart policies. */
   wantsAutoRestart(): boolean { return AUTO_RESTART.has(this.restart); }
-
-  /** A reasonable default property set for `systemctl show <unit>`. */
-  static readonly DEFAULT_SHOW_KEYS = [
-    'Id', 'Description', 'LoadState', 'ActiveState', 'SubState',
-    'UnitFileState', 'MainPID', 'Type', 'User', 'ExecStart', 'Restart',
-    'FragmentPath',
-  ];
-
-  /**
-   * Persist a runtime resource-control override (systemctl set-property).
-   * Mirrors well-known keys into typed fields via the base implementation.
-   */
-  override setProperty(key: string, value: string): void {
-    super.setProperty(key, value);
-  }
-
-  override effectiveProp(key: string): string {
-    switch (key) {
-      case 'Id':
-      case 'Names': return this.props[key] ?? fullUnitName(this.name);
-      case 'Result': return unitResult(this);
-      case 'ExecMainPID': return String(this.lastExit?.pid ?? this.mainPid ?? 0);
-      case 'ExecMainStatus': return String(this.lastExit?.code ?? 0);
-      default: {
-        const derived = super.effectiveProp(key);
-        return derived !== '' ? derived : (this.settings[key] ?? []).join(' ');
-      }
-    }
-  }
 
   /** Plain ServiceUnit-shaped snapshot for telemetry / UI projections. */
   snapshot(): ServiceUnit {

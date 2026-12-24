@@ -6,10 +6,11 @@
  * util-linux closely enough for the dump-driven tests to parse it.
  */
 
+import { signalDescription } from '@/bash/runtime/Signals';
 import type { LinuxProcessManager, ProcessInfo } from '../LinuxProcessManager';
 import type { LinuxJobTable, JobEntry } from './LinuxJobTable';
-import { internalGetopt } from '@/bash/runtime/InternalGetopt';
-import { builtinOptionFailure, optionStringOf } from '@/bash/runtime/HelpBuiltin';
+import { legalNumber } from '@/bash/runtime/ExitStatus';
+import { builtinCall } from '@/bash/runtime/BuiltinOptions';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export interface JobCmdContext {
@@ -38,13 +39,9 @@ const STOP_REASONS: Readonly<Record<string, string>> = {
   SIGSTOP: 'Stopped (signal)', SIGTTIN: 'Stopped (tty input)', SIGTTOU: 'Stopped (tty output)',
 };
 
-const KILL_REASONS: Readonly<Record<string, string>> = {
-  SIGHUP: 'Hangup', SIGINT: 'Interrupt', SIGQUIT: 'Quit', SIGKILL: 'Killed', SIGTERM: 'Terminated', SIGUSR1: 'User defined signal 1',
-};
-
 function printableStatus(j: JobEntry, long: boolean): string {
   if (j.state === 'Continued') return 'Running';
-  if (j.state === 'Killed') return KILL_REASONS[j.signal ?? ''] ?? 'Killed';
+  if (j.state === 'Killed') return signalDescription(j.signal ?? 'SIGKILL');
   if (long && j.state === 'Stopped') return STOP_REASONS[j.signal ?? ''] ?? 'Stopped';
   return j.state === 'Exit' ? `Exit ${j.exitCode ?? 1}` : j.state;
 }
@@ -64,10 +61,7 @@ export function cmdJobs(args: string[], ctx: JobCmdContext): JobResult {
   let pidsOnly = false;
   let onlyChanged = false;
   let wanted: ((job: JobEntry) => boolean) | null = null;
-  const refusal = builtinOptionFailure('jobs', args);
-  if (refusal !== null) return refusal;
-  const parsed = internalGetopt(args, optionStringOf('jobs'));
-  if (parsed.kind !== 'options') return { output: '', exitCode: 2 };
+  const parsed = builtinCall('jobs', args);
   for (const { letter } of parsed.options) {
     if (letter === 'l') long = true;
     else if (letter === 'p') pidsOnly = true;
@@ -77,21 +71,20 @@ export function cmdJobs(args: string[], ctx: JobCmdContext): JobResult {
   }
   const specs = parsed.operands;
 
-  let entries: JobEntry[];
+  let entries: JobEntry[] = [];
+  let stderr = '';
   if (specs.length > 0) {
-    entries = [];
-    for (const s of specs) {
-      const j = ctx.jobs.resolve(s);
-      if (!j) return NO_SUCH_JOB('jobs', s);
-      entries.push(j);
+    for (const spec of specs) {
+      const job = ctx.jobs.resolve(spec);
+      if (job === null) stderr += `bash: jobs: ${spec}: no such job\n`;
+      else entries.push(job);
     }
   } else {
     entries = ctx.jobs.list().filter((job) => !job.retired && (wanted === null || wanted(job)) && !(onlyChanged && job.notified));
   }
 
-  if (entries.length === 0) return { output: '', exitCode: 0 };
-  if (pidsOnly) return { output: entries.map(j => String(j.pid)).join('\n'), exitCode: 0 };
-  return { output: entries.map(j => formatJob(ctx.jobs, j, long)).join('\n'), exitCode: 0 };
+  const listed = entries.map((job) => (pidsOnly ? String(job.pid) : formatJob(ctx.jobs, job, long)));
+  return { output: listed.join('\n'), exitCode: stderr === '' ? 0 : 1, ...(stderr === '' ? {} : { stderr }) };
 }
 
 // ─── fg ───────────────────────────────────────────────────────────────
@@ -121,39 +114,43 @@ export function cmdFg(args: string[], ctx: JobCmdContext): JobResult {
 // ─── bg ───────────────────────────────────────────────────────────────
 
 export function cmdBg(args: string[], ctx: JobCmdContext): JobResult {
-  const spec = args[0] ?? '%+';
-  const j = ctx.jobs.resolve(spec);
-  if (!j) {
-    if (args.length === 0) return NO_SUCH_JOB('bg', 'current');
-    return NO_SUCH_JOB('bg', spec);
+  const { operands } = builtinCall('bg', args);
+  const specs = operands.length === 0 ? [null] : operands;
+  const lines: string[] = [];
+  let stderr = '';
+  let exitCode = 0;
+  for (const spec of specs) {
+    const job = ctx.jobs.resolve(spec ?? '%+');
+    if (job === null) {
+      stderr += `bash: bg: ${spec ?? 'current'}: no such job\n`;
+      exitCode = 1;
+    } else if (!job.isStopped()) stderr += `bash: bg: job ${job.id} already in background\n`;
+    else {
+      lines.push(`[${job.id}]${marker(ctx.jobs, job)} ${job.command.endsWith('&') ? job.command : `${job.command} &`}`);
+      ctx.pm.kill(job.pid, 'SIGCONT');
+      ctx.followStates();
+      ctx.jobs.resetCurrent();
+    }
   }
-  if (!j.isStopped()) return { output: '', stderr: `bash: bg: job ${j.id} already in background\n`, exitCode: 0 };
-  const cmd = j.command.endsWith('&') ? j.command : `${j.command} &`;
-  const output = `[${j.id}]${marker(ctx.jobs, j)} ${cmd}`;
-  ctx.pm.kill(j.pid, 'SIGCONT');
-  ctx.followStates();
-  ctx.jobs.resetCurrent();
-  return { output, exitCode: 0 };
+  return { output: lines.join('\n'), exitCode, ...(stderr === '' ? {} : { stderr }) };
 }
-
-// ─── disown ───────────────────────────────────────────────────────────
 
 export function cmdDisown(args: string[], ctx: JobCmdContext): JobResult {
-  if (args.length === 0) {
-    for (const j of ctx.jobs.list()) ctx.jobs.remove(j.id);
+  const { operands, letters } = builtinCall('disown', args);
+  const release = (job: JobEntry): void => {
+    if (letters.has('h')) job.nohup = true;
+    else ctx.jobs.remove(job.id);
+  };
+  if (operands.length === 0 && (letters.has('a') || letters.has('r'))) {
+    ctx.jobs.list().filter((job) => !letters.has('r') || job.isRunning()).forEach(release);
     return { output: '', exitCode: 0 };
   }
-  // -a → all jobs; -r → running only (sim: all)
-  for (const a of args) {
-    if (a === '-a' || a === '-r' || a === '-h') {
-      for (const j of ctx.jobs.list()) ctx.jobs.remove(j.id);
-      continue;
-    }
-    const j = ctx.jobs.resolve(a);
-    if (!j) return NO_SUCH_JOB('disown', a);
-    ctx.jobs.remove(j.id);
+  let stderr = '';
+  for (const spec of operands.length === 0 ? [null] : operands) {
+    const pid = spec === null ? null : legalNumber(spec);
+    const job = pid === null ? ctx.jobs.resolve(spec ?? '%+') : ctx.jobs.findByPid(Number(pid)) ?? null;
+    if (job === null) stderr += `bash: disown: ${spec ?? 'current'}: no such job\n`;
+    else release(job);
   }
-  return { output: '', exitCode: 0 };
+  return { output: '', exitCode: stderr === '' ? 0 : 1, ...(stderr === '' ? {} : { stderr }) };
 }
-
-// ─── wait ─────────────────────────────────────────────────────────────

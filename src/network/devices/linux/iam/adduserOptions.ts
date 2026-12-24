@@ -43,8 +43,8 @@ export interface AdduserRequest {
   shell?: string;
   /** `--gecos` GECOS string (suppresses the interactive finger prompts). */
   gecos?: string;
-  /** `--disabled-password` / `--disabled-login` (suppresses the password prompt). */
   disabledPassword: boolean;
+  disabledLogin: boolean;
   /** `--no-create-home` — skip home-directory creation. */
   noCreateHome: boolean;
   makeGroupAlso: boolean;
@@ -66,13 +66,13 @@ const VALUE_OPTIONS: Record<string, keyof AdduserRequest> = {
 };
 
 /** Boolean options that take no argument. */
-const BOOLEAN_OPTIONS: Record<string, 'system' | 'groupMode' | 'disabledPassword' | 'noCreateHome' | 'quiet'> = {
+const BOOLEAN_OPTIONS: Record<string, 'system' | 'groupMode' | 'disabledPassword' | 'disabledLogin' | 'noCreateHome' | 'quiet'> = {
   '--system': 'system',
   '--quiet': 'quiet',
   '-q': 'quiet',
   '--group': 'groupMode',
   '--disabled-password': 'disabledPassword',
-  '--disabled-login': 'disabledPassword',
+  '--disabled-login': 'disabledLogin',
   '--no-create-home': 'noCreateHome',
 };
 
@@ -93,6 +93,7 @@ export function parseAdduserArgs(tokens: string[], addGroupAlias = false): Addus
     group: '',
     system: false,
     disabledPassword: false,
+    disabledLogin: false,
     noCreateHome: false,
     makeGroupAlso: false,
     quiet: false,

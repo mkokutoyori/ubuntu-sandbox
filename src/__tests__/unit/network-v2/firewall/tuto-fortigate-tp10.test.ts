@@ -1,3 +1,4 @@
+import { makeARecord } from '@/network/dns/wire/ResourceRecord';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -90,6 +91,9 @@ async function serveurDhcp(fgt: FortiGate): Promise<string[]> {
     'next', 'end',
   ]);
 }
+
+const outsideAnswer = (name: string) => (
+  { status: 'NOERROR', answers: [makeARecord(name, 60, '203.0.113.9')], fromCache: false } as const);
 
 describe('TP 10 — rendre le reseau autonome', () => {
   it('etape 1 : le serveur DHCP se declare et se relit', async () => {
@@ -260,7 +264,7 @@ describe('TP 10 — rendre le reseau autonome', () => {
       const dehors: string[] = [];
       let rendu: Uint8Array | null = null;
       const serveur = new FirewallDnsServer({
-        resolveExternal: (name) => { dehors.push(name); return ['203.0.113.9']; },
+        resolveExternal: (name) => { dehors.push(name); return outsideAnswer(name); },
         reply: (_i, _t, _p, payload) => { rendu = payload; },
       });
       serveur.applyInterface({ iface: 'port2', mode: 'recursive' });
@@ -279,7 +283,7 @@ describe('TP 10 — rendre le reseau autonome', () => {
     const dehors: string[] = [];
     let rendu: Uint8Array | null = null;
     const serveur = new FirewallDnsServer({
-      resolveExternal: (name) => { dehors.push(name); return ['203.0.113.9']; },
+      resolveExternal: (name) => { dehors.push(name); return outsideAnswer(name); },
       reply: (_i, _t, _p, payload) => { rendu = payload; },
     });
     serveur.applyInterface({ iface: 'port2', mode: 'recursive' });

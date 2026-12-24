@@ -1,3 +1,4 @@
+import { quotedCommandOf } from '../service/InspectedProcesses';
 import { physicalMemoryBytes } from '../system/PhysicalMemory';
 import type { LinuxCommandExecutor } from '../LinuxCommandExecutor';
 import type { SshSessionTable } from '../network/SshSessionTable';
@@ -25,10 +26,6 @@ function accountOf(entry: { username: string; uid: number; gid: number } | undef
   return entry === undefined ? null : { uid: entry.uid, gid: entry.gid, name: entry.username };
 }
 
-function quotedWhenRetitled(command: string): string {
-  return command.startsWith('sshd:') ? `"${command}"` : command;
-}
-
 function scopeProcesses(executor: LinuxCommandExecutor, session: LogindSession): ScopeProcess[] {
   const processes = executor.processMgr.list();
   const members = new Set<number>([session.sshdPid, session.leader].filter((pid) => pid > 0));
@@ -44,14 +41,16 @@ function scopeProcesses(executor: LinuxCommandExecutor, session: LogindSession):
   }
   return processes
     .filter((process) => members.has(process.pid))
-    .map((process) => ({ pid: process.pid, text: quotedWhenRetitled(process.command) }));
+    .map((process) => ({ pid: process.pid, text: quotedCommandOf(process) }));
 }
 
 export function loginctlHostOf(executor: LinuxCommandExecutor, sources: LoginctlSources): LoginctlHost {
   const sessions = (): LogindSession[] => logindSessions(sources);
   const bootMs = (): number => (executor.lifecycle.bootedAt() ?? executor.simulatedDate()).getTime();
   return {
-    zone: executor.localZone() ?? 'UTC',
+    authorize: (action, interactive) => executor.askPolkit(action, interactive),
+    palette: executor.systemdPalette(),
+    zone: executor.localZone(),
     sessions,
     lingering: () => new Set((executor.vfs.listDirectory(LINGER_DIRECTORY) ?? []).map((entry) => entry.name)),
     lingerSinceMs: (name) => executor.vfs.listDirectory(LINGER_DIRECTORY)?.find((entry) => entry.name === name)?.inode.mtime ?? bootMs(),
@@ -66,6 +65,7 @@ export function loginctlHostOf(executor: LinuxCommandExecutor, sources: Loginctl
     bootMs,
     physicalMemoryBytes: () => physicalMemoryBytes(executor.vfs),
     setLinger: (name, enabled) => {
+      if (executor.rehearsesPolkit) return;
       executor.vfs.mkdirp('/var/lib/systemd', 0o755, 0, 0);
       executor.vfs.mkdirp(LINGER_DIRECTORY, 0o755, 0, 0);
       const path = `${LINGER_DIRECTORY}/${name}`;
@@ -73,11 +73,13 @@ export function loginctlHostOf(executor: LinuxCommandExecutor, sources: Loginctl
       else executor.vfs.deleteFile(path);
     },
     endSession: (sessionId) => {
+      if (executor.rehearsesPolkit) return;
       sources.action?.terminate(sessionId);
       lockedSessions.get(executor.machineExecutor)?.delete(sessionId);
     },
     isLocked: (sessionId) => lockedSessions.get(executor.machineExecutor)?.has(sessionId) ?? false,
     setLocked: (sessionIds, locked) => {
+      if (executor.rehearsesPolkit) return;
       const held = lockedSessions.get(executor.machineExecutor) ?? new Set<string>();
       lockedSessions.set(executor.machineExecutor, held);
       for (const id of sessionIds) {
@@ -85,7 +87,7 @@ export function loginctlHostOf(executor: LinuxCommandExecutor, sources: Loginctl
         else held.delete(id);
       }
     },
-    killSession: (sessionId, who, signal) => sources.action?.kill(sessionId, who, signal),
+    killSession: (sessionId, who, signal) => { if (!executor.rehearsesPolkit) sources.action?.kill(sessionId, who, signal); },
     commOf: (pid) => executor.processMgr.get(pid)?.comm ?? null,
     scopeProcesses: (session) => scopeProcesses(executor, session),
   };

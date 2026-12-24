@@ -56,7 +56,7 @@ export class LinuxGroup implements GroupEntry {
     this.gid = init.gid;
     this.members = init.members ? [...init.members] : [];
     this.admins = init.admins ? [...init.admins] : [];
-    this.password = init.password ?? '';
+    this.password = init.password ?? '!';
     this.systemGroup = init.systemGroup ?? init.gid < SYSTEM_GID_CEILING;
     this.userPrivateGroup = init.userPrivateGroup ?? false;
     this.createdAt = init.createdAt ?? simulationNowMs();
@@ -119,7 +119,7 @@ export class LinuxGroup implements GroupEntry {
 
   /** Render the `/etc/gshadow` line. */
   toGshadowLine(): string {
-    return `${this.name}:${this.password || '!'}:${this.admins.join(',')}:${this.members.join(',')}`;
+    return `${this.name}:${this.password}:${this.admins.join(',')}:${this.members.join(',')}`;
   }
 
   toEntry(): GroupEntry {

@@ -60,12 +60,12 @@ const pidsOf = (log: string, pattern: RegExp): string[] =>
 describe('un pid par connexion', () => {
   it('TEMOIN: l\'ecouteur est un processus de la table', async () => {
     const { server } = await lab();
-    expect(await server.executeCommand('ps -eo pid,args | grep "sshd -D"')).toMatch(/\d+ \/usr\/sbin\/sshd -D/);
+    expect(await server.executeCommand('ps -eo pid,args | grep "sshd -D"')).toMatch(/\d+ sshd: \/usr\/sbin\/sshd -D/);
   }, 120_000);
 
   it('les lignes d\'une connexion partagent un pid qui n\'est pas celui de l\'ecouteur', async () => {
     const { server, clientA } = await lab();
-    const listener = /^\s*(\d+) \/usr\/sbin\/sshd -D/m.exec(await server.executeCommand('ps -eo pid,args'))![1];
+    const listener = /^\s*(\d+) sshd: \/usr\/sbin\/sshd -D/m.exec(await server.executeCommand('ps -eo pid,args'))![1];
     await clientA.executeCommand(SSH('10.99.0.10', 'true'));
     const log = await server.executeCommand('cat /var/log/auth.log');
     const accepted = pidsOf(log, /sshd\[(\d+)\]: Accepted password for bob/g);
@@ -91,7 +91,7 @@ describe('un pid par connexion', () => {
     const log = await server.executeCommand('cat /var/log/auth.log');
     const failed = pidsOf(log, /sshd\[(\d+)\]: Failed password for bob/g);
     expect(failed.length).toBeGreaterThan(0);
-    const listener = /^\s*(\d+) \/usr\/sbin\/sshd -D/m.exec(await server.executeCommand('ps -eo pid,args'))![1];
+    const listener = /^\s*(\d+) sshd: \/usr\/sbin\/sshd -D/m.exec(await server.executeCommand('ps -eo pid,args'))![1];
     expect(failed[0]).not.toBe(listener);
   }, 120_000);
 

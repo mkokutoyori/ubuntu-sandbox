@@ -4,7 +4,7 @@ import { internalGetopt } from './InternalGetopt';
 
 const HELP_USAGE = 'help: usage: help [-dms] [pattern ...]\n';
 
-interface HelpResult {
+export interface HelpResult {
   readonly output: string;
   readonly stderr?: string;
   readonly exitCode: number;
@@ -70,19 +70,4 @@ export function usageFailure(name: string, message: string): HelpResult {
 export function helpOptionAnswer(name: string): HelpResult {
   const topic = HELP_TOPICS.find((candidate) => candidate.name === name);
   return { output: topic === undefined ? '' : topic.long, exitCode: 2 };
-}
-
-export function optionStringOf(name: string): string {
-  let optstring = '';
-  for (const group of builtinUsage(name).matchAll(/(?:^|[\s[])-([A-Za-z]+)( [a-z])?/g)) {
-    optstring += group[1];
-    if (group[2] !== undefined) optstring += ':';
-  }
-  return optstring;
-}
-
-export function builtinOptionFailure(name: string, args: readonly string[]): HelpResult | null {
-  const outcome = internalGetopt(args, optionStringOf(name));
-  if (outcome.kind === 'help') return helpOptionAnswer(name);
-  return outcome.kind === 'error' ? usageFailure(name, outcome.message) : null;
 }

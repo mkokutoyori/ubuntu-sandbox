@@ -1,0 +1,6 @@
+{
+  "208": {
+    "command": "diagnose firewall iprope6 list 100004",
+    "reason": "the view is absent: only the implicit deny was ever captured, not how a compiled IPv6 policy is laid out"
+  }
+}

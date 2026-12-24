@@ -1096,7 +1096,7 @@ Trois réflexes qui sauvent : **noter le DBID hors de la base**, **activer l'aut
 
 ### 14.2 Préparer la machine de secours
 
-🧠 **Comprendre.** `ORA-STB` doit être une **instance démarrée mais sans base** : `NOMOUNT` (chapitre 1.2).
+🧠 **Comprendre.** `ORA-STB` doit être une **instance démarrée mais sans base** : `NOMOUNT` (chapitre 1.2). Et comme les deux bases porteront le **même nom** (`DB_NAME = ORCL`, c'est une copie), il faut un moyen de les distinguer : le paramètre **`db_unique_name`**. La production garde `ORCL`, la standby s'appellera `ORCL_STB`.
 
 {{step:dr-nomount}}
 
@@ -1118,9 +1118,10 @@ Sur `ORA-STB` :
 
 ### 14.4 Expédier les journaux, les appliquer
 
-🧠 **Comprendre.** Deux mécanismes, un de chaque côté :
+🧠 **Comprendre.** Deux mécanismes, un de chaque côté, et une liste d'invités :
 
 - côté production, `log_archive_dest_2` dit **où envoyer** les journaux ;
+- des deux côtés, `log_archive_config` donne la **liste des bases** autorisées à échanger du redo (`DG_CONFIG=(ORCL,ORCL_STB)`) : une base absente de la liste est refusée ;
 - côté standby, la **récupération gérée** (*managed recovery*) les **applique**.
 
 🔧 **Manipuler.**
@@ -1149,6 +1150,16 @@ Et sur la standby :
 
 🔧 **Manipuler.**
 
+Le broker est un **processus d'arrière-plan**, `DMON`, et il est **arrêté par défaut** : tant que `dg_broker_start` vaut `FALSE`, `dgmgrl` répond `ORA-16525: The Oracle Data Guard broker is not yet available.` On le démarre sur **chacune** des deux bases. Sur la production, on efface d'abord la destination posée à la main au 14.4, puisque le broker va gérer la sienne :
+
+{{step:dr-broker-demarrage-prd}}
+
+Sur la standby :
+
+{{step:dr-broker-demarrage-stb}}
+
+Et maintenant la configuration, depuis la production :
+
 {{step:dr-broker}}
 
 👀 **Lire la sortie.** `Configuration Status: SUCCESS` : tout va bien. S'il y avait une erreur de transport, tu la lirais ici (`ORA-16778`) : c'est la commande de **supervision** d'un environnement Data Guard.
@@ -1171,7 +1182,7 @@ Le broker **copie la configuration sur chaque membre** : tu peux la relire depui
 
 Le broker ne laisse activer un mode synchrone que si un membre est lui-même **synchrone** (`LogXptMode='SYNC'`) : `ORA-16627` sinon.
 
-🔧 **Manipuler.** On passe la standby en `SYNC`, puis la configuration en `MaxAvailability` :
+🔧 **Manipuler.** On passe les deux bases en `SYNC` (la production aussi : elle sera la standby après une bascule), puis la configuration en `MaxAvailability` :
 
 {{step:dr-protection}}
 
@@ -1187,11 +1198,11 @@ Le broker ne laisse activer un mode synchrone que si un membre est lui-même **s
 
 {{step:dr-fsfo}}
 
-👀 **Lire la sortie.** `Enabled in Zero Data Loss Mode.` : la bascule automatique est armée, *sans perte possible* puisque la standby est en `SYNC`. `Observer started` : l'observateur surveille. Dans `SHOW FAST_START FAILOVER`, retiens `Threshold: 30 seconds` (le silence toléré), `Active Target: ORCL_STB` (qui sera promue) et `Observer:` (qui surveille). Quelques secondes plus tard, l'observateur est enregistré et il a déjà sondé les deux bases :
+👀 **Lire la sortie.** `Enabled in Zero Data Loss Mode.` : la bascule automatique est armée, *sans perte possible* puisque la standby est en `SYNC`. `Observer 'observateur1' started` : l'observateur surveille. Dans `SHOW FAST_START FAILOVER`, retiens `Threshold: 30 seconds` (le silence toléré), `Active Target: ORCL_STB` (qui sera promue) et `Observer:` (qui surveille). Quelques secondes plus tard, l'observateur est enregistré et il a déjà sondé les deux bases :
 
 {{step:dr-observateur}}
 
-Deux conditions, que le simulateur vérifie : le mode de protection doit être `MaxAvailability` et la standby doit être en `SYNC` (sinon `ORA-16693`). Tant qu'aucun observateur n'est démarré, `SHOW CONFIGURATION` affiche `ORA-16819: fast-start failover observer not started` sous chaque membre. `STOP OBSERVER` et `DISABLE FAST_START FAILOVER` ferment la porte.
+Deux conditions, que le simulateur vérifie : le mode de protection doit être `MaxAvailability` et la standby doit être en `SYNC` ; sans cible valable, la commande répond `ORA-16693`. Tant qu'aucun observateur n'est démarré, `SHOW CONFIGURATION` affiche `ORA-16819: fast-start failover observer not started` sous chaque membre. `STOP OBSERVER` et `DISABLE FAST_START FAILOVER` ferment la porte.
 
 > ℹ️ Le **déclenchement** (la primaire se tait 30 secondes, l'observateur bascule seul) n'est pas rejoué ici : le 14.8 bascule à la main juste après, et la base ne peut tomber qu'une fois. C'est le test `oracle-dgmgrl-observer` du dépôt qui le rejoue de bout en bout : la bascule au bout du seuil, rien avant, l'arrêt de l'observateur, la désactivation et le refus d'un quatrième observateur.
 
@@ -1217,7 +1228,7 @@ Sur le site de reprise, on **promeut** la standby :
 
 {{step:dr-bascule}}
 
-👀 **Lire la sortie.** `ALTER DATABASE FAILOVER TO ORCL` fait de la standby la **base primaire**, ouverte en `READ WRITE`. Les commandes `3001` **et** `3002` sont là : **aucune transaction validée n'a été perdue**. Il ne reste qu'à pointer les frontaux web (`WEB-DR`) sur cette base. (Avec le broker, la même opération se tape `FAILOVER TO 'ORCL_STB'` dans `dgmgrl`, connecté à la standby ; la bascule **programmée** depuis la production est `SWITCHOVER TO 'ORCL_STB'`.)
+👀 **Lire la sortie.** `ALTER DATABASE FAILOVER TO ORCL` fait de la standby la **base primaire**, ouverte en `READ WRITE`. Les commandes `3001` **et** `3002` sont là : **aucune transaction validée n'a été perdue**. Il ne reste qu'à pointer les frontaux web (`WEB-DR`) sur cette base. (Avec le broker, la même opération se tape `FAILOVER TO 'ORCL_STB'` dans `dgmgrl`, connecté à la standby ; la bascule **programmée** est `SWITCHOVER TO 'ORCL_STB'`, tapée dans un `dgmgrl` connecté **avec un mot de passe**, `dgmgrl sys/…@hote:1521/ORCL` : le client doit se reconnecter à l'autre machine pour la redémarrer, ce que `dgmgrl /` ne peut pas faire.)
 
 ⚠️ **Piège.** Un `FAILOVER` est **à sens unique** : l'ancienne primaire, si elle revient, **ne peut plus rejoindre** la configuration sans être reconstruite. Un `SWITCHOVER`, lui, est réversible : c'est l'opération **planifiée**.
 
@@ -1374,12 +1385,13 @@ RECOVER DATABASE UNTIL CHANGE n;       -- jusqu'à un SCN
 **Data Guard**
 
 ```
+ALTER SYSTEM SET dg_broker_start=TRUE;   -- sur chaque base, sinon ORA-16525
 dgmgrl /  ->  CREATE CONFIGURATION 'nom' AS PRIMARY DATABASE IS 'ORCL' CONNECT IDENTIFIER IS orcl;
               ADD DATABASE 'ORCL_STB' AS CONNECT IDENTIFIER IS hote:1521/ORCL MAINTAINED AS PHYSICAL;
               ENABLE CONFIGURATION;   SHOW CONFIGURATION;
               EDIT DATABASE 'ORCL_STB' SET PROPERTY LogXptMode='SYNC';
               EDIT CONFIGURATION SET PROTECTION MODE AS MaxAvailability;
-              SWITCHOVER TO 'ORCL_STB';        -- planifiée        FAILOVER TO 'ORCL_STB';  -- urgence
+              SWITCHOVER TO 'ORCL_STB';        -- planifiée, avec sys/…@hote        FAILOVER TO 'ORCL_STB';  -- urgence
 ```
 
 **Les trois réflexes**

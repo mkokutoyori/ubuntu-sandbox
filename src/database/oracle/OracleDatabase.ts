@@ -14,7 +14,7 @@ import { followSynonyms } from './naming/SynonymResolution';
 import { hostOffsetSpec, hostTimestampTzText, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
 
 import { IDLE_INSTANCE_ORACLE_PID, OracleInstance } from './OracleInstance';
-import { standbyRefusesStatement, ORA_16000 } from './dataguard/StandbyWriteGuard';
+import { mountedRefusesChange, standbyRefusesStatement, readOnlyRefusal } from './dataguard/StandbyWriteGuard';
 import { idleInstanceRefuses, mountedRefusesQuery, unmountedRefusesQuery } from './MountedStateGuard';
 import type { ActiveSessionInfo } from './security/SessionLimitTracker';
 import {
@@ -41,7 +41,8 @@ import { mandatorilyAuditedPackageOwner } from './security/audit/unified/Unified
 import { auditActionNumber } from './security/audit/classic/AuditActionCatalog';
 import { OracleLexer } from './OracleLexer';
 import { OracleParser } from './OracleParser';
-import type { SqlCommandHost, TriggerFiring } from './SqlCommandHost';
+import type { DbLinkCaller, SqlCommandHost, TriggerFiring } from './SqlCommandHost';
+import type { ClientProgram } from '@/network/equipment/HostCapabilities';
 import type {
   LockTableStatement, CreateFlashbackArchiveStatement, DropFlashbackArchiveStatement,
   PluggableDatabaseStatement, CreateTypeStatement, AlterSessionStatement, ColumnTarget,
@@ -66,6 +67,12 @@ export type ConnectTransport = 'beq' | 'tcp';
  *  - `beq` (local `sqlplus / as sysdba`) → OS authentication (dba group);
  *  - `tcp` (remote / Oracle Net) → password-file authentication.
  */
+const FIRST_USER_SID = 13;
+
+export type DbLinkResolver = (connectString: string, client: ClientProgram) =>
+  | { ok: true; db: OracleDatabase; session?: OracleNetSession }
+  | { ok: false; error: string };
+
 export interface AdminConnectAuth {
   username?: string;
   password?: string;
@@ -258,7 +265,7 @@ export class OracleDatabase implements SqlCommandHost {
   private connections: Map<number, ConnectionInfo> = new Map();
   private readonly severedConnections = new WeakMap<OracleExecutor, TerminationError>();
   // SIDs 1-4 are reserved for simulated background processes (PMON/SMON/DBW0/LGWR)
-  private sidCounter: number = 5;
+  private sidCounter: number = FIRST_USER_SID;
   /** Stored PL/SQL units (procedures, functions, packages) */
   private storedUnits: Map<string, StoredPLSQLUnit> = new Map();
   /** User-defined packages, keyed "SCHEMA.NAME". */
@@ -684,6 +691,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   /** Close an OracleSession (called on disconnect). */
   closeSession(sid: number): void {
+    this.closeLinksOf(sid);
     this.sessions.delete(sid);
     this.instance.releaseServerProcess(sid);
   }
@@ -1396,6 +1404,7 @@ export class OracleDatabase implements SqlCommandHost {
   private loadShippedTablespace(shipped: ShippedDatabaseFile): void {
     const payload = parseDatafileImage(shipped.body);
     if (payload) this.storage.loadTablespace(payload);
+    if (this.storage.getTablespace(shipped.tablespace)?.status !== 'READ ONLY') this.instance.noteStandbyDatafile(shipped.fileNo, payload?.checkpointScn);
     this.instance.logAlertEvent(`Datafile ${shipped.fileNo} received from ${shipped.fromDbUniqueName}: ${shipped.path}`);
   }
 
@@ -1473,9 +1482,10 @@ export class OracleDatabase implements SqlCommandHost {
 
     if (/^CALL\s/i.test(trimmed)) return executor.runCursor(sent, CALL_COMMAND_TYPE, () => this.executeCall(executor, trimmed));
 
-    if ((this.instance.databaseRole === 'PHYSICAL STANDBY' || this.instance.openReadOnly)
+    if (this.instance.state === 'MOUNT' && mountedRefusesChange(trimmed)) throw oracleFailure(ORACLE_ERRORS.ORA_01109);
+    if (this.instance.isOpen && (this.instance.databaseRole === 'PHYSICAL STANDBY' || this.instance.openReadOnly)
       && standbyRefusesStatement(trimmed)) {
-      return emptyResult(ORA_16000);
+      throw readOnlyRefusal(sent);
     }
 
     if ((this.instance.state === 'MOUNT' || this.instance.state === 'NOMOUNT')
@@ -1952,15 +1962,14 @@ export class OracleDatabase implements SqlCommandHost {
     return emptyResult(`Warning: ${label} altered with compilation errors.`);
   }
 
-  execAlterSession(stmt: AlterSessionStatement, ctx: ExecutionContext): ResultSet {
+  execAlterSession(stmt: AlterSessionStatement, ctx: ExecutionContext, sid: number): ResultSet {
     if (stmt.closeDbLink) {
-      const outcome = this.closeDbLinkSession(ctx.currentUser, stmt.closeDbLink);
+      const outcome = this.closeDbLinkSession({ sid, currentUser: ctx.currentUser }, stmt.closeDbLink);
       if (outcome === 'not-open') {
-        return emptyResult('ORA-02081: database link is not open');
+        throw oracleFailure(ORACLE_ERRORS.ORA_02081);
       }
       if (outcome === 'in-transaction') {
-        return emptyResult(
-          'ORA-02080: database link is in use in a distributed transaction');
+        throw oracleFailure(ORACLE_ERRORS.ORA_02080);
       }
       return emptyResult('Session altered.');
     }
@@ -2240,50 +2249,66 @@ export class OracleDatabase implements SqlCommandHost {
    * imports Equipment. Absent in engine-only tests: links then fail
    * with the resolution error, like a server with no network.
    */
-  private dbLinkResolver:
-    ((connectString: string) =>
-      { ok: true; db: OracleDatabase; session?: OracleNetSession }
-      | { ok: false; error: string }) | null = null;
+  private dbLinkResolver: DbLinkResolver | null = null;
 
-  setDbLinkResolver(resolver: (connectString: string) =>
-    { ok: true; db: OracleDatabase; session?: OracleNetSession }
-    | { ok: false; error: string }): void {
+  setDbLinkResolver(resolver: DbLinkResolver): void {
     this.dbLinkResolver = resolver;
   }
 
-  private pendingLinkSessions = new Map<string, DbLinkSession>();
+  private linkSessions = new Map<string, DbLinkSession>();
 
-  private linkKey(currentUser: string, dbLink: string): string {
-    return `${currentUser.toUpperCase()}@${dbLink.toUpperCase()}`;
+  private linkKey({ sid, currentUser }: DbLinkCaller, dbLink: string): string {
+    return `${sid}:${currentUser.toUpperCase()}@${dbLink.toUpperCase()}`;
   }
 
-  private linkSessionFor(currentUser: string, dbLink: string): DbLinkSession {
-    const key = this.linkKey(currentUser, dbLink);
-    const existing = this.pendingLinkSessions.get(key);
+  private linkSessionFor(caller: DbLinkCaller, dbLink: string): DbLinkSession {
+    const key = this.linkKey(caller, dbLink);
+    const existing = this.linkSessions.get(key);
     if (existing) return existing;
-    const opened = this.openLinkSession(currentUser, dbLink);
-    this.pendingLinkSessions.set(key, opened);
+    const opened = this.openLinkSession(caller, dbLink);
+    this.linkSessions.set(key, opened);
     this.instance.getRuntimeState().openDbLinks.set(key, {
+      sid: caller.sid,
       dbLink: dbLink.toUpperCase(),
-      owner: currentUser.toUpperCase(),
+      owner: caller.currentUser.toUpperCase(),
       loggedOn: true,
       inTransaction: false,
       updateSent: false,
-      heterogeneous: false,
-      protocol: 'UNKWN',
-      openedAt: hostNowMs(),
+      heterogeneous: true,
+      protocol: 'UNKN',
     });
     return opened;
   }
 
+  private linkSessionInTransaction(caller: DbLinkCaller, dbLink: string, updateSent: boolean): DbLinkSession {
+    const session = this.linkSessionFor(caller, dbLink);
+    const record = this.instance.getRuntimeState().openDbLinks.get(this.linkKey(caller, dbLink));
+    if (record !== undefined) {
+      record.inTransaction = true;
+      record.updateSent ||= updateSent;
+    }
+    return session;
+  }
+
+  private linkKeysOf(sid: number): string[] {
+    return [...this.linkSessions.keys()].filter(key => key.startsWith(`${sid}:`));
+  }
+
+  private closeLinksOf(sid: number): void {
+    for (const key of this.linkKeysOf(sid)) {
+      try { this.linkSessions.get(key)?.close(); } catch { /* already gone */ }
+      this.forgetLinkSession(key);
+    }
+  }
+
   private forgetLinkSession(key: string): void {
-    this.pendingLinkSessions.delete(key);
+    this.linkSessions.delete(key);
     this.instance.getRuntimeState().openDbLinks.delete(key);
   }
 
-  closeDbLinkSession(currentUser: string, dbLink: string): 'closed' | 'not-open' | 'in-transaction' {
-    const key = this.linkKey(currentUser, dbLink);
-    const session = this.pendingLinkSessions.get(key);
+  closeDbLinkSession(caller: DbLinkCaller, dbLink: string): 'closed' | 'not-open' | 'in-transaction' {
+    const key = this.linkKey(caller, dbLink);
+    const session = this.linkSessions.get(key);
     if (!session) return 'not-open';
     if (this.instance.getRuntimeState().openDbLinks.get(key)?.inTransaction) {
       return 'in-transaction';
@@ -2293,7 +2318,7 @@ export class OracleDatabase implements SqlCommandHost {
     return 'closed';
   }
 
-  private openLinkSession(currentUser: string, dbLink: string): DbLinkSession {
+  private openLinkSession({ sid, currentUser }: DbLinkCaller, dbLink: string): DbLinkSession {
     const linkName = dbLink.toUpperCase();
     const link = this.catalog.getDbLink(currentUser.toUpperCase(), linkName)
       ?? this.catalog.getDbLink('PUBLIC', linkName);
@@ -2303,20 +2328,23 @@ export class OracleDatabase implements SqlCommandHost {
     if (!this.dbLinkResolver || !link.host) {
       throw new Error('ORA-12154: TNS:could not resolve the connect identifier specified');
     }
-    const res = this.dbLinkResolver(link.host);
+    const res = this.dbLinkResolver(link.host, { pid: this.instance.getServerProcess(sid)?.pid ?? 0, name: 'oracle', user: 'oracle' });
     if (res.ok === false) throw new Error(res.error);
     const username = link.username ?? currentUser;
     const password = link.password ?? '';
-    return openDbLinkSession(res, username, password, DEFAULT_OS_CONTEXT);
+    const { terminal } = this.connections.get(sid)?.osCtx ?? DEFAULT_OS_CONTEXT;
+    return openDbLinkSession(res, username, password, {
+      ...DEFAULT_OS_CONTEXT, terminal, hostname: this.instance.hostName(), program: `oracle@${this.instance.hostName()} (TNS V1-V3)`, clientPid: this.instance.getServerProcess(sid)?.pid,
+    });
   }
 
   fetchDbLinkRows(
-    currentUser: string,
+    caller: DbLinkCaller,
     dbLink: string,
     schema: string | undefined,
     table: string,
   ): { rows: import('../engine/storage/BaseStorage').CellValue[][]; columns: { name: string; dataType: ColumnDataType }[] } {
-    const session = this.linkSessionFor(currentUser, dbLink);
+    const session = this.linkSessionInTransaction(caller, dbLink, false);
     const qualified = schema ? `${schema}.${table}` : table;
     const result = session.executeSql(`SELECT * FROM ${qualified}`);
     return {
@@ -2326,31 +2354,22 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   execDbLinkDml(
-    currentUser: string,
+    caller: DbLinkCaller,
     dbLink: string,
     stmt: import('../engine/parser/ASTNode').Statement,
   ): import('../engine/executor/ResultSet').ResultSet {
-    const session = this.linkSessionFor(currentUser, dbLink);
-    const record = this.instance.getRuntimeState().openDbLinks.get(
-      this.linkKey(currentUser, dbLink));
-    if (record) {
-      record.inTransaction = true;
-      record.updateSent = true;
-    }
+    const session = this.linkSessionInTransaction(caller, dbLink, true);
     return session.executeStatement(stmt);
   }
 
-  settleDbLinkTransactions(mode: 'COMMIT' | 'ROLLBACK'): void {
-    if (this.pendingLinkSessions.size === 0) return;
-    const sessions = [...this.pendingLinkSessions.values()];
-    for (const key of [...this.pendingLinkSessions.keys()]) this.forgetLinkSession(key);
-    const pos = { line: 1, column: 1 };
-    for (const s of sessions) {
-      try {
-        const type = mode === 'COMMIT' ? 'CommitStatement' : 'RollbackStatement';
-        s.executeStatement({ type, position: pos } as unknown as import('../engine/parser/ASTNode').Statement);
-      } catch { /* settle best-effort */ }
-      try { s.close(); } catch { /* already gone */ }
+  settleDbLinkTransactions(mode: 'COMMIT' | 'ROLLBACK', sid: number): void {
+    const statement = { type: mode === 'COMMIT' ? 'CommitStatement' : 'RollbackStatement', position: { line: 1, column: 1 } } as unknown as import('../engine/parser/ASTNode').Statement;
+    for (const key of this.linkKeysOf(sid)) {
+      const record = this.instance.getRuntimeState().openDbLinks.get(key);
+      if (record?.inTransaction !== true) continue;
+      record.inTransaction = false;
+      record.updateSent = false;
+      try { this.linkSessions.get(key)?.executeStatement(statement); } catch { /* settle best-effort */ }
     }
   }
 

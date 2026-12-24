@@ -67,8 +67,8 @@ describe('without a terminal nobody can answer', () => {
 
   it('the clock and the locale have the same guard, and the status says the refusal', async () => {
     expect(await machine.executeCommand('timedatectl set-timezone Europe/Paris; echo $?')).toBe('Failed to set time zone: Interactive authentication required.\n1');
-    expect(await machine.executeCommand('timedatectl set-ntp false')).toBe('Failed to set ntp: Interactive authentication required.');
-    expect(await machine.executeCommand('localectl set-keymap fr')).toBe('Failed to set keymap: Interactive authentication required.');
+    expect((await machine.executeCommand('timedatectl set-ntp false')).trim()).toBe('Failed to set ntp: Interactive authentication required.');
+    expect((await machine.executeCommand('localectl set-keymap fr')).trim()).toBe('Failed to set keymap: Interactive authentication required.');
     expect(await machine.executeCommand('sudo timedatectl set-timezone Europe/Paris; cat /etc/timezone')).toBe('Europe/Paris');
   });
 
@@ -88,15 +88,15 @@ describe('without a terminal nobody can answer', () => {
 });
 
 describe('on a terminal the agent asks', () => {
-  it('the right password lets the job run, and is kept five minutes for this action', async () => {
+  it('the right password lets the job run, and holds for this systemctl alone, the process polkit asked about', async () => {
     const { type, answer } = terminal();
     const before = await activeSince();
     const asked = await type('systemctl restart cron');
     expect(asked).toContain("==== AUTHENTICATING FOR org.freedesktop.systemd1.manage-units ===\nAuthentication is required to restart 'cron.service'.\nMultiple identities can be used for authentication:\n 1.  user\n");
     expect(await answer('admin')).toContain('==== AUTHENTICATION COMPLETE ===');
     expect(await activeSince()).not.toBe(before);
-    expect(await type('systemctl stop cron')).not.toContain('AUTHENTICATING');
-    expect(await machine.executeCommand('systemctl is-active cron')).toBe('inactive');
+    expect(await type('systemctl stop cron')).toContain('AUTHENTICATING');
+    expect(await machine.executeCommand('systemctl is-active cron')).toBe('active');
   });
 
   it('a wrong password is refused', async () => {
@@ -108,10 +108,11 @@ describe('on a terminal the agent asks', () => {
     expect(await machine.executeCommand('systemctl is-active cron')).toBe('active');
   });
 
-  it('enable asks twice: for the unit files, then for the reload', async () => {
+  it('disable asks once: managing the unit files implies reloading the manager', async () => {
     const { type, answer } = terminal();
     await type('systemctl disable cron');
-    expect(await answer('admin')).toContain('==== AUTHENTICATING FOR org.freedesktop.systemd1.reload-daemon ===');
-    expect(await answer('admin')).toContain('Removed /etc/systemd/system/multi-user.target.wants/cron.service.');
+    const told = await answer('admin');
+    expect(told).not.toContain('org.freedesktop.systemd1.reload-daemon');
+    expect(told).toContain('Removed /etc/systemd/system/multi-user.target.wants/cron.service.');
   });
 });

@@ -12,7 +12,6 @@
 
 import { describe, it, expect } from 'vitest';
 import { LoginDefs } from '@/network/devices/linux/iam/fs/LoginDefs';
-import { UseraddDefaults } from '@/network/devices/linux/iam/fs/UseraddDefaults';
 import { IAM_PATHS } from '@/network/devices/linux/iam/fs/IamPaths';
 import { LinuxUserManager } from '@/network/devices/linux/LinuxUserManager';
 import { VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
@@ -40,9 +39,9 @@ describe('LoginDefs', () => {
   });
 });
 
-describe('UseraddDefaults', () => {
-  it('renders /etc/default/useradd as the passwd package of jammy ships it', () => {
-    const content = UseraddDefaults.defaults().render();
+describe('/etc/default/useradd', () => {
+  it('is the file the passwd package of jammy ships', () => {
+    const content = freshManager().vfs.readFile(IAM_PATHS.useraddDefaults) ?? '';
     expect(content).toMatch(/^SHELL=\/bin\/sh$/m);
     expect(content).toMatch(/^# SKEL=\/etc\/skel$/m);
     expect(content).toMatch(/^# CREATE_MAIL_SPOOL=yes$/m);
@@ -183,6 +182,6 @@ describe('/var/log/auth.log coherence', () => {
     await srv.executeCommand('adduser zoe');
     await srv.executeCommand('adduser zoe sudo');
     const authLog = await srv.executeCommand('cat /var/log/auth.log');
-    expect(authLog).toContain("'zoe' to group 'sudo'");
+    expect(authLog).toContain('user zoe added by root to group sudo');
   });
 });

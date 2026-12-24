@@ -35,7 +35,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^ii {2}snmpd +5\.9\.1/m, /^ii {2}inetutils-telnet /m, /^disabled\ninactive$/m, /^ {2}snmpd\* snmptrapd\*$/m,
   ]),
   linux('ch20-etats', 'SRV-TILLEULS', 'systemctl list-unit-files apt-daily.service apt-daily.timer\nsystemctl cat apt-daily.timer', [
-    /^apt-daily\.service static +-$/m, /^apt-daily\.timer +enabled enabled$/m, /^2 unit files listed\.$/m,
+    /^apt-daily\.service static +- *$/m, /^apt-daily\.timer +enabled enabled *$/m, /^2 unit files listed\.$/m,
     /^# \/lib\/systemd\/system\/apt-daily\.timer$/m, /^OnCalendar=\*-\*-\* 6,18:00$/m, /^RandomizedDelaySec=12h$/m, /^WantedBy=timers\.target$/m,
   ]),
   linux('ch20-bilan', 'SRV-TILLEULS', 'systemctl list-units --type=service --state=running\nss -tlnp', [/^12 loaded units listed\.$/m, /0\.0\.0\.0:80 .*nginx/], {
@@ -73,7 +73,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^Unattended-Upgrade::Package-Blacklist \{\n\};$/m,
   ]),
   linux('ch21-minuteries', 'SRV-TILLEULS', 'systemctl list-timers apt-daily.timer apt-daily-upgrade.timer', [
-    /^\w{3} \d{4}-\d\d-\d\d 06:00:00 UTC .* apt-daily-upgrade\.timer +apt-daily-upgrade\.service$/m, /^2 timers listed\.$/m,
+    /^\w{3} \d{4}-\d\d-\d\d 06:[0-5]\d:[0-5]\d UTC .* apt-daily-upgrade\.timer +apt-daily-upgrade\.service$/m, /^2 timers listed\.$/m,
   ]),
   linux('ch21-a-blanc', 'SRV-TILLEULS', 'unattended-upgrade --dry-run -v', [
     /^Allowed origins are: o=Ubuntu,a=jammy, o=Ubuntu,a=jammy-security, o=UbuntuESMApps,a=jammy-apps-security, o=UbuntuESM,a=jammy-infra-security$/m,

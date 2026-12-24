@@ -86,9 +86,9 @@ RMAN> RESTORE DATAFILE 5;
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=499 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=500 device type=DISK
 
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
@@ -143,9 +143,9 @@ RMAN> RESTORE DATAFILE 5;
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=504 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=505 device type=DISK
 
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
@@ -233,9 +233,9 @@ Statement processed
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=509 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=510 device type=DISK
 
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
@@ -334,9 +334,9 @@ RMAN> RESTORE DATAFILE 1;
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=517 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=518 device type=DISK
 
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
@@ -440,9 +440,9 @@ executing command: SET NEWNAME
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=521 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=522 device type=DISK
 
 channel ORA_DISK_1: starting datafile backup set restore
 channel ORA_DISK_1: specifying datafile(s) to restore from backup set
@@ -522,9 +522,9 @@ RMAN> BACKUP AS COPY DATAFILE 5 FORMAT '/u02/oradata/ORCL/refuge01.dbf';
 Starting backup at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=526 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=527 device type=DISK
 channel ORA_DISK_1: starting datafile copy
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
 output file name=/u02/oradata/ORCL/refuge01.dbf tag=TAG20270118T082027 RECID=172 STAMP=1254990028
@@ -562,19 +562,18 @@ oracle@srv-ora:~$ rman target /
 connected to target database: ORCL (DBID=1603570525)
 
 RMAN> ALTER DATABASE DATAFILE 5 OFFLINE;
+using target database control file instead of recovery catalog
 Statement processed
 
 RMAN> SWITCH DATAFILE 5 TO COPY;
-using target database control file instead of recovery catalog
-
 datafile 5 switched to datafile copy "/u02/oradata/ORCL/refuge01.dbf"
 
 RMAN> RECOVER DATAFILE 5;
 Starting recover at 18-JAN-27
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=531 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=532 device type=DISK
 
 starting media recovery
 media recovery complete, elapsed time: 00:00:01
@@ -612,9 +611,9 @@ RMAN> BACKUP AS COPY DATAFILE 5 FORMAT '/u01/app/oracle/oradata/ORCL/refuge01.db
 Starting backup at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=536 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=537 device type=DISK
 channel ORA_DISK_1: starting datafile copy
 input datafile file number=00005 name=/u02/oradata/ORCL/refuge01.dbf
 output file name=/u01/app/oracle/oradata/ORCL/refuge01.dbf tag=TAG20270118T082030 RECID=174 STAMP=1254990031
@@ -650,7 +649,7 @@ List of Datafile Copies
 
 Key     File S Completion Time Ckp SCN    Ckp Time        Sparse
 ------- ---- - --------------- ---------- --------------- ------
-166     5    A 18-JAN-27       1000939    18-JAN-27       NO
+166     5    A 18-JAN-27       1000940    18-JAN-27       NO
         Name: /u02/oradata/ORCL/refuge01.dbf
         Tag: TAG20270118T082027
 ```
@@ -722,15 +721,15 @@ oracle@srv-ora:~$ rman target /
 connected to target database: ORCL (DBID=1603570525)
 
 RMAN> ALTER DATABASE DATAFILE 8 OFFLINE;
+using target database control file instead of recovery catalog
 Statement processed
 
 RMAN> RESTORE DATAFILE 8;
 Starting restore at 18-JAN-27
-using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=543 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=544 device type=DISK
 
 creating datafile file number=8 name=/u01/app/oracle/oradata/ORCL/soins01.dbf
 restore not done; all files read only, offline, excluded, or already restored
@@ -863,9 +862,9 @@ Statement processed
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=551 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=552 device type=DISK
 
 creating datafile file number=8 name=/u01/app/oracle/oradata/ORCL/soins01.dbf
 channel ORA_DISK_1: starting datafile backup set restore
@@ -923,9 +922,9 @@ Starting backup at 18-JAN-27
 current log archived
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=556 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=557 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 channel ORA_DISK_1: specifying archived log(s) in backup set
 input archived log thread=1 sequence=33 RECID=32 STAMP=1254990006

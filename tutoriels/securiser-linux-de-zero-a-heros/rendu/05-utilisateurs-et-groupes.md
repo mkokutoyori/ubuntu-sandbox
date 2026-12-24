@@ -65,7 +65,7 @@ Les comptes système existent pour appliquer le **principe du moindre privilège
 ```console
 root@srv-tilleuls:~# grep -E '^(ftp|www-data):' /etc/passwd
 www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin
-ftp:x:101:103:ftp daemon,,,:/srv/ftp:/usr/sbin/nologin
+ftp:x:121:127:ftp daemon,,,:/srv/ftp:/usr/sbin/nologin
 ```
 
 `/usr/sbin/nologin` est un faux shell, qui affiche « This account is currently not available. » et s'arrête aussitôt. Personne ne peut ouvrir de session avec ce compte, même en connaissant un mot de passe : c'est exactement ce qu'on veut pour un compte qui ne sert qu'à un programme.
@@ -132,11 +132,11 @@ Le dossier personnel n'est pas vide : `useradd -m` y a copié les fichiers du **
 ```console
 root@srv-tilleuls:~# ls -la /home/lea
 total 20
-drwxr-x--- 2 lea  lea  4096 Dec 23 11:23 .
-drwxr-xr-x 7 root root 4096 Dec 23 11:23 ..
--rw-r--r-- 1 lea  lea   220 Dec 23 11:23 .bash_logout
--rw-r--r-- 1 lea  lea  3771 Dec 23 11:23 .bashrc
--rw-r--r-- 1 lea  lea   807 Dec 23 11:23 .profile
+drwxr-x--- 2 lea  lea  4096 Dec 23 21:33 .
+drwxr-xr-x 7 root root 4096 Dec 23 21:33 ..
+-rw-r--r-- 1 lea  lea   220 Dec 23 21:33 .bash_logout
+-rw-r--r-- 1 lea  lea  3771 Dec 23 21:33 .bashrc
+-rw-r--r-- 1 lea  lea   807 Dec 23 21:33 .profile
 ```
 
 Ce sont des fichiers cachés (leur nom commence par un point) : `.bashrc` et `.profile` règlent le terminal, `.bash_logout` est lu à la déconnexion. Remarquez que le dossier appartient bien à `lea` et à son groupe `lea`, et regardez ses droits : `drwxr-x---`. Nous apprendrons à lire ces lettres au chapitre 7 ; retenez pour l'instant que les autres utilisateurs n'ont **pas** le droit d'entrer dans le dossier de Léa. C'est un réglage de sécurité d'Ubuntu (depuis la version 21.04), fixé par la ligne `HOME_MODE 0750` du fichier `/etc/login.defs`, qui règle le comportement de `useradd`.
@@ -230,13 +230,13 @@ Pour finir, trois commandes qui permettent de savoir qui utilise la machine, et 
 
 ```console
 root@srv-tilleuls:~# who
-root     tty1         2026-12-23 11:23
+root     tty1         2026-12-23 21:33
 root@srv-tilleuls:~# last
-root     pts/0        203.0.113.66     Wed Dec 23 11:23 - 11:23  (00:00)
-root     tty1                          Wed Dec 23 11:23   still logged in
-reboot   system boot  5.15.0-130-gener Wed Dec 23 11:23   still running
+root     pts/0        203.0.113.66     Wed Dec 23 21:33 - 21:33  (00:00)
+root     tty1                          Wed Dec 23 21:33   still logged in
+reboot   system boot  5.15.0-130-gener Wed Dec 23 21:33   still running
 
-wtmp begins Wed Dec 23 11:23:07 2026
+wtmp begins Wed Dec 23 21:33:31 2026
 ```
 
 `who` ne montre qu'une session : celle de `root`, sur `tty1`, la console de la machine (le clavier et l'écran branchés dessus). `last`, lui, se souvient de tout ce qui s'est passé depuis le démarrage, du plus récent au plus ancien : la session de console, toujours ouverte (`still logged in`), le démarrage de la machine (`reboot system boot`)… et, sur `pts/0`, une connexion de `root` depuis `203.0.113.66`. Cette adresse, vous la connaissez : c'est celle de `PC-PIRATE`. C'est l'intrusion du chapitre 1, et elle a laissé sa trace. Remarquez enfin que la tentative ratée de Léa n'apparaît pas : `last` ne retient que les connexions **réussies**. Nous apprendrons à mener l'enquête sur les échecs dans la partie 7.

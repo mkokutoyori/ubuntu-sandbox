@@ -28,7 +28,7 @@ RMAN> BACKUP INCREMENTAL LEVEL 1 TABLESPACE refuge_data;
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=242 device type=DISK
 no parent backup or copy of datafile 5 found
 channel ORA_DISK_1: starting incremental level 0 datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
@@ -87,7 +87,7 @@ RMAN> BACKUP INCREMENTAL LEVEL 1 TABLESPACE refuge_data;
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=247 device type=DISK
 channel ORA_DISK_1: starting incremental level 1 datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
@@ -138,7 +138,7 @@ RMAN> BACKUP INCREMENTAL LEVEL 1 TABLESPACE refuge_data;
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=251 device type=DISK
 channel ORA_DISK_1: starting incremental level 1 datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
@@ -173,9 +173,9 @@ SQL> SELECT incremental_level AS lv, incremental_change# AS depuis,
 
         LV     DEPUIS        CKP     BLOCKS BLOCKS_READ
 ---------- ---------- ---------- ---------- -----------
-         0          0    1000796        208         208
-         1    1000796    1000797          1         208
-         1    1000797    1000800          3         208
+         0          0    1000797        208         208
+         1    1000797    1000798          1         208
+         1    1000798    1000801          3         208
 ```
 
 Prenez les lignes une par une :
@@ -228,7 +228,7 @@ RMAN> BACKUP INCREMENTAL LEVEL 1 TABLESPACE refuge_data TAG 'lundi';
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=256 device type=DISK
 channel ORA_DISK_1: starting incremental level 1 datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
@@ -266,7 +266,7 @@ RMAN> BACKUP INCREMENTAL LEVEL 1 TABLESPACE refuge_data TAG 'mardi';
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=260 device type=DISK
 channel ORA_DISK_1: starting incremental level 1 datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
@@ -292,7 +292,7 @@ RMAN> BACKUP INCREMENTAL LEVEL 1 CUMULATIVE TABLESPACE refuge_data TAG 'cumul_ma
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=263 device type=DISK
 channel ORA_DISK_1: starting incremental level 1 datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
@@ -363,7 +363,7 @@ Le fichier fait 10 Mo. C'est sa taille minimale : Oracle compte environ un trent
 oracle@srv-ora:~$ ls -l /u01/app/oracle/oradata/ORCL/suivi_blocs.chg
 -rw-r----- 1 oracle oinstall 10485760 Dec 21 17:13 /u01/app/oracle/oradata/ORCL/suivi_blocs.chg
 oracle@srv-ora:~$ ps -ef | grep ora_ctwr | grep -v grep
-oracle       225       1  0 17:13 ?        00:00:00 ora_ctwr_ORCL
+oracle       464       1  0 17:13 ?        00:00:00 ora_ctwr_ORCL
 ```
 
 `ora_ctwr_ORCL` est le *Change Tracking Writer*, le processus qui tient le fichier à jour.
@@ -383,7 +383,7 @@ RMAN> BACKUP INCREMENTAL LEVEL 0 TABLESPACE refuge_data;
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=269 device type=DISK
 channel ORA_DISK_1: starting incremental level 0 datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
@@ -421,7 +421,7 @@ RMAN> BACKUP INCREMENTAL LEVEL 1 TABLESPACE refuge_data;
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=273 device type=DISK
 channel ORA_DISK_1: starting incremental level 1 datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
@@ -487,7 +487,7 @@ RMAN> BACKUP INCREMENTAL LEVEL 0 DATABASE TAG 'dimanche';
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=277 device type=DISK
 skipping datafile 6; already backed up 4 time(s)
 channel ORA_DISK_1: starting incremental level 0 datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
@@ -537,7 +537,7 @@ RMAN> BACKUP INCREMENTAL LEVEL 1 CUMULATIVE DATABASE TAG 'mercredi';
 Starting backup at 21-DEC-26
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=281 device type=DISK
 skipping datafile 6; already backed up 4 time(s)
 channel ORA_DISK_1: starting incremental level 1 datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
@@ -575,6 +575,7 @@ Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag
 89      B  0  A DISK        21-DEC-26       1       1       NO         DIMANCHE
 
 RMAN> LIST BACKUP SUMMARY TAG 'mercredi';
+
 List of Backups
 ===============
 Key     TY LV S Device Type Completion Time #Pieces #Copies Compressed Tag

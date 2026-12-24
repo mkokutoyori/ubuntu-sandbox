@@ -940,7 +940,7 @@ export abstract class TerminalSession {
   }
   setPasswordBuf(value: string): void {
     this._passwordBuf = value;
-    this.notify();
+    this.notifyNow();
   }
 
   getInputBuf(): string {
@@ -1589,6 +1589,10 @@ export abstract class TerminalSession {
     return true;
   }
 
+  protected executeInFlow(command: string): Promise<string> {
+    return this.executeOnDevice(command);
+  }
+
   protected startFlowFromSteps(
     steps: InteractiveStep[],
     command: string,
@@ -1605,7 +1609,7 @@ export abstract class TerminalSession {
         ['original_command', command],
         ...(extraMetadata ?? []),
       ]),
-      executeCommand: async (cmd: string) => this.executeOnDevice(cmd),
+      executeCommand: async (cmd: string) => this.executeInFlow(cmd),
       onOutput: (text: string, lineType?: string) => {
         this.addLine(text, lineType || 'normal');
       },

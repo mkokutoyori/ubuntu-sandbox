@@ -21,6 +21,7 @@ import type { LinuxProcessServiceDomainEvent } from './events';
 import type { OSProcess } from '../os/OSProcess';
 import { LinuxProcess } from './process/LinuxProcess';
 import { UninterruptibleSleepTable } from './process/UninterruptibleSleep';
+import { titledArguments } from './service/DaemonProcesses';
 import { footprintOf } from './process/ProcessFootprint';
 import { chooseAddressLayout, type AddressLayout } from './process/AddressSpace';
 import { descriptorCount, type DescriptorSources } from './process/FileDescriptorTable';
@@ -108,6 +109,7 @@ export interface SpawnOptions {
   rss?: number;
   /** Environment of the new process; a child inherits its parent's when omitted. */
   environ?: Readonly<Record<string, string>>;
+  threads?: number;
 }
 
 /** Filter criteria for `list()`. */
@@ -127,10 +129,14 @@ export function kernelComm(comm: string): string {
 }
 
 /** PID 1 — init/systemd is special and cannot be killed. */
-const INIT_PID = 1;
+export const INIT_PID = 1;
 
 /** PID 2 — kthreadd. Special-cased like init: cannot be killed. */
-const KTHREADD_PID = 2;
+export const KTHREADD_PID = 2;
+
+export function isKernelThread({ pid, ppid }: { readonly pid: number; readonly ppid: number }): boolean {
+  return pid === KTHREADD_PID || ppid === KTHREADD_PID;
+}
 
 const INIT_ENVIRON: Readonly<Record<string, string>> = { HOME: '/', init: '/sbin/init', TERM: 'linux' };
 
@@ -159,6 +165,9 @@ const KERNEL_THREADS: ReadonlyArray<{ comm: string; state: ProcessState }> = [
   { comm: '[kswapd0]', state: 'S' },
   { comm: '[jbd2/sda1-8]', state: 'S' },
 ];
+
+const STOP_SIGNALS: ReadonlySet<Signal> = new Set(['SIGSTOP', 'SIGTSTP', 'SIGTTIN', 'SIGTTOU']);
+const DELIVERED_WHILE_STOPPED: ReadonlySet<Signal> = new Set(['SIGKILL', 'SIGCONT']);
 
 export class LinuxProcessManager {
   private nowMs: () => number = simulationNowMs;
@@ -205,14 +214,14 @@ export class LinuxProcessManager {
   /** Spawn a new process and return its info. */
   spawn(opts: SpawnOptions): ProcessInfo {
     const pid = this.reservePid();
-    const tokens = tokenize(opts.command);
+    const tokens = tokenizeCommand(opts.command);
     const argv0 = tokens[0] || opts.command;
     const exe = opts.exe ?? argv0;
     const comm = opts.comm ?? basename(exe);
     const args = tokens.slice(1);
     const ppid = opts.ppid ?? INIT_PID;
     const parent = this.processes.get(ppid);
-    const sessionLeader = opts.serviceName !== undefined;
+    const sessionLeader = opts.serviceName !== undefined && opts.ppid === undefined;
 
     const proc = new LinuxProcess({
       pid,
@@ -239,6 +248,7 @@ export class LinuxProcessManager {
       cwd: opts.cwd ?? '/',
       exe,
       serviceName: opts.serviceName,
+      numThreads: opts.threads,
     });
     proc.environ = { ...(opts.environ ?? parent?.environ ?? {}) };
     proc.addressLayout = this.addressLayoutChooser();
@@ -278,6 +288,26 @@ export class LinuxProcessManager {
     process.exe = image[0];
     process.command = image.join(' ');
     process.args = image.slice(1);
+  }
+
+  setCredentials(pid: number, user: string, uid: number, gid: number): void {
+    const process = this.processes.get(pid);
+    if (process instanceof LinuxProcess) Object.assign(process, { user, uid, gid, euid: uid, suid: uid, fsuid: uid, egid: gid, sgid: gid, fsgid: gid });
+  }
+
+  setCommand(pid: number, command: string, comm?: string): void {
+    const process = this.processes.get(pid);
+    if (!(process instanceof LinuxProcess) || process.titled !== null) return;
+    process.command = command;
+    process.args = tokenizeCommand(command).slice(1);
+    if (comm !== undefined) process.comm = comm;
+  }
+
+  setTitle(pid: number, title: string, original: readonly string[]): void {
+    const process = this.processes.get(pid);
+    if (!(process instanceof LinuxProcess)) return;
+    process.command = title;
+    process.titled = titledArguments(title, original);
   }
 
   nameThread(pid: number, comm: string): void {
@@ -544,6 +574,12 @@ export class LinuxProcessManager {
     };
   }
 
+  private runningShellHook: ((pid: number, signal: Signal) => boolean) | null = null;
+
+  attachRunningShells(receives: (pid: number, signal: Signal) => boolean): void {
+    this.runningShellHook = receives;
+  }
+
   attachSignalTrapHandler(fn: (pid: number, signal: Signal) => 'terminated' | 'handled' | 'no-trap'): void {
     this.trapHandlerHook = fn;
   }
@@ -556,7 +592,7 @@ export class LinuxProcessManager {
    * only dies if the handler itself calls `exit`. SIGKILL is always fatal.
    * STOP transitions to T; CONT resumes to S. PID 1/2 are protected.
    */
-  kill(pid: number, signal: Signal, opts?: { silent?: boolean }): boolean {
+  kill(pid: number, signal: Signal, opts?: { silent?: boolean; redelivered?: boolean }): boolean {
     const p = this.processes.get(pid);
     const delivered = !!p && pid !== INIT_PID && pid !== KTHREADD_PID;
     // `silent` removals (the simulator reaping a process-table overlay entry,
@@ -564,7 +600,7 @@ export class LinuxProcessManager {
     // signal a user or the OS actually delivered — so they don't publish
     // `linux.process.signalled`. Otherwise subscribers can't tell an internal
     // cleanup apart from a real `kill`/`pkill`.
-    if (!opts?.silent) {
+    if (!opts?.silent && !opts?.redelivered) {
       this.publish({
         topic: 'linux.process.signalled',
         payload: { deviceId: this.deviceId, pid, comm: p?.comm ?? '', signal, delivered },
@@ -583,6 +619,11 @@ export class LinuxProcessManager {
       return true;
     }
 
+    if (p.state === 'T' && opts?.silent !== true && !DELIVERED_WHILE_STOPPED.has(signal)) {
+      this.pendingWhileStopped.set(pid, [...(this.pendingWhileStopped.get(pid) ?? []), signal]);
+      return true;
+    }
+
     const daemonTrap = this.daemonTraps.get(pid)?.get(signal);
     if (daemonTrap !== undefined) {
       if (opts?.silent) {
@@ -594,6 +635,8 @@ export class LinuxProcessManager {
       daemonTrap();
       return true;
     }
+
+    if (opts?.silent !== true && this.runningShellHook?.(pid, signal) === true) return true;
 
     switch (signal) {
       case 'SIGSTOP':
@@ -607,6 +650,7 @@ export class LinuxProcessManager {
         if (p.state === 'T') {
           this.lastKill.delete(pid);
           this.transition(p, 'S');
+          this.deliverPendingAfterStop(pid);
         }
         return true;
       case 'SIGCHLD':
@@ -649,6 +693,20 @@ export class LinuxProcessManager {
     }
   }
 
+  resume(pid: number): void {
+    if (this.processes.get(pid)?.state === 'T') this.kill(pid, 'SIGCONT');
+  }
+
+  private deliverPendingAfterStop(pid: number): void {
+    const pending = this.pendingWhileStopped.get(pid) ?? [];
+    this.pendingWhileStopped.delete(pid);
+    for (const signal of new Set(pending)) {
+      if (!STOP_SIGNALS.has(signal)) this.kill(pid, signal, { redelivered: true });
+    }
+  }
+
+  private readonly pendingWhileStopped = new Map<number, Signal[]>();
+
   private readonly lastKill = new Map<number, Signal>();
 
   private readonly killListeners = new Map<number, Set<(signal: Signal) => void>>();
@@ -661,6 +719,20 @@ export class LinuxProcessManager {
       listeners.delete(listener);
       if (listeners.size === 0) this.killListeners.delete(pid);
     };
+  }
+
+  private readonly exitListeners = new Map<number, (exitCode: number) => void>();
+
+  whenGone(pid: number, gone: (exitCode: number, signal?: Signal) => void): void {
+    const forget = this.whenKilled(pid, (signal) => {
+      forget();
+      this.exitListeners.delete(pid);
+      gone(128 + SIGNAL_NUMBERS[signal], signal);
+    });
+    this.exitListeners.set(pid, (exitCode) => {
+      forget();
+      gone(exitCode);
+    });
   }
 
   private notifyKilled(pid: number, signal: Signal): void {
@@ -690,6 +762,9 @@ export class LinuxProcessManager {
       topic: 'linux.process.exited',
       payload: { deviceId: this.deviceId, pid, comm: p.comm, exitCode, reparented },
     });
+    const listener = this.exitListeners.get(pid);
+    this.exitListeners.delete(pid);
+    listener?.(exitCode);
     return true;
   }
 
@@ -863,6 +938,7 @@ export class LinuxProcessManager {
     // Le pid est recyclable : sans cet oubli, un futur processus héritant
     // du même numéro recevrait le `SIGKILL` destiné à son prédécesseur.
     this.uninterruptible.forget(pid);
+    this.pendingWhileStopped.delete(pid);
     this.daemonTraps.delete(pid);
     let reparented = 0;
     for (const child of this.processes.values()) {
@@ -879,7 +955,7 @@ export class LinuxProcessManager {
 // ─── tokenization helpers ─────────────────────────────────────────────
 
 /** Split a command line into tokens, honoring single and double quotes. */
-function tokenize(cmd: string): string[] {
+export function tokenizeCommand(cmd: string): string[] {
   const out: string[] = [];
   let buf = '';
   let quote: '"' | "'" | null = null;

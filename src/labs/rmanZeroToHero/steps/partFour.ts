@@ -152,4 +152,109 @@ const CHAPTER_25: readonly TutorialStep[] = [
   sql('ch25-ex-eteindre', 'SHUTDOWN IMMEDIATE', [/ORACLE instance shut down\./], NO_ORA_ERROR, SECOURS),
 ];
 
-export const PART_FOUR_STEPS: readonly TutorialStep[] = [...CHAPTER_23, ...CHAPTER_24, ...CHAPTER_25];
+const APPLY = 'ALTER DATABASE RECOVER MANAGED STANDBY DATABASE\n  DISCONNECT FROM SESSION;';
+const STOP_APPLY = 'ALTER DATABASE RECOVER MANAGED STANDBY DATABASE CANCEL;';
+const ROLE = 'SELECT name, dbid, database_role, open_mode FROM v$database;';
+const NEXT_LOG = 'ALTER SYSTEM SWITCH LOGFILE;';
+const DESTINATION = 'SELECT status, database_mode, archived_seq# AS envoye,\n       applied_seq# AS applique, gap_status\n  FROM v$archive_dest_status WHERE dest_id = 2;';
+const LATEST_LOGS = 'SELECT sequence#, dest_id, creator, applied\n  FROM v$archived_log\n WHERE completion_time > SYSDATE - 10/1440\n ORDER BY sequence#, dest_id;';
+const STANDBY_LOG = '/home/oracle/logs/secours.log';
+const shipTo = (alias: string, uniqueName: string): string => `ALTER SYSTEM SET log_archive_dest_2 =\n  'SERVICE=${alias} ASYNC VALID_FOR=(ONLINE_LOGFILES,PRIMARY_ROLE) DB_UNIQUE_NAME=${uniqueName}';`;
+const gift = (id: number, donor: string, amount: number): string => `INSERT INTO refuge.dons VALUES (${id}, '${donor}', ${amount}, DATE '2027-01-19');\nCOMMIT;`;
+const addEntries = (entries: string): string => `cat >> $ORACLE_HOME/network/admin/tnsnames.ora <<'FIN'\n${entries}FIN\ntnsping refuge | tail -1\ntnsping secours | tail -1`;
+const BOTH_ANSWER = [/^OK \(\d+ msec\)\n+OK \(\d+ msec\)$/m];
+const IN_SYNC = /^VALID\s+MOUNTED-STANDBY\s+(\d+)\s+\1 NO GAP/m;
+
+const CHAPTER_26: readonly TutorialStep[] = [
+  sql('ch26-force', 'ALTER DATABASE FORCE LOGGING;\nSELECT log_mode, force_logging FROM v$database;', [/^ARCHIVELOG\s+YES/m], NO_ORA_ERROR),
+  oracle('ch26-adresses-ora', ORA, addEntries(tnsEntry('SECOURS', HOSTS.standby.hostname)), BOTH_ANSWER),
+  oracle('ch26-adresses-secours', SECOURS, addEntries(tnsEntry('REFUGE', HOSTS.oracle.hostname) + tnsEntry('SECOURS', HOSTS.standby.hostname)), BOTH_ANSWER),
+  sql('ch26-nomount', `${EMPTY_INSTANCE}\nALTER SYSTEM SET db_name = 'ORCL' SCOPE = SPFILE;\nALTER SYSTEM SET db_unique_name = 'SECOURS' SCOPE = SPFILE;\nALTER SYSTEM SET log_archive_config = 'DG_CONFIG=(ORCL,SECOURS)' SCOPE = SPFILE;\nSHUTDOWN IMMEDIATE\n${EMPTY_INSTANCE}`, [/System altered\.[\s\S]*System altered\.[\s\S]*System altered\./, /ORACLE instance started\.[\s\S]*ORACLE instance started\./], {}, SECOURS),
+  oracle('ch26-duplicate', ORA, `rman target sys/oracle@refuge auxiliary sys/oracle@secours log=${STANDBY_LOG} <<'FIN'\nDUPLICATE TARGET DATABASE FOR STANDBY\n  FROM ACTIVE DATABASE DORECOVER NOFILENAMECHECK;\nFIN\necho $?\n${MILESTONES} ${STANDBY_LOG}`, [/^0$/m, /^media recovery complete/m, /^Finished Duplicate Db/m], NO_RMAN_ERROR),
+  oracle('ch26-differences', ORA, `grep -i standby ${STANDBY_LOG}`, [/standby controlfile;/, /mount standby database/], NO_RMAN_ERROR),
+  sql('ch26-role-ora', ROLE, [/^ORCL\s+1603570525 PRIMARY\s+READ WRITE$/m], NO_ORA_ERROR),
+  sql('ch26-role-secours', ROLE, [/^ORCL\s+1603570525 PHYSICAL STANDBY MOUNTED$/m], NO_ORA_ERROR, SECOURS),
+  sql('ch26-transport', `ALTER SYSTEM SET log_archive_config = 'DG_CONFIG=(ORCL,SECOURS)';\n${shipTo('secours', 'SECOURS')}\n${NEXT_LOG}`, [/System altered\.[\s\S]*System altered\.[\s\S]*System altered\./], NO_ORA_ERROR),
+  sql('ch26-etat', DESTINATION, [/^VALID\s+MOUNTED-STANDBY\s+\d+\s+0 NO GAP$/m], NO_ORA_ERROR),
+  sql('ch26-recu', 'SELECT sequence#, registrar, applied FROM v$archived_log\n ORDER BY recid;', [/^\s+\d+ RFS\s+NO$/m], NO_ORA_ERROR, SECOURS),
+  sql('ch26-appliquer', `${APPLY}\nSELECT process, status, sequence# FROM v$managed_standby;`, [/Database altered\./, /^MRP0\s+WAIT_FOR_LOG\s+\d+$/m], NO_ORA_ERROR, SECOURS),
+  sql('ch26-don', `${gift(9010, 'Pharmacie du Port', 80)}\n${NEXT_LOG}\n${DESTINATION}`, [/1 row created\./, IN_SYNC], { ...NO_ORA_ERROR, advanceMs: MINUTE }),
+  sql('ch26-applique', LATEST_LOGS, [/^\s+\d+\s+2 LGWR\s+YES$/m, /^\s+\d+\s+1 ARCH\s+NO$/m], NO_ORA_ERROR),
+  sql('ch26-retard', 'COLUMN name FORMAT a24\nCOLUMN value FORMAT a14\nSELECT name, value FROM v$dataguard_stats;', [/^transport lag\s+\+00 00:00:00$/m, /^apply lag\s+\+00 00:00:00$/m], NO_ORA_ERROR, SECOURS),
+  sql('ch26-ouvrir', 'ALTER DATABASE OPEN READ ONLY;', [/ORA-10456: cannot open standby database/], {}, SECOURS),
+  sql('ch26-lecture', `${STOP_APPLY}\nALTER DATABASE OPEN READ ONLY;\nSELECT * FROM refuge.dons WHERE don_id = 9010;\nDELETE FROM refuge.dons;`, [/^\s+9010 Pharmacie du Port\s+80/m, /ORA-16000: database or pluggable database open for read-only access/], {}, SECOURS),
+  sql('ch26-lire-et-suivre', `${APPLY}\n${ROLE}`, [/PHYSICAL STANDBY READ ONLY WITH APPLY$/m], NO_ORA_ERROR, SECOURS),
+  sql('ch26-refermer', `${STOP_APPLY}\n${REMOUNT}\n${APPLY}`, [/Database mounted\.\n+Database altered\./], NO_ORA_ERROR, SECOURS),
+  sql('ch26-bernard', `DELETE FROM refuge.adoptions;\nCOMMIT;\n${NEXT_LOG}`, [/6 rows deleted\./], { ...NO_ORA_ERROR, advanceMs: 10 * MINUTE }),
+  sql('ch26-bernard-secours', `${STOP_APPLY}\nALTER DATABASE OPEN READ ONLY;\n${ADOPTIONS_COUNT}`, [/^\s+0$/m], NO_ORA_ERROR, SECOURS),
+  sql('ch26-reparer', `INSERT INTO refuge.adoptions\n  SELECT * FROM refuge.adoptions AS OF TIMESTAMP SYSTIMESTAMP - INTERVAL '15' MINUTE;\nCOMMIT;\n${ADOPTIONS_COUNT}`, [/6 rows created\./, /^\s+6$/m], NO_ORA_ERROR),
+  sql('ch26-coupure', 'SHUTDOWN IMMEDIATE', [/ORACLE instance shut down\./], NO_ORA_ERROR, SECOURS),
+  sql('ch26-pendant', `${NEXT_LOG}\n${gift(9011, 'Librairie Ecume', 45)}\n${NEXT_LOG}\n${DESTINATION}\nSELECT error FROM v$archive_dest_status WHERE dest_id = 2;`, [/^ERROR\s+MOUNTED-STANDBY\s+\d+\s+\d+ RESOLVABLE GAP$/m, /^ORA-01034: ORACLE not available$/m]),
+  sql('ch26-retour', `STARTUP MOUNT\n${APPLY}`, [/Database mounted\.\n+Database altered\./], NO_ORA_ERROR, SECOURS),
+  sql('ch26-rattrapage', `ALTER SYSTEM SET log_archive_dest_state_2 = ENABLE;\n${DESTINATION}`, [IN_SYNC], NO_ORA_ERROR),
+  sql('ch26-rattrapes', LATEST_LOGS, [/^\s+\d+\s+2 ARCH\s+YES$/m], NO_ORA_ERROR),
+  sql('ch26-messages', 'SELECT * FROM v$archive_gap;\nCOLUMN message FORMAT a75\nSELECT message FROM v$dataguard_status;', [/no rows selected/, /^Media Recovery Log \/u01/m, /^Media Recovery Waiting for T-1\.S-\d+$/m], NO_ORA_ERROR, SECOURS),
+  rman('ch26-politique', 'CONFIGURE ARCHIVELOG DELETION POLICY\n  TO APPLIED ON ALL STANDBY BACKED UP 1 TIMES TO DISK;', [/APPLIED ON ALL STANDBY BACKED UP 1 TIMES TO DISK;/], NO_RMAN_ERROR),
+  sql('ch26-suspendre', STOP_APPLY, [/Database altered\./], NO_ORA_ERROR, SECOURS),
+  rman('ch26-garde', 'BACKUP ARCHIVELOG ALL;\nDELETE NOPROMPT ARCHIVELOG ALL;', [/RMAN-08120: warning: archived log not deleted, not yet applied by standby/, /Deleted \d+ objects/], { forbids: [/ORA-\d{5}/], head: 0, tail: 0, shows: [/^connected/, /^Finished backup/, /^RMAN-08/, /^Deleted/] }),
+  sql('ch26-reprendre', APPLY, [/Database altered\./], NO_ORA_ERROR, SECOURS),
+  rman('ch26-sauver', "LIST DB_UNIQUE_NAME ALL;\nBACKUP DATABASE TAG 'DEPUIS_SECOURS';", [/PHYSICAL STANDBY SECOURS/, /Finished backup/], { ...NO_RMAN_ERROR, head: 0, tail: 0, shows: [/^$/, /^connected/, /^DB Key/, /^-------/, /STANDBY/, /^Starting/, /^input datafile/, /^piece handle/, /^Finished/] }, SECOURS),
+  sql('ch26-verifier', 'SELECT switchover_status FROM v$database;\nALTER DATABASE SWITCHOVER TO secours VERIFY;', [/^TO STANDBY$/m, /ORA-16475: succeeded with warnings, check alert log for more details/]),
+  oracle('ch26-alerte', ORA, 'tail -2 $ORACLE_BASE/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log', [/SWITCHOVER VERIFY WARNING: no standby redo logfiles configured/]),
+  sql('ch26-basculer', `ALTER DATABASE SWITCHOVER TO secours;\n${ROLE}`, [/Database altered\./, /ORA-01034: ORACLE not available/]),
+  sql('ch26-nouvelle-primaire', `${ROLE}\nALTER DATABASE OPEN;\n${GIFTS_TOTAL}`, [/PRIMARY\s+MOUNTED$/m, /Database altered\./, /^\s+3315\s+34555\.5$/m], NO_ORA_ERROR, SECOURS),
+  sql('ch26-ancienne-primaire', `STARTUP MOUNT\n${APPLY}\n${ROLE}`, [/PHYSICAL STANDBY MOUNTED$/m], NO_ORA_ERROR),
+  sql('ch26-sens-inverse', `${shipTo('refuge', 'ORCL')}\n${gift(9012, 'Cafe des Halles', 25)}\n${NEXT_LOG}\n${DESTINATION}`, [IN_SYNC], { ...NO_ORA_ERROR, advanceMs: 5 * MINUTE }, SECOURS),
+  sql('ch26-revenir', 'ALTER DATABASE SWITCHOVER TO orcl;', [/Database altered\./], NO_ORA_ERROR, SECOURS),
+  sql('ch26-revenue', `ALTER DATABASE OPEN;\n${ROLE}\n${GIFTS_TOTAL}`, [/PRIMARY\s+READ WRITE$/m, /^\s+3316\s+34580\.5$/m], NO_ORA_ERROR),
+  sql('ch26-remettre', `STARTUP MOUNT\n${APPLY}`, [/Database mounted\.\n+Database altered\./], NO_ORA_ERROR, SECOURS),
+  sql('ch26-ex-don', `${NEXT_LOG}\n${gift(9013, 'Club de voile', 70)}`, [/1 row created\./], NO_ORA_ERROR),
+  sql('ch26-ex-panne', 'SHUTDOWN ABORT', [/ORACLE instance shut down\./]),
+  sql('ch26-ex-failover', `ALTER DATABASE FAILOVER TO secours;\nALTER DATABASE OPEN;\n${ROLE}\n${GIFTS_TOTAL}`, [/PRIMARY\s+READ WRITE$/m, /^\s+3316\s+34580\.5$/m], NO_ORA_ERROR, SECOURS),
+  sql('ch26-ex-incarnation', 'SELECT standby_became_primary_scn FROM v$database;\nSELECT incarnation#, resetlogs_change#, status\n  FROM v$database_incarnation ORDER BY incarnation# DESC FETCH FIRST 2 ROWS ONLY;', [/STANDBY_BECAME_PRIMARY_SCN/, /CURRENT$/m], NO_ORA_ERROR, SECOURS),
+  sql('ch26-ex-deux', `STARTUP MOUNT\n${ROLE}`, [/PRIMARY\s+MOUNTED$/m], NO_ORA_ERROR),
+  oracle('ch26-ex-reintegrer', ORA, `SCN=$(sqlplus -s sys/oracle@secours as sysdba <<'FIN'\nSET HEADING OFF PAGESIZE 0\nSELECT standby_became_primary_scn FROM v$database;\nFIN\n)\necho "retour au SCN $SCN"\nsqlplus -s / as sysdba <<FIN\nFLASHBACK DATABASE TO SCN $SCN;\nALTER DATABASE CONVERT TO PHYSICAL STANDBY;\nSHUTDOWN IMMEDIATE\nSTARTUP MOUNT\n${APPLY}\nFIN`, [/retour au SCN\s+\d+/, /Flashback complete\./, /Database mounted\.\n+Database altered\./]),
+  sql('ch26-ex-suivre', `ALTER SYSTEM SET log_archive_dest_state_2 = ENABLE;\n${gift(9013, 'Club de voile', 70)}\n${NEXT_LOG}\n${DESTINATION}`, [/1 row created\./, IN_SYNC], { ...NO_ORA_ERROR, advanceMs: 5 * MINUTE }, SECOURS),
+  sql('ch26-ex-retour', 'ALTER DATABASE SWITCHOVER TO orcl;', [/Database altered\./], NO_ORA_ERROR, SECOURS),
+  sql('ch26-ex-maison', `ALTER DATABASE OPEN;\n${ROLE}\n${GIFTS_TOTAL}`, [/PRIMARY\s+READ WRITE$/m, /^\s+3317\s+34650\.5$/m], NO_ORA_ERROR),
+  sql('ch26-ex-secours', `STARTUP MOUNT\nALTER DATABASE FLASHBACK ON;\n${APPLY}`, [/Database altered\.\n+Database altered\./], NO_ORA_ERROR, SECOURS),
+  rman('ch26-ex-sauver', 'BACKUP DATABASE PLUS ARCHIVELOG;', [/Finished backup/], { ...NO_RMAN_ERROR, head: 0, tail: 4, shows: [/^connected/] }),
+];
+
+const CRON_LOGS = '0 8-19 * * * /home/oracle/rman/sauvegarde.sh journaux';
+const RESYNC = 'ALTER SYSTEM SET log_archive_dest_state_2 = ENABLE;';
+
+const CHAPTER_27: readonly TutorialStep[] = [
+  oracle('ch27-a-coulisses', ORA, "crontab -l | grep -v journaux | crontab -\nrman target / <<'FIN' > /dev/null\nCONFIGURE CONTROLFILE AUTOBACKUP OFF;\nFIN\necho 'Et voila, bien range !'", [/bien range/]),
+  sql('ch27-a-roles', 'SELECT database_role, open_mode, log_mode, flashback_on\n  FROM v$database;', [/^PRIMARY\s+READ WRITE\s+ARCHIVELOG\s+YES$/m], NO_ORA_ERROR),
+  sql('ch27-a-travaux', "SELECT TO_CHAR(end_time, 'DD/MM HH24:MI') AS fin, input_type, status\n  FROM v$rman_backup_job_details\n WHERE end_time > SYSDATE - 4/24\n ORDER BY end_time;", [/DB FULL\s+COMPLETED/], { forbids: [/FAILED/] }),
+  sql('ch27-a-fichiers', 'SELECT file#, error FROM v$recover_file;\nSELECT file#, block# FROM v$database_block_corruption;', [/no rows selected\n+no rows selected/], NO_ORA_ERROR),
+  rman('ch27-a-valider', 'RESTORE DATABASE VALIDATE;', [/Finished restore/], { ...NO_RMAN_ERROR, head: 0, tail: 0, shows: [/^RMAN> RESTORE/, /piece handle=/, /^Finished restore/] }),
+  rman('ch27-a-reglages', 'SHOW ALL;', [/CONFIGURE CONTROLFILE AUTOBACKUP OFF;/], NO_RMAN_ERROR),
+  oracle('ch27-a-cron', ORA, 'crontab -l', [/sauvegarde\.sh nuit/, /synchro\.sh/], { forbids: [/journaux/] }),
+  sql('ch27-a-secours', DESTINATION, [/^ERROR\s+UNKNOWN\s+0\s+0 RESOLVABLE GAP$/m], NO_ORA_ERROR),
+  rman('ch27-a-corriger-rman', 'CONFIGURE CONTROLFILE AUTOBACKUP ON;', [/CONFIGURE CONTROLFILE AUTOBACKUP ON;/], NO_RMAN_ERROR),
+  oracle('ch27-a-corriger-cron', ORA, `(crontab -l; echo '${CRON_LOGS}') | crontab -\ncrontab -l`, [/sauvegarde\.sh journaux/]),
+  sql('ch27-a-corriger-secours', `${RESYNC}\n${DESTINATION}`, [IN_SYNC], NO_ORA_ERROR),
+  sql('ch27-b-don', gift(9014, 'Fromagerie du Marche', 35), [/1 row created\./], { ...NO_ORA_ERROR, advanceMs: HOUR }),
+  sql('ch27-b-panne', `DROP TABLE refuge.adoptions PURGE;\n${NEXT_LOG}`, [/Table dropped\./], { ...NO_ORA_ERROR, advanceMs: 20 * MINUTE }),
+  sql('ch27-b-vie', gift(9015, 'Atelier du Pont', 60), [/1 row created\./], NO_ORA_ERROR),
+  sql('ch27-b-constat', `${ADOPTIONS_COUNT}\nFLASHBACK TABLE refuge.adoptions TO BEFORE DROP;\n${GIFTS_TOTAL}`, [/ORA-00942/, /ORA-38305: object not in RECYCLE BIN/, /^\s+3319\s+34745\.5$/m]),
+  sql('ch27-b-reculer', `${STOP_APPLY}\nFLASHBACK DATABASE TO TIMESTAMP SYSDATE - 30/1440;\nALTER DATABASE OPEN READ ONLY;\n${ADOPTIONS_COUNT}`, [/Flashback complete\./, /^\s+6$/m], NO_ORA_ERROR, SECOURS),
+  sql('ch27-b-rapporter', `CREATE DATABASE LINK passe CONNECT TO system IDENTIFIED BY oracle\n  USING 'secours';\nCREATE TABLE refuge.adoptions AS\n  SELECT * FROM refuge.adoptions@passe;\nALTER TABLE refuge.adoptions ADD PRIMARY KEY (adoption_id);\nALTER TABLE refuge.adoptions ADD FOREIGN KEY (animal_id) REFERENCES refuge.animaux;\nALTER TABLE refuge.adoptions ADD FOREIGN KEY (adoptant_id) REFERENCES refuge.adoptants;\nDROP DATABASE LINK passe;\n${ADOPTIONS_COUNT}\n${GIFTS_TOTAL}`, [/Table created\./, /^\s+6$/m, /^\s+3319\s+34745\.5$/m], NO_ORA_ERROR),
+  sql('ch27-b-avancer', `${REMOUNT}\n${APPLY}`, [/Database mounted\.\n+Database altered\./], NO_ORA_ERROR, SECOURS),
+  sql('ch27-b-verifier', `${NEXT_LOG}\n${RESYNC}\n${DESTINATION}`, [IN_SYNC], { ...NO_ORA_ERROR, advanceMs: 10 * MINUTE }),
+  sql('ch27-c-ines', STOP_APPLY, [/Database altered\./], NO_ORA_ERROR, SECOURS),
+  sql('ch27-c-dons', `${gift(9016, 'Ecole Jules Verne', 150)}\n${NEXT_LOG}\n${gift(9017, 'Chorale du Lavoir', 40)}\n${NEXT_LOG}`, [/1 row created\.[\s\S]*1 row created\./], { ...NO_ORA_ERROR, advanceMs: 30 * MINUTE }),
+  root('ch27-c-panne', 'SRV-ORA', 'pkill -9 -f ora_pmon_ORCL\nrm -rf /u01/app/oracle/oradata/ORCL /u02/oradata/ORCL\nls /u01/app/oracle/oradata | wc -l', [/^0$/m]),
+  sql('ch27-c-constat', 'SELECT status FROM v$instance;\nSTARTUP', [/ORA-01034/, /ORA-00205/]),
+  sql('ch27-c-retard', `${ROLE}\nCOLUMN name FORMAT a24\nCOLUMN value FORMAT a14\nSELECT name, value FROM v$dataguard_stats WHERE name LIKE '%lag';\nSELECT * FROM v$archive_gap;`, [/^transport lag\s+\+00 00:00:00$/m, /^apply lag\s+\+00 00:3\d:\d\d$/m, /no rows selected/], NO_ORA_ERROR, SECOURS),
+  sql('ch27-c-prendre', `ALTER DATABASE FAILOVER TO secours;\nALTER DATABASE OPEN;\n${ROLE}\n${GIFTS_TOTAL}\n${ADOPTIONS_COUNT}`, [/PRIMARY\s+READ WRITE$/m, /^\s+3321\s+34935\.5$/m, /^\s+6$/m], NO_ORA_ERROR, SECOURS),
+  rman('ch27-c-sauver', 'BACKUP DATABASE PLUS ARCHIVELOG;', [/Finished backup/, /Control File and SPFILE Autobackup/], { ...NO_RMAN_ERROR, head: 0, tail: 4, shows: [/^connected/] }, SECOURS),
+];
+
+const ANNEXES: readonly TutorialStep[] = [
+  sql('annexe-spparameter', "ALTER SYSTEM SET processes = 400 SCOPE = SPFILE;\nCOLUMN en_memoire FORMAT a12\nCOLUMN au_demarrage FORMAT a12\nSELECT p.name, p.value AS en_memoire, s.value AS au_demarrage\n  FROM v$parameter p JOIN v$spparameter s ON s.name = p.name\n WHERE p.name = 'processes';", [/^processes$|^processes\s/m, /\s400$/m], NO_ORA_ERROR, SECOURS),
+];
+
+export const PART_FOUR_STEPS: readonly TutorialStep[] = [...CHAPTER_23, ...CHAPTER_24, ...CHAPTER_25, ...CHAPTER_26, ...CHAPTER_27, ...ANNEXES];

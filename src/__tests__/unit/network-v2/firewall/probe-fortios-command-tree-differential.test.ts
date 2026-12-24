@@ -21,8 +21,8 @@ const real = (JSON.parse(readFileSync(join(__dirname, 'fixtures', 'fortios-7.6.2
 
 const SIMULATOR_ONLY: Readonly<Record<string, readonly string[]>> = {
   get: ['vdom'],
-  'get system': ['nat64', 'vdom-property'],
-  'get sys': ['nat64', 'vdom-property'],
+  'get system': ['vdom-property'],
+  'get sys': ['vdom-property'],
   'diagnose sys': ['checkused'],
   'diagnose netlink': ['port'],
 };

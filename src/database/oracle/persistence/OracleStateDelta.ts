@@ -11,6 +11,8 @@ export type { SchemaObjectKind, SchemaObjectRef };
 import { ROOT_CONTAINER_ID, ROOT_CONTAINER_NAME, type ServiceAttributes } from '../services/DatabaseServiceRegistry';
 import type { ApplicationContextDefinition, ApplicationContextType } from '../security/ApplicationContexts';
 
+import { adoptFields, changedFields, type SavedFields } from './FieldState';
+
 export interface SchemaObjectState extends SchemaObjectRef {
   ddl: string;
 }
@@ -34,6 +36,7 @@ export interface OracleDelta {
   services?: Array<{ name: string; networkName: string; container: string; attributes?: ServiceAttributes }>;
   contexts?: Array<{ namespace: string; schema: string; package: string; type: ApplicationContextType; created: string }>;
   droppedContexts?: string[];
+  security?: Readonly<Record<string, SavedFields>>;
 }
 
 interface RoleGrantRow { grantee: string; role: string; adminOption: boolean }
@@ -286,7 +289,7 @@ const profiles: DeltaSection = {
     for (const name of delta.droppedProfiles ?? []) db.catalog.dropProfile(name);
     for (const profile of delta.profiles ?? []) {
       const limits = new Map(profile.limits);
-      if (db.catalog.getProfiles().has(profile.name)) db.catalog.alterProfile(profile.name, limits);
+      if (profile.name === 'DEFAULT' || db.catalog.getProfiles().has(profile.name)) db.catalog.alterProfile(profile.name, limits);
       else db.catalog.createProfile(profile.name, limits);
     }
   },
@@ -377,8 +380,50 @@ const contexts: DeltaSection = {
   },
 };
 
+interface SecurityStore {
+  readonly name: string;
+  readonly fields: readonly string[];
+  hostIn(db: OracleDatabase): object | undefined;
+}
+
+const SECURITY_STORES: readonly SecurityStore[] = [
+  {
+    name: 'catalog', hostIn: (db) => db.catalog,
+    fields: [
+      'stmtAuditOpts', 'objAuditOpts', 'defaultObjectAudit', 'fgaPolicies', 'proxyUsers', 'proxyOnlyUsers', 'externalNames', 'defaultRoleSpecs',
+      'rlsPolicies', 'rlsPolicyGroups', 'rlsPolicyContexts', 'dvRealms', 'dvRoles', 'dvRealmAuth', 'dvCommandRules', 'dvFactors',
+      'dbLinks', 'directories', 'auditManagement',
+    ],
+  },
+  { name: 'unifiedPolicies', hostIn: (db) => db.catalog.unifiedPolicies, fields: ['policies', 'contexts'] },
+  { name: 'logins', hostIn: (db) => db.catalog.getSecurityEngine()?.loginTracker, fields: ['attempts'] },
+  { name: 'passwords', hostIn: (db) => db.catalog.getSecurityEngine()?.passwords, fields: ['history', 'lastChanged', 'forceExpired', 'expiredAt'] },
+  { name: 'networkAcls', hostIn: (db) => db.instance.networkAcls, fields: ['acls', 'assignments', 'sequence'] },
+  { name: 'redaction', hostIn: (db) => db.instance.redaction, fields: ['policies', 'columns'] },
+];
+
+const security: DeltaSection = {
+  capture(live, factory) {
+    const changed = SECURITY_STORES.flatMap((store) => {
+      const host = store.hostIn(live);
+      const original = store.hostIn(factory);
+      if (host === undefined || original === undefined) return [];
+      const fields = changedFields({ host, provisionedAt: live.catalog.provisionedAt }, { host: original, provisionedAt: factory.catalog.provisionedAt }, store.fields);
+      return Object.keys(fields).length === 0 ? [] : [[store.name, fields] as const];
+    });
+    return changed.length > 0 ? { security: Object.fromEntries(changed) } : {};
+  },
+  restore(db, delta) {
+    for (const store of SECURITY_STORES) {
+      const host = store.hostIn(db);
+      const state = delta.security?.[store.name];
+      if (host !== undefined && state !== undefined) adoptFields(host, state, store.fields);
+    }
+  },
+};
+
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts,
+  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security,
 ];
 
 export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase): OracleDelta | null {

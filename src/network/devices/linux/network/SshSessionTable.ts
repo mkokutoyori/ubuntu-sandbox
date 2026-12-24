@@ -67,6 +67,14 @@ export class SshSessionTable {
     return removed;
   }
 
+  closeAll(reason: string): void {
+    for (const session of this.list()) this.close(session.tty, reason);
+  }
+
+  loseEverySession(): void {
+    this.active.clear();
+  }
+
   recordFailedLogin(user: string, fromIp: string): void {
     this.sync?.appendFailure({ user, tty: 'ssh:notty', fromIp, at: this.now().getTime() });
   }

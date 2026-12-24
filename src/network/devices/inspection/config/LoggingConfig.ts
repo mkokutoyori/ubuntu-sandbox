@@ -10,6 +10,7 @@ import { DEFAULT_ADJACENCY_LOGGING, adjacencyChangeIsLogged } from '@/network/os
 import {
   getManagementService, getNtpAgent,
 } from '@/network/equipment/RouterServiceCapabilities';
+import type { InfoCenterConfig } from '@/network/devices/router/management/InfoCenterConfig';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { timeTicksOfMs } from '@/network/snmp/types';
 
@@ -393,6 +394,30 @@ export function deviceClockSource(device: unknown): LoggingClockSource {
   };
 }
 
+interface SavedLogLine {
+  readonly ts: number;
+  readonly severity: Severity;
+  readonly tag: string;
+  readonly text: string;
+  readonly mnemonic: string;
+  readonly rendu: string;
+}
+
+export interface SavedLogBuffer {
+  readonly lines: readonly SavedLogLine[];
+  readonly sequence: number;
+}
+
+const INTERFACE_WENT_DOWN = /changed state to (?:administratively )?down$/;
+
+type InfoCenterBuffers = Pick<InfoCenterConfig, 'destinationChannel' | 'channelNames' | 'logbufferSize'>;
+
+export function renderVrpLogbuffer(logging: LoggingConfig, infoCenter: InfoCenterBuffers | undefined, threshold?: number | null): string {
+  if (infoCenter === undefined) return logging.renderHuawei(undefined, threshold);
+  const channel = infoCenter.destinationChannel.logbuffer;
+  return logging.renderHuawei({ size: infoCenter.logbufferSize, channel, channelName: infoCenter.channelNames[channel] }, threshold);
+}
+
 export class LoggingConfig {
   enabled = true;                       // `logging on` (IOS default on)
   buffered = false;
@@ -558,6 +583,21 @@ export class LoggingConfig {
     this.heldUntilBoot ??= [];
   }
 
+  async duringStartup(load?: () => Promise<void>): Promise<void> {
+    this.holdUntilBoot();
+    try {
+      await load?.();
+    } finally {
+      this.releaseLinesOfStartup();
+    }
+  }
+
+  private releaseLinesOfStartup(): void {
+    const held = this.heldUntilBoot ?? [];
+    this.heldUntilBoot = null;
+    for (const entry of held) if (!INTERFACE_WENT_DOWN.test(entry[2])) this.append(...entry);
+  }
+
   completeBoot(configuredFromMemory: boolean, softwareBanner: readonly string[]): void {
     const held = this.heldUntilBoot ?? [];
     this.heldUntilBoot = null;
@@ -625,10 +665,24 @@ export class LoggingConfig {
    * re-date every message already logged, and a message logged before the
    * clock was set would silently acquire the new date.
    */
-  private readonly messages: Array<{
-    ts: number; severity: Severity;
-    tag: string; text: string; mnemonic: string; rendu: string;
-  }> = [];
+  private readonly messages: SavedLogLine[] = [];
+
+  savedBuffer(): SavedLogBuffer | undefined {
+    if (this.messages.length === 0) return undefined;
+    return { lines: this.messages.map((line) => ({ ...line })), sequence: this.seqCounter };
+  }
+
+  restoreBuffer(saved: SavedLogBuffer): void {
+    this.messages.unshift(...saved.lines);
+    this.logged.buffer += saved.lines.length;
+    this.seqCounter += saved.sequence;
+    this.trimBuffer();
+  }
+
+  private trimBuffer(): void {
+    const capacity = Math.max(16, Math.floor(this.bufferedSize / 80));
+    if (this.messages.length > capacity) this.messages.splice(0, this.messages.length - capacity);
+  }
 
   attachClockSource(source: LoggingClockSource): void { this.clock = source; }
 
@@ -730,7 +784,7 @@ export class LoggingConfig {
     const mois = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
       'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()];
     const pad = (n: number) => String(n).padStart(2, '0');
-    const marque = (this.clock?.authoritative() ?? false) ? ' ' : '*';
+    const marque = (this.clock?.authoritative() ?? false) ? '' : '*';
     const annee = spec.year ? ` ${d.getUTCFullYear()}` : '';
     let stamp = `${marque}${mois} ${padToWidth(String(d.getUTCDate()), 2, 'right')}${annee} `
       + `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
@@ -908,8 +962,7 @@ export class LoggingConfig {
     this.messages.push({
       ts, severity: 'debugging', tag: 'debug', text, mnemonic: DEBUG_VERBATIM, rendu });
     this.logged.buffer++;
-    const cap = Math.max(16, Math.floor(this.bufferedSize / 80));
-    while (this.messages.length > cap) this.messages.shift();
+    this.trimBuffer();
     return rendu;
   }
 
@@ -994,8 +1047,7 @@ export class LoggingConfig {
     if (this.SEVERITY_ORDER[severity] <= this.SEVERITY_ORDER[this.bufferedSeverity] && passeMd('buffered')) {
       this.messages.push({ ts, severity, tag, text, mnemonic, rendu });
       this.logged.buffer++;
-      const cap = Math.max(16, Math.floor(this.bufferedSize / 80));
-      while (this.messages.length > cap) this.messages.shift();
+      this.trimBuffer();
       this.nextSeq++;
       this.persistLine(rendu);
     }

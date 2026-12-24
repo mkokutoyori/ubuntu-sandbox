@@ -17,19 +17,19 @@ import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
-import { __resetBrokers } from '@/terminal/commands/DgmgrlCommands';
 import { BackupKey, DeviceCatalogRegistry } from '@/terminal/subshells/rman';
-import { addStandbyRedoLogs, buildRmanLab, type RmanLab } from '../../support/rmanLab';
+import { addStandbyRedoLogs, buildRmanLab, prepareBrokers, type RmanLab } from '../../support/rmanLab';
 
 let lab: RmanLab;
 
 beforeEach(async () => {
-  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); BackupKey._reset(); DeviceCatalogRegistry._reset(); __resetBrokers();
+  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); BackupKey._reset(); DeviceCatalogRegistry._reset();
   lab = await buildRmanLab();
   lab.sql(lab.prod, 'SHUTDOWN IMMEDIATE;');
   lab.sql(lab.prod, 'STARTUP MOUNT;');
   lab.sql(lab.prod, 'ALTER DATABASE ARCHIVELOG;');
   lab.sql(lab.prod, 'ALTER DATABASE OPEN;');
+  prepareBrokers(lab);
   lab.sql(lab.dr, 'SHUTDOWN IMMEDIATE;');
   lab.sql(lab.dr, 'STARTUP NOMOUNT;');
   lab.sh(lab.prod, `rman target / <<'EOF'\nCONNECT AUXILIARY sys/oracle@${lab.drIp}:1521/ORCL;\nDUPLICATE TARGET DATABASE FOR STANDBY FROM ACTIVE DATABASE DORECOVER NOFILENAMECHECK;\nEOF`);
@@ -72,14 +72,14 @@ describe('standby redo logs', () => {
     expect(dgmgrl(lab.prod, 'SHOW CONFIGURATION;')).toMatch(/Configuration Status:\s+SUCCESS/);
   });
 
-  it('a standby with none is an error: ORA-16789 under the member, in SHOW DATABASE and as the configuration status', () => {
+  it('a standby with none is a warning: ORA-16789 under the member, in SHOW DATABASE and as the configuration status', () => {
     configured();
     const configuration = dgmgrl(lab.prod, 'SHOW CONFIGURATION;');
-    expect(configuration).toContain('Error: ORA-16789: standby redo logs configured incorrectly');
-    expect(configuration).toMatch(/Configuration Status:\s+ORA-16789[^\n]*\s+ERROR/);
+    expect(configuration).toContain('Warning: ORA-16789: standby redo logs configured incorrectly');
+    expect(configuration).toMatch(/Configuration Status:\s+WARNING/);
     const database = dgmgrl(lab.prod, "SHOW DATABASE 'ORCL_STB';");
-    expect(database).toContain('Database Error(s):');
-    expect(database).toMatch(/Database Status:\s+ERROR/);
+    expect(database).toContain('Database Warning(s):');
+    expect(database).toMatch(/Database Status:\s+WARNING/);
   });
 
   it('adding the standby redo logs on the standby clears the error', () => {
@@ -90,11 +90,13 @@ describe('standby redo logs', () => {
 
   it('fast-start failover needs standby redo logs on the primary and on the target', () => {
     configured();
-    dgmgrl(lab.prod, "EDIT DATABASE 'ORCL_STB' SET PROPERTY LogXptMode='SYNC';", 'EDIT CONFIGURATION SET PROTECTION MODE AS MaxAvailability;');
-    expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER;')).toContain('ORA-16693');
+    const synchronousMode = (): string => dgmgrl(lab.prod, "EDIT DATABASE 'ORCL_STB' SET PROPERTY LogXptMode='SYNC';");
+    expect(synchronousMode()).toContain('Error: ORA-16789: standby redo logs configured incorrectly');
     lab.sql(lab.prod, SRL);
     expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER;')).toContain('ORA-16693');
     lab.sql(lab.dr, SRL);
+    expect(synchronousMode()).toContain('Property "logxptmode" updated');
+    dgmgrl(lab.prod, 'EDIT CONFIGURATION SET PROTECTION MODE AS MaxAvailability;');
     expect(dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER;')).toContain('Enabled in Zero Data Loss Mode.');
   });
 

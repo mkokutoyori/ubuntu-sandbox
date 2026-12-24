@@ -1,7 +1,7 @@
 import { type JournalRecord } from './JournalRecord';
 import { type JournalFileInfo } from './JournalctlTool';
-import { concat, utf8 } from './JournalText';
-import { bytesToBinaryString } from '@/crypto/encoding';
+import { utf8 } from './JournalText';
+import { bytesToBinaryString, concatBytes } from '@/crypto/encoding';
 import { SealChain, type SealKey } from './seal/SealChain';
 import { JournalImage } from './format/JournalImage';
 import { jenkinsHash64 } from './format/JenkinsHash';
@@ -30,6 +30,8 @@ export class JournalFull extends Error {
 export interface SeqnumCounter {
   next: number;
 }
+
+const hexOf = (id: Uint8Array): string => Array.from(id, (byte) => byte.toString(16).padStart(2, '0')).join('');
 
 const key = (bytes: Uint8Array): string => bytesToBinaryString(bytes);
 
@@ -126,6 +128,13 @@ export class JournalFile {
     this.image.setState(STATE_ONLINE);
   }
 
+  static opened(identity: FileIdentity, bytes: Uint8Array): JournalFile {
+    const idAt = (offset: number): string => hexOf(bytes.subarray(offset, offset + 16));
+    const file = new JournalFile({ ...identity, seal: null, fileId: idAt(HEADER.fileId), machineId: idAt(HEADER.machineId), seqnumId: idAt(HEADER.seqnumId) });
+    file.loadBytes(bytes);
+    return file;
+  }
+
   get state(): FileState {
     return STATE_NAMES[this.image.state] ?? 'ONLINE';
   }
@@ -164,10 +173,9 @@ export class JournalFile {
   loadBytes(bytes: Uint8Array): void {
     this.image.load(bytes);
     this.allocated = bytes.length;
-    const hex = (id: Uint8Array): string => Array.from(id, (byte) => byte.toString(16).padStart(2, '0')).join('');
     this.records.length = 0;
     for (const entry of this.image.readEntries()) {
-      this.records.push({ ...buildRecord(entry.payloads, entry.realtime, entry.monotonic, entry.seqnum, this.identity.seqnumId, hex(entry.bootId)), xorHash: entry.xorHash.toString(16) });
+      this.records.push({ ...buildRecord(entry.payloads, entry.realtime, entry.monotonic, entry.seqnum, this.identity.seqnumId, hexOf(entry.bootId)), xorHash: entry.xorHash.toString(16) });
     }
     this.version++;
   }
@@ -273,9 +281,11 @@ export class JournalFileSet {
   private readonly files: JournalFile[] = [];
   private readonly seqnum: SeqnumCounter;
 
-  constructor(private readonly newFile: (index: number) => FileIdentity, firstSeqnum: number | SeqnumCounter = 1, firstHasTemplate = false) {
+  constructor(private readonly newFile: (index: number) => FileIdentity, firstSeqnum: number | SeqnumCounter = 1, firstHasTemplate = false, existing: readonly JournalFile[] = []) {
     this.seqnum = typeof firstSeqnum === 'number' ? { next: firstSeqnum } : firstSeqnum;
-    this.files.push(new JournalFile({ ...newFile(0), hasTemplate: firstHasTemplate }));
+    this.files.push(...existing);
+    const newest = this.files.at(-1);
+    if (newest === undefined || newest.state === 'ARCHIVED') this.files.push(new JournalFile({ ...newFile(existing.length), hasTemplate: firstHasTemplate || existing.length > 0 }));
   }
 
   get current(): JournalFile {
@@ -317,4 +327,4 @@ export class JournalFileSet {
   }
 }
 
-export const itemOf = (name: string, value: string | Uint8Array): Uint8Array => concat(utf8(`${name}=`), typeof value === 'string' ? utf8(value) : value);
+export const itemOf = (name: string, value: string | Uint8Array): Uint8Array => concatBytes([utf8(`${name}=`), typeof value === 'string' ? utf8(value) : value]);

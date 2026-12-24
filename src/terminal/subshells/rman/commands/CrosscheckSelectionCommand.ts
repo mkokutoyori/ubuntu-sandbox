@@ -1,3 +1,4 @@
+import { automaticChannelOpening } from '../core/channelAllocation';
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
@@ -12,7 +13,6 @@ import { completedWithin, parseCompletedClause } from '../core/completedTime';
 import { NO_ARCHIVED_LOG, NO_BACKUP, NO_CONTROLFILE_COPY, NO_DATAFILE_COPY, selectDatafileCopies } from '../core/datafileCopyListing';
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
 
-const CHANNEL = ['allocated channel: ORA_DISK_1', 'channel ORA_DISK_1: SID=100 device type=DISK'];
 
 export type CrosscheckSelection = 'FILTER' | 'BACKUPSET' | 'BACKUPPIECE' | 'ARCHIVELOG' | 'COPY' | 'CONTROLFILE_COPY' | 'CONTROLFILECOPY_TAG' | 'CONTROLFILECOPY_NAME' | 'COPY_TAG' | 'COPY_COMPLETED' | 'COPY_SPFILE';
 
@@ -20,13 +20,13 @@ export class CrosscheckSelectionCommand implements IRmanCommand<void> {
   readonly name = 'CROSSCHECK';
   constructor(private readonly selection: CrosscheckSelection) {}
 
-  execute(args: string[], { engine, catalog, ctx }: RmanCommandContext): Result<void, RmanError> {
+  execute(args: string[], { engine, catalog, ctx, pool }: RmanCommandContext): Result<void, RmanError> {
     const specification = args[0] ?? '';
     const snapshot = catalog.listAll();
     if (snapshot.ok === false) return snapshot;
     const backups = snapshot.value.sets.filter(set => set.type !== 'DATAFILECOPY' && set.type !== 'CONTROLFILECOPY');
     const failure = (...lines: string[]): Result<void, RmanError> =>
-      err(rmanStackAfter(CHANNEL, rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'crosscheck', formatFailureTime(rmanWall(ctx))), ...lines));
+      err(rmanStackAfter(automaticChannelOpening(pool), rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'crosscheck', formatFailureTime(rmanWall(ctx))), ...lines));
     switch (this.selection) {
       case 'FILTER': {
         const selected = selectBackupSetsByFilter(specification, backups, ctx);
@@ -79,7 +79,7 @@ export class CrosscheckSelectionCommand implements IRmanCommand<void> {
         return engine.run(JobBuilder.crosscheck('COPY', { setKeys: tagged.length === 0 ? '-1' : tagged.map(set => set.bsKey).join(','), withoutLogs: true }));
       }
       case 'COPY': {
-        const unknown = unknownCopyTargetFailure(specification, ctx.getDatafiles(), 'crosscheck', formatFailureTime(rmanWall(ctx)));
+        const unknown = unknownCopyTargetFailure(specification, ctx.getDatafiles(), 'crosscheck', formatFailureTime(rmanWall(ctx)), () => automaticChannelOpening(pool));
         if (unknown !== null) return err(unknown);
         const fileNo = /\bOF DATAFILE (\d+)\b/i.exec(specification)?.[1];
         const tablespace = /\bOF TABLESPACE (\S+)/i.exec(specification)?.[1]?.toUpperCase();

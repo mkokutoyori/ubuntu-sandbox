@@ -226,10 +226,10 @@ describe('the application is told the stream ended, after the data it ends (MUST
     expect(log).toContain('end@close-wait');
   });
 
-  it('after our own close, the peer FIN still ends the stream we are reading', () => {
+  it('after our own half-close, the peer FIN still ends the stream we are reading', () => {
     const { peer, connection, log } = lab();
     connection.socket.onEnd(() => log.push('end'));
-    connection.socket.close();
+    connection.socket.shutdownWrite();
     peer.send({ flags: 'A', sequence: PEER_ISN + 1, acknowledgement: connection.dutIsn + 2 });
     peer.send({ flags: 'PA', sequence: PEER_ISN + 1, acknowledgement: connection.dutIsn + 2, payload: 'last words' });
     peer.send({ flags: 'FA', sequence: PEER_ISN + 1 + 10, acknowledgement: connection.dutIsn + 2 });

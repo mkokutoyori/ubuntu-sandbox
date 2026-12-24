@@ -30,7 +30,8 @@ import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileMo
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
 import { OracleManagedRecovery } from '@/adapters/OracleManagedRecovery';
 import type { UtlFileStatus } from '@/database/oracle/UtlFileEngine';
-import { OracleBrokerDmon } from '@/adapters/OracleBrokerDmon';
+import { answerBrokerCommand } from '@/adapters/OracleBrokerDmon';
+import { OracleControlFileAutobackup } from '@/adapters/OracleControlFileAutobackup';
 import { OracleRoleTransition } from '@/adapters/OracleRoleTransition';
 import { OracleSystemdSync } from '@/adapters/OracleSystemdSync';
 import { OracleAuditSyslogSync } from '@/adapters/OracleAuditSyslogSync';
@@ -52,6 +53,7 @@ import { attachRacCacheFusionAgent, _resetRacCacheFusionAgentAttachments } from 
 import { DEFAULT_HOST_CLOCK, type OracleHostClock } from '@/database/oracle/time/OracleHostClock';
 import type { DatabaseIdentity, OracleHostIdentity } from '@/database/oracle/OracleInstance';
 import { IPAddress } from '@/network/core/types';
+import type { ClientProgram } from '@/network/equipment/HostCapabilities';
 
 const detachedOracleBuses: Map<string, IEventBus> = new Map();
 
@@ -72,13 +74,18 @@ const oracleFsSyncs: Map<string, OracleFilesystemSync> = new Map();
 const oracleRedoTransports: Map<string, OracleRedoTransport> = new Map();
 const oracleManagedRecoveries: Map<string, OracleManagedRecovery> = new Map();
 const oracleRoleTransitions: Map<string, OracleRoleTransition> = new Map();
-const oracleBrokerDmons: Map<string, OracleBrokerDmon> = new Map();
+const oracleAutobackups: Map<string, OracleControlFileAutobackup> = new Map();
 /** Per-device systemd sync adapter — wires oracle bus events to LinuxServiceManager. */
 const oracleSystemdSyncs: Map<string, OracleSystemdSync> = new Map();
 /** Per-device audit→syslog adapter — routes audit records to /var/log when AUDIT_SYSLOG_LEVEL is set. */
 const oracleAuditSyslogSyncs: Map<string, OracleAuditSyslogSync> = new Map();
 /** Per-device listener↔TcpStack binder — keeps TCP 1521 a genuinely connectable socket. */
 const oracleListenerTcpSyncs: Map<string, OracleListenerTcpSync> = new Map();
+
+function logWriterOf(database: OracleDatabase): ClientProgram {
+  const process = database.instance.getBackgroundProcesses().find(({ name }) => name === 'LGWR');
+  return { pid: process?.pid ?? 0, name: 'oracle', user: 'oracle' };
+}
 
 /**
  * Get or create an Oracle database for a device.
@@ -231,13 +238,13 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     // Database links resolve their USING clause through the same Oracle
     // Net client as sqlplus@/tnsping — alias in this device's
     // tnsnames.ora or EZConnect, possibly to a remote topology host.
-    db.setDbLinkResolver((connectString) => {
+    db.setDbLinkResolver((connectString, client) => {
       const local = EquipmentRegistry.getInstance().getById(deviceId);
       if (!local) {
         return { ok: false, error: 'ORA-12154: TNS:could not resolve the connect identifier specified' };
       }
       return resolveOracleConnectTarget(
-        local as import('@/network').HostCapableDevice, connectString, getOracleDatabase);
+        local as import('@/network').HostCapableDevice, connectString, getOracleDatabase, client);
     });
 
     const startingDatabase = db;
@@ -252,7 +259,7 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
       resolveDevice: (id) => EquipmentRegistry.getInstance().getById(id) ?? null,
       resolveDatabase: (id) => oracleInstances.get(id) ?? null,
       dial: (local, identifier) => {
-        const r = resolveOracleConnectTarget(local, identifier, getOracleDatabase);
+        const r = resolveOracleConnectTarget(local, identifier, getOracleDatabase, logWriterOf(startingDatabase));
         if (r.ok === false) return { ok: false, error: r.error };
         return { ok: true, session: r.session as never };
       },
@@ -272,7 +279,7 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
       resolveDevice: (id) => EquipmentRegistry.getInstance().getById(id) ?? null,
       resolveDatabase: (id) => oracleInstances.get(id) ?? null,
       dial: (local, identifier) => {
-        const r = resolveOracleConnectTarget(local, identifier, getOracleDatabase);
+        const r = resolveOracleConnectTarget(local, identifier, getOracleDatabase, logWriterOf(startingDatabase));
         if (r.ok === false) return { ok: false, error: r.error };
         return { ok: true, session: r.session as never };
       },
@@ -280,12 +287,14 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     roleTransition.start();
     oracleRoleTransitions.set(deviceId, roleTransition);
 
-    const brokerDmon = new OracleBrokerDmon(oracleBusFor(deviceId), {
+    db.instance.setBrokerCommandPort((command) => answerBrokerCommand(EquipmentRegistry.getInstance().getById(deviceId) as unknown as import('@/network').HostCapableDevice ?? null, startingDatabase, command));
+
+    const autobackup = new OracleControlFileAutobackup(oracleBusFor(deviceId), {
       resolveDevice: (id) => EquipmentRegistry.getInstance().getById(id) ?? null,
       resolveDatabase: (id) => oracleInstances.get(id) ?? null,
-    });
-    brokerDmon.start();
-    oracleBrokerDmons.set(deviceId, brokerDmon);
+    }, deviceId);
+    autobackup.start();
+    oracleAutobackups.set(deviceId, autobackup);
 
     const systemd = new OracleSystemdSync(oracleBusFor(deviceId), {
       resolveDevice: (id) => EquipmentRegistry.getInstance().getById(id) ?? null,
@@ -324,6 +333,7 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     sync.primeDatafiles(deviceId);
     sync.primeSgaMemory(deviceId);
     listenerTcp.primeListener(deviceId);
+    db.instance.listener.announceStart();
 
     if (racInfo) {
       // instance_name defaults to the SID (initParameters()); a RAC
@@ -645,7 +655,14 @@ export function restoreOracleState(deviceId: string, state: OracleTopologyState)
   const sync = oracleFsSyncs.get(deviceId);
   restoreOracleDelta(db, state);
   sync?.materializeRestoredStorage(deviceId);
-  sync?.removeFilesTheDatabaseLeft(deviceId, databaseFilesOf(factoryOracleDatabase()));
+  sync?.removeFilesTheDatabaseLeft(deviceId, factoryDatabaseFiles());
+}
+
+let filesOfAFactoryDatabase: readonly string[] | null = null;
+
+function factoryDatabaseFiles(): readonly string[] {
+  filesOfAFactoryDatabase ??= Object.freeze(databaseFilesOf(factoryOracleDatabase()));
+  return filesOfAFactoryDatabase;
 }
 
 export function removeOracleDatabase(deviceId: string): void {
@@ -657,8 +674,8 @@ export function removeOracleDatabase(deviceId: string): void {
   oracleManagedRecoveries.delete(deviceId);
   oracleRoleTransitions.get(deviceId)?.stop();
   oracleRoleTransitions.delete(deviceId);
-  oracleBrokerDmons.get(deviceId)?.stop();
-  oracleBrokerDmons.delete(deviceId);
+  oracleAutobackups.get(deviceId)?.stop();
+  oracleAutobackups.delete(deviceId);
   oracleSystemdSyncs.get(deviceId)?.stop();
   oracleSystemdSyncs.delete(deviceId);
   oracleAuditSyslogSyncs.get(deviceId)?.stop();
@@ -702,8 +719,8 @@ export function resetAllOracleInstances(): void {
   oracleManagedRecoveries.clear();
   for (const r of oracleRoleTransitions.values()) r.stop();
   oracleRoleTransitions.clear();
-  for (const d of oracleBrokerDmons.values()) d.stop();
-  oracleBrokerDmons.clear();
+  for (const autobackup of oracleAutobackups.values()) autobackup.stop();
+  oracleAutobackups.clear();
   oracleFsSyncs.clear();
   for (const sync of oracleSystemdSyncs.values()) sync.stop();
   oracleSystemdSyncs.clear();
@@ -741,6 +758,7 @@ const ORACLE_HOME_PROGRAMS: Readonly<Record<string, number>> = {
   sqlldr: 0o751,
   orapwd: 0o751,
   adrci: 0o751,
+  dgmgrl: 0o751,
   dbca: 0o750,
 };
 
@@ -805,7 +823,7 @@ ADR_BASE_LISTENER = ${oracleBase}
 `,
     // sqlnet.ora
     [`${oracleHome}/network/admin/sqlnet.ora`]:
-`NAMES.DIRECTORY_PATH = (TNSNAMES, LDAP)
+`NAMES.DIRECTORY_PATH= (TNSNAMES, EZCONNECT)
 SQLNET.AUTHENTICATION_SERVICES = (NTS)
 SQLNET.EXPIRE_TIME = 10
 `,

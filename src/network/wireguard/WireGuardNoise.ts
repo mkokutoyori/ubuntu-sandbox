@@ -28,11 +28,6 @@ const INITIAL_HASH = new Blake2s().update(INITIAL_CHAINING_KEY).update(IDENTIFIE
 
 export { equalBytes };
 
-export function concat(...parts: readonly Uint8Array[]): Uint8Array {
-  return concatBytes(parts);
-}
-
-
 export function generatePrivateKey(random: RandomSource = systemRandom): Uint8Array {
   return clampScalar(random(KEY_LEN));
 }
@@ -45,9 +40,9 @@ function kdf(chainingKey: Uint8Array, data: Uint8Array, outputs: 1 | 2 | 3): Uin
   const secret = hmacBlake2s(chainingKey, data);
   const first = hmacBlake2s(secret, Uint8Array.of(1));
   if (outputs === 1) return [first];
-  const second = hmacBlake2s(secret, concat(first, Uint8Array.of(2)));
+  const second = hmacBlake2s(secret, concatBytes([first, Uint8Array.of(2)]));
   if (outputs === 2) return [first, second];
-  const third = hmacBlake2s(secret, concat(second, Uint8Array.of(3)));
+  const third = hmacBlake2s(secret, concatBytes([second, Uint8Array.of(3)]));
   return [first, second, third];
 }
 
@@ -85,7 +80,7 @@ function nonceOf(counter: bigint): Uint8Array {
 
 export function aeadSeal(key: Uint8Array, counter: bigint, aad: Uint8Array, plaintext: Uint8Array): Uint8Array {
   const { ciphertext, tag } = chacha20Poly1305Encrypt(key, nonceOf(counter), aad, plaintext);
-  return concat(ciphertext, tag);
+  return concatBytes([ciphertext, tag]);
 }
 
 export function aeadOpen(key: Uint8Array, counter: bigint, aad: Uint8Array, sealed: Uint8Array): Uint8Array | null {
@@ -139,7 +134,7 @@ export function compareBytes(a: Uint8Array, b: Uint8Array): number {
 }
 
 export function mac1KeyFor(publicKey: Uint8Array): Uint8Array {
-  return blake2s(concat(MAC1_LABEL, publicKey));
+  return blake2s(concatBytes([MAC1_LABEL, publicKey]));
 }
 
 export function addMacs(message: Uint8Array, remotePublic: Uint8Array): void {

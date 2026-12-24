@@ -2,6 +2,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import type { LinuxCommandExecutor } from '../LinuxCommandExecutor';
 import type { JournalctlHost, PathStat } from './JournalctlTool';
 import { systemdCatalog } from './Catalog';
+import { systemdPalette, type SystemdPalette } from '../systemd/SystemdColors';
 import { kernelHostname } from '../KernelHostname';
 
 const INTERPRETER = /^#!\s*(\S+)/;
@@ -12,13 +13,14 @@ function randomId128(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export function journalctlHost(executor: LinuxCommandExecutor, onTty = false): JournalctlHost {
+export function journalctlHost(executor: LinuxCommandExecutor, onTty = false, palette: SystemdPalette = systemdPalette(false)): JournalctlHost {
   const { vfs, userMgr } = executor;
   const journald = executor.logMgr.journald;
   const groupNames = (): string[] => userMgr.processGroups().map((group) => group.name);
   const machineId = (): string => executor.identity.machineId;
   const keyPath = (): string => `/var/log/journal/${machineId()}/fss`;
   return {
+    palette,
     sealing: {
       persistentDirectory: () => {
         const inode = vfs.resolveInode('/var/log/journal');
@@ -61,7 +63,7 @@ export function journalctlHost(executor: LinuxCommandExecutor, onTty = false): J
     journalDirectory: () => journald.directory,
     hasJournalFiles: () => journald.records().length > 0,
     nowUsec: () => simulationNowMs() * 1000,
-    zoneName: () => executor.identity.timezone || 'UTC',
+    zoneName: () => executor.localZone(),
     uid: () => userMgr.currentUid,
     canReadJournal: () => userMgr.currentUid === 0 || groupNames().some((name) => name === 'adm' || name === 'systemd-journal'),
     currentBootId: () => journald.bootId,

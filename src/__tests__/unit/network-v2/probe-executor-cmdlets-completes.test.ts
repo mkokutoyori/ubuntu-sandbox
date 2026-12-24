@@ -18,17 +18,16 @@
  *    `Set-ExecutionPolicy` rendait la chaine vide en ne rangeant RIEN,
  *    si bien que `Set-ExecutionPolicy Restricted` suivi de
  *    `Get-ExecutionPolicy` repondait `RemoteSigned` : la machine niait le
- *    reglage qu'on venait de faire. Et la constante etait fausse pour un
- *    poste CLIENT, dont le defaut documente est `Restricted` (`RemoteSigned`
- *    etant celui d'un SERVEUR) ;
+ *    reglage qu'on venait de faire. PowerShell 7 livre `RemoteSigned`, poste
+ *    ou serveur, dans `$PSHOME\powershell.config.json` (build.psm1 v7.6.0) et
+ *    y range la portee LocalMachine (PSConfiguration.cs), pas au registre ;
  *  - `net` et `netsh` restent DELIBEREMENT servis par l'executeur : ce
  *    sont des programmes de cmd que PowerShell delegue, pas des cmdlets.
  *
  * Le reglage a un CONSOMMATEUR reel : `PSRuntime` execute vraiment les
  * fichiers `.ps1` (invocation nue, `&` et `.`), et ne consultait aucune
- * politique. Un poste sorti d'usine executait donc un script alors que
- * `Restricted` est son defaut — l'inverse de ce qu'un vrai Windows fait,
- * et le laboratoire le plus classique de PowerShell.
+ * politique : `Restricted` n'empechait rien, le laboratoire le plus classique
+ * de PowerShell.
  *
  * Un cas ecrit `-Scope "Process"` ENTRE GUILLEMETS. Ce n'etait pas une
  * coquetterie : en position d'ARGUMENT, `Process` n'etait pas lu comme un
@@ -108,9 +107,9 @@ describe('les cmdlets restees dans l executeur sont servies par l interpreteur',
 });
 
 describe('Set-ExecutionPolicy range, et Get-ExecutionPolicy relit', () => {
-  it('le defaut d un poste CLIENT est Restricted', async () => {
+  it('le defaut d un poste CLIENT est RemoteSigned, comme le livre PowerShell 7', async () => {
     const ps = shell(client());
-    expect((await ps('Get-ExecutionPolicy')).trim()).toBe('Restricted');
+    expect((await ps('Get-ExecutionPolicy')).trim()).toBe('RemoteSigned');
   });
 
   it('le defaut d un SERVEUR est RemoteSigned', async () => {
@@ -121,8 +120,8 @@ describe('Set-ExecutionPolicy range, et Get-ExecutionPolicy relit', () => {
 
   it('ce que Set-ExecutionPolicy pose, Get-ExecutionPolicy le rend', async () => {
     const ps = shell(client());
-    await ps('Set-ExecutionPolicy RemoteSigned');
-    expect((await ps('Get-ExecutionPolicy')).trim()).toBe('RemoteSigned');
+    await ps('Set-ExecutionPolicy AllSigned');
+    expect((await ps('Get-ExecutionPolicy')).trim()).toBe('AllSigned');
   });
 
   it('la portee Process prime la portee LocalMachine', async () => {
@@ -145,7 +144,7 @@ describe('Set-ExecutionPolicy range, et Get-ExecutionPolicy relit', () => {
     const ps = shell(client());
     const out = await ps('Set-ExecutionPolicy Zorglub');
     expect(out).toContain("Cannot validate argument on parameter 'ExecutionPolicy'");
-    expect((await ps('Get-ExecutionPolicy')).trim()).toBe('Restricted');
+    expect((await ps('Get-ExecutionPolicy')).trim()).toBe('RemoteSigned');
   });
 
   it('une portee de strategie de groupe ne se pose pas depuis la cmdlet', async () => {
@@ -154,13 +153,12 @@ describe('Set-ExecutionPolicy range, et Get-ExecutionPolicy relit', () => {
     expect(out).toContain('Group Policy');
   });
 
-  it('le reglage traverse le registre, donc reg query le voit', async () => {
+  it('le reglage traverse powershell.config.json, donc type le voit', async () => {
     const pc = client();
     const ps = shell(pc);
     await ps('Set-ExecutionPolicy AllSigned -Scope LocalMachine');
-    const out = await pc.executeCmdCommand(
-      'reg query "HKLM\\SOFTWARE\\Microsoft\\PowerShell\\1\\ShellIds\\Microsoft.PowerShell"');
-    expect(out).toContain('AllSigned');
+    const out = await pc.executeCmdCommand('type "C:\\Program Files\\PowerShell\\7\\powershell.config.json"');
+    expect(out).toContain('"Microsoft.PowerShell:ExecutionPolicy":"AllSigned"');
   });
 });
 

@@ -11,6 +11,7 @@
 
 
 
+import { DEFAULT_LISTENER } from '../listener/ListenerConfiguration';
 import type { OracleBlockCorruptionType } from '../events';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import {
@@ -53,6 +54,10 @@ export class OracleRuntimeStateActor {
   /** Bus events processed since last drain — used to schedule drains
    *  without needing a wall-clock timer. */
   private eventsSinceLastDrain = 0;
+  private nextArchivedLogRecid(): number {
+    return this.state.archivedLogs.length + this.state.shippedLogs.length + 1;
+  }
+
   /** How often to drain (in handled events). 256 means we sweep once
    *  every ≈256 published events, which keeps drain cost amortised. */
   private static readonly DRAIN_INTERVAL = 256;
@@ -81,6 +86,10 @@ export class OracleRuntimeStateActor {
         deviceId: string; sid: string; newState: 'SHUTDOWN' | 'NOMOUNT' | 'MOUNT' | 'OPEN';
       }>((p) => {
         if (p.newState === 'SHUTDOWN') this.clearVolatileState();
+      })),
+
+      this.bus.subscribe('oracle.instance.background-process-started', scoped<{ deviceId: string; sessionSid: number }>((p) => {
+        this.state.statistics.logon(p.sessionSid);
       })),
 
       this.bus.subscribe('oracle.session.connected', scoped<{
@@ -192,9 +201,9 @@ export class OracleRuntimeStateActor {
 
       this.bus.subscribe('oracle.archive-log.created', scoped<{
         deviceId: string; sequence: number; path: string; scn?: number; resetlogsId: number;
-        firstScn?: number; firstTime?: number; nextTime?: number;
+        firstScn?: number; firstTime?: number; nextTime?: number; origin?: string; creator?: string;
       }>((p) => {
-        const recid = this.state.archivedLogs.length + 1;
+        const recid = this.nextArchivedLogRecid();
         const now = hostNowMs();
         const previous = this.state.archivedLogs[this.state.archivedLogs.length - 1];
         const nextScn = p.scn ?? (previous ? previous.nextScn + 1 : 1);
@@ -208,8 +217,22 @@ export class OracleRuntimeStateActor {
           nextScn,
           firstTime: p.firstTime ?? (previous ? previous.nextTime : now - 60_000),
           nextTime: p.nextTime ?? now,
+          creator: p.creator ?? 'ARCH',
+          registrar: p.origin === 'RFS' ? 'RFS' : p.creator === 'SRMN' ? 'SRMN' : p.origin === 'CATALOG' ? 'RMAN' : 'ARCH',
         });
         this.state.counters.archiveLogs++;
+      })),
+
+      this.bus.subscribe('oracle.archive-log.shipped', scoped<{
+        deviceId: string; destId: number; service: string; creator: string; path: string;
+      }>((p) => {
+        const local = this.state.archivedLogs.find(log => log.name === p.path);
+        if (local === undefined) return;
+        const known = this.state.shippedLogs.some(log => log.destId === p.destId && log.sequence === local.sequence && log.resetlogsId === local.resetlogsId);
+        if (known) return;
+        this.state.shippedLogs.push({
+          ...local, recid: this.nextArchivedLogRecid(), name: p.service, destId: p.destId, creator: p.creator, registrar: p.creator, deleted: false, expired: false, unavailable: false,
+        });
       })),
 
       this.bus.subscribe('oracle.instance.alert-log-entry-added', scoped<{
@@ -473,8 +496,9 @@ export class OracleRuntimeStateActor {
       })),
 
       this.bus.subscribe('oracle.listener.event', scoped<{
-        deviceId: string; state: 'running' | 'stopped'; endpoint: string;
+        deviceId: string; listener: string; state: 'running' | 'stopped'; endpoint: string;
       }>((p) => {
+        if (p.listener !== DEFAULT_LISTENER) return;
         this.state.listenerState = p.state;
         this.state.listenerEndpoint = p.endpoint;
       })),
@@ -562,6 +586,7 @@ export class OracleRuntimeStateActor {
     capArray(this.state.longops, this.budget.longops);
     capArray(this.state.sessionMetrics, this.budget.sessionMetrics);
     capArray(this.state.archivedLogs, this.budget.archivedLogs);
+    capArray(this.state.shippedLogs, this.budget.archivedLogs);
     capArray(this.state.logHistory, this.budget.logHistory);
 
     capSqlCache(this.state.sqlCache, this.budget.sqlCacheMaxEntries);

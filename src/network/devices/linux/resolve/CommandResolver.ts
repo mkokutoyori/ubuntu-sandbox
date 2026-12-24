@@ -26,6 +26,7 @@ export interface ResolutionDetails {
   description?: string;
   special?: boolean;
   location?: FileLocation;
+  hashed?: boolean;
   definition?: string;
 }
 
@@ -64,7 +65,7 @@ export class CommandResolution {
       case 'keyword': return `${this.name} is a shell keyword`;
       case 'function': return `${this.name} is a function\n${this.details.definition}`;
       case 'builtin': return `${this.name} is a shell builtin`;
-      case 'file': return `${this.name} is ${this.details.location!.path}`;
+      case 'file': return this.details.hashed === true ? `${this.name} is hashed (${this.details.location!.path})` : `${this.name} is ${this.details.location!.path}`;
       case 'not-found': return `bash: type: ${this.name}: not found`;
     }
   }
@@ -83,6 +84,7 @@ export interface ShellIntrospection {
   builtinInfo(name: string): { description: string; special: boolean } | undefined;
   /** All $PATH (or direct-path) matches for `name`, in search order. */
   fileMatches(name: string): FileLocation[];
+  hashedLocation?(name: string): FileLocation | null;
 }
 
 export class CommandResolver {
@@ -93,7 +95,7 @@ export class CommandResolver {
    * element is the one that would actually run. `forcePath` (bash `type -P`
    * / `command -p`) skips the alias/keyword/function/builtin layers.
    */
-  resolveAll(name: string, opts: { forcePath?: boolean; skipFunctions?: boolean } = {}): CommandResolution[] {
+  resolveAll(name: string, opts: { forcePath?: boolean; skipFunctions?: boolean; all?: boolean } = {}): CommandResolution[] {
     const out: CommandResolution[] = [];
     if (!opts.forcePath) {
       const av = this.shell.aliasValue(name);
@@ -105,6 +107,8 @@ export class CommandResolver {
       const binfo = this.shell.builtinInfo(name);
       if (binfo) out.push(new CommandResolution(name, 'builtin', { description: binfo.description, special: binfo.special }));
     }
+    const hashed = opts.all !== true || opts.forcePath === true ? this.shell.hashedLocation?.(name) ?? null : null;
+    if (hashed !== null) return [...out, new CommandResolution(name, 'file', { location: hashed, hashed: true })];
     for (const loc of this.shell.fileMatches(name)) {
       out.push(new CommandResolution(name, 'file', { location: loc }));
     }

@@ -29,7 +29,7 @@ describe('the credentials of a unit', () => {
   it('User= gives the groups of the account', async () => {
     const srv = await server();
     await unit(srv, ['User=rappels', 'ExecStart=/usr/bin/id']);
-    expect(await journal(srv)).toMatch(/uid=999\(rappels\) gid=999\(rappels\) groups=999\(rappels\)$/m);
+    expect(await journal(srv)).toMatch(/uid=998\(rappels\) gid=998\(rappels\) groups=998\(rappels\)$/m);
   });
 
   it('SupplementaryGroups= adds to them, and opens the files of that group', async () => {
@@ -37,7 +37,7 @@ describe('the credentials of a unit', () => {
     await srv.executeCommand('echo ok > /srv/fichier; chgrp veto /srv/fichier; chmod 640 /srv/fichier');
     await unit(srv, ['User=rappels', 'SupplementaryGroups=veto', 'ExecStart=/usr/bin/id', 'ExecStart=/usr/bin/cat /srv/fichier']);
     const shown = await journal(srv);
-    expect(shown).toMatch(/gid=999\(rappels\) groups=999\(rappels\),\d+\(veto\)$/m);
+    expect(shown).toMatch(/gid=998\(rappels\) groups=998\(rappels\),\d+\(veto\)$/m);
     expect(shown).toMatch(/cat\[\d+\]: ok$/m);
     expect(await srv.executeCommand('id')).toBe('uid=0(root) gid=0(root) groups=0(root)');
   });
@@ -63,7 +63,7 @@ describe('systemctl show', () => {
   it('names the result and the status of the last run', async () => {
     const srv = await server();
     await unit(srv, ['ProtectSystem=strict', 'ExecStart=/usr/bin/true']);
-    expect(await srv.executeCommand('systemctl show -p Id,Result,ExecMainStatus,ProtectSystem essai')).toBe('Id=essai.service\nResult=success\nExecMainStatus=0\nProtectSystem=strict');
+    expect(await srv.executeCommand('systemctl show -p Id,Result,ExecMainStatus,ProtectSystem essai')).toBe('Result=success\nExecMainStatus=0\nProtectSystem=strict\nId=essai.service');
     await unit(srv, ['ExecStart=/usr/bin/false']);
     expect(await srv.executeCommand('systemctl show -p Result,ExecMainStatus essai')).toBe('Result=exit-code\nExecMainStatus=1');
   });
@@ -78,6 +78,6 @@ describe('an account created while something watches the account files', () => {
     vfs.onChange(({ path }) => { if (path === '/etc/passwd' && userMgr.getUser('root') !== undefined) consulted += 1; });
     await srv.executeCommand('useradd --system --no-create-home rappels');
     expect(consulted).toBeGreaterThan(0);
-    expect(await srv.executeCommand('id rappels')).toBe('uid=999(rappels) gid=999(rappels) groups=999(rappels)');
+    expect(await srv.executeCommand('id rappels')).toBe('uid=998(rappels) gid=998(rappels) groups=998(rappels)');
   });
 });

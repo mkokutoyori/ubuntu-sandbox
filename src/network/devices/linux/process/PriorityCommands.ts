@@ -102,8 +102,8 @@ export function cmdNice(args: string[], ctx: ProcessCmdContext): CmdResult {
   }
   if (!ctx.runAsChild) return { output: '', exitCode: 0 };
   const wanted = clampNice(heritee + adj);
-  if (wanted >= heritee || ctx.currentUid === 0) return ctx.runAsChild(wanted, cmd.join(' '));
-  const ran = ctx.runAsChild(heritee, cmd.join(' '));
+  if (wanted >= heritee || ctx.currentUid === 0) return ctx.runAsChild(wanted, cmd);
+  const ran = ctx.runAsChild(heritee, cmd);
   return { ...ran, stderr: `nice: cannot set niceness: Permission denied\n${ran.stderr ?? ''}` };
 }
 

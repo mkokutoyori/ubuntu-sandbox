@@ -1,6 +1,7 @@
 import {
-  der, children, concatBytes, DerError, expectTag, oidValue, stringValue, TAG, type DerNode,
+  der, children, DerError, expectTag, oidValue, stringValue, TAG, type DerNode,
 } from './Asn1';
+import { concatBytes } from '@/crypto/encoding';
 
 interface AttributeType {
   readonly short: string;

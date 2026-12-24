@@ -320,6 +320,7 @@ export async function runCurl(host: CurlHost, args: readonly string[]): Promise<
   if (parsed.ok === false) return { output: '', exitCode: parsed.exitCode, stderr: parsed.message };
 
   const opts = parsed.options;
+  if (opts.help !== null) return { output: opts.help, exitCode: 0, stderr: '' };
   if (opts.version) return { output: `${versionBanner()}\n`, exitCode: 0, stderr: '' };
   const stdout: string[] = [];
   const stderr: string[] = [];

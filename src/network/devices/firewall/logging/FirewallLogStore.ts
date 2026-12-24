@@ -148,6 +148,11 @@ export class FirewallLogStore {
     return record;
   }
 
+  restore(saved: readonly FirewallLogRecord[]): void {
+    this.records.unshift(...saved);
+    this.trim();
+  }
+
   all(): readonly FirewallLogRecord[] {
     return Object.freeze([...this.records]);
   }

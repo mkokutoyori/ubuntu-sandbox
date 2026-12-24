@@ -24,6 +24,12 @@ export function echoedCommand(line: string, output: readonly string[]): string {
   return text.slice(0, end) + (/^(?:\s+|;)/.exec(text.slice(end))?.[0] ?? '');
 }
 
+export function echoedStatement(line: string, start: number, end: number, output: readonly string[]): string {
+  const failed = output.some(entry => rmanErrorCode(entry) === 558);
+  const text = line.slice(start, end);
+  return failed ? `${/^\s*/.exec(text)?.[0] ?? ''}${echoedCommand(line.slice(0, end), output).slice(start - (line.length - line.trimStart().length)).trimStart()}` : text;
+}
+
 export function echoGap(previousFailed: boolean, first: boolean, echoingAfterPrevious: boolean): number {
   return first || previousFailed || !echoingAfterPrevious ? 1 : 2;
 }

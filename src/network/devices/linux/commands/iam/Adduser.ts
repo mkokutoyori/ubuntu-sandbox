@@ -1,5 +1,5 @@
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
-import { Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
+import { Deny, Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
 
 const ADDUSER_OPTIONS: readonly LinuxCommandOption[] = [
   { flag: '--uid', dest: 'uid', takesArg: true, argName: 'id', description: 'Force the UID of the new account' },
@@ -11,7 +11,7 @@ const ADDUSER_OPTIONS: readonly LinuxCommandOption[] = [
   { flag: '--system', dest: 'system', description: 'Create a system account' },
   { flag: '--group', dest: 'groupMode', description: 'Create a group instead of a user (same as addgroup)' },
   { flag: '--disabled-password', dest: 'disabledPassword', description: 'Create the account with no usable password' },
-  { flag: '--disabled-login', aliases: ['--disabled-password'], dest: 'disabledPassword', description: 'Create the account with the login disabled' },
+  { flag: '--disabled-login', dest: 'disabledLogin', description: 'Create the account with the login disabled' },
   { flag: '--no-create-home', dest: 'noCreateHome', description: 'Do not create the home directory' },
 ];
 
@@ -20,7 +20,7 @@ export const adduserCommand: LinuxCommand = {
   needsNetworkContext: false,
   usage: 'adduser [options] LOGIN [GROUP]',
   options: ADDUSER_OPTIONS,
-  privilege: { satisfiedBy: Satisfy.root },
+  privilege: { satisfiedBy: Satisfy.root, deny: Deny.asRootOnlyAccountChange },
   run: (ctx, args) => ctx.executor.handleAdduser(args).output,
   runWithStatus: (ctx, args) => Promise.resolve(ctx.executor.handleAdduser(args)),
 };
@@ -30,7 +30,7 @@ export const addgroupCommand: LinuxCommand = {
   needsNetworkContext: false,
   usage: 'addgroup [options] GROUP',
   options: ADDUSER_OPTIONS,
-  privilege: { satisfiedBy: Satisfy.root },
+  privilege: { satisfiedBy: Satisfy.root, deny: Deny.asRootOnlyAccountChange },
   run: (ctx, args) => ctx.executor.handleAdduser(args, true).output,
   runWithStatus: (ctx, args) => Promise.resolve(ctx.executor.handleAdduser(args, true)),
 };

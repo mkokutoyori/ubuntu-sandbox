@@ -25,6 +25,7 @@ import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { TerminalManager } from '@/terminal/sessions/TerminalManager';
 import type { LinuxTerminalSession } from '@/terminal/sessions/LinuxTerminalSession';
 import { TelnetClientSession, type TelnetClientTransport } from '@/network/protocols/telnet/TelnetClientSession';
+import { stripAnsi } from '@/terminal/core/OutputFormatter';
 
 const SERVER = '10.0.0.10';
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 60));
@@ -211,7 +212,7 @@ describe('over the network', () => {
     await say('bob');
     await say('pw');
     await say('cd /etc; mark=kept');
-    expect(await say('pwd; echo $mark')).toMatch(/\/etc\s+kept\s+bob@srv1:\/etc\$ $/);
+    expect(stripAnsi(await say('pwd; echo $mark'))).toMatch(/\/etc\s+kept\s+bob@srv1:\/etc\$ $/);
     expect(await say('true; exit 2')).toMatch(/logout/);
     expect(await say('echo again')).not.toMatch(/again/);
   });
@@ -225,7 +226,7 @@ describe('the exit builtin reads its argument like get_exitstat', () => {
     ['logout', "bash: line 1: logout: not login shell: use `exit'\nrc=1"],
     ['trap "false; exit" EXIT; exit 5', 'rc=5'],
     ['f() { return 3x; }; f', 'environment: line 1: return: 3x: numeric argument required\nrc=2'],
-    ['trap "echo bye" EXIT; kill -9 $$', 'rc=137'],
+    ['trap "echo bye" EXIT; kill -9 $$', 'Killed\nrc=137'],
   ])('bash -c %s', async (script, expected) => {
     expect(await pc.executeCommand(`bash -c '${script}'; echo rc=$?`)).toBe(expected);
   });

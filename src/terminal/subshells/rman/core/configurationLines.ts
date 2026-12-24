@@ -85,11 +85,7 @@ export function configurationLines(cmdCtx: ConfigurationSource, withTouchedTapeD
   const encAlg      = c?.encryptionAlgorithm ?? 'AES128';
   const compAlg     = c?.compressionAlgorithm ?? 'BASIC';
   const compOptimize = c?.compressionOptimizeForLoad ?? true;
-  const arDelPolRaw = c?.archivelogDeletionPolicy ?? 'NONE';
-  const backups     = c?.archivelogDeletionBackups ?? null;
-  const arDelPol    = arDelPolRaw === 'APPLIED_ON_ALL_STANDBY' ? 'APPLIED ON ALL STANDBY'
-                   :  arDelPolRaw === 'BACKED_UP'             ? `BACKED UP${backups === null ? '' : ` ${backups.times} TIMES TO ${backups.device === 'DISK' ? 'DISK' : "'SBT_TAPE'"}`}`
-                   :                                            'NONE';
+  const arDelPol    = c?.archivelogDeletionPolicy ?? 'NONE';
   const channelFormat = c?.channelFormat;
   const defaultChannelOptions = c?.channelOptions.get('');
   const defaultChannelLine: ConfigurationLine[] = channelFormat === undefined && defaultChannelOptions === undefined ? []

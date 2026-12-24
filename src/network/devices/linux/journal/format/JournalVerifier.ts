@@ -5,6 +5,7 @@ import { tagKey, tagValue } from '../seal/SealChain';
 import type { VerificationKey } from '../seal/SealingKeyFile';
 import { DATA, ENTRY, ENTRY_ARRAY, FIELD, HEADER, OBJECT_DATA, OBJECT_DATA_HASH_TABLE, OBJECT_ENTRY, OBJECT_ENTRY_ARRAY, OBJECT_FIELD, OBJECT_FIELD_HASH_TABLE, OBJECT_TAG, OBJECT_UNUSED } from './JournalLayout';
 import { align64, JournalView, U64_MAX, valid64, validEpoch, validMonotonic, validRealtime } from './JournalView';
+import { concatBytes } from '@/crypto/encoding';
 
 const OBJECT_COMPRESSED_MASK = 7;
 const COMPATIBLE_SUPPORTED = 1 | 2 | 4;
@@ -391,13 +392,7 @@ class Verification {
       journal.slice(HEADER.signature, HEADER.state), journal.slice(HEADER.fileId, HEADER.tailEntryBootId - HEADER.fileId),
       journal.slice(HEADER.seqnumId, HEADER.arenaSize - HEADER.seqnumId), journal.slice(HEADER.dataHashTableOffset, HEADER.tailObjectOffset - HEADER.dataHashTableOffset),
     ];
-    const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-    let at = 0;
-    for (const part of parts) {
-      out.set(part, at);
-      at += part.length;
-    }
-    return out;
+    return concatBytes(parts);
   }
 
   private hmacObject(chunks: Uint8Array[], at: number, size: bigint): void {

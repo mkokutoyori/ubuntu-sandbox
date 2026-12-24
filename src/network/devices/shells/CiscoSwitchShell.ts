@@ -3005,14 +3005,14 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
         return '';
       }
 
-      const portName = this.resolveInterfaceName(args[0]);
+      const portName = this.resolveInterfaceName(args.join(''));
       if (!portName || !this.d().getPort(portName)) {
         // Un TYPE sans numero est un nom INCOMPLET, pas un nom invalide.
         // L'aide vient de proposer `FastEthernet` : lui repondre que ce
         // nom n'existe pas la dementirait, alors qu'il manque seulement
         // le numero. Le routeur repond deja ainsi.
         if (args.length === 1 && estTypeSansNumero(args[0])) return CISCO_ERRORS.INCOMPLETE;
-        return `% Invalid interface name "${args[0]}"`;
+        return `% Invalid interface name "${args.join(' ')}"`;
       }
       this.selectedInterface = portName;
       this.selectedInterfaceRange = [portName];
@@ -3040,6 +3040,8 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
             argument: {
               name: 'plage', type: 'REST' as const,
               description: 'Interfaces in the range', literal: 'IFACE',
+              alternatives: CATALYST_INTERFACE_TYPES.filter(({ keyword }) => keyword.endsWith('Ethernet')),
+              leadingOnly: true,
             },
           },
         ],
@@ -7208,54 +7210,14 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
   }
 
   protected override resolveInterfaceName(input: string): string | null {
-    const lower = input.trim().replace(/\s+/g, '').toLowerCase();
-
-    for (const name of this.d().getPortNames()) {
-      if (name.toLowerCase() === lower) return name;
-    }
-
-    const prefixMap: Record<string, string> = {
-      'fa': 'FastEthernet',
-      'fas': 'FastEthernet',
-      'fast': 'FastEthernet',
-      'faste': 'FastEthernet',
-      'fastet': 'FastEthernet',
-      'fasteth': 'FastEthernet',
-      'fastetherr': 'FastEthernet',
-      'fastethernet': 'FastEthernet',
-      'gi': 'GigabitEthernet',
-      'gig': 'GigabitEthernet',
-      'giga': 'GigabitEthernet',
-      'gigab': 'GigabitEthernet',
-      'gigabi': 'GigabitEthernet',
-      'gigabit': 'GigabitEthernet',
-      'gigabite': 'GigabitEthernet',
-      'gigabitet': 'GigabitEthernet',
-      'gigabiteth': 'GigabitEthernet',
-      'gigabitethernet': 'GigabitEthernet',
-      'eth': 'eth',
-    };
-
-    const match = lower.match(/^([a-z]+)([\d/.-]+)$/);
-    if (!match) return null;
-
-    const [, prefix, numbers] = match;
-    const fullPrefix = prefixMap[prefix];
-    if (!fullPrefix) return null;
-
-    const resolved = `${fullPrefix}${numbers}`;
-
-    for (const name of this.d().getPortNames()) {
-      if (name === resolved) return name;
-    }
-
-    return null;
+    return this.resolvePortName(input);
   }
 
   private handleInterfaceRange(args: string[]): string {
     if (args.length < 1) return CISCO_ERRORS.INCOMPLETE;
 
     const segments = decouperPlages(args.join(' '), '-');
+    if (args.length === 1 && estTypeSansNumero(args[0])) return CISCO_ERRORS.INCOMPLETE;
     if (!segments) return '% Invalid interface range.';
 
     const noms = this.d().getPortNames();

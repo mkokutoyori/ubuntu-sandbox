@@ -31,7 +31,7 @@ const PREPARE = [
 const STATE = "stat -c '%n %i %a %U %G %Y %Z' /srv/essai /srv/essai/* /etc/ufw /etc /var/log/essai.log /usr/bin/ls";
 
 async function reopened(server: LinuxServer, moment: boolean): Promise<LinuxServer> {
-  const text = JSON.stringify(exportTopology('essai', new Map<string, Equipment>([[server.id, server]]), [], moment ? { moment } : {}));
+  const text = JSON.stringify(exportTopology('essai', new Map<string, Equipment>([[server.id, server]]), [], moment ? { moment: 'frozen' } : {}));
   const { deviceInstances } = await importTopology(JSON.parse(text));
   return [...deviceInstances.values()][0] as LinuxServer;
 }

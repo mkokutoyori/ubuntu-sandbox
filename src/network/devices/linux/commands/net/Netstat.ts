@@ -28,7 +28,7 @@ function loadPrograms(ctx: LinuxCommandContext): ProgramTable {
     if (owner === null || byInode.has(row.entry.id)) continue;
     if (currentUid !== 0 && owner.uid !== currentUid) continue;
     const process = executor.processMgr.get(owner.pid);
-    const name = row.entry.processName ?? programNameOf(process?.command.split(/\s+/)[0] ?? owner.name);
+    const name = process?.titled?.[0] ?? row.entry.processName ?? programNameOf(process?.command.split(/\s+/)[0] ?? owner.name);
     byInode.set(row.entry.id, `${owner.pid}/${name}`.slice(0, PROGRAM_NAME_LENGTH));
   }
   for (const socket of executor.localDatagramSockets.rows()) {

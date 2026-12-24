@@ -1,3 +1,4 @@
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { IPAddress } from '@/network/core/types';
 import type { PortNumber } from '@/network/core/ports/PortNumber';
 import {
@@ -6,8 +7,9 @@ import {
   decodeAccept, decodeRefuse, encodeConnect,
   readNsHeader,
 } from './wire/NsPacket';
+import type { OracleNetServerIdentity } from './wire/OracleNetCall';
 import { NsDataAssembler, NsPacketStream, encodeDataPackets } from './wire/NsStream';
-import { renderConnectDescriptor, type ConnectDescriptorRequest } from './wire/ConnectDescriptor';
+import { renderConnectDescriptor, renderPingDescriptor, type ConnectDescriptorRequest } from './wire/ConnectDescriptor';
 
 export interface OracleNetTransportSocket {
   readonly everEstablished: boolean;
@@ -33,6 +35,7 @@ export class OracleNetSession {
   private readonly assembler = new NsDataAssembler();
   private readonly answers: Uint8Array[] = [];
   private closed = false;
+  server: OracleNetServerIdentity | null = null;
 
   constructor(
     private readonly socket: OracleNetTransportSocket,
@@ -67,19 +70,52 @@ export class OracleNetSession {
   }
 }
 
+type PresentedConnect =
+  | { readonly error: string }
+  | { readonly socket: OracleNetTransportSocket; readonly stream: NsPacketStream; readonly frames: Uint8Array[] };
+
 export class OracleNetClient {
   constructor(private readonly transport: OracleNetTransport) {}
+
+  ping(ip: IPAddress, port: PortNumber): string | null {
+    const opened = this.present(ip, port, renderPingDescriptor({ host: ip.toString(), port: port.value }));
+    if ('error' in opened) return opened.error;
+    opened.socket.close();
+    const answer = opened.frames.find((packet) => readNsHeader(packet)?.type === NsPacketType.Refuse);
+    return answer !== undefined && decodeRefuse(answer)?.refuseData.includes('(ERR=0)') === true ? null : ORACLE_ERRORS.ORA_12547;
+  }
 
   connect(
     ip: IPAddress,
     port: PortNumber,
     request: ConnectDescriptorRequest,
   ): OracleNetHandshake {
+    const opened = this.present(ip, port, renderConnectDescriptor(request));
+    if ('error' in opened) return { ok: false, error: opened.error };
+    const { socket, stream, frames } = opened;
+
+    const refuse = frames.find((p) => readNsHeader(p)?.type === NsPacketType.Refuse);
+    if (refuse) {
+      socket.close();
+      const body = decodeRefuse(refuse);
+      return { ok: false, error: readRefusalText(body?.refuseData ?? '') };
+    }
+
+    const accept = frames.find((p) => readNsHeader(p)?.type === NsPacketType.Accept);
+    const accepted = accept ? decodeAccept(accept) : null;
+    if (!accepted) {
+      socket.close();
+      return { ok: false, error: ORACLE_ERRORS.ORA_12547 };
+    }
+    return { ok: true, session: new OracleNetSession(socket, stream, accepted.sduSize, frames) };
+  }
+
+  private present(ip: IPAddress, port: PortNumber, connectData: string): PresentedConnect {
     const socket = this.transport.connect(ip, port.value);
-    if (!socket) return { ok: false, error: 'ORA-12541: TNS:no listener' };
+    if (!socket) return { error: ORACLE_ERRORS.ORA_12541 };
     if (!socket.everEstablished) {
       socket.close();
-      return { ok: false, error: 'ORA-12541: TNS:no listener' };
+      return { error: ORACLE_ERRORS.ORA_12541 };
     }
 
     const stream = new NsPacketStream();
@@ -94,23 +130,9 @@ export class OracleNetClient {
       maxTduSize: NS_MAX_TDU_SIZE,
       ntProtoCharacteristics: NS_NT_PROTO_CHARACTERISTICS,
       lineTurnaround: NS_LINE_TURNAROUND,
-      connectData: renderConnectDescriptor(request),
+      connectData,
     }));
     stop();
-
-    const refuse = frames.find((p) => readNsHeader(p)?.type === NsPacketType.Refuse);
-    if (refuse) {
-      socket.close();
-      const body = decodeRefuse(refuse);
-      return { ok: false, error: readRefusalText(body?.refuseData ?? '') };
-    }
-
-    const accept = frames.find((p) => readNsHeader(p)?.type === NsPacketType.Accept);
-    const accepted = accept ? decodeAccept(accept) : null;
-    if (!accepted) {
-      socket.close();
-      return { ok: false, error: 'ORA-12547: TNS:lost contact' };
-    }
-    return { ok: true, session: new OracleNetSession(socket, stream, accepted.sduSize, frames) };
+    return { socket, stream, frames };
   }
 }

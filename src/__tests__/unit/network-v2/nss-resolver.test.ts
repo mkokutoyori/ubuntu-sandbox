@@ -199,13 +199,13 @@ describe('NSS — reactive cache invalidation', () => {
     const invalidated: string[] = [];
     pc.executor.userMgr.useradd('zoe', {});
     pc.executor.userMgr.groupadd('devs');
-    // Join alice to devs via gpasswd -M (member list reset). usermod -aG
+    // Join alice to devs by resetting the member list. usermod -aG
     // would also fire `linux.iam.user.modified` but `group` isn't the
     // canonical signal for that route — we want the dedicated event.
-    pc.executor.userMgr.gpasswd(['-M', 'alice', 'devs']);
+    pc.executor.userMgr.changeGroup('devs', { members: ['alice'] });
     // Now remove her so the membership-changed event fires.
     pc.executor.nss.onCacheInvalidated(db => invalidated.push(db));
-    pc.executor.userMgr.gpasswd(['-d', 'alice', 'devs']);
+    pc.executor.userMgr.changeGroup('devs', { members: [] });
     expect(invalidated).toContain('group');
   });
 
@@ -288,7 +288,7 @@ describe('NSS — DNS source', () => {
     pc2.setHostname('pc2');
     pc2.powerOff();
     const r = dns.gethostbyname!('pc2');
-    expect(r.status).toBe('NOTFOUND');
+    expect(r.status).toBe('TRYAGAIN');
   });
 });
 

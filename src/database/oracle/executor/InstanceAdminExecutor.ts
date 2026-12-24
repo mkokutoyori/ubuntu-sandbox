@@ -109,6 +109,25 @@ export class InstanceAdminExecutor {
     return kind === 'SCN' ? Number(raw) : instantMsOf(raw, hostZoneOf(this.instance.hostClock()));
   }
 
+  private changeRole(action: string): string | null {
+    if (/^\s*FAILOVER\s+TO\s+\S+\s*$/i.test(action)) return this.instance.failover();
+    if (/^\s*ACTIVATE\s+(?:PHYSICAL\s+)?STANDBY\s+DATABASE\s*$/i.test(action)) return this.instance.failover('ABANDONED');
+    const committed = /^\s*COMMIT\s+TO\s+SWITCHOVER\s+TO\s+(PRIMARY|PHYSICAL\s+STANDBY)\b/i.exec(action);
+    if (committed) {
+      if (/PRIMARY/i.test(committed[1])) return this.instance.acceptSwitchover();
+      const only = this.instance.soleStandbyName();
+      return only === null ? ORACLE_ERRORS.ORA_16466 : this.instance.requestSwitchover(only);
+    }
+    const switchover = /^\s*SWITCHOVER\s+TO\s+(\S+?)(\s+VERIFY)?\s*$/i.exec(action);
+    if (switchover) {
+      if (switchover[2] !== undefined) return this.instance.verifySwitchover(switchover[1]);
+      return switchover[1].toUpperCase() === 'PRIMARY' ? this.instance.acceptSwitchover() : this.instance.requestSwitchover(switchover[1]);
+    }
+    const managed = /^\s*RECOVER\s+MANAGED\s+STANDBY\s+DATABASE\b(.*)$/i.exec(action);
+    if (managed) return /\bCANCEL\b/i.test(managed[1]) ? this.instance.stopManagedRecovery() : this.instance.startManagedRecovery();
+    return null;
+  }
+
   private completed(answer: string, success: string): ResultSet {
     if (!answer.startsWith(success)) throw oracleFailure(answer);
     return emptyResult(answer);
@@ -137,41 +156,37 @@ export class InstanceAdminExecutor {
     const trace = /^TRACE(?:\s+AS\s+'([^']+)'(\s+REUSE)?)?(?:\s+(NORESETLOGS|RESETLOGS))?$/i.exec(target);
     const binary = /^'([^']+)'(\s+REUSE)?$/i.exec(target);
     if (trace === null && binary === null) throw oracleFailure(ORACLE_ERRORS.ORA_00933);
-    const statement = `ALTER DATABASE BACKUP CONTROLFILE TO ${target}`;
-    this.instance.logAlertEvent(statement);
     if (trace !== null) {
       const path = trace[1] ?? `${ORACLE_CONFIG.DIAG_TRACE}/${sessionTraceFileName(this.sid, this.deps.serverPid?.() ?? 0)}`;
       if (trace[1] !== undefined && trace[2] === undefined && this.instance.readDeviceFile(path) !== null) {
-        throw this.signalledDuring(statement, oracleFailure(ORACLE_ERRORS.ORA_01277, path));
+        throw oracleFailure(ORACLE_ERRORS.ORA_01277, path);
       }
       const text = renderControlFileTrace((trace[3]?.toUpperCase() as ControlFileTraceForm | undefined) ?? null, this.instance, this.storage);
       const earlier = trace[1] === undefined ? this.instance.readDeviceFile(path) ?? '' : '';
       if (!this.instance.writeDeviceFile(path, earlier + text) && this.instance.hasDeviceFilesystem()) {
-        throw this.signalledDuring(statement, oracleFailure([
+        throw oracleFailure([
           oracleError(ORACLE_ERRORS.ORA_01278, path), oracleError(ORACLE_ERRORS.ORA_27300, 'open failed', errnoNumber('ENOENT')),
           oracleError(ORACLE_ERRORS.ORA_27301, strerror('ENOENT')), oracleError(ORACLE_ERRORS.ORA_27302, 'SlfFopen1'),
-        ].join('\n')));
+        ].join('\n'));
       }
       if (trace[1] === undefined) this.instance.logAlertEvent(`Backup controlfile written to trace file ${path}`);
     } else if (binary !== null) {
       const path = binary[1];
       if (binary[2] === undefined && this.instance.readDeviceFile(path) !== null) {
-        throw this.signalledDuring(statement, oracleFailure([oracleError(ORACLE_ERRORS.ORA_01580, path), ORACLE_ERRORS.ORA_27038, osAdditionalInformation(1)].join('\n')));
+        throw this.controlBackupFailure(oracleFailure([oracleError(ORACLE_ERRORS.ORA_01580, path), ORACLE_ERRORS.ORA_27038, osAdditionalInformation(1)].join('\n')));
       }
       const mounted = parseControlFileImage(this.instance.readDeviceFile(this.instance.getControlFilePaths()[0] ?? ''));
       const structure = controlFileStructureOf(this.instance.getParameter('db_name') ?? this.sid, this.instance.getDbId(), this.storage.listDatafiles());
       const image = { ...mergeControlFileImage(mounted, structure), ...this.instance.controlFileRecords() };
       if (!this.instance.writeDeviceFile(path, controlFileBody(0, image), ORACLE_CREATED_FILE_MODE) && this.instance.hasDeviceFilesystem()) {
-        throw this.signalledDuring(statement, oracleFailure([oracleError(ORACLE_ERRORS.ORA_01580, path), ORACLE_ERRORS.ORA_27040, ...missingFileOsLines(1)].join('\n')));
+        throw this.controlBackupFailure(oracleFailure([oracleError(ORACLE_ERRORS.ORA_01580, path), ORACLE_ERRORS.ORA_27040, ...missingFileOsLines(1)].join('\n')));
       }
     }
-    this.instance.logAlertEvent(`Completed: ${statement}`);
     return emptyResult('Database altered.');
   }
 
-  private signalledDuring(statement: string, failure: OracleError): OracleError {
-    if (failure.message.startsWith('ORA-01580')) this.instance.logAlertEvent(failure.message);
-    this.instance.logAlertEvent(`ORA-${oracleErrorCode(failure.message)} signalled during: ${statement}...`);
+  private controlBackupFailure(failure: OracleError): OracleError {
+    this.instance.logAlertEvent(failure.message);
     return failure;
   }
 
@@ -345,6 +360,8 @@ export class InstanceAdminExecutor {
       if (answer !== 'Database altered.') throw new OracleError(oracleErrorCode(answer), answer.replace(/^ORA-\d+:\s*/, ''));
       return emptyResult(answer);
     }
+    const roleChange = this.changeRole(stmt.action);
+    if (roleChange !== null) return rejected(roleChange);
     const flashbackMode = /^\s*FLASHBACK\s+(ON|OFF)\s*$/i.exec(stmt.action);
     if (flashbackMode) {
       return this.completed(this.instance.setFlashbackMode(flashbackMode[1].toUpperCase() === 'ON'), 'Database altered.');
@@ -360,38 +377,9 @@ export class InstanceAdminExecutor {
       this.instance.setForceLogging(forcedLogging[1] === undefined);
       return emptyResult('Database altered.');
     }
-    if (/^\s*(?:FAILOVER\s+TO\s+\S+|ACTIVATE\s+(?:PHYSICAL\s+)?STANDBY\s+DATABASE)\s*$/i
-      .test(stmt.action)) {
-      return emptyResult(this.instance.failover());
-    }
-    const ancienneForme = /^\s*COMMIT\s+TO\s+SWITCHOVER\s+TO\s+(PRIMARY|PHYSICAL\s+STANDBY)\b/i
-      .exec(stmt.action);
-    if (ancienneForme) {
-      if (/PRIMARY/i.test(ancienneForme[1])) {
-        return emptyResult(this.instance.acceptSwitchover());
-      }
-      const seule = this.instance.soleStandbyName();
-      return emptyResult(seule === null
-        ? 'ORA-16642: db_unique_name mismatch'
-        : this.instance.requestSwitchover(seule));
-    }
-    const bascule = /^\s*SWITCHOVER\s+TO\s+(\S+)\s*$/i.exec(stmt.action);
-    if (bascule) {
-      const cible = bascule[1].toUpperCase();
-      return emptyResult(cible === 'PRIMARY'
-        ? this.instance.acceptSwitchover()
-        : this.instance.requestSwitchover(cible));
-    }
     const protection = /^\s*SET\s+STANDBY\s+DATABASE\s+TO\s+MAXIMIZE\s+(PROTECTION|AVAILABILITY|PERFORMANCE)\s*$/i.exec(stmt.action);
     if (protection) {
       return emptyResult(this.instance.setProtectionMode(`MAXIMUM ${protection[1].toUpperCase()}` as ProtectionMode));
-    }
-    const managed = /^\s*RECOVER\s+MANAGED\s+STANDBY\s+DATABASE\b(.*)$/i.exec(stmt.action);
-    if (managed) {
-      const suite = managed[1].toUpperCase();
-      return emptyResult(/\bCANCEL\b/.test(suite)
-        ? this.instance.stopManagedRecovery()
-        : this.instance.startManagedRecovery());
     }
     const databaseZone = /^\s*SET\s+TIME_ZONE\s*=\s*(.+)$/i.exec(stmt.action);
     if (databaseZone) {

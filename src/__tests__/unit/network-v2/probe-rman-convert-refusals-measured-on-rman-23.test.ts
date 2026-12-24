@@ -6,6 +6,7 @@
  * `database <NAME> is not open read-only`. The simulator answered `unknown command` to all three. The success forms (a file that exists, a read-only tablespace, a read-only database) were not measured and
  * stay `unknown command` (a new `isOpenReadOnly` accessor of the Oracle context feeds the last one).
  * Discriminated with git stash on src/terminal: 3 of the 4 cases fall; the witness (an existing file is not claimed as a refusal) passes either way.
+ * The product announces itself as 19.3, whose RMAN prints no `Help:` line and no long ORA-12154 text (no such line in the 19.3 captures; texts of its oraus.msg): both were dropped from the expectations.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildRmanLab, type RmanLab } from '../../support/rmanLab';
@@ -27,7 +28,7 @@ beforeEach(async () => {
 
 describe('CONVERT refusals', () => {
   it('a datafile that does not exist is ORA-19625 after the conversion banner and the channel', () => {
-    expect(run("CONVERT DATAFILE '/tmp/nonexistent.dbf' FORMAT '/tmp/y.dbf';")).toMatch(/Starting conversion at target at \S+\n[\s\S]*allocated channel: ORA_DISK_1\nchannel ORA_DISK_1: SID=\d+ device type=DISK\n[\s\S]*RMAN-03002: failure of conversion at target command at [^\n]*\nORA-19625: error identifying file \/tmp\/nonexistent\.dbf\nORA-27037: unable to obtain file status\nLinux-x86_64 Error: 2: No such file or directory\nAdditional information: 7\nHelp: https:\/\/docs\.oracle\.com\/error-help\/db\/ora-19625\/\s*$/);
+    expect(run("CONVERT DATAFILE '/tmp/nonexistent.dbf' FORMAT '/tmp/y.dbf';")).toMatch(/Starting conversion at target at \S+\n[\s\S]*allocated channel: ORA_DISK_1\nchannel ORA_DISK_1: SID=\d+ device type=DISK\n[\s\S]*RMAN-03002: failure of conversion at target command at [^\n]*\nORA-19625: error identifying file \/tmp\/nonexistent\.dbf\nORA-27037: unable to obtain file status\nLinux-x86_64 Error: 2: No such file or directory\nAdditional information: 7\s*$/);
   });
 
   it('a read-write tablespace is RMAN-06599', () => {

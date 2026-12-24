@@ -125,6 +125,12 @@ export interface GroupMembershipChangedPayload extends GroupRef {
   action: 'added' | 'removed';
 }
 
+export interface ShadowToolLoggedPayload extends LinuxIamDeviceRef {
+  program: string;
+  message: string;
+  pid?: number;
+}
+
 // ─── Discriminated union ────────────────────────────────────────────────
 
 export type LinuxIamDomainEvent =
@@ -139,4 +145,5 @@ export type LinuxIamDomainEvent =
   | { topic: 'linux.iam.group.created'; payload: GroupCreatedPayload }
   | { topic: 'linux.iam.group.deleted'; payload: GroupDeletedPayload }
   | { topic: 'linux.iam.group.modified'; payload: GroupModifiedPayload }
-  | { topic: 'linux.iam.group.membership-changed'; payload: GroupMembershipChangedPayload };
+  | { topic: 'linux.iam.group.membership-changed'; payload: GroupMembershipChangedPayload }
+  | { topic: 'linux.iam.tool.logged'; payload: ShadowToolLoggedPayload };

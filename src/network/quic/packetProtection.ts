@@ -3,6 +3,7 @@ import { extractSecret, expandLabel } from '@/network/tls/keySchedule';
 import { CONTENT_TYPE_CODE, CONTENT_TYPE_FROM_CODE } from '@/network/tls/types';
 import type { TlsRecord } from '@/network/tls/recordLayer';
 import { bytesToHex, type PacketProtectionKeys, type PacketNumberSpace } from './types';
+import { concatBytes } from '@/crypto/encoding';
 
 // RFC 9001 §5.2 — the Initial salt is a per-QUIC-version constant (not a
 // per-connection secret), used only to derive Initial packet protection
@@ -122,14 +123,7 @@ export function encodeTlsRecordsForCrypto(records: readonly TlsRecord[]): Uint8A
     out.set(record.fragment, CRYPTO_RECORD_HEADER_LENGTH);
     return out;
   });
-  const total = encoded.reduce((sum, e) => sum + e.length, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const e of encoded) {
-    out.set(e, offset);
-    offset += e.length;
-  }
-  return out;
+  return concatBytes(encoded);
 }
 
 /** Inverse of `encodeTlsRecordsForCrypto` — decodes every complete record found in `bytes`. */

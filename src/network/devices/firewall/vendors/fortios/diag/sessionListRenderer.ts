@@ -1,4 +1,5 @@
 import { policyNumberOf } from '../../../model/SecurityRule';
+import type { FlowKey } from '../../../session/FlowKey';
 import type { FirewallSession } from '../../../session/SessionTable';
 import type { SessionFamily } from '../../../session/SessionFamily';
 import type { InterfaceTable } from '../../../l3/InterfaceTable';
@@ -134,18 +135,8 @@ function renderSession(session: FirewallSession, deps: SessionRenderDeps): strin
 }
 
 function hooks(session: FirewallSession, family: SessionFamily): string[] {
-  const flow = originalFlow(session);
   const translation = session.translation;
-  const original = `${flow.sourceIP}:${flow.sourcePort}->${flow.destIP}:${flow.destPort}`;
-  const none = `(${UNSPECIFIED[family]}:0)`;
-
-  if (!translation) {
-    return [
-      `hook=post dir=org act=noop ${original}${none}`,
-      `hook=pre dir=reply act=noop ${flow.destIP}:${flow.destPort}`
-      + `->${flow.sourceIP}:${flow.sourcePort}${none}`,
-    ];
-  }
+  if (!translation) return [...untranslatedHooks(session, family), ...peerHooks(session, family)];
 
   const snat = translation.translatedSource !== translation.originalSource;
   const dnat = translation.translatedDest !== translation.originalDest
@@ -163,6 +154,29 @@ function hooks(session: FirewallSession, family: SessionFamily): string[] {
     + `(${translation.originalSource}:${translation.originalSourcePort})`;
 
   return [forward, reverse];
+}
+
+function untranslatedHooks(session: FirewallSession, family: SessionFamily): string[] {
+  const none = `(${UNSPECIFIED[family]}:0)`;
+  const [first, second] = session.crossFamily === undefined ? ['post', 'pre'] : ['pre', 'post'];
+  return [
+    `hook=${first} dir=org act=noop ${tuple(session.c2s)}${none}`,
+    `hook=${second} dir=reply act=noop ${tuple(session.s2c)}${none}`,
+  ];
+}
+
+function peerHooks(session: FirewallSession, family: SessionFamily): string[] {
+  const link = session.crossFamily;
+  if (link === undefined) return [];
+  const { leg, peer } = link;
+  return [
+    `peer=${tuple(leg === 1 ? peer.c2s : peer.s2c)} naf=${leg}`,
+    ...untranslatedHooks(peer, family === 'ipv6' ? 'ipv4' : 'ipv6'),
+  ];
+}
+
+function tuple(flow: FlowKey): string {
+  return `${flow.sourceIP}:${flow.sourcePort}->${flow.destIP}:${flow.destPort}`;
 }
 
 function protoState(session: FirewallSession): string {

@@ -3,6 +3,9 @@
  * outside world (VFS, OracleInstance).
  */
 
+import type { DataColumn } from '@/database/oracle/commands/QueryResultRenderer';
+import type { DescribedObject } from '@/database/oracle/commands/DescribeObject';
+import type { StandbyCriterion } from '@/database/oracle/dataguard/StandbyContact';
 import type { ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
 import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
 import type { FlashbackTarget } from '@/database/oracle/OracleInstance';
@@ -74,6 +77,8 @@ export interface ArchivedLogRecord {
   readonly expired?: boolean;
   readonly unavailable?: boolean;
   readonly incarnation?: number;
+  readonly unmetByStandbys?: ReadonlyArray<StandbyCriterion>;
+  readonly endOfRedo?: boolean;
 }
 
 export type ArchivedLogKeys = (logs: ReadonlyArray<ArchivedLogRecord>) => ReadonlyArray<ArchivedLogRecord>;
@@ -134,6 +139,16 @@ export interface MountedControlFilePort {
   recallBackup(handle: string, setId: number, pieceId: number): void;
 }
 
+export interface HostCommandOutcome {
+  readonly output: string;
+  readonly exitCode: number;
+}
+
+export interface ChannelSessionDescription {
+  readonly module?: string;
+  readonly clientInfo?: string | null;
+}
+
 export interface IRmanOracleContext {
   readonly dbId:    DbId;
   readonly dbName:  string;
@@ -141,7 +156,7 @@ export interface IRmanOracleContext {
   hostNowMs?(): number;
   spendHostTime?(ms: number): void;
   readonly vfs:     VfsAdapter;
-  runHostCommand?(command: string): string;
+  runHostCommand?(command: string): HostCommandOutcome;
   getDatafiles():   ReadonlyArray<DatafileInfo>;
   getTempfiles?():  ReadonlyArray<TempfileInfo>;
   getSpfileParam(name: string): string | undefined;
@@ -163,6 +178,8 @@ export interface IRmanOracleContext {
   /** Whether a datafile is offline (its own flag or its tablespace's): a restore of an online file under an open database is refused. */
   isDatafileOffline?(fileNo: number): boolean;
   isOpenReadOnly?(): boolean;
+  standbyState?(): 'MOUNTED' | 'OPEN' | null;
+  hasStandbyFor?(criterion: StandbyCriterion): boolean;
   /** Marks a datafile as restored from a backup older than the control file (needs media recovery) or recovered. */
   setDatafileCopyTag?(fileNo: number, tag: string): void;
   setDatafileNeedsRecovery?(fileNo: number, needsRecovery: boolean, restoredCheckpoint?: FrozenCheckpoint): void;
@@ -206,12 +223,18 @@ export interface IRmanOracleContext {
   getIncarnations?(): ReadonlyArray<RegisteredIncarnation>;
   runSqlStatement?(statement: string): SqlStatementOutcome;
   querySqlStatement?(statement: string): SqlQueryOutcome;
+  reportSqlStatement?(statement: string): SqlReportOutcome;
+  describeObject?(objectName: string): DescribeOutcome;
   recordBackupPiece?(piece: RecordedBackupPiece): void;
   recordAggregateInput?(blocks: number, startedAt: number, updatedAt: number): void;
   recordBackupPieceDeleted?(handle: string): void;
   recordBackupPieceExpired?(handle: string, expired: boolean): void;
   attachRmanSession?(): number | null;
   detachRmanSession?(): void;
+  openChannelSession?(): number | null;
+  closeChannelSession?(sid: number): void;
+  isChannelSessionOpen?(sid: number): boolean;
+  describeChannelSession?(sid: number, description: ChannelSessionDescription): void;
   createRmanStatusRow?(row: Omit<RmanStatusRow, 'recid' | 'stamp'>): RmanStatusKey | null;
   updateRmanStatusRow?(row: RmanStatusRow): void;
   setRmanStatusRow?(key: RmanStatusKey | null): void;
@@ -226,6 +249,8 @@ export interface IRmanOracleContext {
   getSegmentAt?(fileNo: number, block: number): SegmentOwnership | undefined;
   getSessionTracePath?(): string | undefined;
   recordBlockMediaRecovery?(): void;
+  recordControlFileAutobackup?(handle: string): void;
+  recordControlFileAutobackupFailure?(reason: readonly string[], byServer: boolean): void;
   recordMediaRecovery?(target: string, archivedPaths: readonly string[], onlineSequences: readonly number[], complete: boolean): void;
   getDatafilesRefusedAtOpen?(): ReadonlySet<number>;
   getFailureRegistry?(): FailureRegistry | undefined;
@@ -242,6 +267,14 @@ export interface IRmanOracleContext {
 
 export type SqlStatementOutcome =
   | { readonly ok: true;  readonly lines: readonly string[] }
+  | { readonly ok: false; readonly error: string };
+
+export type SqlReportOutcome =
+  | { readonly ok: true;  readonly columns: readonly DataColumn[] | null }
+  | { readonly ok: false; readonly error: string };
+
+export type DescribeOutcome =
+  | { readonly ok: true;  readonly described: DescribedObject }
   | { readonly ok: false; readonly error: string };
 
 export type SqlQueryOutcome =

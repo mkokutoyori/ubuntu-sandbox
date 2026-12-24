@@ -1,5 +1,5 @@
 import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
-import { Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
+import type { DeluserProgram } from '../../iam/shadow/DeluserTool';
 
 const DELUSER_OPTIONS: readonly LinuxCommandOption[] = [
   { flag: '--remove-home', dest: 'removeHome', description: 'Remove the home directory and mail spool' },
@@ -8,12 +8,15 @@ const DELUSER_OPTIONS: readonly LinuxCommandOption[] = [
   { flag: '--system', dest: 'system', description: 'Only remove the account if it is a system account' },
 ];
 
-export const deluserCommand: LinuxCommand = {
-  name: 'deluser',
+const command = (name: DeluserProgram, usage: string): LinuxCommand => ({
+  name,
   needsNetworkContext: false,
-  usage: 'deluser [options] LOGIN [GROUP]',
+  usage,
   options: DELUSER_OPTIONS,
-  privilege: { satisfiedBy: Satisfy.root },
-  run: (ctx, args) => ctx.executor.handleDeluser(args).output,
-  runWithStatus: (ctx, args) => Promise.resolve(ctx.executor.handleDeluser(args)),
-};
+  run: (ctx, args) => ctx.executor.handleDeluser(args, name).output,
+  runWithStatus: (ctx, args) => Promise.resolve(ctx.executor.handleDeluser(args, name)),
+  runWithStatusSync: (ctx, args) => ctx.executor.handleDeluser(args, name),
+});
+
+export const deluserCommand = command('deluser', 'deluser [options] LOGIN [GROUP]');
+export const delgroupCommand = command('delgroup', 'delgroup [options] GROUP');

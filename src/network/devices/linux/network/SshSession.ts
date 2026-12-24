@@ -44,6 +44,7 @@ export class SshSession {
   tty: string;
   uid: number;
   sshdPid: number;
+  channelPid?: number;
   shellPid?: number;
   fromIp: string;
   fromPort?: number;

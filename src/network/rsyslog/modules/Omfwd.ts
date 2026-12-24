@@ -4,6 +4,7 @@ import type { NvList } from '../config/Ast';
 import { arrayParam, getParams, numberParam, reportUnused, stringParam, type ParamDescriptor } from '../config/Params';
 import type { Resolution, SrvRecord, StreamConnection } from '../engine/Host';
 import { emptyTlsExtras, readTlsExtras, resolveStreamTls, type StreamTlsExtras, type StreamTlsOptions } from '../engine/StreamDriver';
+import { PLAIN_TRANSPORT_FAQ, warnInsecureDefault } from '../engine/InsecureDefault';
 import { RS_RET } from '../engine/Log';
 import type { StatsObject } from '../engine/Statistics';
 import type {
@@ -682,11 +683,8 @@ function resolveTransport(settings: ForwardSettings, context: ModuleContext): bo
 }
 
 function warnInsecureDefaults(settings: ForwardSettings, context: ModuleContext): void {
-  if (context.settings.compatDefaultsSecure !== 'warn') return;
-  const warn = (detail: string): void => context.warn(
-    `backward-compatible insecure default in use: ${detail}; use global(compatibility.defaults.secure="strict") to enable the secure default`,
-  );
-  const faq = 'https://docs.rsyslog.com/doc/faq/tls_mode0_disables_tls.html';
+  const warn = (detail: string): void => warnInsecureDefault(context, detail);
+  const faq = PLAIN_TRANSPORT_FAQ;
   if (settings.protocol === 'udp') {
     warn(`omfwd action uses protocol="udp" (without TLS); see ${faq}`);
     return;

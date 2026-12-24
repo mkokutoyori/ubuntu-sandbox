@@ -50,9 +50,7 @@ const UNPORTED_STEPS: ReadonlySet<string> = new Set([
   ]),
   ...unportedInEveryUnixLab(['lsof -U -a -p $P1', 'lsof -p $P1', 'lsof /tmp/lab/s1', 'lsof -a -U -c nc'], ['unix-closed', 'unix-none']),
   ...[
-    'umask 022; builtin umask 077; umask',
     'command -V umask',
-    'enable -n umask; umask 077; echo rc=$?; enable umask; umask',
   ].map((command) => `umask-scopes|${command}`),
   ...[
     'ps -M', 'ps Z', 'ps --context', 'ps -Z; echo rc=$?',

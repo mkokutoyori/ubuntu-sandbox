@@ -1,17 +1,8 @@
 import { SASL_CU_AUTHID, SASL_CU_AUTHZID, SaslFeat, SaslRc, SaslSec, type ClientMechanism, type SaslClientParams, type SaslInteract, type StepOutcome } from '../saslTypes';
 import { getAuthid, getUserid, isFatal, makePrompts } from '../pluginUtils';
+import { concatBytes } from '@/crypto/encoding';
 
 const encoder = new TextEncoder();
-
-function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let position = 0;
-  for (const part of parts) {
-    out.set(part, position);
-    position += part.length;
-  }
-  return out;
-}
 
 export const plainMechanism: ClientMechanism = {
   name: 'PLAIN',

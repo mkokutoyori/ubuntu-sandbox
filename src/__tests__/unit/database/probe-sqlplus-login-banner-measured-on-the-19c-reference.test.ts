@@ -18,7 +18,7 @@
  * prints "Connected.", EXIT still prints the two "Disconnected from" lines, `sqlplus -s` still prints nothing at logon, and EXIT after a STARTUP from an
  * idle instance prints them too.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { GenericSwitch } from '@/network/devices/GenericSwitch';
 import { Cable } from '@/network/hardware/Cable';
@@ -40,9 +40,12 @@ const at = (time: string): number => Date.parse(`2026-12-10T${time}Z`);
 let server: LinuxServer;
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
   EquipmentRegistry.getInstance().clear(); resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset();
   server = new LinuxServer('linux-server', 'DB');
 });
+
+afterEach(() => { vi.useRealTimers(); });
 
 const launch = (line: string, time: string): IShell => {
   server.getSystemClock().set(at(time));
@@ -65,6 +68,7 @@ async function createUser(name: string, time: string, privilege = 'CREATE SESSIO
 
 describe('header', () => {
   it('carries the time of day, as the 19c client prints it', () => {
+    launch('sqlplus / as sysdba', '11:50:00');
     const shell = launch('sqlplus / as sysdba', '11:50:29');
     expect(banner(shell).slice(0, 6)).toEqual([
       '', 'SQL*Plus: Release 19.0.0.0.0 - Production on Thu Dec 10 11:50:29 2026', 'Version 19.3.0.0.0', '',

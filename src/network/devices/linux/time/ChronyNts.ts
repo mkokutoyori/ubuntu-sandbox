@@ -30,6 +30,7 @@ export interface ChronyNtsHost {
 interface TrackedSource {
   readonly client: NtsClient;
   readonly source: ChronySource;
+  readonly serverName: string;
 }
 
 export interface NtsKeStatistics {
@@ -89,12 +90,12 @@ export class ChronyNts implements NtsSupport {
 
   sourceClient(ip: string): NtsClient | null { return this.tracked.get(ip)?.client ?? null; }
 
-  track(source: ChronySource, nowMs: number): RestoredCookies | null {
+  track(source: ChronySource, nowMs: number, serverName = source.hote): RestoredCookies | null {
     if (!source.nts) { this.tracked.delete(source.hote); return null; }
     const existing = this.tracked.get(source.hote);
     if (existing !== undefined && existing.source.ntsPort === source.ntsPort && existing.source.certSet === source.certSet) return null;
     const client = new NtsClient(this.random, (this.conf?.refreshSeconds ?? 2419200) * 1000);
-    this.tracked.set(source.hote, { client, source });
+    this.tracked.set(source.hote, { client, source, serverName });
     return this.loadCookies(source, client, nowMs);
   }
 
@@ -108,7 +109,7 @@ export class ChronyNts implements NtsSupport {
     if (entry === undefined || tcp === undefined) return;
     if (!client.beginKeyExchange(nowMs)) return;
     const verifier = new CertificateVerifier({ trustAnchors: this.trustSet(entry.source.certSet), clock: () => nowMs });
-    const outcome = runNtsKe(tcp, association.serverIp, entry.source.ntsPort, association.serverIp, verifier);
+    const outcome = runNtsKe(tcp, association.serverIp, entry.source.ntsPort, entry.serverName, verifier);
     if (!outcome.ok) {
       client.failKeyExchange(outcome.stage === 'connect' ? KE_RETRY_FACTOR_CONNECT : KE_RETRY_FACTOR_TLS, nowMs);
       this.host.log?.(outcome.stage === 'connect'

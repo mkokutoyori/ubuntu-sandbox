@@ -1,14 +1,11 @@
+import { SET_HOSTNAME, SET_MACHINE_INFO, SET_STATIC_HOSTNAME } from '../polkit/PolkitPolicies';
+import { busError, invalidArgument, polkitRefusal, type Authorizer, type BusError } from '../systemd/BusError';
 import {
   assignEnv, cleanupHostname, isHostnameValid, parseEnvFile, serializeEnvFile, stringHasControlCharacters,
 } from './SystemdNames';
 
 export type HostnameSource = 'static' | 'transient' | 'default';
 export type WriteOutcome = 'ok' | 'EROFS' | 'EACCES';
-
-export interface BusError {
-  readonly name: string;
-  readonly message: string;
-}
 
 export interface HostnamedFacts {
   readonly kernelName: string;
@@ -23,14 +20,12 @@ export interface HostnamedPlatform {
   remove(path: string): WriteOutcome;
   kernelHostname(): string;
   setKernelHostname(name: string): void;
-  privileged(): boolean;
+  readonly authorize: Authorizer;
   journal(message: string): void;
   nowMs(): number;
   facts(): HostnamedFacts;
 }
 
-export const INVALID_ARGS = 'org.freedesktop.DBus.Error.InvalidArgs';
-export const INTERACTIVE_AUTHORIZATION_REQUIRED = 'org.freedesktop.DBus.Error.InteractiveAuthorizationRequired';
 export const FILE_IS_PROTECTED = 'org.freedesktop.hostname1.FileIsProtected';
 export const READ_ONLY_FILESYSTEM = 'org.freedesktop.hostname1.ReadOnlyFilesystem';
 
@@ -60,8 +55,6 @@ const DMI_CHASSIS: Readonly<Record<number, string>> = {
 };
 
 const nullIfEmpty = (value: string | null | undefined): string | null => (value === null || value === undefined || value === '' ? null : value);
-const busError = (name: string, message: string): BusError => ({ name, message });
-const invalidArgument = (message: string): BusError => busError(INVALID_ARGS, message);
 const validFilename = (name: string): boolean => name !== '' && name !== '.' && name !== '..' && !name.includes('/') && name.length <= 255;
 const validDeployment = (name: string): boolean => /^[A-Za-z0-9\-.:]+$/.test(name);
 
@@ -141,12 +134,6 @@ export class Hostnamed {
     return chassis === null ? 'computer' : `computer-${chassis}`;
   }
 
-  private authorize(): BusError | null {
-    return this.platform.privileged()
-      ? null
-      : busError(INTERACTIVE_AUTHORIZATION_REQUIRED, 'Interactive authentication required.');
-  }
-
   private updateKernelHostname(transient: string | null): void {
     const staticName = this.staticHostname();
     let name: string;
@@ -176,20 +163,20 @@ export class Hostnamed {
     else this.platform.remove(DEFAULT_HOSTNAME_HINT);
   }
 
-  setHostname(requested: string): BusError | null {
+  setHostname(requested: string, interactive: boolean): BusError | null {
     const name = nullIfEmpty(requested);
     if (name !== null && !isHostnameValid(name)) return invalidArgument(`Invalid hostname '${name}'`);
-    const denied = this.authorize();
+    const denied = polkitRefusal(this.platform.authorize(SET_HOSTNAME, interactive));
     if (denied !== null) return denied;
     this.updateKernelHostname(name);
     return null;
   }
 
-  setStaticHostname(requested: string): BusError | null {
+  setStaticHostname(requested: string, interactive: boolean): BusError | null {
     const name = nullIfEmpty(requested);
     if (name === this.staticHostname()) return null;
     if (name !== null && !isHostnameValid(name)) return invalidArgument(`Invalid static hostname '${name}'`);
-    const denied = this.authorize();
+    const denied = polkitRefusal(this.platform.authorize(SET_STATIC_HOSTNAME, interactive));
     if (denied !== null) return denied;
     const written = name === null ? this.platform.remove('/etc/hostname') : this.platform.writeText('/etc/hostname', `${name}\n`);
     if (written === 'EACCES') return busError(FILE_IS_PROTECTED, 'Not allowed to update /etc/hostname.');
@@ -198,7 +185,7 @@ export class Hostnamed {
     return null;
   }
 
-  setMachineInfo(property: MachineInfoProperty, requested: string): BusError | null {
+  setMachineInfo(property: MachineInfoProperty, requested: string, interactive: boolean): BusError | null {
     const name = nullIfEmpty(requested);
     const info = this.machineInfo();
     if (name === info[property]) return null;
@@ -209,7 +196,7 @@ export class Hostnamed {
       if (property === 'DEPLOYMENT' && !validDeployment(name)) return invalidArgument(`Invalid deployment '${name}'`);
       if (property === 'LOCATION' && stringHasControlCharacters(name)) return invalidArgument(`Invalid location '${name}'`);
     }
-    const denied = this.authorize();
+    const denied = polkitRefusal(this.platform.authorize(SET_MACHINE_INFO, interactive));
     if (denied !== null) return denied;
     let entries = parseEnvFile(this.platform.readText('/etc/machine-info') ?? '');
     const updated: MachineInfo = { ...info, [property]: name };

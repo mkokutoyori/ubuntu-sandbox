@@ -6,6 +6,7 @@ import {
   type ClientMechanism, type ClientMechanismSession, type SaslClientParams, type SaslInteract, type StepOutcome,
 } from '../saslTypes';
 import { getAuthid, getUserid, isFatal, makePrompts } from '../pluginUtils';
+import { concatBytes } from '@/crypto/encoding';
 
 const MAXIMUM_OUTPUT_BUFFER = 0xffffff;
 const encoder = new TextEncoder();
@@ -24,14 +25,6 @@ function header(params: SaslClientParams, authzid: string | null): Uint8Array {
     ? `p=${params.channelBindingName}`
     : params.channelBindingDisposition === 'want' ? 'y' : 'n';
   return encoder.encode(`${flag},${authzid === null ? '' : `a=${escapeAuthzid(authzid)}`},`);
-}
-
-function concatenated(first: Uint8Array, second: Uint8Array | null): Uint8Array {
-  if (second === null) return first;
-  const out = new Uint8Array(first.length + second.length);
-  out.set(first, 0);
-  out.set(second, first.length);
-  return out;
 }
 
 function gs2Session(): ClientMechanismSession {
@@ -141,7 +134,7 @@ function gs2Session(): ClientMechanismSession {
       const authzid = params.oparams.user !== params.oparams.authid ? params.oparams.user : null;
       const flagsHeader = header(params, authzid);
       bindings = params.channelBindingDisposition === 'used' && params.channelBinding !== null
-        ? concatenated(flagsHeader, params.channelBinding)
+        ? concatBytes([flagsHeader, params.channelBinding])
         : flagsHeader;
       initiator = new GssInitiator({
         credential: acquired.credential, requestedFlags: GSS_C_MUTUAL_FLAG | GSS_C_SEQUENCE_FLAG,
@@ -151,7 +144,7 @@ function gs2Session(): ClientMechanismSession {
       if (stepped.kind === 'error') return gs2Error(params, stepped.failure);
       const token = decapsulateInitialContextToken(stepped.output);
       if (token === null) return { rc: SaslRc.FAIL };
-      return { rc: SaslRc.CONTINUE, out: concatenated(flagsHeader, token) };
+      return { rc: SaslRc.CONTINUE, out: concatBytes([flagsHeader, token]) };
     }
     const stepped = initiator!.step(serverIn !== null && serverIn.length > 0 ? serverIn : null);
     if (stepped.kind === 'error') return gs2Error(params, stepped.failure);

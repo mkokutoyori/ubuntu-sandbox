@@ -185,15 +185,6 @@ const SYSTEMCTL_OPTIONS: GnuOptionSet = {
   operands: true,
 };
 
-const TIMEDATECTL_OPTIONS: GnuOptionSet = {
-  optstring: 'hH:M:p:a',
-  long: [
-    ...SYSTEMD_COMMON, flag('adjust-system-clock'), flag('monitor'), valued('property', 'p'), flag('all', 'a'),
-    flag('value'),
-  ],
-  operands: true,
-};
-
 const PGREP_COMMON_SHORT = 'LF:cfinoxP:O:AHg:s:u:U:G:t:r:?Vh';
 const PGREP_LONG: readonly LongOption[] = [
   valued('signal'), flag('ignore-ancestors', 'A'), flag('require-handler', 'H'), flag('count', 'c'), valued('cgroup'),
@@ -207,7 +198,6 @@ const PGREP_LONG: readonly LongOption[] = [
 
 export const GNU_OPTION_SETS: Readonly<Record<string, GnuOptionSet>> = {
   systemctl: SYSTEMCTL_OPTIONS,
-  timedatectl: TIMEDATECTL_OPTIONS,
   grep: GREP_OPTIONS,
   egrep: GREP_OPTIONS,
   fgrep: GREP_OPTIONS,

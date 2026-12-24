@@ -1264,7 +1264,7 @@ describe('tcpdump words the ICMPv6 errors that fragmentation and routing produce
     const capture = b.linux.executeCommand('sudo tcpdump -c 1 -nn -i eth0 icmp6');
     await settle();
     b.linux.sendUdpDatagram6(WINDOWS, 40123, 40000, 'x', 10);
-    expect(lines(await capture)[0]).toMatch(/fd00::7 > fd00::1: ICMP6, destination unreachable, unreachable port, fd00::7 udp port 40123, length \d+$/);
+    expect(lines(await capture)[0]).toMatch(/fd00::7 > fd00::1: ICMP6, destination unreachable, unreachable port, fd00::7 udp port 40123, length 66$/);
   });
 
   it('a hop limit that expires in a router draws "time exceeded in-transit for" the destination', async () => {

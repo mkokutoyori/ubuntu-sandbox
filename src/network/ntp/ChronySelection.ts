@@ -116,6 +116,15 @@ export class ChronySelector {
 
   setLog(log: DaemonLog | null): void { this.log = log; }
 
+  private sourceName: (key: string) => string = (key) => key;
+
+  setSourceNamer(namer: (key: string) => string): void { this.sourceName = namer; }
+
+  private describe(key: string): string {
+    const name = this.sourceName(key);
+    return name === key ? key : `${key} (${name})`;
+  }
+
   private unselectSelected(severity: DaemonLogSeverity, message: string | null): void {
     if (this.selectedKey !== null) {
       this.selectedKey = null;
@@ -314,7 +323,7 @@ export class ChronySelector {
       } else {
         this.mark(input.key, 'FALSETICKER');
         if (!m.reportedFalseticker) {
-          this.log?.('warning', `Detected falseticker ${input.key}`);
+          this.log?.('warning', `Detected falseticker ${this.describe(input.key)}`);
           m.reportedFalseticker = true;
         }
       }
@@ -374,7 +383,7 @@ export class ChronySelector {
         return none();
       }
       this.selectedKey = maxScoreKey;
-      this.log?.('info', `Selected source ${maxScoreKey}`);
+      this.log?.('info', `Selected source ${this.describe(maxScoreKey)}`);
       for (const input of inputs) {
         const m = this.slot(input.key);
         m.score = 1.0; m.distant = 0; m.reportedFalseticker = false;

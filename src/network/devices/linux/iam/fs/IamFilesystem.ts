@@ -20,18 +20,13 @@ import type { VirtualFileSystem } from '../../VirtualFileSystem';
 import type { LinuxUserAccount } from '../LinuxUserAccount';
 import type { LinuxGroup } from '../LinuxGroup';
 import type { LoginDefs } from './LoginDefs';
-import type { UseraddDefaults } from './UseraddDefaults';
 import type { PasswordPolicy } from '../policy/PasswordPolicy';
 import type { PasswordQualityPolicy } from '../policy/PasswordQualityPolicy';
 import { UBUNTU_PAM_FILES, renderUbuntuCommonPassword } from '../../pam/UbuntuPamFiles';
 import { IAM_PATHS, ACCOUNT_DB_BACKUPS } from './IamPaths';
-import { UBUNTU_ADDUSER_CONF, UBUNTU_ROOT_FILES, UBUNTU_SKEL_FILES } from './UbuntuAccountFiles';
+import { DEBIAN_DELUSER_CONF, UBUNTU_ADDUSER_CONF, UBUNTU_ROOT_FILES, UBUNTU_SKEL_FILES, UBUNTU_USERADD_DEFAULTS } from './UbuntuAccountFiles';
 import { createMailbox } from '@/network/smtp/localDelivery';
 import { strerror, type Errno } from '@/network/core/Errno';
-
-/** Subordinate ID block size — `useradd` grants 65536 ids per regular user. */
-const SUBORDINATE_BLOCK_SIZE = 65536;
-const SUBORDINATE_BASE = 100000;
 
 export class IamFilesystem {
   constructor(private readonly vfs: VirtualFileSystem) {}
@@ -43,14 +38,16 @@ export class IamFilesystem {
    * Idempotent: existing files are never clobbered, so operator edits and
    * later boots are preserved.
    */
-  seedConfiguration(loginDefs: LoginDefs, useraddDefaults: UseraddDefaults): void {
+  seedConfiguration(loginDefs: LoginDefs): void {
     this.vfs.mkdirp(IAM_PATHS.defaultDir, 0o755, 0, 0);
     this.vfs.mkdirp(IAM_PATHS.skel, 0o755, 0, 0);
     this.vfs.mkdirp(IAM_PATHS.mailSpoolDir, 0o755, 0, 0);
 
     this.writeIfAbsent(IAM_PATHS.loginDefs, loginDefs.render(), 0o644);
-    this.writeIfAbsent(IAM_PATHS.useraddDefaults, useraddDefaults.render(), 0o644);
+    this.writeIfAbsent(IAM_PATHS.useraddDefaults, UBUNTU_USERADD_DEFAULTS, 0o644);
+    for (const path of [IAM_PATHS.subuid, IAM_PATHS.subgid]) this.writeIfAbsent(path, '', 0o644);
     this.writeIfAbsent(IAM_PATHS.adduserConf, UBUNTU_ADDUSER_CONF, 0o644);
+    this.writeIfAbsent(IAM_PATHS.deluserConf, DEBIAN_DELUSER_CONF, 0o644);
 
     for (const file of UBUNTU_SKEL_FILES) {
       this.writeIfAbsent(`${IAM_PATHS.skel}/${file.name}`, file.content, 0o644);
@@ -137,27 +134,12 @@ export class IamFilesystem {
       this.vfs.chown(path, 0, shadowGid);
       this.vfs.chmod(path, 0o640);
     }
-
-    this.writeSubordinateIds(users);
   }
 
-  /**
-   * Materialise `/etc/subuid` & `/etc/subgid` — the subordinate UID/GID
-   * ranges delegated to each regular user for unprivileged containers.
-   */
-  private writeSubordinateIds(users: LinuxUserAccount[]): void {
-    const regular = users
-      .filter((u) => !u.systemAccount && u.uid > 0 && u.uid < 65534)
-      .sort((a, b) => a.uid - b.uid);
-
-    const lines = regular.map((u, index) => {
-      const start = SUBORDINATE_BASE + index * SUBORDINATE_BLOCK_SIZE;
-      return `${u.username}:${start}:${SUBORDINATE_BLOCK_SIZE}`;
-    });
-    const content = joinLines(lines);
-
-    this.vfs.writeFile(IAM_PATHS.subuid, content, 0, 0, 0o022);
-    this.vfs.writeFile(IAM_PATHS.subgid, content, 0, 0, 0o022);
+  writeSubordinateIds(path: string, text: string): void {
+    const previous = this.vfs.readFile(path);
+    if (previous !== null) this.vfs.writeFile(`${path}-`, previous, 0, 0, 0o022);
+    this.vfs.writeFile(path, text, 0, 0, 0o022);
   }
 
   // ─── Mail spool ────────────────────────────────────────────────────────

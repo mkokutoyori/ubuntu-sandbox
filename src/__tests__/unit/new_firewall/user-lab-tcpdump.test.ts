@@ -33,7 +33,7 @@ async function configuredLab(): Promise<UserLab> {
   const lab = await loadUserLab();
   await addRoutesToHq(lab);
   await taper(lab.PC1, [
-    'ip route replace default via 192.168.1.99',
+    'sudo ip route replace default via 192.168.1.99',
   ]);
   await taper(lab.Server1, ['systemctl start nginx', 'systemctl start ssh']);
   return lab;
@@ -83,7 +83,7 @@ describe('user lab — tcpdump on the HQ side', () => {
 
   it('-i any captures in Linux cooked v2, each line naming the interface and the direction', async () => {
     const lab = await configuredLab();
-    const out = await captureWhile(lab.Server1, 'sudo tcpdump -i any -c 2 -n icmp',
+    const out = await captureWhile(lab.Server1, `sudo tcpdump -i any -c 2 -n 'icmp and host ${WINSERVER1}'`,
       () => lab.WinServer1.executeCommand(`ping -n 1 ${SERVER1}`));
     expect(out).toContain('listening on any, link-type LINUX_SLL2 (Linux cooked v2), snapshot length 262144 bytes');
     const [request, reply] = packets(out);
@@ -94,7 +94,7 @@ describe('user lab — tcpdump on the HQ side', () => {
   it('-e names Broadcast and the unknown OUI, and prints captured lengths, not wire lengths', async () => {
     const lab = await configuredLab();
     await lab.PC3.executeCommand('ip neigh flush all');
-    const out = await captureWhile(lab.PC3, 'sudo tcpdump -e -c 2 arp',
+    const out = await captureWhile(lab.PC3, `sudo tcpdump -e -c 2 'arp and host ${WINSERVER1}'`,
       () => lab.PC3.executeCommand(`ping -c 1 ${WINSERVER1}`));
     const [request, reply] = packets(out);
     expect(request).toMatch(/ ([0-9a-f:]{17}) \(oui Unknown\) > Broadcast, ethertype ARP \(0x0806\), length 42: Request who-has 192\.168\.30\.2 tell 192\.168\.30\.6, length 28$/);

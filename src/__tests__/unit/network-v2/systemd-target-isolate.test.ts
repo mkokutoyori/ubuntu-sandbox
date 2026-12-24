@@ -6,6 +6,7 @@ import { cmdSystemctl } from '@/network/devices/linux/LinuxProcessCommands';
 import { DependencyGraph } from '@/network/devices/linux/systemd/DependencyGraph';
 import { SystemdJobEngine } from '@/network/devices/linux/systemd/SystemdJobEngine';
 import { renderDependencyTree } from '@/network/devices/linux/systemd/DependencyTree';
+import { systemdPalette } from '@/network/devices/linux/systemd/SystemdColors';
 import type { OperationResult } from '@/network/devices/linux/systemd/JobTypes';
 
 const UNIT_DIR = '/usr/lib/systemd/system';
@@ -25,7 +26,7 @@ function buildStack(units: Record<string, string>) {
   return { vfs, sm };
 }
 
-const SERVICE_BODY = ['[Unit]', '[Service]', 'ExecStart=/x', '[Install]', 'WantedBy=multi-user.target'].join('\n');
+const SERVICE_BODY = ['[Unit]', '[Service]', 'ExecStart=/usr/bin/sleep infinity', '[Install]', 'WantedBy=multi-user.target'].join('\n');
 
 describe('systemd targets — loading and activation', () => {
   it('loads .target unit files as first-class units', () => {
@@ -227,9 +228,9 @@ describe('systemctl list-dependencies — recursive tree', () => {
     expect(out.exitCode).toBe(0);
     expect(out.output).toBe([
       'app.service',
-      '● ├─db.service',
-      '● │ └─storage.service',
-      '● └─cache.service',
+      '○ ├─db.service',
+      '○ │ └─storage.service',
+      '○ └─cache.service',
     ].join('\n'));
   });
 
@@ -266,7 +267,7 @@ describe('systemctl list-dependencies — recursive tree', () => {
       b: ['[Unit]', 'Requires=a.service', '[Service]', 'ExecStart=/x'].join('\n'),
     });
 
-    const out = renderDependencyTree('a', sm.dependencyGraph());
+    const out = renderDependencyTree('a', sm.dependencyGraph(), { stateOf: () => 'inactive', palette: systemdPalette(false) });
 
     expect(out.split('\n').length).toBeLessThan(6);
   });

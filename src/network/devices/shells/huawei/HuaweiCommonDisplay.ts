@@ -133,21 +133,6 @@ export function displayLicense(): string {
   ].join('\n');
 }
 
-/** `display logbuffer` — informational log ring buffer. */
-export function displayLogbuffer(now: Date = simulationDate(), fuseau?: DeviceClockConfig): string {
-  const stamp = localStamp(now, fuseau);
-  return [
-    'Logging buffer configuration and contents: enabled',
-    'Allowed max buffer size : 512',
-    'Actual buffer size : 512',
-    'Channel number : 4 , Channel name : logbuffer',
-    'Dropped messages : 0',
-    'Overwritten messages : 0',
-    'Current messages : 1',
-    `${stamp} %01SRM/4/PORT_STATE: Port state changed.`,
-  ].join('\n');
-}
-
 /**
  * `display trapbuffer`.
  *

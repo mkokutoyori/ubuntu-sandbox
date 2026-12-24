@@ -16,7 +16,7 @@ function scanHost(ctx: LinuxCommandContext): ScanHost {
   return {
     device: localDeviceOf(ctx),
     privileged: ctx.executor.holdsCapability('CAP_NET_RAW'),
-    localTime: (format, atMs) => formatLocalTime(format, atMs, ctx.executor.identity.timezone),
+    localTime: (format, atMs) => formatLocalTime(format, atMs, ctx.executor.localZone()),
     nowMs: () => ctx.executor.simulatedDate().getTime(),
     readFile: (p) => ctx.executor.vfs.readFile(
       ctx.executor.vfs.normalizePath(p, ctx.executor.getCwd())),

@@ -1,12 +1,9 @@
-import { bytesToHex, hexToBytes, utf8ToBytes, bytesToUtf8 } from '@/crypto/encoding';
+import { bytesToHex, bytesToUtf8, concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
 import { sha1 } from '@/crypto/hash';
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import type { PkiPublicKey } from '../PkiKeyPair';
 import type { X509Certificate, X509CertificateFields } from '../X509Certificate';
-import {
-  der, children, concatBytes, contextTag, DerError, expectTag, integerMagnitude, integerValue, oidValue,
-  parseDer, timeValue, bitStringBytes, unsignedIntegerBytes, TAG, type DerNode,
-} from './Asn1';
+import { der, children, contextTag, DerError, expectTag, integerMagnitude, integerValue, oidValue, parseDer, timeValue, bitStringBytes, unsignedIntegerBytes, TAG, type DerNode } from './Asn1';
 import { encodeName, decodeName } from './DistinguishedName';
 
 export const OID = {

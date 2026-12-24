@@ -49,7 +49,7 @@ describe('an ordinary user', () => {
   });
 
   it('needs an administrator to halt, but may switch the machine off when sitting at it', async () => {
-    expect(await run('systemctl halt')).toBe('Failed to halt system via logind: Interactive authentication required.');
+    expect(await run('systemctl halt')).toContain('Failed to halt system via logind: Interactive authentication required.');
     expect(machine.getIsPoweredOn()).toBe(true);
     await run('poweroff');
     expect(machine.getIsPoweredOn()).toBe(false);

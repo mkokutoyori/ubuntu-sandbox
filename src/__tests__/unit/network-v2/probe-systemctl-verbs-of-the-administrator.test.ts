@@ -68,7 +68,7 @@ describe('systemctl edit', () => {
     await quit(content.replace('new contents of the file\n', 'new contents of the file\n[Service]\nNice=7\n'));
     expect(await run(`cat ${OVERRIDE}`)).toBe('[Service]\nNice=7');
     expect(await run('ls -A /etc/systemd/system/cron.service.d')).toBe('override.conf');
-    expect(await run('systemctl show -p NeedDaemonReload -p Nice cron')).toBe('NeedDaemonReload=no\nNice=7');
+    expect(await run('systemctl show -p NeedDaemonReload -p Nice cron')).toBe('Nice=7\nNeedDaemonReload=no');
   });
 
   it('nothing written: cancelled, and no empty directory is left', async () => {

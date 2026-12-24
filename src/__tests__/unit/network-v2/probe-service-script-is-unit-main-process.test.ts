@@ -42,7 +42,7 @@ beforeEach(() => {
 describe('le script ExecStart est le processus principal de l unite', () => {
   it('$$ vaut MainPID', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1');
-    await startUnit(pc, ['echo $$ > /tmp/unit.pid']);
+    await startUnit(pc, ['echo $$ > /tmp/unit.pid', 'sleep 600']);
 
     const mainPid = (await pc.executeCommand('systemctl show -p ExecMainPID probe')).trim();
     expect(mainPid).toBe(`ExecMainPID=${vfsOf(pc).readFile('/tmp/unit.pid')?.trim()}`);
@@ -50,7 +50,7 @@ describe('le script ExecStart est le processus principal de l unite', () => {
 
   it('un processus lance par le script a MainPID pour parent', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1');
-    await startUnit(pc, ['ps -eo pid,ppid,cmd > /tmp/unit.ps']);
+    await startUnit(pc, ['ps -eo pid,ppid,cmd > /tmp/unit.ps', 'sleep 600']);
 
     const mainPid = (await pc.executeCommand('systemctl show -p ExecMainPID probe')).trim().split('=')[1];
     const psLine = (vfsOf(pc).readFile('/tmp/unit.ps') ?? '').split('\n').find((l) => /\sps -eo pid,ppid,cmd$/.test(l.trim()));

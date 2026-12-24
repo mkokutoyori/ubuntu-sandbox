@@ -1,7 +1,8 @@
+import { civilUtcMs } from '@/network/core/time/CivilUtc';
+import { gnuStrftime } from '../time/GnuStrftime';
 import { END_OF_OPTIONS, GnuGetopt, type LongOption } from '../audit/tools/GnuGetopt';
 import type { HostClock } from '../audit/tools/AuditHostClock';
 import { ExitSignal, ToolOutput, type ToolResult } from '../audit/tools/AuditToolHost';
-import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { loginDefsValue } from '../iam/fs/LoginDefs';
 
 export const LASTLOG_RECORD_SIZE = 292;
@@ -141,13 +142,10 @@ function pad(text: string, width: number): string {
 
 function strftime(epoch: number, clock: HostClock): string {
   const tm = clock.localTime(epoch);
-  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const two = (n: number): string => String(n).padStart(2, '0');
-  const offset = Math.round(Date.UTC(tm.year, tm.mon, tm.mday, tm.hour, tm.min, tm.sec) / 1000) - epoch;
-  const minutes = Math.abs(Math.trunc(offset / 60));
-  const zone = `${offset < 0 ? '-' : '+'}${two(Math.trunc(minutes / 60))}${two(minutes % 60)}`;
-  return `${days[tm.wday]} ${months[tm.mon]} ${padToWidth(String(tm.mday), 2, 'right')} ${two(tm.hour)}:${two(tm.min)}:${two(tm.sec)} ${zone} ${tm.year}`;
+  const wallClock = civilUtcMs(tm.year, tm.mon, tm.mday, tm.hour, tm.min, tm.sec);
+  return gnuStrftime('%a %b %e %H:%M:%S %z %Y', {
+    epochMs: epoch * 1000, offsetSeconds: wallClock / 1000 - epoch, abbreviation: '', nanoseconds: null,
+  });
 }
 
 export function runLastlog(host: LastlogHost, argv: string[], program = 'lastlog'): ToolResult {

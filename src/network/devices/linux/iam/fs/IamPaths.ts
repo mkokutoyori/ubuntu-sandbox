@@ -31,6 +31,7 @@ export const IAM_PATHS = {
   loginDefs: '/etc/login.defs',
   useraddDefaults: '/etc/default/useradd',
   adduserConf: '/etc/adduser.conf',
+  deluserConf: '/etc/deluser.conf',
   defaultDir: '/etc/default',
   skel: '/etc/skel',
 
