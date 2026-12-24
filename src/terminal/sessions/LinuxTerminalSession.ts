@@ -1,3 +1,4 @@
+import { greetingLinesOf } from '@/terminal/ssh/loginGreeting';
 import {
   closeUnitEdit, fullScreenEditor, isFullScreenEditor, openUnitEdit, parseUnitEditArguments, unitEditorWords,
   type UnitEditRequest, type UnitEditSession,
@@ -2472,10 +2473,7 @@ export class LinuxTerminalSession extends TerminalSession {
     if (isOk(channelResult)) {
       const channel = channelResult.value;
       if (!meta.quiet) {
-        const greeting = (channel as { initialMotd?: () => string | null }).initialMotd?.() ?? '';
-        for (const greetingLine of greeting.replace(/\n+$/, '').split('\n')) {
-          if (greetingLine.length > 0) this.addLine(greetingLine);
-        }
+        this.addLines(greetingLinesOf(channel));
       }
       const opening = (channel as { initialPrompt?: () => string | null }).initialPrompt?.() ?? null;
       const promptHost = (opening !== null ? parseBashPrompt(opening)?.hostname : undefined) ?? host;
