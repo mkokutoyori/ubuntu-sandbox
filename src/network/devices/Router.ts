@@ -2538,6 +2538,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     this.dynamicRouting?.shutdownTimers();
     this._sshSessionRegistry?.closeWhere(() => true, 'power-off');
     super.powerOff();
+    this.ipsecEngine?.clearAllSAs();
   }
 
   // ─── FHRP data plane (HSRP/VRRP/GLBP) ─────────────────────────

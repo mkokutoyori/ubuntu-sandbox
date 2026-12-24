@@ -1223,6 +1223,11 @@ export class Firewall extends Equipment {
     }, selection);
   }
 
+  override powerOff(): void {
+    super.powerOff();
+    this.ipsec.clearAllSAs();
+  }
+
   shutdownNow(): void { this.powerOff(); }
 
   rebootNow(): void {
