@@ -3,8 +3,8 @@
  * are accepted and validate the datafiles that remain (the container has none to skip, the output is the one of `validate database`); `validate pluggable database nosuch` prints `Starting validate`, the channel lines, then
  * RMAN-03002 and `RMAN-06813: could not translate pluggable database NOSUCH` with no `starting validation of datafile` line; `validate pluggable database;` expects `root, double-quoted-string, identifier,
  * single-quoted-string` (already right). The simulator answered `unknown command` to the first three forms. The skip criteria are EVALUATED, not stored (rule 6): a read-only tablespace is left out by SKIP READONLY and
- * a datafile that is gone from disk is left out by SKIP INACCESSIBLE, while plain VALIDATE DATABASE still fails on it (ORA-19505), a witness built in the same lab; the container has no read-only or missing file, so
- * these two evaluations follow the documented meaning of the clauses and are not a transcript.
+ * a datafile that is gone from disk is left out by SKIP INACCESSIBLE, while plain VALIDATE DATABASE still fails on it, a witness built in the same lab. The messages of the missing file
+ * (RMAN-06169 then RMAN-06056, `skipping inaccessible file n`, RMAN-06060) are a 19.3 transcript (container ora19); an earlier version of this file expected ORA-19505 without a capture.
  * `backup validate [check logical] database skip ...|tablespace x skip offline` are accepted (measured: Finished backup), `validate pluggable database root` is the two-word keyword error `found "database root" expecting "database"` at column 20 with the whole statement echoed.
  * Discriminated with git stash on src/terminal: 12 of the 14 cases fall against the state before the first VALIDATE SKIP commit (6 of them against the state just before this one); the two that pass either way are the lab witness (plain VALIDATE DATABASE lists file 4) and `validate pluggable database;` (already right).
  */
@@ -39,9 +39,13 @@ describe('VALIDATE DATABASE SKIP', () => {
   });
   it('skip inaccessible leaves out a datafile that is gone from disk, plain VALIDATE fails on it', () => {
     lab.prod.executeShellCommandSync('rm /u01/app/oracle/oradata/ORCL/users01.dbf');
-    expect(batch('validate database;')).toContain('ORA-19505');
+    const refused = batch('validate database;');
+    expect(refused).toContain('RMAN-06169: could not read file header for datafile 4 error reason');
+    expect(refused).toContain('RMAN-06056: could not access datafile 4');
     const out = batch('validate database skip inaccessible;');
-    expect(out).not.toContain('ORA-19505');
+    expect(out).toContain('skipping inaccessible file 4');
+    expect(out).toContain('RMAN-06060: warning: skipping datafile compromises tablespace USERS recoverability');
+    expect(out).not.toContain('RMAN-06056');
     expect(inputFiles(out)).toEqual([1, 2, 3]);
   });
 });

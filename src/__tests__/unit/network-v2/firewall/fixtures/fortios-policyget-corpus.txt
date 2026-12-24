@@ -1,0 +1,270 @@
+config system interface
+edit zzlo
+set vdom root
+set type loopback
+next
+edit zzlo2
+set vdom root
+set type loopback
+next
+end
+config firewall vip6
+edit zzv2
+set extip 2001:10:1:100::-2001:10:1:100::ffff:ffff
+set nat66 disable
+set nat64 enable
+set embedded-ipv4-address enable
+next
+end
+config firewall ippool
+edit zzp3
+set startip 172.16.200.200
+set endip 172.16.200.207
+set nat64 enable
+next
+end
+config firewall policy
+delete 3
+delete 2
+end
+config firewall policy
+edit 40
+get
+abort
+config firewall policy
+edit 40
+set srcintf zzlo
+set dstintf zzlo2
+set srcaddr all
+set dstaddr all
+set schedule always
+set service ALL
+get
+abort
+config firewall policy
+edit 40
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set srcaddr all
+set dstaddr all
+set schedule always
+set service ALL
+get
+abort
+config firewall policy
+edit 40
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set srcaddr all
+set dstaddr all
+set schedule always
+set service ALL
+set nat enable
+get
+abort
+config firewall policy
+edit 40
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set srcaddr all
+set dstaddr all
+set schedule always
+set service ALL
+set nat enable
+set ippool enable
+get
+abort
+config firewall policy
+edit 40
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set srcaddr6 all
+set dstaddr6 all
+set service ALL
+get
+abort
+config firewall policy
+edit 40
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set srcaddr6 all
+set dstaddr6 all
+set nat enable
+set ippool enable
+get
+abort
+config firewall policy
+edit 40
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set nat64 enable
+set srcaddr all
+set dstaddr all
+set srcaddr6 all
+set dstaddr6 zzv2
+set ippool enable
+set poolname zzp3
+get
+abort
+config firewall policy
+edit 40
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set srcaddr all
+set dstaddr all
+set schedule always
+set service ALL
+set utm-status enable
+get
+abort
+config firewall policy
+edit 40
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set srcaddr all
+set dstaddr all
+set schedule always
+set service ALL
+set utm-status enable
+set inspection-mode proxy
+get
+abort
+config firewall policy
+edit 40
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set srcaddr all
+set dstaddr all
+set schedule always
+set service ALL
+set internet-service enable
+get
+abort
+config firewall policy
+edit 40
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set srcaddr all
+set dstaddr all
+set schedule always
+set service ALL
+set policy-expiry enable
+set diffserv-forward enable
+set diffserv-reverse enable
+set tos-mask 0xff
+set disclaimer enable
+set users zz
+get
+abort
+config system settings
+set central-nat disable
+end
+config firewall policy
+edit 40
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set srcaddr all
+set dstaddr all
+set schedule always
+set service ALL
+set nat64 enable
+set nat enable
+set nat46 enable
+abort
+config firewall ippool6
+edit zz6a
+set startip 2000:172:16:101::1
+set endip 2000:172:16:101::1
+set nat46 enable
+next
+end
+config firewall vip
+edit zz4d
+set extip 10.1.103.1
+set extintf any
+set nat44 disable
+set nat46 enable
+set ipv6-mappedip 2000:172:16:200::156
+set portforward enable
+set extport 8080
+set ipv6-mappedport 80
+next
+end
+config firewall policy
+delete 1
+end
+config firewall policy
+edit 5
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set srcaddr all
+set dstaddr zz4d
+set schedule always
+set service ALL
+set nat46 enable
+set dstaddr zz4d
+set srcaddr6 all
+set dstaddr6 all
+set ippool enable
+set poolname6 zz6a
+next
+end
+config system settings
+set central-nat enable
+end
+config firewall policy
+delete 5
+end
+config system settings
+set central-nat enable
+end
+config firewall policy
+edit 5
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set srcaddr all
+set dstaddr zz4d
+set nat46 enable
+set dstaddr zz4d
+set dstaddr all
+set srcaddr6 all
+set dstaddr6 all
+set schedule always
+set service ALL
+set ippool enable
+get
+next
+show
+delete 5
+edit 6
+set srcintf zzlo
+set dstintf zzlo2
+set action accept
+set nat64 enable
+set srcaddr all
+set dstaddr all
+set srcaddr6 all
+set dstaddr6 zzv2
+set dstaddr6 all
+set schedule always
+set service ALL
+next
+show
+delete 6
+end
+config system settings
+set central-nat disable
+end

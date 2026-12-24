@@ -7,6 +7,6 @@ export function dropBackupSet(ctx: IRmanOracleContext, catalog: IRmanCatalogRepo
     ctx.vfs.deleteFile(piece.path);
     ctx.recordBackupPieceDeleted?.(piece.path);
   }
-  catalog.deleteBackupSet(set.bsKey);
+  catalog.deleteBackupSet(set.bsKey, set.pieces.map(piece => piece.key.bpKey));
   return set.pieces;
 }

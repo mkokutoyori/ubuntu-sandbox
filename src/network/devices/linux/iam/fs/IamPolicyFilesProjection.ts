@@ -9,9 +9,6 @@
  *   - `quality` → `/etc/security/pwquality.conf` (+ `/etc/pam.d/common-password`)
  *   - `aging`   → `/etc/login.defs`
  *   - `lockout` → `/etc/security/faillock.conf`
- *
- * Mirrors {@link IamAuthLogProjection}: the manager announces, the projection
- * keeps a derived view coherent as a pure side-effect of the event stream.
  */
 
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';

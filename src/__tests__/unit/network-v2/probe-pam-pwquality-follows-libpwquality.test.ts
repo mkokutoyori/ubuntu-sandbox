@@ -210,7 +210,7 @@ describe('pam_pwquality in the Ubuntu common-password stack', () => {
     transaction.handle.user = 'alice';
     expect(runPamSync(transaction.chauthtok(), recording(['oldSecret1', 'abcdefgh1', 'abcdefgh1']).converse)).toBe(PamReturn.SUCCESS);
     const soft = new PamLab({ users: [ALICE], caller: own, files: { '/etc/security/pwquality.conf': 'enforcing = 0\n' } });
-    const result = run(soft, ['oldSecret1', 'abc', 'abc']);
+    const result = run(soft, ['oldSecret1', 'abcdef1', 'abcdef1']);
     expect(result.code).toBe(PamReturn.SUCCESS);
     expect(result.conversation.shown.some((entry) => entry.text.startsWith('BAD PASSWORD'))).toBe(true);
   });

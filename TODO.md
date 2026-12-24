@@ -66,20 +66,28 @@ Les identifiants et les noms de categorie sont ceux du boitier de reference (`se
 Non mesure faute de licence sur le boitier : la forme de l'adresse derriere `Proceed` (ici `https://<interface>:8020/<jeton>`, le port etant celui de
 `ovrd-auth-port-warning`), et la page que recoit un client HTTPS en `certificate-inspection` (ici la connexion est refusee).
 
-### [fortios] douze reponses du corpus 7.6.2 encore differentes, et ce qui les bloque
+### [fortios] onze reponses du corpus 7.6.2 encore differentes, et ce qui les bloque
 Chaque reponse reste listee avec sa raison dans `fixtures/fortios-7.6.2-*-known-divergences.json` ; les 109 reponses qui ne decrivent que l'etat du
 boitier de reference (licence d'evaluation, port unique, compteurs, horloge) y sont ecartees, la reponse reelle gardee dans `captured`.
-- NAT46 d'une politique (2) : aucun plan de donnees NAT46. `set nat46` d'un VIP est refuse pour la meme raison.
+- `set type load-balance` d'un VIP (1) : le boitier l'accepte, mais ni la reference CLI ni le guide ne disent comment il choisit une adresse de `mappedip`.
 - `resolve-ip` (2) : aucune capture ne montre le champ d'un enregistrement de trafic qui porte le nom resolu.
 - le fuseau d'usine US/Pacific (3) : l'horloge simulee de toutes les machines part sur Europe/Paris.
 - `address6 all6` (1) : absent du boitier, garde parce que des labs exportes le nomment.
 - `get system performance firewall statistics` (1) : les ports de chaque categorie ne sont documentes sur aucune page atteignable.
-- `diagnose firewall iprope6 list` (1) : seule la regle implicite a ete vue ; la mise en page d'une politique IPv6 compilee reste inconnue.
+- `diagnose firewall iprope6 list` (1) : la mise en page d'une politique NAT64 et d'une politique NAT46 compilees est vue (gardee dans `captured` du corpus nat46),
+  mais elle repose sur des drapeaux hexadecimaux et des `uuid_idx` dont le sens n'est documente nulle part.
 - `diagnose log kernel-stats` (1) : aucune file d'attente de journaux a compter.
 - `diagnose sys ntp status` (1) : sens des champs `S:` et `T:` d'un serveur non resolu non documente.
 Vues absentes, vues sur le boitier hors corpus : `diagnose sys sdwan sla-log <sonde> <n>` et `intf-sla-log <interface>` (l'historique des mesures n'est
 pas garde). Le `neighbor` SD-WAN et le connecteur SDN `azure`/`aws` sont gardes et rendus sans effet, faute de plan de controle a interroger ;
 `diagnose debug flow show iprope` est garde mais n'ajoute aucune ligne a la trace.
+
+### [fortios] `diagnose debug flow` n'a pas la mise en page de 7.6.2
+**Mesure** sur le boitier : `id=65308`, `trace_id=`, `func=print_pkt_detail line=5998`, l'adresse et le port avec `flag [S], seq, ack, win`, puis
+`init_ip_session_common line=6198`, `get_new_addr line=1303` (`find DNAT: IP-…, port-…`), `get_vip46_addr line=1150` (`find DNAT46: IP-…, port-…`),
+`fw_pre_route_handler line=192` (`VIP-…, outdev-…`), `__ip_session_run_tuple line=3538` (`DNAT a:p->b:q`), `__vf_ip_route_input_rcu line=2116`
+(`find a route: flag=… gw-… via …`). Le simulateur garde les numeros de ligne et l'identifiant d'une version anterieure ; seule la ligne `find DNAT46` suit 7.6.2.
+**Bloque** : la fin de la trace (politique qui accepte, SNAT, emission) n'est pas observable, le boitier sans licence jetant le paquet avant.
 
 ### [fortios] attributs acceptes, rendus et sans effet
 Un vrai boitier les accepte et le moteur ne les honore pas ; ils sont gardes pour qu'une configuration importee ne perde rien :
@@ -640,22 +648,10 @@ ROLLBACK laisse `redo size`, `redo entries` et `db block changes` ou ils etaient
 l'executeur garde (il faudrait le rendu des vecteurs d'annulation appliques, que `renderRedoStream` ne produit pas) ;
 chaque statistique ajoutee demande l'evenement qui la fait bouger.
 
-### [oracle] `ALTER SYSTEM FLUSH` : toute cible est acceptee, et les refus montrent le message interne du parseur
-**Mesure** : `alter system flush zorglub` repond `System altered.` ; `alter system flush` repond `ORA-00900: invalid
-SQL statement: Expected identifier` ; `flush buffer_cache local|global` et `flush global context` sont refuses
-(`ORA-00900 ... Unexpected token`). Seuls BUFFER_CACHE et SHARED_POOL agissent. Sur 23.26 : la liste des cibles est
-celle d'ORA-02000 (`SHARED_POOL/BUFFER_POOL/FLASH_CACHE/SQL_MONITOR/QUERY_HISTORY/BUFFER_CACHE/GLOBAL
-CONTEXT/PASSWORDFILE_METADATA_CACHE`, etoile en colonne 1, un identifiant entre guillemets ne compte pas),
-`BUFFER_POOL` demande `DEFAULT/KEEP/RECYCLE/POOL_2K/.../POOL_32K/ALL`, `LOCAL|GLOBAL` suit BUFFER_CACHE et
-FLASH_CACHE, `flush global` seul est ORA-00921 et `flush global zz` est accepte, un mot de trop est ORA-03049 (ORA-03048
-pour un mot reserve) ; `FLUSH SQL_MONITOR` vide V$SQL_MONITOR, qui ne liste que les instructions surveillees (indice
-`MONITOR`) ; `FLUSH REDO TO x` repond ORA-16445 base ouverte, ORA-00258 montee en NOARCHIVELOG, ORA-00946 sans TO,
-ORA-00921 sans cible, ORA-00922 apres la cible. Le simulateur liste toutes les instructions du cache dans V$SQL_MONITOR.
-Captures dans le carnet de la session (grammar01, monitor03).
-**Pourquoi ce n'est pas ferme** : ORA-03048/03049 et une partie de la liste des cibles sont de la redaction 23ai ;
-la reference est 19.9, injoignable d'ici. Rejouer les captures sur 19.9, puis fermer d'un seul tenant la grammaire,
-les effets (BUFFER_POOL DEFAULT/ALL videraient le cache, toute table etant dans DEFAULT ; SQL_MONITOR une generation
-du moniteur) et FLUSH REDO en ARCHIVELOG.
+### [oracle] `ALTER SYSTEM FLUSH REDO TO <standby>` : la reponse d'un envoi reussi n'est pas mesuree
+**Mesure** (19.3, p79 et p80) : ORA-16445 base ouverte, ORA-16474 quand aucune destination ne nomme la base cible. Avec une destination
+configuree, le simulateur archive le journal courant, ce qui l'envoie, puis repond `System altered.`.
+**Pourquoi ce n'est pas ferme** : il faudrait deux bases 19.3 en Data Guard ; un seul conteneur est disponible.
 
 ### [sqlplus] SET SERVEROUTPUT ON : les appels caches de DBMS_OUTPUT ne sont pas des curseurs
 **Mesure** (23.26, captures `hidden.sql` du carnet de la session #88) : sous `SET SERVEROUTPUT ON`, SQL*Plus envoie
@@ -1085,13 +1081,9 @@ d'import ; ils sont independants du defaut ferme (des lignes inventees).
 `systemctl status` est porte de `print_status_info` (systemd 249.11, sonde `probe-systemctl-status-249.test.ts`) : date et age de la
 ligne `Active:`, `Docs:`, chemin de recherche de jammy, fin de journal depuis la sortie d'inactivite. Restent, mesures sur le lab de la
 Brulerie (`linux-server`) :
-- **`syslog.socket` et `Alias=`** : jammy active rsyslog par `syslog.socket` (unite du paquet systemd) a travers l'alias
-  `/etc/systemd/system/syslog.service -> /lib/systemd/system/rsyslog.service`, d'ou `TriggeredBy: ● syslog.socket` ; le simulateur n'a ni
-  la socket, ni les alias de `[Install]`, et `UNIT_ALIASES` (`LinuxProcessCommands.ts`) ecrit en dur les alias que les unites declarent.
 - **Plafonds autres que `MemoryMax=`** : `TasksMax=`, `CPUQuota=`, `CPUWeight=`, `IO*=` et les `IPAddress*=` sont acceptes, ecrits en
   drop-in et relus par `show`/`status` comme sur la vraie machine, mais rien ne les applique : le simulateur n'a ni ordonnanceur ni
   controleur de cgroup. La memoire des unites est la somme des RSS de leurs processus, le temps CPU celui que le simulateur leur compte.
-- **`WantedBy=`** : `enable` lie toujours dans `multi-user.target.wants`, les timers compris (`timers.target.wants` sur une vraie machine).
 - **SysV** : sur jammy, `systemctl enable` d'une unite qui a un script `/etc/init.d` ecrit d'abord `Synchronizing state of X.service with
   SysV service script with /lib/systemd/systemd-sysv-install.` et `Executing: ...` ; ni les scripts ni ces lignes n'existent.
 - **Deux versions de systemd sur une machine** : `journalctl`, `loginctl`, `hostnamectl` et `systemd-id128` annoncent systemd 255
@@ -1100,7 +1092,7 @@ Brulerie (`linux-server`) :
   (249.11-0ubuntu3 a l'image, `systemd/SystemdVersion.ts`).
 - **Deux instants d'amorcage** : `HostLifecycle` (lu par `/proc/uptime`, `uptime`, `w`) et `LinuxLogManager.bootTime` (lu par le monotone
   du journal) different : apres un import, `/proc/uptime` vaut `0.00 0.00` quand `journalctl -o short-monotonic` date les lignes a 30 s.
-**Pourquoi ce n'est pas ferme** : la socket et les alias sont l'increment suivant ; la limite de taches demande le modele `threads-max` ;
+**Pourquoi ce n'est pas ferme** : la limite de taches demande le modele `threads-max` ;
 aligner les outils 255 sur 249 demande de relire chacun contre sa source 249 ; les deux horloges d'amorcage sont un changement du chemin
 d'amorcage (voir « Amorcage d'une machine posee sur le canevas » plus haut).
 
@@ -1169,21 +1161,6 @@ terminal (celui de sshpass) et lise `StrictHostKeyChecking` de `ssh_config` avan
   240 s d'horloge a chaque `netplan apply`). L'aide ecrit maintenant `NETPLAN_PATH` ; les labs deja exportes des livres FortiGate, RMAN,
   DNS de l'agence bancaire, Meridian et Lumiere portent encore `01-lab.yaml` tant qu'ils ne sont pas reexportes (`UPDATE_LABS=1`), ce
   qui demande de relancer leurs controles de sante.
-
-### [rsyslog] `systemd-tmpfiles` n'existe pas : le `00rsyslog.conf` du paquet est applique par l'installeur
-Le `postinst` de rsyslog 8.2112.0-2ubuntu2 cree le compte `syslog`, donne `/var/log` au groupe `syslog` et lance
-`systemd-tmpfiles --create 00rsyslog.conf`, qui pose `syslog:adm 0640` sur auth.log, mail.err, mail.log, kern.log et syslog. Le simulateur
-n'a pas de moteur tmpfiles : `LinuxMachine.configureRsyslogPackage` fait ces changements lui-meme, et le fichier
-`/usr/lib/tmpfiles.d/00rsyslog.conf` n'est pas livre (le livrer sans le lire ecrirait le meme fait deux fois).
-**Pourquoi ce n'est pas ferme** : un moteur `systemd-tmpfiles` (types `d`, `z`, `L`, `f`, l'age et `--clean`) est un sous-systeme a part ;
-le service `systemd-tmpfiles-clean` existe deja sans lui.
-
-### [fs] `/var/run` est un repertoire, et non le lien vers `/run` d'une Ubuntu
-Sur une Ubuntu 22.04, `ls -ld /var/run` affiche `lrwxrwxrwx 1 root root 4 ... /var/run -> /run` : tout ce qu'un demon ecrit sous
-`/var/run` (fichier pid, socket) est sous `/run`. Le VFS cree `/var/run` comme un repertoire a part, si bien qu'un fichier pid ecrit
-par un chemin ne se lit pas par l'autre. Vu en semant `/run/systemd/system` pour le script de rotation de rsyslog.
-**Pourquoi ce n'est pas ferme** : transformer le repertoire en lien demande de relire chaque ecrivain de `/var/run` du simulateur
-(services, PAM, utmp) ; c'est un changement du VFS de base, independant du journal.
 
 ### [arping] l'option `-D` (detection d'adresse dupliquee, iputils) n'existe pas
 `arping -D -I eth0 10.0.0.5` est refuse. iputils `arping.c` (s20211215, celui de jammy) l'utilise pour la detection d'adresse dupliquee
@@ -1460,8 +1437,7 @@ de `/var/lib/apt/periodic`. Restent, mesures en le portant :
   donc chaque paquet est son propre pas (une strophe d'historique chacun), dans
   l'ordre alphabetique (l'ordre reel suit l'iteration d'un `set` Python, donc le
   hachage du processus) ;
-- non evalues parce que la brique manque : `Automatic-Reboot` (aucun paquet ne pose
-  `/var/run/reboot-required`), `Mail`/`MailReport` (pas de MTA local branche),
+- non evalues parce que la brique manque : `Mail`/`MailReport` (pas de MTA local branche),
   `Remove-Unused-Dependencies` et les noyaux inutilises (pas d'autoremove),
   `apt-mark hold`, `InstallOnShutdown`, `OnlyOnACPower` (powermgmt-base est absent
   de l'image, d'ou la ligne « Checking if system is running on battery is skipped »),
@@ -6510,7 +6486,6 @@ The engines behind some of them stay in the code and are now unreachable from th
 
 - [oracle-dbms-output] Measured on Oracle Free 23.26.4 (b50-b53): after a DBMS_OUTPUT.GET_LINE on an empty buffer the real box answered status 0 with an empty line in one measured block (C of b57) where the simulator answers status 1; `PUT_LINE(boolean)` and `PUT_LINE(systimestamp)` are refused by the real compiler (PLS-00306 with ORA-06550 at the argument, the whole block rejected), the simulator prints them; a three-part unknown name (`select abc.def.ghi from dual`) is reported with its last two parts only and the marker under the second.
 
-- [oracle-syntax-errors] Measured on Oracle Free 23.26.4 (b62): the parser's own words reach the user for `or or` (accepted), `1 +* 2` (ORA-00923 instead of ORA-00936), `with as (...)` (ORA-00907 instead of ORA-00903), `select 1 from dual fetch|join|natural` (answered with the parser's wording, nothing by the real box), an unterminated quote (the real ORA-01756 is not raised, the string runs to the end of the line) and ORA-03078 (`unexpected right parenthesis after ,`); the ORA-03048 text of `)` is not wrapped at LINESIZE like the others.
 `firewall internet-service-custom` is built: a policy with `internet-service enable` and `internet-service-custom "<name>"` matches on the destination AND the protocol and ports of each entry (the pairs are not crossed), through the address and service matchers that already exist; such a policy needs neither `dstaddr` nor `service`. The FortiGuard side of the Internet Service (`internet-service-name`, `-id`, `-group`, `-fortiguard`) stays refused: it needs the database the real box ships. IPv6 entries (`addr-mode ipv6`, `dst6`) are not built.
 
 - [oracle-flashback-bounds] Measured on Oracle Free 23.26.4 (b63-b65): `VERSIONS BETWEEN SCN MINVALUE AND MAXVALUE` is refused with ORA-03049, and SYS gets ORA-08185 for FLASHBACK TABLE.
@@ -6588,7 +6563,7 @@ Second absent-branches corpus (`fortios-absent2-corpus.txt`, 73 paths of diamete
 - The real 7.6.2 image offers only des-* proposals on `vpn ipsec phase1-interface` and null-md5 on phase2 (no AES), refuses `volume-ratio` on sdwan members and answers `Failed to send command. errno: 107` / `link-monitor daemon is not running.` to several `diagnose sys sdwan|link-monitor` commands. These come from the trial image, not from FortiOS 7.6.2; the simulator keeps the documented behaviour and the corresponding families entries stay in the known list.
 - `execute log delete`, `delete-all` and `roll` are absent from the real 7.6.2 trial image (no disk log: `command parse error`); the simulator keeps them because other probes model a disk-equipped unit. `diagnose log kernel-stats` (per-fgtlog counters) and the `diagnose debug application miglogd` level table are not modelled.
 - NAT66 (corpus `nat6`, 70 known divergences): (1) `config firewall vip6` `server-load-balance` and `access-proxy` types (server-type, ldb-method, monitor, realservers, ssl-*) are absent; (2) NAT66 data plane now exists (vip6 DNAT, policy `nat`/`ippool6` overload and NPTv6); still missing: central-snat-map `type ipv6`, NDP answers for on-link pool addresses and vip6 external addresses (labs route an off-link prefix through the firewall), ICMPv6 error payload rewrite, vip6 matched by its mapped address rather than the external one in policies; (3) central-snat-map lacks orig-addr6, dst-addr6, nat-ippool6, nat64, port-preserve; (4) vipgrp6 `member` should be a reference to vip6 (`entry not found in datasource`), uuid not validated; (5) the real `show` omits an attribute whose value equals the default even when typed explicitly (`set protocol tcp`, `set color 0`, `set type overload`), while the simulator prints it; changing this globally broke 30 probes encoding explicit-default output, so it needs a per-attribute measurement; (6) real stores IPv6 canonically (`2001:db8:1::0` shows `2001:db8:1::`); (7) vip6 `show` order differs (mappedip before portforward) and the `quic` child sits between `color` and `nat66` in `show full`/`get`.
-- central-snat-map: `nat46` (ipv4) and `nat64` (ipv6) and `port-preserve` are accepted and rendered as the real box does but not evaluated (NAT46 has no engine on this path; port-preserve is always on in the pool allocator); real 7.6.2 requires srcintf, dstintf and orig-addr/dst-addr (or the -6 pair), which the simulator now enforces, so one probe that omitted dst-addr was corrected.
+- central-snat-map: `port-preserve` is accepted and rendered as the real box does but not evaluated (it is always on in the pool allocator).
 - Corpus `ifaces` (36 known divergences): (1) the interface-subnet address and the VLAN default role lan now exist; still missing in `show`: `device-identification enable`, `snmp-index`, the attribute order, and the fact that the simulator's factory ports carry role lan where the real VM has none (so an SD-WAN member probe on such a port would be refused on a box that had created their address); (2) a VLAN `mtu` above the parent's is refused (`MTU size not valid. Should be in the range of 68 - 1500.`); (3) `set type redundant`, `aggregate` member checks (`node_check_object fail! for interface-name`); (4) virtual-wire-pair and zone `member`/`interface` accept only interfaces without an IP/role (rule not sourced); (5) dhcp server commit checks (`Regular(Ethernet) DHCP servers cannot be created on interfaces that do not have a static IP address.`, `Netmask cannot be 0.0.0.0.`, `value must be set!`); (6) sdn-connector `Invalid or missing tenant ID in configuration.` ordering; (7) the real box already carries a dhcp server 1 and an sdwan zone `z1`.
 - `diagnose test authserver ldap <server> <user> <password>` answers the usage line and the invalid-server wording like the box, but the LDAP bind itself is not sent over the wire from the FortiGate (the box answers `authenticate '<user>' against '<server>' failed!` when the server is unreachable); `match-vip-only` is absent from the real 7.6.2 policy (parse error even on a deny policy) while documented and probed elsewhere, so it stays available on deny policies only.
 - `redundant` interfaces (type accepted, members stored, no failover evaluated), interface `member` eligibility (the real box refuses an interface in use: `node_check_object fail! for interface-name port1`), DHCP option entry needs a value (`value must be set!`), sdn-connector tenant check, zone member eligibility.

@@ -1,3 +1,4 @@
+import { isNafInterface, vdomOfNaf } from '../nat/CrossFamilySession';
 import type { FirewallDns64Settings } from '../l3/FirewallDnsServer';
 import { ShaperStore } from '../model/TrafficShaper';
 import type { AddressObject } from '../model/AddressObject';
@@ -192,7 +193,7 @@ export class VdomRegistry {
   }
 
   vdomOfInterface(iface: string): string {
-    return this.interfaceOwner.get(iface) ?? ROOT_VDOM;
+    return this.interfaceOwner.get(iface) ?? (isNafInterface(iface) ? vdomOfNaf(iface) : ROOT_VDOM);
   }
 
   interfacesOf(vdom: string): readonly string[] {

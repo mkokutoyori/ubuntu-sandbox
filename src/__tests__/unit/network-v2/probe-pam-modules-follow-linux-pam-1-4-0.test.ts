@@ -16,9 +16,7 @@
  * dont le statut est le code du module (libpam/pam_dispatch.c : `die` rend `retval`, `ok` aussi).
  *
  * Limites assumees : le fichier de compteur de pam_faillock est du texte (`temps statut source`)
- * et non les enregistrements de 64 octets du source ; le hachage (`yescrypt`) n'est pas modelise,
- * la comparaison passe par le port de comptes ; `crypt_checksalt` (mot de passe a methode
- * obsolete -> NEW_AUTHTOK_REQD) n'a pas d'objet.
+ * et non les enregistrements de 64 octets du source.
  */
 import { describe, it, expect } from 'vitest';
 import { PamReturn } from '@/network/devices/linux/pam/PamReturnCode';

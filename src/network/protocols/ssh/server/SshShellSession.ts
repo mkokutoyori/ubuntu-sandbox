@@ -1,3 +1,4 @@
+import { endedLine } from '@/network/core/EndedLine';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { bytesToUtf8, utf8ToBytes } from '@/crypto/encoding';
@@ -30,10 +31,6 @@ export interface ShellSessionServices {
   rearmIdle(): void;
   opened(): void;
   closed(durationMs: number): void;
-}
-
-function endedLine(text: string): string {
-  return text === '' || text.endsWith('\n') ? text : `${text}\n`;
 }
 
 export class SshShellSession {

@@ -171,7 +171,7 @@ async function lab() {
     getUser: (u: string) => unknown;
     setPassword: (u: string, p: string) => void;
   } } }).executor.userMgr;
-  if (!um.getUser('admin')) um.useradd('admin', { m: true, s: '/bin/bash' });
+  if (!um.getUser('admin')) um.useradd('admin', { m: true, s: '/bin/bash', g: 'admin' });
   um.setPassword('admin', 'Secret123');
 
   const cisco = new CiscoRouter('R1', 0, 0);

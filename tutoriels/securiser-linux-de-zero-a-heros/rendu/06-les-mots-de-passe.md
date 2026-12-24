@@ -25,11 +25,11 @@ Et les traces de cette attaque sont bien là, dans le journal du serveur :
 
 ```console
 root@srv-tilleuls:~# grep julien /var/log/auth.log | grep -E 'Failed password|Accepted password'
-Dec 23 21:33:40 srv-tilleuls sshd[83]: Failed password for julien from 203.0.113.66 port 51858 ssh2
-Dec 23 21:33:40 srv-tilleuls sshd[84]: Failed password for julien from 203.0.113.66 port 51870 ssh2
-Dec 23 21:33:40 srv-tilleuls sshd[85]: Failed password for julien from 203.0.113.66 port 51880 ssh2
-Dec 23 21:33:40 srv-tilleuls sshd[86]: Failed password for julien from 203.0.113.66 port 51884 ssh2
-Dec 23 21:33:40 srv-tilleuls sshd[87]: Accepted password for julien from 203.0.113.66 port 51886 ssh2
+Dec 23 14:00:08 srv-tilleuls sshd[94]: Failed password for julien from 203.0.113.66 port 53574 ssh2
+Dec 23 14:00:08 srv-tilleuls sshd[95]: Failed password for julien from 203.0.113.66 port 53588 ssh2
+Dec 23 14:00:08 srv-tilleuls sshd[96]: Failed password for julien from 203.0.113.66 port 53590 ssh2
+Dec 23 14:00:08 srv-tilleuls sshd[97]: Failed password for julien from 203.0.113.66 port 53604 ssh2
+Dec 23 14:00:08 srv-tilleuls sshd[98]: Accepted password for julien from 203.0.113.66 port 53608 ssh2
 ```
 
 Quatre `Failed password for julien`, puis `Accepted password for julien`, depuis l'adresse de l'attaquant. Si quelqu'un avait regardé ce journal, il aurait compris. Nous apprendrons à le surveiller automatiquement dans la partie 3.
@@ -40,9 +40,9 @@ Au chapitre précédent, je vous ai dit que les mots de passe ne sont pas dans `
 
 ```console
 root@srv-tilleuls:~# grep -E '^(root|julien|daemon):' /etc/shadow
-root:$6$t41tDireib25Q7Cu$FqOef.FkR7mxxdrhwPHUSiTUWa6URHtlQvxLcsQcIG7ZQTsGxxephhuZyEgjLZ5xtm5wT3Qn8j3uuyP0vvpZQ.:20810:0:99999:7:::
+root:$6$0FJOBpCLVeiwsxP/$FtMuw/l1ZCjSm0Spyp.OJ950gGJI1fyEay7k9DlnHqwODOYjMA8QY0l060T8gllMAlrdk4Fg13HWaESRyUol01:20810:0:99999:7:::
 daemon:*:20810:0:99999:7:::
-julien:$6$xqqg7bjI.iOeJpCZ$CnvmvAM1lmPWsdanIn3Qlmy2eHMcP2xgtogoYXLsrLtBbDdixmNZ/FxQpady8mBqHMzZAckGR8eayTdJKr.7O1:20810:0:99999:7:::
+julien:$6$ij7NM7DiVMJL8zk4$kr.jhpesrSaFr16GaNg15/A1J5MRsVPAxknLx0rSqm.HouweDNgWq0.GMUWUZLzTEcsXbdHatvgf0ba46CglY.:20810:0:99999:7:::
 ```
 
 Rassurez-vous : vous ne verrez jamais `chaton` écrit en toutes lettres. Ce qui est stocké, c'est une **empreinte** du mot de passe (on dit aussi un **hachage**, ou *hash*). Une empreinte, c'est le résultat d'un calcul mathématique à **sens unique** : à partir du mot de passe, on calcule facilement l'empreinte, mais à partir de l'empreinte, il est impossible de retrouver le mot de passe.
@@ -57,9 +57,9 @@ L'empreinte de Julien se découpe en trois morceaux séparés par des `$` :
 
 | Morceau | Exemple | Signification |
 |---------|---------|---------------|
-| algorithme | `6` | `SHA-512`, l'un des algorithmes de hachage acceptés (`y` désignerait `yescrypt`, le défaut des versions récentes d'Ubuntu) |
-| sel | `xqqg7bjI.iOeJpCZ` | une valeur aléatoire, différente pour chaque compte |
-| empreinte | `CnvmvAM1…` | le résultat du calcul |
+| algorithme | `6` | `SHA-512`, l'algorithme en usage quand ce compte a été créé |
+| sel | `ij7NM7DiVMJL8zk4` | une valeur aléatoire, différente pour chaque compte |
+| empreinte | `kr.jhpes…` | le résultat du calcul |
 
 Le **sel** (*salt*) est une valeur aléatoire mélangée au mot de passe avant le calcul. Grâce à lui, deux comptes qui ont le même mot de passe ont des empreintes **différentes**, et un attaquant ne peut pas préparer à l'avance un grand catalogue « mot de passe → empreinte ». La commande `openssl passwd` permet de calculer une empreinte nous-mêmes ; calculons deux fois celle de `chaton`, avec deux sels différents :
 
@@ -68,8 +68,8 @@ root@srv-tilleuls:~# openssl passwd -6 -salt Ab3dEf9h chaton
 $6$Ab3dEf9h$Dkr3Hp2ofvQGJSgNYkJvb5BepWm64gsDVh1zxLo0JJcTlLprM6bif6SxFwLx2yhxspvgjRSTaSJRTLVcYVHh5.
 root@srv-tilleuls:~# openssl passwd -6 -salt Q7rTz2Lp chaton
 $6$Q7rTz2Lp$QFjZpbB/GB4LnTQryj7mdyxZESuXowPwdyuiS6gidnM5Avahl//otRwCfW2Twc1626Y8SHevHtpVyjK0RASJ91
-root@srv-tilleuls:~# openssl passwd -6 -salt xqqg7bjI.iOeJpCZ chaton
-$6$xqqg7bjI.iOeJpCZ$CnvmvAM1lmPWsdanIn3Qlmy2eHMcP2xgtogoYXLsrLtBbDdixmNZ/FxQpady8mBqHMzZAckGR8eayTdJKr.7O1
+root@srv-tilleuls:~# openssl passwd -6 -salt ij7NM7DiVMJL8zk4 chaton
+$6$ij7NM7DiVMJL8zk4$kr.jhpesrSaFr16GaNg15/A1J5MRsVPAxknLx0rSqm.HouweDNgWq0.GMUWUZLzTEcsXbdHatvgf0ba46CglY.
 ```
 
 Même mot de passe, deux empreintes qui n'ont rien à voir. Et si on refait le calcul avec le sel de Julien, on retombe exactement sur l'empreinte stockée dans `/etc/shadow` : c'est ainsi que le système vérifie le mot de passe.
@@ -104,13 +104,26 @@ Expliquer, c'est bien. **Imposer**, c'est mieux. Sous Linux, c'est le rôle de *
 
 ```console
 root@srv-tilleuls:~# grep '^password' /etc/pam.d/common-password
+password	[success=1 default=ignore]	pam_unix.so obscure yescrypt
+password	requisite			pam_deny.so
+password	required			pam_permit.so
+```
+
+La ligne qui travaille est la première. Le module `pam_unix` enregistre l'empreinte du nouveau mot de passe, calculée avec `yescrypt`, et l'option `obscure` lui fait refuser les plus grossiers : moins de six caractères, un palindrome, l'ancien mot de passe à peine retouché, ou moins de huit caractères d'une seule sorte. C'est bien peu : `Moka2015` passerait. Et `root`, lui, n'est pas concerné du tout : c'est ainsi que Julien s'est retrouvé avec `chaton`.
+
+Pour aller plus loin, il faut un module de plus, qu'Ubuntu Server n'installe pas d'origine : `pam_pwquality`. Installons son paquet, puis regardons de nouveau la règle :
+
+```console
+root@srv-tilleuls:~# apt-get install -y libpam-pwquality | tail -n 1
+Setting up libpam-pwquality (1.4.4-1build2) ...
+root@srv-tilleuls:~# grep '^password' /etc/pam.d/common-password
 password	requisite			pam_pwquality.so retry=3
 password	[success=1 default=ignore]	pam_unix.so obscure use_authtok try_first_pass yescrypt
 password	requisite			pam_deny.so
 password	required			pam_permit.so
 ```
 
-La première ligne fait appel au module `pam_pwquality`, chargé de vérifier la **qualité** des nouveaux mots de passe, avec `retry=3` (trois essais avant d'abandonner). Ses réglages se trouvent dans le fichier `/etc/security/pwquality.conf`, où tout est commenté, donc désactivé : les valeurs par défaut s'appliquent, et elles sont très laxistes (8 caractères suffisent).
+Une ligne est apparue en tête, et vous n'avez rien eu à écrire : à l'installation, le paquet a lancé `pam-auth-update`, l'outil qui tient à jour les fichiers `common-*` de `/etc/pam.d`. Le module `pam_pwquality` vérifie la **qualité** des nouveaux mots de passe, avec `retry=3` (trois essais avant d'abandonner). Ses réglages se trouvent dans le fichier `/etc/security/pwquality.conf`, où tout est commenté, donc désactivé : les valeurs par défaut s'appliquent, et elles sont très laxistes (8 caractères suffisent).
 
 Durcissons-les. Nous exigerons au moins 14 caractères (`minlen = 14`), au moins trois sortes de caractères parmi minuscules, majuscules, chiffres et symboles (`minclass = 3`), refuserons les mots de passe qui contiennent le nom de l'utilisateur (`usercheck = 1`) ou qui figurent dans un dictionnaire (`dictcheck = 1`), et appliquerons tout cela même à `root` (`enforce_for_root`) :
 
@@ -145,6 +158,17 @@ Current password: New password: Retype new password: passwd: password updated su
 ```
 
 `passwd: password updated successfully`. Julien a enfin un mot de passe digne de ce nom.
+
+Retournons voir son empreinte dans `/etc/shadow` :
+
+```console
+root@srv-tilleuls:~# grep '^julien:' /etc/shadow
+julien:$y$j9T$LZ92gQRMVSmBkGVaWRghe0$lbEWtacGW1KGzmdjDqTcM2d5.DJ2ttwq4XnfAKbZOp/:20810:0:99999:7:::
+```
+
+Elle a changé, bien sûr, mais regardez son début : le `6` est devenu un `y`. Le compte de Julien date de l'ancien serveur, et son mot de passe était resté haché avec `SHA-512`. Le nouveau, lui, est passé par la ligne `yescrypt` de `common-password`. `yescrypt` est l'algorithme par défaut d'Ubuntu 22.04 : il réclame volontairement beaucoup de **mémoire** à chaque calcul, ce qui ne gêne personne à la connexion, mais ruine l'avantage des cartes graphiques. `j9T` décrit ce réglage de coût ; viennent ensuite, comme avant, le sel et l'empreinte.
+
+Retenez-en une règle utile : changer d'algorithme ne protège que les mots de passe choisis **après** le changement. Le système ne peut pas convertir les anciennes empreintes, puisqu'il ne connaît pas les mots de passe.
 
 ::: info
 Les messages de PAM sont en anglais, car le laboratoire est configuré en anglais, comme la plupart des serveurs. Sur une machine réglée en français, vous liriez « MAUVAIS MOT DE PASSE : Le mot de passe comporte moins de 14 caractères ».
@@ -255,11 +279,11 @@ Côté serveur, la commande `faillock` montre les échecs enregistrés pour Juli
 root@srv-tilleuls:~# faillock --user julien
 julien:
 When                Type  Source                                           Valid
-2026-12-23 21:33:41 RHOST 203.0.113.66                                         V
-2026-12-23 21:33:41 RHOST 203.0.113.66                                         V
-2026-12-23 21:33:41 RHOST 203.0.113.66                                         V
-2026-12-23 21:33:41 RHOST 203.0.113.66                                         V
-2026-12-23 21:33:41 RHOST 203.0.113.66                                         V
+2026-12-23 14:00:08 RHOST 203.0.113.66                                         V
+2026-12-23 14:00:08 RHOST 203.0.113.66                                         V
+2026-12-23 14:00:08 RHOST 203.0.113.66                                         V
+2026-12-23 14:00:08 RHOST 203.0.113.66                                         V
+2026-12-23 14:00:08 RHOST 203.0.113.66                                         V
 root@srv-tilleuls:~# faillock --user julien --reset
 root@srv-tilleuls:~# faillock --user julien
 julien:

@@ -47,7 +47,7 @@ export class PamOpasswd {
       record = { name, uid: String(uid), hashes: [] };
       records.push(record);
     }
-    record.hashes.push(hashPassword(oldPassword));
+    record.hashes.push(hashPassword(oldPassword, { method: 'md5' }));
     while (record.hashes.length > depth) record.hashes.shift();
     this.files.mkdirp('/etc/security');
     this.files.writeFile(OPASSWD_PATH, render(records));

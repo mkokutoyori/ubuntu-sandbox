@@ -83,6 +83,7 @@ import type { ExecutionContext } from '../engine/executor/BaseExecutor';
 import type { ResultSet } from '../engine/executor/ResultSet';
 import type { ColumnDataType } from '../engine/catalog/DataType';
 import { missingRelation, oracleFailure } from './OracleFailure';
+import { isUnterminatedString } from '../engine/lexer/Token';
 import { dependencyRows } from './views/dba_dependencies';
 import { isSessionModifiable } from './views/_params';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, osErrorLines, sessionTraceFileName } from './OracleConfig';
@@ -1517,6 +1518,7 @@ export class OracleDatabase implements SqlCommandHost {
     }
 
     const tokens = this.lexer.tokenize(trimmed);
+    if (tokens.some(isUnterminatedString)) throw oracleFailure(ORACLE_ERRORS.ORA_01756);
     const parser = new OracleParser();
     const statements = parser.parseMultiple(tokens);
 

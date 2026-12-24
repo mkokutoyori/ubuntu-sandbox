@@ -56,7 +56,7 @@ const journalSteps: readonly TutorialStep[] = [
   linuxAs('user', 'ch26-camille', 'PC-ADMIN', "ssh -t camille@srv-tilleuls 'sudo systemctl status nginx | head -n 3'", [
     /^\[sudo\] password for camille: $/m, /^ +Active: active \(running\)/m,
   ], { typed: `${KEY_PHRASE}\n${CAMILLE_PASSWORD}`, advanceMs: 20_000 }),
-  linux('ch26-dossier', 'SRV-TILLEULS', 'ls -l /var/log | grep -E "auth.log|kern.log|syslog|ufw.log|btmp|wtmp|nginx"', [/^-rw-r----- 1 syslog adm .* auth\.log$/m, /btmp$/m, /wtmp$/m], { advanceMs: 5_000 }),
+  linux('ch26-dossier', 'SRV-TILLEULS', 'ls -l /var/log | grep -E "auth.log|kern.log|syslog|ufw.log|btmp|wtmp|nginx"', [/^-rw-r----- +1 syslog +adm +.* auth\.log$/m, /btmp$/m, /wtmp$/m], { advanceMs: 5_000 }),
   linux('ch26-auth', 'SRV-TILLEULS', 'tail -n 20 /var/log/auth.log', [
     /sshd\[\d+\]: Invalid user admin from 192\.168\.10\.20 port \d+$/m, /sshd\[\d+\]: Accepted publickey for camille from 192\.168\.10\.10/m, /sudo: +camille : TTY=pts\/0 ; PWD=\/home\/camille ; USER=root ; COMMAND=\/usr\/bin\/systemctl status nginx$/m,
   ]),

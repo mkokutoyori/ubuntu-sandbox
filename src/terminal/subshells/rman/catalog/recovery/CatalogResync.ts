@@ -1,6 +1,7 @@
 import type { SqlQueryOutcome } from '../../integration/IRmanOracleContext';
 import { RMAN_ERRORS, rmanFailure } from '../../core/RmanMessages';
 import { CatalogFailure, CatalogStore, NEXT_KEY, OWN_KEY, differences, rowsOf, selectList, type Assigned } from './CatalogStore';
+import { DEFAULT_OUTPUT_KEPT_DAYS } from '../../session/RmanConfig';
 import {
   DATABASE_SHAPE, INCARNATION_SHAPE, MIRRORED_RECORDS, OWNED_TABLES, SESSION_COLUMNS, SITE_COLUMNS, identityOf, shapeOf, sourceShape, storedColumns,
   type CatalogRow, type ColumnShape, type MirroredRecord,
@@ -93,8 +94,15 @@ export class CatalogResync {
       structural ||= altered && record.structural === true;
       if (record.table === 'DF') changed = this._ancestors(current, target, read) || changed;
     }
+    this._expireOutput(current, read);
     if (full || structural || changed) this._checkpoint(current, target, full || structural ? 'FULL' : 'PARTIAL');
     return { structural, newIncarnation };
+  }
+
+  private _expireOutput(database: CatalogedDatabase, read: (view: string, shape: string) => readonly CatalogRow[]): void {
+    const configured = read('V$RMAN_CONFIGURATION', 'NAME:65 VALUE:1025').find(row => row.NAME === 'RMAN OUTPUT')?.VALUE;
+    const keptDays = /\d+/.exec(String(configured ?? ''))?.[0] ?? String(DEFAULT_OUTPUT_KEPT_DAYS);
+    this.store.execute(`DELETE FROM ROUT WHERE DB_KEY = ${database.dbKey} AND RSR_KEY IN (SELECT RSR_KEY FROM RSR WHERE DB_KEY = ${database.dbKey} AND START_TIME <= SYSDATE - ${keptDays})`);
   }
 
   private _database(database: CatalogedDatabase): CatalogedDatabase {

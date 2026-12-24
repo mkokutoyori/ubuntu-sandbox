@@ -130,7 +130,7 @@ describe('timedatectl, as root', () => {
 
   it('set-x11-keymap writes what it was given and status shows it', async () => {
     await run('sudo localectl set-x11-keymap fr pc104 oss compose:menu');
-    expect(await run('head -4 /etc/default/keyboard')).toBe('XKBMODEL="pc104"\nXKBLAYOUT="fr"\nXKBVARIANT="oss"\nXKBOPTIONS="compose:menu"');
+    expect(await run('grep ^XKB /etc/default/keyboard')).toBe('XKBMODEL="pc104"\nXKBLAYOUT="fr"\nXKBVARIANT="oss"\nXKBOPTIONS="compose:menu"');
     expect(await run('localectl | tail -4')).toBe('   X11 Layout: fr\n    X11 Model: pc104\n  X11 Variant: oss\n  X11 Options: compose:menu');
     expect(await run('sudo localectl set-x11-keymap "f\'r"')).toBe('Failed to set keymap: Received invalid keyboard data');
   });

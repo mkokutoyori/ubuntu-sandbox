@@ -46,6 +46,7 @@ import { Cable } from '@/network/hardware/Cable';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { DUAL_STACK } from '@/network/tcp/TcpStack';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
+import { configureResolved } from '@/__tests__/support/linkLocalResolution';
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 30));
 
@@ -251,8 +252,9 @@ describe('UDP: the name responders hold one socket per family', () => {
     expect(locals).toContain('[::]:5353');
   });
 
-  it('Linux: systemd-resolved holds 5355 on 0.0.0.0 and on [::] too', async () => {
+  it('Linux: systemd-resolved, told LLMNR=yes, holds 5355 on 0.0.0.0 and on [::] too', async () => {
     const { linux } = await lab();
+    await configureResolved(linux, { LLMNR: 'yes' });
     const table = await linux.executeCommand('ss -lun');
     expect(table).toMatch(/0\.0\.0\.0:5355\s/);
     expect(table).toMatch(/\[::\]:5355\s/);

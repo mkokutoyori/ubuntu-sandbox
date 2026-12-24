@@ -27,10 +27,9 @@ import { parseAdduserArgs } from '../iam/adduserOptions';
 import { buildOpensslInteractionPlan } from './OpensslInteraction';
 import { ufwConfirmationSteps } from './UfwInteraction';
 import { googleAuthenticatorSteps, type EnrolmentDialogue } from './GoogleAuthenticatorInteraction';
-import { sshAddSteps, type TerminalProgram } from './TerminalDialogueInteraction';
+import { shadowToolSteps, sshAddSteps, type TerminalProgram } from './TerminalDialogueInteraction';
 import { rmInteractionSteps, type RmDryRun } from './RmInteraction';
 import { polkitSteps, type PolkitDevice } from './PolkitInteraction';
-import { gpasswdInteractionSteps } from './GpasswdInteraction';
 import { aptConfirmationSteps } from './AptInteraction';
 import type { PamDialogue } from '../pam/PamDialogue';
 import { PamReturn, pamStrError } from '../pam/PamReturnCode';
@@ -67,10 +66,10 @@ export interface LinuxPlannerDevice extends PolkitDevice {
   ufwConfirmation?(args: string[]): string | null;
   aptConfirmation?(args: string[]): string | null;
   rmQuestions?(args: string[], answers: readonly string[]): RmDryRun | null;
-  asksGroupPassword?(group: string, asRoot: boolean): boolean;
   typeAheadOnTerminal?(lines: readonly string[]): void;
   beginOtpEnrolment?(args: readonly string[]): EnrolmentDialogue;
   sshAddOnTerminal?(args: readonly string[]): TerminalProgram | null;
+  newgrpNeedsPassword?(args: readonly string[]): boolean;
 }
 
 export interface PasswordInvoker {
@@ -341,8 +340,8 @@ function sudoPlan(
     if (confirmation !== null) return { steps: [...asked, ...confirmation] };
   }
 
-  const groupDialogue = gpasswdInteractionSteps(fullCommand, subParts, device, true);
-  if (groupDialogue !== null) return { steps: [...asked, ...groupDialogue] };
+  const accountDialogue = shadowToolSteps(fullCommand, subParts, true, device);
+  if (accountDialogue !== null) return { steps: [...asked, ...accountDialogue] };
 
   // Generic sudo <command> (includes sudo useradd — non-interactive body).
   return { steps: [...asked, executeCommandStep(fullCommand)] };
@@ -505,13 +504,15 @@ export function buildLinuxInteractionPlan(
     return steps === null ? null : { steps };
   }
 
-  if (parts[0] === 'rm') {
-    const steps = rmInteractionSteps(trimmed, tokenize(trimmed), device);
-    return steps === null ? null : { steps };
+  const accountTool = shadowToolSteps(trimmed, tokenize(trimmed), isRoot, device);
+  if (accountTool !== null) return { steps: accountTool };
+
+  if (parts[0] === 'newgrp' && !isRoot && device.newgrpNeedsPassword?.(tokenize(trimmed).slice(1)) === true) {
+    return { steps: [suPasswordStep(), suExecuteStep(trimmed)] };
   }
 
-  if (parts[0] === 'gpasswd') {
-    const steps = gpasswdInteractionSteps(trimmed, tokenize(trimmed), device, isRoot);
+  if (parts[0] === 'rm') {
+    const steps = rmInteractionSteps(trimmed, tokenize(trimmed), device);
     return steps === null ? null : { steps };
   }
 

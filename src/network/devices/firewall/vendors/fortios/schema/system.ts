@@ -1,3 +1,4 @@
+import { centralNatNeedsNoVip } from './crossFamilyDatasource';
 import { attachedInterface, tunnelInterface } from './tunnelInterface';
 import { FORTIGUARD_NTP_SERVERS } from '../../../mgmt/FirewallNtp';
 import * as rejections from './rejections';
@@ -530,7 +531,7 @@ export const SYSTEM_SETTINGS: FortiTableSpec = {
       { keyword: 'profile-based', description: 'Security profiles applied to policies.' },
       { keyword: 'policy-based', description: 'Application and URL are policy criteria.' },
     ], 'profile-based'),
-    { ...enable('central-nat', 'Enable/disable central NAT.'),
+    { ...enable('central-nat', 'Enable/disable central NAT.'), rejects: centralNatNeedsNoVip,
       availableWhen: (object) => !isTransparent(object) },
     { ...addressMask('manageip', 'Transparent mode management IP address and mask.'),
       availableWhen: isTransparent },

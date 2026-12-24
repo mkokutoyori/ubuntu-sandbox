@@ -12,8 +12,26 @@ export const NO_BACKUP = 'specification does not match any backup in the reposit
 
 const STATUS_CODES = { AVAILABLE: 'A', EXPIRED: 'X', UNAVAILABLE: 'U', DELETED: 'D' } as const;
 
+function byFileThenNewest(a: BackupSet, b: BackupSet): number {
+  return (a.datafiles[0]?.fileNo ?? 0) - (b.datafiles[0]?.fileNo ?? 0) || (b.datafiles[0]?.ckpScn.value ?? 0) - (a.datafiles[0]?.ckpScn.value ?? 0) || b.bsKey - a.bsKey;
+}
+
+function byNewest(a: BackupSet, b: BackupSet): number {
+  return b.pieces[0].checkpointScn.value - a.pieces[0].checkpointScn.value || b.bsKey - a.bsKey;
+}
+
+export function copiesInListingOrder(copies: ReadonlyArray<BackupSet>): BackupSet[] {
+  return [
+    ...copies.filter(set => set.type === 'DATAFILECOPY').sort(byFileThenNewest),
+    ...copies.filter(set => set.type === 'CONTROLFILECOPY').sort(byNewest),
+  ];
+}
+
 export function datafileCopyLines(unordered: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, expired: ReadonlySet<number> = new Set()): string[] {
-  const copies = [...unordered].sort((a, b) => (a.datafiles[0]?.fileNo ?? 0) - (b.datafiles[0]?.fileNo ?? 0) || (b.datafiles[0]?.ckpScn.value ?? 0) - (a.datafiles[0]?.ckpScn.value ?? 0) || b.bsKey - a.bsKey);
+  return datafileCopyTable([...unordered].sort(byFileThenNewest), ctx, expired);
+}
+
+export function datafileCopyTable(copies: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, expired: ReadonlySet<number> = new Set()): string[] {
   const shortDate = (epochMs: number): string => formatOracleDate(rmanWall(ctx, epochMs));
   const statusCode = (set: BackupSet): string => (expired.has(set.bsKey) ? 'X' : STATUS_CODES[set.pieces[0]?.status ?? 'AVAILABLE']);
   const columns: ReadonlyArray<TableColumn<BackupSet>> = [
@@ -25,7 +43,8 @@ export function datafileCopyLines(unordered: ReadonlyArray<BackupSet>, ctx: IRma
     { header: 'Ckp Time',        width: 15, value: set => shortDate(set.datafiles[0]?.ckpTime ?? set.completionTime) },
     { header: 'Sparse',          width: 6,  value: () => 'NO' },
   ];
-  const rows = copies.flatMap(set => [
+  const rows = copies.flatMap((set, index) => [
+    ...(index === 0 ? [] : ['']),
     ...renderTable([set], columns, { gap: 1, rule: false, header: false, padTrailing: true }),
     `        Name: ${set.pieces[0].path}`,
     ...(set.tag.label === '' ? [] : [`        Tag: ${set.tag.label}`]),
@@ -35,7 +54,10 @@ export function datafileCopyLines(unordered: ReadonlyArray<BackupSet>, ctx: IRma
 }
 
 export function controlfileCopyLines(unordered: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, expired: ReadonlySet<number> = new Set()): string[] {
-  const copies = [...unordered].sort((a, b) => b.pieces[0].checkpointScn.value - a.pieces[0].checkpointScn.value || b.bsKey - a.bsKey);
+  return controlfileCopyTable([...unordered].sort(byNewest), ctx, expired);
+}
+
+export function controlfileCopyTable(copies: ReadonlyArray<BackupSet>, ctx: IRmanOracleContext, expired: ReadonlySet<number> = new Set()): string[] {
   const shortDate = (epochMs: number): string => formatOracleDate(rmanWall(ctx, epochMs));
   const columns: ReadonlyArray<TableColumn<BackupSet>> = [
     { header: 'Key',             width: 7,  value: set => String(set.bsKey) },
@@ -44,7 +66,8 @@ export function controlfileCopyLines(unordered: ReadonlyArray<BackupSet>, ctx: I
     { header: 'Ckp SCN',         width: 10, value: set => String(set.pieces[0].checkpointScn.value) },
     { header: 'Ckp Time',        width: 15, value: set => shortDate(set.completionTime) },
   ];
-  const rows = copies.flatMap(set => [
+  const rows = copies.flatMap((set, index) => [
+    ...(index === 0 ? [] : ['']),
     ...renderTable([set], columns, { gap: 1, rule: false, header: false, padTrailing: true }),
     `        Name: ${set.pieces[0].path}`,
     `        Tag: ${set.tag.label}`,

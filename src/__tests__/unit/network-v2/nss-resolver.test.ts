@@ -202,10 +202,10 @@ describe('NSS — reactive cache invalidation', () => {
     // Join alice to devs by resetting the member list. usermod -aG
     // would also fire `linux.iam.user.modified` but `group` isn't the
     // canonical signal for that route — we want the dedicated event.
-    pc.executor.userMgr.changeGroup('devs', { members: ['alice'] });
+    pc.executor.userMgr.gpasswd(['-M', 'alice', 'devs']);
     // Now remove her so the membership-changed event fires.
     pc.executor.nss.onCacheInvalidated(db => invalidated.push(db));
-    pc.executor.userMgr.changeGroup('devs', { members: [] });
+    pc.executor.userMgr.gpasswd(['-M', '', 'devs']);
     expect(invalidated).toContain('group');
   });
 

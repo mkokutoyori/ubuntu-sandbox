@@ -21,22 +21,20 @@ Nous avons croisé la commande `ss` au chapitre 4. Demandons-lui cette fois la l
 ```console
 root@srv-tilleuls:/srv/dossiers# ss -tulnp
 Netid   State    Recv-Q   Send-Q     Local Address:Port     Peer Address:Port   Process
-udp     UNCONN   0        0                0.0.0.0:123           0.0.0.0:*       users:(("chronyd",pid=48,fd=3))
-udp     UNCONN   0        0              127.0.0.1:323           0.0.0.0:*       users:(("chronyd",pid=48,fd=4))
-udp     UNCONN   0        0          127.0.0.53%lo:53            0.0.0.0:*       users:(("systemd-resolve",pid=52,fd=3))
-udp     UNCONN   0        0                0.0.0.0:5355          0.0.0.0:*       users:(("systemd-resolve",pid=52,fd=5))
-udp     UNCONN   0        0                   [::]:5355             [::]:*       users:(("systemd-resolve",pid=52,fd=6))
-tcp     LISTEN   0        4096       127.0.0.53%lo:53            0.0.0.0:*       users:(("systemd-resolve",pid=52,fd=4))
-tcp     LISTEN   0        32               0.0.0.0:21            0.0.0.0:*       users:(("vsftpd",pid=64,fd=3))
-tcp     LISTEN   0        511              0.0.0.0:80            0.0.0.0:*       users:(("nginx",pid=123,fd=3),("nginx",pid=122,fd=3),("nginx",pid=121,fd=3))
-tcp     LISTEN   0        128              0.0.0.0:22            0.0.0.0:*       users:(("sshd",pid=46,fd=4))
-tcp     LISTEN   0        128                 [::]:22               [::]:*       users:(("sshd",pid=46,fd=5))
+udp     UNCONN   0        0                0.0.0.0:123           0.0.0.0:*       users:(("chronyd",pid=52,fd=3))
+udp     UNCONN   0        0              127.0.0.1:323           0.0.0.0:*       users:(("chronyd",pid=52,fd=4))
+udp     UNCONN   0        0          127.0.0.53%lo:53            0.0.0.0:*       users:(("systemd-resolve",pid=56,fd=3))
+tcp     LISTEN   0        4096       127.0.0.53%lo:53            0.0.0.0:*       users:(("systemd-resolve",pid=56,fd=4))
+tcp     LISTEN   0        32               0.0.0.0:21            0.0.0.0:*       users:(("vsftpd",pid=67,fd=3))
+tcp     LISTEN   0        511              0.0.0.0:80            0.0.0.0:*       users:(("nginx",pid=146,fd=3),("nginx",pid=145,fd=3),("nginx",pid=144,fd=3))
+tcp     LISTEN   0        128              0.0.0.0:22            0.0.0.0:*       users:(("sshd",pid=50,fd=4))
+tcp     LISTEN   0        128                 [::]:22               [::]:*       users:(("sshd",pid=50,fd=5))
 ```
 
 Lisons ce tableau ligne par ligne. La colonne `Local Address:Port` est la plus importante : elle dit **sur quelle adresse** et **sur quel port** le programme attend.
 
 - `chronyd` écoute en UDP sur `0.0.0.0:123` : c'est le serveur de temps, ouvert sur toutes les adresses de la machine. Il écoute aussi sur `127.0.0.1:323`, mais seulement sur l'adresse de **bouclage** (*loopback*), celle qui ne sort jamais de la machine : c'est le canal par lequel la commande `chronyc` lui parle.
-- `systemd-resolve` écoute sur `127.0.0.53:53`, encore une adresse de bouclage : c'est le petit résolveur DNS local de la machine, invisible depuis le réseau. Mais il écoute aussi en UDP sur `0.0.0.0:5355` et `[::]:5355`, sur toutes les adresses cette fois : c'est **LLMNR**, un protocole qui permet aux machines d'un même réseau local de se trouver par leur nom sans serveur DNS. Pratique sur un réseau domestique, inutile sur un serveur, et nous le couperons dans la partie 5.
+- `systemd-resolve` écoute sur `127.0.0.53:53`, encore une adresse de bouclage : c'est le petit résolveur DNS local de la machine, invisible depuis le réseau.
 - `vsftpd` écoute en TCP sur `0.0.0.0:21` : un serveur **FTP**, le vieux protocole de transfert de fichiers.
 - `nginx` écoute en TCP sur `0.0.0.0:80` : le serveur Web, qui affiche le portail de la clinique.
 - `sshd` écoute en TCP sur `0.0.0.0:22` et `[::]:22` : notre porte blindée, en IPv4 et en IPv6.
@@ -59,7 +57,7 @@ Mettons-nous à la place de notre pirate, sur `PC-PIRATE`, et lançons un scan d
 
 ```console
 root@pc-pirate:~# nmap 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 23:33 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 16:00 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000024s latency).
 Not shown: 997 closed tcp ports (reset)
@@ -94,7 +92,7 @@ UDP est plus capricieux. Comme il n'y a pas de connexion, un service UDP qui re�
 
 ```console
 root@pc-pirate:~# nmap -sU -p 53,123,161 192.168.20.10
-Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 23:33 UTC
+Starting Nmap 7.94 ( https://nmap.org ) at 2026-12-23 16:00 UTC
 Nmap scan report for 192.168.20.10
 Host is up (0.000033s latency).
 PORT    STATE         SERVICE
@@ -139,14 +137,14 @@ Par une commande, `iptables`, qui écrit les règles dans le noyau et les relit.
 
 ```console
 root@srv-tilleuls:/srv/dossiers# iptables -L -n -v
-Chain INPUT (policy ACCEPT 3862 packets, 222K bytes)
+Chain INPUT (policy ACCEPT 3863 packets, 222K bytes)
  pkts bytes target     prot opt in     out     source               destination
   160 19063 f2b-sshd   tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            multiport dports 22
 
 Chain FORWARD (policy ACCEPT 0 packets, 0 bytes)
  pkts bytes target     prot opt in     out     source               destination
 
-Chain OUTPUT (policy ACCEPT 3852 packets, 223K bytes)
+Chain OUTPUT (policy ACCEPT 3853 packets, 223K bytes)
  pkts bytes target     prot opt in     out     source               destination
 
 Chain f2b-sshd (1 references)
@@ -170,8 +168,8 @@ On peut consulter la mémoire du concierge avec la commande `conntrack` :
 
 ```console
 root@srv-tilleuls:/srv/dossiers# conntrack -L -p tcp --dport 21
-tcp      6 6 CLOSE src=203.0.113.66 dst=192.168.20.10 sport=48752 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=48752 mark=0 use=1
-tcp      6 119 TIME_WAIT src=203.0.113.66 dst=192.168.20.10 sport=52110 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=52110 [ASSURED] mark=0 use=1
+tcp      6 7 CLOSE src=203.0.113.66 dst=192.168.20.10 sport=61626 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=61626 mark=0 use=1
+tcp      6 119 TIME_WAIT src=203.0.113.66 dst=192.168.20.10 sport=60776 dport=21 src=192.168.20.10 dst=203.0.113.66 sport=21 dport=60776 [ASSURED] mark=0 use=1
 conntrack v1.4.7 (conntrack-tools): 2 flow entries have been shown.
 ```
 

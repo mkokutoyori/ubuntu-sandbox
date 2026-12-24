@@ -29,7 +29,7 @@ export interface RmanConfigSnapshot {
   readonly defaultBackupType:      'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY';
   readonly backupTypeFirst:        boolean;
   readonly tapeDevice:             TapeDevice | null;
-  readonly tapeDeviceTouched:      boolean;
+  readonly tapeSettings:           TapeSettings;
   readonly datafileBackupCopies:   number;
   readonly archivelogBackupCopies: number;
   readonly maxSetSize:             string; // 'UNLIMITED' or '<n>[KMGT]'
@@ -39,6 +39,7 @@ export interface RmanConfigSnapshot {
   readonly encryptionAlgorithm:    EncryptionAlg;
   readonly archivelogDeletionPolicy: string;
   readonly backupOptimization:     boolean;
+  readonly outputKeptDays:         number;
   /** FORMAT '<x>' applied to the default channel of the active device. */
   readonly channelFormat:          string | undefined;
   readonly channelOptions:         ReadonlyMap<string, string>;
@@ -51,6 +52,17 @@ export interface RmanConfigSnapshot {
   /** Value CONFIGURE CONTROLFILE AUTOBACKUP has until a CONFIGURE sets it. */
   readonly controlfileAutobackupDefault: boolean;
 }
+
+export interface TapeSettings {
+  readonly autobackupFormat: string;
+  readonly datafileBackupCopies: number;
+  readonly archivelogBackupCopies: number;
+  readonly channelOptions: ReadonlyArray<readonly [string, string]>;
+}
+
+const DEFAULT_TAPE_SETTINGS: TapeSettings = { autobackupFormat: '%F', datafileBackupCopies: 1, archivelogBackupCopies: 1, channelOptions: [] };
+
+export const DEFAULT_OUTPUT_KEPT_DAYS = 7;
 
 export interface ConfigDelta {
   readonly key:      string;
@@ -86,7 +98,7 @@ export class RmanConfig {
   private _defaultBackupType: 'BACKUPSET' | 'COMPRESSED BACKUPSET' | 'COPY' = 'BACKUPSET';
   private _backupTypeFirst = false;
   private _tapeDevice: TapeDevice | null = null;
-  private _tapeDeviceTouched = false;
+  private _tapeSettings: TapeSettings = DEFAULT_TAPE_SETTINGS;
   private _datafileBackupCopies = 1;
   private _archivelogBackupCopies = 1;
   private _maxSetSize = 'UNLIMITED';
@@ -95,6 +107,7 @@ export class RmanConfig {
   private _encryptionForDatabase = false;
   private _encryptionAlgorithm: EncryptionAlg = 'AES128';
   private _archivelogDeletionPolicy = 'NONE';
+  private _outputKeptDays = DEFAULT_OUTPUT_KEPT_DAYS;
   private _backupOptimization = false;
   private _channelFormat: string | undefined;
   private readonly _channelOptions = new Map<string, string>();
@@ -121,7 +134,7 @@ export class RmanConfig {
       defaultBackupType:      this._defaultBackupType,
       backupTypeFirst:        this._backupTypeFirst,
       tapeDevice:             this._tapeDevice,
-      tapeDeviceTouched:      this._tapeDeviceTouched,
+      tapeSettings:           this._tapeSettings,
       datafileBackupCopies:   this._datafileBackupCopies,
       archivelogBackupCopies: this._archivelogBackupCopies,
       maxSetSize:             this._maxSetSize,
@@ -130,6 +143,7 @@ export class RmanConfig {
       encryptionForDatabase:  this._encryptionForDatabase,
       encryptionAlgorithm:    this._encryptionAlgorithm,
       archivelogDeletionPolicy: this._archivelogDeletionPolicy,
+      outputKeptDays:         this._outputKeptDays,
       backupOptimization:     this._backupOptimization,
       channelFormat:          this._channelFormat,
       channelOptions:         this._channelOptions,
@@ -165,7 +179,7 @@ export class RmanConfig {
     this._defaultBackupType = saved.defaultBackupType;
     this._backupTypeFirst = saved.backupTypeFirst;
     this._tapeDevice = saved.tapeDevice;
-    this._tapeDeviceTouched = saved.tapeDeviceTouched;
+    this._tapeSettings = saved.tapeSettings ?? DEFAULT_TAPE_SETTINGS;
     this._datafileBackupCopies = saved.datafileBackupCopies;
     this._archivelogBackupCopies = saved.archivelogBackupCopies;
     this._maxSetSize = saved.maxSetSize;
@@ -174,6 +188,7 @@ export class RmanConfig {
     this._encryptionForDatabase = saved.encryptionForDatabase;
     this._encryptionAlgorithm = saved.encryptionAlgorithm;
     this._archivelogDeletionPolicy = saved.archivelogDeletionPolicy;
+    this._outputKeptDays = saved.outputKeptDays ?? DEFAULT_OUTPUT_KEPT_DAYS;
     this._backupOptimization = saved.backupOptimization;
     this._channelFormat = saved.channelFormat;
     this._snapshotControlfile = saved.snapshotControlfile;
@@ -303,7 +318,6 @@ export class RmanConfig {
   setTapeDevice(device: TapeDevice | null): ConfigDelta {
     const old = this._tapeDevice === null ? '<default>' : `${this._tapeDevice.parallelism}`;
     this._tapeDevice = device;
-    this._tapeDeviceTouched = true;
     return { key: 'tapeDevice', oldValue: old, newValue: device === null ? '<default>' : `${device.parallelism}` };
   }
 
@@ -329,16 +343,33 @@ export class RmanConfig {
     return { key: 'archivelogBackupCopies', oldValue: old, newValue: String(n) };
   }
 
+  setOutputKeptDays(days: number): ConfigDelta {
+    const old = String(this._outputKeptDays);
+    this._outputKeptDays = days;
+    return { key: 'outputKeptDays', oldValue: old, newValue: String(days) };
+  }
+
   setArchivelogDeletionPolicy(p: string): ConfigDelta {
     const old = this._archivelogDeletionPolicy;
     this._archivelogDeletionPolicy = p;
     return { key: 'archivelogDeletionPolicy', oldValue: old, newValue: p };
   }
 
-  setChannelFormat(fmt: string): ConfigDelta {
+  setTapeSetting<K extends keyof TapeSettings>(key: K, value: TapeSettings[K]): ConfigDelta {
+    const old = this._tapeSettings[key];
+    this._tapeSettings = { ...this._tapeSettings, [key]: value };
+    return { key: `tape.${key}`, oldValue: String(old), newValue: String(value) };
+  }
+
+  setTapeChannelOptions(selector: string, options: string | undefined): ConfigDelta {
+    const others = this._tapeSettings.channelOptions.filter(([known]) => known !== selector);
+    return this.setTapeSetting('channelOptions', options === undefined ? others : [...others, [selector, options]]);
+  }
+
+  setChannelFormat(fmt: string | undefined): ConfigDelta {
     const old = this._channelFormat ?? '<unset>';
     this._channelFormat = fmt;
-    return { key: 'channelFormat', oldValue: old, newValue: fmt };
+    return { key: 'channelFormat', oldValue: old, newValue: fmt ?? '<unset>' };
   }
 
   setChannelOptions(selector: string, options: string): ConfigDelta {

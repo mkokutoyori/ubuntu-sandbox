@@ -21,6 +21,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { DNSSD_RECORD_TTL } from '@/network/dnssd/DnsSdRegistry';
+import { enableLinkLocalNames } from '@/__tests__/support/linkLocalResolution';
 
 beforeEach(() => {
   resetCounters();
@@ -55,7 +56,7 @@ async function lab(): Promise<{ a: Pc; b: Pc; avance(ms: number): void }> {
   b.getPorts()[0].configureIP(new IPAddress('10.0.0.2'), MASK);
   for (const pc of [a, b]) {
     await pc.executeCommand("sudo sh -c 'printf \"nameserver 127.0.0.53\\n\" > /etc/resolv.conf'");
-    await pc.executeCommand('sudo resolvectl mdns eth0 yes');
+    await enableLinkLocalNames(pc);
   }
   let horloge = Date.now();
   (a as Pc).getMdnsAgent().setClock(() => horloge);

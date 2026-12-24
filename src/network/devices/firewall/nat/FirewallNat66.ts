@@ -9,6 +9,8 @@ export type Nat66PoolDefinition =
   | { readonly kind: 'overload'; readonly from: string; readonly to: string }
   | { readonly kind: 'nptv6'; readonly internal: Nptv6Prefix; readonly external: Nptv6Prefix };
 
+export type CentralNatFamily = 'nat66' | 'nat64' | 'nat46';
+
 export interface Nat66CentralRule {
   readonly id: string;
   readonly position: number;
@@ -20,7 +22,7 @@ export interface Nat66CentralRule {
   readonly destinationAddresses: readonly string[];
   readonly protocol: number;
   readonly pools: readonly string[];
-  readonly nat64: boolean;
+  readonly family: CentralNatFamily;
   readonly destinationPort: number;
 }
 
@@ -74,8 +76,8 @@ export class FirewallNat66 {
     return this.table.egress(packet, () => this.choose(probe));
   }
 
-  nat64PoolsFor(probe: PolicyProbe): readonly string[] {
-    const central = this.centralRules.find(rule => rule.nat64 && this.centralMatches(rule, probe));
+  crossFamilyPoolsFor(family: 'nat64' | 'nat46', probe: PolicyProbe): readonly string[] {
+    const central = this.centralRules.find(rule => rule.family === family && this.centralMatches(rule, probe));
     return central?.translate === true ? central.pools : [];
   }
 
@@ -83,7 +85,7 @@ export class FirewallNat66 {
     const decision = this.deps.decide(probe);
     if (decision.action !== 'allow') return undefined;
     if (this.deps.centralNat(probe)) {
-      const central = this.centralRules.find(rule => !rule.nat64 && this.centralMatches(rule, probe));
+      const central = this.centralRules.find(rule => rule.family === 'nat66' && this.centralMatches(rule, probe));
       return central === undefined || !central.translate ? undefined : this.translationFor(central.pools, probe);
     }
     const rule = decision.rule;

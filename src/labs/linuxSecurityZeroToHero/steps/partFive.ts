@@ -9,7 +9,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^LISTEN +0 +32 +0\.0\.0\.0:21 +0\.0\.0\.0:\* +users:\(\("vsftpd",pid=\d+,fd=\d+\)\)/m,
     /^LISTEN +0 +511 +0\.0\.0\.0:80 +0\.0\.0\.0:\* +users:\(\("nginx",/m, /127\.0\.0\.53%lo:53 .*systemd-resolve/,
   ]),
-  linux('ch20-capture', 'SRV-TILLEULS', 'tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21 &\ncurl -s ftp://camille:Camille2024@127.0.0.1/\ntcpdump -r /tmp/ftp.pcap -A | grep -E "USER|PASS|230"', [
+  linux('ch20-capture', 'SRV-TILLEULS', 'tcpdump -i lo -c 30 -w /tmp/ftp.pcap tcp port 21 &\ncurl -s ftp://camille:Camille2024@127.0.0.1/\ntcpdump -r /tmp/ftp.pcap -A | grep -E "USER|PASS|230 "', [
     /FTP: USER camille$/m, /FTP: PASS Camille2024$/m, /FTP: 230 Login successful\.$/m, /^-rw-r--r-- +1 1000 +1001 +3771 .* \.bashrc$/m,
   ]),
   linux('ch20-ftp-etat', 'SRV-TILLEULS', 'systemctl status vsftpd', [
@@ -57,6 +57,9 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^openssh-server\/jammy-updates,jammy-security 1:8\.9p1-3ubuntu0\.18 amd64 \[upgradable from: 1:8\.9p1-3ubuntu0\.6\]$/m,
     /^sudo\/jammy-updates,jammy-security 1\.9\.9-1ubuntu2\.8 amd64 \[upgradable from: 1\.9\.9-1ubuntu2\.4\]$/m,
   ]),
+  linux('ch21-accueil', 'SRV-TILLEULS', 'cat /var/lib/update-notifier/updates-available', [
+    /^\d+ updates can be applied immediately\.\n\d+ of these updates are standard security updates\.$/m,
+  ]),
   linux('ch21-politique', 'SRV-TILLEULS', 'apt-cache policy openssh-server', [
     /^ {2}Installed: 1:8\.9p1-3ubuntu0\.6\n {2}Candidate: 1:8\.9p1-3ubuntu0\.18$/m, /^ \*\*\* 1:8\.9p1-3ubuntu0\.6 100\n {8}100 \/var\/lib\/dpkg\/status$/m,
     /^ {8}500 http:\/\/security\.ubuntu\.com\/ubuntu jammy-security\/main amd64 Packages$/m,
@@ -73,7 +76,7 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
     /^Unattended-Upgrade::Package-Blacklist \{\n\};$/m,
   ]),
   linux('ch21-minuteries', 'SRV-TILLEULS', 'systemctl list-timers apt-daily.timer apt-daily-upgrade.timer', [
-    /^\w{3} \d{4}-\d\d-\d\d 06:[0-5]\d:[0-5]\d UTC .* apt-daily-upgrade\.timer +apt-daily-upgrade\.service$/m, /^2 timers listed\.$/m,
+    /^\w{3} \d{4}-\d\d-\d\d 06:\d\d:\d\d UTC .* left .* apt-daily-upgrade\.timer +apt-daily-upgrade\.service$/m, /^2 timers listed\.$/m,
   ]),
   linux('ch21-a-blanc', 'SRV-TILLEULS', 'unattended-upgrade --dry-run -v', [
     /^Allowed origins are: o=Ubuntu,a=jammy, o=Ubuntu,a=jammy-security, o=UbuntuESMApps,a=jammy-apps-security, o=UbuntuESM,a=jammy-infra-security$/m,
@@ -146,11 +149,14 @@ export const PART_FIVE_STEPS: readonly TutorialStep[] = [
   linux('ch22-aleatoire', 'SRV-TILLEULS', 'sysctl kernel.randomize_va_space\nbash -c "grep stack /proc/self/maps"\nbash -c "grep stack /proc/self/maps"\nsysctl -w kernel.randomize_va_space=0\nbash -c "grep stack /proc/self/maps"\nbash -c "grep stack /proc/self/maps"\nsysctl -w kernel.randomize_va_space=2', [
     /^kernel\.randomize_va_space = 2\n7ff[0-9a-f]{9}-7ff[0-9a-f]{9} rw-p 00000000 00:00 0 +\[stack\]\n7ff[0-9a-f]{9}-7ff[0-9a-f]{9} rw-p 00000000 00:00 0 +\[stack\]\nkernel\.randomize_va_space = 0\n(7ff[0-9a-f]{9}-7ffffffff000 rw-p 00000000 00:00 0 +\[stack\])\n\1\nkernel\.randomize_va_space = 2$/m,
   ]),
-  linux('ch22-llmnr', 'SRV-TILLEULS', 'ss -ulnp | grep 5355\nresolvectl status | head -n 3', [
-    /^UNCONN +0 +0 +0\.0\.0\.0:5355 +0\.0\.0\.0:\* +users:\(\("systemd-resolve"/m, /^Global\n +LLMNR setting: yes$/m,
+  linux('ch22-llmnr', 'SRV-TILLEULS', 'grep LLMNR /etc/systemd/resolved.conf\nss -ulnp | grep -c 5355\nresolvectl status | head -n 2', [
+    /^#LLMNR=no\n0\nGlobal\n +Protocols: -LLMNR -mDNS -DNSOverTLS DNSSEC=no\/unsupported$/m,
   ]),
-  linux('ch22-llmnr-coupe', 'SRV-TILLEULS', 'sed -i "s/^#LLMNR=yes/LLMNR=no/" /etc/systemd/resolved.conf\ngrep "^LLMNR" /etc/systemd/resolved.conf\nsystemctl restart systemd-resolved\nss -ulnp | grep -c 5355\nresolvectl status | head -n 3', [
-    /^LLMNR=no\n0\nGlobal\n +LLMNR setting: no$/m,
+  linux('ch22-llmnr-ouvert', 'SRV-TILLEULS', 'sed -i "s/^#LLMNR=no/LLMNR=yes/" /etc/systemd/resolved.conf\nsystemctl restart systemd-resolved\nss -ulnp | grep 5355\nresolvectl status | head -n 2', [
+    /^UNCONN +0 +0 +0\.0\.0\.0:5355 +0\.0\.0\.0:\* +users:\(\("systemd-resolve"/m, /^Global\n +Protocols: \+LLMNR -mDNS -DNSOverTLS DNSSEC=no\/unsupported$/m,
+  ]),
+  linux('ch22-llmnr-coupe', 'SRV-TILLEULS', 'sed -i "s/^LLMNR=yes/#LLMNR=no/" /etc/systemd/resolved.conf\nsystemctl restart systemd-resolved\nss -ulnp | grep -c 5355\nresolvectl status | head -n 2', [
+    /^0\nGlobal\n +Protocols: -LLMNR -mDNS -DNSOverTLS DNSSEC=no\/unsupported$/m,
   ]),
   linux('ch22-bilan', 'SRV-TILLEULS', 'sysctl net.ipv4.ip_forward net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.send_redirects net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies kernel.dmesg_restrict kernel.randomize_va_space fs.protected_hardlinks fs.protected_symlinks fs.protected_regular net.ipv4.conf.all.log_martians\nss -ulnp', [
     /^net\.ipv4\.ip_forward = 0\nnet\.ipv4\.conf\.all\.accept_redirects = 0\nnet\.ipv4\.conf\.all\.send_redirects = 0\nnet\.ipv4\.conf\.all\.rp_filter = 2\nnet\.ipv4\.tcp_syncookies = 1\nkernel\.dmesg_restrict = 1\nkernel\.randomize_va_space = 2\nfs\.protected_hardlinks = 1\nfs\.protected_symlinks = 1\nfs\.protected_regular = 2\nnet\.ipv4\.conf\.all\.log_martians = 1$/m,
