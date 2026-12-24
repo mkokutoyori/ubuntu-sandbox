@@ -88,6 +88,8 @@ import { isSessionModifiable } from './views/_params';
 import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, osErrorLines, sessionTraceFileName } from './OracleConfig';
 import { getDefaultScheduler } from '@/events/Scheduler';
 import { ParserError } from '../engine/parser/ParserError';
+import { SYS_PACKAGE_NAMES } from './naming/SysPackages';
+import { PUBLIC_PACKAGE_NAMES, PUBLIC_SYS_TYPE_NAMES } from './naming/SysPublicNames';
 import { locateStatementError } from './commands/ErrorPosition';
 import { relationCatalogOf } from './commands/RelationColumns';
 import type { DatabaseDuplicationPort, DatabaseFileRequest, ShippedDatabaseFile } from './ShippedDatabaseFile';
@@ -140,7 +142,6 @@ function triggerPosition(body: string, rewrittenOffset: number): { line: number;
   return { line: before.split('\n').length, position: original - (before.lastIndexOf('\n') + 1) + 1 };
 }
 
-const SUPPLIED_PACKAGE = /^(?:DBMS_|UTL_|CTX_|APEX_|OWA|HTP$|HTF$|STANDARD$|XML)/i;
 import { SchedulerManager } from './scheduler/SchedulerManager';
 import { FlashbackArchive, FlashbackArchiveTablespace } from './flashback/FlashbackArchive';
 import { InMemorySegment } from './resultcache/InMemoryManager';
@@ -2929,12 +2930,13 @@ export class OracleDatabase implements SqlCommandHost {
       sequenceExists: (qualifier, name) => executor.sequenceVisible(qualifier, name),
       functionUnknown: name => executor.isUnknownSqlFunction(name),
       namesCallable: name => this.hasStoredFunction(executor, name) || this.resolveStoredUnit(schema, name.toUpperCase()) !== undefined
-        || this.resolvePackageHandle(executor, name.toUpperCase()) !== undefined || executor.userDefinedTypeNamed(name) || this.unitBehindSynonym(schema, name.toUpperCase()) !== undefined,
+        || this.resolvePackageHandle(executor, name.toUpperCase()) !== undefined || executor.userDefinedTypeNamed(name)
+        || PUBLIC_SYS_TYPE_NAMES.has(name.toUpperCase()) || this.unitBehindSynonym(schema, name.toUpperCase()) !== undefined,
       packageLacks: (packageName, member) => {
         const stored = this.resolvePackageHandle(executor, packageName);
         return stored === undefined ? packageName === 'DBMS_OUTPUT' && DBMS_OUTPUT_ARITY[member] === undefined : !stored.publicNames.has(member);
       },
-      namesQualifier: name => SUPPLIED_PACKAGE.test(name) || builtinPackageRegistry.hasPackage(name) || this.catalog.userExists(name),
+      namesQualifier: name => PUBLIC_PACKAGE_NAMES.has(name.toUpperCase()) || SYS_PACKAGE_NAMES.has(name.toUpperCase()) || name.toUpperCase() === 'STANDARD' || builtinPackageRegistry.hasPackage(name) || this.catalog.userExists(name),
       accessFailure: session === null ? undefined : (qualifier, name, operation) => session.accessFailure(qualifier, name, operation),
       exists: (qualifier, name) => relationVisible(this.storage, this.catalog, schema, qualifier, name),
       columns: (qualifier, name) => tableColumnNames(this.storage, this.catalog, schema, qualifier, name),
