@@ -17,6 +17,8 @@ import { SHARED_HOST_IMAGES, type ServiceProcessHost, type WindowsService, type 
 import type { IEventBus } from '@/events/EventBus';
 import type { ListenerIdentity } from '@/network/tcp/ListenerSocketSink';
 
+export const SYSTEM_PID = 4;
+
 export type ProcessSession = 'Services' | 'Console';
 
 export interface TransientProgram {
@@ -159,7 +161,7 @@ export class WindowsProcessManager implements ServiceProcessHost {
   private initDefaults(): void {
     // Kernel / boot chain
     this.addSystem(0, 'System Idle Process', 0, 0, 8, 0, 0, 0);
-    this.addSystem(4, 'System', 0, 0, 144, 100, 0.5, 0);
+    this.addSystem(SYSTEM_PID, 'System', 0, 0, 144, 100, 0.5, 0);
     this.addSystem(108, 'Registry', 4, 0, 4096, 48, 0, 0);
     this.addSystem(340, 'smss.exe', 4, 0, 1024, 56, 0, 0);
 

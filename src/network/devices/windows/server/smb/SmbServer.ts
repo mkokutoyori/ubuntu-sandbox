@@ -19,6 +19,7 @@ import { KERBEROS_NETWORK_LOGON, NTLM_NETWORK_LOGON, type WindowsLogonFailureCau
 import { shareTarget } from './SmbSharePath';
 import type { SmbServerConfiguration } from '../../SmbServerConfiguration';
 import { highestCommonProtocol, offeredProtocolsOf, supportsEncryption, SMB2_AND_LATER, type SmbProtocol } from './SmbDialect';
+import { SYSTEM_PID } from '../../WindowsProcessManager';
 
 export interface SmbServerContext {
   fs: WindowsFileSystem;
@@ -88,7 +89,6 @@ function referralTargetsFor(
   return (namespaces.resolve(namespacePath, folder) ?? []).map(asTarget);
 }
 
-const SYSTEM_PID = 4;
 
 const SESSION_SETUP_REFUSAL: Partial<Record<WindowsLogonFailureCause, SmbStatus>> = {
   'logon-type': 'STATUS_LOGON_TYPE_NOT_GRANTED',
@@ -147,7 +147,7 @@ export class SmbServerHandler {
     };
 
     const remoteActor = (tree: OpenTree): FileActor => ({
-      user: tree.user.includes('\\') ? tree.user : `${this.ctx.hostname.toUpperCase()}\\${tree.user}`, process: '', pid: SYSTEM_PID,
+      user: tree.user.includes('\\') ? tree.user : `${this.ctx.hostname.toUpperCase()}\\${tree.user}`, process: 'System', pid: SYSTEM_PID,
     });
 
     const refuseAccess = (tree: OpenTree, located: Located, right: AuditedRight): void => {

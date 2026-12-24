@@ -204,7 +204,7 @@ import { WindowsAuditPolicy, cmdAuditpol } from './windows/WindowsAuditPolicy';
 import { cmdSecedit } from './windows/security/WinSecedit';
 import { WindowsWinRmConfig, WINRM_FIREWALL_RULES, WINRM_HTTP_PORT, WINRM_HTTPS_PORT, type WinRmTransport } from './windows/WindowsWinRmConfig';
 import { cmdWinrm } from './windows/WinRmCommand';
-import { WindowsProcessManager } from './windows/WindowsProcessManager';
+import { SYSTEM_PID, WindowsProcessManager } from './windows/WindowsProcessManager';
 import { defaultHostClockPort, type HostClockPort } from '../core/time/HostClockPort';
 import { PathClock } from '../core/time/PathClock';
 import { PSRegistryProvider, classicEventSources, parseRegistryAddress, WINDOWS_CLIENT_PRODUCT_IDENTITY, WINDOWS_SERVER_PRODUCT_IDENTITY, type RegistryAddress, type RegistryValue, type RegistryValueChange } from './windows/PSRegistryProvider';
@@ -526,6 +526,8 @@ interface DomainLogon {
 }
 
 const leafName = (qualified: string): string => qualified.slice(qualified.indexOf('\\') + 1);
+
+const auditedProcess = (actor: FileActor): { pid: number; name: string } => ({ pid: actor.pid ?? 0, name: actor.pid === SYSTEM_PID ? '' : actor.process });
 
 export class WindowsPC extends EndHost implements UserAccountHost {
   protected override echoPayload(dataSize: number): readonly number[] {
@@ -1025,7 +1027,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     if (this.recordingFileAccess || !this.auditPolicy.isEnabled('File System', outcome)) return;
     const actor = given ?? this.localFileActor();
     if (!this.fs.isAudited(path, accessIdentities(principalOf(this.userMgr, accountNameOf(actor.user))), right, outcome)) return;
-    const access = { path: this.fs.canonicalPath(path), right, user: actor.user, process: { pid: actor.pid ?? 0, name: actor.process } };
+    const access = { path: this.fs.canonicalPath(path), right, user: actor.user, process: auditedProcess(actor) };
     this.recordingFileAccess = true;
     try {
       if (outcome === 'failure') this.securityAudit().objectRefused(access);
@@ -1079,7 +1081,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
       topic: 'windows.filesystem.acl-changed',
       payload: {
         deviceId: this.id, path, previousSddl, currentSddl,
-        changedBy: this.userMgr.currentUser || 'Administrator', process: { pid: actor.pid ?? 0, name: actor.process },
+        changedBy: this.userMgr.currentUser || 'Administrator', process: auditedProcess(actor),
       },
     });
   }
