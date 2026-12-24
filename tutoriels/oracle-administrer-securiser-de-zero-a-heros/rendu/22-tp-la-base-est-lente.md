@@ -97,7 +97,7 @@ La machine d'abord :
 
 ```console
 oracle@srv-ora:~$ uptime
- 08:08:19 up 3 min,  1 user,  load average: 0.00, 0.00, 0.00
+ 08:08:17 up 3 min,  1 user,  load average: 0.00, 0.00, 0.00
 oracle@srv-ora:~$ df -h /u01
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/sdb1       100G  2.0G   99G   2% /u01
