@@ -86,6 +86,7 @@ import {
   ISAKMP_CONN_ID_BASE, renderIosCryptoMaps, renderIosEngineConnections, renderIosIkev2Sas, renderIosIkev2Sessions,
   renderIosIpsecSas, renderIosIsakmpDetail, type AccessListRules,
 } from './views/CiscoCryptoViews';
+import { ikev2PacketLines } from './views/Ikev2DebugLines';
 import { dhGroupBits } from './views/IkeAlgorithms';
 import type {
   IkeAuthentication, IkeSaView, IkeVersion, IpsecDefaultsView, IpsecPolicyView, IpsecSaView, LivenessView,
@@ -1621,11 +1622,27 @@ export class IPSecEngine implements IProtocolEngine {
     this.replayWindowSize = size;
   }
 
-  private debugEmitFn?: (kind: 'isakmp' | 'ipsec', line: string) => void;
-  setDebugEmitter(fn: (kind: 'isakmp' | 'ipsec', line: string) => void): void { this.debugEmitFn = fn; }
+  private debugEmitFn?: (kind: 'isakmp' | 'ipsec' | 'ikev2', line: string) => void;
+  setDebugEmitter(fn: (kind: 'isakmp' | 'ipsec' | 'ikev2', line: string) => void): void { this.debugEmitFn = fn; }
 
   private dbgIsakmp(line: string): void {
     if (this.debugIsakmp) this.debugEmitFn?.('isakmp', line);
+  }
+
+  private traceExchange(action: 'Sending' | 'Received', peerIP: string, localIP: string, message: IkeExchangeMessage): void {
+    const port = message.natTraversalPort ? 4500 : 500;
+    if (message.header.version === 2) {
+      if (!this.debugIkev2) return;
+      const [to, from] = action === 'Sending' ? [peerAddress(peerIP), localIP] : [localIP, peerAddress(peerIP)];
+      for (const line of ikev2PacketLines(action, message, { to, from, port })) this.debugEmitFn?.('ikev2', line);
+      return;
+    }
+    const { fromInitiator } = message.header;
+    if (action === 'Sending') {
+      this.dbgIsakmp(`ISAKMP:(0): sending packet to ${peerIP} my_port ${port} peer_port ${port} (${fromInitiator ? 'I' : 'R'}) ${this.ikeStateName(peerIP)}`);
+    } else {
+      this.dbgIsakmp(`ISAKMP (0): received packet from ${peerIP} dport ${port} sport ${port} Global (${fromInitiator ? 'R' : 'I'}) ${this.ikeStateName(peerIP)}`);
+    }
   }
 
   private dbgIpsec(line: string): void {
@@ -2319,7 +2336,9 @@ export class IPSecEngine implements IProtocolEngine {
   private debugLiveness(sa: IKE_SA | IKEv2_SA, text: string): void {
     const version2 = 'spiLocal' in sa;
     if (version2 ? this.debugIkev2 : this.debugIsakmp) {
-      Logger.info(this.router.id, version2 ? 'debug:ikev2' : 'debug:isakmp', `${version2 ? 'IKEv2' : 'ISAKMP'}: DPD ${text}`);
+      const line = `${version2 ? 'IKEv2' : 'ISAKMP'}: DPD ${text}`;
+      Logger.info(this.router.id, version2 ? 'debug:ikev2' : 'debug:isakmp', line);
+      this.debugEmitFn?.(version2 ? 'ikev2' : 'isakmp', line);
     }
   }
 
@@ -3955,9 +3974,9 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private sendExchange(destIp: string, message: Omit<IkeExchangeMessage, 'type' | 'step'>): boolean {
-    this.dbgIsakmp(`ISAKMP:(0): sending packet to ${destIp} my_port ${message.natTraversalPort ? 4500 : 500} peer_port ${message.natTraversalPort ? 4500 : 500}`
-      + ` (${message.header.fromInitiator ? 'I' : 'R'}) ${this.ikeStateName(destIp)}`);
-    return this.sendIke(destIp, { type: 'ike', step: 'exchange', ...message });
+    const datagram: IkeExchangeMessage = { type: 'ike', step: 'exchange', ...message };
+    this.traceExchange('Sending', destIp, this.localAddressTowards(destIp), datagram);
+    return this.sendIke(destIp, datagram);
   }
 
   setSessionLogging(enabled: boolean): void {
@@ -4228,8 +4247,7 @@ export class IPSecEngine implements IProtocolEngine {
   }
 
   private handleIkeMessage(srcIp: string, dstIp: string, msg: IkeExchangeMessage): void {
-    this.dbgIsakmp(`ISAKMP (0): received packet from ${srcIp} dport ${msg.natTraversalPort ? 4500 : 500} sport ${msg.natTraversalPort ? 4500 : 500}`
-      + ` Global (${msg.header.fromInitiator ? 'R' : 'I'}) ${this.ikeStateName(srcIp)}`);
+    this.traceExchange('Received', srcIp, dstIp, msg);
     if (msg.offer !== undefined || (msg.eap !== undefined && msg.header.fromInitiator)) this.answerExchange(srcIp, dstIp, msg);
     else if (msg.kind !== 'quick' || msg.number !== 3) this.continueExchange(srcIp, dstIp, msg);
   }
