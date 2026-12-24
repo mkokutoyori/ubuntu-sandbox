@@ -58,6 +58,7 @@ describe('the first boot', () => {
     const running = (await run('systemctl list-units --type=service --state=running --no-legend --plain')).map((line) => line.split(/\s+/)[0]);
     const lines = await run('journalctl --no-pager -o cat -t systemd');
     const started = async (unit: string): Promise<number> => lines.indexOf(`Started ${(await run(`systemctl show -P Description ${unit}`))[0]}.`);
+    for (const unit of running) expect(await started(unit), unit).toBeGreaterThanOrEqual(0);
     const misplaced: string[] = [];
     let compared = 0;
     for (const unit of running) {
