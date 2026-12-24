@@ -18,10 +18,10 @@ index 19c3ffaf6..9ef683213 100644
    it('lists the session with the book wording and the flow as address/mask', async () => {
 diff --git a/src/__tests__/unit/network-v2/probe-vpn-views-name-the-tunnel-that-is-down.test.ts b/src/__tests__/unit/network-v2/probe-vpn-views-name-the-tunnel-that-is-down.test.ts
 new file mode 100644
-index 000000000..9f7dc0020
+index 000000000..2f3f25a6f
 --- /dev/null
 +++ b/src/__tests__/unit/network-v2/probe-vpn-views-name-the-tunnel-that-is-down.test.ts
-@@ -0,0 +1,126 @@
+@@ -0,0 +1,135 @@
 +/*
 + * What the four gateways of the IPsec book say about a tunnel that is down. Lab: the checkpoint 02-fin-partie-2.json of the book.
 + *
@@ -29,10 +29,10 @@ index 000000000..9f7dc0020
 + * Command Reference S to Z, Table 74: DOWN, DOWN-NEGOTIATING); a VRP ike peer offered every `ike proposal` instead of the one it names, and an
 + * IKEv2 refusal was listed as v1; `get vpn ipsec stats tunnel` counted every selector up as soon as its tunnel was; the FortiGate VPN log named
 + * the cookies of the previous SA (or none), announced the deletion of an SA that never existed and lost the quotes of an all-digit SPI;
-+ * a refused IKEv2 proposal left nothing in the log of the responder; `nat outbound` translated nothing on VRP, which has no inside interface;
++ * a refused IKEv2 proposal or proof left nothing in the log of the responder; `nat outbound` translated nothing on VRP, which has no inside interface;
 + * an ESP packet read back from a pcap and replayed was not seen as ESP by the gateway.
 + *
-+ * Discriminated on 6d7fabfd1: 8 of 9 cases fall. The one that passes either way is the witness, the tunnel of the same lab that comes up.
++ * Discriminated on 6d7fabfd1: 9 of 10 cases fall. The one that passes either way is the witness, the tunnel of the same lab that comes up.
 + */
 +import { describe, it, expect, beforeEach } from 'vitest';
 +import { resolve } from 'path';
@@ -110,6 +110,15 @@ index 000000000..9f7dc0020
 +    expect(out[3]).not.toContain('delete_phase1_sa');
 +  });
 +
++  it('a wrong key presented to the FortiGate is an error of its log too', async () => {
++    const out = await play(
++      [vrp, 'R-ANCELIN', 'system-view\nike peer TREVAL\npre-shared-key cipher Autre-Cle\nquit\nquit'],
++      [linux, 'PC-ANCELIN', 'ping -c 1 10.10.0.20'],
++      [fortios, 'FGT-TREVAL', VPN_LOG],
++    );
++    expect(out[2]).toMatch(/logid="0101037124".*reason="probable preshared key mismatch"/);
++  });
++
 +  it('the FortiGate counts the selectors that are up, not those of a tunnel that is up', async () => {
 +    const [, out] = await play([linux, 'SRV-ERP', 'ping -c 1 10.20.0.10'], [fortios, 'FGT-TREVAL', 'get vpn ipsec stats tunnel']);
 +    expect(out).toMatch(/selectors\n {2}total: 4\n {2}up: 1/);
@@ -148,6 +157,25 @@ index 000000000..9f7dc0020
 +    expect(out[3]).toMatch(/Inpacket decap count +: 3[\s\S]*Authentication Failure: 0[\s\S]*Replay Failure: 3/);
 +  });
 +});
+diff --git a/src/__tests__/unit/network-v2/wan-vpn-tests.test.ts b/src/__tests__/unit/network-v2/wan-vpn-tests.test.ts
+index d8a25a833..fec711d75 100644
+--- a/src/__tests__/unit/network-v2/wan-vpn-tests.test.ts
++++ b/src/__tests__/unit/network-v2/wan-vpn-tests.test.ts
+@@ -600,10 +600,12 @@ describe('Section 8: IPSec SA & IKE SA status (pre-traffic)', () => {
+     expect(out.trim()).toBe('ipsec sa information:');
+   });
+ 
+-  it('8.08 — HQ crypto session should be empty before traffic', async () => {
++  it('8.08 — before traffic every HQ crypto session is DOWN, without an active SA', async () => {
+     const t = await buildWanVpnTopology();
+     const out = await t.rHQ.executeCommand('show crypto session');
+-    expect(out.trim()).toBe('');
++    expect(out).toContain('Session status: DOWN');
++    expect(out).not.toMatch(/Session status: (?!DOWN$)/m);
++    expect(out).not.toMatch(/Active SAs: [1-9]/);
+   });
+ 
+   it('8.09 — HQ show crypto ipsec sa detail should also be empty', async () => {
 diff --git a/src/labs/ipsecZeroToHero/labHealth.ts b/src/labs/ipsecZeroToHero/labHealth.ts
 index 6fa5b2b13..bd68ec703 100644
 --- a/src/labs/ipsecZeroToHero/labHealth.ts
@@ -209,19 +237,118 @@ index 2bc0d391d..0b2d006ce 100644
  
 diff --git a/src/labs/ipsecZeroToHero/steps/partFour.ts b/src/labs/ipsecZeroToHero/steps/partFour.ts
 new file mode 100644
-index 000000000..7d459712b
+index 000000000..105d8345a
 --- /dev/null
 +++ b/src/labs/ipsecZeroToHero/steps/partFour.ts
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,10 @@
 +import type { TutorialStep } from '@/labs/tutorial/engine';
 +import { TROUBLESHOOTING_METHOD } from './partFour/method';
++import { UP_BUT_NOTHING_PASSES } from './partFour/dataPlane';
 +import { PHASE_ONE_DOES_NOT_COME_UP } from './partFour/phaseOne';
 +
 +const READING_PAUSE_MS = 20_000;
 +
 +export const PART_FOUR_STEPS: readonly TutorialStep[] = [
-+  ...TROUBLESHOOTING_METHOD, ...PHASE_ONE_DOES_NOT_COME_UP,
++  ...TROUBLESHOOTING_METHOD, ...PHASE_ONE_DOES_NOT_COME_UP, ...UP_BUT_NOTHING_PASSES,
 +].map((step) => ({ advanceMs: READING_PAUSE_MS, ...step }));
+diff --git a/src/labs/ipsecZeroToHero/steps/partFour/dataPlane.ts b/src/labs/ipsecZeroToHero/steps/partFour/dataPlane.ts
+new file mode 100644
+index 000000000..ede1bf808
+--- /dev/null
++++ b/src/labs/ipsecZeroToHero/steps/partFour/dataPlane.ts
+@@ -0,0 +1,92 @@
++import type { TutorialStep } from '@/labs/tutorial/engine';
++import { administrator, fortios, ios, linux, powershell, vrp } from '@/labs/tutorial/deviceSteps';
++import { MILLS } from '../../plan';
++import { FORTIOS_REFUSED, IOS_CONFIGURED, REFUSED, SILENT, VRP_CONFIGURED, VRP_REFUSED, listen, stopAndRead } from '../listening';
++import { ALL_LOST, IOS_SAVED, NO_LOSS, NO_REPLY, REPLIES, VRP_SAVED, WILDCARD } from './shared';
++
++const { treval, extranet, kermaric, ancelin, brezac } = MILLS;
++const ABSENT_GATEWAY = '10.10.0.254';
++const CATALOGUE = `curl -s -m 5 -o /dev/null -w "%{http_code} %{size_download} octets\\n" http://${treval.server}/catalogue.txt`;
++const caps = `show crypto ipsec sa peer ${ancelin.public} | include caps`;
++const packetsWith = (peer: string): string => `display ipsec sa remote ${peer} | include packet`;
++const editPolicies = (ids: readonly number[], ...settings: readonly string[]): string =>
++  ['config firewall policy', ...ids.flatMap((id) => [`edit ${id}`, ...settings, 'next']), 'end'].join('\n');
++const flowTrace = (address: string): string =>
++  `diagnose debug flow filter addr ${address}\ndiagnose debug flow trace start 1\ndiagnose debug enable\ndiagnose debug disable\ndiagnose debug reset`;
++const LAB_REACHES_THE_SERVER = `ping -c 3 ${treval.server}`;
++
++export const UP_BUT_NOTHING_PASSES: readonly TutorialStep[] = [
++  ios('ch24-esp-coulisses', 'R-KERMARIC', 'configure terminal\nip access-list extended FILTRE-INTERNET\nno deny ip any any\npermit udp any any eq isakmp\npermit udp any any eq non500-isakmp\ndeny ip any any\nexit\ninterface GigabitEthernet0/0\nip access-group FILTRE-INTERNET in\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
++  listen('ch24-esp-ecoute', 'muet.pcap', `"host ${ancelin.public} and host ${kermaric.public}"`),
++  powershell('ch24-esp-panne', 'PC-KERMARIC', `ping -n 3 ${ancelin.desk}`, [NO_REPLY(3)]),
++  ios('ch24-esp-phases', 'R-KERMARIC', `show crypto isakmp sa\n${caps}`, [/QM_IDLE/, /#pkts encaps: 3,/, /#pkts decaps: 0,/]),
++  vrp('ch24-esp-huawei', 'R-ANCELIN', packetsWith(kermaric.public), [/Outpacket count +: 3/, /Inpacket count +: 3/]),
++  stopAndRead('ch24-esp-capture', 'tcpdump -n -r muet.pcap esp | head -n 4', [/203\.0\.113\.14 > 203\.0\.113\.10: ESP/, /203\.0\.113\.10 > 203\.0\.113\.14: ESP/]),
++  ios('ch24-esp-liste', 'R-KERMARIC', 'show ip access-lists FILTRE-INTERNET', [/permit udp any any eq 500 \(\d+ matches\)/, /deny ip any any \(\d+ matches\)/]),
++  ios('ch24-esp-reparer', 'R-KERMARIC', 'configure terminal\nip access-list extended FILTRE-INTERNET\n25 permit esp any any\nend\nwrite memory\nclear crypto session', IOS_SAVED, REFUSED),
++  powershell('ch24-esp-verifier', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
++  ios('ch24-esp-verifier-liste', 'R-KERMARIC', `show ip access-lists FILTRE-INTERNET\n${caps}`, [/25 permit esp any any \(\d+ matches\)/, /#pkts decaps: 2,/]),
++
++  linux('ch24-retour-coulisses', 'SRV-ERP', `ip route add ${ancelin.network}/24 via ${ABSENT_GATEWAY}`, SILENT),
++  linux('ch24-retour-panne', 'PC-ANCELIN', `ping -c 2 ${treval.server}\nping -c 2 ${treval.desk}`, [ALL_LOST, NO_LOSS]),
++  linux('ch24-retour-seul', 'PC-ANCELIN', `ping -c 4 ${treval.server}`, [ALL_LOST]),
++  vrp('ch24-retour-huawei', 'R-ANCELIN', packetsWith(treval.public), [/Outpacket count +: 8/, /Inpacket count +: 2/]),
++  fortios('ch24-retour-sniffer', 'FGT-TREVAL', `diagnose sniffer packet port1 "host ${ancelin.desk} and host ${treval.server}" 4 4`, [/echo request/], { forbids: [/echo reply|parse error/] }),
++  linux('ch24-retour-serveur', 'SRV-ERP', `ip route\nip route get ${ancelin.desk}`, [/10\.30\.0\.0\/24 via 10\.10\.0\.254/]),
++  linux('ch24-retour-reparer', 'SRV-ERP', `ip route del ${ancelin.network}/24 via ${ABSENT_GATEWAY}\nip route get ${ancelin.desk}`, [/via 10\.10\.0\.1 /]),
++  linux('ch24-retour-verifier', 'PC-ANCELIN', `ping -c 2 ${treval.server}`, [NO_LOSS]),
++
++  fortios('ch24-politique-coulisses', 'FGT-TREVAL', editPolicies([41], 'set status disable'), SILENT, FORTIOS_REFUSED),
++  linux('ch24-politique-panne', 'SRV-LABO', LAB_REACHES_THE_SERVER, [ALL_LOST]),
++  linux('ch24-politique-autre-sens', 'SRV-ERP', `ping -c 2 ${brezac.server}`, [NO_LOSS]),
++  linux('ch24-politique-encore', 'SRV-LABO', `ping -c 2 ${treval.server}`, [ALL_LOST]),
++  fortios('ch24-politique-flux', 'FGT-TREVAL', flowTrace(brezac.server), [/from VPN-BREZAC/, /Denied by forward policy check \(policy 0\)/], FORTIOS_REFUSED),
++  fortios('ch24-politique-lire', 'FGT-TREVAL', 'show firewall policy 41', [/set status disable/]),
++  fortios('ch24-politique-reparer', 'FGT-TREVAL', editPolicies([41], 'set status enable'), SILENT, FORTIOS_REFUSED),
++  linux('ch24-politique-verifier', 'SRV-LABO', `ping -c 2 ${treval.server}`, [NO_LOSS]),
++
++  linux('ch24-relais-coulisses', 'GW-BREZAC', 'sysctl -w net.ipv4.ip_forward=0', [/= 0$/m]),
++  linux('ch24-relais-panne', 'SRV-LABO', `ping -c 2 ${treval.server}`, [ALL_LOST]),
++  linux('ch24-relais-gateway', 'GW-BREZAC', `ping -c 2 ${treval.desk}\nipsec status | tail -n 3`, [NO_LOSS, /INSTALLED/]),
++  linux('ch24-relais-coupable', 'GW-BREZAC', 'sysctl net.ipv4.ip_forward\ncat /etc/sysctl.d/90-passerelle.conf\nsysctl -p /etc/sysctl.d/90-passerelle.conf', [/ip_forward = 0\n[\s\S]*ip_forward = 1/]),
++  linux('ch24-relais-verifier', 'SRV-LABO', `ping -c 2 ${treval.server}`, [NO_LOSS]),
++
++  vrp('ch24-nat-coulisses', 'R-ANCELIN', `system-view\nacl number 2000\nrule 5 permit source ${ancelin.network} ${WILDCARD}\nquit\ninterface GigabitEthernet0/0/0\nnat outbound 2000\nquit\nquit`, [VRP_CONFIGURED], VRP_REFUSED),
++  linux('ch24-nat-panne', 'PC-ANCELIN', `ping -c 2 ${extranet.public}\nping -c 2 ${treval.server}`, [NO_LOSS, ALL_LOST]),
++  vrp('ch24-nat-session', 'R-ANCELIN', `display nat session all\n${packetsWith(treval.public)}`, [/10\.30\.0\.10/]),
++  vrp('ch24-nat-reparer', 'R-ANCELIN', `system-view\nacl number 3999\nrule 5 deny ip source ${ancelin.network} ${WILDCARD} destination 10.0.0.0 0.255.255.255\nrule 10 permit ip source ${ancelin.network} ${WILDCARD}\nquit\ninterface GigabitEthernet0/0/0\nundo nat outbound 2000\nnat outbound 3999\nquit\nundo acl number 2000\nquit\nreset nat session all\nsave`, VRP_SAVED, VRP_REFUSED),
++  linux('ch24-nat-verifier', 'PC-ANCELIN', `ping -c 2 ${extranet.public}\nping -c 2 ${treval.server}\nping -c 2 ${kermaric.desk}`, [/(?:[\s\S]*, 0% packet loss){3}/]),
++
++  vrp('ch24-miroir-coulisses', 'R-ANCELIN', `system-view\nacl number 3001\nundo rule 5\nrule 5 permit ip source ${ancelin.network} ${WILDCARD} destination ${treval.network} 0.0.0.15\nquit\nquit\nreset ike sa`, [VRP_CONFIGURED], VRP_REFUSED),
++  fortios('ch24-miroir-raz', 'FGT-TREVAL', 'diagnose vpn ike gateway clear name VPN-ANCELIN', SILENT),
++  linux('ch24-miroir-panne', 'PC-ANCELIN', `ping -c 2 ${treval.desk}\nping -c 2 ${treval.server}`, [NO_LOSS, ALL_LOST]),
++  vrp('ch24-miroir-flux', 'R-ANCELIN', `display ipsec sa remote ${treval.public} | include Flow`, [/Flow destination +: 10\.10\.0\.0\/255\.255\.255\.240/]),
++  vrp('ch24-miroir-reparer', 'R-ANCELIN', `system-view\nacl number 3001\nundo rule 5\nrule 5 permit ip source ${ancelin.network} ${WILDCARD} destination ${treval.network} ${WILDCARD}\nquit\nquit\nsave\nreset ike sa`, VRP_SAVED, VRP_REFUSED),
++  fortios('ch24-miroir-raz-2', 'FGT-TREVAL', 'diagnose vpn ike gateway clear name VPN-ANCELIN', SILENT),
++  linux('ch24-miroir-verifier', 'PC-ANCELIN', `ping -c 2 ${treval.server}`, [NO_LOSS]),
++
++  linux('ch24-taille-coulisses', 'SRV-ERP', 'iptables -A INPUT -p icmp --icmp-type fragmentation-needed -j DROP\nip route flush cache', SILENT),
++  linux('ch24-taille-panne', 'SRV-LABO', `curl -s -m 5 http://${treval.server}/\n${CATALOGUE}`, [/commandes de farine/, /^000 0 octets$/m]),
++  linux('ch24-taille-preuve', 'SRV-LABO', `ping -c 1 -M do -s 1000 ${treval.server}\nping -c 1 -M do -s 1420 ${treval.server}`, [NO_LOSS, /mtu ?= ?1438/]),
++  fortios('ch24-taille-reparer', 'FGT-TREVAL', editPolicies([40, 41], 'set tcp-mss-sender 1360', 'set tcp-mss-receiver 1360'), SILENT, FORTIOS_REFUSED),
++  linux('ch24-taille-verifier', 'SRV-LABO', CATALOGUE, [/^200 20000 octets$/m]),
++  linux('ch24-taille-filtre', 'SRV-ERP', 'iptables -D INPUT -p icmp --icmp-type fragmentation-needed -j DROP', SILENT),
++
++  linux('ch24-rejeu-outil', 'ECOUTE', 'apt install -y tcpreplay | tail -n 1', [/Setting up tcpreplay/]),
++  listen('ch24-rejeu-ecoute', 'camion.pcap', `"esp and dst host ${ancelin.public}"`),
++  powershell('ch24-rejeu-ping', 'PC-KERMARIC', `ping -n 3 ${ancelin.desk}`, [REPLIES(3)]),
++  stopAndRead('ch24-rejeu-rejouer', 'tcpreplay -i eth0 camion.pcap | head -n 1', [/^Actual: 3 packets/m]),
++  vrp('ch24-rejeu-huawei', 'R-ANCELIN', `display ipsec sa remote ${kermaric.public} | include Inpacket|Failure:`, [/Replay Failure: 3/]),
++  linux('ch24-rejeu-sain', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
++
++  administrator('ch24-exo-coulisses', 'PC-KERMARIC', 'Set-NetFirewallProfile -Profile Public,Private,Domain -DefaultInboundAction Block', SILENT),
++  linux('ch24-exo-panne', 'SRV-ERP', `ping -c 4 ${kermaric.desk}`, [ALL_LOST]),
++  powershell('ch24-exo-autre-sens', 'PC-KERMARIC', `ping -n 2 ${treval.server}`, [REPLIES(2)]),
++  ios('ch24-exo-compteurs-1', 'R-KERMARIC', `show crypto ipsec sa peer ${treval.public} | include ident|caps`, [/caps/]),
++  linux('ch24-exo-panne-2', 'SRV-ERP', `ping -c 4 ${kermaric.desk}`, [ALL_LOST]),
++  ios('ch24-exo-compteurs-2', 'R-KERMARIC', `show crypto ipsec sa peer ${treval.public} | include caps`, [/caps/]),
++  linux('ch24-exo-routeur', 'SRV-ERP', `ping -c 2 ${kermaric.lanGateway}`, [NO_LOSS]),
++  administrator('ch24-exo-coupable', 'PC-KERMARIC', 'Get-NetFirewallProfile | Format-Table Name, Enabled, DefaultInboundAction', [/Block/]),
++  administrator('ch24-exo-reparer', 'PC-KERMARIC', 'New-NetFirewallRule -DisplayName "Ping depuis les moulins" -Direction Inbound -Protocol ICMPv4 -IcmpType 8 -RemoteAddress 10.0.0.0/8 -Action Allow | Format-Table DisplayName, Enabled, Action', [/Ping depuis les moulins/]),
++  linux('ch24-exo-verifier', 'SRV-ERP', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
++];
 diff --git a/src/labs/ipsecZeroToHero/steps/partFour/method.ts b/src/labs/ipsecZeroToHero/steps/partFour/method.ts
 new file mode 100644
 index 000000000..6b133f5d9
@@ -280,7 +407,7 @@ index 000000000..6b133f5d9
 +];
 diff --git a/src/labs/ipsecZeroToHero/steps/partFour/phaseOne.ts b/src/labs/ipsecZeroToHero/steps/partFour/phaseOne.ts
 new file mode 100644
-index 000000000..2b142b95e
+index 000000000..25d453e11
 --- /dev/null
 +++ b/src/labs/ipsecZeroToHero/steps/partFour/phaseOne.ts
 @@ -0,0 +1,85 @@
@@ -297,7 +424,7 @@ index 000000000..2b142b95e
 +
 +export const PHASE_ONE_DOES_NOT_COME_UP: readonly TutorialStep[] = [
 +  ios('ch23-filtre-coulisses', 'R-KERMARIC', 'configure terminal\nip access-list extended FILTRE-INTERNET\npermit icmp any any\npermit tcp any any established\ndeny ip any any\nexit\ninterface GigabitEthernet0/0\nip access-group FILTRE-INTERNET in\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
-+  listen('ch23-filtre-ecoute', 'silence.pcap', `"host ${ancelin.public} and udp port 500"`),
++  listen('ch23-filtre-ecoute', 'silence.pcap', `"host ${ancelin.public} and host ${kermaric.public} and udp port 500"`),
 +  powershell('ch23-filtre-panne', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [NO_REPLY(2)]),
 +  ios('ch23-filtre-q1', 'R-KERMARIC', `ping ${ancelin.public}`, [/Success rate is 100 percent/]),
 +  ios('ch23-filtre-q2', 'R-KERMARIC', 'show crypto session | include status|Peer|IKE', [/DOWN-NEGOTIATING\nPeer: 203\.0\.113\.14/, /Inactive/]),
@@ -313,7 +440,7 @@ index 000000000..2b142b95e
 +  vrp('ch23-algo-huawei', 'R-ANCELIN', 'display ike sa\ndisplay ike error-info', [/203\.0\.113\.2:500 +v2:1/, /phase1 proposal mismatch +v2/]),
 +  stopAndRead('ch23-algo-capture', "tcpdump -n -v -r refus.pcap | grep -E 'ikev2_|type=(encr|integ|dh|14)'", [/no_protocol_chosen/]),
 +  fortios('ch23-algo-fgt', 'FGT-TREVAL', VPN_ERRORS, [/peer SA proposal not match local policy/], LAST_RECORD),
-+  fortios('ch23-algo-comparer-fgt', 'FGT-TREVAL', 'show vpn ipsec phase1-interface VPN-ANCELIN | grep -E "proposal|dhgrp|ike-version"', [/set proposal aes256-sha512/]),
++  fortios('ch23-algo-comparer-fgt', 'FGT-TREVAL', 'show vpn ipsec phase1-interface VPN-ANCELIN | grep proposal', [/set proposal aes256-sha512/]),
 +  vrp('ch23-algo-comparer-huawei', 'R-ANCELIN', 'display ike proposal number 20', [/SHA2-256/, /ECP-256/]),
 +  fortios('ch23-algo-reparer', 'FGT-TREVAL', editPhaseOne('VPN-ANCELIN', 'set proposal aes256-sha256'), SILENT, FORTIOS_REFUSED),
 +  linux('ch23-algo-verifier', 'PC-ANCELIN', ANCELIN_CALLS, [NO_LOSS]),
@@ -364,7 +491,7 @@ index 000000000..2b142b95e
 +  vrp('ch23-exo-relire', 'R-ANCELIN', 'display ike proposal number 20', [/SHA2-512/]),
 +  vrp('ch23-exo-reparer-1', 'R-ANCELIN', 'system-view\nike proposal 20\nauthentication-algorithm sha2-256\nintegrity-algorithm hmac-sha2-256\nquit\nquit', [VRP_CONFIGURED], VRP_REFUSED),
 +  linux('ch23-exo-encore', 'PC-ANCELIN', ANCELIN_CALLS, [ALL_LOST]),
-+  fortios('ch23-exo-indice-2', 'FGT-TREVAL', VPN_ERRORS, [/probable preshared key mismatch"$/m], LAST_RECORD),
++  fortios('ch23-exo-indice-2', 'FGT-TREVAL', VPN_ERRORS, [/probable preshared key mismatch"$(?![\s\S]*logid)/m], LAST_RECORD),
 +  vrp('ch23-exo-reparer-2', 'R-ANCELIN', `system-view\nike peer TREVAL\npre-shared-key cipher ${PRE_SHARED_KEYS.trevalAncelin}\nquit\nquit\nsave`, VRP_SAVED, VRP_REFUSED),
 +  linux('ch23-exo-verifier', 'PC-ANCELIN', ANCELIN_CALLS, [NO_LOSS]),
 +  linux('ch23-exo-verifier-retour', 'SRV-ERP', `ping -c 2 ${ancelin.desk}`, [NO_LOSS]),
@@ -663,7 +790,7 @@ index 8988d2781..ca1c39947 100644
    const header = [...u32(esp.spi >>> 0), ...u32(esp.sequenceNumber >>> 0)];
    const icv = esp.icv === undefined ? [] : Array.from(hexToBytes(esp.icv));
 diff --git a/src/network/ipsec/IPSecEngine.ts b/src/network/ipsec/IPSecEngine.ts
-index db2004645..b310830ea 100644
+index db2004645..26e30d3c6 100644
 --- a/src/network/ipsec/IPSecEngine.ts
 +++ b/src/network/ipsec/IPSecEngine.ts
 @@ -335,6 +335,8 @@ function ikeKeyLength(enc: string): number | null {
@@ -785,7 +912,15 @@ index db2004645..b310830ea 100644
        for (const [index, off] of session.offer.policies.entries()) {
          this.dbgIsakmp(`ISAKMP:(0): Checking ISAKMP transform ${index + 1} against priority ${mine.priority} policy`);
          this.dbgPolicyAttributes(off);
-@@ -5393,6 +5421,9 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -4993,6 +5021,7 @@ export class IPSecEngine implements IProtocolEngine {
+       if (refusal !== null) {
+         this.respondingIke.delete(srcIp);
+         this.rejectIke(srcIp, refusal, msg);
++        this.announceFailure(srcIp, 1, refusal);
+         return;
+       }
+       if (session.offer.authMode === 'eap' && session.peerEntry?.eapServer !== undefined) {
+@@ -5393,6 +5422,9 @@ export class IPSecEngine implements IProtocolEngine {
      return (egress === undefined ? null : this.router._ipsecLocalIp(egress)) ?? '';
    }
  
@@ -795,7 +930,7 @@ index db2004645..b310830ea 100644
    private createFailedIKESA(peerIP: string, role: 'initiator' | 'responder', reason: string, stage: IKESAStatus = 'MM_NO_STATE'): void {
      if (this.deferredIke.has(peerIP)) queueMicrotask(() => this.settleIke(peerIP, false));
      const phase: 1 | 2 = /No matching (transform|IPSec)|Child SA|Phase 2/i.test(reason) ? 2 : 1;
-@@ -5411,6 +5442,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5411,6 +5443,7 @@ export class IPSecEngine implements IProtocolEngine {
        if (!existing.failureReason || (isSpecific(reason) && !currentSpecific) || (!isSpecific(reason) && !currentSpecific)) {
          existing.failureReason = reason;
          existing.failedPhase = phase;
@@ -803,7 +938,7 @@ index db2004645..b310830ea 100644
          existing.status = stage === 'QM_IDLE' ? 'MM_NO_STATE' : stage;
        }
        return;
-@@ -5424,6 +5456,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5424,6 +5457,7 @@ export class IPSecEngine implements IProtocolEngine {
        role,
        natT: false,
        dpdEnabled: false,
@@ -811,7 +946,7 @@ index db2004645..b310830ea 100644
        failureReason: reason,
        failedPhase: phase,
      });
-@@ -5569,9 +5602,11 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5569,9 +5603,11 @@ export class IPSecEngine implements IProtocolEngine {
      });
      if (version !== 2) {
        for (const [peer, sa] of this.ikeSADB) {
@@ -824,7 +959,7 @@ index db2004645..b310830ea 100644
            established: sa.status === 'QM_IDLE' || sa.status === 'AM_ACTIVE',
            encryption: sa.encryption, integrity: sa.hash, dhGroup: sa.group,
            authentication: this.isakmpAuthentication(sa, entry), liveness: sa.dpdEnabled ? this.livenessView() : null,
-@@ -5911,8 +5946,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5911,8 +5947,7 @@ export class IPSecEngine implements IProtocolEngine {
      return ids;
    }
  
@@ -834,7 +969,7 @@ index db2004645..b310830ea 100644
      const protocol = ({ 0: 'ip', 1: 'icmp', 6: 'tcp', 17: 'udp' } as Record<number, string>)[selector.protocol] ?? String(selector.protocol);
      const side = (end: SelectorEnd): string => (end.mask === '255.255.255.255' ? `host ${end.address}` : `${end.address}/${end.mask}`);
      return `permit ${protocol} ${side(localEnd(selector))} ${side(remoteEnd(selector))}`;
-@@ -5953,7 +5987,7 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5953,7 +5988,7 @@ export class IPSecEngine implements IProtocolEngine {
          peer, port: natT ? 4500 : 500, interfaceName, phase1Id: peer,
          uptimeSeconds: Math.floor((now - created) / 1000), ike,
          flows: ipsec.map((sa) => ({
@@ -843,7 +978,7 @@ index db2004645..b310830ea 100644
            decapsulated: sa.pktsDecaps, decapsulationDrops: sa.recvErrors,
            encapsulated: sa.pktsEncaps, encapsulationDrops: sa.sendErrors,
            remainingKilobytes: Math.max(0, sa.lifetimeKB - Math.floor((sa.bytesEncaps + sa.bytesDecaps) / 1024)),
-@@ -5961,9 +5995,30 @@ export class IPSecEngine implements IProtocolEngine {
+@@ -5961,9 +5996,30 @@ export class IPSecEngine implements IProtocolEngine {
          })),
        });
      }
@@ -920,16 +1055,18 @@ index d3ab07ff0..cccf02700 100644
    const checked = peer.remoteId !== undefined && peer.remoteIdType !== 'any' && peer.remoteIdType !== 'none';
    entry.acceptedPeerIdentities = checked ? [peer.remoteId!] : undefined;
 diff --git a/tutoriels/ipsec-de-zero-a-heros/book.json b/tutoriels/ipsec-de-zero-a-heros/book.json
-index 361a4148e..427817c25 100644
+index 361a4148e..af1e6d008 100644
 --- a/tutoriels/ipsec-de-zero-a-heros/book.json
 +++ b/tutoriels/ipsec-de-zero-a-heros/book.json
-@@ -22,6 +22,7 @@
+@@ -22,6 +22,9 @@
      "rendu/12-trois-marques-une-langue.md",
      "rendu/13-politiques-ou-routes.md",
      "rendu/14-la-taille-compte.md",
 -    "rendu/15-tp-gaspard-fait-le-menage.md"
 +    "rendu/15-tp-gaspard-fait-le-menage.md",
-+    "rendu/22-la-methode-du-depanneur.md"
++    "rendu/22-la-methode-du-depanneur.md",
++    "rendu/23-la-phase-1-ne-monte-pas.md",
++    "rendu/24-monte-mais-rien-ne-passe.md"
    ]
  }
 diff --git a/tutoriels/ipsec-de-zero-a-heros/figures/arbre-depannage.svg b/tutoriels/ipsec-de-zero-a-heros/figures/arbre-depannage.svg
@@ -939,11 +1076,18 @@ index 000000000..54d4bbdc7
 +++ b/tutoriels/ipsec-de-zero-a-heros/figures/arbre-depannage.svg
 @@ -0,0 +1 @@
 +<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400" font-family="Inter, sans-serif"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#2c3a44"/></marker></defs><line x1="260" y1="27" x2="380" y2="27" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><text x="320" y="21" font-size="9.5" text-anchor="middle" fill="#5b6770">non</text><line x1="260" y1="95" x2="380" y2="95" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><text x="320" y="89" font-size="9.5" text-anchor="middle" fill="#5b6770">non</text><line x1="260" y1="163" x2="380" y2="163" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><text x="320" y="157" font-size="9.5" text-anchor="middle" fill="#5b6770">non</text><line x1="260" y1="231" x2="380" y2="231" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><text x="320" y="225" font-size="9.5" text-anchor="middle" fill="#5b6770">non</text><line x1="260" y1="299" x2="380" y2="299" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><text x="320" y="293" font-size="9.5" text-anchor="middle" fill="#5b6770">non</text><line x1="150" y1="49" x2="150" y2="73" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><text x="156" y="61" font-size="9.5" text-anchor="start" fill="#5b6770">oui</text><line x1="150" y1="117" x2="150" y2="141" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><text x="156" y="129" font-size="9.5" text-anchor="start" fill="#5b6770">oui</text><line x1="150" y1="185" x2="150" y2="209" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><text x="156" y="197" font-size="9.5" text-anchor="start" fill="#5b6770">oui</text><line x1="150" y1="253" x2="150" y2="277" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><text x="156" y="265" font-size="9.5" text-anchor="start" fill="#5b6770">oui</text><line x1="150" y1="321" x2="150" y2="350" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><text x="156" y="335.5" font-size="9.5" text-anchor="start" fill="#5b6770">oui</text><rect x="40" y="5" width="220" height="44" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="150" y="24.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">1. Les passerelles</text><text x="150" y="37.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">se joignent ?</text><rect x="380" y="5" width="250" height="44" rx="7" fill="#fdecea" stroke="#c0392b" stroke-width="1.6"/><text x="505" y="24.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Opérateur, câble, adresse,</text><text x="505" y="37.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">route par défaut</text><rect x="40" y="73" width="220" height="44" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="150" y="92.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">2. Quelqu’un demande</text><text x="150" y="105.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">le tunnel ?</text><rect x="380" y="73" width="250" height="44" rx="7" fill="#fdecea" stroke="#c0392b" stroke-width="1.6"/><text x="505" y="92.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Avant IKE : route, liste d’accès,</text><text x="505" y="105.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">NAT, carte non posée</text><rect x="40" y="141" width="220" height="44" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="150" y="160.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">3. La phase 1</text><text x="150" y="173.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">est debout ?</text><rect x="380" y="141" width="250" height="44" rx="7" fill="#fdecea" stroke="#c0392b" stroke-width="1.6"/><text x="505" y="160.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">UDP 500 filtré, version, algorithmes,</text><text x="505" y="173.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">clé, identité</text><rect x="40" y="209" width="220" height="44" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="150" y="228.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">4. La phase 2, pour</text><text x="150" y="241.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">ce réseau, est debout ?</text><rect x="380" y="209" width="250" height="44" rx="7" fill="#fdecea" stroke="#c0392b" stroke-width="1.6"/><text x="505" y="228.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Réseaux en miroir, algorithmes</text><text x="505" y="241.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">ESP, PFS</text><rect x="40" y="277" width="220" height="44" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="150" y="296.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">5. Les compteurs montent</text><text x="150" y="309.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">dans les deux sens ?</text><rect x="380" y="277" width="250" height="44" rx="7" fill="#fdecea" stroke="#c0392b" stroke-width="1.6"/><text x="505" y="296.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">ESP filtré, route de retour,</text><text x="505" y="309.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">politique, relais IP</text><rect x="40" y="350" width="220" height="44" rx="7" fill="#eef7e8" stroke="#3f7d20" stroke-width="1.6"/><text x="150" y="369.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Le tunnel va bien :</text><text x="150" y="382.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">poste, serveur, taille des paquets</text></svg>
+diff --git a/tutoriels/ipsec-de-zero-a-heros/figures/dix-etapes.svg b/tutoriels/ipsec-de-zero-a-heros/figures/dix-etapes.svg
+new file mode 100644
+index 000000000..7142ebec2
+--- /dev/null
++++ b/tutoriels/ipsec-de-zero-a-heros/figures/dix-etapes.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 210" width="640" height="210" font-family="Inter, sans-serif"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#2c3a44"/></marker></defs><line x1="95" y1="105" x2="140" y2="62" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><line x1="250" y1="62" x2="390" y2="62" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><text x="320" y="56" font-size="9.5" text-anchor="middle" fill="#5b6770">protocole 50</text><line x1="500" y1="62" x2="545" y2="105" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><line x1="545" y1="105" x2="500" y2="148" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><line x1="390" y1="148" x2="250" y2="148" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><text x="320" y="142" font-size="9.5" text-anchor="middle" fill="#5b6770">protocole 50</text><line x1="140" y1="148" x2="95" y2="105" stroke="#2c3a44" stroke-width="2" marker-end="url(#arrow)"/><rect x="5" y="65" width="90" height="80" rx="7" fill="#ffffff" stroke="#8a9aa6" stroke-width="1.6"/><text x="50" y="102.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Le poste</text><text x="50" y="115.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">qui appelle</text><rect x="140" y="40" width="110" height="44" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="195" y="59.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Ma passerelle</text><text x="195" y="72.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">sortie : +1</text><rect x="390" y="40" width="110" height="44" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="445" y="59.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Sa passerelle</text><text x="445" y="72.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">entrée : +1</text><rect x="545" y="65" width="90" height="80" rx="7" fill="#ffffff" stroke="#8a9aa6" stroke-width="1.6"/><text x="590" y="102.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Le serveur</text><text x="590" y="115.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">qui répond</text><rect x="390" y="126" width="110" height="44" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="445" y="145.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Sa passerelle</text><text x="445" y="158.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">sortie : +1</text><rect x="140" y="126" width="110" height="44" rx="7" fill="#e8f1fb" stroke="#2f6fb0" stroke-width="1.6"/><text x="195" y="145.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Ma passerelle</text><text x="195" y="158.5" font-size="9.5" font-weight="400" text-anchor="middle" fill="#1d2327">entrée : +1</text><rect x="180" y="10" width="280" height="18" rx="7" fill="#ffffff" stroke="#ffffff" stroke-width="1.6"/><text x="320" y="23" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">L'aller : route, liste, NAT, chiffrement</text><rect x="180" y="184" width="280" height="18" rx="7" fill="#ffffff" stroke="#ffffff" stroke-width="1.6"/><text x="320" y="197" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1d2327">Le retour : route, politique, chiffrement</text></svg>
 diff --git a/tutoriels/ipsec-de-zero-a-heros/figures/generate.mjs b/tutoriels/ipsec-de-zero-a-heros/figures/generate.mjs
-index b5b9f11f3..5f429d63e 100644
+index b5b9f11f3..c4692417c 100644
 --- a/tutoriels/ipsec-de-zero-a-heros/figures/generate.mjs
 +++ b/tutoriels/ipsec-de-zero-a-heros/figures/generate.mjs
-@@ -293,6 +293,26 @@ const figures = {
+@@ -293,6 +293,43 @@ const figures = {
        { from: 'srv', to: 'fgt' }, { from: 'fgt', to: 'pc', dashed: true, label: 'rien' }, { from: 'fgt', to: 'icmp', dashed: true },
      ],
    }),
@@ -965,6 +1109,23 @@ index b5b9f11f3..5f429d63e 100644
 +    arrows: [
 +      ...['q1', 'q2', 'q3', 'q4', 'q5'].map((id) => ({ from: id, to: `${id}n`, label: 'non' })),
 +      ...[['q1', 'q2'], ['q2', 'q3'], ['q3', 'q4'], ['q4', 'q5'], ['q5', 'fin']].map(([from, to]) => ({ from, to, vertical: true, label: 'oui' })),
++    ],
++  }),
++  'dix-etapes': boxes({
++    width: 640, height: 210,
++    items: [
++      { id: 'a', x: 5, y: 65, w: 90, h: 80, text: 'Le poste\nqui appelle', ...PAPER },
++      { id: 'g1', x: 140, y: 40, w: 110, h: 44, text: 'Ma passerelle\nsortie : +1', ...SEALED },
++      { id: 'g2', x: 390, y: 40, w: 110, h: 44, text: 'Sa passerelle\nentrée : +1', ...SEALED },
++      { id: 'b', x: 545, y: 65, w: 90, h: 80, text: 'Le serveur\nqui répond', ...PAPER },
++      { id: 'g3', x: 390, y: 126, w: 110, h: 44, text: 'Sa passerelle\nsortie : +1', ...SEALED },
++      { id: 'g4', x: 140, y: 126, w: 110, h: 44, text: 'Ma passerelle\nentrée : +1', ...SEALED },
++      caption('aller', 180, 10, 280, "L'aller : route, liste, NAT, chiffrement"),
++      caption('retour', 180, 184, 280, 'Le retour : route, politique, chiffrement'),
++    ],
++    arrows: [
++      { from: 'a', to: 'g1' }, { from: 'g1', to: 'g2', label: 'protocole 50' }, { from: 'g2', to: 'b' },
++      { from: 'b', to: 'g3', leftward: true }, { from: 'g3', to: 'g4', leftward: true, label: 'protocole 50' }, { from: 'g4', to: 'a', leftward: true },
 +    ],
 +  }),
  };
@@ -1286,4 +1447,692 @@ index 000000000..7ff300556
 +- Journaux : `crypto logging session` puis `show logging` ; `execute log filter …` puis `execute log display` ; `display ike error-info` ; `grep charon /var/log/syslog`. Et l'on compare d'abord les **horloges**.
 +- Une capture se lit à sa silhouette : on cherche où elle s'arrête.
 +- On note avant de toucher, on change une chose à la fois, on vérifie dans les deux sens, on termine par une ronde.
++:::
+diff --git a/tutoriels/ipsec-de-zero-a-heros/sources/23-la-phase-1-ne-monte-pas.md b/tutoriels/ipsec-de-zero-a-heros/sources/23-la-phase-1-ne-monte-pas.md
+new file mode 100644
+index 000000000..68ccaf6a1
+--- /dev/null
++++ b/tutoriels/ipsec-de-zero-a-heros/sources/23-la-phase-1-ne-monte-pas.md
+@@ -0,0 +1,351 @@
++## La phase 1 ne monte pas
++
++Vous avez posé les deux premières questions. Les passerelles se joignent, quelqu'un demande bien le tunnel, et la réponse à la troisième est « non ». Bonne nouvelle : le champ des possibles vient de se réduire à six familles de pannes. Six, pas soixante.
++
++Dans ce chapitre, Gaspard va les provoquer une par une. Je vous montre chaque fois ce que l'on voit **avant** de savoir, comme dans la vraie vie, et vous essayez de nommer le coupable avant moi. Les commandes de la rubrique « Dans les coulisses » sont à taper les yeux mi-clos.
++
++### Jusqu'où est-on allé ?
++
++Rappelez-vous l'exercice du chapitre 11 : la même erreur n'a pas le même sens selon **l'endroit** où elle apparaît. Une phase 1 se déroule en trois temps, et chacun a ses maladies.
++
++| Le temps | Ce qui s'y passe | Ce qui peut casser |
++|---|---|---|
++| 1. On s'appelle | le premier message part, une réponse revient | un filtre, une mauvaise adresse, la **version** d'IKE, le **mode** |
++| 2. On s'accorde | les algorithmes, puis Diffie-Hellman | la **proposition** |
++| 3. On se reconnaît | les identités et les preuves, chiffrées | la **clé**, l'**identité**, le **certificat** |
++
++Avant de chercher *quoi*, on cherche *quel temps*. Pour cela, il faut deux choses : l'état affiché par les passerelles, et la capture.
++
++### Première panne : le grand silence
++
++**Dans les coulisses.** Gaspard a trouvé sur un forum « la liste d'accès qui protège votre routeur d'Internet ». Il l'a posée à Kermaric.
++
++{{step:ch23-filtre-coulisses}}
++
++{{step:ch23-filtre-ecoute}}
++
++**Le symptôme.** Kermaric ne joint plus Ancelin :
++
++{{step:ch23-filtre-panne}}
++
++**L'enquête.** Question 1 :
++
++{{step:ch23-filtre-q1}}
++
++Cinq sur cinq. L'opérateur est innocent. Question 2 :
++
++{{step:ch23-filtre-q2}}
++
++`DOWN-NEGOTIATING` : le routeur appelle bel et bien. Question 3 :
++
++{{step:ch23-filtre-q3}}
++
++`MM_NO_STATE` : on est resté au premier temps. Deux explications possibles, disait le chapitre 7 : personne ne répond, ou la réponse est un refus. La capture départage :
++
++{{step:ch23-filtre-capture}}
++
++Lisez lentement, car il y a un piège. Ancelin **a répondu** : `phase 1 R ident`, quelques millionièmes de seconde après la question. Et pourtant Kermaric repose exactement la même question quatre secondes plus tard, comme si de rien n'était.
++
++::: remember
++**Question, réponse, même question.** Celui qui demande n'entend pas la réponse. La panne n'est ni dans l'accord, ni chez l'autre : quelque chose jette ce qui **revient**, entre l'endroit de la capture et celui qui a posé la question.
++:::
++
++Entre `ECOUTE` et le cerveau du routeur, il ne reste que l'opérateur, qui n'a rien changé, et l'interface du routeur :
++
++{{step:ch23-filtre-coupable}}
++
++`ip access-group FILTRE-INTERNET in`, et une liste qui avoue. Elle laisse entrer les `ping` et les réponses aux connexions TCP, et jette tout le reste : `deny ip any any`, avec un compteur qui monte. Or IKE voyage en **UDP**. Les questions sortent, car la liste ne regarde que ce qui entre. Les réponses se cassent le nez sur la porte.
++
++Voyez comme le `ping` était trompeur. L'auteur de la liste l'avait autorisé, justement pour pouvoir dépanner. Il prouve que l'ICMP passe, et rien de plus.
++
++**La réparation**, provisoire, est de retirer la liste :
++
++{{step:ch23-filtre-reparer}}
++
++{{step:ch23-filtre-verifier}}
++
++::: info
++Filtrer l'interface qui regarde Internet reste une excellente idée. C'est la liste qui est mauvaise, pas l'intention. Nous en écrirons une bonne au chapitre 25. En attendant, Gaspard range son forum.
++:::
++
++### Deuxième panne : le dialogue de sourds
++
++**Dans les coulisses**, à Tréval :
++
++{{step:ch23-algo-coulisses}}
++
++{{step:ch23-algo-ecoute}}
++
++**Le symptôme.** Ancelin ne peut plus commander :
++
++{{step:ch23-algo-panne}}
++
++**L'enquête.** Du côté qui appelle :
++
++{{step:ch23-algo-huawei}}
++
++La ligne `v2:1` de Tréval n'a pas son `RD`. Et le motif est écrit noir sur blanc : `phase1 proposal mismatch`. Sur le fil :
++
++{{step:ch23-algo-capture}}
++
++Deuxième temps. Ancelin énumère ce qu'il sait faire (`encr`, `integ`, `dh`), et Tréval répond `no_protocol_chosen` : rien de tout cela ne me convient. Si vous avez la main sur celui qui refuse, son journal dit la même chose avec ses mots :
++
++{{step:ch23-algo-fgt}}
++
++`level error` n'a gardé que les erreurs, et j'ai coupé tout ce qui précède la dernière. `reason="peer SA proposal not match local policy"` : ce que propose l'autre ne correspond pas à mon règlement.
++
++::: question
++D'accord, mais *lequel* des algorithmes ?
++:::
++
++Personne ne vous le dira. Ni l'un ni l'autre ne sait lequel des deux a raison. Il faut donc mettre les deux recettes côte à côte :
++
++{{step:ch23-algo-comparer-fgt}}
++
++{{step:ch23-algo-comparer-huawei}}
++
++SHA-512 à gauche, SHA2-256 à droite. Sortez la feuille du chapitre 12 : elle dit SHA-256. C'est donc Tréval qui a dévié.
++
++::: remember
++Quand deux configurations diffèrent, **aucune des deux n'est « la bonne »**. C'est la feuille qui tranche. Pas de feuille ? Vous venez de découvrir pourquoi il en faut une.
++:::
++
++{{step:ch23-algo-reparer}}
++
++{{step:ch23-algo-verifier}}
++
++### Troisième panne : la clé
++
++**Dans les coulisses**, à Ancelin, on a retapé la clé de Tréval :
++
++{{step:ch23-cle-coulisses}}
++
++{{step:ch23-cle-raz}}
++
++{{step:ch23-cle-ecoute}}
++
++**Le symptôme** est toujours le même, c'est bien le problème :
++
++{{step:ch23-cle-panne}}
++
++**L'enquête** commence cette fois par la capture, pour changer :
++
++{{step:ch23-cle-capture}}
++
++Quatre messages, comme pour une réussite. L'accord sur les algorithmes a eu lieu (`ikev2_init`), l'échange chiffré aussi (`ikev2_auth`). Et derrière, **rien** : pas un seul paquet ESP. On est tombé au troisième temps. Le refus est à l'intérieur du dernier message, sous enveloppe, et l'espion ne le lira pas. Nous, si :
++
++{{step:ch23-cle-huawei}}
++
++{{step:ch23-cle-fgt}}
++
++`authentication fail` d'un côté, `probable preshared key mismatch` de l'autre. Remarquez le mot *probable*. Le FortiGate ne peut pas en être sûr : il a reçu une preuve fausse, il ne sait pas pourquoi elle est fausse. Dans l'immense majorité des cas, c'est la clé.
++
++Comparons donc les clés :
++
++{{step:ch23-cle-illisible}}
++
++::: error
++Et là, l'impasse. Les clés sont affichées **chiffrées**, chaque marque à sa façon. Deux chaînes différentes ne prouvent pas que les clés diffèrent, et rien ne vous permet de les comparer entre un Huawei et un FortiGate.
++:::
++
++On ne compare pas une clé : on la **retape**, des deux côtés, depuis la source, c'est-à-dire le coffre où elle est rangée. Au clavier, méfiez-vous des jumeaux (`O` et `0`, `l` et `1`), et des copier-coller qui emportent une espace à la fin.
++
++{{step:ch23-cle-reparer}}
++
++{{step:ch23-cle-verifier}}
++
++(Pour la petite histoire : `3135` au lieu de `3315`. Deux chiffres intervertis, la faute la plus humaine qui soit.)
++
++### Quatrième panne : une langue morte
++
++**Dans les coulisses**, à Brézac :
++
++{{step:ch23-version-coulisses}}
++
++**Le symptôme**, et la première question :
++
++{{step:ch23-version-panne}}
++
++{{step:ch23-version-q1}}
++
++Tréval répond. Écoutons ce qui se passe quand Brézac appelle :
++
++{{step:ch23-version-ecoute}}
++
++{{step:ch23-version-appel}}
++
++strongSwan insiste, patiente, réessaie, et finit par renoncer : `peer not responding`. Un grand silence, comme dans la première panne ? Regardons :
++
++{{step:ch23-version-capture}}
++
++Pas tout à fait. Dans la première panne, la réponse existait, et se perdait. Ici, **il n'y en a pas**. La même question, encore et encore, dans un seul sens. Alors, un filtre à Tréval ?
++
++Possible. Mais regardez le premier mot de la ligne : `isakmp 1.0`. Brézac parle **IKEv1**. Et Tréval ?
++
++{{step:ch23-version-fgt}}
++
++Voilà. Une passerelle qui n'attend que de l'IKEv2 ne répond pas « je ne parle pas cette langue » à un message IKEv1. Elle l'ignore. Vu de l'autre bout, c'est exactement comme si elle était éteinte.
++
++::: warning
++Un silence a donc au moins **trois** causes : un filtre, une adresse de correspondant inconnue chez l'autre (il ne répond pas aux inconnus), et une version d'IKE qu'il n'attend pas. Avant d'écrire à l'opérateur, lisez la version dans votre propre capture. Cela prend cinq secondes, et l'opérateur vous en saura gré.
++:::
++
++{{step:ch23-version-reparer}}
++
++{{step:ch23-version-verifier}}
++
++### Cinquième panne : la porte refusée
++
++**Dans les coulisses.** Vous avez lu le chapitre 7, et vous avez bien fait : à Kermaric, vous interdisez le mode agressif, une fois pour toutes.
++
++{{step:ch23-agressif-coulisses-1}}
++
++À Ancelin, Gaspard avait gardé une vieille note :
++
++{{step:ch23-agressif-coulisses-2}}
++
++{{step:ch23-agressif-ecoute}}
++
++**Le symptôme**, dans les deux sens :
++
++{{step:ch23-agressif-panne}}
++
++{{step:ch23-agressif-autre-sens}}
++
++**L'enquête** :
++
++{{step:ch23-agressif-capture}}
++
++`phase 1 I agg` : Ancelin propose le mode agressif, et personne ne lui répond. Dernière ligne, c'est Kermaric qui essaie à son tour, en mode principal (`ident`), et c'est Ancelin qui se tait. Deux personnes devant deux portes différentes, chacune attendant l'autre.
++
++Celui qui refuse a pris la peine de l'écrire dans son journal :
++
++{{step:ch23-agressif-journal}}
++
++C'est ici que la règle du chapitre 22 prend tout son sens : quand la réponse est « non », on va voir **les deux** côtés. Ancelin ne sait rien. Kermaric sait tout. Un coup d'œil à la liste des correspondants suffit pour finir :
++
++{{step:ch23-agressif-reparer}}
++
++{{step:ch23-agressif-raz}}
++
++{{step:ch23-agressif-verifier}}
++
++On répare du côté d'Ancelin, bien sûr. Rouvrir le mode agressif à Kermaric aurait fait marcher le tunnel, et reculer la sécurité de vingt ans. Un dépannage n'est pas un prétexte pour démonter la serrure.
++
++### Sixième panne : l'erreur sur la personne
++
++**Dans les coulisses**, à Tréval :
++
++{{step:ch23-identite-coulisses}}
++
++**Le symptôme**, vu de Brézac :
++
++{{step:ch23-identite-panne}}
++
++`AUTHENTICATION_FAILED`. Troisième temps, et le même message que pour une mauvaise clé. Vous retapez la clé. Vous la retapez encore, en épelant. Rien n'y fait, et pour cause : elle est bonne.
++
++Car à ce troisième temps, on présente **deux** choses : une preuve, et une **identité**. « Je suis untel, et voici la preuve. » Tréval vérifie la preuve, mais il vérifie aussi que cet *untel* est bien celui qu'il attend.
++
++{{step:ch23-identite-fgt}}
++
++{{step:ch23-identite-linux}}
++
++Tréval attend quelqu'un qui se présente sous le nom de `labo.brezac.example`. Brézac, lui, se présente par son adresse, `203.0.113.18`, parce que c'est ce que fait une passerelle à qui l'on n'a rien dit. Le nom est faux, donc on ne regarde même pas la clé.
++
++::: info
++Vérifier l'identité est une **bonne** pratique, et presque une obligation avec des certificats : c'est ce qui empêche le moulin voisin, dont le certificat est parfaitement valable, de se faire passer pour Brézac. Mais elle se décide à deux. L'identité est une ligne de la feuille, comme le reste. Chez strongSwan, c'est `leftid` ; chez Cisco, `match identity remote` ; chez Huawei, `local-id` et `remote-id` ; chez FortiGate, `peertype` et `peerid`.
++:::
++
++Cette panne arrive aussi toute seule, le jour où une passerelle passe derrière un NAT. Son adresse visible change, mais elle continue à se présenter sous son adresse **intérieure**, que l'autre n'a jamais vue.
++
++Le changement n'était écrit sur aucune feuille : on revient en arrière.
++
++{{step:ch23-identite-reparer}}
++
++{{step:ch23-identite-verifier}}
++
++### Et les certificats ?
++
++Quand on se reconnaît par certificat, comme aux chapitres 17 et 18, le troisième temps gagne quatre occasions de rater :
++
++| Ce qui ne va pas | Comment on le reconnaît | Où regarder |
++|---|---|---|
++| le certificat a **expiré** | tout marchait hier, rien n'a été touché, et ça tombe à une heure ronde | la date de fin |
++| il n'est **pas encore valable** | la passerelle vient de redémarrer | l'**horloge** de la passerelle |
++| l'autorité est **inconnue** | le tunnel n'a jamais marché | le certificat de l'autorité, chez celui qui vérifie |
++| le **nom** ne correspond pas | la preuve est bonne, l'identité non | le nom inscrit dans le certificat, comme ci-dessus |
++
++::: warning
++Pensez à l'**horloge**. Un équipement qui a perdu l'heure pendant une coupure croit vivre des années en arrière : tous les certificats du monde lui paraissent « pas encore valables ». La panne ressemble à de la cryptographie, le remède est un serveur de temps.
++:::
++
++### Le tableau des signatures
++
++Voici tout le chapitre sur une page. C'est le tableau que j'aurais aimé avoir le premier vendredi.
++
++| Ce que montre la capture | Cisco (IKEv1) | Huawei | FortiGate | strongSwan | Le coupable |
++|---|---|---|---|---|---|
++| question, réponse, même question | `MM_NO_STATE` | rien | rien | `retransmit` | un filtre au **retour** |
++| la question seule, sans fin | `MM_NO_STATE` | rien | rien | `peer not responding` | filtre, version d'IKE, mode, correspondant inconnu |
++| un refus au premier échange | `MM_NO_STATE` | `phase1 proposal mismatch` | `peer SA proposal not match local policy` | `NO_PROPOSAL_CHOSEN` avant `IKE_SA established` | les algorithmes, le groupe |
++| tout l'échange, puis plus rien | `MM_KEY_EXCH` | `authentication fail` | `probable preshared key mismatch` | `AUTHENTICATION_FAILED` | la clé, l'identité, le certificat |
++
++### Exercice : une panne peut en cacher une autre
++
++Lundi matin, à Ancelin. Tapez ceci sans regarder l'écran :
++
++{{step:ch23-exo-coulisses}}
++
++{{step:ch23-exo-raz}}
++
++{{step:ch23-exo-panne}}
++
++1. Quel temps, et quelle famille ? Trouvez la preuve à Tréval.
++2. Réparez. Et si cela ne marche toujours pas, ne revenez surtout pas en arrière sans avoir relu le journal.
++3. Combien de pannes y avait-il ? Aurait-on pu les voir toutes les deux du premier coup ?
++
++#### Correction
++
++**1.** Le journal de Tréval :
++
++{{step:ch23-exo-indice-1}}
++
++Deuxième temps, donc les algorithmes. La recette d'Ancelin :
++
++{{step:ch23-exo-relire}}
++
++SHA2-512, alors que la feuille dit SHA-256. On corrige :
++
++{{step:ch23-exo-reparer-1}}
++
++**2.** Et l'on réessaie :
++
++{{step:ch23-exo-encore}}
++
++Toujours rien ! C'est le moment où l'on est tenté de remettre SHA2-512, « puisque ça n'a rien changé ». Relisons d'abord le journal :
++
++{{step:ch23-exo-indice-2}}
++
++Si, cela a changé quelque chose : **l'erreur n'est plus la même**. Nous étions au deuxième temps, nous voilà au troisième. La première réparation était juste ; elle a simplement découvert une seconde panne, la clé.
++
++{{step:ch23-exo-reparer-2}}
++
++{{step:ch23-exo-verifier}}
++
++{{step:ch23-exo-verifier-retour}}
++
++**3.** Deux pannes. Et non, impossible de les voir ensemble : on ne se présente pas à quelqu'un avec qui l'on n'a pas réussi à parler. Chaque temps cache le suivant.
++
++::: remember
++Après une réparation, ne demandez pas seulement « est-ce que ça marche ? ». Demandez : « est-ce que l'on est allé **plus loin** ? » Un message d'erreur qui change est un progrès.
++:::
++
++::: summary
++- Une phase 1 a **trois temps** : on s'appelle, on s'accorde, on se reconnaît. On cherche d'abord à quel temps on est tombé.
++- **Question, réponse, même question** : la réponse est jetée au retour. Cherchez un filtre du côté de celui qui demande.
++- **La question seule** : filtre, version d'IKE, mode agressif refusé, ou correspondant inconnu. Lisez `isakmp 1.0` ou `2.0` dans la capture.
++- **Un refus immédiat** : les algorithmes. On compare les deux recettes à la **feuille**, pas l'une à l'autre.
++- **Tout l'échange, et pas d'ESP** : la clé, l'identité, ou le certificat. Une clé ne se compare pas, elle se retape.
++- Celui qui refuse sait pourquoi : `show logging`, `display ike error-info`, `execute log display`, `/var/log/syslog`.
++- Une panne en cache une autre : si l'erreur **change**, vous avancez.
++:::
+diff --git a/tutoriels/ipsec-de-zero-a-heros/sources/24-monte-mais-rien-ne-passe.md b/tutoriels/ipsec-de-zero-a-heros/sources/24-monte-mais-rien-ne-passe.md
+new file mode 100644
+index 000000000..86ff38e64
+--- /dev/null
++++ b/tutoriels/ipsec-de-zero-a-heros/sources/24-monte-mais-rien-ne-passe.md
+@@ -0,0 +1,325 @@
++## Le tunnel est monté, mais rien ne passe
++
++C'est la phrase la plus frustrante du métier. Tous les voyants sont au vert. La phase 1 est debout, la phase 2 aussi, les clés sont neuves, la console affiche `UP-ACTIVE`. Et à l'autre bout du fil, quelqu'un répète, de moins en moins aimablement : « Ça ne marche toujours pas. »
++
++Bonne nouvelle : la cryptographie est hors de cause. Tout ce que vous avez appris de compliqué fonctionne. La panne est dans ce que vous saviez déjà faire avant d'ouvrir ce livre : des routes, des filtres, des traductions d'adresses. Et vous avez un guide infaillible, la question 5 : **qui compte quoi, dans quel sens ?**
++
++### Suivre le paquet, pas l'intuition
++
++Un `ping` à travers un tunnel, c'est un aller **et** un retour, soit une dizaine d'endroits où il peut se perdre :
++
++<figure><img src="figures/dix-etapes.svg" alt="L'aller et le retour d'un ping, et les compteurs qui les trahissent"/><figcaption>L'aller et le retour d'un ping, et les compteurs qui les trahissent</figcaption></figure>
++
++Quatre compteurs, deux de chaque côté, découpent ce voyage en cinq tronçons. Reprenez le tableau du chapitre 22. Il suffit de lire les quatre chiffres pour savoir **quel tronçon** est coupé, avant même de réfléchir à la raison.
++
++Huit pannes nous attendent. Pour chacune : ce que Gaspard a fait, ce que disent les compteurs, le coupable, et la réparation.
++
++### Première panne : l'ESP jeté à la porte
++
++Souvenez-vous du filtre de Kermaric, au chapitre précédent. Gaspard l'a « corrigé » : il a compris qu'il fallait laisser passer IKE.
++
++{{step:ch24-esp-coulisses}}
++
++{{step:ch24-esp-ecoute}}
++
++{{step:ch24-esp-panne}}
++
++Et cette fois, la phase 1 monte :
++
++{{step:ch24-esp-phases}}
++
++`encaps: 3`, `decaps: 0`. Kermaric parle, personne ne lui répond. Du moins le croit-il. Téléphonons à Ancelin :
++
++{{step:ch24-esp-huawei}}
++
++Trois reçus, trois renvoyés. Ancelin a fait son travail. Ligne quatre du tableau : **entre nous, au retour**. Et la capture confirme que les réponses ont bien traversé Internet :
++
++{{step:ch24-esp-capture}}
++
++{{step:ch24-esp-liste}}
++
++`permit udp … eq 500`, avec des paquets au compteur. `deny ip any any`, trois paquets : nos trois réponses. IKE passe, ESP non.
++
++::: remember
++ESP n'est ni de l'UDP, ni du TCP. C'est le **protocole 50**, et il lui faut sa propre autorisation. Ouvrir « les ports du VPN » donne exactement ceci : un tunnel superbe, dans lequel rien ne circule.
++:::
++
++{{step:ch24-esp-reparer}}
++
++Le numéro 25 glisse la ligne au-dessus du `deny`, vous connaissez la chanson. On vérifie :
++
++{{step:ch24-esp-verifier}}
++
++{{step:ch24-esp-verifier-liste}}
++
++::: info
++Il existe une version plus vicieuse : c'est l'**opérateur** qui jette le protocole 50. Cela arrive sur certains accès mobiles ou d'hôtel. Vous n'avez pas la main sur son filtre, mais vous avez un détour : forcer l'emballage dans UDP 4500, comme s'il y avait un NAT. Chez FortiGate, c'est `set nattraversal forced` ; chez strongSwan, `forceencaps=yes`.
++:::
++
++### Deuxième panne : le serveur qui répond ailleurs
++
++{{step:ch24-retour-coulisses}}
++
++Ancelin ne joint plus le serveur de commandes. Mais regardez bien :
++
++{{step:ch24-retour-panne}}
++
++`10.10.0.20` se tait, `10.10.0.10` répond. Le **même** tunnel, le même réseau, et deux machines qui ne sont pas d'accord. Le tunnel ne fait pas de différence entre elles : il est donc innocent. Insistons un peu sur le serveur, et comptons :
++
++{{step:ch24-retour-seul}}
++
++{{step:ch24-retour-huawei}}
++
++Huit paquets sortis, deux revenus : ceux du poste de la direction. Les six autres ont bien quitté Ancelin. Sont-ils arrivés jusqu'au serveur ? Écoutons la patte **intérieure** du FortiGate :
++
++{{step:ch24-retour-sniffer}}
++
++Des questions, `echo request`, et aucune réponse. Le pare-feu les a livrées au serveur. La réponse n'est jamais repassée par lui. Il ne reste qu'à demander au serveur ce qu'il en a fait :
++
++{{step:ch24-retour-serveur}}
++
++`10.30.0.0/24 via 10.10.0.254`. Une route plus précise que la route par défaut, vers une passerelle qui n'existe pas. Le serveur répond bien, poliment, à un fantôme.
++
++{{step:ch24-retour-reparer}}
++
++{{step:ch24-retour-verifier}}
++
++::: warning
++La **route de retour** est la panne préférée des réseaux qui ont une histoire. Un ancien routeur, une deuxième carte réseau, une passerelle par défaut oubliée sur une imprimante. Quand *certaines* machines répondent à travers le tunnel et pas d'autres, ne regardez pas le tunnel, regardez la table de routage de celles qui se taisent.
++:::
++
++### Troisième panne : la politique éteinte
++
++{{step:ch24-politique-coulisses}}
++
++{{step:ch24-politique-panne}}
++
++Brézac ne joint plus Tréval. Et dans l'autre sens ?
++
++{{step:ch24-politique-autre-sens}}
++
++Tout va bien. Un sens marche, l'autre non.
++
++::: question
++Mais un `ping`, c'est un aller et un retour ! Si le retour marche, comment l'aller peut-il échouer ?
++:::
++
++Parce qu'un pare-feu ne juge pas des paquets, il juge des **conversations**, et il retient **qui a parlé le premier**. Quand Tréval appelle, la politique 40 l'autorise, et les réponses de Brézac passent avec elle. Quand c'est Brézac qui appelle, c'est une autre conversation, et il lui faut sa propre politique : la 41.
++
++Un FortiGate sait vous montrer le raisonnement qu'il tient sur un paquet. Provoquons-en un, puis demandons-lui son avis :
++
++{{step:ch24-politique-encore}}
++
++{{step:ch24-politique-flux}}
++
++`diagnose debug flow` déroule le film. Un paquet `received … from VPN-BREZAC`, donc sorti du tunnel sans encombre. `find a route` : je sais où le livrer. Et `Denied by forward policy check (policy 0)`. La politique 0, c'est la dernière de la liste, celle que personne n'a écrite et qui dit « tout le reste, non ». Autrement dit : **aucune** politique n'a voulu de ce paquet.
++
++{{step:ch24-politique-lire}}
++
++`set status disable`. La politique existe, elle est relue, elle est belle, elle est éteinte.
++
++{{step:ch24-politique-reparer}}
++
++{{step:ch24-politique-verifier}}
++
++::: info
++Pensez à `diagnose debug disable` et `diagnose debug reset` en sortant. Un débogage oublié est comme une lumière laissée allumée dans la cave : cela ne se voit pas, et cela coûte.
++:::
++
++### Quatrième panne : le facteur démissionne
++
++Au chapitre 2, je vous avais conseillé de coller un mot sur votre écran. Le voici.
++
++{{step:ch24-relais-coulisses}}
++
++{{step:ch24-relais-panne}}
++
++Le laboratoire est muet. Et la passerelle, elle ?
++
++{{step:ch24-relais-gateway}}
++
++La passerelle joint Tréval sans difficulté, à travers le tunnel, qui est `INSTALLED`. Le laboratoire, juste derrière elle, n'y arrive pas. C'est la signature d'une machine qui parle pour elle-même, mais ne **relaie** plus pour les autres :
++
++{{step:ch24-relais-coupable}}
++
++`ip_forward = 0`. Le fichier de configuration disait pourtant `1` : quelqu'un a changé la valeur **en mémoire**, sans toucher au fichier. Au prochain redémarrage, la panne aurait disparu toute seule, emportant l'explication avec elle.
++
++{{step:ch24-relais-verifier}}
++
++::: remember
++Ne testez jamais un tunnel seulement depuis la passerelle. Ce qu'elle réussit pour elle-même ne prouve rien pour ceux qu'elle sert.
++:::
++
++### Cinquième panne : le NAT, avec l'accent
++
++Ancelin veut naviguer sur le Web. Quoi de plus légitime ? Gaspard s'en charge :
++
++{{step:ch24-nat-coulisses}}
++
++{{step:ch24-nat-panne}}
++
++Internet marche, Tréval ne marche plus, et c'est l'opérateur (`203.0.113.13`) qui répond *unreachable*. Vous l'avez reconnu avant même la fin de la phrase : c'est la panne du chapitre 13, traduite en huawei.
++
++{{step:ch24-nat-session}}
++
++La seconde ligne montre un paquet pour `10.10.0.20` déguisé en `203.0.113.14`. Et les compteurs du tunnel ne bougent pas : ligne un du tableau, **chez moi, avant le tunnel**. Le remède porte un autre nom, mais c'est le même : une liste qui commence par une exemption.
++
++{{step:ch24-nat-reparer}}
++
++`rule 5 deny … destination 10.0.0.0 0.255.255.255` : ne traduis rien de ce qui va vers un `10.`, quel que soit le moulin. Une seule ligne pour tous les tunnels présents et à venir. Voilà ce que l'on gagne à avoir un plan d'adressage bien rangé.
++
++{{step:ch24-nat-verifier}}
++
++Internet, Tréval, Kermaric. Les trois.
++
++### Sixième panne : le miroir ébréché
++
++{{step:ch24-miroir-coulisses}}
++
++{{step:ch24-miroir-raz}}
++
++{{step:ch24-miroir-panne}}
++
++Le poste de la direction répond, le serveur non. Cela ressemble à la deuxième panne, à s'y méprendre. Faut-il aller voir les routes du serveur ? Avant de changer de site, posons la question 4 jusqu'au bout : phase 2 debout, **pour quel réseau** ?
++
++{{step:ch24-miroir-flux}}
++
++`255.255.255.240`. Le tunnel ne couvre que seize adresses, de `10.10.0.0` à `10.10.0.15`. Le poste (`.10`) est dedans, le serveur (`.20`) est dehors. En IKEv2, deux listes différentes ne donnent pas un refus : elles donnent la partie **commune**, le rétrécissement du chapitre 8. Personne ne s'est plaint, et tout a l'air de marcher.
++
++::: warning
++« Ça marche pour certains » a donc deux grandes causes : la route de retour de ceux qui se taisent, ou un sélecteur trop étroit. Pour les départager, regardez les compteurs. Si les paquets **entrent** dans le tunnel, c'est une route. S'ils n'y entrent pas, c'est le sélecteur.
++:::
++
++{{step:ch24-miroir-reparer}}
++
++{{step:ch24-miroir-raz-2}}
++
++{{step:ch24-miroir-verifier}}
++
++### Septième panne : trop gros
++
++Celle-ci, vous la connaissez par cœur, alors allons vite. Gaspard a de nouveau « protégé » le serveur contre l'ICMP :
++
++{{step:ch24-taille-coulisses}}
++
++{{step:ch24-taille-panne}}
++
++La petite page oui, le gros catalogue non. Deux `ping` suffisent pour confirmer :
++
++{{step:ch24-taille-preuve}}
++
++Mille octets passent, 1 420 non. À Kermaric et à Ancelin, nous avions posé la parade du MSS. À Brézac, personne n'y avait pensé. Je vous avais promis la version FortiGate, qui se règle **politique par politique** :
++
++{{step:ch24-taille-reparer}}
++
++`tcp-mss-sender` corrige ce qu'annonce celui qui appelle, `tcp-mss-receiver` ce qu'annonce celui qui répond. Toujours 1 360, toujours pour les mêmes raisons.
++
++{{step:ch24-taille-verifier}}
++
++Vingt mille octets. Et l'on retire tout de même le filtre de Gaspard, parce qu'une parade n'excuse pas une bêtise :
++
++{{step:ch24-taille-filtre}}
++
++### Huitième panne, qui n'en est pas une : le rejeu
++
++Un compteur vous fera peut-être peur un jour. Faisons-le monter exprès, en jouant les espions. `ECOUTE` enregistre trois enveloppes, puis les remet sur le fil :
++
++{{step:ch24-rejeu-outil}}
++
++{{step:ch24-rejeu-ecoute}}
++
++{{step:ch24-rejeu-ping}}
++
++{{step:ch24-rejeu-rejouer}}
++
++`tcpreplay` renvoie à l'identique ce que `tcpdump` a capturé. Trois enveloppes parfaitement authentiques, scellées par Kermaric en personne. Et Ancelin ?
++
++{{step:ch24-rejeu-huawei}}
++
++`Replay Failure: 3`. Trois jetées, sans être ouvertes : la fenêtre anti-rejeu du chapitre 10 a fait son travail. Le tunnel, lui, n'a rien senti :
++
++{{step:ch24-rejeu-sain}}
++
++::: question
++Alors, si ce compteur monte en production, je suis attaqué ?
++:::
++
++Presque jamais. La cause habituelle est bien plus banale : un équipement en chemin **réordonne** les paquets, en faisant passer la voix avant les fichiers par exemple. Un paquet retardé arrive derrière la fenêtre, et on le prend pour un vieux. Voici comment trancher :
++
++| Ce que vous voyez | Ce que c'est |
++|---|---|
++| quelques rejets par heure, proportionnels au trafic | du désordre. Élargissez la fenêtre, s'il gêne |
++| des rejets seulement aux heures de pointe | la qualité de service qui réordonne |
++| des rejets **sans** trafic correspondant | là, oui, posez-vous des questions |
++
++Sur un Cisco, la fenêtre s'élargit avec `crypto ipsec security-association replay window-size 1024`. On l'élargit. On ne la supprime pas.
++
++### Le tableau des coupables
++
++| Compteurs, vus de chez moi | Où | Coupables fréquents |
++|---|---|---|
++| sortie = 0 | avant mon tunnel | exemption de NAT, liste ou sélecteur, route, relais IP éteint |
++| sortie monte, rien n'arrive en face | sur le trajet aller | protocole 50 filtré |
++| tout arrive en face, rien ne repart | derrière l'autre passerelle | route de retour, politique, pare-feu du poste |
++| tout repart, rien ne me revient | sur le trajet retour | protocole 50 filtré chez moi |
++| tout monte, et pourtant… | pas dans le tunnel | taille des paquets, serveur, nom de domaine |
++
++### Exercice : le tunnel accusé à tort
++
++À Kermaric, on a « renforcé » le poste Windows. En PowerShell, ouvert en administrateur :
++
++{{step:ch24-exo-coulisses}}
++
++Le téléphone sonne à Tréval. Le serveur, qui surveille le poste de Kermaric par un `ping`, a déclenché une alerte :
++
++{{step:ch24-exo-panne}}
++
++Pourtant, à Kermaric, personne ne se plaint :
++
++{{step:ch24-exo-autre-sens}}
++
++Voici deux lectures des compteurs du routeur de Kermaric, séparées par quatre `ping` de Tréval :
++
++{{step:ch24-exo-compteurs-1}}
++
++{{step:ch24-exo-panne-2}}
++
++{{step:ch24-exo-compteurs-2}}
++
++1. Dans quel tronçon les paquets se perdent-ils ? Quelle ligne du tableau est-ce ?
++2. Proposez **un** test, depuis Tréval, qui innocente définitivement le tunnel.
++3. Trouvez le coupable, et réparez sans annuler le renforcement.
++
++#### Correction
++
++**1.** `decaps` passe de 6 à 10 : les quatre `ping` sont arrivés, ont été déchiffrés, et sont entrés dans le moulin. `encaps` reste à 2 : aucune réponse n'est repartie. Troisième ligne : **derrière la passerelle**. Le tunnel a livré, c'est le destinataire qui se tait.
++
++**2.** Interroger une autre machine du même réseau, à travers le même tunnel. La plus proche est le routeur lui-même, par sa patte intérieure :
++
++{{step:ch24-exo-routeur}}
++
++Même tunnel, même sélecteur, et une réponse. L'affaire est entendue : c'est le poste.
++
++**3.** Le poste a un pare-feu :
++
++{{step:ch24-exo-coupable}}
++
++`DefaultInboundAction : Block`. Il refuse toute conversation qu'il n'a pas commencée. Voilà pourquoi *ses* appels à lui aboutissent : c'est la même histoire que la politique 40 et la politique 41. Fallait-il bloquer ? Oui, c'est même un excellent réglage pour un poste. Il manquait seulement une exception :
++
++{{step:ch24-exo-reparer}}
++
++{{step:ch24-exo-verifier}}
++
++Un seul protocole, un seul type de message, et seulement depuis les réseaux des moulins. Le renforcement reste, l'alerte s'éteint, et le tunnel est réhabilité.
++
++::: summary
++- Tunnel monté : la cryptographie est **innocente**. Cherchez une route, un filtre, un NAT.
++- Quatre compteurs désignent le **tronçon** coupé. On les lit avant de réfléchir.
++- **ESP est le protocole 50**, pas un port : il lui faut sa propre autorisation.
++- « Ça marche pour certains » : route de **retour** de la machine muette (les paquets sortent), ou sélecteur trop **étroit** (ils ne sortent pas).
++- « Ça marche dans un sens » : une **politique** manque ou dort. `diagnose debug flow` la dénonce.
++- La passerelle Linux passe, pas ceux qui sont derrière : `ip_forward`.
++- L'opérateur répond *unreachable* : le paquet est parti en clair. Exemption de NAT.
++- Petit oui, gros non : la taille. `Replay Failure` : presque toujours du désordre, presque jamais un espion.
++- Avant d'accuser le tunnel, interrogez une **autre machine** derrière la même passerelle.
 +:::

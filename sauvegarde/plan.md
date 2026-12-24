@@ -54,6 +54,7 @@ A faire, dans l'ordre :
    e. texte du message IKMP_INVAL_CERT (IOS : « Certificate received from A.B.C.D is bad: ... »).
    Treval n'a pas de politique de sortie : en ajouter une avec NAT pour publier la CRL sur SRV-EXTRANET (nginx installe mais desactive : systemctl enable --now nginx).
 5. Chapitres 19 (Solene, Windows + journal VPN FortiGate), 20 (Yannick), 21 TP : script = sonde probe-two-roamers-behind-one-nat-reach-the-fortigate. Puis 03-fin-partie-3.json, labHealth, e2e, PDF, typecheck. Allonger les chapitres 7 a 15.
+- Chapitre 16 commite. En cours : defauts Cisco PKI (a a e) avant les chapitres 17-18.
 # Partie 4 (worktree /home/user/wt-partie4, branche ipsec-partie4)
 Chapitres 22 a 28 + annexes. Numeros : 16-21 = partie 3 (agent livre). 22 methode, 23 phase 1, 24 monte mais rien ne passe, 25 durcir, 26 auditer, 27 TP une journee aux Moulins, 28 Et maintenant ?, annexes A B C (29, 30, 31).
 Mesures : /tmp/ip/p4/*.txt (scripts) *.out, lanceur /tmp/ip/p4/run.sh LAB SCRIPT OUT [SAVE].
@@ -75,6 +76,8 @@ Mesures : /tmp/ip/p4/*.txt (scripts) *.out, lanceur /tmp/ip/p4/run.sh LAB SCRIPT
 - NON fait : iptables TCPMSS, rightid de charon, @ des identites.
 - Mesures faites : a (visite), b (phase 1), c (phase 2/data), d (rejeu, identite), e (IKEv2 Kermaric-Ancelin).
 - Ensuite : chapitres 22 a 28 et annexes (aucun ecrit). Audit : `display local-user` d'Ancelin montre alice, bob, carl, dave : constat a relever.
+- 22 et 23 ecrits et commites (sources + etapes ; rendu a generer a la fin). Suite : 24. Regression moteur a relancer : /tmp/ip/p4/reg.lst (78 fichiers), un seul echec vu (8.08, corrige).
+- 24 commite. Suite : 25 (labs intermediaires /tmp/ip/p4/l23.json, l24.json).
 # ipsec-swan : reste a faire (worktree /home/user/wt-swan, sans push)
 FAIT et commite : fusion du nouveau mandeng, Charon.ts adapte, ESP dans UDP 4500 (NOMADE-LNX ping 2/2),
 plusieurs CHILD_SA par IKE_SA, renouvellements sur place ; sondes 18/18 et 15/15.
