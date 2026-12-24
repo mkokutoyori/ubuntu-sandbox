@@ -509,17 +509,8 @@ export interface IndexOrganizationOptions {
   overflow?: boolean;
 }
 
-export interface CreateTableStatement extends ASTNode {
-  type: 'CreateTableStatement';
-  orReplace?: boolean;
-  temporary?: boolean;
-  schema?: string;
-  name: string;
-  columns: ColumnDefinition[];
-  constraints: TableConstraint[];
+export interface TableProperties {
   tablespace?: string;
-  asSelect?: SelectStatement;
-  asSelectColumns?: string[];
   onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
   organizationIndex?: boolean;
   indexOrganization?: IndexOrganizationOptions;
@@ -530,6 +521,17 @@ export interface CreateTableStatement extends ASTNode {
   hybridColumnar?: boolean;
   rowMovement?: boolean;
   segmentCreation?: 'IMMEDIATE' | 'DEFERRED';
+}
+
+export interface CreateTableStatement extends ASTNode, TableProperties {
+  type: 'CreateTableStatement';
+  orReplace?: boolean;
+  temporary?: boolean;
+  schema?: string;
+  name: string;
+  columns: ColumnDefinition[];
+  constraints: TableConstraint[];
+  asSelect?: SelectStatement;
 }
 
 export interface PartitioningClause {
@@ -909,11 +911,17 @@ export interface ShutdownStatement extends ASTNode {
   mode?: 'NORMAL' | 'IMMEDIATE' | 'TRANSACTIONAL' | 'ABORT';
 }
 
+export type ParameterValueForm = 'number' | 'string' | 'signed' | 'word';
+
 export interface AlterSystemStatement extends ASTNode {
   type: 'AlterSystemStatement';
   action: string;
   parameter?: string;
   value?: string;
+  valueOffset?: number;
+  optionsOffset?: number;
+  writtenAs?: ParameterValueForm;
+  deferred?: boolean;
   comment?: string;
   scope?: 'MEMORY' | 'SPFILE' | 'BOTH';
   /** For KILL SESSION / DISCONNECT SESSION: 'sid,serial#' */

@@ -6,6 +6,7 @@
  */
 
 
+import { PASSWORD_MANAGEMENT_SCRIPT } from '@/database/oracle/security/passwordManagementScript';
 import { localInstanceNamedBy, ORACLE_HOME_PROGRAMS, ORACLE_PROFILE_SCRIPT, type LocalInstance } from '@/database/oracle/client/LocalInstance';
 import { spelledName } from '@/database/oracle/naming/QuotedNames';
 import type { Errno } from '@/network/core/Errno';
@@ -930,6 +931,8 @@ REM   Recompiles all invalid PL/SQL objects.
 -- Recompilation logic simulated
 SELECT 'All objects recompiled successfully.' FROM DUAL;
 `,
+
+    [`${oracleHome}/rdbms/admin/utlpwdmg.sql`]: PASSWORD_MANAGEMENT_SCRIPT,
 
     // ── Datafiles ($ORACLE_BASE/oradata/ORCL/) ────────────────
     [`${oradata}/system01.dbf`]: '[ORACLE DATAFILE - SYSTEM tablespace - 800M]',

@@ -16,12 +16,16 @@ import { ORACLE_ERRORS } from './OracleConfig';
 import { parseSize } from './views/_fileSize';
 import type {
   Statement, ConnectByClause, StartupStatement, ShutdownStatement,
-  AlterSystemStatement, AlterDatabaseStatement,
+  AlterSystemStatement, AlterDatabaseStatement, ParameterValueForm,
   CreateTablespaceStatement, DropTablespaceStatement,
   MergeStatement, Expression, SetTransactionStatement,
   AuditStatement, NoauditStatement, CreateContextStatement, CreateControlFileStatement,
 } from '../engine/parser/ASTNode';
 import type { SourcePosition } from '../engine/lexer/Token';
+
+const PARAMETER_VALUE_FORMS: ReadonlyMap<string, ParameterValueForm> = new Map([
+  [TokenType.NUMBER_LITERAL, 'number'], [TokenType.STRING_LITERAL, 'string'], [TokenType.ARITHMETIC_OP, 'signed'],
+]);
 
 export const SESSION_TIMEOUT_NOT_INTEGER = 'TIMEOUT value is not an integer';
 export const SESSION_TIMEOUT_NOT_NUMBER = 'TIMEOUT value is not a number';
@@ -1101,7 +1105,9 @@ export class OracleParser extends BaseParser {
       const digits = this.advance().value;
       return this.check(TokenType.IDENTIFIER) && /^[KMGT]$/i.test(this.current().value) ? digits + this.advance().value : digits;
     }
-    return this.expectIdentifier();
+    const quoted = this.check(TokenType.QUOTED_IDENTIFIER);
+    const word = this.expectIdentifier();
+    return quoted ? word : word.toUpperCase();
   }
 
   private parseAlterSystem(pos: SourcePosition): AlterSystemStatement {
@@ -1122,11 +1128,15 @@ export class OracleParser extends BaseParser {
         return { type: 'AlterSystemStatement', position: pos, action: 'SET', parameter, value };
       }
       this.expect(TokenType.COMPARISON_OP, '=');
+      const valueToken = this.current();
+      if (valueToken.type === TokenType.ARITHMETIC_OP) this.advance();
       const values = [this.parseParameterValue()];
       while (this.match(TokenType.COMMA)) values.push(this.parseParameterValue());
       const value = values.join(', ');
+      const optionsOffset = this.current().position.offset;
       let scope: AlterSystemStatement['scope'];
       let comment: string | undefined;
+      let deferred: boolean | undefined;
       for (;;) {
         if (comment === undefined && this.matchKeyword('COMMENT')) {
           this.expect(TokenType.COMPARISON_OP, '=');
@@ -1135,9 +1145,10 @@ export class OracleParser extends BaseParser {
           this.expect(TokenType.COMPARISON_OP, '=');
           const s = this.expectIdentifier().toUpperCase();
           if (s === 'MEMORY' || s === 'SPFILE' || s === 'BOTH') scope = s;
-        } else break;
+        } else if (deferred === undefined && this.matchWord('DEFERRED')) deferred = scope === undefined;
+        else break;
       }
-      return { type: 'AlterSystemStatement', position: pos, action: 'SET', parameter, value, scope, ...(comment === undefined ? {} : { comment }) };
+      return { type: 'AlterSystemStatement', position: pos, action: 'SET', parameter, value, scope, deferred, valueOffset: valueToken.position.offset, optionsOffset, writtenAs: PARAMETER_VALUE_FORMS.get(valueToken.type) ?? 'word', ...(comment === undefined ? {} : { comment }) };
     }
     if (this.matchKeyword('FLUSH')) {
       return { type: 'AlterSystemStatement', position: pos, action: 'FLUSH', ...this.parseFlushTarget(pos) };
