@@ -11,7 +11,8 @@ export type { SchemaObjectKind, SchemaObjectRef };
 import { ROOT_CONTAINER_ID, ROOT_CONTAINER_NAME, type ServiceAttributes } from '../services/DatabaseServiceRegistry';
 import type { ApplicationContextDefinition, ApplicationContextType } from '../security/ApplicationContexts';
 
-import { adoptFields, changedFields, type SavedFields } from './FieldState';
+import type { SchedulerContents } from '../scheduler/SchedulerManager';
+import { adoptFields, changedFields, revived, saved, type SavedFields, type SavedValue } from './FieldState';
 
 export interface SchemaObjectState extends SchemaObjectRef {
   ddl: string;
@@ -37,6 +38,7 @@ export interface OracleDelta {
   contexts?: Array<{ namespace: string; schema: string; package: string; type: ApplicationContextType; created: string }>;
   droppedContexts?: string[];
   security?: Readonly<Record<string, SavedFields>>;
+  scheduler?: SavedValue;
 }
 
 interface RoleGrantRow { grantee: string; role: string; adminOption: boolean }
@@ -435,8 +437,18 @@ const security: DeltaSection = {
   },
 };
 
+const scheduler: DeltaSection = {
+  capture(live) {
+    const contents = live.scheduler.contents();
+    return Object.values(contents).every(held => held.length === 0) ? {} : { scheduler: saved(contents) };
+  },
+  restore(db, delta) {
+    if (delta.scheduler !== undefined) db.scheduler.adoptContents(revived(delta.scheduler) as SchedulerContents);
+  },
+};
+
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security,
+  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security, scheduler,
 ];
 
 const LAST_STORAGE_SECTION = tables;

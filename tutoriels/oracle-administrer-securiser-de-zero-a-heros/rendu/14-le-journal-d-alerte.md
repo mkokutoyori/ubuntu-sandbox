@@ -58,9 +58,9 @@ ALTER DATABASE ADD LOGFILE MEMBER '/u01/app/oracle/fast_recovery_area/redo04b.lo
 Completed: ALTER DATABASE ADD LOGFILE MEMBER '/u01/app/oracle/fast_recovery_area/redo04b.log' TO GROUP 4
 Started service reception/reception/reception
 Started service compta/compta/compta
-2026-12-28T08:53:01.000000+00:00
+2026-12-28T08:52:01.000000+00:00
 Process termination requested for pid 89 [source = rdbms], [info = 2] [request issued by pid: 114, uid: 54321]
-KILL SESSION for sid=(26, 16070):
+KILL SESSION for sid=(26, 30306):
   Reason = alter system kill session
   Mode = KILL HARD SAFE -/-/-
   Requestor = USER (orapid = 13, ospid = 114, inst = 1)
@@ -132,7 +132,7 @@ ORA-1623 signalled during: ALTER DATABASE DROP LOGFILE GROUP          2...
   Owner = Process: USER (orapid = 11, ospid = 89)
   Result = ORA-0
 --
-2026-12-28T09:30:24.000000+00:00
+2026-12-28T09:17:23.000000+00:00
 ORA-1653: unable to extend table SYS.MINIBAR_JOURNAL by 128 in tablespace MINIBAR
 ```
 
@@ -170,17 +170,17 @@ SQL> SELECT TO_CHAR(originating_timestamp, 'DD/MM HH24:MI:SS') AS quand, message
 
 QUAND             MESSAGE_TEXT
 ----------------- ------------------------------------------------------------------------------
-28/12 09:30:24    ORA-1653: unable to extend table SYS.MINIBAR_JOURNAL by 128 in tablespace
+28/12 09:17:23    ORA-1653: unable to extend table SYS.MINIBAR_JOURNAL by 128 in tablespace
                   MINIBAR
 
-28/12 08:53:01    KILL SESSION for sid=(26, 16070):
+28/12 08:52:01    KILL SESSION for sid=(26, 30306):
                   Reason = alter system kill session
                   Mode = KILL HARD SAFE -/-/-
                   Requestor = USER (orapid = 13, ospid = 114, inst = 1)
                   Owner = Process: USER (orapid = 11, ospid = 89)
                   Result = ORA-0
 
-28/12 08:17:10    ORA-1623 signalled during: ALTER DATABASE DROP LOGFILE GROUP          2...
+28/12 08:17:03    ORA-1623 signalled during: ALTER DATABASE DROP LOGFILE GROUP          2...
 ```
 
 Les trois dernières erreurs, de la plus récente à la plus ancienne. Remplacez le filtre par une date et vous répondrez à « que s'est-il passé entre deux et trois heures du matin ? ».
@@ -200,18 +200,18 @@ On en choisit une, et on demande par exemple les dernières lignes du journal :
 
 ```console
 oracle@srv-ora:~$ adrci exec="set home diag/rdbms/orcl/ORCL; show alert -tail 5"
-2026-12-28 08:53:01.000000 +00:00
+2026-12-28 08:52:01.000000 +00:00
 Process termination requested for pid 89 [source = rdbms], [info = 2] [request issued by pid: 114, uid: 54321]
-KILL SESSION for sid=(26, 16070):
+KILL SESSION for sid=(26, 30306):
   Reason = alter system kill session
   Mode = KILL HARD SAFE -/-/-
   Requestor = USER (orapid = 13, ospid = 114, inst = 1)
   Owner = Process: USER (orapid = 11, ospid = 89)
   Result = ORA-0
-2026-12-28 09:30:01.000000 +00:00
+2026-12-28 09:17:01.000000 +00:00
 CREATE TABLESPACE minibar DATAFILE '/u01/app/oracle/oradata/ORCL/minibar01.dbf' SIZE 2M
 Completed: CREATE TABLESPACE minibar DATAFILE '/u01/app/oracle/oradata/ORCL/minibar01.dbf' SIZE 2M
-2026-12-28 09:30:24.000000 +00:00
+2026-12-28 09:17:23.000000 +00:00
 ORA-1653: unable to extend table SYS.MINIBAR_JOURNAL by 128 in tablespace MINIBAR
 ```
 

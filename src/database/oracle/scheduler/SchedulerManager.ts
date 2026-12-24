@@ -3,7 +3,7 @@ import { OracleError } from '../../engine/types/DatabaseError';
 import { instantMsOf } from '../functions/dateSupport';
 import { hostZoneOf } from '../time/OracleHostClock';
 import { nextOccurrenceAfter, parseCalendarExpression } from './CalendarExpression';
-import { SchedulerJob, SchedulerJobRun, type SchedulerJobInit, type JobType } from './SchedulerJob';
+import { SchedulerJob, SchedulerJobRun, type SchedulerJobFields, type SchedulerJobInit, type JobType } from './SchedulerJob';
 
 export interface SchedulerProgram {
   owner: string;
@@ -22,6 +22,13 @@ export interface SchedulerSchedule {
   endDate: Date | null;
   repeatInterval: string | null;
   comments: string;
+}
+
+export interface SchedulerContents {
+  programs: SchedulerProgram[];
+  schedules: SchedulerSchedule[];
+  jobs: SchedulerJobFields[];
+  runs: SchedulerJobRun[];
 }
 
 export class SchedulerManager {
@@ -247,15 +254,15 @@ export class SchedulerManager {
             ? `CALL ${j.jobAction.replace(/;\s*$/, '')}()`
             : /^\s*(begin|declare)\b/i.test(j.jobAction) ? j.jobAction : `BEGIN ${j.jobAction} END;`;
           const result = executor.withDefinerRights(j.owner, () => this.db.executeSql(executor, action));
-          output = result.message ?? '';
+          const message = result.message ?? '';
           // PL/SQL / SQL errors surface in the result message (ORA-/PLS-),
           // not as thrown exceptions, so the slave must inspect it: a job
           // whose action raised an error is FAILED, not SUCCEEDED.
-          const oraErr = /\b(?:ORA|PLS)-(\d{4,5})\b/.exec(output);
+          const oraErr = /\b(?:ORA|PLS)-(\d{4,5})\b/.exec(message);
           if (oraErr) {
             status = 'FAILED';
             errorCode = parseInt(oraErr[1], 10);
-            errorMessage = output;
+            errorMessage = message;
           }
         } finally {
           const sid = (executor as unknown as { _sessionId?: string })._sessionId;
@@ -314,6 +321,18 @@ export class SchedulerManager {
   getJob(owner: string, jobName: string): SchedulerJob | undefined { return this.lookup(owner, jobName); }
   getAllJobs(): readonly SchedulerJob[] { return [...this.jobs.values()]; }
   getAllRuns(): readonly SchedulerJobRun[] { return this.runs; }
+
+  contents(): SchedulerContents {
+    return { programs: [...this.programs.values()], schedules: [...this.schedules.values()], jobs: [...this.jobs.values()], runs: [...this.runs] };
+  }
+
+  adoptContents(contents: SchedulerContents): void {
+    this.programs = new Map(contents.programs.map(program => [`${program.owner}.${program.name}`, program]));
+    this.schedules = new Map(contents.schedules.map(schedule => [`${schedule.owner}.${schedule.name}`, schedule]));
+    this.jobs = new Map(contents.jobs.map(fields => [`${fields.owner}.${fields.jobName}`, SchedulerJob.withFields(fields)]));
+    this.runs = contents.runs.map(run => new SchedulerJobRun(run));
+    this.nextRunId = Math.max(0, ...this.runs.map(run => run.runId)) + 1;
+  }
   getRunsForJob(owner: string, jobName: string): SchedulerJobRun[] {
     const o = owner.toUpperCase(), j = jobName.toUpperCase();
     return this.runs.filter(r => r.owner === o && r.jobName === j);

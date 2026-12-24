@@ -43,7 +43,7 @@ registerView({
         r.runId, r.endedAt.toISOString(), r.owner, r.jobName, null, r.status,
         r.errorCode, r.startedAt.toISOString(), r.startedAt.toISOString(),
         duration(r.durationMs), 1, null, null, null, null, null, null, null,
-        failure(r.errorMessage), failure(r.errorMessage), null, null, null,
+        failure(r.errorMessage), failure(r.errorMessage), r.output, null, null,
       ]),
     );
   },
