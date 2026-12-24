@@ -81,7 +81,7 @@ function equalityShare(column: ColumnEstimate, value: Expression): number {
   const constant = constantOf(value);
   if (constant === null) return present;
   if (column.frequencies !== null) {
-    return column.frequencies.get(constant.text) ?? Math.min(present, Math.min(...column.frequencies.values()) / 2);
+    return column.frequencies.get(constant.text) ?? (column.sampled ? 0 : Math.min(present, Math.min(...column.frequencies.values()) / 2));
   }
   const at = column.range === null ? null : fractionBetween(...column.range, constant.scalar);
   return at === null ? present : present * Math.max(0, 1 - Math.max(-at, at - 1, 0));

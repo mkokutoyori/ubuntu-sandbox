@@ -95,6 +95,13 @@ describe('the plans follow their cost', () => {
     expect(await plan('SELECT * FROM system.uncounted WHERE k = 1')).not.toContain(note);
   });
 
+  it('finds a rare value by sampling a table nobody has counted', async () => {
+    const text = await plan("SELECT * FROM system.sampled WHERE state = 'OPEN'", 'CREATE TABLE system.sampled (k NUMBER PRIMARY KEY, state VARCHAR2(10), remark VARCHAR2(80));',
+      "INSERT INTO system.sampled SELECT LEVEL, CASE WHEN LEVEL <= 30 THEN 'OPEN' ELSE 'CLOSED' END, RPAD('x', 60, 'x') FROM dual CONNECT BY LEVEL <= 60000;", 'COMMIT;', 'CREATE INDEX system.sampled_state ON system.sampled (state);');
+    expect(estimate(text, /BY INDEX ROWID BATCHED\| SAMPLED/)).toEqual([30, 2]);
+    expect(text).toContain('dynamic sampling (level=2)');
+  });
+
   it('keeps the gathered statistics and the resource plans when the lab is reopened', async () => {
     await sql('EXEC DBMS_RESOURCE_MANAGER.CREATE_PENDING_AREA', "EXEC DBMS_RESOURCE_MANAGER.CREATE_CONSUMER_GROUP('DESK', 'front desk')", 'EXEC DBMS_RESOURCE_MANAGER.SUBMIT_PENDING_AREA');
     const file = JSON.parse(JSON.stringify(captureOracleDelta(getOracleDatabase(server.getId()), new OracleDatabase())));

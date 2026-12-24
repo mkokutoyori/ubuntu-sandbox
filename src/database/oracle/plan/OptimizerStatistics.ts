@@ -9,6 +9,7 @@ import { indexedKeyText } from './PredicateText';
 const UNKNOWN_TABLE_ROWS = 1000;
 const UNKNOWN_ROW_LENGTH = 100;
 const SAMPLED_ROWS = 500;
+const MOST_SAMPLED_VALUES = 254;
 const DECLARED_LENGTHS: Readonly<Record<string, number>> = { NUMBER: 13, DATE: 9, TIMESTAMP: 13, CLOB: 2002, BLOB: 2002, ROWID: 10 };
 
 export interface TableEstimate {
@@ -23,6 +24,7 @@ export interface ColumnEstimate {
   readonly range: readonly [lowest: Scalar, highest: Scalar] | null;
   readonly length: number;
   readonly frequencies: ReadonlyMap<string, number> | null;
+  readonly sampled: boolean;
 }
 
 export interface IndexEstimate {
@@ -41,6 +43,7 @@ interface LiveMeasures {
   readonly rows: number;
   readonly columns: Map<string, ColumnStatistics>;
   readonly indexes: Map<string, IndexStatistics>;
+  readonly shares: Map<string, ReadonlyMap<string, number> | null>;
 }
 
 function declaredLength(column: TableMeta['columns'][number]): number {
@@ -86,7 +89,8 @@ export class OptimizerStatistics {
       nullFraction: rows === 0 ? 0 : Math.min(1, measured.numNulls / rows),
       range: rangeOf(measured, meta.columns[position].dataType.baseType),
       length: gathered ? measured.avgColLen : declaredLength(meta.columns[position]),
-      frequencies: measured.histogram === 'FREQUENCY' ? this.frequencies(measured) : null,
+      frequencies: !gathered ? this.sampledShares(schema, meta, position) : measured.histogram === 'FREQUENCY' ? this.frequencies(measured) : null,
+      sampled: !gathered,
     };
   }
 
@@ -128,6 +132,24 @@ export class OptimizerStatistics {
     return shares;
   }
 
+  private sampledShares(schema: string, meta: TableMeta, position: number): ReadonlyMap<string, number> | null {
+    const { shares } = this.measuresOf(meta);
+    const name = meta.columns[position].name.toUpperCase();
+    const known = shares.get(name);
+    if (known !== undefined) return known;
+    const rows = this.storage.getRows(schema, meta.name);
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+      if (row[position] === null) continue;
+      const text = String(row[position]);
+      counts.set(text, (counts.get(text) ?? 0) + 1);
+      if (counts.size > MOST_SAMPLED_VALUES) break;
+    }
+    const measured = counts.size > MOST_SAMPLED_VALUES ? null : new Map([...counts].map(([text, count]) => [text, count / rows.length]));
+    shares.set(name, measured);
+    return measured;
+  }
+
   private sampledRowLength(schema: string, table: string): number {
     return this.instance.statistics?.rowLengthOf(schema, table, SAMPLED_ROWS) ?? UNKNOWN_ROW_LENGTH;
   }
@@ -135,7 +157,7 @@ export class OptimizerStatistics {
   private measuresOf(meta: TableMeta): LiveMeasures {
     const known = this.live.get(meta);
     if (known !== undefined && known.rows === meta.rowCount) return known;
-    const fresh: LiveMeasures = { rows: meta.rowCount ?? 0, columns: new Map(), indexes: new Map() };
+    const fresh: LiveMeasures = { rows: meta.rowCount ?? 0, columns: new Map(), indexes: new Map(), shares: new Map() };
     this.live.set(meta, fresh);
     return fresh;
   }
