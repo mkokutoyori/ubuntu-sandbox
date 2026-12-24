@@ -3,7 +3,7 @@ import { IP_PROTO_ESP, type IPv4Packet } from '../../../core/types';
 import { inSameSubnet } from '../../../core/ip';
 import type { RouteTable } from '../l3/RouteTable';
 import type { IpsecTunnelTable, Phase2Tunnel } from './IpsecTunnelTable';
-import { cryptoEntryFor } from './IpsecProgramming';
+import { cryptoEntriesFor, cryptoEntryFor } from './IpsecProgramming';
 
 export interface TunnelEncryption {
   readonly egressInterface: string;
@@ -45,11 +45,10 @@ export function encryptForTunnel(
   if (!tunnel || tunnel.policyBased || tunnel.boundInterface.length === 0) return null;
 
   const selectors = tunnels.selectorsOf(tunnelName);
-  if (selectors.length > 0 && !selectors.some(selector => selectorAdmits(selector, packet))) {
-    return null;
-  }
+  const admitting = selectors.findIndex(selector => selectorAdmits(selector, packet));
+  if (selectors.length > 0 && admitting < 0) return null;
 
-  const entry = cryptoEntryFor(engine, tunnelName);
+  const entry = cryptoEntryFor(engine, tunnelName, Math.max(0, admitting));
   if (!entry) return null;
 
   const dialupPeer = tunnel.type === 'dynamic' ? peerOf?.(tunnelName, packet.destinationIP.toString()) : undefined;
@@ -79,7 +78,7 @@ export function decryptFromTunnel(
   const candidates = tunnels.all().filter(entry => !entry.policyBased);
   const negotiated = engine.negotiatedEntryFor(peer);
   const tunnel = candidates.find(entry => entry.remoteGateway === peer)
-    ?? (negotiated === undefined ? undefined : candidates.find(entry => cryptoEntryFor(engine, entry.name) === negotiated))
+    ?? (negotiated === undefined ? undefined : candidates.find(entry => cryptoEntriesFor(engine, entry.name).includes(negotiated)))
     ?? candidates.find(entry => entry.type === 'dynamic');
   if (!tunnel) return null;
 
