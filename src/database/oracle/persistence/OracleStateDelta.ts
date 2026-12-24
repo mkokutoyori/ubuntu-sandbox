@@ -99,6 +99,7 @@ const accounts: DeltaSection = {
       db.catalog.createUser(reviveUser(u.record));
       if (u.password !== undefined) db.catalog.setPassword(u.record.username, u.password);
     }
+    db.catalog.resumeUserIds();
   },
 };
 
@@ -178,17 +179,25 @@ function replay(db: OracleDatabase, statement: string, subject: string): void {
   }
 }
 
+function writtenObjects(db: OracleDatabase): SchemaObjectRef[] {
+  const enforcing = new Set(db.storage.getSchemas().flatMap((schema) => db.storage.getTableNames(schema)
+    .flatMap((name) => db.storage.getTableMeta(schema, name)?.constraints ?? [])
+    .filter((constraint) => constraint.generated === true && constraint.indexName !== undefined)
+    .map((constraint) => key({ kind: 'INDEX', owner: schema, name: constraint.indexName! }))));
+  return listSchemaObjects(db).filter((ref) => !enforcing.has(key(ref)));
+}
+
 const schemaObjects: DeltaSection = {
   capture(live, factory) {
-    const factoryDdl = new Map(listSchemaObjects(factory).map((ref) => [key(ref), ddlOf(factory, ref)]));
-    const liveRefs = listSchemaObjects(live);
+    const factoryDdl = new Map(writtenObjects(factory).map((ref) => [key(ref), ddlOf(factory, ref)]));
+    const liveRefs = writtenObjects(live);
     const objects: SchemaObjectState[] = [];
     for (const ref of liveRefs) {
       const ddl = ddlOf(live, ref);
       if (ddl !== null && factoryDdl.get(key(ref)) !== ddl) objects.push({ ...ref, ddl });
     }
     const liveKeys = new Set(liveRefs.map(key));
-    const droppedObjects = listSchemaObjects(factory).filter((ref) => !liveKeys.has(key(ref)));
+    const droppedObjects = writtenObjects(factory).filter((ref) => !liveKeys.has(key(ref)));
     return {
       ...(objects.length > 0 ? { objects } : {}),
       ...(droppedObjects.length > 0 ? { droppedObjects } : {}),
@@ -430,6 +439,8 @@ const SECTIONS: readonly DeltaSection[] = [
   profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security,
 ];
 
+const LAST_STORAGE_SECTION = tables;
+
 export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase): OracleDelta | null {
   const delta = Object.assign({}, ...SECTIONS.map((s) => s.capture(live, factory))) as OracleDelta;
   const empty = delta.users.length === 0
@@ -439,8 +450,11 @@ export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase
   return empty ? null : delta;
 }
 
-export function restoreOracleDelta(db: OracleDatabase, delta: OracleDelta): void {
+export function restoreOracleDelta(db: OracleDatabase, delta: OracleDelta, storageRestored: () => void = () => undefined): void {
   db.instance.systemTriggers.withoutFiring(() => {
-    for (const section of SECTIONS) section.restore(db, delta);
+    for (const section of SECTIONS) {
+      section.restore(db, delta);
+      if (section === LAST_STORAGE_SECTION) storageRestored();
+    }
   });
 }

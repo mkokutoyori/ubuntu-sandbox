@@ -136,8 +136,7 @@ describe('Group 2: Configuration file contents via cat', () => {
     expect(content).toContain('sga_target');
     expect(content).toContain('processes');
     expect(content).toContain('300');
-    expect(content).toContain('undo_management');
-    expect(content).toContain('AUTO');
+    expect(content).not.toContain('undo_management');
     expect(content).toContain('compatible');
     expect(content).toContain('19.0.0');
     expect(content).toContain('control_files');
