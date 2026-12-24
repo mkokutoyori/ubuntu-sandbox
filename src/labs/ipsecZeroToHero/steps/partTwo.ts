@@ -93,8 +93,65 @@ const IKEV2: readonly TutorialStep[] = [
   powershell('ch08-exo-verifier', 'PC-KERMARIC', `ping -n 2 ${treval.desk}`, [REPLIES(2)]),
 ];
 
+const ALGORITHMS: readonly TutorialStep[] = [
+  ios('ch09-menu', 'R-KERMARIC', 'configure terminal\ncrypto isakmp policy 99\nencryption ?\nhash ?\ngroup ?\nexit\nno crypto isakmp policy 99\nend', [/3des +Three key triple DES/, /md5 +Message Digest 5/, /19 +Diffie-Hellman group 19/], REFUSED),
+  ios('ch09-pfs-cisco', 'R-KERMARIC', 'configure terminal\ncrypto map MOULINS 10 ipsec-isakmp\nset pfs group14\nend\nwrite memory\nclear crypto session', [/^\[OK\]$/m], REFUSED),
+  linux('ch09-pfs-seul', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [ALL_LOST]),
+  vrp('ch09-pfs-huawei', 'R-ANCELIN', 'system-view\nipsec policy MOULINS 10 isakmp\npfs dh-group14\nquit\nquit\nsave', [/Save the configuration successfully\./], VRP_REFUSED),
+  ios('ch09-pfs-raz', 'R-KERMARIC', 'clear crypto session', [/./]),
+  listen('ch09-pfs-ecoute', 'pfs.pcap', 'udp port 500'),
+  powershell('ch09-pfs-ping', 'PC-KERMARIC', `ping -n 1 ${ancelin.desk}`, [REPLIES(1)]),
+  stopAndRead('ch09-pfs-lecture', "tcpdump -n -v -r pfs.pcap | grep -o 'length [0-9]*' | tail -n 9 | nl", [/7\s+length 472/, /9\s+length 104/]),
+  ios('ch09-pfs-vue', 'R-KERMARIC', `show crypto ipsec sa peer ${ancelin.public} | include PFS`, [/PFS \(Y\/N\): Y, DH group: group14/]),
+  fortios('ch09-gcm-fgt', 'FGT-TREVAL', 'config vpn ipsec phase1-interface\nedit "VPN-KERMARIC"\nset proposal aes256-sha384\nset dhgrp 19\nnext\nend\nconfig vpn ipsec phase2-interface\nedit "VPN-KERMARIC-P2"\nset proposal aes256gcm\nset pfs enable\nset dhgrp 19\nnext\nend', SILENT, FORTIOS_REFUSED),
+  ios('ch09-gcm-cisco', 'R-KERMARIC', 'configure terminal\ncrypto ikev2 proposal PROP-MOULINS\nintegrity sha384\ngroup 19\nexit\ncrypto ipsec transform-set AES256-GCM esp-gcm 256\nmode tunnel\nexit\ncrypto map MOULINS 20 ipsec-isakmp\nset transform-set AES256-GCM\nset pfs group19\nend\nwrite memory\nclear crypto session', [/^\[OK\]$/m], REFUSED),
+  fortios('ch09-gcm-raz', 'FGT-TREVAL', 'diagnose vpn ike gateway clear name VPN-KERMARIC', SILENT),
+  listen('ch09-gcm-ecoute', 'gcm.pcap', 'esp'),
+  linux('ch09-gcm-ping', 'SRV-ERP', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
+  linux('ch09-cbc-ping', 'PC-ANCELIN', `ping -c 2 ${kermaric.desk}`, [NO_LOSS]),
+  stopAndRead('ch09-gcm-lecture', 'tcpdump -n -r gcm.pcap', [/203\.0\.113\.2 > 203\.0\.113\.10: ESP\(.*length 120$/m, /203\.0\.113\.14 > 203\.0\.113\.10: ESP\(.*length 136$/m]),
+  ios('ch09-gcm-ike', 'R-KERMARIC', `show crypto ikev2 sa\nshow crypto ipsec sa peer ${treval.public} | include PFS|transform|IV|mtu`, [/PRF: SHA384, Hash: SHA384, DH Grp:19/, /IV size: 8 bytes/, /plaintext mtu 1446/]),
+];
+
+const TUNNEL_LIFE: readonly TutorialStep[] = [
+  ios('ch10-duree-cisco', 'R-KERMARIC', 'configure terminal\ncrypto map MOULINS 10 ipsec-isakmp\nset security-association lifetime seconds 600\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
+  listen('ch10-ecoute', 'vie.pcap', `host ${ancelin.public}`),
+  powershell('ch10-ping-1', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
+  ios('ch10-jeune', 'R-KERMARIC', `show crypto ipsec sa peer ${ancelin.public} | include outbound spi|remaining|encaps`, [/\/599\)/], { advanceMs: 1_000 }),
+  ios('ch10-vieux', 'R-KERMARIC', `show crypto ipsec sa peer ${ancelin.public} | include outbound spi|remaining|encaps`, [/\/9\)/], { advanceMs: 590_000 }),
+  ios('ch10-neuf', 'R-KERMARIC', `show crypto ipsec sa peer ${ancelin.public} | include outbound spi|remaining|encaps`, [/\/59\d\)|\/58\d\)/], { advanceMs: 20_000 }),
+  powershell('ch10-ping-2', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
+  stopAndRead('ch10-lecture', 'tcpdump -n -r vie.pcap | tail -n 11', [/oakley-quick\[E\]$/m, /seq=0x1\)/]),
+  ios('ch10-duree-retour', 'R-KERMARIC', 'configure terminal\ncrypto map MOULINS 10 ipsec-isakmp\nno set security-association lifetime seconds\nend\nclear crypto session', [IOS_CONFIGURED], REFUSED),
+
+  powershell('ch10-amnesie-avant', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
+  vrp('ch10-amnesie-coupure', 'R-ANCELIN', 'display clock', [/./], { powerSwitch: 'off' }),
+  vrp('ch10-amnesie-retour', 'R-ANCELIN', 'display ike sa', [/Number of IKE SA : 0/], { powerSwitch: 'on' }),
+  powershell('ch10-amnesie-ping', 'PC-KERMARIC', `ping -n 4 ${ancelin.desk}`, [NO_REPLY(4)], { advanceMs: 60_000 }),
+  ios('ch10-amnesie-vue', 'R-KERMARIC', `show crypto isakmp sa\nshow crypto ipsec sa peer ${ancelin.public} | include caps`, [/QM_IDLE/]),
+  ios('ch10-amnesie-clear', 'R-KERMARIC', 'clear crypto session', [/./]),
+  powershell('ch10-amnesie-apres', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)]),
+
+  ios('ch10-dpd-cisco', 'R-KERMARIC', 'configure terminal\ncrypto isakmp keepalive 10 3 periodic\nend\nwrite memory\nclear crypto session', [/^\[OK\]$/m], REFUSED),
+  vrp('ch10-dpd-huawei', 'R-ANCELIN', 'system-view\nike peer KERMARIC\ndpd type periodic\ndpd idle-time 10\nquit\nquit\nsave', [/Save the configuration successfully\./], VRP_REFUSED),
+  listen('ch10-dpd-ecoute', 'mort.pcap', `udp port 500 and host ${ancelin.public}`),
+  powershell('ch10-dpd-ping', 'PC-KERMARIC', `ping -n 1 ${ancelin.desk}`, [REPLIES(1)]),
+  vrp('ch10-dpd-panne', 'R-ANCELIN', 'display clock', [/./], { powerSwitch: 'off' }),
+  ios('ch10-dpd-constat', 'R-KERMARIC', 'show crypto isakmp sa\nshow logging | include DPD', [/DPD: peer 203\.0\.113\.14 declared dead/], { advanceMs: 60_000 }),
+  vrp('ch10-dpd-retour', 'R-ANCELIN', 'display ike sa', [/Number of IKE SA : 0/], { powerSwitch: 'on' }),
+  powershell('ch10-dpd-guerison', 'PC-KERMARIC', `ping -n 2 ${ancelin.desk}`, [REPLIES(2)], { advanceMs: 60_000 }),
+  stopAndRead('ch10-dpd-lecture', 'tcpdump -n -r mort.pcap | tail -n +11', [/ inf\[E\]$/m, /ident$/m]),
+
+  listen('ch10-adieu-ecoute', 'adieu.pcap', `udp port 500 and host ${treval.public}`),
+  powershell('ch10-adieu-ping', 'PC-DIRECTION', `ping -n 1 ${kermaric.desk}`, [REPLIES(1)], { advanceMs: 1_000 }),
+  ios('ch10-adieu', 'R-KERMARIC', 'clear crypto ikev2 sa', [/IKE SA deleted with peer 203\.0\.113\.2 /], { advanceMs: 1_000 }),
+  stopAndRead('ch10-adieu-lecture', 'tcpdump -n -r adieu.pcap', [/inf2/]),
+  fortios('ch10-adieu-fgt', 'FGT-TREVAL', 'get vpn ipsec tunnel summary', [/selectors\(total,up\)/]),
+  powershell('ch10-adieu-reprise', 'PC-DIRECTION', `ping -n 1 ${kermaric.desk}`, [REPLIES(1)]),
+];
+
 const READING_PAUSE_MS = 20_000;
 
 export const PART_TWO_STEPS: readonly TutorialStep[] = [
-  ...READING_IKEV1, ...IKEV2,
+  ...READING_IKEV1, ...IKEV2, ...ALGORITHMS, ...TUNNEL_LIFE,
 ].map((step) => ({ advanceMs: READING_PAUSE_MS, ...step }));
