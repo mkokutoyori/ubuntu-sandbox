@@ -17,9 +17,15 @@ export function scheduledTaskOf({ runAt, lastRunTime, startDate, ...task }: Sche
   const missedForGood = due !== undefined && task.intervalMs === undefined && due.getTime() <= now.getTime();
   return {
     ...task,
-    runAt: missedForGood ? undefined : due,
+    runAt: missedForGood ? undefined : due && likeDate(now, nextOccurrence(due.getTime(), task.intervalMs, now.getTime())),
     ...(missedForGood ? { missedRuns: (task.missedRuns ?? 0) + 1 } : {}),
     lastRunTime: read(lastRunTime),
     startDate: read(startDate),
   };
+}
+
+function nextOccurrence(runAt: number, intervalMs: number | undefined, now: number): number {
+  if (intervalMs === undefined || intervalMs <= 0) return runAt;
+  const sinceLast = (((now - runAt) % intervalMs) + intervalMs) % intervalMs;
+  return now + intervalMs - sinceLast;
 }
