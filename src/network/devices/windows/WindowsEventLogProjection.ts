@@ -13,7 +13,7 @@ import { nanosecondStamp } from './eventlog/NanosecondStamp';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { WindowsAuditPolicy } from './WindowsAuditPolicy';
 import type {
-  WindowsServiceEventPayload, WindowsServiceControlSentPayload, WindowsServiceCrashedPayload, WindowsSystemTimeChangedPayload,
+  WindowsServiceEventPayload, WindowsServiceControlSentPayload, WindowsServiceCrashedPayload, WindowsServiceStartFailedPayload, WindowsSystemTimeChangedPayload,
   WindowsServiceCreatedPayload, WindowsServiceStartTypeChangedPayload,
 } from './events';
 
@@ -26,6 +26,7 @@ const SCM_UNEXPECTED_TERMINATION = 7034;
 /** SCM event ID announcing the corrective action about to be taken (System log). */
 const SCM_RECOVERY_ACTION = 7031;
 const RECOVERY_ACTION_TEXT = { restart: 'Restart the service', run: 'Run the configured recovery program', reboot: 'Reboot the computer' } as const;
+const SCM_START_FAILED = 7000;
 const SCM_START_TYPE_CHANGED = 7040;
 
 const START_TYPE_WORDS: Readonly<Record<string, string>> = {
@@ -67,6 +68,7 @@ export class WindowsEventLogProjection {
       bus.subscribe('windows.system.time-changed', (e) => this.onSystemTimeChanged(e.payload)),
       bus.subscribe('windows.service.started', (e) => this.onService(e.payload)),
       bus.subscribe('windows.service.stopped', (e) => this.onService(e.payload)),
+      bus.subscribe('windows.service.start-failed', (e) => this.onServiceStartFailed(e.payload)),
       bus.subscribe('windows.service.crashed', (e) => this.onServiceCrashed(e.payload)),
       bus.subscribe('windows.service.created', (e) => this.onServiceCreated(e.payload)),
       bus.subscribe('windows.service.start-type-changed', (e) => this.onStartTypeChanged(e.payload)),
@@ -178,6 +180,14 @@ export class WindowsEventLogProjection {
       `The start type of the ${p.displayName} service was changed from ${from} to ${to}.`,
       { param1: p.displayName, param2: from, param3: to },
       this.requesterSid?.(),
+    );
+  }
+
+  private onServiceStartFailed(p: WindowsServiceStartFailedPayload): void {
+    if (p.deviceId !== this.deviceId) return;
+    this.sink.writeEventLog(
+      'System', 'Service Control Manager', SCM_START_FAILED, 'Error',
+      `The ${p.displayName} service failed to start due to the following error: \n${p.reason}`,
     );
   }
 

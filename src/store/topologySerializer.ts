@@ -28,6 +28,7 @@
  *                    across the round-trip, not just the narrow fields above.
  */
 
+import { captureScheduledTasks, type ScheduledTaskSnapshot } from '@/network/devices/windows/scheduledTaskSnapshot';
 import { EXT4_EXTENTS_FL } from '@/network/devices/linux/fs/Ext4InodeFlags';
 import { MESSAGES } from '@/i18n/messages';
 import {
@@ -273,7 +274,9 @@ interface TopologyWindowsServiceExport {
     description?: string;
     account?: string;
     dependencies?: string[];
+    imageShipped?: boolean;
   };
+  binaryPath?: string;
   state?: WindowsService['state'];
   startType?: WindowsService['startType'];
   displayName?: string;
@@ -386,6 +389,7 @@ interface TopologyDeviceExport {
   registry?: TopologyRegistryExport;
   /** Services whose configuration or state is no longer the factory one. */
   windowsServices?: TopologyWindowsServiceExport[];
+  windowsScheduledTasks?: ScheduledTaskSnapshot[];
   windowsFirewallRules?: TopologyFirewallExport;
   windowsVpnConnections?: readonly VpnPhonebookSnapshot[];
   vlans?: TopologyVlanExport[];
@@ -939,11 +943,13 @@ function captureWindowsServices(device: WindowsPC, twin: WindowsPC): TopologyWin
         description: svc.description,
         account: svc.account,
         dependencies: svc.dependencies,
+        ...(svc.imageShipped ? { imageShipped: true } : {}),
       };
     } else {
       if (svc.displayName !== factory.displayName) entry.displayName = svc.displayName;
       if (svc.description !== factory.description) entry.description = svc.description;
       if (svc.account !== factory.account) entry.account = svc.account;
+      if (svc.binaryPath !== factory.binaryPath) entry.binaryPath = svc.binaryPath;
       if (svc.dependencies.join('\0') !== factory.dependencies.join('\0')) {
         entry.dependencies = svc.dependencies;
       }
@@ -977,12 +983,14 @@ function restoreWindowsServices(
         description: entry.created.description,
         account: entry.created.account,
         dependencies: entry.created.dependencies,
+        imageShipped: entry.created.imageShipped,
       }, ADMIN);
     }
     const svc = mgr.getService(entry.name);
     if (!svc) continue;
 
     if (entry.displayName !== undefined) mgr.setDisplayName(entry.name, entry.displayName, ADMIN);
+    if (entry.binaryPath !== undefined) mgr.setBinaryPath(entry.name, entry.binaryPath, ADMIN);
     if (entry.description !== undefined) mgr.setDescription(entry.name, entry.description, ADMIN);
     if (entry.account !== undefined) {
       mgr.setAccount(entry.name, entry.account, ADMIN, 'NT AUTHORITY\\SYSTEM');
@@ -1537,6 +1545,10 @@ function captureDevice(
     if (capabilities) entry.windowsCapabilities = capabilities;
     const services = captureWindowsServices(device, twin);
     if (services.length > 0) entry.windowsServices = services;
+    const scheduledTasks = captureScheduledTasks(device.scheduledTasks);
+    if (JSON.stringify(scheduledTasks) !== JSON.stringify(captureScheduledTasks(twin.scheduledTasks))) {
+      entry.windowsScheduledTasks = scheduledTasks;
+    }
     const firewall = captureWindowsFirewallRules(device, twin);
     if (firewall) entry.windowsFirewallRules = firewall;
     const vpnConnections = device.vpnPhonebook.snapshot();
@@ -2035,6 +2047,7 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
       // hive. Replaying the captured registry afterwards means the machine
       // ends up showing exactly what was saved, projection included.
       if (devData.windowsServices) restoreWindowsServices(device, devData.windowsServices);
+      if (devData.windowsScheduledTasks) device.restoreScheduledTasks(devData.windowsScheduledTasks);
       if (devData.windowsFirewallRules) {
         restoreWindowsFirewallRules(device, devData.windowsFirewallRules);
       }

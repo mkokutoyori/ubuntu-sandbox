@@ -34,6 +34,7 @@ function toPSObject(p: ProcessInfo): Record<string, PSValue> {
     StartTime:      p.startedAtMs === undefined ? null : new Date(p.startedAtMs),
     Name:           baseName,
     Status:         p.status,
+    Path:           p.path ?? null,
     Owner:          p.owner,
   };
 }
