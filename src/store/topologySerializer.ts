@@ -63,7 +63,7 @@ import {
   captureHardLinks, captureInodeTable, extendedAttributesOf, factoryTimesOf, restoreExtendedAttributes, restoreHardLinks, restoreInodeTable,
   sameExtendedAttributes, type SavedExtendedAttributes, type SavedInode,
 } from './linuxInodeState';
-import { resumeSimulationClockAt, simulationDate, simulationNowMs } from '@/network/core/SystemClock';
+import { resumeSimulationClockAt, simulationDate, simulationNowMs, withSimulationClockHeldAt } from '@/network/core/SystemClock';
 import { isContentDeferred } from '@/network/core/DeferredContent';
 import type { DHCPClientLease } from '@/network/dhcp/types';
 import { followSavedAccountNumbers } from './linuxAccountNumbers';
@@ -1805,6 +1805,15 @@ function installationInstant(devices: Iterable<Equipment>): string | undefined {
   return Number.isFinite(first) ? new Date(first).toISOString() : undefined;
 }
 
+function installedDevice(saved: TopologyDeviceExport): Equipment {
+  const device = createDevice(saved.type, saved.x, saved.y, saved.name);
+  device.setName(saved.name);
+  device.setHostname(saved.hostname ?? saved.name);
+  if (saved.isPoweredOn) device.powerOn();
+  else device.powerOff();
+  return device;
+}
+
 export async function importTopology(json: TopologyExport): Promise<ImportResult> {
   if (!json || json.version !== 1) {
     throw new Error('Invalid topology file: unsupported version or format');
@@ -1834,16 +1843,9 @@ export async function importTopology(json: TopologyExport): Promise<ImportResult
   const deviceInstances = new Map<string, Equipment>();
 
   for (const devData of json.devices) {
-    if (clock !== null && installed !== null && !(startsAgain && devData.inodes === undefined)) resumeSimulationClockAt(installed);
-    const device = createDevice(devData.type, devData.x, devData.y, devData.name);
-    device.setName(devData.name);
-    device.setHostname(devData.hostname ?? devData.name);
-
-    if (devData.isPoweredOn) {
-      device.powerOn();
-    } else {
-      device.powerOff();
-    }
+    const device = clock !== null && installed !== null && !(startsAgain && devData.inodes === undefined)
+      ? withSimulationClockHeldAt(installed, () => installedDevice(devData))
+      : installedDevice(devData);
     if (clock !== null) resumeSimulationClockAt(clock);
 
     // Before anything is cabled: the burned-in addresses. A switch that

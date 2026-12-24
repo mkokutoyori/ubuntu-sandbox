@@ -4,12 +4,14 @@
  * Measured first, on the checkpoint labs of the Syslog book: the scheduled tasks of a Windows machine were not in the file,
  * so a script that forwarded its events every five minutes never ran again; and a Linux machine listed before its log
  * collector booted before it, was refused, and forwarded nothing for the 30 seconds of action.resumeInterval.
+ * A computer that took more than a second to build a machine dated the files of its distribution one second late, and AIDE,
+ * in the Linux security book, reported 137 changed files in /etc.
  *
- * Discrimination (run on the parent commit): "a scheduled task", "a missed one-shot task", "a modified file" and both
- * "forwards at once" cases fall. "forwards before the save" is the witness that the lab itself forwards.
+ * Discrimination (run on the parent commit): "a scheduled task", "a missed one-shot task", "a modified file", "the dates of
+ * the distribution" and both "forwards at once" cases fall. "forwards before the save" is the witness that the lab itself forwards.
  */
-import { beforeEach, describe, expect, it } from 'vitest';
-import { __setDefaultScheduler, VirtualTimeScheduler } from '@/events/Scheduler';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { __setDefaultScheduler, RealTimeScheduler, VirtualTimeScheduler } from '@/events/Scheduler';
 import { createDevice } from '@/network';
 import type { DeviceType } from '@/network/core/types';
 import type { Equipment } from '@/network/equipment/Equipment';
@@ -113,5 +115,22 @@ describe('a Linux machine that comes before its collector', () => {
     await type(devices.get('client')!, 'logger MARK-apres');
     clock.advance(1_000);
     expect(await type(devices.get('collector')!, 'grep -c MARK-apres /var/log/syslog')).toContain('1');
+  });
+});
+
+describe('a computer slow to build the machines', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('keeps the dates of the files of the distribution', async () => {
+    const dates = "find /etc -type f -printf '%p %T@\\n' | sort";
+    const before = await type(add('linux-server', 'SRV'), dates);
+    const { deviceInstances, connections } = useNetworkStore.getState();
+    const saved = JSON.stringify(exportTopology('lab', deviceInstances, connections, { moment: 'frozen' }));
+    let wall = Date.UTC(2027, 5, 1);
+    vi.spyOn(Date, 'now').mockImplementation(() => (wall += 50));
+    __setDefaultScheduler(new RealTimeScheduler());
+    const opened = await importTopology(JSON.parse(saved));
+    expect(before.split('\n').length).toBeGreaterThan(100);
+    expect(await type([...opened.deviceInstances.values()][0], dates)).toBe(before);
   });
 });
