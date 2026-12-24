@@ -806,6 +806,7 @@ export class Environment implements ArithmeticScope {
     for (const name of this.listDisabledBuiltins()) sub.disabledBuiltins.add(name);
     sub.directories.push(...this.directoryStack());
     for (const name of this.root().readonlyFunctions) sub.readonlyFunctions.add(name);
+    for (const [signal, body] of this.listTraps()) if (body === '') sub.traps.set(signal, body);
     sub.forked = true;
     sub.scriptName = this.scriptName;
     sub.restriction = this.rootRestriction();
