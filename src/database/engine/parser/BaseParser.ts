@@ -2200,8 +2200,8 @@ export abstract class BaseParser {
       this.matchKeyword('SPACE');
       let compact = false, cascade = false;
       while (this.matchKeyword('COMPACT') || this.matchKeyword('CASCADE')) {
-        compact = compact || true;
         if (this.tokens[this.pos - 1]?.value.toUpperCase() === 'CASCADE') cascade = true;
+        else compact = true;
       }
       actions.push({ action: 'SHRINK_SPACE', compact: compact || undefined, cascade: cascade || undefined, table: true });
     } else if ((this.checkKeyword('ENABLE') || this.checkKeyword('DISABLE'))
