@@ -6,7 +6,10 @@
  * src/libcharon/sa/ike_sa.c, send_keepalive (seulement derriere le NAT, seulement apres l'intervalle sans rien emettre, un octet 0xFF,
  * ligne « sending keep alive to %#H ») ; RFC 3948, sections 2.2, 2.3 et 4 (20 secondes par defaut, repris pour le client Windows).
  *
- * Avant correctif (git stash), 3 cas tombent sur 5 ; passent dans les deux etats : le TEMOIN (le tunnel porte un ping) et
+ * Ajoute ensuite : un pair qui repond sur le port 500 et se tait sur le 4500. charon abandonnait sans un mot et sans rien reemettre ;
+ * il renvoie IKE_AUTH cinq fois (task_manager_v2.c, « retransmit %d of request with message ID %d », « giving up after %d retransmits »).
+ *
+ * Avant correctif (git stash), 4 cas tombent sur 6 ; passent dans les deux etats : le TEMOIN (le tunnel porte un ping) et
  * `keep_alive = 0`, qui n'attend aucun octet.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -133,5 +136,12 @@ describe('a laptop behind the NAT of a hotel', () => {
     await type('NOMADE-LNX', 'shell', "sed -i 's/# keep_alive = 20s/keep_alive = 0/' /etc/strongswan.d/charon.conf");
     await connect();
     expect(await listenThen(() => type('NOMADE-LNX', 'shell', 'true', 65_000))).not.toContain('4500');
+  });
+
+  it('a filter on port 4500 leaves it repeating its second request, on the wire and in its trace', async () => {
+    await type('BOX-HOTEL', 'ios', 'enable\nconfigure terminal\nip access-list extended F\ndeny udp any any eq 4500\npermit ip any any\nexit\ninterface GigabitEthernet0/1\nip access-group F in\nend');
+    const said = await connect();
+    expect(said).toContain('retransmit 5 of request with message ID 1\ngiving up after 5 retransmits');
+    expect(await type('BOX-HOTEL', 'ios', 'show access-lists F')).toMatch(/eq 4500 \(6 matches\)/);
   });
 });

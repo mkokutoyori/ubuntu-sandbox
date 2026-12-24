@@ -645,9 +645,9 @@ export class Charon {
     const opening = dbg0('IKE', resolved.version === 1
       ? `initiating ${isAggressive(conn) ? 'Aggressive' : 'Main'} Mode IKE_SA ${ikeName}[${uniqueId}] to ${peer}`
       : `initiating IKE_SA ${ikeName}[${uniqueId}] to ${peer}`);
-    const retransmitLine = (sent: number) => dbg1('IKE', resolved.version === 1
+    const retransmitLine = (sent: number, messageId = 0) => dbg1('IKE', resolved.version === 1
       ? `sending retransmit ${sent} of request message ID 0, seq 1`
-      : `retransmit ${sent} of request with message ID 0`);
+      : `retransmit ${sent} of request with message ID ${messageId}`);
 
     const localRounds = authRoundsOf(conn, 'left');
     const remoteRounds = authRoundsOf(conn, 'right');
@@ -724,6 +724,16 @@ export class Charon {
       ...(credential === null && psk === null ? [] : [dbg0('IKE', `establishing CHILD_SA ${name}{${this.nextChildId}}${this.traps.has(name)
         ? ` reqid ${this.traps.get(name)?.policies.endpoints.reqid}` : ''}`)]),
     ]);
+    if (showsAuth) {
+      const beforeSilence = lines.length;
+      let sent = 0;
+      while (sent < RETRANSMIT_TRIES && engine.repeatUnansweredRequest(peer.toString())) lines.push(retransmitLine(++sent, 1));
+      if (sent > 0 && !engine.hasIkeSA(peer.toString())) {
+        lines.splice(beforeSilence, 0, dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth());
+        lines.push(dbg1('IKE', `giving up after ${RETRANSMIT_TRIES} retransmits`), dbg1('IKE', 'establishing IKE_SA failed, peer not responding'));
+        return fail();
+      }
+    }
     if (!engine.hasIkeSA(peer.toString()) && authLines.length > 0) {
       lines.push(dbg1('CFG', `selected proposal: ${formatStrongswanProposal(resolved.ike[0])}`), ...ownAuth(), ...authLines);
       return fail();

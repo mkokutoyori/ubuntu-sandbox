@@ -941,6 +941,7 @@ export class IPSecEngine implements IProtocolEngine {
   private readonly openingPorts = new Map<string, number>();
   private natKeepaliveInterval: number = 0;
   private idleNatKeepaliveSeconds = 0;
+  private readonly lastRequests: Map<string, Omit<IkeExchangeMessage, 'type' | 'step'>> = new Map();
   private readonly natKeepaliveTimers: Map<string, symbol> = new Map();
   private dpdConfig: DPDConfig | null = null;
   private natTraversalPolicy: NatTraversalPolicy = 'enable';
@@ -3993,7 +3994,15 @@ export class IPSecEngine implements IProtocolEngine {
   private sendExchange(destIp: string, message: Omit<IkeExchangeMessage, 'type' | 'step'>): boolean {
     this.dbgIsakmp(`ISAKMP:(0): sending packet to ${destIp} my_port ${message.natTraversalPort ? 4500 : 500} peer_port ${message.natTraversalPort ? 4500 : 500}`
       + ` (${message.header.fromInitiator ? 'I' : 'R'}) ${this.ikeStateName(destIp)}`);
+    if (message.header.fromInitiator) this.lastRequests.set(destIp, message);
     return this.sendIke(destIp, { type: 'ike', step: 'exchange', ...message });
+  }
+
+  repeatUnansweredRequest(peerIP: string): boolean {
+    const request = this.lastRequests.get(peerIP);
+    if (request === undefined || !this.deferredIke.has(peerIP) || this.hasIkeSA(peerIP)) return false;
+    this.sendExchange(peerIP, request);
+    return true;
   }
 
   setSessionLogging(enabled: boolean): void {
