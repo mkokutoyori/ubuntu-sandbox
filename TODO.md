@@ -7621,3 +7621,12 @@ Bloque par l'autorite : les textes exacts de l'echec et des questions d'enregist
 de la cle ne sont pas lisibles (`support.huawei.com` repond 403 aux acces automatises,
 et les pages de `info.support.huawei.com` y renvoient). Deposer le PDF de la reference
 AR dans `official_docs/` permet de le fermer.
+
+### [oracle] Deux colonnes de sauvegarde ne suivent pas encore 19c, a cause du code RMAN et des labs
+
+Mesure sur 19.3 (ora19) le 2026-12-24 en posant les vues `V$BACKUP_*_DETAILS` / `_SUMMARY`. (1) `V$RMAN_BACKUP_JOB_DETAILS.*_DISPLAY` rend `0.00K`
+la ou `dbms_rcvman.num2displaysize` cadre sur neuf caracteres (`    0.00K`) ; `displayedSize` (`views/_backupDetails.ts`) le fait pour les nouvelles
+vues. (2) `V$BACKUP_PIECE.COMPRESSED` et `V$BACKUP_SET_DETAILS.COMPRESSED` rendent toujours `NO` : l'evenement publie par
+`src/terminal/subshells/rman/` a la fin d'un morceau ne porte pas la compression. **Pourquoi ce n'est pas ferme** : (1) elargit les colonnes
+`FORMAT a8` ecrites dans `src/labs/rmanZeroToHero` et (2) se corrige dans `rman/**` ; ces deux repertoires etaient en cours de modification par
+d'autres au moment de la mesure.
