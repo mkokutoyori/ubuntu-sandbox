@@ -1,12 +1,6 @@
 /**
  * DormantAccountAnalyzer — sweeps the catalog and flags accounts that
  * haven't logged on for at least `policy.dormantThresholdDays`.
- *
- * Source of "last login" data:
- *   1. Live runtime sessions (sessions currently open => active).
- *   2. The audit trail's most recent successful LOGON for the user.
- *   3. Otherwise the account is considered to have never logged on,
- *      using `created` as the reference point.
  */
 
 
@@ -70,15 +64,8 @@ export class DormantAccountAnalyzer {
     return found;
   }
 
-  /** Most recent successful LOGON timestamp from the AUD$ history. */
   private findLastLogin(username: string): Date | null {
-    const trail = this.catalog.getAuditTrail();
-    for (let i = trail.length - 1; i >= 0; i--) {
-      const e = trail[i];
-      if (e.actionName === 'LOGON' && e.returncode === 0 && e.username === username) {
-        return e.timestamp;
-      }
-    }
-    return null;
+    return this.engine?.loginTracker.getLastSuccessfulLogin(username) ?? null;
   }
+
 }

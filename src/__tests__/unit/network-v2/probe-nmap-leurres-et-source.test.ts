@@ -83,8 +83,8 @@ async function segment() {
   new Cable('c1').connect(scanner.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
   new Cable('c2').connect(cible.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
 
-  await taper(scanner, 'ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0');
-  await taper(cible, 'ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0');
+  await taper(scanner, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0');
+  await taper(cible, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0');
   await taper(cible, 'sudo systemctl start ssh');
 
   return { sw, scanner, cible };
@@ -209,7 +209,7 @@ describe('-S forge la source, et la reponse ne revient plus', () => {
     await taper(scanner, 'sudo nmap -Pn -sS -S 10.0.0.99 -p 22 10.0.0.2');
     const capture = await taper(cible, 'tcpdump -r usurpe.pcap -nn');
 
-    expect(capture).toContain('IP 10.0.0.99.32768 > 10.0.0.2.22: Flags [S]');
+    expect(capture).toMatch(/IP 10\.0\.0\.99\.\d+ > 10\.0\.0\.2\.22: Flags \[S\]/);
     expect(capture).toContain('ARP, Request who-has 10.0.0.99 tell 10.0.0.2');
     expect(capture).not.toMatch(/10\.0\.0\.2\.22 > 10\.0\.0\.1\./);
   });

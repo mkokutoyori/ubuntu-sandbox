@@ -86,6 +86,7 @@ import { RouterDnsService, type DnsTransport } from './router/dns/RouterDnsServi
 import { controlPlaneDnsTransport } from './router/dns/ControlPlaneDnsTransport';
 import { Port, LOOPBACK_MTU, LOOPBACK_BW_KBPS, LOOPBACK_DELAY_US } from '../hardware/Port';
 import { CliShellSession } from './shells/vty/CliShellSession';
+import { vtySessionStreams } from './shells/vty/vtySessionStreams';
 import { TimerSet } from '@/events/TimerSet';
 import { TcpStack, type TcpSocket } from '../tcp/TcpStack';
 import { deliverIcmpv4ErrorToTcp, deliverIcmpv6ErrorToTcp } from '../tcp/IcmpErrorDelivery';
@@ -123,6 +124,7 @@ import type { HostIcmpUnreachablePayload } from './host/events';
 import { buildUdpOverIpv4 } from '../layers/transport/UdpEgress';
 import { evaluateIpv6Acl, formatIpv6AclLogMessage } from './router/Ipv6AclEngine';
 
+const ARP_REQUEST_INTERVAL_MS = 1000;
 const EPHEMERAL_TRACE_PORT_BASE = 49152;
 const EPHEMERAL_TRACE_PORT_SPAN = 16384;
 
@@ -474,7 +476,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     // `log` / `log-input` : le moteur signale la correspondance, l'equipement
     // la met en forme comme IOS et la pousse dans le journal.
     e.setLogSink((ev) => {
-      Logger.info(this.id, 'router:acl-log', formatAclLogMessage(ev));
+      const { mnemonic, text } = formatAclLogMessage(ev);
+      Logger.info(this.id, 'router:acl-log', text, { mnemonic });
     });
     e.setClockSource(() => this.getSystemClockMs());
     e.setTimeRangeResolver((name, now) => {
@@ -603,7 +606,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     this.icmpv6ErrorIntervalDefault(), () => this.getRouterScheduler().now());
   /** In-flight ARP solicitations for forwarding — dedup signal that replaces
    *  pendingARPs use as a "request-already-sent" check (Phase 5.8). */
-  private inFlightFwdARPs: Set<string> = new Set();
+  private readonly inFlightFwdARPs = new Map<string, number>();
   /** Reassembles fragments of datagrams addressed to this router itself (RFC 791 §3.2). */
   private readonly ipv4Reassembler = new IPv4Reassembler(
     (firstFragment, ingressPort) => {
@@ -631,6 +634,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       sendIpv4ArpAware: (iface, packet, nextHop) =>
         this.sendIpv4FrameArpAware(iface, packet, nextHop),
       getInterfaceRipAuth: (iface) => this.ripAuthOn(iface),
+      getInterfaceRipAcceptAuth: (iface, keyId) => this.ripAcceptAuthOn(iface, keyId),
       getBus: () => this.getBus(),
       getScheduler: () => this.getRouterScheduler(),
       evaluateRoutePolicy: (name, network, mask) => {
@@ -703,12 +707,12 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     });
     this.dynamicRouting.bgp.setVpnHost(this.vpnHost());
     this.shell = this.createShell();
-    this.dynamicRouting.eigrp.setKeyResolver((chaine) => {
-      const cles = this.ipSlaKeyChains()?.getChain(chaine)?.keys;
-      if (!cles || cles.size === 0) return null;
-      const id = [...cles.keys()].sort((a, b) => a - b)[0];
-      const secret = cles.get(id)?.keyString;
-      return secret === undefined ? null : { id, secret };
+    this.dynamicRouting.eigrp.setKeyResolver((chain, keyId) => {
+      const chains = this.ipSlaKeyChains();
+      const key = keyId === undefined
+        ? chains?.sendKey(chain, this.getSystemClockMs())
+        : chains?.acceptKey(chain, keyId, this.getSystemClockMs());
+      return key?.keyString === undefined ? null : { id: key.id, secret: key.keyString };
     });
     // Wire the logging buffer to this device's own bus up front — without
     // this, `show logging` stays empty for every domain event (OSPF, HSRP,
@@ -1032,13 +1036,11 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   }
 
   private ipSlaActiveKeyId(chain: string): number | null {
-    const keys = this.ipSlaKeyChains()?.getChain(chain)?.keys;
-    if (!keys || keys.size === 0) return null;
-    return [...keys.keys()].sort((a, b) => a - b)[0];
+    return this.ipSlaKeyChains()?.sendKey(chain, this.getSystemClockMs())?.id ?? null;
   }
 
   private ipSlaKeyDigest(chain: string, keyId: number, material: string): string | null {
-    const key = this.ipSlaKeyChains()?.getChain(chain)?.keys.get(keyId);
+    const key = this.ipSlaKeyChains()?.acceptKey(chain, keyId, this.getSystemClockMs());
     if (!key || key.keyString === undefined) return null;
     return md5Hex(`${key.keyString}|${material}`);
   }
@@ -1630,6 +1632,18 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return this.getRouterScheduler();
   }
 
+  protected restartNtp(): void {}
+
+  override powerOn(): void {
+    const booting = !this.getIsPoweredOn();
+    if (booting) {
+      this.shell.beginBoot?.(this);
+      this.restartNtp();
+    }
+    super.powerOn();
+    if (booting) this.shell.bootFromNvram?.(this);
+  }
+
   override dispose(): void {
     this.shell.getLoggingConfig?.().detachFromBus();
     this.ospfIntegration?.dispose();
@@ -1730,7 +1744,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   _createVirtualInterface(name: string): boolean {
     if (this.ports.has(name)) return true; // already exists
     const port = new Port(name, 'ethernet', undefined,
-      { socketless: interfaceHasNoSocket(name) });
+      { socketless: interfaceHasNoSocket(name), carrierless: /^Loopback/i.test(name) });
     port.setUp(true); // virtual interfaces are always up
     // Une loopback n'a pas de lien dont déduire sa bande passante : IOS
     // lui donne les siennes, et ce sont celles-là que `show interfaces`
@@ -1870,33 +1884,10 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       // The shell's own candidates, so they follow its CLI mode.
       getCompletions: (line: string) => shell.tabCandidates(line, this),
       lastEndedSession: () => ended,
-      // The two streams are the device's — one debug registry, one syslog
-      // buffer, shared by every line. What is per-session is who agreed to
-      // receive them, and that answer is read at delivery time so a
-      // `terminal monitor` typed mid-session takes effect at once.
-      subscribeAsyncOutput: (sink: (line: string) => void) => {
-        const offs: Array<() => void> = [];
-        const debugSource = this.getVtyDebugSource();
-        if (debugSource) {
-          offs.push(debugSource.subscribe((line) => {
-            if (shell.receivesAsyncOutput?.().debug) sink(line);
-          }));
-        }
-        const syslogSource = this.getLoggingConfig();
-        if (syslogSource) {
-          offs.push(syslogSource.subscribeMonitor((line) => {
-            if (shell.receivesAsyncOutput?.().syslog) sink(line);
-          }));
-        }
-        shell.setAsyncOutputLive?.(true);
-        return () => {
-          shell.setAsyncOutputLive?.(false);
-          for (const off of offs) off();
-        };
-      },
-      // The line is gone; the shell it was minted for must not keep a
-      // hand on the device's debug registry.
-      dispose: () => shell.releaseDebugSource?.(),
+      ...vtySessionStreams(shell, {
+        debug: () => this.getVtyDebugSource(),
+        syslog: () => this.getLoggingConfig() ?? null,
+      }),
     };
   }
 
@@ -2067,7 +2058,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
       && r.network.toString() === network.toString()
       && r.mask.toString() === mask.toString()
       && r.nextHop?.toString() === nextHop.toString()
-      && r.iface === ifaceName);
+      && (r.ifaceConfigured ? r.iface : undefined) === opts?.iface);
     if (same >= 0) this.routingTable[same] = entry;
     else this.routingTable.push(entry);
 
@@ -2175,6 +2166,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
    * interface up/down, and protocol packets arriving from the wire.
    */
   egressInterfaceFor(address: string): string | null {
+    if (address.includes(':')) return this.ipv6Engine.resolvePath(new IPv6Address(address))?.iface ?? null;
     return this.lookupRoute(new IPAddress(address))?.iface ?? null;
   }
 
@@ -2354,10 +2346,9 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
   ): boolean {
     const ifaceName = opts?.iface
       ?? (nextHop ? this._findInterfaceForIPv6(nextHop)?.getName() : undefined) ?? '';
-    this.ipv6Engine.addStaticRoute(prefix.getNetworkPrefix(prefixLength), prefixLength, nextHop, ifaceName, metric);
-    const table = this.ipv6Engine.getRoutingTableInternal();
-    const entry = table[table.length - 1];
-    if (entry && opts?.preference !== undefined) entry.preference = opts.preference;
+    const entry = this.ipv6Engine.addStaticRoute(
+      prefix.getNetworkPrefix(prefixLength), prefixLength, nextHop, ifaceName, metric, opts?.iface !== undefined);
+    if (opts?.preference !== undefined) entry.preference = opts.preference;
     Logger.info(this.id, 'router:ipv6-route-add',
       `${this.name}: static route ${prefix}/${prefixLength} via ${nextHop} metric ${metric}`);
     return true;
@@ -2498,15 +2489,17 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     const port = this.getPort(iface);
     const chainName = port?.getRipAuthKeyChain();
     if (!chainName) return null;
-    const chains = (this as unknown as {
-      shell?: { getKeyChains?: () => import('./inspection/config/KeyChainRepository').KeyChainRepository };
-    }).shell?.getKeyChains?.();
     const mode = port?.getRipAuthMode() === 'text' ? 'text' : 'md5';
-    const chain = chains?.getChain(chainName);
-    for (const [id, key] of [...(chain?.keys ?? [])].sort((a, b) => a[0] - b[0])) {
-      if (key.keyString) return { mode, keyId: id, key: key.keyString };
-    }
-    return { mode, keyId: 0, key: '' };
+    const key = this.ipSlaKeyChains()?.sendKey(chainName, this.getSystemClockMs());
+    return key?.keyString ? { mode, keyId: key.id, key: key.keyString } : { mode, keyId: 0, key: '' };
+  }
+
+  ripAcceptAuthOn(iface: string, keyId: number): { mode: 'md5' | 'text'; keyId: number; key: string } | null {
+    const port = this.getPort(iface);
+    const chainName = port?.getRipAuthKeyChain();
+    if (!chainName) return null;
+    const key = this.ipSlaKeyChains()?.acceptKey(chainName, keyId, this.getSystemClockMs());
+    return key?.keyString ? { mode: port?.getRipAuthMode() === 'text' ? 'text' : 'md5', keyId: key.id, key: key.keyString } : null;
   }
   ripSetRedistribution(source: import('./router/RouterRIPEngine').RIPRedistSourceArg, metric?: number, routePolicy?: string) { this.ripEngine.setRedistribution(source, metric, routePolicy); }
   ripRemoveRedistribution(source: import('./router/RouterRIPEngine').RIPRedistSourceArg) { this.ripEngine.removeRedistribution(source); }
@@ -3360,18 +3353,26 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     });
     if (verdict.accepted === false) return true;
     const udp = verdict.datagram;
+    if (this.handleLocalUdp6(ipv6, udp)) return true;
     return this.udpEndpoint?.deliver6(
       ipv6.sourceIP, udp.destinationPort, udp.sourcePort, udp.payload,
     ) ?? false;
   }
 
+  protected handleLocalUdp6(_ipv6: IPv6Packet, _udp: UDPPacket): boolean { return false; }
+
+  sourceAddress6For(destination: IPv6Address): IPv6Address | null {
+    const path = this.ipv6Engine.resolvePath(destination);
+    return path === null || path === undefined ? null : selectIpv6SourceAddress(path.port, destination);
+  }
+
   sendUdpDatagram6(
     destination: IPv6Address, destinationPort: number, sourcePort: number,
-    payload: unknown, payloadBytes = 0,
+    payload: unknown, payloadBytes = 0, sourceIp?: IPv6Address,
   ): boolean {
     const path = this.ipv6Engine.resolvePath(destination);
     if (!path) return false;
-    const source = selectIpv6SourceAddress(path.port, destination);
+    const source = sourceIp ?? selectIpv6SourceAddress(path.port, destination);
     if (!source) return false;
     const udp: UDPPacket = {
       type: 'udp', sourcePort, destinationPort,
@@ -3991,8 +3992,10 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
 
     this.packetQueue.push({ frame: pkt, outIface: iface, nextHopIP, timer, ...(mpls ? { mpls } : {}) });
 
-    if (!this.inFlightFwdARPs.has(key)) {
-      this.inFlightFwdARPs.add(key);
+    const askedAt = this.inFlightFwdARPs.get(key);
+    const now = this.getRouterScheduler().now();
+    if (askedAt === undefined || now - askedAt >= ARP_REQUEST_INTERVAL_MS) {
+      this.inFlightFwdARPs.set(key, now);
       const myIP = port.getIPAddress()!;
       const arpReq: ARPPacket = {
         type: 'arp', operation: 'request',
@@ -4022,7 +4025,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     if (!port || !myIP || !port.getIsUp()) return false;
     const key = targetIP.toString();
     if (this.arpTable.get(key) || this.inFlightFwdARPs.has(key)) return false;
-    this.inFlightFwdARPs.add(key);
+    this.inFlightFwdARPs.set(key, this.getRouterScheduler().now());
     const arpReq: ARPPacket = {
       type: 'arp', operation: 'request',
       senderMAC: port.getMAC(), senderIP: myIP,
@@ -4607,6 +4610,15 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     return this.shell.getPrompt(this);
   }
 
+  beginStartup(): void {
+    this.shell.beginStartup?.(this);
+  }
+
+  async loadStartupConfig(load?: () => Promise<void>): Promise<void> {
+    if (this.shell.loadStartupConfig) return this.shell.loadStartupConfig(this, load);
+    if (load) await load();
+  }
+
   /** Get CLI help for the given input (used by terminal UI for inline ? behavior) */
   cliExecutablePaths(): string[] {
     return (this.shell as unknown as { executablePathsInCurrentMode?: () => string[] })
@@ -5118,6 +5130,8 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
    */
   readonly vtyLineConfig = new VtyLineConfigStore();
   _getVtyLineConfig(): VtyLineConfigStore { return this.vtyLineConfig; }
+
+  readonly localUserInterfaces = { console: new VtyLineConfigStore(), aux: new VtyLineConfigStore() };
   private _vtyIncomingPolicy: VtyIncomingPolicy | null = null;
   vtyAdmissionVerdict(transport: VtyTransportKind, sourceIp: string, localIp?: string): VtyAdmissionVerdict {
     if (!this._vtyIncomingPolicy) {
@@ -5341,7 +5355,7 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     for (const ifName of [...this.ports.keys()]) {
       this.unconfigureInterface(ifName);
       this.setInterfaceDescription(ifName, '');
-      this.ports.get(ifName)?.setUp(true);
+      this.ports.get(ifName)?.setAdminShutdown(false);
     }
     this.routingTable = this.routingTable.filter(r => r.type !== 'static' && r.type !== 'default');
   }
@@ -6365,24 +6379,17 @@ export abstract class Router extends Equipment implements CredentialAuthenticato
     // Determine next-hop IP
     const nextHopIP = this.nextHopTarget(route.nextHop, targetIP);
 
-    const existingArp = this.arpTable.get(nextHopIP.toString());
-    let nextHopMAC: MACAddress | null = existingArp ? existingArp.mac : null;
-    const arpAApprendre = !nextHopMAC;
-
-    if (!nextHopMAC) {
-      nextHopMAC = await this._resolveARPForPing(route.iface, outPort, nextHopIP, timeoutMs);
-      if (!nextHopMAC) return [];
-    }
-
-    // Send pings
     const results: Array<{ success: boolean; rttMs: number; ttl: number; seq: number; fromIP: string; error?: string }> = [];
     for (let seq = 1; seq <= count; seq++) {
       if (hooks?.shouldStop?.()) break;
       let row: { success: boolean; rttMs: number; ttl: number; seq: number; fromIP: string; error?: string };
-      if (seq === 1 && arpAApprendre) {
+      const nextHopMAC = this.arpTable.get(nextHopIP.toString())?.mac;
+      if (nextHopMAC === undefined) {
+        await this._resolveARPForPing(route.iface, outPort, nextHopIP, timeoutMs);
         row = { success: false, rttMs: 0, ttl: 0, seq, fromIP: '', error: 'timeout' };
         results.push(row);
         hooks?.onResult?.(row);
+        await yieldWhenSliceIsSpent();
         continue;
       }
       try {

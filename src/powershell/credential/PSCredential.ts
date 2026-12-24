@@ -32,9 +32,22 @@ export function makePSCredential(userName: string, password: string): PSCredenti
   };
 }
 
+export function makePSCredentialFromSecret(userName: string, secret: unknown): PSCredentialValue {
+  const held = typeof secret === 'object' && secret !== null && 'SecureString' in secret
+    ? (secret as { SecureString: unknown }).SecureString
+    : secret;
+  return makePSCredential(userName, held === undefined || held === null ? '' : String(held));
+}
+
 export function isPSCredential(value: unknown): value is PSCredentialValue {
   return typeof value === 'object' && value !== null
     && (value as Record<string, unknown>).PSTypeName === PS_CREDENTIAL_TYPE_NAME;
+}
+
+export function isSecureStringValue(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const keys = Object.keys(value);
+  return keys.length === 2 && keys.includes('SecureString') && keys.includes('Length');
 }
 
 export interface NetworkCredential {
@@ -47,12 +60,11 @@ export function getNetworkCredential(cred: PSCredentialValue): NetworkCredential
   return { userName: cred.UserName, password: cred.Password.SecureString };
 }
 
+const SECURE_STRING_TEXT = 'System.Security.SecureString';
+
 /** Real PowerShell's default (unbound) table rendering of a PSCredential — the password is never shown in plain text. */
 export function formatPSCredentialTable(cred: PSCredentialValue): string[] {
-  const pad = Math.max(1, 29 - cred.UserName.length);
-  return [
-    'UserName                     Password',
-    '--------                     --------',
-    `${cred.UserName}${' '.repeat(pad)}System.Security.SecureString`,
-  ];
+  const nameWidth = Math.max('UserName'.length, cred.UserName.length);
+  const row = (name: string, password: string): string => `${name.padEnd(nameWidth)} ${password.padStart(SECURE_STRING_TEXT.length)}`;
+  return [row('UserName', 'Password'), row('--------', '--------'), row(cred.UserName, SECURE_STRING_TEXT)];
 }

@@ -12,13 +12,14 @@ export interface DiagnosticLine {
 export interface SyntaxFailure {
   readonly line: number;
   readonly diagnostics: readonly DiagnosticLine[];
+  readonly inSubstitution?: boolean;
 }
 
 const LEXER_CLOSERS: ReadonlyArray<readonly [string, string, boolean]> = [
   ['single-quoted', "'", false],
   ['double-quoted', '"', false],
   ['backtick', '`', false],
-  ['arithmetic substitution', ')', true],
+  ['arithmetic substitution', ')', false],
   ['command substitution', ')', true],
   ['variable expansion', '}', false],
   ['process substitution', ')', true],
@@ -30,6 +31,12 @@ function sourceLine(source: string, line: number, firstLine: number): string {
 }
 
 function endOfFileLine(source: string, firstLine: number): number {
+  const lines = source.split('\n');
+  if (lines[lines.length - 1] === '') lines.pop();
+  return lines.length + firstLine;
+}
+
+function dashEndLine(source: string, firstLine: number): number {
   return source.split('\n').length + firstLine - 1;
 }
 
@@ -48,18 +55,23 @@ function unmatched(closer: string, line: number, endLine = line, arithmetic = fa
 
 function unexpectedEnd(source: string, firstLine: number, expecting?: string): SyntaxFailure {
   const line = endOfFileLine(source, firstLine);
-  return { line, diagnostics: [{ line, text: 'syntax error: unexpected end of file', dash: `${line}: Syntax error: end of file unexpected${expectingSuffix(expecting)}` }] };
+  return { line, diagnostics: [{ line, text: 'syntax error: unexpected end of file', dash: `${dashEndLine(source, firstLine)}: Syntax error: end of file unexpected${expectingSuffix(expecting)}` }] };
 }
 
 function expectingSuffix(expecting: string | undefined): string {
   return expecting === undefined ? '' : ` (expecting "${expecting}")`;
 }
 
+const REDIRECTION_TOKENS: ReadonlySet<TokenType> = new Set([
+  TokenType.LESS, TokenType.GREAT, TokenType.DGREAT, TokenType.LESSAND, TokenType.GREATAND, TokenType.FD_GREAT, TokenType.FD_DGREAT,
+  TokenType.REDIR_OP, TokenType.HEREDOC, TokenType.HERESTRING,
+]);
+
 function nearToken(source: string, token: Token, firstLine: number, expecting?: string, asWord = false): SyntaxFailure {
   const line = token.position.line;
   const dashLine = token.type === TokenType.NEWLINE ? line + 1 : line;
   const shown = token.type === TokenType.NEWLINE ? 'newline' : token.value;
-  const dashShown = token.type === TokenType.NEWLINE ? 'newline' : asWord ? 'word' : `"${token.value}"`;
+  const dashShown = token.type === TokenType.NEWLINE ? 'newline' : asWord ? 'word' : REDIRECTION_TOKENS.has(token.type) ? 'redirection' : `"${token.value}"`;
   return {
     line,
     diagnostics: [
@@ -73,12 +85,13 @@ export function describeLexerError(error: LexerError, source: string, firstLine 
   const match = LEXER_CLOSERS.find(([name]) => error.message.includes(name));
   const closer = match?.[1] ?? '"';
   const atEnd = match?.[2] ?? false;
-  return unmatched(closer, atEnd ? endOfFileLine(source, firstLine) : error.position.line, endOfFileLine(source, firstLine), match?.[0] === 'arithmetic substitution');
+  return unmatched(closer, atEnd ? endOfFileLine(source, firstLine) : error.position.line, dashEndLine(source, firstLine), match?.[0] === 'arithmetic substitution');
 }
 
 export function describeParserError(error: ParserError, source: string, firstLine = 1): SyntaxFailure {
-  const { token, closer, conditional, expecting } = error.detail;
-  if (closer !== undefined) return unmatched(closer, error.position.line, endOfFileLine(source, firstLine));
+  const { token, closer, conditional, expecting, dash } = error.detail;
+  if (dash !== undefined) return { line: error.position.line, diagnostics: [{ line: error.position.line, text: error.message, dash: `${error.position.line}: Syntax error: ${dash}` }] };
+  if (closer !== undefined) return unmatched(closer, error.position.line, dashEndLine(source, firstLine));
   if (conditional !== undefined && token !== undefined) {
     const line = token.position.line;
     return {

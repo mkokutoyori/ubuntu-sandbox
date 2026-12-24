@@ -6,6 +6,8 @@
  * wire encoding, an explicit non-goal per PRD §3.4).
  */
 
+import type { SmbProtocol } from './SmbDialect';
+
 export type SharePermission = 'Full' | 'Change' | 'Read';
 
 export interface SmbShare {
@@ -15,6 +17,7 @@ export interface SmbShare {
   readonly special: boolean;
   /** principal ("Everyone", a user name, a group name) → granted access. */
   readonly permissions: Map<string, SharePermission>;
+  encryptData?: boolean;
 }
 
 export interface SmbShareView {
@@ -22,6 +25,7 @@ export interface SmbShareView {
   path: string;
   description: string;
   special: boolean;
+  encryptData: boolean;
   permissions: Array<{ principal: string; access: SharePermission }>;
 }
 
@@ -33,6 +37,9 @@ export interface SmbSessionEntry {
   readonly shares: Set<string>;
   readonly connectedAtMs: number;
   numOpens: number;
+  readonly dialect: SmbProtocol;
+  readonly encrypted: boolean;
+  readonly terminate: () => void;
 }
 
 export interface SmbSessionView {
@@ -42,16 +49,19 @@ export interface SmbSessionView {
   user: string;
   shares: string[];
   numOpens: number;
+  dialect: string;
+  encrypted: boolean;
+  secondsExists: number;
 }
 
 // ── Wire PDUs (client → server) ─────────────────────────────────────────────
 
-export interface SmbNegotiateRequest { op: 'negotiate' }
-export interface SmbSessionSetupRequest { op: 'session_setup'; username: string; password: string }
+export interface SmbNegotiateRequest { op: 'negotiate'; dialects?: SmbProtocol[]; signingRequired?: boolean }
+export interface SmbSessionSetupRequest { op: 'session_setup'; username: string; password: string; workstation?: string; encrypt?: boolean; signingRequired?: boolean }
 export interface SmbTreeConnectRequest { op: 'tree_connect'; share: string }
 export interface SmbTreeDisconnectRequest { op: 'tree_disconnect'; treeId: number }
 export interface SmbReadRequest { op: 'read'; treeId: number; path: string }
-export interface SmbWriteRequest { op: 'write'; treeId: number; path: string; content: string }
+export interface SmbWriteRequest { op: 'write'; treeId: number; path: string; content: string; declaredSize?: number }
 export interface SmbListRequest { op: 'list'; treeId: number; path: string }
 export interface SmbStatRequest { op: 'stat'; treeId: number; path: string }
 export interface SmbMkdirRequest { op: 'mkdir'; treeId: number; path: string }
@@ -92,16 +102,16 @@ export interface SmbEnumeratedShare { name: string; type: 'Disk' | 'IPC'; commen
 
 export interface SmbErrorResponse {
   ok: false;
-  status: 'STATUS_LOGON_FAILURE' | 'STATUS_ACCESS_DENIED' | 'STATUS_BAD_NETWORK_NAME'
+  status: 'STATUS_LOGON_FAILURE' | 'STATUS_ACCOUNT_LOCKED_OUT' | 'STATUS_ACCOUNT_DISABLED' | 'STATUS_LOGON_TYPE_NOT_GRANTED' | 'STATUS_ACCESS_DENIED' | 'STATUS_BAD_NETWORK_NAME'
     | 'STATUS_OBJECT_NAME_NOT_FOUND' | 'STATUS_NETWORK_NAME_DELETED' | 'STATUS_OBJECT_PATH_NOT_FOUND'
     | 'STATUS_NOT_FOUND' | 'STATUS_OBJECT_NAME_COLLISION' | 'STATUS_DIRECTORY_NOT_EMPTY'
-    | 'STATUS_NOT_A_DIRECTORY' | 'STATUS_FILE_IS_A_DIRECTORY' | 'STATUS_OBJECT_NAME_INVALID'
+    | 'STATUS_NOT_A_DIRECTORY' | 'STATUS_FILE_IS_A_DIRECTORY' | 'STATUS_VIRUS_INFECTED' | 'STATUS_OBJECT_NAME_INVALID'
     | 'STATUS_INVALID_PARAMETER' | 'STATUS_SHARING_VIOLATION' | 'STATUS_CANNOT_DELETE';
   message: string;
 }
 
 export type SmbResponse =
-  | { ok: true; dialect: string }
+  | { ok: true; dialect: string; signingRequired?: boolean }
   | { ok: true; sessionId: number }
   | { ok: true; treeId: number }
   | { ok: true }

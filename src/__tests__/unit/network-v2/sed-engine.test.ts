@@ -12,11 +12,32 @@ import { LinuxCommandExecutor } from '@/network/devices/linux/LinuxCommandExecut
 
 function makeIo(files: Record<string, string> = {}): SedFileIO & { files: Record<string, string> } {
   const f = { ...files };
+  let temporaries = 0;
   return {
     files: f,
-    readFile: (p) => (p in f ? f[p] : null),
-    writeFile: (p, c) => { f[p] = c; },
+    read: (p) => (p in f ? { kind: 'ok', text: f[p] } : { kind: 'missing' }),
+    writeFile: (p, c) => { f[p] = c; return null; },
     appendFile: (p, c) => { f[p] = (f[p] ?? '') + c; },
+    inPlace: {
+      lstat: (p) => (p in f ? 'other' : null),
+      readlink: () => '',
+      isRegularFile: (p) => p in f,
+      createTemporary: (stem) => {
+        const path = stem.replace(/X+$/, String(++temporaries).padStart(6, '0'));
+        f[path] = '';
+        return { path, error: null };
+      },
+      freeBytes: () => Number.MAX_SAFE_INTEGER,
+      write: (p, c) => { f[p] = c; },
+      copyAttributes: () => undefined,
+      rename: (from, to) => {
+        if (!(from in f)) return 'No such file or directory';
+        f[to] = f[from];
+        delete f[from];
+        return null;
+      },
+      remove: (p) => { delete f[p]; },
+    },
   };
 }
 

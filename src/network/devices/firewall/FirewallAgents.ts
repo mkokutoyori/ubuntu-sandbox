@@ -27,7 +27,7 @@ export interface FirewallAgentDeps {
   readonly localIps: () => string[];
   readonly interfaceDown: (iface: string) => boolean;
   readonly egressFor: (peerIp: string) => string | undefined;
-  readonly resolveRoute?: (targetIp: string) => { iface: string; nextHopIp: string } | null;
+  readonly resolveRoute?: (targetIp: string, localIp?: string) => { iface: string; nextHopIp: string } | null;
   readonly virtualInterface?: (name: string) => { ip: string; mtu: number; up: boolean } | undefined;
   readonly isLocalAddress?: (ip: IPAddress) => boolean;
 }

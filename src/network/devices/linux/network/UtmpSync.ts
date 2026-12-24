@@ -1,7 +1,7 @@
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import { UT, UTMPX_SIZE, Utmpx } from '../login/UtmpxRecord';
-import { binaryStringToBytes, bytesToBinaryString } from '@/crypto/encoding';
+import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 
 export interface UtmpRecord {
   user: string;
@@ -24,8 +24,8 @@ export interface BtmpRecord {
 }
 
 const UTMP_PATH = '/var/run/utmp';
-const WTMP_PATH = '/var/log/wtmp';
-const BTMP_PATH = '/var/log/btmp';
+export const WTMP_PATH = '/var/log/wtmp';
+export const BTMP_PATH = '/var/log/btmp';
 const BOOT_ID = '~~';
 const UTMP_GID = 43;
 const RUNLEVEL_MULTIUSER = ('N'.charCodeAt(0) << 8) | '5'.charCodeAt(0);
@@ -78,6 +78,11 @@ export class UtmpSync {
     this.ensure(BTMP_PATH, 0o660);
   }
 
+  beginBoot(at: Date): void {
+    this.writeFile(UTMP_PATH, []);
+    this.appendRebootMark(at);
+  }
+
   appendRebootMark(at: Date): void {
     const boot = new Utmpx();
     boot.type = UT.BOOT_TIME;
@@ -109,6 +114,12 @@ export class UtmpSync {
   }
 
   openSession(rec: UtmpRecord): void {
+    const entry = this.userProcess(rec);
+    this.upsertLive(entry);
+    this.appendTo(WTMP_PATH, [entry]);
+  }
+
+  private userProcess(rec: UtmpRecord): Utmpx {
     const entry = new Utmpx();
     entry.type = UT.USER_PROCESS;
     entry.pid = rec.sshdPid ?? rec.shellPid ?? 0;
@@ -118,8 +129,11 @@ export class UtmpSync {
     entry.setField('host', rec.fromIp || rec.fromHost || '');
     entry.setAddress(addressBytes(rec.fromIp));
     this.stamp(entry, rec.loginAt);
-    this.upsertLive(entry);
-    this.appendTo(WTMP_PATH, [entry]);
+    return entry;
+  }
+
+  relistLive(sessions: readonly UtmpRecord[]): void {
+    for (const session of sessions) this.upsertLive(this.userProcess(session));
   }
 
   updateSessionPids(tty: string, shellPid: number, sshdPid?: number): void {
@@ -213,18 +227,18 @@ export class UtmpSync {
   private readFile(path: string): Utmpx[] {
     const raw = this.vfs.readFile(path);
     if (!raw) return [];
-    const bytes = binaryStringToBytes(raw);
+    const bytes = fileTextToBytes(raw);
     const out: Utmpx[] = [];
     for (let at = 0; at + UTMPX_SIZE <= bytes.length; at += UTMPX_SIZE) out.push(new Utmpx(bytes.subarray(at, at + UTMPX_SIZE)));
     return out;
   }
 
   private writeFile(path: string, records: Utmpx[]): void {
-    this.vfs.writeFile(path, bytesToBinaryString(Uint8Array.from(records.flatMap((entry) => Array.from(entry.bytes)))), 0, 0, 0o022, false);
+    this.vfs.writeFile(path, bytesToFileText(Uint8Array.from(records.flatMap((entry) => Array.from(entry.bytes)))), 0, 0, 0o022, false);
   }
 
   private appendTo(path: string, records: Utmpx[]): void {
-    this.vfs.writeFile(path, bytesToBinaryString(Uint8Array.from(records.flatMap((entry) => Array.from(entry.bytes)))), 0, 0, 0o022, true);
+    this.vfs.writeFile(path, bytesToFileText(Uint8Array.from(records.flatMap((entry) => Array.from(entry.bytes)))), 0, 0, 0o022, true);
   }
 
   private ensure(path: string, mode: number): void {

@@ -40,9 +40,9 @@ const readBlock = `DECLARE f UTL_FILE.FILE_TYPE; s VARCHAR2(100); BEGIN
   UTL_FILE.GET_LINE(f, s); DBMS_OUTPUT.PUT_LINE(s); UTL_FILE.FCLOSE(f); END;`;
 
 describe('UTL_FILE enforces directory privileges', () => {
-  test('a user without any grant is denied with ORA-29289', () => {
+  test('a user without any grant is told that the directory object is invalid (ORA-29280)', () => {
     const r = exec(writeBlock, alice);
-    expect(r.message).toMatch(/29289/);
+    expect(r.message).toMatch(/ORA-29280: invalid directory object/);
     expect(hostFiles.has('/home/oracle/out/a.txt')).toBe(false);
   });
 
@@ -77,7 +77,7 @@ describe('UTL_FILE enforces directory privileges', () => {
     exec('GRANT WRITE ON DIRECTORY ext_dir TO alice', sys);
     exec('REVOKE WRITE ON DIRECTORY ext_dir FROM alice', sys);
     const r = exec(writeBlock, alice);
-    expect(r.message).toMatch(/29289/);
+    expect(r.message).toMatch(/ORA-29280: invalid directory object/);
   });
 
   test('SYS needs no directory grant', () => {
@@ -90,7 +90,7 @@ describe('UTL_FILE enforces directory privileges', () => {
   test('FREMOVE requires WRITE on the directory', () => {
     hostFiles.set('/home/oracle/out/a.txt', 'x\n');
     const denied = exec(`BEGIN UTL_FILE.FREMOVE('EXT_DIR', 'a.txt'); END;`, alice);
-    expect(denied.message).toMatch(/29289/);
+    expect(denied.message).toMatch(/ORA-29280: invalid directory object/);
     expect(hostFiles.has('/home/oracle/out/a.txt')).toBe(true);
     exec('GRANT WRITE ON DIRECTORY ext_dir TO alice', sys);
     exec(`BEGIN UTL_FILE.FREMOVE('EXT_DIR', 'a.txt'); END;`, alice);

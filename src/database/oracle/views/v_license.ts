@@ -21,14 +21,10 @@ import { liveSessionCounts } from './_sessionCounts';
 registerView({
   name: 'V$LICENSE',
   comment: 'License limits and current/high-water session counts',
-  query({ instance, runtime, catalog }) {
-    const counts = liveSessionCounts(catalog, runtime);
-    const current = counts.current;
-    // The high-water mark is monotone non-decreasing: cumulative
-    // connections is a safe upper bound when sessions never disconnect
-    // in our simulator, otherwise we keep current as the floor.
-    const highWater = counts.highWater;
-    const sessionsLimit = Number(instance.getParameter('sessions') ?? '0') || 0;
+  query({ instance, catalog, runtime }) {
+    const { users, usersHighWater } = liveSessionCounts(catalog, instance, runtime);
+    const sessionsLimit = Number(instance.getParameter('license_max_sessions') ?? '0') || 0;
+    const sessionsWarning = Number(instance.getParameter('license_sessions_warning') ?? '0') || 0;
     const usersMax = Number(instance.getParameter('license_max_users') ?? '0') || 0;
     return queryResult(
       [
@@ -44,7 +40,7 @@ registerView({
         col.num('CPU_CORE_COUNT_HIGHWATER'),
         col.num('CPU_SOCKET_COUNT_HIGHWATER'),
       ],
-      [[sessionsLimit, 0, current, highWater, usersMax, 1, 1, 1, 1, 1, 1]]
+      [[sessionsLimit, sessionsWarning, users, usersHighWater, usersMax, 1, 1, 1, 1, 1, 1]]
     );
   },
 });

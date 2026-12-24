@@ -18,6 +18,8 @@
  * compatibility shortcut.
  */
 
+import { matchExecutionPolicy, type ExecutionPolicy } from '@/powershell/executionPolicy';
+
 export interface PsCmdShimContext {
   /** Run a command line via cmd.exe — used for ssh, hostname, …  */
   executeCmdCommand(line: string): Promise<string>;
@@ -71,8 +73,19 @@ const PS_VALUE_FLAGS = new Set([
  * recognized". Everything after the path belongs to the script, exactly
  * as the real host passes it.
  */
+function matchesSwitch(arg: string, name: string, shortest: string): boolean {
+  if (arg.length < 2 || (arg[0] !== '-' && arg[0] !== '/')) return false;
+  const key = arg.slice(arg.startsWith('--') ? 2 : 1).toLowerCase();
+  return key.startsWith(shortest) && name.startsWith(key);
+}
+
+const isFileSwitch = (arg: string): boolean => matchesSwitch(arg, 'file', 'f');
+const isCommandSwitch = (arg: string): boolean => matchesSwitch(arg, 'command', 'c');
+const isExecutionPolicySwitch = (arg: string): boolean =>
+  matchesSwitch(arg, 'executionpolicy', 'ex') || matchesSwitch(arg, 'ep', 'ep');
+
 function extractFileInvocation(args: string[]): { path: string; scriptArgs: string[] } | null {
-  const idx = args.findIndex(a => /^-f(ile)?$/i.test(a));
+  const idx = args.findIndex(isFileSwitch);
   if (idx === -1 || !args[idx + 1]) return null;
   return { path: args[idx + 1], scriptArgs: args.slice(idx + 2) };
 }
@@ -81,14 +94,58 @@ function quoteForPs(path: string): string {
   return `'${path.replace(/'/g, "''")}'`;
 }
 
+const POWERSHELL_USAGE_HELP = [
+  'Usage: pwsh[.exe] [-Login] [[-File] <filePath> [args]]',
+  '                  [-Command { - | <script-block> [-args <arg-array>]',
+  '                                | <string> [<CommandParameters>] } ]',
+  '                  [-CommandWithArgs <string> [<CommandParameters>]',
+  '                  [-ConfigurationName <string>] [-ConfigurationFile <filePath>]',
+  '                  [-CustomPipeName <string>] [-EncodedCommand <Base64EncodedCommand>]',
+  '                  [-ExecutionPolicy <ExecutionPolicy>] [-InputFormat {Text | XML}]',
+  '                  [-Interactive] [-MTA] [-NoExit] [-NoLogo] [-NonInteractive] [-NoProfile]',
+  '                  [-NoProfileLoadTime] [-OutputFormat {Text | XML}]',
+  '                  [-SettingsFile <filePath>] [-SSHServerMode] [-STA]',
+  '                  [-Version] [-WindowStyle <style>]',
+  '                  [-WorkingDirectory <directoryPath>]',
+  '',
+  '       pwsh[.exe] -h | -Help | -? | /?',
+  '',
+  'PowerShell Online Help https://aka.ms/powershell-docs',
+  '',
+  'All parameters are case-insensitive.',
+].join('\n');
+
+const MISSING_EXECUTION_POLICY = 'Cannot process the execution policy because of a missing policy name. A policy name must follow -ExecutionPolicy.';
+
+export type ProcessExecutionPolicy =
+  | { readonly policy: ExecutionPolicy | null }
+  | { readonly error: string };
+
+export function powerShellProcessPolicy(args: string[]): ProcessExecutionPolicy {
+  const end = args.findIndex(arg => isFileSwitch(arg) || isCommandSwitch(arg));
+  const options = end === -1 ? args : args.slice(0, end);
+  const at = options.findIndex(isExecutionPolicySwitch);
+  if (at === -1) return { policy: null };
+  const value = args[at + 1];
+  const commandLineError = (message: string): ProcessExecutionPolicy => ({ error: `${message}\n\n${POWERSHELL_USAGE_HELP}` });
+  if (value === undefined) return commandLineError(MISSING_EXECUTION_POLICY);
+  const policy = matchExecutionPolicy(value);
+  return policy === null ? commandLineError(`Invalid ExecutionPolicy value '${value}'.`) : { policy };
+}
+
+export function powerShellFileCall(args: string[]): string | null {
+  const file = extractFileInvocation(args);
+  return file === null ? null : [`& ${quoteForPs(file.path)}`, ...file.scriptArgs].join(' ');
+}
+
 function psScriptStart(args: string[]): number {
-  const cIdx = args.findIndex(a => /^-c(ommand)?$/i.test(a));
+  const cIdx = args.findIndex(isCommandSwitch);
   if (cIdx !== -1) return cIdx + 1;
   let i = 0;
   while (i < args.length) {
     const a = args[i].toLowerCase();
     if (PS_SWITCH_FLAGS.has(a)) { i++; continue; }
-    if (PS_VALUE_FLAGS.has(a)) { i += 2; continue; }
+    if (PS_VALUE_FLAGS.has(a) || isExecutionPolicySwitch(a)) { i += 2; continue; }
     if (a === '-' || a === '--') { i++; break; }
     break;
   }
@@ -105,8 +162,7 @@ export async function runPowerShellShim(
     if (!ctx.runFullPs) {
       return `powershell : Cannot run "${file.path}" — no PowerShell engine is available on this host.`;
     }
-    const call = [`& ${quoteForPs(file.path)}`, ...file.scriptArgs].join(' ');
-    return String(await ctx.runFullPs(call)).replace(/\s+$/, '');
+    return String(await ctx.runFullPs(powerShellFileCall(args) as string)).replace(/\s+$/, '');
   }
 
   const source = rawArgs && rawArgs.length === args.length ? rawArgs : args;
@@ -199,6 +255,9 @@ async function evalStatement(state: State, stmt: string, ctx: PsCmdShimContext):
   if (pipeIdx !== -1) {
     const head = stmt.slice(0, pipeIdx).trim();
     const tail = stmt.slice(pipeIdx + 1).trim();
+    if (ctx.runFullPs && !/^Select-String\s+\S+\s*$/i.test(tail) && (startsLikeExpression(head) || belongsToPowerShell(ctx, headWordOf(head)))) {
+      return String(await ctx.runFullPs(withShimVars(state, stmt))).replace(/\s+$/, '');
+    }
     const headOut = await evalStatement(state, head, ctx);
     return applyPipeFilter(headOut, tail);
   }

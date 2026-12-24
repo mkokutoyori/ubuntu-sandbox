@@ -1,13 +1,5 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
-import { pemToCert } from '@/network/pki/pem';
-import type { X509Certificate } from '@/network/pki/X509Certificate';
-
-const LOCAL_DIR = '/usr/local/share/ca-certificates';
-
-function identity(cert: X509Certificate): string {
-  return `${cert.subject}|${cert.serialNumber}`;
-}
 
 export const updateCaCertificatesCommand: LinuxCommand = {
   name: 'update-ca-certificates',
@@ -28,34 +20,10 @@ export const updateCaCertificatesCommand: LinuxCommand = {
   },
 
   runWithStatusSync(ctx: LinuxCommandContext, args: string[]) {
-    const vfs = ctx.executor.vfs;
-    const verbose = args.includes('--verbose') || args.includes('-v');
-
-    const known = new Set(ctx.tlsTrustAnchors.map(identity));
-    const lines: string[] = [`Updating certificates in /etc/ssl/certs...`];
-
-    const names = (vfs.listDirectory(LOCAL_DIR) ?? []).map(entry => entry.name);
-    let added = 0;
-
-    for (const name of [...names].sort()) {
-      if (!name.endsWith('.crt') && !name.endsWith('.pem')) continue;
-      const text = vfs.readFile(`${LOCAL_DIR}/${name}`);
-      if (text === null) continue;
-      const cert = pemToCert(text);
-      if (!cert) {
-        lines.push(`W: ${LOCAL_DIR}/${name} does not contain a certificate or CRL: skipping`);
-        continue;
-      }
-      if (known.has(identity(cert))) continue;
-      known.add(identity(cert));
-      ctx.addTlsTrustAnchor?.(cert);
-      added += 1;
-      if (verbose) lines.push(`Adding debian:${name.replace(/\.(crt|pem)$/, '')}.pem`);
-    }
-
-    lines.push(`${added} added, 0 removed; done.`);
-    lines.push('Running hooks in /etc/ca-certificates/update.d...');
-    lines.push('done.');
-    return { output: lines.join('\n'), exitCode: 0, stderr: '' };
+    if (args.some((word) => word === '--help' || word === '-h')) return { output: '/usr/sbin/update-ca-certificates: [--verbose] [--fresh]', exitCode: 0, stderr: '' };
+    const { stdout, stderr } = ctx.updateTrustStore({
+      verbose: args.includes('--verbose') || args.includes('-v'), fresh: args.includes('--fresh') || args.includes('-f'),
+    });
+    return { output: stdout.join('\n'), exitCode: 0, stderr: stderr.join('\n') };
   },
 };

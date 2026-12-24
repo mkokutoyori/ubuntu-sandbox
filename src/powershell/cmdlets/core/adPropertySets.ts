@@ -13,7 +13,7 @@ export const USER_DEFAULT_PROPERTIES: readonly string[] = [
 ];
 
 export const GROUP_DEFAULT_PROPERTIES: readonly string[] = [
-  'DistinguishedName', 'GroupCategory', 'GroupScope', 'Name', 'ObjectClass', 'SamAccountName',
+  'DistinguishedName', 'GroupCategory', 'GroupScope', 'Name', 'ObjectClass', 'SamAccountName', 'SID',
 ];
 
 export const COMPUTER_DEFAULT_PROPERTIES: readonly string[] = [

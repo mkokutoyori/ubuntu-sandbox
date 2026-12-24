@@ -42,7 +42,7 @@ async function buildLab(): Promise<{ lan: LinuxServer; wan: LinuxServer; fw: Cli
     'edit wan1', 'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'next',
     'end',
     'config firewall vip',
-    'edit "VIP_WEB"', 'set extip 203.0.113.1', 'set mappedip "192.168.1.10"',
+    'edit "VIP_WEB"', 'set extintf "any"', 'set extip 203.0.113.1', 'set mappedip "192.168.1.10"',
     'set portforward enable', 'set extport 80', 'set mappedport 80', 'next',
     'end',
     'config firewall policy',

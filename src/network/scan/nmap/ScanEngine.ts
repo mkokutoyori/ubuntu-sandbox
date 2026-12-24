@@ -9,6 +9,7 @@ import type { TcpWireOutcome } from '@/network/tcp/types';
 import type { ScanProbeShape } from '@/network/tcp/TcpStack';
 import { topPorts, serviceName, DEFAULT_TOP_COUNT } from './ServiceRegistry';
 import type { ScanProbeFlags, ScanVerdict, StatelessScanKind } from './StatelessScans';
+import type { ServiceIdentification } from './ServiceProbes';
 import {
   ARP_PING_PHASE, IP_PING_PHASE, ND_PING_PHASE, SCAN_PHASE_NAME, type ScanPhase,
 } from './ScanPhases';
@@ -22,6 +23,7 @@ import {
 } from './PacketTrace';
 import type { EthernetFrame } from '@/network/core/types';
 import { adjustTimeouts, isMeasured, UNMEASURED, type TimeoutInfo } from './TimeoutInfo';
+import { UltraScanBasePorts, scanProbeSourcePort } from './UltraScanBasePorts';
 
 const STATELESS_KINDS: Readonly<Partial<Record<ScanType, StatelessScanKind>>> = {
   syn: 'syn', ack: 'ack', fin: 'fin', null: 'null',
@@ -77,7 +79,7 @@ export interface HostProbes {
   pause?(seconds: number): Promise<void>;
   /** Emits the discovery probes and reports what came back. */
   hostState(
-    target: ResolvedTarget, discovery?: readonly DiscoveryProbe[],
+    target: ResolvedTarget, discovery: readonly DiscoveryProbe[] | undefined, sourcePort: number,
   ): Promise<HostState>;
   /**
    * La decouverte de couche lien d'une cible du MEME segment — ARP en
@@ -111,11 +113,11 @@ export interface HostProbes {
     shape?: ScanProbeShape,
   ): ScanVerdict;
   udpState(
-    ip: string, port: number, shape?: ScanProbeShape,
+    ip: string, port: number, shape: ScanProbeShape & { readonly sourcePort: number },
   ): UdpVerdict;
   banner(
     ip: string, port: number, intensity: number,
-  ): { service: string; version?: string } | null;
+  ): ServiceIdentification | null;
   /**
    * `Target::directlyConnected()` : une cible du meme segment est a une
    * distance connue de 1, et `traceroute_direct` (`traceroute.cc:1461`)
@@ -168,6 +170,7 @@ export interface PortResult {
   state: PortState;
   service: string;
   version?: string;
+  serviceInfo?: Pick<ServiceIdentification, 'ostype' | 'devicetype' | 'cpes'>;
   reason: string;
   replyTtl?: number;
   reasonFrom?: string;
@@ -230,7 +233,7 @@ export interface NmapReport {
   listScan: boolean;
 }
 
-const COLLAPSE_THRESHOLD = 24;
+const PORTS_SHOWN_PER_STATE = 25;
 
 function versionScanAllowed(options: NmapOptions, port: number): boolean {
   return options.allPorts || !versionScanExcludes(port);
@@ -250,15 +253,18 @@ export function effectivePorts(options: NmapOptions): number[] {
  * adresse forgee ne peut rien recevoir, donc son verdict ne veut rien
  * dire et il est jete.
  */
+function rawProbeSourcePort(options: NmapOptions, basePort: number, retransmission: number): number {
+  return options.probeShape?.sourcePort ?? scanProbeSourcePort(basePort, retransmission).value;
+}
+
 function withDecoys<T>(
-  options: NmapOptions, emit: (shape: ScanProbeShape | undefined) => T,
+  options: NmapOptions, sourcePort: number, emit: (shape: ScanProbeShape) => T,
 ): T {
-  if (!options.decoys) return emit(options.probeShape);
+  const own: ScanProbeShape = { ...options.probeShape, sourcePort };
+  if (!options.decoys) return emit(own);
   let real: T | undefined;
   for (const decoy of options.decoys) {
-    const shape = decoy.kind === 'me'
-      ? options.probeShape
-      : { ...options.probeShape, sourceIp: decoy.ip };
+    const shape = decoy.kind === 'me' ? own : { ...own, sourceIp: decoy.ip };
     const verdict = emit(shape);
     if (decoy.kind === 'me') real = verdict;
   }
@@ -272,12 +278,12 @@ interface ProbedPort {
 
 function tcpResult(
   options: NmapOptions, probes: HostProbes, ip: string, port: number,
-  trace?: TraceContext,
+  sourcePort: number, trace?: TraceContext,
 ): ProbedPort {
   const kind = statelessKindOf(options.scanType);
   const sent = PathClock.now();
   const stateless = kind && probes.statelessOutcome
-    ? withDecoys(options, (shape) =>
+    ? withDecoys(options, sourcePort, (shape) =>
       probes.statelessOutcome!(ip, port, kind, options.scanFlags, shape))
     : null;
   let state: PortState;
@@ -304,38 +310,48 @@ function tcpResult(
   const rttMs = reason === 'no-response' ? undefined : PathClock.now() - sent;
   let service = serviceName(port, 'tcp');
   let version: string | undefined;
+  let serviceInfo: PortResult['serviceInfo'];
   if (options.versionScan && state === 'open' && versionScanAllowed(options, port)) {
     const detected = probes.banner(ip, port, options.versionIntensity);
     if (detected) {
       service = detected.service;
       version = detected.version;
+      serviceInfo = serviceInfoOf(detected);
     }
   }
   return {
-    result: { port, protocol: 'tcp', state, service, version, reason, replyTtl, reasonFrom },
+    result: { port, protocol: 'tcp', state, service, version, ...(serviceInfo === undefined ? {} : { serviceInfo }), reason, replyTtl, reasonFrom },
     rttMs,
   };
 }
 
+function serviceInfoOf(detected: ServiceIdentification): PortResult['serviceInfo'] {
+  const { ostype, devicetype, cpes } = detected;
+  if (ostype === undefined && devicetype === undefined && cpes === undefined) return undefined;
+  return { ...(ostype === undefined ? {} : { ostype }), ...(devicetype === undefined ? {} : { devicetype }), ...(cpes === undefined ? {} : { cpes }) };
+}
+
 function udpResult(
-  options: NmapOptions, probes: HostProbes, ip: string, port: number,
+  options: NmapOptions, probes: HostProbes, ip: string, port: number, sourcePort: number,
 ): ProbedPort {
   const sent = PathClock.now();
-  const verdict = probes.udpState(ip, port, options.probeShape);
+  const verdict = probes.udpState(ip, port, { ...options.probeShape, sourcePort });
   const { state, replyTtl, reasonFrom } = verdict;
   const rttMs = state === 'open|filtered' ? undefined : PathClock.now() - sent;
   const reason = verdict.reason
     ?? (state === 'open' ? 'udp-response' : state === 'closed' ? 'port-unreach' : 'no-response');
   let service = serviceName(port, 'udp');
   let version: string | undefined;
+  let serviceInfo: PortResult['serviceInfo'];
   if (options.versionScan && state === 'open' && versionScanAllowed(options, port)) {
     const detected = probes.banner(ip, port, options.versionIntensity);
     if (detected) {
       service = detected.service;
       version = detected.version;
+      serviceInfo = serviceInfoOf(detected);
     }
   }
-  return { result: { port, protocol: 'udp', state, service, version, reason, replyTtl, reasonFrom }, rttMs };
+  return { result: { port, protocol: 'udp', state, service, version, ...(serviceInfo === undefined ? {} : { serviceInfo }), reason, replyTtl, reasonFrom }, rttMs };
 }
 
 function isSilentRawProbe(options: NmapOptions, probes: HostProbes, probed: ProbedPort): boolean {
@@ -344,15 +360,20 @@ function isSilentRawProbe(options: NmapOptions, probes: HostProbes, probed: Prob
   return statelessKindOf(options.scanType) !== null && probes.statelessOutcome !== undefined;
 }
 
+function isIgnoredState(options: NmapOptions, state: PortState, count: number): boolean {
+  if (options.debugLevel > 2 || state === 'open') return false;
+  if (state === 'open|filtered' && options.verbosity > 2) return false;
+  if (options.openOnly && state !== 'open|filtered' && state !== 'unfiltered') return true;
+  return count > PORTS_SHOWN_PER_STATE * (options.verbosity + 1 + 20 * options.debugLevel);
+}
+
 function partition(options: NmapOptions, all: PortResult[]): Pick<HostReport, 'ports' | 'notShown'> {
-  const shownStates = new Set<PortState>(options.openOnly ? ['open'] : ['open', 'open|filtered']);
   const byState = new Map<PortState, number>();
   for (const p of all) byState.set(p.state, (byState.get(p.state) ?? 0) + 1);
 
   const collapsed = new Set<PortState>();
   for (const [state, count] of byState) {
-    if (shownStates.has(state)) continue;
-    if (options.openOnly || count > COLLAPSE_THRESHOLD) collapsed.add(state);
+    if (isIgnoredState(options, state, count)) collapsed.add(state);
   }
 
   const ports = all.filter((p) => !collapsed.has(p.state));
@@ -455,7 +476,7 @@ async function buildTrace(
 
 async function scanHost(
   options: NmapOptions, probes: HostProbes, target: string, phases: ScanPhase[],
-  hopCache: Map<string, string>, trace?: TraceContext,
+  hopCache: Map<string, string>, basePorts: UltraScanBasePorts, trace?: TraceContext,
 ): Promise<HostReport | null> {
   const resolved = await probes.resolveTarget(target);
   if (!resolved) return null;
@@ -473,6 +494,7 @@ async function scanHost(
   const onLink = options.disableArpPing || !options.privileged || viaLoopback
     ? null : probes.linkDiscovery?.(resolved.ip);
   const identified = { ip: resolved.ip, hostname: resolved.hostname };
+  const discoveryBase = onLink || !(options.skipDiscovery || viaLoopback) ? basePorts.forDiscovery() : null;
   const info: HostState = onLink
     ? {
         ...identified, up: onLink.mac !== null, mac: onLink.mac ?? undefined,
@@ -482,7 +504,7 @@ async function scanHost(
       ? { ...identified, up: true, reason: 'user-set' }
       : viaLoopback
         ? { ...identified, up: true, reason: 'localhost-response' }
-        : await probes.hostState(resolved, options.discovery);
+        : await probes.hostState(resolved, options.discovery, rawProbeSourcePort(options, discoveryBase!, 0));
 
   const discovery = discoveryPhase(resolved.ip, onLink, options.skipDiscovery || viaLoopback);
   if (discovery) phases.push(discovery);
@@ -534,12 +556,16 @@ async function scanHost(
   });
 
   const all: PortResult[] = [];
-  const probe = (port: number) => options.scanType === 'udp'
-    ? udpResult(options, probes, info.ip, port)
-    : tcpResult(options, probes, info.ip, port, trace);
+  const scanBase = basePorts.forPortScan();
+  const probe = (port: number, retransmission: number) => {
+    const sourcePort = rawProbeSourcePort(options, scanBase, retransmission);
+    return options.scanType === 'udp'
+      ? udpResult(options, probes, info.ip, port, sourcePort)
+      : tcpResult(options, probes, info.ip, port, sourcePort, trace);
+  };
   const silent: number[] = [];
   for (const [index, port] of scanned.entries()) {
-    const probed = probe(port);
+    const probed = probe(port, 0);
     all.push(probed.result);
     if (probed.rttMs !== undefined) times = adjustTimeouts(times, probed.rttMs);
     if (isSilentRawProbe(options, probes, probed)) silent.push(index);
@@ -548,7 +574,7 @@ async function scanHost(
   if (silent.length > 0) {
     await probes.pause?.(times.timeout / 1_000_000);
     for (const index of silent) {
-      const again = probe(scanned[index]);
+      const again = probe(scanned[index], 1);
       all[index] = again.result;
       if (again.rttMs !== undefined) times = adjustTimeouts(times, again.rttMs);
       await yieldWhenSliceIsSpent();
@@ -606,6 +632,7 @@ export async function scan(
   // partagent leurs premiers sauts, et c'est ce qui fait ecrire
   // « Hops 1-N are the same as for … » plutot que de les repeter.
   const hopCache = new Map<string, string>();
+  const basePorts = new UltraScanBasePorts();
   let targetsScanned = 0;
 
   const startedAtMs = performance.now();
@@ -636,7 +663,7 @@ export async function scan(
         hosts.push(listed);
         continue;
       }
-      const report = await scanHost(options, probes, address, phases, hopCache, trace)
+      const report = await scanHost(options, probes, address, phases, hopCache, basePorts, trace)
         ?? (target === address && isIpLiteral(address)
           ? { ip: address, up: false, times: UNMEASURED, downReason: 'no-response', ports: [] }
           : null);

@@ -1,0 +1,10 @@
+{
+  "30": {
+    "command": "show",
+    "reason": "the box is shipped on US/Pacific, the simulated clock of every machine starts on Europe/Paris"
+  },
+  "281": {
+    "command": "sh sys glo",
+    "reason": "the box is shipped on US/Pacific, the simulated clock of every machine starts on Europe/Paris"
+  }
+}

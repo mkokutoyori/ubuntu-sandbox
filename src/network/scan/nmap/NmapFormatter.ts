@@ -65,8 +65,10 @@ function pluralPorts(n: number): string {
  */
 function notShownLine(host: HostReport): string | null {
   if (!host.notShown) return null;
+  const stateTotal = (state: string): number => host.notShown!.groups
+    .filter((group) => group.state === state).reduce((sum, group) => sum + group.ports.length, 0);
   const parts = host.notShown.groups.map((g) =>
-    `${g.ports.length} ${g.state} ${g.protocol} ${pluralPorts(g.ports.length)} (${g.reason})`);
+    `${g.ports.length} ${g.state} ${g.protocol} ${pluralPorts(stateTotal(g.state))} (${g.reason})`);
   return `Not shown: ${parts.join(', ')}`;
 }
 
@@ -96,6 +98,23 @@ function renderTable(host: HostReport, options: NmapOptions): string[] {
   return renderColumns(rows, headers.map((header, i) => ({ header, value: (r: string[]) => r[i] })), NMAP_TABLE);
 }
 
+function distinct(values: readonly string[]): string[] {
+  return [...new Set(values)];
+}
+
+function serviceInfoLine(host: HostReport): string | null {
+  const open = host.ports.filter((port) => port.state === 'open');
+  const ostypes = distinct(open.flatMap((port) => (port.serviceInfo?.ostype === undefined ? [] : [port.serviceInfo.ostype])));
+  const devicetypes = distinct(open.flatMap((port) => (port.serviceInfo?.devicetype === undefined ? [] : [port.serviceInfo.devicetype])));
+  const cpes = distinct(open.flatMap((port) => port.serviceInfo?.cpes ?? []).filter((cpe) => !cpe.startsWith('cpe:/a:')));
+  const fields = [
+    ostypes.length === 0 ? null : `OS${ostypes.length === 1 ? '' : 's'}: ${ostypes.join(', ')}`,
+    devicetypes.length === 0 ? null : `Device${devicetypes.length === 1 ? '' : 's'}: ${devicetypes.join(', ')}`,
+    cpes.length === 0 ? null : `CPE: ${cpes.join(', ')}`,
+  ].filter((field): field is string => field !== null);
+  return fields.length === 0 ? null : `Service Info: ${fields.join('; ')}`;
+}
+
 function renderHost(host: HostReport, options: NmapOptions): string[] {
   // output.cc:1390 : un hote MORT porte sa raison DANS le crochet, ce qui
   // est le seul endroit ou elle puisse tenir — il n'y a pas de ligne
@@ -117,6 +136,10 @@ function renderHost(host: HostReport, options: NmapOptions): string[] {
     ? ` (${numToStringSigdigits(host.times.srtt / 1_000_000, 2)}s latency)` : '';
   lines.push(`Host is up${received}${ttl}${latency}.`);
   const notShown = notShownLine(host);
+  if (notShown && host.ports.length === 0) {
+    const ignored = host.notShown!.groups.reduce((sum, group) => sum + group.ports.length, 0);
+    lines.push(`All ${ignored} scanned ports on ${hostLabel(host)} are in ignored states.`);
+  }
   if (notShown) lines.push(notShown);
   lines.push(...renderTable(host, options));
   // nmap.cc:2339 : `printmacinfo` vient APRES la table des ports et AVANT
@@ -138,6 +161,8 @@ function renderHost(host: HostReport, options: NmapOptions): string[] {
     lines.push(`Network Distance: ${host.distanceHops} `
       + `${host.distanceHops === 1 ? 'hop' : 'hops'}`);
   }
+  const serviceInfo = serviceInfoLine(host);
+  if (serviceInfo) lines.push(serviceInfo);
   // nmap.cc:2345 : la trace vient apres l'identification du service et
   // avant les temps, et un hote sans aucun saut n'a pas de section.
   if (host.trace) lines.push(...renderTrace(host.trace, host.ip));

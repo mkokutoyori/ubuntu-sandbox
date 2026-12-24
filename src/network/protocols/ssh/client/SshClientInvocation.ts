@@ -1,8 +1,11 @@
 import type { ISshLocalFs } from '../ISshLocalFs';
+import { sshPathOfWindowsFileName, windowsPathOfSshPath } from '../localFs/WindowsSshLocalFs';
 import { loadClientConfigOptions, SshClientSettings, type ClientConfigLocations } from './SshClientSettings';
 
 export interface ClientPlatformLayout {
   readonly home: string;
+  readonly profileDirectory: string;
+  readonly localPathOf: (fileName: string) => string;
   readonly userConfig: string;
   readonly systemConfig: string;
   readonly systemKnownHosts: readonly string[];
@@ -21,6 +24,8 @@ export interface ClientInvocation {
 export function linuxClientLayout(home: string): ClientPlatformLayout {
   return {
     home,
+    profileDirectory: home,
+    localPathOf: (fileName) => fileName,
     userConfig: `${home}/.ssh/config`,
     systemConfig: '/etc/ssh/ssh_config',
     systemKnownHosts: ['/etc/ssh/ssh_known_hosts', '/etc/ssh/ssh_known_hosts2'],
@@ -30,6 +35,8 @@ export function linuxClientLayout(home: string): ClientPlatformLayout {
 export function windowsClientLayout(home: string): ClientPlatformLayout {
   return {
     home,
+    profileDirectory: windowsPathOfSshPath(home),
+    localPathOf: sshPathOfWindowsFileName,
     userConfig: `${home}/.ssh/config`,
     systemConfig: '/ProgramData/ssh/ssh_config',
     systemKnownHosts: ['/ProgramData/ssh/ssh_known_hosts', '/ProgramData/ssh/ssh_known_hosts2'],
@@ -138,15 +145,6 @@ export function missingIdentityWarnings(
     : [`Warning: Identity file ${shown(file, index)} not accessible: No such file or directory.`]));
 }
 
-export function typedIdentityFiles(flags: readonly string[]): string[] {
-  const typed: string[] = [];
-  flags.forEach((flag, index) => {
-    if (flag === '-i' && flags[index + 1] !== undefined) typed.push(flags[index + 1]);
-    else if (flag.startsWith('-i') && flag.length > 2) typed.push(flag.slice(2));
-  });
-  return typed;
-}
-
 export function resolveClientInvocation(invocation: ClientInvocation): SshClientSettings {
   const at = invocation.target.lastIndexOf('@');
   const typedHost = at >= 0 ? invocation.target.slice(at + 1) : invocation.target;
@@ -167,6 +165,8 @@ export function resolveClientInvocation(invocation: ClientInvocation): SshClient
   );
   return SshClientSettings.resolve([...commandLine, ...fromFiles], {
     home: invocation.layout.home,
+    profileDirectory: invocation.layout.profileDirectory,
+    localPathOf: invocation.layout.localPathOf,
     localUser: invocation.localUser,
     localHostName: invocation.localHostName,
     typedHost,

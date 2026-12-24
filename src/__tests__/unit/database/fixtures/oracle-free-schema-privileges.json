@@ -1,0 +1,353 @@
+{
+ "reference": "Oracle Database Free 23.26.4, PDB FREEPDB1",
+ "corpus": [
+  {
+   "id": 1,
+   "kind": "ddl",
+   "sql": "CREATE USER zzs IDENTIFIED BY \"Zzs_pass_123\""
+  },
+  {
+   "id": 2,
+   "kind": "ddl",
+   "sql": "CREATE USER zzo IDENTIFIED BY \"Zzo_pass_123\""
+  },
+  {
+   "id": 3,
+   "kind": "ddl",
+   "sql": "GRANT CREATE SESSION, CREATE TABLE, UNLIMITED TABLESPACE TO zzo"
+  },
+  {
+   "id": 4,
+   "kind": "ddl",
+   "sql": "GRANT CREATE SESSION TO zzs"
+  },
+  {
+   "id": 5,
+   "kind": "ddl",
+   "sql": "CREATE TABLE zzo.t1 (id NUMBER)"
+  },
+  {
+   "id": 6,
+   "kind": "ddl",
+   "sql": "INSERT INTO zzo.t1 VALUES (1)"
+  },
+  {
+   "id": 7,
+   "kind": "ddl",
+   "sql": "GRANT SELECT ANY TABLE ON SCHEMA zzo TO zzs"
+  },
+  {
+   "id": 8,
+   "kind": "query",
+   "sql": "SELECT grantee, privilege, schema, admin_option, common, inherited FROM dba_schema_privs WHERE grantee = 'ZZS' ORDER BY 2"
+  },
+  {
+   "id": 9,
+   "kind": "query",
+   "sql": "SELECT * FROM dba_schema_privs WHERE grantee = 'ZZS'"
+  },
+  {
+   "id": 10,
+   "kind": "ddl",
+   "sql": "GRANT SELECT ANY TABLE ON SCHEMA zzo TO zzs WITH ADMIN OPTION"
+  },
+  {
+   "id": 11,
+   "kind": "query",
+   "sql": "SELECT privilege, schema, admin_option FROM dba_schema_privs WHERE grantee = 'ZZS' ORDER BY 2"
+  },
+  {
+   "id": 12,
+   "kind": "ddl",
+   "sql": "GRANT SELECT ANY TABLE ON SCHEMA nosuch TO zzs"
+  },
+  {
+   "id": 13,
+   "kind": "ddl",
+   "sql": "GRANT SELECT ANY TABLE ON SCHEMA zzo TO nosuch"
+  },
+  {
+   "id": 14,
+   "kind": "ddl",
+   "sql": "GRANT CREATE SESSION ON SCHEMA zzo TO zzs"
+  },
+  {
+   "id": 15,
+   "kind": "ddl",
+   "sql": "GRANT INSERT ANY TABLE, UPDATE ANY TABLE ON SCHEMA zzo TO zzs"
+  },
+  {
+   "id": 16,
+   "kind": "query",
+   "sql": "SELECT privilege, schema FROM dba_schema_privs WHERE grantee = 'ZZS' ORDER BY 1"
+  },
+  {
+   "id": 17,
+   "kind": "query",
+   "sql": "SELECT privilege FROM dba_sys_privs WHERE grantee = 'ZZS'"
+  },
+  {
+   "id": 18,
+   "kind": "query",
+   "sql": "SELECT privilege, schema FROM user_schema_privs ORDER BY 1"
+  },
+  {
+   "id": 19,
+   "kind": "ddl",
+   "sql": "REVOKE SELECT ANY TABLE ON SCHEMA zzo FROM zzs"
+  },
+  {
+   "id": 20,
+   "kind": "ddl",
+   "sql": "REVOKE SELECT ANY TABLE ON SCHEMA zzo FROM zzs"
+  },
+  {
+   "id": 21,
+   "kind": "query",
+   "sql": "SELECT privilege, schema FROM dba_schema_privs WHERE grantee = 'ZZS' ORDER BY 1"
+  },
+  {
+   "id": 22,
+   "kind": "ddl",
+   "sql": "DROP USER zzo CASCADE"
+  },
+  {
+   "id": 23,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM dba_schema_privs WHERE grantee = 'ZZS'"
+  },
+  {
+   "id": 24,
+   "kind": "ddl",
+   "sql": "DROP USER zzs CASCADE"
+  }
+ ],
+ "real": {
+  "1": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "2": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "3": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "4": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "5": {
+   "error": null,
+   "message": "Table created.",
+   "header": null,
+   "rows": []
+  },
+  "6": {
+   "error": null,
+   "message": "1 row created.",
+   "header": null,
+   "rows": []
+  },
+  "7": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "8": {
+   "error": null,
+   "message": null,
+   "header": [
+    "GRANTEE",
+    "PRIVILEGE",
+    "SCHEMA",
+    "ADMIN_OPTION",
+    "COMMON",
+    "INHERITED"
+   ],
+   "rows": [
+    [
+     "ZZS",
+     "SELECT ANY TABLE",
+     "ZZO",
+     "NO",
+     "NO",
+     "NO"
+    ]
+   ]
+  },
+  "9": {
+   "error": null,
+   "message": null,
+   "header": [
+    "GRANTEE",
+    "PRIVILEGE",
+    "SCHEMA",
+    "ADMIN_OPTION",
+    "COMMON",
+    "INHERITED"
+   ],
+   "rows": [
+    [
+     "ZZS",
+     "SELECT ANY TABLE",
+     "ZZO",
+     "NO",
+     "NO",
+     "NO"
+    ]
+   ]
+  },
+  "10": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "11": {
+   "error": null,
+   "message": null,
+   "header": [
+    "PRIVILEGE",
+    "SCHEMA",
+    "ADMIN_OPTION"
+   ],
+   "rows": [
+    [
+     "SELECT ANY TABLE",
+     "ZZO",
+     "YES"
+    ]
+   ]
+  },
+  "12": {
+   "error": "ORA-25705: Schema \"NOSUCH\" does not exist.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "13": {
+   "error": "ORA-01917: user or role 'NOSUCH' does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "14": {
+   "error": "ORA-00990: missing or invalid privilege",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "15": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "16": {
+   "error": null,
+   "message": null,
+   "header": [
+    "PRIVILEGE",
+    "SCHEMA"
+   ],
+   "rows": [
+    [
+     "INSERT ANY TABLE",
+     "ZZO"
+    ],
+    [
+     "SELECT ANY TABLE",
+     "ZZO"
+    ],
+    [
+     "UPDATE ANY TABLE",
+     "ZZO"
+    ]
+   ]
+  },
+  "17": {
+   "error": null,
+   "message": null,
+   "header": [
+    "PRIVILEGE"
+   ],
+   "rows": [
+    [
+     "CREATE SESSION"
+    ]
+   ]
+  },
+  "18": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "19": {
+   "error": null,
+   "message": "Revoke succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "20": {
+   "error": "ORA-25709: schema privileges not granted to \"ZZS\"",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "21": {
+   "error": null,
+   "message": null,
+   "header": [
+    "PRIVILEGE",
+    "SCHEMA"
+   ],
+   "rows": [
+    [
+     "INSERT ANY TABLE",
+     "ZZO"
+    ],
+    [
+     "UPDATE ANY TABLE",
+     "ZZO"
+    ]
+   ]
+  },
+  "22": {
+   "error": null,
+   "message": "User dropped.",
+   "header": null,
+   "rows": []
+  },
+  "23": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "24": {
+   "error": null,
+   "message": "User dropped.",
+   "header": null,
+   "rows": []
+  }
+ }
+}

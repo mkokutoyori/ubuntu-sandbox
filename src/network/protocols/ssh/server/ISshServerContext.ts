@@ -1,3 +1,6 @@
+import type { WrittenChunk } from '@/bash/runtime/OutputLog';
+import type { RequiredAuthentication } from './RequiredAuthentication';
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * ISshServerContext — contract every device implements to host an SSH server.
  *
@@ -38,12 +41,14 @@ export interface SshServerConfig {
 }
 
 export interface ILinuxShell {
+  readonly greeting?: string;
   readonly streamSession?: unknown;
   takeSessionHold?(): number;
   execute(line: string, onProgress?: (text: string) => void, stdin?: string): Promise<{
     stdout: string;
     stderr: string;
     exitCode: number;
+    chunks?: readonly WrittenChunk[];
     /**
      * The remote asked for the screen to be wiped (`cls` on cmd, `clear`
      * on a POSIX shell). Clearing is the client's job, so the intent has
@@ -60,6 +65,7 @@ export interface ILinuxShell {
     /** The line logged the session out, using the remote's own exit word. */
     sessionEnded?: boolean;
   }>;
+  refuseInput?(): string;
   /** Feed back the value the client collected for a pending challenge. */
   provideInput?(value: string): Promise<{
     stdout: string;
@@ -74,6 +80,7 @@ export interface ILinuxShell {
    * remote offers no completion (docs/PRD-SSH-Unification.md §4bis B1).
    */
   getCompletions?(line: string): string[];
+  completionDetail?(line: string, cursor?: number): { readonly items: readonly CompletionItem[]; readonly start: number; readonly end: number } | null;
   /** Completion that needs a round trip (a nested hop's own candidates). */
   getCompletionsAsync?(line: string): Promise<string[] | null>;
   /** Ctrl+C reaching a job that runs below this shell (a nested hop). */
@@ -114,6 +121,7 @@ export interface ILinuxShell {
    * session (docs/PRD-SSH-Unification.md §4bis B2).
    */
   isNested?(): boolean;
+  nestedCompletionStyle?(): 'readline' | 'cycling' | null;
   /**
    * Output this shell produces on its own, with no line to attach it to:
    * a router's `debug` traces and its `terminal monitor` syslog. The
@@ -161,7 +169,7 @@ export interface ISshServerContext {
   hostCertificates?(): HostCertificateBinding[];
   readonly config: Readonly<SshServerConfig>;
   readonly auth: ISshAuthContext;
-  getFilesystem(userCtx: SshUserContext): ISftpFileSystem;
+  getFilesystem(userCtx: SshUserContext, clientIp?: string): ISftpFileSystem;
   /**
    * @param opts.interactive True for a persistent `shell_open`/`shell_input`
    * channel (a real pty — colorized output, hung-up on close); false/omitted
@@ -195,10 +203,11 @@ export interface ISshServerContext {
    * line the session landed on. Null (or an absent implementation) means
    * the line never times out, which is what a POSIX sshd does.
    */
-  execIdleTimeoutMs?(): number | null;
+  execIdleTimeoutMs?(username?: string): number | null;
   getMotd(session?: { readonly user: string; readonly ip: string; readonly port?: number }): string;
   getLastLogin(user: string): string | null;
   recordLogin(user: string, fromIp: string): void;
+  attachTerminal?(user: string, fromIp: string): void;
   /**
    * Optional logout hook fired by SshServerHandler when an authenticated
    * session ends (channel close, client disconnect, or transport drop).
@@ -253,14 +262,16 @@ export interface ISshServerContext {
   accountNames?(): SftpAccountNames;
   rootMayLogIn?(method: 'password' | 'publickey', keyForcesCommand?: boolean): boolean;
   admittedKey?(user: string, publicKey: string, source: KeySource): AuthorizedKey | null;
+  readonly shellReadsScripts?: boolean;
   originalCommandLine?(forced: string, asked: string): string;
   forcedCommand?(user: SshUserContext, clientIp: string, keyOptions: AuthorizedKeyOptions | null): string | null;
-  loginShellRefusal?(user: SshUserContext): { readonly output: string; readonly exitCode: number } | null;
+  loginShellRefusal?(user: SshUserContext, clientIp?: string): { readonly output: string; readonly exitCode: number } | null;
   subsystemAdmitted?(name: string, user: SshUserContext): boolean;
   sftpService?(user: SshUserContext, clientIp: string, launch: SftpLaunch, keyOptions: AuthorizedKeyOptions | null): SftpServicePlan;
-  sftpSessionRoot?(user: SshUserContext): string;
+  sftpSessionRoot?(user: SshUserContext, clientIp?: string): string;
   readonly maxAuthTriesDisconnect?: string;
   maxAuthTriesFor?(user: string, clientIp: string): number;
+  requiredAuthentication?(user: string, clientIp: string): RequiredAuthentication;
   authMethodEnabled?(user: string, clientIp: string, method: 'password' | 'publickey' | 'keyboard-interactive'): boolean;
   availableMethodsFor?(user: string, clientIp: string): readonly AuthMethodType[];
 }

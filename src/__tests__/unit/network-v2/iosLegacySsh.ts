@@ -1,8 +1,5 @@
 import type { SshAlgorithmPreferences } from '@/network/protocols/ssh/transport/SshTransport';
-import {
-  IMPLEMENTED_CIPHERS, IMPLEMENTED_HOST_KEY_ALGORITHMS, IMPLEMENTED_KEX_METHODS, IMPLEMENTED_MACS,
-  resolveAlgorithmDirectives,
-} from '@/network/protocols/ssh/transport/SshAlgorithms';
+import { resolveAlgorithmDirectives } from '@/network/protocols/ssh/transport/SshAlgorithms';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { ISshLocalFs } from '@/network/protocols/ssh/ISshLocalFs';
 import { knownHostsPathFor, sshLocalFsFor, sshLocalIdentityFor } from '@/network/protocols/ssh/localFs/sshLocalFsFor';
@@ -61,7 +58,7 @@ export function allowLegacyIosSshServer(device: Equipment): void {
     const path = '/etc/ssh/sshd_config';
     const current = vfs.readFile(path) ?? '';
     vfs.writeFile(path, IOS_LEGACY_SSHD_DIRECTIVES + current, 0, 0, 0o022);
-    dev.executeShellCommandSync?.('systemctl reload ssh');
+    dev.executeShellCommandSync?.('sudo systemctl reload ssh');
     return;
   }
   const wfs = dev.getFileSystem?.();
@@ -82,17 +79,6 @@ export async function allowLegacyIosSshServerOnVrp(device: Equipment): Promise<v
     'ssh server hmac sha1 sha1_96',
     'quit',
   ]) await router.executeCommand(command);
-}
-
-export function allowLegacyIosSshServerOnFortiOs(shell: { execute(line: string): unknown }): void {
-  for (const line of [
-    'config system global',
-    `set ssh-kex-algo ${IMPLEMENTED_KEX_METHODS.join(' ')}`,
-    `set ssh-hostkey-algo ${IMPLEMENTED_HOST_KEY_ALGORITHMS.join(' ')}`,
-    `set ssh-enc-algo ${IMPLEMENTED_CIPHERS.join(' ')}`,
-    `set ssh-mac-algo ${IMPLEMENTED_MACS.join(' ')}`,
-    'end',
-  ]) shell.execute(line);
 }
 
 const VRP_ALGORITHMS = [
@@ -136,9 +122,6 @@ export async function interoperateWithIos15(device: Equipment): Promise<void> {
       return;
     case 'firewall-cisco':
       await run(['enable', 'configure terminal', 'ssh key-exchange group dh-group14-sha1', 'end']);
-      return;
-    case 'firewall-fortinet':
-      allowLegacyIosSshServerOnFortiOs((device as unknown as { getShell(): { execute(line: string): unknown } }).getShell());
       return;
     default:
       return;

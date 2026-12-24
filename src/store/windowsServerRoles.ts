@@ -4,6 +4,7 @@ import type { TransportRule } from '@/network/devices/windows/server/exchange/Tr
 import type { DhcpKeptLease } from '@/network/devices/windows/server/dhcp/WindowsDhcpServerRole';
 import { certToPem, pemToCert, pemToPrivateKey, privateKeyToPem } from '@/network/pki/pem';
 import { reserveCertificateSerial } from '@/network/pki/serialReservation';
+import type { WsusState } from '@/network/devices/windows/server/wsus/WsusRole';
 import type { NpsState } from '@/network/devices/windows/server/nps/WindowsNpsRole';
 import type { AppPoolInfo, IisStateDelta, WebsiteInfo } from '@/network/devices/windows/server/iis/WindowsIisRole';
 import type {
@@ -33,6 +34,14 @@ interface DhcpScopeState {
   options: Array<{ optionId: number; values: string[] }>;
 }
 
+interface SmbShareState {
+  name: string;
+  path: string;
+  description: string;
+  permissions: Array<{ principal: string; access: 'Full' | 'Change' | 'Read' }>;
+  encryptData?: boolean;
+}
+
 interface DsDnsRecordState {
   zone: string;
   name: string;
@@ -51,12 +60,14 @@ interface ExchangeState {
 }
 
 export interface WindowsServerRolesState {
+  smbShares?: SmbShareState[];
   exchange?: ExchangeState;
   dnsZones?: DnsZoneState[];
   dsDnsRecords?: DsDnsRecordState[];
   iis?: IisStateDelta;
   adcs?: AdcsPersistedState;
   nps?: NpsState;
+  wsus?: WsusState;
   dhcp?: {
     scopes: DhcpScopeState[];
     exclusions: Array<{ start: string; end: string }>;
@@ -291,7 +302,40 @@ const npsPolicies: RolePersister = {
   },
 };
 
-const PERSISTERS: readonly RolePersister[] = [exchange, dnsZones, dsDnsRecords, dhcpScopes, iisSites, adcsAuthority, npsPolicies];
+const wsusDecisions: RolePersister = {
+  capture(server) {
+    const state = server.getWsusRole()?.exportState();
+    return state ? { wsus: state } : {};
+  },
+  restore(server, state) {
+    if (state.wsus) server.getWsusRole()?.restoreState(state.wsus);
+  },
+};
+
+const smbShares: RolePersister = {
+  capture(server, twin) {
+    const factory = new Set(twin.smbShares.list().map((share) => share.name.toLowerCase()));
+    const shares = server.smbShares.list()
+      .filter((share) => !share.special && !factory.has(share.name.toLowerCase()))
+      .map((share) => server.smbShares.toView(share))
+      .filter((view) => !['sysvol', 'netlogon'].includes(view.name.toLowerCase()))
+      .map((view): SmbShareState => ({
+        name: view.name, path: view.path, description: view.description, permissions: view.permissions, ...(view.encryptData ? { encryptData: true } : {}),
+      }));
+    return shares.length > 0 ? { smbShares: shares } : {};
+  },
+  restore(server, state) {
+    for (const saved of state.smbShares ?? []) {
+      server.smbShares.add(saved.name, saved.path, {
+        description: saved.description,
+        permissions: new Map(saved.permissions.map((entry) => [entry.principal, entry.access])),
+        encryptData: saved.encryptData === true,
+      });
+    }
+  },
+};
+
+const PERSISTERS: readonly RolePersister[] = [smbShares, exchange, dnsZones, dsDnsRecords, dhcpScopes, iisSites, adcsAuthority, npsPolicies, wsusDecisions];
 
 export function captureWindowsServerRoles(server: WindowsServer, twin: WindowsServer): WindowsServerRolesState | undefined {
   const state = Object.assign({}, ...PERSISTERS.map((p) => p.capture(server, twin))) as WindowsServerRolesState;

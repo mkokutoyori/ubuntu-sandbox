@@ -13,7 +13,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { EzvpnServer, type MapClientPolicy } from './ezvpn/EzvpnServer';
 import { EzvpnClient } from './ezvpn/EzvpnClient';
 
-import { findIpsecTransform } from './transforms';
+import { findIpsecTransform, isCombinedModeAuthentication, sameIpsecTransforms } from './transforms';
 import {
   IPAddress, SubnetMask,
   IPv4Packet, ESPPacket, AHPacket, UDPPacket,
@@ -30,18 +30,20 @@ import {
   SecurityPolicy, SPDAction, SPDDirection,
   SACryptoKeys, SATrafficSelector, SADscpEcnConfig,
   MulticastIPSecSA,
-  IkeMessage, IkeOfferMessage, IkeAcceptMessage,
+  IkeMessage, IkeOfferMessage, IkeAcceptMessage, IkeEapMessage, EapClientCredentials,
   IkePolicyProposal, IkeTransformProposal,
   IkeV2ProposalWire, IkeV2Chosen,
   GdoiMessage, GdoiGroupRegister, GdoiGroupConfig, isIkeMessage, isGdoiMessage,
 } from './IPSecTypes';
 import { Logger } from '../core/Logger';
 import { tryIpToUint32 } from '../core/ip';
+import type { InnerAuthServer, InnerAuthPeer } from '../radius/eaptls/InnerAuth';
+import { PeapMsChapV2InnerAuthPeer } from '../radius/eaptls/PeapMsChapV2InnerAuth';
+import { decodeEapPacket } from '../radius/eap';
 import {
-  prfPlus, hmac, type HashAlgorithm, MD5, SHA1, SHA256, sha256,
+  prfPlus, hmac, type HashAlgorithm, MD5, SHA1, SHA256, SHA384, SHA512, sha256,
   utf8ToBytes, bytesToHex, hexToBytes,
-  aesCbcEncrypt, aesCbcDecrypt,
-  aesGcmEncrypt, aesGcmDecrypt,
+  aesGcmEncrypt, aesGcmDecrypt, chacha20Poly1305Encrypt, chacha20Poly1305Decrypt,
 } from '@/crypto';
 import { encodePacket, decodePacket } from './packetCodec';
 import { computeOuterTos, ecnOnDecapsulatedTos } from './DscpTunnelMarker';
@@ -61,7 +63,10 @@ import {
   Drop,
   Reject,
 } from '../core/FilterChain';
-import { tripleDesCbcEncrypt, tripleDesCbcDecrypt } from '../../crypto/cipher/des';
+import {
+  AES_FAMILY, ARIA_FAMILY, DES_FAMILY, SEED_FAMILY, TRIPLE_DES_FAMILY, type BlockCipherFamily,
+} from '../../crypto/cipher/blockCiphers';
+import { createModeTransform, pkcs7Pad, pkcs7Unpad } from '../../crypto/cipher/blockModes';
 import { generateIkeKeyShare, ikeSharedSecret } from './IkeKeyExchange';
 import type { IkeKeyPair } from './IkeKeyExchange';
 import { DEFAULT_SA_LIFETIME_KILOBYTES, DEFAULT_SA_LIFETIME_SECONDS, formatSaLifetime } from './SaLifetime';
@@ -195,10 +200,11 @@ const AH_OVERHEAD_BASE = 24;
  */
 export function ikeKeymatSeed(
   psk: string, dhSecret: string | null, loSpi: number, hiSpi: number,
-  transforms: readonly string[],
+  transforms: readonly string[], ppk?: string,
 ): string {
   const agreed = dhSecret ?? 'no-dh';
-  return `ipsec-keymat|${psk}|${agreed}|${loSpi}|${hiSpi}|${transforms.join(',')}`;
+  const mixed = ppk === undefined ? '' : `|ppk:${ppk}`;
+  return `ipsec-keymat|${psk}|${agreed}|${loSpi}|${hiSpi}|${transforms.join(',')}${mixed}`;
 }
 
 function deriveKeymatHex(secret: string, label: string, bits: number): string {
@@ -247,23 +253,27 @@ function deriveCryptoKeys(transforms: string[], keymatSeed: string): SACryptoKey
     espAuthAlgorithm,
     espAuthKey: espAuthKeyLength > 0 ? deriveKeymatHex(keymatSeed, 'esp-auth', espAuthKeyLength) : '',
     espAuthKeyLength,
-    espEncSalt: /^aes-gcm/.test(espEncAlgorithm) ? deriveKeymatHex(keymatSeed, 'esp-gcm-salt', 32) : undefined,
+    espEncSalt: espAeadFor(espEncAlgorithm) !== undefined ? deriveKeymatHex(keymatSeed, 'esp-gcm-salt', 32) : undefined,
     ahAuthAlgorithm,
     ahAuthKey: ahAuthKeyLength > 0 ? deriveKeymatHex(keymatSeed, 'ah-auth', ahAuthKeyLength) : '',
     ahAuthKeyLength,
   };
 }
 
-/**
- * Map an ESP/AH integrity transform name to the hash backing its HMAC.
- * Returns null for transforms the simulator does not model with a real hash
- * (GCM inline auth, SHA-384/512) — those simply get no ICV.
- */
+const ISAKMP_SYNONYMS: Readonly<Record<string, string>> = Object.freeze({ sha: 'sha1', 'aes 128': 'aes' });
+
+function canonicalIsakmpWord(word: string): string {
+  const lower = word.toLowerCase();
+  return ISAKMP_SYNONYMS[lower] ?? lower;
+}
+
 function espIcvHash(authAlgorithm: string): HashAlgorithm | null {
   switch (authAlgorithm) {
     case 'hmac-md5': return MD5;
     case 'hmac-sha-1': return SHA1;
     case 'hmac-sha-256': return SHA256;
+    case 'hmac-sha-384': return SHA384;
+    case 'hmac-sha-512': return SHA512;
     default: return null;
   }
 }
@@ -312,15 +322,39 @@ function ikeKeyLength(enc: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-/** True when the SA negotiated AES-GCM (combined encryption + authentication). */
-function espIsGcm(espEncAlgorithm: string): boolean {
-  return /^aes-gcm/.test(espEncAlgorithm);
+interface EspAead {
+  seal(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, plaintext: Uint8Array): { ciphertext: Uint8Array; tag: Uint8Array };
+  open(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, ciphertext: Uint8Array, tag: Uint8Array): Uint8Array | null;
 }
 
-/** True when the SA negotiated a real (AES-CBC or AES-GCM) confidentiality transform. */
-function espEncrypts(cryptoKeys: SACryptoKeys): boolean {
-  return (/^aes-cbc/.test(cryptoKeys.espEncAlgorithm) || espIsGcm(cryptoKeys.espEncAlgorithm))
-    && cryptoKeys.espEncKey.length > 0;
+const ESP_AEADS: ReadonlyArray<readonly [string, EspAead]> = [
+  ['aes-gcm', { seal: aesGcmEncrypt, open: aesGcmDecrypt }],
+  ['chacha20-poly1305', { seal: chacha20Poly1305Encrypt, open: chacha20Poly1305Decrypt }],
+];
+
+const ESP_CBC_FAMILIES: ReadonlyArray<readonly [string, BlockCipherFamily]> = [
+  ['aes-cbc', AES_FAMILY],
+  ['3des-cbc', TRIPLE_DES_FAMILY],
+  ['des-cbc', DES_FAMILY],
+  ['aria-cbc', ARIA_FAMILY],
+  ['seed-cbc', SEED_FAMILY],
+];
+
+function espAeadFor(algorithm: string): EspAead | undefined {
+  return ESP_AEADS.find(([prefix]) => algorithm.startsWith(prefix))?.[1];
+}
+
+function espCbcFamily(cryptoKeys: SACryptoKeys): BlockCipherFamily | undefined {
+  if (cryptoKeys.espEncKey.length === 0) return undefined;
+  return ESP_CBC_FAMILIES.find(([prefix]) => cryptoKeys.espEncAlgorithm.startsWith(prefix))?.[1];
+}
+
+function cbcSeal(family: BlockCipherFamily, key: Uint8Array, iv: Uint8Array, plaintext: Uint8Array): Uint8Array {
+  return createModeTransform('cbc', family.create(key), 'encrypt', iv).update(pkcs7Pad(plaintext, family.blockSize));
+}
+
+function cbcOpen(family: BlockCipherFamily, key: Uint8Array, iv: Uint8Array, ciphertext: Uint8Array): Uint8Array {
+  return pkcs7Unpad(createModeTransform('cbc', family.create(key), 'decrypt', iv).update(ciphertext), family.blockSize);
 }
 
 /** Per-packet IV, derived deterministically (carried in the ciphertext). */
@@ -350,47 +384,23 @@ function sealedInner(p: IPv4Packet): IPv4Packet {
   return { ...p, sourceIP: new IPAddress('0.0.0.0'), destinationIP: new IPAddress('0.0.0.0'), payload: { type: 'esp-encrypted' } };
 }
 
-/**
- * Apply confidentiality + integrity to an outbound ESP payload. AES-GCM
- * (AEAD) encrypts and authenticates in one pass, producing its own tag —
- * no separate HMAC. AES-CBC encrypts the serialized inner packet, then a
- * separate HMAC ICV is computed over the ciphertext (RFC 4303 §3.4.4).
- * Mutates `esp` in place.
- */
-function espIsTripleDes(algorithm: string): boolean {
-  return algorithm.startsWith('3des');
-}
-
-function padToBlock(data: Uint8Array, block: number): Uint8Array {
-  const remainder = data.length % block;
-  if (remainder === 0 && data.length > 0) return data;
-
-  const padded = new Uint8Array(data.length + (block - remainder));
-  padded.set(data);
-  return padded;
-}
-
 export function sealAndSignEsp(cryptoKeys: SACryptoKeys, esp: ESPPacket): void {
-  if (espIsGcm(cryptoKeys.espEncAlgorithm) && cryptoKeys.espEncKey.length > 0) {
+  const aead = espAeadFor(cryptoKeys.espEncAlgorithm);
+  if (aead !== undefined && cryptoKeys.espEncKey.length > 0) {
     const key = hexToBytes(cryptoKeys.espEncKey);
     const explicitIV = deterministicEspIV(esp.spi, esp.sequenceNumber, cryptoKeys.espEncKey).subarray(0, 8);
     const nonce = gcmNonce(cryptoKeys.espEncSalt, explicitIV);
     const aad = espGcmAAD(esp.spi, esp.sequenceNumber);
-    const { ciphertext, tag } = aesGcmEncrypt(key, nonce, aad, encodePacket(esp.innerPacket));
+    const { ciphertext, tag } = aead.seal(key, nonce, aad, encodePacket(esp.innerPacket));
     esp.ciphertext = bytesToHex(explicitIV) + bytesToHex(ciphertext);
     esp.innerPacket = sealedInner(esp.innerPacket);
     esp.icv = bytesToHex(tag);
     return;
   }
-  if (espEncrypts(cryptoKeys)) {
-    const key = hexToBytes(cryptoKeys.espEncKey);
-    const triple = espIsTripleDes(cryptoKeys.espEncAlgorithm);
-    const iv = deterministicEspIV(esp.spi, esp.sequenceNumber, cryptoKeys.espEncKey)
-      .subarray(0, triple ? 8 : 16);
-    const plaintext = encodePacket(esp.innerPacket);
-    const ct = triple
-      ? tripleDesCbcEncrypt(key, iv, padToBlock(plaintext, 8))
-      : aesCbcEncrypt(key, iv, plaintext);
+  const family = espCbcFamily(cryptoKeys);
+  if (family !== undefined) {
+    const iv = deterministicEspIV(esp.spi, esp.sequenceNumber, cryptoKeys.espEncKey).subarray(0, family.blockSize);
+    const ct = cbcSeal(family, hexToBytes(cryptoKeys.espEncKey), iv, encodePacket(esp.innerPacket));
     esp.ciphertext = bytesToHex(iv) + bytesToHex(ct);
     esp.innerPacket = sealedInner(esp.innerPacket);
   }
@@ -401,24 +411,23 @@ export function sealAndSignEsp(cryptoKeys: SACryptoKeys, esp: ESPPacket): void {
 export function openEsp(cryptoKeys: SACryptoKeys, esp: ESPPacket): IPv4Packet | null {
   if (esp.ciphertext === undefined) return esp.innerPacket;
   try {
-    if (espIsGcm(cryptoKeys.espEncAlgorithm)) {
+    const aead = espAeadFor(cryptoKeys.espEncAlgorithm);
+    if (aead !== undefined) {
       const key = hexToBytes(cryptoKeys.espEncKey);
       const explicitIV = hexToBytes(esp.ciphertext.slice(0, 16));
       const ct = hexToBytes(esp.ciphertext.slice(16));
       const nonce = gcmNonce(cryptoKeys.espEncSalt, explicitIV);
       const aad = espGcmAAD(esp.spi, esp.sequenceNumber);
       const tag = hexToBytes(esp.icv ?? '');
-      const pt = aesGcmDecrypt(key, nonce, aad, ct, tag);
+      const pt = aead.open(key, nonce, aad, ct, tag);
       return pt ? decodePacket(pt) : null;
     }
-    const key = hexToBytes(cryptoKeys.espEncKey);
-    const triple = espIsTripleDes(cryptoKeys.espEncAlgorithm);
-    const ivHex = triple ? 16 : 32;
+    const family = espCbcFamily(cryptoKeys);
+    if (family === undefined) return null;
+    const ivHex = family.blockSize * 2;
     const iv = hexToBytes(esp.ciphertext.slice(0, ivHex));
     const ct = hexToBytes(esp.ciphertext.slice(ivHex));
-    return decodePacket(triple
-      ? tripleDesCbcDecrypt(key, iv, ct)
-      : aesCbcDecrypt(key, iv, ct));
+    return decodePacket(cbcOpen(family, hexToBytes(cryptoKeys.espEncKey), iv, ct));
   } catch {
     return null;
   }
@@ -614,7 +623,7 @@ function multicastSAKey(spi: number, groupAddress: string): string {
 export type IkeConfigVerdict = IkeConfigReply | string | undefined;
 
 export type IkeConfigMethod = (
-  peerIP: string, request: IkeConfigRequest,
+  peerIP: string, request: IkeConfigRequest, negotiated?: CryptoMapEntry | null,
 ) => IkeConfigVerdict | Promise<IkeConfigVerdict>;
 
 const DEFAULT_ISAKMP_POLICIES: readonly ISAKMPPolicy[] = Object.freeze([
@@ -643,6 +652,7 @@ export class IPSecEngine implements IProtocolEngine {
   readonly identityLists = new Map<string, CryptoIdentityList>();
   private readonly mapClientPolicies = new Map<string, MapClientPolicy>();
   private configMethod: IkeConfigMethod | null = null;
+  private readonly negotiatedEntries = new Map<string, CryptoMapEntry>();
   private readonly configRequests = new Map<string, IkeConfigRequest>();
   private readonly configReplies = new Map<string, IkeConfigReply>();
 
@@ -714,7 +724,9 @@ export class IPSecEngine implements IProtocolEngine {
     entry: CryptoMapEntry; egressIface: string; localIP: string;
     apparentSrcIP: string; spiInitIn: number; offer: IkeOfferMessage;
     keyPair?: IkeKeyPair; rsaNonce?: string;
+    eapPeer?: InnerAuthPeer; eapSucceeded?: boolean; serverAuthenticated?: boolean;
   }>();
+  private readonly eapExchanges = new Map<string, { server: InnerAuthServer; offer: IkeOfferMessage; dstIp: string }>();
   private natKeepaliveInterval: number = 0;
   private readonly natKeepaliveTimers: Map<string, symbol> = new Map();
   private dpdConfig: DPDConfig | null = null;
@@ -819,6 +831,24 @@ export class IPSecEngine implements IProtocolEngine {
   /** Test-only / multi-topology bus injection. */
   setIkeCertAuth(config: import('./IkeCertAuthConfig').IkeCertAuthConfig): void {
     this.ikeCertAuth = config;
+  }
+
+  private certAuthOf(entry: CryptoMapEntry | null | undefined): import('./IkeCertAuthConfig').IkeCertAuthConfig | null {
+    return entry?.ikeAuthentication === undefined ? this.ikeCertAuth : entry.ikeCertAuth ?? null;
+  }
+
+  private entryServing(compatible: readonly CryptoMapEntry[], offer: IkeOfferMessage, srcIp: string): CryptoMapEntry | null {
+    const authenticating = compatible.filter(entry => this.authenticatesAs(entry, offer));
+    const certificate = offer.certPayload?.cert as X509Certificate | undefined;
+    const accepting = certificate === undefined || authenticating.length < 2 ? undefined
+      : authenticating.find(entry => (this.certAuthOf(entry)?.peerAcceptable?.(srcIp, certificate) ?? null) === null);
+    return accepting ?? authenticating[0] ?? compatible[0] ?? null;
+  }
+
+  private authenticatesAs(entry: CryptoMapEntry, offer: IkeOfferMessage): boolean {
+    if (offer.authMode === 'eap') return entry.eapServer !== undefined;
+    if (entry.eapServer !== undefined) return false;
+    return entry.ikeAuthentication === undefined || (entry.ikeAuthentication === 'signature') === (offer.authMode === 'x509');
   }
 
   clearIkeCertAuth(): void {
@@ -1891,11 +1921,13 @@ export class IPSecEngine implements IProtocolEngine {
 
   /** ISAKMP on UDP 500 — DPD R-U-THERE/ACK notifies (RFC 3706). */
   handleIkeUdp(_inPort: string, ipPkt: IPv4Packet, udp: UDPPacket): void {
+    this.handleIkeDatagram(ipPkt.sourceIP.toString(), ipPkt.destinationIP.toString(), udp.payload);
+  }
+
+  handleIkeDatagram(srcIp: string, destinationIp: string, payload: unknown): void {
     if (!this.ikeEnabled) return;
-    const payload = udp.payload;
-    const srcIp = ipPkt.sourceIP.toString();
     if (isIkeMessage(payload)) {
-      this.handleIkeMessage(srcIp, ipPkt.destinationIP.toString(), payload);
+      this.handleIkeMessage(srcIp, destinationIp, payload);
       return;
     }
     if (isGdoiMessage(payload)) {
@@ -2184,8 +2216,8 @@ export class IPSecEngine implements IProtocolEngine {
     if (!oldChildSAs || oldChildSAs.length === 0) return;
     const oldSA = oldChildSAs[0];
 
-    const entry = this.findEntryForPeer(peerIP, null);
-    const myPSK = this.ikeCertAuth
+    const entry = this.negotiatedEntries.get(peerIP) ?? this.findEntryForPeer(peerIP, null);
+    const myPSK = this.certAuthOf(entry)
       ? 'cert-auth-key'
       : this.findISAKMPPSK(entry, peerIP, ...this.hostnamesFor(peerIP));
     const spiIn = randomSPI();
@@ -2230,6 +2262,7 @@ export class IPSecEngine implements IProtocolEngine {
       this.router._sendIkeUdp(peerIP, { type: 'isakmp-delete' } satisfies IsakmpDeleteMessage);
     }
     this.cancelNatTKeepalive(peerIP);
+    this.negotiatedEntries.delete(peerIP);
     const ikeSA = this.ikeSADB.get(peerIP);
     if (ikeSA) {
       ikeSA.status = 'MM_NO_STATE';
@@ -3795,7 +3828,7 @@ export class IPSecEngine implements IProtocolEngine {
     const spiInitIn = randomSPI();
     const offer: IkeOfferMessage = {
       type: 'ike', step: 'offer', version,
-      exchangeMode: this.aggressiveMode || entry.managedBy === 'ezvpn' ? 'aggressive' : 'main',
+      exchangeMode: entry.exchangeMode ?? (this.aggressiveMode || entry.managedBy === 'ezvpn' ? 'aggressive' : 'main'),
       initiatorSpi: spiHex(randomSPI()), identity,
       destination: peerIP,
       pskProof: this.ikePskProof(myPSK),
@@ -3805,16 +3838,20 @@ export class IPSecEngine implements IProtocolEngine {
       ipsecSpiIn: spiInitIn,
       natTHint: this.natTraversalDecision(apparentSrcIP !== localIP),
       keyExchange: exchange?.payload,
+      ppkIdentity: entry.ppk && entry.ppk.mode !== 'disable' && entry.ppk.secret.length > 0 ? entry.ppk.identity : undefined,
       trafficSelectors: this.selectorsForEntry(entry),
       configRequest: this.configRequests.get(peerIP)
         ?? (this.mapClientPolicies.get(this.ifaceCryptoMap.get(egressIface) ?? '')?.initiate ? { wantAddress: true } : undefined),
     };
-    if (this.ikeCertAuth) {
-      
+    const certAuth = this.certAuthOf(entry);
+    const eapClient = version === 2 ? entry.eapClient : undefined;
+    if (eapClient !== undefined) {
+      offer.authMode = 'eap';
+    } else if (certAuth) {
       offer.authMode = 'x509';
       offer.certPayload = {
-        cert: this.ikeCertAuth.localCert,
-        authSignature: PkiKeyPair.sign(this.ikeCertAuth.localKey, `${apparentSrcIP}|${peerIP}|${spiInitIn}`),
+        cert: certAuth.localCert,
+        authSignature: PkiKeyPair.sign(certAuth.localKey, `${apparentSrcIP}|${peerIP}|${spiInitIn}`),
       };
     }
     let rsaNonce: string | undefined;
@@ -3837,6 +3874,7 @@ export class IPSecEngine implements IProtocolEngine {
     this.pendingIke.set(peerIP, {
       entry, egressIface, localIP, apparentSrcIP, spiInitIn, offer,
       keyPair: exchange?.pair, rsaNonce,
+      eapPeer: eapClient === undefined ? undefined : new PeapMsChapV2InnerAuthPeer(eapClient.identity, eapClient.password),
     });
     this.dbgIsakmp(`ISAKMP:(0): SA request profile is (NULL)`);
     this.dbgIsakmp(`ISAKMP: Created a peer struct for ${peerIP}, peer port 500`);
@@ -3880,6 +3918,56 @@ export class IPSecEngine implements IProtocolEngine {
     else if (msg.step === 'reject') this.createFailedIKESA(srcIp, '', msg.reason);
     else if (msg.step === 'rekey') this.refreshIkeSAFromWire(srcIp);
     else if (msg.step === 'processing' && this.pendingIke.has(srcIp)) this.deferredIke.add(srcIp);
+    else if (msg.step === 'eap') this.handleIkeEap(srcIp, dstIp, msg);
+  }
+
+  private handleIkeEap(srcIp: string, dstIp: string, msg: IkeEapMessage): void {
+    const exchange = this.eapExchanges.get(srcIp);
+    if (exchange !== undefined) {
+      const answer = exchange.server.handle(hexToBytes(msg.eap));
+      if (answer.next !== null) this.router._sendIkeUdp(srcIp, { type: 'ike', step: 'eap', eap: bytesToHex(answer.next) });
+      if (answer.result === null) return;
+      this.eapExchanges.delete(srcIp);
+      const user = exchange.server.authenticatedUser();
+      if (answer.result === 'reject' || user === null) {
+        this.rejectIke(srcIp, 'AUTHENTICATION_FAILED');
+        return;
+      }
+      this.handleIkeOffer(srcIp, exchange.dstIp, exchange.offer, user);
+      return;
+    }
+    const pending = this.pendingIke.get(srcIp);
+    const eapClient = pending?.entry.eapClient;
+    if (pending?.eapPeer === undefined || eapClient === undefined) return;
+    if (pending.serverAuthenticated !== true) {
+      const refusal = this.eapServerRefusal(eapClient, msg, `${pending.offer.initiatorSpi}|${pending.apparentSrcIP}`);
+      if (refusal !== null) {
+        this.createFailedIKESA(srcIp, pending.egressIface, refusal);
+        return;
+      }
+      pending.serverAuthenticated = true;
+    }
+    const request = hexToBytes(msg.eap);
+    const seen = decodeEapPacket(request);
+    const proceed = seen?.eapType === undefined || eapClient.onRequest === undefined
+      || eapClient.onRequest({ eapType: seen.eapType, identifier: seen.identifier, mschapv2Data: seen.mschapv2Data });
+    if (!proceed) {
+      this.createFailedIKESA(srcIp, pending.egressIface, 'EAP method failed');
+      return;
+    }
+    const answer = pending.eapPeer.handle(request);
+    if (answer.result === 'success') pending.eapSucceeded = true;
+    this.router._sendIkeUdp(srcIp, { type: 'ike', step: 'eap', eap: bytesToHex(answer.next) });
+  }
+
+  private eapServerRefusal(eapClient: EapClientCredentials, msg: IkeEapMessage, signedInput: string): string | null {
+    if (eapClient.verifyServer === undefined) return null;
+    if (msg.certPayload === undefined) return 'Certificate unknown';
+    const refusal = eapClient.verifyServer(msg.certPayload.cert);
+    if (refusal !== null) return refusal;
+    const certificate = msg.certPayload.cert as X509Certificate;
+    return PkiKeyPair.verify(certificate.publicKey, signedInput, msg.certPayload.authSignature)
+      ? null : 'Certificate signature invalid';
   }
 
   private refreshIkeSAFromWire(srcIp: string): void {
@@ -3906,9 +3994,18 @@ export class IPSecEngine implements IProtocolEngine {
     else this.handleGdoiRegister(srcIp, msg.groupName);
   }
 
-  private handleIkeOffer(srcIp: string, dstIp: string, offer: IkeOfferMessage): void {
+  private handleIkeOffer(srcIp: string, dstIp: string, offer: IkeOfferMessage, eapUser?: string): void {
     if (this.ifaceCryptoMap.size === 0 && this.tunnelProtection.size === 0) return;
     const isV2 = offer.version === 2;
+    const wireConfig = offer.configRequest;
+    const configRequest: IkeConfigRequest | undefined = eapUser !== undefined
+      ? { wantAddress: wireConfig?.wantAddress ?? false, identity: eapUser, authenticatedBy: 'eap' }
+      : wireConfig === undefined
+        ? undefined
+        : { wantAddress: wireConfig.wantAddress, identity: wireConfig.identity, credential: wireConfig.credential };
+    const candidates = this.entriesForPeer(offer.identity, srcIp);
+    const compatible = candidates.filter(entry => this.acceptsExchange(entry, offer));
+    if (candidates.length > 0 && compatible.length === 0) return;
 
     let chosenPolicy: IkePolicyProposal | undefined;
     let chosenIkev2: IkeV2Chosen | undefined;
@@ -3965,24 +4062,27 @@ export class IPSecEngine implements IProtocolEngine {
       this.dbgIsakmp(`ISAKMP:(1001): Old State = IKE_R_MM_KEY_EXCH  New State = IKE_P1_COMPLETE, QM_IDLE`);
     }
 
-    const usingCert = offer.authMode !== 'rsa-encr' && (offer.authMode === 'x509' || !!this.ikeCertAuth);
+    const peerEntry = this.entryServing(compatible, offer, srcIp);
+    const certAuth = this.certAuthOf(peerEntry);
+    const usingEap = offer.authMode === 'eap';
+    const usingCert = !usingEap && offer.authMode !== 'rsa-encr' && (offer.authMode === 'x509' || !!certAuth);
     if (usingCert) {
       
       
-      if (!this.ikeCertAuth || !offer.certPayload) {
+      if (!certAuth || !offer.certPayload) {
         this.rejectIke(srcIp, 'Certificate unknown');
         this.createFailedIKESA(srcIp, '', 'Certificate unknown');
         return;
       }
       const peerCert = offer.certPayload.cert as X509Certificate;
-      const peerVerdict = this.ikeCertAuth.verifier.verify(peerCert);
+      const peerVerdict = certAuth.verifier.verify(peerCert);
       if (!peerVerdict.ok) {
         const reason = verificationToIkeReason(peerVerdict);
         this.rejectIke(srcIp, reason);
         this.createFailedIKESA(srcIp, '', reason);
         return;
       }
-      const unwanted = this.ikeCertAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
+      const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
       if (unwanted !== null) {
         this.rejectIke(srcIp, unwanted);
         this.createFailedIKESA(srcIp, '', unwanted);
@@ -3994,7 +4094,7 @@ export class IPSecEngine implements IProtocolEngine {
         this.createFailedIKESA(srcIp, '', 'Certificate signature invalid');
         return;
       }
-      const localVerdict = this.ikeCertAuth.verifier.verify(this.ikeCertAuth.localCert);
+      const localVerdict = certAuth.verifier.verify(certAuth.localCert);
       if (!localVerdict.ok) {
         const reason = verificationToIkeReason(localVerdict);
         this.rejectIke(srcIp, reason);
@@ -4002,7 +4102,6 @@ export class IPSecEngine implements IProtocolEngine {
         return;
       }
     }
-    const peerEntry = this.findEntryForPeer(offer.identity, null) || this.findEntryForPeer(srcIp, null);
     if (peerEntry && !this.peerIdentityAccepted(peerEntry, offer.identity, srcIp)) {
       this.rejectIke(srcIp, 'Peer ID mismatch');
       if (!isV2) this.createFailedIKESA(srcIp, '', 'Peer ID mismatch');
@@ -4039,16 +4138,41 @@ export class IPSecEngine implements IProtocolEngine {
       rsaReplyNonce = bytesToHex(rsaEncryptPkcs1(peerKey, hexToBytes(responderNonce)));
       rsaSeed = this.rsaNonceSeed(bytesToHex(clear), responderNonce);
     }
+    const serverSignsForEap = usingEap && certAuth !== null;
     const myPSK = rsaSeed !== undefined
       ? rsaSeed
-      : usingCert
+      : usingCert || serverSignsForEap
       ? 'cert-auth-key'
       : (isV2
         ? (this.findIKEv2PSK(offer.identity) ?? this.findIKEv2PSK(srcIp) ?? '')
         : (this.ezvpn.groupKeyFor(offer.identity) ?? this.findISAKMPPSK(peerEntry, offer.identity, srcIp)));
-    if (rsaSeed === undefined && !usingCert && (!myPSK || !offer.pskProof || this.ikePskProof(myPSK) !== offer.pskProof)) {
+    if (rsaSeed === undefined && !usingCert && !serverSignsForEap
+      && (!myPSK || !offer.pskProof || this.ikePskProof(myPSK) !== offer.pskProof)) {
       this.rejectIke(srcIp, 'PSK mismatch');
       if (!isV2) this.createFailedIKESA(srcIp, '', 'PSK mismatch');
+      return;
+    }
+    if (peerEntry?.requireXauth === true && configRequest?.identity === undefined) {
+      this.rejectIke(srcIp, 'AUTHENTICATION_FAILED');
+      this.createFailedIKESA(srcIp, '', 'AUTHENTICATION_FAILED');
+      return;
+    }
+    const eapServer = isV2 ? peerEntry?.eapServer : undefined;
+    if (usingEap !== (eapServer !== undefined)) {
+      this.rejectIke(srcIp, 'AUTHENTICATION_FAILED');
+      return;
+    }
+    if (eapServer !== undefined && eapUser === undefined) {
+      const server = eapServer(offer.identity);
+      this.eapExchanges.set(srcIp, { server, offer, dstIp });
+      const first: IkeEapMessage = { type: 'ike', step: 'eap', eap: bytesToHex(server.start()) };
+      if (certAuth) {
+        first.certPayload = {
+          cert: certAuth.localCert,
+          authSignature: PkiKeyPair.sign(certAuth.localKey, `${offer.initiatorSpi}|${srcIp}`),
+        };
+      }
+      this.router._sendIkeUdp(srcIp, first);
       return;
     }
 
@@ -4095,21 +4219,28 @@ export class IPSecEngine implements IProtocolEngine {
       dhSecret = ikeSharedSecret(responderExchange.pair, offer.keyExchange);
       if (!dhSecret) { this.rejectIke(srcIp, 'INVALID_KE_PAYLOAD'); return; }
     }
-    const keymatSeed = ikeKeymatSeed(myPSK, dhSecret, loSpi, hiSpi, transforms);
+    const ppkPolicy = peerEntry?.ppk;
+    const ppkAgreed = ppkPolicy !== undefined && ppkPolicy.mode !== 'disable' && ppkPolicy.secret.length > 0
+      && offer.ppkIdentity === ppkPolicy.identity;
+    if (ppkPolicy?.mode === 'require' && !ppkAgreed) {
+      this.rejectIke(srcIp, 'AUTHENTICATION_FAILED');
+      return;
+    }
+    const keymatSeed = ikeKeymatSeed(myPSK, dhSecret, loSpi, hiSpi, transforms, ppkAgreed ? ppkPolicy?.secret : undefined);
     const cryptoKeys = deriveCryptoKeys(transforms, keymatSeed);
     const saMode = chosenTransform.mode === 'transport' ? 'Transport' : 'Tunnel';
     const hasESP = transforms.some((t) => t.startsWith('esp'));
     const hasAH = transforms.some((t) => t.startsWith('ah'));
     const egress = this.findInterfaceForPeer(srcIp) || '';
-    const localIP = this.getLocalIP(egress) || '';
+    const localIP = dstIp;
     const localSelectors = this.selectorsForEntry(peerEntry);
     const trafficSelectors = narrowSelectors(offer.trafficSelectors, localSelectors);
     const childAccepted = trafficSelectors !== null;
-    const pendingVerdict = offer.configRequest === undefined
+    const pendingVerdict = configRequest === undefined
       ? undefined
       : this.configMethod
-        ? this.configMethod(srcIp, offer.configRequest)
-        : this.ezvpn.answer(srcIp, offer.identity, offer.configRequest);
+        ? this.configMethod(srcIp, configRequest, peerEntry)
+        : this.ezvpn.answer(srcIp, offer.identity, configRequest);
     const complete = (configVerdict: IkeConfigReply | string | undefined): void => {
       if (configVerdict !== undefined && typeof configVerdict === 'string') {
         this.rejectIke(srcIp, configVerdict);
@@ -4125,6 +4256,7 @@ export class IPSecEngine implements IProtocolEngine {
         });
         this.installIpsecSALocal(srcIp, sa);
       }
+      if (peerEntry) this.negotiatedEntries.set(srcIp, peerEntry);
 
       const responderSpi = spiHex(randomSPI());
       if (isV2) {
@@ -4161,15 +4293,16 @@ export class IPSecEngine implements IProtocolEngine {
         ipsecSpiIn: spiRespIn, ikeLifetimeSec: ikeLifetime,
         lifetimeSec, lifetimeKB, natT,
         keyExchange: responderExchange?.payload,
+        ppkUsed: ppkAgreed,
         childRejected: childAccepted ? undefined : 'TS_UNACCEPTABLE',
         narrowedSelectors: trafficSelectors ? mirrorSelectors(trafficSelectors) : undefined,
         configReply: typeof configVerdict === 'string' ? undefined : configVerdict,
       };
-      if (this.ikeCertAuth && rsaSeed === undefined) {
+      if (certAuth && rsaSeed === undefined) {
       
         accept.certPayload = {
-          cert: this.ikeCertAuth.localCert,
-          authSignature: PkiKeyPair.sign(this.ikeCertAuth.localKey, `${responderSpi}|${srcIp}`),
+          cert: certAuth.localCert,
+          authSignature: PkiKeyPair.sign(certAuth.localKey, `${responderSpi}|${srcIp}`),
         };
       }
       this.router._sendIkeUdp(srcIp, accept);
@@ -4186,6 +4319,7 @@ export class IPSecEngine implements IProtocolEngine {
     const pending = this.pendingIke.get(srcIp);
     if (!pending) return;
     const isV2 = pending.offer.version === 2;
+    const certAuth = this.certAuthOf(pending.entry);
     let rsaSeed: string | undefined;
     if (pending.rsaNonce !== undefined) {
       const own = this.rsaProvider()?.privateKey();
@@ -4200,26 +4334,44 @@ export class IPSecEngine implements IProtocolEngine {
         return;
       }
     }
-    if (rsaSeed !== undefined) {
+    const eapClient = pending.offer.authMode === 'eap' ? pending.entry.eapClient : undefined;
+    if (eapClient !== undefined) {
+      if (pending.eapSucceeded !== true || pending.serverAuthenticated !== true) {
+        this.createFailedIKESA(srcIp, pending.egressIface, 'AUTHENTICATION_FAILED');
+        return;
+      }
+      if (accept.certPayload !== undefined && !PkiKeyPair.verify((accept.certPayload.cert as X509Certificate).publicKey,
+        `${accept.responderSpi}|${pending.apparentSrcIP}`, accept.certPayload.authSignature)) {
+        this.createFailedIKESA(srcIp, pending.egressIface, 'Certificate signature invalid');
+        return;
+      }
+      if (eapClient.verifyServer === undefined) {
+        const psk = this.findIKEv2PSK(srcIp) ?? this.findIKEv2PSK(pending.apparentSrcIP) ?? '';
+        if (!psk || this.ikePskProof(psk) !== accept.pskProof) {
+          this.createFailedIKESA(srcIp, pending.egressIface, 'PSK mismatch');
+          return;
+        }
+      }
+    } else if (rsaSeed !== undefined) {
       /* authenticated by the nonce exchange */
-    } else if (this.ikeCertAuth) {
+    } else if (certAuth) {
       
       if (!accept.certPayload) {
         this.createFailedIKESA(srcIp, pending.egressIface, 'Certificate unknown');
         return;
       }
       const peerCert = accept.certPayload.cert as X509Certificate;
-      const peerVerdict = this.ikeCertAuth.verifier.verify(peerCert);
+      const peerVerdict = certAuth.verifier.verify(peerCert);
       if (!peerVerdict.ok) {
         this.createFailedIKESA(srcIp, pending.egressIface, verificationToIkeReason(peerVerdict));
         return;
       }
-      const unwanted = this.ikeCertAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
+      const unwanted = certAuth.peerAcceptable?.(srcIp, peerCert) ?? null;
       if (unwanted !== null) {
         this.createFailedIKESA(srcIp, pending.egressIface, unwanted);
         return;
       }
-      const localVerdict = this.ikeCertAuth.verifier.verify(this.ikeCertAuth.localCert);
+      const localVerdict = certAuth.verifier.verify(certAuth.localCert);
       if (!localVerdict.ok) {
         this.createFailedIKESA(srcIp, pending.egressIface, verificationToIkeReason(localVerdict));
         return;
@@ -4249,7 +4401,14 @@ export class IPSecEngine implements IProtocolEngine {
         return;
       }
     }
-    const keymatSeed = ikeKeymatSeed(myPSK, dhSecret, loSpi, hiSpi, transforms);
+    const ppkPolicy = pending.entry?.ppk;
+    const ppkWanted = ppkPolicy !== undefined && ppkPolicy.mode !== 'disable' && ppkPolicy.secret.length > 0;
+    if (ppkPolicy?.mode === 'require' && accept.ppkUsed !== true) {
+      this.createFailedIKESA(srcIp, pending.egressIface, 'AUTHENTICATION_FAILED');
+      return;
+    }
+    const keymatSeed = ikeKeymatSeed(myPSK, dhSecret, loSpi, hiSpi, transforms,
+      ppkWanted && accept.ppkUsed === true ? ppkPolicy?.secret : undefined);
     const cryptoKeys = deriveCryptoKeys(transforms, keymatSeed);
     const saMode = accept.chosenTransform.mode === 'transport' ? 'Transport' : 'Tunnel';
     const hasESP = transforms.some((t) => t.startsWith('esp'));
@@ -4345,9 +4504,11 @@ export class IPSecEngine implements IProtocolEngine {
     const localIP = this.getLocalIP(egressIface) || '';
     const apparentSrcIP = this.getApparentSourceIP(localIP, peerIP);
 
-    const useIKEv2 = entry.ikev2ProfileName
-      ? this.ikev2Profiles.has(entry.ikev2ProfileName)
-      : this.ikev2Policies.size > 0 && this.ikev2Keyrings.size > 0 && this.ikev2Profiles.size > 0;
+    const useIKEv2 = entry.ikeVersion === 1
+      ? false
+      : entry.ikev2ProfileName
+        ? this.ikev2Profiles.has(entry.ikev2ProfileName)
+        : this.ikev2Policies.size > 0 && this.ikev2Keyrings.size > 0 && this.ikev2Profiles.size > 0;
 
     return this.initiateIkeWire(peerIP, entry, localIP, apparentSrcIP, egressIface, useIKEv2 ? 2 : 1);
   }
@@ -4380,20 +4541,14 @@ export class IPSecEngine implements IProtocolEngine {
   // ── Helpers ────────────────────────────────────────────────────
 
   private policiesCompatible(a: ISAKMPPolicy, b: ISAKMPPolicy): boolean {
-    return a.encryption === b.encryption
-      && a.hash === b.hash
+    return canonicalIsakmpWord(a.encryption) === canonicalIsakmpWord(b.encryption)
+      && canonicalIsakmpWord(a.hash) === canonicalIsakmpWord(b.hash)
       && a.auth === b.auth
       && a.group === b.group;
   }
 
   private transformSetsCompatible(a: TransformSet, b: TransformSet): boolean {
-    if (a.mode !== b.mode) return false;
-    // transforms must be the same set (order-independent)
-    const setA = new Set(a.transforms);
-    const setB = new Set(b.transforms);
-    if (setA.size !== setB.size) return false;
-    for (const t of setA) if (!setB.has(t)) return false;
-    return true;
+    return a.mode === b.mode && sameIpsecTransforms(a.transforms, b.transforms);
   }
 
   private matchACL(aclName: string, pkt: IPv4Packet): boolean {
@@ -4402,6 +4557,24 @@ export class IPSecEngine implements IProtocolEngine {
 
   private getLocalIP(egressIface: string): string | null {
     return this.router._ipsecLocalIp(egressIface);
+  }
+
+  private entriesForPeer(identity: string, srcIp: string): CryptoMapEntry[] {
+    const out: CryptoMapEntry[] = [];
+    for (const wanted of [identity, srcIp]) {
+      for (const cmap of this.cryptoMaps.values()) {
+        for (const [, entry] of cmap.staticEntries) {
+          if ((entry.peers.includes(wanted) || entry.peers.includes('0.0.0.0')) && !out.includes(entry)) out.push(entry);
+        }
+      }
+    }
+    return out;
+  }
+
+  private acceptsExchange(entry: CryptoMapEntry, offer: IkeOfferMessage): boolean {
+    if (entry.ikeVersion !== undefined && entry.ikeVersion !== offer.version) return false;
+    if (offer.version === 2 || entry.exchangeMode === undefined) return true;
+    return entry.exchangeMode === offer.exchangeMode;
   }
 
   private findEntryForPeer(peerApparentIP: string, _ports: any): CryptoMapEntry | null {
@@ -4438,7 +4611,7 @@ export class IPSecEngine implements IProtocolEngine {
   private createFailedIKESA(peerIP: string, _iface: string, reason: string): void {
     if (this.deferredIke.has(peerIP)) queueMicrotask(() => this.settleIke(peerIP, false));
     const phase: 1 | 2 = /No matching (transform|IPSec)|Child SA|Phase 2/i.test(reason) ? 2 : 1;
-    const isSpecific = (r: string): boolean => /No matching|PSK mismatch|Interface down|No local policy|Certificate|CRL|RSA|AUTHENTICATION_FAILED|AUTHORIZATION_FAILED|MAX_USERS|MAX_LOGINS|NO_GROUP|pool/i.test(r);
+    const isSpecific = (r: string): boolean => /No matching|PSK mismatch|Interface down|No local policy|Certificate|CRL|RSA|AUTHENTICATION_FAILED|AUTHORIZATION_FAILED|MAX_USERS|MAX_LOGINS|NO_GROUP|pool|Peer ID|EAP method/i.test(r);
     if (/Certificate revoked/i.test(reason)) {
       Logger.warn(this.router.id, 'ipsec:cert-revoked',
         `${this.router.name}: %CRYPTO-4-IKE_QUICK_MODE_BAD_CERT peer=${peerIP} reason="Certificate revoked"`);
@@ -4704,7 +4877,7 @@ export class IPSecEngine implements IProtocolEngine {
         if (ck.espEncAlgorithm !== 'null') {
           extra.push(`   ESP encryption: ${ck.espEncAlgorithm} (${ck.espEncKeyLength}-bit key)`);
         }
-        if (ck.espAuthAlgorithm !== 'none' && ck.espAuthAlgorithm !== 'aes-gcm') {
+        if (ck.espAuthAlgorithm !== 'none' && !isCombinedModeAuthentication(ck.espAuthAlgorithm)) {
           extra.push(`   ESP authentication: ${ck.espAuthAlgorithm} (${ck.espAuthKeyLength}-bit key)`);
         }
         if (ck.ahAuthAlgorithm !== 'none') {
@@ -5178,7 +5351,7 @@ export class IPSecEngine implements IProtocolEngine {
       if (ck.espEncAlgorithm !== 'null') {
         lines.push(`    ESP encryption: ${ck.espEncAlgorithm} (${ck.espEncKeyLength}-bit key)`);
       }
-      if (ck.espAuthAlgorithm !== 'none' && ck.espAuthAlgorithm !== 'aes-gcm') {
+      if (ck.espAuthAlgorithm !== 'none' && !isCombinedModeAuthentication(ck.espAuthAlgorithm)) {
         lines.push(`    ESP authentication: ${ck.espAuthAlgorithm} (${ck.espAuthKeyLength}-bit key)`);
       }
       if (ck.ahAuthAlgorithm !== 'none') {
@@ -5285,6 +5458,10 @@ export class IPSecEngine implements IProtocolEngine {
     return mapName ? this.mapClientPolicies.get(mapName) ?? null : null;
   }
 
+  negotiatedEntryFor(peerIP: string): CryptoMapEntry | undefined {
+    return this.negotiatedEntries.get(peerIP);
+  }
+
   setConfigMethod(handler: IkeConfigMethod | null): void {
     this.configMethod = handler;
   }
@@ -5293,8 +5470,23 @@ export class IPSecEngine implements IProtocolEngine {
     this.configRequests.set(peerIP, request);
   }
 
+  forgetConfigRequestFor(peerIP: string): void {
+    this.configRequests.delete(peerIP);
+    this.configReplies.delete(peerIP);
+  }
+
   configReplyFor(peerIP: string): IkeConfigReply | undefined {
     return this.configReplies.get(peerIP);
+  }
+
+  ikeSAFor(peerIP: string): Readonly<IKE_SA> | undefined {
+    const sa = this.ikeSADB.get(peerIP);
+    return sa === undefined || sa.failureReason !== undefined ? undefined : sa;
+  }
+
+  ikev2SAFor(peerIP: string): Readonly<IKEv2_SA> | undefined {
+    const sa = this.ikev2SADB.get(peerIP);
+    return sa?.status === 'READY' ? sa : undefined;
   }
 
   hasIkeSA(peerIP: string): boolean {

@@ -1,0 +1,52 @@
+
+Session altered.
+
+
+Table created.
+
+
+1 row created.
+
+
+1 row merged.
+
+
+1 row merged.
+
+merge into t78 t using (select 1 k from dual) s on (t.n = s.k) when matched then update set t78.name = 'm3'
+                                                                                            *
+ERROR at line 1:
+ORA-00904: "T78"."NAME": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+merge into t78 t using (select 1 k from dual) s on (t.n = s.k) when matched then update set s.name = 'm4'
+                                                                                            *
+ERROR at line 1:
+ORA-00904: "S"."NAME": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+
+1 row merged.
+
+
+1 row merged.
+
+merge into t78 t using (select 1 k from dual) s on (t.n = s.k) when matched then update set t.nosuch = 9
+                                                                                            *
+ERROR at line 1:
+ORA-00904: "T"."NOSUCH": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+
+NAME		    N	      QN
+---------- ---------- ----------
+m5		    1	       9
+
+1 row selected.
+
+
+Table dropped.
+

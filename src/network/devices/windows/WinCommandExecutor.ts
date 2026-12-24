@@ -85,6 +85,7 @@ export interface WinCommandContext {
     exportLog?: (logName: string, destination: string, overwrite: boolean) => string | null;
     /** `wevtutil qe /lf:` — relit un fichier exporté. */
     readExportedLog?: (path: string) => string | null;
+    readExportedEntries?: (path: string) => { channel: string; entries: import('./PSEventLogProvider').EventLogEntry[] } | null;
     /** `wevtutil al` — rend `null` en cas de succès, le refus sinon. */
     archiveExportedLog?: (path: string) => string | null;
     /** `wevtutil cl` — vide réellement le journal. */
@@ -93,6 +94,7 @@ export interface WinCommandContext {
     writeTextFile?: (path: string, content: string) => string | null;
     /** L'horloge de l'hôte, pour les filtres `timediff`. */
     now?: () => number;
+    callerMay?: (logName: string, right: 'read' | 'write' | 'clear') => boolean;
   };
   /** Device hostname */
   hostname: string;
@@ -160,7 +162,7 @@ export interface WinCommandContext {
     opts?: { dataSize?: number; df?: boolean; pauseAfterErrorReplyMs?: number; ipOptions?: readonly IPv4Option[] }): Promise<PingResult[]>;
   executeTraceroute(
     target: IPAddress, maxHops?: number, timeoutMs?: number,
-    hooks?: { onHop?: (hop: TracerouteHop) => void; shouldStop?: () => boolean },
+    hooks?: { onHop?: (hop: TracerouteHop) => void; shouldStop?: () => boolean; compressedWaitMs?: number; probesInSequence?: boolean },
   ): Promise<TracerouteHop[]>;
 
   // TCP/IP stack reset
@@ -170,6 +172,8 @@ export interface WinCommandContext {
   getDnsServers(ifName: string): string[];
   getDohServers(): ReadonlyArray<{ readonly autoUpgrade: boolean; readonly allowFallbackToUdp: boolean }>;
   setDnsServers(ifName: string, servers: string[]): void;
+  getWinsServers(ifName: string): readonly string[];
+  setWinsServers(ifName: string, servers: string[]): void;
   getDnsMode(ifName: string): 'static' | 'dhcp';
   setDnsMode(ifName: string, mode: 'static' | 'dhcp'): void;
 
@@ -215,7 +219,7 @@ export interface WinCommandContext {
 
   executeTraceroute6?(
     target: IPv6Address, maxHops?: number, timeoutMs?: number,
-    hooks?: { onHop?: (hop: TracerouteHop) => void; shouldStop?: () => boolean },
+    hooks?: { onHop?: (hop: TracerouteHop) => void; shouldStop?: () => boolean; compressedWaitMs?: number; probesInSequence?: boolean },
     sourceIp?: IPv6Address,
   ): Promise<TracerouteHop[]>;
 
@@ -253,6 +257,11 @@ export interface WinCommandContext {
     import('./netFirewallProfile').FirewallProfileName,
     import('./netFirewallProfile').NetFirewallProfileRow>;
   currentFirewallProfile?(): import('./netFirewallProfile').FirewallProfileName;
+  firewallReset?: () => void;
+  firewallRuleChanged?: (change: 'added' | 'modified' | 'deleted', rule: import('./netFirewallRule').NetFirewallRuleEntry) => void;
+  firewallProfileChanged?: (
+    profile: import('./netFirewallProfile').NetFirewallProfileRow,
+    patch: Partial<import('./netFirewallProfile').NetFirewallProfileRow>) => void;
 
   /** Per-device SMB share table (`net share` / `New-SmbShare`) — instance-owned. */
   smbShares: import('./server/smb/SmbShareTable').SmbShareTable;
@@ -261,7 +270,7 @@ export interface WinCommandContext {
   /** Live inbound SMB sessions on this device (`net session`). */
   smbSessions: import('./server/smb/SmbSessionTable').SmbSessionTable;
   /** Dial a remote SMB share over the real network (`net use` add-form). */
-  dialSmbShare(targetIp: string, shareName: string, username: string, password: string):
+  dialSmbShare(targetIp: string, shareName: string, username: string, password: string, requirements?: import('./server/smb/SmbClient').SmbMappingRequirements):
     import('./server/smb/SmbClient').SmbDialResult;
   /** This machine's own registry — `net use` keeps its reconnect-at-logon default and its persistent mappings where Windows keeps them. */
   registry?: import('./PSRegistryProvider').PSRegistryProvider;

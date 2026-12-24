@@ -145,7 +145,7 @@ describe('un index de fuseau que le simulateur n_implante pas', () => {
     const reponse = await poser(fw, '999');
 
     expect(reponse).not.toContain('exists on a real FortiGate');
-    expect(reponse).toContain('<0-86>');
+    expect(reponse).toContain('entry not found in datasource');
   }, 30000);
 
   it('la resolution elle-meme ne fabrique plus rien', () => {

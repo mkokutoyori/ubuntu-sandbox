@@ -138,8 +138,9 @@ describe('NOLOGGING rend un fichier irrecuperable', () => {
     expect(avant).toMatch(/^4\s+full or incremental\s+\/u01\S+users01\.dbf/m);
 
     rman(srv, ['BACKUP DATABASE;', 'EXIT;']);
-    expect(rman(srv, ['REPORT UNRECOVERABLE;', 'EXIT;']))
-      .toContain('no files require backup due to unrecoverable operations');
+    const apres = rman(srv, ['REPORT UNRECOVERABLE;', 'EXIT;']);
+    expect(apres).toContain('Report of files that need backup due to unrecoverable operations');
+    expect(apres).not.toMatch(/^\d+\s+full or incremental/m);
   });
 
   it('TEMOIN — un tablespace LOGGING laisse son redo', () => {
@@ -150,7 +151,7 @@ describe('NOLOGGING rend un fichier irrecuperable', () => {
     lab.sql(srv, 'INSERT INTO t_log VALUES (1);');
     lab.sql(srv, 'COMMIT;');
     lab.sql(srv, 'ALTER SYSTEM SWITCH LOGFILE;');
-    const arc = sh(srv, 'cat $(ls /u01/app/oracle/archivelog/*.arc | head -1)');
+    const arc = sh(srv, 'cat $(ls /u01/app/oracle/archivelog/*.dbf | head -1)');
     expect(arc).toContain('ORACLE ARCHIVED REDO LOG');
     expect(arc.toUpperCase()).toContain('T_LOG');
   });
@@ -160,8 +161,9 @@ describe('NOLOGGING rend un fichier irrecuperable', () => {
     lab.sql(srv, 'CREATE TABLE t_ordinaire (id NUMBER);');
     lab.sql(srv, 'INSERT INTO t_ordinaire VALUES (1);');
     lab.sql(srv, 'COMMIT;');
-    expect(rman(srv, ['REPORT UNRECOVERABLE;', 'EXIT;']))
-      .toContain('no files require backup due to unrecoverable operations');
+    const apres = rman(srv, ['REPORT UNRECOVERABLE;', 'EXIT;']);
+    expect(apres).toContain('Report of files that need backup due to unrecoverable operations');
+    expect(apres).not.toMatch(/^\d+\s+full or incremental/m);
     expect(lab.sql(srv, 'SELECT file# FROM v$nonlogged_block;'))
       .toMatch(/no rows selected/);
   });

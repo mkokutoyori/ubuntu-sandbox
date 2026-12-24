@@ -1,0 +1,153 @@
+
+Table created.
+
+
+8 rows created.
+
+
+Commit complete.
+
+
+8 rows selected.
+
+
+Statistics
+----------------------------------------------------------
+          5  recursive calls
+          0  db block gets
+          8  consistent gets
+          0  physical reads
+          0  redo size
+        681  bytes sent via SQL*Net to client
+        108  bytes received via SQL*Net from client
+          2  SQL*Net roundtrips to/from client
+          0  sorts (memory)
+          0  sorts (disk)
+          8  rows processed
+
+
+no rows selected
+
+
+Statistics
+----------------------------------------------------------
+          5  recursive calls
+          0  db block gets
+          7  consistent gets
+          0  physical reads
+          0  redo size
+        372  bytes sent via SQL*Net to client
+         83  bytes received via SQL*Net from client
+          1  SQL*Net roundtrips to/from client
+          0  sorts (memory)
+          0  sorts (disk)
+          0  rows processed
+
+
+no rows selected
+
+
+Statistics
+----------------------------------------------------------
+          0  recursive calls
+          0  db block gets
+          3  consistent gets
+          0  physical reads
+          0  redo size
+        372  bytes sent via SQL*Net to client
+         83  bytes received via SQL*Net from client
+          1  SQL*Net roundtrips to/from client
+          0  sorts (memory)
+          0  sorts (disk)
+          0  rows processed
+
+
+         A
+----------
+         1
+
+Statistics
+----------------------------------------------------------
+          5  recursive calls
+          0  db block gets
+          8  consistent gets
+          0  physical reads
+          0  redo size
+        579  bytes sent via SQL*Net to client
+        108  bytes received via SQL*Net from client
+          2  SQL*Net roundtrips to/from client
+          0  sorts (memory)
+          0  sorts (disk)
+          1  rows processed
+
+
+1 row updated.
+
+
+Execution Plan
+----------------------------------------------------------
+Plan hash value: 2532927938
+
+---------------------------------------------------------------------------
+| Id  | Operation          | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+---------------------------------------------------------------------------
+|   0 | UPDATE STATEMENT   |      |     1 |    20 |     2   (0)| 00:00:01 |
+|   1 |  UPDATE            | AT70 |       |       |            |          |
+|*  2 |   TABLE ACCESS FULL| AT70 |     1 |    20 |     2   (0)| 00:00:01 |
+---------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   2 - filter("A"=1)
+
+Note
+-----
+   - dynamic statistics used: dynamic sampling (level=2)
+
+
+Execution Plan
+----------------------------------------------------------
+Plan hash value: 3669464777
+
+--------------------------------------------------------------------------
+| Id  | Operation         | Name | Rows  | Bytes | Cost (%CPU)| Time     |
+--------------------------------------------------------------------------
+|   0 | SELECT STATEMENT  |      |     1 |    20 |     2   (0)| 00:00:01 |
+|*  1 |  TABLE ACCESS FULL| AT70 |     1 |    20 |     2   (0)| 00:00:01 |
+--------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   1 - filter("A"=1)
+
+Note
+-----
+   - dynamic statistics used: dynamic sampling (level=2)
+
+
+B
+----------
+w
+
+1 row selected.
+
+autotrace ON EXPLAIN
+autotrace ON EXPLAIN STATISTICS
+Usage: SET AUTOT[RACE] {OFF | ON | TRACE[ONLY]} [EXP[LAIN]] [STAT[ISTICS]]
+Usage: SET AUTOT[RACE] {OFF | ON | TRACE[ONLY]} [EXP[LAIN]] [STAT[ISTICS]]
+autotrace TRACEONLY EXPLAIN STATISTICS
+Usage: SET AUTOT[RACE] {OFF | ON | TRACE[ONLY]} [EXP[LAIN]] [STAT[ISTICS]]
+SP2-0158: unknown SET option "ex"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+autotrace ON EXPLAIN STATISTICS
+SP2-0158: unknown SET option "sta"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+autotrace ON EXPLAIN STATISTICS
+autotrace ON STATISTICS
+heading OFF
+autotrace OFF
+
+Table dropped.
+

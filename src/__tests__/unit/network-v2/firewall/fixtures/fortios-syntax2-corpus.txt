@@ -1,0 +1,325 @@
+config system console
+set output standard
+end
+conf sys glo
+end
+get system  status
+get system status | grep Version
+get system status | grep
+get system status | bogus
+get system status | grep -z
+get system status | grep -i VERSION
+get system status | grep -v Version | grep -c .
+get system status | grep Version | grep -v xyz
+show system global | grep hostname
+show full-configuration system global | grep hostname
+show system interface | grep -f port1
+show | grep config
+GET SYSTEM STATUS
+Get System Status
+sh sys glo
+g sys stat
+config system global
+get system status
+show system status
+get hostname
+get bogus
+show hostname
+show bogus
+config system zorglub
+config system interface
+get system status
+show system status
+end
+execute date
+execute time
+execute ping-options
+execute ping-options bogus
+execute ping-options repeat-count 3
+execute ping-options repeat-count abc
+execute ping-options data-size 99999
+execute ping-options df-bit maybe
+execute traceroute
+execute backup
+execute backup config
+execute backup config tftp
+execute restore
+execute restore config
+execute cli
+execute disk list
+execute disk
+execute disk bogus
+execute log
+execute log list
+execute log filter
+execute log filter bogus
+execute log display
+execute router
+execute router clear
+execute router clear bgp
+execute enter
+execute enter bogus
+execute vpn
+execute sensor
+execute sensor list
+execute usb-device list
+execute clear
+execute clear bogus
+execute clear system arp table
+execute set-next-reboot
+execute set-next-reboot bogus
+execute ha
+execute ha manage
+execute ha failover
+execute dhcp
+execute dhcp bogus
+execute dhcp lease-list
+diagnose sys session list
+diagnose sys session
+diagnose sys session bogus
+diagnose sys session filter
+diagnose sys session filter bogus
+diagnose sys session filter src
+diagnose sys session filter src 999.9.9.9
+diagnose sys session filter dport 99999
+diagnose sys session filter clear
+diagnose sys ha
+diagnose sys ha status
+diagnose sys ha bogus
+diagnose sys ntp
+diagnose sys ntp status
+diagnose sys link-monitor
+diagnose sys link-monitor status
+diagnose sys sdwan
+diagnose sys sdwan member
+diagnose firewall
+diagnose firewall iprope
+diagnose firewall iprope list
+diagnose firewall iprope list 100000
+diagnose firewall iprope list abc
+diagnose firewall auth
+diagnose firewall auth list
+diagnose vpn
+diagnose vpn ike
+diagnose vpn ike gateway
+diagnose vpn ike gateway list
+diagnose vpn ike gateway list name nope
+diagnose vpn tunnel
+diagnose vpn tunnel list
+diagnose vpn tunnel list name nope
+diagnose debug
+diagnose debug enable
+diagnose debug disable
+diagnose debug flow
+diagnose debug flow filter
+diagnose debug flow filter addr 999.9.9.9
+diagnose debug flow filter port 99999
+diagnose debug flow show
+diagnose debug flow trace start 5
+diagnose debug flow trace stop
+diagnose debug reset
+diagnose debug application
+diagnose debug application bogus
+diagnose hardware
+diagnose hardware sysinfo
+diagnose hardware sysinfo memory
+diagnose hardware deviceinfo
+diagnose hardware deviceinfo disk
+diagnose ip
+diagnose ip arp
+diagnose ip arp list
+diagnose ip address list
+diagnose netlink
+diagnose netlink interface
+diagnose netlink interface list
+diagnose netlink interface list port1
+diagnose netlink interface list nope
+diagnose test
+diagnose test application
+get router info routing-table
+get router info routing-table details
+get router info routing-table database
+get router info routing-table static
+get router info routing-table connected
+get router info routing-table bgp
+get router info routing-table 10.0.0.1
+get router info routing-table details 10.0.0.1
+get router info routing-table details 999.0.0.1
+get router info ospf
+get router info ospf neighbor
+get router info bgp
+get router info bgp summary
+get router info bgp neighbors
+get router info protocols
+get router info kernel
+get router info6 routing-table
+get system arp
+get system ha status
+get system session
+get system session list
+get system session status
+get system admin status
+get system admin list
+get system dns
+get system dns-database
+get system fortiguard-service status
+get system fortiguard
+get system performance firewall statistics
+get system performance firewall packet-distribution
+get system source-ip
+get system ntp
+get system ntp status
+get system auto-update
+get system auto-update versions
+get system auto-update status
+get firewall
+get firewall address
+get firewall policy
+get firewall vip
+get firewall service custom
+get firewall proute
+get webfilter
+get ips
+get log
+get log logsetting
+get vpn
+get vpn ipsec tunnel summary
+get vpn ipsec tunnel details
+get vpn ipsec tunnel name nope
+get vpn ssl monitor
+get user
+get user local
+get user group
+get user adgrp
+config firewall service custom
+edit "zzsvc"
+get
+set protocol TCP/UDP/SCTP
+set tcp-portrange 80
+set tcp-portrange 0
+set tcp-portrange 70000
+set tcp-portrange 80-70
+set tcp-portrange abc
+set tcp-portrange 80:1024
+set udp-portrange 53
+set sctp-portrange 80
+get
+abort
+config firewall address
+edit "zzaddr"
+get
+abort
+config firewall policy
+edit 4001
+get
+abort
+config system interface
+edit "zzif"
+get
+abort
+config router static
+edit 4001
+get
+abort
+config firewall vip
+edit "zzvip"
+get
+abort
+config firewall ippool
+edit "zzpool"
+get
+abort
+config system admin
+edit "zzadm"
+get
+abort
+config firewall address
+edit "c1"
+set subnet 1.1.1.1 255.255.255.255
+next
+clone c1 to c2
+clone c1
+clone c1 to
+clone nope to c3
+get c1
+get nope
+show c1
+show nope
+edit "c2"
+set subnet 2.2.2.2 255.255.255.255
+next
+rename c1 to c2
+n
+rename c1 to c2
+y
+edit "c1"
+set subnet 1.1.1.1 255.255.255.255
+next
+rename c1 to c9
+rename nope to c8
+rename c9
+rename c9 to
+delete c9
+delete c1
+delete c2
+end
+config firewall service custom
+edit "c1"
+set protocol IP
+next
+clone c1 to c2
+delete c1
+delete c2
+end
+config firewall addrgrp
+edit "g1"
+set member "all"
+next
+clone g1 to g2
+move g1 before g2
+delete g1
+delete g2
+end
+config firewall policy
+edit 4001
+set srcintf "port1"
+set dstintf "port1"
+set srcaddr "all"
+set dstaddr "all"
+set action accept
+set schedule "always"
+set service "ALL"
+next
+clone 4001 to 4002
+clone 4001 to 4001
+clone 4001 to abc
+clone 4009 to 4010
+move 4001 before 4002
+move 4001 after 4002
+move 4001 before 9999
+move 4001 sideways 4002
+move 4001
+get 4001
+get 9999
+delete 4001
+delete 4002
+end
+config router static
+edit 4001
+set dst 10.77.0.0 255.255.255.0
+set device "port1"
+set gateway 10.0.0.1
+next
+clone 4001 to 4002
+move 4001 before 4002
+delete 4001
+delete 4002
+end
+config system zone
+edit "z1"
+next
+clone z1 to z2
+delete z1
+delete z2
+end
+exit

@@ -10,8 +10,9 @@
 import { describe, it, expect } from 'vitest';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { Cable } from '@/network/hardware/Cable';
-import { IPAddress, SubnetMask } from '@/network/core/types';
+import { IPAddress, SubnetMask, type ARPPacket } from '@/network/core/types';
 import { LinkLocalCandidates } from '@/network/dhcp/LinkLocalClaim';
+import { framesSentOn } from '../../support/wireWatch';
 
 function lab() {
   const claimer = new WindowsPC('windows-pc', 'CLAIMER');
@@ -67,11 +68,12 @@ describe('claiming on a wire', () => {
   });
 
   it('the claimed address is announced with sender = target (§2.4)', async () => {
-    const { claimer, holder } = lab();
-    const seen: string[] = [];
-    holder.getBus().subscribe('host.arp.entry-learned', (e) => { if (e.payload.ip.startsWith('169.254.')) seen.push(e.payload.source); });
-    await claimedAddress(claimer);
-    expect(seen).toContain('gratuitous');
+    const { claimer } = lab();
+    const sent = framesSentOn(claimer);
+    const claimed = await claimedAddress(claimer);
+    const announcements = sent.map((frame) => frame.payload as ARPPacket)
+      .filter((arp) => arp?.type === 'arp' && arp.senderIP.toString() === claimed && arp.targetIP.toString() === claimed);
+    expect(announcements.length).toBeGreaterThan(0);
   });
 
   it('a first conflict is defended, a repeat within DEFEND_INTERVAL abandons the address (§2.5)', async () => {

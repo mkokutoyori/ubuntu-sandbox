@@ -20,6 +20,10 @@
  * minus local): with a real offset the clock moved away from the servers
  * (10000 ms gap after a 5 s step, 800 ms after a 200 ms slew). The earlier
  * labs had no offset to expose it.
+ *
+ * `reselect` answers U only when the best source has received nothing since
+ * the last reference update (updates == 0 in sources.c), so that case steps
+ * the clock until it meets such an instant instead of relying on the phase.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -71,7 +75,7 @@ async function lab(servers: readonly ServerSpec[], conf: (ips: string[]) => stri
     ips.push(ip);
     routers.push(router);
   }
-  await pc.executeCommand('ip addr add 10.0.0.100/24 dev eth0');
+  await pc.executeCommand('sudo ip addr add 10.0.0.100/24 dev eth0');
   await write(pc, '/etc/chrony/chrony.conf', conf(ips));
   await pc.executeCommand('sudo systemctl restart chrony');
   converge(clock, run);
@@ -162,9 +166,17 @@ describe('selection among agreeing and disagreeing sources', () => {
 
   it('[fails before] chronyc reselect forgets the selected source until the next sample (U)', async () => {
     const { pc, ips } = await lab(servers3, (i) => servers(i));
-    expect(await pc.executeCommand('sudo chronyc reselect')).toBe('200 OK');
-    const states = await Promise.all(ips.map((ip) => stateOf(pc, ip)));
+    const statesAfterReselect = async () => {
+      expect(await pc.executeCommand('sudo chronyc reselect')).toBe('200 OK');
+      return Promise.all(ips.map((ip) => stateOf(pc, ip)));
+    };
+    let states = await statesAfterReselect();
+    for (let step = 0; step < 64 && !states.includes('U'); step++) {
+      converge(clock, 1_000);
+      states = await statesAfterReselect();
+    }
     expect(states).toContain('U');
+    expect(states).not.toContain('*');
     converge(clock, 120_000);
     const after = await Promise.all(ips.map((ip) => stateOf(pc, ip)));
     expect(after.filter((s) => s === '*')).toHaveLength(1);

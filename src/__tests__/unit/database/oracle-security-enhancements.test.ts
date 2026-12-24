@@ -1,7 +1,7 @@
 /**
  * SQL-driven tests for the second wave of security/admin enhancements:
  *   - Password verifier strategies (ORA12C_VERIFY_FUNCTION etc.)
- *   - INACTIVE_ACCOUNT_TIME / PASSWORD_ROLLOVER_TIME profile parameters
+ *   - INACTIVE_ACCOUNT_TIME profile parameters
  *   - DBA_USERS_WITH_DEFPWD native view
  *   - SYS.USER_HISTORY$ password history
  *   - Network ACLs: DBA_NETWORK_ACLS / DBA_NETWORK_ACL_PRIVILEGES / DBA_HOST_ACES
@@ -80,11 +80,11 @@ describe('ALTER USER password change surfaces the correct ORA code', () => {
 });
 
 describe('profile parameter coverage', () => {
-  it('DBA_PROFILES lists INACTIVE_ACCOUNT_TIME and PASSWORD_ROLLOVER_TIME', () => {
+  it('DBA_PROFILES lists INACTIVE_ACCOUNT_TIME and not PASSWORD_ROLLOVER_TIME (21c, absent from 19.9)', () => {
     const sh = newSession('pp-1');
     const out = run(sh, "SELECT RESOURCE_NAME, LIMIT FROM DBA_PROFILES WHERE PROFILE='DEFAULT';");
     expect(out).toMatch(/INACTIVE_ACCOUNT_TIME/);
-    expect(out).toMatch(/PASSWORD_ROLLOVER_TIME/);
+    expect(out).not.toMatch(/PASSWORD_ROLLOVER_TIME/);
     sh.dispose();
   });
 });
@@ -101,8 +101,10 @@ describe('default-password detection', () => {
 });
 
 describe('SYS.USER_HISTORY$ password history', () => {
-  it('records a row after ALTER USER ... IDENTIFIED BY', () => {
+  it('records a row after ALTER USER ... IDENTIFIED BY under a profile that limits reuse', () => {
     const sh = newSession('hist-1');
+    sh.processLine('CREATE PROFILE hist_p LIMIT PASSWORD_REUSE_MAX 3;');
+    sh.processLine('ALTER USER SCOTT PROFILE hist_p;');
     sh.processLine("ALTER USER SCOTT IDENTIFIED BY tiger2;");
     sh.processLine("ALTER USER SCOTT IDENTIFIED BY tiger3;");
     const out = run(sh, 'SELECT USER#, PASSWORD_DATE FROM SYS.USER_HISTORY$;');
@@ -112,25 +114,25 @@ describe('SYS.USER_HISTORY$ password history', () => {
 });
 
 describe('Network ACLs (DBMS_NETWORK_ACL_ADMIN)', () => {
-  it('DBA_NETWORK_ACLS lists the seeded localhost ACL', () => {
+  it('DBA_NETWORK_ACLS lists the default wildcard ACL', () => {
     const sh = newSession('acl-1');
     const out = run(sh, 'SELECT HOST, LOWER_PORT, UPPER_PORT FROM DBA_NETWORK_ACLS;');
-    expect(out).toMatch(/localhost/);
+    expect(out).toMatch(/\*/);
     sh.dispose();
   });
 
   it('DBA_NETWORK_ACL_PRIVILEGES shows the principals attached to each ACL', () => {
     const sh = newSession('acl-2');
     const out = run(sh, 'SELECT PRINCIPAL, PRIVILEGE, IS_GRANT FROM DBA_NETWORK_ACL_PRIVILEGES;');
-    expect(out).toMatch(/HR/);
-    expect(out).toMatch(/connect/);
+    expect(out).toMatch(/GSMADMIN_INTERNAL/);
+    expect(out).toMatch(/resolve/);
     sh.dispose();
   });
 
   it('DBA_HOST_ACES flattens (host, principal, privilege) rows', () => {
     const sh = newSession('acl-3');
-    const out = run(sh, "SELECT HOST, PRINCIPAL, PRIVILEGE FROM DBA_HOST_ACES WHERE PRINCIPAL='SYS';");
-    expect(out).toMatch(/resolve/);
+    const out = run(sh, "SELECT HOST, PRINCIPAL, PRIVILEGE FROM DBA_HOST_ACES WHERE PRINCIPAL='GSMADMIN_INTERNAL';");
+    expect(out).toMatch(/RESOLVE/);
     sh.dispose();
   });
 });
@@ -154,11 +156,10 @@ describe('Data Redaction (DBMS_REDACT)', () => {
 
   it('REDACTION_VALUES_FOR_TYPE_FULL returns built-in constants', () => {
     const sh = newSession('rdc-3');
-    const out = run(sh, 'SELECT OBJECT_TYPE FROM REDACTION_VALUES_FOR_TYPE_FULL;');
-    expect(out).toMatch(/NUMBER/);
-    expect(out).toMatch(/VARCHAR2/);
-    expect(out).toMatch(/DATE/);
-    sh.dispose();
+    const out = run(sh, 'SELECT number_value, clob_value, blob_value FROM REDACTION_VALUES_FOR_TYPE_FULL;');
+    expect(out).toMatch(/\[redacted\]/);
+    expect(out).toMatch(/5B72656461637465645D/);
+        sh.dispose();
   });
 
   it('actually masks HR.EMPLOYEES.SALARY for non-HR users (FULL → 0)', () => {

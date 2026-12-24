@@ -31,8 +31,13 @@
  *   1    OK     0              2            127             481907
  *   File Name: /disk1/oracle/dbs/tbs_01.f
  *
- *   ORA-19870: error reading backup piece <piece>
+ *   ORA-19870: error while restoring backup piece <piece>
  *   ORA-19501: read error on file "<piece>"
+ *
+ * La premiere ligne avait la forme ancienne « error reading backup
+ * piece » ; la capture 19c de probe-rman-*-measured-on-rman-23 et la
+ * page officielle de ORA-19870 donnent « error while restoring backup
+ * piece », que le catalogue porte desormais.
  *
  * CE QUI N'EST PAS RENDU, ET POURQUOI. Le vrai VALIDATE ajoute un bloc
  * « Block Type / Blocks Failing / Blocks Processed » ventile en Data,
@@ -101,7 +106,7 @@ describe('VALIDATE lit la piece au lieu de la croire', () => {
     const { srv, piece } = sauvegarde();
     sh(srv, `echo "ceci n est pas une piece" > ${piece}`);
     const out = rman(srv, ['VALIDATE BACKUPSET 1;', 'EXIT;']);
-    expect(out).toContain(`ORA-19870: error reading backup piece ${piece}`);
+    expect(out).toContain(`ORA-19870: error while restoring backup piece ${piece}`);
     expect(out).toContain(`ORA-19501: read error on file "${piece}"`);
     expect(out).not.toMatch(/validation complete/);
   });
@@ -121,7 +126,7 @@ describe('VALIDATE lit la piece au lieu de la croire', () => {
     expect(altere).not.toBe(corps);
     sh(srv, `echo '${altere.replace(/'/g, '')}' > ${piece}`);
     const out = rman(srv, ['VALIDATE BACKUPSET 1;', 'EXIT;']);
-    expect(out).toContain('ORA-19870: error reading backup piece');
+    expect(out).toContain('ORA-19870: error while restoring backup piece');
   });
 
   it('une piece corrompue n est plus restaurable', () => {
@@ -147,8 +152,8 @@ describe('VALIDATE lit la piece au lieu de la croire', () => {
   it('NON-REGRESSION — VALIDATE BACKUPSET sur une cle inconnue refuse', () => {
     const srv = lab.prod;
     const out = rman(srv, ['VALIDATE BACKUPSET 99;', 'EXIT;']);
-    expect(out).toMatch(/backupset 99 not found in catalog/);
-    expect(out).not.toContain('RMAN-06004: RMAN-06004');
+    expect(out).toMatch(/RMAN-20215: backup set not found\nRMAN-06159: error while looking up backup set/);
+    expect(out).not.toContain('RMAN-06004');
   });
 });
 

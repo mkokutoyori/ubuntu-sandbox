@@ -146,20 +146,18 @@ describe('LinuxCommand — help & usage', () => {
 
     it('ifconfig on non-existent interface should show clear error', async () => {
       const out = await pc.executeCommand('ifconfig eth99');
-      expect(out).toContain('ifconfig:');
-      expect(out).toContain('eth99');
+      expect(out).toBe('eth99: error fetching interface information: Device not found\n');
     });
 
-    it('dhclient without interface should show usage', async () => {
-      const out = await pc.executeCommand('dhclient');
-      expect(out).toContain('Usage:');
-      expect(out).toContain('dhclient');
+    it('dhclient with an unknown option should show the usage block', async () => {
+      const out = await pc.executeCommand('dhclient --bogus');
+      expect(out).toContain('Unknown command: --bogus');
+      expect(out).toContain('Usage: dhclient');
     });
 
     it('dhclient on non-existent interface should show error', async () => {
-      const out = await pc.executeCommand('dhclient eth99');
-      expect(out).toContain('No such device');
-      expect(out).toContain('eth99');
+      const out = await pc.executeCommand('sudo dhclient eth99');
+      expect(out).toContain('eth99: not found');
     });
   });
 });

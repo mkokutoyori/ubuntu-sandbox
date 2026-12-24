@@ -20,6 +20,7 @@ export interface OpenFileOptions {
 
 export interface FileHandle {
   readonly path: string;
+  readonly descriptor?: number;
   write(text: string): string | null;
   flush(): void;
   close(): void;
@@ -56,6 +57,9 @@ export type FileChange =
   | { readonly kind: 'created' | 'deleted'; readonly path: string; readonly directory: boolean }
   | { readonly kind: 'moved'; readonly from: string; readonly path: string; readonly directory: boolean };
 
+export const PRIVATE_FILE_MODE = 0o600;
+export const FOPEN_FILE_MODE = 0o666;
+
 export interface RsyslogFiles {
   lstat(path: string): FileStat | null;
   stat(path: string): FileStat | null;
@@ -71,8 +75,7 @@ export interface RsyslogFiles {
   list(directory: string): string[];
   glob(pattern: string): string[];
   statSize(path: string): number | null;
-  readFrom(path: string, offset: number): { text: string; size: number; inode: string } | null;
-  write(path: string, text: string): boolean;
+  write(path: string, text: string, mode: number): boolean;
   mkdir(path: string, mode: number): boolean;
   rmdir(path: string): boolean;
   rename(from: string, to: string): boolean;
@@ -125,6 +128,8 @@ export interface DatagramOptions {
 
 export interface StreamOptions {
   readonly tls?: StreamTlsOptions;
+  readonly sourceAddress?: string;
+  readonly readsReplies?: boolean;
   readonly device?: string;
   readonly networkNamespace?: string;
   readonly userTimeoutMs?: number;
@@ -227,6 +232,8 @@ export interface ChildExit {
   readonly pid: number;
   readonly exitCode: number;
   readonly output?: string;
+  readonly execErrno?: Errno;
+  readonly signal?: number;
 }
 
 export interface RsyslogProcess {
@@ -237,7 +244,8 @@ export interface RsyslogProcess {
   userNameOf(uid: number): string | null;
   currentGid(): number;
   setUmask(mask: number): void;
-  run?(argv: readonly string[]): ChildExit;
+  run?(argv: readonly string[], stdin?: string): ChildExit;
+  executableError?(path: string): Errno | null;
   setOpenFilesLimit(limit: number): { readonly errno: Errno; readonly hardLimit: number } | null;
 }
 

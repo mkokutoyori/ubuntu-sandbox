@@ -35,8 +35,8 @@ async function redirections(opts: {
   await taper(r, ['enable', 'configure terminal', 'interface GigabitEthernet0/0',
     'ip address 192.168.10.1 255.255.255.0', 'no shutdown', 'exit',
     'ip route 10.9.9.0 255.255.255.0 192.168.10.2', ...(opts.extra ?? []), 'end']);
-  await taper(a, ['ip link set eth0 up', 'ip addr add 192.168.10.10/24 dev eth0',
-    'ip route add default via 192.168.10.1']);
+  await taper(a, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.10.10/24 dev eth0',
+    'sudo ip route add default via 192.168.10.1']);
 
   let vues = 0;
   r.getBus().subscribe('port.frame.tx-requested', (e: unknown) => {

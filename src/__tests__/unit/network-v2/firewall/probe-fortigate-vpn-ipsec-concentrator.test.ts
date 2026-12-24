@@ -98,8 +98,8 @@ async function lab(concentrator: string[] = []) {
 
   await spokeSide(spokeA, '203.0.113.2', '203.0.113.1', '10.1.0');
   await spokeSide(spokeB, '203.0.113.3', '203.0.113.1', '10.2.0');
-  await run(pcA, 'ip link set eth0 up', 'ip addr add 10.1.0.10/24 dev eth0', 'ip route add default via 10.1.0.1');
-  await run(pcB, 'ip link set eth0 up', 'ip addr add 10.2.0.10/24 dev eth0', 'ip route add default via 10.2.0.1');
+  await run(pcA, 'sudo ip link set eth0 up', 'sudo ip addr add 10.1.0.10/24 dev eth0', 'sudo ip route add default via 10.1.0.1');
+  await run(pcB, 'sudo ip link set eth0 up', 'sudo ip addr add 10.2.0.10/24 dev eth0', 'sudo ip route add default via 10.2.0.1');
   await hub.executeCommand('diagnose vpn tunnel up tun-a');
   await hub.executeCommand('diagnose vpn tunnel up tun-b');
   return { hub, pcA, pcB };
@@ -131,10 +131,10 @@ describe('vpn ipsec concentrator', () => {
     expect(shown).not.toContain('set src-check disable');
   });
 
-  it('a concentrator needs at least two members', async () => {
+  it('an empty concentrator is accepted, as on the real 7.6.2 (the old two-member premise was not measured)', async () => {
     const { hub } = await lab();
     const out = await run(hub,
-      'config vpn ipsec concentrator', 'edit 1', 'set member "tun-a"', 'next', 'end');
-    expect(out.join('\n')).toMatch(/at least two member tunnels/);
+      'config vpn ipsec concentrator', 'edit 2', 'set name "c2"', 'next', 'end');
+    expect(out.join('\n')).not.toMatch(/Command fail|member tunnels/);
   });
 });

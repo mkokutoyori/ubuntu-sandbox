@@ -29,6 +29,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
+import { typed } from '../../support/sqlplusTyping';
 
 const ORIGIN_MS = Date.UTC(2026, 9, 6, 18, 25, 0);
 
@@ -39,7 +40,7 @@ async function lab(zone?: string) {
   if (zone !== undefined) await server.executeCommand(`timedatectl set-timezone ${zone}`);
   const shell = SqlPlusSubShell.create(server, ['/', 'as', 'sysdba']).subShell;
   shell.processLine("ALTER SESSION SET NLS_DATE_FORMAT='YYYY-MM-DD HH24:MI:SS';");
-  const sql = (query: string): string => shell.processLine(query).output.join('\n');
+  const sql = (query: string): string => typed(shell, query);
   return { sql, clock };
 }
 
@@ -47,7 +48,7 @@ const job = (name: string, interval: string, extra = '') =>
   `BEGIN DBMS_SCHEDULER.CREATE_JOB(job_name=>'${name}', job_type=>'PLSQL_BLOCK', job_action=>'BEGIN NULL; END;', `
   + `repeat_interval=>'${interval}', enabled=>TRUE${extra}); END;`;
 const nextRun = (sql: (q: string) => string, name: string): string =>
-  sql(`SELECT next_run_date FROM dba_scheduler_jobs WHERE job_name='${name}';`);
+  sql(`SELECT TO_CHAR(next_run_date, 'YYYY-MM-DD HH24:MI:SS') FROM dba_scheduler_jobs WHERE job_name='${name}';`);
 
 afterEach(() => __resetSimulationClock());
 
@@ -98,25 +99,25 @@ describe('DBMS_SCHEDULER named arguments and the calendar', () => {
     expect(nextRun(sql, 'H')).toContain('2026-10-07 07:25:00');
   });
 
-  it('refuses an expression that cannot give a date (ORA-27419)', async () => {
+  it('refuses an expression that cannot give a date (ORA-27412 on 19c)', async () => {
     const { sql } = await lab();
-    expect(sql(job('B', 'FREQ=BOGUS'))).toContain('ORA-27419');
+    expect(sql(job('B', 'FREQ=BOGUS'))).toContain('ORA-27412');
   });
 });
 
 describe('time zone functions and CAST', () => {
   it('CAST and TO_TIMESTAMP evaluate', async () => {
     const { sql } = await lab();
-    expect(sql("SELECT CAST('2026-07-01 12:34:56' AS DATE) FROM DUAL;")).toContain('2026-07-01 12:34:56');
+    expect(sql("SELECT CAST('2026-07-01 12:34:56' AS DATE) FROM DUAL;")).toMatch(/2026-07-01 12:34:56|01-JUL-26/);
     expect(sql("SELECT CAST('42' AS NUMBER) + 1 FROM DUAL;")).toMatch(/\b43\b/);
-    expect(sql("SELECT TO_TIMESTAMP('2026-07-01 12:00:00','YYYY-MM-DD HH24:MI:SS') FROM DUAL;")).toContain('2026-07-01 12:00:00');
+    expect(sql("SELECT TO_TIMESTAMP('2026-07-01 12:00:00','YYYY-MM-DD HH24:MI:SS') FROM DUAL;")).toContain('01-JUL-26 12.00.00.000000000 PM');
   });
 
   it('FROM_TZ attaches the offset the region has at that wall time, SYS_EXTRACT_UTC removes it', async () => {
     const { sql } = await lab();
-    expect(sql("SELECT FROM_TZ(TIMESTAMP '2026-07-01 12:00:00', 'Europe/Paris') FROM DUAL;")).toContain('2026-07-01 12:00:00.000 +02:00');
-    expect(sql("SELECT FROM_TZ(TIMESTAMP '2026-01-01 12:00:00', 'Europe/Paris') FROM DUAL;")).toContain('2026-01-01 12:00:00.000 +01:00');
-    expect(sql("SELECT SYS_EXTRACT_UTC(FROM_TZ(TIMESTAMP '2026-07-01 12:00:00', 'Europe/Paris')) FROM DUAL;")).toContain('2026-07-01 10:00:00');
+    expect(sql("SELECT FROM_TZ(TIMESTAMP '2026-07-01 12:00:00', 'Europe/Paris') FROM DUAL;")).toContain('01-JUL-26 12.00.00.000000000 PM +02:00');
+    expect(sql("SELECT FROM_TZ(TIMESTAMP '2026-01-01 12:00:00', 'Europe/Paris') FROM DUAL;")).toContain('01-JAN-26 12.00.00.000000000 PM +01:00');
+    expect(sql("SELECT SYS_EXTRACT_UTC(FROM_TZ(TIMESTAMP '2026-07-01 12:00:00', 'Europe/Paris')) FROM DUAL;")).toContain('01-JUL-26 10.00.00.000000000 AM');
   });
 
   it('a catalog instant compares with a wall-clock expression on a machine east of UTC', async () => {

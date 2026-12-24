@@ -9,7 +9,7 @@ import type { RmanTag }   from '../values/RmanTag';
 import type { Scn }       from '../values/Scn';
 import type { DbId }      from '../values/DbId';
 
-export type BackupType  = 'FULL' | 'INCREMENTAL_0' | 'INCREMENTAL_1' | 'ARCHIVELOG' | 'CONTROLFILE' | 'DATAFILECOPY';
+export type BackupType  = 'FULL' | 'INCREMENTAL_0' | 'INCREMENTAL_1' | 'ARCHIVELOG' | 'CONTROLFILE' | 'SPFILE' | 'DATAFILECOPY' | 'CONTROLFILECOPY';
 export type DeviceType  = 'DISK' | 'SBT';
 export type PieceStatus = 'AVAILABLE' | 'EXPIRED' | 'DELETED' | 'UNAVAILABLE';
 
@@ -33,10 +33,22 @@ export interface DatafileEntry {
   readonly ckpScn:  Scn;
   readonly ckpTime: number;
   readonly path:    string;
+  readonly startScn?: number;
+}
+
+export interface ArchivedLogEntry {
+  readonly thread:   number;
+  readonly sequence: number;
+  readonly lowScn:   number;
+  readonly lowTime:  number;
+  readonly nextScn:  number;
+  readonly nextTime: number;
+  readonly incarnation?: number;
 }
 
 export interface BackupSet {
   readonly bsKey:          number;
+  readonly recid?:         number;
   readonly type:           BackupType;
   readonly level:          0 | 1;
   readonly dbId:           DbId;
@@ -46,8 +58,16 @@ export interface BackupSet {
   readonly completionTime: number;
   readonly sizeBytes:      number;
   readonly datafiles:      readonly DatafileEntry[];
-  /** Optional human-readable note rendered by LIST BACKUP (KEEP FOREVER, KEEP UNTIL …). */
-  readonly keepNote?:      string;
+  readonly archivedLogs?:  readonly ArchivedLogEntry[];
+  readonly autobackup?:    boolean;
+  readonly spfileIncluded?: boolean;
+  readonly keepForever?:   boolean;
+  readonly spfileDbUniqueName?: string;
+  readonly keepUntilMs?:   number;
+  readonly keepLogs?:      boolean;
+  readonly sourceCopies?:  readonly string[];
+  readonly sections?:      number;
+  readonly setCount?:      number;
 }
 
 export interface CatalogSnapshot {

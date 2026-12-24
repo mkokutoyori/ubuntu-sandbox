@@ -156,17 +156,17 @@ describe('one connection, three views: ss, netstat and /proc/net/tcp say the sam
   });
 
   it('netstat -e prints the user and the same inode ss -e prints', async () => {
-    const { b } = lab();
+    const { b, socket } = lab();
     const inode = /ino:(\d+)/.exec(rowContaining(await b.executeCommand('sudo ss -tne'), '10.0.0.2:22').join(' '))![1];
     const netstat = await b.executeCommand('sudo netstat -te');
     expect(netstat).toContain(' User       Inode     ');
-    const cells = rowContaining(netstat, '10.0.0.1:32768');
+    const cells = rowContaining(netstat, `10.0.0.1:${socket.localPort}`);
     expect(cells.slice(-2)).toEqual(['root', inode]);
   });
 
   it('the owner of a socket is root for sshd and nobody else', async () => {
-    const { b } = lab();
-    const ss = rowContaining(await b.executeCommand('sudo ss -tnpe'), '10.0.0.1:32768').join(' ');
+    const { b, socket } = lab();
+    const ss = rowContaining(await b.executeCommand('sudo ss -tnpe'), `10.0.0.1:${socket.localPort}`).join(' ');
     expect(ss).toContain('users:(("sshd"');
     expect(ss).not.toMatch(/uid:\d/);
   });
@@ -252,13 +252,13 @@ describe('every state has its row, its queues and its timer', () => {
 describe('the other states of the machine, each one named the way net-tools and the kernel name it', () => {
   it('SYN_SENT: the SYN counts in Send-Q, the timer is armed, and the three views agree', async () => {
     const peer = scriptedPeer();
-    peer.dut.getTcpStack().connect(peer.addresses.peer, peer.ports.peer);
+    const socket = peer.dut.getTcpStack().connect(peer.addresses.peer, peer.ports.peer)!;
     const ss = await peer.dut.executeCommand('ss -tno state syn-sent');
     const netstat = await peer.dut.executeCommand('netstat -tno');
     const proc = rowContaining(await peer.dut.executeCommand('cat /proc/net/tcp'), '0200000A:9C40');
     expect(rowContaining(ss, '10.0.0.2:40000')[1]).toBe('1');
     expect(ss).toMatch(/timer:\(on,[^,]+,0\)/);
-    expect(rowContaining(netstat, '10.0.0.2:40000').slice(1, 6)).toEqual(['0', '1', '10.0.0.1:32768', '10.0.0.2:40000', 'SYN_SENT']);
+    expect(rowContaining(netstat, '10.0.0.2:40000').slice(1, 6)).toEqual(['0', '1', `10.0.0.1:${socket.localPort}`, '10.0.0.2:40000', 'SYN_SENT']);
     expect(proc[3]).toBe('02');
     expect(parseInt(proc[4].split(':')[0], 16)).toBe(1);
   });
@@ -298,22 +298,24 @@ describe('who owns a socket, as an operator sees it', () => {
   });
 
   it('an unprivileged netstat -p says it cannot identify them, before the table, as net-tools does', async () => {
-    const { b } = lab();
+    const { b, socket } = lab();
     const output = await b.executeCommand('netstat -tnp');
     expect(output.startsWith('(No info could be read for "-p": geteuid()=1000 but you should be root.)')).toBe(true);
-    expect(rowContaining(output, '10.0.0.1:32768').slice(-1)).toEqual(['-']);
+    expect(rowContaining(output, `10.0.0.1:${socket.localPort}`).slice(-1)).toEqual(['-']);
   });
 
   it('a process name is what the kernel keeps, fifteen characters', async () => {
     const { b } = lab();
-    expect(await b.executeCommand('sudo ss -tlnp')).toContain('"systemd-resolve"');
-    expect(await b.executeCommand('sudo cat /proc/29/comm')).toBe('systemd-resolve');
-    expect(await b.executeCommand('sudo netstat -tlnp')).toContain('29/systemd-resolved ');
+    const listing = await b.executeCommand('sudo ss -tlnp');
+    const pid = /"systemd-resolve",pid=(\d+)/.exec(listing)?.[1];
+    expect(pid).toBeDefined();
+    expect(await b.executeCommand(`sudo cat /proc/${pid}/comm`)).toBe('systemd-resolve');
+    expect(await b.executeCommand('sudo netstat -tlnp')).toContain(`${pid}/systemd-resolved `);
   });
 
-  it('/proc/<pid>/cmdline starts with argv[0], which is what netstat -p reads', async () => {
+  it('/proc/<pid>/cmdline starts with argv[0], the title sshd gives itself, which is what netstat -p reads', async () => {
     const { b } = lab();
-    expect(await b.executeCommand("sudo cat /proc/22/cmdline | tr '\\0' ' '")).toMatch(/^\/usr\/sbin\/sshd /);
+    expect(await b.executeCommand("sudo cat /proc/22/cmdline | tr '\\0' ' '")).toMatch(/^sshd: \/usr\/sbin\/sshd /);
   });
 });
 
@@ -334,19 +336,19 @@ describe('ss selects like iproute2: states, expressions, files, families', () =>
   });
 
   it('an expression combines ports and prefixes, with parentheses, and or / and / not', async () => {
-    const { a } = lab();
+    const { a, socket } = lab();
     expect(await a.executeCommand('ss -tna "( sport = :22 or dport = :22 )"')).toMatch(/10\.0\.0\.2:22[\s\S]*0\.0\.0\.0:22|0\.0\.0\.0:22[\s\S]*10\.0\.0\.2:22/);
     expect(await a.executeCommand('ss -tn dst 10.0.0.0/24 and dport = :22')).toContain('10.0.0.2:22');
     expect(await a.executeCommand('ss -tn dst 10.0.0.0/24 and dport = :23')).not.toContain('10.0.0.2');
     expect(await a.executeCommand('ss -tna not dport = :22 and sport = :22')).toContain('0.0.0.0:22');
-    expect(await a.executeCommand('ss -tna dport ge :1 sport gt :1024')).toContain('10.0.0.1:32768');
+    expect(await a.executeCommand('ss -tna dport ge :1 sport gt :1024')).toContain(`10.0.0.1:${socket.localPort}`);
   });
 
   it('a filter file replaces the command line, comment lines are skipped', async () => {
-    const { a } = lab();
-    await a.executeCommand("printf '# a comment\\nsport = :32768\\n' > /tmp/filter.txt");
+    const { a, socket } = lab();
+    await a.executeCommand(`printf '# a comment\\nsport = :${socket.localPort}\\n' > /tmp/filter.txt`);
     const out = await a.executeCommand('ss -tna -F /tmp/filter.txt');
-    expect(out).toContain('10.0.0.1:32768');
+    expect(out).toContain(`10.0.0.1:${socket.localPort}`);
     expect(out).not.toContain('0.0.0.0:22');
   });
 
@@ -385,10 +387,10 @@ describe('ss lays its columns out the way iproute2 does', () => {
   });
 
   it('into a pipe the table is compact, and the header runs Peer Address:Port into Process, as it does', async () => {
-    const { a } = lab();
+    const { a, socket } = lab();
     const lines = (await a.executeCommand('ss -tn | cat')).split('\n');
     expect(lines[0]).toBe('State Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess');
-    expect(lines[1]).toMatch(/^ESTAB \d+\s+0\s+10\.0\.0\.1:32768\s+10\.0\.0\.2:22\s*$/);
+    expect(lines[1]).toMatch(new RegExp(`^ESTAB \\d+\\s+0\\s+10\\.0\\.0\\.1:${socket.localPort}\\s+10\\.0\\.0\\.2:22\\s*$`));
   });
 
   it('-H drops the header, -O keeps each socket on one line, and a single table or state drops its column', async () => {
@@ -401,12 +403,12 @@ describe('ss lays its columns out the way iproute2 does', () => {
   });
 
   it('service names are shown unless -n, except for ephemeral ports', async () => {
-    const { a } = lab();
+    const { a, socket } = lab();
     const named = await a.executeCommand('ss -tn dport = :22');
     expect(named).toContain('10.0.0.2:22');
     const resolved = await a.executeCommand('ss -ta');
     expect(resolved).toContain('10.0.0.2:ssh');
-    expect(resolved).toContain('10.0.0.1:32768');
+    expect(resolved).toContain(`10.0.0.1:${socket.localPort}`);
   });
 });
 
@@ -445,8 +447,8 @@ describe('ss -i prints tcp_info the way the kernel quantizes it', () => {
   });
 
   it('-e names the socket: inode, cookie, cgroup and the shutdown flags', async () => {
-    const { b } = lab();
-    const row = rowContaining(await b.executeCommand('sudo ss -tne'), '10.0.0.1:32768').join(' ');
+    const { b, socket } = lab();
+    const row = rowContaining(await b.executeCommand('sudo ss -tne'), `10.0.0.1:${socket.localPort}`).join(' ');
     expect(row).toMatch(/ino:\d+ sk:[0-9a-f]+ cgroup:\/system\.slice\/ssh\.service <->$/);
   });
 });
@@ -467,8 +469,8 @@ describe('ss -s and the counters it reads', () => {
 
 describe('ss -K destroys a connection the way SOCK_DESTROY does', () => {
   it('as root it resets the connection, and the peer loses it too', async () => {
-    const { a, b } = lab();
-    expect(await b.executeCommand('sudo ss -tn state established')).toContain('10.0.0.1:32768');
+    const { a, b, socket } = lab();
+    expect(await b.executeCommand('sudo ss -tn state established')).toContain(`10.0.0.1:${socket.localPort}`);
     const output = await a.executeCommand('sudo ss -K dport = :22');
     expect(output).toContain('10.0.0.2:ssh');
     expect(await a.executeCommand('ss -tn state established')).not.toContain('10.0.0.2');
@@ -535,11 +537,11 @@ describe('ss -K destroys a connection the way SOCK_DESTROY does', () => {
 
 describe('netstat prints what net-tools prints', () => {
   it('the header, the row widths and the state names of net-tools', async () => {
-    const { a } = lab();
+    const { a, socket } = lab();
     const lines = (await a.executeCommand('netstat -tn')).split('\n');
     expect(lines[0]).toBe('Active Internet connections (w/o servers)');
     expect(lines[1]).toBe('Proto Recv-Q Send-Q Local Address           Foreign Address         State      ');
-    expect(lines[2]).toMatch(/^tcp {2,}\d+ {6}0 10\.0\.0\.1:32768 {10}10\.0\.0\.2:22 {13}ESTABLISHED$/);
+    expect(lines[2]).toMatch(new RegExp(`^tcp {2,}\\d+ {6}0 10\\.0\\.0\\.1:${socket.localPort} {10}10\\.0\\.0\\.2:22 {13}ESTABLISHED$`));
     expect(lines[2]).toMatch(/^tcp {2}\s*\d+ {1,6}0 /);
   });
 

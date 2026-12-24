@@ -1,0 +1,124 @@
+
+Table created.
+
+AUTOCOMMIT ON for every 3 DML statements
+## two inserts then rollback
+
+1 row created.
+
+
+1 row created.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         0
+
+## three inserts then rollback
+
+1 row created.
+
+
+1 row created.
+
+
+1 row created.
+
+Commit complete.
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         3
+
+## a failed insert between two
+
+1 row created.
+
+insert into ac67 values ('x')
+                         *
+ERROR at line 1:
+ORA-01722: unable to convert string value containing 'x' to a number:
+ORA-03302: (ORA-01722 details) invalid string value: x
+Help: https://docs.oracle.com/error-help/db/ora-01722/
+
+
+
+1 row created.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         3
+
+## a query and a block
+
+1 row created.
+
+
+  COUNT(*)
+----------
+         4
+
+
+PL/SQL procedure successfully completed.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         3
+
+## explicit commit resets?
+
+1 row created.
+
+
+1 row created.
+
+
+Commit complete.
+
+
+1 row created.
+
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         5
+
+## update deleting zero rows
+
+0 rows updated.
+
+
+0 rows updated.
+
+
+1 row created.
+
+Commit complete.
+
+Rollback complete.
+
+
+  COUNT(*)
+----------
+         6
+
+
+Table dropped.
+

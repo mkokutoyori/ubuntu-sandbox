@@ -151,10 +151,11 @@ describe('config system ha', () => {
   it('`set hbdev` nommant une interface inconnue est refuse', () => {
     const { a } = laboratoire();
 
-    const sortie = run(a.sh, 'config system ha', 'set hbdev "port99" 50', 'end');
+    const sortie = run(a.sh, 'config system ha', 'set hbdev "port99" 50');
 
-    expect(sortie).toMatch(/entry not found|Command fail/);
-    run(a.sh, 'abort');
+    expect(sortie).toContain("'port99' is not a valid interface");
+    expect(sortie).toContain('Command fail. Return code -651');
+    run(a.sh, 'end');
   });
 
   it('`standalone` est le mode par defaut, et n`elit rien', () => {
@@ -280,9 +281,9 @@ describe('get system ha status', () => {
     const vue = labo.a.sh.execute('get system ha status');
     expect(vue).toMatch(/HA Health Status: OK/);
     expect(vue).toMatch(/Mode: HA A-P/);
-    expect(vue).toMatch(/^Group: 10$/m);
-    expect(vue).toMatch(/^Primary : FGT-A, /m);
-    expect(vue).toMatch(/^Secondary : FGT-B, /m);
+    expect(vue).toMatch(/^Group ID: 10$/m);
+    expect(vue).toMatch(/^Primary {5}: FGT-A +, /m);
+    expect(vue).toMatch(/^Secondary {3}: FGT-B +, /m);
   });
 
   it('dit POURQUOI le primaire a ete elu', () => {
@@ -434,6 +435,7 @@ describe('execute ha', () => {
     battre(labo);
 
     labo.a.sh.execute('execute ha failover set');
+    labo.a.sh.execute('y');
     battre(labo);
 
     expect(role(labo.b)).toBe('master');

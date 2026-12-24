@@ -54,7 +54,7 @@
  * Les QUATRE qui ne discriminent pas, nommes avec leur raison :
  *  - « TEMOIN — une session que personne ne tue traverse le lot » :
  *    TEMOIN. Il interdit de fermer le defaut en terminant tout le monde.
- *  - « une session inconnue repond ORA-00031 » : non-regression.
+ *  - « une session inconnue repond ORA-00026 » : non-regression.
  *  - « un utilisateur ordinaire ne peut pas tuer » : non-regression du
  *    controle de privilege, deja en place.
  *  - « un parametre DYNAMIQUE reste modifiable a chaud » : TEMOIN de la
@@ -163,20 +163,20 @@ describe('ALTER SYSTEM KILL SESSION', () => {
     const cible = sidSerialOf('HR');
     asSys([`ALTER SYSTEM KILL SESSION '${cible}';`]);
     expect(srv.executeShellCommandSync(`grep -i "kill session" ${ALERT}`))
-      .toMatch(new RegExp(`Kill Session#: ${cible.split(',')[0]}, Serial#: ${cible.split(',')[1]}`));
+      .toMatch(new RegExp(`KILL SESSION for sid=\\(${cible.split(',')[0]}, ${cible.split(',')[1]}\\):`));
     victim.close();
   });
 
-  it('DISCONNECT SESSION IMMEDIATE termine de la meme facon', () => {
+  it('DISCONNECT SESSION IMMEDIATE coupe le processus : la victime locale perd le contact', () => {
     seedSchema();
     const victim = liveSession('hr/hr');
     asSys([`ALTER SYSTEM DISCONNECT SESSION '${sidSerialOf('HR')}' IMMEDIATE;`]);
-    expect(victim.run('SELECT * FROM DUAL;')).toContain('ORA-00028');
+    expect(victim.run('SELECT * FROM DUAL;')).toContain('ORA-03135: connection lost contact');
     victim.close();
   });
 
-  it('une session inconnue repond ORA-00031', () => {
-    expect(asSys(["ALTER SYSTEM KILL SESSION '9999,9999';"])[0]).toContain('ORA-00031');
+  it('une session inconnue repond ORA-00026', () => {
+    expect(asSys(["ALTER SYSTEM KILL SESSION '9999,9999';"])[0]).toContain('ORA-00026');
   });
 
   it('un utilisateur ordinaire ne peut pas tuer', () => {

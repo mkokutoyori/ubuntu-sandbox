@@ -14,22 +14,25 @@ export type { FirewallRouting };
 export interface RoutingWiringHost {
   readonly deviceId: string;
   hostname(): string;
+  now(): number;
   bus(): IEventBus;
   routes(): RouteTable;
   connectedRoutes(): readonly ConnectedRoute[];
   interfaceAddresses(): readonly RoutingPortFacts[];
-  resolvedMac(ip: string): MACAddress | undefined;
+  resolvedMac(ip: string, iface: string): MACAddress | undefined;
   emitFrame(iface: string, frame: EthernetFrame): void;
   emitArpAware(iface: string, packet: IPv4Packet, nextHop: IPAddress): void;
   tcp(): TcpStack;
   egressToward?(ip: string): { localIp: string; localIface: string } | null;
   listenBgp(accept: (socket: TcpSocket) => void): void;
+  ensureBfdSession(iface: string, neighborIp: string): void;
 }
 
 export function createFirewallRouting(host: RoutingWiringHost): FirewallRouting {
   return new FirewallRouting({
     deviceId: host.deviceId,
     hostname: () => host.hostname(),
+    now: () => host.now(),
     bus: () => host.bus(),
     ports: () => host.interfaceAddresses(),
     sendFrame: (iface, frame) => { host.emitFrame(iface, frame); },
@@ -59,10 +62,11 @@ export function createFirewallRouting(host: RoutingWiringHost): FirewallRouting 
     },
     withdrawRoute: (source, network, mask) => { host.routes().withdrawLearned(source, network, mask); },
     removeRoutes: (source) => { host.routes().removeStaticsBySource(source); },
-    resolvedMac: (ip) => host.resolvedMac(ip),
+    resolvedMac: (ip, iface) => host.resolvedMac(ip, iface),
     tcp: () => host.tcp(),
     egressToward: host.egressToward === undefined ? undefined : (ip) => host.egressToward!(ip),
     listenBgp: (accept) => { host.listenBgp(accept); },
+    ensureBfdSession: (iface, neighborIp) => { host.ensureBfdSession(iface, neighborIp); },
   });
 }
 

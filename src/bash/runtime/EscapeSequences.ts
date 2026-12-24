@@ -1,10 +1,11 @@
 import { bytesToFileText } from '@/crypto/encoding';
 
-export type EscapeDialect = 'ansi-c' | 'echo' | 'printf-b' | 'printf-format';
+export type EscapeDialect = 'ansi-c' | 'echo' | 'dash' | 'printf-b' | 'printf-format' | 'gnu-printf-format' | 'dash-printf-format';
 
 export interface DecodedEscapes {
   readonly text: string;
   readonly stopped: boolean;
+  readonly digitless: readonly string[];
 }
 
 const SIMPLE: Readonly<Record<string, string>> = {
@@ -38,6 +39,9 @@ function takeDigits(source: string, from: number, maximum: number, pattern: RegE
 export function decodeBackslashEscapes(source: string, dialect: EscapeDialect): DecodedEscapes {
   let text = '';
   let index = 0;
+  const digitless: string[] = [];
+  const dash = dialect === 'dash' || dialect === 'dash-printf-format';
+  const format = dialect === 'printf-format' || dialect === 'gnu-printf-format';
   while (index < source.length) {
     const character = source[index];
     if (character !== '\\' || index + 1 >= source.length) {
@@ -47,12 +51,12 @@ export function decodeBackslashEscapes(source: string, dialect: EscapeDialect): 
     }
     const code = source[index + 1];
     index += 2;
-    if (code in SIMPLE && !(dialect === 'printf-format' && code === 'E')) {
+    if (code in SIMPLE && !((dash || dialect === 'gnu-printf-format') && code === 'E')) {
       text += SIMPLE[code];
       continue;
     }
     if (code === "'" && dialect === 'ansi-c') { text += "'"; continue; }
-    if (code === '"' && dialect === 'ansi-c') { text += '"'; continue; }
+    if (code === '"' && (dialect === 'ansi-c' || format)) { text += '"'; continue; }
     if (code === '?' && dialect === 'ansi-c') { text += '?'; continue; }
     if (code === 'c') {
       if (dialect === 'ansi-c' && index < source.length) {
@@ -60,23 +64,25 @@ export function decodeBackslashEscapes(source: string, dialect: EscapeDialect): 
         index++;
         continue;
       }
-      if (dialect !== 'ansi-c') return { text: resolveBytes(text), stopped: true };
+      if (dialect !== 'ansi-c' && dialect !== 'printf-format' && dialect !== 'dash-printf-format') return { text: resolveBytes(text), stopped: true, digitless };
     }
-    if (code === 'x') {
+    if (code === 'x' && !dash) {
       const digits = takeDigits(source, index, 2, /[0-9a-fA-F]/);
       if (digits !== '') {
         text += byteCharacter(parseInt(digits, 16));
         index += digits.length;
         continue;
       }
+      digitless.push(code);
     }
-    if (code === 'u' || code === 'U') {
+    if ((code === 'u' || code === 'U') && !dash) {
       const digits = takeDigits(source, index, code === 'u' ? 4 : 8, /[0-9a-fA-F]/);
       if (digits !== '') {
         text += String.fromCodePoint(parseInt(digits, 16));
         index += digits.length;
         continue;
       }
+      digitless.push(code);
     }
     if (/[0-7]/.test(code) && code !== '0' && dialect !== 'echo') {
       const digits = code + takeDigits(source, index, 2, /[0-7]/);
@@ -85,12 +91,12 @@ export function decodeBackslashEscapes(source: string, dialect: EscapeDialect): 
       continue;
     }
     if (code === '0') {
-      const digits = takeDigits(source, index, 3, /[0-7]/);
+      const digits = takeDigits(source, index, format || dialect === 'dash-printf-format' ? 2 : 3, /[0-7]/);
       text += byteCharacter(parseInt(digits === '' ? '0' : digits, 8) & 0xff);
       index += digits.length;
       continue;
     }
     text += `\\${code}`;
   }
-  return { text: resolveBytes(text), stopped: false };
+  return { text: resolveBytes(text), stopped: false, digitless };
 }

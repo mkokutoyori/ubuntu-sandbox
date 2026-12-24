@@ -18,11 +18,13 @@ const namespaceEntries = Object.entries(NAMESPACE_DRIVES) as Array<[NamespaceKin
 
 export const FOREIGN_DRIVES: Readonly<Record<string, readonly string[]>> = {
   registry: ['HKLM', 'HKCU'],
+  wsman: ['WSMan'],
   ...Object.fromEntries(namespaceEntries.map(([kind, { drive }]) => [kind, [drive]])),
 };
 
 const PROVIDER_NAMES: Readonly<Record<string, string>> = {
   registry: 'Registry',
+  wsman: 'WSMan',
   ...Object.fromEntries(namespaceEntries.map(([kind, { provider }]) => [kind, provider])),
 };
 
@@ -47,6 +49,18 @@ export function declaredDrive(ctx: CmdletContext, name: string): Declared | null
   if (found === undefined) return null;
   const drive = { Name: psValueToString(found['Name']), Root: psValueToString(found['Root']) };
   return drive.Root === '' || drive.Root.toLowerCase() === `${drive.Name.toLowerCase()}:\\` ? null : drive;
+}
+
+export function networkDrives(ctx: CmdletContext): Array<{ letter: string; root: string }> {
+  return (ctx.providers.smb?.listMappings?.() ?? [])
+    .filter(mapping => mapping.local !== '')
+    .map(mapping => ({ letter: mapping.local.replace(/:$/, ''), root: mapping.remote }));
+}
+
+export function fileSystemDriveExists(ctx: CmdletContext, letter: string): boolean {
+  const name = letter.toUpperCase();
+  return networkDrives(ctx).some(drive => drive.letter.toUpperCase() === name)
+    || ctx.providers.filesystem?.exists(`${name}:\\`) === true;
 }
 
 export function mappedPath(declared: Declared, path: string): string {

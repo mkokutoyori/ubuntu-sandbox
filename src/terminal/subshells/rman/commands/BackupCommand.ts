@@ -14,15 +14,26 @@
  *   DELETE INPUT   → archivelog only: delete consumed archived logs
  */
 
-import { type Result } from '../core/Result';
+import { err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
+import { RMAN_ERRORS, rmanFailure, rmanMessage } from '../core/RmanMessages';
+import type { RmanJob } from '../job/types';
+import { parseArchivedLogRange } from '../core/archivedLogRange';
+import { RmanTag } from '../values/RmanTag';
+import { rmanWall } from '../core/pureUtils';
+import { channelsInForce } from '../core/channelAllocation';
+import { channelRateBytes, maxPieceSizeBytes, sizeBytes } from '../core/channelLimits';
+import { archivedLogDeletionRule } from '../policy/archivedLogDeletionPolicy';
+import { identicalBackupsNeeded, optimizedTarget } from '../policy/backupOptimization';
 
 export type BackupMode =
   | 'database' | 'archivelog' | 'tablespace' | 'incremental'
-  | 'controlfile' | 'datafile' | 'spfile' | 'recoveryArea'
-  | 'incrementalForRecoverOfCopy' | 'incrementalForRecoverOfCopyNoTag';
+  | 'controlfile' | 'datafile' | 'spfile' | 'recoveryArea' | 'backupsets'
+  | 'incrementalForRecoverOfCopy' | 'incrementalForRecoverOfCopyNoTag'
+  | 'incrementalTablespace' | 'incrementalDatafile'
+  | 'copyOfDatabase' | 'copyOfDatafile' | 'copyOfTablespace' | 'datafilecopyAll' | 'datafilecopyName' | 'controlfilecopyAll';
 
 export class BackupCommand implements IRmanCommand<void> {
   readonly name = 'BACKUP';
@@ -41,53 +52,115 @@ export class BackupCommand implements IRmanCommand<void> {
     // where the dispatcher pattern slotted them.
     const all = args.join(' ');
     const opts = parseBackupOptions(all);
+    const plusAt = all.search(/\bPLUS\s+ARCHIVELOG\b/i);
+    const logOptions = plusAt < 0 ? undefined : parseBackupOptions(all.slice(plusAt));
+    const logTag = logOptions?.tag;
+    if (plusAt >= 0) {
+      const dataOptions = parseBackupOptions(all.slice(0, plusAt));
+      opts.tag = dataOptions.tag;
+      opts.deleteInput = dataOptions.deleteInput;
+      opts.skipInaccessible = dataOptions.skipInaccessible;
+    }
     if (this.forceCompressed) opts.compressed = true;
     if (this.forceAsCopy)     opts.asCopy     = true;
+    const filesPerSetClauses = all.match(/\bFILESPERSET\s+\d+/gi)?.length ?? 0;
+    const defaultType = cmdCtx.config?.snapshot().defaultBackupType;
+    if (cmdCtx.explicitBackupType !== true && !opts.asCopy && (this.mode === 'database' || this.mode === 'tablespace' || this.mode === 'datafile')) {
+      if (defaultType === 'COMPRESSED BACKUPSET') opts.compressed = true;
+      if (defaultType === 'COPY') opts.asCopy = true;
+    }
+    if (cmdCtx.explicitBackupType !== true && defaultType === 'COMPRESSED BACKUPSET' && INCREMENTAL_MODES.has(this.mode)) opts.compressed = true;
+    const clauseCopies = copiesOf(all) ?? cmdCtx.setBackupCopies?.value;
+    if (clauseCopies !== undefined && DUPLEX_MODES.has(this.mode) && (clauseCopies < 1 || clauseCopies > 4)) return engine.run(JobBuilder.refused(JobBuilder.backupDatabase({}), rmanMessage(RMAN_ERRORS.RMAN_06411, String(clauseCopies))));
+    if (opts.destination !== undefined && opts.format !== undefined) return engine.run(JobBuilder.refused(JobBuilder.backupDatabase({}), rmanMessage(RMAN_ERRORS.RMAN_06018, 'DFORMAT2')));
+    if (filesPerSetClauses > 1) return engine.run(JobBuilder.refused(JobBuilder.backupDatabase({}), rmanMessage(RMAN_ERRORS.RMAN_06018, 'FPERSET')));
+    if (filesPerSetClauses > 0 && opts.asCopy) return engine.run(JobBuilder.refused(JobBuilder.backupDatabase({}), RMAN_ERRORS.RMAN_06580));
     if (this.notBackedUpFromArg0) {
       const n = Number(args[0]);
       if (Number.isFinite(n)) opts.notBackedUpNTimes = n;
     }
 
-    // CONFIGURE BACKUP OPTIMIZATION ON — was stored/shown by SHOW ALL but
-    // never consulted by BACKUP (rapport 10, item #58). Real RMAN's
-    // optimization skips a file already covered by a qualifying backup;
-    // this simulator's existing equivalent is the explicit NOT BACKED UP
-    // n TIMES clause (see RmanJobEngine's own skip check, which already
-    // says "just like Oracle's backup optimization does"), so turning
-    // optimization on defaults that clause's threshold to 1 rather than
-    // adding a second, parallel skip path. An explicit clause always wins.
-    const optimizationOn = cmdCtx.config?.snapshot().backupOptimization === true;
-    if (optimizationOn && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = 1;
+    const configured = cmdCtx.config?.snapshot();
+    const forced = /\bFORCE\b/i.test(all.replace(/'[^']*'|"[^"]*"/g, ''));
+    const archival = opts.keepUntilTime !== undefined || opts.keepForever === true;
+    const optimized = configured?.backupOptimization === true && !forced && !archival
+      ? optimizedTarget(this.mode, Object.values(parseArchivedLogRange(all)).some(value => value !== undefined))
+      : null;
+    if (optimized !== null && configured !== undefined && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = identicalBackupsNeeded(optimized, configured, clauseCopies);
+    const deletionRule = forced ? null : archivedLogDeletionRule(configured);
+    if (this.mode === 'archivelog' && deletionRule?.backedUp?.device === 'DISK' && opts.notBackedUpNTimes === undefined) opts.notBackedUpNTimes = deletionRule.backedUp.backups;
+    const keptByPolicy = deletionRule?.text;
+
+    const keepsLogs = archival && (opts.keepForever !== true || cmdCtx.recoveryCatalog != null) && KEEP_COMPANION_MODES.has(this.mode);
+    if (keepsLogs) opts.keepLogs = cmdCtx.ctx.isArchiveLogMode?.() === true ? 'required' : 'none';
+    const datafileSetsBefore = this._newestDatafileSetKey(cmdCtx);
+    const setsBefore = this._newestSetKey(cmdCtx);
+    const systemSet = !keepsLogs && !opts.asCopy && !opts.includeControlfile && !/\bPLUS\s+ARCHIVELOG\b/i.test(all) && cmdCtx.config?.snapshot().controlfileAutobackup !== true && this._backsUpSystemDatafile(args, cmdCtx);
 
     const tolerances = [...(cmdCtx.setMaxCorrupt ?? new Map<number, number>())]
       .map(([fichier, limite]) => `${fichier}:${limite}`).join(',');
     if (tolerances) opts.maxCorrupt = tolerances;
 
     const plusArchivelog = /\bPLUS\s+ARCHIVELOG\b/i.test(all);
+    const channels = channelsInForce(cmdCtx.userChannels, configured);
+    const parallel = channels.length > 1;
+    const [channel] = channels;
+    if (!parallel && opts.maxPieceSize === undefined) opts.maxPieceSize = maxPieceSizeBytes(channel.options);
+    const rate = parallel ? undefined : channelRateBytes(channel.options);
+    if (!parallel && opts.format === undefined && channel.format !== undefined) opts.format = channel.format;
 
     // Tablespaces exclus via CONFIGURE EXCLUDE FOR TABLESPACE — appliqués
     // automatiquement à BACKUP DATABASE / INCREMENTAL DATABASE.
     const excluded = [...(cmdCtx.config?.snapshot().excludedTablespaces ?? [])];
 
+    const includesControlfile = opts.includeControlfile === true && !opts.asCopy && (this.mode === 'database' || this.mode === 'tablespace' || this.mode === 'datafile');
+    const leadingControlfile = includesControlfile && !parallel;
+    const joinedSystemFiles = !parallel ? undefined : systemSet ? 'controlfile and spfile' : includesControlfile ? 'controlfile' : undefined;
+    const maxSetSize = maxSetSizeBytes(all) ?? maxSetSizeBytes(`MAXSETSIZE ${configured?.maxSetSize ?? 'UNLIMITED'}`);
+    const sectionSize = sectionSizeBytes(all);
+    const filesPerSet = filesPerSetOf(all);
+    const perFile = this.mode === 'datafile' || this.mode === 'tablespace';
+    const sectioned = (job: RmanJob): RmanJob => (sectionSize !== undefined && SET_GROUPING_MODES.has(this.mode) && job.operation !== 'BACKUP_ARCHIVELOG' ? JobBuilder.withSectionSize(job, sectionSize) : opts.maxPieceSize !== undefined && perFile && !opts.asCopy && job.operation !== 'BACKUP_ARCHIVELOG' ? JobBuilder.splitIntoPieces(job) : job);
+    const sized = (job: RmanJob): RmanJob => (maxSetSize !== undefined && ['database', 'tablespace', 'datafile', 'incremental', 'incrementalTablespace', 'incrementalDatafile'].includes(this.mode) ? JobBuilder.withMaxSetSize(job, maxSetSize) : job);
+    const explicitCopies = copiesOf(all) ?? cmdCtx.setBackupCopies?.value;
+    const duplex = opts.asCopy === true || !DUPLEX_MODES.has(this.mode) ? 1 : explicitCopies ?? (this.mode === 'archivelog' ? configured?.archivelogBackupCopies : configured?.datafileBackupCopies) ?? 1;
+    const duplexed = (job: RmanJob): RmanJob => (duplex > 1 ? JobBuilder.withDuplex(job, duplex, opts.formats ?? []) : job);
+    const grouped = (job: RmanJob): RmanJob => (filesPerSet !== undefined && filesPerSet > 0 && SET_GROUPING_MODES.has(this.mode) ? JobBuilder.withFilesPerSet(job, filesPerSet) : job);
+    const throttled = (job: RmanJob): RmanJob => (rate !== undefined && !opts.asCopy ? JobBuilder.withRate(job, rate) : job);
+    const placed = (job: RmanJob): RmanJob => (opts.destination === undefined ? job : JobBuilder.withDestination(job, opts.destination));
+    const compressing = (job: RmanJob): RmanJob => (job.params?.compressed === 'true' ? JobBuilder.withCompressionAlgorithm(job, configured?.compressionAlgorithm ?? 'BASIC') : job);
+    const run = (job: RmanJob): Result<void, RmanError> => engine.run(compressing(placed(throttled(duplexed(grouped(sectioned(sized(joinedSystemFiles !== undefined ? (job.operation === 'BACKUP_ARCHIVELOG' ? job : JobBuilder.withSystemFiles(job, joinedSystemFiles)) : keepsLogs || systemSet ? JobBuilder.withBanner(job, { start: true, finish: false }) : leadingControlfile ? JobBuilder.withBanner(JobBuilder.continuingSet(job), { start: false, finish: true }) : job))))))));
+    if (leadingControlfile) {
+      opts.tag ??= RmanTag.generate(rmanWall(cmdCtx.ctx)).label;
+      const first = engine.run(placed(JobBuilder.withBanner(JobBuilder.backupControlfile({ tag: opts.tag, format: opts.format }), { start: true, finish: false })));
+      if (!first.ok || engine.lastRunFailed()) return first;
+    }
     let result: Result<void, RmanError>;
+    const withArchivedLogs = (middle: () => Result<void, RmanError>): Result<void, RmanError> => {
+      if (!plusArchivelog) return middle();
+      const before = run(JobBuilder.backupArchivelog({ plusArchivelog: true, skipInaccessible: logOptions?.skipInaccessible, deleteInput: logOptions?.deleteInput, deletionRule: keptByPolicy, format: opts.format, tag: logTag, archiveCurrent: true }));
+      if (!before.ok || engine.lastRunFailed()) return before;
+      const main = middle();
+      if (!main.ok || engine.lastRunFailed()) return main;
+      const after = run(JobBuilder.backupArchivelog({ plusArchivelog: true, skipInaccessible: logOptions?.skipInaccessible, deleteInput: logOptions?.deleteInput, deletionRule: keptByPolicy, format: opts.format, tag: logTag, archiveCurrent: true, notBackedUpNTimes: 1 }));
+      return after.ok ? main : after;
+    };
     switch (this.mode) {
       case 'database': {
-        const r = engine.run(JobBuilder.backupDatabase({ ...opts, excludeTablespaces: excluded }));
-        if (!r.ok) return r;
-        if (plusArchivelog) {
-          const r2 = engine.run(JobBuilder.backupArchivelog({ deleteInput: opts.deleteInput }));
-          if (!r2.ok) return r2;
-        }
-        result = r;
+        result = withArchivedLogs(() => run(JobBuilder.backupDatabase({ ...opts, excludeTablespaces: excluded })));
+        if (!result.ok) return result;
         break;
       }
-      case 'archivelog':
-        result = engine.run(JobBuilder.backupArchivelog(opts));
+      case 'archivelog': {
+        const range = parseArchivedLogRange(all);
+        const ranged = Object.values(range).some(value => value !== undefined);
+        result = run(JobBuilder.backupArchivelog({ ...opts, deletionRule: keptByPolicy, range, archiveCurrent: !ranged }));
         break;
+      }
       case 'tablespace': {
         // args[0] = "USERS" ou "SYSTEM, USERS, SYSAUX" (séparateur virgule)
         const list = (args[0] ?? 'USERS').split(',').map(s => s.trim()).filter(Boolean);
-        result = engine.run(JobBuilder.backupTablespace(list, opts));
+        result = withArchivedLogs(() => run(JobBuilder.backupTablespace(list, opts)));
         break;
       }
       // BACKUP INCREMENTAL LEVEL n FOR RECOVER OF COPY [WITH TAG 't'] DATABASE
@@ -104,85 +177,195 @@ export class BackupCommand implements IRmanCommand<void> {
         const clauseOpts = parseBackupOptions(reste);
         if (etiquette) clauseOpts.tag = etiquette;
         clauseOpts.forRecoverOfCopy = true;
-        result = engine.run(JobBuilder.backupIncremental(level, clauseOpts));
+        result = run(JobBuilder.backupIncremental(level, clauseOpts));
         break;
       }
-      case 'incremental': {
-        const level = (args[0] === '0' ? 0 : 1) as 0 | 1;
-        // args[1] = "CUMULATIVE" if present, args[2] = post-clauses
+      case 'incremental':
+      case 'incrementalTablespace':
+      case 'incrementalDatafile': {
+        const requested = Number(args[0]);
         const cumulative = (args[1] ?? '').toUpperCase() === 'CUMULATIVE';
-        const clauseOpts = parseBackupOptions(args.slice(1).join(' '));
+        const clauseOpts = parseBackupOptions(args.slice(1).join(' ').split(/\bPLUS\s+ARCHIVELOG\b/i)[0]);
+        if (clauseOpts.format === undefined) clauseOpts.format = opts.format;
         clauseOpts.cumulative = cumulative || clauseOpts.cumulative;
-        if (optimizationOn && clauseOpts.notBackedUpNTimes === undefined) clauseOpts.notBackedUpNTimes = 1;
-        result = engine.run(JobBuilder.backupIncremental(level, clauseOpts));
+        clauseOpts.compressed = clauseOpts.compressed || opts.compressed;
+        if (clauseOpts.notBackedUpNTimes === undefined) clauseOpts.notBackedUpNTimes = opts.notBackedUpNTimes;
+        const scopeArg = args.slice(1).find(arg => arg !== undefined && arg.toUpperCase() !== 'CUMULATIVE' && /^[\w$#]+(?:\s*,\s*[\w$#]+)*$/.test(arg.trim()));
+        const tablespaces = this.mode === 'incrementalTablespace' && scopeArg ? scopeArg.split(',').map(name => name.trim()) : undefined;
+        const fileNos = this.mode === 'incrementalDatafile' && scopeArg ? scopeArg.split(',').map(no => Number(no.trim())) : undefined;
+        result = withArchivedLogs(() => run(JobBuilder.backupIncremental(requested, { ...clauseOpts, tablespaces, fileNos })));
         break;
       }
       case 'controlfile':
-        // Explicit BACKUP CURRENT CONTROLFILE — never re-triggers autobackup
-        return engine.run(JobBuilder.backupControlfile(opts));
+        result = run(JobBuilder.backupControlfile(opts));
+        break;
       case 'datafile': {
         // args[0] = "4" ou "1,2,3" (séparateur virgule)
         const list = (args[0] ?? '1').split(',')
           .map(s => Number(s.trim()))
           .filter(n => Number.isFinite(n));
-        result = engine.run(JobBuilder.backupDatafile(list.length > 0 ? list : [1], opts));
+        result = withArchivedLogs(() => run(JobBuilder.backupDatafile(list.length > 0 ? list : [1], opts)));
         break;
       }
-      case 'recoveryArea':
-        result = engine.run(JobBuilder.backupRecoveryArea(opts));
+      case 'backupsets': {
+        const selection = args[0] ?? 'ALL';
+        const fromTag = /^FROM TAG\s+(?:'([^']+)'|"([^"]+)"|([\w$#]+))/i.exec(selection);
+        result = run(JobBuilder.backupBackupsets({
+          keys: /^\d/.test(selection) ? selection.split(',').map(key => Number(key.trim())) : undefined,
+          fromTag: fromTag === null ? undefined : fromTag[1] ?? fromTag[2] ?? fromTag[3],
+          completed: /^COMPLETED\b/i.test(selection) ? selection : undefined,
+          notBackedUpNTimes: opts.notBackedUpNTimes, deleteInput: opts.deleteInput, format: opts.format, destination: opts.destination,
+        }));
+        break;
+      }
+      case 'recoveryArea': {
+        result = run(JobBuilder.backupRecoveryArea(opts));
+        break;
+      }
+      case 'copyOfDatabase':
+        result = run(JobBuilder.backupCopies({ scope: 'database', tag: opts.tag, format: opts.format }));
+        break;
+      case 'copyOfDatafile':
+        result = run(JobBuilder.backupCopies({ scope: 'datafile', fileNos: (args[0] ?? '').split(',').map(no => Number(no.trim())), tag: opts.tag, format: opts.format }));
+        break;
+      case 'copyOfTablespace':
+        result = run(JobBuilder.backupCopies({ scope: 'tablespace', tablespaces: (args[0] ?? '').split(',').map(name => name.trim()), tag: opts.tag, format: opts.format }));
+        break;
+      case 'datafilecopyAll':
+        result = run(JobBuilder.backupCopies({ scope: 'all', tag: opts.tag, format: opts.format }));
+        break;
+      case 'datafilecopyName':
+        result = run(JobBuilder.backupCopies({ scope: 'name', copyPath: args[0], tag: opts.tag, format: opts.format }));
+        break;
+      case 'controlfilecopyAll':
+        result = run(JobBuilder.backupCopies({ scope: 'controlfile', tag: opts.tag, format: opts.format }));
         break;
       case 'spfile':
-        result = engine.run(JobBuilder.backupSpfile(opts));
+        result = run(JobBuilder.backupSpfile(opts));
         break;
     }
 
-    // Controlfile autobackup — fires automatically after a successful
-    // BACKUP DATABASE / TABLESPACE / DATAFILE / ARCHIVELOG / INCREMENTAL
-    // when CONFIGURE CONTROLFILE AUTOBACKUP ON. Mirrors real Oracle's
-    // behaviour. Self-trigger is guarded by `params.what === 'controlfile'`
-    // so the autobackup doesn't recurse.
-    if (result.ok && cmdCtx.config?.snapshot().controlfileAutobackup === true) {
-      engine.run(JobBuilder.backupControlfile({ tag: 'AUTOBACKUP' }));
+    const succeeded = result.ok && !engine.lastRunFailed();
+    if (succeeded && keepsLogs) {
+      const companions = this._keepCompanions(cmdCtx, opts);
+      if (!companions.ok) return companions;
+    }
+    if (systemSet && !parallel) {
+      if (!succeeded || this._newestDatafileSetKey(cmdCtx) === datafileSetsBefore) return result;
+      const snapshot = cmdCtx.catalog.listAll();
+      const main = snapshot.ok ? [...snapshot.value.sets].reverse().find(set => set.datafiles.length > 0) : undefined;
+      const companion = engine.run(placed(JobBuilder.withBanner(JobBuilder.backupControlfile({ tag: opts.tag ?? main?.tag.label, format: opts.format, withSpfile: true, continuesSet: true }), { start: false, finish: true })));
+      if (!companion.ok) return companion;
+    }
+
+    const autobackup = cmdCtx.config === undefined ? null : JobBuilder.configuredAutobackup(cmdCtx.config.snapshot());
+    if (succeeded && this._newestSetKey(cmdCtx) !== setsBefore && autobackup !== null) {
+      if (cmdCtx.owedAutobackup !== undefined) cmdCtx.owedAutobackup.job = autobackup;
+      else engine.run(autobackup);
     }
     return result;
   }
+
+  private _newestSetKey(cmdCtx: RmanCommandContext): number {
+    const snapshot = cmdCtx.catalog.listAll();
+    return snapshot.ok ? Math.max(0, ...snapshot.value.sets.map(set => set.recid ?? set.bsKey)) : 0;
+  }
+
+  private _newestDatafileSetKey(cmdCtx: RmanCommandContext): number {
+    const snapshot = cmdCtx.catalog.listAll();
+    return snapshot.ok ? Math.max(0, ...snapshot.value.sets.filter(set => set.datafiles.length > 0).map(set => set.recid ?? set.bsKey)) : 0;
+  }
+
+  private _backsUpSystemDatafile(args: string[], cmdCtx: RmanCommandContext): boolean {
+    if (this.mode === 'database') return true;
+    if (this.mode === 'tablespace') return (args[0] ?? '').split(',').some(name => name.trim().toUpperCase() === 'SYSTEM');
+    if (this.mode === 'datafile') return (args[0] ?? '').split(',').some(fileNo => Number(fileNo.trim()) === 1);
+    return false;
+  }
+
+  private _keepCompanions(cmdCtx: RmanCommandContext, opts: BackupOptions): Result<void, RmanError> {
+    const snapshot = cmdCtx.catalog.listAll();
+    if (snapshot.ok === false) return err(snapshot.error);
+    const main = [...snapshot.value.sets].reverse().find(set => set.datafiles.length > 0);
+    const common = { tag: opts.tag ?? main?.tag.label, format: opts.format, keepForever: opts.keepForever, keepUntilTime: opts.keepUntilTime, keepLogs: opts.keepLogs };
+    const placed = (job: RmanJob): RmanJob => (opts.destination === undefined ? job : JobBuilder.withDestination(job, opts.destination));
+    if (opts.keepLogs === 'required') {
+      const fromScn = main === undefined ? undefined : Math.min(...main.datafiles.map(file => file.ckpScn.value));
+      const logs = cmdCtx.engine.run(placed(JobBuilder.withBanner(JobBuilder.backupArchivelog({ ...common, archiveCurrent: true, range: { fromScn } }), { start: false, finish: false })));
+      if (!logs.ok) return logs;
+    }
+    const spfile = cmdCtx.engine.run(placed(JobBuilder.withBanner(JobBuilder.backupSpfile(common), { start: false, finish: false })));
+    if (!spfile.ok) return spfile;
+    return cmdCtx.engine.run(placed(JobBuilder.withBanner(JobBuilder.backupControlfile(common), { start: false, finish: true })));
+  }
 }
+
+const KEEP_COMPANION_MODES: ReadonlySet<BackupMode> = new Set<BackupMode>([
+  'database', 'tablespace', 'datafile', 'incremental', 'incrementalTablespace', 'incrementalDatafile',
+]);
 
 /** Parse optional clauses from the trailing text of a BACKUP command. */
 export interface BackupOptions {
-  tag?: string; format?: string; deleteInput?: boolean;
-  compressed?: boolean; fromScn?: number;
-  keepForever?: boolean; keepUntilTime?: string;
+  tag?: string; format?: string; destination?: string; deleteInput?: boolean;
+  compressed?: boolean;
+  keepForever?: boolean; keepUntilTime?: string; keepLogs?: 'required' | 'none';
   cumulative?: boolean; maxPieceSize?: number;
   encrypted?: boolean; notBackedUpNTimes?: number;
-  asCopy?: boolean; maxCorrupt?: string; forRecoverOfCopy?: boolean;
+  formats?: ReadonlyArray<string>; asCopy?: boolean; maxCorrupt?: string; forRecoverOfCopy?: boolean; includeControlfile?: boolean; skipReadOnly?: boolean; skipOffline?: boolean; skipInaccessible?: boolean; notBackedUpSince?: string;
+}
+
+const DUPLEX_MODES: ReadonlySet<BackupMode> = new Set<BackupMode>(['database', 'tablespace', 'datafile', 'archivelog', 'incremental', 'incrementalTablespace', 'incrementalDatafile']);
+
+const INCREMENTAL_MODES: ReadonlySet<BackupMode> = new Set<BackupMode>(['incremental', 'incrementalTablespace', 'incrementalDatafile']);
+const SET_GROUPING_MODES: ReadonlySet<BackupMode> = new Set<BackupMode>(['database', 'tablespace', 'datafile', 'incremental', 'incrementalTablespace', 'incrementalDatafile']);
+
+export function copiesOf(text: string): number | undefined {
+  const match = /\bCOPIES\s+(\d+)/i.exec(text);
+  return match === null ? undefined : Number(match[1]);
+}
+
+export function filesPerSetOf(text: string): number | undefined {
+  const match = /\bFILESPERSET\s+(\d+)/i.exec(text);
+  return match === null ? undefined : Number(match[1]);
+}
+
+export function sectionSizeBytes(text: string | undefined): number | undefined {
+  return sizeBytes(/\bSECTION\s+SIZE\s+(\d+)\s*([KMGT])?/i.exec(text ?? ''));
+}
+
+export function maxSetSizeBytes(text: string | undefined): number | undefined {
+  return sizeBytes(/\b(?:MAXSETSIZE\s+TO\s+|MAXSETSIZE\s+)(\d+)\s*([KMGT])?/i.exec(text ?? ''));
 }
 
 export function parseBackupOptions(text: string): BackupOptions {
   const out: BackupOptions = {};
   const tagMatch = text.match(/\bTAG\s+(?:'([^']+)'|"([^"]+)"|([A-Za-z][\w$#]*))/i);
   if (tagMatch) out.tag = (tagMatch[1] ?? tagMatch[2] ?? tagMatch[3]).toUpperCase();
-  const fmtMatch = text.match(/\bFORMAT\s+(?:'([^']+)'|"([^"]+)")/i);
-  if (fmtMatch) out.format = fmtMatch[1] ?? fmtMatch[2];
+  const fmtMatch = text.match(/\bFORMAT\s+((?:'[^']+'|"[^"]+")(?:\s*,\s*(?:'[^']+'|"[^"]+"))*)/i);
+  if (fmtMatch) {
+    const formats = [...fmtMatch[1].matchAll(/'([^']+)'|"([^"]+)"/g)].map(match => match[1] ?? match[2]);
+    out.format = formats[0];
+    out.formats = formats;
+  }
+  const destinationMatch = text.match(/\bTO\s+DESTINATION\s+(?:'([^']*)'|"([^"]*)")/i);
+  if (destinationMatch) out.destination = destinationMatch[1] ?? destinationMatch[2];
   if (/\bDELETE\s+INPUT\b/i.test(text)) out.deleteInput = true;
   if (/\bCOMPRESSED\b/i.test(text))     out.compressed = true;
-  const scnMatch = text.match(/\bFROM\s+SCN\s+(\d+)/i);
-  if (scnMatch) out.fromScn = Number(scnMatch[1]);
   if (/\bKEEP\s+FOREVER\b/i.test(text)) out.keepForever = true;
   const keepUntil = text.match(/\bKEEP\s+UNTIL\s+TIME\s+(?:'([^']+)'|"([^"]+)")/i);
   if (keepUntil) out.keepUntilTime = keepUntil[1] ?? keepUntil[2];
   if (/\bCUMULATIVE\b/i.test(text)) out.cumulative = true;
+  if (/\bINCLUDE\s+CURRENT\s+CONTROLFILE\b/i.test(text)) out.includeControlfile = true;
+  if (/\bSKIP\s+READONLY\b/i.test(text)) out.skipReadOnly = true;
+  if (/\bSKIP\s+OFFLINE\b/i.test(text)) out.skipOffline = true;
+  if (/\bSKIP\s+INACCESSIBLE\b/i.test(text)) out.skipInaccessible = true;
+  const since = text.match(/\bNOT\s+BACKED\s+UP\s+SINCE\s+TIME\s+(?:'([^']+)'|"([^"]+)")/i);
+  if (since) out.notBackedUpSince = since[1] ?? since[2];
   if (/\bENCRYPTED\b/i.test(text))  out.encrypted = true;
   if (/\bAS\s+COPY\b/i.test(text))  out.asCopy   = true;
   const notBackedUp = text.match(/\bNOT\s+BACKED\s+UP\s+(\d+)\s+TIMES\b/i);
   if (notBackedUp) out.notBackedUpNTimes = Number(notBackedUp[1]);
-  const mps = text.match(/\bMAXPIECESIZE\s+(\d+)\s*([KMG])?/i);
-  if (mps) {
-    const mult = mps[2]?.toUpperCase() === 'G' ? 1_073_741_824
-              : mps[2]?.toUpperCase() === 'M' ? 1_048_576
-              : mps[2]?.toUpperCase() === 'K' ? 1024
-              : 1;
-    out.maxPieceSize = Number(mps[1]) * mult;
-  }
+  const maxSize = maxPieceSizeBytes(text);
+  if (maxSize !== undefined) out.maxPieceSize = maxSize;
   return out;
 }

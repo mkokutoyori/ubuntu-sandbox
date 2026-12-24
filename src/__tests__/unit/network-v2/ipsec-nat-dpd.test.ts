@@ -259,7 +259,7 @@ describe('IPSec – NAT Traversal (NAT-T)', () => {
     // PC2 initie (derrière le NAT) → R2 envoie IKE vers R1
     const pingOut = await pingOnSimulatedClock(pc2, 'ping -c 4 192.168.1.10');
     expect(pingOut).toContain('4 received');
-    expect(pingOut).toContain('0% packet loss');
+    expect(pingOut).toMatch(/(?<![0-9])0% packet loss/);
 
     // ── Vérification IKE SA (R1 voit le NAT 203.0.113.1 comme peer) ──────
     const ikeR1 = await r1.executeCommand('show crypto isakmp sa');
@@ -397,7 +397,7 @@ describe('IPSec – Dead Peer Detection (DPD)', () => {
     // Le premier trafic intéressant doit déclencher la re-négociation
     const pingRecovery = await pingOnSimulatedClock(pc1, 'ping -c 3 192.168.2.10');
     expect(pingRecovery).toContain('3 received');
-    expect(pingRecovery).toContain('0% packet loss');
+    expect(pingRecovery).toMatch(/(?<![0-9])0% packet loss/);
 
     // Les nouvelles SAs doivent être établies (nouveaux SPIs)
     const saApres = await r1.executeCommand('show crypto isakmp sa');

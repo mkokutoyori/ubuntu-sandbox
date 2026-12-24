@@ -1,0 +1,62 @@
+arraysize 15
+sqlterminator ";" (hex 3b)
+sqlcase MIXED
+suffix "sql"
+cmdsep OFF
+arraysize 5000
+SP2-0268: arraysize option not a valid number
+Help: https://docs.oracle.com/error-help/db/sp2-0268/
+arraysize 20
+arraysize 21
+SP2-0158: unknown SET option "arr"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+sqlterminator "!" (hex 21)
+sqlterminator OFF
+sqlterminator ";" (hex 3b)
+string "ab" is too long. maximum size is 1 character.
+SP2-0272: sqlterminator character cannot be alphanumeric or whitespace
+Help: https://docs.oracle.com/error-help/db/sp2-0272/
+SP2-0272: sqlterminator character cannot be alphanumeric or whitespace
+Help: https://docs.oracle.com/error-help/db/sp2-0272/
+sqlterminator ";" (hex 3b)
+SP2-0311: string expected but not found
+Help: https://docs.oracle.com/error-help/db/sp2-0311/
+SP2-0311: string expected but not found
+Help: https://docs.oracle.com/error-help/db/sp2-0311/
+sqlcase UPPER
+sqlcase LOWER
+SP2-0158: unknown SET sqlcase option "m"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+sqlcase LOWER
+SP2-0158: unknown SET sqlcase option "zz"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0281: sqlcase missing set option
+Help: https://docs.oracle.com/error-help/db/sp2-0281/
+sqlcase MIXED
+suffix "txt"
+suffix ""
+suffix "a b"
+suffix "TXT"
+SP2-0311: string expected but not found
+Help: https://docs.oracle.com/error-help/db/sp2-0311/
+SP2-0158: unknown SET option "su"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+suffix "sql"
+cmdsep ";" (hex 3b)
+cmdsep "+" (hex 2b)
+cmdsep OFF
+string "ab" is too long. maximum size is 1 character.
+SP2-0272: cmdsep character cannot be alphanumeric or whitespace
+Help: https://docs.oracle.com/error-help/db/sp2-0272/
+SP2-0272: cmdsep character cannot be alphanumeric or whitespace
+Help: https://docs.oracle.com/error-help/db/sp2-0272/
+SP2-0311: string expected but not found
+Help: https://docs.oracle.com/error-help/db/sp2-0311/
+SP2-0158: unknown SET option "cmd"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0272: escape character cannot be alphanumeric or whitespace
+Help: https://docs.oracle.com/error-help/db/sp2-0272/
+SP2-0272: define character cannot be alphanumeric or whitespace
+Help: https://docs.oracle.com/error-help/db/sp2-0272/
+SP2-0272: headsep character cannot be alphanumeric or whitespace
+Help: https://docs.oracle.com/error-help/db/sp2-0272/

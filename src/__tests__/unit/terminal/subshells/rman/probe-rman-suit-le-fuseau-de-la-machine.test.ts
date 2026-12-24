@@ -49,6 +49,7 @@ function context(zone: string | undefined, state: 'OPEN' | 'NOMOUNT' = 'OPEN'): 
       writeFile: (path: string) => { written.push(path); return ok(undefined); },
       readFile: (path: string) => ok(path === SYSTEM01 ? DATAFILE_IMAGE : CONTROL_IMAGE),
       fileExists: () => true, deleteFile: () => ok(undefined), availableBytes: () => 1e10,
+      listFilesRecursively: (dir: string) => written.filter(path => path.startsWith(`${dir}/`)),
     },
     getDatafiles: () => [{ fileNo: 1, path: SYSTEM01, sizeBytes: 1_000, tablespace: 'SYSTEM' }],
     getSpfileParam: () => undefined,
@@ -94,7 +95,7 @@ describe('RMAN prints the time of its machine, not the one of the process', () =
     const first = transcript('UTC');
     const second = transcript('UTC');
     expect(second).toEqual(first);
-    expect(first[0]).toContain('06-OCT-2026 21:42:00');
+    expect(first[0]).toContain('Tue Oct 06 21:42:00 2026');
   });
 
   it('the transcript of a UTC context does not depend on the zone of the process', () => {
@@ -107,7 +108,7 @@ describe('RMAN prints the time of its machine, not the one of the process', () =
   describe('a machine set to Tokyo', () => {
     it('the banner, the tag and the dated piece directory are the Tokyo wall clock', () => {
       const { session, run } = lab('UTC', 'Asia/Tokyo');
-      expect(session.getBanner().join('\n')).toContain('07-OCT-2026 06:42:00');
+      expect(session.getBanner().join('\n')).toContain('Wed Oct 07 06:42:00 2026');
       run('BACKUP DATABASE');
       expect(written.some((path) => path.includes('/backupset/2026_10_07/') && path.includes('TAG20261007T064200'))).toBe(true);
     });
@@ -115,9 +116,9 @@ describe('RMAN prints the time of its machine, not the one of the process', () =
     it('LIST BACKUP and LIST INCARNATION show the Tokyo wall clock', () => {
       const { run } = lab('UTC', 'Asia/Tokyo');
       run('BACKUP DATABASE');
-      expect(run('LIST BACKUP SUMMARY')).toContain('07-OCT-2026 06:42:00');
-      expect(run('LIST BACKUP')).toContain('07-OCT-2026 06:42:00');
-      expect(run('LIST INCARNATION')).toContain('2026-10-07');
+      expect(run('LIST BACKUP SUMMARY')).toContain('07-OCT-26');
+      expect(run('LIST BACKUP')).toContain('07-OCT-26');
+      expect(run('LIST INCARNATION')).toContain('07-OCT-26');
     });
 
     it('REPORT OBSOLETE shows the completion time of the obsolete set in Tokyo time', async () => {
@@ -129,7 +130,7 @@ describe('RMAN prints the time of its machine, not the one of the process', () =
       await clock.advance(2 * 86_400_000);
       run('BACKUP DATABASE');
       await clock.advance(86_400_000);
-      expect(run('REPORT OBSOLETE')).toContain('07-OCT-2026 06:42:00');
+      expect(run('REPORT OBSOLETE')).toContain('07-OCT-26');
     });
 
     it('RESTORE CONTROLFILE FROM AUTOBACKUP announces the Tokyo day', () => {
@@ -138,10 +139,13 @@ describe('RMAN prints the time of its machine, not the one of the process', () =
       const open = new RmanSession(new RmanSessionOptionsBuilder().withCatalog(catalog).build(), context('Asia/Tokyo'));
       open.connect();
       open.processLine('CONFIGURE CONTROLFILE AUTOBACKUP ON');
+      open.processLine("CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/u01/backup/%F'");
       open.processLine('BACKUP DATABASE');
       const offline = new RmanSession(
         new RmanSessionOptionsBuilder().withCatalog(catalog).build(), context('Asia/Tokyo', 'NOMOUNT'));
       offline.connect();
+      offline.processLine(`SET DBID ${DbId.DEFAULT.value}`);
+      offline.processLine("SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/u01/backup/%F'");
       const result = offline.processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
       expect(result.ok ? result.value.join('\n') : JSON.stringify(result)).toContain('looking for AUTOBACKUP on day: 20261007');
     });
@@ -154,6 +158,6 @@ describe('RMAN prints the time of its machine, not the one of the process', () =
     const server = new LinuxServer('linux-server', 'S1');
     await server.executeCommand('timedatectl set-timezone Asia/Tokyo');
     const { banner } = ReactiveRmanSubShell.create(server, ['target', '/']);
-    expect(banner.join('\n')).toContain('07-OCT-2026 06:42:00');
+    expect(banner.join('\n')).toContain('Wed Oct 07 06:42:00 2026');
   });
 });

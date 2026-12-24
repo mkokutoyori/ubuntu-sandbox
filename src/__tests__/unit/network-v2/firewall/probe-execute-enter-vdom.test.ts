@@ -102,15 +102,15 @@ describe('FortiGate : execute enter', () => {
   it('un VDOM inconnu est REFUSE', () => {
     const { sh } = boitier('CLIENT');
     expect(sh.execute('execute enter zorglub'))
-      .toContain('virtual domain "zorglub" does not exist');
+      .toContain('Invalid vdom name');
     expect(sh.getPrompt()).toBe('FGT # ');
-    expect(sh.execute('execute enter')).toContain('missing');
+    expect(sh.execute('execute enter')).toBe('current vdom=root');
   });
 
   it('`?` nomme les VDOM VIVANTS, y compris un cree apres coup', () => {
     const { sh } = boitier('CLIENT');
     const mots = (l: string) => sh.help(l)
-      .map(x => x.trim().split(/\s{2,}/)[0]).filter(w => w !== 'WORD');
+      .map(x => x.trim().split(/\s{2,}/)[0]).filter(w => w !== 'WORD' && w !== '<cr>');
     expect([...mots('execute enter ')].sort()).toEqual(['CLIENT', 'root']);
 
     sh.execute('config vdom');

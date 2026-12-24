@@ -15,6 +15,7 @@ import type {
   ISftpFileSystem, SftpDirEntry, SftpFileAttrs, EntryType,
 } from './ISftpFileSystem';
 import { ok, err, type Result, type SshError } from '../Result';
+import { fileTextByteLength, fileTextOfWireString, wireStringOfFileText } from '@/crypto/encoding';
 
 export interface RouterSftpSource {
   /** Synthesised file blob, or null if the file does not exist. */
@@ -55,7 +56,7 @@ export class RouterSftpFileSystem implements ISftpFileSystem {
     const data = this.source.read(this.canonical(path));
     return data === null
       ? err({ kind: 'IO_ERROR', message: `${path}: No such file or directory` } as SshError)
-      : ok(data);
+      : ok(wireStringOfFileText(data));
   }
   listDirectory(_path: string): Result<readonly SftpDirEntry[]> {
     const names = this.source.list?.() ?? [];
@@ -67,11 +68,11 @@ export class RouterSftpFileSystem implements ISftpFileSystem {
     if (this.isRoot(path)) return ok({ type: 'directory', mode: 0o755, uid: 0, gid: 0, size: 0, mtime: simulationNowMs() });
     const data = this.source.read(this.canonical(path));
     if (data === null) return err({ kind: 'IO_ERROR', message: `${path}: not found` } as SshError);
-    return ok({ type: 'file', mode: 0o644, uid: 0, gid: 0, size: data.length, mtime: simulationNowMs() });
+    return ok({ type: 'file', mode: 0o644, uid: 0, gid: 0, size: fileTextByteLength(data), mtime: simulationNowMs() });
   }
   writeFile(path: string, content: string): Result<void> {
     if (!this.source.write) return err({ kind: 'IO_ERROR', message: 'read-only' } as SshError);
-    return this.source.write(this.canonical(path), content)
+    return this.source.write(this.canonical(path), fileTextOfWireString(content))
       ? ok(undefined)
       : err({ kind: 'IO_ERROR', message: 'write failed' } as SshError);
   }

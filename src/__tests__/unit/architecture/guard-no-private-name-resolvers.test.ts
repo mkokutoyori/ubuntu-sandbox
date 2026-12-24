@@ -36,7 +36,6 @@ const FIND_HOST_BY_ADDRESS_SITES = [
   'network/devices/linux/network/HostLookup.ts',
   'network/devices/shells/HuaweiVRPShell.ts',
   'network/scan/nmap/NmapProbes.ts',
-  'powershell/providers/WindowsPSProviders.ts',
   'terminal/sessions/LinuxTerminalSession.ts',
   'terminal/subshells/NetkitTelnetSubShell.ts',
   'terminal/subshells/telnetLaunch.ts',

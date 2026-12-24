@@ -1,3 +1,4 @@
+import { quoteLocale } from './coreutils/CoreutilsKit';
 import { getoptDiagnostic, shortOptions, type LongOption } from './commands/Getopt';
 import { COREUTILS_DOCS } from './coreutils/CoreutilsDocs';
 
@@ -168,7 +169,7 @@ const SYSTEMD_COMMON: readonly LongOption[] = [
 ];
 
 const SYSTEMCTL_OPTIONS: GnuOptionSet = {
-  optstring: 'ht:p:alqfs:n:o:riH:M:T',
+  optstring: 'ht:p:P:alqfs:n:o:riH:M:T',
   long: [
     ...SYSTEMD_COMMON, flag('system'), flag('user'), flag('global'), valued('type', 't'), valued('state'),
     valued('property', 'p'), flag('all', 'a'), flag('failed'), flag('full', 'l'), flag('show-types'), flag('value'),
@@ -180,25 +181,6 @@ const SYSTEMCTL_OPTIONS: GnuOptionSet = {
     flag('firmware-setup'), optional('boot-loader-menu'), valued('boot-loader-entry'), valued('signal', 's'),
     valued('kill-who'), valued('kill-whom'), valued('kill-mode'), valued('check-inhibitors'), valued('message'),
     valued('timestamp'), flag('mkdir'), flag('marked'), flag('stdin'), flag('read-only'), valued('what'),
-  ],
-  operands: true,
-};
-
-const LOGINCTL_OPTIONS: GnuOptionSet = {
-  optstring: 'hp:alno:s:H:M:',
-  long: [
-    ...SYSTEMD_COMMON, valued('property', 'p'), flag('all', 'a'), flag('full', 'l'), valued('lines', 'n'),
-    valued('output', 'o'), valued('signal', 's'), valued('kill-who'), valued('kill-whom'), flag('value'),
-    flag('no-wall'), valued('what'),
-  ],
-  operands: true,
-};
-
-const TIMEDATECTL_OPTIONS: GnuOptionSet = {
-  optstring: 'hH:M:p:a',
-  long: [
-    ...SYSTEMD_COMMON, flag('adjust-system-clock'), flag('monitor'), valued('property', 'p'), flag('all', 'a'),
-    flag('value'),
   ],
   operands: true,
 };
@@ -216,8 +198,6 @@ const PGREP_LONG: readonly LongOption[] = [
 
 export const GNU_OPTION_SETS: Readonly<Record<string, GnuOptionSet>> = {
   systemctl: SYSTEMCTL_OPTIONS,
-  loginctl: LOGINCTL_OPTIONS,
-  timedatectl: TIMEDATECTL_OPTIONS,
   grep: GREP_OPTIONS,
   egrep: GREP_OPTIONS,
   fgrep: GREP_OPTIONS,
@@ -443,7 +423,7 @@ export function refuseUnknownGnuOption(command: string, args: readonly string[])
       return { output: `${docs[item.long]}\n`, exitCode: 0, informational: true };
     }
     if (item.kind === 'operand' && !set.operands) {
-      return { output: `${command}: extra operand '${item.value}'\n${trailer}`, exitCode: set.failureStatus ?? 1 };
+      return { output: `${command}: extra operand ${quoteLocale(item.value)}\n${trailer}`, exitCode: set.failureStatus ?? 1 };
     }
     if (item.kind === 'invalid' || item.kind === 'unrecognized'
       || item.kind === 'missing-argument' || item.kind === 'needless-argument') {

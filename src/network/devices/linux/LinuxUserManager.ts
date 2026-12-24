@@ -12,11 +12,10 @@
  * new consumers (audit panels, toasts, supervisors) subscribe to the bus.
  */
 
+import type { Errno } from '@/network/core/Errno';
 import { simulationNowMs } from '../../core/SystemClock';
-import { kernelHostname } from './KernelHostname';
 import { VirtualFileSystem } from './VirtualFileSystem';
 import { uptimeHeader } from './system/SystemInfo';
-import { loadSudoPolicy } from './iam/SudoPolicyEngine';
 import type { IEventBus } from '@/events/EventBus';
 import { GecosInfo } from './iam/GecosInfo';
 import {
@@ -27,11 +26,12 @@ import {
 import { LinuxGroup, type GroupEntry } from './iam/LinuxGroup';
 import type { LinuxIamDomainEvent } from './iam/events';
 import { LoginDefs } from './iam/fs/LoginDefs';
-import { UseraddDefaults } from './iam/fs/UseraddDefaults';
 import { IamFilesystem } from './iam/fs/IamFilesystem';
 import { IAM_PATHS } from './iam/fs/IamPaths';
+import { BASE_GROUP_MASTER, BASE_PASSWD_MASTER } from './iam/fs/UbuntuAccountFiles';
+import { SERVER_ACCOUNT_SEED } from './iam/fs/SystemAccounts';
 import { parseAccountDatabase } from './iam/fs/AccountDatabaseParser';
-import { hashPassword, sha512Crypt, verifyCrypt } from '@/crypto/passwords';
+import { hashPassword, sha512Crypt, verifyCrypt, type HashChoice } from '@/crypto/passwords';
 import {
   parseNsswitchConf, sourcesFor, DEFAULT_NSSWITCH_CONF,
 } from './nss/NssConfig';
@@ -42,14 +42,20 @@ import { PasswordPolicy } from './iam/policy/PasswordPolicy';
 import type { PasswordQualityPolicyInit } from './iam/policy/PasswordQualityPolicy';
 import type { PasswordAgingPolicyInit } from './iam/policy/PasswordAgingPolicy';
 import { PASSWORD_NEVER_EXPIRES } from './iam/policy/PasswordAgingPolicy';
+import { createMailbox } from '@/network/smtp/localDelivery';
+import type { PamVerdict, ShadowToolHost, ShadowToolResult } from './shadow/AccountSession';
+import { runChage } from './shadow/Chage';
+import { runGpasswd } from './shadow/Gpasswd';
+import { runGroupadd, runGroupdel, runGroupmod } from './shadow/GroupTools';
+import { runPasswd } from './shadow/Passwd';
+import { runUseradd } from './shadow/Useradd';
+import { runUserdel } from './shadow/Userdel';
+import { runUsermod } from './shadow/Usermod';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 // Re-export the structural contracts so existing importers keep working.
 export type { UserEntry } from './iam/LinuxUserAccount';
 export type { GroupEntry } from './iam/LinuxGroup';
-
-/** Default primary GID used by `useradd -N` (no user-private group). */
-const DEFAULT_USER_GID = 100;
 
 /**
  * Options accepted by {@link LinuxUserManager.useradd}.
@@ -89,6 +95,27 @@ export interface UseraddOptions {
   f?: number;
 }
 
+export interface ShadowToolEnvironment {
+  callingPid(): number;
+  workingDirectory(): string;
+  processOf(uid: number): number | null;
+  openLog(): (program: string, priority: 'info' | 'warning' | 'err', message: string) => void;
+  moveLastLogin(from: number, to: number): void;
+  resetLastLogin(uid: number): void;
+  runCommand(path: string, args: readonly string[]): void;
+  authenticate(service: string, user: string, ask: (prompt: string) => string | null): PamVerdict;
+  changePasswordThroughPam(service: string, name: string, password: string): PamVerdict;
+}
+
+export interface ShadowToolCaller { readonly uid: number; readonly name: string; readonly tty: string | null }
+
+const ADMITTED: PamVerdict = { messages: [], failure: null };
+const UNATTENDED: ShadowToolEnvironment = {
+  callingPid: () => 1, workingDirectory: () => '/', processOf: () => null, openLog: () => () => {}, moveLastLogin: () => {}, resetLastLogin: () => {}, runCommand: () => {},
+  authenticate: () => ADMITTED, changePasswordThroughPam: () => ADMITTED,
+};
+const ROOT_CALLER: ShadowToolCaller = { uid: 0, name: 'root', tty: null };
+
 const ROOT_FACTORY_SALT = 'Ub2204Sandbox001';
 
 export class LinuxUserManager {
@@ -109,8 +136,6 @@ export class LinuxUserManager {
 
   /** System-wide policy (`/etc/login.defs`) — drives UID/GID allocation. */
   private readonly loginDefs: LoginDefs;
-  /** `useradd` fallback defaults (`/etc/default/useradd`). */
-  private readonly useraddDefaults: UseraddDefaults;
   /** Keeps the on-disk account database, config and spools coherent. */
   private readonly iamFs: IamFilesystem;
   /**
@@ -122,7 +147,6 @@ export class LinuxUserManager {
 
   constructor(private vfs: VirtualFileSystem) {
     this.loginDefs = LoginDefs.defaults();
-    this.useraddDefaults = UseraddDefaults.defaults();
     this.iamFs = new IamFilesystem(vfs);
     this.passwordPolicy = PasswordPolicy.defaults();
     this.initDefaults();
@@ -131,11 +155,6 @@ export class LinuxUserManager {
   /** The system login policy (`/etc/login.defs`). */
   getLoginDefs(): LoginDefs {
     return this.loginDefs;
-  }
-
-  /** The `useradd` fallback defaults (`/etc/default/useradd`). */
-  getUseraddDefaults(): UseraddDefaults {
-    return this.useraddDefaults;
   }
 
   /** The host's password policy (quality / aging / lockout). */
@@ -150,6 +169,62 @@ export class LinuxUserManager {
   attachBus(bus: IEventBus, deviceId: string): void {
     this.bus = bus;
     this.deviceId = deviceId;
+  }
+
+  private toolEnvironment: ShadowToolEnvironment = UNATTENDED;
+
+  attachToolEnvironment(environment: ShadowToolEnvironment): void {
+    this.toolEnvironment = environment;
+  }
+
+  private toolHost(caller: ShadowToolCaller): ShadowToolHost {
+    const environment = this.toolEnvironment;
+    return {
+      vfs: this.vfs,
+      deviceId: this.deviceId,
+      nowMs: () => this.nowMs(),
+      workingDirectory: () => environment.workingDirectory(),
+      caller: () => caller,
+      processOf: (uid) => environment.processOf(uid),
+      log: this.syslogAbsent ? () => {} : environment.openLog(),
+      lockRefusal: (program, path, setuid) => {
+        if (caller.uid !== 0 && !setuid) return `${program}: Permission denied.\n${program}: cannot lock ${path}; try again later.`;
+        return this.iamFs.accountFileRefusal(program, path, environment.callingPid());
+      },
+      publish: (event) => this.publish(event),
+      createMailbox: (path, uid, gid) => { createMailbox(this.vfs, path, { uid, gid }); },
+      moveLastLogin: (from, to) => environment.moveLastLogin(from, to),
+      resetLastLogin: (uid) => environment.resetLastLogin(uid),
+      runCommand: (path, args) => environment.runCommand(path, args),
+      authenticate: (service, ask) => environment.authenticate(service, caller.name, ask),
+      changePasswordThroughPam: (service, name, password) => {
+        this.reloadIfChanged();
+        return environment.changePasswordThroughPam(service, name, password);
+      },
+    };
+  }
+
+  runShadowTool(run: (host: ShadowToolHost) => ShadowToolResult, caller: ShadowToolCaller = ROOT_CALLER): ShadowToolResult {
+    const result = run(this.toolHost(caller));
+    this.reloadIfChanged();
+    return result;
+  }
+
+  private syslogAbsent = false;
+
+  whileSyslogIsAbsent<T>(work: () => T): T {
+    const outer = this.syslogAbsent;
+    this.syslogAbsent = true;
+    try {
+      return work();
+    } finally {
+      this.syslogAbsent = outer;
+    }
+  }
+
+  private refusalOf(run: (host: ShadowToolHost) => ShadowToolResult): string {
+    const { stderr, exitCode } = this.runShadowTool(run);
+    return exitCode === 0 ? '' : stderr.trimEnd();
   }
 
   private publish(event: LinuxIamDomainEvent): void {
@@ -167,34 +242,32 @@ export class LinuxUserManager {
       username: 'root', uid: 0, gid: 0, gecos: 'root', home: '/root', shell: '/bin/bash',
       password: sha512Crypt('admin', ROOT_FACTORY_SALT), locked: false, systemAccount: true,
     }));
-    this.addUser(new LinuxUserAccount({
-      username: 'daemon', uid: 1, gid: 1, gecos: 'daemon', home: '/usr/sbin', shell: '/usr/sbin/nologin',
-      password: '*', locked: true, systemAccount: true,
-    }));
-    this.addUser(new LinuxUserAccount({
-      username: 'nobody', uid: 65534, gid: 65534, gecos: 'nobody', home: '/nonexistent', shell: '/usr/sbin/nologin',
-      password: '*', locked: true, systemAccount: true,
-    }));
-
-    // System groups
-    this.addGroup(new LinuxGroup({ name: 'root', gid: 0, systemGroup: true }));
-    this.addGroup(new LinuxGroup({ name: 'daemon', gid: 1, systemGroup: true }));
-    this.addGroup(new LinuxGroup({ name: 'adm', gid: 4, systemGroup: true }));
-    this.addGroup(new LinuxGroup({ name: 'sudo', gid: 27, systemGroup: true }));
-    this.addGroup(new LinuxGroup({ name: 'utmp', gid: 43, systemGroup: true }));
-    this.addGroup(new LinuxGroup({ name: 'video', gid: 44, systemGroup: true }));
-    this.addGroup(new LinuxGroup({ name: 'plugdev', gid: 46, systemGroup: true }));
-    this.addGroup(new LinuxGroup({ name: 'users', gid: 100, systemGroup: true }));
-    this.addGroup(new LinuxGroup({ name: 'nogroup', gid: 65534, systemGroup: true }));
+    for (const line of BASE_PASSWD_MASTER.split('\n')) {
+      const [username, , uid, gid, gecos, home, shell] = line.split(':');
+      if (username === undefined || username === '' || username === 'root') continue;
+      this.addUser(new LinuxUserAccount({
+        username, uid: Number(uid), gid: Number(gid), gecos, home, shell, password: '*', locked: false, systemAccount: true,
+      }));
+    }
+    for (const line of BASE_GROUP_MASTER.split('\n')) {
+      const [name, , gid] = line.split(':');
+      if (name === undefined || name === '') continue;
+      this.addGroup(new LinuxGroup({ name, gid: Number(gid), password: '*', systemGroup: true }));
+    }
+    for (const account of SERVER_ACCOUNT_SEED.accounts) {
+      this.addUser(new LinuxUserAccount({ ...account, password: '*', locked: false, systemAccount: true }));
+    }
+    for (const group of SERVER_ACCOUNT_SEED.groups) this.addGroup(new LinuxGroup({ ...group, systemGroup: true }));
+    for (const { user, group } of SERVER_ACCOUNT_SEED.memberships) this.groups.get(group)?.members.push(user);
 
     // Seed the policy / defaults configuration and the skeleton directory,
     // the PAM password-policy stack, then materialise the account database.
-    this.iamFs.seedConfiguration(this.loginDefs, this.useraddDefaults);
-    this.iamFs.seedPasswordPolicy(this.passwordPolicy);
+    this.iamFs.seedConfiguration(this.loginDefs);
+    this.iamFs.seedPasswordPolicy();
     this.syncToFilesystem();
   }
 
-  private daysSinceEpoch(): number {
+  daysSinceEpoch(): number {
     return daysSinceEpochOf(this.nowMs());
   }
 
@@ -208,67 +281,18 @@ export class LinuxUserManager {
 
   // ─── Public API ─────────────────────────────────────────────────
 
-  // ─── Allocating a new id ──────────────────────────────────────────────
-  //
-  // shadow-utils' `find_new_uid()`, and the two halves of it really are
-  // different searches:
-  //
-  //   - a REGULAR account takes the highest id already used inside
-  //     [UID_MIN, UID_MAX] and adds one, falling back to the lowest free id
-  //     only once that runs past the ceiling;
-  //   - a SYSTEM account (`useradd -r`) searches DOWNWARD from SYS_UID_MAX
-  //     and takes the highest free id it finds.
-  //
-  // The directions are opposite on purpose: the two ranges are adjacent
-  // (…999 | 1000…), so growing them towards each other would have them
-  // collide as soon as either fills up. Growing them apart keeps the gap
-  // between them, which is why a real Debian box hands out 999, 998, 997…
-  // to daemons while users climb 1000, 1001, 1002…
-  //
-  // The important part is WHERE the answer comes from. A stored cursor that
-  // only ever moved forward could not see an id an operator freed (or took)
-  // by editing `/etc/passwd` directly, so the next `useradd` would either
-  // skip a free id or, worse, hand out one already in the file. Scanning the
-  // live database means the allocation is always a fact about the current
-  // file, which is the only way the two can agree.
-
-  private allocateId(
-    taken: Iterable<number>, min: number, max: number, downward: boolean,
-  ): number | null {
-    const used = new Set(taken);
-    if (downward) {
-      for (let id = max; id >= min; id--) if (!used.has(id)) return id;
-      return null;
-    }
-    let candidate = min;
-    for (const id of used) {
-      if (id >= min && id <= max && id >= candidate) candidate = id + 1;
-    }
-    if (candidate <= max) return candidate;
+  firstFreeUid(min: number, max: number): number | null {
+    this.reloadIfChanged();
+    const used = new Set([...this.users.values()].map((u) => u.uid));
     for (let id = min; id <= max; id++) if (!used.has(id)) return id;
     return null;
   }
 
-  /** Next free UID, or null when the range is exhausted. */
-  private allocateUid(system: boolean): number | null {
+  firstFreeGid(min: number, max: number): number | null {
     this.reloadIfChanged();
-    return this.allocateId(
-      [...this.users.values()].map((u) => u.uid),
-      system ? this.loginDefs.sysUidMin : this.loginDefs.uidMin,
-      system ? this.loginDefs.sysUidMax : this.loginDefs.uidMax,
-      system,
-    );
-  }
-
-  /** Next free GID, or null when the range is exhausted. */
-  private allocateGid(system: boolean): number | null {
-    this.reloadIfChanged();
-    return this.allocateId(
-      [...this.groups.values()].map((g) => g.gid),
-      system ? this.loginDefs.sysGidMin : this.loginDefs.gidMin,
-      system ? this.loginDefs.sysGidMax : this.loginDefs.gidMax,
-      system,
-    );
+    const used = new Set([...this.groups.values()].map((g) => g.gid));
+    for (let id = min; id <= max; id++) if (!used.has(id)) return id;
+    return null;
   }
 
   // ─── The files ARE the account database ───────────────────────────────
@@ -554,12 +578,33 @@ export class LinuxUserManager {
   }
 
   /** Get all groups a user belongs to */
+  supplementaryGids: readonly number[] | null = null;
+
+  processGroups(): GroupEntry[] {
+    const member = this.getUserGroups(this.currentUser);
+    const held = this.supplementaryGids === null ? member
+      : [...this.supplementaryGids].sort((a, b) => a - b).flatMap((gid) => this.getGroupByGid(gid) ?? []);
+    const own = this.getGroupByGid(this.currentGid);
+    if (own === undefined) return held;
+    return [own, ...held.filter((group) => group.gid !== own.gid)];
+  }
+
+  private groupsAsked(username: string | undefined): { readonly gid: number; readonly groups: GroupEntry[] } {
+    if (username === undefined || username === '') return { gid: this.currentGid, groups: this.processGroups() };
+    return { gid: this.users.get(username)?.gid ?? -1, groups: this.getUserGroups(username) };
+  }
+
   getUserGroups(username: string): GroupEntry[] {
     this.reloadIfChanged();
     const user = this.users.get(username);
     if (!user) return [];
     const result: GroupEntry[] = [];
     const seenGids = new Set<number>();
+    const primary = [...this.groups.values()].find((g) => g.gid === user.gid);
+    if (primary !== undefined) {
+      seenGids.add(primary.gid);
+      result.push(primary);
+    }
     for (const g of this.groups.values()) {
       if (g.gid === user.gid || g.members.includes(username)) {
         if (seenGids.has(g.gid)) continue;
@@ -572,315 +617,88 @@ export class LinuxUserManager {
 
   // ─── User operations ──────────────────────────────────────────────
 
+  homeOf(username: string, requested?: string): string {
+    return requested || `/home/${username}`;
+  }
+
+  shadowReplaceRefusal(): Errno | null {
+    return this.iamFs.shadowReplaceRefusal();
+  }
+
+  accountFileRefusal(program: string, path: string, pid: number): string | null {
+    return this.iamFs.accountFileRefusal(program, path, pid);
+  }
+
   useradd(username: string, opts: UseraddOptions = {}): string {
-    // Through `getUser`, so a name added to /etc/passwd by hand is seen.
-    if (this.getUser(username)) return `useradd: user '${username}' already exists`;
-
-    // UID — explicit (`-u`) or auto-allocated. Uniqueness enforced unless `-o`.
-    let uid: number;
-    if (opts.u !== undefined) {
-      if (!opts.o && this.getUserByUid(opts.u)) {
-        return `useradd: UID ${opts.u} is not unique`;
-      }
-      uid = opts.u;
-    } else {
-      const allocated = this.allocateUid(opts.r === true);
-      if (allocated === null) {
-        return 'useradd: can\'t get unique UID (no more available UIDs on the system)';
-      }
-      uid = allocated;
+    const args: string[] = [];
+    for (const letter of ['m', 'M', 'o', 'r', 'N'] as const) if (opts[letter] === true) args.push(`-${letter}`);
+    for (const letter of ['s', 'G', 'd', 'g', 'c', 'u', 'p', 'e', 'f'] as const) {
+      const value = opts[letter];
+      if (value !== undefined && value !== '') args.push(`-${letter}`, String(value));
     }
-
-    // Primary group resolution.
-    let gid: number;
-    let userPrivateGroupCreated = false;
-    if (opts.g) {
-      const grp = this.groups.get(opts.g) ?? this.findGroupByGidString(opts.g);
-      if (!grp) return `useradd: group '${opts.g}' does not exist`;
-      gid = grp.gid;
-    } else if (opts.N) {
-      gid = DEFAULT_USER_GID;
-    } else {
-      // Create a user-private group with the same name. System accounts get
-      // their group from the system GID range too.
-      const allocatedGid = this.allocateGid(opts.r === true);
-      if (allocatedGid === null) {
-        return 'useradd: can\'t get unique GID (no more available GIDs on the system)';
-      }
-      gid = allocatedGid;
-      const pg = new LinuxGroup({ name: username, gid, userPrivateGroup: true });
-      this.addGroup(pg);
-      userPrivateGroupCreated = true;
-      this.publish({
-        topic: 'linux.iam.group.created',
-        payload: { deviceId: this.deviceId, groupName: pg.name, gid: pg.gid, systemGroup: pg.systemGroup, userPrivateGroup: true },
-      });
-    }
-
-    const home = opts.d || `/home/${username}`;
-    const shell = opts.s || '/bin/sh';
-    // Stamp the new account with the host's password-aging policy so a later
-    // `configurePasswordAging` genuinely changes what fresh accounts inherit.
-    const aging = this.passwordPolicy.aging;
-    const account = new LinuxUserAccount({
-      username, uid, gid, home, shell,
-      gecos: opts.c ?? '',
-      password: opts.p ?? '!',
-      locked: false,
-      systemAccount: opts.r ?? undefined,
-      nonUnique: opts.o ?? false,
-      expireDate: opts.e ?? -1,
-      inactiveDays: opts.f ?? aging.inactiveDays,
-      minDays: aging.minDays,
-      maxDays: aging.maxDays,
-      warnDays: aging.warnDays,
-      lastChange: this.daysSinceEpoch(),
-      createdAt: this.nowMs(),
-    });
-    this.addUser(account);
-
-    // Supplementary groups.
-    const joinedGroups: string[] = [];
-    if (opts.G) {
-      for (const gName of opts.G.split(',')) {
-        const grp = this.groups.get(gName.trim());
-        if (grp && grp.addMember(username)) {
-          joinedGroups.push(grp.name);
-          this.publish({
-            topic: 'linux.iam.group.membership-changed',
-            payload: { deviceId: this.deviceId, groupName: grp.name, gid: grp.gid, username, action: 'added' },
-          });
-        }
-      }
-    }
-
-    // Create home directory (`-m` requested and not vetoed by `-M`).
-    const homeCreated = !!opts.m && !opts.M;
-    if (homeCreated) {
-      this.vfs.mkdirp(home, 0o755, uid, gid);
-    }
-
-    // Materialise the mailbox for interactive accounts (CREATE_MAIL_SPOOL).
-    if (this.useraddDefaults.createMailSpool && !account.systemAccount) {
-      this.iamFs.createMailSpool(username, uid, gid);
-    }
-
-    this.syncToFilesystem();
-    this.publish({
-      topic: 'linux.iam.user.created',
-      payload: {
-        deviceId: this.deviceId,
-        username, uid, gid, home, shell,
-        kind: account.kind,
-        supplementaryGroups: joinedGroups,
-        userPrivateGroupCreated,
-        homeCreated,
-      },
-    });
-    return '';
+    return this.refusalOf((host) => runUseradd(host, [...args, '--', username]));
   }
 
-  /** Resolve a `-g` argument that may be a numeric GID string. */
-  private findGroupByGidString(value: string): LinuxGroup | undefined {
-    const n = parseInt(value, 10);
-    if (Number.isNaN(n)) return undefined;
-    for (const g of this.groups.values()) {
-      if (g.gid === n) return g;
+  usermod(username: string, opts: { s?: string; c?: string; d?: string; m?: boolean; aG?: string; G?: string; L?: boolean; U?: boolean; g?: string }): string {
+    const args: string[] = [];
+    if (opts.aG !== undefined) args.push('-a', '-G', opts.aG);
+    for (const letter of ['m', 'L', 'U'] as const) if (opts[letter] === true) args.push(`-${letter}`);
+    for (const letter of ['s', 'c', 'd', 'G', 'g'] as const) {
+      const value = opts[letter];
+      if (value !== undefined) args.push(`-${letter}`, value);
     }
-    return undefined;
-  }
-
-  usermod(username: string, opts: { s?: string; d?: string; m?: boolean; aG?: string; G?: string; L?: boolean; U?: boolean; g?: string }): string {
-    const user = this.users.get(username);
-    if (!user) return `usermod: user '${username}' does not exist`;
-
-    const changed: string[] = [];
-
-    if (opts.s) { user.shell = opts.s; changed.push('shell'); }
-    if (opts.d) {
-      user.home = opts.d;
-      changed.push('home');
-      if (opts.m) {
-        this.vfs.mkdirp(opts.d, 0o755, user.uid, user.gid);
-      }
-    }
-    if (opts.L && !user.locked) {
-      user.lock();
-      this.publish({ topic: 'linux.iam.user.lock-state-changed', payload: { deviceId: this.deviceId, username, uid: user.uid, locked: true } });
-    }
-    if (opts.U && user.locked) {
-      user.unlock();
-      this.publish({ topic: 'linux.iam.user.lock-state-changed', payload: { deviceId: this.deviceId, username, uid: user.uid, locked: false } });
-    }
-
-    if (opts.G !== undefined) {
-      // `-G` (without `-a`) *replaces* the supplementary-group list: drop
-      // membership from every group not named here (the primary group is
-      // untouched — it isn't a supplementary membership at all).
-      const wanted = new Set(opts.G.split(',').map((g) => g.trim()).filter(Boolean));
-      for (const grp of this.groups.values()) {
-        if (grp.gid === user.gid) continue;
-        if (grp.hasMember(username) && !wanted.has(grp.name) && grp.removeMember(username)) {
-          changed.push('groups');
-          this.publish({
-            topic: 'linux.iam.group.membership-changed',
-            payload: { deviceId: this.deviceId, groupName: grp.name, gid: grp.gid, username, action: 'removed' },
-          });
-        }
-      }
-      for (const gName of wanted) {
-        const grp = this.groups.get(gName);
-        if (grp && grp.addMember(username)) {
-          changed.push('groups');
-          this.publish({
-            topic: 'linux.iam.group.membership-changed',
-            payload: { deviceId: this.deviceId, groupName: grp.name, gid: grp.gid, username, action: 'added' },
-          });
-        }
-      }
-    }
-
-    if (opts.aG) {
-      for (const gName of opts.aG.split(',')) {
-        const grp = this.groups.get(gName.trim());
-        if (grp && grp.addMember(username)) {
-          changed.push('groups');
-          this.publish({
-            topic: 'linux.iam.group.membership-changed',
-            payload: { deviceId: this.deviceId, groupName: grp.name, gid: grp.gid, username, action: 'added' },
-          });
-        }
-      }
-    }
-
-    this.syncToFilesystem();
-    if (changed.length > 0) {
-      this.publish({
-        topic: 'linux.iam.user.modified',
-        payload: { deviceId: this.deviceId, username, uid: user.uid, changedFields: [...new Set(changed)] },
-      });
-    }
-    return '';
+    return this.refusalOf((host) => runUsermod(host, [...args, '--', username]));
   }
 
   userdel(username: string, removeHome: boolean): string {
-    const user = this.users.get(username);
-    if (!user) return `userdel: user '${username}' does not exist`;
-
-    // Remove from all groups
-    const memberOf: string[] = [];
-    for (const g of this.groups.values()) {
-      if (g.members.includes(username)) memberOf.push(g.name);
-      g.removeMember(username);
-      g.admins = g.admins.filter(a => a !== username);
-    }
-
-    // Remove user's personal group if it exists and is empty
-    const personalGroup = this.groups.get(username);
-    const privateGroupRemoved = !!personalGroup && personalGroup.members.length === 0;
-    if (personalGroup && privateGroupRemoved) {
-      this.groups.delete(username);
-      this.publish({
-        topic: 'linux.iam.group.deleted',
-        payload: { deviceId: this.deviceId, groupName: personalGroup.name, gid: personalGroup.gid, userPrivateGroup: true },
-      });
-    }
-
-    if (removeHome) {
-      this.vfs.rmrf(user.home);
-    }
-    this.iamFs.removeMailSpool(username);
-
-    this.users.delete(username);
-    this.syncToFilesystem();
-    this.publish({
-      topic: 'linux.iam.user.deleted',
-      payload: { deviceId: this.deviceId, username, uid: user.uid, homeRemoved: removeHome, privateGroupRemoved, memberOf },
-    });
-    return '';
+    return this.refusalOf((host) => runUserdel(host, ['-f', ...(removeHome ? ['-r'] : []), '--', username]));
   }
 
   provisionPassword(username: string, password: string): string {
     const user = this.users.get(username);
     if (!user) return `passwd: user '${username}' does not exist`;
+    user.locked = false;
     user.password = sha512Crypt(password, `Ub2204${username}`.padEnd(16, '0').slice(0, 16));
     user.lastChange = this.daysSinceEpoch();
     this.syncToFilesystem();
     return '';
   }
 
-  setPassword(username: string, password: string): string {
+  setPassword(username: string, password: string, choice: HashChoice = {}): string {
+    return this.storePasswordHash(username, hashPassword(password, choice));
+  }
+
+  storePasswordHash(username: string, hash: string): string {
     const user = this.users.get(username);
     if (!user) return `passwd: user '${username}' does not exist`;
 
-    user.password = hashPassword(password);
+    user.locked = hash.startsWith('!');
+    user.password = user.locked ? hash.slice(1) : hash;
     user.lastChange = this.daysSinceEpoch();
     this.syncToFilesystem();
     this.publish({
       topic: 'linux.iam.user.password-changed',
-      payload: { deviceId: this.deviceId, username, uid: user.uid, disabled: false },
+      payload: { deviceId: this.deviceId, username, uid: this.users.get(username)!.uid, disabled: false },
     });
     return '';
   }
 
-  /**
-   * `passwd -e` — expire a password immediately, forcing a change at the next
-   * login (shadow `lastChange` is reset to 0).
-   */
   expirePassword(username: string): string {
-    const user = this.users.get(username);
-    if (!user) return `passwd: user '${username}' does not exist`;
-    user.lastChange = 0;
-    this.syncToFilesystem();
-    this.publish({
-      topic: 'linux.iam.user.password-changed',
-      payload: { deviceId: this.deviceId, username, uid: user.uid, disabled: true },
-    });
-    return '';
+    return this.passwd('-e', username);
   }
 
-  /**
-   * `passwd -d` — delete a password, leaving the account passwordless (an
-   * empty shadow secret). The account can then log in with no password.
-   */
   deletePassword(username: string): string {
-    const user = this.users.get(username);
-    if (!user) return `passwd: user '${username}' does not exist`;
-    user.password = '';
-    this.syncToFilesystem();
-    this.publish({
-      topic: 'linux.iam.user.password-changed',
-      payload: { deviceId: this.deviceId, username, uid: user.uid, disabled: true },
-    });
-    return '';
+    return this.passwd('-d', username);
   }
 
-  /** Set GECOS fields (Full Name, Room, Work Phone, Home Phone, Other) */
+  private passwd(option: string, username: string): string {
+    return this.refusalOf((host) => runPasswd(host, [option, '--', username], () => ({ output: '', stderr: '', exitCode: 0 })));
+  }
+
   setUserGecos(username: string, fullName: string, room: string, workPhone: string, homePhone: string, other: string): string {
     const user = this.users.get(username);
     if (!user) return `chfn: user '${username}' does not exist`;
     user.gecosInfo = new GecosInfo(fullName, room, workPhone, homePhone, other);
-    this.syncToFilesystem();
-    this.publish({
-      topic: 'linux.iam.user.gecos-changed',
-      payload: { deviceId: this.deviceId, username, uid: user.uid, gecos: user.gecos },
-    });
-    return '';
-  }
-
-  /** chfn — change finger information. Only updates the specified fields. */
-  chfn(username: string, opts: { f?: string; r?: string; w?: string; h?: string }): string {
-    const user = this.users.get(username);
-    if (!user) return `chfn: user '${username}' does not exist`;
-
-    const current = user.gecosInfo;
-    let next = current;
-    if (opts.f !== undefined) next = next.withFullName(opts.f);
-    if (opts.r !== undefined) next = next.withRoomNumber(opts.r);
-    if (opts.w !== undefined) next = next.withWorkPhone(opts.w);
-    if (opts.h !== undefined) next = next.withHomePhone(opts.h);
-
-    user.gecosInfo = next;
     this.syncToFilesystem();
     this.publish({
       topic: 'linux.iam.user.gecos-changed',
@@ -914,70 +732,17 @@ export class LinuxUserManager {
     return stored !== undefined && verifyCrypt(stored, password);
   }
 
-  passwdStatus(username: string): string {
-    const user = this.users.get(username);
-    if (!user) return `passwd: user '${username}' does not exist`;
-    const noPassword = user.password === '' || user.password === '!' || user.password === '!!';
-    const status = user.locked ? 'L' : (noPassword ? 'NP' : 'P');
-    const lastChange = new Date(user.lastChange * 86400000).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
-    return `${username} ${status} ${lastChange} ${user.minDays} ${user.maxDays} ${user.warnDays} ${user.inactiveDays}`;
-  }
-
-  /**
-   * `chage` — query or modify a single account's password-aging record.
-   *
-   * `opts.l` produces the faithful `chage -l` report. Otherwise every
-   * supplied field is written to the account's `/etc/shadow` record and a
-   * `linux.iam.user.aging-changed` event is published so consumers (audit
-   * log, account inspector) stay coherent without polling.
-   */
   chage(
     username: string,
     opts: { M?: number; m?: number; W?: number; d?: number; E?: number; I?: number; l?: boolean },
   ): string {
-    const user = this.users.get(username);
-    if (!user) return `chage: user '${username}' does not exist`;
-
-    if (opts.l) return this.formatAgingReport(user);
-
-    const changed: string[] = [];
-    if (opts.M !== undefined) { user.maxDays = opts.M; changed.push('maxDays'); }
-    if (opts.m !== undefined) { user.minDays = opts.m; changed.push('minDays'); }
-    if (opts.W !== undefined) { user.warnDays = opts.W; changed.push('warnDays'); }
-    if (opts.d !== undefined) { user.lastChange = opts.d; changed.push('lastChange'); }
-    if (opts.E !== undefined) { user.expireDate = opts.E; changed.push('expireDate'); }
-    if (opts.I !== undefined) { user.inactiveDays = opts.I; changed.push('inactiveDays'); }
-
-    this.syncToFilesystem();
-    if (changed.length > 0) {
-      this.publish({
-        topic: 'linux.iam.user.aging-changed',
-        payload: {
-          deviceId: this.deviceId,
-          username,
-          uid: user.uid,
-          changedFields: changed,
-          lastChange: user.lastChange,
-          minDays: user.minDays,
-          maxDays: user.maxDays,
-          warnDays: user.warnDays,
-          inactiveDays: user.inactiveDays,
-          expireDate: user.expireDate,
-        },
-      });
-    }
-    return '';
+    const args: string[] = opts.l === true ? ['-l'] : [];
+    for (const letter of ['M', 'm', 'W', 'd', 'E', 'I'] as const) if (opts[letter] !== undefined) args.push(`-${letter}`, String(opts[letter]));
+    if (args.length === 0) return '';
+    const { output, stderr, exitCode } = this.runShadowTool((host) => runChage(host, [...args, '--', username]));
+    return (exitCode === 0 ? output : stderr).trimEnd();
   }
 
-  /**
-   * PAM-equivalent account/password expiry gate consulted on every SSH
-   * login attempt (after credentials are verified), mirroring the real
-   * `pam_unix` account phase: an absolute account expiry (`chage -E`) or
-   * an inactivity grace period exceeded past password expiry (`chage
-   * -I`) both resolve to `account-expired` (real `pam_unix` logs both
-   * identically as `PAM_ACCT_EXPIRED`); a password past its maximum age
-   * with no inactivity expiry yet resolves to `password-expired`.
-   */
   accountLifecycleGate(
     username: string,
     now: number = this.daysSinceEpoch(),
@@ -1023,40 +788,6 @@ export class LinuxUserManager {
     const daysLeft = passwordExpiresAt - now;
     if (daysLeft < 0 || daysLeft > user.warnDays) return null;
     return daysLeft;
-  }
-
-  /** Render the faithful `chage -l` aging report for an account. */
-  private formatAgingReport(user: LinuxUserAccount): string {
-    const fmtDate = (days: number) => {
-      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      const d = new Date(days * 86400000);
-      return `${months[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2, '0')}, ${d.getUTCFullYear()}`;
-    };
-    const neverExpires = user.maxDays >= PASSWORD_NEVER_EXPIRES || user.maxDays < 0;
-    const mustChange = user.lastChange === 0;
-
-    const lastChange = mustChange ? 'password must be changed' : fmtDate(user.lastChange);
-    const passwordExpires = mustChange
-      ? 'password must be changed'
-      : neverExpires
-        ? 'never'
-        : fmtDate(user.lastChange + user.maxDays);
-    const passwordInactive = mustChange
-      ? 'password must be changed'
-      : neverExpires || user.inactiveDays < 0
-        ? 'never'
-        : fmtDate(user.lastChange + user.maxDays + user.inactiveDays);
-    const accountExpires = user.expireDate < 0 ? 'never' : fmtDate(user.expireDate);
-
-    return [
-      `Last password change\t\t\t\t\t: ${lastChange}`,
-      `Password expires\t\t\t\t\t: ${passwordExpires}`,
-      `Password inactive\t\t\t\t\t: ${passwordInactive}`,
-      `Account expires\t\t\t\t\t\t: ${accountExpires}`,
-      `Minimum number of days between password change\t\t: ${user.minDays}`,
-      `Maximum number of days between password change\t\t: ${user.maxDays}`,
-      `Number of days of warning before password expires\t: ${user.warnDays}`,
-    ].join('\n');
   }
 
   // ─── Password policy operations ───────────────────────────────────────
@@ -1126,109 +857,40 @@ export class LinuxUserManager {
   // ─── Group operations ─────────────────────────────────────────────
 
   groupadd(name: string, opts: { g?: number } = {}): string {
-    if (this.getGroup(name)) return `groupadd: group '${name}' already exists`;
-    let gid = opts.g;
-    if (gid === undefined) {
-      const allocated = this.allocateGid(false);
-      if (allocated === null) {
-        return 'groupadd: can\'t get unique GID (no more available GIDs on the system)';
-      }
-      gid = allocated;
-    }
-    const group = new LinuxGroup({ name, gid });
-    this.addGroup(group);
-    this.syncToFilesystem();
-    this.publish({
-      topic: 'linux.iam.group.created',
-      payload: { deviceId: this.deviceId, groupName: name, gid, systemGroup: group.systemGroup, userPrivateGroup: false },
-    });
-    return '';
+    return this.refusalOf((host) => runGroupadd(host, [...(opts.g === undefined ? [] : ['-g', String(opts.g)]), '--', name]));
   }
 
   groupmod(name: string, opts: { g?: number; n?: string }): string {
-    const group = this.groups.get(name);
-    if (!group) return `groupmod: group '${name}' does not exist`;
-
-    const changed: string[] = [];
-    if (opts.g !== undefined) { group.gid = opts.g; changed.push('gid'); }
-    if (opts.n) {
-      this.groups.delete(name);
-      group.name = opts.n;
-      this.groups.set(opts.n, group);
-      changed.push('name');
-    }
-
-    this.syncToFilesystem();
-    if (changed.length > 0) {
-      this.publish({
-        topic: 'linux.iam.group.modified',
-        payload: { deviceId: this.deviceId, groupName: group.name, gid: group.gid, changedFields: changed },
-      });
-    }
-    return '';
+    const args = [...(opts.g === undefined ? [] : ['-g', String(opts.g)]), ...(opts.n === undefined ? [] : ['-n', opts.n])];
+    return this.refusalOf((host) => runGroupmod(host, [...args, '--', name]));
   }
 
   groupdel(name: string): string {
-    const group = this.groups.get(name);
-    if (!group) return `groupdel: group '${name}' does not exist`;
-    this.groups.delete(name);
-    this.syncToFilesystem();
-    this.publish({
-      topic: 'linux.iam.group.deleted',
-      payload: { deviceId: this.deviceId, groupName: name, gid: group.gid, userPrivateGroup: false },
-    });
-    return '';
+    return this.refusalOf((host) => runGroupdel(host, ['--', name]));
   }
 
-  gpasswd(args: string[]): string {
-    // gpasswd -d user group  (remove user from group)
-    // gpasswd -A admins group
-    // gpasswd -M members group
-    if (args.length < 2) return '';
-
-    if (args[0] === '-d' && args.length >= 3) {
-      const group = this.groups.get(args[2]);
-      if (!group) return `gpasswd: group '${args[2]}' does not exist`;
-      if (group.removeMember(args[1])) {
-        this.publish({
-          topic: 'linux.iam.group.membership-changed',
-          payload: { deviceId: this.deviceId, groupName: group.name, gid: group.gid, username: args[1], action: 'removed' },
-        });
-      }
-      this.syncToFilesystem();
-      return '';
-    }
-
-    if (args[0] === '-A' && args.length >= 3) {
-      const group = this.groups.get(args[2]);
-      if (!group) return `gpasswd: group '${args[2]}' does not exist`;
-      group.setAdmins(args[1].split(',').map(s => s.trim()));
-      this.syncToFilesystem();
-      this.publish({
-        topic: 'linux.iam.group.modified',
-        payload: { deviceId: this.deviceId, groupName: group.name, gid: group.gid, changedFields: ['admins'] },
-      });
-      return '';
-    }
-
-    if (args[0] === '-M' && args.length >= 3) {
-      const group = this.groups.get(args[2]);
-      if (!group) return `gpasswd: group '${args[2]}' does not exist`;
-      group.setMembers(args[1].split(',').map(s => s.trim()));
-      this.syncToFilesystem();
-      this.publish({
-        topic: 'linux.iam.group.modified',
-        payload: { deviceId: this.deviceId, groupName: group.name, gid: group.gid, changedFields: ['members'] },
-      });
-      return '';
-    }
-
-    return '';
+  gpasswd(args: readonly string[]): string {
+    return this.refusalOf((host) => runGpasswd(host, args));
   }
 
   // ─── Query commands ───────────────────────────────────────────────
 
+  realIdentity: { readonly user: string; readonly uid: number; readonly gid: number } | null = null;
+
+  private setuidRealUser(username: string | undefined): { readonly user: string; readonly uid: number; readonly gid: number } | null {
+    if (username !== undefined && username !== '') return null;
+    const real = this.realIdentity;
+    return real !== null && real.uid !== this.currentUid ? real : null;
+  }
+
   id(username?: string): string {
+    const real = this.setuidRealUser(username);
+    if (real !== null) {
+      const effective = `${this.currentUid}(${this.currentUser})`;
+      const primary = this.getGroupByGid(real.gid);
+      const groups = this.getUserGroups(real.user).map((g) => `${g.gid}(${g.name})`).join(',');
+      return `uid=${real.uid}(${real.user}) gid=${real.gid}(${primary?.name ?? real.gid}) euid=${effective} groups=${groups}`;
+    }
     const name = username || this.currentUser;
     this.reloadIfChanged();
     const user = this.users.get(name);
@@ -1242,10 +904,10 @@ export class LinuxUserManager {
       const gids = this.getUserGroups(name).map((g) => g.gid).join(',');
       return `uid=${this.currentUid} gid=${this.currentGid} groups=${gids || this.currentGid}`;
     }
-    const groups = this.getUserGroups(name);
-    const primaryGroup = this.getGroupByGid(user.gid);
+    const { gid, groups } = this.groupsAsked(username);
+    const primaryGroup = this.getGroupByGid(gid);
     const groupsStr = groups.map(g => `${g.gid}(${g.name})`).join(',');
-    return `uid=${user.uid}(${user.username}) gid=${user.gid}(${primaryGroup?.name || user.gid}) groups=${groupsStr}`;
+    return `uid=${user.uid}(${user.username}) gid=${gid}(${primaryGroup?.name || gid}) groups=${groupsStr}`;
   }
 
   /**
@@ -1272,10 +934,12 @@ export class LinuxUserManager {
       return 'id: cannot print "only" of more than one choice';
     }
 
-    const groups = this.getUserGroups(name);
-    const primary = this.getGroupByGid(user.gid);
+    const { gid, groups } = this.groupsAsked(username);
+    const primary = this.getGroupByGid(gid);
+    const real = opts.r === true ? this.setuidRealUser(username) : null;
+    if (opts.u && real !== null) return opts.n ? real.user : String(real.uid);
     if (opts.u) return opts.n ? user.username : String(user.uid);
-    if (opts.g) return opts.n ? (primary?.name ?? String(user.gid)) : String(user.gid);
+    if (opts.g) return opts.n ? (primary?.name ?? String(gid)) : String(gid);
     // -G : every group id (or name with -n)
     return groups.map(g => (opts.n ? g.name : String(g.gid))).join(' ');
   }
@@ -1292,7 +956,7 @@ export class LinuxUserManager {
   groupNamesOf(username?: string): { readonly name: string; readonly groups: string[] } | null {
     const name = username ?? this.currentUser;
     if (!this.getUser(name) || !this.users.get(name)) return null;
-    return { name, groups: this.getUserGroups(name).map((group) => group.name) };
+    return { name, groups: this.groupsAsked(username).groups.map((group) => group.name) };
   }
 
   /**
@@ -1312,21 +976,6 @@ export class LinuxUserManager {
       return user.toPasswdLine();
     }
     return '';
-  }
-
-  /** Real sudoers-rule resolution (aliases, host/runas matching, fail-
-   *  closed on a broken chain) — not a substring search over raw files. */
-  sudoList(username: string): string {
-    const user = this.users.get(username);
-    if (!user) return `User ${username} is not allowed to run sudo`;
-    const hostname = kernelHostname(this.vfs);
-    const actor = { user: username, groups: this.getUserGroups(username).map((g) => g.name) };
-    const load = loadSudoPolicy(this.vfs);
-    if (!load.ok || !load.engine || !load.engine.hasAnyAccess(actor, hostname, [])) {
-      return `User ${username} is not allowed to run sudo`;
-    }
-    const lines = load.engine.renderMatchingRules(actor, hostname, []);
-    return `User ${username} may run the following commands on ${hostname}:\n${lines.map((l) => `    ${l}`).join('\n')}`;
   }
 
   who(): string {
@@ -1352,10 +1001,16 @@ export class LinuxUserManager {
    * Responsibility): the manager reasons about identities, not file formats.
    */
   syncToFilesystem(): void {
-    this.iamFs.writeAccountDatabase(
-      [...this.users.values()],
-      [...this.groups.values()],
-    );
+    const alreadyBusy = this.reloading;
+    this.reloading = true;
+    try {
+      this.iamFs.writeAccountDatabase(
+        [...this.users.values()],
+        [...this.groups.values()],
+      );
+    } finally {
+      this.reloading = alreadyBusy;
+    }
     // Record what we just wrote, so the next read does not mistake our own
     // projection for an operator's edit and re-parse it needlessly.
     this.lastKnownStamp = this.currentStamp();

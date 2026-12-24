@@ -8,7 +8,11 @@
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
-import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { cultureText, psValueToString } from '@/powershell/runtime/PSExpansion';
+import { PSRuntimeError } from '@/powershell/runtime/PSRuntimeError';
+import { parseDateTime } from '@/powershell/runtime/dotnetDateTime';
+import { ZonedDate } from '@/network/core/time/ZonedDate';
+import { asHashtable as markHashtable } from '@/powershell/runtime/PSHashtable';
 
 function toArray(val: PSValue): PSValue[] {
   if (val === null || val === undefined) return [];
@@ -34,28 +38,52 @@ export class ConvertToJsonCmdlet implements ICmdlet {
 
 // ─── ConvertFrom-Json ─────────────────────────────────────────────────────
 
-function adoptJson(value: unknown, asHashtable: boolean): PSValue {
-  if (Array.isArray(value)) return value.map(item => adoptJson(item, asHashtable));
+const JSON_ISO_DATE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,7})?(Z|[+-]\d\d:?\d\d)?$/;
+
+function jsonDate(text: string, ctx: CmdletContext): Date | null {
+  const zone = JSON_ISO_DATE.exec(text)?.[2];
+  if (!JSON_ISO_DATE.test(text)) return null;
+  if (zone === 'Z') return new ZonedDate(Date.parse(text), null);
+  return parseDateTime(text, ctx.providers);
+}
+
+function adoptJson(value: unknown, asHashtable: boolean, ctx: CmdletContext): PSValue {
+  if (typeof value === 'string') return (jsonDate(value, ctx) ?? value) as PSValue;
+  if (Array.isArray(value)) return value.map(item => adoptJson(item, asHashtable, ctx));
   if (value !== null && typeof value === 'object') {
     const converted: Record<string, PSValue> = {};
-    for (const [key, item] of Object.entries(value as Record<string, unknown>)) converted[key] = adoptJson(item, asHashtable);
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) converted[key] = adoptJson(item, asHashtable, ctx);
     if (!asHashtable) Object.defineProperty(converted, '__pscustomobject__', { value: true, enumerable: false, configurable: true });
-    return converted;
+    return asHashtable ? markHashtable(converted) : converted;
   }
   return value as PSValue;
 }
 
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export class ConvertFromJsonCmdlet implements ICmdlet {
   readonly name = 'convertfrom-json';
+  readonly displayName = 'ConvertFrom-Json';
   readonly aliases = [] as const;
   readonly parameters = ['InputObject', 'AsHashtable', 'Depth', 'NoEnumerate'] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    const src = psValueToString(ctx.named['inputobject'] ?? ctx.pipeInput ?? ctx.positional[0] ?? '');
+    const inputs = toArray(ctx.named['inputobject'] ?? ctx.pipeInput ?? ctx.positional[0]).map(psValueToString);
+    if (inputs.length === 0) return null;
+    const asHashtable = ctx.named['ashashtable'] === true;
     try {
-      return adoptJson(JSON.parse(src), ctx.named['ashashtable'] === true);
+      const contents = inputs.length > 1 && !isJson(inputs[0]) ? [inputs.join('\r\n')] : inputs;
+      const converted = contents.map(content => adoptJson(JSON.parse(content), asHashtable, ctx));
+      return converted.length === 1 ? converted[0] : converted.flat(1) as PSValue;
     } catch {
-      ctx.emitError(`ConvertFrom-Json : Conversion from JSON failed with error: ${src === '' ? 'Unexpected end of JSON input' : 'Unexpected token in JSON'}`);
+      ctx.emitError(`ConvertFrom-Json : Conversion from JSON failed with error: ${inputs.join('') === '' ? 'Unexpected end of JSON input' : 'Unexpected token in JSON'}`);
       return null;
     }
   }
@@ -65,40 +93,37 @@ export class ConvertFromJsonCmdlet implements ICmdlet {
 
 export class ConvertToCsvCmdlet implements ICmdlet {
   readonly name = 'convertto-csv';
+  readonly displayName = 'ConvertTo-Csv';
   readonly aliases = [] as const;
-  readonly parameters = ['Delimiter', 'NoTypeInformation'] as const;
+  readonly parameters = ['Delimiter', 'IncludeTypeInformation', 'NoTypeInformation'] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    const arr = toArray(ctx.pipeInput);
-    if (arr.length === 0) return [];
-
-    const delim = ctx.named['delimiter'] !== undefined
-      ? psValueToString(ctx.named['delimiter']) : ',';
-    const first   = arr[0] as Record<string, PSValue>;
-    const headers = Object.keys(first);
-    const lines: string[] = [];
-    if (ctx.named['notypeinformation'] !== true) {
-      lines.push('#TYPE System.Management.Automation.PSCustomObject');
-    }
-    lines.push(headers.map(h => `"${h}"`).join(delim));
-    for (const row of arr) {
-      const r = row as Record<string, PSValue>;
-      lines.push(headers.map(h => `"${psValueToString(r[h] ?? '')}"`).join(delim));
-    }
-    return lines;
+    return serializeCsv(toArray(ctx.pipeInput), csvDelimiter(ctx), announcesType(ctx));
   }
 }
 
-function serializeCsv(arr: PSValue[], delim: string, noTypeInfo: boolean): string[] {
+const csvDelimiter = (ctx: CmdletContext): string => (ctx.named['delimiter'] === undefined ? ',' : psValueToString(ctx.named['delimiter']));
+const switchedOn = (ctx: CmdletContext, name: string): boolean => ctx.named[name] === true || ctx.named[name] === 'true';
+
+function announcesType(ctx: CmdletContext): boolean {
+  if (ctx.named['includetypeinformation'] !== undefined && ctx.named['notypeinformation'] !== undefined) {
+    throw new PSRuntimeError('You must specify either the -IncludeTypeInformation or -NoTypeInformation parameters, but not both.');
+  }
+  return switchedOn(ctx, 'includetypeinformation');
+}
+
+const csvCell = (value: PSValue): string => (value === null || value === undefined ? '' : `"${cultureText(value).replace(/"/g, '""')}"`);
+
+function serializeCsv(arr: PSValue[], delim: string, typed: boolean): string[] {
   if (arr.length === 0) return [];
   const first   = arr[0] as Record<string, PSValue>;
   const headers = Object.keys(first);
   const lines: string[] = [];
-  if (!noTypeInfo) lines.push('#TYPE System.Management.Automation.PSCustomObject');
-  lines.push(headers.map(h => `"${h}"`).join(delim));
+  if (typed) lines.push('#TYPE System.Management.Automation.PSCustomObject');
+  lines.push(headers.map(csvCell).join(delim));
   for (const row of arr) {
     const r = row as Record<string, PSValue>;
-    lines.push(headers.map(h => `"${psValueToString(r[h] ?? '')}"`).join(delim));
+    lines.push(headers.map(h => csvCell(r[h])).join(delim));
   }
   return lines;
 }
@@ -108,7 +133,7 @@ function serializeCsv(arr: PSValue[], delim: string, noTypeInfo: boolean): strin
 export class ExportCsvCmdlet implements ICmdlet {
   readonly name = 'export-csv';
   readonly displayName = 'Export-Csv';
-    readonly parameters = ['Path', 'LiteralPath', 'Delimiter', 'NoTypeInformation', 'Append', 'Encoding', 'Force', 'InputObject'] as const;
+    readonly parameters = ['Path', 'LiteralPath', 'Delimiter', 'IncludeTypeInformation', 'NoTypeInformation', 'Append', 'Encoding', 'Force', 'InputObject'] as const;
     readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = [] as const;
 
@@ -117,15 +142,14 @@ export class ExportCsvCmdlet implements ICmdlet {
     if (!path) { ctx.emitError('Export-Csv requires -Path'); return null; }
     const fs = ctx.providers.filesystem;
     if (!fs) { ctx.emitError('Export-Csv: no filesystem provider in this context'); return null; }
-    const delim = ctx.named['delimiter'] !== undefined ? psValueToString(ctx.named['delimiter']) : ',';
-    const noTypeInfo = ctx.named['notypeinformation'] === true || ctx.named['notypeinformation'] === 'true';
+    const typed = announcesType(ctx);
     const arr = toArray(ctx.pipeInput ?? ctx.positional[1] ?? ctx.named['inputobject']);
-    const lines = serializeCsv(arr, delim, noTypeInfo);
+    const lines = serializeCsv(arr, csvDelimiter(ctx), typed);
     const text = lines.join('\n') + (lines.length > 0 ? '\n' : '');
     if ((ctx.named['append'] === true || ctx.named['append'] === 'true')) {
       const existing = (() => { try { return fs.readFile(path); } catch { return ''; } })();
       if (existing.length > 0) {
-        const body = noTypeInfo ? lines.slice(1) : lines.slice(2);
+        const body = lines.slice(typed ? 2 : 1);
         fs.appendFile(path, body.join('\n') + '\n');
         return null;
       }

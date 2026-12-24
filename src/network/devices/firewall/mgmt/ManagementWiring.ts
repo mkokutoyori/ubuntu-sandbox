@@ -41,6 +41,7 @@ export interface ManagementHost {
   remoteAuthenticate(
     vdom: string, server: string, user: string, password: string,
   ): Promise<RemoteAuthOutcome>;
+  deliverSecondFactorCode(vdom: string, recipient: string, code: string): Promise<boolean>;
   serial(): string;
   cpuStates(): { user: number; nice: number; system: number; idle: number };
   memoryPercent(): number;
@@ -62,12 +63,13 @@ export interface ManagementHost {
   sshHostKeyAlgorithm(): SshKeyAlgorithm;
   createManagementCli(user: string, origin: string): ManagementCli | null;
   authenticateAdmin(user: string, password: string, source: string): boolean;
+  adminReaches(user: string, localAddress: string): boolean;
   adminAcceptsPublicKey(user: string, material: string, source: string): boolean;
   leaveCluster(iface: string, ip: string, mask: string): string;
   setDevicePriority(priority: number): string;
   knownAdmin(user: string): boolean;
   refuseManagementSource(source: string): boolean;
-  managementIdleTimeoutMs(): number | null;
+  managementIdleTimeoutMs(user?: string): number | null;
   runningConfig(): string;
   onManagementLogin(session: AdminLoginFacts): void;
   onAdminLogout(user: string): void;
@@ -77,6 +79,7 @@ export interface ManagementHost {
   adminServerCertificate(): AdminServerCertificate | undefined;
   managementServedAnywhere(service: 'http' | 'https'): boolean;
   adminHttpApp(): AdminHttpApp | null;
+  resolveName(name: string): string | null;
   routingVrfs?(): readonly number[];
 }
 
@@ -119,6 +122,7 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     vdomOfClient: (address) => host.vdomOfClient(address),
     remoteAuthenticate: (vdom, server, user, password) =>
       host.remoteAuthenticate(vdom, server, user, password),
+    deliverSecondFactorCode: (vdom, recipient, code) => host.deliverSecondFactorCode(vdom, recipient, code),
   });
 
   const ha = buildFirewallHa({
@@ -149,6 +153,7 @@ export function buildManagementServices(host: ManagementHost): ManagementService
     sendUdpDatagram: (request) => host.sendUdpDatagram(request),
     systemClock: () => host.systemClock(),
     vrfs: () => host.routingVrfs?.() ?? [0],
+    resolveName: (name) => host.resolveName(name),
     bus: () => host.bus(),
   });
 
@@ -183,9 +188,10 @@ export function buildManagementServices(host: ManagementHost): ManagementService
       host.authenticateAdmin(user, password, source),
     acceptsPublicKey: (user, material, source) =>
       host.adminAcceptsPublicKey(user, material, source),
+    adminReaches: (user, localAddress) => host.adminReaches(user, localAddress),
     knownAdmin: (user) => host.knownAdmin(user),
     refuseSource: (source) => host.refuseManagementSource(source),
-    idleTimeoutMs: () => host.managementIdleTimeoutMs(),
+    idleTimeoutMs: (user) => host.managementIdleTimeoutMs(user),
     sshIdentification: () => host.sshIdentification(),
     sshAlgorithms: () => host.sshAlgorithms(),
     sshPasswordAllowed: () => host.sshPasswordAllowed(),

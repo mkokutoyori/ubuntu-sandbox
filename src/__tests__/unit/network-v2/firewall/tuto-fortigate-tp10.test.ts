@@ -1,3 +1,4 @@
+import { makeARecord } from '@/network/dns/wire/ResourceRecord';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -48,11 +49,11 @@ async function laboratoire() {
   new Cable('dmz').connect(fgt.getPort('port3')!, srvDmz.getPort('eth0')!);
 
   await taper(srvDmz, [
-    'ip addr add 192.168.20.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.20.1',
+    'sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.20.1',
   ]);
   await srvDmz.executeCommand('systemctl start nginx');
-  await taper(pcLan, ['ip link set eth0 up']);
+  await taper(pcLan, ['sudo ip link set eth0 up']);
 
   await taper(fgt, [
     'config system interface',
@@ -91,6 +92,9 @@ async function serveurDhcp(fgt: FortiGate): Promise<string[]> {
   ]);
 }
 
+const outsideAnswer = (name: string) => (
+  { status: 'NOERROR', answers: [makeARecord(name, 60, '203.0.113.9')], fromCache: false } as const);
+
 describe('TP 10 — rendre le reseau autonome', () => {
   it('etape 1 : le serveur DHCP se declare et se relit', async () => {
     const { fgt } = await laboratoire();
@@ -107,7 +111,7 @@ describe('TP 10 — rendre le reseau autonome', () => {
     const { fgt, pcLan } = await laboratoire();
     await serveurDhcp(fgt);
 
-    await pcLan.executeCommand('dhclient -v eth0');
+    await pcLan.executeCommand('sudo dhclient -v eth0');
     const adresses = await pcLan.executeCommand('ip addr show eth0');
     expect(adresses).toMatch(/inet 192\.168\.10\.1\d{2}\//);
   });
@@ -115,7 +119,7 @@ describe('TP 10 — rendre le reseau autonome', () => {
   it('etape 2 : le client recoit AUSSI la passerelle', async () => {
     const { fgt, pcLan } = await laboratoire();
     await serveurDhcp(fgt);
-    await pcLan.executeCommand('dhclient -v eth0');
+    await pcLan.executeCommand('sudo dhclient -v eth0');
 
     expect(await pcLan.executeCommand('ip route show'))
       .toContain('default via 192.168.10.1');
@@ -124,7 +128,7 @@ describe('TP 10 — rendre le reseau autonome', () => {
   it('etape 2 : la sequence DORA passe sur le fil', async () => {
     const { fgt, pcLan } = await laboratoire();
     await serveurDhcp(fgt);
-    await pcLan.executeCommand('dhclient -v eth0');
+    await pcLan.executeCommand('sudo dhclient -v eth0');
 
     const capture = await fgt.executeCommand(
       "diagnose sniffer packet port2 'udp port 67 or udp port 68' 4 20");
@@ -136,7 +140,7 @@ describe('TP 10 — rendre le reseau autonome', () => {
   it('etape 3 : `execute dhcp lease-list` montre le bail', async () => {
     const { fgt, pcLan } = await laboratoire();
     await serveurDhcp(fgt);
-    await pcLan.executeCommand('dhclient -v eth0');
+    await pcLan.executeCommand('sudo dhclient -v eth0');
 
     const baux = await fgt.executeCommand('execute dhcp lease-list port2');
     expect(baux).not.toMatch(/Unknown action/i);
@@ -158,7 +162,7 @@ describe('TP 10 — rendre le reseau autonome', () => {
       'next', 'end',
     ]));
 
-    await pcLan.executeCommand('dhclient -v eth0');
+    await pcLan.executeCommand('sudo dhclient -v eth0');
     expect(await pcLan.executeCommand('ip addr show eth0'))
       .toContain('inet 192.168.10.50/');
   });
@@ -166,7 +170,7 @@ describe('TP 10 — rendre le reseau autonome', () => {
   it('etape 4 : `execute dhcp lease-clear` libere une adresse', async () => {
     const { fgt, pcLan } = await laboratoire();
     await serveurDhcp(fgt);
-    await pcLan.executeCommand('dhclient -v eth0');
+    await pcLan.executeCommand('sudo dhclient -v eth0');
 
     const avant = await fgt.executeCommand('execute dhcp lease-list port2');
     const adresse = /192\.168\.10\.1\d{2}/.exec(avant)?.[0] ?? '';
@@ -221,9 +225,9 @@ describe('TP 10 — rendre le reseau autonome', () => {
   it('etape 8 : le pare-feu REPOND a une requete de sa zone locale', async () => {
     const { fgt, pcLan } = await laboratoire();
     await serveurDhcp(fgt);
-    await pcLan.executeCommand('dhclient -v eth0');
+    await pcLan.executeCommand('sudo dhclient -v eth0');
     await taper(fgt, [
-      'config system dns-server', 'edit "port2"', 'set mode forward-only', 'next', 'end',
+      'config system dns-server', 'edit "port2"', 'set mode recursive', 'next', 'end',
       'config system dns-database', 'edit "lab-local"',
       'set domain "lab.local"', 'set type primary',
       'config dns-entry',
@@ -241,9 +245,9 @@ describe('TP 10 — rendre le reseau autonome', () => {
     await taper(fgt, [
       'config system dhcp server', 'edit 1', 'set dns-service local', 'next', 'end',
     ]);
-    await pcLan.executeCommand('dhclient -v eth0');
+    await pcLan.executeCommand('sudo dhclient -v eth0');
     await taper(fgt, [
-      'config system dns-server', 'edit "port2"', 'set mode forward-only', 'next', 'end',
+      'config system dns-server', 'edit "port2"', 'set mode recursive', 'next', 'end',
       'config system dns-database', 'edit "lab-local"',
       'set domain "lab.local"', 'set type primary',
       'config dns-entry',
@@ -260,10 +264,10 @@ describe('TP 10 — rendre le reseau autonome', () => {
       const dehors: string[] = [];
       let rendu: Uint8Array | null = null;
       const serveur = new FirewallDnsServer({
-        resolveExternal: (name) => { dehors.push(name); return ['203.0.113.9']; },
+        resolveExternal: (name) => { dehors.push(name); return outsideAnswer(name); },
         reply: (_i, _t, _p, payload) => { rendu = payload; },
       });
-      serveur.applyInterface({ iface: 'port2', mode: 'forward-only' });
+      serveur.applyInterface({ iface: 'port2', mode: 'recursive' });
       serveur.applyZone({
         name: 'lab-local', domain: 'lab.local', type: 'primary', authoritative: true,
         entries: [{ hostname: 'srv-web', ip: '192.168.20.10' }],
@@ -279,10 +283,10 @@ describe('TP 10 — rendre le reseau autonome', () => {
     const dehors: string[] = [];
     let rendu: Uint8Array | null = null;
     const serveur = new FirewallDnsServer({
-      resolveExternal: (name) => { dehors.push(name); return ['203.0.113.9']; },
+      resolveExternal: (name) => { dehors.push(name); return outsideAnswer(name); },
       reply: (_i, _t, _p, payload) => { rendu = payload; },
     });
-    serveur.applyInterface({ iface: 'port2', mode: 'forward-only' });
+    serveur.applyInterface({ iface: 'port2', mode: 'recursive' });
     serveur.applyZone({
       name: 'lab-local', domain: 'lab.local', type: 'primary', authoritative: true,
       entries: [{ hostname: 'srv-web', ip: '192.168.20.10' }],

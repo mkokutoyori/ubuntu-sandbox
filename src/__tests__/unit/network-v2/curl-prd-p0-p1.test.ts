@@ -83,21 +83,21 @@ describe('§P0 — aucune option acceptée n\'est sans effet observable', () => 
   it('une option inconnue est refusée avec le message de curl, pas avalée', async () => {
     const { client } = lab();
 
-    const out = await client.executeCommand(`curl -Z ${url()}`);
+    const out = await client.executeCommand(`curl --parallele ${url()}`);
 
-    expect(out).toContain('curl: option -Z: is unknown');
-    expect(out).toContain("curl: try 'curl --help' for more information");
+    expect(out).toContain('curl: option --parallele: is unknown');
+    expect(out).toContain("curl: try 'curl --help' or 'curl --manual' for more information");
     expect((await client.executeCommand('echo $?')).trim()).toBe('2');
   });
 
   it('une option que curl connaît mais que ce simulateur n\'implémente pas est refusée en le disant', async () => {
     const { client } = lab();
 
-    // `curl: option -x: is unknown` serait faux dans l'autre sens : curl
-    // connaît parfaitement `-x`. Le refus doit dire ce qui est vrai.
-    const out = await client.executeCommand(`curl -x http://proxy:3128 ${url()}`);
+    // `curl: option --limit-rate: is unknown` serait faux dans l'autre sens : curl
+    // connaît parfaitement `--limit-rate`. Le refus doit dire ce qui est vrai.
+    const out = await client.executeCommand(`curl --limit-rate 1k ${url()}`);
 
-    expect(out).toContain('curl: option -x: is not implemented in this simulator');
+    expect(out).toContain('curl: option --limit-rate: is not implemented in this simulator');
     expect(out).not.toContain('is unknown');
   });
 
@@ -114,7 +114,7 @@ describe('§P0 — aucune option acceptée n\'est sans effet observable', () => 
     const { client } = lab();
 
     expect(await client.executeCommand('curl'))
-      .toContain("curl: try 'curl --help' for more information");
+      .toContain("curl: try 'curl --help' or 'curl --manual' for more information");
     expect((await client.executeCommand('echo $?')).trim()).toBe('2');
   });
 });

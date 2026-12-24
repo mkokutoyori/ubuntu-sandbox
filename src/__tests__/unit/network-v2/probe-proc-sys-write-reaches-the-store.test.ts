@@ -42,7 +42,7 @@
  * ip_unprivileged_port_start et la table `LINUX_IPV4_KNOBS`, et `sysctl -w`
  * ne fait plus qu'ecrire le noeud (sa table d'ecrivains disparait) ; la plage
  * de ports est un fichier genere depuis la pile ; une redirection que
- * l'ecrivain refuse dit `bash: echo: write error: Invalid argument` (ou
+ * l'ecrivain refuse dit `bash: line 1: echo: write error: Invalid argument` (ou
  * `cat: write error: …`), avec le code de sortie 1 ; une ecriture vide
  * (`: > fichier`) n'ecrit rien, comme `write(2)` de zero octet.
  *
@@ -198,20 +198,20 @@ describe('the classic lab: a Linux gateway forwards once ip_forward is written',
 describe('what the kernel refuses to take is refused, in bash\'s words, and nothing changes', () => {
   it.each(['abc', '256', '-1', '1.5'])('echo %s to a one-byte setting: Invalid argument', async (value) => {
     const peer = scriptedPeer();
-    expect(await asRoot(peer, 'tcp_sack', value)).toBe('bash: echo: write error: Invalid argument');
+    expect(await asRoot(peer, 'tcp_sack', value)).toBe('bash: line 1: echo: write error: Invalid argument');
     expect(await read(peer, 'tcp_sack')).toBe('1');
   });
 
   it('ip_default_ttl 0 is below its bound', async () => {
     const peer = scriptedPeer();
-    expect(await asRoot(peer, 'ip_default_ttl', '0')).toBe('bash: echo: write error: Invalid argument');
+    expect(await asRoot(peer, 'ip_default_ttl', '0')).toBe('bash: line 1: echo: write error: Invalid argument');
     expect(await read(peer, 'ip_default_ttl')).toBe('64');
   });
 
   it('a range whose upper end is below its lower end is refused', async () => {
     const peer = scriptedPeer();
     expect(await asRoot(peer, 'ip_local_port_range', '"50000 40000"'))
-      .toBe('bash: echo: write error: Invalid argument');
+      .toBe('bash: line 1: echo: write error: Invalid argument');
     expect(await read(peer, 'ip_local_port_range')).toBe('32768\t60999');
   });
 

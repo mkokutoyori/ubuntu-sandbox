@@ -1,5 +1,9 @@
 import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
 
+import type { Errno } from '@/network/core/Errno';
+import { rehashDirectoryOf } from '../../pki/SystemTrustStore';
+import { PathError } from '../../VfsPath';
+import { pemToCertChain } from '@/network/pki/pem';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { makeArgCompleter } from '../completionHelpers';
@@ -31,14 +35,29 @@ function bytesText(bytes: Uint8Array | null): string {
 
 function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost {
   const vfs = ctx.executor.vfs;
-  const chemin = (p: string) => vfs.normalizePath(p, ctx.executor.getCwd());
+  const actor = ctx.executor.currentPathActor();
+  const at = (p: string) => vfs.path(p, ctx.executor.getCwd(), actor);
+  const refusalOf = (check: () => unknown): Errno | null => {
+    try { check(); return null; } catch (error) {
+      if (error instanceof PathError) return error.reason;
+      throw error;
+    }
+  };
+  const readErrno = (p: string): Errno | null => refusalOf(() => at(p).assertReadable()) ?? (at(p).isDirectory() ? 'EISDIR' : null);
   return {
-    readFile: (p) => vfs.readFile(chemin(p)),
-    writeFile: (p, contenu) => vfs.writeFile(
-      chemin(p), contenu,
-      ctx.executor.userMgr.currentUid, ctx.executor.userMgr.currentGid, 0o022,
+    readFile: (p) => (readErrno(p) === null ? vfs.readFile(at(p).value) : null),
+    readErrno,
+    trustAnchors: () => ctx.tlsTrustAnchors,
+    certificateDirectory: (p) => (vfs.listDirectory(at(p).value) ?? [])
+      .flatMap((entry) => pemToCertChain(readErrno(`${p}/${entry.name}`) === null ? vfs.readFile(`${at(p).value}/${entry.name}`) ?? '' : '')),
+    rehashFiles: rehashDirectoryOf(vfs, (p) => at(p).value, (p) => at(p).isWritableDir()),
+    ensureDirectory: (p) => { if (!at(p).exists()) vfs.mkdirp(at(p).value, 0o755, actor.uid, actor.gid); },
+    writeErrno: (p) => (at(p).isDirectory() ? 'EISDIR' : refusalOf(() => at(p).assertWritable())),
+    writeFile: (p, contenu, ownerOnly = false) => refusalOf(() => at(p).assertWritable()) === null && vfs.writeFile(
+      at(p).value, contenu, actor.uid, actor.gid, ctx.executor.getUmask() | (ownerOnly ? 0o077 : 0),
+      false, undefined, false, actor.gids,
     ),
-    fileExists: (p) => vfs.readFile(chemin(p)) !== null,
+    fileExists: (p) => readErrno(p) === null,
     now: () => ctx.executor.simulatedDate().getTime(),
     randomBytes: (n) => {
       const out = new Uint8Array(n);
@@ -52,9 +71,9 @@ function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost
     tcpConnect: (ip, port) => ctx.net.tcpConnectOutcome(ip, port),
     tlsPeerCertificate: (ip, port, servername, options) => {
       const sonde = probeTlsPeer(ctx.net.getTcpStack(), ip, port, {
-        servername, trustAnchors: ctx.tlsTrustAnchors, ...options,
+        servername, ...options, trustAnchors: [...ctx.tlsTrustAnchors, ...(options?.trustAnchors ?? [])],
       });
-      if (!sonde.ok) return { ok: false, reason: sonde.reason ?? 'handshake failed', alert: sonde.alert ?? null };
+      if (!sonde.ok) return { ok: false, reason: sonde.reason ?? 'handshake failed', alert: sonde.alert ?? null, bytesRead: sonde.bytesRead ?? 0, bytesWritten: sonde.bytesWritten ?? 0 };
       return {
         ok: true, certificate: sonde.certificate,
         cipherSuite: sonde.cipherSuite, protocolVersion: sonde.protocolVersion ?? null, verified: sonde.verified,
@@ -93,6 +112,7 @@ function linuxOpenSslHost(ctx: LinuxCommandContext, stdin?: string): OpenSslHost
       return true;
     },
     workingDirectory: () => ctx.executor.getCwd(),
+    environmentVariable: (name) => ctx.executor.commandEnvironment()[name] ?? null,
     serveTlsStream: (port, tls, events) => {
       const stack = ctx.net.getTcpStack();
       if (stack.listListeners().some((l) => l.localPort === port)) return false;
@@ -207,7 +227,7 @@ export const opensslCommand: LinuxCommand = {
 
   run(ctx: LinuxCommandContext, args: string[], stdin?: string): string {
     const r = this.runWithStatusSync!(ctx, args, stdin);
-    return r.stderr ? `${r.output}${r.output && r.stderr ? '\n' : ''}${r.stderr}` : r.output;
+    return `${r.output}${r.stderr}`;
   },
 
   runWithStatusSync(ctx: LinuxCommandContext, args: string[], stdin?: string) {
@@ -216,6 +236,6 @@ export const opensslCommand: LinuxCommand = {
     const r = runOpenSsl(linuxOpenSslHost(ctx, stdin), args, { interactive, ...(print ? { print } : {}) });
     if (r.channel) ctx.executor.offerInteractive({ kind: 'tls-client', channel: r.channel, version: r.channelVersion ?? '1.3' });
     if (r.streamServer) ctx.executor.offerInteractive({ kind: 'tls-server', controller: r.streamServer });
-    return { output: r.output, exitCode: r.exitCode, stderr: r.stderr };
+    return { output: r.output, exitCode: r.exitCode, stderr: r.stderr, ...(r.interleaved === undefined ? {} : { interleaved: r.interleaved }) };
   },
 };

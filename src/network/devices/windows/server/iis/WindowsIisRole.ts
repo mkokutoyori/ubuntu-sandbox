@@ -21,6 +21,7 @@ import { Http1ServerSession } from '@/network/http/http1/Http1ServerSession';
 import { HttpsServerSession } from '@/network/http/https/HttpsServerSession';
 import { buildHttpsServerConfig } from './IisHttpsBinding';
 import { createResponse, type HttpMessage } from '@/network/http/semantics/types';
+import { httpSysError } from '@/network/http/semantics/httpSys';
 import { binaryStringToBytes } from '@/crypto/encoding';
 
 export interface IisOpResult { ok: boolean; message: string }
@@ -71,9 +72,20 @@ const DEFAULT_DOCUMENT = 'iisstart.htm';
 const DEFAULT_PAGE = '<html><head><title>IIS Windows Server</title></head><body><h1>IIS Windows Server</h1><p>This is the default web site.</p></body></html>';
 
 
+export type IisAuthScheme = 'anonymous' | 'basic';
+export type IisAuthSettings = { anonymous?: boolean; basic?: boolean };
+
 interface SiteState extends WebsiteInfo {
   server: Http1ServerSession | null;
   httpsServer: HttpsServerSession | null;
+  authentication?: Map<string, IisAuthSettings>;
+}
+
+const DEFAULT_DOCUMENTS: readonly string[] = ['Default.htm', 'index.htm', 'index.html', 'iisstart.htm'];
+
+function normalizeAuthPath(path: string): string {
+  const trimmed = path.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  return trimmed === '' ? '/' : `/${trimmed}`;
 }
 
 export interface IisStateDelta {
@@ -82,6 +94,9 @@ export interface IisStateDelta {
   appPools: AppPoolInfo[];
   removedAppPools: string[];
 }
+
+const HTTP_SYS_URL_SEGMENT_MAX_LENGTH = 260;
+const HTTP_SYS_MAX_REQUEST_BYTES = 16384;
 
 export class WindowsIisRole {
   private readonly sites = new Map<string, SiteState>();
@@ -93,6 +108,7 @@ export class WindowsIisRole {
     private readonly host: EndHost,
     private readonly fs: WindowsFileSystem,
     private readonly certStore: WindowsCertStore,
+    private readonly httpParameters: () => Readonly<Record<string, unknown>> = () => ({}),
   ) {
     this.fs.mkdirp(DEFAULT_PHYSICAL_PATH);
     const indexPath = `${DEFAULT_PHYSICAL_PATH}\\${DEFAULT_DOCUMENT}`;
@@ -308,6 +324,64 @@ export class WindowsIisRole {
     }
   }
 
+  verifyCredentials: (user: string, password: string) => boolean = () => false;
+
+  setAuthentication(siteName: string, path: string, scheme: IisAuthScheme, enabled: boolean): IisOpResult {
+    const site = this.sites.get(siteName);
+    if (!site) return { ok: false, message: `Set-WebConfigurationProperty : A website named "${siteName}" does not exist.` };
+    const table = site.authentication ?? new Map<string, IisAuthSettings>();
+    const key = normalizeAuthPath(path);
+    table.set(key, { ...table.get(key), [scheme]: enabled });
+    site.authentication = table;
+    return { ok: true, message: '' };
+  }
+
+  getAuthentication(siteName: string, path: string, scheme: IisAuthScheme): boolean | null {
+    const site = this.sites.get(siteName);
+    return site ? this.effectiveAuthentication(site, normalizeAuthPath(path))[scheme] : null;
+  }
+
+  private effectiveAuthentication(site: SiteState, path: string): { anonymous: boolean; basic: boolean } {
+    const effective = { anonymous: true, basic: false };
+    const table = site.authentication;
+    if (!table) return effective;
+    const candidates = [...table.keys()]
+      .filter((key) => key === '/' || path === key || path.startsWith(`${key}/`))
+      .sort((a, b) => a.length - b.length);
+    for (const key of candidates) {
+      const settings = table.get(key) as IisAuthSettings;
+      if (settings.anonymous !== undefined) effective.anonymous = settings.anonymous;
+      if (settings.basic !== undefined) effective.basic = settings.basic;
+    }
+    return effective;
+  }
+
+  private challenge(req: HttpMessage, basic: boolean): HttpMessage {
+    const res = createResponse(401, 'Unauthorized');
+    res.headers.set('Server', IIS_SERVER_HEADER);
+    res.headers.set('Content-Type', 'text/html');
+    if (basic) res.headers.set('WWW-Authenticate', `Basic realm="${(req.headers.get('Host') ?? '').split(':')[0]}"`);
+    res.body = binaryStringToBytes('<html><body><h2>401 - Unauthorized: Access is denied due to invalid credentials.</h2><h3>You do not have permission to view this directory or page using the credentials that you supplied.</h3></body></html>');
+    return res;
+  }
+
+  private authorized(site: SiteState, req: HttpMessage): boolean {
+    const path = normalizeAuthPath((req.target ?? '/').split('?')[0]);
+    const effective = this.effectiveAuthentication(site, path);
+    if (effective.anonymous) return true;
+    if (!effective.basic) return false;
+    const header = req.headers.get('Authorization') ?? '';
+    if (!/^basic /i.test(header)) return false;
+    let decoded: string;
+    try {
+      decoded = atob(header.slice(6).trim());
+    } catch {
+      return false;
+    }
+    const colon = decoded.indexOf(':');
+    return colon > 0 && this.verifyCredentials(decoded.slice(0, colon), decoded.slice(colon + 1));
+  }
+
   // ─── Global modules (Get-WebGlobalModule) — PRD §5 P15 ─────────────────
 
   listGlobalModules(): WebModuleInfo[] {
@@ -316,7 +390,31 @@ export class WindowsIisRole {
 
   // ─── Request handling ────────────────────────────────────────────────
 
+  private httpSysLimit(name: string, fallback: number): number {
+    const value = Number(this.httpParameters()[name]);
+    return Number.isFinite(value) && value > 0 ? value : fallback;
+  }
+
+  private httpSysRefusal(req: HttpMessage): HttpMessage | null {
+    const target = (req.target ?? '/').split('?')[0];
+    const segmentLimit = this.httpSysLimit('UrlSegmentMaxLength', HTTP_SYS_URL_SEGMENT_MAX_LENGTH);
+    if (target.split('/').some((segment) => segment.length > segmentLimit)) {
+      return httpSysError(400, 'Bad Request', 'Bad Request - Invalid URL', 'The request URL is invalid.');
+    }
+    const requestBytes = (req.target ?? '/').length + [...req.headers.entries()].reduce((sum, [name, value]) => sum + name.length + value.length + 4, 0);
+    if (requestBytes > this.httpSysLimit('MaxRequestBytes', HTTP_SYS_MAX_REQUEST_BYTES)) {
+      return httpSysError(400, 'Bad Request', 'Bad Request - Request Too Long', 'The size of the request headers is too long.');
+    }
+    return null;
+  }
+
   private buildResponse(site: SiteState, req: HttpMessage): HttpMessage {
+    const refusal = this.httpSysRefusal(req);
+    if (refusal) return refusal;
+    if (!this.authorized(site, req)) {
+      const path = normalizeAuthPath((req.target ?? '/').split('?')[0]);
+      return this.challenge(req, this.effectiveAuthentication(site, path).basic);
+    }
     const method = req.method ?? 'GET';
     if (method === 'OPTIONS') {
       const res = createResponse(200, 'OK');
@@ -333,8 +431,11 @@ export class WindowsIisRole {
       res.body = binaryStringToBytes('<html><body><h1>405 - HTTP verb used to access this page is not allowed.</h1></body></html>');
       return res;
     }
+    const requested = (req.target ?? '/').split('?')[0];
     const reqPath = !req.target || req.target === '/' ? `/${DEFAULT_DOCUMENT}` : req.target;
-    const fsPath = `${site.physicalPath}${reqPath.replace(/\//g, '\\')}`;
+    const directory = requested.endsWith('/') ? `${site.physicalPath}${requested.replace(/\//g, '\\')}` : null;
+    const documents = directory === null ? [] : DEFAULT_DOCUMENTS.map((name) => `${directory}${name}`).filter((candidate) => this.fs.readFile(candidate).ok);
+    const fsPath = documents[0] ?? `${site.physicalPath}${reqPath.replace(/\//g, '\\')}`;
     const file = this.fs.readFile(fsPath);
     if (!file.ok) {
       const res = createResponse(404, 'Not Found');

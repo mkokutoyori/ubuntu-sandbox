@@ -70,6 +70,7 @@ export interface WindowsService {
   builtIn: boolean;
   /** Critical OS services that cannot be stopped */
   critical?: boolean;
+  protected?: boolean;
 }
 
 export const SHARED_HOST_IMAGES: ReadonlySet<string> = new Set(['svchost.exe', 'lsass.exe']);
@@ -109,6 +110,29 @@ export const START_TYPE_CODES: Record<ServiceStartType, number> = {
   Boot: 0, System: 1, Automatic: 2, AutomaticDelayedStart: 2,
   Manual: 3, Disabled: 4,
 };
+
+const WMI_START_MODES = ['Boot', 'System', 'Auto', 'Manual', 'Disabled'] as const;
+
+export function wmiStartMode(startType: ServiceStartType): string {
+  return WMI_START_MODES[START_TYPE_CODES[startType]];
+}
+
+export function wmiServiceState(state: ServiceState): string {
+  return state.replace(/Pending$/, ' Pending');
+}
+
+export const ServiceControlError = {
+  None: 0,
+  AccessDenied: 5,
+  DependentServicesRunning: 1051,
+  InvalidServiceControl: 1052,
+  ServiceAlreadyRunning: 1056,
+  ServiceDisabled: 1058,
+  ServiceDoesNotExist: 1060,
+  ServiceNotActive: 1062,
+} as const;
+
+export type ServiceControlError = typeof ServiceControlError[keyof typeof ServiceControlError];
 
 /** Start type names for sc qc output */
 const START_TYPE_NAMES: Record<ServiceStartType, string> = {
@@ -158,6 +182,7 @@ export class WindowsServiceManager {
   private deviceId = '';
   private processHost: ServiceProcessHost | null = null;
 
+  private readonly withdrawn = new Map<string, WindowsService>();
   private failureConfigs: Map<string, FailureActionsConfig> = new Map();
   private failureState: Map<string, { count: number; lastFailureAtMs: number }> = new Map();
   private pendingRecoveries: Array<{
@@ -237,6 +262,22 @@ export class WindowsServiceManager {
     this.notifyWatchers(svc, prev);
   }
 
+  shipRunning(name: string): void {
+    const svc = this.services.get(name.toLowerCase());
+    if (svc === undefined) return;
+    svc.startType = 'Automatic';
+    svc.state = 'Running';
+    this.processHost?.onServiceStarted(svc);
+    this.syncRegistry(name);
+  }
+
+  private publishControlSent(svc: WindowsService, control: 'start' | 'stop' | 'pause' | 'continue'): void {
+    this.bus?.publish({
+      topic: 'windows.service.control-sent',
+      payload: { deviceId: this.deviceId, serviceName: svc.name, displayName: svc.displayName, control },
+    });
+  }
+
   /** Publish a service-lifecycle event on the central bus. */
   private publishServiceState(svc: WindowsService, running: boolean): void {
     this.bus?.publish({
@@ -254,7 +295,7 @@ export class WindowsServiceManager {
     const svc = (
       name: string, displayName: string, desc: string,
       opts: Partial<Pick<WindowsService, 'startType' | 'dependencies' | 'canPauseAndContinue'
-        | 'acceptsShutdown' | 'processName' | 'account' | 'serviceType' | 'state' | 'critical' | 'binaryPath'>> = {}
+        | 'acceptsShutdown' | 'processName' | 'account' | 'serviceType' | 'state' | 'critical' | 'protected' | 'binaryPath'>> = {}
     ) => {
       this.services.set(name.toLowerCase(), {
         name, displayName, description: desc,
@@ -269,6 +310,7 @@ export class WindowsServiceManager {
         processName: opts.processName ?? 'svchost.exe',
         builtIn: true,
         critical: opts.critical ?? false,
+        protected: opts.protected ?? false,
       });
     };
 
@@ -305,6 +347,11 @@ export class WindowsServiceManager {
     // Firewall
     svc('mpssvc', 'Windows Defender Firewall', 'Helps protect your computer by preventing unauthorized users from gaining access',
       { dependencies: ['RpcSs'], account: 'NT AUTHORITY\\LocalService' });
+
+    const defender = { startType: 'Automatic', serviceType: 'WIN32_OWN_PROCESS', protected: true } as const;
+    svc('WinDefend', 'Microsoft Defender Antivirus Service', 'Helps protect users from malware and other potentially unwanted software',
+      { ...defender, dependencies: ['RpcSs'], account: 'LocalSystem', processName: 'MsMpEng.exe',
+        binaryPath: '"C:\\Program Files\\Windows Defender\\MsMpEng.exe"' });
 
     // Event log
     svc('EventLog', 'Windows Event Log', 'Manages events and event logs',
@@ -371,6 +418,17 @@ export class WindowsServiceManager {
         account: 'NT AUTHORITY\\SYSTEM', serviceType: 'WIN32_OWN_PROCESS',
       });
 
+    const onDemand = { startType: 'Manual', state: 'Stopped', account: 'NT AUTHORITY\\SYSTEM' } as const;
+    svc('wuauserv', 'Windows Update', 'Enables the detection, download, and installation of updates for Windows and other programs. If this service is disabled, users of this computer will not be able to use Windows Update or its automatic updating feature, and programs will not be able to use the Windows Update Agent (WUA) API.',
+      { ...onDemand, dependencies: ['RpcSs'], binaryPath: 'C:\\Windows\\system32\\svchost.exe -k netsvcs -p' });
+    svc('BITS', 'Background Intelligent Transfer Service', 'Transfers files in the background using idle network bandwidth. If the service is disabled, then any applications that depend on BITS, such as Windows Update or MSN Explorer, will be unable to automatically download programs and other information.',
+      { ...onDemand, dependencies: ['RpcSs'], binaryPath: 'C:\\Windows\\System32\\svchost.exe -k netsvcs -p' });
+    svc('UsoSvc', 'Update Orchestrator Service', 'Manages Windows Updates. If stopped, your devices will not be able to download and install latest updates.',
+      { ...onDemand, dependencies: ['RpcSs'], binaryPath: 'C:\\Windows\\system32\\svchost.exe -k netsvcs -p' });
+    svc('TrustedInstaller', 'Windows Modules Installer', 'Enables installation, modification, and removal of Windows updates and optional components. If this service is disabled, install or uninstall of Windows updates might fail for this computer.',
+      { ...onDemand, dependencies: [], processName: 'TrustedInstaller.exe', serviceType: 'WIN32_OWN_PROCESS',
+        binaryPath: 'C:\\Windows\\servicing\\TrustedInstaller.exe' });
+
     // Audio
     svc('AudioSrv', 'Windows Audio', 'Manages audio for Windows-based programs',
       { dependencies: ['RpcSs'], account: 'NT AUTHORITY\\LocalService' });
@@ -394,7 +452,7 @@ export class WindowsServiceManager {
   addService(
     name: string, displayName: string, description: string,
     opts: Partial<Pick<WindowsService, 'startType' | 'dependencies' | 'canPauseAndContinue'
-      | 'acceptsShutdown' | 'processName' | 'account' | 'serviceType' | 'state' | 'critical' | 'binaryPath'>> = {},
+      | 'acceptsShutdown' | 'processName' | 'account' | 'serviceType' | 'state' | 'critical' | 'protected' | 'binaryPath'>> = {},
   ): void {
     if (this.services.has(name.toLowerCase())) return;
     this.services.set(name.toLowerCase(), {
@@ -410,6 +468,7 @@ export class WindowsServiceManager {
       processName: opts.processName ?? 'svchost.exe',
       builtIn: true,
       critical: opts.critical ?? false,
+      protected: opts.protected ?? false,
     });
     // A role/feature install adds services after boot — their keys have to
     // appear too, exactly as `sc create`'s does.
@@ -481,30 +540,55 @@ export class WindowsServiceManager {
 
   // ─── State Transitions ──────────────────────────────────────────
 
+  startRefusal(name: string, isAdmin: boolean): ServiceControlError {
+    if (!isAdmin) return ServiceControlError.AccessDenied;
+    const svc = this.services.get(name.toLowerCase());
+    if (!svc) return ServiceControlError.ServiceDoesNotExist;
+    if (svc.state === 'Running') return ServiceControlError.ServiceAlreadyRunning;
+    if (svc.startType === 'Disabled') return ServiceControlError.ServiceDisabled;
+    return ServiceControlError.None;
+  }
+
   startService(name: string, isAdmin: boolean): string {
-    if (!isAdmin) return 'Access is denied.';
+    const refusal = this.startRefusal(name, isAdmin);
+    if (refusal === ServiceControlError.AccessDenied) return 'Access is denied.';
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return `The specified service does not exist. [SC] OpenService FAILED 1060.`;
-    if (svc.state === 'Running') return `An instance of the service is already running.`;
-    if (svc.startType === 'Disabled') return `The service cannot be started because it is disabled.`;
+    switch (refusal) {
+      case ServiceControlError.ServiceAlreadyRunning: return `An instance of the service is already running.`;
+      case ServiceControlError.ServiceDisabled: return `The service cannot be started because it is disabled.`;
+    }
+    this.publishControlSent(svc, 'start');
     this.applyRunning(svc, true);
     return '';
   }
 
+  stopRefusal(name: string, isAdmin: boolean): ServiceControlError {
+    if (!isAdmin) return ServiceControlError.AccessDenied;
+    const svc = this.services.get(name.toLowerCase());
+    if (!svc) return ServiceControlError.ServiceDoesNotExist;
+    if (svc.protected) return ServiceControlError.AccessDenied;
+    if (svc.critical) return ServiceControlError.InvalidServiceControl;
+    if (svc.state === 'Stopped') return ServiceControlError.ServiceNotActive;
+    if (this.getRunningDependents(svc.name).length > 0) return ServiceControlError.DependentServicesRunning;
+    return ServiceControlError.None;
+  }
+
   stopService(name: string, isAdmin: boolean): string {
-    if (!isAdmin) return 'Access is denied.';
+    const refusal = this.stopRefusal(name, isAdmin);
+    if (refusal === ServiceControlError.AccessDenied) return 'Access is denied.';
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return `The specified service does not exist. [SC] OpenService FAILED 1060.`;
-    if (svc.critical) return `Cannot stop ${svc.name}: This is a critical system service.`;
-    if (svc.state === 'Stopped') return `The service has not been started.`;
-
-    // Check running dependents
-    const deps = this.getRunningDependents(svc.name);
-    if (deps.length > 0) {
-      const depNames = deps.map(d => d.displayName).join(', ');
-      return `Cannot stop ${svc.displayName} because dependent services are running: ${depNames}.`;
+    switch (refusal) {
+      case ServiceControlError.InvalidServiceControl: return `Cannot stop ${svc.name}: This is a critical system service.`;
+      case ServiceControlError.ServiceNotActive: return `The service has not been started.`;
+      case ServiceControlError.DependentServicesRunning: {
+        const depNames = this.getRunningDependents(svc.name).map(d => d.displayName).join(', ');
+        return `Cannot stop ${svc.displayName} because dependent services are running: ${depNames}.`;
+      }
     }
 
+    this.publishControlSent(svc, 'stop');
     this.applyRunning(svc, false);
     return '';
   }
@@ -564,14 +648,17 @@ export class WindowsServiceManager {
     const count = withinWindow ? prior!.count + 1 : 1;
     this.failureState.set(key, { count, lastFailureAtMs: nowMs });
 
+    const planned = cfg && cfg.actions.length > 0 ? cfg.actions[Math.min(count - 1, cfg.actions.length - 1)] : undefined;
+    const action = planned === undefined || planned.type === 'none' ? undefined : planned;
     this.bus?.publish({
       topic: 'windows.service.crashed',
-      payload: { deviceId: this.deviceId, serviceName: svc.name, displayName: svc.displayName, failureCount: count },
+      payload: {
+        deviceId: this.deviceId, serviceName: svc.name, displayName: svc.displayName, failureCount: count,
+        ...(action === undefined ? {} : { recovery: { action: action.type as 'restart' | 'run' | 'reboot', delayMs: action.delayMs } }),
+      },
     });
 
-    if (!cfg || cfg.actions.length === 0) return;
-    const action = cfg.actions[Math.min(count - 1, cfg.actions.length - 1)];
-    if (!action || action.type === 'none') return;
+    if (action === undefined || cfg === undefined) return;
     this.pendingRecoveries.push({
       serviceName: svc.name, dueAtMs: nowMs + action.delayMs, rank: count, action, command: cfg.command,
     });
@@ -590,11 +677,6 @@ export class WindowsServiceManager {
         this.bus?.publish({
           topic: 'windows.service.recovery-run',
           payload: { deviceId: this.deviceId, serviceName: svc.name, command: r.command ?? '', rank: r.rank },
-        });
-      } else if (r.action.type === 'reboot') {
-        this.bus?.publish({
-          topic: 'windows.service.recovery-critical',
-          payload: { deviceId: this.deviceId, serviceName: svc.name, displayName: svc.displayName, rank: r.rank },
         });
       }
     }
@@ -627,7 +709,14 @@ export class WindowsServiceManager {
     if (!svc) return `The specified service does not exist.`;
     if (!svc.canPauseAndContinue) return `Service '${svc.displayName}' cannot be paused.`;
     if (svc.state !== 'Running') return `The service is not running.`;
+    const prev = svc.state;
     svc.state = 'Paused';
+    this.publishControlSent(svc, 'pause');
+    this.bus?.publish({
+      topic: 'windows.service.paused',
+      payload: { deviceId: this.deviceId, serviceName: svc.name, displayName: svc.displayName, running: false },
+    });
+    this.notifyWatchers(svc, prev);
     return '';
   }
 
@@ -636,7 +725,14 @@ export class WindowsServiceManager {
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return `The specified service does not exist.`;
     if (svc.state !== 'Paused') return `The service is not paused.`;
+    const prev = svc.state;
     svc.state = 'Running';
+    this.publishControlSent(svc, 'continue');
+    this.bus?.publish({
+      topic: 'windows.service.resumed',
+      payload: { deviceId: this.deviceId, serviceName: svc.name, displayName: svc.displayName, running: true },
+    });
+    this.notifyWatchers(svc, prev);
     return '';
   }
 
@@ -646,7 +742,15 @@ export class WindowsServiceManager {
     if (!isAdmin) return 'Access is denied.';
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return `The specified service does not exist.`;
+    if (svc.protected) return 'Access is denied.';
+    const previous = svc.startType;
     svc.startType = startType;
+    if (previous !== startType) {
+      this.bus?.publish({
+        topic: 'windows.service.start-type-changed',
+        payload: { deviceId: this.deviceId, serviceName: svc.name, displayName: svc.displayName, previous, current: startType },
+      });
+    }
     // The `Start` value IS this setting on a real machine; leaving it
     // behind is what made `sc qc` and `reg query` contradict each other.
     this.syncRegistry(name);
@@ -687,6 +791,7 @@ export class WindowsServiceManager {
     if (!isAdmin) return 'Access is denied.';
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return `The specified service does not exist.`;
+    if (svc.protected) return 'Access is denied.';
     const previousAccount = svc.account;
     svc.account = account;
     this.syncRegistry(name);
@@ -732,15 +837,38 @@ export class WindowsServiceManager {
       payload: {
         deviceId: this.deviceId, serviceName: name, displayName,
         binaryPath: opts.binaryPath, account, installedBy,
+        startType: opts.startType ?? 'Manual', sharedProcess: SHARED_HOST_IMAGES.has(image.toLowerCase()),
       },
     });
     return '';
+  }
+
+  withdrawService(name: string): void {
+    const key = name.toLowerCase();
+    const svc = this.services.get(key);
+    if (!svc) return;
+    this.stopServiceCascade(name, true);
+    this.services.delete(key);
+    this.withdrawn.set(key, svc);
+    this.registrySink?.removeServiceKey(svc.name);
+  }
+
+  reinstateService(name: string): void {
+    const key = name.toLowerCase();
+    const svc = this.withdrawn.get(key);
+    if (!svc) return;
+    this.withdrawn.delete(key);
+    svc.state = 'Stopped';
+    svc.startType = 'Manual';
+    this.services.set(key, svc);
+    this.syncRegistry(name);
   }
 
   deleteService(name: string, isAdmin: boolean): string {
     if (!isAdmin) return 'Access is denied.';
     const svc = this.services.get(name.toLowerCase());
     if (!svc) return `The specified service does not exist.`;
+    if (svc.protected) return 'Access is denied.';
     if (svc.builtIn) return `Cannot delete built-in service '${svc.name}'.`;
     if (svc.state === 'Running') return `The service must be stopped before deleting.`;
     this.services.delete(name.toLowerCase());

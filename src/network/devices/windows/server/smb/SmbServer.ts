@@ -1,3 +1,4 @@
+import { stripLocalQualifier } from '../../LocalAccountName';
 /**
  * SmbServerHandler — server-side endpoint registered on TCP port 445
  * (PRD-Windows-Server.md §5 P3). Mirrors `SshServerHandler`'s shape: a
@@ -8,22 +9,27 @@
  */
 
 import type { TcpStream as TcpConnection } from '@/network/tcp/types';
-import type { WindowsFileSystem, WinFSEntry } from '../../WindowsFileSystem';
+import type { FileActor, WindowsFileSystem, WinFSEntry } from '../../WindowsFileSystem';
 import type { WindowsUserManager } from '../../WindowsUserManager';
 import type { SmbShareTable } from './SmbShareTable';
 import type { SmbSessionTable } from './SmbSessionTable';
 import type { SharePermission, SmbListEntry, SmbShare } from './SmbTypes';
 import { SMB_STATUS_MESSAGE, type SmbStatus } from './SmbStatus';
+import { NTLM_NETWORK_LOGON, type WindowsLogonFailureCause } from '../../events';
 import { shareTarget } from './SmbSharePath';
+import type { SmbServerConfiguration } from '../../SmbServerConfiguration';
+import { highestCommonProtocol, offeredProtocolsOf, supportsEncryption, SMB2_AND_LATER, type SmbProtocol } from './SmbDialect';
 
 export interface SmbServerContext {
   fs: WindowsFileSystem;
   userMgr: WindowsUserManager;
   shares: SmbShareTable;
   sessions: SmbSessionTable;
+  configuration?: SmbServerConfiguration;
   now(): number;
   /** This server's own hostname — `/user:<hostname>\name` is a local-SAM reference and gets its qualifier stripped; any other qualifier is treated as a domain reference (PRD §5 P6). */
   hostname: string;
+  heldByDirectory?: (username: string) => boolean;
   /**
    * Domain-account fallback (PRD-Windows-Server.md §5 P6): tried when the
    * local SAM has no match. Null/undefined on a machine that isn't
@@ -31,14 +37,17 @@ export interface SmbServerContext {
    * shortcut — so a bad password or an unreachable DC fails exactly like
    * local auth would.
    */
-  domainAuth?: (username: string, password: string) => { ok: boolean; sam: string; groups: string[] } | null;
+  domainAuth?: (username: string, password: string) => { ok: boolean; sam: string; groups: string[]; authoritative?: boolean; cause?: 'unknown-user' | 'bad-password' | 'disabled' | 'locked' } | null;
   /** DFS Namespaces role, when this server hosts one — answers `dfs_referral`. Absent on a server that hosts no namespace, which then refuses the referral. */
   dfsNamespaces?: () => import('../dfs/DfsNamespace').DfsNamespaceRegistry | null;
+  networkTokenFiltered?: (username: string) => boolean;
 }
 
 interface TreeInfo { shareName: string }
 
-interface OpenTree { share: SmbShare; user: string; groups: string[]; canWrite: boolean }
+const NETWORK_LOGON_IMPLICIT_GROUPS = ['Authenticated Users', 'NETWORK', 'Users'] as const;
+
+interface OpenTree { share: SmbShare; user: string; groups: string[]; denyOnly: string[]; canWrite: boolean }
 
 interface Located { abs: string; parent: string; root: boolean }
 
@@ -76,22 +85,22 @@ function referralTargetsFor(
   return (namespaces.resolve(namespacePath, folder) ?? []).map(asTarget);
 }
 
-/** Strips a `<hostname>\name` qualifier that refers to THIS server; leaves any other qualifier (a domain reference) or a bare name untouched. */
-function stripLocalQualifier(raw: string, hostname: string): string {
-  const backslash = raw.indexOf('\\');
-  if (backslash === -1) return raw;
-  const prefix = raw.slice(0, backslash);
-  return prefix.toLowerCase() === hostname.toLowerCase() ? raw.slice(backslash + 1) : raw;
-}
+const SESSION_SETUP_REFUSAL: Partial<Record<WindowsLogonFailureCause, SmbStatus>> = {
+  'logon-type': 'STATUS_LOGON_TYPE_NOT_GRANTED',
+  locked: 'STATUS_ACCOUNT_LOCKED_OUT',
+  disabled: 'STATUS_ACCOUNT_DISABLED',
+};
 
 export class SmbServerHandler {
   constructor(private readonly ctx: SmbServerContext) {}
 
-  register(conn: TcpConnection, clientIp: string, clientComputerName: string): void {
+  register(conn: TcpConnection, clientIp: string, clientComputerName: string, clientPort?: number): void {
     let user: string | null = null;
     /** Set only when `user` authenticated as a domain account — its domain groups, since they aren't in the local SAM (PRD §5 P6). */
     let domainGroups: string[] | null = null;
     let sessionId: number | null = null;
+    let dialect: SmbProtocol | null = null;
+    let sessionEncrypted = false;
     let nextTreeId = 1;
     const trees = new Map<number, TreeInfo>();
 
@@ -102,10 +111,19 @@ export class SmbServerHandler {
 
     conn.onClose?.(() => {
       if (sessionId !== null) this.ctx.sessions.close(sessionId);
+      if (user !== null) this.ctx.userMgr.recordNetworkLogoff(user);
     });
 
-    const groupsFor = (username: string): string[] =>
-      domainGroups ?? this.ctx.userMgr.getGroupsForUser(username).map(g => g.name);
+    const filteredAdministrators = (username: string): boolean =>
+      domainGroups === null && this.ctx.networkTokenFiltered?.(username) === true;
+
+    const groupsFor = (username: string): string[] => [
+      ...(domainGroups ?? this.ctx.userMgr.getGroupsForUser(username).map(g => g.name)
+        .filter((name) => !(filteredAdministrators(username) && name.toLowerCase() === 'administrators'))),
+      ...NETWORK_LOGON_IMPLICIT_GROUPS,
+    ];
+
+    const denyOnlyFor = (username: string): string[] => (filteredAdministrators(username) ? ['Administrators'] : []);
 
     const permissionFor = (shareName: string): SharePermission | null => {
       const share = this.ctx.shares.get(shareName);
@@ -120,8 +138,12 @@ export class SmbServerHandler {
       const share = this.ctx.shares.get(tree.shareName)!;
       const perm = permissionFor(share.name);
       if (!perm) { denyAccess(); return null; }
-      return { share, user, groups: groupsFor(user), canWrite: perm !== 'Read' };
+      return { share, user, groups: groupsFor(user), denyOnly: denyOnlyFor(user), canWrite: perm !== 'Read' };
     };
+
+    const remoteActor = (tree: OpenTree): FileActor => ({
+      user: tree.user.includes('\\') ? tree.user : `${this.ctx.hostname.toUpperCase()}\\${tree.user}`, process: 'System',
+    });
 
     const openWritableTree = (parsed: Record<string, unknown>): OpenTree | null => {
       const tree = openTree(parsed);
@@ -153,7 +175,17 @@ export class SmbServerHandler {
       return false;
     };
 
-    const mayWrite = (tree: OpenTree, abs: string): boolean => this.ctx.fs.checkAccess(abs, tree.user, tree.groups, 'write');
+    const mayWrite = (tree: OpenTree, abs: string): boolean => this.ctx.fs.checkAccess(abs, tree.user, tree.groups, 'write', tree.denyOnly);
+
+    const setting = (name: string, fallback: boolean): boolean => {
+      const value = this.ctx.configuration?.get(name);
+      return typeof value === 'boolean' ? value : fallback;
+    };
+
+    const acceptedProtocols = (): SmbProtocol[] => [
+      ...(setting('EnableSMB1Protocol', false) ? ['NT1' as const] : []),
+      ...(setting('EnableSMB2Protocol', true) ? SMB2_AND_LATER : []),
+    ];
 
     conn.onData((data) => {
       let parsed: Record<string, unknown>;
@@ -163,31 +195,51 @@ export class SmbServerHandler {
 
       switch (op) {
         case 'negotiate': {
-          reply({ ok: true, dialect: 'SMB 3.1.1' });
+          const chosen = highestCommonProtocol(offeredProtocolsOf(parsed.dialects), acceptedProtocols());
+          if (chosen === null) { conn.close(); return; }
+          dialect = chosen;
+          reply({ ok: true, dialect: chosen, encryption: supportsEncryption(chosen), signingRequired: setting('RequireSecuritySignature', false) });
           break;
         }
 
         case 'session_setup': {
+          if (dialect === null) { refuse('STATUS_INVALID_PARAMETER'); return; }
           const rawUsername = String(parsed.username ?? '');
           const password = String(parsed.password ?? '');
           const username = stripLocalQualifier(rawUsername, this.ctx.hostname);
-          const account = this.ctx.userMgr.getUser(username);
+          const account = this.ctx.heldByDirectory?.(rawUsername) ? undefined : this.ctx.userMgr.getUser(username);
+          let localFailure: ReturnType<WindowsUserManager['checkCredentials']> = 'unknown-user';
           let authedUser: string | null = null;
           let authedGroups: string[] | null = null;
-          if (account && account.enabled && this.ctx.userMgr.checkPassword(username, password)) {
+          let domain: ReturnType<NonNullable<SmbServerContext['domainAuth']>> | undefined;
+          const details = {
+            workstation: String(parsed.workstation ?? clientComputerName), ipAddress: clientIp,
+            ...(clientPort === undefined ? {} : { ipPort: String(clientPort) }), processId: '0x0', processName: '-',
+            ...NTLM_NETWORK_LOGON,
+          };
+          const lockedOut = account !== undefined && this.ctx.userMgr.isLockedOut(username);
+          if (account && account.enabled) localFailure = this.ctx.userMgr.checkCredentials(username, password, 3, false, false, details);
+          if (account && account.enabled && localFailure === null) {
             authedUser = username;
-          } else {
-            const domain = this.ctx.domainAuth?.(rawUsername, password);
+          } else if (localFailure !== 'logon-type') {
+            domain = this.ctx.domainAuth?.(rawUsername, password) ?? null;
             if (domain?.ok) { authedUser = domain.sam; authedGroups = domain.groups; }
           }
           if (!authedUser) {
-            reply({ ok: false, status: 'STATUS_LOGON_FAILURE', message: 'The user name or password is incorrect.' });
+            const cause = localFailure === 'logon-type' ? 'logon-type'
+              : account === undefined ? (domain?.cause ?? 'unknown-user') : !account.enabled ? 'disabled' : lockedOut ? 'locked' : 'bad-password';
+            this.ctx.userMgr.recordNetworkLogon(username, false, details, cause);
+            refuse(SESSION_SETUP_REFUSAL[cause] ?? 'STATUS_LOGON_FAILURE');
             return;
           }
+          this.ctx.userMgr.recordNetworkLogon(authedUser, true, { ...details, validatedElsewhere: authedGroups !== null && domain?.authoritative !== true });
           user = authedUser;
           domainGroups = authedGroups;
-          sessionId = this.ctx.sessions.open(clientComputerName, clientIp, user, this.ctx.now());
-          reply({ ok: true, sessionId });
+          sessionEncrypted = supportsEncryption(dialect) && (setting('EncryptData', false) || parsed.encrypt === true);
+          sessionId = this.ctx.sessions.open(clientComputerName, clientIp, user, this.ctx.now(), {
+            dialect, encrypted: sessionEncrypted, terminate: () => conn.close(),
+          });
+          reply({ ok: true, sessionId, encrypted: sessionEncrypted });
           break;
         }
 
@@ -201,13 +253,16 @@ export class SmbServerHandler {
           }
           const perm = permissionFor(share.name);
           if (!perm) { denyAccess(); return; }
+          const encryptionDemanded = share.encryptData === true || setting('EncryptData', false);
+          const encryptable = dialect !== null && supportsEncryption(dialect);
+          if (encryptionDemanded && !encryptable && setting('RejectUnencryptedAccess', true)) { denyAccess(); return; }
           const treeId = nextTreeId++;
           trees.set(treeId, { shareName: share.name });
           if (sessionId !== null) {
             this.ctx.sessions.addShare(sessionId, share.name);
             this.ctx.sessions.recordOpen(sessionId);
           }
-          reply({ ok: true, treeId });
+          reply({ ok: true, treeId, encrypted: encryptable && (sessionEncrypted || encryptionDemanded) });
           break;
         }
 
@@ -222,6 +277,7 @@ export class SmbServerHandler {
 
         case 'logoff': {
           if (sessionId !== null) { this.ctx.sessions.close(sessionId); sessionId = null; }
+          if (user !== null) this.ctx.userMgr.recordNetworkLogoff(user);
           user = null;
           reply({ ok: true });
           break;
@@ -259,7 +315,9 @@ export class SmbServerHandler {
           const located = locate(tree, parsed.path); if (!located) return;
           const entry = existing(located); if (!entry) return;
           if (entry.type === 'directory') { refuse('STATUS_FILE_IS_A_DIRECTORY'); return; }
-          if (!this.ctx.fs.checkAccess(located.abs, tree.user, tree.groups, 'read')) { denyAccess(); return; }
+          if (!this.ctx.fs.checkAccess(located.abs, tree.user, tree.groups, 'read', tree.denyOnly)) { denyAccess(); return; }
+          const infected = this.ctx.fs.actingAs(remoteActor(tree), () => this.ctx.fs.openRefusal(located.abs));
+          if (infected !== null) { refuse('STATUS_VIRUS_INFECTED'); return; }
           reply({ ok: true, content: entry.content });
           break;
         }
@@ -276,7 +334,11 @@ export class SmbServerHandler {
             if (!parentDirectory(located)) return;
             if (!mayWrite(tree, located.parent)) { denyAccess(); return; }
           }
-          const result = this.ctx.fs.createFile(located.abs, String(parsed.content ?? ''));
+          const written = String(parsed.content ?? '');
+          const declared = Number(parsed.declaredSize ?? 0);
+          const result = this.ctx.fs.actingAs(remoteActor(tree), () => declared > written.length
+            ? this.ctx.fs.createDeferredFile(located.abs, () => written + '\0'.repeat(declared - written.length), declared)
+            : this.ctx.fs.createFile(located.abs, written));
           if (!result.ok) { refuse('STATUS_INVALID_PARAMETER', result.error); return; }
           reply({ ok: true });
           break;
@@ -287,7 +349,7 @@ export class SmbServerHandler {
           const located = locate(tree, parsed.path); if (!located) return;
           const entry = existing(located); if (!entry) return;
           if (entry.type !== 'directory') { refuse('STATUS_NOT_A_DIRECTORY'); return; }
-          if (!this.ctx.fs.checkAccess(located.abs, tree.user, tree.groups, 'read')) { denyAccess(); return; }
+          if (!this.ctx.fs.checkAccess(located.abs, tree.user, tree.groups, 'read', tree.denyOnly)) { denyAccess(); return; }
           reply({ ok: true, entries: this.ctx.fs.listDirectory(located.abs).map(({ name, entry: child }) => nodeOf(name, child)) });
           break;
         }
@@ -296,7 +358,7 @@ export class SmbServerHandler {
           const tree = openTree(parsed); if (!tree) return;
           const located = locate(tree, parsed.path); if (!located) return;
           const entry = existing(located); if (!entry) return;
-          if (!this.ctx.fs.checkAccess(located.abs, tree.user, tree.groups, 'read')) { denyAccess(); return; }
+          if (!this.ctx.fs.checkAccess(located.abs, tree.user, tree.groups, 'read', tree.denyOnly)) { denyAccess(); return; }
           reply({ ok: true, node: nodeOf(located.root ? '' : entry.name, entry), canonical: relativeTo(tree.share.path, this.ctx.fs.canonicalPath(located.abs)) });
           break;
         }

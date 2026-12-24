@@ -65,22 +65,22 @@ describe('CREATE TABLE … PARTITION BY …', () => {
 describe('ALTER TABLE … (partition operations)', () => {
   beforeEach(() => undefined);
 
-  it('partition operations don\'t throw', () => {
+  it('partition operations are evaluated: valid ones succeed, impossible ones are refused as Oracle does', () => {
     const sh = s('part-ops');
     run(sh,
       "CREATE TABLE hr.sp (id NUMBER, d DATE) " +
       "PARTITION BY RANGE (d) (PARTITION p0 VALUES LESS THAN (DATE '2023-01-01'));"
     );
-    for (const stmt of [
-      'ALTER TABLE hr.sp MODIFY PARTITION p0 SHRINK SPACE;',
-      "ALTER TABLE hr.sp MOVE PARTITION FOR (DATE '2024-05-15') TABLESPACE users;",
-      "ALTER TABLE hr.sp TRUNCATE PARTITION FOR (DATE '2024-05-15');",
-      "ALTER TABLE hr.sp SPLIT PARTITION p0 AT (DATE '2022-01-01') INTO (PARTITION p_old, PARTITION p_new);",
-      'ALTER TABLE hr.sp MERGE PARTITIONS p_old, p_new INTO PARTITION p0;',
-      'ALTER TABLE hr.sp DROP PARTITION p0;',
-    ]) {
-      const out = run(sh, stmt);
-      expect(out, `failed: ${stmt}`).toMatch(/Table altered/i);
+    for (const [stmt, answer] of [
+      ['ALTER TABLE hr.sp MODIFY PARTITION p0 SHRINK SPACE;', /Table altered/i],
+      ["ALTER TABLE hr.sp MOVE PARTITION FOR (DATE '2022-05-15') TABLESPACE users;", /Table altered/i],
+      ["ALTER TABLE hr.sp TRUNCATE PARTITION FOR (DATE '2022-05-15');", /Table truncated/i],
+      ["ALTER TABLE hr.sp MOVE PARTITION FOR (DATE '2024-05-15') TABLESPACE users;", /ORA-14702/],
+      ["ALTER TABLE hr.sp SPLIT PARTITION p0 AT (DATE '2022-01-01') INTO (PARTITION p_old, PARTITION p_new);", /Table altered/i],
+      ['ALTER TABLE hr.sp MERGE PARTITIONS p_old, p_new INTO PARTITION p0;', /Table altered/i],
+      ['ALTER TABLE hr.sp DROP PARTITION p0;', /ORA-14083/],
+    ] as const) {
+      expect(run(sh, stmt), `failed: ${stmt}`).toMatch(answer);
     }
     sh.dispose();
   });

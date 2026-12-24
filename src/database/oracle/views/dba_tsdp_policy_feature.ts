@@ -13,19 +13,18 @@ registerView({
   query({ instance }) {
     const reg = instance.getAuditJournal().getSensitiveObjectRegistry();
     const seen = new Set<string>();
-    const rows: string[][] = [];
+    const rows: string[][] = [['REDACT_AUDIT', 'REDACT_AUDIT']];
     for (const o of reg.list()) {
       if (seen.has(o.classification)) continue;
       seen.add(o.classification);
       // Each simulated classification is wired to fine-grained auditing
       // by the SecurityAuditActor; report it as the active feature.
-      rows.push([`ORA_SIM_${o.classification}`, 'FGA', 'ENABLED']);
+      rows.push([`ORA_SIM_${o.classification}`, 'FGA']);
     }
     return queryResult(
       [
         col.str('POLICY_NAME', 128),
-        col.str('FEATURE_NAME', 30),
-        col.str('STATUS', 16),
+        col.str('SECURITY_FEATURE', 12),
       ],
       rows,
     );

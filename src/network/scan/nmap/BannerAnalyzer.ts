@@ -1,15 +1,7 @@
 export function detectServiceFromBanner(
   banner: string,
 ): { service: string; version?: string } | null {
-  if (banner.startsWith('SSH-')) {
-    const versionMatch = /^(SSH-\d\.\d)-(\S+)/.exec(banner);
-    return {
-      service: 'ssh',
-      version: versionMatch
-        ? `${versionMatch[2]} (protocol ${versionMatch[1].slice(4)})`
-        : undefined,
-    };
-  }
+  if (banner.startsWith('SSH-')) return { service: 'ssh' };
   if (banner.startsWith('220-') || banner.startsWith('220 ')) {
     if (/smtp|mail|esmtp/i.test(banner)) return { service: 'smtp' };
     return { service: 'ftp' };

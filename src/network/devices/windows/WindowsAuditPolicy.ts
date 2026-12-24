@@ -4,9 +4,12 @@ import {
   findSubcategory,
   findCategory,
   subcategoriesForCategory,
+  type AuditCategoryName,
   type AuditSubcategoryDef,
 } from './WindowsAuditCategoryCatalog';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+
+const AUDIT_GET_HEADER = `${padToWidth('Category/Subcategory', 42)}Setting`;
 
 export interface AuditSetting {
   success: boolean;
@@ -57,11 +60,14 @@ const CLIENT_SERVER_BASELINE: ReadonlyArray<readonly [string, AuditSetting]> = [
   ['Logoff', { success: true, failure: false }],
   ['Account Lockout', { success: true, failure: false }],
   ['Special Logon', { success: true, failure: false }],
+  ['Network Policy Server', { success: true, failure: true }],
   ['Audit Policy Change', { success: true, failure: false }],
-  ['Process Creation', { success: true, failure: false }],
-  ['Process Termination', { success: true, failure: false }],
+  ['Authentication Policy Change', { success: true, failure: false }],
   ['User Account Management', { success: true, failure: false }],
   ['Security Group Management', { success: true, failure: false }],
+  ['Other System Events', { success: true, failure: true }],
+  ['Security State Change', { success: true, failure: false }],
+  ['System Integrity', { success: true, failure: true }],
 ];
 
 const DOMAIN_CONTROLLER_BASELINE: ReadonlyArray<readonly [string, AuditSetting]> = [
@@ -95,7 +101,6 @@ export class WindowsAuditPolicy {
   private subcategories = new Map<string, AuditEntry>(
     AUDIT_CATEGORIES.map((def) => [def.name.toLowerCase(), { success: false, failure: false, displayName: def.name }]),
   );
-  private baselineProfile: AuditBaselineProfile = 'client';
   private options: Record<AuditGlobalOptionName, boolean> = {
     CrashOnAuditFail: false,
     FullPrivilegeAuditing: false,
@@ -193,7 +198,6 @@ export class WindowsAuditPolicy {
   }
 
   seedDefaults(profile: AuditBaselineProfile): void {
-    this.baselineProfile = profile;
     this.seeding = true;
     for (const entry of this.subcategories.values()) {
       entry.success = false;
@@ -207,29 +211,41 @@ export class WindowsAuditPolicy {
   }
 
   clear(): void {
-    this.seedDefaults(this.baselineProfile);
+    for (const definition of AUDIT_CATEGORIES) this.set(definition.name, { success: false, failure: false });
+    for (const name of GLOBAL_OPTION_NAMES) this.options[name] = false;
+    this.perUser.clear();
   }
 
-  formatGet(subcategory: string): string {
-    const s = this.get(subcategory);
-    if (!s) return 'The category was not found.';
-    return [
-      'System audit policy',
-      'Category/Subcategory                     Setting',
-      `  ${padToWidth(subcategory, 40)}${settingLabel(s)}`,
-    ].join('\n');
+  formatGet(subcategories: string): string {
+    const requested = subcategories.split(',').map((name) => name.trim()).filter((name) => name !== '');
+    const definitions = requested.map((name) => findSubcategory(name));
+    if (requested.length === 0 || definitions.some((definition) => definition === undefined)) return 'The category was not found.';
+    const found = definitions as AuditSubcategoryDef[];
+    return this.formatSelection(AUDIT_CATEGORY_NAMES.filter((category) => found.some((definition) => definition.category === category)), (category) => found.filter((definition) => definition.category === category));
   }
 
-  formatGetAll(): string {
-    const lines = ['System audit policy', 'Category/Subcategory                     Setting'];
-    for (const category of AUDIT_CATEGORY_NAMES) {
+  formatGetCategories(categories: string): string {
+    const requested = categories.split(',').map((name) => name.trim()).filter((name) => name !== '');
+    if (requested.includes('*')) return this.formatGetAll();
+    const resolved = requested.map((name) => findCategory(name));
+    if (requested.length === 0 || resolved.some((category) => category === undefined)) return 'The category was not found.';
+    const wanted = resolved as AuditCategoryName[];
+    return this.formatSelection(AUDIT_CATEGORY_NAMES.filter((category) => wanted.includes(category)), (category) => subcategoriesForCategory(category));
+  }
+
+  private formatSelection(categories: readonly AuditCategoryName[], subcategoriesOf: (category: AuditCategoryName) => AuditSubcategoryDef[]): string {
+    const lines = ['System audit policy', AUDIT_GET_HEADER];
+    for (const category of categories) {
       lines.push(category);
-      for (const def of subcategoriesForCategory(category)) {
-        const s = this.subcategories.get(def.name.toLowerCase())!;
-        lines.push(`  ${padToWidth(def.name, 40)}${settingLabel(s)}`);
+      for (const def of subcategoriesOf(category)) {
+        lines.push(`  ${padToWidth(def.name, 40)}${settingLabel(this.subcategories.get(def.name.toLowerCase())!)}`);
       }
     }
     return lines.join('\n');
+  }
+
+  formatGetAll(): string {
+    return this.formatSelection(AUDIT_CATEGORY_NAMES, (category) => subcategoriesForCategory(category));
   }
 
   backup(machineName: string): string {
@@ -393,9 +409,15 @@ export class WindowsAuditPolicy {
 
 function parseAuditpolArgs(args: string[]): Record<string, string> {
   const out: Record<string, string> = {};
+  let current: string | undefined;
   for (const arg of args) {
-    const m = /^\/(\w+):?"?([^"]*)"?$/.exec(arg);
-    if (m) out[m[1].toLowerCase()] = m[2];
+    const option = /^\/(\w+):?"?([^"]*)"?$/.exec(arg);
+    if (option) {
+      current = option[1].toLowerCase();
+      out[current] = option[2];
+    } else if (current !== undefined && out[current] !== undefined) {
+      out[current] = `${out[current]},${arg.replace(/"/g, '')}`;
+    }
   }
   return out;
 }
@@ -481,7 +503,7 @@ export function cmdAuditpol(
     if (opts['sd'] !== undefined) return policy.getSecurityDescriptorSddl();
     if (opts['r'] !== undefined) return policy.backup(machineName);
     if (opts['option'] !== undefined) return policy.formatGetOption(opts['option']);
-    if (opts['category'] !== undefined) return policy.formatGetAll();
+    if (opts['category'] !== undefined) return policy.formatGetCategories(opts['category']);
     const subcategory = opts['subcategory'];
     if (!subcategory) return 'The category was not found.';
     return policy.formatGet(subcategory);
@@ -530,7 +552,7 @@ export function cmdAuditpol(
     if (!isAdmin) return NO_PRIVILEGE;
     if (!policy.canAccessPolicy(isAdmin)) return ACCESS_DENIED_SD;
     if (opts['y'] === undefined) {
-      return 'This operation will clear the current audit policy and restore the default policy. Use /y to confirm.';
+      return 'This operation will clear the current audit policy. Use /y to confirm.';
     }
     policy.clear();
     return 'The command was successfully executed.';

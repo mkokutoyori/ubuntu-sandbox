@@ -1,3 +1,4 @@
+import { carrySerial, numberRows, restartNumbering } from './RowIdentity';
 /**
  * BaseStorage — Abstract in-memory storage layer for a SQL database.
  *
@@ -59,6 +60,7 @@ export interface ColumnMeta {
   /** Parsed DEFAULT expression (AST), evaluated per-row for omitted columns
    *  on INSERT. Typed loosely to avoid a parser→storage dependency. */
   defaultExpr?: object;
+  defaultText?: string;
   /**
    * Colonne d'identité (`GENERATED … AS IDENTITY`). Une identité n'est
    * pas un compteur de plus : Oracle la sert depuis une **séquence**
@@ -66,7 +68,10 @@ export interface ColumnMeta {
    * nomme ici. `always` dit si fournir la valeur soi-même est une
    * erreur (ORA-32795) ou simplement une valeur qui l'emporte.
    */
-  identity?: { always: boolean; sequence: string };
+  identity?: { always: boolean; onNull?: boolean; sequence: string };
+  defaultOnNull?: boolean;
+  invisible?: boolean;
+  virtual?: { expr: object; text: string };
 }
 
 export interface ConstraintMeta {
@@ -79,27 +84,65 @@ export interface ConstraintMeta {
   onDelete?: 'CASCADE' | 'SET_NULL';
   deferrable?: boolean;
   initiallyDeferred?: boolean;
+  enabled?: boolean;
+  validated?: boolean;
+  generated?: boolean;
+  indexName?: string;
+  indexOwner?: string;
+  indexReused?: boolean;
+  lastChange?: Date;
+}
+
+export function indexOwnerOf(index: IndexMeta, tableSchema: string): string {
+  return index.owner ?? tableSchema.toUpperCase();
+}
+
+export function indexedTableSchemaOf(index: IndexMeta, owner: string): string {
+  return index.tableSchema ?? owner.toUpperCase();
 }
 
 export interface IndexMeta {
+  owner?: string;
+  tableSchema?: string;
   name: string;
   tableName: string;
   columns: string[];
   unique: boolean;
   bitmap?: boolean;
   expressions?: (string | null)[];
+  descending?: boolean[];
+  visible?: boolean;
+  reverse?: boolean;
+  compressPrefix?: number;
+  logging?: boolean;
+  pctFree?: number;
+  initTrans?: number;
+  maxTrans?: number;
+  parallel?: number;
+  unusable?: boolean;
+  local?: boolean;
+  iotTop?: boolean;
   /** Tablespace the index lives in (defaults to the owning table's TS). */
   tablespace?: string;
+}
+
+export class SequenceExhausted extends Error {
+  constructor(readonly sequenceName: string, readonly descending = false) { super(`Sequence ${sequenceName} exceeded MAXVALUE`); }
 }
 
 export interface SequenceMeta {
   name: string;
   currentValue: number;
+  startWith?: number;
+  issued?: number;
+  cacheFlushedAt?: { lastNumber: number; issued: number };
   incrementBy: number;
   minValue: number;
   maxValue: number;
   cache: number;
   cycle: boolean;
+  order?: boolean;
+  keep?: boolean;
 }
 
 export interface TableMeta {
@@ -109,13 +152,23 @@ export interface TableMeta {
   constraints: ConstraintMeta[];
   tablespace?: string;
   temporary?: boolean;
+  onCommit?: 'DELETE_ROWS' | 'PRESERVE_ROWS';
+  organizationIndex?: boolean;
+  readOnly?: boolean;
   rowCount: number;
+  peakRowCount?: number;
+  segmentCreated?: boolean;
+  rowMovement?: boolean;
+  physical?: { pctFree?: number; pctUsed?: number; initTrans?: number; maxTrans?: number; logging?: boolean; cache?: boolean; parallel?: number };
+  rowLengthSamples?: number;
+  rowLengthTotal?: number;
   /** Partitioning configuration, populated by CREATE TABLE … PARTITION BY. */
   partitioning?: PartitioningMeta;
-  /** Last time stats were gathered (ANALYZE / DBMS_STATS) — null before any. */
-  lastAnalyzed?: Date | null;
   /** Compression state mutated by ALTER TABLE … MOVE COMPRESS / NOCOMPRESS. */
   compression?: { enabled: boolean; for?: string };
+  /** Columns marked unused (ALTER TABLE ... SET UNUSED) and not yet dropped. */
+  unusedColumns?: number;
+  unusedColumnDefinitions?: import('../../oracle/UnusedColumns').UnusedColumnDefinition[];
 }
 
 export interface PartitioningMeta {
@@ -125,15 +178,31 @@ export interface PartitioningMeta {
   columns: string[];
   /** Whether INTERVAL partitioning was specified. */
   interval?: string;
+  hashPartitionCount?: number;
   /** Concrete partitions defined at CREATE time (RANGE / LIST). */
   partitions: PartitionMeta[];
+  subpartitioning?: SubpartitioningMeta;
 }
+
+export interface SubpartitioningMeta {
+  type: 'RANGE' | 'LIST' | 'HASH';
+  columns: string[];
+  count: number;
+  template?: PartitionMeta[];
+}
+
+export type PartitionBound = CellValue | { kind: 'MAXVALUE' } | { kind: 'DEFAULT' };
 
 export interface PartitionMeta {
   name: string;
   /** Verbatim VALUES LESS THAN / VALUES (…) clause (kept as text). */
   highValue?: string;
+  bounds?: PartitionBound[];
+  interval?: boolean;
+  segmentCreated?: boolean;
   tablespace?: string;
+  subpartitions?: PartitionMeta[];
+  requestedSubpartitions?: number;
 }
 
 export interface TriggerMeta {
@@ -147,34 +216,43 @@ export interface TriggerMeta {
   whenCondition?: string;
   updateColumns?: string[];
   body: string;
+  sourceText?: string;
   enabled: boolean;
+  valid?: boolean;
+  description?: string;
+  follows?: string[];
 }
 
 export interface ViewMeta {
   schema: string;
   name: string;
   columns?: string[];
+  columnTypes?: ColumnDataType[];
   queryText: string;
   /** Parsed SELECT behind the view; typed loosely to avoid a parser->storage dependency. */
   queryAST?: object;
   withCheckOption?: boolean;
   withReadOnly?: boolean;
+  constraintName?: string;
+  sourceText?: string;
+  columnNullable?: boolean[];
 }
 
 export interface SynonymMeta {
   owner: string;
   name: string;
-  tableOwner: string;
+  tableOwner: string | null;
   tableName: string;
   dbLink?: string;
   isPublic: boolean;
+  invalidWhenTargetGone?: boolean;
 }
 
 // ── Abstract Storage ────────────────────────────────────────────────
 
 export abstract class BaseStorage {
   protected tables: Map<string, Map<string, { meta: TableMeta; rows: StorageRow[]; epoch: number }>> = new Map();
-  private static epochSource = 1;
+  protected static epochSource = 1;
   /** Active row-change listener for transactional undo (see UndoSink). */
   private undoSink: UndoSink | null = null;
   private readonly rowIndexes = new RowIndexCache(this.indexValueSemantics());
@@ -228,11 +306,30 @@ export abstract class BaseStorage {
     if (!schemaTables?.has(n)) throw new Error(`Table ${s}.${n} does not exist`);
     schemaTables.delete(n);
     this.rowIndexes.forgetTable(`${s}.${n}`);
+    for (const schemaTriggers of this.triggers.values()) {
+      for (const [triggerName, trigger] of schemaTriggers) {
+        if (trigger.tableSchema.toUpperCase() === s && trigger.tableName.toUpperCase() === n) schemaTriggers.delete(triggerName);
+      }
+    }
     // Drop associated indexes
-    const schemaIndexes = this.indexes.get(s);
-    if (schemaIndexes) {
-      for (const [idxName, idx] of schemaIndexes) {
-        if (idx.tableName === n) schemaIndexes.delete(idxName);
+    for (const index of this.getIndexes(s, n)) this.dropIndex(indexOwnerOf(index, s), index.name);
+  }
+
+  renameTable(schema: string, oldName: string, newName: string): void {
+    const s = schema.toUpperCase();
+    const from = oldName.toUpperCase();
+    const to = newName.toUpperCase();
+    const schemaTables = this.tables.get(s);
+    const data = schemaTables?.get(from);
+    if (!schemaTables || !data) throw new Error(`Table ${s}.${from} does not exist`);
+    schemaTables.delete(from);
+    data.meta.name = to;
+    schemaTables.set(to, data);
+    this.rowIndexes.forgetTable(`${s}.${from}`);
+    for (const idx of this.getIndexes(s, from)) idx.tableName = to;
+    for (const other of this.tables.values()) {
+      for (const table of other.values()) {
+        for (const constraint of table.meta.constraints) if (constraint.refTable?.toUpperCase() === from) constraint.refTable = to;
       }
     }
   }
@@ -270,17 +367,24 @@ export abstract class BaseStorage {
     return prev;
   }
 
+  private static syncRowCount(meta: TableMeta, rowCount: number): void {
+    meta.rowCount = rowCount;
+    meta.peakRowCount = Math.max(meta.peakRowCount ?? 0, rowCount);
+  }
+
   insertRow(schema: string, tableName: string, row: StorageRow): void {
     const table = this.getTableData(schema, tableName);
     table.rows.push(row);
-    table.meta.rowCount = table.rows.length;
+    BaseStorage.syncRowCount(table.meta, table.rows.length);
+    table.meta.segmentCreated = true;
     this.undoSink?.recordInsert(schema, tableName, row);
   }
 
   insertRows(schema: string, tableName: string, rows: StorageRow[]): number {
     const table = this.getTableData(schema, tableName);
     for (const row of rows) table.rows.push(row);
-    table.meta.rowCount = table.rows.length;
+    BaseStorage.syncRowCount(table.meta, table.rows.length);
+    if (rows.length > 0) table.meta.segmentCreated = true;
     if (this.undoSink) {
       for (const row of rows) this.undoSink.recordInsert(schema, tableName, row);
     }
@@ -319,10 +423,11 @@ export abstract class BaseStorage {
     if (table.rows !== scan.source) throw scanConflict();
     for (let i = scan.limit; i < table.rows.length; i++) scan.kept.push(table.rows[i]);
     table.rows = scan.kept;
-    table.meta.rowCount = table.rows.length;
+    BaseStorage.syncRowCount(table.meta, table.rows.length);
     const removed = scan.removed.length;
     if (removed > 0) table.epoch = BaseStorage.epochSource++;
-    if (this.undoSink) {
+    if (this.undoSink && removed > 0) {
+      numberRows(table.meta, scan.source);
       for (const row of scan.removed) this.undoSink.recordDelete(schema, tableName, row);
     }
     return removed;
@@ -352,6 +457,7 @@ export abstract class BaseStorage {
       if (predicate(table.rows[i])) {
         const before = table.rows[i];
         table.rows[i] = updater(table.rows[i]);
+        carrySerial(before, table.rows[i]);
         const fromEpoch = table.epoch;
         table.epoch = BaseStorage.epochSource++;
         this.rowIndexes.rowReplaced(`${schema.toUpperCase()}.${tableName.toUpperCase()}`, fromEpoch, table.epoch, i, before, table.rows[i]);
@@ -365,7 +471,7 @@ export abstract class BaseStorage {
   rewriteRows(schema: string, tableName: string, apply: (rows: StorageRow[]) => void): void {
     const table = this.getTableData(schema, tableName);
     apply(table.rows);
-    table.meta.rowCount = table.rows.length;
+    BaseStorage.syncRowCount(table.meta, table.rows.length);
     table.epoch = BaseStorage.epochSource++;
   }
 
@@ -375,7 +481,9 @@ export abstract class BaseStorage {
       for (const row of table.rows) this.undoSink.recordDelete(schema, tableName, row);
     }
     table.rows = [];
+    restartNumbering(table.meta);
     table.meta.rowCount = 0;
+    table.meta.peakRowCount = 0;
     table.epoch = BaseStorage.epochSource++;
   }
 
@@ -390,11 +498,15 @@ export abstract class BaseStorage {
   nextVal(schema: string, seqName: string): number {
     const seq = this.sequences.get(schema.toUpperCase())?.get(seqName.toUpperCase());
     if (!seq) throw new Error(`Sequence ${schema}.${seqName} does not exist`);
-    seq.currentValue += seq.incrementBy;
-    if (seq.currentValue > seq.maxValue) {
-      if (seq.cycle) seq.currentValue = seq.minValue;
-      else throw new Error(`Sequence ${seqName} exceeded MAXVALUE`);
+    const candidate = seq.currentValue + seq.incrementBy;
+    const exceeded = seq.incrementBy > 0 ? candidate > seq.maxValue : candidate < seq.minValue;
+    if (exceeded) {
+      if (!seq.cycle) throw new SequenceExhausted(seq.name, seq.incrementBy < 0);
+      seq.currentValue = seq.incrementBy > 0 ? seq.minValue : seq.maxValue;
+    } else {
+      seq.currentValue = candidate;
     }
+    seq.issued = (seq.issued ?? 0) + 1;
     return seq.currentValue;
   }
 
@@ -402,6 +514,15 @@ export abstract class BaseStorage {
     const seq = this.sequences.get(schema.toUpperCase())?.get(seqName.toUpperCase());
     if (!seq) throw new Error(`Sequence ${schema}.${seqName} does not exist`);
     return seq.currentValue;
+  }
+
+  renameSequence(schema: string, oldName: string, newName: string): void {
+    const map = this.sequences.get(schema.toUpperCase());
+    const sequence = map?.get(oldName.toUpperCase());
+    if (!map || !sequence) return;
+    map.delete(oldName.toUpperCase());
+    sequence.name = newName.toUpperCase();
+    map.set(sequence.name, sequence);
   }
 
   dropSequence(schema: string, seqName: string): void {
@@ -427,10 +548,26 @@ export abstract class BaseStorage {
 
   // ── Index operations ─────────────────────────────────────────────
 
+  private indexesAcrossSchemas = false;
+
   createIndex(schema: string, idx: IndexMeta): void {
     const s = schema.toUpperCase();
     this.ensureSchema(s);
-    this.indexes.get(s)!.set(idx.name.toUpperCase(), { ...idx, tableName: idx.tableName.toUpperCase() });
+    const { owner: _owner, tableSchema, ...definition } = idx;
+    const home = indexedTableSchemaOf({ ...definition, tableSchema: tableSchema?.toUpperCase() }, s);
+    if (home !== s) this.indexesAcrossSchemas = true;
+    this.indexes.get(s)!.set(idx.name.toUpperCase(), {
+      ...definition, tableName: idx.tableName.toUpperCase(), ...(home === s ? {} : { owner: s, tableSchema: home }),
+    });
+  }
+
+  renameIndex(schema: string, oldName: string, newName: string): void {
+    const map = this.indexes.get(schema.toUpperCase());
+    const index = map?.get(oldName.toUpperCase());
+    if (!map || !index) return;
+    map.delete(oldName.toUpperCase());
+    index.name = newName.toUpperCase();
+    map.set(index.name, index);
   }
 
   dropIndex(schema: string, name: string): void {
@@ -438,11 +575,15 @@ export abstract class BaseStorage {
   }
 
   getIndexes(schema: string, tableName?: string): IndexMeta[] {
-    const schemaIndexes = this.indexes.get(schema.toUpperCase());
-    if (!schemaIndexes) return [];
-    const all = Array.from(schemaIndexes.values());
-    if (tableName) return all.filter(i => i.tableName === tableName.toUpperCase());
-    return all;
+    const own = schema.toUpperCase();
+    const owned = Array.from(this.indexes.get(own)?.values() ?? []);
+    if (!tableName) return owned;
+    const table = tableName.toUpperCase();
+    const local = owned.filter(index => index.tableName === table && index.tableSchema === undefined);
+    if (!this.indexesAcrossSchemas) return local;
+    const elsewhere = Array.from(this.indexes.values()).flatMap(byName => Array.from(byName.values()))
+      .filter(index => index.tableSchema === own && index.tableName === table);
+    return [...local, ...elsewhere];
   }
 
   findRowsByKey(
@@ -527,6 +668,15 @@ export abstract class BaseStorage {
     this.triggers.get(schema)!.set(name, { ...meta, schema, name });
   }
 
+  renameTrigger(schema: string, name: string, newName: string): void {
+    const byName = this.triggers.get(schema.toUpperCase());
+    const trigger = byName?.get(name.toUpperCase());
+    if (!byName || !trigger) throw new Error(`Trigger ${schema}.${name} does not exist`);
+    byName.delete(name.toUpperCase());
+    trigger.name = newName.toUpperCase();
+    byName.set(trigger.name, trigger);
+  }
+
   dropTrigger(schema: string, name: string): void {
     const s = schema.toUpperCase();
     const n = name.toUpperCase();
@@ -538,16 +688,7 @@ export abstract class BaseStorage {
   getTriggersForTable(schema: string, tableName: string): TriggerMeta[] {
     const s = schema.toUpperCase();
     const t = tableName.toUpperCase();
-    const result: TriggerMeta[] = [];
-    const schemaTriggers = this.triggers.get(s);
-    if (schemaTriggers) {
-      for (const trigger of schemaTriggers.values()) {
-        if (trigger.tableSchema.toUpperCase() === s && trigger.tableName.toUpperCase() === t && trigger.enabled) {
-          result.push(trigger);
-        }
-      }
-    }
-    return result;
+    return this.getAllTriggers().filter(trigger => trigger.tableSchema.toUpperCase() === s && trigger.tableName.toUpperCase() === t && trigger.enabled);
   }
 
   getAllTriggers(): TriggerMeta[] {
@@ -562,7 +703,7 @@ export abstract class BaseStorage {
 
   createSynonym(meta: SynonymMeta): void {
     const key = `${meta.owner.toUpperCase()}.${meta.name.toUpperCase()}`;
-    this.synonyms.set(key, { ...meta, owner: meta.owner.toUpperCase(), name: meta.name.toUpperCase(), tableOwner: meta.tableOwner.toUpperCase(), tableName: meta.tableName.toUpperCase() });
+    this.synonyms.set(key, { ...meta, owner: meta.owner.toUpperCase(), name: meta.name.toUpperCase(), tableOwner: meta.tableOwner === null ? null : meta.tableOwner.toUpperCase(), tableName: meta.tableName.toUpperCase() });
   }
 
   dropSynonym(owner: string, name: string): void {

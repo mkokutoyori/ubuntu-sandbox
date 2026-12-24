@@ -23,6 +23,7 @@
  */
 
 import type { StorageRow, UndoSink } from '../../engine/storage/BaseStorage';
+import { copyWithSerial, sortByPlace } from '../../engine/storage/RowIdentity';
 import { OracleError } from '../../engine/types/DatabaseError';
 import type { TransactionCoordinator } from './TransactionCoordinator';
 
@@ -60,6 +61,7 @@ function rowSignature(row: StorageRow): string {
 class RowRestorer {
   private readonly bySignature = new Map<string, StorageRow[]>();
   private readonly removed = new Set<StorageRow>();
+  private readonly restored: StorageRow[] = [];
   private readonly indexedCount: number;
   private indexed = 0;
   private applied = 0;
@@ -94,8 +96,8 @@ class RowRestorer {
         const found = this.take(rec.row);
         if (found) this.removed.add(found);
       } else if (rec.kind === 'delete') {
-        const restored = [...rec.row];
-        rows.push(restored);
+        const restored = copyWithSerial(rec.row);
+        this.restored.push(restored);
         this.index(restored);
       } else {
         const found = this.take(rec.after);
@@ -104,6 +106,10 @@ class RowRestorer {
         for (const cell of rec.before) found.push(cell);
         this.index(found);
       }
+    }
+    if (this.restored.length > 0) {
+      for (const row of this.restored.reverse()) rows.push(row);
+      sortByPlace(rows);
     }
     if (this.removed.size === 0) return true;
     let kept = 0;
@@ -154,6 +160,8 @@ export class TransactionManager implements UndoSink {
 
   get isActive(): boolean { return this.active; }
 
+  uncommittedChanges(): readonly UndoRecord[] { return this.active ? this.undoLog : []; }
+
   /** Valid while `isActive`; keeps the last id afterwards (matches event payloads). */
   get activeTxId(): number { return this.txId; }
 
@@ -171,7 +179,7 @@ export class TransactionManager implements UndoSink {
     if (!this.active || this.applyingUndo) return;
     this.undoLog.push({
       seq: undoSeqSource++, schema: schema.toUpperCase(), table: tableName.toUpperCase(),
-      kind: 'delete', row: [...row],
+      kind: 'delete', row: copyWithSerial(row),
     });
   }
 
@@ -272,10 +280,13 @@ export class TransactionManager implements UndoSink {
    * savepoint, so its position in the rollback order is the new one.
    */
   createSavepoint(name: string): void {
-    this.begin();
     const key = name.toUpperCase();
     this.savepoints.delete(key);
     this.savepoints.set(key, this.undoLog.length);
+  }
+
+  releaseSavepoint(name: string): void {
+    this.savepoints.delete(name.toUpperCase());
   }
 
   private autonomousStack: {

@@ -1,0 +1,553 @@
+config system console
+set output standard
+end
+end
+end
+config firewall service group
+edit "zzp1"
+set member
+set member "zzmissing"
+set comment
+abort
+end
+end
+end
+config firewall schedule recurring
+edit "zzp1"
+set day
+set day zorglub
+set start
+set end
+set color
+set color abc
+set color 33
+abort
+end
+end
+end
+config firewall schedule onetime
+edit "zzp1"
+set start
+set end
+set color
+set color abc
+set color 33
+abort
+end
+end
+end
+config firewall schedule group
+edit "zzp1"
+set member
+set member "zzmissing"
+set color
+set color abc
+set color 33
+abort
+end
+end
+end
+config firewall ippool
+edit "zzp1"
+set type
+set type zorglub
+set startip
+set startip 999.9.9.9
+set endip
+set endip 999.9.9.9
+set source-startip
+set source-startip 999.9.9.9
+set source-endip
+set source-endip 999.9.9.9
+set block-size
+set block-size abc
+set block-size 4097
+set num-blocks-per-user
+set num-blocks-per-user abc
+set num-blocks-per-user 129
+set pba-timeout
+set pba-timeout abc
+set pba-timeout 301
+abort
+end
+end
+end
+config firewall ldb-monitor
+edit "zzp1"
+set type
+set type zorglub
+set interval
+set interval abc
+set interval 65536
+set timeout
+set timeout abc
+set timeout 256
+set retry
+set retry abc
+set retry 256
+set port
+set port abc
+set port 65536
+abort
+end
+end
+end
+config firewall vip
+edit "zzp1"
+set uuid
+set comment
+set type
+set type zorglub
+set server-type
+set server-type zorglub
+set ldb-method
+set ldb-method zorglub
+set monitor
+set monitor "zzmissing"
+set extip
+set mappedip
+abort
+end
+end
+end
+config firewall vipgrp
+edit "zzp1"
+set uuid
+set color
+set color abc
+set color 33
+set comments
+set interface
+set interface "zzmissing"
+set member
+set member "zzmissing"
+abort
+end
+end
+end
+config firewall access-proxy-virtual-host
+edit "zzp1"
+set client-cert
+set client-cert zorglub
+set empty-cert-action
+set empty-cert-action zorglub
+set host
+set host-type
+set host-type zorglub
+set ssl-certificate
+set ssl-certificate "zzmissing"
+abort
+end
+end
+end
+config firewall access-proxy
+edit "zzp1"
+set vip
+set vip "zzmissing"
+set log-blocked-traffic
+set log-blocked-traffic zorglub
+abort
+end
+end
+end
+config antivirus profile
+edit "zzp1"
+set comment
+set feature-set
+set feature-set zorglub
+abort
+end
+end
+end
+config webfilter urlfilter
+edit 4001
+set comment
+abort
+end
+end
+end
+config webfilter search-engine
+edit "zzp1"
+set hostname
+set url
+set query
+set safesearch
+set safesearch zorglub
+set safesearch-str
+set charset
+set charset zorglub
+abort
+end
+end
+end
+config dnsfilter domain-filter
+edit 4001
+set comment
+abort
+end
+end
+end
+config webfilter profile
+edit "zzp1"
+set comment
+set feature-set
+set feature-set zorglub
+set log-all-url
+set log-all-url zorglub
+set unclassified-action
+set unclassified-action zorglub
+abort
+end
+end
+end
+config dnsfilter profile
+edit "zzp1"
+set comment
+set unclassified-action
+set unclassified-action zorglub
+set log-all-domain
+set log-all-domain zorglub
+set block-action
+set block-action zorglub
+set redirect-portal
+set redirect-portal 999.9.9.9
+set redirect-portal6
+set block-botnet
+set block-botnet zorglub
+abort
+end
+end
+end
+config file-filter profile
+edit "zzp1"
+set comment
+set feature-set
+set feature-set zorglub
+set scan-archive-contents
+set scan-archive-contents zorglub
+set log
+set log zorglub
+abort
+end
+end
+end
+config firewall shaping-policy
+edit 4001
+set status
+set status zorglub
+set comment
+set srcintf
+set srcintf "zzmissing"
+set dstintf
+set dstintf "zzmissing"
+set srcaddr
+set srcaddr "zzmissing"
+set dstaddr
+set dstaddr "zzmissing"
+set service
+set service "zzmissing"
+set traffic-shaper
+set traffic-shaper "zzmissing"
+abort
+end
+end
+end
+config firewall local-in-policy
+edit 4001
+set ha-mgmt-intf-only
+set ha-mgmt-intf-only zorglub
+set intf
+set intf "zzmissing"
+set srcaddr
+set srcaddr "zzmissing"
+set dstaddr
+set dstaddr "zzmissing"
+set action
+set action zorglub
+set service
+set service "zzmissing"
+set schedule
+set schedule "zzmissing"
+set status
+set status zorglub
+abort
+end
+end
+end
+config firewall local-in-policy6
+edit 4001
+set intf
+set intf "zzmissing"
+set srcaddr
+set srcaddr "zzmissing"
+set dstaddr
+set dstaddr "zzmissing"
+set action
+set action zorglub
+set service
+set service "zzmissing"
+set schedule
+set schedule "zzmissing"
+set status
+set status zorglub
+set comments
+abort
+end
+end
+end
+config firewall DoS-policy
+edit 4001
+set status
+set status zorglub
+set comments
+set interface
+set interface "zzmissing"
+set srcaddr
+set srcaddr "zzmissing"
+set dstaddr
+set dstaddr "zzmissing"
+set service
+set service "zzmissing"
+abort
+end
+end
+end
+config firewall DoS-policy6
+edit 4001
+set status
+set status zorglub
+set comments
+set interface
+set interface "zzmissing"
+set srcaddr
+set srcaddr "zzmissing"
+set dstaddr
+set dstaddr "zzmissing"
+set service
+set service "zzmissing"
+abort
+end
+end
+end
+config firewall central-snat-map
+edit 4001
+set uuid
+set status
+set status zorglub
+set type
+set type zorglub
+set srcintf
+set srcintf "zzmissing"
+set dstintf
+set dstintf "zzmissing"
+set orig-addr
+set orig-addr "zzmissing"
+set dst-addr
+set dst-addr "zzmissing"
+set protocol
+set protocol abc
+set protocol 256
+abort
+end
+end
+end
+config log syslogd setting
+set status
+set status zorglub
+set server
+set port
+set port abc
+set port 65536
+set mode
+set mode zorglub
+set facility
+set facility zorglub
+set max-log-rate
+set max-log-rate abc
+set max-log-rate 100001
+set format
+set format zorglub
+set source-ip
+set source-ip 999.9.9.9
+abort
+end
+end
+end
+config log syslogd filter
+set severity
+set severity zorglub
+set forward-traffic
+set forward-traffic zorglub
+set local-traffic
+set local-traffic zorglub
+set multicast-traffic
+set multicast-traffic zorglub
+set sniffer-traffic
+set sniffer-traffic zorglub
+abort
+end
+end
+end
+config log syslogd2 setting
+set status
+set status zorglub
+set server
+set port
+set port abc
+set port 65536
+set mode
+set mode zorglub
+set facility
+set facility zorglub
+set max-log-rate
+set max-log-rate abc
+set max-log-rate 100001
+set format
+set format zorglub
+set source-ip
+set source-ip 999.9.9.9
+abort
+end
+end
+end
+config log syslogd2 filter
+set severity
+set severity zorglub
+set forward-traffic
+set forward-traffic zorglub
+set local-traffic
+set local-traffic zorglub
+set multicast-traffic
+set multicast-traffic zorglub
+set sniffer-traffic
+set sniffer-traffic zorglub
+abort
+end
+end
+end
+config log syslogd3 setting
+set status
+set status zorglub
+set server
+set port
+set port abc
+set port 65536
+set mode
+set mode zorglub
+set facility
+set facility zorglub
+set max-log-rate
+set max-log-rate abc
+set max-log-rate 100001
+set format
+set format zorglub
+set source-ip
+set source-ip 999.9.9.9
+abort
+end
+end
+end
+config log syslogd3 filter
+set severity
+set severity zorglub
+set forward-traffic
+set forward-traffic zorglub
+set local-traffic
+set local-traffic zorglub
+set multicast-traffic
+set multicast-traffic zorglub
+set sniffer-traffic
+set sniffer-traffic zorglub
+abort
+end
+end
+end
+config log syslogd4 setting
+set status
+set status zorglub
+set server
+set port
+set port abc
+set port 65536
+set mode
+set mode zorglub
+set facility
+set facility zorglub
+set max-log-rate
+set max-log-rate abc
+set max-log-rate 100001
+set format
+set format zorglub
+set source-ip
+set source-ip 999.9.9.9
+abort
+end
+end
+end
+config log syslogd4 filter
+set severity
+set severity zorglub
+set forward-traffic
+set forward-traffic zorglub
+set local-traffic
+set local-traffic zorglub
+set multicast-traffic
+set multicast-traffic zorglub
+set sniffer-traffic
+set sniffer-traffic zorglub
+abort
+end
+end
+end
+config log disk setting
+set max-policy-packet-capture-size
+set max-policy-packet-capture-size abc
+set max-policy-packet-capture-size 4294967296
+abort
+end
+end
+end
+config log memory setting
+set status
+set status zorglub
+set diskfull
+set diskfull abc
+set diskfull 2
+abort
+end
+end
+end
+config log memory global-setting
+set max-size
+set max-size abc
+set max-size 4294967296
+set full-first-warning-threshold
+set full-first-warning-threshold abc
+set full-first-warning-threshold 99
+set full-second-warning-threshold
+set full-second-warning-threshold abc
+set full-second-warning-threshold 100
+set full-final-warning-threshold
+set full-final-warning-threshold abc
+set full-final-warning-threshold 101
+abort
+end
+end
+end
+config log setting
+set fwpolicy-implicit-log
+set fwpolicy-implicit-log zorglub
+set local-in-allow
+set local-in-allow zorglub
+set local-in-deny-unicast
+set local-in-deny-unicast zorglub
+set local-in-deny-broadcast
+set local-in-deny-broadcast zorglub
+set local-out
+set local-out zorglub
+set log-invalid-packet
+set log-invalid-packet zorglub
+set resolve-ip
+set resolve-ip zorglub
+abort
+end

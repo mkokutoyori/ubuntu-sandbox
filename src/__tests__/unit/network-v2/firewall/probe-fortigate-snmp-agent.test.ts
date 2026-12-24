@@ -144,9 +144,9 @@ describe('a FortiGate answers SNMP the way config system snmp says', () => {
   it('serves the firmware and the serial number get system status prints', async () => {
     const { firewall, nms } = await lab();
     const status = await firewall.executeCommand('get system status');
-    const version = /^Version: FortiGate-VM64 (.+)$/m.exec(status)?.[1];
+    const version = /^Version: FortiGate-VM64-KVM (.+)$/m.exec(status)?.[1];
     const serial = /^Serial-Number: (\S+)$/m.exec(status)?.[1];
-    expect(version).toMatch(/^v7\.6\.3,build\d+,\d{6} \(/);
+    expect(version).toMatch(/^v7\.6\.2,build\d+,\d{6} \(/);
     expect(await walk(nms, '-v2c -c public 10.0.0.1 1.3.6.1.4.1.12356.101.4.1.1'))
       .toContain(`iso.3.6.1.4.1.12356.101.4.1.1.0 = STRING: "${version}"`);
     expect(await walk(nms, '-v2c -c public 10.0.0.1 1.3.6.1.4.1.12356.100.1.1.1'))
@@ -330,6 +330,7 @@ describe('the factory allowaccess of a FortiGate is the one it enforces', () => 
     await type(firewall, ['config system interface', 'edit port1', 'set ip 10.0.0.1 255.255.255.0',
       'set allowaccess ping snmp', 'next', 'end']);
     await firewall.executeCommand('execute factoryreset');
+    await firewall.executeCommand('y');
     const port1 = await firewall.executeCommand('show system interface port1');
     expect(port1).toContain('set ip 192.168.1.99 255.255.255.0');
     expect(port1).toContain('set allowaccess ping https ssh http fgfm');

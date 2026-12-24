@@ -16,7 +16,7 @@
 
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { ISshLocalFs } from '../ISshLocalFs';
-import { WindowsSshLocalFs } from './WindowsSshLocalFs';
+import { WindowsSshLocalFs, windowsPathOfSshPath } from './WindowsSshLocalFs';
 import { MemorySshLocalFs } from './MemorySshLocalFs';
 import { OPENSSH_DEFAULT_IDENTITY_FILES } from '../SshConnectOptions';
 
@@ -53,13 +53,30 @@ export function sshLocalFsFor(device: Equipment): ISshLocalFs {
  * `C:\Users\<user>\.ssh\` through {@link WindowsSshLocalFs}.
  */
 export function knownHostsPathFor(device: Equipment, user: string): string {
+  return `${sshClientHomeFor(device, user)}/.ssh/known_hosts`;
+}
+
+function keepsFilesOnWindowsDisk(device: Equipment): boolean {
   const dev = device as unknown as { getFileSystem?: () => unknown; executor?: { vfs?: unknown } };
-  if (!dev.executor?.vfs && dev.getFileSystem) return `/Users/${user}/.ssh/known_hosts`;
-  return user === 'root' ? '/root/.ssh/known_hosts' : `/home/${user}/.ssh/known_hosts`;
+  return !dev.executor?.vfs && dev.getFileSystem !== undefined;
+}
+
+function sshClientHomeFor(device: Equipment, user: string): string {
+  if (keepsFilesOnWindowsDisk(device)) return `/Users/${user}`;
+  return user === 'root' ? '/root' : `/home/${user}`;
+}
+
+export function sshClientFileNameFor(device: Equipment, user: string): (path: string) => string {
+  if (!keepsFilesOnWindowsDisk(device)) return (path) => path;
+  const home = sshClientHomeFor(device, user);
+  const profileDirectory = windowsPathOfSshPath(home);
+  return (path) => (path === home || path.startsWith(`${home}/`)
+    ? `${profileDirectory}${path.slice(home.length)}`
+    : windowsPathOfSshPath(path));
 }
 
 export function defaultIdentityFilesFor(device: Equipment, user: string): string[] {
-  const directory = knownHostsPathFor(device, user).replace(/\/known_hosts$/, '');
+  const directory = `${sshClientHomeFor(device, user)}/.ssh`;
   const fs = sshLocalFsFor(device);
   return OPENSSH_DEFAULT_IDENTITY_FILES
     .map((name) => `${directory}/${name}`)

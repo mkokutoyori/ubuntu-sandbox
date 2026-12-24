@@ -88,7 +88,7 @@ describe('TP 2 — rendre son FortiGate identifiable et a l\'heure', () => {
       'set syncinterval 60',
       'end',
     ]));
-    const conf = await fgt.executeCommand('show system ntp');
+    const conf = await fgt.executeCommand('show full-configuration system ntp');
     expect(conf).toContain('set ntpsync enable');
     expect(conf).toContain('set type custom');
     expect(conf).toContain('fr.pool.ntp.org');
@@ -99,6 +99,7 @@ describe('TP 2 — rendre son FortiGate identifiable et a l\'heure', () => {
     const fgt = new FortiGate('firewall-fortinet', 'FGT-01', 0, 0);
     await fgt.executeCommand('config system ntp');
     expect(fgt.getPrompt()).toBe('FGT-01 (ntp) # ');
+    await fgt.executeCommand('set type custom');
     await fgt.executeCommand('config ntpserver');
     expect(fgt.getPrompt()).toBe('FGT-01 (ntpserver) # ');
     await fgt.executeCommand('edit 1');

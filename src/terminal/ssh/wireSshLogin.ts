@@ -1,3 +1,4 @@
+import { plainPrompt } from '@/bash/runtime/PromptString';
 import type { SshHostKey } from '@/network/protocols/ssh/SshHostKey';
 /**
  * wireSshLogin — opening an SSH session over the real wire, for any
@@ -21,7 +22,7 @@ import { opensshIdentificationFor } from '@/network/protocols/ssh/serverIdentifi
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { TcpConnector } from '@/network/tcp/types';
 import { SshSession } from '@/network/protocols/ssh/session/SshSession';
-import { SshConnectOptionsBuilder, type SshClientAuthentication, type StrictHostKeyChecking } from '@/network/protocols/ssh/SshConnectOptions';
+import { SshConnectOptionsBuilder, type SshClientAuthentication, type StrictHostKeyChecking, type SuppliedPassword } from '@/network/protocols/ssh/SshConnectOptions';
 import { sshClientProfileOf } from '@/network/protocols/ssh/SshClientProfile';
 import type { SshAlgorithmPreferences } from '@/network/protocols/ssh/transport/SshTransport';
 import { TerminalSshInteractionHandler } from '@/network/protocols/ssh/session/TerminalSshInteractionHandler';
@@ -32,12 +33,13 @@ import { isOk } from '@/network/protocols/ssh/Result';
 import type { ISshShellChannel } from '@/network/protocols/ssh/channels/ISshChannel';
 import { peerLiveness } from '@/network/protocols/ssh/sessionLiveness';
 import type { AgentPort } from '@/network/protocols/ssh/agent/AgentService';
-import { sshLocalFsFor, knownHostsPathFor, sshLocalIdentityFor, defaultIdentityFilesFor } from '@/network/protocols/ssh/localFs/sshLocalFsFor';
+import { sshLocalFsFor, knownHostsPathFor, sshLocalIdentityFor, defaultIdentityFilesFor, sshClientFileNameFor } from '@/network/protocols/ssh/localFs/sshLocalFsFor';
+import { openSshReleaseFor } from '@/network/protocols/ssh/OpenSshRelease';
 import { IPAddress } from '@/network/core/types';
 import { OPENSSH_SSH, sshWireFailureLine, type SshDialect } from '@/terminal/ssh/sshDialect';
 import { parseDialAddress } from '@/network/tcp/dial';
 import type { TcpFlags, TcpWireOutcome } from '@/network/tcp/types';
-import type { StatelessProbeReply } from '@/network/tcp/TcpStack';
+import type { StatelessProbeReply, TcpOpenAttempt, TcpStack } from '@/network/tcp/TcpStack';
 import { retransmitSilentSyn } from '@/network/tcp/SynRetransmission';
 import { getDefaultScheduler } from '@/events/Scheduler';
 
@@ -91,6 +93,7 @@ export interface WireSshLoginRequest {
   /** Remote account being logged into. */
   readonly user: string;
   readonly host: string;
+  readonly address?: string;
   readonly port: number;
   /**
    * Reactive IO the auth exchange prompts through, for terminals that
@@ -102,7 +105,8 @@ export interface WireSshLoginRequest {
    * instead of letting the SSH layer prompt — the exchange on the wire
    * is the same either way, only the keyboard route differs.
    */
-  readonly password?: string;
+  readonly password?: SuppliedPassword;
+  readonly fileNames?: ReadonlyMap<string, string>;
   readonly strict?: StrictHostKeyChecking;
   readonly identityFiles?: readonly string[];
   readonly certificateFiles?: readonly string[];
@@ -163,6 +167,27 @@ function tcpConnectorFor(device: Equipment): TcpConnector | null {
  * Outcome of the connect + authenticate half, with no shell asked for.
  * Same failure shapes as {@link WireSshLoginOutcome} minus the channel.
  */
+export interface SshEndpoint {
+  readonly user: string;
+  readonly host: string;
+  readonly address: string;
+  readonly port: number;
+}
+
+export interface DialledSsh {
+  readonly outcome: WireSshConnectOutcome | WireSshLoginOutcome;
+  readonly endpoint: SshEndpoint | null;
+  readonly release: () => void;
+}
+
+export interface SshDialler {
+  dialSsh(args: readonly string[], io: ITerminalIO): Promise<DialledSsh>;
+}
+
+export function sshDiallerOf(device: unknown): SshDialler | null {
+  return typeof (device as Partial<SshDialler> | null)?.dialSsh === 'function' ? device as SshDialler : null;
+}
+
 export type WireSshConnectOutcome =
   | { kind: 'connected'; session: SshSession }
   | Exclude<WireSshLoginOutcome, { kind: 'connected' }>;
@@ -195,6 +220,17 @@ export function sshUnreachableReason(device: unknown, host: string): string {
   return routed ? 'No route to host' : 'Network is unreachable';
 }
 
+async function dialRetransmitting(device: Equipment, address: string, port: number): Promise<TcpWireOutcome> {
+  const stack = (device as unknown as { getTcpStack?: () => Partial<Pick<TcpStack, 'openForLaterDial'>> }).getTcpStack?.();
+  if (stack?.openForLaterDial === undefined) return wireReachOutcomeRetransmitting(device, address, port);
+  const opened = await retransmitSilentSyn<TcpOpenAttempt>(
+    (previous, last) => stack.openForLaterDial!(address, port, { halfOpen: previous?.halfOpen, keepHalfOpen: !last }),
+    (attempt) => attempt.outcome === 'timeout',
+    (ms) => getDefaultScheduler().delay(ms),
+  );
+  return opened.outcome;
+}
+
 export type SshTargetResolution =
   | { readonly kind: 'ready'; readonly address: string }
   | {
@@ -216,7 +252,7 @@ export async function resolveSshTarget(
     const unrouted = sshUnreachableReason(device, address) === 'Network is unreachable';
     return { kind: 'failed', line: unrouted ? dialect.unreachable(typedHost, port) : dialect.noRoute(typedHost, port) };
   }
-  const reach = await wireReachOutcomeRetransmitting(device, address, port);
+  const reach = await dialRetransmitting(device, address, port);
   if (reach !== 'open') {
     return { kind: 'failed', line: sshWireFailureLine(dialect, reach, typedHost, port), address, outcome: reach };
   }
@@ -225,22 +261,27 @@ export async function resolveSshTarget(
 
 function unreachableMessage(req: WireSshLoginRequest): string {
   return `ssh: connect to host ${req.host} port ${req.port}: `
-    + sshUnreachableReason(req.device, req.host);
+    + sshUnreachableReason(req.device, req.address ?? req.host);
 }
 
 export async function openWireSshConnection(
   req: WireSshLoginRequest,
 ): Promise<WireSshConnectOutcome> {
-  const tcpConnector = req.connector ?? tcpConnectorFor(req.device);
+  const dialled = req.address ?? req.host;
+  const deviceConnector = req.connector ?? tcpConnectorFor(req.device);
+  const tcpConnector: TcpConnector | null = deviceConnector === null || dialled === req.host
+    ? deviceConnector
+    : (((host: string, port: number) => deviceConnector(host === req.host ? dialled : host, port)) as TcpConnector);
   if (!tcpConnector) {
     return { kind: 'unreachable', message: `ssh: connect to host ${req.host} port ${req.port}: Network is unreachable` };
   }
 
-  if (req.connector === undefined && IPAddress.tryParse(req.host) && !peerLiveness(req.device, req.host)()) {
+  if (req.connector === undefined && IPAddress.tryParse(dialled) && !peerLiveness(req.device, dialled)()) {
     return { kind: 'unreachable', message: unreachableMessage(req) };
   }
 
   const profile = sshClientProfileOf(req.device);
+  const defaultFileName = sshClientFileNameFor(req.device, req.localUser);
   const silentHandler = req.credentialless ? new SilentSshInteractionHandler('') : null;
   const hostKeyAuthority = (req.device as unknown as {
     sshHostKeyAuthority?: () => ((host: string, key: SshHostKey) => boolean) | undefined;
@@ -252,6 +293,8 @@ export async function openWireSshConnection(
     localUid: req.localUid ?? sshLocalIdentityFor(req.device, req.localUser).uid,
     localGid: req.localGid ?? sshLocalIdentityFor(req.device, req.localUser).gid,
     knownHostsPath: knownHostsPathFor(req.device, req.localUser),
+    localFileName: (path) => req.fileNames?.get(path) ?? defaultFileName(path),
+    knownHostsRemovalHint: openSshReleaseFor(req.device.getOSType()).knownHostsRemovalHint,
     credentialless: req.credentialless,
     ...(req.agent && req.identitiesOnly !== true ? { agent: req.agent } : {}),
     ...(hostKeyAuthority ? { hostKeyAuthority } : {}),
@@ -261,8 +304,9 @@ export async function openWireSshConnection(
   });
   const relaySilentOutput = (): void => {
     if (silentHandler === null || req.quiet === true) return;
-    for (const warning of silentHandler.warnings.splice(0)) for (const line of warning.split('\n')) req.io.writeLine(line, 'warning');
-    for (const notice of silentHandler.notices.splice(0)) req.io.writeLine(notice, 'info');
+    for (const { level, text } of silentHandler.takeSaid()) {
+      for (const line of level === 'warning' ? text.split('\n') : [text]) req.io.writeLine(line, level);
+    }
   };
 
   const builder = SshConnectOptionsBuilder.create()
@@ -329,12 +373,13 @@ export async function relayScriptedShell(
   const unsolicited = shell.takeUnclaimedOutput?.() ?? '';
   if (unsolicited !== '') lines.push(unsolicited.replace(/\n+$/, ''));
   if (!shell.isOpen) return { output: lines.join('\n'), exitCode: shell.remoteExitStatus?.() ?? 0 };
-  let prompt = shell.initialPrompt() ?? '';
+  let prompt = plainPrompt(shell.initialPrompt() ?? '');
   let awaitingChallenge = false;
   let remaining = skipLines;
   let ended = false;
   let nested = false;
   let ranAnyLine = false;
+  let status = 0;
   const typedLines = stdin.split('\n');
   if (typedLines[typedLines.length - 1] === '') typedLines.pop();
   for (const raw of typedLines) {
@@ -346,16 +391,17 @@ export async function relayScriptedShell(
       ? await shell.provideInput(line)
       : await shell.runLine(line);
     ranAnyLine = true;
+    status = result.exitCode;
     if (!awaitingChallenge) lines.push(`${prompt}${line}`);
     const merged = `${result.stdout}${result.stderr}`.replace(/\n+$/, '');
     if (merged.length > 0) lines.push(merged);
-    prompt = result.prompt ?? prompt;
+    prompt = result.prompt === undefined ? prompt : plainPrompt(result.prompt);
     awaitingChallenge = result.pendingInput !== undefined;
     ended = result.sessionEnded === true;
     nested = result.nested === true;
   }
   if (!ranAnyLine && prompt.length > 0 && shell.supportsInlineHelp()) lines.push(prompt);
-  return { output: lines.join('\n'), exitCode: 0 };
+  return { output: lines.join('\n'), exitCode: status };
 }
 
 /**

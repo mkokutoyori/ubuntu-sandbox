@@ -1,0 +1,6 @@
+{
+  "170": {
+    "command": "get firewall address6",
+    "reason": "the simulator also declares `all6`, kept because exported labs and earlier topologies name it"
+  }
+}

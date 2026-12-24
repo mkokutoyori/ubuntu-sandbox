@@ -80,9 +80,8 @@ describe('Built-in PL/SQL Packages', () => {
       expect(ddl).toContain('SEQ_META');
     });
 
-    test('GET_DDL for non-existent object returns null', () => {
-      const result = exec(`SELECT DBMS_METADATA.GET_DDL('TABLE', 'NONEXISTENT') FROM DUAL`);
-      expect(result.rows[0][0]).toBeNull();
+    test('GET_DDL for non-existent object raises ORA-31603', () => {
+      expect(() => exec(`SELECT DBMS_METADATA.GET_DDL('TABLE', 'NONEXISTENT') FROM DUAL`)).toThrow(/ORA-31603/);
     });
   });
 
@@ -186,7 +185,7 @@ describe('ALTER SEQUENCE', () => {
   });
 
   test('ALTER SEQUENCE NOCYCLE', () => {
-    exec(`CREATE SEQUENCE cycle_seq START WITH 1 INCREMENT BY 1 CYCLE`);
+    exec(`CREATE SEQUENCE cycle_seq START WITH 1 INCREMENT BY 1 MAXVALUE 100 CYCLE`);
     const result = exec(`ALTER SEQUENCE cycle_seq NOCYCLE`);
     expect(result.message).toContain('Sequence altered');
   });

@@ -9,7 +9,7 @@
  * lignes à `journalctl` et à `/var/log/syslog` ; ni nginx ni Apache n'ont
  * jamais écrit cela : leurs requêtes vont dans `access.log`, leurs
  * erreurs dans `error.log`, et le journal ne porte que les lignes de
- * systemd (« Started nginx.service »). Le coût n'était pas que cosmétique :
+ * systemd (« Started A high performance web server and a reverse proxy server. »). Le coût n'était pas que cosmétique :
  * chaque ligne retient ~7 Kio dans la structure binaire du journal, ce qui
  * faisait grossir la mémoire de ~15 Kio par requête, sans fin.
  *
@@ -82,7 +82,7 @@ describe('le journal et nginx', () => {
     const lab = labo();
     await demarrer(lab, SITE);
     const journal = await lab.front.executeCommand('journalctl --no-pager -q -u nginx');
-    expect(journal).toContain('nginx');
+    expect(journal).toContain('Started A high performance web server and a reverse proxy server.');
   });
 });
 

@@ -1,4 +1,6 @@
 import { PCAP_LINK_TYPES } from './PcapLinkTypes';
+import { decodePcapng } from './PcapNgFile';
+import { concatBytes } from '@/crypto/encoding';
 
 export const PCAP_MAGIC = 0xa1b2c3d4;
 export const PCAP_MAGIC_NANOSECOND = 0xa1b23c4d;
@@ -147,6 +149,7 @@ export function decodePcap(bytes: Uint8Array): PcapRead {
   if (bytes.length < 4) {
     return unreadable(`truncated dump file; tried to read 4 file header bytes, only got ${bytes.length}`);
   }
+  if (bytes[0] === 0x0a && bytes[1] === 0x0d && bytes[2] === 0x0d && bytes[3] === 0x0a) return decodePcapng(bytes);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const opened = readHeader(view);
   if ('kind' in opened) return opened;
@@ -165,7 +168,7 @@ export function decodePcap(bytes: Uint8Array): PcapRead {
       return fail(`truncated dump file; tried to read ${recordHeaderBytes} header bytes, only got ${remaining}`);
     }
     const seconds = view.getInt32(at, little);
-    const subsecond = view.getInt32(at + 4, little);
+    const subsecond = view.getUint32(at + 4, little);
     let capturedLength = view.getUint32(at + 8, little);
     let originalLength = view.getUint32(at + 12, little);
     if (swapMode === 'always' || (swapMode === 'maybe' && capturedLength > originalLength)) {
@@ -226,13 +229,7 @@ export function encodePcapRecord(record: PcapWriteRecord): Uint8Array {
 
 export function encodePcap(header: PcapWriteHeader, records: readonly PcapWriteRecord[]): Uint8Array {
   const parts = [encodePcapHeader(header), ...records.map(encodePcapRecord)];
-  const bytes = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    bytes.set(part, at);
-    at += part.length;
-  }
-  return bytes;
+  return concatBytes(parts);
 }
 
 export function recordNanoseconds(header: PcapFileHeader, record: PcapRecord): number {

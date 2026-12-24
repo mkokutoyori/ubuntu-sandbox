@@ -1,0 +1,19 @@
+
+	 G	   G2 C
+---------- ---------- ---
+	 3	    4 txt
+DEFINE VG	       =	  3 (NUMBER)
+DEFINE OG	       =	  4 (NUMBER)
+DEFINE VC	       = "txt" (CHAR)
+
+     G	       G2 C
+------ ---------- -
+   2.5		5 x
+DEFINE VG	       =	2.5 (NUMBER)
+
+G=	 2.5 OG=	 5
+C
+--
+zz
+DEFINE VG	       =	2.5 (NUMBER)
+DEFINE OG	       =	  5 (NUMBER)

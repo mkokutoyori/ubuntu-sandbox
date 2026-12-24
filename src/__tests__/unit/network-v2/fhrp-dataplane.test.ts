@@ -63,9 +63,9 @@ async function buildHsrpLan() {
   await configureHsrp(r1, 'GigabitEthernet0/0', '10.0.1.1', 1, '10.0.1.254', 200);
   await configureHsrp(r2, 'GigabitEthernet0/0', '10.0.1.2', 1, '10.0.1.254', 100);
   await run(h1, [
-    'ip link set eth0 up',
-    'ip addr add 10.0.1.10/24 dev eth0',
-    'ip route add default via 10.0.1.254',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 10.0.1.10/24 dev eth0',
+    'sudo ip route add default via 10.0.1.254',
   ]);
   return { r1, r2, sw, h1 };
 }
@@ -75,7 +75,7 @@ describe('HSRP data plane', () => {
     const { r1, h1 } = await buildHsrpLan();
     expect(r1.getHsrpAgent().getGroup('GigabitEthernet0/0', 1)?.state).toBe('active');
 
-    expect(await h1.executeCommand('ping -c 1 10.0.1.254')).toContain('0% packet loss');
+    expect(await h1.executeCommand('ping -c 1 10.0.1.254')).toMatch(/(?<![0-9])0% packet loss/);
 
     const arp = await h1.executeCommand('arp -n');
     // Virtual MAC 0000.0c07.ac01, not R1's burned-in port MAC.
@@ -103,13 +103,13 @@ describe('HSRP data plane', () => {
     await run(r2, ['enable', 'configure terminal', 'interface GigabitEthernet0/1',
       'ip address 10.0.2.2 255.255.255.0', 'no shutdown', 'end']);
     await run(h2, [
-      'ip link set eth0 up',
-      'ip addr add 10.0.2.10/24 dev eth0',
-      'ip route add default via 10.0.2.1',
+      'sudo ip link set eth0 up',
+      'sudo ip addr add 10.0.2.10/24 dev eth0',
+      'sudo ip route add default via 10.0.2.1',
     ]);
 
     // H1's gateway is the VIP: the echo crosses R1 via the virtual MAC.
-    expect(await h1.executeCommand('ping -c 1 10.0.2.10')).toContain('0% packet loss');
+    expect(await h1.executeCommand('ping -c 1 10.0.2.10')).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('fails over: standby takes the VIP after hold time and serves it', async () => {
@@ -119,7 +119,7 @@ describe('HSRP data plane', () => {
       'interface GigabitEthernet0/0', 'standby 1 timers 1 2', 'end']);
     await run(r2, ['enable', 'configure terminal',
       'interface GigabitEthernet0/0', 'standby 1 timers 1 2', 'end']);
-    expect(await h1.executeCommand('ping -c 1 10.0.1.254')).toContain('0% packet loss');
+    expect(await h1.executeCommand('ping -c 1 10.0.1.254')).toMatch(/(?<![0-9])0% packet loss/);
 
     await run(r1, ['enable', 'configure terminal',
       'interface GigabitEthernet0/0', 'shutdown', 'end']);
@@ -130,7 +130,7 @@ describe('HSRP data plane', () => {
 
     // Same virtual MAC, new owner: the cached ARP entry stays valid,
     // and the takeover gratuitous ARP re-pointed the switch CAM at R2.
-    expect(await h1.executeCommand('ping -c 1 10.0.1.254')).toContain('0% packet loss');
+    expect(await h1.executeCommand('ping -c 1 10.0.1.254')).toMatch(/(?<![0-9])0% packet loss/);
   }, 15_000);
 });
 
@@ -180,10 +180,10 @@ describe('VRRP data plane (Huawei VRP)', () => {
     expect(agent.getGroup('GE0/0/0', 5)?.state).toBe('master');
 
     await run(h1, [
-      'ip link set eth0 up',
-      'ip addr add 10.0.1.10/24 dev eth0',
+      'sudo ip link set eth0 up',
+      'sudo ip addr add 10.0.1.10/24 dev eth0',
     ]);
-    expect(await h1.executeCommand('ping -c 1 10.0.1.254')).toContain('0% packet loss');
+    expect(await h1.executeCommand('ping -c 1 10.0.1.254')).toMatch(/(?<![0-9])0% packet loss/);
     const arp = await h1.executeCommand('arp -n');
     expect(arp.toLowerCase()).toContain('00:00:5e:00:01:05');
   });

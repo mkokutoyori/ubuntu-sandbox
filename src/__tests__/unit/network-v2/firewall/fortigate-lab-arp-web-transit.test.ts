@@ -53,9 +53,9 @@ async function labo(): Promise<Labo> {
     'set allowaccess ping https ssh http', 'next', 'end',
   ]);
   await taper(pc as unknown as Cli, [
-    'ip link set eth0 up',
-    'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1',
   ]);
   return { fw, sw, pc };
 }
@@ -129,7 +129,7 @@ describe('ARP — qui demande, qui repond', () => {
 
   it('le pare-feu repond a une demande ARP pour SON adresse', async () => {
     const { pc } = await labo();
-    await pc.executeCommand('ip neigh flush all');
+    await pc.executeCommand('sudo ip neigh flush all');
 
     expect(await pc.executeCommand('ping -c 1 192.168.1.1')).toMatch(/, 0% packet loss/);
   });
@@ -214,9 +214,9 @@ describe('le trafic qui TRAVERSE le pare-feu', () => {
       'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'next', 'end',
     ]);
     await taper(serveur as unknown as Cli, [
-      'ip link set eth0 up',
-      'ip addr add 203.0.113.9/24 dev eth0',
-      'ip route add default via 203.0.113.1',
+      'sudo ip link set eth0 up',
+      'sudo ip addr add 203.0.113.9/24 dev eth0',
+      'sudo ip route add default via 203.0.113.1',
     ]);
     return { ...base, serveur };
   }

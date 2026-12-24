@@ -21,15 +21,44 @@ import type { LinuxNetKernel } from '../LinuxNetKernel';
 import type { DnsService } from '../LinuxDnsService';
 import type { Bind9Service } from '../bind9/Bind9Service';
 import type { LinuxDhcpdService } from '../dhcp/LinuxDhcpdService';
-import type { IpXfrmContext, IpLinkOpsContext, IpMaddrContext } from '../LinuxIpCommand';
+import type { IpXfrmContext, IpLinkOpsContext, IpMaddrContext, NetnsExecResult } from '../LinuxIpCommand';
 import type { LinuxProfile } from '../LinuxProfile';
 import type { LinuxFormatHelpers } from '../LinuxFormatHelpers';
 import type { RadiusClientAgent } from '@/network/radius/RadiusClientAgent';
+import type { RadiusAccountingClient } from '@/network/radius/RadiusAccountingClient';
+import type { CoaClient } from '@/network/radius/CoaClient';
 import type { GreAgent } from '@/network/gre/GreAgent';
 import type { LinuxNetworkConfigManager } from '../LinuxNetworkConfigManager';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { SshdServerConfigSnapshot } from '@/network/protocols/ssh/server/SshdServerConfig';
 import type { Signal } from '../LinuxProcessManager';
+import type { ListenerSpec } from '../freeradius/RadiusdSiteConfig';
+import type { RadiusdCheckReport, RadiusdConfigPaths, RadiusdListenOverride, RadutmpEntry } from '../freeradius/RadiusdService';
+
+export interface RadiusdCommandPort {
+  checkConfigReport(paths?: RadiusdConfigPaths): RadiusdCheckReport;
+  startFromCommandLine(listen?: RadiusdListenOverride): { ok: true } | { ok: false; errors: string[] };
+  appendLog(path: string, text: string): void;
+  utmpEntries(): RadutmpEntry[];
+  listeners(): readonly ListenerSpec[];
+  controlSocketPaths(): readonly { path: string; writable: boolean }[];
+  configuredControlSockets(): readonly string[];
+  clientListing(verbose: boolean): string[];
+  homeServerStatisticsListing(kind: 'auth' | 'acct', address: string | null, port: number | null): string[] | null;
+  clientConfig(address: string): string[] | null;
+  moduleListing(): string[];
+  socketStatisticsListing(address: string, port: number): string[] | null;
+  queueStatisticsListing(): string[];
+  threadStatisticsListing(): string[];
+  moduleMethods(name: string): string[] | null;
+  moduleFlags(name: string): string[] | null;
+  moduleConfigListing(name: string): string[] | null;
+  configValue(path: string): string | null;
+  statisticsListing(kind: 'auth' | 'acct', clientIp: string | null): string[];
+  homeServerListing(all: boolean): string[];
+  homeServerStateText(address: string, port: number): string | null;
+  setHomeServerState(address: string, port: number, state: 'alive' | 'dead' | 'down'): boolean;
+}
 
 export interface LinuxCommandContext {
   /** Kernel-level services: VFS, users, iptables, services, processes. */
@@ -56,19 +85,23 @@ export interface LinuxCommandContext {
   /** Real GRE tunnel engine backing `ip tunnel` — absent on devices without GRE support. */
   readonly greAgent?: GreAgent;
 
+  readonly wireguard?: {
+    names(): string[];
+    device(name: string): import('@/network/wireguard/WireGuardDevice').WireGuardDevice | undefined;
+    setListenPort(name: string, port: number): string | null;
+    resolve(host: string): string | null;
+    nowMs(): number;
+  };
+
   /** Virtual interface CRUD for `ip link add/delete` (veth, vlan, dummy). */
   readonly linkOps?: IpLinkOpsContext;
 
-  /**
-   * Network namespace CRUD + exec for `ip netns`. `exec` runs a nested
-   * command with the namespace's own routing/ARP state swapped in, so it
-   * is async even though every other `ip` subcommand is synchronous.
-   */
   readonly netns?: {
     add(name: string): string;
     remove(name: string): string;
     list(): string[];
-    exec(name: string, cmdLine: string): Promise<string>;
+    exec(name: string, command: readonly string[], stdin?: string): Promise<NetnsExecResult>;
+    execSync(name: string, command: readonly string[], stdin?: string): NetnsExecResult;
   };
 
   /** IPv4 multicast membership (IGMP) backing `ip maddr add/del/show`. */
@@ -87,13 +120,18 @@ export interface LinuxCommandContext {
    */
   readonly radtestClient?: RadiusClientAgent;
 
+  readonly radiusd?: RadiusdCommandPort;
+
+  readonly radacctClient?: RadiusAccountingClient;
+
+  readonly coaClient?: CoaClient;
+
+  readonly openRadiusSockets?: () => () => void;
+  readonly charon?: import('../ipsec/Charon').Charon;
+
   readonly tlsTrustAnchors: readonly X509Certificate[];
 
-  /**
-   * `update-ca-certificates` — la seule porte par laquelle un certificat
-   * pose par l'operateur entre dans le magasin systeme.
-   */
-  readonly addTlsTrustAnchor?: (cert: X509Certificate) => void;
+  readonly updateTrustStore: (options: { readonly verbose: boolean; readonly fresh: boolean }) => { readonly stdout: string[]; readonly stderr: string[] };
 
   /**
    * The sshd daemon's *live, cached* effective configuration — reflects

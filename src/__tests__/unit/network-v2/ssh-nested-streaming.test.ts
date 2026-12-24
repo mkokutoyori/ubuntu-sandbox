@@ -7,6 +7,7 @@
  * The ip monitor case also pinned a gap on the way: a secondary address added with ip addr add was never announced on
  * the bus, so monitor stayed silent.  The ping and journalctl -f cases already in the file are the witnesses.
  */
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -53,7 +54,7 @@ describe('SSH Windows -> Linux is a transparent transport for behaviour', () => 
 
   beforeEach(async () => {
     EquipmentRegistry.resetInstance();
-    win = new WindowsPC('windows-pc', 'PC1', 0, 0);
+    win = acceptNewHostKeys(new WindowsPC('windows-pc', 'PC1', 0, 0));
     const linux = new LinuxPC('linux-pc', 'PC2', 0, 0);
     linuxHost = linux;
     const sw = new CiscoSwitch('switch-cisco', 'SW', 24, 0, 0);
@@ -61,7 +62,7 @@ describe('SSH Windows -> Linux is a transparent transport for behaviour', () => 
     new Cable('c1').connect(win.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(linux.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
     await win.executeCommand('netsh interface ip set address "Ethernet0" static 192.168.1.10 255.255.255.0');
-    await linux.executeCommand('ifconfig eth0 192.168.1.20');
+    await linux.executeCommand('sudo ifconfig eth0 192.168.1.20');
     await linux.executeCommand('sudo sysctl -w kernel.dmesg_restrict=0');
     host = new WindowsTerminalSession('term-1', win);
     await host.init?.();
@@ -171,7 +172,7 @@ describe('SSH Windows -> Linux is a transparent transport for behaviour', () => 
     await sshLogin(host, 'ssh user@192.168.1.20', 'admin');
     runOnForeground(host, 'ip monitor address');
     await tick();
-    await linuxHost.executeCommand('ip addr add 10.9.9.9/24 dev eth0');
+    await linuxHost.executeCommand('sudo ip addr add 10.9.9.9/24 dev eth0');
     await waitFor(host, (l) => l.some((t) => /10\.9\.9\.9/.test(t)));
     expect(texts(host).some((t) => /10\.9\.9\.9/.test(t))).toBe(true);
     host.handleKey(key('c', { ctrlKey: true }));

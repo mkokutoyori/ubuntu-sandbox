@@ -15,14 +15,13 @@
  * standalone interpreter (no Windows device) keeps working unchanged.
  */
 
-import { PSRuntime, PSRuntimeError } from '@/powershell/runtime/PSRuntime';
+import { PSRuntime, PSRuntimeError, type RemoteScript, type RemoteStreamItem } from '@/powershell/runtime/PSRuntime';
 import { CmdletRegistry }            from '@/powershell/runtime/PSCmdletRegistry';
 import { nullProviders }            from '@/powershell/providers/NullProviders';
 import type { PSProviders }          from '@/powershell/providers/PSProviders';
 import { registerCoreCmdlets }       from '@/powershell/cmdlets/core/index';
 import type { PSValue }              from '@/powershell/runtime/PSEnvironment';
 import { AwaitedWork, type NativeResult } from '@/powershell/nativeAsync';
-import type { PSScriptBlock }        from '@/powershell/parser/PSASTNode';
 import type { ParameterValueKind } from '@/powershell/cmdlets/ICmdlet';
 
 // Re-export PSRuntimeError so existing imports like
@@ -99,6 +98,14 @@ export class PSInterpreter {
 
   provideNativeResult(result: NativeResult): void { this.runtime.provideNativeResult(result); }
 
+  awaitsBareCommand(): boolean { return this.runtime.awaitsBareCommand(); }
+
+  shownBeforeFailure(): string { return this.runtime.shownBeforeFailure(); }
+
+  stopPipeline(): string {
+    return this.runtime.stopPipeline();
+  }
+
   async settleAwaited(step: unknown): Promise<boolean> {
     if (!(step instanceof AwaitedWork)) return false;
     this.runtime.provideAwaited(step.key, await step.work());
@@ -113,9 +120,11 @@ export class PSInterpreter {
     this.runtime.setVariable(name, value);
   }
 
-  invokeRemote(block: PSScriptBlock, positionalArgs: PSValue[] = []): PSValue {
-    return this.runtime.invokeScriptBlock(block, {}, positionalArgs, this.runtime.global);
-  }
+  adoptUserProfile(path: string): void { this.runtime.adoptUserProfile(path); }
+
+  beginInvocation(request: RemoteScript): void { this.runtime.beginInvocation(request); }
+
+  resumeInvocation(): RemoteStreamItem[] { return this.runtime.resumeInvocation(); }
 
   foreignLocation(): string | null {
     return this.runtime.locations.foreign;

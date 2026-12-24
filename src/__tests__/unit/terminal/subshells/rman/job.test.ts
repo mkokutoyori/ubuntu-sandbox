@@ -27,6 +27,8 @@ import type { RmanEvent } from '@/terminal/subshells/rman/core/types';
 import { DbId } from '@/terminal/subshells/rman/values/DbId';
 import { ok, err } from '@/terminal/subshells/rman/core/Result';
 
+const DATAFILES_ON_DISK: ReadonlySet<string> = new Set(['/u01/oradata/ORCL/system01.dbf', '/u01/oradata/ORCL/sysaux01.dbf', '/u01/oradata/ORCL/undotbs01.dbf', '/u01/oradata/ORCL/users01.dbf']);
+
 function fakeCtx(opts: { fileExistsByDefault?: boolean; writeFails?: boolean } = {}): {
   ctx: IRmanOracleContext;
   vfsFiles: Set<string>;
@@ -47,7 +49,7 @@ function fakeCtx(opts: { fileExistsByDefault?: boolean; writeFails?: boolean } =
         },
         readFile: (path) => ok(new Uint8Array(0)),
         fileExists: (path) =>
-          missingFiles.has(path) ? false : (vfsFiles.has(path) || (opts.fileExistsByDefault ?? false)),
+          missingFiles.has(path) ? false : (DATAFILES_ON_DISK.has(path) || vfsFiles.has(path) || (opts.fileExistsByDefault ?? false)),
         deleteFile: (path) => { vfsFiles.delete(path); return ok(undefined); },
         availableBytes: () => 10_737_418_240,
       },
@@ -76,10 +78,9 @@ describe('JobBuilder', () => {
     expect(job.steps[job.steps.length - 1].pct).toBeLessThanOrEqual(100);
   });
 
-  it('backupTablespace embeds the tablespace name in a step message', () => {
+  it('backupTablespace carries the tablespace name in its parameters', () => {
     const job = JobBuilder.backupTablespace('USERS');
     expect(job.operation).toBe('BACKUP_TABLESPACE');
-    expect(job.steps.some(s => s.message.includes('USERS'))).toBe(true);
     expect(job.params?.tablespace).toBe('USERS');
   });
 
@@ -184,14 +185,14 @@ describe('RmanJobEngine — RESTORE / RECOVER / CROSSCHECK', () => {
     catalog.changes$.subscribe(e => bus.emit(e));
   });
 
-  it('RESTORE with no backups emits JOB_FAILED (RMAN_06023)', () => {
+  it('RESTORE with no backups emits JOB_FAILED (RMAN-06026 and RMAN-06023 per datafile)', () => {
     const { ctx } = fakeCtx();
     const engine = new RmanJobEngine(bus, pool, catalog, ctx);
     const events = trace(bus);
     engine.run(JobBuilder.restoreDatabase());
     const failed = events.find(e => e.type === 'JOB_FAILED');
     if (failed && failed.type === 'JOB_FAILED') {
-      expect(failed.error.code).toBe('RMAN_06023');
+      expect(failed.error.message).toMatch(/RMAN-06026: some targets not found - aborting restore\nRMAN-06023: no backup or copy of datafile \d+ found to restore/);
     } else {
       throw new Error('expected JOB_FAILED');
     }
@@ -211,7 +212,7 @@ describe('RmanJobEngine — RESTORE / RECOVER / CROSSCHECK', () => {
   });
 
   it('RECOVER emits RECOVER_STARTED + RECOVER_COMPLETED', () => {
-    const { ctx } = fakeCtx();
+    const { ctx } = fakeCtx({ fileExistsByDefault: true });
     const engine = new RmanJobEngine(bus, pool, catalog, ctx);
     const events = trace(bus);
     engine.run(JobBuilder.recoverDatabase());

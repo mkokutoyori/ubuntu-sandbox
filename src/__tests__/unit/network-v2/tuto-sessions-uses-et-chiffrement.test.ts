@@ -178,7 +178,7 @@ describe('`show ssh` decrit les algorithmes NEGOCIES', () => {
       await d.executeCommand('end');
     }
     allowLegacyIosSsh(pc);
-    const attempt = await tryInterpretSshLaunch(`ssh ${ROUTER_SSH_USER}@10.0.0.6`, {
+    const attempt = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new ${ROUTER_SSH_USER}@10.0.0.6`, {
       defaultUser: 'root',
       sourceIp: '10.0.0.1',
       sourceDevice: pc,

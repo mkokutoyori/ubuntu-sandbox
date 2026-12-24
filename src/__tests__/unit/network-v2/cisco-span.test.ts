@@ -41,8 +41,8 @@ describe('Cisco SPAN — port mirror config + forwarding', () => {
 
   it('rx mirror copies ingressed frames onto the destination port', async () => {
     const { sw, pcA, pcB, pcMirror } = await buildLab();
-    await pcA.executeCommand('ifconfig eth0 10.0.0.1');
-    await pcB.executeCommand('ifconfig eth0 10.0.0.2');
+    await pcA.executeCommand('sudo ifconfig eth0 10.0.0.1');
+    await pcB.executeCommand('sudo ifconfig eth0 10.0.0.2');
     await sw.executeCommand('enable');
     await sw.executeCommand('configure terminal');
     await sw.executeCommand('monitor session 1 source interface FastEthernet0/1 rx');
@@ -58,8 +58,8 @@ describe('Cisco SPAN — port mirror config + forwarding', () => {
 
   it('tx mirror copies frames sent out the source port', async () => {
     const { sw, pcA, pcB, pcMirror } = await buildLab();
-    await pcA.executeCommand('ifconfig eth0 10.0.0.1');
-    await pcB.executeCommand('ifconfig eth0 10.0.0.2');
+    await pcA.executeCommand('sudo ifconfig eth0 10.0.0.1');
+    await pcB.executeCommand('sudo ifconfig eth0 10.0.0.2');
     await sw.executeCommand('enable');
     await sw.executeCommand('configure terminal');
     await sw.executeCommand('monitor session 2 source interface FastEthernet0/2 tx');
@@ -75,8 +75,8 @@ describe('Cisco SPAN — port mirror config + forwarding', () => {
 
   it('both direction captures both rx ingress and tx egress', async () => {
     const { sw, pcA, pcB, pcMirror } = await buildLab();
-    await pcA.executeCommand('ifconfig eth0 10.0.0.1');
-    await pcB.executeCommand('ifconfig eth0 10.0.0.2');
+    await pcA.executeCommand('sudo ifconfig eth0 10.0.0.1');
+    await pcB.executeCommand('sudo ifconfig eth0 10.0.0.2');
     await sw.executeCommand('enable');
     await sw.executeCommand('configure terminal');
     await sw.executeCommand('monitor session 3 source interface FastEthernet0/1 both');
@@ -94,8 +94,8 @@ describe('Cisco SPAN — port mirror config + forwarding', () => {
 
   it('no monitor session removes the mirror — destination no longer sees the traffic', async () => {
     const { sw, pcA, pcB, pcMirror } = await buildLab();
-    await pcA.executeCommand('ifconfig eth0 10.0.0.1');
-    await pcB.executeCommand('ifconfig eth0 10.0.0.2');
+    await pcA.executeCommand('sudo ifconfig eth0 10.0.0.1');
+    await pcB.executeCommand('sudo ifconfig eth0 10.0.0.2');
     await sw.executeCommand('enable');
     await sw.executeCommand('configure terminal');
     await sw.executeCommand('monitor session 4 source interface FastEthernet0/1 both');
@@ -135,9 +135,9 @@ describe('Cisco SPAN — port mirror config + forwarding', () => {
     await sw.executeCommand('end');
     const out = await sw.executeCommand('show monitor session 7');
     expect(out).toContain('Session 7');
-    expect(out).toMatch(/RX Only\s+:\s+FastEthernet0\/1/);
-    expect(out).toMatch(/TX Only\s+:\s+FastEthernet0\/2/);
-    expect(out).toMatch(/Destination Ports\s+:\s+FastEthernet0\/8/);
+    expect(out).toMatch(/RX Only\s+:\s+Fa0\/1/);
+    expect(out).toMatch(/TX Only\s+:\s+Fa0\/2/);
+    expect(out).toMatch(/Destination Ports\s+:\s+Fa0\/8/);
   });
 
   it('show monitor (no args) lists every session', async () => {
@@ -156,8 +156,8 @@ describe('Cisco SPAN — port mirror config + forwarding', () => {
 
   it('mirroring does not loop when the destination port is also an egress path', async () => {
     const { sw, pcA, pcB, pcMirror } = await buildLab();
-    await pcA.executeCommand('ifconfig eth0 10.0.0.1');
-    await pcB.executeCommand('ifconfig eth0 10.0.0.2');
+    await pcA.executeCommand('sudo ifconfig eth0 10.0.0.1');
+    await pcB.executeCommand('sudo ifconfig eth0 10.0.0.2');
     await sw.executeCommand('enable');
     await sw.executeCommand('configure terminal');
     await sw.executeCommand('monitor session 8 source interface FastEthernet0/2 tx');
@@ -173,15 +173,15 @@ describe('Cisco SPAN — port mirror config + forwarding', () => {
 
   it('rx mirror captures ARP and ICMP request alike', async () => {
     const { sw, pcA, pcB, pcMirror } = await buildLab();
-    await pcA.executeCommand('ifconfig eth0 10.0.0.1');
-    await pcB.executeCommand('ifconfig eth0 10.0.0.2');
+    await pcA.executeCommand('sudo ifconfig eth0 10.0.0.1');
+    await pcB.executeCommand('sudo ifconfig eth0 10.0.0.2');
     await sw.executeCommand('enable');
     await sw.executeCommand('configure terminal');
     await sw.executeCommand('monitor session 9 source interface FastEthernet0/1 rx');
     await sw.executeCommand('monitor session 9 destination interface FastEthernet0/8');
     await sw.executeCommand('end');
 
-    await pcA.executeCommand('arp -d 10.0.0.2');
+    await pcA.executeCommand('sudo arp -d 10.0.0.2');
     const mirrored = captureFramesOn(pcMirror);
     await pcA.executeCommand('ping -c 1 10.0.0.2');
 

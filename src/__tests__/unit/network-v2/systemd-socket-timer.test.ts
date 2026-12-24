@@ -8,7 +8,6 @@ import { VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
 import { LinuxProcessManager } from '@/network/devices/linux/LinuxProcessManager';
 import { LinuxServiceManager } from '@/network/devices/linux/LinuxServiceManager';
 import { cmdSystemctl } from '@/network/devices/linux/LinuxProcessCommands';
-import { parseTimeSpan } from '@/network/devices/linux/systemd/TimeSpan';
 
 const UNIT_DIR = '/usr/lib/systemd/system';
 const SERVICE_BODY = ['[Unit]', '[Service]', 'ExecStart=/x'].join('\n');
@@ -21,29 +20,20 @@ function buildStack(units: Record<string, string>) {
     vfs.writeFile(`${UNIT_DIR}/${file}`, body, 0, 0, 0o644);
   }
   sm.daemonReload();
-  return { vfs, sm };
+  const clock = { now: Date.now() };
+  sm.setClock(() => clock.now);
+  const tick = (at: Date): void => { clock.now = at.getTime(); sm.timerTick(); };
+  return { vfs, sm, clock, tick };
+}
+
+function tickAt(sm: LinuxServiceManager, moment: Date): void {
+  sm.setClock(() => moment.getTime());
+  sm.timerTick();
 }
 
 function secondsAfter(base: Date, seconds: number): Date {
   return new Date(base.getTime() + seconds * 1000);
 }
-
-describe('parseTimeSpan', () => {
-  it('parses bare numbers as seconds', () => {
-    expect(parseTimeSpan('30')).toBe(30);
-  });
-
-  it('parses unit suffixes and compound spans', () => {
-    expect(parseTimeSpan('5s')).toBe(5);
-    expect(parseTimeSpan('2min')).toBe(120);
-    expect(parseTimeSpan('1h 30min')).toBe(5400);
-    expect(parseTimeSpan('1d')).toBe(86400);
-  });
-
-  it('rejects unknown units', () => {
-    expect(parseTimeSpan('5 parsecs')).toBeUndefined();
-  });
-});
 
 describe('systemd .timer units', () => {
   it('loads a .timer unit and start activates it without a process', () => {
@@ -61,97 +51,97 @@ describe('systemd .timer units', () => {
   });
 
   it('fires the matching service when OnActiveSec elapses', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'backup.timer': ['[Unit]', '[Timer]', 'OnActiveSec=30'].join('\n'),
       backup: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('backup.timer');
 
-    sm.timerTick(secondsAfter(armedAt, 20));
+    tickAt(sm, secondsAfter(armedAt, 20));
     expect(sm.isActive('backup')).toBe(false);
 
-    sm.timerTick(secondsAfter(armedAt, 40));
+    tickAt(sm, secondsAfter(armedAt, 40));
     expect(sm.isActive('backup')).toBe(true);
   });
 
   it('does not re-fire a one-shot OnActiveSec timer', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'backup.timer': ['[Unit]', '[Timer]', 'OnActiveSec=10'].join('\n'),
       backup: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('backup.timer');
-    sm.timerTick(secondsAfter(armedAt, 15));
+    tickAt(sm, secondsAfter(armedAt, 15));
     expect(sm.isActive('backup')).toBe(true);
     sm.stop('backup');
 
-    sm.timerTick(secondsAfter(armedAt, 3600));
+    tickAt(sm, secondsAfter(armedAt, 3600));
 
     expect(sm.isActive('backup')).toBe(false);
   });
 
   it('OnUnitActiveSec re-fires after the previous trigger', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'backup.timer': ['[Unit]', '[Timer]', 'OnActiveSec=10', 'OnUnitActiveSec=60'].join('\n'),
       backup: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('backup.timer');
-    sm.timerTick(secondsAfter(armedAt, 15));
+    tickAt(sm, secondsAfter(armedAt, 15));
     expect(sm.isActive('backup')).toBe(true);
     sm.stop('backup');
 
-    sm.timerTick(secondsAfter(armedAt, 40));
+    tickAt(sm, secondsAfter(armedAt, 40));
     expect(sm.isActive('backup')).toBe(false);
 
-    sm.timerTick(secondsAfter(armedAt, 90));
+    tickAt(sm, secondsAfter(armedAt, 90));
     expect(sm.isActive('backup')).toBe(true);
   });
 
   it('stopping the timer disarms it', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'backup.timer': ['[Unit]', '[Timer]', 'OnActiveSec=10'].join('\n'),
       backup: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('backup.timer');
     sm.stop('backup.timer');
 
-    sm.timerTick(secondsAfter(armedAt, 3600));
+    tickAt(sm, secondsAfter(armedAt, 3600));
 
     expect(sm.isActive('backup')).toBe(false);
     expect(sm.isActive('backup.timer')).toBe(false);
   });
 
   it('Unit= overrides the activated service', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'cleanup.timer': ['[Unit]', '[Timer]', 'OnActiveSec=10', 'Unit=purge.service'].join('\n'),
       purge: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('cleanup.timer');
 
-    sm.timerTick(secondsAfter(armedAt, 15));
+    tickAt(sm, secondsAfter(armedAt, 15));
 
     expect(sm.isActive('purge')).toBe(true);
   });
 
   it('OnCalendar=hourly fires at the top of the next hour', () => {
-    const { sm } = buildStack({
+    const { sm, clock, tick } = buildStack({
       'report.timer': ['[Unit]', '[Timer]', 'OnCalendar=hourly'].join('\n'),
       report: SERVICE_BODY,
     });
-    const armedAt = new Date();
+    const armedAt = new Date(clock.now);
     sm.start('report.timer');
     const nextHour = new Date(armedAt);
     nextHour.setMinutes(0, 0, 0);
     nextHour.setHours(nextHour.getHours() + 1);
 
-    sm.timerTick(new Date(nextHour.getTime() - 5000));
+    tickAt(sm, new Date(nextHour.getTime() - 5000));
     expect(sm.isActive('report')).toBe(false);
 
-    sm.timerTick(new Date(nextHour.getTime() + 5000));
+    tickAt(sm, new Date(nextHour.getTime() + 5000));
     expect(sm.isActive('report')).toBe(true);
   });
 
@@ -168,7 +158,7 @@ describe('systemd .timer units', () => {
     expect(out.output).toContain('backup.timer');
     expect(out.output).toContain('backup.service');
     // « 1 timers listed » datait d'une machine sans aucun timer d'usine.
-    // Ubuntu en livre six, désormais présents ici aussi, et `backup`
+    // Ubuntu en livre dix, désormais présents ici aussi, et `backup`
     // s'ajoute à eux. Filtrer sur le nom montre celui qu'on visait.
     const seul = cmdSystemctl(['list-timers', 'backup.timer'], sm);
     expect(seul.output).toContain('1 timers listed.');
@@ -239,10 +229,10 @@ describe('systemd .socket units', () => {
     const out = cmdSystemctl(['list-sockets'], sm);
 
     expect(out.exitCode).toBe(0);
-    expect(out.output).toContain('0.0.0.0:7777');
+    expect(out.output).toContain('[::]:7777');
     expect(out.output).toContain('echo.socket');
     expect(out.output).toContain('echo.service');
-    expect(out.output).toContain('1 sockets listed.');
+    expect(out.output).toContain('8 sockets listed.');
   });
 
   it('systemctl status renders active (listening) for a socket unit', () => {
@@ -281,14 +271,14 @@ describe('socket activation over a real cable', () => {
     vfsOf(server).writeFile('/etc/systemd/system/relay.socket',
       ['[Unit]', 'Description=Relay Socket', '[Socket]', 'ListenStream=7777'].join('\n'), 0, 0, 0o644);
     vfsOf(server).writeFile('/etc/systemd/system/relay.service',
-      ['[Unit]', 'Description=Relay', '[Service]', 'ExecStart=/usr/bin/relay'].join('\n'), 0, 0, 0o644);
-    await server.executeCommand('systemctl daemon-reload');
+      ['[Unit]', 'Description=Relay', '[Service]', 'ExecStart=/usr/bin/sleep infinity'].join('\n'), 0, 0, 0o644);
+    await server.executeCommand('sudo systemctl daemon-reload');
     return { server, client };
   }
 
   it('a TCP connection to the socket port starts the service on the server', async () => {
     const { server, client } = await buildLab();
-    await server.executeCommand('systemctl start relay.socket');
+    await server.executeCommand('sudo systemctl start relay.socket');
     expect((await server.executeCommand('systemctl is-active relay')).trim()).toBe('inactive');
 
     const connected = client.tcpProbeSync(new IPAddress(SERVER_IP), 7777);
@@ -299,9 +289,9 @@ describe('socket activation over a real cable', () => {
 
   it('the socket port refuses connections once the socket unit is stopped', async () => {
     const { server, client } = await buildLab();
-    await server.executeCommand('systemctl start relay.socket');
-    await server.executeCommand('systemctl stop relay.socket');
-    await server.executeCommand('systemctl stop relay');
+    await server.executeCommand('sudo systemctl start relay.socket');
+    await server.executeCommand('sudo systemctl stop relay.socket');
+    await server.executeCommand('sudo systemctl stop relay');
 
     const connected = client.tcpProbeSync(new IPAddress(SERVER_IP), 7777);
 
@@ -313,11 +303,10 @@ describe('socket activation over a real cable', () => {
     const { server } = await buildLab();
     vfsOf(server).writeFile('/etc/systemd/system/sweep.timer',
       ['[Unit]', '[Timer]', 'OnActiveSec=30', 'Unit=relay.service'].join('\n'), 0, 0, 0o644);
-    await server.executeCommand('systemctl daemon-reload');
-    const armedAt = new Date();
-    await server.executeCommand('systemctl start sweep.timer');
+    await server.executeCommand('sudo systemctl daemon-reload');
+    await server.executeCommand('sudo systemctl start sweep.timer');
 
-    server.cronTick(new Date(armedAt.getTime() + 60_000));
+    await server.executeCommand('sleep 91');
 
     expect((await server.executeCommand('systemctl is-active relay')).trim()).toBe('active');
   });

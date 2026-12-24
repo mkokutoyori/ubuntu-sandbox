@@ -241,7 +241,7 @@ describe('IGMP host client — CLI surfaces (P1)', () => {
   it('Linux: ip maddr add joins and ip maddr show lists it', async () => {
     const { pc, r } = lab();
     const sent = tap(pc, 'eth0');
-    expect(await pc.executeCommand('ip maddr add 239.20.20.20 dev eth0')).toBe('');
+    expect(await pc.executeCommand('sudo ip maddr add 239.20.20.20 dev eth0')).toBe('');
     expect(sent.some(s => s.igmp.groupAddress === '239.20.20.20')).toBe(true);
     expect(r.getIgmpAgent().hasMember('GigabitEthernet0/0', '239.20.20.20')).toBe(true);
 
@@ -252,15 +252,15 @@ describe('IGMP host client — CLI surfaces (P1)', () => {
 
   it('Linux: ip maddr del leaves the group', async () => {
     const { pc, r } = lab();
-    await pc.executeCommand('ip maddr add 239.21.21.21 dev eth0');
-    expect(await pc.executeCommand('ip maddr del 239.21.21.21 dev eth0')).toBe('');
+    await pc.executeCommand('sudo ip maddr add 239.21.21.21 dev eth0');
+    expect(await pc.executeCommand('sudo ip maddr del 239.21.21.21 dev eth0')).toBe('');
     expect(r.getIgmpAgent().hasMember('GigabitEthernet0/0', '239.21.21.21')).toBe(false);
   });
 
   it('Linux: ip maddr rejects a missing dev and an unknown interface', async () => {
     const { pc } = lab();
-    expect(await pc.executeCommand('ip maddr add 239.22.22.22')).toMatch(/"dev" argument is required/);
-    expect(await pc.executeCommand('ip maddr add 239.22.22.22 dev eth9')).toMatch(/Cannot find device "eth9"/);
+    expect(await pc.executeCommand('sudo ip maddr add 239.22.22.22')).toMatch(/"dev" argument is required/);
+    expect(await pc.executeCommand('sudo ip maddr add 239.22.22.22 dev eth9')).toMatch(/Cannot find device "eth9"/);
   });
 
   it('Windows: netsh interface ipv4 show joins lists the joined groups', async () => {

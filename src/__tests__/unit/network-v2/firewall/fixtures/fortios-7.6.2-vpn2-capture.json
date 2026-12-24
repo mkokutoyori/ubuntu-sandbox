@@ -1,0 +1,1428 @@
+{
+ "image": "FortiOS 7.6.2 build3462 (FGVMK6)",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "index": 0,
+   "command": "config system console",
+   "prompt": "",
+   "output": null
+  },
+  {
+   "index": 1,
+   "command": "set output standard",
+   "prompt": "",
+   "output": null
+  },
+  {
+   "index": 2,
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 3,
+   "command": "config vpn l2tp",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 4,
+   "command": "show full",
+   "prompt": "vr-fortinet (l2tp) #",
+   "output": "config vpn l2tp\n    set status disable\n    set lcp-max-echo-fails 3\n    set hello-interval 60\nend"
+  },
+  {
+   "index": 5,
+   "command": "set status enable",
+   "prompt": "vr-fortinet (l2tp) #",
+   "output": ""
+  },
+  {
+   "index": 6,
+   "command": "set status maybe",
+   "prompt": "vr-fortinet (l2tp) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 7,
+   "command": "set eip 999.9.9.9",
+   "prompt": "vr-fortinet (l2tp) #",
+   "output": "invalid ip address\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 8,
+   "command": "set eip 10.9.0.20",
+   "prompt": "vr-fortinet (l2tp) #",
+   "output": ""
+  },
+  {
+   "index": 9,
+   "command": "set sip 10.9.0.10",
+   "prompt": "vr-fortinet (l2tp) #",
+   "output": ""
+  },
+  {
+   "index": 10,
+   "command": "set sip 999.9.9.9",
+   "prompt": "vr-fortinet (l2tp) #",
+   "output": "invalid ip address\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 11,
+   "command": "set usrgrp bogus",
+   "prompt": "vr-fortinet (l2tp) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'bogus'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 12,
+   "command": "set enforce-ipsec-interface enable",
+   "prompt": "vr-fortinet (l2tp) #",
+   "output": "command parse error before 'enforce-ipsec-interface'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 13,
+   "command": "set enforce-ipsec-interface maybe",
+   "prompt": "vr-fortinet (l2tp) #",
+   "output": "command parse error before 'enforce-ipsec-interface'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 14,
+   "command": "get",
+   "prompt": "vr-fortinet (l2tp) #",
+   "output": "status              : enable\neip                 : 10.9.0.20\nsip                 : 10.9.0.10\nenforce-ipsec       : disable\nlcp-echo-interval   : 5\nlcp-max-echo-fails  : 3\nhello-interval      : 60\ncompress            : disable\nusrgrp              :"
+  },
+  {
+   "index": 15,
+   "command": "unset status",
+   "prompt": "vr-fortinet (l2tp) #",
+   "output": ""
+  },
+  {
+   "index": 16,
+   "command": "end",
+   "prompt": "vr-fortinet (l2tp) #",
+   "output": ""
+  },
+  {
+   "index": 17,
+   "command": "config vpn pptp",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 18,
+   "command": "show full",
+   "prompt": "vr-fortinet (pptp) #",
+   "output": "config vpn pptp\n    set status disable\nend"
+  },
+  {
+   "index": 19,
+   "command": "set status enable",
+   "prompt": "vr-fortinet (pptp) #",
+   "output": ""
+  },
+  {
+   "index": 20,
+   "command": "set status maybe",
+   "prompt": "vr-fortinet (pptp) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 21,
+   "command": "set eip 10.9.1.20",
+   "prompt": "vr-fortinet (pptp) #",
+   "output": ""
+  },
+  {
+   "index": 22,
+   "command": "set sip 10.9.1.10",
+   "prompt": "vr-fortinet (pptp) #",
+   "output": ""
+  },
+  {
+   "index": 23,
+   "command": "set usrgrp bogus",
+   "prompt": "vr-fortinet (pptp) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'bogus'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 24,
+   "command": "set ip-mode bogus",
+   "prompt": "vr-fortinet (pptp) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 25,
+   "command": "set ip-mode range",
+   "prompt": "vr-fortinet (pptp) #",
+   "output": ""
+  },
+  {
+   "index": 26,
+   "command": "set local-ip 999.9.9.9",
+   "prompt": "vr-fortinet (pptp) #",
+   "output": "command parse error before 'local-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 27,
+   "command": "set local-ip 10.9.1.1",
+   "prompt": "vr-fortinet (pptp) #",
+   "output": "command parse error before 'local-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 28,
+   "command": "get",
+   "prompt": "vr-fortinet (pptp) #",
+   "output": "status              : enable\nip-mode             : range\neip                 : 10.9.1.20\nsip                 : 10.9.1.10\nusrgrp              :"
+  },
+  {
+   "index": 29,
+   "command": "unset status",
+   "prompt": "vr-fortinet (pptp) #",
+   "output": ""
+  },
+  {
+   "index": 30,
+   "command": "end",
+   "prompt": "vr-fortinet (pptp) #",
+   "output": ""
+  },
+  {
+   "index": 31,
+   "command": "config vpn ocvpn",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'ocvpn'\nCommand fail. Return code 1"
+  },
+  {
+   "index": 32,
+   "command": "show full",
+   "prompt": "vr-fortinet #",
+   "output": null
+  },
+  {
+   "index": 33,
+   "command": "set status enable",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 34,
+   "command": "set status maybe",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 35,
+   "command": "set multipath enable",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 36,
+   "command": "set multipath maybe",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 37,
+   "command": "set nat enable",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 38,
+   "command": "set nat maybe",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 39,
+   "command": "set wan-interface bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 40,
+   "command": "set wan-interface \"port1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 41,
+   "command": "set ip-allocation-block 999.1.1.1/24",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 42,
+   "command": "set ip-allocation-block 10.254.0.0/16",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 43,
+   "command": "set role bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 44,
+   "command": "set role spoke",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 45,
+   "command": "get",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 46,
+   "command": "unset status",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 47,
+   "command": "unset multipath",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 48,
+   "command": "unset nat",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 49,
+   "command": "unset wan-interface",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 50,
+   "command": "unset ip-allocation-block",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 51,
+   "command": "unset role",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 52,
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 53,
+   "command": "config vpn certificate setting",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 54,
+   "command": "show full",
+   "prompt": "vr-fortinet (setting) #",
+   "output": null
+  },
+  {
+   "index": 55,
+   "command": "set ocsp-status enable",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 56,
+   "command": "set ocsp-status maybe",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 57,
+   "command": "set ocsp-default-server bogus",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'bogus'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 58,
+   "command": "set strict-ocsp-check enable",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 59,
+   "command": "set strict-ocsp-check maybe",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 60,
+   "command": "set ssl-min-proto-version bogus",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 61,
+   "command": "set ssl-min-proto-version TLSv1-2",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'TLSv1-2'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 62,
+   "command": "set certname-rsa1024 bogus",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'bogus'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 63,
+   "command": "set certname-rsa2048 bogus",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'bogus'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 64,
+   "command": "set check-ca-cert enable",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 65,
+   "command": "set check-ca-cert maybe",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 66,
+   "command": "set check-ca-chain enable",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 67,
+   "command": "set subject-match bogus",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 68,
+   "command": "set subject-match substring",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 69,
+   "command": "set cmp-save-extra-certs enable",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 70,
+   "command": "set cmp-key-usage-checking enable",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 71,
+   "command": "set cert-expire-warning 0",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 72,
+   "command": "set cert-expire-warning 999",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "The cert-expire-warning value 999 must be in the range of 0-100.\n\nvalue parse error before '999'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 73,
+   "command": "set cert-expire-warning 14",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 74,
+   "command": "get",
+   "prompt": "vr-fortinet (setting) #",
+   "output": null
+  },
+  {
+   "index": 75,
+   "command": "unset ocsp-status",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 76,
+   "command": "unset strict-ocsp-check",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 77,
+   "command": "unset ssl-min-proto-version",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 78,
+   "command": "unset check-ca-cert",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 79,
+   "command": "unset check-ca-chain",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 80,
+   "command": "unset subject-match",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 81,
+   "command": "unset cmp-save-extra-certs",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 82,
+   "command": "unset cmp-key-usage-checking",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 83,
+   "command": "unset cert-expire-warning",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 84,
+   "command": "end",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 85,
+   "command": "config vpn certificate crl",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 86,
+   "command": "show",
+   "prompt": "vr-fortinet (crl) #",
+   "output": "config vpn certificate crl\nend"
+  },
+  {
+   "index": 87,
+   "command": "edit \"crl1\"",
+   "prompt": "vr-fortinet (crl) #",
+   "output": "new entry 'crl1' added"
+  },
+  {
+   "index": 88,
+   "command": "show full",
+   "prompt": "vr-fortinet (crl1) #",
+   "output": "config vpn certificate crl\n    edit \"crl1\"\n        unset crl\n        set range global\n        set source user\n        set update-vdom \"root\"\n        set ldap-server ''\n        set http-url ''\n        set scep-url ''\n        set scep-cert \"Fortinet_CA_SSL\"\n        set update-interval 0\n        set source-ip 0.0.0.0\n    next\nend"
+  },
+  {
+   "index": 89,
+   "command": "set crl",
+   "prompt": "vr-fortinet (crl1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 90,
+   "command": "set http-url \"http://example.org/a.crl\"",
+   "prompt": "vr-fortinet (crl1) #",
+   "output": ""
+  },
+  {
+   "index": 91,
+   "command": "set http-url 12",
+   "prompt": "vr-fortinet (crl1) #",
+   "output": "Invalid URL. Should start with http:// or https://\nnode_check_object fail! for http-url 12\n\nvalue parse error before '12'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 92,
+   "command": "set update-vdom bogus",
+   "prompt": "vr-fortinet (crl1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'bogus'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 93,
+   "command": "set source-ip 999.9.9.9",
+   "prompt": "vr-fortinet (crl1) #",
+   "output": "node_check_object fail! for source-ip 999.9.9.9\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 94,
+   "command": "set source-ip 10.0.0.9",
+   "prompt": "vr-fortinet (crl1) #",
+   "output": "10.0.0.9 does not match any interface ip in vdom root.\nnode_check_object fail! for source-ip 10.0.0.9\n\nvalue parse error before '10.0.0.9'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 95,
+   "command": "set update-interval 0",
+   "prompt": "vr-fortinet (crl1) #",
+   "output": ""
+  },
+  {
+   "index": 96,
+   "command": "set update-interval 99999",
+   "prompt": "vr-fortinet (crl1) #",
+   "output": ""
+  },
+  {
+   "index": 97,
+   "command": "next",
+   "prompt": "vr-fortinet (crl1) #",
+   "output": ""
+  },
+  {
+   "index": 98,
+   "command": "delete crl1",
+   "prompt": "vr-fortinet (crl) #",
+   "output": ""
+  },
+  {
+   "index": 99,
+   "command": "delete nope",
+   "prompt": "vr-fortinet (crl) #",
+   "output": "delete table entry nope unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 100,
+   "command": "end",
+   "prompt": "vr-fortinet (crl) #",
+   "output": ""
+  },
+  {
+   "index": 101,
+   "command": "config vpn certificate remote",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 102,
+   "command": "show",
+   "prompt": "vr-fortinet (remote) #",
+   "output": "config vpn certificate remote\nend"
+  },
+  {
+   "index": 103,
+   "command": "edit \"rc1\"",
+   "prompt": "vr-fortinet (remote) #",
+   "output": "new entry 'rc1' added"
+  },
+  {
+   "index": 104,
+   "command": "show full",
+   "prompt": "vr-fortinet (rc1) #",
+   "output": "config vpn certificate remote\n    edit \"rc1\"\n        unset remote\n        set range global\n        set source user\n    next\nend"
+  },
+  {
+   "index": 105,
+   "command": "set remote",
+   "prompt": "vr-fortinet (rc1) #",
+   "output": "incomplete command in the end\nCommand fail. Return code -160"
+  },
+  {
+   "index": 106,
+   "command": "set comments \"x\"",
+   "prompt": "vr-fortinet (rc1) #",
+   "output": "command parse error before 'comments'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 107,
+   "command": "next",
+   "prompt": "vr-fortinet (rc1) #",
+   "output": "Certificate cannot be empty.\nobject check operator error, -56, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 108,
+   "command": "delete rc1",
+   "prompt": "vr-fortinet (remote) #",
+   "output": "delete table entry rc1 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 109,
+   "command": "delete nope",
+   "prompt": "vr-fortinet (remote) #",
+   "output": "delete table entry nope unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 110,
+   "command": "end",
+   "prompt": "vr-fortinet (remote) #",
+   "output": ""
+  },
+  {
+   "index": 111,
+   "command": "config vpn certificate ocsp-server",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 112,
+   "command": "show",
+   "prompt": "vr-fortinet (ocsp-server) #",
+   "output": "config vpn certificate ocsp-server\nend"
+  },
+  {
+   "index": 113,
+   "command": "edit \"o1\"",
+   "prompt": "vr-fortinet (ocsp-server) #",
+   "output": "new entry 'o1' added"
+  },
+  {
+   "index": 114,
+   "command": "show full",
+   "prompt": "vr-fortinet (o1) #",
+   "output": "config vpn certificate ocsp-server\n    edit \"o1\"\n        set url ''\n        set cert ''\n        set secondary-url ''\n        set secondary-cert ''\n        set unavail-action revoke\n        set source-ip ''\n    next\nend"
+  },
+  {
+   "index": 115,
+   "command": "set url \"http://ocsp.example.org\"",
+   "prompt": "vr-fortinet (o1) #",
+   "output": ""
+  },
+  {
+   "index": 116,
+   "command": "set cert bogus",
+   "prompt": "vr-fortinet (o1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'bogus'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 117,
+   "command": "set secondary-url \"http://ocsp2.example.org\"",
+   "prompt": "vr-fortinet (o1) #",
+   "output": ""
+  },
+  {
+   "index": 118,
+   "command": "set unavail-action bogus",
+   "prompt": "vr-fortinet (o1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 119,
+   "command": "set unavail-action revoke",
+   "prompt": "vr-fortinet (o1) #",
+   "output": ""
+  },
+  {
+   "index": 120,
+   "command": "set source-ip 999.9.9.9",
+   "prompt": "vr-fortinet (o1) #",
+   "output": "Source IP address is invalid.\nnode_check_object fail! for source-ip 999.9.9.9\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 121,
+   "command": "next",
+   "prompt": "vr-fortinet (o1) #",
+   "output": ""
+  },
+  {
+   "index": 122,
+   "command": "delete o1",
+   "prompt": "vr-fortinet (ocsp-server) #",
+   "output": ""
+  },
+  {
+   "index": 123,
+   "command": "delete nope",
+   "prompt": "vr-fortinet (ocsp-server) #",
+   "output": "delete table entry nope unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 124,
+   "command": "end",
+   "prompt": "vr-fortinet (ocsp-server) #",
+   "output": ""
+  },
+  {
+   "index": 125,
+   "command": "config ftp-proxy explicit",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 126,
+   "command": "show full",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "config ftp-proxy explicit\n    set status disable\n    set ssl disable\nend"
+  },
+  {
+   "index": 127,
+   "command": "set status enable",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": ""
+  },
+  {
+   "index": 128,
+   "command": "set status maybe",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 129,
+   "command": "set incoming-port 0",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": ""
+  },
+  {
+   "index": 130,
+   "command": "set incoming-port 70000",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "node_check_object fail! for incoming-port 70000\n\nvalue parse error before '70000'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 131,
+   "command": "set incoming-port 2121",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": ""
+  },
+  {
+   "index": 132,
+   "command": "set incoming-ip 999.9.9.9",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "invalid ip address\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 133,
+   "command": "set incoming-ip 10.0.0.1",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "No manual addressing interface has this IP address\nCommand fail. Return code -651"
+  },
+  {
+   "index": 134,
+   "command": "set outgoing-ip 10.0.0.2",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "No manual addressing interface has this IP address\nCommand fail. Return code -651"
+  },
+  {
+   "index": 135,
+   "command": "set sec-default-action bogus",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 136,
+   "command": "set sec-default-action accept",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": ""
+  },
+  {
+   "index": 137,
+   "command": "set server-data-mode bogus",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 138,
+   "command": "set server-data-mode passive",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": ""
+  },
+  {
+   "index": 139,
+   "command": "set ssl enable",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": ""
+  },
+  {
+   "index": 140,
+   "command": "set ssl-cert bogus",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'bogus'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 141,
+   "command": "set ssl-dh-bits bogus",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 142,
+   "command": "set ssl-dh-bits 2048",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": ""
+  },
+  {
+   "index": 143,
+   "command": "get",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "status              : enable\nincoming-port       : 2121\nincoming-ip         : 0.0.0.0\noutgoing-ip         :\nsec-default-action  : accept\nserver-data-mode    : passive\nssl                 : enable\nssl-cert            :\nssl-dh-bits         : 2048\nssl-algorithm       : high"
+  },
+  {
+   "index": 144,
+   "command": "unset status",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": ""
+  },
+  {
+   "index": 145,
+   "command": "unset incoming-port",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "command parse error before 'incoming-port'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 146,
+   "command": "unset incoming-ip",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "command parse error before 'incoming-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 147,
+   "command": "unset outgoing-ip",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "command parse error before 'outgoing-ip'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 148,
+   "command": "unset sec-default-action",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "command parse error before 'sec-default-action'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 149,
+   "command": "unset server-data-mode",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "command parse error before 'server-data-mode'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 150,
+   "command": "unset ssl",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": ""
+  },
+  {
+   "index": 151,
+   "command": "unset ssl-dh-bits",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": "command parse error before 'ssl-dh-bits'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 152,
+   "command": "end",
+   "prompt": "vr-fortinet (explicit) #",
+   "output": ""
+  },
+  {
+   "index": 153,
+   "command": "config wanopt settings",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 154,
+   "command": "show full",
+   "prompt": "vr-fortinet (settings) #",
+   "output": "config wanopt settings\n    set host-id \"default-id\"\n    set tunnel-ssl-algorithm low\n    set auto-detect-algorithm simple\n    set tunnel-optimization balanced\nend"
+  },
+  {
+   "index": 155,
+   "command": "set host-id bogus",
+   "prompt": "vr-fortinet (settings) #",
+   "output": ""
+  },
+  {
+   "index": 156,
+   "command": "set host-id \"h1\"",
+   "prompt": "vr-fortinet (settings) #",
+   "output": ""
+  },
+  {
+   "index": 157,
+   "command": "set tunnel-ssl-algorithm bogus",
+   "prompt": "vr-fortinet (settings) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 158,
+   "command": "set tunnel-ssl-algorithm high",
+   "prompt": "vr-fortinet (settings) #",
+   "output": "command parse error before 'high'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 159,
+   "command": "set auto-detect-algorithm bogus",
+   "prompt": "vr-fortinet (settings) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 160,
+   "command": "set auto-detect-algorithm off-peer",
+   "prompt": "vr-fortinet (settings) #",
+   "output": "command parse error before 'off-peer'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 161,
+   "command": "get",
+   "prompt": "vr-fortinet (settings) #",
+   "output": "host-id             : h1\ntunnel-ssl-algorithm: low\nauto-detect-algorithm: simple\ntunnel-optimization : balanced"
+  },
+  {
+   "index": 162,
+   "command": "unset host-id",
+   "prompt": "vr-fortinet (settings) #",
+   "output": ""
+  },
+  {
+   "index": 163,
+   "command": "unset tunnel-ssl-algorithm",
+   "prompt": "vr-fortinet (settings) #",
+   "output": ""
+  },
+  {
+   "index": 164,
+   "command": "unset auto-detect-algorithm",
+   "prompt": "vr-fortinet (settings) #",
+   "output": ""
+  },
+  {
+   "index": 165,
+   "command": "end",
+   "prompt": "vr-fortinet (settings) #",
+   "output": ""
+  },
+  {
+   "index": 166,
+   "command": "config wanopt auth-group",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 167,
+   "command": "show",
+   "prompt": "vr-fortinet (auth-group) #",
+   "output": "config wanopt auth-group\nend"
+  },
+  {
+   "index": 168,
+   "command": "edit \"ag1\"",
+   "prompt": "vr-fortinet (auth-group) #",
+   "output": "new entry 'ag1' added"
+  },
+  {
+   "index": 169,
+   "command": "show full",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": "config wanopt auth-group\n    edit \"ag1\"\n        set auth-method cert\n        set peer-accept any\n        set cert ''\n    next\nend"
+  },
+  {
+   "index": 170,
+   "command": "set auth-method bogus",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 171,
+   "command": "set auth-method cert",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": ""
+  },
+  {
+   "index": 172,
+   "command": "set cert bogus",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'bogus'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 173,
+   "command": "set peer bogus",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 174,
+   "command": "set peer-accept bogus",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 175,
+   "command": "set peer-accept any",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": ""
+  },
+  {
+   "index": 176,
+   "command": "set psk",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": "command parse error before 'psk'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 177,
+   "command": "next",
+   "prompt": "vr-fortinet (ag1) #",
+   "output": "Attribute 'cert' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 178,
+   "command": "delete ag1",
+   "prompt": "vr-fortinet (auth-group) #",
+   "output": "delete table entry ag1 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 179,
+   "command": "delete nope",
+   "prompt": "vr-fortinet (auth-group) #",
+   "output": "delete table entry nope unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 180,
+   "command": "end",
+   "prompt": "vr-fortinet (auth-group) #",
+   "output": ""
+  },
+  {
+   "index": 181,
+   "command": "config wanopt peer",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 182,
+   "command": "show",
+   "prompt": "vr-fortinet (peer) #",
+   "output": "config wanopt peer\nend"
+  },
+  {
+   "index": 183,
+   "command": "edit \"p1\"",
+   "prompt": "vr-fortinet (peer) #",
+   "output": "new entry 'p1' added"
+  },
+  {
+   "index": 184,
+   "command": "show full",
+   "prompt": "vr-fortinet (p1) #",
+   "output": "config wanopt peer\n    edit \"p1\"\n        set ip 0.0.0.0\n    next\nend"
+  },
+  {
+   "index": 185,
+   "command": "set ip 999.9.9.9",
+   "prompt": "vr-fortinet (p1) #",
+   "output": "Peer IP cannot be broadcast address.\nnode_check_object fail! for ip 999.9.9.9\n\nvalue parse error before '999.9.9.9'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 186,
+   "command": "set ip 10.0.0.77",
+   "prompt": "vr-fortinet (p1) #",
+   "output": ""
+  },
+  {
+   "index": 187,
+   "command": "next",
+   "prompt": "vr-fortinet (p1) #",
+   "output": ""
+  },
+  {
+   "index": 188,
+   "command": "delete p1",
+   "prompt": "vr-fortinet (peer) #",
+   "output": ""
+  },
+  {
+   "index": 189,
+   "command": "delete nope",
+   "prompt": "vr-fortinet (peer) #",
+   "output": "delete table entry nope unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 190,
+   "command": "end",
+   "prompt": "vr-fortinet (peer) #",
+   "output": ""
+  },
+  {
+   "index": 191,
+   "command": "config waf profile",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 192,
+   "command": "show",
+   "prompt": "vr-fortinet (profile) #",
+   "output": null
+  },
+  {
+   "index": 193,
+   "command": "edit \"w1\"",
+   "prompt": "vr-fortinet (profile) #",
+   "output": "new entry 'w1' added"
+  },
+  {
+   "index": 194,
+   "command": "show full",
+   "prompt": "vr-fortinet (w1) #",
+   "output": null
+  },
+  {
+   "index": 195,
+   "command": "set comment \"x\"",
+   "prompt": "vr-fortinet (w1) #",
+   "output": ""
+  },
+  {
+   "index": 196,
+   "command": "set external enable",
+   "prompt": "vr-fortinet (w1) #",
+   "output": ""
+  },
+  {
+   "index": 197,
+   "command": "set external maybe",
+   "prompt": "vr-fortinet (w1) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 198,
+   "command": "config signature",
+   "prompt": "vr-fortinet (w1) #",
+   "output": "command parse error before 'signature'\nCommand fail. Return code 1"
+  },
+  {
+   "index": 199,
+   "command": "set credit-card-detection-threshold 0",
+   "prompt": "vr-fortinet (w1) #",
+   "output": "command parse error before 'credit-card-detection-threshold'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 200,
+   "command": "set credit-card-detection-threshold 99",
+   "prompt": "vr-fortinet (w1) #",
+   "output": "command parse error before 'credit-card-detection-threshold'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 201,
+   "command": "set custom-signature bogus",
+   "prompt": "vr-fortinet (w1) #",
+   "output": "command parse error before 'custom-signature'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 202,
+   "command": "end",
+   "prompt": "vr-fortinet (w1) #",
+   "output": ""
+  },
+  {
+   "index": 203,
+   "command": "config constraint",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'constraint'\nCommand fail. Return code 1"
+  },
+  {
+   "index": 204,
+   "command": "config header-length",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'header-length'\nCommand fail. Return code 1"
+  },
+  {
+   "index": 205,
+   "command": "set status enable",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 206,
+   "command": "set length 0",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 207,
+   "command": "set action bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 208,
+   "command": "set action block",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 209,
+   "command": "set log enable",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 210,
+   "command": "set severity bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 211,
+   "command": "set severity high",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 212,
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 213,
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 214,
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 215,
+   "command": "delete w1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 216,
+   "command": "delete nope",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 217,
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 218,
+   "command": "config report setting",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 219,
+   "command": "show full",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "config report setting\n    set pdf-report enable\n    set fortiview enable\n    set report-source forward-traffic\n    set web-browsing-threshold 3\n    set top-n 1000\nend"
+  },
+  {
+   "index": 220,
+   "command": "set pdf-report enable",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 221,
+   "command": "set pdf-report maybe",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 222,
+   "command": "set fortiview enable",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 223,
+   "command": "set fortiview maybe",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 224,
+   "command": "set report-source bogus",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 225,
+   "command": "set report-source forward-traffic",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 226,
+   "command": "set web-browsing-threshold 0",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "The web-browsing-threshold value 0 must be in the range of 3-15.\n\nvalue parse error before '0'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 227,
+   "command": "set web-browsing-threshold 999",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "The web-browsing-threshold value 999 must be in the range of 3-15.\n\nvalue parse error before '999'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 228,
+   "command": "set top-n 0",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "The top-n value 0 must be in the range of 1000-20000.\n\nvalue parse error before '0'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 229,
+   "command": "set top-n 99999",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "The top-n value 99999 must be in the range of 1000-20000.\n\nvalue parse error before '99999'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 230,
+   "command": "get",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "pdf-report          : enable\nfortiview           : enable\nreport-source       : forward-traffic\nweb-browsing-threshold: 3\ntop-n               : 1000"
+  },
+  {
+   "index": 231,
+   "command": "unset pdf-report",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 232,
+   "command": "unset fortiview",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 233,
+   "command": "unset report-source",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 234,
+   "command": "unset web-browsing-threshold",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 235,
+   "command": "unset top-n",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  },
+  {
+   "index": 236,
+   "command": "end",
+   "prompt": "vr-fortinet (setting) #",
+   "output": ""
+  }
+ ]
+}

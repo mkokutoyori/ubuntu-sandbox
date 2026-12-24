@@ -1,0 +1,1493 @@
+[
+ {
+  "capture": "ptp",
+  "hex": "01005e0001817cfe90f950b4080045000048dd6340000111af520b00006ee0000181013f013f0034af3a0102002c000000000000000000000000000000007cfe90fffef950b400010084017f00000000000000000000",
+  "texts": {
+   "plain": "IP 11.0.0.110.319 > 224.0.1.129.319: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7cfe90fffef950b4, port id : 1, seq id : 132, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp",
+  "hex": "01005e0001810002000000010800450000521cf340000111701e0b000009e000018101400140003e0a980902003600000000000000000000000000000000000200fffe00000100010084030000005a6790890ecca2a57cfe90fffef950b40001",
+  "texts": {
+   "plain": "IP 11.0.0.9.320 > 224.0.1.129.320: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x200fffe000001, port id : 1, seq id : 132, control : 3 (Delay_Resp), log message interval : 0, receiveTimeStamp : 1516736649 seconds, 248292005 nanoseconds, port identity : 0x7cfe90fffef950b4, port id : 1"
+  }
+ },
+ {
+  "capture": "ptp",
+  "hex": "01005e00018100020000000108004500005c1e64400001116ea30b000009e000018101400140004881b40b02004000000000000000000000000000000000000200fffe0000010001021605010000000000000000000000240080f8feffff80000200fffe0000010000a0",
+  "texts": {
+   "plain": "IP 11.0.0.9.320 > 224.0.1.129.320: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x200fffe000001, port id : 1, seq id : 534, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :36, rsvd : 0, gm priority_1 : 128, gm clock class : 248, gm clock accuracy : 254, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x200fffe000001, steps removed : 0, time source : 0xa0"
+  }
+ },
+ {
+  "capture": "ptp",
+  "hex": "01005e0001810002000000010800450000481e87400001116e940b000009e0000181013f013f00340b210002002c00000200000000000000000000000000000200fffe0000010001042b000000000000000000000000",
+  "texts": {
+   "plain": "IP 11.0.0.9.319 > 224.0.1.129.319: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x200fffe000001, port id : 1, seq id : 1067, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp",
+  "hex": "01005e0001810002000000010800450000481e88400001116e930b000009e0000181014001400034d0f30802002c00000000000000000000000000000000000200fffe0000010001042b020000005a67908a02124527",
+  "texts": {
+   "plain": "IP 11.0.0.9.320 > 224.0.1.129.320: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x200fffe000001, port id : 1, seq id : 1067, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1516736650 seconds, 34751783 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200000000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 0, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120000020000005e50098a33ae535f0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 0, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303626 seconds, 867062623 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200000501000000000000000000000000ac80f8feffff807483efffff01ac16000050",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 0, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 128, gm clock class : 248, gm clock accuracy : 254, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x7483efffff01ac16, steps removed : 0, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200010000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 1, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120001020000005e50098b33adc24b0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 1, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303627 seconds, 867025483 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200020000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 2, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120002020000005e50098c33ac907c0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 2, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303628 seconds, 866947196 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200010501000000000000000000000000ac80f8feffff807483efffff01ac16000050",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 1, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 128, gm clock class : 248, gm clock accuracy : 254, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x7483efffff01ac16, steps removed : 0, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200030000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 3, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120003020000005e50098d33abdf050000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 3, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303629 seconds, 866901765 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b1900000000000602000088f70102002c00000000000000000000000000000000000006ffff02000000080000017f000000000000000000000000",
+  "texts": {
+   "plain": "00:00:06:02:00:00 > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x6ffff020000, port id : 8, seq id : 0, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f709020036000000000000000000000000000000007483efffff01ac1601120000030200005e50098d33f524fc000006ffff0200000008",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 68: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 0, control : 3 (Delay_Resp), log message interval : 2, receiveTimeStamp : 1582303629 seconds, 871703804 nanoseconds, port identity : 0x6ffff020000, port id : 8"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200040000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 4, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120004020000005e50098e33abee450000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 4, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303630 seconds, 866905669 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200020501000000000000000000000000ac80f8feffff807483efffff01ac16000050",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 2, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 128, gm clock class : 248, gm clock accuracy : 254, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x7483efffff01ac16, steps removed : 0, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200050000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 5, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120005020000005e50098f33abc9d40000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 5, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303631 seconds, 866896340 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b1900000000000602000088f70102002c00000000000000000000000000000000000006ffff02000000080001017f000000000000000000000000",
+  "texts": {
+   "plain": "00:00:06:02:00:00 > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x6ffff020000, port id : 8, seq id : 1, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f709020036000000000000000000000000000000007483efffff01ac1601120001030200005e50098f342088a4000006ffff0200000008",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 68: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 1, control : 3 (Delay_Resp), log message interval : 2, receiveTimeStamp : 1582303631 seconds, 874547364 nanoseconds, port identity : 0x6ffff020000, port id : 8"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200060000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 6, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120006020000005e50099033abf19d0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 6, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303632 seconds, 866906525 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200030501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 3, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200070000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 7, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120007020000005e50098e0c32f3490000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 7, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303630 seconds, 204665673 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200080000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 8, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120008020000005e50098f2e9f0c1b0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 8, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303631 seconds, 782175259 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200040501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 4, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200090000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 9, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120009020000005e5009902e9f99ee0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 9, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303632 seconds, 782211566 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112000a0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 10, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112000a020000005e5009912ea0196a0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 10, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303633 seconds, 782244202 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200050501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 5, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112000b0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 11, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112000b020000005e5009922e9e22550000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 11, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303634 seconds, 782115413 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112000c0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 12, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112000c020000005e5009932e9f292b0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 12, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303635 seconds, 782182699 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200060501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 6, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112000d0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 13, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112000d020000005e5009942ea08d3f0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 13, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303636 seconds, 782273855 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b1900000000000602000088f70102002c00000000000000000000000000000000000006ffff02000000080002017f000000000000000000000000",
+  "texts": {
+   "plain": "00:00:06:02:00:00 > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x6ffff020000, port id : 8, seq id : 2, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f709020036000000000000000000000000000000007483efffff01ac1601120002030200005e50099430035bb7000006ffff0200000008",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 68: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 2, control : 3 (Delay_Resp), log message interval : 2, receiveTimeStamp : 1582303636 seconds, 805526455 nanoseconds, port identity : 0x6ffff020000, port id : 8"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112000e0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 14, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112000e020000005e5009952ea06f3a0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 14, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303637 seconds, 782266170 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200070501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 7, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112000f0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 15, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112000f020000005e5009962e9f56080000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 15, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303638 seconds, 782194184 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200100000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 16, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120010020000005e5009972e9df1530000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 16, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303639 seconds, 782102867 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200080501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 8, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200110000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 17, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120011020000005e5009982ea4286b0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 17, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303640 seconds, 782510187 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b1900000000000602000088f70102002c00000000000000000000000000000000000006ffff02000000080003017f000000000000000000000000",
+  "texts": {
+   "plain": "00:00:06:02:00:00 > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x6ffff020000, port id : 8, seq id : 3, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f709020036000000000000000000000000000000007483efffff01ac1601120003030200005e5009990e2d1be1000006ffff0200000008",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 68: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 3, control : 3 (Delay_Resp), log message interval : 2, receiveTimeStamp : 1582303641 seconds, 237837281 nanoseconds, port identity : 0x6ffff020000, port id : 8"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200120000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 18, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120012020000005e50099a148f609d0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 18, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303642 seconds, 344940701 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200090501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 9, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200130000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 19, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120013020000005e50099b148f8a6c0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 19, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303643 seconds, 344951404 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200140000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 20, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120014020000005e50099c148eb8190000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 20, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303644 seconds, 344897561 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac160112000a0501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 10, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b1900000000000602000088f70102002c00000000000000000000000000000000000006ffff02000000080004017f000000000000000000000000",
+  "texts": {
+   "plain": "00:00:06:02:00:00 > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x6ffff020000, port id : 8, seq id : 4, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f709020036000000000000000000000000000000007483efffff01ac1601120004030200005e50099c2ac5a35e000006ffff0200000008",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 68: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 4, control : 3 (Delay_Resp), log message interval : 2, receiveTimeStamp : 1582303644 seconds, 717595486 nanoseconds, port identity : 0x6ffff020000, port id : 8"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200150000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 21, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120015020000005e50099d148f38c80000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 21, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303645 seconds, 344930504 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200160000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 22, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120016020000005e50099e148e3cdd0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 22, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303646 seconds, 344866013 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac160112000b0501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 11, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200170000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 23, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120017020000005e50099f148e39cd0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 23, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303647 seconds, 344865229 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200180000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 24, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120018020000005e5009a0148e18d40000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 24, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303648 seconds, 344856788 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac160112000c0501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 12, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200190000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 25, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120019020000005e5009a113a706520000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 25, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303649 seconds, 329713234 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112001a0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 26, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112001a020000005e5009a213a73eec0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 26, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303650 seconds, 329727724 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac160112000d0501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 13, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112001b0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 27, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112001b020000005e5009a313a6ae790000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 27, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303651 seconds, 329690745 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b1900000000000602000088f70102002c00000000000000000000000000000000000006ffff02000000080005017f000000000000000000000000",
+  "texts": {
+   "plain": "00:00:06:02:00:00 > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x6ffff020000, port id : 8, seq id : 5, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f709020036000000000000000000000000000000007483efffff01ac1601120005030200005e5009a401ec6f85000006ffff0200000008",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 68: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 5, control : 3 (Delay_Resp), log message interval : 2, receiveTimeStamp : 1582303652 seconds, 32272261 nanoseconds, port identity : 0x6ffff020000, port id : 8"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112001c0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 28, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112001c020000005e5009a413a672590000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 28, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303652 seconds, 329675353 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac160112000e0501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 14, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112001d0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 29, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112001d020000005e5009a513a91b960000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 29, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303653 seconds, 329849750 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112001e0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 30, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112001e020000005e5009a613a675e10000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 30, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303654 seconds, 329676257 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac160112000f0501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 15, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112001f0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 31, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112001f020000005e5009a713a71ef20000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 31, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303655 seconds, 329719538 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200200000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 32, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120020020000005e5009a80a4ca5170000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 32, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303656 seconds, 172795159 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200100501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 16, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b1900000000000602000088f70102002c00000000000000000000000000000000000006ffff02000000080006017f000000000000000000000000",
+  "texts": {
+   "plain": "00:00:06:02:00:00 > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x6ffff020000, port id : 8, seq id : 6, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f709020036000000000000000000000000000000007483efffff01ac1601120006030200005e5009a82b9952ad000006ffff0200000008",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 68: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 6, control : 3 (Delay_Resp), log message interval : 2, receiveTimeStamp : 1582303656 seconds, 731468461 nanoseconds, port identity : 0x6ffff020000, port id : 8"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200210000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 33, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120021020000005e5009a90a4dc0ed0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 33, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303657 seconds, 172867821 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200220000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 34, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120022020000005e5009aa0a4d71e70000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 34, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303658 seconds, 172847591 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200110501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 17, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200230000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 35, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120023020000005e5009ab0a4d4cb70000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 35, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303659 seconds, 172838071 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200240000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 36, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120024020000005e5009ac0a4d6b6d0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 36, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303660 seconds, 172845933 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200120501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 18, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200250000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 37, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120025020000005e5009ad0c51a8a00000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 37, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303661 seconds, 206678176 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200260000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 38, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120026020000005e5009ae0c53cc2a0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 38, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303662 seconds, 206818346 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200130501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 19, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b1900000000000602000088f70102002c00000000000000000000000000000000000006ffff02000000080007017f000000000000000000000000",
+  "texts": {
+   "plain": "00:00:06:02:00:00 > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x6ffff020000, port id : 8, seq id : 7, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f709020036000000000000000000000000000000007483efffff01ac1601120007030200005e5009af0be1bbf1000006ffff0200000008",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 68: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 7, control : 3 (Delay_Resp), log message interval : 2, receiveTimeStamp : 1582303663 seconds, 199343089 nanoseconds, port identity : 0x6ffff020000, port id : 8"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200270000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 39, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120027020000005e5009af0c50b71b0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 39, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303663 seconds, 206616347 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b1900000000000602000088f70102002c00000000000000000000000000000000000006ffff02000000080008017f000000000000000000000000",
+  "texts": {
+   "plain": "00:00:06:02:00:00 > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x6ffff020000, port id : 8, seq id : 8, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f709020036000000000000000000000000000000007483efffff01ac1601120008030200005e5009b004311cd1000006ffff0200000008",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 68: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 8, control : 3 (Delay_Resp), log message interval : 2, receiveTimeStamp : 1582303664 seconds, 70327505 nanoseconds, port identity : 0x6ffff020000, port id : 8"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200280000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 40, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120028020000005e5009b00c51d9bb0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 40, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303664 seconds, 206690747 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200140501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 20, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200290000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 41, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120029020000005e5009b10c51c6410000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 41, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303665 seconds, 206685761 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112002a0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 42, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112002a020000005e5009b20c5106720000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 42, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303666 seconds, 206636658 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200150501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 21, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112002b0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 43, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112002b020000005e5009b30c507b680000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 43, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303667 seconds, 206601064 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112002c0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 44, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112002c020000005e5009b408607c740000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 44, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303668 seconds, 140541044 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200160501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 22, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112002d0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 45, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112002d020000005e5009b5085f59220000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 45, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303669 seconds, 140466466 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112002e0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 46, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112002e020000005e5009b6085fa0360000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 46, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303670 seconds, 140484662 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200170501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 23, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112002f0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 47, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112002f020000005e5009b7086001aa0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 47, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303671 seconds, 140509610 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b1900000000000602000088f70102002c00000000000000000000000000000000000006ffff02000000080009017f000000000000000000000000",
+  "texts": {
+   "plain": "00:00:06:02:00:00 > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x6ffff020000, port id : 8, seq id : 9, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f709020036000000000000000000000000000000007483efffff01ac1601120009030200005e5009b73b5f7f16000006ffff0200000008",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 68: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 9, control : 3 (Delay_Resp), log message interval : 2, receiveTimeStamp : 1582303671 seconds, 996114198 nanoseconds, port identity : 0x6ffff020000, port id : 8"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200300000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 48, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120030020000005e5009b8085f3b890000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 48, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303672 seconds, 140458889 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200180501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 24, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200310000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 49, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120031020000005e5009b908605f800000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 49, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303673 seconds, 140533632 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200320000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 50, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120032020000005e5009ba085ef4900000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 50, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303674 seconds, 140440720 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200190501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 25, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b1900000000000602000088f70102002c00000000000000000000000000000000000006ffff0200000008000a017f000000000000000000000000",
+  "texts": {
+   "plain": "00:00:06:02:00:00 > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x6ffff020000, port id : 8, seq id : 10, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f709020036000000000000000000000000000000007483efffff01ac160112000a030200005e5009ba15ae536d000006ffff0200000008",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 68: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 10, control : 3 (Delay_Resp), log message interval : 2, receiveTimeStamp : 1582303674 seconds, 363746157 nanoseconds, port identity : 0x6ffff020000, port id : 8"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200330000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 51, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120033020000005e5009bb08601d7e0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 51, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303675 seconds, 140516734 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200340000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 52, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120034020000005e5009bc0861898a0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 52, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303676 seconds, 140609930 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac160112001a0501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 26, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200350000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 53, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120035020000005e5009bd086034d90000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 53, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303677 seconds, 140522713 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200360000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 54, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120036020000005e5009be086126c60000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 54, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303678 seconds, 140584646 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b1900000000000602000088f70102002c00000000000000000000000000000000000006ffff0200000008000b017f000000000000000000000000",
+  "texts": {
+   "plain": "00:00:06:02:00:00 > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x6ffff020000, port id : 8, seq id : 11, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f709020036000000000000000000000000000000007483efffff01ac160112000b030200005e5009be12ae1cbe000006ffff0200000008",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 68: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 11, control : 3 (Delay_Resp), log message interval : 2, receiveTimeStamp : 1582303678 seconds, 313400510 nanoseconds, port identity : 0x6ffff020000, port id : 8"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac160112001b05010000000000000000000000005e00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 27, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 94, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200370000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 55, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120037020000005e5009bf0ca2136f0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 55, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303679 seconds, 211948399 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200380000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 56, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120038020000005e5009c00ca4191c0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 56, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303680 seconds, 212080924 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac160112001c0501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 28, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b1900000000000602000088f70102002c00000000000000000000000000000000000006ffff0200000008000c017f000000000000000000000000",
+  "texts": {
+   "plain": "00:00:06:02:00:00 > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x6ffff020000, port id : 8, seq id : 12, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f709020036000000000000000000000000000000007483efffff01ac160112000c030200005e5009c02b324874000006ffff0200000008",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 68: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 12, control : 3 (Delay_Resp), log message interval : 2, receiveTimeStamp : 1582303680 seconds, 724715636 nanoseconds, port identity : 0x6ffff020000, port id : 8"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200390000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 57, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120039020000005e5009c10ca48a6b0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 57, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303681 seconds, 212109931 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112003a0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 58, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112003a020000005e5009c20ca3bec60000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 58, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303682 seconds, 212057798 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac160112001d0501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 29, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112003b0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 59, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112003b020000005e5009c30ca391810000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 59, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303683 seconds, 212046209 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112003c0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 60, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112003c020000005e5009c40ca4c2ed0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 60, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303684 seconds, 212124397 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac160112001e0501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 30, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112003d0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 61, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112003d020000005e5009c50f76e1910000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 61, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303685 seconds, 259449233 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112003e0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 62, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112003e020000005e5009c60f72a2240000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 62, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303686 seconds, 259170852 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac160112001f0501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 31, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b1900000000000602000088f70102002c00000000000000000000000000000000000006ffff0200000008000d017f000000000000000000000000",
+  "texts": {
+   "plain": "00:00:06:02:00:00 > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x6ffff020000, port id : 8, seq id : 13, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f709020036000000000000000000000000000000007483efffff01ac160112000d030200005e5009c6377eb008000006ffff0200000008",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 68: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 13, control : 3 (Delay_Resp), log message interval : 2, receiveTimeStamp : 1582303686 seconds, 931049480 nanoseconds, port identity : 0x6ffff020000, port id : 8"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac160112003f0000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 63, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac160112003f020000005e5009c70f7352c70000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 63, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303687 seconds, 259216071 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200400000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 64, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120040020000005e5009c80f732e0d0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 64, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303688 seconds, 259206669 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200200501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 32, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200410000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 65, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120041020000005e5009c90f76f65e0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 65, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303689 seconds, 259454558 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b1900000000000602000088f70102002c00000000000000000000000000000000000006ffff0200000008000e017f000000000000000000000000",
+  "texts": {
+   "plain": "00:00:06:02:00:00 > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x6ffff020000, port id : 8, seq id : 14, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f709020036000000000000000000000000000000007483efffff01ac160112000e030200005e5009c92cc645de000006ffff0200000008",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 68: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 14, control : 3 (Delay_Resp), log message interval : 2, receiveTimeStamp : 1582303689 seconds, 751191518 nanoseconds, port identity : 0x6ffff020000, port id : 8"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200420000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 66, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120042020000005e5009ca0f739e030000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 66, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303690 seconds, 259235331 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200210501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 33, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200430000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 67, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120043020000005e5009cb11a3a6af0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 67, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303691 seconds, 295937711 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200440000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 68, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120044020000005e5009cc11a10a4f0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 68, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303692 seconds, 295766607 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70b020040000000000000000000000000000000007483efffff01ac16011200220501000000000000000000000000ac00f830ffff80000006ffff010000000150",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 78: PTPv2, v1 compat : no, msg type : announce msg, length : 64, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 34, control : 5 (Other), log message interval : 1, originTimeStamp : 0 seconds 0 nanoseconds, origin cur utc :0, rsvd : 172, gm priority_1 : 0, gm clock class : 248, gm clock accuracy : 48, gm clock variance : 65535, gm priority_2 : 128, gm clock id : 0x6ffff010000, steps removed : 1, time source : 0x50"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70002002c000002000000000000000000000000007483efffff01ac16011200450000000000000000000000000000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 0, reserved1 : 0, Flags [two step], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 69, control : 0 (Sync), log message interval : 0, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_ethernet",
+  "hex": "011b190000007483ef01ac5b88f70802002c000000000000000000000000000000007483efffff01ac1601120045020000005e5009cd11a0f75b0000",
+  "texts": {
+   "plain": "74:83:ef:01:ac:5b > 01:1b:19:00:00:00, ethertype PTP (0x88f7), length 60: PTPv2, v1 compat : no, msg type : follow up msg, length : 44, domain : 0, reserved1 : 0, Flags [none], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0x7483efffff01ac16, port id : 274, seq id : 69, control : 2 (Follow_Up), log message interval : 0, preciseOriginTimeStamp : 1582303693 seconds, 295761755 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_corrections",
+  "hex": "e8c57a01313fa0369f856e8a080045000048e20e40004011508c0405000202020202013f013f003408500102002c2c000400000000000000000000000000a0369ffffe856e8a000104b3017f00000000000000000000",
+  "texts": {
+   "plain": "IP 4.5.0.2.319 > 2.2.2.2.319: PTPv2, v1 compat : no, msg type : delay req msg, length : 44, domain : 44, reserved1 : 0, Flags [unicast], NS correction : 0, sub NS correction : 0, reserved2 : 0, clock identity : 0xa0369ffffe856e8a, port id : 1, seq id : 1203, control : 1 (Delay_Req), log message interval : 127, originTimeStamp : 0 seconds, 0 nanoseconds"
+  }
+ },
+ {
+  "capture": "ptp_corrections",
+  "hex": "a0369f856e8ae8c57a01313f080045e0005200004000401131b1020202020405000201400140003eb7dd090200362c000400000000008cc3000000000000e8c57affff01313f000304b3037f00006345ad7f2878f44da0369ffffe856e8a0001",
+  "texts": {
+   "plain": "IP 2.2.2.2.320 > 4.5.0.2.320: PTPv2, v1 compat : no, msg type : delay resp msg, length : 54, domain : 44, reserved1 : 0, Flags [unicast], NS correction : 36035, sub NS correction : 0, reserved2 : 0, clock identity : 0xe8c57affff01313f, port id : 3, seq id : 1203, control : 3 (Delay_Resp), log message interval : 127, receiveTimeStamp : 1665510783 seconds, 679015501 nanoseconds, port identity : 0xa0369ffffe856e8a, port id : 1"
+  }
+ },
+ {
+  "capture": "ptp_corrections",
+  "hex": "a0369f856e8ae8c57a01313f080045e0004800004000401131bb0202020204050002013f013f0034bc340002002c2c000400000000019a55000000000000e8c57affff01313f000304bd007f00006345ad7f289f9b9a",
+  "texts": {
+   "plain": "IP 2.2.2.2.319 > 4.5.0.2.319: PTPv2, v1 compat : no, msg type : sync msg, length : 44, domain : 44, reserved1 : 0, Flags [unicast], NS correction : 105045, sub NS correction : 0, reserved2 : 0, clock identity : 0xe8c57affff01313f, port id : 3, seq id : 1213, control : 0 (Sync), log message interval : 127, originTimeStamp : 1665510783 seconds, 681548698 nanoseconds"
+  }
+ }
+]

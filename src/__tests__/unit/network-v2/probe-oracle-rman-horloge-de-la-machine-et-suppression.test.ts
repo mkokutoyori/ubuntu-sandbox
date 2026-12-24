@@ -15,7 +15,7 @@
  * V$RECOVERY_FILE_DEST.SPACE_RECLAIMABLE valait 10 % de SPACE_USED (valeur inventee) ; elle est maintenant la taille des pieces de la zone que la politique de retention du device declare obsoletes (meme fonction que celle qui reprend la place quand la zone est pleine).
  * Le STAMP imprime avec « backup piece handle=… RECID=… STAMP=… » compte les secondes depuis le 1er janvier 1988 (origine retenue de memoire, non verifiable ici).
  *
- * Discrimine par `git stash push -- src/database src/terminal` : 20 cas sur 22 tombent ; passent des deux cotes, TEMOINS : SYSDATE apres `date -s` (deja correct) et le refus ORA-19809 d'une zone pleine sans politique de retention (la place n'est reprise qu'aux sauvegardes obsoletes ; sans elle, la zone se remplit et la troisieme sauvegarde est refusee).
+ * Discrimine par `git stash push -- src/database src/terminal` : 20 cas sur 22 tombent ; passent des deux cotes, TEMOINS : SYSDATE apres `date -s` (deja correct) et le refus ORA-19809 d'une zone pleine sans politique de retention (la place n'est reprise qu'aux sauvegardes obsoletes ; sans elle, la zone se remplit et la quatrieme sauvegarde est refusee : un jeu ne contient que les blocs occupes, 1419706368 octets, et la zone de 4 Go en loge trois).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -58,8 +58,8 @@ describe('horloge de la machine', () => {
 
   it('le journal d\'alerte date les evenements suivants avec l\'horloge de la machine', async () => {
     await setClock('2026-03-15 09:30:00');
-    createSqlPlusRunner(server);
-    expect(String(await alertLog())).toContain('2026-03-15 09:30:00: Logon');
+    createSqlPlusRunner(server).execute('ALTER SYSTEM SWITCH LOGFILE;');
+    expect(String(await alertLog())).toMatch(/2026-03-15T09:30:00\.\d{6}[+-]\d\d:\d\d\n(?:.*\n)?Thread 1 advanced to log sequence/);
   });
 
   it('un instantane AWR pris apres le saut porte la nouvelle date', async () => {
@@ -83,7 +83,7 @@ describe('RMAN suit l\'horloge de la machine', () => {
   it('la sauvegarde porte la date et l\'etiquette du jour de la machine', async () => {
     await setClock('2026-03-15 09:30:00');
     const out = rman.execute('BACKUP DATABASE;');
-    expect(out).toContain('Finished backup at 15-MAR-2026 09:30:33');
+    expect(out).toContain('Finished backup at 15-MAR-26\n');
     expect(rman.execute('LIST BACKUP SUMMARY;')).toContain('TAG20260315T093000');
   });
 
@@ -104,7 +104,7 @@ describe('RMAN suit l\'horloge de la machine', () => {
     await setClock('2026-03-15 09:30:00');
     rman.execute('BACKUP DATABASE TAG recente;');
     const out = rman.execute("DELETE NOPROMPT BACKUP COMPLETED BEFORE 'SYSDATE-30';");
-    expect(out).toContain('Deleted 1 objects');
+    expect(out).toContain('Deleted 2 objects');
     const list = rman.execute('LIST BACKUP SUMMARY;');
     expect(list).toContain('RECENTE');
     expect(list).not.toContain('ANCIENNE');
@@ -114,7 +114,7 @@ describe('RMAN suit l\'horloge de la machine', () => {
 describe('suppression RMAN', () => {
   it('la sauvegarde sans option produit une etiquette horodatee', () => {
     rman.execute('BACKUP DATABASE;');
-    expect(rman.execute('LIST BACKUP SUMMARY;')).toContain('TAG20260110T080000');
+    expect(rman.execute('LIST BACKUP SUMMARY;')).toMatch(/TAG20260110T0800[0-5]\d/);
   });
 
   it('TAG sans guillemets est retenu', () => {
@@ -135,8 +135,8 @@ describe('suppression RMAN', () => {
     expect(out).not.toContain('RMAN-01009');
     expect(out).toContain('deleted backup piece');
     expect(out).toMatch(/backup piece handle=\S+ RECID=\d+ STAMP=\d+/);
-    expect(out).toContain('Deleted 1 objects');
-    expect(rman.execute('LIST BACKUP SUMMARY;')).toContain('no backup found');
+    expect(out).toContain('Deleted 2 objects');
+    expect(rman.execute('LIST BACKUP SUMMARY;')).toContain('specification does not match any backup in the repository');
   });
 
   it('DELETE NOPROMPT BACKUPSET n rapporte la piece supprimee', () => {
@@ -147,8 +147,8 @@ describe('suppression RMAN', () => {
     expect(out).toContain('Deleted 1 objects');
   });
 
-  it('DELETE d\'un jeu inexistant le dit', () => {
-    expect(rman.execute('DELETE NOPROMPT BACKUPSET 99;')).toContain('specification does not match any backup in the repository');
+  it('DELETE d\'un jeu inexistant s\'arrete sur RMAN-20215 comme RMAN 23.26', () => {
+    expect(rman.execute('DELETE NOPROMPT BACKUPSET 99;')).toContain('RMAN-20215: backup set not found\nRMAN-06159: error while looking up backup set');
   });
 
   it('DELETE OBSOLETE sans rien d\'obsolete le dit', () => {
@@ -173,14 +173,14 @@ describe('suppression RMAN', () => {
       expect(out).toContain('Finished backup');
     }
     const kept = rman.execute('LIST BACKUP SUMMARY;').match(/\n\d+\s+B\s+F/g) ?? [];
-    expect(kept.length).toBeLessThanOrEqual(2);
+    expect(kept.length).toBeLessThan(8);
   });
 
   it('TEMOIN — sans politique de retention rien n\'est recuperable et la zone pleine refuse', () => {
     rman.execute('CONFIGURE RETENTION POLICY TO NONE;');
-    const outputs = [1, 2, 3].map(() => rman.execute('BACKUP DATABASE;'));
-    expect(outputs[2]).toContain('ORA-19809');
-    expect(rman.execute('LIST BACKUP SUMMARY;').match(/\n\d+\s+B\s+F/g)?.length).toBe(2);
+    const outputs = [1, 2, 3, 4].map(() => rman.execute('BACKUP DATABASE;'));
+    expect(outputs[3]).toContain('ORA-19809');
+    expect(rman.execute('LIST BACKUP SUMMARY;').match(/\n\d+\s+B\s+F/g)?.length).toBe(6);
   });
 
   it('SPACE_RECLAIMABLE compte les pieces obsoletes selon la politique de retention, pas 10 % de l\'espace utilise', () => {

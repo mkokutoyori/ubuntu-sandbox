@@ -29,7 +29,9 @@ describe('AUDIT_SYSLOG_LEVEL → host syslog', () => {
     const srv = new LinuxServer('linux-server', 'ora-syslog', 100, 100);
     const { subShell } = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
 
-    subShell.processLine("ALTER SYSTEM SET audit_syslog_level = 'local0.info';");
+    subShell.processLine("ALTER SYSTEM SET audit_syslog_level = 'local0.info' SCOPE=SPFILE;");
+    subShell.processLine('SHUTDOWN IMMEDIATE');
+    subShell.processLine('STARTUP');
     subShell.processLine("CREATE TABLESPACE sl_data DATAFILE '/u01/oradata/ORCL/sl_data01.dbf' SIZE 10M;");
 
     const log = syslog(subShell);
@@ -52,14 +54,16 @@ describe('AUDIT_SYSLOG_LEVEL → host syslog', () => {
     const srv = new LinuxServer('linux-server', 'ora-syslog-fields', 100, 100);
     const { subShell } = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
 
-    subShell.processLine("ALTER SYSTEM SET audit_syslog_level = 'local0.info';");
+    subShell.processLine("ALTER SYSTEM SET audit_syslog_level = 'local0.info' SCOPE=SPFILE;");
+    subShell.processLine('SHUTDOWN IMMEDIATE');
+    subShell.processLine('STARTUP');
     subShell.processLine("CREATE TABLESPACE fld_data DATAFILE '/u01/oradata/ORCL/fld01.dbf' SIZE 10M;");
 
     const oracleAuditLines = syslog(subShell)
       .split('\n')
       .filter(l => /Oracle Audit/.test(l) && /CREATE TABLESPACE/.test(l));
     expect(oracleAuditLines.length).toBeGreaterThan(0);
-    expect(oracleAuditLines.join('\n')).toMatch(/DBUSERID:\[\d+\] "SYS"/);
+    expect(oracleAuditLines.join('\n')).toMatch(/DATABASE USER:\[1\] '\/' PRIVILEGE :\[6\] 'SYSDBA'/);
     subShell.dispose();
   });
 });

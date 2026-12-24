@@ -155,10 +155,11 @@ describe('SSH LAN — security, firewalls, editors, Oracle CLIs', () => {
   });
 
   // SE12
-  it('SE12 — `dbca`, `orapwd`, `adrci` are found over SSH', async () => {
-    for (const cmd of ['dbca', 'orapwd', 'adrci']) {
+  it('SE12 — `dbca` and `orapwd` are found over SSH, `adrci` and `sqlldr` need an Oracle server', async () => {
+    for (const cmd of ['dbca', 'orapwd']) {
       await expectStrict(lan, cmd);
     }
+    for (const cmd of ['adrci', 'sqlldr']) expect(await lan.pc2.executeCommand(cmd)).toContain('command not found');
   });
 
   // ─── iptables ──────────────────────────────────────────────────
@@ -186,7 +187,7 @@ describe('SSH LAN — security, firewalls, editors, Oracle CLIs', () => {
     await sshExec(
       lan.pc1,
       PC2_IP,
-      'sudo iptables -A INPUT -p tcp --dport 80 -j ACCEPT',
+      'echo admin | sudo -S iptables -A INPUT -p tcp --dport 80 -j ACCEPT',
     );
     const local = await lan.pc2.executeCommand('sudo iptables -L INPUT');
     expect(local).toContain('tcp');
@@ -198,12 +199,16 @@ describe('SSH LAN — security, firewalls, editors, Oracle CLIs', () => {
     await sshExec(
       lan.pc1,
       PC2_IP,
-      'sudo iptables -A INPUT -p tcp --dport 22 -j ACCEPT',
+      'echo admin | sudo -S iptables -A INPUT -p tcp --dport 22 -j ACCEPT',
     );
-    // Per-chain packet/byte counters [N:M] change between two runs.
+    // Per-chain packet/byte counters [N:M] and the ctime(3) stamp of the
+    // Generated/Completed lines change between two runs.
     const norm = (s: string) =>
-      stripTrailing(s.replace(/\[\d+:\d+\]/g, '[*:*]'));
-    await expectStrict(lan, 'sudo iptables-save', norm);
+      stripTrailing(s.replace(/\[\d+:\d+\]/g, '[*:*]').replace(/ on \w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d \d{4}$/gm, ' on *'));
+    const local = norm(await lan.pc2.executeCommand('sudo iptables-save'));
+    const remote = await sshExec(lan.pc1, PC2_IP, 'echo admin | sudo -S iptables-save 2>/dev/null');
+    expect(local).toContain('--dport 22 -j ACCEPT');
+    expect(norm(remote.stdout)).toBe(local);
   });
 
   // SE18
@@ -211,9 +216,9 @@ describe('SSH LAN — security, firewalls, editors, Oracle CLIs', () => {
     await sshExec(
       lan.pc1,
       PC2_IP,
-      'sudo iptables -A INPUT -p tcp --dport 22 -j ACCEPT',
+      'echo admin | sudo -S iptables -A INPUT -p tcp --dport 22 -j ACCEPT',
     );
-    await sshExec(lan.pc1, PC2_IP, 'sudo iptables -F');
+    await sshExec(lan.pc1, PC2_IP, 'echo admin | sudo -S iptables -F');
     const out = await lan.pc2.executeCommand('sudo iptables -L INPUT');
     expect(out).not.toContain('dpt:22');
   });

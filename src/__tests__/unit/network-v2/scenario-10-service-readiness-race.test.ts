@@ -129,9 +129,10 @@ describe('Scenario 10 — Cohérence temporelle port annoncé vs port réel', ()
     svcMgr(server).setReadinessDelay('nginx', 500);
     svcMgr(server).start('nginx');
     const during = await server.executeCommand('journalctl -u nginx');
-    expect(during).not.toMatch(/Started nginx/);
+    expect(during).toContain('Starting A high performance web server and a reverse proxy server...');
+    expect(during).not.toContain('Started A high performance web server and a reverse proxy server.');
     await vi.advanceTimersByTimeAsync(500);
     const after = await server.executeCommand('journalctl -u nginx');
-    expect(after).toMatch(/Started nginx/);
+    expect(after).toContain('Started A high performance web server and a reverse proxy server.');
   });
 });

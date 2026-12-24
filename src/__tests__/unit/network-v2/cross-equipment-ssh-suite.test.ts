@@ -122,7 +122,7 @@ async function buildXLan(): Promise<XLan> {
     } } }).executor.userMgr;
     for (const u of ['alice', 'bob', 'carol', 'admin']) {
       if (!um.getUser(u)) {
-        um.useradd(u, { m: true, s: '/bin/bash' });
+        um.useradd(u, { m: true, s: '/bin/bash', ...(u === 'admin' ? { g: 'admin' } : {}) });
         if (u === 'alice' || u === 'admin') um.usermod(u, { aG: 'sudo' });
       }
       um.setPassword(u, 'admin');
@@ -157,6 +157,7 @@ interface Row {
   /** Device executing the command under test. */
   on: (lan: XLan) => AnyDev;
   /** The command line typed at the device prompt. */
+  answers?: readonly string[];
   cmd: string;
   /** Substrings or regexes the output must contain. */
   contains?: (string | RegExp)[];
@@ -198,7 +199,7 @@ async function runRow(lan: XLan, row: Row): Promise<string> {
   if (row.setup) await row.setup(lan);
   const client = row.on(lan);
   const cible = client as { executeCommand: (c: string, a?: unknown) => Promise<string> };
-  const secret = motDePasseTape(row.cmd);
+  const secret = row.answers?.map((destination) => secretOf(` ${destination}`) ?? '').join('') ?? motDePasseTape(row.cmd);
   if (secret === undefined) return cible.executeCommand(row.cmd);
   // Une CLI constructeur repond a l'invite du client `ssh` par une
   // reponse de plan ; un shell Linux ou Windows la lit sur son entree.
@@ -400,7 +401,7 @@ describe('§3 — Linux → Windows SSH', () => {
     {
       name: 'PowerShell can be invoked as remote shell',
       on: l => l.linux1,
-      cmd: 'ssh User@10.0.0.4 powershell -Command "Get-Host | Select-Object -ExpandProperty Name"',
+      cmd: 'ssh User@10.0.0.4 \'powershell -Command "Get-Host | Select-Object -ExpandProperty Name"\'',
       contains: [/ConsoleHost|PowerShell/i],
     },
     {
@@ -1029,7 +1030,7 @@ describe('§13 — ProxyJump across heterogeneous hops', () => {
         await l.linux1.executeCommand('mkdir -p ~/.ssh');
         await l.linux1.executeCommand("cat > ~/.ssh/config <<'EOF'\nHost jump\n  HostName 10.0.0.2\n  User alice\nHost target\n  HostName 10.0.0.3\n  User alice\n  ProxyJump jump\nEOF");
       },
-      on: l => l.linux1, cmd: 'ssh target hostname',
+      on: l => l.linux1, cmd: 'ssh target hostname', answers: ['alice@10.0.0.2', 'alice@10.0.0.3'],
       contains: [/^lxsrv1$/m],
     },
   ];
@@ -1329,7 +1330,7 @@ describe('§18 — Brute-force protection on every SSH server', () => {
     {
       name: 'Linux: repeated unknown-user attempts get the source banned by fail2ban',
       setup: async (l) => {
-        await l.linux2.executeCommand('sudo systemctl start fail2ban');
+        await l.linux2.executeCommand('sudo apt install -y fail2ban');
       },
       on: l => l.linux1,
       cmd: 'for i in 1 2 3 4 5 6 7 8; do ssh -o NumberOfPasswordPrompts=1 ghost$i@10.0.0.2 hostname; done',
@@ -1596,8 +1597,12 @@ describe('§22 — Reactive event bus: SSH lifecycle subscribers', () => {
     },
     {
       name: 'Windows: Get-WinEvent Security/4624 lists the SSH login',
-      on: l => l.linux1,
-      cmd: 'ssh User@10.0.0.4 powershell -Command "Get-WinEvent -LogName Security -MaxEvents 5 | Where-Object {$_.Id -eq 4624}"',
+      setup: async (l) => {
+        await l.linux1.executeCommand('ssh User@10.0.0.4 hostname', 'user\n');
+        l.win1.setCurrentUser('Administrator');
+      },
+      on: l => l.win1,
+      cmd: 'powershell -Command "Get-WinEvent -LogName Security -MaxEvents 5 | Where-Object {$_.Id -eq 4624}"',
       contains: [/4624|Logon Type:\s*\d+/i],
     },
     {
@@ -1635,15 +1640,16 @@ describe('§23 — Concurrent SSH sessions are isolated', () => {
       contains: [/^\/tmp$/m, /^\/var$/m],
     },
     {
-      name: 'who lists every active SSH session in parallel',
+      name: 'ss lists every active SSH session, and who none of them for want of a terminal',
       setup: async (l) => {
         // Keep three long-lived sessions open.
         await l.linux1.executeCommand('ssh -f -N alice@10.0.0.2', 'admin\n');
         await l.lxsrv1.executeCommand('ssh -f -N alice@10.0.0.2', 'admin\n');
         await l.linux2.executeCommand('ssh -f -N alice@10.0.0.3', 'admin\n');
       },
-      on: l => l.linux2, cmd: 'who',
-      contains: [/alice.*pts\/\d+.*10\.0\.0\.1/i, /alice.*pts\/\d+.*10\.0\.0\.3/i],
+      on: l => l.linux2, cmd: 'ss -tn; who',
+      contains: [/ESTAB.*:22 +10\.0\.0\.1:\d+/, /ESTAB.*:22 +10\.0\.0\.3:\d+/],
+      excludes: [/alice.*pts/],
     },
     {
       name: 'env from session A does not leak into session B',
@@ -1759,8 +1765,8 @@ describe('§25 — Root/Administrator login policy', () => {
         await l.linux2.executeCommand(`sudo sh -c 'echo "PermitRootLogin yes" > /etc/ssh/sshd_config'`);
         await l.linux2.executeCommand('sudo systemctl restart ssh');
       },
-      on: l => l.linux1, cmd: 'ssh root@10.0.0.2',
-      contains: [/Welcome to Ubuntu|root@linux2/i],
+      on: l => l.linux1, cmd: 'ssh root@10.0.0.2 whoami',
+      contains: [/^root$/m],
     },
     {
       name: 'Linux PermitRootLogin prohibit-password still blocks password root',
@@ -1865,15 +1871,11 @@ describe('§27 — Strict-mode permission coherence', () => {
 
   const rows: Row[] = [
     {
-      // authorized_keys ne doit garder *aucune* permission group/other —
-      // c'est la règle universelle des guides SSH (« le fichier doit être
-      // 0600 »). Le simulateur l'applique strictement : 0644 (lecture
-      // group/other) est refusé au même titre que 0777.
-      name: 'authorized_keys mode 0644 is refused (read-bit leaks to group/other)',
+      name: 'authorized_keys mode 0664 is refused (group-writable, StrictModes yes)',
       setup: async (l) => {
         await l.linux1.executeCommand("ssh-keygen -t rsa -N '' -f ~/.ssh/id_rsa");
         await l.linux1.executeCommand('ssh-copy-id alice@10.0.0.2', 'admin\n');
-        await l.linux2.executeCommand('sudo chmod 0644 /home/alice/.ssh/authorized_keys');
+        await l.linux2.executeCommand('sudo chmod 0664 /home/alice/.ssh/authorized_keys');
       },
       on: l => l.linux1,
       cmd: 'ssh -o PasswordAuthentication=no alice@10.0.0.2 whoami',
@@ -2026,6 +2028,7 @@ describe('§29 — Hostname resolution under SSH', () => {
     {
       name: 'Windows hosts file entry resolves',
       setup: async (l) => {
+        l.win1.setCurrentUser('Administrator');
         await l.win1.executeCommand('echo 10.0.0.1 linux1 >> %SystemRoot%\\System32\\drivers\\etc\\hosts');
       },
       on: l => l.win1, cmd: 'ssh alice@linux1 hostname',
@@ -2052,18 +2055,18 @@ describe('§30 — Command flow respects aliases through SSH', () => {
 
   const rows: Row[] = [
     {
-      name: 'aliased sudo via SSH escalates exactly like the canonical command',
+      name: 'an alias of ~/.bashrc is not expanded by the non-interactive shell of ssh host command',
       setup: async (l) => {
         await l.linux2.executeCommand(`sudo sh -c "echo \\"alias please='sudo'\\" >> /home/alice/.bashrc && chown alice:alice /home/alice/.bashrc"`);
       },
       on: l => l.linux1, cmd: 'ssh -t alice@10.0.0.2 "please whoami"',
-      contains: [/^root$/m],
-      excludes: [/please: not found|command not found/i],
+      contains: [/please: command not found/],
+      excludes: [/^root$/m],
     },
     {
-      name: 'shell function defined remotely is invoked through SSH',
+      name: 'a function defined before the interactive test of ~/.bashrc is invoked through SSH',
       setup: async (l) => {
-        await l.linux2.executeCommand(`sudo sh -c 'echo "myfn() { echo CUSTOM:\\$1; }" >> /home/alice/.bashrc'`);
+        await l.linux2.executeCommand(`sudo sh -c 'echo "myfn() { echo CUSTOM:\\$1; }" > /home/alice/.bashrc'`);
         await l.linux2.executeCommand('sudo sh -c "sudo chown alice:alice /home/alice/.bashrc"');
       },
       on: l => l.linux1, cmd: 'ssh -t alice@10.0.0.2 "myfn ping"',
@@ -2154,7 +2157,7 @@ describe('§31 — Filesystem coherence across SSH/local boundary', () => {
       setup: async (l) => {
         await l.linux1.executeCommand('ssh alice@10.0.0.2 "mkdir -p /home/alice/work && touch /home/alice/work/.keep"', 'admin\n');
       },
-      on: l => l.linux2, cmd: 'stat -c "%U:%G" /home/alice/work',
+      on: l => l.linux2, cmd: 'sudo stat -c "%U:%G" /home/alice/work',
       contains: [/^alice:alice$/m],
     },
   ];
@@ -2676,6 +2679,7 @@ describe('§40 — Logs coherence for SSH activity', () => {
       name: 'Windows: successful ssh login surfaces in the Security log',
       setup: async (l) => {
         await l.linux1.executeCommand('ssh User@10.0.0.4 hostname', 'user\n');
+        l.win1.setCurrentUser('Administrator');
       },
       on: l => l.win1, cmd: 'wevtutil qe Security',
       contains: [/User|Logon|4624/i],

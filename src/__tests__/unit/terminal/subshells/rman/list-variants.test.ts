@@ -3,7 +3,6 @@
  *
  * LIST ARCHIVELOG ALL
  * LIST EXPIRED BACKUP
- * LIST OBSOLETE
  * LIST COPY [OF DATABASE]
  *
  * REPORT OBSOLETE
@@ -51,14 +50,14 @@ describe('LIST variants', () => {
     s.connect();
     const r = s.processLine('LIST EXPIRED BACKUP');
     expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value.join('\n')).toMatch(/no expired|expired/i);
+    if (r.ok) expect(r.value.join('\n')).toMatch(/specification does not match any backup in the repository/);
   });
 
-  it('LIST OBSOLETE — uses retention policy', () => {
+  it('LIST OBSOLETE does not exist in RMAN: it is refused as REPORT OBSOLETE is the command', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
     s.connect();
     const r = s.processLine('LIST OBSOLETE');
-    expect(r.ok).toBe(true);
+    expect(r.ok).toBe(false);
   });
 
   it('LIST COPY — datafile copies registered via CATALOG appear', () => {

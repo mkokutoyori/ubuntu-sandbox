@@ -1,0 +1,76 @@
+[
+ {
+  "capture": "msnlb",
+  "hex": "ffffffffffff0202c0a86450886fbf01dec00602000002000000c0a86450c0a86452010000000100090035e33b4fbbcec80400000000000000001990016150000561877008618ff00861bbb11b614bb22461e1133e6100f4ff6f000000000000",
+  "texts": {
+   "plain": "MS NLB heartbeat, host priority: 2, cluster IP: 192.168.100.80, host IP: 192.168.100.82"
+  },
+  "wireLength": 1510
+ },
+ {
+  "capture": "msnlb",
+  "hex": "ffffffffffff0201c0a86450886fbf01dec00602000001000000c0a86450c0a864510000000001000900dfe23b4fa714650200000000000000001990016150000561877008618ff00861bbb11b614bb22461e1133e6100f4ff6f000000000000",
+  "texts": {
+   "plain": "MS NLB heartbeat, host priority: 1, cluster IP: 192.168.100.80, host IP: 192.168.100.81"
+  },
+  "wireLength": 1510
+ },
+ {
+  "capture": "msnlb2",
+  "hex": "ffffffffffff0202c0a86450886fbf01dec00602",
+  "texts": {
+   "plain": "MS NLB heartbeat [|msnlb]"
+  },
+  "wireLength": 1510
+ },
+ {
+  "capture": "msnlb2",
+  "hex": "ffffffffffff0201c0a86450886fbf01dec00602",
+  "texts": {
+   "plain": "MS NLB heartbeat [|msnlb]"
+  },
+  "wireLength": 1510
+ },
+ {
+  "capture": "loopback",
+  "hex": "aa0004006904aa0004001d04900000000200aa0004001d040100010055555555555555555555555555555555555555555555555555555555555555555555555555555555",
+  "texts": {
+   "plain": "Loopback, skipCount 0, Forward Data, forwarding address aa:00:04:00:1d:04, data (44 octets)"
+  }
+ },
+ {
+  "capture": "loopback",
+  "hex": "aa0004001d04aa0004006904900008000200aa0004001d040100010055555555555555555555555555555555555555555555555555555555555555555555555555555555",
+  "texts": {
+   "plain": "Loopback, skipCount 8, Reply, receipt number 1, data (40 octets)"
+  }
+ },
+ {
+  "capture": "loopback",
+  "hex": "aa0004006904aa0004001d04900000000200aa0004006a040200aa00040069040200aa0004001d040100020055555555555555555555555555555555555555555555555555555555555555555555555555555555",
+  "texts": {
+   "plain": "Loopback, skipCount 0, Forward Data, forwarding address aa:00:04:00:6a:04, data (60 octets)"
+  }
+ },
+ {
+  "capture": "loopback",
+  "hex": "aa0004006a04aa0004006904900008000200aa0004006a040200aa00040069040200aa0004001d040100020055555555555555555555555555555555555555555555555555555555555555555555555555555555",
+  "texts": {
+   "plain": "Loopback, skipCount 8, Forward Data, forwarding address aa:00:04:00:69:04, data (52 octets)"
+  }
+ },
+ {
+  "capture": "loopback",
+  "hex": "aa0004006904aa0004006a04900010000200aa0004006a040200aa00040069040200aa0004001d040100020055555555555555555555555555555555555555555555555555555555555555555555555555555555",
+  "texts": {
+   "plain": "Loopback, skipCount 16, Forward Data, forwarding address aa:00:04:00:1d:04, data (44 octets)"
+  }
+ },
+ {
+  "capture": "loopback",
+  "hex": "aa0004001d04aa0004006904900018000200aa0004006a040200aa00040069040200aa0004001d040100020055555555555555555555555555555555555555555555555555555555555555555555555555555555",
+  "texts": {
+   "plain": "Loopback, skipCount 24, Reply, receipt number 2, data (40 octets)"
+  }
+ }
+]

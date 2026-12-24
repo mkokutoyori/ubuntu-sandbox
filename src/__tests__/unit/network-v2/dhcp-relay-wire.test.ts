@@ -55,7 +55,7 @@ describe('DHCP on the wire — direct server', () => {
   it('completes a broadcast DORA against a directly connected router via dhclient', async () => {
     const { h1 } = await buildDirectLab();
 
-    const out = await h1.executeCommand('dhclient -v eth0');
+    const out = await h1.executeCommand('sudo dhclient -v eth0');
 
     expect(out).toContain('DHCPOFFER');
     expect(out).toContain('DHCPACK');
@@ -63,7 +63,7 @@ describe('DHCP on the wire — direct server', () => {
     expect(state.state).toBe('BOUND');
     expect(state.lease?.ipAddress).toMatch(/^10\.0\.1\./);
     expect(state.lease?.ipAddress).not.toBe('10.0.1.1');
-    expect(await h1.executeCommand('ping -c 1 10.0.1.1')).toContain('0% packet loss');
+    expect(await h1.executeCommand('ping -c 1 10.0.1.1')).toMatch(/(?<![0-9])0% packet loss/);
   });
 });
 
@@ -71,13 +71,13 @@ describe('DHCP on the wire — relay agent (RFC 3046)', () => {
   it('relays DORA across subnets with giaddr-based pool selection', async () => {
     const { h1 } = await buildRelayLab();
 
-    const out = await h1.executeCommand('dhclient -v eth0');
+    const out = await h1.executeCommand('sudo dhclient -v eth0');
 
     expect(out).toContain('DHCPACK');
     const state = dhcpState(h1, 'eth0');
     expect(state.state).toBe('BOUND');
     expect(state.lease?.ipAddress).toMatch(/^10\.0\.1\./);
-    expect(await h1.executeCommand('ping -c 1 10.0.12.2')).toContain('0% packet loss');
+    expect(await h1.executeCommand('ping -c 1 10.0.12.2')).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('inserts Option 82 only when ip dhcp relay information option is enabled', async () => {
@@ -86,7 +86,7 @@ describe('DHCP on the wire — relay agent (RFC 3046)', () => {
     labA.h1.setEventBus(busA); labA.relay.setEventBus(busA); labA.server.setEventBus(busA);
     const receivedA: unknown[] = [];
     busA.subscribe('dhcp.server.option82-received', (e) => receivedA.push(e.payload));
-    await labA.h1.executeCommand('dhclient eth0');
+    await labA.h1.executeCommand('sudo dhclient eth0');
     expect(dhcpState(labA.h1, 'eth0').state).toBe('BOUND');
     expect(receivedA).toHaveLength(0);
   });
@@ -100,7 +100,7 @@ describe('DHCP on the wire — relay agent (RFC 3046)', () => {
     bus.subscribe('dhcp.server.option82-received', (e) =>
       received.push(e.payload as { circuitId: string; remoteId: string; giaddr: string | null }));
 
-    await h1.executeCommand('dhclient eth0');
+    await h1.executeCommand('sudo dhclient eth0');
 
     expect(dhcpState(h1, 'eth0').state).toBe('BOUND');
     expect(received.length).toBeGreaterThanOrEqual(2);
@@ -122,7 +122,7 @@ describe('DHCP on the wire — relay agent (RFC 3046)', () => {
       origDeliver.call(this, pkt);
     };
     try {
-      await h1.executeCommand('dhclient eth0');
+      await h1.executeCommand('sudo dhclient eth0');
     } finally {
       WireDhcpChannel.prototype.deliver = origDeliver;
     }
@@ -140,7 +140,7 @@ describe('DHCP on the wire — relay agent (RFC 3046)', () => {
     bus.subscribe('dhcp.relay.forwarded', (e) =>
       forwarded.push(e.payload as { giaddr: string; helpers: string[]; hops: number }));
 
-    await h1.executeCommand('dhclient eth0');
+    await h1.executeCommand('sudo dhclient eth0');
 
     expect(dhcpState(h1, 'eth0').state).toBe('BOUND');
     expect(forwarded.length).toBeGreaterThanOrEqual(2);

@@ -1,0 +1,272 @@
+config system console
+set output standard
+end
+config firewall shaping-policy
+edit 4001
+set status
+set status zorglub
+set comment
+set srcintf
+set srcintf "zzmissing"
+set dstintf
+set dstintf "zzmissing"
+set srcaddr
+set srcaddr "zzmissing"
+set dstaddr
+set dstaddr "zzmissing"
+set service
+set service "zzmissing"
+set traffic-shaper
+set traffic-shaper "zzmissing"
+abort
+config firewall local-in-policy
+edit 4001
+set ha-mgmt-intf-only
+set ha-mgmt-intf-only zorglub
+set intf
+set intf "zzmissing"
+set srcaddr
+set srcaddr "zzmissing"
+set dstaddr
+set dstaddr "zzmissing"
+set action
+set action zorglub
+set service
+set service "zzmissing"
+set schedule
+set schedule "zzmissing"
+set status
+set status zorglub
+abort
+config firewall local-in-policy6
+edit 4001
+set intf
+set intf "zzmissing"
+set srcaddr
+set srcaddr "zzmissing"
+set dstaddr
+set dstaddr "zzmissing"
+set action
+set action zorglub
+set service
+set service "zzmissing"
+set schedule
+set schedule "zzmissing"
+set status
+set status zorglub
+set comments
+abort
+config firewall DoS-policy
+edit 4001
+set status
+set status zorglub
+set comments
+set interface
+set interface "zzmissing"
+set srcaddr
+set srcaddr "zzmissing"
+set dstaddr
+set dstaddr "zzmissing"
+set service
+set service "zzmissing"
+abort
+config firewall DoS-policy6
+edit 4001
+set status
+set status zorglub
+set comments
+set interface
+set interface "zzmissing"
+set srcaddr
+set srcaddr "zzmissing"
+set dstaddr
+set dstaddr "zzmissing"
+set service
+set service "zzmissing"
+abort
+config firewall central-snat-map
+edit 4001
+set status
+set status zorglub
+set type
+set type zorglub
+set srcintf
+set srcintf "zzmissing"
+set dstintf
+set dstintf "zzmissing"
+set orig-addr
+set orig-addr "zzmissing"
+set dst-addr
+set dst-addr "zzmissing"
+set protocol
+set protocol abc
+set protocol 256
+set orig-port
+abort
+config log syslogd setting
+set status
+set status zorglub
+set server
+set port
+set port abc
+set port 65536
+set mode
+set mode zorglub
+set facility
+set facility zorglub
+set max-log-rate
+set max-log-rate abc
+set max-log-rate 100001
+set format
+set format zorglub
+set source-ip
+set source-ip 999.9.9.9
+abort
+config log syslogd filter
+set severity
+set severity zorglub
+set forward-traffic
+set forward-traffic zorglub
+set local-traffic
+set local-traffic zorglub
+set multicast-traffic
+set multicast-traffic zorglub
+set sniffer-traffic
+set sniffer-traffic zorglub
+abort
+config log syslogd2 setting
+set status
+set status zorglub
+set server
+set port
+set port abc
+set port 65536
+set mode
+set mode zorglub
+set facility
+set facility zorglub
+set max-log-rate
+set max-log-rate abc
+set max-log-rate 100001
+set format
+set format zorglub
+set source-ip
+set source-ip 999.9.9.9
+abort
+config log syslogd2 filter
+set severity
+set severity zorglub
+set forward-traffic
+set forward-traffic zorglub
+set local-traffic
+set local-traffic zorglub
+set multicast-traffic
+set multicast-traffic zorglub
+set sniffer-traffic
+set sniffer-traffic zorglub
+abort
+config log syslogd3 setting
+set status
+set status zorglub
+set server
+set port
+set port abc
+set port 65536
+set mode
+set mode zorglub
+set facility
+set facility zorglub
+set max-log-rate
+set max-log-rate abc
+set max-log-rate 100001
+set format
+set format zorglub
+set source-ip
+set source-ip 999.9.9.9
+abort
+config log syslogd3 filter
+set severity
+set severity zorglub
+set forward-traffic
+set forward-traffic zorglub
+set local-traffic
+set local-traffic zorglub
+set multicast-traffic
+set multicast-traffic zorglub
+set sniffer-traffic
+set sniffer-traffic zorglub
+abort
+config log syslogd4 setting
+set status
+set status zorglub
+set server
+set port
+set port abc
+set port 65536
+set mode
+set mode zorglub
+set facility
+set facility zorglub
+set max-log-rate
+set max-log-rate abc
+set max-log-rate 100001
+set format
+set format zorglub
+set source-ip
+set source-ip 999.9.9.9
+abort
+config log syslogd4 filter
+set severity
+set severity zorglub
+set forward-traffic
+set forward-traffic zorglub
+set local-traffic
+set local-traffic zorglub
+set multicast-traffic
+set multicast-traffic zorglub
+set sniffer-traffic
+set sniffer-traffic zorglub
+abort
+config log disk setting
+set max-policy-packet-capture-size
+set max-policy-packet-capture-size abc
+set max-policy-packet-capture-size 4294967296
+abort
+config log memory setting
+set status
+set status zorglub
+set diskfull
+set diskfull abc
+set diskfull 2
+abort
+config log memory global-setting
+set max-size
+set max-size abc
+set max-size 4294967296
+set full-first-warning-threshold
+set full-first-warning-threshold abc
+set full-first-warning-threshold 99
+set full-second-warning-threshold
+set full-second-warning-threshold abc
+set full-second-warning-threshold 100
+set full-final-warning-threshold
+set full-final-warning-threshold abc
+set full-final-warning-threshold 101
+abort
+config log setting
+set fwpolicy-implicit-log
+set fwpolicy-implicit-log zorglub
+set local-in-allow
+set local-in-allow zorglub
+set local-in-deny-unicast
+set local-in-deny-unicast zorglub
+set local-in-deny-broadcast
+set local-in-deny-broadcast zorglub
+set local-out
+set local-out zorglub
+set log-invalid-packet
+set log-invalid-packet zorglub
+set resolve-ip
+set resolve-ip zorglub
+abort
+exit

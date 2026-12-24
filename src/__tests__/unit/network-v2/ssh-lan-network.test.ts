@@ -85,7 +85,7 @@ describe('SSH LAN — network coherence', () => {
     await sshExec(
       lan.pc1,
       PC2_IP,
-      `sudo ip route add 192.168.99.0/24 via ${PC1_IP}`,
+      `echo admin | sudo -S ip route add 192.168.99.0/24 via ${PC1_IP}`,
     );
     const local = await lan.pc2.executeCommand('ip route');
     expect(local).toContain('192.168.99.0/24');
@@ -97,12 +97,12 @@ describe('SSH LAN — network coherence', () => {
     // to ping PC3 — the down phase must drop the packet, the up phase
     // must restore connectivity. Using SSH ON the link being toggled
     // would race against TCP teardown; here PC2's link is unaffected.
-    await lan.pc3.executeCommand('ip link set eth0 down');
+    await lan.pc3.executeCommand('sudo ip link set eth0 down');
     const downPing = await sshExec(lan.pc1, PC2_IP, `ping -c 1 ${PC3_IP}`);
     expect(downPing.stdout.toLowerCase()).toMatch(
       /100% packet loss|unreachable|no route|destination/,
     );
-    await lan.pc3.executeCommand('ip link set eth0 up');
+    await lan.pc3.executeCommand('sudo ip link set eth0 up');
     const upPing = await sshExec(lan.pc1, PC2_IP, `ping -c 1 ${PC3_IP}`);
     expect(upPing.stdout).toMatch(/1 (received|packets received)/);
   });

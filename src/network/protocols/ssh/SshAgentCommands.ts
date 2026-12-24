@@ -2,6 +2,7 @@ import { agentKeyOf, type SshAgentKeyReader } from './SshAgent';
 import { callAgent, type AgentCall, type AgentPort } from './agent/AgentService';
 import type { AgentIdentityEntry } from './agent/AgentWire';
 import type { SshKeygenOutcome } from './SshKeygenCommand';
+import type { SshKeygenTerminal } from './keygen/KeygenTypes';
 import type { OpenSshRelease } from './OpenSshRelease';
 import { OPENSSH_DEFAULT_IDENTITY_FILES } from './SshConnectOptions';
 import { unprotectedPrivateKeyWarning } from './PrivateKeyPermissions';
@@ -19,6 +20,7 @@ export interface SshAgentHost {
   readonly release: OpenSshRelease;
   privateKeyMode(path: string): number | null;
   typedLine(): string | null;
+  readonly terminal?: SshKeygenTerminal;
 }
 
 export interface SshAgentLauncher {
@@ -150,6 +152,10 @@ function loadPublic(path: string, host: SshAgentHost): PublicKeyOnDisk | null {
 
 const PASSPHRASE_TRIES = 3;
 
+function* askSecret(prompt: string, shown: string[]): AgentProgram<string | null> {
+  return (yield { op: 'ask', prompt, shown }) as string | null;
+}
+
 function* addFile(
   path: string, host: SshAgentHost, quiet: boolean, lifetime: number | undefined, lines: string[],
 ): AgentProgram<boolean> {
@@ -167,8 +173,7 @@ function* addFile(
   let loaded = keygenLoadPrivate(material, '');
   for (let attempt = 0; loaded.kind === 'encrypted' || loaded.kind === 'wrong-passphrase'; attempt++) {
     if (attempt === PASSPHRASE_TRIES) return false;
-    lines.push(attempt === 0 ? `Enter passphrase for ${path}: ` : `Bad passphrase, try again for ${path}: `);
-    const typed = host.typedLine();
+    const typed = yield* askSecret(attempt === 0 ? `Enter passphrase for ${path}: ` : `Bad passphrase, try again for ${path}: `, lines);
     if (typed === null || typed === '') return false;
     loaded = keygenLoadPrivate(material, typed);
   }
@@ -206,13 +211,12 @@ function* deleteFile(path: string, host: SshAgentHost, quiet: boolean, lines: st
   return true;
 }
 
-function* lockAgent(action: 'lock' | 'unlock', host: SshAgentHost): AgentProgram<SshKeygenOutcome> {
-  const lines = ['Enter lock password: '];
-  const password = host.typedLine();
+function* lockAgent(action: 'lock' | 'unlock'): AgentProgram<SshKeygenOutcome> {
+  const lines: string[] = [];
+  const password = yield* askSecret('Enter lock password: ', lines);
   if (password === null) return { output: lines.join('\n'), exitCode: 1 };
   if (action === 'lock') {
-    lines.push('Again: ');
-    if (host.typedLine() !== password) {
+    if ((yield* askSecret('Again: ', lines)) !== password) {
       lines.push('Passwords do not match.');
       return { output: lines.join('\n'), exitCode: 1 };
     }
@@ -288,7 +292,7 @@ function* sshAddProgram(
     }
   }
   if (listing !== null && deleteAll) return { output: 'Invalid combination of actions', exitCode: 255 };
-  if (lock !== null) return yield* lockAgent(lock, host);
+  if (lock !== null) return yield* lockAgent(lock);
   if (listing !== null) return yield* listIdentities(listing, hash);
   if (deleteAll) {
     if (!(yield { op: 'removeAll' })) return { output: 'Failed to remove all identities.', exitCode: 1 };
@@ -309,7 +313,18 @@ function* sshAddProgram(
   return { output: lines.join('\n'), exitCode: failed ? 1 : 0 };
 }
 
-type AgentProgram<T> = Generator<AgentCall, T, unknown>;
+type AddCall = AgentCall | { readonly op: 'ask'; readonly prompt: string; readonly shown: string[] };
+type AgentProgram<T> = Generator<AddCall, T, unknown>;
+
+async function answerAddCall(call: AddCall, host: SshAgentHost): Promise<unknown> {
+  if (call.op !== 'ask') return callAgent(host.agent as AgentPort, call);
+  if (host.terminal === undefined) {
+    call.shown.push(call.prompt);
+    return host.typedLine();
+  }
+  for (const line of call.shown.splice(0)) host.terminal.print(line);
+  return host.terminal.ask(call.prompt, true);
+}
 
 export async function runSshAddCommand(
   args: readonly string[],
@@ -317,6 +332,26 @@ export async function runSshAddCommand(
 ): Promise<SshKeygenOutcome> {
   const program = sshAddProgram(args, host);
   let step = program.next();
-  while (!step.done) step = program.next(await callAgent(host.agent as AgentPort, step.value as AgentCall));
+  while (!step.done) step = program.next(await answerAddCall(step.value as AddCall, host));
   return step.value as SshKeygenOutcome;
+}
+
+export function sshAddMayAsk(args: readonly string[], host: SshAgentHost): boolean {
+  const options = [...shortOptions(args, host.release.addOptstring)];
+  if (options.some((option) => option.kind === 'option' && (option.letter === 'x' || option.letter === 'X'))) return true;
+  if (options.some((option) => option.kind === 'option' && 'lLdD'.includes(option.letter))) return false;
+  const files = options.flatMap((option) => (option.kind === 'operand' ? [option.value] : []));
+  const targets = files.length > 0 ? files : OPENSSH_DEFAULT_IDENTITY_FILES.map((file) => `${host.homeDir}/.ssh/${file}`);
+  return targets.some((path) => {
+    const material = host.reader.readFile(path);
+    return material !== null && keygenLoadPrivate(material, '').kind === 'encrypted';
+  });
+}
+
+export async function runSshAddOnTerminal(
+  args: readonly string[], host: SshAgentHost, terminal: SshKeygenTerminal,
+): Promise<number> {
+  const { output, exitCode } = await runSshAddCommand(args, { ...host, terminal });
+  if (output !== '') for (const line of output.split('\n')) terminal.print(line);
+  return exitCode;
 }

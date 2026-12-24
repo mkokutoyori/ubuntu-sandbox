@@ -60,8 +60,8 @@ const VALUED: Readonly<Record<string, readonly string[]>> = {
   req: ['-days', '-subj', '-newkey', '-addext', '-extensions', '-reqexts'],
   x509: ['-days', '-CA', '-CAkey', '-CAserial', '-checkend', '-ext', '-set_serial', '-signkey', '-extfile', '-extensions'],
   verify: ['-CAfile', '-CApath', '-untrusted', '-purpose', '-attime', '-CRLfile'],
-  ca: ['-cert', '-keyfile', '-days', '-subj', '-infiles', '-revoke', '-extfile', '-extensions', '-crl_reason', '-crldays', '-crlhours'],
-  s_client: ['-connect', '-servername', '-CAfile', '-verify', '-port', '-cipher', '-alpn', '-cert', '-key', '-sess_in', '-sess_out', '-early_data'],
+  ca: ['-cert', '-keyfile', '-days', '-subj', '-infiles', '-revoke', '-extfile', '-extensions', '-crl_reason', '-crldays', '-crlhours', '-startdate', '-enddate'],
+  s_client: ['-connect', '-servername', '-CAfile', '-verify', '-port', '-cipher', '-alpn', '-cert', '-key', '-sess_in', '-sess_out', '-early_data', '-curves', '-groups', '-CRLfile', '-starttls', '-name'],
   s_server: ['-accept', '-cert', '-key', '-port', '-cipher', '-WWWdir', '-CAfile', '-Verify', '-verify'],
   crl: ['-CAfile'],
   dhparam: ['-inform', '-outform'],
@@ -106,16 +106,4 @@ export function parseArgs(sub: string, argv: readonly string[]): ParsedArgs {
     operands.push(a);
   }
   return { opts, operands };
-}
-
-/** `-subj "/C=FR/O=Lab/CN=www.lab"` → `C = FR, O = Lab, CN = www.lab`. */
-export function parseSubject(subj: string): string {
-  const parts = subj.split('/').filter((p) => p.trim().length > 0);
-  const rendered: string[] = [];
-  for (const p of parts) {
-    const eq = p.indexOf('=');
-    if (eq === -1) continue;
-    rendered.push(`${p.slice(0, eq).trim()} = ${p.slice(eq + 1).trim()}`);
-  }
-  return rendered.join(', ');
 }

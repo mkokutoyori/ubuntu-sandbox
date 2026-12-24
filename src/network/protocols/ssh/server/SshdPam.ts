@@ -3,7 +3,7 @@ import type { PamTransaction } from '@/network/devices/linux/pam/PamTransaction'
 import { PamServiceSession } from '@/network/devices/linux/pam/PamServiceSession';
 import type { LinuxPamHost, PamProcessState } from '@/network/devices/linux/pam/PamLinuxHost';
 import { PamReturn, pamStrError } from '@/network/devices/linux/pam/PamReturnCode';
-import type { AccountLifecycleVerdict, KeyboardInteractiveChallenge, SshPeer } from '../auth/ISshAuthMethod';
+import type { AccountLifecycleVerdict, AskKeyboardInteractive, KeyboardInteractiveChallenge, SshPeer } from '../auth/ISshAuthMethod';
 
 const SSHD_SERVICE = 'sshd';
 const SSHD_TTY = 'ssh';
@@ -25,7 +25,7 @@ export class SshdPam {
   }
 
   private openConnection(user: string, peer: SshPeer): PamServiceSession {
-    return new PamServiceSession(this.pam, SSHD_SERVICE, { caller: ROOT_CALLER, identity: this.identity(peer) }, { user, rhost: peer.ip, tty: SSHD_TTY });
+    return new PamServiceSession(this.pam, SSHD_SERVICE, { caller: ROOT_CALLER, identity: this.identity(peer), daemon: true }, { user, rhost: peer.ip, tty: SSHD_TTY });
   }
 
   private connectionFor(user: string, peer: SshPeer): PamServiceSession {
@@ -52,6 +52,16 @@ export class SshdPam {
     return code === PamReturn.SUCCESS && valid;
   }
 
+  private async converseAs(user: string, ask: AskKeyboardInteractive, peer: SshPeer): Promise<boolean> {
+    const connection = this.connectionFor(user, peer);
+    if (connection.maxTriesReached) return false;
+    const code = await connection.converse(async (prompt, echo) => {
+      const answers = await ask({ name: '', instruction: '', prompts: [{ prompt, echo }] });
+      return answers?.[0] ?? null;
+    }, async (text) => { await ask({ name: '', instruction: text, prompts: [] }); }, this.permitEmptyPasswords());
+    return code === PamReturn.SUCCESS && this.userExists(user);
+  }
+
   isPasswordAuthenticationOpen(peer: SshPeer | undefined): boolean {
     if (peer === undefined) return true;
     return !(this.connections.get(this.key(peer))?.maxTriesReached ?? false);
@@ -61,7 +71,7 @@ export class SshdPam {
     return this.authenticateAs(user, () => password, peer);
   }
 
-  rejectInvalidUser(user: string, password: string, peer: SshPeer | undefined): void {
+  refuseThroughPam(user: string, password: string, peer: SshPeer | undefined): void {
     this.authenticateAs(user, () => password, peer);
   }
 
@@ -71,6 +81,7 @@ export class SshdPam {
       name: '',
       instruction: '',
       prompts: [{ prompt: 'Password: ', echo: false }],
+      converse: async (user, ask) => permitted(user) && this.converseAs(user, ask, peer ?? { ip: '', port: undefined }),
       verify: (user, responses) => {
         if (!permitted(user)) return false;
         let index = 0;

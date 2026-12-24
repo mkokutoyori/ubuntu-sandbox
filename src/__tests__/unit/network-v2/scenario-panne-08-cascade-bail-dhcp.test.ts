@@ -90,7 +90,7 @@ chmod +x /tmp/cascade-dhcp.sh`);
 
   describe('phase 1 — extinction du switch d\'accès (T=0)', () => {
     it('le serveur DHCP devient injoignable, mais le client conserve son adresse', async () => {
-      expect(await run('ping -c 1 192.168.10.12')).toContain('0% packet loss');
+      expect(await run('ping -c 1 192.168.10.12')).toMatch(/(?<![0-9])0% packet loss/);
 
       sw2.powerOff();
 
@@ -154,7 +154,7 @@ chmod +x /tmp/cascade-dhcp.sh`);
       expect(await run('ping -c 1 -W 1 192.168.10.12')).toContain('100% packet loss');
 
       sw2.powerOn();
-      expect(await run('ping -c 2 192.168.10.12')).toContain('0% packet loss');
+      expect(await run('ping -c 2 192.168.10.12')).toMatch(/(?<![0-9])0% packet loss/);
     }, LONG);
 
     it('`dhclient eth0` est accepté et une adresse reste configurée après la reprise', async () => {

@@ -49,16 +49,16 @@ async function creerLaboTraverse(): Promise<LaboTraverse> {
 
   // Configuration IP Client LAN
   await taper(pc as unknown as Cli, [
-    'ip link set eth0 up',
-    'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1',
   ]);
 
   // Configuration IP Serveur WAN/DMZ
   await taper(srv as unknown as Cli, [
-    'ip link set eth0 up',
-    'ip addr add 203.0.113.9/24 dev eth0',
-    'ip route add default via 203.0.113.1',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 203.0.113.9/24 dev eth0',
+    'sudo ip route add default via 203.0.113.1',
   ]);
 
   return { pc, sw, fw, srv };
@@ -146,7 +146,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
       const { pc, fw } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'PING');
       const res = await pc.executeCommand('ping -c 2 203.0.113.9');
-      expect(res).toMatch(/0% packet loss/);
+      expect(res).toMatch(/(?<![0-9])0% packet loss/);
     });
 
     it('9. Le TTL est décrémenté d\'une unité lors de la traversée du firewall', async () => {
@@ -168,13 +168,13 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
       const { pc, fw } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'ALL');
       const res = await pc.executeCommand('ping -c 1 -s 1400 203.0.113.9');
-      expect(res).toMatch(/0% packet loss/);
+      expect(res).toMatch(/(?<![0-9])0% packet loss/);
     });
 
     it('12. Suppression dynamique de la policy interrompt immédiatement le ping traversant', async () => {
       const { pc, fw } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'ALL');
-      expect(await pc.executeCommand('ping -c 1 203.0.113.9')).toMatch(/0% packet loss/);
+      expect(await pc.executeCommand('ping -c 1 203.0.113.9')).toMatch(/(?<![0-9])0% packet loss/);
       await taper(fw, ['config firewall policy', 'delete 1', 'end']);
       expect(await pc.executeCommand('ping -c 1 -W 1 203.0.113.9')).toMatch(/100% packet loss/);
     });
@@ -230,6 +230,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
       await taper(fw, [
         'config firewall vip',
         'edit "VIP_WEB"',
+        'set extintf "any"',
         'set extip 203.0.113.1',
         'set mappedip "192.168.1.10"',
         'set portforward enable',
@@ -310,6 +311,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
       await taper(fw, [
         'config firewall vip',
         'edit "VIP_SSH"',
+        'set extintf "any"',
         'set extip 203.0.113.1',
         'set mappedip "203.0.113.9"',
         'set portforward enable',
@@ -349,7 +351,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
     it('26. Connexion initiale au port de commande FTP (port 21) traversant', async () => {
       const { pc, fw, srv } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'FTP');
-      await taper(srv as unknown as Cli, ['apt install -y vsftpd']);
+      await taper(srv as unknown as Cli, ['apt install -y vsftpd', "sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd"]);
       const res = await pc.executeCommand('curl -s ftp://203.0.113.9/ --connect-timeout 2');
       expect(res).not.toMatch(/Connection refused|couldn't connect/i);
     });
@@ -357,7 +359,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
     it('27. Le banner d\'accueil du service FTP traverse le réseau jusqu\'au client', async () => {
       const { pc, fw, srv } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'FTP');
-      await taper(srv as unknown as Cli, ['apt install -y vsftpd']);
+      await taper(srv as unknown as Cli, ['apt install -y vsftpd', "sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd"]);
       const res = await pc.executeCommand('nc -zv -w 2 203.0.113.9 21');
       expect(res).toMatch(/succeeded|open|Connected/i);
     });
@@ -366,7 +368,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
       const { pc, fw, srv } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'FTP');
       await taper(srv as unknown as Cli, [
-        'apt install -y vsftpd',
+        'apt install -y vsftpd', "sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd",
         'echo "FTP_TRAFFIC_DATA" > /srv/ftp/test.txt',
       ]);
       const res = await pc.executeCommand('curl -s ftp://203.0.113.9/test.txt');
@@ -377,7 +379,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
       const { pc, fw, srv } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'ALL');
       await taper(srv as unknown as Cli, [
-        'apt install -y vsftpd',
+        'apt install -y vsftpd', "sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd",
         "sed -i 's/^#write_enable=YES/write_enable=YES/; s/^#anon_upload_enable=YES/anon_upload_enable=YES/' /etc/vsftpd.conf",
         'mkdir /srv/ftp/upload',
         'chown ftp /srv/ftp/upload',
@@ -392,7 +394,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
     it('30. Fermeture du port FTP par modification de policy bloque immédiatement le transfert', async () => {
       const { pc, fw, srv } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'HTTP'); // Pas de FTP
-      await taper(srv as unknown as Cli, ['apt install -y vsftpd']);
+      await taper(srv as unknown as Cli, ['apt install -y vsftpd', "sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd"]);
       const res = await pc.executeCommand('curl -sS --connect-timeout 1 ftp://203.0.113.9/');
       expect(res).toMatch(/Failed to connect|Connection timed out|couldn't connect/i);
     });
@@ -400,7 +402,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
     it('31. Tentative d\'accès à un fichier inexistant renvoie le code d\'erreur FTP 550', async () => {
       const { pc, fw, srv } = await creerLaboTraverse();
       await autoriserTrafic(fw, 'FTP');
-      await taper(srv as unknown as Cli, ['apt install -y vsftpd']);
+      await taper(srv as unknown as Cli, ['apt install -y vsftpd', "sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd"]);
       const res = await pc.executeCommand('curl -sS ftp://203.0.113.9/inexistant.txt');
       expect(res).toContain('curl: (78) The file does not exist');
     });
@@ -523,7 +525,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
       const { pc, srv } = await creerLaboTraverse();
       // On connecte un second serveur DHCP local ou on démarre kea/isc-dhcp
       await taper(srv as unknown as Cli, ['systemctl start isc-dhcp-server']);
-      const res = await pc.executeCommand('dhclient -v -1 eth0');
+      const res = await pc.executeCommand('sudo dhclient -v -1 eth0');
       expect(res).toMatch(/DHCPDISCOVER|DHCPOFFER|DHCPACK/i);
     });
 
@@ -558,7 +560,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
       await autoriserTrafic(fw, 'ALL', false); // NAT désactivé
       // Ajout d'une route de retour sur le serveur pour le sous-réseau 192.168.1.0/24
       await taper(srv as unknown as Cli, [
-        'ip route add 192.168.1.0/24 via 203.0.113.1',
+        'sudo ip route add 192.168.1.0/24 via 203.0.113.1',
         'systemctl start nginx',
       ]);
       await pc.executeCommand('curl -s http://203.0.113.9/');
@@ -598,7 +600,7 @@ describe('Batterie de 50 Tests de Trafic Réseau Traversant', () => {
         pc.executeCommand('ssh -o StrictHostKeyChecking=no 203.0.113.9 "echo CONCURRENT_OK"'),
       ]);
 
-      expect(pPing).toMatch(/0% packet loss/);
+      expect(pPing).toMatch(/(?<![0-9])0% packet loss/);
       expect(pHttp).toMatch(/Welcome to nginx|nginx/i);
       expect(pSsh).toContain('CONCURRENT_OK');
     });

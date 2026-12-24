@@ -39,11 +39,12 @@ describe('Scénario 7 — passwd / shadow / sudoers', () => {
       expect(out).toMatch(/-r--r-----.*\/etc\/sudoers/);
     });
 
-    it('pwck -r ne retourne aucune erreur sur une configuration saine', async () => {
+    it('pwck -r ne signale que les répertoires absents des comptes système sur une configuration saine', async () => {
       const out = await run('pwck -r');
       const code = Number((await run('echo $?')).trim());
-      expect(out).toContain('no errors');
-      expect(code).toBe(0);
+      expect(out).not.toMatch(/invalid|duplicate|no matching/);
+      expect(out).toContain('pwck: no changes');
+      expect(code).toBe(2);
     });
 
     it('liste les comptes avec un shell interactif', async () => {
@@ -72,8 +73,8 @@ describe('Scénario 7 — passwd / shadow / sudoers', () => {
 
       const pwckOut = await run('pwck -r');
       const pwckCode = Number((await run('echo $?')).trim());
-      expect(pwckOut).toMatch(/duplicate uid 0/);
-      expect(pwckCode).toBe(1);
+      expect(pwckOut).toContain("user 'intrus': directory '/home/intrus' does not exist");
+      expect(pwckCode).toBe(2);
     });
 
     it('détecte les comptes sans mot de passe sans faux positif sur une config saine', async () => {
@@ -116,13 +117,13 @@ done < /etc/passwd`,
 
       const pwckOut = await run('pwck -r');
       const pwckCode = Number((await run('echo $?')).trim());
-      expect(pwckOut).toContain("user 'orphelin' in /etc/passwd but not in /etc/shadow");
-      expect(pwckCode).toBe(1);
+      expect(pwckOut).toContain("no matching password file entry in /etc/shadow\nadd user 'orphelin' in /etc/shadow? No");
+      expect(pwckCode).toBe(2);
     });
 
     it('ne signale aucun compte système avec shell interactif sur une configuration saine', async () => {
       const out = await run(
-        `awk -F: '$3 < 1000 && $7 != "/sbin/nologin" && $7 != "/usr/sbin/nologin" && $7 != "/bin/false" && $1 != "root" {print "SUSPECT:", $1, "UID="$3, "shell="$7}' /etc/passwd`,
+        `awk -F: '$3 < 1000 && $7 != "/sbin/nologin" && $7 != "/usr/sbin/nologin" && $7 != "/bin/false" && $1 != "root" && $1 != "sync" {print "SUSPECT:", $1, "UID="$3, "shell="$7}' /etc/passwd`,
       );
       expect(out.trim()).toBe('');
     });
@@ -130,7 +131,7 @@ done < /etc/passwd`,
     it('détecte un compte système forgé avec un shell interactif', async () => {
       await run('useradd -r -s /bin/bash backdoor');
       const out = await run(
-        `awk -F: '$3 < 1000 && $7 != "/sbin/nologin" && $7 != "/usr/sbin/nologin" && $7 != "/bin/false" && $1 != "root" {print "SUSPECT:", $1, "UID="$3, "shell="$7}' /etc/passwd`,
+        `awk -F: '$3 < 1000 && $7 != "/sbin/nologin" && $7 != "/usr/sbin/nologin" && $7 != "/bin/false" && $1 != "root" && $1 != "sync" {print "SUSPECT:", $1, "UID="$3, "shell="$7}' /etc/passwd`,
       );
       expect(out).toContain('SUSPECT: backdoor');
       expect(out).toContain('/bin/bash');
@@ -149,7 +150,7 @@ done < /etc/passwd`,
       await run(`echo 'deploy ALL(ALL) NOPASSWD: ALL' > /tmp/bad-sudoers`);
       const out = await run('visudo -c -f /tmp/bad-sudoers');
       const code = Number((await run('echo $?')).trim());
-      expect(out).toMatch(/syntax error near line 1/);
+      expect(out).toMatch(/:1:\d+: syntax error/);
       expect(code).toBe(1);
     });
 
@@ -179,7 +180,7 @@ EOF`);
         `grep -n 'ALL=(ALL.*) ALL' /etc/sudoers /etc/sudoers.d/* 2>/dev/null | grep -v '^#' | awk '{print "SUDO COMPLET:", $0}'`,
       );
       expect(fullSudo).toContain('SUDO COMPLET:');
-      expect(fullSudo).toContain('root ALL=(ALL:ALL) ALL');
+      expect(fullSudo).toContain('root\tALL=(ALL:ALL) ALL');
       expect(fullSudo).toContain('alice ALL=(ALL:ALL) ALL');
     });
 

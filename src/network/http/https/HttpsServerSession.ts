@@ -49,7 +49,7 @@ export class HttpsServerSession {
   constructor(
     private readonly tcpStack: TcpStack,
     private readonly port: number,
-    private readonly tlsConfigSource: HttpsServerConfig | (() => HttpsServerConfig),
+    private readonly tlsConfigSource: HttpsServerConfig | ((localAddress?: string) => HttpsServerConfig),
     private readonly handler: Http1RequestHandler,
     private readonly eventBus?: IEventBus,
   ) {}
@@ -76,8 +76,8 @@ export class HttpsServerSession {
     this.listener = null;
   }
 
-  private tlsConfig(): HttpsServerConfig {
-    return typeof this.tlsConfigSource === 'function' ? this.tlsConfigSource() : this.tlsConfigSource;
+  private tlsConfig(localAddress?: string): HttpsServerConfig {
+    return typeof this.tlsConfigSource === 'function' ? this.tlsConfigSource(localAddress) : this.tlsConfigSource;
   }
 
   private applyHsts(response: HttpMessage): void {
@@ -85,6 +85,10 @@ export class HttpsServerSession {
     if (config.hstsMaxAgeSeconds === undefined) return;
     const suffix = config.hstsIncludeSubDomains ? '; includeSubDomains' : '';
     response.headers.set('Strict-Transport-Security', `max-age=${config.hstsMaxAgeSeconds}${suffix}`);
+  }
+
+  adopt(socket: TcpSocket): void {
+    this.admit(socket);
   }
 
   private admit(socket: TcpSocket): void {
@@ -99,13 +103,13 @@ export class HttpsServerSession {
   }
 
   private handleConnection(socket: TcpSocket): void {
-    const config = this.tlsConfig();
+    const config = this.tlsConfig(socket.localIp);
     const alpnProtocols = config.alpnProtocols ?? this.defaultAlpn(config);
     const http2: HttpsHttp2Support | undefined = config.http2 ?? (alpnProtocols.includes('h2') ? { only: false } : undefined);
     const tls = new TlsServerSession({ ...config, alpnProtocols });
     let deliverHttp2: ((data: unknown) => void) | null = null;
     const peerOf = (): Http1Peer => ({
-      ip: socket.remoteIp, port: socket.remotePort,
+      ip: socket.remoteIp, port: socket.remotePort, localIp: socket.localIp,
       tls: {
         protocolVersion: tls.negotiatedVersion, cipherSuite: tls.negotiatedCipherSuite,
         clientCertificate: tls.peerCertificate, clientCertificateChain: tls.peerCertificateChain,
@@ -158,10 +162,10 @@ export class HttpsServerSession {
     let deferred: ReturnType<typeof parseRequest> | null = null;
     let unsubscribe: () => void = () => undefined;
 
-    const emit = (response: HttpMessage, shouldClose: boolean): void => {
+    const emit = (response: HttpMessage, shouldClose: boolean, withoutBody = false): void => {
       this.applyHsts(response);
       const chunked = response.headers.get('Transfer-Encoding')?.toLowerCase() === 'chunked';
-      const responseBytes = binaryStringToBytes(encodeResponse(response, { chunked }));
+      const responseBytes = binaryStringToBytes(encodeResponse(response, { chunked, withoutBody }));
       channel.write(responseBytes);
       if (shouldClose) {
         unsubscribe();
@@ -200,7 +204,7 @@ export class HttpsServerSession {
         const shouldClose =
           parsed.message.headers.get('Connection')?.toLowerCase() === 'close' ||
           response.headers.get('Connection')?.toLowerCase() === 'close';
-        emit(response, shouldClose);
+        emit(response, shouldClose, method === 'HEAD');
       };
       if (produced instanceof Promise) enqueue(() => produced.then(settle));
       else enqueue(() => { settle(produced); });

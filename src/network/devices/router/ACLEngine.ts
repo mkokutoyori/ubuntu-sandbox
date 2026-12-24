@@ -11,7 +11,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { ipProtocolMatches } from './acl/AclSyntax';
 import type { SubnetMask, IPv4Packet, UDPPacket, ICMPPacket, } from '../../core/types';
 import { IPAddress, createIPv4Packet } from '../../core/types';
-import { IP_PROTO_TCP } from '../../core/types';
+import { IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP, icmpTypeNumber } from '../../core/types';
 import { ReflexiveSessions } from './acl/ReflexiveSessions';
 import { DSCP_CODEPOINTS } from '../../core/IpHeaderFields';
 
@@ -304,18 +304,30 @@ export interface AclLogEvent {
   wantsInput: boolean;
 }
 
-/**
- * Le corps d'un `%SEC-6-IPACCESSLOGP`, tel qu'IOS l'écrit :
- * `list 100 denied tcp 10.0.0.1(1234) -> 10.0.0.2(22), 1 packet`.
- */
-export function formatAclLogMessage(e: AclLogEvent): string {
-  const proto = e.entry.protocol && e.entry.protocol !== 'ip' ? e.entry.protocol : 'ip';
-  const l4 = e.packet.payload as Partial<UDPPacket> | undefined;
-  const sPort = typeof l4?.sourcePort === 'number' ? `(${l4.sourcePort})` : '';
-  const dPort = typeof l4?.destinationPort === 'number' ? `(${l4.destinationPort})` : '';
-  const verb = e.action === 'permit' ? 'permitted' : 'denied';
-  return `list ${e.aclLabel} ${verb} ${proto} `
-    + `${e.packet.sourceIP}${sPort} -> ${e.packet.destinationIP}${dPort}, 1 packet`;
+const LOGGED_PROTOCOL_NAMES: Readonly<Record<number, string>> = { [IP_PROTO_TCP]: 'tcp', [IP_PROTO_UDP]: 'udp' };
+
+export type AclLogMnemonic = 'IPACCESSLOGP' | 'IPACCESSLOGDP' | 'IPACCESSLOGNP' | 'IPACCESSLOGS';
+
+export function formatAclLogMessage(e: AclLogEvent): { readonly mnemonic: AclLogMnemonic; readonly text: string } {
+  const { packet } = e;
+  const verdict = `list ${e.aclLabel} ${e.action === 'permit' ? 'permitted' : 'denied'}`;
+  if (e.entry.protocol === undefined && e.entry.dstIP === undefined) {
+    return { mnemonic: 'IPACCESSLOGS', text: `${verdict} ${packet.sourceIP} 1 packet` };
+  }
+  if (packet.protocol === IP_PROTO_ICMP) {
+    const icmp = packet.payload as Partial<ICMPPacket> | undefined;
+    const kind = icmp?.icmpType === undefined ? 0 : icmpTypeNumber(icmp.icmpType);
+    return { mnemonic: 'IPACCESSLOGDP', text: `${verdict} icmp ${packet.sourceIP} -> ${packet.destinationIP} (${kind}/${icmp?.code ?? 0}), 1 packet` };
+  }
+  const name = LOGGED_PROTOCOL_NAMES[packet.protocol];
+  if (name === undefined) {
+    return { mnemonic: 'IPACCESSLOGNP', text: `${verdict} ${packet.protocol} ${packet.sourceIP} -> ${packet.destinationIP}, 1 packet` };
+  }
+  const ports = packet.payload as Partial<UDPPacket> | undefined;
+  return {
+    mnemonic: 'IPACCESSLOGP',
+    text: `${verdict} ${name} ${packet.sourceIP}(${ports?.sourcePort ?? 0}) -> ${packet.destinationIP}(${ports?.destinationPort ?? 0}), 1 packet`,
+  };
 }
 
 /** Interface ACL binding: which ACL is applied in which direction */
@@ -1027,17 +1039,21 @@ export class ACLEngine {
   }
 
   addObjectGroupMember(name: string, ip: IPAddress, wildcard: SubnetMask): void {
-    this.ensureObjectGroup(name).members.push({ ip, wildcard });
+    const group = this.ensureObjectGroup(name);
+    if (group.members.some(m => ACLEngine.isMember(m, ip, wildcard))) return;
+    group.members.push({ ip, wildcard });
   }
 
   removeObjectGroupMember(name: string, ip: IPAddress, wildcard: SubnetMask): boolean {
     const groupe = this.objectGroups.get(name);
     if (!groupe) return false;
     const avant = groupe.members.length;
-    groupe.members = groupe.members.filter(
-      m => !(m.ip.toString() === ip.toString()
-        && m.wildcard.toString() === wildcard.toString()));
+    groupe.members = groupe.members.filter(m => !ACLEngine.isMember(m, ip, wildcard));
     return groupe.members.length !== avant;
+  }
+
+  private static isMember(member: ObjectGroupMember, ip: IPAddress, wildcard: SubnetMask): boolean {
+    return member.ip.toString() === ip.toString() && member.wildcard.toString() === wildcard.toString();
   }
 
   /**

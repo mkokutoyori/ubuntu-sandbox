@@ -11,18 +11,25 @@
 
 
 
+import { DEFAULT_LISTENER } from '../listener/ListenerConfiguration';
+import type { OracleBlockCorruptionType } from '../events';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import {
   type OracleRuntimeState,
   type RuntimeStateBudget,
+  type RuntimeRmanStatusRecord,
   DEFAULT_RUNTIME_BUDGET,
 } from '../views/OracleRuntimeState';
-import { makeSqlId } from '../views/sqlId';
 import { hostNowMs } from '../time/OracleHostClock';
+import type { BackupDatafileRecord, OracleRmanOutputPayload, OracleRmanStatusPayload, RmanStatusKey, RmanStatusRow, OracleConnectionTracedPayload, OracleSqlParsedPayload, OracleSqlParseFailedPayload, OracleStatisticsNotedPayload, RedoLogSwitchClosedLog } from '../events';
 
 /** Trim an array in place to its budget (FIFO eviction). */
 function capArray<T>(arr: T[], max: number): void {
   if (arr.length > max) arr.splice(0, arr.length - max);
+}
+
+function sameRmanStatus(a: RmanStatusKey, b: RmanStatusKey): boolean {
+  return a.recid === b.recid && a.stamp === b.stamp;
 }
 
 /** LRU eviction on a Map keyed by `lastLoadTime`-style timestamp. */
@@ -36,6 +43,10 @@ function capSqlCache<T extends { lastLoadTime: number }>(
   for (let i = 0; i < drop; i++) cache.delete(entries[i][0]);
 }
 
+function sessionNumber(sessionId: string): number {
+  return parseInt(sessionId, 10) || 0;
+}
+
 export class OracleRuntimeStateActor {
   private subs: Unsubscribe[] = [];
   private nextSid = 100;
@@ -43,6 +54,10 @@ export class OracleRuntimeStateActor {
   /** Bus events processed since last drain — used to schedule drains
    *  without needing a wall-clock timer. */
   private eventsSinceLastDrain = 0;
+  private nextArchivedLogRecid(): number {
+    return this.state.archivedLogs.length + this.state.shippedLogs.length + 1;
+  }
+
   /** How often to drain (in handled events). 256 means we sweep once
    *  every ≈256 published events, which keeps drain cost amortised. */
   private static readonly DRAIN_INTERVAL = 256;
@@ -73,6 +88,10 @@ export class OracleRuntimeStateActor {
         if (p.newState === 'SHUTDOWN') this.clearVolatileState();
       })),
 
+      this.bus.subscribe('oracle.instance.background-process-started', scoped<{ deviceId: string; sessionSid: number }>((p) => {
+        this.state.statistics.logon(p.sessionSid);
+      })),
+
       this.bus.subscribe('oracle.session.connected', scoped<{
         deviceId: string; sessionId: string; schema: string; role?: string;
       }>((p) => {
@@ -91,7 +110,16 @@ export class OracleRuntimeStateActor {
           logonTime: hostNowMs(),
           inTransaction: false,
         });
-        this.state.counters.logonsCumulative++;
+      })),
+
+      this.bus.subscribe('oracle.security.connection-traced', scoped<OracleConnectionTracedPayload>((p) => {
+        if (p.outcome === 'SUCCESS') this.state.statistics.logon(p.sessionId);
+        else if (p.outcome === 'LOGOFF') this.state.statistics.logoff(p.sessionId);
+      })),
+
+      this.bus.subscribe('oracle.statistics.noted', scoped<OracleStatisticsNotedPayload>((p) => {
+        const sid = sessionNumber(p.sessionId);
+        for (const [name, amount] of p.increments) this.state.statistics.add(sid, name, amount);
       })),
 
       this.bus.subscribe('oracle.session.disconnected', scoped<{
@@ -101,7 +129,7 @@ export class OracleRuntimeStateActor {
       })),
 
       this.bus.subscribe('oracle.transaction.started', scoped<{
-        deviceId: string; sessionId: string; txId: number;
+        deviceId: string; sessionId: string; txId: number; readOnly?: boolean; name?: string;
       }>((p) => {
         const sess = this.state.sessions.get(p.sessionId);
         if (sess) sess.inTransaction = true;
@@ -112,6 +140,8 @@ export class OracleRuntimeStateActor {
           status: 'ACTIVE',
           usedUblk: 0,
           usedUrec: 0,
+          readOnly: p.readOnly === true,
+          name: p.name ?? null,
         });
       })),
 
@@ -123,7 +153,7 @@ export class OracleRuntimeStateActor {
         const tx = this.state.transactions.get(p.txId);
         if (tx) tx.status = 'COMMITTED';
         this.state.transactions.delete(p.txId);
-        this.state.counters.commits++;
+        this.state.statistics.add(sessionNumber(p.sessionId), 'user commits', 1);
       })),
 
       this.bus.subscribe('oracle.transaction.rolled-back', scoped<{
@@ -132,7 +162,14 @@ export class OracleRuntimeStateActor {
         const sess = this.state.sessions.get(p.sessionId);
         if (sess) sess.inTransaction = false;
         this.state.transactions.delete(p.txId);
-        this.state.counters.rollbacks++;
+        this.state.statistics.add(sessionNumber(p.sessionId), 'user rollbacks', 1);
+      })),
+
+      this.bus.subscribe('oracle.transaction.undo-measured', scoped<{
+        deviceId: string; txId: number; usedUrec: number; usedUblk: number;
+      }>((p) => {
+        const tx = this.state.transactions.get(p.txId);
+        if (tx) { tx.usedUrec = p.usedUrec; tx.usedUblk = p.usedUblk; }
       })),
 
       this.bus.subscribe('oracle.dml.executed', scoped<{
@@ -151,14 +188,22 @@ export class OracleRuntimeStateActor {
         this.state.counters.errors++;
       })),
 
-      this.bus.subscribe('oracle.instance.redo-log-switched', scoped(() => {
+      this.bus.subscribe('oracle.instance.shared-pool-flushed', scoped(() => {
+        this.state.sqlCache.clear();
+      })),
+
+      this.bus.subscribe('oracle.instance.redo-log-switched', scoped<{ deviceId: string; closed?: RedoLogSwitchClosedLog }>((p) => {
         this.state.counters.redoSwitches++;
+        if (p.closed === undefined) return;
+        const previous = this.state.logHistory[this.state.logHistory.length - 1];
+        this.state.logHistory.push({ recid: (previous?.recid ?? 0) + 1, thread: 1, ...p.closed });
       })),
 
       this.bus.subscribe('oracle.archive-log.created', scoped<{
-        deviceId: string; sequence: number; path: string; scn?: number;
+        deviceId: string; sequence: number; path: string; scn?: number; resetlogsId: number;
+        firstScn?: number; firstTime?: number; nextTime?: number; origin?: string; creator?: string;
       }>((p) => {
-        const recid = this.state.archivedLogs.length + 1;
+        const recid = this.nextArchivedLogRecid();
         const now = hostNowMs();
         const previous = this.state.archivedLogs[this.state.archivedLogs.length - 1];
         const nextScn = p.scn ?? (previous ? previous.nextScn + 1 : 1);
@@ -167,18 +212,33 @@ export class OracleRuntimeStateActor {
           name: p.path,
           sequence: p.sequence,
           thread: 1,
-          firstScn: previous ? previous.nextScn : Math.max(1, nextScn - 1),
+          resetlogsId: p.resetlogsId,
+          firstScn: p.firstScn ?? (previous ? previous.nextScn : Math.max(1, nextScn - 1)),
           nextScn,
-          firstTime: now - 60_000,
-          nextTime: now,
+          firstTime: p.firstTime ?? (previous ? previous.nextTime : now - 60_000),
+          nextTime: p.nextTime ?? now,
+          creator: p.creator ?? 'ARCH',
+          registrar: p.origin === 'RFS' ? 'RFS' : p.creator === 'SRMN' ? 'SRMN' : p.origin === 'CATALOG' ? 'RMAN' : 'ARCH',
         });
         this.state.counters.archiveLogs++;
       })),
 
-      this.bus.subscribe('oracle.instance.alert-log-entry-added', scoped<{
-        deviceId: string; line: string;
+      this.bus.subscribe('oracle.archive-log.shipped', scoped<{
+        deviceId: string; destId: number; service: string; creator: string; path: string;
       }>((p) => {
-        this.state.alertEntries.push({ ts: hostNowMs(), line: p.line });
+        const local = this.state.archivedLogs.find(log => log.name === p.path);
+        if (local === undefined) return;
+        const known = this.state.shippedLogs.some(log => log.destId === p.destId && log.sequence === local.sequence && log.resetlogsId === local.resetlogsId);
+        if (known) return;
+        this.state.shippedLogs.push({
+          ...local, recid: this.nextArchivedLogRecid(), name: p.service, destId: p.destId, creator: p.creator, registrar: p.creator, deleted: false, expired: false, unavailable: false,
+        });
+      })),
+
+      this.bus.subscribe('oracle.instance.alert-log-entry-added', scoped<{
+        deviceId: string; text: string;
+      }>((p) => {
+        this.state.alertEntries.push({ ts: hostNowMs(), line: p.text });
         capArray(this.state.alertEntries, this.budget.alertEntries);
       })),
 
@@ -196,10 +256,6 @@ export class OracleRuntimeStateActor {
           timestamp: hostNowMs(),
         });
         capArray(this.state.waitHistory, this.budget.waitHistory);
-        if (p.sessionId) {
-          const s = this.state.sessions.get(p.sessionId);
-          if (s && p.sqlId) s.lastSqlId = p.sqlId;
-        }
       })),
 
       this.bus.subscribe('oracle.latch.event', scoped<{
@@ -242,19 +298,22 @@ export class OracleRuntimeStateActor {
         });
       })),
 
-      this.bus.subscribe('oracle.sql.parsed', scoped<{
-        deviceId: string; sessionId: string; sqlId: string; text: string;
-        parsingSchema: string; hardParse: boolean;
-      }>((p) => {
+      this.bus.subscribe('oracle.sql.parsed', scoped<OracleSqlParsedPayload>((p) => {
         const now = hostNowMs();
         const existing = this.state.sqlCache.get(p.sqlId);
         if (existing) {
           existing.lastLoadTime = now;
-        } else {
+          existing.parseCalls++;
+        } else if (p.commandType !== null) {
           this.state.sqlCache.set(p.sqlId, {
             sqlId: p.sqlId,
+            hashValue: p.hashValue,
+            commandType: p.commandType,
             text: p.text,
             parsingSchema: p.parsingSchema,
+            module: p.module,
+            action: p.action,
+            parseCalls: 1,
             executions: 0,
             elapsedMicros: 0,
             cpuMicros: 0,
@@ -265,13 +324,13 @@ export class OracleRuntimeStateActor {
             lastLoadTime: now,
           });
         }
-        this.state.counters.parseTotal++;
-        if (p.hardParse) this.state.counters.parseHard++;
-        const sess = this.state.sessions.get(p.sessionId);
-        if (sess) {
-          sess.lastSqlId = p.sqlId;
-          sess.lastSqlText = p.text;
-        }
+        const sid = sessionNumber(p.sessionId);
+        this.state.statistics.add(sid, 'parse count (total)', 1);
+        if (p.hardParse) this.state.statistics.add(sid, 'parse count (hard)', 1);
+      })),
+
+      this.bus.subscribe('oracle.sql.parse-failed', scoped<OracleSqlParseFailedPayload>((p) => {
+        if (p.hardParse) this.state.sqlCache.delete(p.sqlId);
       })),
 
       this.bus.subscribe('oracle.sql.executed', scoped<{
@@ -288,21 +347,22 @@ export class OracleRuntimeStateActor {
           e.diskReads += p.diskReads;
           e.rowsProcessed += p.rowsProcessed;
         }
-        this.state.counters.executions++;
       })),
 
       this.bus.subscribe('oracle.block-corruption.found', scoped<{
-        deviceId: string; fileNo: number; blocks: number;
-        type: 'CHECKSUM' | 'CORRUPT' | 'LOGICAL';
+        deviceId: string; fileNo: number; block?: number; blocks: number;
+        type: OracleBlockCorruptionType; seenByBackup?: boolean;
       }>((p) => {
-        const deja = this.state.blockCorruptions.find(c => c.fileNo === p.fileNo);
-        if (deja) {
-          deja.blocks = p.blocks;
-          deja.type = p.type;
+        const block = p.block ?? 1;
+        const known = this.state.blockCorruptions.find(c => c.fileNo === p.fileNo && c.block === block);
+        if (known) {
+          known.blocks = p.blocks;
+          known.type = p.type;
+          known.seenByBackup = known.seenByBackup || p.seenByBackup;
           return;
         }
         this.state.blockCorruptions.push({
-          fileNo: p.fileNo, block: 1, blocks: p.blocks, changeScn: 0, type: p.type,
+          fileNo: p.fileNo, block, blocks: p.blocks, changeScn: 0, type: p.type, seenByBackup: p.seenByBackup,
         });
       })),
 
@@ -329,40 +389,70 @@ export class OracleRuntimeStateActor {
       })),
 
       this.bus.subscribe('oracle.backup-corruption.found', scoped<{
-        deviceId: string; setStamp: number; fileNo: number; blocks: number;
-        markedCorrupt: boolean; type: 'CHECKSUM' | 'CORRUPT' | 'LOGICAL';
+        deviceId: string; setStamp: number; fileNo: number; block?: number; blocks: number;
+        markedCorrupt: boolean; type: OracleBlockCorruptionType;
         kind: 'BACKUPSET' | 'COPY';
       }>((p) => {
         this.state.backupCorruptions.push({
           recid: this.state.backupCorruptions.length + 1,
-          setStamp: p.setStamp, piece: 1, fileNo: p.fileNo, block: 1,
+          setStamp: p.setStamp, piece: 1, fileNo: p.fileNo, block: p.block ?? 1,
           blocks: p.blocks, changeScn: 0, markedCorrupt: p.markedCorrupt,
           type: p.type, kind: p.kind,
         });
       })),
 
       this.bus.subscribe('oracle.block-corruption.repaired', scoped<{
-        deviceId: string; fileNo: number;
+        deviceId: string; fileNo: number; block?: number;
       }>((p) => {
-        const index = this.state.blockCorruptions.findIndex(c => c.fileNo === p.fileNo);
-        if (index >= 0) this.state.blockCorruptions.splice(index, 1);
+        const kept = this.state.blockCorruptions.filter(c => c.fileNo !== p.fileNo || (p.block !== undefined && c.block !== p.block));
+        this.state.blockCorruptions.splice(0, this.state.blockCorruptions.length, ...kept);
       })),
 
       this.bus.subscribe('oracle.backup.recorded', scoped<{
-        deviceId: string; setId: number; pieceId: number; type: string;
+        deviceId: string; setId: number; pieceId: number; setCount?: number; pieceNo?: number; sectionBlocks?: number; copyNo?: number; type: string;
         handle: string; bytes: number; startedAt: number; completedAt: number;
-        status: string;
+        status: string; tag?: string; incrementalLevel?: 0 | 1 | null; controlfileIncluded?: boolean; controlfileCheckpointScn?: number; spfileModifiedAt?: number;
+        datafiles?: ReadonlyArray<BackupDatafileRecord>;
+        archivedLogs?: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
+        inputBytes?: number; rmanStatus?: RmanStatusKey;
       }>((p) => {
         this.state.backups.push({
           setId: p.setId,
           pieceId: p.pieceId,
+          setCount: p.setCount ?? p.setId,
+          pieceNo: p.pieceNo ?? 1,
+          sectionBlocks: p.sectionBlocks ?? 0,
+          copyNo: p.copyNo,
           type: p.type,
           handle: p.handle,
           bytes: p.bytes,
           startedAt: p.startedAt,
           completedAt: p.completedAt,
           status: p.status,
+          tag: p.tag ?? '',
+          incrementalLevel: p.incrementalLevel ?? null,
+          controlfileIncluded: p.controlfileIncluded ?? p.type === 'CONTROLFILE',
+          ...(p.controlfileCheckpointScn === undefined ? {} : { controlfileCheckpointScn: p.controlfileCheckpointScn }),
+          ...(p.spfileModifiedAt === undefined ? {} : { spfileModifiedAt: p.spfileModifiedAt }),
+          datafiles: p.datafiles ?? [],
+          archivedLogs: p.archivedLogs ?? [],
+          inputBytes: p.inputBytes ?? 0,
+          rmanStatus: p.rmanStatus ?? null,
         });
+      })),
+
+      this.bus.subscribe('oracle.rman.status', scoped<OracleRmanStatusPayload>((p) => {
+        this.upsertRmanStatus(p.row);
+        if (p.row.session !== null) {
+          const session = this.state.rmanStatus.find(row => sameRmanStatus(row, p.row.session!));
+          if (session !== undefined) this.upsertRmanStatus(session);
+        }
+        capArray(this.state.rmanStatus, this.budget.rmanStatus);
+      })),
+
+      this.bus.subscribe('oracle.rman.output', scoped<OracleRmanOutputPayload>((p) => {
+        this.state.rmanOutput.push(p.line);
+        capArray(this.state.rmanOutput, this.budget.rmanOutput);
       })),
 
       this.bus.subscribe('oracle.backup.deleted', scoped<{
@@ -370,6 +460,14 @@ export class OracleRuntimeStateActor {
       }>((p) => {
         for (const record of this.state.backups) {
           if (record.handle === p.handle) record.status = 'DELETED';
+        }
+      })),
+
+      this.bus.subscribe('oracle.backup.expired', scoped<{
+        deviceId: string; handle: string; expired: boolean;
+      }>((p) => {
+        for (const record of this.state.backups) {
+          if (record.handle === p.handle && record.status !== 'DELETED') record.status = p.expired ? 'EXPIRED' : 'COMPLETED';
         }
       })),
 
@@ -381,37 +479,39 @@ export class OracleRuntimeStateActor {
         }
       })),
 
-      this.bus.subscribe('oracle.service.event', scoped<{
-        deviceId: string; name: string; kind: 'started' | 'stopped';
+      this.bus.subscribe('oracle.archive-log.expired', scoped<{
+        deviceId: string; path: string; expired: boolean;
       }>((p) => {
-        const rec = this.state.services.get(p.name);
-        if (p.kind === 'started') {
-          this.state.services.set(p.name, {
-            name: p.name, startedAt: hostNowMs(), active: true,
-          });
-        } else if (rec) {
-          rec.active = false;
+        for (const record of this.state.archivedLogs) {
+          if (record.name === p.path) record.expired = p.expired;
+        }
+      })),
+
+      this.bus.subscribe('oracle.archive-log.unavailable', scoped<{
+        deviceId: string; path: string; unavailable: boolean;
+      }>((p) => {
+        for (const record of this.state.archivedLogs) {
+          if (record.name === p.path) record.unavailable = p.unavailable;
         }
       })),
 
       this.bus.subscribe('oracle.listener.event', scoped<{
-        deviceId: string; state: 'running' | 'stopped'; endpoint: string;
+        deviceId: string; listener: string; state: 'running' | 'stopped'; endpoint: string;
       }>((p) => {
+        if (p.listener !== DEFAULT_LISTENER) return;
         this.state.listenerState = p.state;
         this.state.listenerEndpoint = p.endpoint;
       })),
 
       this.bus.subscribe('oracle.session.longops', scoped<{
-        deviceId: string; sessionId: string; opname: string; target: string;
-        sofar: number; totalwork: number; units: string;
+        deviceId: string; session: { sid: number; serial: number; username: string }; opname: string; target: string;
+        targetDesc?: string; sofar: number; totalwork: number; units: string; context?: number; startedAt?: number; updatedAt?: number;
       }>((p) => {
-        const sess = this.state.sessions.get(p.sessionId);
-        if (!sess) return;
         this.state.longops.push({
-          sessionId: p.sessionId, sid: sess.sid,
-          opname: p.opname, target: p.target,
+          ...p.session,
+          opname: p.opname, target: p.target, targetDesc: p.targetDesc ?? '',
           sofar: p.sofar, totalwork: p.totalwork, units: p.units,
-          ts: hostNowMs(),
+          context: p.context ?? 0, startedAt: p.startedAt ?? hostNowMs(), ts: p.updatedAt ?? hostNowMs(),
         });
       })),
 
@@ -424,16 +524,6 @@ export class OracleRuntimeStateActor {
         capArray(this.state.sessionMetrics, this.budget.sessionMetrics);
       })),
 
-      this.bus.subscribe('oracle.flashback.event', scoped<{
-        deviceId: string; kind: string; bytes?: number; scn?: number;
-      }>((p) => {
-        this.state.flashbackHistory.push({
-          ts: hostNowMs(),
-          kind: p.kind,
-          bytes: p.bytes ?? 0,
-          scn: p.scn ?? 0,
-        });
-      })),
     );
   }
 
@@ -444,6 +534,31 @@ export class OracleRuntimeStateActor {
 
   /** Called once per processed event. Triggers a sweep when the
    *  amortised interval is reached. */
+  private upsertRmanStatus(row: RmanStatusRow): void {
+    const index = this.state.rmanStatus.findIndex(existing => sameRmanStatus(existing, row));
+    const record: RuntimeRmanStatusRecord = { ...row, ...this.rmanStatusTotals(row, index >= 0 ? this.state.rmanStatus[index] : undefined) };
+    if (index >= 0) this.state.rmanStatus[index] = record;
+    else this.state.rmanStatus.push(record);
+  }
+
+  private rmanStatusTotals(row: RmanStatusRow, previous: RuntimeRmanStatusRecord | undefined): Pick<RuntimeRmanStatusRecord, 'inputBytes' | 'outputBytes' | 'outputDeviceType'> {
+    if (row.rowType === 'SESSION') {
+      const commands = this.state.rmanStatus.filter(command => command.session !== null && sameRmanStatus(command.session, row));
+      return {
+        inputBytes: commands.reduce((total, command) => total + command.inputBytes, 0),
+        outputBytes: commands.reduce((total, command) => total + command.outputBytes, 0),
+        outputDeviceType: commands.find(command => command.outputDeviceType !== null)?.outputDeviceType ?? null,
+      };
+    }
+    const pieces = this.state.backups.filter(piece => piece.rmanStatus !== null && sameRmanStatus(piece.rmanStatus, row));
+    if (pieces.length === 0) return { inputBytes: Math.max(row.readBytes, previous?.inputBytes ?? 0), outputBytes: previous?.outputBytes ?? 0, outputDeviceType: previous?.outputDeviceType ?? null };
+    return {
+      inputBytes: row.readBytes + pieces.reduce((total, piece) => total + piece.inputBytes, 0),
+      outputBytes: pieces.reduce((total, piece) => total + piece.bytes, 0),
+      outputDeviceType: 'DISK',
+    };
+  }
+
   private tickDrain(): void {
     this.eventsSinceLastDrain++;
     if (this.eventsSinceLastDrain >= OracleRuntimeStateActor.DRAIN_INTERVAL) {
@@ -470,8 +585,9 @@ export class OracleRuntimeStateActor {
     capArray(this.state.backups, this.budget.backups);
     capArray(this.state.longops, this.budget.longops);
     capArray(this.state.sessionMetrics, this.budget.sessionMetrics);
-    capArray(this.state.flashbackHistory, this.budget.flashbackHistory);
     capArray(this.state.archivedLogs, this.budget.archivedLogs);
+    capArray(this.state.shippedLogs, this.budget.archivedLogs);
+    capArray(this.state.logHistory, this.budget.logHistory);
 
     capSqlCache(this.state.sqlCache, this.budget.sqlCacheMaxEntries);
 
@@ -488,7 +604,6 @@ export class OracleRuntimeStateActor {
     ttlPrune(this.state.latches, e => e.ts);
     ttlPrune(this.state.longops, e => e.ts);
     ttlPrune(this.state.sessionMetrics, e => e.ts);
-    ttlPrune(this.state.flashbackHistory, e => e.ts);
 
     for (const [k, v] of this.state.sqlCache) {
       if (v.lastLoadTime < cutoff) this.state.sqlCache.delete(k);
@@ -502,13 +617,13 @@ export class OracleRuntimeStateActor {
     this.state.transactions.clear();
     this.state.locks.length = 0;
     this.state.latches.length = 0;
-    this.state.services.clear();
     this.state.longops.length = 0;
     this.state.sessionMetrics.length = 0;
+    this.state.rmanOutput.length = 0;
     const c = this.state.counters;
-    c.commits = c.rollbacks = c.dml = c.ddl = c.errors = 0;
-    c.redoSwitches = c.archiveLogs = c.logonsCumulative = 0;
-    c.parseTotal = c.parseHard = c.executions = 0;
+    c.dml = c.ddl = c.errors = 0;
+    c.redoSwitches = c.archiveLogs = 0;
+    this.state.statistics.clear();
   }
 
 }

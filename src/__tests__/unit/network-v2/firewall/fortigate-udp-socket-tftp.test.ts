@@ -112,12 +112,12 @@ describe('le pare-feu ouvre un port UDP', () => {
   });
 });
 
-describe('execute vpn certificate local export tftp — un vrai transfert', () => {
+describe('execute vpn certificate local export tftp — cer un vrai transfert', () => {
   it('le certificat ARRIVE sur le serveur, avec son PEM', async () => {
     const { fgt, vfs } = await laboratoire();
 
     const vu = await fgt.executeCommand(
-      'execute vpn certificate local export tftp Fortinet_CA_SSL fortinet_ca.cer 192.168.10.10');
+      'execute vpn certificate local export tftp Fortinet_CA_SSL cer fortinet_ca.cer 192.168.10.10');
 
     expect(vu).not.toMatch(/Unknown action|command parse error|no UDP socket layer/i);
     const depose = vfs.readFile('/srv/tftp/fortinet_ca.cer');
@@ -130,7 +130,7 @@ describe('execute vpn certificate local export tftp — un vrai transfert', () =
     const lu = await fgt.executeCommand('show vpn certificate local Fortinet_CA_SSL');
 
     await fgt.executeCommand(
-      'execute vpn certificate local export tftp Fortinet_CA_SSL fortinet_ca.cer 192.168.10.10');
+      'execute vpn certificate local export tftp Fortinet_CA_SSL cer fortinet_ca.cer 192.168.10.10');
 
     const depose = vfs.readFile('/srv/tftp/fortinet_ca.cer');
     expect(depose).not.toBeNull();
@@ -143,7 +143,7 @@ describe('execute vpn certificate local export tftp — un vrai transfert', () =
     const { fgt, vfs } = await laboratoire();
 
     const vu = await fgt.executeCommand(
-      'execute vpn certificate local export tftp Absent fortinet_ca.cer 192.168.10.10');
+      'execute vpn certificate local export tftp Absent cer fortinet_ca.cer 192.168.10.10');
 
     expect(vu).toMatch(/does not exist/i);
     expect(vfs.readFile('/srv/tftp/fortinet_ca.cer')).toBeNull();
@@ -153,7 +153,7 @@ describe('execute vpn certificate local export tftp — un vrai transfert', () =
     const { fgt } = await laboratoire({ withServer: false });
 
     const vu = await fgt.executeCommand(
-      'execute vpn certificate local export tftp Fortinet_CA_SSL fortinet_ca.cer 192.168.10.10');
+      'execute vpn certificate local export tftp Fortinet_CA_SSL cer fortinet_ca.cer 192.168.10.10');
 
     expect(vu).toMatch(/did not take/i);
   });
@@ -162,7 +162,7 @@ describe('execute vpn certificate local export tftp — un vrai transfert', () =
     const { fgt } = await laboratoire();
 
     const vu = await fgt.executeCommand(
-      'execute vpn certificate local export tftp Fortinet_CA_SSL fortinet_ca.cer serveur-tftp');
+      'execute vpn certificate local export tftp Fortinet_CA_SSL cer fortinet_ca.cer serveur-tftp');
 
     expect(vu).toMatch(/value parse error/i);
   });
@@ -171,7 +171,7 @@ describe('execute vpn certificate local export tftp — un vrai transfert', () =
     const { fgt } = await laboratoire();
 
     const vu = await fgt.executeCommand(
-      'execute vpn certificate local export usb Fortinet_CA_SSL fortinet_ca.cer');
+      'execute vpn certificate local export usb Fortinet_CA_SSL cer fortinet_ca.cer');
 
     expect(vu).toMatch(/no USB port/i);
   });

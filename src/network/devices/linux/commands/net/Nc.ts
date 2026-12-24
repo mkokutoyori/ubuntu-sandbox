@@ -7,7 +7,7 @@ import { PortNumber } from '../../../../core/ports/PortNumber';
 import { strerror, type Errno } from '../../../../core/Errno';
 import { connectErrno } from '../../../../tcp/types';
 import { retransmitSilentSyn } from '../../../../tcp/SynRetransmission';
-import type { TcpListener, TcpSocket } from '../../../../tcp/TcpStack';
+import type { TcpListener, TcpOpenAttempt, TcpSocket } from '../../../../tcp/TcpStack';
 import { listenForInterruption } from '../CommandInterruption';
 import {
   DiffServField, HopLimit, TimeToLive, TtlFloor,
@@ -16,7 +16,8 @@ import { OPENBSD_NETCAT_LISTEN_BACKLOG } from '../../ports/ListenBacklogs';
 import type { TcpListenOptions } from '../../../../tcp/TcpStack';
 import { reverseNameOf } from '../../network/ReverseName';
 import { NetcatExit, parseNetcatArguments, strtonum, type NetcatOptions } from './netcat/NetcatArguments';
-import { NcOutput, announceListening, converse, linesOf, wireText, type NcResult, type Peer } from './netcat/NetcatSession';
+import { NcOutput, announceListening, converse, linesOf, wireStringOfChunk, type NcResult, type Peer } from './netcat/NetcatSession';
+import { bytesToFileText, fileTextOfWireString, fileTextToBytes, wireStringOfFileText } from '@/crypto/encoding';
 import { runUnixClient, runUnixListen } from './netcat/NetcatUnix';
 import { connectThroughProxy, proxyPortOf } from './netcat/NetcatProxy';
 
@@ -154,12 +155,13 @@ function udpTest(send: () => Errno | null): boolean {
 function tcpPeer(socket: TcpSocket, leftover = ''): Peer {
   let pending = leftover;
   return {
-    write: (text) => { socket.write(text); },
+    write: (text) => { socket.write(wireStringOfFileText(text)); },
     close: () => { socket.close(); },
+    shutdownWrite: () => { socket.shutdownWrite(); },
     onData: (handler) => {
-      if (pending !== '') handler(pending);
+      if (pending !== '') handler(fileTextOfWireString(pending));
       pending = '';
-      return socket.onData((chunk) => handler(wireText(chunk)));
+      return socket.onData((chunk) => handler(fileTextOfWireString(wireStringOfChunk(chunk))));
     },
     onEnd: (handler) => socket.onEnd(handler),
     onClose: (handler) => socket.onClose(() => handler()),
@@ -208,7 +210,7 @@ async function runConnect(ctx: LinuxCommandContext, opts: NetcatOptions, stdin: 
         continue;
       }
       const status = await converse(ctx, pid, {
-        write: (text) => { socket.send(new TextEncoder().encode(text)); },
+        write: (text) => { socket.send(fileTextToBytes(text)); },
         close: () => { socket.close(); },
         refused: () => socket.peekError() !== null,
       }, opts, stdin, out);
@@ -221,8 +223,10 @@ async function runConnect(ctx: LinuxCommandContext, opts: NetcatOptions, stdin: 
       continue;
     }
     const dialPort = proxyPort ?? port;
-    const dial = () => retransmitSilentSyn(
-      () => ctx.net.tcpOpen(target, dialPort, { sourcePort, sourceIP, ...settings, owner: { pid } }),
+    const dial = () => retransmitSilentSyn<TcpOpenAttempt>(
+      (previous, last) => ctx.net.tcpOpen(target, dialPort, {
+        sourcePort, sourceIP, ...settings, owner: { pid }, halfOpen: previous?.halfOpen, keepHalfOpen: !last,
+      }),
       (attempt) => attempt.outcome === 'timeout', wait, opts.timeoutMs > 0 ? opts.timeoutMs : undefined);
     const { opened, leftover } = proxied
       ? await connectThroughProxy(ctx, opts, host, port, dial)
@@ -294,7 +298,7 @@ function runListen(ctx: LinuxCommandContext, opts: NetcatOptions, out: NcOutput,
       (payload, from) => {
         if (opts.verbose && !announced) ctx.executor.emitLateStderr(pid, `${reportSock(ctx, 'Connection received', from.address, from.port, opts)}\n`);
         announced = !opts.keep;
-        ctx.executor.emitLateStdout(pid, new TextDecoder().decode(payload));
+        ctx.executor.emitLateStdout(pid, bytesToFileText(payload));
       }, address);
     if (failure !== null) throw new NetcatExit([`nc: ${strerror(failure)}`]);
     if (opts.verbose) announceListening(ctx, out, reportSock(ctx, 'Bound', address, port, opts));
@@ -339,7 +343,7 @@ function openTcpListener(
           });
         };
         socket.onData((chunk) => {
-          ctx.executor.emitLateStdout(pid, wireText(chunk));
+          ctx.executor.emitLateStdout(pid, fileTextOfWireString(wireStringOfChunk(chunk)));
           armIdle();
         });
         socket.onEnd(() => {
@@ -356,7 +360,7 @@ function openTcpListener(
         const pieces = opts.intervalSeconds > 0 ? linesOf(greeting) : [greeting];
         const sendFrom = (index: number): void => {
           if (index >= pieces.length) return;
-          const send = (): void => { socket.write(pieces[index]); sendFrom(index + 1); };
+          const send = (): void => { socket.write(wireStringOfFileText(pieces[index])); sendFrom(index + 1); };
           if (opts.intervalSeconds > 0) ctx.executor.scheduleAfter(opts.intervalSeconds * 1000, send);
           else send();
         };

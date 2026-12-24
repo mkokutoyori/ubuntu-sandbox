@@ -8,6 +8,10 @@
  * LAN 192.168.1.0/24 (PC1, PC2, Router2) — FW1 port1 / port2 — R3 —
  * HQ 192.168.30.0/24 (Server1, WinServer1, PC3). FW1 policy 1 allows
  * LAN_SUBNET -> HQ_ADDRESS with NAT; nothing allows HQ -> LAN.
+ *
+ * `apt install vsftpd` writes the /etc/vsftpd.conf of the jammy package (anonymous_enable=NO, local_enable=YES); the
+ * upstream sample this test relied on enabled anonymous FTP by default. The test serves anonymous FTP, so it now says so
+ * (anonymous_enable=YES) and restarts vsftpd, which reads its configuration only when it starts, as on a real machine.
  */
 import { describe, it, expect } from 'vitest';
 import { addRoutesToHq, loadUserLab, type UserLab } from './userLab';
@@ -16,7 +20,7 @@ import { taper, grantKeyAccess } from './fortigateBatteryHarness';
 async function configuredLab(): Promise<UserLab> {
   const lab = await loadUserLab();
   await addRoutesToHq(lab);
-  await taper(lab.PC1, ['ip route replace default via 192.168.1.99']);
+  await taper(lab.PC1, ['sudo ip route replace default via 192.168.1.99']);
   await taper(lab.Server1, ['systemctl start nginx']);
   return lab;
 }
@@ -119,7 +123,7 @@ describe('user lab — everyday tools across FW1', () => {
   it('tnsping reaches the listener of Server1 through FW1', async () => {
     const lab = await configuredLab();
     const out = await lab.PC1.executeCommand('tnsping 192.168.30.4:1521/ORCL');
-    expect(out).toContain('(HOST = 192.168.30.4)(PORT = 1521)');
+    expect(out).toContain('(HOST=192.168.30.4)(PORT=1521)');
     expect(out).toMatch(/^OK \(\d+ msec\)$/m);
   });
 
@@ -133,7 +137,7 @@ describe('user lab — everyday tools across FW1', () => {
 
   it('curl ftp downloads and lists through the FTP session helper', async () => {
     const lab = await configuredLab();
-    await taper(lab.Server1, ['apt install -y vsftpd', 'systemctl start vsftpd', 'echo HELLO_FTP > /srv/ftp/hello.txt']);
+    await taper(lab.Server1, ['apt install -y vsftpd', "sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd", 'systemctl start vsftpd', 'echo HELLO_FTP > /srv/ftp/hello.txt']);
     expect(await lab.PC1.executeCommand('curl -sS --connect-timeout 3 ftp://192.168.30.4/hello.txt; echo EC=$?'))
       .toMatch(/^HELLO_FTP\nEC=0$/m);
     expect(await lab.PC1.executeCommand('curl -sS --connect-timeout 3 ftp://192.168.30.4/'))
@@ -155,7 +159,7 @@ describe('user lab — PC2 through Router2', () => {
     await lab.Router2.executeCommand('enable');
     expect(await lab.Router2.executeCommand('show ip route static')).toMatch(/^S\s+192\.168\.30\.0\/24 \[1\/0\] via 192\.168\.1\.99$/m);
     expect(await lab.FW1.executeCommand('get router info routing-table static'))
-      .toMatch(/^S\s+192\.168\.30\.0\/24 \[10\/0\] via 192\.168\.20\.1, port2$/m);
+      .toMatch(/^S\s+192\.168\.30\.0\/24 \[10\/0\] via 192\.168\.20\.1, port2, \[1\/0\]$/m);
   });
 
   it('PC2 reaches Server1 through Router2, FW1 and R3', async () => {

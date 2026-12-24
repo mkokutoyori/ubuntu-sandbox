@@ -11,7 +11,9 @@
  * a `forwarded-tcpip` channel per accepted connection (RFC 4254 §7.1).
  *
  * Scope:
- *  - R1..R3 : SshPortForward.parse accepts 3-part / 4-part (bind address honoured) / rejects bad.
+ *  - R1..R3 : SshPortForward.parse accepts 3-part / 4-part (bind address honoured) / rejects bad. A listen port of 0
+ *             is accepted for -R only (OpenSSH 8.9p1 readconf.c parse_forward), so R3 refuses it for -L and refuses a
+ *             connect port of 0; it used to pin the refusal of `-R 0:host:80`, which OpenSSH accepts.
  *  - R4..R5 : parseSshArgs collects multiple `-R` and `-o RemoteForward=`.
  *  - R6     : SshRemoteForwarder.register() leaves a listener on the
  *             REMOTE device, requested over the wire.
@@ -74,7 +76,8 @@ describe('SSH LAN — remote port forwarding (`ssh -R`)', () => {
   it('R3 — SshPortForward.parse returns null on malformed -R input', () => {
     expect(SshPortForward.parse('remote', 'not-a-spec')).toBeNull();
     expect(SshPortForward.parse('remote', 'abc:def:ghi')).toBeNull();
-    expect(SshPortForward.parse('remote', '0:host:80')).toBeNull();
+    expect(SshPortForward.parse('remote', '80:host:0')).toBeNull();
+    expect(SshPortForward.parse('local', '0:host:80')).toBeNull();
     expect(SshPortForward.parse('remote', '80::443')).toBeNull();
   });
 

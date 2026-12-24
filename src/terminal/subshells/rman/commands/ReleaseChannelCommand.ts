@@ -5,21 +5,20 @@
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 export class ReleaseChannelCommand implements IRmanCommand<string[]> {
   readonly name = 'RELEASE CHANNEL';
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     const alias = args[0];
-    if (!alias) return err({ code: 'RMAN_00558', message: 'RELEASE CHANNEL requires an alias' });
+    if (!alias) return err(rmanFailure(RMAN_ERRORS.RMAN_00558_RELEASE_ALIAS));
     if (!cmdCtx.pool || !cmdCtx.userChannels) {
-      return err({ code: 'RMAN_00558', message: 'RELEASE CHANNEL requires a session pool' });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_00558_RELEASE_POOL));
     }
     const h = cmdCtx.userChannels.get(alias);
     if (!h) {
-      // Idempotent: still emit a release event so subscribers can react.
-      cmdCtx.bus.emit({ type: 'CHANNEL_RELEASED', channelId: alias });
-      return ok([`released channel: ${alias}`]);
+      return ok([]);
     }
     cmdCtx.pool.release(h);
     // Re-publish with the user alias for visibility.

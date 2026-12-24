@@ -1,18 +1,8 @@
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { makeArgCompleter } from '../completionHelpers';
-import { runSnmpwalk, type NetSnmpHost } from '@/network/snmp/netsnmp/Snmpwalk';
-
-function linuxNetSnmpHost(ctx: LinuxCommandContext): NetSnmpHost {
-  return {
-    resolveHostname: (name) => ctx.net.resolveHostname(name),
-    openSession: (processName) => ctx.net.openSnmpSession(processName),
-    homeDirectory: () => {
-      const users = ctx.executor.userMgr;
-      return users.getUser(users.currentUser)?.home ?? '/root';
-    },
-  };
-}
+import { runSnmpwalk } from '@/network/snmp/netsnmp/Snmpwalk';
+import { linuxNetSnmpHost } from './NetSnmpHost';
 
 export const snmpwalkCommand: LinuxCommand = {
   name: 'snmpwalk',

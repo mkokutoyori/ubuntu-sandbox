@@ -21,6 +21,10 @@
  *   - "nothing listens on 21 before the package is installed" is the
  *     WITNESS: the lab and the wire are sound and the server is not a
  *     default of the image.
+ *
+ * `apt install vsftpd` writes the /etc/vsftpd.conf of the jammy package (anonymous_enable=NO, local_enable=YES); the
+ * upstream sample this test relied on enabled anonymous FTP by default. The test serves anonymous FTP, so it now says so
+ * (anonymous_enable=YES) and restarts vsftpd, which reads its configuration only when it starts, as on a real machine.
  */
 import { describe, it, expect } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -34,10 +38,11 @@ async function buildLab(install = true): Promise<{ srv: LinuxServer; pc: LinuxPC
   srv.powerOn();
   pc.powerOn();
   new Cable('c').connect(srv.getPort('eth0') as never, pc.getPort('eth0') as never);
-  for (const line of ['ip link set eth0 up', 'ip addr add 10.0.0.2/24 dev eth0']) await srv.executeCommand(line);
-  for (const line of ['ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0']) await pc.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.2/24 dev eth0']) await srv.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0']) await pc.executeCommand(line);
   if (install) {
     await srv.executeCommand('apt install -y vsftpd');
+    await srv.executeCommand("sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd");
     await srv.executeCommand('echo HELLO_FTP > /srv/ftp/test.txt');
   }
   return { srv, pc };
@@ -54,7 +59,7 @@ describe('vsftpd on Linux, reached by curl ftp://', () => {
     expect(await srv.executeCommand('systemctl is-active vsftpd')).toMatch(/^active$/m);
     expect(await srv.executeCommand('systemctl is-enabled vsftpd')).toMatch(/^enabled$/m);
     expect(await srv.executeCommand('ss -ltnp')).toMatch(/0\.0\.0\.0:21\s.*"vsftpd"/);
-    expect(await srv.executeCommand('getent passwd ftp')).toMatch(/^ftp:x:\d+:\d+::\/srv\/ftp:\/usr\/sbin\/nologin$/m);
+    expect(await srv.executeCommand('getent passwd ftp')).toMatch(/^ftp:x:\d+:\d+:ftp daemon,,,:\/srv\/ftp:\/usr\/sbin\/nologin$/m);
   });
 
   it('an anonymous download returns the file', async () => {

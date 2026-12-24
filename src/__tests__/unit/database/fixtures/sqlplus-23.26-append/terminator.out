@@ -1,0 +1,7 @@
+  1* select 1 from dualx
+  1* select 1 from dualx y;
+  1* select 1 from dualx y;;
+  1* select 1 from dualx y;;
+  1* select 1 from dualx y;;z
+  1* select 1 from dualx y;;zw;
+  1* select 1 from dualx y;;zw;

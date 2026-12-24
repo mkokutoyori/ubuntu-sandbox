@@ -115,6 +115,7 @@ class KernelLogReader implements InputInstance {
   stop(): void {
     this.handle?.close();
     this.handle = null;
+    this.limiter?.close();
     if (this.settings.consoleLogLevel !== -1) this.context.host.kernelLog?.restoreConsoleLogLevel();
   }
 
@@ -137,16 +138,11 @@ class KernelLogReader implements InputInstance {
     const settings = this.settings;
     let text = line;
     let timestampMs: number | null = null;
-    const endPriority = text.indexOf('>');
-    if (endPriority >= 1 && endPriority <= 4 && text[endPriority + 1] === '[') {
-      const stamp = /^\[\s*(\d+)\.(\d*)\]/.exec(text.slice(endPriority + 1));
-      if (stamp !== null) {
-        if (!settings.keepKernelStamp) text = text.slice(0, endPriority + 1) + text.slice(endPriority + 1 + stamp[0].length);
-        if (settings.parseKernelStamp) {
-          const offsetMs = this.context.host.clock.wallMs() - this.context.host.clock.monotonicMs();
-          timestampMs = Math.floor(Number(stamp[1]) * 1000 + Number(`0.${stamp[2] === '' ? '0' : stamp[2]}`) * 1000) + offsetMs;
-        }
-      }
+    const stamp = settings.parseKernelStamp && text[3] === '[' ? /^\[\s*(\d*)\.(\d*)\]/.exec(text.slice(3)) : null;
+    if (stamp !== null) {
+      if (!settings.keepKernelStamp) text = text.slice(0, 3) + text.slice(3 + stamp[0].length);
+      const offsetMs = this.context.host.clock.wallMs() - this.context.host.clock.monotonicMs();
+      timestampMs = Math.floor(Number(stamp[1]) * 1000 + Number(stamp[2]) / 1000) + offsetMs;
     }
     let priority = LOG_INFO;
     let body = text;

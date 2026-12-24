@@ -37,6 +37,11 @@ export function implicitToDate(val: CellValue): Date | null {
   return coerceDateValue(s);
 }
 
+function compareNumbers(a: number, b: number): number {
+  if (Number.isNaN(a) || Number.isNaN(b)) return Number.isNaN(a) === Number.isNaN(b) ? 0 : Number.isNaN(a) ? 1 : -1;
+  return a === b ? 0 : a - b;
+}
+
 /**
  * Oracle 3-way comparison: NULLs last in ASC, implicit string→Date and
  * string→number conversions, BINARY string collation otherwise
@@ -46,7 +51,7 @@ export function compareValues(a: CellValue, b: CellValue): number {
   if (a === null && b === null) return 0;
   if (a === null) return 1;  // Oracle: NULLs sort last in ASC
   if (b === null) return -1;
-  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  if (typeof a === 'number' && typeof b === 'number') return compareNumbers(a, b);
 
   // Date comparison: implicit string→Date conversion (Oracle NLS_DATE_FORMAT behavior)
   const aIsDate = a instanceof Date;

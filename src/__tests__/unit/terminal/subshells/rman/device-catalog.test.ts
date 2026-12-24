@@ -60,7 +60,7 @@ describe('DeviceCatalogRegistry', () => {
     // sharedCatalog should still hold the backup set
     const snap = sharedCatalog.listAll();
     expect(snap.ok).toBe(true);
-    if (snap.ok) expect(snap.value.sets.length).toBe(1);
+    if (snap.ok) expect(snap.value.sets.length).toBe(2);
 
     // Session 2 (MOUNT) — restore using the surviving catalog
     const s2 = new RmanSession(

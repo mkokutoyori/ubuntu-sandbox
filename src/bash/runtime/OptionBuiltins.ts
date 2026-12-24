@@ -1,7 +1,11 @@
 import type { Environment } from './Environment';
 import {
-  SET_OPTIONS, SHOPT_OPTIONS, isShellOptionEnabled, setShellOption,
+  SET_OPTIONS, SHOPT_OPTIONS, isReadOnlyShellOption, isShellOptionEnabled, setShellOption,
 } from './ShellOptions';
+import { builtinCall } from './BuiltinOptions';
+import { builtinUsage } from './HelpBuiltin';
+
+const SET_USAGE = `set: usage: ${builtinUsage('set')}\n`;
 
 export interface OptionResult {
   readonly output: string;
@@ -10,14 +14,14 @@ export interface OptionResult {
   readonly positional?: string[];
 }
 
-function column(name: string, enabled: boolean): string {
+export function optionColumn(name: string, enabled: boolean): string {
   return `${name.padEnd(15)}\t${enabled ? 'on' : 'off'}\n`;
 }
 
 function listSetOptions(env: Environment, reusable: boolean): string {
   return SET_OPTIONS.map((option) => {
     const enabled = isShellOptionEnabled(env, option.name);
-    return reusable ? `set ${enabled ? '-' : '+'}o ${option.name}\n` : column(option.name, enabled);
+    return reusable ? reusableOptionLine(option.name, enabled, true) : optionColumn(option.name, enabled);
   }).join('');
 }
 
@@ -30,7 +34,7 @@ export function runSet(args: readonly string[], env: Environment): OptionResult 
   const apply = (name: string, enable: boolean): void => {
     if (!SET_OPTIONS.some((option) => option.name === name)) {
       stderr += `bash: set: ${name}: invalid option name\n`;
-      exitCode = 1;
+      exitCode = 2;
       return;
     }
     setShellOption(env, 'SHELLOPTS', name, enable);
@@ -41,9 +45,15 @@ export function runSet(args: readonly string[], env: Environment): OptionResult 
       positional = args.slice(index + 1) as string[];
       break;
     }
-    if (arg === '-' || arg === '+') {
-      positional = args.slice(index + 1) as string[];
+    if (arg === '-') {
+      setShellOption(env, 'SHELLOPTS', 'xtrace', false);
+      setShellOption(env, 'SHELLOPTS', 'verbose', false);
+      if (index + 1 < args.length) positional = args.slice(index + 1) as string[];
       break;
+    }
+    if (arg === '+') {
+      index++;
+      continue;
     }
     if (!/^[-+]./.test(arg)) {
       positional = args.slice(index) as string[];
@@ -62,9 +72,14 @@ export function runSet(args: readonly string[], env: Environment): OptionResult 
         index++;
         continue;
       }
+      if (letter === 'r') {
+        if (enable) env.restrict(false);
+        else if (env.isRestricted()) return { output, stderr: `${stderr}bash: set: +r: invalid option\n${SET_USAGE}`, exitCode: 1 };
+        continue;
+      }
       const option = SET_OPTIONS.find((candidate) => candidate.letter === letter);
       if (option === undefined) {
-        stderr += `bash: set: ${arg[0]}${letter}: invalid option\nset: usage: set [-abefhkmnptuvxBCEHPT] [-o option-name] [--] [-] [arg ...]\n`;
+        stderr += `bash: set: ${arg[0]}${letter}: invalid option\n${SET_USAGE}`;
         return { output, stderr, exitCode: 2 };
       }
       apply(option.name, enable);
@@ -75,26 +90,14 @@ export function runSet(args: readonly string[], env: Environment): OptionResult 
 }
 
 export function runShopt(args: readonly string[], env: Environment): OptionResult {
-  let mode: 's' | 'u' | null = null;
-  let quiet = false;
-  let reusable = false;
-  let setStyle = false;
-  const names: string[] = [];
-  for (const arg of args) {
-    if (/^-[squpo]+$/.test(arg) && names.length === 0) {
-      for (const letter of arg.slice(1)) {
-        if (letter === 's' || letter === 'u') mode = letter;
-        else if (letter === 'q') quiet = true;
-        else if (letter === 'p') reusable = true;
-        else setStyle = true;
-      }
-      continue;
-    }
-    if (arg.startsWith('-') && names.length === 0 && arg.length > 1) {
-      return { output: '', stderr: `bash: shopt: ${arg}: invalid option\nshopt: usage: shopt [-pqsu] [-o] [optname ...]\n`, exitCode: 2 };
-    }
-    names.push(arg);
+  const { letters, operands: names } = builtinCall('shopt', args);
+  if (letters.has('s') && letters.has('u')) {
+    return { output: '', stderr: 'bash: shopt: cannot set and unset shell options simultaneously\n', exitCode: 1 };
   }
+  const mode = letters.has('s') ? 's' : letters.has('u') ? 'u' : null;
+  const quiet = letters.has('q');
+  const reusable = letters.has('p');
+  const setStyle = letters.has('o');
   const table = setStyle ? SET_OPTIONS.map((option) => option.name) : SHOPT_OPTIONS.map((option) => option.name);
   const variable = setStyle ? 'SHELLOPTS' : 'BASHOPTS';
   const known = new Set(table);
@@ -106,27 +109,27 @@ export function runShopt(args: readonly string[], env: Environment): OptionResul
       const enabled = isShellOptionEnabled(env, name);
       if (mode === 's' && !enabled) continue;
       if (mode === 'u' && enabled) continue;
-      if (!quiet) output += reusable ? reusableLine(name, enabled, setStyle) : column(name, enabled);
+      if (!quiet) output += reusable ? reusableOptionLine(name, enabled, setStyle) : optionColumn(name, enabled);
     }
     return { output, stderr, exitCode };
   }
   for (const name of names) {
     if (!known.has(name)) {
       stderr += `bash: shopt: ${name}: invalid ${setStyle ? 'option name' : 'shell option name'}\n`;
-      exitCode = 1;
+      if (!setStyle || mode === null) exitCode = 1;
       continue;
     }
     if (mode !== null) {
-      setShellOption(env, variable, name, mode === 's');
+      if (!isReadOnlyShellOption(name)) setShellOption(env, variable, name, mode === 's');
       continue;
     }
     const enabled = isShellOptionEnabled(env, name);
     if (!enabled) exitCode = 1;
-    if (!quiet) output += reusable ? reusableLine(name, enabled, setStyle) : column(name, enabled);
+    if (!quiet) output += reusable ? reusableOptionLine(name, enabled, setStyle) : optionColumn(name, enabled);
   }
   return { output, stderr, exitCode };
 }
 
-function reusableLine(name: string, enabled: boolean, setStyle: boolean): string {
+export function reusableOptionLine(name: string, enabled: boolean, setStyle: boolean): string {
   return setStyle ? `set ${enabled ? '-' : '+'}o ${name}\n` : `shopt -${enabled ? 's' : 'u'} ${name}\n`;
 }

@@ -95,7 +95,7 @@ describe('RmanBusBridge — projects RmanEvents onto IEventBus as rman.* topics'
     a.processLine('BACKUP DATABASE');
     b.processLine('BACKUP DATABASE');
     b.processLine('BACKUP DATABASE');
-    expect(seenByA.length).toBe(1);
+    expect(seenByA.length).toBe(2);
   });
 });
 
@@ -136,9 +136,9 @@ describe('RmanSignalRefreshActor — keeps RmanSignalStore in sync', () => {
     s.processLine('BACKUP DATABASE');
 
     const m = store.metrics.get();
-    expect(m.jobsCompleted).toBe(2);
-    expect(m.piecesCreated).toBe(2);
-    expect(m.totalBytesBackedUp).toBe(2_000);
+    expect(m.jobsCompleted).toBe(4);
+    expect(m.piecesCreated).toBe(4);
+    expect(m.totalBytesBackedUp).toBeGreaterThanOrEqual(2_000);
   });
 
   it('exposes Signal-shaped observables compatible with useSyncExternalStore', () => {
@@ -158,7 +158,7 @@ describe('RmanSignalRefreshActor — keeps RmanSignalStore in sync', () => {
     s.processLine('BACKUP DATABASE');
 
     expect(notifications).toBeGreaterThan(0);
-    expect(obs.metrics.get().jobsCompleted).toBe(1);
+    expect(obs.metrics.get().jobsCompleted).toBe(2);
     unsub();
   });
 

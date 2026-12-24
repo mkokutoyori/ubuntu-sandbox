@@ -1,0 +1,10 @@
+[
+ {
+  "capture": "ipcomp-heapoverflow",
+  "hex": "30303030303030303030303008004530303030300000306c30303030303030303030",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12336, offset 0, flags [none], proto Compressed IP (108), length 12336, bad cksum 3030 (->6942)!)\n    48.48.48.48 > 48.48.48.48:  [|ipcomp]"
+  },
+  "wireLength": 262144
+ }
+]

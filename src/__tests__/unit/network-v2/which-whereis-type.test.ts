@@ -76,8 +76,8 @@ describe('whereis', () => {
     expect(out).toContain('man: /usr/share/man/man1');
     expect(out).toContain('src: /usr/src/pkg');
   });
-  it('B4 surfaces a synthesised location for a known simulator command', () => {
-    expect(run('whereis -b cd')).toBe('cd: /usr/bin/cd');
+  it('B4 finds no file for a builtin that has none', () => {
+    expect(run('whereis -b cd')).toBe('cd:');
   });
   it('B5 processes several names in a single invocation', () => {
     const out = run('whereis ls iptables').split('\n');
@@ -123,9 +123,9 @@ describe('type', () => {
     expect(run('type ll')).toBe("ll is aliased to `ls -l'");
     expect(run('type -t ll')).toBe('alias');
   });
-  it('C8 reports a shell function defined in the executor', () => {
-    exec.functions.set('myfn', { kind: 'simple' } as never);
-    expect(run('type myfn')).toBe('myfn is a function');
+  it('C8 reports a shell function defined in the executor with its body, as bash prints it', () => {
+    run('myfn() { echo hi; }');
+    expect(run('type myfn')).toBe('myfn is a function\nmyfn () \n{ \n    echo hi\n}');
     expect(run('type -t myfn')).toBe('function');
   });
   it('C9 -a lists every interpretation in precedence order', () => {

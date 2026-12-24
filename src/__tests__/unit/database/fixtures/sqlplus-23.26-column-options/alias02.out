@@ -1,0 +1,39 @@
+=== compute of break column
+
+	 A B
+---------- -
+	 1 x
+	   x
+----------
+	 2
+=== compute of alias
+
+	 A B
+---------- -
+	 1 x
+	   x
+=== compute on alias, break on name
+
+	 A B
+---------- -
+	 1 x
+	   x
+=== compute on name, break on alias
+
+	 A B
+---------- -
+	 1 x
+	   x
+=== clear undefined
+SP2-0046: COLUMN 'zz' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'zz' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== break on alias, column of alias newer
+
+	 A B C
+---------- - -
+	 1 x y
+	 1 x
+	   - *
+	   2 c

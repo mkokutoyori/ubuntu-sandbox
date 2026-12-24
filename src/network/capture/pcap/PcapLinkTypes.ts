@@ -9,6 +9,7 @@ export const PCAP_LINK_TYPES: ReadonlyArray<readonly [linkType: number, name: st
   [50, 'PPP_SERIAL', 'PPP over serial'],
   [51, 'PPP_ETHER', 'PPPoE'],
   [99, 'SYMANTEC_FIREWALL', 'Symantec Firewall'],
+  [11, 'ATM_RFC1483', 'RFC 1483 LLC-encapsulated ATM'],
   [100, 'ATM_RFC1483', 'RFC 1483 LLC-encapsulated ATM'],
   [101, 'RAW', 'Raw IP'],
   [102, 'SLIP_BSDOS', 'BSD/OS SLIP'],

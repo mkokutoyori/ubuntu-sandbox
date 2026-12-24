@@ -50,7 +50,8 @@ describe('Scénario 4 — sshd_config: dérive fichier vs configuration en mémo
     const { server } = buildLab();
     await server.executeCommand('systemctl reload ssh');
     const journal = await server.executeCommand('journalctl -u ssh');
-    expect(journal).toMatch(/Received SIGHUP; restarting/);
+    expect(journal).toMatch(/sshd\[\d+\]: Received SIGHUP; restarting\./);
+    expect(journal).not.toMatch(/systemd\[1\]: Received SIGHUP/);
   });
 
   it('"sshd -t" valide la syntaxe du fichier avant tout rechargement', async () => {
@@ -65,11 +66,11 @@ describe('Scénario 4 — sshd_config: dérive fichier vs configuration en mémo
 });
 
 describe('Scénario 4 — authorized_keys: permissions incorrectes ignorées silencieusement', () => {
-  it('authorized_keys en 644 fait échouer l\'authentification par clé et journalise la cause', async () => {
+  it('authorized_keys en 664 fait échouer l\'authentification par clé et journalise la cause', async () => {
     const { client, server } = buildLab();
     await client.executeCommand("ssh-keygen -t ed25519 -N '' -f ~/.ssh/id_ed25519");
     await client.executeCommand('ssh-copy-id -i ~/.ssh/id_ed25519.pub alice@10.0.0.2', 'wonderland\n');
-    await server.executeCommand('chmod 644 /home/alice/.ssh/authorized_keys');
+    await server.executeCommand('chmod 664 /home/alice/.ssh/authorized_keys');
 
     await client.executeCommand('ssh -o PreferredAuthentications=publickey -o PasswordAuthentication=no alice@10.0.0.2 "echo ok"');
 
@@ -83,7 +84,7 @@ describe('Scénario 4 — authorized_keys: permissions incorrectes ignorées sil
     um.useradd('bob', { m: true, s: '/bin/bash' });
     await client.executeCommand("ssh-keygen -t ed25519 -N '' -f ~/.ssh/id_ed25519");
     await client.executeCommand('ssh-copy-id -i ~/.ssh/id_ed25519.pub alice@10.0.0.2', 'wonderland\n');
-    await server.executeCommand('chown -R bob:bob /home/alice/.ssh');
+    await server.executeCommand('chown bob:bob /home/alice/.ssh; chmod 755 /home/alice/.ssh');
 
     await client.executeCommand('ssh -o PreferredAuthentications=publickey -o PasswordAuthentication=no alice@10.0.0.2 "echo ok"');
     const authLog = await server.executeCommand('cat /var/log/auth.log');

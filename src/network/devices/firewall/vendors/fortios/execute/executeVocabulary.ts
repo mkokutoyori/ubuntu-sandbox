@@ -79,7 +79,11 @@ export const FORTI_EXECUTE_COMMANDS: readonly FortiExecuteCommand[] = Object.fre
     options: [
       { keyword: 'disconnect', description: 'Disconnect a unit from the cluster.', argument: '<serial> <interface> <address>' },
       { keyword: 'failover', description: 'Force a failover.',
-        options: [{ keyword: 'set', description: 'Give the primary role up.' }] },
+        options: [
+          { keyword: 'set', description: 'Set the given virtual cluster as secondary and trigger failover.', argument: '[cluster]' },
+          { keyword: 'unset', description: 'Let HA use the normal criteria to decide the primary.', argument: '[cluster]' },
+          { keyword: 'status', description: 'Display whether the virtual cluster has been set as secondary.', argument: '[cluster]' },
+        ] },
       { keyword: 'manage', description: 'Log into another cluster member.', argument: '<index> [admin]' },
       { keyword: 'set-priority', description: 'Set a member device priority.', argument: '<serial> <priority>' },
       { keyword: 'synchronize', description: 'Start or stop synchronisation.',
@@ -103,6 +107,8 @@ export const FORTI_EXECUTE_COMMANDS: readonly FortiExecuteCommand[] = Object.fre
     options: pingOptionKeywords('ipv4'), scope: 'vdom' },
   { name: 'ping6-options', help: 'Set IPv6 ICMP echo request (ping6) options.',
     options: pingOptionKeywords('ipv6'), scope: 'vdom' },
+  { name: 'cli', help: 'CLI operations.' },
+  { name: 'usb-device', help: 'USB device operations.' },
   { name: 'reboot', help: 'Reboot this device.' },
   { name: 'restore', help: 'Restore the configuration from a remote server.',
     options: [{ keyword: 'config', description: 'Restore the configuration.',

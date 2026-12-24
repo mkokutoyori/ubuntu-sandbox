@@ -7,6 +7,8 @@
  * Reference: DESIGN-SSH-SFTP.md section 8.
  */
 
+import { endedLine } from '@/network/core/EndedLine';
+import { RequiredAuthentication } from './RequiredAuthentication';
 import { ChannelAgentPort, type AgentPort } from '../agent/AgentService';
 import { AGENT_CHANNEL_TYPE, AGENT_FORWARDING_REQUEST } from '../agent/AgentWire';
 import { simulationNowMs } from '@/network/core/SystemClock';
@@ -21,11 +23,11 @@ import {
 import type { TcpStream as TcpConnection } from '@/network/tcp/types';
 import { TimerSet } from '@/events/TimerSet';
 import { getDefaultScheduler } from '@/events/Scheduler';
-import type { AccountLifecycleVerdict, KeyboardInteractiveChallenge, SshPeer } from '../auth/ISshAuthMethod';
+import type { AccountLifecycleVerdict, AskKeyboardInteractive, SshPeer } from '../auth/ISshAuthMethod';
 import { PermissionCheckingFSDecorator } from '../sftp/PermissionCheckingFSDecorator';
 import { SftpWireSession } from '../sftp/SftpWireSession';
 import { DEFAULT_SFTP_SERVER_OPTIONS } from '../sftp/server/SftpServerOptions';
-import { sftpProgramOf, type SftpLaunch, type SftpServicePlan } from './SftpServicePlan';
+import { isInternalSftp, sftpProgramOf, type SftpLaunch, type SftpServicePlan } from './SftpServicePlan';
 import { ScpServerSession, parseScpServerCommand, type ScpServerCommand } from '../scp/ScpServerSession';
 import { encodeSftpWirePacket, decodeSftpWirePacket } from '../sftp/SftpWireCodec';
 import { SshUserContext } from '../SshUserContext';
@@ -44,12 +46,12 @@ import { certificateKeyEvidence, certificateOfMaterial } from './UserCertificate
 import {
   keygenBlobDigest, keygenKeyFacts, keygenPrivateKey, sshPublicKeyBlob, sshPublicKeyFromBlob,
 } from '@/network/devices/linux/network/SshKeygenMaterial';
-import { base64ToBytes, bytesToBase64 } from '@/crypto/encoding';
+import { base64ToBytes, bytesToBase64, bytesToFileText, fileTextToBytes, concatBytes } from '@/crypto/encoding';
 import {
   SshTransport, transportLink, type SshServerHostKey, type SshTransportConfig,
 } from '../transport/SshTransport';
 import type { SshHostKey } from '../SshHostKey';
-import type { HostCertificateBinding, ISshServerContext, SshTransportPolicy } from './ISshServerContext';
+import type { HostCertificateBinding, ILinuxShell, ISshServerContext, SshTransportPolicy } from './ISshServerContext';
 import type { AuthorizedKeyOptions } from '../SshPureUtils';
 import { SshShellSession } from './SshShellSession';
 import {
@@ -64,13 +66,51 @@ interface SessionChannelInfo {
   readonly environment: Map<string, string>;
   agent: AgentPort | null;
   readonly stdin: Uint8Array[];
+  inputEnded: boolean;
+  readonly keyboard: ChannelLines;
+}
+
+class ChannelLines {
+  private text = '';
+  private ended = false;
+  private waiter: ((line: string | null) => void) | null = null;
+
+  push(text: string): void {
+    this.text += text;
+    this.serve();
+  }
+
+  end(): void {
+    this.ended = true;
+    this.serve();
+  }
+
+  next(): Promise<string | null> {
+    return new Promise((resolve) => {
+      this.waiter = resolve;
+      this.serve();
+    });
+  }
+
+  private serve(): void {
+    if (this.waiter === null) return;
+    const newline = this.text.indexOf('\n');
+    if (newline < 0 && !this.ended) return;
+    const waiter = this.waiter;
+    this.waiter = null;
+    if (newline < 0) {
+      waiter(null);
+      return;
+    }
+    const line = this.text.slice(0, newline);
+    this.text = this.text.slice(newline + 1);
+    waiter(line);
+  }
 }
 
 function decodeStdin(chunks: readonly Uint8Array[]): string {
-  const merged = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
-  let at = 0;
-  for (const chunk of chunks) { merged.set(chunk, at); at += chunk.length; }
-  return new TextDecoder().decode(merged);
+  const merged = concatBytes(chunks);
+  return bytesToFileText(merged);
 }
 
 const PREAUTH_COUNT = new WeakMap<object, { value: number }>();
@@ -87,7 +127,7 @@ export class SshServerHandler {
     const global = method === 'password' ? this.ctx.config.passwordAuthentication
       : method === 'publickey' ? this.ctx.config.pubkeyAuthentication
         : this.ctx.config.kbdInteractiveAuthentication;
-    return global && (this.ctx.authMethodEnabled?.(user, clientIp, method) ?? true);
+    return this.ctx.authMethodEnabled?.(user, clientIp, method) ?? global === true;
   }
 
 
@@ -154,8 +194,8 @@ export class SshServerHandler {
     this.handleConnection(conn, clientIp);
   }
 
-  private serveScp(channel: ConnectionChannel, user: SshUserContext, command: ScpServerCommand): void {
-    const fs = new PermissionCheckingFSDecorator(this.ctx.getFilesystem(user), user);
+  private serveScp(channel: ConnectionChannel, user: SshUserContext, clientIp: string, command: ScpServerCommand): void {
+    const fs = new PermissionCheckingFSDecorator(this.ctx.getFilesystem(user, clientIp), user);
     const openedAt = simulationNowMs();
     this.eventBus.emit({ kind: 'channel_opened', user: user.username, channelType: 'exec' });
     new ScpServerSession(channel, fs, user.homeDirectory, command, (exitCode) => {
@@ -189,8 +229,8 @@ export class SshServerHandler {
   private finishWith(
     channel: ConnectionChannel, result: { readonly stdout: string; readonly stderr: string; readonly exitCode: number },
   ): void {
-    if (result.stderr !== '') channel.writeExtended(SSH_EXTENDED_DATA_STDERR, new TextEncoder().encode(result.stderr));
-    if (result.stdout !== '') channel.write(new TextEncoder().encode(result.stdout));
+    if (result.stderr !== '') channel.writeExtended(SSH_EXTENDED_DATA_STDERR, fileTextToBytes(result.stderr));
+    if (result.stdout !== '') channel.write(fileTextToBytes(result.stdout));
     void channel.request('exit-status', encodeExitStatus(result.exitCode));
     channel.eof();
     channel.close();
@@ -200,10 +240,10 @@ export class SshServerHandler {
     channel: ConnectionChannel, user: SshUserContext, clientIp: string,
     plan: Extract<SftpServicePlan, { kind: 'serve' }>,
   ): void {
-    const fs = new PermissionCheckingFSDecorator(this.ctx.getFilesystem(user), user);
+    const fs = new PermissionCheckingFSDecorator(this.ctx.getFilesystem(user, clientIp), user);
     const pid = 2000 + Math.floor(Math.random() * 8000);
     const sftp = new SftpWireSession({
-      vfs: fs, userCtx: user, rootPath: this.ctx.sftpSessionRoot?.(user) ?? user.homeDirectory,
+      vfs: fs, userCtx: user, rootPath: this.ctx.sftpSessionRoot?.(user, clientIp) ?? user.homeDirectory,
       accountNames: this.ctx.accountNames?.(), options: plan.options, clientAddress: clientIp,
       log: (_level, text) => this.eventBus.emit({ kind: 'sftp_log', user: user.username, program: plan.program, pid, text }),
     });
@@ -267,10 +307,10 @@ export class SshServerHandler {
       }
     });
     let pendingInfoResponse: ((responses: readonly string[] | null) => void) | null = null;
-    const askKeyboardInteractive = (challenge: KeyboardInteractiveChallenge): Promise<readonly string[] | null> =>
+    const askKeyboardInteractive: AskKeyboardInteractive = (round) =>
       new Promise((resolve) => {
         pendingInfoResponse = resolve;
-        transport.send(encodeUserauthInfoRequest(challenge));
+        transport.send(encodeUserauthInfoRequest(round));
       });
     const preauth = preauthSlot(this.ctx);
     preauth.value += 1;
@@ -323,7 +363,7 @@ export class SshServerHandler {
     const rearmExecIdle = (): void => {
       if (idleTimer !== null) timers.clear(idleTimer);
       idleTimer = null;
-      const ms = this.ctx.execIdleTimeoutMs?.() ?? null;
+      const ms = this.ctx.execIdleTimeoutMs?.(userCtx?.username) ?? null;
       if (ms == null || ms <= 0) return;
       idleTimer = timers.setTimeout(() => {
         this.eventBus.emit({
@@ -351,7 +391,8 @@ export class SshServerHandler {
       remoteForwards.clear();
       this.eventBus.emit({
         kind: 'client_disconnected',
-        user: userCtx?.username ?? '',
+        user: userCtx?.username ?? authIdentity?.user ?? '',
+        ...(userCtx === null && authIdentity !== null ? { validUser: authIdentity.valid } : {}),
         ip: clientIp,
         port: this.ctx.clientPort?.(clientIp),
         authenticated: userCtx !== null,
@@ -444,10 +485,49 @@ export class SshServerHandler {
           return;
         }
         const channel = incoming.accept();
-        const info: SessionChannelInfo = { started: false, shellSession: null, pty: null, environment: new Map(), agent: null, stdin: [] };
+        const info: SessionChannelInfo = { started: false, shellSession: null, pty: null, environment: new Map(), agent: null, stdin: [], inputEnded: false, keyboard: new ChannelLines() };
         sessionChannels.set(channel.localId, info);
-        channel.onData((bytes) => { if (!info.started) info.stdin.push(bytes); });
-        channel.onClose(() => { sessionChannels.delete(channel.localId); });
+        channel.onData((bytes) => {
+          if (!info.started) info.stdin.push(bytes);
+          else info.keyboard.push(decodeStdin([bytes]));
+        });
+        channel.onEof(() => {
+          info.inputEnded = true;
+          info.keyboard.end();
+        });
+        channel.onClose(() => {
+          info.keyboard.end();
+          sessionChannels.delete(channel.localId);
+        });
+        const runCommand = (command: string, environment: ReadonlyMap<string, string>, stdin: string | undefined): void => {
+          if (info.pty !== null) this.ctx.attachTerminal?.(user.username, clientIp);
+          const shell = this.ctx.getShell(user, user.homeDirectory, {
+            clientIp,
+            clientPort: this.ctx.clientPort?.(clientIp),
+            exec: { environment, pty: info.pty, keyOptions },
+            ...(info.agent === null ? {} : { agent: info.agent }),
+          });
+          const sessionStart = simulationNowMs();
+          this.eventBus.emit({ kind: 'channel_opened', user: user.username, channelType: 'exec' });
+          void shell.execute(command, undefined, stdin).then((started) => this.converse(channel, info, shell, stdin, started)).then((result) => {
+            const held = shell.takeSessionHold?.() ?? 0;
+            if (held > 0) this.ctx.holdSession?.(user, clientIp, held);
+            for (const { fd, text } of result.chunks ?? [{ fd: 1, text: result.stdout }, { fd: 2, text: result.stderr }]) {
+              if (fd === 1) channel.write(text);
+              else channel.writeExtended(SSH_EXTENDED_DATA_STDERR, text);
+            }
+            void channel.request('exit-status', encodeExitStatus(result.exitCode));
+            channel.eof();
+            channel.close();
+            shell.dispose?.();
+            this.eventBus.emit({
+              kind: 'channel_closed',
+              user: user.username,
+              channelType: 'exec',
+              durationMs: simulationNowMs() - sessionStart,
+            });
+          });
+        };
         channel.onRequest((request) => {
           switch (request.name) {
             case 'env': {
@@ -481,14 +561,14 @@ export class SshServerHandler {
               info.started = true;
               request.reply(true);
               const forced = this.ctx.forcedCommand?.(user, clientIp, keyOptions) ?? null;
-              if (forced === 'internal-sftp') {
+              if (forced !== null && isInternalSftp(forced)) {
                 channel.write('This service allows sftp connections only.\n');
                 void channel.request('exit-status', encodeExitStatus(1));
                 channel.eof();
                 channel.close();
                 return;
               }
-              const refusedShell = this.ctx.loginShellRefusal?.(user) ?? null;
+              const refusedShell = this.ctx.loginShellRefusal?.(user, clientIp) ?? null;
               if (refusedShell !== null) {
                 channel.write(refusedShell.output);
                 void channel.request('exit-status', encodeExitStatus(refusedShell.exitCode));
@@ -505,35 +585,12 @@ export class SshServerHandler {
               }
               const scpCommand = forced === null ? parseScpServerCommand(asked, /windows/i.test(this.ctx.serverIdentification?.() ?? '')) : null;
               if (scpCommand !== null) {
-                this.serveScp(channel, user, scpCommand);
+                this.serveScp(channel, user, clientIp, scpCommand);
                 return;
               }
-              const command = forced === null ? asked : this.ctx.originalCommandLine?.(forced, asked) ?? withOriginalCommand(forced, asked);
-              const shell = this.ctx.getShell(user, user.homeDirectory, {
-                clientIp,
-                clientPort: this.ctx.clientPort?.(clientIp),
-                exec: { environment: info.environment, pty: info.pty, keyOptions },
-                ...(info.agent === null ? {} : { agent: info.agent }),
-              });
-              const sessionStart = simulationNowMs();
-              this.eventBus.emit({ kind: 'channel_opened', user: user.username, channelType: 'exec' });
-              const stdin = info.stdin.length === 0 ? undefined : decodeStdin(info.stdin);
-              void shell.execute(command, undefined, stdin).then((result) => {
-                const held = shell.takeSessionHold?.() ?? 0;
-                if (held > 0) this.ctx.holdSession?.(user, clientIp, held);
-                channel.write(endedLine(result.stdout));
-                channel.writeExtended(SSH_EXTENDED_DATA_STDERR, endedLine(result.stderr));
-                void channel.request('exit-status', encodeExitStatus(result.exitCode));
-                channel.eof();
-                channel.close();
-                shell.dispose?.();
-                this.eventBus.emit({
-                  kind: 'channel_closed',
-                  user: user.username,
-                  channelType: 'exec',
-                  durationMs: simulationNowMs() - sessionStart,
-                });
-              });
+              const command = forced === null ? asked : this.ctx.originalCommandLine?.(forced, asked) ?? forced;
+              const environment = forced === null || asked === '' ? info.environment : new Map([...info.environment, ['SSH_ORIGINAL_COMMAND', asked]]);
+              runCommand(command, environment, info.stdin.length === 0 ? undefined : decodeStdin(info.stdin));
               return;
             }
             case 'subsystem': {
@@ -557,7 +614,7 @@ export class SshServerHandler {
               info.started = true;
               request.reply(true);
               const forcedShell = this.ctx.forcedCommand?.(user, clientIp, keyOptions) ?? null;
-              const refusedLogin = forcedShell === 'internal-sftp' ? null : this.ctx.loginShellRefusal?.(user) ?? null;
+              const refusedLogin = forcedShell !== null && isInternalSftp(forcedShell) ? null : this.ctx.loginShellRefusal?.(user, clientIp) ?? null;
               if (refusedLogin !== null) {
                 channel.write(refusedLogin.output);
                 void channel.request('exit-status', encodeExitStatus(refusedLogin.exitCode));
@@ -565,35 +622,35 @@ export class SshServerHandler {
                 channel.close();
                 return;
               }
-              if (forcedShell === 'internal-sftp') {
+              if (forcedShell !== null && isInternalSftp(forcedShell)) {
                 channel.write('This service allows sftp connections only.\n');
                 void channel.request('exit-status', encodeExitStatus(1));
                 channel.eof();
                 channel.close();
                 return;
               }
+              const piped = info.stdin.length === 0 ? undefined : decodeStdin(info.stdin);
               if (forcedShell !== null) {
-                const runner = this.ctx.getShell(user, user.homeDirectory);
-                const forcedLine = forcedShell;
-                void runner.execute(forcedLine).then((result) => {
-                  runner.dispose?.();
-                  channel.write(result.stdout);
-                  void channel.request('exit-status', encodeExitStatus(result.exitCode));
-                  channel.eof();
-                  channel.close();
-                });
+                runCommand(forcedShell, info.environment, piped);
                 return;
               }
+              if (info.inputEnded && info.pty === null && this.ctx.shellReadsScripts === true) {
+                const motd = this.ctx.getMotd({ user: user.username, ip: clientIp, port: this.ctx.clientPort?.(clientIp) });
+                if (motd.trim() !== '') channel.write(endedLine(motd));
+                runCommand(piped ?? '', info.environment, '');
+                return;
+              }
+              if (info.pty !== null) this.ctx.attachTerminal?.(user.username, clientIp);
               const shell = this.ctx.getShell(user, user.homeDirectory, {
                 interactive: true,
                 clientIp,
-                clientPort: 50_000 + (user.username.length * 7 % 10_000),
+                clientPort: this.ctx.clientPort?.(clientIp),
                 ...(info.agent === null ? {} : { agent: info.agent }),
               });
               info.shellSession = new SshShellSession(channel, info.pty, {
                 shell,
                 interactive: this.ctx.createInteractiveShell?.(user) ?? null,
-                motd: this.ctx.getMotd({ user: user.username, ip: clientIp, port: this.ctx.clientPort?.(clientIp) }),
+                motd: `${this.ctx.getMotd({ user: user.username, ip: clientIp, port: this.ctx.clientPort?.(clientIp) })}${shell.greeting ?? ''}`,
                 user,
                 rearmIdle: rearmExecIdle,
                 opened: () => this.eventBus.emit({ kind: 'channel_opened', user: user.username, channelType: 'shell' }),
@@ -615,7 +672,8 @@ export class SshServerHandler {
       });
     };
 
-    let authIdentity: { readonly user: string; readonly service: string } | null = null;
+    let required = new RequiredAuthentication([], () => true);
+    let authIdentity: { readonly user: string; readonly service: string; readonly valid: boolean } | null = null;
     const disconnect = this.ctx.maxAuthTriesDisconnect;
     const endAuthentication = (): void => {
       if (disconnect) transport.disconnect(SSH_DISCONNECT_PROTOCOL_ERROR, disconnect);
@@ -645,9 +703,19 @@ export class SshServerHandler {
         return;
       }
       if (authIdentity === null) {
-        authIdentity = { user: request.user, service: request.service };
+        authIdentity = { user: request.user, service: request.service, valid: this.passesGetpwnamallow(request.user, clientIp) };
         const banner = this.ctx.bannerFor?.(request.user, clientIp) ?? this.ctx.getBanner?.() ?? null;
         if (banner) transport.send(encodeUserauthBanner(banner));
+        required = this.ctx.requiredAuthentication?.(request.user, clientIp) ?? required;
+        const peer = { ip: clientIp, port: this.ctx.clientPort?.(clientIp) };
+        for (const list of required.skipped) {
+          this.eventBus.emit({ kind: 'auth_log', level: 'info', peer, text: `Authentication methods list "${list}" contains disabled method, skipping [preauth]` });
+        }
+        if (required.impossible) {
+          this.eventBus.emit({ kind: 'auth_log', level: 'error', peer, text: 'No AuthenticationMethods left after eliminating disabled methods [preauth]' });
+          transport.disconnect(SSH_DISCONNECT_PROTOCOL_ERROR, 'no authentication methods enabled');
+          return;
+        }
       } else if (authIdentity.user !== request.user || authIdentity.service !== request.service) {
         transport.disconnect(SSH_DISCONNECT_PROTOCOL_ERROR,
           `Change of username or service not allowed: (${authIdentity.user},${authIdentity.service}) -> `
@@ -664,7 +732,7 @@ export class SshServerHandler {
         endAuthentication();
         return;
       }
-      void this.handleAuth(userauthPayload(request), clientIp, askKeyboardInteractive, authRequests === 1, sessionId)
+      void this.handleAuth(userauthPayload(request), clientIp, askKeyboardInteractive, authRequests === 1, sessionId, required)
         .then((result) => {
           if (!transport.isOpen) return;
           if ('banner' in result && result.banner !== undefined) transport.send(encodeUserauthBanner(result.banner));
@@ -684,21 +752,50 @@ export class SshServerHandler {
             decPreauth();
             return;
           }
-          if (!penaltyFree) authFailures += 1;
+          const partial = 'partial' in result;
+          if (!penaltyFree && !partial) authFailures += 1;
           if (authFailures >= cap) {
             reportMaxTries(request);
             endAuthentication();
             return;
           }
-          transport.send(encodeUserauthFailure(this.ctx.availableMethodsFor?.(request.user, clientIp) ?? this.ctx.auth.getAvailableMethods(), false));
+          const available = this.ctx.availableMethodsFor?.(request.user, clientIp) ?? this.ctx.auth.getAvailableMethods();
+          transport.send(encodeUserauthFailure(available.filter((method) => required.allows(method)), partial));
         });
     });
 
   }
 
+  private async converse(
+    channel: ConnectionChannel, info: SessionChannelInfo, shell: ILinuxShell, stdin: string | undefined,
+    started: Awaited<ReturnType<ILinuxShell['execute']>>,
+  ): Promise<Awaited<ReturnType<ILinuxShell['execute']>>> {
+    if (started.pendingInput === undefined || shell.provideInput === undefined) return started;
+    if (stdin !== undefined) info.keyboard.push(stdin);
+    let result = started;
+    while (result.pendingInput !== undefined) {
+      channel.write(`${endedLine(result.stdout)}${result.pendingInput.promptText.replace(/\s*$/, ' ')}`);
+      const answer = await info.keyboard.next();
+      channel.write('\n');
+      if (answer === null) return { stdout: shell.refuseInput?.() ?? '', stderr: '', exitCode: 1 };
+      result = await shell.provideInput(answer);
+    }
+    return result;
+  }
+
+  private passesGetpwnamallow(user: string, clientIp: string): boolean {
+    return this.ctx.buildUserContext(user) !== null
+      && (this.ctx.userPolicyRefusal?.(user, clientIp) ?? null) === null
+      && this.ctx.accountLocked?.(user) !== true;
+  }
+
+  private mayConverse(user: string, clientIp: string): boolean {
+    return this.passesGetpwnamallow(user, clientIp) && this.ctx.isClientBlocked?.(clientIp, user) !== true
+      && (user !== 'root' || (this.ctx.rootMayLogIn?.('password') ?? this.ctx.config.permitRootLogin));
+  }
+
   private announcePolicyRefusal(user: string, clientIp: string): void {
-    const rootRefused = user === 'root' && !(this.ctx.rootMayLogIn?.('password') ?? this.ctx.config.permitRootLogin);
-    const reason = rootRefused ? 'PermitRootLogin' : this.ctx.userPolicyRefusal?.(user, clientIp) ?? null;
+    const reason = this.ctx.userPolicyRefusal?.(user, clientIp) ?? null;
     if (reason === null) return;
     this.eventBus.emit({
       kind: 'auth_policy_refused', user, ip: clientIp, reason, port: this.ctx.clientPort?.(clientIp),
@@ -708,28 +805,54 @@ export class SshServerHandler {
   private async handleAuth(
     payload: Record<string, unknown>,
     clientIp: string,
-    askKeyboardInteractive: (challenge: KeyboardInteractiveChallenge) => Promise<readonly string[] | null>,
+    askKeyboardInteractive: AskKeyboardInteractive,
     firstRequest: boolean,
     sessionId: Uint8Array | null,
+    required: RequiredAuthentication,
   ): Promise<
     | { ok: false; banner?: string }
     | { ok: false; pkOk: true }
+    | { ok: false; partial: true }
     | { ok: true; userCtx: SshUserContext; keyOptions: AuthorizedKeyOptions | null }
   > {
     const user = (payload.user as string | undefined) ?? '';
     const peer: SshPeer = { ip: clientIp, port: this.ctx.clientPort?.(clientIp) };
     const credentialless = payload.method === 'none';
-    if (firstRequest) this.announcePolicyRefusal(user, clientIp);
-    if (credentialless && this.ctx.buildUserContext(user) !== null
-      && !(this.ctx.auth.acceptsWithoutCredential?.(user) ?? false)) return { ok: false };
+    const userExists = this.ctx.buildUserContext(user) !== null;
+    if (firstRequest && userExists) this.announcePolicyRefusal(user, clientIp);
+    if (firstRequest && !userExists) {
+      this.eventBus.emit({
+        kind: 'auth_invalid_user',
+        user,
+        ip: clientIp,
+        port: this.ctx.clientPort?.(clientIp),
+        timestamp: this.wallClockMs(),
+      });
+    }
+    const emptyPasswordProbe = credentialless && this.ctx.permitEmptyPasswords?.() === true
+      && (this.ctx.availableMethodsFor?.(user, clientIp) ?? this.ctx.auth.getAvailableMethods()).includes('password');
+    if (credentialless && userExists && !(this.ctx.auth.acceptsWithoutCredential?.(user) ?? false)) return { ok: false };
+    if (credentialless && !userExists && !emptyPasswordProbe) return { ok: false };
+    if (!credentialless && !required.allows(String(payload.method))) return { ok: false };
     let password = (payload.password as string | undefined) ?? '';
+    let conversed: boolean | null = null;
     let responses: readonly string[] | null = null;
     const challenge = payload.method === 'keyboard-interactive'
       ? this.ctx.auth.keyboardInteractive?.(peer) ?? null
       : null;
     if (payload.method === 'keyboard-interactive') {
       if (!challenge) return { ok: false };
-      responses = await askKeyboardInteractive(challenge);
+      if (challenge.converse !== undefined && this.mayConverse(user, clientIp)) {
+        let answered = '';
+        conversed = await challenge.converse(user, async (round) => {
+          const replies = await askKeyboardInteractive(round);
+          if (answered === '') answered = replies?.[0] ?? '';
+          return replies;
+        });
+        responses = [answered];
+      } else {
+        responses = await askKeyboardInteractive(challenge);
+      }
       if (responses === null) return { ok: false };
       password = responses[0] ?? '';
     }
@@ -750,9 +873,11 @@ export class SshServerHandler {
     }
 
     // Root-login policy is a separate reason from a generic auth failure.
-    const rootMethod = method === 'publickey' ? 'publickey' : 'password';
-    const rootAllowed = this.ctx.rootMayLogIn?.(rootMethod) ?? this.ctx.config.permitRootLogin;
-    if (user === 'root' && !rootAllowed) {
+    const rootAllowed = this.ctx.rootMayLogIn?.('password') ?? this.ctx.config.permitRootLogin;
+    if (user === 'root' && method !== 'publickey' && !rootAllowed) {
+      if (passwordBacked && !credentialless && !challenge) {
+        await this.ctx.auth.authenticateDecoy?.(user, password, peer);
+      }
       this.eventBus.emit({
         kind: 'auth_failure',
         port: this.ctx.clientPort?.(clientIp),
@@ -761,12 +886,15 @@ export class SshServerHandler {
         ip: clientIp,
         method,
       });
-      this.ctx.recordAuthFailure?.(user, clientIp, 'root login disabled');
+      this.ctx.recordAuthFailure?.(user, clientIp, method === 'publickey' ? method : 'root login disabled');
       return { ok: false };
     }
 
-    const policyRefusal = this.ctx.userPolicyRefusal?.(user, clientIp) ?? null;
+    const policyRefusal = userExists ? this.ctx.userPolicyRefusal?.(user, clientIp) ?? null : null;
     if (policyRefusal !== null) {
+      if (passwordBacked && !credentialless && !challenge) {
+        await this.ctx.auth.authenticateDecoy?.(user, password, peer);
+      }
       this.eventBus.emit({
         kind: 'auth_failure',
         port: this.ctx.clientPort?.(clientIp),
@@ -774,8 +902,9 @@ export class SshServerHandler {
         reason: 'user_not_allowed',
         ip: clientIp,
         method,
+        validUser: false,
       });
-      this.ctx.recordAuthFailure?.(user, clientIp, policyRefusal);
+      this.ctx.recordAuthFailure?.(user, clientIp, method === 'publickey' ? method : policyRefusal);
       return { ok: false };
     }
 
@@ -784,26 +913,13 @@ export class SshServerHandler {
         kind: 'auth_policy_refused', user, ip: clientIp, reason: 'account locked',
         port: this.ctx.clientPort?.(clientIp),
       });
-      this.ctx.recordAuthFailure?.(user, clientIp, 'account locked');
+      this.ctx.recordAuthFailure?.(user, clientIp, method === 'publickey' ? method : 'account locked');
       return { ok: false };
     }
 
-    // OpenSSH emits a distinct "Invalid user" line when the principal does
-    // not exist on the system. We mirror that by checking buildUserContext
-    // before any credential validation.
-    const userExists = this.ctx.buildUserContext(user) !== null;
     if (!userExists) {
-      if (firstRequest) {
-        this.eventBus.emit({
-          kind: 'auth_invalid_user',
-          user,
-          ip: clientIp,
-          port: this.ctx.clientPort?.(clientIp),
-          timestamp: this.wallClockMs(),
-        });
-      }
       if (passwordBacked && !credentialless && !challenge) {
-        await this.ctx.auth.rejectInvalidUser?.(user, password, peer);
+        await this.ctx.auth.authenticateDecoy?.(user, password, peer);
       }
       this.eventBus.emit({
         kind: 'auth_failure',
@@ -838,8 +954,11 @@ export class SshServerHandler {
     let success = false;
     let keyOptions: AuthorizedKeyOptions | null = null;
     let authenticatedKey: string | null = null;
+    let rootRefusedAfterKey = false;
     if (credentialless) {
       success = this.ctx.auth.acceptsWithoutCredential?.(user) ?? false;
+    } else if (challenge && conversed !== null) {
+      success = conversed;
     } else if (challenge && responses) {
       success = challenge.verifyAsync ? await challenge.verifyAsync(user, responses) : challenge.verify(user, responses);
     } else if (method === 'password') {
@@ -853,9 +972,9 @@ export class SshServerHandler {
       let keyAdmitted: boolean;
       if (this.ctx.admittedKey) {
         const admitted = this.ctx.admittedKey(user, offered, { ip: clientIp });
-        const rootForced = user !== 'root'
-          || (this.ctx.rootMayLogIn?.('publickey', admitted?.options?.command !== undefined) ?? true);
-        keyAdmitted = this.methodEnabled(user, clientIp, 'publickey') && admitted !== null && rootForced;
+        rootRefusedAfterKey = user === 'root'
+          && !(this.ctx.rootMayLogIn?.('publickey', admitted?.options?.command !== undefined) ?? true);
+        keyAdmitted = this.methodEnabled(user, clientIp, 'publickey') && admitted !== null;
         keyOptions = admitted?.options ?? null;
       } else {
         keyAdmitted = this.methodEnabled(user, clientIp, 'publickey') && this.ctx.auth.checkPublicKey(user, offered);
@@ -865,6 +984,10 @@ export class SshServerHandler {
       success = keyAdmitted && signature !== undefined
         && signatureProvesKey(sessionId, user, String(payload.algorithm ?? ''), offered, signature);
       authenticatedKey = offered;
+      if (success && rootRefusedAfterKey) {
+        this.eventBus.emit({ kind: 'auth_policy_refused', user, ip: clientIp, reason: 'PermitRootLogin', port: this.ctx.clientPort?.(clientIp) });
+        success = false;
+      }
     }
     if (!success) {
       if (method === 'publickey' && payload.signature === undefined) {
@@ -881,9 +1004,18 @@ export class SshServerHandler {
         reason: passwordBacked ? 'wrong_password' : 'wrong_key',
         ip: clientIp,
         method,
+        ...(method === 'publickey' && authenticatedKey !== null ? keyEvidence(authenticatedKey) : {}),
       });
       this.ctx.recordAuthFailure?.(user, clientIp, method ?? 'unknown');
       return { ok: false };
+    }
+
+    if (!credentialless && !required.complete(String(payload.method), challenge?.device)) {
+      this.eventBus.emit({
+        kind: 'auth_log', level: payload.method === 'password' ? 'info' : 'verbose', peer,
+        text: `Partial ${method ?? 'unknown'} for ${user} from ${clientIp} port ${peer.port ?? 0} ssh2${authenticatedKey === null ? '' : partialKeySuffix(authenticatedKey)}`,
+      });
+      return { ok: false, partial: true };
     }
 
     const lifecycle: AccountLifecycleVerdict =
@@ -954,9 +1086,9 @@ function keyEvidence(publicKey: string): ReturnType<typeof certificateKeyEvidenc
   return { keyType: keygenKeyFacts(`${algorithm} ${publicKey}`).label, keyFingerprint: fingerprint };
 }
 
-function withOriginalCommand(forced: string, asked: string): string {
-  if (!asked) return forced;
-  return `export SSH_ORIGINAL_COMMAND='${asked.replace(/'/g, "'\\''")}'; ${forced}`;
+function partialKeySuffix(publicKey: string): string {
+  const evidence = keyEvidence(publicKey);
+  return 'keyType' in evidence ? `: ${evidence.keyType} ${evidence.keyFingerprint}` : '';
 }
 
 function userauthPayload(request: UserauthRequest): Record<string, unknown> {
@@ -976,10 +1108,6 @@ function transportPolicyConfig(policy: SshTransportPolicy | undefined): Partial<
     ...(policy?.groupExchangeMinBits === undefined ? {} : { groupExchangeMinBits: policy.groupExchangeMinBits }),
     ...(policy?.extInfo === undefined ? {} : { extInfo: policy.extInfo }),
   };
-}
-
-function endedLine(text: string): string {
-  return text === '' || text.endsWith('\n') ? text : `${text}\n`;
 }
 
 const HOST_KEY_SIGNATURES: Readonly<Record<string, readonly string[]>> = {

@@ -152,7 +152,7 @@ describe('Scénario 2 — LISTEN local vs filtré côté réseau', () => {
     expect(local).toMatch(/:8080/);
 
     const parDefaut = await clientRemote.executeCommand('nc -zv 10.0.0.20 8080');
-    expect(parDefaut).toMatch(/permission denied/i);
+    expect(parDefaut).toMatch(/No route to host/);
     expect(parDefaut).not.toMatch(/refused/i);
     expect(parDefaut).not.toMatch(/succeeded|open/i);
 

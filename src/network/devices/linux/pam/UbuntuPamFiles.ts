@@ -189,6 +189,20 @@ const PAM_D_NEWUSERS = [
   '',
 ].join('\n');
 
+const PAM_D_ATD = [
+  '#',
+  '# The PAM configuration file for the at daemon',
+  '#',
+  '',
+  '@include common-auth',
+  '@include common-account',
+  'session    required   pam_loginuid.so',
+  '@include common-session-noninteractive',
+  'session    required   pam_limits.so',
+  'auth\trequired\tpam_env.so user_readenv=1',
+  '',
+].join('\n');
+
 const PAM_D_OTHER = [
   '#',
   '# /etc/pam.d/other - specify the PAM fallback behaviour',
@@ -440,7 +454,7 @@ const PAM_D_COMMON_AUTH = [
   '# since the modules above will each just jump around',
   'auth\trequired\t\t\tpam_permit.so',
   '# and here are more per-package modules (the "Additional" block)',
-  'auth\toptional\t\t\tpam_cap.so',
+  'auth\toptional\t\t\tpam_cap.so ',
   '# end of pam-auth-update config',
   '',
 ].join('\n');
@@ -1153,7 +1167,7 @@ const ENVIRONMENT = [
   'PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin"',
   '',
 ].join('\n');
-const COMMON_PASSWORD_TEMPLATE = [
+const PAM_D_COMMON_PASSWORD = [
   '#',
   '# /etc/pam.d/common-password - password-related modules common to all services',
   '#',
@@ -1178,8 +1192,7 @@ const COMMON_PASSWORD_TEMPLATE = [
   '# pam-auth-update(8) for details.',
   '',
   '# here are the per-package modules (the "Primary" block)',
-  'password\trequisite\t\t\tpam_pwquality.so retry=@RETRY@',
-  'password\t[success=1 default=ignore]\tpam_unix.so obscure use_authtok try_first_pass yescrypt',
+  'password\t[success=1 default=ignore]\tpam_unix.so obscure yescrypt',
   '# here\'s the fallback if no module succeeds',
   'password\trequisite\t\t\tpam_deny.so',
   '# prime the stack with a positive return value if there isn\'t one already;',
@@ -1191,9 +1204,89 @@ const COMMON_PASSWORD_TEMPLATE = [
   '',
 ].join('\n');
 
-export function renderUbuntuCommonPassword(retry: number): string {
-  return COMMON_PASSWORD_TEMPLATE.replace('@RETRY@', String(retry));
-}
+export const SECURITY_PWQUALITY_CONF = [
+  "# Configuration for systemwide password quality limits",
+  "# Defaults:",
+  "#",
+  "# Number of characters in the new password that must not be present in the",
+  "# old password.",
+  "# difok = 1",
+  "#",
+  "# Minimum acceptable size for the new password (plus one if",
+  "# credits are not disabled which is the default). (See pam_cracklib manual.)",
+  "# Cannot be set to lower value than 6.",
+  "# minlen = 8",
+  "#",
+  "# The maximum credit for having digits in the new password. If less than 0",
+  "# it is the minimum number of digits in the new password.",
+  "# dcredit = 0",
+  "#",
+  "# The maximum credit for having uppercase characters in the new password.",
+  "# If less than 0 it is the minimum number of uppercase characters in the new",
+  "# password.",
+  "# ucredit = 0",
+  "#",
+  "# The maximum credit for having lowercase characters in the new password.",
+  "# If less than 0 it is the minimum number of lowercase characters in the new",
+  "# password.",
+  "# lcredit = 0",
+  "#",
+  "# The maximum credit for having other characters in the new password.",
+  "# If less than 0 it is the minimum number of other characters in the new",
+  "# password.",
+  "# ocredit = 0",
+  "#",
+  "# The minimum number of required classes of characters for the new",
+  "# password (digits, uppercase, lowercase, others).",
+  "# minclass = 0",
+  "#",
+  "# The maximum number of allowed consecutive same characters in the new password.",
+  "# The check is disabled if the value is 0.",
+  "# maxrepeat = 0",
+  "#",
+  "# The maximum number of allowed consecutive characters of the same class in the",
+  "# new password.",
+  "# The check is disabled if the value is 0.",
+  "# maxclassrepeat = 0",
+  "#",
+  "# Whether to check for the words from the passwd entry GECOS string of the user.",
+  "# The check is enabled if the value is not 0.",
+  "# gecoscheck = 0",
+  "#",
+  "# Whether to check for the words from the cracklib dictionary.",
+  "# The check is enabled if the value is not 0.",
+  "# dictcheck = 1",
+  "#",
+  "# Whether to check if it contains the user name in some form.",
+  "# The check is enabled if the value is not 0.",
+  "# usercheck = 1",
+  "#",
+  "# Length of substrings from the username to check for in the password",
+  "# The check is enabled if the value is greater than 0 and usercheck is enabled.",
+  "# usersubstr = 0",
+  "#",
+  "# Whether the check is enforced by the PAM module and possibly other",
+  "# applications.",
+  "# The new password is rejected if it fails the check and the value is not 0.",
+  "# enforcing = 1",
+  "#",
+  "# Path to the cracklib dictionaries. Default is to use the cracklib default.",
+  "# dictpath =",
+  "#",
+  "# Prompt user at most N times before returning with error. The default is 1.",
+  "# retry = 3",
+  "#",
+  "# Enforces pwquality checks on the root user password.",
+  "# Enabled if the option is present.",
+  "# enforce_for_root",
+  "#",
+  "# Skip testing the password quality for users that are not present in the",
+  "# /etc/passwd file.",
+  "# Enabled if the option is present.",
+  "# local_users_only",
+  "",
+].join('\n');
+
 export interface UbuntuPamFile {
   readonly path: string;
   readonly content: string;
@@ -1201,6 +1294,7 @@ export interface UbuntuPamFile {
 }
 
 export const UBUNTU_PAM_FILES: readonly UbuntuPamFile[] = [
+  { path: '/etc/pam.d/atd', content: PAM_D_ATD, mode: 0o644 },
   { path: '/etc/pam.d/chfn', content: PAM_D_CHFN, mode: 0o644 },
   { path: '/etc/pam.d/chpasswd', content: PAM_D_CHPASSWD, mode: 0o644 },
   { path: '/etc/pam.d/chsh', content: PAM_D_CHSH, mode: 0o644 },
@@ -1219,6 +1313,7 @@ export const UBUNTU_PAM_FILES: readonly UbuntuPamFile[] = [
   { path: '/etc/pam.d/vsftpd', content: PAM_D_VSFTPD, mode: 0o644 },
   { path: '/etc/pam.d/common-auth', content: PAM_D_COMMON_AUTH, mode: 0o644 },
   { path: '/etc/pam.d/common-account', content: PAM_D_COMMON_ACCOUNT, mode: 0o644 },
+  { path: '/etc/pam.d/common-password', content: PAM_D_COMMON_PASSWORD, mode: 0o644 },
   { path: '/etc/pam.d/common-session', content: PAM_D_COMMON_SESSION, mode: 0o644 },
   { path: '/etc/pam.d/common-session-noninteractive', content: PAM_D_COMMON_SESSION_NONINTERACTIVE, mode: 0o644 },
   { path: '/etc/ftpusers', content: FTPUSERS, mode: 0o644 },

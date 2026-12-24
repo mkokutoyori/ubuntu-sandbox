@@ -1,4 +1,5 @@
 import { OracleError } from '../../engine/types/DatabaseError';
+import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
 import type { SynonymMeta } from '../../engine/storage/BaseStorage';
 
 export interface ObjectName {
@@ -26,8 +27,45 @@ export function followSynonyms(
     if (options.exists(current)) return current;
     const synonym = synonyms.getSynonym(current.schema, current.name)
       ?? (hop === 0 && options.publicFallback ? synonyms.getSynonym(PUBLIC_OWNER, current.name) : undefined);
-    if (!synonym) return current;
+    if (!synonym || synonym.dbLink !== undefined) return current;
     current = { schema: synonym.tableOwner, name: synonym.tableName };
   }
-  throw new OracleError(1775, 'looping chain of synonyms');
+  const message = oracleError(ORACLE_ERRORS.ORA_01775, start.name);
+  throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
+}
+
+export interface RelationSource extends SynonymLookup {
+  tableExists(schema: string, name: string): boolean;
+  getTableMeta(schema: string, name: string): { columns: readonly { name: string; invisible?: boolean }[] } | undefined;
+  viewExists(schema: string, name: string): boolean;
+}
+
+export interface RelationCatalog {
+  getMaterializedView(schema: string, name: string): unknown;
+  catalogViewExists(name: string, user: string): boolean;
+}
+
+export function isRelation(storage: RelationSource, catalog: RelationCatalog, target: ObjectName): boolean {
+  return storage.tableExists(target.schema, target.name)
+    || storage.viewExists(target.schema, target.name)
+    || catalog.getMaterializedView(target.schema, target.name) !== undefined;
+}
+
+export function relationVisible(storage: RelationSource, catalog: RelationCatalog, schema: string, qualifier: string | null, name: string): boolean {
+  const upper = name.toUpperCase();
+  if (qualifier === null && catalog.catalogViewExists(upper, schema)) return true;
+  const target = followSynonyms(storage, { schema: (qualifier ?? schema).toUpperCase(), name: upper }, {
+    exists: candidate => isRelation(storage, catalog, candidate),
+    publicFallback: qualifier === null,
+  });
+  return isRelation(storage, catalog, target);
+}
+
+export function tableColumnNames(storage: RelationSource, catalog: RelationCatalog, schema: string, qualifier: string | null, name: string): string[] | null {
+  const target = followSynonyms(storage, { schema: (qualifier ?? schema).toUpperCase(), name: name.toUpperCase() }, {
+    exists: candidate => isRelation(storage, catalog, candidate),
+    publicFallback: qualifier === null,
+  });
+  const meta = storage.tableExists(target.schema, target.name) ? storage.getTableMeta(target.schema, target.name) : undefined;
+  return meta === undefined ? null : meta.columns.map(column => column.name.toUpperCase());
 }

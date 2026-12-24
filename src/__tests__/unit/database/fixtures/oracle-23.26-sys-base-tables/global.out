@@ -1,0 +1,74 @@
+
+GLOBAL_NAME
+--------------------------------------------------------------------------------
+FREE
+
+1 row selected.
+
+ Name					   Null?    Type
+ ----------------------------------------- -------- ----------------------------
+ GLOBAL_NAME					    VARCHAR2(4000)
+
+
+CON_NAME
+------------------------------
+CDB$ROOT
+
+Session altered.
+
+
+GLOBAL_NAME
+--------------------------------------------------------------------------------
+FREEPDB1
+
+1 row selected.
+
+
+User created.
+
+
+Grant succeeded.
+
+
+CON_NAME
+------------------------------
+FREEPDB1
+
+GLOBAL_NAME
+--------------------------------------------------------------------------------
+FREEPDB1
+
+1 row selected.
+
+
+GLOBAL_NAME
+--------------------------------------------------------------------------------
+FREEPDB1
+
+1 row selected.
+
+
+SYS_CONTEXT('USERENV','CON_NAME')
+--------------------------------------------------------------------------------
+FREEPDB1
+
+1 row selected.
+
+ERROR:
+ORA-04043: Object sys.obj$ does not exist.
+Help: https://docs.oracle.com/error-help/db/ora-04043/
+
+
+select count(*) from sys.obj$
+                         *
+ERROR at line 1:
+ORA-00942: table or view "SYS"."OBJ$" does not exist
+Help: https://docs.oracle.com/error-help/db/ora-00942/
+
+
+
+Session altered.
+
+
+User dropped.
+

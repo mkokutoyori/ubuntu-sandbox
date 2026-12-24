@@ -1,4 +1,5 @@
 import { DEFAULT_QDISC_FALLBACK } from '../../LinuxIpv4Settings';
+import { routeProto } from '../../LinuxIpCommand';
 import type { IpInterfaceInfo, IpRouteEntry, IpNeighborEntry, IpFamily } from '../../LinuxIpCommand';
 
 export interface JsonAddrInfoEntry {
@@ -108,8 +109,8 @@ export function buildAddrJsonEntry(
       scope: isLoopback ? 'host' : 'global',
       dynamic: info.isDHCP || undefined,
       label: info.name,
-      valid_life_time: FOREVER,
-      preferred_life_time: FOREVER,
+      valid_life_time: info.leaseRemainingSec ?? FOREVER,
+      preferred_life_time: info.leaseRemainingSec ?? FOREVER,
     });
     for (const sec of info.secondaryIPs ?? []) {
       addrInfo.push({
@@ -140,11 +141,16 @@ export function buildAddrJsonEntry(
   return { ...link, addr_info: addrInfo };
 }
 
+export function shownRoutePrefix(route: Pick<IpRouteEntry, 'network' | 'cidr'>): string {
+  if (route.cidr === 0) return 'default';
+  return route.cidr === 32 ? route.network : `${route.network}/${route.cidr}`;
+}
+
 export function buildRouteJsonEntry(route: IpRouteEntry): JsonRouteEntry {
   const entry: JsonRouteEntry = {
-    dst: route.type === 'default' ? 'default' : `${route.network}/${route.cidr}`,
+    dst: route.type === 'default' ? 'default' : shownRoutePrefix(route),
     dev: route.iface,
-    protocol: route.type === 'connected' ? 'kernel' : (route.isDHCP ? 'dhcp' : 'static'),
+    protocol: routeProto(route),
     flags: [],
   };
   if (route.nextHop) entry.gateway = route.nextHop;

@@ -62,6 +62,15 @@ export function unitNameEscape(from: string): string {
   return value;
 }
 
+function simplifiedPath(path: string): string {
+  return `/${path.split('/').filter(part => part !== '').join('/')}`;
+}
+
+export function unitNameFromPath(path: string, suffix: string): string {
+  const simplified = simplifiedPath(path);
+  return `${simplified === '/' ? '-' : unitNameEscape(simplified.slice(1))}${suffix}`;
+}
+
 export interface MangleResult {
   name: string | null;
   notices: string[];
@@ -79,10 +88,9 @@ export function unitNameMangle(name: string, options: { glob: boolean; warn: boo
     suggestEscape = false;
   }
   if (name.startsWith('/')) {
-    const simplified = `/${name.split('/').filter(part => part !== '').join('/')}`;
+    const simplified = simplifiedPath(name);
     const device = simplified.startsWith('/dev/') || simplified.startsWith('/sys/');
-    const body = simplified === '/' ? '-' : unitNameEscape(simplified.slice(1).replace(/\/+$/, ''));
-    const candidate = `${body}${device ? '.device' : '.mount'}`;
+    const candidate = unitNameFromPath(simplified, device ? '.device' : '.mount');
     if (unitNameIsValid(candidate) || candidate.length < UNIT_NAME_MAX) return { name: candidate, notices };
   }
   const escaped = escapeMangle(name, options.glob);
@@ -91,4 +99,24 @@ export function unitNameMangle(name: string, options: { glob: boolean; warn: boo
   if ((!options.glob || !isGlob(value)) && unitNameToType(value) === null) value += '.service';
   if (!options.glob && !unitNameIsValid(value)) return { name: null, notices };
   return { name: value, notices };
+}
+
+export function unitNameUnescape(from: string): string | null {
+  let out = '';
+  for (let at = 0; at < from.length; at++) {
+    if (from[at] === '-') out += '/';
+    else if (from[at] !== '\\') out += from[at];
+    else {
+      const escaped = /^\\x([0-9a-fA-F]{2})/.exec(from.slice(at));
+      if (escaped === null) return null;
+      out += String.fromCharCode(parseInt(escaped[1], 16));
+      at += 3;
+    }
+  }
+  return out;
+}
+
+export function templateOf(name: string): string | null {
+  const instance = /^([^@]+@)[^@]+?(\.(?:service|socket|timer|target))?$/.exec(name);
+  return instance === null ? null : `${instance[1]}${instance[2] === '.service' ? '' : instance[2] ?? ''}`;
 }

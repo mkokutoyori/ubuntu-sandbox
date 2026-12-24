@@ -50,8 +50,8 @@ async function lab(enable = true) {
     'interface GigabitEthernet0/1', 'ip address 203.0.113.2 255.255.255.240', 'no shutdown', 'end']) {
     await r.executeCommand(line);
   }
-  await pc.executeCommand('ip -6 addr add 2001:db8:1::10/64 dev eth0');
-  await pc.executeCommand('ip -6 route add default via 2001:db8:1::1');
+  await pc.executeCommand('sudo ip -6 addr add 2001:db8:1::10/64 dev eth0');
+  await pc.executeCommand('sudo ip -6 route add default via 2001:db8:1::1');
   if (enable) r.enableNat64({ prefix: Nat64Prefix.parse(PREFIX), pool: [new IPAddress('203.0.113.8')] });
   return { r, pc, srv };
 }

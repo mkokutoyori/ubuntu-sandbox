@@ -17,6 +17,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
+const q = (text: string): string => text.replace(/[\u2018\u2019]/g, "'");
 
 type Sh = { executeCommand(line: string): Promise<string> };
 
@@ -100,6 +101,6 @@ describe('du reports what GNU du 9.4 reports', () => {
     ["-sl", "40\t."],
   ])('du %s', async (args, expected) => {
     const machine = await lab();
-    expect(sorted(await machine.executeCommand(`cd /tmp/fx; du ${args}`))).toBe(expected);
+    expect(q(sorted(await machine.executeCommand(`cd /tmp/fx; du ${args}`)))).toBe(q(expected));
   });
 });

@@ -49,13 +49,4 @@ export function describeLogCategories(): string {
     .join('\n');
 }
 
-const LOG_TYPES: readonly FirewallLogType[] =
-  Object.freeze(['traffic', 'event', 'utm']);
-
-export function logFilePrefix(type: FirewallLogType): LogFilePrefix {
-  return type === 'event' ? 'elog' : 'tlog';
-}
-
-export function typesOfLogFile(prefix: LogFilePrefix): readonly FirewallLogType[] {
-  return LOG_TYPES.filter(type => logFilePrefix(type) === prefix);
-}
+export { logFilePrefix, typesOfLogFile } from '../../../logging/LogDisk';

@@ -32,9 +32,15 @@ import { PortSecurity } from './PortSecurity';
 import { StormControl } from './StormControl';
 import type { Cable } from './Cable';
 import { type IEventBus } from '@/events/EventBus';
+import type { PortLinkState } from '@/events/types';
 import { BusHolder } from '@/events/BusHolder';
 
 export type FrameHandler = (portName: string, frame: EthernetFrame) => void;
+
+export interface PortFrameFilter {
+  egress(frame: EthernetFrame): EthernetFrame | null;
+  ingress(frame: EthernetFrame): EthernetFrame | null;
+}
 export type LinkChangeHandler = (state: 'up' | 'down') => void;
 
 /**
@@ -92,6 +98,7 @@ export type IPv4AddressOrigin = 'manual' | 'dhcp' | 'link-local';
 export class Port {
   private name: string;
   private readonly mac: MACAddress;
+  private readonly permanentMac: MACAddress;
   private readonly type: ConnectionType;
   private cable: Cable | null = null;
   private everCabled: boolean = false;
@@ -352,8 +359,11 @@ export class Port {
 
   private socketless = false;
 
+  private pointToPoint = false;
+
   isLoopback(): boolean { return this.loopback; }
   isCarrierless(): boolean { return this.carrierless; }
+  isPointToPoint(): boolean { return this.pointToPoint; }
   hasSocket(): boolean { return !this.socketless; }
 
   constructor(
@@ -365,6 +375,7 @@ export class Port {
       loopback?: boolean;
       carrierless?: boolean;
       socketless?: boolean;
+      pointToPoint?: boolean;
     },
   ) {
     this.name = name;
@@ -373,14 +384,19 @@ export class Port {
     // bouclage AVEC porteuse.
     if (options?.loopback) { this.loopback = true; this.carrierless = true; }
     if (options?.carrierless) this.carrierless = true;
+    this.pointToPoint = options?.pointToPoint === true;
     if (this.carrierless || options?.socketless) this.socketless = true;
     this.mac = mac || MACAddress.generate();
+    this.permanentMac = this.mac;
     if (options?.adminDown) {
       this.adminDown = true;
       this.isUp = false;
       this.lastTransmitting = false;
     }
+    this.reportedLinkState = this.adminDown ? 'admin-down' : this.carrierless ? 'up' : 'down';
   }
+
+  private reportedLinkState: PortLinkState;
 
   /** Test-only / multi-topology bus injection. */
   setEventBus(bus: IEventBus | null): void {
@@ -420,6 +436,7 @@ export class Port {
   setTxQueueLen(n: number): void { this.txQueueLen = n; }
   isPromiscuous(): boolean { return this.promiscuous; }
   setPromiscuous(on: boolean): void { this.promiscuous = on; }
+  getPermanentMAC(): MACAddress { return this.permanentMac; }
   setMAC(mac: MACAddress): void { (this as unknown as { mac: MACAddress }).mac = mac; }
   getType(): ConnectionType { return this.type; }
   getEquipmentId(): string { return this.equipmentId; }
@@ -1110,10 +1127,12 @@ export class Port {
     for (const handler of this.linkChangeHandlers) {
       handler(state);
     }
+    const previousState = this.reportedLinkState;
+    this.reportedLinkState = state === 'up' ? 'up' : this.adminDown ? 'admin-down' : 'down';
     this.getBus().publish(
       state === 'up'
-        ? { topic: 'port.link.up', payload: this.portRef() }
-        : { topic: 'port.link.down', payload: { ...this.portRef(), adminDown: this.adminDown } },
+        ? { topic: 'port.link.up', payload: { ...this.portRef(), previousState } }
+        : { topic: 'port.link.down', payload: { ...this.portRef(), adminDown: this.adminDown, previousState } },
     );
     this.propagateCarrierToPeer();
   }
@@ -1162,7 +1181,7 @@ export class Port {
 
   /** Fire link-up handlers. Used by Cable.connect after both ends are wired. */
   _notifyLinkUp(): void {
-    if (this.adminDown || !this.isUp) {
+    if (this.adminDown || !this.isUp || !this.hasCarrier()) {
       this.propagateCarrierToPeer();
       return;
     }
@@ -1194,7 +1213,20 @@ export class Port {
     return this.tapPoint.attach(tap);
   }
 
-  sendFrame(frame: EthernetFrame): boolean {
+  private frameFilter: PortFrameFilter | null = null;
+
+  setFrameFilter(filter: PortFrameFilter | null): void { this.frameFilter = filter; }
+
+  sendFrame(requested: EthernetFrame): boolean {
+    let frame = requested;
+    if (this.frameFilter !== null && this.isUp && !this.adminDown && this.cable) {
+      const filtered = this.frameFilter.egress(requested);
+      if (filtered === null) {
+        this.counters.dropsOut++;
+        return false;
+      }
+      frame = filtered;
+    }
     if (!this.isUp || this.adminDown) {
       this.counters.dropsOut++;
       Logger.debug(this.equipmentId, 'port:send-blocked', `${this.name}: port is down, frame dropped`);
@@ -1276,8 +1308,11 @@ export class Port {
     });
     this.tapPoint.emit(this.name, 'in', frame);
 
+    const delivered = this.frameFilter === null ? frame : this.frameFilter.ingress(frame);
+    if (delivered === null) return;
+
     if (this.frameHandler) {
-      this.frameHandler(this.name, frame);
+      this.frameHandler(this.name, delivered);
     }
   }
 

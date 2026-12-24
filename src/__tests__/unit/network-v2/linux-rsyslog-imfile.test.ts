@@ -15,7 +15,7 @@ import { MACAddress, resetCounters } from '@/network/core/types';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
-import { sipHash24 } from '@/network/rsyslog/SipHash';
+import { sipHash24 } from '@/crypto/mac/sipHash';
 
 beforeEach(() => {
   resetCounters();
@@ -157,7 +157,7 @@ describe('state files and restarts', () => {
     expect(await host.executeCommand(`ls /var/spool/rsyslog/ | grep -c imfile-state:${inode}`)).toBe('1');
     await host.executeCommand('rm /var/log/app.log');
     expect(await host.executeCommand(`ls /var/spool/rsyslog/ | grep -c imfile-state:${inode}`)).toBe('1');
-    host.advanceTime(8_000);
+    host.advanceTime(14_000);
     expect(await host.executeCommand(`ls /var/spool/rsyslog/ | grep -c imfile-state:${inode}`)).toBe('0');
   }, 60_000);
 

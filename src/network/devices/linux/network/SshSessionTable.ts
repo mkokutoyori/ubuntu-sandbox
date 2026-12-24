@@ -13,19 +13,18 @@ import { simulationDate } from '@/network/core/SystemClock';
 
 import { SshSession, type SshSessionInit } from './SshSession';
 import type { UtmpSync } from './UtmpSync';
-import { IDLE_LOAD_AVERAGE } from '../system/LoadAverage';
-import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export class SshSessionTable {
   private active = new Map<string, SshSession>();
   private history: SshSession[] = [];
-  private nextPts = 0;
   private sync: UtmpSync | null = null;
   private now: () => Date = simulationDate;
 
   setClock(now: () => Date): void { this.now = now; }
 
   attachUtmp(sync: UtmpSync): void { this.sync = sync; }
+
+  relistInUtmp(): void { this.sync?.relistLive([...this.active.values()].filter((session) => session.onTerminal).map((session) => this.toRecord(session))); }
 
   private toRecord(s: SshSession): { user: string; tty: string; fromIp: string; fromHost?: string; loginAt: number; closedAt?: number | null; shellPid?: number; uid?: number } {
     return {
@@ -36,12 +35,22 @@ export class SshSessionTable {
     };
   }
 
+  private nextAuditId = 2;
+
+  get upcomingAuditId(): number { return this.nextAuditId; }
+
   open(init: Omit<SshSessionInit, 'tty'> & { tty?: string }): SshSession {
-    const tty = init.tty ?? this.allocateTty();
-    const session = new SshSession({ loginAt: this.now(), ...init, tty });
+    const tty = init.tty ?? this.nextTty();
+    const session = new SshSession({ loginAt: this.now(), ...init, tty, auditId: init.auditId ?? this.nextAuditId++ });
     this.active.set(this.key(session), session);
-    this.sync?.openSession(this.toRecord(session));
+    if (session.onTerminal) this.sync?.openSession(this.toRecord(session));
     return session;
+  }
+
+  attachTerminal(session: SshSession): void {
+    if (session.onTerminal) return;
+    session.onTerminal = true;
+    this.sync?.openSession({ ...this.toRecord(session), sshdPid: session.sshdPid });
   }
 
   close(ttyOrKey: string, reason: string = 'normal'): boolean {
@@ -53,11 +62,19 @@ export class SshSessionTable {
         s.close(reason, closedAt);
         this.history.push(s);
         this.active.delete(k);
-        this.sync?.closeSession(s.tty, closedAt);
+        if (s.onTerminal) this.sync?.closeSession(s.tty, closedAt);
         removed = true;
       }
     }
     return removed;
+  }
+
+  closeAll(reason: string): void {
+    for (const session of this.list()) this.close(session.tty, reason);
+  }
+
+  loseEverySession(): void {
+    this.active.clear();
   }
 
   recordFailedLogin(user: string, fromIp: string): void {
@@ -85,40 +102,16 @@ export class SshSessionTable {
   ensureConsoleSession(user: string, uid: number): void {
     if (this.list().some(s => s.tty === 'tty1')) return;
     this.open({
-      user, uid, sshdPid: 0, tty: 'tty1',
-      fromIp: ':0', fromHost: '', transport: 'console',
+      user, uid, sshdPid: 0, tty: 'tty1', auditId: 1,
+      fromIp: '', fromHost: '', transport: 'console',
     });
   }
 
-  // ─── Command renderers (who / w / last all read this table) ──────────
-
-  /** Render `who` — one line per active session. */
-  renderWho(): string {
-    return this.list().map(s =>
-      `${padToWidth(s.user, 8)} ${padToWidth(s.tty, 8)} ` +
-      `${s.loginAt.toISOString().slice(0, 16).replace('T', ' ')} (${s.fromIp})`,
-    ).join('\n');
-  }
-
-  /** Render `w` — uptime/header line followed by one row per session. */
-  renderW(): string {
-    const header = ' ' + this.now().toUTCString().slice(5, 21) + '  up 0 min,  ' +
-      `${this.list().length} users,  load average: ${IDLE_LOAD_AVERAGE}\n` +
-      'USER     TTY       FROM             LOGIN@   IDLE   JCPU   PCPU WHAT';
-    return [header, ...this.list().map(s => s.toWRow())].join('\n');
-  }
-
-  /** Render `last` — most recent `limit` sessions, newest first. */
-  renderLast(limit = 10): string {
-    return this.recent(limit).map(s => s.toLastRow()).join('\n');
-  }
-
   nextTty(): string {
-    return `pts/${this.nextPts}`;
-  }
-
-  private allocateTty(): string {
-    return `pts/${this.nextPts++}`;
+    const held = new Set(Array.from(this.active.values(), (session) => session.tty));
+    let index = 0;
+    while (held.has(`pts/${index}`)) index++;
+    return `pts/${index}`;
   }
 
   private key(s: SshSession): string {

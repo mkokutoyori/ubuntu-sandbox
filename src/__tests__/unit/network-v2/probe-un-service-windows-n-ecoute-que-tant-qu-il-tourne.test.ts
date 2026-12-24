@@ -78,7 +78,7 @@ async function lab(): Promise<Lab> {
   windows.powerOn();
   windows.setCurrentUser('Administrator');
   new Cable('c1').connect(linux.getPort('eth0')!, windows.getPort('eth0')!);
-  await linux.executeCommand('ifconfig eth0 10.0.0.3');
+  await linux.executeCommand('sudo ifconfig eth0 10.0.0.3');
   await windows.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.7 255.255.255.0');
   return {
     linux, windows,
@@ -96,7 +96,7 @@ async function lab(): Promise<Lab> {
 
 async function listeningPid(windows: WindowsPC, port: number): Promise<number | null> {
   const row = (await windows.executeCommand('netstat -ano')).split('\n')
-    .find((line) => new RegExp(`^\\s*TCP\\s+0\\.0\\.0\\.0:${port}\\s+0\\.0\\.0\\.0:0\\s+LISTENING\\s+\\d+\\s*$`).test(line));
+    .find((line) => new RegExp(`^\\s*TCP\\s+\\d+\\.\\d+\\.\\d+\\.\\d+:${port}\\s+0\\.0\\.0\\.0:0\\s+LISTENING\\s+\\d+\\s*$`).test(line));
   return row ? Number(row.trim().split(/\s+/).pop()) : null;
 }
 
@@ -143,6 +143,7 @@ describe('a stopped service refuses connections instead of answering', () => {
 
   it('a real ssh client is told Connection refused by a stopped sshd', async () => {
     const { linux, windows } = await lab();
+    await windows.executeCommand('netsh advfirewall set allprofiles state off');
     await windows.executeCommand('sc stop sshd');
     const out = await linux.executeCommand('ssh -o StrictHostKeyChecking=no -o BatchMode=yes User@10.0.0.7 hostname');
     expect(out).toContain('Connection refused');

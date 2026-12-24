@@ -5,11 +5,14 @@
  * The original gap analysis, based on reading `sendUdpDatagram` in
  * isolation, stated that DROP and REJECT "both just return false" for
  * outbound UDP. Re-investigated while implementing Phase 3: `firewallFilter`
- * always routes through `LinuxMachine.runFilterTable`, which *already*
- * differentiates the two verdicts — distinctly tagged kernel log lines
- * (`[netfilter DROP]` vs `[netfilter REJECT]`) and a `linux.firewall.drop`
- * bus event carrying `verdict: 'drop' | 'reject'` — for every direction,
- * outbound UDP included. This file pins that (already-correct) behavior so
+ * always routes through `LinuxMachine.runFilterTable`, which differentiates
+ * the two verdicts through the rule that matched (its packet counter) and a
+ * `linux.firewall.drop` bus event carrying `verdict: 'drop' | 'reject'` —
+ * for every direction, outbound UDP included. These cases once pinned a
+ * `[netfilter DROP]` / `[netfilter REJECT]` kernel line that no Linux kernel
+ * writes (a verdict reaches the kernel log only through a LOG rule,
+ * nf_log_syslog.c); they now read the counter instead and check that the
+ * invented line is gone. This file pins that (already-correct) behavior so
  * it isn't accidentally regressed, and documents the actually-remaining
  * gap: no synthetic ICMP is delivered back into the *sending* process's own
  * error path the way a real kernel would (there is no consumer of such a
@@ -40,28 +43,32 @@ describe('outbound UDP — DROP vs REJECT already differentiated (log + bus even
     new Cable('c1').connect(server.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(client.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
 
-    await server.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await client.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await server.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await client.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   });
 
-  it('DROP on OUTPUT logs [netfilter DROP] and returns false, like REJECT', async () => {
+  const matchedPackets = async (target: string): Promise<number> => {
+    const listing = await client.executeCommand('sudo iptables -L OUTPUT -v -n -x');
+    const row = listing.split('\n').find((line) => new RegExp(`^\\s*\\d+\\s+\\d+\\s+${target}\\b`).test(line));
+    return Number(row?.trim().split(/\s+/)[0] ?? NaN);
+  };
+
+  it('DROP on OUTPUT counts the datagram on the DROP rule and returns false, like REJECT', async () => {
     await client.executeCommand('sudo iptables -A OUTPUT -p udp --dport 9999 -j DROP');
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const sent = (client as any).sendUdpDatagram(new IPAddress('10.0.0.1'), 9999, 5000, 'x', 1);
     expect(sent).toBe(false);
-    const dmesg = await client.executeCommand('sudo dmesg');
-    expect(dmesg).toMatch(/\[netfilter DROP\][^\n]*DPT=9999/);
-    expect(dmesg).not.toMatch(/\[netfilter REJECT\][^\n]*DPT=9999/);
+    expect(await matchedPackets('DROP')).toBe(1);
+    expect(await client.executeCommand('sudo dmesg')).not.toMatch(/netfilter (DROP|REJECT)/);
   });
 
-  it('REJECT on OUTPUT logs [netfilter REJECT] distinctly from DROP', async () => {
+  it('REJECT on OUTPUT counts the datagram on the REJECT rule, distinctly from DROP', async () => {
     await client.executeCommand('sudo iptables -A OUTPUT -p udp --dport 9999 -j REJECT');
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const sent = (client as any).sendUdpDatagram(new IPAddress('10.0.0.1'), 9999, 5000, 'x', 1);
     expect(sent).toBe(false);
-    const dmesg = await client.executeCommand('sudo dmesg');
-    expect(dmesg).toMatch(/\[netfilter REJECT\][^\n]*DPT=9999/);
-    expect(dmesg).not.toMatch(/\[netfilter DROP\][^\n]*DPT=9999/);
+    expect(await matchedPackets('REJECT')).toBe(1);
+    expect(await client.executeCommand('sudo dmesg')).not.toMatch(/netfilter (DROP|REJECT)/);
   });
 
   it('the linux.firewall.drop bus event carries the right verdict for outbound UDP', async () => {

@@ -1,4 +1,5 @@
 import { hexPrintLines, nullPaddedText } from './TcpdumpHex';
+import { maskToPrefixLength } from './TcpdumpTokens';
 
 const ROUTE_LENGTH = 20;
 const HEADER_LENGTH = 4;
@@ -25,14 +26,6 @@ function u32(bytes: readonly number[], at: number): number {
 
 function address(bytes: readonly number[], at: number): string {
   return `${bytes[at]}.${bytes[at + 1]}.${bytes[at + 2]}.${bytes[at + 3]}`;
-}
-
-function maskToPrefixLength(mask: number): number {
-  for (let prefix = 32; prefix >= 0; prefix--) {
-    const candidate = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
-    if (candidate === mask) return prefix;
-  }
-  return -1;
 }
 
 function unknownData(bytes: readonly number[], ident: string): string {
@@ -116,7 +109,7 @@ function entryV2(bytes: readonly number[], at: number, remaining: number): { tex
 
 export function ripText(bytes: readonly number[], length: number, verbose: number): string {
   const available = Math.min(bytes.length, length);
-  if (available < HEADER_LENGTH) return '[|rip]';
+  if (available < HEADER_LENGTH) return ' [|rip]';
   const version = bytes[1];
   let text = `${verbose >= 1 ? '\n\t' : ''}RIPv${version}`;
   if (version === 0) return text + unknownData(bytes.slice(0, length), '\n\t');
@@ -125,16 +118,25 @@ export function ripText(bytes: readonly number[], length: number, verbose: numbe
   if (verbose < 1) return text;
   let remaining = available - HEADER_LENGTH;
   if (command === 1 || command === 2) {
-    if (version !== 1 && version !== 2) return `${text}, unknown version`;
-    text += `, routes: ${Math.floor(length / ROUTE_LENGTH)}${version === 2 ? ' or less' : ''}`;
-    let at = HEADER_LENGTH;
-    while (remaining !== 0) {
-      const entry = version === 1 ? entryV1(bytes, at, remaining) : entryV2(bytes, at, remaining);
-      if (entry === null) return `${text}[|rip]`;
-      if (remaining < entry.size) return `${text} [remaining entries length ${remaining} < ${entry.size}] (invalid)`;
-      text += entry.text;
-      at += entry.size;
-      remaining -= entry.size;
+    if (version !== 1 && version !== 2) {
+      text += ', unknown version';
+    } else {
+      text += `, routes: ${Math.floor(length / ROUTE_LENGTH)}${version === 2 ? ' or less' : ''}`;
+      let at = HEADER_LENGTH;
+      while (remaining !== 0) {
+        const entry = version === 1 ? entryV1(bytes, at, remaining) : entryV2(bytes, at, remaining);
+        if (entry === null) {
+          text += ' [|rip]';
+          break;
+        }
+        text += entry.text;
+        if (remaining < entry.size) {
+          text += ` [remaining entries length ${remaining} < ${entry.size}] (invalid)`;
+          break;
+        }
+        at += entry.size;
+        remaining -= entry.size;
+      }
     }
   } else if (command !== 4 && command !== 5 && command !== 6 && verbose <= 1) {
     text += unknownData(bytes.slice(0, length), '\n\t');

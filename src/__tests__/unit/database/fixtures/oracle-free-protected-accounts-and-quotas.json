@@ -1,0 +1,436 @@
+{
+ "reference": "Oracle Database Free 23.26.4 (container-registry.oracle.com/database/free), pluggable database FREEPDB1",
+ "corpus": [
+  {
+   "id": 1,
+   "kind": "ddl",
+   "sql": "DROP ROLE connect"
+  },
+  {
+   "id": 2,
+   "kind": "ddl",
+   "sql": "DROP ROLE resource"
+  },
+  {
+   "id": 3,
+   "kind": "ddl",
+   "sql": "DROP ROLE select_catalog_role"
+  },
+  {
+   "id": 4,
+   "kind": "ddl",
+   "sql": "DROP ROLE public"
+  },
+  {
+   "id": 5,
+   "kind": "ddl",
+   "sql": "DROP USER system"
+  },
+  {
+   "id": 6,
+   "kind": "ddl",
+   "sql": "DROP USER xdb CASCADE"
+  },
+  {
+   "id": 7,
+   "kind": "ddl",
+   "sql": "DROP USER public"
+  },
+  {
+   "id": 8,
+   "kind": "ddl",
+   "sql": "DROP PROFILE default CASCADE"
+  },
+  {
+   "id": 9,
+   "kind": "ddl",
+   "sql": "ALTER USER sys PROFILE nosuch"
+  },
+  {
+   "id": 10,
+   "kind": "ddl",
+   "sql": "ALTER USER sys IDENTIFIED BY \"x\" ACCOUNT LOCK"
+  },
+  {
+   "id": 11,
+   "kind": "ddl",
+   "sql": "CREATE USER sys IDENTIFIED BY x"
+  },
+  {
+   "id": 12,
+   "kind": "ddl",
+   "sql": "CREATE ROLE connect"
+  },
+  {
+   "id": 13,
+   "kind": "ddl",
+   "sql": "CREATE ROLE public"
+  },
+  {
+   "id": 14,
+   "kind": "ddl",
+   "sql": "CREATE USER public IDENTIFIED BY x"
+  },
+  {
+   "id": 15,
+   "kind": "ddl",
+   "sql": "CREATE USER \"c##x\" IDENTIFIED BY x"
+  },
+  {
+   "id": 16,
+   "kind": "ddl",
+   "sql": "GRANT connect TO connect"
+  },
+  {
+   "id": 17,
+   "kind": "ddl",
+   "sql": "GRANT dba TO nosuchuser"
+  },
+  {
+   "id": 18,
+   "kind": "ddl",
+   "sql": "REVOKE nosuch FROM sys"
+  },
+  {
+   "id": 19,
+   "kind": "ddl",
+   "sql": "GRANT SELECT ON dual TO nosuchuser"
+  },
+  {
+   "id": 20,
+   "kind": "ddl",
+   "sql": "GRANT SELECT ON nosuchtable TO system"
+  },
+  {
+   "id": 21,
+   "kind": "ddl",
+   "sql": "GRANT CREATE SESSION TO PUBLIC"
+  },
+  {
+   "id": 22,
+   "kind": "ddl",
+   "sql": "REVOKE CREATE SESSION FROM PUBLIC"
+  },
+  {
+   "id": 23,
+   "kind": "ddl",
+   "sql": "GRANT SELECT ANY TABLE TO connect"
+  },
+  {
+   "id": 24,
+   "kind": "ddl",
+   "sql": "REVOKE SELECT ANY TABLE FROM connect"
+  },
+  {
+   "id": 25,
+   "kind": "ddl",
+   "sql": "SET ROLE ALL"
+  },
+  {
+   "id": 26,
+   "kind": "ddl",
+   "sql": "SET ROLE NONE"
+  },
+  {
+   "id": 27,
+   "kind": "ddl",
+   "sql": "ALTER SESSION SET CURRENT_SCHEMA = nosuchuser"
+  },
+  {
+   "id": 28,
+   "kind": "ddl",
+   "sql": "ALTER SESSION SET CURRENT_SCHEMA = system"
+  },
+  {
+   "id": 29,
+   "kind": "ddl",
+   "sql": "CREATE USER zz5 IDENTIFIED BY \"Zz5_pass_123\" PASSWORD EXPIRE ACCOUNT LOCK"
+  },
+  {
+   "id": 30,
+   "kind": "ddl",
+   "sql": "CREATE USER zz5b IDENTIFIED BY \"Zz5_pass_123\" TEMPORARY TABLESPACE temp PROFILE default"
+  },
+  {
+   "id": 31,
+   "kind": "ddl",
+   "sql": "CREATE USER zz5c IDENTIFIED BY \"Zz5_pass_123\" QUOTA 5M ON nosuchts"
+  },
+  {
+   "id": 32,
+   "kind": "ddl",
+   "sql": "CREATE USER zz5d IDENTIFIED BY \"\" "
+  },
+  {
+   "id": 33,
+   "kind": "ddl",
+   "sql": "CREATE USER zz5e IDENTIFIED BY \"Zz5_pass_123\" PROFILE nosuchprofile"
+  },
+  {
+   "id": 34,
+   "kind": "ddl",
+   "sql": "DROP USER zz5 CASCADE"
+  },
+  {
+   "id": 35,
+   "kind": "ddl",
+   "sql": "DROP USER zz5b"
+  },
+  {
+   "id": 36,
+   "kind": "ddl",
+   "sql": "DROP USER zz5e"
+  },
+  {
+   "id": 37,
+   "kind": "ddl",
+   "sql": "DROP USER zz5c"
+  },
+  {
+   "id": 38,
+   "kind": "ddl",
+   "sql": "DROP USER zz5d"
+  },
+  {
+   "id": 39,
+   "kind": "query",
+   "sql": "SELECT username, account_status FROM dba_users WHERE username LIKE 'ZZ5%' ORDER BY 1"
+  }
+ ],
+ "real": {
+  "1": {
+   "error": "ORA-28014: cannot drop administrative user or role",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "2": {
+   "error": "ORA-28014: cannot drop administrative user or role",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "3": {
+   "error": "ORA-28014: cannot drop administrative user or role",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "4": {
+   "error": "ORA-01937: missing or invalid role name",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "5": {
+   "error": "ORA-28050: The specified database user or role cannot be dropped.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "6": {
+   "error": "ORA-28050: The specified database user or role cannot be dropped.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "7": {
+   "error": "ORA-01935: missing or invalid user name",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "8": {
+   "error": "ORA-00931: missing identifier",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "9": {
+   "error": "ORA-02380: profile NOSUCH does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "10": {
+   "error": "ORA-40365: cannot lock SYS user in current password file format",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "11": {
+   "error": "ORA-01920: user name 'SYS' conflicts with another user or role name",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "12": {
+   "error": "ORA-01921: role name 'CONNECT' conflicts with another user or role name",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "13": {
+   "error": "ORA-01921: role name 'PUBLIC' conflicts with another user or role name",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "14": {
+   "error": "ORA-01935: missing or invalid user name",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "15": {
+   "error": "ORA-65094: invalid local user or role name",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "16": {
+   "error": "ORA-01934: circular role grant detected",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "17": {
+   "error": "ORA-01917: user or role 'NOSUCHUSER' does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "18": {
+   "error": "ORA-01919: Role 'NOSUCH' does not exist.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "19": {
+   "error": "ORA-01917: user or role 'NOSUCHUSER' does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "20": {
+   "error": "ORA-00942: table or view \"SYS\".\"NOSUCHTABLE\" does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "21": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "22": {
+   "error": null,
+   "message": "Revoke succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "23": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "24": {
+   "error": null,
+   "message": "Revoke succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "25": {
+   "error": null,
+   "message": "Role set.",
+   "header": null,
+   "rows": []
+  },
+  "26": {
+   "error": null,
+   "message": "Role set.",
+   "header": null,
+   "rows": []
+  },
+  "27": {
+   "error": "ORA-01435: user does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "28": {
+   "error": null,
+   "message": "Session altered.",
+   "header": null,
+   "rows": []
+  },
+  "29": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "30": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "31": {
+   "error": "ORA-00959: tablespace 'NOSUCHTS' does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "32": {
+   "error": "ORA-01741: illegal zero-length identifier",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "33": {
+   "error": "ORA-02380: profile NOSUCHPROFILE does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "34": {
+   "error": null,
+   "message": "User dropped.",
+   "header": null,
+   "rows": []
+  },
+  "35": {
+   "error": null,
+   "message": "User dropped.",
+   "header": null,
+   "rows": []
+  },
+  "36": {
+   "error": "ORA-01918: user 'ZZ5E' does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "37": {
+   "error": "ORA-01918: user 'ZZ5C' does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "38": {
+   "error": "ORA-01918: user 'ZZ5D' does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "39": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  }
+ }
+}

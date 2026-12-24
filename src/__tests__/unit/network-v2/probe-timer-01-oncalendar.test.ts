@@ -125,14 +125,14 @@ describe('Scénario 3 — ce que le vrai refuse', () => {
   });
 });
 
-describe('Scénario 4 — les six timers d\'usine', () => {
+describe('Scénario 4 — les huit timers d\'usine', () => {
   it('`systemctl list-timers` n\'annonce plus « 0 timers »', async () => {
     const pc = new LinuxPC('linux-pc', 'pc1', 0, 0);
     pc.powerOn();
     const out = await pc.executeCommand('systemctl list-timers');
-    expect(out).toContain('6 timers listed.');
-    for (const u of ['apt-daily.timer', 'apt-daily-upgrade.timer', 'fstrim.timer',
-      'motd-news.timer', 'e2scrub_all.timer', 'systemd-tmpfiles-clean.timer']) {
+    expect(out).toContain('8 timers listed.');
+    for (const u of ['anacron.timer', 'apt-daily.timer', 'apt-daily-upgrade.timer', 'fstrim.timer',
+      'motd-news.timer', 'e2scrub_all.timer', 'systemd-tmpfiles-clean.timer', 'logrotate.timer']) {
       expect(out).toContain(u);
     }
   });
@@ -142,8 +142,16 @@ describe('Scénario 4 — les six timers d\'usine', () => {
     pc.powerOn();
     const rows = (await pc.executeCommand('systemctl list-timers'))
       .split('\n').filter((l) => l.includes('.timer'));
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(8);
     for (const row of rows) expect(row).toMatch(/^\w{3} \d{4}-\d{2}-\d{2}/);
+  });
+
+  it('list-timers sorts by the next elapse, as timer_info_compare does', async () => {
+    const pc = new LinuxPC('linux-pc', 'pc1', 0, 0);
+    pc.powerOn();
+    const dates = (await pc.executeCommand('systemctl list-timers'))
+      .split('\n').filter((l) => l.includes('.timer')).map((l) => l.slice(4, 23));
+    expect(dates).toEqual([...dates].sort());
   });
 
   it('les colonnes ne se chevauchent pas, même sur un nom long', async () => {

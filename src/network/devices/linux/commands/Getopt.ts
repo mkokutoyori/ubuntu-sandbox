@@ -1,5 +1,5 @@
 export type ShortOption =
-  | { readonly kind: 'option'; readonly letter: string; readonly argument?: string; readonly long?: string }
+  | { readonly kind: 'option'; readonly letter: string; readonly argument?: string; readonly long?: string; readonly index: number }
   | { readonly kind: 'operand'; readonly value: string; readonly index: number }
   | { readonly kind: 'invalid'; readonly letter: string }
   | { readonly kind: 'missing-argument'; readonly letter: string; readonly long?: string }
@@ -50,19 +50,19 @@ function* longOption(
   }
   const option = matched.option;
   if (!option.takesArgument && option.optionalArgument === true && inline !== undefined) {
-    yield { kind: 'option', letter: option.letter, argument: inline, long: option.name };
+    yield { kind: 'option', letter: option.letter, argument: inline, long: option.name, index: at };
     return at;
   }
   if (!option.takesArgument) {
-    yield inline === undefined ? { kind: 'option', letter: option.letter, long: option.name } : { kind: 'needless-argument', long: option.name };
+    yield inline === undefined ? { kind: 'option', letter: option.letter, long: option.name, index: at } : { kind: 'needless-argument', long: option.name };
     return at;
   }
   if (inline !== undefined) {
-    yield { kind: 'option', letter: option.letter, argument: inline, long: option.name };
+    yield { kind: 'option', letter: option.letter, argument: inline, long: option.name, index: at };
     return at;
   }
   if (at + 1 < args.length) {
-    yield { kind: 'option', letter: option.letter, argument: args[at + 1], long: option.name };
+    yield { kind: 'option', letter: option.letter, argument: args[at + 1], long: option.name, index: at };
     return at + 1;
   }
   yield { kind: 'missing-argument', letter: option.letter, long: option.name };
@@ -70,9 +70,10 @@ function* longOption(
 }
 
 export function* shortOptions(
-  args: readonly string[], optstring: string, longOptions: readonly LongOption[] = [],
+  args: readonly string[], accepted: string | (() => string), longOptions: readonly LongOption[] = [],
 ): Generator<ShortOption> {
-  const stopAtFirstOperand = optstring.startsWith('+');
+  const optionString = typeof accepted === 'string' ? () => accepted : accepted;
+  const stopAtFirstOperand = optionString().startsWith('+');
   let optionsEnded = false;
   for (let i = 0; i < args.length; i++) {
     const token = args[i];
@@ -91,21 +92,22 @@ export function* shortOptions(
     }
     for (let j = 1; j < token.length; j++) {
       const letter = token[j];
+      const optstring = optionString();
       const at = optstring.indexOf(letter);
       if (at < 0 || letter === ':' || (stopAtFirstOperand && at === 0)) {
         yield { kind: 'invalid', letter };
         continue;
       }
       if (optstring[at + 1] !== ':') {
-        yield { kind: 'option', letter };
+        yield { kind: 'option', letter, index: i };
         continue;
       }
       if (optstring[at + 2] === ':') {
-        yield j + 1 < token.length ? { kind: 'option', letter, argument: token.slice(j + 1) } : { kind: 'option', letter };
+        yield j + 1 < token.length ? { kind: 'option', letter, argument: token.slice(j + 1), index: i } : { kind: 'option', letter, index: i };
         break;
       }
-      if (j + 1 < token.length) yield { kind: 'option', letter, argument: token.slice(j + 1) };
-      else if (i + 1 < args.length) yield { kind: 'option', letter, argument: args[++i] };
+      if (j + 1 < token.length) yield { kind: 'option', letter, argument: token.slice(j + 1), index: i };
+      else if (i + 1 < args.length) { yield { kind: 'option', letter, argument: args[i + 1], index: i }; i++; }
       else yield { kind: 'missing-argument', letter };
       break;
     }

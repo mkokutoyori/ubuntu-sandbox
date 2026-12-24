@@ -11,10 +11,13 @@
  *
  * La chaine ecrasait tout ICMP inatteignable en `refused`
  * (`TcpWireOutcome`), alors que le noyau distingue le code 3 (port
- * inatteignable, ECONNREFUSED) du code 13 (interdit par filtre, EACCES)
- * et que `scan_engine_connect.cc` en tire deux verdicts : `PORT_CLOSED`
- * pour le premier, `PORT_FILTERED` avec la raison `admin-prohibited`
- * pour le second. Le code 13 etait bien EMIS par `Router.sendICMPError` ;
+ * inatteignable, ECONNREFUSED) du code 13 (interdit par filtre,
+ * EHOSTUNREACH d'apres `icmp_err_convert[]` de net/ipv4/icmp.c, Linux
+ * 5.15 ; seul l'ICMPv6 interdit donne EACCES) et que
+ * `scan_engine_connect.cc` en tire deux verdicts : `PORT_CLOSED` pour le
+ * premier, `PORT_FILTERED` avec la raison `host-unreach` pour le second.
+ * Ce fichier attendait `admin-prohibited` d'un balayage par connect() en
+ * IPv4, ce qui supposait EACCES : il a ete corrige. Le code 13 etait bien EMIS par `Router.sendICMPError` ;
  * c'est la traduction en issue de connexion qui le perdait.
  *
  * Discrimination : 2 cas tombent avant correctif. Les TEMOINS — un port
@@ -61,10 +64,10 @@ async function maquette() {
     'interface GigabitEthernet0/1', 'ip address 10.0.1.254 255.255.255.0', 'no shutdown', 'exit',
     'end');
 
-  await taper(scanner, 'ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0',
-    'ip route add default via 10.0.0.254');
-  await taper(cible, 'ip link set eth0 up', 'ip addr add 10.0.1.1/24 dev eth0',
-    'ip route add default via 10.0.1.254');
+  await taper(scanner, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0',
+    'sudo ip route add default via 10.0.0.254');
+  await taper(cible, 'sudo ip link set eth0 up', 'sudo ip addr add 10.0.1.1/24 dev eth0',
+    'sudo ip route add default via 10.0.1.254');
   await taper(cible, 'sudo systemctl start ssh');
 
   return { routeur, scanner, cible };
@@ -96,7 +99,7 @@ describe('un refus de liste de controle est un FILTRE', () => {
 
     const sortie = await taper(scanner, 'nmap -Pn --reason -p 22 10.0.1.1');
 
-    expect(sortie).toContain('admin-prohibited');
+    expect(sortie).toMatch(/22\/tcp\s+filtered\s+ssh\s+host-unreach/);
   });
 
   it('TEMOIN: un port sans service reste `closed`', async () => {

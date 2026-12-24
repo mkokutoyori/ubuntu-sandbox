@@ -45,10 +45,14 @@ export function fortiSystemTime(fw: Firewall, at?: number): string {
 }
 
 export function runExecuteTime(rest: readonly string[], fw: Firewall): string {
-  if (rest.length === 0) return `current time is: ${localClockText(fw)}`;
+  if (rest.length === 0) {
+    const synced = fw.getNtpAgent().getConfig().lastSyncMs;
+    return `current time is: ${localClockText(fw)}\n`
+      + `last ntp sync: ${synced === 0 ? 'never' : fortiSystemTime(fw, synced)}`;
+  }
 
   const parsed = TIME_OF_DAY.exec(rest[0]);
-  if (!parsed) return FortiMessages.valueError(rest[0], 'expected <hh:mm:ss>.');
+  if (!parsed) return runExecuteTime([], fw);
 
   const local = new Date(fw.localNow());
   fw.setLocalClock(Date.UTC(
@@ -62,13 +66,11 @@ export function runExecuteDate(rest: readonly string[], fw: Firewall): string {
   if (rest.length === 0) return `current date is: ${localDateText(fw)}`;
 
   const parsed = CALENDAR_DAY.exec(rest[0]);
-  if (!parsed) return FortiMessages.valueError(rest[0], 'expected <yyyy-mm-dd>.');
+  if (!parsed) return runExecuteDate([], fw);
 
   const month = Number(parsed[2]);
   const day = Number(parsed[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) {
-    return FortiMessages.valueError(rest[0], 'expected <yyyy-mm-dd>.');
-  }
+  if (month < 1 || month > 12 || day < 1 || day > 31) return runExecuteDate([], fw);
 
   const local = new Date(fw.localNow());
   fw.setLocalClock(Date.UTC(

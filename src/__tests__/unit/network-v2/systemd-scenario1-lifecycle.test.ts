@@ -2,10 +2,12 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { stripAnsi } from '@/terminal/core/OutputFormatter';
 import { EventBus } from '@/events/EventBus';
 import { LinuxCommandExecutor } from '@/network/devices/linux/LinuxCommandExecutor';
+import { installDaemon } from './_installed-daemon';
 
 const WANTS_LINK = '/etc/systemd/system/multi-user.target.wants/myapp.service';
 
 function writeUnit(exec: LinuxCommandExecutor, extraService: string[] = []): void {
+  installDaemon(exec, 'myapp');
   const unit = [
     '[Unit]',
     'Description=My custom application',
@@ -123,13 +125,15 @@ describe('Scénario 1 — cycle de vie complet d\'un service systemd', () => {
   it('un service enabled redémarre au boot, un service disabled non', () => {
     exec.execute('systemctl enable myapp');
     exec.execute('systemctl start myapp');
-    const pidBefore = exec.serviceMgr.status('myapp')!.mainPid!;
+    const mainProcess = () => exec.processMgr.get(exec.serviceMgr.status('myapp')!.mainPid!);
+    const before = mainProcess();
 
     exec.execute('reboot');
 
     const status = exec.execute('systemctl status myapp');
     expect(stripAnsi(status)).toContain('Active: active (running)');
-    expect(exec.serviceMgr.status('myapp')!.mainPid).not.toBe(pidBefore);
+    expect(mainProcess()).toBeDefined();
+    expect(mainProcess()).not.toBe(before);
 
     exec.execute('systemctl disable myapp');
     exec.execute('reboot');

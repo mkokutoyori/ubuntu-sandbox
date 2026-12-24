@@ -1,0 +1,55 @@
+	 , zzz from dual
+           *
+ERROR at line 2:
+ORA-00904: "ZZZ": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+select	zzz from dual
+      	*
+ERROR at line 1:
+ORA-00904: "ZZZ": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+select 1 a,		zzz from dual
+           		*
+ERROR at line 1:
+ORA-00904: "ZZZ": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+select 1 a from dual where 1 =	
+                              *
+ERROR at line 1:
+ORA-00936: missing expression
+Help: https://docs.oracle.com/error-help/db/ora-00936/
+
+
+         , zzz from dual
+           *
+ERROR at line 2:
+ORA-00904: "ZZZ": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+select	zzz from dual
+      	*
+ERROR at line 1:
+ORA-00904: "ZZZ": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+           zzz;
+           *
+ERROR at line 2:
+ORA-06550: line 2, column 12:
+PLS-00201: identifier 'ZZZ' must be declared
+ORA-06550: line 2, column 12:
+PL/SQL: Statement ignored
+Help: https://docs.oracle.com/error-help/db/ora-06550/
+
+
+  1     begin
+  2     null;
+  3*    end;

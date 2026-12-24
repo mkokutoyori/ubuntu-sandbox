@@ -14,6 +14,10 @@
  * pas les textes de vsftpd.
  * Passe avant comme apres : le temoin « the lab serves a passive download », qui prouve que le banc (deux machines, apt install vsftpd, curl
  * passif) est sain.
+ *
+ * `apt install vsftpd` writes the /etc/vsftpd.conf of the jammy package (anonymous_enable=NO, local_enable=YES); the
+ * upstream sample this test relied on enabled anonymous FTP by default. The test serves anonymous FTP, so it now says so
+ * (anonymous_enable=YES) and restarts vsftpd, which reads its configuration only when it starts, as on a real machine.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -67,9 +71,10 @@ async function lab(extraConf: string): Promise<{ pc: LinuxPC }> {
   server.powerOn();
   pc.powerOn();
   new Cable('c').connect(server.getPort('eth0') as never, pc.getPort('eth0') as never);
-  for (const line of ['ip link set eth0 up', `ip addr add ${SIM_SERVER}/24 dev eth0`]) await server.executeCommand(line);
-  for (const line of ['ip link set eth0 up', `ip addr add ${SIM_CLIENT}/24 dev eth0`, `ip addr add ${SIM_OTHER}/24 dev eth0`]) await pc.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', `sudo ip addr add ${SIM_SERVER}/24 dev eth0`]) await server.executeCommand(line);
+  for (const line of ['sudo ip link set eth0 up', `sudo ip addr add ${SIM_CLIENT}/24 dev eth0`, `sudo ip addr add ${SIM_OTHER}/24 dev eth0`]) await pc.executeCommand(line);
   await server.executeCommand('apt install -y vsftpd');
+  await server.executeCommand("sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd");
   await server.executeCommand('echo HELLO_FTP > /srv/ftp/test.txt');
   await server.executeCommand('mkdir /srv/ftp/up');
   await server.executeCommand('chmod 777 /srv/ftp/up');
@@ -148,9 +153,10 @@ describe('vsftpd data connection directives measured on the wire', () => {
     server.powerOn();
     pc.powerOn();
     new Cable('c').connect(server.getPort('eth0') as never, pc.getPort('eth0') as never);
-    for (const line of ['ip link set eth0 up', `ip addr add ${SIM_SERVER}/24 dev eth0`]) await server.executeCommand(line);
-    for (const line of ['ip link set eth0 up', `ip addr add ${SIM_CLIENT}/24 dev eth0`]) await pc.executeCommand(line);
+    for (const line of ['sudo ip link set eth0 up', `sudo ip addr add ${SIM_SERVER}/24 dev eth0`]) await server.executeCommand(line);
+    for (const line of ['sudo ip link set eth0 up', `sudo ip addr add ${SIM_CLIENT}/24 dev eth0`]) await pc.executeCommand(line);
     await server.executeCommand('apt install -y vsftpd');
+    await server.executeCommand("sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd");
     await server.executeCommand('echo HELLO_FTP > /srv/ftp/test.txt');
     await server.executeCommand('echo connect_from_port_20=YES >> /etc/vsftpd.conf');
     await server.executeCommand('systemctl restart vsftpd');
@@ -164,9 +170,10 @@ describe('vsftpd data connection directives measured on the wire', () => {
     server.powerOn();
     pc.powerOn();
     new Cable('c').connect(server.getPort('eth0') as never, pc.getPort('eth0') as never);
-    for (const line of ['ip link set eth0 up', `ip addr add ${SIM_SERVER}/24 dev eth0`]) await server.executeCommand(line);
-    for (const line of ['ip link set eth0 up', `ip addr add ${SIM_CLIENT}/24 dev eth0`]) await pc.executeCommand(line);
+    for (const line of ['sudo ip link set eth0 up', `sudo ip addr add ${SIM_SERVER}/24 dev eth0`]) await server.executeCommand(line);
+    for (const line of ['sudo ip link set eth0 up', `sudo ip addr add ${SIM_CLIENT}/24 dev eth0`]) await pc.executeCommand(line);
     await server.executeCommand('apt install -y vsftpd');
+    await server.executeCommand("sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd");
     await server.executeCommand('echo HELLO_FTP > /srv/ftp/test.txt');
     await server.executeCommand('sed -i s/connect_from_port_20=YES/connect_from_port_20=NO/ /etc/vsftpd.conf');
     await server.executeCommand('systemctl restart vsftpd');

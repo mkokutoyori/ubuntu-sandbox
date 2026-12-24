@@ -88,6 +88,10 @@
  * construit ni horodate ailleurs dans ce simulateur, pour la raison
  * mesuree qui est dans `TODO.md` — le RTT vaut 0 ms en temps virtuel.
  * Reflechir une option que personne ne remplit n'aurait rien ajoute.
+ *
+ * Le cas « source-routed » ouvre net.ipv4.conf.all.accept_source_route sur B : un noyau Linux v5.15 part de
+ * all.accept_source_route=0 (net/ipv4/devinet.c) et jette en silence toute option de routage par la
+ * source (net/ipv4/ip_input.c, ip_rcv_options : `!IN_DEV_SOURCE_ROUTE(in_dev)` -> drop), ce que fait desormais le simulateur.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';
@@ -138,10 +142,10 @@ async function lab() {
   await type(r1, ['enable', 'configure terminal',
     'interface GigabitEthernet0/0', 'ip address 10.0.0.1 255.255.255.0', 'no shutdown', 'exit',
     'interface GigabitEthernet0/1', 'ip address 10.0.1.1 255.255.255.0', 'no shutdown', 'exit', 'end']);
-  await type(a, ['ip link set eth0 up', 'ip addr add 10.0.0.10/24 dev eth0',
-    'ip route add default via 10.0.0.1']);
-  await type(b, ['ip link set eth0 up', 'ip addr add 10.0.1.10/24 dev eth0',
-    'ip route add default via 10.0.1.1']);
+  await type(a, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.10/24 dev eth0',
+    'sudo ip route add default via 10.0.0.1']);
+  await type(b, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.1.10/24 dev eth0',
+    'sudo ip route add default via 10.0.1.1']);
 
   await a.executeCommand('ping -c 1 10.0.1.10');
   return { r1, a, b };
@@ -201,7 +205,8 @@ describe('the recorded route comes back, for the entire round trip', () => {
 
 describe('the return route is reversed, as the RFC requires', () => {
   it('a source-routed request is answered along the reversed path', async () => {
-    const { r1, a } = await lab();
+    const { r1, a, b } = await lab();
+    await b.executeCommand('sudo sysctl -w net.ipv4.conf.all.accept_source_route=1');
     const atA = watchIpv4(a.getPort('eth0')!);
     inject(r1, a, '10.0.0.1',
       [buildSourceRouteOption([new IPAddress('10.0.1.10')], false)]);

@@ -1,6 +1,7 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { Logger } from '@/network/core/Logger';
+import { iosSviName } from '../InterfaceStatusView';
 import { formatIosElapsed } from '@/network/devices/shells/cisco/iosElapsed';
 import { DuplicateEventFilter } from '@/events/DuplicateEventFilter';
 import { isValidIPv4 } from '@/network/core/ip';
@@ -9,7 +10,9 @@ import { DEFAULT_ADJACENCY_LOGGING, adjacencyChangeIsLogged } from '@/network/os
 import {
   getManagementService, getNtpAgent,
 } from '@/network/equipment/RouterServiceCapabilities';
+import type { InfoCenterConfig } from '@/network/devices/router/management/InfoCenterConfig';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { timeTicksOfMs } from '@/network/snmp/types';
 
 /**
  * LoggingConfig — config-driven syslog/logging state (Lot C).
@@ -67,6 +70,7 @@ const EVENT_MNEMONICS: Readonly<Record<string, string | null>> = {
   'nat:debug': null,
   'ospf:auth-fail': 'ERRRCV',
   'pm:err-recover': 'ERR_RECOVER',
+  'pm:link-flap': 'ERR_DISABLE',
   'port:security-shutdown': 'ERR_DISABLE',
   'port:security-violation': 'PSECURE_VIOLATION',
   'radius:acct-timeout': 'RADIUS_DEAD',
@@ -145,6 +149,7 @@ export const BUFFERED_SIZE_MIN = 4096;
 export const BUFFERED_SIZE_MAX = 2147483647;
 export const HISTORY_SIZE_MIN = 1;
 export const HISTORY_SIZE_MAX = 500;
+const HISTORY_INDEX_MAX = 2147483647;
 export const RATE_LIMIT_MIN = 1;
 export const RATE_LIMIT_MAX = 10000;
 
@@ -237,11 +242,12 @@ export interface LoggingFileStore {
 }
 
 interface HistoryEntry {
+  index: number;
   severity: Severity;
   tag: string;
   mnemonic: string;
   text: string;
-  ts: number;
+  uptimeTicks: number;
 }
 
 export type SyslogLineListener = (line: string) => void;
@@ -388,6 +394,40 @@ export function deviceClockSource(device: unknown): LoggingClockSource {
   };
 }
 
+interface SavedLogLine {
+  readonly ts: number;
+  readonly severity: Severity;
+  readonly tag: string;
+  readonly text: string;
+  readonly mnemonic: string;
+  readonly rendu: string;
+}
+
+export interface SavedLogBuffer {
+  readonly lines: readonly SavedLogLine[];
+  readonly sequence: number;
+}
+
+const INTERFACE_WENT_DOWN = /changed state to (?:administratively )?down$/;
+const INTERFACE_CHANGED_STATE = /^(.*Interface \S+), changed state to /;
+
+function settledInterfaceLines<T extends readonly unknown[]>(held: readonly T[]): T[] {
+  const changeOf = (entry: T): string | undefined => INTERFACE_CHANGED_STATE.exec(String(entry[2]))?.[1];
+  const last = new Map(held.map((entry, index) => [changeOf(entry), index]));
+  return held.filter((entry, index) => {
+    const change = changeOf(entry);
+    return change === undefined || last.get(change) === index;
+  });
+}
+
+type InfoCenterBuffers = Pick<InfoCenterConfig, 'destinationChannel' | 'channelNames' | 'logbufferSize'>;
+
+export function renderVrpLogbuffer(logging: LoggingConfig, infoCenter: InfoCenterBuffers | undefined, threshold?: number | null): string {
+  if (infoCenter === undefined) return logging.renderHuawei(undefined, threshold);
+  const channel = infoCenter.destinationChannel.logbuffer;
+  return logging.renderHuawei({ size: infoCenter.logbufferSize, channel, channelName: infoCenter.channelNames[channel] }, threshold);
+}
+
 export class LoggingConfig {
   enabled = true;                       // `logging on` (IOS default on)
   buffered = false;
@@ -472,6 +512,7 @@ export class LoggingConfig {
   private readonly historyEntries: HistoryEntry[] = [];
   private historyIgnored = 0;
   private historyFlushed = 0;
+  private historyNextIndex = 1;
   /**
    * Ce que `show logging` lit en premier : une destination qui reçoit,
    * et une qui ne reçoit rien, ne se distinguent que par ce compteur.
@@ -510,7 +551,7 @@ export class LoggingConfig {
   /** `logging queue-limit [esm|trap] <n>` — la file du processus de journalisation. */
   queueLimit: { scope: 'default' | 'esm' | 'trap'; size: number } | null = null;
   /** `logging message-counter {log|debug|syslog}` — les classes comptées. */
-  readonly messageCounters = new Set<'log' | 'debug' | 'syslog'>(['log']);
+  readonly messageCounters = new Set<'log' | 'debug' | 'syslog'>(['log', 'syslog']);
   /** `logging delimiter tcp` — délimiteur ajouté aux messages en TCP. */
   delimiterTcp = false;
   /** `logging reload [<severity>] [message-limit <n>]`. */
@@ -518,6 +559,7 @@ export class LoggingConfig {
   reloadMessageLimit: number | null = null;
   private enRedemarrage = false;
   private messagesDuRedemarrage = 0;
+  private heldUntilBoot: Array<Parameters<LoggingConfig['append']>> | null = null;
 
   /**
    * Le début d'un redémarrage.
@@ -547,10 +589,47 @@ export class LoggingConfig {
    * effacerait le `%SYS-5-RESTART` ne laisserait aucune trace du
    * redémarrage lui-même.
    */
-  noteRestart(): void {
+  holdUntilBoot(): void {
+    this.heldUntilBoot ??= [];
+  }
+
+  async duringStartup(load?: () => Promise<void>): Promise<void> {
+    this.holdUntilBoot();
+    try {
+      await load?.();
+    } finally {
+      this.releaseLinesOfStartup();
+    }
+  }
+
+  private releaseLinesOfStartup(): void {
+    const held = this.heldUntilBoot ?? [];
+    this.heldUntilBoot = null;
+    for (const entry of held) if (!INTERFACE_WENT_DOWN.test(entry[2])) this.append(...entry);
+  }
+
+  completeBoot(configuredFromMemory: boolean, softwareBanner: readonly string[]): void {
+    const held = this.heldUntilBoot ?? [];
+    this.heldUntilBoot = null;
+    if (configuredFromMemory) {
+      this.append('notifications', 'sys', 'Configured from memory by console', true, 'CONFIG_I');
+    }
+    this.noteRestart(softwareBanner);
+    for (const entry of settledInterfaceLines(held)) this.append(...entry);
+  }
+
+  noteLinkUp(portName: string): void {
+    const name = iosSviName(portName);
+    this.append('errors', 'link',
+      `Interface ${name}, changed state to up`, true, 'UPDOWN');
+    this.append('notifications', 'lineproto',
+      `Line protocol on Interface ${name}, changed state to up`, true, 'UPDOWN');
+  }
+
+  private noteRestart(softwareBanner: readonly string[]): void {
     const fenetre = this.enRedemarrage;
     this.enRedemarrage = false;
-    this.append('notifications', 'sys', 'System restarted --', true, 'RESTART');
+    this.append('notifications', 'sys', ['System restarted --', ...softwareBanner].join('\n'), true, 'RESTART');
     this.enRedemarrage = fenetre;
   }
 
@@ -604,10 +683,24 @@ export class LoggingConfig {
    * re-date every message already logged, and a message logged before the
    * clock was set would silently acquire the new date.
    */
-  private readonly messages: Array<{
-    ts: number; severity: Severity;
-    tag: string; text: string; mnemonic: string; rendu: string;
-  }> = [];
+  private readonly messages: SavedLogLine[] = [];
+
+  savedBuffer(): SavedLogBuffer | undefined {
+    if (this.messages.length === 0) return undefined;
+    return { lines: this.messages.map((line) => ({ ...line })), sequence: this.seqCounter };
+  }
+
+  restoreBuffer(saved: SavedLogBuffer): void {
+    this.messages.unshift(...saved.lines);
+    this.logged.buffer += saved.lines.length;
+    this.seqCounter += saved.sequence;
+    this.trimBuffer();
+  }
+
+  private trimBuffer(): void {
+    const capacity = Math.max(16, Math.floor(this.bufferedSize / 80));
+    if (this.messages.length > capacity) this.messages.splice(0, this.messages.length - capacity);
+  }
 
   attachClockSource(source: LoggingClockSource): void { this.clock = source; }
 
@@ -709,7 +802,7 @@ export class LoggingConfig {
     const mois = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
       'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()];
     const pad = (n: number) => String(n).padStart(2, '0');
-    const marque = (this.clock?.authoritative() ?? false) ? ' ' : '*';
+    const marque = (this.clock?.authoritative() ?? false) ? '' : '*';
     const annee = spec.year ? ` ${d.getUTCFullYear()}` : '';
     let stamp = `${marque}${mois} ${padToWidth(String(d.getUTCDate()), 2, 'right')}${annee} `
       + `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
@@ -887,8 +980,7 @@ export class LoggingConfig {
     this.messages.push({
       ts, severity: 'debugging', tag: 'debug', text, mnemonic: DEBUG_VERBATIM, rendu });
     this.logged.buffer++;
-    const cap = Math.max(16, Math.floor(this.bufferedSize / 80));
-    while (this.messages.length > cap) this.messages.shift();
+    this.trimBuffer();
     return rendu;
   }
 
@@ -898,13 +990,15 @@ export class LoggingConfig {
    * que le SNMP relève.
    */
   private recordHistory(
-    severity: Severity, tag: string, mnemonic: string, text: string, ts: number,
+    severity: Severity, tag: string, mnemonic: string, text: string, uptimeMs: number,
   ): void {
     if (this.SEVERITY_ORDER[severity] > this.SEVERITY_ORDER[this.historySeverity]) {
       this.historyIgnored++;
       return;
     }
-    this.historyEntries.push({ severity, tag, mnemonic, text, ts });
+    const index = this.historyNextIndex;
+    this.historyNextIndex = index >= HISTORY_INDEX_MAX ? 1 : index + 1;
+    this.historyEntries.push({ index, severity, tag, mnemonic, text, uptimeTicks: timeTicksOfMs(uptimeMs) });
     while (this.historyEntries.length > this.historySize) {
       this.historyEntries.shift();
       this.historyFlushed++;
@@ -915,18 +1009,24 @@ export class LoggingConfig {
     severity: Severity, tag: string, text: string,
     republish: boolean, mnemonic: string,
   ): void {
+    if (this.heldUntilBoot) {
+      this.heldUntilBoot.push([severity, tag, text, republish, mnemonic]);
+      return;
+    }
     if (!this.enabled) return;
     if (severity === 'debugging' && !this.debugAllowed(tag)) return;
     if (!this.redemarrageAccepte(severity)) return;
     // The device's own clock, not the host's: a router whose operator ran
     // `clock set` must date its messages with the date it was given.
     const ts = this.clock?.epochMs() ?? simulationNowMs();
+    const uptimeMs = this.uptimeNow();
     const rendu = this.formatEntry(
-      severity, tag, text, ts, mnemonic, this.uptimeNow(), this.nextSequence());
+      severity, tag, text, ts, mnemonic, uptimeMs, this.nextSequence());
     const mnem = mnemonic.toUpperCase();
     const passeMd = (d: LoggingDestination): boolean =>
       this.destinationAllows(d, severity, tag, mnem, text, ts);
     const wantsMonitor = this.monitorEnabled
+      && this.monitorListeners.size > 0
       && this.SEVERITY_ORDER[severity] <= this.SEVERITY_ORDER[this.monitorSeverity]
       && passeMd('monitor');
     const wantsConsole = this.consoleEnabled
@@ -938,13 +1038,16 @@ export class LoggingConfig {
     const borne = this.rateLimit !== null && !exempte && (tousBornes || wantsConsole);
     const passe = !borne || this.rateLimitAllows(ts);
     if (!passe) this.rateLimitedTotal++;
+    const discardedFor: string[] = [];
+    let syslogCounter: number | undefined;
     if (passe || !tousBornes) {
-      this.recordHistory(severity, tag, mnem, text, ts);
+      this.recordHistory(severity, tag, mnem, text, uptimeMs);
       if (this.SEVERITY_ORDER[severity] <= this.SEVERITY_ORDER[this.trapSeverity]) {
         this.logged.trap++;
+        if (this.messageCounters.has('syslog')) syslogCounter = this.logged.trap;
         for (const h of this.hostConfigs) {
           const md = h.discriminator ? this.discriminators.get(h.discriminator) : undefined;
-          if (md && !this.mdAllows(md, severity, tag, mnem, text, ts)) h.droppedByMd++;
+          if (md && !this.mdAllows(md, severity, tag, mnem, text, ts)) { h.droppedByMd++; discardedFor.push(h.ip); }
           else h.logged++;
         }
       }
@@ -959,14 +1062,13 @@ export class LoggingConfig {
       if (wantsConsole) { this.fanConsole(rendu); this.logged.console++; }
     }
     if (tousBornes && !passe) return;
-    if (this.SEVERITY_ORDER[severity] > this.SEVERITY_ORDER[this.bufferedSeverity]) return;
-    if (!passeMd('buffered')) return;
-    this.messages.push({ ts, severity, tag, text, mnemonic, rendu });
-    this.logged.buffer++;
-    const cap = Math.max(16, Math.floor(this.bufferedSize / 80));
-    while (this.messages.length > cap) this.messages.shift();
-    this.nextSeq++;
-    this.persistLine(rendu);
+    if (this.SEVERITY_ORDER[severity] <= this.SEVERITY_ORDER[this.bufferedSeverity] && passeMd('buffered')) {
+      this.messages.push({ ts, severity, tag, text, mnemonic, rendu });
+      this.logged.buffer++;
+      this.trimBuffer();
+      this.nextSeq++;
+      this.persistLine(rendu);
+    }
     if (republish && this.attachedBus && this.attachedDeviceId) {
       this.attachedBus.publish({
         topic: 'device.syslog.entry',
@@ -974,6 +1076,8 @@ export class LoggingConfig {
           deviceId: this.attachedDeviceId,
           severity, severityNum: this.SEVERITY_ORDER[severity],
           tag, mnemonic: mnem, message: text, ts,
+          rendered: rendu, discardedFor,
+          ...(syslogCounter === undefined ? {} : { syslogCounter }),
         },
       });
     }
@@ -991,25 +1095,27 @@ export class LoggingConfig {
     const unsubs = [
       bus.subscribeWhere('port.link.up', isOurs, (e) => {
         const p = e.payload;
-        this.append('errors', 'link',
-          `Interface ${p.portName}, changed state to up`, true, 'UPDOWN');
-        this.append('notifications', 'lineproto',
-          `Line protocol on Interface ${p.portName}, changed state to up`, true, 'UPDOWN');
+        if (p.previousState === 'up') return;
+        this.noteLinkUp(p.portName);
       }),
       bus.subscribeWhere('port.link.down', isOurs, (e) => {
         const p = e.payload;
+        const name = iosSviName(p.portName);
         // IOS distinguishes the two ways a link goes down: an operator
         // `shutdown` is %LINK-5-CHANGED "administratively down", a carrier
         // loss is %LINK-3-UPDOWN "down".
         if (p.adminDown) {
+          if (p.previousState === 'admin-down') return;
           this.append('notifications', 'link',
-            `Interface ${p.portName}, changed state to administratively down`, true, 'CHANGED');
+            `Interface ${name}, changed state to administratively down`, true, 'CHANGED');
         } else {
+          if (p.previousState === 'down') return;
           this.append('errors', 'link',
-            `Interface ${p.portName}, changed state to down`, true, 'UPDOWN');
+            `Interface ${name}, changed state to down`, true, 'UPDOWN');
         }
+        if (p.previousState !== undefined && p.previousState !== 'up') return;
         this.append('notifications', 'lineproto',
-          `Line protocol on Interface ${p.portName}, changed state to down`, true, 'UPDOWN');
+          `Line protocol on Interface ${name}, changed state to down`, true, 'UPDOWN');
       }),
       bus.subscribeWhere('ospf.hello.mismatch', isOurs, (e) => {
         for (const ligne of ospfHelloMismatchLines(e.payload)) {
@@ -1347,14 +1453,14 @@ export class LoggingConfig {
     const once = new DuplicateEventFilter();
     const logHandler = (e: { payload: unknown }): void => {
       if (!once.firstSight(e)) return;
-      const p = e.payload as unknown as { source: string; level: string; event: string; message: string };
+      const p = e.payload as unknown as { source: string; level: string; event: string; message: string; data?: { mnemonic?: string } };
       if (p.source !== deviceId) return;
       // IOS n'ecrit un `%SEC-*-IPACCESSLOGP` que si l'ACE porte `log` ou
       // `log-input` ; un refus non marque ne journalise rien. L'ancien
       // mappage se declenchait sur TOUT refus, ce qui rendait le mot-cle
       // `log` sans effet observable : marque ou non, la ligne sortait.
       if (p.event === 'router:acl-log') {
-        this.append('informational', 'sec', p.message, true, 'IPACCESSLOGP');
+        this.append('informational', 'sec', p.message, true, p.data?.mnemonic ?? 'IPACCESSLOGP');
         return;
       }
       if (p.event === 'router:ipv6-acl-log') {
@@ -1874,25 +1980,8 @@ export class LoggingConfig {
     }
   }
 
-  /**
-   * Les classes de messages que `logging message-counter` compte.
-   *
-   * IOS en distingue trois : les messages ordinaires (`log`), ceux que
-   * `debug` produit (`debug`), et ceux qui partent vers un serveur
-   * syslog (`syslog`). Un message peut appartenir à deux d'entre elles —
-   * un message ordinaire qui atteint le seuil du relais est à la fois
-   * `log` et `syslog` — et il est compté dès qu'UNE de ses classes est
-   * active. Par défaut seule `log` l'est, ce qui est le défaut d'IOS :
-   * les lignes de debug ne gonflent pas la table.
-   */
   private compteCeMessage(severity: Severity): boolean {
-    if (severity === 'debugging') {
-      if (this.messageCounters.has('debug')) return true;
-    } else if (this.messageCounters.has('log')) {
-      return true;
-    }
-    return this.messageCounters.has('syslog')
-      && this.SEVERITY_ORDER[severity] <= this.SEVERITY_ORDER[this.trapSeverity];
+    return this.messageCounters.has(severity === 'debugging' ? 'debug' : 'log');
   }
 
   /**
@@ -1962,7 +2051,7 @@ export class LoggingConfig {
       if (!actif) return [`    ${etiquette} disabled`];
       return [
         `    ${etiquette} level ${sev}, ${compte} messages logged, xml disabled,`,
-        '                     filtering disabled',
+        `${' '.repeat(`    ${nom} logging: `.length)}filtering disabled`,
       ];
     };
     const lines = [
@@ -1980,29 +2069,23 @@ export class LoggingConfig {
         ? `    Persistent logging: enabled, url ${this.persistent.url}, `
           + `size ${this.persistent.size}, filesize ${this.persistent.filesize}`
         : '    Persistent logging: disabled',
-      `    Timestamp logging: ${this.horodatageResume()}`,
-      `    Sequence numbers: ${this.sequenceNumbers ? 'enabled' : 'disabled'}`,
-      `    Facility: ${this.facility}`,
+      '',
+      'No active filter modules.',
+      '',
+      `    Trap logging: level ${this.trapSeverity}, ${this.logged.trap} message lines logged`,
     ];
-    if (this.originId) {
-      lines.push(`    Origin ID: ${this.originId.mode}${this.originId.text ? ` ${this.originId.text}` : ''}`);
+    for (const h of this.hostConfigs) {
+      lines.push(
+        `        Logging to ${h.ip}  (${h.transport} port ${h.port}, audit disabled,`,
+        '              link up),',
+        `              ${h.logged} message lines logged,`,
+        '              0 message lines rate-limited,',
+        `              ${h.droppedByMd} message lines dropped-by-MD,`,
+        '              xml disabled, sequence number disabled',
+        '              filtering disabled',
+      );
     }
-    if (this.sourceInterface) {
-      lines.push(`    Source interface: ${this.sourceInterface}`);
-    }
-    lines.push('');
-    lines.push(`    Trap logging: level ${this.trapSeverity}, ${this.logged.trap} message lines logged`);
-    if (this.hostConfigs.length) {
-      for (const h of this.hostConfigs) {
-        lines.push(`        Logging to ${h.ip}  (${h.transport} port ${h.port}, audit disabled,`);
-        lines.push('              link up),');
-        lines.push(`              ${h.logged} message lines logged, 0 message lines rate-limited,`);
-        lines.push(`              ${h.droppedByMd} message lines dropped-by-MD, xml disabled,`);
-        lines.push(`              sequence number ${this.sequenceNumbers ? 'enabled' : 'disabled'}`);
-      }
-    } else {
-      lines.push('        No active syslog hosts');
-    }
+    lines.push('        Logging Source-Interface:       VRF Name:');
     if (this.buffered) {
       // La taille du tampon ne figure QUE sur cette ligne — c'est là
       // qu'IOS la met, et la taire quand le tampon est vide reviendrait
@@ -2041,13 +2124,14 @@ export class LoggingConfig {
     const actifs = [...this.discriminators.values()].filter(m => attaches.has(m.name));
     const inactifs = [...this.discriminators.values()].filter(m => !attaches.has(m.name));
     const lignes: string[] = [];
-    if (actifs.length === 0) lignes.push('No Active Message Discriminator.', '');
+    if (actifs.length === 0) lignes.push('No Active Message Discriminator.', '', '', '');
     else {
       lignes.push('Active Message Discriminator:');
       for (const m of actifs) lignes.push(...decrire(m));
       lignes.push('');
     }
-    if (inactifs.length > 0) {
+    if (inactifs.length === 0) lignes.push('No Inactive Message Discriminator.', '', '');
+    else {
       lignes.push('Inactive Message Discriminator:');
       for (const m of inactifs) lignes.push(...decrire(m));
       lignes.push('');
@@ -2061,21 +2145,20 @@ export class LoggingConfig {
    * `show logging` faisait croire à une seule vue là où IOS en a deux.
    */
   renderHistory(): string {
-    const n = this.historySize;
     const lines = [
-      `Syslog History Table:${n} maximum table ${n === 1 ? 'entry' : 'entries'},`,
-      `  saving level ${this.historySeverity} or higher`,
-      `  ${this.historyIgnored} messages ignored, 0 dropped, 0 recursive dropped`,
-      `  ${this.historyFlushed} table entries flushed`,
+      `Syslog History Table:${this.historySize} maximum table entries,`,
+      `saving level ${this.historySeverity} or higher`,
+      ` ${this.historyIgnored} messages ignored, 0 dropped, 0 recursion drops`,
+      ` ${this.historyFlushed} table entries flushed`,
       this.snmpTrapSeverity
-        ? `  SNMP notifications enabled, severity ${this.snmpTrapSeverity} or higher`
-        : '  SNMP notifications not enabled',
+        ? ` SNMP notifications enabled, severity ${this.snmpTrapSeverity} or higher`
+        : ' SNMP notifications not enabled',
     ];
-    this.historyEntries.forEach((e, i) => {
-      lines.push(` entry number ${i + 1} : ${e.tag.toUpperCase()}-${this.SEVERITY_ORDER[e.severity]}-${e.mnemonic}`);
-      lines.push(`  ${e.text}`);
-      lines.push(` timestamp: ${Math.floor(e.ts / 1000)}`);
-    });
+    for (const e of this.historyEntries) {
+      lines.push(`   entry number ${e.index} : ${e.tag.toUpperCase()}-${this.SEVERITY_ORDER[e.severity]}-${e.mnemonic}`);
+      lines.push(`    ${e.text}`);
+      lines.push(`    timestamp: ${e.uptimeTicks}`);
+    }
     return lines.join('\n');
   }
 
@@ -2141,7 +2224,7 @@ export class LoggingConfig {
       lines.push(`logging queue-limit ${portee}${this.queueLimit.size}`);
     }
     for (const c of ['log', 'debug', 'syslog'] as const) {
-      const defaut = c === 'log';
+      const defaut = c !== 'debug';
       if (this.messageCounters.has(c) !== defaut) {
         lines.push(`${this.messageCounters.has(c) ? '' : 'no '}logging message-counter ${c}`);
       }
@@ -2189,22 +2272,6 @@ export class LoggingConfig {
       mots.push('msec');
     }
     return mots.join(' ');
-  }
-
-  private horodatageResume(): string {
-    const actifs = (['debug', 'log'] as const).filter(c => this.horodatage[c].enabled);
-    if (actifs.length === 0) return 'disabled';
-    return actifs.map(c => {
-      const s = this.horodatage[c];
-      const options = [
-        s.format,
-        ...(s.msec ? ['msec'] : []),
-        ...(s.localtime ? ['localtime'] : []),
-        ...(s.showTimezone ? ['show-timezone'] : []),
-        ...(s.year ? ['year'] : []),
-      ];
-      return `${c} ${options.join(' ')}`;
-    }).join(', ');
   }
 
   /**
@@ -2261,6 +2328,7 @@ export class LoggingConfig {
     this.historyEntries.length = 0;
     this.historyIgnored = 0;
     this.historyFlushed = 0;
+    this.historyNextIndex = 1;
     this.rateLimit = null;
     this.rateLimitScope = 'console';
     this.rateLimitExcept = null;
@@ -2278,6 +2346,7 @@ export class LoggingConfig {
     this.queueLimit = null;
     this.messageCounters.clear();
     this.messageCounters.add('log');
+    this.messageCounters.add('syslog');
     this.delimiterTcp = false;
     this.reloadSeverity = null;
     this.reloadMessageLimit = null;

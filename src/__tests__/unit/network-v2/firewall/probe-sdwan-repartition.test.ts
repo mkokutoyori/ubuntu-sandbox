@@ -38,11 +38,8 @@
  * sur 200 flux — sans rien perdre du determinisme, qui est ce qui rend
  * un simulateur pedagogique interpretable.
  *
- * **Ce que le simulateur ne sait pas evaluer est REFUSE en nommant la
- * brique qui manque** : `usage-based` et `spillover-threshold` decident
- * sur un DEBIT, et ce simulateur livre ses trames de facon synchrone
- * sous une horloge virtuelle — aucun debit n'y est mesurable, la meme
- * limite que le seuil haut de la CAR Cisco et que le RTT d'IP SLA.
+ * `usage-based` et `spillover-threshold` sont evalues depuis le debit sortant mesure
+ * (voir probe-sdwan-spillover-follows-measured-egress-rate).
  *
  * Discrimine par `git stash push -- src/network/` : 7 des 11 cas
  * tombent. Les 4 restants sont nommes ici plutot que laisses a
@@ -202,17 +199,11 @@ describe('la repartition SD-WAN', () => {
     expect(repartition(fw)).toEqual({ port2: 200 });
   });
 
-  it('usage-based est refuse en nommant la brique qui manque', () => {
+  it('usage-based et spillover-threshold sont acceptes puisqu\'ils sont evalues', () => {
     const { sh } = laboratoire();
     sh.execute('config system sdwan');
-
-    expect(sh.execute('set load-balance-mode usage-based')).toContain('RATE');
-  });
-
-  it('spillover-threshold est refuse en nommant la brique qui manque', () => {
-    const { sh } = laboratoire();
-    run(sh, 'config system sdwan', 'config members', 'edit 1');
-
-    expect(sh.execute('set spillover-threshold 100')).toContain('RATE');
+    expect(sh.execute('set load-balance-mode usage-based')).not.toContain('RATE');
+    run(sh, 'config members', 'edit 1');
+    expect(sh.execute('set spillover-threshold 100')).not.toContain('RATE');
   });
 });

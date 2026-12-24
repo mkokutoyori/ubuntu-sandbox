@@ -18,6 +18,8 @@
  * celle des deux systèmes, pas une incohérence.
  */
 
+import { readRegistryValue, type RegistryValueReader } from './registryValue';
+
 /**
  * Les restrictions que `Resolve-DnsName` sait poser sur l'ordre de
  * résolution. Ce sont les commutateurs réels de la cmdlet, pas une
@@ -40,25 +42,6 @@ export const DNS_CLIENT_POLICY_KEY =
 export const ENABLE_MULTICAST_VALUE = 'EnableMulticast';
 export const ENABLE_MDNS_VALUE = 'EnableMDNS';
 
-export interface RegistryValueReader {
-  getItemPropertyValues(path: string): Record<string, unknown> | null | undefined;
-}
-
-/**
- * Lit une valeur de la clé, sans distinguer la casse : `reg add` conserve
- * ce que l'opérateur a tapé, et un `enablemulticast` en minuscules
- * désigne la même valeur qu'un `EnableMulticast`.
- */
-function readPolicyValue(registry: RegistryValueReader, name: string): unknown {
-  const values = registry.getItemPropertyValues(DNS_CLIENT_POLICY_KEY);
-  if (!values) return undefined;
-  const wanted = name.toLowerCase();
-  for (const [key, value] of Object.entries(values)) {
-    if (key.toLowerCase() === wanted) return value;
-  }
-  return undefined;
-}
-
 /**
  * Seul un zéro franc éteint. Une valeur absente, ou toute autre valeur,
  * laisse le protocole actif : la stratégie s'appelle « désactiver », et
@@ -74,9 +57,9 @@ function enabledUnlessZero(raw: unknown): boolean {
 }
 
 export function isLlmnrEnabled(registry: RegistryValueReader): boolean {
-  return enabledUnlessZero(readPolicyValue(registry, ENABLE_MULTICAST_VALUE));
+  return enabledUnlessZero(readRegistryValue(registry, DNS_CLIENT_POLICY_KEY, ENABLE_MULTICAST_VALUE));
 }
 
 export function isMdnsEnabled(registry: RegistryValueReader): boolean {
-  return enabledUnlessZero(readPolicyValue(registry, ENABLE_MDNS_VALUE));
+  return enabledUnlessZero(readRegistryValue(registry, DNS_CLIENT_POLICY_KEY, ENABLE_MDNS_VALUE));
 }

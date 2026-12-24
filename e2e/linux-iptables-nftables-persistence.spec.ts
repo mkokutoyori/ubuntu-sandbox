@@ -56,8 +56,11 @@ test.describe('Scénario 5 — iptables/nftables persistance et trafic (UI réel
     const pcId = await addDevice(page, 'linux-server');
     await openTerminal(page, pcId);
 
+    await typeCmd(page, 'apt install -y iptables-persistent');
+    await waitForText(page, 'Setting up iptables-persistent');
     await typeCmd(page, 'iptables -A INPUT -p tcp --dport 1000 -j ACCEPT');
     await typeCmd(page, 'netfilter-persistent save');
+    await waitForText(page, 'plugins.d/25-ip6tables save');
     await typeCmd(page, 'iptables -A INPUT -p tcp --dport 9999 -j DROP');
     await typeCmd(page, 'iptables -S INPUT');
     await waitForText(page, '9999');

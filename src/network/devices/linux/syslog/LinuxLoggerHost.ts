@@ -7,7 +7,6 @@ import type { LoggerHost, LoggerOpen } from './LoggerTool';
 const UDP = 2;
 const TCP = 4;
 const JOURNAL_SOCKETS = new Set(['/dev/log', '/run/systemd/journal/dev-log']);
-const SYSLOG_PORT = 514;
 const NOT_FOUND = { error: 'No such file or directory' } as const;
 
 function encodeNative(lines: string[]): Uint8Array {
@@ -61,7 +60,8 @@ export function loggerHost(executor: LinuxCommandExecutor, stdinText: string | u
   });
   return {
     nowMicros: () => simulationNowMs() * 1000,
-    clock: hostClock(executor.identity.timezone || 'UTC'),
+    clockMaxErrorMicros: () => executor.kernelClockMaxErrorMicros(),
+    clock: hostClock(executor.localZone()),
     hostname: () => {
       const name = kernelHostname(vfs);
       return name.length > 255 ? null : name;
@@ -90,17 +90,17 @@ export function loggerHost(executor: LinuxCommandExecutor, stdinText: string | u
       if (!JOURNAL_SOCKETS.has(path)) return NOT_FOUND;
       return types & UDP ? open() : { error: 'Protocol wrong type for socket' };
     },
-    connectInet: (server, port, types) => {
-      const portName = port ?? 'syslog';
-      const portNumber = portName === 'syslog' ? SYSLOG_PORT : /^\d+$/.test(portName) ? Number(portName) : null;
+    connectInet: (server, service, type) => {
+      const portNumber = /^\d+$/.test(service) ? Number(service) : executor.resolveServicePort(service, type === TCP ? 'tcp' : 'udp');
+      if (portNumber === null || portNumber > 65535) return { fatal: `failed to resolve name ${server} port ${service}: Servname not supported for ai_socktype` };
       const address = executor.resolvedHost(server);
-      if (address === null || portNumber === null || portNumber > 65535) return { fatal: `failed to resolve name ${server} port ${portName}: ${address === null ? 'Name or service not known' : 'Servname not supported for ai_socktype'}` };
-      if (!(types & UDP) && types & TCP) {
+      if (address === null) return { fatal: `failed to resolve name ${server} port ${service}: Name or service not known` };
+      if (type === TCP) {
         const stream = executor.streamConnector?.(address, portNumber) ?? null;
         if (stream === null) return { error: 'Connection refused' };
         return { type: TCP, connection: { send: (bytes) => { stream.write(bytes); return null; }, close: () => stream.close() } };
       }
-      if (!(types & UDP) || executor.datagramSender === null) return { error: 'Connection refused' };
+      if (executor.datagramSender === null) return { error: 'Network is unreachable' };
       const sender = executor.datagramSender;
       return {
         type: UDP,
@@ -114,7 +114,7 @@ export function loggerHost(executor: LinuxCommandExecutor, stdinText: string | u
       const absolute = vfs.normalizePath(path, executor.getCwd());
       const inode = vfs.resolveInode(absolute);
       if (!inode) return NOT_FOUND;
-      const groups = userMgr.getUserGroups(userMgr.currentUser).map((group) => group.gid);
+      const groups = userMgr.processGroups().map((group) => group.gid);
       if (!vfs.checkAccess(inode, 'r', userMgr.currentUid, userMgr.currentGid, groups)) return { error: 'Permission denied' };
       if (inode.type === 'directory') return { error: 'Is a directory' };
       return { bytes: new TextEncoder().encode(vfs.readFile(absolute) ?? '') };

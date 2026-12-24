@@ -1,0 +1,152 @@
+config system console
+set output standard
+end
+config vpn ssl settings
+show full
+set servercert bogus
+set servercert "Fortinet_Factory"
+set tunnel-ip-pools bogus
+set tunnel-ip-pools "SSLVPN_TUNNEL_ADDR1"
+set source-interface bogus
+set source-interface "port1"
+set source-address bogus
+set source-address "all"
+set source-address-negate enable
+set source-address-negate maybe
+set default-portal bogus
+set default-portal "web-access"
+set port 0
+set port 70000
+set port 10443
+set port abc
+set idle-timeout 0
+set idle-timeout 99999
+set idle-timeout 300
+set auth-timeout 0
+set auth-timeout 99999
+set login-attempt-limit 0
+set login-attempt-limit 99
+set login-block-time 86401
+set login-timeout 0
+set login-timeout 31
+set dtls-tunnel enable
+set dtls-tunnel maybe
+set tunnel-connect-without-reauth enable
+set ssl-min-proto-ver bogus
+set ssl-min-proto-ver tls1-2
+set https-redirect enable
+set https-redirect maybe
+set dns-server1 999.9.9.9
+set dns-server1 10.0.0.53
+set dns-suffix "example.org"
+set wins-server1 bogus
+set ipv6-dns-server1 bogus
+set ipv6-dns-server1 2001:db8::53
+set algorithm bogus
+set algorithm high
+set banned-cipher bogus
+set banned-cipher RSA
+set status enable
+set status maybe
+set tlsv1-0 enable
+set tlsv1-0 maybe
+set tlsv1-3 enable
+get
+unset port
+unset status
+end
+config vpn ssl web portal
+show
+edit "p1"
+show full
+set tunnel-mode enable
+set tunnel-mode maybe
+set web-mode enable
+set ip-pools bogus
+set ip-pools "SSLVPN_TUNNEL_ADDR1"
+set split-tunneling enable
+set split-tunneling-routing-address bogus
+set split-tunneling-routing-address "all"
+set dns-server1 999.9.9.9
+set dns-server1 10.0.0.53
+set limit-user-logins enable
+set limit-user-logins maybe
+set heading "Welcome"
+set theme bogus
+set theme neutrino
+set display-bookmark enable
+set host-check bogus
+set host-check av
+set os-check enable
+set forticlient-download-method bogus
+set skip-check-for-unsupported-os enable
+get
+next
+edit "p1"
+show
+next
+delete p1
+delete nope
+end
+config vpn ssl web realm
+show
+edit "r1"
+set url-path "/r1"
+set url-path ""
+set max-concurrent-user 0
+set max-concurrent-user 100000
+set virtual-host bogus.
+set login-page bogus
+next
+delete r1
+end
+config vpn ssl web user-bookmark
+show
+edit "ub1"
+show full
+next
+delete ub1
+end
+config vpn ssl web host-check-software
+show
+edit "hc1"
+set type bogus
+set type av
+next
+delete hc1
+end
+get vpn ssl monitor
+get vpn ssl settings
+diagnose vpn ssl list
+diagnose vpn ssl statistics
+diagnose vpn ssl info
+diagnose vpn ssl mux-stat
+execute vpn sslvpn del-tunnel
+execute vpn sslvpn del-all
+execute vpn sslvpn list
+config vpn ssl settings
+unset servercert
+unset tunnel-ip-pools
+unset source-interface
+unset source-address
+unset source-address-negate
+unset default-portal
+unset idle-timeout
+unset auth-timeout
+unset login-attempt-limit
+unset login-block-time
+unset login-timeout
+unset dtls-tunnel
+unset tunnel-connect-without-reauth
+unset ssl-min-proto-ver
+unset https-redirect
+unset dns-server1
+unset dns-suffix
+unset ipv6-dns-server1
+unset algorithm
+unset banned-cipher
+unset tlsv1-0
+unset tlsv1-3
+unset port
+unset status
+end

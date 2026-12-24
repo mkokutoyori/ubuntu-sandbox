@@ -1,6 +1,9 @@
 import type { VfsAdapter, BlockCorruptionType } from '../integration/IRmanOracleContext';
 import { readBackupPieceImage } from './BackupPieceImage';
+import { pieceReadLines } from './backupSetCopies';
 import { parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
+import { damagedBlocksIn, type DamagedBlock } from '@/database/oracle/storage/DamagedBlocks';
+import { ORACLE_ERRORS, oracleError, osErrorLines } from '@/database/oracle/OracleConfig';
 
 const DATAFILE_BANNER = 'ORACLE DATAFILE';
 const SEGMENT_MARKER  = 'ORACLE-SEGMENT-IMAGE';
@@ -16,12 +19,23 @@ export function bannerIsIntact(text: string, banner: string): boolean {
   return text.length === 0 || text.includes(banner);
 }
 
-export function validateBackupPiece(vfs: VfsAdapter, path: string): PieceVerdict {
-  if (!vfs.fileExists(path)) return { path, fault: 'missing' };
+function readPieceHeader(vfs: VfsAdapter, path: string): { verdict: PieceVerdict; text: string } {
+  if (!vfs.fileExists(path)) return { verdict: { path, fault: 'missing' }, text: '' };
   const read = vfs.readFile(path);
-  if (read.ok === false) return { path, fault: 'unreadable' };
+  if (read.ok === false) return { verdict: { path, fault: 'unreadable' }, text: '' };
   const text = new TextDecoder().decode(read.value);
-  if (!bannerIsIntact(text, 'ORACLE RMAN BACKUP PIECE')) return { path, fault: 'unreadable' };
+  if (!bannerIsIntact(text, 'ORACLE RMAN BACKUP PIECE')) return { verdict: { path, fault: 'unreadable' }, text };
+  return { verdict: { path, fault: null }, text };
+}
+
+export function checkBackupPieceHeader(vfs: VfsAdapter, path: string): PieceVerdict {
+  return readPieceHeader(vfs, path).verdict;
+}
+
+export function validateBackupPiece(vfs: VfsAdapter, path: string): PieceVerdict {
+  const { verdict, text } = readPieceHeader(vfs, path);
+  if (verdict.fault !== null) return verdict;
+  if ((vfs.overwrittenRanges?.(path) ?? []).length > 0) return { path, fault: 'checksum' };
   const parsed = readBackupPieceImage(text);
   if (parsed === null) return { path, fault: null };
   return { path, fault: parsed.checksumOk ? null : 'checksum' };
@@ -30,15 +44,22 @@ export function validateBackupPiece(vfs: VfsAdapter, path: string): PieceVerdict
 export function pieceFaultMessage(verdict: PieceVerdict): string {
   switch (verdict.fault) {
     case 'missing':
-      return `ORA-19505: failed to identify file "${verdict.path}"\n`
-        + 'ORA-27037: unable to obtain file status';
+      return [oracleError(ORACLE_ERRORS.ORA_19505, verdict.path), ORACLE_ERRORS.ORA_27037].join('\n');
     case 'unreadable':
     case 'checksum':
-      return `ORA-19870: error reading backup piece ${verdict.path}\n`
-        + `ORA-19501: read error on file "${verdict.path}"`;
+      return [oracleError(ORACLE_ERRORS.ORA_19870, verdict.path), oracleError(ORACLE_ERRORS.ORA_19501, verdict.path)].join('\n');
     default:
       return '';
   }
+}
+
+const PIECE_OPEN_INFORMATION = 7;
+
+export function restoreFailureLines(channel: string, verdict: PieceVerdict): string[] {
+  const cause = verdict.fault === 'missing'
+    ? [oracleError(ORACLE_ERRORS.ORA_19505, verdict.path), ORACLE_ERRORS.ORA_27037, ...osErrorLines('ENOENT', PIECE_OPEN_INFORMATION)]
+    : [oracleError(ORACLE_ERRORS.ORA_19501, verdict.path)];
+  return [`channel ${channel}: ${oracleError(ORACLE_ERRORS.ORA_19870, verdict.path)}`, ...cause, ''];
 }
 
 export function datafileFault(
@@ -57,6 +78,10 @@ export function datafileFault(
     : 'LOGICAL';
 }
 
+export function damagedDatafileBlocks(vfs: VfsAdapter, datafile: { path: string; sizeBytes: number }, blockSize: number): DamagedBlock[] {
+  return damagedBlocksIn(vfs.overwrittenRanges?.(datafile.path) ?? [], blockSize).filter(({ block }) => block <= datafile.sizeBytes / blockSize);
+}
+
 export type CatalogableKind = 'BACKUPPIECE' | 'DATAFILECOPY' | 'ARCHIVELOG' | null;
 
 export function classifyCatalogable(vfs: VfsAdapter, path: string): CatalogableKind {
@@ -68,4 +93,20 @@ export function classifyCatalogable(vfs: VfsAdapter, path: string): CatalogableK
   if (text.includes('ORACLE RMAN BACKUP PIECE')) return 'BACKUPPIECE';
   if (text.includes('ORACLE ARCHIVED REDO LOG')) return 'ARCHIVELOG';
   return null;
+}
+
+export interface ValidatableSet {
+  readonly type: string;
+  readonly pieces: ReadonlyArray<{ readonly path: string; readonly tag: { readonly label: string } }>;
+}
+
+export function setValidationLines(vfs: VfsAdapter, set: ValidatableSet): { readonly lines: string[] } | { readonly fault: string } {
+  const lines = [`channel ORA_DISK_1: starting validation of ${set.type === 'ARCHIVELOG' ? 'archived log' : 'datafile'} backup set`];
+  for (const [index, piece] of set.pieces.entries()) {
+    const verdict = validateBackupPiece(vfs, piece.path);
+    if (verdict.fault !== null) return { fault: pieceFaultMessage(verdict) };
+    lines.push(...pieceReadLines('ORA_DISK_1', set, piece, index + 1));
+  }
+  lines.push('channel ORA_DISK_1: validation complete, elapsed time: 00:00:01');
+  return { lines };
 }

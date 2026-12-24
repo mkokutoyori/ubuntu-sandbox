@@ -1,0 +1,65 @@
+=== abbreviations
+
+a                   b                  c
+d                   e                  f
+
+g
+         X
+----------
+         1
+=== format abbreviations
+
+for999         1 form999         1 forma
+         X
+----------
+         1
+=== fo
+
+fo999         1
+         X
+----------
+         1
+=== bol / tabs / co
+ttitle ON and is the following 23 characters:
+left 'a' bol 'b' skip 1
+
+abolb
+         X
+----------
+         1
+
+aco5b
+         X
+----------
+         1
+=== doubled quotes
+
+it's
+say "hi"
+         X
+----------
+         1
+ttitle ON and is the following 44 characters:
+left 'it''s' skip 1 left "say ""hi""" skip 1
+=== old form defined word
+
+{DATE}                     page    1
+                 sales
+
+         X
+----------
+         1
+=== new form variable formats char sql.user
+
+SY
+         X
+----------
+         1
+=== show abbrev
+ttitle ON and is the following 30 characters:
+left format a2 sql.user skip 1
+btitle OFF and is the first few characters of the next SELECT statement
+btitle OFF and is the first few characters of the next SELECT statement
+=== ttitle on after off keeps
+ttitle ON and is the following 30 characters:
+left format a2 sql.user skip 1

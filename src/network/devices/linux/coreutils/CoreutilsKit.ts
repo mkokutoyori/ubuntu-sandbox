@@ -1,5 +1,6 @@
-import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding';
 import { COREUTILS_DOCS } from './CoreutilsDocs';
+import { isUtf8Locale } from '../locale/LocaleEnvironment';
 
 export interface CoreutilsRun {
   readonly stdout: string;
@@ -9,7 +10,7 @@ export interface CoreutilsRun {
 }
 
 export type FileRead =
-  | { readonly kind: 'ok'; readonly text: string }
+  | { readonly kind: 'ok'; readonly text: string; readonly size?: number }
   | { readonly kind: 'missing' }
   | { readonly kind: 'directory' }
   | { readonly kind: 'denied' }
@@ -20,7 +21,9 @@ export interface CoreutilsIO {
   read(name: string): FileRead;
   readBytes?(name: string, count: number): string | null;
   write?(name: string, text: string): boolean;
+  openRefusal?(name: string): string | null;
   remove?(name: string): boolean;
+  removalRefusal?(name: string): string | null;
 }
 
 export class Streams {
@@ -46,6 +49,22 @@ export class Streams {
   result(): CoreutilsRun {
     return { stdout: this.out, stderr: this.err, interleaved: this.both, exitCode: this.exitCode };
   }
+}
+
+export interface WriteFailure {
+  readonly stage: 'open' | 'write';
+  readonly reason: string;
+}
+
+export function writeOutput(io: CoreutilsIO, name: string, text: string): WriteFailure | null {
+  const refusal = io.openRefusal?.(name) ?? null;
+  if (refusal !== null) return { stage: 'open', reason: refusal };
+  if (io.write === undefined) return { stage: 'open', reason: 'No such file or directory' };
+  return io.write(name, text) ? null : { stage: 'write', reason: 'No space left on device' };
+}
+
+export function writeFailureLine(program: string, name: string, failure: WriteFailure): string {
+  return failure.stage === 'open' ? `${program}: ${quotef(name)}: ${failure.reason}` : `${program}: write error: ${failure.reason}`;
 }
 
 export function readFailureText(read: FileRead): string {
@@ -79,7 +98,7 @@ export function asDispatch(run: CoreutilsRun): { output: string; exitCode: numbe
 let curlyQuotes = true;
 
 export function useLocaleQuotes(locale: string): void {
-  curlyQuotes = /utf-?8/i.test(locale);
+  curlyQuotes = isUtf8Locale(locale);
 }
 
 export const usesCurlyQuotes = (): boolean => curlyQuotes;
@@ -90,18 +109,69 @@ export const quoteShell = (text: string): string => (/^[A-Za-z0-9_@%+=:,./-]+$/.
 
 export const quotef = (text: string): string => (/^[A-Za-z0-9_@%+,./{}\]-][A-Za-z0-9_@%+,./{}\]~#-]*$/.test(text) ? text : `'${text.replace(/'/g, `'\\''`)}'`);
 
-const SUFFIX_FACTORS: Readonly<Record<string, number>> = {
-  b: 512, kB: 1000, KB: 1000, k: 1024, K: 1024, KiB: 1024, MB: 1000 ** 2, M: 1024 ** 2, MiB: 1024 ** 2, GB: 1000 ** 3, G: 1024 ** 3, GiB: 1024 ** 3,
-  TB: 1000 ** 4, T: 1024 ** 4, TiB: 1024 ** 4, PB: 1000 ** 5, P: 1024 ** 5, PiB: 1024 ** 5, EB: 1000 ** 6, E: 1024 ** 6, EiB: 1024 ** 6,
-  ZB: 1000 ** 7, Z: 1024 ** 7, ZiB: 1024 ** 7, YB: 1000 ** 8, Y: 1024 ** 8, YiB: 1024 ** 8,
+const UINTMAX_MAX = (1n << 64n) - 1n;
+
+const SCALED_POWERS: Readonly<Record<string, number>> = {
+  k: 1, K: 1, M: 2, m: 2, G: 3, g: 3, T: 4, t: 4, P: 5, E: 6, Z: 7, Y: 8, R: 9, Q: 10,
 };
 
+const FIXED_FACTORS: Readonly<Record<string, bigint>> = { b: 512n, B: 1024n, c: 1n, w: 2n };
+
+export interface SuffixedNumber {
+  readonly value: bigint;
+  readonly rest: string;
+  readonly consumed: number;
+  readonly invalid: boolean;
+  readonly invalidSuffix: boolean;
+  readonly overflow: boolean;
+}
+
+export function scanSuffixedNumber(text: string, validSuffixes: string): SuffixedNumber {
+  const failed = (consumed: number): SuffixedNumber => ({ value: 0n, rest: text.slice(consumed), consumed, invalid: true, invalidSuffix: false, overflow: false });
+  const lead = /^\s*/.exec(text)?.[0].length ?? 0;
+  if (text[lead] === '-') return failed(0);
+  const digits = /^\s*\+?(\d+)/.exec(text);
+  let value: bigint;
+  let consumed: number;
+  if (digits === null) {
+    if (text === '' || !validSuffixes.includes(text[0])) return failed(0);
+    value = 1n;
+    consumed = 0;
+  } else {
+    value = BigInt(digits[1]);
+    consumed = digits[0].length;
+  }
+  let overflow = value > UINTMAX_MAX;
+  const at = text[consumed];
+  if (at === undefined) return { value, rest: '', consumed, invalid: false, invalidSuffix: false, overflow };
+  const unscaled = (): SuffixedNumber => ({ value, rest: text.slice(consumed), consumed, invalid: false, invalidSuffix: true, overflow });
+  if (!validSuffixes.includes(at)) return unscaled();
+  let base = 1024n;
+  let width = 1;
+  const power = SCALED_POWERS[at];
+  if (power !== undefined && validSuffixes.includes('0')) {
+    if (text[consumed + 1] === 'i') {
+      if (text[consumed + 2] === 'B') width += 2;
+    } else if (text[consumed + 1] === 'B' || text[consumed + 1] === 'D') {
+      base = 1000n;
+      width += 1;
+    }
+  }
+  const factor = power !== undefined ? base ** BigInt(power) : FIXED_FACTORS[at];
+  if (factor === undefined) return unscaled();
+  value *= factor;
+  if (value > UINTMAX_MAX) {
+    overflow = true;
+    value = UINTMAX_MAX;
+  }
+  consumed += width;
+  return { value, rest: text.slice(consumed), consumed, invalid: false, invalidSuffix: consumed < text.length, overflow };
+}
+
 export function parseSizeWithSuffix(text: string): number | null {
-  const match = /^(\d+)([A-Za-z]*)$/.exec(text);
-  if (match === null) return null;
-  if (match[2] === '') return Number(match[1]);
-  const factor = SUFFIX_FACTORS[match[2]];
-  return factor === undefined ? null : Number(match[1]) * factor;
+  if (!/^\d/.test(text)) return null;
+  const scanned = scanSuffixedNumber(text, 'bkKMGTPEZY0');
+  return scanned.invalid || scanned.invalidSuffix ? null : Number(scanned.value);
 }
 
 export function toBytes(text: string): Buffer {
@@ -113,7 +183,7 @@ export function fromBytes(bytes: Uint8Array): string {
 }
 
 export function utf8Bytes(text: string): number {
-  return fileTextToBytes(text).length;
+  return fileTextByteLength(text);
 }
 
 export function takeBytes(text: string, count: number, fromEnd = false): string {

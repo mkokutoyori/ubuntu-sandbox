@@ -1,3 +1,4 @@
+import { endedLine } from '@/network/core/EndedLine';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { bytesToUtf8, utf8ToBytes } from '@/crypto/encoding';
@@ -30,10 +31,6 @@ export interface ShellSessionServices {
   rearmIdle(): void;
   opened(): void;
   closed(durationMs: number): void;
-}
-
-function endedLine(text: string): string {
-  return text === '' || text.endsWith('\n') ? text : `${text}\n`;
 }
 
 export class SshShellSession {
@@ -126,11 +123,15 @@ export class SshShellSession {
         return;
       }
       case COMPLETE_REQUEST: {
-        const line = decodeStringPayload(payload) ?? '';
+        const asked = decodeStringPayload(payload) ?? '';
+        const positioned = asked.startsWith('\u0001') ? JSON.parse(asked.slice(1)) as { l: string; c: number } : null;
+        const line = positioned?.l ?? asked;
+        const cursor = positioned?.c;
         const shell = this.services.shell;
         void (async () => {
           const candidates = (await shell.getCompletionsAsync?.(line)) ?? shell.getCompletions?.(line) ?? [];
-          void this.channel.request(COMPLETE_RESULT_REQUEST, encodeStringPayload(JSON.stringify(candidates)), false);
+          const detail = shell.completionDetail?.(line, cursor) ?? null;
+          void this.channel.request(COMPLETE_RESULT_REQUEST, encodeStringPayload(JSON.stringify({ c: candidates, i: detail?.items, s: detail?.start, e: detail?.end })), false);
         })();
         reply(true);
         return;
@@ -314,6 +315,7 @@ export class SshShellSession {
     const stderr = this.translate(endedLine(result.stderr));
     const prompt = this.services.shell.getPrompt?.() ?? null;
     const nested = this.services.shell.isNested?.() ?? false;
+    const nestedCompletion = nested ? this.services.shell.nestedCompletionStyle?.() ?? null : null;
     const pendingInput = result.pendingInput ?? null;
     this.channel.write(stdout);
     this.channel.write(stderr);
@@ -321,7 +323,7 @@ export class SshShellSession {
       stdoutBytes: utf8ToBytes(stdout).length,
       stderrBytes: utf8ToBytes(stderr).length,
       exitCode: result.exitCode,
-      prompt, nested,
+      prompt, nested, nestedCompletion,
       clearScreen: result.clearScreen === true,
       pendingInput,
       sessionEnded: result.sessionEnded === true,

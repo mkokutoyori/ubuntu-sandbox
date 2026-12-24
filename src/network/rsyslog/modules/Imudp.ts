@@ -1,7 +1,7 @@
 import type { NvList } from '../config/Ast';
 import { arrayParam, getParams, numberParam, reportUnused, stringParam, type ParamDescriptor } from '../config/Params';
 import type { AllowedSenderList } from '../engine/AllowedSenders';
-import type { Datagram, Listener } from '../engine/Host';
+import { PRIVATE_FILE_MODE, type Datagram, type Listener } from '../engine/Host';
 import { RS_RET } from '../engine/Log';
 import type { StatsObject } from '../engine/Statistics';
 import type {
@@ -176,7 +176,11 @@ class ImudpListener implements InputInstance {
         for (const listener of outcome.listeners) listener.close();
         return false;
       }
-      this.context.host.files.write(settings.portListenFile, `${outcome.listeners[0].port}\n`);
+      if (!this.context.host.files.write(settings.portListenFile, String(outcome.listeners[0].port), PRIVATE_FILE_MODE)) {
+        this.context.runtime.error('imudp: listenPortFileName: error while trying to open file', RS_RET.IO_ERROR);
+        for (const listener of outcome.listeners) listener.close();
+        return false;
+      }
     }
     if (settings.rateName !== null && outcome.listeners.some((listener) => this.limiterFor(this.displayName(listener.family)) === null)) {
       for (const listener of outcome.listeners) listener.close();
@@ -200,6 +204,7 @@ class ImudpListener implements InputInstance {
   stop(): void {
     for (const listener of this.listeners) listener.close();
     this.listeners = [];
+    for (const limiter of this.limiters.values()) limiter?.close();
     for (const object of this.statisticsObjects) this.context.statistics.remove(object);
     this.statisticsObjects = [];
     this.counters.clear();

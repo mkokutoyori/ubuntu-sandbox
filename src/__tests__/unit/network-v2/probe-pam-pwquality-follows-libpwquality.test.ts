@@ -98,10 +98,10 @@ describe('libpwquality check order and messages', () => {
   });
 
   it('gecoscheck splits the GECOS field on spaces only, and needs a user', () => {
-    expect(message(check({}, 'xxCarpenterx', { user: 'jc', gecos: 'John Carpenter' }))).toBe('The password contains words from the real name of the user in some form');
-    expect(message(check({}, 'xxCarpenterx', { user: 'jc', gecos: 'John Carpenter,Room 4' }))).toBeNull();
-    expect(message(check({}, 'xxCarpenterx', { gecos: 'John Carpenter' }))).toBeNull();
-    expect(message(check({ gecosCheck: false }, 'xxCarpenterx', { user: 'jc', gecos: 'John Carpenter' }))).toBeNull();
+    expect(message(check({ gecosCheck: true }, 'xxCarpenterx', { user: 'jc', gecos: 'John Carpenter' }))).toBe('The password contains words from the real name of the user in some form');
+    expect(message(check({ gecosCheck: true }, 'xxCarpenterx', { user: 'jc', gecos: 'John Carpenter,Room 4' }))).toBeNull();
+    expect(message(check({ gecosCheck: true }, 'xxCarpenterx', { gecos: 'John Carpenter' }))).toBeNull();
+    expect(message(check({}, 'xxCarpenterx', { user: 'jc', gecos: 'John Carpenter' }))).toBeNull();
   });
 
   it('badwords are checked like the user name; the dictionary stand-in comes after', () => {
@@ -210,7 +210,7 @@ describe('pam_pwquality in the Ubuntu common-password stack', () => {
     transaction.handle.user = 'alice';
     expect(runPamSync(transaction.chauthtok(), recording(['oldSecret1', 'abcdefgh1', 'abcdefgh1']).converse)).toBe(PamReturn.SUCCESS);
     const soft = new PamLab({ users: [ALICE], caller: own, files: { '/etc/security/pwquality.conf': 'enforcing = 0\n' } });
-    const result = run(soft, ['oldSecret1', 'abc', 'abc']);
+    const result = run(soft, ['oldSecret1', 'abcdef1', 'abcdef1']);
     expect(result.code).toBe(PamReturn.SUCCESS);
     expect(result.conversation.shown.some((entry) => entry.text.startsWith('BAD PASSWORD'))).toBe(true);
   });

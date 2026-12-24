@@ -7,6 +7,8 @@ import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 
+const CHARACTER_TYPES: ReadonlySet<string> = new Set(['VARCHAR2', 'VARCHAR', 'CHAR', 'NVARCHAR2', 'NCHAR']);
+
 registerView({
   name: 'DBA_TYPE_ATTRS',
   comment: 'Attributes of object types',
@@ -25,12 +27,13 @@ registerView({
         col.str('CHARACTER_SET_NAME', 44),
         col.num('ATTR_NO'),
         col.str('INHERITED', 3),
+        col.str('CHAR_USED', 1),
       ],
       instance.types.getAllAttributes().map(a => [
         a.parentOwner, a.parentTypeName, a.attrName, a.attrTypeMod,
         a.attrTypeOwner, a.attrTypeName,
         a.length, a.precision, a.scale,
-        'CHAR_CS', a.attrPosition, 'NO',
+        CHARACTER_TYPES.has(a.attrTypeName) ? 'CHAR_CS' : null, a.attrPosition, 'NO', a.charUsed,
       ]),
     );
   },

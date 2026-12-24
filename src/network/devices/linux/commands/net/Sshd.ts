@@ -33,6 +33,7 @@ function sshdRun(ctx: LinuxCommandContext, args: string[]): SshdCommandResult {
     version: OPENSSH_UBUNTU_22_04.clientVersion,
     source: vfs,
     resolvePath: (path) => vfs.normalizePath(path, executor.getCwd()),
+    groupsOf: (user) => executor.userMgr.getUserGroups(user).map((group) => group.name),
     isPrivileged: () => executor.userMgr.currentUid === 0,
     canReadHostKey: (path) => vfs.exists(vfs.normalizePath(path, executor.getCwd())),
     portTaken: (address, port) => ctx.sshDaemon?.portTaken(address, port) ?? false,

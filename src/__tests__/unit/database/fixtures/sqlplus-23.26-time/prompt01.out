@@ -1,0 +1,27 @@
+
+SQL*Plus: Release 23.26.4.0.0 - Production on Mon Dec 14 11:55:38 2026
+Version 23.26.4.0.0
+
+Copyright (c) 1982, 2026, Oracle.  All rights reserved.
+
+
+Connected to:
+Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free
+Version 23.26.4.0.0
+
+SQL> SQL> 11:55:38 SQL> time ON
+11:55:38 SQL> SQL> time OFF
+SQL> SP2-0265: time must be set ON or OFF
+Help: https://docs.oracle.com/error-help/db/sp2-0265/
+SQL> time OFF
+SQL> SP2-0265: time must be set ON or OFF
+Help: https://docs.oracle.com/error-help/db/sp2-0265/
+SQL> 11:55:38 SQL> time ON
+11:55:38 SQL> 
+         A
+----------
+         1
+
+11:55:38 SQL> 11:55:38 X> time ON
+11:55:38 X> X> Disconnected from Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free
+Version 23.26.4.0.0

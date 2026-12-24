@@ -1,0 +1,329 @@
+{
+ "reference": "Oracle Database Free 23.26.4, PDB FREEPDB1",
+ "corpus": [
+  {
+   "id": 1,
+   "kind": "ddl",
+   "sql": "CREATE USER zzv IDENTIFIED BY \"Zzv_pass_123\""
+  },
+  {
+   "id": 2,
+   "kind": "ddl",
+   "sql": "GRANT CREATE SESSION, CREATE PROCEDURE TO zzv"
+  },
+  {
+   "id": 3,
+   "kind": "ddl",
+   "sql": "CREATE ROLE zzapp IDENTIFIED USING zzv.nopkg"
+  },
+  {
+   "id": 4,
+   "kind": "query",
+   "sql": "SELECT role, authentication_type FROM dba_roles WHERE role = 'ZZAPP'"
+  },
+  {
+   "id": 5,
+   "kind": "query",
+   "sql": "SELECT role, schema, package FROM dba_application_roles WHERE role = 'ZZAPP'"
+  },
+  {
+   "id": 6,
+   "kind": "ddl",
+   "sql": "CREATE OR REPLACE PACKAGE zzv.pk AS PROCEDURE p; END;"
+  },
+  {
+   "id": 7,
+   "kind": "ddl",
+   "sql": "CREATE ROLE zzapp2 IDENTIFIED USING zzv.pk"
+  },
+  {
+   "id": 8,
+   "kind": "query",
+   "sql": "SELECT role, authentication_type FROM dba_roles WHERE role = 'ZZAPP2'"
+  },
+  {
+   "id": 9,
+   "kind": "query",
+   "sql": "SELECT role, schema, package FROM dba_application_roles WHERE role = 'ZZAPP2'"
+  },
+  {
+   "id": 10,
+   "kind": "ddl",
+   "sql": "GRANT zzapp2 TO zzv"
+  },
+  {
+   "id": 11,
+   "kind": "query",
+   "sql": "SELECT granted_role, default_role FROM dba_role_privs WHERE grantee = 'ZZV' ORDER BY 1"
+  },
+  {
+   "id": 12,
+   "kind": "ddl",
+   "sql": "CREATE ROLE zzr1"
+  },
+  {
+   "id": 13,
+   "kind": "ddl",
+   "sql": "GRANT zzr1 TO PACKAGE zzv.pk"
+  },
+  {
+   "id": 14,
+   "kind": "query",
+   "sql": "SELECT owner, object_name, object_type, role FROM dba_code_role_privs WHERE owner = 'ZZV'"
+  },
+  {
+   "id": 15,
+   "kind": "ddl",
+   "sql": "GRANT zzr1 TO PACKAGE zzv.nopk"
+  },
+  {
+   "id": 16,
+   "kind": "ddl",
+   "sql": "GRANT zzr1 TO FUNCTION zzv.nofn"
+  },
+  {
+   "id": 17,
+   "kind": "ddl",
+   "sql": "REVOKE zzr1 FROM PACKAGE zzv.pk"
+  },
+  {
+   "id": 18,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM dba_code_role_privs WHERE owner = 'ZZV'"
+  },
+  {
+   "id": 19,
+   "kind": "ddl",
+   "sql": "ALTER ROLE zzapp2 NOT IDENTIFIED"
+  },
+  {
+   "id": 20,
+   "kind": "query",
+   "sql": "SELECT role, authentication_type FROM dba_roles WHERE role = 'ZZAPP2'"
+  },
+  {
+   "id": 21,
+   "kind": "ddl",
+   "sql": "DROP ROLE zzapp"
+  },
+  {
+   "id": 22,
+   "kind": "ddl",
+   "sql": "DROP ROLE zzapp2"
+  },
+  {
+   "id": 23,
+   "kind": "ddl",
+   "sql": "DROP ROLE zzr1"
+  },
+  {
+   "id": 24,
+   "kind": "ddl",
+   "sql": "DROP USER zzv CASCADE"
+  }
+ ],
+ "real": {
+  "1": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "2": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "3": {
+   "error": null,
+   "message": "Role created.",
+   "header": null,
+   "rows": []
+  },
+  "4": {
+   "error": null,
+   "message": null,
+   "header": [
+    "ROLE",
+    "AUTHENTICATION_TYPE"
+   ],
+   "rows": [
+    [
+     "ZZAPP",
+     "APPLICATION"
+    ]
+   ]
+  },
+  "5": {
+   "error": null,
+   "message": null,
+   "header": [
+    "ROLE",
+    "SCHEMA",
+    "PACKAGE"
+   ],
+   "rows": [
+    [
+     "ZZAPP",
+     "ZZV",
+     "NOPKG"
+    ]
+   ]
+  },
+  "6": {
+   "error": null,
+   "message": "Package created.",
+   "header": null,
+   "rows": []
+  },
+  "7": {
+   "error": null,
+   "message": "Role created.",
+   "header": null,
+   "rows": []
+  },
+  "8": {
+   "error": null,
+   "message": null,
+   "header": [
+    "ROLE",
+    "AUTHENTICATION_TYPE"
+   ],
+   "rows": [
+    [
+     "ZZAPP2",
+     "APPLICATION"
+    ]
+   ]
+  },
+  "9": {
+   "error": null,
+   "message": null,
+   "header": [
+    "ROLE",
+    "SCHEMA",
+    "PACKAGE"
+   ],
+   "rows": [
+    [
+     "ZZAPP2",
+     "ZZV",
+     "PK"
+    ]
+   ]
+  },
+  "10": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "11": {
+   "error": null,
+   "message": null,
+   "header": [
+    "GRANTED_ROLE",
+    "DEFAULT_ROLE"
+   ],
+   "rows": [
+    [
+     "ZZAPP2",
+     "NO"
+    ]
+   ]
+  },
+  "12": {
+   "error": null,
+   "message": "Role created.",
+   "header": null,
+   "rows": []
+  },
+  "13": {
+   "error": "ORA-01924: Role \"ZZR1\" not granted or does not exist.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "14": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "15": {
+   "error": "ORA-04042: procedure, function, package, or package body does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "16": {
+   "error": "ORA-04042: procedure, function, package, or package body does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "17": {
+   "error": "ORA-01924: Role \"ZZR1\" not granted or does not exist.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "18": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "19": {
+   "error": null,
+   "message": "Role altered.",
+   "header": null,
+   "rows": []
+  },
+  "20": {
+   "error": null,
+   "message": null,
+   "header": [
+    "ROLE",
+    "AUTHENTICATION_TYPE"
+   ],
+   "rows": [
+    [
+     "ZZAPP2",
+     "NONE"
+    ]
+   ]
+  },
+  "21": {
+   "error": null,
+   "message": "Role dropped.",
+   "header": null,
+   "rows": []
+  },
+  "22": {
+   "error": null,
+   "message": "Role dropped.",
+   "header": null,
+   "rows": []
+  },
+  "23": {
+   "error": null,
+   "message": "Role dropped.",
+   "header": null,
+   "rows": []
+  },
+  "24": {
+   "error": null,
+   "message": "User dropped.",
+   "header": null,
+   "rows": []
+  }
+ }
+}

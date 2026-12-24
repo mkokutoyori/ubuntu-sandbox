@@ -96,12 +96,12 @@ describe('PasswordQualityPolicy — evaluation', () => {
   });
 
   it('rejects a password containing a word from the GECOS field (libpwquality splits on spaces only, so `Carpenter,Room` is one word)', () => {
-    const result = PasswordQualityPolicy.defaults().evaluate('Carpenter1!', {
+    const result = new PasswordQualityPolicy({ gecosCheck: true }).evaluate('Carpenter1!', {
       username: 'jc',
       gecos: 'John Carpenter',
     });
     expect(result.violated(PasswordQualityRule.ContainsGecos)).toBe(true);
-    const attached = PasswordQualityPolicy.defaults().evaluate('Carpenter1!', {
+    const attached = new PasswordQualityPolicy({ gecosCheck: true }).evaluate('Carpenter1!', {
       username: 'jc',
       gecos: 'John Carpenter,Room 4',
     });

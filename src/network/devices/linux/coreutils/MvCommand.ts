@@ -73,7 +73,7 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
   }
   if (operands.length === 0) return usageFailure('mv', 'mv: missing file operand');
   if (targetDirectory === null && operands.length === 1) {
-    return usageFailure('mv', `mv: missing destination file operand after ${quoteLocale(operands[0])}`);
+    return usageFailure('mv', `mv: missing destination file operand after ${quoteShell(operands[0])}`);
   }
   if (noTargetDirectory && operands.length > 2) return usageFailure('mv', `mv: extra operand ${quoteLocale(operands[2])}`);
 
@@ -104,7 +104,7 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
     const source = stripTrailingSlashes ? typed.replace(/\/+$/, '') || typed : typed;
     const sourcePath = ctx.vfs.path(source, ctx.cwd, actor);
     const sourceNode = sourcePath.lstatNode();
-    if (sourceNode === null) { fail(`cannot stat ${quoteShell(typed)}: No such file or directory`); continue; }
+    if (sourceNode === null) { fail(`cannot stat ${quoteShell(typed)}: ${sourcePath.absence()}`); continue; }
     if (/\/$/.test(typed) && sourceNode.type !== 'directory' && !(sourceNode.type === 'symlink' && sourcePath.isDirectory())) {
       const shownSource = stripTrailingSlashes ? typed.replace(/\/+$/, '') : typed;
       fail(stripTrailingSlashes
@@ -114,6 +114,7 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
     }
     const shown = intoDirectory ? `${destination.replace(/\/+$/, '')}/${baseOf(source)}` : destination;
     const targetPath = ctx.vfs.path(shown, ctx.cwd, actor);
+    if (!targetPath.isReachable()) { fail(`cannot stat ${quoteShell(shown)}: Permission denied`); continue; }
     const existing = targetPath.lstatNode();
     if (existing !== null && existing.id === sourceNode.id && sourcePath.value === targetPath.value) {
       fail(`${quoteShell(typed)} and ${quoteShell(shown)} are the same file`);
@@ -152,22 +153,8 @@ export function runMv(ctx: ShellContext, args: readonly string[], stdin: string 
     const parent = targetPath.parent().inode();
     if (parent === null) { fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: No such file or directory`); continue; }
     if (parent.type !== 'directory') { fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: Not a directory`); continue; }
-    if (ctx.uid !== 0) {
-      const sourceParent = sourcePath.parent();
-      const sourceParentNode = sourceParent.inode();
-      if (sourceParentNode && (!sourceParent.canWrite() || !sourceParent.canExecute())) {
-        fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: Permission denied`);
-        continue;
-      }
-      if (sourceParentNode && (sourceParentNode.permissions & 0o1000) !== 0 && sourceNode.uid !== ctx.uid && sourceParentNode.uid !== ctx.uid) {
-        fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: Operation not permitted`);
-        continue;
-      }
-      if (!targetPath.parent().isWritableDir()) {
-        fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: Permission denied`);
-        continue;
-      }
-    }
+    const refusal = sourcePath.renameRefusal(targetPath);
+    if (refusal !== null) { fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}: ${refusal}`); continue; }
     let backupName: string | null = null;
     if (existing !== null && backup !== 'none') backupName = makeBackup(ctx.vfs, targetPath.value, backup, suffix);
     if (!ctx.vfs.rename(sourcePath.value, targetPath.value)) { fail(`cannot move ${quoteShell(typed)} to ${quoteShell(shown)}`); continue; }

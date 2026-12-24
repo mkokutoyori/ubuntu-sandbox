@@ -36,11 +36,6 @@ export const getentCommand: LinuxCommand = {
     firstWords: DATABASES,
   }),
 
-  // Pas de `runWithStatusSync` : les deux ponts qui l'appellent le
-  // préfèrent à `runWithStatus`, ce qui condamnerait la commande au
-  // chemin synchrone jusque depuis l'invite. Les appels réellement
-  // incapables d'attendre retombent sur le `case 'getent'` du dispatcher,
-  // qui appelle `getentSync`.
   runWithStatus(ctx: LinuxCommandContext, args: string[]) {
     return ctx.executor.getentAsync(args);
   },

@@ -1,3 +1,4 @@
+import { quoteLocale } from './coreutils/CoreutilsKit';
 /**
  * Search commands: find, locate, which, whereis, command
  */
@@ -27,7 +28,7 @@ export function cmdFind(ctx: ShellContext, args: string[], host?: FindHost, stdi
   for (const start of plan.starts) {
     const absStart = ctx.vfs.normalizePath(start, ctx.cwd);
     if (start === '' || (!ctx.vfs.exists(absStart) && ctx.vfs.lstat(absStart) === null)) {
-      emitError(`find: '${start}': No such file or directory`);
+      emitError(`find: ${quoteLocale(start)}: ${start === '' ? 'No such file or directory' : ctx.vfs.absenceOf(absStart)}`);
       continue;
     }
     const typed = start.replace(/\/+$/, '') || '/';
@@ -50,7 +51,7 @@ export function cmdFind(ctx: ShellContext, args: string[], host?: FindHost, stdi
     });
   }
   plan.finish();
-  for (const [path, content] of plan.files) ctx.vfs.writeFile(path, content, ctx.uid, ctx.gid, 0o022);
+  for (const [path, content] of plan.files) ctx.vfs.writeFile(path, content, ctx.uid, ctx.gid, ctx.umask);
   const render = (stream: 'stdout' | 'stderr' | 'both'): string => plan.output
     .filter((record) => stream === 'both' || record.stream === stream)
     .map((record) => record.text + record.terminator).join('');
@@ -95,7 +96,6 @@ export function cmdLocate(ctx: ShellContext, args: string[]): string {
 export function cmdCommand(
   ctx: ShellContext,
   args: string[],
-  knownCommands?: ReadonlySet<string>,
 ): { output: string; exitCode: number } {
   let verbose = false;
   let vOnly = false;
@@ -110,7 +110,7 @@ export function cmdCommand(
   const name = args[i];
   if (!name) return { output: '', exitCode: 0 };
 
-  const path = resolveCommandPath(ctx, name, knownCommands);
+  const path = resolveCommandPath(ctx, name);
   if (vOnly || verbose) {
     if (!path) {
       return { output: verbose ? `bash: command: ${name}: not found\n` : '', exitCode: 1 };
@@ -128,7 +128,6 @@ export function cmdCommand(
 function resolveCommandPath(
   ctx: ShellContext,
   name: string,
-  knownCommands?: ReadonlySet<string>,
 ): string | null {
   // Absolute / relative path → consult the VFS directly.
   if (name.includes('/')) {
@@ -138,8 +137,6 @@ function resolveCommandPath(
   for (const dir of ['/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin']) {
     if (ctx.vfs.exists(`${dir}/${name}`)) return `${dir}/${name}`;
   }
-  // A simulator-provided command → synthesize its conventional path.
-  if (knownCommands?.has(name)) return `/usr/bin/${name}`;
   return null;
 }
 

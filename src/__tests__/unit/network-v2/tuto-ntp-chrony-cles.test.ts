@@ -85,7 +85,7 @@ async function labo(o: {
   cmds.push('ntp master 2', 'end');
   for (const c of cmds) await rtr.executeCommand(c);
 
-  await pc.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
+  await pc.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
   if (o.clesClient !== undefined) await ecrire(pc, CHRONY_KEYS_PATH, o.clesClient);
   await ecrire(pc, '/etc/chrony/chrony.conf', [
     'keyfile /etc/chrony/chrony.keys',
@@ -179,7 +179,7 @@ describe('`chronyc keygen` produit une ligne collable, avec les vrais defauts', 
     // demon » — n'etait vraie que parce que l'unite etait marquee active
     // sans que le demon soit passe par son demarrage.
     const pc = new LinuxPC(`K${++serie}`);
-    await pc.executeCommand('systemctl stop chrony');
+    await pc.executeCommand('sudo systemctl stop chrony');
     expect(await pc.executeCommand('chronyc tracking')).toContain('506 Cannot talk to daemon');
     expect(await pc.executeCommand('chronyc keygen')).toMatch(/^1 SHA1 HEX:/);
   });
@@ -231,8 +231,8 @@ describe('une machine Linux authentifie NTP pour de vrai', () => {
     const srv = new LinuxPC(`SS${++serie}`);
     const cli = new LinuxPC(`CC${serie}`);
     new Cable(`d${serie}`).connect(srv.getPort('eth0')!, cli.getPort('eth0')!);
-    await srv.executeCommand('ip addr add 10.0.0.1/24 dev eth0');
-    await cli.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
+    await srv.executeCommand('sudo ip addr add 10.0.0.1/24 dev eth0');
+    await cli.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
     for (const pc of [srv, cli]) await ecrire(pc, CHRONY_KEYS_PATH, `4 SHA1 ${cle}`);
     await ecrire(srv, '/etc/chrony/chrony.conf',
       'keyfile /etc/chrony/chrony.keys\nlocal stratum 2\nallow 10.0.0.0/24');

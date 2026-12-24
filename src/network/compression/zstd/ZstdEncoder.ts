@@ -6,6 +6,7 @@ import {
   BLOCK_MAX, LL_BASELINE, LL_DEFAULT, LL_DEFAULT_ACCURACY, LL_EXTRA_BITS, MAGIC, MAX_LL_ACCURACY, MAX_ML_ACCURACY, MAX_OF_ACCURACY, ML_BASELINE, ML_DEFAULT,
   ML_DEFAULT_ACCURACY, ML_EXTRA_BITS, OF_DEFAULT, OF_DEFAULT_ACCURACY,
 } from './ZstdTables';
+import { concatBytes } from '@/crypto/encoding';
 
 const MIN_MATCH = 4;
 const HASH_BITS = 16;
@@ -119,13 +120,7 @@ function findSequences(finder: MatchFinder, bytes: Uint8Array, start: number, en
     anchor = at;
   }
   literalParts.push(bytes.subarray(anchor, end));
-  const total = literalParts.reduce((sum, part) => sum + part.length, 0);
-  const literals = new Uint8Array(total);
-  let written = 0;
-  for (const part of literalParts) {
-    literals.set(part, written);
-    written += part.length;
-  }
+  const literals = concatBytes(literalParts);
   return { sequences, literals };
 }
 
@@ -311,11 +306,5 @@ export function zstdCompress(input: Uint8Array): Uint8Array {
       parts.push(encodeBlock(input, finder, start, end, end === input.length, history));
     }
   }
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
+  return concatBytes(parts);
 }

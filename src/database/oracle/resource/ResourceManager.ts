@@ -1,235 +1,414 @@
-/**
- * Oracle Resource Manager — concrete domain model.
- *
- * Mirrors the data dictionary tables fed by `DBMS_RESOURCE_MANAGER`:
- *   - resource plans (DBA_RSRC_PLANS)
- *   - consumer groups (DBA_RSRC_CONSUMER_GROUPS)
- *   - plan directives (DBA_RSRC_PLAN_DIRECTIVES)
- *   - mapping rules (DBA_RSRC_GROUP_MAPPINGS)
- *
- * Seeded with Oracle's three system-supplied plans (DEFAULT_PLAN,
- * DEFAULT_MAINTENANCE_PLAN, INTERNAL_PLAN) and the system-supplied
- * consumer groups, so a fresh database carries plausible defaults.
- */
+import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
+import { SEEDED_CONSUMER_GROUPS, SEEDED_DIRECTIVES, SEEDED_MAPPINGS, SEEDED_PLANS } from './seededResourceCatalog';
 
-export type CpuMethod = 'EMPHASIS' | 'RATIO';
+export type PlanMethod = 'EMPHASIS' | 'RATIO';
+export type GroupMethod = 'ROUND-ROBIN' | 'RUN-TO-COMPLETION';
 
-export class ConsumerGroup {
-  constructor(
-    readonly name: string,
-    readonly cpuMethod: CpuMethod,
-    readonly comment: string,
-    readonly category: 'INTERACTIVE' | 'BATCH' | 'ADMINISTRATIVE' = 'INTERACTIVE',
-    readonly status: 'ACTIVE' | 'INACTIVE' = 'ACTIVE',
-    readonly mandatory: boolean = false,
-  ) {}
+const PLAN_METHODS: readonly string[] = ['EMPHASIS', 'RATIO'];
+const GROUP_METHODS: readonly string[] = ['ROUND-ROBIN', 'RUN-TO-COMPLETION'];
+const CONSUMER_GROUP_CATEGORIES: readonly string[] = ['ADMINISTRATIVE', 'BATCH', 'INTERACTIVE', 'MAINTENANCE', 'OTHER'];
+const MANAGEMENT_LEVELS = 8;
+
+export const OTHER_GROUPS = 'OTHER_GROUPS';
+export const DEFAULT_CONSUMER_GROUP = 'DEFAULT_CONSUMER_GROUP';
+export const INTERNAL_PLAN = 'INTERNAL_PLAN';
+
+export interface ConsumerGroup {
+  readonly id: number;
+  readonly name: string;
+  readonly method: GroupMethod;
+  readonly category: string;
+  readonly mandatory: boolean;
+  readonly comment: string;
 }
 
-export class ResourcePlan {
-  constructor(
-    readonly name: string,
-    readonly cpuMethod: CpuMethod,
-    readonly status: 'ACTIVE' | 'INACTIVE' = 'ACTIVE',
-    readonly comment: string = '',
-    readonly mandatory: boolean = false,
-    readonly subPlan: boolean = false,
-  ) {}
+export interface ResourcePlan {
+  readonly id: number;
+  readonly name: string;
+  readonly method: PlanMethod;
+  readonly subPlan: boolean;
+  readonly mandatory: boolean;
+  readonly comment: string;
 }
 
-export class PlanDirective {
-  constructor(
-    readonly plan: string,
-    readonly groupOrSubplan: string,
-    readonly type: 'CONSUMER_GROUP' | 'PLAN',
-    /** Percentage CPU allocation at level 1. */
-    readonly mgmtP1: number,
-    /** Active session limit. */
-    readonly activeSessPool: number | null,
-    /** Queue timeout in seconds. */
-    readonly queueingP1: number | null,
-    /** Maximum CPU run time before switch (seconds). */
-    readonly switchTime: number | null,
-    /** Group to switch to after switchTime. */
-    readonly switchGroup: string | null,
-    /** Maximum idle time before kill (seconds). */
-    readonly maxIdleTime: number | null,
-    /** Maximum estimated execution time (seconds). */
-    readonly maxEstExecTime: number | null,
-    readonly comment: string = '',
-  ) {}
+export interface PlanDirectiveLimits {
+  readonly activeSessPool: number | null;
+  readonly queueing: number | null;
+  readonly switchGroup: string | null;
+  readonly switchTime: number | null;
+  readonly switchForCall: boolean;
+  readonly maxEstExecTime: number | null;
+  readonly maxIdleTime: number | null;
 }
 
-export type MappingAttribute =
-  | 'ORACLE_USER' | 'SERVICE_NAME' | 'CLIENT_OS_USER'
-  | 'CLIENT_PROGRAM' | 'CLIENT_MACHINE' | 'MODULE_NAME'
-  | 'MODULE_NAME_ACTION' | 'SERVICE_MODULE'
-  | 'SERVICE_MODULE_ACTION' | 'CLIENT_ID';
+export interface PlanDirective extends PlanDirectiveLimits {
+  readonly plan: string;
+  readonly groupOrSubplan: string;
+  readonly type: 'CONSUMER_GROUP' | 'PLAN';
+  readonly mgmt: readonly number[];
+  readonly mandatory: boolean;
+  readonly comment: string;
+  readonly unenforced: Readonly<Record<string, number | string>>;
+}
 
-export class GroupMapping {
+export const MAPPING_ATTRIBUTES = [
+  'ORACLE_USER', 'ORACLE_FUNCTION', 'SERVICE_NAME', 'CLIENT_OS_USER', 'CLIENT_PROGRAM', 'CLIENT_MACHINE',
+  'CLIENT_ID', 'MODULE_NAME', 'MODULE_NAME_ACTION', 'SERVICE_MODULE', 'SERVICE_MODULE_ACTION', 'PERFORMANCE_CLASS',
+] as const;
+export type MappingAttribute = typeof MAPPING_ATTRIBUTES[number];
+
+export interface GroupMapping {
+  readonly attribute: MappingAttribute;
+  readonly value: string;
+  readonly consumerGroup: string;
+}
+
+export const MAPPING_PRIORITY_ATTRIBUTES = [
+  'EXPLICIT', 'ORACLE_USER', 'SERVICE_NAME', 'CLIENT_OS_USER', 'CLIENT_PROGRAM', 'CLIENT_MACHINE',
+  'MODULE_NAME', 'MODULE_NAME_ACTION', 'SERVICE_MODULE', 'SERVICE_MODULE_ACTION', 'CLIENT_ID',
+] as const;
+export type MappingPriorityAttribute = typeof MAPPING_PRIORITY_ATTRIBUTES[number];
+
+const DEFAULT_MAPPING_PRIORITIES: ReadonlyArray<readonly [MappingPriorityAttribute, number]> = [
+  ['EXPLICIT', 1], ['SERVICE_MODULE_ACTION', 2], ['SERVICE_MODULE', 3], ['MODULE_NAME_ACTION', 4], ['MODULE_NAME', 5],
+  ['SERVICE_NAME', 6], ['ORACLE_USER', 7], ['CLIENT_PROGRAM', 8], ['CLIENT_OS_USER', 9], ['CLIENT_MACHINE', 10], ['CLIENT_ID', 11],
+];
+
+export interface SessionMappingIdentity {
+  readonly username: string;
+  readonly service: string;
+  readonly osUser: string;
+  readonly program: string;
+  readonly machine: string;
+  readonly module: string | null;
+  readonly action: string | null;
+  readonly clientIdentifier: string | null;
+}
+
+export interface SessionGroupResolution {
+  readonly consumerGroup: string;
+  readonly mappingAttribute: MappingAttribute | null;
+  readonly mappedConsumerGroup: string | null;
+}
+
+export type ResourceManagerCheck =
+  | 'pending' | 'exists' | 'missing-plan' | 'missing-group' | 'missing-object' | 'missing-directive' | 'mandatory'
+  | 'referenced' | 'method' | 'category' | 'attribute' | 'explicit-priority' | 'duplicate-priority' | 'other-groups' | 'validation';
+
+export class ResourceManagerRefusal extends Error {
+  constructor(readonly check: ResourceManagerCheck, readonly lines: readonly string[]) {
+    super(lines.join('\n'));
+  }
+}
+
+function refuse(check: ResourceManagerCheck, ...lines: string[]): never {
+  throw new ResourceManagerRefusal(check, lines);
+}
+
+export class ResourceCatalog {
   constructor(
-    readonly attribute: MappingAttribute,
-    readonly value: string,
-    readonly consumerGroup: string,
-    readonly status: 'ACTIVE' | 'INACTIVE' = 'ACTIVE',
+    readonly groups: Map<string, ConsumerGroup>,
+    readonly plans: Map<string, ResourcePlan>,
+    readonly directives: PlanDirective[],
+    readonly mappings: GroupMapping[],
+    readonly priorities: Map<MappingPriorityAttribute, number>,
   ) {}
+
+  static seeded(): ResourceCatalog {
+    return new ResourceCatalog(
+      new Map(SEEDED_CONSUMER_GROUPS.map(group => [group.name, group])),
+      new Map(SEEDED_PLANS.map(plan => [plan.name, plan])),
+      [...SEEDED_DIRECTIVES],
+      [...SEEDED_MAPPINGS],
+      new Map(DEFAULT_MAPPING_PRIORITIES),
+    );
+  }
+
+  copy(): ResourceCatalog {
+    return new ResourceCatalog(new Map(this.groups), new Map(this.plans), [...this.directives], [...this.mappings], new Map(this.priorities));
+  }
+
+  directivesOf(plan: string): PlanDirective[] {
+    return this.directives.filter(directive => directive.plan === plan);
+  }
+
+  prioritiesInOrder(): Array<[MappingPriorityAttribute, number]> {
+    return [...this.priorities.entries()].sort((a, b) => a[1] - b[1]);
+  }
+
+  planTreeIncludes(plan: string, group: string, visited: Set<string> = new Set()): boolean {
+    if (visited.has(plan)) return false;
+    visited.add(plan);
+    return this.directivesOf(plan).some(directive => directive.type === 'PLAN'
+      ? this.planTreeIncludes(directive.groupOrSubplan, group, visited)
+      : directive.groupOrSubplan === group);
+  }
+}
+
+export interface CatalogVersion {
+  readonly catalog: ResourceCatalog;
+  readonly status: 'PENDING' | null;
+}
+
+export interface NewPlanDirective extends Partial<PlanDirectiveLimits> {
+  readonly plan: string;
+  readonly groupOrSubplan: string;
+  readonly comment: string;
+  readonly mgmt: ReadonlyArray<number | null>;
+  readonly unenforced: Readonly<Record<string, number | string>>;
+}
+
+export function topPlanOf(parameterValue: string): string {
+  const name = parameterValue.trim().replace(/^'|'$/g, '').replace(/^FORCE:/i, '').replace(/^SCHEDULER\[[^\]]*\]:/i, '');
+  return name === '' ? INTERNAL_PLAN : name.toUpperCase();
+}
+
+function mappingKey(attribute: MappingAttribute, session: SessionMappingIdentity): string | null {
+  const joined = (...parts: Array<string | null>): string | null => parts.some(part => part === null || part === '') ? null : parts.join('.');
+  switch (attribute) {
+    case 'ORACLE_USER': return session.username;
+    case 'SERVICE_NAME': return session.service;
+    case 'CLIENT_OS_USER': return session.osUser;
+    case 'CLIENT_PROGRAM': return session.program;
+    case 'CLIENT_MACHINE': return session.machine;
+    case 'CLIENT_ID': return session.clientIdentifier;
+    case 'MODULE_NAME': return session.module;
+    case 'MODULE_NAME_ACTION': return joined(session.module, session.action);
+    case 'SERVICE_MODULE': return joined(session.service, session.module);
+    case 'SERVICE_MODULE_ACTION': return joined(session.service, session.module, session.action);
+    case 'ORACLE_FUNCTION':
+    case 'PERFORMANCE_CLASS':
+      return null;
+  }
 }
 
 export class ResourceManager {
-  private readonly plans = new Map<string, ResourcePlan>();
-  private readonly groups = new Map<string, ConsumerGroup>();
-  private readonly directives: PlanDirective[] = [];
-  private readonly mappings: GroupMapping[] = [];
-  /** Currently-active plan (set via ALTER SYSTEM SET RESOURCE_MANAGER_PLAN). */
-  private _activePlan: string = 'DEFAULT_PLAN';
+  private current = ResourceCatalog.seeded();
+  private pending: ResourceCatalog | null = null;
+  private nextObjectId = Math.max(...SEEDED_CONSUMER_GROUPS.map(group => group.id), ...SEEDED_PLANS.map(plan => plan.id)) + 1;
+  private readPlanParameter: () => string = () => '';
+  private readonly submitted: Array<() => void> = [];
+  private readonly requests = new Map<string, number>();
 
-  constructor(seedDefaults: boolean = true) {
-    if (seedDefaults) this.seedDefaults();
+  bindPlanParameter(read: () => string): void {
+    this.readPlanParameter = read;
   }
 
-  private seedDefaults(): void {
-    // System-supplied consumer groups.
-    for (const g of [
-      new ConsumerGroup('SYS_GROUP',                  'EMPHASIS', 'Mandatory SYS/SYSTEM group', 'ADMINISTRATIVE', 'ACTIVE', true),
-      new ConsumerGroup('OTHER_GROUPS',               'EMPHASIS', 'Catch-all default group',    'INTERACTIVE',    'ACTIVE', true),
-      new ConsumerGroup('DEFAULT_CONSUMER_GROUP',     'EMPHASIS', 'Default user group',         'INTERACTIVE'),
-      new ConsumerGroup('LOW_GROUP',                  'EMPHASIS', 'Long-running batch'),
-      new ConsumerGroup('AUTO_TASK_CONSUMER_GROUP',   'EMPHASIS', 'Autotask jobs',              'BATCH'),
-      new ConsumerGroup('BATCH_GROUP',                'EMPHASIS', 'Batch workload',             'BATCH'),
-      new ConsumerGroup('INTERACTIVE_GROUP',          'EMPHASIS', 'Interactive workload'),
-      new ConsumerGroup('ETL_GROUP',                  'EMPHASIS', 'ETL pipelines',              'BATCH'),
-    ]) this.groups.set(g.name, g);
-
-    // System-supplied plans.
-    for (const p of [
-      new ResourcePlan('DEFAULT_PLAN',             'EMPHASIS', 'ACTIVE', 'Default OLTP plan',           true),
-      new ResourcePlan('DEFAULT_MAINTENANCE_PLAN', 'EMPHASIS', 'ACTIVE', 'Maintenance-window plan',     true),
-      new ResourcePlan('INTERNAL_PLAN',            'EMPHASIS', 'ACTIVE', 'Internal Oracle plan',        true),
-      new ResourcePlan('INTERNAL_QUIESCE',         'EMPHASIS', 'ACTIVE', 'Quiesce / shutdown plan',     true),
-      new ResourcePlan('MIXED_WORKLOAD_PLAN',      'EMPHASIS', 'ACTIVE', 'Mixed OLTP + batch'),
-      new ResourcePlan('ETL_CRITICAL_PLAN',        'EMPHASIS', 'ACTIVE', 'ETL window'),
-    ]) this.plans.set(p.name, p);
-
-    // Directives for DEFAULT_PLAN — SYS first, then OLTP, then batch.
-    this.directives.push(
-      new PlanDirective('DEFAULT_PLAN', 'SYS_GROUP',              'CONSUMER_GROUP', 75, null,   null, null,  null,            null, null, 'Top priority'),
-      new PlanDirective('DEFAULT_PLAN', 'DEFAULT_CONSUMER_GROUP', 'CONSUMER_GROUP', 20, 50,    null, null,  null,            null, null, 'Default users'),
-      new PlanDirective('DEFAULT_PLAN', 'LOW_GROUP',              'CONSUMER_GROUP',  5, 20,    null, 300,  'OTHER_GROUPS',   1800, null, 'Long-running, switch after 5 min'),
-      new PlanDirective('DEFAULT_PLAN', 'OTHER_GROUPS',           'CONSUMER_GROUP',  0, null,  null, null,  null,            null, null, 'Catch-all'),
-      new PlanDirective('DEFAULT_MAINTENANCE_PLAN', 'SYS_GROUP',              'CONSUMER_GROUP', 60, null,  null, null,  null,            null, null, 'Maintenance window'),
-      new PlanDirective('DEFAULT_MAINTENANCE_PLAN', 'AUTO_TASK_CONSUMER_GROUP', 'CONSUMER_GROUP', 30, null, null, null, null,            null, null, 'Autotask jobs'),
-      new PlanDirective('DEFAULT_MAINTENANCE_PLAN', 'OTHER_GROUPS',           'CONSUMER_GROUP', 10, null,  null, null,  null,            null, null, 'Catch-all'),
-    );
-
-    // Mapping rules — SYS/SYSTEM → SYS_GROUP always.
-    this.mappings.push(
-      new GroupMapping('ORACLE_USER', 'SYS',    'SYS_GROUP'),
-      new GroupMapping('ORACLE_USER', 'SYSTEM', 'SYS_GROUP'),
-    );
+  onSubmitted(listener: () => void): void {
+    this.submitted.push(listener);
   }
 
-  // ── DBMS_RESOURCE_MANAGER surface ─────────────────────────────────
-
-  createConsumerGroup(g: ConsumerGroup): void { this.groups.set(g.name.toUpperCase(), g); }
-  dropConsumerGroup(name: string): boolean { return this.groups.delete(name.toUpperCase()); }
-
-  createPlan(p: ResourcePlan): void { this.plans.set(p.name.toUpperCase(), p); }
-  dropPlan(name: string): boolean { return this.plans.delete(name.toUpperCase()); }
-
-  createPlanDirective(d: PlanDirective): void { this.directives.push(d); }
-  dropPlanDirective(plan: string, group: string): boolean {
-    const idx = this.directives.findIndex(d =>
-      d.plan.toUpperCase() === plan.toUpperCase()
-      && d.groupOrSubplan.toUpperCase() === group.toUpperCase());
-    if (idx < 0) return false;
-    this.directives.splice(idx, 1);
-    return true;
+  get topPlan(): string {
+    return topPlanOf(this.readPlanParameter());
   }
 
-  addMapping(m: GroupMapping): void { this.mappings.push(m); }
-  removeMapping(attribute: MappingAttribute, value: string): boolean {
-    const idx = this.mappings.findIndex(m =>
-      m.attribute === attribute && m.value.toUpperCase() === value.toUpperCase());
-    if (idx < 0) return false;
-    this.mappings.splice(idx, 1);
-    return true;
+  versions(): CatalogVersion[] {
+    return this.pending === null
+      ? [{ catalog: this.current, status: null }]
+      : [{ catalog: this.current, status: null }, { catalog: this.pending, status: 'PENDING' }];
   }
 
-  /** ALTER SYSTEM SET RESOURCE_MANAGER_PLAN. */
-  setActivePlan(name: string): void {
+  get catalog(): ResourceCatalog {
+    return this.current;
+  }
+
+  planParameterRefusal(value: string): string | null {
+    const plan = topPlanOf(value);
+    if (plan === INTERNAL_PLAN || this.current.plans.has(plan)) return null;
+    return `${ORACLE_ERRORS.ORA_02097}\n${ORACLE_ERRORS.ORA_07452}`;
+  }
+
+  createPendingArea(): void {
+    this.pending = this.current.copy();
+  }
+
+  clearPendingArea(): void {
+    this.pending = null;
+  }
+
+  validatePendingArea(): void {
+    this.validate(this.requirePending());
+  }
+
+  submitPendingArea(): void {
+    const pending = this.requirePending();
+    this.validate(pending);
+    for (const [name, group] of pending.groups) {
+      if (group.id === 0) pending.groups.set(name, { ...group, id: this.nextObjectId++ });
+    }
+    for (const [name, plan] of pending.plans) {
+      if (plan.id === 0) pending.plans.set(name, { ...plan, id: this.nextObjectId++ });
+    }
+    this.current = pending;
+    this.pending = null;
+    for (const listener of this.submitted) listener();
+  }
+
+  createConsumerGroup(name: string, comment: string, method: string, category: string): void {
+    const pending = this.requirePending();
     const upper = name.toUpperCase();
-    if (!this.plans.has(upper)) throw new Error(`ORA-29355: resource plan ${upper} not found`);
-    this._activePlan = upper;
+    if (pending.groups.has(upper) || pending.plans.has(upper)) refuse('exists', oracleError(ORACLE_ERRORS.ORA_29357, upper));
+    const chosen = method.toUpperCase();
+    if (!GROUP_METHODS.includes(chosen)) refuse('method', oracleError(ORACLE_ERRORS.ORA_29369, method, upper));
+    const chosenCategory = category.toUpperCase();
+    if (!CONSUMER_GROUP_CATEGORIES.includes(chosenCategory)) refuse('category', oracleError(ORACLE_ERRORS.ORA_56716, category));
+    pending.groups.set(upper, { id: 0, name: upper, method: chosen as GroupMethod, category: chosenCategory, mandatory: false, comment });
   }
 
-  get activePlan(): string { return this._activePlan; }
+  deleteConsumerGroup(name: string): void {
+    const pending = this.requirePending();
+    const upper = name.toUpperCase();
+    const group = pending.groups.get(upper);
+    if (group === undefined) refuse('missing-group', oracleError(ORACLE_ERRORS.ORA_29368, upper));
+    if (group.mandatory) refuse('mandatory', oracleError(ORACLE_ERRORS.ORA_29386, upper));
+    if (pending.directives.some(directive => directive.groupOrSubplan === upper)) refuse('referenced', oracleError(ORACLE_ERRORS.ORA_29381, upper));
+    pending.groups.delete(upper);
+  }
 
-  // ── Mapping resolution ────────────────────────────────────────────
+  createPlan(name: string, comment: string, method: string, subPlan: boolean): void {
+    const pending = this.requirePending();
+    const upper = name.toUpperCase();
+    if (pending.plans.has(upper) || pending.groups.has(upper)) refuse('exists', oracleError(ORACLE_ERRORS.ORA_29357, upper));
+    const chosen = method.toUpperCase();
+    if (!PLAN_METHODS.includes(chosen)) refuse('method', oracleError(ORACLE_ERRORS.ORA_29359, method, upper));
+    pending.plans.set(upper, { id: 0, name: upper, method: chosen as PlanMethod, subPlan, mandatory: false, comment });
+  }
 
-  /**
-   * Resolve the consumer group for an incoming session. Real Oracle
-   * consults mappings in a documented precedence order — we follow
-   * the same order (most-specific first). Returns the group name or
-   * `OTHER_GROUPS` when no mapping matches.
-   */
-  resolveConsumerGroup(session: {
-    username: string; service: string; osUser: string;
-    program: string; machine: string;
-    module: string | null; action: string | null;
-    clientIdentifier: string | null;
-  }): string {
-    const precedence: MappingAttribute[] = [
-      'SERVICE_MODULE_ACTION', 'SERVICE_MODULE', 'MODULE_NAME_ACTION',
-      'MODULE_NAME', 'CLIENT_ID', 'SERVICE_NAME',
-      'ORACLE_USER', 'CLIENT_OS_USER', 'CLIENT_MACHINE', 'CLIENT_PROGRAM',
-    ];
-    for (const attr of precedence) {
-      const candidates = this.mappings.filter(m => m.attribute === attr && m.status === 'ACTIVE');
-      for (const c of candidates) {
-        if (this.matches(c, session)) return c.consumerGroup;
+  deletePlan(name: string): void {
+    const pending = this.requirePending();
+    const upper = name.toUpperCase();
+    const plan = pending.plans.get(upper);
+    if (plan === undefined) refuse('missing-plan', oracleError(ORACLE_ERRORS.ORA_29358, upper));
+    if (plan.mandatory) refuse('mandatory', oracleError(ORACLE_ERRORS.ORA_29386, upper));
+    pending.plans.delete(upper);
+    for (let index = pending.directives.length - 1; index >= 0; index--) {
+      if (pending.directives[index].plan === upper) pending.directives.splice(index, 1);
+    }
+  }
+
+  createPlanDirective(directive: NewPlanDirective): void {
+    const pending = this.requirePending();
+    const plan = directive.plan.toUpperCase();
+    const target = directive.groupOrSubplan.toUpperCase();
+    if (!pending.plans.has(plan)) refuse('missing-plan', oracleError(ORACLE_ERRORS.ORA_29358, plan));
+    const type = pending.plans.has(target) ? 'PLAN' : pending.groups.has(target) ? 'CONSUMER_GROUP' : null;
+    if (type === null) refuse('missing-object', oracleError(ORACLE_ERRORS.ORA_29367, target));
+    if (pending.directives.some(existing => existing.plan === plan && existing.groupOrSubplan === target)) {
+      refuse('exists', oracleError(ORACLE_ERRORS.ORA_29364, plan, target));
+    }
+    pending.directives.push({
+      plan, groupOrSubplan: target, type, comment: directive.comment, mandatory: false,
+      mgmt: Array.from({ length: MANAGEMENT_LEVELS }, (_, level) => directive.mgmt[level] ?? 0),
+      activeSessPool: directive.activeSessPool ?? null, queueing: directive.queueing ?? null,
+      switchGroup: directive.switchGroup?.toUpperCase() ?? null, switchTime: directive.switchTime ?? null,
+      switchForCall: directive.switchForCall ?? false,
+      maxEstExecTime: directive.maxEstExecTime ?? null, maxIdleTime: directive.maxIdleTime ?? null,
+      unenforced: directive.unenforced,
+    });
+  }
+
+  deletePlanDirective(plan: string, groupOrSubplan: string): void {
+    const pending = this.requirePending();
+    const upperPlan = plan.toUpperCase();
+    const target = groupOrSubplan.toUpperCase();
+    const index = pending.directives.findIndex(directive => directive.plan === upperPlan && directive.groupOrSubplan === target);
+    if (index < 0) refuse('missing-directive', oracleError(ORACLE_ERRORS.ORA_29362, upperPlan, target));
+    pending.directives.splice(index, 1);
+  }
+
+  setConsumerGroupMapping(attribute: string, value: string, consumerGroup: string | null): void {
+    const pending = this.requirePending();
+    const upperAttribute = attribute.toUpperCase();
+    const known = MAPPING_ATTRIBUTES.find(candidate => candidate === upperAttribute);
+    if (known === undefined) refuse('attribute', oracleError(ORACLE_ERRORS.ORA_29355, upperAttribute));
+    const upperValue = value.toUpperCase();
+    const index = pending.mappings.findIndex(mapping => mapping.attribute === known && mapping.value === upperValue);
+    if (consumerGroup === null) {
+      if (index >= 0) pending.mappings.splice(index, 1);
+      return;
+    }
+    const group = consumerGroup.toUpperCase();
+    if (!pending.groups.has(group)) refuse('missing-group', oracleError(ORACLE_ERRORS.ORA_29368, group));
+    const mapping: GroupMapping = { attribute: known, value: upperValue, consumerGroup: group };
+    if (index >= 0) pending.mappings[index] = mapping;
+    else pending.mappings.push(mapping);
+  }
+
+  setConsumerGroupMappingPriorities(priorities: readonly number[]): void {
+    const pending = this.requirePending();
+    if (priorities[0] !== 1) refuse('explicit-priority', ORACLE_ERRORS.ORA_56704);
+    if (new Set(priorities).size !== priorities.length) refuse('duplicate-priority', ORACLE_ERRORS.ORA_29378);
+    MAPPING_PRIORITY_ATTRIBUTES.forEach((attribute, index) => pending.priorities.set(attribute, priorities[index]));
+  }
+
+  initialConsumerGroup(username: string): string {
+    const upper = username.toUpperCase();
+    return this.current.mappings.find(mapping => mapping.attribute === 'ORACLE_USER' && mapping.value === upper)?.consumerGroup
+      ?? DEFAULT_CONSUMER_GROUP;
+  }
+
+  resolveSession(session: SessionMappingIdentity): SessionGroupResolution {
+    const matched = this.matchingMapping(session);
+    const wanted = matched?.consumerGroup ?? this.initialConsumerGroup(session.username);
+    return {
+      consumerGroup: this.current.planTreeIncludes(this.topPlan, wanted) ? wanted : OTHER_GROUPS,
+      mappingAttribute: matched?.attribute ?? null,
+      mappedConsumerGroup: matched?.consumerGroup ?? null,
+    };
+  }
+
+  groupId(name: string): number | null {
+    return this.current.groups.get(name)?.id ?? null;
+  }
+
+  recordRequest(group: string): void {
+    this.requests.set(group, (this.requests.get(group) ?? 0) + 1);
+  }
+
+  requestsOf(group: string): number {
+    return this.requests.get(group) ?? 0;
+  }
+
+  resetRuntimeStatistics(): void {
+    this.requests.clear();
+  }
+
+  private matchingMapping(session: SessionMappingIdentity): GroupMapping | null {
+    for (const [attribute] of this.current.prioritiesInOrder()) {
+      if (attribute === 'EXPLICIT') continue;
+      const key = mappingKey(attribute, session)?.toUpperCase();
+      if (key === undefined) continue;
+      const mapping = this.current.mappings.find(candidate => candidate.attribute === attribute && candidate.value === key);
+      if (mapping !== undefined) return mapping;
+    }
+    return null;
+  }
+
+  resolveSwitchTarget(group: string, executionSeconds: number): string | null {
+    const directive = this.current.directives.find(candidate => candidate.plan === this.topPlan && candidate.groupOrSubplan === group.toUpperCase());
+    if (!directive || directive.switchTime === null || directive.switchGroup === null) return null;
+    return executionSeconds >= directive.switchTime ? directive.switchGroup : null;
+  }
+
+  private requirePending(): ResourceCatalog {
+    if (this.pending === null) refuse('pending', ORACLE_ERRORS.ORA_29371);
+    return this.pending;
+  }
+
+  private validate(catalog: ResourceCatalog): void {
+    for (const plan of catalog.plans.values()) {
+      if (!plan.subPlan && !catalog.planTreeIncludes(plan.name, OTHER_GROUPS)) {
+        refuse('other-groups', oracleError(ORACLE_ERRORS.ORA_29377, plan.name));
       }
     }
-    return 'OTHER_GROUPS';
-  }
-
-  private matches(m: GroupMapping, s: {
-    username: string; service: string; osUser: string;
-    program: string; machine: string;
-    module: string | null; action: string | null;
-    clientIdentifier: string | null;
-  }): boolean {
-    const want = m.value.toUpperCase();
-    switch (m.attribute) {
-      case 'ORACLE_USER':    return s.username.toUpperCase() === want;
-      case 'SERVICE_NAME':   return s.service.toUpperCase() === want;
-      case 'CLIENT_OS_USER': return s.osUser.toUpperCase() === want;
-      case 'CLIENT_PROGRAM': return s.program.toUpperCase() === want;
-      case 'CLIENT_MACHINE': return s.machine.toUpperCase() === want;
-      case 'CLIENT_ID':      return (s.clientIdentifier ?? '').toUpperCase() === want;
-      case 'MODULE_NAME':    return (s.module ?? '').toUpperCase() === want;
-      case 'MODULE_NAME_ACTION':
-        return `${s.module}.${s.action}`.toUpperCase() === want;
-      case 'SERVICE_MODULE':
-        return `${s.service}.${s.module}`.toUpperCase() === want;
-      case 'SERVICE_MODULE_ACTION':
-        return `${s.service}.${s.module}.${s.action}`.toUpperCase() === want;
+    for (const plan of catalog.plans.values()) {
+      if (plan.method === 'RATIO') continue;
+      for (let level = 0; level < MANAGEMENT_LEVELS; level++) {
+        const sum = catalog.directivesOf(plan.name).reduce((total, directive) => total + directive.mgmt[level], 0);
+        if (sum > 100) refuse('validation', ORACLE_ERRORS.ORA_29382, oracleError(ORACLE_ERRORS.ORA_29375, sum, level + 1, plan.name));
+      }
     }
-    return false;
+    const missing = catalog.mappings.find(mapping => !catalog.groups.has(mapping.consumerGroup));
+    if (missing !== undefined) refuse('validation', ORACLE_ERRORS.ORA_29382, oracleError(ORACLE_ERRORS.ORA_29368, missing.consumerGroup));
   }
-
-  /** Per-directive switch-after-N-seconds — used by the active manager. */
-  resolveSwitchTarget(group: string, executionSeconds: number): string | null {
-    const upper = group.toUpperCase();
-    const plan = this.activePlan;
-    const d = this.directives.find(x =>
-      x.plan.toUpperCase() === plan && x.groupOrSubplan.toUpperCase() === upper);
-    if (!d || d.switchTime === null || d.switchGroup === null) return null;
-    return executionSeconds >= d.switchTime ? d.switchGroup : null;
-  }
-
-  // ── Snapshots ─────────────────────────────────────────────────────
-
-  getPlans(): readonly ResourcePlan[] { return [...this.plans.values()]; }
-  getConsumerGroups(): readonly ConsumerGroup[] { return [...this.groups.values()]; }
-  getDirectives(): readonly PlanDirective[] { return this.directives; }
-  getMappings(): readonly GroupMapping[] { return this.mappings; }
 }

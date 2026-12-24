@@ -8,13 +8,13 @@ const outcome = (ctx: LinuxCommandContext, args: string[]) => runHostnamectl(ctx
 
 export const hostnamectlCommand: LinuxCommand = {
   name: 'hostnamectl',
-  ignoresStdin: true,
   package: 'systemd',
   needsNetworkContext: true,
   ownsHelpOption: true,
   manSection: 1,
   usage: 'hostnamectl [OPTIONS...] COMMAND ...',
   help: 'hostnamectl - query or change system hostname',
-  run: async (ctx, args) => commandResultOf(await outcome(ctx, args)).interleaved,
-  runWithStatus: async (ctx, args) => completeLinesResultOf(await outcome(ctx, args)),
+  run: (ctx, args) => commandResultOf(outcome(ctx, args)).interleaved,
+  runWithStatusSync: (ctx, args) => completeLinesResultOf(outcome(ctx, args)),
+  rehearseForPolkit: outcome,
 };

@@ -66,6 +66,28 @@ export class RndcChannel {
         const result = this.bind9.secureRootsReport();
         return result.ok ? '' : `rndc: 'secroots' failed: ${result.error}`;
       }
+      case 'trace': {
+        const result = this.bind9.setDebugLevel(rest[0] === undefined ? null : /^\d+$/.test(rest[0]) ? Number(rest[0]) : Number.NaN);
+        return result.ok ? '' : `rndc: 'trace' failed: ${result.error}`;
+      }
+      case 'notrace':
+        this.bind9.clearDebugLevel();
+        return '';
+      case 'tsig-list':
+        return this.bind9.tsigList();
+      case 'notify':
+      case 'refresh': {
+        if (rest[0] === undefined) return `rndc: '${command}' failed: unexpected end of input`;
+        const done = command === 'notify' ? this.bind9.notifyZone(rest[0]) : this.bind9.refreshZone(rest[0]);
+        if (done.ok) return `zone ${command} queued`;
+        if (done.error === 'failure') return `rndc: 'refresh' failed: failure\nnot a secondary, mirror, or stub zone`;
+        return `rndc: '${command}' failed: ${done.error}\nno matching zone '${rest[0]}' in any view`;
+      }
+      case 'zonestatus': {
+        if (rest[0] === undefined) return "rndc: 'zonestatus' failed: unexpected end of input";
+        const status = this.bind9.zoneStatus(rest[0]);
+        return status.ok === false ? `rndc: 'zonestatus' failed: ${status.error}\nno matching zone '${rest[0]}' in any view` : status.lines.join('\n');
+      }
       case 'validation':
         return this.validation(rest[0]);
       default:
@@ -77,7 +99,7 @@ export class RndcChannel {
     return [
       `version: ${bindStatusVersion()}`,
       `number of zones: ${this.bind9.zoneCount()} (0 automatic)`,
-      'debug level: 0',
+      `debug level: ${this.bind9.getDebugLevel()}`,
       'xfers running: 0',
       'xfers deferred: 0',
       'soa queries in progress: 0',

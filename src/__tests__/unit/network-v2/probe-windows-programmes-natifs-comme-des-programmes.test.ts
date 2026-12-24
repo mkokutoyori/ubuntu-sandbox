@@ -61,6 +61,7 @@ function machine(): { pc: WindowsPC; ps: (line: string) => Promise<string> } {
   const pc = new WindowsPC('windows-pc', 'WIN-NAT');
   pc.powerOn();
   pc.configureInterface('eth0', new IPAddress('10.0.0.5'), new SubnetMask('255.255.255.0'));
+  pc.setCurrentUser('Administrator');
   const sub = PowerShellSubShell.create(pc).subShell;
   return { pc, ps: async line => (await sub.processLine(line)).output.join('\n') };
 }

@@ -7,6 +7,10 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2 } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 
+function rowFlags(): string[] {
+  return ['NO', 'NO', 'NO', 'NO', 'NO'];
+}
+
 registerView({
   name: 'DBA_TRIGGERS',
   comment: 'Database triggers',
@@ -29,30 +33,42 @@ registerView({
         { name: 'DESCRIPTION', dataType: oracleVarchar2(4000) },
         { name: 'ACTION_TYPE', dataType: oracleVarchar2(11) },
         { name: 'TRIGGER_BODY', dataType: oracleVarchar2(4000) },
+        { name: 'CROSSEDITION', dataType: oracleVarchar2(7) },
+        { name: 'BEFORE_STATEMENT', dataType: oracleVarchar2(3) },
+        { name: 'BEFORE_ROW', dataType: oracleVarchar2(3) },
+        { name: 'AFTER_ROW', dataType: oracleVarchar2(3) },
+        { name: 'AFTER_STATEMENT', dataType: oracleVarchar2(3) },
+        { name: 'INSTEAD_OF_ROW', dataType: oracleVarchar2(3) },
+        { name: 'FIRE_ONCE', dataType: oracleVarchar2(3) },
+        { name: 'APPLY_SERVER_ONLY', dataType: oracleVarchar2(3) },
       ],
       [
         ...triggers.map(t => [
           t.schema, t.name,
-          t.timing === 'INSTEAD OF' ? 'INSTEAD OF' : (t.forEachRow ? `${t.timing} EACH ROW` : t.timing),
+          t.timing === 'INSTEAD OF' ? 'INSTEAD OF' : `${t.timing} ${t.forEachRow ? 'EACH ROW' : 'STATEMENT'}`,
           t.events.join(' OR '),
-          t.tableSchema, 'TABLE', t.tableName,
-          null, 'REFERENCING NEW AS NEW OLD AS OLD', null,
+          t.tableSchema, storage.viewExists(t.tableSchema, t.tableName) ? 'VIEW' : 'TABLE', t.tableName,
+          null, 'REFERENCING NEW AS NEW OLD AS OLD', t.whenCondition ?? null,
           t.enabled ? 'ENABLED' : 'DISABLED',
-          `${t.timing} ${t.events.join(' OR ')} ON ${t.tableSchema}.${t.tableName}`,
+          t.description ?? `${t.timing} ${t.events.join(' OR ')} ON ${t.tableSchema}.${t.tableName}`,
           'PL/SQL',
           t.body,
+          'NO',
+          ...rowFlags(),
+          'YES', 'NO',
         ]),
         ...sysTriggers.map(s => [
           s.owner, s.name,
           `${s.timing} EVENT`,
-          s.event,
-          s.scopeSchema ?? '', s.scope,                       // TABLE_OWNER, BASE_OBJECT_TYPE
-          s.scopeSchema ?? '',
-          null, '', null,
+          s.cataloguedEvents,
+          s.scopeSchema ?? 'SYS', s.scope,
+          null,
+          null, 'REFERENCING NEW AS NEW OLD AS OLD', s.whenCondition,
           s.enabled ? 'ENABLED' : 'DISABLED',
-          `${s.timing} ${s.event} ON ${s.scope === 'DATABASE' ? 'DATABASE' : `${s.scopeSchema}.SCHEMA`}`,
+          s.description,
           'PL/SQL',
           s.body,
+          'NO', 'NO', 'NO', 'NO', 'NO', 'NO', 'YES', 'NO',
         ]),
       ],
     );

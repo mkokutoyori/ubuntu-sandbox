@@ -1,3 +1,5 @@
+import { autoPair, type PairEdit } from '@/terminal/completion/sql/autoPair';
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * TerminalSession — Abstract base class for all terminal sessions.
  *
@@ -29,6 +31,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { Equipment, type HostCapableDevice } from '@/network';
 import { SessionInputHost as SessionInputHostCtor } from './SessionInputHost';
 import { TerminalAsyncRuntime } from '@/terminal/async';
+import { plainPrompt } from '@/bash/runtime/PromptString';
 import { parseAnsiToSegments } from '@/terminal/core/OutputFormatter';
 import type { AsyncJobContext, AsyncJobHandle, AsyncJobSpec } from '@/terminal/async';
 import { QueuedTerminalIO } from '@/network/protocols/ssh/session/QueuedTerminalIO';
@@ -44,6 +47,7 @@ import { createRemoteEditorController } from '@/terminal/editors/RemoteEditorCon
 import { parseEditorLaunch, type NanoLaunch } from '@/network/devices/linux/editors/editorLaunch';
 import { matchFullScreenProgram } from '@/network/devices/linux/editors/FullScreenPrograms';
 import { installDefaultEditors } from '@/network/devices/linux/editors/registerEditors';
+import { completedWordStart, describeLineEdit, opensCompletion, rewritesLine } from '@/terminal/completion/popupTyping';
 
 // ─── Constants ────────────────────────────────────────────────────
 
@@ -106,6 +110,7 @@ export interface OutputLine {
    * scrollback (the `@` would appear to belong to a foreign vendor).
    */
   promptText?: string;
+  promptSegments?: TextSegment[];
 }
 
 /**
@@ -247,17 +252,63 @@ export class DeviceOfflineError extends Error {
 
 // ─── Abstract Base Class ──────────────────────────────────────────
 
+export interface CompletionPopup {
+  readonly items: readonly CompletionItem[];
+  readonly selected: number;
+  readonly start: number;
+  readonly end: number;
+}
+
+export interface CompletionPopupSource {
+  readonly line: string;
+  readonly items: readonly CompletionItem[];
+  readonly start: number;
+  readonly end: number;
+}
+
 export abstract class TerminalSession {
   readonly id: string;
   device: HostCapableDevice;
 
   // ── Observable state ──
   lines: OutputLine[] = [];
-  history: string[] = [];
+  protected typedLines: readonly string[] = [];
+  get history(): readonly string[] { return this.typedLines; }
+  set history(lines: readonly string[]) { this.typedLines = lines; }
   historyIndex: number = -1;
   private _input: string = '';
   get input(): string { return this._input; }
-  set input(v: string) { this._input = v; }
+  set input(v: string) {
+    if (v !== this._input) this._caret = null;
+    this._input = v;
+  }
+  private _caret: number | null = null;
+  private caretPlacement: number | null = null;
+  placeCaret(position: number): void {
+    this._caret = position;
+    this.caretPlacement = position;
+    this.notifyNow();
+  }
+  protected autoPairing(): boolean { return false; }
+  inputDiagnosis(): string | null { return null; }
+  autoPairEdit(previous: string, value: string, caret: number | null): PairEdit | null {
+    if (caret === null || !this.autoPairing()) return null;
+    return autoPair(previous, value, caret);
+  }
+  takeCaretPlacement(): number | null {
+    const placement = this.caretPlacement;
+    this.caretPlacement = null;
+    return placement;
+  }
+  get caret(): number | null { return this._caret; }
+  setCaret(position: number | null): void {
+    if (position === this._caret) return;
+    this._caret = position;
+    this.notifyNow();
+  }
+  protected caretWithin(line: string): number {
+    return this._caret === null ? line.length : Math.min(this._caret, line.length);
+  }
   inputMode: InputMode = { type: 'normal' };
   disposed: boolean = false;
 
@@ -541,6 +592,7 @@ export abstract class TerminalSession {
   private listenerFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
   protected notify(): void {
+    this.trackPopupEdit();
     this._version++;
     if (this.listenerFlushTimer !== null) return;
     const wait = LISTENER_MIN_INTERVAL_MS - (performance.now() - this.lastListenerFlushMs);
@@ -552,6 +604,16 @@ export abstract class TerminalSession {
       this.listenerFlushTimer = null;
       this.flushListeners();
     }, wait);
+  }
+
+  protected notifyNow(): void {
+    this.trackPopupEdit();
+    this._version++;
+    if (this.listenerFlushTimer !== null) {
+      clearTimeout(this.listenerFlushTimer);
+      this.listenerFlushTimer = null;
+    }
+    this.flushListeners();
   }
 
   private flushListeners(): void {
@@ -723,7 +785,7 @@ export abstract class TerminalSession {
 
   setInput(value: string): void {
     this.input = sanitiseInput(value);
-    this.notify();
+    this.notifyNow();
   }
 
   // ── Interactive input API (password prompts, GECOS, SQL*Plus, etc.) ──
@@ -878,7 +940,7 @@ export abstract class TerminalSession {
   }
   setPasswordBuf(value: string): void {
     this._passwordBuf = value;
-    this.notify();
+    this.notifyNow();
   }
 
   getInputBuf(): string {
@@ -886,7 +948,7 @@ export abstract class TerminalSession {
   }
   setInputBuf(value: string): void {
     this._inputBuf = value;
-    this.notify();
+    this.notifyNow();
   }
 
   private pushLine(line: OutputLine, record: RecordedEventType | null, silent = false): void {
@@ -912,7 +974,8 @@ export abstract class TerminalSession {
    * for the transcript.
    */
   addEchoLine(promptText: string, command: string, type: string = 'prompt'): void {
-    this.pushLine({ id: nextLineId(), text: command, type, promptText }, 'input');
+    const promptSegments = this.promptSegmentsOf(promptText);
+    this.pushLine({ id: nextLineId(), text: command, type, promptText, ...(promptSegments === null ? {} : { promptSegments }) }, 'input');
   }
 
   /**
@@ -1454,7 +1517,7 @@ export abstract class TerminalSession {
 
   protected pushHistory(cmd: string): void {
     if (cmd) {
-      this.history = [...this.history.slice(-199), cmd];
+      this.typedLines = [...this.typedLines.slice(-199), cmd];
       this.historyIndex = -1;
     }
   }
@@ -1526,6 +1589,10 @@ export abstract class TerminalSession {
     return true;
   }
 
+  protected executeInFlow(command: string): Promise<string> {
+    return this.executeOnDevice(command);
+  }
+
   protected startFlowFromSteps(
     steps: InteractiveStep[],
     command: string,
@@ -1542,7 +1609,7 @@ export abstract class TerminalSession {
         ['original_command', command],
         ...(extraMetadata ?? []),
       ]),
-      executeCommand: async (cmd: string) => this.executeOnDevice(cmd),
+      executeCommand: async (cmd: string) => this.executeInFlow(cmd),
       onOutput: (text: string, lineType?: string) => {
         this.addLine(text, lineType || 'normal');
       },
@@ -1724,9 +1791,17 @@ export abstract class TerminalSession {
       this.notify();
       return;
     }
-    this.addLine(`${this.getPrompt()}${this.input}${this.interruptEcho()}`, this.interruptLineType);
+    const typed = `${this.input}${this.interruptEcho()}`;
+    const segments = this.promptSegmentsOf(this.getPrompt());
+    if (segments === null) this.addLine(`${this.getPrompt()}${typed}`, this.interruptLineType);
+    else this.pushLine({ id: nextLineId(), text: `${this.getPrompt()}${typed}`, type: this.interruptLineType, segments: [...segments, { text: typed }] }, 'output');
     this.input = '';
     this.notify();
+  }
+
+  promptSegmentsOf(promptText: string): TextSegment[] | null {
+    const styled = this.getStyledPrompt();
+    return styled !== promptText && plainPrompt(styled) === promptText ? parseAnsiToSegments(styled) : null;
   }
 
   protected readonly interruptLineType: string = 'normal';
@@ -1817,7 +1892,7 @@ export abstract class TerminalSession {
    * `computeGhostSuggestion()`, never this.
    */
   getGhostSuggestion(): string | null {
-    if (!this._ghostTextEnabled) return null;
+    if (!this._ghostTextEnabled || this.lastEditDeleted) return null;
     return this.computeGhostSuggestion();
   }
 
@@ -1829,13 +1904,157 @@ export abstract class TerminalSession {
     return null;
   }
 
+  private popupIndex = -1;
+  private popupActive = false;
+  private popupForced = false;
+  private popupAnchor: number | null = null;
+  private popupTrackedLine: string | null = null;
+  private popupTrackedCaret = 0;
+  private popupProgrammaticEdit = false;
+  private popupWordStart: number | null = null;
+  private lastEditDeleted = false;
+
+  protected popupSource(): CompletionPopupSource | null {
+    return null;
+  }
+
+  protected popupLineNow(): string | null {
+    return null;
+  }
+
+  protected writePopupLine(_text: string, _caret: number): void {}
+
+  private closePopup(): void {
+    this.popupActive = false;
+    this.popupForced = false;
+    this.popupAnchor = null;
+    this.popupWordStart = null;
+    this.popupIndex = -1;
+  }
+
+  private trackPopupEdit(): void {
+    const line = this.popupLineNow?.() ?? null;
+    if (line === null) {
+      this.popupTrackedLine = null;
+      this.lastEditDeleted = false;
+      return;
+    }
+    const caret = this.caretWithin(line);
+    const previousLine = this.popupTrackedLine ?? '';
+    const previousCaret = this.popupTrackedLine === null ? 0 : this.popupTrackedCaret;
+    this.popupTrackedLine = line;
+    this.popupTrackedCaret = caret;
+    if (line === previousLine) {
+      if (caret !== previousCaret && caret !== this.popupAnchor) this.closePopup();
+      return;
+    }
+    const programmatic = this.popupProgrammaticEdit;
+    this.popupProgrammaticEdit = false;
+    this.popupIndex = -1;
+    const edit = describeLineEdit(previousLine, previousCaret, line);
+    this.lastEditDeleted = !programmatic && edit !== null && edit.inserted === '';
+    if (programmatic || edit === null) {
+      this.closePopup();
+      return;
+    }
+    this.popupAnchor = edit.anchor;
+    if (edit.inserted === '') {
+      if (this.popupWordStart !== null && edit.anchor < this.popupWordStart) this.closePopup();
+      return;
+    }
+    if (!opensCompletion(edit.inserted)) {
+      this.closePopup();
+      return;
+    }
+    this.popupActive = true;
+    this.popupWordStart = completedWordStart(line, edit.anchor);
+  }
+
+  getCompletionPopup(): CompletionPopup | null {
+    if (!this._ghostTextEnabled) return null;
+    this.trackPopupEdit();
+    if (!this.popupActive) return null;
+    const source = this.popupSource();
+    if (source === null || source.items.length === 0) return null;
+    const caret = this.caretWithin(source.line);
+    const typed = source.line.slice(source.start, caret);
+    if (typed === '' && !this.popupForced && !source.line.slice(0, caret).endsWith('.')) return null;
+    const items = [...source.items, ...this.historyItems(source)];
+    if (items.length === 1 && items[0].text === typed) return null;
+    return { items: items.slice(0, 60), selected: this.popupIndex, start: source.start, end: source.end };
+  }
+
+  acceptCompletionItem(index: number): boolean {
+    const popup = this.getCompletionPopup();
+    if (popup === null || index < 0 || index >= popup.items.length) return false;
+    this.acceptPopupItem(popup, index, popup.end);
+    return true;
+  }
+
+  private acceptPopupItem(popup: CompletionPopup, index: number, replaceUntil: number): void {
+    const source = this.popupSource();
+    if (source === null) return;
+    const chosen = popup.items[index];
+    this.popupProgrammaticEdit = true;
+    this.closePopup();
+    this.writePopupLine(source.line.slice(0, popup.start) + chosen.text + source.line.slice(replaceUntil), popup.start + chosen.text.length);
+    this.notify();
+  }
+
+  private historyItems(source: CompletionPopupSource): CompletionItem[] {
+    const line = source.line;
+    if (source.start !== 0 || line.trim() === '' || this.caretWithin(line) !== line.length) return [];
+    const seen = new Set<string>();
+    const found: CompletionItem[] = [];
+    for (const entry of [...this.history].reverse()) {
+      const trimmed = entry.trim();
+      if (trimmed.length <= line.length || !trimmed.toLowerCase().startsWith(line.toLowerCase()) || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      found.push({ text: trimmed, kind: 'history', detail: 'history', tier: 9 });
+    }
+    return found;
+  }
+
+  protected handlePopupKey(e: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean }): boolean {
+    this.trackPopupEdit();
+    this.popupProgrammaticEdit = rewritesLine(e);
+    if (this._ghostTextEnabled && e.ctrlKey && e.key === ' ') {
+      const source = this.popupSource();
+      if (source === null) return false;
+      this.popupActive = true;
+      this.popupForced = true;
+      this.popupWordStart = completedWordStart(source.line, this.caretWithin(source.line));
+      this.popupIndex = -1;
+      this.notify();
+      return true;
+    }
+    if (e.ctrlKey || e.altKey || e.metaKey) return false;
+    const popup = this.getCompletionPopup();
+    if (popup === null) return false;
+    const last = popup.items.length - 1;
+    if (e.key === 'ArrowDown') { this.popupIndex = Math.min(popup.selected + 1, last); this.notify(); return true; }
+    if (e.key === 'ArrowUp' && popup.selected >= 0) { this.popupIndex = popup.selected - 1; this.notify(); return true; }
+    if (e.key === 'Escape') { this.closePopup(); this.notify(); return true; }
+    if (e.key === 'Tab') { this.acceptPopupItem(popup, Math.max(popup.selected, 0), popup.end); return true; }
+    if (e.key === 'Enter' && popup.selected >= 0) {
+      const source = this.popupSource();
+      this.acceptPopupItem(popup, popup.selected, source === null ? popup.end : this.caretWithin(source.line));
+      return true;
+    }
+    return false;
+  }
+
   /** Accept the current ghost suggestion into the input buffer. */
   acceptGhost(): boolean {
     const ghost = this.getGhostSuggestion();
     if (ghost === null || ghost.length === 0) return false;
-    this.input += ghost;
+    this.appendAcceptedGhost(ghost);
     this.notify();
     return true;
+  }
+
+  protected appendAcceptedGhost(ghost: string): void {
+    this.input += ghost;
   }
 
   /** Return the current prompt string for the input line. */
@@ -1881,22 +2100,8 @@ export abstract class TerminalSession {
     return { active: false, chain: [], current: null };
   }
 
-  /**
-   * La decomposition `user@hote:chemin$` de l'invite, quand elle a un
-   * sens.
-   *
-   * `foreign: true` est la reponse « mon invite n'a pas cette forme,
-   * rends `getPrompt()` tel quel » — et c'est la reponse JUSTE pour tout
-   * ce qui n'est pas un interprete bash : un FortiGate ecrit
-   * `FGT1 (policy) # `, un ASA `ciscoasa(config)# `. Le rendu appelait
-   * cette methode sous le meme cast que la banniere SSH, avec la meme
-   * consequence : l'appel levait et le terminal ne s'ouvrait pas.
-   */
-  getPromptParts(): {
-    user: string; hostname: string; path: string; promptChar: string;
-    foreign?: boolean;
-  } {
-    return { user: '', hostname: '', path: '', promptChar: '', foreign: true };
+  getStyledPrompt(): string {
+    return this.getPrompt();
   }
 
   /**

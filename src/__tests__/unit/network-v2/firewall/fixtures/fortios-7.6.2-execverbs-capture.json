@@ -1,0 +1,552 @@
+{
+ "image": "FortiGate-VM64-KVM v7.6.2 build3462 (GA.F), run under QEMU",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "command": "config system console",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 0
+  },
+  {
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": "",
+   "index": 1
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": "",
+   "index": 2
+  },
+  {
+   "command": "execute api-user",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 3
+  },
+  {
+   "command": "execute api-user zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 4
+  },
+  {
+   "command": "execute central-mgmt",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 5
+  },
+  {
+   "command": "execute central-mgmt zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 6
+  },
+  {
+   "command": "execute cfg",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 7
+  },
+  {
+   "command": "execute cfg zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 8
+  },
+  {
+   "command": "execute cpu",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 9
+  },
+  {
+   "command": "execute cpu zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 10
+  },
+  {
+   "command": "execute dhcp",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 11
+  },
+  {
+   "command": "execute dhcp zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 12
+  },
+  {
+   "command": "execute dhcp6",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 13
+  },
+  {
+   "command": "execute dhcp6 zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 14
+  },
+  {
+   "command": "execute extender",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 15
+  },
+  {
+   "command": "execute extender zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 16
+  },
+  {
+   "command": "execute fabric-vpn",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 17
+  },
+  {
+   "command": "execute fabric-vpn zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 18
+  },
+  {
+   "command": "execute firewall",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 19
+  },
+  {
+   "command": "execute firewall zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 20
+  },
+  {
+   "command": "execute fortitoken",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 21
+  },
+  {
+   "command": "execute fortitoken zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 22
+  },
+  {
+   "command": "execute fsso",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 23
+  },
+  {
+   "command": "execute fsso zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 24
+  },
+  {
+   "command": "execute ha",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 25
+  },
+  {
+   "command": "execute ha zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 26
+  },
+  {
+   "command": "execute interface",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 27
+  },
+  {
+   "command": "execute interface zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 28
+  },
+  {
+   "command": "execute internet-service4",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 29
+  },
+  {
+   "command": "execute internet-service4 zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 30
+  },
+  {
+   "command": "execute internet-service6",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 31
+  },
+  {
+   "command": "execute internet-service6 zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 32
+  },
+  {
+   "command": "execute ipam",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 33
+  },
+  {
+   "command": "execute ipam zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 34
+  },
+  {
+   "command": "execute log",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 35
+  },
+  {
+   "command": "execute log zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 36
+  },
+  {
+   "command": "execute mem",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 37
+  },
+  {
+   "command": "execute mem zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 38
+  },
+  {
+   "command": "execute mrouter",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 39
+  },
+  {
+   "command": "execute mrouter zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 40
+  },
+  {
+   "command": "execute mrouter6",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 41
+  },
+  {
+   "command": "execute mrouter6 zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 42
+  },
+  {
+   "command": "execute ping-options",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 43
+  },
+  {
+   "command": "execute ping-options zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 44
+  },
+  {
+   "command": "execute ping6-options",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 45
+  },
+  {
+   "command": "execute ping6-options zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 46
+  },
+  {
+   "command": "execute report",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 47
+  },
+  {
+   "command": "execute report zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 48
+  },
+  {
+   "command": "execute revision",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 49
+  },
+  {
+   "command": "execute revision zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 50
+  },
+  {
+   "command": "execute router",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 51
+  },
+  {
+   "command": "execute router zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 52
+  },
+  {
+   "command": "execute sdn",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 53
+  },
+  {
+   "command": "execute sdn zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 54
+  },
+  {
+   "command": "execute sdn-vpn",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 55
+  },
+  {
+   "command": "execute sdn-vpn zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 56
+  },
+  {
+   "command": "execute speed-test-options",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 57
+  },
+  {
+   "command": "execute speed-test-options zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 58
+  },
+  {
+   "command": "execute ssh-options",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 59
+  },
+  {
+   "command": "execute ssh-options zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 60
+  },
+  {
+   "command": "execute switch-controller",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 61
+  },
+  {
+   "command": "execute switch-controller zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 62
+  },
+  {
+   "command": "execute telnet-options",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 63
+  },
+  {
+   "command": "execute telnet-options zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 64
+  },
+  {
+   "command": "execute traceroute-options",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 65
+  },
+  {
+   "command": "execute traceroute-options zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 66
+  },
+  {
+   "command": "execute usb-disk",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 67
+  },
+  {
+   "command": "execute usb-disk zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 68
+  },
+  {
+   "command": "execute vpn",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 69
+  },
+  {
+   "command": "execute vpn zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 70
+  },
+  {
+   "command": "execute webfilter",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 71
+  },
+  {
+   "command": "execute webfilter zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 72
+  },
+  {
+   "command": "execute wireless-controller",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 73
+  },
+  {
+   "command": "execute wireless-controller zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 74
+  },
+  {
+   "command": "execute system",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 75
+  },
+  {
+   "command": "execute system zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 76
+  },
+  {
+   "command": "execute tac",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 77
+  },
+  {
+   "command": "execute tac zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 78
+  },
+  {
+   "command": "execute clear",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 79
+  },
+  {
+   "command": "execute clear zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 80
+  },
+  {
+   "command": "execute fortitoken-mobile",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 81
+  },
+  {
+   "command": "execute fortitoken-mobile zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 82
+  },
+  {
+   "command": "execute fortitoken-cloud",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 83
+  },
+  {
+   "command": "execute fortitoken-cloud zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 84
+  },
+  {
+   "command": "execute policy-packet-capture",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 85
+  },
+  {
+   "command": "execute policy-packet-capture zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 86
+  },
+  {
+   "command": "execute update-list",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 87
+  },
+  {
+   "command": "execute update-list zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 88
+  },
+  {
+   "command": "execute",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 89
+  },
+  {
+   "command": "execute zzzbogus",
+   "prompt": "vr-fortinet #",
+   "output": "command parse error before 'zzzbogus'\nCommand fail. Return code -61",
+   "index": 90
+  }
+ ]
+}

@@ -1,4 +1,4 @@
-import type { IPv4Packet, IPv6Packet, MACAddress } from '../../../core/types';
+import type { IPv4Packet, IPv6Address, IPv6Packet, MACAddress } from '../../../core/types';
 import type { FirewallSession } from '../session/SessionTable';
 import type { FlowDirection } from '../session/TcpStateMachine';
 import type { SecurityRule } from '../model/SecurityRule';
@@ -34,8 +34,10 @@ export type VerdictReason =
   | 'zone-mismatch'
   | 'interface-down'
   | 'ttl-expired'
+  | 'blackhole-route'
   | 'mtu-exceeded-df'
   | 'dos-anomaly'
+  | 'banned-source'
   | 'reverse-path-failed'
   | 'shaper-exceeded';
 
@@ -81,6 +83,7 @@ export interface PacketContext {
   matchedPolicy?: SecurityRule;
   destinationTranslated?: boolean;
   destinationNatRuleId?: string;
+  translatedToIpv6?: { readonly address: IPv6Address; readonly port: number };
   policyRouteId?: string;
   policyRouteGateway?: string;
 

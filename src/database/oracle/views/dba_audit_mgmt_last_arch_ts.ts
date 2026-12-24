@@ -1,33 +1,21 @@
-/**
- * DBA_AUDIT_MGMT_LAST_ARCH_TS — last archive timestamps recorded by
- * DBMS_AUDIT_MGMT.SET_LAST_ARCHIVE_TIMESTAMP. The simulator carries
- * one entry per audit-trail kind so the dictionary is non-empty.
- */
-
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
-
-const TRAILS = [
-  'STANDARD AUDIT TRAIL',
-  'FINE GRAINED AUDIT TRAIL',
-  'OS AUDIT TRAIL',
-  'XML AUDIT TRAIL',
-  'UNIFIED AUDIT TRAIL',
-];
+import { oracleTimestamp } from '../../engine/catalog/DataType';
+import { TRAIL_LABEL } from '../security/audit/management/AuditManagement';
 
 registerView({
   name: 'DBA_AUDIT_MGMT_LAST_ARCH_TS',
-  comment: 'Last archive timestamps for audit trails',
-  query() {
+  comment: 'Last archive timestamps of the audit trails',
+  query({ catalog, instance }) {
+    const rows = (catalog.auditManagement?.lastArchiveRows() ?? [])
+      .map(r => [TRAIL_LABEL[r.trail], 0, r.timestamp.toISOString(), instance.getDbId(), '0', instance.config.sid]);
     return queryResult(
       [
-        col.str('AUDIT_TRAIL', 24),
-        col.str('RAC_INSTANCE', 8),
-        col.str('CONTAINER_GUID', 32),
-        col.str('LAST_ARCHIVE_TS', 30),
+        col.str('AUDIT_TRAIL', 25), col.num('RAC_INSTANCE'), { name: 'LAST_ARCHIVE_TS', dataType: oracleTimestamp(6) },
+        col.num('DATABASE_ID'), col.str('CONTAINER_GUID', 33), col.str('DB_UNIQUE_NAME', 257),
       ],
-      TRAILS.map(t => [t, '0', '0', '01-JAN-1970 00:00:00 +00:00'])
+      rows,
     );
   },
 });

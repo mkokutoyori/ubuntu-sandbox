@@ -1,0 +1,74 @@
+[
+ {
+  "capture": "macsec-encrypted",
+  "hex": "3e6ff374237c2eb73f3995c388e52c00000000482eb73f3995c3000150c68aabf6822b69adc7f4bca4d8af67543764c9b9274dcb49f57641d6ee5aaa34b117484565fb62d328810db6ce99b3719f73331dbecdfed3dc75a4fe35dd9679c2e4609e0d52ebe80483a317eef359a69237ecd92d194dbb66fdf6781224962d32949213fd",
+  "texts": {
+   "default": "2e:b7:3f:39:95:c3 > 3e:6f:f3:74:23:7c, ethertype 802.1AE MACsec (0x88e5), length 130: an 0, pn 72, flags ECI, sci 2eb73f3995c30001, \n\t0x0000:  50c6 8aab f682 2b69 adc7 f4bc a4d8 af67  P.....+i.......g\n\t0x0010:  5437 64c9 b927 4dcb 49f5 7641 d6ee 5aaa  T7d..'M.I.vA..Z.\n\t0x0020:  34b1 1748 4565 fb62 d328 810d b6ce 99b3  4..HEe.b.(......\n\t0x0030:  719f 7333 1dbe cdfe d3dc 75a4 fe35 dd96  q.s3......u..5..\n\t0x0040:  79c2 e460 9e0d 52eb e804 83a3 17ee f359  y..`..R........Y\n\t0x0050:  a692 37ec d92d 194d bb66 fdf6 7812 2496  ..7..-.M.f..x.$.\n\t0x0060:  2d32 9492 13fd                           -2...."
+  },
+  "args": [
+   "-e"
+  ]
+ },
+ {
+  "capture": "macsec-changed",
+  "hex": "3e6ff374237c2eb73f3995c388e52400000000062eb73f3995c3006f080045000054ab6b4000400127e9c0a87301c0a873020800c5fd07840001a6361a5700000000a51c060000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363772f1e91885faca0b",
+  "texts": {
+   "default": "2e:b7:3f:39:95:c3 > 3e:6f:f3:74:23:7c, ethertype 802.1AE MACsec (0x88e5), length 122: an 0, pn 6, flags CI, sci 2eb73f3995c3006f, \n\t0x0000:  0800 4500 0054 ab6b 4000 4001 27e9 c0a8  ..E..T.k@.@.'...\n\t0x0010:  7301 c0a8 7302 0800 c5fd 0784 0001 a636  s...s..........6\n\t0x0020:  1a57 0000 0000 a51c 0600 0000 0000 1011  .W..............\n\t0x0030:  1213 1415 1617 1819 1a1b 1c1d 1e1f 2021  ...............!\n\t0x0040:  2223 2425 2627 2829 2a2b 2c2d 2e2f 3031  \"#$%&'()*+,-./01\n\t0x0050:  3233 3435 3637 72f1 e918 85fa ca0b       234567r......."
+  },
+  "args": [
+   "-e"
+  ]
+ },
+ {
+  "capture": "macsec-integonly",
+  "hex": "3e6ff374237c2eb73f3995c388e52000000000442eb73f3995c30001080045000054d120400040010634c0a87101c0a8710208007ed803b4000149331a57000000004f15040000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637deba93240fad9a4c3b74722f7470752b",
+  "texts": {
+   "default": "2e:b7:3f:39:95:c3 > 3e:6f:f3:74:23:7c, ethertype 802.1AE MACsec (0x88e5), length 130: an 0, pn 68, flags I, sci 2eb73f3995c30001, ethertype IPv4 (0x0800), 192.168.113.1 > 192.168.113.2: ICMP echo request, id 948, seq 1, length 64"
+  },
+  "args": [
+   "-e"
+  ]
+ },
+ {
+  "capture": "macsec-snap",
+  "hex": "b6b95d808d79caf9df4f509a88e520000000003e",
+  "texts": {
+   "default": "ca:f9:df:4f:50:9a > b6:b9:5d:80:8d:79, ethertype 802.1AE MACsec (0x88e5), length 130:  [|macsec]"
+  },
+  "wireLength": 130,
+  "args": [
+   "-e"
+  ]
+ },
+ {
+  "capture": "macsec-short-shorter",
+  "hex": "b6b95d808d79caf9df4f509a88e5202200000045caf9df4f509a0064080045000020d0df400040110499c0a87201c0a8720296b61a0a000c85843132330a9b01a44db0df5aaa3376eccc",
+  "texts": {
+   "default": "ca:f9:df:4f:50:9a > b6:b9:5d:80:8d:79, ethertype 802.1AE MACsec (0x88e5), length 74: an 0, pn 69, flags I, sl 34, sci caf9df4f509a0064,  [|macsec]"
+  },
+  "args": [
+   "-e"
+  ]
+ },
+ {
+  "capture": "macsec-short-longer",
+  "hex": "b6b95d808d79caf9df4f509a88e5202200000042caf9df4f509a00640800450000202df140004011a787c0a87201c0a8720292531a0a000c89e73132330a079d1505db571783ceb1aec143e4e374",
+  "texts": {
+   "default": "ca:f9:df:4f:50:9a > b6:b9:5d:80:8d:79, ethertype 802.1AE MACsec (0x88e5), length 84: an 0, pn 66, flags I, sl 34, sci caf9df4f509a0064, ethertype IPv4 (0x0800), 192.168.114.1.37459 > 192.168.114.2.6666: UDP, length 4"
+  },
+  "wireLength": 84,
+  "args": [
+   "-e"
+  ]
+ },
+ {
+  "capture": "macsec-short-valid",
+  "hex": "b6b95d808d79caf9df4f509a88e5202200000042caf9df4f509a00640800450000202df140004011a787c0a87201c0a8720292531a0a000c89e73132330a079d1505db571783ceb1aec143e4e374",
+  "texts": {
+   "default": "ca:f9:df:4f:50:9a > b6:b9:5d:80:8d:79, ethertype 802.1AE MACsec (0x88e5), length 78: an 0, pn 66, flags I, sl 34, sci caf9df4f509a0064, ethertype IPv4 (0x0800), 192.168.114.1.37459 > 192.168.114.2.6666: UDP, length 4"
+  },
+  "args": [
+   "-e"
+  ]
+ }
+]

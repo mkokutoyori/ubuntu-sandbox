@@ -151,6 +151,15 @@ function accountChanged(d: EventFields): string {
   ].join('\n\n');
 }
 
+function accountRenamed(d: EventFields): string {
+  return [
+    'The name of an account was changed:',
+    subject(d),
+    `Target Account:\n\tSecurity ID:\t\t${field(d, 'TargetSid')}\n\tAccount Domain:\t\t${field(d, 'TargetDomainName')}\n\tOld Account Name:\t${field(d, 'OldTargetUserName')}\n\tNew Account Name:\t${field(d, 'NewTargetUserName')}`,
+    additionalPrivileges(d),
+  ].join('\n\n');
+}
+
 function accountLockedOut(d: EventFields): string {
   return [
     'A user account was locked out.',
@@ -182,6 +191,16 @@ function groupLifecycle(title: string, heading: string) {
   ].join('\n\n');
 }
 
+function groupChanged(title: string) {
+  return (d: EventFields): string => [
+    title,
+    subject(d),
+    `Group:\n\tSecurity ID:\t\t${field(d, 'TargetSid')}\n\tGroup Name:\t\t${field(d, 'TargetUserName')}\n\tGroup Domain:\t\t${field(d, 'TargetDomainName')}`,
+    `Changed Attributes:\n\tSAM Account Name:\t${field(d, 'SamAccountName', '-')}\n\tSID History:\t\t${field(d, 'SidHistory', '-')}`,
+    additionalPrivileges(d),
+  ].join('\n\n');
+}
+
 function auditCleared(d: EventFields): string {
   return `The audit log was cleared.\nSubject:\n\tSecurity ID:\t${field(d, 'SubjectUserSid')}\n\tAccount Name:\t${field(d, 'SubjectUserName')}`
     + `\n\tDomain Name:\t${field(d, 'SubjectDomainName')}\n\tLogon ID:\t${field(d, 'SubjectLogonId')}`;
@@ -196,25 +215,125 @@ function auditPolicyChanged(d: EventFields): string {
   ].join('\n\n');
 }
 
+function firewallRule(title: string, heading: string): (d: EventFields) => string {
+  return (d) => [
+    title,
+    `Profile Changed:\t${field(d, 'ProfileChanged')}`,
+    `${heading}\n\tRule ID:\t${field(d, 'RuleId')}\n\tRule Name:\t${field(d, 'RuleName')}`,
+  ].join('\n\n');
+}
+
+function firewallPolicyActive(d: EventFields): string {
+  return [
+    'The following policy was active when the Windows Firewall started.',
+    `Group Policy Applied:\t${field(d, 'GroupPolicyApplied')}\nProfile Used:\t${field(d, 'Profile')}`,
+    `Operational mode:\t${field(d, 'OperationMode')}\nAllow Remote Administration:\t${field(d, 'RemoteAdminEnabled')}`
+      + `\nAllow Unicast Responses to Multicast/Broadcast Traffic:\t${field(d, 'MulticastFlowsEnabled')}`,
+    `Security Logging:\n\tLog Dropped Packets:\t${field(d, 'LogDroppedPacketsEnabled')}\n\tLog Successful Connections:\t${field(d, 'LogSuccessfulConnectionsEnabled')}`,
+  ].join('\n\n');
+}
+
+function firewallRuleListed(d: EventFields): string {
+  return [
+    'A rule was listed when the Windows Firewall started.',
+    `Profile used:\t${field(d, 'ProfileUsed')}`,
+    `Rule:\n\tRule ID:\t${field(d, 'RuleId')}\n\tRule Name:\t${field(d, 'RuleName')}`,
+  ].join('\n\n');
+}
+
+function firewallRuleNotApplied(d: EventFields): string {
+  return [
+    'Windows Firewall did not apply the following rule:',
+    `Rule Information:\n\tID:\t${field(d, 'RuleId')}\n\tName:\t${field(d, 'RuleName')}`,
+    `Error Information:\n\tReason:\t${field(d, 'RuleAttr')} resolved to an empty set.`,
+  ].join('\n\n');
+}
+
+function firewallSettingChanged(d: EventFields): string {
+  return [
+    'A Windows Firewall setting has changed.',
+    `Changed Profile:\t${field(d, 'ProfileChanged')}`,
+    `New Setting:\n\tType:\t${field(d, 'SettingType')}\n\tValue:\t${field(d, 'SettingValue')}`,
+  ].join('\n\n');
+}
+
+function systemTimeChanged(d: EventFields): string {
+  return [
+    'The system time was changed.',
+    subject(d),
+    `Process Information:\n\tProcess ID:\t${field(d, 'ProcessId')}\n\tName:\t\t${field(d, 'ProcessName')}`,
+    `Previous Time:\t\t${field(d, 'PreviousTime')}\nNew Time:\t\t${field(d, 'NewTime')}`,
+  ].join('\n\n');
+}
+
+function credentialValidation(d: EventFields): string {
+  return [
+    'The computer attempted to validate the credentials for an account.',
+    `Authentication Package:\t${field(d, 'PackageName')}\nLogon Account:\t${field(d, 'TargetUserName')}\nSource Workstation:\t${field(d, 'Workstation')}\nError Code:\t${field(d, 'Status')}`,
+  ].join('\n\n');
+}
+
+function processInformation(d: EventFields): string {
+  return `Process Information:\n\tProcess ID:\t\t${field(d, 'CallerProcessId')}\n\tProcess Name:\t\t${field(d, 'CallerProcessName')}`;
+}
+
+function userGroupsEnumerated(d: EventFields): string {
+  return [
+    'A user\'s local group membership was enumerated.',
+    subject(d),
+    `User:\n\tSecurity ID:\t\t${field(d, 'TargetSid')}\n\tAccount Name:\t\t${field(d, 'TargetUserName')}\n\tAccount Domain:\t\t${field(d, 'TargetDomainName')}`,
+    processInformation(d),
+  ].join('\n\n');
+}
+
+function groupMembersEnumerated(d: EventFields): string {
+  return [
+    'A security-enabled local group membership was enumerated.',
+    subject(d),
+    `Group:\n\tSecurity ID:\t\t${field(d, 'TargetSid')}\n\tGroup Name:\t\t${field(d, 'TargetUserName')}\n\tGroup Domain:\t\t${field(d, 'TargetDomainName')}`,
+    processInformation(d),
+  ].join('\n\n');
+}
+
 const TEMPLATES: Record<number, (d: EventFields) => string> = {
+  4616: systemTimeChanged,
   4624: logon,
   4625: logonFailed,
   4634: logoff,
   4672: specialPrivileges,
   4719: auditPolicyChanged,
+  4776: credentialValidation,
+  4798: userGroupsEnumerated,
+  4799: groupMembersEnumerated,
   4720: accountCreated,
   4722: accountChange('A user account was enabled.'),
   4723: accountChange('An attempt was made to change an account\'s password.'),
   4724: accountChange('An attempt was made to reset an account\'s password.'),
   4725: accountChange('A user account was disabled.'),
   4726: accountChange('A user account was deleted.', (d) => [additionalPrivileges(d)]),
+  4727: groupLifecycle('A security-enabled global group was created.', 'New Group:'),
+  4730: groupLifecycle('A security-enabled global group was deleted.', 'Deleted Group:'),
   4731: groupLifecycle('A security-enabled local group was created.', 'New Group:'),
   4732: membership('A member was added to a security-enabled local group.'),
   4733: membership('A member was removed from a security-enabled local group.'),
   4734: groupLifecycle('A security-enabled local group was deleted.', 'Deleted Group:'),
+  4735: groupChanged('A security-enabled local group was changed.'),
+  4737: groupChanged('A security-enabled global group was changed.'),
+  4755: groupChanged('A security-enabled universal group was changed.'),
+  4754: groupLifecycle('A security-enabled universal group was created.', 'New Group:'),
+  4758: groupLifecycle('A security-enabled universal group was deleted.', 'Deleted Group:'),
   4738: accountChanged,
+  4781: accountRenamed,
   4740: accountLockedOut,
   4767: accountChange('A user account was unlocked.'),
+  4944: firewallPolicyActive,
+  4945: firewallRuleListed,
+  4957: firewallRuleNotApplied,
+  4946: firewallRule('A change has been made to Windows Firewall exception list. A rule was added.', 'Added Rule:'),
+  4947: firewallRule('A change has been made to Windows Firewall exception list. A rule was modified.', 'Modified Rule:'),
+  4948: firewallRule('A change has been made to Windows Firewall exception list. A rule was deleted.', 'Deleted Rule:'),
+  4949: () => 'Windows Firewall settings were restored to the default values.',
+  4950: firewallSettingChanged,
   1102: auditCleared,
 };
 

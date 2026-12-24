@@ -294,7 +294,7 @@ describe('Scenario 8 — IPsec anti-replay detection and prevention', () => {
 
       const post = await clock.advanceUntilSettled(pc2.executeCommand('ping -c 3 192.168.1.10'));
       expect(post).toContain('3 received');
-      expect(post).toContain('0% packet loss');
+      expect(post).toMatch(/(?<![0-9])0% packet loss/);
     });
   });
 

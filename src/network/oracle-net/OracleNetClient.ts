@@ -1,12 +1,15 @@
+import { ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
 import { IPAddress } from '@/network/core/types';
 import type { PortNumber } from '@/network/core/ports/PortNumber';
 import {
   NsPacketType, NS_MAX_TDU_SIZE, NS_NT_PROTO_CHARACTERISTICS, NS_LINE_TURNAROUND,
   NS_SDU_SIZE, NS_SERVICE_OPTIONS, NS_VERSION_19C, NS_VERSION_COMPATIBLE,
-  decodeAccept, decodeData, decodeRefuse, encodeConnect, encodeData,
-  readNsFrame, readNsHeader,
+  decodeAccept, decodeRefuse, encodeConnect,
+  readNsHeader,
 } from './wire/NsPacket';
-import { renderConnectDescriptor, type ConnectDescriptorRequest } from './wire/ConnectDescriptor';
+import type { OracleNetServerIdentity } from './wire/OracleNetCall';
+import { NsDataAssembler, NsPacketStream, encodeDataPackets } from './wire/NsStream';
+import { renderConnectDescriptor, renderPingDescriptor, type ConnectDescriptorRequest } from './wire/ConnectDescriptor';
 
 export interface OracleNetTransportSocket {
   readonly everEstablished: boolean;
@@ -23,56 +26,39 @@ export type OracleNetHandshake =
   | { readonly ok: true; readonly session: OracleNetSession }
   | { readonly ok: false; readonly error: string };
 
-function toBytes(data: unknown): Uint8Array {
-  if (data instanceof Uint8Array) return data;
-  const text = String(data);
-  const out = new Uint8Array(text.length);
-  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i) & 0xff;
-  return out;
-}
-
-function concat(left: Uint8Array, right: Uint8Array): Uint8Array {
-  const out = new Uint8Array(left.length + right.length);
-  out.set(left, 0);
-  out.set(right, left.length);
-  return out;
-}
-
 function readRefusalText(refuseData: string): string {
   return /\(\s*TEXT\s*=\s*([^)]*)\)/i.exec(refuseData)?.[1]?.trim()
     ?? 'ORA-12500: TNS:listener failed to start a dedicated server process';
 }
 
 export class OracleNetSession {
-  private pending = new Uint8Array(0);
-  private inbox: Uint8Array[] = [];
+  private readonly assembler = new NsDataAssembler();
+  private readonly answers: Uint8Array[] = [];
   private closed = false;
+  server: OracleNetServerIdentity | null = null;
 
-  constructor(private readonly socket: OracleNetTransportSocket) {
-    this.socket.onData((data) => this.receive(toBytes(data)));
+  constructor(
+    private readonly socket: OracleNetTransportSocket,
+    private readonly stream: NsPacketStream,
+    private readonly sduSize: number,
+    early: readonly Uint8Array[],
+  ) {
+    this.receive(early);
+    this.socket.onData((data) => this.receive(this.stream.push(data)));
   }
 
-  private receive(chunk: Uint8Array): void {
-    this.pending = concat(this.pending, chunk);
-    for (;;) {
-      const frame = readNsFrame(this.pending);
-      if (!frame) return;
-      this.inbox.push(frame.packet.slice());
-      this.pending = this.pending.subarray(frame.consumed);
+  private receive(packets: readonly Uint8Array[]): void {
+    for (const packet of packets) {
+      if (readNsHeader(packet)?.type !== NsPacketType.Data) continue;
+      const answer = this.assembler.accept(packet);
+      if (answer !== null) this.answers.push(answer);
     }
-  }
-
-  private takePacket(type: NsPacketType): Uint8Array | null {
-    const index = this.inbox.findIndex((p) => readNsHeader(p)?.type === type);
-    if (index < 0) return null;
-    return this.inbox.splice(index, 1)[0];
   }
 
   call(request: Uint8Array): Uint8Array | null {
     if (this.closed) return null;
-    this.socket.send(encodeData(request));
-    const packet = this.takePacket(NsPacketType.Data);
-    return packet ? decodeData(packet)?.payload.slice() ?? null : null;
+    for (const packet of encodeDataPackets(request, this.sduSize)) this.socket.send(packet);
+    return this.answers.shift() ?? null;
   }
 
   isOpen(): boolean { return !this.closed; }
@@ -82,51 +68,31 @@ export class OracleNetSession {
     this.closed = true;
     this.socket.close();
   }
-
-  _adopt(inbox: Uint8Array[], pending: Uint8Array): void {
-    this.inbox = inbox;
-    this.pending = pending;
-  }
 }
+
+type PresentedConnect =
+  | { readonly error: string }
+  | { readonly socket: OracleNetTransportSocket; readonly stream: NsPacketStream; readonly frames: Uint8Array[] };
 
 export class OracleNetClient {
   constructor(private readonly transport: OracleNetTransport) {}
+
+  ping(ip: IPAddress, port: PortNumber): string | null {
+    const opened = this.present(ip, port, renderPingDescriptor({ host: ip.toString(), port: port.value }));
+    if ('error' in opened) return opened.error;
+    opened.socket.close();
+    const answer = opened.frames.find((packet) => readNsHeader(packet)?.type === NsPacketType.Refuse);
+    return answer !== undefined && decodeRefuse(answer)?.refuseData.includes('(ERR=0)') === true ? null : ORACLE_ERRORS.ORA_12547;
+  }
 
   connect(
     ip: IPAddress,
     port: PortNumber,
     request: ConnectDescriptorRequest,
   ): OracleNetHandshake {
-    const socket = this.transport.connect(ip, port.value);
-    if (!socket) return { ok: false, error: 'ORA-12541: TNS:no listener' };
-    if (!socket.everEstablished) {
-      socket.close();
-      return { ok: false, error: 'ORA-12541: TNS:no listener' };
-    }
-
-    let pending = new Uint8Array(0);
-    const frames: Uint8Array[] = [];
-    const stop = socket.onData((data) => {
-      pending = concat(pending, toBytes(data));
-      for (;;) {
-        const frame = readNsFrame(pending);
-        if (!frame) return;
-        frames.push(frame.packet.slice());
-        pending = pending.subarray(frame.consumed);
-      }
-    });
-
-    socket.send(encodeConnect({
-      version: NS_VERSION_19C,
-      compatibleVersion: NS_VERSION_COMPATIBLE,
-      serviceOptions: NS_SERVICE_OPTIONS,
-      sduSize: NS_SDU_SIZE,
-      maxTduSize: NS_MAX_TDU_SIZE,
-      ntProtoCharacteristics: NS_NT_PROTO_CHARACTERISTICS,
-      lineTurnaround: NS_LINE_TURNAROUND,
-      connectData: renderConnectDescriptor(request),
-    }));
-    stop();
+    const opened = this.present(ip, port, renderConnectDescriptor(request));
+    if ('error' in opened) return { ok: false, error: opened.error };
+    const { socket, stream, frames } = opened;
 
     const refuse = frames.find((p) => readNsHeader(p)?.type === NsPacketType.Refuse);
     if (refuse) {
@@ -136,14 +102,37 @@ export class OracleNetClient {
     }
 
     const accept = frames.find((p) => readNsHeader(p)?.type === NsPacketType.Accept);
-    if (!accept || !decodeAccept(accept)) {
+    const accepted = accept ? decodeAccept(accept) : null;
+    if (!accepted) {
       socket.close();
-      return { ok: false, error: 'ORA-12547: TNS:lost contact' };
+      return { ok: false, error: ORACLE_ERRORS.ORA_12547 };
+    }
+    return { ok: true, session: new OracleNetSession(socket, stream, accepted.sduSize, frames) };
+  }
+
+  private present(ip: IPAddress, port: PortNumber, connectData: string): PresentedConnect {
+    const socket = this.transport.connect(ip, port.value);
+    if (!socket) return { error: ORACLE_ERRORS.ORA_12541 };
+    if (!socket.everEstablished) {
+      socket.close();
+      return { error: ORACLE_ERRORS.ORA_12541 };
     }
 
-    const session = new OracleNetSession(socket);
-    const leftovers = frames.filter((p) => p !== accept && readNsHeader(p)?.type !== NsPacketType.Refuse);
-    session._adopt(leftovers, pending);
-    return { ok: true, session };
+    const stream = new NsPacketStream();
+    const frames: Uint8Array[] = [];
+    const stop = socket.onData((data) => { frames.push(...stream.push(data)); });
+
+    socket.send(encodeConnect({
+      version: NS_VERSION_19C,
+      compatibleVersion: NS_VERSION_COMPATIBLE,
+      serviceOptions: NS_SERVICE_OPTIONS,
+      sduSize: NS_SDU_SIZE,
+      maxTduSize: NS_MAX_TDU_SIZE,
+      ntProtoCharacteristics: NS_NT_PROTO_CHARACTERISTICS,
+      lineTurnaround: NS_LINE_TURNAROUND,
+      connectData,
+    }));
+    stop();
+    return { socket, stream, frames };
   }
 }

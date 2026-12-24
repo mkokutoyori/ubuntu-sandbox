@@ -30,8 +30,8 @@ const directory = 'src/__tests__/support/oracle/netcmds';
 
 const UNIX_LABS = ['unix-stream', 'unix-listen', 'unix-two', 'unix-dgram', 'unix-dgram-listen', 'unix-closed', 'unix-none'];
 
-function unportedInEveryUnixLab(commands: readonly string[]): string[] {
-  return UNIX_LABS.flatMap((lab) => commands.map((command) => `${lab}|${command}`));
+function unportedInEveryUnixLab(commands: readonly string[], except: readonly string[] = []): string[] {
+  return UNIX_LABS.filter((lab) => !except.includes(lab)).flatMap((lab) => commands.map((command) => `${lab}|${command}`));
 }
 
 const UNPORTED_LABS: ReadonlySet<string> = new Set<string>();
@@ -44,22 +44,13 @@ const UNPORTED_STEPS: ReadonlySet<string> = new Set([
   ...unportedInEveryUnixLab([
     'ss -xaE | head -2',
     'lsof -U',
-    'lsof -U -a -p $P1',
-    'lsof -p $P1',
-    'lsof /tmp/lab/s1',
-    'lsof -a -U -c nc',
     'lsof -nP -U',
     'timeout 1 nc -lU /tmp/lab/plain; echo rc=$?; ls -l /tmp/lab/plain | cut -c1-10',
     'timeout 1 nc -lU /tmp/lab/s1; echo rc=$?',
   ]),
+  ...unportedInEveryUnixLab(['lsof -U -a -p $P1', 'lsof -p $P1', 'lsof /tmp/lab/s1', 'lsof -a -U -c nc'], ['unix-closed', 'unix-none']),
   ...[
-    "umask 022; trap 'umask' EXIT; umask 077",
-    'umask 022; builtin umask 077; umask',
     'command -V umask',
-    'type -a umask',
-    'help umask | head -3',
-    'enable -n umask; umask 077; echo rc=$?; enable umask; umask',
-    'umask 022; which umask; echo rc=$?',
   ].map((command) => `umask-scopes|${command}`),
   ...[
     'ps -M', 'ps Z', 'ps --context', 'ps -Z; echo rc=$?',

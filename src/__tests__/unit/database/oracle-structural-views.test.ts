@@ -101,6 +101,7 @@ describe('Object types (DBA_TYPES / DBA_TYPE_ATTRS / DBA_COLL_TYPES)', () => {
   it('records CREATE TYPE … AS OBJECT in DBA_TYPES + DBA_TYPE_ATTRS', () => {
     const sh = newSession('ty-3');
     sh.processLine('CREATE TYPE SYS.ADDR_T AS OBJECT (STREET VARCHAR2(100), CITY VARCHAR2(60));');
+    sh.processLine('/');
     const t = run(sh, "SELECT OWNER, TYPE_NAME, ATTRIBUTES FROM DBA_TYPES WHERE TYPE_NAME='ADDR_T';");
     expect(t).toMatch(/SYS\s+ADDR_T/);
     expect(t).toMatch(/2/);
@@ -113,9 +114,10 @@ describe('Object types (DBA_TYPES / DBA_TYPE_ATTRS / DBA_COLL_TYPES)', () => {
   it('records CREATE TYPE … AS VARRAY in DBA_COLL_TYPES', () => {
     const sh = newSession('ty-4');
     sh.processLine('CREATE TYPE SYS.NUM_ARR AS VARRAY(10) OF NUMBER;');
+    sh.processLine('/');
     const out = run(sh, "SELECT TYPE_NAME, COLL_TYPE, UPPER_BOUND, ELEM_TYPE_NAME FROM DBA_COLL_TYPES WHERE TYPE_NAME='NUM_ARR';");
     expect(out).toMatch(/NUM_ARR/);
-    expect(out).toMatch(/VARRAY/);
+    expect(out).toMatch(/VARYING ARRAY/);
     expect(out).toMatch(/10/);
     expect(out).toMatch(/NUMBER/);
     sh.dispose();
@@ -124,6 +126,7 @@ describe('Object types (DBA_TYPES / DBA_TYPE_ATTRS / DBA_COLL_TYPES)', () => {
   it('a collection type also surfaces in DBA_TYPES with TYPECODE=COLLECTION', () => {
     const sh = newSession('ty-5');
     sh.processLine('CREATE TYPE SYS.NAME_TAB AS TABLE OF VARCHAR2(60);');
+    sh.processLine('/');
     const out = run(sh, "SELECT TYPE_NAME, TYPECODE FROM DBA_TYPES WHERE TYPE_NAME='NAME_TAB';");
     expect(out).toMatch(/NAME_TAB\s+COLLECTION/);
     sh.dispose();
@@ -133,6 +136,7 @@ describe('Object types (DBA_TYPES / DBA_TYPE_ATTRS / DBA_COLL_TYPES)', () => {
 describe('External tables (DBA_EXTERNAL_TABLES / DBA_EXTERNAL_LOCATIONS)', () => {
   it('registers ORGANIZATION EXTERNAL tables in DBA_EXTERNAL_TABLES', () => {
     const sh = newSession('xt-1');
+    run(sh, "CREATE DIRECTORY LOG_DIR AS '/tmp/ext';");
     sh.processLine(
       "CREATE TABLE SYS.LOG_EXT (msg VARCHAR2(4000)) ORGANIZATION EXTERNAL "
       + "(TYPE ORACLE_LOADER DEFAULT DIRECTORY LOG_DIR ACCESS PARAMETERS "

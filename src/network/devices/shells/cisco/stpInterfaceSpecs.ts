@@ -14,8 +14,8 @@ export interface StpInterfaceAgent {
 export interface StpInterfaceHost {
   targetInterfaces(): string[];
   stpAgent(): StpInterfaceAgent;
-  recordStpLine(iface: string, line: string): void;
-  forgetStpLine(iface: string, head: string, knob: string): void;
+  recordStpLine(iface: string, knob: string, line: string): void;
+  forgetStpLine(iface: string, knob: string): void;
 }
 
 const MODES = ['config-if'] as const;
@@ -70,8 +70,15 @@ const PORTFAST: ArgumentSpec = {
   ],
 };
 
+type StpArgs = Record<string, string | undefined>;
+type StpKnob = (args: StpArgs) => string;
+
+const knobNamed = (name: string): StpKnob => () => name;
+const perVlanKnob = (name: string): StpKnob => (args) => `vlan ${args.vlan} ${name}`;
+
 export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
   const surChaque = (
+    knob: StpKnob,
     ligne: (args: Record<string, string | undefined>) => string,
     appliquer: (
       agent: StpInterfaceAgent, iface: string,
@@ -81,13 +88,13 @@ export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
     const agent = host.stpAgent();
     for (const iface of host.targetInterfaces()) {
       appliquer(agent, iface, args);
-      host.recordStpLine(iface, `spanning-tree ${ligne(args)}`);
+      host.recordStpLine(iface, knob(args), `spanning-tree ${ligne(args)}`);
     }
     return '';
   };
 
   const defaire = (
-    tete: string, knob: string,
+    knob: StpKnob,
     appliquer: (
       agent: StpInterfaceAgent, iface: string,
       args: Record<string, string | undefined>) => void,
@@ -96,7 +103,7 @@ export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
     const agent = host.stpAgent();
     for (const iface of host.targetInterfaces()) {
       appliquer(agent, iface, args);
-      host.forgetStpLine(iface, tete, knob);
+      host.forgetStpLine(iface, knob(args));
     }
     return '';
   };
@@ -106,7 +113,7 @@ export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
 
   const negationNue = (
     id: string, chemin: readonly (string | ArgumentSpec)[],
-    description: string, undoDescription: string, tete: string, knob: string,
+    description: string, undoDescription: string, knob: StpKnob,
     appliquer: (
       agent: StpInterfaceAgent, iface: string,
       args: Record<string, string | undefined>) => void,
@@ -115,7 +122,7 @@ export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
     existsOnlyNegated: true,
     modes: MODES, minPrivilege: 15,
     run: () => '% Incomplete command.',
-    undo: defaire(tete, knob, appliquer),
+    undo: defaire(knob, appliquer),
   });
 
   return [
@@ -125,10 +132,10 @@ export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
       description: 'Enable an interface to move directly to forwarding on link up',
       undoDescription: 'Disable PortFast on this interface',
       modes: MODES, minPrivilege: 15,
-      run: surChaque(
+      run: surChaque(knobNamed('portfast'),
         (args) => `portfast${args.portee ? ` ${args.portee}` : ''}`,
         (agent, iface, args) => agent.setPortFast(iface, args.portee !== 'disable')),
-      undo: defaire('portfast', 'portfast',
+      undo: defaire(knobNamed('portfast'),
         (agent, iface) => agent.setPortFast(iface, false)),
     },
     {
@@ -137,10 +144,10 @@ export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
       description: 'Don\'t accept BPDUs on this interface',
       undoDescription: 'Return BPDU guard to the global setting',
       modes: MODES, minPrivilege: 15,
-      run: surChaque(
+      run: surChaque(knobNamed('bpduguard'),
         (args) => `bpduguard ${args.etat}`,
         (agent, iface, args) => agent.setPortBpduGuard(iface, args.etat === 'enable')),
-      undo: defaire('bpduguard', 'bpduguard',
+      undo: defaire(knobNamed('bpduguard'),
         (agent, iface) => agent.setPortBpduGuard(iface, false)),
     },
     {
@@ -149,10 +156,10 @@ export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
       description: 'Don\'t send or receive BPDUs on this interface',
       undoDescription: 'Return BPDU filter to the global setting',
       modes: MODES, minPrivilege: 15,
-      run: surChaque(
+      run: surChaque(knobNamed('bpdufilter'),
         (args) => `bpdufilter ${args.etat}`,
         (agent, iface, args) => agent.setPortBpduFilter(iface, args.etat === 'enable')),
-      undo: defaire('bpdufilter', 'bpdufilter',
+      undo: defaire(knobNamed('bpdufilter'),
         (agent, iface) => agent.setPortBpduFilter(iface, false)),
     },
     {
@@ -161,13 +168,13 @@ export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
       description: 'Guard mode for this interface',
       undoDescription: 'Remove the guard mode from this interface',
       modes: MODES, minPrivilege: 15,
-      run: surChaque(
+      run: surChaque(knobNamed('guard'),
         (args) => `guard ${args.garde}`,
         (agent, iface, args) => {
           agent.setPortRootGuard(iface, args.garde === 'root');
           agent.setPortLoopGuard(iface, args.garde === 'loop');
         }),
-      undo: defaire('guard', 'guard', (agent, iface) => {
+      undo: defaire(knobNamed('guard'), (agent, iface) => {
         agent.setPortRootGuard(iface, false);
         agent.setPortLoopGuard(iface, false);
       }),
@@ -178,8 +185,8 @@ export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
       description: 'Specify a link type for this interface',
       undoDescription: 'Return the link type to its default',
       modes: MODES, minPrivilege: 15,
-      run: surChaque((args) => `link-type ${args.lien}`, () => undefined),
-      undo: defaire('link-type', 'link-type', () => undefined),
+      run: surChaque(knobNamed('link-type'), (args) => `link-type ${args.lien}`, () => undefined),
+      undo: defaire(knobNamed('link-type'), () => undefined),
     },
     {
       id: 'config-if-stp-cost',
@@ -187,10 +194,10 @@ export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
       description: 'Change an interface\'s spanning tree port path cost',
       undoDescription: 'Return the port path cost to its default',
       modes: MODES, minPrivilege: 15,
-      run: surChaque(
+      run: surChaque(knobNamed('cost'),
         (args) => `cost ${args.cout}`,
         (agent, iface, args) => agent.setPortCost(iface, Number(args.cout))),
-      undo: defaire('cost', 'cost',
+      undo: defaire(knobNamed('cost'),
         (agent, iface) => agent.setPortCost(iface, null)),
     },
     {
@@ -199,10 +206,10 @@ export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
       description: 'Change an interface\'s spanning tree port priority',
       undoDescription: 'Return the port priority to its default',
       modes: MODES, minPrivilege: 15,
-      run: surChaque(
+      run: surChaque(knobNamed('port-priority'),
         (args) => `port-priority ${args.priorite}`,
         (agent, iface, args) => agent.setPortPriority(iface, Number(args.priorite))),
-      undo: defaire('port-priority', 'port-priority',
+      undo: defaire(knobNamed('port-priority'),
         (agent, iface) => agent.setPortPriority(iface, null)),
     },
     {
@@ -211,11 +218,11 @@ export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
       description: 'Change an interface\'s spanning tree port path cost',
       undoDescription: 'Return the port path cost to its default',
       modes: MODES, minPrivilege: 15,
-      run: surChaque(
+      run: surChaque(perVlanKnob('cost'),
         (args) => `vlan ${args.vlan} cost ${args.cout}`,
         (agent, iface, args) =>
           agent.setPortCost(iface, Number(args.cout), vlanDe(args))),
-      undo: defaire('vlan', 'cost',
+      undo: defaire(perVlanKnob('cost'),
         (agent, iface, args) => agent.setPortCost(iface, null, vlanDe(args))),
     },
     {
@@ -224,48 +231,48 @@ export function stpInterfaceSpecs(ctx: () => StpInterfaceHost): CommandSpec[] {
       description: 'Change an interface\'s spanning tree port priority',
       undoDescription: 'Return the port priority to its default',
       modes: MODES, minPrivilege: 15,
-      run: surChaque(
+      run: surChaque(perVlanKnob('port-priority'),
         (args) => `vlan ${args.vlan} port-priority ${args.priorite}`,
         (agent, iface, args) =>
           agent.setPortPriority(iface, Number(args.priorite), vlanDe(args))),
-      undo: defaire('vlan', 'port-priority',
+      undo: defaire(perVlanKnob('port-priority'),
         (agent, iface, args) => agent.setPortPriority(iface, null, vlanDe(args))),
     },
     negationNue('config-if-stp-cost-nu', ['spanning-tree', 'cost'],
       'Change an interface\'s spanning tree port path cost',
-      'Return the port path cost to its default', 'cost', 'cost',
+      'Return the port path cost to its default', knobNamed('cost'),
       (agent, iface) => agent.setPortCost(iface, null)),
     negationNue('config-if-stp-port-priority-nu', ['spanning-tree', 'port-priority'],
       'Change an interface\'s spanning tree port priority',
-      'Return the port priority to its default', 'port-priority', 'port-priority',
+      'Return the port priority to its default', knobNamed('port-priority'),
       (agent, iface) => agent.setPortPriority(iface, null)),
     negationNue('config-if-stp-bpduguard-nu', ['spanning-tree', 'bpduguard'],
       'Don\'t accept BPDUs on this interface',
-      'Return BPDU guard to the global setting', 'bpduguard', 'bpduguard',
+      'Return BPDU guard to the global setting', knobNamed('bpduguard'),
       (agent, iface) => agent.setPortBpduGuard(iface, false)),
     negationNue('config-if-stp-bpdufilter-nu', ['spanning-tree', 'bpdufilter'],
       'Don\'t send or receive BPDUs on this interface',
-      'Return BPDU filter to the global setting', 'bpdufilter', 'bpdufilter',
+      'Return BPDU filter to the global setting', knobNamed('bpdufilter'),
       (agent, iface) => agent.setPortBpduFilter(iface, false)),
     negationNue('config-if-stp-guard-nu', ['spanning-tree', 'guard'],
       'Guard mode for this interface',
-      'Remove the guard mode from this interface', 'guard', 'guard',
+      'Remove the guard mode from this interface', knobNamed('guard'),
       (agent, iface) => {
         agent.setPortRootGuard(iface, false);
         agent.setPortLoopGuard(iface, false);
       }),
     negationNue('config-if-stp-link-type-nu', ['spanning-tree', 'link-type'],
       'Specify a link type for this interface',
-      'Return the link type to its default', 'link-type', 'link-type',
+      'Return the link type to its default', knobNamed('link-type'),
       () => undefined),
     negationNue('config-if-stp-vlan-cost-nu', ['spanning-tree', 'vlan', VLAN, 'cost'],
       'Change an interface\'s spanning tree port path cost',
-      'Return the port path cost to its default', 'vlan', 'cost',
+      'Return the port path cost to its default', perVlanKnob('cost'),
       (agent, iface, args) => agent.setPortCost(iface, null, vlanDe(args))),
     negationNue('config-if-stp-vlan-port-priority-nu',
       ['spanning-tree', 'vlan', VLAN, 'port-priority'],
       'Change an interface\'s spanning tree port priority',
-      'Return the port priority to its default', 'vlan', 'port-priority',
+      'Return the port priority to its default', perVlanKnob('port-priority'),
       (agent, iface, args) => agent.setPortPriority(iface, null, vlanDe(args))),
   ];
 }

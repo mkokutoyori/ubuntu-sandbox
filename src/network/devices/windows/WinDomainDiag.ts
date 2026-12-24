@@ -19,12 +19,44 @@ export interface NltestContext {
   probeDc: (address: string) => boolean;
   /** The DC's own name and site, read from its computer object over a real LDAP round trip. */
   discoverDc: (address: string, dnsName: string) => { hostname: string; site: string | null } | null;
+  /** The DC this machine would use now (the one of its own site when there is one) and the site its address belongs to. */
+  locateDc: () => { hostname: string; address: string; site: string | null; clientSite: string | null } | null;
+  /** Every domain controller of the domain with its site and whether it holds the PDC emulator role, from the directory itself (a DC) or over a real LDAP round trip (a member). */
+  listDomainControllers: () => { dnsName: string; source: string; controllers: Array<{ hostname: string; site: string | null; pdc: boolean }> } | null;
+}
+
+function dcList(ctx: NltestContext, domain: string): string {
+  const listing = ctx.listDomainControllers();
+  if (!listing || listing.dnsName.toLowerCase() !== domain.toLowerCase()) return `Getting DC list failed: Status = 1355 0x54b ERROR_NO_SUCH_DOMAIN`;
+  const width = Math.max(...listing.controllers.map((dc) => `${dc.hostname}.${listing.dnsName}`.length));
+  return [
+    `Get list of DCs in domain '${listing.dnsName}' from '\\\\${listing.source}'.`,
+    ...listing.controllers.map((dc) => `    ${`${dc.hostname}.${listing.dnsName}`.padEnd(width)}  ${dc.pdc ? '[PDC]' : '     '}  [DS] Site: ${dc.site ?? 'Default-First-Site-Name'}`),
+    'The command completed successfully',
+  ].join('\n');
+}
+
+function secureChannel(ctx: NltestContext, domain: string): string {
+  const membership = ctx.domainMembership;
+  if (!membership || membership.dnsName.toLowerCase() !== domain.toLowerCase()) return 'I_NetLogonControl failed: Status = 1355 0x54b ERROR_NO_SUCH_DOMAIN';
+  if (!ctx.probeDc(membership.dcAddress)) return 'Flags: 0\nTrusted DC Name \nTrusted DC Connection Status Status = 1722 0x6ba RPC_S_SERVER_UNAVAILABLE\nThe command completed successfully';
+  const discovered = ctx.discoverDc(membership.dcAddress, membership.dnsName);
+  return [
+    'Flags: 30 HAS_IP  HAS_TIMESERV',
+    `Trusted DC Name \\\\${discovered ? `${discovered.hostname}.${membership.dnsName}` : membership.dcAddress}`,
+    'Trusted DC Connection Status Status = 0 0x0 NERR_Success',
+    'The command completed successfully',
+  ].join('\n');
 }
 
 export function cmdNltest(ctx: NltestContext, args: string[]): string {
+  const scQuery = args.find(a => a.toLowerCase().startsWith('/sc_query:'));
+  if (scQuery) return secureChannel(ctx, scQuery.slice('/sc_query:'.length));
+  const dclist = args.find(a => a.toLowerCase().startsWith('/dclist:'));
+  if (dclist) return dcList(ctx, dclist.slice('/dclist:'.length));
   const dsgetdc = args.find(a => a.toLowerCase().startsWith('/dsgetdc:'));
   if (!dsgetdc) {
-    return 'NLTEST usage: NLTEST [/DSGETDC:domain]';
+    return 'NLTEST usage: NLTEST [/DSGETDC:domain] [/DCLIST:domain] [/SC_QUERY:domain]';
   }
   const domain = dsgetdc.slice('/dsgetdc:'.length);
   if (!ctx.domainMembership || ctx.domainMembership.dnsName.toLowerCase() !== domain.toLowerCase()) {
@@ -33,13 +65,15 @@ export function cmdNltest(ctx: NltestContext, args: string[]): string {
   if (!ctx.probeDc(ctx.domainMembership.dcAddress)) {
     return `Getting DC name failed: Status = 1722 0x6ba RPC_S_SERVER_UNAVAILABLE`;
   }
-  const discovered = ctx.discoverDc(ctx.domainMembership.dcAddress, ctx.domainMembership.dnsName);
+  const located = ctx.locateDc();
+  const discovered = located ?? ctx.discoverDc(ctx.domainMembership.dcAddress, ctx.domainMembership.dnsName);
   const dcName = discovered ? `${discovered.hostname}.${ctx.domainMembership.dnsName}` : ctx.domainMembership.dcAddress;
   return [
     `           DC: \\\\${dcName}`,
-    `      Address: \\\\${ctx.domainMembership.dcAddress}`,
+    `      Address: \\\\${located?.address ?? ctx.domainMembership.dcAddress}`,
     `     Dom Name: ${ctx.domainMembership.dnsName}`,
     ...(discovered?.site ? [` Dc Site Name: ${discovered.site}`] : []),
+    ...(located?.clientSite ? [`Our Site Name: ${located.clientSite}`] : []),
     `The command completed successfully`,
   ].join('\n');
 }

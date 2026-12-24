@@ -144,8 +144,8 @@ describe('SSH LAN — strict local vs SSH coherence', () => {
   });
 
   // SC16
-  it('SC16 — `cat /etc/motd` byte-exact (BRD SSH-07-R7)', async () => {
-    await expectStrictCoherence(lan.pc1, lan.pc2, 'cat /etc/motd');
+  it('SC16 — `run-parts /etc/update-motd.d` byte-exact (BRD SSH-07-R7)', async () => {
+    await expectStrictCoherence(lan.pc1, lan.pc2, '/etc/update-motd.d/00-header');
   });
 
   // SC17
@@ -348,7 +348,7 @@ describe('SSH LAN — strict local vs SSH coherence', () => {
   // SC47
   it('SC47 — `systemctl status ssh` byte-exact (after pid mask)', async () => {
     const norm = (s: string) =>
-      s.replace(/Main PID:\s*\d+/g, 'Main PID: *').replace(/\n+$/, '');
+      s.replace(/Main PID:\s*\d+/g, 'Main PID: *').replace(/; \S+ ago$/m, '').replace(/\n\n[\s\S]*$/, '').replace(/\n+$/, '');
     await expectStrictCoherence(
       lan.pc1,
       lan.pc2,

@@ -1,0 +1,538 @@
+[
+ {
+  "capture": "isakmp1",
+  "hex": "ffffffffffff0101010101010800450000a6002f400040113c217f0000017f00000101f401f401c800001b9310c2fc3d7afe4f39819b21e859fd0cbebe2e1b9a1d574321979a05ca02205d12e35950ffffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "texts": {
+   "plain": "IP 127.0.0.1.500 > 127.0.0.1.500: isakmp:"
+  }
+ },
+ {
+  "capture": "isakmp2",
+  "hex": "00045a4ee89400022d6fdaf608004500003a87654000f3110a2281aaf97e81aaf95701f401f40026f27e000000000000000000000000000000000810010000000000000000000a00",
+  "texts": {
+   "plain": "IP 129.170.249.126.500 > 129.170.249.87.500: isakmp: phase 1 ? base"
+  }
+ },
+ {
+  "capture": "isakmp3",
+  "hex": "000000000000000000000000080045000138a06c0000ff111c467f0000017f00000101f501f401244aec2599708c847a8b02000000000000000005100200000000000000011c00000100020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 255, id 41068, offset 0, flags [none], proto UDP (17), length 312)\n    127.0.0.1.501 > 127.0.0.1.500: isakmp 1.0 msgid 00000000: phase 1 I ident:\n    (id: idtype=FQDN protoid=0 port=0 len=248 ^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@)"
+  }
+ },
+ {
+  "capture": "isakmp5-v",
+  "hex": "c20157750000c20057750000080045c000b000650000ff11a6150a0000010a00000201f401f4009c4f74cf02326f14a95b9300000000000000000110020000000000000000940d00003c00000001000000010000003001010001000000280101000080010007800e0080800200028004000180030001800b0001000c0004000151800d000014439b59f8ba676c4c7737ae22eab8f5820d0000147d9419a65310ca6f2c179d9215529d560000001490cb80913ebb696e086381b5ec427b1f",
+  "texts": {
+   "verbose": "IP (tos 0xc0, ttl 255, id 101, offset 0, flags [none], proto UDP (17), length 176)\n    10.0.0.1.500 > 10.0.0.2.500: isakmp 1.0 msgid 00000000: phase 1 I ident:\n    (sa: doi=ipsec situation=identity\n        (p: #1 protoid=isakmp transform=1\n            (t: #1 id=ike (type=enc value=aes)(type=keylen value=0080)(type=hash value=sha1)(type=group desc value=modp768)(type=auth value=preshared)(type=lifetype value=sec)(type=lifeduration len=4 value=00015180))))\n    (vid: len=16)\n    (vid: len=16)\n    (vid: len=16)"
+  }
+ },
+ {
+  "capture": "isakmp5-v",
+  "hex": "c20057750000c20157750000080045c0008800310000ff11a6710a0000020a00000101f401f40074a890cf02326f14a95b9318a109f89219e8df01100200000000000000006c0d00003c00000001000000010000003001010001000000280101000080010007800e0080800200028004000180030001800b0001000c00040001518000000014439b59f8ba676c4c7737ae22eab8f582",
+  "texts": {
+   "verbose": "IP (tos 0xc0, ttl 255, id 49, offset 0, flags [none], proto UDP (17), length 136)\n    10.0.0.2.500 > 10.0.0.1.500: isakmp 1.0 msgid 00000000: phase 1 R ident:\n    (sa: doi=ipsec situation=identity\n        (p: #1 protoid=isakmp transform=1\n            (t: #1 id=ike (type=enc value=aes)(type=keylen value=0080)(type=hash value=sha1)(type=group desc value=modp768)(type=auth value=preshared)(type=lifetype value=sec)(type=lifeduration len=4 value=00015180))))\n    (vid: len=16)"
+  }
+ },
+ {
+  "capture": "isakmp5-v",
+  "hex": "c20157750000c20057750000080045c0012c00660000ff11a5980a0000010a00000201f401f401185679cf02326f14a95b9318a109f89219e8df0410020000000000000001100a0000643bce03faae189d2b151a4d527d6122a23b87fb1344d4084bd6e2605cd5615d096d56f31a96c700ee4f21da4fb1f05503d775bf4f392bf1580ab2f7e3fb34616b0312308bbd098e0c2982513f8e72fc32af003ec1136fd7ac6ff6bae8cf7108b10d0000186ea7c7ed3ca3383538801b4b32a5aba1618077650d00001412f5f28c457168a9702d9fe274cc01000d000014afcad71368a1f1c96b8696fc775701000d0000143ac5957214a85b93db6a509869fdb3300f00000c09002689dfd6b7120f000018d5664a6fcbc7d769f693d4d83ce125b1415827ae000000186db4442c1af0b63d93334e3a0cb5ac19f804eca4",
+  "texts": {
+   "verbose": "IP (tos 0xc0, ttl 255, id 102, offset 0, flags [none], proto UDP (17), length 300)\n    10.0.0.1.500 > 10.0.0.2.500: isakmp 1.0 msgid 00000000: phase 1 I ident:\n    (ke: key len=96)\n    (nonce: n len=20)\n    (vid: len=16)\n    (vid: len=16)\n    (vid: len=16)\n    (vid: len=8)\n    (pay15)\n    (pay15)"
+  }
+ },
+ {
+  "capture": "isakmp5-v",
+  "hex": "c20057750000c20157750000080045c0012c00320000ff11a5cc0a0000020a00000101f401f4011838a5cf02326f14a95b9318a109f89219e8df0410020000000000000001100a000064babc863ab198bd0c0c94a5c79eb31579948fcdc79cb31656543534c228b6da5ff1c57a2be3062c1bd329d5ef1a7fa214b27045af8084dfbf759feb8dbe10f372d7fb303db3decd854ff565a0e521034c3a32fc1aeafe3547d97650ab80b05e620d000018781a7f836ed8f1231b779d24ca0a366cad0296840d00001412f5f28c457168a9702d9fe274cc01000d000014afcad71368a1f1c96b8696fc775701000d000014ed66aee59218e8dfbe01a135a2ad89940f00000c09002689dfd6b7120f0000186db4442c1af0b63d93334e3a0cb5ac19f804eca400000018d5664a6fcbc7d769f693d4d83ce125b1415827ae",
+  "texts": {
+   "verbose": "IP (tos 0xc0, ttl 255, id 50, offset 0, flags [none], proto UDP (17), length 300)\n    10.0.0.2.500 > 10.0.0.1.500: isakmp 1.0 msgid 00000000: phase 1 R ident:\n    (ke: key len=96)\n    (nonce: n len=20)\n    (vid: len=16)\n    (vid: len=16)\n    (vid: len=16)\n    (vid: len=8)\n    (pay15)\n    (pay15)"
+  }
+ },
+ {
+  "capture": "isakmp5-v",
+  "hex": "c20157750000c20057750000080045c0008800670000ff11a63b0a0000010a00000201f401f40074cbd1cf02326f14a95b9318a109f89219e8df05100201000000000000006ca584181b6366d467c82e56a248dc4a35d51bc665df14436c2a6521ad7b3184b2c49f660d2644a646384b9c10a55e9e731b8405e284a194a60851c2b5645e773d1b26699f9fb4644b4e2eb6da62837239",
+  "texts": {
+   "verbose": "IP (tos 0xc0, ttl 255, id 103, offset 0, flags [none], proto UDP (17), length 136)\n    10.0.0.1.500 > 10.0.0.2.500: isakmp 1.0 msgid 00000000: phase 1 I ident[E]: [encrypted id]"
+  }
+ },
+ {
+  "capture": "isakmp5-v",
+  "hex": "c20057750000c20157750000080045c0006800330000ff11a68f0a0000020a00000101f401f40054ce2ccf02326f14a95b9318a109f89219e8df05100201000000000000004c489f697609487a30b6d1726635a64333f7930f0b96520aeef1b3b2ad21106042478c3944f710c3b6c99e8b28fbbbd141",
+  "texts": {
+   "verbose": "IP (tos 0xc0, ttl 255, id 51, offset 0, flags [none], proto UDP (17), length 104)\n    10.0.0.2.500 > 10.0.0.1.500: isakmp 1.0 msgid 00000000: phase 1 R ident[E]: [encrypted id]"
+  }
+ },
+ {
+  "capture": "isakmp5-v",
+  "hex": "c20157750000c20057750000080045c000f800680000ff11a5ca0a0000010a00000201f401f400e49341cf02326f14a95b9318a109f89219e8df081020010f2b7862000000dc0e16b809f554a69debc33def6153b27ac2c25540ec0da416386efa51b63f92c5da40cceb9f8d82b3941fe54757833cc991a1c65fe620f4d05678d3b6d0ee8e81a5e7c4ae777c447289a4f1c0c49a8d7109d93d63d3260e18166ba0b2aa7fa108dd39836c72fc427723c558dfb311ae312680462a39e7872f83b989a89f12302bd47af8f6904af5fb5da440642b41ad18cf6746ef37ad273f9c4c2b40d47df26657d2db4e45a66ea51e21b9c921c4d9d32c4b63e7c8435fa86faa1be5b4ea9d35",
+  "texts": {
+   "verbose": "IP (tos 0xc0, ttl 255, id 104, offset 0, flags [none], proto UDP (17), length 248)\n    10.0.0.1.500 > 10.0.0.2.500: isakmp 1.0 msgid 0f2b7862: phase 2/others I oakley-quick[E]: [encrypted hash]"
+  }
+ },
+ {
+  "capture": "isakmp5-v",
+  "hex": "c20057750000c20157750000080045c000f800340000ff11a5fe0a0000020a00000101f401f400e4b890cf02326f14a95b9318a109f89219e8df081020010f2b7862000000dc6c7072ba706fb79011e3344084b2bc74333c6ffeb31ff498119c7cd021f22e41e3ace7581abf6067fb970c2ea42ba15a92c86ec87ef6eec5f21d239f349c680f9ba99e87852a34a22baf240a9fc032103417c4899e663a970522cebe4c374969bcb1778b09a3a461f8265db232f69d4f392d1e4b29ef8c952f276ad85e450245a1e00e28a5ca3ad93f22e4106a6ccc4f1a394e34c7754c5c354a9a86f591c62a883a2556c2fe860e20f11a3756d39e9db433de6cdc670a2b3a947ecdaf6da384",
+  "texts": {
+   "verbose": "IP (tos 0xc0, ttl 255, id 52, offset 0, flags [none], proto UDP (17), length 248)\n    10.0.0.2.500 > 10.0.0.1.500: isakmp 1.0 msgid 0f2b7862: phase 2/others R oakley-quick[E]: [encrypted hash]"
+  }
+ },
+ {
+  "capture": "isakmp5-v",
+  "hex": "c20157750000c20057750000080045c0005800690000ff11a6690a0000010a00000201f401f4004464f3cf02326f14a95b9318a109f89219e8df081020010f2b78620000003cd76a527cb1a33dfa38388134e4d0c8a67380e9c81d7bb59c0b02a638129c4ecb",
+  "texts": {
+   "verbose": "IP (tos 0xc0, ttl 255, id 105, offset 0, flags [none], proto UDP (17), length 88)\n    10.0.0.1.500 > 10.0.0.2.500: isakmp 1.0 msgid 0f2b7862: phase 2/others I oakley-quick[E]: [encrypted hash]"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450001944dc400004011a841c0a80102c0a8010101f401f401800765a88875a8198992a6000000000000000021202208000000000000017822000078000000740101000c0300000c0100000c800e00800300000c0100000c800e01000300000c0100000c800e00c003000008010000030300000802000002030000080200000103000008020000040300000803000002030000080300000103000008030000050300000804000002000000080400000e2800008800020000b5445bd60cece6fdcd3c96a52cbb7bb426a8c7a0f56a9c38d1b1c4f0c3a6e8e7dba5c7339b6ed02e757119dfb5b6933ce93b604987fbbc77221b2a0c7cdd32787eff10572bef546c361462f9da34847969a42e51c755996beac42e6fba961a75de0fc1b23f099380896ee89202122dedac1bd54aa8494ac3d740be4d2a4cf39d290000246128ebd023a864e94a7ffb74bf7cce2fd4367322b8b073f942282bd52ebfe3e62900001c00004004442ffe5aea0cee4dbacc758e801233bdc09a0abf0000001c00004005ba041b5de59955900d818ac54e18b236739d9e8b",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19908, offset 0, flags [none], proto UDP (17), length 404)\n    192.168.1.2.500 > 192.168.1.1.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[I]:\n    (sa: len=116\n        (p: #1 protoid=isakmp transform=12 len=116\n            (t: #1 type=encr id=aes (type=keylen value=0080))\n            (t: #2 type=encr id=aes (type=keylen value=0100))\n            (t: #3 type=encr id=aes (type=keylen value=00c0))\n            (t: #4 type=encr id=3des )\n            (t: #5 type=prf id=hmac-sha )\n            (t: #6 type=prf id=hmac-md5 )\n            (t: #7 type=prf id=aes128_xcbc )\n            (t: #8 type=integ id=hmac-sha )\n            (t: #9 type=integ id=hmac-md5 )\n            (t: #10 type=integ id=aes-xcbc )\n            (t: #11 type=dh id=modp1024 )\n            (t: #12 type=dh id=modp2048 )))\n    (v2ke: len=128 group=modp1024)\n    (nonce: len=32 data=(6128ebd023a864e94a7f...ba041b5de59955900d818ac54e18b236739d9e8b))\n    (n: prot_id=#0 type=16388(nat_detection_source_ip))\n    (n: prot_id=#0 type=16389(nat_detection_destination_ip))",
+   "vvv": "IP (tos 0x0, ttl 64, id 19908, offset 0, flags [none], proto UDP (17), length 404)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x0765 -> 0xf5df!] isakmp 2.0 msgid 00000000 cookie a88875a8198992a6->0000000000000000: parent_sa ikev2_init[I]:\n    (sa: len=116\n        (p: #1 protoid=isakmp transform=12 len=116\n            (t: #1 type=encr id=aes (type=keylen value=0080))\n            (t: #2 type=encr id=aes (type=keylen value=0100))\n            (t: #3 type=encr id=aes (type=keylen value=00c0))\n            (t: #4 type=encr id=3des )\n            (t: #5 type=prf id=hmac-sha )\n            (t: #6 type=prf id=hmac-md5 )\n            (t: #7 type=prf id=aes128_xcbc )\n            (t: #8 type=integ id=hmac-sha )\n            (t: #9 type=integ id=hmac-md5 )\n            (t: #10 type=integ id=aes-xcbc )\n            (t: #11 type=dh id=modp1024 )\n            (t: #12 type=dh id=modp2048 )))\n    (v2ke: len=128 group=modp1024 b5445bd60cece6fdcd3c96a52cbb7bb426a8c7a0f56a9c38d1b1c4f0c3a6e8e7dba5c7339b6ed02e757119dfb5b6933ce93b604987fbbc77221b2a0c7cdd32787eff10572bef546c361462f9da34847969a42e51c755996beac42e6fba961a75de0fc1b23f099380896ee89202122dedac1bd54aa8494ac3d740be4d2a4cf39d)\n    (nonce: len=32 nonce=(6128ebd023a864e94a7ffb74bf7cce2fd4367322b8b073f942282bd52ebfe3e6) )\n    (n: prot_id=#0 type=16388(nat_detection_source_ip))\n    (n: prot_id=#0 type=16389(nat_detection_destination_ip))",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19908, offset 0, flags [none], proto UDP (17), length 404)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x0765 -> 0xf5df!] isakmp 2.0 msgid 00000000 cookie a88875a8198992a6->0000000000000000: parent_sa ikev2_init[I]:\n    (sa: len=116\n        (p: #1 protoid=isakmp transform=12 len=116\n            (t: #1 type=encr id=aes (type=keylen value=0080))\n            (t: #2 type=encr id=aes (type=keylen value=0100))\n            (t: #3 type=encr id=aes (type=keylen value=00c0))\n            (t: #4 type=encr id=3des )\n            (t: #5 type=prf id=hmac-sha )\n            (t: #6 type=prf id=hmac-md5 )\n            (t: #7 type=prf id=aes128_xcbc )\n            (t: #8 type=integ id=hmac-sha )\n            (t: #9 type=integ id=hmac-md5 )\n            (t: #10 type=integ id=aes-xcbc )\n            (t: #11 type=dh id=modp1024 )\n            (t: #12 type=dh id=modp2048 )))\n    (v2ke: len=128 group=modp1024 b5445bd60cece6fdcd3c96a52cbb7bb426a8c7a0f56a9c38d1b1c4f0c3a6e8e7dba5c7339b6ed02e757119dfb5b6933ce93b604987fbbc77221b2a0c7cdd32787eff10572bef546c361462f9da34847969a42e51c755996beac42e6fba961a75de0fc1b23f099380896ee89202122dedac1bd54aa8494ac3d740be4d2a4cf39d)\n    (nonce: len=32 nonce=(6128ebd023a864e94a7ffb74bf7cce2fd4367322b8b073f942282bd52ebfe3e6) )\n    (n: prot_id=#0 type=16388(nat_detection_source_ip) data=(442ffe5aea0cee4dbacc758e801233bdc09a0abf0000001c00004005ba041b5de59955900d818ac54e18b236739d9e8b))\n    (n: prot_id=#0 type=16389(nat_detection_destination_ip) data=(ba041b5de59955900d818ac54e18b236739d9e8b))"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450000584dc500004011a97cc0a80101c0a8010201f401f400440629a88875a8198992a6000000000000000029202220000000000000003c000000200000400600000001c2221e50c16e123f2b0c71aefcf0cb3b798782c6",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19909, offset 0, flags [none], proto UDP (17), length 88)\n    192.168.1.1.500 > 192.168.1.2.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[R]:\n    (n: prot_id=#0 type=16390(cookie) data=(00000001c2221e50c16e123f2b0c71aefcf0cb3b798782c6))",
+   "vvv": "IP (tos 0x0, ttl 64, id 19909, offset 0, flags [none], proto UDP (17), length 88)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x0629 -> 0x0cd0!] isakmp 2.0 msgid 00000000 cookie a88875a8198992a6->0000000000000000: parent_sa ikev2_init[R]:\n    (n: prot_id=#0 type=16390(cookie) data=(00000001c2221e50c16e123f2b0c71aefcf0cb3b798782c6))",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19909, offset 0, flags [none], proto UDP (17), length 88)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x0629 -> 0x0cd0!] isakmp 2.0 msgid 00000000 cookie a88875a8198992a6->0000000000000000: parent_sa ikev2_init[R]:\n    (n: prot_id=#0 type=16390(cookie) data=(00000001c2221e50c16e123f2b0c71aefcf0cb3b798782c6))"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450001b44dc600004011a81fc0a80102c0a8010101f401f401a00785a88875a8198992a60000000000000000292022080000000000000198210000200000400600000001c2221e50c16e123f2b0c71aefcf0cb3b798782c622000078000000740101000c0300000c0100000c800e00800300000c0100000c800e01000300000c0100000c800e00c003000008010000030300000802000002030000080200000103000008020000040300000803000002030000080300000103000008030000050300000804000002000000080400000e2800008800020000b5445bd60cece6fdcd3c96a52cbb7bb426a8c7a0f56a9c38d1b1c4f0c3a6e8e7dba5c7339b6ed02e757119dfb5b6933ce93b604987fbbc77221b2a0c7cdd32787eff10572bef546c361462f9da34847969a42e51c755996beac42e6fba961a75de0fc1b23f099380896ee89202122dedac1bd54aa8494ac3d740be4d2a4cf39d290000246128ebd023a864e94a7ffb74bf7cce2fd4367322b8b073f942282bd52ebfe3e62900001c00004004442ffe5aea0cee4dbacc758e801233bdc09a0abf0000001c00004005ba041b5de59955900d818ac54e18b236739d9e8b",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19910, offset 0, flags [none], proto UDP (17), length 436)\n    192.168.1.2.500 > 192.168.1.1.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[I]:\n    (n: prot_id=#0 type=16390(cookie) data=(00000001c2221e50c16e...ba041b5de59955900d818ac54e18b236739d9e8b))\n    (sa: len=116\n        (p: #1 protoid=isakmp transform=12 len=116\n            (t: #1 type=encr id=aes (type=keylen value=0080))\n            (t: #2 type=encr id=aes (type=keylen value=0100))\n            (t: #3 type=encr id=aes (type=keylen value=00c0))\n            (t: #4 type=encr id=3des )\n            (t: #5 type=prf id=hmac-sha )\n            (t: #6 type=prf id=hmac-md5 )\n            (t: #7 type=prf id=aes128_xcbc )\n            (t: #8 type=integ id=hmac-sha )\n            (t: #9 type=integ id=hmac-md5 )\n            (t: #10 type=integ id=aes-xcbc )\n            (t: #11 type=dh id=modp1024 )\n            (t: #12 type=dh id=modp2048 )))\n    (v2ke: len=128 group=modp1024)\n    (nonce: len=32 data=(6128ebd023a864e94a7f...ba041b5de59955900d818ac54e18b236739d9e8b))\n    (n: prot_id=#0 type=16388(nat_detection_source_ip))\n    (n: prot_id=#0 type=16389(nat_detection_destination_ip))",
+   "vvv": "IP (tos 0x0, ttl 64, id 19910, offset 0, flags [none], proto UDP (17), length 436)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x0785 -> 0x7702!] isakmp 2.0 msgid 00000000 cookie a88875a8198992a6->0000000000000000: parent_sa ikev2_init[I]:\n    (n: prot_id=#0 type=16390(cookie) data=(00000001c2221e50c16e...ba041b5de59955900d818ac54e18b236739d9e8b))\n    (sa: len=116\n        (p: #1 protoid=isakmp transform=12 len=116\n            (t: #1 type=encr id=aes (type=keylen value=0080))\n            (t: #2 type=encr id=aes (type=keylen value=0100))\n            (t: #3 type=encr id=aes (type=keylen value=00c0))\n            (t: #4 type=encr id=3des )\n            (t: #5 type=prf id=hmac-sha )\n            (t: #6 type=prf id=hmac-md5 )\n            (t: #7 type=prf id=aes128_xcbc )\n            (t: #8 type=integ id=hmac-sha )\n            (t: #9 type=integ id=hmac-md5 )\n            (t: #10 type=integ id=aes-xcbc )\n            (t: #11 type=dh id=modp1024 )\n            (t: #12 type=dh id=modp2048 )))\n    (v2ke: len=128 group=modp1024 b5445bd60cece6fdcd3c96a52cbb7bb426a8c7a0f56a9c38d1b1c4f0c3a6e8e7dba5c7339b6ed02e757119dfb5b6933ce93b604987fbbc77221b2a0c7cdd32787eff10572bef546c361462f9da34847969a42e51c755996beac42e6fba961a75de0fc1b23f099380896ee89202122dedac1bd54aa8494ac3d740be4d2a4cf39d)\n    (nonce: len=32 nonce=(6128ebd023a864e94a7ffb74bf7cce2fd4367322b8b073f942282bd52ebfe3e6) )\n    (n: prot_id=#0 type=16388(nat_detection_source_ip))\n    (n: prot_id=#0 type=16389(nat_detection_destination_ip))",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19910, offset 0, flags [none], proto UDP (17), length 436)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x0785 -> 0x7702!] isakmp 2.0 msgid 00000000 cookie a88875a8198992a6->0000000000000000: parent_sa ikev2_init[I]:\n    (n: prot_id=#0 type=16390(cookie) data=(00000001c2221e50c16e123f2b0c71aefcf0cb3b798782c622000078000000740101000c0300000c0100000c800e00800300000c0100000c800e01000300000c0100000c800e00c003000008010000030300000802000002030000080200000103000008020000040300000803000002030000080300000103000008030000050300000804000002000000080400000e2800008800020000b5445bd60cece6fdcd3c96a52cbb7bb426a8c7a0f56a9c38d1b1c4f0c3a6e8e7dba5c7339b6ed02e757119dfb5b6933ce93b604987fbbc77221b2a0c7cdd32787eff10572bef546c361462f9da34847969a42e51c755996beac42e6fba961a75de0fc1b23f099380896ee89202122dedac1bd54aa8494ac3d740be4d2a4cf39d290000246128ebd023a864e94a7ffb74bf7cce2fd4367322b8b073f942282bd52ebfe3e62900001c00004004442ffe5aea0cee4dbacc758e801233bdc09a0abf0000001c00004005ba041b5de59955900d818ac54e18b236739d9e8b))\n    (sa: len=116\n        (p: #1 protoid=isakmp transform=12 len=116\n            (t: #1 type=encr id=aes (type=keylen value=0080))\n            (t: #2 type=encr id=aes (type=keylen value=0100))\n            (t: #3 type=encr id=aes (type=keylen value=00c0))\n            (t: #4 type=encr id=3des )\n            (t: #5 type=prf id=hmac-sha )\n            (t: #6 type=prf id=hmac-md5 )\n            (t: #7 type=prf id=aes128_xcbc )\n            (t: #8 type=integ id=hmac-sha )\n            (t: #9 type=integ id=hmac-md5 )\n            (t: #10 type=integ id=aes-xcbc )\n            (t: #11 type=dh id=modp1024 )\n            (t: #12 type=dh id=modp2048 )))\n    (v2ke: len=128 group=modp1024 b5445bd60cece6fdcd3c96a52cbb7bb426a8c7a0f56a9c38d1b1c4f0c3a6e8e7dba5c7339b6ed02e757119dfb5b6933ce93b604987fbbc77221b2a0c7cdd32787eff10572bef546c361462f9da34847969a42e51c755996beac42e6fba961a75de0fc1b23f099380896ee89202122dedac1bd54aa8494ac3d740be4d2a4cf39d)\n    (nonce: len=32 nonce=(6128ebd023a864e94a7ffb74bf7cce2fd4367322b8b073f942282bd52ebfe3e6) )\n    (n: prot_id=#0 type=16388(nat_detection_source_ip) data=(442ffe5aea0cee4dbacc758e801233bdc09a0abf0000001c00004005ba041b5de59955900d818ac54e18b236739d9e8b))\n    (n: prot_id=#0 type=16389(nat_detection_destination_ip) data=(ba041b5de59955900d818ac54e18b236739d9e8b))"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "00000000000000000000000008004500014c4dc700004011a886c0a80101c0a8010201f401f40138071da88875a8198992a671be8358efae7663212022200000000000000130220000300000002c010100040300000c0100000c800e008003000008020000020300000803000002000000080400000228000088000200005a56714d3abf64e3a3f401ead9f5323ff0b77faa5f1e99199b13ac821f0a0c4f854786ca09b7a76aa508bcee11f16369a16d5fa041ca2d9a8dfa8228c61f2482d2175c5c1a9491fc221bec7a1fa69f656d4c98ba49ae9d721dedf4a02d7ecdfc201dc785a13ed74e4f3982762a2720ffdfc365ee4e37279af496cd86f881fd1529000024b31c379f272ce2984bd17ca38c8729e1edbc081a14fb0f67cff81721dfeec1f92900001c00004004fe2bfb7c2c81ed0b61f756b57fac78a75ced8af60000001c00004005905954a783be2c37e2ccc4fdd270a532dbe6f428",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19911, offset 0, flags [none], proto UDP (17), length 332)\n    192.168.1.1.500 > 192.168.1.2.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[R]:\n    (sa: len=44\n        (p: #1 protoid=isakmp transform=4 len=44\n            (t: #1 type=encr id=aes (type=keylen value=0080))\n            (t: #2 type=prf id=hmac-sha )\n            (t: #3 type=integ id=hmac-sha )\n            (t: #4 type=dh id=modp1024 )))\n    (v2ke: len=128 group=modp1024)\n    (nonce: len=32 data=(b31c379f272ce2984bd1...905954a783be2c37e2ccc4fdd270a532dbe6f428))\n    (n: prot_id=#0 type=16388(nat_detection_source_ip))\n    (n: prot_id=#0 type=16389(nat_detection_destination_ip))",
+   "vvv": "IP (tos 0x0, ttl 64, id 19911, offset 0, flags [none], proto UDP (17), length 332)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x071d -> 0x8650!] isakmp 2.0 msgid 00000000 cookie a88875a8198992a6->71be8358efae7663: parent_sa ikev2_init[R]:\n    (sa: len=44\n        (p: #1 protoid=isakmp transform=4 len=44\n            (t: #1 type=encr id=aes (type=keylen value=0080))\n            (t: #2 type=prf id=hmac-sha )\n            (t: #3 type=integ id=hmac-sha )\n            (t: #4 type=dh id=modp1024 )))\n    (v2ke: len=128 group=modp1024 5a56714d3abf64e3a3f401ead9f5323ff0b77faa5f1e99199b13ac821f0a0c4f854786ca09b7a76aa508bcee11f16369a16d5fa041ca2d9a8dfa8228c61f2482d2175c5c1a9491fc221bec7a1fa69f656d4c98ba49ae9d721dedf4a02d7ecdfc201dc785a13ed74e4f3982762a2720ffdfc365ee4e37279af496cd86f881fd15)\n    (nonce: len=32 nonce=(b31c379f272ce2984bd17ca38c8729e1edbc081a14fb0f67cff81721dfeec1f9) )\n    (n: prot_id=#0 type=16388(nat_detection_source_ip))\n    (n: prot_id=#0 type=16389(nat_detection_destination_ip))",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19911, offset 0, flags [none], proto UDP (17), length 332)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x071d -> 0x8650!] isakmp 2.0 msgid 00000000 cookie a88875a8198992a6->71be8358efae7663: parent_sa ikev2_init[R]:\n    (sa: len=44\n        (p: #1 protoid=isakmp transform=4 len=44\n            (t: #1 type=encr id=aes (type=keylen value=0080))\n            (t: #2 type=prf id=hmac-sha )\n            (t: #3 type=integ id=hmac-sha )\n            (t: #4 type=dh id=modp1024 )))\n    (v2ke: len=128 group=modp1024 5a56714d3abf64e3a3f401ead9f5323ff0b77faa5f1e99199b13ac821f0a0c4f854786ca09b7a76aa508bcee11f16369a16d5fa041ca2d9a8dfa8228c61f2482d2175c5c1a9491fc221bec7a1fa69f656d4c98ba49ae9d721dedf4a02d7ecdfc201dc785a13ed74e4f3982762a2720ffdfc365ee4e37279af496cd86f881fd15)\n    (nonce: len=32 nonce=(b31c379f272ce2984bd17ca38c8729e1edbc081a14fb0f67cff81721dfeec1f9) )\n    (n: prot_id=#0 type=16388(nat_detection_source_ip) data=(fe2bfb7c2c81ed0b61f756b57fac78a75ced8af60000001c00004005905954a783be2c37e2ccc4fdd270a532dbe6f428))\n    (n: prot_id=#0 type=16389(nat_detection_destination_ip) data=(905954a783be2c37e2ccc4fdd270a532dbe6f428))"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450001084dc800004011a8c9c0a80102c0a8010101f401f400f407d9a88875a8198992a671be8358efae76632e20230800000001000000ec230000d0f606135ad373e70836fda91b63ca4c608e1ad58218488c2647ff1e8a912958aa77efbc3068a2ae6ab7c3d0cb1e6fb864df99c62f2cc045708084708154a393c2f4cbefad1f6848525d49db563e13345a4e6e2fd066c04e2ce291f4714baec6bf328356c446247cab835bda3e8e1aae5967248f01eb3a1c02a541b4da09b3276b400d50a067542a678468c5f41e54017c00964f1003f8c88896a6f12215a5f1a060713cc83802cae3abee18417c0c35dc6f58a01adb96ed1c009c68e3069ae70f4b10afb7736c111ade4d826e",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19912, offset 0, flags [none], proto UDP (17), length 264)\n    192.168.1.2.500 > 192.168.1.1.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[I]:\n    (v2e: len=204)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19912, offset 0, flags [none], proto UDP (17), length 264)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x07d9 -> 0xb2d6!] isakmp 2.0 msgid 00000001 cookie a88875a8198992a6->71be8358efae7663: child_sa  ikev2_auth[I]:\n    (v2e: len=204 f606135ad373e70836fda91b63ca4c608e1ad58218488c2647ff1e8a912958aa77efbc3068a2ae6ab7c3d0cb1e6fb864df99c62f2cc045708084708154a393c2f4cbefad1f6848525d49db563e13345a4e6e2fd066c04e2ce291f4714baec6bf328356c446247cab835bda3e8e1aae5967248f01eb3a1c02a541b4da09b3276b400d50a067542a678468c5f41e54017c00964f1003f8c88896a6f12215a5f1a060713cc83802cae3abee18417c0c35dc6f58a01adb96ed1c009c68e3069ae70f4b10afb7736c111ade4d826e)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19912, offset 0, flags [none], proto UDP (17), length 264)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x07d9 -> 0xb2d6!] isakmp 2.0 msgid 00000001 cookie a88875a8198992a6->71be8358efae7663: child_sa  ikev2_auth[I]:\n    (v2e: len=204 f606135ad373e70836fda91b63ca4c608e1ad58218488c2647ff1e8a912958aa77efbc3068a2ae6ab7c3d0cb1e6fb864df99c62f2cc045708084708154a393c2f4cbefad1f6848525d49db563e13345a4e6e2fd066c04e2ce291f4714baec6bf328356c446247cab835bda3e8e1aae5967248f01eb3a1c02a541b4da09b3276b400d50a067542a678468c5f41e54017c00964f1003f8c88896a6f12215a5f1a060713cc83802cae3abee18417c0c35dc6f58a01adb96ed1c009c68e3069ae70f4b10afb7736c111ade4d826e)"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450000b84dc900004011a918c0a80101c0a8010201f401f400a40689a88875a8198992a671be8358efae76632e202320000000010000009c240000806afe95bc5147b0ad7e4ccb9141c160a44f7c6eddc6b29d414ad5e2b882544fdc6c3ee6983ae1408b5764b1649343876454d1bf4d515aaf03c15eafe71be6b4cf51ab60630c45bcf0e2a2db8eee70095a4e010fdb342adb6d03dae5def9d4907cdfc8ccd6f3da9b7497c58e84a952d983bafb941ab1de1b0bb9ffad3b",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19913, offset 0, flags [none], proto UDP (17), length 184)\n    192.168.1.1.500 > 192.168.1.2.500: isakmp 2.0 msgid 00000001: child_sa  ikev2_auth[R]:\n    (v2e: len=124)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19913, offset 0, flags [none], proto UDP (17), length 184)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x0689 -> 0x0748!] isakmp 2.0 msgid 00000001 cookie a88875a8198992a6->71be8358efae7663: child_sa  ikev2_auth[R]:\n    (v2e: len=124 6afe95bc5147b0ad7e4ccb9141c160a44f7c6eddc6b29d414ad5e2b882544fdc6c3ee6983ae1408b5764b1649343876454d1bf4d515aaf03c15eafe71be6b4cf51ab60630c45bcf0e2a2db8eee70095a4e010fdb342adb6d03dae5def9d4907cdfc8ccd6f3da9b7497c58e84a952d983bafb941ab1de1b0bb9ffad3b)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19913, offset 0, flags [none], proto UDP (17), length 184)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x0689 -> 0x0748!] isakmp 2.0 msgid 00000001 cookie a88875a8198992a6->71be8358efae7663: child_sa  ikev2_auth[R]:\n    (v2e: len=124 6afe95bc5147b0ad7e4ccb9141c160a44f7c6eddc6b29d414ad5e2b882544fdc6c3ee6983ae1408b5764b1649343876454d1bf4d515aaf03c15eafe71be6b4cf51ab60630c45bcf0e2a2db8eee70095a4e010fdb342adb6d03dae5def9d4907cdfc8ccd6f3da9b7497c58e84a952d983bafb941ab1de1b0bb9ffad3b)"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450001184dca00004011a8b7c0a80102c0a8010101f401f4010407e9a88875a8198992a671be8358efae76632e20240800000002000000fc210000e053cc6c0b41f14e4fc057c7f6a3524adde8521f26f67c058430a902db1a52ed16d322630d2eb515372dc12d97dc7c20552607e2ed193d9b33939e10aa2fc37b6199f0a629c6b58135f5b6f9e07906cd30dc3cae7d55fe08d95d3e660a623731c396a325adbff11c490f9fd102224391a65fb7bbe862945b64cf1fb833b9ce68c83df0b9d2ce7bd54f650864af9445e547cdfe5caa393344ae5274933b7efcf616821ea7daa9c5a6e8275ad6c688700cb7f4bcd6fb8025e93bb6dd5f581faebcbecb798c87617a4ec1b06ba290ac5fc1d6e4c2725c1f9f0e10b144fbbe",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19914, offset 0, flags [none], proto UDP (17), length 280)\n    192.168.1.2.500 > 192.168.1.1.500: isakmp 2.0 msgid 00000002: child_sa  child_sa[I]:\n    (v2e: len=220)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19914, offset 0, flags [none], proto UDP (17), length 280)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x07e9 -> 0x35ac!] isakmp 2.0 msgid 00000002 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[I]:\n    (v2e: len=220 53cc6c0b41f14e4fc057c7f6a3524adde8521f26f67c058430a902db1a52ed16d322630d2eb515372dc12d97dc7c20552607e2ed193d9b33939e10aa2fc37b6199f0a629c6b58135f5b6f9e07906cd30dc3cae7d55fe08d95d3e660a623731c396a325adbff11c490f9fd102224391a65fb7bbe862945b64cf1fb833b9ce68c83df0b9d2ce7bd54f650864af9445e547cdfe5caa393344ae5274933b7efcf616821ea7daa9c5a6e8275ad6c688700cb7f4bcd6fb8025e93bb6dd5f581faebcbecb798c87617a4ec1b06ba290ac5fc1d6e4c2725c1f9f0e10b144fbbe)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19914, offset 0, flags [none], proto UDP (17), length 280)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x07e9 -> 0x35ac!] isakmp 2.0 msgid 00000002 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[I]:\n    (v2e: len=220 53cc6c0b41f14e4fc057c7f6a3524adde8521f26f67c058430a902db1a52ed16d322630d2eb515372dc12d97dc7c20552607e2ed193d9b33939e10aa2fc37b6199f0a629c6b58135f5b6f9e07906cd30dc3cae7d55fe08d95d3e660a623731c396a325adbff11c490f9fd102224391a65fb7bbe862945b64cf1fb833b9ce68c83df0b9d2ce7bd54f650864af9445e547cdfe5caa393344ae5274933b7efcf616821ea7daa9c5a6e8275ad6c688700cb7f4bcd6fb8025e93bb6dd5f581faebcbecb798c87617a4ec1b06ba290ac5fc1d6e4c2725c1f9f0e10b144fbbe)"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450000f84dcb00004011a8d6c0a80102c0a8010101f401f400e406c9a88875a8198992a671be8358efae76632e20240800000003000000dc210000c09603e03f280964782717da15a502f0a9e9f17dbf4487c6923cf00b7040d539bc947c705790e4e99b834a7ae2a8d79f5620e11615e0a762889aab821e0d03132dfb8cc6b3718582411bcd98c242a8b10a66274dae1ce055fb30a4d3e64c969be6e08b626958f4446c6e4a0c8d7a24522959c6152e63a575c06930c2097539bfbdff08c70533428cf6b452e0b8b0259c2292925d2ed62e8956bc7e3a911a61509be1ac8f7b7cd4636176e524f4d0f17573f2aeddce2251fd6d5d9cd54d",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19915, offset 0, flags [none], proto UDP (17), length 248)\n    192.168.1.2.500 > 192.168.1.1.500: isakmp 2.0 msgid 00000003: child_sa  child_sa[I]:\n    (v2e: len=188)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19915, offset 0, flags [none], proto UDP (17), length 248)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x06c9 -> 0xdeaf!] isakmp 2.0 msgid 00000003 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[I]:\n    (v2e: len=188 9603e03f280964782717da15a502f0a9e9f17dbf4487c6923cf00b7040d539bc947c705790e4e99b834a7ae2a8d79f5620e11615e0a762889aab821e0d03132dfb8cc6b3718582411bcd98c242a8b10a66274dae1ce055fb30a4d3e64c969be6e08b626958f4446c6e4a0c8d7a24522959c6152e63a575c06930c2097539bfbdff08c70533428cf6b452e0b8b0259c2292925d2ed62e8956bc7e3a911a61509be1ac8f7b7cd4636176e524f4d0f17573f2aeddce2251fd6d5d9cd54d)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19915, offset 0, flags [none], proto UDP (17), length 248)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x06c9 -> 0xdeaf!] isakmp 2.0 msgid 00000003 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[I]:\n    (v2e: len=188 9603e03f280964782717da15a502f0a9e9f17dbf4487c6923cf00b7040d539bc947c705790e4e99b834a7ae2a8d79f5620e11615e0a762889aab821e0d03132dfb8cc6b3718582411bcd98c242a8b10a66274dae1ce055fb30a4d3e64c969be6e08b626958f4446c6e4a0c8d7a24522959c6152e63a575c06930c2097539bfbdff08c70533428cf6b452e0b8b0259c2292925d2ed62e8956bc7e3a911a61509be1ac8f7b7cd4636176e524f4d0f17573f2aeddce2251fd6d5d9cd54d)"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450000684dcc00004011a965c0a80101c0a8010201f401f400540639a88875a8198992a671be8358efae76632e202420000000020000004c290000305bd2d26cb43b6cec30dec13fa387359797baf7b41e783422bc4dabf5d03ab2420d277d3b2f28d1f003da98d1",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19916, offset 0, flags [none], proto UDP (17), length 104)\n    192.168.1.1.500 > 192.168.1.2.500: isakmp 2.0 msgid 00000002: child_sa  child_sa[R]:\n    (v2e: len=44)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19916, offset 0, flags [none], proto UDP (17), length 104)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x0639 -> 0xc72b!] isakmp 2.0 msgid 00000002 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[R]:\n    (v2e: len=44 5bd2d26cb43b6cec30dec13fa387359797baf7b41e783422bc4dabf5d03ab2420d277d3b2f28d1f003da98d1)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19916, offset 0, flags [none], proto UDP (17), length 104)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x0639 -> 0xc72b!] isakmp 2.0 msgid 00000002 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[R]:\n    (v2e: len=44 5bd2d26cb43b6cec30dec13fa387359797baf7b41e783422bc4dabf5d03ab2420d277d3b2f28d1f003da98d1)"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450000684dcd00004011a964c0a80101c0a8010201f401f400540639a88875a8198992a671be8358efae76632e202420000000030000004c2900003038f60ab69110967961ae04af4e47a770260d61e29d18fb13ce093a47970068dacb342f7999cc3d0d59f77a94",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19917, offset 0, flags [none], proto UDP (17), length 104)\n    192.168.1.1.500 > 192.168.1.2.500: isakmp 2.0 msgid 00000003: child_sa  child_sa[R]:\n    (v2e: len=44)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19917, offset 0, flags [none], proto UDP (17), length 104)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x0639 -> 0x4119!] isakmp 2.0 msgid 00000003 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[R]:\n    (v2e: len=44 38f60ab69110967961ae04af4e47a770260d61e29d18fb13ce093a47970068dacb342f7999cc3d0d59f77a94)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19917, offset 0, flags [none], proto UDP (17), length 104)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x0639 -> 0x4119!] isakmp 2.0 msgid 00000003 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[R]:\n    (v2e: len=44 38f60ab69110967961ae04af4e47a770260d61e29d18fb13ce093a47970068dacb342f7999cc3d0d59f77a94)"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450001384dce00004011a893c0a80102c0a8010101f401f401240709a88875a8198992a671be8358efae76632e202408000000040000011c21000100c7f2f1cc4997b30a61623222d4bfb535baa302199c4d8c1fdcfa745b0b29b5e7618ff0356848444d25010e5ad420760890ede066c838269b22d9e30d4fec1a012e731a210c243f803b661970d32e998e919f573c5742d2288949052c5a46a0cd7c4a1a295ede296c4fd9839b64dc4944e11a35f42a8ce18b447200fd03dbd58a71583b3a27c380148c801ce14452f7d756b1f55b10b84a58cfa9526001fff7157154645022e4456085517ceed98b79e20ed33297cf5ad80287e782728a8c6b87d2b422e7eeda1c72b33ebc51a5b76def9a59ffd1b4f97dec88c22a4f5448a71aeedf20c87dae5b44cd2e7a519d719a509f83f3b2faf6f5c607da609f",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19918, offset 0, flags [none], proto UDP (17), length 312)\n    192.168.1.2.500 > 192.168.1.1.500: isakmp 2.0 msgid 00000004: child_sa  child_sa[I]:\n    (v2e: len=252)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19918, offset 0, flags [none], proto UDP (17), length 312)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x0709 -> 0x236f!] isakmp 2.0 msgid 00000004 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[I]:\n    (v2e: len=252 c7f2f1cc4997b30a61623222d4bfb535baa302199c4d8c1fdcfa745b0b29b5e7618ff0356848444d25010e5ad420760890ede066c838269b22d9e30d4fec1a012e731a210c243f803b661970d32e998e919f573c5742d2288949052c5a46a0cd7c4a1a295ede296c4fd9839b64dc4944e11a35f42a8ce18b447200fd03dbd58a71583b3a27c380148c801ce14452f7d756b1f55b10b84a58cfa9526001fff7157154645022e4456085517ceed98b79e20ed33297cf5ad80287e782728a8c6b87d2b422e7eeda1c72b33ebc51a5b76def9a59ffd1b4f97dec88c22a4f5448a71aeedf20c87dae5b44cd2e7a519d719a509f83f3b2faf6f5c607da609f)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19918, offset 0, flags [none], proto UDP (17), length 312)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x0709 -> 0x236f!] isakmp 2.0 msgid 00000004 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[I]:\n    (v2e: len=252 c7f2f1cc4997b30a61623222d4bfb535baa302199c4d8c1fdcfa745b0b29b5e7618ff0356848444d25010e5ad420760890ede066c838269b22d9e30d4fec1a012e731a210c243f803b661970d32e998e919f573c5742d2288949052c5a46a0cd7c4a1a295ede296c4fd9839b64dc4944e11a35f42a8ce18b447200fd03dbd58a71583b3a27c380148c801ce14452f7d756b1f55b10b84a58cfa9526001fff7157154645022e4456085517ceed98b79e20ed33297cf5ad80287e782728a8c6b87d2b422e7eeda1c72b33ebc51a5b76def9a59ffd1b4f97dec88c22a4f5448a71aeedf20c87dae5b44cd2e7a519d719a509f83f3b2faf6f5c607da609f)"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450001184dcf00004011a8b2c0a80102c0a8010101f401f4010407e9a88875a8198992a671be8358efae76632e20240800000005000000fc210000e0dae6134a9cff1a4e3cc59a79e019a93f8469dd4e2faaaad1c3afba22ecd128fdb1e8954c753f8f62aeb6aac9732f414b065ec39569a670be6980c81eb3e44bc93ec63e9a754d0456c6703cd718371edeef674928180f9d14c39e52cfa4a517368e7db2fa0bfdb41cf56d97006233103f22650fdcd5ffab8418e40903e4749e126d06e9dc2a18cfd5bfda0013e3e9eb53e79bbe30eadf0f4ddcefbab0c08e870b29d39b2401c75b68fc46a066782857ca48d547e410ac15cabb6738875200b535cbd9ae1e1ce99839c9c25639070e5ed977809c50b6bb9550b50b49bb",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19919, offset 0, flags [none], proto UDP (17), length 280)\n    192.168.1.2.500 > 192.168.1.1.500: isakmp 2.0 msgid 00000005: child_sa  child_sa[I]:\n    (v2e: len=220)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19919, offset 0, flags [none], proto UDP (17), length 280)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x07e9 -> 0xd8ba!] isakmp 2.0 msgid 00000005 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[I]:\n    (v2e: len=220 dae6134a9cff1a4e3cc59a79e019a93f8469dd4e2faaaad1c3afba22ecd128fdb1e8954c753f8f62aeb6aac9732f414b065ec39569a670be6980c81eb3e44bc93ec63e9a754d0456c6703cd718371edeef674928180f9d14c39e52cfa4a517368e7db2fa0bfdb41cf56d97006233103f22650fdcd5ffab8418e40903e4749e126d06e9dc2a18cfd5bfda0013e3e9eb53e79bbe30eadf0f4ddcefbab0c08e870b29d39b2401c75b68fc46a066782857ca48d547e410ac15cabb6738875200b535cbd9ae1e1ce99839c9c25639070e5ed977809c50b6bb9550b50b49bb)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19919, offset 0, flags [none], proto UDP (17), length 280)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x07e9 -> 0xd8ba!] isakmp 2.0 msgid 00000005 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[I]:\n    (v2e: len=220 dae6134a9cff1a4e3cc59a79e019a93f8469dd4e2faaaad1c3afba22ecd128fdb1e8954c753f8f62aeb6aac9732f414b065ec39569a670be6980c81eb3e44bc93ec63e9a754d0456c6703cd718371edeef674928180f9d14c39e52cfa4a517368e7db2fa0bfdb41cf56d97006233103f22650fdcd5ffab8418e40903e4749e126d06e9dc2a18cfd5bfda0013e3e9eb53e79bbe30eadf0f4ddcefbab0c08e870b29d39b2401c75b68fc46a066782857ca48d547e410ac15cabb6738875200b535cbd9ae1e1ce99839c9c25639070e5ed977809c50b6bb9550b50b49bb)"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450000e84dd000004011a8e1c0a80101c0a8010201f401f400d406b9a88875a8198992a671be8358efae76632e20242000000004000000cc210000b01fd8516b57b1ab1bdbcdba1930a5097decc023c5c534497ca53f178b9d4d11228746454371b0cc6ec067e14e1e5c5652840cfdae0ea84c7f0a6e799ff7fb131d15763feef45e80f24716cde47d23527f68e055a7c3adc7225489295e1bc3f1029b63822872865df55c6c275dead8a6f64bda8ae44f42c318fa71eb04eed7312dafd2dd8665fd5d3225f3aae6f7335b581c3a89c07af1009871dea9927f046432cd01b04234204d01583baf3a",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19920, offset 0, flags [none], proto UDP (17), length 232)\n    192.168.1.1.500 > 192.168.1.2.500: isakmp 2.0 msgid 00000004: child_sa  child_sa[R]:\n    (v2e: len=172)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19920, offset 0, flags [none], proto UDP (17), length 232)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x06b9 -> 0x7194!] isakmp 2.0 msgid 00000004 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[R]:\n    (v2e: len=172 1fd8516b57b1ab1bdbcdba1930a5097decc023c5c534497ca53f178b9d4d11228746454371b0cc6ec067e14e1e5c5652840cfdae0ea84c7f0a6e799ff7fb131d15763feef45e80f24716cde47d23527f68e055a7c3adc7225489295e1bc3f1029b63822872865df55c6c275dead8a6f64bda8ae44f42c318fa71eb04eed7312dafd2dd8665fd5d3225f3aae6f7335b581c3a89c07af1009871dea9927f046432cd01b04234204d01583baf3a)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19920, offset 0, flags [none], proto UDP (17), length 232)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x06b9 -> 0x7194!] isakmp 2.0 msgid 00000004 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[R]:\n    (v2e: len=172 1fd8516b57b1ab1bdbcdba1930a5097decc023c5c534497ca53f178b9d4d11228746454371b0cc6ec067e14e1e5c5652840cfdae0ea84c7f0a6e799ff7fb131d15763feef45e80f24716cde47d23527f68e055a7c3adc7225489295e1bc3f1029b63822872865df55c6c275dead8a6f64bda8ae44f42c318fa71eb04eed7312dafd2dd8665fd5d3225f3aae6f7335b581c3a89c07af1009871dea9927f046432cd01b04234204d01583baf3a)"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450000e84dd100004011a8e0c0a80101c0a8010201f401f400d406b9a88875a8198992a671be8358efae76632e20242000000005000000cc210000b0f6fc8113f34b92eb7d595a048f57d46593441ad9a61919e5919e7de4454fa35882937d3b74c83ab959fd053c6a12a51b04a0e92e01683782658bb9af2bbcc7a4bd5e1eef2dbcdc7715cac6eaecfbcc051a46f2263d1b8387bdad7e68c6e4ba1be9794e163e484768995a9f4a18edcbc6a44f0a74cb01c318e7848562e0866f388b8d04f14f1af87de7de6cee1f889d4330d82932a7127b7d1a934e641c32b76e33b37706d50286f8cbe335ba",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19921, offset 0, flags [none], proto UDP (17), length 232)\n    192.168.1.1.500 > 192.168.1.2.500: isakmp 2.0 msgid 00000005: child_sa  child_sa[R]:\n    (v2e: len=172)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19921, offset 0, flags [none], proto UDP (17), length 232)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x06b9 -> 0x6053!] isakmp 2.0 msgid 00000005 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[R]:\n    (v2e: len=172 f6fc8113f34b92eb7d595a048f57d46593441ad9a61919e5919e7de4454fa35882937d3b74c83ab959fd053c6a12a51b04a0e92e01683782658bb9af2bbcc7a4bd5e1eef2dbcdc7715cac6eaecfbcc051a46f2263d1b8387bdad7e68c6e4ba1be9794e163e484768995a9f4a18edcbc6a44f0a74cb01c318e7848562e0866f388b8d04f14f1af87de7de6cee1f889d4330d82932a7127b7d1a934e641c32b76e33b37706d50286f8cbe335ba)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19921, offset 0, flags [none], proto UDP (17), length 232)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x06b9 -> 0x6053!] isakmp 2.0 msgid 00000005 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[R]:\n    (v2e: len=172 f6fc8113f34b92eb7d595a048f57d46593441ad9a61919e5919e7de4454fa35882937d3b74c83ab959fd053c6a12a51b04a0e92e01683782658bb9af2bbcc7a4bd5e1eef2dbcdc7715cac6eaecfbcc051a46f2263d1b8387bdad7e68c6e4ba1be9794e163e484768995a9f4a18edcbc6a44f0a74cb01c318e7848562e0866f388b8d04f14f1af87de7de6cee1f889d4330d82932a7127b7d1a934e641c32b76e33b37706d50286f8cbe335ba)"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450001384dd200004011a88fc0a80102c0a8010101f401f401240709a88875a8198992a671be8358efae76632e202408000000060000011c210001000aa2636a3b897ff3fa8093282ad1724ec9f326b64bf998e781d6edbb77a369a8444dc47a4dc095ebd3ac3b1dc337570bc42c93cd6dcb7289bc99a90874e66cc4ede7a13a58ce17c65b185e86def83d66f4c4ddc433e66baf1834e54296671357a5139b0b63ebf32e652df0938badea5a960ee1758e00faa643bed85f7adee2e2e75baeec9e0df88857a67ca5f2a2f4919d0b272313d42c791eb75feca145756a0ccae3640ee98c16689df511443228846d2c5b8830ea6d149c1abed11ad0a28ca33993036e91965d48a82a898145ada994af55978696480ab6cb697e13e67968a7748c3338786efb77250e5411b3a7eac84cd221324bd7b9109d9a69",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19922, offset 0, flags [none], proto UDP (17), length 312)\n    192.168.1.2.500 > 192.168.1.1.500: isakmp 2.0 msgid 00000006: child_sa  child_sa[I]:\n    (v2e: len=252)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19922, offset 0, flags [none], proto UDP (17), length 312)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x0709 -> 0xfb68!] isakmp 2.0 msgid 00000006 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[I]:\n    (v2e: len=252 0aa2636a3b897ff3fa8093282ad1724ec9f326b64bf998e781d6edbb77a369a8444dc47a4dc095ebd3ac3b1dc337570bc42c93cd6dcb7289bc99a90874e66cc4ede7a13a58ce17c65b185e86def83d66f4c4ddc433e66baf1834e54296671357a5139b0b63ebf32e652df0938badea5a960ee1758e00faa643bed85f7adee2e2e75baeec9e0df88857a67ca5f2a2f4919d0b272313d42c791eb75feca145756a0ccae3640ee98c16689df511443228846d2c5b8830ea6d149c1abed11ad0a28ca33993036e91965d48a82a898145ada994af55978696480ab6cb697e13e67968a7748c3338786efb77250e5411b3a7eac84cd221324bd7b9109d9a69)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19922, offset 0, flags [none], proto UDP (17), length 312)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x0709 -> 0xfb68!] isakmp 2.0 msgid 00000006 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[I]:\n    (v2e: len=252 0aa2636a3b897ff3fa8093282ad1724ec9f326b64bf998e781d6edbb77a369a8444dc47a4dc095ebd3ac3b1dc337570bc42c93cd6dcb7289bc99a90874e66cc4ede7a13a58ce17c65b185e86def83d66f4c4ddc433e66baf1834e54296671357a5139b0b63ebf32e652df0938badea5a960ee1758e00faa643bed85f7adee2e2e75baeec9e0df88857a67ca5f2a2f4919d0b272313d42c791eb75feca145756a0ccae3640ee98c16689df511443228846d2c5b8830ea6d149c1abed11ad0a28ca33993036e91965d48a82a898145ada994af55978696480ab6cb697e13e67968a7748c3338786efb77250e5411b3a7eac84cd221324bd7b9109d9a69)"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450001184dd300004011a8aec0a80102c0a8010101f401f4010407e9a88875a8198992a671be8358efae76632e20240800000007000000fc210000e002c703f4bdd83246adc67e1ca07d7e7cfe21b6bde94637680a332813b8a4ca47341abd3a9c37263896c08252bfb1ea6c7ea44783b92ac52acb4fbfec53f03554281c6377650c09208f3d778b11e77b5fbd983be1e96699232392ef31a501fda73c6150fcc2e80bab1e0d49845bd5d511f7c9285ec08352687a2ac8d70d0dec3476491c40b97cb9da405606fc5e8d46bbe199e6d91ae993b7faa0583ec4296a80812fb7e0ae88d3bd54c4a30e5edb2778c960f3e0cb5b1369e999f84de4dc72b5d006805efb7e2d2ed4033e11ff9578012d22942e3799c9382506a021",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19923, offset 0, flags [none], proto UDP (17), length 280)\n    192.168.1.2.500 > 192.168.1.1.500: isakmp 2.0 msgid 00000007: child_sa  child_sa[I]:\n    (v2e: len=220)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19923, offset 0, flags [none], proto UDP (17), length 280)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x07e9 -> 0x9881!] isakmp 2.0 msgid 00000007 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[I]:\n    (v2e: len=220 02c703f4bdd83246adc67e1ca07d7e7cfe21b6bde94637680a332813b8a4ca47341abd3a9c37263896c08252bfb1ea6c7ea44783b92ac52acb4fbfec53f03554281c6377650c09208f3d778b11e77b5fbd983be1e96699232392ef31a501fda73c6150fcc2e80bab1e0d49845bd5d511f7c9285ec08352687a2ac8d70d0dec3476491c40b97cb9da405606fc5e8d46bbe199e6d91ae993b7faa0583ec4296a80812fb7e0ae88d3bd54c4a30e5edb2778c960f3e0cb5b1369e999f84de4dc72b5d006805efb7e2d2ed4033e11ff9578012d22942e3799c9382506a021)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19923, offset 0, flags [none], proto UDP (17), length 280)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x07e9 -> 0x9881!] isakmp 2.0 msgid 00000007 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[I]:\n    (v2e: len=220 02c703f4bdd83246adc67e1ca07d7e7cfe21b6bde94637680a332813b8a4ca47341abd3a9c37263896c08252bfb1ea6c7ea44783b92ac52acb4fbfec53f03554281c6377650c09208f3d778b11e77b5fbd983be1e96699232392ef31a501fda73c6150fcc2e80bab1e0d49845bd5d511f7c9285ec08352687a2ac8d70d0dec3476491c40b97cb9da405606fc5e8d46bbe199e6d91ae993b7faa0583ec4296a80812fb7e0ae88d3bd54c4a30e5edb2778c960f3e0cb5b1369e999f84de4dc72b5d006805efb7e2d2ed4033e11ff9578012d22942e3799c9382506a021)"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450000e84dd400004011a8ddc0a80101c0a8010201f401f400d406b9a88875a8198992a671be8358efae76632e20242000000006000000cc210000b07e2e6623c66e161de9641ac7e1b6dfdcf3a5f45bbed123be88f3754d12514404afc054b3c7f789eb52a432a438359dde31152c11b8d209203d62779ca064823d70536c40f846d43d6694a2f12a3176f57007a3506c82fffaf3dbb713bbdbb5f540b7b39aee3c97145671504356095f7ab0c5a84347c0268bce259ca51b4a2dd75a7e3a7ee79f3bffc58d2fc0ac36686229f2309b5cd0c0dcc2af798664c14f5f166ab5e3c1f693092121aa44",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19924, offset 0, flags [none], proto UDP (17), length 232)\n    192.168.1.1.500 > 192.168.1.2.500: isakmp 2.0 msgid 00000006: child_sa  child_sa[R]:\n    (v2e: len=172)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19924, offset 0, flags [none], proto UDP (17), length 232)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x06b9 -> 0x3549!] isakmp 2.0 msgid 00000006 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[R]:\n    (v2e: len=172 7e2e6623c66e161de9641ac7e1b6dfdcf3a5f45bbed123be88f3754d12514404afc054b3c7f789eb52a432a438359dde31152c11b8d209203d62779ca064823d70536c40f846d43d6694a2f12a3176f57007a3506c82fffaf3dbb713bbdbb5f540b7b39aee3c97145671504356095f7ab0c5a84347c0268bce259ca51b4a2dd75a7e3a7ee79f3bffc58d2fc0ac36686229f2309b5cd0c0dcc2af798664c14f5f166ab5e3c1f693092121aa44)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19924, offset 0, flags [none], proto UDP (17), length 232)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x06b9 -> 0x3549!] isakmp 2.0 msgid 00000006 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[R]:\n    (v2e: len=172 7e2e6623c66e161de9641ac7e1b6dfdcf3a5f45bbed123be88f3754d12514404afc054b3c7f789eb52a432a438359dde31152c11b8d209203d62779ca064823d70536c40f846d43d6694a2f12a3176f57007a3506c82fffaf3dbb713bbdbb5f540b7b39aee3c97145671504356095f7ab0c5a84347c0268bce259ca51b4a2dd75a7e3a7ee79f3bffc58d2fc0ac36686229f2309b5cd0c0dcc2af798664c14f5f166ab5e3c1f693092121aa44)"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450000e84dd500004011a8dcc0a80101c0a8010201f401f400d406b9a88875a8198992a671be8358efae76632e20242000000007000000cc210000b07b545033a2d35df2ab9f26c4bc444713910a32e60fb04cb10a9e76634787f9ddc138c6792faa074be2ebcb43f83f444249679018ec6dc7d4e2247dd8cb915778d90fa5597f1ecba8471db53e3b4da8f73d1eb60c23ca9fb5fa599dc526a961364471b49e5288fcef6a24d02a084d29c4a5c5d1fa305310dba01d09c9c36c86c0af297e05d3fc8559a11666a4363bacc354e96c941349b3f60dd397eb4c2bb09f381831167c0b33686c6bb5d8",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19925, offset 0, flags [none], proto UDP (17), length 232)\n    192.168.1.1.500 > 192.168.1.2.500: isakmp 2.0 msgid 00000007: child_sa  child_sa[R]:\n    (v2e: len=172)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19925, offset 0, flags [none], proto UDP (17), length 232)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x06b9 -> 0xe402!] isakmp 2.0 msgid 00000007 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[R]:\n    (v2e: len=172 7b545033a2d35df2ab9f26c4bc444713910a32e60fb04cb10a9e76634787f9ddc138c6792faa074be2ebcb43f83f444249679018ec6dc7d4e2247dd8cb915778d90fa5597f1ecba8471db53e3b4da8f73d1eb60c23ca9fb5fa599dc526a961364471b49e5288fcef6a24d02a084d29c4a5c5d1fa305310dba01d09c9c36c86c0af297e05d3fc8559a11666a4363bacc354e96c941349b3f60dd397eb4c2bb09f381831167c0b33686c6bb5d8)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19925, offset 0, flags [none], proto UDP (17), length 232)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x06b9 -> 0xe402!] isakmp 2.0 msgid 00000007 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[R]:\n    (v2e: len=172 7b545033a2d35df2ab9f26c4bc444713910a32e60fb04cb10a9e76634787f9ddc138c6792faa074be2ebcb43f83f444249679018ec6dc7d4e2247dd8cb915778d90fa5597f1ecba8471db53e3b4da8f73d1eb60c23ca9fb5fa599dc526a961364471b49e5288fcef6a24d02a084d29c4a5c5d1fa305310dba01d09c9c36c86c0af297e05d3fc8559a11666a4363bacc354e96c941349b3f60dd397eb4c2bb09f381831167c0b33686c6bb5d8)"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450001884dd600004011a83bc0a80102c0a8010101f401f401740759a88875a8198992a671be8358efae76632e202408000000080000016c21000150c4bf89ec6e7936ac98a432a525c2406de940b338c9149ce19cb1bf23a69dfd481df7b3ada1adbb70bf17074643edf97e63ade5ed07f74674f26c48d2d6a9044477ee9f203084c26e85405987ec8b9693deaea20ce78c2a451bf4e834d7bcc3c54c1322b5f28ba307f2ce31a00552b97b8fc103a29fee2e0040ccddfa10bf3ab3d1209e643c228dec575240c7bd750cf4d6d06c958f66bd8a79831df871f6fbd93e025b16bd03de35ffcdbabac65570d2367e624d9f8e8560da9bc3a2142b75008b7ceb8e839dbf425da74c4be15c9dc31735ef1ac6f65c2375042dcf9682df74259b8c4437d7ee8df19fea6ec1d5bd491409cc7276d70ee0ba9172b4177fbce7fa28171a236ca8e2e0c149e602c9c6a0a3ff5f054287f54b7c314b07cdf6d246241dd364c7419cc0647422d08f5511b13e7b5cb719616466e1c6966f5ccd4d2ca2b12dda7047c6f63af5dd47",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19926, offset 0, flags [none], proto UDP (17), length 392)\n    192.168.1.2.500 > 192.168.1.1.500: isakmp 2.0 msgid 00000008: child_sa  child_sa[I]:\n    (v2e: len=332)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19926, offset 0, flags [none], proto UDP (17), length 392)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x0759 -> 0x3076!] isakmp 2.0 msgid 00000008 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[I]:\n    (v2e: len=332 c4bf89ec6e7936ac98a432a525c2406de940b338c9149ce19cb1bf23a69dfd481df7b3ada1adbb70bf17074643edf97e63ade5ed07f74674f26c48d2d6a9044477ee9f203084c26e85405987ec8b9693deaea20ce78c2a451bf4e834d7bcc3c54c1322b5f28ba307f2ce31a00552b97b8fc103a29fee2e0040ccddfa10bf3ab3d1209e643c228dec575240c7bd750cf4d6d06c958f66bd8a79831df871f6fbd93e025b16bd03de35ffcdbabac65570d2367e624d9f8e8560da9bc3a2142b75008b7ceb8e839dbf425da74c4be15c9dc31735ef1ac6f65c2375042dcf9682df74259b8c4437d7ee8df19fea6ec1d5bd491409cc7276d70ee0ba9172b4177fbce7fa28171a236ca8e2e0c149e602c9c6a0a3ff5f054287f54b7c314b07cdf6d246241dd364c7419cc0647422d08f5511b13e7b5cb719616466e1c6966f5ccd4d2ca2b12dda7047c6f63af5dd47)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19926, offset 0, flags [none], proto UDP (17), length 392)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x0759 -> 0x3076!] isakmp 2.0 msgid 00000008 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[I]:\n    (v2e: len=332 c4bf89ec6e7936ac98a432a525c2406de940b338c9149ce19cb1bf23a69dfd481df7b3ada1adbb70bf17074643edf97e63ade5ed07f74674f26c48d2d6a9044477ee9f203084c26e85405987ec8b9693deaea20ce78c2a451bf4e834d7bcc3c54c1322b5f28ba307f2ce31a00552b97b8fc103a29fee2e0040ccddfa10bf3ab3d1209e643c228dec575240c7bd750cf4d6d06c958f66bd8a79831df871f6fbd93e025b16bd03de35ffcdbabac65570d2367e624d9f8e8560da9bc3a2142b75008b7ceb8e839dbf425da74c4be15c9dc31735ef1ac6f65c2375042dcf9682df74259b8c4437d7ee8df19fea6ec1d5bd491409cc7276d70ee0ba9172b4177fbce7fa28171a236ca8e2e0c149e602c9c6a0a3ff5f054287f54b7c314b07cdf6d246241dd364c7419cc0647422d08f5511b13e7b5cb719616466e1c6966f5ccd4d2ca2b12dda7047c6f63af5dd47)"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450001584dd700004011a86ac0a80101c0a8010201f401f401440729a88875a8198992a671be8358efae76632e202420000000080000013c210001202c1ac864ae2c8499b3c7af8c61a8c4dc9e1af23577b588d6bb3fdef3e483cc2f0158c07071d6dfaef73dccb6cdcf7a5758e41778daceb71cf6733e17168beff6ef2015d670c0b6574fc72e97d4282909966f394a9f9e0fced8e269bbf60e93f0f2080f48dcd4e02ff1129b94f68b268ddd9cff436f38e78fa7986d87e622d1f3da3b3c2795570ebc27d3c3d51f29ef0fff01ae89bd71d2e10ab8faee7d7bb4b5be8a9ee0ea9b5e347bbaf3ebdfaf19735d75e6faa020d6ea72826c2aa5cb2ee648de6b36cbb25087428dea44bd34504e05f2d4fef43c48e2a690510e9278ca8ff2f775792af061b5ccbcf77b3fee658851289969c55edc6d561718a0c761b09b0f67c96e61d00a7fa2929023b5adcfdd33436f63a478141d51b52333",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19927, offset 0, flags [none], proto UDP (17), length 344)\n    192.168.1.1.500 > 192.168.1.2.500: isakmp 2.0 msgid 00000008: child_sa  child_sa[R]:\n    (v2e: len=284)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19927, offset 0, flags [none], proto UDP (17), length 344)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x0729 -> 0xd64e!] isakmp 2.0 msgid 00000008 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[R]:\n    (v2e: len=284 2c1ac864ae2c8499b3c7af8c61a8c4dc9e1af23577b588d6bb3fdef3e483cc2f0158c07071d6dfaef73dccb6cdcf7a5758e41778daceb71cf6733e17168beff6ef2015d670c0b6574fc72e97d4282909966f394a9f9e0fced8e269bbf60e93f0f2080f48dcd4e02ff1129b94f68b268ddd9cff436f38e78fa7986d87e622d1f3da3b3c2795570ebc27d3c3d51f29ef0fff01ae89bd71d2e10ab8faee7d7bb4b5be8a9ee0ea9b5e347bbaf3ebdfaf19735d75e6faa020d6ea72826c2aa5cb2ee648de6b36cbb25087428dea44bd34504e05f2d4fef43c48e2a690510e9278ca8ff2f775792af061b5ccbcf77b3fee658851289969c55edc6d561718a0c761b09b0f67c96e61d00a7fa2929023b5adcfdd33436f63a478141d51b52333)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19927, offset 0, flags [none], proto UDP (17), length 344)\n    192.168.1.1.500 > 192.168.1.2.500: [bad udp cksum 0x0729 -> 0xd64e!] isakmp 2.0 msgid 00000008 cookie a88875a8198992a6->71be8358efae7663: child_sa  child_sa[R]:\n    (v2e: len=284 2c1ac864ae2c8499b3c7af8c61a8c4dc9e1af23577b588d6bb3fdef3e483cc2f0158c07071d6dfaef73dccb6cdcf7a5758e41778daceb71cf6733e17168beff6ef2015d670c0b6574fc72e97d4282909966f394a9f9e0fced8e269bbf60e93f0f2080f48dcd4e02ff1129b94f68b268ddd9cff436f38e78fa7986d87e622d1f3da3b3c2795570ebc27d3c3d51f29ef0fff01ae89bd71d2e10ab8faee7d7bb4b5be8a9ee0ea9b5e347bbaf3ebdfaf19735d75e6faa020d6ea72826c2aa5cb2ee648de6b36cbb25087428dea44bd34504e05f2d4fef43c48e2a690510e9278ca8ff2f775792af061b5ccbcf77b3fee658851289969c55edc6d561718a0c761b09b0f67c96e61d00a7fa2929023b5adcfdd33436f63a478141d51b52333)"
+  }
+ },
+ {
+  "capture": "ikev2four",
+  "hex": "0000000000000000000000000800450000784dd800004011a949c0a80102c0a8010101f401f4006406491d9be9451d4f97a864a2a4b5d0e17b6a2e202508000000000000005c2a000040691b48829b6c5d6dd93fa8e33c38dd4c00f5434dc22b4251c0876f0bdb5dbba3dd06283907559a272f07ec7709b9d596a24cd8fe69b82a1f65dbf6f2",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 64, id 19928, offset 0, flags [none], proto UDP (17), length 120)\n    192.168.1.2.500 > 192.168.1.1.500: isakmp 2.0 msgid 00000000: parent_sa inf2[I]:\n    (v2e: len=60)",
+   "vvv": "IP (tos 0x0, ttl 64, id 19928, offset 0, flags [none], proto UDP (17), length 120)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x0649 -> 0x85b7!] isakmp 2.0 msgid 00000000 cookie 1d9be9451d4f97a8->64a2a4b5d0e17b6a: parent_sa inf2[I]:\n    (v2e: len=60 691b48829b6c5d6dd93fa8e33c38dd4c00f5434dc22b4251c0876f0bdb5dbba3dd06283907559a272f07ec7709b9d596a24cd8fe69b82a1f65dbf6f2)",
+   "vvvv": "IP (tos 0x0, ttl 64, id 19928, offset 0, flags [none], proto UDP (17), length 120)\n    192.168.1.2.500 > 192.168.1.1.500: [bad udp cksum 0x0649 -> 0x85b7!] isakmp 2.0 msgid 00000000 cookie 1d9be9451d4f97a8->64a2a4b5d0e17b6a: parent_sa inf2[I]:\n    (v2e: len=60 691b48829b6c5d6dd93fa8e33c38dd4c00f5434dc22b4251c0876f0bdb5dbba3dd06283907559a272f07ec7709b9d596a24cd8fe69b82a1f65dbf6f2)"
+  }
+ },
+ {
+  "capture": "ikev2pI2",
+  "hex": "0000000000000000000000000800450002180000000040110000c001022dc001021701f401f402040000000102030405060700000000000000002120220800000000000001fc228000f40200002801010004030000080100670c03000008030000022e0000080200000200000008430000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "texts": {
+   "plain": "IP 192.1.2.45.500 > 192.1.2.23.500: isakmp: parent_sa ikev2_init[I]",
+   "verbose": "IP (tos 0x0, ttl 64, id 0, offset 0, flags [none], proto UDP (17), length 536, bad cksum 0 (->f48e)!)\n    192.1.2.45.500 > 192.1.2.23.500: isakmp 2.0 msgid 00000000: parent_sa ikev2_init[I]:\n    (sa[C]: len=240\n        (p: #1 protoid=isakmp transform=4 len=40\n            (t: #1 type=encr id=#26380 )\n            (t: #2 type=integ id=hmac-sha )\n            (t: #3 type=prf id=hmac-sha )\n            (v2e)) [|v2sa]) [|v2ke]"
+  }
+ },
+ {
+  "capture": "isakmp-3948-oobr-2",
+  "hex": "303030303030303030303030080045303030303000003011303030303030303030301194303030303030",
+  "texts": {
+   "plain": "IP 48.48.48.48.4500 > 48.48.48.48.12336:  [|isakmp_rfc3948]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030303030303030303030303030303030303030303030303030303030303030",
+  "texts": {
+   "plain": "30:30:30:30:30:30 > 30:30:30:30:30:30, ethertype Unknown (0x3030), length 262144: \n\t0x0000:  3030 3030 3030 3030 3030 3030 3030 3030  0000000000000000\n\t0x0010:  3030 3030 3030 3030 3030 3030            000000000000"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-rfc3948-oobr",
+  "hex": "303030303030303030303030080045303030303000003011303030303030303030301194303030303030",
+  "texts": {
+   "plain": "IP 48.48.48.48.4500 > 48.48.48.48.12336:  [|isakmp_rfc3948]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-no-none-np",
+  "hex": "001a4b6acefe000c2986c8360800450008a67079000080113e5ac0a80119c0a8010a01f401f408920ff2000000000000000000000000000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c0000000101100005000000000b1005005f724dc6000000540b00001c00000001011000050000000000000000000000000010ba0000ff1d000200820011010100000700000000000000000000000000000000",
+  "texts": {
+   "vvvLink": "00:0c:29:86:c8:36 > 00:1a:4b:6a:ce:fe, ethertype IPv4 (0x0800), length 2228: (tos 0x0, ttl 128, id 28793, offset 0, flags [none], proto UDP (17), length 2214)\n    192.168.1.25.500 > 192.168.1.10.500: [udp sum ok] isakmp 1.0 msgid 5f724dc6 cookie 0000000000000000->0000000000000000: phase 2/others ? inf:\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=000000000b1005005f724dc600000054 data=(0b00001c000000010110...0100000700000000000000000000000000000000))\n    (n: doi=ipsec proto=isakmp type=INVALID-MAJOR-VERSION spi=0000000000000000000000000010ba00 data=(00ff1d00020082001101...0100000700000000000000000000000000000000)) [|n] (len mismatch: isakmp 84/ip 2186)"
+  }
+ },
+ {
+  "capture": "isakmpv1-attr-oobr",
+  "hex": "ada99da9965bdac18004000008004760f7209d00e000fe118e30fb494d967eac8005ff12ff7f4501abff7f0201f40864000000ff7f05ffff05772c9d0fe00080ffe8031028002200af01ffef7f2000000010f3f1fa0025000002061918a61f",
+  "texts": {
+   "verbose": "IP (tos 0x60, ttl 254, id 40192, offset 0, flags [+, DF, rsvd], proto UDP (17), length 63264, options (unknown 255 [bad length 18]), bad cksum 8e30 (->f45)!)\n    251.73.77.150.32514 > 126.172.128.5.500: isakmp 1.0 msgid 2200af01: phase 2/others ? #40:\n    (t: #243 id=241 (type=#9472 len=2 value=0619) [|isakmp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-ikev1_n_print-oobr",
+  "hex": "000cfbeac80100c5c0a0ab01080045120128b80fe000111101ff50ec80140cfb002d01f4c0007fff01003c003d809b0000fdf2f3ff7f7f0110ee0b2c231010101010ff0000007efb00050000000080006001041b",
+  "texts": {
+   "verbose": "IP (tos 0x12,ECT(0), ttl 17, id 47119, offset 0, flags [+, DF, rsvd], proto UDP (17), length 296, bad cksum 1ff (->327b)!)\n    80.236.128.20.500 > 12.251.0.45.49152: isakmp 2.12 msgid 10101010: child_sa  ikev2_auth[V]:\n    (n: doi=0 proto=128 type=#24577) [|#126] (len mismatch: isakmp 4278190080/ip 268)"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-ikev1_n_print-oobr",
+  "hex": "ec0c12cbc80100c5c0a0ab01080045120128530fe0091128fbff500080140cfb002d01f4c0007fff01003c001b809b0000fdf2f3ff7f850110f90b2c23101010100b250000007efb00050000df0100016001041b",
+  "texts": {
+   "verbose": "IP (tos 0x12,ECT(0), ttl 17, id 21263, offset 72, flags [+, DF, rsvd], proto unknown (40), length 296, bad cksum fbff (->9847)!)\n    80.0.128.20 > 12.251.0.45: ip-proto-40"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-ikev1_n_print-oobr",
+  "hex": "000cfbeac80100c5c0a0ab01080045150128530fe000111101ff500080140cfb002d01f4c0007fff01003c0037809b0000fdf2f3ff7f7f0110f90b2c23101010100b250000007efb00050000000110016001041b",
+  "texts": {
+   "verbose": "IP (tos 0x15,ECT(1), ttl 17, id 21263, offset 0, flags [+, DF, rsvd], proto UDP (17), length 296, bad cksum 1ff (->9864)!)\n    80.0.128.20.500 > 12.251.0.45.49152: isakmp 2.12 msgid 1010100b: child_sa  ikev2_auth[V]:\n    (n: doi=ipsec proto=#16 type=REPLAY-STATUS spi=04 status=( [|isakmp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "ikev1_id_ipv6_addr_subnet-oobr",
+  "hex": "000cfb00c40100c1c0a0ab9d0800450080289d0fe00064118e7f100080140cfb002d01f400001300010049001d0036000017000cfb007f011010051010100d101010ff00000091000020061010100d1080ff0a00000000150001000a0000000d011010051010100d101010",
+  "texts": {
+   "verbose": "IP (tos 0x0, ttl 100, id 40207, offset 0, flags [+, DF, rsvd], proto UDP (17), length 32808, bad cksum 8e7f (->bc78)!)\n    16.0.128.20.500 > 12.251.0.45.0: isakmp 1.0 msgid 0d101010: phase 2/others ? #16[]:\n    (id: idtype=IPv6net protoid=16 port=4112 len=24 [bad: < 32]) [|#145] (len mismatch: isakmp 4278190080/ip 4856)"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-various-oobr",
+  "hex": "000cfb00c80100c5c0a0ab9d080045fb0128530fe000111101ff100080140cfbe12d01f4c0007ff601f3ffff7f0036000017000cfb007f01101022101010101010107f0000000100000500",
+  "texts": {
+   "verbose": "IP (tos 0xfb,CE, ttl 17, id 21263, offset 0, flags [+, DF, rsvd], proto UDP (17), length 296, bad cksum 1ff (->f67d)!)\n    16.0.128.20.500 > 12.251.225.45.49152: isakmp 1.0 msgid 10101010: phase 2/others ? #16[]:\n    ( [|v2ke]) (len mismatch: isakmp 2130706432/ip 268)"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "isakmp-various-oobr",
+  "hex": "000cfb00c80100c5c0a0ab9d080045120128530fc200111101ff000000050000000000001006073a00403a8492a0a00400a4a0a0a0000000f127643c13000000050000000000001071007f",
+  "texts": {
+   "verbose": "IP (tos 0x12,ECT(0), ttl 17, id 21263, offset 4096, flags [DF, rsvd], proto UDP (17), length 296, bad cksum 1ff (->939f)!)\n    0.0.0.5 > 0.0.0.0: ip-proto-17"
+  },
+  "wireLength": 262144
+ }
+]

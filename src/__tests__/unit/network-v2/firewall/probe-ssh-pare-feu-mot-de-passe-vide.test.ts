@@ -60,8 +60,8 @@ async function laboratoire(adminPassword: string | null) {
   if (adminPassword !== null) {
     for (const ligne of ['config system admin', 'edit "admin"', `set password "${adminPassword}"`, 'next', 'end']) shell.execute(ligne);
   }
-  await linux.executeCommand('ip link set eth0 up');
-  await linux.executeCommand('ip addr add 10.0.10.9/24 dev eth0');
+  await linux.executeCommand('sudo ip link set eth0 up');
+  await linux.executeCommand('sudo ip addr add 10.0.10.9/24 dev eth0');
   windows.getPorts()[0].configureIP(new IPAddress('10.0.10.8'), new SubnetMask('255.255.255.0'));
   return { linux, windows };
 }

@@ -107,8 +107,10 @@ describe('Scénario 1 — authentification par clé publique de bout en bout', (
 
     const pcVfs = (pc as unknown as { executor: { vfs: { writeFile(p: string, c: string, u: number, g: number, m: number): void } } }).executor.vfs;
     pcVfs.writeFile('/root/sftp.cmds', 'ls /home/alice\nexit\n', 0, 0, 0o022);
+    pcVfs.writeFile('/tmp/sftp.cmds', 'ls /home/alice\nexit\n', 0, 0, 0o022);
+    expect(await pc.executeCommand('sftp -b /root/sftp.cmds alice@10.0.0.2')).toContain('Permission denied (/root/sftp.cmds).');
     const out = await pc.executeCommand(
-      'sftp -o PreferredAuthentications=publickey -o PasswordAuthentication=no -b /root/sftp.cmds alice@10.0.0.2',
+      'sftp -o PreferredAuthentications=publickey -o PasswordAuthentication=no -b /tmp/sftp.cmds alice@10.0.0.2',
     );
     expect(out).toContain('sftp> ls /home/alice');
     expect(out).not.toMatch(/Permission denied/i);
@@ -128,7 +130,7 @@ describe('Scénario 1 — authentification par clé publique de bout en bout', (
     expect(log).toMatch(/Accepted publickey for alice from 10\.0\.0\.1/);
   });
 
-  it('repasser authorized_keys à 0644 fait échouer la connexion', async () => {
+  it('repasser authorized_keys à 0664 fait échouer la connexion', async () => {
     const { pc, srv } = await buildLan();
     await pc.executeCommand("ssh-keygen -t rsa -N '' -f ~/.ssh/id_rsa");
     await pc.executeCommand('ssh-copy-id alice@10.0.0.2', 'admin\n');
@@ -139,12 +141,9 @@ describe('Scénario 1 — authentification par clé publique de bout en bout', (
     );
     expect(ok).toMatch(/^alice\s*$/m);
 
-    // On relâche à 0644 — bit de lecture pour group/other, ce que tous
-    // les guides SSH désignent comme insecure : la connexion suivante
-    // doit être refusée.
-    await srv.executeCommand('chmod 0644 /home/alice/.ssh/authorized_keys');
+    await srv.executeCommand('chmod 0664 /home/alice/.ssh/authorized_keys');
     const ak = srvVfs(srv).resolveInode('/home/alice/.ssh/authorized_keys', true);
-    expect(ak!.permissions & 0o777).toBe(0o644);
+    expect(ak!.permissions & 0o777).toBe(0o664);
 
     const ko = await pc.executeCommand(
       'ssh -o PreferredAuthentications=publickey -o PasswordAuthentication=no alice@10.0.0.2 whoami',

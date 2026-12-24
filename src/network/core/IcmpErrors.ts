@@ -20,7 +20,8 @@ import {
   type ICMPType,
 } from './types';
 import type { Errno } from './Errno';
-import type { IcmpExtensionObject } from '@/network/icmp/IcmpExtensions';
+import { IPV6_HEADER_BYTES } from '@/network/layers/internet/Ipv6Ingress';
+import { ICMP_EXTENDED_ORIGINAL_BYTES, icmpExtensionLength, type IcmpExtensionObject } from '@/network/icmp/IcmpExtensions';
 
 // ─── ICMP codes (RFC 792 / RFC 1812) ─────────────────────────────────
 
@@ -271,6 +272,13 @@ const ICMPV6_ERROR_TYPES: ReadonlySet<ICMPv6Type> = new Set<ICMPv6Type>([
   'destination-unreachable', 'packet-too-big', 'time-exceeded', 'parameter-problem',
 ]);
 
+const ICMPV6_ERROR_HEADER_BYTES = 8;
+export const IPV6_MINIMUM_MTU = 1280;
+
+export function icmpv6ErrorLength(invoking: IPv6Packet): number {
+  return Math.min(ICMPV6_ERROR_HEADER_BYTES + IPV6_HEADER_BYTES + invoking.payloadLength, IPV6_MINIMUM_MTU - IPV6_HEADER_BYTES);
+}
+
 export type Icmp6ErrorKind = 'destination-unreachable' | 'packet-too-big' | 'time-exceeded' | 'parameter-problem';
 
 export interface Icmp6ErrorReport {
@@ -388,7 +396,7 @@ export function buildICMPError(
     IP_PROTO_ICMP,
     ttl,
     icmpError,
-    quotedPayloadSize(offendingPkt, quote),
+    options.extensions ? 8 + ICMP_EXTENDED_ORIGINAL_BYTES + icmpExtensionLength(options.extensions) : quotedPayloadSize(offendingPkt, quote),
     { tos: quote.tosFor(offendingPkt), flags: quote.dontFragment ? 0b010 : 0 },
   );
 }

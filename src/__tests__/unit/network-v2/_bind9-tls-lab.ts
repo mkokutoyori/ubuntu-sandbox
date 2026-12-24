@@ -59,7 +59,7 @@ export async function lab(peer: 'pc' | 'server' = 'pc'): Promise<Lab> {
   await issueCertificate(server, 'srv', NAME, 'ca');
   writeRoot(server, '/etc/bind/db.banquehorizon.com', ZONE);
   for (const authority of ['ca', 'other']) {
-    writeRoot(pc, `/root/${authority}.pem`, vfsOf(server).readFile(`${PKI}/${authority}.pem`) ?? '');
+    writeRoot(pc, `/tmp/${authority}.pem`, vfsOf(server).readFile(`${PKI}/${authority}.pem`) ?? '');
   }
 
   return {
@@ -71,7 +71,7 @@ export async function lab(peer: 'pc' | 'server' = 'pc'): Promise<Lab> {
         config,
         'zone "banquehorizon.com" { type primary; file "/etc/bind/db.banquehorizon.com"; };', '',
       ].join('\n'));
-      return server.executeCommand('systemctl start named');
+      return server.executeCommand('sudo systemctl start named');
     },
     dig: (arguments_) => pc.executeCommand(`dig @${SERVER_IP} ${arguments_}`),
   };

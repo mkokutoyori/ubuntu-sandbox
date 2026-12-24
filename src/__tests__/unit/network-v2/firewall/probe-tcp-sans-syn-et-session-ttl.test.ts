@@ -137,10 +137,10 @@ async function laboratoire() {
     'set action accept', 'set schedule "always"', 'set service "ALL"',
     'next', 'end');
 
-  await runOn(a, 'ip link set eth0 up', 'ip addr add 10.1.1.10/24 dev eth0',
-    'ip route add default via 10.1.1.1');
-  await runOn(b, 'ip link set eth0 up', 'ip addr add 10.2.2.10/24 dev eth0',
-    'ip route add default via 10.2.2.1');
+  await runOn(a, 'sudo ip link set eth0 up', 'sudo ip addr add 10.1.1.10/24 dev eth0',
+    'sudo ip route add default via 10.1.1.1');
+  await runOn(b, 'sudo ip link set eth0 up', 'sudo ip addr add 10.2.2.10/24 dev eth0',
+    'sudo ip route add default via 10.2.2.1');
 
   return { fw, sh, a, b };
 }
@@ -216,7 +216,7 @@ describe('le delai de session et la creation sans SYN', () => {
   it('un session-ttl de service sous la borne attestee est refuse', async () => {
     const { sh } = await laboratoire();
     const refus = run(sh, 'config firewall service custom', 'edit "MONSERVICE"',
-      'set udp-portrange 5353', 'set session-ttl 100', 'next', 'end');
+      'set udp-portrange 5353', 'set session-ttl 100', 'next');
 
     expect(refus).toContain('300');
     expect(refus).toMatch(/Command fail/);

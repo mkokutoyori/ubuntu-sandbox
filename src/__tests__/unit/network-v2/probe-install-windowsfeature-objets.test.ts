@@ -136,7 +136,7 @@ describe('ce sont des OBJETS, donc les pipelines fonctionnent', () => {
     const run = serveur();
     expect((await run(
       'Get-WindowsFeature | Measure-Object | Select-Object -ExpandProperty Count')).trim())
-      .toBe('13');
+      .toBe('14');
   });
 
   it('`Where-Object Installed` ne rend que ce qui est installe', async () => {

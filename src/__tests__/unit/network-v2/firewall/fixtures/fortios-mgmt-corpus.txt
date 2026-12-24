@@ -1,0 +1,183 @@
+config system console
+set output standard
+end
+config system sflow
+show full
+get
+set collector-ip 10.9.9.9
+set collector-ip 999.1.1.1
+set collector-port 6343
+set collector-port 0
+set collector-port 70000
+set collector-port abc
+set source-ip 10.0.0.15
+set source-ip bogus
+set bogus 1
+show
+end
+config system ipip-tunnel
+show
+edit ip1
+show full
+set interface port1
+set interface nope
+set remote-gw 10.9.9.1
+set remote-gw 999.1.1.1
+set local-gw 10.0.0.15
+set local-gw abc
+set use-sdwan enable
+set use-sdwan maybe
+get
+next
+edit ip2
+next
+delete ip1
+delete nope
+end
+config system probe-response
+show full
+get
+set port 8008
+set port 0
+set port 70000
+set http-probe-value "ok"
+set mode none
+set mode http-probe
+set mode bogus
+set security-mode none
+set security-mode authentication
+set security-mode bogus
+set password abc
+set timeout 10
+set timeout 0
+set timeout 999
+set ttl-mode retain
+set ttl-mode bogus
+show
+abort
+config system tos-based-priority
+show
+edit 1
+show full
+set tos 5
+set tos 99
+set priority high
+set priority bogus
+get
+next
+edit 1
+next
+delete 1
+delete 99
+end
+config system alias
+show
+edit al1
+show full
+set command "get system status"
+set command ""
+set bogus x
+get
+next
+delete al1
+delete nope
+end
+config system object-tagging
+show
+edit ot1
+show full
+set category cat1
+set address optional
+set address bogus
+set device mandatory
+set multiple enable
+set multiple maybe
+set color 5
+set color 99
+get
+next
+delete ot1
+end
+config system wccp
+show
+edit 1
+show full
+set router-id 1.1.1.1
+set router-id bogus
+set group-address 224.0.0.1
+set group-address 10.0.0.1
+set server-list 10.0.0.1 255.255.255.0
+set server-list bogus
+set router-list 10.0.0.2
+set ports-defined source
+set ports-defined bogus
+set authentication enable
+set password abc
+set primary-hash src-ip
+set primary-hash bogus
+set priority 0
+set priority 300
+set protocol 6
+set protocol 300
+set assignment-weight 10
+set assignment-weight 300
+get
+next
+delete 1
+delete 99
+end
+config system custom-language
+show
+edit cl1
+show full
+set filename f1
+set comments "x"
+get
+next
+delete cl1
+end
+config system auto-script
+show
+edit as1
+show full
+set interval 0
+set interval 100
+set repeat 5
+set repeat 99999
+set start manual
+set start auto
+set start bogus
+set script-format table
+set output-size 10
+set output-size 0
+set output-size 99999
+set timeout 5
+set timeout 0
+set timeout 999
+get
+next
+delete as1
+end
+config system speed-test-server
+show
+edit st1
+show full
+set timestamp-format 2019
+set timestamp-format bogus
+config host
+edit 1
+set ip 10.1.1.1
+set port 5201
+set port 0
+set user "u"
+next
+end
+next
+delete st1
+end
+config system sflow
+unset collector-ip
+unset collector-port
+unset source-ip
+end
+show system sflow

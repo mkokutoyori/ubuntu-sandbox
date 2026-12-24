@@ -195,7 +195,7 @@ describe('`no interface` garde son comportement — les TEMOINS', () => {
    */
   it('`no interface ?` annonce les MEMES types que `interface ?`', async () => {
     const d = await routeur();
-    const pose = motsDe(d.cliHelp('interface '));
+    const pose = motsDe(d.cliHelp('interface ')).filter((mot) => mot !== 'range');
     expect(pose.length, 'la pose n\'annonce aucun type').toBeGreaterThan(0);
     expect(motsDe(d.cliHelp('no interface '))).toEqual(pose);
   });

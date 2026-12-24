@@ -84,8 +84,8 @@ async function recordBase(): Promise<Uint8Array> {
   const pc1 = new LinuxPC('PC1', 0, 0);
   const pc2 = new LinuxPC('PC2', 100, 0);
   new Cable('c1').connect(pc1.getPort('eth0')!, pc2.getPort('eth0')!);
-  await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-  await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+  await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   await pc1.executeCommand('sudo ip -6 addr add 2001:db8::1/64 dev eth0');
   await pc2.executeCommand('sudo ip -6 addr add 2001:db8::2/64 dev eth0');
   const writing = pc1.executeCommand('sudo timeout 600 tcpdump -w /tmp/all.cap');
@@ -135,7 +135,7 @@ async function recordRip(): Promise<Uint8Array> {
   const r2 = new CiscoRouter('R2');
   new Cable('c1').connect(pc.getPort('eth0')!, r1.getPort('GigabitEthernet0/0')!);
   new Cable('c2').connect(r1.getPort('GigabitEthernet0/1')!, r2.getPort('GigabitEthernet0/0')!);
-  await pc.executeCommand('ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
+  await pc.executeCommand('sudo ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
   const writing = pc.executeCommand('sudo tcpdump -w /tmp/all.cap -c 100');
   await new Promise((r) => setTimeout(r, 30));
   const configure = async (router: CiscoRouter, lines: string[]): Promise<void> => {
@@ -160,7 +160,7 @@ async function recordOspf(): Promise<Uint8Array> {
   new Cable('c1').connect(pc.getPort('eth0')!, hub.getPort('eth0')!);
   new Cable('c2').connect(r1.getPort('GigabitEthernet0/0')!, hub.getPort('eth1')!);
   new Cable('c3').connect(r2.getPort('GigabitEthernet0/0')!, hub.getPort('eth2')!);
-  await pc.executeCommand('ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
+  await pc.executeCommand('sudo ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
   const writing = pc.executeCommand('sudo tcpdump -w /tmp/all.cap -c 300');
   await new Promise((r) => setTimeout(r, 30));
   const configure = async (router: CiscoRouter, lines: string[]): Promise<void> => {
@@ -181,7 +181,7 @@ async function recordCdp(): Promise<Uint8Array> {
   const pc = new LinuxPC('PC1', 0, 0);
   const router = new CiscoRouter('R1');
   new Cable('c1').connect(pc.getPort('eth0')!, router.getPort('GigabitEthernet0/0')!);
-  await pc.executeCommand('ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
+  await pc.executeCommand('sudo ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
   const writing = pc.executeCommand('sudo tcpdump -w /tmp/all.cap -c 12');
   await new Promise((r) => setTimeout(r, 30));
   for (const line of ['enable', 'configure terminal', 'interface GigabitEthernet0/0', 'ip address 10.9.0.1 255.255.255.0', 'no shutdown', 'exit', 'end']) await router.executeCommand(line);
@@ -196,7 +196,7 @@ async function recordLldp(): Promise<Uint8Array> {
   const pc = new LinuxPC('PC1', 0, 0);
   const sw = new CiscoSwitch('switch-cisco', 'SW1');
   new Cable('c1').connect(pc.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
-  await pc.executeCommand('ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
+  await pc.executeCommand('sudo ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
   const writing = pc.executeCommand('sudo tcpdump -w /tmp/all.cap -c 10');
   await new Promise((r) => setTimeout(r, 30));
   for (const line of ['enable', 'configure terminal', 'no cdp run', 'no spanning-tree vlan 1', 'lldp run', 'interface FastEthernet0/1', 'switchport mode access', 'switchport nonegotiate', 'exit', 'interface Vlan1', 'ip address 10.9.0.1 255.255.255.0', 'no shutdown', 'exit', 'end']) await sw.executeCommand(line);
@@ -211,7 +211,7 @@ async function recordStp(setup: readonly string[], advanceMs: number): Promise<U
   const pc = new LinuxPC('PC1', 0, 0);
   const sw = new CiscoSwitch('switch-cisco', 'SW1');
   new Cable('c1').connect(pc.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
-  await pc.executeCommand('ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
+  await pc.executeCommand('sudo ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
   const writing = pc.executeCommand('sudo tcpdump -w /tmp/all.cap -c 12');
   await new Promise((r) => setTimeout(r, 30));
   for (const line of ['enable', 'configure terminal', 'no cdp run', 'no lldp run', ...setup, 'interface Vlan1', 'ip address 10.9.0.1 255.255.255.0', 'no shutdown', 'exit', 'end']) await sw.executeCommand(line);
@@ -261,7 +261,7 @@ async function recordEigrp(): Promise<Uint8Array> {
   new Cable('c1').connect(pc.getPort('eth0')!, hub.getPort('eth0')!);
   new Cable('c2').connect(r1.getPort('GigabitEthernet0/0')!, hub.getPort('eth1')!);
   new Cable('c3').connect(r2.getPort('GigabitEthernet0/0')!, hub.getPort('eth2')!);
-  await pc.executeCommand('ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
+  await pc.executeCommand('sudo ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
   const writing = pc.executeCommand('sudo tcpdump -w /tmp/all.cap -c 60');
   await new Promise((r) => setTimeout(r, 30));
   const configure = async (router: CiscoRouter, lines: string[]): Promise<void> => {
@@ -312,7 +312,7 @@ async function recordVrrp(): Promise<Uint8Array> {
   new Cable('c1').connect(pc.getPort('eth0')!, hub.getPort('eth0')!);
   new Cable('c2').connect(r1.getPort('GigabitEthernet0/0')!, hub.getPort('eth1')!);
   new Cable('c3').connect(r2.getPort('GigabitEthernet0/0')!, hub.getPort('eth2')!);
-  await pc.executeCommand('ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
+  await pc.executeCommand('sudo ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
   const writing = pc.executeCommand('sudo tcpdump -w /tmp/all.cap -c 12');
   await new Promise((r) => setTimeout(r, 30));
   const configure = async (router: CiscoRouter, lines: string[]): Promise<void> => {
@@ -334,8 +334,8 @@ async function recordIgmp(version: 1 | 2): Promise<Uint8Array> {
   new Cable('c1').connect(observer.getPort('eth0')!, hub.getPort('eth0')!);
   new Cable('c2').connect(member.getPort('eth0')!, hub.getPort('eth1')!);
   new Cable('c3').connect(router.getPort('GigabitEthernet0/0')!, hub.getPort('eth2')!);
-  await observer.executeCommand('ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
-  await member.executeCommand('ifconfig eth0 10.9.0.3 netmask 255.255.255.0');
+  await observer.executeCommand('sudo ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
+  await member.executeCommand('sudo ifconfig eth0 10.9.0.3 netmask 255.255.255.0');
   const writing = observer.executeCommand('sudo tcpdump -w /tmp/all.cap -c 12');
   await new Promise((r) => setTimeout(r, 30));
   for (const line of ['enable', 'configure terminal', 'interface GigabitEthernet0/0', 'ip address 10.9.0.1 255.255.255.0', 'no shutdown', 'exit', 'end']) await router.executeCommand(line);
@@ -358,7 +358,7 @@ async function recordHsrp(): Promise<Uint8Array> {
   new Cable('c1').connect(pc.getPort('eth0')!, hub.getPort('eth0')!);
   new Cable('c2').connect(r1.getPort('GigabitEthernet0/0')!, hub.getPort('eth1')!);
   new Cable('c3').connect(r2.getPort('GigabitEthernet0/0')!, hub.getPort('eth2')!);
-  await pc.executeCommand('ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
+  await pc.executeCommand('sudo ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
   const writing = pc.executeCommand('sudo tcpdump -w /tmp/all.cap -c 14');
   await new Promise((r) => setTimeout(r, 30));
   const configure = async (router: CiscoRouter, lines: string[]): Promise<void> => {
@@ -382,7 +382,7 @@ async function recordPim(): Promise<Uint8Array> {
   new Cable('c1').connect(observer.getPort('eth0')!, hub.getPort('eth0')!);
   new Cable('c2').connect(r1.getPort('GigabitEthernet0/0')!, hub.getPort('eth1')!);
   new Cable('c3').connect(r2.getPort('GigabitEthernet0/0')!, hub.getPort('eth2')!);
-  await observer.executeCommand('ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
+  await observer.executeCommand('sudo ifconfig eth0 10.9.0.2 netmask 255.255.255.0');
   const writing = observer.executeCommand('sudo tcpdump -w /tmp/all.cap -c 24');
   await new Promise((r) => setTimeout(r, 30));
   const configure = async (router: CiscoRouter, lines: string[]): Promise<void> => {

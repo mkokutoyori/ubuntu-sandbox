@@ -10,6 +10,8 @@ export interface SdwanHealthObserver {
   (changes: readonly SdwanHealthTransition[]): void;
 }
 
+const MIN_PROBING_PERIOD_MS = 1000;
+
 export class SdwanService {
   private readonly table = new SdwanTable();
   private readonly probe: SdwanHealthProbe;
@@ -47,12 +49,14 @@ export class SdwanService {
     }
     for (const check of configuration.healthChecks) this.table.setHealthCheck(check);
 
-    const services = new Set(configuration.services.map(service => service.id));
-    for (const service of this.table.allServices()) {
-      if (!services.has(service.id)) this.table.removeService(service.id);
-    }
-    for (const service of configuration.services) this.table.setService(service);
+    this.table.replaceServices(configuration.services);
     return undefined;
+  }
+
+  probingPeriod(): number | undefined {
+    const checks = this.table.allHealthChecks().filter(check => check.members.length > 0);
+    if (!this.table.isEnabled() || checks.length === 0) return undefined;
+    return Math.max(MIN_PROBING_PERIOD_MS, Math.min(...checks.map(check => check.intervalMs)));
   }
 
   onHealthChange(observer: SdwanHealthObserver): void {

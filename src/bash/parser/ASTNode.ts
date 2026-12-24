@@ -9,7 +9,7 @@
  *   Program → CommandList → Pipeline → Command → Word
  */
 
-import type { SourcePosition } from '@/bash/lexer/Token';
+import type { HereDocument, SourcePosition } from '@/bash/lexer/Token';
 import type { SyntaxFailure } from './SyntaxFailure';
 
 // ─── Base ────────────────────────────────────────────────────────
@@ -27,6 +27,7 @@ export interface Program extends ASTBase {
   syntaxFailure?: SyntaxFailure;
   resume?: { readonly line: number; readonly source: string };
   warnings?: ReadonlyArray<{ readonly line: number; readonly reportedLine: number; readonly text: string }>;
+  input?: { readonly firstLine: number; readonly lines: readonly string[] };
 }
 
 // ─── Command List (Sequence of And/Or lists) ─────────────────────
@@ -43,6 +44,8 @@ export interface AndOrList extends ASTBase {
   first: Pipeline;
   rest: AndOrPart[];
   background?: boolean;
+  newlineAfter?: boolean;
+  inputEnd?: number;
 }
 
 export interface AndOrPart {
@@ -56,6 +59,13 @@ export interface Pipeline extends ASTBase {
   type: 'Pipeline';
   commands: Command[];
   negated?: boolean;  // ! pipeline
+  timed?: TimedAs;
+}
+
+export type TimedAs = 'shell' | 'posix';
+
+export function isPlainPipeline(pipeline: Pipeline): boolean {
+  return pipeline.negated !== true && pipeline.timed === undefined;
 }
 
 // ─── Command (tagged union) ─────────────────────────────────────
@@ -82,17 +92,19 @@ export type Command =
  * `=~` regex, glob `==`, lexical `<`/`>`, no word-splitting — without
  * re-tokenising at run time.
  */
-export type DBExpr =
+export type DBExpr = (
   | { kind: 'or';   left: DBExpr; right: DBExpr }
   | { kind: 'and';  left: DBExpr; right: DBExpr }
   | { kind: 'not';  expr: DBExpr }
   | { kind: 'unary'; op: string; arg: Word }
   | { kind: 'binary'; op: string; lhs: Word; rhs: Word }
-  | { kind: 'lit'; word: Word };
+  | { kind: 'lit'; word: Word }
+) & { parenthesized?: boolean };
 
 export interface DoubleBracket extends ASTBase {
   type: 'DoubleBracket';
   expr: DBExpr;
+  redirections: Redirection[];
 }
 
 /** `((expr))` standalone arithmetic command. */
@@ -100,6 +112,7 @@ export interface ArithmeticCommand extends ASTBase {
   type: 'ArithmeticCommand';
   expression: string;
   raw?: string;
+  redirections: Redirection[];
 }
 
 /** `for ((init; cond; update)) do … done` C-style for-loop. */
@@ -109,6 +122,7 @@ export interface CStyleForClause extends ASTBase {
   cond: string;
   update: string;
   body: CommandList;
+  redirections: Redirection[];
 }
 
 // ─── Simple Command ─────────────────────────────────────────────
@@ -230,7 +244,7 @@ export interface DoubleQuotedWord extends ASTBase {
 /** Part of a double-quoted string — either literal text or an expansion. */
 export type WordPart =
   | { type: 'text'; value: string }
-  | { type: 'variable'; name: string; braced: boolean; modifier?: string }
+  | { type: 'variable'; name: string; braced: boolean; modifier?: string; length?: boolean }
   | { type: 'special'; name: string }
   | { type: 'command'; command: string }
   | { type: 'arithmetic'; expression: string };
@@ -240,6 +254,7 @@ export interface VariableRef extends ASTBase {
   name: string;
   braced: boolean;
   modifier?: string;   // e.g. ":-default", ":+alt", ":=default", "#pattern"
+  length?: boolean;
 }
 
 export interface CommandSubstitution extends ASTBase {
@@ -275,17 +290,20 @@ export interface Assignment extends ASTBase {
    * numeric for indexed arrays, string-key for associative arrays).
    */
   subscript?: string;
+  operand?: boolean;
 }
 
 // ─── Redirection ────────────────────────────────────────────────
 
-export type RedirectionOp = '>' | '>>' | '>|' | '&>' | '&>>' | '<' | '<<' | '<<<' | '<&' | '>&';
+export type RedirectionOp = '>' | '>>' | '>|' | '&>' | '&>>' | '<' | '<<' | '<<<' | '<&' | '>&' | '<>';
 
 export interface Redirection extends ASTBase {
   type: 'Redirection';
   op: RedirectionOp;
   fd?: number;          // file descriptor (default: 1 for >, 0 for <)
+  descriptorVariable?: string;
   target: Word;
+  hereDocument?: HereDocument;
 }
 
 // ─── Factory Functions ──────────────────────────────────────────

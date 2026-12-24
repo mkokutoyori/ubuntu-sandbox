@@ -2,17 +2,16 @@ import { Logger } from '@/network/core/Logger';
 import type { CatalogPrivilege, CatalogRole, CatalogUser } from '../../engine/catalog/BaseCatalog';
 import type { TablespaceMeta } from '../OracleStorage';
 import type { OracleDatabase } from '../OracleDatabase';
-import { DataPumpEngine, type DataPumpDump } from '../datapump/DataPumpEngine';
-import { MetadataExtractor, type MetadataObjectType } from '../metadata/MetadataExtractor';
+import type { QuotaRecord } from '../security/types';
+import { DataPumpEngine, EXCLUDED_SCHEMAS, type DataPumpDump } from '../datapump/DataPumpEngine';
+import { MetadataExtractor } from '../metadata/MetadataExtractor';
+import { listSchemaObjects, type SchemaObjectKind, type SchemaObjectRef } from '../metadata/SchemaObjects';
 
-export type SchemaObjectKind = Extract<MetadataObjectType,
-  'VIEW' | 'SEQUENCE' | 'INDEX' | 'SYNONYM' | 'TRIGGER' | 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE_BODY'>;
+export type { SchemaObjectKind, SchemaObjectRef };
+import { ROOT_CONTAINER_ID, ROOT_CONTAINER_NAME, type ServiceAttributes } from '../services/DatabaseServiceRegistry';
+import type { ApplicationContextDefinition, ApplicationContextType } from '../security/ApplicationContexts';
 
-export interface SchemaObjectRef {
-  kind: SchemaObjectKind;
-  owner: string;
-  name: string;
-}
+import { adoptFields, changedFields, type SavedFields } from './FieldState';
 
 export interface SchemaObjectState extends SchemaObjectRef {
   ddl: string;
@@ -21,6 +20,7 @@ export interface SchemaObjectState extends SchemaObjectRef {
 export interface OracleDelta {
   users: Array<{ record: CatalogUser; password?: string }>;
   dump: unknown;
+  quotas?: QuotaRecord[];
   droppedUsers?: string[];
   droppedTables?: Array<{ schema: string; name: string }>;
   objects?: SchemaObjectState[];
@@ -32,7 +32,11 @@ export interface OracleDelta {
   droppedProfiles?: string[];
   tablespaces?: TablespaceMeta[];
   droppedTablespaces?: string[];
-  parameters?: { memory: Record<string, string>; spfile: Record<string, string> };
+  parameters?: { memory: Record<string, string>; spfile: Record<string, string>; spfileReset?: string[] };
+  services?: Array<{ name: string; networkName: string; container: string; attributes?: ServiceAttributes }>;
+  contexts?: Array<{ namespace: string; schema: string; package: string; type: ApplicationContextType; created: string }>;
+  droppedContexts?: string[];
+  security?: Readonly<Record<string, SavedFields>>;
 }
 
 interface RoleGrantRow { grantee: string; role: string; adminOption: boolean }
@@ -55,9 +59,10 @@ interface DeltaSection {
 
 const key = (ref: SchemaObjectRef): string => `${ref.kind}:${ref.owner}.${ref.name}`;
 
-function accountSignature(record: CatalogUser, password: string | undefined): string {
-  const { created: _created, ...rest } = record;
-  return JSON.stringify({ record: rest, password });
+function accountSignature(record: CatalogUser, password: string | undefined, provisionedAt: Date): string {
+  const { created: _created, lockDate, ...rest } = record;
+  const locked = lockDate === null ? null : lockDate.getTime() === provisionedAt.getTime() ? 'PROVISIONED' : lockDate.toISOString();
+  return JSON.stringify({ record: rest, locked, password });
 }
 
 function reviveUser(record: CatalogUser): CatalogUser {
@@ -73,12 +78,12 @@ function reviveUser(record: CatalogUser): CatalogUser {
 const accounts: DeltaSection = {
   capture(live, factory) {
     const factoryAccounts = new Map(factory.catalog.getAllUsers().map((record) =>
-      [record.username, accountSignature(record, factory.catalog.getStoredPassword(record.username))]));
+      [record.username, accountSignature(record, factory.catalog.getStoredPassword(record.username), factory.catalog.provisionedAt)]));
     const all = live.catalog.getAllUsers().map((record) => ({
       record,
       password: live.catalog.getStoredPassword(record.username),
     }));
-    const users = all.filter((u) => factoryAccounts.get(u.record.username) !== accountSignature(u.record, u.password));
+    const users = all.filter((u) => factoryAccounts.get(u.record.username) !== accountSignature(u.record, u.password, live.catalog.provisionedAt));
     const liveNames = new Set(all.map((u) => u.record.username));
     const droppedUsers = [...factoryAccounts.keys()].filter((name) => !liveNames.has(name));
     return {
@@ -97,6 +102,32 @@ const accounts: DeltaSection = {
   },
 };
 
+function quotasOfUnrecordedFile(db: OracleDatabase, delta: OracleDelta): QuotaRecord[] {
+  const records = db.catalog.getSecurityEngine()?.quotas.records() ?? [];
+  const homes = [
+    ...delta.users.map(({ record }) => ({ username: record.username, tablespace: record.defaultTablespace })),
+    ...(delta.dump as DataPumpDump).tables.map(table => ({ username: table.schema, tablespace: table.tablespace ?? db.catalog.getUser(table.schema)?.defaultTablespace ?? 'USERS' })),
+  ];
+  return [...records, ...homes.map(home => ({ ...home, maxBytes: -1 }))];
+}
+
+const quotas: DeltaSection = {
+  capture(live) {
+    return { quotas: live.catalog.getSecurityEngine()?.quotas.records() ?? [] };
+  },
+  restore(db, delta) {
+    db.catalog.getSecurityEngine()?.quotas.replaceAll(delta.quotas ?? quotasOfUnrecordedFile(db, delta));
+  },
+};
+
+function tablesAddedToSystemSchemas(live: OracleDatabase, factory: OracleDatabase): DataPumpDump['tables'] {
+  const schemas = live.storage.getSchemas().filter((schema) => EXCLUDED_SCHEMAS.has(schema.toUpperCase()));
+  const added = schemas.flatMap((schema) => live.storage.getTableNames(schema)
+    .filter((name) => !factory.storage.tableExists(schema, name))
+    .map((name) => `${schema}.${name}`));
+  return added.length === 0 ? [] : new DataPumpEngine(live).export({ schemas, tables: added }).dump.tables;
+}
+
 const tables: DeltaSection = {
   capture(live, factory) {
     const factoryTables = new Map(new DataPumpEngine(factory).export({ full: true }).dump.tables
@@ -108,7 +139,7 @@ const tables: DeltaSection = {
       .filter((k) => !liveTables.has(k))
       .map((k) => ({ schema: k.slice(0, k.indexOf('.')), name: k.slice(k.indexOf('.') + 1) }));
     return {
-      dump: { ...dump, tables: changed },
+      dump: { ...dump, tables: [...changed, ...tablesAddedToSystemSchemas(live, factory)] },
       ...(droppedTables.length > 0 ? { droppedTables } : {}),
     };
   },
@@ -120,24 +151,6 @@ const tables: DeltaSection = {
     if (parsed) new DataPumpEngine(db).import(parsed, { tableExistsAction: 'REPLACE' });
   },
 };
-
-function listSchemaObjects(db: OracleDatabase): SchemaObjectRef[] {
-  const refs: SchemaObjectRef[] = [];
-  for (const v of db.storage.getAllViews()) refs.push({ kind: 'VIEW', owner: v.schema, name: v.name });
-  for (const { schema, sequence } of db.storage.getAllSequences()) refs.push({ kind: 'SEQUENCE', owner: schema, name: sequence.name });
-  for (const schema of db.storage.getSchemas()) {
-    for (const i of db.storage.getIndexes(schema)) refs.push({ kind: 'INDEX', owner: schema, name: i.name });
-  }
-  for (const s of db.storage.getAllSynonyms()) refs.push({ kind: 'SYNONYM', owner: s.owner, name: s.name });
-  for (const t of db.storage.getAllTriggers()) refs.push({ kind: 'TRIGGER', owner: t.schema, name: t.name });
-  for (const u of db.catalog.getStoredUnits()) {
-    const kind = u.type.toUpperCase().replace(' ', '_');
-    if (kind === 'PROCEDURE' || kind === 'FUNCTION' || kind === 'PACKAGE' || kind === 'PACKAGE_BODY') {
-      refs.push({ kind, owner: u.schema, name: u.name });
-    }
-  }
-  return refs;
-}
 
 function ddlOf(db: OracleDatabase, ref: SchemaObjectRef): string | null {
   return new MetadataExtractor(db.storage, db.catalog).getDdl(ref.kind, ref.name, ref.owner);
@@ -276,7 +289,7 @@ const profiles: DeltaSection = {
     for (const name of delta.droppedProfiles ?? []) db.catalog.dropProfile(name);
     for (const profile of delta.profiles ?? []) {
       const limits = new Map(profile.limits);
-      if (db.catalog.getProfiles().has(profile.name)) db.catalog.alterProfile(profile.name, limits);
+      if (profile.name === 'DEFAULT' || db.catalog.getProfiles().has(profile.name)) db.catalog.alterProfile(profile.name, limits);
       else db.catalog.createProfile(profile.name, limits);
     }
   },
@@ -298,11 +311,7 @@ const tablespaces: DeltaSection = {
     for (const name of delta.droppedTablespaces ?? []) {
       if (db.storage.getTablespace(name)) db.storage.dropTablespace(name);
     }
-    for (const ts of delta.tablespaces ?? []) {
-      const existing = db.storage.getTablespace(ts.name);
-      if (existing) Object.assign(existing, ts);
-      else db.storage.createTablespace(ts);
-    }
+    for (const ts of delta.tablespaces ?? []) db.storage.restoreTablespace(ts);
   },
 };
 
@@ -311,27 +320,123 @@ const parameters: DeltaSection = {
     const differing = (liveMap: Map<string, string>, factoryMap: Map<string, string>) =>
       Object.fromEntries([...liveMap].filter(([k, v]) => factoryMap.get(k) !== v));
     const memory = differing(live.instance.getAllParameters(), factory.instance.getAllParameters());
-    const spfile = differing(live.instance.getSpfileParameters(), factory.instance.getSpfileParameters());
-    return Object.keys(memory).length + Object.keys(spfile).length > 0 ? { parameters: { memory, spfile } } : {};
+    const liveSpfile = live.instance.getSpfileParameters();
+    const spfile = differing(liveSpfile, factory.instance.getSpfileParameters());
+    const spfileReset = [...factory.instance.getSpfileParameters().keys()].filter((name) => !liveSpfile.has(name));
+    return Object.keys(memory).length + Object.keys(spfile).length + spfileReset.length > 0
+      ? { parameters: { memory, spfile, ...(spfileReset.length > 0 ? { spfileReset } : {}) } }
+      : {};
   },
   restore(db, delta) {
     for (const [name, value] of Object.entries(delta.parameters?.memory ?? {})) db.instance.setParameter(name, value, 'MEMORY');
     for (const [name, value] of Object.entries(delta.parameters?.spfile ?? {})) db.instance.setParameter(name, value, 'SPFILE');
+    for (const name of delta.parameters?.spfileReset ?? []) db.instance.resetParameter(name, 'SPFILE');
+  },
+};
+
+const services: DeltaSection = {
+  capture(live, factory) {
+    const created = live.instance.databaseServices.dictionaryServices()
+      .filter((service) => service.kind === 'user' && service.networkName !== null
+        && !factory.instance.databaseServices.find(service.name, service.containerId))
+      .map((service) => ({
+        name: service.name, networkName: service.networkName ?? '', container: service.containerName,
+        attributes: {
+          goal: service.goal, clbGoal: service.clbGoal, dtp: service.dtp, aqHaNotifications: service.aqHaNotifications,
+          failover: service.failover, edition: service.edition,
+        },
+      }));
+    return created.length > 0 ? { services: created } : {};
+  },
+  restore(db, delta) {
+    for (const service of delta.services ?? []) {
+      const pdb = db.instance.multitenant.findByName(service.container);
+      db.instance.databaseServices.create(
+        service.name, service.networkName, pdb?.conId ?? ROOT_CONTAINER_ID, pdb?.name ?? ROOT_CONTAINER_NAME, service.attributes);
+    }
+  },
+};
+
+const trustedUnitOf = (context: ApplicationContextDefinition): string => `${context.schema}.${context.package} ${context.type}`;
+
+const contexts: DeltaSection = {
+  capture(live, factory) {
+    const shipped = factory.catalog.applicationContexts;
+    const current = live.catalog.applicationContexts;
+    const defined = current.all()
+      .filter((context) => {
+        const original = shipped.find(context.namespace);
+        return original === undefined || trustedUnitOf(original) !== trustedUnitOf(context);
+      })
+      .map(({ namespace, schema, package: unit, type, created }) => ({ namespace, schema, package: unit, type, created: created.toISOString() }));
+    const dropped = shipped.all().filter((context) => current.find(context.namespace) === undefined).map((context) => context.namespace);
+    return { ...(defined.length > 0 ? { contexts: defined } : {}), ...(dropped.length > 0 ? { droppedContexts: dropped } : {}) };
+  },
+  restore(db, delta) {
+    for (const namespace of delta.droppedContexts ?? []) db.catalog.applicationContexts.drop(namespace);
+    for (const context of delta.contexts ?? []) {
+      db.catalog.applicationContexts.define({ ...context, created: new Date(context.created), oracleMaintained: false });
+    }
+  },
+};
+
+interface SecurityStore {
+  readonly name: string;
+  readonly fields: readonly string[];
+  hostIn(db: OracleDatabase): object | undefined;
+}
+
+const SECURITY_STORES: readonly SecurityStore[] = [
+  {
+    name: 'catalog', hostIn: (db) => db.catalog,
+    fields: [
+      'stmtAuditOpts', 'objAuditOpts', 'defaultObjectAudit', 'fgaPolicies', 'proxyUsers', 'proxyOnlyUsers', 'externalNames', 'defaultRoleSpecs',
+      'rlsPolicies', 'rlsPolicyGroups', 'rlsPolicyContexts', 'dvRealms', 'dvRoles', 'dvRealmAuth', 'dvCommandRules', 'dvFactors',
+      'dbLinks', 'directories', 'auditManagement',
+    ],
+  },
+  { name: 'unifiedPolicies', hostIn: (db) => db.catalog.unifiedPolicies, fields: ['policies', 'contexts'] },
+  { name: 'logins', hostIn: (db) => db.catalog.getSecurityEngine()?.loginTracker, fields: ['attempts'] },
+  { name: 'passwords', hostIn: (db) => db.catalog.getSecurityEngine()?.passwords, fields: ['history', 'lastChanged', 'forceExpired', 'expiredAt'] },
+  { name: 'networkAcls', hostIn: (db) => db.instance.networkAcls, fields: ['acls', 'assignments', 'sequence'] },
+  { name: 'redaction', hostIn: (db) => db.instance.redaction, fields: ['policies', 'columns'] },
+];
+
+const security: DeltaSection = {
+  capture(live, factory) {
+    const changed = SECURITY_STORES.flatMap((store) => {
+      const host = store.hostIn(live);
+      const original = store.hostIn(factory);
+      if (host === undefined || original === undefined) return [];
+      const fields = changedFields({ host, provisionedAt: live.catalog.provisionedAt }, { host: original, provisionedAt: factory.catalog.provisionedAt }, store.fields);
+      return Object.keys(fields).length === 0 ? [] : [[store.name, fields] as const];
+    });
+    return changed.length > 0 ? { security: Object.fromEntries(changed) } : {};
+  },
+  restore(db, delta) {
+    for (const store of SECURITY_STORES) {
+      const host = store.hostIn(db);
+      const state = delta.security?.[store.name];
+      if (host !== undefined && state !== undefined) adoptFields(host, state, store.fields);
+    }
   },
 };
 
 const SECTIONS: readonly DeltaSection[] = [
-  profiles, roles, accounts, tablespaces, tables, schemaObjects, grants, parameters,
+  profiles, roles, accounts, tablespaces, quotas, tables, schemaObjects, grants, parameters, services, contexts, security,
 ];
 
 export function captureOracleDelta(live: OracleDatabase, factory: OracleDatabase): OracleDelta | null {
   const delta = Object.assign({}, ...SECTIONS.map((s) => s.capture(live, factory))) as OracleDelta;
   const empty = delta.users.length === 0
     && (delta.dump as DataPumpDump).tables.length === 0
-    && Object.keys(delta).every((k) => k === 'users' || k === 'dump');
+    && Object.keys(delta).every((k) => k === 'users' || k === 'dump' || k === 'quotas')
+    && sig(delta.quotas) === sig(factory.catalog.getSecurityEngine()?.quotas.records() ?? []);
   return empty ? null : delta;
 }
 
 export function restoreOracleDelta(db: OracleDatabase, delta: OracleDelta): void {
-  for (const section of SECTIONS) section.restore(db, delta);
+  db.instance.systemTriggers.withoutFiring(() => {
+    for (const section of SECTIONS) section.restore(db, delta);
+  });
 }

@@ -42,7 +42,7 @@ export class LlmnrAgent {
   private state: LlmnrNameState = 'tentative';
   private ready: Promise<void> | null = null;
 
-  constructor(private readonly host: EndHost) {}
+  constructor(private readonly host: EndHost, private readonly mayAnswer: (source: string) => boolean = () => true) {}
 
   /** Où en est la possession du nom. */
   nameState(): LlmnrNameState { return this.state; }
@@ -118,7 +118,7 @@ export class LlmnrAgent {
     const label = this.ownName();
     for (let attempt = 0; attempt < LLMNR_UNIQUENESS_VERIFY_TIMES; attempt++) {
       const holders = await this.askLink(label, LLMNR_TIMEOUT_MS);
-      if (holders.length > 0) {
+      if (holders !== null) {
         this.state = 'conflicted';
         this.host.getBus().publish({
           topic: 'llmnr.conflict.detected',
@@ -146,12 +146,11 @@ export class LlmnrAgent {
     query: DnsMessage, sourceIP: IPAddress | IPv6Address, sourcePort: number,
   ): McastDnsReply | null {
     const question = query.questions[0];
-    if (!question) return null;
+    if (!question || !this.mayAnswer(sourceIP.toString())) return null;
     const asked = question.qname.toLowerCase().replace(/\.$/, '');
     if (asked !== this.ownName()) return null;
     const veutA = question.qtype === RRType.A || question.qtype === RRType.ANY;
     const veutAaaa = question.qtype === RRType.AAAA || question.qtype === RRType.ANY;
-    if (!veutA && !veutAaaa) return null;
 
     // Answer the type that was asked: an A record in reply to an AAAA
     // question answers a different question.
@@ -163,8 +162,6 @@ export class LlmnrAgent {
         name: question.qname, type: 'AAAA' as const, value: ip, ttl: LLMNR_RECORD_TTL,
       })) : []),
     ];
-    if (answers.length === 0) return null;
-
     const message = buildLegacyResponseMessage(query, 'NOERROR', answers);
     const bits = llmnrFlagOverrides({
       conflict: this.state === 'conflicted',
@@ -188,18 +185,11 @@ export class LlmnrAgent {
    * d'unicité : c'est la seule façon que les deux ne puissent pas
    * diverger sur ce qui compte comme « quelqu'un a répondu ».
    */
-  private async askLink(
-    label: string, timeoutMs: number, qtype: 'A' | 'AAAA' = 'A',
-  ): Promise<string[]> {
-    const query = buildLegacyQueryMessage(nextDnsTransactionId(), label, qtype, {
-      recursionDesired: false,
-    });
-    if (!query) return [];
-    return announcedAddresses(
-      await queryMulticastDns(
-        this.host, LLMNR_BINDING, query, timeoutMs, { firstOnly: true }),
-      qtype === 'AAAA' ? RRType.AAAA : RRType.A,
-    );
+  private async askLink(label: string, timeoutMs: number, qtype: 'A' | 'AAAA' = 'A'): Promise<string[] | null> {
+    const query = buildLegacyQueryMessage(nextDnsTransactionId(), label, qtype, { recursionDesired: false });
+    if (!query) return null;
+    const responses = await queryMulticastDns(this.host, LLMNR_BINDING, query, timeoutMs, { firstOnly: true });
+    return responses.length === 0 ? null : announcedAddresses(responses, qtype === 'AAAA' ? RRType.AAAA : RRType.A);
   }
 
   /**
@@ -242,11 +232,19 @@ export class LlmnrAgent {
    * dans l'ordre où elles sont arrivées.
    */
   async resolve(name: string, timeoutMs: number = LLMNR_TIMEOUT_MS): Promise<string[]> {
+    return await this.lookup(name, 'A', timeoutMs) ?? [];
+  }
+
+  async resolveAaaa(name: string, timeoutMs: number = LLMNR_TIMEOUT_MS): Promise<string[]> {
+    return await this.lookup(name, 'AAAA', timeoutMs) ?? [];
+  }
+
+  async lookup(name: string, qtype: 'A' | 'AAAA', timeoutMs: number = LLMNR_TIMEOUT_MS): Promise<string[] | null> {
     const label = name.toLowerCase().replace(/\.$/, '');
     // RFC 4795 §2.1 : LLMNR ne sert que les noms mono-label. Un nom
     // qualifié relève du DNS, et l'envoyer sur le groupe serait diffuser
     // une question qui ne regarde pas le lien.
-    if (label.includes('.') || label === '') return [];
+    if (label.includes('.') || label === '') return null;
 
     this.host.getBus().publish({
       topic: 'llmnr.query.sent',
@@ -254,36 +252,8 @@ export class LlmnrAgent {
         deviceId: this.host.getId(), hostname: this.host.getHostname(), name: label,
       },
     });
-    const addresses = await this.askLink(label, timeoutMs);
-    if (addresses.length > 0) {
-      this.host.getBus().publish({
-        topic: 'llmnr.resolved',
-        payload: {
-          deviceId: this.host.getId(), hostname: this.host.getHostname(),
-          name: label, addresses, responders: addresses.length,
-        },
-      });
-    }
-    return addresses;
-  }
-
-  /**
-   * The same question for the v6 family. This resolver could only ask
-   * for an A record, so on a v6-only link the question could not even
-   * be put.
-   */
-  async resolveAaaa(name: string, timeoutMs: number = LLMNR_TIMEOUT_MS): Promise<string[]> {
-    const label = name.toLowerCase().replace(/\.$/, '');
-    if (label.includes('.') || label === '') return [];
-
-    this.host.getBus().publish({
-      topic: 'llmnr.query.sent',
-      payload: {
-        deviceId: this.host.getId(), hostname: this.host.getHostname(), name: label,
-      },
-    });
-    const addresses = await this.askLink(label, timeoutMs, 'AAAA');
-    if (addresses.length > 0) {
+    const addresses = await this.askLink(label, timeoutMs, qtype);
+    if (addresses !== null && addresses.length > 0) {
       this.host.getBus().publish({
         topic: 'llmnr.resolved',
         payload: {

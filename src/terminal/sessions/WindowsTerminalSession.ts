@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * WindowsTerminalSession — Windows CMD + PowerShell terminal model.
  *
@@ -14,15 +15,19 @@
 import { SCREEN_REPAINT_MARK } from '@/network/protocols/ssh/server/SshScreenRepaint';
 import { Equipment } from '@/network';
 import { primaryShellKindFor } from '@/shell/shellKind';
+import { execTerminalText } from '@/network/protocols/ssh/channels/ISshChannel';
 import { sshReplyWithoutSession } from '@/network/protocols/ssh/SshClientCommandLine';
 import { OPENSSH_WINDOWS_8_6 } from '@/network/protocols/ssh/OpenSshRelease';
-import { isSshKeygenCapableHost } from '@/network/equipment/HostCapabilities';
+import type { SshKeygenTerminal } from '@/network/protocols/ssh/keygen/KeygenTypes';
 import { splitCmdArgs } from '@/network/devices/windows/cmdline';
+import { SQLPLUS_RELEASE_LINE, SQLPLUS_VERSION_LINE } from '@/database/oracle/commands/SqlPlusRelease';
+import type { SqlPlusShell } from '@/shell/adapters/SqlPlusShell';
 import { parseSftpCommandLine } from '@/network/protocols/ssh/sftp/client/SftpCommandLine';
 import {
   TerminalSession, TerminalTheme, SessionType, KeyEvent, nextLineId,
   withTimeout, DeviceOfflineError,
   type InputMode,
+  type CompletionPopupSource,
 } from './TerminalSession';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { createWinPingStream, parseWinPingCommand, type WinPingStream } from '@/network/devices/windows/WinPing';
@@ -35,22 +40,18 @@ import { parseWinPathpingArgs, runPathping } from '@/network/devices/windows/Win
 import type { PingResult, TracerouteHopResult } from '@/network/devices/EndHost';
 import type { SshSession } from '@/network/protocols/ssh/session/SshSession';
 import { isOk } from '@/network/protocols/ssh/Result';
-import type { SshClientAuthentication } from '@/network/protocols/ssh/SshConnectOptions';
 import { sshPathOfWindowsPath } from '@/network/protocols/ssh/localFs/WindowsSshLocalFs';
-import {
-  openWireSshShell, openWireSshConnection, silentConnectIo, resolveSshTarget,
-} from '@/terminal/ssh/wireSshLogin';
+import { silentConnectIo, type DialledSsh } from '@/terminal/ssh/wireSshLogin';
+import { connectionClosedLine, remoteTerminalOptions } from '@/terminal/ssh/remoteTerminal';
 import { SshInteractiveSubShell } from '@/terminal/subshells/SshInteractiveSubShell';
-import { parseSshCommandLine, WINDOWS_SSH_COMMAND_WORD } from '@/terminal/sessions/sshArgs';
+import { parseSshCommandLine, WINDOWS_SSH_COMMAND_WORD, type ParsedSshLine } from '@/terminal/sessions/sshArgs';
 import { parseBashPrompt } from '@/network/devices/linux/shell/BashPrompt';
-import type { SshAlgorithmPreferences } from '@/network/protocols/ssh/transport/SshTransport';
-import type { StrictHostKeyChecking } from '@/network/protocols/ssh/SshConnectOptions';
 import { firstConfiguredIp, establishedSessionLiveness } from '@/network/protocols/ssh/sessionLiveness';
 import type { AsyncJobContext } from '@/terminal/async';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
 import { PlainOutputFormatter, type IOutputFormatter } from '@/terminal/core/OutputFormatter';
 import { classifyWindowsLines } from '@/terminal/core/windowsOutputStyle';
-import { CompletionController, ReadlinePolicy, LastWordSource, FullLineSource, ghostRemainder, driveSubShellTab, hasSubShellCompletion, scanWords, SubShellCompletionControllers } from '@/terminal/completion';
+import { CompletionController, ReadlinePolicy, LastWordSource, FullLineSource, ghostRemainder, driveSubShellTab, hasSubShellCompletion, scanWords, subShellGhostRemainder, SubShellCompletionControllers, SubShellLineBuffer, RemoteGhost } from '@/terminal/completion';
 import { CMD_COMPLETION_WORDS, completeWindowsPath, pathLooksLikeAPath } from '@/network/devices/windows/PathCompletion';
 import type { SubShellTabHost } from '@/terminal/completion';
 import { processSubShellLine, type ISubShell, type SubShellResult } from '@/terminal/subshells/ISubShell';
@@ -60,6 +61,7 @@ import { WINDOWS_TELNET } from '@/terminal/subshells/telnetDialect';
 import { findHostByAddress } from '@/network/devices/linux/network/HostLookup';
 import { installDefaultShells } from '@/shell/registerDefaults';
 import { PromiseInputBroker as PromiseInputBrokerCtor } from '@/shell/input';
+import { MSTSC_COMMAND, launchRemoteDesktop } from '@/terminal/subshells/RemoteDesktopLaunch';
 import { ShellFactory } from '@/shell/ShellFactory';
 import { ShellSubShellAdapter } from '@/shell/ShellSubShellAdapter';
 import type { IShell } from '@/shell/IShell';
@@ -85,6 +87,10 @@ const WINDOWS_THEME: TerminalTheme = {
 
 export class WindowsTerminalSession extends TerminalSession {
   bannerCleared: boolean = false;
+
+  get cmdBanner(): string {
+    return this.device instanceof WindowsPC ? this.device.cmdBanner().join('\n') : '';
+  }
   tabSuggestions: string[] | null = null;
 
   private readonly rootCompletion =
@@ -121,12 +127,14 @@ export class WindowsTerminalSession extends TerminalSession {
    */
   shell: WindowsShellSession | null = null;
 
-  constructor(id: string, device: Equipment) {
+  constructor(id: string, device: Equipment, private readonly runAsAdministrator = false) {
     super(id, device);
     if (device instanceof WindowsPC) {
       this.shell = device.openShellSession();
       this.shell.inputReader = (prompt, preceding) => this.askCommandInput(prompt, preceding);
       this.registerTearDown(() => {
+        this.activeSubShell?.dispose();
+        for (const sub of this.subShellStack) sub.dispose();
         const s = this.shell;
         if (s && device instanceof WindowsPC) device.closeShellSession(s);
         this.shell = null;
@@ -206,6 +214,10 @@ export class WindowsTerminalSession extends TerminalSession {
     return { length: this.subShellStack.length + (this.activeSubShell ? 1 : 0) };
   }
 
+  override getStyledPrompt(): string {
+    return this.activeSubShell?.getStyledPrompt?.() ?? this.getPrompt();
+  }
+
   getPrompt(): string {
     if (this.activeSubShell) {
       return this.activeSubShell.getPrompt();
@@ -262,8 +274,17 @@ export class WindowsTerminalSession extends TerminalSession {
   onRequestClose(cb: () => void): void { this._onRequestClose = cb; }
   onShellModeChange(cb: (mode: 'cmd' | 'powershell') => void): void { this._onShellModeChange = cb; }
 
+  override markDisconnected(reason: string, notice?: string): void {
+    for (const sub of [...this.subShellStack, ...(this.activeSubShell ? [this.activeSubShell] : [])]) sub.dispose();
+    this.subShellStack = [];
+    this.activeSubShell = null;
+    super.markDisconnected(reason, notice);
+  }
+
   async init(): Promise<void> {
-    // No boot sequence for Windows terminal — ready immediately
+    if (!this.runAsAdministrator || !(this.device instanceof WindowsPC)) return;
+    await this.runPowerShellOneShot('Start-Process cmd -Verb RunAs');
+    if (this.activeSubShell === null) this._onRequestClose?.();
   }
 
   // ── Key handling ────────────────────────────────────────────────
@@ -316,9 +337,7 @@ export class WindowsTerminalSession extends TerminalSession {
         this.inputMode = { type: 'normal' };
         // Echo the prompt into scrollback once the user has submitted,
         // mirroring the OpenSSH challenge UX.
-        if (directive.kind === 'password' && directive.promptText) {
-          this.addLine(directive.promptText);
-        }
+        if (directive.promptText) this.addLine(directive.kind === 'password' ? directive.promptText : `${directive.promptText}${value}`);
         this.feedSubShellInput(value);
         return true;
       }
@@ -700,6 +719,17 @@ export class WindowsTerminalSession extends TerminalSession {
       return;
     }
 
+    const mstsc = MSTSC_COMMAND.exec(trimmed);
+    if (mstsc && this.device instanceof WindowsPC) {
+      const broker = new PromiseInputBrokerCtor(this.inputHostImpl);
+      const launched = await launchRemoteDesktop(this.device, mstsc[1] ?? '',
+        (prompt, secret) => (secret ? broker.password(prompt) : broker.ask(prompt)));
+      if (launched.output.length > 0) this.emitWindowsOutput(launched.output.join('\n'));
+      if (launched.childShell !== undefined) this.pushChildShell(launched.childShell);
+      this.notify();
+      return;
+    }
+
     const nestedCmd = /^cmd(?:\.exe)?(?:\s+\/k\s+(.+))?$/i.exec(trimmed);
     if (nestedCmd) {
       this.enterNestedCmd();
@@ -737,14 +767,18 @@ export class WindowsTerminalSession extends TerminalSession {
       return;
     }
 
-    if (/^ssh-keygen(\.exe)?(\s|$)/i.test(trimmed) && !/[|&<>^%]/.test(trimmed) && isSshKeygenCapableHost(this.device)) {
+    const terminalProgram = /^(ssh-keygen|ssh-add)(\.exe)?(\s|$)/i.exec(trimmed);
+    if (terminalProgram !== null && !/[|&<>^%]/.test(trimmed) && this.device instanceof WindowsPC) {
       const broker = new PromiseInputBrokerCtor(this.inputHostImpl);
-      await this.device.runSshKeygenInteractive(splitCmdArgs(trimmed).slice(1), {
+      const terminal: SshKeygenTerminal = {
         print: (line) => { this.addLine(line); this.notify(); },
         ask: (question, hidden) => hidden
           ? broker.password(question, { trim: false })
           : broker.ask(question, { trim: false }),
-      });
+      };
+      const args = splitCmdArgs(trimmed).slice(1);
+      if (terminalProgram[1].toLowerCase() === 'ssh-add') await this.device.runSshAddInteractive(args, terminal);
+      else await this.device.runSshKeygenInteractive(args, terminal);
       this.notify();
       return;
     }
@@ -787,6 +821,8 @@ export class WindowsTerminalSession extends TerminalSession {
       await this.enterNslookup();
       return;
     }
+
+    if (this.tryEnterSqlPlusClient(trimmed)) return;
 
     // Execute on device (root cmd)
     try {
@@ -848,9 +884,7 @@ export class WindowsTerminalSession extends TerminalSession {
 
   // ── SSH interactive intercept ──────────────────────────────────
 
-  private parseInteractiveSsh(
-    line: string,
-  ): { user: string | null; host: string; port: number; command: string | null; quiet: boolean; algorithms: SshAlgorithmPreferences; strict: StrictHostKeyChecking | undefined; identityFiles: readonly string[]; authentication: SshClientAuthentication } | null {
+  private parseInteractiveSsh(line: string): ParsedSshLine | null {
     const parsed = parseSshCommandLine(line, WINDOWS_SSH_COMMAND_WORD);
     if (parsed === null || parsed.host === '') return null;
     return parsed;
@@ -871,44 +905,11 @@ export class WindowsTerminalSession extends TerminalSession {
     const parsed = this.parseInteractiveSsh(line);
     if (!parsed) return false;
 
-    const { host: typedHost, port } = parsed;
-    const sourceIp = this.firstLocalIp();
-    if (!sourceIp) {
-      this.addLine(`ssh: connect to host ${typedHost} port ${port}: Network is unreachable`);
-      return true;
-    }
-
-    const localUser = (this.device as unknown as { userMgr?: { currentUser: string } })
-      .userMgr?.currentUser ?? 'User';
-    const user = parsed.user ?? localUser;
-
-    const target = await resolveSshTarget(this.device, typedHost, port);
-    if (target.kind === 'failed') {
-      this.addLine(target.line);
-      return true;
-    }
-    const host = target.address;
-
-    const io = this.createSshTerminalIO();
-    const request = {
-      device: this.device,
-      localUser,
-      user,
-      host,
-      port,
-      io,
-      strict: parsed.strict ?? 'accept-new',
-      quiet: parsed.quiet,
-      identityFiles: parsed.identityFiles.map(sshPathOfWindowsPath),
-      authentication: parsed.authentication,
-      agent: this.device instanceof WindowsPC ? this.device.sshAgentIfRunning() : undefined,
-      algorithms: parsed.algorithms,
-    };
-    let outcome: Awaited<ReturnType<typeof openWireSshShell>>;
+    if (!(this.device instanceof WindowsPC)) return false;
+    const device = this.device;
+    let dialled: DialledSsh;
     try {
-      outcome = parsed.command === null
-        ? await openWireSshShell(request)
-        : await this.openExecConnection(request);
+      dialled = await device.dialSsh(splitCmdArgs(line.trim()).slice(1), this.createSshTerminalIO());
     } finally {
       this.pendingSshIO = null;
       if (this.inputMode.type === 'password' || this.inputMode.type === 'interactive-text') {
@@ -917,26 +918,26 @@ export class WindowsTerminalSession extends TerminalSession {
       this.notify();
     }
 
+    const { outcome, endpoint, release } = dialled;
     if (outcome.kind === 'cancelled') {
       this.addLine('^C');
       return true;
     }
-    if (outcome.kind === 'host-key-changed') {
-      this.addLine('Host key verification failed.');
-      return true;
-    }
     if (outcome.kind === 'rejected' || outcome.kind === 'unreachable') {
-      this.addLine(outcome.message);
+      if (outcome.message !== '') this.addLine(outcome.message);
       return true;
     }
-    if (outcome.kind !== 'connected') return true;
+    if (outcome.kind !== 'connected' || endpoint === null) return true;
 
     if (parsed.command !== null) {
-      await this.runSshExec(outcome.session, parsed.command);
+      await this.runSshExec(outcome.session, parsed.command, release, parsed.requestTty === 'yes' || parsed.requestTty === 'force');
+      if (parsed.requestTty !== undefined && parsed.requestTty !== 'no' && !parsed.quiet) this.addLine(connectionClosedLine(endpoint.host));
       return true;
     }
+    if (!('channel' in outcome)) return true;
 
     const { session, channel } = outcome;
+    const { user, host: typedHost, address: host } = endpoint;
     if (!parsed.quiet) {
       const greeting = (channel as { initialMotd?: () => string | null }).initialMotd?.() ?? '';
       for (const greetingLine of greeting.replace(/\n+$/, '').split('\n')) {
@@ -947,7 +948,7 @@ export class WindowsTerminalSession extends TerminalSession {
     const promptHost = (opening !== null ? parseBashPrompt(opening)?.hostname : undefined) ?? typedHost;
     this.activeSubShell = new SshInteractiveSubShell(
       session, channel, user, typedHost, `/home/${user}`,
-      () => session.disconnect(),
+      release,
       promptHost,
       establishedSessionLiveness(session, this.device, host),
       (footer) => this.onRemoteHangup(footer),
@@ -958,26 +959,29 @@ export class WindowsTerminalSession extends TerminalSession {
     return true;
   }
 
-  private async openExecConnection(
-    request: Parameters<typeof openWireSshConnection>[0],
-  ): Promise<Awaited<ReturnType<typeof openWireSshShell>>> {
-    const connection = await openWireSshConnection(request);
-    return connection.kind === 'connected'
-      ? { kind: 'connected', session: connection.session, channel: undefined as never }
-      : connection;
+  private async askThroughSsh(prompt: string, secret: boolean): Promise<string | null> {
+    try {
+      return await this.createSshTerminalIO().readInput(prompt, secret);
+    } finally {
+      this.pendingSshIO = null;
+      if (this.inputMode.type === 'password' || this.inputMode.type === 'interactive-text') this.inputMode = { type: 'normal' };
+    }
   }
 
-  private async runSshExec(session: SshSession, command: string): Promise<void> {
+  private async runSshExec(session: SshSession, command: string, release: () => void, onTerminal: boolean): Promise<void> {
     try {
-      const channel = session.openExecChannel(command);
+      const channel = session.openExecChannel(command, onTerminal ? remoteTerminalOptions({
+        size: this.windowSize ?? undefined, show: (line) => this.addLine(line),
+        ask: (prompt, secret) => this.askThroughSsh(prompt, secret),
+      }) : undefined);
       if (!isOk(channel)) return;
       const result = await channel.value.execute();
       channel.value.close();
-      for (const outputLine of (result?.stdout ?? '').replace(/\n+$/, '').split('\n')) {
+      for (const outputLine of execTerminalText(result).replace(/\n+$/, '').split('\n')) {
         if (outputLine.length > 0) this.addLine(outputLine);
       }
     } finally {
-      session.disconnect();
+      release();
       this.notify();
     }
   }
@@ -1180,10 +1184,46 @@ export class WindowsTerminalSession extends TerminalSession {
     }
     shell.deactivate();
     shell.dispose();
+    if (result.childShell !== undefined) this.pushChildShell(result.childShell);
     this.notify();
   }
 
   // ── Sub-shell management ───────────────────────────────────────
+
+  private tryEnterSqlPlusClient(line: string): boolean {
+    const launch = /^(?:&\s*)?sqlplus(?:\.exe)?(?:\s+(.*))?$/i.exec(line.trim());
+    if (launch === null || /[|&<>^%]/.test(launch[1] ?? '') || !(this.device instanceof WindowsPC)) return false;
+    if (!this.device.oracleClientProgramPresent('sqlplus')) return false;
+    const args = splitCmdArgs(launch[1] ?? '');
+    if (args.some((arg) => /^-s(ilent)?$/i.test(arg))) return false;
+    if (args.some((arg) => /^-v(ersion)?$/i.test(arg))) {
+      for (const text of ['', SQLPLUS_RELEASE_LINE, SQLPLUS_VERSION_LINE, '']) this.addLine(text);
+      this.notify();
+      return true;
+    }
+    installDefaultShells();
+    const shell = ShellFactory.create('sqlplus', {
+      device: this.device,
+      user: this.device.getUserManager().currentUser,
+      launchLine: `sqlplus ${args.join(' ')}`.trim(),
+    }) as SqlPlusShell;
+    if (!shell.isReady) return false;
+    for (const text of shell.getActivationBanner()) this.addLine(text);
+    if (shell.exitedAtLaunch === true) {
+      shell.dispose();
+      this.notify();
+      return true;
+    }
+    if (this.activeSubShell) this.subShellStack.push(this.activeSubShell);
+    this.activeSubShell = new ShellSubShellAdapter(shell);
+    this.subShellHistory = [];
+    this.subShellHistoryIndex = -1;
+    shell.activate();
+    const initial = shell.initialPendingInput;
+    if (initial !== null) this.subShellPendingInput = initial;
+    this.notify();
+    return true;
+  }
 
   private enterPowerShell(): void {
     // Build a real `WindowsPowerShellShell` through the new shell layer
@@ -1323,6 +1363,7 @@ export class WindowsTerminalSession extends TerminalSession {
    */
   private handleSubShellKey(e: KeyEvent): boolean {
     if (!this.activeSubShell) return false;
+    if (this.handlePopupKey(e)) return true;
 
     if (e.key === 'Enter') {
       const typed = this._inputBuf;
@@ -1374,6 +1415,9 @@ export class WindowsTerminalSession extends TerminalSession {
       }
       if (this.tryStartGetCounter(line)) {
         this.notify();
+        return true;
+      }
+      if (this.activeSubShell instanceof ShellSubShellAdapter && this.activeSubShell.inner.kind === 'powershell' && this.tryEnterSqlPlusClient(line)) {
         return true;
       }
       if (line.trim() === 'runas' || line.trim().toLowerCase().startsWith('runas ')) {
@@ -1565,11 +1609,43 @@ export class WindowsTerminalSession extends TerminalSession {
     this.notify();
   }
 
+  private readonly remoteGhost = new RemoteGhost();
+
+  override setInput(value: string): void {
+    super.setInput(value);
+    this.refreshRemoteGhost();
+  }
+
+  override setInputBuf(value: string): void {
+    super.setInputBuf(value);
+    this.refreshRemoteGhost();
+  }
+
+  override setCaret(position: number | null): void {
+    super.setCaret(position);
+    this.refreshRemoteGhost();
+  }
+
+  private refreshRemoteGhost(): void {
+    this.remoteGhost.clear();
+    if (!this.isGhostTextEnabled() || !this.activeSubShell) return;
+    const line = this.subShellLine.read();
+    const cursor = this.caretWithin(line);
+    this.remoteGhost.request(this.activeSubShell, line, () => this.subShellLine.read() === line && this.caretWithin(line) === cursor, () => this.notify(), cursor);
+  }
+
+  private readonly subShellLine = new SubShellLineBuffer({
+    input: () => this.input,
+    setInput: (value) => { this.input = value; },
+    buffer: () => this._inputBuf,
+    setBuffer: (value) => { this._inputBuf = value; },
+  });
+
   private subShellTabHost(): SubShellTabHost {
     return {
-      readBuffer: () => this._inputBuf,
+      readBuffer: () => this.subShellLine.read(),
       applyTab: (input, suggestions) => {
-        this._inputBuf = input;
+        this.subShellLine.write(input);
         this.tabSuggestions = suggestions ? [...suggestions] : null;
         this.notify();
       },
@@ -1624,8 +1700,42 @@ export class WindowsTerminalSession extends TerminalSession {
     this.notify();
   }
 
+  protected override appendAcceptedGhost(ghost: string): void {
+    if (this.activeSubShell) this.subShellLine.write(this.subShellLine.read() + ghost);
+    else this.input += ghost;
+  }
+
+  override inputDiagnosis(): string | null {
+    const shell = this.activeSubShell;
+    return shell === null || shell.diagnose === undefined ? null : shell.diagnose(this.subShellLine.read());
+  }
+
+  protected override autoPairing(): boolean {
+    return this.activeSubShell?.autoPairs?.() === true;
+  }
+
+  protected override popupSource(): CompletionPopupSource | null {
+    const shell = this.activeSubShell;
+    if (shell === null || shell.getCompletionItems === undefined) return null;
+    const line = this.subShellLine.read();
+    const cursor = this.caretWithin(line);
+    const start = shell.completionStart?.(line, cursor);
+    if (start === null || start === undefined) return null;
+    return { line, items: shell.getCompletionItems(line, cursor), start, end: shell.completionEnd?.(line, cursor) ?? line.length };
+  }
+
+  protected override popupLineNow(): string | null {
+    return this.activeSubShell ? this.subShellLine?.peek() ?? null : null;
+  }
+
+  protected override writePopupLine(text: string, caret: number): void {
+    this.subShellLine.write(text);
+    this.placeCaret(caret);
+  }
+
   protected override computeGhostSuggestion(): string | null {
-    if (this.activeSubShell || this.inputMode.type !== 'normal') return null;
+    if (this.activeSubShell) return (this.remoteGhost.read(this.subShellLine.read()) ?? subShellGhostRemainder(this.activeSubShell, this.subShellLine.read()));
+    if (this.inputMode.type !== 'normal') return null;
     return ghostRemainder(this.input, this.rootCompletionSource());
   }
 

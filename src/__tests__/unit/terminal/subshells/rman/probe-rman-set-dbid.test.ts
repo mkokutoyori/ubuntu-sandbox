@@ -1,13 +1,14 @@
 /**
  * `SET DBID n` de RMAN etait refuse (« unknown command »). Il fixe, pour la session, le DBID de la base dont
  * `RESTORE CONTROLFILE | SPFILE FROM AUTOBACKUP` cherche les autosauvegardes (c-<DBID>-...) : avec le DBID de la base on
- * retrouve l'autosauvegarde, avec un autre DBID on ne trouve rien (RMAN-06172), et le nom annonce porte le DBID cherche.
+ * retrouve l'autosauvegarde, avec un autre DBID on ne trouve rien (RMAN-06172), et la reponse donne le handle reellement trouve (elle annoncait un nom c-<DBID>-<jour>-00 fabrique, que le test figeait).
  * Le critere est donc evalue, pas seulement stocke : avant le changement les sets du catalogue n'etaient pas filtres par
  * DBID. La reponse `executing command: SET DBID` suit les autres SET de la session.
  * Non source (TODO.md [rman]) : le contrôle de RMAN quand SET DBID est donne avec une cible deja connectee.
  *
  * Discrimine par `git stash` sur src/terminal : 2 des 4 cas tombent avant (la reponse de SET DBID et le refus avec un autre
- * DBID). TEMOINS : la restauration sans SET DBID, et celle avec le DBID de la base (le nom portait deja ce DBID).
+ * DBID). TEMOIN : celle avec le DBID de la base (le handle trouve est rendu). Le premier cas affirmait qu'une instance NOMOUNT
+ * retrouve l'autosauvegarde sans SET DBID : faux sur Oracle 19.3 (captures p20 et p22), il a ete corrige.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
@@ -23,13 +24,16 @@ const PIECE = new TextEncoder().encode(renderControlFileImage(
 ));
 const SYSTEM01 = '/u01/oradata/ORCL/system01.dbf';
 
+const written: string[] = [];
+
 function ctx(state: 'OPEN' | 'NOMOUNT'): IRmanOracleContext {
   return {
     dbId: DbId.DEFAULT, dbName: 'ORCL',
     vfs: {
-      writeFile: () => ok(undefined),
+      writeFile: (path: string) => { written.push(path); return ok(undefined); },
       readFile: (path: string) => ok(path === SYSTEM01 ? new TextEncoder().encode('[ORACLE DATAFILE - SYSTEM tablespace - 1M]') : PIECE),
       fileExists: () => true, deleteFile: () => ok(undefined), availableBytes: () => 1e10,
+      listFilesRecursively: (dir: string) => written.filter(path => path.startsWith(`${dir}/`)),
     },
     getDatafiles: () => [{ fileNo: 1, path: SYSTEM01, sizeBytes: 1_000, tablespace: 'SYSTEM' }],
     getSpfileParam: () => undefined,
@@ -39,13 +43,14 @@ function ctx(state: 'OPEN' | 'NOMOUNT'): IRmanOracleContext {
   } as unknown as IRmanOracleContext;
 }
 
-beforeEach(() => { BackupKey._reset(); DeviceCatalogRegistry._reset(); });
+beforeEach(() => { BackupKey._reset(); DeviceCatalogRegistry._reset(); written.length = 0; });
 
 function seededSession(): RmanSession {
   const catalog = DeviceCatalogRegistry.get('set-dbid');
   const backup = new RmanSession(new RmanSessionOptionsBuilder().withCatalog(catalog).build(), ctx('OPEN'));
   backup.connect();
   backup.processLine('CONFIGURE CONTROLFILE AUTOBACKUP ON');
+  backup.processLine("CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/u01/backup/%F'");
   backup.processLine('BACKUP DATABASE');
   backup.dispose();
   const session = new RmanSession(new RmanSessionOptionsBuilder().withCatalog(catalog).build(), ctx('NOMOUNT'));
@@ -54,9 +59,10 @@ function seededSession(): RmanSession {
 }
 
 describe('SET DBID', () => {
-  it('TEMOIN — without SET DBID the autobackup of the database is found', () => {
+  it('without SET DBID a NOMOUNT instance cannot look for the autobackup (RMAN-06495)', () => {
     const r = seededSession().processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
-    expect(r.ok).toBe(true);
+    expect(r.ok).toBe(false);
+    if (r.ok === false) expect(r.error.message).toContain('RMAN-06495');
   });
 
   it('answers like the other SET commands', () => {
@@ -68,9 +74,10 @@ describe('SET DBID', () => {
   it('with the database DBID the autobackup is found and its name carries that DBID', () => {
     const s = seededSession();
     s.processLine(`SET DBID ${DbId.DEFAULT.value}`);
+    s.processLine("SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/u01/backup/%F'");
     const r = s.processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
     expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value.join('\n')).toContain(`c-${DbId.DEFAULT.value}-`);
+    if (r.ok) expect(r.value.join('\n')).toMatch(/AUTOBACKUP found: \/u01\/backup\/c-\d+-\d{8}-\d\d/);
   });
 
   it('with another DBID no autobackup is found (RMAN-06172)', () => {
@@ -78,6 +85,6 @@ describe('SET DBID', () => {
     s.processLine('SET DBID 42');
     const r = s.processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
     expect(r.ok).toBe(false);
-    if (r.ok === false) expect(r.error.code).toBe('RMAN_06172');
+    if (r.ok === false) expect(r.error.message).toContain('RMAN-06172');
   });
 });

@@ -98,17 +98,17 @@ async function laboratoire() {
     'edit "RESEAU-B6"', 'set type ipprefix', 'set ip6 2001:db8:2::/64', 'next', 'end');
 
   await runOn(gauche,
-    'ip link set eth0 up',
-    'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1',
-    'ip addr add 2001:db8:1::10/64 dev eth0',
-    'ip route add default via 2001:db8:1::1');
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1',
+    'sudo ip addr add 2001:db8:1::10/64 dev eth0',
+    'sudo ip route add default via 2001:db8:1::1');
   await runOn(droite,
-    'ip link set eth0 up',
-    'ip addr add 192.168.2.10/24 dev eth0',
-    'ip route add default via 192.168.2.1',
-    'ip addr add 2001:db8:2::10/64 dev eth0',
-    'ip route add default via 2001:db8:2::1');
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 192.168.2.10/24 dev eth0',
+    'sudo ip route add default via 192.168.2.1',
+    'sudo ip addr add 2001:db8:2::10/64 dev eth0',
+    'sudo ip route add default via 2001:db8:2::1');
 
   return { fw, sh, gauche, droite };
 }
@@ -251,8 +251,10 @@ describe('la table v6 est celle de la reference', () => {
   it('un objet adresse v4 n est pas une source de donnees pour la forme v6', async () => {
     const { sh } = await laboratoire();
 
+    run(sh, 'config firewall address', 'edit "v4only"', 'set subnet 192.0.2.0/24', 'next', 'end');
+
     run(sh, 'config firewall local-in-policy6', 'edit 1');
-    const refuse = sh.execute('set srcaddr "all"');
+    const refuse = sh.execute('set srcaddr "v4only"');
     const accepte = sh.execute('set srcaddr "all6"');
     run(sh, 'next', 'end');
 
@@ -260,7 +262,7 @@ describe('la table v6 est celle de la reference', () => {
     expect(accepte).not.toMatch(/not found in datasource/);
   });
 
-  it('ha-mgmt-intf-only n existe que sur la forme v4', async () => {
+  it('ha-mgmt-intf-only n existe sur aucune des deux formes de la vraie image 7.6.2', async () => {
     const { sh } = await laboratoire();
 
     run(sh, 'config firewall local-in-policy', 'edit 1');
@@ -270,8 +272,8 @@ describe('la table v6 est celle de la reference', () => {
     const v6 = sh.execute('set ha-mgmt-intf-only enable');
     run(sh, 'abort');
 
-    expect(v4).not.toMatch(/Command fail|Unknown action|unknown/i);
-    expect(v6).toMatch(/Command fail|Unknown action|unknown/i);
+    expect(v4).toMatch(/command parse error before 'ha-mgmt-intf-only'/);
+    expect(v6).toMatch(/command parse error before 'ha-mgmt-intf-only'/);
   });
 
   it('l action par defaut d une politique v6 est deny', async () => {

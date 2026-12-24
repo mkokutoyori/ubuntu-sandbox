@@ -71,8 +71,8 @@ async function buildLab(page: Page): Promise<Lab> {
       await Promise.resolve(e.call(dev, c));
     };
     store.getState().addConnection(pc1.id, 'eth0', pc2.id, 'eth0', 'ethernet');
-    await exec(i1, 'ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await exec(i2, 'ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await exec(i1, 'sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await exec(i2, 'sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
     // Warm both ARP caches so sync ping probes don't queue.
     await exec(i1, 'ping -c 1 10.0.0.2');
     await exec(i2, 'ping -c 1 10.0.0.1');

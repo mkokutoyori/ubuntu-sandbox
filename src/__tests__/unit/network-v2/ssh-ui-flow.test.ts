@@ -60,9 +60,9 @@ async function buildLan(): Promise<Lan> {
   new Cable('c2').connect(pc2.getPort('eth0')!, sw.getPort('eth1')!);
   new Cable('c3').connect(pc3.getPort('eth0')!, sw.getPort('eth2')!);
 
-  await pc1.executeCommand(`ifconfig eth0 ${PC1_IP} netmask ${NETMASK}`);
-  await pc2.executeCommand(`ifconfig eth0 ${PC2_IP} netmask ${NETMASK}`);
-  await pc3.executeCommand(`ifconfig eth0 ${PC3_IP} netmask ${NETMASK}`);
+  await pc1.executeCommand(`sudo ifconfig eth0 ${PC1_IP} netmask ${NETMASK}`);
+  await pc2.executeCommand(`sudo ifconfig eth0 ${PC2_IP} netmask ${NETMASK}`);
+  await pc3.executeCommand(`sudo ifconfig eth0 ${PC3_IP} netmask ${NETMASK}`);
 
   // Prime ARP cache so TCP handshakes don't fail on first packet.
   for (const ip of [PC2_IP, PC3_IP]) await pc1.executeCommand(`ping -c 1 ${ip}`);

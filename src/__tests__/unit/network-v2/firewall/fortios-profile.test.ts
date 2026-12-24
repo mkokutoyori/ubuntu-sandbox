@@ -62,10 +62,10 @@ async function buildLab() {
   fw.configureInterface('port1', { ip: '192.168.1.1', mask: '255.255.255.0' });
   fw.configureInterface('port2', { ip: '203.0.113.1', mask: '255.255.255.0' });
 
-  await runOn(inside, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
-  await runOn(outside, ['ip link set eth0 up', 'ip addr add 203.0.113.10/24 dev eth0',
-    'ip route add default via 203.0.113.1']);
+  await runOn(inside, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(outside, ['sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.10/24 dev eth0',
+    'sudo ip route add default via 203.0.113.1']);
 
   return { fw, shell, inside, outside };
 }
@@ -179,7 +179,7 @@ describe('la CLI hierarchique', () => {
   it('`set` hors d\'un objet est refuse', async () => {
     const { shell } = await buildLab();
 
-    expect(run(shell, 'set srcintf port1')).toContain('Command fail');
+    expect(run(shell, 'set srcintf port1')).toContain('Unknown action 0');
   });
 });
 

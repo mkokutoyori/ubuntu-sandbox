@@ -89,6 +89,9 @@ export interface TlsServerConfig {
   readonly alpnMismatch?: 'reject' | 'ignore';
   /** Shared session-ticket registry (§4.6.1) — set to issue tickets and accept PSK/0-RTT resumption. */
   readonly sessionTicketStore?: SessionTicketStore;
+  /** Lifetime written in the NewSessionTicket and enforced by the store; default two hours. */
+  readonly ticketLifetimeSeconds?: number;
+  readonly deferTicket?: boolean;
   /** RFC 8446 §2.1.12 observability — publishes `tls.*` events (`events.ts`) if set. */
   readonly eventBus?: IEventBus;
   /** Protocol versions this server accepts; RFC 8996 removes 1.0/1.1 from the default. */
@@ -167,6 +170,8 @@ interface RedeemedPsk {
   readonly identity: string;
   readonly cipherSuite: CipherSuite;
   readonly ageAcceptable: boolean;
+  readonly peerCertificates?: readonly X509Certificate[];
+  readonly subject?: string;
 }
 
 function groupOf(keyShare: string): string {
@@ -271,7 +276,7 @@ export class TlsServerSession {
     this.alpnProtocols = config.alpnProtocols ?? [];
     this.credentials = { cert: config.serverCert, privateKey: config.serverPrivateKey, chain: config.serverChain ?? [] };
     this.policy = resolveLegacyPolicy(config);
-    this.protocols = permittedVersions(config.protocols ?? DEFAULT_SERVER_PROTOCOLS, this.policy.securityLevel);
+    this.protocols = permittedVersions(config.protocols ?? DEFAULT_SERVER_PROTOCOLS, this.policy.versionSecurityLevel);
   }
 
   restrictToQuic(): void {
@@ -424,7 +429,7 @@ export class TlsServerSession {
         : certificateMatchesHostname(credential.cert, serverName);
       if (matches) {
         this.credentials = { cert: credential.cert, privateKey: credential.privateKey, chain: credential.chain ?? [] };
-        if (credential.protocols) this.protocols = permittedVersions(credential.protocols, this.policy.securityLevel);
+        if (credential.protocols) this.protocols = permittedVersions(credential.protocols, this.policy.versionSecurityLevel);
         return credential.rejectHandshake !== true;
       }
     }
@@ -654,7 +659,7 @@ export class TlsServerSession {
       if (!ticket) continue;
       const clientAge = ((offer.obfuscatedAge - Number.parseInt(candidate.ticketAgeAdd ?? '0', 16)) >>> 0);
       const ageAcceptable = Math.abs(clientAge - Math.max(0, now - candidate.issuedAt)) <= TICKET_AGE_ALLOWANCE_MS;
-      return { psk, hash, index, identity: offer.identity, cipherSuite: candidate.cipherSuite, ageAcceptable };
+      return { psk, hash, index, identity: offer.identity, cipherSuite: candidate.cipherSuite, ageAcceptable, ...(ticket.peerCertificates === undefined ? {} : { peerCertificates: ticket.peerCertificates }), ...(ticket.subject === undefined ? {} : { subject: ticket.subject }) };
     }
     return null;
   }
@@ -737,6 +742,13 @@ export class TlsServerSession {
     this.serverHandshakeTrafficSecret = handshakePhase.serverHandshakeTrafficSecret;
     if (pskAccepted) {
       this.sessionResumed = true;
+      this.resumedSubject = redeemed!.subject ?? null;
+      const original = redeemed!.peerCertificates;
+      if (original !== undefined && original.length > 0) {
+        this.peerCertificate = original[0];
+        this.peerCertificateChain = original;
+        this.peerVerified = true;
+      }
       this.emit({
         topic: 'tls.session.resumed',
         payload: { sessionId: this.sessionId, role: 'server', ticket: redeemed!.identity },
@@ -757,6 +769,7 @@ export class TlsServerSession {
     if (this.config.requestClientCert && !this.sessionResumed) {
       const certificateRequest: CertificateRequest = {
         kind: 'certificate_request', certificateRequestContext: '', signatureAlgorithms: SUPPORTED_SIGNATURE_SCHEMES,
+        ...(this.config.verifier !== undefined && this.config.verifier.anchorSubjects().length > 0 ? { certificateAuthorities: this.config.verifier.anchorSubjects() } : {}),
       };
       bundle.push(certificateRequest);
       this.transcript.push(encodeHandshakeMessage(certificateRequest));
@@ -835,7 +848,7 @@ export class TlsServerSession {
     const messages = received.map((entry) => entry.message);
     const rawOf = (message: TlsHandshakeMessage): Uint8Array => received.find((entry) => entry.message === message)!.raw;
 
-    if (this.config.requestClientCert) {
+    if (this.config.requestClientCert && !this.sessionResumed) {
       const certificate = messages.find((m): m is CertificateMessage => m.kind === 'certificate');
       const certificateVerify = messages.find((m): m is CertificateVerify => m.kind === 'certificate_verify');
       const policy = this.config.clientCertPolicy;
@@ -885,7 +898,14 @@ export class TlsServerSession {
       },
     });
 
-    if (!this.config.sessionTicketStore) return null;
+    if (!this.config.sessionTicketStore || this.config.deferTicket === true) return null;
+    return this.issueTicket();
+  }
+
+  resumedSubject: string | null = null;
+
+  issueTicket(subject?: string): readonly TlsRecord[] | null {
+    if (!this.config.sessionTicketStore || this.state !== 'done' || this.result !== 'accept') return null;
     const ticketAgeAdd = randomHex(4);
     const ticket: SessionTicket = {
       ticket: randomHex(16),
@@ -893,8 +913,10 @@ export class TlsServerSession {
       ticketNonce: randomHex(8),
       ticketAgeAdd,
       cipherSuite: this.negotiatedCipherSuite as CipherSuite,
-      ticketLifetime: 7200,
+      ...(this.peerVerified && this.peerCertificate !== null ? { peerCertificates: this.peerCertificateChain.length > 0 ? this.peerCertificateChain : [this.peerCertificate] } : {}),
+      ticketLifetime: this.config.ticketLifetimeSeconds ?? 7200,
       issuedAt: simulationNowMs(),
+      ...(subject === undefined ? {} : { subject }),
       consumed: false,
     };
     this.config.sessionTicketStore.issue(ticket);

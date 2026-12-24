@@ -28,12 +28,12 @@ async function laboratoire(mtuSortie?: number) {
   new Cable('dmz').connect(fgt.getPort('port3')!, srvDmz.getPort('eth0')!);
 
   await taper(pcLan, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(srvDmz, [
-    'ip addr add 192.168.20.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.20.1',
+    'sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.20.1',
   ]);
   await taper(fgt, [
     'config system interface',

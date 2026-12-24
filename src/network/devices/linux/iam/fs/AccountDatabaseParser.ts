@@ -85,10 +85,10 @@ export function parseShadowFile(text: string): Map<string, ShadowRecord> {
     out.set(f[0], {
       secret: locked ? raw.slice(1) : raw,
       locked,
-      lastChange: num(f[2], 0),
-      minDays: num(f[3], 0),
-      maxDays: num(f[4], 99999),
-      warnDays: num(f[5], 7),
+      lastChange: num(f[2], -1),
+      minDays: num(f[3], -1),
+      maxDays: num(f[4], -1),
+      warnDays: num(f[5], -1),
       inactiveDays: num(f[6], -1),
       expireDate: num(f[7], -1),
     });
@@ -131,7 +131,8 @@ export function parseAccountDatabase(
     if (seenUsers.has(username)) continue;
     seenUsers.add(username);
 
-    const sh = shadow.get(username);
+    const shadowed = f[1] === 'x';
+    const sh = shadowed ? shadow.get(username) : undefined;
     const prior = priorUsers.get(username);
     const account = new LinuxUserAccount({
       username,
@@ -142,7 +143,8 @@ export function parseAccountDatabase(
       shell: f[6],
       // No shadow line at all: the account exists with no password entry,
       // which is a state `pwck` names rather than one that deletes the user.
-      password: sh ? upgradedSecret(sh.secret) : '!',
+      password: sh ? upgradedSecret(sh.secret) : shadowed ? '!' : upgradedSecret(f[1]),
+      shadowed,
       locked: sh ? sh.locked : false,
       lastChange: sh ? sh.lastChange : 0,
       minDays: sh?.minDays,
@@ -170,7 +172,7 @@ export function parseAccountDatabase(
   for (const f of records(text.gshadow)) {
     if (f.length < 3) continue;
     gshadow.set(f[0], {
-      password: f[1] === '!' ? '' : f[1],
+      password: f[1],
       admins: f[2] ? f[2].split(',').filter(Boolean) : [],
     });
   }

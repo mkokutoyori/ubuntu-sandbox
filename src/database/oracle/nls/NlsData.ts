@@ -1,0 +1,2317 @@
+export type TerritoryDefaults = readonly [currency: string, isoCurrency: string, dualCurrency: string, numericCharacters: string, dateFormat: string, timeFormat: string, timestampFormat: string, timeTzFormat: string, timestampTzFormat: string, calendar: string];
+
+export const TERRITORIES: Readonly<Record<string, TerritoryDefaults>> = {
+ "AFGHANISTAN": [
+  "؋",
+  "AFGHANISTAN",
+  "؋",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SS",
+  "DD/MM/RR HH24:MI:SS",
+  "HH24:MI:SS TZR",
+  "DD/MM/RR HH24:MI:SS TZR",
+  "GREGORIAN"
+ ],
+ "ALBANIA": [
+  "Lek",
+  "ALBANIA",
+  "Lek",
+  ",.",
+  "DD.MM.RRRR",
+  "HH:MI:SS AM",
+  "DD.MM.RRRR HH:MI:SSXFF AM",
+  "HH:MI:SS AM TZR",
+  "DD.MM.RRRR HH:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "ALGERIA": [
+  "د.ج.",
+  "ALGERIA",
+  "د.ج.",
+  ".,",
+  "DD-MM-RR",
+  "HH12:MI:SSXFF PM",
+  "DD-MM-RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD-MM-RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "AMERICA": [
+  "$",
+  "AMERICA",
+  "$",
+  ".,",
+  "DD-MON-RR",
+  "HH.MI.SSXFF AM",
+  "DD-MON-RR HH.MI.SSXFF AM",
+  "HH.MI.SSXFF AM TZR",
+  "DD-MON-RR HH.MI.SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "ANGOLA": [
+  "Kz",
+  "ANGOLA",
+  "Kz",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "ANTIGUA AND BARBUDA": [
+  "$",
+  "ANTIGUA AND BARBUDA",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "ARGENTINA": [
+  "$",
+  "ARGENTINA",
+  "$",
+  ",.",
+  "DD/MM/RRRR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RRRR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RRRR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "ARMENIA": [
+  "դր.",
+  "ARMENIA",
+  "դր.",
+  ".,",
+  "DD.fmMM.RRRR",
+  "fmHH24:fmMI:SS",
+  "DD.fmMM.RRRR fmHH24:fmMI:SS",
+  "fmHH24:fmMI:SS TZR",
+  "DD.fmMM.RRRR fmHH24:fmMI:SS TZR",
+  "GREGORIAN"
+ ],
+ "ARUBA": [
+  "Afl.",
+  "ARUBA",
+  "Afl.",
+  ",.",
+  "DD-MM-RR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "AUSTRALIA": [
+  "$",
+  "AUSTRALIA",
+  "$",
+  ".,",
+  "DD/MON/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MON/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MON/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "AUSTRIA": [
+  "€",
+  "AUSTRIA",
+  "€",
+  ",.",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "AZERBAIJAN": [
+  "₼",
+  "AZERBAIJAN",
+  "Manat",
+  ", ",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "BAHAMAS": [
+  "B$",
+  "BAHAMAS",
+  "B$",
+  ".,",
+  "DD/MM/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "DD/MM/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "DD/MM/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "BAHRAIN": [
+  "د.ب.",
+  "BAHRAIN",
+  "د.ب.",
+  ".,",
+  "DD-MM-RR",
+  "HH12:MI:SSXFF PM",
+  "DD-MM-RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD-MM-RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "BANGLADESH": [
+  "৳",
+  "BANGLADESH",
+  "৳",
+  ".,",
+  "DD-MM-RRRR",
+  "HH12:MI:SSXFF",
+  "DD-MM-RRRR HH12:MI:SSXFF",
+  "HH12:MI:SSXFF TZR",
+  "DD-MM-RRRR HH12:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "BARBADOS": [
+  "$",
+  "BARBADOS",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "BELARUS": [
+  "р.",
+  "BELARUS",
+  "р.",
+  ", ",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "BELGIUM": [
+  "€",
+  "BELGIUM",
+  "€",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "BELIZE": [
+  "BZ$",
+  "BELIZE",
+  "BZ$",
+  ".,",
+  "DD/MM/RR",
+  "HH24:MI:SS",
+  "DD/MM/RR HH24:MI:SS",
+  "HH24:MI:SS TZR",
+  "DD/MM/RR HH24:MI:SS TZR",
+  "GREGORIAN"
+ ],
+ "BERMUDA": [
+  "BD$",
+  "BERMUDA",
+  "B$",
+  ".,",
+  "DD/MM/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "DD/MM/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "DD/MM/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "BOLIVIA": [
+  "B$",
+  "BOLIVIA",
+  "B$",
+  ",.",
+  "fmDD-MM-RR",
+  "fmHH12:fmMI:SS AM",
+  "fmDD-MM-RR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmDD-MM-RR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "BOSNIA AND HERZEGOVINA": [
+  "КМ",
+  "BOSNIA AND HERZEGOVINA",
+  "КМ",
+  ",.",
+  "fmMM.DD.RRRR",
+  "fmHH12:fmMI:SS AM",
+  "fmMM.DD.RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmMM.DD.RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "BOTSWANA": [
+  "P",
+  "BOTSWANA",
+  "P",
+  ".,",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "BRAZIL": [
+  "R$",
+  "BRAZIL",
+  "Cr$",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "BULGARIA": [
+  "лв",
+  "BULGARIA",
+  "лв",
+  ".,",
+  "RRRR-MM-DD",
+  "HH24:MI:SSXFF",
+  "RRRR-MM-DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RRRR-MM-DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "CAMBODIA": [
+  "៛",
+  "CAMBODIA",
+  "៛",
+  ".,",
+  "RRRR-fmMM-DD",
+  "fmHH12:fmMI:SS AM",
+  "RRRR-fmMM-DD fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "RRRR-fmMM-DD fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "CAMEROON": [
+  "CFA",
+  "CAMEROON",
+  "CFA",
+  ", ",
+  "DD/MM/RR",
+  "HH24:MI:SS",
+  "DD/MM/RR HH24:MI:SS",
+  "HH24:MI:SS TZR",
+  "DD/MM/RR HH24:MI:SS TZR",
+  "GREGORIAN"
+ ],
+ "CANADA": [
+  "$",
+  "CANADA",
+  "$",
+  ", ",
+  "RR-MM-DD",
+  "HH24:MI:SSXFF",
+  "RR-MM-DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RR-MM-DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "CATALONIA": [
+  "€",
+  "CATALONIA",
+  "PTA",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "CAYMAN ISLANDS": [
+  "$",
+  "CAYMAN ISLANDS",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "CHILE": [
+  "$",
+  "CHILE",
+  "$",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "CHINA": [
+  "￥",
+  "CHINA",
+  "￥",
+  ".,",
+  "DD-MON-RR",
+  "HH.MI.SSXFF AM",
+  "DD-MON-RR HH.MI.SSXFF AM",
+  "HH.MI.SSXFF AM TZR",
+  "DD-MON-RR HH.MI.SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "CIS": [
+  "р.",
+  "CIS",
+  "р.",
+  ", ",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "COLOMBIA": [
+  "$",
+  "COLOMBIA",
+  "$",
+  ",.",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "CONGO BRAZZAVILLE": [
+  "CFA",
+  "CONGO BRAZZAVILLE",
+  "CFA",
+  ", ",
+  "DD/MM/RR",
+  "HH24:MI:SS",
+  "DD/MM/RR HH24:MI:SS",
+  "HH24:MI:SS TZR",
+  "DD/MM/RR HH24:MI:SS TZR",
+  "GREGORIAN"
+ ],
+ "CONGO KINSHASA": [
+  "FrCD",
+  "CONGO KINSHASA",
+  "CFA",
+  ", ",
+  "DD/MM/RR",
+  "HH24:MI:SS",
+  "DD/MM/RR HH24:MI:SS",
+  "HH24:MI:SS TZR",
+  "DD/MM/RR HH24:MI:SS TZR",
+  "GREGORIAN"
+ ],
+ "COSTA RICA": [
+  "C",
+  "COSTA RICA",
+  "C",
+  ",.",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "CROATIA": [
+  "€",
+  "CROATIA",
+  "€",
+  ",.",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "CURACAO": [
+  "NAf.",
+  "CURACAO",
+  "NAf.",
+  ",.",
+  "DD-MM-RR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "CYPRUS": [
+  "£",
+  "CYPRUS",
+  "£",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "CZECH REPUBLIC": [
+  "Kč",
+  "CZECH REPUBLIC",
+  "Kč",
+  ",.",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "CZECHOSLOVAKIA": [
+  "Kčs",
+  "CZECHOSLOVAKIA",
+  "Kčs",
+  ",.",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "DENMARK": [
+  "kr",
+  "DENMARK",
+  "€",
+  ",.",
+  "RR-MM-DD",
+  "HH24:MI:SSXFF",
+  "RR-MM-DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RR-MM-DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "DJIBOUTI": [
+  "ف.ج.",
+  "DJIBOUTI",
+  "ف.ج.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "DOMINICA": [
+  "$",
+  "DOMINICA",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "DOMINICAN REPUBLIC": [
+  "$",
+  "DOMINICAN REPUBLIC",
+  "$",
+  ".,",
+  "fmDD/MM/fmRR",
+  "fmHH12:fmMI:SSXFF AM",
+  "fmDD/MM/fmRR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "fmDD/MM/fmRR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "ECUADOR": [
+  "$",
+  "ECUADOR",
+  "$",
+  ",.",
+  "DD/MM/RRRR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RRRR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RRRR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "EGYPT": [
+  "ج.م.",
+  "EGYPT",
+  "ج.م.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "EL SALVADOR": [
+  "C",
+  "EL SALVADOR",
+  "C",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "ESTONIA": [
+  "€",
+  "ESTONIA",
+  "€",
+  ", ",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "ETHIOPIA": [
+  "ብር",
+  "ETHIOPIA",
+  "ብር",
+  ".,",
+  "fmDD/MM/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "fmDD/MM/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmDD/MM/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "FINLAND": [
+  "€",
+  "FINLAND",
+  "€",
+  ", ",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "FRANCE": [
+  "€",
+  "FRANCE",
+  "€",
+  ", ",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "FYR MACEDONIA": [
+  "ден.",
+  "FYR MACEDONIA",
+  "den.",
+  ",.",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZH:TZM",
+  "DD/MM/RR HH24:MI:SSXFF TZH:TZM",
+  "GREGORIAN"
+ ],
+ "GABON": [
+  "CFA",
+  "GABON",
+  "CFA",
+  ", ",
+  "DD/MM/RR",
+  "HH24:MI:SS",
+  "DD/MM/RR HH24:MI:SS",
+  "HH24:MI:SS TZR",
+  "DD/MM/RR HH24:MI:SS TZR",
+  "GREGORIAN"
+ ],
+ "GEORGIA": [
+  "₾",
+  "GEORGIA",
+  "GEL",
+  ", ",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "GERMANY": [
+  "€",
+  "GERMANY",
+  "€",
+  ",.",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "GHANA": [
+  "GH₵",
+  "GHANA",
+  "GH鈧�",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "GREECE": [
+  "€",
+  "GREECE",
+  "€",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "GRENADA": [
+  "$",
+  "GRENADA",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "GUATEMALA": [
+  "Q",
+  "GUATEMALA",
+  "Q",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "GUYANA": [
+  "$",
+  "GUYANA",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "HAITI": [
+  "G",
+  "HAITI",
+  "G",
+  ", ",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "HONDURAS": [
+  "L",
+  "HONDURAS",
+  "L",
+  ".,",
+  "DD/MM/RR",
+  "fmHH:fmMI:SS AM",
+  "DD.MM.RRRR fmHH:fmMI:SS AM",
+  "fmHH:fmMI:SS AM TZR",
+  "DD.MM.RRRR fmHH:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "HONG KONG": [
+  "$",
+  "HONG KONG",
+  "$",
+  ".,",
+  "DD-MON-RR",
+  "HH.MI.SSXFF AM",
+  "DD-MON-RR HH.MI.SSXFF AM",
+  "HH.MI.SSXFF AM TZR",
+  "DD-MON-RR HH.MI.SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "HUNGARY": [
+  "Ft",
+  "HUNGARY",
+  "Ft",
+  ", ",
+  "RR-MON-DD",
+  "HH24.MI.SSXFF",
+  "RR-MON-DD HH24.MI.SSXFF",
+  "HH24.MI.SSXFF TZR",
+  "RR-MON-DD HH24.MI.SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "ICELAND": [
+  "kr.",
+  "ICELAND",
+  "kr.",
+  ",.",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "INDIA": [
+  "₹",
+  "INDIA",
+  "Rs",
+  ".,",
+  "DD-MM-RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD-MM-RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD-MM-RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "INDONESIA": [
+  "Rp",
+  "INDONESIA",
+  "Rp",
+  ",.",
+  "DD-MM-RRRR",
+  "HH24.MI.SSXFF",
+  "DD-MM-RRRR HH24.MI.SSXFF",
+  "HH24.MI.SSXFF TZR",
+  "DD-MM-RRRR HH24.MI.SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "IRAN": [
+  "ريال",
+  "IRAN",
+  "ريال",
+  ".,",
+  "RRRR/fmMM/fmDD",
+  "fmHH12:MI:SS AM",
+  "RRRR/fmMM/fmDD fmHH12:MI:SS AM",
+  "fmHH12:MI:SS AM TZR",
+  "RRRR/fmMM/fmDD fmHH12:MI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "IRAQ": [
+  "د.ع.",
+  "IRAQ",
+  "د.ع.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "IRELAND": [
+  "€",
+  "IRELAND",
+  "€",
+  ".,",
+  "DD-MON-RR",
+  "HH12:MI:SSXFF AM",
+  "DD-MON-RR HH24:MI:SSXFF",
+  "HH12:MI:SSXFF AM TZR",
+  "DD-MON-RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "ISRAEL": [
+  "ש\"ח",
+  "ISRAEL",
+  "₪",
+  ".,",
+  "DD-MON-RRRR",
+  "HH24:MI:SSXFF",
+  "DD-MON-RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MON-RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "ITALY": [
+  "€",
+  "ITALY",
+  "€",
+  ",.",
+  "DD-MON-RR",
+  "HH24:MI:SSXFF",
+  "DD-MON-RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MON-RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "IVORY COAST": [
+  "CFA",
+  "IVORY COAST",
+  "CFA",
+  ", ",
+  "DD/MM/RR",
+  "HH24:MI:SS",
+  "DD/MM/RR HH24:MI:SS",
+  "HH24:MI:SS TZR",
+  "DD/MM/RR HH24:MI:SS TZR",
+  "GREGORIAN"
+ ],
+ "JAMAICA": [
+  "$",
+  "JAMAICA",
+  "$",
+  ".,",
+  "fmDD/MM/fmRR",
+  "fmHH12:fmMI:SSXFF AM",
+  "fmDD/MM/fmRR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "fmDD/MM/fmRR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "JAPAN": [
+  "¥",
+  "JAPAN",
+  "\\",
+  ".,",
+  "RR-MM-DD",
+  "HH24:MI:SSXFF",
+  "RR-MM-DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RR-MM-DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "JORDAN": [
+  "د.ا.‏",
+  "JORDAN",
+  "د.ا.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "KAZAKHSTAN": [
+  "KZT",
+  "KAZAKHSTAN",
+  "KZT",
+  ", ",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "KENYA": [
+  "S",
+  "KENYA",
+  "S",
+  ".,",
+  "fmMM/DD/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "fmMM/DD/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmMM/DD/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "KOREA": [
+  "￦",
+  "KOREA",
+  "￦",
+  ".,",
+  "RR/MM/DD",
+  "HH24:MI:SSXFF",
+  "RR/MM/DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RR/MM/DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "KUWAIT": [
+  "د.ك.",
+  "KUWAIT",
+  "د.ك.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "KYRGYZSTAN": [
+  "сом",
+  "KYRGYZSTAN",
+  "KGS",
+  ", ",
+  "DD/MM/RRRR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "LAOS": [
+  "₭",
+  "LAOS",
+  "₭",
+  ".,",
+  "DD/fmMM/RRRR",
+  "HH24:MI:SS",
+  "DD/MM/RRRR HH24:MI:SS",
+  "HH24:MI:SS TZR",
+  "DD/MM/RRRR HH24:MI:SS TZR",
+  "GREGORIAN"
+ ],
+ "LATVIA": [
+  "€",
+  "LATVIA",
+  "€",
+  ", ",
+  "RRRR.MM.DD",
+  "HH24:MI:SSXFF",
+  "RRRR.MM.DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RRRR.MM.DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "LEBANON": [
+  "ل.ل.",
+  "LEBANON",
+  "ل.ل.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "LIBYA": [
+  "د.ل.",
+  "LIBYA",
+  "د.ل.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "LIECHTENSTEIN": [
+  "CHF",
+  "LIECHTENSTEIN",
+  "CHF",
+  ".'",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "LITHUANIA": [
+  "€",
+  "LITHUANIA",
+  "€",
+  ", ",
+  "RRRR.MM.DD",
+  "HH24:MI:SSXFF",
+  "RRRR.MM.DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RRRR.MM.DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "LUXEMBOURG": [
+  "€",
+  "LUXEMBOURG",
+  "€",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MACAO": [
+  "MOP$",
+  "MACAO",
+  "MOP$",
+  ".,",
+  "fmDD/MM/fmRR",
+  "AMfmHH12:fmMI:SSXFF",
+  "fmDD/MM/fmRR AMfmHH12:fmMI:SSXFF",
+  "AMfmHH12:fmMI:SSXFF TZR",
+  "fmDD/MM/fmRR AMfmHH12:fmMI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MACEDONIA": [
+  "den.",
+  "MACEDONIA",
+  "den.",
+  ",.",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZH:TZM",
+  "DD/MM/RR HH24:MI:SSXFF TZH:TZM",
+  "GREGORIAN"
+ ],
+ "MALAWI": [
+  "MK",
+  "MALAWI",
+  "MK",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "MALAYSIA": [
+  "RM",
+  "MALAYSIA",
+  "RM",
+  ".,",
+  "DD/MM/RRRR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MALDIVES": [
+  "ރ.",
+  "MALDIVES",
+  "ރ.",
+  ".,",
+  "fmDD/fmMM/RR",
+  "fmHH12:fmMI:SS AM",
+  "fmDD/fmMM/RR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmDD/fmMM/RR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "MALTA": [
+  "€",
+  "MALTA",
+  "€",
+  ".,",
+  "fmDD/MM/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "fmDD/MM/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmDD/MM/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "MAURITANIA": [
+  "UM",
+  "MAURITANIA",
+  "ا.م.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "MAURITIUS": [
+  "Rs",
+  "MAURITIUS",
+  "Rs",
+  ".,",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MEXICO": [
+  "$",
+  "MEXICO",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MOLDOVA": [
+  "L",
+  "MOLDOVA",
+  "L",
+  ",.",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MONTENEGRO": [
+  "€",
+  "MONTENEGRO",
+  "€",
+  ",.",
+  "DD.MM.RRRR.",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR. HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR. HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MOROCCO": [
+  "د.م.",
+  "MOROCCO",
+  "د.م.",
+  ".,",
+  "DD-MM-RR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MOZAMBIQUE": [
+  "MTn",
+  "MOZAMBIQUE",
+  "MTn",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "MYANMAR": [
+  "K",
+  "MYANMAR",
+  "K",
+  ".,",
+  "DD-MM-RRRR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "NAMIBIA": [
+  "$",
+  "NAMIBIA",
+  "$",
+  ".,",
+  "fmDD/MM/fmRR",
+  "fmHH12:fmMI:SSXFF AM",
+  "fmDD/MM/fmRR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "fmDD/MM/fmRR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "NEPAL": [
+  "र",
+  "NEPAL",
+  "र",
+  ".,",
+  "fmDD/MM/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "fmDD/MM/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmDD/MM/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "NEW ZEALAND": [
+  "$",
+  "NEW ZEALAND",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "NICARAGUA": [
+  "C$",
+  "NICARAGUA",
+  "C$",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "NIGERIA": [
+  "₦",
+  "NIGERIA",
+  "R",
+  ".,",
+  "DD/fmMM/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "DD/fmMM/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "DD/fmMM/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "NORWAY": [
+  "kr",
+  "NORWAY",
+  "Kr.",
+  ", ",
+  "DD.MM.RRRR",
+  "HH24.MI.SSXFF",
+  "DD.MM.RRRR HH24.MI.SSXFF",
+  "HH24.MI.SSXFF TZR",
+  "DD.MM.RRRR HH24.MI.SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "OMAN": [
+  "ر.ع.",
+  "OMAN",
+  "ر.ع.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "PAKISTAN": [
+  "Rs",
+  "PAKISTAN",
+  "Rs",
+  ".,",
+  "DD-MON-RR",
+  "fmHH:fmMI:SS AM",
+  "DD/MM/RRRR fmHH:fmMI:SS AM",
+  "fmHH:fmMI:SS AM TZR",
+  "DD/MM/RRRR fmHH:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "PANAMA": [
+  "B/",
+  "PANAMA",
+  "B/",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "PARAGUAY": [
+  "G",
+  "PARAGUAY",
+  "L",
+  ",.",
+  "fmDD/MM/RR",
+  "fmHH12:fmMI:SS AM",
+  "fmDD/MM/RR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmDD/MM/RR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "PERU": [
+  "S/",
+  "PERU",
+  "S/",
+  ",.",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "PHILIPPINES": [
+  "Php",
+  "PHILIPPINES",
+  "$",
+  ".,",
+  "MM/DD/RRRR",
+  "HH12:MI:SSXFF AM",
+  "MM/DD/RRRR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "MM/DD/RRRR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "POLAND": [
+  "zł",
+  "POLAND",
+  "zł",
+  ", ",
+  "RR/MM/DD",
+  "HH24:MI:SSXFF",
+  "RR/MM/DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RR/MM/DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "PORTUGAL": [
+  "€",
+  "PORTUGAL",
+  "€",
+  ",.",
+  "RR.MM.DD",
+  "HH24:MI:SSXFF",
+  "RR.MM.DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RR.MM.DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "PUERTO RICO": [
+  "$",
+  "PUERTO RICO",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "QATAR": [
+  "ر.ق.",
+  "QATAR",
+  "ر.ق.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "ROMANIA": [
+  "LEI",
+  "ROMANIA",
+  "LEI",
+  ",.",
+  "DD-MM-RRRR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "RUSSIA": [
+  "₽",
+  "RUSSIA",
+  "₽",
+  ", ",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SAINT KITTS AND NEVIS": [
+  "$",
+  "SAINT KITTS AND NEVIS",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "SAINT LUCIA": [
+  "$",
+  "SAINT LUCIA",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "SAUDI ARABIA": [
+  "ر.س.",
+  "SAUDI ARABIA",
+  "ر.س.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "SENEGAL": [
+  "CFA",
+  "SENEGAL",
+  "CFA",
+  ", ",
+  "DD/MM/RRRR",
+  "fmHH24:fmMI:SS",
+  "DD/MM/RRRR fmHH24:fmMI:SS",
+  "fmHH24:fmMI:SS TZR",
+  "DD/MM/RRRR fmHH24:fmMI:SS TZR",
+  "GREGORIAN"
+ ],
+ "SERBIA": [
+  "RSD",
+  "SERBIA",
+  "RSD",
+  ",.",
+  "DD.MM.RRRR.",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR. HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR. HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SERBIA AND MONTENEGRO": [
+  "din.",
+  "SERBIA AND MONTENEGRO",
+  "din.",
+  ",.",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SIERRA LEONE": [
+  "Le",
+  "SIERRA LEONE",
+  "Le",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "SINGAPORE": [
+  "S$",
+  "SINGAPORE",
+  "S$",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "SLOVAKIA": [
+  "€",
+  "SLOVAKIA",
+  "€",
+  ",.",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SLOVENIA": [
+  "€",
+  "SLOVENIA",
+  "€",
+  ",.",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SOMALIA": [
+  "ش.ص.",
+  "SOMALIA",
+  "ش.ص.",
+  ".,",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SOUTH AFRICA": [
+  "R",
+  "SOUTH AFRICA",
+  "R",
+  ", ",
+  "DD/MON/RR",
+  "HH24:MI:SSXFF",
+  "DD/MON/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MON/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SOUTH SUDAN": [
+  "拢",
+  "SOUTH SUDAN",
+  "拢",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "SPAIN": [
+  "€",
+  "SPAIN",
+  "€",
+  ",.",
+  "DD/MM/RR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SRI LANKA": [
+  "ريال",
+  "SRI LANKA",
+  "ريال",
+  ".,",
+  "RRRR/fmMM/fmDD",
+  "fmHH12:MI:SS AM",
+  "RRRR/fmMM/fmDD fmHH12:MI:SS AM",
+  "fmHH12:MI:SS AM TZR",
+  "RRRR/fmMM/fmDD fmHH12:MI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "SUDAN": [
+  "ج.س.",
+  "SUDAN",
+  "ج.س.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "SURINAME": [
+  "$",
+  "SURINAME",
+  "$",
+  ",.",
+  "DD-MM-RR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SWAZILAND": [
+  "E",
+  "SWAZILAND",
+  "E",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "SWEDEN": [
+  "Kr",
+  "SWEDEN",
+  "€",
+  ",.",
+  "RRRR-MM-DD",
+  "HH24:MI:SSXFF",
+  "RRRR-MM-DD HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "RRRR-MM-DD HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SWITZERLAND": [
+  "SFr.",
+  "SWITZERLAND",
+  "SF",
+  ".'",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "SYRIA": [
+  "ل.س.",
+  "SYRIA",
+  "ل.س.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "TAIWAN": [
+  "NT$",
+  "TAIWAN",
+  "NT$",
+  ".,",
+  "DD-MON-RR",
+  "HH.MI.SSXFF AM",
+  "DD-MON-RR HH.MI.SSXFF AM",
+  "HH.MI.SSXFF AM TZR",
+  "DD-MON-RR HH.MI.SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "TANZANIA": [
+  "TSh",
+  "TANZANIA",
+  "S",
+  ".,",
+  "fmMM/DD/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "fmMM/DD/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "fmMM/DD/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "THAILAND": [
+  "฿",
+  "THAILAND",
+  "฿",
+  ".,",
+  "DD MON RRRR",
+  "HH24.MI.SSXFF",
+  "DD MON RRRR HH24.MI.SSXFF",
+  "HH24.MI.SSXFF TZR",
+  "DD MON RRRR HH24.MI.SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "THE NETHERLANDS": [
+  "€",
+  "THE NETHERLANDS",
+  "€",
+  ",.",
+  "DD-MM-RR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "TRINIDAD AND TOBAGO": [
+  "$",
+  "TRINIDAD AND TOBAGO",
+  "$",
+  ".,",
+  "DD/MM/RR",
+  "fmHH12:fmMI:SSXFF AM",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM",
+  "fmHH12:fmMI:SSXFF AM TZR",
+  "DD/MM/RR fmHH12:fmMI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "TUNISIA": [
+  "د.ت.",
+  "TUNISIA",
+  "د.ت.",
+  ".,",
+  "DD-MM-RR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "TURKEY": [
+  "₺",
+  "TURKEY",
+  "TL",
+  ",.",
+  "DD/MM/RRRR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "TURKMENISTAN": [
+  "m.",
+  "TURKMENISTAN",
+  "m.",
+  ", ",
+  "DD.MM.RR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "UGANDA": [
+  "USh",
+  "UGANDA",
+  "R",
+  ".,",
+  "DD/MM/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "DD/MM/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "DD/MM/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "UKRAINE": [
+  "грн.",
+  "UKRAINE",
+  "крб.",
+  ", ",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD.MM.RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD.MM.RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "UNITED ARAB EMIRATES": [
+  "د.إ.",
+  "UNITED ARAB EMIRATES",
+  "د.إ.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "UNITED KINGDOM": [
+  "£",
+  "UNITED KINGDOM",
+  "€",
+  ".,",
+  "DD-MON-RR",
+  "HH24.MI.SSXFF",
+  "DD-MON-RR HH24.MI.SSXFF",
+  "HH24.MI.SSXFF TZR",
+  "DD-MON-RR HH24.MI.SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "URUGUAY": [
+  "NU$",
+  "URUGUAY",
+  "NU$",
+  ",.",
+  "DD/MM/RR",
+  "HH12:MI:SS AM",
+  "DD/MM/RR HH12:MI:SS AM",
+  "HH12:MI:SS AM TZR",
+  "DD/MM/RR HH12:MI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "UZBEKISTAN": [
+  "UZS",
+  "UZBEKISTAN",
+  "UZS",
+  ",.",
+  "DD/MON/RR",
+  "HH24:MI:SSXFF",
+  "DD/MON/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MON/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "VENEZUELA": [
+  "Bs",
+  "VENEZUELA",
+  "Bs",
+  ",.",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF AM",
+  "DD/MM/RR HH12:MI:SSXFF AM",
+  "HH12:MI:SSXFF AM TZR",
+  "DD/MM/RR HH12:MI:SSXFF AM TZR",
+  "GREGORIAN"
+ ],
+ "VIETNAM": [
+  "₫",
+  "VIETNAM",
+  "₫",
+  ",.",
+  "DD-MM-RRRR",
+  "HH24:MI:SSXFF",
+  "DD-MM-RRRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD-MM-RRRR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "YEMEN": [
+  "ر.ي.",
+  "YEMEN",
+  "ر.ي.",
+  ".,",
+  "DD/MM/RR",
+  "HH12:MI:SSXFF PM",
+  "DD/MM/RR HH12:MI:SSXFF PM",
+  "HH12:MI:SSXFF PM TZR",
+  "DD/MM/RR HH12:MI:SSXFF PM TZR",
+  "GREGORIAN"
+ ],
+ "YUGOSLAVIA": [
+  "din.",
+  "YUGOSLAVIA",
+  "din.",
+  ",.",
+  "DD.MM.RRRR",
+  "HH24:MI:SSXFF",
+  "DD/MM/RR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "DD/MM/RR HH24:MI:SSXFF TZR",
+  "GREGORIAN"
+ ],
+ "ZAMBIA": [
+  "ZK",
+  "ZAMBIA",
+  "R",
+  ".,",
+  "DD/MM/RRRR",
+  "fmHH12:fmMI:SS AM",
+  "DD/MM/RRRR fmHH12:fmMI:SS AM",
+  "fmHH12:fmMI:SS AM TZR",
+  "DD/MM/RRRR fmHH12:fmMI:SS AM TZR",
+  "GREGORIAN"
+ ],
+ "ZIMBABWE": [
+  "$",
+  "ZIMBABWE",
+  "$",
+  ".,",
+  "fmDD/MM/fmRR",
+  "HH24:MI:SSXFF",
+  "fmDD/MM/fmRR HH24:MI:SSXFF",
+  "HH24:MI:SSXFF TZR",
+  "fmDD/MM/fmRR HH24:MI:SSXFF",
+  "GREGORIAN"
+ ]
+};
+
+export const LANGUAGES: Readonly<Record<string, readonly [dateLanguage: string, sort: string]>> = {
+ "ALBANIAN": [
+  "ALBANIAN",
+  "GENERIC_M"
+ ],
+ "AMERICAN": [
+  "AMERICAN",
+  "BINARY"
+ ],
+ "AMHARIC": [
+  "AMHARIC",
+  "GENERIC_M"
+ ],
+ "ARABIC": [
+  "ARABIC",
+  "ARABIC"
+ ],
+ "ARMENIAN": [
+  "ARMENIAN",
+  "GENERIC_M"
+ ],
+ "ASSAMESE": [
+  "ASSAMESE",
+  "BINARY"
+ ],
+ "AZERBAIJANI": [
+  "AZERBAIJANI",
+  "AZERBAIJANI"
+ ],
+ "BANGLA": [
+  "BANGLA",
+  "BINARY"
+ ],
+ "BASQUE": [
+  "BASQUE",
+  "GENERIC_M"
+ ],
+ "BELARUSIAN": [
+  "BELARUSIAN",
+  "RUSSIAN"
+ ],
+ "BENGALI": [
+  "BENGALI",
+  "BENGALI"
+ ],
+ "BRAZILIAN PORTUGUESE": [
+  "BRAZILIAN PORTUGUESE",
+  "WEST_EUROPEAN"
+ ],
+ "BULGARIAN": [
+  "BULGARIAN",
+  "BULGARIAN"
+ ],
+ "BURMESE": [
+  "BURMESE",
+  "GENERIC_M"
+ ],
+ "CANADIAN FRENCH": [
+  "CANADIAN FRENCH",
+  "CANADIAN_M"
+ ],
+ "CATALAN": [
+  "CATALAN",
+  "CATALAN"
+ ],
+ "CROATIAN": [
+  "CROATIAN",
+  "CROATIAN"
+ ],
+ "CYRILLIC KAZAKH": [
+  "CYRILLIC KAZAKH",
+  "GENERIC_M"
+ ],
+ "CYRILLIC SERBIAN": [
+  "CYRILLIC SERBIAN",
+  "GENERIC_M"
+ ],
+ "CYRILLIC UZBEK": [
+  "CYRILLIC UZBEK",
+  "GENERIC_M"
+ ],
+ "CZECH": [
+  "CZECH",
+  "CZECH"
+ ],
+ "DANISH": [
+  "DANISH",
+  "DANISH"
+ ],
+ "DARI": [
+  "DARI",
+  "GENERIC_M"
+ ],
+ "DIVEHI": [
+  "DIVEHI",
+  "GENERIC_M"
+ ],
+ "DUTCH": [
+  "DUTCH",
+  "DUTCH"
+ ],
+ "EGYPTIAN": [
+  "EGYPTIAN",
+  "ARABIC"
+ ],
+ "ENGLISH": [
+  "ENGLISH",
+  "BINARY"
+ ],
+ "ESTONIAN": [
+  "ESTONIAN",
+  "ESTONIAN"
+ ],
+ "FINNISH": [
+  "FINNISH",
+  "FINNISH"
+ ],
+ "FRENCH": [
+  "FRENCH",
+  "FRENCH"
+ ],
+ "GEORGIAN": [
+  "GEORGIAN",
+  "GENERIC_M"
+ ],
+ "GERMAN": [
+  "GERMAN",
+  "GERMAN"
+ ],
+ "GERMAN DIN": [
+  "GERMAN DIN",
+  "GERMAN"
+ ],
+ "GREEK": [
+  "GREEK",
+  "GREEK"
+ ],
+ "GUJARATI": [
+  "GUJARATI",
+  "BINARY"
+ ],
+ "HEBREW": [
+  "HEBREW",
+  "HEBREW"
+ ],
+ "HINDI": [
+  "HINDI",
+  "BINARY"
+ ],
+ "HUNGARIAN": [
+  "HUNGARIAN",
+  "HUNGARIAN"
+ ],
+ "ICELANDIC": [
+  "ICELANDIC",
+  "ICELANDIC"
+ ],
+ "INDONESIAN": [
+  "INDONESIAN",
+  "INDONESIAN"
+ ],
+ "IRISH": [
+  "IRISH",
+  "BINARY"
+ ],
+ "ITALIAN": [
+  "ITALIAN",
+  "WEST_EUROPEAN"
+ ],
+ "JAPANESE": [
+  "JAPANESE",
+  "BINARY"
+ ],
+ "KANNADA": [
+  "KANNADA",
+  "BINARY"
+ ],
+ "KHMER": [
+  "KHMER",
+  "GENERIC_M"
+ ],
+ "KOREAN": [
+  "KOREAN",
+  "BINARY"
+ ],
+ "KYRGYZ": [
+  "KYRGYZ",
+  "GENERIC_M"
+ ],
+ "LAO": [
+  "LAO",
+  "GENERIC_M"
+ ],
+ "LATIN AMERICAN SPANISH": [
+  "LATIN AMERICAN SPANISH",
+  "SPANISH"
+ ],
+ "LATIN BOSNIAN": [
+  "LATIN BOSNIAN",
+  "GENERIC_M"
+ ],
+ "LATIN SERBIAN": [
+  "LATIN SERBIAN",
+  "BINARY"
+ ],
+ "LATIN UZBEK": [
+  "LATIN UZBEK",
+  "GENERIC_M"
+ ],
+ "LATVIAN": [
+  "LATVIAN",
+  "LATVIAN"
+ ],
+ "LITHUANIAN": [
+  "LITHUANIAN",
+  "LITHUANIAN"
+ ],
+ "MACEDONIAN": [
+  "MACEDONIAN",
+  "BINARY"
+ ],
+ "MALAY": [
+  "MALAY",
+  "MALAY"
+ ],
+ "MALAYALAM": [
+  "MALAYALAM",
+  "BINARY"
+ ],
+ "MALTESE": [
+  "MALTESE",
+  "GENERIC_M"
+ ],
+ "MARATHI": [
+  "MARATHI",
+  "BINARY"
+ ],
+ "MEXICAN SPANISH": [
+  "MEXICAN SPANISH",
+  "WEST_EUROPEAN"
+ ],
+ "NEPALI": [
+  "NEPALI",
+  "GENERIC_M"
+ ],
+ "NORWEGIAN": [
+  "NORWEGIAN",
+  "NORWEGIAN"
+ ],
+ "ORIYA": [
+  "ORIYA",
+  "BINARY"
+ ],
+ "PERSIAN": [
+  "PERSIAN",
+  "GENERIC_M"
+ ],
+ "POLISH": [
+  "POLISH",
+  "POLISH"
+ ],
+ "PORTUGUESE": [
+  "PORTUGUESE",
+  "WEST_EUROPEAN"
+ ],
+ "PUNJABI": [
+  "PUNJABI",
+  "BINARY"
+ ],
+ "ROMANIAN": [
+  "ROMANIAN",
+  "ROMANIAN"
+ ],
+ "RUSSIAN": [
+  "RUSSIAN",
+  "RUSSIAN"
+ ],
+ "SIMPLIFIED CHINESE": [
+  "SIMPLIFIED CHINESE",
+  "BINARY"
+ ],
+ "SINHALA": [
+  "SINHALA",
+  "GENERIC_M"
+ ],
+ "SLOVAK": [
+  "SLOVAK",
+  "SLOVAK"
+ ],
+ "SLOVENIAN": [
+  "SLOVENIAN",
+  "SLOVENIAN"
+ ],
+ "SPANISH": [
+  "SPANISH",
+  "SPANISH"
+ ],
+ "SWAHILI": [
+  "SWAHILI",
+  "GENERIC_M"
+ ],
+ "SWEDISH": [
+  "SWEDISH",
+  "SWEDISH"
+ ],
+ "TAMIL": [
+  "TAMIL",
+  "BINARY"
+ ],
+ "TELUGU": [
+  "TELUGU",
+  "BINARY"
+ ],
+ "THAI": [
+  "THAI",
+  "THAI_DICTIONARY"
+ ],
+ "TRADITIONAL CHINESE": [
+  "TRADITIONAL CHINESE",
+  "BINARY"
+ ],
+ "TURKISH": [
+  "TURKISH",
+  "TURKISH"
+ ],
+ "TURKMEN": [
+  "TURKMEN",
+  "GENERIC_M"
+ ],
+ "UKRAINIAN": [
+  "UKRAINIAN",
+  "UKRAINIAN"
+ ],
+ "URDU": [
+  "URDU",
+  "GENERIC_M"
+ ],
+ "VIETNAMESE": [
+  "VIETNAMESE",
+  "VIETNAMESE"
+ ]
+};
+
+export const SORTS: readonly string[] = ["ARABIC", "ARABIC_ABJ_MATCH", "ARABIC_ABJ_SORT", "ARABIC_MATCH", "ASCII7", "AZERBAIJANI", "BENGALI", "BIG5", "BINARY", "BIN_IBM1026", "BIN_IBM1140", "BIN_IBM1141", "BIN_IBM1142", "BIN_IBM1143", "BIN_IBM1144", "BIN_IBM1145", "BIN_IBM1146", "BIN_IBM1147", "BIN_IBM1148", "BIN_IBM273", "BIN_IBM277", "BIN_IBM278", "BIN_IBM280", "BIN_IBM284", "BIN_IBM285", "BIN_IBM297", "BIN_IBM37", "BIN_IBM420", "BIN_IBM500", "BIN_IBM875", "BSEBCDIC", "BSEBCDIC037", "BSEBCDIC285", "BSEBCDIC500", "BULGARIAN", "CANADIAN FRENCH", "CANADIAN_M", "CATALAN", "CROATIAN", "CZECH", "CZECH_PUNCTUATION", "DANISH", "DANISH_M", "DUTCH", "EBCDIC", "EEC_EURO", "EEC_EUROPA3", "ESTONIAN", "FINNISH", "FRENCH", "FRENCH_M", "GBK", "GENERIC_BASELETTER", "GENERIC_M", "GERMAN", "GERMAN_DIN", "GREEK", "HEBREW", "HKSCS", "HUNGARIAN", "ICELANDIC", "ICELANDIC_IST", "INDONESIAN", "ITALIAN", "JAPANESE", "JAPANESE_M", "KOREAN_M", "LATIN", "LATVIAN", "LITHUANIAN", "MALAY", "NORWEGIAN", "POLISH", "PUNCTUATION", "ROMANIAN", "RUSSIAN", "SCHINESE_PINYIN_M", "SCHINESE_RADICAL_M", "SCHINESE_STROKE_M", "SLOVAK", "SLOVENIAN", "SPANISH", "SPANISH_M", "SWEDISH", "SWISS", "TCHINESE_RADICAL_M", "TCHINESE_STROKE_M", "THAI_DICTIONARY", "THAI_M", "THAI_TELEPHONE", "TURKISH", "UCA0610_CFRENCH", "UCA0610_DANISH", "UCA0610_DUCET", "UCA0610_JAPANESE", "UCA0610_KOREAN", "UCA0610_ROOT", "UCA0610_SCHINESE", "UCA0610_SCHINESE1", "UCA0610_SCHINESE2", "UCA0610_SPANISH", "UCA0610_TCHINESE", "UCA0610_TCHINESE1", "UCA0610_THAI", "UCA0610_TSPANISH", "UCA0620_CFRENCH", "UCA0620_DANISH", "UCA0620_DUCET", "UCA0620_JAPANESE", "UCA0620_KOREAN", "UCA0620_ROOT", "UCA0620_SCHINESE", "UCA0620_SCHINESE1", "UCA0620_SCHINESE2", "UCA0620_SPANISH", "UCA0620_TCHINESE", "UCA0620_TCHINESE1", "UCA0620_THAI", "UCA0620_TSPANISH", "UCA0700_CFRENCH", "UCA0700_DANISH", "UCA0700_DUCET", "UCA0700_JAPANESE", "UCA0700_KOREAN", "UCA0700_ORADUCET", "UCA0700_ORAROOT", "UCA0700_ROOT", "UCA0700_SCHINESE", "UCA0700_SCHINESE1", "UCA0700_SCHINESE2", "UCA0700_SPANISH", "UCA0700_TCHINESE", "UCA0700_TCHINESE1", "UCA0700_THAI", "UCA0700_TSPANISH", "UCA1210_CFRENCH", "UCA1210_DANISH", "UCA1210_DUCET", "UCA1210_JAPANESE", "UCA1210_JAPANESE_IVS", "UCA1210_KOREAN", "UCA1210_ORADUCET", "UCA1210_ORAROOT", "UCA1210_ROOT", "UCA1210_SCHINESE", "UCA1210_SCHINESE1", "UCA1210_SCHINESE2", "UCA1210_SPANISH", "UCA1210_TCHINESE", "UCA1210_TCHINESE1", "UCA1210_THAI", "UCA1210_TSPANISH", "UKRAINIAN", "UNICODE_BINARY", "VIETNAMESE", "WEST_EUROPEAN", "XAZERBAIJANI", "XCATALAN", "XCROATIAN", "XCZECH", "XCZECH_PUNCTUATION", "XDANISH", "XDUTCH", "XFRENCH", "XGERMAN", "XGERMAN_DIN", "XGERMAN_DIN_S", "XGERMAN_S", "XHUNGARIAN", "XPUNCTUATION", "XSLOVAK", "XSLOVENIAN", "XSPANISH", "XSWISS", "XTURKISH", "XWEST_EUROPEAN"];
+
+export const CHARACTER_SETS: readonly string[] = ["AL16UTF16", "AL24UTFFSS", "AL32UTF8", "AR8ADOS710", "AR8ADOS710T", "AR8ADOS720", "AR8ADOS720T", "AR8APTEC715", "AR8APTEC715T", "AR8ARABICMAC", "AR8ARABICMACS", "AR8ARABICMACT", "AR8ASMO708PLUS", "AR8ASMO8X", "AR8EBCDICX", "AR8EBCDIC420S", "AR8HPARABIC8T", "AR8ISO8859P6", "AR8MSWIN1256", "AR8MUSSAD768", "AR8MUSSAD768T", "AR8NAFITHA711", "AR8NAFITHA711T", "AR8NAFITHA721", "AR8NAFITHA721T", "AR8SAKHR706", "AR8SAKHR707", "AR8SAKHR707T", "AR8XBASIC", "AZ8ISO8859P9E", "BG8MSWIN", "BG8PC437S", "BLT8CP921", "BLT8EBCDIC1112", "BLT8EBCDIC1112S", "BLT8ISO8859P13", "BLT8MSWIN1257", "BLT8PC775", "BN8BSCII", "CDN8PC863", "CEL8ISO8859P14", "CE8BS2000", "CH7DEC", "CL8BS2000", "CL8EBCDIC1025", "CL8EBCDIC1025C", "CL8EBCDIC1025R", "CL8EBCDIC1025S", "CL8EBCDIC1025X", "CL8EBCDIC1158", "CL8EBCDIC1158R", "CL8ISOIR111", "CL8ISO8859P5", "CL8KOI8R", "CL8KOI8U", "CL8MACCYRILLIC", "CL8MACCYRILLICS", "CL8MSWIN1251", "DK7SIEMENS9780X", "DK8BS2000", "DK8EBCDIC1142", "DK8EBCDIC277", "D7DEC", "D7SIEMENS9780X", "D8BS2000", "D8EBCDIC1141", "D8EBCDIC273", "EEC8EUROASCI", "EEC8EUROPA3", "EE8BS2000", "EE8EBCDIC870", "EE8EBCDIC870C", "EE8EBCDIC870S", "EE8ISO8859P2", "EE8MACCE", "EE8MACCES", "EE8MACCROATIAN", "EE8MACCROATIANS", "EE8MSWIN1250", "EE8PC852", "EL8DEC", "EL8EBCDIC423R", "EL8EBCDIC875", "EL8EBCDIC875R", "EL8EBCDIC875S", "EL8GCOS7", "EL8ISO8859P7", "EL8MACGREEK", "EL8MACGREEKS", "EL8MSWIN1253", "EL8PC437S", "EL8PC737", "EL8PC851", "EL8PC869", "ET8MSWIN923", "E7DEC", "E7SIEMENS9780X", "E8BS2000", "F7DEC", "F7SIEMENS9780X", "F8BS2000", "F8EBCDIC1147", "F8EBCDIC297", "HU8ABMOD", "HU8CWI2", "IBM1026", "IBM1140", "IBM1141", "IBM1142", "IBM1143", "IBM1144", "IBM1145", "IBM1146", "IBM1147", "IBM1148", "IBM273", "IBM277", "IBM278", "IBM280", "IBM284", "IBM285", "IBM297", "IBM37", "IBM420", "IBM500", "IBM875", "IN8ISCII", "IS8MACICELANDIC", "IS8MACICELANDICS", "IS8PC861", "IW7IS960", "IW8EBCDIC1086", "IW8EBCDIC424", "IW8EBCDIC424S", "IW8ISO8859P8", "IW8MACHEBREW", "IW8MACHEBREWS", "IW8MSWIN1255", "IW8PC1507", "I7DEC", "I7SIEMENS9780X", "I8EBCDIC1144", "I8EBCDIC280", "JA16DBCS", "JA16DBCSFIXED", "JA16EBCDIC930", "JA16EUC", "JA16EUCFIXED", "JA16EUCTILDE", "JA16EUCYEN", "JA16MACSJIS", "JA16SJIS", "JA16SJISFIXED", "JA16SJISTILDE", "JA16SJISYEN", "JA16VMS", "KO16DBCS", "KO16DBCSFIXED", "KO16KSCCS", "KO16KSC5601", "KO16KSC5601FIXED", "KO16MSWIN949", "LA8ISO6937", "LA8PASSPORT", "LT8MSWIN921", "LT8PC772", "LT8PC774", "LV8PC1117", "LV8PC8LR", "LV8RST104090", "NDK7DEC", "NEE8ISO8859P4", "NE8ISO8859P10", "NL7DEC", "N7SIEMENS9780X", "N8PC865", "RU8BESTA", "RU8PC855", "RU8PC866", "SE8ISO8859P3", "SF7ASCII", "SF7DEC", "S7DEC", "S7SIEMENS9780X", "S8BS2000", "S8EBCDIC1143", "S8EBCDIC278", "TH8MACTHAI", "TH8MACTHAIS", "TH8TISASCII", "TH8TISEBCDIC", "TH8TISEBCDICS", "TR7DEC", "TR8DEC", "TR8EBCDIC1026", "TR8EBCDIC1026S", "TR8MACTURKISH", "TR8MACTURKISHS", "TR8MSWIN1254", "TR8PC857", "US7ASCII", "US8BS2000", "US8ICL", "US8PC437", "UTFE", "UTF8", "VN8MSWIN1258", "VN8VN3", "WE8BS2000", "WE8BS2000E", "WE8BS2000L5", "WE8DEC", "WE8DG", "WE8EBCDIC1047", "WE8EBCDIC1047E", "WE8EBCDIC1140", "WE8EBCDIC1140C", "WE8EBCDIC1145", "WE8EBCDIC1146", "WE8EBCDIC1148", "WE8EBCDIC1148C", "WE8EBCDIC284", "WE8EBCDIC285", "WE8EBCDIC37", "WE8EBCDIC37C", "WE8EBCDIC500", "WE8EBCDIC500C", "WE8EBCDIC871", "WE8EBCDIC924", "WE8GCOS7", "WE8HP", "WE8ICL", "WE8ISOICLUK", "WE8ISO8859P1", "WE8ISO8859P15", "WE8ISO8859P9", "WE8MACROMAN8", "WE8MACROMAN8S", "WE8MSWIN1252", "WE8NCR4970", "WE8NEXTSTEP", "WE8PC850", "WE8PC858", "WE8PC860", "WE8ROMAN8", "YUG7ASCII", "ZHS16CGB231280", "ZHS16CGB231280FIXED", "ZHS16DBCS", "ZHS16DBCSFIXED", "ZHS16GBK", "ZHS16GBKFIXED", "ZHS16MACCGB231280", "ZHS32GB18030", "ZHT16BIG5", "ZHT16BIG5FIXED", "ZHT16CCDC", "ZHT16DBCS", "ZHT16DBCSFIXED", "ZHT16DBT", "ZHT16HKSCS", "ZHT16HKSCS31", "ZHT16MSWIN950", "ZHT32EUC", "ZHT32EUCFIXED", "ZHT32SOPS", "ZHT32TRIS", "ZHT32TRISFIXED"];
+
+export const ISO_CURRENCY_CODES: Readonly<Record<string, string>> = {"AFGHANISTAN": "AFN", "ALBANIA": "ALL", "ALGERIA": "DZD", "AMERICA": "USD", "ANGOLA": "AOA", "ANTIGUA AND BARBUDA": "XCD", "ARGENTINA": "ARS", "ARMENIA": "AMD", "ARUBA": "AWG", "AUSTRALIA": "AUD", "AUSTRIA": "EUR", "AZERBAIJAN": "AZN", "BAHAMAS": "BSD", "BAHRAIN": "BHD", "BANGLADESH": "BDT", "BARBADOS": "BBD", "BELARUS": "BYN", "BELGIUM": "EUR", "BELIZE": "BZD", "BERMUDA": "BMD", "BOLIVIA": "BOB", "BOSNIA AND HERZEGOVINA": "BAM", "BOTSWANA": "BWP", "BRAZIL": "BRL", "BULGARIA": "BGN", "CAMBODIA": "KHR", "CAMEROON": "XAF", "CANADA": "CAD", "CATALONIA": "EUR", "CAYMAN ISLANDS": "KYD", "CHILE": "CLP", "CHINA": "CNY", "CIS": "SUR", "COLOMBIA": "COP", "CONGO BRAZZAVILLE": "XAF", "CONGO KINSHASA": "CDF", "COSTA RICA": "CRC", "CROATIA": "EUR", "CURACAO": "ANG", "CYPRUS": "EUR", "CZECH REPUBLIC": "CZK", "CZECHOSLOVAKIA": "CSK", "DENMARK": "DKK", "DJIBOUTI": "DJF", "DOMINICA": "XCD", "DOMINICAN REPUBLIC": "DOP", "ECUADOR": "USD", "EGYPT": "EGP", "EL SALVADOR": "SVC", "ESTONIA": "EUR", "ETHIOPIA": "ETB", "FINLAND": "EUR", "FRANCE": "EUR", "FYR MACEDONIA": "MKD", "GABON": "XAF", "GEORGIA": "GEL", "GERMANY": "EUR", "GHANA": "GHS", "GREECE": "EUR", "GRENADA": "XCD", "GUATEMALA": "GTQ", "GUYANA": "GYD", "HAITI": "HTG", "HONDURAS": "HNL", "HONG KONG": "HKD", "HUNGARY": "HUF", "ICELAND": "ISK", "INDIA": "INR", "INDONESIA": "IDR", "IRAN": "IRR", "IRAQ": "IQD", "IRELAND": "EUR", "ISRAEL": "ILS", "ITALY": "EUR", "IVORY COAST": "XOF", "JAMAICA": "JMD", "JAPAN": "JPY", "JORDAN": "JOD", "KAZAKHSTAN": "KZT", "KENYA": "KES", "KOREA": "KRW", "KUWAIT": "KWD", "KYRGYZSTAN": "KGS", "LAOS": "LAK", "LATVIA": "EUR", "LEBANON": "LBP", "LIBYA": "LYD", "LIECHTENSTEIN": "CHF", "LITHUANIA": "EUR", "LUXEMBOURG": "EUR", "MACAO": "MOP", "MACEDONIA": "MKD", "MALAWI": "MWK", "MALAYSIA": "MYR", "MALDIVES": "MVR", "MALTA": "EUR", "MAURITANIA": "MRU", "MAURITIUS": "MUR", "MEXICO": "MXN", "MOLDOVA": "MDL", "MONTENEGRO": "EUR", "MOROCCO": "MAD", "MOZAMBIQUE": "MZN", "MYANMAR": "MMK", "NAMIBIA": "NAD", "NEPAL": "NPR", "NEW ZEALAND": "NZD", "NICARAGUA": "NIO", "NIGERIA": "NGN", "NORWAY": "NOK", "OMAN": "OMR", "PAKISTAN": "PKR", "PANAMA": "PAB", "PARAGUAY": "PYG", "PERU": "PEN", "PHILIPPINES": "PHP", "POLAND": "PLN", "PORTUGAL": "EUR", "PUERTO RICO": "USD", "QATAR": "QAR", "ROMANIA": "RON", "RUSSIA": "RUB", "SAINT KITTS AND NEVIS": "XCD", "SAINT LUCIA": "XCD", "SAUDI ARABIA": "SAR", "SENEGAL": "XOF", "SERBIA": "RSD", "SERBIA AND MONTENEGRO": "CSD", "SIERRA LEONE": "SLE", "SINGAPORE": "SGD", "SLOVAKIA": "EUR", "SLOVENIA": "EUR", "SOMALIA": "SOS", "SOUTH AFRICA": "ZAR", "SOUTH SUDAN": "SSP", "SPAIN": "EUR", "SRI LANKA": "IRR", "SUDAN": "SDG", "SURINAME": "SRD", "SWAZILAND": "SZL", "SWEDEN": "SEK", "SWITZERLAND": "CHF", "SYRIA": "SYP", "TAIWAN": "TWD", "TANZANIA": "TZS", "THAILAND": "THB", "THE NETHERLANDS": "EUR", "TRINIDAD AND TOBAGO": "TTD", "TUNISIA": "TND", "TURKEY": "TRY", "TURKMENISTAN": "TMT", "UGANDA": "UGX", "UKRAINE": "UAH", "UNITED ARAB EMIRATES": "AED", "UNITED KINGDOM": "GBP", "URUGUAY": "UYU", "UZBEKISTAN": "UZS", "VENEZUELA": "VES", "VIETNAM": "VNd", "YEMEN": "YER", "YUGOSLAVIA": "YUN", "ZAMBIA": "ZMW", "ZIMBABWE": "ZWL"};
+
+export interface DateNameTable {
+  readonly dc: readonly string[]; readonly du: readonly string[]; readonly ac: readonly string[]; readonly au: readonly string[];
+  readonly mc: readonly string[]; readonly mu: readonly string[]; readonly bc: readonly string[]; readonly bu: readonly string[];
+  readonly x: readonly string[];
+}
+
+export const DATE_NAMES: Readonly<Record<string, DateNameTable>> = {"ALBANIAN": {"dc": ["E Diel", "E Hënë", "E Martë", "E Mërkurë", "E Enjte", "E Premte", "E Shtunë"], "du": ["E DIEL", "E HËNË", "E MARTË", "E MËRKURË", "E ENJTE", "E PREMTE", "E SHTUNË"], "ac": ["Die", "Hën", "Mar", "Mër", "Enj", "Pre", "Sht"], "au": ["DIE", "HËN", "MAR", "MËR", "ENJ", "PRE", "SHT"], "mc": ["Janar", "Shkurt", "Mars", "Prill", "Maj", "Qershor", "Korrik", "Gusht", "Shtator", "Tetor", "Nëntor", "Dhjetor"], "mu": ["JANAR", "SHKURT", "MARS", "PRILL", "MAJ", "QERSHOR", "KORRIK", "GUSHT", "SHTATOR", "TETOR", "NËNTOR", "DHJETOR"], "bc": ["Jan", "Shk", "Mar", "Pri", "Maj", "Qer", "Kor", "Gsh", "Sht", "Tet", "Nën", "Dhj"], "bu": ["JAN", "SHK", "MAR", "PRI", "MAJ", "QER", "KOR", "GSH", "SHT", "TET", "NËN", "DHJ"], "x": ["PD", "MD", "N.E.R.", "P.E.R."]}, "AMERICAN": {"dc": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], "du": ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"], "ac": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], "au": ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"], "mc": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], "mu": ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"], "bc": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], "bu": ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"], "x": ["AM", "PM", "AD", "BC"]}, "AMHARIC": {"dc": ["እሑድ", "ሰኞ", "ማክሰኞ", "ረቡዕ", "ሐሙስ", "ዓርብ", "ቅዳሜ"], "du": ["እሑድ", "ሰኞ", "ማክሰኞ", "ረቡዕ", "ሐሙስ", "ዓርብ", "ቅዳሜ"], "ac": ["እሑድ", "ሰኞ", "ማክሰ", "ረቡዕ", "ሐሙስ", "ዓርብ", "ቅዳሜ"], "au": ["እሑድ", "ሰኞ", "ማክሰ", "ረቡዕ", "ሐሙስ", "ዓርብ", "ቅዳሜ"], "mc": ["ጃንዩወሪ", "ፌብሩወሪ", "ማርች", "ኤፕረል", "ሜይ", "ጁን", "ጁላይ", "ኦገስት", "ሴፕቴምበር", "ኦክተውበር", "ኖቬምበር", "ዲሴምበር"], "mu": ["ጃንዩወሪ", "ፌብሩወሪ", "ማርች", "ኤፕረል", "ሜይ", "ጁን", "ጁላይ", "ኦገስት", "ሴፕቴምበር", "ኦክተውበር", "ኖቬምበር", "ዲሴምበር"], "bc": ["ጃንዩ", "ፌብሩ", "ማርች", "ኤፕረ", "ሜይ", "ጁን", "ጁላይ", "ኦገስ", "ሴፕቴ", "ኦክተ", "ኖቬም", "ዲሴም"], "bu": ["ጃንዩ", "ፌብሩ", "ማርች", "ኤፕረ", "ሜይ", "ጁን", "ጁላይ", "ኦገስ", "ሴፕቴ", "ኦክተ", "ኖቬም", "ዲሴም"], "x": ["ጡዋት", "ከሳዓት", "ዓ/ም", "ዓ/ዓ"]}, "ARABIC": {"dc": ["الاحد", "الاثنين", "الثلاثاء", "الاربعاء", "الخميس", "الجمعة", "السبت"], "du": ["الاحد", "الاثنين", "الثلاثاء", "الاربعاء", "الخميس", "الجمعة", "السبت"], "ac": ["الاحد", "الاثنين", "الثلاثاء", "الاربعاء", "الخميس", "الجمعة", "السبت"], "au": ["الاحد", "الاثنين", "الثلاثاء", "الاربعاء", "الخميس", "الجمعة", "السبت"], "mc": ["يناير", "فبراير", "مارس", "ابريل", "مايو", "يونيو", "يوليو", "اغسطس", "سبتمبر", "اكتوبر", "نوفمبر", "ديسمبر"], "mu": ["يناير", "فبراير", "مارس", "ابريل", "مايو", "يونيو", "يوليو", "اغسطس", "سبتمبر", "اكتوبر", "نوفمبر", "ديسمبر"], "bc": ["يناير", "فبراير", "مارس", "ابريل", "مايو", "يونيو", "يوليو", "اغسطس", "سبتمبر", "اكتوبر", "نوفمبر", "ديسمبر"], "bu": ["يناير", "فبراير", "مارس", "ابريل", "مايو", "يونيو", "يوليو", "اغسطس", "سبتمبر", "اكتوبر", "نوفمبر", "ديسمبر"], "x": ["ص", "م", "م", "ق.م"]}, "ARMENIAN": {"dc": ["Կիրակի", "Երկուշաբթի", "Երեքշաբթի", "Չորեքշաբթի", "Հինգշաբթի", "Ուրբաթ", "Շաբա"], "du": ["ԿԻՐԱԿԻ", "ԵՐԿՈՒՇԱԲԹԻ", "ԵՐԵՔՇԱԲԹԻ", "ՉՈՐԵՔՇԱԲԹԻ", "ՀԻՆԳՇԱԲԹԻ", "ՈՒՐԲԱԹ", "ՇԱԲԱ"], "ac": ["Կիր", "Երկ", "Երք", "Չոր", "Հնգ", "Ուր", "Շաբ"], "au": ["ԿԻՐ", "ԵՐԿ", "ԵՐՔ", "ՉՈՐ", "ՀՆԳ", "ՈՒՐ", "ՇԱԲ"], "mc": ["Հունվար", "Փետրվար", "Մարտ", "Ապրիլ", "Մայիս", "Հունիս", "Հուլիս", "Օգոստոս", "Սեպտեմբեր", "Հոկտեմբեր", "Նոյեմբեր", "Դեկտեմբեր"], "mu": ["ՀՈՒՆՎԱՐ", "ՓԵՏՐՎԱՐ", "ՄԱՐՏ", "ԱՊՐԻԼ", "ՄԱՅԻՍ", "ՀՈՒՆԻՍ", "ՀՈՒԼԻՍ", "ՕԳՈՍՏՈՍ", "ՍԵՊՏԵՄԲԵՐ", "ՀՈԿՏԵՄԲԵՐ", "ՆՈՅԵՄԲԵՐ", "ԴԵԿՏԵՄԲԵՐ"], "bc": ["Հնվ", "Փտվ", "Մրտ", "Ապր", "Մյս", "Հնս", "Հլս", "Օգս", "Սեպ", "Հո", "Նոյ", "Դեկ"], "bu": ["ՀՆՎ", "ՓՏՎ", "ՄՐՏ", "ԱՊՐ", "ՄՅՍ", "ՀՆՍ", "ՀԼՍ", "ՕԳՍ", "ՍԵՊ", "ՀՈ", "ՆՈՅ", "ԴԵԿ"], "x": ["ԱՌ", "ԿԵ", "Մ․Թ․", "Մ․Թ․Ա․"]}, "ASSAMESE": {"dc": ["ৰবিবাৰ", "সোমবাৰ", "মঈঁলবাৰ", "বুধবাৰ", "বৃহস্পতিবাৰ", "শুক্ৰবাৰ", "শনিবাৰ"], "du": ["ৰবিবাৰ", "সোমবাৰ", "মঈঁলবাৰ", "বুধবাৰ", "বৃহস্পতিবাৰ", "শুক্ৰবাৰ", "শনিবাৰ"], "ac": ["ৰবি", "সোম", "মঈঁল", "বুধ", "বৃহস্পতি", "শুক্ৰ", "শনি"], "au": ["ৰবি", "সোম", "মঈঁল", "বুধ", "বৃহস্পতি", "শুক্ৰ", "শনি"], "mc": ["জানুৱাৰী", "ফেব্ৰুৱাৰী", "মাৰ্চ", "এপ্ৰিল", "মে", "জুন", "জুলাই", "আগষ্ট", "চেপ্টেম্বৰ", "অক্টোবৰ", "নবেম্বৰ", "ডিচেম্বৰ"], "mu": ["জানুৱাৰী", "ফেব্ৰুৱাৰী", "মাৰ্চ", "এপ্ৰিল", "মে", "জুন", "জুলাই", "আগষ্ট", "চেপ্টেম্বৰ", "অক্টোবৰ", "নবেম্বৰ", "ডিচেম্বৰ"], "bc": ["জানুৱাৰী", "ফেব্ৰুৱাৰী", "মাৰ্চ", "এপ্ৰিল", "মে", "জুন", "জুলাই", "আগষ্ট", "চেপ্টেম্বৰ", "অক্টোবৰ", "নবেম্বৰ", "ডিচেম্বৰ"], "bu": ["জানুৱাৰী", "ফেব্ৰুৱাৰী", "মাৰ্চ", "এপ্ৰিল", "মে", "জুন", "জুলাই", "আগষ্ট", "চেপ্টেম্বৰ", "অক্টোবৰ", "নবেম্বৰ", "ডিচেম্বৰ"], "x": ["ৰাতিপুয়া", "আবেলী", "ই.", "ই.পূ."]}, "AZERBAIJANI": {"dc": ["Bazar", "Bazar ertəsi", "Çərşənbə axşamı", "Çərşənbə", "Cümə axşamı", "Cümə", "Şənbə"], "du": ["BAZAR", "BAZAR ERTƏSI", "ÇƏRŞƏNBƏ AXŞAMI", "ÇƏRŞƏNBƏ", "CÜMƏ AXŞAMI", "CÜMƏ", "ŞƏNBƏ"], "ac": ["B", "Be", "Ça", "Ç", "Ca", "C", "Ş"], "au": ["B", "BE", "ÇA", "Ç", "CA", "C", "Ş"], "mc": ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentyabr", "Oktyabr", "Noyabr", "Dekabr"], "mu": ["YANVAR", "FEVRAL", "MART", "APREL", "MAY", "IYUN", "IYUL", "AVGUST", "SENTYABR", "OKTYABR", "NOYABR", "DEKABR"], "bc": ["Yan", "Fev", "Mar", "Apr", "May", "Iyun", "Iyul", "Avg", "Sen", "Okt", "Noy", "Dek"], "bu": ["YAN", "FEV", "MAR", "APR", "MAY", "IYUN", "IYUL", "AVG", "SEN", "OKT", "NOY", "DEK"], "x": ["AM", "PM", "BEƏ", "BE"]}, "BANGLA": {"dc": ["রবিবার", "সোমবার", "মঈঁলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার"], "du": ["রবিবার", "সোমবার", "মঈঁলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার"], "ac": ["রবি", "সোম", "মঈঁল", "বুধ", "বৃহস্পতি", "শুক্র", "শনি"], "au": ["রবি", "সোম", "মঈঁল", "বুধ", "বৃহস্পতি", "শুক্র", "শনি"], "mc": ["জানুয়ারী", "ফেব্রুয়ারী", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"], "mu": ["জানুয়ারী", "ফেব্রুয়ারী", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"], "bc": ["জানুয়ারী", "ফেব্রুয়ারী", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"], "bu": ["জানুয়ারী", "ফেব্রুয়ারী", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"], "x": ["পূর্বাহ্ন", "অপরাহ্ন", "AD", "BC"]}, "BASQUE": {"dc": ["Igandea", "Astelehena", "Asteartea", "Asteazkena", "Osteguna", "Ostirala", "Larunbata"], "du": ["IGANDEA", "ASTELEHENA", "ASTEARTEA", "ASTEAZKENA", "OSTEGUNA", "OSTIRALA", "LARUNBATA"], "ac": ["Ig.", "Al.", "Ar.", "Az.", "Og.", "Or.", "Lr."], "au": ["IG.", "AL.", "AR.", "AZ.", "OG.", "OR.", "LR."], "mc": ["Urtarrilak", "Otsailak", "Martxoak", "Apirilak", "Maiatzak", "Ekainak", "Uztailak", "Abuztuak", "Irailak", "Urriak", "Azaroak", "Abenduak"], "mu": ["URTARRILAK", "OTSAILAK", "MARTXOAK", "APIRILAK", "MAIATZAK", "EKAINAK", "UZTAILAK", "ABUZTUAK", "IRAILAK", "URRIAK", "AZAROAK", "ABENDUAK"], "bc": ["Urt.", "Ots.", "Mar.", "Api.", "Mai.", "Eka.", "Uzt.", "Abu.", "Ira.", "Urr.", "Aza.", "Abe."], "bu": ["URT.", "OTS.", "MAR.", "API.", "MAI.", "EKA.", "UZT.", "ABU.", "IRA.", "URR.", "AZA.", "ABE."], "x": ["AM", "PM", "K.A.", "K.O."]}, "BELARUSIAN": {"dc": ["Нядзеля", "Панядзелак", "Аўторак", "Серада", "Чацвер", "Пятніца", "Субота"], "du": ["НЯДЗЕЛЯ", "ПАНЯДЗЕЛАК", "АЎТОРАК", "СЕРАДА", "ЧАЦВЕР", "ПЯТНІЦА", "СУБОТА"], "ac": ["Нд", "Пн", "Аў", "Ср", "Чц", "Пт", "Сб"], "au": ["НД", "ПН", "АЎ", "СР", "ЧЦ", "ПТ", "СБ"], "mc": ["Студзень", "Люты", "Сакавік", "Красавік", "Май", "Чэрвень", "Ліпень", "Жнівень", "Верасень", "Кастрычнік", "Лістапад", "Сьнежань"], "mu": ["СТУДЗЕНЬ", "ЛЮТЫ", "САКАВІК", "КРАСАВІК", "МАЙ", "ЧЭРВЕНЬ", "ЛІПЕНЬ", "ЖНІВЕНЬ", "ВЕРАСЕНЬ", "КАСТРЫЧНІК", "ЛІСТАПАД", "СЬНЕЖАНЬ"], "bc": ["Сту", "Лют", "Сак", "Кра", "Май", "Чэр", "Ліп", "Жні", "Вер", "Кас", "Ліс", "Сне"], "bu": ["СТУ", "ЛЮТ", "САК", "КРА", "МАЙ", "ЧЭР", "ЛІП", "ЖНІ", "ВЕР", "КАС", "ЛІС", "СНЕ"], "x": ["AM", "PM", "Н.Э", "ДА Н.Э."]}, "BENGALI": {"dc": ["রবিবার", "সোমবার", "মঙলবার", "বুধবার", "বৃহসতিবার", "শুকবার", "শনিবার"], "du": ["রবিবার", "সোমবার", "মঙলবার", "বুধবার", "বৃহসতিবার", "শুকবার", "শনিবার"], "ac": ["রবি", "সোম", "মঙল", "বুধ", "বৃহঃ", "শুক", "শনি"], "au": ["রবি", "সোম", "মঙল", "বুধ", "বৃহঃ", "শুক", "শনি"], "mc": ["জানুয়ারী", "ফেবুয়ারী", "মার", "এপিল", "মে", "জুন", "জুলাই", "আগষ", "সেপেমর", "অকোবর", "নভেমর", "ডিসেমর"], "mu": ["জানুয়ারী", "ফেবুয়ারী", "মার", "এপিল", "মে", "জুন", "জুলাই", "আগষ", "সেপেমর", "অকোবর", "নভেমর", "ডিসেমর"], "bc": ["জানু", "ফেবু", "মার", "এপিল", "মে", "জুন", "জুলাই", "আগষ", "সেপে", "অকো", "নভে", "ডিসে"], "bu": ["জানু", "ফেবু", "মার", "এপিল", "মে", "জুন", "জুলাই", "আগষ", "সেপে", "অকো", "নভে", "ডিসে"], "x": ["পূরাহ", "অপরাহ", "খীষাব", "খীষপূর"]}, "BRAZILIAN PORTUGUESE": {"dc": ["Domingo", "Segunda-Feira", "Terça-Feira", "Quarta-Feira", "Quinta-Feira", "Sexta-Feira", "Sábado"], "du": ["DOMINGO", "SEGUNDA-FEIRA", "TERÇA-FEIRA", "QUARTA-FEIRA", "QUINTA-FEIRA", "SEXTA-FEIRA", "SÁBADO"], "ac": ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"], "au": ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"], "mc": ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"], "mu": ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"], "bc": ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"], "bu": ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"], "x": ["MANHÃ", "TARDE", "D.C.", "A.C."]}, "BULGARIAN": {"dc": ["Неделя", "Понеделник", "Вторник", "Сряда", "Четвъртък", "Петък", "Събота"], "du": ["НЕДЕЛЯ", "ПОНЕДЕЛНИК", "ВТОРНИК", "СРЯДА", "ЧЕТВЪРТЪК", "ПЕТЪК", "СЪБОТА"], "ac": ["Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"], "au": ["НД", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"], "mc": ["Януари", "Февруари", "Март", "Април", "Май", "Юни", "Юли", "Август", "Септември", "Октомври", "Ноември", "Декември"], "mu": ["ЯНУАРИ", "ФЕВРУАРИ", "МАРТ", "АПРИЛ", "МАЙ", "ЮНИ", "ЮЛИ", "АВГУСТ", "СЕПТЕМВРИ", "ОКТОМВРИ", "НОЕМВРИ", "ДЕКЕМВРИ"], "bc": ["Ян.", "Фев.", "Март.", "Апр.", "Май.", "Юни.", "Юли.", "Авг.", "Сеп.", "Окт.", "Ноем.", "Дек."], "bu": ["ЯН.", "ФЕВ.", "МАРТ.", "АПР.", "МАЙ.", "ЮНИ.", "ЮЛИ.", "АВГ.", "СЕП.", "ОКТ.", "НОЕМ.", "ДЕК."], "x": ["AM", "PM", "Н.Е.", "ПР.Н.Е."]}, "BURMESE": {"dc": ["တနင်္ဂနွေ", "တနင်္လာ", "အင်္ဂါ", "ဗုဒ္ဓဟူး", "ကြာသပတေး", "သောကြာ", "စနေ"], "du": ["တနင်္ဂနွေ", "တနင်္လာ", "အင်္ဂါ", "ဗုဒ္ဓဟူး", "ကြာသပတေး", "သောကြာ", "စနေ"], "ac": ["တနင်္ဂနွေ", "တနင်္လာ", "အင်္ဂါ", "ဗုဒ္ဓဟူး", "ကြာသပတေး", "သောကြာ", "စနေ"], "au": ["တနင်္ဂနွေ", "တနင်္လာ", "အင်္ဂါ", "ဗုဒ္ဓဟူး", "ကြာသပတေး", "သောကြာ", "စနေ"], "mc": ["ဇန်နဝါရီ", "ဖေဖော်ဝါရီ", "မတ်", "ဧပြီ", "မေ", "ဇွန", "ဇူလိုင်", "ဩဂုတ်", "စက်တင်ဘာ", "အောက်တိုဘာ", "နိုဝင်ဘာ", "ဒီဇင်ဘာ"], "mu": ["ဇန်နဝါရီ", "ဖေဖော်ဝါရီ", "မတ်", "ဧပြီ", "မေ", "ဇွန", "ဇူလိုင်", "ဩဂုတ်", "စက်တင်ဘာ", "အောက်တိုဘာ", "နိုဝင်ဘာ", "ဒီဇင်ဘာ"], "bc": ["ဇန", "ဖေ", "မတ်", "ဧ", "မေ", "ဇွန်", "ဇူ", "ဩ", "စက်", "အောက်", "နို", "ဒီ"], "bu": ["ဇန", "ဖေ", "မတ်", "ဧ", "မေ", "ဇွန်", "ဇူ", "ဩ", "စက်", "အောက်", "နို", "ဒီ"], "x": ["နံနက်", "ညနေ", "အဒေီ", "ဘီစီ"]}, "CANADIAN FRENCH": {"dc": ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"], "du": ["DIMANCHE", "LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI", "SAMEDI"], "ac": ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."], "au": ["DIM.", "LUN.", "MAR.", "MER.", "JEU.", "VEN.", "SAM."], "mc": ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"], "mu": ["JANVIER", "FÉVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOÛT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE", "DÉCEMBRE"], "bc": ["Janv.", "Févr.", "Mars", "Avr.", "Mai", "Juin", "Juil.", "Août", "Sept.", "Oct.", "Nov.", "Déc."], "bu": ["JANV.", "FÉVR.", "MARS", "AVR.", "MAI", "JUIN", "JUIL.", "AOÛT", "SEPT.", "OCT.", "NOV.", "DÉC."], "x": ["A.M.", "P.M.", "APR.J.-C.", "AV. J.-C."]}, "CATALAN": {"dc": ["Diumenge", "Dilluns", "Dimarts", "Dimecres", "Dijous", "Divendres", "Dissabte"], "du": ["DIUMENGE", "DILLUNS", "DIMARTS", "DIMECRES", "DIJOUS", "DIVENDRES", "DISSABTE"], "ac": ["Dg.", "Dl.", "Dt.", "Dc.", "Dj.", "Dv.", "Ds."], "au": ["DG.", "DL.", "DT.", "DC.", "DJ.", "DV.", "DS."], "mc": ["Gener", "Febrer", "Març", "Abril", "Maig", "Juny", "Juliol", "Agost", "Setembre", "Octubre", "Novembre", "Desembre"], "mu": ["GENER", "FEBRER", "MARÇ", "ABRIL", "MAIG", "JUNY", "JULIOL", "AGOST", "SETEMBRE", "OCTUBRE", "NOVEMBRE", "DESEMBRE"], "bc": ["Gen.", "Febr.", "Març", "Abr.", "Maig", "Juny", "Jul.", "Ag.", "Set.", "Oct.", "Nov.", "Des."], "bu": ["GEN.", "FEBR.", "MARÇ", "ABR.", "MAIG", "JUNY", "JUL.", "AG.", "SET.", "OCT.", "NOV.", "DES."], "x": ["AM", "PM", "DC", "AC"]}, "CROATIAN": {"dc": ["Nedjelja", "Ponedjeljak", "Utorak", "Srijeda", "Četvrtak", "Petak", "Subota"], "du": ["NEDJELJA", "PONEDJELJAK", "UTORAK", "SRIJEDA", "ČETVRTAK", "PETAK", "SUBOTA"], "ac": ["Ned", "Pon", "Uto", "Sri", "Čet", "Pet", "Sub"], "au": ["NED", "PON", "UTO", "SRI", "ČET", "PET", "SUB"], "mc": ["Siječanj", "Veljača", "Ožujak", "Travanj", "Svibanj", "Lipanj", "Srpanj", "Kolovoz", "Rujan", "Listopad", "Studeni", "Prosinac"], "mu": ["SIJEČANJ", "VELJAČA", "OŽUJAK", "TRAVANJ", "SVIBANJ", "LIPANJ", "SRPANJ", "KOLOVOZ", "RUJAN", "LISTOPAD", "STUDENI", "PROSINAC"], "bc": ["Sij", "Vel", "Ožu", "Tra", "Svi", "Lip", "Srp", "Kol", "Ruj", "Lis", "Stu", "Pro"], "bu": ["SIJ", "VEL", "OŽU", "TRA", "SVI", "LIP", "SRP", "KOL", "RUJ", "LIS", "STU", "PRO"], "x": ["AM", "PM", "AD", "PNE"]}, "CYRILLIC KAZAKH": {"dc": ["Жексенбі", "Дүйсенбі", "Сейсенбі", "Сәрсенбі", "Бейсенбі", "Жұма", "Сенбі"], "du": ["ЖЕКСЕНБІ", "ДҮЙСЕНБІ", "СЕЙСЕНБІ", "СӘРСЕНБІ", "БЕЙСЕНБІ", "ЖҰМА", "СЕНБІ"], "ac": ["Жк", "Дс", "Сс", "Ср", "Бс", "Жм", "Сн"], "au": ["ЖК", "ДС", "СС", "СР", "БС", "ЖМ", "СН"], "mc": ["Қаңтар", "Ақпан", "Наурыз", "Сәуір", "Мамыр", "Маусым", "Шілде", "Тамыз", "Қыркүйек", "Қазан", "Қараша", "Желтоқсан"], "mu": ["ҚАҢТАР", "АҚПАН", "НАУРЫЗ", "СӘУІР", "МАМЫР", "МАУСЫМ", "ШІЛДЕ", "ТАМЫЗ", "ҚЫРКҮЙЕК", "ҚАЗАН", "ҚАРАША", "ЖЕЛТОҚСАН"], "bc": ["Қаң", "Ақп", "Нау", "Сәу", "Мам", "Мау", "Шіл", "Там", "Қыр", "Қаз", "Қар", "Жел"], "bu": ["ҚАҢ", "АҚП", "НАУ", "СӘУ", "МАМ", "МАУ", "ШІЛ", "ТАМ", "ҚЫР", "ҚАЗ", "ҚАР", "ЖЕЛ"], "x": ["AM", "PM", "", ""]}, "CYRILLIC SERBIAN": {"dc": ["Недеља", "Понедељак", "Уторак", "Среда", "Четвртак", "Петак", "Субота"], "du": ["НЕДЕЉА", "ПОНЕДЕЉАК", "УТОРАК", "СРЕДА", "ЧЕТВРТАК", "ПЕТАК", "СУБОТА"], "ac": ["Нед", "Пон", "Уто", "Сре", "Чет", "Пет", "Суб"], "au": ["НЕД", "ПОН", "УТО", "СРЕ", "ЧЕТ", "ПЕТ", "СУБ"], "mc": ["Јануар", "Фебруар", "Март", "Април", "Мај", "Јун", "Јул", "Август", "Септембар", "Октобар", "Новембар", "Децембар"], "mu": ["ЈАНУАР", "ФЕБРУАР", "МАРТ", "АПРИЛ", "МАЈ", "ЈУН", "ЈУЛ", "АВГУСТ", "СЕПТЕМБАР", "ОКТОБАР", "НОВЕМБАР", "ДЕЦЕМБАР"], "bc": ["Јан", "Феб", "Мар", "Апр", "Мај", "Јун", "Јул", "Авг", "Сеп", "Окт", "Нов", "Дец"], "bu": ["ЈАН", "ФЕБ", "МАР", "АПР", "МАЈ", "ЈУН", "ЈУЛ", "АВГ", "СЕП", "ОКТ", "НОВ", "ДЕЦ"], "x": ["AM", "PM", "Н. Е", "П. Н. Е."]}, "CYRILLIC UZBEK": {"dc": ["Якшанба", "Душанба", "Сешанба", "Чоршанба", "Пайшанба", "Жума", "Шанба"], "du": ["ЯКШАНБА", "ДУШАНБА", "СЕШАНБА", "ЧОРШАНБА", "ПАЙШАНБА", "ЖУМА", "ШАНБА"], "ac": ["Якш", "Дш", "Сш", "Чш", "Пш", "Ж", "Ш"], "au": ["ЯКШ", "ДШ", "СШ", "ЧШ", "ПШ", "Ж", "Ш"], "mc": ["Январ", "Феврал", "Март", "Апрел", "Май", "Июн", "Июл", "Август", "Сентябр", "Октябр", "Ноябр", "Декабр"], "mu": ["ЯНВАР", "ФЕВРАЛ", "МАРТ", "АПРЕЛ", "МАЙ", "ИЮН", "ИЮЛ", "АВГУСТ", "СЕНТЯБР", "ОКТЯБР", "НОЯБР", "ДЕКАБР"], "bc": ["Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"], "bu": ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЙ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"], "x": ["AM", "PM", "", ""]}, "CZECH": {"dc": ["Neděle", "Pondělí", "Úterý", "Středa", "Čtvrtek", "Pátek", "Sobota"], "du": ["NEDĚLE", "PONDĚLÍ", "ÚTERÝ", "STŘEDA", "ČTVRTEK", "PÁTEK", "SOBOTA"], "ac": ["Ne", "Po", "Út", "St", "Čt", "Pá", "So"], "au": ["NE", "PO", "ÚT", "ST", "ČT", "PÁ", "SO"], "mc": ["Leden", "Únor", "Březen", "Duben", "Květen", "Červen", "Červenec", "Srpen", "Září", "Říjen", "Listopad", "Prosinec"], "mu": ["LEDEN", "ÚNOR", "BŘEZEN", "DUBEN", "KVĚTEN", "ČERVEN", "ČERVENEC", "SRPEN", "ZÁŘÍ", "ŘÍJEN", "LISTOPAD", "PROSINEC"], "bc": ["Led", "Úno", "Bře", "Dub", "Kvě", "Čer", "Čvc", "Srp", "Zář", "Říj", "Lis", "Pro"], "bu": ["LED", "ÚNO", "BŘE", "DUB", "KVĚ", "ČER", "ČVC", "SRP", "ZÁŘ", "ŘÍJ", "LIS", "PRO"], "x": ["DOPOLEDNE", "ODPOLEDNE", "N.L.", "PŘ.N.L."]}, "DANISH": {"dc": ["Søndag", "Mandag", "Tirsdag", "Onsdag", "Torsdag", "Fredag", "Lørdag"], "du": ["SØNDAG", "MANDAG", "TIRSDAG", "ONSDAG", "TORSDAG", "FREDAG", "LØRDAG"], "ac": ["Sø", "Ma", "Ti", "On", "To", "Fr", "Lø"], "au": ["SØ", "MA", "TI", "ON", "TO", "FR", "LØ"], "mc": ["Januar", "Februar", "Marts", "April", "Maj", "Juni", "Juli", "August", "September", "Oktober", "November", "December"], "mu": ["JANUAR", "FEBRUAR", "MARTS", "APRIL", "MAJ", "JUNI", "JULI", "AUGUST", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DECEMBER"], "bc": ["Jan", "Feb", "Mar", "Apr", "Maj", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dec"], "bu": ["JAN", "FEB", "MAR", "APR", "MAJ", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEC"], "x": ["AM", "PM", "E.KR.", "F.KR."]}, "DARI": {"dc": ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"], "du": ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"], "ac": ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"], "au": ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"], "mc": ["جنوري", "فبروري", "مارچ", "اپریل", "می", "جون", "جولای", "اګست", "سپتمبر", "اکتوبر", "نومبر", "دسمبر"], "mu": ["جنوري", "فبروري", "مارچ", "اپریل", "می", "جون", "جولای", "اګست", "سپتمبر", "اکتوبر", "نومبر", "دسمبر"], "bc": ["ژانویهٔ", "فوریهٔ", "مارس", "آوریل", "مهٔ", "ژوئن", "ژوئیهٔ", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"], "bu": ["ژانویهٔ", "فوریهٔ", "مارس", "آوریل", "مهٔ", "ژوئن", "ژوئیهٔ", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"], "x": ["غ.م.", "غ.و.", "ق.م.", "م."]}, "DIVEHI": {"dc": ["އާދީއްތަ", "ހޯމަ", "އަންގާރަ", "ބުދަ", "ބުރާސްފަތި", "ހުކުރު", "ހޮނިހިރު"], "du": ["އާދީއްތަ", "ހޯމަ", "އަންގާރަ", "ބުދަ", "ބުރާސްފަތި", "ހުކުރު", "ހޮނިހިރު"], "ac": ["އާދީއްތަ", "ހޯމަ", "އަންގާރަ", "ބުދަ", "ބުރާސްފަތި", "ހުކުރު", "ހޮނިހިރު"], "au": ["އާދީއްތަ", "ހޯމަ", "އަންގާރަ", "ބުދަ", "ބުރާސްފަތި", "ހުކުރު", "ހޮނިހިރު"], "mc": ["ޖަނަވަރީ", "ފެބްރުއަރީ", "މާޗް", "އޭޕްރިލް", "މެއި", "ޖޫން", "ޖުލައި", "އޯގަސްޓް", "ސެޕްޓެމްބަރ", "އޮކްޓޯބަރ", "ނޮވެމްބަރ", "ޑިސެމްބަރ"], "mu": ["ޖަނަވަރީ", "ފެބްރުއަރީ", "މާޗް", "އޭޕްރިލް", "މެއި", "ޖޫން", "ޖުލައި", "އޯގަސްޓް", "ސެޕްޓެމްބަރ", "އޮކްޓޯބަރ", "ނޮވެމްބަރ", "ޑިސެމްބަރ"], "bc": ["ޖަނަވަރީ", "ފެބްރުއަރީ", "މާޗް", "އޭޕްރިލް", "މެއި", "ޖޫން", "ޖުލައި", "އޯގަސްޓް", "ސެޕްޓެމްބަރ", "އޮކްޓޯބަރ", "ނޮވެމްބަރ", "ޑިސެމްބަރ"], "bu": ["ޖަނަވަރީ", "ފެބްރުއަރީ", "މާޗް", "އޭޕްރިލް", "މެއި", "ޖޫން", "ޖުލައި", "އޯގަސްޓް", "ސެޕްޓެމްބަރ", "އޮކްޓޯބަރ", "ނޮވެމްބަރ", "ޑިސެމްބަރ"], "x": ["މކ", "މފ", "AD", "BC"]}, "DUTCH": {"dc": ["Zondag", "Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag", "Zaterdag"], "du": ["ZONDAG", "MAANDAG", "DINSDAG", "WOENSDAG", "DONDERDAG", "VRIJDAG", "ZATERDAG"], "ac": ["Zo", "Ma", "Di", "Wo", "Do", "Vr", "Za"], "au": ["ZO", "MA", "DI", "WO", "DO", "VR", "ZA"], "mc": ["Januari", "Februari", "Maart", "April", "Mei", "Juni", "Juli", "Augustus", "September", "Oktober", "November", "December"], "mu": ["JANUARI", "FEBRUARI", "MAART", "APRIL", "MEI", "JUNI", "JULI", "AUGUSTUS", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DECEMBER"], "bc": ["Jan", "Feb", "Mrt", "Apr", "Mei", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dec"], "bu": ["JAN", "FEB", "MRT", "APR", "MEI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEC"], "x": ["AM", "PM", "N.CHR.", "V.CHR."]}, "EGYPTIAN": {"dc": ["الاحد", "الاثنين", "الثلاثاء", "الاربعاء", "الخميس", "الجمعة", "السبت"], "du": ["الاحد", "الاثنين", "الثلاثاء", "الاربعاء", "الخميس", "الجمعة", "السبت"], "ac": ["الاحد", "الاثنين", "الثلاثاء", "الاربعاء", "الخميس", "الجمعة", "السبت"], "au": ["الاحد", "الاثنين", "الثلاثاء", "الاربعاء", "الخميس", "الجمعة", "السبت"], "mc": ["يناير", "فبراير", "مارس", "ابريل", "مايو", "يونيو", "يوليو", "اغسطس", "سبتمبر", "اكتوبر", "نوفمبر", "ديسمبر"], "mu": ["يناير", "فبراير", "مارس", "ابريل", "مايو", "يونيو", "يوليو", "اغسطس", "سبتمبر", "اكتوبر", "نوفمبر", "ديسمبر"], "bc": ["يناير", "فبراير", "مارس", "ابريل", "مايو", "يونيو", "يوليو", "اغسطس", "سبتمبر", "اكتوبر", "نوفمبر", "ديسمبر"], "bu": ["يناير", "فبراير", "مارس", "ابريل", "مايو", "يونيو", "يوليو", "اغسطس", "سبتمبر", "اكتوبر", "نوفمبر", "ديسمبر"], "x": ["ص", "م", "م", "ق.م"]}, "ENGLISH": {"dc": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], "du": ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"], "ac": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], "au": ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"], "mc": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], "mu": ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"], "bc": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], "bu": ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"], "x": ["AM", "PM", "AD", "BC"]}, "ESTONIAN": {"dc": ["Pühapäev", "Esmaspäev", "Teisipäev", "Kolmapäev", "Neljapäev", "Reede", "Laupäev"], "du": ["PÜHAPÄEV", "ESMASPÄEV", "TEISIPÄEV", "KOLMAPÄEV", "NELJAPÄEV", "REEDE", "LAUPÄEV"], "ac": ["P", "E", "T", "K", "N", "R", "L"], "au": ["P", "E", "T", "K", "N", "R", "L"], "mc": ["Jaanuar", "Veebruar", "Märts", "Aprill", "Mai", "Juuni", "Juuli", "August", "September", "Oktoober", "November", "Detsember"], "mu": ["JAANUAR", "VEEBRUAR", "MÄRTS", "APRILL", "MAI", "JUUNI", "JUULI", "AUGUST", "SEPTEMBER", "OKTOOBER", "NOVEMBER", "DETSEMBER"], "bc": ["Jaan", "Veebr", "Märts", "Apr", "Mai", "Juuni", "Juuli", "Aug", "Sept", "Okt", "Nov", "Dets"], "bu": ["JAAN", "VEEBR", "MÄRTS", "APR", "MAI", "JUUNI", "JUULI", "AUG", "SEPT", "OKT", "NOV", "DETS"], "x": ["E.L.", "P.L.", "M.A.J", "E.M.A"]}, "FINNISH": {"dc": ["Sunnuntai", "Maanantai", "Tiistai", "Keskiviikko", "Torstai", "Perjantai", "Lauantai"], "du": ["SUNNUNTAI", "MAANANTAI", "TIISTAI", "KESKIVIIKKO", "TORSTAI", "PERJANTAI", "LAUANTAI"], "ac": ["Su", "Ma", "Ti", "Ke", "To", "Pe", "La"], "au": ["SU", "MA", "TI", "KE", "TO", "PE", "LA"], "mc": ["Tammikuu", "Helmikuu", "Maaliskuu", "Huhtikuu", "Toukokuu", "Kesäkuu", "Heinäkuu", "Elokuu", "Syyskuu", "Lokakuu", "Marraskuu", "Joulukuu"], "mu": ["TAMMIKUU", "HELMIKUU", "MAALISKUU", "HUHTIKUU", "TOUKOKUU", "KESÄKUU", "HEINÄKUU", "ELOKUU", "SYYSKUU", "LOKAKUU", "MARRASKUU", "JOULUKUU"], "bc": ["Tammi", "Helmi", "Maalis", "Huhti", "Touko", "Kesä", "Heinä", "Elo", "Syys", "Loka", "Marras", "Joulu"], "bu": ["TAMMI", "HELMI", "MAALIS", "HUHTI", "TOUKO", "KESÄ", "HEINÄ", "ELO", "SYYS", "LOKA", "MARRAS", "JOULU"], "x": ["AP.", "IP.", "JKR.", "EKR."]}, "FRENCH": {"dc": ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"], "du": ["DIMANCHE", "LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI", "SAMEDI"], "ac": ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."], "au": ["DIM.", "LUN.", "MAR.", "MER.", "JEU.", "VEN.", "SAM."], "mc": ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"], "mu": ["JANVIER", "FÉVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOÛT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE", "DÉCEMBRE"], "bc": ["Janv.", "Févr.", "Mars", "Avr.", "Mai", "Juin", "Juil.", "Août", "Sept.", "Oct.", "Nov.", "Déc."], "bu": ["JANV.", "FÉVR.", "MARS", "AVR.", "MAI", "JUIN", "JUIL.", "AOÛT", "SEPT.", "OCT.", "NOV.", "DÉC."], "x": ["AM", "PM", "APR.J.-C.", "AV.J.-C."]}, "GEORGIAN": {"dc": ["Კვირა", "Ორშაბათი", "Სამშაბათი", "Ოთხშაბათი", "Ხუთშაბათი", "Პარასკევი", "Შაბათი"], "du": ["ᲙᲕᲘᲠᲐ", "ᲝᲠᲨᲐᲑᲐᲗᲘ", "ᲡᲐᲛᲨᲐᲑᲐᲗᲘ", "ᲝᲗᲮᲨᲐᲑᲐᲗᲘ", "ᲮᲣᲗᲨᲐᲑᲐᲗᲘ", "ᲞᲐᲠᲐᲡᲙᲔᲕᲘ", "ᲨᲐᲑᲐᲗᲘ"], "ac": ["Კვი", "Ორშ", "Სამ", "Ოთხ", "Ხუთ", "Პარ", "Შაბ"], "au": ["ᲙᲕᲘ", "ᲝᲠᲨ", "ᲡᲐᲛ", "ᲝᲗᲮ", "ᲮᲣᲗ", "ᲞᲐᲠ", "ᲨᲐᲑ"], "mc": ["Იანვარი", "Თებერვალი", "Მარტი", "Აპრილი", "Მაისი", "Ივნისი", "Ივლისი", "Აგვისტო", "Სექტემბერი", "Ოქტომბერი", "Ნოემბერი", "Დეკემბერი"], "mu": ["ᲘᲐᲜᲕᲐᲠᲘ", "ᲗᲔᲑᲔᲠᲕᲐᲚᲘ", "ᲛᲐᲠᲢᲘ", "ᲐᲞᲠᲘᲚᲘ", "ᲛᲐᲘᲡᲘ", "ᲘᲕᲜᲘᲡᲘ", "ᲘᲕᲚᲘᲡᲘ", "ᲐᲒᲕᲘᲡᲢᲝ", "ᲡᲔᲥᲢᲔᲛᲑᲔᲠᲘ", "ᲝᲥᲢᲝᲛᲑᲔᲠᲘ", "ᲜᲝᲔᲛᲑᲔᲠᲘ", "ᲓᲔᲙᲔᲛᲑᲔᲠᲘ"], "bc": ["Იან", "Თებ", "Მარ", "Აპრ", "Მაი", "Ივნ", "Ივლ", "Აგვ", "Სექ", "Ოქტ", "Ნოე", "Დეკ"], "bu": ["ᲘᲐᲜ", "ᲗᲔᲑ", "ᲛᲐᲠ", "ᲐᲞᲠ", "ᲛᲐᲘ", "ᲘᲕᲜ", "ᲘᲕᲚ", "ᲐᲒᲕ", "ᲡᲔᲥ", "ᲝᲥᲢ", "ᲜᲝᲔ", "ᲓᲔᲙ"], "x": ["AM", "PM", "ᲐᲮ. Წ.", "ᲫᲕ. Წ."]}, "GERMAN": {"dc": ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"], "du": ["SONNTAG", "MONTAG", "DIENSTAG", "MITTWOCH", "DONNERSTAG", "FREITAG", "SAMSTAG"], "ac": ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"], "au": ["SO", "MO", "DI", "MI", "DO", "FR", "SA"], "mc": ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"], "mu": ["JANUAR", "FEBRUAR", "MÄRZ", "APRIL", "MAI", "JUNI", "JULI", "AUGUST", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DEZEMBER"], "bc": ["Jan", "Feb", "Mrz", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"], "bu": ["JAN", "FEB", "MRZ", "APR", "MAI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEZ"], "x": ["AM", "PM", "N.CHR.", "V.CHR."]}, "GERMAN DIN": {"dc": ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"], "du": ["SONNTAG", "MONTAG", "DIENSTAG", "MITTWOCH", "DONNERSTAG", "FREITAG", "SAMSTAG"], "ac": ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"], "au": ["SO", "MO", "DI", "MI", "DO", "FR", "SA"], "mc": ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"], "mu": ["JANUAR", "FEBRUAR", "MÄRZ", "APRIL", "MAI", "JUNI", "JULI", "AUGUST", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DEZEMBER"], "bc": ["Jan", "Feb", "Mrz", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"], "bu": ["JAN", "FEB", "MRZ", "APR", "MAI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEZ"], "x": ["AM", "PM", "N.CHR.", "V.CHR."]}, "GREEK": {"dc": ["Κυριακή", "Δευτέρα", "Τρίτη", "Τετάρτη", "Πέμπτη", "Παρασκευή", "Σάββατο"], "du": ["ΚΥΡΙΑΚΗ", "ΔΕΥΤΕΡΑ", "ΤΡΙΤΗ", "ΤΕΤΑΡΤΗ", "ΠΕΜΠΤΗ", "ΠΑΡΑΣΚΕΥΗ", "ΣΑΒΒΑΤΟ"], "ac": ["Κυρ", "Δευ", "Τρ", "Τετ", "Πεμ", "Παρ", "Σαβ"], "au": ["ΚΥΡ", "ΔΕΥ", "ΤΡ", "ΤΕΤ", "ΠΕΜ", "ΠΑΡ", "ΣΑΒ"], "mc": ["Ιανουάριος", "Φεβρουάριος", "Μάρτιος", "Απρίλιος", "Μάιος", "Ιούνιος", "Ιούλιος", "Αύγουστος", "Σεπτέμβριος", "Οκτώβριος", "Νοέμβριος", "Δεκέμβριος"], "mu": ["ΙΑΝΟΥΑΡΙΟΣ", "ΦΕΒΡΟΥΑΡΙΟΣ", "ΜΑΡΤΙΟΣ", "ΑΠΡΙΛΙΟΣ", "ΜΑΙΟΣ", "ΙΟΥΝΙΟΣ", "ΙΟΥΛΙΟΣ", "ΑΥΓΟΥΣΤΟΣ", "ΣΕΠΤΕΜΒΡΙΟΣ", "ΟΚΤΩΒΡΙΟΣ", "ΝΟΕΜΒΡΙΟΣ", "ΔΕΚΕΜΒΡΙΟΣ"], "bc": ["Ιαν", "Φεβ", "Μαρ", "Απρ", "Μαϊ", "Ιουν", "Ιουλ", "Αυγ", "Σεπ", "Οκτ", "Νοε", "Δεκ"], "bu": ["ΙΑΝ", "ΦΕΒ", "ΜΑΡ", "ΑΠΡ", "ΜΑΪ", "ΙΟΥΝ", "ΙΟΥΛ", "ΑΥΓ", "ΣΕΠ", "ΟΚΤ", "ΝΟΕ", "ΔΕΚ"], "x": ["ΠΜ", "ΜΜ", "Μ(", "Π("]}, "GUJARATI": {"dc": ["રવિવાર", "સોમવાર", "મંગળવાર", "બુધવાર", "ગુરુવાર", "શુક્રવાર", "શનિવાર"], "du": ["રવિવાર", "સોમવાર", "મંગળવાર", "બુધવાર", "ગુરુવાર", "શુક્રવાર", "શનિવાર"], "ac": ["રવિ", "સોમ", "મંગળ", "બુધ", "ગુરુ", "શુક્ર", "શનિ"], "au": ["રવિ", "સોમ", "મંગળ", "બુધ", "ગુરુ", "શુક્ર", "શનિ"], "mc": ["જાન્યુવારી", "ફેબ્રુવારી", "માર્ચ", "એપ્રિલ", "મે", "જૂન", "જુલાઇ", "ઑગષ્ટ", "સપ્ટેમ્બર", "ઑક્ટોબર", "નવેમ્બર", "ડિસેમ્બર"], "mu": ["જાન્યુવારી", "ફેબ્રુવારી", "માર્ચ", "એપ્રિલ", "મે", "જૂન", "જુલાઇ", "ઑગષ્ટ", "સપ્ટેમ્બર", "ઑક્ટોબર", "નવેમ્બર", "ડિસેમ્બર"], "bc": ["જાન્યુવારી", "ફેબ્રુવારી", "માર્ચ", "એપ્રિલ", "મે", "જૂન", "જુલાઇ", "ઑગષ્ટ", "સપ્ટેમ્બર", "ઑક્ટોબર", "નવેમ્બર", "ડિસેમ્બર"], "bu": ["જાન્યુવારી", "ફેબ્રુવારી", "માર્ચ", "એપ્રિલ", "મે", "જૂન", "જુલાઇ", "ઑગષ્ટ", "સપ્ટેમ્બર", "ઑક્ટોબર", "નવેમ્બર", "ડિસેમ્બર"], "x": ["પૂર્વ મધ્યાહ્ન", "ઉત્તર મધ્યાહ્ન", "ઇ.", "ઇ.પુ."]}, "HEBREW": {"dc": ["יום ראשון", "יום שני", "יום שלישי", "יום רביעי", "יום חמישי", "יום שישי", "שבת"], "du": ["יום ראשון", "יום שני", "יום שלישי", "יום רביעי", "יום חמישי", "יום שישי", "שבת"], "ac": ["א", "ב", "ג", "ד", "ה", "ו", "ש"], "au": ["א", "ב", "ג", "ד", "ה", "ו", "ש"], "mc": ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"], "mu": ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"], "bc": ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"], "bu": ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"], "x": ["AM", "PM", "", "לפנה\"ס"]}, "HINDI": {"dc": ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरूवार", "शुक्रवार", "शनिवार"], "du": ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरूवार", "शुक्रवार", "शनिवार"], "ac": ["रवि", "सोम", "मंगल", "बुध", "गुरू", "शुक्र", "शनि"], "au": ["रवि", "सोम", "मंगल", "बुध", "गुरू", "शुक्र", "शनि"], "mc": ["जनवरी", "फरवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितम्बर", "अक्टूबर", "नवम्बर", "दिसम्बर"], "mu": ["जनवरी", "फरवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितम्बर", "अक्टूबर", "नवम्बर", "दिसम्बर"], "bc": ["जनवरी", "फरवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितम्बर", "अक्टूबर", "नवम्बर", "दिसम्बर"], "bu": ["जनवरी", "फरवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितम्बर", "अक्टूबर", "नवम्बर", "दिसम्बर"], "x": ["प्रातः", "सायः", "सन", "ईसापूर"]}, "HUNGARIAN": {"dc": ["Vasárnap", "Hétfő", "Kedd", "Szerda", "Csütörtök", "Péntek", "Szombat"], "du": ["VASÁRNAP", "HÉTFŐ", "KEDD", "SZERDA", "CSÜTÖRTÖK", "PÉNTEK", "SZOMBAT"], "ac": ["V.", "H.", "K.", "Sze", "Cs.", "P.", "Szo"], "au": ["V.", "H.", "K.", "SZE", "CS.", "P.", "SZO"], "mc": ["Január", "Február", "Március", "Április", "Május", "Június", "Július", "Augusztus", "Szeptember", "Október", "November", "December"], "mu": ["JANUÁR", "FEBRUÁR", "MÁRCIUS", "ÁPRILIS", "MÁJUS", "JÚNIUS", "JÚLIUS", "AUGUSZTUS", "SZEPTEMBER", "OKTÓBER", "NOVEMBER", "DECEMBER"], "bc": ["Jan.", "Febr.", "Márc.", "Ápr.", "Máj.", "Jún.", "Júl.", "Aug.", "Szept.", "Okt.", "Nov.", "Dec."], "bu": ["JAN.", "FEBR.", "MÁRC.", "ÁPR.", "MÁJ.", "JÚN.", "JÚL.", "AUG.", "SZEPT.", "OKT.", "NOV.", "DEC."], "x": ["DE.", "DU.", "I.SZ.", "I.E."]}, "ICELANDIC": {"dc": ["Sunnudagur", "Mánudagur", "Þriðjudagur", "Miðvikudagur", "Fimmtudagur", "Föstudagur", "Laugardagur"], "du": ["SUNNUDAGUR", "MÁNUDAGUR", "ÞRIÐJUDAGUR", "MIÐVIKUDAGUR", "FIMMTUDAGUR", "FÖSTUDAGUR", "LAUGARDAGUR"], "ac": ["Sun", "Mán", "Þri", "Mið", "Fim", "Fös", "Lau"], "au": ["SUN", "MÁN", "ÞRI", "MIÐ", "FIM", "FÖS", "LAU"], "mc": ["Janúar", "Febrúar", "Mars", "Apríl", "Maí", "Júní", "Júlí", "Ágúst", "September", "Október", "Nóvember", "Desember"], "mu": ["JANÚAR", "FEBRÚAR", "MARS", "APRÍL", "MAÍ", "JÚNÍ", "JÚLÍ", "ÁGÚST", "SEPTEMBER", "OKTÓBER", "NÓVEMBER", "DESEMBER"], "bc": ["Jan", "Feb", "Mar", "Apr", "Maí", "Jún", "Júl", "Ágú", "Sep", "Okt", "Nóv", "Des"], "bu": ["JAN", "FEB", "MAR", "APR", "MAÍ", "JÚN", "JÚL", "ÁGÚ", "SEP", "OKT", "NÓV", "DES"], "x": ["F.H.", "E.H.", "E.KR.", "F.KR."]}, "INDONESIAN": {"dc": ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"], "du": ["MINGGU", "SENIN", "SELASA", "RABU", "KAMIS", "JUMAT", "SABTU"], "ac": ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"], "au": ["MIN", "SEN", "SEL", "RAB", "KAM", "JUM", "SAB"], "mc": ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"], "mu": ["JANUARI", "FEBRUARI", "MARET", "APRIL", "MEI", "JUNI", "JULI", "AGUSTUS", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DESEMBER"], "bc": ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt", "Sep", "Okt", "Nov", "Des"], "bu": ["JAN", "FEB", "MAR", "APR", "MEI", "JUN", "JUL", "AGT", "SEP", "OKT", "NOV", "DES"], "x": ["PAGI", "MALAM", "M", "SM"]}, "IRISH": {"dc": ["Dé Domhnaigh", "Dé Luain", "Dé Máirt", "Dé Céadaoin", "Déardaoin", "Dé Haoine", "Dé Sathairn"], "du": ["DÉ DOMHNAIGH", "DÉ LUAIN", "DÉ MÁIRT", "DÉ CÉADAOIN", "DÉARDAOIN", "DÉ HAOINE", "DÉ SATHAIRN"], "ac": ["Domh", "Luan", "Máirt", "Céad", "Déar", "Aoine", "Sath"], "au": ["DOMH", "LUAN", "MÁIRT", "CÉAD", "DÉAR", "AOINE", "SATH"], "mc": ["Eanáir", "Feabhra", "Márta", "Aibreán", "Bealtaine", "Meitheamh", "Iúil", "Lúnasa", "Meán Fómhair", "Deireadh Fómhair", "Samhain", "Nollaig"], "mu": ["EANÁIR", "FEABHRA", "MÁRTA", "AIBREÁN", "BEALTAINE", "MEITHEAMH", "IÚIL", "LÚNASA", "MEÁN FÓMHAIR", "DEIREADH FÓMHAIR", "SAMHAIN", "NOLLAIG"], "bc": ["Ean", "Feabh", "Márta", "Aib", "Beal", "Meith", "Iúil", "Lún", "Mfómh", "Dfómh", "Samh", "Noll"], "bu": ["EAN", "FEABH", "MÁRTA", "AIB", "BEAL", "MEITH", "IÚIL", "LÚN", "MFÓMH", "DFÓMH", "SAMH", "NOLL"], "x": ["A.M.", "P.M.", "AD", "RC"]}, "ITALIAN": {"dc": ["Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato"], "du": ["DOMENICA", "LUNEDÌ", "MARTEDÌ", "MERCOLEDÌ", "GIOVEDÌ", "VENERDÌ", "SABATO"], "ac": ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"], "au": ["DOM", "LUN", "MAR", "MER", "GIO", "VEN", "SAB"], "mc": ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"], "mu": ["GENNAIO", "FEBBRAIO", "MARZO", "APRILE", "MAGGIO", "GIUGNO", "LUGLIO", "AGOSTO", "SETTEMBRE", "OTTOBRE", "NOVEMBRE", "DICEMBRE"], "bc": ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"], "bu": ["GEN", "FEB", "MAR", "APR", "MAG", "GIU", "LUG", "AGO", "SET", "OTT", "NOV", "DIC"], "x": ["AM", "PM", "DC", "AC"]}, "JAPANESE": {"dc": ["日曜日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日"], "du": ["日曜日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日"], "ac": ["日", "月", "火", "水", "木", "金", "土"], "au": ["日", "月", "火", "水", "木", "金", "土"], "mc": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"], "mu": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"], "bc": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"], "bu": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"], "x": ["午前", "午後", "西暦", "紀元前"]}, "KANNADA": {"dc": ["ಭಾನುವಾರ", "ಸೋಮವಾರ", "ಮಂಗಳವಾರ", "ಬುಧವಾರ", "ಗುರುವಾರ", "ಶುಕ್ರವಾರ", "ಶನಿವಾರ"], "du": ["ಭಾನುವಾರ", "ಸೋಮವಾರ", "ಮಂಗಳವಾರ", "ಬುಧವಾರ", "ಗುರುವಾರ", "ಶುಕ್ರವಾರ", "ಶನಿವಾರ"], "ac": ["ಭಾನು", "ಸೋಮ", "ಮಂಗಳ", "ಬುಧು", "ಗುರು", "ಶುಕ್ರ", "ಶನಿ"], "au": ["ಭಾನು", "ಸೋಮ", "ಮಂಗಳ", "ಬುಧು", "ಗುರು", "ಶುಕ್ರ", "ಶನಿ"], "mc": ["ಜನವರಿ", "ಫೆಬ್ರವರಿ", "ಮಾರ್ಚ್", "ಏಪ್ರಿಲ್", "ಮೇ", "ಜೂನ್", "ಜುಲೈ", "ಅಗಸ್ಟ್", "ಸೆಪ್ಟಂಬರ್", "ಅಕ್ಟೋಬರ್", "ನವೆಂಬರ್", "ಡಿಸೆಂಬರ್"], "mu": ["ಜನವರಿ", "ಫೆಬ್ರವರಿ", "ಮಾರ್ಚ್", "ಏಪ್ರಿಲ್", "ಮೇ", "ಜೂನ್", "ಜುಲೈ", "ಅಗಸ್ಟ್", "ಸೆಪ್ಟಂಬರ್", "ಅಕ್ಟೋಬರ್", "ನವೆಂಬರ್", "ಡಿಸೆಂಬರ್"], "bc": ["ಜನವರಿ", "ಫೆಬ್ರವರಿ", "ಮಾರ್ಚ್", "ಏಪ್ರಿಲ್", "ಮೇ", "ಜೂನ್", "ಜುಲೈ", "ಅಗಸ್ಟ್", "ಸೆಪ್ಟಂಬರ್", "ಅಕ್ಟೋಬರ್", "ನವೆಂಬರ್", "ಡಿಸೆಂಬರ್"], "bu": ["ಜನವರಿ", "ಫೆಬ್ರವರಿ", "ಮಾರ್ಚ್", "ಏಪ್ರಿಲ್", "ಮೇ", "ಜೂನ್", "ಜುಲೈ", "ಅಗಸ್ಟ್", "ಸೆಪ್ಟಂಬರ್", "ಅಕ್ಟೋಬರ್", "ನವೆಂಬರ್", "ಡಿಸೆಂಬರ್"], "x": ["ಪೂರ್ವಾಹ್ನ", "ಅಪರಾಹ್ನ", "ಕ್ರಿ.ಶ.", "ಕ್ರಿ.ಪೂ."]}, "KHMER": {"dc": ["ថ្ងៃអាទិត្យ", "ថ្ងៃច័ន្ទ", "ថ្ងៃអង្គារ", "ថ្ងៃពុធ", "ថ្ងៃព្រហស្បតិ៍", "ថ្ងៃសុក្រ", "ថ្ងៃសៅរ៍"], "du": ["ថ្ងៃអាទិត្យ", "ថ្ងៃច័ន្ទ", "ថ្ងៃអង្គារ", "ថ្ងៃពុធ", "ថ្ងៃព្រហស្បតិ៍", "ថ្ងៃសុក្រ", "ថ្ងៃសៅរ៍"], "ac": ["អា", "ច", "អ", "ពុ", "ព្រ", "សុ", "ស"], "au": ["អា", "ច", "អ", "ពុ", "ព្រ", "សុ", "ស"], "mc": ["មករា", "កុម្ភៈ", "មិនា", "មេសា", "ឧសភា", "មិថុនា", "កក្កដា", "សីហា", "កញ្ញា", "តុលា", "វិច្ឆិកា", "ធ្នូ"], "mu": ["មករា", "កុម្ភៈ", "មិនា", "មេសា", "ឧសភា", "មិថុនា", "កក្កដា", "សីហា", "កញ្ញា", "តុលា", "វិច្ឆិកា", "ធ្នូ"], "bc": ["១", "២", "៣", "៤", "៥", "៦", "៧", "៨", "៩", "១០", "១១", "១២"], "bu": ["១", "២", "៣", "៤", "៥", "៦", "៧", "៨", "៩", "១០", "១១", "១២"], "x": ["ព្រឹក", "ល្ងាច", "គ.ស.", "មុន​"]}, "KOREAN": {"dc": ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"], "du": ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"], "ac": ["일", "월", "화", "수", "목", "금", "토"], "au": ["일", "월", "화", "수", "목", "금", "토"], "mc": ["1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"], "mu": ["1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"], "bc": ["1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"], "bu": ["1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"], "x": ["오전", "오후", "서기", "기원전"]}, "KYRGYZ": {"dc": ["Жекшемби", "Дүйшөмбү", "Шейшемби", "Шаршемби", "Бейшемби", "Жума", "Ишемби"], "du": ["ЖЕКШЕМБИ", "ДҮЙШӨМБҮ", "ШЕЙШЕМБИ", "ШАРШЕМБИ", "БЕЙШЕМБИ", "ЖУМА", "ИШЕМБИ"], "ac": ["Жек.", "Дүй.", "Шейш.", "Шарш.", "Бейш.", "Жума", "Ишм."], "au": ["ЖЕК.", "ДҮЙ.", "ШЕЙШ.", "ШАРШ.", "БЕЙШ.", "ЖУМА", "ИШМ."], "mc": ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"], "mu": ["ЯНВАРЬ", "ФЕВРАЛЬ", "МАРТ", "АПРЕЛЬ", "МАЙ", "ИЮНЬ", "ИЮЛЬ", "АВГУСТ", "СЕНТЯБРЬ", "ОКТЯБРЬ", "НОЯБРЬ", "ДЕКАБРЬ"], "bc": ["Янв.", "Фев.", "Мар.", "Апр.", "Май", "Июн.", "Июл.", "Авг.", "Сен.", "Окт.", "Ноя.", "Дек."], "bu": ["ЯНВ.", "ФЕВ.", "МАР.", "АПР.", "МАЙ", "ИЮН.", "ИЮЛ.", "АВГ.", "СЕН.", "ОКТ.", "НОЯ.", "ДЕК."], "x": ["ТҢ", "ТК", "ᲐᲮ. Წ.", "ᲫᲕ. Წ."]}, "LAO": {"dc": ["ວັນອາທິດ", "ວັນຈັນ", "ວັນອັງຄານ", "ວັນພຸດ", "ວັນພະຫັດ", "ວັນສຸກ", "ວັນເສົາ"], "du": ["ວັນອາທິດ", "ວັນຈັນ", "ວັນອັງຄານ", "ວັນພຸດ", "ວັນພະຫັດ", "ວັນສຸກ", "ວັນເສົາ"], "ac": ["ອາ.", "ຈ.", "ອ.", "ພ.", "ພຫ.", "ສກ.", "ສ."], "au": ["ອາ.", "ຈ.", "ອ.", "ພ.", "ພຫ.", "ສກ.", "ສ."], "mc": ["ມັງກອນ", "ກຸມພາ", "ມີນາ", "ເມສາ", "ພຶດສະພາ", "ມິຖຸນາ", "ກໍລະກົດ", "ສິງຫາ", "ກັນຍາ", "ຕຸລາ", "ພະຈິກ", "ທັນວາ"], "mu": ["ມັງກອນ", "ກຸມພາ", "ມີນາ", "ເມສາ", "ພຶດສະພາ", "ມິຖຸນາ", "ກໍລະກົດ", "ສິງຫາ", "ກັນຍາ", "ຕຸລາ", "ພະຈິກ", "ທັນວາ"], "bc": ["ມ.ກฮ", "ກ.ພ.", "ມ຅.ນ.", "ມ.ສ..", "ພ.ພ.", "ມິ.ຖ.", "ກ.ລ.", "ສ.ຫ.", "ກ.ຍ.", "ຕ.ລ.", "ພ.ຈ.", "ທ.ວ."], "bu": ["ມ.ກฮ", "ກ.ພ.", "ມ຅.ນ.", "ມ.ສ..", "ພ.ພ.", "ມິ.ຖ.", "ກ.ລ.", "ສ.ຫ.", "ກ.ຍ.", "ຕ.ລ.", "ພ.ຈ.", "ທ.ວ."], "x": ["ເຊົ້າ", "ແລງ", "ຄ.ສ.", "ປີກ່ອນຄິດສະການທີ່"]}, "LATIN AMERICAN SPANISH": {"dc": ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"], "du": ["DOMINGO", "LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO"], "ac": ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"], "au": ["DOM", "LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB"], "mc": ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"], "mu": ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"], "bc": ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"], "bu": ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"], "x": ["AM", "PM", "DC", "AC"]}, "LATIN BOSNIAN": {"dc": ["Nedjelja", "Ponedjeljak", "Utorak", "Srijeda", "Četvrtak", "Petak", "Subota"], "du": ["NEDJELJA", "PONEDJELJAK", "UTORAK", "SRIJEDA", "ČETVRTAK", "PETAK", "SUBOTA"], "ac": ["Ned", "Pon", "Uto", "Sri", "Čet", "Pet", "Sub"], "au": ["NED", "PON", "UTO", "SRI", "ČET", "PET", "SUB"], "mc": ["Januar", "Februar", "Mart", "April", "Mj", "Juni", "Juli", "August", "Septembar", "Oktobar", "Novembar", "Decembar"], "mu": ["JANUAR", "FEBRUAR", "MART", "APRIL", "MJ", "JUNI", "JULI", "AUGUST", "SEPTEMBAR", "OKTOBAR", "NOVEMBAR", "DECEMBAR"], "bc": ["Jan", "Feb", "Mar", "Apr", "Maj", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dec"], "bu": ["JAN", "FEB", "MAR", "APR", "MAJ", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEC"], "x": ["AM", "PM", "N.E.", "P.N.E."]}, "LATIN SERBIAN": {"dc": ["Nedelja", "Ponedeljak", "Utorak", "Sreda", "Četvrtak", "Petak", "Subota"], "du": ["NEDELJA", "PONEDELJAK", "UTORAK", "SREDA", "ČETVRTAK", "PETAK", "SUBOTA"], "ac": ["Ned", "Pon", "Uto", "Sre", "Čet", "Pet", "Sub"], "au": ["NED", "PON", "UTO", "SRE", "ČET", "PET", "SUB"], "mc": ["Januar", "Februar", "Mart", "April", "Maj", "Jun", "Jul", "Avgust", "Septembar", "Oktobar", "Novembar", "Decembar"], "mu": ["JANUAR", "FEBRUAR", "MART", "APRIL", "MAJ", "JUN", "JUL", "AVGUST", "SEPTEMBAR", "OKTOBAR", "NOVEMBAR", "DECEMBAR"], "bc": ["Jan", "Feb", "Mar", "Apr", "Maj", "Jun", "Jul", "Avg", "Sep", "Okt", "Nov", "Dec"], "bu": ["JAN", "FEB", "MAR", "APR", "MAJ", "JUN", "JUL", "AVG", "SEP", "OKT", "NOV", "DEC"], "x": ["AM", "PM", "", ""]}, "LATIN UZBEK": {"dc": ["Yakshanba", "Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba"], "du": ["YAKSHANBA", "DUSHANBA", "SESHANBA", "CHORSHANBA", "PAYSHANBA", "JUMA", "SHANBA"], "ac": ["Yak.", "Dsh.", "Sesh.", "Chr.", "Psh.", "Jm.", "Sh."], "au": ["YAK.", "DSH.", "SESH.", "CHR.", "PSH.", "JM.", "SH."], "mc": ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentyabr", "Oktyabr", "Noyabr", "Dekabr"], "mu": ["YANVAR", "FEVRAL", "MART", "APREL", "MAY", "IYUN", "IYUL", "AVGUST", "SENTYABR", "OKTYABR", "NOYABR", "DEKABR"], "bc": ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentyabr", "Oktyabr", "Noyabr", "Dekabr"], "bu": ["YANVAR", "FEVRAL", "MART", "APREL", "MAY", "IYUN", "IYUL", "AVGUST", "SENTYABR", "OKTYABR", "NOYABR", "DEKABR"], "x": ["AM", "PM", "", ""]}, "LATVIAN": {"dc": ["Svētdiena", "Pirmdiena", "Otrdiena", "Trešdiena", "Ceturtdiena", "Piektdiena", "Sestdiena"], "du": ["SVĒTDIENA", "PIRMDIENA", "OTRDIENA", "TREŠDIENA", "CETURTDIENA", "PIEKTDIENA", "SESTDIENA"], "ac": ["Sv", "Pr", "Ot", "Tr", "Ce", "Pk", "Se"], "au": ["SV", "PR", "OT", "TR", "CE", "PK", "SE"], "mc": ["Janvāris", "Februāris", "Marts", "Aprīlis", "Maijs", "Jūnijs", "Jūlijs", "Augusts", "Septembris", "Oktobris", "Novembris", "Decembris"], "mu": ["JANVĀRIS", "FEBRUĀRIS", "MARTS", "APRĪLIS", "MAIJS", "JŪNIJS", "JŪLIJS", "AUGUSTS", "SEPTEMBRIS", "OKTOBRIS", "NOVEMBRIS", "DECEMBRIS"], "bc": ["Jan", "Feb", "Mar", "Apr", "Mai", "Jūn", "Jūl", "Aug", "Sep", "Okt", "Nov", "Dec"], "bu": ["JAN", "FEB", "MAR", "APR", "MAI", "JŪN", "JŪL", "AUG", "SEP", "OKT", "NOV", "DEC"], "x": ["PIRMS P.", "PĒC P.", "PĒC KR.", "PR. KR."]}, "LITHUANIAN": {"dc": ["Sekmadienis", "Pirmadienis", "Antradienis", "Trečiadienis", "Ketvirtadienis", "Penktadienis", "Šeštadienis"], "du": ["SEKMADIENIS", "PIRMADIENIS", "ANTRADIENIS", "TREČIADIENIS", "KETVIRTADIENIS", "PENKTADIENIS", "ŠEŠTADIENIS"], "ac": ["Sk", "Pr", "An", "Tr", "Kt", "Pn", "Št"], "au": ["SK", "PR", "AN", "TR", "KT", "PN", "ŠT"], "mc": ["Sausio", "Vasario", "Kovo", "Balandžio", "Gegužės", "Birželio", "Liepos", "Rugpjūčio", "Rugsėjo", "Spalio", "Lapkričio", "Gruodžio"], "mu": ["SAUSIO", "VASARIO", "KOVO", "BALANDŽIO", "GEGUŽĖS", "BIRŽELIO", "LIEPOS", "RUGPJŪČIO", "RUGSĖJO", "SPALIO", "LAPKRIČIO", "GRUODŽIO"], "bc": ["Sau", "Vas", "Kov", "Bal", "Geg", "Bir", "Lie", "Rgp", "Rgs", "Spl", "Lap", "Grd"], "bu": ["SAU", "VAS", "KOV", "BAL", "GEG", "BIR", "LIE", "RGP", "RGS", "SPL", "LAP", "GRD"], "x": ["AM", "PM", "PO KR.", "PR.KR."]}, "MACEDONIAN": {"dc": ["Недела", "Понеделник", "Вторник", "Среда", "Четврток", "Петок", "Сабота"], "du": ["НЕДЕЛА", "ПОНЕДЕЛНИК", "ВТОРНИК", "СРЕДА", "ЧЕТВРТОК", "ПЕТОК", "САБОТА"], "ac": ["Нед", "Пон", "Втр", "Срд", "Чет", "Пет", "Саб"], "au": ["НЕД", "ПОН", "ВТР", "СРД", "ЧЕТ", "ПЕТ", "САБ"], "mc": ["Јануари", "Февруари", "Март", "Април", "Мај", "Јуни", "Јули", "Август", "Септември", "Октомври", "Ноември", "Декември"], "mu": ["ЈАНУАРИ", "ФЕВРУАРИ", "МАРТ", "АПРИЛ", "МАЈ", "ЈУНИ", "ЈУЛИ", "АВГУСТ", "СЕПТЕМВРИ", "ОКТОМВРИ", "НОЕМВРИ", "ДЕКЕМВРИ"], "bc": ["Јан", "Фев", "Мар", "Апр", "Мај", "Јун", "Јул", "Авг", "Сеп", "Окт", "Ное", "Дек"], "bu": ["ЈАН", "ФЕВ", "МАР", "АПР", "МАЈ", "ЈУН", "ЈУЛ", "АВГ", "СЕП", "ОКТ", "НОЕ", "ДЕК"], "x": ["AM", "PM", "АЕ.", "ПР.Н.Е."]}, "MALAY": {"dc": ["Ahad", "Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu"], "du": ["AHAD", "ISNIN", "SELASA", "RABU", "KHAMIS", "JUMAAT", "SABTU"], "ac": ["Ahad", "Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu"], "au": ["AHAD", "ISNIN", "SELASA", "RABU", "KHAMIS", "JUMAAT", "SABTU"], "mc": ["Januari", "Februari", "Mac", "April", "Mei", "Jun", "Julai", "Ogos", "September", "Oktober", "November", "Disember"], "mu": ["JANUARI", "FEBRUARI", "MAC", "APRIL", "MEI", "JUN", "JULAI", "OGOS", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DISEMBER"], "bc": ["Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ogo", "Sep", "Okt", "Nov", "Dis"], "bu": ["JAN", "FEB", "MAC", "APR", "MEI", "JUN", "JUL", "OGO", "SEP", "OKT", "NOV", "DIS"], "x": ["PG", "PTG/MLM", "MASIHI", "SM"]}, "MALAYALAM": {"dc": ["ഞായര്ആഴ്ച", "തിങ്കള്ആഴ്ച", "ചൊവ്വആഴ്ച", "ബുധന്ആഴ്ച", "വ്യാഴംആഴ്ച", "വെള്ളിആഴ്ച", "ശനിആഴ്ച"], "du": ["ഞായര്ആഴ്ച", "തിങ്കള്ആഴ്ച", "ചൊവ്വആഴ്ച", "ബുധന്ആഴ്ച", "വ്യാഴംആഴ്ച", "വെള്ളിആഴ്ച", "ശനിആഴ്ച"], "ac": ["ഞായര്", "തിങ്കള്", "ചൊവ്വ", "ബുധന്", "വ്യാഴം", "വെള്ളി", "ശനി"], "au": ["ഞായര്", "തിങ്കള്", "ചൊവ്വ", "ബുധന്", "വ്യാഴം", "വെള്ളി", "ശനി"], "mc": ["ജനവരി", "ഫെബ്രവരി", "മാര്ച്ച്", "ഏപ്രില്", "മെയ്", "ജൂണ്", "ജൂലൈ", "ആഗസ്റ്റ്", "സെപ്തംബര്", "ഒക്ടോബര്", "നവംബര്", "ഡിസംബര്"], "mu": ["ജനവരി", "ഫെബ്രവരി", "മാര്ച്ച്", "ഏപ്രില്", "മെയ്", "ജൂണ്", "ജൂലൈ", "ആഗസ്റ്റ്", "സെപ്തംബര്", "ഒക്ടോബര്", "നവംബര്", "ഡിസംബര്"], "bc": ["ജനവരി", "ഫെബ്രവരി", "മാര്ച്ച്", "ഏപ്രില്", "മെയ്", "ജൂണ്", "ജൂലൈ", "ആഗസ്റ്റ്", "സെപ്തംബര്", "ഒക്ടോബര്", "നവംബര്", "ഡിസംബര്"], "bu": ["ജനവരി", "ഫെബ്രവരി", "മാര്ച്ച്", "ഏപ്രില്", "മെയ്", "ജൂണ്", "ജൂലൈ", "ആഗസ്റ്റ്", "സെപ്തംബര്", "ഒക്ടോബര്", "നവംബര്", "ഡിസംബര്"], "x": ["രാവിലെ", "വൈകുന്നേരം", "കൃ.വ.", "കൃ.മു."]}, "MALTESE": {"dc": ["Il-Ħadd", "It-Tnejn", "It-Tlieta", "L-Erbgħa", "Il-Ħamis", "Il-Ġimgħa", "Is-Sibt"], "du": ["IL-ĦADD", "IT-TNEJN", "IT-TLIETA", "L-ERBGĦA", "IL-ĦAMIS", "IL-ĠIMGĦA", "IS-SIBT"], "ac": ["Ħad", "Tne", "Tli", "Erb", "Ħam", "Ġim", "Sib"], "au": ["ĦAD", "TNE", "TLI", "ERB", "ĦAM", "ĠIM", "SIB"], "mc": ["Jannar", "Frar", "Marzu", "April", "Mejju", "Ġunju", "Lulju", "Awissu", "Settembru", "Ottubru", "Novembru", "Diċembru"], "mu": ["JANNAR", "FRAR", "MARZU", "APRIL", "MEJJU", "ĠUNJU", "LULJU", "AWISSU", "SETTEMBRU", "OTTUBRU", "NOVEMBRU", "DIĊEMBRU"], "bc": ["Jan", "Fra", "Mar", "Apr", "Mej", "Ġun", "Lul", "Awi", "Set", "Ott", "Nov", "Diċ"], "bu": ["JAN", "FRA", "MAR", "APR", "MEJ", "ĠUN", "LUL", "AWI", "SET", "OTT", "NOV", "DIĊ"], "x": ["QN", "WN", "WK", "QK"]}, "MARATHI": {"dc": ["रविवार", "सोमवार", "मंगळवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"], "du": ["रविवार", "सोमवार", "मंगळवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"], "ac": ["रवि", "सोम", "मंगळ", "बुध", "गुरु", "शुक्र", "शनि"], "au": ["रवि", "सोम", "मंगळ", "बुध", "गुरु", "शुक्र", "शनि"], "mc": ["जानेवारी", "फेब्रृवारी", "मार्च", "एप्रील", "मे", "जून", "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"], "mu": ["जानेवारी", "फेब्रृवारी", "मार्च", "एप्रील", "मे", "जून", "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"], "bc": ["जानेवारी", "फेब्रृवारी", "मार्च", "एप्रील", "मे", "जून", "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"], "bu": ["जानेवारी", "फेब्रृवारी", "मार्च", "एप्रील", "मे", "जून", "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"], "x": ["सकाळ", "सायं", "इ.", "इ.पु."]}, "MEXICAN SPANISH": {"dc": ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"], "du": ["DOMINGO", "LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO"], "ac": ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"], "au": ["DOM", "LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB"], "mc": ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"], "mu": ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"], "bc": ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"], "bu": ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"], "x": ["AM", "PM", "DC", "AC"]}, "NEPALI": {"dc": ["आइतबार", "सोमबार", "मङ्गलबार", "बुधबार", "बिहीबार", "शुक्रबार", "शनिबार"], "du": ["आइतबार", "सोमबार", "मङ्गलबार", "बुधबार", "बिहीबार", "शुक्रबार", "शनिबार"], "ac": ["आइत", "सोम", "मङ्गल", "बुध", "बिही", "शुक्र", "शनि"], "au": ["आइत", "सोम", "मङ्गल", "बुध", "बिही", "शुक्र", "शनि"], "mc": ["जनवरी", "फेब्रुअरी", "मार्च", "अप्रिल", "मे", "जुन", "जुलाई", "अगस्त", "सेप्टेम्बर", "अक्टोबर", "नोभेम्बर", "डिसेम्बर"], "mu": ["जनवरी", "फेब्रुअरी", "मार्च", "अप्रिल", "मे", "जुन", "जुलाई", "अगस्त", "सेप्टेम्बर", "अक्टोबर", "नोभेम्बर", "डिसेम्बर"], "bc": ["जन", "फेब", "मार्च", "अप्रि", "मे", "जुन", "जुला", "अग", "सेप्ट", "अक्टो", "विहानी", "बेलुकी"], "bu": ["जन", "फेब", "मार्च", "अप्रि", "मे", "जुन", "जुला", "अग", "सेप्ट", "अक्टो", "विहानी", "बेलुकी"], "x": ["विहानी", "बेलुकी", "सन्", "ईसा पूर्व"]}, "NORWEGIAN": {"dc": ["Søndag", "Mandag", "Tirsdag", "Onsdag", "Torsdag", "Fredag", "Lørdag"], "du": ["SØNDAG", "MANDAG", "TIRSDAG", "ONSDAG", "TORSDAG", "FREDAG", "LØRDAG"], "ac": ["Sø", "Ma", "Ti", "On", "To", "Fr", "Lø"], "au": ["SØ", "MA", "TI", "ON", "TO", "FR", "LØ"], "mc": ["Januar", "Februar", "Mars", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Desember"], "mu": ["JANUAR", "FEBRUAR", "MARS", "APRIL", "MAI", "JUNI", "JULI", "AUGUST", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DESEMBER"], "bc": ["Jan", "Feb", "Mar", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Des"], "bu": ["JAN", "FEB", "MAR", "APR", "MAI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DES"], "x": ["AM", "PM", "E.KR.", "F.KR."]}, "ORIYA": {"dc": ["ରବିବାର", "ସୋମବାର", "ମଂଗଳବାର", "ବୁଧବାର", "ଗୁରୂବାର", "ଶୁକ୍ରବାର", "ଶନିବାର"], "du": ["ରବିବାର", "ସୋମବାର", "ମଂଗଳବାର", "ବୁଧବାର", "ଗୁରୂବାର", "ଶୁକ୍ରବାର", "ଶନିବାର"], "ac": ["ରବି", "ସୋମ", "ମଂଗଳ", "ବୁଧ", "ଗୁରୂ", "ଶୁକ୍ର", "ଶନି"], "au": ["ରବି", "ସୋମ", "ମଂଗଳ", "ବୁଧ", "ଗୁରୂ", "ଶୁକ୍ର", "ଶନି"], "mc": ["ଜାନୁଆରୀ", "େଫେବ୍ରୁଆରୀ", "ମାର୍ଚ୍ଚ", "ଏପ୍ରିଲ୍", "ମଈ", "ଜୁନ୍", "ଜୁଲାଇ", "ଅଗଷ୍ଟ", "ସେପ୍ଟେମ୍ବର", "ଅକ୍ଟୋବର", "ନଭେମ୍ବର", "ଡିସେମ୍ବର"], "mu": ["ଜାନୁଆରୀ", "େଫେବ୍ରୁଆରୀ", "ମାର୍ଚ୍ଚ", "ଏପ୍ରିଲ୍", "ମଈ", "ଜୁନ୍", "ଜୁଲାଇ", "ଅଗଷ୍ଟ", "ସେପ୍ଟେମ୍ବର", "ଅକ୍ଟୋବର", "ନଭେମ୍ବର", "ଡିସେମ୍ବର"], "bc": ["ଜାନୁଆରୀ", "େଫେବ୍ରୁଆରୀ", "ମାର୍ଚ୍ଚ", "ଏପ୍ରିଲ୍", "ମଈ", "ଜୁନ୍", "ଜୁଲାଇ", "ଅଗଷ୍ଟ", "ସେପ୍ଟେମ୍ବର", "ଅକ୍ଟୋବର", "ନଭେମ୍ବର", "ଡିସେମ୍ବର"], "bu": ["ଜାନୁଆରୀ", "େଫେବ୍ରୁଆରୀ", "ମାର୍ଚ୍ଚ", "ଏପ୍ରିଲ୍", "ମଈ", "ଜୁନ୍", "ଜୁଲାଇ", "ଅଗଷ୍ଟ", "ସେପ୍ଟେମ୍ବର", "ଅକ୍ଟୋବର", "ନଭେମ୍ବର", "ଡିସେମ୍ବର"], "x": ["ପ୍ରାତଃ", "ସାଯଃ", "ଇ.", "ଇ.ପୁ."]}, "PERSIAN": {"dc": ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"], "du": ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"], "ac": ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"], "au": ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"], "mc": ["ژانویهٔ", "فوریهٔ", "مارس", "آوریل", "مهٔ", "ژوئن", "ژوئیهٔ", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"], "mu": ["ژانویهٔ", "فوریهٔ", "مارس", "آوریل", "مهٔ", "ژوئن", "ژوئیهٔ", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"], "bc": ["ژانویهٔ", "فوریهٔ", "مارس", "آوریل", "مهٔ", "ژوئن", "ژوئیهٔ", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"], "bu": ["ژانویهٔ", "فوریهٔ", "مارس", "آوریل", "مهٔ", "ژوئن", "ژوئیهٔ", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"], "x": ["ق.ظ", "ب.ظ", "م.", "ق.م."]}, "POLISH": {"dc": ["Niedziela", "Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota"], "du": ["NIEDZIELA", "PONIEDZIAŁEK", "WTOREK", "ŚRODA", "CZWARTEK", "PIĄTEK", "SOBOTA"], "ac": ["N", "Pn", "Wt", "Śr", "Cz", "Pt", "So"], "au": ["N", "PN", "WT", "ŚR", "CZ", "PT", "SO"], "mc": ["Styczeń", "Luty", "Marzec", "Kwiecień", "Maj", "Czerwiec", "Lipiec", "Sierpień", "Wrzesień", "Październik", "Listopad", "Grudzień"], "mu": ["STYCZEŃ", "LUTY", "MARZEC", "KWIECIEŃ", "MAJ", "CZERWIEC", "LIPIEC", "SIERPIEŃ", "WRZESIEŃ", "PAŹDZIERNIK", "LISTOPAD", "GRUDZIEŃ"], "bc": ["Sty", "Lut", "Mar", "Kwi", "Maj", "Cze", "Lip", "Sie", "Wrz", "Paź", "Lis", "Gru"], "bu": ["STY", "LUT", "MAR", "KWI", "MAJ", "CZE", "LIP", "SIE", "WRZ", "PAŹ", "LIS", "GRU"], "x": ["PRZED. POŁ.", "PO. POŁ.", "N.E.", "P.N.E."]}, "PORTUGUESE": {"dc": ["Domingo", "Segunda-Feira", "Terça-Feira", "Quarta-Feira", "Quinta-Feira", "Sexta-Feira", "Sábado"], "du": ["DOMINGO", "SEGUNDA-FEIRA", "TERÇA-FEIRA", "QUARTA-FEIRA", "QUINTA-FEIRA", "SEXTA-FEIRA", "SÁBADO"], "ac": ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"], "au": ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"], "mc": ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"], "mu": ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"], "bc": ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"], "bu": ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"], "x": ["AM", "PM", "DC", "AC"]}, "PUNJABI": {"dc": ["ਐਤਵਾਰ", "ਸੋਮਵਾਰ", "ਮੰਗਲਵਾਰ", "ਬੁੱਧਵਾਰ", "ਵੀਰਵਾਰ", "ਸ਼ੁੱਕਰਵਾਰ", "ਸ਼ਨਿਚੱਰਵਾਰ"], "du": ["ਐਤਵਾਰ", "ਸੋਮਵਾਰ", "ਮੰਗਲਵਾਰ", "ਬੁੱਧਵਾਰ", "ਵੀਰਵਾਰ", "ਸ਼ੁੱਕਰਵਾਰ", "ਸ਼ਨਿਚੱਰਵਾਰ"], "ac": ["ਐਤ", "ਸੋਮ", "ਮੰਗਲ", "ਬੁੱਧ", "ਵੀਰ", "ਸ਼ੁੱਕਰ", "ਸ਼ਨਿਚੱਰ"], "au": ["ਐਤ", "ਸੋਮ", "ਮੰਗਲ", "ਬੁੱਧ", "ਵੀਰ", "ਸ਼ੁੱਕਰ", "ਸ਼ਨਿਚੱਰ"], "mc": ["ਜਨਵਰੀ", "ਫਰਵਰੀ", "ਮਾਰਚ", "ਅਪ੍ਰੈਲ", "ਮਈ", "ਜੂਨ", "ਜੁਲਾਈ", "ਅਗੱਸਤ", "ਸਤੰਬਰ", "ਅਕਤੂਬਰ", "ਨਵੰਬਰ", "ਦਸੰਬਰ"], "mu": ["ਜਨਵਰੀ", "ਫਰਵਰੀ", "ਮਾਰਚ", "ਅਪ੍ਰੈਲ", "ਮਈ", "ਜੂਨ", "ਜੁਲਾਈ", "ਅਗੱਸਤ", "ਸਤੰਬਰ", "ਅਕਤੂਬਰ", "ਨਵੰਬਰ", "ਦਸੰਬਰ"], "bc": ["ਜਨਵਰੀ", "ਫਰਵਰੀ", "ਮਾਰਚ", "ਅਪ੍ਰੈਲ", "ਮਈ", "ਜੂਨ", "ਜੁਲਾਈ", "ਅਗੱਸਤ", "ਸਤੰਬਰ", "ਅਕਤੂਬਰ", "ਨਵੰਬਰ", "ਦਸੰਬਰ"], "bu": ["ਜਨਵਰੀ", "ਫਰਵਰੀ", "ਮਾਰਚ", "ਅਪ੍ਰੈਲ", "ਮਈ", "ਜੂਨ", "ਜੁਲਾਈ", "ਅਗੱਸਤ", "ਸਤੰਬਰ", "ਅਕਤੂਬਰ", "ਨਵੰਬਰ", "ਦਸੰਬਰ"], "x": ["ਸਵੇਰੇ", "ਸ਼ਾਮ", "ਈ.", "ਈ.ਪੂ."]}, "ROMANIAN": {"dc": ["Duminică", "Luni", "Marţi", "Miercuri", "Joi", "Vineri", "Sâmbătă"], "du": ["DUMINICĂ", "LUNI", "MARŢI", "MIERCURI", "JOI", "VINERI", "SÂMBĂTĂ"], "ac": ["D", "L", "Ma", "Mi", "J", "V", "S"], "au": ["D", "L", "MA", "MI", "J", "V", "S"], "mc": ["Ianuarie", "Februarie", "Martie", "Aprilie", "Mai", "Iunie", "Iulie", "August", "Septembrie", "Octombrie", "Noiembrie", "Decembrie"], "mu": ["IANUARIE", "FEBRUARIE", "MARTIE", "APRILIE", "MAI", "IUNIE", "IULIE", "AUGUST", "SEPTEMBRIE", "OCTOMBRIE", "NOIEMBRIE", "DECEMBRIE"], "bc": ["Ian", "Feb", "Mar", "Apr", "Mai", "Iun", "Iul", "Aug", "Sep", "Oct", "Noi", "Dec"], "bu": ["IAN", "FEB", "MAR", "APR", "MAI", "IUN", "IUL", "AUG", "SEP", "OCT", "NOI", "DEC"], "x": ["AM", "PM", "EN", "ÎEN"]}, "RUSSIAN": {"dc": ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"], "du": ["ВОСКРЕСЕНЬЕ", "ПОНЕДЕЛЬНИК", "ВТОРНИК", "СРЕДА", "ЧЕТВЕРГ", "ПЯТНИЦА", "СУББОТА"], "ac": ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"], "au": ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"], "mc": ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"], "mu": ["ЯНВАРЬ", "ФЕВРАЛЬ", "МАРТ", "АПРЕЛЬ", "МАЙ", "ИЮНЬ", "ИЮЛЬ", "АВГУСТ", "СЕНТЯБРЬ", "ОКТЯБРЬ", "НОЯБРЬ", "ДЕКАБРЬ"], "bc": ["Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"], "bu": ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЙ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"], "x": ["AM", "PM", "Н.З.", "ДО Н.З."]}, "SIMPLIFIED CHINESE": {"dc": ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"], "du": ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"], "ac": ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"], "au": ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"], "mc": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"], "mu": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"], "bc": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"], "bu": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"], "x": ["上午", "下午", "公元", "公元前"]}, "SINHALA": {"dc": ["ඉරිදා", "සඳුදා", "අඟහරුවාදා", "බදාදා", "බ්‍රහස්පතින්දා", "සිකුරාදා", "සෙනසුරාදා"], "du": ["ඉරිදා", "සඳුදා", "අඟහරුවාදා", "බදාදා", "බ්‍රහස්පතින්දා", "සිකුරාදා", "සෙනසුරාදා"], "ac": ["ඉරි", "සඳු", "අඟ", "බදා", "බ්‍රහ", "සිකු", "සෙන"], "au": ["ඉරි", "සඳු", "අඟ", "බදා", "බ්‍රහ", "සිකු", "සෙන"], "mc": ["ජනවාරි", "පෙබරවාරි", "මාර්තු", "අප්‍රේල්", "මැයි", "ජූනි", "ජූලි", "අගෝස්තු", "සැප්තැම්බර්", "ඔක්තෝබර්", "නොවැම්බර්", "දෙසැම්බර්"], "mu": ["ජනවාරි", "පෙබරවාරි", "මාර්තු", "අප්‍රේල්", "මැයි", "ජූනි", "ජූලි", "අගෝස්තු", "සැප්තැම්බර්", "ඔක්තෝබර්", "නොවැම්බර්", "දෙසැම්බර්"], "bc": ["ජන", "පෙබ", "මාර්තු", "අප්‍රේල්", "මැයි", "ජූනි", "ජූලි", "අගෝ", "සැප්", "ඔක්", "නොවැ", "දෙසැ"], "bu": ["ජන", "පෙබ", "මාර්තු", "අප්‍රේල්", "මැයි", "ජූනි", "ජූලි", "අගෝ", "සැප්", "ඔක්", "නොවැ", "දෙසැ"], "x": ["පෙ.ව.", "ප.ව.", "ක්‍රි.ව.", "ක්‍රි.පූ."]}, "SLOVAK": {"dc": ["Nedeľa", "Pondelok", "Utorok", "Streda", "Štvrtok", "Piatok", "Sobota"], "du": ["NEDEĽA", "PONDELOK", "UTOROK", "STREDA", "ŠTVRTOK", "PIATOK", "SOBOTA"], "ac": ["Ne", "Po", "Ut", "St", "Št", "Pi", "So"], "au": ["NE", "PO", "UT", "ST", "ŠT", "PI", "SO"], "mc": ["Január", "Február", "Marec", "Apríl", "Máj", "Jún", "Júl", "August", "September", "Október", "November", "December"], "mu": ["JANUÁR", "FEBRUÁR", "MAREC", "APRÍL", "MÁJ", "JÚN", "JÚL", "AUGUST", "SEPTEMBER", "OKTÓBER", "NOVEMBER", "DECEMBER"], "bc": ["Jan", "Feb", "Mar", "Apr", "Máj", "Jún", "Júl", "Aug", "Sep", "Okt", "Nov", "Dec"], "bu": ["JAN", "FEB", "MAR", "APR", "MÁJ", "JÚN", "JÚL", "AUG", "SEP", "OKT", "NOV", "DEC"], "x": ["DOPOLUDNIE", "POPOLUDNIE", "N.L.", "PR.N.L."]}, "SLOVENIAN": {"dc": ["Nedelja", "Ponedeljek", "Torek", "Sreda", "Četrtek", "Petek", "Sobota"], "du": ["NEDELJA", "PONEDELJEK", "TOREK", "SREDA", "ČETRTEK", "PETEK", "SOBOTA"], "ac": ["Ned", "Pon", "Tor", "Sre", "Čet", "Pet", "Sob"], "au": ["NED", "PON", "TOR", "SRE", "ČET", "PET", "SOB"], "mc": ["Januar", "Februar", "Marec", "April", "Maj", "Junij", "Julij", "Avgust", "September", "Oktober", "November", "December"], "mu": ["JANUAR", "FEBRUAR", "MAREC", "APRIL", "MAJ", "JUNIJ", "JULIJ", "AVGUST", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DECEMBER"], "bc": ["Jan", "Feb", "Mar", "Apr", "Maj", "Jun", "Jul", "Avg", "Sep", "Okt", "Nov", "Dec"], "bu": ["JAN", "FEB", "MAR", "APR", "MAJ", "JUN", "JUL", "AVG", "SEP", "OKT", "NOV", "DEC"], "x": ["DOP.", "POP.", "N.Š.", "PR.N.Š."]}, "SPANISH": {"dc": ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"], "du": ["DOMINGO", "LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO"], "ac": ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"], "au": ["DOM", "LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB"], "mc": ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"], "mu": ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"], "bc": ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"], "bu": ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"], "x": ["AM", "PM", "DC", "AC"]}, "SWAHILI": {"dc": ["Jumapili", "Jumatatu", "Jumanne", "Jumatano", "Alhamisi", "Ijumaa", "Jumamosi"], "du": ["JUMAPILI", "JUMATATU", "JUMANNE", "JUMATANO", "ALHAMISI", "IJUMAA", "JUMAMOSI"], "ac": ["J2", "J3", "J4", "J5", "Alh", "Ij", "J1"], "au": ["J2", "J3", "J4", "J5", "ALH", "IJ", "J1"], "mc": ["Januari", "Februari", "Machi", "Aprili", "Mei", "Juni", "Julai", "Agosti", "Septemba", "Oktoba", "Novemba", "Desemba"], "mu": ["JANUARI", "FEBRUARI", "MACHI", "APRILI", "MEI", "JUNI", "JULAI", "AGOSTI", "SEPTEMBA", "OKTOBA", "NOVEMBA", "DESEMBA"], "bc": ["Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ago", "Sep", "Okt", "Nov", "Des"], "bu": ["JAN", "FEB", "MAC", "APR", "MEI", "JUN", "JUL", "AGO", "SEP", "OKT", "NOV", "DES"], "x": ["AM", "PM", "BK", "KK"]}, "SWEDISH": {"dc": ["Söndag", "Måndag", "Tisdag", "Onsdag", "Torsdag", "Fredag", "Lördag"], "du": ["SÖNDAG", "MÅNDAG", "TISDAG", "ONSDAG", "TORSDAG", "FREDAG", "LÖRDAG"], "ac": ["Sö", "Må", "Ti", "On", "To", "Fr", "Lö"], "au": ["SÖ", "MÅ", "TI", "ON", "TO", "FR", "LÖ"], "mc": ["Januari", "Februari", "Mars", "April", "Maj", "Juni", "Juli", "Augusti", "September", "Oktober", "November", "December"], "mu": ["JANUARI", "FEBRUARI", "MARS", "APRIL", "MAJ", "JUNI", "JULI", "AUGUSTI", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DECEMBER"], "bc": ["Jan", "Feb", "Mar", "Apr", "Maj", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dec"], "bu": ["JAN", "FEB", "MAR", "APR", "MAJ", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEC"], "x": ["AM", "PM", "E.KR.", "F.KR."]}, "TAMIL": {"dc": ["ஞாயிறு", "திங்கட்கிழமை", "செவ்வாய்", "புதன்கிழமை", "வியாழன்", "வெள்ளி", "சனிக்கிழமை"], "du": ["ஞாயிறு", "திங்கட்கிழமை", "செவ்வாய்", "புதன்கிழமை", "வியாழன்", "வெள்ளி", "சனிக்கிழமை"], "ac": ["ஞாயிறு", "திங்கள்", "செவவாய்", "புதன்", "வியாழன்", "வெள்ளி", "சனி"], "au": ["ஞாயிறு", "திங்கள்", "செவவாய்", "புதன்", "வியாழன்", "வெள்ளி", "சனி"], "mc": ["ஜனவரி", "பிப்ரவரி", "மார்ச்", "ஏப்ரல்", "மே", "ஜூன்", "ஜூலை", "ஆகஸ்ட்", "செப்டம்பர்", "அக்டோபர்", "நவம்பர்", "டிசம்பர்"], "mu": ["ஜனவரி", "பிப்ரவரி", "மார்ச்", "ஏப்ரல்", "மே", "ஜூன்", "ஜூலை", "ஆகஸ்ட்", "செப்டம்பர்", "அக்டோபர்", "நவம்பர்", "டிசம்பர்"], "bc": ["ஜன.", "பிப்.", "மார்.", "ஏப்.", "மே", "ஜூன்", "ஜூலை", "ஆக.", "செப்.", "அக்.", "நவ.", "டிச."], "bu": ["ஜன.", "பிப்.", "மார்.", "ஏப்.", "மே", "ஜூன்", "ஜூலை", "ஆக.", "செப்.", "அக்.", "நவ.", "டிச."], "x": ["காலை", "மாலை", "கி.பி.", "கி.மு."]}, "TELUGU": {"dc": ["ఆదివారం", "సోమవారం", "మంగళవారం", "బుధవారం", "గురువారం", "శుక్రవారం", "శనివారం"], "du": ["ఆదివారం", "సోమవారం", "మంగళవారం", "బుధవారం", "గురువారం", "శుక్రవారం", "శనివారం"], "ac": ["ఆది", "సొమ", "మంగళ", "బుధ", "గురు", "శుక్ర", "శని"], "au": ["ఆది", "సొమ", "మంగళ", "బుధ", "గురు", "శుక్ర", "శని"], "mc": ["ಜనవరి", "ఫిబ్రవరి", "మార్చి", "ఏప్రిల్", "మే", "జూన్", "జూలై", "ఆగస్టు", "సెప్టెంబర్", "అక్టోబర్", "నవంబర్", "డిసెంబర్"], "mu": ["ಜనవరి", "ఫిబ్రవరి", "మార్చి", "ఏప్రిల్", "మే", "జూన్", "జూలై", "ఆగస్టు", "సెప్టెంబర్", "అక్టోబర్", "నవంబర్", "డిసెంబర్"], "bc": ["ಜనవరి", "ఫిబ్రవరి", "మార్చి", "ఏప్రిల్", "మే", "జూన్", "జూలై", "ఆగస్టు", "సెప్టెంబర్", "అక్టోబర్", "నవంబర్", "డిసెంబర్"], "bu": ["ಜనవరి", "ఫిబ్రవరి", "మార్చి", "ఏప్రిల్", "మే", "జూన్", "జూలై", "ఆగస్టు", "సెప్టెంబర్", "అక్టోబర్", "నవంబర్", "డిసెంబర్"], "x": ["ఉదయం", "సాయంకాలం", "క్రీ.శ", "క్రీ.పూ"]}, "THAI": {"dc": ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"], "du": ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"], "ac": ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."], "au": ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."], "mc": ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"], "mu": ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"], "bc": ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."], "bu": ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."], "x": ["AM", "PM", "ค.ศ.", "BC"]}, "TRADITIONAL CHINESE": {"dc": ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"], "du": ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"], "ac": ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"], "au": ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"], "mc": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"], "mu": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"], "bc": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"], "bu": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"], "x": ["上午", "下午", "西元", "西元前"]}, "TURKISH": {"dc": ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"], "du": ["PAZAR", "PAZARTESI", "SALI", "ÇARŞAMBA", "PERŞEMBE", "CUMA", "CUMARTESI"], "ac": ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"], "au": ["PAZ", "PZT", "SAL", "ÇAR", "PER", "CUM", "CMT"], "mc": ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"], "mu": ["OCAK", "ŞUBAT", "MART", "NISAN", "MAYIS", "HAZIRAN", "TEMMUZ", "AĞUSTOS", "EYLÜL", "EKIM", "KASIM", "ARALIK"], "bc": ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"], "bu": ["OCA", "ŞUB", "MAR", "NIS", "MAY", "HAZ", "TEM", "AĞU", "EYL", "EKI", "KAS", "ARA"], "x": ["ÖÖ", "ÖS", "MS", "MÖ"]}, "TURKMEN": {"dc": ["Ýekşenbe", "Duşenbe", "Sişenbe", "Çarşenbe", "Penşenbe", "Anna", "Şenbe"], "du": ["ÝEKŞENBE", "DUŞENBE", "SIŞENBE", "ÇARŞENBE", "PENŞENBE", "ANNA", "ŞENBE"], "ac": ["Ýb", "Db", "Sb", "Çb", "Pb", "An", "Şb"], "au": ["ÝB", "DB", "SB", "ÇB", "PB", "AN", "ŞB"], "mc": ["Ýanwar", "Fewral", "Mart", "Aprel", "Maý", "Iýun", "Iýul", "Awgust", "Sentýabr", "Oktýabr", "Noýabr", "Dekabr"], "mu": ["ÝANWAR", "FEWRAL", "MART", "APREL", "MAÝ", "IÝUN", "IÝUL", "AWGUST", "SENTÝABR", "OKTÝABR", "NOÝABR", "DEKABR"], "bc": ["Ýan", "Few", "Mart", "Apr", "Maý", "Iýun", "Iýul", "Awg", "Sen", "Okt", "Noý", "Dek"], "bu": ["ÝAN", "FEW", "MART", "APR", "MAÝ", "IÝUN", "IÝUL", "AWG", "SEN", "OKT", "NOÝ", "DEK"], "x": ["AM", "PM", "BCE", "CE"]}, "UKRAINIAN": {"dc": ["Неділя", "Понеділок", "Вівторок", "Середа", "Четвер", "П'ятниця", "Субота"], "du": ["НЕДІЛЯ", "ПОНЕДІЛОК", "ВІВТОРОК", "СЕРЕДА", "ЧЕТВЕР", "П'ЯТНИЦЯ", "СУБОТА"], "ac": ["Нд.", "Пн.", "Вт.", "Ср.", "Чт.", "Пт.", "Сб."], "au": ["НД.", "ПН.", "ВТ.", "СР.", "ЧТ.", "ПТ.", "СБ."], "mc": ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"], "mu": ["СІЧЕНЬ", "ЛЮТИЙ", "БЕРЕЗЕНЬ", "КВІТЕНЬ", "ТРАВЕНЬ", "ЧЕРВЕНЬ", "ЛИПЕНЬ", "СЕРПЕНЬ", "ВЕРЕСЕНЬ", "ЖОВТЕНЬ", "ЛИСТОПАД", "ГРУДЕНЬ"], "bc": ["Січ", "Лют", "Бер", "Кві", "Тра", "Чер", "Лип", "Сер", "Вер", "Жов", "Лис", "Гру"], "bu": ["СІЧ", "ЛЮТ", "БЕР", "КВІ", "ТРА", "ЧЕР", "ЛИП", "СЕР", "ВЕР", "ЖОВ", "ЛИС", "ГРУ"], "x": ["AM", "PM", "Н.Е.", "ДО Н.Е."]}, "URDU": {"dc": ["اتوار", "سوموار", "منگل", "بدھ", "جمعرات", "جمعہ", "ہفتہ"], "du": ["اتوار", "سوموار", "منگل", "بدھ", "جمعرات", "جمعہ", "ہفتہ"], "ac": ["اتوار", "پیر", "منگل", "بدھ", "جمعرات", "جمعہ", "ہفتہ"], "au": ["اتوار", "پیر", "منگل", "بدھ", "جمعرات", "جمعہ", "ہفتہ"], "mc": ["جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون", "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"], "mu": ["جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون", "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"], "bc": ["جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون", "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"], "bu": ["جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون", "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"], "x": ["AM", "PM", "قبل مسیح", "عیسوی"]}, "VIETNAMESE": {"dc": ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"], "du": ["CHỦ NHẬT", "THỨ HAI", "THỨ BA", "THỨ TƯ", "THỨ NĂM", "THỨ SÁU", "THỨ BẢY"], "ac": ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thư ́sáu", "Thư ́bảy"], "au": ["CHỦ NHẬT", "THỨ HAI", "THỨ BA", "THỨ TƯ", "THỨ NĂM", "THƯ ́SÁU", "THƯ ́BẢY"], "mc": ["Tháng Một", "Tháng Hai", "Tháng Ba", "Tháng Tư", "Tháng Năm", "Tháng Sáu", "Tháng Bảy", "Tháng Tám", "Tháng Chín", "Tháng Mười", "Tháng Mười Một", "Tháng Mười Hai"], "mu": ["THÁNG MỘT", "THÁNG HAI", "THÁNG BA", "THÁNG TƯ", "THÁNG NĂM", "THÁNG SÁU", "THÁNG BẢY", "THÁNG TÁM", "THÁNG CHÍN", "THÁNG MƯỜI", "THÁNG MƯỜI MỘT", "THÁNG MƯỜI HAI"], "bc": ["Tháng Một", "Tháng Hai", "Tháng Ba", "Tháng Tư", "Tháng Năm", "Tháng Sáu", "Tháng Bảy", "Tháng Tám", "Tháng Chín", "Tháng Mười", "Tháng Mười Một", "Tháng Mười Hai"], "bu": ["THÁNG MỘT", "THÁNG HAI", "THÁNG BA", "THÁNG TƯ", "THÁNG NĂM", "THÁNG SÁU", "THÁNG BẢY", "THÁNG TÁM", "THÁNG CHÍN", "THÁNG MƯỜI", "THÁNG MƯỜI MỘT", "THÁNG MƯỜI HAI"], "x": ["SÁNG", "CHIỀU", "AD", "BC"]}};

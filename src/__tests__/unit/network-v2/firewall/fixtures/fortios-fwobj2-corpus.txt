@@ -1,0 +1,247 @@
+config system console
+set output standard
+end
+config firewall policy6
+edit 0
+edit bogus
+edit 1
+set srcintf "nope"
+set srcintf "port1"
+set dstintf "nope"
+set dstintf "port2"
+set srcaddr "nope"
+set srcaddr "all"
+set dstaddr "all"
+set service "nope"
+set service "ALL"
+set schedule "nope"
+set schedule "always"
+set action bogus
+set action accept
+set status bogus
+set logtraffic bogus
+set nat bogus
+set comments "c"
+set ippool bogus
+set utm-status bogus
+set profile-type bogus
+set groups "nope"
+set users "nope"
+set fsso-groups "nope"
+set tcp-session-without-syn bogus
+set session-ttl 0
+set session-ttl 99999999
+set vlan-cos-fwd 99
+set diffserv-forward bogus
+set diffservcode-forward 99999
+set traffic-shaper "nope"
+set per-ip-shaper "nope"
+show
+next
+delete 1
+delete 99
+end
+config firewall multicast-policy
+edit 1
+set srcintf "nope"
+set srcintf "port1"
+set dstintf "nope"
+set srcaddr "nope"
+set dstaddr "nope"
+set srcaddr "all"
+set dstaddr "all"
+set action bogus
+set status bogus
+set protocol 300
+set start-port 0
+set start-port 70000
+set end-port 70000
+set snat bogus
+set snat-ip 999.1.1.1
+set logtraffic bogus
+set auto-asic-offload bogus
+show
+next
+delete 1
+end
+config firewall interface-policy
+edit 1
+set interface "nope"
+set interface "port1"
+set srcaddr "nope"
+set dstaddr "nope"
+set service "nope"
+set application-list-status bogus
+set ips-sensor-status bogus
+set av-profile-status bogus
+set status bogus
+set logtraffic bogus
+set scan-botnet-connections bogus
+show
+next
+delete 1
+end
+config firewall proxy-address
+edit "zzpa1"
+set type bogus
+set host "nope"
+set host-regex "("
+set path "x"
+set query "x"
+set referrer bogus
+set category "nope"
+set method bogus
+set ua bogus
+set header-name "x"
+set header "x"
+set case-sensitivity bogus
+set visibility bogus
+set color 99
+set comment "c"
+show
+next
+delete "zzpa1"
+end
+config firewall wildcard-fqdn custom
+edit "zzwf1"
+set wildcard-fqdn "nope"
+set wildcard-fqdn "*.example.com"
+set color 99
+set comment "c"
+set visibility bogus
+show
+next
+delete "zzwf1"
+end
+config firewall internet-service-custom
+edit "zzisc1"
+set reputation 0
+set reputation 100
+set comment "c"
+config entry
+edit 1
+set protocol 300
+set protocol 6
+set port-range 1
+config port-range
+edit 1
+set start-port 0
+set end-port 70000
+next
+end
+config dst
+edit 1
+set addr-mode bogus
+set ip-range-name "nope"
+next
+end
+next
+end
+show
+next
+delete "zzisc1"
+end
+config firewall ip-translation
+edit 1
+set type bogus
+set startip 999.1.1.1
+set endip 999.1.1.1
+set map-startip 999.1.1.1
+show
+next
+end
+config firewall ippool6
+edit "zzip61"
+set startip 999::1
+set endip 999::2
+set startip 2001:db8::1
+set endip 2001:db8::10
+set type bogus
+set comments "c"
+set nat46 bogus
+show
+next
+delete "zzip61"
+end
+config firewall vip6
+edit "zzv61"
+set extip 999::1
+set extip 2001:db8::1
+set mappedip 999::1
+set mappedip 2001:db8::2
+set portforward bogus
+set protocol bogus
+set extport 0
+set extport 70000
+set mappedport 70000
+set type bogus
+set comment "c"
+set color 99
+show
+next
+delete "zzv61"
+end
+config firewall addrgrp6
+edit "zzag6"
+set member "nope"
+set comment "c"
+set color 99
+set visibility bogus
+show
+next
+delete "zzag6"
+end
+config firewall auth-portal
+set groups "nope"
+set portal-addr "x"
+set identity-based-route "nope"
+show
+end
+config firewall ssl setting
+set proxy-connect-timeout 0
+set proxy-connect-timeout 1000
+set ssl-dh-bits bogus
+set ssl-send-empty-frags bogus
+set no-matching-cipher-action bogus
+set cert-cache-capacity 0
+set cert-cache-timeout 0
+set session-cache-capacity 0
+set session-cache-timeout 0
+set abbreviate-handshake bogus
+show
+end
+config firewall ipmacbinding setting
+set bindthroughfw bogus
+set bindtofw bogus
+set undefinedhost bogus
+show
+end
+config firewall ipmacbinding table
+edit 1
+set ip 999.1.1.1
+set ip 10.1.1.1
+set mac bogus
+set mac 00:11:22:33:44:55
+set name "n"
+set status bogus
+show
+next
+delete 1
+end
+config firewall sniffer
+edit 1
+set status bogus
+set logtraffic bogus
+set interface "nope"
+set ipv6 bogus
+set max-packet-count 0
+set max-packet-count 99999999
+set non-ip bogus
+show
+next
+delete 1
+end
+get firewall policy6
+get firewall multicast-policy
+get firewall ssl setting
+exit

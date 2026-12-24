@@ -1,9 +1,10 @@
 import { globToRegexSource } from '@/network/devices/linux/fs/Glob';
 import { HELP_OVERVIEW, HELP_TOPICS, type HelpTopic } from './BuiltinHelpTopics';
+import { internalGetopt } from './InternalGetopt';
 
 const HELP_USAGE = 'help: usage: help [-dms] [pattern ...]\n';
 
-interface HelpResult {
+export interface HelpResult {
   readonly output: string;
   readonly stderr?: string;
   readonly exitCode: number;
@@ -55,4 +56,18 @@ export function builtinHelp(args: readonly string[]): HelpResult {
   if (found) return { output, exitCode: 0 };
   const last = patterns[patterns.length - 1];
   return { output, stderr: `bash: help: no help topics match \`${last}'.  Try \`help help' or \`man -k ${last}' or \`info ${last}'.\n`, exitCode: 1 };
+}
+
+export function builtinUsage(name: string): string {
+  const topic = HELP_TOPICS.find((candidate) => candidate.name === name);
+  return topic === undefined ? '' : topic.synopsis.replace(`${name}: `, '');
+}
+
+export function usageFailure(name: string, message: string): HelpResult {
+  return { output: '', stderr: `bash: ${name}: ${message}\n${name}: usage: ${builtinUsage(name)}\n`, exitCode: 2 };
+}
+
+export function helpOptionAnswer(name: string): HelpResult {
+  const topic = HELP_TOPICS.find((candidate) => candidate.name === name);
+  return { output: topic === undefined ? '' : topic.long, exitCode: 2 };
 }

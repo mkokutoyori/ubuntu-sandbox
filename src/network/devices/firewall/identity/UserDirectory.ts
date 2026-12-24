@@ -3,6 +3,8 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import { NetworkOsAccount } from '../../router/aaa/NetworkOsAccount';
 import { NetworkOsCredentialStore } from '../../router/aaa/NetworkOsCredentialStore';
 import type { IdentitySource } from './IdentityTable';
+import type { LdapServerProfile } from './LdapAuthentication';
+import { verifyTotp, base32Decode } from '@/crypto/mac';
 
 export type LocalUserType = 'password' | 'radius' | 'tacacs+' | 'ldap';
 
@@ -14,7 +16,25 @@ export interface LocalUser {
   readonly server?: string;
   readonly enabled: boolean;
   readonly emailTo?: string;
+  readonly twoFactor?: TwoFactorMethod;
+  readonly fortitoken?: string;
 }
+
+export type TwoFactorMethod = 'fortitoken' | 'fortitoken-cloud' | 'email' | 'sms';
+
+export interface FortiToken {
+  readonly serial: string;
+  readonly seed: string;
+  readonly active: boolean;
+}
+
+export type SecondFactorChallenge =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'token' }
+  | { readonly kind: 'email'; readonly recipient: string; readonly code: string }
+  | { readonly kind: 'undeliverable'; readonly reason: string };
+
+const EMAIL_CODE_LIFETIME_MS = 60_000;
 
 export type UserGroupType = 'firewall' | 'guest';
 
@@ -44,10 +64,12 @@ export interface RemoteServer {
   readonly secondarySecret?: string;
   readonly tertiaryAddress?: string;
   readonly tertiarySecret?: string;
-  readonly baseDn?: string;
-  readonly cnid?: string;
-  readonly bindType?: string;
-  readonly username?: string;
+  readonly ldap?: LdapServerProfile;
+}
+
+export interface RemoteIdentity {
+  readonly server: string;
+  readonly groups: readonly string[];
 }
 
 export interface UserDirectoryDeps {
@@ -55,10 +77,20 @@ export interface UserDirectoryDeps {
   readonly now?: () => number;
 }
 
+function admitsRemotely(group: UserGroup, remote: RemoteIdentity): boolean {
+  if (!group.members.includes(remote.server)) return false;
+  const matches = group.matches.filter(match => match.serverName === remote.server);
+  if (matches.length === 0) return true;
+  const held = new Set(remote.groups.map(name => name.toLowerCase()));
+  return matches.some(match => held.has(match.groupName.toLowerCase()));
+}
+
 export class UserDirectory {
   private readonly users = new Map<string, LocalUser>();
   private readonly groups = new Map<string, UserGroup>();
   private readonly servers = new Map<string, RemoteServer>();
+  private readonly tokens = new Map<string, FortiToken>();
+  private readonly emailCodes = new Map<string, { readonly code: string; readonly expiresAt: number }>();
   private readonly credentials: NetworkOsCredentialStore;
   private readonly now: () => number;
   private nextGroupId = 1;
@@ -110,10 +142,10 @@ export class UserDirectory {
   removeServer(name: string): boolean { return this.servers.delete(name); }
   serverNames(): readonly string[] { return Object.freeze([...this.servers.keys()]); }
 
-  groupsOf(user: string): readonly string[] {
+  groupsOf(user: string, remote?: RemoteIdentity): readonly string[] {
     const out: string[] = [];
     for (const group of this.groups.values()) {
-      if (group.members.includes(user)) out.push(group.name);
+      if (group.members.includes(user) || (remote !== undefined && admitsRemotely(group, remote))) out.push(group.name);
     }
     return Object.freeze(out);
   }
@@ -124,13 +156,9 @@ export class UserDirectory {
       .filter((id): id is number => id !== undefined));
   }
 
-  serverBackedGroups(server: string): readonly string[] {
-    const out: string[] = [];
-    for (const group of this.groups.values()) {
-      if (group.members.includes(server)) out.push(group.name);
-      else if (group.matches.some(match => match.serverName === server)) out.push(group.name);
-    }
-    return Object.freeze(out);
+  groupServers(): readonly string[] {
+    const members = new Set([...this.groups.values()].flatMap(group => group.members));
+    return Object.freeze([...this.servers.keys()].filter(server => members.has(server)));
   }
 
   authenticationRouteOf(user: string): { source: IdentitySource; server?: string } | undefined {
@@ -143,10 +171,67 @@ export class UserDirectory {
     return undefined;
   }
 
-  authenticateLocal(user: string, password: string): boolean {
+  authenticateLocal(user: string, password: string, secondFactorCode?: string): boolean {
     const declared = this.users.get(user);
     if (!declared || !declared.enabled || declared.type !== 'password') return false;
-    return this.credentials.authenticate(user, password);
+    if (!this.credentials.authenticate(user, password)) return false;
+    if (declared.twoFactor === undefined) return true;
+    return secondFactorCode !== undefined && this.verifySecondFactor(user, secondFactorCode);
+  }
+
+  mschapSecretOf(user: string): string | undefined {
+    const declared = this.users.get(user);
+    if (declared === undefined || !declared.enabled || declared.type !== 'password') return undefined;
+    return this.credentials.get(user)?.secret;
+  }
+
+  passwordMatches(user: string, password: string): boolean {
+    const declared = this.users.get(user);
+    return declared !== undefined && declared.enabled && declared.type === 'password' && this.credentials.authenticate(user, password);
+  }
+
+  setToken(token: FortiToken): void { this.tokens.set(token.serial, token); }
+  removeToken(serial: string): boolean { return this.tokens.delete(serial); }
+  getToken(serial: string): FortiToken | undefined { return this.tokens.get(serial); }
+
+  requiresSecondFactor(user: string): boolean {
+    return this.users.get(user)?.twoFactor !== undefined;
+  }
+
+  challengeFor(user: string): SecondFactorChallenge {
+    const declared = this.users.get(user);
+    if (declared?.twoFactor === undefined) return { kind: 'none' };
+    if (declared.twoFactor === 'fortitoken') {
+      const token = declared.fortitoken === undefined ? undefined : this.tokens.get(declared.fortitoken);
+      return token?.active ? { kind: 'token' } : { kind: 'undeliverable', reason: 'no active FortiToken is assigned' };
+    }
+    if (declared.twoFactor === 'email') {
+      if (declared.emailTo === undefined || declared.emailTo === '') return { kind: 'undeliverable', reason: 'no email-to address' };
+      const code = String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0');
+      this.emailCodes.set(user, { code, expiresAt: this.now() + EMAIL_CODE_LIFETIME_MS });
+      return { kind: 'email', recipient: declared.emailTo, code };
+    }
+    return { kind: 'undeliverable', reason: `${declared.twoFactor} delivery is not available` };
+  }
+
+  verifySecondFactor(user: string, code: string): boolean {
+    const declared = this.users.get(user);
+    if (declared?.twoFactor === 'fortitoken') {
+      const token = declared.fortitoken === undefined ? undefined : this.tokens.get(declared.fortitoken);
+      if (!token?.active) return false;
+      try {
+        return verifyTotp(base32Decode(token.seed), code, this.now());
+      } catch {
+        return false;
+      }
+    }
+    if (declared?.twoFactor === 'email') {
+      const pending = this.emailCodes.get(user);
+      if (!pending || pending.expiresAt < this.now() || pending.code !== code) return false;
+      this.emailCodes.delete(user);
+      return true;
+    }
+    return false;
   }
 
   authTimeoutSecondsFor(groups: readonly string[], fallbackSec: number): number {

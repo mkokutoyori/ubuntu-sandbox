@@ -1,0 +1,92 @@
+[
+ {
+  "capture": "lspping-fec-rsvp.pcap",
+  "hex": "000000000000000000000000884718960fff450000589d4d000040114e3f0c0404047f00000111b10daf00447da40001000001020000000000000000000140cd7a6500089655000000000000000000010018000300140c010101000053720c0404040c04040400000010",
+  "texts": {
+   "plain": "MPLS (label 100704, tc 7, [S], ttl 255) IP 12.4.4.4.4529 > 127.0.0.1.3503: LSP-PINGv1, MPLS Echo Request, seq 1, length: 60",
+   "verbose": "MPLS (label 100704, tc 7, [S], ttl 255)\n\tIP (tos 0x0, ttl 64, id 40269, offset 0, flags [none], proto UDP (17), length 88)\n    12.4.4.4.4529 > 127.0.0.1.3503: \n\tLSP-PINGv1, msg-type: MPLS Echo Request (1), length: 60\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: No return code or return code contained in the Error Code TLV (0)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 1\n\t  Sender Timestamp: 1087208037.000131030 (1934-06-15T10:13:57Z) Receiver Timestamp: no timestamp\n\t  Target FEC Stack TLV (1), length: 24\n\t    RSVP IPv4 Session Query subTLV (3), length: 20\n\t      tunnel end-point 12.1.1.1, tunnel sender 12.4.4.4, lsp-id 0x0010\n\t      tunnel-id 0x5372, extended tunnel-id 12.4.4.4",
+   "veryVerbose": "MPLS (label 100704, tc 7, [S], ttl 255)\n\tIP (tos 0x0, ttl 64, id 40269, offset 0, flags [none], proto UDP (17), length 88)\n    12.4.4.4.4529 > 127.0.0.1.3503: [udp sum ok] \n\tLSP-PINGv1, msg-type: MPLS Echo Request (1), length: 60\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: No return code or return code contained in the Error Code TLV (0)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 1\n\t  Sender Timestamp: 1087208037.000131030 (1934-06-15T10:13:57Z) Receiver Timestamp: no timestamp\n\t  Target FEC Stack TLV (1), length: 24\n\t    RSVP IPv4 Session Query subTLV (3), length: 20\n\t      tunnel end-point 12.1.1.1, tunnel sender 12.4.4.4, lsp-id 0x0010\n\t      tunnel-id 0x5372, extended tunnel-id 12.4.4.4\n\t      0x0000:  0c01 0101 0000 5372 0c04 0404 0c04 0404\n\t      0x0010:  0000 0010\n\t    0x0000:  0003 0014 0c01 0101 0000 5372 0c04 0404\n\t    0x0010:  0c04 0404 0000 0010"
+  }
+ },
+ {
+  "capture": "lspping-fec-rsvp.pcap",
+  "hex": "000000000000000000000000080045c0003cc5ca00003e119c0a0a1400010c0404040daf11b1002818a90001000002020300000000000000000140cd7a650008965540cd7a6500089ba9",
+  "texts": {
+   "plain": "IP 10.20.0.1.3503 > 12.4.4.4.4529: LSP-PINGv1, MPLS Echo Reply, seq 1, length: 32",
+   "verbose": "IP (tos 0xc0, ttl 62, id 50634, offset 0, flags [none], proto UDP (17), length 60)\n    10.20.0.1.3503 > 12.4.4.4.4529: \n\tLSP-PINGv1, msg-type: MPLS Echo Reply (2), length: 32\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: Replying router is an egress for the FEC at stack depth 0 (3)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 1\n\t  Sender Timestamp: 1087208037.000131030 (1934-06-15T10:13:57Z) Receiver Timestamp: 1087208037.000131348 (1934-06-15T10:13:57Z)",
+   "veryVerbose": "IP (tos 0xc0, ttl 62, id 50634, offset 0, flags [none], proto UDP (17), length 60)\n    10.20.0.1.3503 > 12.4.4.4.4529: [udp sum ok] \n\tLSP-PINGv1, msg-type: MPLS Echo Reply (2), length: 32\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: Replying router is an egress for the FEC at stack depth 0 (3)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 1\n\t  Sender Timestamp: 1087208037.000131030 (1934-06-15T10:13:57Z) Receiver Timestamp: 1087208037.000131348 (1934-06-15T10:13:57Z)"
+  }
+ },
+ {
+  "capture": "lspping-fec-rsvp.pcap",
+  "hex": "000000000000000000000000884718960fff450000589d4f000040114e3d0c0404047f00000111b10daf004456cb0001000001020000000000000000000240cd7a660008bd2c000000000000000000010018000300140c010101000053720c0404040c04040400000010",
+  "texts": {
+   "plain": "MPLS (label 100704, tc 7, [S], ttl 255) IP 12.4.4.4.4529 > 127.0.0.1.3503: LSP-PINGv1, MPLS Echo Request, seq 2, length: 60",
+   "verbose": "MPLS (label 100704, tc 7, [S], ttl 255)\n\tIP (tos 0x0, ttl 64, id 40271, offset 0, flags [none], proto UDP (17), length 88)\n    12.4.4.4.4529 > 127.0.0.1.3503: \n\tLSP-PINGv1, msg-type: MPLS Echo Request (1), length: 60\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: No return code or return code contained in the Error Code TLV (0)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 2\n\t  Sender Timestamp: 1087208038.000133345 (1934-06-15T10:13:58Z) Receiver Timestamp: no timestamp\n\t  Target FEC Stack TLV (1), length: 24\n\t    RSVP IPv4 Session Query subTLV (3), length: 20\n\t      tunnel end-point 12.1.1.1, tunnel sender 12.4.4.4, lsp-id 0x0010\n\t      tunnel-id 0x5372, extended tunnel-id 12.4.4.4",
+   "veryVerbose": "MPLS (label 100704, tc 7, [S], ttl 255)\n\tIP (tos 0x0, ttl 64, id 40271, offset 0, flags [none], proto UDP (17), length 88)\n    12.4.4.4.4529 > 127.0.0.1.3503: [udp sum ok] \n\tLSP-PINGv1, msg-type: MPLS Echo Request (1), length: 60\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: No return code or return code contained in the Error Code TLV (0)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 2\n\t  Sender Timestamp: 1087208038.000133345 (1934-06-15T10:13:58Z) Receiver Timestamp: no timestamp\n\t  Target FEC Stack TLV (1), length: 24\n\t    RSVP IPv4 Session Query subTLV (3), length: 20\n\t      tunnel end-point 12.1.1.1, tunnel sender 12.4.4.4, lsp-id 0x0010\n\t      tunnel-id 0x5372, extended tunnel-id 12.4.4.4\n\t      0x0000:  0c01 0101 0000 5372 0c04 0404 0c04 0404\n\t      0x0010:  0000 0010\n\t    0x0000:  0003 0014 0c01 0101 0000 5372 0c04 0404\n\t    0x0010:  0c04 0404 0000 0010"
+  }
+ },
+ {
+  "capture": "lspping-fec-rsvp.pcap",
+  "hex": "000000000000000000000000080045c0003cc5cb00003e119c090a1400010c0404040daf11b100289bb50001000002020300000000000000000240cd7a660008bd2c40cd7a660008f1c2",
+  "texts": {
+   "plain": "IP 10.20.0.1.3503 > 12.4.4.4.4529: LSP-PINGv1, MPLS Echo Reply, seq 2, length: 32",
+   "verbose": "IP (tos 0xc0, ttl 62, id 50635, offset 0, flags [none], proto UDP (17), length 60)\n    10.20.0.1.3503 > 12.4.4.4.4529: \n\tLSP-PINGv1, msg-type: MPLS Echo Reply (2), length: 32\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: Replying router is an egress for the FEC at stack depth 0 (3)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 2\n\t  Sender Timestamp: 1087208038.000133345 (1934-06-15T10:13:58Z) Receiver Timestamp: 1087208038.000136480 (1934-06-15T10:13:58Z)",
+   "veryVerbose": "IP (tos 0xc0, ttl 62, id 50635, offset 0, flags [none], proto UDP (17), length 60)\n    10.20.0.1.3503 > 12.4.4.4.4529: [udp sum ok] \n\tLSP-PINGv1, msg-type: MPLS Echo Reply (2), length: 32\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: Replying router is an egress for the FEC at stack depth 0 (3)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 2\n\t  Sender Timestamp: 1087208038.000133345 (1934-06-15T10:13:58Z) Receiver Timestamp: 1087208038.000136480 (1934-06-15T10:13:58Z)"
+  }
+ },
+ {
+  "capture": "lspping-fec-rsvp.pcap",
+  "hex": "000000000000000000000000884718960fff450000589d51000040114e3b0c0404047f00000111b10daf0044567d0001000001020000000000000000000340cd7a670008bd78000000000000000000010018000300140c010101000053720c0404040c04040400000010",
+  "texts": {
+   "plain": "MPLS (label 100704, tc 7, [S], ttl 255) IP 12.4.4.4.4529 > 127.0.0.1.3503: LSP-PINGv1, MPLS Echo Request, seq 3, length: 60",
+   "verbose": "MPLS (label 100704, tc 7, [S], ttl 255)\n\tIP (tos 0x0, ttl 64, id 40273, offset 0, flags [none], proto UDP (17), length 88)\n    12.4.4.4.4529 > 127.0.0.1.3503: \n\tLSP-PINGv1, msg-type: MPLS Echo Request (1), length: 60\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: No return code or return code contained in the Error Code TLV (0)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 3\n\t  Sender Timestamp: 1087208039.000133363 (1934-06-15T10:13:59Z) Receiver Timestamp: no timestamp\n\t  Target FEC Stack TLV (1), length: 24\n\t    RSVP IPv4 Session Query subTLV (3), length: 20\n\t      tunnel end-point 12.1.1.1, tunnel sender 12.4.4.4, lsp-id 0x0010\n\t      tunnel-id 0x5372, extended tunnel-id 12.4.4.4",
+   "veryVerbose": "MPLS (label 100704, tc 7, [S], ttl 255)\n\tIP (tos 0x0, ttl 64, id 40273, offset 0, flags [none], proto UDP (17), length 88)\n    12.4.4.4.4529 > 127.0.0.1.3503: [udp sum ok] \n\tLSP-PINGv1, msg-type: MPLS Echo Request (1), length: 60\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: No return code or return code contained in the Error Code TLV (0)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 3\n\t  Sender Timestamp: 1087208039.000133363 (1934-06-15T10:13:59Z) Receiver Timestamp: no timestamp\n\t  Target FEC Stack TLV (1), length: 24\n\t    RSVP IPv4 Session Query subTLV (3), length: 20\n\t      tunnel end-point 12.1.1.1, tunnel sender 12.4.4.4, lsp-id 0x0010\n\t      tunnel-id 0x5372, extended tunnel-id 12.4.4.4\n\t      0x0000:  0c01 0101 0000 5372 0c04 0404 0c04 0404\n\t      0x0010:  0000 0010\n\t    0x0000:  0003 0014 0c01 0101 0000 5372 0c04 0404\n\t    0x0010:  0c04 0404 0000 0010"
+  }
+ },
+ {
+  "capture": "lspping-fec-rsvp.pcap",
+  "hex": "000000000000000000000000080045c0003cc5cd00003e119c070a1400010c0404040daf11b10028ca4f0001000002020300000000000000000340cd7a670008bd7840cd7a670008c2d9",
+  "texts": {
+   "plain": "IP 10.20.0.1.3503 > 12.4.4.4.4529: LSP-PINGv1, MPLS Echo Reply, seq 3, length: 32",
+   "verbose": "IP (tos 0xc0, ttl 62, id 50637, offset 0, flags [none], proto UDP (17), length 60)\n    10.20.0.1.3503 > 12.4.4.4.4529: \n\tLSP-PINGv1, msg-type: MPLS Echo Reply (2), length: 32\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: Replying router is an egress for the FEC at stack depth 0 (3)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 3\n\t  Sender Timestamp: 1087208039.000133363 (1934-06-15T10:13:59Z) Receiver Timestamp: 1087208039.000133684 (1934-06-15T10:13:59Z)",
+   "veryVerbose": "IP (tos 0xc0, ttl 62, id 50637, offset 0, flags [none], proto UDP (17), length 60)\n    10.20.0.1.3503 > 12.4.4.4.4529: [udp sum ok] \n\tLSP-PINGv1, msg-type: MPLS Echo Reply (2), length: 32\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: Replying router is an egress for the FEC at stack depth 0 (3)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 3\n\t  Sender Timestamp: 1087208039.000133363 (1934-06-15T10:13:59Z) Receiver Timestamp: 1087208039.000133684 (1934-06-15T10:13:59Z)"
+  }
+ },
+ {
+  "capture": "lspping-fec-rsvp.pcap",
+  "hex": "000000000000000000000000884718960fff450000589d53000040114e390c0404047f00000111b10daf004456220001000001020000000000000000000440cd7a680008bdd1000000000000000000010018000300140c010101000053720c0404040c04040400000010",
+  "texts": {
+   "plain": "MPLS (label 100704, tc 7, [S], ttl 255) IP 12.4.4.4.4529 > 127.0.0.1.3503: LSP-PINGv1, MPLS Echo Request, seq 4, length: 60",
+   "verbose": "MPLS (label 100704, tc 7, [S], ttl 255)\n\tIP (tos 0x0, ttl 64, id 40275, offset 0, flags [none], proto UDP (17), length 88)\n    12.4.4.4.4529 > 127.0.0.1.3503: \n\tLSP-PINGv1, msg-type: MPLS Echo Request (1), length: 60\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: No return code or return code contained in the Error Code TLV (0)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 4\n\t  Sender Timestamp: 1087208040.000133384 (1934-06-15T10:14:00Z) Receiver Timestamp: no timestamp\n\t  Target FEC Stack TLV (1), length: 24\n\t    RSVP IPv4 Session Query subTLV (3), length: 20\n\t      tunnel end-point 12.1.1.1, tunnel sender 12.4.4.4, lsp-id 0x0010\n\t      tunnel-id 0x5372, extended tunnel-id 12.4.4.4",
+   "veryVerbose": "MPLS (label 100704, tc 7, [S], ttl 255)\n\tIP (tos 0x0, ttl 64, id 40275, offset 0, flags [none], proto UDP (17), length 88)\n    12.4.4.4.4529 > 127.0.0.1.3503: [udp sum ok] \n\tLSP-PINGv1, msg-type: MPLS Echo Request (1), length: 60\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: No return code or return code contained in the Error Code TLV (0)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 4\n\t  Sender Timestamp: 1087208040.000133384 (1934-06-15T10:14:00Z) Receiver Timestamp: no timestamp\n\t  Target FEC Stack TLV (1), length: 24\n\t    RSVP IPv4 Session Query subTLV (3), length: 20\n\t      tunnel end-point 12.1.1.1, tunnel sender 12.4.4.4, lsp-id 0x0010\n\t      tunnel-id 0x5372, extended tunnel-id 12.4.4.4\n\t      0x0000:  0c01 0101 0000 5372 0c04 0404 0c04 0404\n\t      0x0010:  0000 0010\n\t    0x0000:  0003 0014 0c01 0101 0000 5372 0c04 0404\n\t    0x0010:  0c04 0404 0000 0010"
+  }
+ },
+ {
+  "capture": "lspping-fec-rsvp.pcap",
+  "hex": "000000000000000000000000080045c0003cc5ce00003e119c060a1400010c0404040daf11b10028c9ba0001000002020300000000000000000440cd7a680008bdd140cd7a680008c312",
+  "texts": {
+   "plain": "IP 10.20.0.1.3503 > 12.4.4.4.4529: LSP-PINGv1, MPLS Echo Reply, seq 4, length: 32",
+   "verbose": "IP (tos 0xc0, ttl 62, id 50638, offset 0, flags [none], proto UDP (17), length 60)\n    10.20.0.1.3503 > 12.4.4.4.4529: \n\tLSP-PINGv1, msg-type: MPLS Echo Reply (2), length: 32\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: Replying router is an egress for the FEC at stack depth 0 (3)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 4\n\t  Sender Timestamp: 1087208040.000133384 (1934-06-15T10:14:00Z) Receiver Timestamp: 1087208040.000133697 (1934-06-15T10:14:00Z)",
+   "veryVerbose": "IP (tos 0xc0, ttl 62, id 50638, offset 0, flags [none], proto UDP (17), length 60)\n    10.20.0.1.3503 > 12.4.4.4.4529: [udp sum ok] \n\tLSP-PINGv1, msg-type: MPLS Echo Reply (2), length: 32\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: Replying router is an egress for the FEC at stack depth 0 (3)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 4\n\t  Sender Timestamp: 1087208040.000133384 (1934-06-15T10:14:00Z) Receiver Timestamp: 1087208040.000133697 (1934-06-15T10:14:00Z)"
+  }
+ },
+ {
+  "capture": "lspping-fec-rsvp.pcap",
+  "hex": "000000000000000000000000884718960fff450000589d56000040114e360c0404047f00000111b10daf004455d40001000001020000000000000000000540cd7a690008be1d000000000000000000010018000300140c010101000053720c0404040c04040400000010",
+  "texts": {
+   "plain": "MPLS (label 100704, tc 7, [S], ttl 255) IP 12.4.4.4.4529 > 127.0.0.1.3503: LSP-PINGv1, MPLS Echo Request, seq 5, length: 60",
+   "verbose": "MPLS (label 100704, tc 7, [S], ttl 255)\n\tIP (tos 0x0, ttl 64, id 40278, offset 0, flags [none], proto UDP (17), length 88)\n    12.4.4.4.4529 > 127.0.0.1.3503: \n\tLSP-PINGv1, msg-type: MPLS Echo Request (1), length: 60\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: No return code or return code contained in the Error Code TLV (0)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 5\n\t  Sender Timestamp: 1087208041.000133401 (1934-06-15T10:14:01Z) Receiver Timestamp: no timestamp\n\t  Target FEC Stack TLV (1), length: 24\n\t    RSVP IPv4 Session Query subTLV (3), length: 20\n\t      tunnel end-point 12.1.1.1, tunnel sender 12.4.4.4, lsp-id 0x0010\n\t      tunnel-id 0x5372, extended tunnel-id 12.4.4.4",
+   "veryVerbose": "MPLS (label 100704, tc 7, [S], ttl 255)\n\tIP (tos 0x0, ttl 64, id 40278, offset 0, flags [none], proto UDP (17), length 88)\n    12.4.4.4.4529 > 127.0.0.1.3503: [udp sum ok] \n\tLSP-PINGv1, msg-type: MPLS Echo Request (1), length: 60\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: No return code or return code contained in the Error Code TLV (0)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 5\n\t  Sender Timestamp: 1087208041.000133401 (1934-06-15T10:14:01Z) Receiver Timestamp: no timestamp\n\t  Target FEC Stack TLV (1), length: 24\n\t    RSVP IPv4 Session Query subTLV (3), length: 20\n\t      tunnel end-point 12.1.1.1, tunnel sender 12.4.4.4, lsp-id 0x0010\n\t      tunnel-id 0x5372, extended tunnel-id 12.4.4.4\n\t      0x0000:  0c01 0101 0000 5372 0c04 0404 0c04 0404\n\t      0x0010:  0000 0010\n\t    0x0000:  0003 0014 0c01 0101 0000 5372 0c04 0404\n\t    0x0010:  0c04 0404 0000 0010"
+  }
+ },
+ {
+  "capture": "lspping-fec-rsvp.pcap",
+  "hex": "000000000000000000000000080045c0003cc5d100003e119c030a1400010c0404040daf11b10028c9410001000002020300000000000000000540cd7a690008be1d40cd7a690008c33c",
+  "texts": {
+   "plain": "IP 10.20.0.1.3503 > 12.4.4.4.4529: LSP-PINGv1, MPLS Echo Reply, seq 5, length: 32",
+   "verbose": "IP (tos 0xc0, ttl 62, id 50641, offset 0, flags [none], proto UDP (17), length 60)\n    10.20.0.1.3503 > 12.4.4.4.4529: \n\tLSP-PINGv1, msg-type: MPLS Echo Reply (2), length: 32\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: Replying router is an egress for the FEC at stack depth 0 (3)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 5\n\t  Sender Timestamp: 1087208041.000133401 (1934-06-15T10:14:01Z) Receiver Timestamp: 1087208041.000133707 (1934-06-15T10:14:01Z)",
+   "veryVerbose": "IP (tos 0xc0, ttl 62, id 50641, offset 0, flags [none], proto UDP (17), length 60)\n    10.20.0.1.3503 > 12.4.4.4.4529: [udp sum ok] \n\tLSP-PINGv1, msg-type: MPLS Echo Reply (2), length: 32\n\t  reply-mode: Reply via an IPv4/IPv6 UDP packet (2)\n\t  Return Code: Replying router is an egress for the FEC at stack depth 0 (3)\n\t  Return Subcode: (0)\n\t  Sender Handle: 0x00000000, Sequence: 5\n\t  Sender Timestamp: 1087208041.000133401 (1934-06-15T10:14:01Z) Receiver Timestamp: 1087208041.000133707 (1934-06-15T10:14:01Z)"
+  }
+ }
+]

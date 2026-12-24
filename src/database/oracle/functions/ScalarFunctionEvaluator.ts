@@ -9,17 +9,35 @@
  */
 
 
+import { extractIntervalField } from './intervalValue';
+import { transactionXid } from '../views/v_transaction';
+import { checkFunctionArity, firstExtraArgument } from './functionArity';
 import type { TimeZone } from '@/network/core/time/TimeZone';
 
 import type { FunctionCallExpr, Expression } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
+import { PlsqlException } from '../plsql/PlsqlException';
+import { invalidNumber, oracleFailure } from '../OracleFailure';
 import type { CellValue, StorageRow, ColumnMeta as StorageColMeta } from '../../engine/storage/BaseStorage';
 import type { ExecutionContext } from '../../engine/executor/BaseExecutor';
 // Date parsing/formatting lives in one place — dateSupport — so the SQL
 // scalar evaluator and the PL/SQL interpreter cannot drift apart.
-import { coerceDateValue as coerceDate, formatDateValue as formatDate } from './dateSupport';
+import { coerceDateValue as coerceDate, formatDateValue as formatDate, fractionTextOf, instantMsOf, parseDateText, parseTimestampText, wallTimestampOf, zoneTextOf } from './dateSupport';
+import { renderDateFormat, tokenizeDateInputFormat } from './dateFormatModel';
+import { ORACLE_ERRORS, oracleError, oracleErrorCode } from '../OracleConfig';
+import { RawValue, rawCell } from './RawValue';
+import { collationFor, binarySortKeyHex } from '../nls/Collation';
+import { DEFAULT_NUMBER_LOCALE, dateLanguageWith, sortNameWith, numberLocaleWith, type NlsSettings, type NumberLocale } from '../nls/NlsSettings';
+import { formatNumberModel, implicitCharacterText, numberText, parseNumberModel } from './numberFormatModel';
+import { roundNumber, truncateNumber } from './numericFunctions';
+import { binaryFloatingAsNumber, binaryFloatingDump, binaryFloatingText, binaryFloatingTypeOf, parseBinaryFloating, roundBinaryFloating, toBinaryFloating } from './binaryFloating';
+import type { ColumnDataType } from '../../engine/catalog/DataType';
+import { createDefaultSqlFunctionRegistry } from './index';
+import { CHAR_DUMP_TYPE, RAW_DUMP_TYPE, VARCHAR2_DUMP_TYPE, dumpText } from './extendedFunctions';
+import { userenvFunctionAccepts, userenvFunctionReturnsNumber } from '../executor/ExpressionTypes';
+import type { SqlFunctionContext } from './types';
 import {
-  addMonths, attachTimeZone, extractField, extractUtc, lastDay, monthsBetween, newTime, nextDay, truncateDate,
+  addMonths, attachTimeZone, roundDate, extractField, extractUtc, lastDay, monthsBetween, newTime, nextDay, truncateDate,
 } from './dateArithmetic';
 import { hostNowMs } from '../time/OracleHostClock';
 
@@ -29,18 +47,32 @@ export { coerceDate, formatDate };
 /** Services the evaluator needs from the executing engine. */
 export interface ScalarFunctionHost {
   evaluateExpression(expr: Expression, row: StorageRow, columns: StorageColMeta[]): CellValue;
+  expressionType(expr: Expression, columns: StorageColMeta[]): ColumnDataType;
+  dateText(value: string | Date): string;
   compareValues(a: CellValue, b: CellValue): number;
-  formatOracleDate(d: Date, fmt: string): string;
-  parseOracleDate(dateStr: string, fmt: string): string;
   getMetadataDDL(args: CellValue[]): CellValue;
+  schemaExists(name: string): boolean;
+  objectVisible(qualifier: string | null, name: string): boolean;
+  getMetadataDependentDDL(args: CellValue[]): CellValue;
   getContext(): ExecutionContext;
   serverZone(): TimeZone | null;
   clockText(): { sysdate: string; systimestamp: string };
   /** Optional SQL→PL/SQL bridge for stored functions (SELECT pkg.fn(…)). */
-  callStoredFunction?(qualifiedName: string, args: CellValue[]): { handled: boolean; value: CellValue };
+  callStoredFunction?(qualifiedName: string, args: CellValue[], argNames?: (string | null)[]): { handled: boolean; value: CellValue };
+  constructType?(qualifiedName: string, args: CellValue[]): CellValue | undefined;
   /** Read a BFILE's host content (directory + filename); null when the file is absent. */
   readBfile?(directory: string, filename: string): string | null;
+  currentScn(): number;
+  scnAt?(timeMs: number): number | null;
+  timeOfScn?(scn: number): number | null;
+  packageExecutable?(packageName: string): boolean;
+  activeTransactionId?(): number | null;
+  userId?(username: string): number | null;
+  applicationContextValue?(namespace: string, attribute: string): string | null;
+  sysGuid(): CellValue;
 }
+
+const PACKAGES_WITHOUT_PUBLIC_EXECUTE: ReadonlySet<string> = new Set(['DBMS_CRYPTO', 'DBMS_LOCK', 'DBMS_FLASHBACK']);
 
 function parseBfileLocator(v: CellValue): { dir: string; file: string } | null {
   if (typeof v !== 'string' || !v.startsWith('BFILE:')) return null;
@@ -50,179 +82,173 @@ function parseBfileLocator(v: CellValue): { dir: string; file: string } | null {
   return { dir: rest.slice(0, slash), file: rest.slice(slash + 1) };
 }
 
-/** Oracle LPAD/RPAD: non-positive length is NULL; truncate to the target. */
-function padOracle(str: string, targetLength: number, padText: string, left: boolean): CellValue {
-  if (!Number.isFinite(targetLength) || targetLength <= 0) return null;
-  if (str.length >= targetLength) return str.substring(0, targetLength);
-  if (padText.length === 0) return str;
-  let fill = '';
-  while (fill.length < targetLength - str.length) fill += padText;
-  fill = fill.substring(0, targetLength - str.length);
-  return left ? fill + str : str + fill;
+function dumpDate(value: Date, stored: boolean): string {
+  const fields = [value.getUTCFullYear(), value.getUTCMonth() + 1, value.getUTCDate(), value.getUTCHours(), value.getUTCMinutes(), value.getUTCSeconds()];
+  const bytes = stored
+    ? [Math.floor(fields[0] / 100) + 100, (fields[0] % 100) + 100, fields[1], fields[2], fields[3] + 1, fields[4] + 1, fields[5] + 1]
+    : [fields[0] & 0xff, fields[0] >> 8, fields[1], fields[2], fields[3], fields[4], fields[5], 0];
+  return `Typ=${stored ? 12 : 13} Len=${bytes.length}: ${bytes.join(',')}`;
 }
+
+const BINARY_FLOATING_ARGUMENT_FUNCTIONS: ReadonlySet<string> = new Set(['DUMP', 'ROUND', 'TO_CHAR', 'TO_NUMBER']);
 
 /** Built-in packages whose members this evaluator implements inline. */
 const BUILTIN_PACKAGES = new Set([
   'DBMS_RANDOM', 'DBMS_LOCK', 'DBMS_UTILITY', 'DBMS_METADATA',
-  'DBMS_STATS', 'DBMS_LOB',
+  'DBMS_STATS', 'DBMS_LOB', 'DBMS_FLASHBACK', 'DBMS_TRANSACTION',
 ]);
+
+const NUMERIC_ARGUMENTS: Readonly<Record<string, readonly number[]>> = {
+  ABS: [0], CEIL: [0], FLOOR: [0], SIGN: [0], SQRT: [0], EXP: [0], LN: [0], SIN: [0], COS: [0], TAN: [0], MOD: [0, 1], REMAINDER: [0, 1], POWER: [0, 1], LOG: [0, 1],
+  ROUND: [0, 1], TRUNC: [0, 1], SUBSTR: [1, 2], LPAD: [1], RPAD: [1], INSTR: [2, 3], CHR: [0], ADD_MONTHS: [1], SYS_CONTEXT: [2],
+};
+
+const SYS_CONTEXT_DEFAULT_LENGTH = 256;
+const USERENV_ENTRY_ID = 0;
+const SYS_CONTEXT_MAX_LENGTH = 4000;
+
+export const CONVERSION_ERROR_CODES: ReadonlySet<number> = new Set([1722, 1830, 1839, 1840, 1841, 1843, 1847, 1848, 1858, 1861, 1873, 1876, 1877, 1878, 1880, 1881, 1882, 1883, 1884]);
+
+const USERENV_ACCOUNT_IDS: Record<string, string> = { SESSION_USERID: 'SESSION_USER', CURRENT_USERID: 'CURRENT_USER', CURRENT_SCHEMAID: 'CURRENT_SCHEMA', PROXY_USERID: 'PROXY_USER' };
+
+const DATE_AS_TEXT_FUNCTIONS: ReadonlySet<string> = new Set(['LENGTH', 'LENGTHB', 'SUBSTR', 'UPPER', 'LOWER', 'INITCAP', 'LPAD', 'RPAD', 'CONCAT', 'INSTR', 'LTRIM', 'RTRIM', 'TRIM', 'REPLACE', 'TRANSLATE', 'ASCII']);
 
 export class ScalarFunctionEvaluator {
   constructor(private readonly host: ScalarFunctionHost) {}
+
+  private numberLocale(parameterString: CellValue | undefined): NumberLocale {
+    const session = this.host.getContext().session as { nls?: NlsSettings } | undefined;
+    const base = session?.nls?.numberLocale() ?? DEFAULT_NUMBER_LOCALE;
+    return parameterString == null ? base : numberLocaleWith(base, String(parameterString));
+  }
 
   private wallDate(value: CellValue): Date | null {
     return coerceDate(value, this.host.serverZone());
   }
 
+  private atFunction<T>(expr: FunctionCallExpr, evaluate: () => T): T {
+    try {
+      return evaluate();
+    } catch (error) {
+      if (!(error instanceof OracleError) || error.position !== undefined) throw error;
+      throw new OracleError(oracleErrorCode(error.message), error.message, expr.position.offset);
+    }
+  }
+
+  private likeFirstArgument(expr: FunctionCallExpr, args: CellValue[]): CellValue[] {
+    if (typeof args[0] !== 'number') return args.map((value, index) => (index > 0 && typeof value === 'number' ? String(value) : value));
+    return args.map((value, index) => {
+      if (typeof value !== 'string') return value;
+      const trimmed = value.trim();
+      if (trimmed === '' || !Number.isFinite(Number(trimmed))) this.atArgument(expr, index, () => { throw invalidNumber(); });
+      return Number(trimmed);
+    });
+  }
+
+  private atArgument<T>(expr: FunctionCallExpr, index: number, evaluate: () => T): T {
+    try {
+      return evaluate();
+    } catch (error) {
+      const argument = expr.args[index];
+      if (!(error instanceof OracleError) || error.position !== undefined || argument === undefined) throw error;
+      if (argument.type === 'Identifier' && expr.name.toUpperCase() === 'TO_NUMBER' && error.message === oracleError(ORACLE_ERRORS.ORA_01722)) throw new OracleError(oracleErrorCode(error.message), error.message, expr.position.offset);
+      throw new OracleError(oracleErrorCode(error.message), error.message, argument.position.offset);
+    }
+  }
+
+  private requireNumericArguments(expr: FunctionCallExpr, name: string, args: CellValue[]): void {
+    for (const index of NUMERIC_ARGUMENTS[name] ?? []) {
+      const value = args[index];
+      if (typeof value !== 'string') continue;
+      if ((name === 'ROUND' || name === 'TRUNC') && (args[0] == null || args[0] instanceof Date || (typeof args[0] === 'string' && this.wallDate(args[0]) != null))) continue;
+      const trimmed = value.trim();
+      if (trimmed === '' || !Number.isFinite(Number(trimmed))) this.atArgument(expr, index, () => { throw invalidNumber(); });
+    }
+    if (name === 'HEXTORAW' && args[0] != null && !/^[0-9A-Fa-f]*$/.test(String(args[0]))) this.atArgument(expr, 0, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01465); });
+    if (name === 'CHR' && typeof args[0] === 'number' && args[0] < 0) this.atFunction(expr, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01426); });
+  }
+
   evaluate(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
+    if (expr.conversionDefault === undefined) return this.evaluateCall(expr, row, columns);
+    try {
+      return this.evaluateCall(expr, row, columns);
+    } catch (error) {
+      if (!(error instanceof OracleError) || !CONVERSION_ERROR_CODES.has(oracleErrorCode(error.message))) throw error;
+      const fallback = this.host.evaluateExpression(expr.conversionDefault, row, columns);
+      if (expr.name.toUpperCase() !== 'TO_NUMBER' || typeof fallback !== 'string') return fallback;
+      const defaultAsArgument: FunctionCallExpr = { ...expr, args: [expr.conversionDefault], conversionDefault: undefined };
+      try {
+        return this.evaluateCall(defaultAsArgument, row, columns);
+      } catch (failure) {
+        if (failure instanceof OracleError && failure.position === undefined) throw new OracleError(oracleErrorCode(failure.message), failure.message, expr.conversionDefault.position.offset);
+        throw failure;
+      }
+    }
+  }
+
+  private evaluateCall(expr: FunctionCallExpr, row: StorageRow, columns: StorageColMeta[]): CellValue {
     const name = expr.name.toUpperCase();
-    const args = expr.args.map(a => this.host.evaluateExpression(a, row, columns));
+    const evaluated = expr.args.map(a => this.host.evaluateExpression(a, row, columns));
+    const args = expr.schema === undefined && DATE_AS_TEXT_FUNCTIONS.has(name)
+      ? evaluated.map((value, index) => ((typeof value === 'string' || value instanceof Date) && this.host.expressionType(expr.args[index], columns).baseType === 'DATE' ? this.host.dateText(value) : value))
+      : evaluated;
 
     // A qualified name (PKG.FN) only matches built-in package members; plain
     // scalar builtins must not shadow it (SELECT NO_PKG.UPPER(...) is 904).
     const qualifier = expr.schema?.toUpperCase();
+    if (qualifier !== undefined && PACKAGES_WITHOUT_PUBLIC_EXECUTE.has(qualifier) && this.host.packageExecutable?.(qualifier) === false) return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr);
+    const registered = qualifier === 'DBMS_LOB' && ['SUBSTR', 'INSTR', 'COMPARE'].includes(name) ? this.registry.resolve(name, qualifier) : undefined;
+    if (registered !== undefined) return registered(args, this.functionContext());
     if (qualifier && !BUILTIN_PACKAGES.has(qualifier)) {
-      return this.resolveNonBuiltin(`${qualifier}.${name}`, args);
+      const packaged = this.registry.resolve(name, qualifier);
+      if (packaged !== undefined) return this.atFunction(expr, () => packaged(args, this.functionContext()));
+      return this.resolveNonBuiltin(`${qualifier}.${name}`, args, expr);
+    }
+
+    const extraArgument = firstExtraArgument(name, args.length);
+    if (extraArgument !== undefined) this.atArgument(expr, extraArgument, () => checkFunctionArity(name, args.length));
+    this.atFunction(expr, () => checkFunctionArity(name, args.length));
+    this.requireNumericArguments(expr, name, args);
+
+    const floating = typeof args[0] === 'number' && BINARY_FLOATING_ARGUMENT_FUNCTIONS.has(name) ? binaryFloatingTypeOf(this.host.expressionType(expr.args[0], columns)) : null;
+    if (floating !== null) {
+      const value = toBinaryFloating(args[0] as number, floating);
+      if (name === 'DUMP') return binaryFloatingDump(value, floating);
+      if (name === 'ROUND' && args[1] === undefined) return roundBinaryFloating(value, floating);
+      if (name === 'TO_CHAR' && args[1] == null) return binaryFloatingText(value, floating);
+    }
+
+    if (name === 'DUMP' && args[0] != null && this.host.expressionType(expr.args[0], columns)?.baseType === 'DATE') {
+      const instant = this.wallDate(args[0]);
+      if (instant !== null) return dumpDate(instant, expr.args[0].type === 'Identifier' && !/^(?:SYSDATE|CURRENT_DATE)$/i.test(expr.args[0].name));
+    }
+    if (name === 'VSIZE' && args[0] != null && this.host.expressionType(expr.args[0], columns)?.baseType === 'DATE') return 7;
+    if (name === 'DUMP' && (typeof args[0] === 'string' || args[0] instanceof RawValue)) {
+      const baseType = this.host.expressionType(expr.args[0], columns).baseType;
+      return dumpText(String(args[0]), args[1], args[0] instanceof RawValue ? RAW_DUMP_TYPE : baseType === 'CHAR' ? CHAR_DUMP_TYPE : baseType === 'RAW' ? RAW_DUMP_TYPE : VARCHAR2_DUMP_TYPE);
     }
 
     switch (name) {
-      // String functions
-      case 'UPPER': return args[0] != null ? String(args[0]).toUpperCase() : null;
-      case 'LOWER': return args[0] != null ? String(args[0]).toLowerCase() : null;
-      case 'INITCAP': return args[0] != null
-        ? String(args[0]).toLowerCase().replace(/[a-z0-9]+/g, w => w.charAt(0).toUpperCase() + w.slice(1))
-        : null;
-      case 'LENGTH': return args[0] != null ? String(args[0]).length : null;
-      case 'SUBSTR': {
-        if (args[0] == null) return null;
-        const str = String(args[0]);
-        let start = Number(args[1]);
-        const len = args[2] != null ? Number(args[2]) : undefined;
-        // Oracle: negative start means count from end
-        if (start < 0) {
-          start = str.length + start + 1;
-        }
-        // Oracle: 0 is treated as 1
-        if (start === 0) start = 1;
-        const jsStart = start - 1; // convert to 0-based
-        if (jsStart < 0) return len !== undefined ? str.substring(0, len + jsStart) : '';
-        return str.substring(jsStart, len !== undefined ? jsStart + len : undefined);
-      }
-      case 'INSTR': {
-        if (args[0] == null || args[1] == null) return null;
-        const str = String(args[0]);
-        const search = String(args[1]);
-        const startPos = args[2] != null ? Number(args[2]) : 1;
-        const occurrence = args[3] != null ? Number(args[3]) : 1;
-        if (startPos > 0) {
-          let found = 0;
-          let pos = startPos - 1;
-          while (pos < str.length) {
-            const idx = str.indexOf(search, pos);
-            if (idx < 0) return 0;
-            found++;
-            if (found === occurrence) return idx + 1;
-            pos = idx + 1;
-          }
-          return 0;
-        } else {
-          // Negative startPos: search backwards from the end
-          let found = 0;
-          let pos = str.length + startPos;
-          while (pos >= 0) {
-            const idx = str.lastIndexOf(search, pos);
-            if (idx < 0) return 0;
-            found++;
-            if (found === occurrence) return idx + 1;
-            pos = idx - 1;
-          }
-          return 0;
-        }
-      }
-      case 'TRIM': {
-        if (args[0] == null) return null;
-        const trimStr = String(args[0]);
-        // Enhanced TRIM: args = [source, chars, spec] where spec is LEADING/TRAILING/BOTH
-        if (args.length >= 3 && args[2] != null) {
-          const trimChars = String(args[1] ?? ' ');
-          const spec = String(args[2]).toUpperCase();
-          const escaped = trimChars.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          const charClass = `[${escaped}]`;
-          if (spec === 'LEADING') return trimStr.replace(new RegExp(`^${charClass}+`), '');
-          if (spec === 'TRAILING') return trimStr.replace(new RegExp(`${charClass}+$`), '');
-          return trimStr.replace(new RegExp(`^${charClass}+`), '').replace(new RegExp(`${charClass}+$`), '');
-        }
-        return trimStr.trim();
-      }
-      case 'LTRIM': {
-        if (args[0] == null) return null;
-        const str = String(args[0]);
-        const chars = args[1] != null ? String(args[1]) : ' ';
-        const escaped = chars.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        return str.replace(new RegExp(`^[${escaped}]+`), '');
-      }
-      case 'RTRIM': {
-        if (args[0] == null) return null;
-        const str = String(args[0]);
-        const chars = args[1] != null ? String(args[1]) : ' ';
-        const escaped = chars.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        return str.replace(new RegExp(`[${escaped}]+$`), '');
-      }
-      case 'LPAD': {
-        if (args[0] == null) return null;
-        return padOracle(String(args[0]), Number(args[1]), args[2] != null ? String(args[2]) : ' ', true);
-      }
-      case 'RPAD': {
-        if (args[0] == null) return null;
-        return padOracle(String(args[0]), Number(args[1]), args[2] != null ? String(args[2]) : ' ', false);
-      }
-      case 'REPLACE': {
-        if (args[0] == null) return null;
-        return String(args[0]).replaceAll(String(args[1] ?? ''), String(args[2] ?? ''));
-      }
-      case 'CONCAT': return (args[0] != null ? String(args[0]) : '') + (args[1] != null ? String(args[1]) : '');
-      case 'CHR': return args[0] != null ? String.fromCharCode(Number(args[0])) : null;
-      case 'ASCII': return args[0] != null ? String(args[0]).charCodeAt(0) : null;
-      case 'REGEXP_REPLACE': {
-        if (args[0] == null) return null;
-        const src = String(args[0]);
-        const pat = String(args[1] ?? '');
-        const rep = args[2] != null ? String(args[2]) : '';
-        try { return src.replace(new RegExp(pat, 'g'), rep); } catch { return src; }
-      }
-      case 'REGEXP_SUBSTR': {
-        if (args[0] == null) return null;
-        const src = String(args[0]);
-        const pat = String(args[1] ?? '');
-        try { const m = src.match(new RegExp(pat)); return m ? m[0] : null; } catch { return null; }
-      }
-      case 'REGEXP_INSTR': {
-        if (args[0] == null) return null;
-        const src = String(args[0]);
-        const pat = String(args[1] ?? '');
-        try { const m = src.match(new RegExp(pat)); return m && m.index !== undefined ? m.index + 1 : 0; } catch { return 0; }
-      }
-      case 'REGEXP_COUNT': {
-        if (args[0] == null) return null;
-        const src = String(args[0]);
-        const pat = String(args[1] ?? '');
-        try { const matches = src.match(new RegExp(pat, 'g')); return matches ? matches.length : 0; } catch { return 0; }
-      }
-
       // Numeric functions
       case 'ABS': return args[0] != null ? Math.abs(Number(args[0])) : null;
       case 'CEIL': return args[0] != null ? Math.ceil(Number(args[0])) : null;
       case 'FLOOR': return args[0] != null ? Math.floor(Number(args[0])) : null;
-      case 'ROUND': return args[0] != null ? (args[1] != null ? Number(Number(args[0]).toFixed(Number(args[1]))) : Math.round(Number(args[0]))) : null;
+      case 'ROUND': {
+        if (args[0] == null) return null;
+        const roundedDate = typeof args[0] === 'string' || args[0] instanceof Date ? this.wallDate(args[0]) : null;
+        if (roundedDate != null) return formatDate(roundDate(roundedDate, args[1] != null ? String(args[1]) : null));
+        return roundNumber(Number(args[0]), args[1] != null ? Number(args[1]) : 0);
+      }
       case 'TRUNC': {
         if (args[0] == null) return null;
-        const asDate = this.wallDate(args[0]);
+        const asDate = typeof args[0] === 'string' || args[0] instanceof Date ? this.wallDate(args[0]) : null;
         if (asDate != null) return formatDate(truncateDate(asDate, args[1] != null ? String(args[1]) : null));
-        return Math.trunc(Number(args[0]));
+        return truncateNumber(Number(args[0]), args[1] != null ? Number(args[1]) : 0);
       }
       case 'ADD_MONTHS': {
         if (args[0] == null || args[1] == null) return null;
         const base = this.wallDate(args[0]);
+        if (base == null && typeof args[0] === 'string') this.atArgument(expr, 0, () => { throw oracleFailure(ORACLE_ERRORS.ORA_01858); });
         return base == null ? null : formatDate(addMonths(base, Number(args[1])));
       }
       case 'MONTHS_BETWEEN': {
@@ -243,9 +269,9 @@ export class ScalarFunctionEvaluator {
         return base ? formatDate(lastDay(base)) : null;
       }
       case 'TO_TIMESTAMP': {
-        if (args[0] == null) return null;
-        const wall = this.host.parseOracleDate(String(args[0]), args[1] != null ? String(args[1]).toUpperCase() : 'YYYY-MM-DD HH24:MI:SS');
-        return `${wall}${/\.\d+/.exec(String(args[0]))?.[0] ?? '.000'}`;
+        if (args[0] == null || args[0] === '') return null;
+        const text = String(args[0]);
+        return this.atArgument(expr, 0, () => parseTimestampText(text, args[1] != null ? String(args[1]) : undefined));
       }
       case 'FROM_TZ': {
         if (args[0] == null || args[1] == null) return null;
@@ -273,16 +299,14 @@ export class ScalarFunctionEvaluator {
         const divisor = Number(args[1]);
         return divisor === 0 ? null : n - Math.round(n / divisor) * divisor;
       }
-      case 'POWER': return args[0] != null && args[1] != null ? Math.pow(Number(args[0]), Number(args[1])) : null;
-      case 'SQRT': return args[0] != null ? Math.sqrt(Number(args[0])) : null;
       case 'SIGN': return args[0] != null ? Math.sign(Number(args[0])) : null;
       // Oracle: GREATEST/LEAST return NULL when ANY argument is NULL.
       case 'GREATEST':
         if (args.length === 0 || args.some(a => a == null)) return null;
-        return args.reduce<CellValue>((a, b) => (this.host.compareValues(a, b) >= 0 ? a : b), args[0]);
+        return this.likeFirstArgument(expr, args).reduce<CellValue>((a, b) => (this.host.compareValues(a, b) >= 0 ? a : b), args[0]);
       case 'LEAST':
         if (args.length === 0 || args.some(a => a == null)) return null;
-        return args.reduce<CellValue>((a, b) => (this.host.compareValues(a, b) <= 0 ? a : b), args[0]);
+        return this.likeFirstArgument(expr, args).reduce<CellValue>((a, b) => (this.host.compareValues(a, b) <= 0 ? a : b), args[0]);
 
       // Null handling
       case 'NVL': return args[0] ?? args[1] ?? null;
@@ -294,67 +318,112 @@ export class ScalarFunctionEvaluator {
       // EXTRACT(field FROM date) — parsed as EXTRACT(fieldLiteral, sourceExpr)
       case 'EXTRACT': {
         if (args.length < 2 || args[1] == null) return null;
+        const fromInterval = typeof args[1] === 'string' ? extractIntervalField(args[1], String(args[0])) : null;
+        if (fromInterval !== null) return fromInterval;
         const d = this.wallDate(args[1]);
-        return d === null ? null : extractField(d, String(args[0]));
+        if (d === null) return null;
+        const field = String(args[0]);
+        if (/^(?:HOUR|MINUTE|SECOND|TIMEZONE_\w+)$/i.test(field) && this.host.expressionType(expr.args[1], columns).baseType === 'DATE') this.atArgument(expr, 1, () => { throw oracleFailure(ORACLE_ERRORS.ORA_30076); });
+        const fraction = field.toUpperCase() === 'SECOND' ? fractionTextOf(args[1]) : undefined;
+        return fraction === undefined ? extractField(d, field) : Number(`${d.getUTCSeconds()}.${fraction}`);
       }
 
       // Date functions
       case 'SYSDATE': return this.host.clockText().sysdate;
       case 'SYSTIMESTAMP': return this.host.clockText().systimestamp;
+      case 'TIMESTAMP_TO_SCN': {
+        if (args[0] == null) return null;
+        const instant = instantMsOf(args[0], this.host.serverZone());
+        const scn = instant === null ? null : this.host.scnAt?.(instant) ?? null;
+        if (scn === null) throw oracleFailure(ORACLE_ERRORS.ORA_08180);
+        return scn;
+      }
+      case 'SCN_TO_TIMESTAMP': {
+        if (args[0] == null) return null;
+        const instant = this.host.timeOfScn?.(Number(args[0])) ?? null;
+        if (instant === null) throw oracleFailure(ORACLE_ERRORS.ORA_08181);
+        return wallTimestampOf(instant, this.host.serverZone());
+      }
       case 'TO_CHAR': {
         if (args[0] == null) return null;
+        if (typeof args[0] === 'number') {
+          const locale = this.numberLocale(args[2]);
+          return args[1] != null ? formatNumberModel(args[0], String(args[1]), locale) : numberText(args[0], locale);
+        }
         const d = this.wallDate(args[0]);
         if (d) {
-          const session = this.host.getContext().session as { nlsDateFormat?: string } | undefined;
-          const fmt = args[1] != null ? String(args[1]).toUpperCase() : (session?.nlsDateFormat ?? 'DD-MON-RR');
-          return this.host.formatOracleDate(d, fmt);
+          const session = this.host.getContext().session as { nlsDateFormat?: string; nls?: NlsSettings } | undefined;
+          const language = (args[2] != null ? dateLanguageWith(String(args[2])) : undefined) ?? session?.nls?.get('NLS_DATE_LANGUAGE');
+          if (args[1] != null) {
+            return this.atArgument(expr, 1, () => renderDateFormat(d, String(args[1]), 'timestamp', { fraction: fractionTextOf(args[0]), zone: zoneTextOf(args[0]), language }));
+          }
+          const type = this.host.expressionType(expr.args[0], columns);
+          if (type?.baseType === 'TIMESTAMP') {
+            const zoned = type.name.toUpperCase() === 'TIMESTAMP WITH TIME ZONE';
+            const nls = session as { nlsTimestampFormat?: string; nlsTimestampTzFormat?: string } | undefined;
+            const model = (zoned ? nls?.nlsTimestampTzFormat : nls?.nlsTimestampFormat) ?? (zoned ? 'DD-MON-RR HH.MI.SSXFF AM TZR' : 'DD-MON-RR HH.MI.SSXFF AM');
+            const digits = type.precision ?? 6;
+            const sized = model.replace(/(X?)FF(?![1-9])/gi, (_, radix: string) => (digits > 0 ? `${radix}FF${digits}` : ''));
+            return renderDateFormat(d, sized, 'timestamp', { fraction: (fractionTextOf(args[0]) ?? '').padEnd(digits, '0').slice(0, digits), zone: zoneTextOf(args[0]) ?? (zoned ? '+00:00' : undefined), language });
+          }
+          return renderDateFormat(d, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language });
         }
         return String(args[0]);
       }
+      case 'NLSSORT': {
+        if (args[0] == null) return null;
+        const session = this.host.getContext().session as { nls?: NlsSettings } | undefined;
+        const sortName = args[1] != null ? sortNameWith(String(args[1])) : session?.nls?.get('NLS_SORT') ?? 'BINARY';
+        const text = implicitCharacterText(args[0]);
+        return text === '' ? null : rawCell(collationFor(sortName)?.sortKeyHex(text) ?? binarySortKeyHex(text));
+      }
+      case 'TO_BINARY_DOUBLE':
+      case 'TO_BINARY_FLOAT': {
+        if (args[0] == null) return null;
+        const target = name === 'TO_BINARY_FLOAT' ? 'BINARY_FLOAT' : 'BINARY_DOUBLE';
+        if (typeof args[0] === 'number') return toBinaryFloating(args[0], target);
+        const text = String(args[0]);
+        if (args[1] != null) return toBinaryFloating(this.atArgument(expr, 0, () => parseNumberModel(text, String(args[1]), this.numberLocale(args[2]))), target);
+        const converted = parseBinaryFloating(text, target);
+        if (converted === undefined) return this.atArgument(expr, 0, () => { throw invalidNumber(); });
+        return converted;
+      }
       case 'TO_NUMBER': {
         if (args[0] == null) return null;
-        const n = Number(args[0]);
-        if (isNaN(n)) throw new OracleError(1722, 'invalid number');
+        if (floating !== null) return this.atFunction(expr, () => binaryFloatingAsNumber(args[0] as number));
+        const locale = this.numberLocale(args[2]);
+        if (args[1] != null) return this.atArgument(expr, 0, () => parseNumberModel(String(args[0]), String(args[1]), locale));
+        const text = String(args[0]);
+        if (locale.decimal !== '.' && text.includes('.')) throw new OracleError(1722, 'invalid number');
+        const n = Number(locale.decimal === '.' ? args[0] : text.replace(locale.decimal, '.'));
+        if (isNaN(n)) return this.atArgument(expr, 0, () => { throw invalidNumber(); });
         return n;
       }
       case 'TO_DATE': {
-        if (args[0] == null) return null;
-        const dateStr = String(args[0]);
-        const dateFmt = args[1] != null ? String(args[1]).toUpperCase() : 'YYYY-MM-DD';
-        return this.host.parseOracleDate(dateStr, dateFmt);
+        if (args[0] == null || args[0] === '') return null;
+        const session = this.host.getContext().session as { nlsDateFormat?: string } | undefined;
+        const format = args[1] != null
+          ? this.atArgument(expr, 1, () => tokenizeDateInputFormat(String(args[1])))
+          : tokenizeDateInputFormat(session?.nlsDateFormat ?? 'DD-MON-RR');
+        return this.atArgument(expr, 0, () => parseDateText(String(args[0]), format));
       }
 
       // System functions
-      case 'USER': return this.host.getContext().currentUser;
-      case 'SYS_GUID': return 'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'.replace(/X/g, () => Math.floor(Math.random() * 16).toString(16).toUpperCase());
       case 'SYS_CONTEXT': {
-        const namespace = args[0] != null ? String(args[0]).toUpperCase() : '';
-        const param = args[1] != null ? String(args[1]).toUpperCase() : '';
-        // USERENV — delegate to the live OracleSession.
-        if (namespace === 'USERENV') {
-          const session = this.host.getContext().session as { userenv?: (p: string) => unknown } | undefined;
-          if (session?.userenv) {
-            const value = session.userenv(param);
-            return value === undefined ? null : value as string | number | null;
-          }
-          // Fallback when no session has been attached (engine-direct).
-          if (param === 'SESSION_USER' || param === 'CURRENT_USER') return this.host.getContext().currentUser;
-          if (param === 'CURRENT_SCHEMA') return this.host.getContext().currentSchema;
-          return null;
-        }
-        // SYS_SESSION_ROLES / application contexts → unknown, NULL.
-        return null;
+        if (args[0] == null || args[1] == null || (args.length > 2 && args[2] == null)) return null;
+        const value = this.sysContextValue(String(args[0]).toUpperCase(), String(args[1]).toUpperCase());
+        if (value == null) return null;
+        const requested = args.length > 2 ? Math.trunc(Number(args[2])) : SYS_CONTEXT_DEFAULT_LENGTH;
+        const length = requested >= 1 && requested <= SYS_CONTEXT_MAX_LENGTH ? requested : SYS_CONTEXT_DEFAULT_LENGTH;
+        return this.registry.resolve('SUBSTRB')!([String(value), 1, length], this.functionContext());
       }
       case 'USERENV': {
-        // The legacy USERENV(<keyword>) function is functionally
-        // equivalent to SYS_CONTEXT('USERENV', <keyword>).
         const param = args[0] != null ? String(args[0]).toUpperCase() : '';
-        const session = this.host.getContext().session as { userenv?: (p: string) => unknown } | undefined;
-        if (session?.userenv) {
-          const value = session.userenv(param);
-          return value === undefined ? null : value as string | number | null;
-        }
-        return null;
+        if (!userenvFunctionAccepts(param)) this.atArgument(expr, 0, () => { throw oracleFailure(ORACLE_ERRORS.ORA_02003); });
+        if (param === 'ENTRYID') return USERENV_ENTRY_ID;
+        const value = this.sysContextValue('USERENV', param);
+        if (value == null) return null;
+        return userenvFunctionReturnsNumber(param) ? Number(value) : String(value);
       }
 
       // DBMS_RANDOM package
@@ -400,6 +469,25 @@ export class ScalarFunctionEvaluator {
         return null;
       }
 
+      case 'GET_PREFS': {
+        const preference = expr.schema?.toUpperCase() === 'DBMS_STATS' ? this.registry.resolve('GET_PREFS', 'DBMS_STATS') : undefined;
+        if (preference === undefined) return null;
+        return preference(args, this.functionContext());
+      }
+
+      case 'LOCAL_TRANSACTION_ID': {
+        if (expr.schema?.toUpperCase() !== 'DBMS_TRANSACTION') return null;
+        const txId = this.host.activeTransactionId?.() ?? null;
+        if (txId === null) return null;
+        const { usn, slot, sqn } = transactionXid(txId);
+        return `${usn}.${slot}.${sqn}`;
+      }
+
+      case 'GET_SYSTEM_CHANGE_NUMBER': {
+        if (expr.schema?.toUpperCase() === 'DBMS_FLASHBACK') return this.host.currentScn();
+        return null;
+      }
+
       // DBMS_UTILITY functions
       case 'GET_TIME': {
         if (expr.schema?.toUpperCase() === 'DBMS_UTILITY') return hostNowMs() % 2147483647;
@@ -419,6 +507,11 @@ export class ScalarFunctionEvaluator {
         if (expr.schema?.toUpperCase() === 'DBMS_METADATA') {
           return this.host.getMetadataDDL(args);
         }
+        return null;
+      }
+
+      case 'GET_DEPENDENT_DDL': {
+        if (expr.schema?.toUpperCase() === 'DBMS_METADATA') return this.host.getMetadataDependentDDL(args);
         return null;
       }
 
@@ -442,9 +535,14 @@ export class ScalarFunctionEvaluator {
             const content = this.host.readBfile?.(loc.dir, loc.file) ?? null;
             return content === null ? null : content.length;
           }
-          return args[0] != null ? String(args[0]).length : null;
+          return args[0] != null ? (args[0] instanceof RawValue ? String(args[0]).length / 2 : String(args[0]).length) : null;
         }
         return null;
+      }
+
+      case 'ISOPEN': {
+        if (expr.schema?.toUpperCase() === 'DBMS_LOB') return args[0] == null ? null : 0;
+        return this.resolveNonBuiltin(name, args);
       }
 
       case 'FILEEXISTS': {
@@ -466,19 +564,69 @@ export class ScalarFunctionEvaluator {
       case 'COUNT': return args.length === 0 || (expr.args[0] && expr.args[0].type === 'Star') ? 1 : (args[0] != null ? 1 : 0);
       case 'SUM': case 'AVG': case 'MIN': case 'MAX': return args[0] ?? null;
 
-      default:
-        return this.resolveNonBuiltin(qualifier ? `${qualifier}.${name}` : name, args);
+      default: {
+        const shared = qualifier ? undefined : this.registry.resolve(name);
+        if (shared !== undefined) return shared(args, this.functionContext());
+        return this.resolveNonBuiltin(qualifier ? `${qualifier}.${name}` : name, args, expr);
+      }
     }
+  }
+
+  private readonly registry = createDefaultSqlFunctionRegistry();
+
+  private sysContextValue(namespace: string, param: string): CellValue {
+    if (namespace !== 'USERENV') return this.host.applicationContextValue?.(namespace, param) ?? null;
+    const session = this.host.getContext().session as { userenv?: (p: string) => unknown } | undefined;
+    if (session?.userenv) {
+      const owner = USERENV_ACCOUNT_IDS[param];
+      if (owner !== undefined) {
+        const account = session.userenv(owner);
+        return account == null ? null : this.host.userId?.(String(account)) ?? null;
+      }
+      const value = session.userenv(param);
+      return value === undefined ? null : value as CellValue;
+    }
+    if (param === 'SESSION_USER' || param === 'CURRENT_USER') return this.host.getContext().currentUser;
+    if (param === 'CURRENT_SCHEMA') return this.host.getContext().currentSchema;
+    return null;
+  }
+
+  private functionContext(): SqlFunctionContext {
+    const context = this.host.getContext();
+    const sessionUser = (context.session as { sessionUser?: string } | undefined)?.sessionUser ?? context.currentUser;
+    return {
+      sessionUser,
+      currentSchema: context.currentSchema,
+      compare: (a, b) => this.host.compareValues(a, b),
+      coerceDate: value => this.wallDate(value as CellValue),
+      clockText: () => this.host.clockText(),
+      formatDate,
+      userId: () => this.host.userId?.(sessionUser) ?? null,
+      metadataDdl: args => this.host.getMetadataDDL(args),
+      schemaExists: name => this.host.schemaExists(name),
+      objectVisible: (qualifier, name) => this.host.objectVisible(qualifier, name),
+      sysGuid: () => this.host.sysGuid(),
+    };
   }
 
   /**
    * Not a builtin: try user-defined stored functions (incl. package
    * members) before concluding ORA-00904 like real Oracle.
    */
-  private resolveNonBuiltin(fullName: string, args: CellValue[]): CellValue {
-    const bridged = this.host.callStoredFunction?.(fullName, args);
+  private resolveNonBuiltin(fullName: string, args: CellValue[], call?: FunctionCallExpr): CellValue {
+    const constructed = this.host.constructType?.(fullName, args);
+    if (constructed !== undefined) return constructed;
+    let bridged: ReturnType<NonNullable<typeof this.host.callStoredFunction>> | undefined;
+    try {
+      bridged = this.host.callStoredFunction?.(fullName, args, call?.argNames);
+    } catch (failure) {
+      if (failure instanceof PlsqlException && call !== undefined) failure.callPosition = call.position.offset;
+      const textual = call === undefined ? -1 : args.findIndex(value => typeof value === 'string');
+      if (failure instanceof OracleError && failure.position === undefined && oracleErrorCode(failure.message) === 1722 && textual >= 0) throw new OracleError(1722, failure.message.replace(/^ORA-\d+: /, ''), call!.args[textual].position.offset);
+      throw failure;
+    }
     if (bridged?.handled) return bridged.value;
-    throw new OracleError(904, `"${fullName}": invalid identifier`);
+    throw new OracleError(904, `${fullName.split(".").map(part => `"${part}"`).join(".")}: invalid identifier`);
   }
 
   private evaluateDecode(args: CellValue[]): CellValue {

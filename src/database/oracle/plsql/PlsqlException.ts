@@ -9,6 +9,15 @@
  * single registry.
  */
 
+import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
+
+const BACKTRACE_LINE = /^ORA-06512: /;
+
+export const backtraceLine = (unit: string | null, line: number): string =>
+  (unit === null ? `ORA-06512: at line ${line}` : `ORA-06512: at "${unit}", line ${line}`);
+
+export const isBacktraceLine = (entry: string): boolean => BACKTRACE_LINE.test(entry);
+
 export class PlsqlException extends Error {
   /** Oracle-style ORA-/SP2- error code. */
   readonly errorCode: number;
@@ -16,6 +25,35 @@ export class PlsqlException extends Error {
   readonly exceptionName: string;
   /** True for user-defined errors raised via RAISE_APPLICATION_ERROR. */
   readonly userDefined: boolean;
+  /** Source line of the innermost statement that raised it (ORA-06512 frame). */
+  line?: number;
+  culprit?: string;
+  offset?: number;
+  callPosition?: number;
+  ignoredStatementKind?: string;
+  origin: string[] = [];
+  cause: string[] = [];
+  rethrows?: PlsqlException;
+  replacesStack = false;
+  fromSql = false;
+
+  unwound(at: (line: number) => string): string[] {
+    return [...this.origin, at(this.line ?? 1), ...this.cause];
+  }
+
+  leaveUnit(at: (line: number) => string): void {
+    this.origin = this.unwound(at);
+    this.cause = [];
+    this.line = undefined;
+  }
+
+  framesText(): string {
+    return this.origin.map(entry => `\n${entry}`).join('');
+  }
+
+  anonymousText(): string {
+    return [this.message, ...this.unwound(line => backtraceLine(null, line))].join('\n');
+  }
 
   constructor(name: string, code: number, message: string, userDefined: boolean = false) {
     super(message);
@@ -59,9 +97,27 @@ export const PREDEFINED_EXCEPTIONS: ReadonlyArray<PredefinedException> = [
   { name: 'ZERO_DIVIDE',              errorCode: 1476, defaultMessage: 'ORA-01476: divisor is equal to zero' },
 ];
 
+const UTL_FILE_EXCEPTIONS: ReadonlyArray<PredefinedException> = [
+  ['INVALID_PATH', ORACLE_ERRORS.ORA_29280],
+  ['INVALID_MODE', ORACLE_ERRORS.ORA_29281],
+  ['INVALID_FILEHANDLE', ORACLE_ERRORS.ORA_29282],
+  ['INVALID_OPERATION', ORACLE_ERRORS.ORA_29283_BARE],
+  ['READ_ERROR', ORACLE_ERRORS.ORA_29284],
+  ['WRITE_ERROR', ORACLE_ERRORS.ORA_29285],
+  ['INTERNAL_ERROR', ORACLE_ERRORS.ORA_29286],
+  ['INVALID_MAXLINESIZE', ORACLE_ERRORS.ORA_29287],
+  ['INVALID_FILENAME', ORACLE_ERRORS.ORA_29288],
+  ['ACCESS_DENIED', ORACLE_ERRORS.ORA_29289],
+  ['INVALID_OFFSET', ORACLE_ERRORS.ORA_29290],
+  ['DELETE_FAILED', ORACLE_ERRORS.ORA_29291],
+  ['RENAME_FAILED', ORACLE_ERRORS.ORA_29292],
+  ['CHARSETMISMATCH', ORACLE_ERRORS.ORA_29298],
+].map(([name, defaultMessage]) => ({ name: `UTL_FILE.${name}`, errorCode: oracleErrorCode(defaultMessage), defaultMessage }));
+
 /** Look up a predefined exception by name. */
 export function findPredefinedException(name: string): PredefinedException | undefined {
-  return PREDEFINED_EXCEPTIONS.find(e => e.name === name.toUpperCase());
+  const wanted = name.toUpperCase().replace(/^SYS\./, '');
+  return [...PREDEFINED_EXCEPTIONS, ...UTL_FILE_EXCEPTIONS].find(e => e.name === wanted);
 }
 
 /** Match a runtime error message to a predefined exception name. */

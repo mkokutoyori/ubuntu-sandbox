@@ -16,10 +16,10 @@ import {
   type TftpEndpoint, type TftpUdpDelivery,
   TFTP_PORT, TFTP_DEFAULT_BLKSIZE, TFTP_DEFAULT_TIMEOUT_SEC, TFTP_MAX_RETRIES, TFTP_ERROR_MESSAGES,
 } from './types';
-import { encodeTftpPacket, decodeTftpPacket, concatBytes } from './codec';
+import { encodeTftpPacket, decodeTftpPacket } from './codec';
 import { negotiateOptions } from './options';
 import { randomTftpTransferId } from './events';
-import { binaryStringToBytes as stringToBytes, bytesToBinaryString as bytesToString } from '@/crypto/encoding';
+import { binaryStringToBytes as stringToBytes, bytesToBinaryString as bytesToString, concatBytes } from '@/crypto/encoding';
 
 
 
@@ -34,6 +34,7 @@ export interface TftpServerConfig {
   readonly eventBus?: IEventBus;
   readonly timeoutMs?: number;
   readonly maxRetries?: number;
+  readonly createFiles?: boolean;
 }
 
 /** One in-flight transfer's send/retry/close plumbing — shared shape for both RRQ and WRQ service loops. */
@@ -188,6 +189,12 @@ export class TftpServer {
     const transferId = randomTftpTransferId();
     const path = joinRoot(this.rootPath, req.filename);
     const localPort = this.host.allocateEphemeralPort();
+    if (this.config.createFiles === false && !this.config.fs.readFile(path).ok) {
+      const err = encodeTftpPacket({ opcode: 'ERROR', code: 1, message: TFTP_ERROR_MESSAGES[1] });
+      this.host.sendUdpDatagramTo(clientIP, clientPort, localPort, err, err.length);
+      this.emitFailed(transferId, req.filename, 'wrq', 1, TFTP_ERROR_MESSAGES[1]);
+      return;
+    }
     this.emitStarted(transferId, req.filename, 'wrq');
 
     const negotiated = negotiateOptions(req.options);
@@ -280,8 +287,12 @@ export class TftpClientSession {
         // synchronous, so io.send() can recursively re-enter this same
         // handler (the peer's next DATA block) before it returns.
         if (!isLast) expectedBlock++;
-        io.send({ opcode: 'ACK', block: ackedBlock });
-        if (isLast) finish({ ok: true, content: bytesToString(concatBytes(received)) });
+        if (isLast) {
+          io.send({ opcode: 'ACK', block: ackedBlock });
+          finish({ ok: true, content: bytesToString(concatBytes(received)) });
+          return;
+        }
+        queueMicrotask(() => io.send({ opcode: 'ACK', block: ackedBlock }));
       }, 'tftp-client');
 
       const reqOptions = options && Object.keys(options).length > 0 ? options : undefined;
@@ -323,13 +334,14 @@ export class TftpClientSession {
           if (pkt.opcode !== 'OACK' && pkt.opcode !== 'ACK') return;
           awaitingInitial = false;
           currentBlock = 1;
-          sendBlock(currentBlock);
+          queueMicrotask(() => sendBlock(1));
           return;
         }
         if (pkt.opcode !== 'ACK' || pkt.block !== currentBlock) return;
         if (currentBlock >= totalBlocks) { finish({ ok: true }); return; }
         currentBlock++;
-        sendBlock(currentBlock);
+        const next = currentBlock;
+        queueMicrotask(() => sendBlock(next));
       }, 'tftp-client');
 
       const reqOptions = options && Object.keys(options).length > 0 ? options : undefined;

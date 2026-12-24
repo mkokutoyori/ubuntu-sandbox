@@ -96,8 +96,8 @@ describe('Huawei Super-VLAN / Sub-VLAN', () => {
       'interface Vlanif10', 'ip address 10.0.100.1 255.255.255.0', 'undo shutdown', 'quit',
     ]) await sw.executeCommand(cmd);
 
-    await pc1.executeCommand('ifconfig eth0 10.0.100.10 netmask 255.255.255.0');
-    await pc2.executeCommand('ifconfig eth0 10.0.100.20 netmask 255.255.255.0');
+    await pc1.executeCommand('sudo ifconfig eth0 10.0.100.10 netmask 255.255.255.0');
+    await pc2.executeCommand('sudo ifconfig eth0 10.0.100.20 netmask 255.255.255.0');
 
     const out1 = await pc1.executeCommand('ping -c 1 10.0.100.1');
     expect(out1).toMatch(/64 bytes from 10\.0\.100\.1/);

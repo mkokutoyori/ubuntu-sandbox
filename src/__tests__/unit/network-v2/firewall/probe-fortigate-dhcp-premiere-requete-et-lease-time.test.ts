@@ -54,7 +54,7 @@ async function lab(leaseTime: number) {
   for (const [index, host] of [1, 3, 4].entries()) {
     const holder = new LinuxPC('linux-pc', `H${host}`, 0, 0);
     new Cable(`h${host}`).connect(holder.getPort('eth0')!, sw.getPort(`eth${2 + index}`)!);
-    await type(holder, ['ip link set eth0 up', `ip addr add 10.0.20.${host}/24 dev eth0`]);
+    await type(holder, ['sudo ip link set eth0 up', `sudo ip addr add 10.0.20.${host}/24 dev eth0`]);
   }
   const seen: string[] = [];
   pc.getPort('eth0')!.attachTap(({ direction, frame }) => {
@@ -106,7 +106,7 @@ describe('la premiere requete d un client', () => {
 describe('lease-time', () => {
   it('3 secondes est refuse : la plage est 300 a 8640000, ou 0', async () => {
     const { fw, configured } = await lab(3);
-    expect(configured.join('\n')).toMatch(/range\[300-8640000\]/);
+    expect(configured.join('\n')).toMatch(/range of 300-8640000 or =0/);
     expect(await fw.executeCommand('show system dhcp server')).not.toMatch(/lease-time 3\b/);
   });
 

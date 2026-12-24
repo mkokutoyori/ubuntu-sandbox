@@ -2,9 +2,11 @@ import type { IScheduler } from '@/events/Scheduler';
 import { TimerSet } from '@/events/TimerSet';
 import type { IPAddress } from '../core/types';
 import type { PortNumber } from '../core/ports/PortNumber';
-import { v, vb, type SnmpPacket, type SnmpVersion } from './types';
+import type { UsmSessionSecurity } from './v3/UsmClient';
+import type { UsmFault } from './v3/UsmEngine';
+import { v, vb, type SnmpPacket, type SnmpVarBinding, type SnmpVersion } from './types';
 
-export type SnmpQueryPdu = 'get-request' | 'get-next-request';
+export type SnmpQueryPdu = 'get-request' | 'get-next-request' | 'inform-request' | 'set-request' | 'get-bulk-request';
 
 export interface SnmpQuery {
   readonly server: IPAddress;
@@ -13,6 +15,11 @@ export interface SnmpQuery {
   readonly version: SnmpVersion;
   readonly pduType: SnmpQueryPdu;
   readonly oids: readonly string[];
+  readonly varBindings?: readonly SnmpVarBinding[];
+  readonly nonRepeaters?: number;
+  readonly maxRepetitions?: number;
+  readonly security?: UsmSessionSecurity;
+  readonly probesEngine?: boolean;
 }
 
 export type SnmpResponseMatching = 'request-id' | 'request-id-and-peer';
@@ -25,6 +32,8 @@ export interface SnmpRetransmission {
 export type SnmpExchange =
   | { readonly kind: 'response'; readonly packet: SnmpPacket }
   | { readonly kind: 'timeout' }
+  | { readonly kind: 'engine-unreachable' }
+  | { readonly kind: 'refused'; readonly fault: UsmFault | null }
   | { readonly kind: 'unsent' }
   | { readonly kind: 'abandoned' };
 
@@ -54,7 +63,8 @@ export class SnmpManager {
       type: 'snmp', version: query.version, community: query.community,
       pduType: query.pduType, requestId,
       errorStatus: 'no-error', errorIndex: 0,
-      varBindings: query.oids.map((oid) => vb(oid, v('null', null))),
+      ...(query.pduType === 'get-bulk-request' ? { nonRepeaters: query.nonRepeaters ?? 0, maxRepetitions: query.maxRepetitions ?? 0 } : {}),
+      varBindings: query.varBindings?.slice() ?? query.oids.map((oid) => vb(oid, v('null', null))),
     };
     return new Promise<SnmpExchange>((resolve) => {
       const entry: PendingQuery = {
@@ -78,7 +88,7 @@ export class SnmpManager {
   }
 
   accept(sender: IPAddress, senderPort: PortNumber, packet: SnmpPacket): boolean {
-    if (packet.pduType !== 'get-response') return false;
+    if (packet.pduType !== 'get-response' && packet.pduType !== 'report') return false;
     const entry = this.pending.get(packet.requestId);
     if (!entry) return false;
     if (this.matching === 'request-id-and-peer'

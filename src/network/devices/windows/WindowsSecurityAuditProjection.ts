@@ -10,12 +10,14 @@
  */
 
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
-import type { WindowsSecurityAudit } from './WindowsSecurityAudit';
+import type { WindowsSecurityAudit, FirewallStartProfile } from './WindowsSecurityAudit';
 import { nextLogonId } from './WindowsSecurityAudit';
 import { BOOT_PRIVILEGE_LIST } from './PSEventLogProvider';
 import type { WindowsAuditPolicy } from './WindowsAuditPolicy';
 import type {
+  WindowsDeviceRef,
   WindowsAccountChangedPayload,
+  WindowsServiceEventPayload,
   WindowsLogonEventPayload,
   WindowsLogoffEventPayload,
   WindowsGroupEventPayload,
@@ -27,7 +29,26 @@ import type {
   WindowsWorkstationLockEventPayload,
   WindowsSessionLinkEventPayload,
   WindowsExplicitCredentialsEventPayload,
+  WindowsFirewallRuleChangedPayload,
+  WindowsSystemTimeChangedPayload,
+  WindowsFirewallSettingChangedPayload,
+  WindowsFirewallRuleNotAppliedPayload,
+  WindowsGroupEnumeratedPayload,
 } from './events';
+
+export interface FirewallStartState {
+  profiles: ReadonlyArray<FirewallStartProfile>;
+  rules: ReadonlyArray<{ ruleId: string; ruleName: string }>;
+  unappliedRules: ReadonlyArray<{ ruleId: string; ruleName: string; attribute: string }>;
+}
+
+interface OpenLogon {
+  readonly account: string;
+  readonly logonId: string;
+  readonly logonType: number;
+}
+
+const openLogonKey = (account: string, logonType: number): string => `${account.toLowerCase()}|${logonType}`;
 
 export class WindowsSecurityAuditProjection {
   private readonly subscriptions: Unsubscribe[] = [];
@@ -41,6 +62,7 @@ export class WindowsSecurityAuditProjection {
     private readonly commandLineAudited?: () => boolean,
     /** Les comptes dont le jeton reçoit des privilèges (membres d'Administrators). */
     private readonly isAdministrator?: (account: string) => boolean,
+    private readonly firewallStartState?: () => FirewallStartState,
   ) {
     this.subscriptions.push(
       bus.subscribe('windows.account.changed', (e) => this.onAccountChanged(e.payload)),
@@ -54,11 +76,18 @@ export class WindowsSecurityAuditProjection {
       bus.subscribe('windows.group.created', (e) => this.onGroupCreated(e.payload)),
       bus.subscribe('windows.group.deleted', (e) => this.onGroupDeleted(e.payload)),
       bus.subscribe('windows.group.membership-changed', (e) => this.onMembership(e.payload)),
+      bus.subscribe('windows.group.enumerated', (e) => this.onGroupEnumerated(e.payload)),
       bus.subscribe('windows.process.started', (e) => this.onProcess(e.payload)),
       bus.subscribe('windows.process.stopped', (e) => this.onProcess(e.payload)),
       bus.subscribe('windows.service.account-changed', (e) => this.onServiceAccountChanged(e.payload)),
       bus.subscribe('windows.filesystem.acl-changed', (e) => this.onAclChanged(e.payload)),
       bus.subscribe('windows.service.created', (e) => this.onServiceCreated(e.payload)),
+      bus.subscribe('windows.system.time-changed', (e) => this.onSystemTimeChanged(e.payload)),
+      bus.subscribe('windows.service.started', (e) => this.onServiceStarted(e.payload)),
+      bus.subscribe('windows.firewall.rule-changed', (e) => this.onFirewallRuleChanged(e.payload)),
+      bus.subscribe('windows.firewall.setting-changed', (e) => this.onFirewallSettingChanged(e.payload)),
+      bus.subscribe('windows.firewall.reset', (e) => this.onFirewallReset(e.payload)),
+      bus.subscribe('windows.firewall.rule-not-applied', (e) => this.onFirewallRuleNotApplied(e.payload)),
     );
   }
 
@@ -66,9 +95,47 @@ export class WindowsSecurityAuditProjection {
     return this.auditPolicy ? this.auditPolicy.isEnabled(subcategory, kind) : true;
   }
 
+  private onSystemTimeChanged(p: WindowsSystemTimeChangedPayload): void {
+    if (p.deviceId !== this.deviceId) return;
+    this.audit.systemTimeChanged(p.actor, p.previousMs, p.newMs, p.processId, p.processName);
+  }
+
+  private onServiceStarted(p: WindowsServiceEventPayload): void {
+    if (p.deviceId !== this.deviceId || p.serviceName.toLowerCase() !== 'mpssvc' || !this.firewallStartState) return;
+    const succeeded = this.gated('MPSSVC Rule-Level Policy Change', 'success');
+    const failed = this.gated('MPSSVC Rule-Level Policy Change', 'failure');
+    if (!succeeded && !failed) return;
+    const state = this.firewallStartState();
+    this.audit.firewallStarted(succeeded ? state.profiles : [], succeeded ? state.rules : [], failed ? state.unappliedRules : []);
+  }
+
+  private onFirewallRuleChanged(p: WindowsFirewallRuleChangedPayload): void {
+    if (p.deviceId !== this.deviceId) return;
+    if (!this.gated('MPSSVC Rule-Level Policy Change', 'success')) return;
+    this.audit.firewallRuleChanged(p.change, p.ruleId, p.ruleName, p.profile);
+  }
+
+  private onFirewallRuleNotApplied(p: WindowsFirewallRuleNotAppliedPayload): void {
+    if (p.deviceId !== this.deviceId) return;
+    if (!this.gated('MPSSVC Rule-Level Policy Change', 'failure')) return;
+    this.audit.firewallRuleNotApplied(p.ruleId, p.ruleName, p.attribute);
+  }
+
+  private onFirewallReset(p: WindowsDeviceRef): void {
+    if (p.deviceId !== this.deviceId) return;
+    if (!this.gated('MPSSVC Rule-Level Policy Change', 'success')) return;
+    this.audit.firewallReset();
+  }
+
+  private onFirewallSettingChanged(p: WindowsFirewallSettingChangedPayload): void {
+    if (p.deviceId !== this.deviceId) return;
+    if (!this.gated('MPSSVC Rule-Level Policy Change', 'success')) return;
+    this.audit.firewallSettingChanged(p.profile, p.setting, p.value);
+  }
+
   private onServiceCreated(p: WindowsServiceCreatedPayload): void {
     if (p.deviceId !== this.deviceId) return;
-    this.audit.serviceInstalled(p.serviceName, p.binaryPath, p.account, p.installedBy);
+    this.audit.serviceInstalled(p.serviceName, p.binaryPath, p.account, p.installedBy, p.startType, p.sharedProcess);
   }
 
   private onServiceAccountChanged(p: WindowsServiceAccountChangedPayload): void {
@@ -106,8 +173,9 @@ export class WindowsSecurityAuditProjection {
       case 'enabled': this.audit.accountEnabled(p.account, actor); break;
       case 'disabled': this.audit.accountDisabled(p.account, actor); break;
       case 'modified': this.audit.accountChanged(p.account, actor, p.changed); break;
-      case 'locked-out': this.audit.accountLockedOut(p.account); break;
+      case 'locked-out': this.audit.accountLockedOut(p.account, p.changed?.TargetDomainName); break;
       case 'unlocked': this.audit.accountUnlocked(p.account, actor); break;
+      case 'renamed': this.audit.accountRenamed(p.previousName ?? p.account, p.account, actor); break;
     }
   }
 
@@ -118,14 +186,24 @@ export class WindowsSecurityAuditProjection {
    * même `TargetLogonId` que le 4624 qui l'a ouverte, sinon on voit des
    * connexions et des déconnexions sans savoir lesquelles vont ensemble.
    */
-  private readonly openSessions = new Map<string, { logonId: string; logonType: number }>();
+  private readonly openSessions = new Map<string, OpenLogon>();
+
+  private openLogon(account: string, logonType: number): OpenLogon | undefined {
+    return this.openSessions.get(openLogonKey(account, logonType))
+      ?? [...this.openSessions.values()].reverse().find((logon) => logon.account === account.toLowerCase());
+  }
 
   private onLogon(p: WindowsLogonEventPayload): void {
     if (p.deviceId !== this.deviceId) return;
+    if (p.details?.authenticationPackage === 'NTLM' && p.details.validatedElsewhere !== true
+      && this.gated('Credential Validation', p.success ? 'success' : 'failure')) {
+      this.audit.credentialValidation(p.account, p.details.workstation ?? '-', p.success ? undefined : p.failure ?? 'bad-password');
+    }
     if (p.success) {
       if (!this.gated('Logon', 'success')) return;
       const logonId = nextLogonId();
-      this.openSessions.set(p.account.toLowerCase(), { logonId, logonType: p.logonType });
+      this.openSessions.delete(openLogonKey(p.account, p.logonType));
+      this.openSessions.set(openLogonKey(p.account, p.logonType), { account: p.account.toLowerCase(), logonId, logonType: p.logonType });
       this.audit.logonSuccess(p.account, p.logonType, logonId, p.details);
       // 4672 — un compte privilégié reçoit ses privilèges à l'ouverture
       // de session, et Windows le journalise séparément du 4624. C'est
@@ -142,9 +220,8 @@ export class WindowsSecurityAuditProjection {
   private onLogoff(p: WindowsLogoffEventPayload): void {
     if (p.deviceId !== this.deviceId) return;
     if (!this.gated('Logoff', 'success')) return;
-    const key = p.account.toLowerCase();
-    const session = this.openSessions.get(key);
-    this.openSessions.delete(key);
+    const session = this.openLogon(p.account, p.logonType);
+    if (session !== undefined) this.openSessions.delete(openLogonKey(session.account, session.logonType));
     this.audit.logoff(p.account, session?.logonType ?? p.logonType, session?.logonId);
   }
 
@@ -158,15 +235,14 @@ export class WindowsSecurityAuditProjection {
   private onSessionDisconnected(p: WindowsSessionLinkEventPayload): void {
     if (p.deviceId !== this.deviceId) return;
     if (!this.gated('Other Logon/Logoff Events', 'success')) return;
-    const logonId = this.openSessions.get(p.account.toLowerCase())?.logonId;
+    const logonId = this.openLogon(p.account, p.logonType)?.logonId;
     this.audit.sessionDisconnected(p.account, p.logonType, logonId);
   }
 
-  /** 4778 — reconnexion à une session RDP existante ; pas de nouveau 4624. */
   private onSessionReconnected(p: WindowsSessionLinkEventPayload): void {
     if (p.deviceId !== this.deviceId) return;
     if (!this.gated('Other Logon/Logoff Events', 'success')) return;
-    const logonId = this.openSessions.get(p.account.toLowerCase())?.logonId;
+    const logonId = this.openLogon(p.account, p.logonType)?.logonId;
     this.audit.sessionReconnected(p.account, p.logonType, logonId);
   }
 
@@ -199,6 +275,12 @@ export class WindowsSecurityAuditProjection {
     if (p.deviceId !== this.deviceId) return;
     if (!this.gated('Security Group Management', 'success')) return;
     this.audit.groupDeleted(p.group, p.actor);
+  }
+
+  private onGroupEnumerated(p: WindowsGroupEnumeratedPayload): void {
+    if (p.deviceId !== this.deviceId) return;
+    if (!this.gated(p.kind === 'user-groups' ? 'User Account Management' : 'Security Group Management', 'success')) return;
+    this.audit.groupEnumerated(p.kind, p.target, p.actor, p.processId, p.processName);
   }
 
   private onMembership(p: WindowsGroupMemberEventPayload): void {

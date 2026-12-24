@@ -1,6 +1,9 @@
+import { exportFunction, isFunctionExported, unexportFunction } from './ExportedFunctions';
+import { builtinUsage } from './HelpBuiltin';
 import type { Command } from '@/bash/parser/ASTNode';
 import { functionDefinition } from '@/bash/interpreter/Unparse';
 import type { Environment, VariableAttributes, VariableDescription, VariableKind } from './Environment';
+import { isShellOptionEnabled } from './ShellOptions';
 
 export type DeclarationCommand = 'declare' | 'typeset' | 'local' | 'readonly' | 'export';
 
@@ -60,7 +63,7 @@ export function parseDeclarationFlags(args: readonly string[], command: Declarat
   return flags;
 }
 
-function quoteValue(value: string): string {
+export function quoteDeclaredValue(value: string): string {
   if (/[\x00-\x08\x0a-\x1f\x7f]/.test(value)) {
     const escaped = value.replace(/[\\']/g, (c) => `\\${c}`).replace(/\n/g, '\\n').replace(/\t/g, '\\t').replace(/\r/g, '\\r')
       .replace(/[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f]/g, (c) => `\\${c.charCodeAt(0).toString(8).padStart(3, '0')}`);
@@ -69,11 +72,11 @@ function quoteValue(value: string): string {
   return `"${value.replace(/[\\"$`]/g, (c) => `\\${c}`)}"`;
 }
 
-function keyText(key: string): string {
-  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(key) ? key : quoteValue(key);
+export function keyText(key: string): string {
+  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(key) ? key : quoteDeclaredValue(key);
 }
 
-function letters(description: VariableDescription): string {
+export function attributeLetters(description: VariableDescription): string {
   const present = new Set<string>();
   if (description.kind === 'indexed') present.add('a');
   if (description.kind === 'associative') present.add('A');
@@ -83,24 +86,24 @@ function letters(description: VariableDescription): string {
 }
 
 export function declarationLine(description: VariableDescription): string {
-  const flags = letters(description);
+  const flags = attributeLetters(description);
   const head = `declare -${flags === '' ? '-' : flags} ${description.name}`;
-  if (description.nameref !== undefined) return `${head}=${quoteValue(description.nameref)}`;
+  if (description.nameref !== undefined) return `${head}=${quoteDeclaredValue(description.nameref)}`;
   if (description.kind === 'indexed') {
-    if (description.indexed.length === 0) return head;
-    return `${head}=(${description.indexed.map(([index, value]) => `[${index}]=${quoteValue(value)}`).join(' ')})`;
+    if (description.indexed.length === 0) return description.assigned ? `${head}=()` : head;
+    return `${head}=(${description.indexed.map(([index, value]) => `[${index}]=${quoteDeclaredValue(value)}`).join(' ')})`;
   }
   if (description.kind === 'associative') {
-    if (description.associative.length === 0) return head;
-    return `${head}=(${description.associative.map(([key, value]) => `[${keyText(key)}]=${quoteValue(value)} `).join('')})`;
+    if (description.associative.length === 0) return description.assigned ? `${head}=()` : head;
+    return `${head}=(${description.associative.map(([key, value]) => `[${keyText(key)}]=${quoteDeclaredValue(value)} `).join('')})`;
   }
-  return description.value === undefined ? head : `${head}=${quoteValue(description.value)}`;
+  return description.value === undefined ? head : `${head}=${quoteDeclaredValue(description.value)}`;
 }
 
 function setStyle(description: VariableDescription): string {
-  const plain = (value: string): string => (/^[A-Za-z0-9_@%+=:,./-]*$/.test(value) ? value : /[\x00-\x1f\x7f]/.test(value) ? quoteValue(value) : `'${value.replace(/'/g, `'\\''`)}'`);
-  if (description.kind === 'indexed') return `${description.name}=(${description.indexed.map(([index, value]) => `[${index}]=${quoteValue(value)}`).join(' ')})`;
-  if (description.kind === 'associative') return `${description.name}=(${description.associative.map(([key, value]) => `[${keyText(key)}]=${quoteValue(value)} `).join('')})`;
+  const plain = (value: string): string => (/^[A-Za-z0-9_@%+=:,./-]*$/.test(value) ? value : /[\x00-\x1f\x7f]/.test(value) ? quoteDeclaredValue(value) : `'${value.replace(/'/g, `'\\''`)}'`);
+  if (description.kind === 'indexed') return `${description.name}=(${description.indexed.map(([index, value]) => `[${index}]=${quoteDeclaredValue(value)}`).join(' ')})`;
+  if (description.kind === 'associative') return `${description.name}=(${description.associative.map(([key, value]) => `[${keyText(key)}]=${quoteDeclaredValue(value)} `).join('')})`;
   return `${description.name}=${plain(description.value ?? '')}`;
 }
 
@@ -113,12 +116,12 @@ function selected(description: VariableDescription, flags: DeclarationFlags): bo
   return true;
 }
 
-function listVariables(env: Environment, flags: DeclarationFlags, style: 'declare' | 'set'): string {
+function listVariables(env: Environment, flags: DeclarationFlags, style: 'declare' | 'set', names = env.visibleNames()): string {
   const lines: string[] = [];
-  for (const name of env.visibleNames()) {
+  for (const name of names) {
     const description = env.describe(name);
-    if (description === undefined) continue;
-    if (description.value === undefined && description.kind === 'scalar' && description.nameref === undefined && !hasAttributes(description)) continue;
+    if (description === undefined || !description.listed) continue;
+    if (description.value === undefined && description.kind === 'scalar' && description.nameref === undefined && !hasAttributes(description) && style === 'set') continue;
     if (!selected(description, flags)) continue;
     lines.push(style === 'declare' ? declarationLine(description) : setStyle(description));
   }
@@ -129,19 +132,54 @@ function hasAttributes(description: VariableDescription): boolean {
   return Object.values(description.attributes).some(Boolean);
 }
 
-function functionListing(functions: ReadonlyMap<string, Command>, flags: DeclarationFlags, names: readonly string[]): DeclareResult {
-  let output = '';
-  let exitCode = 0;
-  const targets = names.length > 0 ? [...names] : [...functions.keys()].sort();
-  for (const name of targets) {
-    const body = functions.get(name);
-    if (body === undefined) {
-      exitCode = 1;
-      continue;
-    }
-    output += flags.functionNames ? (names.length > 0 ? `${name}\n` : `declare -f ${name}\n`) : functionDefinition(name, body);
+function functionLetters(env: Environment, name: string): string {
+  return `f${env.isFunctionReadonly(name) ? 'r' : ''}${isFunctionExported(env, name) ? 'x' : ''}`;
+}
+
+function describeFunction(command: DeclarationCommand, flags: DeclarationFlags, env: Environment, name: string, body: Command): string {
+  const posix = isShellOptionEnabled(env, 'posix');
+  const attributes = functionLetters(env, name);
+  const namedByCommand = posix && (command === 'readonly' || command === 'export');
+  if (namedByCommand) return `${command} -f ${name}\n`;
+  if (flags.functionNames) return `declare -${attributes} ${name}\n`;
+  const definition = functionDefinition(name, body, { posix });
+  return attributes === 'f' && command !== 'readonly' && command !== 'export' ? definition : `${definition}declare -${attributes} ${name}\n`;
+}
+
+function declareFunctions(
+  command: DeclarationCommand, flags: DeclarationFlags, env: Environment, functions: ReadonlyMap<string, Command>,
+): DeclareResult {
+  const prefix = `bash: ${command}`;
+  const { readonly: makeReadonly, exported: makeExported } = flags.set;
+  const withdrawsExport = flags.clear.exported === false;
+  if (flags.names.length === 0) {
+    const listed = [...functions].sort(([a], [b]) => (a < b ? -1 : 1)).filter(([name]) =>
+      (makeReadonly !== true || env.isFunctionReadonly(name)) && (makeExported !== true || isFunctionExported(env, name)));
+    return { output: listed.map(([name, body]) => describeFunction(command, flags, env, name, body)).join(''), stderr: '', exitCode: 0 };
   }
-  return { output, stderr: '', exitCode };
+  const named = command === 'readonly' || command === 'export';
+  const changes = makeReadonly === true || makeExported === true || flags.clear.readonly === false || withdrawsExport;
+  let output = '';
+  let stderr = '';
+  let exitCode = 0;
+  const fail = (message: string): void => {
+    stderr += message === '' ? '' : `${prefix}: ${message}\n`;
+    exitCode = 1;
+  };
+  for (const name of flags.names) {
+    const body = functions.get(name);
+    if (body === undefined) fail(named ? `${name}: not a function` : flags.print ? `${name}: not found` : '');
+    else if (flags.print && !named) output += describeFunction(command, flags, env, name, body);
+    else if (!changes) output += flags.functionNames ? `${name}\n` : functionDefinition(name, body, { posix: isShellOptionEnabled(env, 'posix') });
+    else if (flags.clear.readonly === false && env.isFunctionReadonly(name)) fail(`${name}: readonly function`);
+    else if (command === 'export' && !withdrawsExport && /[/=]/.test(name)) fail(`${name}: cannot export`);
+    else {
+      if (makeReadonly === true) env.setFunctionReadonly(name);
+      if (withdrawsExport) unexportFunction(env, name);
+      else if (makeExported === true) exportFunction(env, name, body);
+    }
+  }
+  return { output, stderr, exitCode };
 }
 
 export function runDeclaration(
@@ -153,14 +191,14 @@ export function runDeclaration(
   const flags = parseDeclarationFlags(args, command);
   const prefix = `bash: ${command}`;
   if (flags.invalid !== null) {
-    return { output: '', stderr: `${prefix}: ${flags.invalid}: invalid option\n${command}: usage: ${command} [-aAfFgilnrtux] [-p] [name[=value] ...]\n`, exitCode: 2 };
+    return { output: '', stderr: `${prefix}: ${flags.invalid}: invalid option\n${command}: usage: ${builtinUsage(command)}\n`, exitCode: 2 };
   }
   if (command === 'local' && env.getParent() === null) {
     return { output: '', stderr: `${prefix}: can only be used in a function\n`, exitCode: 1 };
   }
-  if (flags.functions && command === 'export') return { output: '', stderr: '', exitCode: flags.names.every((name) => functions.has(name)) ? 0 : 1 };
-  if (flags.functions) return functionListing(functions, flags, flags.names);
+  if (flags.functions) return declareFunctions(command, flags, env, functions);
   const printing = flags.print || (flags.names.length === 0 && (command === 'readonly' || command === 'export'));
+  if (command === 'local' && flags.names.length === 0) return { output: listVariables(env, parseDeclarationFlags([], command), 'declare', env.ownNames()), stderr: '', exitCode: 0 };
   if (flags.names.length === 0) {
     if (printing) return { output: listVariables(env, flags, 'declare'), stderr: '', exitCode: 0 };
     if (command === 'declare' || command === 'typeset') {
@@ -197,17 +235,18 @@ export function runDeclaration(
       const readonlyNow = attributes.readonly === true;
       const deferred = readonlyNow && separator >= 0;
       if (deferred) delete attributes.readonly;
-      env.declare(base[1], flags.kind, attributes, local);
+      const scope = flags.global ? env.globalScope() : env;
+      scope.declare(base[1], flags.kind, attributes, local);
       if (flags.nameref && separator >= 0) {
-        env.declareNameref(base[1], argument.slice(separator + 1));
+        scope.declareNameref(base[1], argument.slice(separator + 1));
         continue;
       }
       if (separator >= 0) {
         const value = argument.slice(separator + 1);
-        if (append) env.appendScalar(base[1], value);
-        else env.set(base[1], value);
+        if (append) scope.appendScalar(base[1], value);
+        else scope.set(base[1], value);
       }
-      if (deferred) env.declare(base[1], undefined, { readonly: true }, false);
+      if (deferred) scope.declare(base[1], undefined, { readonly: true }, false);
     } catch (e) {
       stderr += `${e instanceof Error ? e.message.replace(/^bash: /, `${prefix}: `) : String(e)}\n`;
       exitCode = 1;

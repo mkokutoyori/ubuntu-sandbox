@@ -64,8 +64,8 @@ async function lab(): Promise<{ nas: CiscoRouter; dc: WindowsServer; synsToSilen
   new Cable('b').connect(dc.getPort('eth0') as never, hub.getPorts()[1]);
   new Cable('c').connect(silent.getPort('eth0') as never, hub.getPorts()[2]);
   nas.getPort('GigabitEthernet0/0')!.configureIP(new IPAddress('10.0.0.1'), new SubnetMask('255.255.255.0'));
-  await silent.executeCommand(`ip addr add ${SILENT}/24 dev eth0`);
-  await silent.executeCommand('ip link set eth0 up');
+  await silent.executeCommand(`sudo ip addr add ${SILENT}/24 dev eth0`);
+  await silent.executeCommand('sudo ip link set eth0 up');
   await dc.executeCommand(`netsh interface ip set address "Ethernet0" static ${DC} 255.255.255.0`);
   const ps = PowerShellSubShell.create(dc as never).subShell;
   await ps.processLine('Install-WindowsFeature -Name AD-Domain-Services');

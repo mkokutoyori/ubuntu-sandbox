@@ -295,13 +295,13 @@ describe('OracleDatabase — User management', () => {
 
 describe('OracleDatabase — Connection', () => {
   it('connects with valid credentials', () => {
-    const { sid, executor } = db.connect('SYS', 'oracle');
+    const { sid, executor } = db.connect('SYSTEM', 'oracle');
     expect(sid).toBeGreaterThan(0);
     expect(executor).toBeDefined();
   });
 
   it('rejects invalid credentials', () => {
-    expect(() => db.connect('SYS', 'wrongpass')).toThrow('ORA-01017');
+    expect(() => db.connect('SYSTEM', 'wrongpass')).toThrow('ORA-01017');
   });
 
   it('connects as SYSDBA', () => {

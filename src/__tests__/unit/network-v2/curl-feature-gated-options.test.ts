@@ -38,10 +38,10 @@ describe('curl options gated on libcurl features', () => {
     const pc = new LinuxPC('linux-pc', 'pc', 0, 0);
     pc.powerOn();
     const features = (await pc.executeCommand('curl --version')).split('\n').find((l) => l.startsWith('Features:'));
-    expect(features).toBe('Features: IPv6 libz SSL');
+    expect(features).toBe('Features: HTTP2 IPv6 libz SSL');
   });
 
-  for (const option of ['--http2', '--http2-prior-knowledge', '--http3', '--http3-only']) {
+  for (const option of ['--http2-prior-knowledge', '--http3', '--http3-only']) {
     it(`${option} is refused in curl's words`, async () => {
       const out = await refusal(option);
       expect(out).toContain(`curl: option ${option}: the installed libcurl version doesn't support this`);

@@ -16,42 +16,51 @@ export class PlsqlRecord {
   }
 }
 
+export type CollectionKey = number | string;
+
 export class PlsqlCollection {
-  entries: Map<number, PlsqlValue> = new Map();
+  entries: Map<CollectionKey, PlsqlValue> = new Map();
+  initialized = true;
   constructor(
     public typeName: string,
     public form: 'table' | 'varray' | 'assoc',
     public limit: number | null = null,
+    public stringKeys: boolean = false,
   ) {}
 
   count(): number { return this.entries.size; }
 
-  sortedKeys(): number[] {
-    return [...this.entries.keys()].sort((a, b) => a - b);
+  key(value: PlsqlValue): CollectionKey {
+    if (this.stringKeys) return String(value);
+    const subscript = Number(value);
+    return Math.sign(subscript) * Math.round(Math.abs(subscript));
   }
 
-  first(): number | null {
+  sortedKeys(): CollectionKey[] {
+    return [...this.entries.keys()].sort((a, b) => (typeof a === 'string' || typeof b === 'string' ? (String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0) : a - b));
+  }
+
+  first(): CollectionKey | null {
     const k = this.sortedKeys();
     return k.length ? k[0] : null;
   }
-  last(): number | null {
+  last(): CollectionKey | null {
     const k = this.sortedKeys();
     return k.length ? k[k.length - 1] : null;
   }
-  next(n: number): number | null {
-    const k = this.sortedKeys();
-    for (const key of k) if (key > n) return key;
+  next(n: CollectionKey): CollectionKey | null {
+    for (const key of this.sortedKeys()) if (key > n) return key;
     return null;
   }
-  prior(n: number): number | null {
+  prior(n: CollectionKey): CollectionKey | null {
     const k = this.sortedKeys();
     for (let idx = k.length - 1; idx >= 0; idx--) if (k[idx] < n) return k[idx];
     return null;
   }
-  exists(n: number): boolean { return this.entries.has(n); }
+  exists(n: CollectionKey): boolean { return this.entries.has(n); }
 
   clone(): PlsqlCollection {
-    const c = new PlsqlCollection(this.typeName, this.form, this.limit);
+    const c = new PlsqlCollection(this.typeName, this.form, this.limit, this.stringKeys);
     for (const [k, v] of this.entries) c.entries.set(k, cloneValue(v));
     return c;
   }
@@ -79,6 +88,8 @@ export interface CursorRuntime {
   position: number;
   isOpen: boolean;
   rowCount: number;
+  failure?: unknown;
+  columnMeta?: unknown[];
 }
 
 export interface RecordTypeDef {
@@ -88,13 +99,21 @@ export interface CollectionTypeDef {
   form: 'table' | 'varray';
   element: TypeRef;
   indexed: boolean;
+  stringKeys?: boolean;
   limit: number | null;
 }
+
+const PREDEFINED_COLLECTION_TYPES: Readonly<Record<string, CollectionTypeDef>> = {
+  'DBMS_OUTPUT.CHARARR': { form: 'table', element: { name: 'VARCHAR2', args: [32767] }, indexed: true, limit: null },
+  ...Object.fromEntries(['ODCINUMBERLIST', 'SYS.ODCINUMBERLIST'].map(name => [name, { form: 'varray', element: { name: 'NUMBER', args: [] }, indexed: false, limit: 32767 } as CollectionTypeDef])),
+  ...Object.fromEntries(['ODCIVARCHAR2LIST', 'SYS.ODCIVARCHAR2LIST'].map(name => [name, { form: 'varray', element: { name: 'VARCHAR2', args: [4000] }, indexed: false, limit: 32767 } as CollectionTypeDef])),
+  ...Object.fromEntries(['ODCIDATELIST', 'SYS.ODCIDATELIST'].map(name => [name, { form: 'varray', element: { name: 'DATE', args: [] }, indexed: false, limit: 32767 } as CollectionTypeDef])),
+};
 
 export class Scope {
   vars: Map<string, Slot> = new Map();
   cursors: Map<string, CursorRuntime> = new Map();
-  exceptions: Map<string, { code: number }> = new Map();
+  exceptions: Map<string, { code: number; named?: boolean }> = new Map();
   recordTypes: Map<string, RecordTypeDef> = new Map();
   collectionTypes: Map<string, CollectionTypeDef> = new Map();
   cursorDecls: Map<string, CursorDecl> = new Map();
@@ -120,14 +139,20 @@ export class Scope {
   }
 
   findCursor(name: string): CursorRuntime | undefined {
-    return walkScopes(this, s => s.cursors.get(name.toUpperCase()));
+    return walkScopes(this, s => {
+      const key = name.toUpperCase();
+      const held = s.cursors.get(key);
+      if (held !== undefined) return held;
+      const value = s.vars.get(key)?.value as unknown;
+      return typeof value === 'object' && value !== null && 'isOpen' in value && 'rowCount' in value ? value as CursorRuntime : undefined;
+    });
   }
 
   findCursorDecl(name: string): CursorDecl | undefined {
     return walkScopes(this, s => s.cursorDecls.get(name.toUpperCase()));
   }
 
-  findException(name: string): { code: number } | undefined {
+  findException(name: string): { code: number; named?: boolean } | undefined {
     return walkScopes(this, s => s.exceptions.get(name.toUpperCase()));
   }
 
@@ -136,7 +161,7 @@ export class Scope {
   }
 
   findCollectionType(name: string): CollectionTypeDef | undefined {
-    return walkScopes(this, s => s.collectionTypes.get(name.toUpperCase()));
+    return walkScopes(this, s => s.collectionTypes.get(name.toUpperCase())) ?? PREDEFINED_COLLECTION_TYPES[name.toUpperCase()];
   }
 }
 
@@ -170,58 +195,82 @@ export interface StoredUnitLike {
   parameters: { name: string; mode: 'IN' | 'OUT' | 'IN OUT'; dataType: string; defaultValue?: string }[];
   returnType?: string;
   body: string;
+  sourceLines?: string[];
+  authid?: 'CURRENT_USER' | 'DEFINER';
 }
 
 export interface PlsqlHost {
   sliceSpent?(): boolean;
-  runSql(sql: string): {
+  runSql(sql: string, cursorText?: string): {
     rows: Scalar[][];
     columns: string[];
     isQuery: boolean;
     affectedRows?: number;
     message?: string;
+    columnMeta?: unknown[];
   };
+  runSqlReturning?(sql: string, cursorText?: string): { affectedRows: number; returned: Scalar[][] };
   putLine(text: string): void;
+  takeOutputLines?(count: number): string[];
+  setOutputBuffer?(enabled: boolean, limit?: number): void;
+  formatDate?(date: Date): string;
   put(text: string): void;
   isServerOutput(): boolean;
   currentSchema(): string;
+  sessionUser(): string;
+  collectionType?(name: string): CollectionTypeDef | undefined;
+  statementColumns?(sql: string): ReadonlySet<string>;
+  columnListOffsets?(sql: string): ReadonlySet<number>;
+  schemaExists?(name: string): boolean;
+  objectVisible?(qualifier: string | null, name: string): boolean;
   oracleClock(): OracleClockReading;
   lookupUnit(name: string): StoredUnitLike | undefined;
+  withRightsOf?<T>(owner: string, run: () => T): T;
   /**
    * Resolve a user-defined package by name ("PKG" or "SCHEMA.PKG").
    * Returns undefined when no such package is visible to the caller —
    * the interpreter then falls back to its other resolution paths.
    */
   resolvePackage?(name: string): import('./PackageUnit').PackageRuntimeHandle | undefined;
-  callBuiltin(name: string, rawArgsText: string, evaluatedArgs: PlsqlValue[]): boolean;
+  callBuiltin(name: string, argumentsText: string, callingUnit: string | null): boolean;
   /** Server-side file I/O backing the UTL_FILE package, when available. */
   utlFile?: UtlFileApi;
   beginAutonomousScope?(): void;
   endAutonomousScope?(): void;
 }
 
-/**
- * The UTL_FILE surface the interpreter drives. Handles are opaque
- * integers (Oracle's FILE_TYPE is a record the PL/SQL code only passes
- * around). Operations throw OracleError with the canonical ORA codes so
- * the interpreter can surface them as catchable PL/SQL exceptions
- * (e.g. NO_DATA_FOUND at end-of-file).
- */
+export type UtlFileCharset = 'CHAR' | 'NCHAR';
+
+export interface UtlFileOpened {
+  readonly id: number;
+  readonly datatype: number;
+  readonly byteMode: boolean;
+}
+
+export interface UtlFileAttributes {
+  readonly exists: boolean;
+  readonly length: number | null;
+  readonly blockSize: number | null;
+}
+
 export interface UtlFileApi {
-  /** Open `filename` in directory object `dir` with mode R/W/A. */
-  fopen(dir: string, filename: string, mode: string, maxLineSize?: number): number;
-  isOpen(handle: number): boolean;
-  /** Next line of a read-mode file; ORA-01403 (NO_DATA_FOUND) at EOF. */
-  getLine(handle: number): string;
-  putLine(handle: number, text: string): void;
-  put(handle: number, text: string): void;
-  newLine(handle: number, count: number): void;
-  fflush(handle: number): void;
-  fclose(handle: number): void;
+  fopen(location: string | null, filename: string | null, openMode: string | null, maxLineSize: number | null, charset: UtlFileCharset): UtlFileOpened;
+  getLine(id: number | null, length: number | null, charset: UtlFileCharset): string;
+  put(id: number | null, text: string, charset: UtlFileCharset): void;
+  putf(id: number | null, text: string, charset: UtlFileCharset): void;
+  putLine(id: number | null, text: string, autoflush: boolean, charset: UtlFileCharset): void;
+  newLine(id: number | null, count: number): void;
+  putRaw(id: number | null, bytes: Uint8Array, autoflush: boolean): void;
+  getRaw(id: number | null, length: number | null): Uint8Array;
+  fflush(id: number | null): void;
+  fseek(id: number | null, absolute: number | null, relative: number | null): void;
+  fgetpos(id: number | null): number;
+  fclose(id: number | null): void;
   fcloseAll(): void;
-  fremove(dir: string, filename: string): void;
-  frename(srcDir: string, srcFile: string, destDir: string, destFile: string, overwrite: boolean): void;
-  fcopy(srcDir: string, srcFile: string, destDir: string, destFile: string): void;
+  fremove(location: string | null, filename: string | null): void;
+  frename(sourceLocation: string | null, sourceFile: string | null, targetLocation: string | null, targetFile: string | null, overwrite: boolean): void;
+  fcopy(sourceLocation: string | null, sourceFile: string | null, targetLocation: string | null, targetFile: string | null, startLine: number | null, endLine: number | null): void;
+  fgetattr(location: string | null, filename: string | null): UtlFileAttributes;
 }
 
 export function isTrue(v: PlsqlValue): boolean {

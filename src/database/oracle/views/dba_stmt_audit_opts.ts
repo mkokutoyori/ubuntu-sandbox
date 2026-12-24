@@ -14,11 +14,12 @@ registerView({
     return queryResult(
       [
         { name: 'USER_NAME', dataType: oracleVarchar2(128) },
+        { name: 'PROXY_NAME', dataType: oracleVarchar2(128) },
         { name: 'AUDIT_OPTION', dataType: oracleVarchar2(40) },
         { name: 'SUCCESS', dataType: oracleVarchar2(10) },
         { name: 'FAILURE', dataType: oracleVarchar2(10) },
       ],
-      catalog.getStmtAuditOpts().map(o => [o.userName, o.auditOption, o.success, o.failure])
+      catalog.getStmtAuditOpts().map(o => [o.userName, null, o.auditOption, o.success, o.failure])
     );
   },
 });

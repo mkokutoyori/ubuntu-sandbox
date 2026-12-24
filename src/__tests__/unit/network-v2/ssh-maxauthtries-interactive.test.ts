@@ -86,7 +86,7 @@ function lab(): Lab {
 }
 
 async function pendingAuth(opts: SshLaunchOptions, user = 'alice'): Promise<PendingSshAuth> {
-  const attempt = await tryInterpretSshLaunch(`ssh ${user}@${SERVER_IP}`, opts);
+  const attempt = await tryInterpretSshLaunch(`ssh -o StrictHostKeyChecking=accept-new ${user}@${SERVER_IP}`, opts);
   expect((attempt as { kind?: string } | null)?.kind).toBe('pending');
   return (attempt as { pendingAuth: PendingSshAuth }).pendingAuth;
 }
@@ -136,10 +136,10 @@ describe('the reference: the default configuration is unchanged', () => {
   it('the server default of 6 leaves the client its 3 prompts', async () => {
     const { opts } = lab();
     const auth = await pendingAuth(opts);
-    for (let i = 0; i < SSH_PASSWORD_PROMPTS; i++) {
-      expect((await finalisePendingAuth(auth, `wrong${i}`)).kind).toBe('bad-password');
+    for (let i = 1; i < SSH_PASSWORD_PROMPTS; i++) {
+      expect((await finalisePendingAuth(auth, `wrong${i}`)).kind).toBe('prompt');
     }
-    expect(auth.attempts).toBe(SSH_PASSWORD_PROMPTS);
+    expect(await finalisePendingAuth(auth, 'wrong')).toMatchObject({ kind: 'refused', message: expect.stringContaining('Permission denied (') });
   });
 
   it('MaxAuthTries 3 cuts on exactly the third failure', async () => {
@@ -147,8 +147,8 @@ describe('the reference: the default configuration is unchanged', () => {
     await setMaxAuthTries(server, 3);
     const auth = await pendingAuth(opts);
 
-    expect((await finalisePendingAuth(auth, 'wrong1')).kind).toBe('bad-password');
-    expect((await finalisePendingAuth(auth, 'wrong2')).kind).toBe('bad-password');
+    expect((await finalisePendingAuth(auth, 'wrong1')).kind).toBe('prompt');
+    expect((await finalisePendingAuth(auth, 'wrong2')).kind).toBe('prompt');
     expect((await finalisePendingAuth(auth, 'wrong3')).kind).toBe('refused');
   });
 });
@@ -165,15 +165,15 @@ describe('MaxAuthTries is read from the server, not the client', () => {
       .toBe('refused');
 
     const bobAuth = await pendingAuth(opts, 'bob');
-    expect((await finalisePendingAuth(bobAuth, 'wrong')).kind).toBe('bad-password');
-    expect((await finalisePendingAuth(bobAuth, 'wrong2')).kind).toBe('bad-password');
+    expect((await finalisePendingAuth(bobAuth, 'wrong')).kind).toBe('prompt');
+    expect((await finalisePendingAuth(bobAuth, 'wrong2')).kind).toBe('prompt');
   });
 
   it('and a nonsense value in the file falls back to the server default, not a cap', async () => {
     const { server, opts } = lab();
     await setMaxAuthTries(server, 0);
     const auth = await pendingAuth(opts);
-    expect((await finalisePendingAuth(auth, 'wrong')).kind).toBe('bad-password');
+    expect((await finalisePendingAuth(auth, 'wrong')).kind).toBe('prompt');
   });
 });
 

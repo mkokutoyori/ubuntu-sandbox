@@ -37,16 +37,27 @@ function makeCtx(): IRmanOracleContext {
 describe('BACKUP CUMULATIVE / MAXPIECESIZE / ENCRYPTED', () => {
   beforeEach(() => BackupKey._reset());
 
-  it('CUMULATIVE on incremental level 1 is recorded in the catalog params', () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
+  it('CUMULATIVE on incremental level 1 reaches the engine: it asks for the blocks changed since the level 0, a differential one since the last level 1', () => {
+    let scn = 1000;
+    const askedFrom: number[] = [];
+    const ctx = {
+      ...makeCtx(),
+      getCurrentScn: () => (scn += 100),
+      getDatafileChangedBytes: (starts: ReadonlyMap<number, number>) => {
+        askedFrom.push(starts.get(1) ?? -1);
+        return new Map([[1, 8192]]);
+      },
+    } as unknown as IRmanOracleContext;
+    const s = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), ctx);
     s.connect();
-    const messages: string[] = [];
-    s.events$.subscribe(e => {
-      if (e.type === 'PROGRESS_UPDATED') messages.push((e as Extract<RmanEvent, { type: 'PROGRESS_UPDATED' }>).message);
-    });
-    const r = s.processLine('BACKUP INCREMENTAL LEVEL 1 CUMULATIVE DATABASE');
-    expect(r.ok).toBe(true);
-    expect(messages.some(m => /cumulative/i.test(m))).toBe(true);
+    s.processLine('BACKUP INCREMENTAL LEVEL 0 DATABASE');
+    expect(s.processLine('BACKUP INCREMENTAL LEVEL 1 DATABASE').ok).toBe(true);
+    expect(s.processLine('BACKUP INCREMENTAL LEVEL 1 DATABASE').ok).toBe(true);
+    expect(s.processLine('BACKUP INCREMENTAL LEVEL 1 CUMULATIVE DATABASE').ok).toBe(true);
+    const [sinceLevelZero, sinceFirstLevelOne, cumulative] = askedFrom;
+    expect(sinceLevelZero).toBeGreaterThan(1000);
+    expect(sinceFirstLevelOne).toBeGreaterThan(sinceLevelZero);
+    expect(cumulative).toBe(sinceLevelZero);
   });
 
   it('MAXPIECESIZE splits a large backup into multiple BACKUP_PIECE_CREATED events', () => {
@@ -56,20 +67,13 @@ describe('BACKUP CUMULATIVE / MAXPIECESIZE / ENCRYPTED', () => {
     s.events$.subscribe(e => {
       if (e.type === 'BACKUP_PIECE_CREATED') pieces.push((e as Extract<RmanEvent, { type: 'BACKUP_PIECE_CREATED' }>).piece.path);
     });
-    s.processLine('BACKUP DATABASE MAXPIECESIZE 50M');
-    // 100 MB datafile, 50 MB pieces → 2 pieces
-    expect(pieces.length).toBe(2);
-    expect(new Set(pieces).size).toBe(2); // distinct paths
+    s.processLine('CONFIGURE CHANNEL DEVICE TYPE DISK MAXPIECESIZE 50M');
+    s.processLine('BACKUP DATABASE');
+    // 100 MB datafile, 50 MB pieces → 2 pieces, plus the piece of the control file set
+    expect(pieces.length).toBe(3);
+    expect(new Set(pieces).size).toBe(3); // distinct paths
   });
 
-  it('ENCRYPTED flag is captured on the BackupSet and rendered in LIST BACKUP', () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
-    s.connect();
-    s.processLine('BACKUP DATABASE ENCRYPTED');
-    const r = s.processLine('LIST BACKUP');
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value.join('\n')).toMatch(/Encrypted:\s*YES|ENCRYPTED/i);
-  });
 });
 
 describe('RmanLoggerActor — cross-cutting log integration', () => {

@@ -546,7 +546,10 @@ describe('Group 11: Hashtable & Array', () => {
   it('@(1, 2, 3) array expression', () => {
     const stmt = firstStmt('$a = @(1, 2, 3)') as PSAssignmentStatement;
     const arr = stmt.value as PSArrayExpression;
-    expect(arr.elements).toHaveLength(3);
+    expect(arr.elements).toHaveLength(1);
+    const commaList = (arr.elements[0] as PSPipelineStatement).pipeline.commands[0].name as PSArrayExpression;
+    expect(commaList.commaList).toBe(true);
+    expect(commaList.elements).toHaveLength(3);
   });
 });
 

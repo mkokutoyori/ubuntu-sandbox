@@ -1,3 +1,6 @@
+import { concatBytes } from '@/crypto/encoding';
+import { textEngineId } from '../../../../snmp/v3/EngineIds';
+import { engineIdOfHex } from '../../../../snmp/v3/UsmOptions';
 import {
   OID_IF_ADMIN_STATUS_PREFIX, OID_IF_INDEX_PREFIX, OID_IF_NAME_PREFIX, OID_IF_OPER_STATUS_PREFIX,
   OID_SYS_NAME, v, vb, type SnmpValue, type SnmpVarBinding,
@@ -9,7 +12,9 @@ import type { IPAddress } from '../../../../core/types';
 import type {
   DhcpTrapType, FirewallSnmpIdentity, FirewallTrap, FirewallTrapContext, FirewallTrapFact,
   MemoryTrapCondition, SnmpTrapEvent,
+  SnmpSysinfoSettings,
 } from '../../mgmt/FirewallSnmp';
+import type { MACAddress } from '../../../../core/types';
 
 const FORTINET = '1.3.6.1.4.1.12356';
 const FG_MODEL = `${FORTINET}.101.1`;
@@ -57,6 +62,8 @@ const MEBIBYTE = 1024 * 1024;
 export interface FortiSnmpFacts {
   model(): string;
   firmwareVersion(): string;
+  serialNumber(): string;
+  hardwareAddress(): MACAddress;
   managementVdomIndex(): number;
   cpuUsagePercent(): number;
   memory(): { readonly usedKib: number; readonly totalKib: number };
@@ -218,6 +225,17 @@ export function fortiGateTraps(fact: FirewallTrapFact, context: FirewallTrapCont
   }
 }
 
+const FORTINET_ENTERPRISE = Uint8Array.of(0x80, 0x00, 0x30, 0x44);
+const FORMAT_MAC = 0x03;
+const FORMAT_OCTETS = 0x05;
+
+function fortiEngineId(sysinfo: SnmpSysinfoSettings, facts: FortiSnmpFacts): Uint8Array {
+  if (sysinfo.engineIdType === 'mac') return concatBytes([FORTINET_ENTERPRISE, Uint8Array.of(FORMAT_MAC, ...facts.hardwareAddress().getOctets())]);
+  const octets = sysinfo.engineIdType === 'hex' ? engineIdOfHex(sysinfo.engineId) : null;
+  if (octets !== null) return concatBytes([FORTINET_ENTERPRISE, Uint8Array.of(FORMAT_OCTETS), octets]);
+  return textEngineId(FORTINET_ENTERPRISE, sysinfo.engineId === '' ? facts.serialNumber() : sysinfo.engineId);
+}
+
 export function fortiGateSnmpIdentity(facts: FortiSnmpFacts): FirewallSnmpIdentity {
   const modelNumber = FG_MODEL_NUMBERS[facts.model()];
   const objects = new Map<string, () => SnmpValue>([
@@ -246,6 +264,7 @@ export function fortiGateSnmpIdentity(facts: FortiSnmpFacts): FirewallSnmpIdenti
       () => v('gauge32', Math.floor((facts.logDisk()?.capacityBytes ?? 0) / MEBIBYTE)));
   }
   return {
+    engineId: (sysinfo) => fortiEngineId(sysinfo, facts),
     sysObjectId: modelNumber === undefined ? FG_MODEL : `${FG_MODEL}.${modelNumber}`,
     objects,
     tables: () => new Map(facts.dhcpLeaseUsage().map((server) => [

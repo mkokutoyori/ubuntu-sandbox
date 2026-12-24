@@ -14,6 +14,7 @@
 
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
+import type { VirtualFileSystem } from '../../VirtualFileSystem';
 
 const PROC_SYS = '/proc/sys';
 const DEFAULT_PRELOAD = '/etc/sysctl.conf';
@@ -24,7 +25,14 @@ const SYSTEM_DIRS = [
 
 interface SysctlResult { output: string; exitCode: number; stderr?: string }
 
+type SysctlFiles = Pick<VirtualFileSystem, 'readFile' | 'readRefusal' | 'listDirectory' | 'exists' | 'hasWriter' | 'writeFile'>;
+
+export function loadSysctlFile(vfs: SysctlFiles, file: string, options: { readonly ignoreErrors: boolean; readonly quiet: boolean }): SysctlResult {
+  return preload(vfs, { ...parseArgs([]), ...options }, file);
+}
+
 interface SysctlOptions {
+  unprivileged?: boolean;
   all: boolean;
   write: boolean;
   valuesOnly: boolean;
@@ -90,8 +98,8 @@ function parseArgs(args: string[]): SysctlOptions {
   return opts;
 }
 
-function readValue(ctx: LinuxCommandContext, path: string): string | null {
-  const raw = ctx.executor.vfs.readFile(path);
+function readValue(vfs: SysctlFiles, path: string): string | null {
+  const raw = vfs.readFile(path);
   if (raw === null || raw === undefined) return null;
   return raw.replace(/\n+$/, '');
 }
@@ -103,8 +111,7 @@ function renderLeaf(opts: SysctlOptions, key: string, value: string): string | n
   return `${key} = ${value}`;
 }
 
-function collectLeaves(ctx: LinuxCommandContext, dir: string): string[] {
-  const vfs = ctx.executor.vfs;
+function collectLeaves(vfs: SysctlFiles, dir: string): string[] {
   const out: string[] = [];
   const walk = (path: string): void => {
     const entries = (vfs.listDirectory(path) ?? [])
@@ -120,10 +127,10 @@ function collectLeaves(ctx: LinuxCommandContext, dir: string): string[] {
   return out;
 }
 
-function displayTree(ctx: LinuxCommandContext, opts: SysctlOptions, dir: string): SysctlResult {
+function displayTree(vfs: SysctlFiles, opts: SysctlOptions, dir: string): SysctlResult {
   const lines: string[] = [];
-  for (const path of collectLeaves(ctx, dir)) {
-    const value = readValue(ctx, path);
+  for (const path of collectLeaves(vfs, dir)) {
+    const value = readValue(vfs, path);
     if (value === null) continue;
     const line = renderLeaf(opts, keyForPath(path), value);
     if (line !== null) lines.push(line);
@@ -135,11 +142,10 @@ function cannotStat(path: string): SysctlResult {
   return { output: '', exitCode: 1, stderr: `sysctl: cannot stat ${path}: No such file or directory` };
 }
 
-function readKey(ctx: LinuxCommandContext, opts: SysctlOptions, key: string): SysctlResult {
+function readKey(vfs: SysctlFiles, opts: SysctlOptions, key: string): SysctlResult {
   const path = pathForKey(key);
-  const vfs = ctx.executor.vfs;
-  if (vfs.listDirectory(path)) return displayTree(ctx, opts, path);
-  const value = readValue(ctx, path);
+  if (vfs.listDirectory(path)) return displayTree(vfs, opts, path);
+  const value = readValue(vfs, path);
   if (value === null) {
     if (opts.ignoreErrors) return { output: '', exitCode: 0 };
     return cannotStat(path);
@@ -148,9 +154,8 @@ function readKey(ctx: LinuxCommandContext, opts: SysctlOptions, key: string): Sy
   return { output: line ?? '', exitCode: 0 };
 }
 
-function writeKey(ctx: LinuxCommandContext, opts: SysctlOptions, key: string, value: string): SysctlResult {
+function writeKey(vfs: SysctlFiles, opts: SysctlOptions, key: string, value: string): SysctlResult {
   const path = pathForKey(key);
-  const vfs = ctx.executor.vfs;
   if (!vfs.exists(path)) {
     if (opts.ignoreErrors) return { output: '', exitCode: 0 };
     return cannotStat(path);
@@ -159,24 +164,29 @@ function writeKey(ctx: LinuxCommandContext, opts: SysctlOptions, key: string, va
     return { output: '', exitCode: 1, stderr: `sysctl: setting key "${key}": Is a directory` };
   }
 
+  if (opts.unprivileged === true) {
+    const refusal = `sysctl: permission denied on key "${key}"`;
+    return opts.ignoreErrors ? { output: '', exitCode: 0, stderr: `${refusal}, ignoring` } : { output: '', exitCode: 1, stderr: refusal };
+  }
+
   const hasWriter = vfs.hasWriter(path);
   const written = vfs.writeFile(path, `${value}\n`, 0, 0, 0o022);
   if (hasWriter && !written) {
     return { output: '', exitCode: 1, stderr: `sysctl: setting key "${key}": Invalid argument` };
   }
-  if (!hasWriter && (!written || readValue(ctx, path) !== value)) {
+  if (!hasWriter && (!written || readValue(vfs, path) !== value)) {
     return { output: '', exitCode: 1, stderr: `sysctl: setting key "${key}": Operation not permitted` };
   }
 
   if (opts.quiet) return { output: '', exitCode: 0 };
-  const shown = readValue(ctx, path) ?? value;
+  const shown = readValue(vfs, path) ?? value;
   return { output: renderLeaf(opts, key, shown) ?? '', exitCode: 0 };
 }
 
-function preload(ctx: LinuxCommandContext, opts: SysctlOptions, file: string): SysctlResult {
-  const text = ctx.executor.vfs.readFile(file);
+function preload(vfs: SysctlFiles, opts: SysctlOptions, file: string): SysctlResult {
+  const text = vfs.readFile(file);
   if (text === null || text === undefined) {
-    return { output: '', exitCode: 1, stderr: `sysctl: cannot open "${file}": No such file or directory` };
+    return { output: '', exitCode: 1, stderr: `sysctl: cannot open "${file}": ${vfs.readRefusal(file) ?? 'No such file or directory'}` };
   }
 
   const outputs: string[] = [];
@@ -197,7 +207,7 @@ function preload(ctx: LinuxCommandContext, opts: SysctlOptions, file: string): S
     key = key.slice(0, eq).trim();
     if (key.startsWith('-')) { ignore = true; key = key.slice(1); }
     if (opts.pattern && !new RegExp(opts.pattern).test(key)) continue;
-    const r = writeKey(ctx, { ...opts, ignoreErrors: ignore }, key, value);
+    const r = writeKey(vfs, { ...opts, ignoreErrors: ignore }, key, value);
     if (r.output) outputs.push(r.output);
     if (r.stderr) errors.push(r.stderr);
     if (r.exitCode !== 0) failed = true;
@@ -209,8 +219,7 @@ function preload(ctx: LinuxCommandContext, opts: SysctlOptions, file: string): S
   };
 }
 
-function preloadSystem(ctx: LinuxCommandContext, opts: SysctlOptions): SysctlResult {
-  const vfs = ctx.executor.vfs;
+function sysctlDirectoryFiles(vfs: SysctlFiles): string[] {
   const seen = new Map<string, string>();
   for (const dir of SYSTEM_DIRS) {
     for (const entry of vfs.listDirectory(dir) ?? []) {
@@ -218,9 +227,26 @@ function preloadSystem(ctx: LinuxCommandContext, opts: SysctlOptions): SysctlRes
       if (!seen.has(entry.name)) seen.set(entry.name, `${dir}/${entry.name}`);
     }
   }
-  const files = [...seen.entries()]
+  return [...seen.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([, path]) => path);
+}
+
+export function kernelParameters(vfs: SysctlFiles): Map<string, string> {
+  const values = new Map<string, string>();
+  for (const path of collectLeaves(vfs, PROC_SYS)) {
+    const value = vfs.readFile(path);
+    if (value !== null) values.set(path, value);
+  }
+  return values;
+}
+
+export function applySysctlDirectoriesAtBoot(vfs: SysctlFiles): void {
+  for (const file of sysctlDirectoryFiles(vfs)) loadSysctlFile(vfs, file, { ignoreErrors: true, quiet: true });
+}
+
+function preloadSystem(vfs: SysctlFiles, opts: SysctlOptions): SysctlResult {
+  const files = sysctlDirectoryFiles(vfs);
   if (vfs.exists(DEFAULT_PRELOAD)) files.push(DEFAULT_PRELOAD);
 
   const outputs: string[] = [];
@@ -228,7 +254,7 @@ function preloadSystem(ctx: LinuxCommandContext, opts: SysctlOptions): SysctlRes
   let failed = false;
   for (const file of files) {
     if (!opts.quiet) outputs.push(`* Applying ${file} ...`);
-    const r = preload(ctx, opts, file);
+    const r = preload(vfs, opts, file);
     if (r.output) outputs.push(r.output);
     if (r.stderr) errors.push(r.stderr);
     if (r.exitCode !== 0) failed = true;
@@ -241,10 +267,11 @@ function preloadSystem(ctx: LinuxCommandContext, opts: SysctlOptions): SysctlRes
 }
 
 function execute(ctx: LinuxCommandContext, args: string[]): SysctlResult {
-  const opts = parseArgs(args);
-  if (opts.system) return preloadSystem(ctx, opts);
-  if (opts.load !== null) return preload(ctx, opts, opts.load);
-  if (opts.all) return displayTree(ctx, opts, PROC_SYS);
+  const vfs = ctx.executor.vfs;
+  const opts = { ...parseArgs(args), unprivileged: ctx.executor.userMgr.currentUid !== 0 };
+  if (opts.system) return preloadSystem(vfs, opts);
+  if (opts.load !== null) return preload(vfs, opts, opts.load);
+  if (opts.all) return displayTree(vfs, opts, PROC_SYS);
 
   const results: SysctlResult[] = [];
   for (let i = 0; i < opts.params.length; i++) {
@@ -252,7 +279,7 @@ function execute(ctx: LinuxCommandContext, args: string[]): SysctlResult {
     const eq = param.indexOf('=');
     if (eq === -1) {
       if (opts.write) continue;
-      results.push(readKey(ctx, opts, param));
+      results.push(readKey(vfs, opts, param));
       continue;
     }
     const key = param.slice(0, eq);
@@ -260,7 +287,7 @@ function execute(ctx: LinuxCommandContext, args: string[]): SysctlResult {
     if (key === 'net.ipv4.ip_local_port_range' && !/\s/.test(value) && /^\d+$/.test(opts.params[i + 1] ?? '')) {
       value = `${value} ${opts.params[++i]}`;
     }
-    results.push(writeKey(ctx, opts, key, value));
+    results.push(writeKey(vfs, opts, key, value));
   }
 
   return {
@@ -297,7 +324,7 @@ export const sysctlCommand: LinuxCommand = {
       return ['-a', '-e', '-N', '-n', '-p', '-q', '-r', '-w', '--system']
         .filter(f => f.startsWith(partial));
     }
-    return collectLeaves(ctx, PROC_SYS)
+    return collectLeaves(ctx.executor.vfs, PROC_SYS)
       .map(keyForPath)
       .filter(k => k.startsWith(partial));
   },

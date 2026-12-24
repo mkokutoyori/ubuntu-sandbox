@@ -4,7 +4,7 @@
  * `authenticators.ts`; this module only turns a `RadiusPacket` into the
  * exact bytes a real NAS/server would put on the wire, and back.
  */
-import { bytesToHex, bytesToUtf8, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
+import { bytesToHex, bytesToUtf8, concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
 import { IPv6Address } from '../core/types';
 import {
   RADIUS_CODE, RADIUS_ATTR,
@@ -56,11 +56,17 @@ export function encodeRadiusPacket(packet: RadiusPacket): Uint8Array {
   return buf;
 }
 
+export function radiusDatagramBytes(packet: RadiusPacket): number {
+  return encodeRadiusPacket(packet).length;
+}
+
 function encodeAttribute(a: RadiusAttribute): Uint8Array {
   if (a.type === 'vendor-specific' && a.vendor) return encodeVsaAttribute(a.vendor, a.value);
   const def = RADIUS_DICTIONARY[a.type];
   if (!def) throw new Error(`encodeRadiusPacket: unknown attribute "${a.type}"`);
-  return tlv(def.type, encodeValue(def.valueType, a.value));
+  const body = encodeValue(def.valueType, a.value);
+  if (a.tag !== undefined && (def.valueType === 'tagged-integer' || def.valueType === 'tagged-string')) body[0] = a.tag & 0xff;
+  return tlv(def.type, body);
 }
 
 function encodeVsaAttribute(vendor: { id: number; type: number }, value: string | number): Uint8Array {
@@ -171,7 +177,10 @@ function decodeAttributes(bytes: Uint8Array): RadiusAttribute[] | RadiusDecodeEr
       attrs.push(decodeVsaAttribute(value));
     } else {
       const def = RADIUS_DICTIONARY_BY_TYPE.get(type);
-      if (def) attrs.push({ type: def.name, value: decodeValue(def.valueType, value) });
+      if (def) {
+        const tagged = (def.valueType === 'tagged-integer' || def.valueType === 'tagged-string') && value.length > 0 && value[0] >= 1 && value[0] <= 0x1f;
+        attrs.push({ type: def.name, value: decodeValue(def.valueType, value), ...(tagged ? { tag: value[0] } : {}) });
+      }
       // else: unrecognized attribute type — skip, don't fail the packet.
     }
     offset += length;
@@ -312,10 +321,3 @@ function bytesToUint32(bytes: Uint8Array): number {
   return ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
 }
 
-function concatBytes(chunks: Uint8Array[]): Uint8Array {
-  const total = chunks.reduce((sum, c) => sum + c.length, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) { out.set(c, offset); offset += c.length; }
-  return out;
-}

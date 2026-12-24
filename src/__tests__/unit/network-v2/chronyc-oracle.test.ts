@@ -5,6 +5,11 @@
  *
  * Measured before the fix: see the commit message. Volatile fields (Ref time,
  * command packet counters) are masked on both sides.
+ *
+ * `chronyc makestep` is run but not compared: the recording ran chronyd -x, whose null
+ * driver cannot step (sys_null.c apply_step_offset returns 0, so LCL_MakeStep answers
+ * 500 Failure); the simulated chronyd controls the clock, and its makestep is pinned by
+ * probe-chronyd-writes-chrony-4-5-lines.test.ts.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -53,6 +58,7 @@ describe('chronyc matches the recorded chronyc 4.5', () => {
       });
       cases.forEach((c, index) => {
         if (c.args[0] === 'waitsync' && c.stderr === 'TIMEOUT') return;
+        if (c.args.length === 1 && c.args[0] === 'makestep') return;
         it(`chronyc ${c.args.join(' ')} #${index}`, () => {
           expect(mask(outputs[index])).toBe(mask(`${c.stdout}${c.stderr}`));
         });

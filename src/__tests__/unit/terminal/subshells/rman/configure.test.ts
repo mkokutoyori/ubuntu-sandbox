@@ -52,6 +52,15 @@ function ctxWithDatafile(): IRmanOracleContext {
   } as IRmanOracleContext;
 }
 
+function ctxWithReadOnlyDatafile(): IRmanOracleContext {
+  return {
+    ...ctx(),
+    getDatafiles: () => [
+      { fileNo: 1, path: '/u01/oradata/ORCL/system01.dbf', sizeBytes: 1_000, tablespace: 'SYSTEM', readOnly: true, frozenCheckpointScn: 0 },
+    ],
+  } as IRmanOracleContext;
+}
+
 function showAllLines(session: RmanSession): string[] {
   const r = session.processLine('SHOW ALL');
   return r.ok ? r.value : [];
@@ -121,10 +130,11 @@ describe('CONFIGURE — device + compression + encryption + maxsetsize', () => {
   describe('CONFIGURE BACKUP OPTIMIZATION — functional effect (rapport 10, item #58)', () => {
     beforeEach(() => BackupKey._reset());
 
-    it('ON: a second identical BACKUP DATABASE is skipped, no new piece written', () => {
-      const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctxWithDatafile());
+    it('ON: with REDUNDANCY 1, BACKUP DATABASE skips a read-only file once two identical backups exist', () => {
+      const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctxWithReadOnlyDatafile());
       s.connect();
       s.processLine('CONFIGURE BACKUP OPTIMIZATION ON');
+      s.processLine('BACKUP DATABASE');
       s.processLine('BACKUP DATABASE');
 
       const types: string[] = [];
@@ -145,21 +155,22 @@ describe('CONFIGURE — device + compression + encryption + maxsetsize', () => {
       expect(types).toContain('BACKUP_PIECE_CREATED');
     });
 
-    it('ON: also applies to BACKUP TABLESPACE and BACKUP DATAFILE, not just DATABASE', () => {
-      const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctxWithDatafile());
+    it('ON: does not apply to BACKUP TABLESPACE nor BACKUP DATAFILE, only to BACKUP DATABASE', () => {
+      const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctxWithReadOnlyDatafile());
       s.connect();
       s.processLine('CONFIGURE BACKUP OPTIMIZATION ON');
+      s.processLine('BACKUP DATABASE');
       s.processLine('BACKUP DATABASE');
 
       const tsTypes: string[] = [];
       s.events$.subscribe(e => tsTypes.push(e.type));
       s.processLine('BACKUP TABLESPACE SYSTEM');
-      expect(tsTypes).not.toContain('BACKUP_PIECE_CREATED');
+      expect(tsTypes).toContain('BACKUP_PIECE_CREATED');
 
       const dfTypes: string[] = [];
       s.events$.subscribe(e => dfTypes.push(e.type));
       s.processLine('BACKUP DATAFILE 1');
-      expect(dfTypes).not.toContain('BACKUP_PIECE_CREATED');
+      expect(dfTypes).toContain('BACKUP_PIECE_CREATED');
     });
 
     it('an explicit NOT BACKED UP n TIMES clause overrides the optimization default', () => {
@@ -181,7 +192,7 @@ describe('CONFIGURE — device + compression + encryption + maxsetsize', () => {
     const session = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
     session.connect();
     session.processLine('CONFIGURE MAXSETSIZE TO 5G');
-    expect(showAllLines(session).find(l => /MAXSETSIZE TO 5G/.test(l))).toBeDefined();
+    expect(showAllLines(session).find(l => /MAXSETSIZE TO 5 G/.test(l))).toBeDefined();
   });
 
   it("CONFIGURE COMPRESSION ALGORITHM 'HIGH'", () => {
@@ -214,7 +225,7 @@ describe('CONFIGURE — observable changes', () => {
   });
 
   it('subsequent BACKUP uses the live config (DELETE OBSOLETE now respects new redundancy)', () => {
-    const session = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
+    const session = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), ctx());
     session.connect();
     session.processLine('CONFIGURE RETENTION POLICY TO REDUNDANCY 1');
     session.processLine('BACKUP DATABASE');

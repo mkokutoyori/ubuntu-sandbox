@@ -10,7 +10,9 @@
  *
  * Measured on the Cisco router and switch tables when this guard was
  * written: 5 of the several thousand keyword-only paths accepted a stray
- * word, all four distinct commands in the allowlist. The witness proves the
+ * word, all four distinct commands in the allowlist. `ipv6 nd raguard
+ * attach-policy` joined them: its bare form is the host-role attachment and
+ * the same words followed by a policy name are the declared longer form. The witness proves the
  * parser does reject a stray word after an ordinary command.
  */
 import { describe, it, expect } from 'vitest';
@@ -22,6 +24,7 @@ import { CiscoSwitch } from '@/network/devices/CiscoSwitch';
 
 const TAKE_A_FREE_TARGET = new Set([
   'ping', 'traceroute', 'show crypto pki server', 'show crypto ca server',
+  'ipv6 nd raguard attach-policy',
 ]);
 
 type Shelled = { getShell(): { socleTable(): CommandTable | null } };

@@ -1,0 +1,43 @@
+
+	 A                                                                      
+----------                                                                      
+	 1                                                                      
+  1* select 1 a from dual
+
+	 B                                                                      
+----------                                                                      
+	 2                                                                      
+  1* select 2 b from dual   
+   select zzz from dual
+          *
+ERROR at line 1:
+ORA-00904: "ZZZ": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+   where zzz = 1
+         *
+ERROR at line 3:
+ORA-00904: "ZZZ": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+Wrote file /tmp/i2save.sql
+   select 1 a$
+   from dual$
+   where zzz = 1$
+/$
+
+	where zzz = 1
+	      *
+ERROR at line 3:
+ORA-00904: "ZZZ": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+
+	 A
+----------
+	 1
+  1	select 1 a from dual
+  2*

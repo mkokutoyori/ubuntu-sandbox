@@ -60,6 +60,7 @@ export interface ApacheConfigError {
 export interface ApacheConfig {
   readonly listenPorts: readonly number[];
   readonly vhosts: readonly ApacheVirtualHost[];
+  readonly runUser: string;
 }
 
 const DEFAULT_INDEX = ['index.html', 'index.htm'];
@@ -394,6 +395,10 @@ function sslDirectiveProblem(
   return null;
 }
 
+function lastUserDirective(text: string | null): string | undefined {
+  return meaningfulLines(text ?? '').map(({ content }) => /^User\s+(\S+)$/i.exec(content)?.[1]).filter((user) => user !== undefined).at(-1);
+}
+
 export function parseApacheConfig(
   src: ApacheFileSource,
   portsPath: string,
@@ -408,6 +413,7 @@ export function parseApacheConfig(
   layout?: ApacheConfigLayout,
 ): { config: ApacheConfig; error: ApacheConfigError | null } {
   const env = readEnvvars(src, envvarsPath);
+  const runUser = expand(lastUserDirective(layout === undefined ? null : src.read(layout.mainConf)) ?? '${APACHE_RUN_USER}', env);
   const listenPorts: number[] = [];
   const vhosts: ApacheVirtualHost[] = [];
   const globalSsl: ApacheSslDirective[] = [];
@@ -416,7 +422,7 @@ export function parseApacheConfig(
   const ports = src.read(portsPath);
   if (ports === null) {
     return {
-      config: { listenPorts, vhosts },
+      config: { listenPorts, vhosts, runUser },
       error: { message: `apache2: could not open configuration file ${portsPath}: No such file or directory` },
     };
   }
@@ -439,7 +445,7 @@ export function parseApacheConfig(
   }
 
   const failure = (error: ApacheConfigError): { config: ApacheConfig; error: ApacheConfigError } => ({
-    config: { listenPorts, vhosts }, error,
+    config: { listenPorts, vhosts, runUser }, error,
   });
 
   const recordSsl = (
@@ -601,7 +607,7 @@ export function parseApacheConfig(
     }
   }
 
-  return { config: { listenPorts, vhosts }, error: null };
+  return { config: { listenPorts, vhosts, runUser }, error: null };
 }
 
 /**

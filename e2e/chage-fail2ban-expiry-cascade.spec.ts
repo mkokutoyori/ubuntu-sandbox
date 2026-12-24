@@ -50,8 +50,9 @@ async function buildLab(page: Page): Promise<Lab> {
 
     return Promise.resolve()
       .then(() => clientExec.call(clientDev, 'sudo ip addr add 10.0.0.1/24 dev eth0'))
-      .then(() => serverExec.call(serverDev, 'ip addr add 10.0.0.2/24 dev eth0'))
+      .then(() => serverExec.call(serverDev, 'sudo ip addr add 10.0.0.2/24 dev eth0'))
       .then(() => serverExec.call(serverDev, "useradd -m alice; echo 'alice:wonderland' | chpasswd"))
+      .then(() => serverExec.call(serverDev, 'apt install -y fail2ban'))
       .then(() => serverExec.call(serverDev, 'chage -M 1 -d 2000-01-01 alice'))
       .then(() => ({ client: client.id, server: server.id }));
   });
@@ -70,8 +71,9 @@ test.describe('Scénario 1 — chage expiration + cascade Fail2ban (UI réelle)'
       const store = (window as Record<string, unknown>).__networkStore as { getState(): { deviceInstances: Map<string, Record<string, unknown>> } };
       const dev = store.getState().deviceInstances.get(clientId) as Record<string, unknown>;
       const exec = dev.executeCommand as (c: string) => Promise<string>;
+      await exec.call(dev, 'sshpass -p wonderland ssh alice@10.0.0.2 whoami');
       for (let i = 0; i < 5; i++) {
-        await exec.call(dev, 'sshpass -p wonderland ssh alice@10.0.0.2 whoami');
+        await exec.call(dev, 'sshpass -p mauvais ssh -o NumberOfPasswordPrompts=1 alice@10.0.0.2 whoami');
       }
     }, { clientId: client });
 
@@ -80,7 +82,7 @@ test.describe('Scénario 1 — chage expiration + cascade Fail2ban (UI réelle)'
     await waitForText(page, 'pam_unix(sshd:account): expired password for user alice');
 
     await typeCmd(page, 'fail2ban-client status sshd');
-    await waitForText(page, 'Banned IP list:   10.0.0.1');
+    await expect.poll(async () => /Banned IP list:\s+10\.0\.0\.1/.test(await modalText(page)), { timeout: 8_000 }).toBe(true);
 
     await typeCmd(page, 'iptables -L f2b-sshd -n');
     await waitForText(page, 'REJECT');

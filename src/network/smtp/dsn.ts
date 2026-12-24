@@ -97,12 +97,13 @@ export function buildDsnForFailedDelivery(
   dsnRequest: DsnRequest,
   originalMessageHeaders?: string,
   eventBus?: IEventBus,
+  status = '5.1.1',
 ): DsnDispatch | null {
   if (!shouldGenerateDsn(originalEnvelopeFrom, dsnRequest.notify)) return null;
   const report: DsnReport = {
     finalRecipient: recipient,
     action: 'failed',
-    status: '5.1.1',
+    status,
     diagnosticCode: `smtp; ${rawFailureReason}`,
     originalEnvelopeId: dsnRequest.orcpt,
   };

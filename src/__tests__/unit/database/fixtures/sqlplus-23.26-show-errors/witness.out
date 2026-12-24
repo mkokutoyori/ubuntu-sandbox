@@ -1,0 +1,18 @@
+
+Warning: Procedure created with compilation errors.
+
+Errors for PROCEDURE P66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'X' must be declared
+Errors for PROCEDURE P66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'X' must be declared
+
+Procedure dropped.
+

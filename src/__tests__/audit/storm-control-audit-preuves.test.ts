@@ -145,7 +145,7 @@ describe('S-01 — storm-control limite reellement le trafic de diffusion', () =
     inonder(entree, 40, MACAddress.broadcast());
 
     const etat = await sw.executeCommand('show interfaces FastEthernet0/1 status');
-    expect(etat).toMatch(/Fa0\/1\s+disabled/);
+    expect(etat).toMatch(/Fa0\/1\s+err-disabled/);
   });
 
   it('un port SANS storm-control laisse tout passer — le temoin du banc', async () => {

@@ -5,6 +5,7 @@ export type AddressObjectKind =
   | 'subnet'
   | 'range'
   | 'fqdn'
+  | 'wildcard-fqdn'
   | 'wildcard'
   | 'geography'
   | 'dynamic'
@@ -36,6 +37,8 @@ export interface AddressMatchContext {
   resolveFqdn?: (fqdn: string, cacheTtlSec?: number) => readonly string[];
   countryOf?: (ip: string) => string | undefined;
   addressesWithTags?: (filter: string) => readonly string[];
+  observedNames?: (ip: string) => readonly string[];
+  wildcardMatches?: (pattern: string, name: string) => boolean;
   sourceMac?: string;
 }
 
@@ -89,6 +92,10 @@ export function rangeAddress(
 
 export function fqdnAddress(name: string, fqdn: string, options: AddressObjectOptions = {}): AddressObject {
   return build({ name, kind: 'fqdn', fqdn }, options);
+}
+
+export function wildcardFqdnAddress(name: string, pattern: string, options: AddressObjectOptions = {}): AddressObject {
+  return build({ name, kind: 'wildcard-fqdn', fqdn: pattern }, options);
 }
 
 export function geographyAddress(
@@ -185,9 +192,9 @@ export function literalAddress(text: string): AddressObject | undefined {
 export function addressObjectMatches(
   object: AddressObject, candidate: string, context: AddressMatchContext,
 ): boolean {
-  if (object.family !== familyOf(candidate)) return false;
+  if (object.kind !== 'wildcard-fqdn' && !(object.kind === 'any' && object.family === 'ipv4') && object.family !== familyOf(candidate)) return false;
   if (object.kind === 'any') return true;
-  if (object.family === 'ipv6') return matchesIpv6(object, candidate);
+  if (object.family === 'ipv6' && object.kind !== 'wildcard-fqdn') return matchesIpv6(object, candidate);
 
   switch (object.kind) {
     case 'mac':
@@ -205,6 +212,9 @@ export function addressObjectMatches(
       return matchesRange(candidate, object.value, object.endValue);
     case 'fqdn':
       return matchesResolved(candidate, object.fqdn, context.resolveFqdn, object.cacheTtlSec);
+    case 'wildcard-fqdn':
+      return object.fqdn !== undefined && (context.observedNames?.(candidate) ?? [])
+        .some(name => context.wildcardMatches?.(object.fqdn!, name) === true);
     case 'geography':
       return object.countryCode !== undefined
         && context.countryOf?.(candidate) === object.countryCode;
@@ -227,6 +237,10 @@ function matchesIpv6(object: AddressObject, candidate: string): boolean {
       return withinIpv6Prefix(value, object.value, object.careMask);
     case 'range':
       return withinIpv6Range(value, object.value, object.endValue);
+    case 'vip':
+      return object.endValue === undefined
+        ? sameIpv6(value, object.value)
+        : withinIpv6Range(value, object.value, object.endValue);
     default:
       return false;
   }
@@ -331,4 +345,23 @@ function invertMask(mask: string): string {
   const value = tryIpToUint32(mask);
   if (value === null) return mask;
   return uint32ToIp((~value) >>> 0);
+}
+
+export const ANY_IPV4_RANGE = '0.0.0.0-255.255.255.255';
+
+export function ipv4RangeText(network: string, mask: string): string {
+  const base = tryIpToUint32(network);
+  const bits = tryIpToUint32(mask);
+  if (base === null || bits === null) return ANY_IPV4_RANGE;
+  const first = (base & bits) >>> 0;
+  return `${uint32ToIp(first)}-${uint32ToIp((first | (~bits >>> 0)) >>> 0)}`;
+}
+
+export function ipv4RangeOf(address: AddressObject): string | undefined {
+  if (address.family === 'ipv6') return undefined;
+  if (address.kind === 'any') return ANY_IPV4_RANGE;
+  if (address.value === undefined) return undefined;
+  if (address.kind === 'subnet') return ipv4RangeText(address.value, address.careMask ?? '255.255.255.255');
+  if (address.kind === 'range' || address.kind === 'vip') return `${address.value}-${address.endValue ?? address.value}`;
+  return address.kind === 'host' ? `${address.value}-${address.value}` : undefined;
 }

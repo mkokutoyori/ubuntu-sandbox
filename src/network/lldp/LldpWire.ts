@@ -1,3 +1,4 @@
+import { ipv4ToBytes, u16, u32 } from '@/network/core/WireBytes';
 import {
   LLDP_CAPABILITY_BIT, LLDP_CHASSIS_ID_SUBTYPE, LLDP_MANAGEMENT_ADDRESS_FAMILY, LLDP_PORT_ID_SUBTYPE,
   LLDP_INTERFACE_NUMBERING_SUBTYPE, type LldpFrame,
@@ -25,14 +26,6 @@ const MAX_VLAN_NAME_BYTES = 32;
 const IPV4_BYTES = 4;
 const IPV6_BYTES = 16;
 
-function u16(value: number): number[] {
-  return [(value >>> 8) & 0xff, value & 0xff];
-}
-
-function u32(value: number): number[] {
-  return [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
-}
-
 function text(value: string): number[] {
   return Array.from(new TextEncoder().encode(value));
 }
@@ -43,10 +36,6 @@ function tlv(type: number, value: readonly number[]): number[] {
 
 function macBytes(mac: string): number[] {
   return mac.split(':').map((part) => parseInt(part, 16) & 0xff);
-}
-
-function ipv4Bytes(address: string): number[] {
-  return address.split('.').map((part) => parseInt(part, 10) & 0xff).slice(0, IPV4_BYTES);
 }
 
 function ipv6Bytes(address: string): number[] {
@@ -80,7 +69,7 @@ export function lldpPayloadBytes(frame: LldpFrame): number[] {
   }
   for (const entry of frame.managementAddresses ?? []) {
     const family = LLDP_MANAGEMENT_ADDRESS_FAMILY[entry.family];
-    const address = entry.family === 'ipv6' ? ipv6Bytes(entry.address.toString()) : ipv4Bytes(entry.address.toString());
+    const address = entry.family === 'ipv6' ? ipv6Bytes(entry.address.toString()) : ipv4ToBytes(entry.address.toString());
     bytes.push(...tlv(TLV_MANAGEMENT_ADDRESS, [
       1 + address.length, family, ...address,
       LLDP_INTERFACE_NUMBERING_SUBTYPE[entry.numbering], ...u32(entry.interfaceNumber), 0,

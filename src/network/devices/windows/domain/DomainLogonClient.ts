@@ -16,16 +16,25 @@
 
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { discoverDc, rootDnOf } from './DcHostnameDiscovery';
-import type { DomainMembership, DomainSession } from './DomainTypes';
+import type { DomainMembership, DomainPrincipal, DomainSession } from './DomainTypes';
 import { bindLdapWithKerberos } from './KerberosLdapBind';
+import { KrbErrorCode } from '@/network/kerberos/types';
 import type { LdapClient } from '@/network/devices/windows/server/ad/ldap/LdapClient';
 
-export interface DomainLogonResult { ok: boolean; message: string; session?: DomainSession }
+export type DomainLogonCause = 'unknown-user' | 'bad-password' | 'disabled';
+export interface DomainLogonResult { ok: boolean; message: string; session?: DomainSession; cause?: DomainLogonCause }
 
 /** The leaf CN of a formatted DN string, e.g. `CN=Domain Admins,CN=Users,DC=lab,DC=local` → `Domain Admins`. */
 function leafCn(dn: string): string | null {
   const m = /^CN=([^,]+)/i.exec(dn);
   return m ? m[1] : null;
+}
+
+function causeOfKerberosError(code: number | undefined): DomainLogonCause | undefined {
+  if (code === KrbErrorCode.KDC_ERR_C_PRINCIPAL_UNKNOWN) return 'unknown-user';
+  if (code === KrbErrorCode.KDC_ERR_PREAUTH_FAILED) return 'bad-password';
+  if (code === KrbErrorCode.KDC_ERR_CLIENT_REVOKED) return 'disabled';
+  return undefined;
 }
 
 export function logonDomainUser(tcpStack: TcpStack, membership: DomainMembership, sam: string, password: string): DomainLogonResult {
@@ -40,7 +49,7 @@ export function logonDomainUser(tcpStack: TcpStack, membership: DomainMembership
     user: sam, password,
   });
   if (session.failure === 'no-network-path') return trustFailed;
-  if (session.failure !== undefined || !session.client) return badCredential;
+  if (session.failure !== undefined || !session.client) return { ...badCredential, cause: causeOfKerberosError(session.kerberosErrorCode) };
   const ldap = session.client;
 
   const groups = readGroups(ldap, membership, sam);
@@ -52,6 +61,27 @@ function readGroups(ldap: LdapClient, membership: DomainMembership, sam: string)
   const search = ldap.search(rootDnOf(membership.dnsName), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam }, ['memberOf']);
   const memberOfDns = search.entries[0]?.attributes.find(a => a.type.toLowerCase() === 'memberof')?.values ?? [];
   return memberOfDns.map(leafCn).filter((g): g is string => g !== null);
+}
+
+export function lookupDomainPrincipal(
+  tcpStack: TcpStack, membership: DomainMembership, bind: { user: string; password: string }, sam: string,
+): DomainPrincipal | null {
+  const session = bindLdapWithKerberos({
+    tcpStack, dcAddress: membership.dcAddress, domainName: membership.dnsName, user: bind.user, password: bind.password,
+  });
+  if (session.failure !== undefined || !session.client) return null;
+  const found = session.client.search(
+    rootDnOf(membership.dnsName), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: sam }, ['sAMAccountName', 'objectSid', 'objectClass'],
+  );
+  session.client.unbind();
+  const entry = found.entries[0];
+  if (entry === undefined) return null;
+  const valuesOf = (type: string): readonly string[] => entry.attributes.find((attribute) => attribute.type.toLowerCase() === type)?.values ?? [];
+  return {
+    account: `${membership.netbiosName}\\${valuesOf('samaccountname')[0] ?? sam}`,
+    kind: valuesOf('objectclass').some((value) => value.toLowerCase() === 'group') ? 'Group' : 'User',
+    sid: valuesOf('objectsid')[0] ?? '',
+  };
 }
 
 export function lookupDomainGroups(

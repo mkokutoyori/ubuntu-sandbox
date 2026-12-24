@@ -1,0 +1,27 @@
+1 a BB c
+SP2-0317: expected symbol name is missing
+2 a&
+SP2-0317: expected symbol name is missing
+3 a&
+4 a&-b
+SP2-0317: expected symbol name is missing
+5 a&&
+6 aBB
+7 aBB
+8 [BB]
+9 BBBB
+10 BB
+11 a&'x'
+12 a&.b
+
+V
+-
+&
+
+old   1: select 'a & b' v from dual
+new   1: select 'a BB' v from dual
+
+V
+----
+a BB
+

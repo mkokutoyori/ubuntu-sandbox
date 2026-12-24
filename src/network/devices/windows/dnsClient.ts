@@ -31,7 +31,7 @@ export function dnsClientSelectionIsEmpty(selection: DnsClientSelection): boolea
   return Object.values(selection).every(v => v === undefined);
 }
 
-export function noMatchingDnsClient(selection: DnsClientSelection): string {
+export function noMatchingDnsClient(selection: DnsClientSelection): string | null {
   return cimNotFound('MSFT_DNSClient', [
     ['InterfaceAlias', selection.interfaceAlias],
     ['InterfaceIndex', selection.interfaceIndex],

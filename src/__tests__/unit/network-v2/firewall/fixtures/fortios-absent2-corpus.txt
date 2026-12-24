@@ -1,0 +1,733 @@
+config system console
+set output standard
+end
+config diameter-filter profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config extension-controller dataplan
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config extension-controller extender
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config extension-controller extender-profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config extension-controller extender-vap
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config extension-controller fortigate
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config extension-controller fortigate-profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config rule fmwp
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config rule otdt
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config rule otvp
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config virtual-patch profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller acl
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller auto-config
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller custom-command
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller dynamic-port-policy
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller flow-tracking
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller fortilink-settings
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller global
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller igmp-snooping
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller initial-config
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller lldp-profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller lldp-settings
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller location
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller mac-policy
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller managed-switch
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller network-monitor-settings
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller ptp
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller qos
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller remote-log
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller security-policy
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller sflow
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller snmp-community
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller snmp-sysinfo
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller snmp-trap-threshold
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller snmp-user
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller storm-control
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller storm-control-policy
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller stp-instance
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller stp-settings
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller switch-group
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller switch-interface-tag
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller switch-log
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller switch-profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller system
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller traffic-policy
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller traffic-sniffer
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller virtual-port-pool
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config switch-controller vlan-policy
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller access-control-list
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller ap-status
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller apcfg-profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller arrp-profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller ble-profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller bonjour-profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller global
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller inter-controller
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller log
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller mpsk-profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller nac-profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller qos-profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller region
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller setting
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller snmp
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller ssid-policy
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller syslog-profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller timers
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller vap
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller vap-group
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller wag-profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller wids-profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller wtp
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller wtp-group
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wireless-controller wtp-profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end

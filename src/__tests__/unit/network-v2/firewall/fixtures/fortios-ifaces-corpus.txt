@@ -1,0 +1,216 @@
+config system console
+set output standard
+end
+config system virtual-wire-pair
+show
+bogus
+edit vw1
+show full
+set member port1
+set member port1 port2
+set member nope
+set wildcard-vlan enable
+set wildcard-vlan maybe
+set vlan-filter 1-100
+set vlan-filter 5000
+set vlan-filter abc
+get
+next
+edit vw1
+show
+next
+delete vw1
+delete nope
+end
+config system interface
+edit vl10
+show full
+set vdom root
+set type vlan
+set vlanid 10
+set interface port1
+set ip 10.10.10.1 255.255.255.0
+set allowaccess ping https ssh bogus
+set allowaccess ping
+set vlanid 5000
+set vlanid 0
+set role bogus
+set mtu 9000
+set mtu 10
+set mtu-override enable
+set mtu 9000
+set status down
+set description "vlan ten"
+set alias vl10alias
+set alias "a b"
+set ip 10.10.10.1 255.255.0.255
+set ip 0.0.0.0 255.255.255.0
+set ip 10.10.10.300 255.255.255.0
+set ip 10.10.10.1/24
+get
+show
+next
+edit lo1
+set vdom root
+set type loopback
+set ip 1.1.1.1 255.255.255.255
+set ip 1.1.1.1 255.255.255.0
+set vlanid 5
+set interface port1
+next
+edit lo1
+show
+next
+edit vl11
+set vdom root
+set type vlan
+set interface nope
+set vlanid 11
+next
+edit vl11
+set interface port1
+set vlanid 10
+next
+edit vl11
+set vlanid 11
+set ip 10.10.10.5 255.255.255.0
+next
+edit ag1
+set vdom root
+set type aggregate
+set member port1
+set lacp-mode bogus
+set lacp-mode active
+set lacp-speed fast
+set algorithm L4
+set algorithm bogus
+next
+edit rd1
+set type redundant
+set member nope
+next
+end
+config firewall address
+delete "vl10 address"
+delete "vl11 address"
+end
+config system interface
+delete vl10
+delete vl10
+delete lo1
+delete vl11
+delete ag1
+delete rd1
+delete nope
+end
+config system dhcp server
+show
+edit 50
+show full
+set interface port1
+set interface nope
+set lease-time 100
+set lease-time 0
+set lease-time abc
+set default-gateway 10.0.0.1
+set default-gateway 999.1.1.1
+set netmask 255.255.255.0
+set netmask 255.0.255.0
+set dns-service default
+set dns-service bogus
+set dns-server1 8.8.8.8
+set dns-server1 abc
+set domain example.com
+set domain "bad domain"
+set ntp-service local
+set ntp-service bogus
+config ip-range
+edit 1
+set start-ip 10.0.0.10
+set end-ip 10.0.0.5
+next
+edit 2
+set start-ip 10.0.0.10
+set end-ip 10.0.0.20
+next
+end
+config reserved-address
+edit 1
+set ip 10.0.0.11
+set mac 00:11:22:33:44:55
+set mac zz:zz
+set action reserved
+set action bogus
+next
+end
+config options
+edit 1
+set code 42
+set type ip
+set ip 10.0.0.1
+next
+edit 2
+set code 300
+next
+end
+show
+next
+edit 51
+set interface port1
+next
+delete 51
+delete 50
+delete 99
+end
+config system zone
+edit zq1
+show full
+set interface port1 port1
+set interface nope
+set intrazone allow
+set intrazone bogus
+set description "zone one"
+next
+edit zq1
+show
+next
+delete zq1
+end
+config system sdn-connector
+show
+edit s1
+show full
+set type aws
+set type bogus
+set status disable
+set status maybe
+set update-interval 30
+set update-interval 5
+set update-interval 99999
+set access-key abc
+set secret-key abc
+set region eu-west-1
+get
+next
+edit s2
+set type azure
+next
+delete s1
+delete s2
+end
+config system virtual-switch
+show
+edit vs1
+show full
+set physical-switch sw0
+set span disable
+config port
+edit p1
+set speed auto
+next
+end
+next
+delete vs1
+end
+show system zone
+show system dhcp server

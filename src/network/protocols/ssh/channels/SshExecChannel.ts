@@ -1,4 +1,4 @@
-import { bytesToUtf8, utf8ToBytes } from '@/crypto/encoding';
+import { bytesToFileText, fileTextToBytes, utf8ToBytes, concatBytes } from '@/crypto/encoding';
 import type { ConnectionChannel, SshConnection } from '../connection/SshConnection';
 import {
   decodeExitStatus, encodeEnvRequest, encodePtyRequest, encodeStringPayload,
@@ -6,9 +6,22 @@ import {
 import { SSH_EXTENDED_DATA_STDERR } from '../transport/SshMessageNumbers';
 import { AGENT_FORWARDING_REQUEST } from '../agent/AgentWire';
 import { AbstractSshChannel } from './AbstractSshChannel';
-import type { ExecChannelOptions, ExecResult, ISshExecChannel } from './ISshChannel';
+import type { ExecChannelOptions, ExecResult, ExecWrite, ISshExecChannel } from './ISshChannel';
 
 const EXIT_ON_SIGNAL = 255;
+
+function joinChunks(chunks: readonly Uint8Array[]): string {
+  return bytesToFileText(concatBytes(chunks));
+}
+
+function inArrivalOrder(pieces: readonly { readonly fd: 1 | 2; readonly bytes: Uint8Array }[]): ExecWrite[] {
+  const runs: { fd: 1 | 2; chunks: Uint8Array[] }[] = [];
+  for (const { fd, bytes } of pieces) {
+    if (runs.at(-1)?.fd === fd) runs.at(-1)!.chunks.push(bytes);
+    else runs.push({ fd, chunks: [bytes] });
+  }
+  return runs.map(({ fd, chunks }) => ({ fd, text: joinChunks(chunks) }));
+}
 
 export class SshExecChannel
   extends AbstractSshChannel
@@ -18,10 +31,11 @@ export class SshExecChannel
 
   private channel: ConnectionChannel | null = null;
   private result: ExecResult | null = null;
-  private readonly stdoutChunks: Uint8Array[] = [];
-  private readonly stderrChunks: Uint8Array[] = [];
+  private readonly received: { readonly fd: 1 | 2; readonly bytes: Uint8Array }[] = [];
   private readonly clientNotices: string[] = [];
   private exitStatus: number | null = null;
+  private shown = 0;
+  private asking = false;
   private readonly waiters: Array<(r: ExecResult) => void> = [];
 
   constructor(
@@ -36,9 +50,12 @@ export class SshExecChannel
   protected handleOpen(): void {
     const channel = this.connection.beginOpen('session');
     this.channel = channel;
-    channel.onData((data) => { this.stdoutChunks.push(data); });
+    channel.onData((data) => {
+      this.received.push({ fd: 1, bytes: data });
+      this.answerWhenAsked(channel);
+    });
     channel.onExtendedData((type, data) => {
-      if (type === SSH_EXTENDED_DATA_STDERR) this.stderrChunks.push(data);
+      if (type === SSH_EXTENDED_DATA_STDERR) this.received.push({ fd: 2, bytes: data });
     });
     channel.onRequest((request) => {
       if (request.name === 'exit-status') this.exitStatus = decodeExitStatus(request.payload);
@@ -48,7 +65,7 @@ export class SshExecChannel
     channel.onClose(() => this.settle());
     channel.whenOpened((failure) => {
       if (failure !== null) {
-        this.stderrChunks.push(new TextEncoder().encode(`channel open failed: ${failure.description}\n`));
+        this.received.push({ fd: 2, bytes: utf8ToBytes(`channel open failed: ${failure.description}\n`) });
         this.exitStatus = EXIT_ON_SIGNAL;
         this.settle();
         return;
@@ -70,13 +87,15 @@ export class SshExecChannel
       });
       void agentRequested.then(() => {
         if (this.options.stdin !== undefined) {
-          if (this.options.stdin !== '') channel.write(utf8ToBytes(this.options.stdin));
+          if (this.options.stdin !== '') channel.write(fileTextToBytes(this.options.stdin));
           channel.eof();
         }
-        return channel.request('exec', encodeStringPayload(this.command), true);
+        return this.options.loginShell === true
+          ? channel.request('shell', undefined, true)
+          : channel.request('exec', encodeStringPayload(this.command), true);
       }).then((accepted) => {
         if (accepted) return;
-        this.stderrChunks.push(new TextEncoder().encode('exec request failed\n'));
+        this.received.push({ fd: 2, bytes: utf8ToBytes(`${this.options.loginShell === true ? 'shell' : 'exec'} request failed\n`) });
         this.exitStatus = EXIT_ON_SIGNAL;
         channel.close();
       });
@@ -87,15 +106,33 @@ export class SshExecChannel
     this.channel?.close();
   }
 
+  private answerWhenAsked(channel: ConnectionChannel): void {
+    const answer = this.options.answer;
+    if (answer === undefined || this.asking) return;
+    this.asking = true;
+    void Promise.resolve().then(async () => {
+      const said = this.stream(1);
+      if (this.result !== null || said.length === this.shown || said.endsWith('\n')) return;
+      const pending = said.slice(this.shown);
+      this.shown = said.length;
+      const reply = await answer(pending);
+      if (this.result !== null) return;
+      if (reply === null) channel.eof();
+      else channel.write(utf8ToBytes(`${reply}\n`));
+    }).finally(() => { this.asking = false; });
+  }
+
+  private stream(fd: 1 | 2): string {
+    return joinChunks(this.received.filter((piece) => piece.fd === fd).map(({ bytes }) => bytes));
+  }
+
   private settle(): void {
     if (this.result !== null) return;
-    const join = (chunks: Uint8Array[]): string => bytesToUtf8(chunks.reduce((all, chunk) => {
-      const merged = new Uint8Array(all.length + chunk.length);
-      merged.set(all);
-      merged.set(chunk, all.length);
-      return merged;
-    }, new Uint8Array(0)));
-    this.result = { clientNotices: this.clientNotices.join(''), stdout: join(this.stdoutChunks), stderr: join(this.stderrChunks), exitCode: this.exitStatus ?? 0 };
+    const stdout = this.stream(1);
+    this.result = {
+      clientNotices: this.clientNotices.join(''), stdout, stderr: this.stream(2), written: inArrivalOrder(this.received), exitCode: this.exitStatus ?? 0,
+      ...(this.shown === 0 ? {} : { unshownStdout: stdout.slice(this.shown) }),
+    };
     for (const waiter of this.waiters.splice(0)) waiter(this.result);
   }
 

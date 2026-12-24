@@ -1,3 +1,4 @@
+import type { Eventual } from '@/events/Eventual';
 import type { DependencyGraph } from '@/network/devices/linux/systemd/DependencyGraph';
 
 export interface OperationResult {
@@ -29,6 +30,6 @@ export interface JobEngineHooks {
   graph(): DependencyGraph;
   isActive(unit: string): boolean;
   exists(unit: string): boolean;
-  activate(unit: string): OperationResult;
-  deactivate(unit: string): OperationResult;
+  activate(unit: string): Eventual<OperationResult>;
+  deactivate(unit: string): Eventual<OperationResult>;
 }

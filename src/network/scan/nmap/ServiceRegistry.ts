@@ -19,6 +19,7 @@ const TCP_SERVICES: Record<number, string> = {
   4899: 'radmin', 5000: 'upnp', 5009: 'airport-admin', 5051: 'ida-agent',
   5060: 'sip', 5101: 'admdog', 5190: 'aol', 5357: 'wsdapi', 5432: 'postgresql',
   5631: 'pcanywheredata', 5666: 'nrpe', 5800: 'vnc-http', 5900: 'vnc',
+  5985: 'wsman', 5986: 'wsmans',
   6000: 'X11', 6001: 'X11:1', 6379: 'redis', 6646: 'unknown', 7070: 'realserver',
   8000: 'http-alt', 8008: 'http', 8009: 'ajp13', 8080: 'http-proxy',
   8081: 'blackice-icecap', 8443: 'https-alt', 8888: 'sun-answerbook',

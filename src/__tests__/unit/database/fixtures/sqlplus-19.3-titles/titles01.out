@@ -1,0 +1,99 @@
+=== A old-form ttitle
+
+{DATE}					   page    1
+			Sales Report
+
+	 N NM
+---------- --------------------------------------------
+	 1 name1
+	 2 name2
+	 3 name3
+=== B new-form left center right
+
+Left			     Mid		       Right
+	 N
+----------
+	 1
+	 2
+=== C ttitle listing and show
+ttitle ON and is the following 45 characters:
+left 'Left' center 'Mid' right 'Right' skip 1
+ttitle ON and is the following 45 characters:
+left 'Left' center 'Mid' right 'Right' skip 1
+=== D btitle old form
+
+	 N
+----------
+	 1
+	 2
+
+
+
+
+
+
+
+
+			  The End
+=== E btitle listing
+btitle ON and is the following 7 characters:
+The End
+btitle ON and is the following 7 characters:
+The End
+=== F page number
+
+Page	      1
+
+	 N
+----------
+	 1
+	 2
+=== G pagination with titles pagesize 8
+
+			      T
+	 N
+----------
+	 1
+	 2
+	 3
+			      B
+
+			      T
+	 N
+----------
+	 4
+	 5
+	 6
+			      B
+
+			      T
+	 N
+----------
+	 7
+
+
+			      B
+=== H off on
+
+	 X
+----------
+	 1
+
+			      T
+	 X
+----------
+	 1
+=== I new_value noprint
+
+Name: abc
+	 X
+----------
+	 1
+=== J ttitle col / bold / format
+
+	 Ten
+Next
+	 X
+----------
+	 1
+=== K errors

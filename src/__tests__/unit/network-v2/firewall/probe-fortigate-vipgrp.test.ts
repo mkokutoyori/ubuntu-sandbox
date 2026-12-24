@@ -1,8 +1,8 @@
 /**
  * `config firewall vipgrp` (FortiOS CLI Reference 7.4.12 p.760 : name, color, comments, interface, member, uuid) : un groupe de VIP se nomme dans `dstaddr` d'une
  * politique et couvre ses membres, pas les autres VIP. Le groupe est un groupe d'adresses dont les membres sont les objets d'adresse que chaque VIP porte (la
- * meme chaine que `addrgrp`, sans second mecanisme). `interface` est refuse en disant pourquoi (rien ne le confronte a l'interface externe du VIP : criterion
- * stocke sans effet interdit par la regle 6).
+ * meme chaine que `addrgrp`, sans second mecanisme). `interface` limite le groupe aux paquets arrives par cette interface
+ * (guide d'administration 7.6.2, page 157796 ; il etait refuse a la premiere livraison).
  * Mesure de depart : `config firewall vipgrp` repondait « unknown configuration path » ; 4 des 7 cas tombent avant (affichage, trafic du membre, `interface` refuse, sauvegarde). Les 3 autres passent des deux cotes : le temoin (la VIP seule dans `dstaddr`), « une VIP hors groupe n'est pas couverte » et « un membre qui n'est pas une VIP est refuse » (le chemin inconnu refuse tout).
  */
 import { describe, it, expect } from 'vitest';
@@ -37,8 +37,8 @@ async function lab(dstaddr: string) {
     'edit port1', 'set mode static', 'set ip 192.168.1.1 255.255.255.0', 'next',
     'edit port2', 'set mode static', 'set ip 192.168.2.1 255.255.255.0', 'next',
     'edit wan1', 'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'next', 'end',
-    'config firewall vip', 'edit "VIP_A"', 'set extip 203.0.113.11', 'set mappedip "192.168.1.10"', 'next',
-    'edit "VIP_B"', 'set extip 203.0.113.12', 'set mappedip "192.168.2.10"', 'next', 'end',
+    'config firewall vip', 'edit "VIP_A"', 'set extintf "any"', 'set extip 203.0.113.11', 'set mappedip "192.168.1.10"', 'next',
+    'edit "VIP_B"', 'set extintf "any"', 'set extip 203.0.113.12', 'set mappedip "192.168.2.10"', 'next', 'end',
     'config firewall vipgrp', 'edit "GRP_A"', 'set member "VIP_A"', 'next', 'end',
     'config firewall policy',
     'edit 1', 'set srcintf "wan1"', 'set dstintf "port1"', 'set srcaddr "all"', `set dstaddr "${dstaddr}"`, 'set action accept', 'set schedule "always"', 'set service "HTTP"', 'next',
@@ -82,19 +82,21 @@ describe('firewall vipgrp', () => {
     expect(reply).toMatch(/entry not found|not found|parse error/i);
   });
 
-  it('interface est refuse en disant pourquoi', async () => {
-    const { fw } = await lab('GRP_A');
-    await fw.executeCommand('config firewall vipgrp');
-    await fw.executeCommand('edit "GRP_A"');
-    const reply = await fw.executeCommand('set interface "wan1"');
-    await fw.executeCommand('end');
-    expect(reply).toMatch(/no effect|not evaluated|simulator|nothing here/i);
+  it('interface limite le groupe a l interface d arrivee', async () => {
+    const { fw, toA } = await lab('GRP_A');
+    const bind = (iface: string) => type(fw, ['config firewall vipgrp', 'edit "GRP_A"', `set interface "${iface}"`, 'next', 'end']);
+    await bind('wan1');
+    expect(await toA()).toMatch(/nginx/i);
+    await bind('port4');
+    expect(await toA()).not.toMatch(/nginx/i);
+    await bind('any');
+    expect(await toA()).toMatch(/nginx/i);
   });
 
   it('le groupe survit a la sauvegarde du lab', async () => {
     EquipmentRegistry.resetInstance(); resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); Logger.reset();
     const fw = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
-    await type(fw, ['config firewall vip', 'edit "VIP_A"', 'set extip 203.0.113.11', 'set mappedip "192.168.1.10"', 'next', 'end',
+    await type(fw, ['config firewall vip', 'edit "VIP_A"', 'set extintf "any"', 'set extip 203.0.113.11', 'set mappedip "192.168.1.10"', 'next', 'end',
       'config firewall vipgrp', 'edit "GRP_A"', 'set comments "web"', 'set member "VIP_A"', 'next', 'end']);
     const saved = JSON.parse(JSON.stringify(exportTopology('lab', new Map<string, Equipment>([[fw.getId(), fw as Equipment]]), [])));
     EquipmentRegistry.resetInstance(); resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); Logger.reset();

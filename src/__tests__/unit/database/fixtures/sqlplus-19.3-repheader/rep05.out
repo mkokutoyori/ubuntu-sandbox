@@ -1,0 +1,19 @@
+SP2-0277: column value not valid
+repheader ON and is the following 3 characters:
+'x'
+string "'abc" missing terminating quote (').
+repheader ON page and is the following 3 characters:
+'x'
+SP2-0311: string expected but not found
+SP2-0246: Illegal FORMAT string ""
+repheader ON and is the following 15 characters:
+left 'q' format
+string "'" missing terminating quote (').
+repheader ON and is the following 3 characters:
+'x'
+string "'abc" missing terminating quote (').
+repfooter ON and is the following 3 characters:
+'x'
+SP2-0277: column value not valid
+repheader ON page and is the following 3 characters:
+'x'

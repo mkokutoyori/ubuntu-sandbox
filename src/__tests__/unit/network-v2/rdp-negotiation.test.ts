@@ -38,6 +38,7 @@ async function buildLan() {
   client.getPorts()[0].configureIP(new IPAddress('192.168.95.20'), mask);
   server.setCurrentUser('Administrator');
   // `bob` is one of the pre-seeded standard-cast local accounts (password = username).
+  await run(ps(server), 'net localgroup "Remote Desktop Users" bob /add');
   return { server, client };
 }
 

@@ -22,8 +22,65 @@ import type { BaseCatalog, CatalogPrivilege } from '../../engine/catalog/BaseCat
 /** The roles a session has enabled; `null` means "all granted ones". */
 export type EnabledRoles = ReadonlySet<string> | null;
 
+interface RoleSnapshot {
+  rolesByGrantee: Map<string, string[]> | null;
+  systemGrants: Set<string> | null;
+  grantedRoles: Map<string, readonly string[]>;
+  effectiveRoles: Map<string, readonly string[]>;
+}
+
 export class PrivilegeChecker {
+  private snapshot: RoleSnapshot | null = null;
+
   constructor(private readonly catalog: BaseCatalog) {}
+
+  withRoleSnapshot<T>(run: () => T): T {
+    if (this.snapshot !== null) return run();
+    this.snapshot = { rolesByGrantee: null, systemGrants: null, grantedRoles: new Map(), effectiveRoles: new Map() };
+    try {
+      return run();
+    } finally {
+      this.snapshot = null;
+    }
+  }
+
+  private rolesHeldBy(grantee: string): readonly string[] {
+    const snapshot = this.snapshot;
+    if (snapshot === null) return this.catalog.getRoleGrants().filter((grant) => grant.grantee === grantee).map((grant) => grant.role);
+    if (snapshot.rolesByGrantee === null) {
+      const byGrantee = new Map<string, string[]>();
+      for (const grant of this.catalog.getRoleGrants()) {
+        const held = byGrantee.get(grant.grantee);
+        if (held === undefined) byGrantee.set(grant.grantee, [grant.role]);
+        else held.push(grant.role);
+      }
+      snapshot.rolesByGrantee = byGrantee;
+    }
+    return snapshot.rolesByGrantee.get(grantee) ?? [];
+  }
+
+  private roleClosure(seeds: readonly string[], visited: Set<string>): string[] {
+    const queue = [...seeds];
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      for (const role of this.rolesHeldBy(current)) {
+        if (!visited.has(role)) {
+          visited.add(role);
+          queue.push(role);
+        }
+      }
+    }
+    return Array.from(visited);
+  }
+
+  private remembered(cache: Map<string, readonly string[]> | undefined, key: string, compute: () => string[]): string[] {
+    if (cache === undefined) return compute();
+    const known = cache.get(key);
+    if (known !== undefined) return [...known];
+    const computed = compute();
+    cache.set(key, computed);
+    return [...computed];
+  }
 
   // ── System privilege checks ───────────────────────────────────────
 
@@ -35,9 +92,14 @@ export class PrivilegeChecker {
   }
 
   private hasSystemPrivilegeDirect(upper: string, priv: string): boolean {
-    return this.catalog.getSysPrivilegeGrants().some(
-      (p: CatalogPrivilege) => p.grantee === upper && p.privilege === priv
-    );
+    const snapshot = this.snapshot;
+    if (snapshot === null) {
+      return this.catalog.getSysPrivilegeGrants().some(
+        (p: CatalogPrivilege) => p.grantee === upper && p.privilege === priv
+      );
+    }
+    snapshot.systemGrants ??= new Set(this.catalog.getSysPrivilegeGrants().map((p: CatalogPrivilege) => `${p.grantee}\u0000${p.privilege}`));
+    return snapshot.systemGrants.has(`${upper}\u0000${priv}`);
   }
 
   private hasSystemPrivilegeViaRoles(upper: string, priv: string, enabled: EnabledRoles): boolean {
@@ -55,37 +117,64 @@ export class PrivilegeChecker {
    * the closure is taken from there.
    */
   getEffectiveRoles(username: string, enabled: EnabledRoles): string[] {
-    const granted = this.getGrantedRoles(username);
-    if (enabled === null) return granted;
-    const seeds = granted.filter(r => enabled.has(r));
-    const visited = new Set<string>(seeds);
-    const queue = [...seeds];
-    while (queue.length > 0) {
-      const current = queue.shift()!;
-      for (const rg of this.catalog.getRoleGrants()) {
-        if (rg.grantee === current && !visited.has(rg.role)) {
-          visited.add(rg.role);
-          queue.push(rg.role);
-        }
-      }
-    }
-    return Array.from(visited);
+    if (enabled === null) return this.getGrantedRoles(username);
+    const key = `${username.toUpperCase()}\u0000${[...enabled].sort().join('\u0000')}`;
+    return this.remembered(this.snapshot?.effectiveRoles, key, () => {
+      const seeds = this.getGrantedRoles(username).filter(r => enabled.has(r));
+      return this.roleClosure(seeds, new Set<string>(seeds));
+    });
   }
 
   /** Return all roles granted to a user (recursively, breadth-first). */
   getGrantedRoles(username: string): string[] {
-    const visited = new Set<string>();
-    const queue = [username.toUpperCase()];
+    const upper = username.toUpperCase();
+    return this.remembered(this.snapshot?.grantedRoles, upper, () => this.roleClosure([upper], new Set<string>()));
+  }
+
+  private pathToHolder(username: string, enabled: EnabledRoles, holds: (holder: string) => { adminOption: boolean } | null): { usedRole: string; path: string[]; adminOption: boolean } | null {
+    const upper = username.toUpperCase();
+    const direct = holds(upper);
+    if (direct) return { usedRole: upper, path: [upper], adminOption: direct.adminOption };
+    const allowed = new Set(this.getEffectiveRoles(upper, enabled));
+    const queue: string[][] = [[upper]];
+    const seen = new Set<string>([upper]);
     while (queue.length > 0) {
-      const current = queue.shift()!;
-      for (const rg of this.catalog.getRoleGrants()) {
-        if (rg.grantee === current && !visited.has(rg.role)) {
-          visited.add(rg.role);
-          queue.push(rg.role);
-        }
+      const path = queue.shift()!;
+      const current = path[path.length - 1];
+      for (const role of this.rolesHeldBy(current)) {
+        if (seen.has(role) || !allowed.has(role)) continue;
+        seen.add(role);
+        const next = [...path, role];
+        const found = holds(role);
+        if (found) return { usedRole: role, path: next, adminOption: found.adminOption };
+        queue.push(next);
       }
     }
-    return Array.from(visited);
+    const viaPublic = holds('PUBLIC');
+    return viaPublic ? { usedRole: 'PUBLIC', path: ['PUBLIC'], adminOption: viaPublic.adminOption } : null;
+  }
+
+  systemPrivilegeSource(username: string, privilege: string, enabled: EnabledRoles = null): { usedRole: string; path: string[]; adminOption: boolean } | null {
+    const priv = privilege.toUpperCase();
+    return this.pathToHolder(username, enabled, holder => {
+      const grant = this.catalog.getSysPrivilegeGrants().find(p => p.grantee === holder && p.privilege === priv);
+      return grant ? { adminOption: grant.grantable } : null;
+    });
+  }
+
+  objectPrivilegeSource(username: string, privilege: string, objectSchema: string, objectName: string, enabled: EnabledRoles = null): { usedRole: string; path: string[]; adminOption: boolean } | null {
+    const priv = privilege.toUpperCase();
+    const schema = objectSchema.toUpperCase();
+    const obj = objectName.toUpperCase();
+    return this.pathToHolder(username, enabled, holder => {
+      const grant = this.catalog.getTablePrivilegeGrants().find(p => p.grantee === holder && p.privilege === priv && p.objectSchema === schema && p.objectName === obj);
+      return grant ? { adminOption: grant.grantable } : null;
+    });
+  }
+
+  anyPrivilegeCovers(username: string, anyPrivilege: string, objectSchema: string, enabled: EnabledRoles = null): boolean {
+    if (objectSchema.toUpperCase() !== 'SYS') return this.hasSystemPrivilege(username, anyPrivilege, enabled);
+    return anyPrivilege.toUpperCase() === 'SELECT ANY TABLE' && this.hasSystemPrivilege(username, 'SELECT ANY DICTIONARY', enabled);
   }
 
   // ── Object privilege checks ───────────────────────────────────────
@@ -110,7 +199,11 @@ export class PrivilegeChecker {
 
     // ANY privilege
     const anyPriv = `${priv} ANY TABLE`;
-    if (this.hasSystemPrivilege(upper, anyPriv, enabled)) return true;
+    if (this.anyPrivilegeCovers(upper, anyPriv, schema, enabled)) return true;
+
+    const schemaPriv = priv === 'EXECUTE' ? 'EXECUTE ANY PROCEDURE' : anyPriv;
+    const holders = new Set<string>([upper, ...this.getEffectiveRoles(upper, enabled), 'PUBLIC']);
+    if (this.catalog.getSchemaPrivileges().some(p => holders.has(p.grantee) && p.schema === schema && p.privilege === schemaPriv)) return true;
 
     // Direct grant OR object privilege inherited through any granted
     // role. DBA scripts routinely `GRANT SELECT ON x TO role` and rely
@@ -169,7 +262,7 @@ export class PrivilegeChecker {
 
     if (upper === schema) return null;
     if (this.hasSystemPrivilege(upper, 'DBA', enabled)) return null;
-    if (this.hasSystemPrivilege(upper, `${priv} ANY TABLE`, enabled)) return null;
+    if (this.anyPrivilegeCovers(upper, `${priv} ANY TABLE`, schema, enabled)) return null;
 
     const grantees = new Set<string>([upper, ...this.getEffectiveRoles(upper, enabled), 'PUBLIC']);
     const cat = this.catalog as unknown as {

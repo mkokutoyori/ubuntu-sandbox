@@ -16,15 +16,20 @@
 export interface MibViewEntry {
   oid: string;
   type: 'included' | 'excluded';
+  mask?: readonly number[];
 }
 
 function oidParts(oid: string): number[] {
   return oid.split('.').filter(Boolean).map(Number);
 }
 
-function prefixes(subtree: number[], target: number[]): boolean {
+function prefixes(subtree: number[], target: number[], mask: readonly number[] = []): boolean {
   if (subtree.length > target.length) return false;
-  return subtree.every((n, i) => n === target[i]);
+  return subtree.every((n, i) => {
+    const byte = mask[Math.floor(i / 8)];
+    const bit = byte === undefined ? 1 : (byte >> (7 - (i % 8))) & 1;
+    return bit === 0 || n === target[i];
+  });
 }
 
 function lexGreater(a: number[], b: number[]): boolean {
@@ -39,7 +44,7 @@ export function oidInMibView(oid: string, view: readonly MibViewEntry[]): boolea
   let best: { parts: number[]; type: 'included' | 'excluded' } | null = null;
   for (const entry of view) {
     const parts = oidParts(entry.oid);
-    if (!prefixes(parts, target)) continue;
+    if (!prefixes(parts, target, entry.mask)) continue;
     if (best === null
       || parts.length > best.parts.length
       || (parts.length === best.parts.length && lexGreater(parts, best.parts))) {

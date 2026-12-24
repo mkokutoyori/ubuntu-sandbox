@@ -11,6 +11,10 @@
  * locale through LANG, LC_CTYPE or LC_ALL); the 3 that pass either way are the
  * witnesses: the default en_US.UTF-8 identity, an explicit UTF-8 LANG and the getopt
  * diagnostics, which glibc writes with plain quotes in every locale.
+ *
+ * Corrected after daf44edb7: the first three cases read cp's "missing destination file operand after", which coreutils quotes
+ * with quoteaf (shell quoting, ASCII quotes in every locale, measured on ubuntu:24.04), so the two UTF-8 witnesses failed and
+ * the LANG=C case passed for the wrong reason. They now read mkdir's "invalid mode", which uses quote() like the two cases below.
  */
 import { describe, it, expect } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -25,17 +29,17 @@ function pc(): Sh {
 
 describe('coreutils quotation marks follow the locale', () => {
   it('the default en_US.UTF-8 identity quotes with the curly pair', async () => {
-    expect(await pc().executeCommand('cp /etc/hostname 2>&1')).toContain('after ‘/etc/hostname’');
+    expect(await pc().executeCommand('mkdir -m 999 /tmp/q 2>&1')).toBe('mkdir: invalid mode ‘999’');
   });
   it('an explicit UTF-8 LANG keeps the curly pair', async () => {
     const machine = pc();
     await machine.executeCommand('export LANG=C.UTF-8');
-    expect(await machine.executeCommand('cp /etc/hostname 2>&1')).toContain('after ‘/etc/hostname’');
+    expect(await machine.executeCommand('mkdir -m 999 /tmp/q 2>&1')).toBe('mkdir: invalid mode ‘999’');
   });
   it('LANG=C gives plain quotes', async () => {
     const machine = pc();
     await machine.executeCommand('export LANG=C');
-    expect(await machine.executeCommand('cp /etc/hostname 2>&1')).toContain("after '/etc/hostname'");
+    expect(await machine.executeCommand('mkdir -m 999 /tmp/q 2>&1')).toBe("mkdir: invalid mode '999'");
   });
   it('LC_CTYPE outranks LANG', async () => {
     const machine = pc();

@@ -21,7 +21,7 @@ describe('Linux w command', () => {
       expect(lines).toHaveLength(3);
       expect(lines[0]).toMatch(/^\s*\d{2}:\d{2}:\d{2}\s+up\b.+\b1 user(s)?,/);
       expect(lines[1]).toMatch(/^USER\s+TTY\s+FROM\s+LOGIN@\s+IDLE\s+JCPU\s+PCPU\s+WHAT/);
-      expect(lines[2]).toMatch(/^user\s+tty1\s+:0\s+\d{2}:\d{2}\b/);
+      expect(lines[2]).toMatch(/^user {5}tty1 {22}\d{2}:\d{2}\b/);
     });
 
     it('header time is HH:MM:SS, not truncated', async () => {
@@ -79,8 +79,8 @@ describe('Linux w command', () => {
       srv.powerOn(); sw.powerOn();
       new Cable('c1').connect(pc.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
       new Cable('c2').connect(srv.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-      await pc.executeCommand('ifconfig eth0 10.0.0.1');
-      await srv.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+      await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
       srv.recordSshLogin('alice', '10.0.0.1', 'PC1', true, 'password');
       srv.recordSshLogin('bob', '10.0.0.1', 'PC1', true, 'password');
       const out = await srv.executeCommand('w alice');

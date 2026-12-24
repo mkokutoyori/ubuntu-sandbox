@@ -4,10 +4,11 @@ import { Continue, Drop, type FilterVerdict } from '../../../../core/FilterChain
 import { decrementForForwarding } from '../../../../layers/internet/InternetLayer';
 import { getPacketDstPort, getPacketSrcPort, rewriteSrcIP } from '../../../../nat/rewrite';
 import {
-  IP_PROTO_ICMP, IP_PROTO_TCP, IP_PROTO_UDP,
+  IP_PROTO_ICMP, IP_PROTO_ICMPV6, IP_PROTO_TCP, IP_PROTO_UDP,
   type ICMPPacket, type IPv4Packet, type MACAddress,
 } from '../../../../core/types';
 import { IPV4_FLAG_DF } from '../../../../core/Ipv4Fragmentation';
+import type { Nat46Destination } from '../../nat/FirewallNat46';
 import type { InterfaceTable } from '../../l3/InterfaceTable';
 import type { RouteTable } from '../../l3/RouteTable';
 import type { IntraSwitchPolicy } from '../../l3/SwitchGroupTable';
@@ -22,7 +23,7 @@ import { isDenyAction, type SecurityRule } from '../../model/SecurityRule';
 import type { ServiceObject } from '../../model/ServiceObject';
 import {
   inspectTls, protocolOfFlow, scanAntivirus, scanApplicationControl,
-  scanDnsFilter, scanFileFilter, scanIps,
+  EXEMPT, scanDnsFilter, scanFileFilter, scanIps,
   scanWebFilter, scanWebFilterHost,
   type InspectedFlow, type UtmVerdict, type UtmVerdictKind,
 } from '../../inspection/ContentInspector';
@@ -67,6 +68,7 @@ export interface VdomServices {
   policyRoutes?: PolicyRouteTable;
   sessionTtl?: SessionTtlTable;
   tcpSessionWithoutSyn?: boolean;
+  strictSourceCheck?: boolean;
   asymmetricRouting?: { tcp: boolean; icmp: boolean };
   utm?: UtmProfileStore;
   identities?: IdentityTable;
@@ -111,9 +113,22 @@ export interface FirewallServices {
   assembleStream?: StreamJoiner;
   onInspection?: () => void;
   onUtmVerdict?: (verdict: UtmVerdict, context: PacketContext) => void;
+  settleWebVerdict?: (verdict: UtmVerdict, context: PacketContext) => UtmVerdict;
+  onFlowBlocked?: (verdict: UtmVerdict, context: PacketContext) => void;
+  onBlockedSessionPacket?: (context: PacketContext) => void;
   onOversize?: (blocked: boolean, context: PacketContext) => void;
+  isBannedSource?: (address: string) => boolean;
   onDosAnomaly?: (finding: DosFinding, iface: string, traffic: DosTraffic) => void;
   ingressOptions?: IngressInterfaceOptionsReader;
+  nat46?: Nat46Gate;
+}
+
+export interface Nat46Gate {
+  destinationOf(ingress: string, zone: string, packet: IPv4Packet, nat44RuleId?: string): Nat46Destination | undefined;
+  egressOf(destination: Nat46Destination): string | undefined;
+  nafOf(ingress: string): string;
+  poolsFor(rule: SecurityRule, probe: PolicyProbe): readonly string[];
+  reserve(ingress: string, packet: IPv4Packet, destination: Nat46Destination, pools: readonly string[], simulated: boolean): boolean;
 }
 
 function vdom(services: FirewallServices, context: PacketContext): VdomServices {
@@ -132,8 +147,9 @@ export interface NatOrder {
 
 const DEFAULT_TIMEOUT_SEC = 3600;
 
-function sessionTimeoutFor(
-  services: FirewallServices, ttl: SessionTtlTable | undefined, packet: IPv4Packet,
+export function sessionTimeoutFor(
+  services: Pick<FirewallServices, 'sessionTimeouts' | 'defaultTimeoutSec'>, ttl: SessionTtlTable | undefined,
+  flow: { readonly protocol: number; readonly destPort: number },
   policy?: SecurityRule, service?: ServiceObject,
 ): number {
   if (service?.sessionTtlSec !== undefined && service.sessionTtlSec > 0) {
@@ -143,17 +159,17 @@ function sessionTimeoutFor(
   const override = policy?.sessionTimeoutOverrideSec;
   if (override !== undefined && override > 0) return override;
 
-  const configured = ttl?.timeoutFor(packet.protocol, getPacketDstPort(packet));
+  const configured = ttl?.timeoutFor(flow.protocol, flow.destPort);
   if (configured !== undefined) return configured;
 
   const profile = services.sessionTimeouts;
   if (!profile) return services.defaultTimeoutSec ?? DEFAULT_TIMEOUT_SEC;
 
-  if (protocolUsesSessionTtlDefault(packet.protocol)) {
+  if (protocolUsesSessionTtlDefault(flow.protocol)) {
     return ttl?.getDefault() ?? profile.tcpEstablished;
   }
-  if (packet.protocol === IP_PROTO_UDP) return profile.udp;
-  if (packet.protocol === IP_PROTO_ICMP) return profile.icmp;
+  if (flow.protocol === IP_PROTO_UDP) return profile.udp;
+  if (flow.protocol === IP_PROTO_ICMP || flow.protocol === IP_PROTO_ICMPV6) return profile.icmp;
   return profile.other;
 }
 
@@ -184,6 +200,7 @@ function acceptsSessionWithoutSyn(context: PacketContext): boolean {
 
 const pendingTranslations = new WeakMap<object, SessionTranslation>();
 const expectedParents = new WeakMap<object, number>();
+const crossingToIpv6 = new WeakMap<object, Nat46Destination>();
 
 function deny(
   context: PacketContext, stage: string, reason: VerdictReason, ruleId?: string,
@@ -225,6 +242,7 @@ export function createCoreStages(services: FirewallServices): PipelineStage[] {
     vdomBindStage(services),
     switchBridgeStage(services),
     ingressZoneStage(services),
+    bannedSourceStage(services),
     dosPolicyStage(services),
     srcCheckStage(services),
     sessionLookupStage(services),
@@ -271,6 +289,11 @@ function checkIdentity(
   const identity = identities.lookup(source);
   if (!identity) return deny(context, 'auth-check', 'auth-required', rule?.id);
 
+  if (rule?.disclaimer === true && required.users.length === 0 && required.groups.length === 0) {
+    identities.touch(source, 'in', packet.totalLength);
+    return proceed(context, 'auth-check', 'disclaimer-accepted');
+  }
+
   if (required.users.length > 0 && required.users.includes(identity.user)) {
     context.authenticatedUser = identity.user;
     identities.touch(source, 'in', packet.totalLength);
@@ -291,7 +314,7 @@ function requiredIdentities(
 ): { groups: readonly string[]; users: readonly string[] } | undefined {
   const groups = rule?.authGroups ?? [];
   const users = rule?.authUsers ?? [];
-  if (groups.length === 0 && users.length === 0) return undefined;
+  if (groups.length === 0 && users.length === 0 && rule?.disclaimer !== true) return undefined;
   return { groups, users };
 }
 
@@ -325,7 +348,8 @@ function inspectUtm(
   if (!packet || !profiles) return proceed(context, stage, 'no-profiles');
 
   const options = profiles.getProtocolOptions(rule.protocolOptions);
-  const flow = inspectedFlowOf(packet, options, services.assembleStream);
+  const carried = inspectedFlowOf(packet, options, services.assembleStream);
+  const flow = carried !== undefined && context.session?.algName === 'ftp' ? { ...carried, protocol: 'ftp' as const } : carried;
   if (!flow) return proceed(context, stage, 'no-payload');
   if (flow.oversize) services.onOversize?.(options.blockOversize, context);
   if (flow.oversize && options.blockOversize) {
@@ -340,12 +364,15 @@ function inspectUtm(
   if (sni !== undefined) context.inspectedSni = sni;
 
   const transport = packet.protocol === IP_PROTO_TCP ? 'tcp' : packet.protocol === IP_PROTO_UDP ? 'udp' : undefined;
-  const verdict = firstBlocking(flow, rule, profiles, sni, transport, context.sessionDirection !== 's2c');
+  const verdict = firstBlocking(flow, rule, profiles, sni, transport, context.sessionDirection !== 's2c',
+    candidate => services.settleWebVerdict?.(candidate, context) ?? candidate);
   if (!verdict) return proceed(context, stage, 'clean');
 
   context.utmVerdict = verdict;
   services.onUtmVerdict?.(verdict, context);
   if (!verdict.blocked) return proceed(context, stage, `monitor:${verdict.detail}`);
+  if (context.session !== undefined) context.session.utmBlockedReason = UTM_REASON[verdict.kind];
+  if (rule.inspectionMode !== 'proxy' && flow.protocol === 'http') services.onFlowBlocked?.(verdict, context);
   return deny(context, stage, UTM_REASON[verdict.kind], rule.id);
 }
 
@@ -360,9 +387,10 @@ const UTM_REASON: Readonly<Record<UtmVerdictKind, VerdictReason>> = Object.freez
   'ips-blocked': 'utm-ips',
 });
 
-function firstBlocking(
+export function firstBlocking(
   flow: InspectedFlow, rule: SecurityRule, profiles: UtmProfileStore,
   sni: string | undefined, transport: 'tcp' | 'udp' | undefined, fromClient: boolean,
+  settle: (verdict: UtmVerdict) => UtmVerdict = verdict => verdict,
 ): UtmVerdict | undefined {
   const scans: Array<UtmVerdict | undefined> = [];
 
@@ -375,10 +403,10 @@ function firstBlocking(
     ? undefined
     : profiles.getWebFilter(rule.webFilterProfile);
   if (web && flow.protocol === 'http') {
-    scans.push(scanWebFilter(flow, web, profiles.urlFiltersOf(web)));
+    scans.push(settle(scanWebFilter(flow, web, profiles.urlFiltersOf(web))));
   }
   if (web && flow.protocol === 'https' && sni !== undefined) {
-    scans.push(scanWebFilterHost(sni, web, profiles.urlFiltersOf(web)));
+    scans.push(settle(scanWebFilterHost(sni, web, profiles.urlFiltersOf(web))));
   }
 
   const dns = rule.dnsFilterProfile === undefined
@@ -391,7 +419,7 @@ function firstBlocking(
   const file = rule.fileFilterProfile === undefined
     ? undefined
     : profiles.getFileFilter(rule.fileFilterProfile);
-  if (file) scans.push(scanFileFilter(flow, file));
+  if (file) scans.push(scanFileFilter(flow, file, fromClient));
 
   const applications = rule.applicationList === undefined
     ? undefined
@@ -403,10 +431,12 @@ function firstBlocking(
     scans.push(scanIps(flow, { protocol: transport, fromClient }, ips, profiles.ipsCustomSignatures()));
   }
 
-  return scans.find(verdict => verdict !== undefined && verdict.kind !== 'clean');
+  if (scans.some(verdict => verdict?.exempt === true)) return EXEMPT;
+  const findings = scans.filter(verdict => verdict !== undefined && verdict.kind !== 'clean');
+  return findings.find(verdict => verdict?.blocked === true) ?? findings[0];
 }
 
-function inspectedFlowOf(
+export function inspectedFlowOf(
   packet: IPv4Packet, options: ProtocolOptions, assemble?: StreamJoiner,
 ): InspectedFlow | undefined {
   const payload = packet.payload as
@@ -524,6 +554,17 @@ function ingressZoneStage(services: FirewallServices): PipelineStage {
   };
 }
 
+function bannedSourceStage(services: FirewallServices): PipelineStage {
+  return {
+    name: 'banned-source',
+    apply(context) {
+      const source = ipv4(context)?.sourceIP.toString();
+      if (source === undefined || services.isBannedSource?.(source) !== true) return proceed(context, 'banned-source', 'not-banned');
+      return deny(context, 'banned-source', 'banned-source');
+    },
+  };
+}
+
 function dosPolicyStage(services: FirewallServices): PipelineStage {
   return {
     name: 'dos-policy',
@@ -563,13 +604,14 @@ function srcCheckStage(services: FirewallServices): PipelineStage {
         return proceed(context, 'src-check', 'disabled');
       }
 
-      const reverse = vdom(services, context).routes
-        .resolveNextHop(packet.sourceIP.toString());
-      if (!reverse) return deny(context, 'src-check', 'reverse-path-failed');
-      if (reverse.iface !== context.ingressPort) {
-        return deny(context, 'src-check', 'reverse-path-failed');
-      }
-      return proceed(context, 'src-check', reverse.iface);
+      const scope = vdom(services, context);
+      const source = packet.sourceIP.toString();
+      const vrf = services.interfaces.vrfOf(context.ingressPort);
+      const legitimate = scope.strictSourceCheck === true
+        ? scope.routes.resolveNextHop(source, vrf)?.iface === context.ingressPort
+        : scope.routes.reaches(source, context.ingressPort, vrf);
+      if (!legitimate) return deny(context, 'src-check', 'reverse-path-failed');
+      return proceed(context, 'src-check', context.ingressPort);
     },
   };
 }
@@ -659,12 +701,16 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
       context.egressPort = found.direction === 'c2s'
         ? found.session.egressInterface
         : found.session.ingressInterface;
+      context.policyRouteGateway = found.direction === 'c2s' ? found.session.steeredGateway : undefined;
       context.egressZone = found.direction === 'c2s'
         ? found.session.egressZone
         : found.session.ingressZone;
 
       if (found.session.state === 'discard') {
-        return deny(context, 'session-lookup', 'policy-deny');
+        const ruling = sessionPolicy(services, context, found.session) ?? vdom(services, context).evaluator.implicitRule();
+        context.matchedPolicy = ruling;
+        return deny(context, 'session-lookup', ruling.implicit === true ? 'implicit-deny' : 'policy-deny',
+          ruling.implicit === true ? undefined : ruling.id);
       }
 
       const flags = tcpFlagsOf(packet);
@@ -692,6 +738,10 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
       vdom(services, context).sessions.recordTraffic(found.session, found.direction, packet.totalLength);
       trackTcpSequence(vdom(services, context).sessions, found.session, found.direction, packet);
 
+      if (found.session.utmBlockedReason !== undefined) {
+        services.onBlockedSessionPacket?.(context);
+        return deny(context, 'session-lookup', found.session.utmBlockedReason, found.session.policyId);
+      }
       const carried = sessionPolicy(services, context, found.session);
       if (carried !== undefined) context.matchedPolicy = carried;
       if (carried?.utmEnabled === true) {
@@ -720,10 +770,9 @@ function sessionLookupStage(services: FirewallServices): PipelineStage {
   };
 }
 
-function tcpTimeoutsFor(
-  services: FirewallServices, ttl: SessionTtlTable | undefined,
+export function tcpTimeoutsFor(
+  profile: FirewallServices['sessionTimeouts'], ttl: SessionTtlTable | undefined,
 ): TcpTimeouts | undefined {
-  const profile = services.sessionTimeouts;
   if (!profile) return undefined;
 
   return {
@@ -748,7 +797,7 @@ function tcpStateCheckStage(services: FirewallServices): PipelineStage {
       if (!packet || !flags) return proceed(context, 'tcp-state-check', 'not-tcp');
 
       const machine = new TcpStateMachine({
-        timeouts: tcpTimeoutsFor(services, vdom(services, context).sessionTtl),
+        timeouts: tcpTimeoutsFor(services.sessionTimeouts, vdom(services, context).sessionTtl),
         synCheck: vdom(services, context).tcpSessionWithoutSyn !== true,
       });
       const verdict = machine.onFirstPacket(flags);
@@ -833,16 +882,36 @@ function natDestinationStage(services: FirewallServices): PipelineStage {
       if (routedWithoutInspection.has(context)) return proceed(context, 'nat-destination', 'asymroute');
       if (!packet || !vdom(services, context).nat) return proceed(context, 'nat-destination', 'no-nat');
 
+
       const outcome = vdom(services, context).nat.translateInbound(packet, natContextOf(context));
-      if (!outcome.translation) return proceed(context, 'nat-destination', 'no-match');
+      const nat44RuleId = outcome.translation === undefined ? undefined : outcome.matchedRuleId;
+      const crossing = services.nat46?.destinationOf(context.ingressPort, context.ingressZone ?? '', outcome.packet, nat44RuleId);
+      if (crossing !== undefined) {
+        crossingToIpv6.set(context, crossing);
+        context.translatedToIpv6 = crossing;
+      }
+      if (!outcome.translation && crossing === undefined) return proceed(context, 'nat-destination', 'no-match');
 
       context.packet = outcome.packet;
       context.destinationTranslated = true;
-      context.destinationNatRuleId = outcome.matchedRuleId;
-      pendingTranslations.set(context, outcome.translation);
-      return proceed(context, 'nat-destination', outcome.matchedRuleId);
+      context.destinationNatRuleId = crossing?.ruleId ?? outcome.matchedRuleId;
+      if (outcome.translation) pendingTranslations.set(context, outcome.translation);
+      return proceed(context, 'nat-destination', context.destinationNatRuleId);
     },
   };
+}
+
+function crossToIpv6(
+  services: FirewallServices, context: PacketContext, packet: IPv4Packet, crossing: Nat46Destination,
+): FilterVerdict<PacketContext> {
+  const rule = context.matchedPolicy;
+  const pools = rule === undefined ? [] : services.nat46?.poolsFor(rule, policyProbe(services, context, packet)) ?? [];
+  if (pools.length === 0) return deny(context, 'nat-source', 'nat-no-rule', rule?.id);
+  if (services.nat46?.reserve(context.ingressPort, packet, crossing, pools, context.simulated) !== true) {
+    return deny(context, 'nat-source', 'nat-port-exhausted', rule?.id);
+  }
+  context.egressPort = services.nat46.nafOf(context.ingressPort);
+  return proceed(context, 'nat-source', pools.join(','));
 }
 
 function natSourceStage(services: FirewallServices): PipelineStage {
@@ -851,6 +920,8 @@ function natSourceStage(services: FirewallServices): PipelineStage {
     apply(context) {
       const packet = ipv4(context);
       if (!packet || !vdom(services, context).nat) return proceed(context, 'nat-source', 'no-nat');
+      const crossing = crossingToIpv6.get(context);
+      if (crossing !== undefined) return crossToIpv6(services, context, packet, crossing);
 
       if (services.natOrder?.natIsPolicyField && vdom(services, context).centralNat !== true) {
         return applyPolicyNat(services, context, packet);
@@ -893,7 +964,7 @@ function policyRouteStage(services: FirewallServices): PipelineStage {
     apply(context) {
       const packet = ipv4(context);
       const table = vdom(services, context).policyRoutes;
-      if (!packet || !table || table.size() === 0) {
+      if (!packet || !table || table.size() === 0 || crossingToIpv6.has(context)) {
         return proceed(context, 'policy-route', 'no-policy-route');
       }
 
@@ -905,6 +976,7 @@ function policyRouteStage(services: FirewallServices): PipelineStage {
         protocol: packet.protocol,
         sourcePort: ports.sourcePort ?? 0,
         destinationPort: ports.destPort ?? 0,
+        tos: packet.tos,
       });
       if (!decision) return proceed(context, 'policy-route', 'no-match');
 
@@ -932,7 +1004,7 @@ function sdwanRuleStage(services: FirewallServices): PipelineStage {
     apply(context) {
       const packet = ipv4(context);
       const steering = services.sdwan?.();
-      if (!packet || !steering || context.egressPort !== undefined) {
+      if (!packet || !steering || context.egressPort !== undefined || crossingToIpv6.has(context)) {
         return proceed(context, 'sdwan', 'no-sdwan-rule');
       }
 
@@ -964,9 +1036,17 @@ function routeLookupStage(services: FirewallServices): PipelineStage {
       if (context.egressPort !== undefined && context.policyRouteId !== undefined) {
         return proceed(context, 'route-lookup', 'policy-routed');
       }
+      const crossing = crossingToIpv6.get(context);
+      if (crossing !== undefined) {
+        context.egressPort = services.nat46?.egressOf(crossing);
+        return context.egressPort === undefined
+          ? deny(context, 'route-lookup', 'no-route') : proceed(context, 'route-lookup', context.egressPort);
+      }
 
-      const resolved = vdom(services, context).routes.resolveNextHop(packet.destinationIP.toString());
+      const resolved = vdom(services, context).routes.resolveNextHop(
+        packet.destinationIP.toString(), services.interfaces.vrfOf(context.ingressPort));
       if (!resolved) return deny(context, 'route-lookup', 'no-route');
+      if (resolved.route.blackhole) return deny(context, 'route-lookup', 'blackhole-route');
 
       context.egressPort = resolved.iface;
       return proceed(context, 'route-lookup', resolved.iface);
@@ -1006,6 +1086,7 @@ function mtuCheckStage(services: FirewallServices): PipelineStage {
     apply(context) {
       const packet = ipv4(context);
       if (!packet) return proceed(context, 'mtu-check', 'not-ipv4');
+      if (crossingToIpv6.has(context)) return proceed(context, 'mtu-check', 'ipv6-path');
       if (context.egressPort === undefined) return proceed(context, 'mtu-check', 'no-egress');
 
       const mtu = services.interfaces.get(context.egressPort)?.mtu;
@@ -1253,8 +1334,10 @@ function sessionInstallStage(services: FirewallServices): PipelineStage {
         egressZone: context.egressZone ?? '',
         ingressInterface: context.ingressPort,
         egressInterface: context.egressPort ?? '',
+        steeredGateway: context.policyRouteGateway,
         timeoutSec: sessionTimeoutFor(
-          services, vdom(services, context).sessionTtl, arrived,
+          services, vdom(services, context).sessionTtl,
+          { protocol: arrived.protocol, destPort: getPacketDstPort(arrived) },
           context.matchedPolicy, matchedServices.get(context)),
         policyId: context.matchedPolicy?.id,
         tcpState: tcpMachines.get(context)?.state,
@@ -1321,6 +1404,8 @@ function policyProbe(services: FirewallServices, context: PacketContext, packet:
     application: context.identifiedApplication,
     destinationTranslated: context.destinationTranslated === true,
     destinationNatRuleId: context.destinationNatRuleId,
+    nat46: crossingToIpv6.has(context),
+    centralNat: vdom(services, context).centralNat === true,
   };
 }
 

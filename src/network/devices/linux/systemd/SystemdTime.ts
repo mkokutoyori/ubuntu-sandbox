@@ -5,7 +5,7 @@ import { Tm, strptime } from '../time/Strptime';
 import { abreviationA, trouverTimezone } from '../time/TimezoneDatabase';
 
 export const USEC_PER_SEC = 1_000_000;
-const USEC_PER_MSEC = 1_000;
+export const USEC_PER_MSEC = 1_000;
 const USEC_PER_MINUTE = 60 * USEC_PER_SEC;
 const USEC_PER_HOUR = 60 * USEC_PER_MINUTE;
 const USEC_PER_DAY = 24 * USEC_PER_HOUR;
@@ -141,6 +141,37 @@ export function formatTimespan(usec: number, accuracy: number): string {
     whole = 0;
   }
   return out;
+}
+
+export function formatTimestampRelative(nowUsec: number, usec: number, implicitLeft: boolean): string | null {
+  if (!Number.isFinite(usec) || usec <= 0) return null;
+  const past = nowUsec > usec;
+  const distance = Math.abs(nowUsec - usec);
+  const suffix = past ? ' ago' : implicitLeft ? '' : ' left';
+  const plural = (count: number, singular: string): string => `${count} ${count === 1 ? singular : `${singular}s`}`;
+  if (distance >= USEC_PER_YEAR) {
+    return `${plural(Math.floor(distance / USEC_PER_YEAR), 'year')} ${plural(Math.floor((distance % USEC_PER_YEAR) / USEC_PER_MONTH), 'month')}${suffix}`;
+  }
+  if (distance >= USEC_PER_MONTH) {
+    return `${plural(Math.floor(distance / USEC_PER_MONTH), 'month')} ${plural(Math.floor((distance % USEC_PER_MONTH) / USEC_PER_DAY), 'day')}${suffix}`;
+  }
+  if (distance >= USEC_PER_WEEK) {
+    return `${plural(Math.floor(distance / USEC_PER_WEEK), 'week')} ${plural(Math.floor((distance % USEC_PER_WEEK) / USEC_PER_DAY), 'day')}${suffix}`;
+  }
+  if (distance >= 2 * USEC_PER_DAY) return `${Math.floor(distance / USEC_PER_DAY)} days${suffix}`;
+  if (distance >= 25 * USEC_PER_HOUR) return `1 day ${Math.floor((distance - USEC_PER_DAY) / USEC_PER_HOUR)}h${suffix}`;
+  if (distance >= 6 * USEC_PER_HOUR) return `${Math.floor(distance / USEC_PER_HOUR)}h${suffix}`;
+  if (distance >= USEC_PER_HOUR) {
+    return `${Math.floor(distance / USEC_PER_HOUR)}h ${Math.floor((distance % USEC_PER_HOUR) / USEC_PER_MINUTE)}min${suffix}`;
+  }
+  if (distance >= 5 * USEC_PER_MINUTE) return `${Math.floor(distance / USEC_PER_MINUTE)}min${suffix}`;
+  if (distance >= USEC_PER_MINUTE) {
+    return `${Math.floor(distance / USEC_PER_MINUTE)}min ${Math.floor((distance % USEC_PER_MINUTE) / USEC_PER_SEC)}s${suffix}`;
+  }
+  if (distance >= USEC_PER_SEC) return `${Math.floor(distance / USEC_PER_SEC)}s${suffix}`;
+  if (distance >= USEC_PER_MSEC) return `${Math.floor(distance / USEC_PER_MSEC)}ms${suffix}`;
+  if (distance > 0) return `${distance}us${suffix}`;
+  return 'now';
 }
 
 export type TimestampStyle = 'pretty' | 'us' | 'utc' | 'us-utc' | 'date' | 'unix';

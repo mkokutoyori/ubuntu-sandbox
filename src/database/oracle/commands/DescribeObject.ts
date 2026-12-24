@@ -1,0 +1,127 @@
+import type { OracleDatabase } from '../OracleDatabase';
+import type { OracleExecutor } from '../OracleExecutor';
+import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
+import { identifierNamed, objectNameParts } from './SqlPlusObjectName';
+import { padToWidth } from '@/network/devices/shells/cli/TextTable';
+import { dictionaryColumns, relationColumns, type DescribedColumn } from './RelationColumns';
+
+export interface DescribedArgument {
+  readonly name: string;
+  readonly dataType: string;
+  readonly mode: 'IN' | 'OUT' | 'IN OUT';
+  readonly hasDefault: boolean;
+}
+
+export interface DescribedSubprogram {
+  readonly name: string;
+  readonly kind: 'PROCEDURE' | 'FUNCTION';
+  readonly returnType?: string;
+  readonly parameters: readonly DescribedArgument[];
+}
+
+export type DescribedObject =
+  | { readonly kind: 'columns'; readonly columns: readonly DescribedColumn[] }
+  | { readonly kind: 'package'; readonly members: readonly DescribedSubprogram[] }
+  | {
+    readonly kind: 'unit';
+    readonly type: string;
+    readonly name: string;
+    readonly typed: string;
+    readonly returnType?: string;
+    readonly parameters: readonly DescribedArgument[];
+  }
+  | { readonly kind: 'sequence' }
+  | { readonly kind: 'circular-synonym' }
+  | { readonly kind: 'missing'; readonly error: string };
+
+export function describeObject(
+  db: OracleDatabase,
+  executor: OracleExecutor | null,
+  currentSchema: string,
+  objectName: string,
+  followed: ReadonlySet<string> = new Set(),
+): DescribedObject {
+  const parts = objectNameParts(objectName);
+  const schema = parts.length === 2 ? identifierNamed(parts[0]) : currentSchema;
+  const name = identifierNamed(parts[parts.length - 1]);
+
+  const columns = relationColumns(db, executor, schema, name);
+  if (columns !== null) return { kind: 'columns', columns };
+
+  const unit = db.getStoredUnit(schema, name) ?? db.getStoredUnit('SYS', name);
+  if (unit) {
+    const members = unit.type === 'PACKAGE' ? db.describePackage(unit.schema, unit.name) : undefined;
+    if (members) return { kind: 'package', members };
+    return {
+      kind: 'unit',
+      type: unit.type,
+      name: unit.name,
+      typed: objectName.trim(),
+      ...(unit.returnType !== undefined ? { returnType: unit.returnType } : {}),
+      parameters: unit.parameters.map((parameter) => ({
+        name: parameter.name, dataType: parameter.dataType, mode: parameter.mode, hasDefault: Boolean(parameter.defaultValue),
+      })),
+    };
+  }
+
+  const dictionary = dictionaryColumns(db, currentSchema, schema, name);
+  if (dictionary !== null) return { kind: 'columns', columns: dictionary };
+
+  const objectType = db.instance.types.getObjectTypes().find(candidate => candidate.owner === schema && candidate.typeName === name && candidate.typeCode === 'OBJECT');
+  if (objectType !== undefined) {
+    return {
+      kind: 'columns',
+      columns: objectType.attributes.map((attribute): DescribedColumn => ({
+        name: attribute.name, nullable: true, type: attribute.typeName,
+        ...(attribute.precision !== null ? { precision: attribute.precision } : attribute.length !== null ? { precision: attribute.length } : {}),
+        ...(attribute.scale !== null ? { scale: attribute.scale } : {}),
+      })),
+    };
+  }
+
+  if (db.storage.getSequence(schema, name)) return { kind: 'sequence' };
+
+  const synonym = db.storage.getAllSynonyms().find(s => s.name.toUpperCase() === name && (s.isPublic || s.owner.toUpperCase() === schema));
+  if (synonym && synonym.dbLink === undefined) {
+    const key = `${schema}.${name}`;
+    if (followed.has(key)) return { kind: 'circular-synonym' };
+    return describeObject(db, executor, currentSchema, `${synonym.tableOwner}.${synonym.tableName}`, new Set([...followed, key]));
+  }
+
+  return {
+    kind: 'missing',
+    error: db.storage.getViewMeta(schema, name) !== undefined ? ORACLE_ERRORS.ORA_24372 : oracleError(ORACLE_ERRORS.ORA_04043, followed.size > 0 ? `"${schema}"."${name}"` : objectName.trim()),
+  };
+}
+
+export function describedColumnsTable(cols: ReadonlyArray<DescribedColumn>, lineWidth: number, numbered = false): string[] {
+  const output: string[] = [];
+  const typeWidth = Math.max(1, Math.round(0.4 * (lineWidth - 11)));
+  const nameWidth = Math.max(1, lineWidth - 11 - typeWidth);
+  const lead = numbered ? ' '.repeat(11) : ' ';
+  const shownNameWidth = numbered ? nameWidth - 10 : nameWidth;
+  output.push(`${lead}${padToWidth('Name', shownNameWidth + 1)}Null?    Type`);
+  output.push(`${lead}${'-'.repeat(shownNameWidth)} -------- ${'-'.repeat(typeWidth)}`);
+  let lineNumber = 0;
+  for (const col of cols) {
+    lineNumber++;
+    const nullable = col.nullable ? '' : 'NOT NULL';
+    let typeStr = col.type;
+    if (col.type.startsWith('INTERVAL')) {
+      typeStr = col.type;
+    } else if (col.type.startsWith('TIMESTAMP') && col.precision !== undefined) {
+      typeStr = col.type.replace('TIMESTAMP', `TIMESTAMP(${col.precision})`);
+    } else if (col.precision !== undefined) {
+      if (col.scale !== undefined && col.scale !== 0) typeStr += `(${col.precision},${col.scale})`;
+      else typeStr += col.charSemantics ? `(${col.precision} CHAR)` : `(${col.precision})`;
+    } else if (col.type === 'NUMBER' && col.scale !== undefined && col.scale !== 0) {
+      typeStr += `(38,${col.scale})`;
+    }
+    if (col.type === 'UROWID' && (col.precision === undefined || col.precision === 4000)) typeStr = 'ROWID';
+    const prefix = numbered ? `${String(lineNumber).padStart(5)}      ` : ' ';
+    const typeLines = Array.from({ length: Math.max(1, Math.ceil(typeStr.length / typeWidth)) }, (_, i) => typeStr.slice(i * typeWidth, (i + 1) * typeWidth));
+    output.push(`${prefix}${padToWidth(col.name, shownNameWidth + 1)}${padToWidth(nullable, 9)}${typeLines[0]}`);
+    for (const continuation of typeLines.slice(1)) output.push(`${prefix.replace(/\S/g, ' ')}${' '.repeat(shownNameWidth + 1 + 9)}${continuation}`);
+  }
+  return output;
+}

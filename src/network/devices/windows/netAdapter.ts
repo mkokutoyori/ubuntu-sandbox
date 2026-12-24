@@ -83,7 +83,7 @@ export function selectNetAdapters<T extends NetAdapterEntry>(
 
 const CIM_CLASS = 'MSFT_NetAdapter';
 
-export function noMatchingNetAdapter(selection: NetAdapterSelection): string {
+export function noMatchingNetAdapter(selection: NetAdapterSelection): string | null {
   return cimNotFound(CIM_CLASS, [
     ['Name', selection.name],
     ['InterfaceDescription', selection.interfaceDescription],
@@ -165,6 +165,7 @@ export interface WindowsAdapterIdentity {
   description: string;
   ifIndex: number;
   guid: string;
+  adapterKind?: 'PPP';
 }
 
 export interface WindowsAdapterIdentitySource {

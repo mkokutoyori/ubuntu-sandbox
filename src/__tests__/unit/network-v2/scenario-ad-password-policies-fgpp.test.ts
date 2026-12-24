@@ -40,7 +40,7 @@ describe('Scénario 6 — politique de mots de passe et FGPP (mandeng.lan)', () 
       const out = await run(ps(dc), 'Get-ADDefaultDomainPasswordPolicy');
       expect(out).toMatch(/ComplexityEnabled\s*:\s*True/);
       expect(out).toMatch(/MinPasswordLength\s*:\s*7/);
-      expect(out).toMatch(/LockoutThreshold\s*:\s*5/);
+      expect(out).toMatch(/LockoutThreshold\s*:\s*0/);
       expect(out).toMatch(/PasswordHistoryCount\s*:\s*24/);
       expect(out).toMatch(/ReversibleEncryptionEnabled\s*:\s*False/);
     });

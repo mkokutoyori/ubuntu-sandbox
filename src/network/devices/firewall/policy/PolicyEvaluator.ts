@@ -28,6 +28,7 @@ export interface PolicyEvaluatorDeps {
   policyKeyedBy?: PolicyKeyedBy;
   policyNamesZones?: boolean;
   implicitPolicy?: ImplicitPolicyMode;
+  intraZoneAllowed?: (zone: string) => boolean;
   applicationShift?: boolean;
   securityLevelOf?: (zone: string) => number | undefined;
   interfaceHasBoundPolicy?: (iface: string) => boolean;
@@ -129,10 +130,15 @@ export class PolicyEvaluator {
     probe: PolicyProbe, bytes: number, sawPending: boolean, sawIdentityGate: boolean,
   ): PolicyDecision {
     this.countHit(this.implicit, bytes);
-    const action: RuleAction = this.securityLevelAllows(probe) ? 'allow' : 'deny';
+    const action: RuleAction = this.intraZoneAllows(probe) || this.securityLevelAllows(probe) ? 'allow' : 'deny';
     return Object.freeze({
       rule: this.implicit, action, implicit: true, sawPending, sawIdentityGate,
     });
+  }
+
+  private intraZoneAllows(probe: PolicyProbe): boolean {
+    if (probe.ingressZone.length === 0 || probe.ingressZone !== probe.egressZone) return false;
+    return this.deps.intraZoneAllowed?.(probe.ingressZone) ?? false;
   }
 
   private securityLevelAllows(probe: PolicyProbe): boolean {
@@ -159,7 +165,9 @@ export class PolicyEvaluator {
   }
 
   private matchesEverythingButIdentity(rule: SecurityRule, probe: PolicyProbe): boolean {
-    return this.matchesTranslatedDestination(rule, probe)
+    return (rule.nat64Enabled === true) === (probe.nat64 === true)
+      && (rule.nat46Enabled === true) === (probe.nat46 === true)
+      && this.matchesTranslatedDestination(rule, probe)
       && this.matchesEndpoints(rule, probe)
       && this.matchesAddresses(rule, probe)
       && this.matchesService(rule, probe)
@@ -170,7 +178,7 @@ export class PolicyEvaluator {
 
   private matchesTranslatedDestination(rule: SecurityRule, probe: PolicyProbe): boolean {
     if (rule.matchVipOnly === true && !(probe.destinationNatRuleId ?? '').startsWith(VIP_RULE_PREFIX)) return false;
-    if (probe.destinationTranslated !== true) return true;
+    if (probe.destinationTranslated !== true || probe.centralNat === true) return true;
     if (rule.matchTranslatedDestination !== false) return true;
     return rule.destination.some(name => name !== ANY);
   }
@@ -199,15 +207,16 @@ export class PolicyEvaluator {
     const sourceHit = this.objects.matchesAnyAddress(sources, probe.sourceIP, probe.sourceMac);
     if (sourceHit === negatedFor(rule, probe.sourceIP, 'source')) return false;
 
+    if (usesInternetServiceCustom(rule)) return true;
     const destHit = this.matchesDestination(rule, probe);
     return destHit !== negatedFor(rule, probe.destIP, 'destination');
   }
 
   private matchesDestination(rule: SecurityRule, probe: PolicyProbe): boolean {
     const vipRule = probe.destinationNatRuleId;
-    if (vipRule !== undefined && vipRule.startsWith(VIP_RULE_PREFIX)
+    if (vipRule !== undefined && probe.centralNat !== true && vipRule.startsWith(VIP_RULE_PREFIX)
       && !catchesVipWithoutNaming(rule)) {
-      return this.objects.namesVipRule(rule.destination, vipRule);
+      return this.objects.namesVipRule(addressListFor(rule, probe.destIP, 'destination'), vipRule, [probe.ingressInterface, probe.ingressZone]);
     }
     const destinations = addressListFor(rule, probe.destIP, 'destination');
     if (destinations.length === 0) return false;
@@ -215,6 +224,9 @@ export class PolicyEvaluator {
   }
 
   private matchesService(rule: SecurityRule, probe: PolicyProbe): boolean {
+    if (usesInternetServiceCustom(rule)) {
+      return this.objects.matchesInternetServiceCustom(rule.internetServiceCustom ?? [], probe.destIP, serviceProbe(probe));
+    }
     const hit = this.objects.serviceMatching(rule.service, serviceProbe(probe));
     return (hit !== undefined) !== rule.serviceNegated;
   }
@@ -222,7 +234,7 @@ export class PolicyEvaluator {
   private serviceMatched(
     rule: SecurityRule, probe: PolicyProbe,
   ): ServiceObject | undefined {
-    if (rule.serviceNegated) return undefined;
+    if (rule.serviceNegated || usesInternetServiceCustom(rule)) return undefined;
     return this.objects.serviceMatching(rule.service, serviceProbe(probe));
   }
 
@@ -286,6 +298,10 @@ function addressListFor(
     return side === 'source' ? rule.source : rule.destination;
   }
   return side === 'source' ? rule.source6 : rule.destination6;
+}
+
+function usesInternetServiceCustom(rule: SecurityRule): boolean {
+  return (rule.internetServiceCustom?.length ?? 0) > 0;
 }
 
 function serviceProbe(probe: PolicyProbe): ServiceProbe {

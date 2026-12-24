@@ -26,10 +26,10 @@ describe('LinuxCommand — declarative options', () => {
     expect(flags).toContain('-W');
   });
 
-  it('dhclient declares its -v, -d, -r, -x, -w, -s, -t options', () => {
+  it('dhclient declares its -v, -d, -r, -x, -w, -s, -cf options', () => {
     expect(dhclientCommand.options).toBeDefined();
     const flags = (dhclientCommand.options ?? []).map(o => o.flag);
-    expect(flags).toEqual(expect.arrayContaining(['-v', '-d', '-r', '-x', '-w', '-s', '-t']));
+    expect(flags).toEqual(expect.arrayContaining(['-v', '-d', '-r', '-x', '-w', '-s', '-cf']));
   });
 
   it('arp declares its -a, -d, -s, -i options', () => {
@@ -132,11 +132,10 @@ describe('auto-generated --help output', () => {
     expect(out).toContain('-W');
   });
 
-  it('dhclient --help lists the -v, -r, -x options', async () => {
+  it('dhclient --help prints the usage block of isc-dhcp 4.4.1', async () => {
     const out = await pc.executeCommand('dhclient --help');
-    expect(out).toContain('-v');
-    expect(out).toContain('-r');
-    expect(out).toContain('-x');
+    expect(out).toContain('[-SNTPRI1dvrxi]');
+    expect(out).toContain('{--version|--help|-h}');
   });
 
   it('man ping includes an OPTIONS section', async () => {

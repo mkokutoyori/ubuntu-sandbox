@@ -106,13 +106,13 @@ async function laboratoire() {
     'set ip6-allowaccess ping', 'end', 'next', 'end');
 
   await runOn(gauche,
-    'ip link set eth0 up',
-    'ip addr add 2001:db8:1::10/64 dev eth0',
-    'ip route add default via 2001:db8:1::1');
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 2001:db8:1::10/64 dev eth0',
+    'sudo ip route add default via 2001:db8:1::1');
   await runOn(droite,
-    'ip link set eth0 up',
-    'ip addr add 2001:db8:2::10/64 dev eth0',
-    'ip route add default via 2001:db8:2::1');
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 2001:db8:2::10/64 dev eth0',
+    'sudo ip route add default via 2001:db8:2::1');
 
   return { fw, sh, gauche, droite };
 }
@@ -229,7 +229,7 @@ describe('le verdict suit la famille', () => {
 
     expect(objets.matchesAddress('reseau-b', '2001:db8:2::10')).toBe(true);
     expect(objets.matchesAddress('reseau-b', '192.168.2.10')).toBe(false);
-    expect(objets.matchesAddress('all', '2001:db8:2::10')).toBe(false);
+    expect(objets.matchesAddress('all', '2001:db8:2::10')).toBe(true);
     expect(objets.matchesAddress('all6', '192.168.2.10')).toBe(false);
   });
 
@@ -245,8 +245,8 @@ describe('le verdict suit la famille', () => {
       'set srcaddr "all"', 'set dstaddr "all"', 'set service "ALL"',
       'set action accept', 'set schedule "always"', 'next', 'end');
     await runOn(gauche,
-      'ip addr add 192.168.1.10/24 dev eth0',
-      'ip route add default via 192.168.1.1');
+      'sudo ip addr add 192.168.1.10/24 dev eth0',
+      'sudo ip route add default via 192.168.1.1');
 
     const vu = await runOn(gauche, 'ping -c 2 192.168.2.1');
 

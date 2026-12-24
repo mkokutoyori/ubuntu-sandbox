@@ -43,10 +43,18 @@ beforeEach(() => {
   const conn = db.connectAsSysdba();
   executor = conn.executor;
   sysSid = conn.sid;
+  db.instance.setParameter('audit_trail', 'DB,EXTENDED');
+  for (const option of ['SESSION', 'USER', 'ROLE', 'PROFILE', 'TABLE', 'SYSTEM GRANT', 'SELECT TABLE']) exec(`AUDIT ${option}`);
 });
 
 function exec(sql: string) {
   return db.executeSql(executor, sql);
+}
+
+function execAsDba(...statements: readonly string[]) {
+  exec('GRANT DBA TO dba1 IDENTIFIED BY dba1');
+  const dba = db.connect('DBA1', 'dba1').executor;
+  for (const statement of statements) db.executeSql(dba, statement);
 }
 
 function createSQLPlus(): { session: SQLPlusSession; cmd: (line: string) => string } {
@@ -79,11 +87,13 @@ describe('DBA_VIEWS — built-in dictionary views', () => {
     const result = exec('SELECT * FROM DBA_VIEWS WHERE VIEW_NAME = \'DBA_USERS\'');
     const colNames = result.columns.map(c => c.name);
     expect(colNames).toEqual([
-      'OWNER', 'VIEW_NAME', 'TEXT_LENGTH', 'TEXT',
+      'OWNER', 'VIEW_NAME', 'TEXT_LENGTH', 'TEXT', 'TEXT_VC',
       'TYPE_TEXT_LENGTH', 'TYPE_TEXT', 'OID_TEXT_LENGTH', 'OID_TEXT',
       'VIEW_TYPE_OWNER', 'VIEW_TYPE', 'SUPERVIEW_NAME',
-      'EDITIONING_VIEW', 'READ_ONLY', 'BEQUEATH',
-      'ORIGIN_CON_ID', 'DEFAULT_COLLATION', 'CONTAINER_DATA',
+      'EDITIONING_VIEW', 'READ_ONLY', 'CONTAINER_DATA', 'BEQUEATH',
+      'ORIGIN_CON_ID', 'DEFAULT_COLLATION', 'CONTAINERS_DEFAULT', 'CONTAINER_MAP',
+      'EXTENDED_DATA_LINK', 'EXTENDED_DATA_LINK_MAP', 'HAS_SENSITIVE_COLUMN',
+      'ADMIT_NULL', 'PDB_LOCAL_ONLY',
     ]);
   });
 
@@ -290,12 +300,14 @@ describe('DESC for views', () => {
 // ═══════════════════════════════════════════════════════════════════
 
 describe('LOGON / LOGOFF auditing', () => {
-  test('SYSDBA logon recorded in DBA_AUDIT_TRAIL', () => {
-    const result = exec("SELECT ACTION_NAME, USERNAME, PRIV_USED FROM DBA_AUDIT_TRAIL WHERE ACTION_NAME = 'LOGON'");
-    expect(result.rows.length).toBeGreaterThan(0);
-    const sysLogon = result.rows.find(r => r[1] === 'SYS');
-    expect(sysLogon).toBeDefined();
-    expect(sysLogon![2]).toBe('SYSDBA');
+  test('a SYSDBA logon goes to the OS audit trail, not to DBA_AUDIT_TRAIL', () => {
+    exec('CREATE USER witness IDENTIFIED BY pwd');
+    exec('GRANT CREATE SESSION TO witness');
+    db.connect('witness', 'pwd');
+    db.connectAsSysdba();
+    const result = exec("SELECT USERNAME FROM DBA_AUDIT_TRAIL WHERE ACTION_NAME = 'LOGON'");
+    expect(result.rows.map(r => r[0])).toContain('WITNESS');
+    expect(result.rows.map(r => r[0])).not.toContain('SYS');
   });
 
   test('successful user logon recorded with RETURNCODE=0', () => {
@@ -340,7 +352,10 @@ describe('DBA_AUDIT_SESSION', () => {
   });
 
   test('active sessions have NULL LOGOFF_TIME', () => {
-    const result = exec("SELECT LOGOFF_TIME FROM DBA_AUDIT_SESSION WHERE USERNAME = 'SYS' AND SESSIONID = " + sysSid);
+    exec('CREATE USER gil IDENTIFIED BY pwd');
+    exec('GRANT CREATE SESSION TO gil');
+    const active = db.connect('gil', 'pwd');
+    const result = exec("SELECT LOGOFF_TIME FROM DBA_AUDIT_SESSION WHERE USERNAME = 'GIL' AND SESSIONID = " + db.getSession(active.sid)?.auditSessionId);
     const logon = result.rows[0];
     expect(logon[0]).toBeNull();
   });
@@ -348,7 +363,7 @@ describe('DBA_AUDIT_SESSION', () => {
 
 describe('DBA_AUDIT_TRAIL — SQL_TEXT capture', () => {
   test('DDL statements record their SQL_TEXT', () => {
-    exec('CREATE TABLE txt_test (id NUMBER)');
+    execAsDba('CREATE TABLE txt_test (id NUMBER)');
     const result = exec("SELECT SQL_TEXT FROM DBA_AUDIT_TRAIL WHERE ACTION_NAME = 'CREATE TABLE' AND OBJ_NAME = 'TXT_TEST'");
     expect(result.rows.length).toBeGreaterThan(0);
     const sql = String(result.rows[0][0] ?? '');
@@ -356,17 +371,17 @@ describe('DBA_AUDIT_TRAIL — SQL_TEXT capture', () => {
   });
 
   test('TERMINAL column exposed by DBA_AUDIT_SESSION', () => {
-    const session = exec("SELECT TERMINAL FROM DBA_AUDIT_SESSION WHERE USERNAME = 'SYS'");
+    exec('CREATE USER hal IDENTIFIED BY pwd');
+    exec('GRANT CREATE SESSION TO hal');
+    db.connect('hal', 'pwd');
+    const session = exec("SELECT TERMINAL FROM DBA_AUDIT_SESSION WHERE USERNAME = 'HAL'");
     expect(session.rows[0][0]).toBeDefined();
   });
 });
 
 describe('AUDIT SELECT propagates to DBA_AUDIT_TRAIL', () => {
   test('after AUDIT SELECT TABLE, SELECT is recorded with SQL_TEXT', () => {
-    exec('CREATE TABLE sel_aud (id NUMBER, val VARCHAR2(20))');
-    exec("INSERT INTO sel_aud VALUES (1, 'a')");
-    exec('AUDIT SELECT');
-    exec('SELECT id FROM sel_aud');
+    execAsDba('CREATE TABLE sel_aud (id NUMBER, val VARCHAR2(20))', "INSERT INTO sel_aud VALUES (1, 'a')", 'SELECT id FROM sel_aud');
     const result = exec("SELECT ACTION_NAME, OBJ_NAME, SQL_TEXT FROM DBA_AUDIT_TRAIL WHERE ACTION_NAME = 'SELECT'");
     expect(result.rows.length).toBeGreaterThan(0);
     expect(result.rows.some(r => String(r[2] ?? '').toUpperCase().includes('SELECT'))).toBe(true);
@@ -375,7 +390,7 @@ describe('AUDIT SELECT propagates to DBA_AUDIT_TRAIL', () => {
 
 describe('DBA_AUDIT_OBJECT', () => {
   test('contains DDL events targeting an object', () => {
-    exec('CREATE TABLE obj_aud (id NUMBER)');
+    execAsDba('CREATE TABLE obj_aud (id NUMBER)');
     const result = exec("SELECT ACTION_NAME, OBJ_NAME FROM DBA_AUDIT_OBJECT WHERE OBJ_NAME = 'OBJ_AUD'");
     expect(result.rows.length).toBeGreaterThan(0);
     expect(result.rows.some(r => r[0] === 'CREATE TABLE')).toBe(true);
@@ -389,18 +404,21 @@ describe('DBA_AUDIT_OBJECT', () => {
 
 describe('DBA_AUDIT_STATEMENT', () => {
   test('contains user / role / grant events', () => {
-    exec('CREATE USER stmt_user IDENTIFIED BY pass');
-    exec('GRANT CREATE SESSION TO stmt_user');
-    const result = exec("SELECT ACTION_NAME FROM DBA_AUDIT_STATEMENT WHERE ACTION_NAME IN ('CREATE USER','GRANT')");
+    execAsDba('CREATE USER stmt_user IDENTIFIED BY pass', 'GRANT CREATE SESSION TO stmt_user');
+    const result = exec("SELECT ACTION_NAME FROM DBA_AUDIT_STATEMENT WHERE ACTION_NAME IN ('CREATE USER','SYSTEM GRANT')");
     const actions = result.rows.map(r => r[0]);
     expect(actions).toContain('CREATE USER');
-    expect(actions).toContain('GRANT');
+    expect(actions).toContain('SYSTEM GRANT');
   });
 });
 
 describe('UNIFIED_AUDIT_TRAIL', () => {
   test('contains the full mix of audit events', () => {
     exec('CREATE USER uaud IDENTIFIED BY pwd');
+    expect(() => db.connect('uaud', 'wrong')).toThrow();
+    exec('CREATE AUDIT POLICY mix_pol ACTIONS CREATE USER');
+    exec('AUDIT POLICY mix_pol');
+    exec('CREATE USER uaud2 IDENTIFIED BY pwd');
     const result = exec("SELECT DBUSERNAME, ACTION_NAME FROM UNIFIED_AUDIT_TRAIL");
     expect(result.rows.length).toBeGreaterThan(0);
     expect(result.rows.some(r => r[1] === 'LOGON')).toBe(true);
@@ -455,7 +473,7 @@ describe('Fine-grained auditing', () => {
       policyText: '1=1', enabled: true,
       select: true, insert: false, update: false, delete: false,
     });
-    exec('SELECT id, ssn FROM fga_target');
+    execAsDba('SELECT id, ssn FROM sys.fga_target');
     const result = exec("SELECT POLICY_NAME, OBJECT_NAME, STATEMENT_TYPE FROM DBA_FGA_AUDIT_TRAIL WHERE POLICY_NAME = 'FGA_SSN'");
     expect(result.rows.length).toBeGreaterThan(0);
     expect(result.rows[0][1]).toBe('FGA_TARGET');
@@ -471,7 +489,8 @@ describe('Fine-grained auditing', () => {
       policyText: '1=1', enabled: true,
       select: false, insert: false, update: true, delete: false,
     });
-    exec("UPDATE fga_upd SET val = 'b' WHERE id = 1");
+    exec('GRANT UPDATE ON fga_upd TO PUBLIC');
+    execAsDba("UPDATE sys.fga_upd SET val = 'b' WHERE id = 1");
     const result = exec("SELECT STATEMENT_TYPE FROM DBA_FGA_AUDIT_TRAIL WHERE POLICY_NAME = 'FGA_UPD_POL'");
     expect(result.rows.length).toBeGreaterThan(0);
     expect(result.rows[0][0]).toBe('UPDATE');
@@ -485,40 +504,40 @@ describe('Fine-grained auditing', () => {
       policyText: '1=1', enabled: false,
       select: true, insert: true, update: true, delete: true,
     });
-    exec('SELECT * FROM fga_disabled');
+    execAsDba('SELECT * FROM sys.fga_disabled');
     const result = exec("SELECT * FROM DBA_FGA_AUDIT_TRAIL WHERE POLICY_NAME = 'FGA_OFF'");
     expect(result.rows.length).toBe(0);
   });
 
-  test('FGA appears in UNIFIED_AUDIT_TRAIL with AUDIT_TYPE=FineGrainedAudit', () => {
+  test('FGA hits stay in DBA_FGA_AUDIT_TRAIL and out of UNIFIED_AUDIT_TRAIL, as in the mixed mode of 19c', () => {
     exec('CREATE TABLE fga_uni (id NUMBER)');
+    exec('INSERT INTO fga_uni VALUES (1)');
     db.catalog.addFgaPolicy({
       objectSchema: 'SYS', objectName: 'FGA_UNI',
       policyOwner: 'SYS', policyName: 'FGA_UNI_POL',
       policyText: '1=1', enabled: true,
       select: true, insert: false, update: false, delete: false,
     });
-    exec('SELECT * FROM fga_uni');
-    const result = exec("SELECT AUDIT_TYPE FROM UNIFIED_AUDIT_TRAIL WHERE OBJECT_NAME = 'FGA_UNI'");
-    expect(result.rows.length).toBeGreaterThan(0);
-    expect(result.rows.some(r => r[0] === 'FineGrainedAudit')).toBe(true);
+    execAsDba('SELECT * FROM sys.fga_uni');
+    expect(exec("SELECT POLICY_NAME FROM DBA_FGA_AUDIT_TRAIL WHERE OBJECT_NAME = 'FGA_UNI'").rows).toEqual([['FGA_UNI_POL']]);
+    expect(exec("SELECT AUDIT_TYPE FROM UNIFIED_AUDIT_TRAIL WHERE AUDIT_TYPE = 'FineGrainedAudit'").rows).toEqual([]);
   });
 });
 
 describe('Alert log integration', () => {
-  test('SYSDBA logon appears in alert log', () => {
+  test('a SYSDBA logon writes nothing to the alert log, as on 19c', () => {
     const log = db.instance.getAlertLog().join('\n');
-    expect(log).toContain('Logon: user=SYS');
-    expect(log).toContain('as SYSDBA');
+    expect(log).toMatch(/Starting ORACLE instance|ORACLE instance started/);
+    expect(log).not.toContain('Logon: user=');
   });
 
-  test('disconnect logs LOGOFF event', () => {
+  test('a logon and a disconnect write nothing to the alert log, as on 19c', () => {
     exec('CREATE USER tracer IDENTIFIED BY pwd');
     exec('GRANT CREATE SESSION TO tracer');
     const conn = db.connect('tracer', 'pwd');
     db.disconnect(conn.sid);
     const log = db.instance.getAlertLog().join('\n');
-    expect(log).toContain('Logoff: user=TRACER');
+    expect(log).not.toMatch(/Logon: user=|Logoff: user=/);
   });
 
   test('archive log switch appears in alert log', () => {

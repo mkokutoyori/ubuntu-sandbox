@@ -31,9 +31,9 @@ beforeEach(() => {
 });
 
 describe('External-table queries enforce directory READ', () => {
-  test('SELECT without READ on the directory fails with ORA-29913/29289', () => {
+  test('SELECT without READ on the directory tells that the directory does not exist', () => {
     expect(() => exec('SELECT COUNT(*) FROM sys.ext', alice))
-      .toThrow(/29913|29289|access denied/i);
+      .toThrow('ORA-06564: object EXT_DIR does not exist');
   });
 
   test('after GRANT READ ON DIRECTORY the user can query', () => {
@@ -51,6 +51,6 @@ describe('External-table queries enforce directory READ', () => {
     exec('GRANT READ ON DIRECTORY ext_dir TO alice', sys);
     expect(exec('SELECT COUNT(*) FROM sys.ext', alice).rows[0][0]).toBe(2);
     exec('REVOKE READ ON DIRECTORY ext_dir FROM alice', sys);
-    expect(() => exec('SELECT COUNT(*) FROM sys.ext', alice)).toThrow(/29913|29289/i);
+    expect(() => exec('SELECT COUNT(*) FROM sys.ext', alice)).toThrow('ORA-06564: object EXT_DIR does not exist');
   });
 });

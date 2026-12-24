@@ -71,8 +71,13 @@ describe('systemctl', () => {
   });
 
   it('systemctl enable creates symlink message', async () => {
+    await server.executeCommand('systemctl disable ssh');
     const out = await server.executeCommand('systemctl enable ssh');
-    expect(out).toContain('Created symlink');
+    expect(out).toBe('Created symlink /etc/systemd/system/sshd.service → /lib/systemd/system/ssh.service.\nCreated symlink /etc/systemd/system/multi-user.target.wants/ssh.service → /lib/systemd/system/ssh.service.');
+  });
+
+  it('systemctl enable on an enabled unit prints nothing', async () => {
+    expect(await server.executeCommand('systemctl enable ssh')).toBe('');
   });
 
   it('systemctl disable removes symlink', async () => {
@@ -107,12 +112,12 @@ describe('service', () => {
 
   it('service ssh status shows running', async () => {
     const out = await server.executeCommand('service ssh status');
-    expect(out).toContain('is running');
+    expect(out).toContain('active (running)');
   });
 
   it('service unknown shows unrecognized', async () => {
     const out = await server.executeCommand('service foobar status');
-    expect(out).toContain('unrecognized service');
+    expect(out).toContain('Unit foobar.service could not be found.');
   });
 });
 
@@ -394,16 +399,17 @@ describe('Oracle expdp', () => {
     initOracleFilesystem(server);
   });
 
-  it('expdp with no args shows usage', async () => {
+  it('expdp help=y shows the keywords, no argument asks for a user name', async () => {
     // We test via the command handler directly since terminal session dispatch
     // goes through the UI layer; but we can test via LinuxServer executeCommand
     // which goes through LinuxCommandExecutor (expdp won't be there).
     // Instead test the handler function directly.
     const { handleExpdp } = await import('@/terminal/commands/OracleCommands');
     const lines: string[] = [];
+    handleExpdp(server, ['help=y'], (text) => lines.push(text));
     handleExpdp(server, [], (text) => lines.push(text));
     const output = lines.join('\n');
-    expect(output).toContain('Usage: expdp');
+    expect(output).toContain('Username: UDE-00005');
     expect(output).toContain('SCHEMAS');
     expect(output).toContain('DUMPFILE');
   });
@@ -411,7 +417,7 @@ describe('Oracle expdp', () => {
   it('expdp exports HR schema and creates dump file', async () => {
     const { handleExpdp } = await import('@/terminal/commands/OracleCommands');
     const lines: string[] = [];
-    handleExpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=hr.dmp', 'LOGFILE=hr_exp.log'], (text) => lines.push(text));
+    handleExpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=hr.dmp', 'LOGFILE=hr_exp.log'], (text) => lines.push(text));
     const output = lines.join('\n');
     expect(output).toContain('exported "HR"');
     expect(output).toContain('EMPLOYEES');
@@ -432,7 +438,7 @@ describe('Oracle expdp', () => {
   it('expdp with TABLES exports specific tables', async () => {
     const { handleExpdp } = await import('@/terminal/commands/OracleCommands');
     const lines: string[] = [];
-    handleExpdp(server, ['sys/oracle', 'TABLES=HR.EMPLOYEES', 'DUMPFILE=emp.dmp'], (text) => lines.push(text));
+    handleExpdp(server, ['system/oracle', 'TABLES=HR.EMPLOYEES', 'DUMPFILE=emp.dmp'], (text) => lines.push(text));
     const output = lines.join('\n');
     expect(output).toContain('exported "HR"."EMPLOYEES"');
     expect(output).not.toContain('DEPARTMENTS');
@@ -445,22 +451,23 @@ describe('Oracle impdp', () => {
     initOracleFilesystem(server);
   });
 
-  it('impdp with no args shows usage', async () => {
+  it('impdp help=y shows the keywords, no argument asks for a user name', async () => {
     const { handleImpdp } = await import('@/terminal/commands/OracleCommands');
     const lines: string[] = [];
+    handleImpdp(server, ['help=y'], (text) => lines.push(text));
     handleImpdp(server, [], (text) => lines.push(text));
     const output = lines.join('\n');
-    expect(output).toContain('Usage: impdp');
+    expect(output).toContain('Username: UDI-00005');
     expect(output).toContain('REMAP_SCHEMA');
   });
 
   it('impdp fails when dump file does not exist', async () => {
     const { handleImpdp } = await import('@/terminal/commands/OracleCommands');
     const lines: string[] = [];
-    handleImpdp(server, ['sys/oracle', 'DUMPFILE=nonexistent.dmp'], (text) => lines.push(text));
+    handleImpdp(server, ['system/oracle', 'DUMPFILE=nonexistent.dmp'], (text) => lines.push(text));
     const output = lines.join('\n');
-    expect(output).toContain('ORA-39143');
-    expect(output).toContain('not found');
+    expect(output).toContain('ORA-31640: unable to open dump file');
+    expect(output).toContain('ORA-27037: unable to obtain file status');
   });
 
   it('impdp succeeds when dump file exists (after expdp)', async () => {
@@ -468,13 +475,13 @@ describe('Oracle impdp', () => {
 
     // First export
     const expLines: string[] = [];
-    handleExpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=hr.dmp'], (text) => expLines.push(text));
+    handleExpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=hr.dmp'], (text) => expLines.push(text));
 
     // Then import — tables still exist, so REPLACE is needed to reload.
     const impLines: string[] = [];
-    handleImpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=hr.dmp', 'LOGFILE=hr_imp.log', 'TABLE_EXISTS_ACTION=REPLACE'], (text) => impLines.push(text));
+    handleImpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=hr.dmp', 'LOGFILE=hr_imp.log', 'TABLE_EXISTS_ACTION=REPLACE'], (text) => impLines.push(text));
     const output = impLines.join('\n');
-    expect(output).toContain('successfully completed');
+    expect(output).toMatch(/Job "SYSTEM"\."SYS_IMPORT_SCHEMA_01" completed with \d+ error/);
     expect(output).toContain('imported "HR"');
 
     // Log file should exist
@@ -482,15 +489,16 @@ describe('Oracle impdp', () => {
     expect(logContent).toContain('Import');
   });
 
-  it('impdp with REMAP_SCHEMA shows remap message', async () => {
+  it('impdp with REMAP_SCHEMA names the target schema on every table', async () => {
     const { handleExpdp, handleImpdp } = await import('@/terminal/commands/OracleCommands');
     const expLines: string[] = [];
-    handleExpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=remap.dmp'], (text) => expLines.push(text));
+    handleExpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=remap.dmp'], (text) => expLines.push(text));
 
     const impLines: string[] = [];
-    handleImpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=remap.dmp', 'REMAP_SCHEMA=HR:HR_COPY'], (text) => impLines.push(text));
+    handleImpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=remap.dmp', 'REMAP_SCHEMA=HR:HR_COPY'], (text) => impLines.push(text));
     const output = impLines.join('\n');
-    expect(output).toContain('Remapping schema "HR" to "HR_COPY"');
+    expect(output).toContain('imported "HR_COPY"."EMPLOYEES"');
+    expect(output).not.toContain('Remapping schema');
   });
 
   it('export → drop → import actually restores table data', async () => {
@@ -499,39 +507,39 @@ describe('Oracle impdp', () => {
     const originalRows = db.storage.getRows('HR', 'EMPLOYEES').length;
     expect(originalRows).toBeGreaterThan(0);
 
-    handleExpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=restore.dmp'], () => {});
+    handleExpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=restore.dmp'], () => {});
     db.storage.dropTable('HR', 'EMPLOYEES');
     expect(db.storage.tableExists('HR', 'EMPLOYEES')).toBe(false);
 
     const impLines: string[] = [];
-    handleImpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=restore.dmp'], (text) => impLines.push(text));
+    handleImpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=restore.dmp'], (text) => impLines.push(text));
     expect(impLines.join('\n')).toContain('imported "HR"."EMPLOYEES"');
     expect(db.storage.tableExists('HR', 'EMPLOYEES')).toBe(true);
     expect(db.storage.getRows('HR', 'EMPLOYEES').length).toBe(originalRows);
   });
 
-  it('TABLE_EXISTS_ACTION defaults to SKIP with ORA-31684 on existing tables', async () => {
+  it('TABLE_EXISTS_ACTION defaults to SKIP with ORA-39151 on existing tables', async () => {
     const { handleExpdp, handleImpdp } = await import('@/terminal/commands/OracleCommands');
     const db = getOracleDatabase(server.getId());
     const before = db.storage.getRows('HR', 'EMPLOYEES').length;
 
-    handleExpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=skip.dmp'], () => {});
+    handleExpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=skip.dmp'], () => {});
     const impLines: string[] = [];
-    handleImpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=skip.dmp'], (text) => impLines.push(text));
+    handleImpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=skip.dmp'], (text) => impLines.push(text));
 
-    expect(impLines.join('\n')).toContain('ORA-31684');
+    expect(impLines.join('\n')).toContain('ORA-39151');
     expect(db.storage.getRows('HR', 'EMPLOYEES').length).toBe(before);
   });
 
-  it('TABLE_EXISTS_ACTION=APPEND adds the dump rows to existing data', async () => {
+  it('TABLE_EXISTS_ACTION=APPEND of rows already there is refused by the primary key', async () => {
     const { handleExpdp, handleImpdp } = await import('@/terminal/commands/OracleCommands');
     const db = getOracleDatabase(server.getId());
     const before = db.storage.getRows('HR', 'EMPLOYEES').length;
 
-    handleExpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=append.dmp'], () => {});
-    handleImpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=append.dmp', 'TABLE_EXISTS_ACTION=APPEND'], () => {});
+    handleExpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=append.dmp'], () => {});
+    handleImpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=append.dmp', 'TABLE_EXISTS_ACTION=APPEND'], () => {});
 
-    expect(db.storage.getRows('HR', 'EMPLOYEES').length).toBe(before * 2);
+    expect(db.storage.getRows('HR', 'EMPLOYEES').length).toBe(before);
   });
 
   it('TABLE_EXISTS_ACTION=TRUNCATE replaces existing rows with the dump rows', async () => {
@@ -539,10 +547,10 @@ describe('Oracle impdp', () => {
     const db = getOracleDatabase(server.getId());
     const before = db.storage.getRows('HR', 'EMPLOYEES').length;
 
-    handleExpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=trunc.dmp'], () => {});
+    handleExpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=trunc.dmp'], () => {});
     // Mutate the live table, then import: the dump version must win.
     db.storage.insertRow('HR', 'EMPLOYEES', db.storage.getRows('HR', 'EMPLOYEES')[0].slice());
-    handleImpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=trunc.dmp', 'TABLE_EXISTS_ACTION=TRUNCATE'], () => {});
+    handleImpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=trunc.dmp', 'TABLE_EXISTS_ACTION=TRUNCATE'], () => {});
 
     expect(db.storage.getRows('HR', 'EMPLOYEES').length).toBe(before);
   });
@@ -553,25 +561,25 @@ describe('Oracle impdp', () => {
     const { executor } = db.connectAsSysdba();
     db.executeSql(executor, 'CREATE USER hr_copy IDENTIFIED BY secret');
 
-    handleExpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=clone.dmp'], () => {});
+    handleExpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=clone.dmp'], () => {});
     const impLines: string[] = [];
-    handleImpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=clone.dmp', 'REMAP_SCHEMA=HR:HR_COPY'], (text) => impLines.push(text));
+    handleImpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=clone.dmp', 'REMAP_SCHEMA=HR:HR_COPY'], (text) => impLines.push(text));
 
     expect(impLines.join('\n')).toContain('imported "HR_COPY"."EMPLOYEES"');
     expect(db.storage.getRows('HR_COPY', 'EMPLOYEES').length)
       .toBe(db.storage.getRows('HR', 'EMPLOYEES').length);
   });
 
-  it('REMAP_SCHEMA into a missing user fails with ORA-01918', async () => {
+  it('REMAP_SCHEMA into a missing user creates it for an importer holding CREATE USER (measured on Oracle Free 23.26.4)', async () => {
     const { handleExpdp, handleImpdp } = await import('@/terminal/commands/OracleCommands');
 
-    handleExpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=miss.dmp'], () => {});
+    handleExpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=miss.dmp'], () => {});
     const impLines: string[] = [];
-    handleImpdp(server, ['sys/oracle', 'SCHEMAS=HR', 'DUMPFILE=miss.dmp', 'REMAP_SCHEMA=HR:NOBODY'], (text) => impLines.push(text));
+    handleImpdp(server, ['system/oracle', 'SCHEMAS=HR', 'DUMPFILE=miss.dmp', 'REMAP_SCHEMA=HR:NOBODY'], (text) => impLines.push(text));
 
     const output = impLines.join('\n');
-    expect(output).toContain('ORA-39083');
-    expect(output).toContain("ORA-01918: user 'NOBODY' does not exist");
+    expect(output).toContain('. . imported "NOBODY"."EMPLOYEES"');
+    expect(output).not.toContain('ORA-01918');
   });
 
   it('impdp rejects a dump file with foreign content', async () => {
@@ -579,7 +587,7 @@ describe('Oracle impdp', () => {
     server.writeFileFromEditor('/u01/app/oracle/admin/ORCL/dpdump/garbage.dmp', 'not a dump');
 
     const impLines: string[] = [];
-    handleImpdp(server, ['sys/oracle', 'DUMPFILE=garbage.dmp'], (text) => impLines.push(text));
+    handleImpdp(server, ['system/oracle', 'DUMPFILE=garbage.dmp'], (text) => impLines.push(text));
     expect(impLines.join('\n')).toContain('ORA-39000');
   });
 });
@@ -595,7 +603,7 @@ describe('Oracle adrci', () => {
     db.instance.logAlertEvent('Test marker entry for adrci');
 
     const lines: string[] = [];
-    handleAdrci(server, ['show', 'alert'], (text) => lines.push(text));
+    handleAdrci(server, ['exec=set home ORCL; show alert -term'], (text) => lines.push(text));
     const output = lines.join('\n');
     expect(output).toContain('ADR Home');
     expect(output).toContain('Test marker entry for adrci');
@@ -608,7 +616,7 @@ describe('Oracle adrci', () => {
     db.instance.logAlertEvent('newest entry');
 
     const lines: string[] = [];
-    handleAdrci(server, ['show', 'alert', '-tail', '1'], (text) => lines.push(text));
+    handleAdrci(server, ['exec=set home ORCL; show alert -tail 1'], (text) => lines.push(text));
     const output = lines.join('\n');
     expect(output).toContain('newest entry');
     expect(output).not.toContain('older entry');

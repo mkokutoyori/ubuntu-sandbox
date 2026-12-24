@@ -4,6 +4,7 @@ import { flowKeyToString, reverseFlowKey, type FlowKey } from './FlowKey';
 import type { FlowDirection, ObservedTcpState, TcpStateMachine } from './TcpStateMachine';
 import { sessionFamily, type SessionFamily } from './SessionFamily';
 import type { IScheduler } from '@/events/Scheduler';
+import type { VerdictReason } from '../pipeline/PacketContext';
 import { TimerSet } from '@/events/TimerSet';
 
 export type SessionState = 'init' | 'opening' | 'active' | 'closing' | 'closed' | 'discard';
@@ -31,6 +32,13 @@ export interface SessionTranslation {
   readonly translatedDestPort: number;
 }
 
+export interface CrossFamilyLeg {
+  readonly leg: 1 | 2;
+  readonly peer: FirewallSession;
+  readonly pool: string;
+  release(): void;
+}
+
 export interface FirewallSession {
   readonly id: number;
   readonly createdAt: number;
@@ -41,6 +49,7 @@ export interface FirewallSession {
   egressZone: string;
   ingressInterface: string;
   egressInterface: string;
+  steeredGateway?: string;
   state: SessionState;
   tcpState?: ObservedTcpState;
   tcpMachine?: TcpStateMachine;
@@ -58,7 +67,11 @@ export interface FirewallSession {
   parentSessionId?: number;
   algName?: string;
   isPinhole: boolean;
+  refused: boolean;
   closeReason?: SessionCloseReason;
+  utmBlockedReason?: VerdictReason;
+  utmAnswered?: boolean;
+  crossFamily?: CrossFamilyLeg;
 }
 
 export interface SessionInstallOptions {
@@ -66,6 +79,7 @@ export interface SessionInstallOptions {
   egressZone: string;
   ingressInterface: string;
   egressInterface: string;
+  steeredGateway?: string;
   timeoutSec: number;
   policyId?: string;
   tcpState?: ObservedTcpState;
@@ -344,6 +358,7 @@ export class SessionTable {
       egressZone: options.egressZone,
       ingressInterface: options.ingressInterface,
       egressInterface: options.egressInterface,
+      steeredGateway: options.steeredGateway,
       state,
       tcpState: options.tcpState,
       policyId: options.policyId,
@@ -351,6 +366,7 @@ export class SessionTable {
       timeoutSec: options.timeoutSec,
       expiresAt: createdAt + options.timeoutSec * 1000,
       isPinhole: false,
+      refused: state === 'discard',
     };
 
     this.sessions.set(session.id, session);

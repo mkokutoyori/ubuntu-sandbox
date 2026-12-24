@@ -90,7 +90,7 @@ describe('IDENTIFIED EXTERNALLY / GLOBALLY / VALUES', () => {
   it("ALTER USER … IDENTIFIED BY VALUES 'hash…' (hash login)", () => {
     const sh = s('idv');
     run(sh, 'CREATE USER frank IDENTIFIED BY "Aa1234";');
-    expect(run(sh, "ALTER USER frank IDENTIFIED BY VALUES 'S:abcd1234...';"))
+    expect(run(sh, "ALTER USER frank IDENTIFIED BY VALUES 'S:F1A0B2C3D4E5F6071829F1A0B2C3D4E5F6071829F1A0B2C3D4E5F6071829';"))
       .toMatch(/User altered/i);
     sh.dispose();
   });
@@ -121,11 +121,11 @@ describe('ALTER USER … DEFAULT ROLE …', () => {
 });
 
 describe('Column-level GRANT / REVOKE', () => {
-  it("GRANT SELECT (col_list) ON tbl TO user", () => {
+  it("GRANT SELECT (col_list) ON tbl TO user is refused with ORA-00969 (column lists exist only for INSERT, UPDATE and REFERENCES)", () => {
     const sh = s('clg');
     run(sh, 'CREATE USER dave IDENTIFIED BY "Aa1234";');
     expect(run(sh, 'GRANT SELECT (employee_id, first_name) ON hr.employees TO dave;'))
-      .toMatch(/Grant succeeded/i);
+      .toMatch(/ORA-00969/);
     sh.dispose();
   });
 
@@ -141,7 +141,7 @@ describe('Column-level GRANT / REVOKE', () => {
     const sh = s('clr');
     run(sh, 'CREATE USER eve IDENTIFIED BY "Aa1234";');
     run(sh, 'GRANT UPDATE (salary) ON hr.employees TO eve;');
-    expect(run(sh, 'REVOKE UPDATE (salary) ON hr.employees FROM eve;'))
+    expect(run(sh, 'REVOKE UPDATE ON hr.employees FROM eve;'))
       .toMatch(/Revoke succeeded/i);
     sh.dispose();
   });
@@ -152,9 +152,12 @@ describe('Unified Audit Policies', () => {
     const sh = s('uap');
     expect(run(sh, 'CREATE AUDIT POLICY login_audit ACTIONS LOGON, LOGOFF;')).toMatch(/Audit policy created/i);
     expect(run(sh, 'CREATE AUDIT POLICY hr_audit ACTIONS UPDATE, DELETE ON hr.employees;')).toMatch(/Audit policy created/i);
+    run(sh, 'CREATE USER alice IDENTIFIED BY a1;');
+    run(sh, 'CREATE USER bob IDENTIFIED BY b1;');
     expect(run(sh, 'AUDIT POLICY hr_audit BY alice, bob;')).not.toMatch(/ORA-/);
     expect(run(sh, "SELECT policy_name FROM audit_unified_policies;")).toContain('LOGIN_AUDIT');
-    expect(run(sh, 'DROP AUDIT POLICY hr_audit;')).toMatch(/Audit policy dropped/i);
+    run(sh, 'NOAUDIT POLICY hr_audit;');
+    expect(run(sh, 'DROP AUDIT POLICY hr_audit;')).toMatch(/Audit Policy dropped/i);
     sh.dispose();
   });
 });
@@ -169,6 +172,8 @@ describe('Proxy authentication (no-op tolerance)', () => {
     run(sh, 'CREATE USER alice IDENTIFIED BY "Aa1234";');
     run(sh, 'CREATE USER bob IDENTIFIED BY "Aa1234";');
     run(sh, 'CREATE ROLE app_role;');
+    run(sh, 'GRANT app_role TO alice;');
+    run(sh, 'ALTER USER alice GRANT CONNECT THROUGH bob;');
     expect(run(sh, stmt)).toMatch(/User altered/i);
     sh.dispose();
   });

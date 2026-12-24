@@ -26,6 +26,7 @@ import type { IPv4Packet } from '../../core/types';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import { CiscoFileSystem } from './cisco/CiscoFileSystem';
+import { noteReload, settleRestartCause } from './cisco/ciscoRestartCause';
 import type { TcpStack } from '@/network/tcp/TcpStack';
 import { IPAddress } from '@/network/core/types';
 import { IOS_SSH } from '@/terminal/ssh/sshDialect';
@@ -86,7 +87,7 @@ import { privilegeRuleSpecs, type PrivilegeRuleHost } from './cisco/privilegeRul
 import { ipSshSpecs, type IpSshHost } from './cisco/ipSshSpecs';
 import { ipSshPubkeySpecs, type PubkeyChainHost, type PubkeyChainMode } from './cisco/ipSshPubkeySpecs';
 import { decodeKeyString } from '../router/security/SshPubkeyChain';
-import { ciscoSoftwareOf } from './cisco/CiscoPlatform';
+import { ciscoSoftwareBanner, ciscoSoftwareOf } from './cisco/CiscoPlatform';
 import { effectiveIosSshAlgorithms } from '../router/security/CiscoSshAlgorithms';
 import { terminalSpecs } from './cisco/terminalSpecs';
 import { copySpecs } from './cisco/copySpecs';
@@ -138,6 +139,10 @@ interface AclBindingEngine {
 import type { CiscoDevice } from './CiscoDevice';
 import type { PromptMap } from './PromptBuilder';
 import { buildPrompt } from './PromptBuilder';
+import { estTypeSansNumero } from './cisco/CiscoConfigCommands';
+import {
+  completerBorne, decouperPlages, encapsulationForMember, etendreEntre, type SegmentPlage,
+} from './cli/interfaceRange';
 import { CLIStateMachine, type ModeHierarchy } from './CLIStateMachine';
 import { estGenreAcces } from '../../ntp/accessGroups';
 import type { VrfHost } from './cisco/ciscoVrfStore';
@@ -591,6 +596,9 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
   /** Recent commands for `show history` (shared switch + router). */
   protected cmdHistory: string[] = [];
   protected deviceRef: TDevice | null = null;
+  protected selectedInterface: string | null = null;
+  protected selectedInterfaceRange: string[] = [];
+  protected interfaceRangeMode = false;
 
   /**
    * Config-driven global feature state (cdp/lldp/ip routing…) — a real
@@ -663,34 +671,46 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
   }
 
   protected performImmediateReload(): string {
-    // Le tampon est en mémoire vive : il part avec le redémarrage, et
-    // `logging reload` décide de ce qui est journalisé pendant celui-ci.
-    this.attachLoggingToDevice(this.d());
-    this.logging.startReload();
-    this.adoptPendingConfigRegister(this.d());
-    this.d().powerOff();
-    this.d().powerOn();
-    this.logging.noteRestart();
-    this.reinitialiserSessionApresRedemarrage();
-    this.terminalMonitor = false;
-    this.cmdHistory = [];
-    this.aliases.reset();
-    this.debugConsole.length = 0;
-    (this.d() as unknown as { getDebugService?: () => { disableAll?: () => void } }).getDebugService?.().disableAll?.();
+    this.rebootDevice(this.d());
     return 'Proceed with reload? [confirm]\nReload requested.\nSystem restarting...';
   }
 
   protected performScheduledReload(device: TDevice): void {
-    this.attachLoggingToDevice(device);
-    this.logging.startReload();
-    this.adoptPendingConfigRegister(device);
+    this.rebootDevice(device);
+  }
+
+  private rebootDevice(device: TDevice): void {
+    noteReload(device);
     device.powerOff();
     device.powerOn();
-    this.logging.noteRestart();
     this.reinitialiserSessionApresRedemarrage();
+  }
+
+  beginBoot(device: TDevice): void {
+    this.attachLoggingToDevice(device);
+    this.logging.startReload();
+    this.logging.holdUntilBoot();
+  }
+
+  bootFromNvram(device: TDevice): void {
+    this.adoptPendingConfigRegister(device);
+    settleRestartCause(device);
     this.terminalMonitor = false;
     this.cmdHistory = [];
+    this.aliases.reset();
     this.debugConsole.length = 0;
+    this.loadingStartupConfig = true;
+    let configuredFromMemory = false;
+    try {
+      configuredFromMemory = this.loadStartupConfigAtBoot(device);
+    } finally {
+      this.loadingStartupConfig = false;
+    }
+    for (const [name, port] of device._getPortsInternal()) {
+      if (port.isConnected() && port.isOperationallyUp()) this.logging.noteLinkUp(name);
+    }
+    this.completeBoot(device, configuredFromMemory);
+    this.reinitialiserSessionApresRedemarrage();
     (device as unknown as { getDebugService?: () => { disableAll?: () => void } }).getDebugService?.().disableAll?.();
   }
 
@@ -2513,6 +2533,76 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       left.push(ch);
     }
     return left.concat(right).join('');
+  }
+
+  enterInterfaceRange(args: readonly string[]): string {
+    if (args.length < 1 || (args.length === 1 && estTypeSansNumero(args[0]))) {
+      return CISCO_ERRORS.INCOMPLETE;
+    }
+    const segments = decouperPlages(args.join(' '), '-');
+    if (!segments) return '% Invalid interface range.';
+    const members = new Set<string>();
+    for (const segment of segments) {
+      const found = this.rangeSegmentMembers(segment);
+      if (typeof found === 'string') return found;
+      for (const name of found) members.add(name);
+    }
+    if (members.size === 0) return '% No valid interfaces in range.';
+    this.selectedInterfaceRange = [...members];
+    this.selectedInterface = this.selectedInterfaceRange[0];
+    this.interfaceRangeMode = true;
+    this.mode = this.modeOfInterface(this.selectedInterface);
+    return '';
+  }
+
+  protected rangeSegmentMembers(segment: SegmentPlage): string[] | string {
+    const names = this.d().getPortNames();
+    const known = (typed: string): string | null => {
+      const name = this.resolveInterfaceName(typed);
+      return name !== null && names.includes(name) ? name : null;
+    };
+    const first = known(segment.premier);
+    if (!first) return '% Invalid interface range.';
+    const last = segment.dernier === null
+      ? null
+      : known(completerBorne(segment.premier, segment.dernier));
+    if (segment.dernier !== null && !last) return '% Invalid interface range.';
+    return etendreEntre(names, first, last) ?? '% No valid interfaces in range.';
+  }
+
+  protected modeOfInterface(name: string): string {
+    return /\.\d+$/.test(name) ? 'config-subif' : 'config-if';
+  }
+
+  protected isSpreadOverRange(input: string): boolean {
+    if (this.mode !== 'config-if' && this.mode !== 'config-subif') return false;
+    if (!this.interfaceRangeMode || this.selectedInterfaceRange.length < 2) return false;
+    const line = input.trim();
+    if (!line || line.endsWith('?')) return false;
+    const head = line.replace(/^no\s+/i, '').split(/\s+/)[0].toLowerCase();
+    return !['exit', 'end', 'do'].includes(head)
+      && !(head.length >= 3 && 'interface'.startsWith(head));
+  }
+
+  protected spreadOverRange(device: TDevice, input: string): Array<string | Promise<string>> {
+    const members = this.selectedInterfaceRange;
+    const outputs: Array<string | Promise<string>> = [];
+    for (const member of members) {
+      const memberMode = this.modeOfInterface(member);
+      this.selectedInterface = member;
+      this.selectedInterfaceRange = [member];
+      this.mode = memberMode;
+      outputs.push(this.executeOnDevice(device, encapsulationForMember(input, member, members[0])));
+      if (this.mode !== memberMode) {
+        this.selectedInterfaceRange = [];
+        this.interfaceRangeMode = false;
+        return outputs;
+      }
+    }
+    this.selectedInterface = members[0];
+    this.selectedInterfaceRange = members;
+    this.mode = this.modeOfInterface(members[0]);
+    return outputs;
   }
 
   protected executeOnDevice(device: TDevice, rawInput: string): string | Promise<string> {
@@ -7697,7 +7787,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
    */
   protected socleSuggestions(
     input: string, trigger: CompletionTrigger, device?: TDevice,
-  ): Array<{ keyword: string; description: string }> {
+  ): Array<{ keyword: string; description: string; isArgument?: boolean }> {
     const table = this.socleTable();
     if (!table) return [];
 
@@ -7739,7 +7829,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
           vus.add(cle);
           return true;
         })
-        .map(({ keyword, description }) => ({ keyword, description }));
+        .map(({ keyword, description, isArgument }) => ({ keyword, description, isArgument }));
     } finally {
       this.deviceRef = precedent;
     }
@@ -8210,8 +8300,35 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
 
   protected configSessionLabel = 'console';
 
+  private loadingStartupConfig = false;
+
+  beginStartup(device: TDevice): void {
+    this.attachLoggingToDevice(device);
+    this.logging.holdUntilBoot();
+  }
+
+  async loadStartupConfig(device: TDevice, load?: () => Promise<void>): Promise<void> {
+    this.beginStartup(device);
+    this.loadingStartupConfig = true;
+    try {
+      if (load) await load();
+    } finally {
+      this.loadingStartupConfig = false;
+      this.completeBoot(device, load !== undefined);
+      this.reinitialiserSessionApresRedemarrage();
+    }
+  }
+
+  private completeBoot(device: TDevice, configuredFromMemory: boolean): void {
+    this.logging.completeBoot(configuredFromMemory, ciscoSoftwareBanner(ciscoSoftwareOf(device)));
+  }
+
+  protected loadStartupConfigAtBoot(_device: TDevice): boolean {
+    return false;
+  }
+
   protected announceConfigExit(wasConfig: boolean): void {
-    if (!wasConfig || this.isConfigMode()) return;
+    if (!wasConfig || this.isConfigMode() || this.loadingStartupConfig) return;
     const device = this.configExitLogTarget as {
       _loggingConfig?: LoggingConfig;
       getLoggingConfig?: () => LoggingConfig | undefined;
@@ -8494,7 +8611,7 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
    * securite d'IOS 15MT) : c'est un RENDU, pas le mode de dispatch, et
    * `buildDevicePrompt` est le seul endroit qui en decide.
    */
-  protected modeDeRetour(modeCalcule: CLIMode): CLIMode {
+  protected modeDeRetour(modeCalcule: string): string {
     if (modeCalcule !== 'privileged') return modeCalcule;
     return this.currentPrivilegeLevel >= 15 ? 'privileged' : 'user';
   }
@@ -8998,12 +9115,15 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
       const precedent = this.deviceRef;
       this.deviceRef = device;
       try {
-        const base = this.withUniversalCandidates(input, trie.tabCandidates(input))
+        const { lines, liveValues } = trie.tabProposals(input);
+        let base = this.withUniversalCandidates(input, lines)
           .filter((c) => this.laSessionVoit(c));
         if (input.endsWith(' ')) return base.sort();
         const amont = this.amontCanonique(input);
-        for (const { keyword } of this.socleSuggestions(input, 'TAB', device)) {
-          const ligne = `${amont} ${keyword}`.trim();
+        const socleLines = this.socleSuggestions(input, 'TAB', device)
+          .map(({ keyword }) => `${amont} ${keyword}`.trim());
+        if (liveValues) base = base.filter((value) => !socleLines.some((keyword) => value.length > keyword.length && value.startsWith(keyword)));
+        for (const ligne of socleLines) {
           if (!base.includes(ligne)) base.push(ligne);
         }
         const prefixe = input.trim().toLowerCase();
@@ -9095,7 +9215,8 @@ export abstract class CiscoShellBase<TDevice extends CiscoDevice> {
 
   protected buildDevicePrompt(device: TDevice): string {
     const mode = this.mode === 'user' && this.currentPrivilegeLevel >= 2 ? 'privileged' : this.mode;
-    return buildPrompt(mode, device._getHostnameInternal(), this.getPromptMap());
+    const prompt = buildPrompt(mode, device._getHostnameInternal(), this.getPromptMap());
+    return this.interfaceRangeMode ? prompt.replace(/\(config-(?:sub)?if\)#$/, '(config-if-range)#') : prompt;
   }
 
   // ─── Shared Command Registration ───────────────────────────────

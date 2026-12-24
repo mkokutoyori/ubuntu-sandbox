@@ -38,7 +38,7 @@ describe('DirectoryStore — seeded defaults', () => {
 
   it("Administrator's memberOf reflects seeded group membership", () => {
     const s = store();
-    expect(s.getUser('Administrator')?.memberOf.sort()).toEqual(['Domain Admins', 'Domain Users'].sort());
+    expect(s.getUser('Administrator')?.memberOf.sort()).toEqual(['Administrators', 'Domain Admins', 'Domain Users', 'Enterprise Admins', 'Group Policy Creator Owners', 'Schema Admins']);
   });
 });
 
@@ -130,7 +130,7 @@ describe('DirectoryStore — users', () => {
     s.newUser('bob', { password: 'x' });
     s.newComputer('WS01', 'secret');
     const sams = s.listUsers().map(u => u.sam).sort();
-    expect(sams).toEqual(['Administrator', 'bob'].sort());
+    expect(sams).toEqual(['Administrator', 'Guest', 'bob'].sort());
   });
 });
 
@@ -205,7 +205,8 @@ describe('DirectoryStore — groups', () => {
     const s = store();
     s.newGroup('Engineers');
     const sams = s.listGroups().map(g => g.sam).sort();
-    expect(sams).toEqual(['Domain Admins', 'Domain Computers', 'Domain Users', 'Engineers', 'Event Log Readers'].sort());
+    expect(sams).toHaveLength(39);
+    expect(sams).toEqual(expect.arrayContaining(['Domain Admins', 'Domain Computers', 'Domain Users', 'Engineers', 'Event Log Readers', 'Administrators']));
   });
 });
 

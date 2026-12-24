@@ -55,12 +55,15 @@ beforeEach(() => {
 
 function banc() {
   const fw = new FortiGate('firewall-fortinet', 'FGT', 0, 0);
-  return { fw, sh: new FortiShell(fw) };
+  const sh = new FortiShell(fw);
+  for (const line of ['config system global', 'set vdom-mode multi-vdom', 'end']) sh.execute(line);
+  return { fw, sh };
 }
 
 function ajouter(sh: FortiShell, nom: string): string {
   sh.execute('config vdom');
-  const verdict = sh.execute(`edit ${nom}`);
+  const output = sh.execute(`edit ${nom}`);
+  const verdict = /^new entry '.*' added$/.test(output) ? '' : output;
   sh.execute(verdict === '' ? 'end' : 'abort');
   if (verdict !== '') sh.execute('end');
   return verdict;

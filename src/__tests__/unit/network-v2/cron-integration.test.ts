@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 
 interface Vfs {
+  deleteFile(path: string): unknown;
   writeFile(p: string, c: string, uid: number, gid: number, umask: number, append?: boolean): boolean;
   readFile(p: string): string | null;
   exists(p: string): boolean;
@@ -98,16 +99,16 @@ describe('cron integration — daemon execution', () => {
 
   it('CI-13 a stopped cron service does not run jobs', async () => {
     await pc.executeCommand('echo "* * * * * touch /tmp/should-not-exist" | crontab -');
-    await pc.executeCommand('systemctl stop cron');
+    await pc.executeCommand('sudo systemctl stop cron');
     pc.cronTick(future);
     expect(vfsOf(pc).exists('/tmp/should-not-exist')).toBe(false);
   });
 
   it('CI-14 @reboot jobs run when cron (re)starts', async () => {
     await pc.executeCommand('echo "@reboot touch /tmp/booted" | crontab -');
-    await pc.executeCommand('systemctl stop cron');
+    await pc.executeCommand('sudo systemctl stop cron');
     pc.cronTick(future);
-    await pc.executeCommand('systemctl start cron');
+    await pc.executeCommand('sudo systemctl start cron');
     pc.cronTick(new Date(2030, 0, 1, 12, 1));
     expect(vfsOf(pc).exists('/tmp/booted')).toBe(true);
   });
@@ -116,7 +117,7 @@ describe('cron integration — daemon execution', () => {
 describe('cron integration — run-parts and periodic directories', () => {
   it('CI-15 run-parts executes every script in a directory', async () => {
     await pc.executeCommand('mkdir -p /tmp/parts');
-    await pc.executeCommand('echo "touch /tmp/part-ran" > /tmp/parts/job1');
+    await pc.executeCommand('printf \'%s\\n\' \'#!/bin/sh\' \'touch /tmp/part-ran\' > /tmp/parts/job1');
     // run-parts only runs executable scripts (like the real binary).
     await pc.executeCommand('chmod +x /tmp/parts/job1');
     await pc.executeCommand('run-parts /tmp/parts');
@@ -132,11 +133,16 @@ describe('cron integration — run-parts and periodic directories', () => {
     expect(vfsOf(pc).exists('/tmp/nope2')).toBe(false);
   });
 
-  it('CI-17 a script in /etc/cron.daily runs via the system crontab at 06:25', async () => {
+  it('CI-17 a script in /etc/cron.daily is left to anacron at 06:25 and runs at its 07:30 timer', async () => {
     // cron.daily scripts are executable; run-parts skips non-exec files.
-    vfsOf(pc).writeFile('/etc/cron.daily/report', 'touch /tmp/daily-ran\n', 0, 0, 0o022);
+    vfsOf(pc).writeFile('/etc/cron.daily/report', '#!/bin/sh\ntouch /tmp/daily-ran\n', 0, 0, 0o022);
     await pc.executeCommand('sudo chmod +x /etc/cron.daily/report');
-    pc.cronTick(new Date(2030, 0, 1, 6, 25));
+    await pc.executeCommand('sudo date -s "2030-01-01 23:29:30"; sleep 900');
+    vfsOf(pc).deleteFile('/tmp/daily-ran');
+    vfsOf(pc).deleteFile('/var/spool/anacron/cron.daily');
+    await pc.executeCommand('sudo date -s "2030-01-02 06:24:30"; sleep 90');
+    expect(vfsOf(pc).exists('/tmp/daily-ran')).toBe(false);
+    await pc.executeCommand('sudo date -s "2030-01-02 07:29:30"; sleep 900');
     expect(vfsOf(pc).exists('/tmp/daily-ran')).toBe(true);
   });
 

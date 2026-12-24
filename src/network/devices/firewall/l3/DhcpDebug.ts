@@ -1,6 +1,6 @@
-export type DhcpDebugApplication = 'dhcps' | 'dhcpc' | 'dhcprelay' | 'ike';
+export type DhcpDebugApplication = 'dhcps' | 'dhcpc' | 'dhcprelay' | 'ike' | 'miglogd';
 
-export const DHCP_DEBUG_APPLICATIONS: readonly DhcpDebugApplication[] = ['dhcps', 'dhcpc', 'dhcprelay', 'ike'];
+export const DHCP_DEBUG_APPLICATIONS: readonly DhcpDebugApplication[] = ['dhcps', 'dhcpc', 'dhcprelay', 'ike', 'miglogd'];
 
 const HISTORY_LIMIT = 500;
 

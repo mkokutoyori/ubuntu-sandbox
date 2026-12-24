@@ -329,7 +329,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @10.20.20.53 www.banquehorizon.com +noall +answer +stats",
-    "output": "www.banquehorizon.com.\t3600\tIN\tCNAME\tweb.banquehorizon.com.\nweb.banquehorizon.com.\t3600\tIN\tA\t203.0.113.20\n;; Query time: 0 msec\n;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)\n;; WHEN: Wed Nov 04 20:12:19 UTC 2026\n;; MSG SIZE  rcvd: 152"
+    "output": "www.banquehorizon.com.\t3600\tIN\tCNAME\tweb.banquehorizon.com.\nweb.banquehorizon.com.\t3600\tIN\tA\t203.0.113.20\n;; Query time: 0 msec\n;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)\n;; WHEN: Mon Dec 14 12:41:44 UTC 2026\n;; MSG SIZE  rcvd: 180"
    },
    {
     "id": "3.mx-answer",
@@ -343,7 +343,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @203.0.113.10 banquehorizon.com MX +norecurse +noall +comments +answer +authority +additional",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 60\n;; flags: qr aa; QUERY: 1, ANSWER: 2, AUTHORITY: 2, ADDITIONAL: 5\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; ANSWER SECTION:\nbanquehorizon.com.\t3600\tIN\tMX\t20 mail2.banquehorizon.com.\nbanquehorizon.com.\t3600\tIN\tMX\t10 mail.banquehorizon.com.\n\n;; AUTHORITY SECTION:\nbanquehorizon.com.\t3600\tIN\tNS\tns1.banquehorizon.com.\nbanquehorizon.com.\t3600\tIN\tNS\tns2.banquehorizon.com.\n\n;; ADDITIONAL SECTION:\nmail2.banquehorizon.com. 3600\tIN\tA\t203.0.113.26\nmail.banquehorizon.com.\t3600\tIN\tA\t203.0.113.25\nns1.banquehorizon.com.\t3600\tIN\tA\t203.0.113.10\nns2.banquehorizon.com.\t3600\tIN\tA\t203.0.113.11"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 58\n;; flags: qr aa; QUERY: 1, ANSWER: 2, AUTHORITY: 2, ADDITIONAL: 5\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)\n;; ANSWER SECTION:\nbanquehorizon.com.\t3600\tIN\tMX\t20 mail2.banquehorizon.com.\nbanquehorizon.com.\t3600\tIN\tMX\t10 mail.banquehorizon.com.\n\n;; AUTHORITY SECTION:\nbanquehorizon.com.\t3600\tIN\tNS\tns1.banquehorizon.com.\nbanquehorizon.com.\t3600\tIN\tNS\tns2.banquehorizon.com.\n\n;; ADDITIONAL SECTION:\nmail2.banquehorizon.com. 3600\tIN\tA\t203.0.113.26\nmail.banquehorizon.com.\t3600\tIN\tA\t203.0.113.25\nns1.banquehorizon.com.\t3600\tIN\tA\t203.0.113.10\nns2.banquehorizon.com.\t3600\tIN\tA\t203.0.113.11"
    },
    {
     "id": "3.nxdomain",
@@ -385,14 +385,14 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "cat /etc/resolv.conf",
-    "output": "# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).\n# Do not edit.\n\nnameserver 127.0.0.53\nsearch horizon.local"
+    "output": "# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).\n# Do not edit.\n#\n# This file might be symlinked as /etc/resolv.conf. If you're looking at\n# /etc/resolv.conf and seeing this text, you have followed the symlink.\n#\n# This is a dynamic resolv.conf file for connecting local clients to the\n# internal DNS stub resolver of systemd-resolved. This file lists all\n# configured search domains.\n#\n# Run \"resolvectl status\" to see details about the uplink DNS servers\n# currently in use.\n#\n# Third party programs should typically not access this file directly, but only\n# through the symlink at /etc/resolv.conf. To manage man:resolv.conf(5) in a\n# different way, replace this symlink by a static file or a different symlink.\n#\n# See man:systemd-resolved.service(8) for details about the supported modes of\n# operation for /etc/resolv.conf.\n\nnameserver 127.0.0.53\noptions edns0 trust-ad\nsearch horizon.local"
    },
    {
     "id": "5.resolvectl",
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "resolvectl status",
-    "output": "Global\n       LLMNR setting: yes\nMulticastDNS setting: no\n  DNSOverTLS setting: no\n      DNSSEC setting: allow-downgrade\nresolv.conf mode: stub\n\nLink 2 (eth0)\n       LLMNR setting: yes\nMulticastDNS setting: no\n  DNSOverTLS setting: no\n      DNSSEC setting: allow-downgrade\n  Current DNS Server: 10.20.20.10\n         DNS Servers: 10.20.20.10 10.20.20.53\n          DNS Domain: horizon.local"
+    "output": "Global\n       Protocols: -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported\nresolv.conf mode: stub\n\nLink 2 (eth0)\n    Current Scopes: DNS\n         Protocols: +DefaultRoute +LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported\nCurrent DNS Server: 10.20.20.10\n       DNS Servers: 10.20.20.10 10.20.20.53\n        DNS Domain: horizon.local\n\nLink 3 (eth1)\nCurrent Scopes: none\n     Protocols: -DefaultRoute +LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported\n\nLink 4 (eth2)\nCurrent Scopes: none\n     Protocols: -DefaultRoute +LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported\n\nLink 5 (eth3)\nCurrent Scopes: none\n     Protocols: -DefaultRoute +LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported"
    },
    {
     "id": "5.getdns",
@@ -448,7 +448,7 @@
     "dev": "ROOT-NS",
     "kind": "sh",
     "cmd": "dig @127.0.0.1 www.banquehorizon.com +norecurse +noall +comments +authority +additional",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 74\n;; flags: qr; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 2\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; AUTHORITY SECTION:\ncom.\t\t\t86400\tIN\tNS\ta.nic.com.\n\n;; ADDITIONAL SECTION:\na.nic.com.\t\t86400\tIN\tA\t198.51.100.2"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 84\n;; flags: qr; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 2\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: d31828b2a4c6aff4010000006b1fe408aef2cef93a0cc583 (good)\n;; AUTHORITY SECTION:\ncom.\t\t\t86400\tIN\tNS\ta.nic.com.\n\n;; ADDITIONAL SECTION:\na.nic.com.\t\t86400\tIN\tA\t198.51.100.2"
    },
    {
     "id": "8.tld-norecurse",
@@ -462,7 +462,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @203.0.113.10 www.banquehorizon.com +norecurse +noall +comments +answer +authority +additional",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 76\n;; flags: qr aa; QUERY: 1, ANSWER: 2, AUTHORITY: 2, ADDITIONAL: 3\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; ANSWER SECTION:\nwww.banquehorizon.com.\t3600\tIN\tCNAME\tweb.banquehorizon.com.\nweb.banquehorizon.com.\t3600\tIN\tA\t203.0.113.20\n\n;; AUTHORITY SECTION:\nbanquehorizon.com.\t3600\tIN\tNS\tns1.banquehorizon.com.\nbanquehorizon.com.\t3600\tIN\tNS\tns2.banquehorizon.com.\n\n;; ADDITIONAL SECTION:\nns1.banquehorizon.com.\t3600\tIN\tA\t203.0.113.10\nns2.banquehorizon.com.\t3600\tIN\tA\t203.0.113.11"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 86\n;; flags: qr aa; QUERY: 1, ANSWER: 2, AUTHORITY: 2, ADDITIONAL: 3\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: d3aef879abda0697010000006b1fe4087607b7eeb354eca4 (good)\n;; ANSWER SECTION:\nwww.banquehorizon.com.\t3600\tIN\tCNAME\tweb.banquehorizon.com.\nweb.banquehorizon.com.\t3600\tIN\tA\t203.0.113.20\n\n;; AUTHORITY SECTION:\nbanquehorizon.com.\t3600\tIN\tNS\tns1.banquehorizon.com.\nbanquehorizon.com.\t3600\tIN\tNS\tns2.banquehorizon.com.\n\n;; ADDITIONAL SECTION:\nns1.banquehorizon.com.\t3600\tIN\tA\t203.0.113.10\nns2.banquehorizon.com.\t3600\tIN\tA\t203.0.113.11"
    },
    {
     "id": "9.flush",
@@ -476,21 +476,21 @@
     "dev": "DNS-RES",
     "kind": "sh",
     "cmd": "dig @127.0.0.1 www.banquehorizon.com +norecurse +noall +comments +authority +additional",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 77\n;; flags: qr ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; AUTHORITY SECTION:\n.\t\t\t3600000\tIN\tNS\ta.root-servers.net."
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 87\n;; flags: qr ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 53738d220b71d56d010000006b1fe408c8e553b0a3ce560c (good)\n;; AUTHORITY SECTION:\n.\t\t\t3600000\tIN\tNS\ta.root-servers.net."
    },
    {
     "id": "9.res-rec",
     "dev": "DNS-RES",
     "kind": "sh",
     "cmd": "dig @127.0.0.1 www.banquehorizon.com +noall +comments +answer",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 78\n;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 2, ADDITIONAL: 3\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; ANSWER SECTION:\nwww.banquehorizon.com.\t3600\tIN\tCNAME\tweb.banquehorizon.com.\nweb.banquehorizon.com.\t3600\tIN\tA\t203.0.113.20"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 88\n;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 2, ADDITIONAL: 3\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 4e8e8a2d3688b197010000006b1fe40803ef81e76f4a4f7e (good)\n;; ANSWER SECTION:\nwww.banquehorizon.com.\t3600\tIN\tCNAME\tweb.banquehorizon.com.\nweb.banquehorizon.com.\t3600\tIN\tA\t203.0.113.20"
    },
    {
     "id": "9.res-warm",
     "dev": "DNS-RES",
     "kind": "sh",
     "cmd": "dig @127.0.0.1 www.banquehorizon.com +norecurse +noall +comments +answer",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 79\n;; flags: qr ra; QUERY: 1, ANSWER: 2, AUTHORITY: 2, ADDITIONAL: 3\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; ANSWER SECTION:\nwww.banquehorizon.com.\t3600\tIN\tCNAME\tweb.banquehorizon.com.\nweb.banquehorizon.com.\t3600\tIN\tA\t203.0.113.20"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 89\n;; flags: qr ra; QUERY: 1, ANSWER: 2, AUTHORITY: 2, ADDITIONAL: 3\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: cac284ec1ccf6586010000006b1fe408cd3e30f24cf9f36b (good)\n;; ANSWER SECTION:\nwww.banquehorizon.com.\t3600\tIN\tCNAME\tweb.banquehorizon.com.\nweb.banquehorizon.com.\t3600\tIN\tA\t203.0.113.20"
    },
    {
     "id": "9.tld-rd",
@@ -511,7 +511,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @203.0.113.10 google.com",
-    "output": "\n; <<>> DiG 9.18.12-0ubuntu0.22.04.1-Ubuntu <<>> @203.0.113.10 google.com\n; (1 server found)\n;; global options: +cmd\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: REFUSED, id: 92\n;; flags: qr rd; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; QUESTION SECTION:\n;google.com.\t\t\tIN\tA\n\n;; Query time: 0 msec\n;; SERVER: 203.0.113.10#53(203.0.113.10) (UDP)\n;; WHEN: Wed Nov 04 11:05:45 UTC 2026\n;; MSG SIZE  rcvd: 39"
+    "output": "\n; <<>> DiG 9.18.12-0ubuntu0.22.04.1-Ubuntu <<>> @203.0.113.10 google.com\n; (1 server found)\n;; global options: +cmd\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: REFUSED, id: 104\n;; flags: qr rd; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 498fbf0a9ebe8742010000006b1fe41749711d4e9fd69e0c (good)\n;; QUESTION SECTION:\n;google.com.\t\t\tIN\tA\n\n;; Query time: 0 msec\n;; SERVER: 203.0.113.10#53(203.0.113.10) (UDP)\n;; WHEN: Mon Dec 14 12:41:59 UTC 2026\n;; MSG SIZE  rcvd: 67"
    }
   ],
   "H": [
@@ -583,7 +583,7 @@
     "dev": "NS1-BANK",
     "kind": "sh",
     "cmd": "ss -ulnp | grep named",
-    "output": "UNCONN 0      0            0.0.0.0:53         0.0.0.0:*    users:((\"named\",pid=43,fd=3))          \nUNCONN 0      0               [::]:53            [::]:*    users:((\"named\",pid=43,fd=4))          "
+    "output": "UNCONN 0      0            0.0.0.0:53        0.0.0.0:*    users:((\"named\",pid=52,fd=3))     \nUNCONN 0      0               [::]:53           [::]:*    users:((\"named\",pid=52,fd=4))     "
    },
    {
     "id": "g1.typo-type",
@@ -688,7 +688,7 @@
     "dev": "NS1-BANK",
     "kind": "sh",
     "cmd": "sudo grep named /var/log/syslog | tail -4",
-    "output": "Nov  4 20:16:01 NS1-BANK systemd: Started named.service.\nNov  4 20:27:02 NS1-BANK named[43]: dns_rdata_fromtext: /etc/bind/db.banquehorizon.com:17: near 'oops': extra input text\nNov  4 20:27:02 NS1-BANK named[43]: zone banquehorizon.com/IN: loading from master file /etc/bind/db.banquehorizon.com failed: extra input text\nNov  4 20:27:02 NS1-BANK named[43]: zone banquehorizon.com/IN: not loaded due to errors."
+    "output": "Dec 17 18:19:36 NS1-BANK systemd[1]: named.service: Deactivated successfully.\nDec 17 18:30:37 NS1-BANK named[40]: dns_rdata_fromtext: /etc/bind/db.banquehorizon.com:17: near 'oops': extra input text\nDec 17 18:30:37 NS1-BANK named[40]: zone banquehorizon.com/IN: loading from master file /etc/bind/db.banquehorizon.com failed: extra input text\nDec 17 18:30:37 NS1-BANK named[40]: zone banquehorizon.com/IN: not loaded due to errors."
    },
    {
     "id": "15.reload2",
@@ -702,7 +702,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @203.0.113.10 mail.banquehorizon.com +noall +comments +answer",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 43\n;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 2, ADDITIONAL: 3\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; ANSWER SECTION:\nmail.banquehorizon.com.\t3600\tIN\tA\t203.0.113.25"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 429\n;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 2, ADDITIONAL: 3\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 2a840ec8913b7a12010000006b1fe42802e59a57f927b81c (good)\n;; ANSWER SECTION:\nmail.banquehorizon.com.\t3600\tIN\tA\t203.0.113.25"
    },
    {
     "id": "f5.fix",
@@ -765,7 +765,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @10.20.20.53 www.banquehorizon.com +noall +comments",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: REFUSED, id: 44\n;; flags: qr rd; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: REFUSED, id: 138\n;; flags: qr rd; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: fc62ff677af25c71010000006b1fe4194d90cb3db217f8aa (good)"
    },
    {
     "id": "16.refused-local",
@@ -814,7 +814,7 @@
     "dev": "DC1",
     "kind": "ps",
     "cmd": "Get-DnsServerResourceRecord -ZoneName horizon.local",
-    "output": "\nHostName    RecordType Type          Timestamp TimeToLive RecordData                                                           \n--------    ---------- ----          --------- ---------- ----------                                                           \n@           SOA           6                          3600 [8][900][600][86400][3600] ns1.horizon.local hostmaster.horizon.local\ndc1         A             1                          3600 10.20.20.10                                                          \ndns-res     A             1                          3600 10.20.20.53                                                          \nintranet    CNAME         5                          3600 dc1.horizon.local                                                    \npc-guichet1 A             1 11/4/2026 11:01 AM       1200 10.20.10.50                                                          \npc-guichet2 A             1 11/4/2026 11:01 AM       1200 10.20.10.51                                                          \n"
+    "output": "\nHostName    RecordType Type             Timestamp TimeToLive RecordData                                                           \n--------    ---------- ----             --------- ---------- ----------                                                           \n@           SOA           6                             3600 [8][900][600][86400][3600] ns1.horizon.local hostmaster.horizon.local\ndc1         A             1                             3600 10.20.20.10                                                          \ndns-res     A             1                             3600 10.20.20.53                                                          \nintranet    CNAME         5                             3600 dc1.horizon.local                                                    \npc-guichet1 A             1 12/17/2026 7:00:00 PM       1200 10.20.10.50                                                          \npc-guichet2 A             1 12/17/2026 7:00:00 PM       1200 10.20.10.51                                                          \n"
    },
    {
     "id": "16.ns2-zone",
@@ -1031,14 +1031,14 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @203.0.113.10 www.exemple.test +norecurse +noall +comments +answer",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 62\n;; flags: qr aa; QUERY: 1, ANSWER: 1, AUTHORITY: 1, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; ANSWER SECTION:\nwww.exemple.test.\t3600\tIN\tA\t203.0.113.40"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 165\n;; flags: qr aa; QUERY: 1, ANSWER: 1, AUTHORITY: 1, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: f205a14f94813f57010000006b1fe4195aef84b19a43582e (good)\n;; ANSWER SECTION:\nwww.exemple.test.\t3600\tIN\tA\t203.0.113.40"
    },
    {
     "id": "18.before",
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @10.20.20.53 www.exemple.test +noall +comments +answer +authority",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 63\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; AUTHORITY SECTION:\n.\t\t\t10800\tIN\tSOA\ta.root-servers.net. hostmaster.root-servers.net. 2026103101 1800 900 604800 86400"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 166\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 9dfa6bd4b441aea4010000006b1fe41909f184062b064a24 (good)\n;; AUTHORITY SECTION:\n.\t\t\t10800\tIN\tSOA\ta.root-servers.net. hostmaster.root-servers.net. 2026103101 1800 900 604800 86400"
    },
    {
     "id": "18.root-append",
@@ -1066,7 +1066,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @10.20.20.53 www.exemple.test +noall +comments +answer +authority",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 64\n;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 1, ADDITIONAL: 2\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; ANSWER SECTION:\nwww.exemple.test.\t3600\tIN\tA\t203.0.113.40\n\n;; AUTHORITY SECTION:\nexemple.test.\t\t3600\tIN\tNS\tns1.banquehorizon.com."
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 167\n;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 1, ADDITIONAL: 2\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 863fb6b801aa3119010000006b1fe4195c56ee32538c0a2f (good)\n;; ANSWER SECTION:\nwww.exemple.test.\t3600\tIN\tA\t203.0.113.40\n\n;; AUTHORITY SECTION:\nexemple.test.\t\t3600\tIN\tNS\tns1.banquehorizon.com."
    },
    {
     "id": "18.trace",
@@ -1101,7 +1101,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @10.20.20.53 www.exemple.test +noall +comments",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 70\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 173\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 52775cbed813b0b9010000006b1fe4194e718b916d55411c (good)"
    }
   ],
   "I": [
@@ -1117,7 +1117,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @10.20.20.53 www.banquehorizon.com +noall +answer +stats",
-    "output": "www.banquehorizon.com.\t3600\tIN\tCNAME\tweb.banquehorizon.com.\nweb.banquehorizon.com.\t3600\tIN\tA\t203.0.113.20\n;; Query time: 0 msec\n;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)\n;; WHEN: Wed Nov 04 10:28:50 UTC 2026\n;; MSG SIZE  rcvd: 152"
+    "output": "www.banquehorizon.com.\t3600\tIN\tCNAME\tweb.banquehorizon.com.\nweb.banquehorizon.com.\t3600\tIN\tA\t203.0.113.20\n;; Query time: 0 msec\n;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)\n;; WHEN: Mon Dec 14 12:42:02 UTC 2026\n;; MSG SIZE  rcvd: 180"
    },
    {
     "id": "c1.sleep",
@@ -1138,14 +1138,14 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @10.20.20.53 nexiste.banquehorizon.com +noall +comments +authority",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 42\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; AUTHORITY SECTION:\nbanquehorizon.com.\t3600\tIN\tSOA\tns1.banquehorizon.com. hostmaster.banquehorizon.com. 2026103101 7200 900 1209600 3600"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 216\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: c39e6512bdb0d851010000006b1fe41fcb89b62208772d28 (good)\n;; AUTHORITY SECTION:\nbanquehorizon.com.\t3600\tIN\tSOA\tns1.banquehorizon.com. hostmaster.banquehorizon.com. 2026103101 7200 900 1209600 3600"
    },
    {
     "id": "c2.nodata",
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @10.20.20.53 web.banquehorizon.com AAAA +noall +comments +authority",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 43\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; AUTHORITY SECTION:\nbanquehorizon.com.\t3600\tIN\tSOA\tns1.banquehorizon.com. hostmaster.banquehorizon.com. 2026103101 7200 900 1209600 3600"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 217\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 50ce48ceac9a699f010000006b1fe41fab3f2af480e3235f (good)\n;; AUTHORITY SECTION:\nbanquehorizon.com.\t3600\tIN\tSOA\tns1.banquehorizon.com. hostmaster.banquehorizon.com. 2026103101 7200 900 1209600 3600"
    },
    {
     "id": "c2.sleep",
@@ -1159,7 +1159,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @10.20.20.53 nexiste.banquehorizon.com +noall +comments +authority",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 44\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; AUTHORITY SECTION:\nbanquehorizon.com.\t3595\tIN\tSOA\tns1.banquehorizon.com. hostmaster.banquehorizon.com. 2026103101 7200 900 1209600 3600"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 218\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 4389f39c0bc1de66010000006b1fe424fb737665bbc9c4bb (good)\n;; AUTHORITY SECTION:\nbanquehorizon.com.\t3595\tIN\tSOA\tns1.banquehorizon.com. hostmaster.banquehorizon.com. 2026103101 7200 900 1209600 3600"
    },
    {
     "id": "c3.clear",
@@ -1306,7 +1306,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @10.20.20.53 www.broken.com +noall +comments",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: SERVFAIL, id: 50\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: SERVFAIL, id: 229\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: f1fff1f66665afeb010000006b1fe4265275bce4574d2690 (good)"
    },
    {
     "id": "c7.dump",
@@ -1320,7 +1320,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @10.20.20.53 www.broken.com +noall +comments +stats",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: SERVFAIL, id: 59\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; Query time: 0 msec\n;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)\n;; WHEN: Wed Nov 04 10:29:02 UTC 2026\n;; MSG SIZE  rcvd: 43"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: SERVFAIL, id: 240\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: de51730b1a7dd316010000006b1fe426dffb132234539529 (good)\n;; Query time: 0 msec\n;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)\n;; WHEN: Mon Dec 14 12:42:14 UTC 2026\n;; MSG SIZE  rcvd: 71"
    },
    {
     "id": "c7.cleanup",
@@ -1341,7 +1341,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @10.20.20.53 www.broken.com +noall +comments",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 60\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 241\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: b3361a56f25332c6010000006b1fe42689aa316e6405757f (good)"
    }
   ],
   "J": [
@@ -1427,21 +1427,21 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @203.0.113.10 dc1.horizon.local +noall +comments",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: REFUSED, id: 46\n;; flags: qr rd; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: REFUSED, id: 280\n;; flags: qr rd; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: dac25998889d5ac7010000006b1fe41d7603bec810da449b (good)"
    },
    {
     "id": "d3.leases",
     "dev": "DC1",
     "kind": "ps",
     "cmd": "Get-DhcpServerv4Lease -ScopeId 10.20.10.0",
-    "output": "\nIPAddress       : 10.20.10.50\nClientId        : 02:00:00:00:00:6F\nScopeId         : 10.20.10.0\nLeaseExpiryTime : 11/12/2026 10:26 AM\nAddressState    : Active\n\nIPAddress       : 10.20.10.51\nClientId        : 02:00:00:00:00:73\nScopeId         : 10.20.10.0\nLeaseExpiryTime : 11/12/2026 10:26 AM\nAddressState    : Active\n\nIPAddress       : 10.20.10.52\nClientId        : 02:00:00:00:00:77\nScopeId         : 10.20.10.0\nLeaseExpiryTime : 11/12/2026 10:26 AM\nAddressState    : Active\n"
+    "output": "\nIPAddress       : 10.20.10.50\nClientId        : 02:00:00:00:00:6F\nScopeId         : 10.20.10.0\nLeaseExpiryTime : 12/25/2026 6:27:38 PM\nAddressState    : Active\n\nIPAddress       : 10.20.10.51\nClientId        : 02:00:00:00:00:73\nScopeId         : 10.20.10.0\nLeaseExpiryTime : 12/25/2026 6:27:38 PM\nAddressState    : Active\n\nIPAddress       : 10.20.10.52\nClientId        : 02:00:00:00:00:77\nScopeId         : 10.20.10.0\nLeaseExpiryTime : 12/25/2026 6:27:38 PM\nAddressState    : Active\n"
    },
    {
     "id": "d3.records",
     "dev": "DC1",
     "kind": "ps",
     "cmd": "Get-DnsServerResourceRecord -ZoneName horizon.local",
-    "output": "\nHostName    RecordType Type          Timestamp TimeToLive RecordData                                                           \n--------    ---------- ----          --------- ---------- ----------                                                           \n@           SOA           6                          3600 [8][900][600][86400][3600] ns1.horizon.local hostmaster.horizon.local\ndc1         A             1                          3600 10.20.20.10                                                          \ndns-res     A             1                          3600 10.20.20.53                                                          \nintranet    CNAME         5                          3600 dc1.horizon.local                                                    \npc-guichet1 A             1 11/4/2026 10:26 AM       1200 10.20.10.50                                                          \npc-guichet2 A             1 11/4/2026 10:26 AM       1200 10.20.10.51                                                          \n"
+    "output": "\nHostName    RecordType Type             Timestamp TimeToLive RecordData                                                           \n--------    ---------- ----             --------- ---------- ----------                                                           \n@           SOA           6                             3600 [8][900][600][86400][3600] ns1.horizon.local hostmaster.horizon.local\ndc1         A             1                             3600 10.20.20.10                                                          \ndns-res     A             1                             3600 10.20.20.53                                                          \nintranet    CNAME         5                             3600 dc1.horizon.local                                                    \npc-guichet1 A             1 12/17/2026 7:00:00 PM       1200 10.20.10.50                                                          \npc-guichet2 A             1 12/17/2026 7:00:00 PM       1200 10.20.10.51                                                          \n"
    },
    {
     "id": "d3.release",
@@ -1618,7 +1618,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53 & sleep 1; dig @203.0.113.10 many.banquehorizon.com +noedns +norecurse +noall +comments; sleep 1; sudo pkill tcpdump; sleep 1",
-    "output": "[1] 45\n;; Truncated, retrying in TCP mode.\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 52\n;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 2"
+    "output": "[1] 42\ntcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n;; Truncated, retrying in TCP mode.\n;; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 182\n;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 2\n11 packets captured\n11 packets received by filter\n0 packets dropped by kernel\n[1]+  Done                    sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53"
    },
    {
     "id": "f1.read",
@@ -1639,14 +1639,14 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "sudo tcpdump -ni eth0 -w /tmp/dns2.pcap port 53 & sleep 1; dig @10.20.20.53 mail2.banquehorizon.com +short; sleep 1; sudo pkill tcpdump; sleep 1",
-    "output": "[1]+  Done                sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53\n[2] 47\n203.0.113.26"
+    "output": "[1] 44\ntcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n203.0.113.26\n2 packets captured\n2 packets received by filter\n0 packets dropped by kernel\n[1]+  Done                    sudo tcpdump -ni eth0 -w /tmp/dns2.pcap port 53"
    },
    {
     "id": "f2.read",
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "sudo tcpdump -nr /tmp/dns2.pcap",
-    "output": "reading from file /tmp/dns2.pcap, link-type EN10MB (Ethernet), snapshot length 262144\n10:29:29.844169 IP 10.20.10.52.59334 > 10.20.20.53.53: 53+ [1au] A? mail2.banquehorizon.com. (52)\n10:29:29.851316 IP 10.20.20.53.53 > 10.20.10.52.59334: 53 1/2/3 A 203.0.113.26 (136)"
+    "output": "reading from file /tmp/dns2.pcap, link-type EN10MB (Ethernet), snapshot length 262144\n12:42:14.492239 IP 10.20.10.52.58707 > 10.20.20.53.53: 347+ [1au] A? mail2.banquehorizon.com. (64)\n12:42:14.492399 IP 10.20.20.53.53 > 10.20.10.52.58707: 347 1/2/3 A 203.0.113.26 (164)"
    },
    {
     "id": "e2.tc",
@@ -1667,14 +1667,14 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @203.0.113.10 mail.banquehorizon.com +tcp +noall +comments +answer +stats",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 57\n;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 2, ADDITIONAL: 3\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; ANSWER SECTION:\nmail.banquehorizon.com.\t3600\tIN\tA\t203.0.113.25\n\n;; Query time: 0 msec\n;; SERVER: 203.0.113.10#53(203.0.113.10) (TCP)\n;; WHEN: Wed Nov 04 10:29:31 UTC 2026\n;; MSG SIZE  rcvd: 135"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 351\n;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 2, ADDITIONAL: 3\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: ed257bb800a62ff9010000006b1fe428270dbf26e37cdddb (good)\n;; ANSWER SECTION:\nmail.banquehorizon.com.\t3600\tIN\tA\t203.0.113.25\n\n;; Query time: 0 msec\n;; SERVER: 203.0.113.10#53(203.0.113.10) (TCP)\n;; WHEN: Mon Dec 14 12:42:16 UTC 2026\n;; MSG SIZE  rcvd: 163"
    },
    {
     "id": "e2.bufsize",
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @203.0.113.10 many.banquehorizon.com +bufsize=1232 +norecurse +noall +comments",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 58\n;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 3\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 352\n;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 3\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: d6ee12e44a588610010000006b1fe4280826c0ab2ebdfdbb (good)"
    },
    {
     "id": "f1.cleanup",
@@ -1688,14 +1688,14 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "curl -sI http://www.banquehorizon.com/",
-    "output": "HTTP/1.1 301 Moved Permanently\nServer: nginx/1.24.0\nContent-Type: text/html\nLocation: https://www.banquehorizon.com/\nContent-Length: 169\n"
+    "output": "HTTP/1.1 301 Moved Permanently\nServer: nginx/1.24.0\nDate: Wed, 04 Nov 2026 10:22:31 GMT\nContent-Type: text/html\nContent-Length: 169\nConnection: keep-alive\nLocation: https://www.banquehorizon.com/\n"
    },
    {
     "id": "e5.curl-https",
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "curl -skI https://ebanking.banquehorizon.com/",
-    "output": "HTTP/1.1 200 OK\nServer: nginx/1.24.0\nContent-Type: text/html\nStrict-Transport-Security: max-age=31536000; includeSubDomains\nX-Frame-Options: DENY\nCache-Control: no-store\nLast-Modified: Wed, 04 Nov 2026 10:22:24 GMT\nETag: \"6aeb0760-5e4\"\nAccept-Ranges: bytes\nContent-Length: 1508\n"
+    "output": "HTTP/1.1 200 OK\nServer: nginx/1.24.0\nDate: Wed, 04 Nov 2026 10:22:31 GMT\nContent-Type: text/html\nContent-Length: 1508\nLast-Modified: Wed, 04 Nov 2026 10:22:24 GMT\nConnection: keep-alive\nETag: \"6aeb0760-5e4\"\nStrict-Transport-Security: max-age=31536000; includeSubDomains\nX-Frame-Options: DENY\nCache-Control: no-store\nAccept-Ranges: bytes\n"
    },
    {
     "id": "e5.curl-ip",
@@ -1795,7 +1795,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "resolvectl status | grep 'Current DNS'",
-    "output": "  Current DNS Server: 10.20.20.53"
+    "output": "Current DNS Server: 10.20.20.53"
    },
    {
     "id": "f4.dc1-start",
@@ -1830,7 +1830,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @203.0.113.10 mail.banquehorizon.com +noall +comments +answer",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 60\n;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 2, ADDITIONAL: 3\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n;; ANSWER SECTION:\nmail.banquehorizon.com.\t3600\tIN\tA\t203.0.113.25"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 429\n;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 2, ADDITIONAL: 3\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 2a840ec8913b7a12010000006b1fe42802e59a57f927b81c (good)\n;; ANSWER SECTION:\nmail.banquehorizon.com.\t3600\tIN\tA\t203.0.113.25"
    },
    {
     "id": "f5.fix",
@@ -1858,14 +1858,14 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @203.0.113.10 banquehorizon.com ANY +noall +comments",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 62\n;; flags: qr aa rd; QUERY: 1, ANSWER: 7, AUTHORITY: 0, ADDITIONAL: 5\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 431\n;; flags: qr aa rd; QUERY: 1, ANSWER: 7, AUTHORITY: 0, ADDITIONAL: 5\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 04059d118bdc5c4c010000006b1fe428e74c39845f9322a7 (good)"
    },
    {
     "id": "f8.rec-bank",
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @203.0.113.10 www.exemple.test +noall +comments",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: REFUSED, id: 63\n;; flags: qr rd; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: REFUSED, id: 432\n;; flags: qr rd; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: 6446134a808891df010000006b1fe42830358852cb822676 (good)"
    },
    {
     "id": "l.axfr-denied",
@@ -1900,7 +1900,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig @203.0.113.10 www.exemple.test +noall +comments",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: REFUSED, id: 67\n;; flags: qr rd; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: REFUSED, id: 436\n;; flags: qr rd; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n;; WARNING: recursion requested but not available\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: d53f1825c7ea1d38010000006b1fe4282fcff222aeac2058 (good)"
    },
    {
     "id": "l.hide",
@@ -1944,7 +1944,7 @@
     "dev": "PC-CONSEILLER",
     "kind": "sh",
     "cmd": "dig intranet +noall +comments +question",
-    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 40\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 65494\n;; QUESTION SECTION:\n;intranet.\t\t\tIN\tA"
+    "output": ";; Got answer:\n;; ->>HEADER<<- opcode: QUERY, status: SERVFAIL, id: 377\n;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1\n\n;; OPT PSEUDOSECTION:\n; EDNS: version: 0, flags:; udp: 65494\n;; QUESTION SECTION:\n;intranet.\t\t\tIN\tA"
    },
    {
     "id": "m.search",

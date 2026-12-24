@@ -36,14 +36,14 @@ async function laboratoire() {
   new Cable('dmz').connect(fgt.getPort('port3')!, srvDmz.getPort('eth0')!);
 
   await taper(pcLan, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(srvDmz, [
-    'ip addr add 192.168.20.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.20.1',
+    'sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.20.1',
   ]);
-  await srvDmz.executeCommand('systemctl start nginx');
+  await srvDmz.executeCommand('sudo systemctl start nginx');
 
   await taper(fgt, [
     'config system interface',
@@ -90,7 +90,7 @@ async function profilFichiers(fgt: FortiGate): Promise<string[]> {
     'set feature-set flow',
     'set log enable',
     'config rules', 'edit "Bloquer-Executables"',
-    'set protocol http-get http-post',
+    'set protocol http ftp',
     'set action block',
     'set direction any',
     'set file-type "exe" "msi"',
@@ -138,9 +138,9 @@ describe('TP 12 — bloquer pour de vrai, sans licence', () => {
 
   it('etape 4 : une URL de la liste est REELLEMENT bloquee', async () => {
     const { fgt, pcLan, srvDmz } = await laboratoire();
-    await taper(srvDmz, ['ip addr add 192.168.20.11/24 dev eth0']);
+    await taper(srvDmz, ['sudo ip addr add 192.168.20.11/24 dev eth0']);
     await taper(fgt, [
-      'config system dns-server', 'edit "port2"', 'set mode forward-only', 'next', 'end',
+      'config system dns-server', 'edit "port2"', 'set mode recursive', 'next', 'end',
       'config system dns-database', 'edit "z"', 'set domain "example.com"',
       'set type primary', 'config dns-entry', 'edit 1',
       'set hostname "www"', 'set ip 192.168.20.10', 'next', 'end', 'next', 'end',
@@ -204,12 +204,12 @@ describe('TP 12 — bloquer pour de vrai, sans licence', () => {
   it('etape 6 : un profil de filtrage de fichiers se declare', async () => {
     const { fgt } = await laboratoire();
     propre(await profilFichiers(fgt));
-    const conf = await fgt.executeCommand('show file-filter profile FF-Lab');
+    const conf = await fgt.executeCommand('show full-configuration file-filter profile FF-Lab');
     expect(conf).toContain('set feature-set flow');
     expect(conf).toContain('edit "Bloquer-Executables"');
     expect(conf).toContain('set action block');
     expect(conf).toMatch(/set file-type .*exe/);
-    expect(conf).toContain('set protocol http-get http-post');
+    expect(conf).toContain('set protocol http ftp');
   });
 
   it('etape 7 : un executable DEGUISE en image est bloque', async () => {

@@ -1,227 +1,457 @@
-/**
- * SudoersGrammar — structured parser for sudoers-format text.
- *
- * `PwGrCheck.ts`'s `validateSudoersLine` only answers "is this line
- * syntactically valid" (for `visudo -c`) — it throws its parse away. The
- * real policy engine (`SudoPolicyEngine.ts`) needs the parsed *fields*
- * (users, hosts, runas, tags, commands) and alias definitions to actually
- * decide who can run what, so this is a second, structure-preserving
- * parser over the same grammar rather than a reuse of that one.
- *
- * Grammar covered (single cmndspec per rule line — chained cmndspecs
- * separated by `:` on one line are not supported, matching the existing
- * syntax validator's documented limitation):
- *   User_Alias|Host_Alias|Runas_Alias|Cmnd_Alias NAME = item, item, ...
- *   Defaults [flag | key=value], ...
- *   user_list host_list = [(runas_list)] [TAG:]* cmnd_list
- */
+import { SudoersLexer, type SudoersToken, type SudoersTokenType } from './SudoersLexer';
 
 export type AliasKind = 'User_Alias' | 'Host_Alias' | 'Runas_Alias' | 'Cmnd_Alias';
 
-/** A single list entry, e.g. `!INTERDITES` → { negated: true, token: 'INTERDITES' }. */
-export interface ListItem {
-  negated: boolean;
-  token: string;
+export type MemberKind = 'all' | 'alias' | 'word' | 'group' | 'netgroup' | 'network' | 'command' | 'self';
+
+export interface CommandDigest {
+  readonly algorithm: string;
+  readonly value: string;
 }
 
-export interface RuleTags {
-  nopasswd?: boolean;
-  noexec?: boolean;
+export interface SudoersMember {
+  readonly kind: MemberKind;
+  readonly name: string;
+  readonly negated: boolean;
+  readonly args: string | null;
+  readonly digests: readonly CommandDigest[];
 }
 
-export interface SudoersRule {
-  users: ListItem[];
-  hosts: ListItem[];
-  /** null = rule specifies no explicit Runas_Spec — real sudoers defaults to root. */
-  runasUsers: ListItem[] | null;
-  runasGroups: ListItem[] | null;
-  tags: RuleTags;
-  cmnds: ListItem[];
-  sourceFile: string;
-  lineNo: number;
+export interface CommandTags {
+  readonly nopasswd?: boolean;
+  readonly noexec?: boolean;
+  readonly intercept?: boolean;
+  readonly setenv?: boolean;
+  readonly logInput?: boolean;
+  readonly logOutput?: boolean;
+  readonly mail?: boolean;
+  readonly follow?: boolean;
 }
 
-export interface DefaultsConfig {
-  logfile?: string;
-  flags: Set<string>;
+export interface CommandOptions {
+  readonly timeout?: number;
+  readonly notBefore?: number;
+  readonly notAfter?: number;
+  readonly cwd?: string;
+  readonly chroot?: string;
 }
 
-export interface AliasTable {
-  User_Alias: Map<string, ListItem[]>;
-  Host_Alias: Map<string, ListItem[]>;
-  Runas_Alias: Map<string, ListItem[]>;
-  Cmnd_Alias: Map<string, ListItem[]>;
+export interface CommandSpec {
+  readonly runasUsers: readonly SudoersMember[] | null;
+  readonly runasGroups: readonly SudoersMember[] | null;
+  readonly tags: CommandTags;
+  readonly options: CommandOptions;
+  readonly command: SudoersMember;
 }
 
-export interface ParsedSudoers {
-  aliases: AliasTable;
-  rules: SudoersRule[];
-  defaults: DefaultsConfig;
+export interface SudoersPrivilege {
+  readonly hosts: readonly SudoersMember[];
+  readonly commands: readonly CommandSpec[];
 }
 
-export interface SudoersParseError {
-  file: string;
-  lineNo: number;
-  message: string;
+interface Placed {
+  readonly file: string;
+  readonly line: number;
+  readonly column: number;
 }
 
-function emptyAliasTable(): AliasTable {
-  return {
-    User_Alias: new Map(),
-    Host_Alias: new Map(),
-    Runas_Alias: new Map(),
-    Cmnd_Alias: new Map(),
-  };
+export interface UserSpec extends Placed {
+  readonly users: readonly SudoersMember[];
+  readonly privileges: readonly SudoersPrivilege[];
 }
 
-const ALIAS_NAME_RE = /^[A-Z][A-Z0-9_]*$/;
-/** A list item: optional `!`, then a bare word (name/alias/%group,
- *  optionally a `host/NN` CIDR for Host_Alias entries) or an absolute-path
- *  command optionally followed by a space-separated glob argument pattern
- *  (`/bin/cat /etc/*`). */
-const LIST_ITEM_RE = /^(!*)(ALL|[A-Z][A-Z0-9_]*|%?[\w.\-]+(?:\/\d{1,2})?(?::%?[\w.\-]+)?|\/\S+(?:\s+\S+)*)$/;
-
-function parseListItems(raw: string): ListItem[] | null {
-  const items = splitTopLevel(raw, ',');
-  const out: ListItem[] = [];
-  for (const item of items) {
-    const trimmed = item.trim();
-    if (!trimmed) return null;
-    const m = LIST_ITEM_RE.exec(trimmed);
-    if (!m) return null;
-    const negated = m[1].length % 2 === 1;
-    out.push({ negated, token: m[2] });
-  }
-  return out.length > 0 ? out : null;
+export interface SudoersAlias extends Placed {
+  readonly kind: AliasKind;
+  readonly name: string;
+  readonly members: readonly SudoersMember[];
 }
 
-/** Split on a top-level separator character, honouring that command
- *  items may themselves contain commas inside a glob pattern only in
- *  theory — sudoers doesn't quote them, so a plain split is faithful. */
-function splitTopLevel(raw: string, sep: string): string[] {
-  return raw.split(sep);
+export type DefaultsScopeKind = 'user' | 'host' | 'runas' | 'command';
+
+export interface DefaultsScope {
+  readonly kind: DefaultsScopeKind;
+  readonly members: readonly SudoersMember[];
 }
 
-function parseLine(rawLine: string, sourceFile: string, lineNo: number): {
-  kind: 'blank' | 'alias' | 'defaults' | 'rule';
-  alias?: { kind: AliasKind; name: string; items: ListItem[] };
-  rule?: SudoersRule;
-  defaultsFlags?: string[];
-  error?: string;
-} {
-  const trimmed = rawLine.trim();
-  if (trimmed.length === 0 || trimmed.startsWith('#') && !/^#include(dir)?\s+\S+$/.test(trimmed)) {
-    return { kind: 'blank' };
-  }
-  if (/^#include(dir)?\s+\S+$/.test(trimmed) || /^@include(dir)?\s+\S+$/.test(trimmed)) {
-    return { kind: 'blank' };
-  }
-
-  const aliasMatch = /^(User_Alias|Host_Alias|Runas_Alias|Cmnd_Alias)\s+([A-Za-z_][\w]*)\s*=\s*(.+)$/.exec(trimmed);
-  if (aliasMatch) {
-    const [, kindRaw, name, rhs] = aliasMatch;
-    if (!ALIAS_NAME_RE.test(name)) return { kind: 'alias', error: `invalid alias name '${name}'` };
-    const items = parseListItems(rhs);
-    if (!items) return { kind: 'alias', error: `invalid alias definition for '${name}'` };
-    return { kind: 'alias', alias: { kind: kindRaw as AliasKind, name, items } };
-  }
-
-  if (/^Defaults\b/.test(trimmed)) {
-    const rest = trimmed.slice('Defaults'.length).replace(/^[:@>][\w.\-]+/, '').trim();
-    if (rest.length === 0) return { kind: 'defaults', error: 'empty Defaults entry' };
-    return { kind: 'defaults', defaultsFlags: splitTopLevel(rest, ',').map((s) => s.trim()).filter(Boolean) };
-  }
-
-  const eq = trimmed.indexOf('=');
-  if (eq === -1) return { kind: 'rule', error: `expected '=' (user host = privileges)` };
-  const left = trimmed.slice(0, eq).trim();
-  const right = trimmed.slice(eq + 1).trim();
-
-  const leftParts = left.split(/\s+/);
-  if (leftParts.length < 2) return { kind: 'rule', error: `expected 'user host' before '='` };
-  const hostRaw = leftParts.pop()!;
-  const userRaw = leftParts.join(' ');
-  const users = parseListItems(userRaw);
-  const hosts = parseListItems(hostRaw);
-  if (!users) return { kind: 'rule', error: `invalid user list '${userRaw}'` };
-  if (!hosts) return { kind: 'rule', error: `invalid host list '${hostRaw}'` };
-
-  if (right.length === 0) return { kind: 'rule', error: `empty privilege specification after '='` };
-  let privileges = right;
-  let runasUsers: ListItem[] | null = null;
-  let runasGroups: ListItem[] | null = null;
-  const runasMatch = /^\(([^)]*)\)\s*/.exec(privileges);
-  if (privileges.startsWith('(') && !runasMatch) return { kind: 'rule', error: `unbalanced parentheses in Runas list` };
-  if (runasMatch) {
-    const runasRaw = runasMatch[1].trim();
-    if (runasRaw.length === 0) return { kind: 'rule', error: `empty Runas list` };
-    const [usersPart, groupsPart] = splitRunas(runasRaw);
-    runasUsers = parseListItems(usersPart);
-    runasGroups = groupsPart !== null ? parseListItems(groupsPart) : null;
-    if (!runasUsers) return { kind: 'rule', error: `invalid Runas list '${runasRaw}'` };
-    privileges = privileges.slice(runasMatch[0].length);
-  }
-
-  const tags: RuleTags = {};
-  const tagRe = /^(NOPASSWD|PASSWD|NOEXEC|EXEC|SETENV|NOSETENV|LOG_INPUT|NOLOG_INPUT|LOG_OUTPUT|NOLOG_OUTPUT):\s*/;
-  let m: RegExpExecArray | null;
-  while ((m = tagRe.exec(privileges))) {
-    if (m[1] === 'NOPASSWD') tags.nopasswd = true;
-    if (m[1] === 'PASSWD') tags.nopasswd = false;
-    if (m[1] === 'NOEXEC') tags.noexec = true;
-    privileges = privileges.slice(m[0].length);
-  }
-
-  const cmnds = parseListItems(privileges.trim());
-  if (!cmnds) return { kind: 'rule', error: `invalid command list '${privileges.trim()}'` };
-
-  return {
-    kind: 'rule',
-    rule: { users, hosts, runasUsers, runasGroups, tags, cmnds, sourceFile, lineNo },
-  };
+export interface DefaultsSetting extends Placed {
+  readonly name: string;
+  readonly negated: boolean;
+  readonly operator: '=' | '+=' | '-=' | null;
+  readonly value: string | null;
+  readonly scope: DefaultsScope | null;
 }
 
-/** `(user1,user2:group1,group2)` — colon separates the runas-user part
- *  from an optional runas-group part. */
-function splitRunas(raw: string): [string, string | null] {
-  // Find a colon that isn't part of a bare `user:group` single-item form
-  // consumed by LIST_ITEM_RE — for a runas list, a top-level `:` only
-  // ever appears once, separating users from groups.
-  const idx = raw.indexOf(':');
-  if (idx === -1) return [raw, null];
-  // A single `user:group` pair (no comma) is one runas *user* entry with
-  // an inline primary-group override in real sudoers, not a users:groups
-  // split — but for the simulator's needs (no per-entry group override),
-  // treat a lone colon as the users/groups separator.
-  return [raw.slice(0, idx), raw.slice(idx + 1)];
+export interface SudoersTree {
+  readonly aliases: ReadonlyMap<string, SudoersAlias>;
+  readonly userSpecs: readonly UserSpec[];
+  readonly defaults: readonly DefaultsSetting[];
 }
 
-export function parseSudoersText(content: string, sourceFile: string): { parsed: ParsedSudoers; errors: SudoersParseError[] } {
-  const aliases = emptyAliasTable();
-  const rules: SudoersRule[] = [];
-  const defaults: DefaultsConfig = { flags: new Set() };
-  const errors: SudoersParseError[] = [];
+export type SudoersDiagnostic =
+  | { readonly kind: 'syntax'; readonly file: string; readonly line: number; readonly lines: readonly string[] }
+  | { readonly kind: 'warning'; readonly file: string; readonly line: number; readonly text: string };
 
-  const lines = content.split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    const lineNo = i + 1;
-    const result = parseLine(lines[i], sourceFile, lineNo);
-    if (result.error) {
-      errors.push({ file: sourceFile, lineNo, message: result.error });
-      continue;
+export interface IncludedFile {
+  readonly path: string;
+  readonly content: string;
+}
+
+export type IncludeOpener = (path: string, directory: boolean, from: string, report: (diagnostic: string) => void) => readonly IncludedFile[] | null;
+
+export function aliasKey(kind: AliasKind, name: string): string {
+  return `${kind} ${name}`;
+}
+
+export function commandText(member: SudoersMember): string {
+  if (member.kind === 'all') return 'ALL';
+  return member.args === null ? member.name : `${member.name} ${member.args}`;
+}
+
+const SECONDS: Readonly<Record<string, number>> = { d: 86_400, h: 3_600, m: 60, s: 1 };
+const INT_MAX = 2_147_483_647;
+const MAX_INCLUDE_DEPTH = 128;
+const MAX_TILDES = 127;
+
+const TAG_EFFECTS: Readonly<Record<string, readonly [keyof CommandTags, boolean]>> = {
+  NOPASSWD: ['nopasswd', true], PASSWD: ['nopasswd', false], NOEXEC: ['noexec', true], EXEC: ['noexec', false],
+  INTERCEPT: ['intercept', true], NOINTERCEPT: ['intercept', false], SETENV: ['setenv', true], NOSETENV: ['setenv', false],
+  LOG_INPUT: ['logInput', true], NOLOG_INPUT: ['logInput', false], LOG_OUTPUT: ['logOutput', true], NOLOG_OUTPUT: ['logOutput', false],
+  MAIL: ['mail', true], NOMAIL: ['mail', false], FOLLOW: ['follow', true], NOFOLLOW: ['follow', false],
+};
+
+const DEFAULTS_KINDS: Readonly<Partial<Record<SudoersTokenType, DefaultsScopeKind | null>>> = {
+  DEFAULTS: null, DEFAULTS_USER: 'user', DEFAULTS_HOST: 'host', DEFAULTS_RUNAS: 'runas', DEFAULTS_CMND: 'command',
+};
+
+const ALIAS_KINDS: Readonly<Partial<Record<SudoersTokenType, AliasKind>>> = {
+  USERALIAS: 'User_Alias', HOSTALIAS: 'Host_Alias', RUNASALIAS: 'Runas_Alias', CMNDALIAS: 'Cmnd_Alias',
+};
+
+const RESERVED_WORDS: ReadonlySet<SudoersTokenType> = new Set(['ALL', 'CHROOT', 'CWD', 'TIMEOUT', 'NOTBEFORE', 'NOTAFTER', 'ROLE', 'TYPE']);
+
+const USER_TOKENS: Readonly<Partial<Record<SudoersTokenType, MemberKind>>> = {
+  ALIAS: 'alias', ALL: 'all', NETGROUP: 'netgroup', USERGROUP: 'group', WORD: 'word',
+};
+const HOST_TOKENS: Readonly<Partial<Record<SudoersTokenType, MemberKind>>> = {
+  ALIAS: 'alias', ALL: 'all', NETGROUP: 'netgroup', NTWKADDR: 'network', WORD: 'word',
+};
+const GROUP_TOKENS: Readonly<Partial<Record<SudoersTokenType, MemberKind>>> = { ALIAS: 'alias', ALL: 'all', WORD: 'word' };
+const COMMAND_TOKENS: Readonly<Partial<Record<SudoersTokenType, MemberKind>>> = { ALIAS: 'alias', ALL: 'all', COMMAND: 'command' };
+
+function parseTimeout(text: string): number | 'invalid' | 'too-large' {
+  let total = 0;
+  let rest = text;
+  let unit = 0;
+  const units = 'dhms';
+  do {
+    const part = /^\s*([+-]?\d+)(.?)/.exec(rest);
+    if (part === null) return 'invalid';
+    const amount = Number(part[1]);
+    if (amount < 0 || amount > INT_MAX) return 'too-large';
+    rest = rest.slice(part[0].length);
+    let seconds = amount;
+    if (part[2] !== '') {
+      unit = units.indexOf(part[2].toLowerCase(), unit);
+      if (unit === -1) return 'invalid';
+      seconds = amount * SECONDS[units[unit]];
     }
-    if (result.kind === 'alias' && result.alias) {
-      aliases[result.alias.kind].set(result.alias.name, result.alias.items);
-    } else if (result.kind === 'defaults' && result.defaultsFlags) {
-      for (const flag of result.defaultsFlags) {
-        const kv = /^logfile\s*=\s*"?([^"]+)"?$/.exec(flag);
-        if (kv) defaults.logfile = kv[1];
-        else defaults.flags.add(flag);
+    total += seconds;
+    if (total > INT_MAX) return 'too-large';
+  } while (rest !== '');
+  return total;
+}
+
+function parseGeneralizedTime(text: string): number | null {
+  const parts = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})?(\d{2})?(?:[.,](\d+))?(Z|[+-]\d{2}(?:\d{2})?)?$/.exec(text);
+  if (parts === null) return null;
+  const [, year, month, day, hour, minute = '0', second = '0', , zone = 'Z'] = parts;
+  const fields = [Number(month), Number(day), Number(hour), Number(minute), Number(second)];
+  if (fields[0] < 1 || fields[0] > 12 || fields[1] < 1 || fields[1] > 31 || fields[2] > 23 || fields[3] > 59 || fields[4] > 59) return null;
+  const offset = zone === 'Z' ? 0 : (zone[0] === '-' ? -1 : 1) * (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(3, 5) || '0'));
+  return Date.UTC(Number(year), fields[0] - 1, fields[1], fields[2], fields[3], fields[4]) - offset * 60_000;
+}
+
+class Unwinding extends Error {}
+
+class SudoersParser {
+  readonly aliases = new Map<string, SudoersAlias>();
+  readonly userSpecs: UserSpec[] = [];
+  readonly defaults: DefaultsSetting[] = [];
+  readonly files: string[] = [];
+  readonly diagnostics: SudoersDiagnostic[] = [];
+  failed = false;
+  unreadable = false;
+  private lexer = new SudoersLexer('');
+  private lookahead: SudoersToken | null = null;
+  private latest: SudoersToken | null = null;
+  private file = '';
+
+  constructor(private readonly open: IncludeOpener) {}
+
+  parseFile(file: string, content: string, depth = 0): void {
+    const outer = { lexer: this.lexer, lookahead: this.lookahead, latest: this.latest, file: this.file };
+    this.lexer = new SudoersLexer(content);
+    this.lookahead = null;
+    this.latest = null;
+    this.file = file;
+    this.files.push(file);
+    while (this.peek().type !== 'EOF') this.entry(depth);
+    ({ lexer: this.lexer, lookahead: this.lookahead, latest: this.latest, file: this.file } = outer);
+  }
+
+  private peek(): SudoersToken {
+    if (this.lookahead === null) {
+      this.lookahead = this.lexer.next();
+      this.latest = this.lookahead;
+    }
+    return this.lookahead;
+  }
+
+  private take(): SudoersToken {
+    const token = this.peek();
+    this.lookahead = null;
+    return token;
+  }
+
+  private accept(type: SudoersTokenType): boolean {
+    if (this.peek().type !== type) return false;
+    this.take();
+    return true;
+  }
+
+  private expect(type: SudoersTokenType): SudoersToken {
+    if (this.peek().type !== type) this.refuse();
+    return this.take();
+  }
+
+  private refuse(message?: string): never {
+    this.report(message);
+    throw new Unwinding();
+  }
+
+  private report(message = 'syntax error'): void {
+    this.failed = true;
+    const token = this.latest!;
+    const text = message === 'syntax error' && token.type === 'ERROR' ? token.text : message;
+    const width = Math.min(Math.max(token.end - token.start - 1, 0), MAX_TILDES);
+    this.diagnostics.push({
+      kind: 'syntax', file: this.file, line: token.line,
+      lines: [`${this.file}:${token.line}:${token.start + 1}: ${text}`, token.source.replace(/\n$/, ''), `${' '.repeat(token.start)}^${'~'.repeat(width)}`],
+    });
+  }
+
+  private entry(depth: number): void {
+    try {
+      this.statement(depth);
+    } catch (error) {
+      if (!(error instanceof Unwinding)) throw error;
+      while (this.peek().type !== '\n' && this.peek().type !== 'EOF') this.take();
+      this.accept('\n');
+    }
+  }
+
+  private statement(depth: number): void {
+    const { type } = this.peek();
+    if (type === '\n') { this.take(); return; }
+    if (type === 'INCLUDE' || type === 'INCLUDEDIR') { this.include(type === 'INCLUDEDIR', depth); return; }
+    const scope = DEFAULTS_KINDS[type];
+    if (scope !== undefined) { this.defaultsEntry(scope); return; }
+    const alias = ALIAS_KINDS[type];
+    if (alias !== undefined) { this.aliasDefinitions(alias); return; }
+    this.userSpec();
+  }
+
+  private include(directory: boolean, depth: number): void {
+    this.take();
+    const path = this.expect('WORD').text;
+    if (this.peek().type !== '\n') {
+      this.report();
+      while (this.peek().type !== '\n' && this.peek().type !== 'EOF') this.take();
+    }
+    const line = this.take().line;
+    if (depth > MAX_INCLUDE_DEPTH) {
+      this.failed = true;
+      this.unreadable = true;
+      this.diagnostics.push({ kind: 'warning', file: this.file, line, text: `${path}: too many levels of includes` });
+      return;
+    }
+    const from = this.file;
+    const files = this.open(path, directory, from, (text) => { this.diagnostics.push({ kind: 'warning', file: from, line, text }); });
+    if (files === null) { this.failed = true; this.unreadable = true; }
+    for (const included of files ?? []) this.parseFile(included.path, included.content, depth + 1);
+  }
+
+  private defaultsEntry(kind: DefaultsScopeKind | null): void {
+    this.take();
+    const members = kind === null ? null : kind === 'command' ? this.memberList(() => this.commandMember())
+      : this.memberList(() => this.member(kind === 'host' ? HOST_TOKENS : USER_TOKENS));
+    const scope = kind === null || members === null ? null : { kind, members };
+    const settings: DefaultsSetting[] = [];
+    do settings.push(this.setting(scope)); while (this.accept(','));
+    this.expect('\n');
+    this.defaults.push(...settings);
+  }
+
+  private setting(scope: DefaultsScope | null): DefaultsSetting {
+    if (this.accept('!')) {
+      const name = this.expect('DEFVAR').text;
+      return { name, negated: true, operator: null, value: null, scope, ...this.place() };
+    }
+    const name = this.expect('DEFVAR').text;
+    const { type } = this.peek();
+    if (type !== '=' && type !== '+' && type !== '-') return { name, negated: false, operator: null, value: null, scope, ...this.place() };
+    this.take();
+    const value = this.expect('WORD').text;
+    return { name, negated: false, operator: type === '=' ? '=' : type === '+' ? '+=' : '-=', value, scope, ...this.place() };
+  }
+
+  private place(): Placed {
+    const token = this.latest!;
+    return { file: this.file, line: token.line, column: token.start + 1 };
+  }
+
+  private aliasDefinitions(kind: AliasKind): void {
+    this.take();
+    do {
+      const token = this.peek();
+      if (RESERVED_WORDS.has(token.type)) this.refuse(`syntax error, reserved word ${token.text} used as an alias name`);
+      const name = this.expect('ALIAS').text;
+      const place = this.place();
+      this.expect('=');
+      const members = kind === 'Cmnd_Alias' ? this.memberList(() => this.commandMember())
+        : this.memberList(() => this.member(kind === 'Host_Alias' ? HOST_TOKENS : USER_TOKENS));
+      if (this.aliases.has(aliasKey(kind, name))) this.refuse(`Alias "${name}" already defined`);
+      this.aliases.set(aliasKey(kind, name), { kind, name, members, ...place });
+    } while (this.accept(':'));
+    this.expect('\n');
+  }
+
+  private userSpec(): void {
+    const users = this.memberList(() => this.member(USER_TOKENS));
+    const privileges = [this.privilege()];
+    while (this.accept(':')) {
+      try {
+        privileges.push(this.privilege());
+      } catch (error) {
+        if (!(error instanceof Unwinding)) throw error;
       }
-    } else if (result.kind === 'rule' && result.rule) {
-      rules.push(result.rule);
     }
+    const end = this.expect('\n');
+    this.userSpecs.push({ users, privileges, file: this.file, line: end.line + 1, column: end.start + 1 });
   }
 
-  return { parsed: { aliases, rules, defaults }, errors };
+  private memberList(read: () => SudoersMember): SudoersMember[] {
+    const members = [read()];
+    while (this.accept(',')) members.push(read());
+    return members;
+  }
+
+  private member(kinds: Readonly<Partial<Record<SudoersTokenType, MemberKind>>>): SudoersMember {
+    const negated = this.accept('!');
+    const kind = kinds[this.peek().type];
+    if (kind === undefined) this.refuse();
+    return { kind, name: this.take().text, negated, args: null, digests: [] };
+  }
+
+  private commandMember(): SudoersMember {
+    const digests: CommandDigest[] = [];
+    if (this.peek().type === 'DIGEST_TYPE') {
+      do {
+        const algorithm = this.expect('DIGEST_TYPE').text;
+        this.expect(':');
+        digests.push({ algorithm, value: this.expect('DIGEST').text });
+      } while (this.accept(','));
+    }
+    const negated = this.accept('!');
+    const kind = COMMAND_TOKENS[this.peek().type];
+    if (kind === undefined) this.refuse();
+    const token = this.take();
+    if (digests.length > 0 && kind === 'alias') this.refuse('a digest requires a path name');
+    return { kind, name: token.text, negated, args: token.args, digests };
+  }
+
+  private privilege(): SudoersPrivilege {
+    const hosts = this.memberList(() => this.member(HOST_TOKENS));
+    this.expect('=');
+    const commands: CommandSpec[] = [];
+    do commands.push(this.commandSpec(commands.at(-1))); while (this.accept(','));
+    return { hosts, commands };
+  }
+
+  private commandSpec(previous: CommandSpec | undefined): CommandSpec {
+    const runas = this.runas();
+    const options = this.options();
+    const tags: { -readonly [K in keyof CommandTags]: boolean } = {};
+    while (this.peek().type === 'TAG') {
+      const [name, value] = TAG_EFFECTS[this.take().text];
+      tags[name] = value;
+    }
+    const command = this.commandMember();
+    const inherits = runas.users === null && runas.groups === null;
+    return {
+      runasUsers: inherits ? previous?.runasUsers ?? null : runas.users,
+      runasGroups: inherits ? previous?.runasGroups ?? null : runas.groups,
+      tags: { ...previous?.tags, ...tags }, options: { ...previous?.options, ...options }, command,
+    };
+  }
+
+  private runas(): { readonly users: SudoersMember[] | null; readonly groups: SudoersMember[] | null } {
+    if (!this.accept('(')) return { users: null, groups: null };
+    const oneself: SudoersMember = { kind: 'self', name: '', negated: false, args: null, digests: [] };
+    if (this.accept(')')) return { users: [oneself], groups: null };
+    const users = this.peek().type === ':' ? null : this.memberList(() => this.member(USER_TOKENS));
+    if (!this.accept(':')) { this.expect(')'); return { users, groups: null }; }
+    if (users === null && this.accept(')')) return { users: [oneself], groups: null };
+    const groups = this.memberList(() => this.member(GROUP_TOKENS));
+    this.expect(')');
+    return { users, groups };
+  }
+
+  private options(): CommandOptions {
+    const options: { timeout?: number; notBefore?: number; notAfter?: number; cwd?: string; chroot?: string } = {};
+    for (;;) {
+      const { type } = this.peek();
+      if (type !== 'CWD' && type !== 'CHROOT' && type !== 'TIMEOUT' && type !== 'NOTBEFORE' && type !== 'NOTAFTER' && type !== 'ROLE' && type !== 'TYPE') return options;
+      this.take();
+      this.expect('=');
+      const value = this.expect('WORD').text;
+      if (type === 'CWD' || type === 'CHROOT') {
+        if (!/^[/~]/.test(value) && value !== '*') this.refuse(`values for "${type}" must start with a '/', '~', or '*'`);
+        options[type === 'CWD' ? 'cwd' : 'chroot'] = value;
+      } else if (type === 'TIMEOUT') {
+        const timeout = parseTimeout(value);
+        if (typeof timeout === 'string') this.refuse(timeout === 'too-large' ? 'timeout value too large' : 'invalid timeout value');
+        options.timeout = timeout;
+      } else if (type === 'NOTBEFORE' || type === 'NOTAFTER') {
+        const instant = parseGeneralizedTime(value);
+        if (instant === null) this.refuse(`invalid ${type.toLowerCase()} value`);
+        options[type === 'NOTBEFORE' ? 'notBefore' : 'notAfter'] = instant;
+      }
+    }
+  }
+}
+
+export interface ParsedSudoers extends SudoersTree {
+  readonly files: readonly string[];
+  readonly diagnostics: readonly SudoersDiagnostic[];
+  readonly failed: boolean;
+  readonly unreadable: boolean;
+}
+
+export function parseSudoers(file: string, content: string, open: IncludeOpener = () => []): ParsedSudoers {
+  const parser = new SudoersParser(open);
+  parser.parseFile(file, content);
+  return { aliases: parser.aliases, userSpecs: parser.userSpecs, defaults: parser.defaults, files: parser.files, diagnostics: parser.diagnostics, failed: parser.failed, unreadable: parser.unreadable };
+}
+
+const SUDOERS_QUOTED = ':\\,=#"';
+
+export function quoted(text: string, special: string = SUDOERS_QUOTED): string {
+  return [...text].map((character) => (special.includes(character) ? `\\${character}` : character)).join('');
+}
+
+export function formatDefaultsSetting(setting: DefaultsSetting): string {
+  if (setting.value === null || setting.operator === null) return `${setting.negated ? '!' : ''}${setting.name}`;
+  const value = /[ \t]/.test(setting.value) ? `"${quoted(setting.value, '"')}"` : quoted(setting.value);
+  return `${setting.name}${setting.operator}${value}`;
 }

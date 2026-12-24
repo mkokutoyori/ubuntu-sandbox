@@ -12,6 +12,7 @@
  * an unknown parameter before the port too (non-regression of the unused-parameter report).
  */
 import { readFileSync } from 'node:fs';
+import { bytesToFileText, fileTextByteLength } from '@/crypto/encoding';
 import { describe, expect, it } from 'vitest';
 import { LabHost, LabNetwork, startRsyslog, submitLocal, type LabEngine } from './_helpers/rsyslogLab';
 
@@ -20,7 +21,7 @@ const gcrypt = JSON.parse(readFileSync('src/__tests__/support/oracle/rsyslog-cry
 const openssl = JSON.parse(readFileSync('src/__tests__/support/oracle/rsyslog-crypto/openssl-3.0.13.json', 'utf8')) as { transcripts: Transcript[] };
 
 const TEMPLATE = 'template(name="probe" type="string" string="%rawmsg%\\n")\n';
-const bytesText = (hex: string): string => Buffer.from(hex, 'hex').toString('latin1');
+const bytesText = (hex: string): string => bytesToFileText(Buffer.from(hex, 'hex'));
 
 function lab(action: string, host = new LabHost('10.0.0.1', new LabNetwork())): { host: LabHost; engine: LabEngine } {
   return { host, engine: startRsyslog(host, `${TEMPLATE}${action}\n`) };
@@ -94,16 +95,16 @@ describe('what the encinfo file records', () => {
   it('gets a second block when the file is opened again in append mode, END being the size of the file at close', () => {
     const first = run('cry.provider="gcry"', transcript);
     first.engine.engine.stop();
-    const firstSize = (first.host.fileSystem.get('/var/log/enc.log') ?? '').length;
+    const firstSize = fileTextByteLength(first.host.fileSystem.get('/var/log/enc.log') ?? '');
     const second = run('cry.provider="gcry"', { ...transcript, lines: [transcript.lines[1]] }, first.host);
     second.engine.engine.stop();
     const blocks = (second.host.fileSystem.get('/var/log/enc.log.encinfo') ?? '').split('\n').filter((line) => line !== '');
     expect(blocks).toEqual([
       'FILETYPE:rsyslog-enrcyption-info',
       'IV:ffffff1fffffff1fffffff1fffffff1f', `END:${firstSize}`,
-      'IV:ffffff1fffffff1fffffff1fffffff1f', `END:${(second.host.fileSystem.get('/var/log/enc.log') ?? '').length}`,
+      'IV:ffffff1fffffff1fffffff1fffffff1f', `END:${fileTextByteLength(second.host.fileSystem.get('/var/log/enc.log') ?? '')}`,
     ]);
-    expect((second.host.fileSystem.get('/var/log/enc.log') ?? '').length).toBeGreaterThan(firstSize);
+    expect(fileTextByteLength(second.host.fileSystem.get('/var/log/enc.log') ?? '')).toBeGreaterThan(firstSize);
   });
 
   it('a file that is not an encinfo file stops the log from being opened', () => {

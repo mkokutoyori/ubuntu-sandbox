@@ -23,17 +23,27 @@
  * database when needed.
  */
 
+import type { ListenerLogEntry } from '@/database/oracle/listener/ListenerControl';
+import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileModes';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
+import type { Errno } from '@/network/core/Errno';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
-import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
-import { parseSize } from '@/database/oracle/views/_fileSize';
+import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
+import { alertXmlMessage, databaseAlertXmlPath, type AlertLogEntry } from '@/database/oracle/alert/AlertLog';
+import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, oracleError } from '@/database/oracle/OracleConfig';
+import { hostNowMs, hostOffsetLabel, hostWallDate } from '@/database/oracle/time/OracleHostClock';
+import { osAuditFileName } from '@/database/oracle/security/audit/OsAuditFile';
+import { datafileBytesOnDisk, declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
+import type { ByteRange } from '@/network/devices/linux/VirtualFileSystem';
 import { renderDatafileImage, parseDatafileImage } from '@/database/oracle/storage/DatafileImage';
 import { renderBackupPieceImage } from '@/terminal/subshells/rman/core/BackupPieceImage';
+import { FLASHBACK_LOG_BYTES } from '@/database/oracle/storage/FlashbackLogs';
+import { FlashbackImageStore } from '@/database/oracle/storage/FlashbackImageStore';
 import { renderRedoStream, type RedoRecord } from '@/database/oracle/storage/RedoStream';
 import {
-  controlFileBody, mergeControlFileImage, parseControlFileImage, controlFileStructureOf,
-  type ControlFileStructure,
+  hasControlFileBanner, controlFileBody, latestControlFileVersion, mergeControlFileImage, parseControlFileImage, controlFileStructureOf,
+  type ControlFileImage, type ControlFileRecords, type ControlFileStructure,
 } from '@/database/oracle/storage/ControlFileImage';
 
 export interface OracleFilesystemSyncCtx {
@@ -49,21 +59,34 @@ export interface OracleFilesystemSyncCtx {
  */
 interface FsEquipment {
   writeFileFromEditor(path: string, content: string): void;
-  installSystemFile?: (path: string, content: string, uid?: number, gid?: number) => boolean;
+  installSystemFile?: (
+    path: string, content: string, uid?: number, gid?: number, mode?: number, options?: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean },
+  ) => boolean;
+  overwrittenFileRanges?: (path: string) => readonly ByteRange[];
+  setOverwrittenFileRanges?: (path: string, ranges: readonly ByteRange[]) => void;
   appendSystemFile?: (path: string, content: string, uid?: number, gid?: number) => boolean;
   deleteFileFromEditor?: (path: string) => boolean;
-  registerProcess?: (pid: number, user: string, cmd: string) => void;
-  unregisterProcess?: (pid: number) => void;
-  clearSystemProcesses?: () => void;
-  externalPidForOsPid?: (osPid: number) => number | undefined;
+  createFileAsOracle?: (path: string, content: string, options: { declaredSizeBytes?: number; mode?: number; exclusive?: boolean }) => 'written' | 'refused' | Errno;
+  makeDirectoryAsOracle?: (path: string) => boolean;
+}
+
+export function databaseFilesOf(db: OracleDatabase): string[] {
+  return [
+    ...db.storage.listDatafiles().map((file) => file.path),
+    ...db.storage.listTempfiles().map((file) => file.path),
+    ...db.instance.getRedoLogGroups().flatMap((group) => group.members),
+    ...db.instance.getControlFilePaths(),
+  ];
+}
+
+export interface SavedDatabaseDamage {
+  readonly lost: readonly string[];
+  readonly overwritten: ReadonlyArray<{ readonly path: string; readonly ranges: readonly ByteRange[] }>;
 }
 
 const TERMINATING_SIGNALS: ReadonlySet<string> = new Set([
   'SIGTERM', 'SIGKILL', 'SIGINT', 'SIGQUIT', 'SIGHUP',
 ]);
-
-const ORACLE_OS_UID = 54321;
-const ORACLE_OS_GID = 54321;
 
 function scrambledHex(seed: string, bytes = 256): string {
   let h1 = 0x811c9dc5, h2 = 0x1000193;
@@ -96,21 +119,43 @@ function appendAsOracle(dev: FsEquipment, path: string, content: string): boolea
   return dev.appendSystemFile(path, content);
 }
 
-function writeAsOracle(dev: FsEquipment, path: string, content: string): void {
-  if (!dev.installSystemFile) {
-    dev.writeFileFromEditor(path, content);
-    return;
-  }
-  if (path.startsWith('/u01')) dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID);
-  else dev.installSystemFile(path, content);
+const HEALTH_CHECK_INTERVAL_MS = 60000;
+const AUDIT_FILE_MODE = 0o640;
+
+function changeTrackingFileContent(sizeBytes: number): string {
+  return `[ORACLE CHANGE TRACKING FILE - ${sizeBytes} bytes]`;
 }
 
+
+function writeAsOracle(
+  dev: FsEquipment, path: string, content: string, mode?: number, options: { declaredSizeBytes?: number; keepsOverwrittenRanges?: boolean } = {},
+): boolean {
+  const placed = { declaredSizeBytes: declaredBytesOfImage(content), ...options };
+  if (!dev.installSystemFile) {
+    dev.writeFileFromEditor(path, content);
+    return true;
+  }
+  return path.startsWith('/u01')
+    ? dev.installSystemFile(path, content, ORACLE_OS_UID, ORACLE_OS_GID, mode, placed)
+    : dev.installSystemFile(path, content, 0, 0, mode, placed);
+}
+
+const BROKER_CONFIGURATION_FILE_BYTES = 8192;
+const BROKER_CONFIGURATION_FILE_CONTENT = '[ORACLE DATA GUARD BROKER CONFIGURATION FILE]';
+const FLASHBACK_LOG_HEADER_BYTES = 8192;
+
 export class OracleFilesystemSync {
+  private readonly flashbackImageStores = new Map<string, FlashbackImageStore>();
+
+  private flashbackImages(deviceId: string): FlashbackImageStore {
+    let store = this.flashbackImageStores.get(deviceId);
+    if (!store) { store = new FlashbackImageStore(); this.flashbackImageStores.set(deviceId, store); }
+    return store;
+  }
+
   private subs: Unsubscribe[] = [];
-  /** Per-device accumulated spfile parameters, rendered atomically on each change. */
-  private spfileParams: Map<string, Map<string, string>> = new Map();
+  private healthChecks = new Map<string, TimerHandle>();
   /** Per-device monotonically increasing counter used in adump/*.aud filenames. */
-  private auditCounters: Map<string, number> = new Map();
   private linesWritten: Map<string, number> = new Map();
   /** Datafile paths already materialised per device — see syncDatafiles. */
   private materializedDatafiles: Map<string, Set<string>> = new Map();
@@ -126,58 +171,42 @@ export class OracleFilesystemSync {
     if (this.subs.length > 0) return;
 
     this.subs.push(
-      this.bus.subscribe('oracle.instance.parameter-changed', (e) => {
-        const { deviceId, sid, key, newValue, scope } = e.payload;
-        if (scope === 'MEMORY') return; // memory-only changes don't touch spfile
-        const params = this.spfileParams.get(deviceId) ?? new Map<string, string>();
-        params.set(key, newValue);
-        this.spfileParams.set(deviceId, params);
-        this.writeSpfile(deviceId, sid, params);
+      this.bus.subscribe('oracle.instance.spfile-written', (e) => {
+        const dev = this.dev(e.payload.deviceId);
+        if (dev) writeAsOracle(dev, e.payload.path, e.payload.text);
       }),
 
       this.bus.subscribe('oracle.instance.alert-log-entry-added', (e) => {
         const { deviceId, sid, line } = e.payload;
         const dev = this.dev(deviceId);
         if (!dev) return;
-        const path = `${ORACLE_CONFIG.DIAG_TRACE}/alert_${sid}.log`;
-        // Append to the existing log (we re-read from the in-memory accumulator —
-        // the adapter doesn't keep history itself).
-        const db = this.ctx.resolveDatabase(deviceId);
-        if (db) {
-          const lines = db.instance.getAlertLog();
-          const trackKey = `${deviceId}:${path}`;
-          if (this.linesWritten.get(trackKey) === lines.length - 1 && appendAsOracle(dev, path, line + '\n')) {
-            this.linesWritten.set(trackKey, lines.length);
-          } else {
-            writeAsOracle(dev, path, lines.join('\n') + '\n');
-            this.linesWritten.set(trackKey, lines.length);
-          }
-        } else {
-          // No DB available — best effort, write just this line.
-          writeAsOracle(dev, path, line + '\n');
+        const instance = this.ctx.resolveDatabase(deviceId)?.instance;
+        if (!instance) {
+          writeAsOracle(dev, `${ORACLE_CONFIG.DIAG_TRACE}/alert_${sid}.log`, line + '\n');
+          return;
         }
+        const entries = instance.alertLog().entries();
+        const host = { name: instance.hostName(), address: instance.hostAddress() };
+        const xml = (entry: AlertLogEntry): string => alertXmlMessage(entry, 'rdbms', host);
+        this.mirrorLog(dev, deviceId, `${ORACLE_CONFIG.DIAG_TRACE}/alert_${sid}.log`, entries.length, line + '\n', () => instance.getAlertLog().join('\n') + '\n');
+        this.mirrorLog(dev, deviceId, databaseAlertXmlPath(), entries.length, xml(entries[entries.length - 1]), () => entries.map(xml).join(''));
       }),
 
       this.bus.subscribe('oracle.listener.connection-logged', (e) => {
-        const { deviceId, sid } = e.payload;
+        const { deviceId, listener: name } = e.payload;
         const dev = this.dev(deviceId);
-        if (!dev) return;
-        const path = `${ORACLE_CONFIG.BASE}/diag/tnslsnr/${sid.toLowerCase()}/listener/trace/listener.log`;
-        const db = this.ctx.resolveDatabase(deviceId);
-        if (db) {
-          const entries = db.instance.getListenerLog();
-          const render = (entry: typeof entries[number]): string => `${entry.timestamp} * (CONNECT_DATA=(SERVICE_NAME=${entry.service})) * `
-            + `(ADDRESS=(PROTOCOL=tcp)(HOST=${entry.sourceIp})) * ${entry.result} * ${entry.returnCode}`;
-          const trackKey = `${deviceId}:${path}`;
-          if (this.linesWritten.get(trackKey) === entries.length - 1 && appendAsOracle(dev, path, render(entries[entries.length - 1]) + '\n')) {
-            this.linesWritten.set(trackKey, entries.length);
-          } else {
-            writeAsOracle(dev, path, entries.map(render).join('\n') + '\n');
-            this.linesWritten.set(trackKey, entries.length);
-          }
-        } else {
-          writeAsOracle(dev, path, e.payload.line + '\n');
-        }
+        const instance = this.ctx.resolveDatabase(deviceId)?.instance;
+        const listener = instance?.listenerNamed(name) ?? null;
+        if (!dev || !instance || listener === null) return;
+        const home = listener.diagnosticHome();
+        const entries = listener.logEntries();
+        const clock = instance.hostClock();
+        const host = { name: instance.hostName(), address: instance.hostAddress() };
+        const xml = ({ at, messages }: ListenerLogEntry): string => messages.map(text => alertXmlMessage(
+          { wallIso: hostWallDate(clock, at).toISOString().slice(0, -1), offset: hostOffsetLabel(clock), text }, 'tnslsnr', host)).join('');
+        const last = entries[entries.length - 1];
+        this.mirrorLog(dev, deviceId, `${home}/trace/${listener.alias.toLowerCase()}.log`, entries.length, listener.logText([last], entries[entries.length - 2]), () => listener.logText(entries));
+        this.mirrorLog(dev, deviceId, `${home}/alert/log.xml`, entries.length, xml(last), () => entries.map(xml).join(''));
       }),
 
       this.bus.subscribe('oracle.instance.state-changed', (e) => {
@@ -187,12 +216,16 @@ export class OracleFilesystemSync {
           this.syncDatafiles(deviceId);
         }
         if (newState === 'OPEN') {
+          this.recreateTempfiles(deviceId);
+          this.recoverAfterCrash(deviceId);
           this.loadSegmentImages(deviceId);
         }
         this.syncSgaMemory(deviceId, newState === 'OPEN');
+        this.watchHealth(deviceId, newState === 'OPEN');
       }),
 
       this.bus.subscribe('oracle.storage.checkpoint-completed', (e) => {
+        this.inspectCorruption(e.payload.deviceId);
         this.writeSegmentImages(e.payload.deviceId);
         this.refreshControlFiles(e.payload.deviceId);
       }),
@@ -201,51 +234,17 @@ export class OracleFilesystemSync {
         this.reencryptTablespaceDatafiles(e.payload.deviceId, e.payload.name);
       }),
 
-      this.bus.subscribe('oracle.instance.background-process-started', (e) => {
-        const { deviceId, sid, name, pid } = e.payload;
-        const dev = this.dev(deviceId);
-        if (!dev?.registerProcess) return;
-        dev.registerProcess(pid, 'oracle', `ora_${name.toLowerCase()}_${sid.toLowerCase()}`);
-      }),
-
-      this.bus.subscribe('oracle.instance.background-process-stopped', (e) => {
-        const dev = this.dev(e.payload.deviceId);
-        if (!dev?.unregisterProcess) return;
-        dev.unregisterProcess(e.payload.pid);
-      }),
-
-      // Dedicated server processes: one oracleSID (LOCAL=…) per user
-      // session, so `ps` agrees with V$PROCESS/V$SESSION while the
-      // session lives.
-      this.bus.subscribe('oracle.instance.server-process-started', (e) => {
-        const dev = this.dev(e.payload.deviceId);
-        if (!dev?.registerProcess) return;
-        dev.registerProcess(e.payload.pid, 'oracle', e.payload.command);
-      }),
-
-      this.bus.subscribe('oracle.instance.server-process-stopped', (e) => {
-        const dev = this.dev(e.payload.deviceId);
-        if (!dev?.unregisterProcess) return;
-        dev.unregisterProcess(e.payload.pid);
-      }),
-
       this.bus.subscribe('linux.process.signalled', (e) => {
         const { deviceId, pid, signal, delivered } = e.payload;
         if (!delivered || !TERMINATING_SIGNALS.has(signal)) return;
-        const dev = this.dev(deviceId);
-        const externalPid = dev?.externalPidForOsPid?.(pid);
-        if (externalPid === undefined) return;
         const db = this.ctx.resolveDatabase(deviceId);
         if (!db) return;
-        // A dedicated server process death ends just that one session.
-        const sp = db.instance.getServerProcessByPid(externalPid);
+        const sp = db.instance.getServerProcessByPid(pid);
         if (sp) {
           db.endSessionByOsKill(sp.sessionSid);
           return;
         }
-        // A background process death is either fatal (instance crash) or
-        // transparently restarted by PMON — the instance decides.
-        db.instance.handleBackgroundProcessDeath(externalPid);
+        db.instance.handleBackgroundProcessDeath(pid);
       }),
 
       this.bus.subscribe('oracle.storage.tablespace-created', (e) => {
@@ -254,7 +253,7 @@ export class OracleFilesystemSync {
         const ts = this.ctx.resolveDatabase(e.payload.deviceId)?.storage.getTablespace(e.payload.name);
         for (const df of e.payload.datafiles) {
           this.markDatafileMaterialized(e.payload.deviceId, df.path);
-          writeAsOracle(dev, df.path, ts ? datafileContent(ts, df) : `[ORACLE ${e.payload.type === 'TEMPORARY' ? 'TEMPFILE' : 'DATAFILE'} - ${e.payload.name} tablespace - ${df.size}]`);
+          writeAsOracle(dev, df.path, ts ? datafileContent(ts, df) : `[ORACLE ${e.payload.type === 'TEMPORARY' ? 'TEMPFILE' : 'DATAFILE'} - ${e.payload.name} tablespace - ${df.size}]`, ORACLE_CREATED_FILE_MODE);
         }
         this.refreshControlFiles(e.payload.deviceId);
       }),
@@ -265,8 +264,79 @@ export class OracleFilesystemSync {
         const ts = this.ctx.resolveDatabase(e.payload.deviceId)?.storage.getTablespace(e.payload.tablespace);
         this.markDatafileMaterialized(e.payload.deviceId, e.payload.path);
         const df = { path: e.payload.path, size: e.payload.size };
-        writeAsOracle(dev, e.payload.path, ts ? datafileContent(ts, df) : `[ORACLE ${e.payload.type === 'TEMPORARY' ? 'TEMPFILE' : 'DATAFILE'} - ${e.payload.tablespace} tablespace - ${e.payload.size}]`);
+        writeAsOracle(dev, e.payload.path, ts ? datafileContent(ts, df) : `[ORACLE ${e.payload.type === 'TEMPORARY' ? 'TEMPFILE' : 'DATAFILE'} - ${e.payload.tablespace} tablespace - ${e.payload.size}]`, ORACLE_CREATED_FILE_MODE);
         this.refreshControlFiles(e.payload.deviceId);
+      }),
+
+      this.bus.subscribe('oracle.redo.standby-log-changed', (e) => {
+        const dev = this.dev(e.payload.deviceId);
+        if (!dev) return;
+        for (const member of e.payload.members) {
+          if (e.payload.dropped) dev.deleteFileFromEditor?.(member);
+          else writeAsOracle(dev, member, `[ORACLE STANDBY REDO LOG - Group ${e.payload.group} - ${Math.round(e.payload.sizeBytes / 1048576)}M]`, ORACLE_CREATED_FILE_MODE);
+        }
+      }),
+
+      this.bus.subscribe('oracle.redo.online-log-changed', (e) => {
+        const dev = this.dev(e.payload.deviceId);
+        if (!dev || e.payload.dropped) return;
+        const seen = this.materializedDatafiles.get(e.payload.deviceId) ?? new Set<string>();
+        this.materializedDatafiles.set(e.payload.deviceId, seen);
+        for (const member of e.payload.members) {
+          seen.add(member);
+          writeAsOracle(dev, member, `[ORACLE REDO LOG - Group ${e.payload.group} - ${Math.round(e.payload.sizeBytes / 1048576)}M]`, ORACLE_CREATED_FILE_MODE);
+        }
+        this.refreshControlFiles(e.payload.deviceId);
+      }),
+
+      this.bus.subscribe('oracle.transaction.committed', (e) => {
+        this.writeCurrentRedoGroup(e.payload.deviceId);
+        this.recordFlashbackLog(e.payload.deviceId);
+      }),
+      this.bus.subscribe('oracle.ddl.executed', (e) => this.recordFlashbackLog(e.payload.deviceId)),
+
+      this.bus.subscribe('oracle.flashback.image-requested', (e) => this.recordFlashbackImage(e.payload.deviceId)),
+      this.bus.subscribe('oracle.flashback.logs-discarded', (e) => {
+        for (const image of e.payload.images) this.flashbackImages(e.payload.deviceId).dropOldest(image);
+        for (const file of e.payload.files) this.dev(e.payload.deviceId)?.deleteFileFromEditor?.(file);
+      }),
+
+      this.bus.subscribe('oracle.block-change-tracking.file-requested', (e) => {
+        const dev = this.dev(e.payload.deviceId);
+        if (!dev?.createFileAsOracle) return;
+        if (e.payload.managed) dev.makeDirectoryAsOracle?.(e.payload.path.slice(0, e.payload.path.lastIndexOf('/')));
+        const outcome = dev.createFileAsOracle(e.payload.path, changeTrackingFileContent(e.payload.sizeBytes), {
+          declaredSizeBytes: e.payload.sizeBytes, mode: ORACLE_CREATED_FILE_MODE, exclusive: !e.payload.reuse,
+        });
+        if (outcome === 'refused') e.payload.refuse('EACCES');
+        else if (outcome !== 'written') e.payload.refuse(outcome);
+      }),
+
+      this.bus.subscribe('oracle.dataguard.broker-files-requested', (e) => {
+        const dev = this.dev(e.payload.deviceId);
+        for (const path of e.payload.paths) {
+          if (dev !== null && !this.fileExists(dev, path)) dev.createFileAsOracle?.(path, BROKER_CONFIGURATION_FILE_CONTENT, { declaredSizeBytes: BROKER_CONFIGURATION_FILE_BYTES, mode: ORACLE_CREATED_FILE_MODE, exclusive: false });
+        }
+      }),
+
+      this.bus.subscribe('oracle.block-change-tracking.file-removed', (e) => {
+        this.dev(e.payload.deviceId)?.deleteFileFromEditor?.(e.payload.path);
+      }),
+
+      this.bus.subscribe('oracle.flashback.restore-requested', (e) => {
+        const dev = this.dev(e.payload.deviceId);
+        const body = dev === undefined ? null : this.readAsOracle(dev, e.payload.file);
+        if (dev === undefined || body === null) {
+          e.payload.accept(false);
+          return;
+        }
+        const images = this.flashbackImages(e.payload.deviceId).restore(e.payload.image);
+        if (images === null) {
+          e.payload.accept(false);
+          return;
+        }
+        for (const [path, image] of Object.entries(images)) writeAsOracle(dev, path, image);
+        e.payload.accept(true);
       }),
 
       this.bus.subscribe('oracle.asm.disk-added', (e) => {
@@ -290,33 +360,28 @@ export class OracleFilesystemSync {
         for (const p of e.payload.diskPaths) dev.deleteFileFromEditor(p);
       }),
 
-      this.bus.subscribe('oracle.instance.parameter-file-requested', (e) => {
-        const dev = this.dev(e.payload.deviceId);
-        if (!dev) return;
-        writeAsOracle(dev,
-          e.payload.outputPath,
-          renderParameterFile(e.payload.target, e.payload.params),
-        );
-      }),
-
       this.bus.subscribe('oracle.audit.recorded', (e) => {
         const dev = this.dev(e.payload.deviceId);
+        if (!dev || !(e.payload.audited || e.payload.sysOperation)) return;
+        const db = this.ctx.resolveDatabase(e.payload.deviceId);
+        if (!db?.catalog.auditTrailMode().xml) return;
+        const directory = String(db.instance.getParameter('audit_file_dest') ?? ORACLE_CONFIG.AUDIT_DIR);
+        const path = `${directory}/${osAuditFileName(e.payload.sid, e.payload.spid ?? 0, e.payload.timestamp, Math.random, 'xml')}`;
+        writeAsOracle(dev, path, renderAuditXml(e.payload));
+        this.trackAuditFile(e.payload.deviceId, path, e.payload.timestamp);
+      }),
+
+      this.bus.subscribe('oracle.audit.os-file-appended', (e) => {
+        const dev = this.dev(e.payload.deviceId);
         if (!dev) return;
-        // Honour audit_trail. Under DB / DB,EXTENDED the record lives in
-        // the database trail (DBA_AUDIT_TRAIL) only — writing an .aud
-        // file too was a lie. The exception is SYS operations
-        // (audit_sys_operations is TRUE by default in 19c): a session
-        // connected AS SYSDBA is always audited to the OS trail
-        // regardless of audit_trail.
-        const isSysOperation = (e.payload.username ?? '').toUpperCase() === 'SYS';
-        if (!isSysOperation && !this.auditsToOs(e.payload.deviceId)) return;
-        const seq = (this.auditCounters.get(e.payload.deviceId) ?? 0) + 1;
-        this.auditCounters.set(e.payload.deviceId, seq);
-        const fname = `${e.payload.sid.toLowerCase()}_ora_${e.payload.sessionId}_${seq}.aud`;
-        writeAsOracle(dev,
-          `${ORACLE_CONFIG.AUDIT_DIR}/${fname}`,
-          renderAuditEntry(e.payload),
-        );
+        if (e.payload.created) {
+          writeAsOracle(dev, e.payload.path, e.payload.text, AUDIT_FILE_MODE);
+          this.trackAuditFile(e.payload.deviceId, e.payload.path, e.payload.timestamp);
+          return;
+        }
+        const existing = this.readAsOracle(dev, e.payload.path);
+        if (existing === null) return;
+        if (!appendAsOracle(dev, e.payload.path, e.payload.text)) writeAsOracle(dev, e.payload.path, existing + e.payload.text, AUDIT_FILE_MODE);
       }),
 
       this.bus.subscribe('oracle.standby.redo-received', (e) => {
@@ -325,23 +390,26 @@ export class OracleFilesystemSync {
         writeAsOracle(dev, e.payload.name, e.payload.body);
       }),
 
-      this.bus.subscribe('oracle.standby.datafile-received', (e) => {
-        const dev = this.dev(e.payload.deviceId);
-        if (!dev) return;
-        writeAsOracle(dev, e.payload.path, e.payload.body);
-      }),
-
       this.bus.subscribe('oracle.archive-log.created', (e) => {
         if ((e.payload.origin ?? 'SWITCH') !== 'SWITCH') return;
         const dev = this.dev(e.payload.deviceId);
         if (!dev) return;
-        writeAsOracle(dev,
+        const written = writeAsOracle(dev,
           e.payload.path,
           renderBackupPieceImage(
             `[ORACLE ARCHIVED REDO LOG - sequence ${e.payload.sequence}]`,
             { datafiles: this.segmentImages(e.payload.deviceId), scn: e.payload.scn },
           ) + renderRedoStream(e.payload.redo as readonly RedoRecord[]),
+          ORACLE_CREATED_FILE_MODE,
         );
+        const instance = this.ctx.resolveDatabase(e.payload.deviceId)?.instance;
+        if (instance === undefined) return;
+        if (written) instance.setArchiverStuck(false);
+        else {
+          instance.setArchiverStuck(true);
+          instance.logAlertEvent(oracleError(ORACLE_ERRORS.ORA_19504, e.payload.path));
+          instance.logAlertEvent(ORACLE_ERRORS.ORA_00257);
+        }
       }),
 
       this.bus.subscribe('oracle.storage.tablespace-dropped', (e) => {
@@ -359,85 +427,25 @@ export class OracleFilesystemSync {
         const db = this.ctx.resolveDatabase(e.payload.deviceId);
         const storage = db?.storage as import('@/database/oracle/OracleStorage').OracleStorage | undefined;
         const ts = storage?.getTablespace(e.payload.tablespace);
-        const typeLabel = ts?.type === 'TEMPORARY' ? 'TEMPFILE' : 'DATAFILE';
-        writeAsOracle(dev,
-          e.payload.path,
-          `[ORACLE ${typeLabel} - ${e.payload.tablespace} tablespace - ${e.payload.size}]`,
-        );
-      }),
-
-      // Security-audit FS sync — writes only to native Oracle paths:
-      //   • adump/ — one .aud file per audited action (Oracle XML audit)
-      //   • alert log — anomalies / DV violations are alert-worthy
-      // This mirrors what `audit_trail=os` + DV + TSDP do on a real
-      // Oracle 19c install. No simulator-specific files are written.
-      this.bus.subscribe('oracle.security.connection-traced', (e) => {
-        // Each connection trace becomes a real adump/.aud file just
-        // like a logon/logoff audited by Oracle's OS auditor — but only
-        // when real Oracle would write one. Mandatory auditing always
-        // writes to the OS trail: privileged (SYSDBA/SYSOPER) logons and
-        // every FAILED logon attempt. A successful NORMAL logon/logoff
-        // goes to DBA_AUDIT_SESSION (the DB trail) unless audit_trail is
-        // OS / XML.
-        const privileged = e.payload.role === 'SYSDBA' || e.payload.role === 'SYSOPER';
-        const failedLogon = e.payload.outcome === 'FAILURE';
-        if (!privileged && !failedLogon && !this.auditsToOs(e.payload.deviceId)) return;
-        const dev = this.dev(e.payload.deviceId);
-        if (!dev) return;
-        const seq = (this.auditCounters.get(e.payload.deviceId) ?? 0) + 1;
-        this.auditCounters.set(e.payload.deviceId, seq);
-        const fname = `${e.payload.sid.toLowerCase()}_ora_${e.payload.sessionId}_${seq}.aud`;
-        const dbid = this.ctx.resolveDatabase(e.payload.deviceId)?.instance.getDbId() ?? 0;
-        writeAsOracle(dev,
-          `${ORACLE_CONFIG.BASE}/admin/${e.payload.sid}/adump/${fname}`,
-          renderConnectionAud(e.payload, dbid),
-        );
-      }),
-
-      this.bus.subscribe('oracle.security.sod-violation', (e) => {
-        // DV violations land in the database alert log on a real 19c.
-        const db = this.ctx.resolveDatabase(e.payload.deviceId);
-        if (db) {
-          db.instance.logAlertEvent(
-            `Database Vault audit: policy ${e.payload.policyName} violated by `
-            + `${e.payload.username} — privileges ${e.payload.conflictingPrivileges.join('+')}`);
-        }
-      }),
-
-      this.bus.subscribe('oracle.security.anomaly-detected', (e) => {
-        // Anomalies surface as alert-log entries (DBA_ALERT_HISTORY
-        // already projects them as native rows from this same source).
-        const db = this.ctx.resolveDatabase(e.payload.deviceId);
-        if (db) {
-          db.instance.logAlertEvent(
-            `[${e.payload.severity}] ${e.payload.kind}: ${e.payload.description}`);
-        }
-      }),
-
-      this.bus.subscribe('oracle.security.dormant-detected', (e) => {
-        const db = this.ctx.resolveDatabase(e.payload.deviceId);
-        if (db) {
-          db.instance.logAlertEvent(
-            `Dormant account detected: ${e.payload.username} `
-            + `last_login=${e.payload.lastLoginAt ? e.payload.lastLoginAt.toISOString() : 'never'} `
-            + `days=${e.payload.daysSinceLastLogin}`);
-        }
+        if (ts === undefined) return;
+        const label = datafileContent(ts, { path: e.payload.path, size: e.payload.size });
+        const current = this.readAsOracle(dev, e.payload.path);
+        const body = current === null || ts.encrypted ? label : current.replace(/^\[ORACLE [^\n]*\]/, () => label);
+        writeAsOracle(dev, e.payload.path, body, undefined, { declaredSizeBytes: datafileBytesOnDisk(e.payload.size), keepsOverwrittenRanges: true });
+        this.refreshControlFiles(e.payload.deviceId);
       }),
 
       this.bus.subscribe('oracle.storage.datafile-renamed', (e) => {
         const dev = this.dev(e.payload.deviceId);
         if (!dev) return;
-        const db = this.ctx.resolveDatabase(e.payload.deviceId);
-        const storage = db?.storage as import('@/database/oracle/OracleStorage').OracleStorage | undefined;
-        const ts = storage?.getTablespace(e.payload.tablespace);
-        const df = ts?.datafiles.find(d => d.path === e.payload.newPath);
-        const typeLabel = ts?.type === 'TEMPORARY' ? 'TEMPFILE' : 'DATAFILE';
-        const size = df?.size ?? '0M';
-        writeAsOracle(dev,
-          e.payload.newPath,
-          `[ORACLE ${typeLabel} - ${e.payload.tablespace} tablespace - ${size}]`,
-        );
-        dev.deleteFileFromEditor?.(e.payload.oldPath);
+        const { deviceId, oldPath, newPath, onDisk } = e.payload;
+        this.markDatafileMaterialized(deviceId, newPath);
+        const body = onDisk === 'CONTROL_FILE_ONLY' ? null : this.readAsOracle(dev, oldPath);
+        if (body !== null && writeAsOracle(dev, newPath, body, ORACLE_CREATED_FILE_MODE)) {
+          dev.setOverwrittenFileRanges?.(newPath, dev.overwrittenFileRanges?.(oldPath) ?? []);
+        }
+        if (onDisk === 'MOVE') dev.deleteFileFromEditor?.(oldPath);
+        this.refreshControlFiles(deviceId);
       }),
     );
   }
@@ -445,8 +453,8 @@ export class OracleFilesystemSync {
   stop(): void {
     for (const u of this.subs) u();
     this.subs.length = 0;
-    this.spfileParams.clear();
-    this.auditCounters.clear();
+    for (const handle of this.healthChecks.values()) getDefaultScheduler().clear(handle);
+    this.healthChecks.clear();
     this.reservedSgaKib.clear();
   }
 
@@ -468,7 +476,7 @@ export class OracleFilesystemSync {
     const db = this.ctx.resolveDatabase(deviceId);
     const current = this.reservedSgaKib.get(deviceId) ?? 0;
     if (open && db && current === 0) {
-      const kib = Math.round(parseSize(db.instance.getSGAInfo().totalSize) / 1024);
+      const kib = Math.round(db.instance.sga.totalSize() / 1024);
       if (kib > 0) {
         memory.reserveShared(kib);
         this.reservedSgaKib.set(deviceId, kib);
@@ -490,21 +498,67 @@ export class OracleFilesystemSync {
    * audit records to OS files. DB / DB,EXTENDED / NONE keep them in the
    * database trail; OS and XML write `.aud` / `.xml` under adump/.
    */
-  private auditsToOs(deviceId: string): boolean {
-    const mode = (this.ctx.resolveDatabase(deviceId)?.instance.getParameter('audit_trail') ?? 'DB')
-      .toUpperCase();
-    return mode === 'OS' || mode === 'XML';
+  private readonly auditFiles = new Map<string, { path: string; writtenAt: Date }[]>();
+
+  private trackAuditFile(deviceId: string, path: string, writtenAt: Date): void {
+    const files = this.auditFiles.get(deviceId) ?? [];
+    files.push({ path, writtenAt });
+    this.auditFiles.set(deviceId, files);
+    this.ctx.resolveDatabase(deviceId)?.setAuditFilePurger((extension, before) => this.purgeAuditFiles(deviceId, extension, before));
   }
 
-  private writeSpfile(deviceId: string, sid: string, params: Map<string, string>): void {
+  private purgeAuditFiles(deviceId: string, extension: 'aud' | 'xml', before: Date | null): number {
     const dev = this.dev(deviceId);
-    if (!dev) return;
-    const lines: string[] = [];
-    for (const [name, value] of params) {
-      const needsQuote = /[a-zA-Z]/.test(value) && !value.startsWith("'");
-      lines.push(`*.${name}=${needsQuote ? `'${value}'` : value}`);
+    const files = this.auditFiles.get(deviceId) ?? [];
+    const kept: { path: string; writtenAt: Date }[] = [];
+    let removed = 0;
+    for (const file of files) {
+      const due = file.path.endsWith(`.${extension}`) && before !== null && file.writtenAt.getTime() < before.getTime();
+      if (due && dev?.deleteFileFromEditor?.(file.path)) removed += 1;
+      else kept.push(file);
     }
-    writeAsOracle(dev, `${ORACLE_CONFIG.HOME}/dbs/spfile${sid}.ora`, lines.join('\n') + '\n');
+    this.auditFiles.set(deviceId, kept);
+    return removed;
+  }
+
+  savedDamage(deviceId: string): SavedDatabaseDamage | null {
+    const dev = this.dev(deviceId);
+    const db = this.ctx.resolveDatabase(deviceId);
+    if (!dev || !db) return null;
+    const files = databaseFilesOf(db);
+    const lost = files.filter((path) => db.instance.hostFileIsMissing(path));
+    const overwritten = files.flatMap((path) => {
+      const ranges = dev.overwrittenFileRanges?.(path) ?? [];
+      return ranges.length === 0 ? [] : [{ path, ranges }];
+    });
+    return lost.length + overwritten.length === 0 ? null : { lost, overwritten };
+  }
+
+  inflictSavedDamage(deviceId: string, damage: SavedDatabaseDamage): void {
+    const dev = this.dev(deviceId);
+    for (const path of damage.lost) dev?.deleteFileFromEditor?.(path);
+    for (const { path, ranges } of damage.overwritten) dev?.setOverwrittenFileRanges?.(path, ranges);
+  }
+
+  removeFilesTheDatabaseLeft(deviceId: string, seeded: readonly string[]): void {
+    const db = this.ctx.resolveDatabase(deviceId);
+    if (!db) return;
+    const kept = new Set(databaseFilesOf(db));
+    for (const path of seeded) if (!kept.has(path)) this.dev(deviceId)?.deleteFileFromEditor?.(path);
+  }
+
+  materializeRestoredStorage(deviceId: string): void {
+    this.syncDatafiles(deviceId);
+    this.writeSegmentImages(deviceId);
+    this.writeChangeTrackingFile(deviceId);
+  }
+
+  private writeChangeTrackingFile(deviceId: string): void {
+    const tracking = this.ctx.resolveDatabase(deviceId)?.instance.changeTracking;
+    const dev = this.dev(deviceId);
+    if (!tracking || !dev?.createFileAsOracle || this.fileExists(dev, tracking.path)) return;
+    dev.makeDirectoryAsOracle?.(tracking.path.slice(0, tracking.path.lastIndexOf('/')));
+    dev.createFileAsOracle(tracking.path, changeTrackingFileContent(tracking.sizeBytes), { declaredSizeBytes: tracking.sizeBytes, mode: ORACLE_CREATED_FILE_MODE });
   }
 
   /** Remember that a datafile path has been written once on a device. */
@@ -555,7 +609,7 @@ export class OracleFilesystemSync {
         // rewrites the file) are about.
         if (seen.has(df.path)) continue;
         seen.add(df.path);
-        writeAsOracle(dev, df.path, datafileContent(ts, df));
+        writeAsOracle(dev, df.path, datafileContent(ts, df), ORACLE_CREATED_FILE_MODE, { declaredSizeBytes: datafileBytesOnDisk(df.size) });
       }
     }
 
@@ -569,14 +623,15 @@ export class OracleFilesystemSync {
         if (seen.has(member)) continue;
         seen.add(member);
         const sizeMB = Math.round(group.sizeBytes / 1048576);
-        writeAsOracle(dev, member, `[ORACLE REDO LOG - Group ${group.group} - ${sizeMB}M]`);
+        writeAsOracle(dev, member, `[ORACLE REDO LOG - Group ${group.group} - ${sizeMB}M]`, ORACLE_CREATED_FILE_MODE);
       }
     }
 
+    if (db.instance.state !== 'MOUNT' && db.instance.state !== 'OPEN') return;
     db.instance.getControlFilePaths().forEach((f, i) => {
       if (seen.has(f)) return;
       seen.add(f);
-      writeAsOracle(dev, f, controlFileBody(i, mergeControlFileImage(null, this.controlFileStructure(deviceId))));
+      writeAsOracle(dev, f, controlFileBody(i, mergeControlFileImage(null, this.controlFileStructure(deviceId))), ORACLE_CREATED_FILE_MODE);
     });
     this.refreshControlFiles(deviceId);
   }
@@ -586,20 +641,90 @@ export class OracleFilesystemSync {
     if (!db) return { dbName: '', dbId: 0, datafiles: [] };
     const storage = db.storage as import('@/database/oracle/OracleStorage').OracleStorage;
     return controlFileStructureOf(
-      db.instance.getParameter('db_name') ?? '', db.instance.getDbId(), storage.listDatafiles());
+      db.instance.databaseName, db.instance.getDbId(), storage.listDatafiles());
   }
 
-  private refreshControlFiles(deviceId: string): void {
+  private mirrorLog(dev: FsEquipment, deviceId: string, path: string, count: number, added: string, whole: () => string): void {
+    const key = `${deviceId}:${path}`;
+    if (this.linesWritten.get(key) !== count - 1 || !appendAsOracle(dev, path, added)) writeAsOracle(dev, path, whole());
+    this.linesWritten.set(key, count);
+  }
+
+  recordInControlFiles(deviceId: string, records: ControlFileRecords & Pick<ControlFileImage, 'backupSets'>): void {
+    this.refreshControlFiles(deviceId, records);
+  }
+
+  private refreshControlFiles(deviceId: string, records?: ControlFileRecords & Pick<ControlFileImage, 'backupSets'>): void {
     const dev = this.dev(deviceId);
     const db = this.ctx.resolveDatabase(deviceId);
     if (!dev || !db) return;
     const structure = this.controlFileStructure(deviceId);
-    db.instance.getControlFilePaths().forEach((path, index) => {
-      const current = this.readAsOracle(dev, path);
-      if (current === null) return;
-      const merged = mergeControlFileImage(parseControlFileImage(current), structure);
+    const copies = db.instance.getControlFilePaths().map((path) => ({ path, text: this.readAsOracle(dev, path) }));
+    const mounted = db.instance.state === 'MOUNT' || db.instance.state === 'OPEN';
+    const written = mounted ? { version: latestControlFileVersion(copies) + 1 } : {};
+    copies.forEach(({ path, text: current }, index) => {
+      if (current === null || !hasControlFileBanner(current)) return;
+      const merged = { ...mergeControlFileImage(parseControlFileImage(current), structure), ...records, ...written };
       writeAsOracle(dev, path, controlFileBody(index, merged));
     });
+  }
+
+  private inspectCorruption(deviceId: string): void {
+    const dev = this.dev(deviceId);
+    const db = this.ctx.resolveDatabase(deviceId);
+    if (!dev || !db) return;
+    const instance = db.instance;
+    const corruptControlFiles = instance.getControlFilePaths().filter((path) => {
+      const current = this.readAsOracle(dev, path);
+      return current !== null && !hasControlFileBanner(current);
+    });
+    const system = (db.storage as import('@/database/oracle/OracleStorage').OracleStorage).listDatafiles().find((file) => file.tablespace === 'SYSTEM');
+    const systemImage = system === undefined ? null : this.readAsOracle(dev, system.path);
+    const dictionaryCorrupt = system !== undefined && systemImage !== null && !systemImage.startsWith('[ORACLE ');
+    if (corruptControlFiles.length > 0 && !instance.controlfileCorrupt) {
+      instance.logAlertEvent(oracleError(ORACLE_ERRORS.ORA_00227, '1', '1'));
+      for (const path of corruptControlFiles) instance.logAlertEvent(oracleError(ORACLE_ERRORS.ORA_00202, path));
+    }
+    if (dictionaryCorrupt && !instance.dictionaryCorrupt && system !== undefined) instance.logAlertEvent(oracleError(ORACLE_ERRORS.ORA_01578, String(system.fileNo), '1'));
+    instance.setCorruption(corruptControlFiles.length > 0, dictionaryCorrupt);
+  }
+
+  private watchHealth(deviceId: string, open: boolean): void {
+    const running = this.healthChecks.get(deviceId);
+    if (running !== undefined) getDefaultScheduler().clear(running);
+    this.healthChecks.delete(deviceId);
+    if (open) this.healthChecks.set(deviceId, getDefaultScheduler().setInterval(() => this.inspectCorruption(deviceId), HEALTH_CHECK_INTERVAL_MS));
+  }
+
+  private recordFlashbackLog(deviceId: string): void {
+    if (this.ctx.resolveDatabase(deviceId)?.instance.flashbackOn === true) this.recordFlashbackImage(deviceId);
+  }
+
+  private recordFlashbackImage(deviceId: string): void {
+    const db = this.ctx.resolveDatabase(deviceId);
+    const dev = this.dev(deviceId);
+    if (!db || !dev) return;
+    const images = this.segmentImages(deviceId);
+    const { entry, created } = db.instance.noteFlashbackImage(Object.values(images).reduce((total, image) => total + image.length, 0));
+    this.flashbackImages(deviceId).push(entry.seq, images);
+    if (created === null) return;
+    dev.makeDirectoryAsOracle?.(created.path.slice(0, created.path.lastIndexOf('/')));
+    dev.createFileAsOracle?.(created.path, `[ORACLE FLASHBACK LOG - Log ${created.log} - ${FLASHBACK_LOG_BYTES / 1_048_576}M]`, {
+      declaredSizeBytes: FLASHBACK_LOG_BYTES + FLASHBACK_LOG_HEADER_BYTES, mode: ORACLE_CREATED_FILE_MODE,
+    });
+  }
+
+  private writeCurrentRedoGroup(deviceId: string): void {
+    const dev = this.dev(deviceId);
+    const instance = this.ctx.resolveDatabase(deviceId)?.instance;
+    const group = instance?.getRedoLogGroups().find((candidate) => candidate.status === 'CURRENT');
+    if (!dev || !instance || !group) return;
+    const label = `[ORACLE REDO LOG - Group ${group.group} - ${Math.round(group.sizeBytes / 1048576)}M]`;
+    const writable = group.members.filter((member) => this.fileExists(dev, member) && writeAsOracle(dev, member, label));
+    instance.setLogfileInaccessible(writable.length === 0);
+    if (writable.length > 0) return;
+    instance.logAlertEvent(oracleError(ORACLE_ERRORS.ORA_00345, '1', '1'));
+    for (const member of group.members) instance.logAlertEvent(oracleError(ORACLE_ERRORS.ORA_00312, String(group.group), '1', member));
   }
 
   private segmentImages(deviceId: string): Record<string, string> {
@@ -612,7 +737,7 @@ export class OracleFilesystemSync {
       const df = ts.datafiles[0];
       if (!df) continue;
       out[df.path] = renderDatafileImage(
-        datafileContent(ts, df), storage.serializeTablespace(ts.name));
+        datafileContent(ts, df), storage.serializeTablespace(ts.name, db.instance.getCurrentScn()));
     }
     return out;
   }
@@ -620,9 +745,38 @@ export class OracleFilesystemSync {
   private writeSegmentImages(deviceId: string): void {
     const dev = this.dev(deviceId);
     if (!dev) return;
+    const instance = this.ctx.resolveDatabase(deviceId)?.instance;
+    const files = new Map(((this.ctx.resolveDatabase(deviceId)?.storage as import('@/database/oracle/OracleStorage').OracleStorage | undefined)?.listDatafiles() ?? []).map((file) => [file.path, file]));
+    let failed = false;
     for (const [path, body] of Object.entries(this.segmentImages(deviceId))) {
-      if (!this.fileExists(dev, path)) continue;
-      writeAsOracle(dev, path, body);
+      if (!this.fileExists(dev, path) || files.get(path)?.needsRecovery === true) continue;
+      if (files.get(path)?.tablespace === 'SYSTEM' && !(this.readAsOracle(dev, path) ?? '').startsWith('[ORACLE ')) continue;
+      if (writeAsOracle(dev, path, body, undefined, { keepsOverwrittenRanges: true })) continue;
+      failed = true;
+      instance?.logAlertEvent(oracleError(ORACLE_ERRORS.ORA_01114, String(files.get(path)?.fileNo ?? 0), '1'));
+    }
+    instance?.setDatafileWriteError(failed);
+  }
+
+  private recreateTempfiles(deviceId: string): void {
+    const dev = this.dev(deviceId);
+    const db = this.ctx.resolveDatabase(deviceId);
+    if (!dev || !db) return;
+    const storage = db.storage as import('@/database/oracle/OracleStorage').OracleStorage;
+    for (const file of storage.listTempfiles().filter((candidate) => db.instance.hostFileIsMissing(candidate.path))) {
+      const owner = storage.getTablespace(file.tablespace);
+      const entry = owner?.datafiles.find((candidate) => candidate.path === file.path);
+      if (!owner || !entry || !writeAsOracle(dev, file.path, datafileContent(owner, entry), ORACLE_CREATED_FILE_MODE)) continue;
+      db.instance.reportRecreatedTempfile(file.fileNo, file.path);
+    }
+  }
+
+  private recoverAfterCrash(deviceId: string): void {
+    const dev = this.dev(deviceId);
+    if (!dev || this.ctx.resolveDatabase(deviceId)?.instance.needsCrashRecovery !== true) return;
+    const lastCheckpoint = this.ctx.resolveDatabase(deviceId)?.instance.getCheckpointScn() ?? 0;
+    for (const [path, body] of Object.entries(this.segmentImages(deviceId))) {
+      if ((parseDatafileImage(this.readAsOracle(dev, path))?.checkpointScn ?? -1) >= lastCheckpoint) writeAsOracle(dev, path, body, undefined, { keepsOverwrittenRanges: true });
     }
   }
 
@@ -634,7 +788,7 @@ export class OracleFilesystemSync {
     for (const ts of storage.getAllTablespaces()) {
       if (ts.type === 'TEMPORARY' || ts.encrypted) continue;
       const df = ts.datafiles[0];
-      if (!df) continue;
+      if (!df || (df.needsRecovery === true && !db.instance.flashedBack)) continue;
       const payload = parseDatafileImage(this.readAsOracle(dev, df.path));
       if (payload) storage.loadTablespace(payload);
     }
@@ -661,92 +815,19 @@ export class OracleFilesystemSync {
     const ts = storage.getTablespace(tablespaceName);
     if (!ts) return;
     for (const df of ts.datafiles) {
-      writeAsOracle(dev, df.path, datafileContent(ts, df));
+      writeAsOracle(dev, df.path, datafileContent(ts, df), ORACLE_CREATED_FILE_MODE, { declaredSizeBytes: datafileBytesOnDisk(df.size), keepsOverwrittenRanges: true });
     }
   }
 }
 
-/**
- * Render a parameter snapshot in either spfile (*.<param>=value) or
- * pfile (<param>=value) format.
- */
-function renderParameterFile(target: 'PFILE' | 'SPFILE', params: Record<string, string>): string {
-  const prefix = target === 'SPFILE' ? '*.' : '';
-  const lines: string[] = [];
-  for (const name of Object.keys(params).sort()) {
-    const value = params[name];
-    const needsQuote = /[^0-9.+-]/.test(value) && !value.startsWith("'");
-    lines.push(`${prefix}${name}=${needsQuote ? `'${value}'` : value}`);
-  }
-  return lines.join('\n') + '\n';
-}
-
-/**
- * Format a single audit entry the way the OS-level `.aud` files look
- * under audit_file_dest. Kept as a free function to stay small and
- * trivially testable without instantiating the adapter.
- */
-/**
- * Render the connection-trace `.aud` file the way `audit_trail=os` does
- * it for a logon. Same header banner as audit entries so an `ls` of
- * `adump/` shows a coherent set of files.
- */
-/**
- * Common `.aud` banner written by `audit_trail=os`: file path, release
- * banner, host identity, process identity, then the timestamp. Shared by
- * connection traces and audit entries so the two file families can never
- * drift apart again.
- */
-function renderAudHeader(sid: string, sessionId: number | string, userhost: string, timestamp: Date): string[] {
-  return [
-    `Audit file ${ORACLE_CONFIG.AUDIT_DIR}/${sid.toLowerCase()}_ora_${sessionId}.aud`,
-    `Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production`,
-    `ORACLE_HOME = ${ORACLE_CONFIG.HOME}`,
-    `System name:    Linux`,
-    `Node name:      ${userhost}`,
-    `Instance name:  ${sid}`,
-    `Redo thread mounted by this instance: 1`,
-    `Oracle process number: ${sessionId}`,
-    `Unix process pid: ${sessionId}, image: oracle@${userhost}`,
-    '',
-    timestamp.toISOString(),
+function renderAuditXml(p: import('@/database/oracle/events').OracleAuditRecordedPayload): string {
+  const escape = (value: string): string => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const fields: [string, string | number | null][] = [
+    ['Session_Id', p.sessionId], ['Db_User', p.username], ['Os_User', p.osUsername], ['Userhost', p.userhost],
+    ['Terminal', p.terminal], ['Action_Name', p.actionName], ['Return_Code', p.returncode],
+    ['Obj_Owner', p.objOwner], ['Obj_Name', p.objName], ['Sql_Text', p.sqlText],
   ];
+  const body = fields.filter(([, v]) => v !== null && v !== '').map(([k, v]) => `    <${k}>${escape(String(v))}</${k}>`);
+  return ['<?xml version="1.0" encoding="UTF-8"?>', '<Audit xmlns="http://xmlns.oracle.com/oracleas/schema/dbserver_audittrail-11_2.xsd">', '  <AuditRecord>', ...body, '  </AuditRecord>', '</Audit>', ''].join('\n');
 }
 
-function renderConnectionAud(
-  p: import('@/database/oracle/events').OracleConnectionTracedPayload,
-  dbid: number,
-): string {
-  const lines: string[] = renderAudHeader(p.sid, p.sessionId, p.userhost, p.timestamp);
-  lines.push(`ACTION : ${p.outcome === 'LOGOFF' ? 'LOGOFF' : 'LOGON'}`);
-  lines.push(`DATABASE USER: ${p.username}`);
-  lines.push(`PRIVILEGE: ${p.role === 'SYSDBA' ? 'SYSDBA' : p.role === 'SYSOPER' ? 'SYSOPER' : '--'}`);
-  lines.push(`CLIENT USER: ${p.osUser}`);
-  lines.push(`CLIENT TERMINAL: ${p.terminal}`);
-  lines.push(`STATUS: ${p.returncode}`);
-  lines.push(`DBID: ${dbid}`);
-  lines.push(`SESSIONID: ${p.sessionId}`);
-  lines.push(`USERHOST: ${p.userhost}`);
-  lines.push(`CLIENT ADDRESS: (ADDRESS=(PROTOCOL=${p.networkProtocol})(HOST=${p.ipAddress || p.userhost}))`);
-  lines.push(`AUTHENTICATION_TYPE: ${p.authenticationType}`);
-  return lines.join('\n') + '\n';
-}
-
-function renderAuditEntry(p: import('@/database/oracle/events').OracleAuditRecordedPayload): string {
-  const lines: string[] = renderAudHeader(p.sid, p.sessionId, p.userhost, p.timestamp);
-  lines.push(`LENGTH : '${(p.sqlText ?? '').length}'`);
-  lines.push(`ACTION : ${p.actionName}`);
-  lines.push(`DATABASE USER: ${p.username}`);
-  lines.push(`PRIVILEGE: ${p.username === 'SYS' ? 'SYSDBA' : '--'}`);
-  lines.push(`CLIENT USER: ${p.osUsername}`);
-  lines.push(`CLIENT TERMINAL: ${p.terminal}`);
-  lines.push(`STATUS: ${p.returncode}`);
-  if (p.objOwner || p.objName) {
-    lines.push(`OBJECT: ${p.objOwner ?? ''}.${p.objName ?? ''}`);
-  }
-  if (p.sqlText) {
-    lines.push(`STATEMENT TEXT:`);
-    lines.push(p.sqlText);
-  }
-  return lines.join('\n') + '\n';
-}

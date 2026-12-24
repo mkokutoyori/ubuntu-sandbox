@@ -97,7 +97,7 @@ export class SecurityAuditActor {
 
       // 2. DDL/DML executed → history + sensitive-access derivation.
       this.bus.subscribe('oracle.ddl.executed', scoped<{
-        deviceId: string; sid: string; sessionId: string; schema: string; kind: string; name: string;
+        deviceId: string; sid: string; sessionId: string; schema: string; kind: string; name: string; owner?: string | null;
       }>((p) => {
         const scn = this.journal.nextScn();
         const sessionId = parseInt(p.sessionId, 10) || 0;
@@ -121,7 +121,7 @@ export class SecurityAuditActor {
         this.sessionDdlActions.set(sessionId, set);
 
         // DDL on SYS-owned objects is always an anomaly.
-        if (p.schema.toUpperCase() === 'SYS') {
+        if (p.owner !== null && (p.owner ?? p.schema).toUpperCase() === 'SYS') {
           this.emitAnomaly({
             kind: 'DDL_ON_SYS_OBJECT', severity: 'HIGH',
             username: p.schema, sessionId,

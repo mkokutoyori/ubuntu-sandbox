@@ -13,6 +13,12 @@
  * point of incremental backups (smaller than a full) was never
  * demonstrable, and the "elapsed time" line was a hardcoded constant
  * regardless of backup size.
+ *
+ * A level 1 now holds the blocks changed since its parent instead of a
+ * fixed fraction of the level 0, so the cumulative case changes rows
+ * between its backups; and without block change tracking a level 1
+ * reads every block, so the elapsed-time case compares two backups of
+ * different sizes rather than a level 0 and its level 1.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -54,6 +60,8 @@ function catalogSets(srv: LinuxServer) {
   return snap.value.sets;
 }
 
+const newestDatafileSet = (srv: LinuxServer) => catalogSets(srv).filter(set => set.datafiles.length > 0).at(-1)!;
+
 describe('constat #9 — VFS piece size matches the RMAN catalog', () => {
   it('a FULL backup piece on disk is exactly the size RMAN\'s own catalog declares', () => {
     const srv = bootOracleServer('sz1');
@@ -77,7 +85,8 @@ describe('constat #9 — VFS piece size matches the RMAN catalog', () => {
     sh(srv, 'mkdir -p /u01/backup && chown oracle:oinstall /u01/backup');
     const before = catalogSets(srv).length;
     const rman = ReactiveRmanSubShell.create(srv, ['target', '/']);
-    rman.subShell.processLine('backup database format \'/u01/backup/piece_%U\' maxpiecesize 500K;');
+    rman.subShell.processLine('configure channel device type disk maxpiecesize 500K;');
+    rman.subShell.processLine('backup database format \'/u01/backup/piece_%U\';');
     rman.subShell.dispose();
 
     // Each MAXPIECESIZE split piece is catalogued as its own backup set
@@ -99,29 +108,33 @@ describe('constat #10 — LEVEL 1 incremental is smaller than LEVEL 0/FULL', () 
     const srv = bootOracleServer('lvl1');
     const rman = ReactiveRmanSubShell.create(srv, ['target', '/']);
     rman.subShell.processLine('backup incremental level 0 database;');
-    const level0Size = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
+    const level0Size = newestDatafileSet(srv).pieces[0].sizeBytes;
 
     rman.subShell.processLine('backup incremental level 1 database;');
-    const level1Size = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
+    const level1Size = newestDatafileSet(srv).pieces[0].sizeBytes;
     rman.subShell.dispose();
 
     expect(level1Size).toBeLessThan(level0Size);
     // On disk too — not just in the catalog metadata.
-    const level1Path = catalogSets(srv).at(-1)!.pieces[0].path;
+    const level1Path = newestDatafileSet(srv).pieces[0].path;
     expect(statSize(srv, level1Path)).toBe(level1Size);
   });
 
   it('LEVEL 1 CUMULATIVE is bigger than a plain differential LEVEL 1 but still smaller than LEVEL 0', () => {
     const srv = bootOracleServer('lvl2');
     const rman = ReactiveRmanSubShell.create(srv, ['target', '/']);
+    lab.sql(srv, 'CREATE TABLE system.journal (id NUMBER, texte VARCHAR2(200)) TABLESPACE users;');
+    const addRows = (from: number) => lab.sql(srv, `INSERT INTO system.journal SELECT level + ${from}, RPAD('ligne', 200, 'x') FROM dual CONNECT BY level <= 500;\nCOMMIT;`);
     rman.subShell.processLine('backup incremental level 0 database;');
-    const level0Size = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
+    const level0Size = newestDatafileSet(srv).pieces[0].sizeBytes;
 
+    addRows(0);
     rman.subShell.processLine('backup incremental level 1 database;');
-    const diffSize = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
+    const diffSize = newestDatafileSet(srv).pieces[0].sizeBytes;
 
+    addRows(500);
     rman.subShell.processLine('backup incremental level 1 cumulative database;');
-    const cumSize = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
+    const cumSize = newestDatafileSet(srv).pieces[0].sizeBytes;
     rman.subShell.dispose();
 
     expect(diffSize).toBeLessThan(level0Size);
@@ -133,10 +146,10 @@ describe('constat #10 — LEVEL 1 incremental is smaller than LEVEL 0/FULL', () 
     const srv = bootOracleServer('lvl3');
     const rman = ReactiveRmanSubShell.create(srv, ['target', '/']);
     rman.subShell.processLine('backup incremental level 0 database;');
-    const level0Size = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
+    const level0Size = newestDatafileSet(srv).pieces[0].sizeBytes;
 
     rman.subShell.processLine('backup database;');
-    const fullSize = catalogSets(srv).at(-1)!.pieces[0].sizeBytes;
+    const fullSize = newestDatafileSet(srv).pieces[0].sizeBytes;
     rman.subShell.dispose();
 
     expect(fullSize).toBe(level0Size);
@@ -144,21 +157,19 @@ describe('constat #10 — LEVEL 1 incremental is smaller than LEVEL 0/FULL', () 
 });
 
 describe('constat #10 — elapsed time reflects backup size, not a hardcoded constant', () => {
-  it('a bigger backup reports a longer elapsed time than a much smaller incremental', () => {
+  it('a bigger backup reports a longer elapsed time than a much smaller one', () => {
     const srv = bootOracleServer('elapsed1');
     const rman = ReactiveRmanSubShell.create(srv, ['target', '/']);
 
     const fullOut = rman.subShell.processLine('backup incremental level 0 database;').output.join('\n');
     const fullElapsed = fullOut.match(/elapsed time: (\d{2}:\d{2}:\d{2})/)?.[1];
 
-    const incOut = rman.subShell.processLine('backup incremental level 1 database;').output.join('\n');
-    const incElapsed = incOut.match(/elapsed time: (\d{2}:\d{2}:\d{2})/)?.[1];
+    const smallOut = rman.subShell.processLine('backup incremental level 0 tablespace users;').output.join('\n');
+    const smallElapsed = smallOut.match(/elapsed time: (\d{2}:\d{2}:\d{2})/)?.[1];
     rman.subShell.dispose();
 
     expect(fullElapsed).toBeDefined();
-    expect(incElapsed).toBeDefined();
-    // Both must state a real completion line; the level-1 backup must
-    // not claim the exact same duration as the much larger level-0 one.
-    expect(incElapsed).not.toBe(fullElapsed);
+    expect(smallElapsed).toBeDefined();
+    expect(smallElapsed).not.toBe(fullElapsed);
   });
 });

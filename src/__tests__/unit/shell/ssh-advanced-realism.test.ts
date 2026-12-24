@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -28,8 +29,8 @@ async function buildLan() {
   const linuxA = new LinuxPC('linux-pc', 'linuxA', 0, 0);
   const linuxB = new LinuxPC('linux-pc', 'linuxB', 0, 0);
   const linuxSrv = new LinuxServer('linux-server', 'linuxSrv', 0, 0);
-  const winA = new WindowsPC('windows-pc', 'winA', 0, 0);
-  const winB = new WindowsPC('windows-pc', 'winB', 0, 0);
+  const winA = acceptNewHostKeys(new WindowsPC('windows-pc', 'winA', 0, 0));
+  const winB = acceptNewHostKeys(new WindowsPC('windows-pc', 'winB', 0, 0));
   const sw = new GenericSwitch('switch-generic', 'sw', 8, 0, 0);
   const mask = new SubnetMask('255.255.255.0');
   [linuxA, linuxB, linuxSrv, winA, winB].forEach((d, i) => {
@@ -155,7 +156,7 @@ describe('SSH advanced realism — multi-hop, service control, user admin', () =
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await winSshLogin(t, 'ssh alice@10.0.0.3', 'alice');
-    await typeSub(t, 'systemctl stop cron');
+    await sudoSub(t, 'sudo systemctl stop cron', 'alice');
     await typeSub(t, 'systemctl is-active cron');
     expectAnyLine(t, /^inactive$/);
   });
@@ -165,8 +166,8 @@ describe('SSH advanced realism — multi-hop, service control, user admin', () =
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await winSshLogin(t, 'ssh alice@10.0.0.3', 'alice');
-    await typeSub(t, 'systemctl stop cron');
-    await typeSub(t, 'systemctl start cron');
+    await sudoSub(t, 'sudo systemctl stop cron', 'alice');
+    await sudoSub(t, 'sudo systemctl start cron', 'alice');
     await typeSub(t, 'systemctl is-active cron');
     expectAnyLine(t, /^active$/);
   });
@@ -176,7 +177,7 @@ describe('SSH advanced realism — multi-hop, service control, user admin', () =
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await winSshLogin(t, 'ssh alice@10.0.0.3', 'alice');
-    await typeSub(t, 'systemctl restart ssh');
+    await sudoSub(t, 'sudo systemctl restart ssh', 'alice');
     await typeSub(t, 'systemctl is-active ssh');
     expectAnyLine(t, /^active$/);
   });
@@ -278,12 +279,14 @@ describe('SSH advanced realism — multi-hop, service control, user admin', () =
     expectAnyLine(t, /DROP\s+tcp.*dpt:8080/);
   });
 
-  test('§A17 — Windows→Linux: sudo ufw enable + status reports active', async () => {
+  test('§A17 — Windows→Linux: sudo ufw enable asks its ssh question on the server, y enables it', async () => {
     const { winA } = await buildLan();
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await winSshLogin(t, 'ssh alice@10.0.0.3', 'alice');
     await sudoSub(t, 'sudo ufw enable', 'alice');
+    expect((t.currentInputMode as { promptText?: string }).promptText).toBe('Command may disrupt existing ssh connections. Proceed with operation (y|n)? ');
+    await typeSub(t, 'y');
     await sudoSub(t, 'sudo ufw status', 'alice');
     expectAnyLine(t, /Status:\s+active/);
   });
@@ -446,7 +449,7 @@ describe('SSH advanced realism — multi-hop, service control, user admin', () =
   test('§A33 — Windows→Linux: PermitRootLogin no after reload denies root', async () => {
     const { winA, linuxSrv } = await buildLan();
     await linuxSrv.executeCommand('echo "PermitRootLogin no" > /etc/ssh/sshd_config');
-    await linuxSrv.executeCommand('systemctl reload ssh');
+    await linuxSrv.executeCommand('sudo systemctl reload ssh');
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await winSshLogin(t, 'ssh root@10.0.0.3', 'admin');
@@ -456,7 +459,7 @@ describe('SSH advanced realism — multi-hop, service control, user admin', () =
   test('§A34 — Windows→Linux: PermitRootLogin yes after reload accepts root', async () => {
     const { winA, linuxSrv } = await buildLan();
     await linuxSrv.executeCommand('echo "PermitRootLogin yes" > /etc/ssh/sshd_config');
-    await linuxSrv.executeCommand('systemctl reload ssh');
+    await linuxSrv.executeCommand('sudo systemctl reload ssh');
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await winSshLogin(t, 'ssh root@10.0.0.3', 'admin');
@@ -466,7 +469,7 @@ describe('SSH advanced realism — multi-hop, service control, user admin', () =
   test('§A35 — Windows→Linux: AllowUsers list narrows access', async () => {
     const { winA, linuxSrv } = await buildLan();
     await linuxSrv.executeCommand('printf "AllowUsers alice\\n" > /etc/ssh/sshd_config');
-    await linuxSrv.executeCommand('systemctl reload ssh');
+    await linuxSrv.executeCommand('sudo systemctl reload ssh');
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await winSshLogin(t, 'ssh alice@10.0.0.3', 'alice');
@@ -546,7 +549,7 @@ describe('SSH advanced realism — multi-hop, service control, user admin', () =
   test('§A43 — Windows→Linux as root (PermitRootLogin yes): prompt suffix is "#"', async () => {
     const { winA, linuxSrv } = await buildLan();
     await linuxSrv.executeCommand('echo "PermitRootLogin yes" > /etc/ssh/sshd_config');
-    await linuxSrv.executeCommand('systemctl reload ssh');
+    await linuxSrv.executeCommand('sudo systemctl reload ssh');
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await winSshLogin(t, 'ssh root@10.0.0.3', 'admin');

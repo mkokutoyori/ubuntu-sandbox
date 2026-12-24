@@ -96,6 +96,10 @@ export abstract class CLITerminalSession extends TerminalSession {
     this.notify();
   }
 
+  override getStyledPrompt(): string {
+    return this.remoteSubShell?.getStyledPrompt?.() ?? this.getPrompt();
+  }
+
   getPrompt(): string {
     if (this.remoteSubShell) return this.remoteSubShell.getPrompt();
     if (this.promptHiddenUntilFirstKey) return '';
@@ -461,7 +465,7 @@ export abstract class CLITerminalSession extends TerminalSession {
     if (this.quoteNextKey && e.key.length === 1) this.quoteNextKey = false;
 
     // Ctrl+Z → go to top-level mode
-    if (e.key === 'z' && e.ctrlKey) {
+    if (e.key === 'z' && e.ctrlKey && this.remoteSubShell === null) {
       this.addLine(`${this.prompt}${this.input}^Z`);
       this.input = '';
       this.executeOnDevice(this.getCtrlZCommand())
@@ -511,7 +515,7 @@ export abstract class CLITerminalSession extends TerminalSession {
     const trimmed = cmd.trim();
     this.flushDeferredAsyncQueue();
     this.onCommandActivity();
-    this.addEchoLine(this.prompt, cmd);
+    this.addEchoLine(this.remoteSubShell?.getPrompt() ?? this.prompt, cmd);
 
     if (trimmed) {
       this.pushHistory(trimmed);
@@ -547,7 +551,7 @@ export abstract class CLITerminalSession extends TerminalSession {
       await this.enterTelnet(clientLine.split(/\s+/).slice(1));
       return;
     }
-    if (firstWord && this.sshInteractiveVerbs().includes(firstWord) && this.sshInteractiveModeAllowed()) {
+    if (firstWord && this.sshInteractiveVerbs().includes(firstWord) && this.sshInteractiveModeAllowed(clientLine)) {
       if (await this.enterWireSsh(clientLine)) return;
     }
 
@@ -623,7 +627,7 @@ export abstract class CLITerminalSession extends TerminalSession {
    * IOS/VRP gear; other modes (config, …) fall through to the device's
    * own trie so it reports its usual "invalid input" for the mode.
    */
-  protected sshInteractiveModeAllowed(): boolean {
+  protected sshInteractiveModeAllowed(_clientLine: string): boolean {
     const mode = (this as unknown as { vty?: { state: { mode: string } } | null }).vty?.state.mode;
     // Huawei's vty starts life in 'user-view' (Router.openVtySession's
     // initialMode) and only gets rewritten to the shell's own 'user'
@@ -721,7 +725,7 @@ export abstract class CLITerminalSession extends TerminalSession {
       promptHost,
       establishedSessionLiveness(session, this.device as Equipment, address),
       (footer) => { this.addLine(footer); this.remoteSubShell = null; this.updatePrompt(); },
-      (line) => this.addLine(line),
+      (line) => this.addShellOutputLine(line),
     );
     this.notify();
   }
@@ -793,9 +797,9 @@ export abstract class CLITerminalSession extends TerminalSession {
   private async runRemoteLine(line: string): Promise<void> {
     const sub = this.remoteSubShell;
     if (!sub) return;
-    let result = await this.holdSubShellForeground(sub.processLine(line, (text) => this.addLine(text)));
+    let result = await this.holdSubShellForeground(sub.processLine(line, (text) => this.addShellOutputLine(text)));
     for (;;) {
-      for (const out of result.output) this.addLine(out);
+      for (const out of result.output) this.addShellOutputLine(out);
       if (result.exit) { sub.dispose(); this.releaseRemote(); break; }
       if (result.pendingInput === undefined || sub.handleInput === undefined) break;
       const io = this.createSshTerminalIO();

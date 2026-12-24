@@ -1,7 +1,7 @@
 import { AUDIT } from './AuditConstants';
 import { nameToMessageType } from './AuditEventAssembler';
 import { adjustType, elfToMachine, Interpreter } from './AuditInterpret';
-import { strtoulBig } from './AuditCNumbers';
+import { strtoulBig } from '@/network/core/CRuntime';
 import type { EscapeMode } from './AuditPrint';
 import { AuparseFeed } from './AuparseFeed';
 

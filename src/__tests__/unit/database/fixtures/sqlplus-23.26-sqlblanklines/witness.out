@@ -1,0 +1,11 @@
+SP2-0042: unknown command "from dual" - rest of line ignored.
+Help: https://docs.oracle.com/error-help/db/sp2-0042/
+  1* select 1 a
+
+	 B
+----------
+	 2
+  1* select 3 c from dual
+  1  begin
+  2  null;
+  3* end;

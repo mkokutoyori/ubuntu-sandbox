@@ -5,19 +5,24 @@
  * No system providers required (except Get-Command which reads the registry).
  */
 
+import { createWindowsUpdateComObject } from '@/powershell/runtime/WindowsUpdateComObjects';
+import { PSRuntimeError } from '@/powershell/runtime/PSRuntime';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { VolumeInfo } from '@/powershell/providers/PSProviders';
 import { isRegistryPath } from '@/network/devices/windows/PSRegistryProvider';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { asHashtable } from '@/powershell/runtime/PSHashtable';
+import { builtinEnumValue } from '@/powershell/runtime/semantics/PSEnum';
 import {
   type ProcessPolicyPort, EXECUTION_POLICIES, EXECUTION_POLICY_SCOPES,
   PROCESS_POLICY_VARIABLE, effectiveExecutionPolicy, matchExecutionPolicy,
   matchExecutionPolicyScope, storedPolicy, writeExecutionPolicy,
 } from '@/powershell/executionPolicy';
 import { namedCredential } from './RemotingCmdlets';
-import { makePSCredential } from '@/powershell/credential/PSCredential';
+import { jobInfoToPS } from './jobInfo';
+import { makePSCredentialFromSecret } from '@/powershell/credential/PSCredential';
 import { wildcardMatches, wildcardToRegex, hasWildcard } from '@/powershell/runtime/PSWildcard';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 import { renderCmdletHelp, helpTopicNotFound, HELP_SYSTEM_TOPIC } from '@/powershell/help/renderHelp';
@@ -26,6 +31,8 @@ import type { PSScriptBlock } from '@/powershell/parser/PSASTNode';
 import { helpObject, matchesFilter, resolveHelp } from '@/powershell/help/FunctionHelp';
 import { newErrorRecord } from '@/powershell/runtime/semantics/PSStreams';
 import { functionRow } from './CommandRows';
+import { moduleOfCommand } from '@/network/devices/windows/PowerShellModuleExports';
+import { networkDrives } from './ProviderPaths';
 
 // ─── New-Object ───────────────────────────────────────────────────────────
 
@@ -43,13 +50,18 @@ export class NewObjectCmdlet implements ICmdlet {
   readonly aliases = [] as const;
 
   execute(ctx: CmdletContext): PSValue {
+    if (ctx.named['comobject'] !== undefined) {
+      const created = createWindowsUpdateComObject(psValueToString(ctx.named['comobject']), ctx.providers.windowsUpdate);
+      if (created !== undefined) return created;
+      throw new PSRuntimeError(`Cannot load COM type ${psValueToString(ctx.named['comobject'])}.`);
+    }
     const tname = psValueToString(ctx.named['typename'] ?? ctx.positional[0] ?? '').toLowerCase();
     if (/(^|[.])(list|collection)\[.+\]$/.test(tname)) {
       const initial = ctx.named['argumentlist'] ?? ctx.positional[1];
       return ctx.runtime.executeForValue(`[${tname}]::new(${Array.isArray(initial) ? '@(' + initial.map(psValueToString).join(',') + ')' : ''})`);
     }
     if (tname.includes('hashtable') || tname.includes('dictionary'))
-      return {} as Record<string, PSValue>;
+      return asHashtable({} as Record<string, PSValue>);
     if (tname.includes('arraylist') || tname.includes('list`1') || tname.includes('list<')) {
       // Real JS array with __list__ sentinel for getMember dispatch + Count getter for direct JS access
       const arr: PSValue[] = [];
@@ -74,11 +86,7 @@ export class NewObjectCmdlet implements ICmdlet {
     }
     if (tname.includes('pscredential')) {
       const args = newObjectCtorArgs(ctx);
-      const secret = args[1] as { SecureString?: unknown } | undefined;
-      const password = secret && typeof secret === 'object' && 'SecureString' in secret
-        ? psValueToString(secret.SecureString as PSValue)
-        : psValueToString(args[1] ?? '');
-      return makePSCredential(psValueToString(args[0] ?? ''), password) as unknown as PSValue;
+      return makePSCredentialFromSecret(psValueToString(args[0] ?? ''), args[1]) as unknown as PSValue;
     }
     if (tname.includes('activedirectoryschedule')) {
       // `Set-ADReplicationSiteLink -ReplicationSchedule` accepts one of these — no
@@ -385,11 +393,11 @@ export class GetCommandCmdlet implements ICmdlet {
     const rows: Row[] = [];
     for (const c of all) {
       const display = c.displayName ?? titleCaseCmdletName(c.name);
-      const source  = c.module ?? 'Microsoft.PowerShell.Core';
+      const source  = c.module ?? moduleOfCommand(c.name) ?? 'Microsoft.PowerShell.Core';
       rows.push({
-        CommandType: 'Cmdlet',
+        CommandType: c.commandType ?? 'Cmdlet',
         Name: display,
-        Version: '5.1.0',
+        Version: c.version ?? '5.1.0',
         Source: source,
       });
       for (const a of c.aliases) {
@@ -435,11 +443,18 @@ export class GetCommandCmdlet implements ICmdlet {
       ? filtered.filter(r => r.CommandType.toLowerCase() === typeFilter)
       : filtered;
 
-    byType.sort((a, b) => a.Name.toLowerCase().localeCompare(b.Name.toLowerCase()));
+    const moduleRaw = ctx.named['module'];
+    const moduleFilters = moduleRaw === undefined || moduleRaw === null
+      ? []
+      : (Array.isArray(moduleRaw) ? moduleRaw : [moduleRaw]).map(psValueToString).filter(m => m !== '');
+    const byModule = moduleFilters.length === 0
+      ? byType
+      : byType.filter(r => r.Source !== '' && moduleFilters.some(m => wildcardMatches(m, r.Source.toLowerCase())));
+    byModule.sort((a, b) => a.Name.toLowerCase().localeCompare(b.Name.toLowerCase()));
 
     // De-duplicate by (CommandType, Name).
     const seen = new Set<string>();
-    const unique = byType.filter(r => {
+    const unique = byModule.filter(r => {
       const key = `${r.CommandType}::${r.Name.toLowerCase()}`;
       if (seen.has(key)) return false;
       seen.add(key);
@@ -493,76 +508,7 @@ export class ImportModuleCmdlet implements ICmdlet {
   execute(_ctx: CmdletContext): PSValue { return null; }
 }
 
-// ─── Invoke-Command ───────────────────────────────────────────────────────
-
-export class InvokeCommandCmdlet implements ICmdlet {
-  readonly name = 'invoke-command';
-  readonly parameters = ['ComputerName', 'ScriptBlock', 'ArgumentList', 'Credential', 'Session', 'AsJob', 'JobName'] as const;
-  readonly aliases = ['icm'] as const;
-
-  execute(ctx: CmdletContext): PSValue {
-    const block = (ctx.named['scriptblock'] ?? ctx.positional[0]) as PSValue;
-    if (!block) return null;
-
-    const computerRaw = ctx.named['computername'];
-    if (computerRaw === undefined || computerRaw === null) {
-      return ctx.invokeBlock(block as never, null);
-    }
-
-    const computers = (Array.isArray(computerRaw) ? computerRaw : [computerRaw]).map(psValueToString);
-    const argListRaw = ctx.named['argumentlist'];
-    const argumentList = argListRaw === undefined || argListRaw === null
-      ? []
-      : (Array.isArray(argListRaw) ? argListRaw : [argListRaw]);
-    const credential = namedCredential(ctx, 'credential');
-
-    const remoting = ctx.providers.remoting;
-    if (!remoting) {
-      ctx.emitError('Invoke-Command : WinRM cannot complete the operation in this context.');
-      return null;
-    }
-
-    const results: PSValue[] = [];
-    for (const name of computers) {
-      const remote = remoting.resolveComputer(name, credential);
-      if (!remote || !remote.isRemotingEnabled()) {
-        ctx.emitError(
-          `Invoke-Command : Connecting to remote server ${name} failed with the following error message: ` +
-          `WinRM cannot complete the operation. Verify that the specified computer name is valid, that the computer ` +
-          `is accessible over the network, and that a firewall exception for the WinRM service is enabled and allows ` +
-          `access from this computer.`,
-        );
-        continue;
-      }
-      const value = remote.invoke(block as never, argumentList);
-      const items = Array.isArray(value) ? value : (value !== null && value !== undefined ? [value] : []);
-      for (const item of items) {
-        if (item !== null && typeof item === 'object' && !Array.isArray(item)) {
-          (item as Record<string, PSValue>)['PSComputerName'] = remote.hostname;
-        }
-        results.push(item);
-      }
-    }
-
-    if (ctx.named['asjob'] === true) {
-      const jobs = ctx.providers.jobs;
-      if (!jobs) return null;
-      const jobName = ctx.named['jobname'] ? psValueToString(ctx.named['jobname']) : undefined;
-      return jobInfoToPS(jobs.startJob(jobName, results, 0));
-    }
-
-    return results.length === 1 ? results[0] : results;
-  }
-}
-
 // ─── Start-Job / Receive-Job / Wait-Job ───────────────────────────────────
-
-export function jobInfoToPS(info: { id: number; name: string; state: string; hasMoreData: boolean; output: unknown[] }): Record<string, PSValue> {
-  return {
-    Id: info.id, Name: info.name, State: info.state,
-    HasMoreData: info.hasMoreData, Output: info.output as PSValue[],
-  };
-}
 
 function jobKey(ctx: CmdletContext): string | number | null {
   const id = ctx.named['id'];
@@ -589,7 +535,7 @@ export class StartJobCmdlet implements ICmdlet {
     const output = block ? ctx.invokeBlock(block as never, null) : null;
     const durationMs = jobs.endRecording();
     const arr = output == null ? [] : Array.isArray(output) ? output.filter(x => x != null) : [output];
-    return jobInfoToPS(jobs.startJob(name, arr, durationMs));
+    return jobInfoToPS(jobs.startJob(name, arr, durationMs, { typeName: 'BackgroundJob', location: 'localhost', command: block ? psValueToString(block) : '' }));
   }
 }
 
@@ -607,8 +553,7 @@ export class GetJobCmdlet implements ICmdlet {
       const info = jobs.getJob(id != null ? Number(id) : String(name));
       return info ? jobInfoToPS(info) : null;
     }
-    for (const info of jobs.listJobs()) ctx.emit(jobInfoToPS(info));
-    return null;
+    return jobs.listJobs().map(jobInfoToPS) as unknown as PSValue;
   }
 }
 
@@ -767,15 +712,10 @@ export class GetPSDriveCmdlet implements ICmdlet {
       });
     }
 
-    // Mapped network drives come from the machine's own table — the very
-    // one `net use` lists — so the two views cannot disagree about which
-    // drives exist.
-    for (const mapping of ctx.providers.smb?.listMappings?.() ?? []) {
-      if (!mapping.local) continue;
-      const letter = mapping.local.replace(/:$/, '');
+    for (const { letter, root } of networkDrives(ctx)) {
       if (rows.some(r => psValueToString(r['Name']).toLowerCase() === letter.toLowerCase())) continue;
       rows.push({
-        Name: letter, Used: '', Free: '', Provider: 'FileSystem', Root: mapping.remote,
+        Name: letter, Used: '', Free: '', Provider: 'FileSystem', Root: root,
       });
     }
 
@@ -915,20 +855,20 @@ export class GetExecutionPolicyCmdlet implements ICmdlet {
     const port = processPolicyPort(ctx);
     if (ctx.named['list'] !== undefined) {
       return EXECUTION_POLICY_SCOPES.map(scope => ({
-        Scope: scope,
-        ExecutionPolicy: storedPolicy(ctx.providers, scope, port),
+        Scope: builtinEnumValue('ExecutionPolicyScope', scope),
+        ExecutionPolicy: builtinEnumValue('ExecutionPolicy', storedPolicy(ctx.providers, scope, port)),
       } as Record<string, PSValue>)) as PSValue;
     }
     const rawScope = ctx.named['scope'] ?? ctx.positional[0];
     if (rawScope === undefined) {
-      return effectiveExecutionPolicy(ctx.providers, port).policy;
+      return builtinEnumValue('ExecutionPolicy', effectiveExecutionPolicy(ctx.providers, port).policy);
     }
     const scope = matchExecutionPolicyScope(psValueToString(rawScope));
     if (scope === null) {
       ctx.emitError(`Get-ExecutionPolicy : Cannot validate argument on parameter 'Scope'. The argument does not belong to the set "${EXECUTION_POLICY_SCOPES.join(',')}".`);
       return null;
     }
-    return storedPolicy(ctx.providers, scope, port);
+    return builtinEnumValue('ExecutionPolicy', storedPolicy(ctx.providers, scope, port));
   }
 }
 
@@ -964,7 +904,9 @@ export class SetExecutionPolicyCmdlet implements ICmdlet {
     }
     const failure = writeExecutionPolicy(
       ctx.providers, scope, policy, processPolicyPort(ctx));
-    if (failure) { ctx.emitError(`Set-ExecutionPolicy : ${failure}`); return null; }
-    return null;
+    if (failure === null) return null;
+    const refused = new PSRuntimeError(failure);
+    refused.commandName = this.displayName;
+    throw refused;
   }
 }

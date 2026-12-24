@@ -72,10 +72,13 @@ export interface IRuntimeRef {
     displayName?: string;
     module?: string;
     description?: string;
+    commandType?: 'Function';
+    version?: string;
   }[];
   /** Enumerate the host's environment variables (for `Get-ChildItem Env:`). */
   listEnvVars(): Array<{ Name: string; Value: string }>;
   getFunctionSource(name: string): string | null;
+  currentScriptPath(): string | null;
   getFunctionBlock(name: string): PSValue;
   getFunctionLeadingComment(name: string): string | null;
   getFunctionSignature(name: string): FunctionSignature | null;
@@ -101,6 +104,8 @@ export interface CmdletContext {
 
   /** Named parameters (keys are lowercase, already evaluated). */
   readonly named: Record<string, PSValue>;
+
+  readonly nativeArguments?: readonly string[];
 
   /** Value piped from the previous stage. null if this is the first command. */
   readonly pipeInput: PSValue;
@@ -144,6 +149,10 @@ export interface CmdletContext {
 
   /** Ask whether the operation may run: false, after saying what would have happened, under -WhatIf or `$WhatIfPreference`. */
   shouldProcess(target: string, action: string): boolean;
+
+  applyOperator(operator: string, left: PSValue, right: PSValue): PSValue;
+
+  memberOf(target: PSValue, member: string): PSValue;
 
   /**
    * Evaluate a script block with a given $_ binding and optional named vars.

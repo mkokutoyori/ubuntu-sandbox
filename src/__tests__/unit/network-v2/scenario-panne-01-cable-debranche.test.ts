@@ -120,13 +120,13 @@ chmod +x /tmp/link-check.sh`);
     it('un message de perte de lien est journalisé dans /var/log/syslog', async () => {
       cable.disconnect();
       const out = await run('grep "eth0" /var/log/syslog | tail -5');
-      expect(out).toMatch(/eth0: Link is Down/);
+      expect(out).toMatch(/kernel: \[\s*\d+\.\d{6}\] e1000: eth0 NIC Link is Down/);
     });
 
-    it('gap confirmé : le message systemd-networkd « Lost carrier » n\'est pas produit', async () => {
+    it('systemd-networkd écrit « eth0: Lost carrier » sous sa propre identité', async () => {
       cable.disconnect();
       const syslog = await run('cat /var/log/syslog');
-      expect(syslog).toContain('Lost carrier');
+      expect(syslog).toMatch(/systemd-networkd\[\d+\]: eth0: Lost carrier/);
     });
 
     it('ping vers la passerelle échoue avec 100% de perte', async () => {
@@ -237,8 +237,8 @@ chmod +x /tmp/link-check.sh`);
       const reconnecte = new Cable('lien-pc1-bis');
       reconnecte.connect(sw.getPort('FastEthernet0/1')!, pc.getPort('eth0')!);
 
-      const out = await run('grep "eth0: Link is" /var/log/syslog | tail -3');
-      expect(out).toMatch(/eth0: Link is Up/);
+      const out = await run('grep "eth0 NIC Link is" /var/log/syslog | tail -3');
+      expect(out).toMatch(/kernel: \[\s*\d+\.\d{6}\] e1000: eth0 NIC Link is Up/);
     });
   });
 

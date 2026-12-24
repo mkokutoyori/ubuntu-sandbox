@@ -1,3 +1,5 @@
+import { systemdPalette, type SystemdPalette } from '../systemd/SystemdColors';
+import { renderTable, type TableCell } from '../systemd/SystemdTable';
 import { END_OF_OPTIONS, GnuGetopt, type LongOption } from '../audit/tools/GnuGetopt';
 import { parseSize } from '../systemd/ParseSize';
 import { ExitSignal, ToolOutput, type ToolResult } from '../audit/tools/AuditToolHost';
@@ -13,7 +15,7 @@ import { isGlob, unitNameMangle } from '../systemd/UnitName';
 import { type CatalogItem, type CatalogLocale, catalogForRecord, dumpCatalogEntry, findCatalogText, formatCatalogBlock, listCatalog } from './Catalog';
 import { JournalMatches } from './JournalMatches';
 import {
-  type DisplayState, type JsonValue, type OutputFlags, type OutputMode, OUTPUT_MODES, dumpJson, isJsonMode, jsonString, showJournalEntry,
+  type DisplayState, type HighlightedSpan, type JsonValue, type OutputFlags, type OutputMode, OUTPUT_MODES, dumpJson, isJsonMode, jsonString, showJournalEntry,
 } from './JournalOutput';
 import { type JournalCursor, type JournalRecord, cursorOf, parseCursor, parseId128 } from './JournalRecord';
 import { formatBytes, text, utf8 } from './JournalText';
@@ -86,6 +88,7 @@ export interface SealingHost {
 }
 
 export interface JournalctlHost {
+  readonly palette?: SystemdPalette;
   sealing?: SealingHost;
   files(): JournalFileInfo[];
   varlink(method: string, namespace: string | null): VarlinkOutcome;
@@ -467,6 +470,43 @@ export function runJournalctl(host: JournalctlHost, argv: string[], program = 'j
   return finish(out, exitCode);
 }
 
+export interface JournalNotBefore {
+  readonly monotonicUsec: number;
+  readonly seqnum?: number;
+}
+
+function isBefore(record: JournalRecord, notBefore: JournalNotBefore): boolean {
+  if (notBefore.monotonicUsec <= 0) return false;
+  if (record.monotonicUsec !== notBefore.monotonicUsec) return record.monotonicUsec < notBefore.monotonicUsec;
+  return notBefore.seqnum !== undefined && record.seqnum < notBefore.seqnum;
+}
+
+export function showJournalByUnit(host: JournalctlHost, unit: string, notBefore: JournalNotBefore, howMany: number): string {
+  if (howMany <= 0 || !host.canReadJournal()) return '';
+  const matches = new JournalMatches();
+  addUnitMatches(matches, unit);
+  matches.addConjunction();
+  matches.addMatch(`_BOOT_ID=${host.currentBootId()}`);
+  const reader = new JournalReader(host.records(), matches);
+  reader.seekTail();
+  let needSeek = reader.previousSkip(howMany) <= 0;
+  const chunks: string[] = [];
+  const sink = { write: (bytes: Uint8Array): void => { chunks.push(text(bytes)); } };
+  const flags: OutputFlags = { showAll: false, fullWidth: true, utc: false, truncateNewline: false, noHostname: false, catalog: false, palette: host.palette ?? systemdPalette(false) };
+  const state: DisplayState = { previousRealtime: null, previousMonotonic: null, previousBootId: null };
+  const locale = host.locale();
+  const context = { clock: systemdClock(host.zoneName()), columns: host.columns(), utf8Locale: locale.utf8, catalogBlock: (): Uint8Array | null => null };
+  for (;;) {
+    if (needSeek && !reader.step(true)) break;
+    needSeek = true;
+    const record = reader.current() as JournalRecord;
+    if (isBefore(record, notBefore)) continue;
+    if (chunks.length === 0) chunks.push('\n');
+    showJournalEntry(sink, record, 'short', flags, null, state, context);
+  }
+  return chunks.join('');
+}
+
 function finish(out: ToolOutput, exitCode: number): ToolResult {
   return { stdout: out.stdout, stderr: out.stderr, exitCode, interleaved: out.interleaved };
 }
@@ -801,7 +841,7 @@ function runAction(
   if (args.action === 'list-boots') {
     const boots = listBoots(all);
     if (boots.length === 0) return;
-    printBoots(boots, args, clock, say);
+    printBoots(boots, args, clock, say, host.palette ?? systemdPalette(false));
     return;
   }
   if (args.action === 'list-field-names') {
@@ -965,22 +1005,21 @@ function findBootByOffset(boots: Boot[], offset: number): string | null {
   return index >= 0 && index < boots.length ? boots[index].id : null;
 }
 
-function printBoots(boots: Boot[], args: Args, clock: SystemdClock, say: (text: string) => void): void {
+function printBoots(boots: Boot[], args: Args, clock: SystemdClock, say: (text: string) => void, palette: SystemdPalette): void {
   const ordered = boots.map((boot, i) => ({ boot, index: i - boots.length + 1 }));
   if (args.reverse) ordered.reverse();
   if (args.jsonOutput) {
     const rows: JsonValue = ordered.map(({ boot, index }): JsonValue => ({
       object: [['index', index], ['boot_id', jsonString(utf8(boot.id))], ['first_entry', boot.firstUsec], ['last_entry', boot.lastUsec]],
     }));
-    say(dumpJson(rows, args.output));
+    say(dumpJson(rows, args.output, palette));
     return;
   }
-  const rows = ordered.map(({ boot, index }) => [String(index), boot.id, formatTimestamp(boot.firstUsec, 'pretty', clock) ?? '', formatTimestamp(boot.lastUsec, 'pretty', clock) ?? '']);
-  const header = ['IDX', 'BOOT ID', 'FIRST ENTRY', 'LAST ENTRY'];
-  const shown = args.quiet ? rows : [header, ...rows];
-  const widths = header.map((_, column) => Math.max(...shown.map(row => row[column].length)));
-  const render = (row: string[]): string => `${row.map((cell, column) => (column === 0 ? padToWidth(cell, widths[0], 'right') : column < 3 ? padToWidth(cell, widths[column]) : cell)).join(' ')}\n`;
-  say(shown.map(render).join(''));
+  const rows = ordered.map(({ boot, index }) => [String(index), boot.id, formatTimestamp(boot.firstUsec, 'pretty', clock) ?? '', formatTimestamp(boot.lastUsec, 'pretty', clock) ?? '']
+    .map((value): TableCell => ({ kind: 'string', value })));
+  say(renderTable([
+    { header: 'idx', align: 'right' }, { header: 'boot id', align: 'left' }, { header: 'first entry', align: 'left' }, { header: 'last entry', align: 'left' },
+  ], rows, !args.quiet, palette));
 }
 
 function addMatchArgs(host: JournalctlHost, matches: JournalMatches, matchArgs: string[], fail: Fail): void {
@@ -1151,7 +1190,8 @@ function showEntries(
   }
   if (!positioned) needSeek = true;
 
-  const flags: OutputFlags = { showAll: args.all, fullWidth: args.full, utc: args.utc, truncateNewline: args.truncateNewline, noHostname: args.noHostname, catalog: args.catalog };
+  const palette = host.palette ?? systemdPalette(false);
+  const flags: OutputFlags = { showAll: args.all, fullWidth: args.full, utc: args.utc, truncateNewline: args.truncateNewline, noHostname: args.noHostname, catalog: args.catalog, palette };
   const state: DisplayState = { previousRealtime: null, previousMonotonic: null, previousBootId: null };
   const catalogItems = args.catalog ? host.catalog() : null;
   const locale = host.locale();
@@ -1184,21 +1224,26 @@ function showEntries(
       sinceSeeked = true;
     }
     if (!args.merge && !args.quiet) {
-      if (previousBoot !== null && previousBoot !== record.bootId) say(`-- Boot ${record.bootId} --\n`);
+      if (previousBoot !== null && previousBoot !== record.bootId) say(`${palette.highlight}-- Boot ${record.bootId} --${palette.normal}\n`);
       previousBoot = record.bootId;
     }
+    let highlight: HighlightedSpan | null = null;
     if (extra.regex) {
       const message = record.fields.find(([name]) => name === 'MESSAGE');
       if (message === undefined) {
         needSeek = true;
         continue;
       }
-      if (!extra.regex.test(text(message[1]))) {
+      const body = text(message[1]);
+      const matched = extra.regex.exec(body);
+      if (matched === null) {
         needSeek = true;
         continue;
       }
+      const from = utf8(body.slice(0, matched.index)).length;
+      highlight = { from, to: from + utf8(matched[0]).length };
     }
-    const result = showJournalEntry(sink, record, args.output, flags, args.outputFields, state, context);
+    const result = showJournalEntry(sink, record, args.output, flags, args.outputFields, state, context, highlight);
     needSeek = true;
     if (result.status < 0) return fail(result.error ?? 'Failed to show entry', null);
     shown++;

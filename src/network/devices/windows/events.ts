@@ -30,12 +30,26 @@ export interface WindowsServiceEventPayload extends WindowsDeviceRef {
   running: boolean;
 }
 
+export interface WindowsServiceControlSentPayload extends WindowsDeviceRef {
+  serviceName: string;
+  displayName: string;
+  control: 'start' | 'stop' | 'pause' | 'continue';
+}
+
 /** A service's hosting process died out from under it (not a graceful stop). */
+export interface WindowsServiceStartTypeChangedPayload extends WindowsDeviceRef {
+  serviceName: string;
+  displayName: string;
+  previous: string;
+  current: string;
+}
+
 export interface WindowsServiceCrashedPayload extends WindowsDeviceRef {
   serviceName: string;
   displayName: string;
   /** How many times this service has crashed within the current reset window. */
   failureCount: number;
+  recovery?: { readonly action: 'restart' | 'run' | 'reboot'; readonly delayMs: number };
 }
 
 /** `sc config <name> obj= "<account>"` changed a service's logon account. */
@@ -57,18 +71,14 @@ export interface WindowsServiceRecoveryRunPayload extends WindowsDeviceRef {
 }
 
 /** A `reboot` recovery action fired — suppressed in the simulator, logged instead. */
-export interface WindowsServiceRecoveryCriticalPayload extends WindowsDeviceRef {
-  serviceName: string;
-  displayName: string;
-  rank: number;
-}
-
 /** A new service was installed (`New-Service` / `sc create`). */
 export interface WindowsServiceCreatedPayload extends WindowsDeviceRef {
   serviceName: string;
   displayName: string;
   binaryPath: string;
   account: string;
+  startType: string;
+  sharedProcess: boolean;
   /** The username that ran the install (for 4697 audit attribution). */
   installedBy: string;
 }
@@ -77,13 +87,14 @@ export interface WindowsServiceCreatedPayload extends WindowsDeviceRef {
 
 /** The kind of change applied to a local account. */
 export type WindowsAccountChange =
-  | 'created' | 'deleted' | 'password-reset' | 'password-changed' | 'enabled' | 'disabled' | 'modified' | 'locked-out' | 'unlocked';
+  | 'created' | 'deleted' | 'password-reset' | 'password-changed' | 'enabled' | 'disabled' | 'modified' | 'locked-out' | 'unlocked' | 'renamed';
 
 export interface WindowsAccountChangedPayload extends WindowsDeviceRef {
   account: string;
   change: WindowsAccountChange;
   /** Le compte qui a exécuté la commande (SYSTEM pour un verrouillage). */
   actor?: string;
+  previousName?: string;
   /** Les attributs modifiés, pour le 4738. */
   changed?: Record<string, string>;
 }
@@ -93,15 +104,22 @@ export interface WindowsLogonDetails {
   readonly processName?: string;
   readonly logonProcess?: string;
   readonly authenticationPackage?: string;
+  readonly lmPackage?: string;
+  readonly keyLength?: number;
   readonly workstation?: string;
   readonly ipAddress?: string;
   readonly ipPort?: string;
   readonly elevated?: boolean;
+  readonly validatedElsewhere?: boolean;
 }
+
+export const NTLM_NETWORK_LOGON: WindowsLogonDetails = {
+  logonProcess: 'NtLmSsp', authenticationPackage: 'NTLM', lmPackage: 'NTLM V2', keyLength: 128,
+};
 
 export type WindowsLogonFailureCause =
   | 'unknown-user' | 'bad-password' | 'disabled' | 'expired' | 'locked'
-  | 'logon-hours' | 'workstation' | 'password-expired';
+  | 'logon-hours' | 'workstation' | 'password-expired' | 'logon-type';
 
 export interface WindowsLogonEventPayload extends WindowsDeviceRef {
   account: string;
@@ -142,6 +160,14 @@ export interface WindowsSessionLinkEventPayload extends WindowsDeviceRef {
 export interface WindowsGroupEventPayload extends WindowsDeviceRef {
   group: string;
   actor?: string;
+}
+
+export interface WindowsGroupEnumeratedPayload extends WindowsDeviceRef {
+  kind: 'user-groups' | 'group-members';
+  target: string;
+  actor: string;
+  processId: number;
+  processName: string;
 }
 
 export interface WindowsGroupMemberEventPayload extends WindowsGroupEventPayload {
@@ -199,6 +225,9 @@ export interface WindowsPortProxyEventPayload extends WindowsDeviceRef {
 // ─── Discriminated union ────────────────────────────────────────────────
 
 export type WindowsDomainEvent =
+  | { topic: 'windows.service.control-sent'; payload: WindowsServiceControlSentPayload }
+  | { topic: 'windows.service.paused'; payload: WindowsServiceEventPayload }
+  | { topic: 'windows.service.resumed'; payload: WindowsServiceEventPayload }
   | { topic: 'windows.service.started'; payload: WindowsServiceEventPayload }
   | { topic: 'windows.service.stopped'; payload: WindowsServiceEventPayload }
   | { topic: 'windows.service.crashed'; payload: WindowsServiceCrashedPayload }
@@ -206,7 +235,6 @@ export type WindowsDomainEvent =
   | { topic: 'windows.service.account-changed'; payload: WindowsServiceAccountChangedPayload }
   | { topic: 'windows.filesystem.acl-changed'; payload: WindowsFileAclChangedPayload }
   | { topic: 'windows.service.recovery-run'; payload: WindowsServiceRecoveryRunPayload }
-  | { topic: 'windows.service.recovery-critical'; payload: WindowsServiceRecoveryCriticalPayload }
   | { topic: 'windows.account.changed'; payload: WindowsAccountChangedPayload }
   | { topic: 'windows.account.logon'; payload: WindowsLogonEventPayload }
   | { topic: 'windows.account.logoff'; payload: WindowsLogoffEventPayload }
@@ -218,11 +246,18 @@ export type WindowsDomainEvent =
   | { topic: 'windows.group.created'; payload: WindowsGroupEventPayload }
   | { topic: 'windows.group.deleted'; payload: WindowsGroupEventPayload }
   | { topic: 'windows.group.membership-changed'; payload: WindowsGroupMemberEventPayload }
+  | { topic: 'windows.group.enumerated'; payload: WindowsGroupEnumeratedPayload }
   | { topic: 'windows.process.started'; payload: WindowsProcessEventPayload }
   | { topic: 'windows.process.stopped'; payload: WindowsProcessEventPayload }
   | { topic: 'windows.portproxy.added'; payload: WindowsPortProxyEventPayload }
   | { topic: 'windows.portproxy.removed'; payload: WindowsPortProxyEventPayload }
-  | { topic: 'windows.firewall.drop'; payload: WindowsFirewallDropPayload };
+  | { topic: 'windows.firewall.drop'; payload: WindowsFirewallDropPayload }
+  | { topic: 'windows.system.time-changed'; payload: WindowsSystemTimeChangedPayload }
+  | { topic: 'windows.service.start-type-changed'; payload: WindowsServiceStartTypeChangedPayload }
+  | { topic: 'windows.firewall.rule-changed'; payload: WindowsFirewallRuleChangedPayload }
+  | { topic: 'windows.firewall.setting-changed'; payload: WindowsFirewallSettingChangedPayload }
+  | { topic: 'windows.firewall.reset'; payload: WindowsDeviceRef }
+  | { topic: 'windows.firewall.rule-not-applied'; payload: WindowsFirewallRuleNotAppliedPayload };
 
 /** `Set-Acl`/`icacls` changed the discretionary ACL on a filesystem object. */
 export interface WindowsFileAclChangedPayload extends WindowsDeviceRef {
@@ -231,6 +266,37 @@ export interface WindowsFileAclChangedPayload extends WindowsDeviceRef {
   permissions: string;
   /** The username that made the change (for 4670 audit attribution). */
   changedBy: string;
+}
+
+export interface WindowsSystemTimeChangedPayload {
+  deviceId: string;
+  previousMs: number;
+  newMs: number;
+  actor: string;
+  processId: number;
+  processName: string;
+}
+
+export interface WindowsFirewallRuleChangedPayload {
+  deviceId: string;
+  change: 'added' | 'modified' | 'deleted';
+  ruleId: string;
+  ruleName: string;
+  profile: string;
+}
+
+export interface WindowsFirewallRuleNotAppliedPayload {
+  deviceId: string;
+  ruleId: string;
+  ruleName: string;
+  attribute: string;
+}
+
+export interface WindowsFirewallSettingChangedPayload {
+  deviceId: string;
+  profile: string;
+  setting: string;
+  value: string;
 }
 
 export interface WindowsFirewallDropPayload {

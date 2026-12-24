@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * SSH channel interfaces — Composite/Template Method base contracts.
  *
@@ -20,11 +21,23 @@ export interface ISshChannel {
   onClose(handler: () => void): () => void;
 }
 
+export interface ExecWrite {
+  readonly fd: 1 | 2;
+  readonly text: string;
+}
+
+export function execTerminalText(result: ExecResult): string {
+  if (result.unshownStdout !== undefined) return result.unshownStdout.replace(/^\n/, '');
+  return (result.written ?? [{ fd: 1, text: result.stdout }, { fd: 2, text: result.stderr }]).map(({ text }) => text).join('');
+}
+
 export interface ExecResult {
   readonly clientNotices?: string;
   readonly stdout: string;
   readonly stderr: string;
   readonly exitCode: number;
+  readonly unshownStdout?: string;
+  readonly written?: readonly ExecWrite[];
   /**
    * The remote's prompt after this line ran, when the server publishes
    * one. Lets a client render the vendor's real prompt (`R1(config)#`,
@@ -40,6 +53,7 @@ export interface ExecResult {
    * (docs/PRD-SSH-Unification.md §4bis B2).
    */
   readonly nested?: boolean;
+  readonly nestedCompletion?: 'readline' | 'cycling' | null;
   /** The remote asked the client to wipe the screen (`cls`, `clear`). */
   readonly clearScreen?: boolean;
   /**
@@ -82,7 +96,8 @@ export interface ISshShellChannel extends ISshChannel {
    * Resolves to an empty list when the remote offers nothing
    * (docs/PRD-SSH-Unification.md §4bis B1).
    */
-  complete(line: string): Promise<string[]>;
+  complete(line: string, cursor?: number): Promise<string[]>;
+  lastCompletionDetail?(): { readonly items: readonly CompletionItem[]; readonly start: number; readonly end: number } | null;
   /** Answer a challenge the remote raised through `ExecResult.pendingInput`. */
   provideInput(value: string): Promise<ExecResult>;
   /** True when the remote treats `?` as a help key (network CLI). */
@@ -131,6 +146,8 @@ export interface ExecChannelOptions {
   readonly pty?: { readonly term: string; readonly columns: number; readonly rows: number };
   readonly forwardAgent?: boolean;
   readonly stdin?: string;
+  readonly loginShell?: boolean;
+  readonly answer?: (shown: string) => string | null | Promise<string | null>;
 }
 
 export interface ISshExecChannel extends ISshChannel {

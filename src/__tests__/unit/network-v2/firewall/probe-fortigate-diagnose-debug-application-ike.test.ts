@@ -80,7 +80,7 @@ describe('diagnose debug application ike', () => {
 
   it('le demon ike est accepte', () => {
     const { a } = pair();
-    expect(run(a.sh, 'diagnose debug application ike -1')).toBe('');
+    expect(run(a.sh, 'diagnose debug application ike -1')).toBe('Debug messages will be on for 30 minutes.');
   });
 
   it('la montee du tunnel est tracee avec le nom du tunnel', () => {

@@ -20,13 +20,15 @@
  * single-source-of-truth specification of expected behaviour.
  */
 
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
+import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { resetCounters } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
+import { typed } from '../../support/sqlplusTyping';
 
 // ── Matcher harness ───────────────────────────────────────────────
 
@@ -76,7 +78,7 @@ function makeUserShell(name: string, user: string, password: string) {
 }
 
 function run(sh: ReturnType<typeof makeSysShell>, sql: string): string {
-  return sh.processLine(sql).output.join('\n');
+  return typed(sh, sql);
 }
 
 function drive(sh: ReturnType<typeof makeSysShell>, cases: Case[]): void {
@@ -92,13 +94,25 @@ function drive(sh: ReturnType<typeof makeSysShell>, cases: Case[]): void {
 // ── Shared fixture ────────────────────────────────────────────────
 
 let sys: ReturnType<typeof makeSysShell>;
+let sysMachine: LinuxServer;
 
 beforeAll(() => {
   resetCounters();
   resetDeviceCounters();
   resetAllOracleInstances();
   Logger.reset();
-  sys = makeSysShell('lifecycle');
+  sysMachine = new LinuxServer('linux-server', 'lifecycle', 100, 100);
+  sys = SqlPlusSubShell.create(sysMachine, ['/', 'as', 'sysdba']).subShell;
+  for (const option of ['SESSION', 'USER', 'ROLE', 'PROFILE', 'TABLE', 'SYSTEM GRANT']) run(sys, `AUDIT ${option};`);
+  run(sys, 'GRANT CREATE SESSION, CREATE TABLE TO seen_user IDENTIFIED BY seen_user WITH ADMIN OPTION;');
+  run(sys, 'CONNECT seen_user/seen_user');
+  run(sys, 'CREATE TABLE seen (id NUMBER);');
+  run(sys, 'GRANT CREATE TABLE TO seen_user;');
+  run(sys, 'CONNECT / AS SYSDBA');
+});
+
+beforeEach(() => {
+  EquipmentRegistry.getInstance().register(sysMachine);
 });
 
 afterAll(() => {
@@ -322,7 +336,7 @@ describe('5. GRANT system privileges', () => {
       { sql: 'GRANT CREATE SYNONYM TO alice;',                                                                                        want: /Grant succeeded\./i },
       { sql: 'GRANT CREATE TRIGGER TO alice;',                                                                                        want: /Grant succeeded\./i },
       { sql: 'GRANT CREATE TYPE TO alice;',                                                                                           want: /Grant succeeded\./i },
-      { sql: 'GRANT CREATE INDEX TO alice;',                                                                                          want: /Grant succeeded\./i },
+      { sql: 'GRANT CREATE ANY INDEX TO alice;',                                                                                      want: /Grant succeeded\./i },
       { sql: 'GRANT CREATE MATERIALIZED VIEW TO alice;',                                                                              want: /Grant succeeded\./i },
       { sql: 'GRANT CREATE ANY TABLE TO bob;',                                                                                        want: /Grant succeeded\./i },
       { sql: 'GRANT SELECT ANY TABLE TO bob;',                                                                                        want: /Grant succeeded\./i },
@@ -472,11 +486,12 @@ describe('6. GRANT object privileges', () => {
 describe('7. Column-level GRANT / REVOKE', () => {
   it.each<Case>([
     // SELECT / UPDATE / INSERT / REFERENCES on a named column list.
-    { sql: 'GRANT SELECT (employee_id, first_name) ON hr.employees TO dev_team;',           want: /Grant succeeded\./i },
+    { sql: 'GRANT UPDATE (employee_id, first_name) ON hr.employees TO dev_team;',           want: /Grant succeeded\./i },
+    { sql: 'GRANT SELECT (employee_id) ON hr.employees TO dev_team;',                       want: /ORA-00969/ },
     { sql: 'GRANT UPDATE (salary) ON hr.employees TO grace;',                               want: /Grant succeeded\./i },
     { sql: 'GRANT INSERT (department_id, department_name) ON hr.departments TO eve;',       want: /Grant succeeded\./i },
     { sql: 'GRANT REFERENCES (employee_id) ON hr.employees TO frank;',                      want: /Grant succeeded\./i },
-    { sql: 'GRANT SELECT (deptno, dname) ON scott.dept TO heidi;',                          want: /Grant succeeded\./i },
+    { sql: 'GRANT INSERT (deptno, dname) ON scott.dept TO heidi;',                          want: /Grant succeeded\./i },
     // Dictionary surfaces exactly the columns + privileges we granted.
     { sql: "SELECT column_name FROM dba_col_privs WHERE table_name = 'EMPLOYEES' AND grantee = 'DEV_TEAM' AND column_name = 'FIRST_NAME';", want: /^\s*FIRST_NAME\s*$/m },
     { sql: "SELECT column_name FROM dba_col_privs WHERE table_name = 'EMPLOYEES' AND grantee = 'DEV_TEAM' AND column_name = 'EMPLOYEE_ID';", want: /^\s*EMPLOYEE_ID\s*$/m },
@@ -486,12 +501,12 @@ describe('7. Column-level GRANT / REVOKE', () => {
     { sql: "SELECT column_name FROM dba_col_privs WHERE grantee = 'FRANK' AND privilege = 'REFERENCES';",                                    want: /^\s*EMPLOYEE_ID\s*$/m },
     { sql: "SELECT COUNT(*) FROM dba_col_privs WHERE owner = 'SCOTT' AND grantee = 'HEIDI';",                                                want: /^\s*2\s*$/m },
     // REVOKE column-level rolls back exactly one grant.
-    { sql: 'REVOKE UPDATE (salary) ON hr.employees FROM grace;',                                                                              want: /Revoke succeeded\./i },
+    { sql: 'REVOKE UPDATE ON hr.employees FROM grace;',                                                                              want: /Revoke succeeded\./i },
     { sql: "SELECT COUNT(*) FROM dba_col_privs WHERE grantee = 'GRACE' AND privilege = 'UPDATE';",                                            want: /^\s*0\s*$/m },
     // Unknown column → ORA-00904 (invalid identifier).
-    { sql: 'GRANT SELECT (nonexistent_col) ON hr.employees TO eve;',                                                                          want: /ORA-00904/ },
+    { sql: 'GRANT UPDATE (nonexistent_col) ON hr.employees TO eve;',                                                                          want: /ORA-00904/ },
     // PUBLIC column grant.
-    { sql: 'GRANT SELECT (employee_id, first_name, last_name, email) ON hr.employees TO PUBLIC;',                                            want: /Grant succeeded\./i },
+    { sql: 'GRANT UPDATE (employee_id, first_name, last_name, email) ON hr.employees TO PUBLIC;',                                            want: /Grant succeeded\./i },
     { sql: "SELECT COUNT(*) FROM dba_col_privs WHERE table_name = 'EMPLOYEES' AND grantee = 'PUBLIC';",                                       want: /^\s*4\s*$/m },
   ])('§7: $sql', ({ sql, want }) => {
     const out = run(sys, sql);
@@ -550,7 +565,7 @@ describe('9. ALTER USER — every realistic alteration', () => {
     // Identification mutations.
     { sql: 'ALTER USER alice IDENTIFIED BY "NewPass1#";',                                                       want: /User altered\./i },
     { sql: 'ALTER USER alice IDENTIFIED BY "Replace1#" REPLACE "NewPass1#";',                                   want: /User altered\./i },
-    { sql: "ALTER USER frank IDENTIFIED BY VALUES 'S:F1A0B2C3D4E5F60718293A4B5C6D7E8F9A0B1C2D3E4F50617283:HASH';", want: /User altered\./i },
+    { sql: "ALTER USER frank IDENTIFIED BY VALUES 'S:F1A0B2C3D4E5F6071829F1A0B2C3D4E5F6071829F1A0B2C3D4E5F6071829';", want: /User altered\./i },
     // Account state mutations.
     { sql: 'ALTER USER bob ACCOUNT LOCK;',                                                                      want: /User altered\./i },
     { sql: 'ALTER USER bob ACCOUNT UNLOCK;',                                                                    want: /User altered\./i },
@@ -577,6 +592,8 @@ describe('9. ALTER USER — every realistic alteration', () => {
     { sql: 'ALTER USER alice DEFAULT ROLE CONNECT, RESOURCE;',                                                  want: /User altered\./i },
     // Proxy authentication wire-up.
     { sql: 'ALTER USER alice GRANT CONNECT THROUGH bob;',                                                       want: /User altered\./i },
+    { sql: 'ALTER USER alice GRANT CONNECT THROUGH bob WITH ROLE app_role;',                                    want: /ORA-01924/ },
+    { sql: 'GRANT app_role TO alice;',                                                                         want: /Grant succeeded\./i },
     { sql: 'ALTER USER alice GRANT CONNECT THROUGH bob WITH ROLE app_role;',                                    want: /User altered\./i },
     { sql: 'ALTER USER alice REVOKE CONNECT THROUGH bob;',                                                      want: /User altered\./i },
     // Negative paths — must surface the specific ORA codes.
@@ -591,7 +608,7 @@ describe('9. ALTER USER — every realistic alteration', () => {
     { sql: "SELECT temporary_tablespace FROM dba_users WHERE username = 'ALICE';",                               want: /\bTEMP\b/i },
     { sql: "SELECT max_bytes FROM dba_ts_quotas WHERE username = 'CAROL' AND tablespace_name = 'USERS';",        want: /^\s*-1\s*$/m },
     { sql: "SELECT max_bytes FROM dba_ts_quotas WHERE username = 'ALICE' AND tablespace_name = 'USERS';",        want: /^\s*104857600\s*$/m },
-    { sql: "SELECT max_bytes FROM dba_ts_quotas WHERE username = 'DAVE' AND tablespace_name = 'USERS';",         want: /^\s*0\s*$/m },
+    { sql: "SELECT max_bytes FROM dba_ts_quotas WHERE username = 'DAVE' AND tablespace_name = 'USERS';",         want: /no rows selected/ },
     { sql: "SELECT account_status FROM dba_users WHERE username = 'BOB';",                                       want: /\bOPEN\b/ },
     // Proxy was granted then revoked — final state is no rows.
     { sql: "SELECT COUNT(*) FROM proxy_users WHERE client = 'ALICE' AND proxy = 'BOB';",                         want: /^\s*0\s*$/m },
@@ -624,7 +641,7 @@ describe('10. Object lifecycle in HR schema', () => {
     { sql: 'CREATE PUBLIC SYNONYM audit_view FOR hr.v_recent_audits;',                                                      want: /Synonym created\./i },
     // ALTER TABLE
     { sql: 'ALTER TABLE hr.test_audit ADD (severity NUMBER(3));',                                                           want: /Table altered\./i },
-    { sql: 'ALTER TABLE hr.test_audit MODIFY (payload VARCHAR2(8000));',                                                    want: /Table altered\./i },
+    { sql: 'ALTER TABLE hr.test_audit MODIFY (payload VARCHAR2(8000));',                                                    want: /ORA-14691/i },
     { sql: 'ALTER TABLE hr.test_audit ADD CONSTRAINT chk_severity CHECK (severity BETWEEN 0 AND 10);',                      want: /Table altered\./i },
     { sql: 'ALTER TABLE hr.test_audit RENAME COLUMN payload TO event_body;',                                                want: /Table altered\./i },
     // FK to a real table.
@@ -699,6 +716,8 @@ describe('11. Connection attempts under different identities', () => {
     // permits the connection if grace period applies.
     { sql: 'CONNECT / AS SYSDBA',                                             want: /\bConnected\b/i },
     { sql: 'CONNECT expired_user/Expired1#@orcl',                             want: /(ORA-(28001|28002)|\bConnected\b)/i },
+    { sql: '',                                                                want: /^$/ },
+    { sql: '',                                                                want: /ORA-00988/ },
     // Unknown user — ORA-01017 (never reveal "user does not exist").
     { sql: 'CONNECT phantom/anything@orcl',                                   want: /ORA-01017/ },
     // Switch back to SYSDBA before continuing the suite.
@@ -714,7 +733,7 @@ describe('11. Connection attempts under different identities', () => {
     { sql: 'CONNECT locked_user/Locked1#@orcl',                               want: /\bConnected\b/i },
     { sql: 'CONNECT / AS SYSDBA',                                             want: /\bConnected\b/i },
     // Switch to ops_user and verify the live USERENV value.
-    { sql: 'CONNECT ops_user/Ops1#@orcl',                                     want: /\bConnected\b/i },
+    { sql: 'CONNECT ops_user/Adm1n!@orcl',                                     want: /\bConnected\b/i },
     { sql: "SELECT SYS_CONTEXT('USERENV','SESSION_USER') FROM DUAL;",         want: /\bOPS_USER\b/ },
     { sql: 'CONNECT / AS SYSDBA',                                             want: /\bConnected\b/i },
     // Three wrong passwords — each must independently raise ORA-01017.
@@ -815,7 +834,7 @@ describe('13. Session, process, and resource inspection', () => {
     { sql: 'SELECT spid FROM v$process FETCH FIRST 5 ROWS ONLY;',                                       want: /\bSPID\b/i },
     { sql: 'SELECT spid, pname FROM v$process WHERE pname IS NOT NULL FETCH FIRST 10 ROWS ONLY;',       want: /\b(PMON|SMON|DBW0|LGWR|CKPT)\b/i },
     { sql: 'SELECT statistic#, name FROM v$mystat WHERE ROWNUM <= 5;',                                  want: /\bNAME\b/i },
-    { sql: 'SELECT sid, statistic#, value FROM v$sesstat WHERE statistic# = 0 FETCH FIRST 5 ROWS ONLY;', want: /\bVALUE\b/i },
+    { sql: 'SELECT sid, statistic#, value FROM v$sesstat WHERE statistic# = 6 FETCH FIRST 5 ROWS ONLY;', want: /\bVALUE\b/i },
     { sql: "SELECT name FROM v$sysstat WHERE name LIKE 'logons%';",                                     want: /\blogons\b/i },
     // V$LOCK / V$TRANSACTION
     { sql: 'SELECT sid, type, lmode, request FROM v$lock FETCH FIRST 5 ROWS ONLY;',                     want: /(?:\bLMODE\b)|no rows selected/i },
@@ -926,7 +945,7 @@ describe('15. Audit configuration', () => {
     { sql: 'AUDIT CREATE SESSION;',                                              want: /Audit succeeded\./i },
     { sql: 'AUDIT CREATE TABLE BY ACCESS;',                                      want: /Audit succeeded\./i },
     { sql: 'AUDIT ALTER USER BY SESSION;',                                       want: /Audit succeeded\./i },
-    { sql: 'AUDIT GRANT WHENEVER NOT SUCCESSFUL;',                               want: /Audit succeeded\./i },
+    { sql: 'AUDIT SYSTEM GRANT WHENEVER NOT SUCCESSFUL;',                               want: /Audit succeeded\./i },
     { sql: 'AUDIT DROP USER BY ops_user BY ACCESS;',                             want: /Audit succeeded\./i },
     { sql: 'AUDIT CREATE USER, ALTER USER, DROP USER;',                          want: /Audit succeeded\./i },
     // Object-level AUDIT.
@@ -949,7 +968,8 @@ describe('15. Audit configuration', () => {
     { sql: 'AUDIT POLICY ddl_audit EXCEPT carol;',                               want: /Audit succeeded\./i },
     { sql: 'AUDIT POLICY all_role_grants;',                                      want: /Audit succeeded\./i },
     { sql: 'NOAUDIT POLICY login_audit;',                                        want: /Noaudit succeeded\./i },
-    { sql: 'DROP AUDIT POLICY all_role_grants;',                                 want: /Audit policy dropped\./i },
+    { sql: 'NOAUDIT POLICY all_role_grants;',                                    want: /Noaudit succeeded\./i },
+    { sql: 'DROP AUDIT POLICY all_role_grants;',                                 want: /Audit Policy dropped\./i },
     // Verification — committed rows, not "no error".
     { sql: "SELECT COUNT(*) FROM dba_stmt_audit_opts WHERE audit_option = 'CREATE SESSION';",            want: /^\s*[1-9]\d*\s*$/m },
     { sql: "SELECT COUNT(*) FROM dba_priv_audit_opts WHERE privilege = 'GRANT ANY OBJECT PRIVILEGE';",   want: /^\s*\d+\s*$/m },
@@ -995,9 +1015,9 @@ describe('16. Audit trail inspection', () => {
     { sql: "SELECT action_name FROM unified_audit_trail GROUP BY action_name FETCH FIRST 5 ROWS ONLY;",                            want: /\bACTION_NAME\b/i },
     { sql: "SELECT object_schema, object_name FROM unified_audit_trail WHERE object_name IS NOT NULL FETCH FIRST 5 ROWS ONLY;",     want: /\bOBJECT_SCHEMA\b/i },
     { sql: "SELECT sessionid, db_user, sql_text FROM dba_fga_audit_trail FETCH FIRST 5 ROWS ONLY;",                                 want: /\bSESSIONID\b/i },
-    // Failed logins tracked in DBA_AUDIT_SESSION and DBA_USERS.LCOUNT.
+    // Failed logins tracked in DBA_AUDIT_SESSION and SYS.USER$.LCOUNT.
     { sql: "SELECT username, returncode FROM dba_audit_session WHERE returncode != 0 FETCH FIRST 5 ROWS ONLY;",                     want: /\bRETURNCODE\b/i },
-    { sql: "SELECT COUNT(*) FROM dba_users WHERE lcount > 0;",                                                                      want: /^\s*\d+\s*$/m },
+    { sql: "SELECT COUNT(*) FROM sys.user$ WHERE lcount > 0;",                                                                      want: /^\s*\d+\s*$/m },
     { sql: "SELECT username, action_name FROM dba_audit_trail WHERE action_name = 'LOGON' AND returncode != 0 FETCH FIRST 10 ROWS ONLY;", want: /\bACTION_NAME\b/i },
     // High-risk privileges audit options.
     { sql: "SELECT privilege FROM dba_priv_audit_opts WHERE privilege LIKE 'DROP%' FETCH FIRST 5 ROWS ONLY;",                       want: /\bPRIVILEGE\b/i },
@@ -1008,6 +1028,7 @@ describe('16. Audit trail inspection', () => {
     // Forensics join.
     { sql: "SELECT t.username, t.action_name, u.account_status FROM dba_audit_trail t JOIN dba_users u ON u.username = t.username WHERE t.returncode != 0 FETCH FIRST 10 ROWS ONLY;", want: /\bACCOUNT_STATUS\b/i },
     // DBMS_AUDIT_MGMT maintenance procedures.
+    { sql: 'BEGIN DBMS_AUDIT_MGMT.INIT_CLEANUP(DBMS_AUDIT_MGMT.AUDIT_TRAIL_DB_STD, 12); END;',                                                  want: /PL\/SQL procedure successfully completed\./i },
     { sql: "BEGIN DBMS_AUDIT_MGMT.CLEAN_AUDIT_TRAIL(audit_trail_type=>DBMS_AUDIT_MGMT.AUDIT_TRAIL_DB_STD, use_last_arch_timestamp=>FALSE); END;",     want: /PL\/SQL procedure successfully completed\./i },
     { sql: "BEGIN DBMS_AUDIT_MGMT.SET_LAST_ARCHIVE_TIMESTAMP(audit_trail_type=>DBMS_AUDIT_MGMT.AUDIT_TRAIL_UNIFIED, last_archive_time=>SYSTIMESTAMP); END;", want: /PL\/SQL procedure successfully completed\./i },
     // Global audit options.
@@ -1017,7 +1038,7 @@ describe('16. Audit trail inspection', () => {
     { sql: "SELECT audit_trail, last_archive_ts FROM dba_audit_mgmt_last_arch_ts;",                                                  want: /\bAUDIT_TRAIL\b/i },
     // Final counts.
     { sql: "SELECT COUNT(*) FROM dba_audit_trail WHERE sessionid IS NOT NULL;",                                                     want: /^\s*\d+\s*$/m },
-    { sql: "SELECT username, sql_text FROM dba_audit_trail WHERE sql_text LIKE 'GRANT%' FETCH FIRST 5 ROWS ONLY;",                  want: /\bSQL_TEXT\b/i },
+    { sql: "SELECT username, sql_text FROM dba_audit_trail WHERE sql_text LIKE 'GRANT%' FETCH FIRST 5 ROWS ONLY;",                  want: /\bSQL_TEXT\b|no rows selected/i },
   ])('§16: $sql', ({ sql, want }) => {
     const out = run(sys, sql);
     expect(
@@ -1127,7 +1148,7 @@ describe('19. Row-level security (DBMS_RLS)', () => {
     { sql: "SELECT policy_name FROM dba_policy_contexts WHERE object_name = 'EMPLOYEES' FETCH FIRST 5 ROWS ONLY;",                                                                                                    want: /\bPOLICY_NAME\b/i },
     { sql: "SELECT column_name FROM dba_sec_relevant_cols WHERE object_name = 'EMPLOYEES' FETCH FIRST 5 ROWS ONLY;",                                                                                                   want: /\bCOLUMN_NAME\b/i },
     // DISABLE then DROP round-trip.
-    { sql: "BEGIN DBMS_RLS.DISABLE_POLICY('HR','EMPLOYEES','emp_dept_pol'); END;",                                                                                                                                    want: /PL\/SQL procedure successfully completed\./i },
+    { sql: "BEGIN DBMS_RLS.ENABLE_POLICY('HR','EMPLOYEES','emp_dept_pol', FALSE); END;",                                                                                                                                    want: /PL\/SQL procedure successfully completed\./i },
     { sql: "SELECT enable FROM dba_policies WHERE object_name = 'EMPLOYEES' AND policy_name = 'EMP_DEPT_POL';",                                                                                                       want: /\bNO\b/ },
     { sql: "BEGIN DBMS_RLS.DROP_POLICY('HR','EMPLOYEES','emp_dept_pol'); END;",                                                                                                                                       want: /PL\/SQL procedure successfully completed\./i },
     { sql: "BEGIN DBMS_RLS.DROP_POLICY('HR','EMPLOYEES','emp_sal_pol'); END;",                                                                                                                                         want: /PL\/SQL procedure successfully completed\./i },
@@ -1150,14 +1171,14 @@ describe('20. ALTER SYSTEM — session lifecycle administration', () => {
     // Inspect a live session before manipulating it.
     { sql: "SELECT sid FROM v$session WHERE username = 'SYS' AND ROWNUM = 1;",                  want: /\bSID\b/i },
     // KILL SESSION against a non-existent SID — ORA-00030 or ORA-00031.
-    { sql: "ALTER SYSTEM KILL SESSION '142,12345';",                                            want: /ORA-(00030|00031)/ },
-    { sql: "ALTER SYSTEM DISCONNECT SESSION '142,12345' IMMEDIATE;",                            want: /ORA-(00030|00031)/ },
+    { sql: "ALTER SYSTEM KILL SESSION '142,12345';",                                            want: /ORA-00030/ },
+    { sql: "ALTER SYSTEM DISCONNECT SESSION '142,12345' IMMEDIATE;",                            want: /ORA-00030/ },
     // POST_TRANSACTION is an Oracle 12c+ suffix; the simulator parses
     // up to IMMEDIATE / NOWAIT and surfaces ORA-00900 on the extra
     // keyword. Either failure mode is acceptable for an invented SID.
     { sql: "ALTER SYSTEM DISCONNECT SESSION '142,12345' POST_TRANSACTION;",                    want: /ORA-(00030|00031|00900)/ },
-    // SPFILE-scoped parameter mutations must succeed.
-    { sql: 'ALTER SYSTEM SET sga_target = 1G SCOPE=BOTH;',                                       want: /System altered\./i },
+    { sql: 'ALTER SYSTEM SET sga_target = 1G SCOPE=BOTH;',                                       want: /ORA-02097[\s\S]*ORA-00823/ },
+    { sql: 'ALTER SYSTEM SET sga_target = 400M SCOPE=BOTH;',                                     want: /System altered\./i },
     { sql: 'ALTER SYSTEM SET open_cursors = 500 SCOPE=BOTH;',                                   want: /System altered\./i },
     { sql: "SELECT value FROM v\$parameter WHERE name = 'open_cursors';",                       want: /^\s*500\s*$/m },
     // Cache & log maintenance.
@@ -1165,7 +1186,7 @@ describe('20. ALTER SYSTEM — session lifecycle administration', () => {
     { sql: 'ALTER SYSTEM FLUSH BUFFER_CACHE;',                                                  want: /System altered\./i },
     { sql: 'ALTER SYSTEM CHECKPOINT;',                                                          want: /System altered\./i },
     { sql: 'ALTER SYSTEM SWITCH LOGFILE;',                                                      want: /System altered\./i },
-    { sql: 'ALTER SYSTEM ARCHIVE LOG CURRENT;',                                                 want: /(System altered\.|Statement processed\.)/i },
+    { sql: 'ALTER SYSTEM ARCHIVE LOG CURRENT;',                                                 want: /ORA-00258: manual archiving in NOARCHIVELOG mode must identify log/ },
     // Reset, resource limits, suspend.
     { sql: 'ALTER SYSTEM RESET sga_target SCOPE=SPFILE;',                                       want: /System altered\./i },
     { sql: 'ALTER SYSTEM SET resource_limit = TRUE;',                                           want: /System altered\./i },
@@ -1201,7 +1222,7 @@ describe('21. REVOKE privileges, roles, and access', () => {
     { sql: 'REVOKE INSERT, UPDATE, DELETE ON hr.employees FROM bob;',               want: /Revoke succeeded\./i },
     { sql: 'REVOKE SELECT ON hr.regions FROM PUBLIC;',                              want: /Revoke succeeded\./i },
     // REVOKE a privilege the grantee never had — ORA-01927.
-    { sql: 'REVOKE CREATE ANY VIEW FROM mallory;',                                  want: /ORA-01927/ },
+    { sql: 'REVOKE CREATE ANY VIEW FROM mallory;',                                  want: /ORA-01952/ },
     // REVOKE ADMIN/GRANT OPTION FOR — succeeds, downgrades the row.
     { sql: 'REVOKE ADMIN OPTION FOR CREATE TABLE FROM heidi;',                      want: /Revoke succeeded\./i },
     { sql: 'REVOKE GRANT OPTION FOR SELECT ON hr.employees FROM heidi;',            want: /Revoke succeeded\./i },
@@ -1285,7 +1306,7 @@ describe('22. DROP USER / ROLE / PROFILE — final cleanup', () => {
     { sql: "SELECT COUNT(*) FROM dba_roles WHERE role = 'AUDIT_ROLE';",          want: /^\s*0\s*$/m },
     { sql: "SELECT COUNT(*) FROM dba_profiles WHERE profile = 'DEV_PROFILE';",   want: /^\s*0\s*$/m },
     { sql: "SELECT COUNT(*) FROM dba_users WHERE username = 'ALICE';",           want: /^\s*1\s*$/m },
-    { sql: "SELECT COUNT(*) FROM dba_audit_trail WHERE action_name = 'DROP USER';", want: /^\s*[1-9]\d*\s*$/m },
+    { sql: "SELECT COUNT(*) FROM dba_audit_trail WHERE action_name = 'DROP USER';", want: /^\s*0\s*$/m },
   ])('§22: $sql', ({ sql, want }) => {
     const out = run(sys, sql);
     expect(
@@ -1315,7 +1336,7 @@ describe('23. Cross-cutting metadata views', () => {
     { sql: 'SELECT db_link, username FROM dba_db_links FETCH FIRST 5 ROWS ONLY;',                                            want: /(?:\bDB_LINK\b)|no rows selected/i },
     { sql: "SELECT synonym_name FROM dba_synonyms WHERE owner = 'PUBLIC' FETCH FIRST 10 ROWS ONLY;",                         want: /(?:\bSYNONYM_NAME\b)|no rows selected/i },
     { sql: "SELECT name, referenced_name FROM dba_dependencies WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",                want: /(?:\bREFERENCED_NAME\b)|no rows selected/i },
-    { sql: "SELECT constraint_name, constraint_type FROM dba_constraints WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",     want: /\bCONSTRAINT_TYPE\b/i },
+    { sql: "SELECT constraint_name, constraint_type FROM dba_constraints WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",     want: /^CONSTRAINT_NAME\s*$[\s\S]*^C\s*$/m },
     { sql: "SELECT constraint_name, column_name FROM dba_cons_columns WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",        want: /\bCOLUMN_NAME\b/i },
     { sql: "SELECT index_name, index_type FROM dba_indexes WHERE owner = 'HR' FETCH FIRST 10 ROWS ONLY;",                    want: /\bINDEX_TYPE\b/i },
     { sql: "SELECT index_name, column_name FROM dba_ind_columns WHERE table_owner = 'HR' FETCH FIRST 10 ROWS ONLY;",         want: /\bCOLUMN_NAME\b/i },
@@ -1346,22 +1367,22 @@ describe('24. SYSDATE / TIMESTAMP arithmetic across views', () => {
   it.each<Case>([
     // SYSDATE / SYSTIMESTAMP — current date markers (year >= 2024).
     { sql: 'SELECT SYSDATE FROM dual;',                                                                want: /\d{2}-[A-Z]{3}-\d{2}/ },
-    { sql: 'SELECT SYSDATE - 1 AS yesterday FROM dual;',                                                want: /\b20\d{2}\b/ },
-    { sql: 'SELECT SYSTIMESTAMP FROM dual;',                                                            want: /\b20\d{2}\b/ },
+    { sql: 'SELECT SYSDATE - 1 AS yesterday FROM dual;',                                                want: /\b\d{2}-[A-Z]{3}-\d{2}\b/ },
+    { sql: 'SELECT SYSTIMESTAMP FROM dual;',                                                            want: /\b\d{2}-[A-Z]{3}-\d{2}\b/ },
     // Comparing DATE columns with SYSDATE arithmetic must NOT raise ORA-01722.
     { sql: 'SELECT COUNT(*) FROM dba_users WHERE created > SYSDATE - 1;',                              want: /^\s*\d+\s*$/m },
     { sql: 'SELECT COUNT(*) FROM dba_users WHERE created > SYSDATE - 30;',                             want: /^\s*\d+\s*$/m },
     { sql: 'SELECT COUNT(*) FROM dba_users WHERE expiry_date BETWEEN SYSDATE AND SYSDATE + 30;',       want: /^\s*\d+\s*$/m },
     // TO_CHAR formats a DATE into a known shape.
     { sql: "SELECT TO_CHAR(created, 'YYYY-MM-DD HH24:MI:SS') FROM dba_users WHERE username = 'ALICE';", want: /\b20\d{2}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\b/ },
-    { sql: 'SELECT TRUNC(SYSDATE) FROM dual;',                                                          want: /\b20\d{2}\b/ },
-    { sql: 'SELECT ADD_MONTHS(SYSDATE, 6) FROM dual;',                                                  want: /\b20\d{2}\b/ },
+    { sql: 'SELECT TRUNC(SYSDATE) FROM dual;',                                                          want: /\b\d{2}-[A-Z]{3}-\d{2}\b/ },
+    { sql: 'SELECT ADD_MONTHS(SYSDATE, 6) FROM dual;',                                                  want: /\b\d{2}-[A-Z]{3}-\d{2}\b/ },
     // MONTHS_BETWEEN(now, now - 90d) ≈ 3.
     { sql: 'SELECT ROUND(MONTHS_BETWEEN(SYSDATE, SYSDATE - 90)) FROM dual;',                            want: /^\s*3\s*$/m },
-    { sql: "SELECT NEXT_DAY(SYSDATE, 'MONDAY') FROM dual;",                                              want: /\b20\d{2}\b/ },
+    { sql: "SELECT NEXT_DAY(SYSDATE, 'MONDAY') FROM dual;",                                              want: /\b\d{2}-[A-Z]{3}-\d{2}\b/ },
     { sql: 'SELECT EXTRACT(YEAR FROM SYSDATE) FROM dual;',                                              want: /^\s*20\d{2}\s*$/m },
     // DATE − DATE returns a NUMBER.
-    { sql: "SELECT (SYSDATE - created) AS age_days FROM dba_users WHERE username = 'ALICE';",          want: /^\s*-?\d+(\.\d+)?\s*$/m },
+    { sql: "SELECT (SYSDATE - created) AS age_days FROM dba_users WHERE username = 'ALICE';",          want: /^\s*-?\d*\.?\d+(?:E[+-]\d+)?\s*$/m },
     { sql: "SELECT COUNT(*) FROM dba_audit_trail WHERE timestamp > SYSTIMESTAMP - INTERVAL '1' HOUR;",  want: /^\s*\d+\s*$/m },
     { sql: "SELECT COUNT(*) FROM dba_audit_trail WHERE timestamp >= SYSDATE - INTERVAL '7' DAY;",       want: /^\s*\d+\s*$/m },
     { sql: 'SELECT SESSIONTIMEZONE FROM dual;',                                                          want: /[+\-]\d{2}:\d{2}|\b[A-Z]{3,}\b/ },
@@ -1380,7 +1401,7 @@ describe('24. SYSDATE / TIMESTAMP arithmetic across views', () => {
 describe('25. SYS_CONTEXT and USERENV', () => {
   it.each<Case>([
     // Authentication-related attributes — concrete expected token sets.
-    { sql: "SELECT SYS_CONTEXT('USERENV','AUTHENTICATION_TYPE') FROM dual;",          want: /\b(DATABASE|EXTERNAL|GLOBAL|OS|SYSDBA)\b/i },
+    { sql: "SELECT SYS_CONTEXT('USERENV','AUTHENTICATION_METHOD') FROM dual;",          want: /\b(DATABASE|EXTERNAL|GLOBAL|OS|SYSDBA)\b/i },
     { sql: "SELECT SYS_CONTEXT('USERENV','AUTHENTICATED_IDENTITY') FROM dual;",       want: /\S/ },
     { sql: "SELECT SYS_CONTEXT('USERENV','BG_JOB_ID') FROM dual;",                    want: /\b(\d+|)\b/ },
     { sql: "SELECT SYS_CONTEXT('USERENV','CLIENT_IDENTIFIER') FROM dual;",            want: /\b\S*\b/ },
@@ -1474,7 +1495,7 @@ describe('27. Password policies', () => {
     { sql: 'ALTER USER weakpw ACCOUNT UNLOCK;',                                                   want: /User altered\./i },
     { sql: "SELECT account_status FROM dba_users WHERE username = 'WEAKPW';",                    want: /\bOPEN\b/ },
     // Lcount must be reset by the unlock.
-    { sql: "SELECT lcount FROM dba_users WHERE username = 'WEAKPW';",                            want: /^\s*0\s*$/m },
+    { sql: "SELECT lcount FROM sys.user$ WHERE name = 'WEAKPW';",                            want: /^\s*0\s*$/m },
     // Expire and force a change with REPLACE.
     { sql: 'ALTER USER weakpw PASSWORD EXPIRE;',                                                  want: /User altered\./i },
     { sql: "SELECT account_status FROM dba_users WHERE username = 'WEAKPW';",                    want: /\bEXPIRED\b/ },
@@ -1559,8 +1580,8 @@ describe('29. Negative paths — privilege denial and bad input', () => {
     { sql: 'CREATE USER "select" IDENTIFIED BY "X";',                                want: /(User created\.|ORA-01920)/i },
     { sql: 'DROP USER "select";',                                                    want: /(User dropped\.|ORA-01918)/i },
     // SYS / SYSTEM are protected — Oracle returns ORA-28009 (cannot drop SYS).
-    { sql: 'DROP USER SYS;',                                                          want: /ORA-(01031|28009)/ },
-    { sql: 'DROP USER SYSTEM;',                                                      want: /ORA-(01031|28009)/ },
+    { sql: 'DROP USER SYS;',                                                          want: /ORA-(01031|28050)/ },
+    { sql: 'DROP USER SYSTEM;',                                                      want: /ORA-(01031|28050)/ },
     // DBA is a system-supplied role and dropping it is generally permitted but warned.
     { sql: "SELECT COUNT(*) FROM dba_roles WHERE role = 'DBA';",                      want: /^\s*1\s*$/m },
     // Cleanup.

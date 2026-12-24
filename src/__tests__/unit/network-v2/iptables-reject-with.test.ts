@@ -45,8 +45,8 @@ describe('iptables --reject-with', () => {
     new Cable('c1').connect(server.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(client.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
 
-    await server.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await client.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await server.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await client.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   });
 
   function captureReasons(): string[] {

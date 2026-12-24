@@ -3,6 +3,7 @@ import {
   P25519, bigIntToLittleEndian, invert25519, littleEndianToBigInt, mod25519, pow25519,
 } from './curve25519Field';
 import { clampScalar } from './x25519';
+import { concatBytes } from '@/crypto/encoding';
 
 export const ED25519_ORDER = (1n << 252n) + 27742317777372353535851937790883648493n;
 export const ED25519_KEY_LEN = 32;
@@ -95,15 +96,8 @@ const BASE: ExtendedPoint = (() => {
   return { x, y, z: 1n, t: mod25519(x * y) };
 })();
 
-function concat(...parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
-  let at = 0;
-  for (const part of parts) { out.set(part, at); at += part.length; }
-  return out;
-}
-
 function reducedHash(...parts: readonly Uint8Array[]): bigint {
-  return littleEndianToBigInt(sha512(concat(...parts))) % ED25519_ORDER;
+  return littleEndianToBigInt(sha512(concatBytes(parts))) % ED25519_ORDER;
 }
 
 function expandSeed(seed: Uint8Array): { scalar: bigint; prefix: Uint8Array } {
@@ -125,7 +119,7 @@ export function ed25519Sign(seed: Uint8Array, message: Uint8Array): Uint8Array {
   const encodedR = encode(multiply(r, BASE));
   const k = reducedHash(encodedR, publicKey, message);
   const s = (r + k * scalar) % ED25519_ORDER;
-  return concat(encodedR, bigIntToLittleEndian(s));
+  return concatBytes([encodedR, bigIntToLittleEndian(s)]);
 }
 
 export function ed25519Verify(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): boolean {

@@ -15,7 +15,8 @@
  *   - Newlines (significant in bash)
  */
 
-import { TokenType, BASH_KEYWORDS, type Token, type SourcePosition } from './Token';
+import type { ShellProgram } from '@/bash/runtime/ShellInvocation';
+import { TokenType, BASH_KEYWORDS, SPECIAL_PARAMETER_NAMES, type Token, type SourcePosition } from './Token';
 import { decodeBackslashEscapes } from '@/bash/runtime/EscapeSequences';
 import { LexerError } from './LexerError';
 
@@ -69,6 +70,7 @@ export class BashLexer {
   private extglobEvents: ReadonlyArray<{ readonly offset: number; readonly enable: boolean }> = [];
 
   private extglobEnabled(): boolean {
+    if (this.dialect === 'dash') return false;
     if (this.extglobPolicy === 'always' || this.insideDoubleBracket) return true;
     let enabled = false;
     for (const event of this.extglobEvents) if (event.offset <= this.pos) enabled = event.enable;
@@ -83,6 +85,8 @@ export class BashLexer {
   tokenize(input: string, strip: boolean = true, firstLine = 1): Token[] {
     return this.scan(input, strip, false, firstLine, 'always').tokens;
   }
+
+  constructor(private readonly dialect: ShellProgram = 'bash') {}
 
   tokenizeRecovering(input: string, strip: boolean = true, firstLine = 1, extglob: ExtglobPolicy = 'always'): { tokens: Token[]; error: LexerError | null; warnings: readonly LexerWarning[] } {
     return this.scan(input, strip, true, firstLine, extglob);
@@ -173,6 +177,12 @@ export class BashLexer {
       if (next === undefined || next === ' ' || next === '\t' || next === '\n') {
         return this.advance1(TokenType.LBRACE);
       }
+      const named = this.dialect === 'dash' ? null : /^\{([A-Za-z_]\w*)\}(?=>|<(?!\())/.exec(this.input.slice(this.pos, this.pos + 256));
+      if (named !== null) {
+        const start = this.position();
+        for (let index = 0; index < named[0].length; index++) this.advance();
+        return { ...(this.peek() === '<' ? this.scanLess(start) : this.scanGreat()), descriptorVariable: named[1] };
+      }
       // Fall through to word scanner
       return this.scanWord();
     }
@@ -247,45 +257,13 @@ export class BashLexer {
   /** Consume `$(...)`, honouring nested parens and quotes so an embedded
    *  `"`/`'` is never mistaken for the enclosing double-quote's terminator. */
   private consumeBalancedParenSpan(): string {
-    let out = '$(';
-    this.advance();
-    this.advance();
-    let depth = 1;
-    while (!this.isAtEnd() && depth > 0) {
-      const ch = this.peek();
-      if (ch === '\\') {
-        out += ch;
-        this.advance();
-        if (!this.isAtEnd()) { out += this.peek(); this.advance(); }
-        continue;
-      }
-      if (ch === '"' || ch === "'") {
-        out += this.consumeQuotedSpan(ch);
-        continue;
-      }
-      if (ch === '(') { depth++; out += ch; this.advance(); continue; }
-      if (ch === ')') { depth--; out += ch; this.advance(); continue; }
-      out += ch;
-      this.advance();
-    }
-    return out;
-  }
-
-  /** Consume a `'...'` or `"..."` span verbatim (including delimiters). */
-  private consumeQuotedSpan(quote: string): string {
-    let out = quote;
-    this.advance();
-    while (!this.isAtEnd() && this.peek() !== quote) {
-      if (quote === '"' && this.peek() === '\\') {
-        out += this.peek();
-        this.advance();
-        if (!this.isAtEnd()) { out += this.peek(); this.advance(); }
-        continue;
-      }
+    const close = closingParenthesis(this.input, this.pos + 1);
+    const end = close < 0 ? this.input.length : close + 1;
+    let out = '';
+    while (this.pos < end) {
       out += this.peek();
       this.advance();
     }
-    if (!this.isAtEnd()) { out += this.peek(); this.advance(); }
     return out;
   }
 
@@ -336,6 +314,8 @@ export class BashLexer {
     // $'…' — ANSI-C quoting. Standard escape sequences are decoded
     // (\n, \t, \r, \\, \', \", \xNN, \0NN, \uNNNN); $-expansion does
     // NOT happen inside, mirroring real bash.
+    if (this.dialect === 'dash' && (next === "'" || next === '"')) return { type: TokenType.WORD, value: '$', position: start };
+
     if (next === "'") {
       this.advance();
       let raw = '';
@@ -351,6 +331,8 @@ export class BashLexer {
       return { type: TokenType.SINGLE_QUOTED, value: decodeBackslashEscapes(raw, 'ansi-c').text, position: start };
     }
 
+    if (next === '"') return { ...this.scanDoubleQuoted(), position: start, translatable: true };
+
     // $(cmd) — command substitution
     if (next === '(') {
       return this.scanCmdSub(start);
@@ -361,8 +343,7 @@ export class BashLexer {
       return this.scanVarBraced(start);
     }
 
-    // $? $$ $! $# $@ $* $0..$9
-    if ('?$!#@*'.includes(next) || this.isDigit(next)) {
+    if (SPECIAL_PARAMETER_NAMES.includes(next) || this.isDigit(next)) {
       this.advance();
       return { type: TokenType.VAR_SPECIAL, value: next, position: start };
     }
@@ -382,7 +363,7 @@ export class BashLexer {
   }
 
   private scanOpenParen(): Token {
-    if (this.peekAt(1) === '(') {
+    if (this.dialect === 'bash' && this.peekAt(1) === '(') {
       const expression = this.arithmeticCommandBody();
       if (expression !== null) {
         const start = this.position();
@@ -429,16 +410,20 @@ export class BashLexer {
   }
 
   private scanCmdSub(start: SourcePosition): Token {
+    return this.scanParenthesized(start, TokenType.CMD_SUB, 'Unterminated command substitution');
+  }
+
+  private scanParenthesized(start: SourcePosition, type: TokenType, unterminated: string): Token {
     const close = closingParenthesis(this.input, this.pos);
-    if (close < 0) throw new LexerError("Unterminated command substitution", start);
-    this.advance(); // skip (
-    let cmd = '';
+    if (close < 0) throw new LexerError(unterminated, start);
+    this.advance();
+    let value = '';
     while (this.pos < close) {
-      cmd += this.peek();
+      value += this.peek();
       this.advance();
     }
-    this.advance(); // skip )
-    return { type: TokenType.CMD_SUB, value: cmd, position: start };
+    this.advance();
+    return { type, value, position: start };
   }
 
   private scanVarBraced(start: SourcePosition): Token {
@@ -464,6 +449,10 @@ export class BashLexer {
       this.advance();
       return { type: TokenType.OR_IF, value: '||', position: start };
     }
+    if (this.dialect === 'bash' && !this.isAtEnd() && this.peek() === '&') {
+      this.advance();
+      return { type: TokenType.PIPE, value: '|&', position: start };
+    }
     return { type: TokenType.PIPE, value: '|', position: start };
   }
 
@@ -474,7 +463,7 @@ export class BashLexer {
       this.advance();
       return { type: TokenType.AND_IF, value: '&&', position: start };
     }
-    if (!this.isAtEnd() && this.peek() === '>') {
+    if (this.dialect === 'bash' && !this.isAtEnd() && this.peek() === '>') {
       this.advance();
       if (!this.isAtEnd() && this.peek() === '>') {
         this.advance();
@@ -490,13 +479,13 @@ export class BashLexer {
     this.advance();
     if (!this.isAtEnd() && this.peek() === ';') {
       this.advance();
-      if (!this.isAtEnd() && this.peek() === '&') {
+      if (this.dialect === 'bash' && !this.isAtEnd() && this.peek() === '&') {
         this.advance();
         return { type: TokenType.DSEMI_AMP, value: ';;&', position: start };
       }
       return { type: TokenType.DSEMI, value: ';;', position: start };
     }
-    if (!this.isAtEnd() && this.peek() === '&') {
+    if (this.dialect === 'bash' && !this.isAtEnd() && this.peek() === '&') {
       this.advance();
       return { type: TokenType.SEMI_AMP, value: ';&', position: start };
     }
@@ -506,7 +495,7 @@ export class BashLexer {
   private scanLeftBracket(): Token {
     const start = this.position();
     this.advance();
-    if (!this.isAtEnd() && this.peek() === '[') {
+    if (this.dialect === 'bash' && !this.isAtEnd() && this.peek() === '[') {
       this.advance();
       this.insideDoubleBracket = true;
       return { type: TokenType.DLBRACKET, value: '[[', position: start };
@@ -517,7 +506,7 @@ export class BashLexer {
   private scanRightBracket(): Token {
     const start = this.position();
     this.advance();
-    if (!this.isAtEnd() && this.peek() === ']') {
+    if (this.dialect === 'bash' && !this.isAtEnd() && this.peek() === ']') {
       this.advance();
       this.insideDoubleBracket = false;
       return { type: TokenType.DRBRACKET, value: ']]', position: start };
@@ -530,8 +519,8 @@ export class BashLexer {
   private scanGreat(): Token {
     const start = this.position();
     this.advance();
-    if (!this.isAtEnd() && this.peek() === '(') {
-      return this.scanBalancedParens(start, 'out');
+    if (this.dialect === 'bash' && !this.isAtEnd() && this.peek() === '(') {
+      return this.scanParenthesized(start, TokenType.PROC_SUB_OUT, 'Unterminated process substitution');
     }
     if (!this.isAtEnd() && this.peek() === '>') {
       this.advance();
@@ -548,41 +537,16 @@ export class BashLexer {
     return { type: TokenType.GREAT, value: '>', position: start };
   }
 
-  private scanBalancedParens(start: SourcePosition, kind: 'in' | 'out'): Token {
+  private scanLess(start: SourcePosition = this.position(), descriptor = ''): Token {
     this.advance();
-    let depth = 1;
-    let cmd = '';
-    while (!this.isAtEnd() && depth > 0) {
-      if (this.peek() === '(') depth++;
-      else if (this.peek() === ')') {
-        depth--;
-        if (depth === 0) break;
-      }
-      cmd += this.peek();
-      this.advance();
-    }
-    if (this.isAtEnd() && depth > 0) {
-      throw new LexerError('Unterminated process substitution', start);
-    }
-    this.advance();
-    return {
-      type: kind === 'in' ? TokenType.PROC_SUB_IN : TokenType.PROC_SUB_OUT,
-      value: cmd,
-      position: start,
-    };
-  }
-
-  private scanLess(): Token {
-    const start = this.position();
-    this.advance();
-    if (!this.isAtEnd() && this.peek() === '(') {
-      return this.scanBalancedParens(start, 'in');
+    if (this.dialect === 'bash' && !this.isAtEnd() && this.peek() === '(') {
+      return this.scanParenthesized(start, TokenType.PROC_SUB_IN, 'Unterminated process substitution');
     }
     if (!this.isAtEnd() && this.peek() === '<') {
       this.advance();
-      if (!this.isAtEnd() && this.peek() === '<') {
+      if (this.dialect === 'bash' && !this.isAtEnd() && this.peek() === '<') {
         this.advance();
-        return { type: TokenType.HERESTRING, value: '<<<', position: start };
+        return { type: TokenType.HERESTRING, value: `${descriptor}<<<`, position: start };
       }
       // Heredoc — the delimiter word is consumed here (it is lexer
       // syntax, not a shell word), and the body is captured natively
@@ -606,11 +570,15 @@ export class BashLexer {
         this.queued.push(bodyToken);
         this.pendingHeredocs.push({ delimiter: delim.value, stripTabs, bodyToken, line: start.line });
       }
-      return { type: TokenType.HEREDOC, value: '<<', position: start };
+      return { type: TokenType.HEREDOC, value: `${descriptor}<<`, position: start };
     }
     if (!this.isAtEnd() && this.peek() === '&') {
       this.advance();
       return { type: TokenType.LESSAND, value: '<&', position: start };
+    }
+    if (!this.isAtEnd() && this.peek() === '>') {
+      this.advance();
+      return { type: TokenType.REDIR_OP, value: '<>', position: start };
     }
     return { type: TokenType.LESS, value: '<', position: start };
   }
@@ -621,7 +589,7 @@ export class BashLexer {
     while (look < this.input.length && this.isDigit(this.input[look])) look++;
     if (look === this.pos || look >= this.input.length) return false;
     if (this.input[look] === '>') return true;
-    return this.input[look] === '<' && this.input[look + 1] !== '(' && this.input[look + 1] !== '<';
+    return this.input[look] === '<' && this.input[look + 1] !== '(';
   }
 
   private scanFdRedirect(): Token {
@@ -631,12 +599,17 @@ export class BashLexer {
       fd += this.peek();
       this.advance();
     }
+    if (this.peek() === '<' && this.peekAt(1) === '<') return this.scanLess(start, fd);
     const direction = this.peek();
     this.advance();
     if (direction === '<') {
       if (!this.isAtEnd() && this.peek() === '&') {
         this.advance();
         return { type: TokenType.REDIR_OP, value: `${fd}<&${this.descriptorTarget()}`, position: start };
+      }
+      if (!this.isAtEnd() && this.peek() === '>') {
+        this.advance();
+        return { type: TokenType.REDIR_OP, value: `${fd}<>`, position: start };
       }
       return { type: TokenType.REDIR_OP, value: `${fd}<`, position: start };
     }
@@ -657,7 +630,7 @@ export class BashLexer {
 
   private descriptorTarget(): string {
     let target = '';
-    while (!this.isAtEnd() && (this.isDigit(this.peek()) || (target === '' && this.peek() === '-'))) {
+    while (!this.isAtEnd() && !target.endsWith('-') && (this.isDigit(this.peek()) || this.peek() === '-')) {
       target += this.peek();
       this.advance();
     }
@@ -704,7 +677,7 @@ export class BashLexer {
   private scanWord(): Token {
     const start = this.position();
     let value = '';
-    const head = this.subscriptedAssignmentHead();
+    const head = this.dialect === 'dash' ? null : this.subscriptedAssignmentHead();
     if (head !== null) {
       for (let consumed = 0; consumed < head.length; consumed++) this.advance();
       value = head;
@@ -771,7 +744,7 @@ export class BashLexer {
       const nameEnd = value[eqIdx - 1] === '+' ? eqIdx - 1 : eqIdx;
       const lhs = value.substring(0, nameEnd);
       const m = lhs.match(/^([A-Za-z_][A-Za-z_0-9]*)(?:\[(.+)\])?$/s);
-      if (m) {
+      if (m && (this.dialect === 'bash' || nameEnd === eqIdx && m[2] === undefined)) {
         return { type: TokenType.ASSIGNMENT_WORD, value, position: start };
       }
     }
@@ -844,7 +817,10 @@ export class BashLexer {
   private collectHeredocBodies(): void {
     const pending = this.pendingHeredocs;
     this.pendingHeredocs = [];
+    let exhausted: number | null = null;
     for (const h of pending) {
+      const openedOn = exhausted ?? h.line;
+      const start = this.pos;
       const bodyLines: string[] = [];
       let closed = false;
       while (!this.isAtEnd()) {
@@ -860,9 +836,18 @@ export class BashLexer {
       }
       if (!closed) {
         const reportedLine = this.line - (this.input.endsWith('\n') ? 1 : 0);
-        this.warnings.push({ line: h.line, reportedLine, text: `warning: here-document at line ${h.line} delimited by end-of-file (wanted \`${h.delimiter}')` });
+        exhausted = reportedLine;
+        this.warnings.push({ line: h.line, reportedLine, text: `warning: here-document at line ${openedOn} delimited by end-of-file (wanted \`${h.delimiter}')` });
       }
       h.bodyToken.value = bodyLines.join('\n');
+      h.bodyToken.hereDocument = {
+        delimiter: h.delimiter,
+        quoted: h.bodyToken.type === TokenType.SINGLE_QUOTED,
+        stripTabs: h.stripTabs,
+        body: bodyLines.map((line) => `${line}\n`).join(''),
+        start,
+        end: this.pos,
+      };
     }
   }
 

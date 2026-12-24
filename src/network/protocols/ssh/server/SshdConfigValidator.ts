@@ -1,3 +1,4 @@
+import { authenticationMethodsProblem } from './RequiredAuthentication';
 import { SSHD_CONFIG_KEYWORDS, SSHD_GLOBAL_ONLY_KEYWORDS } from './SshdConfigKeywords';
 import type { SshdConfigSource } from './SshdConfigText';
 
@@ -36,20 +37,23 @@ const MATCH_CRITERIA: ReadonlySet<string> = new Set([
   'user', 'group', 'host', 'localaddress', 'localport', 'rdomain', 'address', 'all',
 ]);
 
+const KEY_COMMANDS: ReadonlySet<string> = new Set(['authorizedkeyscommand', 'authorizedprincipalscommand']);
+
 const INCLUDE_DEPTH_LIMIT = 16;
 
 export function diagnoseSshdConfig(
   source: SshdConfigSource, path: string, includeBase = '/etc/ssh',
 ): SshdConfigDiagnosis {
   const lines: string[] = [];
-  let bad = 0;
   let fatal: string | null = null;
   let insideMatch = false;
+  const settled = new Map<string, string>();
 
   const visit = (file: string, depth: number): void => {
     if (depth > INCLUDE_DEPTH_LIMIT || fatal !== null) return;
     const content = source.readFile(file);
     if (content === null) return;
+    let badInFile = 0;
     const rows = content.split('\n');
     for (let index = 0; index < rows.length && fatal === null; index += 1) {
       const row = rows[index].trim();
@@ -60,8 +64,8 @@ export function diagnoseSshdConfig(
       const argument = split[2].trim();
       const where = `${file} line ${index + 1}`;
       if (!SSHD_CONFIG_KEYWORDS.has(keyword)) {
-        lines.push(`${where}: Bad configuration option: ${split[1]}`);
-        bad += 1;
+        lines.push(`${file}: line ${index + 1}: Bad configuration option: ${split[1]}`);
+        badInFile += 1;
         continue;
       }
       if (keyword === 'include') {
@@ -83,18 +87,23 @@ export function diagnoseSshdConfig(
         fatal = `${where}: Directive '${split[1]}' is not allowed within a Match block`;
         continue;
       }
-      const failure = diagnoseArgument(keyword, argument);
+      const failure = diagnoseArgument(split[1], argument);
+      if (!insideMatch && !settled.has(keyword)) settled.set(keyword, argument);
       if (failure !== null) fatal = `${where}: ${failure}`;
     }
+    if (fatal === null && badInFile > 0) fatal = `${file}: terminating, ${badInFile} bad configuration options`;
   };
 
   visit(path, 0);
+  if (fatal === null && (settled.get('authorizedkeyscommand') ?? 'none').toLowerCase() !== 'none' && !settled.has('authorizedkeyscommanduser')) {
+    fatal = 'AuthorizedKeysCommand set without AuthorizedKeysCommandUser';
+  }
   if (fatal !== null) return { lines: [...lines, fatal], fatal: true };
-  if (bad > 0) return { lines: [...lines, `${path}: terminating, ${bad} bad configuration options`], fatal: true };
   return { lines, fatal: false };
 }
 
-function diagnoseArgument(keyword: string, argument: string): string | null {
+function diagnoseArgument(typed: string, argument: string): string | null {
+  const keyword = typed.toLowerCase();
   if (FLAG_KEYWORDS.has(keyword)) {
     if (argument === '') return 'missing yes/no argument.';
     const first = argument.split(/\s+/)[0].toLowerCase();
@@ -106,6 +115,10 @@ function diagnoseArgument(keyword: string, argument: string): string | null {
     const value = argument.split(/\s+/)[0];
     return /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 65535 ? null : 'Badly formatted port number.';
   }
+  if (KEY_COMMANDS.has(keyword)) {
+    return argument.startsWith('/') || argument.toLowerCase() === 'none' ? null : `${typed} must be an absolute path`;
+  }
+  if (keyword === 'authenticationmethods') return authenticationMethodsProblem('AuthenticationMethods', argument);
   const allowed = ENUM_VALUES[keyword];
   if (allowed !== undefined) {
     if (argument === '') return 'missing argument.';
@@ -128,14 +141,4 @@ function diagnoseMatch(argument: string): string | null {
     index += 1;
   }
   return null;
-}
-
-export interface SshdConfigValidation {
-  readonly ok: boolean;
-  readonly errors: readonly string[];
-}
-
-export function validateSshdConfig(content: string, path = '/etc/ssh/sshd_config'): SshdConfigValidation {
-  const diagnosis = diagnoseSshdConfig({ readFile: (candidate) => (candidate === path ? content : null) }, path);
-  return { ok: !diagnosis.fatal, errors: [...diagnosis.lines] };
 }

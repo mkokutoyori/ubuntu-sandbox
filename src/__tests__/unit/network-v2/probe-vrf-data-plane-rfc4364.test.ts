@@ -66,6 +66,7 @@ describe('isolation between VRFs (§3.1, §3.2)', () => {
 describe('ping vrf and show ip route vrf', () => {
   it('ping vrf RED reaches the RED host, ping vrf BLUE does not', async () => {
     const { router } = await lab('BLUE');
+    expect(await router.executeCommand('ping vrf RED 10.1.1.10')).toMatch(/Success rate is (80|100) percent/);
     expect(await router.executeCommand('ping vrf RED 10.1.1.10')).toContain('Success rate is 100 percent');
     expect(await router.executeCommand('ping vrf BLUE 10.1.1.10')).toContain('Success rate is 0 percent');
   });

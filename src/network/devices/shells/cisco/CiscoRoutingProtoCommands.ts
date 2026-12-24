@@ -7,6 +7,7 @@
  * projected by the show family. A lone device has no peers, so BGP
  * neighbours stay Idle and EIGRP shows 0 neighbours — the true state.
  */
+import { formatIosElapsed } from './iosElapsed';
 import { IPAddress, SubnetMask } from '../../../core/types';
 import { isValidIPv4 } from '../../../core/ip';
 import { CliInvalidInput, CliIncomplete } from '../cli/CliDiagnostic';
@@ -73,8 +74,8 @@ export const ROUTER_MODE_OWNERS: ReadonlyMap<string, readonly Proto[]> = new Map
 
 export function bgpSummaryText(
   e: ReturnType<ReturnType<CiscoShellContext["r"]>["getBGPEngine"]>,
-  include: (neighbor: { readonly vpnv4?: boolean }) => boolean,
-  prefixesReceived: (ip: string) => number | null = () => null,
+  include: (neighbor: { readonly vpnv4?: boolean; readonly evpn?: boolean }) => boolean,
+  prefixesReceived: (ip: string) => number | null = (ip) => e.prefixesReceivedFrom(ip),
 ): string {
   const c = e.getConfig();
   const byId = new Map(e.getNeighbors().map((n) => [n.id, n]));
@@ -86,7 +87,7 @@ export function bgpSummaryText(
   for (const [ip, cfg] of c.neighbors) {
     if (!include(cfg)) continue;
     const v = byId.get(ip);
-    const upDown = v && v.isUp ? `${v.uptimeSec}s` : 'never';
+    const upDown = v && v.isUp ? `${formatIosElapsed(v.uptimeSec * 1_000)}` : 'never';
     const prefixes = v && v.isUp ? prefixesReceived(ip) : null;
     const state = cfg.shutdown === true ? 'Idle (Admin)' : prefixes !== null ? String(prefixes) : v ? v.state : 'Idle';
     const counts = e.messageCountsFor(ip);
@@ -316,8 +317,9 @@ const BGP_NEIGHBOR_TAILS: Readonly<Record<string, NeighborJudge>> = {
   'unsuppress-map': (words) => needsWord(words, 0),
 };
 
+const FAST_EXTERNAL_FALLOVER = 'fast-external-fallover';
 const BGP_FLAG_OPTIONS = new Set([
-  'log-neighbor-changes', 'deterministic-med', 'always-compare-med', 'fast-external-fallover',
+  'log-neighbor-changes', 'deterministic-med', 'always-compare-med', FAST_EXTERNAL_FALLOVER,
   'redistribute-internal', 'suppress-inactive', 'graceful-restart',
 ]);
 const BGP_VALUE_OPTIONS = new Set([
@@ -1035,6 +1037,12 @@ function buildRouterSubmodeOn(
       b.defaultIpv4Unicast = false;
       return '';
     }
+    if (a[0]?.toLowerCase() === FAST_EXTERNAL_FALLOVER) {
+      bgpEng().getConfig().fastExternalFallover = false;
+      pushOnce(b.extras, `no bgp ${FAST_EXTERNAL_FALLOVER}`);
+      return '';
+    }
+    b.extras = b.extras.filter((line) => line !== `bgp ${a.join(' ')}`);
     return '';
   });
   routerTrie.registerGreedy('bgp', 'BGP option', (a) => {
@@ -1061,7 +1069,10 @@ function buildRouterSubmodeOn(
     } else {
       judgeBgpProcessOption(a);
       const b = bgp();
-      if (b) pushOnce(b.extras, `bgp ${a.join(' ')}`.trim());
+      if (b && a[0].toLowerCase() === FAST_EXTERNAL_FALLOVER) {
+        bgpEng().getConfig().fastExternalFallover = true;
+        b.extras = b.extras.filter((line) => line !== `no bgp ${FAST_EXTERNAL_FALLOVER}`);
+      } else if (b) pushOnce(b.extras, `bgp ${a.join(' ')}`.trim());
     }
     return '';
   });
@@ -1193,6 +1204,16 @@ export function registerRoutingProtoShow(
         + `0         ${padToWidth(String(r.weight), 5, 'right')} ${path}`;
     });
 
+  const ORIGIN_CODES = { igp: 'i', egp: 'e', incomplete: '?' } as const;
+  const bgpPathRows = (paths: ReturnType<ReturnType<typeof bgpE>['pathTable']>): string[] =>
+    paths.map((path, position) => {
+      const prefix = `${path.network}/${path.prefixLength}`;
+      const previous = paths[position - 1];
+      const repeated = previous !== undefined && `${previous.network}/${previous.prefixLength}` === prefix;
+      return `${path.best ? '*>' : '* '}   ${padToWidth(repeated ? '' : prefix, 17)}${padToWidth(path.nextHop, 20)}`
+        + `${padToWidth(String(path.med ?? 0), 10)}${padToWidth(String(path.weight), 5, 'right')} ${[...path.asPath, ORIGIN_CODES[path.origin]].join(' ')}`;
+    });
+
   trie.registerGreedy('show ip bgp neighbors', 'Display BGP neighbors', (a) => {
     const e = bgpE();
     if (!e.isEnabled()) return '% BGP not active';
@@ -1225,7 +1246,7 @@ export function registerRoutingProtoShow(
       out.push(`BGP neighbor is ${ip}, remote AS ${cfg.remoteAs ?? 'unset'}`);
       out.push(`  Description: ${desc}`);
       out.push(`  BGP state = ${v ? v.state : 'Idle'}` +
-        `${v && v.isUp ? `, up for ${v.uptimeSec}s` : ''}`);
+        `${v && v.isUp ? `, up for ${formatIosElapsed(v.uptimeSec * 1_000)}` : ''}`);
     }
     return out.length ? out.join('\n') : 'No bgp neighbors configured';
   });
@@ -1233,18 +1254,17 @@ export function registerRoutingProtoShow(
     const e = bgpE();
     if (!e.isEnabled()) return '% BGP not active';
     live();
-    const c = e.getConfig();
-    let table = e.getBgpTable();
+    let table = e.pathTable();
     // `show ip bgp <préfixe>` rejouait la table ENTIÈRE : l'argument
     // n'était pas lu. IOS répond sur ce préfixe-là, ou dit qu'il n'y est pas.
     if (a[0] && isValidIPv4(a[0])) {
-      table = table.filter((r) => String(r.network) === a[0]);
+      table = table.filter((path) => path.network === a[0]);
       if (table.length === 0) return '% Network not in table';
     }
     const rows = [
       `BGP table version is 1, local router ID is ${bgpE().getRouterId()}`,
       BGP_TABLE_HEAD,
-      ...bgpTableRows(table),
+      ...bgpPathRows(table),
     ];
     return rows.join('\n');
   });

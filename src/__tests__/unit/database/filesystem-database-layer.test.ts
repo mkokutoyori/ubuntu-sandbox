@@ -10,7 +10,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { OracleInstance } from '@/database/oracle/OracleInstance';
-import { ORACLE_CONFIG, ORACLE_ERRORS, TNS_ERRORS, ORACLE_BANNER } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, TNS_ERRORS, oracleError, ORACLE_BANNER } from '@/database/oracle/OracleConfig';
 import {
   getOracleDatabase,
   removeOracleDatabase,
@@ -32,8 +32,8 @@ describe('OracleConfig — Error code catalog completeness', () => {
   });
 
   it('each ORACLE_ERRORS value starts with correct ORA- prefix', () => {
-    for (const [key, value] of Object.entries(ORACLE_ERRORS)) {
-      const oraNumber = key.replace('ORA_', 'ORA-');
+    for (const [key, value] of Object.entries(ORACLE_ERRORS).filter(([name]) => /^[A-Z0-9]+_\d+$/.test(name))) {
+      const oraNumber = key.replace('_', '-');
       expect(value).toContain(oraNumber);
     }
   });
@@ -91,8 +91,8 @@ describe('ORACLE_CONFIG — Centralized paths and versions', () => {
 
   it('ORACLE_BANNER references ORACLE_CONFIG.VERSION', () => {
     expect(ORACLE_BANNER.SQLPLUS_HEADER).toContain(ORACLE_CONFIG.VERSION);
-    expect(ORACLE_BANNER.LSNRCTL_HEADER).toContain(ORACLE_CONFIG.VERSION);
-    expect(ORACLE_BANNER.TNSPING_HEADER).toContain(ORACLE_CONFIG.VERSION);
+    expect(ORACLE_BANNER.LSNRCTL_HEADER).toBe('LSNRCTL for Linux: Version 19.0.0.0.0 - Production');
+    expect(ORACLE_BANNER.TNSPING_HEADER).toBe('TNS Ping Utility for Linux: Version 19.0.0.0.0 - Production');
   });
 });
 
@@ -107,17 +107,17 @@ describe('OracleDatabase — Centralized error codes', () => {
 
   it('throws ORA-01034 when connecting to a stopped instance', () => {
     // Instance is CLOSED by default (not started)
-    expect(() => db.connect('SYS', 'oracle')).toThrow(ORACLE_ERRORS.ORA_01034);
+    expect(() => db.connect('SYSTEM', 'oracle')).toThrow(ORACLE_ERRORS.ORA_01034);
   });
 
   it('throws ORA-01017 on invalid credentials', () => {
     db.instance.startup();
-    expect(() => db.connect('SYS', 'wrong_password')).toThrow(ORACLE_ERRORS.ORA_01017);
+    expect(() => db.connect('SYSTEM', 'wrong_password')).toThrow(ORACLE_ERRORS.ORA_01017);
   });
 
   it('connects successfully with valid credentials', () => {
     db.instance.startup();
-    const result = db.connect('SYS', 'oracle');
+    const result = db.connect('SYSTEM', 'oracle');
     expect(result.sid).toBeGreaterThanOrEqual(0);
     expect(result.executor).toBeDefined();
   });
@@ -161,7 +161,7 @@ describe('OracleInstance — Centralized error codes', () => {
     instance.startup();
     instance.startListener();
     const result = instance.startListener();
-    expect(result).toContain(TNS_ERRORS.TNS_01106);
+    expect(result).toBe(oracleError(TNS_ERRORS.TNS_01106, 'LISTENER'));
   });
 
   it('stopListener returns TNS-12541 when already stopped', () => {

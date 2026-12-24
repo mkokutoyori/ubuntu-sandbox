@@ -118,7 +118,7 @@ const inet = async (device: Terminal): Promise<string> =>
 async function isc(): Promise<{ port: Port; address: string; server: LinuxServer }> {
   const server = new LinuxServer('linux-server', 'ISC');
   await type(server, [
-    'ip addr add 10.9.0.1/24 dev eth0', 'ip link set eth0 up',
+    'sudo ip addr add 10.9.0.1/24 dev eth0', 'sudo ip link set eth0 up',
     "printf 'subnet 10.9.0.0 netmask 255.255.255.0 {\\n  range 10.9.0.100 10.9.0.110;\\n  option routers 10.9.0.1;\\n}\\n' > /etc/dhcp/dhcpd.conf",
     'systemctl restart isc-dhcp-server',
   ]);
@@ -174,7 +174,7 @@ async function linuxClient(serverPort: Port): Promise<{ client: LinuxPC; seen: S
   const client = new LinuxPC('linux-pc', 'PC');
   new Cable('lab').connect(serverPort, client.getPort('eth0')!);
   const seen = record(client.getPort('eth0')!);
-  await client.executeCommand('ip link set eth0 up');
+  await client.executeCommand('sudo ip link set eth0 up');
   return { client, seen };
 }
 
@@ -182,7 +182,7 @@ describe.each(servers)('a Linux client facing %s', (_label, makeServer) => {
   it('leaves the BROADCAST flag clear in its DISCOVER and its REQUEST', async () => {
     const { port } = await makeServer();
     const { client, seen } = await linuxClient(port);
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
 
     const sent = kinds(seen, 'out', 'DHCPDISCOVER', 'DHCPREQUEST');
     expect(sent.map(entry => entry.kind)).toEqual(['DHCPDISCOVER', 'DHCPREQUEST']);
@@ -192,7 +192,7 @@ describe.each(servers)('a Linux client facing %s', (_label, makeServer) => {
   it('is answered in unicast to its hardware address and to the offered address', async () => {
     const { port, address } = await makeServer();
     const { client, seen } = await linuxClient(port);
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
     const mac = client.getPort('eth0')!.getMAC().toString();
 
     const replies = kinds(seen, 'in', 'DHCPOFFER', 'DHCPACK');
@@ -206,7 +206,7 @@ describe.each(servers)('a Linux client facing %s', (_label, makeServer) => {
   it('takes the address although the reply was not addressed to one it held', async () => {
     const { port, address } = await makeServer();
     const { client } = await linuxClient(port);
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
 
     expect(await inet(client)).toContain(`${address}/24`);
   });
@@ -239,7 +239,7 @@ describe('a Windows client', () => {
     new Cable('c1').connect(client.getPorts()[0], sw.getPorts()[1]);
     new Cable('c2').connect(observer.getPort('eth0')!, sw.getPorts()[2]);
     const seen = record(observer.getPort('eth0')!);
-    await observer.executeCommand('ip link set eth0 up');
+    await observer.executeCommand('sudo ip link set eth0 up');
     await runPowershell(powershell(client), 'ipconfig /renew');
 
     expect(kinds(seen, 'in', 'DHCPDISCOVER', 'DHCPREQUEST').length).toBeGreaterThan(0);
@@ -312,7 +312,7 @@ describe('a Linux client whose INPUT policy is DROP', () => {
   it('drops a ping addressed to it — WITNESS that the policy bites', async () => {
     const { port, server } = await isc();
     const { client } = await linuxClient(port);
-    await client.executeCommand('ip addr add 10.9.0.50/24 dev eth0');
+    await client.executeCommand('sudo ip addr add 10.9.0.50/24 dev eth0');
     const before = await server.executeCommand('ping -c 1 -W 1 10.9.0.50');
     await client.executeCommand('sudo iptables -P INPUT DROP');
     const after = await server.executeCommand('ping -c 1 -W 1 10.9.0.50');
@@ -325,7 +325,7 @@ describe('a Linux client whose INPUT policy is DROP', () => {
     const { port, address } = await isc();
     const { client } = await linuxClient(port);
     await client.executeCommand('sudo iptables -P INPUT DROP');
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo dhclient eth0');
 
     expect(await inet(client)).toContain(`${address}/24`);
   });
@@ -340,10 +340,10 @@ describe('two Linux clients on a hub', () => {
     const second = new LinuxPC('linux-pc', 'PC2');
     new Cable('c1').connect(first.getPort('eth0')!, hub.getPorts()[1]);
     new Cable('c2').connect(second.getPort('eth0')!, hub.getPorts()[2]);
-    await first.executeCommand('ip link set eth0 up');
-    await second.executeCommand('ip link set eth0 up');
-    await first.executeCommand('dhclient eth0');
-    await second.executeCommand('dhclient eth0');
+    await first.executeCommand('sudo ip link set eth0 up');
+    await second.executeCommand('sudo ip link set eth0 up');
+    await first.executeCommand('sudo dhclient eth0');
+    await second.executeCommand('sudo dhclient eth0');
 
     const one = await inet(first);
     const two = await inet(second);
@@ -363,9 +363,9 @@ describe('a third machine on the same switch', () => {
     new Cable('c2').connect(observer.getPort('eth0')!, sw.getPorts()[2]);
     client.getDHCPClient().setBroadcastFlag(setFlag);
     const seen = record(observer.getPort('eth0')!);
-    await client.executeCommand('ip link set eth0 up');
-    await observer.executeCommand('ip link set eth0 up');
-    await client.executeCommand('dhclient eth0');
+    await client.executeCommand('sudo ip link set eth0 up');
+    await observer.executeCommand('sudo ip link set eth0 up');
+    await client.executeCommand('sudo dhclient eth0');
     return seen;
   }
 

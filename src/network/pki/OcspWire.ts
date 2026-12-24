@@ -1,6 +1,6 @@
 import { bytesToHex } from '@/crypto/encoding';
 import { sha1, sha256 } from '@/crypto/hash';
-import { PkiKeyPair, type PkiPrivateKey } from './PkiKeyPair';
+import { PkiKeyPair, signatureAlgorithmOf, type PkiPrivateKey, type PkiSignatureAlgorithm } from './PkiKeyPair';
 import type { X509Certificate } from './X509Certificate';
 import { tbsBytesOf, sameSerial, issuerNameDerOf, subjectNameDerOf, subjectPublicKeyBitsOf } from './der/X509Der';
 import { encodeResponseData, responseDataOf } from './der/OcspDer';
@@ -62,7 +62,7 @@ export interface OcspResponseMessage {
   readonly producedAt?: number;
   readonly nonce?: string;
   readonly singles: readonly OcspSingle[];
-  readonly signatureAlgorithm?: 'sha256WithRSAEncryption' | 'ecdsa-with-SHA256';
+  readonly signatureAlgorithm?: PkiSignatureAlgorithm;
   readonly signature?: string;
   readonly responderCertificates?: readonly X509Certificate[];
 }
@@ -156,7 +156,7 @@ export function signOcspResponse(
   const signature = PkiKeyPair.sign(key, encodeResponseData(unsigned));
   return {
     ...unsigned,
-    signatureAlgorithm: signature.startsWith('ecdsa:') ? 'ecdsa-with-SHA256' : 'sha256WithRSAEncryption',
+    signatureAlgorithm: signatureAlgorithmOf(key.algorithm),
     signature,
   };
 }

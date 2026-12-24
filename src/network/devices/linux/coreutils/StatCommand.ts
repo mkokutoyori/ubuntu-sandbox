@@ -1,3 +1,4 @@
+import { lsBlocksKiB, lsSize } from '../LinuxFileCommands';
 import { shortOptions, getoptDiagnostic } from '../commands/Getopt';
 import { gnuOptionSet } from '../GnuOptionGuard';
 import { formatStatTime } from '../time/FileTimes';
@@ -128,17 +129,13 @@ interface Subject {
   readonly device: number;
 }
 
-function modeBits(inode: INode): number {
+export function modeBits(inode: INode): number {
   return TYPE_BITS[inode.type] | (inode.permissions & 0o7777);
 }
 
-function blocksOf(inode: INode): number {
-  if (inode.type === 'directory') return BLOCK_BYTES / NBLOCKSIZE;
-  if (inode.type !== 'file') return 0;
-  return Math.ceil(inode.size / BLOCK_BYTES) * (BLOCK_BYTES / NBLOCKSIZE);
-}
+export const blocksOf = (inode: INode): number => lsBlocksKiB(inode) * (1024 / NBLOCKSIZE);
 
-function fileType(inode: INode): string {
+export function fileType(inode: INode): string {
   switch (inode.type) {
     case 'file': return inode.size === 0 ? 'regular empty file' : 'regular file';
     case 'directory': return 'directory';
@@ -326,7 +323,7 @@ export function runStat(ctx: StatContext, args: string[]): CoreutilsRun {
         subject = inode === null ? null : { name, inode, path: absolute, device: ctx.deviceOf?.(absolute) ?? 0 };
       }
       if (subject === null) {
-        streams.diagnostic(`stat: cannot statx ${quoteShell(name)}: No such file or directory`);
+        streams.diagnostic(`stat: cannot statx ${quoteShell(name)}: ${vfs.absenceOf(absolute)}`);
         ok = false;
         continue;
       }
@@ -356,7 +353,7 @@ export function runStat(ctx: StatContext, args: string[]): CoreutilsRun {
           case 'g': return outUnsigned(spec, inode.gid);
           case 'G': return outString(spec, group());
           case 'm': return outString(spec, mountPointOf(subject.path));
-          case 's': return outInteger(spec, inode.size);
+          case 's': return outInteger(spec, lsSize(inode));
           case 't': return outRadix(spec, major, 16);
           case 'T': return outRadix(spec, minor, 16);
           case 'B': return outUnsigned(spec, NBLOCKSIZE);

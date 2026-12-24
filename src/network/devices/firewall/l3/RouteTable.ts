@@ -13,10 +13,13 @@ export interface FirewallRoute {
   readonly kind: RouteKind;
   readonly distance: number;
   readonly priority: number;
+  readonly weight?: number;
   readonly metric?: number;
   readonly protocol?: string;
   readonly routeType?: string;
   readonly installedAt?: number;
+  readonly vrf?: number;
+  readonly blackhole?: boolean;
 }
 
 export interface ResolvedNextHop {
@@ -33,18 +36,24 @@ export interface DeclaredStaticRoute {
   readonly iface: string;
   readonly distance: number;
   readonly priority: number;
+  readonly weight?: number;
   readonly blackhole: boolean;
   readonly enabled: boolean;
   readonly bfd?: boolean;
+  readonly vrf?: number;
+  readonly sdwanZones?: readonly string[];
 }
 
 export interface StaticRouteOptions {
   distance?: number;
   priority?: number;
+  weight?: number;
   metric?: number;
   iface?: string;
   id?: string;
   routeType?: string;
+  vrf?: number;
+  blackhole?: boolean;
 }
 
 export interface LearnedRouteRecord {
@@ -54,11 +63,21 @@ export interface LearnedRouteRecord {
   readonly options: StaticRouteOptions;
 }
 
+export interface VrfLeak {
+  readonly origin: number;
+  readonly target: number;
+  readonly iface: string;
+  readonly routeMap?: string;
+}
+
+const LEAKED_ROUTE_DISTANCE = 20;
+
 export interface RouteTableDeps {
   now: () => number;
   connectedRoutes: () => readonly ConnectedRoute[];
   interfaceForDestination?: (address: string) => string | undefined;
   isInterfaceUp?: (iface: string) => boolean;
+  readonly onChanged?: (source: string | undefined) => void;
 }
 
 interface StaticRecord {
@@ -68,14 +87,19 @@ interface StaticRecord {
   iface?: string;
   distance: number;
   priority: number;
+  weight?: number;
   metric?: number;
   isDefault: boolean;
   id?: string;
   routeType?: string;
+  vrf: number;
   installedAt: number;
+  blackhole: boolean;
 }
 
 const DEFAULT_STATIC_DISTANCE = 1;
+const DEFAULT_ROUTE_PRIORITY = 1;
+export const BLACKHOLE_INTERFACE = 'Null';
 
 export function sameRoute(a: FirewallRoute, b: FirewallRoute): boolean {
   return a.network === b.network && a.mask === b.mask
@@ -83,9 +107,12 @@ export function sameRoute(a: FirewallRoute, b: FirewallRoute): boolean {
     && a.distance === b.distance && a.priority === b.priority;
 }
 
-function outranks(candidate: FirewallRoute, held: FirewallRoute): boolean {
-  if (candidate.distance !== held.distance) return candidate.distance < held.distance;
-  return candidate.priority < held.priority;
+export function samePrefix(a: FirewallRoute, b: FirewallRoute | undefined): boolean {
+  return b !== undefined && a.network === b.network && a.mask === b.mask;
+}
+
+function sharesCost(a: FirewallRoute, b: FirewallRoute): boolean {
+  return a.distance === b.distance && a.protocol === b.protocol;
 }
 
 function longestMatch(routes: readonly FirewallRoute[], destination: string): FirewallRoute | undefined {
@@ -113,6 +140,15 @@ function longestMatch(routes: readonly FirewallRoute[], destination: string): Fi
 export class RouteTable {
   private readonly statics: StaticRecord[] = [];
   private readonly deps: RouteTableDeps;
+  private leaks: readonly VrfLeak[] = [];
+  private leakPermits: (routeMap: string, network: string, mask: string) => boolean = () => false;
+
+  setLeaks(
+    leaks: readonly VrfLeak[], permits: (routeMap: string, network: string, mask: string) => boolean,
+  ): void {
+    this.leaks = Object.freeze([...leaks]);
+    this.leakPermits = permits;
+  }
 
   constructor(deps: RouteTableDeps) {
     this.deps = deps;
@@ -127,13 +163,22 @@ export class RouteTable {
       nextHop,
       iface: options.iface,
       distance: options.distance ?? DEFAULT_STATIC_DISTANCE,
-      priority: options.priority ?? 0,
+      priority: options.priority ?? DEFAULT_ROUTE_PRIORITY,
+      weight: options.weight,
       metric: options.metric,
       isDefault: mask === '0.0.0.0' && network === '0.0.0.0',
       id: options.id,
       routeType: options.routeType,
+      vrf: options.vrf ?? 0,
       installedAt: this.deps.now(),
+      blackhole: options.blackhole === true,
     });
+    this.changed(options.id);
+  }
+
+  private changed(id: string | undefined): void {
+    const separator = id?.indexOf(':') ?? -1;
+    this.deps.onChanged?.(separator < 0 ? undefined : id!.slice(0, separator));
   }
 
   addDefault(nextHop?: string, options: StaticRouteOptions = {}): void {
@@ -146,7 +191,8 @@ export class RouteTable {
       && (nextHop === undefined || route.nextHop === nextHop));
     if (index < 0) return false;
 
-    this.statics.splice(index, 1);
+    const [removed] = this.statics.splice(index, 1);
+    this.changed(removed.id);
     return true;
   }
 
@@ -182,6 +228,7 @@ export class RouteTable {
     for (let index = this.statics.length - 1; index >= 0; index--) {
       if (this.statics[index].id?.startsWith(prefix)) this.statics.splice(index, 1);
     }
+    if (this.statics.length !== before) this.changed(prefix);
     return before - this.statics.length;
   }
 
@@ -189,20 +236,28 @@ export class RouteTable {
     const index = this.statics.findIndex(route => route.id === id);
     if (index < 0) return false;
 
-    this.statics.splice(index, 1);
+    const [removed] = this.statics.splice(index, 1);
+    this.changed(removed.id);
     return true;
   }
 
   clearStatics(): void {
     this.statics.length = 0;
+    this.changed(undefined);
   }
 
-  lookup(destination: string): FirewallRoute | undefined {
-    return longestMatch(this.selected(), destination);
+  lookup(destination: string, vrf = 0): FirewallRoute | undefined {
+    return longestMatch(this.selected(vrf), destination);
   }
 
-  resolveNextHop(destination: string): ResolvedNextHop | undefined {
-    const route = this.lookup(destination);
+  vrfs(): readonly number[] {
+    const found = new Set<number>(this.deps.connectedRoutes().map(route => route.vrf ?? 0));
+    for (const record of this.statics) found.add(record.vrf);
+    return Object.freeze([...found].sort((a, b) => a - b));
+  }
+
+  resolveNextHop(destination: string, vrf = 0): ResolvedNextHop | undefined {
+    const route = this.lookup(destination, vrf);
     if (!route) return undefined;
 
     return Object.freeze({
@@ -210,6 +265,10 @@ export class RouteTable {
       nextHop: route.nextHop ?? destination,
       iface: route.iface,
     });
+  }
+
+  reaches(destination: string, iface: string, vrf = 0): boolean {
+    return longestMatch(this.selected(vrf).filter((candidate) => candidate.iface === iface && !candidate.blackhole), destination) !== undefined;
   }
 
   resolveNextHopVia(destination: string, iface: string): ResolvedNextHop | undefined {
@@ -224,10 +283,27 @@ export class RouteTable {
     return mask === null ? undefined : prefixBits(mask);
   }
 
-  all(): readonly FirewallRoute[] {
-    const routes: FirewallRoute[] = [...this.deps.connectedRoutes()];
+  all(vrf = 0): readonly FirewallRoute[] {
+    const routes: FirewallRoute[] = [...this.own(vrf)];
+    for (const leak of this.leaks) {
+      if (leak.target !== vrf) continue;
+      for (const route of this.own(leak.origin)) {
+        if (leak.routeMap !== undefined && !this.leakPermits(leak.routeMap, route.network, route.mask)) continue;
+        routes.push(Object.freeze({
+          network: route.network, mask: route.mask, nextHop: route.nextHop,
+          iface: leak.iface, kind: 'dynamic' as const, distance: LEAKED_ROUTE_DISTANCE, priority: DEFAULT_ROUTE_PRIORITY,
+          metric: 0, protocol: 'bgp', installedAt: route.installedAt, vrf,
+        }));
+      }
+    }
+    return Object.freeze(routes);
+  }
+
+  private own(vrf: number): readonly FirewallRoute[] {
+    const routes: FirewallRoute[] = this.deps.connectedRoutes().filter(route => (route.vrf ?? 0) === vrf);
 
     for (const route of this.statics) {
+      if (route.vrf !== vrf) continue;
       const iface = this.egressInterface(route);
       if (iface === undefined) continue;
       routes.push(Object.freeze({
@@ -238,23 +314,31 @@ export class RouteTable {
         kind: kindOf(route),
         distance: route.distance,
         priority: route.priority,
+        weight: route.weight,
         metric: route.metric,
         protocol: protocolOf(route),
         routeType: route.routeType,
         installedAt: route.installedAt,
+        vrf: route.vrf,
+        blackhole: route.blackhole,
       }));
     }
     return Object.freeze(routes);
   }
 
-  selected(): readonly FirewallRoute[] {
-    const best = new Map<string, FirewallRoute>();
-    for (const route of this.all()) {
+  selected(vrf = 0): readonly FirewallRoute[] {
+    const best = new Map<string, FirewallRoute[]>();
+    for (const route of this.all(vrf)) {
       const prefix = `${route.network}/${route.mask}`;
       const held = best.get(prefix);
-      if (held === undefined || outranks(route, held)) best.set(prefix, route);
+      if (held === undefined || route.distance < held[0].distance) best.set(prefix, [route]);
+      else if (sharesCost(route, held[0])) held.push(route);
     }
-    return Object.freeze([...best.values()]);
+    return Object.freeze([...best.values()].flatMap(paths => paths.sort((a, b) => a.priority - b.priority)));
+  }
+
+  nextHopsFor(route: FirewallRoute): readonly FirewallRoute[] {
+    return this.selected(route.vrf ?? 0).filter(path => samePrefix(path, route));
   }
 
   isSelected(route: FirewallRoute): boolean {
@@ -266,21 +350,23 @@ export class RouteTable {
   }
 
   private egressInterface(route: StaticRecord): string | undefined {
+    if (route.blackhole) return BLACKHOLE_INTERFACE;
     if (route.iface !== undefined) {
       const up = this.deps.isInterfaceUp?.(route.iface);
       return up === false ? undefined : route.iface;
     }
     if (route.nextHop === undefined) return undefined;
-    return this.connectedInterfaceFor(route.nextHop);
+    return this.connectedInterfaceFor(route.nextHop, route.vrf);
   }
 
-  private connectedInterfaceFor(address: string): string | undefined {
-    if (this.deps.interfaceForDestination) return this.deps.interfaceForDestination(address);
+  private connectedInterfaceFor(address: string, vrf = 0): string | undefined {
+    if (this.deps.interfaceForDestination && vrf === 0) return this.deps.interfaceForDestination(address);
 
     const value = tryIpToUint32(address);
     if (value === null) return undefined;
 
     for (const connected of this.deps.connectedRoutes()) {
+      if ((connected.vrf ?? 0) !== vrf) continue;
       const mask = tryIpToUint32(connected.mask);
       const network = tryIpToUint32(connected.network);
       if (mask === null || network === null) continue;

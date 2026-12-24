@@ -19,8 +19,13 @@ export function localListenerFailure(bindAddress: string, port: number, failure:
   ];
 }
 
-export function remoteForwardFailure(port: number): string {
+function remoteForwardFailure(port: number): string {
   return `Warning: remote port forwarding failed for listen port ${port}`;
+}
+
+export function remoteForwardReport(listenPort: number, bound: number | null, connectHost: string, connectPort: number): string | null {
+  if (bound === null) return remoteForwardFailure(listenPort);
+  return listenPort === 0 ? `Allocated port ${bound} for remote forward to ${connectHost}:${connectPort}` : null;
 }
 
 const LOOPBACK_BIND = '127.0.0.1';

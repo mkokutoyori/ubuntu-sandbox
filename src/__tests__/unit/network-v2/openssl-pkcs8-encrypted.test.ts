@@ -83,7 +83,7 @@ describe('-topk8 chiffre, sauf si on demande le contraire', () => {
     const s = await machineAvecCle();
     const out = await s.executeCommand('openssl pkcs8 -topk8 -in /tmp/k.pem -out /tmp/k8.pem');
 
-    expect(out).toContain('unable to write key');
+    expect(out).toContain('Enter Encryption Password:');
     // Et rien n'est écrit : un refus qui laisserait une clé en clair
     // derrière lui serait exactement le défaut qu'on corrige.
     expect(await s.executeCommand('cat /tmp/k8.pem')).toContain('No such file');
@@ -123,8 +123,8 @@ describe('relire une clé chiffrée', () => {
   it('sans phrase du tout, la commande le dit au lieu d\'échouer sur la forme', async () => {
     const s = await labChiffre();
     const out = await s.executeCommand('openssl pkcs8 -in /tmp/k8.pem -out /tmp/rendu.pem');
-    expect(out).toContain('unable to load key');
-    expect(out).toContain('-passin');
+    expect(out).toContain('Enter Password:');
+    expect(out).toContain("Can't read Password");
   });
 
   it('et la clé chiffrée n\'est pas lisible par les commandes ordinaires', async () => {
@@ -132,7 +132,7 @@ describe('relire une clé chiffrée', () => {
     // `openssl rsa -in` ne connaît pas la phrase : il ne doit pas rendre
     // la clé, sans quoi le chiffrement ne protégerait rien.
     expect(await s.executeCommand('openssl rsa -in /tmp/k8.pem -noout -modulus'))
-      .toContain('unable to load Private Key');
+      .toContain('Could not read private key from /tmp/k8.pem');
   });
 });
 

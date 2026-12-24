@@ -77,5 +77,5 @@ export function deliverExpanded(
   const group = groupStore.getByAddress(recipientAddress);
   if (!group) return [mailboxStore.deliver(recipientAddress, from, subject, rawMessage, receivedAt)];
   const memberAddresses = resolveGroupRecipients(groupMembersOf(group.adGroupSam), mailboxStore);
-  return memberAddresses.map((addr) => mailboxStore.deliver(addr, from, subject, rawMessage, receivedAt));
+  return memberAddresses.map((addr) => ({ ...mailboxStore.deliver(addr, from, subject, rawMessage, receivedAt), address: addr }));
 }

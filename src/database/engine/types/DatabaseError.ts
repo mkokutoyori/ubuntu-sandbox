@@ -31,4 +31,11 @@ export class OracleError extends DatabaseError {
     super(oraCode, prefixed, position);
     this.name = 'OracleError';
   }
+
+  subject?: string;
+
+  about(subject: string): this {
+    this.subject = subject;
+    return this;
+  }
 }

@@ -37,6 +37,9 @@ interface Hping3Args {
   ttl: number;
   dataSize: number;
   fragmentMtu?: number;
+  moreFragments?: boolean;
+  dontFragment?: boolean;
+  fragmentOffset?: number;
   window: number;
   ipProto: number;
   tos?: number;
@@ -99,6 +102,9 @@ const USAGE = [
   '  -t  --ttl        ttl (default 64)',
   '  -N  --id         id (default random)',
   '  -f  --frag       split packets in more frag.  (may pass weak acl)',
+  '  -x  --morefrag   set more fragments flag',
+  '  -y  --dontfrag   set don\'t fragment flag',
+  '  -g  --fragoff    set the fragment offset',
   '  -m  --mtu        set virtual mtu, implies --frag if packet size > mtu',
   '  -o  --tos        type of service (default 0x00), try --tos help',
   '  -H  --ipproto    set the IP protocol field, only in RAW IP mode',
@@ -167,6 +173,9 @@ function parseArgs(args: readonly string[]): Hping3Args {
         break;
       }
       case '-H': case '--ipproto': out.ipProto = takeNumber(args[++i], '--ipproto'); break;
+      case '-x': case '--morefrag': out.moreFragments = true; break;
+      case '-y': case '--dontfrag': out.dontFragment = true; break;
+      case '-g': case '--fragoff': out.fragmentOffset = takeNumber(args[++i], '-g'); break;
       case '-m': case '--mtu': out.fragmentMtu = takeNumber(args[++i], '-m'); break;
       case '-a': case '--spoof': out.spoof = args[++i]; break;
       case '-k': case '--keep': out.keepSourcePort = true; break;
@@ -194,6 +203,8 @@ function parseArgs(args: readonly string[]): Hping3Args {
     }
   }
   if (out.target === '') out.error = 'hping3: no host to target, try --help';
+  const crafted = out.moreFragments !== undefined || out.dontFragment !== undefined || out.fragmentOffset !== undefined;
+  if (crafted && out.mode !== 'icmp' && out.mode !== 'rawip') out.error = 'hping3: --morefrag, --dontfrag and --fragoff are implemented in raw IP and ICMP modes only';
   if (out.mode === 'scan' && (out.scanPorts ?? '') === '') {
     out.error = 'Ports syntax error for scan mode';
   }
@@ -404,6 +415,13 @@ function tcpEmission(
 async function icmpEmission(
   ctx: LinuxCommandContext, parsed: Hping3Args, seq: number, target: IPAddress, ident: number,
 ): Promise<Emission> {
+  if (craftedFragment(parsed)) {
+    ctx.net.sendRawIpPacket(target, 1, {
+      ttl: parsed.ttl, dataSize: parsed.dataSize, icmpEcho: { id: ident, sequence: seq }, ...craftedFragmentFields(parsed),
+      ...(parsed.spoof === undefined ? {} : { sourceIp: new IPAddress(parsed.spoof) }),
+    });
+    return { received: false };
+  }
   if (parsed.spoof !== undefined) {
     ctx.net.sendCraftedIcmpEcho(target, {
       sourceIp: new IPAddress(parsed.spoof), ttl: parsed.ttl, dataSize: parsed.dataSize,
@@ -446,11 +464,25 @@ function udpEmission(
   return line === null ? { received: false } : { received: false, lines: [line] };
 }
 
+function craftedFragment(parsed: Hping3Args): boolean {
+  return parsed.moreFragments !== undefined || parsed.dontFragment !== undefined || parsed.fragmentOffset !== undefined;
+}
+
+function craftedFragmentFields(parsed: Hping3Args): { flags?: number; fragmentOffset?: number; identification?: number } {
+  if (!craftedFragment(parsed)) return {};
+  return {
+    flags: (parsed.moreFragments === true ? 0b001 : 0) | (parsed.dontFragment === true ? 0b010 : 0),
+    fragmentOffset: parsed.fragmentOffset ?? 0,
+    ...(parsed.ipId === undefined ? {} : { identification: parsed.ipId }),
+  };
+}
+
 function rawIpEmission(
   ctx: LinuxCommandContext, parsed: Hping3Args, target: IPAddress,
 ): Emission {
   ctx.net.sendRawIpPacket(target, parsed.ipProto, {
     ttl: parsed.ttl,
+    ...craftedFragmentFields(parsed),
     ...(parsed.spoof === undefined ? {} : { sourceIp: new IPAddress(parsed.spoof) }),
     ...(parsed.dataSize > 0 ? { dataSize: parsed.dataSize } : {}),
   });

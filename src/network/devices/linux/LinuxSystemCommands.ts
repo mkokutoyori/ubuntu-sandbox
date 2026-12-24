@@ -1,3 +1,4 @@
+import { physicalMemoryBytes } from './system/PhysicalMemory';
 import type { ShellContext } from './LinuxFileCommands';
 import type { MemoryProfile, StorageDevice } from '../host/hardware';
 import type { MountEntry } from './MountTable';
@@ -88,6 +89,13 @@ const TMPFS_SIZES_KB: Readonly<Record<string, number>> = {
 const EXT_BYTES_PER_INODE = 16384;
 const TMPFS_BYTES_PER_INODE = 4096;
 
+export function tmpfsCapacityKb(entry: MountEntry, files: { readFile(path: string): string | null }): number {
+  const size = [...entry.options].find((option) => option.startsWith('size='));
+  const match = size === undefined ? null : /^size=(\d+)k$/.exec(size);
+  if (match !== null) return Number(match[1]);
+  return TMPFS_SIZES_KB[entry.target] ?? Math.floor(physicalMemoryBytes(files) / 1024 / 2 / 4) * 4;
+}
+
 function inodeCapacityOf(fstype: string, sizeKb: number): number {
   const perInode = fstype === 'tmpfs' ? TMPFS_BYTES_PER_INODE : EXT_BYTES_PER_INODE;
   return Math.max(1, Math.floor((sizeKb * 1024) / perInode));
@@ -108,27 +116,32 @@ function dfRow(
       inodesUsed: ctx.vfs.usedInodes(),
     };
   }
-  const sizeKb = partSizeKb ?? TMPFS_SIZES_KB[entry.target] ?? 0;
+  const remote = /^nfs/.test(entry.fstype) ? ctx.vfs.remoteSpaceOf(entry.target) : null;
+  if (remote !== null) {
+    const sizeKb = Math.floor(remote.totalBytes / 1024);
+    const availKb = Math.floor(remote.freeBytes / 1024);
+    const usedKb = Math.max(0, sizeKb - availKb);
+    return {
+      ...base, sizeKb, usedKb, availKb,
+      usePct: sizeKb === 0 ? 0 : Math.min(100, Math.ceil((usedKb / sizeKb) * 100)),
+      inodesTotal: remote.totalFiles,
+      inodesUsed: Math.max(0, remote.totalFiles - remote.freeFiles),
+    };
+  }
+  const declaredTmpfsKb = entry.fstype === 'tmpfs' ? tmpfsCapacityKb(entry, ctx.vfs) : undefined;
+  const sizeKb = partSizeKb ?? declaredTmpfsKb ?? TMPFS_SIZES_KB[entry.target] ?? 0;
+  const tmpfsUsedKb = entry.fstype === 'tmpfs' ? Math.ceil(ctx.vfs.bytesUnder(entry.target) / 4096) * 4 : 0;
   const usedKb = partSizeKb !== undefined
-    ? Math.round(partSizeKb * DEFAULT_PARTITION_USE / 100)
-    : (entry.target === '/run/lock' && sizeKb > 0 ? 4 : 0);
+    ? Math.ceil(ctx.vfs.bytesUnder(entry.target) / 1024)
+    : (entry.target === '/run/lock' && sizeKb > 0 ? Math.max(4, tmpfsUsedKb) : tmpfsUsedKb);
   const usePct = sizeKb === 0 ? 0 : Math.min(100, Math.ceil((usedKb / sizeKb) * 100));
   const inodesTotal = inodeCapacityOf(entry.fstype, sizeKb);
   return {
     ...base, sizeKb, usedKb, availKb: Math.max(0, sizeKb - usedKb), usePct,
     inodesTotal,
-    inodesUsed: usedKb === 0 ? 1 : Math.max(1, Math.round(inodesTotal * usePct / 100)),
+    inodesUsed: Math.max(1, ctx.vfs.inodesUnder(entry.target)),
   };
 }
-
-/**
- * L'occupation d'une partition qui n'est pas la racine. Le VFS ne
- * modelise que l'arborescence de la racine, donc `/boot` et un disque de
- * donnees n'ont aucun contenu a mesurer : la part occupee est une
- * ILLUSTRATION, et elle est declaree ici plutot que dispersee en chiffres
- * ecrits a la main.
- */
-const DEFAULT_PARTITION_USE = 16;
 
 function partitionSizesKb(storage: readonly StorageDevice[]): Map<string, number> {
   const byDevice = new Map<string, number>();
@@ -155,7 +168,7 @@ function dfTable(ctx: DfContext): DfEntry[] {
     .map((e) => dfRow(ctx, e, sizes.get(e.source)));
 }
 
-const PSEUDO_FSTYPES = new Set([
+export const PSEUDO_FSTYPES = new Set([
   'proc', 'sysfs', 'devtmpfs', 'devpts', 'cgroup', 'cgroup2', 'securityfs',
 ]);
 
@@ -164,7 +177,7 @@ export function filesystemRowFor(ctx: DfContext, absolutePath: string): DfEntry 
   let best: MountEntry | undefined;
   for (const entry of ctx.mounts) {
     const covers = entry.target === '/' || absolutePath === entry.target || absolutePath.startsWith(`${entry.target}/`);
-    if (covers && (best === undefined || entry.target.length > best.target.length)) best = entry;
+    if (covers && (best === undefined || entry.target.length >= best.target.length)) best = entry;
   }
   return dfRow(ctx, best ?? ctx.mounts[0], best === undefined ? undefined : sizes.get(best.source));
 }

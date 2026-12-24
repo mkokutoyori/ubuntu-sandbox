@@ -1,0 +1,1572 @@
+{
+ "image": "FortiOS 7.6.2 build3462 (FGVMK6)",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "index": 0,
+   "command": "config system console",
+   "prompt": "",
+   "output": null
+  },
+  {
+   "index": 1,
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 2,
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": ""
+  },
+  {
+   "index": 3,
+   "command": "config firewall ippool6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 4,
+   "command": "show",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "config firewall ippool6\nend"
+  },
+  {
+   "index": 5,
+   "command": "get",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": ""
+  },
+  {
+   "index": 6,
+   "command": "bogus",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 7,
+   "command": "edit",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": ""
+  },
+  {
+   "index": 8,
+   "command": "delete",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": ""
+  },
+  {
+   "index": 9,
+   "command": "set startip ::1",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 10,
+   "command": "edit p6a",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "new entry 'p6a' added"
+  },
+  {
+   "index": 11,
+   "command": "show full",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": "config firewall ippool6\n    edit \"p6a\"\n        set type overload\n        set startip ::\n        set endip ::\n        set comments ''\n        set nat46 disable\n    next\nend"
+  },
+  {
+   "index": 12,
+   "command": "set startip 2001:db8:1::10",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": ""
+  },
+  {
+   "index": 13,
+   "command": "set endip 2001:db8:1::20",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": ""
+  },
+  {
+   "index": 14,
+   "command": "set comments \"pool a\"",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": ""
+  },
+  {
+   "index": 15,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": ""
+  },
+  {
+   "index": 16,
+   "command": "show",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": "config firewall ippool6\n    edit \"p6a\"\n        set startip 2001:db8:1::10\n        set endip 2001:db8:1::20\n        set comments \"pool a\"\n        set nat46 enable\n    next\nend"
+  },
+  {
+   "index": 17,
+   "command": "get",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": "name                : p6a\ntype                : overload\nstartip             : 2001:db8:1::10\nendip               : 2001:db8:1::20\ncomments            : pool a\nnat46               : enable\nadd-nat46-route     : enable"
+  },
+  {
+   "index": 18,
+   "command": "next",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": "IP range must be a subnet for NAT46\nobject check operator error, -139, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 19,
+   "command": "edit p6a",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "new entry 'p6a' added"
+  },
+  {
+   "index": 20,
+   "command": "set startip 2001:db8:1::0",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": ""
+  },
+  {
+   "index": 21,
+   "command": "set endip 2001:db8:1::ff",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": ""
+  },
+  {
+   "index": 22,
+   "command": "next",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": ""
+  },
+  {
+   "index": 23,
+   "command": "edit p6a",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": ""
+  },
+  {
+   "index": 24,
+   "command": "show",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": "config firewall ippool6\n    edit \"p6a\"\n        set startip 2001:db8:1::\n        set endip 2001:db8:1::ff\n    next\nend"
+  },
+  {
+   "index": 25,
+   "command": "set add-nat46-route disable",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": "command parse error before 'add-nat46-route'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 26,
+   "command": "get",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": "name                : p6a\ntype                : overload\nstartip             : 2001:db8:1::\nendip               : 2001:db8:1::ff\ncomments            :\nnat46               : disable"
+  },
+  {
+   "index": 27,
+   "command": "set nat46 disable",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": ""
+  },
+  {
+   "index": 28,
+   "command": "set add-nat46-route disable",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": "command parse error before 'add-nat46-route'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 29,
+   "command": "next",
+   "prompt": "vr-fortinet (p6a) #",
+   "output": ""
+  },
+  {
+   "index": 30,
+   "command": "edit p6b",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "new entry 'p6b' added"
+  },
+  {
+   "index": 31,
+   "command": "set startip 2001:db8:1::30",
+   "prompt": "vr-fortinet (p6b) #",
+   "output": ""
+  },
+  {
+   "index": 32,
+   "command": "set endip 2001:db8:1::10",
+   "prompt": "vr-fortinet (p6b) #",
+   "output": ""
+  },
+  {
+   "index": 33,
+   "command": "end",
+   "prompt": "vr-fortinet (p6b) #",
+   "output": "The endip is smaller than the startip\nobject check operator error, -73, discard the setting\nCommand fail. Return code -73"
+  },
+  {
+   "index": 34,
+   "command": "config firewall ippool6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 35,
+   "command": "edit p6c",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "new entry 'p6c' added"
+  },
+  {
+   "index": 36,
+   "command": "set startip fe80::1",
+   "prompt": "vr-fortinet (p6c) #",
+   "output": ""
+  },
+  {
+   "index": 37,
+   "command": "set endip fe80::5",
+   "prompt": "vr-fortinet (p6c) #",
+   "output": ""
+  },
+  {
+   "index": 38,
+   "command": "set startip 10.0.0.1",
+   "prompt": "vr-fortinet (p6c) #",
+   "output": "invalid ipv6 address\n\nvalue parse error before '10.0.0.1'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 39,
+   "command": "set endip zzz",
+   "prompt": "vr-fortinet (p6c) #",
+   "output": "invalid ipv6 address\n\nvalue parse error before 'zzz'\nCommand fail. Return code -8"
+  },
+  {
+   "index": 40,
+   "command": "set nat46 maybe",
+   "prompt": "vr-fortinet (p6c) #",
+   "output": "command parse error before 'maybe'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 41,
+   "command": "set comments 'a b c'",
+   "prompt": "vr-fortinet (p6c) #",
+   "output": ""
+  },
+  {
+   "index": 42,
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (p6c) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 43,
+   "command": "next",
+   "prompt": "vr-fortinet (p6c) #",
+   "output": ""
+  },
+  {
+   "index": 44,
+   "command": "edit p6d",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "new entry 'p6d' added"
+  },
+  {
+   "index": 45,
+   "command": "set startip 2001:db8::1",
+   "prompt": "vr-fortinet (p6d) #",
+   "output": ""
+  },
+  {
+   "index": 46,
+   "command": "next",
+   "prompt": "vr-fortinet (p6d) #",
+   "output": "End ip must be set\nobject check operator error, -139, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 47,
+   "command": "edit p6d",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "new entry 'p6d' added"
+  },
+  {
+   "index": 48,
+   "command": "set endip 2001:db8::9",
+   "prompt": "vr-fortinet (p6d) #",
+   "output": ""
+  },
+  {
+   "index": 49,
+   "command": "set type nptv6",
+   "prompt": "vr-fortinet (p6d) #",
+   "output": ""
+  },
+  {
+   "index": 50,
+   "command": "set internal-prefix 2001:db8:a::/64",
+   "prompt": "vr-fortinet (p6d) #",
+   "output": ""
+  },
+  {
+   "index": 51,
+   "command": "set external-prefix 2001:db8:b::/64",
+   "prompt": "vr-fortinet (p6d) #",
+   "output": ""
+  },
+  {
+   "index": 52,
+   "command": "get",
+   "prompt": "vr-fortinet (p6d) #",
+   "output": "name                : p6d\ntype                : nptv6\ninternal-prefix     : 2001:db8:a::/64\nexternal-prefix     : 2001:db8:b::/64\ncomments            :"
+  },
+  {
+   "index": 53,
+   "command": "next",
+   "prompt": "vr-fortinet (p6d) #",
+   "output": ""
+  },
+  {
+   "index": 54,
+   "command": "edit p6e",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "new entry 'p6e' added"
+  },
+  {
+   "index": 55,
+   "command": "set type nptv6",
+   "prompt": "vr-fortinet (p6e) #",
+   "output": ""
+  },
+  {
+   "index": 56,
+   "command": "next",
+   "prompt": "vr-fortinet (p6e) #",
+   "output": "NPTv6 prefix must be set\nnode_check_object fail! for internal-prefix ::/0\nAttribute 'internal-prefix' value '::/0' checking fail -139\nCommand fail. Return code 1"
+  },
+  {
+   "index": 57,
+   "command": "edit p6f",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "new entry 'p6f' added"
+  },
+  {
+   "index": 58,
+   "command": "set type nptv6",
+   "prompt": "vr-fortinet (p6f) #",
+   "output": ""
+  },
+  {
+   "index": 59,
+   "command": "set internal-prefix 2001:db8:a::/70",
+   "prompt": "vr-fortinet (p6f) #",
+   "output": "Maximum NPTv6 prefix length is 64\nnode_check_object fail! for internal-prefix 2001:db8:a::/70\n\nvalue parse error before '2001:db8:a::/70'\nCommand fail. Return code -139"
+  },
+  {
+   "index": 60,
+   "command": "set external-prefix 2001:db8:b::/64",
+   "prompt": "vr-fortinet (p6f) #",
+   "output": ""
+  },
+  {
+   "index": 61,
+   "command": "next",
+   "prompt": "vr-fortinet (p6f) #",
+   "output": "NPTv6 prefix must be set\nnode_check_object fail! for internal-prefix ::/0\nAttribute 'internal-prefix' value '::/0' checking fail -139\nCommand fail. Return code 1"
+  },
+  {
+   "index": 62,
+   "command": "delete p6z",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "delete table entry p6z unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 63,
+   "command": "delete p6c",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": ""
+  },
+  {
+   "index": 64,
+   "command": "end",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": ""
+  },
+  {
+   "index": 65,
+   "command": "config firewall vip6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 66,
+   "command": "show",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": "config firewall vip6\nend"
+  },
+  {
+   "index": 67,
+   "command": "edit v6a",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": "new entry 'v6a' added"
+  },
+  {
+   "index": 68,
+   "command": "show full",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": "config firewall vip6\n    edit \"v6a\"\n        set id 0\n        set uuid 8853d162-f3b3-51f1-1e5d-a3b40ea7bab1\n        set comment ''\n        set type static-nat\n        set extip ::\n        set nat-source-vip disable\n        set ndp-reply enable\n        set portforward disable\n        set color 0\n        config quic\n            set max-idle-timeout 30000\n            set max-udp-payload-size 1500\n            set active-connection-id-limit 2\n            set ack-delay-exponent 3\n            set max-ack-delay 25\n            set max-datagram-frame-size 1500\n            set active-migration disable\n            set grease-quic-bit enable\n        end\n        set nat66 enable\n        set nat64 disable\n        set ssl-client-rekey-count 0\n        set mappedip ::\n    next\nend"
+  },
+  {
+   "index": 69,
+   "command": "set extip 2001:db8:100::10",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": ""
+  },
+  {
+   "index": 70,
+   "command": "set mappedip 2001:db8:200::10",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": ""
+  },
+  {
+   "index": 71,
+   "command": "set extport 80",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": "command parse error before 'extport'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 72,
+   "command": "set portforward enable",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": ""
+  },
+  {
+   "index": 73,
+   "command": "set extport 80",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": ""
+  },
+  {
+   "index": 74,
+   "command": "set mappedport 8080",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": ""
+  },
+  {
+   "index": 75,
+   "command": "set protocol tcp",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": ""
+  },
+  {
+   "index": 76,
+   "command": "show",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": "config firewall vip6\n    edit \"v6a\"\n        set uuid 8853d162-f3b3-51f1-1e5d-a3b40ea7bab1\n        set extip 2001:db8:100::10\n        set mappedip 2001:db8:200::10\n        set portforward enable\n        set extport 80\n        set mappedport 8080\n    next\nend"
+  },
+  {
+   "index": 77,
+   "command": "get",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": "name                : v6a\nid                  : 0\nuuid                : 8853d162-f3b3-51f1-1e5d-a3b40ea7bab1\ncomment             :\ntype                : static-nat\nsrc-filter          :\nextip               : 2001:db8:100::10\nnat-source-vip      : disable\nndp-reply           : enable\nportforward         : enable\ncolor               : 0\nquic:\n    max-idle-timeout    : 30000\n    max-udp-payload-size: 1500\n    active-connection-id-limit: 2\n    ack-delay-exponent  : 3\n    max-ack-delay       : 25\n    max-datagram-frame-size: 1500\n    active-migration    : disable\n    grease-quic-bit     : enable\nnat66               : enable\nnat64               : disable\nssl-client-rekey-count: 0\nmappedip            : 2001:db8:200::10\nprotocol            : tcp\nextport             : 80\nmappedport          : 8080"
+  },
+  {
+   "index": 78,
+   "command": "next",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": ""
+  },
+  {
+   "index": 79,
+   "command": "edit v6b",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": "new entry 'v6b' added"
+  },
+  {
+   "index": 80,
+   "command": "set extip 2001:db8:100::10-2001:db8:100::20",
+   "prompt": "vr-fortinet (v6b) #",
+   "output": ""
+  },
+  {
+   "index": 81,
+   "command": "set mappedip 2001:db8:200::10-2001:db8:200::20",
+   "prompt": "vr-fortinet (v6b) #",
+   "output": ""
+  },
+  {
+   "index": 82,
+   "command": "next",
+   "prompt": "vr-fortinet (v6b) #",
+   "output": ""
+  },
+  {
+   "index": 83,
+   "command": "edit v6c",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": "new entry 'v6c' added"
+  },
+  {
+   "index": 84,
+   "command": "set extip 10.1.1.1",
+   "prompt": "vr-fortinet (v6c) #",
+   "output": "invalid start-external-IP\nnode_check_object fail! for extip 10.1.1.1\n\nvalue parse error before '10.1.1.1'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 85,
+   "command": "set mappedip 10.1.1.2",
+   "prompt": "vr-fortinet (v6c) #",
+   "output": "invalid start-mapped-IP\nnode_check_object fail! for mappedip 10.1.1.2\n\nvalue parse error before '10.1.1.2'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 86,
+   "command": "set type nat",
+   "prompt": "vr-fortinet (v6c) #",
+   "output": "command parse error before 'nat'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 87,
+   "command": "set type bogus",
+   "prompt": "vr-fortinet (v6c) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 88,
+   "command": "set ndp-reply disable",
+   "prompt": "vr-fortinet (v6c) #",
+   "output": ""
+  },
+  {
+   "index": 89,
+   "command": "set src-filter 2001:db8::/32",
+   "prompt": "vr-fortinet (v6c) #",
+   "output": ""
+  },
+  {
+   "index": 90,
+   "command": "set src-filter bogus",
+   "prompt": "vr-fortinet (v6c) #",
+   "output": "invalid start-external-IP\nnode_check_object fail! for range bogus\n\nvalue parse error before 'bogus'\nCommand fail. Return code -45"
+  },
+  {
+   "index": 91,
+   "command": "unset extip",
+   "prompt": "vr-fortinet (v6c) #",
+   "output": ""
+  },
+  {
+   "index": 92,
+   "command": "next",
+   "prompt": "vr-fortinet (v6c) #",
+   "output": "start-mapped-IP cannot be :: or FF:FF:FF:FF:FF:FF:FF:FF\nnode_check_object fail! for mappedip ::\nAttribute 'mappedip' value '::' checking fail -651\nCommand fail. Return code 1"
+  },
+  {
+   "index": 93,
+   "command": "edit v6a",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": ""
+  },
+  {
+   "index": 94,
+   "command": "set extport 70000",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": "The port value should be in the range of 1-65535. Or the ending port value should be greater than the starting port value.\nnode_check_object fail! for extport 70000\n\nvalue parse error before '70000'\nCommand fail. Return code -650"
+  },
+  {
+   "index": 95,
+   "command": "set extport 90-80",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": "The port value should be in the range of 1-65535. Or the ending port value should be greater than the starting port value.\nnode_check_object fail! for extport 90-80\n\nvalue parse error before '90-80'\nCommand fail. Return code -650"
+  },
+  {
+   "index": 96,
+   "command": "set extport 80-90",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": ""
+  },
+  {
+   "index": 97,
+   "command": "set mappedport 0",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": "The port value should be in the range of 1-65535. Or the ending port value should be greater than the starting port value.\nnode_check_object fail! for mappedport 0\n\nvalue parse error before '0'\nCommand fail. Return code -650"
+  },
+  {
+   "index": 98,
+   "command": "set portforward disable",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": ""
+  },
+  {
+   "index": 99,
+   "command": "show",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": "config firewall vip6\n    edit \"v6a\"\n        set uuid 8853d162-f3b3-51f1-1e5d-a3b40ea7bab1\n        set extip 2001:db8:100::10\n        set mappedip 2001:db8:200::10\n    next\nend"
+  },
+  {
+   "index": 100,
+   "command": "set comment x",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": ""
+  },
+  {
+   "index": 101,
+   "command": "set color 99",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": "The color value 99 must be in the range of 0-32.\n\nvalue parse error before '99'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 102,
+   "command": "set color 5",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": ""
+  },
+  {
+   "index": 103,
+   "command": "set uuid abc",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": "value parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 104,
+   "command": "set nat66 disable",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": ""
+  },
+  {
+   "index": 105,
+   "command": "set nat64 disable",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": ""
+  },
+  {
+   "index": 106,
+   "command": "next",
+   "prompt": "vr-fortinet (v6a) #",
+   "output": "Cannot disable both 'nat66' and 'nat64'\nobject check operator error, -651, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 107,
+   "command": "edit v6d",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": "new entry 'v6d' added"
+  },
+  {
+   "index": 108,
+   "command": "set extip 2001:db8:100::50",
+   "prompt": "vr-fortinet (v6d) #",
+   "output": ""
+  },
+  {
+   "index": 109,
+   "command": "set mappedip 2001:db8:200::50",
+   "prompt": "vr-fortinet (v6d) #",
+   "output": ""
+  },
+  {
+   "index": 110,
+   "command": "set nat66 disable",
+   "prompt": "vr-fortinet (v6d) #",
+   "output": ""
+  },
+  {
+   "index": 111,
+   "command": "set nat64 enable",
+   "prompt": "vr-fortinet (v6d) #",
+   "output": ""
+  },
+  {
+   "index": 112,
+   "command": "next",
+   "prompt": "vr-fortinet (v6d) #",
+   "output": "IPv4 mapped ip must be specified.\nobject check operator error, -8, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 113,
+   "command": "edit v6e",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": "new entry 'v6e' added"
+  },
+  {
+   "index": 114,
+   "command": "set extip 2001:db8:100::60",
+   "prompt": "vr-fortinet (v6e) #",
+   "output": ""
+  },
+  {
+   "index": 115,
+   "command": "set mappedip 2001:db8:200::60",
+   "prompt": "vr-fortinet (v6e) #",
+   "output": ""
+  },
+  {
+   "index": 116,
+   "command": "set portforward enable",
+   "prompt": "vr-fortinet (v6e) #",
+   "output": ""
+  },
+  {
+   "index": 117,
+   "command": "set protocol sctp",
+   "prompt": "vr-fortinet (v6e) #",
+   "output": ""
+  },
+  {
+   "index": 118,
+   "command": "set protocol icmp",
+   "prompt": "vr-fortinet (v6e) #",
+   "output": "command parse error before 'icmp'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 119,
+   "command": "set extport 1-10",
+   "prompt": "vr-fortinet (v6e) #",
+   "output": ""
+  },
+  {
+   "index": 120,
+   "command": "set mappedport 1-5",
+   "prompt": "vr-fortinet (v6e) #",
+   "output": ""
+  },
+  {
+   "index": 121,
+   "command": "next",
+   "prompt": "vr-fortinet (v6e) #",
+   "output": "invalid range for mappedport!\nobject check operator error, -651, discard the setting\nCommand fail. Return code 1"
+  },
+  {
+   "index": 122,
+   "command": "edit v6e",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": "new entry 'v6e' added"
+  },
+  {
+   "index": 123,
+   "command": "show",
+   "prompt": "vr-fortinet (v6e) #",
+   "output": "config firewall vip6\n    edit \"v6e\"\n        set uuid 8a2d6d72-f3b3-51f1-5afc-5289483e6d36\n    next\nend"
+  },
+  {
+   "index": 124,
+   "command": "get",
+   "prompt": "vr-fortinet (v6e) #",
+   "output": "name                : v6e\nid                  : 0\nuuid                : 8a2d6d72-f3b3-51f1-5afc-5289483e6d36\ncomment             :\ntype                : static-nat\nsrc-filter          :\nextip               : ::\nnat-source-vip      : disable\nndp-reply           : enable\nportforward         : disable\ncolor               : 0\nquic:\n    max-idle-timeout    : 30000\n    max-udp-payload-size: 1500\n    active-connection-id-limit: 2\n    ack-delay-exponent  : 3\n    max-ack-delay       : 25\n    max-datagram-frame-size: 1500\n    active-migration    : disable\n    grease-quic-bit     : enable\nnat66               : enable\nnat64               : disable\nssl-client-rekey-count: 0\nmappedip            : ::"
+  },
+  {
+   "index": 125,
+   "command": "end",
+   "prompt": "vr-fortinet (v6e) #",
+   "output": "start-mapped-IP cannot be :: or FF:FF:FF:FF:FF:FF:FF:FF\nnode_check_object fail! for mappedip ::\nAttribute 'mappedip' value '::' checking fail -651\nCommand fail. Return code -651"
+  },
+  {
+   "index": 126,
+   "command": "config firewall vip6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 127,
+   "command": "edit v6s",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": "new entry 'v6s' added"
+  },
+  {
+   "index": 128,
+   "command": "set type server-load-balance",
+   "prompt": "vr-fortinet (v6s) #",
+   "output": ""
+  },
+  {
+   "index": 129,
+   "command": "set extip 2001:db8:100::70",
+   "prompt": "vr-fortinet (v6s) #",
+   "output": ""
+  },
+  {
+   "index": 130,
+   "command": "set server-type tcp",
+   "prompt": "vr-fortinet (v6s) #",
+   "output": ""
+  },
+  {
+   "index": 131,
+   "command": "set ldb-method round-robin",
+   "prompt": "vr-fortinet (v6s) #",
+   "output": ""
+  },
+  {
+   "index": 132,
+   "command": "set ldb-method bogus",
+   "prompt": "vr-fortinet (v6s) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 133,
+   "command": "set server-type bogus",
+   "prompt": "vr-fortinet (v6s) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 134,
+   "command": "show",
+   "prompt": "vr-fortinet (v6s) #",
+   "output": "config firewall vip6\n    edit \"v6s\"\n        set uuid 8ac1f3ca-f3b3-51f1-771c-5ef746b495ac\n        set type server-load-balance\n        set extip 2001:db8:100::70\n        set server-type tcp\n        set ldb-method round-robin\n    next\nend"
+  },
+  {
+   "index": 135,
+   "command": "get",
+   "prompt": "vr-fortinet (v6s) #",
+   "output": "name                : v6s\nid                  : 0\nuuid                : 8ac1f3ca-f3b3-51f1-771c-5ef746b495ac\ncomment             :\ntype                : server-load-balance\nsrc-filter          :\nextip               : 2001:db8:100::70\nnat-source-vip      : disable\nndp-reply           : enable\ncolor               : 0\nserver-type         : tcp\nquic:\n    max-idle-timeout    : 30000\n    max-udp-payload-size: 1500\n    active-connection-id-limit: 2\n    ack-delay-exponent  : 3\n    max-ack-delay       : 25\n    max-datagram-frame-size: 1500\n    active-migration    : disable\n    grease-quic-bit     : enable\nnat64               : disable\nmonitor             :\nextport             : 0\nldb-method          : round-robin\nrealservers:"
+  },
+  {
+   "index": 136,
+   "command": "set server-type http",
+   "prompt": "vr-fortinet (v6s) #",
+   "output": ""
+  },
+  {
+   "index": 137,
+   "command": "set server-type https",
+   "prompt": "vr-fortinet (v6s) #",
+   "output": ""
+  },
+  {
+   "index": 139,
+   "command": "config realservers",
+   "prompt": "vr-fortinet (v6s) #",
+   "output": ""
+  },
+  {
+   "index": 140,
+   "command": "edit 1",
+   "prompt": "vr-fortinet (realservers) #",
+   "output": "new entry '1' added"
+  },
+  {
+   "index": 141,
+   "command": "set ip 2001:db8::5",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 142,
+   "command": "set port 80",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 143,
+   "command": "set status active",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 144,
+   "command": "set weight 5",
+   "prompt": "vr-fortinet (1) #",
+   "output": "command parse error before 'weight'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 145,
+   "command": "show",
+   "prompt": "vr-fortinet (1) #",
+   "output": "config realservers\n    edit 1\n        set ip 2001:db8::5\n        set port 80\n    next\nend"
+  },
+  {
+   "index": 146,
+   "command": "next",
+   "prompt": "vr-fortinet (1) #",
+   "output": ""
+  },
+  {
+   "index": 147,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (realservers) #",
+   "output": "new entry '0' added"
+  },
+  {
+   "index": 148,
+   "command": "end",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Realserver IP cannot be any or multicast.\nnode_check_object fail! for ip ::\nAttribute 'ip' value '::' checking fail -651\nCommand fail. Return code -651"
+  },
+  {
+   "index": 149,
+   "command": "end",
+   "prompt": "vr-fortinet (v6s) #",
+   "output": "Attribute 'ssl-certificate' MUST be set.\nCommand fail. Return code -56"
+  },
+  {
+   "index": 150,
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 151,
+   "command": "delete v6s",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 152,
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0"
+  },
+  {
+   "index": 153,
+   "command": "config firewall vipgrp6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 154,
+   "command": "show",
+   "prompt": "vr-fortinet (vipgrp6) #",
+   "output": "config firewall vipgrp6\nend"
+  },
+  {
+   "index": 155,
+   "command": "edit g6a",
+   "prompt": "vr-fortinet (vipgrp6) #",
+   "output": "new entry 'g6a' added"
+  },
+  {
+   "index": 156,
+   "command": "set member v6a v6x",
+   "prompt": "vr-fortinet (g6a) #",
+   "output": "entry not found in datasource\n\nvalue parse error before 'v6x'\nCommand fail. Return code -3"
+  },
+  {
+   "index": 157,
+   "command": "set member v6a",
+   "prompt": "vr-fortinet (g6a) #",
+   "output": ""
+  },
+  {
+   "index": 158,
+   "command": "set interface port1",
+   "prompt": "vr-fortinet (g6a) #",
+   "output": "command parse error before 'interface'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 159,
+   "command": "set color 3",
+   "prompt": "vr-fortinet (g6a) #",
+   "output": ""
+  },
+  {
+   "index": 160,
+   "command": "show",
+   "prompt": "vr-fortinet (g6a) #",
+   "output": "config firewall vipgrp6\n    edit \"g6a\"\n        set uuid 8b7d75f0-f3b3-51f1-b2b0-b00cb06e658c\n        set color 3\n        set member \"v6a\"\n    next\nend"
+  },
+  {
+   "index": 161,
+   "command": "next",
+   "prompt": "vr-fortinet (g6a) #",
+   "output": ""
+  },
+  {
+   "index": 162,
+   "command": "edit g6b",
+   "prompt": "vr-fortinet (vipgrp6) #",
+   "output": "new entry 'g6b' added"
+  },
+  {
+   "index": 163,
+   "command": "next",
+   "prompt": "vr-fortinet (g6b) #",
+   "output": "Attribute 'member' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 164,
+   "command": "edit g6b",
+   "prompt": "vr-fortinet (vipgrp6) #",
+   "output": "new entry 'g6b' added"
+  },
+  {
+   "index": 165,
+   "command": "set member v6a",
+   "prompt": "vr-fortinet (g6b) #",
+   "output": ""
+  },
+  {
+   "index": 166,
+   "command": "set color 99",
+   "prompt": "vr-fortinet (g6b) #",
+   "output": "The color value 99 must be in the range of 0-32.\n\nvalue parse error before '99'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 167,
+   "command": "set comments hello",
+   "prompt": "vr-fortinet (g6b) #",
+   "output": ""
+  },
+  {
+   "index": 168,
+   "command": "set uuid abc",
+   "prompt": "vr-fortinet (g6b) #",
+   "output": "value parse error before 'abc'\nCommand fail. Return code -651"
+  },
+  {
+   "index": 169,
+   "command": "next",
+   "prompt": "vr-fortinet (g6b) #",
+   "output": ""
+  },
+  {
+   "index": 170,
+   "command": "edit g6b",
+   "prompt": "vr-fortinet (vipgrp6) #",
+   "output": ""
+  },
+  {
+   "index": 171,
+   "command": "get",
+   "prompt": "vr-fortinet (g6b) #",
+   "output": "name                : g6b\nuuid                : 8baac28a-f3b3-51f1-0ddc-8651030d0f3b\ncolor               : 0\ncomments            : hello\nmember              : \"v6a\""
+  },
+  {
+   "index": 172,
+   "command": "show",
+   "prompt": "vr-fortinet (g6b) #",
+   "output": "config firewall vipgrp6\n    edit \"g6b\"\n        set uuid 8baac28a-f3b3-51f1-0ddc-8651030d0f3b\n        set comments \"hello\"\n        set member \"v6a\"\n    next\nend"
+  },
+  {
+   "index": 173,
+   "command": "end",
+   "prompt": "vr-fortinet (g6b) #",
+   "output": ""
+  },
+  {
+   "index": 174,
+   "command": "config firewall central-snat-map",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 175,
+   "command": "show",
+   "prompt": "vr-fortinet (central-snat-map) #",
+   "output": "config firewall central-snat-map\nend"
+  },
+  {
+   "index": 176,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (central-snat-map) #",
+   "output": "new entry '0' added"
+  },
+  {
+   "index": 177,
+   "command": "show full",
+   "prompt": "vr-fortinet (0) #",
+   "output": "config firewall central-snat-map\n    edit 1\n        set uuid 8bfb9c0a-f3b3-51f1-b76a-2ee9d23fbfd0\n        set status enable\n        set type ipv4\n        set protocol 0\n        set orig-port 0\n        set nat enable\n        set nat46 disable\n        set port-preserve enable\n        set comments ''\n    next\nend"
+  },
+  {
+   "index": 178,
+   "command": "set type ipv6",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 179,
+   "command": "set orig-addr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 180,
+   "command": "set dst-addr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 181,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'nat46'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 182,
+   "command": "set nat64 enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 183,
+   "command": "set nat enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 184,
+   "command": "set nat-ippool6 p6a",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'nat-ippool6'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 185,
+   "command": "set nat-ippool6 nope",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'nat-ippool6'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 186,
+   "command": "set protocol 6",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 187,
+   "command": "set protocol 300",
+   "prompt": "vr-fortinet (0) #",
+   "output": "The protocol value 300 must be in the range of 0-255.\n\nvalue parse error before '300'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 188,
+   "command": "set orig-port 80-90",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 189,
+   "command": "set orig-port 0",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 190,
+   "command": "get",
+   "prompt": "vr-fortinet (0) #",
+   "output": "policyid            : 1\nuuid                : 8bfb9c0a-f3b3-51f1-b76a-2ee9d23fbfd0\nstatus              : enable\ntype                : ipv6\nsrcintf             :\norig-addr6          : \"all\"\ndst-addr6           : \"all\"\nprotocol            : 6\norig-port           : 0\nnat                 : enable\nnat64               : enable\nnat-ippool          :\nport-preserve       : enable\ndst-port            : 0\ncomments            :"
+  },
+  {
+   "index": 191,
+   "command": "show",
+   "prompt": "vr-fortinet (0) #",
+   "output": "config firewall central-snat-map\n    edit 1\n        set uuid 8bfb9c0a-f3b3-51f1-b76a-2ee9d23fbfd0\n        set type ipv6\n        set orig-addr6 \"all\"\n        set dst-addr6 \"all\"\n        set protocol 6\n        set nat64 enable\n    next\nend"
+  },
+  {
+   "index": 192,
+   "command": "next",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Attribute 'srcintf' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 193,
+   "command": "end",
+   "prompt": "vr-fortinet (central-snat-map) #",
+   "output": ""
+  },
+  {
+   "index": 194,
+   "command": "config firewall central-snat-map",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 195,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (central-snat-map) #",
+   "output": "new entry '0' added"
+  },
+  {
+   "index": 196,
+   "command": "set type ipv6",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 197,
+   "command": "set orig-addr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 198,
+   "command": "set dst-addr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 199,
+   "command": "set nat-ippool6 p6a",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 200,
+   "command": "show",
+   "prompt": "vr-fortinet (0) #",
+   "output": "config firewall central-snat-map\n    edit 1\n        set uuid 8c637fa0-f3b3-51f1-f80e-3713d1ba5b40\n        set type ipv6\n        set orig-addr6 \"all\"\n        set dst-addr6 \"all\"\n        set nat-ippool6 \"p6a\"\n    next\nend"
+  },
+  {
+   "index": 201,
+   "command": "next",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Attribute 'srcintf' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 202,
+   "command": "delete 1",
+   "prompt": "vr-fortinet (central-snat-map) #",
+   "output": "delete table entry 1 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 203,
+   "command": "delete 99",
+   "prompt": "vr-fortinet (central-snat-map) #",
+   "output": "delete table entry 99 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 204,
+   "command": "end",
+   "prompt": "vr-fortinet (central-snat-map) #",
+   "output": ""
+  },
+  {
+   "index": 205,
+   "command": "config firewall policy",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 206,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "new entry '0' added"
+  },
+  {
+   "index": 207,
+   "command": "set srcaddr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 208,
+   "command": "set dstaddr6 all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 209,
+   "command": "set action accept",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 210,
+   "command": "set schedule always",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 211,
+   "command": "set service ALL",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 212,
+   "command": "set nat64 enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 213,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'nat46'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 214,
+   "command": "set nat66 enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'nat66'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 215,
+   "command": "set ippool enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 216,
+   "command": "set poolname6 p6a",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'poolname6'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 217,
+   "command": "set poolname6 nope",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'poolname6'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 218,
+   "command": "set poolname p6a",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'poolname'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 219,
+   "command": "set poolname nope",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'poolname'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 220,
+   "command": "show",
+   "prompt": "vr-fortinet (0) #",
+   "output": "config firewall policy\n    edit 1\n        set uuid 8caf6564-f3b3-51f1-5662-76f18ec291fe\n        set action accept\n        set nat64 enable\n        set srcaddr6 \"all\"\n        set dstaddr6 \"all\"\n        set schedule \"always\"\n        set service \"ALL\"\n        set ippool enable\n    next\nend"
+  },
+  {
+   "index": 221,
+   "command": "get",
+   "prompt": "vr-fortinet (0) #",
+   "output": null
+  },
+  {
+   "index": 222,
+   "command": "unset nat64",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Please unset 'dstaddr6' first.\nCommand fail. Return code -7"
+  },
+  {
+   "index": 223,
+   "command": "next",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Attribute 'srcintf' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 224,
+   "command": "edit 0",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "new entry '0' added"
+  },
+  {
+   "index": 225,
+   "command": "set srcaddr all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 226,
+   "command": "set dstaddr all",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 227,
+   "command": "set action accept",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 228,
+   "command": "set schedule always",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 229,
+   "command": "set service ALL",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 230,
+   "command": "set nat46 enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 231,
+   "command": "set ippool enable",
+   "prompt": "vr-fortinet (0) #",
+   "output": ""
+  },
+  {
+   "index": 232,
+   "command": "set poolname p6a",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'poolname'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 233,
+   "command": "set poolname6 p6a",
+   "prompt": "vr-fortinet (0) #",
+   "output": "command parse error before 'poolname6'\nCommand fail. Return code -61"
+  },
+  {
+   "index": 234,
+   "command": "next",
+   "prompt": "vr-fortinet (0) #",
+   "output": "Attribute 'srcintf' MUST be set.\nCommand fail. Return code 1"
+  },
+  {
+   "index": 235,
+   "command": "delete 1",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "delete table entry 1 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 236,
+   "command": "delete 2",
+   "prompt": "vr-fortinet (policy) #",
+   "output": "delete table entry 2 unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 237,
+   "command": "end",
+   "prompt": "vr-fortinet (policy) #",
+   "output": ""
+  },
+  {
+   "index": 238,
+   "command": "config firewall ippool6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 239,
+   "command": "delete p6a",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": ""
+  },
+  {
+   "index": 240,
+   "command": "end",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": ""
+  },
+  {
+   "index": 241,
+   "command": "config firewall vip6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 242,
+   "command": "delete v6a",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": "The entry is used by other 2 entries\nCommand fail. Return code -23"
+  },
+  {
+   "index": 243,
+   "command": "delete v6e",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": "delete table entry v6e unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 244,
+   "command": "end",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": ""
+  },
+  {
+   "index": 245,
+   "command": "show firewall ippool6",
+   "prompt": "vr-fortinet #",
+   "output": "config firewall ippool6\n    edit \"p6d\"\n        set type nptv6\n        set internal-prefix 2001:db8:a::/64\n        set external-prefix 2001:db8:b::/64\n    next\nend"
+  },
+  {
+   "index": 246,
+   "command": "get firewall vip6",
+   "prompt": "vr-fortinet #",
+   "output": "== [ v6a ]\nname: v6a\n== [ v6b ]\nname: v6b"
+  },
+  {
+   "index": 247,
+   "command": "config firewall vipgrp6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 248,
+   "command": "delete g6a",
+   "prompt": "vr-fortinet (vipgrp6) #",
+   "output": ""
+  },
+  {
+   "index": 249,
+   "command": "delete g6b",
+   "prompt": "vr-fortinet (vipgrp6) #",
+   "output": ""
+  },
+  {
+   "index": 250,
+   "command": "end",
+   "prompt": "vr-fortinet (vipgrp6) #",
+   "output": ""
+  },
+  {
+   "index": 251,
+   "command": "config firewall vip6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 252,
+   "command": "delete v6a",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": ""
+  },
+  {
+   "index": 253,
+   "command": "delete v6b",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": ""
+  },
+  {
+   "index": 254,
+   "command": "delete v6d",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": "delete table entry v6d unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 255,
+   "command": "delete v6e",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": "delete table entry v6e unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 256,
+   "command": "end",
+   "prompt": "vr-fortinet (vip6) #",
+   "output": ""
+  },
+  {
+   "index": 257,
+   "command": "config firewall ippool6",
+   "prompt": "vr-fortinet #",
+   "output": ""
+  },
+  {
+   "index": 258,
+   "command": "delete p6a",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "delete table entry p6a unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 259,
+   "command": "delete p6d",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": ""
+  },
+  {
+   "index": 260,
+   "command": "delete p6e",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": "delete table entry p6e unset oper error ret=-3\nCommand fail. Return code -3"
+  },
+  {
+   "index": 261,
+   "command": "end",
+   "prompt": "vr-fortinet (ippool6) #",
+   "output": ""
+  }
+ ]
+}

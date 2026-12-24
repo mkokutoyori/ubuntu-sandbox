@@ -102,9 +102,9 @@ async function laboratoire(): Promise<{ fgt: FortiGate; pc: LinuxPC }> {
   const amont = new LinuxPC('linux-pc', 'AMONT', 200, 0);
   new Cable('lan').connect(pc.getPort('eth0')!, fgt.getPort('port2')!);
   new Cable('wan').connect(amont.getPort('eth0')!, fgt.getPort('port1')!);
-  await taper(pc, ['ip addr add 192.168.10.5/24 dev eth0', 'ip link set eth0 up']);
+  await taper(pc, ['sudo ip addr add 192.168.10.5/24 dev eth0', 'sudo ip link set eth0 up']);
   await taper(amont, [
-    'ip addr add 192.168.100.1/24 dev eth0', 'ip link set eth0 up']);
+    'sudo ip addr add 192.168.100.1/24 dev eth0', 'sudo ip link set eth0 up']);
   await taper(fgt, [
     'config system interface',
     'edit port1', 'set mode static',
@@ -119,6 +119,7 @@ async function laboratoire(): Promise<{ fgt: FortiGate; pc: LinuxPC }> {
     'set srcaddr "all"', 'set dstaddr "all"',
     'set service "ALL"', 'set action accept', 'next', 'end',
   ]);
+  await fgt.executeCommand('execute ping 192.168.100.1');
   return { fgt, pc };
 }
 

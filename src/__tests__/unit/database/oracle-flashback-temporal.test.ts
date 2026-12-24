@@ -51,6 +51,7 @@ describe('SELECT ... AS OF SCN', () => {
 
 describe('FLASHBACK TABLE ... TO SCN', () => {
   it('restores the past content of the table', () => {
+    run('ALTER TABLE hr.t ENABLE ROW MOVEMENT;');
     const scnBefore = currentScn();
     run("UPDATE hr.t SET val = 'changed';");
     run("INSERT INTO hr.t VALUES (9, 'nine');");
@@ -65,6 +66,7 @@ describe('FLASHBACK TABLE ... TO SCN', () => {
   });
 
   it('a flashback is itself flashback-able (the pre-image is captured)', () => {
+    run('ALTER TABLE hr.t ENABLE ROW MOVEMENT;');
     const scnBefore = currentScn();
     run('DELETE FROM hr.t;');
     run('COMMIT;');
@@ -84,15 +86,15 @@ describe('FLASHBACK TABLE ... TO SCN', () => {
 });
 
 describe('SELECT ... AS OF TIMESTAMP', () => {
-  it('a timestamp in the future of all changes returns the current state', () => {
+  it('a timestamp in the future is refused with ORA-08186', () => {
     run("UPDATE hr.t SET val = 'now';");
     run('COMMIT;');
-    expect(run('SELECT val FROM hr.t AS OF TIMESTAMP SYSDATE + 1;')).toContain('now');
+    expect(run('SELECT val FROM hr.t AS OF TIMESTAMP SYSDATE + 1;')).toContain('ORA-08186');
   });
 
-  it('a timestamp before every change returns the oldest known image', () => {
+  it('a timestamp before the creation of the table is ORA-01466', () => {
     run("UPDATE hr.t SET val = 'now';");
     run('COMMIT;');
-    expect(run('SELECT COUNT(*) FROM hr.t AS OF TIMESTAMP SYSDATE - 1;')).toMatch(/\b0\b/);
+    expect(run('SELECT COUNT(*) FROM hr.t AS OF TIMESTAMP SYSDATE - 1;')).toContain('ORA-01466');
   });
 });

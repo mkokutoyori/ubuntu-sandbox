@@ -1,0 +1,125 @@
+config system console
+set output standard
+end
+config router prefix-list
+edit "plx"
+config rule
+edit 1
+set prefix 10.0.0.0 255.0.0.0
+set ge 8
+set le 16
+next
+edit 2
+set prefix 10.0.0.0 255.0.0.0
+set ge 8
+set le 8
+next
+edit 3
+set prefix 10.0.0.0 255.0.0.0
+set ge 7
+next
+edit 4
+set prefix 10.0.0.0 255.0.0.0
+set le 7
+next
+edit 5
+set prefix 10.0.0.0 255.0.0.0
+set ge 9
+next
+end
+show
+next
+end
+config webfilter profile
+edit "wf1"
+set comment "x"
+set options bogus
+set web-content-log maybe
+set log-all-url maybe
+set web-url-log disable
+config web
+set blocklist enable
+set urlfilter-table 9999
+set bword-threshold 99999999999
+set safe-search bogus
+end
+show
+next
+end
+config webfilter urlfilter
+edit 1
+set name "uf1"
+config entries
+edit 1
+set url "example.com"
+set type bogus
+set action bogus
+set status maybe
+next
+end
+show
+next
+end
+config antivirus profile
+edit "av1"
+set comment "a"
+set analytics-max-upload 0
+set analytics-max-upload 99999999
+set feature-set bogus
+set mobile-malware-db maybe
+show
+next
+end
+config ips sensor
+edit "ips1"
+set comment "i"
+set block-malicious-url maybe
+set scan-botnet-connections bogus
+config entries
+edit 1
+set severity bogus
+set action bogus
+set status maybe
+set log maybe
+next
+end
+show
+next
+end
+config application list
+edit "app1"
+set comment "c"
+set other-application-action bogus
+set unknown-application-log maybe
+set p2p-black-list bogus
+config entries
+edit 1
+set category 99999
+set action bogus
+next
+end
+show
+next
+end
+config dnsfilter profile
+edit "dns1"
+set comment "d"
+set log-all-domain maybe
+set block-botnet maybe
+config domain-filter
+set domain-filter-table 99999
+end
+show
+next
+end
+config firewall ssl-ssh-profile
+edit "ssl1"
+set comment "s"
+set supported-alpn bogus
+set untrusted-caname "nope"
+config https
+set ports 70000
+set status bogus
+set client-cert-request bogus
+end
+show

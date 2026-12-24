@@ -65,7 +65,7 @@ function banc() {
   sh.execute('config system global');
   sh.execute('set timezone "UTC"');
   sh.execute('end');
-  sh.execute('execute log delete-all');
+  fw.getLogStore().clear();
   return { fw, sh };
 }
 
@@ -124,7 +124,7 @@ describe('le disque de journalisation', () => {
     journaliser(fw, 'traffic', 'forward', MARS);
     const avant = taille(sh.execute('execute log list traffic').split('\n')[0]);
 
-    expect(sh.execute('execute log roll')).toBe('');
+    fw.getLogRoller().rollNow();
     const lignes = sh.execute('execute log list traffic').split('\n');
     expect(lignes[0]).toMatch(/^tlog\.1 /);
     expect(taille(lignes[0])).toBe(avant);
@@ -135,9 +135,9 @@ describe('le disque de journalisation', () => {
   it('un second roulement decale `.1` vers `.2`', () => {
     const { fw, sh } = banc();
     journaliser(fw, 'traffic', 'forward', MARS);
-    sh.execute('execute log roll');
+    fw.getLogRoller().rollNow();
     journaliser(fw, 'traffic', 'forward', MARS + 20000);
-    sh.execute('execute log roll');
+    fw.getLogRoller().rollNow();
 
     const lignes = sh.execute('execute log list traffic').split('\n');
     expect(lignes[0]).toMatch(/^tlog\.1 \d+ Fri March 6 14:24:55 2026$/);
@@ -148,14 +148,14 @@ describe('le disque de journalisation', () => {
   it('ne cree pas de fichier pour une categorie qui n\'a rien journalise', () => {
     const { fw, sh } = banc();
     journaliser(fw, 'traffic', 'forward', MARS);
-    sh.execute('execute log roll');
+    fw.getLogRoller().rollNow();
 
     expect(sh.execute('execute log list event')).toBe('0 event log file(s) found.');
   });
 
   it('un roulement a vide ne cree rien', () => {
-    const { sh } = banc();
-    sh.execute('execute log roll');
+    const { fw, sh } = banc();
+    fw.getLogRoller().rollNow();
     expect(sh.execute('execute log list traffic'))
       .toBe('0 traffic log file(s) found.');
   });
@@ -176,18 +176,19 @@ describe('le disque de journalisation', () => {
   });
 
   it('formatlogdisk previent avec les mots de la vraie machine', () => {
-    const sortie = banc().sh.execute('execute formatlogdisk');
-    expect(sortie).toContain('This operation will erase all data on the log disk!');
-    expect(sortie).toContain('Formatting disk, Please wait a few seconds!');
+    const { sh } = banc();
+    expect(sh.execute('execute formatlogdisk')).toContain('This operation will erase all data on the log disk!');
+    expect(sh.execute('y')).toContain('Formatting disk, Please wait a few seconds!');
   });
 
   it('formatlogdisk efface les fichiers roules ET la file courante', () => {
     const { fw, sh } = banc();
     journaliser(fw, 'traffic', 'forward', MARS);
-    sh.execute('execute log roll');
+    fw.getLogRoller().rollNow();
     journaliser(fw, 'event', 'system', MARS + 1000);
 
     sh.execute('execute formatlogdisk');
+    sh.execute('y');
     expect(sh.execute('execute log list traffic'))
       .toBe('0 traffic log file(s) found.');
     expect(sh.execute('execute log list event'))

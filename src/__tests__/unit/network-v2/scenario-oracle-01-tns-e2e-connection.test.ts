@@ -74,8 +74,7 @@ describe('the listener on the DB host really listens and advertises the service'
     const { dbhost } = lan();
     const status = lsnrctl(dbhost, 'status');
     expect(status).toMatch(/PORT=1521/);
-    expect(status).toMatch(/Service "ORCL" has 1 instance/);
-    expect(status).toMatch(/status READY/);
+    expect(status).toMatch(/Service "ORCL" has 2 instance\(s\)\.\n  Instance "ORCL", status UNKNOWN,.*\n  Instance "ORCL", status READY,/);
   });
 
   it('netstat/ss on the DB host show a real tnslsnr socket bound to 1521', () => {
@@ -88,8 +87,8 @@ describe('the listener on the DB host really listens and advertises the service'
 describe('the network genuinely carries the connection attempt to port 1521', () => {
   it('a TCP probe from the client to the DB host succeeds only on 1521', () => {
     const { client, dbhost } = lan();
-    const host = client as unknown as { tcpProbeSync(target: { toString(): string }, port: number): boolean };
-    const target = { toString: () => '10.0.0.2' };
+    const host = client as unknown as { tcpProbeSync(target: IPAddress, port: number): boolean };
+    const target = new IPAddress('10.0.0.2');
     expect(host.tcpProbeSync(target, 1521)).toBe(true);
     expect(host.tcpProbeSync(target, 1522)).toBe(false);
     void dbhost;
@@ -98,8 +97,8 @@ describe('the network genuinely carries the connection attempt to port 1521', ()
   it('stopping the listener makes the same port immediately unreachable', () => {
     const { client, dbhost } = lan();
     handleLsnrctl(dbhost, ['stop'], () => {});
-    const host = client as unknown as { tcpProbeSync(target: { toString(): string }, port: number): boolean };
-    expect(host.tcpProbeSync({ toString: () => '10.0.0.2' }, 1521)).toBe(false);
+    const host = client as unknown as { tcpProbeSync(target: IPAddress, port: number): boolean };
+    expect(host.tcpProbeSync(new IPAddress('10.0.0.2'), 1521)).toBe(false);
   });
 });
 
@@ -107,7 +106,7 @@ describe('the SQL*Plus session establishes end to end over the alias', () => {
   it('sqlplus system/oracle@ORCLDB connects and the login banner confirms it', () => {
     const { client } = lan();
     const r = SqlPlusSubShell.create(client, ['system/oracle@ORCLDB']);
-    expect(r.loginOutput.join('\n')).toContain('Connected.');
+    expect(r.loginOutput.join('\n')).toContain('Connected to:');
     r.subShell.dispose();
   });
 
@@ -140,10 +139,10 @@ describe('listener.log records the connection with the real client IP and outcom
     expect(entry.result).toBe('established');
 
     const file = dbhost.readFileForEditor(
-      '/u01/app/oracle/diag/tnslsnr/orcl/listener/trace/listener.log');
+      `/u01/app/oracle/diag/tnslsnr/${dbhost.getHostname().toLowerCase()}/listener/trace/listener.log`);
     expect(file).toContain('10.0.0.1');
     expect(file).toContain('SERVICE_NAME=ORCL');
-    expect(file).toContain('established');
+    expect(file).toMatch(/\* establish \* ORCL \* 0$/m);
   });
 });
 

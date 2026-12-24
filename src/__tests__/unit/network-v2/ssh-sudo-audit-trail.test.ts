@@ -64,7 +64,7 @@ describe('Scénario 12 — SSH puis sudo : traçabilité complète', () => {
   it('/etc/sudoers existe avec la règle group "%sudo ALL=(ALL:ALL) ALL"', async () => {
     const { srv } = await buildPair();
     const sudoers = srvVfs(srv).readFile('/etc/sudoers') ?? '';
-    expect(sudoers).toMatch(/^%sudo ALL=\(ALL:ALL\) ALL$/m);
+    expect(sudoers).toMatch(/^%sudo\tALL=\(ALL:ALL\) ALL$/m);
     const inode = srvVfs(srv).resolveInode('/etc/sudoers');
     expect(inode).not.toBeNull();
     expect(inode!.uid).toBe(0);
@@ -74,7 +74,7 @@ describe('Scénario 12 — SSH puis sudo : traçabilité complète', () => {
 
   it('SSH alice puis sudo whoami : deux lignes distinctes dans auth.log', async () => {
     const { pc, srv } = await buildPair();
-    const out = await pc.executeCommand('ssh alice@10.0.0.10 sudo whoami', 'admin\n');
+    const out = await pc.executeCommand('ssh -tt alice@10.0.0.10 sudo whoami', 'admin\nadmin\n');
     expect(out).toMatch(/^root\s*$/m);
 
     const log = srvVfs(srv).readFile('/var/log/auth.log') ?? '';
@@ -84,7 +84,7 @@ describe('Scénario 12 — SSH puis sudo : traçabilité complète', () => {
 
   it('les deux événements (Accepted + sudo) sont distincts dans le journal', async () => {
     const { pc, srv } = await buildPair();
-    await pc.executeCommand('ssh alice@10.0.0.10 sudo cat /etc/shadow', 'admin\n');
+    await pc.executeCommand('ssh -tt alice@10.0.0.10 sudo cat /etc/shadow', 'admin\nadmin\n');
 
     const log = srvVfs(srv).readFile('/var/log/auth.log') ?? '';
     const acceptedLines = log.split('\n').filter(l => /Accepted password for alice/.test(l));
@@ -95,7 +95,7 @@ describe('Scénario 12 — SSH puis sudo : traçabilité complète', () => {
 
   it('mallory (NOT in sudo group) : "not in the sudoers file" + ligne d\'échec dans auth.log', async () => {
     const { pc, srv } = await buildPair();
-    const out = await pc.executeCommand('ssh mallory@10.0.0.10 sudo cat /etc/shadow', 'admin\n');
+    const out = await pc.executeCommand('ssh -tt mallory@10.0.0.10 sudo cat /etc/shadow', 'admin\nadmin\n');
     expect(out).toMatch(/is not in the sudoers file/);
 
     const log = srvVfs(srv).readFile('/var/log/auth.log') ?? '';

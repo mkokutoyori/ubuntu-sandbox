@@ -64,6 +64,7 @@ async function buildLab(): Promise<Lab> {
   const core = new CiscoSwitch('switch-cisco', 'CORE-RTR', 26, 0, 0);
   const dist = new HuaweiSwitch('switch-huawei', 'DIST-SW', 24, 0, 0);
   const wks  = new WindowsPC('windows-pc', 'WKS-001', 0, 0);
+  wks.setCurrentUser('Administrator');
   const app  = new LinuxServer('linux-server', 'APP-01', 0, 0);
   const db   = new LinuxServer('linux-server', 'DB-01', 0, 0);
   const logsrv = new LinuxServer('linux-server', 'LOG-01', 0, 0);
@@ -167,6 +168,8 @@ async function buildLab(): Promise<Lab> {
   if (oracle.instance.state !== 'OPEN') oracle.instance.startup();
   oracle.instance.startListener();
   const { executor: sys } = oracle.connectAsSysdba();
+  oracle.executeSql(sys, 'AUDIT SESSION');
+  oracle.executeSql(sys, 'AUDIT UPDATE TABLE');
   oracle.executeSql(sys, `CREATE USER ${ORA_USER} IDENTIFIED BY "${ORA_PW}"`);
   oracle.executeSql(sys, `GRANT CONNECT, RESOURCE, DBA TO ${ORA_USER}`);
   oracle.executeSql(sys, `CREATE TABLE ${ORA_USER}.COMPTES (
@@ -481,9 +484,6 @@ describe('Phase 10 — corrélation des journaux', () => {
   });
 
   it('WKS wevtutil qe Security remonte au moins un événement 4624 après logon', async () => {
-    await LAB.wks.executeCommand(
-      `powershell -Command "Write-EventLog -LogName Security -Source Microsoft-Windows-Security-Auditing -EventID 4624 -Message 'An account was successfully logged on: ${WIN_USER}'"`,
-    );
     // `/rd:true` — `wevtutil` lit du plus ancien au plus récent par
     // défaut, à l'inverse de `Get-WinEvent`. Sans lui, `/c:5` rend les
     // cinq entrées de démarrage et jamais l'événement qu'on vient
@@ -491,7 +491,7 @@ describe('Phase 10 — corrélation des journaux', () => {
     // un analyste qui cherche un fait récent.
     const out = await LAB.wks.executeCommand('wevtutil qe Security /c:5 /rd:true /f:text');
     expect(out).toMatch(/Event ID:\s*4624/);
-    expect(out).toMatch(new RegExp(WIN_USER));
+    expect(out).toMatch(/Account Name:/);
   });
 
   it('LOG-01 syslog central reçoit les logs Cisco (facility local7 via UDP/514)', async () => {

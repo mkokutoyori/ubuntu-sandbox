@@ -1,63 +1,41 @@
-/**
- * V$DATAFILE_HEADER — header status of each datafile. Real Oracle
- * exposes a creation timestamp and a checkpoint timestamp, which DBA
- * recovery scripts (RMAN, flashback) routinely read; ERROR is NULL
- * for a healthy file so that
- *   SELECT * FROM v\$datafile_header WHERE error IS NOT NULL
- * returns no rows in steady state.
- */
-
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 import { parseSize } from './_fileSize';
+import { datafileHeaders, SEEDED_CREATION_SCN, SEEDED_CREATION_TIME } from './_datafileHeader';
 
-const SEED_TIME = new Date('2026-01-01T00:00:00Z');
 
 registerView({
   name: 'V$DATAFILE_HEADER',
   comment: 'Datafile header status',
   query({ storage, instance }) {
-    const rows: (string | number | Date | null)[][] = [];
-    let fileNum = 1;
-    for (const ts of storage.getAllTablespaces()) {
-      for (const df of ts.datafiles) {
-        rows.push([
-          fileNum++,
-          ts.name,
-          df.path,
-          instance.state === 'OPEN' ? 'ONLINE' : 'OFFLINE',
-          null,                         // ERROR — NULL when healthy
-          'NO',                         // FUZZY
-          'AVAILABLE',                  // RECOVER
-          parseSize(df.size),           // BYTES (numeric, like real Oracle)
-          ts.blockSize || 8192,
-          instance.getCheckpointScn(),  // CHECKPOINT_CHANGE# — same SCN as V$DATAFILE
-          1,                            // CHECKPOINT_COUNT
-          instance.getCheckpointTime(), // CHECKPOINT_TIME
-          SEED_TIME,                    // CREATION_TIME
-          100,                          // CREATION_CHANGE#
-        ]);
-      }
-    }
     return queryResult(
       [
         col.num('FILE#'),
-        col.str('TABLESPACE_NAME', 30),
-        col.str('NAME', 513),
         col.str('STATUS', 7),
         col.str('ERROR', 18),
-        col.str('FUZZY', 9),
-        col.str('RECOVER', 9),
-        col.num('BYTES'),
-        col.num('BLOCK_SIZE'),
-        col.num('CHECKPOINT_CHANGE#'),
-        col.num('CHECKPOINT_COUNT'),
-        col.date('CHECKPOINT_TIME'),
-        col.date('CREATION_TIME'),
+        col.str('RECOVER', 3),
+        col.str('FUZZY', 3),
         col.num('CREATION_CHANGE#'),
+        col.date('CREATION_TIME'),
+        col.str('TABLESPACE_NAME', 30),
+        col.num('CHECKPOINT_CHANGE#'),
+        col.date('CHECKPOINT_TIME'),
+        col.num('CHECKPOINT_COUNT'),
+        col.num('BYTES'),
+        col.num('BLOCKS'),
+        col.str('NAME', 513),
       ],
-      rows
+      datafileHeaders(storage, instance).map((header) => {
+        const status = header.offline ? 'OFFLINE' : 'ONLINE';
+        if (header.missing || header.offlineNormal) return [header.fileNo, status, header.missing ? 'FILE NOT FOUND' : 'OFFLINE NORMAL', null, null, 0, null, null, 0, null, 0, 0, 0, null];
+        const bytes = parseSize(header.size);
+        return [
+          header.fileNo, status, null, header.needsRecovery ? 'YES' : 'NO', header.fuzzy ? 'YES' : 'NO',
+          header.creation?.scn ?? SEEDED_CREATION_SCN, header.creation === undefined ? SEEDED_CREATION_TIME : new Date(header.creation.timeMs), header.tablespace.name, header.checkpoint.scn, header.checkpoint.time, 1,
+          bytes, Math.floor(bytes / (header.tablespace.blockSize || 8192)), header.path,
+        ];
+      }),
     );
   },
 });

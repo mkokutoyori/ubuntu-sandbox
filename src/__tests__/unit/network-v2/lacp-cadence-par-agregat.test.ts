@@ -98,7 +98,7 @@ async function laboFortiGate(agregats: number, rapideSur?: number) {
   await taper(sw, [...cmdsSw, 'end']);
   const cmdsFw = ['config system interface'];
   for (let i = 1; i <= agregats; i++) {
-    cmdsFw.push(`edit bond${i}`, 'set type aggregate', `set member ${ports[1 + i]}`,
+    cmdsFw.push(`edit bond${i}`, 'set vdom root', 'set type aggregate', `set member ${ports[1 + i]}`,
       'set lacp-mode active');
     if (rapideSur === i) cmdsFw.push('set lacp-speed fast');
     cmdsFw.push('next');
@@ -148,7 +148,7 @@ describe('la cadence LACP appartient a l\'agregat', () => {
 
   it('FortiOS : l\'agregat suivant n\'efface pas la cadence du precedent', async () => {
     const { fw, sw } = await laboFortiGate(2, 1);
-    await taper(fw, ['config system interface', 'edit bond2', 'set mtu-override enable',
+    await taper(fw, ['config system interface', 'edit bond2', 'set vdom root', 'set mtu-override enable',
       'set mtu 1400', 'next', 'end']);
     await vi.advanceTimersByTimeAsync(PERIODIC_MS * 2);
     expect(cadenceVue(sw, 'FastEthernet0/1')).toBe(true);

@@ -161,9 +161,9 @@ async function lab() {
   run(sh, 'config system admin', 'edit "admin"',
     'set password "Secret123"', 'set accprofile "super_admin"', 'next', 'end');
 
-  await runOn(linux, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0']);
+  await runOn(linux, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0']);
   await runOn(win, ['netsh interface ip set address "Ethernet" static 192.168.1.11 255.255.255.0']);
-  await runOn(target, ['ip link set eth0 up', 'ip addr add 192.168.1.20/24 dev eth0',
+  await runOn(target, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.20/24 dev eth0',
     'mkdir -p /tmp/zzuniqueremote']);
 
   const um = (target as unknown as { executor: { userMgr: {
@@ -171,7 +171,7 @@ async function lab() {
     getUser: (u: string) => unknown;
     setPassword: (u: string, p: string) => void;
   } } }).executor.userMgr;
-  if (!um.getUser('admin')) um.useradd('admin', { m: true, s: '/bin/bash' });
+  if (!um.getUser('admin')) um.useradd('admin', { m: true, s: '/bin/bash', g: 'admin' });
   um.setPassword('admin', 'Secret123');
 
   const cisco = new CiscoRouter('R1', 0, 0);

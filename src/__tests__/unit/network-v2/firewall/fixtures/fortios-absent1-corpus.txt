@@ -1,0 +1,473 @@
+config system console
+set output standard
+end
+config alertemail setting
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config authentication rule
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config authentication scheme
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config authentication setting
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config ftp-proxy explicit
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config icap profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config icap server
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config icap server-group
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config ssh-filter profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config sctp-filter profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config voip profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config videofilter keyword
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config videofilter profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config videofilter youtube-key
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config emailfilter block-allow-list
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config emailfilter bword
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config emailfilter dnsbl
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config emailfilter fortishield
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config emailfilter iptrust
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config emailfilter mheader
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config emailfilter options
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config emailfilter profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config dpdk cpus
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config dpdk global
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config automation setting
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config casb attribute-match
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config casb profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config casb saas-application
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config casb user-activity
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config ztna reverse-connector
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config ztna traffic-forward-proxy
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config ztna web-portal
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config ztna web-portal-bookmark
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config ztna web-proxy
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wanopt auth-group
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wanopt cache-service
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wanopt content-delivery-network-rule
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wanopt peer
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wanopt profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wanopt remote-storage
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wanopt settings
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config wanopt webcache
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config waf profile
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config report layout
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config report setting
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config endpoint-control fctems
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end
+config endpoint-control settings
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+edit 1
+delete "zz1"
+end

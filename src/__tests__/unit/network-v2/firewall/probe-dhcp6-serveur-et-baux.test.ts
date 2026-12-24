@@ -55,14 +55,15 @@ async function laboratoire() {
   const fgt = new FortiGate('firewall-fortinet', 'FGT-01', 0, 0);
   const pc = new LinuxPC('linux-pc', 'PC-LAN', -200, 0);
   new Cable('lan').connect(pc.getPort('eth0')!, fgt.getPort('port2')!);
-  await taper(pc, ['ip link set eth0 up']);
+  await taper(pc, ['sudo ip link set eth0 up']);
 
   await taper(fgt, [
     'config system interface',
     'edit port2', 'set mode static',
     'set ip 192.168.10.1 255.255.255.0', 'set allowaccess ping',
     'config ipv6', 'set ip6-address 2001:db8:1:1::1/64',
-    'set ip6-send-adv enable', 'end', 'next',
+    'set ip6-send-adv enable',
+    'config ip6-prefix-list', 'edit 2001:db8:1:1::/64', 'next', 'end', 'end', 'next',
     'edit port3', 'set mode static',
     'set ip 192.168.20.1 255.255.255.0', 'next',
     'end',
@@ -112,7 +113,7 @@ describe('un serveur DHCPv6 declare sert, et un bail se liste par interface', ()
     const { fgt, pc } = await laboratoire();
     await serveurDhcp6(fgt);
 
-    await pc.executeCommand('dhclient -6 eth0');
+    await pc.executeCommand('sudo dhclient -6 eth0');
     const adresses = await pc.executeCommand('ip -6 addr show eth0');
     expect(adresses).toContain('2001:db8:1:1::1000/64');
   });
@@ -120,7 +121,7 @@ describe('un serveur DHCPv6 declare sert, et un bail se liste par interface', ()
   it('les options du pool arrivent au client', async () => {
     const { fgt, pc } = await laboratoire();
     await serveurDhcp6(fgt);
-    await pc.executeCommand('dhclient -6 eth0');
+    await pc.executeCommand('sudo dhclient -6 eth0');
 
     const resolv = await pc.executeCommand('cat /etc/resolv.conf');
     expect(resolv).toContain('nameserver 2001:db8:1:1::53');
@@ -130,7 +131,7 @@ describe('un serveur DHCPv6 declare sert, et un bail se liste par interface', ()
   it('`execute dhcp6 lease-list` montre le bail reellement attribue', async () => {
     const { fgt, pc } = await laboratoire();
     await serveurDhcp6(fgt);
-    await pc.executeCommand('dhclient -6 eth0');
+    await pc.executeCommand('sudo dhclient -6 eth0');
 
     const vue = await fgt.executeCommand('execute dhcp6 lease-list');
     expect(vue).not.toMatch(/unknown action/i);
@@ -142,7 +143,7 @@ describe('un serveur DHCPv6 declare sert, et un bail se liste par interface', ()
   it('`execute dhcp6 lease-list <interface>` ne montre que cette interface', async () => {
     const { fgt, pc } = await laboratoire();
     await serveurDhcp6(fgt);
-    await pc.executeCommand('dhclient -6 eth0');
+    await pc.executeCommand('sudo dhclient -6 eth0');
 
     expect(await fgt.executeCommand('execute dhcp6 lease-list port2'))
       .toContain('2001:db8:1:1::1000');
@@ -153,7 +154,7 @@ describe('un serveur DHCPv6 declare sert, et un bail se liste par interface', ()
   it('`execute dhcp6 lease-clear <adresse>` retire ce bail-la', async () => {
     const { fgt, pc } = await laboratoire();
     await serveurDhcp6(fgt);
-    await pc.executeCommand('dhclient -6 eth0');
+    await pc.executeCommand('sudo dhclient -6 eth0');
 
     expect(await fgt.executeCommand('execute dhcp6 lease-clear 2001:db8:1:1::1000'))
       .not.toMatch(/Command fail|unknown action/i);
@@ -166,7 +167,7 @@ describe('un serveur DHCPv6 declare sert, et un bail se liste par interface', ()
   it('TEMOIN : l\'adresse SLAAC survit au retrait du bail', async () => {
     const { fgt, pc } = await laboratoire();
     await serveurDhcp6(fgt);
-    await pc.executeCommand('dhclient -6 eth0');
+    await pc.executeCommand('sudo dhclient -6 eth0');
     await fgt.executeCommand('execute dhcp6 lease-clear all');
 
     expect(await pc.executeCommand('ip -6 addr show eth0'))
@@ -176,7 +177,7 @@ describe('un serveur DHCPv6 declare sert, et un bail se liste par interface', ()
   it('`execute dhcp6 lease-clear all` vide la table', async () => {
     const { fgt, pc } = await laboratoire();
     await serveurDhcp6(fgt);
-    await pc.executeCommand('dhclient -6 eth0');
+    await pc.executeCommand('sudo dhclient -6 eth0');
 
     expect(await fgt.executeCommand('execute dhcp6 lease-clear all'))
       .not.toMatch(/Command fail|unknown action/i);
@@ -185,7 +186,7 @@ describe('un serveur DHCPv6 declare sert, et un bail se liste par interface', ()
 
   it('`execute dhcp lease-list <interface>` filtre le bail v4', async () => {
     const { fgt, pc } = await laboratoire();
-    await pc.executeCommand('dhclient -v eth0');
+    await pc.executeCommand('sudo dhclient -v eth0');
 
     expect(await fgt.executeCommand('execute dhcp lease-list port2'))
       .toMatch(/192\.168\.10\.1\d{2}/);
@@ -195,7 +196,7 @@ describe('un serveur DHCPv6 declare sert, et un bail se liste par interface', ()
 
   it('TEMOIN : `execute dhcp lease-list` sans argument montre tout', async () => {
     const { fgt, pc } = await laboratoire();
-    await pc.executeCommand('dhclient -v eth0');
+    await pc.executeCommand('sudo dhclient -v eth0');
 
     expect(await fgt.executeCommand('execute dhcp lease-list'))
       .toMatch(/192\.168\.10\.1\d{2}/);
@@ -203,7 +204,7 @@ describe('un serveur DHCPv6 declare sert, et un bail se liste par interface', ()
 
   it('`execute dhcp lease-clear all` vide la table v4', async () => {
     const { fgt, pc } = await laboratoire();
-    await pc.executeCommand('dhclient -v eth0');
+    await pc.executeCommand('sudo dhclient -v eth0');
 
     expect(await fgt.executeCommand('execute dhcp lease-clear all'))
       .not.toMatch(/Command fail|no lease held/i);

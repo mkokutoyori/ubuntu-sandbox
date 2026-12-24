@@ -43,12 +43,12 @@ function firstOf(values: string[] | undefined): string { return values?.[0] ?? '
 function hasObjectClass(entry: DirectoryEntry, oc: string): boolean {
   return (entry.attributes.get('objectclass') ?? []).some(v => v.toLowerCase() === oc.toLowerCase());
 }
-function leafCn(dn: string): string | null {
+export function leafCn(dn: string): string | null {
   const m = /^CN=([^,]+)/i.exec(dn);
   return m ? m[1] : null;
 }
 
-function parseCidr(cidr: string): { network: IPAddress; mask: SubnetMask } | null {
+export function parseCidr(cidr: string): { network: IPAddress; mask: SubnetMask } | null {
   const [addr, bitsStr] = cidr.split('/');
   const bits = Number(bitsStr);
   if (!addr || !Number.isFinite(bits) || bits < 0 || bits > 32) return null;

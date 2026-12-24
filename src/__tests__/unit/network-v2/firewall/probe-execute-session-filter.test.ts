@@ -97,7 +97,7 @@ describe('execute set system session filter', () => {
 
     expect(sh.execute('execute set system session filter src 10.0.0.1'))
       .not.toMatch(/unknown action/i);
-    expect(sh.execute('diagnose sys session filter')).toContain('src: 10.0.0.1');
+    expect(sh.execute('diagnose sys session filter')).toContain('source ip: 10.0.0.1');
   });
 
   it('`clear <champ>` n\'efface que ce champ', () => {
@@ -107,8 +107,8 @@ describe('execute set system session filter', () => {
 
     sh.execute('execute set system session filter clear dport');
     const vue = sh.execute('diagnose sys session filter');
-    expect(vue).toContain('src: 10.0.0.1');
-    expect(vue).toContain('dst-port: any');
+    expect(vue).toContain('source ip: 10.0.0.1');
+    expect(vue).toContain('dest port: any');
   });
 
   it('`clear all` efface tout', () => {
@@ -116,14 +116,14 @@ describe('execute set system session filter', () => {
     run(sh, 'execute set system session filter src 10.0.0.1');
 
     sh.execute('execute set system session filter clear all');
-    expect(sh.execute('diagnose sys session filter')).toContain('src: any');
+    expect(sh.execute('diagnose sys session filter')).toContain('source ip: any');
   });
 
   it('sans argument, le filtre est rendu', () => {
     const { sh } = seul();
     run(sh, 'execute set system session filter dst 10.9.9.9');
 
-    expect(sh.execute('execute set system session filter')).toContain('dst: 10.9.9.9');
+    expect(sh.execute('execute set system session filter')).toContain('dest ip: 10.9.9.9');
   });
 
   it('un champ inconnu est refuse dans les deux formes', () => {
@@ -158,9 +158,9 @@ describe('execute set system session filter', () => {
     const { sh } = seul();
 
     sh.execute('diagnose sys session filter dst 10.4.4.4');
-    expect(sh.execute('diagnose sys session filter')).toContain('dst: 10.4.4.4');
+    expect(sh.execute('diagnose sys session filter')).toContain('dest ip: 10.4.4.4');
     sh.execute('diagnose sys session filter clear');
-    expect(sh.execute('diagnose sys session filter')).toContain('dst: any');
+    expect(sh.execute('diagnose sys session filter')).toContain('dest ip: any');
   });
 
   it('une autre commande `set` est refusee', () => {

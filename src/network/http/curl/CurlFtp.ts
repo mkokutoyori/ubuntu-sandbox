@@ -72,7 +72,7 @@ export async function performCurlFtp(
     url, remoteIp, method, numRedirects: 0, trace,
   });
 
-  const address = resolvedOverride(opts, url) ?? await host.resolveHostname(url.host);
+  const address = resolvedOverride(opts, url) ?? await host.resolveHostname(url.host, opts.ipFamily ?? undefined);
   if (!address) return failure(6, `Could not resolve host: ${url.host}`);
   trace.push(`*   Trying ${address}:${url.port}...`);
 

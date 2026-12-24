@@ -40,8 +40,8 @@ describe('Scenario 3 — RST on packets to a port whose service was killed', () 
     const p = Array.from(sw.getPorts().values());
     new Cable('c1').connect(client.getPort('eth0')!, p[0]);
     new Cable('c2').connect(server.getPort('eth0')!, p[1]);
-    await client.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-    await server.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+    await client.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+    await server.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   });
 
   it('after systemctl stop ssh, no LISTEN socket remains on port 22 (kill -9 auto-restarts under systemd)', async () => {

@@ -17,8 +17,8 @@ describe('systemd-logind state mirrors active SSH sessions', () => {
     [pc, srv, sw].forEach((d) => d.powerOn());
     new Cable('c1').connect(pc.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(srv.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-    await pc.executeCommand('ifconfig eth0 10.0.0.1');
-    await srv.executeCommand('ifconfig eth0 10.0.0.2');
+    await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+    await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
   });
 
   async function sidFor(user: string): Promise<string> {
@@ -30,7 +30,7 @@ describe('systemd-logind state mirrors active SSH sessions', () => {
   describe('/run/systemd/sessions/<sid> is written on login', () => {
     it('contains UID, USER, TTY, LEADER, SERVICE=sshd, STATE=active', async () => {
       await pc.executeCommand(
-        'ssh alice@10.0.0.2 sleep 60', 'alice\n',
+        'ssh -tt alice@10.0.0.2 sleep 60', 'alice\n',
       );
       const sid = await sidFor('alice');
       const content = await srv.executeCommand(`cat /run/systemd/sessions/${sid}`);
@@ -48,7 +48,7 @@ describe('systemd-logind state mirrors active SSH sessions', () => {
   describe('/run/systemd/users/<uid> is written on login', () => {
     it('contains NAME, STATE=active, SESSIONS, SLICE, RUNTIME', async () => {
       await pc.executeCommand(
-        'ssh alice@10.0.0.2 sleep 60', 'alice\n',
+        'ssh -tt alice@10.0.0.2 sleep 60', 'alice\n',
       );
       const sid = await sidFor('alice');
       const uidLine = (await srv.executeCommand('loginctl list-sessions'))
@@ -66,7 +66,7 @@ describe('systemd-logind state mirrors active SSH sessions', () => {
   describe('/run/user/<uid> runtime dir is provisioned', () => {
     it('exists as a directory after SSH login', async () => {
       await pc.executeCommand(
-        'ssh alice@10.0.0.2 sleep 60', 'alice\n',
+        'ssh -tt alice@10.0.0.2 sleep 60', 'alice\n',
       );
       const uidLine = (await srv.executeCommand('loginctl list-sessions'))
         .split('\n').find((l) => l.includes('alice')) ?? '';
@@ -80,7 +80,7 @@ describe('systemd-logind state mirrors active SSH sessions', () => {
   describe('logind state is cleaned up on session close', () => {
     it('/run/systemd/sessions/<sid> goes away after terminate-session', async () => {
       await pc.executeCommand(
-        'ssh alice@10.0.0.2 sleep 60', 'alice\n',
+        'ssh -tt alice@10.0.0.2 sleep 60', 'alice\n',
       );
       const sid = await sidFor('alice');
       const before = await srv.executeCommand(`cat /run/systemd/sessions/${sid}`);

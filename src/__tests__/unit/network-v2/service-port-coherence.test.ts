@@ -146,32 +146,42 @@ describe('ServicePortProjection', () => {
 // ═══════════════════════════════════════════════════════════════════
 
 describe('PortActivityLogProjection', () => {
-  it('logs a daemon-facility line when a port is bound', () => {
+  const sources = { sshdPid: () => undefined, networkdPid: () => 34, nic: () => ({ driver: 'e1000', speedMbps: 1000 }) };
+  const recorder = (): { lines: string[]; log: never } => {
+    const lines: string[] = [];
+    const log = {
+      logDaemon: (tag: string, message: string) => lines.push(`${tag}: ${message}`),
+      logKernel: (_tag: string, message: string) => lines.push(`kernel: ${message}`),
+    };
+    return { lines, log: log as never };
+  };
+
+  it('writes no line when a daemon binds a port, and the witness carrier change does write', () => {
     const bus = new EventBus();
-    const logged: Array<{ tag: string; message: string }> = [];
-    const fakeLog = { logDaemon: (tag: string, message: string) => logged.push({ tag, message }) };
-    new PortActivityLogProjection(bus, fakeLog as never, 'dev-1');
+    const { lines, log } = recorder();
+    new PortActivityLogProjection(bus, log, 'dev-1', sources);
 
     bus.publish({
       topic: 'linux.port.bound',
       payload: { deviceId: 'dev-1', port: 80, protocol: 'tcp', address: '0.0.0.0', processName: 'nginx', serviceName: 'nginx' },
     });
+    expect(lines).toEqual([]);
 
-    expect(logged).toHaveLength(1);
-    expect(logged[0].message).toContain('Listening on TCP 0.0.0.0:80');
+    bus.publish({ topic: 'port.link.up', payload: { deviceId: 'dev-1', portName: 'eth0', previousState: 'down' } });
+    expect(lines).toEqual([
+      'kernel: e1000: eth0 NIC Link is Up 1000 Mbps Full Duplex, Flow Control: RX',
+      'kernel: IPv6: ADDRCONF(NETDEV_CHANGE): eth0: link becomes ready',
+      'systemd-networkd: eth0: Gained carrier',
+    ]);
   });
 
   it('ignores events from another device', () => {
     const bus = new EventBus();
-    const logged: string[] = [];
-    const fakeLog = { logDaemon: (_t: string, m: string) => logged.push(m) };
-    new PortActivityLogProjection(bus, fakeLog as never, 'dev-1');
+    const { lines, log } = recorder();
+    new PortActivityLogProjection(bus, log, 'dev-1', sources);
 
-    bus.publish({
-      topic: 'linux.port.bound',
-      payload: { deviceId: 'other', port: 80, protocol: 'tcp', address: '0.0.0.0', processName: 'nginx' },
-    });
-    expect(logged).toHaveLength(0);
+    bus.publish({ topic: 'port.link.up', payload: { deviceId: 'other', portName: 'eth0', previousState: 'down' } });
+    expect(lines).toHaveLength(0);
   });
 });
 

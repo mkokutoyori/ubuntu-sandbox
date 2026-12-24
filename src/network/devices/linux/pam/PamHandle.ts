@@ -40,12 +40,24 @@ export interface PamLogEntry {
   readonly service: string;
   readonly choice: PamChoice | null;
   readonly message: string;
+  readonly ident?: string;
+}
+
+export interface PamAuditEvent {
+  readonly choice: PamChoice;
+  readonly flags: number;
+  readonly code: number;
+  readonly grantors: readonly string[];
+  readonly user: string | null;
+  readonly rhost: string | null;
+  readonly tty: string | null;
 }
 
 export interface PamHost {
   readFile(path: string): string | null;
   now(): number;
   log(entry: PamLogEntry): void;
+  audit?(event: PamAuditEvent): void;
 }
 
 const CHOICE_LABEL: Readonly<Record<PamChoice, string>> = {
@@ -75,6 +87,7 @@ export class PamHandle<H extends PamHost = PamHost> {
   readonly environment = new Map<string, string>();
   readonly failDelay = { set: false, delayUs: 0 };
   readonly moduleResults: Array<{ module: string; code: number }> = [];
+  readonly grantors: string[] = [];
   private readonly dataEntries = new Map<string, { value: unknown; cleanup: PamDataCleanup | null }>();
   choice: PamChoice | null = null;
   currentModule: string | null = null;
@@ -92,6 +105,10 @@ export class PamHandle<H extends PamHost = PamHost> {
       choice: this.choice,
       message,
     });
+  }
+
+  syslogAs(ident: string, priority: PamPriority, message: string): void {
+    this.host.log({ priority, module: this.currentModule ?? PAM_LIBRARY_NAME, service: this.service, choice: this.choice, message, ident });
   }
 
   *converse(messages: PamConversationRequest): PamConversationFlow<readonly PamReply[]> {

@@ -1,0 +1,23 @@
+[0]
+[a]
+SP2-0042: unknown command "." - rest of line ignored.
+Help: https://docs.oracle.com/error-help/db/sp2-0042/
+[b]
+SP2-0042: unknown command "." - rest of line ignored.
+Help: https://docs.oracle.com/error-help/db/sp2-0042/
+[c]
+SP2-0042: unknown command ".." - rest of line ignored.
+Help: https://docs.oracle.com/error-help/db/sp2-0042/
+[d]
+SP2-0042: unknown command ". x" - rest of line ignored.
+Help: https://docs.oracle.com/error-help/db/sp2-0042/
+[e]
+.
+*
+ERROR at line 2:
+ORA-00923: FROM keyword not found where expected
+Help: https://docs.oracle.com/error-help/db/ora-00923/
+
+
+  1  select 1 a
+  2* .

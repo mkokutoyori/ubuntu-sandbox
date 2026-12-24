@@ -1,6 +1,6 @@
 import { bytesToFileText } from '@/crypto/encoding';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
-import { Streams, docsResult, quoteLocale, quotef, readFailureText, usageFailure, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
+import { Streams, docsResult, quoteLocale, quotef, readFailureText, usageFailure, writeOutput, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'force', letter: 'f', takesArgument: false },
@@ -81,15 +81,17 @@ export function runShred(args: readonly string[], io: CoreutilsIO): CoreutilsRun
     const current = Buffer.byteLength(read.text, 'utf8');
     let length = size ?? (exact || current === 0 ? current : Math.ceil(current / BLOCK) * BLOCK);
     if (size === null && exact) length = current;
+    let spared = false;
     for (let pass = 1; length > 0 && pass <= total; pass++) {
       const isZero = zero && pass === total;
       if (verbose) streams.diagnostic(`shred: ${quotef(name)}: pass ${pass}/${total} (${isZero ? '000000' : 'random'})...`);
       const bytes = new Uint8Array(length);
       if (!isZero) for (let at = 0; at < length; at++) bytes[at] = Math.floor(Math.random() * 256);
       const kept = size !== null && size < current ? read.text.slice(size) : '';
-      if (!io.write?.(name, bytesToFileText(bytes) + kept)) { streams.diagnostic(`shred: ${quotef(name)}: failed to open for writing: Permission denied`); streams.exitCode = 1; break; }
+      const failure = writeOutput(io, name, bytesToFileText(bytes) + kept);
+      if (failure !== null) { streams.diagnostic(`shred: ${quotef(name)}: failed to open for writing: ${failure.reason}`); streams.exitCode = 1; spared = true; break; }
     }
-    if (remove) {
+    if (remove && !spared) {
       if (verbose) streams.diagnostic(`shred: ${quotef(name)}: removing`);
       const slash = name.lastIndexOf('/');
       const directory = slash < 0 ? '' : name.slice(0, slash + 1);
@@ -100,6 +102,8 @@ export function runShred(args: readonly string[], io: CoreutilsIO): CoreutilsRun
         if (verbose) streams.diagnostic(`shred: ${quotef(previous)}: renamed to ${quotef(renamed)}`);
         previous = renamed;
       }
+      const kept = io.removalRefusal?.(name) ?? null;
+      if (kept !== null) { streams.diagnostic(`shred: ${quotef(name)}: failed to remove: ${kept}`); streams.exitCode = 1; continue; }
       io.remove?.(name);
       if (verbose) streams.diagnostic(`shred: ${quotef(name)}: removed`);
     }

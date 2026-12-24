@@ -1,0 +1,358 @@
+{
+ "reference": "Oracle Database Free 23.26.4, PDB FREEPDB1",
+ "corpus": [
+  {
+   "id": 1,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM dba_java_policy"
+  },
+  {
+   "id": 2,
+   "kind": "query",
+   "sql": "SELECT kind, enabled, COUNT(*) AS n FROM dba_java_policy GROUP BY kind, enabled ORDER BY 1, 2"
+  },
+  {
+   "id": 3,
+   "kind": "query",
+   "sql": "SELECT seq, kind, grantee, name FROM dba_java_policy WHERE seq <= 3 ORDER BY seq"
+  },
+  {
+   "id": 4,
+   "kind": "query",
+   "sql": "SELECT * FROM dba_java_policy WHERE seq = 1"
+  },
+  {
+   "id": 5,
+   "kind": "ddl",
+   "sql": "CREATE USER zzp IDENTIFIED BY \"Zzp_pass_123\""
+  },
+  {
+   "id": 6,
+   "kind": "ddl",
+   "sql": "GRANT CREATE SESSION, CREATE JOB TO zzp"
+  },
+  {
+   "id": 7,
+   "kind": "ddl",
+   "sql": "CREATE USER zzq IDENTIFIED BY \"Zzq_pass_123\""
+  },
+  {
+   "id": 8,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_SCHEDULER.CREATE_JOB(job_name => 'ZZP.ZZJOB', job_type => 'PLSQL_BLOCK', job_action => 'NULL;', repeat_interval => 'FREQ=DAILY', enabled => FALSE, comments => 'probe job'); END;"
+  },
+  {
+   "id": 9,
+   "kind": "query",
+   "sql": "SELECT * FROM dba_scheduler_job_roles WHERE job_name = 'ZZJOB'"
+  },
+  {
+   "id": 10,
+   "kind": "query",
+   "sql": "SELECT owner, job_name, job_creator, database_role, job_type, schedule_type, enabled, state FROM dba_scheduler_job_roles WHERE job_name = 'ZZJOB'"
+  },
+  {
+   "id": 11,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM dba_scheduler_job_roles WHERE owner = 'ZZP'"
+  },
+  {
+   "id": 12,
+   "kind": "ddl",
+   "sql": "GRANT SELECT ANY TABLE ON SCHEMA zzq TO zzp"
+  },
+  {
+   "id": 13,
+   "kind": "query",
+   "sql": "SELECT * FROM dba_sys_privs_all WHERE grantee = 'ZZP' ORDER BY 2, 3"
+  },
+  {
+   "id": 14,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM dba_sys_privs_all WHERE grantee = 'ZZP'"
+  },
+  {
+   "id": 15,
+   "kind": "query",
+   "sql": "SELECT privilege, schema FROM dba_sys_privs_all WHERE schema IS NOT NULL ORDER BY 1, 2"
+  }
+ ],
+ "real": {
+  "1": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "123"
+    ]
+   ]
+  },
+  "2": {
+   "error": null,
+   "message": null,
+   "header": [
+    "KIND",
+    "ENABLED",
+    "N"
+   ],
+   "rows": [
+    [
+     "GRANT",
+     "DISABLED",
+     "3"
+    ],
+    [
+     "GRANT",
+     "ENABLED",
+     "114"
+    ],
+    [
+     "RESTRICT",
+     "ENABLED",
+     "6"
+    ]
+   ]
+  },
+  "3": {
+   "error": null,
+   "message": null,
+   "header": [
+    "SEQ",
+    "KIND",
+    "GRANTEE",
+    "NAME"
+   ],
+   "rows": [
+    [
+     "1",
+     "GRANT",
+     "SYS",
+     "createClassLoader"
+    ],
+    [
+     "2",
+     "GRANT",
+     "PUBLIC",
+     "*"
+    ],
+    [
+     "3",
+     "GRANT",
+     "SYS",
+     "control"
+    ]
+   ]
+  },
+  "4": {
+   "error": null,
+   "message": null,
+   "header": [
+    "KIND",
+    "GRANTEE",
+    "TYPE_SCHEMA",
+    "TYPE_NAME",
+    "NAME",
+    "ACTION",
+    "ENABLED",
+    "SEQ"
+   ],
+   "rows": [
+    [
+     "GRANT",
+     "SYS",
+     "SYS",
+     "java.lang.RuntimePermission",
+     "createClassLoader",
+     "",
+     "ENABLED",
+     "1"
+    ]
+   ]
+  },
+  "5": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "6": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "7": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "8": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "9": {
+   "error": null,
+   "message": null,
+   "header": [
+    "OWNER",
+    "JOB_NAME",
+    "JOB_SUBNAME",
+    "JOB_CREATOR",
+    "DATABASE_ROLE",
+    "PROGRAM_OWNER",
+    "PROGRAM_NAME",
+    "JOB_TYPE",
+    "JOB_ACTION",
+    "JOB_CLASS",
+    "SCHEDULE_OWNER",
+    "SCHEDULE_NAME",
+    "SCHEDULE_TYPE",
+    "START_DATE",
+    "REPEAT_INTERVAL",
+    "END_DATE",
+    "LAST_START_DATE",
+    "ENABLED",
+    "STATE",
+    "COMMENTS"
+   ],
+   "rows": [
+    [
+     "ZZP",
+     "ZZJOB",
+     "",
+     "SYS",
+     "PRIMARY",
+     "",
+     "",
+     "PLSQL_BLOCK",
+     "NULL;",
+     "DEFAULT_JOB_CLASS",
+     "",
+     "",
+     "CALENDAR",
+     "",
+     "FREQ=DAILY",
+     "",
+     "",
+     "FALSE",
+     "DISABLED",
+     "probe job"
+    ]
+   ]
+  },
+  "10": {
+   "error": null,
+   "message": null,
+   "header": [
+    "OWNER",
+    "JOB_NAME",
+    "JOB_CREATOR",
+    "DATABASE_ROLE",
+    "JOB_TYPE",
+    "SCHEDULE_TYPE",
+    "ENABLED",
+    "STATE"
+   ],
+   "rows": [
+    [
+     "ZZP",
+     "ZZJOB",
+     "SYS",
+     "PRIMARY",
+     "PLSQL_BLOCK",
+     "CALENDAR",
+     "FALSE",
+     "DISABLED"
+    ]
+   ]
+  },
+  "11": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "1"
+    ]
+   ]
+  },
+  "12": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "13": {
+   "error": null,
+   "message": null,
+   "header": [
+    "GRANTEE",
+    "PRIVILEGE",
+    "SCHEMA",
+    "ADMIN_OPTION",
+    "COMMON",
+    "INHERITED"
+   ],
+   "rows": [
+    [
+     "ZZP",
+     "CREATE JOB",
+     "",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZP",
+     "CREATE SESSION",
+     "",
+     "NO",
+     "NO",
+     "NO"
+    ],
+    [
+     "ZZP",
+     "SELECT ANY TABLE",
+     "ZZQ",
+     "NO",
+     "NO",
+     "NO"
+    ]
+   ]
+  },
+  "14": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "3"
+    ]
+   ]
+  },
+  "15": {
+   "error": null,
+   "message": null,
+   "header": [
+    "PRIVILEGE",
+    "SCHEMA"
+   ],
+   "rows": [
+    [
+     "SELECT ANY TABLE",
+     "ZZQ"
+    ]
+   ]
+  }
+ }
+}

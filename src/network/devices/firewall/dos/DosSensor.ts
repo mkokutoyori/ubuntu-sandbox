@@ -11,6 +11,7 @@ export interface AnomalySetting {
   readonly log: boolean;
   readonly action: AnomalyAction;
   readonly threshold: number;
+  readonly quarantineSec?: number;
 }
 
 export interface DosSubject {
@@ -26,6 +27,7 @@ export interface DosFinding {
   readonly log: boolean;
   readonly observed: number;
   readonly threshold: number;
+  readonly quarantineSec?: number;
 }
 
 export interface DosSensorDeps {
@@ -46,6 +48,13 @@ export class DosSensor {
 
   reset(): void { this.buckets.clear(); }
 
+  meterCount(): number {
+    const at = this.deps.now();
+    let live = 0;
+    for (const bucket of this.buckets.values()) if (at - bucket.startedAt < DOS_DETECTION_WINDOW_MS) live += 1;
+    return live;
+  }
+
   evaluate(
     policyId: string, spec: AnomalySpec, setting: AnomalySetting, subject: DosSubject,
   ): DosFinding | null {
@@ -59,7 +68,7 @@ export class DosSensor {
     if (observed <= setting.threshold) return null;
     return Object.freeze({
       anomaly: spec.name, action: setting.action, log: setting.log,
-      observed, threshold: setting.threshold,
+      observed, threshold: setting.threshold, quarantineSec: setting.quarantineSec,
     });
   }
 

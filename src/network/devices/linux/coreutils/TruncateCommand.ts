@@ -1,4 +1,4 @@
-import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { strerror } from '@/network/core/Errno';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
 import { Streams, docsResult, parseSizeWithSuffix, quoteLocale, quoteShell, usageFailure, type CoreutilsRun } from './CoreutilsKit';
@@ -13,7 +13,6 @@ const LONG_OPTIONS: readonly LongOption[] = [
 ];
 
 const IO_BLOCK_BYTES = 4096;
-const MATERIALIZED_LIMIT = 1 << 20;
 const MAX_SIZE = BigInt(Number.MAX_SAFE_INTEGER);
 
 type Modifier = '' | '+' | '-' | '<' | '>' | '/' | '%';
@@ -110,6 +109,8 @@ export function runTruncate(ctx: ShellContext, args: readonly string[], onFile: 
     };
     if (node === null && noCreate) continue;
     if (node !== null && node.type === 'directory') { fail('Is a directory'); continue; }
+    const flagged = ctx.vfs.mayOpenForWrite(path.value, { append: false, truncate: false });
+    if (flagged !== null) { fail(strerror(flagged)); continue; }
     if (node === null) {
       const parent = path.parent().inode();
       if (parent === null) { fail('No such file or directory'); continue; }
@@ -124,18 +125,7 @@ export function runTruncate(ctx: ShellContext, args: readonly string[], onFile: 
       return streams.result();
     }
     onFile(path.value);
-    const kept = fileTextToBytes(node?.content ?? '');
-    let content: string;
-    let declared: number | undefined;
-    if (target <= MATERIALIZED_LIMIT) {
-      const bytes = new Uint8Array(target);
-      bytes.set(kept.subarray(0, target));
-      content = bytesToFileText(bytes);
-    } else {
-      content = bytesToFileText(kept);
-      declared = target;
-    }
-    if (!ctx.vfs.writeFile(path.value, content, ctx.uid, ctx.gid, ctx.umask, false, declared)) fail('No space left on device');
+    if (!ctx.vfs.truncateFile(path.value, target, ctx.uid, ctx.gid, ctx.umask)) fail('No space left on device');
   }
   return streams.result();
 }

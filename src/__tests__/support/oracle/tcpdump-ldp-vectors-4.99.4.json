@@ -1,0 +1,65 @@
+[
+ {
+  "capture": "ldp-infinite-loop",
+  "sourcePort": 45307,
+  "destinationPort": 646,
+  "length": 18,
+  "hex": "0001ffffffffffffffffffff0000ffffffff",
+  "text": "",
+  "verbose": 0
+ },
+ {
+  "capture": "ldp-infinite-loop",
+  "sourcePort": 34115,
+  "destinationPort": 646,
+  "length": 18,
+  "hex": "0001ffffffffffffffffffff0000ffffffff",
+  "text": "",
+  "verbose": 0
+ },
+ {
+  "capture": "ldp-infinite-loop",
+  "sourcePort": 13504,
+  "destinationPort": 646,
+  "length": 18,
+  "hex": "0001ffffffffffffffffffff0000ffffffff",
+  "text": "",
+  "verbose": 0
+ },
+ {
+  "capture": "ldp-infinite-loop",
+  "sourcePort": 18327,
+  "destinationPort": 646,
+  "length": 18,
+  "hex": "0001ffffffffffffffffffff0000ffffffff",
+  "text": "",
+  "verbose": 0
+ },
+ {
+  "capture": "ldp-infinite-loop",
+  "sourcePort": 57100,
+  "destinationPort": 646,
+  "length": 18,
+  "hex": "0001ffffffffffffffffffff0000ffffffff",
+  "text": "",
+  "verbose": 0
+ },
+ {
+  "capture": "ldp_tlv_print-oobr",
+  "sourcePort": 12336,
+  "destinationPort": 646,
+  "length": 12328,
+  "hex": "000130303030303030300100001430303030303000043030303004010004",
+  "text": "\n\tLDP, Label-Space-ID: 48.48.48.48:12336, pdu-length: 12336\n\t  Hello Message (0x0100), length: 20, Message ID: 0x30303030, Flags: [ignore if unknown]\n\t    Unknown TLV (0x3030), length: 4, Flags: [ignore and don't forward if unknown]\n\t      0x0000:  3030 3030\n\t    IPv4 Transport Address TLV (0x0401), length: 4, Flags: [ignore and don't forward if unknown] [|ldp]",
+  "verbose": 1
+ },
+ {
+  "capture": "mpls-ldp-hello",
+  "sourcePort": 646,
+  "destinationPort": 646,
+  "length": 42,
+  "hex": "000100260a01000200000100001c0001197004000004000f0000040100040a0100020402000400000001",
+  "text": "\n\tLDP, Label-Space-ID: 10.1.0.2:0, pdu-length: 38\n\t  Hello Message (0x0100), length: 28, Message ID: 0x00011970, Flags: [ignore if unknown]\n\t    Common Hello Parameters TLV (0x0400), length: 4, Flags: [ignore and don't forward if unknown]\n\t      Hold Time: 15s, Flags: [Link Hello]\n\t    IPv4 Transport Address TLV (0x0401), length: 4, Flags: [ignore and don't forward if unknown]\n\t      IPv4 Transport Address: 10.1.0.2\n\t    Configuration Sequence Number TLV (0x0402), length: 4, Flags: [ignore and don't forward if unknown]\n\t      Sequence Number: 1",
+  "verbose": 1
+ }
+]

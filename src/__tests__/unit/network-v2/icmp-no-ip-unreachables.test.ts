@@ -39,9 +39,9 @@ async function lab(farMtu = 1500) {
   for (const [pc, ip, gw] of [
     [near, '10.0.0.2', '10.0.0.1'], [far, '10.0.1.2', '10.0.1.1'],
   ] as const) {
-    await type(pc as unknown as Cli, ['ip link set eth0 up']);
+    await type(pc as unknown as Cli, ['sudo ip link set eth0 up']);
     pc.getPort('eth0')!.configureIP(new IPAddress(ip), new SubnetMask('255.255.255.0'));
-    await type(pc as unknown as Cli, [`ip route add default via ${gw}`]);
+    await type(pc as unknown as Cli, [`sudo ip route add default via ${gw}`]);
   }
   return { router, near, far };
 }

@@ -50,6 +50,9 @@
  * ne pas ecrire les lignes de fin en fait tomber 2 ; ne pas prevenir l'application a la sortie du processus en fait
  * tomber 3 ; terminer la premiere session de l'utilisateur quel que soit le processus qui sort en fait tomber 6 ;
  * apparier les sessions en cherchant le pid dans la table, telnetd compris, en fait tomber 1.
+ *
+ * Corrige depuis : un tunnel `-N` n'a pas de terminal, donc ni ligne dans `who` ni shell. Le moniteur porte l'enfant
+ * `sshd: user@notty` (session.c:2556), et `loginctl` garde la session, sans TTY.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters, MACAddress } from '@/network/core/types';
@@ -94,8 +97,7 @@ async function processes(machine: LinuxPC): Promise<ProcessRow[]> {
 async function sessionProcesses(machine: LinuxPC, user = 'user'): Promise<ProcessRow[]> {
   const all = await processes(machine);
   const monitors = all.filter((row) => row.args === `sshd: ${user} [priv]`);
-  const shells = all.filter((row) => row.comm === '-bash' && monitors.some((monitor) => monitor.pid === row.ppid));
-  return [...monitors, ...shells];
+  return [...monitors, ...all.filter((row) => monitors.some((monitor) => monitor.pid === row.ppid))];
 }
 
 async function telnetSession(): Promise<void> {
@@ -129,13 +131,13 @@ const pamClosedLines = (machine: LinuxPC) => authLines(machine, /pam_unix\(sshd:
 
 async function sessionId(machine: LinuxPC): Promise<string> {
   const listing = await machine.executeCommand('loginctl list-sessions');
-  return listing.split('\n').find((line) => /\bpts\//.test(line))?.trim().split(/\s+/)[0] ?? '';
+  return listing.split('\n').find((line) => /\buser\b/.test(line) && !/\btty1\b/.test(line))?.trim().split(/\s+/)[0] ?? '';
 }
 
 describe('the bench is sound (witnesses)', () => {
-  it('a tunnel in progress is one session for who, loginctl and ps, with a session line in auth.log', async () => {
+  it('a tunnel in progress is one session for loginctl and ps, none for who, with a session line in auth.log', async () => {
     await tunnel();
-    expect(await who(lan.pc2)).toContain('user');
+    expect(await who(lan.pc2)).toBe('');
     expect(await sessionId(lan.pc2)).toMatch(/^\d+$/);
     expect(await sessionProcesses(lan.pc2)).toHaveLength(2);
     expect(await closedLines(lan.pc2)).toBe(0);
@@ -175,7 +177,7 @@ describe('killing the process that holds a session ends the session', () => {
 
   it('kill of the shell the monitor carries ends the session too', async () => {
     await tunnel();
-    const shell = (await sessionProcesses(lan.pc2)).find((row) => row.comm === '-bash')!;
+    const shell = (await sessionProcesses(lan.pc2)).find((row) => row.args === 'sshd: user@notty')!;
     await lan.pc2.executeCommand(`sudo kill ${shell.pid}`);
     await settle();
     expect(await who(lan.pc2)).toBe('');
@@ -197,13 +199,12 @@ describe('killing the process that holds a session ends the session', () => {
   it('another session of the same user is left alone', async () => {
     await tunnel();
     await lan.pc1.executeCommand(`ssh -f -N -L 9004:${PC3_IP}:8081 user@${PC2_IP}`, 'admin\n');
-    const monitors = (await sessionProcesses(lan.pc2)).filter((row) => row.comm === 'sshd');
+    const monitors = (await sessionProcesses(lan.pc2)).filter((row) => row.args.endsWith('[priv]'));
     expect(monitors).toHaveLength(2);
     await lan.pc2.executeCommand(`sudo kill ${monitors[0].pid}`);
     await settle();
     const left = await sessionProcesses(lan.pc2);
-    expect(left.filter((row) => row.comm === 'sshd').map((row) => row.pid)).toEqual([monitors[1].pid]);
-    expect(await who(lan.pc2).then((text) => text.split('\n').filter(Boolean))).toHaveLength(1);
+    expect(left.filter((row) => row.args.endsWith('[priv]')).map((row) => row.pid)).toEqual([monitors[1].pid]);
     expect(await lan.pc1.executeCommand('ss -tln sport = :9004')).toContain('9004');
   });
 
@@ -212,7 +213,6 @@ describe('killing the process that holds a session ends the session', () => {
     const daemon = (await processes(lan.pc2)).find((row) => row.comm === 'sshd' && row.ppid === 1)!;
     await lan.pc2.executeCommand(`sudo kill ${daemon.pid}`);
     await settle();
-    expect(await who(lan.pc2)).toContain('user');
     expect(await sessionProcesses(lan.pc2)).toHaveLength(2);
     expect(await lan.pc1.executeCommand('ss -tln sport = :9003')).toContain('9003');
     expect(await closedLines(lan.pc2)).toBe(0);

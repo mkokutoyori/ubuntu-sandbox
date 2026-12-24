@@ -1,10 +1,10 @@
 import { HttpsServerSession } from '../../../http/https/HttpsServerSession';
-import { createResponse, type HttpMessage } from '../../../http/semantics/types';
+import type { HttpMessage } from '../../../http/semantics/types';
 import type { Http1Peer } from '../../../http/http1/Http1ServerSession';
 import type { TcpStack } from '../../../tcp/TcpStack';
 import type { X509Certificate } from '../../../pki/X509Certificate';
 import type { PkiPrivateKey } from '../../../pki/PkiKeyPair';
-import { parseForm, type PortalCredentials, type PortalOutcome } from '../auth/AuthPortal';
+import { htmlResponse, submittedForm, tokenPage, type PortalCredentials, type PortalOutcome } from '../auth/AuthPortal';
 import { SslVpnSessionTable } from './SslVpnSessionTable';
 
 export const SSL_VPN_DEFAULT_PORT = 10443;
@@ -115,37 +115,28 @@ export class SslVpnPortal {
     request: HttpMessage, peer?: Http1Peer,
   ): HttpMessage | Promise<HttpMessage> {
     if (request.kind !== 'request' || request.method === 'GET') {
-      return page(200, 'OK', loginPage());
+      return htmlResponse(200, 'OK', loginPage());
     }
 
-    const submitted = parseForm(bodyText(request));
+    const submitted = submittedForm(request);
     return this.authenticate(peer?.ip ?? '0.0.0.0', {
       username: submitted.get('username') ?? '',
       password: submitted.get('password') ?? '',
+      ...(submitted.has('token_code') ? { token: submitted.get('token_code') } : {}),
     }).then((outcome) => {
-      if (!outcome.ok) return page(401, 'Authorization Required', deniedPage());
+      if ('reason' in outcome && outcome.reason === 'token-required') {
+        return htmlResponse(200, 'OK', tokenPage(submitted.get('username') ?? '', submitted.get('password') ?? ''));
+      }
+      if (!outcome.ok) return htmlResponse(401, 'Authorization Required', deniedPage());
       this.sessions.open({
         user: outcome.user,
         group: this.deps.groupsOf(outcome.user, peer?.ip ?? '0.0.0.0')[0] ?? '',
         sourceIp: peer?.ip ?? '0.0.0.0',
         mode: 'web',
       });
-      return page(200, 'OK', welcomePage(outcome.user));
+      return htmlResponse(200, 'OK', welcomePage(outcome.user));
     });
   }
-}
-
-function bodyText(message: HttpMessage): string {
-  if (!message.body) return '';
-  return Array.from(message.body).map(byte => String.fromCharCode(byte)).join('');
-}
-
-function page(status: number, reason: string, html: string): HttpMessage {
-  const response = createResponse(status, reason);
-  response.headers.set('Content-Type', 'text/html');
-  response.headers.set('Content-Length', String(html.length));
-  response.body = new Uint8Array([...html].map(character => character.charCodeAt(0)));
-  return response;
 }
 
 function loginPage(): string {

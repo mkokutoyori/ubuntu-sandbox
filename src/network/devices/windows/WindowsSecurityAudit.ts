@@ -12,7 +12,9 @@
  * callers say *what happened* (`accountCreated`), not *which Event ID*.
  */
 
+import { nanosecondStamp } from './eventlog/NanosecondStamp';
 import type { WindowsLogonDetails, WindowsLogonFailureCause } from './events';
+import { START_TYPE_CODES, type ServiceStartType } from './WindowsServiceManager';
 import { createAuditIdentity, nextLogonId, type AuditIdentity } from './eventlog/AuditIdentity';
 import { renderSecurityMessage, clearedChannelMessage, failureReasonOf } from './eventlog/SecurityEventTemplates';
 
@@ -29,6 +31,14 @@ export interface SecurityEventSink {
 }
 
 /** Well-known Windows Security-log Event IDs (see Microsoft documentation). */
+export interface FirewallStartProfile {
+  profile: string;
+  operationMode: 'On' | 'Off';
+  multicastFlows: 'Enabled' | 'Disabled';
+  logDropped: 'Enabled' | 'Disabled';
+  logSuccessful: 'Enabled' | 'Disabled';
+}
+
 export const SECURITY_EVENT = {
   LOGON_SUCCESS: 4624,
   LOGON_FAILURE: 4625,
@@ -41,6 +51,7 @@ export const SECURITY_EVENT = {
   ACCOUNT_DISABLED: 4725,
   ACCOUNT_DELETED: 4726,
   ACCOUNT_CHANGED: 4738,
+  ACCOUNT_RENAMED: 4781,
   ACCOUNT_LOCKED_OUT: 4740,
   ACCOUNT_UNLOCKED: 4767,
   GROUP_MEMBER_ADDED: 4732,
@@ -50,16 +61,39 @@ export const SECURITY_EVENT = {
   GROUP_MEMBER_ADDED_UNIVERSAL: 4756,
   GROUP_MEMBER_REMOVED_UNIVERSAL: 4757,
   GROUP_CREATED: 4731,
+  GROUP_CREATED_GLOBAL: 4727,
+  GROUP_CREATED_UNIVERSAL: 4754,
+  GROUP_DELETED_GLOBAL: 4730,
+  GROUP_DELETED_UNIVERSAL: 4758,
   GROUP_DELETED: 4734,
+  GROUP_CHANGED: 4735,
+  GROUP_CHANGED_GLOBAL: 4737,
+  GROUP_CHANGED_UNIVERSAL: 4755,
   PROCESS_CREATED: 4688,
   PROCESS_TERMINATED: 4689,
   PRIVILEGED_SERVICE_CALLED: 4673,
   SCHEDULED_TASK_CREATED: 4698,
+  SCHEDULED_TASK_DELETED: 4699,
+  SCHEDULED_TASK_UPDATED: 4702,
+  SCHEDULED_TASK_ENABLED: 4700,
+  SCHEDULED_TASK_DISABLED: 4701,
   OBJECT_ACCESSED: 4663,
   SHARE_ACCESSED: 5140,
   SHARE_ADDED: 5142,
   AUDIT_LOG_CLEARED: 1102,
+  SYSTEM_TIME_CHANGED: 4616,
+  CREDENTIAL_VALIDATION: 4776,
+  USER_GROUPS_ENUMERATED: 4798,
+  GROUP_MEMBERS_ENUMERATED: 4799,
   AUDIT_POLICY_CHANGED: 4719,
+  FIREWALL_POLICY_ACTIVE: 4944,
+  FIREWALL_RULE_LISTED: 4945,
+  FIREWALL_RULE_NOT_APPLIED: 4957,
+  FIREWALL_RULE_ADDED: 4946,
+  FIREWALL_RULE_MODIFIED: 4947,
+  FIREWALL_RULE_DELETED: 4948,
+  FIREWALL_SETTING_CHANGED: 4950,
+  FIREWALL_RESET: 4949,
   EVENT_LOG_CLEARED: 104,
   REGISTRY_VALUE_MODIFIED: 4657,
   PERMISSION_CHANGED: 4670,
@@ -151,6 +185,7 @@ const FAILURE_STATUS: Record<LogonFailureCause, { status: string; subStatus: str
   'logon-hours': { status: '0xC000006F', subStatus: '0x0', reason: '%%2311' },
   workstation: { status: '0xC0000070', subStatus: '0x0', reason: '%%2312' },
   'password-expired': { status: '0xC0000071', subStatus: '0x0', reason: '%%2309' },
+  'logon-type': { status: '0xC000015B', subStatus: '0x0', reason: '%%2308' },
 };
 
 const DEFAULT_IDENTITY_MACHINE = 'WORKGROUP';
@@ -173,8 +208,7 @@ export class WindowsSecurityAudit {
 
   private targetFields(account: string): Record<string, string> {
     const leaf = account.slice(account.indexOf('\\') + 1);
-    const domain = account.includes('\\') ? account.slice(0, account.indexOf('\\')) : this.identity.machine;
-    return { TargetUserName: leaf, TargetDomainName: domain, TargetSid: this.identity.sidOf(account) };
+    return { TargetUserName: leaf, TargetDomainName: this.identity.domainOf(account), TargetSid: this.identity.sidOf(account) };
   }
 
   private accountEvent(eventId: number, name: string, actor: string, extra: Record<string, string> = {}): void {
@@ -220,6 +254,15 @@ export class WindowsSecurityAudit {
     this.accountEvent(SECURITY_EVENT.ACCOUNT_CHANGED, name, subjectUserName, { PrivilegeList: '-', ...changed });
   }
 
+  accountRenamed(oldName: string, newName: string, subjectUserName = 'Administrator'): void {
+    const { TargetDomainName, TargetSid } = this.targetFields(newName);
+    this.record(SECURITY_EVENT.ACCOUNT_RENAMED, 'SuccessAudit', {
+      OldTargetUserName: oldName.slice(oldName.indexOf('\\') + 1),
+      NewTargetUserName: newName.slice(newName.indexOf('\\') + 1),
+      TargetDomainName, TargetSid, ...this.subjectFields(subjectUserName), PrivilegeList: '-',
+    });
+  }
+
   // ─── Group lifecycle ───────────────────────────────────────────────────
 
   private groupFields(group: string): Record<string, string> {
@@ -227,16 +270,29 @@ export class WindowsSecurityAudit {
     return { TargetUserName: group, TargetDomainName: identity.domain, TargetSid: identity.sid };
   }
 
-  groupCreated(group: string, subjectUserName = 'Administrator'): void {
-    this.record(SECURITY_EVENT.GROUP_CREATED, 'SuccessAudit', {
+  groupCreated(group: string, subjectUserName = 'Administrator', scope: 'Local' | 'Global' | 'Universal' = 'Local'): void {
+    const eventId = scope === 'Global' ? SECURITY_EVENT.GROUP_CREATED_GLOBAL
+      : scope === 'Universal' ? SECURITY_EVENT.GROUP_CREATED_UNIVERSAL : SECURITY_EVENT.GROUP_CREATED;
+    this.record(eventId, 'SuccessAudit', {
       ...this.groupFields(group), ...this.subjectFields(subjectUserName),
       PrivilegeList: '-', SamAccountName: group, SidHistory: '-',
     });
   }
 
-  groupDeleted(group: string, subjectUserName = 'Administrator'): void {
-    this.record(SECURITY_EVENT.GROUP_DELETED, 'SuccessAudit', {
+  groupDeleted(group: string, subjectUserName = 'Administrator', scope: 'Local' | 'Global' | 'Universal' = 'Local'): void {
+    const eventId = scope === 'Global' ? SECURITY_EVENT.GROUP_DELETED_GLOBAL
+      : scope === 'Universal' ? SECURITY_EVENT.GROUP_DELETED_UNIVERSAL : SECURITY_EVENT.GROUP_DELETED;
+    this.record(eventId, 'SuccessAudit', {
       ...this.groupFields(group), ...this.subjectFields(subjectUserName), PrivilegeList: '-',
+    });
+  }
+
+  groupChanged(group: string, subjectUserName = 'Administrator', scope: 'Local' | 'Global' | 'Universal' = 'Local', samAccountName = '-'): void {
+    const eventId = scope === 'Global' ? SECURITY_EVENT.GROUP_CHANGED_GLOBAL
+      : scope === 'Universal' ? SECURITY_EVENT.GROUP_CHANGED_UNIVERSAL : SECURITY_EVENT.GROUP_CHANGED;
+    this.record(eventId, 'SuccessAudit', {
+      ...this.groupFields(group), ...this.subjectFields(subjectUserName),
+      PrivilegeList: '-', SamAccountName: samAccountName, SidHistory: '-',
     });
   }
 
@@ -290,7 +346,7 @@ export class WindowsSecurityAudit {
       AuthenticationPackageName: details.authenticationPackage ?? 'Negotiate',
       WorkstationName: details.workstation ?? this.identity.machine,
       LogonGuid: '{00000000-0000-0000-0000-000000000000}',
-      TransmittedServices: '-', LmPackageName: '-', KeyLength: '0',
+      TransmittedServices: '-', LmPackageName: details.lmPackage ?? '-', KeyLength: String(details.keyLength ?? 0),
       ProcessId: details.processId ?? '0x0', ProcessName: details.processName ?? '-',
       IpAddress: details.ipAddress ?? '-', IpPort: details.ipPort ?? '-',
       ImpersonationLevel: '%%1833', RestrictedAdminMode: '-',
@@ -326,6 +382,22 @@ export class WindowsSecurityAudit {
     }, undefined, failureReasonOf(codes.status, codes.subStatus));
   }
 
+  groupEnumerated(kind: 'user-groups' | 'group-members', target: string, actor: string, processId: number, processName: string): void {
+    const userGroups = kind === 'user-groups';
+    this.record(userGroups ? SECURITY_EVENT.USER_GROUPS_ENUMERATED : SECURITY_EVENT.GROUP_MEMBERS_ENUMERATED, 'SuccessAudit', {
+      ...(userGroups ? this.targetFields(target) : this.groupFields(target)), ...this.subjectFields(actor),
+      CallerProcessId: `0x${processId.toString(16)}`, CallerProcessName: processName,
+    });
+  }
+
+  credentialValidation(name: string, workstation: string, cause?: LogonFailureCause): void {
+    const codes = cause === undefined ? undefined : FAILURE_STATUS[cause];
+    this.record(SECURITY_EVENT.CREDENTIAL_VALIDATION, cause === undefined ? 'SuccessAudit' : 'FailureAudit', {
+      PackageName: 'MICROSOFT_AUTHENTICATION_PACKAGE_V1_0', TargetUserName: name, Workstation: workstation,
+      Status: codes === undefined ? '0x0' : codes.subStatus !== '0x0' ? codes.subStatus : codes.status,
+    });
+  }
+
   logoff(name: string, logonType = 2, logonId?: string): void {
     const target = this.targetFields(name);
     this.record(SECURITY_EVENT.LOGOFF, 'SuccessAudit', {
@@ -336,10 +408,10 @@ export class WindowsSecurityAudit {
     });
   }
 
-  accountLockedOut(name: string): void {
+  accountLockedOut(name: string, callerComputer?: string): void {
     this.record(SECURITY_EVENT.ACCOUNT_LOCKED_OUT, 'SuccessAudit', {
       ...this.targetFields(name), ...this.subjectFields('SYSTEM'),
-      TargetDomainName: this.identity.machine,
+      TargetDomainName: callerComputer ?? this.identity.machine,
     });
   }
 
@@ -378,9 +450,7 @@ export class WindowsSecurityAudit {
 
   /**
    * 4778 — une session Terminal Services existante (`Disconnected`) a été
-   * reconnectée par le même utilisateur (PRD-Winlogon.md §2.1 P4). Réel
-   * Windows n'émet pas de nouveau 4624 pour ce cas : `logonId` porte donc
-   * l'identifiant de la session déjà ouverte, jamais un nouveau.
+   * reconnectée par le même utilisateur (PRD-Winlogon.md §2.1 P4).
    */
   sessionReconnected(name: string, logonType = 10, logonId?: string): void {
     this.success(SECURITY_EVENT.SESSION_RECONNECTED, `A session was reconnected to a Window Station.\n\nAccount Name:\t${name}\nLogon Type:\t\t${logonType}`,
@@ -497,12 +567,30 @@ export class WindowsSecurityAudit {
 
   /** 4698 — une tâche planifiée a été créée. */
   scheduledTaskCreated(taskName: string, command: string, createdBy: string): void {
-    this.success(SECURITY_EVENT.SCHEDULED_TASK_CREATED,
-      `A scheduled task was created.\n\nTask Information:\n\tTask Name:\t${taskName}\n\t` +
-      `Task Content:\t${command}\n\nSubject:\n\tAccount Name:\t${createdBy}`,
-      {
-        TaskName: taskName, TaskContent: command, ...splitAccount(createdBy),
-      }, createdBy);
+    this.scheduledTaskEntry(SECURITY_EVENT.SCHEDULED_TASK_CREATED, 'A scheduled task was created.', taskName, command, createdBy);
+  }
+
+  scheduledTaskDeleted(taskName: string, command: string, deletedBy: string): void {
+    this.scheduledTaskEntry(SECURITY_EVENT.SCHEDULED_TASK_DELETED, 'A scheduled task was deleted.', taskName, command, deletedBy);
+  }
+
+  scheduledTaskUpdated(taskName: string, command: string, changedBy: string): void {
+    this.scheduledTaskEntry(SECURITY_EVENT.SCHEDULED_TASK_UPDATED, 'A scheduled task was updated.', taskName, command, changedBy);
+  }
+
+  scheduledTaskEnabled(taskName: string, command: string, changedBy: string): void {
+    this.scheduledTaskEntry(SECURITY_EVENT.SCHEDULED_TASK_ENABLED, 'A scheduled task was enabled.', taskName, command, changedBy);
+  }
+
+  scheduledTaskDisabled(taskName: string, command: string, changedBy: string): void {
+    this.scheduledTaskEntry(SECURITY_EVENT.SCHEDULED_TASK_DISABLED, 'A scheduled task was disabled.', taskName, command, changedBy);
+  }
+
+  private scheduledTaskEntry(eventId: number, title: string, taskName: string, command: string, actor: string): void {
+    const path = `\\${taskName}`;
+    this.success(eventId,
+      `${title}\n\nTask Information:\n\tTask Name:\t${path}\n\tTask Content:\t${command}`,
+      { TaskName: path, TaskContent: command, ...splitAccount(actor) }, actor);
   }
 
   /**
@@ -588,11 +676,65 @@ export class WindowsSecurityAudit {
       undefined, changedBy);
   }
 
-  serviceInstalled(serviceName: string, binaryPath: string, account: string, installedBy: string): void {
+  serviceInstalled(
+    serviceName: string, binaryPath: string, account: string, installedBy: string,
+    startType: string = 'Manual', sharedProcess = false,
+  ): void {
+    const type = sharedProcess ? '0x20' : '0x10';
+    const start = String(START_TYPE_CODES[startType as ServiceStartType] ?? 3);
     this.success(SECURITY_EVENT.SERVICE_INSTALLED,
       `A service was installed in the system.\n\nService Information:\n\tService Name:\t${serviceName}\n\t` +
-      `Service File Name:\t${binaryPath}\n\tService Account:\t${account}\n\nSubject:\n\tAccount Name:\t${installedBy}`,
-      undefined, installedBy);
+      `Service File Name:\t${binaryPath}\n\tService Type:\t${type}\n\tService Start Type:\t${start}\n\t` +
+      `Service Account:\t${account}\n\nSubject:\n\tAccount Name:\t${installedBy}`,
+      {
+        ServiceName: serviceName, ServiceFileName: binaryPath, ServiceType: type, ServiceStartType: start,
+        ServiceAccount: account, ...splitAccount(installedBy),
+      }, installedBy);
+  }
+
+  systemTimeChanged(actor: string, previousMs: number, newMs: number, processId: number, processName: string): void {
+    const stamp = nanosecondStamp;
+    this.record(SECURITY_EVENT.SYSTEM_TIME_CHANGED, 'SuccessAudit', {
+      ...this.subjectFields(actor),
+      PreviousTime: stamp(previousMs), NewTime: stamp(newMs),
+      ProcessId: `0x${processId.toString(16)}`, ProcessName: processName,
+    });
+  }
+
+  firewallRuleChanged(change: 'added' | 'modified' | 'deleted', ruleId: string, ruleName: string, profile: string): void {
+    const eventId = change === 'added' ? SECURITY_EVENT.FIREWALL_RULE_ADDED
+      : change === 'modified' ? SECURITY_EVENT.FIREWALL_RULE_MODIFIED : SECURITY_EVENT.FIREWALL_RULE_DELETED;
+    this.record(eventId, 'SuccessAudit', { ProfileChanged: profile, RuleId: ruleId, RuleName: ruleName });
+  }
+
+  firewallStarted(
+    profiles: ReadonlyArray<FirewallStartProfile>,
+    rules: ReadonlyArray<{ ruleId: string; ruleName: string }>,
+    unapplied: ReadonlyArray<{ ruleId: string; ruleName: string; attribute: string }>,
+  ): void {
+    for (const p of profiles) {
+      this.record(SECURITY_EVENT.FIREWALL_POLICY_ACTIVE, 'SuccessAudit', {
+        GroupPolicyApplied: 'No', Profile: p.profile, OperationMode: p.operationMode,
+        RemoteAdminEnabled: 'Disabled', MulticastFlowsEnabled: p.multicastFlows,
+        LogDroppedPacketsEnabled: p.logDropped, LogSuccessfulConnectionsEnabled: p.logSuccessful,
+      });
+    }
+    for (const r of rules) {
+      this.record(SECURITY_EVENT.FIREWALL_RULE_LISTED, 'SuccessAudit', { ProfileUsed: 'Public', RuleId: r.ruleId, RuleName: r.ruleName });
+    }
+    for (const r of unapplied) this.firewallRuleNotApplied(r.ruleId, r.ruleName, r.attribute);
+  }
+
+  firewallRuleNotApplied(ruleId: string, ruleName: string, attribute: string): void {
+    this.record(SECURITY_EVENT.FIREWALL_RULE_NOT_APPLIED, 'FailureAudit', { RuleId: ruleId, RuleName: ruleName, RuleAttr: attribute });
+  }
+
+  firewallReset(): void {
+    this.record(SECURITY_EVENT.FIREWALL_RESET, 'SuccessAudit', {});
+  }
+
+  firewallSettingChanged(profile: string, setting: string, value: string): void {
+    this.record(SECURITY_EVENT.FIREWALL_SETTING_CHANGED, 'SuccessAudit', { ProfileChanged: profile, SettingType: setting, SettingValue: value });
   }
 
   // ─── Internals ─────────────────────────────────────────────────────────

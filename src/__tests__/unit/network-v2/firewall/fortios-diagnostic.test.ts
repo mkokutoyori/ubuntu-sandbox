@@ -94,10 +94,10 @@ async function laboratoire() {
     'set dst 0.0.0.0 0.0.0.0', 'set gateway 203.0.113.10', 'set device "port2"',
     'next', 'end');
 
-  await runOn(poste, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
-  await runOn(internet, ['ip link set eth0 up', 'ip addr add 203.0.113.10/24 dev eth0',
-    'ip route add default via 203.0.113.1']);
+  await runOn(poste, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(internet, ['sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.10/24 dev eth0',
+    'sudo ip route add default via 203.0.113.1']);
 
   return { fw, sh, poste, internet };
 }
@@ -232,13 +232,14 @@ describe('diagnose debug flow', () => {
   it('L5 : un refus designe la regle implicite par `policy 0`', async () => {
     const { sh, poste } = await laboratoire();
 
-    await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
-    const vu = run(sh,
+    run(sh,
       'diagnose debug reset',
       'diagnose debug flow filter addr 192.168.1.10',
       'diagnose debug flow show function-name enable',
       'diagnose debug flow trace start 10',
       'diagnose debug enable');
+    await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
+    const vu = run(sh, 'diagnose debug enable');
 
     expect(vu).toContain('Denied by forward policy check (policy 0)');
   });
@@ -272,13 +273,15 @@ describe('diagnose debug flow', () => {
   it('`show function-name enable` ajoute le nom de fonction et sa ligne', async () => {
     const { sh, poste } = await laboratoire();
     politique(sh);
-    await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
-
-    const sans = run(sh, 'diagnose debug reset',
+    run(sh, 'diagnose debug reset', 'diagnose debug flow show function-name disable',
       'diagnose debug flow trace start 10', 'diagnose debug enable');
-    const avec = run(sh, 'diagnose debug reset',
+    await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
+    const sans = run(sh, 'diagnose debug enable');
+    run(sh, 'diagnose debug reset',
       'diagnose debug flow show function-name enable',
       'diagnose debug flow trace start 10', 'diagnose debug enable');
+    await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
+    const avec = run(sh, 'diagnose debug enable');
 
     expect(sans).not.toContain('func=');
     expect(avec).toContain('func=print_pkt_detail line=5590');
@@ -299,11 +302,10 @@ describe('diagnose debug flow', () => {
   it('`diagnose debug reset` oublie le filtre', async () => {
     const { sh, poste } = await laboratoire();
     politique(sh);
-    await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
-
     run(sh, 'diagnose debug flow filter addr 10.99.99.99');
-    const vu = run(sh, 'diagnose debug reset',
-      'diagnose debug flow trace start 10', 'diagnose debug enable');
+    run(sh, 'diagnose debug reset', 'diagnose debug flow trace start 10', 'diagnose debug enable');
+    await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
+    const vu = run(sh, 'diagnose debug enable');
 
     expect(vu).toContain('received a packet');
   });
@@ -547,7 +549,7 @@ describe('les journaux', () => {
   it('`set format csv` change la mise en forme', async () => {
     const { sh, poste } = await laboratoire();
     run(sh, 'config log setting', 'set fwpolicy-implicit-log enable', 'end');
-    run(sh, 'config log syslogd setting', 'set format csv', 'end');
+    run(sh, 'config log syslogd setting', 'set status enable', 'set format csv', 'end');
 
     await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
     const vu = run(sh, 'execute log display');
@@ -559,7 +561,7 @@ describe('les journaux', () => {
   it('`set format cef` rend un en-tete CEF', async () => {
     const { sh, poste } = await laboratoire();
     run(sh, 'config log setting', 'set fwpolicy-implicit-log enable', 'end');
-    run(sh, 'config log syslogd setting', 'set format cef', 'end');
+    run(sh, 'config log syslogd setting', 'set status enable', 'set format cef', 'end');
 
     await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
     const vu = run(sh, 'execute log display');
@@ -573,7 +575,7 @@ describe('les journaux', () => {
   it('`set format rfc5424` rend une priorite et un horodatage', async () => {
     const { sh, poste } = await laboratoire();
     run(sh, 'config log setting', 'set fwpolicy-implicit-log enable', 'end');
-    run(sh, 'config log syslogd setting', 'set format rfc5424', 'end');
+    run(sh, 'config log syslogd setting', 'set status enable', 'set format rfc5424', 'end');
 
     await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
     const vu = run(sh, 'execute log display');
@@ -606,17 +608,6 @@ describe('les journaux', () => {
     expect(enregistrements(vu)).toHaveLength(1);
   });
 
-  it('`execute log delete-all` vide le magasin', async () => {
-    const { sh, poste } = await laboratoire();
-    run(sh, 'config log setting', 'set fwpolicy-implicit-log enable', 'end');
-
-    await pingOnSimulatedClock(poste, 'ping -c 1 203.0.113.10');
-    const efface = run(sh, 'execute log delete-all');
-
-    expect(efface).toMatch(/[1-9]\d* log entries deleted/);
-    expect(run(sh, 'execute log display')).toBe('0 logs found.\n0 logs returned.');
-  });
-
   it('le journal memoire est circulaire et borne', async () => {
     const { fw, sh } = await laboratoire();
 
@@ -630,6 +621,6 @@ describe('les journaux', () => {
 
     const vu = run(sh, 'execute log filter category nimportequoi');
 
-    expect(vu).toContain('value parse error');
+    expect(vu).toContain('Available categories:');
   });
 });

@@ -1345,7 +1345,7 @@ web.banquehorizon.com.	3600	IN	A	203.0.113.20
 ;; Query time: 0 msec
 ;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)
 ;; WHEN: Wed Nov 04 20:12:19 UTC 2026
-;; MSG SIZE  rcvd: 152
+;; MSG SIZE  rcvd: 180
 ```
 
 Compare avec l'étape 3 : **la réponse est la même** (le même alias, la même adresse), mais la ligne `SERVER` a changé. Elle dit maintenant `10.20.20.53` : c'est bien `DNS-RES` qui t'a répondu, sans passer par le programme local. La taille du message change aussi (152 octets au lieu de 84), ce qui montre que ce n'est pas le même interlocuteur qui a rédigé la réponse.
@@ -1390,6 +1390,7 @@ dig @203.0.113.10 banquehorizon.com MX +norecurse +noall +comments +answer +auth
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 banquehorizon.com.	3600	IN	MX	20 mail2.banquehorizon.com.
 banquehorizon.com.	3600	IN	MX	10 mail.banquehorizon.com.
@@ -1623,13 +1624,32 @@ cat /etc/resolv.conf
 ```
 # This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).
 # Do not edit.
+#
+# This file might be symlinked as /etc/resolv.conf. If you're looking at
+# /etc/resolv.conf and seeing this text, you have followed the symlink.
+#
+# This is a dynamic resolv.conf file for connecting local clients to the
+# internal DNS stub resolver of systemd-resolved. This file lists all
+# configured search domains.
+#
+# Run "resolvectl status" to see details about the uplink DNS servers
+# currently in use.
+#
+# Third party programs should typically not access this file directly, but only
+# through the symlink at /etc/resolv.conf. To manage man:resolv.conf(5) in a
+# different way, replace this symlink by a static file or a different symlink.
+#
+# See man:systemd-resolved.service(8) for details about the supported modes of
+# operation for /etc/resolv.conf.
 
 nameserver 127.0.0.53
+options edns0 trust-ad
 search horizon.local
 ```
 
-- Les deux premières lignes commencent par `#` : ce sont des **commentaires** (la machine les ignore). Elles signalent que le fichier est géré automatiquement, par `systemd-resolved`.
+- Toutes les lignes du début commencent par `#` : ce sont des **commentaires** (la machine les ignore). Ils expliquent que le fichier est géré automatiquement, par `systemd-resolved`, et qu'il ne faut pas le modifier à la main. Trois lignes seulement comptent, tout en bas.
 - `nameserver 127.0.0.53` : le serveur DNS de la machine. **Mais ce n'est pas un vrai serveur** : `127.0.0.53` est une adresse qui désigne la machine elle-même. Un petit programme y écoute ; on l'appelle le **stub** (§ I.8).
+- `options edns0 trust-ad` : deux réglages techniques pour les programmes qui parlent au stub. Tu peux les ignorer.
 - `search horizon.local` : le *suffixe de recherche* (TP 6).
 
 Pourquoi ce détour ? Parce que les vrais serveurs changent : le DHCP peut en donner de nouveaux à chaque connexion. Plutôt que de réécrire un fichier, le système laisse **le stub** les connaître et garde le fichier immuable. Le stub a un autre avantage : il garde en cache les réponses du poste (TP 21).
@@ -1650,23 +1670,18 @@ resolvectl status
 
 ```
 Global
-       LLMNR setting: yes
-MulticastDNS setting: no
-  DNSOverTLS setting: no
-      DNSSEC setting: allow-downgrade
+       Protocols: -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
 resolv.conf mode: stub
 
 Link 2 (eth0)
-       LLMNR setting: yes
-MulticastDNS setting: no
-  DNSOverTLS setting: no
-      DNSSEC setting: allow-downgrade
-  Current DNS Server: 10.20.20.10
-         DNS Servers: 10.20.20.10 10.20.20.53
-          DNS Domain: horizon.local
+    Current Scopes: DNS
+         Protocols: +DefaultRoute +LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
+Current DNS Server: 10.20.20.10
+       DNS Servers: 10.20.20.10 10.20.20.53
+        DNS Domain: horizon.local
 ```
 
-- `Current DNS Server: 10.20.20.10` : le serveur qui a répondu en dernier (`DC1`).
+- `Current DNS Server: 10.20.20.10` : le serveur qui a répondu en dernier (`DC1`). Cette ligne n'apparaît qu'après une première question.
 - `DNS Servers: 10.20.20.10 10.20.20.53` : la **liste** des serveurs, dans l'ordre où on les essaie. C'est le DHCP qui l'a fournie (§ II.3, partie B).
 - `DNS Domain: horizon.local` : le suffixe de recherche.
 
@@ -1805,7 +1820,7 @@ dig intranet +noall +comments +question
 
 ```
 ;; Got answer:
-;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 40
+;; ->>HEADER<<- opcode: QUERY, status: SERVFAIL, id: 40
 ;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1
 
 ;; OPT PSEUDOSECTION:
@@ -1814,7 +1829,7 @@ dig intranet +noall +comments +question
 ;intranet.			IN	A
 ```
 
-`status: NXDOMAIN` : le nom n'existe pas. Regarde la section question : `dig` a demandé `intranet.` et non `intranet.horizon.local.`. Le point final désigne la racine, c'est-à-dire un nom **sans suffixe**. `dig` prend ce que tu écris à la lettre ; or aucun domaine nommé simplement `intranet` n'existe à la racine.
+`status: SERVFAIL` : le stub n'a pas pu répondre. Regarde la section question : `dig` a demandé `intranet.` et non `intranet.horizon.local.`. Le point final désigne la racine, c'est-à-dire un nom **sans suffixe**. `dig` prend ce que tu écris à la lettre ; or le stub refuse d'envoyer à un serveur DNS un nom d'**un seul mot** : un tel nom ne désigne jamais une machine sur Internet, et le transmettre ferait fuiter les noms internes de la banque.
 
 **Étape 6 — Demander à `dig` de compléter : `+search`.**
 
@@ -1844,7 +1859,7 @@ Cette fois, `NOERROR` : la question est devenue `intranet.horizon.local.` et la 
 
 ⚠️ **Attention** — Un suffixe automatique est pratique et **dangereux**. Si `intranet.horizon.local` n'existait pas, le poste pourrait essayer le suffixe suivant de sa liste, par exemple `intranet.com`. Un nom court mal tapé peut ainsi tomber sur le site d'un tiers. Réduis la liste des suffixes au strict nécessaire.
 
-🆘 **Si ça ne marche pas.** À l'étape 6, `NXDOMAIN` malgré `+search` : le fichier `/etc/resolv.conf` n'a pas de ligne `search` (relis l'étape 1 du TP 5).
+🆘 **Si ça ne marche pas.** À l'étape 6, `SERVFAIL` malgré `+search` : le fichier `/etc/resolv.conf` n'a pas de ligne `search` (relis l'étape 1 du TP 5).
 
 **🧠 Ce que tu viens d'apprendre.**
 
@@ -2023,6 +2038,7 @@ dig @127.0.0.1 www.banquehorizon.com +norecurse +noall +comments +authority +add
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; AUTHORITY SECTION:
 com.			86400	IN	NS	a.nic.com.
 
@@ -2081,6 +2097,7 @@ On a ajouté `+answer` pour afficher la section réponse.
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 www.banquehorizon.com.	3600	IN	CNAME	web.banquehorizon.com.
 web.banquehorizon.com.	3600	IN	A	203.0.113.20
@@ -2161,6 +2178,7 @@ dig @127.0.0.1 www.banquehorizon.com +norecurse +noall +comments +authority +add
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; AUTHORITY SECTION:
 .			3600000	IN	NS	a.root-servers.net.
 ```
@@ -2181,6 +2199,7 @@ dig @127.0.0.1 www.banquehorizon.com +noall +comments +answer
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 www.banquehorizon.com.	3600	IN	CNAME	web.banquehorizon.com.
 web.banquehorizon.com.	3600	IN	A	203.0.113.20
@@ -2202,6 +2221,7 @@ dig @127.0.0.1 www.banquehorizon.com +norecurse +noall +comments +answer
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 www.banquehorizon.com.	3600	IN	CNAME	web.banquehorizon.com.
 web.banquehorizon.com.	3600	IN	A	203.0.113.20
@@ -2268,13 +2288,14 @@ dig @203.0.113.10 google.com
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; QUESTION SECTION:
 ;google.com.			IN	A
 
 ;; Query time: 0 msec
 ;; SERVER: 203.0.113.10#53(203.0.113.10) (UDP)
 ;; WHEN: Wed Nov 04 11:05:45 UTC 2026
-;; MSG SIZE  rcvd: 39
+;; MSG SIZE  rcvd: 67
 ```
 
 `status: REFUSED` : « ce n'est pas mon rayon, et je ne fais pas la récursion pour toi ». Il n'a même pas essayé de t'aider (`ANSWER: 0`, `AUTHORITY: 0`).
@@ -2837,6 +2858,7 @@ dig @10.20.20.53 nexiste.banquehorizon.com +noall +comments +authority
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; AUTHORITY SECTION:
 banquehorizon.com.	3600	IN	SOA	ns1.banquehorizon.com. hostmaster.banquehorizon.com. 2026103101 7200 900 1209600 3600
 ```
@@ -2859,6 +2881,7 @@ dig @10.20.20.53 web.banquehorizon.com AAAA +noall +comments +authority
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; AUTHORITY SECTION:
 banquehorizon.com.	3600	IN	SOA	ns1.banquehorizon.com. hostmaster.banquehorizon.com. 2026103101 7200 900 1209600 3600
 ```
@@ -3256,8 +3279,8 @@ ss -ulnp | grep named
 Cette ligne combine deux commandes avec le symbole `|` (le « tube », *pipe*) : la sortie de la première est donnée à la seconde. `ss` liste les connexions réseau ; `-ulnp` signifie *UDP*, *listening* (en écoute), *numérique* (pas de noms), *processus* (qui écoute). `grep named` ne garde que les lignes qui contiennent `named`.
 
 ```
-UNCONN 0      0            0.0.0.0:53         0.0.0.0:*    users:(("named",pid=43,fd=3))          
-UNCONN 0      0               [::]:53            [::]:*    users:(("named",pid=43,fd=4))          
+UNCONN 0      0            0.0.0.0:53        0.0.0.0:*    users:(("named",pid=52,fd=3))          
+UNCONN 0      0               [::]:53           [::]:*    users:(("named",pid=52,fd=4))          
 ```
 
 `UNCONN` : en écoute (UDP n'a pas de connexion). `0.0.0.0:53` : sur **toutes** les adresses IPv4 de la machine, au port `53`, celui du DNS. `[::]:53` : la même chose pour l'IPv6 (les crochets entourent une adresse IPv6, qui contient elle-même des deux-points). `users:(("named",…))` : c'est le programme `named` qui écoute sur les deux.
@@ -3524,10 +3547,10 @@ sudo grep named /var/log/syslog | tail -4
 `/var/log/syslog` est le journal du système. `grep named` garde les lignes qui parlent de `named`, et `tail -4` ne garde que les **quatre dernières**.
 
 ```
-Nov  4 20:16:01 NS1-BANK systemd: Started named.service.
-Nov  4 20:27:02 NS1-BANK named[43]: dns_rdata_fromtext: /etc/bind/db.banquehorizon.com:17: near 'oops': extra input text
-Nov  4 20:27:02 NS1-BANK named[43]: zone banquehorizon.com/IN: loading from master file /etc/bind/db.banquehorizon.com failed: extra input text
-Nov  4 20:27:02 NS1-BANK named[43]: zone banquehorizon.com/IN: not loaded due to errors.
+Nov  4 20:16:01 NS1-BANK systemd[1]: named.service: Deactivated successfully.
+Nov  4 20:27:02 NS1-BANK named[40]: dns_rdata_fromtext: /etc/bind/db.banquehorizon.com:17: near 'oops': extra input text
+Nov  4 20:27:02 NS1-BANK named[40]: zone banquehorizon.com/IN: loading from master file /etc/bind/db.banquehorizon.com failed: extra input text
+Nov  4 20:27:02 NS1-BANK named[40]: zone banquehorizon.com/IN: not loaded due to errors.
 ```
 
 Voilà l'échec : `not loaded due to errors`. Il est dans le **journal**, pas dans la réponse de `rndc`. (Les dates à gauche sont celles de ta machine : elles seront différentes.)
@@ -3560,6 +3583,7 @@ dig @203.0.113.10 mail.banquehorizon.com +noall +comments +answer
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 mail.banquehorizon.com.	3600	IN	A	203.0.113.25
 ```
@@ -3797,6 +3821,7 @@ dig @10.20.20.53 www.banquehorizon.com +noall +comments
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ```
 
 `status: REFUSED` : le résolveur **refuse**. Regarde aussi les drapeaux : `qr rd`, **sans `ra`**. Il n'offre pas la récursion à *ce* client. C'est une réponse **explicite**, que le client peut afficher et journaliser.
@@ -3999,14 +4024,14 @@ Get-DnsServerResourceRecord -ZoneName horizon.local
 ```
 
 ```
-HostName    RecordType Type          Timestamp TimeToLive RecordData                                                           
---------    ---------- ----          --------- ---------- ----------                                                           
-@           SOA           6                          3600 [8][900][600][86400][3600] ns1.horizon.local hostmaster.horizon.local
-dc1         A             1                          3600 10.20.20.10                                                          
-dns-res     A             1                          3600 10.20.20.53                                                          
-intranet    CNAME         5                          3600 dc1.horizon.local                                                    
-pc-guichet1 A             1 11/4/2026 11:01 AM       1200 10.20.10.50                                                          
-pc-guichet2 A             1 11/4/2026 11:01 AM       1200 10.20.10.51                                                          
+HostName    RecordType Type             Timestamp TimeToLive RecordData                                                           
+--------    ---------- ----             --------- ---------- ----------                                                           
+@           SOA           6                             3600 [8][900][600][86400][3600] ns1.horizon.local hostmaster.horizon.local
+dc1         A             1                             3600 10.20.20.10                                                          
+dns-res     A             1                             3600 10.20.20.53                                                          
+intranet    CNAME         5                             3600 dc1.horizon.local                                                    
+pc-guichet1 A             1 11/4/2026 11:00:00 AM       1200 10.20.10.50                                                          
+pc-guichet2 A             1 11/4/2026 11:00:00 AM       1200 10.20.10.51                                                          
 ```
 
 Les trois premières fiches (`dc1`, `dns-res`, `intranet`) ont été saisies à la main. En revanche `pc-guichet1` et `pc-guichet2` ont un **`Timestamp`** rempli et un TTL court (`1200`, soit 20 minutes) : ces fiches ont été **inscrites toutes seules** par le serveur DHCP quand il a distribué leurs adresses (TP 29). La colonne `Timestamp` sert à distinguer, d'un coup d'œil, les fiches automatiques des fiches manuelles.
@@ -4573,6 +4598,7 @@ dig @203.0.113.10 www.exemple.test +norecurse +noall +comments +answer
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 www.exemple.test.	3600	IN	A	203.0.113.40
 ```
@@ -4595,6 +4621,7 @@ dig @10.20.20.53 www.exemple.test +noall +comments +answer +authority
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; AUTHORITY SECTION:
 .			10800	IN	SOA	a.root-servers.net. hostmaster.root-servers.net. 2026103101 1800 900 604800 86400
 ```
@@ -4650,6 +4677,7 @@ dig @10.20.20.53 www.exemple.test +noall +comments +answer +authority
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 www.exemple.test.	3600	IN	A	203.0.113.40
 
@@ -4729,6 +4757,7 @@ dig @10.20.20.53 www.exemple.test +noall +comments
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ```
 
 `NXDOMAIN` : le laboratoire est revenu à l'état d'avant le TP.
@@ -4802,7 +4831,7 @@ web.banquehorizon.com.	3600	IN	A	203.0.113.20
 ;; Query time: 0 msec
 ;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)
 ;; WHEN: Wed Nov 04 10:28:50 UTC 2026
-;; MSG SIZE  rcvd: 152
+;; MSG SIZE  rcvd: 180
 ```
 
 `DNS-RES` n'avait rien en mémoire : il a dû **descendre l'arbre** (TP 7) pour répondre. La réponse porte le TTL d'origine, celui de la zone : `3600`.
@@ -4872,6 +4901,7 @@ Tu as déjà vu cette commande au TP 13.
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; AUTHORITY SECTION:
 banquehorizon.com.	3600	IN	SOA	ns1.banquehorizon.com. hostmaster.banquehorizon.com. 2026103101 7200 900 1209600 3600
 ```
@@ -4892,6 +4922,7 @@ dig @10.20.20.53 web.banquehorizon.com AAAA +noall +comments +authority
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; AUTHORITY SECTION:
 banquehorizon.com.	3600	IN	SOA	ns1.banquehorizon.com. hostmaster.banquehorizon.com. 2026103101 7200 900 1209600 3600
 ```
@@ -4917,6 +4948,7 @@ dig @10.20.20.53 nexiste.banquehorizon.com +noall +comments +authority
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; AUTHORITY SECTION:
 banquehorizon.com.	3595	IN	SOA	ns1.banquehorizon.com. hostmaster.banquehorizon.com. 2026103101 7200 900 1209600 3600
 ```
@@ -5386,6 +5418,7 @@ dig @10.20.20.53 www.broken.com +noall +comments
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ```
 
 Le résolveur a suivi la délégation, a interrogé `203.0.113.99`, n'a obtenu **aucune réponse**, et a fini par répondre `status: SERVFAIL` à ton poste.
@@ -5423,10 +5456,11 @@ dig @10.20.20.53 www.broken.com +noall +comments +stats
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; Query time: 0 msec
 ;; SERVER: 10.20.20.53#53(10.20.20.53) (UDP)
 ;; WHEN: Wed Nov 04 10:29:02 UTC 2026
-;; MSG SIZE  rcvd: 43
+;; MSG SIZE  rcvd: 71
 ```
 
 Même `SERVFAIL`, mais cette fois **instantanément** : le résolveur n'a pas retenté d'interroger le serveur fantôme, il a répondu depuis la mémoire de son échec. Sans cette mémoire, un client insistant ferait relancer une résolution vouée à l'échec à chaque tentative, avec un délai d'attente à chaque fois.
@@ -5457,6 +5491,7 @@ dig @10.20.20.53 www.broken.com +noall +comments
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ```
 
 Cette fois `NXDOMAIN`, et non plus `SERVFAIL` : `named` a redémarré avec un cache vide, et `com` ne délègue plus rien. Le domaine n'existe plus.
@@ -5725,6 +5760,7 @@ dig @203.0.113.10 dc1.horizon.local +noall +comments
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ```
 
 `status: REFUSED` : `NS1-BANK` ne connaît pas ce nom et, n'étant pas un résolveur, refuse de le chercher (TP 9). Le nom interne reste interne.
@@ -5769,19 +5805,19 @@ Get-DhcpServerv4Lease -ScopeId 10.20.10.0
 IPAddress       : 10.20.10.50
 ClientId        : 02:00:00:00:00:6F
 ScopeId         : 10.20.10.0
-LeaseExpiryTime : 11/12/2026 10:26 AM
+LeaseExpiryTime : 11/12/2026 10:26:38 AM
 AddressState    : Active
 
 IPAddress       : 10.20.10.51
 ClientId        : 02:00:00:00:00:73
 ScopeId         : 10.20.10.0
-LeaseExpiryTime : 11/12/2026 10:26 AM
+LeaseExpiryTime : 11/12/2026 10:26:38 AM
 AddressState    : Active
 
 IPAddress       : 10.20.10.52
 ClientId        : 02:00:00:00:00:77
 ScopeId         : 10.20.10.0
-LeaseExpiryTime : 11/12/2026 10:26 AM
+LeaseExpiryTime : 11/12/2026 10:26:38 AM
 AddressState    : Active
 ```
 
@@ -5795,17 +5831,19 @@ Get-DnsServerResourceRecord -ZoneName horizon.local
 ```
 
 ```
-HostName    RecordType Type          Timestamp TimeToLive RecordData                                                           
---------    ---------- ----          --------- ---------- ----------                                                           
-@           SOA           6                          3600 [8][900][600][86400][3600] ns1.horizon.local hostmaster.horizon.local
-dc1         A             1                          3600 10.20.20.10                                                          
-dns-res     A             1                          3600 10.20.20.53                                                          
-intranet    CNAME         5                          3600 dc1.horizon.local                                                    
-pc-guichet1 A             1 11/4/2026 10:26 AM       1200 10.20.10.50                                                          
-pc-guichet2 A             1 11/4/2026 10:26 AM       1200 10.20.10.51                                                          
+HostName    RecordType Type             Timestamp TimeToLive RecordData                                                           
+--------    ---------- ----             --------- ---------- ----------                                                           
+@           SOA           6                             3600 [8][900][600][86400][3600] ns1.horizon.local hostmaster.horizon.local
+dc1         A             1                             3600 10.20.20.10                                                          
+dns-res     A             1                             3600 10.20.20.53                                                          
+intranet    CNAME         5                             3600 dc1.horizon.local                                                    
+pc-guichet1 A             1 11/4/2026 10:00:00 AM       1200 10.20.10.50                                                          
+pc-guichet2 A             1 11/4/2026 10:00:00 AM       1200 10.20.10.51                                                          
 ```
 
 Tu as vu cette commande au TP 17. Les deux dernières lignes sont les postes `pc-guichet1` et `pc-guichet2`. Ce n'est pas un administrateur qui les a écrits : le serveur DHCP les a **inscrits lui-même** dans la zone dès qu'il a distribué leurs adresses. Reconnais-les à leur `Timestamp` rempli et à leur TTL court (`1200`). C'est l'**enregistrement dynamique**.
+
+Remarque que l'heure de ce `Timestamp` est ronde (`10:00:00`), alors que le bail a été accordé à `10:26:38`. Ce n'est pas une erreur : le serveur DNS de Windows note cet horodatage **à l'heure près**. Il ne lui sert qu'à décider, en jours, quand une fiche est devenue trop vieille pour être gardée ; une précision à la seconde ne lui apporterait rien.
 
 **Étape 3 — Rendre l'adresse du poste.**
 
@@ -6347,13 +6385,14 @@ dig @203.0.113.10 mail.banquehorizon.com +tcp +noall +comments +answer +stats
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ;; ANSWER SECTION:
 mail.banquehorizon.com.	3600	IN	A	203.0.113.25
 
 ;; Query time: 0 msec
 ;; SERVER: 203.0.113.10#53(203.0.113.10) (TCP)
 ;; WHEN: Wed Nov 04 10:29:31 UTC 2026
-;; MSG SIZE  rcvd: 135
+;; MSG SIZE  rcvd: 163
 ```
 
 `+tcp` force le TCP même pour une petite question : `(TCP)` à la fin. Il n'y a rien à tronquer ; on a seulement choisi le mode.
@@ -6376,6 +6415,7 @@ dig @203.0.113.10 many.banquehorizon.com +bufsize=1232 +norecurse +noall +commen
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ```
 
 `ANSWER: 60`, **pas de `tc`**, et aucune bascule en TCP : tout est arrivé en un seul datagramme UDP. (La valeur 1232 est celle recommandée pour éviter que les paquets soient fragmentés par IP.)
@@ -6397,14 +6437,19 @@ Lis cette commande en quatre temps :
 4. `sleep 1; sudo pkill tcpdump; sleep 1` arrête la capture.
 
 ```
-[1] 45
+[1] 42
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 ;; Truncated, retrying in TCP mode.
 ;; Got answer:
 ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 52
 ;; flags: qr aa; QUERY: 1, ANSWER: 60, AUTHORITY: 2, ADDITIONAL: 2
+11 packets captured
+11 packets received by filter
+0 packets dropped by kernel
+[1]+  Done                    sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53
 ```
 
-Tu retrouves la réponse de l'étape 3 (la bascule en TCP). Le `[1] 45` est le numéro de la tâche en arrière-plan. Maintenant, relis la capture :
+Tu retrouves la réponse de l'étape 3 (la bascule en TCP). Le `[1] 42` est le numéro de la tâche en arrière-plan, et la dernière ligne, `Done`, annonce sa fin. Entre les deux, `tcpdump` parle lui aussi : il dit sur quelle carte il écoute (`listening on eth0`) puis, quand tu l'arrêtes, combien de paquets il a retenus (`11 packets captured`). Maintenant, relis la capture :
 
 ```
 # sur PC-CONSEILLER
@@ -6457,12 +6502,16 @@ sudo tcpdump -ni eth0 -w /tmp/dns2.pcap port 53 & sleep 1; dig @10.20.20.53 mail
 ```
 
 ```
-[1]+  Done                sudo tcpdump -ni eth0 -w /tmp/dns.pcap port 53
-[2] 47
+[1] 44
+tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 203.0.113.26
+2 packets captured
+2 packets received by filter
+0 packets dropped by kernel
+[1]+  Done                    sudo tcpdump -ni eth0 -w /tmp/dns2.pcap port 53
 ```
 
-(La première ligne, `Done`, est la fin de la capture précédente.) Relis :
+(La dernière ligne, `Done`, est bash qui annonce la fin de la capture, juste avant de te rendre l'invite.) Relis :
 
 ```
 # sur PC-CONSEILLER
@@ -6471,8 +6520,8 @@ sudo tcpdump -nr /tmp/dns2.pcap
 
 ```
 reading from file /tmp/dns2.pcap, link-type EN10MB (Ethernet), snapshot length 262144
-10:29:29.844169 IP 10.20.10.52.59334 > 10.20.20.53.53: 53+ [1au] A? mail2.banquehorizon.com. (52)
-10:29:29.851316 IP 10.20.20.53.53 > 10.20.10.52.59334: 53 1/2/3 A 203.0.113.26 (136)
+10:29:29.844169 IP 10.20.10.52.59334 > 10.20.20.53.53: 53+ [1au] A? mail2.banquehorizon.com. (64)
+10:29:29.851316 IP 10.20.20.53.53 > 10.20.10.52.59334: 53 1/2/3 A 203.0.113.26 (164)
 ```
 
 **Deux paquets seulement** : une question (`53+ [1au] A? …`, où `+` = récursion demandée et `[1au]` = l'extension EDNS), une réponse (`53 1/2/3 A 203.0.113.26`). Pas de poignée de main : c'est UDP, léger. Voilà ce que fait le DNS au quotidien.
@@ -6544,9 +6593,11 @@ Les options de `curl` : `-s` (*silent*) supprime les messages de progression, et
 ```
 HTTP/1.1 301 Moved Permanently
 Server: nginx/1.24.0
+Date: Wed, 04 Nov 2026 10:22:31 GMT
 Content-Type: text/html
-Location: https://www.banquehorizon.com/
 Content-Length: 169
+Connection: keep-alive
+Location: https://www.banquehorizon.com/
 ```
 
 La première ligne : `HTTP/1.1 301 Moved Permanently`. Le code `301` veut dire « cette page a **déménagé** ». La ligne `Location: https://www.banquehorizon.com/` dit où : c'est la **version sécurisée** (HTTPS) du même site. Le serveur n'a pas servi la page, il a **redirigé** vers HTTPS.
@@ -6563,14 +6614,16 @@ Une option de plus : `-k` dit à `curl` d'**ignorer la vérification du certific
 ```
 HTTP/1.1 200 OK
 Server: nginx/1.24.0
+Date: Wed, 04 Nov 2026 10:22:31 GMT
 Content-Type: text/html
+Content-Length: 1508
+Last-Modified: Wed, 04 Nov 2026 10:22:24 GMT
+Connection: keep-alive
+ETag: "6aeb0760-5e4"
 Strict-Transport-Security: max-age=31536000; includeSubDomains
 X-Frame-Options: DENY
 Cache-Control: no-store
-Last-Modified: Wed, 04 Nov 2026 10:22:24 GMT
-ETag: "6aeb0760-5e4"
 Accept-Ranges: bytes
-Content-Length: 1508
 ```
 
 `200 OK` : la page est servie. Remarque deux choses. D'abord, le nom `ebanking` mène à la **même machine** que `www`, mais la réponse n'est pas la même (pas de redirection, une autre page de 1 508 octets). Ensuite, le serveur ajoute des en-têtes de **sécurité** (`Strict-Transport-Security`, `X-Frame-Options`, `Cache-Control: no-store`) propres à ce site.
@@ -6806,7 +6859,7 @@ resolvectl status | grep 'Current DNS'
 ```
 
 ```
-  Current DNS Server: 10.20.20.53
+Current DNS Server: 10.20.20.53
 ```
 
 `Current DNS Server: 10.20.20.53` : le poste a **basculé** sur son deuxième serveur, `DNS-RES`. L'utilisateur n'a rien vu.
@@ -6930,6 +6983,7 @@ dig @203.0.113.10 www.exemple.test +noall +comments
 
 ;; OPT PSEUDOSECTION:
 ; EDNS: version: 0, flags:; udp: 1232
+; COOKIE: 1b1a439c0d0e1f53010000006b1fe40893300d79f6e03534 (good)
 ```
 
 Attendu : `status: REFUSED`. Si le serveur répondait, il serait utilisable par n'importe qui pour des attaques par amplification (TP 9).

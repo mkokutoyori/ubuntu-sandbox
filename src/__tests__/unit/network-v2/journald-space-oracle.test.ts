@@ -125,7 +125,6 @@ function replay(scenario: Scenario): { journald: LinuxJournald; driverRecords: J
     },
   };
   const journald = new LinuxJournald(platform, settings, scenario.startEntries[0].seqnum);
-  (journald as unknown as { bootId: string }).bootId = bootId;
   const driverRecords: JournalRecord[] = [];
   const spaceMessages: JournalRecord[] = [];
   journald.bind();

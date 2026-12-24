@@ -14,6 +14,14 @@ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { UserInfo, GroupInfo, IUserProvider, LocalUserChanges } from '@/powershell/providers/PSProviders';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { securePasswordOf } from './SecurePassword';
+import { NERR_MESSAGES } from '@/network/devices/windows/NerrMessages';
+
+const INVALID_PASSWORD = 'Unable to update the password. The value provided for the new password does not meet the length, complexity, or history requirements of the domain.';
+
+function reportAccountFailure(ctx: CmdletContext, message: string, reported: RegExp): void {
+  if (message === NERR_MESSAGES.get(2245)) ctx.emitError(INVALID_PASSWORD);
+  else if (message && reported.test(message)) ctx.emitError(message);
+}
 
 function requireUsers(ctx: CmdletContext): IUserProvider {
   if (!ctx.providers.users) {
@@ -120,7 +128,7 @@ export class NewLocalUserCmdlet implements ICmdlet {
       description: ctx.named['description'] ? psValueToString(ctx.named['description']) : undefined,
     };
     const msg = users.createUser(name, opts);
-    if (msg && /error|denied|exists/i.test(msg)) ctx.emitError(msg);
+    reportAccountFailure(ctx, msg, /error|denied|exists/i);
     const u = users.getUser(name);
     return u ? userToPSObject(u) : null;
   }
@@ -152,7 +160,7 @@ export class SetLocalUserCmdlet implements ICmdlet {
     if (expires instanceof Date) opts.accountExpires = expires;
 
     const msg = users.setUser(name, opts);
-    if (msg && /error|denied|not found/i.test(msg)) ctx.emitError(msg);
+    reportAccountFailure(ctx, msg, /error|denied|not found/i);
     return null;
   }
 }
@@ -347,9 +355,9 @@ export class GetLocalGroupMemberCmdlet implements ICmdlet {
     if (!group) { ctx.emitError('Get-LocalGroupMember requires -Group'); return null; }
     const members = users.getGroupMembers(group);
     return members.map(u => ({
-      ObjectClass:     'User',
+      ObjectClass:     u.objectClass,
       Name:            u.name,
-      PrincipalSource: 'Local',
+      PrincipalSource: u.principalSource,
       SID:             u.sid,
     })) as PSValue;
   }

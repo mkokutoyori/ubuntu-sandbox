@@ -90,10 +90,10 @@ async function laboratoire() {
     'set dst 0.0.0.0 0.0.0.0', 'set gateway 203.0.113.254', 'set device "port2"',
     'next', 'end');
 
-  await runOn(serveur, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
-  await runOn(client, ['ip link set eth0 up', 'ip addr add 203.0.113.50/24 dev eth0',
-    'ip route add default via 203.0.113.1']);
+  await runOn(serveur, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(client, ['sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.50/24 dev eth0',
+    'sudo ip route add default via 203.0.113.1']);
 
   return { fw, sh, serveur, client };
 }
@@ -113,10 +113,10 @@ async function laboratoireHairpin() {
     'edit "port1"', 'set mode static',
     'set ip 192.168.1.1 255.255.255.0', 'set allowaccess ping', 'next', 'end');
 
-  await runOn(serveur, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
-  await runOn(poste, ['ip link set eth0 up', 'ip addr add 192.168.1.20/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
+  await runOn(serveur, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(poste, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.20/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
 
   return { fw, sh, serveur, poste };
 }
@@ -163,7 +163,7 @@ describe('config firewall ippool', () => {
     run(sh, 'config firewall ippool', 'edit "POOL_SORTIE"',
       'set startip 203.0.113.200', 'set endip 203.0.113.210', 'next', 'end');
 
-    const vu = run(sh, 'get firewall ippool POOL_SORTIE');
+    const vu = run(sh, 'config firewall ippool', 'edit POOL_SORTIE', 'get');
     expect(vu).toMatch(/^type\s+: overload$/m);
     expect(vu).toMatch(/^arp-reply\s+: enable$/m);
   });
@@ -237,7 +237,7 @@ describe('config firewall vip', () => {
     const { sh } = await laboratoire();
 
     run(sh, 'config firewall vip', 'edit "V"',
-      'set extip 203.0.113.100', 'set mappedip "192.168.1.10"');
+      'set extintf "any"', 'set extip 203.0.113.100', 'set mappedip "192.168.1.10"');
     const refuse = run(sh, 'set extport 8080');
     run(sh, 'set portforward enable');
     const accepte = run(sh, 'set extport 8080');
@@ -303,7 +303,7 @@ describe('config firewall vip', () => {
     const { fw, sh } = await laboratoire();
 
     run(sh, 'config firewall vip', 'edit "VIP_WEB"',
-      'set extip 203.0.113.100', 'set mappedip "192.168.1.10"',
+      'set extintf "any"', 'set extip 203.0.113.100', 'set mappedip "192.168.1.10"',
       'set extintf "port2"', 'set portforward enable',
       'set protocol tcp', 'set extport 8080', 'set mappedport 80', 'next', 'end');
     politiqueVersVip(sh);
@@ -340,7 +340,7 @@ describe('config firewall vip', () => {
     const { fw, sh, poste } = await laboratoireHairpin();
 
     run(sh, 'config firewall vip', 'edit "VIP_WEB"',
-      'set extip 203.0.113.100', 'set mappedip "192.168.1.10"', 'next', 'end');
+      'set extintf "any"', 'set extip 203.0.113.100', 'set mappedip "192.168.1.10"', 'next', 'end');
     run(sh, 'config firewall policy', 'edit 1',
       'set srcintf "port1"', 'set dstintf "port1"',
       'set srcaddr "all"', 'set dstaddr "VIP_WEB"',
@@ -373,7 +373,7 @@ describe('les pools de sortie dans une politique', () => {
 
     run(sh, 'config firewall ippool', 'edit "P"',
       'set startip 203.0.113.200', 'next', 'end');
-    run(sh, 'config firewall policy', 'edit 1', 'set nat enable');
+    run(sh, 'config firewall policy', 'edit 1', 'set action accept', 'set nat enable');
     const refuse = run(sh, 'set poolname "P"');
     run(sh, 'set ippool enable');
     const accepte = run(sh, 'set poolname "P"');
@@ -503,7 +503,7 @@ describe('config firewall central-snat-map', () => {
       'set startip 203.0.113.220', 'next', 'end',
       'config firewall central-snat-map', 'edit 1',
       'set srcintf "port1"', 'set dstintf "port2"',
-      'set orig-addr "all"', 'set nat-ippool "POOL_C"', 'next', 'end');
+      'set orig-addr "all"', 'set dst-addr "all"', 'set nat-ippool "POOL_C"', 'next', 'end');
 
     const vu = run(sh, 'show firewall central-snat-map');
     expect(vu).toContain('edit 1');

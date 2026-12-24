@@ -1,6 +1,9 @@
+import { wildcardFqdnMatches } from '../inspection/DnsObservations';
+import { InternetServiceCustoms } from './InternetServiceCustom';
 import {
   addressObjectMatches,
   anyAddress,
+  ipv4RangeOf,
   type AddressMatchContext,
   type AddressObject,
 } from './AddressObject';
@@ -44,6 +47,7 @@ export interface ObjectStoreDeps {
   now?: () => number;
   countryOf?: (ip: string) => string | undefined;
   addressesWithTags?: (filter: string) => readonly string[];
+  observedNames?: (ip: string) => readonly string[];
   externalReferences?: (name: string) => readonly string[];
 }
 
@@ -59,7 +63,9 @@ const DEFAULT_MAX_NESTING = 8;
 
 export class ObjectStore {
   private readonly addresses = new Map<string, AddressObject>();
+  readonly internetServices = new InternetServiceCustoms();
   private readonly services = new Map<string, ServiceObject>();
+  private readonly groupInterfaces = new Map<string, string>();
   private readonly addressGroups = new Map<string, GroupRecord>();
   private readonly serviceGroups = new Map<string, GroupRecord>();
   private readonly deps: ObjectStoreDeps;
@@ -196,16 +202,37 @@ export class ObjectStore {
     return this.matchAddressWithDepth(name, candidate, 0, new Set(), sourceMac);
   }
 
+  matchesInternetServiceCustom(names: readonly string[], destination: string, probe: ServiceProbe): boolean {
+    return this.internetServices.matches(names, destination, probe, {
+      matchesAnyAddress: (addressNames, candidate) => this.matchesAnyAddress(addressNames, candidate),
+    });
+  }
+
   matchesAnyAddress(names: readonly string[], candidate: string, sourceMac?: string): boolean {
     return names.some(name => this.matchesAddress(name, candidate, sourceMac));
   }
 
-  namesVipRule(names: readonly string[], natRuleId: string): boolean {
-    return names.some(name => this.reachesVipRule(name, natRuleId, 0, new Set()));
+  ipv4RangesOf(names: readonly string[], seen: ReadonlySet<string> = new Set()): readonly string[] {
+    return names.flatMap((name) => {
+      if (seen.has(name)) return [];
+      const group = this.addressGroups.get(name);
+      if (group !== undefined) return this.ipv4RangesOf(group.members, new Set([...seen, name]));
+      const address = this.addresses.get(name);
+      return address === undefined ? [] : ipv4RangeOf(address) ?? [];
+    });
+  }
+
+  bindGroupToInterface(name: string, iface: string | undefined): void {
+    if (iface === undefined) this.groupInterfaces.delete(name);
+    else this.groupInterfaces.set(name, iface);
+  }
+
+  namesVipRule(names: readonly string[], natRuleId: string, arrivedOn: readonly string[]): boolean {
+    return names.some(name => this.reachesVipRule(name, natRuleId, arrivedOn, 0, new Set()));
   }
 
   private reachesVipRule(
-    name: string, natRuleId: string, depth: number, seen: Set<string>,
+    name: string, natRuleId: string, arrivedOn: readonly string[], depth: number, seen: Set<string>,
   ): boolean {
     if (depth > this.maxNesting || seen.has(name)) return false;
     seen.add(name);
@@ -214,8 +241,10 @@ export class ObjectStore {
 
     const group = this.addressGroups.get(name);
     if (!group) return false;
+    const bound = this.groupInterfaces.get(name);
+    if (bound !== undefined && !arrivedOn.includes(bound)) return false;
     return group.members.some(
-      member => this.reachesVipRule(member, natRuleId, depth + 1, seen));
+      member => this.reachesVipRule(member, natRuleId, arrivedOn, depth + 1, seen));
   }
 
   matchesService(name: string, probe: ServiceProbe): boolean {
@@ -274,6 +303,8 @@ export class ObjectStore {
         : (fqdn, ttl) => this.retainedFqdn(fqdn, ttl, this.deps.resolveFqdn!(fqdn)),
       countryOf: this.deps.countryOf,
       addressesWithTags: this.deps.addressesWithTags,
+      observedNames: this.deps.observedNames,
+      wildcardMatches: wildcardFqdnMatches,
     };
   }
 

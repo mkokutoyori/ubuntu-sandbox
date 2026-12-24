@@ -63,7 +63,7 @@ describe('VALIDATE command', () => {
     expect(rapports[0].files.map(f => f.fileNo)).toEqual([1, 4]);
   });
 
-  it('VALIDATE TABLESPACE USERS scopes the validation message', () => {
+  it('VALIDATE TABLESPACE USERS lists only the input datafiles of that tablespace', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
     s.connect();
     const messages: string[] = [];
@@ -73,11 +73,11 @@ describe('VALIDATE command', () => {
       if (e.type === 'VALIDATION_REPORT') rapports.push(e);
     });
     s.processLine('VALIDATE TABLESPACE USERS');
-    expect(messages.some(m => /tablespace\s+USERS/i.test(m))).toBe(true);
+    expect(messages.some(m => /^input datafile file number=00004 name=/.test(m))).toBe(true);
     expect(rapports[0].files.map(f => f.fileNo)).toEqual([4]);
   });
 
-  it('VALIDATE DATAFILE 4 references the file number', () => {
+  it('VALIDATE DATAFILE 4 lists the input datafile by number', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
     s.connect();
     const messages: string[] = [];
@@ -87,7 +87,7 @@ describe('VALIDATE command', () => {
       if (e.type === 'VALIDATION_REPORT') rapports.push(e);
     });
     s.processLine('VALIDATE DATAFILE 4');
-    expect(messages.some(m => /datafile\s+4/i.test(m))).toBe(true);
+    expect(messages.some(m => /^input datafile file number=00004 name=/.test(m))).toBe(true);
     expect(rapports[0].files.map(f => f.fileNo)).toEqual([4]);
   });
 
@@ -103,12 +103,13 @@ describe('VALIDATE command', () => {
     expect(types).not.toContain('JOB_FAILED');
   });
 
-  it('VALIDATE BACKUPSET against a missing key returns RMAN-06004', () => {
+  it('VALIDATE BACKUPSET against a missing key fails the job with RMAN-20215', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
     s.connect();
-    const r = s.processLine('VALIDATE BACKUPSET 999');
-    expect(r.ok).toBe(false);
-    if (r.ok === false) expect(r.error.code).toBe('RMAN_06004');
+    const failures: string[] = [];
+    s.events$.subscribe(e => { if (e.type === 'JOB_FAILED') failures.push(e.error.message); });
+    s.processLine('VALIDATE BACKUPSET 999');
+    expect(failures.join('\n')).toContain('RMAN-20215');
   });
 });
 

@@ -1,0 +1,39 @@
+USER is "SYS"
+linesize 80
+linesize 80
+SP2-0158: unknown SHOW option "xyz"
+pagesize 14
+release 1909010000
+USER is "SYS"
+linesize 80
+SP2-0158: unknown SHOW option ",pages"
+linesize 80
+SP2-0158: unknown SHOW option "$x"
+linesize 80
+SP2-0158: unknown SHOW option "#x"
+linesize 80
+linesize 80
+linesize 80
+SP2-0158: unknown SHOW option ";"
+pagesize 14
+linesize 80
+pagesize 14
+linesize 80
+concat "." (hex 2e)
+SP2-0158: unknown SHOW option "_"
+concat "." (hex 2e)
+SP2-0158: unknown SHOW option "_i"
+
+CON_ID
+------------------------------
+0
+SP2-0158: unknown SHOW option ""lines""
+SP2-0158: unknown SHOW option "abcdefghij"
+SP2-0735: unknown SHOW option beginning "abcdefghij..."
+SP2-0735: unknown SHOW option beginning "Abcdefghij..."
+SP2-0158: unknown SET option "abcdefghij"
+SP2-0735: unknown SET option beginning "abcdefghij..."
+SP2-0735: unknown SET option beginning "autorecove..."
+SP2-0545: SET command requires an argument.
+linesize 80
+SP2-0158: unknown SHOW option ";"

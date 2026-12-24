@@ -1,0 +1,218 @@
+[
+ {
+  "capture": "babel1",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 42,
+  "hex": "2b010101de3e51270218f3fffea9914effffffffffffffff0000000e02044d9e145b030400000eb80600",
+  "text": "AHCP Version 1",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 42,
+  "hex": "2b010202df3e51270218f3fffea9914effffffffffffffff0000000e02044d9e145c030400000ead0600",
+  "text": "AHCP Version 1",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 180,
+  "hex": "2b010101c9b83d0d7940147fb66dc3290218f3fffea9914e0100009802044d9e145c01030400000f20090400000000061120010660330180630000000000000000400c302001066033018063000000000000000100000000000000000000ffffc0a8040100000000000000000000ffff869da8790d302001066033018063000000000000000100000000000000000000ffff869da87920010660330180630218f3fffea9914e050cc0a80414c0a80414c0a80414",
+  "text": "AHCP Version 1",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 42,
+  "hex": "2b010101e03e51270218f3fffea9914e7940147fb66dc3290200000e02044d9e145c030400000ebf0600",
+  "text": "AHCP Version 1",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 42,
+  "hex": "2b010102df3e51270218f3fffea9914effffffffffffffff0000000e02044d9e145c030400000ead0600",
+  "text": "AHCP Version 1",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 180,
+  "hex": "2b010202cab83d0d7940147fb66dc3290218f3fffea9914e0100009802044d9e145d01030400000f10090400000000061120010660330180630000000000000000400c302001066033018063000000000000000100000000000000000000ffffc0a8040100000000000000000000ffff869da8790d302001066033018063000000000000000100000000000000000000ffff869da87920010660330180630218f3fffea9914e050cc0a80414c0a80414c0a80414",
+  "text": "AHCP Version 1",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 42,
+  "hex": "2b010101e13e51270218f3fffea9914e7940147fb66dc3290200000e02044d9e145e030400000eb60600",
+  "text": "AHCP Version 1",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 180,
+  "hex": "2b010101cbb83d0d7940147fb66dc3290218f3fffea9914e0300009802044d9e145f01030400000f1e090400000000061120010660330180630000000000000000400c302001066033018063000000000000000100000000000000000000ffffc0a8040100000000000000000000ffff869da8790d302001066033018063000000000000000100000000000000000000ffff869da87920010660330180630218f3fffea9914e050cc0a80414c0a80414c0a80414",
+  "text": "AHCP Version 1",
+  "verbose": 0
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 42,
+  "hex": "2b010101de3e51270218f3fffea9914effffffffffffffff0000000e02044d9e145b030400000eb80600",
+  "text": "AHCP Version 1\n\tHopcount 1, Original Hopcount 1, Nonce 0xde3e5127, Source Id 02:18:f3:ff:fe:a9:91:4e, Destination Id ff:ff:ff:ff:ff:ff:ff:ff\n\tDiscover, Length 14",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 42,
+  "hex": "2b010202df3e51270218f3fffea9914effffffffffffffff0000000e02044d9e145c030400000ead0600",
+  "text": "AHCP Version 1\n\tHopcount 2, Original Hopcount 2, Nonce 0xdf3e5127, Source Id 02:18:f3:ff:fe:a9:91:4e, Destination Id ff:ff:ff:ff:ff:ff:ff:ff\n\tDiscover, Length 14",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 180,
+  "hex": "2b010101c9b83d0d7940147fb66dc3290218f3fffea9914e0100009802044d9e145c01030400000f20090400000000061120010660330180630000000000000000400c302001066033018063000000000000000100000000000000000000ffffc0a8040100000000000000000000ffff869da8790d302001066033018063000000000000000100000000000000000000ffff869da87920010660330180630218f3fffea9914e050cc0a80414c0a80414c0a80414",
+  "text": "AHCP Version 1\n\tHopcount 1, Original Hopcount 1, Nonce 0xc9b83d0d, Source Id 79:40:14:7f:b6:6d:c3:29, Destination Id 02:18:f3:ff:fe:a9:91:4e\n\tOffer, Length 152",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 42,
+  "hex": "2b010101e03e51270218f3fffea9914e7940147fb66dc3290200000e02044d9e145c030400000ebf0600",
+  "text": "AHCP Version 1\n\tHopcount 1, Original Hopcount 1, Nonce 0xe03e5127, Source Id 02:18:f3:ff:fe:a9:91:4e, Destination Id 79:40:14:7f:b6:6d:c3:29\n\tRequest, Length 14",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 42,
+  "hex": "2b010102df3e51270218f3fffea9914effffffffffffffff0000000e02044d9e145c030400000ead0600",
+  "text": "AHCP Version 1\n\tHopcount 1, Original Hopcount 2, Nonce 0xdf3e5127, Source Id 02:18:f3:ff:fe:a9:91:4e, Destination Id ff:ff:ff:ff:ff:ff:ff:ff\n\tDiscover, Length 14",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 180,
+  "hex": "2b010202cab83d0d7940147fb66dc3290218f3fffea9914e0100009802044d9e145d01030400000f10090400000000061120010660330180630000000000000000400c302001066033018063000000000000000100000000000000000000ffffc0a8040100000000000000000000ffff869da8790d302001066033018063000000000000000100000000000000000000ffff869da87920010660330180630218f3fffea9914e050cc0a80414c0a80414c0a80414",
+  "text": "AHCP Version 1\n\tHopcount 2, Original Hopcount 2, Nonce 0xcab83d0d, Source Id 79:40:14:7f:b6:6d:c3:29, Destination Id 02:18:f3:ff:fe:a9:91:4e\n\tOffer, Length 152",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 42,
+  "hex": "2b010101e13e51270218f3fffea9914e7940147fb66dc3290200000e02044d9e145e030400000eb60600",
+  "text": "AHCP Version 1\n\tHopcount 1, Original Hopcount 1, Nonce 0xe13e5127, Source Id 02:18:f3:ff:fe:a9:91:4e, Destination Id 79:40:14:7f:b6:6d:c3:29\n\tRequest, Length 14",
+  "verbose": 1
+ },
+ {
+  "capture": "babel1v",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 180,
+  "hex": "2b010101cbb83d0d7940147fb66dc3290218f3fffea9914e0300009802044d9e145f01030400000f1e090400000000061120010660330180630000000000000000400c302001066033018063000000000000000100000000000000000000ffffc0a8040100000000000000000000ffff869da8790d302001066033018063000000000000000100000000000000000000ffff869da87920010660330180630218f3fffea9914e050cc0a80414c0a80414c0a80414",
+  "text": "AHCP Version 1\n\tHopcount 1, Original Hopcount 1, Nonce 0xcbb83d0d, Source Id 79:40:14:7f:b6:6d:c3:29, Destination Id 02:18:f3:ff:fe:a9:91:4e\n\tAck, Length 152",
+  "verbose": 1
+ },
+ {
+  "capture": "ahcp-vv",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 52,
+  "hex": "2b0101017ce311356aa3c4fffef4841effffffffffffffff000000180204527f3cee0304000001a209040000000006000c000d00",
+  "text": "AHCP Version 1\n\tHopcount 1, Original Hopcount 1, Nonce 0x7ce31135, Source Id 6a:a3:c4:ff:fe:f4:84:1e, Destination Id ff:ff:ff:ff:ff:ff:ff:ff\n\tDiscover, Length 24\n\t Origin Time: 2013-11-10 07:59:42 UTC\n\t Expires: 418s\n\t IPv4 Address: 0.0.0.0\n\t IPv6 Prefix\n\t Name Server\n\t NTP Server",
+  "verbose": 2
+ },
+ {
+  "capture": "ahcp-vv",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 185,
+  "hex": "2b0101019dccbd40084b371ef36e1edc6aa3c4fffef4841e0100009d0204527f3cf00103040000020009040a6400010c4000000000000000000000ffff59e92b4700000000000000000000ffff5968c28e2002d5962a920001007100530000000020025968c28e000000000000000000530d4000000000000000000000ffffc3ea9b7c00000000000000000000ffff4e9c614e00000000000000000000ffff5047846700000000000000000000ffff53979e2c05040a000050",
+  "text": "AHCP Version 1\n\tHopcount 1, Original Hopcount 1, Nonce 0x9dccbd40, Source Id 08:4b:37:1e:f3:6e:1e:dc, Destination Id 6a:a3:c4:ff:fe:f4:84:1e\n\tOffer, Length 157\n\t Origin Time: 2013-11-10 07:59:44 UTC\n\t Mandatory\n\t Expires: 512s\n\t IPv4 Address: 10.100.0.1\n\t Name Server: ::ffff:89.233.43.71, ::ffff:89.104.194.142, 2002:d596:2a92:1:71:53::, 2002:5968:c28e::53\n\t NTP Server: ::ffff:195.234.155.124, ::ffff:78.156.97.78, ::ffff:80.71.132.103, ::ffff:83.151.158.44\n\t My-IPv4-Address: 10.0.0.80",
+  "verbose": 2
+ },
+ {
+  "capture": "ahcp-vv",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 48,
+  "hex": "2b0101017de311356aa3c4fffef4841e084b371ef36e1edc020000140204527f3cee030400000195090006000c000d00",
+  "text": "AHCP Version 1\n\tHopcount 1, Original Hopcount 1, Nonce 0x7de31135, Source Id 6a:a3:c4:ff:fe:f4:84:1e, Destination Id 08:4b:37:1e:f3:6e:1e:dc\n\tRequest, Length 20\n\t Origin Time: 2013-11-10 07:59:42 UTC\n\t Expires: 405s\n\t IPv4 Address\n\t IPv6 Prefix\n\t Name Server\n\t NTP Server",
+  "verbose": 2
+ },
+ {
+  "capture": "ahcp-vv",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 185,
+  "hex": "2b0101019eccbd40084b371ef36e1edc6aa3c4fffef4841e0300009d0204527f3cf00103040000020c09040a6400010c4000000000000000000000ffff59e92b4700000000000000000000ffff5968c28e2002d5962a920001007100530000000020025968c28e000000000000000000530d4000000000000000000000ffffc3ea9b7c00000000000000000000ffff4e9c614e00000000000000000000ffff5047846700000000000000000000ffff53979e2c05040a000050",
+  "text": "AHCP Version 1\n\tHopcount 1, Original Hopcount 1, Nonce 0x9eccbd40, Source Id 08:4b:37:1e:f3:6e:1e:dc, Destination Id 6a:a3:c4:ff:fe:f4:84:1e\n\tAck, Length 157\n\t Origin Time: 2013-11-10 07:59:44 UTC\n\t Mandatory\n\t Expires: 524s\n\t IPv4 Address: 10.100.0.1\n\t Name Server: ::ffff:89.233.43.71, ::ffff:89.104.194.142, 2002:d596:2a92:1:71:53::, 2002:5968:c28e::53\n\t NTP Server: ::ffff:195.234.155.124, ::ffff:78.156.97.78, ::ffff:80.71.132.103, ::ffff:83.151.158.44\n\t My-IPv4-Address: 10.0.0.80",
+  "verbose": 2
+ },
+ {
+  "capture": "ahcp-vv",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 48,
+  "hex": "2b0101017ee311356aa3c4fffef4841effffffffffffffff000000140204527f3d0903040000019f090006000c000d00",
+  "text": "AHCP Version 1\n\tHopcount 1, Original Hopcount 1, Nonce 0x7ee31135, Source Id 6a:a3:c4:ff:fe:f4:84:1e, Destination Id ff:ff:ff:ff:ff:ff:ff:ff\n\tDiscover, Length 20\n\t Origin Time: 2013-11-10 08:00:09 UTC\n\t Expires: 415s\n\t IPv4 Address\n\t IPv6 Prefix\n\t Name Server\n\t NTP Server",
+  "verbose": 2
+ },
+ {
+  "capture": "ahcp-vv",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 185,
+  "hex": "2b0101019fccbd40084b371ef36e1edc6aa3c4fffef4841e0100009d0204527f3d0b010304000001f909040a6400010c4000000000000000000000ffff59e92b4700000000000000000000ffff5968c28e2002d5962a920001007100530000000020025968c28e000000000000000000530d4000000000000000000000ffffc3ea9b7c00000000000000000000ffff4e9c614e00000000000000000000ffff5047846700000000000000000000ffff53979e2c05040a000050",
+  "text": "AHCP Version 1\n\tHopcount 1, Original Hopcount 1, Nonce 0x9fccbd40, Source Id 08:4b:37:1e:f3:6e:1e:dc, Destination Id 6a:a3:c4:ff:fe:f4:84:1e\n\tOffer, Length 157\n\t Origin Time: 2013-11-10 08:00:11 UTC\n\t Mandatory\n\t Expires: 505s\n\t IPv4 Address: 10.100.0.1\n\t Name Server: ::ffff:89.233.43.71, ::ffff:89.104.194.142, 2002:d596:2a92:1:71:53::, 2002:5968:c28e::53\n\t NTP Server: ::ffff:195.234.155.124, ::ffff:78.156.97.78, ::ffff:80.71.132.103, ::ffff:83.151.158.44\n\t My-IPv4-Address: 10.0.0.80",
+  "verbose": 2
+ },
+ {
+  "capture": "ahcp-vv",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 48,
+  "hex": "2b0101017fe311356aa3c4fffef4841e084b371ef36e1edc020000140204527f3d09030400000199090006000c000d00",
+  "text": "AHCP Version 1\n\tHopcount 1, Original Hopcount 1, Nonce 0x7fe31135, Source Id 6a:a3:c4:ff:fe:f4:84:1e, Destination Id 08:4b:37:1e:f3:6e:1e:dc\n\tRequest, Length 20\n\t Origin Time: 2013-11-10 08:00:09 UTC\n\t Expires: 409s\n\t IPv4 Address\n\t IPv6 Prefix\n\t Name Server\n\t NTP Server",
+  "verbose": 2
+ },
+ {
+  "capture": "ahcp-vv",
+  "sourcePort": 5359,
+  "destinationPort": 5359,
+  "length": 185,
+  "hex": "2b010101a0ccbd40084b371ef36e1edc6aa3c4fffef4841e0300009d0204527f3d0c0103040000020609040a6400010c4000000000000000000000ffff59e92b4700000000000000000000ffff5968c28e2002d5962a920001007100530000000020025968c28e000000000000000000530d4000000000000000000000ffffc3ea9b7c00000000000000000000ffff4e9c614e00000000000000000000ffff5047846700000000000000000000ffff53979e2c05040a000050",
+  "text": "AHCP Version 1\n\tHopcount 1, Original Hopcount 1, Nonce 0xa0ccbd40, Source Id 08:4b:37:1e:f3:6e:1e:dc, Destination Id 6a:a3:c4:ff:fe:f4:84:1e\n\tAck, Length 157\n\t Origin Time: 2013-11-10 08:00:12 UTC\n\t Mandatory\n\t Expires: 518s\n\t IPv4 Address: 10.100.0.1\n\t Name Server: ::ffff:89.233.43.71, ::ffff:89.104.194.142, 2002:d596:2a92:1:71:53::, 2002:5968:c28e::53\n\t NTP Server: ::ffff:195.234.155.124, ::ffff:78.156.97.78, ::ffff:80.71.132.103, ::ffff:83.151.158.44\n\t My-IPv4-Address: 10.0.0.80",
+  "verbose": 2
+ }
+]

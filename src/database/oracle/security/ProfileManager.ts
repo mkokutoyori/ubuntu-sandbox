@@ -50,7 +50,7 @@ export class ProfileManager {
   }
 
   getAllProfileNames(): string[] {
-    return ['DEFAULT', ...Array.from(this.profiles.keys())];
+    return ['DEFAULT', ...Array.from(this.profiles.keys()).filter(name => name !== 'DEFAULT')];
   }
 
   /** Return raw limits map for a given profile (no DEFAULT resolution). */
@@ -196,12 +196,6 @@ export class ProfileManager {
     return v === 'UNLIMITED' ? Infinity : parseFloat(v);
   }
 
-  /** New (19c+): how many days the old password remains valid after a change. */
-  resolvePasswordRolloverTimeDays(profileName: string): number {
-    const v = this.resolveLimit(profileName, 'PASSWORD_ROLLOVER_TIME');
-    return v === 'UNLIMITED' ? Infinity : parseFloat(v);
-  }
-
   private static runBuiltinVerifier(fn: string, username: string, password: string): string | null {
     const u = username.toUpperCase();
     const p = password;
@@ -286,7 +280,6 @@ export class ProfileManager {
       'PASSWORD_REUSE_MAX', 'PASSWORD_LOCK_TIME', 'PASSWORD_GRACE_TIME',
       'PASSWORD_VERIFY_FUNCTION',
       'INACTIVE_ACCOUNT_TIME',
-      'PASSWORD_ROLLOVER_TIME',
     ];
     return passwordParams.includes(param) ? 'PASSWORD' : 'KERNEL';
   }

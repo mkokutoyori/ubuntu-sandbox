@@ -1,52 +1,10 @@
 /*
- * Le client `ssh` citait en POSIX une commande destinee a `cmd.exe`.
+ * `ssh hote mot mot` envoie les mots separes par un blanc, sans aucune citation : ssh.c d'OpenSSH 8.9p1 (`sshbuf_putf(command,
+ * "%s%s", i ? " " : "", av[i])`). Cette sonde fixait l'inverse : le client re-citait les mots a espaces, avec le guillemet vers
+ * `cmd.exe` et l'apostrophe vers un shell POSIX. Qui veut qu'une citation arrive en face la protege, comme sur une vraie machine.
  *
- * Quand la ligne tapee porte PLUSIEURS mots apres l'hote, le client
- * reconstitue la commande distante depuis son argv — le shell local a
- * deja mange les guillemets — et re-cite les mots qui contiennent une
- * espace. Il le faisait avec l'apostrophe, qui est la citation d'un
- * shell POSIX et n'est RIEN pour `cmd.exe` :
- *
- *   ssh User@win powershell -Command "Get-Host | Select-Object -ExpandProperty Name"
- *     -> envoye : powershell -Command 'Get-Host | Select-Object ...'
- *     -> cmd.exe coupe sur le `|`, et repond
- *        ''get-host' is not recognized as an internal or external command
- *
- * L'apostrophe de tete se lit dans le message d'erreur : elle a voyage
- * jusqu'a `cmd.exe`, qui l'a prise pour un caractere du nom de la
- * commande. Et parce que `cmd.exe` n'a pas vu de citation, il a coupe
- * le tube et casse en deux ce qui devait rester un seul argument.
- *
- * LA CITATION EST CELLE DE L'INTERPRETE D'EN FACE : `cmd.exe` cite avec
- * le guillemet double, un shell POSIX avec l'apostrophe. Le client
- * connait la machine qu'il a jointe, donc il sait lequel employer ;
- * c'est la meme lecture — `getOSType()` — que le reste du depot fait
- * deja pour choisir une coquille distante.
- *
- * Ce n'est pas une permissivite ajoutee : la citation existait deja et
- * elle etait simplement de la mauvaise famille. OpenSSH, lui, ne cite
- * RIEN — `ssh(1)` dit que les arguments sont « concatenes avec des
- * espaces » — et une ligne comme celle du haut casse aussi sur une
- * vraie machine. La mesure a ete faite : supprimer la citation pour
- * coller a `ssh(1)` fait tomber onze cas de plus qu'elle n'en repare,
- * parce que tout le depot ecrit `ssh hote cmd -opt "arg avec espaces"`
- * en attendant que l'argument survive. La citation reste donc, et elle
- * devient juste.
- *
- * Ecrite a l'aveugle contre `cmd.exe` et `ssh(1)`.
- *
- * Discriminee contre l'etat d'avant (`git stash push -- src/network`) :
- * 2 des 5 cas tombent. Les 3 autres sont nommes ici :
- *
- *  - TEMOIN DE LA PORTE WINDOWS : une commande d'UN seul mot
- *    (`hostname`) traverse deja. Sans lui, « Windows ne repond pas en
- *    SSH » et « Windows ne recoit pas la bonne citation » seraient
- *    indiscernables.
- *  - NON-REGRESSION POSIX : la meme forme vers un hote Linux garde
- *    l'apostrophe et continue de marcher — c'est ce que la correction
- *    ne doit pas emporter.
- *  - NON-REGRESSION DU MOT UNIQUE : `ssh hote "commande entiere"`
- *    voyage verbatim, sans citation d'aucune famille.
+ * Contre l'etat d'avant (e986026e2) : le cas « les guillemets du shell local ne voyagent pas » tombe ; les autres (la commande
+ * citee en entier, vers Windows et vers Linux) sont les temoins de la porte et de la forme juste.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -80,10 +38,10 @@ async function laboratoire(): Promise<{ poste: LinuxPC }> {
   new Cable('c2').connect(win.getPorts()[0], sw.getPorts()[1]);
   new Cable('c3').connect(srv.getPort('eth0')!, sw.getPorts()[2]);
 
-  await poste.executeCommand(`ifconfig eth0 ${POSTE_IP} netmask 255.255.255.0`);
+  await poste.executeCommand(`sudo ifconfig eth0 ${POSTE_IP} netmask 255.255.255.0`);
   await win.executeCommand(
     `netsh interface ip set address name="Ethernet0" static ${WINDOWS_IP} 255.255.255.0`);
-  await srv.executeCommand(`ifconfig eth0 ${LINUX_IP} netmask 255.255.255.0`);
+  await srv.executeCommand(`sudo ifconfig eth0 ${LINUX_IP} netmask 255.255.255.0`);
   await srv.executeCommand('useradd -m alice');
   await srv.executeCommand('echo alice:alice | chpasswd');
 
@@ -99,12 +57,12 @@ describe('la porte SSH vers Windows repond — le TEMOIN', () => {
   });
 });
 
-describe('vers `cmd.exe`, la citation est le GUILLEMET', () => {
+describe('une commande citee en entier arrive telle quelle a `cmd.exe`', () => {
   it('l\'argument a espaces arrive entier a PowerShell', async () => {
     const { poste } = await laboratoire();
 
     const sortie = await poste.executeCommand(
-      `ssh User@${WINDOWS_IP} powershell -Command "Get-Host | Select-Object -ExpandProperty Name"`,
+      `ssh User@${WINDOWS_IP} 'powershell -Command "Get-Host | Select-Object -ExpandProperty Name"'`,
       'user\n');
 
     expect(sortie).toMatch(/ConsoleHost|PowerShell/i);
@@ -114,19 +72,25 @@ describe('vers `cmd.exe`, la citation est le GUILLEMET', () => {
     const { poste } = await laboratoire();
 
     const sortie = await poste.executeCommand(
-      `ssh User@${WINDOWS_IP} powershell -Command "Get-Host | Select-Object -ExpandProperty Name"`,
+      `ssh User@${WINDOWS_IP} 'powershell -Command "Get-Host | Select-Object -ExpandProperty Name"'`,
       'user\n');
 
     expect(sortie).not.toMatch(/is not recognized as an internal or external command/i);
   });
 });
 
-describe('ce que le correctif ne doit pas casser', () => {
-  it('vers un shell POSIX, l\'apostrophe reste', async () => {
+describe('vers un shell POSIX', () => {
+  it('les guillemets du shell local ne voyagent pas', async () => {
+    const { poste } = await laboratoire();
+
+    expect(await poste.executeCommand(`ssh alice@${LINUX_IP} bash -c "echo bonjour"`, 'alice\n')).not.toMatch(/bonjour/);
+  });
+
+  it('une commande citee en entier garde les siens', async () => {
     const { poste } = await laboratoire();
 
     expect(await poste.executeCommand(
-      `ssh alice@${LINUX_IP} bash -lc "echo bonjour du serveur"`, 'alice\n'))
+      `ssh alice@${LINUX_IP} "bash -lc 'echo bonjour du serveur'"`, 'alice\n'))
       .toMatch(/bonjour du serveur/);
   });
 

@@ -22,11 +22,15 @@
  * can then bind to a REMOTE database across the topology.
  */
 
+import type { TcpStack } from '@/network/tcp/TcpStack';
 import type { Equipment } from '@/network/equipment/Equipment';
 import type { HostCapableDevice } from '@/network';
+import type { ClientProgram } from '@/network/equipment/HostCapabilities';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
-import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
-import { findEquipmentByIp, findEquipmentByHostname } from '@/shell/hostResolution';
+import { ORACLE_CONFIG, ORACLE_ERRORS } from '@/database/oracle/OracleConfig';
+import { secureOracleNetTransport } from '@/network/oracle-net/OracleNetTls';
+import { AUTO_LOGIN_FILE, parseWallet } from '@/network/oracle-net/OracleWallet';
+import { findEquipmentByIp } from '@/shell/hostResolution';
 import { isPathReachable } from '@/network/devices/linux/network/HostLookup';
 import { IPAddress } from '@/network/core/types';
 import { PortNumber } from '@/network/core/ports/PortNumber';
@@ -35,17 +39,25 @@ import {
   type OracleNetTransportSocket,
 } from '@/network/oracle-net/OracleNetClient';
 import {
-  findBalancedGroups, readConnectAddresses, readRequestedService,
+  findBalancedGroups, readConnectAddresses, readKeyword, readRequestedService,
 } from '@/network/oracle-net/wire/ConnectDescriptor';
+import { netParameter } from '@/network/oracle-net/NetParameterFile';
+import type { LinuxShellSession } from '@/network/devices/linux/shell/LinuxShellSession';
 import { identifyOverOracleNet } from '@/network/oracle-net/OracleNetSqlClient';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
+
+const ORACLE_TCPS_DEFAULT_PORT = 2484;
+
+export type TnsProtocol = 'tcp' | 'tcps';
 
 export interface TnsDescriptor {
   host: string;
   port: number;
   service: string;
+  protocol?: TnsProtocol;
   /** The alias the descriptor came from, when not EZConnect. */
   alias?: string;
+  text?: string;
   /**
    * A full `(DESCRIPTION=...(ADDRESS_LIST=(ADDRESS=...)(ADDRESS=...))...)`
    * carries more than one address to try in order (TAF's ADDRESS_LIST
@@ -80,19 +92,24 @@ export function parseConnectIdentifier(
   if (id.startsWith('(')) {
     return parseTnsDescription(id);
   }
-  // EZConnect: //host[:port]/service  or  host[:port]/service
-  const ez = id.replace(/^\/\//, '');
+  // EZConnect: [tcp[s]:]//host[:port]/service  or  host[:port]/service
+  const protocolMatch = /^(tcps?):\/\//i.exec(id);
+  const protocol: TnsProtocol = protocolMatch?.[1].toLowerCase() === 'tcps' ? 'tcps' : 'tcp';
+  const ez = id.replace(/^(tcps?:)?\/\//i, '');
+  const methods = namingMethods(clientConfigFile(localDevice, 'sqlnet.ora'));
+  if ((ez.includes('/') || ez.includes(':')) && !namesHostsDirectly(methods)) return null;
   if (ez.includes('/') || ez.includes(':')) {
     const [addr, service] = splitOnce(ez, '/');
     const [host, portStr] = splitOnce(addr, ':');
     if (!host) return null;
     return {
       host,
-      port: portStr ? Number.parseInt(portStr, 10) : ORACLE_CONFIG.PORT,
-      service: (service || '').toUpperCase() || ORACLE_CONFIG.SID,
+      port: portStr ? Number.parseInt(portStr, 10) : protocol === 'tcps' ? ORACLE_TCPS_DEFAULT_PORT : ORACLE_CONFIG.PORT,
+      service: service || ORACLE_CONFIG.SID,
+      protocol,
     };
   }
-  return lookupTnsAlias(localDevice, id);
+  return methods.includes('TNSNAMES') ? lookupTnsAlias(localDevice, id) : null;
 }
 
 /**
@@ -117,6 +134,7 @@ function parseTnsDescription(text: string): TnsDescriptor | null {
     service: readRequestedService(text) ?? ORACLE_CONFIG.SID,
     addressList: addresses.map((a) => ({ ...a })),
     failoverEnabled,
+    protocol: /^tcps$/i.test(readKeyword(text, 'PROTOCOL') ?? '') ? 'tcps' : 'tcp',
   };
 }
 
@@ -125,43 +143,53 @@ function splitOnce(s: string, sep: string): [string, string] {
   return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + 1)];
 }
 
-/**
- * Resolve an alias against the device's real tnsnames.ora — the file the
- * Oracle provisioning writes and the user can edit with vi/nano.
- */
-function lookupTnsAlias(localDevice: HostCapableDevice, alias: string): TnsDescriptor | null {
-  const content = localDevice.readFileForEditor?.(
-    `${ORACLE_CONFIG.HOME}/network/admin/tnsnames.ora`);
-  if (!content) return null;
-  // Entries look like:  ALIAS =\n (DESCRIPTION = ... (HOST = h)(PORT = p) ... (SERVICE_NAME = s)
-  const entryRe = new RegExp(
-    `(?:^|\\n)\\s*${escapeRe(alias)}\\s*=`, 'i');
-  const m = entryRe.exec(content);
-  if (!m) return null;
-  // The entry body runs until the next top-of-line `WORD =` or EOF.
-  const rest = content.slice(m.index + m[0].length);
-  const next = /\n[A-Za-z][\w.$-]*\s*=/.exec(rest);
-  const body = next ? rest.slice(0, next.index) : rest;
-  const host = /\(\s*HOST\s*=\s*([^)\s]+)\s*\)/i.exec(body)?.[1];
-  const port = /\(\s*PORT\s*=\s*(\d+)\s*\)/i.exec(body)?.[1];
-  const service = /\(\s*SERVICE_NAME\s*=\s*([^)\s]+)\s*\)/i.exec(body)?.[1]
-    ?? /\(\s*SID\s*=\s*([^)\s]+)\s*\)/i.exec(body)?.[1];
-  if (!host) return null;
-  return {
-    host,
-    port: port ? Number.parseInt(port, 10) : ORACLE_CONFIG.PORT,
-    service: (service ?? ORACLE_CONFIG.SID).toUpperCase(),
-    alias: alias.toUpperCase(),
-  };
+export interface NetAdministrationFile {
+  readonly path: string;
+  readonly content: string;
 }
 
-function escapeRe(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function netAdministrationFile(localDevice: HostCapableDevice, name: string, session?: LinuxShellSession): NetAdministrationFile | null {
+  const windowsClient = localDevice as unknown as { oracleClientFile?: (name: string) => NetAdministrationFile | null };
+  if (windowsClient.oracleClientFile !== undefined) return windowsClient.oracleClientFile(name);
+  const environment = (localDevice as unknown as { exportedEnvironment?: (session?: LinuxShellSession) => Readonly<Record<string, string>> }).exportedEnvironment?.(session);
+  const directories = [environment?.TNS_ADMIN ?? '', `${ORACLE_CONFIG.HOME}/network/admin`].filter((directory) => directory !== '');
+  for (const directory of directories) {
+    const path = `${directory}/${name}`;
+    const content = localDevice.readFileForEditor?.(path) ?? null;
+    if (content !== null) return { path, content };
+  }
+  return null;
+}
+
+function clientConfigFile(localDevice: HostCapableDevice, name: string): string | null {
+  return netAdministrationFile(localDevice, name)?.content ?? null;
+}
+
+export type NamingMethod = 'TNSNAMES' | 'EZCONNECT' | 'HOSTNAME';
+
+const NAMING_METHODS: readonly NamingMethod[] = ['TNSNAMES', 'EZCONNECT', 'HOSTNAME'];
+
+export function namingMethods(sqlnet: string | null): readonly NamingMethod[] {
+  const path = sqlnet === null ? undefined : netParameter(sqlnet, 'NAMES.DIRECTORY_PATH')?.value.toUpperCase();
+  if (path === undefined) return ['TNSNAMES', 'HOSTNAME'];
+  const listed = path.replace(/[()\s]/g, '').split(',');
+  return NAMING_METHODS.filter((method) => listed.includes(method));
+}
+
+function namesHostsDirectly(methods: readonly NamingMethod[]): boolean {
+  return methods.includes('EZCONNECT') || methods.includes('HOSTNAME');
+}
+
+function lookupTnsAlias(localDevice: HostCapableDevice, alias: string): TnsDescriptor | null {
+  const content = clientConfigFile(localDevice, 'tnsnames.ora');
+  const entry = content === null ? undefined : netParameter(content, alias);
+  const descriptor = entry === undefined ? null : parseTnsDescription(entry.value);
+  return descriptor === null || entry === undefined ? null : { ...descriptor, alias: alias.toUpperCase(), text: entry.value };
 }
 
 /** First configured IPv4 of a device, as a dotted string, if any. */
 export function primaryIpv4(dev: unknown): string | undefined {
-  const ports = (dev as { getPorts?: () => Array<{ getIPAddress: () => { toString(): string } | null }> }).getPorts?.();
+  const ports = (dev as { getPorts?: () => Array<{ getIPAddress: () => { toString(): string } | null }> } | null | undefined)?.getPorts?.();
   if (!ports) return undefined;
   for (const p of ports) {
     const ip = p.getIPAddress?.();
@@ -171,7 +199,14 @@ export function primaryIpv4(dev: unknown): string | undefined {
 }
 
 /** Is this address one of the local device's own identities? */
-function isLocalAddress(localDevice: HostCapableDevice, host: string): boolean {
+function resolveClientHost(localDevice: HostCapableDevice, host: string): string | null {
+  const literal = IPAddress.tryParse(host);
+  if (literal !== null) return literal.toString();
+  const resolver = localDevice as unknown as { resolveHostnameSync?: (name: string) => IPAddress | null };
+  return resolver.resolveHostnameSync?.(host)?.toString() ?? null;
+}
+
+export function isLocalAddress(localDevice: HostCapableDevice, host: string): boolean {
   const h = host.toLowerCase();
   if (h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0') return true;
   const hostname = (localDevice as unknown as { getHostname?: () => string }).getHostname?.();
@@ -191,8 +226,8 @@ function isLocalAddress(localDevice: HostCapableDevice, host: string): boolean {
  *  single-address body `resolveOracleConnectTarget` used to run inline;
  *  factored out so an ADDRESS_LIST can retry it per address. */
 const WIRE_ERRORS: Readonly<Record<string, string>> = Object.freeze({
-  refused: 'ORA-12541: TNS:no listener',
-  prohibited: 'ORA-12541: TNS:no listener',
+  refused: ORACLE_ERRORS.ORA_12541,
+  prohibited: ORACLE_ERRORS.ORA_12541,
   timeout: 'ORA-12170: TNS:Connect timeout occurred',
   unreachable: 'ORA-12170: TNS:Connect timeout occurred',
   'host-unreachable': 'ORA-12545: Connect failed because target host or object does not exist',
@@ -219,13 +254,14 @@ function resolveByDialing(
   port: number,
   service: string,
   getDb: (deviceId: string) => OracleDatabase,
+  protocol: TnsProtocol,
+  client: ClientProgram | null,
 ): { ok: true; db: OracleDatabase; remote: boolean; session?: OracleNetSession }
   | { ok: false; error: string } {
   const unknownHost = { ok: false as const, error: 'ORA-12545: Connect failed because target host or object does not exist' };
-  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return unknownHost;
   const verdict = tnsWireVerdict(localDevice, host, port);
   if (verdict !== null) return { ok: false, error: verdict };
-  const dialed = openOracleNetSession(localDevice, host, port, service);
+  const dialed = openOracleNetSession(localDevice, host, port, service, protocol, client);
   if (dialed.ok === false) return { ok: false, error: dialed.error };
   const peer = identifyOverOracleNet(dialed.session);
   const answering = peer ? EquipmentRegistry.getInstance().getById(peer.deviceId) : null;
@@ -236,20 +272,29 @@ function resolveByDialing(
   return { ok: true, db: getDb(answering.getId()), remote: true, session: dialed.session };
 }
 
+const localAddressOf = (host: string): string => IPAddress.tryParse(host)?.toString() ?? '127.0.0.1';
+
 function resolveOneAddress(
   localDevice: HostCapableDevice,
   host: string,
   port: number,
   service: string,
   getDb: (deviceId: string) => OracleDatabase,
+  protocol: TnsProtocol,
+  client: ClientProgram | null,
 ): { ok: true; db: OracleDatabase; remote: boolean; session?: OracleNetSession }
   | { ok: false; error: string } {
   let target: Equipment | HostCapableDevice = localDevice;
   let remote = false;
   if (!isLocalAddress(localDevice, host)) {
-    const found = findEquipmentByIp(host) ?? findEquipmentByHostname(host);
+    const address = resolveClientHost(localDevice, host);
+    if (address === null) {
+      return { ok: false, error: ORACLE_ERRORS.ORA_12545 };
+    }
+    host = address;
+    const found = findEquipmentByIp(host);
     if (!found) {
-      return resolveByDialing(localDevice, host, port, service, getDb);
+      return resolveByDialing(localDevice, host, port, service, getDb, protocol, client);
     }
     const isOn = (found as unknown as { getIsPoweredOn?: () => boolean }).getIsPoweredOn?.() ?? true;
     if (!isOn) {
@@ -262,7 +307,7 @@ function resolveOneAddress(
   // Only Linux servers carry an Oracle home in this simulator — anything
   // else simply has nothing listening on the TNS port.
   if (target.getType() !== 'linux-server' && remote) {
-    return { ok: false, error: 'ORA-12541: TNS:no listener' };
+    return { ok: false, error: ORACLE_ERRORS.ORA_12541 };
   }
 
   // The SYN to the listener crosses the target host's INPUT firewall
@@ -292,7 +337,7 @@ function resolveOneAddress(
         return { ok: false, error: 'ORA-12170: TNS:Connect timeout occurred' };
       }
       if (verdict === 'reject') {
-        return { ok: false, error: 'ORA-12541: TNS:no listener' };
+        return { ok: false, error: ORACLE_ERRORS.ORA_12541 };
       }
     }
   }
@@ -303,31 +348,66 @@ function resolveOneAddress(
   }
 
   const db = getDb(target.getId());
-  if (port !== db.instance.listener.port) {
-    return { ok: false, error: 'ORA-12541: TNS:no listener' };
+  if (db.instance.listenerServing(port, protocol) === null) {
+    return { ok: false, error: ORACLE_ERRORS.ORA_12541 };
   }
-  if (!remote) {
-    const outcome = db.instance.listener.attemptConnect(service, '127.0.0.1');
-    if (outcome.ok === false) {
-      return { ok: false, error: outcome.error };
-    }
-    return { ok: true, db, remote };
-  }
-
-  const dstIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ? host : (primaryIpv4(target) ?? host);
-  const handshake = openOracleNetSession(localDevice, dstIp, port, service);
+  const dstIp = !remote ? localAddressOf(host) : /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ? host : (primaryIpv4(target) ?? host);
+  const handshake = openOracleNetSession(localDevice, dstIp, port, service, protocol, client);
   if (handshake.ok === false) {
     return { ok: false, error: handshake.error };
   }
   return { ok: true, db, remote, session: handshake.session };
 }
 
-function oracleNetTransportOf(localDevice: HostCapableDevice): OracleNetTransport | null {
+function secureTransportOf(localDevice: HostCapableDevice, host: string): OracleNetTransport | null {
+  const stack = (localDevice as unknown as { getTcpStack?: () => Parameters<typeof secureOracleNetTransport>[0] }).getTcpStack?.();
+  const windowsClient = localDevice as unknown as { readOracleClientPath?: (path: string) => string | null };
+  const readPath = (path: string): string | null => windowsClient.readOracleClientPath?.(path) ?? localDevice.readFileForEditor?.(path) ?? null;
+  const sqlnet = clientConfigFile(localDevice, 'sqlnet.ora');
+  const directory = sqlnet === null
+    ? null
+    : /DIRECTORY\s*=\s*([^)\s]+)/i.exec(sqlnet)?.[1] ?? null;
+  const wallet = directory === null ? null : parseWallet(readPath(`${directory}/${AUTO_LOGIN_FILE}`));
+  if (stack === undefined || wallet === null) return null;
+  const user = wallet.userCertificates[0];
+  return secureOracleNetTransport(stack, wallet.trustedCertificates, host,
+    user === undefined ? undefined : { certificate: user.certificate, privateKey: user.privateKey });
+}
+
+function oracleNetTransportOf(localDevice: HostCapableDevice, program: ClientProgram | null): OracleNetTransport | null {
   const stack = (localDevice as unknown as {
-    getTcpStack?: () => { connect(remoteIp: string, remotePort: number): OracleNetTransportSocket | null };
+    getTcpStack?: () => Pick<TcpStack, 'connect' | 'setSocketOwner'>;
   }).getTcpStack?.();
   if (!stack) return null;
-  return { connect: (ip, port) => stack.connect(ip.toString(), port) };
+  return {
+    connect: (ip, port) => {
+      const socket = stack.connect(ip.toString(), port);
+      if (socket !== null && program !== null) stack.setSocketOwner(socket, program.pid);
+      return socket;
+    },
+  };
+}
+
+type OracleNetDial =
+  | { readonly error: string }
+  | { readonly client: OracleNetClient; readonly port: PortNumber; readonly explained: (error: string) => string };
+
+function oracleNetClientFor(localDevice: HostCapableDevice, dstIp: string, port: number, protocol: TnsProtocol, client: ClientProgram | null): OracleNetDial {
+  const plain = oracleNetTransportOf(localDevice, client);
+  const secured = protocol === 'tcps' ? secureTransportOf(localDevice, dstIp) : null;
+  if (protocol === 'tcps' && secured === null) return { error: ORACLE_ERRORS.ORA_28759 };
+  const transport = protocol === 'tcps' ? secured : plain;
+  const portNumber = PortNumber.tryParse(String(port));
+  if (!transport || !portNumber) return { error: ORACLE_ERRORS.ORA_12541 };
+  let handshakeFailed = false;
+  const observed: OracleNetTransport = {
+    connect: (ip, remotePort) => {
+      const socket = transport.connect(ip, remotePort);
+      if (socket === null && protocol === 'tcps') handshakeFailed = true;
+      return socket;
+    },
+  };
+  return { client: new OracleNetClient(observed), port: portNumber, explained: (error) => (handshakeFailed ? ORACLE_ERRORS.ORA_29024 : error) };
 }
 
 function openOracleNetSession(
@@ -335,21 +415,41 @@ function openOracleNetSession(
   dstIp: string,
   port: number,
   service: string,
+  protocol: TnsProtocol,
+  program: ClientProgram | null,
 ): { ok: true; session: OracleNetSession } | { ok: false; error: string } {
-  const transport = oracleNetTransportOf(localDevice);
-  const portNumber = PortNumber.tryParse(String(port));
-  if (!transport || !portNumber) {
-    return { ok: false, error: 'ORA-12541: TNS:no listener' };
-  }
+  const dial = oracleNetClientFor(localDevice, dstIp, port, protocol, program);
+  if ('error' in dial) return { ok: false, error: dial.error };
   const hostname = (localDevice as unknown as { getHostname?: () => string }).getHostname?.();
-  return new OracleNetClient(transport).connect(new IPAddress(dstIp), portNumber, {
+  const outcome = dial.client.connect(new IPAddress(dstIp), dial.port, {
     host: dstIp,
     port,
     service,
-    programName: 'sqlplus',
+    programName: program?.name ?? 'sqlplus',
     hostName: hostname ?? (primaryIpv4(localDevice) ?? 'unknown'),
-    userName: 'oracle',
+    userName: program?.user ?? 'oracle',
   });
+  return outcome.ok === false ? { ok: false, error: dial.explained(outcome.error) } : outcome;
+}
+
+export function clientAddressOf(localDevice: HostCapableDevice, host: string): string | null {
+  return isLocalAddress(localDevice, host) ? localAddressOf(host) : resolveClientHost(localDevice, host);
+}
+
+export function listenerAcceptsConnection(localDevice: HostCapableDevice, host: string, port: number): boolean {
+  const address = clientAddressOf(localDevice, host);
+  return address !== null && tnsWireVerdict(localDevice, address, port) === null;
+}
+
+export function pingOracleListener(localDevice: HostCapableDevice, host: string, port: number, protocol: TnsProtocol = 'tcp'): string | null {
+  const address = clientAddressOf(localDevice, host);
+  if (address === null) return ORACLE_ERRORS.ORA_12545;
+  const verdict = tnsWireVerdict(localDevice, address, port);
+  if (verdict !== null) return verdict;
+  const dial = oracleNetClientFor(localDevice, address, port, protocol, localDevice.clientProgram?.() ?? null);
+  if ('error' in dial) return dial.error;
+  const failure = dial.client.ping(new IPAddress(address), dial.port);
+  return failure === null ? null : dial.explained(failure);
 }
 
 /**
@@ -364,7 +464,9 @@ export function resolveOracleConnectTarget(
   identifier: string,
   /** Injected to avoid a database.ts ⇄ oracleNet import cycle. */
   getDb: (deviceId: string) => OracleDatabase,
+  client: ClientProgram | null = localDevice.clientProgram?.() ?? null,
 ): TnsResolution {
+  if (/^(?!tcps?:\/\/)[A-Za-z]*:\/\//i.test(identifier.trim())) return { ok: false, error: ORACLE_ERRORS.ORA_12538 };
   const desc = parseConnectIdentifier(localDevice, identifier);
   if (!desc) {
     return { ok: false, error: 'ORA-12154: TNS:could not resolve the connect identifier specified' };
@@ -373,8 +475,8 @@ export function resolveOracleConnectTarget(
   const addresses = desc.addressList ?? [{ host: desc.host, port: desc.port }];
   let lastError = 'ORA-12154: TNS:could not resolve the connect identifier specified';
   for (const addr of addresses) {
-    const res = resolveOneAddress(localDevice, addr.host, addr.port, desc.service, getDb);
-    if (res.ok) {
+    const res = resolveOneAddress(localDevice, addr.host, addr.port, desc.service, getDb, desc.protocol ?? 'tcp', client);
+    if (res.ok !== false) {
       return {
         ok: true, db: res.db, remote: res.remote, session: res.session,
         descriptor: { ...desc, host: addr.host, port: addr.port },

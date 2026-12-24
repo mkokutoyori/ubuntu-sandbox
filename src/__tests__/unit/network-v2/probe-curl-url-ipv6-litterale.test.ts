@@ -28,8 +28,8 @@ async function lab() {
   const srv = new LinuxServer('linux-server', 'SRV', 0, 0);
   new Cable('1').connect(pc.getPorts()[0], sw.getPorts()[0]);
   new Cable('2').connect(srv.getPorts()[0], sw.getPorts()[1]);
-  await pc.executeCommand('ip -6 addr add 2001:db8:1::1/64 dev eth0');
-  await srv.executeCommand('ip -6 addr add 2001:db8:1::2/64 dev eth0');
+  await pc.executeCommand('sudo ip -6 addr add 2001:db8:1::1/64 dev eth0');
+  await srv.executeCommand('sudo ip -6 addr add 2001:db8:1::2/64 dev eth0');
   await srv.executeCommand('systemctl start nginx');
   return { pc, srv };
 }
@@ -61,10 +61,10 @@ describe('curl on a Windows host with an IPv6 literal', () => {
     new Cable('1').connect(pc.getPorts()[0], sw.getPorts()[0]);
     new Cable('2').connect(srv.getPorts()[0], sw.getPorts()[1]);
     await pc.executeCommand('netsh interface ipv6 add address "Ethernet0" 2001:db8:1::1/64');
-    await srv.executeCommand('ip -6 addr add 2001:db8:1::2/64 dev eth0');
+    await srv.executeCommand('sudo ip -6 addr add 2001:db8:1::2/64 dev eth0');
     await srv.executeCommand('systemctl start nginx');
     expect(await pc.executeCommand('curl.exe -s -m 5 "http://[2001:db8:1::2]/"')).toMatch(/nginx/i);
-    await pc.executeCommand('echo 2001:db8:1::2 v6only.example >> C:\\Windows\\System32\\drivers\\etc\\hosts');
+    pc.addHostsEntry('2001:db8:1::2', 'v6only.example');
     expect(await pc.executeCommand('curl.exe -s -m 5 http://v6only.example/')).toMatch(/nginx/i);
   });
 });

@@ -191,6 +191,6 @@ describe('execute ha set-priority', () => {
     const seul = membre('FGT-SEUL', '192.168.5.1');
 
     expect(seul.sh.execute('execute ha set-priority FGVMEV0000000000 10'))
-      .toContain('this unit is not part of a cluster.');
+      .toContain("command parse error before 'set-priority'");
   });
 });

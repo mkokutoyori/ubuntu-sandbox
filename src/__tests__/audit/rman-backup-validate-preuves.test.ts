@@ -106,7 +106,7 @@ describe('les deux commandes repondent du meme datafile', () => {
     const out = rman(srv, ['BACKUP VALIDATE DATABASE;', 'EXIT;']);
     expect(out).toMatch(/Starting backup at /);
     expect(out).toMatch(/Finished backup at /);
-    expect(out).toContain('channel ORA_DISK_1: starting validation of datafile backup set');
+    expect(out).toContain('channel ORA_DISK_1: starting full datafile backup set');
     expect(out).not.toMatch(/Starting validate at /);
   });
 
@@ -137,7 +137,7 @@ describe('les deux commandes repondent du meme datafile', () => {
     const srv = lab.prod;
     rman(srv, ['BACKUP VALIDATE DATABASE;', 'EXIT;']);
     expect(rman(srv, ['LIST BACKUP;', 'EXIT;']))
-      .toContain('no backup found in the repository');
+      .toContain('specification does not match any backup in the repository');
   });
 
   it('TEMOIN — sur une base saine, les deux disent OK', () => {

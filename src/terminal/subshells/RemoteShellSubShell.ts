@@ -12,6 +12,8 @@
  * Reference: BRD-SSH-SFTP.md SSH-04.
  */
 
+import { execTerminalText } from '@/network/protocols/ssh/channels/ISshChannel';
+import { connectionClosedLine } from '@/terminal/ssh/remoteTerminal';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { ISubShell, SubShellResult } from './ISubShell';
 import type { ISshSession } from '@/network/protocols/ssh/session/ISshSession';
@@ -48,7 +50,7 @@ export class RemoteShellSubShell implements ISubShell {
     if (trimmed === 'exit' || trimmed === 'logout') {
       this.session.disconnect();
       return {
-        output: ['logout', `Connection to ${this.remoteHost} closed.`],
+        output: ['logout', connectionClosedLine(this.remoteHost)],
         exit: true,
         prompt: '',
       };
@@ -77,10 +79,7 @@ export class RemoteShellSubShell implements ISubShell {
     const result = await channel.execute();
     channel.close();
 
-    const output: string[] = [];
-    if (result.stdout) output.push(...result.stdout.replace(/\n$/, '').split('\n'));
-    if (result.stderr) output.push(...result.stderr.replace(/\n$/, '').split('\n'));
-    return done(output.length ? output : [''], this.getPrompt());
+    return done(execTerminalText(result).replace(/\n$/, '').split('\n'), this.getPrompt());
   }
 
   dispose(): void {

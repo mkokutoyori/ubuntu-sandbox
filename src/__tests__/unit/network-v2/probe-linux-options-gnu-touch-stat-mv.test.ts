@@ -86,6 +86,6 @@ describe('mv evaluates the options it accepts', () => {
   });
   it('a missing destination is named', async () => {
     expect(await pc().executeCommand('mv /tmp/a'))
-      .toBe("mv: missing destination file operand after ‘/tmp/a’\nTry 'mv --help' for more information.");
+      .toBe("mv: missing destination file operand after '/tmp/a'\nTry 'mv --help' for more information.");
   });
 });

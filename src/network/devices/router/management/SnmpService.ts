@@ -274,7 +274,7 @@ export class SnmpService {
     const apres = lireUdpPort();
     if (apres !== null) return apres;
     while (i < args.length) { notifications.push(args[i]); i++; }
-    this.hosts.push({ host, version, v3Level, community, notificationType, udpPort, notifications });
+    this.putHost({ host, version, v3Level, community, notificationType, udpPort, notifications });
     this.enable();
     return null;
   }
@@ -494,12 +494,14 @@ export class SnmpService {
   setTrapSourceInterface(iface: string): void { this.trapSourceInterface = iface; this.enable(); }
   setVersions(versions: readonly SnmpVersion[]): void { this.versions = [...versions]; this.enable(); }
 
-  setTrapHost(host: string, community: string, version: SnmpVersion, udpPort?: number): void {
-    const index = this.hosts.findIndex((h) => h.host === host);
-    const entry: SnmpHost = {
-      host, version, community, notificationType: 'traps', udpPort, notifications: [],
-    };
+  private putHost(entry: SnmpHost): void {
+    const kind = entry.notificationType ?? 'traps';
+    const index = this.hosts.findIndex((h) => h.host === entry.host && (h.notificationType ?? 'traps') === kind);
     if (index >= 0) this.hosts[index] = entry; else this.hosts.push(entry);
+  }
+
+  setTrapHost(host: string, community: string, version: SnmpVersion, udpPort?: number): void {
+    this.putHost({ host, version, community, notificationType: 'traps', udpPort, notifications: [] });
     this.enable();
   }
 

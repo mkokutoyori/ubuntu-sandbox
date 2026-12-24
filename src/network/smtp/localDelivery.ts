@@ -1,19 +1,32 @@
 import type { IEventBus } from '@/events/EventBus';
+import { formatCtime } from '@/network/devices/linux/time/ctime';
 import { parseAliasesFile, expandAlias } from '@/network/devices/linux/nss/aliasesFile';
 
 export interface MboxEntry {
   readonly envelopeFrom: string;
   readonly receivedAt: number;
   readonly rawMessage: string;
+  readonly zone?: string;
+  readonly originalRecipient?: string;
+  readonly deliveredTo?: string;
 }
 
 export interface MailDropFileSystem {
   exists(path: string): boolean;
   readFile(path: string): string | null;
   writeFile(path: string, content: string, uid: number, gid: number, umask: number, append?: boolean): boolean;
+  chown(path: string, uid: number, gid?: number): boolean;
+  chmod(path: string, mode: number): boolean;
 }
 
-const CRLF = '\r\n';
+export function createMailbox(fs: MailDropFileSystem, path: string, owner: { uid: number; gid: number }): boolean {
+  if (fs.exists(path)) return true;
+  if (!fs.writeFile(path, '', 0, 0, 0o022)) return false;
+  const mail = /^mail:[^:]*:(\d+):/m.exec(fs.readFile('/etc/group') ?? '');
+  fs.chown(path, owner.uid, mail === null ? owner.gid : Number(mail[1]));
+  fs.chmod(path, mail === null ? 0o600 : 0o660);
+  return true;
+}
 
 export function splitAddress(address: string): readonly [string, string] {
   const at = address.indexOf('@');
@@ -40,13 +53,23 @@ export function mailboxPathFor(address: string): string {
   return `/var/mail/${resolveLocalPart(address)}`;
 }
 
-export function mboxFromLine(envelopeFrom: string, receivedAt: number): string {
-  const from = envelopeFrom === '' ? 'MAILER-DAEMON' : envelopeFrom;
-  return `From ${from} ${new Date(receivedAt).toUTCString()}`;
+const MAILER_DAEMON = 'MAILER-DAEMON';
+
+export function mboxFromLine(envelopeFrom: string, receivedAt: number, zone?: string): string {
+  return `From ${envelopeFrom === '' ? MAILER_DAEMON : envelopeFrom}  ${formatCtime(new Date(receivedAt), zone)}`;
 }
 
 export function formatMboxEntry(entry: MboxEntry): string {
-  return `${mboxFromLine(entry.envelopeFrom, entry.receivedAt)}${CRLF}${entry.rawMessage}${CRLF}${CRLF}`;
+  const lines = entry.rawMessage.split(/\r?\n/);
+  if (lines[lines.length - 1] === '') lines.pop();
+  return [
+    mboxFromLine(entry.envelopeFrom, entry.receivedAt, entry.zone),
+    `Return-Path: <${entry.envelopeFrom}>`,
+    ...(entry.originalRecipient === undefined ? [] : [`X-Original-To: ${entry.originalRecipient}`]),
+    ...(entry.deliveredTo === undefined ? [] : [`Delivered-To: ${entry.deliveredTo}`]),
+    ...lines.map(line => (line.startsWith('From ') ? `>${line}` : line)),
+    '', '',
+  ].join('\n');
 }
 
 /**
@@ -73,7 +96,7 @@ export function deliverLocalMessage(
   let allOk = true;
   for (const rcpt of recipients) {
     const path = mailboxPathFor(rcpt);
-    const ok = fs.writeFile(path, formatMboxEntry(entry), owner.uid, owner.gid, 0o022, true);
+    const ok = createMailbox(fs, path, owner) && fs.writeFile(path, formatMboxEntry(entry), owner.uid, owner.gid, 0o022, true);
     if (ok) eventBus?.publish({ topic: 'smtp.delivery.local', payload: { recipient: rcpt } });
     else allOk = false;
   }

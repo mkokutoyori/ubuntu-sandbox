@@ -19,7 +19,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { UT, Utmpx } from '@/network/devices/linux/login/UtmpxRecord';
-import { binaryStringToBytes } from '@/crypto/encoding';
+import { fileTextToBytes } from '@/crypto/encoding';
 
 beforeEach(() => {
   resetCounters();
@@ -48,7 +48,7 @@ async function buildLan() {
 
 function records(server: LinuxServer, path: string): Utmpx[] {
   const vfs = (server as unknown as { executor: { vfs: { readFile(p: string): string | null } } }).executor.vfs;
-  const bytes = binaryStringToBytes(vfs.readFile(path) ?? '');
+  const bytes = fileTextToBytes(vfs.readFile(path) ?? '');
   return Array.from({ length: Math.floor(bytes.length / 384) }, (_, i) => new Utmpx(bytes.subarray(i * 384, (i + 1) * 384)));
 }
 
@@ -75,7 +75,7 @@ describe('utmpx records written by the simulated host', () => {
 
   it('an SSH login writes a USER_PROCESS with line pts/N, id ts/N, the client address and the sshd pid', async () => {
     const { pc1, srv } = await buildLan();
-    await pc1.executeCommand('ssh alice@10.0.0.10 sleep 60', 'admin\n');
+    await pc1.executeCommand('ssh -tt alice@10.0.0.10 sleep 60', 'admin\n');
     const login = records(srv, '/var/log/wtmp').filter((r) => r.type === UT.USER_PROCESS && r.text('user') === 'alice').pop()!;
     expect(login.text('line')).toMatch(/^pts\/\d+$/);
     expect(login.text('id')).toBe(login.text('line').slice(-4));
@@ -86,7 +86,7 @@ describe('utmpx records written by the simulated host', () => {
 
   it('a closed session adds a DEAD_PROCESS record on the same line with an empty user', async () => {
     const { pc1, srv } = await buildLan();
-    await pc1.executeCommand('ssh alice@10.0.0.10 whoami', 'admin\n');
+    await pc1.executeCommand('ssh -tt alice@10.0.0.10 whoami', 'admin\n');
     const all = records(srv, '/var/log/wtmp');
     const dead = all[all.length - 1];
     const login = all[all.length - 2];
@@ -98,7 +98,7 @@ describe('utmpx records written by the simulated host', () => {
 
   it('utmp keeps the open session as USER_PROCESS and turns it into DEAD_PROCESS on logout', async () => {
     const { pc1, srv } = await buildLan();
-    await pc1.executeCommand('ssh alice@10.0.0.10 whoami', 'admin\n');
+    await pc1.executeCommand('ssh -tt alice@10.0.0.10 whoami', 'admin\n');
     const line = records(srv, '/var/log/wtmp').filter((r) => r.type === UT.USER_PROCESS).pop()!.text('line');
     const slot = records(srv, '/var/run/utmp').find((r) => r.text('line') === line)!;
     expect(slot.type).toBe(UT.DEAD_PROCESS);
@@ -121,13 +121,13 @@ describe('utmpx records written by the simulated host', () => {
 
   it('wtmp.json and btmp.json no longer exist', async () => {
     const { pc1, srv } = await buildLan();
-    await pc1.executeCommand('ssh alice@10.0.0.10 whoami', 'admin\n');
+    await pc1.executeCommand('ssh -tt alice@10.0.0.10 whoami', 'admin\n');
     expect(await srv.executeCommand('ls /var/log/wtmp.json /var/log/btmp.json 2>&1')).toContain('No such file');
   });
 
   it('a session is listed by last while it is open', async () => {
     const { pc1, srv } = await buildLan();
-    await pc1.executeCommand('ssh alice@10.0.0.10 sleep 60', 'admin\n');
+    await pc1.executeCommand('ssh -tt alice@10.0.0.10 sleep 60', 'admin\n');
     expect(await srv.executeCommand('last')).toMatch(/alice\s+pts\/\d+\s+10\.0\.0\.1\s+\w{3} \w{3}\s+\d+ \d{2}:\d{2}\s+still logged in/);
   });
 

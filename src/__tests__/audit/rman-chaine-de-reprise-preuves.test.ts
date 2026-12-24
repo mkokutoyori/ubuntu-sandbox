@@ -47,6 +47,10 @@
  *    deplace l'autorite vers le fichier de controle et ne doit pas la
  *    casser.
  *
+ * Correction posterieure (mesure 19.3 EE) : le lab sauvegardait APRES les cinq changements de journal, donc aucun
+ * de ces journaux ne servait a la reprise ; il sauvegarde maintenant avant. Les journaux 4 et 5 effaces restent
+ * lisibles dans leurs groupes en ligne : RMAN n en reclame pas la sauvegarde, d ou [1, 2, 3].
+ *
  * Pieges de ce lab, payes une fois chacun : `lab.rman()` lance `rman`
  * SANS `target /`, et RESTORE exige l'etat MOUNT — toute mesure prise
  * sans les deux mesure autre chose. Et un COUNT(*) ne se lit pas par
@@ -91,8 +95,8 @@ function enArchivelog(srv: LinuxServer): SqlPlusSubShell {
 function chaineDeCinq(): { srv: LinuxServer; sql: SqlPlusSubShell } {
   const srv = lab.prod;
   const sql = enArchivelog(srv);
-  for (let i = 0; i < 5; i++) sql.processLine('ALTER SYSTEM SWITCH LOGFILE;');
   rman(srv, ['BACKUP DATABASE;', 'EXIT;']);
+  for (let i = 0; i < 5; i++) sql.processLine('ALTER SYSTEM SWITCH LOGFILE;');
   return { srv, sql };
 }
 
@@ -149,7 +153,7 @@ describe('le fichier de controle survit a un arret', () => {
     const { srv, sql } = chaineDeCinq();
     const vue = sql.processLine('SELECT name FROM v$archived_log;').output.join('\n');
     for (const ligne of vue.split('\n')) {
-      const chemin = /(\/\S+\.arc)/.exec(ligne)?.[1];
+      const chemin = /(\/\S+\.dbf)/.exec(ligne)?.[1];
       if (chemin) expect(sh(srv, `ls ${chemin}`)).not.toMatch(/No such file/);
     }
     sql.dispose();
@@ -159,7 +163,7 @@ describe('le fichier de controle survit a un arret', () => {
 describe('un trou dans la chaine arrete la reprise', () => {
   it('le journal 3 efface : RMAN-06053 au lieu de « media recovery complete »', () => {
     const { srv, sql } = chaineDeCinq();
-    sh(srv, `rm -f ${ARC_DIR}/1_3_arc.arc`);
+    sh(srv, `rm -f ${ARC_DIR}/1_3_*.dbf`);
     enMount(sql);
     const out = rman(srv, ['RESTORE DATABASE;', 'RECOVER DATABASE;', 'EXIT;']);
     expect(out).toContain('RMAN-06053: unable to perform media recovery because of missing log');
@@ -169,7 +173,7 @@ describe('un trou dans la chaine arrete la reprise', () => {
 
   it('RMAN-06025 nomme la sequence REELLEMENT manquante, avec son SCN', () => {
     const { srv, sql } = chaineDeCinq();
-    sh(srv, `rm -f ${ARC_DIR}/1_3_arc.arc`);
+    sh(srv, `rm -f ${ARC_DIR}/1_3_*.dbf`);
     enMount(sql);
     const out = rman(srv, ['RESTORE DATABASE;', 'RECOVER DATABASE;', 'EXIT;']);
     const ligne = out.split('\n').find(l => l.includes('RMAN-06025')) ?? '';
@@ -181,20 +185,20 @@ describe('un trou dans la chaine arrete la reprise', () => {
 
   it('toute la chaine effacee : un RMAN-06025 par journal, dans l ordre', () => {
     const { srv, sql } = chaineDeCinq();
-    sh(srv, `rm -f ${ARC_DIR}/*.arc`);
+    sh(srv, `rm -f ${ARC_DIR}/*.dbf`);
     enMount(sql);
     const out = rman(srv, ['RESTORE DATABASE;', 'RECOVER DATABASE;', 'EXIT;']);
     const sequences = out.split('\n')
       .map(l => /RMAN-06025: no backup of archived log for thread 1 with sequence (\d+)/.exec(l))
       .filter((m): m is RegExpExecArray => m !== null)
       .map(m => Number(m[1]));
-    expect(sequences).toEqual([1, 2, 3, 4, 5]);
+    expect(sequences).toEqual([1, 2, 3]);
     sql.dispose();
   });
 
   it('la pile s ouvre sur « failure of recover command at »', () => {
     const { srv, sql } = chaineDeCinq();
-    sh(srv, `rm -f ${ARC_DIR}/1_3_arc.arc`);
+    sh(srv, `rm -f ${ARC_DIR}/1_3_*.dbf`);
     enMount(sql);
     const out = rman(srv, ['RESTORE DATABASE;', 'RECOVER DATABASE;', 'EXIT;']);
     expect(out).toMatch(/RMAN-03002: failure of recover command at /);
@@ -205,12 +209,12 @@ describe('un trou dans la chaine arrete la reprise', () => {
   it('un journal sauvegarde puis efface revient de sa piece et la reprise aboutit', () => {
     const { srv, sql } = chaineDeCinq();
     rman(srv, ['BACKUP ARCHIVELOG ALL DELETE INPUT;', 'EXIT;']);
-    expect(sh(srv, `ls ${ARC_DIR}/1_3_arc.arc`)).toMatch(/No such file/);
+    expect(sh(srv, `ls ${ARC_DIR}/1_3_*.dbf`)).toMatch(/No such file/);
     enMount(sql);
     const out = rman(srv, ['RESTORE DATABASE;', 'RECOVER DATABASE;', 'EXIT;']);
     expect(out).toContain('media recovery complete');
     expect(out).not.toContain('RMAN-060');
-    expect(sh(srv, `ls ${ARC_DIR}/1_3_arc.arc`)).not.toMatch(/No such file/);
+    expect(sh(srv, `ls ${ARC_DIR}/1_3_*.dbf`)).not.toMatch(/No such file/);
     sql.dispose();
   });
 

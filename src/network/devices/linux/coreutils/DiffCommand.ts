@@ -1,7 +1,8 @@
 import { shortOptions, getoptDiagnostic, type LongOption } from '../commands/Getopt';
 import { paginateLines } from './PrCommand';
 import { defaultFormats, ifdefFormats, renderEd, renderGroupFormat, renderSideBySide, withMarker, type DiffLine, type DiffOp, type GroupFormats } from './DiffFormats';
-import { docsResult, quoteLocale } from './CoreutilsKit';
+import { diffPainter, PLAIN_DIFF, type DiffPainter, type DiffTerminal } from './DiffColors';
+import { docsResult, quoteLocale, quoteShell } from './CoreutilsKit';
 
 export interface DiffEntryStat {
   readonly type: 'file' | 'directory' | 'symlink' | 'other';
@@ -9,6 +10,7 @@ export interface DiffEntryStat {
 }
 
 export interface DiffFs {
+  readRefusal?(path: string): string | null;
   readFile(path: string): string | null;
   normalizePath(path: string, cwd: string): string;
   stat(path: string): DiffEntryStat | null;
@@ -22,6 +24,7 @@ export interface DiffFs {
 export interface DiffResult {
   output: string;
   exitCode: number;
+  warning?: string;
 }
 
 const LONG_OPTIONS: readonly LongOption[] = [
@@ -115,6 +118,9 @@ interface DiffOptions {
   toFile: string | null;
   formats: GroupFormats;
   paginate: boolean;
+  colorWhen: 'always' | 'auto' | 'never';
+  palette: string | null;
+  painter: DiffPainter;
 }
 
 type Op = DiffOp;
@@ -222,7 +228,7 @@ function normalRange(start: number, count: number): string {
   return count === 1 ? String(start + 1) : `${start + 1},${start + count}`;
 }
 
-function renderNormal(ops: Op[], tab: boolean): string[] {
+function renderNormal(ops: Op[], tab: boolean, painter: DiffPainter): string[] {
   const out: string[] = [];
   for (const region of changeRegions(ops)) {
     const removed = ops.slice(region.start, region.end).filter((op) => op.kind === '-');
@@ -230,10 +236,10 @@ function renderNormal(ops: Op[], tab: boolean): string[] {
     const aStart = ops[region.start].aLine - 1;
     const bStart = ops[region.start].bLine - 1;
     const op = removed.length === 0 ? 'a' : added.length === 0 ? 'd' : 'c';
-    out.push(`${normalRange(aStart, removed.length)}${op}${normalRange(bStart, added.length)}`);
-    for (const line of removed) out.push(...withMarker(`<${tab ? '\t' : ' '}`, line));
+    out.push(painter.line(`${normalRange(aStart, removed.length)}${op}${normalRange(bStart, added.length)}`));
+    for (const line of removed) out.push(...withMarker(`<${tab ? '\t' : ' '}`, line, painter.removed));
     if (removed.length > 0 && added.length > 0) out.push('---');
-    for (const line of added) out.push(...withMarker(`>${tab ? '\t' : ' '}`, line));
+    for (const line of added) out.push(...withMarker(`>${tab ? '\t' : ' '}`, line, painter.added));
   }
   return out;
 }
@@ -259,15 +265,17 @@ function functionHeader(ops: Op[], group: Region, lines: DiffLine[], pattern: Re
 }
 
 function renderUnified(ops: Op[], context: number, headers: [string, string], options: DiffOptions, lines: DiffLine[]): string[] {
-  const out = [`--- ${headers[0]}`, `+++ ${headers[1]}`];
+  const { painter } = options;
+  const paintOf = { ' ': PLAIN_DIFF.added, '-': painter.removed, '+': painter.added };
+  const out = [painter.header(`--- ${headers[0]}`), painter.header(`+++ ${headers[1]}`)];
   for (const group of hunkGroups(ops, context)) {
     const slice = ops.slice(group.start, group.end);
     const a = sideSpan(slice, 'a');
     const b = sideSpan(slice, 'b');
-    out.push(`@@ -${unifiedRange(a.first, a.count)} +${unifiedRange(b.first, b.count)} @@${functionHeader(ops, group, lines, options.showFunction)}`);
+    out.push(`${painter.line(`@@ -${unifiedRange(a.first, a.count)} +${unifiedRange(b.first, b.count)} @@`)}${functionHeader(ops, group, lines, options.showFunction)}`);
     for (const op of slice) {
-      if (options.initialTab) out.push(...withMarker(op.kind === ' ' ? '\t' : `${op.kind}\t`, op));
-      else out.push(...withMarker(op.kind, op));
+      if (options.initialTab) out.push(...withMarker(op.kind === ' ' ? '\t' : `${op.kind}\t`, op, paintOf[op.kind]));
+      else out.push(...withMarker(op.kind, op, paintOf[op.kind]));
     }
   }
   return out;
@@ -289,7 +297,8 @@ function changeMarkers(ops: Op[]): Map<number, string> {
 }
 
 function renderContext(ops: Op[], context: number, headers: [string, string], options: DiffOptions, lines: DiffLine[]): string[] {
-  const out = [`*** ${headers[0]}`, `--- ${headers[1]}`];
+  const { painter } = options;
+  const out = [painter.header(`*** ${headers[0]}`), painter.header(`--- ${headers[1]}`)];
   const markers = changeMarkers(ops);
   const second = options.initialTab ? '\t' : ' ';
   for (const group of hunkGroups(ops, context)) {
@@ -298,16 +307,16 @@ function renderContext(ops: Op[], context: number, headers: [string, string], op
     const b = sideSpan(slice, 'b');
     const marked = (kind: '-' | '+'): boolean => slice.some((op) => op.kind === kind);
     out.push(`***************${functionHeader(ops, group, lines, options.showFunction)}`);
-    out.push(`*** ${contextRange(a.first, a.count)} ****`);
+    out.push(painter.line(`*** ${contextRange(a.first, a.count)} ****`));
     if (marked('-')) {
       slice.forEach((op, offset) => {
-        if (op.kind !== '+') out.push(...withMarker(op.kind === ' ' ? ` ${second}` : `${markers.get(group.start + offset)}${second}`, op));
+        if (op.kind !== '+') out.push(...withMarker(op.kind === ' ' ? ` ${second}` : `${markers.get(group.start + offset)}${second}`, op, painter.removed));
       });
     }
-    out.push(`--- ${contextRange(b.first, b.count)} ----`);
+    out.push(painter.line(`--- ${contextRange(b.first, b.count)} ----`));
     if (marked('+')) {
       slice.forEach((op, offset) => {
-        if (op.kind !== '-') out.push(...withMarker(op.kind === ' ' ? ` ${second}` : `${markers.get(group.start + offset)}${second}`, op));
+        if (op.kind !== '-') out.push(...withMarker(op.kind === ' ' ? ` ${second}` : `${markers.get(group.start + offset)}${second}`, op, painter.added));
       });
     }
   }
@@ -331,6 +340,7 @@ function parse(args: string[]): { options: DiffOptions; operands: string[] } | {
     labels: [], excludes: [], optionText: '', text: false, stripCr: false, initialTab: false, showFunction: null, width: 130,
     leftColumn: false, suppressCommon: false, expandTabs: false, tabSize: 8, noDereference: false, fromFile: null, toFile: null,
     formats: defaultFormats(), paginate: false,
+    colorWhen: 'never', palette: null, painter: PLAIN_DIFF,
   };
   const operands: string[] = [];
   const typed: string[] = [];
@@ -346,6 +356,14 @@ function parse(args: string[]): { options: DiffOptions; operands: string[] } | {
       const text = value ?? '';
       const formats = options.formats;
       switch (item.long) {
+        case 'color':
+          if (value === null || value === undefined) options.colorWhen = 'auto';
+          else if (value === 'always' || value === 'auto' || value === 'never') options.colorWhen = value;
+          else {
+            return { error: { output: `diff: invalid color '${value}'\ndiff: Try 'diff --help' for more information.\n`, exitCode: 2 } };
+          }
+          break;
+        case 'palette': options.palette = text; break;
         case 'left-column': options.leftColumn = true; break;
         case 'suppress-common-lines': options.suppressCommon = true; break;
         case 'strip-trailing-cr': options.stripCr = true; break;
@@ -409,6 +427,17 @@ function parse(args: string[]): { options: DiffOptions; operands: string[] } | {
   return { options, operands };
 }
 
+function endsWithoutNewline(ops: readonly DiffOp[]): boolean {
+  const last = ops[ops.length - 1];
+  if (last === undefined || !last.noEol) return false;
+  if (last.kind === ' ') return true;
+  const group = ops.slice(ops.map((op) => op.kind).lastIndexOf(' ') + 1);
+  const removed = group.filter((op) => op.kind === '-');
+  const added = group.filter((op) => op.kind === '+');
+  if (removed.length !== added.length) return true;
+  return removed[removed.length - 1].noEol && added[added.length - 1].noEol;
+}
+
 class Differ {
   readonly lines: string[] = [];
   status = 0;
@@ -422,7 +451,7 @@ class Differ {
   }
 
   text(): string {
-    return this.lines.length === 0 ? '' : this.lines.join('\n') + (this.unterminated ? '' : '\n');
+    return this.lines.length === 0 ? '' : this.options.painter.finish(this.lines.join('\n') + (this.unterminated ? '' : '\n'));
   }
 
   private mark(): void {
@@ -468,7 +497,7 @@ class Differ {
       case 'side': body.push(...renderSideBySide(ops, {
         width: options.width, leftColumn: options.leftColumn, suppressCommon: options.suppressCommon,
         expandTabs: options.expandTabs, tabSize: options.tabSize,
-      })); break;
+      }, options.painter)); this.unterminated = endsWithoutNewline(ops); break;
       case 'groups': {
         const text = renderGroupFormat(ops, options.formats);
         if (text !== '') {
@@ -477,7 +506,7 @@ class Differ {
         }
         break;
       }
-      default: body.push(...renderNormal(ops, options.initialTab));
+      default: body.push(...renderNormal(ops, options.initialTab, options.painter));
     }
     this.lines.push(...(options.paginate ? this.paginate(body, `diff ${options.optionText ? `${options.optionText} ` : ''}${pathA} ${pathB}`.replace(/ +/g, ' ')) : body));
   }
@@ -510,8 +539,11 @@ class Differ {
     }
     const statA = this.fs.stat(absA);
     const statB = this.fs.stat(absB);
-    const missing = (path: string, stat: DiffEntryStat | null): boolean => stat === null && !this.options.newFile && (this.trouble(`diff: ${path}: No such file or directory`), true);
+    const missing = (path: string, stat: DiffEntryStat | null): boolean => stat === null && !this.options.newFile && (this.trouble(`diff: ${path}: ${this.fs.readRefusal?.(this.fs.normalizePath(path, this.cwd)) ?? 'No such file or directory'}`), true);
     if (missing(pathA, statA) || missing(pathB, statB)) return;
+    const refusedA = statA !== null && this.refused(pathA);
+    const refusedB = statB !== null && this.refused(pathB);
+    if (refusedA || refusedB) return;
     if (statA?.type === 'directory' && statB?.type === 'directory') { this.compareDirectories(pathA, pathB); return; }
     if (statA?.type === 'directory' && statB !== null) {
       this.compare(`${pathA.replace(/\/+$/, '')}/${pathB.split('/').pop()}`, pathB, announce);
@@ -524,6 +556,12 @@ class Differ {
     const contentA = statA === null ? null : this.fs.readFile(absA);
     const contentB = statB === null ? null : this.fs.readFile(absB);
     this.compareFiles(pathA, pathB, contentA, contentB, announce);
+  }
+
+  private refused(path: string): boolean {
+    const reason = this.fs.readRefusal?.(this.fs.normalizePath(path, this.cwd)) ?? null;
+    if (reason !== null) this.trouble(`diff: ${path}: ${reason}`);
+    return reason !== null;
   }
 
   private compareDirectories(dirA: string, dirB: string): void {
@@ -562,28 +600,36 @@ class Differ {
   }
 }
 
-export function cmdDiff(fs: DiffFs, cwd: string, args: string[]): DiffResult {
+function painterFor(options: DiffOptions, terminal: DiffTerminal): { painter: DiffPainter; diagnostics: string } {
+  const colored = options.colorWhen === 'always' || (options.colorWhen === 'auto' && terminal.isTerminal && terminal.term !== 'dumb');
+  return colored ? diffPainter(options.palette ?? '') : { painter: PLAIN_DIFF, diagnostics: '' };
+}
+
+export function cmdDiff(fs: DiffFs, cwd: string, args: string[], terminal: DiffTerminal = { isTerminal: false, term: '' }): DiffResult {
   if (args.includes('--version') || args.includes('-v')) return { output: docsResult('diff', 'version').stdout, exitCode: 0 };
   if (args.includes('--help')) return { output: docsResult('diff', 'help').stdout, exitCode: 0 };
   const parsed = parse(args);
   if ('error' in parsed) return parsed.error;
   const { options, operands } = parsed;
+  const painting = painterFor(options, terminal);
+  options.painter = painting.painter;
+  const answer = (differ: Differ): DiffResult => ({ output: differ.text(), exitCode: differ.status, warning: differ.lines.length === 0 ? '' : painting.diagnostics });
   const trouble = (message: string): DiffResult => ({ output: `${message}\ndiff: Try 'diff --help' for more information.\n`, exitCode: 2 });
   const anchored = options.fromFile ?? options.toFile;
   if (anchored !== null) {
-    if (operands.length === 0) return trouble(`diff: missing operand after ${quoteLocale('diff')}`);
+    if (operands.length === 0) return trouble(`diff: missing operand after ${quoteShell('diff')}`);
     const differ = new Differ(fs, cwd, options);
     for (const operand of operands) {
       if (options.fromFile !== null) differ.compare(options.fromFile, operand, false);
       else differ.compare(operand, options.toFile as string, false);
     }
-    return { output: differ.text(), exitCode: differ.status };
+    return answer(differ);
   }
   if (operands.length < 2) {
-    return trouble(operands.length === 0 ? `diff: missing operand after ${quoteLocale('diff')}` : `diff: missing operand after ${quoteLocale(operands[0])}`);
+    return trouble(operands.length === 0 ? `diff: missing operand after ${quoteShell('diff')}` : `diff: missing operand after ${quoteShell(operands[0])}`);
   }
   if (operands.length > 2) return trouble(`diff: extra operand ${quoteLocale(operands[2])}`);
   const differ = new Differ(fs, cwd, options);
   differ.compare(operands[0], operands[1], false);
-  return { output: differ.text(), exitCode: differ.status };
+  return answer(differ);
 }

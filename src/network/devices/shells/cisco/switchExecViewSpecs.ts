@@ -9,6 +9,8 @@ export interface SwitchExecViewHost {
   dhcpDatabase(): string;
   dhcpSnoopingStatistics(): string;
   stormControl(words: readonly string[]): string;
+  systemMtu(): string;
+  macNotification(kind: string | undefined): string;
   etherChannel(words: readonly string[]): string;
   interfacesTrunk(): string;
   interfacesCounters(iface: string | null): string;
@@ -125,6 +127,23 @@ export function switchExecViewSpecs(ctx: () => SwitchExecViewHost): CommandSpec[
       modes: EXEC, minPrivilege: 1,
       run: (_session, args) => ctx().stormControl(
         [args.arg1, args.arg2].filter((w): w is string => typeof w === 'string')),
+    },
+    {
+      id: 'show-mac-address-table-notification',
+      path: ['show', 'mac', 'address-table', 'notification', {
+        name: 'kind', type: 'ENUM', optional: true, description: 'Notification kind',
+        values: [{ keyword: 'mac-move', description: 'MAC move notification status' }],
+      }],
+      description: 'Display the MAC address notification status',
+      modes: EXEC, minPrivilege: 1,
+      run: (_session, args) => ctx().macNotification(args.kind),
+    },
+    {
+      id: 'show-system-mtu',
+      path: ['show', 'system', 'mtu'],
+      description: 'Display the global MTU',
+      modes: EXEC, minPrivilege: 1,
+      run: () => ctx().systemMtu(),
     },
     {
       id: 'show-interfaces-trunk',

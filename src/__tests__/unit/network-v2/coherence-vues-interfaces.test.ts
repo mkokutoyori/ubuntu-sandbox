@@ -587,7 +587,7 @@ describe('Linux — le MTU est le même dans les cinq sources', () => {
 
   it('changer le MTU le change dans les cinq sources', async () => {
     const pc = linuxConfigure();
-    await vue(pc as unknown as Cli, 'ip link set eth0 mtu 9000');
+    await vue(pc as unknown as Cli, 'sudo ip link set eth0 mtu 9000');
     expect((await vue(pc as unknown as Cli, 'cat /sys/class/net/eth0/mtu')).trim()).toBe('9000');
     expect(await vue(pc as unknown as Cli, 'ip addr show eth0')).toContain('mtu 9000');
     expect(await vue(pc as unknown as Cli, 'ip link show eth0')).toContain('mtu 9000');
@@ -616,7 +616,7 @@ describe('Linux — l\'état du lien est le même dans les quatre sources', () =
 
   it('une interface éteinte par `ip link set down` le dit dans les quatre sources', async () => {
     const pc = linuxConfigure();
-    await vue(pc as unknown as Cli, 'ip link set eth0 down');
+    await vue(pc as unknown as Cli, 'sudo ip link set eth0 down');
     expect(await vue(pc as unknown as Cli, 'ip addr show eth0')).not.toContain(',UP,');
     expect(await vue(pc as unknown as Cli, 'ip link show eth0')).toContain('state DOWN');
     expect(ligneDe(await vue(pc as unknown as Cli, 'ip -br addr'), 'eth0')).toContain('DOWN');
@@ -769,7 +769,7 @@ describe('Le même fait, sur quatre plateformes', () => {
     await suite(huawei as unknown as Cli, [
       'system-view', 'interface GigabitEthernet0/0/0', 'shutdown', 'quit', 'quit',
     ]);
-    await vue(linux as unknown as Cli, 'ip link set eth0 down');
+    await vue(linux as unknown as Cli, 'sudo ip link set eth0 down');
 
     expect(await vue(cisco as unknown as Cli, 'show interfaces GigabitEthernet0/0'))
       .toContain('administratively down');
@@ -780,7 +780,7 @@ describe('Le même fait, sur quatre plateformes', () => {
 
   it('une adresse retirée disparaît de toutes les vues de sa plateforme', async () => {
     const linux = linuxConfigure();
-    await vue(linux as unknown as Cli, 'ip addr del 10.0.0.5/24 dev eth0');
+    await vue(linux as unknown as Cli, 'sudo ip addr del 10.0.0.5/24 dev eth0');
     expect(await vue(linux as unknown as Cli, 'ip addr show eth0')).not.toContain('10.0.0.5');
     expect(ligneDe(await vue(linux as unknown as Cli, 'ip -br addr'), 'eth0')).not.toContain('10.0.0.5');
     expect(await vue(linux as unknown as Cli, 'ifconfig eth0')).not.toContain('10.0.0.5');
@@ -932,7 +932,7 @@ describe('Linux — la route connectée s\'accorde avec l\'adresse de l\'interfa
 
   it('l\'adresse retirée retire aussi sa route connectée', async () => {
     const pc = linuxConfigure();
-    await vue(pc as unknown as Cli, 'ip addr del 10.0.0.5/24 dev eth0');
+    await vue(pc as unknown as Cli, 'sudo ip addr del 10.0.0.5/24 dev eth0');
     expect(await vue(pc as unknown as Cli, 'ip route show dev eth0')).not.toContain('10.0.0.0/24');
   }, 30_000);
 
@@ -1337,8 +1337,8 @@ describe('Une modification se voit dans toutes les vues à la fois', () => {
 
   it('Linux : changer l\'adresse la change dans les trois vues', async () => {
     const pc = linuxConfigure();
-    await vue(pc as unknown as Cli, 'ip addr del 10.0.0.5/24 dev eth0');
-    await vue(pc as unknown as Cli, 'ip addr add 192.168.50.5/24 dev eth0');
+    await vue(pc as unknown as Cli, 'sudo ip addr del 10.0.0.5/24 dev eth0');
+    await vue(pc as unknown as Cli, 'sudo ip addr add 192.168.50.5/24 dev eth0');
     expect(await vue(pc as unknown as Cli, 'ip addr show eth0')).toContain('192.168.50.5/24');
     expect(ligneDe(await vue(pc as unknown as Cli, 'ip -br addr'), 'eth0')).toContain('192.168.50.5/24');
     expect(await vue(pc as unknown as Cli, 'ifconfig eth0')).toContain('inet 192.168.50.5');

@@ -1,12 +1,18 @@
+import { peerOf, ipv6SourceFor, type PeerAddress, type Ipv6EgressHost } from './sourceAddress';
+import { clientSourceAddress } from './sourceAddress';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { IEventBus } from '@/events/EventBus';
 import { getDefaultScheduler, type IScheduler, type TimerHandle } from '@/events/Scheduler';
-import { type RadiusPacket, type RadiusAttributePolicy, defaultAttributePolicy, UDP_PORT_RADIUS_ACCT } from './types';
-import { withAccountingRequestAuthenticator, verifyResponseAuthenticator } from './authenticators';
+import { type RadiusPacket, type RadiusAttribute, type RadiusAttributePolicy, defaultAttributePolicy, UDP_PORT_RADIUS_ACCT, attr } from './types';
+import {
+  withAccountingRequestAuthenticator, verifyResponseAuthenticator, withMessageAuthenticator, verifyMessageAuthenticator,
+  randomRequestAuthenticator,
+} from './authenticators';
+import { encodeRadiusPacket, radiusDatagramBytes } from './codec';
 import { acctAttributesFor, generateAcctSessionId, type AcctRecord, type AcctTerminateCause } from './accounting';
 import {
-  MACAddress, IPAddress,
+  MACAddress, IPAddress, type IPv6Address,
   type EthernetFrame, type UDPPacket,
 } from '../core/types';
 import { Logger } from '../core/Logger';
@@ -22,7 +28,7 @@ export interface RadiusAcctServerConfig {
   retransmit: number;
 }
 
-export interface RadiusAccountingHost {
+export interface RadiusAccountingHost extends Ipv6EgressHost {
   readonly id: string;
   readonly name: string;
   getHostname(): string;
@@ -30,7 +36,35 @@ export interface RadiusAccountingHost {
   getPorts(): import('../hardware/Port').Port[];
   sendFrame(portName: string, frame: EthernetFrame): void;
   sendUdpDatagram(request: UdpSendRequest): boolean;
+  sendUdpDatagramTo?(destination: PeerAddress, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number): boolean;
   sourceAddressFor(destination: IPAddress): IPAddress | null;
+}
+
+export interface RawAcctExchange {
+  request: RadiusPacket;
+  sourcePort: number;
+  serverIp: string;
+  serverPort: number;
+  length: number;
+  transmissions: number;
+  reply: RadiusPacket | null;
+  replyLength: number;
+  localIp: string;
+}
+
+export type RawRequestCode = 'accounting-request' | 'status-server' | 'access-request';
+
+interface PendingRaw {
+  identifier: number;
+  code: RawRequestCode;
+  requestAuthenticator: string;
+  server: RadiusAcctServerConfig;
+  attributes: RadiusAttribute[];
+  sourcePort: number;
+  exchange: RawAcctExchange;
+  resolve: (exchange: RawAcctExchange) => void;
+  timer: TimerHandle | null;
+  attemptsLeft: number;
 }
 
 export interface RadiusAcctSessionInfo {
@@ -172,10 +206,108 @@ export class RadiusAccountingClient {
     this.sessions.delete(sessionId);
   }
 
-  handleUdp(_inPort: string, srcIp: IPAddress, udp: UDPPacket): void {
+  sendAttributes(
+    serverIp: string, attributes: RadiusAttribute[],
+    opts: { sourcePort: number; port?: number; timeoutMs?: number; retransmit?: number; code?: RawRequestCode },
+  ): Promise<RawAcctExchange> {
+    const server = this.servers.find((candidate) => candidate.ip === serverIp);
+    const code = opts.code ?? 'accounting-request';
+    const empty: RawAcctExchange = {
+      request: { type: 'radius', code, identifier: 0, authenticator: '00'.repeat(16), attributes },
+      sourcePort: opts.sourcePort, serverIp, serverPort: opts.port ?? UDP_PORT_RADIUS_ACCT, length: 0, transmissions: 0,
+      reply: null, replyLength: 0, localIp: '0.0.0.0',
+    };
+    if (!server) return Promise.resolve(empty);
+    const identifier = this.nextIdentifier;
+    this.nextIdentifier = (this.nextIdentifier + 1) & 0xff;
+    return new Promise<RawAcctExchange>((resolve) => {
+      const pending: PendingRaw = {
+        identifier, code, requestAuthenticator: randomRequestAuthenticator(),
+        server, attributes, sourcePort: opts.sourcePort, exchange: { ...empty },
+        resolve, timer: null, attemptsLeft: opts.retransmit ?? server.retransmit,
+      };
+      this.rawPending.set(identifier, pending);
+      this.transmitRaw(pending, opts.port ?? server.acctPort);
+      this.armRawTimeout(pending, opts.timeoutMs ?? server.timeoutMs, opts.port ?? server.acctPort);
+    });
+  }
+
+  private transmitRaw(pending: PendingRaw, port: number): void {
+    if (pending.server.ip.includes(':')) {
+      if (this.host.sendUdpDatagramTo === undefined) return;
+      const payload = this.signRaw(pending);
+      pending.exchange = {
+        ...pending.exchange, request: payload, serverPort: port, length: encodeRadiusPacket(payload).length,
+        transmissions: pending.exchange.transmissions + 1, localIp: '::',
+      };
+      this.host.sendUdpDatagramTo(peerOf(pending.server.ip), port, pending.sourcePort, payload, radiusDatagramBytes(payload));
+      return;
+    }
+    const srcIp = clientSourceAddress(this.host, new IPAddress(pending.server.ip));
+    if (!srcIp) return;
+    const payload = this.signRaw(pending);
+    pending.exchange = {
+      ...pending.exchange, request: payload, serverPort: port, length: encodeRadiusPacket(payload).length,
+      transmissions: pending.exchange.transmissions + 1, localIp: srcIp.toString(),
+    };
+    this.host.sendUdpDatagram({
+      destination: new IPAddress(pending.server.ip), destinationPort: port, sourcePort: pending.sourcePort,
+      payload, payloadBytes: radiusDatagramBytes(payload), source: srcIp,
+    });
+  }
+
+  private signRaw(pending: PendingRaw): RadiusPacket {
+    if (pending.code === 'accounting-request') {
+      return withAccountingRequestAuthenticator({
+        type: 'radius', code: pending.code, identifier: pending.identifier,
+        authenticator: '00'.repeat(16), attributes: pending.attributes,
+      }, pending.server.sharedSecret);
+    }
+    const unsigned: RadiusPacket = {
+      type: 'radius', code: pending.code, identifier: pending.identifier, authenticator: pending.requestAuthenticator,
+      attributes: [
+        attr('message-authenticator', '00'.repeat(16)),
+        ...pending.attributes.filter((attribute) => attribute.type !== 'message-authenticator'),
+      ],
+    };
+    return withMessageAuthenticator(unsigned, pending.requestAuthenticator, pending.server.sharedSecret);
+  }
+
+  private armRawTimeout(pending: PendingRaw, timeoutMs: number, port: number): void {
+    const s = this.getScheduler();
+    this.scheduler = s;
+    pending.timer = s.setTimeout(() => {
+      if (!this.rawPending.has(pending.identifier)) return;
+      if (pending.attemptsLeft > 0) {
+        pending.attemptsLeft--;
+        this.transmitRaw(pending, port);
+        this.armRawTimeout(pending, timeoutMs, port);
+      } else {
+        this.rawPending.delete(pending.identifier);
+        pending.resolve(pending.exchange);
+      }
+    }, timeoutMs);
+  }
+
+  private readonly rawPending = new Map<number, PendingRaw>();
+
+  handleUdp(_inPort: string, srcIp: PeerAddress, udp: UDPPacket): void {
     if (!this.running) return;
     const payload = udp.payload as RadiusPacket | undefined;
-    if (!payload || payload.type !== 'radius' || payload.code !== 'accounting-response') return;
+    if (!payload || payload.type !== 'radius') return;
+    const raw = this.rawPending.get(payload.identifier);
+    if (raw && raw.server.ip === srcIp.toString()) {
+      if (raw.code === 'accounting-request' && payload.code !== 'accounting-response') return;
+      const requestAuthenticator = raw.exchange.request.authenticator;
+      if (!verifyResponseAuthenticator(payload, requestAuthenticator, raw.server.sharedSecret)) return;
+      if (!verifyMessageAuthenticator(payload, requestAuthenticator, raw.server.sharedSecret)) return;
+      if (raw.timer !== null) (this.scheduler ?? this.getScheduler()).clear(raw.timer);
+      this.rawPending.delete(payload.identifier);
+      raw.exchange = { ...raw.exchange, reply: payload, replyLength: encodeRadiusPacket(payload).length };
+      raw.resolve(raw.exchange);
+      return;
+    }
+    if (payload.code !== 'accounting-response') return;
     const pending = this.pending.get(payload.identifier);
     if (!pending) return;
     if (pending.server.ip !== srcIp.toString()) return;
@@ -237,10 +369,13 @@ export class RadiusAccountingClient {
   }
 
   private transmit(pending: PendingAcct): void {
-    const srcIp = this.host.sourceAddressFor(new IPAddress(pending.server.ip));
-    if (!srcIp) return;
+    const overIpv6 = pending.server.ip.includes(':');
+    const srcIp = overIpv6 ? null : clientSourceAddress(this.host, new IPAddress(pending.server.ip));
+    if (!overIpv6 && !srcIp) return;
+    if (overIpv6 && this.host.sendUdpDatagramTo === undefined) return;
+    const source6 = ipv6SourceFor(this.host, peerOf(pending.server.ip));
     const record: AcctRecord = {
-      ...pending.record, nasIp: srcIp.toString(),
+      ...pending.record, nasIp: srcIp === null ? '' : srcIp.toString(), ...(source6 === null ? {} : { nasIpv6: source6.toString() }),
       delaySec: elapsedSeconds(pending.firstAttemptAt),
     };
     let payload: RadiusPacket = {
@@ -250,12 +385,7 @@ export class RadiusAccountingClient {
     };
     payload = withAccountingRequestAuthenticator(payload, pending.server.sharedSecret);
     pending.authenticator = payload.authenticator;
-    const datagram = {
-      destination: new IPAddress(pending.server.ip),
-      destinationPort: pending.server.acctPort, sourcePort: 49200 + (pending.identifier & 0x3fff),
-      payload, payloadBytes: 12,
-      source: srcIp,
-    };
+    const sourcePort = 49200 + (pending.identifier & 0x3fff);
     this.getBus().publish({
       topic: 'radius.packet.sent',
       payload: {
@@ -272,7 +402,20 @@ export class RadiusAccountingClient {
     else sent.interims++;
     pending.transmissions++;
     pending.sentAtMs = PathClock.now();
-    this.host.sendUdpDatagram(datagram);
+    if (srcIp === null) {
+      if (source6 !== null && this.host.sendUdpDatagramFrom !== undefined) {
+        this.host.sendUdpDatagramFrom(source6, peerOf(pending.server.ip) as IPv6Address, pending.server.acctPort, sourcePort, payload, radiusDatagramBytes(payload));
+        return;
+      }
+      this.host.sendUdpDatagramTo!(peerOf(pending.server.ip), pending.server.acctPort, sourcePort, payload, radiusDatagramBytes(payload));
+      return;
+    }
+    this.host.sendUdpDatagram({
+      destination: new IPAddress(pending.server.ip),
+      destinationPort: pending.server.acctPort, sourcePort,
+      payload, payloadBytes: radiusDatagramBytes(payload),
+      source: srcIp,
+    });
   }
 
 }

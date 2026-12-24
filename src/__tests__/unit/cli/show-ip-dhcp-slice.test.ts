@@ -119,7 +119,7 @@ describe('`show ip dhcp relay statistics` MESURE, elle ne recopie plus le serveu
   it('et ils MONTENT quand un vrai bail traverse le relais', async () => {
     const { h1, relay } = await relayLab();
 
-    await h1.executeCommand('dhclient -v eth0');
+    await h1.executeCommand('sudo dhclient -v eth0');
     const apres = await relay.executeCommand('show ip dhcp relay statistics');
 
     expect(compteur(apres, 'Requests forwarded')).toBeGreaterThan(0);

@@ -9,35 +9,55 @@
  *   - OracleExecutor (statement execution)
  */
 
+import { isNlsParameter, type NlsSettings } from './nls/NlsSettings';
 import { followSynonyms } from './naming/SynonymResolution';
-import { hostOffsetSpec, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
+import { hostOffsetSpec, hostTimestampTzText, hostWallDate, hostNowDate, hostNowMs, withHostClock } from './time/OracleHostClock';
 
-import { OracleInstance } from './OracleInstance';
-import { standbyRefusesStatement, ORA_16000 } from './dataguard/StandbyWriteGuard';
-import { mountedRefusesQuery, ORA_01219 } from './MountedStateGuard';
-import { SESSION_KILLED } from './security/SessionLimitTracker';
+import { IDLE_INSTANCE_ORACLE_PID, OracleInstance } from './OracleInstance';
+import { mountedRefusesChange, standbyRefusesStatement, readOnlyRefusal } from './dataguard/StandbyWriteGuard';
+import { idleInstanceRefuses, mountedRefusesQuery, unmountedRefusesQuery } from './MountedStateGuard';
+import type { ActiveSessionInfo } from './security/SessionLimitTracker';
+import {
+  lostContactError, refusedTerminationAlertEntry, terminationAlertEntries, terminationError,
+  type KillOutcome, type SessionTermination, type TerminationError, type TerminationRequester,
+} from './security/SessionTermination';
 import {
   parseOracleTimeZone, type OracleTimeZoneSpec,
 } from './time/OracleTimeZone';
 import { OracleStorage } from './OracleStorage';
 import { parseDatafileImage } from './storage/DatafileImage';
-import { OracleCatalog } from './OracleCatalog';
+import { OracleCatalog, type AuditRecordContext, type DependentsScope, type LogoffStatistics, type PackageMemberRow } from './OracleCatalog';
+import { sysOperationsAudited, type OsAuditProcess } from './security/audit/OsAuditTrail';
+import { sysAuditRecord, type SysAuditFields } from './security/audit/OsAuditFile';
+import {
+  INSTANCE_STARTED, mountStep, openStep, SGA_SHOWN, shutdownSteps, type LifecycleStep, type StartupOutcome,
+} from './security/audit/InstanceLifecycleAudit';
+import type { ShutdownStatement } from '../engine/parser/ASTNode';
+
+const UNKNOWN_TERMINAL = 'UNKNOWN';
+const OUTSIDE_THE_INSTANCE: Pick<OsAuditProcess, 'orapid' | 'image' | 'beforeMount'> = { orapid: IDLE_INSTANCE_ORACLE_PID, image: '', beforeMount: true };
+import { UnifiedAuditSession } from './security/audit/unified/UnifiedAuditSession';
+import { mandatorilyAuditedPackageOwner } from './security/audit/unified/UnifiedAuditTarget';
+import { auditActionNumber } from './security/audit/classic/AuditActionCatalog';
 import { OracleLexer } from './OracleLexer';
 import { OracleParser } from './OracleParser';
-import type { SqlCommandHost, TriggerFiring } from './SqlCommandHost';
+import type { DbLinkCaller, SqlCommandHost, TriggerFiring } from './SqlCommandHost';
+import type { ClientProgram } from '@/network/equipment/HostCapabilities';
 import type {
   LockTableStatement, CreateFlashbackArchiveStatement, DropFlashbackArchiveStatement,
-  PluggableDatabaseStatement, CreateTypeStatement, AlterSessionStatement,
+  PluggableDatabaseStatement, CreateTypeStatement, AlterSessionStatement, ColumnTarget,
 } from '../engine/parser/ASTNode';
+import { FgaManager } from './security/audit/fga/FgaManager';
+import { AuditManagement } from './security/audit/management/AuditManagement';
 import { OracleExecutor } from './OracleExecutor';
 import {
-  LocalDbLinkSession, WireDbLinkSession, type DbLinkSession,
+  openDbLinkSession, type DbLinkSession,
 } from './DbLinkSession';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
 import { SecurityEngine } from './security/SecurityEngine';
 import { provisionPredefinedProfiles } from './security/classicProfiles';
 import { DEFAULT_OS_CONTEXT, type OsSecurityContext } from './security/types';
-import { OracleSession, type AuthenticationMethod } from './security/OracleSession';
+import { ADMINISTRATIVE_AUDIT_SESSION_ID, OracleSession, connectAuthenticationType, type AdministrativeRole, type AuthenticationMethod } from './security/OracleSession';
 
 export type ConnectTransport = 'beq' | 'tcp';
 
@@ -47,35 +67,64 @@ export type ConnectTransport = 'beq' | 'tcp';
  *  - `beq` (local `sqlplus / as sysdba`) → OS authentication (dba group);
  *  - `tcp` (remote / Oracle Net) → password-file authentication.
  */
+const FIRST_USER_SID = 13;
+
+export type DbLinkResolver = (connectString: string, client: ClientProgram) =>
+  | { ok: true; db: OracleDatabase; session?: OracleNetSession }
+  | { ok: false; error: string };
+
 export interface AdminConnectAuth {
   username?: string;
   password?: string;
   transport?: ConnectTransport;
+  followsStartup?: boolean;
 }
 import type { ExecutionContext } from '../engine/executor/BaseExecutor';
 import type { ResultSet } from '../engine/executor/ResultSet';
-import { ORACLE_ERRORS } from './OracleConfig';
+import type { ColumnDataType } from '../engine/catalog/DataType';
+import { missingRelation, oracleFailure } from './OracleFailure';
+import { dependencyRows } from './views/dba_dependencies';
+import { isSessionModifiable } from './views/_params';
+import { ORACLE_CONFIG, ORACLE_ERRORS, oracleError, oracleErrorCode, missingFileOsLines, osAdditionalInformation, osErrorLines, sessionTraceFileName } from './OracleConfig';
+import { getDefaultScheduler } from '@/events/Scheduler';
+import { ParserError } from '../engine/parser/ParserError';
+import type { DatabaseDuplicationPort, DatabaseFileRequest, ShippedDatabaseFile } from './ShippedDatabaseFile';
+import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
 import { emptyResult } from '../engine/executor/ResultSet';
 import { through, settle } from '../engine/executor/Continuation';
+import { ANONYMOUS_BLOCK_COMMAND_TYPE, CALL_COMMAND_TYPE, anonymousBlockOfExecute } from './cursor/cursorLifecycle';
 import type { OracleDatabaseConfig } from '../engine/types/DatabaseConfig';
-import type { CellValue, StorageRow } from '../engine/storage/BaseStorage';
+import type { CellValue, StorageRow, TriggerMeta } from '../engine/storage/BaseStorage';
 import type { BaseExecutor } from '../engine/executor/BaseExecutor';
 import { SodEvaluator } from './security/audit/SodEvaluator';
 import { DormantAccountAnalyzer } from './security/audit/DormantAccountAnalyzer';
 import { FraudScenarioSimulator } from './security/audit/FraudScenarioSimulator';
 import { MetadataExtractor } from './metadata/MetadataExtractor';
 import { builtinPackageRegistry } from './packages';
+import { runDataPumpJob } from './datapump/DataPumpJob';
 import { UtlFileEngine } from './UtlFileEngine';
 import type { UtlFileApi } from './plsql/PlsqlValue';
 import { OracleError } from '../engine/types/DatabaseError';
-import { SystemTrigger } from './triggers/SystemTrigger';
+import { tokenizeDateFormat } from './functions/dateFormatModel';
+import { CATALOGUED_EVENT_ORDER, SystemTrigger, type TriggerEvent, type TriggerTiming } from './triggers/SystemTrigger';
+import { ErrorTriggerRefusal, EVENT_FUNCTION_NAMES, eventFunction, firesServerError, serverErrorStack, storedCodeEvent, type SystemEvent } from './triggers/systemEvents';
+import { captureFields } from './triggers/memento';
 import { ConsumerGroupSwitcher } from './resource/ConsumerGroupSwitcher';
 import { PlanGenerator } from './plan/PlanGenerator';
 import { PlsqlException, findPredefinedException } from './plsql/PlsqlException';
 import { runAnonymousBlockSteps, runBlockWithVariables, PlsqlInterpreter, type PlsqlRunOutcome } from './plsql';
 import type { PlsqlHost, StoredUnitLike, Scalar, PackageSection, PackageRuntimeHandle, PackageSessionState } from './plsql';
 import { compilePackageSection, declarationNames } from './plsql';
-import { compileStoredUnit } from './plsql/unitSource';
+import type { Declaration } from './plsql/PlsqlAst';
+import { renderDateFormat } from './functions/dateFormatModel';
+import { compileStoredUnit, absoluteLineOf, staticSqlErrors, type RelationCheck, semanticErrors } from './plsql/unitSource';
+import { relationVisible, tableColumnNames } from './naming/SynonymResolution';
+import { parsePlsql } from './plsql/PlsqlParser';
+import type { PlsqlCompilationError } from './plsql/unitSource';
+import { PlsqlLexParseError, withStandardLiterals } from './plsql/PlsqlLexer';
+import { storedErrorText } from './plsql/ExpectedSymbols';
+
+const TRIGGER_PLACEHOLDER_GROWTH = 3;
 import { SchedulerManager } from './scheduler/SchedulerManager';
 import { FlashbackArchive, FlashbackArchiveTablespace } from './flashback/FlashbackArchive';
 import { InMemorySegment } from './resultcache/InMemoryManager';
@@ -94,6 +143,14 @@ export interface CursorState {
   isOpen: boolean;
 }
 
+function authenticatedByOperatingSystem(auth: AdminConnectAuth | undefined, osCtx: OsSecurityContext): boolean {
+  return auth?.transport !== 'tcp' && (osCtx === DEFAULT_OS_CONTEXT || osCtx.isDbaGroup);
+}
+
+function administrativeAuditUser(auth: AdminConnectAuth | undefined, osCtx: OsSecurityContext): string {
+  return authenticatedByOperatingSystem(auth, osCtx) ? '/' : (auth?.username || 'SYS').toUpperCase();
+}
+
 export interface ConnectionInfo {
   username: string;
   schema: string;
@@ -101,25 +158,66 @@ export interface ConnectionInfo {
   sid: number;
   serial: number;
   /** Administrative role of the session — drives the LOGOFF audit record. */
-  role?: 'NORMAL' | 'SYSDBA' | 'SYSOPER';
+  role?: 'NORMAL' | AdministrativeRole;
   /** Authentication method recorded at logon (PASSWORD/EXTERNAL/SYSDBA/…). */
-  authMethod?: string;
+  authMethod?: AuthenticationMethod;
   /** OS identity captured at logon, replayed in the LOGOFF trace. */
   osCtx?: OsSecurityContext;
+  transport?: ConnectTransport;
+  auditUser?: string;
   executor?: OracleExecutor;
 }
 
 /** Stored PL/SQL unit (procedure, function, or package) */
+const EVENT_WORDS = CATALOGUED_EVENT_ORDER.map(event => event.replace(' ', '\\s+')).join('|');
+const SYSTEM_TRIGGER_HEADER = new RegExp(
+  `^CREATE\\s+(OR\\s+REPLACE\\s+)?(?:EDITIONABLE\\s+|NONEDITIONABLE\\s+)?TRIGGER\\s+(?:"?([\\w$#]+)"?\\s*\\.\\s*)?"?([\\w$#]+)"?\\s+(BEFORE|AFTER)\\s+`
+  + `((?:${EVENT_WORDS})(?:\\s+OR\\s+(?:${EVENT_WORDS}))*)\\s+ON\\s+((?:PLUGGABLE\\s+)?DATABASE|SCHEMA|"?([\\w$#]+)"?\\.SCHEMA)\\s+([\\s\\S]*)$`, 'i');
+const TRIGGER_PREDICATES = ['INSERTING', 'UPDATING', 'DELETING'];
+const TRIGGER_OPTION = /^(?:ENABLE|DISABLE|FOLLOWS\s+[\w$#".]+(?:\s*,\s*[\w$#".]+)*)\b\s*/i;
+
+const parsesOutsideSql = (event: SystemEvent): boolean =>
+  !(event.objectType === 'TRIGGER' && event.event === 'DROP') && !event.objectType!.startsWith('TYPE') || (event.objectType === 'TYPE' && event.event === 'DROP');
+
+function namePosition(sql: string, name: string | null): number | undefined {
+  if (name === null) return undefined;
+  const at = new RegExp(`(?<![\\w$#])${name.replace(/[$#]/g, '\\$&')}(?![\\w$#])(?!"?\\s*\\.)`, 'i').exec(sql)?.index;
+  return at !== undefined && sql[at - 1] === '"' ? at - 1 : at;
+}
+
+function splitWhenClause(body: string): { condition: string | null; body: string } {
+  const when = /^WHEN\s*\(/i.exec(body);
+  if (when === null) return { condition: null, body };
+  let depth = 0;
+  let end = when[0].length - 1;
+  for (; end < body.length; end++) {
+    if (body[end] === '(') depth++;
+    else if (body[end] === ')' && --depth === 0) break;
+  }
+  return { condition: body.slice(when[0].length, end), body: body.slice(end + 1).trim() };
+}
+
+function bareTriggerBody(text: string): string {
+  const body = text.trim().replace(/^FOR\s+EACH\s+ROW\s*/i, '');
+  return body.replace(/^REFERENCING\b[\s\S]*?(?=\bFOR\s+EACH\s+ROW\b|\bWHEN\b|\bDECLARE\b|\bBEGIN\b)/i, '').replace(/^FOR\s+EACH\s+ROW\s*/i, '');
+}
+
 export interface StoredPLSQLUnit {
   schema: string;
   name: string;
   type: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE' | 'PACKAGE BODY' | 'TRIGGER';
   parameters: Array<{ name: string; mode: 'IN' | 'OUT' | 'IN OUT'; dataType: string; defaultValue?: string }>;
   returnType?: string; // For functions only
+  authid?: 'CURRENT_USER' | 'DEFINER';
+  deterministic?: boolean;
+  pipelined?: boolean;
+  parallelEnable?: boolean;
+  resultCache?: boolean;
   body: string; // Full PL/SQL source
   sourceLines: string[]; // Source split by lines (for DBA_SOURCE)
   created: Date;
   status: 'VALID' | 'INVALID';
+  pendingReferences?: Array<{ schema: string; name: string }>;
 }
 
 /**
@@ -139,6 +237,25 @@ interface UserPackage {
 
 const MAX_TRIGGER_DEPTH = 50;
 
+const EDITION_CLAUSE_OF_CODE_UNIT = /^(\s*CREATE\s+(?:OR\s+REPLACE\s+)?)(?:NON)?EDITIONABLE\s+((?:PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE)\b)/i;
+const QUOTED_CODE_UNIT_NAME = /^(\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:PROCEDURE|FUNCTION|PACKAGE(?:\s+BODY)?)\s+)((?:[\w$#]+|"[A-Z][A-Z0-9_$#]*")(?:\s*\.\s*(?:[\w$#]+|"[A-Z][A-Z0-9_$#]*"))?)/i;
+
+function withPlainUnitHeader(sql: string): string {
+  return sql.replace(EDITION_CLAUSE_OF_CODE_UNIT, '$1$2').replace(QUOTED_CODE_UNIT_NAME, (_whole, create: string, name: string) => create + (/"[^"]*[a-z][^"]*"/.test(name) ? name : name.replace(/"/g, '')));
+}
+
+const INSTANCE_DOWN_LINES = [ORACLE_ERRORS.ORA_01034, ORACLE_ERRORS.ORA_27101, ...missingFileOsLines(4376), osAdditionalInformation(1135834575)];
+const LOGON_WITHOUT_SESSION = ['Process ID: 0', 'Session ID: 0 Serial number: 0'];
+
+const SESSION_ONLY_PARAMETERS: ReadonlySet<string> = new Set(['SERVEROUTPUT', 'CURRENT_SCHEMA', 'CONTAINER', 'TIME_ZONE', 'SQL_TRACE', 'EVENTS', 'ISOLATION_LEVEL', 'CONSTRAINTS', 'CONSTRAINT', 'EDITION', 'FLAGGER', 'TRACEFILE_IDENTIFIER', 'RECYCLEBIN', 'DDL_LOCK_TIMEOUT', 'COMMIT_WAIT', 'COMMIT_LOGGING', 'PLSQL_WARNINGS']);
+
+const ENUMERATED_SESSION_PARAMETERS: ReadonlySet<string> = new Set(['OPTIMIZER_MODE', 'CURSOR_SHARING', 'STATISTICS_LEVEL']);
+
+const MVIEW_REFRESH_UNKNOWN_TRACE = [['DBMS_SNAPSHOT_KKXRCA', 3020], ['DBMS_IREFRESH', 186], ['DBMS_ISNAPSHOT', 189], ['DBMS_SNAPSHOT_KKXRCA', 2852], ['DBMS_SNAPSHOT_KKXRCA', 3263], ['DBMS_SNAPSHOT_KKXRCA', 3295], ['DBMS_SNAPSHOT', 16]]
+  .map(([unit, line]) => `ORA-06512: at "SYS.${unit}", line ${line}`).join('\n');
+
+export type SessionEnding = 'LOGOFF' | 'LOGOFF BY CLEANUP';
+
 export class OracleDatabase implements SqlCommandHost {
   readonly instance: OracleInstance;
   readonly storage: OracleStorage;
@@ -146,8 +263,9 @@ export class OracleDatabase implements SqlCommandHost {
   readonly securityEngine: SecurityEngine;
   private lexer: OracleLexer;
   private connections: Map<number, ConnectionInfo> = new Map();
+  private readonly severedConnections = new WeakMap<OracleExecutor, TerminationError>();
   // SIDs 1-4 are reserved for simulated background processes (PMON/SMON/DBW0/LGWR)
-  private sidCounter: number = 5;
+  private sidCounter: number = FIRST_USER_SID;
   /** Stored PL/SQL units (procedures, functions, packages) */
   private storedUnits: Map<string, StoredPLSQLUnit> = new Map();
   /** User-defined packages, keyed "SCHEMA.NAME". */
@@ -155,7 +273,6 @@ export class OracleDatabase implements SqlCommandHost {
   /** Per-session (per-executor) package instantiation state. */
   private packageSessionStates: WeakMap<object, Map<string, PackageSessionState>> = new WeakMap();
   /** Last unit compiled in this session — what SHOW ERRORS reports on. */
-  private lastCompiledUnit: { schema: string; name: string; type: string } | null = null;
   /** Per-block partial line buffer for DBMS_OUTPUT.PUT (no implicit
    *  newline until PUT_LINE / NEW_LINE / DISABLE). Keyed by the
    *  `output: string[]` array the PL/SQL executor passes through. */
@@ -172,7 +289,7 @@ export class OracleDatabase implements SqlCommandHost {
    */
   private buildInstanceIdentity(): {
     instanceId: number; instanceName: string;
-    dbName: string; dbUniqueName: string; dbDomain: string; serverHost: string;
+    dbName: string; dbUniqueName: string; dbDomain: string; serverHost: string; oracleHome: string;
   } {
     const dbName = this.instance.getParameter('db_name') ?? 'orcl';
     return {
@@ -181,7 +298,8 @@ export class OracleDatabase implements SqlCommandHost {
       dbName,
       dbUniqueName: this.instance.getParameter('db_unique_name') ?? dbName,
       dbDomain: this.instance.getParameter('db_domain') ?? 'localdomain',
-      serverHost: this.instance.getParameter('server_host') ?? 'localhost',
+      serverHost: this.instance.hostName(),
+      oracleHome: ORACLE_CONFIG.HOME,
     };
   }
 
@@ -190,7 +308,7 @@ export class OracleDatabase implements SqlCommandHost {
     sid: number; serial: number; username: string; schema?: string;
     osCtx: OsSecurityContext; authenticationMethod: AuthenticationMethod;
     type?: 'USER' | 'BACKGROUND'; authenticatedIdentity?: string;
-    transport?: ConnectTransport; proxyUser?: string;
+    transport?: ConnectTransport; proxyUser?: string; auditSessionId?: number; unifiedAudit?: UnifiedAuditSession;
   }): OracleSession {
     const user = this.catalog.getUser(args.username.toUpperCase());
     const session = new OracleSession({
@@ -203,11 +321,16 @@ export class OracleDatabase implements SqlCommandHost {
       type: args.type,
       authenticatedIdentity: args.authenticatedIdentity ?? user?.externalName,
       proxyUser: args.proxyUser,
+      auditSessionId: args.auditSessionId,
+      unifiedAudit: args.unifiedAudit,
+      transport: args.transport,
       instance: this.buildInstanceIdentity(),
     });
     session.timeZone = hostOffsetSpec(this.instance.hostClock());
+    session.nls.open(name => this.instance.getParameter(name), args.osCtx.nls);
     session.setEnabledRoles(this.resolveDefaultRoles(args.username.toUpperCase()));
     this.sessions.set(args.sid, session);
+    session.onApplicationIdentityChange(() => this.consumerGroupSwitcher.remap(args.sid));
     if (args.type !== 'BACKGROUND') {
       this.instance.spawnServerProcess({
         sessionSid: args.sid, serial: args.serial, username: args.username,
@@ -229,7 +352,6 @@ export class OracleDatabase implements SqlCommandHost {
    */
   private resolveDefaultRoles(username: string): string[] {
     return this.securityEngine.privileges.getGrantedRoles(username)
-      .filter(r => this.catalog.getRolePassword(r) === undefined)
       .filter(r => this.catalog.isDefaultRole(username, r));
   }
 
@@ -245,22 +367,72 @@ export class OracleDatabase implements SqlCommandHost {
       scheduler: this.scheduler,
       storage: this.storage,
       materializedViews: {
-        refresh: (owner, name) => this.refreshMaterializedView(owner, name),
+        refresh: (owner, name, complete) => this.refreshMaterializedView(owner, name, complete),
       },
+      audit: this.auditManagement,
+      fga: new FgaManager(this.catalog, this.storage),
+      catalog: this.catalog,
+      redaction: this.instance.redaction,
+      networkAcls: this.instance.networkAcls,
+      databaseServices: this.instance.databaseServices,
+      alertLog: message => this.instance.logAlertEvent(message),
+      globalContexts: this.instance.globalContexts,
+      terminateServiceSessions: (service, termination, requesterSid) => this.terminateServiceSessions(service, termination, requesterSid),
+      drainServiceSessions: (service, termination, seconds) => this.drainServiceSessions(service, termination, seconds),
+      runDataPumpJob: (user, request) => runDataPumpJob(this, user, request),
+      evaluateTimestamp: expression => this.evaluateTimestamp(expression),
+      evaluateCondition: (condition, user) => this.evaluateCondition(condition, user),
     };
   }
+
+  private evaluateCondition(condition: string, user: string): boolean {
+    const result = this.executeSql(this.auditEvaluator(user), `SELECT COUNT(*) FROM DUAL WHERE (${condition})`);
+    return Number(result.rows[0]?.[0] ?? 0) > 0;
+  }
+
+  private evaluateTimestamp(expression: string): Date | null {
+    const result = this.executeSql(this.auditEvaluator('SYS'), `SELECT CAST((${expression}) AS TIMESTAMP) FROM DUAL`);
+    const cell = result.rows[0]?.[0];
+    if (cell instanceof Date) return cell;
+    const parsed = new Date(String(cell));
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  private auditFilePurger: ((extension: 'aud' | 'xml', before: Date | null) => number) | null = null;
+
+  setAuditFilePurger(purger: (extension: 'aud' | 'xml', before: Date | null) => number): void {
+    this.auditFilePurger = purger;
+  }
+
+  private readonly auditManagement = new AuditManagement({
+    now: () => hostNowDate(),
+    purge: (trail, before) => trail === 'AUD_STD' ? this.catalog.purgeAuditTrail(before)
+      : trail === 'FGA_STD' ? this.catalog.purgeFgaTrail(before) : this.catalog.purgeUnifiedTrail(before),
+    purgeFiles: (extension, before) => this.auditFilePurger?.(extension, before) ?? 0,
+    createJob: job => this.scheduler.createJob({
+      owner: 'SYS', jobName: job.name, jobType: 'PLSQL_BLOCK', enabled: job.enabled,
+      jobAction: `BEGIN DBMS_AUDIT_MGMT.CLEAN_AUDIT_TRAIL(DBMS_AUDIT_MGMT.${AuditManagement.symbolOf(job.trail)}, ${job.useLastArchiveTimestamp ? 'TRUE' : 'FALSE'}); END;`,
+      repeatInterval: `FREQ=HOURLY;INTERVAL=${job.intervalHours}`,
+      comments: 'Audit trail purge job',
+    }),
+    dropJob: name => { this.scheduler.dropJob('SYS', name); },
+    setJobEnabled: (name, enabled) => { if (enabled) this.scheduler.enableJob('SYS', name); else this.scheduler.disableJob('SYS', name); },
+    setJobInterval: (name, hours) => { this.scheduler.setAttribute('SYS', name, 'repeat_interval', `FREQ=HOURLY;INTERVAL=${hours}`); },
+  });
 
   /**
    * Complete refresh of a materialized view, re-executing its defining
    * query with the MV owner's name resolution (definer semantics, like
    * the real DBMS_MVIEW.REFRESH). Throws ORA-12003 when unknown.
    */
-  refreshMaterializedView(owner: string, name: string): void {
+  refreshMaterializedView(owner: string, name: string, complete = false): void {
     const o = owner.toUpperCase();
+    if (!this.catalog.getMaterializedView(o, name.toUpperCase())) {
+      throw new OracleError(20000, `ORA-20000: ${ORACLE_ERRORS.ORA_01031}\n${MVIEW_REFRESH_UNKNOWN_TRACE}`);
+    }
     const context: ExecutionContext = {
       currentUser: o,
       currentSchema: o,
-      autoCommit: false,
       serverOutput: false,
       feedback: false,
       timing: false,
@@ -268,24 +440,246 @@ export class OracleDatabase implements SqlCommandHost {
     const executor = new OracleExecutor(this.storage, this.catalog, this.instance, context);
     executor.setCommandHost(this);
     executor.setDatabaseRef(this);
-    executor.refreshMaterializedView(o, name);
+    executor.refreshMaterializedView(o, name, complete);
   }
 
-  killSession(sid: number, serial: number, immediate: boolean): boolean {
+  runFgaHandler(executor: BaseExecutor, handlerSchema: string, handlerModule: string, objectSchema: string, objectName: string, policyName: string): void {
+    const target = handlerModule.includes('.') || handlerSchema === '' ? handlerModule : `${handlerSchema}.${handlerModule}`;
+    const result = this.executeSql(executor as OracleExecutor, `BEGIN ${target}('${objectSchema}', '${objectName}', '${policyName}'); END;`);
+    if (!result.isQuery && result.message && /^\s*(ORA-|PLS-)\d/.test(result.message)) throw new Error(result.message);
+  }
+
+  instanceDownLines(): readonly string[] {
+    return INSTANCE_DOWN_LINES;
+  }
+
+  executorWithoutSession(user = 'SYS'): OracleExecutor {
+    return this.auditEvaluator(user);
+  }
+
+  private auditEvaluator(user: string): OracleExecutor {
+    const context: ExecutionContext = {
+      currentUser: user, currentSchema: user, serverOutput: false, feedback: false, timing: false,
+    };
+    const evaluator = new OracleExecutor(this.storage, this.catalog, this.instance, context);
+    evaluator.setCommandHost(this);
+    evaluator.setDatabaseRef(this);
+    return evaluator;
+  }
+
+  private logon(
+    user: string, sid: number, returncode: number, osCtx: OsSecurityContext, privilege = 'CREATE SESSION', mandatory = false,
+    context: AuditRecordContext = {},
+  ): void {
+    const evaluator = this.auditEvaluator(user);
+    this.catalog.recordLogon(user, sid, returncode, osCtx.osUser, osCtx.hostname, osCtx.terminal, privilege, {
+      conditionHolds: policy => evaluator.auditConditionHolds(policy), mandatory,
+    }, context);
+  }
+
+  private failedLogon(user: string, returncode: number, osCtx: OsSecurityContext, transport: ConnectTransport, authMethod: AuthenticationMethod): void {
+    const auditSessionId = this.storage.nextAuditSessionId();
+    this.instance.withTransientServerProcess(transport === 'beq', process => this.logon(user, auditSessionId, returncode, osCtx,
+      'CREATE SESSION', false, {
+        process, commentText: this.logonComment(user, authMethod, transport, osCtx),
+        unifiedAudit: this.openUnifiedAudit({ dbUsername: user, currentUser: user, method: authMethod, role: null, byOperatingSystem: false, transport, osCtx }),
+      }));
+  }
+
+  private openUnifiedAudit(login: {
+    dbUsername: string | null; currentUser: string | null; method: AuthenticationMethod; role: AdministrativeRole | null;
+    byOperatingSystem: boolean; transport: ConnectTransport; osCtx: OsSecurityContext;
+  }): UnifiedAuditSession {
+    return new UnifiedAuditSession({
+      dbUsername: login.dbUsername, currentUser: login.currentUser, authenticationMethod: login.method, administrativeRole: login.role,
+      authenticatedByOperatingSystem: login.byOperatingSystem, transport: login.transport, programName: login.osCtx.program ?? null,
+      serverAddress: this.instance.hostAddress(), clientAddress: this.clientAddress(login.transport, login.osCtx),
+      enablements: this.catalog.unifiedPolicies.enablements(),
+    });
+  }
+
+  private openAdministrativeAudit(role: AdministrativeRole, account: string, osCtx: OsSecurityContext, auth: AdminConnectAuth | undefined): UnifiedAuditSession {
+    const byOperatingSystem = authenticatedByOperatingSystem(auth, osCtx);
+    return this.openUnifiedAudit({
+      dbUsername: byOperatingSystem ? account : administrativeAuditUser(auth, osCtx), currentUser: account, method: role, role,
+      byOperatingSystem, transport: auth?.transport ?? 'beq', osCtx,
+    });
+  }
+
+  private clientAddress(transport: ConnectTransport, osCtx: OsSecurityContext): string {
+    if (transport !== 'tcp') return '';
+    return `(ADDRESS=(PROTOCOL=tcp)(HOST=${osCtx.clientIp ?? this.instance.hostAddress()})(PORT=${osCtx.clientPort ?? 0}))`;
+  }
+
+  private logonComment(user: string, authMethod: AuthenticationMethod, transport: ConnectTransport, osCtx: OsSecurityContext): string {
+    const authenticated = `Authenticated by: ${connectAuthenticationType(authMethod)};AUTHENTICATED IDENTITY: ${user}`;
+    return transport === 'tcp' ? `${authenticated}; Client address: ${this.clientAddress(transport, osCtx)}` : authenticated;
+  }
+
+  private appendSysAudit(
+    process: OsAuditProcess | null,
+    info: Pick<ConnectionInfo, 'auditUser' | 'role' | 'osCtx' | 'transport'>,
+    action: string, actionNumber: number, status: number, moment: Partial<Pick<SysAuditFields, 'dbid' | 'sessionId' | 'clientTerminal'>> = {},
+  ): void {
+    if (process === null || this.catalog.auditTrailMode().xml) return;
+    const osCtx = info.osCtx ?? DEFAULT_OS_CONTEXT;
+    this.instance.osAuditTrail.append(process, sysAuditRecord({
+      action, databaseUser: info.auditUser ?? '/', privilege: info.role ?? 'NONE', clientUser: osCtx.osUser,
+      clientTerminal: osCtx.terminal, status, dbid: this.instance.identifiesDatabase() ? this.instance.getDbId() : null,
+      sessionId: this.instance.state === 'SHUTDOWN' ? null : ADMINISTRATIVE_AUDIT_SESSION_ID,
+      userhost: osCtx.hostname, clientAddress: this.clientAddress(info.transport ?? 'beq', osCtx), actionNumber, ...moment,
+    }));
+  }
+
+  private auditLifecycleStep(process: OsAuditProcess | null, info: ConnectionInfo, step: LifecycleStep, moment: Partial<SysAuditFields> = {}): void {
+    const optional = step.action === 'ALTER DATABASE' || step.action === 'SELECT';
+    if (optional && !sysOperationsAudited(this.instance)) return;
+    this.appendSysAudit(process, info, step.text, auditActionNumber(step.action), step.returncode,
+      { dbid: step.identifiesDatabase ? this.instance.getDbId() : null, sessionId: ADMINISTRATIVE_AUDIT_SESSION_ID, ...moment });
+  }
+
+  auditShutdown(sid: number, mode: ShutdownStatement['mode']): void {
+    const info = this.connections.get(sid);
+    if (info === undefined) return;
+    const process = this.instance.auditProcessOf(sid);
+    for (const step of shutdownSteps(this.instance.state, mode)) this.auditLifecycleStep(process, info, step);
+  }
+
+  private auditReconnection(process: OsAuditProcess | null, info: ConnectionInfo, moment: Partial<SysAuditFields> = {}): void {
+    this.appendSysAudit(process, info, 'CONNECT', auditActionNumber('LOGON'), 0, moment);
+  }
+
+  attachToIdleInstance(sid: number): void {
+    const info = this.connections.get(sid);
+    if (info === undefined || this.instance.getServerProcess(sid) !== undefined) return;
+    this.instance.spawnServerProcess({
+      sessionSid: sid, serial: info.serial, username: info.username, osUser: (info.osCtx ?? DEFAULT_OS_CONTEXT).osUser, local: info.transport !== 'tcp',
+    });
+    const process = this.instance.auditProcessOf(sid);
+    this.auditReconnection(process === null ? null : { ...process, ...OUTSIDE_THE_INSTANCE }, info, { dbid: null, sessionId: null });
+  }
+
+  abandonIdleSession(sid: number, outcome: StartupOutcome): void {
+    const info = this.connections.get(sid);
+    if (info === undefined) return;
+    this.auditLifecycleStep(this.instance.auditProcessOf(sid), info, INSTANCE_STARTED, { sessionId: 0, clientTerminal: UNKNOWN_TERMINAL });
+    const mounting = mountStep(outcome);
+    if (mounting !== null) {
+      this.instance.withTransientServerProcess(info.transport !== 'tcp', spawned => {
+        const process = { ...spawned, beforeMount: true };
+        this.auditReconnection(process, info, { dbid: null });
+        this.auditLifecycleStep(process, info, SGA_SHOWN);
+        this.auditLifecycleStep(process, info, mounting);
+      });
+    }
+    this.connections.delete(sid);
+    this.securityEngine.closeSession(String(sid));
+    this.closeSession(sid);
+  }
+
+  auditSessionAfterStartup(sid: number, outcome: StartupOutcome): void {
+    const info = this.connections.get(sid);
+    const step = outcome.requested === 'NOMOUNT' ? SGA_SHOWN : openStep(outcome);
+    if (info !== undefined && step !== null) this.auditLifecycleStep(this.instance.auditProcessOf(sid), info, step);
+  }
+
+  recordSysOperation(sessionSid: number, text: string, commandType: number, returncode: number): void {
+    const info = this.connections.get(sessionSid);
+    if (info === undefined || info.role === undefined || info.role === 'NORMAL') return;
+    if (!sysOperationsAudited(this.instance)) return;
+    this.appendSysAudit(this.instance.auditProcessOf(sessionSid), info, text, commandType, returncode);
+  }
+
+  killSession(sid: number, serial: number, termination: SessionTermination, requesterSid: number): KillOutcome {
     const victim = this.securityEngine.sessions.getSessionBySerial(sid, serial);
-    if (!victim) return false;
-    const rolledBack = this.connections.get(sid)?.executor?.rollbackOnDeadConnection() ?? false;
-    this.instance.lockManager.releaseSession(String(sid));
-    this.securityEngine.sessions.terminate(sid, serial, 'KILLED', SESSION_KILLED);
-    this.instance.logAlertEvent(
-      `${immediate ? 'Immediate ' : ''}Kill Session#: ${sid}, Serial#: ${serial}`
-      + (rolledBack ? '; uncommitted transaction rolled back' : ''));
-    return true;
+    const requester = this.userRequester(requesterSid);
+    if (!victim) {
+      this.instance.logAlertEvent(refusedTerminationAlertEntry(termination, requester, { sid, serial }, ORACLE_ERRORS.ORA_00030));
+      return 'unknown-session';
+    }
+    if (sid === requesterSid) {
+      this.instance.logAlertEvent(refusedTerminationAlertEntry(termination, requester, { sid, serial }, ORACLE_ERRORS.ORA_00027));
+      return 'current-session';
+    }
+    this.terminateSession(victim, termination, requester);
+    return 'terminated';
+  }
+
+  terminateServiceSessions(service: string, termination: SessionTermination, requesterSid: number): void {
+    const requester = this.userRequester(requesterSid);
+    for (const session of this.sessionsOfService(service)) {
+      if (session.sid === requesterSid) {
+        this.instance.logAlertEvent(refusedTerminationAlertEntry(termination, requester, session, ORACLE_ERRORS.ORA_00027));
+        continue;
+      }
+      this.terminateSession(session, termination, requester);
+    }
+  }
+
+  drainServiceSessions(service: string, termination: SessionTermination, seconds: number): void {
+    const pending = this.sessionsOfService(service).map(session => `${session.sid},${session.serial}`);
+    getDefaultScheduler().setTimeout(() => {
+      const svcb = this.instance.getBackgroundProcesses().find(process => process.name === 'SVCB');
+      const requester: TerminationRequester = { name: 'SVCB', orapid: svcb?.orapid ?? 0, ospid: svcb?.pid ?? 0 };
+      for (const session of this.sessionsOfService(service)) {
+        if (pending.includes(`${session.sid},${session.serial}`)) this.terminateSession(session, termination, requester);
+      }
+    }, seconds * 1000);
+  }
+
+  private sessionsOfService(service: string): ActiveSessionInfo[] {
+    return this.securityEngine.sessions.getAllSessions().filter(session =>
+      session.type === 'USER' && session.terminationError === null && session.service.toUpperCase() === service.toUpperCase());
+  }
+
+  private userRequester(sid: number): TerminationRequester {
+    const process = this.instance.getServerProcess(sid);
+    return { name: 'USER', orapid: process?.orapid ?? 0, ospid: process?.pid ?? 0 };
+  }
+
+  private logAlertEntries(entries: readonly string[]): void {
+    for (const entry of entries) this.instance.logAlertEvent(entry);
+  }
+
+  private rollBackOpenTransactions(): void {
+    for (const { executor } of this.connections.values()) executor?.rollbackOnDeadConnection();
+  }
+
+  private terminateSession(victim: ActiveSessionInfo, termination: SessionTermination, requester: TerminationRequester): void {
+    const process = this.instance.getServerProcess(victim.sid);
+    const pid = process?.pid ?? 0;
+    const error = terminationError(termination, { sid: victim.sid, serial: victim.serial, pid, overNetwork: victim.clientIp !== null });
+    this.logAlertEntries(terminationAlertEntries(termination, requester, { sid: victim.sid, serial: victim.serial, orapid: process?.orapid ?? 0, ospid: pid }));
+    const executor = this.connections.get(victim.sid)?.executor;
+    if (termination.postTransaction && termination.hard === null && executor?.hasActiveTransaction) {
+      this.securityEngine.sessions.terminateAfterTransaction(victim.sid, victim.serial, error);
+      return;
+    }
+    executor?.rollbackOnDeadConnection();
+    this.instance.lockManager.releaseSession(String(victim.sid));
+    if (termination.hard === null || !executor) {
+      this.securityEngine.sessions.terminate(victim.sid, victim.serial, 'KILLED', error);
+      return;
+    }
+    this.severConnection(victim, executor, error);
+  }
+
+  private severConnection(victim: ActiveSessionInfo, executor: OracleExecutor, error: TerminationError): void {
+    this.severedConnections.set(executor, error);
+    this.securityEngine.sessions.unregisterSession(victim.sessionId);
+    this.connections.delete(victim.sid);
+    this.closeSession(victim.sid);
   }
 
   private noticeSessionTermination(executor: OracleExecutor): void {
+    const severed = this.severedConnections.get(executor);
+    if (severed) throw new OracleError(severed.code, severed.message);
     const sid = executor.boundSid;
     if (sid <= 0) return;
+    const awaiting = this.securityEngine.sessions.terminationAwaitingTransaction(sid);
+    if (awaiting && !executor.hasActiveTransaction) {
+      this.securityEngine.sessions.terminate(awaiting.sid, awaiting.serial, 'KILLED', awaiting.terminationAfterTransaction!);
+    }
     const victim = this.securityEngine.sessions.pendingTermination(sid);
     if (!victim) return;
     const error = victim.terminationError!;
@@ -297,17 +691,29 @@ export class OracleDatabase implements SqlCommandHost {
 
   /** Close an OracleSession (called on disconnect). */
   closeSession(sid: number): void {
+    this.closeLinksOf(sid);
     this.sessions.delete(sid);
     this.instance.releaseServerProcess(sid);
   }
 
+  connectionLostError(sid: number): TerminationError {
+    const session = this.securityEngine.sessions.getAllSessions().find(candidate => candidate.sid === sid);
+    return lostContactError({ sid, serial: session?.serial ?? 0, pid: this.instance.getServerProcess(sid)?.pid ?? 0, overNetwork: true });
+  }
+
   endSessionByOsKill(sid: number): void {
-    if (!this.connections.has(sid) && !this.sessions.has(sid)) return;
+    const victim = this.securityEngine.sessions.getAllSessions().find(session => session.sid === sid);
+    const executor = this.connections.get(sid)?.executor;
+    const pid = this.instance.getServerProcess(sid)?.pid ?? 0;
+    executor?.rollbackOnDeadConnection();
+    this.instance.lockManager.releaseSession(String(sid));
+    if (victim && executor) {
+      this.severConnection(victim, executor, lostContactError({ sid, serial: victim.serial, pid, overNetwork: victim.clientIp !== null }));
+      return;
+    }
     this.securityEngine.sessions.killBySid(sid);
     this.connections.delete(sid);
     this.closeSession(sid);
-    this.instance.logAlertEvent(
-      `Dedicated server process for session sid=${sid} killed at the OS level; session terminated`);
   }
 
   /**
@@ -345,8 +751,7 @@ export class OracleDatabase implements SqlCommandHost {
     return this.sessions.get(sid);
   }
 
-  /** Real UTL_FILE backed by directory objects and the host filesystem. */
-  private readonly utlFile: UtlFileEngine;
+  private readonly utlFiles = new WeakMap<OracleExecutor, UtlFileEngine>();
 
   readonly sodEvaluator: SodEvaluator;
   readonly dormantAnalyzer: DormantAccountAnalyzer;
@@ -389,24 +794,24 @@ export class OracleDatabase implements SqlCommandHost {
       // The instance checks datafile existence at OPEN time but does not
       // own the storage layer — give it the canonical V$DATAFILE list.
       this.instance.setDatafileLister(() => this.storage.listDatafiles());
+      this.instance.setDatafileRewinder((checkpoint) => this.storage.rewindDatafiles(checkpoint));
+      this.instance.setDatafileSettler((scn) => this.storage.settleDatafilesAt(scn));
+      this.instance.setLaterTablespaceRemover((scn) => this.storage.removeTablespacesCreatedAfter(scn));
       this.storage.setAlertSink((message) => this.instance.logAlertEvent(message));
+      this.storage.useScnClock(() => this.instance.getCurrentScn());
+      this.instance.onAbort(() => this.rollBackOpenTransactions());
     }
     this.catalog = shared?.catalog ?? new OracleCatalog(this.storage, this.instance);
-    // UTL_FILE resolves directory objects from the catalog and reads/writes
-    // through the instance's host-VFS hooks (wired by the terminal layer).
-    this.utlFile = new UtlFileEngine(
-      (name) => this.catalog.getDirectory(name),
-      {
-        read: (p) => this.instance.readDeviceFile(p),
-        write: (p, c) => this.instance.writeDeviceFile(p, c),
-        remove: (p) => this.instance.removeDeviceFile(p),
-      },
-    );
+    this.instance.onInstanceEvent(event => this.fireInstanceTriggers(event));
+    this.instance.lockManager.setObjectIdResolver((schema, table) => this.catalog.objectIdOf(schema, table));
     this.securityEngine = new SecurityEngine(this.catalog);
     if (!shared) {
       this.catalog.setStoredUnitsProvider(() => this.getStoredUnits());
+      this.catalog.setStoredUnitsDropper(schema => this.dropUnitsOfSchema(schema));
+      this.catalog.setDependentsInvalidator((schema, name, scope) => this.invalidateDependents(schema, name, scope));
       this.catalog.setPackageMembersProvider(() => this.getPackageMembers());
       this.catalog.setSecurityEngine(this.securityEngine);
+      this.securityEngine.passwords.recordChangeDate('SYSTEM', hostNowDate());
     }
     // Provision the predefined non-DEFAULT profiles (MONITORING_PROFILE,
     // ORA_STIG_PROFILE) so a fresh instance matches a real 19c install.
@@ -425,21 +830,27 @@ export class OracleDatabase implements SqlCommandHost {
     this.metadata = new MetadataExtractor(this.storage, this.catalog);
     // Index usage monitor — must attach now that storage exists.
     this.instance.attachIndexUsageMonitor(this.storage);
-    // Live-session provider — feeds V$SESSION_CONTEXT user-defined
-    // contexts and any future view that needs the real OracleSession.
     this.instance.setLiveSessionProvider(() => [...this.sessions.values()].map((s) => ({
       sid: s.sid, serial: s.serial, username: s.sessionUser,
       listContextEntries: () => s.listContextEntries(),
       module: s.module, action: s.action,
       clientInfo: s.clientInfo, clientIdentifier: s.clientIdentifier,
       containerId: s.containerId,
+      service: s.service,
+      auditSessionId: s.auditSessionId,
+      transport: s.transport,
+      authenticationType: s.authenticationType,
+      clientCharacterSet: s.clientCharacterSet,
+      userenv: (attribute: string) => s.userenv(attribute),
     })));
     // Resource Manager — active consumer-group switcher reacting to
     // session connect + SQL execution events.
     this.consumerGroupSwitcher = new ConsumerGroupSwitcher(
-      this.instance.getBus(), this.instance.getDeviceId(),
-      this.securityEngine, this.instance.resourceManager);
-    this.consumerGroupSwitcher.start();
+      () => this.instance.getDeviceId(),
+      this.securityEngine, this.instance.resourceManager,
+      (sid) => this.sessions.get(sid));
+    this.instance.onBusChanged((bus) => this.consumerGroupSwitcher.attach(bus));
+    this.instance.resourceManager.onSubmitted(() => this.consumerGroupSwitcher.remapAll());
     // Statistics + plan generator — both need storage.
     this.instance.attachStatistics(this.storage);
     this.planGenerator = new PlanGenerator(this.storage, this.instance);
@@ -463,6 +874,7 @@ export class OracleDatabase implements SqlCommandHost {
       }
     };
     this.scheduler = new SchedulerManager(this);
+    this.catalog.auditManagement = this.auditManagement;
     this.instance.attachScheduler(this.scheduler);
     // User-activity ledger lives on the instance (rebinds on setDeviceId);
     // the getter `userActivity` returns the current tracker on demand.
@@ -481,7 +893,7 @@ export class OracleDatabase implements SqlCommandHost {
       stopAuditWatch = bus.subscribe('oracle.audit.recorded', (e) => {
         if (e.payload.deviceId !== this.instance.getDeviceId()) return;
         const a = e.payload.actionName.toUpperCase();
-        if (a === 'GRANT' || a === 'REVOKE' || a === 'CREATE USER' || a === 'ALTER USER') {
+        if (a === 'SYSTEM GRANT' || a === 'SYSTEM REVOKE' || a === 'GRANT OBJECT' || a === 'REVOKE OBJECT' || a === 'CREATE USER' || a === 'ALTER USER') {
           this.sodEvaluator.scanAll();
         }
       });
@@ -502,10 +914,14 @@ export class OracleDatabase implements SqlCommandHost {
     osCtx: OsSecurityContext = DEFAULT_OS_CONTEXT,
     transport: ConnectTransport = 'beq',
     proxyUser?: string,
-  ): { sid: number; executor: OracleExecutor } {
+    newPassword?: string,
+  ): { sid: number; executor: OracleExecutor; previousLogon: string | null } {
     return this.atHostTime(() => {
+      if (this.instance.state === 'SHUTDOWN') {
+        throw new Error([...INSTANCE_DOWN_LINES, ...LOGON_WITHOUT_SESSION].join('\n'));
+      }
       if (!this.instance.isOpen) {
-        throw new Error(ORACLE_ERRORS.ORA_01034);
+        throw new Error([ORACLE_ERRORS.ORA_01033, ...LOGON_WITHOUT_SESSION].join('\n'));
       }
 
       const upperUser = username.toUpperCase();
@@ -521,27 +937,21 @@ export class OracleDatabase implements SqlCommandHost {
         proxyGrant = this.catalog.getProxyUsers().find(
           r => r.client === upperUser && r.proxy === upperProxy);
         if (!proxyGrant) {
-          this.catalog.recordLogon(upperProxy, 0, 28150, osCtx.osUser, osCtx.hostname, osCtx.terminal);
-          this.instance.logAlertEvent(`Failed proxy logon: ${upperProxy}[${upperUser}] ORA-28150`);
+          this.failedLogon(upperProxy, 28150, osCtx, transport, 'PASSWORD');
           throw new Error(`ORA-28150: proxy not authorized to connect as client`);
         }
       }
 
-      /**
-       * Wrap a failed-auth throw so every rejection path also leaves a
-       * trace in the audit trail and alert log. SESSIONID 0 is the
-       * canonical Oracle marker for "no session was ever opened".
-       */
       const failLogon = (code: number, message: string): never => {
-        this.catalog.recordLogon(upperUser, 0, code, osCtx.osUser, osCtx.hostname, osCtx.terminal);
-        this.instance.logAlertEvent(`Failed logon: user=${upperUser} ORA-${String(code).padStart(5, '0')}`);
+        this.failedLogon(upperUser, code, osCtx, transport, user?.authenticationType === 'EXTERNAL' ? 'EXTERNAL' : 'PASSWORD');
         this.publishConnectionTrace({
-          username: upperUser, sessionId: 0, serial: 0, osCtx,
+          username: upperUser, sessionId: 0, serial: 0, osCtx, transport,
           authMethod: 'PASSWORD', role: 'NORMAL',
           outcome: 'FAILURE', returncode: code,
         });
         throw new Error(message);
       };
+      if (upperUser === 'SYS') failLogon(28009, ORACLE_ERRORS.ORA_28009);
 
       // Dispatch on AUTHENTICATION_TYPE recorded at CREATE USER time.
       if (user?.authenticationType === 'EXTERNAL') {
@@ -559,7 +969,20 @@ export class OracleDatabase implements SqlCommandHost {
         // enforces lock, failed-login tracking, expiry.
         const authUser = upperProxy ?? upperUser;
         const storedPassword = this.catalog.getStoredPassword(authUser);
-        const authResult = this.securityEngine.authenticate(authUser, password, this.catalog, storedPassword);
+        let authResult = this.securityEngine.authenticate(authUser, password, this.catalog, storedPassword);
+        if (!authResult.success && authResult.errorCode === 28001 && newPassword !== undefined && upperProxy === undefined) {
+          const changed = this.catalog.changeUserPassword(authUser, newPassword);
+          if (!changed.ok) failLogon(changed.errorCode ?? 28007, changed.error ?? ORACLE_ERRORS.ORA_01017);
+          this.instance.getBus().publish({
+            topic: 'oracle.user.activity',
+            payload: {
+              deviceId: this.instance.getDeviceId(), sid: this.instance.config.sid,
+              username: authUser, kind: 'PASSWORD_CHANGED', sessionId: undefined, performedBy: authUser,
+              detail: { profile: this.catalog.getUser(authUser)?.profile ?? 'DEFAULT' }, timestamp: hostNowDate(),
+            },
+          });
+          authResult = this.securityEngine.authenticate(authUser, newPassword, this.catalog, this.catalog.getStoredPassword(authUser));
+        }
         if (!authResult.success) {
           failLogon(authResult.errorCode || 1017, authResult.message || ORACLE_ERRORS.ORA_01017);
         }
@@ -568,6 +991,17 @@ export class OracleDatabase implements SqlCommandHost {
       // Enforce CREATE SESSION privilege (direct or via role)
       if (!this.securityEngine.privileges.hasSystemPrivilege(upperUser, 'CREATE SESSION')) {
         failLogon(1045, 'ORA-01045: user ' + upperUser + ' lacks CREATE SESSION privilege; logon denied');
+      }
+
+      if (this.catalog.privilegeCapture.anyEnabled()) {
+        const source = this.securityEngine.privileges.systemPrivilegeSource(upperUser, 'CREATE SESSION');
+        if (source) {
+          this.catalog.privilegeCapture.record({
+            user: upperUser, usedRole: source.usedRole, path: source.path, sysPriv: 'CREATE SESSION', objPriv: null,
+            objectOwner: null, objectName: null, objectType: null, adminOption: source.adminOption,
+            osUser: 'oracle', userHost: 'localhost', module: 'sqlplus',
+          });
+        }
       }
 
       // RESTRICTED SESSION mode (STARTUP RESTRICT / ALTER SYSTEM ENABLE
@@ -598,26 +1032,32 @@ export class OracleDatabase implements SqlCommandHost {
       const sessionResult = this.securityEngine.openSession(sessionId, upperUser, upperUser, osCtx, this.catalog, sid, serial);
       if (!sessionResult.ok) {
         this.connections.delete(sid);
-        this.catalog.recordLogon(upperUser, sid, 2391, osCtx.osUser, osCtx.hostname, osCtx.terminal);
+        this.logon(upperUser, sid, 2391, osCtx);
         throw new Error(sessionResult.error ?? 'ORA-02391: exceeded simultaneous SESSIONS_PER_USER limit');
       }
-      this.catalog.recordLogon(upperUser, sid, 0, osCtx.osUser, osCtx.hostname, osCtx.terminal);
-      this.instance.logAlertEvent(`Logon: user=${upperUser} sid=${sid}`);
-      this.publishConnectionTrace({
-        username: upperUser, sessionId: sid, serial, osCtx,
-        authMethod: user?.authenticationType === 'EXTERNAL' ? 'EXTERNAL'
-          : user?.authenticationType === 'GLOBAL' ? 'GLOBAL' : 'PASSWORD',
-        role: 'NORMAL', outcome: 'SUCCESS', returncode: 0,
-      });
-
+      const auditSessionId = this.storage.nextAuditSessionId();
+      const previous = this.securityEngine.loginTracker.getLastSuccessfulLogin(upperUser);
+      this.securityEngine.loginTracker.recordLogon(upperUser, hostNowMs());
+      const previousLogon = previous === null ? null : hostTimestampTzText(this.instance.hostClock(), previous.getTime());
       const authMethod: AuthenticationMethod =
         user?.authenticationType === 'EXTERNAL' ? 'EXTERNAL'
         : user?.authenticationType === 'GLOBAL' ? 'GLOBAL'
         : 'PASSWORD';
       connInfo.authMethod = authMethod;
+      connInfo.transport = transport;
+      const unifiedAudit = this.openUnifiedAudit({
+        dbUsername: upperUser, currentUser: upperUser, method: authMethod, role: null, byOperatingSystem: false, transport, osCtx,
+      });
       const session = this.openSession({
         sid, serial, username: upperUser, osCtx, authenticationMethod: authMethod,
-        transport, proxyUser: upperProxy,
+        transport, proxyUser: upperProxy, auditSessionId, unifiedAudit,
+      });
+      this.logon(upperUser, auditSessionId, 0, osCtx, 'CREATE SESSION', false, {
+        process: this.instance.auditProcessOf(sid), commentText: this.logonComment(upperUser, authMethod, transport, osCtx), unifiedAudit,
+      });
+      this.publishConnectionTrace({
+        username: upperUser, sessionId: sid, serial, osCtx, transport,
+        authMethod, role: 'NORMAL', outcome: 'SUCCESS', returncode: 0,
       });
       // `WITH ROLE r` narrows the proxy session to that role alone; without
       // the clause the client keeps the roles its account would enable.
@@ -626,7 +1066,6 @@ export class OracleDatabase implements SqlCommandHost {
       const context: ExecutionContext = {
         currentUser: upperUser,
         currentSchema: upperUser,
-        autoCommit: false,
         serverOutput: false,
         feedback: true,
         timing: false,
@@ -638,74 +1077,51 @@ export class OracleDatabase implements SqlCommandHost {
       executor.setCommandHost(this);
       executor.setDatabaseRef(this);
       connInfo.executor = executor;
-      return { sid, executor };
+      this.fireLogonTriggers(sid, executor, transport === 'tcp' ? osCtx.clientIp ?? null : null);
+      return { sid, executor, previousLogon };
     });
   }
 
-  /**
-   * Reject a bequeath `AS SYSDBA`/`AS SYSOPER` attempt from an OS user
-   * outside the dba group. Real Oracle leaves a trace of every refused
-   * privileged logon (OS audit file + audit trail, SESSIONID 0) before
-   * returning ORA-01031 — failures must be as observable as successes.
-   */
-  private rejectOsAuthentication(role: 'SYSDBA' | 'SYSOPER', osCtx: OsSecurityContext): never {
-    this.catalog.recordAudit({
-      sessionId: 0, username: 'SYS', actionName: 'LOGON', returncode: 1031,
-      osUsername: osCtx.osUser, userhost: osCtx.hostname, terminal: osCtx.terminal,
-      privUsed: role, statementType: 'LOGON',
+  private rejectOsAuthentication(role: AdministrativeRole, osCtx: OsSecurityContext): never {
+    this.logon('', 0, 1017, osCtx, role, true, {
+      unifiedAudit: this.openUnifiedAudit({ dbUsername: null, currentUser: null, method: role, role: null, byOperatingSystem: false, transport: 'beq', osCtx }),
     });
-    this.instance.logAlertEvent(
-      `Failed ${role} logon: os_user=${osCtx.osUser} not in dba group (ORA-01031)`);
+    this.instance.withTransientServerProcess(true, process => this.appendSysAudit(process,
+      { auditUser: '/', role: undefined, osCtx, transport: 'beq' }, 'CONNECT', auditActionNumber('LOGON'), 1017));
     this.publishConnectionTrace({
-      username: 'SYS', sessionId: 0, serial: 0, osCtx,
-      authMethod: role, role, outcome: 'FAILURE', returncode: 1031,
-    });
-    throw new Error('ORA-01031: insufficient privileges');
-  }
-
-  /**
-   * Reject a remote `AS SYSDBA`/`AS SYSOPER` attempt that failed
-   * password-file authentication (not in the password file, or wrong
-   * password). Real Oracle returns ORA-01017 and records the failed
-   * privileged logon (SESSIONID 0).
-   */
-  private rejectPasswordFileAuth(role: 'SYSDBA' | 'SYSOPER', osCtx: OsSecurityContext, user: string): never {
-    this.catalog.recordAudit({
-      sessionId: 0, username: user, actionName: 'LOGON', returncode: 1017,
-      osUsername: osCtx.osUser, userhost: osCtx.hostname, terminal: osCtx.terminal,
-      privUsed: role, statementType: 'LOGON',
-    });
-    this.instance.logAlertEvent(
-      `Failed ${role} logon: user=${user} password-file authentication failed (ORA-01017)`);
-    this.publishConnectionTrace({
-      username: user, sessionId: 0, serial: 0, osCtx,
+      username: 'SYS', sessionId: 0, serial: 0, osCtx, transport: 'beq',
       authMethod: role, role, outcome: 'FAILURE', returncode: 1017,
     });
-    throw new Error(ORACLE_ERRORS.ORA_01017);
+    throw oracleFailure(ORACLE_ERRORS.ORA_01017);
   }
 
-  /**
-   * Authorize an administrative connection. Local bequeath connections
-   * (`sqlplus / as sysdba`) authenticate against the OS dba group; remote
-   * Oracle Net connections (`sqlplus sys/pw@host as sysdba`) authenticate
-   * against the external password file — OS group membership on the
-   * client is irrelevant there, exactly as on a real instance.
-   */
+  private rejectPasswordFileAuth(role: AdministrativeRole, osCtx: OsSecurityContext, user: string, transport: ConnectTransport, refusal: string): never {
+    const returncode = oracleErrorCode(refusal);
+    this.logon(user, 0, returncode, osCtx, role, true, {
+      unifiedAudit: this.openUnifiedAudit({ dbUsername: user, currentUser: user, method: role, role: null, byOperatingSystem: false, transport, osCtx }),
+    });
+    this.instance.withTransientServerProcess(transport === 'beq', process => this.appendSysAudit(process,
+      { auditUser: user, role: undefined, osCtx, transport }, 'CONNECT', auditActionNumber('LOGON'), returncode));
+    this.publishConnectionTrace({
+      username: user, sessionId: 0, serial: 0, osCtx, transport,
+      authMethod: role, role, outcome: 'FAILURE', returncode,
+    });
+    throw new Error(refusal);
+  }
+
   private authorizeAdminConnect(
-    role: 'SYSDBA' | 'SYSOPER',
+    role: AdministrativeRole,
     osCtx: OsSecurityContext,
     auth?: AdminConnectAuth,
   ): void {
-    if ((auth?.transport ?? 'beq') === 'tcp') {
-      const user = (auth?.username || 'SYS').toUpperCase();
-      const ok = this.catalog.isPasswordFileMember(user, role)
-        && this.catalog.authenticate(user, auth?.password ?? '');
-      if (!ok) this.rejectPasswordFileAuth(role, osCtx, user);
-      return;
-    }
-    if (osCtx !== DEFAULT_OS_CONTEXT && !osCtx.isDbaGroup) {
-      this.rejectOsAuthentication(role, osCtx);
-    }
+    if (authenticatedByOperatingSystem(auth, osCtx)) return;
+    const transport = auth?.transport ?? 'beq';
+    const password = auth?.password ?? '';
+    if (transport !== 'tcp' && password === '') this.rejectOsAuthentication(role, osCtx);
+    const user = (auth?.username || 'SYS').toUpperCase();
+    if (!this.catalog.authenticatesByPasswordFile(user, password, role)) this.rejectPasswordFileAuth(role, osCtx, user, transport, ORACLE_ERRORS.ORA_01017);
+    if (user !== 'SYS' && this.catalog.getUser(user)?.accountStatus.includes('LOCKED')) this.rejectPasswordFileAuth(role, osCtx, user, transport, ORACLE_ERRORS.ORA_28000);
+    this.catalog.recordPasswordFileLogin(user);
   }
 
   /**
@@ -731,33 +1147,28 @@ export class OracleDatabase implements SqlCommandHost {
         role: 'SYSDBA',
         authMethod: 'SYSDBA',
         osCtx,
+        transport: auth?.transport ?? 'beq',
+        auditUser: administrativeAuditUser(auth, osCtx),
       };
       this.connections.set(sid, connInfo);
 
-      // Register SYSDBA session with matching sid/serial
       const sessionId = String(sid);
       this.securityEngine.openSession(sessionId, 'SYS', 'SYS', { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' }, this.catalog, sid, serial);
-      // Record audit + alert log — SYSDBA logons are first-class events.
-      this.catalog.recordAudit({
-        sessionId: sid, username: 'SYS', actionName: 'LOGON', returncode: 0,
-        osUsername: osCtx.osUser, userhost: osCtx.hostname, terminal: osCtx.terminal,
-        privUsed: 'SYSDBA', statementType: 'LOGON',
-      });
-      this.instance.logAlertEvent(`Logon: user=SYS sid=${sid} as SYSDBA`);
-      this.publishConnectionTrace({
-        username: 'SYS', sessionId: sid, serial, osCtx,
-        authMethod: 'SYSDBA', role: 'SYSDBA', outcome: 'SUCCESS', returncode: 0,
-      });
-
+      const unifiedAudit = this.openAdministrativeAudit('SYSDBA', 'SYS', osCtx, auth);
       const sysSession = this.openSession({
         sid, serial, username: 'SYS', osCtx: { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' },
-        authenticationMethod: 'SYSDBA',
+        authenticationMethod: 'SYSDBA', transport: connInfo.transport, auditSessionId: ADMINISTRATIVE_AUDIT_SESSION_ID, unifiedAudit,
+      });
+      this.logon('SYS', ADMINISTRATIVE_AUDIT_SESSION_ID, 0, osCtx, 'SYSDBA', false, { process: this.instance.auditProcessOf(sid), unifiedAudit });
+      this.appendSysAudit(this.instance.auditProcessOf(sid), connInfo, 'CONNECT', auditActionNumber('LOGON'), 0);
+      this.publishConnectionTrace({
+        username: 'SYS', sessionId: sid, serial, osCtx, transport: connInfo.transport,
+        authMethod: 'SYSDBA', role: 'SYSDBA', outcome: 'SUCCESS', returncode: 0,
       });
 
       const context: ExecutionContext = {
         currentUser: 'SYS',
         currentSchema: 'SYS',
-        autoCommit: false,
         serverOutput: false,
         feedback: true,
         timing: false,
@@ -769,57 +1180,73 @@ export class OracleDatabase implements SqlCommandHost {
       executor.setCommandHost(this);
       executor.setDatabaseRef(this);
       connInfo.executor = executor;
+      if (auth?.followsStartup !== true) this.fireLogonTriggers(sid, executor, connInfo.transport === 'tcp' ? osCtx.clientIp ?? null : null);
       return { sid, executor };
     });
   }
 
-  /**
-   * Connect as SYSOPER — limited admin role (PUBLIC schema, no user-data access).
-   * Like SYSDBA, requires OS dba group membership.
-   */
   connectAsSysoper(
     osCtx: OsSecurityContext = DEFAULT_OS_CONTEXT,
     auth?: AdminConnectAuth,
   ): { sid: number; executor: OracleExecutor } {
+    return this.connectAsRole('SYSOPER', osCtx, auth);
+  }
+
+  /**
+   * Connect with an administrative privilege other than SYSDBA. SYSOPER
+   * lands in the PUBLIC schema; SYSBACKUP, SYSDG, SYSKM and SYSRAC land in the
+   * schema of the account of the same name, whose grants decide what the
+   * session may do. Like SYSDBA, local bequeath connections need the OS dba group.
+   */
+  connectAsRole(
+    role: Exclude<AdministrativeRole, 'SYSDBA'>,
+    osCtx: OsSecurityContext = DEFAULT_OS_CONTEXT,
+    auth?: AdminConnectAuth,
+  ): { sid: number; executor: OracleExecutor } {
     return this.atHostTime(() => {
-      this.authorizeAdminConnect('SYSOPER', osCtx, auth);
+      this.authorizeAdminConnect(role, osCtx, auth);
+      const account = role === 'SYSOPER' ? 'PUBLIC' : role;
       const sid = this.sidCounter++;
       const serial = Math.floor(Math.random() * 50000) + 1;
 
       const connInfo: ConnectionInfo = {
-        username: 'PUBLIC',
-        schema: 'PUBLIC',
+        username: account,
+        schema: account,
         connectedAt: hostNowDate(),
         sid,
         serial,
-        role: 'SYSOPER',
-        authMethod: 'SYSOPER',
+        role,
+        authMethod: role,
         osCtx,
+        transport: auth?.transport ?? 'beq',
+        auditUser: administrativeAuditUser(auth, osCtx),
       };
       this.connections.set(sid, connInfo);
 
       const sessionId = String(sid);
-      this.securityEngine.openSession(sessionId, 'PUBLIC', 'PUBLIC',
+      this.securityEngine.openSession(sessionId, account, account,
         { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' },
         this.catalog, sid, serial);
+      const unifiedAudit = this.openAdministrativeAudit(role, account, osCtx, auth);
 
-      const sysoperSession = this.openSession({
-        sid, serial, username: 'PUBLIC', osCtx: { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' },
-        authenticationMethod: 'SYSOPER',
+      const administratorSession = this.openSession({
+        sid, serial, username: account, osCtx: { ...osCtx, program: osCtx.program ?? 'sqlplus@localhost' },
+        authenticationMethod: role, transport: connInfo.transport, auditSessionId: ADMINISTRATIVE_AUDIT_SESSION_ID, unifiedAudit,
       });
+      this.logon(account, ADMINISTRATIVE_AUDIT_SESSION_ID, 0, osCtx, role, false, { process: this.instance.auditProcessOf(sid), unifiedAudit });
+      this.appendSysAudit(this.instance.auditProcessOf(sid), connInfo, 'CONNECT', auditActionNumber('LOGON'), 0);
       this.publishConnectionTrace({
-        username: 'PUBLIC', sessionId: sid, serial, osCtx,
-        authMethod: 'SYSOPER', role: 'SYSOPER', outcome: 'SUCCESS', returncode: 0,
+        username: account, sessionId: sid, serial, osCtx, transport: connInfo.transport,
+        authMethod: role, role, outcome: 'SUCCESS', returncode: 0,
       });
 
       const context: ExecutionContext = {
-        currentUser: 'PUBLIC',
-        currentSchema: 'PUBLIC',
-        autoCommit: false,
+        currentUser: account,
+        currentSchema: account,
         serverOutput: false,
         feedback: true,
         timing: false,
-        session: sysoperSession,
+        session: administratorSession,
       };
 
       const executor = new OracleExecutor(this.storage, this.catalog, this.instance, context);
@@ -827,6 +1254,7 @@ export class OracleDatabase implements SqlCommandHost {
       executor.setCommandHost(this);
       executor.setDatabaseRef(this);
       connInfo.executor = executor;
+      if (auth?.followsStartup !== true) this.fireLogonTriggers(sid, executor, connInfo.transport === 'tcp' ? osCtx.clientIp ?? null : null);
       return { sid, executor };
     });
   }
@@ -834,18 +1262,30 @@ export class OracleDatabase implements SqlCommandHost {
   /**
    * Disconnect a session.
    */
-  disconnect(sid: number): void {
-    this.atHostTime(() => {
+  disconnect(sid: number, ending: SessionEnding = 'LOGOFF'): string | null {
+    return this.atHostTime(() => {
       const conn = this.connections.get(sid);
+      const triggerFailure = ending === 'LOGOFF' ? this.fireLogoffTriggers(conn?.executor) : null;
       if (conn) {
-        conn.executor?.commitOnLogoff();
-        this.catalog.recordLogoff(conn.username, sid);
+        if (conn.executor) this.utlFiles.get(conn.executor)?.endSession();
+        if (ending === 'LOGOFF') conn.executor?.commitOnLogoff();
+        else {
+          conn.executor?.rollbackOnDeadConnection();
+          this.instance.lockManager.releaseSession(String(sid));
+        }
+        const privileged = conn.role !== undefined && conn.role !== 'NORMAL';
+        const evaluator = this.auditEvaluator(conn.username);
+        this.catalog.recordLogoff(conn.username, this.sessions.get(sid)?.auditSessionId ?? 0, conn.osCtx?.osUser, conn.osCtx?.hostname, conn.osCtx?.terminal,
+          privileged ? conn.role : 'CREATE SESSION', {
+            conditionHolds: policy => evaluator.auditConditionHolds(policy), mandatory: false,
+          }, {
+            process: this.instance.auditProcessOf(sid), unifiedAudit: this.sessions.get(sid)?.unifiedAudit ?? null,
+            ...(privileged ? {} : { logoff: this.logoffStatistics(sid) }),
+          }, ending);
         const role = conn.role ?? 'NORMAL';
-        this.instance.logAlertEvent(
-          `Logoff: user=${conn.username} sid=${sid}${role === 'NORMAL' ? '' : ` as ${role}`}`);
         this.publishConnectionTrace({
           username: conn.username, sessionId: sid, serial: conn.serial,
-          osCtx: conn.osCtx ?? DEFAULT_OS_CONTEXT,
+          osCtx: conn.osCtx ?? DEFAULT_OS_CONTEXT, transport: conn.transport ?? 'beq',
           authMethod: conn.authMethod ?? 'PASSWORD', role,
           outcome: 'LOGOFF', returncode: 0,
         });
@@ -853,21 +1293,27 @@ export class OracleDatabase implements SqlCommandHost {
       this.connections.delete(sid);
       this.securityEngine.closeSession(String(sid));
       this.closeSession(sid);
+      return triggerFailure;
     });
+  }
+
+  private logoffStatistics(sid: number): LogoffStatistics {
+    const statistics = this.instance.getRuntimeState().statistics;
+    return {
+      physicalReads: statistics.sessionValue(sid, 'physical reads'),
+      logicalReads: statistics.sessionValue(sid, 'session logical reads'),
+      logicalWrites: statistics.sessionValue(sid, 'db block changes'),
+      deadlocks: 0,
+      cpuCentiseconds: statistics.sessionValue(sid, 'CPU used by this session'),
+    };
   }
 
   /** Build and publish the rich oracle.security.connection-traced event. */
   private publishConnectionTrace(args: {
-    username: string; sessionId: number; serial: number; osCtx: OsSecurityContext;
-    authMethod: string; role: 'NORMAL' | 'SYSDBA' | 'SYSOPER';
+    username: string; sessionId: number; serial: number; osCtx: OsSecurityContext; transport: ConnectTransport;
+    authMethod: AuthenticationMethod; role: 'NORMAL' | AdministrativeRole;
     outcome: 'SUCCESS' | 'FAILURE' | 'LOGOFF'; returncode: number;
   }): void {
-    const ip = args.osCtx.hostname === 'localhost' || args.osCtx.hostname === '127.0.0.1'
-      ? '127.0.0.1' : '';
-    const proto = /@localhost$/i.test(args.osCtx.program) ? 'beq' : 'tcp';
-    const authType = args.role === 'SYSDBA' || args.role === 'SYSOPER' ? 'DATABASE'
-      : args.authMethod === 'EXTERNAL' ? 'OS'
-      : args.authMethod === 'GLOBAL' ? 'NETWORK' : 'DATABASE';
     const now = hostNowDate();
     const payload: OracleConnectionTracedPayload = {
       deviceId: this.instance.getDeviceId(),
@@ -879,10 +1325,10 @@ export class OracleDatabase implements SqlCommandHost {
       userhost: args.osCtx.hostname,
       terminal: args.osCtx.terminal,
       program: args.osCtx.program,
-      ipAddress: ip,
-      networkProtocol: proto,
+      ipAddress: args.transport === 'tcp' ? args.osCtx.clientIp ?? '' : '',
+      networkProtocol: args.transport,
       authenticationMethod: args.authMethod,
-      authenticationType: authType,
+      authenticationType: connectAuthenticationType(args.authMethod),
       returncode: args.returncode,
       outcome: args.outcome,
       role: args.role,
@@ -900,9 +1346,6 @@ export class OracleDatabase implements SqlCommandHost {
    * regex checks scattered through executeSql.
    */
   private routePlsql(executor: OracleExecutor, trimmed: string, upper: string, sliceMs: number): ResultSet | null {
-    if (upper.startsWith('BEGIN') || upper.startsWith('DECLARE')) {
-      return this.executePLSQL(executor, trimmed, sliceMs);
-    }
     if (/^CREATE\s+(OR\s+REPLACE\s+)?PROCEDURE\b/i.test(upper)) {
       return this.createStoredProcedure(executor, trimmed);
     }
@@ -920,6 +1363,9 @@ export class OracleDatabase implements SqlCommandHost {
     }
     if (/^EXEC(?:UTE)?\s+/i.test(upper)) {
       return this.executeProcedureCall(executor, trimmed);
+    }
+    if (/^DROP\s+TYPE\s+(?!BODY\b)/i.test(upper)) {
+      return this.dropType(executor, trimmed);
     }
     if (/^DROP\s+PROCEDURE\b/i.test(upper)) {
       return this.dropStoredUnit(executor, trimmed, 'PROCEDURE');
@@ -941,65 +1387,90 @@ export class OracleDatabase implements SqlCommandHost {
     return null;
   }
 
-  receiveShippedDatafile(shipped: {
-    kind: 'DATAFILE' | 'CONTROLFILE';
-    fileNo: number; path: string; tablespace: string; tablespaceType: string;
-    sizeBytes: number; body: string; fromDbUniqueName: string;
-  }): void {
-    if (shipped.kind === 'CONTROLFILE') {
-      this.instance.noteDatafileShipped(0, shipped.path, shipped.body);
-      return;
-    }
-    const name = shipped.tablespace.toUpperCase();
-    if (!this.storage.tablespaceExists(name)) {
-      this.storage.createTablespace({
-        name,
-        type: shipped.tablespaceType === 'TEMPORARY' || shipped.tablespaceType === 'UNDO'
-          ? shipped.tablespaceType : 'PERMANENT',
-        status: 'ONLINE',
-        datafiles: [{
-          path: shipped.path,
-          size: `${Math.max(1, Math.round(shipped.sizeBytes / 1_048_576))}M`,
-          autoextend: false,
-        }],
-        blockSize: 8192,
-      });
-    }
+  private _duplicationPort: DatabaseDuplicationPort | null = null;
+
+  setDuplicationPort(port: DatabaseDuplicationPort): void { this._duplicationPort = port; }
+
+  receiveShippedDatafile(shipped: ShippedDatabaseFile): string {
+    if (shipped.kind === 'CONTROLFILE' && shipped.database !== undefined) this._duplicationPort?.adopt(shipped.database);
+    const path = shipped.log === undefined ? shipped.path : this.instance.archivedLogPathFor(shipped.log.sequence, shipped.log.resetlogsId);
+    const refused = this.instance.createShippedFile(path, shipped.body);
+    if (refused !== null) throw oracleFailure([oracleError(ORACLE_ERRORS.ORA_19504, path), ORACLE_ERRORS.ORA_27040, ...osErrorLines(refused, 3)].join('\n'));
+    if (shipped.log !== undefined) this.instance.catalogArchivedLog(path, shipped.log.sequence, shipped.log.firstScn);
+    if (shipped.kind === 'DATAFILE') this.loadShippedTablespace(shipped);
+    return path;
+  }
+
+  private loadShippedTablespace(shipped: ShippedDatabaseFile): void {
     const payload = parseDatafileImage(shipped.body);
     if (payload) this.storage.loadTablespace(payload);
-    this.instance.noteDatafileShipped(shipped.fileNo, shipped.path, shipped.body);
+    if (this.storage.getTablespace(shipped.tablespace)?.status !== 'READ ONLY') this.instance.noteStandbyDatafile(shipped.fileNo, payload?.checkpointScn);
+    this.instance.logAlertEvent(`Datafile ${shipped.fileNo} received from ${shipped.fromDbUniqueName}: ${shipped.path}`);
+  }
+
+  serveDatabaseFile(request: DatabaseFileRequest): { fileText?: string; mountedDatabase?: MountedDatabaseDescription } {
+    if (request.operation === 'DESCRIBE') return { mountedDatabase: this._duplicationPort?.describe() };
+    if (request.operation === 'REMOVE') {
+      if (this.instance.removeDeviceFile(request.path)) this.instance.forgetArchivedLog(request.path);
+      return {};
+    }
+    const text = this.instance.readDeviceFile(request.path);
+    if (text === null) throw oracleFailure([oracleError(ORACLE_ERRORS.ORA_19505, request.path), ORACLE_ERRORS.ORA_27037, ...missingFileOsLines(7)].join('\n'));
+    return { fileText: text };
   }
 
   /**
    * Parse and execute a SQL statement string.
    * Handles both regular SQL and PL/SQL anonymous blocks.
    */
-  executeSql(executor: OracleExecutor, sql: string): ResultSet {
-    return settle(this.executeSqlSliced(executor, sql, Infinity));
+  executeSql(executor: OracleExecutor, sql: string, cursorText?: string): ResultSet {
+    return settle(this.executeSqlSliced(executor, sql, Infinity, cursorText));
   }
 
-  executeSqlSliced(executor: OracleExecutor, sql: string, sliceMs: number): ResultSet {
+  executeSqlSliced(executor: OracleExecutor, sql: string, sliceMs: number, cursorText?: string): ResultSet {
+    const topLevel = executor.beginTopLevelCall();
+    const sessionId = String(executor.boundSid);
+    if (topLevel) this.securityEngine.sessions.beginCall(sessionId);
     const scope = executor.beginCallScope();
+    let activeMs = 0;
+    const endCall = (): void => {
+      scope.end();
+      if (!topLevel) return;
+      executor.endTopLevelCall(activeMs);
+      this.securityEngine.sessions.endCall(sessionId);
+    };
     return through<ResultSet>(
       (run) => {
+        const startedAt = performance.now();
+        let slice: ResultSet;
         try {
-          return this.atHostTime(() => scope.run(run));
+          slice = this.atHostTime(() => scope.run(run));
         } catch (e: unknown) {
-          scope.end();
-          throw e;
+          activeMs += performance.now() - startedAt;
+          const refused = topLevel && e instanceof Error ? this.fireServerError(executor, e.message) : null;
+          endCall();
+          if (refused === null) throw e;
+          throw new ErrorTriggerRefusal(refused, e as Error);
         }
+        activeMs += performance.now() - startedAt;
+        return slice;
       },
-      () => this.parseAndRun(executor, sql, sliceMs),
+      () => this.parseAndRun(executor, sql, sliceMs, cursorText),
       (result) => {
-        scope.end();
-        return result;
+        const refused = topLevel && !result.isQuery && result.message ? this.fireServerError(executor, result.message) : null;
+        endCall();
+        return refused === null ? result : { ...result, message: `${refused}\n${result.message}` };
       },
     );
   }
 
-  private parseAndRun(executor: OracleExecutor, sql: string, sliceMs: number): ResultSet {
-    const trimmed = sql.trim().replace(/;\s*$/, '');
+  private parseAndRun(executor: OracleExecutor, received: string, sliceMs: number, cursorText?: string): ResultSet {
+    const sql = withPlainUnitHeader(received);
+    const original = sql.trim();
+    const keepsTerminator = /^CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\b[\s\S]*\bEND\s*(?:\w+\s*)?;$/i.test(original);
+    const trimmed = keepsTerminator ? original : original.replace(/;\s*$/, '');
     if (!trimmed) return emptyResult();
+    const sent = cursorText ?? (keepsTerminator ? original : sql.replace(/;\s*$/, ''));
 
     this.idleMonitor.sweep();
     this.noticeSessionTermination(executor);
@@ -1007,21 +1478,36 @@ export class OracleDatabase implements SqlCommandHost {
 
     const upper = trimmed.toUpperCase();
 
-    if ((this.instance.databaseRole === 'PHYSICAL STANDBY' || this.instance.openReadOnly)
+    if (this.instance.state === 'SHUTDOWN' && idleInstanceRefuses(trimmed)) throw oracleFailure([ORACLE_ERRORS.ORA_01034, ...LOGON_WITHOUT_SESSION].join('\n'));
+
+    if (/^CALL\s/i.test(trimmed)) return executor.runCursor(sent, CALL_COMMAND_TYPE, () => this.executeCall(executor, trimmed));
+
+    if (this.instance.state === 'MOUNT' && mountedRefusesChange(trimmed)) throw oracleFailure(ORACLE_ERRORS.ORA_01109);
+    if (this.instance.isOpen && (this.instance.databaseRole === 'PHYSICAL STANDBY' || this.instance.openReadOnly)
       && standbyRefusesStatement(trimmed)) {
-      return emptyResult(ORA_16000);
+      throw readOnlyRefusal(sent);
     }
 
     if ((this.instance.state === 'MOUNT' || this.instance.state === 'NOMOUNT')
       && mountedRefusesQuery(trimmed)) {
-      return emptyResult(ORA_01219);
+      throw oracleFailure(ORACLE_ERRORS.ORA_01219);
     }
+    if (this.instance.state === 'NOMOUNT' && unmountedRefusesQuery(trimmed)) throw oracleFailure(ORACLE_ERRORS.ORA_01507);
 
     // PL/SQL is a distinct language whose unit bodies contain semicolons
     // and cannot be tokenised by the SQL lexer, so PL/SQL constructs
     // (anonymous blocks, stored-unit DDL, triggers, EXEC, standalone
     // calls) are routed to the PL/SQL subsystem here, before SQL parsing.
-    const plsql = this.routePlsql(executor, trimmed, upper, sliceMs);
+    if (upper.startsWith('BEGIN') || upper.startsWith('DECLARE')) {
+      return executor.runCursor(sql, ANONYMOUS_BLOCK_COMMAND_TYPE, () => this.executePLSQL(executor, trimmed, sliceMs));
+    }
+    const storedCode = storedCodeEvent(trimmed, executor.getContext().currentSchema);
+    const plsql = storedCode !== null && parsesOutsideSql(storedCode)
+      ? executor.runStoredCodeDefinition(
+        `${storedCode.event} ${storedCode.objectType}`, { owner: storedCode.objectOwner, name: storedCode.objectName }, storedCode.event === 'CREATE' ? original : sent,
+        () => this.withDdlTriggers(executor, trimmed, () => [storedCode], () => this.routePlsql(executor, trimmed, upper, sliceMs)!),
+      )
+      : this.routePlsql(executor, trimmed, upper, sliceMs);
     if (plsql) return plsql;
 
     // CREATE TABLE … ORGANIZATION EXTERNAL — the base CREATE TABLE parser
@@ -1038,9 +1524,7 @@ export class OracleDatabase implements SqlCommandHost {
 
     const runFrom = (index: number): ResultSet => {
       const stmt = statements[index];
-      // Attach the source SQL so audit/journaling records the original
-      // user text — the AST type alone is useless to a DBA.
-      (stmt as unknown as { sourceText?: string }).sourceText = trimmed;
+      (stmt as unknown as { sourceText?: string }).sourceText = sent;
       return through<ResultSet>(
         (run) => run(),
         () => executor.executeSliced(stmt, sliceMs),
@@ -1059,12 +1543,197 @@ export class OracleDatabase implements SqlCommandHost {
 
   private triggerDepth = 0;
 
+  private systemTriggersFor(event: TriggerEvent, timing: TriggerTiming, user: string): SystemTrigger[] {
+    return this.instance.systemTriggers.list().length === 0 ? [] : this.instance.systemTriggers.matching(event, timing, user);
+  }
+
+  withDdlTriggers(executor: BaseExecutor, sql: string, describe: () => readonly SystemEvent[], run: () => ResultSet): ResultSet {
+    const oraExecutor = executor as OracleExecutor;
+    if (this.instance.systemTriggers.list().length === 0) return run();
+    const events = describe();
+    const firings = (timing: TriggerTiming): Array<{ trigger: SystemTrigger; event: SystemEvent }> => events.flatMap(event =>
+      this.systemTriggersFor(event.event, timing, oraExecutor.sessionUser())
+        .filter(trigger => !(event.objectType === 'TRIGGER' && event.objectName === trigger.name && event.objectOwner === trigger.owner))
+        .map(trigger => ({ trigger, event })));
+    for (const { trigger, event } of firings('BEFORE')) this.runSystemTrigger(oraExecutor, trigger, event);
+    const after = firings('AFTER');
+    if (after.length === 0) return run();
+    const undo = this.captureDictionary();
+    const result = run();
+    if (/^(?:ORA|PLS)-\d/.test(result.message ?? '')) return result;
+    for (const { trigger, event } of after) {
+      try {
+        this.runSystemTrigger(oraExecutor, trigger, event);
+      } catch (failure) {
+        undo();
+        if (!(failure instanceof OracleError)) throw failure;
+        throw new OracleError(oracleErrorCode(failure.message), failure.message, namePosition(sql, events.at(-1)?.objectName ?? null));
+      }
+    }
+    if (oraExecutor.hasActiveTransaction) this.executeSql(oraExecutor, 'COMMIT');
+    return result;
+  }
+
+  private captureQuotas(): () => void {
+    const quotas = this.catalog.getSecurityEngine()?.quotas;
+    const records = quotas?.records() ?? [];
+    return () => quotas?.replaceAll(records);
+  }
+
+  private captureDictionary(): () => void {
+    const restorers = [
+      this.storage.captureDictionary(), this.catalog.captureDictionary(), this.instance.systemTriggers.capture(),
+      captureFields(this, ['storedUnits', 'userPackages']), this.captureQuotas(),
+    ];
+    return () => { for (const restore of restorers) restore(); };
+  }
+
+  private fireServerError(executor: OracleExecutor, text: string): string | null {
+    if (executor.systemEvent !== null) return null;
+    const triggers = this.systemTriggersFor('SERVERERROR', 'AFTER', executor.sessionUser());
+    if (triggers.length === 0) return null;
+    const errors = serverErrorStack(text);
+    if (!firesServerError(errors)) return null;
+    return this.fireInOwnTransaction(executor, triggers, { event: 'SERVERERROR', errors });
+  }
+
+  private fireInOwnTransaction(executor: OracleExecutor, triggers: readonly SystemTrigger[], event: SystemEvent): string | null {
+    executor.beginAutonomousScope();
+    try {
+      for (const trigger of triggers) this.runSystemTrigger(executor, trigger, event);
+      if (executor.hasActiveTransaction) executor.runRecursive(() => this.executeSql(executor, 'COMMIT'));
+      return null;
+    } catch (failure) {
+      if (executor.hasActiveTransaction) executor.runRecursive(() => this.executeSql(executor, 'ROLLBACK'));
+      return failure instanceof Error ? failure.message : String(failure);
+    } finally {
+      executor.endAutonomousScope();
+    }
+  }
+
+  private runSystemTrigger(executor: OracleExecutor, trigger: SystemTrigger, event: SystemEvent): void {
+    const label = `${trigger.owner}.${trigger.name}`;
+    if (this.triggerDepth >= MAX_TRIGGER_DEPTH) throw oracleFailure(ORACLE_ERRORS.ORA_00036, String(MAX_TRIGGER_DEPTH));
+    if (!trigger.valid && !this.compileSystemTrigger(trigger)) throw oracleFailure(ORACLE_ERRORS.ORA_04098, label);
+    const { host } = this.buildPlsqlHost(executor, []);
+    const callScope = executor.openCallScope();
+    this.triggerDepth++;
+    try {
+      const outcome = executor.duringSystemEvent(event, () => executor.withDefinerRights(trigger.owner, () => {
+        if (trigger.whenCondition !== null && host.runSql(`SELECT 1 FROM DUAL WHERE ${trigger.whenCondition}`).rows.length === 0) return null;
+        trigger.recordFiring();
+        return runBlockWithVariables(trigger.body, host, new Map()).outcome;
+      }));
+      if (outcome === null || outcome.ok) return;
+      executor.abandonCallScope(callScope);
+      const cause = outcome.error?.anonymousText() ?? outcome.parseErrorMessage ?? '';
+      throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_04088), [
+        oracleError(ORACLE_ERRORS.ORA_04088, label), oracleError(ORACLE_ERRORS.ORA_00604, '1'), cause,
+      ].join('\n'));
+    } finally {
+      this.triggerDepth--;
+    }
+  }
+
+  compileSystemTrigger(trigger: SystemTrigger): boolean {
+    const errors = this.compileTrigger({ schema: trigger.owner, name: trigger.name, body: trigger.body, forEachRow: false, tableSchema: '', tableName: '' });
+    trigger.valid = errors.length === 0;
+    if (trigger.valid) this.catalog.clearCompilationErrors(trigger.owner, trigger.name, 'TRIGGER');
+    else this.catalog.setCompilationErrors(trigger.owner, trigger.name, 'TRIGGER', errors);
+    return trigger.valid;
+  }
+
+  private logTriggerFailure(sid: number, failure: string): void {
+    const file = sessionTraceFileName(this.instance.config.sid, this.instance.getServerProcess(sid)?.pid ?? 0);
+    this.instance.logAlertEvent([`Errors in file ${ORACLE_CONFIG.DIAG_TRACE}/${file}:`, failure].join('\n'));
+  }
+
+  private fireLogonTriggers(sid: number, executor: OracleExecutor, clientIp: string | null): void {
+    if (this.instance.state !== 'OPEN') return;
+    const user = executor.sessionUser();
+    const triggers = this.systemTriggersFor('LOGON', 'AFTER', user);
+    if (triggers.length === 0) return;
+    const failure = this.fireInOwnTransaction(executor, triggers, { event: 'LOGON', clientIp });
+    if (failure === null) return;
+    const administers = this.securityEngine.privileges.hasSystemPrivilege(user, 'ADMINISTER DATABASE TRIGGER');
+    if (user === 'SYS' || !administers) this.logTriggerFailure(sid, failure);
+    if (administers) return;
+    this.disconnect(sid, 'LOGOFF BY CLEANUP');
+    throw new OracleError(oracleErrorCode(failure), failure);
+  }
+
+  private fireLogoffTriggers(executor: OracleExecutor | undefined): string | null {
+    if (executor === undefined || this.instance.state !== 'OPEN') return null;
+    const triggers = this.systemTriggersFor('LOGOFF', 'BEFORE', executor.sessionUser());
+    return triggers.length === 0 ? null : this.fireInOwnTransaction(executor, triggers, { event: 'LOGOFF' });
+  }
+
+  private fireInstanceTriggers(event: 'STARTUP' | 'SHUTDOWN'): void {
+    const triggers = this.systemTriggersFor(event, event === 'STARTUP' ? 'AFTER' : 'BEFORE', 'SYS');
+    if (triggers.length === 0) return;
+    const failure = this.fireInOwnTransaction(this.auditEvaluator('SYS'), triggers, { event });
+    if (failure !== null) this.logTriggerFailure(0, failure);
+  }
+
+  compileTrigger(trigger: Pick<TriggerMeta, 'schema' | 'name' | 'body' | 'forEachRow' | 'tableSchema' | 'tableName'>): PlsqlCompilationError[] {
+    this.catalog.noteCompiled(trigger.schema, trigger.name, 'TRIGGER');
+    if (!trigger.forEachRow) {
+      const bind = /:(NEW|OLD)\.(\w+)/i.exec(trigger.body);
+      if (bind !== null) {
+        const before = trigger.body.slice(0, bind.index);
+        const line = before.split('\n').length;
+        const position = bind.index - (before.lastIndexOf('\n') + 1) + 1;
+        return [{ line, position, text: `PLS-00049: bad bind variable '${bind[1].toUpperCase()}.${bind[2].toUpperCase()}'` }];
+      }
+    }
+    if (trigger.forEachRow) {
+      const columns = (this.storage.getTableMeta(trigger.tableSchema, trigger.tableName)?.columns ?? this.storage.getViewMeta(trigger.tableSchema, trigger.tableName)?.columns?.map(name => ({ name })))?.map(column => column.name.toUpperCase());
+      if (columns !== undefined) {
+        for (const bind of trigger.body.matchAll(/:(NEW|OLD)\.(\w+)/gi)) {
+          if (columns.includes(bind[2].toUpperCase())) continue;
+          const before = trigger.body.slice(0, bind.index);
+          const line = before.split('\n').length;
+          const position = (bind.index ?? 0) - (before.lastIndexOf('\n') + 1) + 1;
+          return [{ line, position, text: `PLS-00049: bad bind variable '${bind[1].toUpperCase()}.${bind[2].toUpperCase()}'` }];
+        }
+      }
+    }
+    const { body } = splitWhenClause(bareTriggerBody(trigger.body));
+    const rewritten = body.replace(/:NEW\.(\w+)/gi, (_whole, column: string) => `TRG_NEW_${column}`).replace(/:OLD\.(\w+)/gi, (_whole, column: string) => `TRG_OLD_${column}`);
+    try {
+      const program = parsePlsql(rewritten);
+      const lines = body.split('\n');
+      const sqlErrors = staticSqlErrors(program, lines, this.relationCheckFor(trigger.schema));
+      if (sqlErrors.length > 0) return sqlErrors;
+      const placeholders = [...rewritten.matchAll(/\bTRG_(?:NEW|OLD)_\w+/gi)].map(placeholder => ({ name: placeholder[0], mode: 'IN' as const, dataType: 'VARCHAR2' }));
+      return semanticErrors({ name: trigger.name, parameters: placeholders }, program, lines, new Set([...this.storedUnitNames(), ...EVENT_FUNCTION_NAMES, ...TRIGGER_PREDICATES]));
+    } catch (e) {
+      const text = e instanceof Error ? e.message : String(e);
+      if (e instanceof PlsqlLexParseError && e.offset >= 0) {
+        let shift = 0;
+        for (const placeholder of body.matchAll(/:(?:NEW|OLD)\.(\w+)/gi)) {
+          if (placeholder.index! + shift + placeholder[0].length + TRIGGER_PLACEHOLDER_GROWTH > e.offset) break;
+          shift += TRIGGER_PLACEHOLDER_GROWTH;
+        }
+        const original = Math.max(0, e.offset - shift);
+        const before = body.slice(0, original);
+        return [{ line: before.split('\n').length, position: original - (before.lastIndexOf('\n') + 1) + 1, text: storedErrorText(text) }];
+      }
+      const line = e instanceof PlsqlLexParseError && e.line > 0 ? e.line : 1;
+      return [{ line, position: 1, text }];
+    }
+  }
+
   runTrigger(executor: BaseExecutor, firing: TriggerFiring): StorageRow | null {
     const oraExecutor = executor as OracleExecutor;
+    return oraExecutor.withDefinerRights(firing.trigger.schema, () => this.runTriggerAsOwner(oraExecutor, firing));
+  }
+
+  private runTriggerAsOwner(oraExecutor: OracleExecutor, firing: TriggerFiring): StorageRow | null {
     const { trigger, event, columns, oldRow, newRow } = firing;
     const label = `${trigger.schema}.${trigger.name}`;
     if (this.triggerDepth >= MAX_TRIGGER_DEPTH) {
-      throw new OracleError(36, `maximum recursive SQL levels (${MAX_TRIGGER_DEPTH}) exceeded`);
+      throw oracleFailure(ORACLE_ERRORS.ORA_00036, String(MAX_TRIGGER_DEPTH));
     }
     const preset = new Map<string, Scalar>();
     columns.forEach((column, index) => {
@@ -1089,19 +1758,17 @@ export class OracleDatabase implements SqlCommandHost {
       return `'${value.replace(/'/g, "''")}'`;
     };
 
-    let body = trigger.body.trim().replace(/^FOR\s+EACH\s+ROW\s*/i, '');
-    body = body.replace(/^REFERENCING\b[\s\S]*?(?=\bFOR\s+EACH\s+ROW\b|\bWHEN\b|\bDECLARE\b|\bBEGIN\b)/i, '').replace(/^FOR\s+EACH\s+ROW\s*/i, '');
-    const when = /^WHEN\s*\(/i.exec(body);
-    if (when !== null) {
-      let depth = 0;
-      let end = when[0].length - 1;
-      for (; end < body.length; end++) {
-        if (body[end] === '(') depth++;
-        else if (body[end] === ')' && --depth === 0) break;
+    if (trigger.valid === false) {
+      const recompilation = this.compileTrigger(trigger);
+      if (recompilation.length === 0) {
+        trigger.valid = true;
+        this.catalog.clearCompilationErrors(trigger.schema, trigger.name, 'TRIGGER');
       }
-      const condition = body.slice(when[0].length, end).replace(/(?<![\w.])(?::?)(NEW|OLD)\.(\w+)/gi, (_whole, which: string, column: string) =>
+    }
+    const { condition: guard, body } = splitWhenClause(bareTriggerBody(trigger.body));
+    if (guard !== null) {
+      const condition = guard.replace(/(?<![\w.])(?::?)(NEW|OLD)\.(\w+)/gi, (_whole, which: string, column: string) =>
         literal(preset.get(`TRG_${which.toUpperCase()}_${column.toUpperCase()}`)));
-      body = body.slice(end + 1).trim();
       const holds = this.executeSql(oraExecutor, `SELECT 1 FROM DUAL WHERE ${condition}`);
       if (holds.rows.length === 0) return null;
     }
@@ -1115,13 +1782,14 @@ export class OracleDatabase implements SqlCommandHost {
     } finally {
       this.triggerDepth--;
     }
-    if (run.outcome.parseError) {
-      throw new OracleError(4098, `trigger '${label}' is invalid and failed re-validation`);
+    if (run.outcome.parseError || trigger.valid === false) {
+      throw oracleFailure(ORACLE_ERRORS.ORA_04098, label);
     }
     if (!run.outcome.ok && run.outcome.error) {
       const message = run.outcome.error.message;
       const code = /^ORA-(\d{5}):\s*([\s\S]*)$/.exec(message);
-      const detail = `\nORA-06512: at "${label}", line 1\nORA-04088: error during execution of trigger '${label}'`;
+      const inner = run.outcome.error.framesText();
+      const detail = `${inner}\nORA-06512: at "${label}", line ${run.outcome.error.line ?? 1}\nORA-04088: error during execution of trigger '${label}'`;
       if (code === null) throw new Error(`${message}${detail}`);
       throw new OracleError(Number(code[1]), `${code[2]}${detail}`);
     }
@@ -1140,10 +1808,8 @@ export class OracleDatabase implements SqlCommandHost {
       { schema: (stmt.schema ?? ctx.currentSchema).toUpperCase(), name: stmt.table.toUpperCase() },
       { exists: (target) => this.storage.getTableMeta(target.schema, target.name) != null, publicFallback: stmt.schema === undefined },
     );
-    if (!this.storage.getTableMeta(owner, table)) {
-      return emptyResult('ORA-00942: table or view does not exist');
-    }
-    const modeMap: Record<LockTableStatement['lockMode'], 2 | 3 | 4 | 5 | 6> = {
+    if (!this.storage.getTableMeta(owner, table)) throw missingRelation();
+    const modeMap: Record<Exclude<LockTableStatement['lockMode'], 'INVALID'>, 2 | 3 | 4 | 5 | 6> = {
       'ROW SHARE': 2, 'SHARE UPDATE': 2, 'ROW EXCLUSIVE': 3,
       'SHARE': 4, 'SHARE ROW EXCLUSIVE': 5, 'EXCLUSIVE': 6,
     };
@@ -1151,7 +1817,7 @@ export class OracleDatabase implements SqlCommandHost {
     try {
       this.instance.lockManager.lockTable({
         sessionId: String(sid), sid, schema: owner, table,
-        mode: modeMap[stmt.lockMode], nowait: stmt.nowait,
+        mode: modeMap[stmt.lockMode as keyof typeof modeMap], nowait: stmt.nowait,
       });
     } catch (e: unknown) {
       return emptyResult(e instanceof Error ? e.message : String(e));
@@ -1181,18 +1847,18 @@ export class OracleDatabase implements SqlCommandHost {
       return emptyResult('Pluggable database created.');
     }
     if (stmt.operation === 'DROP') {
-      const wasOpen = this.instance.multitenant.findByName(name)?.openMode !== 'MOUNTED';
+      const conId = this.instance.multitenant.findByName(name)?.conId;
       this.instance.multitenant.dropPdb(name);
-      if (wasOpen) this.instance.publishPdbServiceEvent(name, 'stopped');
+      if (conId !== undefined) this.instance.pluggableDatabaseDropped(conId);
       return emptyResult('Pluggable database dropped.');
     }
     if (stmt.openMode) {
       if (this.instance.multitenant.openPdb(name, stmt.openMode)) {
-        this.instance.publishPdbServiceEvent(name, 'started');
+        this.instance.pluggableDatabaseOpened(name);
       }
     } else if (stmt.close) {
       if (this.instance.multitenant.closePdb(name)) {
-        this.instance.publishPdbServiceEvent(name, 'stopped');
+        this.instance.pluggableDatabaseClosed(name);
       }
     }
     return emptyResult('Pluggable database altered.');
@@ -1217,6 +1883,19 @@ export class OracleDatabase implements SqlCommandHost {
     }
   }
 
+  bindSessionToService(sid: number, requested: string): void {
+    const session = this.sessions.get(sid);
+    const services = this.instance.databaseServices;
+    const service = services.findKnownByNetworkName(requested) ?? services.findKnownByNetworkName(requested.split('.')[0]);
+    if (!session || !service) return;
+    session.bindService(service.name);
+    const tracked = this.securityEngine.sessions.getSessionBySid(sid);
+    if (tracked) tracked.service = service.name;
+    const pdb = this.instance.multitenant.findByConId(service.containerId);
+    if (pdb === undefined || pdb.name === 'PDB$SEED' || pdb.openMode === 'MOUNTED') return;
+    session.setContainer(pdb.name, pdb.conId);
+  }
+
   /**
    * ALTER SESSION SET CONTAINER = <name> — move the session into a PDB (or
    * back to CDB$ROOT). Validates existence (ORA-65011) and that the PDB is
@@ -1232,7 +1911,7 @@ export class OracleDatabase implements SqlCommandHost {
     }
     const pdb = this.instance.multitenant.findByName(name);
     if (!pdb || pdb.name === 'PDB$SEED') {
-      return emptyResult(`ORA-65011: Pluggable database ${name} does not exist.`);
+      throw oracleFailure(ORACLE_ERRORS.ORA_65011, name);
     }
     if (pdb.openMode === 'MOUNTED') {
       return emptyResult(`ORA-65040: unable to do the operation inside a pluggable database`);
@@ -1241,15 +1920,56 @@ export class OracleDatabase implements SqlCommandHost {
     return emptyResult('Session altered.');
   }
 
-  execAlterSession(stmt: AlterSessionStatement, ctx: ExecutionContext): ResultSet {
+  execAlterCompile(stmt: import('../engine/parser/ASTNode').AlterCompileStatement, ctx: ExecutionContext): ResultSet {
+    const schema = (stmt.schema ?? ctx.currentSchema ?? 'SYS').toUpperCase();
+    if (stmt.objectKind === 'SYNONYM') {
+      if (this.storage.getSynonym(stmt.isPublic ? 'PUBLIC' : schema, stmt.name) === undefined) throw missingRelation();
+      return emptyResult('Synonym altered.');
+    }
+    const key = `${schema}.${stmt.name}`;
+    const unit = this.storedUnits.get(key);
+    const wanted = stmt.objectKind;
+    if (!unit || unit.type !== wanted) throw oracleFailure(ORACLE_ERRORS.ORA_04043, stmt.name);
+    const bodyOnly = wanted === 'PACKAGE' && stmt.part === 'BODY';
+    const label = wanted === 'PROCEDURE' ? 'Procedure' : wanted === 'FUNCTION' ? 'Function' : bodyOnly ? 'Package body' : 'Package';
+    const packageBody = wanted === 'PACKAGE' ? this.storedUnits.get(`${schema}.${stmt.name}.__BODY__`) : undefined;
+    if (packageBody !== undefined && packageBody.status === 'INVALID' && packageBody.pendingReferences !== undefined && stmt.part !== 'SPECIFICATION') {
+      const bodyErrors = this.revalidatePackageBody(packageBody);
+      this.catalog.noteCompiled(schema, stmt.name, 'PACKAGE BODY');
+      if (bodyErrors.length > 0) return emptyResult('Warning: Package Body altered with compilation errors.');
+      if (bodyOnly) return emptyResult('Package body altered.');
+    }
+    if (packageBody !== undefined && packageBody.status === 'INVALID' && packageBody.pendingReferences === undefined && stmt.part !== 'SPECIFICATION') packageBody.status = 'VALID';
+    if (wanted === 'PACKAGE') {
+      const compilation = compilePackageSection(unit.body);
+      unit.status = compilation.ok ? 'VALID' : 'INVALID';
+      if (compilation.ok && packageBody !== undefined && stmt.part === 'SPECIFICATION') packageBody.status = 'INVALID';
+      if (compilation.ok === false) {
+        this.catalog.setCompilationErrors(schema, stmt.name, 'PACKAGE', compilation.errors);
+        return emptyResult(`Warning: ${label} altered with compilation errors.`);
+      }
+      this.catalog.clearCompilationErrors(schema, stmt.name, 'PACKAGE');
+      return emptyResult(`${label} altered.`);
+    }
+    const compilation = this.compileUnit(unit);
+    unit.status = compilation.ok ? 'VALID' : 'INVALID';
+    this.catalog.noteCompiled(schema, stmt.name, unit.type);
+    if (compilation.ok) {
+      this.catalog.clearCompilationErrors(schema, stmt.name, unit.type);
+      return emptyResult(`${label} altered.`);
+    }
+    this.catalog.setCompilationErrors(schema, stmt.name, unit.type, compilation.errors);
+    return emptyResult(`Warning: ${label} altered with compilation errors.`);
+  }
+
+  execAlterSession(stmt: AlterSessionStatement, ctx: ExecutionContext, sid: number): ResultSet {
     if (stmt.closeDbLink) {
-      const outcome = this.closeDbLinkSession(ctx.currentUser, stmt.closeDbLink);
+      const outcome = this.closeDbLinkSession({ sid, currentUser: ctx.currentUser }, stmt.closeDbLink);
       if (outcome === 'not-open') {
-        return emptyResult('ORA-02081: database link is not open');
+        throw oracleFailure(ORACLE_ERRORS.ORA_02081);
       }
       if (outcome === 'in-transaction') {
-        return emptyResult(
-          'ORA-02080: database link is in use in a distributed transaction');
+        throw oracleFailure(ORACLE_ERRORS.ORA_02080);
       }
       return emptyResult('Session altered.');
     }
@@ -1258,23 +1978,50 @@ export class OracleDatabase implements SqlCommandHost {
         ctx.serverOutput = stmt.value === 'ON';
       } else if (stmt.param === 'CURRENT_SCHEMA') {
         if (!this.catalog.userExists(stmt.value)) {
-          return emptyResult('ORA-02248: invalid option for ALTER SESSION');
+          throw new OracleError(1435, 'user does not exist');
         }
         ctx.currentSchema = stmt.value;
         const sess = ctx.session as { setCurrentSchema?: (s: string) => void } | undefined;
         sess?.setCurrentSchema?.(stmt.value);
       } else if (stmt.param === 'CONTAINER') {
         return this.switchSessionContainer(ctx, stmt.value);
+      } else if (stmt.param === 'SQL_TRACE' || stmt.param === 'EVENTS') {
+        if (!this.securityEngine.privileges.hasSystemPrivilege(ctx.currentUser.toUpperCase(), 'ALTER SESSION')) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
       } else if (stmt.param === 'TIME_ZONE') {
         const spec = parseOracleTimeZone(stmt.value);
-        if (spec === null) {
-          return emptyResult('ORA-01882: timezone region not found');
-        }
+        if (spec === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01882), ORACLE_ERRORS.ORA_01882);
         const sess = ctx.session as { timeZone?: OracleTimeZoneSpec } | undefined;
         if (sess) sess.timeZone = spec;
-      } else if (stmt.param === 'NLS_DATE_FORMAT') {
-        const sess = ctx.session as { nlsDateFormat?: string } | undefined;
-        if (sess) sess.nlsDateFormat = stmt.value;
+      } else if (stmt.param.startsWith('NLS_')) {
+        if (!isNlsParameter(stmt.param)) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_00922), ORACLE_ERRORS.ORA_00922.replace(/^ORA-\d+: /, ''));
+        (ctx.session as { nls?: NlsSettings } | undefined)?.nls?.apply(stmt.param, stmt.value);
+      } else if (stmt.param === 'ISOLATION_LEVEL') {
+        if (!['SERIALIZABLE', 'READ COMMITTED'].includes(stmt.value.replace(/^'|'$/g, '').trim().toUpperCase().replace(/\s+/g, ' '))) {
+          throw new OracleError(2183, ORACLE_ERRORS.ORA_02183.replace(/^ORA-\d+: /, ''));
+        }
+        if (ctx.currentUser.toUpperCase() === 'SYS' && /serializable/i.test(stmt.value)) throw oracleFailure(ORACLE_ERRORS.ORA_08178);
+      } else if (stmt.param === 'OPTIMIZER_MODE') {
+        const allowed = ['first_rows_1000', 'first_rows_100', 'first_rows_10', 'first_rows_1', 'first_rows', 'all_rows', 'choose', 'rule'];
+        const given = stmt.value.replace(/^'|'$/g, '');
+        if (!allowed.includes(given.toLowerCase())) throw new OracleError(96, oracleError(ORACLE_ERRORS.ORA_00096, given, 'optimizer_mode', allowed.join(', ')).replace(/^ORA-\d+: /, ''));
+      } else if (stmt.param === 'STATISTICS_LEVEL') {
+        const allowed = ['ALL', 'TYPICAL', 'BASIC'];
+        const given = stmt.value.replace(/^'|'$/g, '');
+        if (!allowed.includes(given.toUpperCase())) throw new OracleError(96, oracleError(ORACLE_ERRORS.ORA_00096, given.toUpperCase(), 'statistics_level', allowed.join(', ')).replace(/^ORA-\d+: /, ''));
+      } else if (stmt.param === 'CURSOR_SHARING') {
+        const allowed = ['SIMILAR', 'EXACT', 'FORCE'];
+        const given = stmt.value.replace(/^'|'$/g, '');
+        if (!allowed.includes(given.toUpperCase())) throw new OracleError(96, oracleError(ORACLE_ERRORS.ORA_00096, given.toUpperCase(), 'cursor_sharing', allowed.join(', ')).replace(/^ORA-\d+: /, ''));
+      }
+      if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && this.instance.hasParameter(stmt.param.toLowerCase()) && !isSessionModifiable(stmt.param.toLowerCase())) {
+        throw oracleFailure(ORACLE_ERRORS.ORA_02096);
+      }
+      if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && this.instance.hasParameter(stmt.param.toLowerCase())) {
+        const given = stmt.value.replace(/^'|'$/g, '');
+        (ctx.session as { nls?: NlsSettings } | undefined)?.nls?.setSessionParameter(stmt.param, ENUMERATED_SESSION_PARAMETERS.has(stmt.param) ? given.toUpperCase() : given);
+      }
+      if (!SESSION_ONLY_PARAMETERS.has(stmt.param) && !stmt.param.startsWith('NLS_') && !this.instance.hasParameter(stmt.param.toLowerCase())) {
+        throw new OracleError(2248, ORACLE_ERRORS.ORA_02248.replace(/^ORA-\d+: /, ''));
       }
     }
     return emptyResult('Session altered.');
@@ -1298,6 +2045,7 @@ export class OracleDatabase implements SqlCommandHost {
     const output: string[] = [];
     const { host, flush } = this.buildPlsqlHost(executor, output);
     host.sliceSpent = () => executor.sliceSpent();
+    const callScope = executor.openCallScope();
 
     const conclude = (outcome: PlsqlRunOutcome): ResultSet => {
       if (outcome.parseError) {
@@ -1305,21 +2053,41 @@ export class OracleDatabase implements SqlCommandHost {
         // the PLS- diagnostic. There is deliberately no fallback interpreter:
         // the legacy regex-based engine was removed (it silently produced
         // different semantics from the AST interpreter on the same source).
-        const detail = outcome.parseErrorMessage ?? 'PLS-00103: Encountered the symbol "end-of-file"';
-        return emptyResult(`ORA-06550: line 1, column 1:\n${detail}`);
+        const detail = /^PLS-(\d+): ([\s\S]*)$/.exec(outcome.parseErrorMessage ?? oracleError(ORACLE_ERRORS.PLS_00103, 'end-of-file'));
+        return emptyResult(oracleError(ORACLE_ERRORS.ORA_06550, outcome.parseErrorLine ?? 1, outcome.parseErrorColumn ?? 1, detail?.[1] ?? '00103', detail?.[2] ?? ''));
       }
 
       flush();
       if (!outcome.ok && outcome.error) {
-        return emptyResult(`${outcome.error.message}\nORA-06512: at line 1`);
+        const compileFailure = /^PLS-(00221|00201|00302|00306|00363|00905): (?:(?:identifier |component |expression |wrong number or types of arguments in call to )?'([^']+)'|object (?:[\w$#]+\.)?([\w$#]+) is invalid)/.exec(outcome.error.message)
+          ?? (/^PLS-(00382): expression is of wrong type$/.exec(outcome.error.message) as RegExpExecArray | null);
+        if (compileFailure !== null) {
+          const anchor = outcome.error.offset;
+          const line = anchor === undefined ? outcome.error.line ?? 1 : sql.slice(0, anchor).split('\n').length;
+          const text = (sql.split('\n')[line - 1] ?? '').toUpperCase();
+          const culprit = outcome.error.culprit?.toUpperCase();
+          const bodyStart = anchor === undefined ? Math.max(0, [...text.matchAll(/\bBEGIN\b/g)].pop()?.index ?? 0) : anchor - (sql.lastIndexOf('\n', anchor - 1) + 1);
+          const culpritAt = culprit === undefined ? -1 : text.slice(bodyStart).search(new RegExp(`(?<![\\w$#'])${culprit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$#])`));
+          const found = culpritAt >= 0 ? bodyStart + culpritAt : text.indexOf((compileFailure[2] ?? compileFailure[3] ?? '').toUpperCase(), anchor === undefined ? 0 : bodyStart);
+          const named = compileFailure[1] === '00363' && found > 0 && text[found - 1] === "'" ? found - 1 : found;
+          const boundary = [...text.slice(0, Math.max(0, named)).matchAll(/(?:;|\b(?:BEGIN|THEN|ELSE|LOOP|DECLARE)\b)\s*/g)].pop();
+          const statement = anchor !== undefined ? bodyStart : compileFailure[1] !== '00221' ? (text.lastIndexOf('GOTO', named) >= 0 ? text.lastIndexOf('GOTO', named) : boundary === undefined ? Math.max(0, named) : boundary.index! + boundary[0].length) : named;
+          const at = (offset: number): readonly [string, string] => [String(line), String(offset < 0 ? 1 : offset + 1)];
+          const detail = outcome.error.message.replace(/^PLS-\d+: /, '');
+          return emptyResult(`${oracleError(ORACLE_ERRORS.ORA_06550, ...at(compileFailure[1] === '00306' && culprit === undefined ? statement : named), compileFailure[1], detail)}\n${oracleError(ORACLE_ERRORS.ORA_06550, ...at(statement), '', '').split('\n')[0]}\nPL/SQL: ${outcome.error.ignoredStatementKind ?? ''}Statement ignored`);
+        }
+        executor.abandonCallScope(callScope);
+        const failed = emptyResult(outcome.error.anonymousText());
+        if (ctx.serverOutput && output.length > 0) failed.printedBefore = [...output];
+        return failed;
       }
       if (ctx.serverOutput && output.length > 0) {
-        return emptyResult(output.join('\n') + '\n\nPL/SQL procedure successfully completed.');
+        return { ...emptyResult(output.join('\n') + '\n\nPL/SQL procedure successfully completed.'), serverOutputLines: [...output] };
       }
       return emptyResult('PL/SQL procedure successfully completed.');
     };
 
-    const steps = runAnonymousBlockSteps(sql, host);
+    const steps = runAnonymousBlockSteps(sql, host, executor.sqlplusBinds ?? undefined);
     const advance = (): ResultSet => {
       const step = executor.withinSlice(sliceMs, () => steps.next());
       if (step.done) return conclude(step.value);
@@ -1336,9 +2104,54 @@ export class OracleDatabase implements SqlCommandHost {
   private buildPlsqlHost(executor: OracleExecutor, output: string[]): { host: PlsqlHost; flush: () => void } {
     const ctx = executor.getContext();
     const buf = { pending: '' };
+    let used = 0;
+    const reserve = (length: number): void => {
+      const limit = ctx.serverOutputLimit;
+      used += length;
+      if (ctx.serverOutput && typeof limit === 'number' && used > limit) {
+        throw new Error(`ORA-20000: ORU-10027: buffer overflow, limit of ${limit} bytes\nORA-06512: at "SYS.DBMS_OUTPUT", line 32\nORA-06512: at "SYS.DBMS_OUTPUT", line 145\nORA-06512: at "SYS.DBMS_OUTPUT", line 167`);
+      }
+    };
     const host: PlsqlHost = {
-      runSql: (s: string) => {
-        const r = this.executeSql(executor, s);
+      schemaExists: name => this.catalog.userExists(name),
+      objectVisible: (qualifier, name) => executor.objectVisibleToAssert(qualifier, name),
+      statementColumns: (statement: string) => {
+        const names = new Set<string>();
+        if (/^\s*insert\b(?![\s\S]*\bselect\b)/i.test(statement)) return names;
+        for (const match of statement.matchAll(/\b(?:from|join|update)\s+(?:([A-Za-z][\w$#]*)\.)?([A-Za-z][\w$#]*)/gi)) {
+          const owner = (match[1] ?? ctx.currentSchema ?? 'SYS').toUpperCase();
+          const table = match[2].toUpperCase();
+          const columns = this.storage.getTableMeta(owner, table)?.columns ?? this.storage.getViewMeta(owner, table)?.columns?.map(name => ({ name }));
+          for (const column of columns ?? []) names.add(column.name.toUpperCase());
+        }
+        return names;
+      },
+      columnListOffsets: (statement: string) => {
+        if (!/^\s*(?:insert|merge)\b/i.test(statement)) return new Set<number>();
+        let parsed: ReturnType<OracleParser['parse']>;
+        try { parsed = new OracleParser().parse(new OracleLexer().tokenize(statement)); } catch { return new Set<number>(); }
+        const lists: Array<readonly ColumnTarget[] | undefined> = parsed.type === 'InsertStatement'
+          ? [parsed.columnTargets, ...[...(parsed.multi?.clauses.flatMap(clause => clause.targets) ?? []), ...(parsed.multi?.otherwise ?? [])].map(target => target.columnTargets)]
+          : parsed.type === 'MergeStatement' ? [parsed.whenNotMatched?.columnTargets] : [];
+        return new Set(lists.flatMap(list => list ?? []).map(target => target.columnOffset));
+      },
+      collectionType: (name: string) => {
+        const [first, second] = name.toUpperCase().split('.');
+        const owner = second === undefined ? ctx.currentSchema : first;
+        const bare = second ?? first;
+        const found = this.instance.types.getCollectionTypes().find(type => type.typeName === bare && (type.owner === owner || type.owner === 'PUBLIC' || type.owner === 'SYS'));
+        if (found === undefined) return undefined;
+        const args = found.length !== null ? [found.length] : found.precision !== null ? [found.precision, ...(found.scale !== null ? [found.scale] : [])] : [];
+        return { form: found.collType === 'VARRAY' ? 'varray' : 'table', element: { name: found.elemTypeName, args }, indexed: false, limit: found.upperBound };
+      },
+      runSql: (s: string, cursorText?: string) => {
+        let r: ReturnType<typeof this.executeSql>;
+        try {
+          r = executor.runRecursive(() => executor.withStaticCursorText(cursorText, () => this.executeSql(executor, s)));
+        } catch (error) {
+          if (error instanceof ParserError) throw new Error(ORACLE_ERRORS.ORA_00900);
+          throw error;
+        }
         if (!r.isQuery && r.message && /^\s*(ORA-|PLS-|SP2-)\d/.test(r.message)) {
           throw new Error(r.message);
         }
@@ -1348,18 +2161,38 @@ export class OracleDatabase implements SqlCommandHost {
           isQuery: r.isQuery,
           affectedRows: r.affectedRows,
           message: r.message,
+          columnMeta: r.columns,
         };
       },
-      putLine: (t: string) => { output.push(buf.pending + t); buf.pending = ''; },
-      put: (t: string) => { buf.pending += t; },
+      runSqlReturning: (s: string, cursorText?: string) => {
+        executor.returningCollector = [];
+        try {
+          const r = host.runSql(s, cursorText);
+          return { affectedRows: r.affectedRows ?? 0, returned: executor.returningCollector as Scalar[][] };
+        } finally {
+          executor.returningCollector = null;
+        }
+      },
+      putLine: (t: string) => { if (ctx.dbmsOutputDisabled) return; reserve(t.length); output.push(buf.pending + t); buf.pending = ''; },
+      put: (t: string) => { if (ctx.dbmsOutputDisabled) return; reserve(t.length); buf.pending += t; },
+      setOutputBuffer: (enabled: boolean, limit?: number) => {
+        executor.updateContext(limit !== undefined && Number.isFinite(limit) ? { dbmsOutputDisabled: !enabled, serverOutputLimit: limit } : { dbmsOutputDisabled: !enabled });
+      },
+      takeOutputLines: (count: number) => { const taken = output.splice(0, count); output.length = 0; return taken; },
       isServerOutput: () => !!ctx.serverOutput,
+      formatDate: (date: Date) => {
+        const session = ctx.session as { nlsDateFormat?: string; nls?: NlsSettings } | undefined;
+        return renderDateFormat(date, session?.nlsDateFormat ?? 'DD-MON-RR', 'date', { language: session?.nls?.get('NLS_DATE_LANGUAGE') });
+      },
       currentSchema: () => ctx.currentSchema ?? 'SYS',
+      sessionUser: () => executor.sessionUser(),
       oracleClock: () => executor.oracleClock(),
       lookupUnit: (name: string) => this.lookupUnitForPlsql(executor, name),
+      withRightsOf: <T>(owner: string, run: () => T): T => executor.withDefinerRights(owner, run),
       resolvePackage: (name: string) => this.resolvePackageHandle(executor, name),
-      callBuiltin: (name: string, rawArgs: string) =>
-        this.routeBuiltinPackageCall(executor, rawArgs ? `${name}(${rawArgs})` : `${name}`, output),
-      utlFile: this.makeAuthorizingUtlFile(executor),
+      callBuiltin: (name: string, argumentsText: string, callingUnit: string | null) =>
+        this.routeBuiltinPackageCall(executor, argumentsText ? `${name}(${argumentsText})` : `${name}`, output, callingUnit),
+      utlFile: this.utlFileOf(executor),
       beginAutonomousScope: () => executor.beginAutonomousScope(),
       endAutonomousScope: () => executor.endAutonomousScope(),
     };
@@ -1367,32 +2200,41 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   canAccessDirectory(user: string, dirName: string, access: 'READ' | 'WRITE'): boolean {
-    return this.securityEngine.privileges.hasObjectPrivilege(user, access, 'SYS', dirName.toUpperCase());
+    const { privileges } = this.securityEngine;
+    return privileges.hasSystemPrivilege(user, 'CREATE ANY DIRECTORY') || privileges.hasObjectPrivilege(user, access, 'SYS', dirName.toUpperCase());
   }
 
-  private makeAuthorizingUtlFile(executor: OracleExecutor): UtlFileApi {
-    const engine = this.utlFile;
-    const authorize = (dir: string, access: 'READ' | 'WRITE'): void => {
-      const user = executor.getContext().currentUser;
-      if (!this.canAccessDirectory(user, dir, access)) {
-        throw new OracleError(29289, 'access denied');
-      }
-    };
-    const writeMode = (mode: string): 'READ' | 'WRITE' => /^[WA]/i.test(mode.trim()) ? 'WRITE' : 'READ';
-    return {
-      fopen: (dir, file, mode, max) => { authorize(dir, writeMode(mode)); return engine.fopen(dir, file, mode, max); },
-      isOpen: (h) => engine.isOpen(h),
-      getLine: (h) => engine.getLine(h),
-      putLine: (h, t) => engine.putLine(h, t),
-      put: (h, t) => engine.put(h, t),
-      newLine: (h, n) => engine.newLine(h, n),
-      fflush: (h) => engine.fflush(h),
-      fclose: (h) => engine.fclose(h),
-      fcloseAll: () => engine.fcloseAll(),
-      fremove: (dir, file) => { authorize(dir, 'WRITE'); engine.fremove(dir, file); },
-      frename: (sd, sf, dd, df, ov) => { authorize(sd, 'WRITE'); authorize(dd, 'WRITE'); engine.frename(sd, sf, dd, df, ov); },
-      fcopy: (sd, sf, dd, df) => { authorize(sd, 'READ'); authorize(dd, 'WRITE'); engine.fcopy(sd, sf, dd, df); },
-    };
+  seesDirectory(user: string, dirName: string): boolean {
+    return this.canAccessDirectory(user, dirName, 'READ') || this.canAccessDirectory(user, dirName, 'WRITE');
+  }
+
+  private requireVisibleDirectory(user: string, dirName: string): void {
+    if (this.catalog.getDirectory(dirName.toUpperCase()) && this.seesDirectory(user, dirName)) return;
+    throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_06564), oracleError(ORACLE_ERRORS.ORA_06564, dirName.toUpperCase()));
+  }
+
+  private utlFileOf(executor: OracleExecutor): UtlFileApi {
+    const existing = this.utlFiles.get(executor);
+    if (existing !== undefined) return existing;
+    const engine = new UtlFileEngine({
+      directoryPath: (name, access) => {
+        const user = executor.getContext().currentUser;
+        const found = this.catalog.getDirectory(name);
+        const directory = found?.name === name ? found : undefined;
+        if (directory !== undefined && this.canAccessDirectory(user, name, access)) return directory.path;
+        const refusal = directory !== undefined && this.seesDirectory(user, name) ? ORACLE_ERRORS.ORA_29289 : ORACLE_ERRORS.ORA_29280;
+        throw new OracleError(oracleErrorCode(refusal), refusal);
+      },
+      status: path => this.instance.deviceFileStatus(path),
+      read: path => this.instance.readDeviceFile(path),
+      create: (path, content) => {
+        const outcome = this.instance.createDeviceFile(path, content);
+        return outcome === null ? 'created' : outcome === 'ENOENT' ? 'missing' : 'refused';
+      },
+      remove: path => this.instance.removeDeviceFile(path),
+    });
+    this.utlFiles.set(executor, engine);
+    return engine;
   }
 
   /**
@@ -1407,50 +2249,66 @@ export class OracleDatabase implements SqlCommandHost {
    * imports Equipment. Absent in engine-only tests: links then fail
    * with the resolution error, like a server with no network.
    */
-  private dbLinkResolver:
-    ((connectString: string) =>
-      { ok: true; db: OracleDatabase; session?: OracleNetSession }
-      | { ok: false; error: string }) | null = null;
+  private dbLinkResolver: DbLinkResolver | null = null;
 
-  setDbLinkResolver(resolver: (connectString: string) =>
-    { ok: true; db: OracleDatabase; session?: OracleNetSession }
-    | { ok: false; error: string }): void {
+  setDbLinkResolver(resolver: DbLinkResolver): void {
     this.dbLinkResolver = resolver;
   }
 
-  private pendingLinkSessions = new Map<string, DbLinkSession>();
+  private linkSessions = new Map<string, DbLinkSession>();
 
-  private linkKey(currentUser: string, dbLink: string): string {
-    return `${currentUser.toUpperCase()}@${dbLink.toUpperCase()}`;
+  private linkKey({ sid, currentUser }: DbLinkCaller, dbLink: string): string {
+    return `${sid}:${currentUser.toUpperCase()}@${dbLink.toUpperCase()}`;
   }
 
-  private linkSessionFor(currentUser: string, dbLink: string): DbLinkSession {
-    const key = this.linkKey(currentUser, dbLink);
-    const existing = this.pendingLinkSessions.get(key);
+  private linkSessionFor(caller: DbLinkCaller, dbLink: string): DbLinkSession {
+    const key = this.linkKey(caller, dbLink);
+    const existing = this.linkSessions.get(key);
     if (existing) return existing;
-    const opened = this.openLinkSession(currentUser, dbLink);
-    this.pendingLinkSessions.set(key, opened);
+    const opened = this.openLinkSession(caller, dbLink);
+    this.linkSessions.set(key, opened);
     this.instance.getRuntimeState().openDbLinks.set(key, {
+      sid: caller.sid,
       dbLink: dbLink.toUpperCase(),
-      owner: currentUser.toUpperCase(),
+      owner: caller.currentUser.toUpperCase(),
       loggedOn: true,
       inTransaction: false,
       updateSent: false,
-      heterogeneous: false,
-      protocol: 'UNKWN',
-      openedAt: hostNowMs(),
+      heterogeneous: true,
+      protocol: 'UNKN',
     });
     return opened;
   }
 
+  private linkSessionInTransaction(caller: DbLinkCaller, dbLink: string, updateSent: boolean): DbLinkSession {
+    const session = this.linkSessionFor(caller, dbLink);
+    const record = this.instance.getRuntimeState().openDbLinks.get(this.linkKey(caller, dbLink));
+    if (record !== undefined) {
+      record.inTransaction = true;
+      record.updateSent ||= updateSent;
+    }
+    return session;
+  }
+
+  private linkKeysOf(sid: number): string[] {
+    return [...this.linkSessions.keys()].filter(key => key.startsWith(`${sid}:`));
+  }
+
+  private closeLinksOf(sid: number): void {
+    for (const key of this.linkKeysOf(sid)) {
+      try { this.linkSessions.get(key)?.close(); } catch { /* already gone */ }
+      this.forgetLinkSession(key);
+    }
+  }
+
   private forgetLinkSession(key: string): void {
-    this.pendingLinkSessions.delete(key);
+    this.linkSessions.delete(key);
     this.instance.getRuntimeState().openDbLinks.delete(key);
   }
 
-  closeDbLinkSession(currentUser: string, dbLink: string): 'closed' | 'not-open' | 'in-transaction' {
-    const key = this.linkKey(currentUser, dbLink);
-    const session = this.pendingLinkSessions.get(key);
+  closeDbLinkSession(caller: DbLinkCaller, dbLink: string): 'closed' | 'not-open' | 'in-transaction' {
+    const key = this.linkKey(caller, dbLink);
+    const session = this.linkSessions.get(key);
     if (!session) return 'not-open';
     if (this.instance.getRuntimeState().openDbLinks.get(key)?.inTransaction) {
       return 'in-transaction';
@@ -1460,7 +2318,7 @@ export class OracleDatabase implements SqlCommandHost {
     return 'closed';
   }
 
-  private openLinkSession(currentUser: string, dbLink: string): DbLinkSession {
+  private openLinkSession({ sid, currentUser }: DbLinkCaller, dbLink: string): DbLinkSession {
     const linkName = dbLink.toUpperCase();
     const link = this.catalog.getDbLink(currentUser.toUpperCase(), linkName)
       ?? this.catalog.getDbLink('PUBLIC', linkName);
@@ -1470,68 +2328,86 @@ export class OracleDatabase implements SqlCommandHost {
     if (!this.dbLinkResolver || !link.host) {
       throw new Error('ORA-12154: TNS:could not resolve the connect identifier specified');
     }
-    const res = this.dbLinkResolver(link.host);
+    const res = this.dbLinkResolver(link.host, { pid: this.instance.getServerProcess(sid)?.pid ?? 0, name: 'oracle', user: 'oracle' });
     if (res.ok === false) throw new Error(res.error);
     const username = link.username ?? currentUser;
     const password = link.password ?? '';
-    return res.session
-      ? WireDbLinkSession.open(res.session, username, password, DEFAULT_OS_CONTEXT)
-      : new LocalDbLinkSession(res.db, username, password, DEFAULT_OS_CONTEXT);
+    const { terminal } = this.connections.get(sid)?.osCtx ?? DEFAULT_OS_CONTEXT;
+    return openDbLinkSession(res, username, password, {
+      ...DEFAULT_OS_CONTEXT, terminal, hostname: this.instance.hostName(), program: `oracle@${this.instance.hostName()} (TNS V1-V3)`, clientPid: this.instance.getServerProcess(sid)?.pid,
+    });
   }
 
   fetchDbLinkRows(
-    currentUser: string,
+    caller: DbLinkCaller,
     dbLink: string,
     schema: string | undefined,
     table: string,
-  ): { rows: import('../engine/storage/BaseStorage').CellValue[][]; columns: { name: string; dataType: string }[] } {
-    const session = this.linkSessionFor(currentUser, dbLink);
+  ): { rows: import('../engine/storage/BaseStorage').CellValue[][]; columns: { name: string; dataType: ColumnDataType }[] } {
+    const session = this.linkSessionInTransaction(caller, dbLink, false);
     const qualified = schema ? `${schema}.${table}` : table;
     const result = session.executeSql(`SELECT * FROM ${qualified}`);
     return {
       rows: result.rows.map(r => [...r]),
-      columns: result.columns.map(c => ({
-        name: c.name,
-        dataType: (typeof c.dataType === 'string' ? c.dataType : c.dataType?.name) ?? 'VARCHAR2',
-      })),
+      columns: result.columns.map(({ name, dataType }) => ({ name, dataType })),
     };
   }
 
   execDbLinkDml(
-    currentUser: string,
+    caller: DbLinkCaller,
     dbLink: string,
     stmt: import('../engine/parser/ASTNode').Statement,
   ): import('../engine/executor/ResultSet').ResultSet {
-    const session = this.linkSessionFor(currentUser, dbLink);
-    const record = this.instance.getRuntimeState().openDbLinks.get(
-      this.linkKey(currentUser, dbLink));
-    if (record) {
-      record.inTransaction = true;
-      record.updateSent = true;
-    }
+    const session = this.linkSessionInTransaction(caller, dbLink, true);
     return session.executeStatement(stmt);
   }
 
-  settleDbLinkTransactions(mode: 'COMMIT' | 'ROLLBACK'): void {
-    if (this.pendingLinkSessions.size === 0) return;
-    const sessions = [...this.pendingLinkSessions.values()];
-    for (const key of [...this.pendingLinkSessions.keys()]) this.forgetLinkSession(key);
-    const pos = { line: 1, column: 1 };
-    for (const s of sessions) {
-      try {
-        const type = mode === 'COMMIT' ? 'CommitStatement' : 'RollbackStatement';
-        s.executeStatement({ type, position: pos } as unknown as import('../engine/parser/ASTNode').Statement);
-      } catch { /* settle best-effort */ }
-      try { s.close(); } catch { /* already gone */ }
+  settleDbLinkTransactions(mode: 'COMMIT' | 'ROLLBACK', sid: number): void {
+    const statement = { type: mode === 'COMMIT' ? 'CommitStatement' : 'RollbackStatement', position: { line: 1, column: 1 } } as unknown as import('../engine/parser/ASTNode').Statement;
+    for (const key of this.linkKeysOf(sid)) {
+      const record = this.instance.getRuntimeState().openDbLinks.get(key);
+      if (record?.inTransaction !== true) continue;
+      record.inTransaction = false;
+      record.updateSent = false;
+      try { this.linkSessions.get(key)?.executeStatement(statement); } catch { /* settle best-effort */ }
     }
+  }
+
+  storedFunctionReturnType(executor: import('../engine/executor/BaseExecutor').BaseExecutor, name: string): string | undefined {
+    if (name.includes('.')) return undefined;
+    const schema = ((executor as OracleExecutor).getContext().currentSchema ?? 'SYS').toUpperCase();
+    const unit = this.resolveStoredUnit(schema, name);
+    return unit?.type === 'FUNCTION' ? unit.returnType : undefined;
+  }
+
+  hasStoredFunction(executor: import('../engine/executor/BaseExecutor').BaseExecutor, name: string): boolean {
+    const schema = ((executor as OracleExecutor).getContext().currentSchema ?? 'SYS').toUpperCase();
+    const dot = name.lastIndexOf('.');
+    if (eventFunction(name.toUpperCase()) !== undefined) return true;
+    if (dot > 0) return this.packageDeclaresFunction(executor as OracleExecutor, name.slice(0, dot), name.slice(dot + 1));
+    return this.resolveStoredUnit(schema, name)?.type === 'FUNCTION';
+  }
+
+  private packageDeclaresFunction(executor: OracleExecutor, packageName: string, member: string): boolean {
+    const handle = this.resolvePackageHandle(executor, packageName.toUpperCase());
+    if (!handle) return false;
+    return handle.publicNames.has(member.toUpperCase());
   }
 
   execScalarFunctionCall(
     executor: import('../engine/executor/BaseExecutor').BaseExecutor,
     qualifiedName: string,
     args: import('../engine/storage/BaseStorage').CellValue[],
+    argNames?: (string | null)[],
   ): { handled: boolean; value: import('../engine/storage/BaseStorage').CellValue } {
     const oraExecutor = executor as OracleExecutor;
+    const attribute = eventFunction(qualifiedName.toUpperCase());
+    if (attribute !== undefined) {
+      return { handled: true, value: attribute.answer({
+        event: oraExecutor.systemEvent, loginUser: oraExecutor.sessionUser(), instanceNumber: 1,
+        databaseName: String(this.instance.getParameter('db_name') ?? this.instance.config.sid).toUpperCase(),
+      }, args) };
+    }
     const schema = (oraExecutor.getContext().currentSchema ?? 'SYS').toUpperCase();
 
     // DBMS_OUTPUT produced by SQL-invoked functions is collected but not
@@ -1547,34 +2423,74 @@ export class OracleDatabase implements SqlCommandHost {
       const member = parts[parts.length - 1];
       const handle = this.resolvePackageHandle(oraExecutor, pkgName);
       if (handle) {
+        if (handle.publicNames.has(member) && !handle.declarations.some(d => d.kind === 'subprogram' && d.name === member && d.isFunction)) {
+          if (handle.declarations.some(d => d.kind === 'subprogram' && d.name === member)) throw new OracleError(904, `"${parts.slice(-2, -1)[0]}"."${member}": invalid identifier`);
+          throw new OracleError(6553, `PLS-221: '${member}' is not a procedure or is undefined`);
+        }
         const { host } = this.buildPlsqlHost(oraExecutor, output);
         const interp = new PlsqlInterpreter(host);
         try {
           return { handled: true, value: this.scalarToCell(interp.callPackageFunction(handle, member, args as Scalar[])) };
         } catch (e) {
+          if (this.endsQuietlyInSql(e)) return { handled: true, value: null };
           const msg = e instanceof Error ? e.message : String(e);
           // A private (or missing) member is invisible from SQL: real
           // Oracle raises ORA-00904 here, not the PL/SQL diagnostic.
           if (msg.includes('PLS-00302')) return { handled: false, value: null };
           // Other PL/SQL diagnostics (ORA-04067, ORA-04068, …) surface
           // as the SQL error for this expression, like real Oracle.
+          if (/^PLS-00306: wrong number or types of arguments in call to '([^']+)'/.test(msg)) {
+            throw new OracleError(6553, `PLS-306: wrong number or types of arguments in call to '${/'([^']+)'/.exec(msg)![1]}'`);
+          }
+          if (/^ORA-06502: PL\/SQL: numeric or value error: character to number conversion error/.test(msg) && !(e instanceof PlsqlException && e.origin.length > 0)) throw new OracleError(1722, 'invalid number');
+          if (/^ORA-04067/.test(msg)) throw new OracleError(4067, `${msg.replace(/^ORA-04067: /, '')}\nORA-06512: at line 1`);
           throw e instanceof Error ? e : new Error(msg);
         }
       }
     }
 
+    const builtin = parts.length >= 2 ? builtinPackageRegistry.resolve(parts.slice(-2).join('.')) : undefined;
+    const session = oraExecutor.getContext().session as import('./security/OracleSession').OracleSession | undefined;
+    if (builtin && builtin.returnType && session) {
+      const text = builtin.invoke(args.map(a => (a === null ? '' : String(a))), { session, rawCall: qualifiedName, services: this.packageServices(), callingUnit: null });
+      if (text === null) return { handled: true, value: null };
+      return { handled: true, value: builtin.returnType === 'NUMBER' ? Number(text) : text };
+    }
+
     const unit = this.resolveStoredUnit(schema, qualifiedName);
     if (!unit || unit.type !== 'FUNCTION') return { handled: false, value: null };
+    if (unit.status === 'INVALID') {
+      try {
+        this.lookupUnitForPlsql(oraExecutor, qualifiedName);
+      } catch (failure) {
+        if (!(failure instanceof PlsqlException) || !/PLS-00905/.test(failure.message)) throw failure;
+        const invalid = oracleError(ORACLE_ERRORS.ORA_06575, qualifiedName.split('.').pop());
+        throw new OracleError(oracleErrorCode(invalid), invalid.replace(/^ORA-\d+: /, ''));
+      }
+    }
 
     const { host } = this.buildPlsqlHost(oraExecutor, output);
     const interp = new PlsqlInterpreter(host);
-    const value = interp.callStoredFunction(unit as StoredUnitLike, args as Scalar[]);
+    let value: ReturnType<typeof interp.callStoredFunction>;
+    try {
+      value = interp.callStoredFunction(unit as StoredUnitLike, args as Scalar[], argNames);
+    } catch (e) {
+      if (this.endsQuietlyInSql(e)) return { handled: true, value: null };
+      const arity = e instanceof Error ? /^PLS-00306: wrong number or types of arguments in call to '([^']+)'/.exec(e.message) : null;
+      if (arity) throw new OracleError(6553, `PLS-306: wrong number or types of arguments in call to '${arity[1]}'`);
+      if (e instanceof Error && /^ORA-06502: PL\/SQL: numeric or value error: character to number conversion error/.test(e.message) && !(e instanceof PlsqlException && e.origin.length > 0)) throw new OracleError(1722, 'invalid number');
+      throw e;
+    }
     if (value === null || value === undefined) return { handled: true, value: null };
     if (typeof value === 'number' || typeof value === 'string' || value instanceof Date) {
       return { handled: true, value };
     }
     if (typeof value === 'boolean') return { handled: true, value: value ? 'TRUE' : 'FALSE' };
     return { handled: true, value: String(value) };
+  }
+
+  private endsQuietlyInSql(failure: unknown): boolean {
+    return failure instanceof PlsqlException && failure.errorCode === oracleErrorCode(ORACLE_ERRORS.ORA_01403);
   }
 
   /** Narrow a PL/SQL value to a SQL cell value. */
@@ -1593,7 +2509,15 @@ export class OracleDatabase implements SqlCommandHost {
     const unit = up.includes('.')
       ? this.resolveStoredUnit(schema, up)
       : this.storedUnits.get(`${schema}.${up}`) ?? this.storedUnits.get(`SYS.${up}`) ?? this.unitBehindSynonym(schema, up);
-    if (!unit) return undefined;
+    if (!unit || !this.mayExecute(executor, unit.schema, unit.name)) return undefined;
+    if (unit.status === 'INVALID' && (unit.type === 'PROCEDURE' || unit.type === 'FUNCTION')) {
+      const compilation = this.compileUnit(unit);
+      unit.status = compilation.ok ? 'VALID' : 'INVALID';
+      if (compilation.ok) this.catalog.clearCompilationErrors(unit.schema, unit.name, unit.type);
+      else this.catalog.setCompilationErrors(unit.schema, unit.name, unit.type, compilation.errors);
+      if (!compilation.ok) throw new PlsqlException('USER_DEFINED', 6550, `PLS-00905: object ${unit.schema}.${unit.name} is invalid`, false);
+    }
+    executor.auditObjectAction('EXECUTE PROCEDURE', unit.schema, unit.name);
     return unit as StoredUnitLike;
   }
 
@@ -1605,28 +2529,17 @@ export class OracleDatabase implements SqlCommandHost {
     return this.storedUnits.get(`${target.schema}.${target.name}`);
   }
 
-  private routeBuiltinPackageCall(executor: OracleExecutor, call: string, output: string[]): boolean {
+  private routeBuiltinPackageCall(executor: OracleExecutor, call: string, output: string[], callingUnit: string | null): boolean {
     const upper = call.toUpperCase();
     const noVars = new Map<string, { type: string; value: import('../engine/storage/BaseStorage').CellValue }>();
-    if (
-      upper.startsWith('DBMS_SESSION.')
-      || upper.startsWith('DBMS_APPLICATION_INFO.')
-      || upper.startsWith('DBMS_WORKLOAD_REPOSITORY.')
-      || upper.startsWith('DBMS_RESOURCE_MANAGER.')
-      || upper.startsWith('DBMS_STATS.')
-      || upper.startsWith('DBMS_SCHEDULER.')
-      || upper.startsWith('DBMS_CRYPTO.')
-      || upper.startsWith('DBMS_MVIEW.')
-    ) {
-      this.invokeBuiltinPackage(executor, call, noVars, output);
+    const packageName = /^([A-Z_][A-Z0-9_$#]*)\./.exec(upper)?.[1];
+    if (packageName !== undefined && builtinPackageRegistry.hasPackage(packageName)) {
+      this.invokeBuiltinPackage(executor, call, noVars, output, callingUnit);
       return true;
     }
-    if (upper.startsWith('DBMS_RLS.')) { this.executeDbmsRlsCall(executor, call); return true; }
-    if (upper.startsWith('DBMS_FGA.')) { this.executeDbmsFgaCall(executor, call); return true; }
     if (upper.startsWith('DBMS_MACADM.')) { this.executeDbmsMacadmCall(call); return true; }
     if (
-      upper.startsWith('DBMS_AUDIT_MGMT.')
-      || upper.startsWith('DBMS_METADATA.')
+      upper.startsWith('DBMS_METADATA.')
       || upper.startsWith('DBMS_LOB.')
       || upper.startsWith('DBMS_FLASHBACK.')
       || upper.startsWith('DBMS_SPACE.')
@@ -1675,7 +2588,7 @@ export class OracleDatabase implements SqlCommandHost {
     const tbl = table.toUpperCase();
     switch (action.action) {
       case 'FLASHBACK_ARCHIVE':
-        this.instance.flashbackArchive.enableTable(owner, tbl, action.archive);
+        if (this.instance.flashbackArchive.enableTable(owner, tbl, action.archive) === null && action.archive === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_55608);
         break;
       case 'NO_FLASHBACK_ARCHIVE':
         this.instance.flashbackArchive.disableTable(owner, tbl);
@@ -1698,14 +2611,36 @@ export class OracleDatabase implements SqlCommandHost {
     return emptyResult('Table altered.');
   }
 
+  private dropType(executor: OracleExecutor, sql: string): ResultSet {
+    const match = sql.match(/^DROP\s+TYPE\s+(?:"?([\w$#]+)"?\s*\.\s*)?"?([\w$#]+)"?(\s+FORCE|\s+VALIDATE)?/i);
+    if (!match) return emptyResult('ORA-00900: invalid SQL statement');
+    const owner = (match[1] ?? executor.getContext().currentSchema).toUpperCase();
+    const name = match[2].toUpperCase();
+    executor.requireCreatePrivilege(owner, 'CREATE TYPE', 'DROP ANY TYPE');
+    if (!this.instance.types.getObjectTypes().some(t => t.owner === owner && t.typeName === name && !t.predefined)) {
+      throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
+    }
+    const force = /FORCE/i.test(match[3] ?? '');
+    const dependent = this.storage.getAllTables().some(t => t.columns.some(c => String(c.dataType.name).toUpperCase().split('.').pop() === name));
+    if (dependent && !force) {
+      const message = oracleError(ORACLE_ERRORS.ORA_02303);
+      throw new OracleError(oracleErrorCode(message), message.replace(/^ORA-\d+: /, ''));
+    }
+    this.instance.types.dropType(owner, name);
+    return emptyResult('Type dropped.');
+  }
+
   execCreateType(stmt: CreateTypeStatement, ctx: ExecutionContext): ResultSet {
     const owner = (stmt.schema ?? ctx.currentSchema).toUpperCase();
     const name = stmt.name.toUpperCase();
+    const written = (stmt as unknown as { sourceText?: string }).sourceText;
+    if (written !== undefined) this.instance.types.setSource(owner, name, written.replace(/\s*\/\s*$/, ''));
     if (stmt.form === 'collection') {
       this.instance.types.addCollectionType(owner, name, {
         collType: stmt.collKind === 'TABLE' ? 'TABLE' : 'VARRAY',
         upperBound: stmt.upperBound ?? null,
         elemTypeName: (stmt.elemType ?? '').toUpperCase(),
+        ...stmt.elemSize,
       });
       return emptyResult('Type created.');
     }
@@ -1721,7 +2656,7 @@ export class OracleDatabase implements SqlCommandHost {
    */
   private createExternalTable(executor: OracleExecutor, sql: string): ResultSet {
     const ctx = executor.getContext();
-    const head = sql.match(/^CREATE\s+TABLE\s+(?:(\w+)\s*\.\s*)?(\w+)\b/i);
+    const head = sql.match(/^CREATE\s+TABLE\s+(?:([\w$#]+)\s*\.\s*)?([\w$#]+)\b/i);
     if (!head) return emptyResult('ORA-00942: table or view does not exist');
     const owner = (head[1] ?? ctx.currentSchema).toUpperCase();
     const name = head[2].toUpperCase();
@@ -1730,6 +2665,7 @@ export class OracleDatabase implements SqlCommandHost {
     const defDir = sql.match(/DEFAULT\s+DIRECTORY\s+(\w+)/i);
     const accessParams = sql.match(/ACCESS\s+PARAMETERS\s*\(([\s\S]*?)\)\s*LOCATION/i);
     const locs = sql.match(/LOCATION\s*\(([^)]+)\)/i);
+    if (defDir) this.requireVisibleDirectory(ctx.currentUser, defDir[1]);
 
     // Create the backing storage table by reusing the standard CREATE TABLE
     // path on just the column list (the prefix before ORGANIZATION EXTERNAL).
@@ -1786,6 +2722,7 @@ export class OracleDatabase implements SqlCommandHost {
 
     const rows: import('../engine/storage/BaseStorage').CellValue[][] = [];
     for (const loc of locations) {
+      if (requestingUser) this.requireVisibleDirectory(requestingUser, loc.directoryName);
       if (requestingUser && !this.canAccessDirectory(requestingUser, loc.directoryName, 'READ')) {
         throw new OracleError(29913,
           'error in executing ODCIEXTTABLEOPEN callout\nORA-29289: directory access denied');
@@ -1812,14 +2749,15 @@ export class OracleDatabase implements SqlCommandHost {
   private createStoredProcedure(executor: OracleExecutor, sql: string): ResultSet {
     // Accept `schema.name` as well as bare `name`. The qualified form
     // takes precedence over the connected schema (real Oracle behaviour).
-    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?PROCEDURE\s+(?:(\w+)\s*\.\s*)?(\w+)\s*(?:\(([\s\S]*?)\))?\s*(?:IS|AS)\s+([\s\S]+)$/i);
+    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?PROCEDURE\s+(?:([\w$#]+)\s*\.\s*)?([\w$#]+)\s*(?:\(([\s\S]*?)\))?\s*((?:AUTHID\s+(?:CURRENT_USER|DEFINER)\s*)?)(?:IS|AS)\s+([\s\S]+)$/i);
     if (!match) return emptyResult('ORA-24344: success with compilation error');
 
     const ctxSchema = executor.getContext().currentSchema ?? 'SYS';
     const schema = (match[2] ?? ctxSchema).toUpperCase();
     const name = match[3].toUpperCase();
+    executor.requireCreatePrivilege(schema, 'CREATE PROCEDURE', 'CREATE ANY PROCEDURE');
     const paramStr = match[4] || '';
-    const body = match[5].trim();
+    const body = match[6].trim();
 
     const parameters = this.parseParameters(paramStr);
     const key = `${schema}.${name}`;
@@ -1829,6 +2767,7 @@ export class OracleDatabase implements SqlCommandHost {
       name,
       type: 'PROCEDURE',
       parameters,
+      authid: /CURRENT_USER/i.test(match[5]) ? 'CURRENT_USER' : 'DEFINER',
       body,
       sourceLines: sql.split('\n'),
       created: hostNowDate(),
@@ -1842,12 +2781,12 @@ export class OracleDatabase implements SqlCommandHost {
    * produced on failure, like real Oracle (SHOW ERRORS reads them back).
    */
   private storeCompiledUnit(key: string, unit: StoredPLSQLUnit): ResultSet {
-    const compilation = compileStoredUnit(unit);
+    const compilation = this.compileUnit(unit);
     unit.status = compilation.ok ? 'VALID' : 'INVALID';
     this.storedUnits.set(key, unit);
-    this.lastCompiledUnit = { schema: unit.schema, name: unit.name, type: unit.type };
+    this.catalog.noteCompiled(unit.schema, unit.name, unit.type);
     if (compilation.ok) {
-      this.catalog.clearCompilationErrors(unit.schema, unit.name);
+      this.catalog.clearCompilationErrors(unit.schema, unit.name, unit.type);
       const label = unit.type === 'FUNCTION' ? 'Function' : 'Procedure';
       return emptyResult(`${label} created.`);
     }
@@ -1856,21 +2795,131 @@ export class OracleDatabase implements SqlCommandHost {
     return emptyResult(`Warning: ${label} created with compilation errors.`);
   }
 
-  getLastCompiledUnit(): { schema: string; name: string; type: string } | null {
-    return this.lastCompiledUnit;
+  private storedUnitNames(): Set<string> {
+    return new Set([...this.storedUnits.values()].map(u => u.name.toUpperCase()));
   }
+
+  private compileUnit(unit: StoredPLSQLUnit, visiting: Set<StoredPLSQLUnit> = new Set()): ReturnType<typeof compileStoredUnit> {
+    visiting.add(unit);
+    const callable = (candidate: StoredPLSQLUnit): boolean => candidate.type === 'PROCEDURE' || candidate.type === 'FUNCTION';
+    for (const callee of this.storedUnits.values()) {
+      if (callee === unit || visiting.has(callee) || callee.status !== 'INVALID' || !callable(callee)) continue;
+      if (!new RegExp(`(?<![\\w.$#])${callee.name.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(unit.body)) continue;
+      const compilation = this.compileUnit(callee, visiting);
+      callee.status = compilation.ok ? 'VALID' : 'INVALID';
+      if (compilation.ok) this.catalog.clearCompilationErrors(callee.schema, callee.name, callee.type);
+      else this.catalog.setCompilationErrors(callee.schema, callee.name, callee.type, compilation.errors);
+    }
+    const known = this.storedUnitNames();
+    const invalid = new Map<string, string>();
+    for (const other of this.storedUnits.values()) {
+      if (other !== unit && callable(other) && other.status === 'INVALID') invalid.set(other.name.toUpperCase(), `${other.schema}.${other.name}`);
+    }
+    return compileStoredUnit(unit, unit.sourceLines, known, this.relationCheckFor(unit.schema), invalid);
+  }
+
+  private revalidatePackageBody(body: StoredPLSQLUnit): PlsqlCompilationError[] {
+    const errors: PlsqlCompilationError[] = [];
+    const lines = body.sourceLines.map((line, index) => (index === 0 ? line.replace(/^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?/i, '') : line));
+    const locate = (name: string): { line: number; position: number } => {
+      const pattern = new RegExp(`(?<![\\w$#.])${name.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i');
+      for (let index = 0; index < lines.length; index++) {
+        const found = pattern.exec(lines[index]);
+        if (found !== null) return { line: index + 1, position: found.index + 1 };
+      }
+      return { line: 1, position: 1 };
+    };
+    for (const reference of body.pendingReferences ?? []) {
+      const unit = this.storedUnits.get(`${reference.schema}.${reference.name}`);
+      if (unit !== undefined && (unit.type === 'PROCEDURE' || unit.type === 'FUNCTION')) {
+        if (unit.status === 'INVALID') {
+          const compilation = this.compileUnit(unit);
+          unit.status = compilation.ok ? 'VALID' : 'INVALID';
+          if (compilation.ok) this.catalog.clearCompilationErrors(unit.schema, unit.name, unit.type);
+          else this.catalog.setCompilationErrors(unit.schema, unit.name, unit.type, compilation.errors);
+        }
+        if (unit.status === 'VALID') continue;
+        const at = locate(reference.name);
+        errors.push({ ...at, text: 'PL/SQL: Statement ignored' }, { ...at, text: `PLS-00905: object ${unit.schema}.${unit.name} is invalid` });
+        continue;
+      }
+      if (relationVisible(this.storage, this.catalog, reference.schema, null, reference.name)) continue;
+      const at = locate(reference.name);
+      errors.push({ ...at, text: 'PL/SQL: Statement ignored' }, { ...at, text: `PLS-00201: identifier '${reference.name}' must be declared` });
+    }
+    body.status = errors.length === 0 ? 'VALID' : 'INVALID';
+    if (errors.length === 0) {
+      body.pendingReferences = undefined;
+      this.catalog.clearCompilationErrors(body.schema, body.name, 'PACKAGE BODY');
+    } else this.catalog.setCompilationErrors(body.schema, body.name, 'PACKAGE BODY', errors);
+    return errors;
+  }
+
+  private viewUsesColumn(owner: string, name: string, column: string): boolean {
+    const view = this.storage.getAllViews().find(candidate => candidate.schema.toUpperCase() === owner && candidate.name.toUpperCase() === name);
+    if (view === undefined) return true;
+    const word = new RegExp(`(?<![\\w$#])${column.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i');
+    return (view.columns ?? []).some(candidate => candidate.toUpperCase() === column) || word.test(view.queryText ?? '');
+  }
+
+  private invalidateDependents(schema: string, name: string, scope: DependentsScope = {}): void {
+    const { column, viewsOnly = false, unitOwners, tableLevelUsers = false } = scope;
+    const rows = dependencyRows({ catalog: this.catalog, storage: this.storage, types: this.instance.types });
+    const frontier = [{ owner: schema, name }];
+    const reached = new Set<string>();
+    while (frontier.length > 0) {
+      const target = frontier.pop()!;
+      for (const row of rows) {
+        if (row[3] !== target.owner || row[4] !== target.name) continue;
+        if (unitOwners !== undefined && (row[2] === 'VIEW' || row[2] === 'SYNONYM')) continue;
+        if ((row[2] === 'SYNONYM' || row[2] === 'VIEW') && tableLevelUsers) continue;
+        if (row[2] === 'SYNONYM' && column !== undefined) continue;
+        if (row[2] === 'VIEW' && column !== undefined && target.owner === schema && target.name === name && !this.viewUsesColumn(row[0]!, row[1]!, column)) continue;
+        if (row[2] === 'VIEW' || row[2] === 'SYNONYM') {
+          const marker = `${row[2]}.${row[0]}.${row[1]}`;
+          if (reached.has(marker)) continue;
+          reached.add(marker);
+          this.catalog.markStale(row[2], row[0]!, row[1]!);
+          frontier.push({ owner: row[0]!, name: row[1]! });
+          continue;
+        }
+        if (viewsOnly) continue;
+        const dependent = [...this.storedUnits.values()].find(u => u.schema === row[0] && u.name === row[1] && u.type === row[2]);
+        if (dependent === undefined) continue;
+        if (unitOwners !== undefined && !unitOwners.includes('PUBLIC') && !unitOwners.includes(dependent.schema)) continue;
+        if (tableLevelUsers && target.owner === schema && target.name === name && !new RegExp(`(?<![\\w$#])${name.replace(/[$#]/g, '\\$&')}\\s*%\\s*ROWTYPE|\\bSELECT\\s+\\*|\\bDELETE\\s+FROM\\s+(?:\\w+\\.)?${name.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(dependent.body)) continue;
+        if (column !== undefined && target.owner === schema && target.name === name && !new RegExp(`(?<![\\w$#])${column.replace(/[$#]/g, '\\$&')}(?![\\w$#])`, 'i').test(dependent.body)) continue;
+        const marker = `${dependent.schema}.${dependent.name}.${dependent.type}`;
+        if (reached.has(marker)) continue;
+        reached.add(marker);
+        dependent.status = 'INVALID';
+        if (dependent.type === 'PACKAGE BODY') dependent.pendingReferences = [...(dependent.pendingReferences ?? []), { schema: target.owner, name: target.name }];
+        frontier.push({ owner: dependent.schema, name: dependent.name });
+      }
+    }
+  }
+
+  private relationCheckFor(schema: string): RelationCheck {
+    return {
+      exists: (qualifier, name) => relationVisible(this.storage, this.catalog, schema, qualifier, name),
+      columns: (qualifier, name) => tableColumnNames(this.storage, this.catalog, schema, qualifier, name),
+    };
+  }
+
 
   /** Parse and store a CREATE [OR REPLACE] FUNCTION */
   private createStoredFunction(executor: OracleExecutor, sql: string): ResultSet {
-    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?FUNCTION\s+(?:(\w+)\s*\.\s*)?(\w+)\s*(?:\(([\s\S]*?)\))?\s*RETURN\s+(\w+(?:\([^)]*\))?)\s*(?:IS|AS)\s+([\s\S]+)$/i);
+    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?FUNCTION\s+(?:([\w$#]+)\s*\.\s*)?([\w$#]+)\s*(?:\(([\s\S]*?)\))?\s*RETURN\s+(\w+(?:\([^)]*\))?)\s*((?:(?:DETERMINISTIC|PIPELINED|RESULT_CACHE|PARALLEL_ENABLE(?:\s*\([^)]*\))?|AUTHID\s+(?:CURRENT_USER|DEFINER))\s*)*)(?:IS|AS)\s+([\s\S]+)$/i);
     if (!match) return emptyResult('ORA-24344: success with compilation error');
 
     const ctxSchema = executor.getContext().currentSchema ?? 'SYS';
     const schema = (match[2] ?? ctxSchema).toUpperCase();
     const name = match[3].toUpperCase();
+    executor.requireCreatePrivilege(schema, 'CREATE PROCEDURE', 'CREATE ANY PROCEDURE');
     const paramStr = match[4] || '';
     const returnType = match[5].toUpperCase();
-    const body = match[6].trim();
+    const attributes = match[6].toUpperCase();
+    const body = match[7].trim();
 
     const parameters = this.parseParameters(paramStr);
     const key = `${schema}.${name}`;
@@ -1881,6 +2930,11 @@ export class OracleDatabase implements SqlCommandHost {
       type: 'FUNCTION',
       parameters,
       returnType,
+      authid: attributes.includes('CURRENT_USER') ? 'CURRENT_USER' : 'DEFINER',
+      deterministic: attributes.includes('DETERMINISTIC'),
+      pipelined: attributes.includes('PIPELINED'),
+      parallelEnable: attributes.includes('PARALLEL_ENABLE'),
+      resultCache: attributes.includes('RESULT_CACHE'),
       body,
       sourceLines: sql.split('\n'),
       created: hostNowDate(),
@@ -1892,8 +2946,15 @@ export class OracleDatabase implements SqlCommandHost {
   private parseParameters(paramStr: string): StoredPLSQLUnit['parameters'] {
     if (!paramStr.trim()) return [];
     const params: StoredPLSQLUnit['parameters'] = [];
-    // Split by comma but respect parentheses
-    const parts = paramStr.split(',');
+    const parts: string[] = [];
+    let depth = 0;
+    let current = '';
+    for (const ch of paramStr) {
+      if (ch === '(') depth++;
+      if (ch === ')') depth--;
+      if (ch === ',' && depth === 0) { parts.push(current); current = ''; } else current += ch;
+    }
+    parts.push(current);
     for (const part of parts) {
       const trimmed = part.trim();
       if (!trimmed) continue;
@@ -1910,6 +2971,61 @@ export class OracleDatabase implements SqlCommandHost {
     return params;
   }
 
+  private literalOutActual(unit: StoredPLSQLUnit, args: string, binds: ReadonlyMap<string, unknown> | null): string | null {
+    const actuals: string[] = [];
+    let depth = 0;
+    let quoted = false;
+    let current = '';
+    for (const ch of args) {
+      if (ch === "'") quoted = !quoted;
+      if (!quoted && ch === '(') depth++;
+      if (!quoted && ch === ')') depth--;
+      if (!quoted && depth === 0 && ch === ',') { actuals.push(current.trim()); current = ''; } else current += ch;
+    }
+    if (current.trim() !== '') actuals.push(current.trim());
+    const offending = unit.parameters.findIndex((parameter, index) => parameter.mode !== 'IN' && index < actuals.length && !actuals[index].startsWith(':') && !(binds?.has(actuals[index]) || binds?.has(actuals[index].toUpperCase())));
+    return offending < 0 ? null : actuals[offending];
+  }
+
+  private executeCall(executor: OracleExecutor, sql: string): ResultSet {
+    const match = /^CALL\s+([\w$#]+(?:\.[\w$#]+){0,2})\s*(?:\(([\s\S]*)\))?\s*(?:INTO\s+:?([\w$#]+))?\s*$/i.exec(sql);
+    const notRoutine = (): never => { throw new OracleError(6576, 'not a valid function or procedure name'); };
+    if (!match) return notRoutine();
+    const name = match[1].toUpperCase();
+    const hasParentheses = /\(/.test(sql.slice(match[0].indexOf(match[1]) + match[1].length).trimStart().charAt(0));
+    if (!hasParentheses) return notRoutine();
+    const schema = (executor.getContext().currentSchema || 'SYS').toUpperCase();
+    const unit = this.resolveStoredUnit(schema, name);
+    const isFunction = unit?.type === 'FUNCTION';
+    const into = match[3];
+    if (unit && (unit.type !== 'FUNCTION' && unit.type !== 'PROCEDURE')) return notRoutine();
+    if (isFunction !== (into !== undefined) && unit) return notRoutine();
+    const args = (match[2] ?? '').trim();
+    const literal = unit ? this.literalOutActual(unit, args, executor.sqlplusBinds) : null;
+    if (literal !== null) {
+      if (/^NULL$/i.test(literal)) {
+        const wrong = oracleError(ORACLE_ERRORS.ORA_06553, name.split('.').pop());
+        throw new OracleError(6553, `${wrong.slice('ORA-06553: '.length)}\n${wrong}`);
+      }
+      throw new OracleError(6577, 'output parameter not a bind variable');
+    }
+    const block = into ? `BEGIN ${into} := ${name}(${args}); END;` : `BEGIN ${name}(${args}); END;`;
+    const outcome = this.executePLSQL(executor, block);
+    const text = outcome.message ?? '';
+    if (/PLS-00306/.test(text)) throw new OracleError(6553, `PLS-306: wrong number or types of arguments in call to '${name.split('.').pop()}'`);
+    if (/PLS-00905/.test(text)) {
+      const invalid = oracleError(ORACLE_ERRORS.ORA_06575, name.split('.').pop());
+      throw new OracleError(oracleErrorCode(invalid), invalid.replace(/^ORA-\d+: /, ''), sql.search(/\S/) + sql.trimStart().slice(4).search(/\S/) + 4);
+    }
+    if (/PLS-00(?:201|221|302)/.test(text)) return notRoutine();
+    if (/^(?:ORA|PLS)-\d+/.test(text) && !text.endsWith('PL/SQL procedure successfully completed.')) {
+      const code = /^ORA-(\d+): ?([\s\S]*?)(?:\nORA-06512[\s\S]*)?$/.exec(text);
+      if (code) throw new OracleError(Number(code[1]), code[2]);
+      return outcome;
+    }
+    return emptyResult(text.replace(/PL\/SQL procedure successfully completed\.$/, 'Call completed.'));
+  }
+
   /** Execute EXEC[UTE] procedure_name(args) */
   private executeProcedureCall(executor: OracleExecutor, sql: string): ResultSet {
     const cleaned = sql.replace(/^EXEC(?:UTE)?\s+/i, '').trim();
@@ -1917,13 +3033,13 @@ export class OracleDatabase implements SqlCommandHost {
     const nameMatch = cleaned.match(/^(\w+(?:\.\w+){0,2})\s*(?:\(|;|$)/);
     if (nameMatch) {
       const schema = (executor.getContext().currentSchema || 'SYS').toUpperCase();
-      if (this.resolveStoredUnit(schema, nameMatch[1])) {
+      const called = this.resolveStoredUnit(schema, nameMatch[1]);
+      if (called?.type !== 'FUNCTION' && called !== undefined && called.status !== 'INVALID') {
         return this.callStoredUnit(executor, cleaned);
       }
     }
 
-    const block = /;\s*$/.test(cleaned) ? `BEGIN ${cleaned} END;` : `BEGIN ${cleaned}; END;`;
-    return this.executePLSQL(executor, block);
+    return this.executePLSQL(executor, anonymousBlockOfExecute(sql) ?? `BEGIN ${cleaned}; END;`);
   }
 
   private tryExecuteProcedureCall(executor: OracleExecutor, sql: string): ResultSet | null {
@@ -1963,69 +3079,28 @@ export class OracleDatabase implements SqlCommandHost {
     const unit = this.resolveStoredUnit(schema, name);
     if (!unit) return emptyResult(`${ORACLE_ERRORS.ORA_00900}\nPLS-00201: identifier '${name}' must be declared`);
 
+    if (!this.mayExecute(executor, unit.schema, unit.name.split('.')[0])) {
+      return emptyResult(`${ORACLE_ERRORS.ORA_00900}\nPLS-00201: identifier '${name}' must be declared`);
+    }
+
+    return this.executePLSQL(executor, `BEGIN ${name}${argsStr === '' && !/\(/.test(callExpr) ? '' : `(${argsStr})`}; END;`);
+  }
+
+  private mayExecute(executor: OracleExecutor, owner: string, objectName: string): boolean {
     const ctx = executor.getContext();
-    const currentUser = (ctx?.currentUser || schema).toUpperCase();
-    if (currentUser !== 'SYS' && currentUser !== unit.schema) {
-      const engine = this.catalog.getSecurityEngine?.();
-      const hasExecute = !!engine && (
-        engine.privileges.isDba(currentUser)
-        || engine.privileges.hasSystemPrivilege(currentUser, 'EXECUTE ANY PROCEDURE')
-        || engine.privileges.hasObjectPrivilege(currentUser, 'EXECUTE', unit.schema, unit.name.split('.')[0])
-      );
-      if (!hasExecute) {
-        return emptyResult(`${ORACLE_ERRORS.ORA_00900}\nPLS-00201: identifier '${name}' must be declared`);
-      }
-    }
-
-    // Parse arguments
-    const args = argsStr ? argsStr.split(',').map(a => a.trim()) : [];
-
-    // Build variable map from parameters + arguments
-    const body = unit.body;
-
-    // Construct a PL/SQL block that declares params as variables and runs the body
-    let block = 'DECLARE\n';
-    for (let i = 0; i < unit.parameters.length; i++) {
-      const p = unit.parameters[i];
-      const argValue = args[i] ?? p.defaultValue ?? 'NULL';
-      block += `  ${p.name} ${p.dataType} := ${argValue};\n`;
-    }
-    // A stored body is `[local declarations] BEGIN … END` (the DECLARE
-    // keyword is implied by IS/AS in the unit header). Local declarations —
-    // variables, cursors, PRAGMA AUTONOMOUS_TRANSACTION — must stay in the
-    // declarative section of the wrapper block, never be wrapped as
-    // executable statements.
-    const upperBody = body.toUpperCase().trim();
-    if (upperBody.startsWith('DECLARE')) {
-      // Tolerated legacy form: merge into our open DECLARE section.
-      block += body.replace(/^\s*DECLARE\b/i, '');
-    } else if (upperBody.startsWith('BEGIN') || /\bBEGIN\b/i.test(body)) {
-      block += body;
-    } else {
-      // Bare statement list without BEGIN…END (not valid Oracle, but
-      // tolerated for units captured from loose sources).
-      block += 'BEGIN\n' + body + '\nEND;';
-    }
-
-    if (ctx && unit.schema !== currentUser) {
-      const savedUser = ctx.currentUser;
-      const savedSchema = (ctx as { currentSchema?: string }).currentSchema;
-      ctx.currentUser = unit.schema;
-      (ctx as { currentSchema?: string }).currentSchema = unit.schema;
-      try {
-        return this.executePLSQL(executor, block);
-      } finally {
-        ctx.currentUser = savedUser;
-        (ctx as { currentSchema?: string }).currentSchema = savedSchema;
-      }
-    }
-
-    return this.executePLSQL(executor, block);
+    const currentUser = (ctx?.currentUser || ctx?.currentSchema || 'SYS').toUpperCase();
+    if (currentUser === 'SYS' || currentUser === owner) return true;
+    const engine = this.catalog.getSecurityEngine?.();
+    return !!engine && (
+      engine.privileges.isDba(currentUser)
+      || engine.privileges.hasSystemPrivilege(currentUser, 'EXECUTE ANY PROCEDURE')
+      || engine.privileges.hasObjectPrivilege(currentUser, 'EXECUTE', owner, objectName)
+    );
   }
 
   /** DROP PROCEDURE/FUNCTION/PACKAGE BODY */
   private dropStoredUnit(_executor: OracleExecutor, sql: string, type: 'PROCEDURE' | 'FUNCTION' | 'PACKAGE BODY'): ResultSet {
-    const match = sql.match(/^DROP\s+(?:PROCEDURE|FUNCTION|PACKAGE\s+BODY)\s+(?:(\w+)\s*\.\s*)?(\w+)/i);
+    const match = sql.match(/^DROP\s+(?:PROCEDURE|FUNCTION|PACKAGE\s+BODY)\s+(?:([\w$#]+)\s*\.\s*)?([\w$#]+)/i);
     if (!match) return emptyResult(ORACLE_ERRORS.ORA_00900);
 
     const ctxSchema = _executor.getContext().currentSchema ?? 'SYS';
@@ -2035,9 +3110,11 @@ export class OracleDatabase implements SqlCommandHost {
     if (type === 'PACKAGE BODY') {
       const bodyKey = `${schema}.${name}.__BODY__`;
       if (!this.storedUnits.has(bodyKey)) {
-        return emptyResult(`ORA-04043: object ${name} does not exist`);
+        throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
       }
+      this.invalidateDependents(schema, name);
       this.storedUnits.delete(bodyKey);
+      this.catalog.clearCompilationErrors(schema, name, 'PACKAGE BODY');
       const pkg = this.userPackages.get(`${schema}.${name}`);
       if (pkg) {
         pkg.body = null;
@@ -2047,12 +3124,20 @@ export class OracleDatabase implements SqlCommandHost {
     }
 
     const key = `${schema}.${name}`;
-    if (!this.storedUnits.has(key)) {
-      return emptyResult(`ORA-04043: object ${name} does not exist`);
+    if (this.storedUnits.get(key)?.type !== type) {
+      throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
     }
+    this.invalidateDependents(schema, name);
     this.storedUnits.delete(key);
+    this.catalog.clearCompilationErrors(schema, name, type);
     const typeLabel = type === 'PROCEDURE' ? 'Procedure' : 'Function';
     return emptyResult(`${typeLabel} dropped.`);
+  }
+
+  private dropUnitsOfSchema(schema: string): void {
+    const prefix = `${schema}.`;
+    for (const key of [...this.storedUnits.keys()]) if (key.startsWith(prefix)) this.storedUnits.delete(key);
+    for (const key of [...this.userPackages.keys()]) if (key.startsWith(prefix)) this.userPackages.delete(key);
   }
 
   /** Get all stored PL/SQL units (for DBA_SOURCE, DBA_PROCEDURES, DBA_OBJECTS) */
@@ -2071,12 +3156,13 @@ export class OracleDatabase implements SqlCommandHost {
 
   /** Compile and store a CREATE [OR REPLACE] PACKAGE (specification) */
   private createPackageSpec(executor: OracleExecutor, sql: string): ResultSet {
-    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?PACKAGE\s+(?:(\w+)\s*\.\s*)?(\w+)\s+(?:IS|AS)\s+([\s\S]+)$/i);
+    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?PACKAGE\s+(?:([\w$#]+)\s*\.\s*)?([\w$#]+)\s+(?:IS|AS)\s+([\s\S]+)$/i);
     if (!match) return emptyResult('ORA-24344: success with compilation error');
 
     const ctxSchema = executor.getContext().currentSchema ?? 'SYS';
     const schema = (match[2] ?? ctxSchema).toUpperCase();
     const name = match[3].toUpperCase();
+    executor.requireCreatePrivilege(schema, 'CREATE PROCEDURE', 'CREATE ANY PROCEDURE');
     const source = match[4].trim();
     const key = `${schema}.${name}`;
 
@@ -2085,18 +3171,23 @@ export class OracleDatabase implements SqlCommandHost {
     }
 
     const compilation = compilePackageSection(source);
-    this.lastCompiledUnit = { schema, name, type: 'PACKAGE' };
+    const undeclared = compilation.ok ? this.undeclaredSpecInitializers(schema, sql, compilation.section.declarations) : [];
+    this.catalog.noteCompiled(schema, name, 'PACKAGE');
     this.storedUnits.set(key, {
       schema, name, type: 'PACKAGE', parameters: [],
       body: source, sourceLines: sql.split('\n'),
-      created: hostNowDate(), status: compilation.ok ? 'VALID' : 'INVALID',
+      created: hostNowDate(), status: compilation.ok && undeclared.length === 0 ? 'VALID' : 'INVALID',
     });
 
+    if (compilation.ok && undeclared.length > 0) {
+      this.catalog.setCompilationErrors(schema, name, 'PACKAGE', [{ line: 0, position: 0, text: 'PL/SQL: Compilation unit analysis terminated' }, ...undeclared]);
+      return emptyResult('Warning: Package created with compilation errors.');
+    }
     if (compilation.ok === false) {
       this.catalog.setCompilationErrors(schema, name, 'PACKAGE', compilation.errors);
       return emptyResult('Warning: Package created with compilation errors.');
     }
-    this.catalog.clearCompilationErrors(schema, name);
+    this.catalog.clearCompilationErrors(schema, name, 'PACKAGE');
 
     // Redefining the spec discards session state (version bump) but keeps
     // an existing body — real Oracle marks it invalid and recompiles it
@@ -2112,20 +3203,85 @@ export class OracleDatabase implements SqlCommandHost {
     return emptyResult('Package created.');
   }
 
+  private undeclaredSpecInitializers(schema: string, sql: string, declarations: Declaration[]): { line: number; position: number; text: string }[] {
+    const known = new Set(declarations.flatMap(d => (d.kind === 'var' || d.kind === 'subprogram' ? [d.name.toUpperCase()] : [])));
+    const pseudoColumns = new Set(['SYSDATE', 'SYSTIMESTAMP', 'USER', 'UID', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'SESSIONTIMESTAMP', 'NULL', 'TRUE', 'FALSE']);
+    const lines = sql.split('\n');
+    const packageOffset = Math.max(0, lines[0].search(/\bpackage\b/i));
+    const errors: { line: number; position: number; text: string }[] = [];
+    for (const declaration of declarations) {
+      const initial = declaration.kind === 'var' ? declaration.init : null;
+      if (initial === null || initial.kind !== 'ident') continue;
+      const identifier = initial.name.toUpperCase();
+      if (known.has(identifier) || pseudoColumns.has(identifier) || this.resolveStoredUnit(schema, identifier)?.type === 'FUNCTION') continue;
+      const pattern = new RegExp(`:=\\s*(${initial.name})\\b`, 'i');
+      for (let line = 0; line < lines.length; line++) {
+        const found = pattern.exec(lines[line]);
+        if (found === null) continue;
+        errors.push({ line: line + 1, position: found.index + found[0].length - found[1].length + 1 - (line === 0 ? packageOffset : 0), text: `PLS-00201: identifier '${identifier}' must be declared` });
+        break;
+      }
+    }
+    return errors;
+  }
+
+  private conflictingBodySubprograms(sql: string, declarations: Declaration[]): { line: number; position: number; text: string }[] {
+    const lines = sql.split('\n');
+    const packageOffset = Math.max(0, lines[0].search(/\bpackage\b/i));
+    const seen = new Map<string, { line: number; occurrences: number }>();
+    const errors: { line: number; position: number; text: string }[] = [];
+    for (const declaration of declarations) {
+      if (declaration.kind !== 'subprogram' || declaration.block === null) continue;
+      const signature = `${declaration.name.toUpperCase()}(${declaration.params.map(p => `${p.mode}:${p.type.name.toUpperCase()}`).join(',')})`;
+      const pattern = new RegExp(`\\b(?:procedure|function)\\s+${declaration.name}\\b`, 'gi');
+      const previous = seen.get(signature);
+      const located: { line: number; position: number }[] = [];
+      lines.forEach((text, line) => { for (const found of text.matchAll(pattern)) located.push({ line: line + 1, position: found.index + 1 - (line === 0 ? packageOffset : 0) }); });
+      if (previous === undefined) { seen.set(signature, { line: located[0]?.line ?? 1, occurrences: 1 }); continue; }
+      const duplicate = located[previous.occurrences];
+      previous.occurrences += 1;
+      if (duplicate === undefined) continue;
+      errors.push({ ...duplicate, text: 'PL/SQL: Item ignored' }, { ...duplicate, text: `PLS-00305: previous use of '${declaration.name.toUpperCase()}' (at line ${previous.line}) conflicts with this use` });
+    }
+    return errors;
+  }
+
+  private specSubprogramsMissingFromBody(schema: string, pkgName: string, specDeclarations: Declaration[], bodyDeclarations: Declaration[]): { line: number; position: number; text: string }[] {
+    const signatureOf = (d: Extract<Declaration, { kind: 'subprogram' }>): string => {
+      const typeText = (type: { name: string; args: number[] }): string => `${type.name.toUpperCase()}`;
+      return `${d.name.toUpperCase()}(${d.params.map(p => `${p.name.toUpperCase()}:${p.mode}:${typeText(p.type)}`).join(',')})${d.returnType === null ? '' : `>${typeText(d.returnType)}`}`;
+    };
+    const defined = new Set(bodyDeclarations.flatMap(d => (d.kind === 'subprogram' && d.block !== null ? [signatureOf(d)] : [])));
+    const specLines = this.storedUnits.get(`${schema}.${pkgName}`)?.sourceLines ?? [];
+    const errors: { line: number; position: number; text: string }[] = [];
+    for (const declaration of specDeclarations) {
+      if (declaration.kind !== 'subprogram' || defined.has(signatureOf(declaration))) continue;
+      const pattern = new RegExp(`\\b(?:procedure|function)\\s+(${declaration.name})\\b`, 'i');
+      for (let line = 0; line < specLines.length; line++) {
+        const found = pattern.exec(specLines[line]);
+        if (found === null) continue;
+        errors.push({ line: line + 1, position: found.index + found[0].length - found[1].length + 1 - (line === 0 ? Math.max(0, specLines[0].search(/\bpackage\b/i)) : 0), text: `PLS-00323: subprogram or cursor '${declaration.name.toUpperCase()}' is declared in a package specification and must be defined in the package body` });
+        break;
+      }
+    }
+    return errors;
+  }
+
   /** Compile and store a CREATE [OR REPLACE] PACKAGE BODY */
   private createPackageBody(executor: OracleExecutor, sql: string): ResultSet {
-    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?PACKAGE\s+BODY\s+(?:(\w+)\s*\.\s*)?(\w+)\s+(?:IS|AS)\s+([\s\S]+)$/i);
+    const match = sql.match(/^CREATE\s+(OR\s+REPLACE\s+)?PACKAGE\s+BODY\s+(?:([\w$#]+)\s*\.\s*)?([\w$#]+)\s+(?:IS|AS)\s+([\s\S]+)$/i);
     if (!match) return emptyResult('ORA-24344: success with compilation error');
 
     const ctxSchema = executor.getContext().currentSchema ?? 'SYS';
     const schema = (match[2] ?? ctxSchema).toUpperCase();
     const pkgName = match[3].toUpperCase();
+    executor.requireCreatePrivilege(schema, 'CREATE PROCEDURE', 'CREATE ANY PROCEDURE');
     const source = match[4].trim();
     const key = `${schema}.${pkgName}`;
     const bodyUnitKey = `${schema}.${pkgName}.__BODY__`;
 
     const pkg = this.userPackages.get(key);
-    this.lastCompiledUnit = { schema, name: pkgName, type: 'PACKAGE BODY' };
+    this.catalog.noteCompiled(schema, pkgName, 'PACKAGE BODY');
 
     const fail = (errors: { line: number; position: number; text: string }[]): ResultSet => {
       this.storedUnits.set(bodyUnitKey, {
@@ -2148,12 +3304,18 @@ export class OracleDatabase implements SqlCommandHost {
     const compilation = compilePackageSection(source);
     if (compilation.ok === false) return fail(compilation.errors);
 
+    const conflicting = this.conflictingBodySubprograms(sql, compilation.section.declarations);
+    if (conflicting.length > 0) return fail(conflicting);
+
+    const undefinedSubprograms = this.specSubprogramsMissingFromBody(schema, pkgName, pkg.spec.declarations, compilation.section.declarations);
+    if (undefinedSubprograms.length > 0) return fail(undefinedSubprograms);
+
     this.storedUnits.set(bodyUnitKey, {
       schema, name: pkgName, type: 'PACKAGE BODY', parameters: [],
       body: source, sourceLines: sql.split('\n'),
       created: hostNowDate(), status: 'VALID',
     });
-    this.catalog.clearCompilationErrors(schema, pkgName);
+    this.catalog.clearCompilationErrors(schema, pkgName, 'PACKAGE BODY');
     pkg.body = compilation.section;
     pkg.version += 1; // discard any session state built on the old body
     return emptyResult('Package body created.');
@@ -2161,7 +3323,7 @@ export class OracleDatabase implements SqlCommandHost {
 
   /** DROP PACKAGE — drops spec and body */
   private dropPackage(_executor: OracleExecutor, sql: string): ResultSet {
-    const match = sql.match(/^DROP\s+PACKAGE\s+(?:(\w+)\s*\.\s*)?(\w+)/i);
+    const match = sql.match(/^DROP\s+PACKAGE\s+(?:([\w$#]+)\s*\.\s*)?([\w$#]+)/i);
     if (!match) return emptyResult(ORACLE_ERRORS.ORA_00900);
 
     const ctxSchema = _executor.getContext().currentSchema || 'SYS';
@@ -2172,13 +3334,14 @@ export class OracleDatabase implements SqlCommandHost {
     const bodyKey = `${schema}.${name}.__BODY__`;
 
     if (!this.storedUnits.has(specKey) && !this.storedUnits.has(bodyKey)) {
-      return emptyResult(`ORA-04043: object ${name} does not exist`);
+      throw oracleFailure(ORACLE_ERRORS.ORA_04043, name);
     }
 
     this.storedUnits.delete(specKey);
     this.storedUnits.delete(bodyKey);
     this.userPackages.delete(specKey);
-    this.catalog.clearCompilationErrors(schema, name);
+    this.catalog.clearCompilationErrors(schema, name, 'PACKAGE');
+    this.catalog.clearCompilationErrors(schema, name, 'PACKAGE BODY');
 
     return emptyResult('Package dropped.');
   }
@@ -2201,20 +3364,16 @@ export class OracleDatabase implements SqlCommandHost {
       pkg = this.userPackages.get(`${parts[0]}.${parts[1]}`);
     }
     if (!pkg) return undefined;
-
-    // EXECUTE privilege: same information-hiding rule as stored units —
-    // a caller without rights simply does not see the package.
-    const currentUser = (ctx?.currentUser || schema).toUpperCase();
-    if (currentUser !== 'SYS' && currentUser !== pkg.schema) {
-      const engine = this.catalog.getSecurityEngine?.();
-      const hasExecute = !!engine && (
-        engine.privileges.isDba(currentUser)
-        || engine.privileges.hasSystemPrivilege(currentUser, 'EXECUTE ANY PROCEDURE')
-        || engine.privileges.hasObjectPrivilege(currentUser, 'EXECUTE', pkg.schema, pkg.name)
-      );
-      if (!hasExecute) return undefined;
+    const invalidBody = this.storedUnits.get(`${pkg.schema}.${pkg.name}.__BODY__`);
+    if (invalidBody !== undefined && invalidBody.status === 'INVALID' && invalidBody.pendingReferences !== undefined && this.revalidatePackageBody(invalidBody).length > 0) {
+      const qualified = `${pkg.schema}.${pkg.name}`;
+      const refusal = oracleError(ORACLE_ERRORS.ORA_04063, 'package body', qualified);
+      throw new OracleError(oracleErrorCode(refusal), `${refusal.replace(/^ORA-\d+: /, '')}\n${oracleError(ORACLE_ERRORS.ORA_06508, qualified)}`);
     }
 
+    if (!this.mayExecute(executor, pkg.schema, pkg.name)) return undefined;
+
+    executor.auditObjectAction('EXECUTE PROCEDURE', pkg.schema, pkg.name);
     const key = `${pkg.schema}.${pkg.name}`;
     let states = this.packageSessionStates.get(executor);
     if (!states) {
@@ -2229,12 +3388,14 @@ export class OracleDatabase implements SqlCommandHost {
 
     return {
       qualifiedName: key,
+      owner: pkg.schema,
       version: pkg.version,
       declarations: [...pkg.spec.declarations, ...(pkg.body?.declarations ?? [])],
       initBody: pkg.body?.initBody ?? [],
       initHandlers: pkg.body?.initHandlers ?? [],
       publicNames: pkg.publicNames,
       hasBody: pkg.body !== null,
+      lineOf: relative => { const unit = this.storedUnits.get(`${key}.__BODY__`); return unit === undefined ? relative : absoluteLineOf(unit, relative); },
       state,
     };
   }
@@ -2267,51 +3428,76 @@ export class OracleDatabase implements SqlCommandHost {
   }
 
   /** Package members for the data dictionary (DBA_PROCEDURES). */
-  getPackageMembers(): { schema: string; pkg: string; member: string; kind: 'PROCEDURE' | 'FUNCTION' }[] {
-    const rows: { schema: string; pkg: string; member: string; kind: 'PROCEDURE' | 'FUNCTION' }[] = [];
+  getPackageMembers(): PackageMemberRow[] {
+    const rows: PackageMemberRow[] = [];
     for (const pkg of this.userPackages.values()) {
-      for (const d of pkg.spec.declarations) {
-        if (d.kind === 'subprogram') {
-          rows.push({ schema: pkg.schema, pkg: pkg.name, member: d.name, kind: d.isFunction ? 'FUNCTION' : 'PROCEDURE' });
-        }
-      }
+      const members = pkg.spec.declarations.filter((d): d is Extract<typeof d, { kind: 'subprogram' }> => d.kind === 'subprogram');
+      const typeText = (ref: { name: string; args: number[] }): string => ref.name.toUpperCase();
+      members.forEach((d, index) => {
+        const sameName = members.filter(m => m.name.toUpperCase() === d.name.toUpperCase());
+        rows.push({
+          schema: pkg.schema, pkg: pkg.name, member: d.name, kind: d.isFunction ? 'FUNCTION' : 'PROCEDURE',
+          overload: sameName.length > 1 ? sameName.indexOf(d) + 1 : null,
+          subprogramId: index + 1,
+          returnType: d.returnType ? typeText(d.returnType) : undefined,
+          params: d.params.map(p => ({ name: p.name.toUpperCase(), mode: p.mode, dataType: typeText(p.type), defaulted: p.init !== null })),
+        });
+      });
     }
     return rows;
   }
 
+  private executeCreateSystemTrigger(executor: OracleExecutor, sql: string): ResultSet | null {
+    const written = SYSTEM_TRIGGER_HEADER.exec(sql);
+    if (written === null) return null;
+    const currentUser = (executor.getContext().currentUser ?? 'SYS').toUpperCase();
+    const owner = (written[2] ?? executor.getContext().currentSchema ?? 'SYS').toUpperCase();
+    const name = written[3].toUpperCase();
+    const timing = written[4].toUpperCase() as TriggerTiming;
+    const events = written[5].split(/\s+OR\s+/i).map(event => event.toUpperCase().replace(/\s+/g, ' ')) as TriggerEvent[];
+    const scope = /^(?:PLUGGABLE\s+)?DATABASE$/i.test(written[6]) ? 'DATABASE' : 'SCHEMA';
+    const timingRefusal = timing === 'BEFORE'
+      ? (events.includes('STARTUP') || events.includes('SERVERERROR') ? ORACLE_ERRORS.ORA_30500 : events.includes('LOGON') ? ORACLE_ERRORS.ORA_30508 : null)
+      : (events.includes('SHUTDOWN') ? ORACLE_ERRORS.ORA_30501 : events.includes('LOGOFF') ? ORACLE_ERRORS.ORA_30509 : null);
+    if (timingRefusal !== null) throw oracleFailure(timingRefusal);
+    executor.requireCreatePrivilege(owner, 'CREATE TRIGGER', 'CREATE ANY TRIGGER');
+    if (scope === 'DATABASE' && !this.securityEngine.privileges.hasSystemPrivilege(currentUser, 'ADMINISTER DATABASE TRIGGER')) throw oracleFailure(ORACLE_ERRORS.ORA_01031);
+    let rest = written[8].trim();
+    let enabled = true;
+    for (let option = TRIGGER_OPTION.exec(rest); option !== null; option = TRIGGER_OPTION.exec(rest)) {
+      if (/^DISABLE/i.test(option[0])) enabled = false;
+      rest = rest.slice(option[0].length);
+    }
+    const { condition, body } = splitWhenClause(rest);
+    executor.replaceOrRefuseTrigger(owner, name, written[1] !== undefined, sql);
+    const trigger = new SystemTrigger({
+      owner, name, timing, events, scope, scopeSchema: scope === 'SCHEMA' ? (written[7] ?? owner) : null,
+      whenCondition: condition?.trim() ?? null, body, enabled, sourceText: sql,
+      description: sql.slice(0, sql.length - written[8].length).replace(/^CREATE\s+(?:OR\s+REPLACE\s+)?(?:EDITIONABLE\s+|NONEDITIONABLE\s+)?TRIGGER\s+/i, '').trim(),
+    });
+    this.instance.systemTriggers.register(trigger);
+    return emptyResult(this.compileSystemTrigger(trigger) ? 'Trigger created.' : 'Warning: Trigger created with compilation errors.');
+  }
+
   /** Parse and execute CREATE [OR REPLACE] TRIGGER using regex (body may contain semicolons) */
   private executeCreateTrigger(executor: OracleExecutor, sql: string): ResultSet {
-    // System-level event triggers come first so the DML-trigger regex
-    // does not steal them.
-    const sys = sql.match(
-      /^CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\s+(?:(\w+)\.)?(\w+)\s+(BEFORE|AFTER)\s+(STARTUP|SHUTDOWN|LOGON|LOGOFF|SERVERERROR|CREATE|ALTER|DROP)\s+ON\s+(DATABASE|SCHEMA|(\w+)\.SCHEMA)\s+([\s\S]*)$/i,
-    );
-    if (sys) {
-      const owner = (sys[1] || executor.getContext().currentSchema || 'SYS').toUpperCase();
-      const name = sys[2].toUpperCase();
-      const timing = sys[3].toUpperCase() as 'BEFORE' | 'AFTER';
-      const event = sys[4].toUpperCase() as import('./triggers/SystemTrigger').TriggerEvent;
-      const scope = sys[5].toUpperCase() === 'DATABASE' ? 'DATABASE' : 'SCHEMA';
-      const scopeSchema = scope === 'SCHEMA' ? (sys[6] ?? owner).toUpperCase() : null;
-      const body = (sys[7] || '').trim();
-      this.instance.systemTriggers.register(new SystemTrigger({
-        owner, name, timing, event, scope, scopeSchema, body, enabled: true,
-      }));
-      return emptyResult('Trigger created.');
-    }
+    const sourceText = sql;
+    const systemTrigger = this.executeCreateSystemTrigger(executor, sql);
+    if (systemTrigger !== null) return systemTrigger;
     let updateColumns: string[] | undefined;
     sql = sql.replace(/\bUPDATE\s+OF\s+((?:"?\w+"?\s*,\s*)*"?\w+"?)(?=\s+(?:OR|ON)\b)/i, (_whole, list: string) => {
       updateColumns = list.split(',').map((column) => column.trim().replace(/"/g, '').toUpperCase());
       return 'UPDATE';
     });
     const match = sql.match(
-      /^CREATE\s+(OR\s+REPLACE\s+)?(?:EDITIONABLE\s+|NONEDITIONABLE\s+)?TRIGGER\s+(?:"?(\w+)"?\.)?"?(\w+)"?\s+(BEFORE|AFTER|INSTEAD\s+OF)\s+(INSERT|UPDATE|DELETE)(?:\s+OR\s+(INSERT|UPDATE|DELETE))?(?:\s+OR\s+(INSERT|UPDATE|DELETE))?\s+ON\s+(?:"?(\w+)"?\.)?"?(\w+)"?(?:\s+FOR\s+EACH\s+ROW)?\s*([\s\S]*)$/i
+      /^CREATE\s+(OR\s+REPLACE\s+)?(?:EDITIONABLE\s+|NONEDITIONABLE\s+)?TRIGGER\s+(?:"?([\w$#]+)"?\.)?"?([\w$#]+)"?\s+(BEFORE|AFTER|INSTEAD\s+OF)\s+(INSERT|UPDATE|DELETE)(?:\s+OR\s+(INSERT|UPDATE|DELETE))?(?:\s+OR\s+(INSERT|UPDATE|DELETE))?\s+ON\s+(?:"?([\w$#]+)"?\.)?"?([\w$#]+)"?(?:\s+FOR\s+EACH\s+ROW)?\s*([\s\S]*)$/i
     );
     if (!match) return emptyResult('ORA-24344: success with compilation error');
 
     const orReplace = !!match[1];
     const schema = (match[2] || executor.getContext().currentSchema || 'SYS').toUpperCase();
     const name = match[3].toUpperCase();
+    executor.requireCreatePrivilege(schema, 'CREATE TRIGGER', 'CREATE ANY TRIGGER');
     const timing = match[4].toUpperCase().replace(/\s+/g, ' ') as 'BEFORE' | 'AFTER' | 'INSTEAD OF';
     const events: Array<'INSERT' | 'UPDATE' | 'DELETE'> = [];
     for (const ev of [match[5], match[6], match[7]]) {
@@ -2320,19 +3506,34 @@ export class OracleDatabase implements SqlCommandHost {
     const tableSchema = (match[8] || schema).toUpperCase();
     const tableName = match[9].toUpperCase();
     const forEachRow = /FOR\s+EACH\s+ROW/i.test(sql);
-    const body = (match[10] || '').trim();
-
-    if (orReplace) {
-      try { this.storage.dropTrigger(schema, name); } catch { /* ignore */ }
+    let body = (match[10] || '').trim();
+    let enabled = true;
+    const follows: Array<{ schema?: string; name: string }> = [];
+    for (;;) {
+      const followsClause = /^FOLLOWS\s+((?:"?[\w$#]+"?\.)?"?[\w$#]+"?(?:\s*,\s*(?:"?[\w$#]+"?\.)?"?[\w$#]+"?)*)\s*/i.exec(body);
+      const stateClause = /^(ENABLE|DISABLE)\b\s*/i.exec(body);
+      if (followsClause) {
+        for (const item of followsClause[1].split(',')) {
+          const parts = item.trim().replace(/"/g, '').split('.');
+          follows.push(parts.length === 2 ? { schema: parts[0], name: parts[1] } : { name: parts[0] });
+        }
+        body = body.slice(followsClause[0].length);
+      } else if (stateClause) {
+        enabled = stateClause[1].toUpperCase() === 'ENABLE';
+        body = body.slice(stateClause[0].length);
+      } else break;
     }
+    let whenCondition: string | undefined;
+    const when = /^WHEN\s*\(([\s\S]*?)\)\s*(?=BEGIN\b|DECLARE\b|CALL\b)/i.exec(body);
+    if (when) whenCondition = when[1].trim();
 
-    this.storage.createTrigger({
+    executor.replaceOrRefuseTrigger(schema, name, orReplace, sourceText);
+
+    return executor.defineTrigger({
       schema, name, timing, events,
       tableName, tableSchema,
-      forEachRow, body, enabled: true, updateColumns,
-    });
-
-    return emptyResult('Trigger created.');
+      forEachRow, body, enabled, updateColumns, whenCondition, sourceText,
+    }, follows.length > 0 ? follows : undefined);
   }
 
   // ═══════════════════════════════════════════════════════════════════
@@ -2386,28 +3587,49 @@ export class OracleDatabase implements SqlCommandHost {
    * verified the prefix; this method extracts the routine name and
    * positional argument list, then forwards.
    */
+  private auditMandatoryPackage(executor: OracleExecutor, routine: string): void {
+    const packageName = routine.split('.')[0];
+    const owner = mandatorilyAuditedPackageOwner(packageName);
+    if (owner !== null) executor.auditObjectAction('EXECUTE PROCEDURE', owner, packageName);
+  }
+
   private invokeBuiltinPackage(
     executor: OracleExecutor,
     call: string,
     _variables: Map<string, { type: string; value: import('../engine/storage/BaseStorage').CellValue }>,
     output: string[],
+    callingUnit: string | null,
   ): void {
     const m = call.match(/^([A-Z_][A-Z0-9_]*\.[A-Z_][A-Z0-9_]*)\s*(?:\(([\s\S]*)\))?/i);
     if (!m) return;
     const fullName = m[1].toUpperCase();
-    const argString = m[2] ?? '';
+    const argString = withStandardLiterals(m[2] ?? '');
     const routine = builtinPackageRegistry.resolve(fullName);
     if (!routine) return;                  // unknown routine → swallow
+    this.auditMandatoryPackage(executor, fullName);
 
     const args = OracleDatabase.bindNamedArguments(
-      this.splitTopLevelArgs(argString), routine.parameters).map(a => this.unquoteLiteral(a));
+      this.splitTopLevelArgs(argString), routine.parameters, fullName.split('.')[1]).map(a => this.unquoteLiteral(this.evaluatedPackageArgument(executor, a)));
     const session = executor.getContext().session as import('./security/OracleSession').OracleSession | undefined;
     if (!session) return;
-    const result = routine.invoke(args, { session, rawCall: call, services: this.packageServices() });
+    const result = routine.invoke(args, { session, rawCall: call, services: this.packageServices(), callingUnit });
     if (result !== null) output.push(result);
   }
 
-  private static bindNamedArguments(parts: string[], parameters: readonly string[] | undefined): string[] {
+  private evaluatedPackageArgument(executor: OracleExecutor, argument: string): string {
+    const text = argument.trim();
+    if (/^NULL$/i.test(text)) return "''";
+    if (!/^(?:user|[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)?\s*\([\s\S]*\))$/i.test(text)) return argument;
+    try {
+      const outcome = this.executeSql(executor, `SELECT ${text} FROM dual`);
+      const value = outcome.rows[0]?.[0];
+      return value === null || value === undefined ? argument : `'${String(value).replace(/'/g, "''")}'`;
+    } catch {
+      return argument;
+    }
+  }
+
+  private static bindNamedArguments(parts: string[], parameters: readonly string[] | undefined, routineName: string): string[] {
     if (parameters === undefined) return parts;
     const bound: string[] = [];
     let position = 0;
@@ -2415,7 +3637,10 @@ export class OracleDatabase implements SqlCommandHost {
       const named = /^([A-Za-z_][A-Za-z0-9_$#]*)\s*=>\s*([\s\S]*)$/.exec(part);
       if (named === null) { bound[position++] = part; continue; }
       const index = parameters.findIndex(name => name.toUpperCase() === named[1].toUpperCase());
-      if (index >= 0) bound[index] = named[2].trim();
+      if (index < 0) {
+        throw new PlsqlException('USER_DEFINED', 6550, `PLS-00306: wrong number or types of arguments in call to '${routineName}'`);
+      }
+      bound[index] = named[2].trim();
     }
     return bound;
   }
@@ -2448,80 +3673,6 @@ export class OracleDatabase implements SqlCommandHost {
       return t.slice(1, -1).replace(/''/g, "'");
     }
     return t;
-  }
-
-  private executeDbmsRlsCall(_executor: OracleExecutor, call: string): void {
-    const upper = call.toUpperCase();
-    const args = this.parseNamedArgs(call);
-    const get = (key: string): string => args[key] ?? '';
-    if (upper.includes('.ADD_POLICY')) {
-      this.catalog.addRlsPolicy({
-        objectSchema: get('OBJECT_SCHEMA'),
-        objectName: get('OBJECT_NAME'),
-        policyName: get('POLICY_NAME'),
-        functionSchema: get('FUNCTION_SCHEMA'),
-        policyFunction: get('POLICY_FUNCTION'),
-        statementTypes: get('STATEMENT_TYPES'),
-        policyType: get('POLICY_TYPE'),
-        secRelevantCols: get('SEC_RELEVANT_COLS'),
-        updateCheck: get('UPDATE_CHECK'),
-      });
-    } else if (upper.includes('.ADD_GROUPED_POLICY')) {
-      this.catalog.addRlsPolicy({
-        objectSchema: get('OBJECT_SCHEMA'),
-        objectName: get('OBJECT_NAME'),
-        policyName: get('POLICY_NAME'),
-        policyGroup: get('POLICY_GROUP'),
-        functionSchema: get('FUNCTION_SCHEMA'),
-        policyFunction: get('POLICY_FUNCTION'),
-        statementTypes: get('STATEMENT_TYPES'),
-      });
-    } else if (upper.includes('.ENABLE_POLICY')) {
-      // Positional: (object_schema, object_name, policy_name, enable)
-      const positional = this.parsePositionalArgs(call);
-      const enable = positional[3]?.toUpperCase() !== 'FALSE';
-      this.catalog.enableRlsPolicy(positional[0] ?? '', positional[1] ?? '', positional[2] ?? '', enable);
-    } else if (upper.includes('.DISABLE_POLICY')) {
-      const positional = this.parsePositionalArgs(call);
-      this.catalog.enableRlsPolicy(positional[0] ?? '', positional[1] ?? '', positional[2] ?? '', false);
-    } else if (upper.includes('.DROP_POLICY') || upper.includes('.DROP_GROUPED_POLICY')) {
-      const positional = this.parsePositionalArgs(call);
-      // DROP_GROUPED_POLICY signature: (object_schema, object_name, policy_group, policy_name)
-      const policyName = upper.includes('GROUPED') ? positional[3] ?? '' : positional[2] ?? '';
-      this.catalog.dropRlsPolicy(positional[0] ?? '', positional[1] ?? '', policyName);
-    }
-  }
-
-  private executeDbmsFgaCall(_executor: OracleExecutor, call: string): void {
-    const upper = call.toUpperCase();
-    const args = this.parseNamedArgs(call);
-    const get = (key: string): string => args[key] ?? '';
-    if (upper.includes('.ADD_POLICY')) {
-      const types = (get('STATEMENT_TYPES') || 'SELECT').toUpperCase();
-      this.catalog.addFgaPolicy({
-        objectSchema: get('OBJECT_SCHEMA').toUpperCase(),
-        objectName: get('OBJECT_NAME').toUpperCase(),
-        policyName: get('POLICY_NAME').toUpperCase(),
-        policyOwner: get('OBJECT_SCHEMA').toUpperCase(),
-        policyText: get('AUDIT_CONDITION') || '',
-        enabled: true,
-        select: types.includes('SELECT'),
-        insert: types.includes('INSERT'),
-        update: types.includes('UPDATE'),
-        delete: types.includes('DELETE'),
-      });
-    } else if (upper.includes('.ENABLE_POLICY') || upper.includes('.DISABLE_POLICY')) {
-      const positional = this.parsePositionalArgs(call);
-      const enable = upper.includes('.ENABLE_POLICY');
-      const policies = this.catalog.getFgaPolicies();
-      const p = policies.find(x => x.objectSchema === (positional[0] ?? '').toUpperCase()
-                                && x.objectName === (positional[1] ?? '').toUpperCase()
-                                && x.policyName === (positional[2] ?? '').toUpperCase());
-      if (p) (p as { enabled: boolean }).enabled = enable;
-    } else if (upper.includes('.DROP_POLICY')) {
-      const positional = this.parsePositionalArgs(call);
-      this.catalog.dropFgaPolicy(positional[0] ?? '', positional[1] ?? '', positional[2] ?? '');
-    }
   }
 
   private executeDbmsMacadmCall(call: string): void {

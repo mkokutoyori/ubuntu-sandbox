@@ -20,11 +20,14 @@ import {
   parseDstatArgs, formatDstatHeader, formatDstatRow, newDstatRateState, DSTAT_USAGE, DSTAT_VERSION, DSTAT_LISTING,
 } from '@/network/devices/linux/system/Dstat';
 import { interleaveTcpdumpStreams, runTcpdump } from '@/network/devices/linux/network/tcpdump/TcpdumpRunner';
+import { startSnmpdelta } from '@/network/snmp/netsnmp/Snmpdelta';
 import { followArguments, snapshotCommand } from '@/network/devices/linux/journal/JournalFollow';
 import { ncUnixClientPath } from '@/network/devices/linux/commands/net/Nc';
 import { parseAuditdArguments } from '@/network/devices/linux/audit/tools/AuditdCommandTool';
 import { splitChainText, splitPipeStages } from '@/network/devices/linux/LinuxShellParser';
 import type { AsyncJobContext } from '@/terminal/async';
+import { followObserver, stopObserver } from '@/terminal/commands/dgmgrl/FailoverObserver';
+import { errnoText } from '@/network/core/Errno';
 
 export interface StreamScreen {
   mark(): void;
@@ -169,7 +172,7 @@ export function planLinuxStream(
   if (commandLine.includes('||')) return null;
   const filters = stages.slice(1);
   if (!filters.every(isLinewiseFilter)) return null;
-  const head = planStage(dev, session, stages[0], screen);
+  const head = planStage(dev, session, stages[0], screen, true);
   if (head === null || head.kind !== 'job' || !head.lineOriented) return null;
   const tail = filters.join(' | ');
   const passes = (line: string): string => dev.runCommandFrameInSession(`printf '%s\\n' ${shellQuote(line)} | ${tail}`, session).replace(/\n$/, '');
@@ -196,7 +199,7 @@ function planSequence(
       let previous: typeof chains[number]['operator'] = ';';
       for (const chain of prefix) {
         if (previous === '&&' && !succeeded) { previous = chain.operator; continue; }
-        const out = dev.runCommandFrameInSession(chain.text, session).replace(/\n$/, '');
+        const out = dev.runCommandFrameInSession(chain.text, session, true).replace(/\n$/, '');
         if (out.length > 0) emit(ctx, out);
         succeeded = session.lastExitCode === 0;
         previous = chain.operator;
@@ -209,7 +212,7 @@ function planSequence(
 }
 
 function planStage(
-  dev: LinuxMachine, session: LinuxShellSession, commandLine: string, screen: StreamScreen,
+  dev: LinuxMachine, session: LinuxShellSession, commandLine: string, screen: StreamScreen, outputPiped = false,
 ): StreamPlan | null {
   const toks = commandLine.trim().split(/\s+/);
   const verb = toks[0];
@@ -222,11 +225,14 @@ function planStage(
     case 'mtr': return planMtr(dev, commandLine, toks, screen);
     case 'watch': return planWatch(dev, session, commandLine, toks, screen);
     case 'top': return planTop(dev, session, commandLine, toks, screen);
-    case 'journalctl': return planJournal(dev, session, commandLine, toks);
+    case 'journalctl': return planJournal(dev, session, commandLine, toks, !outputPiped);
+    case 'freeradius': return planFreeradius(dev, session, commandLine, toks);
+    case 'dgmgrl': return planDgmgrl(dev, session, commandLine);
     case 'ip': return planIpMonitor(dev, commandLine, toks);
-    case 'dmesg': return planDmesg(dev, session, commandLine, toks);
+    case 'dmesg': return planDmesg(dev, session, commandLine, toks, !outputPiped);
     case 'netstat': return planNetstat(dev, session, commandLine, toks);
     case 'free': return planFree(dev, session, commandLine, toks);
+    case 'snmpdelta': return planSnmpdelta(dev, commandLine, toks);
     case 'vmstat': return planVmstat(dev, commandLine, toks);
     case 'mpstat': return planMpstat(dev, commandLine, toks);
     case 'pidstat': return planPidstat(dev, commandLine, toks);
@@ -234,6 +240,65 @@ function planStage(
     case 'dstat': return planDstat(dev, commandLine, toks);
     default: return null;
   }
+}
+
+interface RadiusDebugHost {
+  followRadiusDebug(sink: (line: string) => void): () => void;
+  getRadiusd(): { isRunning(): boolean; stop(): void };
+}
+
+function hostsRadiusd(dev: LinuxMachine): dev is LinuxMachine & RadiusDebugHost {
+  return typeof (dev as Partial<RadiusDebugHost>).followRadiusDebug === 'function';
+}
+
+function planFreeradius(dev: LinuxMachine, session: LinuxShellSession, commandLine: string, toks: string[]): StreamPlan | null {
+  if (PIPELINE.test(commandLine) || !hostsRadiusd(dev)) return null;
+  const letters = toks.slice(1).filter((token) => token.startsWith('-')).join('');
+  if (!letters.includes('X') || /[Chv]/.test(letters)) return null;
+  const server = dev;
+  let started = false;
+  return job((ctx) => new Promise<void>((resolve) => {
+    if (!started || ctx.cancelled()) { resolve(); return; }
+    const stop = server.followRadiusDebug((line) => ctx.sink.line(line));
+    ctx.onCancel(() => {
+      stop();
+      server.getRadiusd().stop();
+      ctx.sink.line('Exiting normally');
+      resolve();
+    });
+  }), {
+    prepare: (ctx) => {
+      const wasRunning = server.getRadiusd().isRunning();
+      const out = dev.runCommandFrameInSession(commandLine, session).replace(/\n$/, '');
+      if (out.length > 0) emit(ctx, out);
+      started = !wasRunning && server.getRadiusd().isRunning();
+      return true;
+    },
+  });
+}
+
+const OBSERVER_STARTED = /^(?:DGMGRL> )?Observer '(.*)' started$/m;
+
+function planDgmgrl(dev: LinuxMachine, session: LinuxShellSession, commandLine: string): StreamPlan | null {
+  if (/[|&;]/.test(commandLine) || !/\bSTART\s+OBSERVER\b/i.test(commandLine) || /\bIN\s+BACKGROUND\b/i.test(commandLine)) return null;
+  const deviceId = dev.getId();
+  let observer: string | null = null;
+  return job((ctx) => new Promise<void>((resolve) => {
+    if (observer === null || ctx.cancelled()) { resolve(); return; }
+    const foreground = observer;
+    followObserver(deviceId, foreground, (line) => ctx.sink.line(line), resolve);
+    ctx.onCancel(() => {
+      stopObserver(deviceId, foreground);
+      resolve();
+    });
+  }), {
+    prepare: (ctx) => {
+      const out = dev.runCommandFrameInSession(commandLine, session).replace(/\n$/, '');
+      if (out.length > 0) emit(ctx, out);
+      observer = OBSERVER_STARTED.exec(out)?.[1] ?? null;
+      return true;
+    },
+  });
 }
 
 function planTail(dev: LinuxMachine, session: LinuxShellSession, commandLine: string): StreamPlan {
@@ -399,20 +464,13 @@ function planNcUnix(dev: LinuxMachine, session: LinuxShellSession, commandLine: 
       },
     });
     if ('errno' in connection) {
-      ctx.sink.line(`nc: ${path}: ${UNIX_CONNECT_TEXT[connection.errno]}`);
+      ctx.sink.line(`nc: ${path}: ${errnoText(connection.errno)}`);
       resolve();
       return;
     }
     ctx.onCancel(() => { connection.close(); resolve(); });
   }));
 }
-
-const UNIX_CONNECT_TEXT: Readonly<Record<string, string>> = {
-  ENOENT: 'No such file or directory',
-  ECONNREFUSED: 'Connection refused',
-  EACCES: 'Permission denied',
-  EADDRINUSE: 'Address already in use',
-};
 
 function planWatch(dev: LinuxMachine, session: LinuxShellSession, commandLine: string, toks: string[], screen: StreamScreen): StreamPlan | null {
   if (toks[0] !== 'watch') return null;
@@ -430,13 +488,13 @@ function planTop(dev: LinuxMachine, session: LinuxShellSession, commandLine: str
   return repainting(screen, () => dev.runCommandFrameInSession(commandLine, session), intervalOf(seconds));
 }
 
-function planJournal(dev: LinuxMachine, session: LinuxShellSession, commandLine: string, toks: string[]): StreamPlan | null {
+function planJournal(dev: LinuxMachine, session: LinuxShellSession, commandLine: string, toks: string[], onTerminal: boolean): StreamPlan | null {
   if (!toks.includes('-f') && !toks.includes('--follow')) return null;
   if (PIPELINE.test(commandLine)) return null;
   const initialCommand = snapshotCommand(toks.slice(1));
-  return follow((sink) => dev.followJournal(followArguments(toks.slice(1)), sink), {
+  return follow((sink) => dev.followJournal(followArguments(toks.slice(1)), sink, onTerminal), {
     prepare: (ctx) => {
-      const initial = dev.runCommandFrameInSession(initialCommand, session);
+      const initial = dev.runCommandFrameInSession(initialCommand, session, onTerminal);
       if (initial.startsWith('No journal files')) { ctx.sink.line(initial); return false; }
       emit(ctx, initial);
       return true;
@@ -457,7 +515,7 @@ function planIpMonitor(dev: LinuxMachine, commandLine: string, toks: string[]): 
   ), { jobKind: 'subscription' });
 }
 
-function planDmesg(dev: LinuxMachine, session: LinuxShellSession, commandLine: string, toks: string[]): StreamPlan | null {
+function planDmesg(dev: LinuxMachine, session: LinuxShellSession, commandLine: string, toks: string[], onTerminal: boolean): StreamPlan | null {
   if (PIPELINE.test(commandLine)) return null;
   if (!toks.includes('-w') && !toks.includes('--follow')) return null;
   let raw = false;
@@ -471,9 +529,9 @@ function planDmesg(dev: LinuxMachine, session: LinuxShellSession, commandLine: s
     else if (a.startsWith('--level=')) levelFilter = a.slice(8).split(',').map((l) => l.trim()).filter(Boolean);
   }
   const initialCommand = ['dmesg', ...toks.slice(1).filter((t) => t !== '-w' && t !== '--follow')].join(' ');
-  return follow((sink) => dev.followDmesg({ raw, humanTime, levelFilter }, sink), {
+  return follow((sink) => dev.followDmesg({ raw, humanTime, levelFilter, colored: onTerminal && !toks.some((token) => /^(--color=|-L)never$/.test(token)) }, sink), {
     prepare: (ctx) => {
-      const initial = dev.runCommandFrameInSession(initialCommand, session);
+      const initial = dev.runCommandFrameInSession(initialCommand, session, onTerminal);
       if (initial.startsWith('dmesg:') && !initial.includes('\n')) { ctx.sink.line(initial); return false; }
       if (initial) emit(ctx, initial);
       return true;
@@ -513,6 +571,35 @@ function planFree(dev: LinuxMachine, session: LinuxShellSession, commandLine: st
     intervalMs: intervalOf(intervalSeconds),
     maxFrames: count ?? undefined,
     frame: () => dev.runCommandFrameInSession(rendered, session),
+  });
+}
+
+function planSnmpdelta(dev: LinuxMachine, commandLine: string, toks: string[]): StreamPlan | null {
+  if (SEQUENCE.test(commandLine)) return null;
+  return job(async (ctx) => {
+    const started = await startSnmpdelta(dev.netSnmpToolHost(), toks.slice(1));
+    if ('outcome' in started) {
+      for (const text of [started.outcome.stdout, started.outcome.stderr]) if (text !== '') emit(ctx, text);
+      return;
+    }
+    const run = started.run;
+    const stamp = (): string => {
+      const date = dev.machineDate();
+      const two = (value: number): string => String(value).padStart(2, '0');
+      return `[${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())} ${date.getMonth() + 1}/${date.getDate()}]`;
+    };
+    try {
+      const now = dev.machineDate();
+      await ctx.delay(run.firstWaitSeconds(now.getMinutes() * 60 + now.getSeconds()) * 1000);
+      while (!ctx.cancelled()) {
+        const result = await run.poll(stamp);
+        for (const line of [...result.lines, ...result.errors]) emit(ctx, line);
+        if (result.stop) return;
+        await ctx.delay(run.period * 1000);
+      }
+    } finally {
+      run.close();
+    }
   });
 }
 

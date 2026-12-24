@@ -1,0 +1,1445 @@
+{
+  "version": 1,
+  "projectName": "Administrer et securiser un serveur Windows de zero a heros - Cabinet Arpege",
+  "exportedAt": "2026-12-22T17:00:08.201Z",
+  "devices": [
+    {
+      "id": "1797958804779-1",
+      "type": "router-cisco",
+      "name": "R-ARPEGE",
+      "x": 420,
+      "y": 80,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "GigabitEthernet0/0",
+          "mac": "02:00:00:00:00:01",
+          "ipAddress": "192.168.10.1",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "mac": "02:00:00:00:00:02",
+          "ipAddress": "192.168.20.1",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "GigabitEthernet0/2",
+          "mac": "02:00:00:00:00:03",
+          "ipAddress": "203.0.113.1",
+          "subnetMask": "255.255.255.0"
+        }
+      ],
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 620 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-ARPEGE\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes du cabinet\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nend",
+      "startupConfigText": "Building configuration...\n\nCurrent configuration : 693 bytes\n!\n! Last configuration change at 17:00:02 UTC Tue Dec 22 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-ARPEGE\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n description Postes du cabinet\n ip address 192.168.10.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n description Serveurs\n ip address 192.168.20.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n description Internet\n ip address 203.0.113.1 255.255.255.0\n!\nend"
+    },
+    {
+      "id": "1797958804779-2",
+      "type": "switch-cisco",
+      "name": "SW-POSTES",
+      "x": 220,
+      "y": 240,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "FastEthernet0/1",
+          "mac": "02:00:00:00:00:04",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/2",
+          "mac": "02:00:00:00:00:05",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/3",
+          "mac": "02:00:00:00:00:06",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/4",
+          "mac": "02:00:00:00:00:07",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/5",
+          "mac": "02:00:00:00:00:08",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/6",
+          "mac": "02:00:00:00:00:09",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/7",
+          "mac": "02:00:00:00:00:0a",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/8",
+          "mac": "02:00:00:00:00:0b",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/9",
+          "mac": "02:00:00:00:00:0c",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/10",
+          "mac": "02:00:00:00:00:0d",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/11",
+          "mac": "02:00:00:00:00:0e",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/12",
+          "mac": "02:00:00:00:00:0f",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/13",
+          "mac": "02:00:00:00:00:10",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/14",
+          "mac": "02:00:00:00:00:11",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/15",
+          "mac": "02:00:00:00:00:12",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/16",
+          "mac": "02:00:00:00:00:13",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/17",
+          "mac": "02:00:00:00:00:14",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/18",
+          "mac": "02:00:00:00:00:15",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/19",
+          "mac": "02:00:00:00:00:16",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/20",
+          "mac": "02:00:00:00:00:17",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/21",
+          "mac": "02:00:00:00:00:18",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/22",
+          "mac": "02:00:00:00:00:19",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/23",
+          "mac": "02:00:00:00:00:1a",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/24",
+          "mac": "02:00:00:00:00:1b",
+          "speed": 100
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "mac": "02:00:00:00:00:1c"
+        },
+        {
+          "name": "GigabitEthernet0/2",
+          "mac": "02:00:00:00:00:1d"
+        }
+      ],
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-POSTES\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.10.2 255.255.255.0\n!\nip default-gateway 192.168.10.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend",
+      "startupConfigText": "Building configuration...\n\nCurrent configuration : 1004 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-POSTES\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.10.2 255.255.255.0\n!\nip default-gateway 192.168.10.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
+    },
+    {
+      "id": "1797958804779-3",
+      "type": "switch-cisco",
+      "name": "SW-SERVEURS",
+      "x": 620,
+      "y": 240,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "FastEthernet0/1",
+          "mac": "02:00:00:00:00:1e",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/2",
+          "mac": "02:00:00:00:00:1f",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/3",
+          "mac": "02:00:00:00:00:20",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/4",
+          "mac": "02:00:00:00:00:21",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/5",
+          "mac": "02:00:00:00:00:22",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/6",
+          "mac": "02:00:00:00:00:23",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/7",
+          "mac": "02:00:00:00:00:24",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/8",
+          "mac": "02:00:00:00:00:25",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/9",
+          "mac": "02:00:00:00:00:26",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/10",
+          "mac": "02:00:00:00:00:27",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/11",
+          "mac": "02:00:00:00:00:28",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/12",
+          "mac": "02:00:00:00:00:29",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/13",
+          "mac": "02:00:00:00:00:2a",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/14",
+          "mac": "02:00:00:00:00:2b",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/15",
+          "mac": "02:00:00:00:00:2c",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/16",
+          "mac": "02:00:00:00:00:2d",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/17",
+          "mac": "02:00:00:00:00:2e",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/18",
+          "mac": "02:00:00:00:00:2f",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/19",
+          "mac": "02:00:00:00:00:30",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/20",
+          "mac": "02:00:00:00:00:31",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/21",
+          "mac": "02:00:00:00:00:32",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/22",
+          "mac": "02:00:00:00:00:33",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/23",
+          "mac": "02:00:00:00:00:34",
+          "speed": 100
+        },
+        {
+          "name": "FastEthernet0/24",
+          "mac": "02:00:00:00:00:35",
+          "speed": 100
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "mac": "02:00:00:00:00:36"
+        },
+        {
+          "name": "GigabitEthernet0/2",
+          "mac": "02:00:00:00:00:37"
+        }
+      ],
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 1006 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-SERVEURS\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.20.2 255.255.255.0\n!\nip default-gateway 192.168.20.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend",
+      "startupConfigText": "Building configuration...\n\nCurrent configuration : 1006 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname SW-SERVEURS\n!\ninterface FastEthernet0/1\n!\ninterface FastEthernet0/2\n!\ninterface FastEthernet0/3\n!\ninterface FastEthernet0/4\n!\ninterface FastEthernet0/5\n!\ninterface FastEthernet0/6\n!\ninterface FastEthernet0/7\n!\ninterface FastEthernet0/8\n!\ninterface FastEthernet0/9\n!\ninterface FastEthernet0/10\n!\ninterface FastEthernet0/11\n!\ninterface FastEthernet0/12\n!\ninterface FastEthernet0/13\n!\ninterface FastEthernet0/14\n!\ninterface FastEthernet0/15\n!\ninterface FastEthernet0/16\n!\ninterface FastEthernet0/17\n!\ninterface FastEthernet0/18\n!\ninterface FastEthernet0/19\n!\ninterface FastEthernet0/20\n!\ninterface FastEthernet0/21\n!\ninterface FastEthernet0/22\n!\ninterface FastEthernet0/23\n!\ninterface FastEthernet0/24\n!\ninterface GigabitEthernet0/1\n!\ninterface GigabitEthernet0/2\n!\ninterface Vlan1\n ip address 192.168.20.2 255.255.255.0\n!\nip default-gateway 192.168.20.1\nspanning-tree mode pvst\nport-channel load-balance src-dst-ip\n!\nend"
+    },
+    {
+      "id": "1797958804779-4",
+      "type": "windows-pc",
+      "name": "PC-ADMIN",
+      "x": 120,
+      "y": 420,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:38",
+          "ipAddress": "192.168.10.10",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:39"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:3a"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:3b"
+        }
+      ],
+      "defaultGateway": "192.168.10.1",
+      "files": [
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQSog8p65IT1XLK/ml5OpV1P38sCwrhA\nuaA43K8t7t15EWK93JkBi+YTn37zARguA4yROPni2opFddNTBynVkJ/RAAAAqA1WCxkNVg\nsZAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+a\nXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9\nEAAAAhAKhURB3StAEmyN7LXGAhYHNgeKmTUJnEYUtOCwE3RPaeAAAACHJvb3RAUEMxAQID\nBAUGBw==\n-----END OPENSSH PRIVATE KEY-----\n"
+        },
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+aXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9E= system@PC1\n"
+        },
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkgAAAJAtDNF7LQzR\newAAAAtzc2gtZWQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkg\nAAAEBcYZg+iPPeQkH7LoN3N+2iWsP7rE61QZSCxIvbsSXz1TzXWaGwsZYN2HpcHQitGYtg\nNJojwaj8mfvgcAmOaOCSAAAACHJvb3RAUEMxAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n"
+        },
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDzXWaGwsZYN2HpcHQitGYtgNJojwaj8mfvgcAmOaOCS system@PC1\n"
+        }
+      ],
+      "windowsAccounts": {
+        "users": [
+          {
+            "name": "Administrator",
+            "fullName": "",
+            "description": "Built-in account for administering the computer/domain",
+            "sid": "S-1-5-21-3623811015-3361044348-30300820-500",
+            "enabled": true,
+            "password": "x",
+            "passwordRequired": true,
+            "userMayChangePassword": true,
+            "passwordLastSet": "2026-12-22T17:00:02.980Z",
+            "lastLogon": null,
+            "builtIn": true,
+            "passwordHistory": [],
+            "failedLogonCount": 0,
+            "lockedUntil": null,
+            "accountExpires": null
+          }
+        ],
+        "groups": [],
+        "passwords": {
+          "Administrator": "Arpege2020"
+        }
+      },
+      "windowsDnsServers": [
+        {
+          "interface": "eth0",
+          "servers": [
+            "192.168.10.1"
+          ]
+        }
+      ],
+      "registry": {
+        "keys": [
+          "HKCU:\\Network"
+        ],
+        "values": [
+          {
+            "path": "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters",
+            "name": "SearchList",
+            "value": "arpege.lan"
+          }
+        ]
+      }
+    },
+    {
+      "id": "1797958804779-5",
+      "type": "windows-pc",
+      "name": "PC-COMPTA",
+      "x": 320,
+      "y": 420,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:3c",
+          "ipAddress": "192.168.10.20",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:3d"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:3e"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:3f"
+        }
+      ],
+      "defaultGateway": "192.168.10.1",
+      "files": [
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQQJZNaR8iV/qOM79iqZGXLMk8sMFUEx\nOkdrveguR2l6DtXkfkdgQTP1fXkTxbI6NTSDzXXkCfS+TJyJDjkdJb3+AAAAqPc8CWP3PA\nljAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAlk1pHyJX+o4zv2\nKpkZcsyTywwVQTE6R2u96C5HaXoO1eR+R2BBM/V9eRPFsjo1NIPNdeQJ9L5MnIkOOR0lvf\n4AAAAhAL4hfV7dNF+TYagdt8XTSLNX7QgVeOK6xpxHHgdxDGC1AAAACHJvb3RAUEMyAQID\nBAUGBw==\n-----END OPENSSH PRIVATE KEY-----\n"
+        },
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAlk1pHyJX+o4zv2KpkZcsyTywwVQTE6R2u96C5HaXoO1eR+R2BBM/V9eRPFsjo1NIPNdeQJ9L5MnIkOOR0lvf4= system@PC2\n"
+        },
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACAs+oaTuiXAgS+niFQ+JALWlMNwPdCjCku4z2SWw+XR/gAAAJB4VIh7eFSI\newAAAAtzc2gtZWQyNTUxOQAAACAs+oaTuiXAgS+niFQ+JALWlMNwPdCjCku4z2SWw+XR/g\nAAAECNWf0gmh6iu9785IL6P6+5Q5Dfe+bnsXhJ8aYvNFEdZyz6hpO6JcCBL6eIVD4kAtaU\nw3A90KMKS7jPZJbD5dH+AAAACHJvb3RAUEMyAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n"
+        },
+        {
+          "path": "C:\\ProgramData\\ssh\\ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICz6hpO6JcCBL6eIVD4kAtaUw3A90KMKS7jPZJbD5dH+ system@PC2\n"
+        }
+      ],
+      "windowsAccounts": {
+        "users": [
+          {
+            "name": "Administrator",
+            "fullName": "",
+            "description": "Built-in account for administering the computer/domain",
+            "sid": "S-1-5-21-3623811015-3361044348-30300820-500",
+            "enabled": true,
+            "password": "x",
+            "passwordRequired": true,
+            "userMayChangePassword": true,
+            "passwordLastSet": "2026-12-22T17:00:02.980Z",
+            "lastLogon": null,
+            "builtIn": true,
+            "passwordHistory": [],
+            "failedLogonCount": 0,
+            "lockedUntil": null,
+            "accountExpires": null
+          }
+        ],
+        "groups": [],
+        "passwords": {
+          "Administrator": "Arpege2020"
+        }
+      },
+      "windowsDnsServers": [
+        {
+          "interface": "eth0",
+          "servers": [
+            "192.168.10.1"
+          ]
+        }
+      ],
+      "registry": {
+        "keys": [
+          "HKCU:\\Network"
+        ],
+        "values": [
+          {
+            "path": "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters",
+            "name": "SearchList",
+            "value": "arpege.lan"
+          },
+          {
+            "path": "HKCU:\\Network\\Z",
+            "name": "RemotePath",
+            "value": "\\\\192.168.20.10\\Compta"
+          }
+        ]
+      }
+    },
+    {
+      "id": "1797958804779-6",
+      "type": "windows-server",
+      "name": "SRV-ARPEGE",
+      "x": 540,
+      "y": 420,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:40",
+          "ipAddress": "192.168.20.10",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:41"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:42"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:43"
+        }
+      ],
+      "defaultGateway": "192.168.20.1",
+      "windowsRoles": {
+        "smbShares": [
+          {
+            "name": "Compta",
+            "path": "C:\\Compta",
+            "description": "",
+            "permissions": [
+              {
+                "principal": "Administrators",
+                "access": "Full"
+              },
+              {
+                "principal": "Comptables",
+                "access": "Change"
+              }
+            ],
+            "encryptData": true
+          }
+        ]
+      },
+      "files": [
+        {
+          "path": "C:\\comptes.csv",
+          "content": "\"Name\",\"Enabled\"\n\"Administrator\",\"True\"\n\"Guest\",\"False\"\n\"DefaultAccount\",\"False\"\n\"marie\",\"True\"\n\"paul\",\"True\"\n\"stagiaire\",\"True\"\n"
+        },
+        {
+          "path": "C:\\Compta\\clients.csv",
+          "content": "id;client;solde\n1;Boulangerie Dupain;1250.40\n2;Garage Moteur;8790.00\n3;Cabinet Lumiere;430.15\n"
+        },
+        {
+          "path": "C:\\Compta\\Archives\\factures-2024.csv",
+          "content": "id;montant\n"
+        }
+      ],
+      "removedPaths": [
+        "C:\\oracle",
+        "C:\\nums.txt",
+        "C:\\users.txt",
+        "C:\\numbers.txt",
+        "C:\\ProgramData\\ssh",
+        "C:\\Windows\\System32\\OpenSSH\\sshd.exe",
+        "C:\\Windows\\System32\\OpenSSH\\sftp-server.exe",
+        "C:\\Windows\\System32\\OpenSSH\\ssh-shellhost.exe"
+      ],
+      "windowsFileSecurity": {
+        "descriptors": [
+          {
+            "path": "C:\\Compta",
+            "owner": "BUILTIN\\Administrators",
+            "acl": [
+              {
+                "principal": "BUILTIN\\Administrators",
+                "type": "allow",
+                "permissions": [
+                  "FullControl"
+                ],
+                "inherit": [
+                  "OI",
+                  "CI"
+                ]
+              },
+              {
+                "principal": "NT AUTHORITY\\SYSTEM",
+                "type": "allow",
+                "permissions": [
+                  "FullControl"
+                ],
+                "inherit": [
+                  "OI",
+                  "CI"
+                ]
+              },
+              {
+                "principal": "SRV-ARPEGE\\Comptables",
+                "type": "allow",
+                "permissions": [
+                  "Modify",
+                  "Read",
+                  "Write",
+                  "Execute",
+                  "Delete"
+                ],
+                "inherit": [
+                  "OI",
+                  "CI"
+                ]
+              }
+            ],
+            "aclProtected": true,
+            "sacl": []
+          },
+          {
+            "path": "C:\\Compta\\Archives",
+            "owner": "BUILTIN\\Administrators",
+            "acl": [
+              {
+                "principal": "BUILTIN\\Administrators",
+                "type": "allow",
+                "permissions": [
+                  "FullControl"
+                ],
+                "inherit": [
+                  "OI",
+                  "CI"
+                ]
+              },
+              {
+                "principal": "NT AUTHORITY\\SYSTEM",
+                "type": "allow",
+                "permissions": [
+                  "FullControl"
+                ],
+                "inherit": [
+                  "OI",
+                  "CI"
+                ]
+              },
+              {
+                "principal": "SRV-ARPEGE\\Comptables",
+                "type": "allow",
+                "permissions": [
+                  "ReadAndExecute",
+                  "Read",
+                  "Execute"
+                ],
+                "inherit": [
+                  "OI",
+                  "CI"
+                ]
+              }
+            ],
+            "aclProtected": true,
+            "sacl": []
+          }
+        ]
+      },
+      "windowsAccounts": {
+        "users": [
+          {
+            "name": "Administrator",
+            "fullName": "",
+            "description": "Built-in account for administering the computer/domain",
+            "sid": "S-1-5-21-3623811015-3361044348-30300820-500",
+            "enabled": true,
+            "password": "x",
+            "passwordRequired": true,
+            "userMayChangePassword": true,
+            "passwordLastSet": "2026-12-22T17:00:12.307Z",
+            "lastLogon": null,
+            "builtIn": true,
+            "passwordHistory": [
+              "Arpege2020"
+            ],
+            "failedLogonCount": 0,
+            "lockedUntil": null,
+            "accountExpires": null
+          },
+          {
+            "name": "marie",
+            "fullName": "Marie Lefort",
+            "description": "Comptable",
+            "sid": "S-1-5-21-3623811015-3361044348-30300820-1006",
+            "enabled": true,
+            "password": "x",
+            "passwordRequired": true,
+            "userMayChangePassword": true,
+            "passwordLastSet": "2026-12-22T17:00:12.307Z",
+            "lastLogon": null,
+            "builtIn": false,
+            "passwordHistory": [
+              "Compta2020"
+            ],
+            "failedLogonCount": 0,
+            "lockedUntil": null,
+            "accountExpires": null
+          },
+          {
+            "name": "paul",
+            "fullName": "Paul Garnier",
+            "description": "Collaborateur",
+            "sid": "S-1-5-21-3623811015-3361044348-30300820-1007",
+            "enabled": false,
+            "password": "x",
+            "passwordRequired": true,
+            "userMayChangePassword": true,
+            "passwordLastSet": "2026-12-22T17:00:12.307Z",
+            "lastLogon": null,
+            "builtIn": false,
+            "passwordHistory": [
+              "azerty"
+            ],
+            "failedLogonCount": 0,
+            "lockedUntil": null,
+            "accountExpires": null
+          },
+          {
+            "name": "adm-tech",
+            "fullName": "Technicien du cabinet",
+            "description": "Compte d'administration nominatif",
+            "sid": "S-1-5-21-3623811015-3361044348-30300820-1010",
+            "enabled": true,
+            "password": "x",
+            "passwordRequired": true,
+            "userMayChangePassword": true,
+            "passwordLastSet": "2026-12-22T17:00:12.206Z",
+            "lastLogon": null,
+            "builtIn": false,
+            "passwordHistory": [],
+            "failedLogonCount": 0,
+            "lockedUntil": null,
+            "accountExpires": null
+          },
+          {
+            "name": "julien",
+            "fullName": "Julien Mercier",
+            "description": "Commercial",
+            "sid": "S-1-5-21-3623811015-3361044348-30300820-1011",
+            "enabled": true,
+            "password": "x",
+            "passwordRequired": true,
+            "userMayChangePassword": true,
+            "passwordLastSet": "2026-12-22T17:16:12.578Z",
+            "lastLogon": null,
+            "builtIn": false,
+            "passwordHistory": [],
+            "failedLogonCount": 0,
+            "lockedUntil": null,
+            "accountExpires": null
+          },
+          {
+            "name": "sophie",
+            "fullName": "Sophie Roux",
+            "description": "Comptable",
+            "sid": "S-1-5-21-3623811015-3361044348-30300820-1012",
+            "enabled": true,
+            "password": "x",
+            "passwordRequired": true,
+            "userMayChangePassword": true,
+            "passwordLastSet": "2026-12-22T17:16:12.590Z",
+            "lastLogon": null,
+            "builtIn": false,
+            "passwordHistory": [],
+            "failedLogonCount": 0,
+            "lockedUntil": null,
+            "accountExpires": null
+          }
+        ],
+        "groups": [
+          {
+            "name": "Administrators",
+            "description": "Administrators have complete and unrestricted access to the computer/domain",
+            "sid": "S-1-5-32-544",
+            "members": [
+              "Administrator",
+              "adm-tech"
+            ],
+            "builtIn": true
+          },
+          {
+            "name": "Users",
+            "description": "Users are prevented from making accidental or intentional system-wide changes",
+            "sid": "S-1-5-32-545",
+            "members": [
+              "marie",
+              "paul",
+              "adm-tech",
+              "julien",
+              "sophie"
+            ],
+            "builtIn": true
+          },
+          {
+            "name": "Comptables",
+            "description": "Personnel de la comptabilite",
+            "sid": "S-1-5-21-3623811015-3361044348-30300820-1009",
+            "members": [
+              "marie",
+              "sophie"
+            ],
+            "builtIn": false
+          }
+        ],
+        "nextRid": 1013,
+        "passwords": {
+          "Administrator": "Le-coffre-du-cabinet-est-ferme-2024",
+          "marie": "Trois-cafes-sans-sucre!",
+          "paul": "Le-chat-de-Marie-dort!",
+          "adm-tech": "Cle-du-placard-a-balais-42",
+          "julien": "Des-velos-pour-tous-2024",
+          "sophie": "Un-bureau-pres-de-la-fenetre!"
+        },
+        "removedUsers": [
+          "User",
+          "alice",
+          "bob",
+          "carl",
+          "dave"
+        ]
+      },
+      "windowsSecurity": {
+        "accounts": {
+          "maxPasswordAge": 365,
+          "minPasswordLength": 12,
+          "passwordHistoryLength": 24,
+          "lockoutThreshold": 5,
+          "lockoutDurationMinutes": 15,
+          "lockoutWindowMinutes": 15
+        },
+        "userRights": {
+          "SeDenyNetworkLogonRight": [
+            "S-1-5-21-3623811015-3361044348-30300820-500",
+            "S-1-5-21-3623811015-3361044348-30300820-501"
+          ]
+        },
+        "smbServer": {
+          "RequireSecuritySignature": true
+        }
+      },
+      "windowsDnsServers": [
+        {
+          "interface": "eth0",
+          "servers": [
+            "192.168.20.1"
+          ]
+        }
+      ],
+      "registry": {
+        "removedKeys": [
+          "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\sshd"
+        ],
+        "values": [
+          {
+            "path": "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters",
+            "name": "SearchList",
+            "value": "arpege.lan"
+          },
+          {
+            "path": "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server",
+            "name": "fDenyTSConnections",
+            "value": 0
+          }
+        ]
+      },
+      "windowsCapabilities": {
+        "added": [],
+        "removed": [
+          "OpenSSH.Server~~~~0.0.1.0"
+        ]
+      },
+      "windowsFirewallRules": {
+        "rules": [
+          {
+            "description": "",
+            "enabled": true,
+            "action": "Allow",
+            "direction": "Inbound",
+            "profile": "Any",
+            "localPort": "445",
+            "remotePort": "Any",
+            "localAddress": "Any",
+            "remoteAddress": "Any",
+            "builtIn": true,
+            "name": "FPS-SMB-In-TCP",
+            "displayName": "File and Printer Sharing (SMB-In)",
+            "group": "File and Printer Sharing",
+            "protocol": "TCP"
+          },
+          {
+            "description": "",
+            "enabled": true,
+            "action": "Allow",
+            "direction": "Outbound",
+            "profile": "Any",
+            "localPort": "Any",
+            "remotePort": "445",
+            "localAddress": "Any",
+            "remoteAddress": "Any",
+            "builtIn": true,
+            "name": "FPS-SMB-Out-TCP",
+            "displayName": "File and Printer Sharing (SMB-Out)",
+            "group": "File and Printer Sharing",
+            "protocol": "TCP"
+          },
+          {
+            "description": "",
+            "enabled": true,
+            "action": "Allow",
+            "direction": "Inbound",
+            "profile": "Any",
+            "localPort": "139",
+            "remotePort": "Any",
+            "localAddress": "Any",
+            "remoteAddress": "Any",
+            "builtIn": true,
+            "name": "FPS-NB_Session-In-TCP",
+            "displayName": "File and Printer Sharing (NB-Session-In)",
+            "group": "File and Printer Sharing",
+            "protocol": "TCP"
+          },
+          {
+            "description": "",
+            "enabled": true,
+            "action": "Allow",
+            "direction": "Outbound",
+            "profile": "Any",
+            "localPort": "Any",
+            "remotePort": "139",
+            "localAddress": "Any",
+            "remoteAddress": "Any",
+            "builtIn": true,
+            "name": "FPS-NB_Session-Out-TCP",
+            "displayName": "File and Printer Sharing (NB-Session-Out)",
+            "group": "File and Printer Sharing",
+            "protocol": "TCP"
+          },
+          {
+            "description": "",
+            "enabled": true,
+            "action": "Allow",
+            "direction": "Inbound",
+            "profile": "Any",
+            "localPort": "137",
+            "remotePort": "Any",
+            "localAddress": "Any",
+            "remoteAddress": "Any",
+            "builtIn": true,
+            "name": "FPS-NB_Name-In-UDP",
+            "displayName": "File and Printer Sharing (NB-Name-In)",
+            "group": "File and Printer Sharing",
+            "protocol": "UDP"
+          },
+          {
+            "description": "",
+            "enabled": true,
+            "action": "Allow",
+            "direction": "Outbound",
+            "profile": "Any",
+            "localPort": "Any",
+            "remotePort": "137",
+            "localAddress": "Any",
+            "remoteAddress": "Any",
+            "builtIn": true,
+            "name": "FPS-NB_Name-Out-UDP",
+            "displayName": "File and Printer Sharing (NB-Name-Out)",
+            "group": "File and Printer Sharing",
+            "protocol": "UDP"
+          },
+          {
+            "description": "",
+            "enabled": true,
+            "action": "Allow",
+            "direction": "Inbound",
+            "profile": "Any",
+            "localPort": "138",
+            "remotePort": "Any",
+            "localAddress": "Any",
+            "remoteAddress": "Any",
+            "builtIn": true,
+            "name": "FPS-NB_Datagram-In-UDP",
+            "displayName": "File and Printer Sharing (NB-Datagram-In)",
+            "group": "File and Printer Sharing",
+            "protocol": "UDP"
+          },
+          {
+            "description": "",
+            "enabled": true,
+            "action": "Allow",
+            "direction": "Outbound",
+            "profile": "Any",
+            "localPort": "Any",
+            "remotePort": "138",
+            "localAddress": "Any",
+            "remoteAddress": "Any",
+            "builtIn": true,
+            "name": "FPS-NB_Datagram-Out-UDP",
+            "displayName": "File and Printer Sharing (NB-Datagram-Out)",
+            "group": "File and Printer Sharing",
+            "protocol": "UDP"
+          },
+          {
+            "description": "",
+            "enabled": true,
+            "action": "Allow",
+            "direction": "Inbound",
+            "profile": "Any",
+            "localPort": "5355",
+            "remotePort": "Any",
+            "localAddress": "Any",
+            "remoteAddress": "LocalSubnet",
+            "builtIn": true,
+            "name": "FPS-LLMNR-In-UDP",
+            "displayName": "File and Printer Sharing (LLMNR-UDP-In)",
+            "group": "File and Printer Sharing",
+            "protocol": "UDP"
+          },
+          {
+            "description": "",
+            "enabled": true,
+            "action": "Allow",
+            "direction": "Outbound",
+            "profile": "Any",
+            "localPort": "Any",
+            "remotePort": "5355",
+            "localAddress": "Any",
+            "remoteAddress": "LocalSubnet",
+            "builtIn": true,
+            "name": "FPS-LLMNR-Out-UDP",
+            "displayName": "File and Printer Sharing (LLMNR-UDP-Out)",
+            "group": "File and Printer Sharing",
+            "protocol": "UDP"
+          },
+          {
+            "description": "",
+            "enabled": true,
+            "action": "Allow",
+            "direction": "Inbound",
+            "profile": "Any",
+            "localPort": "Any",
+            "remotePort": "Any",
+            "localAddress": "Any",
+            "remoteAddress": "Any",
+            "builtIn": true,
+            "name": "FPS-ICMP4-ERQ-In",
+            "displayName": "File and Printer Sharing (Echo Request - ICMPv4-In)",
+            "group": "File and Printer Sharing",
+            "protocol": "ICMPv4",
+            "icmpType": "8"
+          },
+          {
+            "description": "",
+            "enabled": true,
+            "action": "Allow",
+            "direction": "Outbound",
+            "profile": "Any",
+            "localPort": "Any",
+            "remotePort": "Any",
+            "localAddress": "Any",
+            "remoteAddress": "Any",
+            "builtIn": true,
+            "name": "FPS-ICMP4-ERQ-Out",
+            "displayName": "File and Printer Sharing (Echo Request - ICMPv4-Out)",
+            "group": "File and Printer Sharing",
+            "protocol": "ICMPv4",
+            "icmpType": "8"
+          },
+          {
+            "description": "",
+            "enabled": true,
+            "action": "Allow",
+            "direction": "Inbound",
+            "profile": "Any",
+            "localPort": "Any",
+            "remotePort": "Any",
+            "localAddress": "Any",
+            "remoteAddress": "Any",
+            "builtIn": true,
+            "name": "FPS-ICMP6-ERQ-In",
+            "displayName": "File and Printer Sharing (Echo Request - ICMPv6-In)",
+            "group": "File and Printer Sharing",
+            "protocol": "ICMPv6",
+            "icmpType": "128"
+          },
+          {
+            "description": "",
+            "enabled": true,
+            "action": "Allow",
+            "direction": "Outbound",
+            "profile": "Any",
+            "localPort": "Any",
+            "remotePort": "Any",
+            "localAddress": "Any",
+            "remoteAddress": "Any",
+            "builtIn": true,
+            "name": "FPS-ICMP6-ERQ-Out",
+            "displayName": "File and Printer Sharing (Echo Request - ICMPv6-Out)",
+            "group": "File and Printer Sharing",
+            "protocol": "ICMPv6",
+            "icmpType": "128"
+          },
+          {
+            "description": "",
+            "enabled": true,
+            "action": "Allow",
+            "direction": "Inbound",
+            "profile": "Any",
+            "localPort": "3389",
+            "remotePort": "Any",
+            "localAddress": "Any",
+            "remoteAddress": "Any",
+            "builtIn": true,
+            "name": "RemoteDesktop-UserMode-In-TCP",
+            "displayName": "Remote Desktop - User Mode (TCP-In)",
+            "group": "Remote Desktop",
+            "protocol": "TCP"
+          }
+        ],
+        "removed": [
+          "OpenSSH-Server-In-TCP"
+        ]
+      }
+    },
+    {
+      "id": "1797958804779-7",
+      "type": "linux-server",
+      "name": "SRV-SAUVEGARDE",
+      "x": 720,
+      "y": 420,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:44",
+          "ipAddress": "192.168.20.20",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:45"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:46"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:47"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "srv-sauvegarde",
+      "defaultGateway": "192.168.20.1",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "srv-sauvegarde\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFp5MkzbErKiBn5o4cO7UiBmF3MC3+Ap7NNu2/quNtF1BXFFB+KLb0alUiGkE4opLQ5uhBP9U7vVwSP3TXD5Pq8= root@Server1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQRaeTJM2xKyogZ+aOHDu1IgZhdzAt/g\nKezTbtv6rjbRdQVxRQfii29GpVIhpBOKKS0OboQT/VO71cEj901w+T6vAAAAqG4nOpBuJz\nqQAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFp5MkzbErKiBn5o\n4cO7UiBmF3MC3+Ap7NNu2/quNtF1BXFFB+KLb0alUiGkE4opLQ5uhBP9U7vVwSP3TXD5Pq\n8AAAAgb8mcFna5l5Y8Mea4GSJaNQdahZPq40theH6ISunuLwcAAAAMcm9vdEBTZXJ2ZXIx\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH7gTyzyiPr9xeqGsaDfkP8/RKVE39m3ooaCn3F0v9HR root@Server1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACB+4E8s8oj6/cXqhrGg35D/P0SlRN/Zt6KGgp9xdL/R0QAAAJDUeGsW1Hhr\nFgAAAAtzc2gtZWQyNTUxOQAAACB+4E8s8oj6/cXqhrGg35D/P0SlRN/Zt6KGgp9xdL/R0Q\nAAAECVbldh15R7HP4TujAZol7T+TcN2kMXPLrgYzNnxgobQn7gTyzyiPr9xeqGsaDfkP8/\nRKVE39m3ooaCn3F0v9HRAAAADHJvb3RAU2VydmVyMQE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tsrv-sauvegarde\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/resolv.conf",
+          "content": "# This file is managed by systemd-networkd.\n# Do not edit.\nsearch arpege.lan\nnameserver 192.168.20.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=3db8bdbd-ffa1-cca5-0fee-089e920ca5b9 / ext4 relatime,errors=remount-ro 0 1\nUUID=3ab8b904-cfc0-a977-f5c8-f25174905412 /boot ext4 defaults 0 2\nUUID=35b6728e-3b64-c823-cb27-3497109c3770 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "622e0d9c2920a59daab5b19f50ecd50c\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [192.168.20.20/24]\n      routes:\n        - to: default\n          via: 192.168.20.1\n      nameservers:\n        addresses: [192.168.20.1]\n        search: [arpege.lan]\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/tmp/clients.csv",
+          "content": "id;client;solde\n1;Boulangerie Dupain;1250.40\n2;Garage Moteur;8790.00\n3;Cabinet Lumiere;430.15\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/tmp/factures.csv",
+          "content": "id;montant\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/tmp/nouveau.csv",
+          "content": "id;montant\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/chrony/chrony.drift",
+          "content": "            0.000000       1000000.000000\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/26044a6900a2264d3e8c01145e76864f"
+      ]
+    },
+    {
+      "id": "1797958804779-8",
+      "type": "linux-pc",
+      "name": "PC-PIRATE",
+      "x": 820,
+      "y": 80,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:48",
+          "ipAddress": "203.0.113.66",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:49"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:4a"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:4b"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "pc-pirate",
+      "defaultGateway": "203.0.113.1",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "pc-pirate\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBMEXMzVt3fc0ScWE4wv/ENRW/NAzazvMlqPzcSMBGYLgiu9eBaf8qBhw7FlVIwVdWEdj52QzMSwuFz51NtnhWpc= root@PC3\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQTBFzM1bd33NEnFhOML/xDUVvzQM2s7\nzJaj83EjARmC4IrvXgWn/KgYcOxZVSMFXVhHY+dkMzEsLhc+dTbZ4VqXAAAAoEG3sMpBt7\nDKAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBMEXMzVt3fc0ScWE\n4wv/ENRW/NAzazvMlqPzcSMBGYLgiu9eBaf8qBhw7FlVIwVdWEdj52QzMSwuFz51NtnhWp\ncAAAAgVC/eE3tbCEL/I8cJam+7J1tRrPh7zcS+17n6EN8R6sQAAAAIcm9vdEBQQzM=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFUgsDUsT/qYWWs1NNXS1tKDHECb4vEackn0AFVvPUGO root@PC3\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACBVILA1LE/6mFlrNTTV0tbSgxxAm+LxGnJJ9ABVbz1BjgAAAJCpPxRQqT8U\nUAAAAAtzc2gtZWQyNTUxOQAAACBVILA1LE/6mFlrNTTV0tbSgxxAm+LxGnJJ9ABVbz1Bjg\nAAAEDZGcN6IFKgn2xGb91rGB2FAKij6egQmvLxh2v5V+4DRlUgsDUsT/qYWWs1NNXS1tKD\nHECb4vEackn0AFVvPUGOAAAACHJvb3RAUEMzAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tpc-pirate\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=01c7465d-5a37-4a65-0710-5dcb09c2cf4d / ext4 relatime,errors=remount-ro 0 1\nUUID=fec741a4-03a6-c27b-0cb0-a09165452304 /boot ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "57f6e944cc8ef489d8846797d9c778c8\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [203.0.113.66/24]\n      routes:\n        - to: default\n          via: 203.0.113.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/tmp/clients.csv",
+          "content": "id;client;solde\n1;Boulangerie Dupain;1250.40\n2;Garage Moteur;8790.00\n3;Cabinet Lumiere;430.15\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/chrony/chrony.drift",
+          "content": "            0.000000       1000000.000000\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/f15c06931add1e9d43ad9f85962700a3"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "sourceDeviceId": "1797958804779-1",
+      "sourceInterfaceId": "GigabitEthernet0/0",
+      "targetDeviceId": "1797958804779-2",
+      "targetInterfaceId": "FastEthernet0/1",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797958804779-1",
+      "sourceInterfaceId": "GigabitEthernet0/1",
+      "targetDeviceId": "1797958804779-3",
+      "targetInterfaceId": "FastEthernet0/1",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797958804779-1",
+      "sourceInterfaceId": "GigabitEthernet0/2",
+      "targetDeviceId": "1797958804779-8",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797958804779-4",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797958804779-2",
+      "targetInterfaceId": "FastEthernet0/2",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797958804779-5",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797958804779-2",
+      "targetInterfaceId": "FastEthernet0/3",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797958804779-6",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797958804779-3",
+      "targetInterfaceId": "FastEthernet0/2",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797958804779-7",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797958804779-3",
+      "targetInterfaceId": "FastEthernet0/3",
+      "type": "ethernet"
+    }
+  ]
+}

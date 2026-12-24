@@ -121,7 +121,7 @@ describe('diagnose vpn tunnel up', () => {
     const { sh } = site('FGT', '192.168.1', '203.0.113.1', 0);
 
     const sortie = sh.execute('diagnose vpn tunnel up zorglub');
-    expect(sortie).toContain('"zorglub" does not exist');
+    expect(sortie).toContain('Unknown phase2: zorglub');
     expect(sortie).not.toContain('did not come up');
   });
 

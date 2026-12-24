@@ -119,9 +119,9 @@ describe('les objets predefinis sont des entrees de leur table', () => {
 
     const vue = sh.execute('show firewall service custom').split('\n');
     const debut = vue.findIndex(l => l.includes('edit "DNS"'));
-    expect(vue.slice(debut, debut + 3).join('\n'))
+    expect(vue.slice(debut, debut + 6).join('\n'))
       .toContain('set tcp-portrange 53');
-    expect(vue.slice(debut, debut + 3).join('\n'))
+    expect(vue.slice(debut, debut + 6).join('\n'))
       .toContain('set udp-portrange 53');
   });
 
@@ -137,8 +137,10 @@ describe('les objets predefinis sont des entrees de leur table', () => {
   it('`get firewall service custom HTTP` decrit le service', () => {
     const { sh } = laboratoire();
 
-    const vue = sh.execute('get firewall service custom HTTP');
-    expect(vue).toContain('name                : "HTTP"');
+    sh.execute('config firewall service custom');
+    sh.execute('edit HTTP');
+    const vue = sh.execute('get');
+    expect(vue).toContain('name                : HTTP');
     expect(vue).toContain('tcp-portrange       : 80');
   });
 
@@ -146,9 +148,9 @@ describe('les objets predefinis sont des entrees de leur table', () => {
     const { sh } = laboratoire();
 
     expect(sh.execute('show firewall address')).toContain('edit "all"');
-    expect(sh.execute('show firewall address')).toContain('set subnet 0.0.0.0 0.0.0.0');
+    expect(sh.execute('show full-configuration firewall address all')).toContain('set subnet 0.0.0.0 0.0.0.0');
     expect(sh.execute('show firewall address6')).toContain('edit "all6"');
-    expect(sh.execute('show firewall address6')).toContain('set ip6 ::/0');
+    expect(sh.execute('show full-configuration firewall address6 all6')).toContain('set ip6 ::/0');
   });
 
   it('une politique nomme un service predefini', () => {

@@ -46,10 +46,10 @@ async function lab(scheduleTimeout: boolean) {
     'set schedule "window"', ...(scheduleTimeout ? ['set schedule-timeout enable'] : []),
     'next', 'end',
   ]) sh.execute(line);
-  await runOn(pc, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
-  await runOn(target, ['ip link set eth0 up', 'ip addr add 203.0.113.10/24 dev eth0',
-    'ip route add default via 203.0.113.1']);
+  await runOn(pc, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(target, ['sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.10/24 dev eth0',
+    'sudo ip route add default via 203.0.113.1']);
   target.getTcpStack().listen(9000, { onAccept: () => undefined });
   pc.getTcpStack().connect('203.0.113.10', 9000);
   const sessions = () => sh.execute('diagnose sys session list');

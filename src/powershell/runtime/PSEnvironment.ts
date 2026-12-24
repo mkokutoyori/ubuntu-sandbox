@@ -8,6 +8,8 @@
  *   - $env: variables are stored in a dedicated env map on the root scope.
  */
 
+import { asHashtable } from './PSHashtable';
+
 export type PSValue =
   | null
   | undefined
@@ -177,17 +179,18 @@ export class PSEnvironment {
 
 // ─── Built-in Variable Initialiser ───────────────────────────────────────────
 
-/** Seeds the global scope with PowerShell built-in automatic variables. */
-export function seedBuiltins(env: PSEnvironment): void {
-  env.set('true',  true);
-  env.set('false', false);
-  env.set('null',  null);
+export const POWERSHELL_PROCESS_ID = 1234;
+export const POWERSHELL_HOME = 'C:\\Program Files\\PowerShell\\7';
+export const POWERSHELL_HOST_APPLICATION = `${POWERSHELL_HOME}\\pwsh.exe`;
 
+const CLIENT_RELEASE = '10.0.22631';
+
+export function psVersionTable(release = CLIENT_RELEASE): Record<string, PSValue> {
   const version = {
     Major: 7, Minor: 6, Patch: 0, PreReleaseLabel: null, BuildLabel: null,
     toString() { return '7.6.0'; },
   } as unknown as PSValue;
-  env.set('PSVersionTable', {
+  return asHashtable({
     PSVersion: version,
     PSEdition: 'Core',
     GitCommitId: '7.6.0',
@@ -196,12 +199,27 @@ export function seedBuiltins(env: PSEnvironment): void {
     PSRemotingProtocolVersion: '2.3',
     WSManStackVersion: '3.0',
     Platform: 'Win32NT',
-    OS: 'Microsoft Windows 10.0.19045',
+    OS: `Microsoft Windows ${release}`,
   } as Record<string, PSValue>);
+}
+
+export function seedProfilePaths(env: PSEnvironment, userProfile: string): void {
+  env.set('HOME', userProfile);
+  env.set('PROFILE', `${userProfile}\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1`);
+}
+
+/** Seeds the global scope with PowerShell built-in automatic variables. */
+export function seedBuiltins(env: PSEnvironment, userProfile = 'C:\\Users\\User'): void {
+  env.set('true',  true);
+  env.set('false', false);
+  env.set('null',  null);
+
+  env.set('PSVersionTable', psVersionTable());
   env.set('IsWindows', true);
   env.set('IsLinux', false);
   env.set('IsMacOS', false);
   env.set('IsCoreCLR', true);
+  env.set('PSUICulture', 'en-US');
 
   env.set('PSScriptRoot', '');
   env.set('PSCommandPath', '');
@@ -229,12 +247,11 @@ export function seedBuiltins(env: PSEnvironment): void {
   env.set('ProgressPreference',    'Continue');
 
   // Automatic path variables (generic defaults; host overrides via envVarHook)
-  env.set('HOME',    'C:\\Users\\User');
-  env.set('PSHOME',  'C:\\Program Files\\PowerShell\\7');
-  env.set('PROFILE', 'C:\\Users\\User\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1');
+  seedProfilePaths(env, userProfile);
+  env.set('PSHOME',  POWERSHELL_HOME);
 
   // Process / context automatic variables
-  env.set('PID', 1234 as PSValue);
+  env.set('PID', POWERSHELL_PROCESS_ID as PSValue);
   env.set('ExecutionContext', { SessionState: { Path: { CurrentLocation: { Path: 'C:\\' } } } } as unknown as PSValue);
   env.set('MyInvocation', { MyCommand: { Name: '<ScriptBlock>' } } as unknown as PSValue);
   env.set('PWD', { Path: 'C:\\', ProviderPath: 'C:\\', Provider: 'FileSystem' } as unknown as PSValue);

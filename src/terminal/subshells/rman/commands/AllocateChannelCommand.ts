@@ -10,6 +10,9 @@
 import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
+import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStack } from '../core/RmanMessages';
+import { formatFailureTime, rmanWall } from '../core/pureUtils';
+import { rememberChannelOptions } from '../core/channelAllocation';
 
 export class AllocateChannelCommand implements IRmanCommand<string[]> {
   readonly name = 'ALLOCATE CHANNEL';
@@ -17,14 +20,18 @@ export class AllocateChannelCommand implements IRmanCommand<string[]> {
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     const alias = args[0];
     const deviceType = (args[1] ?? 'DISK').toUpperCase() as 'DISK' | 'SBT';
-    if (!alias) return err({ code: 'RMAN_00558', message: 'ALLOCATE CHANNEL requires an alias' });
+    if (!alias) return err(rmanFailure(RMAN_ERRORS.RMAN_00558_ALLOCATE_ALIAS));
     if (!cmdCtx.pool || !cmdCtx.userChannels) {
-      return err({ code: 'RMAN_00558', message: 'ALLOCATE CHANNEL requires a session pool' });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_00558_ALLOCATE_POOL));
+    }
+    if (cmdCtx.userChannels.has(alias)) {
+      return err(rmanStack(rmanMessage(RMAN_ERRORS.RMAN_03002_FAILURE_AT, 'allocate', formatFailureTime(rmanWall(cmdCtx.ctx))), rmanMessage(RMAN_ERRORS.RMAN_06013, alias)));
     }
     const r = cmdCtx.pool.allocate(alias);
     if (!r.ok) return r as Result<string[], RmanError>;
     const handle = r.value;
     cmdCtx.userChannels.set(alias, handle);
+    rememberChannelOptions(handle, args[2] ?? '');
     return ok([
       `allocated channel: ${alias}`,
       `channel ${alias}: SID=${handle.sid} device type=${deviceType}`,

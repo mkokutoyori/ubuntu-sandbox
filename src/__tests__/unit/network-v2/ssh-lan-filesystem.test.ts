@@ -105,7 +105,7 @@ describe('SSH LAN — filesystem coherence (BRD SSH-04 / SSH-05)', () => {
       'echo "moveme" > /tmp/before.txt',
       'mv /tmp/before.txt /tmp/after.txt',
       'cat /tmp/after.txt',
-      'ls /tmp/before.txt',
+      'ls /tmp/before.txt 2>&1',
     ]);
     expect(out[2].trim()).toBe('moveme');
     expect(out[3].toLowerCase()).toContain('no such');
@@ -157,7 +157,7 @@ describe('SSH LAN — filesystem coherence (BRD SSH-04 / SSH-05)', () => {
   // 13
   it('S13 — `cat` of a missing file returns OpenSSH-style error', async () => {
     const result = await sshExec(lan.pc1, PC2_IP, 'cat /tmp/does-not-exist');
-    expect(result.stdout.toLowerCase()).toContain('no such');
+    expect(result.stderr.toLowerCase()).toContain('no such');
   });
 
   // 14
@@ -201,7 +201,7 @@ describe('SSH LAN — filesystem coherence (BRD SSH-04 / SSH-05)', () => {
   it('S17 — independent VFS: a file created on PC2 is invisible on PC3', async () => {
     await sshExec(lan.pc1, PC2_IP, 'echo onlypc2 > /tmp/island.txt');
     const onPc3 = await sshExec(lan.pc1, PC3_IP, 'cat /tmp/island.txt');
-    expect(onPc3.stdout.toLowerCase()).toContain('no such');
+    expect(onPc3.stderr.toLowerCase()).toContain('no such');
   });
 
   // 18
@@ -218,7 +218,7 @@ describe('SSH LAN — filesystem coherence (BRD SSH-04 / SSH-05)', () => {
       'touch /tmp/full/x',
     ]);
     const out = await sshExec(lan.pc1, PC2_IP, 'rmdir /tmp/full');
-    expect(out.stdout.toLowerCase()).toMatch(/not empty|failed to remove|failure/);
+    expect(out.stderr.toLowerCase()).toMatch(/not empty|failed to remove|failure/);
   });
 
   // 20

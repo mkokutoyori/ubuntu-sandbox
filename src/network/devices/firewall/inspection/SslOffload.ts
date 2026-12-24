@@ -4,11 +4,12 @@ import { encodeRecords, decodeRecords, attachTlsRecordPump } from '../../../http
 import { encryptApplicationData, decryptApplicationData } from '../../../http/https/ApplicationDataCipher';
 import type { TlsRecord } from '../../../tls/recordLayer';
 import type { X509Certificate } from '../../../pki/X509Certificate';
+import { CertificateVerifier } from '../../../pki/CertificateVerifier';
 import type { LocalCertificate } from '../vpn/CertificateStore';
 import type { RealServerChoice } from '../nat/RealServerPool';
 import { binaryStringToBytes, bytesToBinaryString } from '@/crypto/encoding';
 import { TcpInterceptor } from './TcpInterceptor';
-import { openTlsUpstream } from './TlsUpstream';
+import { openTlsUpstream, isClientCertificateStop } from './TlsUpstream';
 
 export type SslOffloadMode = 'half' | 'full';
 
@@ -17,6 +18,7 @@ export interface SslOffloadVip {
   readonly ports: readonly number[];
   readonly mode: SslOffloadMode;
   readonly certificate: string;
+  readonly clientCertificate?: { readonly emptyAction: 'accept' | 'block' };
   readonly pickServer: () => RealServerChoice | undefined;
 }
 
@@ -26,6 +28,7 @@ export interface SslOffloadDeps {
   readonly trustAnchors: () => readonly X509Certificate[];
   readonly claimPort?: (port: number) => void;
   readonly releasePort?: (port: number) => void;
+  readonly onUnclaimed?: (socket: TcpSocket) => void;
   readonly onOffloaded?: (vip: string, server: string) => void;
 }
 
@@ -57,6 +60,11 @@ export class SslOffload extends TcpInterceptor<SslOffloadVip> {
       serverCert: certificate.certificate,
       serverPrivateKey: certificate.privateKey,
       alpnProtocols: ['http/1.1'],
+      ...(vip.clientCertificate === undefined ? {} : {
+        requestClientCert: true,
+        verifier: new CertificateVerifier({ trustAnchors: this.deps.trustAnchors() }),
+        clientCertPolicy: vip.clientCertificate.emptyAction === 'accept' ? 'optional' as const : 'strict' as const,
+      }),
     });
 
     let backend: Backend | null = null;
@@ -124,7 +132,7 @@ export class SslOffload extends TcpInterceptor<SslOffloadVip> {
   private openEncrypted(choice: RealServerChoice): Backend | null {
     const upstream = openTlsUpstream(
       this.deps.tcp(), this.deps.trustAnchors(), choice.address, choice.port);
-    if (!upstream) return null;
+    if (!upstream || isClientCertificateStop(upstream)) return null;
 
     let sent = 0;
     let received = 0;

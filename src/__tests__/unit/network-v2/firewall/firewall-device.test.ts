@@ -54,10 +54,10 @@ async function buildLab() {
   zones.assignInterface('trust', 'ethernet1/1');
   zones.assignInterface('untrust', 'ethernet1/2');
 
-  await run(h1, ['ip link set eth0 up', 'ip addr add 10.0.1.10/24 dev eth0',
-    'ip route add default via 10.0.1.1']);
-  await run(h2, ['ip link set eth0 up', 'ip addr add 10.0.2.10/24 dev eth0',
-    'ip route add default via 10.0.2.1']);
+  await run(h1, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.1.10/24 dev eth0',
+    'sudo ip route add default via 10.0.1.1']);
+  await run(h2, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.2.10/24 dev eth0',
+    'sudo ip route add default via 10.0.2.1']);
 
   return { fw, h1, h2 };
 }

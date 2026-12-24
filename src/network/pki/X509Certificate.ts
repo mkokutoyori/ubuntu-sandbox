@@ -1,4 +1,4 @@
-import { PkiKeyPair, type PkiPrivateKey, type PkiPublicKey } from './PkiKeyPair';
+import { PkiKeyPair, signatureAlgorithmOf, type PkiPrivateKey, type PkiPublicKey, type PkiSignatureAlgorithm } from './PkiKeyPair';
 import { IPAddress, IPv6Address } from '@/network/core/types';
 import { canonicalSerial, tbsBytesOf } from './der/X509Der';
 import { canonicalDistinguishedName } from './der/DistinguishedName';
@@ -11,7 +11,7 @@ export interface X509CertificateFields {
   readonly notBefore: number;
   readonly notAfter: number;
   readonly publicKey: PkiPublicKey;
-  readonly signatureAlgorithm: 'sha256WithRSAEncryption' | 'ecdsa-with-SHA256';
+  readonly signatureAlgorithm: PkiSignatureAlgorithm;
   readonly extensions?: Readonly<{
     basicConstraints?: { readonly cA: boolean; readonly pathLenConstraint?: number };
     keyUsage?: readonly ('digitalSignature' | 'nonRepudiation' | 'keyEncipherment' | 'dataEncipherment' | 'keyAgreement' | 'keyCertSign' | 'cRLSign' | 'encipherOnly' | 'decipherOnly')[];
@@ -59,10 +59,15 @@ export function normalizeCertificateFields(fields: X509CertificateFields): X509C
 }
 
 export function signCertificate(fields: X509CertificateFields, privateKey: PkiPrivateKey): X509Certificate {
-  const normalized = normalizeCertificateFields(fields);
+  const normalized = normalizeCertificateFields({ ...fields, signatureAlgorithm: signatureAlgorithmOf(privateKey.algorithm) });
   return { ...normalized, signature: PkiKeyPair.sign(privateKey, tbsBytesOf(normalized)) };
 }
 
 export function isSelfSigned(cert: X509Certificate): boolean {
   return cert.subject === cert.issuer;
+}
+
+export function commonNameOf(subject: string): string | undefined {
+  const found = /(?:^|,)\s*CN=((?:\\.|[^,])*)/.exec(subject);
+  return found === null ? undefined : found[1].replace(/\\(.)/g, '$1');
 }

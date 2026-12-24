@@ -16,7 +16,7 @@ describe('-j MARK sets a readable, non-terminal mark', () => {
     srv.powerOn();
     await srv.executeCommand('iptables -t mangle -A PREROUTING -j MARK --set-mark 0x1');
     const out = await srv.executeCommand('iptables -t mangle -S PREROUTING');
-    expect(out).toContain('-j MARK --set-mark 0x1');
+    expect(out).toContain('-j MARK --set-xmark 0x1/0xffffffff');
   });
 
   it('MARK does not terminate chain evaluation — a later rule still decides the verdict', async () => {

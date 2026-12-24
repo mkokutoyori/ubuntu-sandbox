@@ -32,7 +32,7 @@ describe('sshd on Linux: the command line', () => {
     const restore = await lan.editLinuxSshd('PC8', 'Foo bar', 'none');
     const out = await sudo('PC8', '/usr/sbin/sshd -t; echo rc=$?');
     await restore();
-    expect(out).toMatch(/\/etc\/ssh\/sshd_config line \d+: Bad configuration option: Foo/);
+    expect(out).toMatch(/\/etc\/ssh\/sshd_config: line \d+: Bad configuration option: Foo/);
     expect(out).toContain('/etc/ssh/sshd_config: terminating, 1 bad configuration options');
     expect(out).toContain('rc=255');
   });
@@ -342,7 +342,7 @@ describe('sshd on Linux: who may log in', () => {
   });
 
   it('with fail2ban running, the fifth failure is banned by iptables, not by sshd', async () => {
-    await sudo('PC9', 'systemctl restart fail2ban');
+    await sudo('PC9', 'apt install -y fail2ban');
     for (let i = 0; i < 5; i += 1) await lan.run('PC2', `sshpass -p wrong ssh ${NOCHECK} bob@${lan.ip('PC9')} hostname`);
     const refused = await lan.run('PC2', `sshpass -p bob ssh ${NOCHECK} bob@${lan.ip('PC9')} hostname`);
     const rules = await sudo('PC9', 'iptables -L f2b-sshd -n');
@@ -425,7 +425,7 @@ describe('sshd on Windows: the service', () => {
   it('net stop closes the port and net start reopens it', async () => {
     await lan.asWindowsAdministrator('PC10', ['net stop sshd']);
     expect(await lan.run('PC10', 'sc query sshd')).toContain('STOPPED');
-    expect(await login('PC2', 'alice', 'PC10')).toContain('Connection refused');
+    expect(await login('PC2', 'alice', 'PC10')).toContain('Connection timed out');
     await lan.asWindowsAdministrator('PC10', ['net start sshd']);
     expect(lastLine((await login('PC2', 'alice', 'PC10')))).toBe('PC10');
   });
@@ -462,7 +462,7 @@ describe('sshd on Windows: who may log in', () => {
     const bob = await login('PC2', 'bob', 'PC10');
     const alice = await login('PC2', 'alice', 'PC10');
     await restore();
-    expect(bob).toMatch(new RegExp(`bob@${lan.ip('PC10').replace(/\\./g, '\\\\.')}: Permission denied \\(publickey,password`));
+    expect(bob).toContain(lan.passwordRefusal('PC2', 'bob', 'PC10'));
     expect(lastLine(alice)).toBe('PC10');
   });
 
@@ -499,13 +499,13 @@ describe('sshd on Windows: who may log in', () => {
     await restore();
   });
 
-  it('Port moves the listener: the old port is refused, the new one answers', async () => {
+  it('Port moves the listener: the old port goes silent, the new one answers', async () => {
     const restore = await lan.editWindowsSshd('PC10', 'Port 2022');
     const moved = await login('PC2', 'alice', 'PC10', 'hostname', '-p 2022');
     const old = await login('PC2', 'alice', 'PC10');
     await restore();
     expect(lastLine(moved)).toBe('PC10');
-    expect(old).toContain('Connection refused');
+    expect(old).toContain('Connection timed out');
   });
 
   it('ForceCommand replaces what the client asked for', async () => {

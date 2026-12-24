@@ -44,7 +44,7 @@ import {
 } from '../certificate/SshCertificate';
 import { lineMatchesName, parseKnownHostsLines } from '../hostkey/KnownHostsLines';
 import {
-  keygenBlobDigest, keygenPrivateKey, sshPublicKeyBlob, sshPublicKeyFromBlob, sshKeyTypeLabel,
+  keygenBlobDigest, keygenLoadPrivate, type SshPrivateKey, sshPublicKeyBlob, sshPublicKeyFromBlob, sshKeyTypeLabel,
 } from '@/network/devices/linux/network/SshKeygenMaterial';
 import { base64ToBytes, bytesToBase64 } from '@/crypto/encoding';
 import type {
@@ -59,7 +59,7 @@ import type { IHostKeyVerificationStrategy } from '../hostkey/IHostKeyVerificati
 import { SshKnownHosts } from '../hostkey/SshKnownHosts';
 import { createVerificationStrategy } from '../hostkey/VerificationStrategies';
 import { type Result, err, ok, propagateErr } from '../Result';
-import { OPENSSH_CLIENT_AUTHENTICATION, type SshConnectOptions } from '../SshConnectOptions';
+import { OPENSSH_CLIENT_AUTHENTICATION, type SshClientAuthentication, type SshConnectOptions } from '../SshConnectOptions';
 import { SshHostKey } from '../SshHostKey';
 import {
   type ISshInteractionHandler,
@@ -101,6 +101,8 @@ export interface SshSessionDeps {
   readonly localUid: number;
   readonly localGid: number;
   readonly knownHostsPath: string;
+  readonly localFileName?: (path: string) => string;
+  readonly knownHostsRemovalHint?: boolean;
   readonly credentialless?: boolean;
   readonly interactionHandler: ISshInteractionHandler;
   readonly clientIdentification?: string;
@@ -147,6 +149,10 @@ export class SshSession implements ISshSession {
       deps.localUid,
       deps.localGid,
     );
+  }
+
+  private fileName(path: string): string {
+    return this.deps.localFileName?.(path) ?? path;
   }
 
   private knownHostsFor(opts: SshConnectOptions): SshKnownHosts {
@@ -272,7 +278,7 @@ export class SshSession implements ISshSession {
     for (const line of revocation.lines) this.deps.interactionHandler.showWarning(line);
     if (revocation.fatal) {
       this.transition(disconnected('host key revoked'));
-      conn.close();
+      conn.abandon();
       this.conn = null;
       return err({ kind: 'HOST_KEY_REJECTED', host: opts.host, fingerprint: hostKey.fingerprint.toString() });
     }
@@ -281,7 +287,7 @@ export class SshSession implements ISshSession {
     const verifyResult = certificateTrusted ? ok(undefined) : await this.doHostKeyCheck(opts.host, hostKey, opts);
     if (!verifyResult.ok) {
       this.transition(disconnected('host key rejected'));
-      conn.close();
+      conn.abandon();
       this.conn = null;
       return propagateErr(verifyResult);
     }
@@ -290,7 +296,7 @@ export class SshSession implements ISshSession {
     const authResult = await this.doAuthenticate(opts.user, transport, opts);
     if (!authResult.ok) {
       this.transition(disconnected('authentication failed'));
-      conn.close();
+      conn.abandon();
       this.conn = null;
       return propagateErr(authResult);
     }
@@ -469,7 +475,7 @@ export class SshSession implements ISshSession {
       const key = presented.certificate ?? sshPublicKeyFromBlob(presented.plainBlob);
       const verdict = key === null ? { kind: 'ok' as const } : checkRevocation(this.deps.vfs.readFile(opts.revokedHostKeys), key);
       if (key !== null && verdict.kind !== 'ok') {
-        return { lines: [revocationFailureText('Host key', opts.revokedHostKeys, key, verdict)], fatal: true };
+        return { lines: [revocationFailureText('Host key', this.fileName(opts.revokedHostKeys), key, verdict)], fatal: true };
       }
     }
     const strict = opts.strictHostKeyChecking !== 'no';
@@ -576,8 +582,9 @@ export class SshSession implements ISshSession {
           host,
           keyTypeLabel: sshKeyTypeLabel(key.algorithm),
           fingerprint: key.fingerprint.toString(),
-          knownHostsPath,
+          knownHostsPath: this.fileName(knownHostsPath),
           line: knownHostsLineOf(this.deps.vfs.readFile(knownHostsPath) ?? '', host),
+          removalHint: this.deps.knownHostsRemovalHint ?? true,
         }));
         const known = store.get(host);
         return err({
@@ -598,9 +605,12 @@ export class SshSession implements ISshSession {
     const handler = this.deps.interactionHandler;
     const suppliedOnce = opts.password !== undefined || handler.canPromptAgain?.() === false;
     let answersGiven = 0;
+    let promptsLeft = 0;
     const answer = (ask: () => Promise<string>): Promise<string> => {
       answersGiven++;
-      return opts.password !== undefined ? Promise.resolve(opts.password) : ask();
+      const supplied = opts.password;
+      if (supplied === undefined) return ask();
+      return Promise.resolve(typeof supplied === 'function' ? supplied() : supplied);
     };
     let closed = false;
     const offClosed = transport.onClose(() => { closed = true; });
@@ -610,7 +620,11 @@ export class SshSession implements ISshSession {
       interactive: this.deps.credentialless !== true,
       trace: (line) => { this.authTraceLines.push(`debug1: ${line}`); },
     }, {
-      canAnswer: () => !suppliedOnce || answersGiven === 0,
+      canAnswer: () => {
+        if (!suppliedOnce || answersGiven === 0) return true;
+        promptsLeft = opts.authentication.passwordPrompts - answersGiven;
+        return false;
+      },
       password: () => answer(() => handler.promptPassword(user, opts.host)),
       keyboardInteractive: ({ prompt, echo }) => answer(() => {
         const shown = `(${user}@${opts.host}) ${prompt}`;
@@ -625,7 +639,7 @@ export class SshSession implements ISshSession {
     }
     handler.showWarning(userauthFailureLines(outcome, user, opts.host, opts.port));
     return err({
-      kind: 'AUTH_FAILED', user, attemptsLeft: 0,
+      kind: 'AUTH_FAILED', user, attemptsLeft: promptsLeft,
       ...(outcome.kind === 'denied' ? { methods: outcome.methods } : {}),
     });
   }
@@ -678,10 +692,10 @@ export class SshSession implements ISshSession {
       if (offered.has(pair.value.publicKeyContent)) continue;
       const algorithm = userauthSignatureAlgorithm(publicKey);
       identities.push({
-        label: this.identityLabel(path, pair.value.publicKeyContent, publicKey.algorithm),
+        label: this.identityLabel(this.fileName(path), pair.value.publicKeyContent, publicKey.algorithm),
         algorithm,
         publicKey: pair.value.publicKeyContent,
-        sign: () => this.signUserauthRequest(path, user, algorithm, blob),
+        sign: () => this.signUserauthRequest(path, user, algorithm, blob, opts.authentication),
       });
     }
     return identities;
@@ -716,11 +730,11 @@ export class SshSession implements ISshSession {
           return signature === null ? null : bytesToBase64(signature);
         }
         : () => {
-          this.deps.interactionHandler.showWarning(`Load key "${certificatePath}": invalid format`);
+          this.deps.interactionHandler.showWarning(`Load key "${this.fileName(certificatePath)}": invalid format`);
           return null;
         };
     return [{
-      label: `${certificatePath} ${sshKeyTypeLabel(certificate.subject.algorithm)}-CERT ${keygenBlobDigest(encoded, 'sha256') ?? ''} explicit`,
+      label: `${this.fileName(certificatePath)} ${sshKeyTypeLabel(certificate.subject.algorithm)}-CERT ${keygenBlobDigest(encoded, 'sha256') ?? ''} explicit`,
       algorithm,
       publicKey: encoded,
       sign,
@@ -737,43 +751,58 @@ export class SshSession implements ISshSession {
     const algorithm = certificateAlgorithmOf(plainAlgorithm);
     const encoded = bytesToBase64(certificate.blob);
     return [{
-      label: `${certificatePath} ${sshKeyTypeLabel(certificate.subject.algorithm)}-CERT ${keygenBlobDigest(encoded, 'sha256') ?? ''} explicit`,
+      label: `${this.fileName(certificatePath)} ${sshKeyTypeLabel(certificate.subject.algorithm)}-CERT ${keygenBlobDigest(encoded, 'sha256') ?? ''} explicit`,
       algorithm,
       publicKey: encoded,
       sign: () => this.signCertificateRequest(identityPath, user, algorithm, plainAlgorithm, certificate.blob, sshPublicKeyBlob(certificate.subject)),
     }];
   }
 
-  private signCertificateRequest(
+  private async signCertificateRequest(
     path: string, user: string, algorithm: string, plainAlgorithm: string, certificateBlob: Uint8Array, subjectBlob: Uint8Array,
-  ): string | null {
+  ): Promise<string | null> {
     const handler = this.deps.interactionHandler;
-    const key = keygenPrivateKey(this.deps.vfs.readFile(path) ?? '');
-    if (key === null) {
-      handler.showWarning(`Load key "${path}": invalid format`);
-      return null;
-    }
+    const key = await this.loadIdentityFile(path, OPENSSH_CLIENT_AUTHENTICATION);
+    if (key === null) return null;
     if (bytesToBase64(sshPublicKeyBlob(key)) !== bytesToBase64(subjectBlob)) {
-      handler.showWarning(`identity_sign: private key ${path} contents do not match public`);
+      handler.showWarning(`identity_sign: private key ${this.fileName(path)} contents do not match public`);
       return null;
     }
     if (this.sessionId === null) return null;
     return bytesToBase64(signWithAlgorithm(key, plainAlgorithm, userauthSignedData(this.sessionId, user, algorithm, certificateBlob)));
   }
 
-  private signUserauthRequest(path: string, user: string, algorithm: string, blob: Uint8Array): string | null {
+  private async signUserauthRequest(
+    path: string, user: string, algorithm: string, blob: Uint8Array, authentication: SshClientAuthentication,
+  ): Promise<string | null> {
     const handler = this.deps.interactionHandler;
-    const key = keygenPrivateKey(this.deps.vfs.readFile(path) ?? '');
-    if (key === null) {
-      handler.showWarning(`Load key "${path}": invalid format`);
-      return null;
-    }
+    const key = await this.loadIdentityFile(path, authentication);
+    if (key === null) return null;
     if (bytesToBase64(sshPublicKeyBlob(key)) !== bytesToBase64(blob)) {
-      handler.showWarning(`identity_sign: private key ${path} contents do not match public`);
+      handler.showWarning(`identity_sign: private key ${this.fileName(path)} contents do not match public`);
       return null;
     }
     if (this.sessionId === null) return null;
     return bytesToBase64(signUserauth(key, userauthSignedData(this.sessionId, user, algorithm, blob)));
+  }
+
+  private async loadIdentityFile(path: string, authentication: SshClientAuthentication): Promise<SshPrivateKey | null> {
+    const handler = this.deps.interactionHandler;
+    const material = this.deps.vfs.readFile(path) ?? '';
+    const prompt = `Enter passphrase for key '${this.fileName(path).slice(0, 100)}': `;
+    for (let attempt = 0; attempt <= authentication.passwordPrompts; attempt++) {
+      const passphrase = attempt === 0 ? '' : await (handler.promptPassphrase?.(prompt) ?? Promise.resolve(''));
+      if (attempt > 0 && passphrase === '') return null;
+      const loaded = keygenLoadPrivate(material, passphrase);
+      if (loaded.kind === 'key') return loaded.key;
+      if (loaded.kind === 'encrypted' || loaded.kind === 'wrong-passphrase') {
+        if (authentication.batchMode) return null;
+        continue;
+      }
+      handler.showWarning(`Load key "${this.fileName(path)}": ${loaded.kind === 'unsupported-cipher' ? 'key encrypted using unsupported cipher' : 'invalid format'}`);
+      return null;
+    }
+    return null;
   }
 
   private userauthTransport(transport: SshTransport, user: string, closed: () => boolean): UserauthTransport {
@@ -800,7 +829,8 @@ export class SshSession implements ISshSession {
           } else if (type === SSH_MSG_USERAUTH_SUCCESS) {
             finish({ kind: 'success' });
           } else if (type === SSH_MSG_USERAUTH_FAILURE) {
-            finish({ kind: 'failure', methods: decodeUserauthFailure(payload)?.methods ?? '' });
+            const failure = decodeUserauthFailure(payload);
+            finish({ kind: 'failure', methods: failure?.methods ?? '', partial: failure?.partialSuccess === true });
           } else if (type === SSH_MSG_USERAUTH_PK_OK && method === 'publickey') {
             finish({ kind: 'pk_ok' });
           } else if (type === SSH_MSG_USERAUTH_INFO_REQUEST && method === 'keyboard-interactive') {

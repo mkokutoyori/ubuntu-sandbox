@@ -14,11 +14,13 @@ registerView({
     const groups = c.getRlsPolicyGroups ? c.getRlsPolicyGroups() : [];
     return queryResult(
       [
-        col.str('OBJECT_OWNER', 30),
-        col.str('OBJECT_NAME', 30),
-        col.str('POLICY_GROUP', 30),
+        col.str('OBJECT_OWNER', 128),
+        col.str('OBJECT_NAME', 128),
+        col.str('POLICY_GROUP', 128),
+        col.str('COMMON', 3),
+        col.str('INHERITED', 3),
       ],
-      groups.map(g => [g.objectOwner, g.objectName, g.policyGroup])
+      groups.map(g => [g.objectOwner, g.objectName, g.policyGroup, 'NO', 'NO'])
     );
   },
 });

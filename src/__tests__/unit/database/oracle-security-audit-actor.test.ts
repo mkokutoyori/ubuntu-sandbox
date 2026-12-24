@@ -15,6 +15,7 @@ import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { ORACLE_CONFIG } from '@/database/oracle/OracleConfig';
+import { typed } from '../../support/sqlplusTyping';
 
 beforeEach(() => {
   resetCounters();
@@ -29,23 +30,29 @@ function newSession(name: string): SqlPlusSubShell {
 }
 
 function run(sh: SqlPlusSubShell, sql: string): string {
-  return sh.processLine(sql).output.join('\n');
+  return typed(sh, sql);
 }
 
 describe('security audit — connection traces', () => {
-  it('UNIFIED_AUDIT_TRAIL records the SYSDBA logon', () => {
+  it('UNIFIED_AUDIT_TRAIL keeps no LOGON row of a SYSDBA session, and keeps a failed logon', () => {
     const sh = newSession('sec-conn-1');
-    const out = run(sh, `SELECT DBUSERNAME, ACTION_NAME FROM UNIFIED_AUDIT_TRAIL WHERE DBUSERNAME='SYS';`);
-    expect(out).toMatch(/SYS/);
-    expect(out).toMatch(/LOGON/);
+    run(sh, 'CREATE USER sec_witness IDENTIFIED BY pw;');
+    run(sh, 'CONNECT sec_witness/wrong');
+    run(sh, 'CONNECT / AS SYSDBA');
+    const out = run(sh, `SELECT DBUSERNAME, ACTION_NAME, RETURN_CODE FROM UNIFIED_AUDIT_TRAIL WHERE ACTION_NAME = 'LOGON';`);
+    expect(out).toMatch(/SEC_WITNESS\s+LOGON\s+1017/);
+    expect(out).not.toMatch(/^SYS\s+LOGON/m);
     sh.dispose();
   });
 
-  it('DBA_USERS.LAST_LOGIN is populated after a successful logon', () => {
+  it('DBA_USERS.LAST_LOGIN is populated after a successful logon, never by a SYSDBA one', () => {
     const sh = newSession('sec-conn-2');
-    const out = run(sh, `SELECT USERNAME, LAST_LOGIN FROM DBA_USERS WHERE USERNAME='SYS';`);
-    expect(out).toMatch(/SYS/);
-    expect(out).toMatch(/\d{2}-[A-Z]{3}-\d{2}/);
+    run(sh, `CREATE USER audited IDENTIFIED BY pw;`);
+    run(sh, `GRANT CREATE SESSION TO audited;`);
+    run(sh, `CONNECT audited/pw`);
+    run(sh, `CONNECT / AS SYSDBA`);
+    expect(run(sh, `SELECT LAST_LOGIN FROM DBA_USERS WHERE USERNAME='AUDITED';`)).toMatch(/^\d{2}-[A-Z]{3}-\d{2} /m);
+    expect(run(sh, `SELECT COUNT(*) FROM DBA_USERS WHERE USERNAME='SYS' AND LAST_LOGIN IS NULL;`)).toMatch(/^ +1$/m);
     sh.dispose();
   });
 
@@ -78,26 +85,37 @@ describe('security audit — DDL / DML history (V$LOGMNR_CONTENTS)', () => {
 });
 
 describe('security audit — privilege usage', () => {
-  it('DBA_USED_SYSPRIVS lists CREATE SESSION after a logon', () => {
+  const capture = (sh: ReturnType<typeof newSession>): void => {
+    run(sh, "BEGIN DBMS_PRIVILEGE_CAPTURE.CREATE_CAPTURE(name=>'SECCAP', type=>DBMS_PRIVILEGE_CAPTURE.G_DATABASE); END;");
+    run(sh, "BEGIN DBMS_PRIVILEGE_CAPTURE.ENABLE_CAPTURE('SECCAP'); END;");
+    run(sh, 'CONNECT hr/hr');
+    run(sh, 'CONNECT / AS SYSDBA');
+    run(sh, "BEGIN DBMS_PRIVILEGE_CAPTURE.DISABLE_CAPTURE('SECCAP'); END;");
+    run(sh, "BEGIN DBMS_PRIVILEGE_CAPTURE.GENERATE_RESULT('SECCAP'); END;");
+  };
+
+  it('DBA_USED_SYSPRIVS lists CREATE SESSION after a captured logon, and nothing before any capture', () => {
     const sh = newSession('sec-priv-1');
-    const out = run(sh, `SELECT USERNAME, SYS_PRIV FROM DBA_USED_SYSPRIVS;`);
-    expect(out).toMatch(/CREATE SESSION/);
+    expect(run(sh, "SELECT username, sys_priv FROM DBA_USED_SYSPRIVS WHERE capture = 'SECCAP';")).toMatch(/no rows selected/);
+    capture(sh);
+    expect(run(sh, "SELECT username, sys_priv FROM DBA_USED_SYSPRIVS WHERE capture = 'SECCAP' AND username = 'HR';")).toMatch(/HR\s+CREATE SESSION/);
     sh.dispose();
   });
 
-  it('DBA_PRIV_CAPTURES lists the implicit ORA_$DEPENDENCY capture', () => {
+  it('DBA_PRIV_CAPTURES lists the implicit ORA$DEPENDENCY capture, disabled', () => {
     const sh = newSession('sec-priv-2');
     const out = run(sh, `SELECT NAME, ENABLED FROM DBA_PRIV_CAPTURES;`);
-    expect(out).toMatch(/ORA_\$DEPENDENCY/);
-    expect(out).toMatch(/YES/);
+    expect(out).toMatch(/ORA\$DEPENDENCY\s+N/);
     sh.dispose();
   });
 
-  it('DBA_UNUSED_SYSPRIVS reveals privileges that were never exercised', () => {
+  it('DBA_UNUSED_SYSPRIVS reveals the granted privileges a capture did not see used', () => {
     const sh = newSession('sec-priv-3');
-    // HR has plenty of granted-but-unused system privileges out of the box.
-    const out = run(sh, `SELECT USERNAME, SYS_PRIV FROM DBA_UNUSED_SYSPRIVS WHERE USERNAME='HR';`);
-    expect(out).toMatch(/HR/);
+    capture(sh);
+    const out = run(sh, "SELECT username, sys_priv FROM DBA_UNUSED_SYSPRIVS WHERE capture = 'SECCAP' AND username = 'HR';");
+    expect(out).toMatch(/HR\s+\w/);
+    const direct = run(sh, "SELECT sys_priv FROM DBA_UNUSED_SYSPRIVS_PATH WHERE capture = 'SECCAP' AND username = 'HR' AND path = 'GRANT_PATH(''HR'')';");
+    expect(direct).not.toMatch(/CREATE SESSION/);
     sh.dispose();
   });
 });
@@ -112,11 +130,10 @@ describe('security audit — sensitive data registry (TSDP)', () => {
     sh.dispose();
   });
 
-  it('DBA_SENSITIVE_COLUMN_TYPES surfaces the built-in CREDIT_CARD_NUMBER', () => {
+  it('DBA_SENSITIVE_COLUMN_TYPES is empty until a sensitive type is declared, as on the reference', () => {
     const sh = newSession('sec-tsdp-2');
-    const out = run(sh, `SELECT NAME, PRE_DEFINED FROM DBA_SENSITIVE_COLUMN_TYPES;`);
-    expect(out).toMatch(/CREDIT_CARD_NUMBER/);
-    expect(out).toMatch(/PII/);
+    const out = run(sh, `SELECT NAME, USER_COMMENT, SOURCE_NAME, SOURCE_TYPE FROM DBA_SENSITIVE_COLUMN_TYPES;`);
+    expect(out).toMatch(/no rows selected/);
     sh.dispose();
   });
 
@@ -128,9 +145,10 @@ describe('security audit — sensitive data registry (TSDP)', () => {
     sh.dispose();
   });
 
-  it('DBA_TSDP_POLICY_FEATURE attaches FGA to every simulated policy', () => {
+  it('DBA_TSDP_POLICY_FEATURE lists the shipped REDACT_AUDIT policy and attaches FGA to every simulated policy', () => {
     const sh = newSession('sec-tsdp-4');
-    const out = run(sh, `SELECT POLICY_NAME, FEATURE_NAME FROM DBA_TSDP_POLICY_FEATURE;`);
+    const out = run(sh, `SELECT POLICY_NAME, SECURITY_FEATURE FROM DBA_TSDP_POLICY_FEATURE;`);
+    expect(out).toMatch(/REDACT_AUDIT\s+REDACT_AUDIT/);
     expect(out).toMatch(/FGA/);
     sh.dispose();
   });
@@ -152,14 +170,13 @@ describe('security audit — Database Vault (SoD)', () => {
     sh.dispose();
   });
 
-  it('a SoD breach surfaces in UNIFIED_AUDIT_TRAIL as AUDIT_TYPE=DatabaseVault', () => {
+  it('granting toxic privileges writes no Database Vault record: 19c writes none without Database Vault', () => {
     const sh = newSession('sec-sod-3');
     sh.processLine('GRANT SELECT ANY TABLE TO SCOTT;');
     sh.processLine('GRANT CREATE ANY DIRECTORY TO SCOTT;');
-    const out = run(sh,
-      `SELECT DBUSERNAME, AUDIT_TYPE, SYSTEM_PRIVILEGE_USED FROM UNIFIED_AUDIT_TRAIL WHERE AUDIT_TYPE='DatabaseVault';`);
-    expect(out).toMatch(/SCOTT/);
-    expect(out).toMatch(/SOD_DATA_EXFILTRATION/);
+    sh.processLine('GRANT RESOURCE TO SCOTT;');
+    expect(run(sh, `SELECT DBUSERNAME FROM UNIFIED_AUDIT_TRAIL WHERE AUDIT_TYPE='Database Vault';`)).toContain('no rows selected');
+    expect(run(sh, `SELECT ACTION_NAME, ROLE FROM UNIFIED_AUDIT_TRAIL WHERE TARGET_USER='SCOTT';`)).toMatch(/GRANT\s+RESOURCE/);
     sh.dispose();
   });
 });
@@ -169,7 +186,7 @@ describe('security audit — anomalies surface in native alert views', () => {
     const sh = newSession('sec-anom-1');
     const demo = run(sh, 'SECDEMO RUN;');
     expect(demo).toMatch(/BRUTE_FORCE/);
-    const alerts = run(sh, `SELECT REASON_ID, MESSAGE FROM DBA_OUTSTANDING_ALERTS WHERE OBJECT_TYPE='Security';`);
+    const alerts = run(sh, `SELECT REASON_ID, REASON FROM DBA_OUTSTANDING_ALERTS WHERE OBJECT_TYPE='Security';`);
     expect(alerts).toMatch(/PRIVILEGE_ESCALATION|SOD_BREACH|SENSITIVE_OBJECT_EXPORT|BRUTE_FORCE_ATTEMPT/);
     sh.dispose();
   });
@@ -177,8 +194,8 @@ describe('security audit — anomalies surface in native alert views', () => {
   it('DBA_ALERT_HISTORY captures every anomaly with creation/resolution time', () => {
     const sh = newSession('sec-anom-2');
     run(sh, 'SECDEMO RUN;');
-    const out = run(sh, `SELECT REASON_ID, SEVERITY, CREATION_TIME FROM DBA_ALERT_HISTORY;`);
-    expect(out).toMatch(/CRITICAL|HIGH/);
+    const out = run(sh, `SELECT REASON_ID, MESSAGE_LEVEL, CREATION_TIME FROM DBA_ALERT_HISTORY;`);
+    expect(out).toMatch(/\b[15]\b/);
   });
 });
 

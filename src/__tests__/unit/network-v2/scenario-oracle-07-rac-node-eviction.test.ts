@@ -150,7 +150,7 @@ describe('client behaviour differs with and without TAF once node1 disappears', 
       + '(ADDRESS=(PROTOCOL=TCP)(HOST=10.0.0.2)(PORT=1521)))'
       + '(CONNECT_DATA=(SERVICE_NAME=ORCL)(FAILOVER_MODE=(TYPE=SELECT)(METHOD=BASIC))))',
     ]);
-    expect(taf.loginOutput.join('\n')).toContain('Connected.');
+    expect(taf.loginOutput.join('\n')).toContain('Connected to:');
 
     await node1.executeCommand('ip link set eth0 down');
 
@@ -158,7 +158,6 @@ describe('client behaviour differs with and without TAF once node1 disappears', 
     const rendered = afterFailover.output.join('\n');
     expect(rendered).not.toMatch(/ORA-\d+/);
     expect(afterFailover.output.map((line) => line.trim())).toContain('1');
-    expect(rendered).toContain('1 row selected.');
     taf.subShell.dispose();
   });
 
@@ -170,7 +169,7 @@ describe('client behaviour differs with and without TAF once node1 disappears', 
     setup.subShell.dispose();
 
     const plain = SqlPlusSubShell.create(client, ['system/oracle@//10.0.0.1/ORCL']);
-    expect(plain.loginOutput.join('\n')).toContain('Connected.');
+    expect(plain.loginOutput.join('\n')).toContain('Connected to:');
 
     await node1.executeCommand('ip link set eth0 down');
 
@@ -190,7 +189,7 @@ describe('failover completes within a bounded, measurable time', () => {
     const failoverSession = SqlPlusSubShell.create(client, ['system/oracle@//10.0.0.2/ORCL']);
     const elapsedMs = Date.now() - start;
 
-    expect(failoverSession.loginOutput.join('\n')).toContain('Connected.');
+    expect(failoverSession.loginOutput.join('\n')).toContain('Connected to:');
     expect(elapsedMs).toBeLessThan(5000);
     const db = getOracleDatabase(client.getId());
     void db;

@@ -12,6 +12,14 @@
  *     → all nulls, used by the standalone PSInterpreter (no Windows device)
  */
 
+import type { DefenderEngine } from '@/network/devices/windows/defender/DefenderEngine';
+
+import type { JobOrigin } from './JobTable';
+import type { RemoteScript, RemoteStreamItem } from '@/powershell/runtime/PSRuntime';
+import type { ContinueRequest } from '@/powershell/credential/ChoicePrompt';
+import type { WinRmListenerSettings, WinRmTransport } from '@/network/devices/windows/WindowsWinRmConfig';
+import type { CredentialRequest } from '@/powershell/credential/CredentialRequest';
+import type { WinRmContainer } from '@/network/devices/windows/WinRmConfigTree';
 import type { DnsLookupFailure } from '@/network/devices/windows/dnsLookupFailure';
 import type { DhcpFailoverChanges, DhcpFailoverRequest, DhcpFailoverView } from '@/network/devices/windows/server/dhcp/WindowsDhcpServerRole';
 import type {
@@ -104,6 +112,13 @@ export interface UserInfo {
   passwordChangeableDate?: Date | null;
 }
 
+export interface GroupMemberInfo {
+  readonly objectClass: 'User' | 'Group';
+  readonly name: string;
+  readonly principalSource: 'Local' | 'ActiveDirectory';
+  readonly sid: string;
+}
+
 export interface LocalUserChanges {
   enabled?: boolean;
   fullName?: string;
@@ -130,9 +145,17 @@ export interface EventLogEntryInfo {
   category: string;
   message: string;
   data?: Record<string, string>;
+  userSid?: string;
 }
 
 export type { NetAdapterEntry };
+
+export interface SyslogConnection {
+  readonly ok: true;
+  readonly localAddress: string;
+  send(bytes: Uint8Array): boolean;
+  close(): void;
+}
 
 export interface IPAddressInfo {
   ipAddress: string;
@@ -167,14 +190,29 @@ export interface RouteInfo {
 
 // ─── PowerShell Remoting (Invoke-Command -ComputerName / Test-WSMan) ───────
 
-export interface IRemoteComputer {
-  readonly hostname: string;
-  /** Genuinely execute the script block against the remote machine's OWN
-   *  runtime (its own services/processes/registry/event log), returning
-   *  whatever the block's pipeline produced. */
-  invoke(block: import('@/powershell/parser/PSASTNode').PSScriptBlock, positionalArgs: import('@/powershell/runtime/PSEnvironment').PSValue[]): import('@/powershell/runtime/PSEnvironment').PSValue;
-  /** Whether the target has `Enable-PSRemoting` applied (WinRM listening). */
-  isRemotingEnabled(): boolean;
+export interface RemoteConnectionRequest {
+  readonly computerName: string;
+  readonly credential?: { username: string; password: string };
+  readonly useSsl?: boolean;
+  readonly port?: number;
+  readonly skipCaCheck?: boolean;
+  readonly skipCnCheck?: boolean;
+  readonly throughRpc?: boolean;
+}
+
+export interface RemoteRunspace {
+  readonly instanceId: string;
+  readonly computerName: string;
+  isOpen(): boolean;
+  invoke(request: RemoteScript): RemoteStreamItem[] | { readonly error: string };
+  enter(keepOpen: boolean): void;
+  close(): void;
+}
+
+export interface PSSessionEntry {
+  readonly id: number;
+  readonly name: string;
+  readonly runspace: RemoteRunspace;
 }
 
 export interface WindowsFeatureInfo {
@@ -199,6 +237,18 @@ export interface SmbShareInfo {
   path: string;
   description: string;
   special: boolean;
+  encryptData: boolean;
+}
+
+export interface SmbConnectionInfo {
+  server: string;
+  share: string;
+  userName: string;
+  credential: string;
+  dialect: string;
+  encrypted: boolean;
+  signed: boolean;
+  numOpens: number;
 }
 
 export interface SmbSessionInfo {
@@ -208,19 +258,30 @@ export interface SmbSessionInfo {
   user: string;
   shares: string[];
   numOpens: number;
+  dialect: string;
+  encrypted: boolean;
+  secondsExists: number;
 }
 
 export interface ISmbProvider {
   listShares(): SmbShareInfo[];
   getShare(name: string): SmbShareInfo | null;
-  newShare(name: string, path: string, opts?: { description?: string; fullAccess?: string[]; changeAccess?: string[]; readAccess?: string[] }):
+  newShare(name: string, path: string, opts?: { description?: string; fullAccess?: string[]; changeAccess?: string[]; readAccess?: string[]; encryptData?: boolean }):
     { ok: boolean; message: string };
+  setShareEncryption?(name: string, encryptData: boolean): { ok: boolean; message: string };
+  closeSession?(id: number): boolean;
+  listConnections?(): SmbConnectionInfo[];
   removeShare(name: string): { ok: boolean; message: string };
+  listShareAccess?(name: string): Array<{ account: string; access: 'Full' | 'Change' | 'Read' }> | null;
+  grantShareAccess?(name: string, account: string, access: 'Full' | 'Change' | 'Read'): { ok: boolean; message: string };
+  revokeShareAccess?(name: string, account: string): { ok: boolean; message: string };
   listSessions(): SmbSessionInfo[];
   /** Mapped network drives — the very table `net use` shows, per `New-PSDrive -Persist`. */
   listMappings?(): Array<{ local: string; remote: string; status: string; user: string }>;
-  mapDrive?(local: string, remote: string, credential?: { username: string; password: string }): { ok: boolean; error?: string };
+  mapDrive?(local: string, remote: string, credential?: { username: string; password: string }, requirements?: { sign?: boolean; encrypt?: boolean }): { ok: boolean; error?: string };
   unmapDrive?(target: string): boolean;
+  serverConfiguration?(): Array<[string, boolean | number | string]>;
+  setServerConfiguration?(name: string, value: boolean | number | string): { ok: boolean; message: string };
 }
 
 // ── AD DS (Active Directory Domain Services) ────────────────────────────────
@@ -263,12 +324,13 @@ export interface AdAccessRuleInfo {
   inheritedObjectType: string;
 }
 export interface AdGroupInfo {
-  sam: string; dn: string; name: string;
+  sam: string; dn: string; name: string; sid: string;
   scope: 'DomainLocal' | 'Global' | 'Universal'; category: 'Security' | 'Distribution';
   properties: Record<string, string>; members: string[];
 }
 export interface AdComputerInfo {
   name: string; dn: string; enabled: boolean; servicePrincipalNames: string[];
+  sam?: string;
   /** The site this DC is (explicitly or IP-derived) assigned to — undefined for a plain (non-DC) computer object. */
   site?: string | null;
   /** This DC's resolved IPv4 address — undefined for a plain (non-DC) computer object. */
@@ -307,7 +369,7 @@ export interface IAdProvider {
   newUser(sam: string, opts: { password: string; fullName?: string; path?: string; enabled?: boolean; department?: string; title?: string; emailAddress?: string; passwordNeverExpires?: boolean; actingSam?: string } & UserWriteOptions): AdOpResult;
   getUser(identity: string): AdUserInfo | null;
   listUsers(): AdUserInfo[];
-  setUser(identity: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; actingSam?: string; profilePath?: string; homeDirectory?: string; homeDrive?: string }): AdOpResult;
+  setUser(identity: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; actingSam?: string; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string }): AdOpResult;
   /** `Unlock-ADAccount -Identity <user>` — clears the lockout and the bad-password counter. */
   unlockAccount(identity: string): AdOpResult;
   /** `Set-ADAccountControl -Identity <user> [-Enabled ...]` — flips userAccountControl bits (parameter names as in `ACCOUNT_CONTROL_FLAGS`), keeping every other bit. */
@@ -317,6 +379,7 @@ export interface IAdProvider {
   listObjectsWithSpns(): Array<{ name: string; servicePrincipalNames: string[] }>;
   /** `Search-ADAccount -LockedOut`. */
   listLockedOutUsers(): Array<{ sam: string; name: string; badPwdCount: number }>;
+  lockoutState(identity: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null };
 
   newGroup(sam: string, scope: AdGroupInfo['scope'], path?: string, category?: AdGroupInfo['category'], opts?: GroupWriteOptions): AdOpResult;
   setGroup(identity: string, attributes: Record<string, string>, target?: RemoteDirectoryTarget): AdOpResult;
@@ -349,6 +412,7 @@ export interface IAdProvider {
   listComputers(): AdComputerInfo[];
   /** `Set-ADComputer -Identity <name> -AllowedToDelegateTo <svc1,svc2,...>` (PRD-Windows-Server-Advanced.md §5 P10) — the `msDS-AllowedToDelegateTo` list S4U2Proxy checks. */
   setComputerAllowedToDelegateTo(identity: string, targetServiceNames: string[]): AdOpResult;
+  setComputerSamAccountName(identity: string, newSam: string): AdOpResult;
 
   /** `Move-ADObject -Identity <dn|sam> -TargetPath <ou dn>` — LDAP ModifyDN with a new superior, keeping the object's RDN. */
   moveObject(identity: string, targetPath: string, target?: RemoteDirectoryTarget): AdOpResult;
@@ -648,6 +712,8 @@ export interface IIisProvider {
   listAppPools(): AppPoolInfo[];
   /** `Get-WebGlobalModule` — the static module registry already relevant to this role's own pipeline. */
   listGlobalModules(): WebModuleInfo[];
+  setAuthentication(siteName: string, path: string, scheme: 'anonymous' | 'basic', enabled: boolean): IisOpResult;
+  getAuthentication(siteName: string, path: string, scheme: 'anonymous' | 'basic'): boolean | null;
 }
 
 // ── Exchange Server (docs/PRD-Exchange.md §2.1 P1) ──────────────────────────
@@ -709,6 +775,10 @@ export interface IExchangeProvider {
   newTransportRule(rule: TransportRuleInfo): ExchangeOpResult;
   getTransportRule(name: string): TransportRuleInfo | null;
   listTransportRules(): TransportRuleInfo[];
+
+  getTransportService(): TransportServiceInfo;
+  setTransportService(change: TransportServiceChange): ExchangeOpResult;
+  getMessageTrackingLog(filter: MessageTrackingFilterInfo): MessageTrackingEntryInfo[];
 
   listQueues(): QueueInfo[];
   retryQueue(identity: string): ExchangeOpResult;
@@ -779,6 +849,66 @@ export interface TransportRuleInfo {
   readonly enabled: boolean;
 }
 
+export interface TransportServiceInfo {
+  readonly name: string;
+  readonly messageTrackingLogEnabled: boolean;
+  readonly messageTrackingLogPath: string | null;
+  readonly messageTrackingLogMaxFileSizeBytes: number;
+  readonly messageTrackingLogMaxDirectorySizeBytes: number;
+  readonly messageTrackingLogMaxAgeMs: number;
+  readonly messageTrackingLogSubjectLoggingEnabled: boolean;
+}
+export interface TransportServiceChange {
+  messageTrackingLogEnabled?: boolean;
+  messageTrackingLogPath?: string | null;
+  messageTrackingLogMaxFileSizeBytes?: number;
+  messageTrackingLogMaxDirectorySizeBytes?: number;
+  messageTrackingLogMaxAgeMs?: number;
+  messageTrackingLogSubjectLoggingEnabled?: boolean;
+}
+export interface MessageTrackingFilterInfo {
+  readonly start?: number;
+  readonly end?: number;
+  readonly eventId?: string;
+  readonly internalMessageId?: string;
+  readonly messageId?: string;
+  readonly messageSubject?: string;
+  readonly recipients?: readonly string[];
+  readonly reference?: string;
+  readonly sender?: string;
+  readonly networkMessageId?: string;
+  readonly source?: string;
+  readonly transportTrafficType?: string;
+}
+export interface MessageTrackingEntryInfo {
+  readonly timestamp: number;
+  readonly clientIp: string;
+  readonly clientHostname: string;
+  readonly serverIp: string;
+  readonly serverHostname: string;
+  readonly sourceContext: string;
+  readonly connectorId: string;
+  readonly source: string;
+  readonly eventId: string;
+  readonly internalMessageId: string;
+  readonly messageId: string;
+  readonly networkMessageId: string;
+  readonly recipients: readonly string[];
+  readonly recipientStatus: readonly string[];
+  readonly totalBytes: number;
+  readonly relatedRecipientAddress: string;
+  readonly reference: string;
+  readonly messageSubject: string;
+  readonly sender: string;
+  readonly returnPath: string;
+  readonly messageInfo: string;
+  readonly directionality: string;
+  readonly originalClientIp: string;
+  readonly originalServerIp: string;
+  readonly customData: string;
+  readonly transportTrafficType: string;
+}
+
 export interface ReceiveConnectorInfo {
   readonly name: string;
   readonly bindings: readonly string[];
@@ -813,6 +943,10 @@ export interface CaTemplateInfo { name: string; displayName: string; eku: readon
 export interface IssuedCertInfo {
   serialNumber: string; subject: string; issuer: string; notBefore: number; notAfter: number;
 }
+export interface StoredCertificateInfo extends IssuedCertInfo {
+  readonly thumbprint: string;
+  readonly enhancedKeyUsage?: readonly string[];
+}
 export interface CertificateRequestResultInfo extends AdcsOpResult {
   certificate?: IssuedCertInfo;
 }
@@ -831,16 +965,16 @@ export interface IAdcsProvider {
 // ── Personal certificate store (PRD-Windows-Server-Advanced.md §5 P14) ─────
 
 export interface IPkiProvider {
-  /** `New-SelfSignedCertificate -DnsName <name>` — a locally-trusted, self-signed leaf cert good for `serverAuth`, stored in this device's personal store. */
-  newSelfSignedCertificate(dnsName: string): IssuedCertInfo & { thumbprint: string };
+  newSelfSignedCertificate(dnsNames: readonly string[], extKeyUsage?: readonly string[]): StoredCertificateInfo;
   /** `Get-ChildItem Cert:\LocalMachine\My` — every certificate this device holds a private key for. */
-  listCertificates(): (IssuedCertInfo & { thumbprint: string })[];
+  listCertificates(): StoredCertificateInfo[];
   /** `Import-Certificate -CertStoreLocation Cert:\LocalMachine\Root` — adds a trusted root authority from certificate text; null when the text holds no certificate. */
-  trustRootCertificate(pem: string): (IssuedCertInfo & { thumbprint: string }) | null;
+  trustRootCertificate(pem: string): StoredCertificateInfo | null;
+  exportCertificate(thumbprint: string): string | null;
   /** `Get-ChildItem Cert:\<location>` — the store names of a location, null for an unknown location. */
   certificateStores(location: string): readonly string[] | null;
   /** `Get-ChildItem Cert:\<location>\<store>` — the certificates of one store, null for an unknown store. */
-  certificatesIn(location: string, store: string): readonly (IssuedCertInfo & { thumbprint: string })[] | null;
+  certificatesIn(location: string, store: string): readonly StoredCertificateInfo[] | null;
   /** `Remove-Item Cert:\<location>\<store>\<thumbprint>`. */
   removeCertificate(location: string, store: string, thumbprint: string): boolean;
 }
@@ -903,7 +1037,7 @@ export interface IDfsProvider {
 
 export interface RdpOpResult { ok: boolean; message: string }
 export interface RdpSessionInfo {
-  sessionId: number; userName: string; state: 'Active' | 'Disconnected'; clientAddress: string;
+  sessionId: number; userName: string | null; state: 'Connected' | 'Active' | 'Disconnected'; clientAddress: string;
 }
 
 export interface IRdpProvider {
@@ -943,26 +1077,65 @@ export interface IClusterProvider {
 // ── WSUS (PRD-Windows-Server-Advanced.md §5 P19) ────────────────────────────
 
 export interface WsusOpResult { ok: boolean; message: string }
-export type WsusSeverityInfo = 'Critical' | 'Important' | 'Moderate' | 'Low';
-export interface WsusUpdateInfo { kbId: string; title: string; category: string; severity: WsusSeverityInfo }
-export type WsusApprovalActionInfo = 'Install' | 'Decline';
 
-export interface IWsusProvider {
-  /** `Get-WsusUpdate` — the full catalog this WSUS server knows about (metadata only, no binary patch content). */
-  listCatalog(): WsusUpdateInfo[];
-  /** `Approve-WsusUpdate -Updates <kbId> -TargetGroupName <group> -Action Install|Decline`. */
-  approveUpdate(kbId: string, targetGroup: string, action: WsusApprovalActionInfo): WsusOpResult;
+export interface WsusUpdateInfo {
+  readonly id: string;
+  readonly kbId: string;
+  readonly title: string;
+  readonly classification: string;
+  readonly approved: 'NotApproved' | 'Install' | 'Uninstall' | 'Declined';
+  readonly installedOrNotApplicablePercentage: number | null;
+  readonly computersNeeding: number;
 }
 
-// ── Windows Update client (PRD-Windows-Server-Advanced.md §5 P19) ──────────
-// Unconditional (no RoleManager gate): every Windows SKU has a Windows
-// Update client, not just servers with the WSUS role installed.
+export interface WsusComputerInfo {
+  readonly computer: string;
+  readonly address: string;
+  readonly operatingSystem: string;
+  readonly group: string;
+  readonly lastStatusMs: number;
+}
+
+export interface WsusProductInfo { readonly title: string; readonly id: string; readonly enabled: boolean }
+
+export interface IWsusProvider {
+  listProducts(): WsusProductInfo[];
+  selectProduct(title: string, enabled: boolean): void;
+  synchronise(): void;
+  listCatalog(): WsusUpdateInfo[];
+  listComputers(): WsusComputerInfo[];
+  listGroups(): string[];
+  createGroup(name: string): WsusOpResult;
+  approveUpdate(kbId: string, targetGroup: string, action: 'Install' | 'Uninstall' | 'NotApproved'): WsusOpResult;
+  declineUpdate(kbId: string): WsusOpResult;
+  port(): number;
+}
+
+export interface OfferedUpdateInfo {
+  readonly kbId: string;
+  readonly title: string;
+  readonly updateId: string;
+  readonly categoryId: string;
+  readonly classification: string;
+  readonly releasedOn: string;
+  readonly installed: boolean;
+  readonly downloaded: boolean;
+  readonly rebootRequired: boolean;
+}
+
+export interface UpdateOperationInfo { readonly succeeded: boolean; readonly hresult: string | null }
 
 export interface IWindowsUpdateProvider {
-  /** `Set-WUSettings -WUServer <address> -TargetGroup <name>` — redirects this client to a WSUS server instead of Windows Update directly. */
-  setWuSettings(wuServer: string, targetGroup?: string): void;
-  /** `Get-WindowsUpdate` — every update approved for this client's configured target group; empty if unconfigured or unreachable. */
-  getWindowsUpdates(): WsusUpdateInfo[];
+  pointAtServer(server: string, targetGroup?: string): void;
+  search(criteria: string): OfferedUpdateInfo[];
+  download(kbId: string): UpdateOperationInfo;
+  install(kbId: string): UpdateOperationInfo;
+  isDownloaded(kbId: string): boolean;
+  rebootRequired(): boolean;
+}
+
+export interface IPowerProvider {
+  request(kind: 'restart' | 'power off'): string | null;
 }
 
 // ── Print and Document Services (PRD-Windows-Server-Advanced.md §5 P20) ────
@@ -1255,16 +1428,18 @@ export interface ICapabilityProvider {
 }
 
 export interface IRemotingProvider {
-  /**
-   * Resolve a computer name/IP to a remoting-capable target — over the
-   * REAL network (TCP/5985 dial through cables/routing/firewalls, not a
-   * topology-wide lookup). Without `credential`, only reachability and a
-   * listening WinRM service are checked (Test-WSMan's semantics — no
-   * auth). With `credential`, a full connect+negotiate+auth handshake is
-   * required (Invoke-Command/Enter-PSSession's semantics); returns null
-   * on any failure (unreachable, WinRM not listening, or bad credentials).
-   */
-  resolveComputer(name: string, credential?: { username: string; password: string }): IRemoteComputer | null;
+  openRunspace(request: RemoteConnectionRequest): RemoteRunspace | { readonly error: string };
+  createSession(runspace: RemoteRunspace, name?: string): PSSessionEntry;
+  sessions(): readonly PSSessionEntry[];
+  removeSession(instanceId: string): void;
+  promptForCredential(request: CredentialRequest): { username: string; password: string } | null;
+  winRmConfiguration(): { readonly root: WinRmContainer; readonly serviceRunning: boolean; readonly administrator: boolean };
+  askToContinue(request: ContinueRequest): boolean | null;
+  addListener(transport: WinRmTransport, settings: WinRmListenerSettings): string | null;
+  removeListener(transport: WinRmTransport): void;
+  startWinRmService(): void;
+  /** Reachability and a listening WinRM service only — Test-WSMan's anonymous Identify, no authentication. */
+  identifyComputer(name: string, useSsl?: boolean, port?: number): { readonly code: string; readonly message: string } | null;
   /** Run a PowerShell line on another computer over a real WinRM session (implicit Kerberos identity unless a credential is given) and return its raw text output. */
   runCommand(computerName: string, line: string, credential?: { username: string; password: string }): { ok: boolean; output?: string; error?: string };
   /** Ask another computer to refresh its Group Policy over a real WinRM session (implicit Kerberos identity). */
@@ -1294,6 +1469,7 @@ export interface IFileSystemProvider {
   appendFile(path: string, content: string): void;
   /** List directory entries. */
   listDir(path: string): DirEntry[];
+  readDenied?(path: string): boolean;
   /** Create a new empty file. */
   createFile(path: string): void;
   /** Create a directory (and parents if needed). */
@@ -1319,13 +1495,18 @@ export interface IFileSystemProvider {
   /** Clears the named Windows attributes (readonly, hidden, system, archive) of an existing entry. */
   clearAttributes?(path: string, names: readonly string[]): void;
   /** Get ACL info for a path. */
-  getAcl(path: string): { owner: string; acl: Array<{ principal: string; type: string; permissions: string[] }> } | null;
+  getAcl(path: string): {
+    owner: string;
+    protected?: boolean;
+    acl: Array<{ principal: string; type: string; permissions: string[]; inherit?: readonly string[]; inherited?: boolean; generic?: boolean }>;
+  } | null;
   /** Set the owner of a path. Returns true on success. */
   setOwner(path: string, owner: string): boolean;
   /** Add an ACE (Access Control Entry) to a path. Returns true on success. */
   addAce(path: string, ace: { principal: string; type: 'allow' | 'deny'; permissions: string[] }): boolean;
   /** Enable/disable inheritance (real NTFS `SetAccessRuleProtection`/`icacls /inheritance:r`). Returns true on success. */
-  setAclProtected(path: string, isProtected: boolean): boolean;
+  setAclProtected(path: string, isProtected: boolean, preserveInherited?: boolean): boolean;
+  replaceAcl?(path: string, aces: Array<{ principal: string; type: 'allow' | 'deny'; permissions: string[]; inherit?: readonly string[] }>): boolean;
   /** SACL — la liste d'audit, distincte de la DACL (`Get-Acl -Audit`). */
   getAudit?(path: string): Array<{ principal: string; flags: Array<'success' | 'failure'>; permissions: string[] }>;
   setAudit?(path: string, rules: Array<{ principal: string; flags: Array<'success' | 'failure'>; permissions: string[] }>): boolean;
@@ -1353,9 +1534,8 @@ export interface IRegistryProvider {
 export interface IServiceProvider {
   listServices(nameFilter?: string): ServiceInfo[];
   getService(name: string): ServiceInfo | null;
-  startService(name: string): string;
-  stopService(name: string, force?: boolean): string;
-  restartService(name: string, force?: boolean): string;
+  startService(name: string): number;
+  stopService(name: string, force?: boolean): number;
   setService(name: string, opts: { startType?: string; description?: string; displayName?: string; status?: string }): string;
   suspendService(name: string): string;
   resumeService(name: string): string;
@@ -1380,6 +1560,8 @@ export interface IProcessProvider {
    * Returns the new ProcessInfo (or `null` if the call was rejected).
    */
   startProcess?(imageName: string, opts?: { arguments?: string; user?: string }): ProcessInfo | null;
+  requestElevation?(imageName: string): 'granted' | 'cancelled' | 'denied';
+  startElevated?(imageName: string, opts: { arguments?: string }): ProcessInfo | null;
   /**
    * Verifies a local account's password — used by `Start-Process -Credential`
    * (PRD-Nslookup-Dig-Rndc-Runas.md §2.1.7/P14) before spawning the process
@@ -1395,13 +1577,14 @@ export interface JobInfo {
   state: string;
   hasMoreData: boolean;
   output: unknown[];
+  origin?: JobOrigin;
 }
 
 export interface IJobProvider {
   beginRecording(): void;
   recordSleep(ms: number): void;
   endRecording(): number;
-  startJob(name: string | undefined, output: unknown[], durationMs: number): JobInfo;
+  startJob(name: string | undefined, output: unknown[], durationMs: number, origin?: JobOrigin): JobInfo;
   listJobs(): JobInfo[];
   getJob(idOrName: string | number): JobInfo | null;
   receiveJob(idOrName: string | number): unknown[];
@@ -1545,6 +1728,8 @@ export interface INetworkProvider {
   setRoute(route: NetRouteIdentity, update: NetRouteUpdate): string;
   /** Modify properties of an existing IP — usually prefixLength. */
   setIPAddress(ip: string, ifAlias: string, opts: NetIPAddressUpdate): string;
+  getTcpipNetbios(interfaceGuid: string): number;
+  setTcpipNetbios(interfaceGuid: string, option: number): number;
   getDnsServers(ifAlias: string): string[];
   setDnsServers(ifAlias: string, servers: string[]): void;
   resetDnsServers(ifAlias: string): void;
@@ -1595,7 +1780,7 @@ export interface INetworkProvider {
    * HTTP request over `TcpStack` — reaches the IIS role (or any other
    * real HTTP-hosting device) on the simulated network, not a stub.
    */
-  invokeWebRequest?(url: string): { ok: boolean; error?: string; statusCode?: number; statusDescription?: string; content?: string; headers?: Record<string, string> };
+  invokeWebRequest?(url: string, options?: import('@/network/devices/windows/webRequest').WebRequestOptions): import('@/network/devices/windows/webRequest').WebRequestResult;
   /**
    * `Send-MailMessage`: a real outbound SMTP client transaction (DNS
    * resolution + `TcpStack` + `SmtpClientSession`, same engine as
@@ -1607,11 +1792,8 @@ export interface INetworkProvider {
     subject: string; body: string; smtpServer: string; port?: number;
     useSsl?: boolean; credential?: { username: string; password: string };
   }): { ok: boolean; error?: string };
-  sendSyslogMessage?(opts: {
-    server: string; port: number; transport: 'udp' | 'tcp'; format: 'rfc3164' | 'rfc5424'; framing: 'octet-counting' | 'non-transparent';
-    facility: number; severity: number; hostname: string; appName: string; procId: string | null; msgId: string | null;
-    structuredData: readonly import('@/network/syslog/codec/StructuredData').StructuredDataElement[]; message: string; timestampMs?: number;
-  }): { ok: boolean; error?: string; wire?: string };
+  openSyslogConnection?(server: string, port: number, transport: 'udp' | 'tcp'): SyslogConnection | { ok: false; error: string };
+  ipGlobalProperties?(): { hostName: string; domainName: string };
   /** Get-NetTCPConnection */
   getTcpConnections(): Array<{ localAddress: string; localPort: number; remoteAddress: string; remotePort: number; state: string; pid: number }>;
   /**
@@ -1628,6 +1810,8 @@ export interface INetworkProvider {
   updateFirewallRule(name: string, patch: Partial<NetFirewallRuleEntry>): void;
   removeFirewallRule(name: string): void;
   /** Adapter enable/disable/rename */
+  getAdapterRss?(portName: string): import('@/network/devices/windows/netAdapterRss').NetAdapterRssSettings;
+  setAdapterRss?(portName: string, patch: import('@/network/devices/windows/netAdapterRss').NetAdapterRssPatch): void;
   setAdapterStatus(name: string, status: 'Up' | 'Down'): void;
   renameAdapter(name: string, newName: string): void;
   /** Network profiles */
@@ -1670,8 +1854,9 @@ export interface IUserProvider {
   renameGroup(oldName: string, newName: string): string;
   addGroupMember(group: string, member: string): string;
   removeGroupMember(group: string, member: string): string;
-  getGroupMembers(group: string): UserInfo[];
+  getGroupMembers(group: string): GroupMemberInfo[];
   isAdmin(userName: string): boolean;
+  administersNow(userName: string): boolean;
 }
 
 export interface ScheduledTaskInfo {
@@ -1705,7 +1890,7 @@ export interface ScheduledTaskInfo {
 
 export interface IScheduledTaskProvider {
   listTasks(nameFilter?: string): ScheduledTaskInfo[];
-  registerTask(task: ScheduledTaskInfo): string;
+  registerTask(task: ScheduledTaskInfo): ScheduledTaskInfo;
   unregisterTask(name: string): string;
   /** The device's own simulated clock — anchors trigger `-At` times. */
   now?(): Date;
@@ -1717,6 +1902,8 @@ export interface IScheduledTaskProvider {
   updateTask?(name: string, patch: Partial<ScheduledTaskInfo>): string;
   /** Run a task now, whatever its trigger says — `Start-ScheduledTask`. */
   runTask?(name: string): string;
+  /** End the running instance of a task — `Stop-ScheduledTask`. Rendered false when no instance runs. */
+  stopTask?(name: string): boolean;
 }
 
 export interface DiskInfo {
@@ -1749,6 +1936,7 @@ export interface IEnvironmentProvider {
   set(name: string, value: string): void;
   /** Removes a variable. */
   remove(name: string): void;
+  osVersion?(): string;
 }
 
 export interface PartitionInfo {
@@ -1775,37 +1963,26 @@ export interface IDiskProvider {
   listPartitions(): PartitionInfo[];
 }
 
-export interface VpnConnectionInfo {
-  name: string;
-  serverAddress: string;
-  tunnelType: string;
-  encryptionLevel: string;
-  authMethod: string;
-  splitTunneling: boolean;
-  destinationPrefixes: string[];
-  connectionStatus: 'Disconnected' | 'Connected';
+export interface IVpnProvider {
+  phonebook(): import('@/network/devices/windows/vpnPhonebook').VpnPhonebook;
+  currentUser(): string;
 }
 
-export interface IVpnProvider {
-  listConnections(nameFilter?: string): VpnConnectionInfo[];
-  getConnection(name: string): VpnConnectionInfo | null;
-  addConnection(conn: VpnConnectionInfo): void;
-  setConnection(name: string, opts: Partial<Omit<VpnConnectionInfo, 'name'>>): string;
-  removeConnection(name: string): string;
-  addConnectionRoute(name: string, destinationPrefix: string): string;
-  /** Actually establish the tunnel: real routes installed against the host's routing table. */
-  connect(name: string): string;
-  /** Tear down the tunnel: removes the routes installed by connect(). */
-  disconnect(name: string): string;
-}
+import type { DirectoryAuditPort } from '@/network/devices/windows/DirectoryAuditPort';
+import type { PipelineAuditPort } from '@/network/devices/windows/PipelineAuditPort';
+import type { TranscriptPort } from '@/network/devices/windows/TranscriptPort';
 
 export interface IEventLogProvider {
   listLogs(): Array<{ logName: string; entries: number; maxSizeKB: number }>;
+  getLogStatus?(logName: string): {
+    logName: string; enabled: boolean; maxSizeKB: number; overflow: string; autoBackup: boolean; isolation: string;
+    channelAccess: string; fileName: string; levelFilter: string | null; keywordsFilter: string | null;
+    numberOfLogRecords: number; oldestRecordNumber: number; fileSize: number; created: Date; lastWriteTime: Date | null;
+  } | null;
+  providers?(): Array<{ name: string; logNames: string[] }>;
+  readExportedEntries?(path: string): { channel: string; entries: EventLogEntryInfo[] } | null;
   getEntries(logName: string, opts?: { newest?: number; entryType?: string; source?: string }): EventLogEntryInfo[];
-  writeEntry(logName: string, source: string, eventId: number, entryType: string, message: string, data?: Record<string, string>): string;
-  clearLog(logName: string): string;
-  newLog(logName: string, source: string): string;
-  limitLog(logName: string, maxSizeKB: number): void;
+  callerMayRead?(logName: string): boolean;
 }
 
 // ─── PSProviders bag ────────────────────────────────────────────────────────
@@ -1873,6 +2050,9 @@ export interface PSProviders {
   readonly jobs:           IJobProvider            | null;
   readonly users:          IUserProvider           | null;
   readonly eventLog:       IEventLogProvider       | null;
+  readonly directoryAudit?: DirectoryAuditPort     | null;
+  readonly pipelineAudit?: PipelineAuditPort       | null;
+  readonly transcript?: TranscriptPort             | null;
   readonly vpn:            IVpnProvider            | null;
   readonly scheduledTasks: IScheduledTaskProvider  | null;
   readonly disks:          IDiskProvider           | null;
@@ -1897,7 +2077,9 @@ export interface PSProviders {
   readonly rdp:            IRdpProvider            | null;
   readonly cluster:        IClusterProvider        | null;
   readonly wsus:           IWsusProvider           | null;
+  readonly defender: { readonly engine: DefenderEngine; readonly isAdmin: () => boolean; readonly machineId: () => string } | null;
   readonly windowsUpdate:  IWindowsUpdateProvider  | null;
+  readonly power:          IPowerProvider          | null;
   readonly print:          IPrintProvider          | null;
   readonly licensing:      ILicensingProvider      | null;
 }

@@ -19,7 +19,7 @@ describe('Linux who command', () => {
       const out = await pc.executeCommand('who');
       const lines = out.split('\n').filter(Boolean);
       expect(lines).toHaveLength(1);
-      expect(lines[0]).toMatch(/^user\s+tty1\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}\s+\(:0\)/);
+      expect(lines[0]).toMatch(/^user\s+tty1\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
     });
 
     it('shows each SSH-logged user with their pts/N line', async () => {
@@ -28,8 +28,8 @@ describe('Linux who command', () => {
       srv.powerOn(); sw.powerOn();
       new Cable('c1').connect(pc.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
       new Cable('c2').connect(srv.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-      await pc.executeCommand('ifconfig eth0 10.0.0.1');
-      await srv.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+      await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
       srv.recordSshLogin('alice', '10.0.0.1', 'PC1', true, 'password');
       const out = await srv.executeCommand('who');
       const lines = out.split('\n').filter(Boolean);
@@ -79,7 +79,7 @@ describe('Linux who command', () => {
     it('adds an IDLE column and a PID column', async () => {
       const out = await pc.executeCommand('who -u');
       const lines = out.split('\n').filter(Boolean);
-      expect(lines[0]).toMatch(/^user\s+tty1\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}\s+\S+\s+\d+\s+\(:0\)/);
+      expect(lines[0]).toMatch(/^user\s+tty1\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}\s+\S+\s+\d+$/);
     });
   });
 
@@ -111,8 +111,8 @@ describe('Linux who command', () => {
       srv.powerOn(); sw.powerOn();
       new Cable('c1').connect(pc.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
       new Cable('c2').connect(srv.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-      await pc.executeCommand('ifconfig eth0 10.0.0.1');
-      await srv.executeCommand('ifconfig eth0 10.0.0.2');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+      await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
       srv.recordSshLogin('alice', '10.0.0.1', 'PC1', true, 'password');
       srv.recordSshLogin('bob', '10.0.0.1', 'PC1', true, 'password');
       const out = await srv.executeCommand('who am i');

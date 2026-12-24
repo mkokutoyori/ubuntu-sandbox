@@ -137,12 +137,12 @@ describe('les deux plateformes disent la même chose de la même situation', () 
   it('option inconnue : le même refus, avec le même message de curl', async () => {
     const l = lab();
 
-    for (const out of [
-      await l.linux.executeCommand(`curl -Z ${url()}`),
-      await l.windows.executeCommand(`curl -Z ${url()}`),
+    for (const [out, help] of [
+      [await l.linux.executeCommand(`curl --parallele ${url()}`), "'curl --help' or 'curl --manual'"],
+      [await l.windows.executeCommand(`curl --parallele ${url()}`), "'curl --help'"],
     ]) {
-      expect(out).toContain('curl: option -Z: is unknown');
-      expect(out).toContain("curl: try 'curl --help' for more information");
+      expect(out).toContain('curl: option --parallele: is unknown');
+      expect(out).toContain(`curl: try ${help} for more information`);
     }
   });
 

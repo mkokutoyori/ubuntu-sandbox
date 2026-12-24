@@ -12,6 +12,7 @@
  * daemon saved is delivered once, in order, and saveOnShutdown="off" still loses the memory part: the delivery rules do
  * not depend on the engine). Time is the simulated clock.
  */
+import { fileTextOfWireString, wireStringOfFileText } from '@/crypto/encoding';
 import { describe, expect, it } from 'vitest';
 import { BuiltinModuleCatalog } from '@/network/rsyslog/modules/Catalog';
 import { LabHost, LabNetwork, lines, startRsyslog, submitLocal, type LabEngine } from './_helpers/rsyslogLab';
@@ -43,6 +44,8 @@ function submit(engine: LabEngine, count: number, from = 1): void {
 
 const spool = (host: LabHost): string[] => [...host.fileSystem.keys()].filter((path) => path.startsWith(`${SPOOL}/`)).map((path) => path.slice(SPOOL.length + 1)).sort();
 const segments = (host: LabHost): string[] => spool(host).filter((name) => /segment-\d{20}\.(seg|open|recover)$/.test(name));
+const bytesOf = (host: LabHost, path: string): string => wireStringOfFileText(host.fileSystem.get(path) ?? '');
+const setBytes = (host: LabHost, path: string, bytes: string): void => { host.fileSystem.set(path, fileTextOfWireString(bytes)); };
 const written = (host: LabHost): string[] => lines(host.fileSystem.get('/var/log/x.log') ?? null).map((line) => line.trim());
 const messages = (engine: LabEngine): string => engine.internalMessages.map((entry) => entry.text).join('\n');
 const numbered = (count: number, from = 1): string[] => Array.from({ length: count }, (_, index) => `m${from + index}`);
@@ -82,7 +85,7 @@ describe('disk-assisted queue with the segmented engine', () => {
     expect(state).toHaveLength(512);
     expect(state.startsWith('RSSEGST2') || state.slice(256).startsWith('RSSEGST2')).toBe(true);
     expect(segments(host)).toEqual(['daq.segq/segment-00000000000000000001.open']);
-    const segment = host.fileSystem.get(`${SEGQ}/segment-00000000000000000001.open`) ?? '';
+    const segment = bytesOf(host, `${SEGQ}/segment-00000000000000000001.open`);
     expect(segment.startsWith('RSSEGH02')).toBe(true);
     expect(segment.length).toBeGreaterThan(52);
     expect(spool(host).some((name) => name.endsWith('.qi'))).toBe(false);
@@ -91,7 +94,7 @@ describe('disk-assisted queue with the segmented engine', () => {
   it('records are CRC-framed with a sequence number', () => {
     const { host, engine } = lab(stuck(DA));
     submit(engine, 14);
-    const segment = host.fileSystem.get(`${SEGQ}/segment-00000000000000000001.open`) ?? '';
+    const segment = bytesOf(host, `${SEGQ}/segment-00000000000000000001.open`);
     expect(segment.slice(52, 60)).toBe('RSRECD02');
     expect(segment.charCodeAt(52 + 23)).toBe(1);
   });
@@ -103,7 +106,7 @@ describe('disk-assisted queue with the segmented engine', () => {
     expect(names.length).toBeGreaterThan(2);
     expect(names.slice(0, -1).every((name) => name.endsWith('.seg'))).toBe(true);
     expect(names[names.length - 1].endsWith('.open')).toBe(true);
-    const sealed = host.fileSystem.get(`${SPOOL}/${names[0]}`) ?? '';
+    const sealed = bytesOf(host, `${SPOOL}/${names[0]}`);
     expect(sealed.slice(sealed.length - 48, sealed.length - 40)).toBe('RSSEAL02');
     expect(sealed.length).toBeLessThanOrEqual(1500 + 600);
   });
@@ -120,7 +123,7 @@ describe('disk-assisted queue with the segmented engine', () => {
     expect(left).toHaveLength(2);
     expect(left[0].endsWith('.seg')).toBe(true);
     expect(left[1].endsWith('.open')).toBe(true);
-    expect(second.host.fileSystem.get(`${SPOOL}/${left[1]}`)).toHaveLength(52);
+    expect(bytesOf(second.host, `${SPOOL}/${left[1]}`)).toHaveLength(52);
   });
 
   it('what the stopped daemon saved is delivered in order, once', () => {
@@ -332,9 +335,9 @@ describe('corruption', () => {
   it('a record whose payload checksum fails is skipped and counted, the others are delivered', () => {
     const { host, name } = sealedSegmentWithFiveRecords();
     const path = `${SPOOL}/${name}`;
-    const content = host.fileSystem.get(path) as string;
+    const content = bytesOf(host, path);
     const target = content.indexOf('m2');
-    host.fileSystem.set(path, content.slice(0, target) + 'X' + content.slice(target + 1));
+    setBytes(host, path, content.slice(0, target) + 'X' + content.slice(target + 1));
     const second = lab(`${healthy('')}`.replace('queue.type="LinkedList" ', 'queue.type="segmentedDisk" queue.filename="sq" '), host);
     second.host.advance(5_000);
     expect(written(host)).toEqual(['m1', 'm3', 'm4', 'm5']);
@@ -344,9 +347,9 @@ describe('corruption', () => {
   it('bytes that do not frame a record are scanned past one at a time and counted', () => {
     const { host, name } = sealedSegmentWithFiveRecords();
     const path = `${SPOOL}/${name}`;
-    const content = host.fileSystem.get(path) as string;
+    const content = bytesOf(host, path);
     const footer = content.length - 48;
-    host.fileSystem.set(path, content.slice(0, 52) + 'JUNKJUNK' + content.slice(52, footer) + content.slice(footer));
+    setBytes(host, path, content.slice(0, 52) + 'JUNKJUNK' + content.slice(52, footer) + content.slice(footer));
     const second = lab(`${healthy('')}`.replace('queue.type="LinkedList" ', 'queue.type="segmentedDisk" queue.filename="sq" ') + 'module(load="impstats" interval="60" log.file="/var/log/stats.log" log.syslog="off")\n', host);
     second.host.advance(60_000);
     expect(written(host)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5']);

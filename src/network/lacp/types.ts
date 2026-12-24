@@ -91,7 +91,7 @@ export interface MarkerFrame extends NetworkPdu {
   subtype: 0x02;
   version: 0x01;
   tlvType: typeof MARKER_INFORMATION | typeof MARKER_RESPONSE;
-  markerLength: 0x16;
+  markerLength: 0x10;
   requesterPort: number;
   requesterSystem: string;
   requesterTransactionId: number;

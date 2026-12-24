@@ -82,7 +82,7 @@ describe('the grammar accepts the attributes it now evaluates', () => {
   it('set tos, tos-mask, policy-expiry and the date are no longer refused', async () => {
     const fgt = new FortiGate('firewall-fortinet', 'FGT-01', 0, 0);
     const out: string[] = [];
-    for (const line of ['config firewall policy', 'edit 1', 'set srcintf "port1"', 'set dstintf "port2"', 'set srcaddr "all"', 'set dstaddr "all"', 'set service "ALL"', 'set tos 0x10', 'set tos-mask 0x3c',
+    for (const line of ['config firewall policy', 'edit 1', 'set srcintf "port1"', 'set dstintf "port2"', 'set srcaddr "all"', 'set dstaddr "all"', 'set service "ALL"', 'set action accept', 'set tos 0x10', 'set tos-mask 0x3c',
       'set tos-negate enable', 'set srcaddr6-negate enable', 'set dstaddr6-negate enable',
       'set policy-expiry enable', 'set policy-expiry-date 2099-01-01 00:00:00', 'next', 'end']) {
       out.push(await fgt.executeCommand(line));

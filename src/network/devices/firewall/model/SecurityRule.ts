@@ -35,6 +35,7 @@ export interface SecurityRule {
   perIpShaper?: string;
   timeoutSendRst?: boolean;
   matchVipOnly?: boolean;
+  internetServiceCustom?: readonly string[];
   diffserv?: { forward?: number; reverse?: number; copy: boolean };
   tcpMssSender?: number;
   tcpMssReceiver?: number;
@@ -50,7 +51,10 @@ export interface SecurityRule {
   action: RuleAction;
   natEnabled?: boolean;
   nat64Enabled?: boolean;
+  nat46Enabled?: boolean;
   natPool?: string;
+  natPools?: readonly string[];
+  natPool6?: readonly string[];
   fixedPort?: boolean;
   matchTranslatedDestination?: boolean;
 
@@ -67,6 +71,7 @@ export interface SecurityRule {
   inspectionMode?: string;
   authGroups?: readonly string[];
   authUsers?: readonly string[];
+  disclaimer?: boolean;
   antivirusProfile?: string;
   webFilterProfile?: string;
   applicationList?: string;
@@ -111,6 +116,7 @@ export interface SecurityRuleInit {
   perIpShaper?: string;
   timeoutSendRst?: boolean;
   matchVipOnly?: boolean;
+  internetServiceCustom?: readonly string[];
   diffserv?: { forward?: number; reverse?: number; copy: boolean };
   tcpMssSender?: number;
   tcpMssReceiver?: number;
@@ -123,7 +129,10 @@ export interface SecurityRuleInit {
   action?: RuleAction;
   natEnabled?: boolean;
   nat64Enabled?: boolean;
+  nat46Enabled?: boolean;
   natPool?: string;
+  natPools?: readonly string[];
+  natPool6?: readonly string[];
   fixedPort?: boolean;
   matchTranslatedDestination?: boolean;
   logStart?: boolean;
@@ -137,6 +146,7 @@ export interface SecurityRuleInit {
   inspectionMode?: string;
   authGroups?: readonly string[];
   authUsers?: readonly string[];
+  disclaimer?: boolean;
   antivirusProfile?: string;
   webFilterProfile?: string;
   applicationList?: string;
@@ -152,6 +162,10 @@ export interface SecurityRuleInit {
 }
 
 export const IMPLICIT_RULE_ID = '__implicit__';
+
+export function policyNumberOf(ruleId: string | undefined): string {
+  return ruleId === undefined || ruleId === IMPLICIT_RULE_ID ? '0' : ruleId;
+}
 
 export const DENY_ACTIONS: readonly RuleAction[] = Object.freeze([
   'deny', 'drop', 'reset-client', 'reset-server', 'reset-both',
@@ -187,6 +201,7 @@ export function makeRule(init: SecurityRuleInit): SecurityRule {
     perIpShaper: init.perIpShaper,
     timeoutSendRst: init.timeoutSendRst,
     matchVipOnly: init.matchVipOnly,
+    internetServiceCustom: init.internetServiceCustom,
     diffserv: init.diffserv,
     tcpMssSender: init.tcpMssSender,
     tcpMssReceiver: init.tcpMssReceiver,
@@ -199,7 +214,10 @@ export function makeRule(init: SecurityRuleInit): SecurityRule {
     action: init.action ?? 'deny',
     natEnabled: init.natEnabled,
     nat64Enabled: init.nat64Enabled,
+    nat46Enabled: init.nat46Enabled,
     natPool: init.natPool,
+    natPools: init.natPools,
+    natPool6: init.natPool6,
     fixedPort: init.fixedPort,
     matchTranslatedDestination: init.matchTranslatedDestination,
     logStart: init.logStart ?? false,
@@ -213,6 +231,7 @@ export function makeRule(init: SecurityRuleInit): SecurityRule {
     inspectionMode: init.inspectionMode,
     authGroups: init.authGroups === undefined ? undefined : Object.freeze([...init.authGroups]),
     authUsers: init.authUsers === undefined ? undefined : Object.freeze([...init.authUsers]),
+    disclaimer: init.disclaimer,
     antivirusProfile: init.antivirusProfile,
     webFilterProfile: init.webFilterProfile,
     applicationList: init.applicationList,

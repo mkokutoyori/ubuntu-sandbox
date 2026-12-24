@@ -5,8 +5,13 @@ import { originalFlow } from '../diag/sessionListRenderer';
 
 const NONE = '-';
 
-const HEADER = 'PROTO     EXPIRE  SOURCE         SOURCE-NAT'
-  + '   DESTINATION    DESTINATION-NAT';
+const COLUMN_WIDTHS: readonly number[] = [7, 6, 16, 16, 16];
+
+function columns(cells: readonly string[]): string {
+  return cells.map((cell, index) => (index < COLUMN_WIDTHS.length ? `${cell.padEnd(COLUMN_WIDTHS[index])} ` : cell)).join('');
+}
+
+const HEADER = columns(['PROTO', 'EXPIRE', 'SOURCE', 'SOURCE-NAT', 'DESTINATION', 'DESTINATION-NAT']);
 
 function endpoint(address: string, port: number): string {
   return `${address}:${port}`;
@@ -36,21 +41,21 @@ export function renderSessionSummary(
   for (const session of sessions) {
     const flow = originalFlow(session);
     const expire = Math.max(0, Math.floor((session.expiresAt - now) / 1000));
-    lines.push([
+    lines.push(columns([
       protocolKeywordFor(flow.protocol),
       String(expire),
       endpoint(flow.sourceIP, flow.sourcePort),
       sourceNat(session),
       endpoint(flow.destIP, flow.destPort),
       destinationNat(session),
-    ].join(' '));
+    ]));
   }
 
   return lines.join('\n');
 }
 
 export function renderSessionCount(count: number): string {
-  return `The total number of sessions for the current VDOM: ${count}`;
+  return `The total number of IPv4 sessions for the current VDOM: ${count}`;
 }
 
 export function renderSessionTtl(ttl: SessionTtlTable): string {

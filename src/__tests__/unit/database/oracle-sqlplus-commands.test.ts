@@ -8,6 +8,7 @@
 import { describe, test, expect, beforeEach } from 'vitest';
 import { OracleDatabase } from '../../../database/oracle/OracleDatabase';
 import { SQLPlusSession } from '../../../database/oracle/commands/SQLPlusSession';
+import { typeStatement, typed } from '../../support/sqlplusTyping';
 
 let db: OracleDatabase;
 let session: SQLPlusSession;
@@ -107,9 +108,10 @@ describe('CONNECT user/password — session change', () => {
     expect(result.output).toContain('Connected.');
   });
 
-  test('CONNECT without password returns error', () => {
+  test('CONNECT without password asks for it', () => {
     const result = cmd('CONNECT someuser');
-    expect(result.output.some(l => l.includes('SP2-0306'))).toBe(true);
+    expect(result.output).toEqual([]);
+    expect(result.pendingInput).toEqual({ kind: 'password', promptText: 'Enter password: ' });
   });
 });
 
@@ -221,7 +223,7 @@ describe('SET FEEDBACK ON/OFF', () => {
 
   test('SET FEED OFF uses abbreviation', () => {
     cmd('SET FEED OFF');
-    expect(output('SHOW FEED')).toContain('0');
+    expect(output('SHOW FEED')).toContain('feedback OFF');
   });
 });
 
@@ -242,7 +244,7 @@ describe('SET ECHO ON/OFF', () => {
 describe('SET AUTOCOMMIT ON/OFF', () => {
   test('SET AUTOCOMMIT ON enables autocommit', () => {
     cmd('SET AUTOCOMMIT ON');
-    expect(output('SHOW AUTOCOMMIT')).toContain('ON');
+    expect(output('SHOW AUTOCOMMIT')).toContain('autocommit IMMEDIATE');
   });
 
   test('SET AUTO OFF uses abbreviation', () => {
@@ -313,7 +315,7 @@ describe('SHOW ALL', () => {
   test('displays all SQL*Plus settings', () => {
     const out = output('SHOW ALL');
     expect(out).toContain('autocommit');
-    expect(out).toContain('feedback');
+    expect(out).toContain('FEEDBACK ON for 6 or more rows');
     expect(out).toContain('linesize');
     expect(out).toContain('pagesize');
     expect(out).toContain('serveroutput');
@@ -392,7 +394,7 @@ describe('DESC table_name / DESCRIBE table_name', () => {
     cmd('/');
     const r = cmd('DESC fn_double');
     const out = r.output.join('\n');
-    expect(out).toMatch(/FUNCTION FN_DOUBLE RETURNS NUMBER/);
+    expect(out).toMatch(/FUNCTION fn_double RETURNS NUMBER/);
     expect(out).toMatch(/P\s+NUMBER\s+IN/);
   });
 
@@ -401,7 +403,7 @@ describe('DESC table_name / DESCRIBE table_name', () => {
     cmd('/');
     const r = cmd('DESC pr_log');
     const out = r.output.join('\n');
-    expect(out).toMatch(/PROCEDURE PR_LOG/);
+    expect(out).toMatch(/PROCEDURE pr_log/);
     expect(out).toMatch(/MSG\s+VARCHAR2\s+IN/);
     expect(out).toMatch(/LEVEL\s+NUMBER\s+IN/);
   });
@@ -668,54 +670,54 @@ describe('PL/SQL compilation errors and SHOW ERRORS', () => {
   const validProc = 'CREATE OR REPLACE PROCEDURE good_proc AS BEGIN NULL; END;';
 
   test('a valid procedure compiles without warnings', () => {
-    const out = output(validProc);
+    const out = typed(session, validProc);
     expect(out).toContain('Procedure created.');
     expect(out).not.toContain('Warning');
   });
 
   test('a broken procedure is created with a compilation warning', () => {
-    const out = output(brokenProc);
+    const out = typed(session, brokenProc);
     expect(out).toContain('Warning: Procedure created with compilation errors.');
   });
 
   test('SHOW ERRORS lists errors of the last compiled unit', () => {
-    cmd(brokenProc);
+    typeStatement(session, brokenProc);
     const out = output('SHOW ERRORS');
-    expect(out).toContain('Errors for PROCEDURE SYS.BAD_PROC:');
+    expect(out).toContain('Errors for PROCEDURE BAD_PROC:');
     expect(out).toContain('LINE/COL ERROR');
     expect(out).toMatch(/\d+\/\d+\s+PLS-00103/);
   });
 
   test('SHOW ERRORS PROCEDURE name targets a specific unit', () => {
-    cmd(brokenProc);
-    cmd(validProc);
+    typeStatement(session, brokenProc);
+    typeStatement(session, validProc);
     const out = output('SHOW ERRORS PROCEDURE BAD_PROC');
     expect(out).toMatch(/PLS-00103/);
   });
 
   test('SHOW ERRORS reports No errors. after a clean recompile', () => {
-    cmd(brokenProc);
-    cmd('CREATE OR REPLACE PROCEDURE bad_proc AS BEGIN NULL; END;');
+    typeStatement(session, brokenProc);
+    typeStatement(session, 'CREATE OR REPLACE PROCEDURE bad_proc AS BEGIN NULL; END;');
     const out = output('SHOW ERRORS');
     expect(out).toContain('No errors.');
   });
 
   test('USER_ERRORS exposes the compilation errors', () => {
-    cmd(brokenProc);
+    typeStatement(session, brokenProc);
     const out = output('SELECT name, type, line, text FROM user_errors;');
     expect(out).toContain('BAD_PROC');
     expect(out).toMatch(/PLS-00103/);
   });
 
   test('DBA_OBJECTS reports the unit as INVALID', () => {
-    cmd(brokenProc);
+    typeStatement(session, brokenProc);
     const out = output("SELECT status FROM dba_objects WHERE object_name = 'BAD_PROC';");
     expect(out).toContain('INVALID');
   });
 
   test('a failed compile then a clean one flips status back to VALID', () => {
-    cmd(brokenProc);
-    cmd('CREATE OR REPLACE PROCEDURE bad_proc AS BEGIN NULL; END;');
+    typeStatement(session, brokenProc);
+    typeStatement(session, 'CREATE OR REPLACE PROCEDURE bad_proc AS BEGIN NULL; END;');
     const out = output("SELECT status FROM dba_objects WHERE object_name = 'BAD_PROC';");
     expect(out).toContain('VALID');
     expect(out).not.toContain('INVALID');
@@ -784,8 +786,8 @@ describe('VARIABLE var TYPE', () => {
     // Verify it exists via VARIABLE (list all)
     const listResult = cmd('VARIABLE');
     const out = listResult.output.join('\n');
-    expect(out).toContain('MYNUM');
-    expect(out).toContain('NUMBER');
+    expect(out).toContain('variable   mynum');
+    expect(out).toContain('datatype   NUMBER');
   });
 
   test('VAR is alias for VARIABLE', () => {
@@ -906,10 +908,10 @@ describe('SQL statement execution', () => {
     expect(line3.output.some(l => l.includes('2'))).toBe(true);
   });
 
-  test('SQL without connection returns ORA-01012', () => {
+  test('SQL without connection returns SP2-0640 (measured on Oracle Free 23.26.4)', () => {
     cmd('DISCONNECT');
     const result = cmd('SELECT 1 FROM DUAL;');
-    expect(result.output.some(l => l.includes('ORA-01012'))).toBe(true);
+    expect(result.output.some(l => l.includes('SP2-0640: Not connected'))).toBe(true);
   });
 });
 
@@ -991,7 +993,7 @@ describe('SET HEADING ON/OFF', () => {
 
   test('SET HEADING ON shows column headers', () => {
     cmd('SET HEADING ON');
-    const result = cmd("SELECT 'ABCDEF' AS TESTCOL FROM DUAL;");
+    const result = cmd("SELECT 1 AS TESTCOL FROM DUAL;");
     // Should contain a separator with dashes
     const hasSeparator = result.output.some(l => l.includes('---'));
     expect(hasSeparator).toBe(true);
@@ -1020,7 +1022,7 @@ describe('SET WRAP ON/OFF', () => {
   test('SET WRAP OFF disables wrapping', () => {
     cmd('SET WRAP OFF');
     const show = output('SHOW ALL');
-    expect(show).toContain('wrap OFF');
+    expect(show).toContain('wrap : lines will be truncated');
   });
 });
 
@@ -1064,8 +1066,11 @@ describe('PL/SQL block execution', () => {
     expect(line2.needsMoreInput).toBe(true);
 
     const line3 = session.processLine('END;');
-    expect(line3.needsMoreInput).toBe(false);
-    // Should have executed (may have output if DBMS_OUTPUT works)
+    expect(line3.needsMoreInput).toBe(true);
+
+    const run = session.processLine('/');
+    expect(run.needsMoreInput).toBe(false);
+    expect(run.output.join('\n')).toContain('Hello');
   });
 });
 
@@ -1074,10 +1079,14 @@ describe('PL/SQL block execution', () => {
 // ═══════════════════════════════════════════════════════════════════
 
 describe('Unknown commands', () => {
-  test('unknown command returns SP2-0734', () => {
-    const result = cmd('FOOBAR');
+  test('a long unknown command returns SP2-0734', () => {
+    const result = cmd('FOOBAR FOO BAR');
     expect(result.output.some(l => l.includes('SP2-0734'))).toBe(true);
     expect(result.output.some(l => l.includes('unknown command'))).toBe(true);
+  });
+  test('a short unknown command returns SP2-0042 (measured on Oracle Free 23.26.4)', () => {
+    const result = cmd('FOOBAR');
+    expect(result.output.some(l => l.includes('SP2-0042: unknown command "FOOBAR"'))).toBe(true);
   });
 });
 

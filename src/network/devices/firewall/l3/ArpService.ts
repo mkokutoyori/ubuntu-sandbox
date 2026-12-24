@@ -15,6 +15,7 @@ export type DuplicateAddressReport = {
 export interface ArpServiceDeps {
   interfaces: InterfaceTable;
   macOf: (iface: string) => MACAddress;
+  scopeOf?: (iface: string) => string;
   now?: () => number;
   agingSec?: number;
   resolveTimeoutMs?: number;
@@ -26,6 +27,14 @@ export interface ArpServiceDeps {
 
 const DEFAULT_AGING_SEC = 14400;
 const ZERO_MAC = '00:00:00:00:00:00';
+
+const SCOPE_SEPARATOR = ' ';
+
+export interface ScopedArpEntry {
+  readonly scope: string;
+  readonly address: string;
+  readonly entry: ARPEntry;
+}
 
 interface PendingResolution {
   resolve: (mac: MACAddress) => void;
@@ -45,52 +54,73 @@ export class ArpService implements INeighborResolver<string> {
     this.agingMs = (deps.agingSec ?? DEFAULT_AGING_SEC) * 1000;
   }
 
+  private keyOf(address: string, iface: string): string {
+    return `${this.deps.scopeOf?.(iface) ?? ''}${SCOPE_SEPARATOR}${address}`;
+  }
+
+  private held(address: string, iface?: string): ARPEntry | undefined {
+    if (iface !== undefined) return this.cache.get(this.keyOf(address, iface));
+    return this.entries().find(candidate => candidate.address === address)?.entry;
+  }
+
+  private ownerIn(address: string, iface: string): string | undefined {
+    const scope = this.deps.scopeOf?.(iface);
+    return this.deps.interfaces.owningInterface(address, candidate => this.deps.scopeOf?.(candidate) === scope);
+  }
+
+  entries(scope?: string): readonly ScopedArpEntry[] {
+    return [...this.cache].map(([key, entry]) => {
+      const cut = key.indexOf(SCOPE_SEPARATOR);
+      return { scope: key.slice(0, cut), address: key.slice(cut + 1), entry };
+    }).filter(candidate => scope === undefined || candidate.scope === scope);
+  }
+
   learn(address: string, mac: MACAddress, iface: string): void {
-    const existing = this.cache.get(address);
+    const existing = this.cache.get(this.keyOf(address, iface));
     if (existing?.type === 'static') return;
 
-    this.cache.set(address, { mac, iface, timestamp: this.now(), type: 'dynamic' });
+    this.cache.set(this.keyOf(address, iface), { mac, iface, timestamp: this.now(), type: 'dynamic' });
     this.deps.onCacheChanged?.();
-    this.settle(address, mac);
+    this.settle(this.keyOf(address, iface), mac);
   }
 
   setStatic(address: string, mac: MACAddress, iface: string): void {
-    this.cache.set(address, { mac, iface, timestamp: this.now(), type: 'static' });
+    this.cache.set(this.keyOf(address, iface), { mac, iface, timestamp: this.now(), type: 'static' });
     this.deps.onCacheChanged?.();
-    this.settle(address, mac);
+    this.settle(this.keyOf(address, iface), mac);
   }
 
-  removeStatic(address: string): void {
-    if (this.cache.get(address)?.type !== 'static') return;
-    this.cache.delete(address);
+  removeStatic(address: string, iface: string): void {
+    if (this.cache.get(this.keyOf(address, iface))?.type !== 'static') return;
+    this.cache.delete(this.keyOf(address, iface));
     this.deps.onCacheChanged?.();
   }
 
-  forget(address: string): void {
-    if (this.cache.get(address)?.type === 'static') return;
-    if (this.cache.delete(address)) this.deps.onCacheChanged?.();
+  forget(address: string, iface: string): void {
+    if (this.cache.get(this.keyOf(address, iface))?.type === 'static') return;
+    if (this.cache.delete(this.keyOf(address, iface))) this.deps.onCacheChanged?.();
   }
 
   markFailed(address: string, iface: string): void {
-    const existing = this.cache.get(address);
+    const existing = this.cache.get(this.keyOf(address, iface));
     if (existing?.type === 'static') return;
 
-    this.cache.set(address, {
+    this.cache.set(this.keyOf(address, iface), {
       mac: new MACAddress(ZERO_MAC), iface, timestamp: this.now(), type: 'failed',
     });
   }
 
-  lookup(address: string): ARPEntry | undefined {
-    return this.cache.get(address);
+  lookup(address: string, iface?: string): ARPEntry | undefined {
+    return this.held(address, iface);
   }
 
-  resolved(address: string): MACAddress | undefined {
-    const entry = this.cache.get(address);
+  resolved(address: string, iface?: string): MACAddress | undefined {
+    const entry = this.held(address, iface);
     return entry && entry.type !== 'failed' ? entry.mac : undefined;
   }
 
   getCache(): Map<string, INeighborEntry> {
-    return new Map(this.cache);
+    return new Map(this.entries().map(({ address, entry }) => [address, entry]));
   }
 
   clear(): void {
@@ -99,8 +129,8 @@ export class ArpService implements INeighborResolver<string> {
 
   clearInterface(iface: string): number {
     let removed = 0;
-    for (const [address, entry] of [...this.cache]) {
-      if (entry.iface === iface) { this.cache.delete(address); removed++; }
+    for (const [key, entry] of [...this.cache]) {
+      if (entry.iface === iface) { this.cache.delete(key); removed++; }
     }
     return removed;
   }
@@ -108,9 +138,9 @@ export class ArpService implements INeighborResolver<string> {
   sweep(): number {
     const deadline = this.now() - this.agingMs;
     let removed = 0;
-    for (const [address, entry] of [...this.cache]) {
+    for (const [key, entry] of [...this.cache]) {
       if (entry.type !== 'static' && entry.timestamp <= deadline) {
-        this.cache.delete(address);
+        this.cache.delete(key);
         removed++;
       }
     }
@@ -135,7 +165,7 @@ export class ArpService implements INeighborResolver<string> {
   }
 
   answersFor(address: string, iface: string): boolean {
-    if (this.deps.interfaces.owningInterface(address) === iface) return true;
+    if (this.ownerIn(address, iface) === iface) return true;
     return this.deps.proxyOwns?.(address, iface) === true;
   }
 
@@ -146,7 +176,7 @@ export class ArpService implements INeighborResolver<string> {
 
   private reportsDuplicate(packet: ARPPacket, iface: string): boolean {
     const sender = packet.senderIP.toString();
-    if (this.deps.interfaces.owningInterface(sender) === undefined) return false;
+    if (this.ownerIn(sender, iface) === undefined) return false;
     if (packet.senderMAC.equals(this.deps.macOf(iface))) return false;
 
     this.deps.onDuplicateAddress?.({
@@ -185,40 +215,41 @@ export class ArpService implements INeighborResolver<string> {
   }
 
   resolve(address: string, iface: string): Promise<MACAddress> {
-    const cached = this.cache.get(address);
+    const key = this.keyOf(address, iface);
+    const cached = this.cache.get(key);
     if (cached && cached.type !== 'failed') return Promise.resolve(cached.mac);
 
     const request = this.buildRequest(address, iface);
     if (!request) return Promise.reject(new Error(`no source address on ${iface}`));
 
     return new Promise<MACAddress>((resolve, reject) => {
-      const waiters = this.pending.get(address) ?? [];
+      const waiters = this.pending.get(key) ?? [];
       waiters.push({ resolve, reject });
-      this.pending.set(address, waiters);
+      this.pending.set(key, waiters);
 
       this.deps.onRequestNeeded?.(request, iface);
-      queueMicrotask(() => this.failIfStillPending(address));
+      queueMicrotask(() => this.failIfStillPending(key, address));
     });
   }
 
-  private failIfStillPending(address: string): void {
-    const entry = this.cache.get(address);
+  private failIfStillPending(key: string, address: string): void {
+    const entry = this.cache.get(key);
     if (entry && entry.type !== 'failed') return;
 
-    const waiters = this.pending.get(address);
+    const waiters = this.pending.get(key);
     if (!waiters) return;
 
-    this.pending.delete(address);
+    this.pending.delete(key);
     for (const waiter of waiters) {
       waiter.reject(new Error(`ARP resolution failed for ${address}`));
     }
   }
 
-  private settle(address: string, mac: MACAddress): void {
-    const waiters = this.pending.get(address);
+  private settle(key: string, mac: MACAddress): void {
+    const waiters = this.pending.get(key);
     if (!waiters) return;
 
-    this.pending.delete(address);
+    this.pending.delete(key);
     for (const waiter of waiters) waiter.resolve(mac);
   }
 }

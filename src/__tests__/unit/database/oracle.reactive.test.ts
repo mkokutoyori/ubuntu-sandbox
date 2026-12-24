@@ -7,8 +7,7 @@
  *      background-process lifecycle, redo log switches, archive logs).
  *   2. The OracleFilesystemSync adapter, attached to the same bus,
  *      produces the same FS side-effects as the legacy
- *      `updateSpfileOnDevice` / `syncAlertLogToDevice` /
- *      `syncDatafilesToDevice` / `syncOracleProcessesToDevice` calls.
+ *      `syncDatafilesToDevice` calls.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -49,11 +48,11 @@ describe('Phase 7 — OracleInstance reactive emissions', () => {
   it('logAlert publishes oracle.instance.alert-log-entry-added', () => {
     inst.startup();
     const alerts = trace.filter((e) => e.topic === 'oracle.instance.alert-log-entry-added');
-    // startup logs at least: 'Starting…', 'Database mounted', 'Database opened'
+    // startup logs at least: 'Starting…', 'ALTER DATABASE   MOUNT', 'ALTER DATABASE OPEN'
     expect(alerts.length).toBeGreaterThanOrEqual(3);
     const lines = alerts.map((a) => (a.payload as { line: string }).line);
-    expect(lines.some((l) => l.includes('Database mounted'))).toBe(true);
-    expect(lines.some((l) => l.includes('Database opened'))).toBe(true);
+    expect(lines.some((l) => l.includes('Completed: ALTER DATABASE   MOUNT'))).toBe(true);
+    expect(lines.some((l) => l.includes('Completed: ALTER DATABASE OPEN'))).toBe(true);
   });
 
   it('setParameter publishes parameter-changed with oldValue / newValue / scope', () => {
@@ -72,7 +71,7 @@ describe('Phase 7 — OracleInstance reactive emissions', () => {
     inst.startup(); // not allowed twice; this exercises the error path but we still need OPEN to switch
     // Force open by going through startup chain
     // (The previous startup left us at MOUNT; we need OPEN. Use FORCE.)
-    inst.startup('FORCE');
+    inst.startup(undefined, { force: true });
 
     trace.length = 0;
     inst.switchLogfile();
@@ -117,14 +116,16 @@ describe('Phase 7 — OracleFilesystemSync adapter', () => {
 
     fs = new Map();
     processes = [];
-    const fakeDevice = {
-      writeFileFromEditor(path: string, content: string) { fs.set(path, content); },
-      registerProcess(pid: number, _user: string, cmd: string) { processes.push({ pid, cmd }); },
-      unregisterProcess(pid: number) {
+    let nextPid = 500;
+    inst.setOsProcessPort({
+      spawn: (cmd: string) => { processes.push({ pid: nextPid, cmd }); return nextPid++; },
+      name: () => {}, reap: (pid: number) => {
         const idx = processes.findIndex(p => p.pid === pid);
         if (idx >= 0) processes.splice(idx, 1);
       },
-      clearSystemProcesses() { processes.length = 0; },
+    });
+    const fakeDevice = {
+      writeFileFromEditor(path: string, content: string) { fs.set(path, content); },
     };
 
     sync = new OracleFilesystemSync(bus, {
@@ -137,6 +138,7 @@ describe('Phase 7 — OracleFilesystemSync adapter', () => {
   afterEach(() => { sync.stop(); __setDefaultEventBus(null); });
 
   it('parameter-changed writes /u01/.../dbs/spfileORCL.ora with cumulative state', () => {
+    inst.startup();
     inst.setParameter('sga_target', '1G', 'BOTH');
     inst.setParameter('processes', '500', 'SPFILE');
 
@@ -157,7 +159,7 @@ describe('Phase 7 — OracleFilesystemSync adapter', () => {
     const alertPath = Array.from(fs.keys()).find((p) => p.endsWith('/alert_ORCL.log'));
     expect(alertPath).toBeDefined();
     const content = fs.get(alertPath!)!;
-    expect(content).toContain('Database opened');
+    expect(content).toContain('Completed: ALTER DATABASE OPEN');
   });
 
   it('state-changed → MOUNT materialises datafiles, redo logs and control files', () => {
@@ -171,10 +173,11 @@ describe('Phase 7 — OracleFilesystemSync adapter', () => {
     expect(fs.get(redoPath!)).toContain('REDO LOG');
   });
 
-  it('background processes register on startup and unregister on shutdown', () => {
+  it('background processes are spawned on startup and reaped on shutdown', () => {
     inst.startup();
     expect(processes.length).toBeGreaterThanOrEqual(8);
     expect(processes.some((p) => p.cmd.startsWith('ora_pmon_'))).toBe(true);
+    expect(inst.getBackgroundProcesses().map(p => p.pid).sort()).toEqual(processes.map(p => p.pid).sort());
 
     inst.shutdown('NORMAL');
     expect(processes.length).toBe(0);

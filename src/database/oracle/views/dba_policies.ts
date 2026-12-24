@@ -48,6 +48,9 @@ registerView({
         col.str('STATIC_POLICY', 3),
         col.str('POLICY_TYPE', 24),
         col.str('LONG_PREDICATE', 3),
+        col.str('COMMON', 3),
+        col.str('INHERITED', 3),
+        col.str('EDITION_NAME', 128),
       ],
       policies.map(p => [
         p.objectOwner, p.objectName, p.policyGroup, p.policyName,
@@ -61,7 +64,7 @@ registerView({
         p.enabled ? 'YES' : 'NO',
         p.policyType === 'STATIC' ? 'YES' : 'NO',
         p.policyType,
-        'NO',
+        'NO', 'NO', 'NO', null,
       ])
     );
   },

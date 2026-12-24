@@ -5,7 +5,7 @@ import {
 import type { FortiCommitDevice } from '../schema/types';
 
 type IdentityHandlers = Pick<FortiCommitDevice,
-  | 'applyLocalUser' | 'removeLocalUser'
+  | 'applyLocalUser' | 'removeLocalUser' | 'applyFortiToken' | 'removeFortiToken' | 'applyEmailServer' | 'automation' | 'setBanPersistency'
   | 'applyUserGroup' | 'removeUserGroup'
   | 'applyRemoteAuthServer' | 'applyLdapServer' | 'removeRemoteAuthServer'
   | 'applyAuthSetting'
@@ -18,11 +18,28 @@ export function identityCommitHandlers(fw: Firewall): IdentityHandlers {
   applyLocalUser(user) {
     fw.getUserDirectory().setUser({
       name: user.name,
-      type: user.type === 'radius' || user.type === 'tacacs+' ? user.type : 'password',
+      type: user.type === 'radius' || user.type === 'tacacs+' || user.type === 'ldap' ? user.type : 'password',
       server: user.server,
       enabled: user.enabled,
       emailTo: user.emailTo,
+      twoFactor: user.twoFactor === 'fortitoken' || user.twoFactor === 'fortitoken-cloud' || user.twoFactor === 'email' || user.twoFactor === 'sms' ? user.twoFactor : undefined,
+      fortitoken: user.fortitoken,
     }, user.password);
+  },
+  applyFortiToken(serial, token) {
+    fw.getUserDirectory().setToken({ serial, seed: token.seed, active: token.active });
+  },
+  removeFortiToken(serial) {
+    fw.getUserDirectory().removeToken(serial);
+  },
+  applyEmailServer(settings) {
+    fw.applyEmailServer(settings);
+  },
+  automation() {
+    return fw.getAutomation();
+  },
+  setBanPersistency(persistency) {
+    fw.setBanPersistency(persistency);
   },
   removeLocalUser(name) {
     fw.getUserDirectory().removeUser(name);
@@ -63,11 +80,25 @@ export function identityCommitHandlers(fw: Firewall): IdentityHandlers {
       kind: 'ldap',
       address: server.address,
       secret: server.password ?? '',
-      port: server.port,
-      baseDn: server.baseDn,
-      cnid: server.cnid,
-      bindType: server.bindType,
-      username: server.username,
+      secondaryAddress: server.secondaryAddress,
+      tertiaryAddress: server.tertiaryAddress,
+      ldap: {
+        port: server.port,
+        baseDn: server.baseDn,
+        cnid: server.cnid,
+        bindType: server.bindType === 'regular' || server.bindType === 'anonymous' ? server.bindType : 'simple',
+        username: server.username ?? '',
+        password: server.password ?? '',
+        security: server.security === 'ldaps' || server.security === 'starttls' ? server.security : 'disable',
+        identityCheck: server.identityCheck,
+        caCertificate: server.caCertificate,
+        memberAttribute: server.memberAttribute,
+        groupMemberCheck: server.groupMemberCheck === 'group-object' || server.groupMemberCheck === 'posix-group-object'
+          ? server.groupMemberCheck : 'user-attr',
+        groupSearchBase: server.groupSearchBase,
+        groupObjectFilter: server.groupObjectFilter,
+        recursive: server.recursive,
+      },
     });
   },
   removeRemoteAuthServer(name) {
@@ -89,7 +120,11 @@ export function identityCommitHandlers(fw: Firewall): IdentityHandlers {
     fw.getAccessMatrix().setProfile({
       name: profile.name,
       rights: accessRights(profile.rights),
+      customGroups: ACCESS_GROUPS.filter(group => profile.rights[group] === 'custom'),
+      permissions: Object.fromEntries(Object.entries(profile.permissions ?? {}).map(
+        ([key, value]) => [key, value === 'read' || value === 'read-write' ? value : 'none'])) as Record<string, AccessRight>,
       comments: profile.comments,
+      idleTimeoutMin: profile.idleTimeoutMin,
     });
   },
   removeAccessProfile(name) {

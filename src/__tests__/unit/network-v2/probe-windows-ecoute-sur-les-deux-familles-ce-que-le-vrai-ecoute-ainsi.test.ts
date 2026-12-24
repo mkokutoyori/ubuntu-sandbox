@@ -46,6 +46,7 @@ import { Cable } from '@/network/hardware/Cable';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { DUAL_STACK } from '@/network/tcp/TcpStack';
 import { PowerShellSubShell } from '@/terminal/subshells/PowerShellSubShell';
+import { configureResolved } from '@/__tests__/support/linkLocalResolution';
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 30));
 
@@ -70,8 +71,8 @@ async function lab(windows: WindowsPC = new WindowsServer('SRV', 100, 0)): Promi
   windows.powerOn();
   windows.setCurrentUser('Administrator');
   new Cable('c1').connect(linux.getPort('eth0')!, windows.getPort('eth0')!);
-  await linux.executeCommand('ifconfig eth0 10.0.0.3');
-  await linux.executeCommand('ip -6 addr add fd00::1/64 dev eth0');
+  await linux.executeCommand('sudo ifconfig eth0 10.0.0.3');
+  await linux.executeCommand('sudo ip -6 addr add fd00::1/64 dev eth0');
   await windows.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.7 255.255.255.0');
   await windows.executeCommand('netsh interface ipv6 add address "Ethernet0" fd00::7/64');
   const shell = PowerShellSubShell.create(windows).subShell;
@@ -109,7 +110,8 @@ describe('the bench is sound (witness)', () => {
   it('the IPv4 listeners are where they were, NetBIOS included', async () => {
     const { windows } = await lab();
     const rows = await rowsOf(windows, '-ano');
-    for (const port of [22, 135, 139, 445]) expect(listening(rows, `0.0.0.0:${port}`)).toBeDefined();
+    for (const port of [22, 135, 445]) expect(listening(rows, `0.0.0.0:${port}`)).toBeDefined();
+    expect(rows.some((row) => /^\d+\.\d+\.\d+\.\d+:139$/.test(row.local) && row.state === 'LISTENING')).toBe(true);
   });
 
   it('the Linux neighbour reaches 22, 135 and 445 over IPv6', async () => {
@@ -156,7 +158,7 @@ describe('the services the real Windows holds on both families', () => {
   it('netstat -p tcpv6 lists exactly those rows', async () => {
     const { windows } = await lab();
     const rows = await rowsOf(windows, '-ano -p tcpv6');
-    expect(rows.map((row) => row.local).sort()).toEqual(['[::]:135', '[::]:22', '[::]:445']);
+    expect(rows.map((row) => row.local).sort()).toEqual(['[::]:135', '[::]:22', '[::]:445', '[::]:5985']);
   });
 
   it('Get-NetTCPConnection lists them too, with the owner of the IPv4 twin', async () => {
@@ -167,10 +169,11 @@ describe('the services the real Windows holds on both families', () => {
     expect(new Set(owners.map((cells) => cells[2])).size).toBe(1);
   });
 
-  it('WinRM opens 5985 on both families at PID 4 once it is configured', async () => {
+  it('WinRM opens 5985 on both families at PID 4 once its service runs', async () => {
     const { windows, reach6 } = await lab();
+    await windows.executeCommand('sc stop WinRM');
     expect(listening(await rowsOf(windows, '-ano'), '[::]:5985')).toBeUndefined();
-    await windows.executeCommand('winrm quickconfig');
+    await windows.executeCommand('sc start WinRM');
     const rows = await rowsOf(windows, '-ano');
     expect(listening(rows, '0.0.0.0:5985')?.pid).toBe(4);
     expect(listening(rows, '[::]:5985')?.pid).toBe(4);
@@ -249,8 +252,9 @@ describe('UDP: the name responders hold one socket per family', () => {
     expect(locals).toContain('[::]:5353');
   });
 
-  it('Linux: systemd-resolved holds 5355 on 0.0.0.0 and on [::] too', async () => {
+  it('Linux: systemd-resolved, told LLMNR=yes, holds 5355 on 0.0.0.0 and on [::] too', async () => {
     const { linux } = await lab();
+    await configureResolved(linux, { LLMNR: 'yes' });
     const table = await linux.executeCommand('ss -lun');
     expect(table).toMatch(/0\.0\.0\.0:5355\s/);
     expect(table).toMatch(/\[::\]:5355\s/);

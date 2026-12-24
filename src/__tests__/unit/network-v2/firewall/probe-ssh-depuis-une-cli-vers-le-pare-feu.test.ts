@@ -73,7 +73,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { FortiGate } from '@/network/devices/firewall/vendors/fortios/FortiGate';
-import { allowLegacyIosSshServer, allowLegacyIosSshServerOnFortiOs } from '@/__tests__/unit/network-v2/iosLegacySsh';
+import { allowLegacyIosSshServer } from '@/__tests__/unit/network-v2/iosLegacySsh';
 import { CiscoRouter } from '@/network/devices/CiscoRouter';
 import { HuaweiRouter } from '@/network/devices/HuaweiRouter';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -181,7 +181,6 @@ async function laboratoire(allowaccess = 'ping https ssh') {
   ]) pareFeu2.getShell().execute(ligne);
 
   allowLegacyIosSshServer(serveur);
-  allowLegacyIosSshServerOnFortiOs(pareFeu.getShell());
   serveur.getPorts()[0].configureIP(new IPAddress(SERVEUR), new SubnetMask('255.255.255.0'));
   await runOn(serveur, ['useradd -m alice', `echo alice:${SECRET} | chpasswd`]);
 
@@ -208,14 +207,15 @@ const surIos = async (r: CiscoRouter): Promise<TerminalSession> => {
 };
 
 describe('une CLI constructeur atteint le pare-feu', () => {
-  it('depuis un IOS', async () => {
+  it('depuis un IOS, la negociation echoue comme sur la vraie image : liste ancienne, aucun reglage cote FortiOS', async () => {
     const { routeur } = await laboratoire();
     const s = await surIos(routeur);
 
     await ouvrirSsh(s, `ssh -l admin ${PARE_FEU}`, SECRET);
 
     expect(transcript(s), transcript(s)).not.toMatch(/Connection refused/);
-    expect(surLePareFeu(s), transcript(s)).toBe(true);
+    expect(transcript(s), transcript(s)).toMatch(/no matching key exchange method found/);
+    expect(surLePareFeu(s), transcript(s)).toBe(false);
   });
 
   it('depuis un VRP', async () => {

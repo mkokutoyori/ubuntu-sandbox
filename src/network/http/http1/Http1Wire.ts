@@ -8,6 +8,7 @@ const CRLF = '\r\n';
 
 export interface Http1EncodeOptions {
   chunked?: boolean;
+  withoutBody?: boolean;
 }
 
 export interface Http1ParseError {
@@ -30,6 +31,10 @@ function bodyTextOf(msg: HttpMessage): string {
 const bodyMethods: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH']);
 const bodyless = /^HTTP\/\S+ (?:1\d\d|204|304)(?: |$)/;
 
+function setLength(headers: OrderedMultimap<string>, length: number): void {
+  if (headers.getAll('Content-Length').join() !== String(length)) headers.set('Content-Length', String(length));
+}
+
 function encodeHead(startLine: string, headers: OrderedMultimap<string>, bodyText: string, opts?: Http1EncodeOptions): string {
   const out = new OrderedMultimap<string>();
   for (const [k, v] of headers.entries()) out.append(k, v);
@@ -42,14 +47,14 @@ function encodeHead(startLine: string, headers: OrderedMultimap<string>, bodyTex
   } else {
     out.delete('Transfer-Encoding');
     if (bodyless.test(startLine)) {
-      if (bodyText.length > 0) out.set('Content-Length', String(bodyText.length));
+      if (bodyText.length > 0) setLength(out, bodyText.length);
     } else if (bodyText.length > 0 || startLine.startsWith('HTTP/') || bodyMethods.has(startLine.split(' ')[0])) {
-      out.set('Content-Length', String(bodyText.length));
+      setLength(out, bodyText.length);
     }
   }
 
   const lines = [startLine, ...out.entries().map(([k, v]) => `${k}: ${v}`)];
-  return lines.join(CRLF) + CRLF + CRLF + payload;
+  return lines.join(CRLF) + CRLF + CRLF + (opts?.withoutBody ? '' : payload);
 }
 
 export function encodeRequest(msg: HttpMessage, opts?: Http1EncodeOptions): string {
@@ -181,7 +186,7 @@ function resolveBody(headers: OrderedMultimap<string>, rest: string, suppressBod
     return { body: rest.slice(0, length) };
   }
 
-  if (rest.length > 0) return { ok: false, status: 400, reason: 'Unexpected body with no Content-Length/Transfer-Encoding' };
+  if (rest.length > 0 && !/^[\r\n]*$/.test(rest)) return { ok: false, status: 400, reason: 'Unexpected body with no Content-Length/Transfer-Encoding' };
   return { body: '' };
 }
 

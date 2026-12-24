@@ -1,0 +1,69 @@
+repheader ON and is the following 5 characters:
+Hello
+
+Hello
+	 N
+----------
+	 1
+repheader ON and is the following 12 characters:
+center Hello
+
+		  Hello
+	 N
+----------
+	 1
+repheader ON page and is the following 12 characters:
+center Hello
+
+		  Hello
+
+	 N
+----------
+	 1
+repheader ON page and is the following 27 characters:
+center 'b' skip 2 right 'c'
+
+		    b
+
+				       c
+
+	 N
+----------
+	 1
+
+	 N
+----------
+	 1
+	 2
+f1
+f2
+
+	 N
+----------
+	 1
+bf
+bf
+bf
+
+string "'abc" missing terminating quote (').
+repheader OFF and is the following 27 characters:
+center 'b' skip 2 right 'c'
+SP2-0277: column value not valid
+repheader OFF and is the following 27 characters:
+center 'b' skip 2 right 'c'
+repheader ON and is the following 13 characters:
+left v ' ' VV
+
+VV VV
+	 N
+----------
+	 1
+	 1
+
+nv=	    1
+	 N
+----------
+	 1
+	 2
+	 3
+nv=	    3

@@ -1,0 +1,271 @@
+config system console
+set output standard
+end
+config system vdom-property
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config vdom
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config system replacemsg admin
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config system dns-server
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config system dns-database
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config system geoip-override
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config system dhcp6 server
+edit 1
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete 1
+delete 1
+end
+config system session-ttl
+set bogus 1
+unset bogus
+show
+get
+show full-configuration
+end
+config firewall wildcard-fqdn group
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config firewall profile-protocol-options
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config ips custom
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config ips global
+set bogus 1
+unset bogus
+show
+get
+show full-configuration
+end
+config dlp sensor
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config user fortitoken
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config user saml
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config vpn ssl web portal
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config vpn ssl settings
+set bogus 1
+unset bogus
+show
+get
+show full-configuration
+end
+config vpn certificate ca
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config vpn certificate ocsp-server
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config vpn certificate setting
+set bogus 1
+unset bogus
+show
+get
+show full-configuration
+end
+config vpn certificate local
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config vpn ipsec phase1
+edit "zz1"
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete "zz1"
+delete "zz1"
+end
+config vpn ipsec concentrator
+edit 1
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete 1
+delete 1
+end
+config router static6
+edit 1
+set bogus 1
+unset bogus
+show
+get
+next
+show
+edit 0
+delete 1
+delete 1
+end

@@ -68,8 +68,8 @@ describe('les controles L2 appliquent-ils ?', () => {
     await cli(rt, ['enable', 'configure terminal', 'interface GigabitEthernet0/0',
       'ip address 10.0.0.1 255.255.255.0', 'no shutdown', 'end']);
     for (const [pc, ip] of [[a, '10.0.0.10'], [b, '10.0.0.11']] as const) {
-      await pc.executeCommand(`ip addr add ${ip}/24 dev eth0`);
-      await pc.executeCommand('ip link set eth0 up');
+      await pc.executeCommand(`sudo ip addr add ${ip}/24 dev eth0`);
+      await pc.executeCommand('sudo ip link set eth0 up');
     }
 
     note(`[T] TEMOIN — PC-A joint le routeur avant durcissement : ${await perte(a, '10.0.0.1')}`);

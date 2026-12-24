@@ -22,19 +22,58 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import {
   generateRsaKeyPair, rsaSign, rsaVerify,
   materialToPublicKey, materialToPrivateKey,
-  publicKeyToMaterial, privateKeyToMaterial,
-  DEFAULT_MODULUS_BITS,
+  publicKeyToMaterial, privateKeyToMaterial, publicPartOf,
+  DEFAULT_MODULUS_BITS, type PrimeGenerationEvent,
 } from '@/crypto/rsa';
 import {
   p256Sign, p256Verify, p256PublicKey, generateP256PrivateScalar,
   p256PublicToMaterial, p256PrivateToMaterial,
   materialToP256Public, materialToP256Private,
-  signatureToHex, hexToSignature, P256_FIELD_BYTES,
+  signatureToHex, hexToSignature, p256PublicPartOf,
+  ed25519PublicKey, ed25519Sign, ed25519Verify, ED25519_KEY_LEN,
 } from '@/crypto/ecc';
 import { utf8ToBytes, bytesToHex, hexToBytes } from '@/crypto/encoding';
 
-export interface PkiPublicKey { readonly algorithm: 'rsa' | 'ecdsa'; readonly material: string }
-export interface PkiPrivateKey { readonly algorithm: 'rsa' | 'ecdsa'; readonly material: string }
+export type PkiKeyAlgorithm = 'rsa' | 'ecdsa' | 'ed25519';
+
+export type PkiSignatureAlgorithm = 'sha256WithRSAEncryption' | 'ecdsa-with-SHA256' | 'ED25519';
+
+export interface PkiPublicKey { readonly algorithm: PkiKeyAlgorithm; readonly material: string }
+export interface PkiPrivateKey { readonly algorithm: PkiKeyAlgorithm; readonly material: string }
+
+const SIGNATURE_ALGORITHMS: Readonly<Record<PkiKeyAlgorithm, PkiSignatureAlgorithm>> = {
+  rsa: 'sha256WithRSAEncryption', ecdsa: 'ecdsa-with-SHA256', ed25519: 'ED25519',
+};
+
+export function signatureAlgorithmOf(algorithm: PkiKeyAlgorithm): PkiSignatureAlgorithm {
+  return SIGNATURE_ALGORITHMS[algorithm];
+}
+
+export function ed25519PrivateToMaterial(seed: Uint8Array): string {
+  return `ed25519-priv:${bytesToHex(seed)}:${bytesToHex(ed25519PublicKey(seed))}`;
+}
+
+export function ed25519PublicToMaterial(point: Uint8Array): string {
+  return `ed25519-pub:${bytesToHex(point)}`;
+}
+
+export function materialToEd25519Seed(material: string): Uint8Array | null {
+  const parts = material.split(':');
+  return parts[0] === 'ed25519-priv' && parts.length === 3 ? hexToBytes(parts[1]) : null;
+}
+
+export function materialToEd25519Public(material: string): Uint8Array | null {
+  const parts = material.split(':');
+  if (parts[0] === 'ed25519-pub') return hexToBytes(parts[1]);
+  return parts[0] === 'ed25519-priv' && parts.length === 3 ? hexToBytes(parts[2]) : null;
+}
+
+export function publicKeyOf(key: PkiPrivateKey): PkiPublicKey {
+  if (key.algorithm === 'rsa') return { algorithm: 'rsa', material: publicPartOf(key.material) };
+  if (key.algorithm === 'ecdsa') return { algorithm: 'ecdsa', material: p256PublicPartOf(key.material) };
+  const point = materialToEd25519Public(key.material);
+  return { algorithm: 'ed25519', material: point === null ? key.material : ed25519PublicToMaterial(point) };
+}
 
 let counter = 0;
 
@@ -76,7 +115,9 @@ export class PkiKeyPair {
    * `openssl genrsa 2048` fabrique un vrai module de 2048 bits ; seules
    * les clés dont personne n'a précisé la taille prennent la petite.
    */
-  static generate(algorithm: 'rsa' | 'ecdsa' = 'rsa', bits: number = DEFAULT_MODULUS_BITS): PkiKeyPair {
+  static generate(
+    algorithm: PkiKeyAlgorithm = 'rsa', bits: number = DEFAULT_MODULUS_BITS, progress?: (event: PrimeGenerationEvent) => void,
+  ): PkiKeyPair {
     if (algorithm === 'ecdsa') {
       const d = generateP256PrivateScalar(octetsAleatoires);
       const q = p256PublicKey(d);
@@ -85,7 +126,11 @@ export class PkiKeyPair {
         { algorithm, material: p256PrivateToMaterial(d, q) },
       );
     }
-    const paire = generateRsaKeyPair(bits);
+    if (algorithm === 'ed25519') {
+      const privateKey: PkiPrivateKey = { algorithm, material: ed25519PrivateToMaterial(octetsAleatoires(ED25519_KEY_LEN)) };
+      return new PkiKeyPair(publicKeyOf(privateKey), privateKey);
+    }
+    const paire = generateRsaKeyPair(bits, undefined, progress);
     return new PkiKeyPair(
       { algorithm, material: publicKeyToMaterial(paire.publicKey) },
       { algorithm, material: privateKeyToMaterial(paire.privateKey) },
@@ -99,6 +144,9 @@ export class PkiKeyPair {
 
     const d = materialToP256Private(privateKey.material);
     if (d !== null) return `ecdsa:${signatureToHex(p256Sign(d, message))}`;
+
+    const seed = materialToEd25519Seed(privateKey.material);
+    if (seed !== null) return `ed25519:${bytesToHex(ed25519Sign(seed, message))}`;
 
     // Une clé d'une forme que ce moteur ne connaît pas — une topologie
     // enregistrée avant l'étage 4, par exemple. Le condensé d'appoint la
@@ -121,6 +169,11 @@ export class PkiKeyPair {
       if (!signature.startsWith('ecdsa:')) return false;
       const sig = hexToSignature(signature.slice(6));
       return sig !== null && p256Verify(q, message, sig);
+    }
+
+    const edwards = materialToEd25519Public(publicKey.material);
+    if (edwards !== null) {
+      return signature.startsWith('ed25519:') && ed25519Verify(edwards, message, hexToBytes(signature.slice(8)));
     }
 
     // Repli pour une clé d'une forme inconnue (voir `sign`).

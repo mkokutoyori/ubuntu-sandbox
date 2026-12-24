@@ -1,0 +1,28 @@
+SP2-0052: like COLUMN 'zz' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0052/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+COLUMN	 b ON
+ENTMAP	 OFF
+ALIAS	 q
+HEADING  'H'
+FORMAT	 a3
+NULL	 'n'
+OLD_VALUE y
+NEW_VALUE x
+FOLD_BEFORE 1 FOLD_AFTER 1 JUSTIFY left word_wrap NOPRINT 
+COLUMN	 b ON
+ENTMAP	 ON
+COLUMN	 b ON
+ENTMAP	 OFF
+FORMAT	 a4
+COLUMN	 b ON
+ENTMAP	 OFF
+FORMAT	 a4
+JUSTIFY center 
+SP2-0158: unknown COLUMN option "'x'"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0158: unknown COLUMN option "ZORK"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+COLUMN	 c ON
+FOLD_AFTER 1 

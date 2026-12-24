@@ -91,7 +91,7 @@ export async function replayNetCmdsCase(lab: NetCmdsCase): Promise<NetCmdsRun> {
   pc.powerOn();
   const asRoot = (line: string): Promise<string> => (pc as unknown as RootRunner).executor.runAsUser('root', () => pc.executeCommand(line));
   await asRoot('export LANG=C');
-  for (const daemon of DAEMONS) await asRoot(`systemctl stop ${daemon}`);
+  for (const daemon of DAEMONS) await asRoot(`sudo systemctl stop ${daemon}`);
   for (const address of lab.addresses) await asRoot(`ip addr add ${address} dev eth0`);
   if (lab.addresses.length > 0) await asRoot('ip link set eth0 up');
   const baseline = await asRoot('ss -s');
@@ -121,7 +121,7 @@ export async function replayNetCmdsCase(lab: NetCmdsCase): Promise<NetCmdsRun> {
     const visible = descendantsOf(pc, shellPid);
     const raw = await withinStepTimeout(asRoot(`cd ${LAB_DIRECTORY}; ${step.cmd}\necho "${STATUS_MARK}$?"`));
     const at = raw.lastIndexOf(STATUS_MARK);
-    const status = at < 0 ? -1 : Number(raw.slice(at + STATUS_MARK.length).trim());
+    const status = at < 0 ? -1 : Number(raw.slice(at + STATUS_MARK.length).split('\n')[0].trim());
     const output = at < 0 ? raw : raw.slice(0, at).replace(/\n$/, '');
     steps.push({ cmd: step.cmd, output, status, visible });
   }

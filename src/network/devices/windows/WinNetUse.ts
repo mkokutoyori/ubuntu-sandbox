@@ -24,9 +24,10 @@
  *   net use /persistent:{yes | no}       — set the reconnect-at-logon default
  */
 
+import { systemError } from './WinNetMessages';
 import type { WinCommandContext } from './WinCommandExecutor';
 import { requireWindowsService } from './WinFeatureGate';
-import type { SmbConnection } from './server/smb/SmbClient';
+import type { SmbConnection, SmbMappingRequirements } from './server/smb/SmbClient';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export interface NetUseEntry {
@@ -37,6 +38,7 @@ export interface NetUseEntry {
   user: string;
   persistent: boolean;
   secret?: string;
+  requirements?: SmbMappingRequirements;
   /** Live SMB session backing this mapping — reused by `dir`/`copy`/`type` over `Z:\...`. */
   connection?: SmbConnection;
 }
@@ -53,9 +55,9 @@ const MAPPING_KEY = 'HKCU\\Network';
 
 const SYNTAX = `The syntax of this command is:\n\nNET USE\n[devicename | *] [\\\\computername\\sharename[\\volume] [password | *]]\n      [/USER:[domainname\\]username]\n      [/PERSISTENT:{YES | NO} | /DELETE]`;
 
-const ERROR_85 = 'System error 85 has occurred.\n\nThe local device name is already in use.';
-const ERROR_1219 = 'System error 1219 has occurred.\n\nMultiple connections to a server or shared resource by the same user, using more than one user name, are not allowed. Disconnect all previous connections to the server or shared resource and try again.';
-const ERROR_53 = 'System error 53 has occurred.\n\nThe network path was not found.';
+const ERROR_85 = systemError(85);
+const ERROR_1219 = systemError(1219);
+const ERROR_53 = systemError(53);
 
 function savesConnections(ctx: WinCommandContext): boolean {
   const stored = ctx.registry?.getItemPropertyValues(PERSISTENCE_KEY)?.[PERSISTENCE_VALUE];
@@ -111,7 +113,7 @@ function keyOf(entry: { local: string; remote: string }): string {
  * `Disconnected`, which is what an operator looks at to know whether the
  * share still answers.
  */
-function observedStatus(entry: NetUseEntry): NetUseEntry['status'] {
+export function observedMappingStatus(entry: NetUseEntry): NetUseEntry['status'] {
   if (entry.status !== 'OK') return entry.status;
   if (!entry.connection) return 'Unavailable';
   return entry.connection.isConnected() ? 'OK' : 'Disconnected';
@@ -126,7 +128,7 @@ function listConnections(ctx: WinCommandContext, store: Map<string, NetUseEntry>
     return header + `There are no entries in the list.`;
   }
   const rows = Array.from(store.values()).map(e =>
-    `${padToWidth(observedStatus(e), 13)}${padToWidth(e.local, 10)}${padToWidth(e.remote, 26)}Microsoft Windows Network`,
+    `${padToWidth(observedMappingStatus(e), 13)}${padToWidth(e.local, 10)}${padToWidth(e.remote, 26)}Microsoft Windows Network`,
   );
   return header + rows.join('\n') + `\nThe command completed successfully.`;
 }
@@ -136,7 +138,7 @@ function detailOf(entry: NetUseEntry): string {
     `Local name        ${entry.local}`,
     `Remote name       ${entry.remote}`,
     `Resource type     Disk`,
-    `Status            ${observedStatus(entry)}`,
+    `Status            ${observedMappingStatus(entry)}`,
     `# Opens           0`,
     `# Connections     1`,
     `The command completed successfully.`,
@@ -197,6 +199,7 @@ export interface MappingRequest {
   username: string;
   password: string;
   persistent?: boolean;
+  requirements?: SmbMappingRequirements;
 }
 
 /**
@@ -221,7 +224,7 @@ export function establishMapping(
   const targetIp = ctx.resolveHostnameSync?.(unc.server);
   if (!targetIp) return { ok: false, error: ERROR_53 };
 
-  let dial = ctx.dialSmbShare(targetIp.toString(), unc.share, request.username, request.password);
+  let dial = ctx.dialSmbShare(targetIp.toString(), unc.share, request.username, request.password, request.requirements);
   // `\\domain\namespace` is not a share on the machine that answers for the
   // domain — it is a DFS root. A real client asks that machine for a
   // referral and dials the share it names instead of giving up.
@@ -232,7 +235,7 @@ export function establishMapping(
       if (!parsed) continue;
       const targetAddress = ctx.resolveHostnameSync?.(parsed.server);
       if (!targetAddress) continue;
-      const viaDfs = ctx.dialSmbShare(targetAddress.toString(), parsed.share, request.username, request.password);
+      const viaDfs = ctx.dialSmbShare(targetAddress.toString(), parsed.share, request.username, request.password, request.requirements);
       if (viaDfs.ok) { dial = viaDfs; break; }
     }
   }
@@ -245,6 +248,7 @@ export function establishMapping(
     user: request.username,
     persistent: request.persistent ?? (request.local !== '' && savesConnections(ctx)),
     secret: request.password,
+    ...(request.requirements === undefined ? {} : { requirements: request.requirements }),
     connection: dial.connection,
   };
   store.set(keyOf(entry), entry);
@@ -333,8 +337,7 @@ export async function cmdNetUse(ctx: WinCommandContext, args: string[]): Promise
     // Named nobody, the connection carries the identity that is signed in,
     // as a real client does.
     const username = userArg ?? ctx.signedInIdentity?.() ?? 'Administrator';
-    const passwordArg = args[isUnc ? 1 : 2];
-    const typedPassword = passwordArg && !passwordArg.startsWith('/') ? passwordArg : '';
+    const typedPassword = args.slice(isUnc ? 1 : 2).find(arg => !arg.startsWith('/')) ?? '';
     const password = typedPassword || (ctx.secretFor?.(username) ?? '');
 
     const result = establishMapping(ctx, store, {

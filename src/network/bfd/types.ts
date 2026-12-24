@@ -109,6 +109,18 @@ export function defaultSession(iface: string, neighborIp: string): BfdSessionRun
   };
 }
 
+export interface BfdTimers {
+  readonly txMs: number;
+  readonly rxMs: number;
+  readonly multiplier: number;
+}
+
+export function applyTimers(session: BfdSessionRuntime, timers: BfdTimers): void {
+  session.desiredMinTxUs = Math.max(50_000, timers.txMs * 1000);
+  session.requiredMinRxUs = Math.max(50_000, timers.rxMs * 1000);
+  session.detectMultiplier = Math.max(1, Math.min(50, timers.multiplier));
+}
+
 export function detectionTimeMs(s: BfdSessionRuntime): number {
   const txUs = Math.max(s.desiredMinTxUs, s.remoteMinRxUs);
   const mult = s.detectMultiplier;

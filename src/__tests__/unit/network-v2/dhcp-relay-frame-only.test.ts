@@ -83,7 +83,7 @@ describe('a DHCP lease across a relay survives the registry going away', () => {
     const { pc } = await relayLan();
     makeRegistryUnusable();
 
-    const out = await pc.executeCommand('dhclient -v eth0');
+    const out = await pc.executeCommand('sudo dhclient -v eth0');
     expect(out).toMatch(/DHCPDISCOVER/);
     expect(out).toMatch(/DHCPOFFER of 10\.0\.10\.\d+/);
     expect(out).toMatch(/DHCPACK of 10\.0\.10\.\d+/);
@@ -93,7 +93,7 @@ describe('a DHCP lease across a relay survives the registry going away', () => {
     const { pc } = await relayLan();
     makeRegistryUnusable();
 
-    await pc.executeCommand('dhclient eth0');
+    await pc.executeCommand('sudo dhclient eth0');
     const out = await pc.executeCommand('ip addr show eth0');
     expect(
       out,
@@ -105,7 +105,7 @@ describe('a DHCP lease across a relay survives the registry going away', () => {
     const { router, pc } = await relayLan();
     makeRegistryUnusable();
 
-    await pc.executeCommand('dhclient eth0');
+    await pc.executeCommand('sudo dhclient eth0');
     const out = await router.executeCommand('show ip dhcp binding');
     expect(out).toMatch(/10\.0\.10\.\d+/);
   }, 30000);
@@ -115,7 +115,7 @@ describe('a DHCP lease across a relay survives the registry going away', () => {
     await relayLan();
     makeRegistryUnusable();
 
-    const out = await orphan.executeCommand('dhclient -v eth0');
+    const out = await orphan.executeCommand('sudo dhclient -v eth0');
     expect(
       out,
       'with no cable there is no segment to broadcast on, so no lease can exist',

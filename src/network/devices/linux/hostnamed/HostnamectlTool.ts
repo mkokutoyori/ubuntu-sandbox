@@ -1,9 +1,11 @@
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { emit, outputOf, type ToolOutput } from '../kerberos/Krb5ToolOutput';
 import { JOURNALCTL_VERSION, SYSTEMD_FEATURES } from '../journal/JournalctlTool';
-import type { BusError, Hostnamed, MachineInfoProperty } from './Hostnamed';
+import type { BusError } from '../systemd/BusError';
+import type { Hostnamed, MachineInfoProperty } from './Hostnamed';
 import { FILE_IS_PROTECTED, READ_ONLY_FILESYSTEM } from './Hostnamed';
-import { cleanupHostname, isHostnameValid, levenshtein } from './SystemdNames';
+import { cleanupHostname, isHostnameValid } from './SystemdNames';
+import { resolveVerb, type SystemdVerb } from '../commands/system/SystemdVerbs';
 
 export interface HostnamectlHost {
   readonly daemon: Hostnamed;
@@ -59,18 +61,13 @@ const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'json', letter: 'ą', takesArgument: true },
 ];
 
-interface Verb {
-  readonly name: string;
-  readonly minArgs: number | null;
-  readonly maxArgs: number | null;
+interface Verb extends SystemdVerb {
   readonly run: (words: readonly string[]) => number;
 }
 
 const CHASSIS_GLYPHS: Readonly<Record<string, string>> = {
   laptop: '\u{1F4BB}', desktop: '\u{1F5A5}️', server: '\u{1F5B3}', tablet: '具', watch: '⌚', handset: '\u{1F5FB}', vm: '\u{1F5B4}', container: '☐',
 };
-
-const CLOSEST_VERB_DISTANCE = 5;
 
 function jsonText(value: JsonValue): string {
   return value === null ? 'null' : JSON.stringify(value);
@@ -81,7 +78,7 @@ export function renderJson(fields: ReadonlyArray<readonly [string, JsonValue]>, 
   return `{\n${fields.map(([key, value]) => `\t${JSON.stringify(key)} : ${jsonText(value)}`).join(',\n')}\n}\n`;
 }
 
-export async function runHostnamectl(argv0: string, args: readonly string[], host: HostnamectlHost): Promise<ToolOutput> {
+export function runHostnamectl(argv0: string, args: readonly string[], host: HostnamectlHost): ToolOutput {
   const out = outputOf();
   const say = (text: string): void => emit(out, 'stdout', text);
   const complain = (text: string): void => emit(out, 'stderr', `${text}\n`);
@@ -92,6 +89,7 @@ export async function runHostnamectl(argv0: string, args: readonly string[], hos
   let pretty = false;
   let isStatic = false;
   let json: JsonFormat = 'off';
+  let askPassword = true;
   let remote: { transport: 'host' | 'machine'; target: string } | null = null;
   const operands: string[] = [];
   for (const item of shortOptions(args, 'hH:M:', LONG_OPTIONS)) {
@@ -112,7 +110,7 @@ export async function runHostnamectl(argv0: string, args: readonly string[], hos
         case 'Ă': transient = true; break;
         case 'ă': isStatic = true; break;
         case 'Ą': pretty = true; break;
-        case 'ā': break;
+        case 'ā': askPassword = false; break;
         case 'ą': {
           const choice = item.argument ?? '';
           if (choice === 'pretty' || choice === 'short' || choice === 'off') json = choice;
@@ -218,7 +216,7 @@ export async function runHostnamectl(argv0: string, args: readonly string[], hos
     }
     if (pretty) {
       const prettyValue = implicit && isHostnameValid(name, true) ? '' : name;
-      const outcome = callSetter('pretty hostname', daemon.setMachineInfo('PRETTY_HOSTNAME', prettyValue));
+      const outcome = callSetter('pretty hostname', daemon.setMachineInfo('PRETTY_HOSTNAME', prettyValue, askPassword));
       if (outcome.failed !== 0) {
         if (!(implicit && outcome.hint)) return 1;
         showHint = true;
@@ -227,7 +225,7 @@ export async function runHostnamectl(argv0: string, args: readonly string[], hos
       name = cleanupHostname(name);
     }
     if (isStatic) {
-      const outcome = callSetter('static hostname', daemon.setStaticHostname(name));
+      const outcome = callSetter('static hostname', daemon.setStaticHostname(name, askPassword));
       if (outcome.failed !== 0) {
         if (!(implicit && outcome.hint)) return 1;
         showHint = true;
@@ -235,7 +233,7 @@ export async function runHostnamectl(argv0: string, args: readonly string[], hos
       }
     }
     if (transient) {
-      const error = daemon.setHostname(name);
+      const error = daemon.setHostname(name, askPassword);
       if (error !== null) return failure('transient hostname', error);
     }
     if (showHint) {
@@ -250,62 +248,33 @@ export async function runHostnamectl(argv0: string, args: readonly string[], hos
       const value = property === 'ICON_NAME' ? daemon.iconName() : property === 'CHASSIS' ? daemon.chassis() : daemon.machineInfo()[property];
       return printName(value);
     }
-    const error = daemon.setMachineInfo(property, words[1]);
+    const error = daemon.setMachineInfo(property, words[1], askPassword);
     return error === null ? 0 : failure(label, error);
   };
 
   const hostnameVerb = (words: readonly string[]): number => (words.length === 1 ? nameByFlag() : setHostname(words));
 
   const verbs: readonly Verb[] = [
-    { name: 'status', minArgs: null, maxArgs: 1, run: showStatus },
-    { name: 'hostname', minArgs: null, maxArgs: 2, run: hostnameVerb },
-    { name: 'set-hostname', minArgs: 2, maxArgs: 2, run: hostnameVerb },
-    { name: 'icon-name', minArgs: null, maxArgs: 2, run: machineVerb('ICON_NAME', 'icon') },
-    { name: 'set-icon-name', minArgs: 2, maxArgs: 2, run: machineVerb('ICON_NAME', 'icon') },
-    { name: 'chassis', minArgs: null, maxArgs: 2, run: machineVerb('CHASSIS', 'chassis') },
-    { name: 'set-chassis', minArgs: 2, maxArgs: 2, run: machineVerb('CHASSIS', 'chassis') },
-    { name: 'deployment', minArgs: null, maxArgs: 2, run: machineVerb('DEPLOYMENT', 'deployment') },
-    { name: 'set-deployment', minArgs: 2, maxArgs: 2, run: machineVerb('DEPLOYMENT', 'deployment') },
-    { name: 'location', minArgs: null, maxArgs: 2, run: machineVerb('LOCATION', 'location') },
-    { name: 'set-location', minArgs: 2, maxArgs: 2, run: machineVerb('LOCATION', 'location') },
-    { name: 'help', minArgs: null, maxArgs: null, run: () => { say(HELP); return 0; } },
+    { name: 'status', minArguments: null, maxArguments: 1, isDefault: true, run: showStatus },
+    { name: 'hostname', minArguments: null, maxArguments: 2, run: hostnameVerb },
+    { name: 'set-hostname', minArguments: 2, maxArguments: 2, run: hostnameVerb },
+    { name: 'icon-name', minArguments: null, maxArguments: 2, run: machineVerb('ICON_NAME', 'icon') },
+    { name: 'set-icon-name', minArguments: 2, maxArguments: 2, run: machineVerb('ICON_NAME', 'icon') },
+    { name: 'chassis', minArguments: null, maxArguments: 2, run: machineVerb('CHASSIS', 'chassis') },
+    { name: 'set-chassis', minArguments: 2, maxArguments: 2, run: machineVerb('CHASSIS', 'chassis') },
+    { name: 'deployment', minArguments: null, maxArguments: 2, run: machineVerb('DEPLOYMENT', 'deployment') },
+    { name: 'set-deployment', minArguments: 2, maxArguments: 2, run: machineVerb('DEPLOYMENT', 'deployment') },
+    { name: 'location', minArguments: null, maxArguments: 2, run: machineVerb('LOCATION', 'location') },
+    { name: 'set-location', minArguments: 2, maxArguments: 2, run: machineVerb('LOCATION', 'location') },
+    { name: 'help', minArguments: null, maxArguments: null, run: () => { say(HELP); return 0; } },
   ];
 
   if (remote !== null && remote.transport === 'machine') return finish(out, fail(host.connectFailure(remote.transport, remote.target)));
   daemon.begin();
-  const name = operands[0];
-  let verb = verbs.find((candidate) => candidate.name === name);
-  if (verb === undefined) {
-    if (name === undefined) verb = verbs[0];
-    else {
-      let best: Verb | undefined;
-      let bestRemainder = Infinity;
-      for (const candidate of verbs) {
-        if (!candidate.name.startsWith(name)) continue;
-        const remainder = candidate.name.length - name.length;
-        if (remainder < bestRemainder) {
-          bestRemainder = remainder;
-          best = candidate;
-        }
-      }
-      if (best === undefined) {
-        let bestDistance = Infinity;
-        for (const candidate of verbs) {
-          const distance = levenshtein(candidate.name, name);
-          if (distance > CLOSEST_VERB_DISTANCE) continue;
-          if (distance < bestDistance) {
-            bestDistance = distance;
-            best = candidate;
-          }
-        }
-      }
-      return finish(out, fail(best === undefined ? `Unknown command verb '${name}'.` : `Unknown command verb '${name}', did you mean '${best.name}'?`));
-    }
-  }
-  const left = name === undefined ? 1 : operands.length;
-  if (verb.minArgs !== null && left < verb.minArgs) return finish(out, fail('Too few arguments.'));
-  if (verb.maxArgs !== null && left > verb.maxArgs) return finish(out, fail('Too many arguments.'));
-  return finish(out, verb.run(name === undefined ? [verb.name] : operands));
+  const resolution = resolveVerb(operands, verbs);
+  if ('error' in resolution) return finish(out, fail(resolution.error));
+  const { verb } = resolution;
+  return finish(out, verb.run(operands.length === 0 ? [verb.name] : operands));
 }
 
 function finish(out: ToolOutput, status: number): ToolOutput {

@@ -1,3 +1,4 @@
+import { fileTextByteLength } from '@/crypto/encoding';
 import { simulationNowMs } from '@/network/core/SystemClock';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { compilePosix } from '../regex/PosixRegex';
@@ -6,6 +7,7 @@ import {
   TAR_MAGIC, basename, packGzip, packMembers, unpackGzip, unpackMembers,
   type ArchiveCtx, type ArchiveMember, type CmdResult,
 } from './ArchiveCommands';
+import { UNRESTRICTED_ACCESS } from './ArchiveAccess';
 import { COREUTILS_DOCS } from './CoreutilsDocs';
 
 const TRY = "Try 'tar --help' or 'tar --usage' for more information.";
@@ -241,7 +243,7 @@ function memberLine(ctx: ArchiveCtx, member: ArchiveMember, o: TarOptions): stri
   const owner = o.ownerName ?? (o.numericOwner ? String(member.uid) : ctx.userName?.(member.uid) ?? String(member.uid));
   const group = o.groupName ?? (o.numericOwner ? String(member.gid) : ctx.groupName?.(member.gid) ?? String(member.gid));
   const identity = `${owner}/${group}`;
-  const size = member.type === 'file' ? String((member.content ?? '').length) : '0';
+  const size = member.type === 'file' ? String(fileTextByteLength(member.content ?? '')) : '0';
   const width = Math.max(19, identity.length + 1 + size.length);
   const arrow = member.type === 'symlink' ? ` -> ${member.link ?? ''}` : '';
   return `${modeString(member.mode, member.type)} ${identity}${padToWidth(size, width - identity.length, 'right')} ${listingDate(member.mtime)} ${member.path}${arrow}`;
@@ -294,9 +296,11 @@ function walk(ctx: ArchiveCtx, o: TarOptions, baseDir: string, operand: Operand,
   }
   stored = stored.replace(/\/+$/, '') || basename(abs);
   if (excluded(stored, operand.excludes, o)) return;
+  const access = ctx.access ?? UNRESTRICTED_ACCESS;
   const node = ctx.fs.resolveInode(abs, o.dereference);
-  if (node === null) {
-    lines.push(`tar: ${operand.name}: Cannot stat: No such file or directory`);
+  const unseen = access.stat(abs) ?? (node === null ? 'No such file or directory' : null);
+  if (node === null || unseen !== null) {
+    lines.push(`tar: ${operand.name}: Cannot stat: ${unseen}`);
     failures.count++;
     return;
   }
@@ -307,6 +311,12 @@ function walk(ctx: ArchiveCtx, o: TarOptions, baseDir: string, operand: Operand,
     if (inode.type === 'symlink' && !o.dereference) {
       members.push({ ...base, path: shown, type: 'symlink', link: ctx.fs.linkTarget(inode) });
       if (o.verbose > 0) lines.push(shown);
+      return;
+    }
+    const unreadable = inode.type === 'directory' && !operand.recursion ? null : access.read(nodePath);
+    if (unreadable !== null) {
+      lines.push(`tar: ${nodePath === abs ? operand.name : `${operand.name.replace(/\/$/, '')}${nodePath.slice(abs.length)}`}: Cannot open: ${unreadable}`);
+      failures.count++;
       return;
     }
     if (inode.type === 'directory') {
@@ -321,7 +331,7 @@ function walk(ctx: ArchiveCtx, o: TarOptions, baseDir: string, operand: Operand,
       }
       return;
     }
-    members.push({ ...base, path: shown, type: 'file', content: ctx.fs.readFile(nodePath) ?? inode.content });
+    members.push({ ...base, path: shown, type: 'file', content: ctx.fs.readFile(nodePath) ?? '' });
     if (o.verbose > 0) lines.push(shown);
   };
   visit(abs, stored, node, true);
@@ -333,11 +343,28 @@ function packArchive(members: ArchiveMember[], o: TarOptions, name: string): str
   return packGzip({ name: basename(name).replace(/\.(gz|tgz)$/, (suffix) => (suffix === '.tgz' ? '.tar' : '')), mtime: simulationNowMs(), payload });
 }
 
+function cannotOpenArchive(o: TarOptions, reason: string): CmdResult {
+  const output = o.compress
+    ? `tar (child): ${o.archive}: Cannot open: ${reason}\ntar (child): Error is not recoverable: exiting now\ntar: Child returned status 2\n${FATAL}`
+    : `tar: ${o.archive}: Cannot open: ${reason}\n${FATAL}`;
+  return { output, exitCode: 2 };
+}
+
+function archiveRefusal(ctx: ArchiveCtx, o: TarOptions, purpose: 'read' | 'write'): CmdResult | null {
+  const path = ctx.fs.normalizePath(o.archive ?? '-', ctx.cwd);
+  const access = ctx.access ?? UNRESTRICTED_ACCESS;
+  if (purpose === 'read' && ctx.fs.resolveInode(path) === null) return null;
+  const reason = purpose === 'read' ? access.stat(path) ?? access.read(path) : access.write(path);
+  return reason === null ? null : cannotOpenArchive(o, reason);
+}
+
 function openArchive(ctx: ArchiveCtx, o: TarOptions): { members: ArchiveMember[] } | CmdResult {
   let raw: string | null;
+  const refused = o.archive === null || o.archive === '-' ? null : archiveRefusal(ctx, o, 'read');
+  if (refused !== null) return refused;
   if (o.archive === null || o.archive === '-') raw = ctx.stdin ?? '';
   else raw = ctx.fs.readFile(ctx.fs.normalizePath(o.archive, ctx.cwd));
-  if (raw === null) return { output: `tar: ${o.archive}: Cannot open: No such file or directory\n${FATAL}`, exitCode: 2 };
+  if (raw === null) return cannotOpenArchive(o, 'No such file or directory');
   const inner = unpackGzip(raw)?.payload ?? raw;
   const members = unpackMembers(TAR_MAGIC, inner);
   if (members === null) return { output: `tar: This does not look like a tar archive\n${FAILED}`, exitCode: 2 };
@@ -375,6 +402,26 @@ function extract(ctx: ArchiveCtx, o: TarOptions, members: ArchiveMember[], baseD
   if (typeof o.oneTopLevel === 'string') top = o.oneTopLevel;
   else if (o.oneTopLevel === true) top = basename(o.archive ?? 'archive').replace(/\.(tar|tgz|tar\.gz|tar\.xz|tar\.bz2|txz|tbz2?)$/, '');
   if (top !== null) ctx.fs.mkdirp(ctx.fs.normalizePath(top, baseDir), 0o777 & ~ctx.umask, ctx.uid, ctx.gid);
+  const access = ctx.access ?? UNRESTRICTED_ACCESS;
+  const directories: { name: string; target: string; member: ArchiveMember }[] = [];
+  const fail = (line: string): void => { lines.push(line); errors++; };
+  const makeDirectory = (name: string, target: string): boolean => {
+    let path = target;
+    const missing: string[] = [];
+    for (; ctx.fs.resolveInode(path) === null; path = path.slice(0, path.lastIndexOf('/')) || '/') missing.unshift(path);
+    for (const component of missing) {
+      const refused = access.create(component);
+      if (refused !== null) {
+        const above = target.split('/').length - component.split('/').length;
+        fail(`tar: ${name.split('/').slice(0, name.split('/').length - above).join('/')}: Cannot mkdir: ${refused}`);
+        return false;
+      }
+      ctx.fs.mkdirp(component, 0o777 & ~ctx.umask, ctx.uid, ctx.gid);
+    }
+    return true;
+  };
+  const cannotCreate = (name: string, member: ArchiveMember, reason: string): string =>
+    member.type === 'symlink' ? `tar: ${name}: Cannot create symlink to '${member.link ?? ''}': ${reason}` : `tar: ${name}: Cannot open: ${reason}`;
   for (const member of members) {
     if (patterns.length > 0) {
       const hits = selects(member.path, patterns, o);
@@ -402,24 +449,45 @@ function extract(ctx: ArchiveCtx, o: TarOptions, members: ArchiveMember[], baseD
     const target = ctx.fs.normalizePath(name, baseDir);
     const existing = ctx.fs.resolveInode(target, false);
     if (member.type === 'dir') {
-      if (existing === null) ctx.fs.mkdirp(target, permissions ? member.mode : member.mode & ~ctx.umask, ctx.uid, ctx.gid);
-      else if (permissions) ctx.fs.chmod(target, member.mode);
+      if (existing === null && !makeDirectory(name, target)) continue;
     } else {
       if (existing !== null && existing.type !== 'directory') {
-        if (o.keep === 'keep') { lines.push(`tar: ${name}: Cannot open: File exists`); errors++; continue; }
+        if (o.keep === 'keep') { fail(cannotCreate(name, member, 'File exists')); continue; }
         if (o.keep === 'skip') continue;
-        if (o.keep !== 'overwrite') ctx.fs.deleteFile(target);
+        if (o.keep !== 'overwrite') {
+          if (access.remove(target) !== null) { fail(cannotCreate(name, member, 'File exists')); continue; }
+          ctx.fs.deleteFile(target);
+        }
       }
       const parent = target.slice(0, target.lastIndexOf('/')) || '/';
-      if (ctx.fs.resolveInode(parent, false) === null) ctx.fs.mkdirp(parent, 0o777 & ~ctx.umask, ctx.uid, ctx.gid);
+      if (ctx.fs.resolveInode(parent) === null && name.includes('/')) makeDirectory(name.slice(0, name.lastIndexOf('/')), parent);
+      const refused = access.write(target);
+      if (refused !== null) { fail(cannotCreate(name, member, refused)); continue; }
       if (member.type === 'symlink') ctx.fs.createSymlink(target, member.link ?? '', ctx.uid, ctx.gid);
       else {
         ctx.fs.writeFile(target, member.content ?? '', ctx.uid, ctx.gid, ctx.umask);
         ctx.fs.chmod(target, permissions ? member.mode : member.mode & ~ctx.umask);
       }
     }
-    if (root && member.type !== 'symlink') ctx.fs.chown(target, member.uid, member.gid);
-    if (!o.touch && member.type !== 'symlink') ctx.fs.setTimes(target, { mtime: member.mtime });
+    if (member.type === 'symlink') continue;
+    if (member.type === 'dir') { directories.push({ name, target, member }); continue; }
+    if (root) ctx.fs.chown(target, member.uid, member.gid);
+    if (!o.touch) ctx.fs.setTimes(target, { mtime: member.mtime });
+  }
+  for (const { name, target, member } of directories) {
+    const refused = access.changeAttributes(target);
+    if (refused !== null) {
+      if (!o.touch) fail(`tar: ${name}: Cannot utime: ${refused}`);
+      if (root) fail(`tar: ${name}: Cannot change ownership to uid ${member.uid}, gid ${member.gid}: ${refused}`);
+      const wanted = permissions ? member.mode : member.mode & ~ctx.umask;
+      if (((ctx.fs.resolveInode(target)?.permissions ?? wanted) & 0o7777) !== wanted) {
+        fail(`tar: ${name}: Cannot change mode to ${modeString(wanted, 'file').slice(1)}: ${refused}`);
+      }
+      continue;
+    }
+    ctx.fs.chmod(target, permissions ? member.mode : member.mode & ~ctx.umask);
+    if (root) ctx.fs.chown(target, member.uid, member.gid);
+    if (!o.touch) ctx.fs.setTimes(target, { mtime: member.mtime });
   }
   errors += notFound(patterns, hit, lines, o);
   return errors;
@@ -439,7 +507,7 @@ function compare(ctx: ArchiveCtx, o: TarOptions, members: ArchiveMember[], baseD
     if (member.type === 'file') {
       if (node.type !== 'file') problems.push('File type differs');
       else {
-        const content = ctx.fs.readFile(target) ?? node.content ?? '';
+        const content = ctx.fs.readFile(target) ?? '';
         if (content.length !== (member.content ?? '').length) problems.push('Size differs');
       }
     }
@@ -448,7 +516,7 @@ function compare(ctx: ArchiveCtx, o: TarOptions, members: ArchiveMember[], baseD
     if (node.gid !== member.gid) problems.push('Gid differs');
     if (member.type === 'file' && node.type === 'file') {
       if (Math.floor(node.mtime / 1000) !== Math.floor(member.mtime / 1000)) problems.push('Mod time differs');
-      const content = ctx.fs.readFile(target) ?? node.content ?? '';
+      const content = ctx.fs.readFile(target) ?? '';
       if (!problems.includes('Size differs') && content !== (member.content ?? '')) problems.push('Contents differ');
     }
     for (const problem of problems) out.push(`${name}: ${problem}`);
@@ -493,14 +561,19 @@ export function cmdTar(ctx: ArchiveCtx, args: string[]): CmdResult {
   const archiveName = o.archive ?? '-';
   if (operation === 'c') {
     const names = operandsPatterns(o, ctx);
-    if (names.length === 0) return { output: `tar: Cowardly refusing to create an empty archive\n${TRY}`, exitCode: 2 };
+    if (names.length === 0 && o.filesFrom.length === 0) return { output: `tar: Cowardly refusing to create an empty archive\n${TRY}`, exitCode: 2 };
+    const refused = archiveName === '-' ? null : archiveRefusal(ctx, o, 'write');
+    if (refused !== null) return refused;
     const members: ArchiveMember[] = [];
     const failures = { count: 0 };
     const listed: Operand[] = names.slice(o.operands.length).map((name) => ({ name, excludes: [], directory: null, recursion: true }));
     const operands = [...o.operands, ...listed];
     for (const operand of operands) walk(ctx, o, ctx.cwd, operand, members, lines, failures);
     const payload = packArchive(members, o, archiveName);
-    if (archiveName === '-') return { output: [...lines, payload].join('\n'), exitCode: failures.count > 0 ? 2 : 0 };
+    if (archiveName === '-') {
+      if (failures.count > 0) lines.push(FAILED);
+      return { output: payload, exitCode: failures.count > 0 ? 2 : 0, ...(lines.length > 0 ? { stderr: lines.join('\n') } : {}) };
+    }
     ctx.fs.writeFile(ctx.fs.normalizePath(archiveName, ctx.cwd), payload, ctx.uid, ctx.gid, ctx.umask);
     if (failures.count > 0) lines.push(FAILED);
     return { output: lines.join('\n'), exitCode: failures.count > 0 ? 2 : 0 };
@@ -526,7 +599,7 @@ export function cmdTar(ctx: ArchiveCtx, args: string[]): CmdResult {
   if (operation === 'x') {
     const errors = extract(ctx, o, members, baseDir, lines, out);
     if (errors > 0) lines.push(FAILED);
-    return { output: o.toStdout ? [...out, ...lines].join('') : [...lines, ...out].join('\n'), exitCode: errors > 0 ? 2 : 0 };
+    return { output: out.join(o.toStdout ? '' : '\n'), exitCode: errors > 0 ? 2 : 0, ...(lines.length > 0 ? { stderr: lines.join('\n') } : {}) };
   }
   if (operation === 'd') {
     const differences = compare(ctx, o, members, baseDir, out);
@@ -535,6 +608,8 @@ export function cmdTar(ctx: ArchiveCtx, args: string[]): CmdResult {
   if (archiveName === '-' || o.compress) {
     return { output: `tar: Cannot update compressed archives\n${FATAL}`, exitCode: 2 };
   }
+  const refusedUpdate = archiveRefusal(ctx, o, 'write');
+  if (refusedUpdate !== null) return refusedUpdate;
   if (operation === 'delete') {
     const patterns = operandsPatterns(o, ctx);
     if (patterns.length === 0) return { output: `tar: You must specify at least one member to delete\n${TRY}`, exitCode: 2 };

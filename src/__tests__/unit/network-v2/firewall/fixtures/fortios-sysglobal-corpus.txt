@@ -1,0 +1,200 @@
+config system console
+set output standard
+end
+config system global
+set admintimeout 0
+set admintimeout 100000
+set admin-sport 0
+set admin-sport 70000
+set admin-port 0
+set admin-ssh-port 70000
+set admin-telnet-port 0
+set timezone 99
+set timezone bogus
+set hostname ""
+set hostname "a b"
+set admin-https-redirect bogus
+set admin-lockout-threshold 0
+set admin-lockout-threshold 100
+set admin-lockout-duration 0
+set admin-lockout-duration 100000
+set language bogus
+set gui-theme bogus
+set strong-crypto bogus
+set ssl-min-proto-version bogus
+set admin-ssh-v1 bogus
+set cfg-save bogus
+set alias "x"
+set revision-backup-on-logout bogus
+set daily-restart bogus
+set restart-time 99:99
+set restart-time 03:00
+set check-reset-range bogus
+set tcp-halfclose-timer 0
+set tcp-halfclose-timer 99999
+set tcp-halfopen-timer 0
+set tcp-timewait-timer 100
+set udp-idle-timer 0
+set udp-idle-timer 99999
+set admin-console-timeout 10
+set admin-console-timeout 99999
+set remoteauthtimeout 0
+set remoteauthtimeout 1000
+set ldapconntimeout 10
+set ldapconntimeout 999999
+set auth-timeout 0
+set refresh 100000
+set dst bogus
+set wireless-controller bogus
+set user-server-cert "nope"
+set admin-server-cert "nope"
+set management-vdom "nope"
+set virtual-server-count 0
+set traffic-priority bogus
+set gui-ipv6 bogus
+set proxy-auth-timeout 0
+set proxy-auth-timeout 99999
+set show
+get
+end
+config system ntp
+set ntpsync bogus
+set type bogus
+set syncinterval 0
+set syncinterval 99999
+set server-mode bogus
+set source-ip 999.1.1.1
+set interface "nope"
+config ntpserver
+edit 0
+edit 1
+set server "999.1.1.1"
+set server "pool.ntp.org"
+set ntpv3 bogus
+set authentication bogus
+set key-id 0
+set key-id 99999999999
+set interface-select-method bogus
+set interface "nope"
+show
+next
+end
+show
+end
+config system snmp sysinfo
+set status bogus
+set description "d"
+set contact-info "c"
+set location "l"
+set engine-id "e"
+set engine-id-type bogus
+set trap-high-cpu-threshold 0
+set trap-high-cpu-threshold 101
+set trap-low-memory-threshold 0
+set trap-log-full-threshold 101
+show
+end
+config system snmp community
+edit 0
+edit 1
+set name ""
+set name "pub"
+set status bogus
+set query-v1-status bogus
+set query-v1-port 0
+set query-v1-port 70000
+set query-v2c-port 70000
+set trap-v1-lport 0
+set trap-v2c-rport 70000
+set events bogus
+set events cpu-high
+set hosts bogus
+config hosts
+edit 1
+set ip 999.1.1.1
+set ip 10.0.0.1
+set source-ip 999.1.1.1
+set host-type bogus
+set interface "nope"
+next
+end
+show
+next
+end
+config system snmp user
+edit "u1"
+set status bogus
+set security-level bogus
+set auth-proto bogus
+set auth-pwd short
+set priv-proto bogus
+set priv-pwd short
+set queries bogus
+set query-port 0
+set notify-hosts 999.1.1.1
+set source-ip 999.1.1.1
+show
+next
+end
+config system fortiguard
+set port bogus
+set protocol bogus
+set update-server-location bogus
+set webfilter-cache bogus
+set webfilter-timeout 0
+set webfilter-timeout 100
+set antispam-timeout 0
+set outbreak-prevention-timeout 0
+set interface-select-method bogus
+set sandbox-region "x"
+set auto-firmware-upgrade bogus
+show
+end
+config system central-management
+set mode bogus
+set type bogus
+set fmg "999.1.1.1"
+set serial-number "x"
+show
+end
+config system auto-update schedule
+set status bogus
+set frequency bogus
+set time 99:99
+set day bogus
+show
+end
+config system auto-update tunneling
+set status bogus
+set address "x"
+set port 0
+set port 70000
+show
+end
+config system replacemsg-group
+edit "g1"
+set comment "c"
+set group-type bogus
+show
+next
+end
+config system ha
+set mode bogus
+set group-id 0
+set group-id 1000
+set group-name ""
+set password a
+set priority 0
+set priority 300
+set hbdev "nope"
+set session-pickup bogus
+set override bogus
+set sync-config bogus
+set heartbeat-gateway 999.1.1.1
+show
+end
+get system global
+get system ntp
+get system snmp sysinfo
+get system fortiguard
+exit

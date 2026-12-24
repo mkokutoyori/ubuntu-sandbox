@@ -36,11 +36,20 @@ export interface ResultSet {
   isQuery: boolean;
   /** Informational message (e.g., "Table created." "1 row inserted."). */
   message?: string;
+  /** Lines the statement printed before it failed (DBMS_OUTPUT of an anonymous block). */
+  printedBefore?: string[];
+  /** Lines DBMS_OUTPUT collected while an anonymous block ran; the message repeats them before its status line. */
+  serverOutputLines?: string[];
+  report?: readonly string[];
   /** Warning messages. */
   warnings?: string[];
   /** Row count reported by some producers (EXPLAIN PLAN, utilities). */
   rowCount?: number;
   continuation?: () => ResultSet;
+}
+
+export function anonymousBlockFailed(message: string): boolean {
+  return /^(?:ORA|PLS)-\d+/.test(message) && !message.endsWith('PL/SQL procedure successfully completed.');
 }
 
 /**

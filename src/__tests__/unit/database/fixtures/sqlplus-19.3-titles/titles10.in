@@ -1,0 +1,10 @@
+set feedback off
+accept an number default 5
+7
+define an
+column g new_value vg
+select 3 g from dual;
+define vg
+set verify on
+select &vg + 1 r from dual;
+exit

@@ -1,0 +1,583 @@
+{
+ "reference": "Oracle Database Free 23.26.4, PDB FREEPDB1",
+ "corpus": [
+  {
+   "id": 1,
+   "kind": "ddl",
+   "sql": "CREATE USER zzv IDENTIFIED BY \"Zzv_pass_123\""
+  },
+  {
+   "id": 2,
+   "kind": "ddl",
+   "sql": "GRANT CONNECT TO zzv WITH ADMIN OPTION"
+  },
+  {
+   "id": 3,
+   "kind": "ddl",
+   "sql": "CREATE USER zzw IDENTIFIED BY \"Zzw_pass_123\""
+  },
+  {
+   "id": 4,
+   "kind": "ddl",
+   "sql": "CREATE ROLE zzr1"
+  },
+  {
+   "id": 5,
+   "kind": "ddl",
+   "sql": "GRANT CONNECT TO zzr1"
+  },
+  {
+   "id": 6,
+   "kind": "ddl",
+   "sql": "GRANT zzr1 TO zzw"
+  },
+  {
+   "id": 7,
+   "kind": "query",
+   "sql": "SELECT grantee, path_of_connect_role_grant, admin_opt FROM dba_connect_role_grantees WHERE grantee LIKE 'ZZ%' ORDER BY 1,2"
+  },
+  {
+   "id": 8,
+   "kind": "query",
+   "sql": "SELECT * FROM DBA_SQL_PROFILES ORDER BY 1,2"
+  },
+  {
+   "id": 9,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_SQL_PROFILES"
+  },
+  {
+   "id": 10,
+   "kind": "query",
+   "sql": "SELECT * FROM DBA_LOCKDOWN_PROFILES ORDER BY 1,2"
+  },
+  {
+   "id": 11,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_LOCKDOWN_PROFILES"
+  },
+  {
+   "id": 12,
+   "kind": "query",
+   "sql": "SELECT * FROM DBA_XS_USERS ORDER BY 1,2"
+  },
+  {
+   "id": 13,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_XS_USERS"
+  },
+  {
+   "id": 14,
+   "kind": "query",
+   "sql": "SELECT * FROM DBA_XS_ROLES ORDER BY 1,2"
+  },
+  {
+   "id": 15,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_XS_ROLES"
+  },
+  {
+   "id": 16,
+   "kind": "query",
+   "sql": "SELECT * FROM DBA_TSDP_POLICY_TYPE ORDER BY 1,2"
+  },
+  {
+   "id": 17,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_TSDP_POLICY_TYPE"
+  },
+  {
+   "id": 18,
+   "kind": "query",
+   "sql": "SELECT * FROM DBA_SENSITIVE_DATA ORDER BY 1,2"
+  },
+  {
+   "id": 19,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_SENSITIVE_DATA"
+  },
+  {
+   "id": 20,
+   "kind": "query",
+   "sql": "SELECT * FROM DBA_WALLET_ACES ORDER BY 1,2"
+  },
+  {
+   "id": 21,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_WALLET_ACES"
+  },
+  {
+   "id": 22,
+   "kind": "query",
+   "sql": "SELECT * FROM DBA_MFA_USERS ORDER BY 1,2"
+  },
+  {
+   "id": 23,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_MFA_USERS"
+  },
+  {
+   "id": 24,
+   "kind": "query",
+   "sql": "SELECT * FROM DBA_AQ_AGENT_PRIVS ORDER BY 1,2"
+  },
+  {
+   "id": 25,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_AQ_AGENT_PRIVS"
+  },
+  {
+   "id": 26,
+   "kind": "query",
+   "sql": "SELECT * FROM DBA_ACL_NAME_MAP ORDER BY 1,2"
+  },
+  {
+   "id": 27,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM DBA_ACL_NAME_MAP"
+  },
+  {
+   "id": 28,
+   "kind": "ddl",
+   "sql": "DROP ROLE zzr1"
+  },
+  {
+   "id": 29,
+   "kind": "ddl",
+   "sql": "DROP USER zzv CASCADE"
+  },
+  {
+   "id": 30,
+   "kind": "ddl",
+   "sql": "DROP USER zzw CASCADE"
+  }
+ ],
+ "real": {
+  "1": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "2": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "3": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "4": {
+   "error": null,
+   "message": "Role created.",
+   "header": null,
+   "rows": []
+  },
+  "5": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "6": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "7": {
+   "error": null,
+   "message": null,
+   "header": [
+    "GRANTEE",
+    "PATH_OF_CONNECT_ROLE_GRANT",
+    "ADMIN_OPT"
+   ],
+   "rows": [
+    [
+     "ZZV",
+     "CONNECT/ZZV",
+     "YES"
+    ],
+    [
+     "ZZW",
+     "CONNECT/ZZR1/ZZW",
+     "NO"
+    ]
+   ]
+  },
+  "8": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "9": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "10": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "11": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "12": {
+   "error": null,
+   "message": null,
+   "header": [
+    "NAME",
+    "GUID",
+    "EXTERNAL_SOURCE",
+    "ROLES_DEFAULT_ENABLED",
+    "STATUS",
+    "ACCOUNT_STATUS",
+    "LOCK_DATE",
+    "EXPIRY_DATE",
+    "PROFILE",
+    "SCHEMA",
+    "START_DATE",
+    "END_DATE",
+    "DIRECT_LOGON_USER",
+    "VERIFIER_TYPE",
+    "ACL",
+    "DESCRIPTION",
+    "MANDATORY_PROFILE_VIOLATION"
+   ],
+   "rows": [
+    [
+     "XSGUEST",
+     "",
+     "",
+     "NO",
+     "ACTIVE",
+     "OPEN",
+     "",
+     "",
+     "DEFAULT",
+     "",
+     "",
+     "",
+     "NO",
+     "",
+     "",
+     "A system-defined application user typically reserved for anonymous access",
+     "NO"
+    ]
+   ]
+  },
+  "13": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "1"
+    ]
+   ]
+  },
+  "14": {
+   "error": null,
+   "message": null,
+   "header": [
+    "NAME",
+    "GUID",
+    "EXTERNAL_SOURCE",
+    "DEFAULT_ENABLED",
+    "START_DATE",
+    "END_DATE",
+    "DESCRIPTION"
+   ],
+   "rows": [
+    [
+     "XSBYPASS",
+     "",
+     "",
+     "NO",
+     "",
+     "",
+     "An application role used to bypass the restrictions imposed by system constraining ACL"
+    ],
+    [
+     "XSCACHEADMIN",
+     "",
+     "",
+     "YES",
+     "",
+     "",
+     "An application role used for midtier cache administration"
+    ],
+    [
+     "XSCONNECT",
+     "",
+     "",
+     "YES",
+     "",
+     "",
+     "An application role used to grant create session privilege to RAS direct logon user"
+    ],
+    [
+     "XSDISPATCHER",
+     "",
+     "",
+     "YES",
+     "",
+     "",
+     "An application role used for dispatcher"
+    ],
+    [
+     "XSNAMESPACEADMIN",
+     "",
+     "",
+     "YES",
+     "",
+     "",
+     "An application role used for namespace attribute administration"
+    ],
+    [
+     "XSPROVISIONER",
+     "",
+     "",
+     "YES",
+     "",
+     "",
+     "An application role used to grant provision and callback privileges"
+    ],
+    [
+     "XSPUBLIC",
+     "",
+     "",
+     "YES",
+     "",
+     "",
+     "An application role enabled in every application user session"
+    ],
+    [
+     "XSSESSIONADMIN",
+     "",
+     "",
+     "YES",
+     "",
+     "",
+     "An application role used for session administration"
+    ]
+   ]
+  },
+  "15": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "8"
+    ]
+   ]
+  },
+  "16": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "17": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "18": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "19": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "20": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "21": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "22": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "23": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "0"
+    ]
+   ]
+  },
+  "24": {
+   "error": null,
+   "message": null,
+   "header": [
+    "AGENT_NAME",
+    "DB_USERNAME",
+    "HTTP_ENABLED",
+    "SMTP_ENABLED"
+   ],
+   "rows": [
+    [
+     "HAE_SUB",
+     "",
+     "NO  ",
+     "NO  "
+    ],
+    [
+     "ILM_AGENT",
+     "",
+     "NO  ",
+     "NO  "
+    ],
+    [
+     "SCHEDULER$_EVENT_AGENT",
+     "SYS",
+     "NO  ",
+     "NO  "
+    ],
+    [
+     "SCHEDULER$_LBAGT",
+     "SYS",
+     "NO  ",
+     "NO  "
+    ],
+    [
+     "SCHEDULER$_REMDB_AGENT",
+     "SYS",
+     "NO  ",
+     "NO  "
+    ],
+    [
+     "SERVER_ALERT",
+     "SYS",
+     "NO  ",
+     "NO  "
+    ]
+   ]
+  },
+  "25": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "6"
+    ]
+   ]
+  },
+  "26": {
+   "error": null,
+   "message": null,
+   "header": [
+    "XDB_NAME",
+    "ACL",
+    "ACL_OWNER"
+   ],
+   "rows": [
+    [
+     "/sys/acls/mdsys_rdfctx.xml",
+     "NETWORK_ACL_5E14DBF092B34C87E063E89B5E64A3D8",
+     "SYS"
+    ]
+   ]
+  },
+  "27": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "1"
+    ]
+   ]
+  },
+  "28": {
+   "error": null,
+   "message": "Role dropped.",
+   "header": null,
+   "rows": []
+  },
+  "29": {
+   "error": null,
+   "message": "User dropped.",
+   "header": null,
+   "rows": []
+  },
+  "30": {
+   "error": null,
+   "message": "User dropped.",
+   "header": null,
+   "rows": []
+  }
+ }
+}

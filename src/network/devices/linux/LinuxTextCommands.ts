@@ -2,8 +2,12 @@
  * Text processing commands: grep, head, tail, wc, sort, cut, uniq, tr, awk
  */
 
+import { accessAclOf } from './acl/PosixAcl';
 import { fileTextToBytes } from '@/crypto/encoding';
-import { ShellContext, expandGlob } from './LinuxFileCommands';
+import { ShellContext, expandGlob, actorOf } from './LinuxFileCommands';
+import { coreutilsIO } from './coreutils/CoreutilsFiles';
+import { createTemporaryFile } from './TemporaryFile';
+import type { PathActor } from './VfsPath';
 import { runAwk, type AwkHost } from './awk';
 import { runSed, type SedFileIO } from './sed';
 import { compilePosix } from './regex/PosixRegex';
@@ -41,6 +45,10 @@ const GREP_MATCH_ON = '\u001b[01;31m\u001b[K';
 const GREP_MATCH_OFF = '\u001b[m\u001b[K';
 
 /** Entoure chaque correspondance de la ligne, sans toucher au reste. */
+function coloursWhen(when: string, toTerminal: boolean): boolean {
+  return ['always', 'yes', 'force'].includes(when) || (['auto', 'tty', 'if-tty'].includes(when) && toTerminal);
+}
+
 function colorierCorrespondances(ligne: string, matchers: RegExp[]): string {
   const bornes: Array<[number, number]> = [];
   for (const re of matchers) {
@@ -213,7 +221,7 @@ export function cmdGrep(
       switch (item.long) {
         case 'help': return { output: GREP_HELP, exitCode: 0 };
         case 'no-ignore-case': fl.caseInsensitive = false; break;
-        case 'color': case 'colour': fl.color = !['never', 'no', 'none'].includes(item.argument ?? 'auto'); break;
+        case 'color': case 'colour': fl.color = coloursWhen(item.argument ?? 'auto', ctx.color === true && ctx.isPiped !== true); break;
         case 'label': fl.label = value; break;
         case 'group-separator': fl.groupSeparator = value; break;
         case 'no-group-separator': fl.groupSeparator = null; break;
@@ -227,7 +235,7 @@ export function cmdGrep(
         case 'exclude-dir': fl.excludeDirGlobs.push(value); break;
         case 'exclude-from': {
           const text = ctx.vfs.readFile(ctx.vfs.normalizePath(value, ctx.cwd));
-          if (text === null) return { output: `grep: ${value}: No such file or directory`, exitCode: 2 };
+          if (text === null) return { output: `grep: ${value}: ${unreadable(ctx, value)}`, exitCode: 2 };
           fl.excludeGlobs.push(...splitInputLines(text));
           break;
         }
@@ -239,15 +247,23 @@ export function cmdGrep(
       case 'e': patterns.push(value); patternGiven = true; break;
       case 'f': {
         const text = ctx.vfs.readFile(ctx.vfs.normalizePath(value, ctx.cwd));
-        if (text === null) return { output: `grep: ${value}: No such file or directory`, exitCode: 2 };
+        if (text === null) return { output: `grep: ${value}: ${unreadable(ctx, value)}`, exitCode: 2 };
         addPatternsFromFile(ctx, value, patterns);
         patternGiven = true;
         break;
       }
-      case 'm': fl.maxCount = parseInt(value, 10) || 0; break;
-      case 'A': fl.after = parseInt(value, 10) || 0; fl.contextGiven = true; break;
-      case 'B': fl.before = parseInt(value, 10) || 0; fl.contextGiven = true; break;
-      case 'C': fl.after = fl.before = parseInt(value, 10) || 0; fl.contextGiven = true; break;
+      case 'm':
+        if (!/^[+-]?\d+$/.test(value)) return { output: 'grep: invalid max count', exitCode: 2 };
+        fl.maxCount = parseInt(value, 10);
+        break;
+      case 'A': case 'B': case 'C': {
+        if (!/^\+?\d+$/.test(value)) return { output: `grep: ${value}: invalid context length argument`, exitCode: 2 };
+        const length = parseInt(value, 10);
+        if (item.letter !== 'B') fl.after = length;
+        if (item.letter !== 'A') fl.before = length;
+        fl.contextGiven = true;
+        break;
+      }
       case 'a': fl.binaryFiles = 'text'; break;
       case 'I': fl.binaryFiles = 'without-match'; break;
       case 'z': fl.nullData = true; break;
@@ -324,7 +340,7 @@ export function cmdGrep(
   for (const f of files) {
     const absPath = ctx.vfs.normalizePath(f, ctx.cwd);
     const isDirectory = ctx.vfs.getType(absPath) === 'directory';
-    if (fl.recursive && isDirectory) collectFiles(ctx, absPath, f, fileList, fl.excludeDirGlobs);
+    if (fl.recursive && isDirectory) collectFiles(ctx, absPath, f, fileList, fl.excludeDirGlobs, (display) => failWith(`grep: ${display}: Permission denied`));
     else if (isDirectory && fl.directories === 'skip') continue;
     else if (isDirectory) { failWith(`grep: ${f}: Is a directory`); continue; }
     else fileList.push(f);
@@ -336,7 +352,7 @@ export function cmdGrep(
   for (const f of filtered) {
     const content = ctx.vfs.readFile(ctx.vfs.normalizePath(f, ctx.cwd));
     if (content === null) {
-      failWith(`grep: ${f}: No such file or directory`);
+      failWith(`grep: ${f}: ${unreadable(ctx, f)}`);
       continue;
     }
     if (fl.quiet) {
@@ -524,16 +540,20 @@ function grepStream(run: GrepRun, content: string, name: string): number {
   return selected.length;
 }
 
-function collectFiles(ctx: ShellContext, absDir: string, displayDir: string, out: string[], excludeDirs: readonly string[] = []): void {
+function unreadable(ctx: ShellContext, name: string): string {
+  return ctx.vfs.readRefusal(ctx.vfs.normalizePath(name, ctx.cwd)) ?? 'No such file or directory';
+}
+
+function collectFiles(ctx: ShellContext, absDir: string, displayDir: string, out: string[], excludeDirs: readonly string[] = [], refused?: (display: string) => void): void {
   const entries = ctx.vfs.listDirectory(absDir);
-  if (!entries) return;
+  if (!entries) { refused?.(displayDir); return; }
   for (const e of entries) {
     if (e.name === '.' || e.name === '..') continue;
     const childAbs = absDir + '/' + e.name;
     const childDisplay = displayDir + '/' + e.name;
     if (e.inode.type === 'directory') {
       if (excludeDirs.some((glob) => globToRegExp(glob).test(e.name))) continue;
-      collectFiles(ctx, childAbs, childDisplay, out, excludeDirs);
+      collectFiles(ctx, childAbs, childDisplay, out, excludeDirs, refused);
     } else if (e.inode.type === 'file') {
       out.push(childDisplay);
     }
@@ -601,7 +621,7 @@ export function awkOptionError(args: readonly string[]): string | null {
   return null;
 }
 
-export function cmdAwk(ctx: ShellContext, args: string[], stdin?: string): string {
+export function cmdAwk(ctx: ShellContext, args: string[], stdin?: string): { output: string; exitCode: number } {
   let fieldSep: string | undefined;
   let program: string | null = null;
   const files: string[] = [];
@@ -616,7 +636,7 @@ export function cmdAwk(ctx: ShellContext, args: string[], stdin?: string): strin
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '-F') { fieldSep = decodeAwkArg(args[++i] ?? ' '); continue; }
-    if (a.startsWith('-F')) { fieldSep = decodeAwkArg(a.slice(2).replace(/^["']|["']$/g, '')); continue; }
+    if (a.startsWith('-F')) { fieldSep = decodeAwkArg(a.slice(2)); continue; }
     if (a === '-v' && args[i + 1]) {
       const eq = args[++i];
       const idx = eq.indexOf('=');
@@ -636,6 +656,8 @@ export function cmdAwk(ctx: ShellContext, args: string[], stdin?: string): strin
     handlePositional(a);
   }
 
+  const unread = programFiles.find((file) => ctx.vfs.readRefusal(ctx.vfs.normalizePath(file, ctx.cwd)) !== null);
+  if (unread !== undefined) return { output: `awk: cannot open "${unread}" (${unreadable(ctx, unread)})\n`, exitCode: 2 };
   if (programFiles.length > 0) {
     program = programFiles
       .map(f => ctx.vfs.readFile(ctx.vfs.normalizePath(f, ctx.cwd)) ?? '')
@@ -644,11 +666,13 @@ export function cmdAwk(ctx: ShellContext, args: string[], stdin?: string): strin
   if (program === null) program = '';
 
   const fileAssign: Array<{ filename: string; content: string }> = [];
+  let refused: string | null = null;
   for (const f of files) {
     const eq = f.match(/^([A-Za-z_]\w*)=(.*)$/);
     if (eq) { assignments[eq[1]] = decodeAwkArg(eq[2]); continue; }
-    const absPath = ctx.vfs.normalizePath(f, ctx.cwd);
-    fileAssign.push({ filename: f, content: ctx.vfs.readFile(absPath) ?? '' });
+    const content = ctx.vfs.readFile(ctx.vfs.normalizePath(f, ctx.cwd));
+    if (content === null) { refused = f; break; }
+    fileAssign.push({ filename: f, content });
   }
   const sources = fileAssign.length > 0 ? fileAssign : [{ filename: '', content: stdin ?? '' }];
 
@@ -665,16 +689,17 @@ export function cmdAwk(ctx: ShellContext, args: string[], stdin?: string): strin
     const result = runAwk({ program, fieldSep, assignments, sources, host });
     for (const w of result.fileWrites) {
       const abs = ctx.vfs.normalizePath(w.path, ctx.cwd);
+      const denied = ctx.openRefusal?.(abs, w.append) ?? null;
+      if (denied !== null) return { output: `${result.output}awk: cannot open "${w.path}" for output (${denied})\n`, exitCode: 2 };
       const prior = w.append ? (ctx.vfs.readFile(abs) ?? '') : '';
       ctx.vfs.writeFile(abs, prior + w.content, ctx.uid, ctx.gid, 0o022);
     }
-    if (result.error) return result.error;
-    // POSIX awk newline-terminates every print — keep the trailing \n so
-    // `awk … > file` produces a properly terminated text file (wc -l).
-    return result.output;
+    if (result.error) return { output: `${result.error}\n`, exitCode: result.exitCode };
+    if (refused !== null && result.readsInput) return { output: `${result.output}awk: cannot open "${refused}" (${unreadable(ctx, refused)})\n`, exitCode: 2 };
+    return { output: result.output, exitCode: result.exitCode };
   } catch {
     const legacyVars = new Map<string, string>(Object.entries(assignments));
-    return executeAwk(sources.map(s => s.content).join('\n'), program, fieldSep ?? ' ', legacyVars);
+    return { output: executeAwk(sources.map(s => s.content).join('\n'), program, fieldSep ?? ' ', legacyVars), exitCode: 0 };
   }
 }
 
@@ -949,22 +974,59 @@ function resolveAwkValue(val: string, fields: string[], fs: string, vars: Map<st
   return val;
 }
 
-/**
- * Minimal sed implementation: supports `-i[SUFFIX]` (in-place) and one or
- * more `s/PATTERN/REPLACEMENT/[flags]` substitution scripts. Pattern uses
- * extended regex with the GNU `\?` (optional) extension. When a file is
- * given the file is read; otherwise stdin is processed. Multiple scripts
- * may be provided via repeated `-e` or by joining with `;`.
- */
+function copyInPlaceAttributes(ctx: ShellContext, actor: PathActor, from: string, to: string): void {
+  const source = ctx.vfs.resolveInode(from, true);
+  if (source === null) return;
+  const groups = [actor.gid, ...(actor.gids ?? [])];
+  if (actor.uid === 0) ctx.vfs.chown(to, source.uid, source.gid, false);
+  else if (groups.includes(source.gid)) ctx.vfs.chown(to, actor.uid, source.gid, false);
+  const temporary = ctx.vfs.resolveInode(to, false);
+  const keepsSetGid = actor.uid === 0 || (temporary !== null && groups.includes(temporary.gid));
+  ctx.vfs.chmod(to, source.permissions & (keepsSetGid ? 0o7777 : 0o5777));
+  if (source.acl !== undefined) ctx.vfs.setAcl(to, 'access', accessAclOf(source));
+}
+
 export function cmdSed(
   ctx: ShellContext, args: string[], stdin?: string,
 ): { output: string; exitCode: number; stderr?: string; interleaved?: string } {
+  const actor = actorOf(ctx);
+  const absolute = (p: string): string => ctx.vfs.normalizePath(p, ctx.cwd);
+  const files = coreutilsIO(ctx, stdin);
   const io: SedFileIO = {
-    readFile: (p) => ctx.vfs.readFile(ctx.vfs.normalizePath(p, ctx.cwd)),
-    writeFile: (p, content) => { ctx.vfs.writeFile(ctx.vfs.normalizePath(p, ctx.cwd), content, ctx.uid, ctx.gid, 0o022); },
+    read: (p) => files.read(p),
+    writeFile: (p, content) => {
+      const abs = absolute(p);
+      if (ctx.vfs.resolveInode(abs, true)?.type === 'directory') return 'Is a directory';
+      const directory = ctx.vfs.path(abs, '/', actor).parent().inode();
+      if (directory === null) return 'No such file or directory';
+      if (directory.type !== 'directory') return 'Not a directory';
+      return ctx.vfs.writeFile(abs, content, ctx.uid, ctx.gid, 0o022) ? null : 'Permission denied';
+    },
     appendFile: (p, content) => {
-      const abs = ctx.vfs.normalizePath(p, ctx.cwd);
+      const abs = absolute(p);
       ctx.vfs.writeFile(abs, (ctx.vfs.readFile(abs) ?? '') + content, ctx.uid, ctx.gid, 0o022);
+    },
+    inPlace: {
+      lstat: (p) => {
+        const node = ctx.vfs.resolveInode(absolute(p), false);
+        return node === null ? null : node.type === 'symlink' ? 'symlink' : 'other';
+      },
+      readlink: (p) => {
+        const node = ctx.vfs.resolveInode(absolute(p), false);
+        return node === null ? '' : ctx.vfs.linkTarget(node);
+      },
+      isRegularFile: (p) => ctx.vfs.resolveInode(absolute(p), true)?.type === 'file',
+      createTemporary: (stem) => createTemporaryFile(ctx.vfs, stem, '', ctx.cwd, actor),
+      freeBytes: (path) => ctx.vfs.freeBytes(absolute(path)),
+      write: (p, content) => { ctx.vfs.writeFile(absolute(p), content, ctx.uid, ctx.gid, 0); },
+      copyAttributes: (from, to) => copyInPlaceAttributes(ctx, actor, absolute(from), absolute(to)),
+      rename: (from, to) => {
+        const source = ctx.vfs.path(from, ctx.cwd, actor);
+        const refusal = source.renameRefusal(ctx.vfs.path(to, ctx.cwd, actor));
+        if (refusal !== null) return refusal;
+        return ctx.vfs.rename(source.value, absolute(to)) ? null : 'No such file or directory';
+      },
+      remove: (p) => { ctx.vfs.deleteFile(absolute(p)); },
     },
   };
   const r = runSed({ argv: args, stdin: stdin ?? '', io });

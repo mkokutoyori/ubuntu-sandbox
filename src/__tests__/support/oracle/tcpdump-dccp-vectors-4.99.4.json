@@ -1,0 +1,329 @@
+[
+ {
+  "capture": "dccp_partial_csum_v4_simple",
+  "hex": "0014225955510007e9bd5d1f080045000034758f400040210b1d8b85d1b08b85d141cdbb13890800a76601000007b8bb924000000000200405022204010220040102",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 30095, offset 0, flags [DF], proto DCCP (33), length 52)\n    139.133.209.176.52667 > 139.133.209.65.5001: DCCP (CCVal 0, CsCov 0, cksum 0xa766 (correct)) DCCP-Request (service=0) seq 33164071488 <change_l ack_ratio 2, change_r ccid 2, change_l ccid 2>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_simple",
+  "hex": "0007e9bd5d1f001422595551080045000044000040004021809c8b85d1418b85d1b01389cdbb0c009a1a0300000072c5835100000007b8bb9240000000000000200405022305010202210501020223040502",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto DCCP (33), length 68)\n    139.133.209.65.5001 > 139.133.209.176.52667: DCCP (CCVal 0, CsCov 0, cksum 0x9a1a (correct)) DCCP-Response (service=0) (ack=33164071488) seq 1925546833 <nop, nop, change_l ack_ratio 2, confirm_r ccid 2 2, confirm_l ccid 2 2, confirm_r ack_ratio 2>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_simple",
+  "hex": "0014225955510007e9bd5d1f0800450000387590400040210b188b85d1b08b85d141cdbb13890900df0907000007b8bb92410000000072c5835100230405022603002b040001",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 30096, offset 0, flags [DF], proto DCCP (33), length 56)\n    139.133.209.176.52667 > 139.133.209.65.5001: DCCP (CCVal 0, CsCov 0, cksum 0xdf09 (correct)) DCCP-Ack (ack=1925546833) seq 33164071489 <nop, confirm_r ack_ratio 2, ack_vector0 0x00, elapsed_time 1>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_simple",
+  "hex": "0014225955510007e9bd5d1f0800450000447591400040210b0b8b85d1b08b85d141cdbb138909019dfa09000007b8bb92420000000072c5835100002603002b04004625030168656c6c6f20776f726c640a",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 30097, offset 0, flags [DF], proto DCCP (33), length 68)\n    139.133.209.176.52667 > 139.133.209.65.5001: DCCP (CCVal 0, CsCov 1, cksum 0x9dfa (correct)) DCCP-DataAck (ack=1925546833) seq 33164071490 <nop, nop, ack_vector0 0x00, elapsed_time 70, ndp_count 1>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_simple",
+  "hex": "0007e9bd5d1f00142259555108004500003460894000402120238b85d1418b85d1b01389cdbb0800e6320700000072c5835200000007b8bb9242002603012b040001",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 24713, offset 0, flags [DF], proto DCCP (33), length 52)\n    139.133.209.65.5001 > 139.133.209.176.52667: DCCP (CCVal 0, CsCov 0, cksum 0xe632 (correct)) DCCP-Ack (ack=33164071490) seq 1925546834 <nop, ack_vector0 0x01, elapsed_time 1>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_simple",
+  "hex": "0014225955510007e9bd5d1f0800450000347592400040210b1a8b85d1b08b85d141cdbb13890800df8d0d000007b8bb92430000000072c58352002603002b0400a6",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 30098, offset 0, flags [DF], proto DCCP (33), length 52)\n    139.133.209.176.52667 > 139.133.209.65.5001: DCCP (CCVal 0, CsCov 0, cksum 0xdf8d (correct)) DCCP-Close (ack=1925546834) seq 33164071491 <nop, ack_vector0 0x00, elapsed_time 166>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_simple",
+  "hex": "0007e9bd5d1f00142259555108004500003c608a40004021201a8b85d1418b85d1b01389cdbb0a00d9000f00000072c5835300000007b8bb92430100000000002603002b040003250301",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 24714, offset 0, flags [DF], proto DCCP (33), length 60)\n    139.133.209.65.5001 > 139.133.209.176.52667: DCCP (CCVal 0, CsCov 0, cksum 0xd900 (correct)) DCCP-Reset (code=closed) (ack=33164071491) seq 1925546835 <nop, nop, ack_vector0 0x00, elapsed_time 3, ndp_count 1>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_longer",
+  "hex": "0014225955510007e9bd5d1f080045000034ff2040004021818b8b85d1b08b85d14199fc13890800aaf301000008f4ae867e00000000200405022204010220040102",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 65312, offset 0, flags [DF], proto DCCP (33), length 52)\n    139.133.209.176.39420 > 139.133.209.65.5001: DCCP (CCVal 0, CsCov 0, cksum 0xaaf3 (correct)) DCCP-Request (service=0) seq 38464816766 <change_l ack_ratio 2, change_r ccid 2, change_l ccid 2>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_longer",
+  "hex": "0007e9bd5d1f001422595551080045000044000040004021809c8b85d1418b85d1b0138999fc0c00b04b0300000074d86e9a00000008f4ae867e000000000000200405022305010202210501020223040502",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto DCCP (33), length 68)\n    139.133.209.65.5001 > 139.133.209.176.39420: DCCP (CCVal 0, CsCov 0, cksum 0xb04b (correct)) DCCP-Response (service=0) (ack=38464816766) seq 1960341146 <nop, nop, change_l ack_ratio 2, confirm_r ccid 2 2, confirm_l ccid 2 2, confirm_r ack_ratio 2>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_longer",
+  "hex": "0014225955510007e9bd5d1f080045000038ff214000402181868b85d1b08b85d14199fc13890900f53a07000008f4ae867f0000000074d86e9a00230405022603002b040001",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 65313, offset 0, flags [DF], proto DCCP (33), length 56)\n    139.133.209.176.39420 > 139.133.209.65.5001: DCCP (CCVal 0, CsCov 0, cksum 0xf53a (correct)) DCCP-Ack (ack=1960341146) seq 38464816767 <nop, confirm_r ack_ratio 2, ack_vector0 0x00, elapsed_time 1>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_longer",
+  "hex": "0014225955510007e9bd5d1f080045000098ff224000402181258b85d1b08b85d14199fc138909067d2809000008f4ae86800000000074d86e9a00002603002b0404e1250301202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e20",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 65314, offset 0, flags [DF], proto DCCP (33), length 152)\n    139.133.209.176.39420 > 139.133.209.65.5001: DCCP (CCVal 0, CsCov 6, cksum 0x7d28 (correct)) DCCP-DataAck (ack=1960341146) seq 38464816768 <nop, nop, ack_vector0 0x00, elapsed_time 1249, ndp_count 1>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_longer",
+  "hex": "0007e9bd5d1f0014225955510800450000340c684000402174448b85d1418b85d1b0138999fc0800fc630700000074d86e9b00000008f4ae8680002603012b040001",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 3176, offset 0, flags [DF], proto DCCP (33), length 52)\n    139.133.209.65.5001 > 139.133.209.176.39420: DCCP (CCVal 0, CsCov 0, cksum 0xfc63 (correct)) DCCP-Ack (ack=38464816768) seq 1960341147 <nop, ack_vector0 0x01, elapsed_time 1>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_longer",
+  "hex": "0014225955510007e9bd5d1f080045000094ff234000402181288b85d1b08b85d14199fc138908065e0509000008f4ae86810000000074d86e9b002603002b040054202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e20",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 65315, offset 0, flags [DF], proto DCCP (33), length 148)\n    139.133.209.176.39420 > 139.133.209.65.5001: DCCP (CCVal 0, CsCov 6, cksum 0x5e05 (correct)) DCCP-DataAck (ack=1960341147) seq 38464816769 <nop, ack_vector0 0x00, elapsed_time 84>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_longer",
+  "hex": "0007e9bd5d1f0014225955510800450000340c694000402174438b85d1418b85d1b0138999fc080001650700000074d86e9c00000008f4ae86810000260300250301",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 3177, offset 0, flags [DF], proto DCCP (33), length 52)\n    139.133.209.65.5001 > 139.133.209.176.39420: DCCP (CCVal 0, CsCov 0, cksum 0x0165 (correct)) DCCP-Ack (ack=38464816769) seq 1960341148 <nop, nop, ack_vector0 0x00, ndp_count 1>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_longer",
+  "hex": "0014225955510007e9bd5d1f080045000094ff244000402181278b85d1b08b85d14199fc138908065e1e09000008f4ae86820000000074d86e9c002603002b040039202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e20",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 65316, offset 0, flags [DF], proto DCCP (33), length 148)\n    139.133.209.176.39420 > 139.133.209.65.5001: DCCP (CCVal 0, CsCov 6, cksum 0x5e1e (correct)) DCCP-DataAck (ack=1960341148) seq 38464816770 <nop, ack_vector0 0x00, elapsed_time 57>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_longer",
+  "hex": "0014225955510007e9bd5d1f080045000094ff254000402181268b85d1b08b85d14199fc138908065e1509000008f4ae86830000000074d86e9c002603002b040041202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e20",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 65317, offset 0, flags [DF], proto DCCP (33), length 148)\n    139.133.209.176.39420 > 139.133.209.65.5001: DCCP (CCVal 0, CsCov 6, cksum 0x5e15 (correct)) DCCP-DataAck (ack=1960341148) seq 38464816771 <nop, ack_vector0 0x00, elapsed_time 65>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_longer",
+  "hex": "0007e9bd5d1f0014225955510800450000380c6a40004021743e8b85d1418b85d1b0138999fc0900fb320700000074d86e9d00000008f4ae868200002603002b040001250302",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 3178, offset 0, flags [DF], proto DCCP (33), length 56)\n    139.133.209.65.5001 > 139.133.209.176.39420: DCCP (CCVal 0, CsCov 0, cksum 0xfb32 (correct)) DCCP-Ack (ack=38464816770) seq 1960341149 <nop, nop, ack_vector0 0x00, elapsed_time 1, ndp_count 2>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_longer",
+  "hex": "0007e9bd5d1f0014225955510800450000380c6b40004021743d8b85d1418b85d1b0138999fc0900fa2f0700000074d86e9e00000008f4ae868300002603012b040001250303",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 3179, offset 0, flags [DF], proto DCCP (33), length 56)\n    139.133.209.65.5001 > 139.133.209.176.39420: DCCP (CCVal 0, CsCov 0, cksum 0xfa2f (correct)) DCCP-Ack (ack=38464816771) seq 1960341150 <nop, nop, ack_vector0 0x01, elapsed_time 1, ndp_count 3>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_longer",
+  "hex": "0014225955510007e9bd5d1f080045000094ff264000402181258b85d1b08b85d14199fc138908065e3509000008f4ae86840000000074d86e9e002603002b04001e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e20",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 65318, offset 0, flags [DF], proto DCCP (33), length 148)\n    139.133.209.176.39420 > 139.133.209.65.5001: DCCP (CCVal 0, CsCov 6, cksum 0x5e35 (correct)) DCCP-DataAck (ack=1960341150) seq 38464816772 <nop, ack_vector0 0x00, elapsed_time 30>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_longer",
+  "hex": "0014225955510007e9bd5d1f080045000034ff274000402181848b85d1b08b85d14199fc13890800f6380d000008f4ae86850000000074d86e9e002603002b040025",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 65319, offset 0, flags [DF], proto DCCP (33), length 52)\n    139.133.209.176.39420 > 139.133.209.65.5001: DCCP (CCVal 0, CsCov 0, cksum 0xf638 (correct)) DCCP-Close (ack=1960341150) seq 38464816773 <nop, ack_vector0 0x00, elapsed_time 37>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_longer",
+  "hex": "0007e9bd5d1f0014225955510800450000380c6c40004021743c8b85d1418b85d1b0138999fc0900fb2c0700000074d86e9f00000008f4ae868400002603002b040001250304",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 3180, offset 0, flags [DF], proto DCCP (33), length 56)\n    139.133.209.65.5001 > 139.133.209.176.39420: DCCP (CCVal 0, CsCov 0, cksum 0xfb2c (correct)) DCCP-Ack (ack=38464816772) seq 1960341151 <nop, nop, ack_vector0 0x00, elapsed_time 1, ndp_count 4>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v4_longer",
+  "hex": "0007e9bd5d1f00142259555108004500003c0c6d4000402174378b85d1418b85d1b0138999fc0a00ef250f00000074d86ea000000008f4ae86850100000000002603012b040002250305",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 3181, offset 0, flags [DF], proto DCCP (33), length 60)\n    139.133.209.65.5001 > 139.133.209.176.39420: DCCP (CCVal 0, CsCov 0, cksum 0xef25 (correct)) DCCP-Reset (code=closed) (ack=38464816773) seq 1960341152 <nop, nop, ack_vector0 0x01, elapsed_time 2, ndp_count 5>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v6_simple",
+  "hex": "0014225955510007e9bd5d1f86dd60000000002021403ffe00000000000000000000000000013ffe0000000000000000000000000002ceb913890800ef1a010000004fbdec9100000000200405022204010220040102",
+  "texts": {
+   "vv": "IP6 (hlim 64, next-header DCCP (33) payload length: 32) 3ffe::1.52921 > 3ffe::2.5001: DCCP (CCVal 0, CsCov 0, cksum 0xef1a (correct)) DCCP-Request (service=0) seq 1337846929 <change_l ack_ratio 2, change_r ccid 2, change_l ccid 2>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v6_simple",
+  "hex": "0007e9bd5d1f00142259555186dd60000000003021403ffe00000000000000000000000000023ffe00000000000000000000000000011389ceb90c000b7303000000529279e0000000004fbdec91000000000000200405022305010202210501020223040502",
+  "texts": {
+   "vv": "IP6 (hlim 64, next-header DCCP (33) payload length: 48) 3ffe::2.5001 > 3ffe::1.52921: DCCP (CCVal 0, CsCov 0, cksum 0x0b73 (correct)) DCCP-Response (service=0) (ack=1337846929) seq 1385331168 <nop, nop, change_l ack_ratio 2, confirm_r ccid 2 2, confirm_l ccid 2 2, confirm_r ack_ratio 2>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v6_simple",
+  "hex": "0014225955510007e9bd5d1f86dd60000000002421403ffe00000000000000000000000000013ffe0000000000000000000000000002ceb9138909005062070000004fbdec9200000000529279e000230405022603002b040001",
+  "texts": {
+   "vv": "IP6 (hlim 64, next-header DCCP (33) payload length: 36) 3ffe::1.52921 > 3ffe::2.5001: DCCP (CCVal 0, CsCov 0, cksum 0x5062 (correct)) DCCP-Ack (ack=1385331168) seq 1337846930 <nop, confirm_r ack_ratio 2, ack_vector0 0x00, elapsed_time 1>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v6_simple",
+  "hex": "0014225955510007e9bd5d1f86dd60000000003021403ffe00000000000000000000000000013ffe0000000000000000000000000002ceb9138909018792090000004fbdec9300000000529279e000002603002b04c0cd25030168656c6c6f20776f726c640a",
+  "texts": {
+   "vv": "IP6 (hlim 64, next-header DCCP (33) payload length: 48) 3ffe::1.52921 > 3ffe::2.5001: DCCP (CCVal 0, CsCov 1, cksum 0x8792 (correct)) DCCP-DataAck (ack=1385331168) seq 1337846931 <nop, nop, ack_vector0 0x00, elapsed_time 49357, ndp_count 1>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v6_simple",
+  "hex": "0007e9bd5d1f00142259555186dd60000000002021403ffe00000000000000000000000000023ffe00000000000000000000000000011389ceb90800578b07000000529279e1000000004fbdec93002603012b040001",
+  "texts": {
+   "vv": "IP6 (hlim 64, next-header DCCP (33) payload length: 32) 3ffe::2.5001 > 3ffe::1.52921: DCCP (CCVal 0, CsCov 0, cksum 0x578b (correct)) DCCP-Ack (ack=1337846931) seq 1385331169 <nop, ack_vector0 0x01, elapsed_time 1>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v6_simple",
+  "hex": "0014225955510007e9bd5d1f86dd60000000002021403ffe00000000000000000000000000013ffe0000000000000000000000000002ceb91389080061e00d0000004fbdec9400000000529279e1002603002b04efab",
+  "texts": {
+   "vv": "IP6 (hlim 64, next-header DCCP (33) payload length: 32) 3ffe::1.52921 > 3ffe::2.5001: DCCP (CCVal 0, CsCov 0, cksum 0x61e0 (correct)) DCCP-Close (ack=1385331169) seq 1337846932 <nop, ack_vector0 0x00, elapsed_time 61355>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v6_simple",
+  "hex": "0007e9bd5d1f00142259555186dd60000000002821403ffe00000000000000000000000000023ffe00000000000000000000000000011389ceb90a004b590f000000529279e2000000004fbdec940100000000002603002b040002250301",
+  "texts": {
+   "vv": "IP6 (hlim 64, next-header DCCP (33) payload length: 40) 3ffe::2.5001 > 3ffe::1.52921: DCCP (CCVal 0, CsCov 0, cksum 0x4b59 (correct)) DCCP-Reset (code=closed) (ack=1337846932) seq 1385331170 <nop, nop, ack_vector0 0x00, elapsed_time 2, ndp_count 1>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v6_longer",
+  "hex": "0014225955510007e9bd5d1f86dd60000000002021403ffe00000000000000000000000000013ffe0000000000000000000000000002d6f013890800d538010000005cf6f10300000000200405022204010220040102",
+  "texts": {
+   "vv": "IP6 (hlim 64, next-header DCCP (33) payload length: 32) 3ffe::1.55024 > 3ffe::2.5001: DCCP (CCVal 0, CsCov 0, cksum 0xd538 (correct)) DCCP-Request (service=0) seq 1559687427 <change_l ack_ratio 2, change_r ccid 2, change_l ccid 2>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v6_longer",
+  "hex": "0007e9bd5d1f00142259555186dd60000000003021403ffe00000000000000000000000000023ffe00000000000000000000000000011389d6f00c0081a3030000005e87ddd8000000005cf6f103000000000000200405022305010202210501020223040502",
+  "texts": {
+   "vv": "IP6 (hlim 64, next-header DCCP (33) payload length: 48) 3ffe::2.5001 > 3ffe::1.55024: DCCP (CCVal 0, CsCov 0, cksum 0x81a3 (correct)) DCCP-Response (service=0) (ack=1559687427) seq 1585962456 <nop, nop, change_l ack_ratio 2, confirm_r ccid 2 2, confirm_l ccid 2 2, confirm_r ack_ratio 2>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v6_longer",
+  "hex": "0014225955510007e9bd5d1f86dd60000000002421403ffe00000000000000000000000000013ffe0000000000000000000000000002d6f013890900c692070000005cf6f104000000005e87ddd800230405022603002b040001",
+  "texts": {
+   "vv": "IP6 (hlim 64, next-header DCCP (33) payload length: 36) 3ffe::1.55024 > 3ffe::2.5001: DCCP (CCVal 0, CsCov 0, cksum 0xc692 (correct)) DCCP-Ack (ack=1585962456) seq 1559687428 <nop, confirm_r ack_ratio 2, ack_vector0 0x00, elapsed_time 1>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v6_longer",
+  "hex": "0014225955510007e9bd5d1f86dd6000000000a421403ffe00000000000000000000000000013ffe0000000000000000000000000002d6f01389090ae362090000005cf6f105000000005e87ddd800002603002b041c72250301202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+  "texts": {
+   "vv": "IP6 (hlim 64, next-header DCCP (33) payload length: 164) 3ffe::1.55024 > 3ffe::2.5001: DCCP (CCVal 0, CsCov 10, cksum 0xe362 (correct)) DCCP-DataAck (ack=1585962456) seq 1559687429 <nop, nop, ack_vector0 0x00, elapsed_time 7282, ndp_count 1>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v6_longer",
+  "hex": "0007e9bd5d1f00142259555186dd60000000002021403ffe00000000000000000000000000023ffe00000000000000000000000000011389d6f00800cdbb070000005e87ddd9000000005cf6f105002603012b040001",
+  "texts": {
+   "vv": "IP6 (hlim 64, next-header DCCP (33) payload length: 32) 3ffe::2.5001 > 3ffe::1.55024: DCCP (CCVal 0, CsCov 0, cksum 0xcdbb (correct)) DCCP-Ack (ack=1559687429) seq 1585962457 <nop, ack_vector0 0x01, elapsed_time 1>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v6_longer",
+  "hex": "0014225955510007e9bd5d1f86dd6000000000a021403ffe00000000000000000000000000013ffe0000000000000000000000000002d6f01389080a5574090000005cf6f106000000005e87ddd9002603002b040037202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+  "texts": {
+   "vv": "IP6 (hlim 64, next-header DCCP (33) payload length: 160) 3ffe::1.55024 > 3ffe::2.5001: DCCP (CCVal 0, CsCov 10, cksum 0x5574 (correct)) DCCP-DataAck (ack=1585962457) seq 1559687430 <nop, ack_vector0 0x00, elapsed_time 55>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v6_longer",
+  "hex": "0014225955510007e9bd5d1f86dd60000000002021403ffe00000000000000000000000000013ffe0000000000000000000000000002d6f013890800c7780d0000005cf6f107000000005e87ddd9002603002b040043",
+  "texts": {
+   "vv": "IP6 (hlim 64, next-header DCCP (33) payload length: 32) 3ffe::1.55024 > 3ffe::2.5001: DCCP (CCVal 0, CsCov 0, cksum 0xc778 (correct)) DCCP-Close (ack=1585962457) seq 1559687431 <nop, ack_vector0 0x00, elapsed_time 67>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v6_longer",
+  "hex": "0007e9bd5d1f00142259555186dd60000000002021403ffe00000000000000000000000000023ffe00000000000000000000000000011389d6f00800d2bc070000005e87ddda000000005cf6f1060000260300250301",
+  "texts": {
+   "vv": "IP6 (hlim 64, next-header DCCP (33) payload length: 32) 3ffe::2.5001 > 3ffe::1.55024: DCCP (CCVal 0, CsCov 0, cksum 0xd2bc (correct)) DCCP-Ack (ack=1559687430) seq 1585962458 <nop, nop, ack_vector0 0x00, ndp_count 1>"
+  }
+ },
+ {
+  "capture": "dccp_partial_csum_v6_longer",
+  "hex": "0007e9bd5d1f00142259555186dd60000000002821403ffe00000000000000000000000000023ffe00000000000000000000000000011389d6f00a00c1860f0000005e87dddb000000005cf6f1070100000000002603012b040001250302",
+  "texts": {
+   "vv": "IP6 (hlim 64, next-header DCCP (33) payload length: 40) 3ffe::2.5001 > 3ffe::1.55024: DCCP (CCVal 0, CsCov 0, cksum 0xc186 (correct)) DCCP-Reset (code=closed) (ack=1559687431) seq 1585962459 <nop, nop, ack_vector0 0x01, elapsed_time 1, ndp_count 2>"
+  }
+ },
+ {
+  "capture": "dccp_options-oobr",
+  "hex": "0014225955510007e9bd5d1f080045000034ff2040004021818b8b85d1b08b85d14199fc13890800aaf320000008f4ae867e00000000200405022204010220040102",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 65312, offset 0, flags [DF], proto DCCP (33), length 52)\n    139.133.209.176.39420 > 139.133.209.65.5001: DCCP (CCVal 0, CsCov 0, cksum 0xaaf3 (incorrect -> 0x8bf3)) DCCP-Request (service=4105078398) seq 8 <nop, nop, nop, nop, change_l ack_ratio 2, change_r ccid 2, change_l ccid 2>"
+  }
+ },
+ {
+  "capture": "dccp_options-oobr",
+  "hex": "0007e9bd5d1f001422595551080045000044000040004021809c8b85d1418b85d1b0138999fc0c00b04b0300000074d86e9a00000008f4ae867e000000000000200405022305",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto DCCP (33), length 68)\n    139.133.209.65.5001 > 139.133.209.176.39420: DCCP (CCVal 0, CsCov 0) DCCP-Response (service=0) (ack=38464816766) seq 1960341146 <nop, nop, change_l ack_ratio 2,  [|dccp]>"
+  },
+  "wireLength": 82
+ },
+ {
+  "capture": "dccp_options-oobr",
+  "hex": "0014225955510007e9bd001f080045000038ff214000402181868b85d1b08b85d14199fc13890900f53a07000008f4ae867f0000000074d86e9a00230405022603e92a040001",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 65313, offset 0, flags [DF], proto DCCP (33), length 56)\n    139.133.209.176.39420 > 139.133.209.65.5001: DCCP (CCVal 0, CsCov 0, cksum 0xf53a (incorrect -> 0xf551)) DCCP-Ack (ack=1960341146) seq 38464816767 <nop, confirm_r ack_ratio 2, ack_vector0 0xe9, timestamp_echo [optlen != 6 or 8 or 10]>"
+  },
+  "wireLength": 32582
+ },
+ {
+  "capture": "dccp_options-oobr",
+  "hex": "0014225955510007e9bd5d1f080045000098ff224000402181258b85d1b08b85d141b3fcbb8909067d2809000008f4ae86800000000074d86e9a00002603002b0404e1250301",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 65314, offset 0, flags [DF], proto DCCP (33), length 152)\n    139.133.209.176.46076 > 139.133.209.65.48009: DCCP (CCVal 0, CsCov 6) DCCP-DataAck (ack=1960341146) seq 38464816768 <nop, nop, ack_vector0 0x00, elapsed_time 1249, ndp_count 1>"
+  },
+  "wireLength": 166
+ },
+ {
+  "capture": "dccp_options-oobr",
+  "hex": "0007e9bd5d1f0014225955510800450000340c684000402174448b85d1418b85d1b0138999fc0800fc630700000074d86e9b00000008f4ae8680002603012b040001",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 3176, offset 0, flags [DF], proto DCCP (33), length 52)\n    139.133.209.65.5001 > 139.133.209.176.39420: DCCP (CCVal 0, CsCov 0, cksum 0xfc63 (correct)) DCCP-Ack (ack=38464816768) seq 1960341147 <nop, ack_vector0 0x01, elapsed_time 1>"
+  }
+ },
+ {
+  "capture": "dccp_options-oobr",
+  "hex": "0014225955510007e9bd5d1f080045000094ff234000402181288b85d1b08b85d14199fc138908065e0509000008f4ae86810000000074d86e9b002603002b04005420212223",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 65315, offset 0, flags [DF], proto DCCP (33), length 148)\n    139.133.209.176.39420 > 139.133.209.65.5001: DCCP (CCVal 0, CsCov 6) DCCP-DataAck (ack=1960341147) seq 38464816769 <nop, ack_vector0 0x00, elapsed_time 84>"
+  },
+  "wireLength": 162
+ },
+ {
+  "capture": "dccp_options-oobr",
+  "hex": "0007e9bd5d1f0014225955510800450000340c694000402174438b85d1418b85d1b0138999fc080001650700000074d86e9c00000008f4ae86810000260300250301",
+  "texts": {
+   "vv": "IP (tos 0x0, ttl 64, id 3177, offset 0, flags [DF], proto DCCP (33), length 52)\n    139.133.209.65.5001 > 139.133.209.176.39420: DCCP (CCVal 0, CsCov 0, cksum 0x0165 (correct)) DCCP-Ack (ack=38464816769) seq 1960341148 <nop, nop, ack_vector0 0x00, ndp_count 1>"
+  }
+ },
+ {
+  "capture": "dccp_options-oobr",
+  "hex": "00142259555100070042000000420000000014225955510007e9bd5d1f080045000034ff2040004021818b8b85d1b08b85d14199fc13890800aaf320000008f4ae867e000000",
+  "texts": {
+   "vv": "00:07:00:42:00:00 > 00:14:22:59:55:51 Null Information, send seq 0, rcv seq 0, Flags [Command], length 66\n\t0x0000:  0000 0000 1422 5955 5100 07e9 bd5d 1f08  .....\"YUQ....]..\n\t0x0010:  0045 0000 34ff 2040 0040 2181 8b8b 85d1  .E..4..@.@!.....\n\t0x0020:  b08b 85d1 4199 fc13 8908 00aa f320 0000  ....A...........\n\t0x0030:  08f4 ae86 7e00 0000                      ....~..."
+  },
+  "wireLength": 162
+ }
+]

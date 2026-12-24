@@ -98,12 +98,14 @@ describe('probe — ss, netstat, nmap, hping3 and Test-NetConnection agree', () 
     }
     const out = await sudo('nmap -sT -p 22,53,1521,1812,9000,9999 10.0.1.2');
     const states = nmapStates(out);
-    for (const port of ['22', '1521', '1812', '9000']) {
+    for (const port of ['22', '1521', '9000']) {
       expect(bound.has(port), `ss ${port}`).toBe(true);
       expect(states.get(`tcp/${port}`), `nmap ${port}`).toBe('open');
     }
-    expect(bound.has('53')).toBe(false);
-    expect(states.get('tcp/53')).toBe('closed');
+    for (const port of ['53', '1812']) {
+      expect(bound.has(port), `ss ${port}`).toBe(false);
+      expect(states.get(`tcp/${port}`), `nmap ${port}`).toBe('closed');
+    }
     expect(states.get('tcp/9999')).toBe('closed');
   });
 
@@ -192,7 +194,7 @@ describe('probe — ss, netstat, nmap, hping3 and Test-NetConnection agree', () 
     const out = await srv.executeCommand('sudo nmap -sT -p 22,135,139,445,3389,5985 10.0.0.1');
     const open = [...nmapStates(out)].filter(([, s]) => s === 'open').map(([k]) => k.split('/')[1]).sort();
     const netstat = await win.executeCommand('netstat -an');
-    const listeningV4 = [...netstat.matchAll(/^\s*TCP\s+0\.0\.0\.0:(\d+)\s.*LISTENING/gm)].map((m) => m[1]);
+    const listeningV4 = [...netstat.matchAll(/^\s*TCP\s+(?:0\.0\.0\.0|10\.0\.0\.1):(\d+)\s.*LISTENING/gm)].map((m) => m[1]);
     const expected = ['22', '135', '139', '445', '3389', '5985'].filter((p) => listeningV4.includes(p)).sort();
     expect(expected.length).toBeGreaterThan(2);
     expect(open).toEqual(expected);

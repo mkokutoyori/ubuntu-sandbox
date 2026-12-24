@@ -483,7 +483,7 @@ describe('the mode LogOnly', () => {
     const { clientA, flood, rrl, server } = await lab();
     await rrl('Set-DnsServerRRL -Mode LogOnly');
     await flood(clientA, WEB, 12);
-    expect(await events(server)).toBe('');
+    expect(await events(server)).toBe('Get-WinEvent: No events were found that match the specified selection criteria.');
     await rrl(`wevtutil sl ${ANALYTICAL} /e:true`);
     clock.advance(10_000);
     await flood(clientA, WEB, 12);
@@ -517,7 +517,7 @@ describe('the mode LogOnly', () => {
     await rrl(`wevtutil sl ${ANALYTICAL} /e:true`);
     await rrl('Set-DnsServerRRL -Mode LogOnly');
     await flood(clientA, WEB, 6);
-    const properties = await run(server, `(Get-WinEvent -LogName ${ANALYTICAL} -MaxEvents 1).Properties -join "|"`);
+    const properties = await run(server, `(Get-WinEvent -LogName ${ANALYTICAL} -MaxEvents 1).Properties.Value -join "|"`);
     const [interfaceIp, destination, qname, qtype, xid, rcode, port, size, packet] = properties.split('|');
     expect([interfaceIp, destination, qname, qtype, xid, rcode]).toEqual([SERVER, '10.0.1.2', 'web.corp.test.', '1', String(0x7a7a), '0']);
     expect(Number(port)).toBeGreaterThan(0);
@@ -533,7 +533,7 @@ describe('the mode LogOnly', () => {
     await rrl('Set-DnsServerRRL -Mode Enable');
     clock.advance(10_000);
     await flood(clientA, WEB, 8);
-    expect(await events(server)).toBe('');
+    expect(await events(server)).toBe('Get-WinEvent: No events were found that match the specified selection criteria.');
     await rrl('Set-DnsServerRRL -Mode LogOnly');
     clock.advance(10_000);
     await flood(clientA, WEB, 8);

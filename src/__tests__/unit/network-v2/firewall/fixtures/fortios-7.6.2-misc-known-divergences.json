@@ -1,0 +1,10 @@
+{
+  "91": {
+    "command": "set resolve-ip enable",
+    "reason": "resolve-ip needs the reverse name of each address inside a traffic record, and no captured record shows which field carries it"
+  },
+  "93": {
+    "command": "get",
+    "reason": "follows from `set resolve-ip enable`, refused by the simulator"
+  }
+}

@@ -32,15 +32,15 @@ describe('Linux ip monitor — netlink event subscription on the async pipeline'
     expect(session.hasForegroundAsyncJob).toBe(true);
     expect(session.listAttachedStreams().length).toBe(1);
 
-    await pc.executeCommand('ip addr add 10.7.7.7/24 dev eth0');
+    await pc.executeCommand('sudo ip addr add 10.7.7.7/24 dev eth0');
     await waitFor(session, (l) => l.some((t) => t.startsWith('[ADDR]')));
     expect(texts(session).some((t) => t.includes('[ADDR]') && t.includes('inet 10.7.7.7/24'))).toBe(true);
 
-    await pc.executeCommand('ip route add 10.5.0.0/24 via 10.7.7.1');
+    await pc.executeCommand('sudo ip route add 10.5.0.0/24 via 10.7.7.1');
     await waitFor(session, (l) => l.some((t) => t.startsWith('[ROUTE]')));
-    expect(texts(session).some((t) => t === '[ROUTE]10.5.0.0/24 via 10.7.7.1 dev eth0 metric 100')).toBe(true);
+    expect(texts(session).some((t) => t === '[ROUTE]10.5.0.0/24 via 10.7.7.1 dev eth0')).toBe(true);
 
-    await pc.executeCommand('ip link set eth0 down');
+    await pc.executeCommand('sudo ip link set eth0 down');
     await waitFor(session, (l) => l.some((t) => t.startsWith('[LINK]')));
     expect(texts(session).some((t) => t.startsWith('[LINK]') && t.includes('eth0:') && t.includes('state DOWN'))).toBe(true);
 
@@ -51,24 +51,24 @@ describe('Linux ip monitor — netlink event subscription on the async pipeline'
     expect(texts(session).some((t) => t === '^C')).toBe(true);
 
     const before = texts(session).filter((t) => t.startsWith('[ROUTE]')).length;
-    await pc.executeCommand('ip route add 10.6.0.0/24 via 10.7.7.1');
+    await pc.executeCommand('sudo ip route add 10.6.0.0/24 via 10.7.7.1');
     await tick();
     expect(texts(session).filter((t) => t.startsWith('[ROUTE]')).length).toBe(before);
   });
 
   it('reports the default route being added and deleted', async () => {
-    await pc.executeCommand('ip addr add 10.7.7.7/24 dev eth0');
+    await pc.executeCommand('sudo ip addr add 10.7.7.7/24 dev eth0');
 
     session.setInput('ip monitor route');
     session.handleKey(key('Enter'));
     await tick();
     expect(session.hasForegroundAsyncJob).toBe(true);
 
-    await pc.executeCommand('ip route add default via 10.7.7.1');
+    await pc.executeCommand('sudo ip route add default via 10.7.7.1');
     await waitFor(session, (l) => l.some((t) => t.startsWith('default')));
     expect(texts(session).some((t) => t === 'default via 10.7.7.1 dev eth0')).toBe(true);
 
-    await pc.executeCommand('ip route del default');
+    await pc.executeCommand('sudo ip route del default');
     await waitFor(session, (l) => l.some((t) => t.startsWith('Deleted default')));
     expect(texts(session).some((t) => t === 'Deleted default dev eth0')).toBe(true);
 
@@ -78,8 +78,8 @@ describe('Linux ip monitor — netlink event subscription on the async pipeline'
   });
 
   it('does not re-announce an unchanged default gateway', async () => {
-    await pc.executeCommand('ip addr add 10.8.8.8/24 dev eth0');
-    await pc.executeCommand('ip route add default via 10.8.8.1');
+    await pc.executeCommand('sudo ip addr add 10.8.8.8/24 dev eth0');
+    await pc.executeCommand('sudo ip route add default via 10.8.8.1');
 
     session.setInput('ip monitor route');
     session.handleKey(key('Enter'));
@@ -96,13 +96,13 @@ describe('Linux ip monitor — netlink event subscription on the async pipeline'
     await tick();
     expect(session.hasForegroundAsyncJob).toBe(true);
 
-    await pc.executeCommand('ip addr add 192.168.50.4/24 dev eth0');
+    await pc.executeCommand('sudo ip addr add 192.168.50.4/24 dev eth0');
     await waitFor(session, (l) => l.some((t) => t.includes('inet 192.168.50.4/24')));
     const addrLine = texts(session).find((t) => t.includes('inet 192.168.50.4/24'))!;
     expect(addrLine.startsWith('[ADDR]')).toBe(false);
     expect(addrLine).toContain('eth0    inet 192.168.50.4/24');
 
-    await pc.executeCommand('ip link set eth0 down');
+    await pc.executeCommand('sudo ip link set eth0 down');
     await tick();
     expect(texts(session).some((t) => t.startsWith('[LINK]') || t.includes('state DOWN'))).toBe(false);
 
@@ -121,7 +121,7 @@ describe('Linux ip monitor — netlink event subscription on the async pipeline'
     expect(session.hasForegroundAsyncJob).toBe(true);
     expect(session2.hasForegroundAsyncJob).toBe(true);
 
-    await pc.executeCommand('ip addr add 172.16.9.9/24 dev eth0');
+    await pc.executeCommand('sudo ip addr add 172.16.9.9/24 dev eth0');
     await waitFor(session, (l) => l.some((t) => t.includes('172.16.9.9/24')));
     await waitFor(session2, (l) => l.some((t) => t.includes('172.16.9.9/24')));
     expect(texts(session).some((t) => t.includes('172.16.9.9/24'))).toBe(true);

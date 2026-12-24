@@ -1,8 +1,9 @@
-import { ACCESS_GROUPS } from '../../../authz/AccessMatrix';
-import { parseAuthorizedKeysLine } from '../../../../../protocols/ssh/SshPureUtils';
+import { ACCESS_GROUPS, type AccessGroup } from '../../../authz/AccessMatrix';
+import { CUSTOM_AREAS } from '../../../authz/AccessAreas';
 import { passwordPolicyRefusal } from './passwordPolicy';
+import * as rejections from './rejections';
 import {
-  addressMask, choice, refList, reference, text, word,
+  addressMask, choice, count, enable, refList, reference, text, word,
   type FortiAttributeSpec, type FortiObjectView, type FortiTableSpec,
 } from './types';
 
@@ -17,6 +18,29 @@ const RIGHTS = [
   { keyword: 'read-write', description: 'Read and write access.' },
 ];
 
+const RIGHTS_WITH_CUSTOM = [...RIGHTS, { keyword: 'custom', description: 'Customized access.' }];
+
+const PROFILE_GROUP_ORDER: readonly AccessGroup[] = Object.freeze([
+  'secfabgrp', 'ftviewgrp', 'authgrp', 'sysgrp', 'netgrp', 'loggrp', 'fwgrp', 'vpngrp', 'utmgrp', 'wanoptgrp', 'wifi',
+]);
+
+const AREA_HELP: Readonly<Record<string, string>> = Object.freeze({
+  policy: 'Policy Configuration.', address: 'Address Configuration.', service: 'Service Configuration.',
+  schedule: 'Schedule Configuration.', others: 'Other Firewall Configuration.',
+  config: 'Log & Report configuration.', 'data-access': 'Log & Report Data Access.',
+  'report-access': 'Log & Report Report Access.', 'threat-weight': 'Log & Report Threat Weight.',
+  antivirus: 'Antivirus profiles and settings.', ips: 'IPS profiles and settings.',
+  webfilter: 'Web Filter profiles and settings.', emailfilter: 'Email Filter and settings.',
+  dlp: 'DLP profiles and settings.', 'file-filter': 'File-filter profiles and settings.',
+  'application-control': 'Application Control profiles and settings.', icap: 'ICAP profiles and settings.',
+  voip: 'VoIP profiles and settings.', waf: 'Web Application Firewall profiles and settings.',
+  dnsfilter: 'DNS Filter profiles and settings.', 'endpoint-control': 'FortiClient Profiles.',
+  videofilter: 'Video filter profiles and settings.', 'virtual-patch': 'Virtual patch profiles and settings.',
+  casb: 'Inline CASB filter profile and settings',
+  admin: 'Administrator Users.', upd: 'FortiGuard Updates.', cfg: 'Configuration.', mnt: 'Maintenance.',
+  'packet-capture': 'Packet Capture Configuration.', 'route-cfg': 'Router Configuration.',
+});
+
 const GROUP_HELP: Readonly<Record<string, string>> = Object.freeze({
   sysgrp: 'System configuration.',
   netgrp: 'Network configuration.',
@@ -27,9 +51,12 @@ const GROUP_HELP: Readonly<Record<string, string>> = Object.freeze({
   authgrp: 'Users and authentication.',
   secfabgrp: 'Security Fabric.',
   ftviewgrp: 'FortiView.',
+  wanoptgrp: 'WAN Opt & Cache.',
+  wifi: 'WiFi.',
 });
 
 const TRUSTHOST_COUNT = 10;
+const unstoredApiKey = () => ({ lines: ['node_check_object fail! for api-key *'], code: -37, token: '*' });
 const SSH_PUBLIC_KEY_COUNT = 3;
 
 function sshPublicKeyAttributes(): FortiAttributeSpec[] {
@@ -37,16 +64,29 @@ function sshPublicKeyAttributes(): FortiAttributeSpec[] {
   for (let index = 1; index <= SSH_PUBLIC_KEY_COUNT; index++) {
     out.push({
       ...text(`ssh-public-key${index}`, `Public key ${index} of the administrator, for SSH public-key login.`),
-      valueRefusal: (value) => (value === '' || parseAuthorizedKeysLine(value) !== null
-        ? null : 'the value is not an SSH public key (expected "<key type> <base64 key>").'),
+      rejects: rejections.invalidSshPublicKey(`ssh-public-key${index}`),
     });
   }
   return out;
 }
 
 function rightsAttributes(): FortiAttributeSpec[] {
-  return ACCESS_GROUPS.map(group =>
-    choice(group, GROUP_HELP[group] ?? group, RIGHTS, 'none'));
+  return PROFILE_GROUP_ORDER.map(group =>
+    choice(group, GROUP_HELP[group] ?? group, CUSTOM_AREAS[group] === undefined ? RIGHTS : RIGHTS_WITH_CUSTOM, 'none'));
+}
+
+function permissionTables(): FortiTableSpec[] {
+  return (Object.entries(CUSTOM_AREAS) as [AccessGroup, readonly string[]][]).map(([group, areas]) => ({
+    path: [`${group}-permission`],
+    kind: 'object' as const,
+    scope: 'global' as const,
+    accessGroup: 'sysgrp' as const,
+    renderOrder: 561,
+    help: `Custom ${group} permissions.`,
+    availableWhen: (parent: FortiObjectView) => parent.effective(group)[0] === 'custom',
+    attributes: areas.map(area => choice(area, AREA_HELP[area] ?? area, RIGHTS, 'none')),
+    onCommit() {},
+  }));
 }
 
 function trustHostAttributes(): FortiAttributeSpec[] {
@@ -74,17 +114,27 @@ export const SYSTEM_ACCPROFILE: FortiTableSpec = {
     { ...word('name', 'Profile name.'), readOnly: true },
     text('comments', 'Comment.'),
     ...rightsAttributes(),
+    enable('admintimeout-override', 'Enable/disable overriding the global administrator idle timeout.'),
+    { ...count('admintimeout', 'Administrator timeout for this access profile (0 - 480 min, default = 10, 0 means never timeout).', 0, 480, 10), hiddenErrorAt: 'value', availableWhen: (object: FortiObjectView) => object.effective('admintimeout-override')[0] === 'enable' },
   ],
+  children: permissionTables(),
   onCommit(object, context) {
     const rights: Record<string, string> = {};
+    const permissions: Record<string, string> = {};
     for (const group of ACCESS_GROUPS) {
       rights[group] = object.effective(group)[0] ?? 'none';
+      if (rights[group] !== 'custom') continue;
+      const table = object.childGroup(`${group}-permission`);
+      for (const area of CUSTOM_AREAS[group] ?? []) permissions[`${group}.${area}`] = table?.effective(area)[0] ?? 'none';
     }
 
     context.device.applyAccessProfile({
       name: object.key,
       rights,
+      permissions,
       comments: object.effective('comments')[0] || undefined,
+      idleTimeoutMin: object.effective('admintimeout-override')[0] === 'enable'
+        ? Number(object.effective('admintimeout')[0] ?? '10') : undefined,
     });
   },
   onDelete(key, context) {
@@ -104,18 +154,12 @@ export const SYSTEM_ADMIN: FortiTableSpec = {
   predefined: ['admin'],
   attributes: [
     { ...word('name', 'Administrator name.'), readOnly: true },
-    {
-      ...text('password', 'Administrator password.'),
-      quoted: true,
-      secret: true,
-      valueRefusal: (value, env) =>
-        passwordPolicyRefusal(value, env, 'admin-password'),
-    },
+    ...trustHostAttributes(),
     reference('accprofile', 'Access profile for this administrator.',
       ['system accprofile']),
     refList('vdom', 'Virtual domains this administrator can access.', ['vdom']),
-    ...trustHostAttributes(),
     ...sshPublicKeyAttributes(),
+    { ...text('email-to', 'Two-factor recipient address.'), rejects: rejections.invalidEmail('email-to') },
     {
       ...choice('two-factor', 'Enable/disable two-factor authentication.', [
         { keyword: 'disable', description: 'No second factor.' },
@@ -127,6 +171,15 @@ export const SYSTEM_ADMIN: FortiTableSpec = {
         fortitoken: NO_TOKEN, email: NO_TOKEN, sms: NO_TOKEN,
       },
     },
+    {
+      ...text('password', 'Administrator password.'),
+      quoted: true,
+      secret: true,
+      valueRefusal: (value, env) =>
+        passwordPolicyRefusal(value, env, 'admin-password'),
+    },
+    enable('allow-remove-admin-session', 'Enable/disable allow admin session to be removed by privileged admin users.', true),
+    { ...enable('remote-auth', 'Enable/disable authentication using a remote RADIUS, LDAP, or TACACS+ server.'), unimplementedValues: { enable: 'an administrator is authenticated by the local password of this unit only.' } },
     text('comments', 'Comment.'),
   ],
   onCommit(object, context) {
@@ -181,9 +234,12 @@ export const SYSTEM_API_USER: FortiTableSpec = {
   attributes: [
     { ...word('name', 'User name.'), readOnly: true },
     text('comments', 'Comment.'),
-    { ...text('api-key', 'Admin user password.'), quoted: true, secret: true },
+    { ...text('api-key', 'Admin user password.'), quoted: true, secret: true, rejects: unstoredApiKey },
     reference('accprofile', 'Admin user access profile.', ['system accprofile']),
-    refList('vdom', 'Virtual domains.', ['vdom']),
+    { ...refList('vdom', 'Virtual domains.', ['vdom']), availableWhen: (object: FortiObjectView) => object.setting('system global', 'vdom-mode')[0] === 'multi-vdom' },
+    { ...reference('schedule', 'Schedule name.', ['firewall schedule recurring', 'firewall schedule onetime', 'firewall schedule group']), unknownReferenceCode: -3 },
+    text('cors-allow-origin', 'Value for Access-Control-Allow-Origin on API responses. Avoid using "*" if possible.'),
+    { ...enable('peer-auth', 'Enable/disable peer authentication.'), unimplementedValues: { enable: 'the REST API does not ask its client for a certificate.' } },
   ],
   children: [{
     path: ['trusthost'],
@@ -211,6 +267,7 @@ export const SYSTEM_API_USER: FortiTableSpec = {
     context.device.applyApiUser({
       name: object.key,
       apiKey: object.effective('api-key')[0] || undefined,
+      schedule: object.effective('schedule')[0] || undefined,
       profile: object.effective('accprofile')[0] ?? 'no_access',
       trustHosts: hosts.flatMap((entry, index) => {
         const declared = entry.effective('ipv4-trusthost');

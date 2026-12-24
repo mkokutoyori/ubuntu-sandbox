@@ -5,17 +5,15 @@ import { registerView } from './registry';
 registerView({
   name: 'V$RESULT_CACHE_DEPENDENCY',
   comment: 'SQL result cache dependency objects',
-  query({ instance }) {
+  query({ catalog, instance }) {
     return queryResult(
       [
-        col.num('ID'),
-        col.str('OBJECT_OWNER', 128),
-        col.str('OBJECT_NAME', 128),
-        col.str('OBJECT_TYPE', 30),
         col.num('RESULT_ID'),
+        col.num('DEPEND_ID'),
+        col.num('OBJECT_NO'),
       ],
       instance.resultCache.getDependencies().map(d => [
-        d.id, d.objectOwner, d.objectName, d.objectType, d.resultId,
+        d.resultId, d.id, catalog.objectIdOf(d.objectOwner, d.objectName),
       ]),
     );
   },

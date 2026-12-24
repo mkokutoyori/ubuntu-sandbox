@@ -1,10 +1,10 @@
 import { cgroupPathGetOwnerUid, cgroupPathGetSession, cgroupPathGetSlice, cgroupPathGetUnit, cgroupPathGetUserSlice, cgroupPathGetUserUnit, cgroupShiftPath } from './CgroupPath';
 import { fieldNameIsValid } from './JournalRecord';
 import { safeAtoi } from '../systemd/SafeNumbers';
-import { concat, utf8 } from './JournalText';
+import { utf8 } from './JournalText';
 import { unitNameIsValid } from '../systemd/UnitName';
 import { JournalRateLimit } from './JournalRateLimit';
-import { bytesToBinaryString } from '@/crypto/encoding';
+import { bytesToBinaryString, concatBytes } from '@/crypto/encoding';
 
 export interface Ucred {
   pid: number;
@@ -113,12 +113,12 @@ const AUTOMATIC_METRICS: JournalMetrics = { maxUse: null, maxSize: null, keepFre
 
 export function defaultJournaldSettings(): JournaldSettings {
   return {
-    storage: 'auto', compress: { enabled: true, thresholdBytes: null }, seal: true, readKmsg: true, setAudit: true,
+    storage: 'auto', compress: { enabled: true, thresholdBytes: null }, seal: true, readKmsg: true, setAudit: false,
     syncIntervalUsec: 300 * USEC_PER_SEC, rateLimitIntervalUsec: 30 * USEC_PER_SEC, rateLimitBurst: 10000,
     systemMetrics: { ...AUTOMATIC_METRICS }, runtimeMetrics: { ...AUTOMATIC_METRICS },
     maxRetentionUsec: 0, maxFileUsec: 2_629_800 * USEC_PER_SEC, splitMode: 'uid', ttyPath: null,
     maxLevelStore: 7, maxLevelSyslog: 7, maxLevelKmsg: 5, maxLevelConsole: 6, maxLevelWall: 0,
-    lineMax: 48 * 1024, forwardToSyslog: false, forwardToKmsg: false, forwardToConsole: false, forwardToWall: true,
+    lineMax: 48 * 1024, forwardToSyslog: true, forwardToKmsg: false, forwardToConsole: false, forwardToWall: true,
   };
 }
 
@@ -135,7 +135,7 @@ const SETUP_LINE_MAX = 255;
 const ENTRY_FIELD_COUNT_MAX = 1024;
 
 const ascii = (bytes: Uint8Array): string => bytesToBinaryString(bytes);
-const field = (name: string, value: string | Uint8Array): Uint8Array => concat(utf8(`${name}=`), typeof value === 'string' ? utf8(value) : value);
+const field = (name: string, value: string | Uint8Array): Uint8Array => concatBytes([utf8(`${name}=`), typeof value === 'string' ? utf8(value) : value]);
 const cutAtNul = (bytes: Uint8Array): Uint8Array => {
   const nul = bytes.indexOf(0);
   return nul < 0 ? bytes : bytes.subarray(0, nul);
@@ -266,7 +266,7 @@ export class StdoutStream {
       this.buffer = new Uint8Array(0);
     }
     if (ucred !== null) this.ucred = ucred;
-    const data = concat(this.buffer, bytes);
+    const data = concatBytes([this.buffer, bytes]);
     const consumed = this.scan(data, null);
     this.buffer = data.slice(consumed);
   }
@@ -616,7 +616,7 @@ export class JournaldServer {
       if (cursor.remaining < e - base + 1 + 8 + length + 1 || buffer[e + 1 + 8 + length] !== NL) break;
       const name = ascii(buffer.subarray(base, e));
       if (fieldNameIsValid(name, false)) {
-        const data = concat(buffer.subarray(base, e), Uint8Array.of(0x3d), buffer.subarray(e + 1 + 8, e + 1 + 8 + length));
+        const data = concatBytes([buffer.subarray(base, e), Uint8Array.of(0x3d), buffer.subarray(e + 1 + 8, e + 1 + 8 + length)]);
         items.push(data);
         meta(data);
       }

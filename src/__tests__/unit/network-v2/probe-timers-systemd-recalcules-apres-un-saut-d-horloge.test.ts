@@ -7,8 +7,15 @@
  * `Persistent=true` dont l'echeance tombait dans l'intervalle saute est rattrape (le service est lance, LAST renseigne),
  * comme systemd le fait avec son fichier d'horodatage.
  *
+ * Les trois cas du saut portent sur un timer sans RandomizedDelaySec= : celui d'apt tire douze heures au sort, et timer.c (v249)
+ * ajoute ce tirage a une echeance manquee aussi.
+ *
  * Discrimine par `git stash` sur src/network : 3 des 4 cas tombent avant. Le TEMOIN (le timer existe et annonce une echeance
  * future a l'heure) passe des deux cotes.
+ *
+ * Repris quand les minuteries ont ete portees de `core/timer.c` (systemd 249) : `apt-daily.timer` porte `RandomizedDelaySec=12h`,
+ * donc apres un saut son echeance rattrapee est tiree dans les douze heures et non sur-le-champ. Les cas de rattrapage immediat
+ * lisent `logrotate.timer` (`Persistent=true`, sans delai aleatoire), et `apt-daily.timer` sert a prouver le delai.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxServer } from '@/network/devices/LinuxServer';
@@ -32,6 +39,14 @@ function machine(): LinuxServer {
   return srv;
 }
 
+async function machineWithDailyTimer(): Promise<LinuxServer> {
+  const srv = machine();
+  await srv.executeCommand("printf '[Service]\\nType=oneshot\\nExecStart=/bin/true\\n' > /etc/systemd/system/nuit.service");
+  await srv.executeCommand("printf '[Timer]\\nOnCalendar=*-*-* 6,18:00\\nAccuracySec=1s\\nPersistent=true\\n' > /etc/systemd/system/nuit.timer");
+  await srv.executeCommand('systemctl daemon-reload; systemctl start nuit.timer');
+  return srv;
+}
+
 describe('les timers systemd suivent un saut d horloge', () => {
   it('TEMOIN — a l heure, apt-daily.timer annonce une echeance future', async () => {
     const srv = machine();
@@ -41,23 +56,25 @@ describe('les timers systemd suivent un saut d horloge', () => {
   });
 
   it('apres date -s +66 jours, NEXT est dans le futur de la nouvelle date', async () => {
-    const srv = machine();
+    const srv = await machineWithDailyTimer();
     await srv.executeCommand('date -s "2027-01-05 10:00:00"');
-    const line = timerLine(await srv.executeCommand('systemctl list-timers --no-pager'), 'apt-daily.timer');
-    expect(line).toMatch(/^Tue 2027-01-05 (18|06):00:00 UTC/);
+    await srv.executeCommand('sleep 2');
+    const line = timerLine(await srv.executeCommand('systemctl list-timers --no-pager'), 'nuit.timer');
+    expect(line).toMatch(/^Tue 2027-01-05 18:00:00 UTC/);
   });
 
   it('un timer Persistent=true saute par le pas est rattrape : LAST est renseigne', async () => {
-    const srv = machine();
+    const srv = await machineWithDailyTimer();
     await srv.executeCommand('date -s "2027-01-05 10:00:00"');
-    const line = timerLine(await srv.executeCommand('systemctl list-timers --no-pager'), 'apt-daily.timer');
-    expect(line).not.toMatch(/\s+n\/a\s+n\/a\s+apt-daily\.timer/);
+    await srv.executeCommand('sleep 2');
+    const line = timerLine(await srv.executeCommand('systemctl list-timers --no-pager'), 'nuit.timer');
+    expect(line).not.toMatch(/\s+n\/a\s+n\/a\s+nuit\.timer/);
   });
 
   it('le service active par le timer rattrape a ete lance', async () => {
-    const srv = machine();
+    const srv = await machineWithDailyTimer();
     await srv.executeCommand('date -s "2027-01-05 10:00:00"');
-    const status = await srv.executeCommand('systemctl status apt-daily.service --no-pager');
-    expect(status).toMatch(/since \w{3}, 05 Jan 2027/);
+    await srv.executeCommand('sleep 2');
+    expect(await srv.executeCommand('journalctl -u nuit.service --no-pager')).toMatch(/Jan 05 10:00:0\d .*Finished nuit\.service\./);
   });
 });

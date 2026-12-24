@@ -49,6 +49,7 @@ function hostFor(scenario: Scenario, run: Run, sink: { packets: Uint8Array[]; st
   const login = Object.entries(scenario.env.users).find(([, uid]) => uid === scenario.env.uid)?.[0] ?? null;
   return {
     nowMicros: () => scenario.env.now * 1_000_000 + scenario.env.usec,
+    clockMaxErrorMicros: () => null,
     clock: hostClock(scenario.env.TZ),
     hostname: () => (scenario.env.hostname.length > 255 ? null : scenario.env.hostname),
     pid: () => scenario.env.pid,
@@ -61,11 +62,10 @@ function hostFor(scenario: Scenario, run: Run, sink: { packets: Uint8Array[]; st
       if (run.kind === 'unix-stream' && path === '@W/log.sock') return types & TCP ? open(TCP) : { error: 'Protocol wrong type for socket' };
       return { error: 'No such file or directory' };
     },
-    connectInet: (server, port, types) => {
-      if (run.kind === 'inet-udp' && types & UDP) return open(UDP);
-      if (run.kind === 'inet-tcp' && types & TCP && !(types & UDP)) return open(TCP);
-      if (run.kind === 'inet-tcp' && types & UDP) return open(UDP);
-      return { fatal: `failed to connect to ${server} port ${port ?? 'syslog-conn'}` };
+    connectInet: (_server, _service, type) => {
+      if (run.kind === 'inet-udp' && type === UDP) return open(UDP);
+      if (run.kind === 'inet-tcp') return open(type);
+      return { error: 'Connection refused' };
     },
     readFile: (path) => (path === '@W/input.txt' ? { bytes: file } : { error: 'No such file or directory' }),
     stdin: () => stdin,

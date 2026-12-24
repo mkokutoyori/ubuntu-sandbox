@@ -25,9 +25,9 @@ export interface RedactionPolicy {
   readonly objectOwner: string;
   readonly objectName: string;
   readonly policyName: string;
-  readonly expression: string;
+  expression: string;
   enabled: boolean;
-  readonly policyDescription: string;
+  policyDescription: string;
   readonly createdAt: Date;
 }
 
@@ -35,14 +35,14 @@ export interface RedactionColumn {
   readonly objectOwner: string;
   readonly objectName: string;
   readonly columnName: string;
-  readonly functionType: RedactionFunctionType;
-  readonly functionParameters: string | null;
-  readonly regexpPattern: string | null;
-  readonly regexpReplaceString: string | null;
-  readonly regexpPosition: number | null;
-  readonly regexpOccurrence: number | null;
-  readonly regexpMatchParameter: string | null;
-  readonly columnDescription: string | null;
+  functionType: RedactionFunctionType;
+  functionParameters: string | null;
+  regexpPattern: string | null;
+  regexpReplaceString: string | null;
+  regexpPosition: number | null;
+  regexpOccurrence: number | null;
+  regexpMatchParameter: string | null;
+  columnDescription: string | null;
 }
 
 /** Per-Oracle-type FULL-redaction default value table. Real Oracle ships
@@ -158,6 +158,21 @@ export class DataRedactionManager {
       regexpMatchParameter: c.regexpMatchParameter ?? null,
       columnDescription: c.columnDescription ?? null,
     });
+  }
+
+  findPolicy(objectOwner: string, objectName: string): RedactionPolicy | undefined {
+    const o = objectOwner.toUpperCase(), t = objectName.toUpperCase();
+    return this.policies.find(p => p.objectOwner === o && p.objectName === t);
+  }
+
+  findColumn(objectOwner: string, objectName: string, columnName: string): RedactionColumn | undefined {
+    const o = objectOwner.toUpperCase(), t = objectName.toUpperCase(), c = columnName.toUpperCase();
+    return this.columns.find(x => x.objectOwner === o && x.objectName === t && x.columnName === c);
+  }
+
+  dropColumn(objectOwner: string, objectName: string, columnName: string): void {
+    const o = objectOwner.toUpperCase(), t = objectName.toUpperCase(), c = columnName.toUpperCase();
+    this.columns = this.columns.filter(x => !(x.objectOwner === o && x.objectName === t && x.columnName === c));
   }
 
   // ── Read APIs ──────────────────────────────────────────────────────

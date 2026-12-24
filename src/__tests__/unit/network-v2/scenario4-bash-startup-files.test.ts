@@ -143,7 +143,7 @@ describe('Scénario 4 — reproduction littérale du script du scénario', () =>
     const envDump = await run("bash --login -c 'env | grep SOURCED | sort'");
     const sourcedLines = envDump.split('\n').filter((l) => l.startsWith('SOURCED_'));
     expect(sourcedLines.map((l) => l.split('=')[0]).sort()).toEqual([
-      'SOURCED_PROFILE', 'SOURCED_PROFILE_D', 'SOURCED_BASH_PROFILE',
+      'SOURCED_PROFILE', 'SOURCED_PROFILE_D', 'SOURCED_BASH_PROFILE', 'SOURCED_BASH_ENV',
     ].sort());
 
     // Restauration

@@ -14,7 +14,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxCommandExecutor } from '@/network/devices/linux/LinuxCommandExecutor';
-import { binaryStringToBytes } from '@/crypto/encoding';
+import { fileTextToBytes } from '@/crypto/encoding';
 import { LASTLOG_RECORD_SIZE } from '@/network/devices/linux/login/LastlogTool';
 import { LinuxLastlogRegistry, LASTLOG_PATH } from '@/network/devices/linux/LinuxLastlogRegistry';
 import { LinuxSshServerContext } from '@/network/protocols/ssh/server/LinuxSshServerContext';
@@ -22,7 +22,7 @@ import { LinuxSshServerContext } from '@/network/protocols/ssh/server/LinuxSshSe
 interface PersistedRow { user: string; when: number; sourceHost: string; tty: string }
 
 function readLastlogFile(exec: LinuxCommandExecutor): PersistedRow[] {
-  const bytes = binaryStringToBytes(exec.vfs.readFile(LASTLOG_PATH) ?? '');
+  const bytes = fileTextToBytes(exec.vfs.readFile(LASTLOG_PATH) ?? '');
   const rows: PersistedRow[] = [];
   for (const user of exec.userMgr.getAllUsers()) {
     const at = user.uid * LASTLOG_RECORD_SIZE;
@@ -254,11 +254,13 @@ describe('lastlog — advanced multi-layer', () => {
 
     it('D1 a real SSH recordLogin updates the lastlog registry', () => {
       sshContext().recordLogin('alice', '10.0.0.77');
+      sshContext().attachTerminal?.('alice', '10.0.0.77');
       expect(exec2.lastlog.getCurrent('alice')?.sourceHost).toBe('10.0.0.77');
     });
 
     it('D2 the SSH login is reflected by the lastlog command', () => {
       sshContext().recordLogin('alice', '10.0.0.77');
+      sshContext().attachTerminal?.('alice', '10.0.0.77');
       expect(rowFor(exec2.execute('lastlog -u alice'), 'alice')).toContain('10.0.0.77');
     });
 
@@ -278,6 +280,7 @@ describe('lastlog — advanced multi-layer', () => {
 
     it('D5 the SSH source IP propagates to the on-disk projection', () => {
       sshContext().recordLogin('alice', '203.0.113.8');
+      sshContext().attachTerminal?.('alice', '203.0.113.8');
       expect(readLastlogFile(exec2).find(r => r.user === 'alice')?.sourceHost).toBe('203.0.113.8');
     });
 

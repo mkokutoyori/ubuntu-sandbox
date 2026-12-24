@@ -34,6 +34,27 @@ export function fullUnitName(name: string): string {
   return unitSuffix(name) === 'service' ? `${unitName(name)}.service` : name;
 }
 
+const JOB_FAILURE_EXPLANATIONS = {
+  'exit-code': 'the control process exited with error code',
+  resources: 'of unavailable resources or another system error',
+  protocol: 'the service did not take the steps required by its unit configuration',
+  timeout: 'a timeout was exceeded',
+  signal: 'a fatal signal was delivered to the control process',
+  'core-dump': 'a fatal signal was delivered causing the control process to dump core',
+} as const;
+
+export type ExplainedFailure = keyof typeof JOB_FAILURE_EXPLANATIONS;
+
+export function explainedFailure(result: string | undefined): ExplainedFailure | undefined {
+  return result !== undefined && result in JOB_FAILURE_EXPLANATIONS ? result as ExplainedFailure : undefined;
+}
+
+export function jobFailedMessage(name: string, result?: ExplainedFailure): string {
+  const unit = fullUnitName(name);
+  return `Job for ${unit} failed${result === undefined ? '' : ` because ${JOB_FAILURE_EXPLANATIONS[result]}`}.\n`
+    + `See "systemctl status ${unit}" and "journalctl -xeu ${unit}" for details.`;
+}
+
 export class DependencyGraph {
   private readonly nodes = new Map<string, UnitNode>();
 

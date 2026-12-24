@@ -5,6 +5,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { typed } from '../../support/sqlplusTyping';
 
 beforeEach(() => {
   resetCounters();
@@ -17,7 +18,7 @@ function shell(name: string) {
   const srv = new LinuxServer('linux-server', name, 100, 100);
   return SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
 }
-const run = (sh: ReturnType<typeof shell>, q: string) => sh.processLine(q).output.join('\n');
+const run = (sh: ReturnType<typeof shell>, q: string) => typed(sh, q);
 
 describe('CREATE PACKAGE — legacy regex path compiles and stores', () => {
   it('CREATE PACKAGE spec returns "Package created."', () => {

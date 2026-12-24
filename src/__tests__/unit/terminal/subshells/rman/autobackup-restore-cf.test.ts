@@ -23,7 +23,7 @@ import { renderControlFileImage } from '@/database/oracle/storage/ControlFileIma
 // un Uint8Array vide suffisait quand la commande ne faisait qu'imprimer.
 const AUTOBACKUP_PIECE = new TextEncoder().encode(renderControlFileImage(
   '[ORACLE RMAN BACKUP PIECE - 9650176 bytes]',
-  { dbName: 'ORCL', dbId: DbId.DEFAULT.value, datafiles: [], backupSets: [] },
+  { dbName: 'ORCL', dbId: DbId.DEFAULT.value, datafiles: [], backupSets: [], spfile: "*.db_name='ORCL'\n" },
 ));
 
 // Ce double rendait la MEME image pour tout chemin, y compris pour le
@@ -35,19 +35,25 @@ const AUTOBACKUP_PIECE = new TextEncoder().encode(renderControlFileImage(
 const DATAFILE_IMAGE = new TextEncoder().encode(
   '[ORACLE DATAFILE - SYSTEM tablespace - 1M]');
 const SYSTEM01 = '/u01/oradata/ORCL/system01.dbf';
+const USERS01 = '/u01/oradata/ORCL/users01.dbf';
+
+const written = new Map<string, Uint8Array>();
 
 function ctx(state: 'OPEN' | 'MOUNT' | 'NOMOUNT' | 'SHUTDOWN'): IRmanOracleContext {
   return {
     dbId: DbId.DEFAULT, dbName: 'ORCL',
     vfs: {
-      writeFile: () => ok(undefined),
-      readFile: (path: string) => ok(path === SYSTEM01 ? DATAFILE_IMAGE : AUTOBACKUP_PIECE),
+      writeFile: (path: string, data: Uint8Array) => { written.set(path, data); return ok(undefined); },
+      readFile: (path: string) => ok(path === SYSTEM01 || path === USERS01 ? DATAFILE_IMAGE : written.get(path) ?? AUTOBACKUP_PIECE),
       fileExists: () => true, deleteFile: () => ok(undefined), availableBytes: () => 1e10,
+      listFilesRecursively: (dir: string) => [...written.keys()].filter(path => path.startsWith(`${dir}/`)),
     },
     getDatafiles: () => [
       { fileNo: 1, path: SYSTEM01, sizeBytes: 1_000, tablespace: 'SYSTEM' },
+      { fileNo: 4, path: USERS01, sizeBytes: 1_000, tablespace: 'USERS' },
     ],
     getSpfileParam: () => undefined,
+    readSpfile: () => "*.db_name='ORCL'\n",
     getInstanceState: () => state,
     getControlFilePath: () => '/u01/oradata/ORCL/control01.ctl',
     getArchivelogPaths: () => ['/u01/backup/arch/arch_1_1.arc'],
@@ -55,14 +61,16 @@ function ctx(state: 'OPEN' | 'MOUNT' | 'NOMOUNT' | 'SHUTDOWN'): IRmanOracleConte
 }
 
 describe('CONTROLFILE AUTOBACKUP — auto-trigger', () => {
-  beforeEach(() => { BackupKey._reset(); DeviceCatalogRegistry._reset(); });
+  beforeEach(() => { BackupKey._reset(); DeviceCatalogRegistry._reset(); written.clear(); });
 
   it('after BACKUP DATABASE with AUTOBACKUP ON, a CF backup is recorded', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx('OPEN'));
     s.connect();
     s.processLine('CONFIGURE CONTROLFILE AUTOBACKUP ON');
     const tags: string[] = [];
+    const operations: string[] = [];
     s.events$.subscribe(e => {
+      if (e.type === 'JOB_STARTED') operations.push(e.operation);
       if (e.type === 'BACKUP_SET_COMPLETE') {
         tags.push((e as Extract<RmanEvent, { type: 'BACKUP_SET_COMPLETE' }>).tag.label);
       }
@@ -70,38 +78,41 @@ describe('CONTROLFILE AUTOBACKUP — auto-trigger', () => {
     s.processLine('BACKUP DATABASE');
     // Two backup sets: the DB one + the AUTOBACKUP CF one
     expect(tags.length).toBe(2);
-    expect(tags).toContain('AUTOBACKUP');
+    expect(operations).toEqual(['BACKUP_DATABASE', 'AUTOBACKUP_CONTROLFILE']);
   });
 
-  it('with AUTOBACKUP OFF, no CF backup follows', () => {
+  it('with AUTOBACKUP OFF, the control file and SPFILE travel in a second set, not in an autobackup', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx('OPEN'));
     s.connect();
     s.processLine('CONFIGURE CONTROLFILE AUTOBACKUP OFF');
     const tags: string[] = [];
+    const operations: string[] = [];
     s.events$.subscribe(e => {
+      if (e.type === 'JOB_STARTED') operations.push(e.operation);
       if (e.type === 'BACKUP_SET_COMPLETE') {
         tags.push((e as Extract<RmanEvent, { type: 'BACKUP_SET_COMPLETE' }>).tag.label);
       }
     });
     s.processLine('BACKUP DATABASE');
-    expect(tags.length).toBe(1);
-    expect(tags).not.toContain('AUTOBACKUP');
+    expect(tags.length).toBe(2);
+    expect(operations).not.toContain('AUTOBACKUP_CONTROLFILE');
   });
 
-  it('BACKUP CURRENT CONTROLFILE does not recurse (no AUTOBACKUP after manual CF backup)', () => {
+  it('BACKUP CURRENT CONTROLFILE is followed by one autobackup, which does not recurse', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx('OPEN'));
     s.connect();
     s.processLine('CONFIGURE CONTROLFILE AUTOBACKUP ON');
     const tags: string[] = [];
+    const operations: string[] = [];
     s.events$.subscribe(e => {
+      if (e.type === 'JOB_STARTED') operations.push(e.operation);
       if (e.type === 'BACKUP_SET_COMPLETE') {
         tags.push((e as Extract<RmanEvent, { type: 'BACKUP_SET_COMPLETE' }>).tag.label);
       }
     });
     s.processLine('BACKUP CURRENT CONTROLFILE');
-    // Only one — the explicit one. No AUTOBACKUP recursion.
-    expect(tags.length).toBe(1);
-    expect(tags).not.toContain('AUTOBACKUP');
+    expect(tags.length).toBe(2);
+    expect(operations.filter(operation => operation === 'AUTOBACKUP_CONTROLFILE')).toHaveLength(1);
   });
 
   it('BACKUP TABLESPACE and BACKUP DATAFILE also trigger the autobackup', () => {
@@ -109,7 +120,9 @@ describe('CONTROLFILE AUTOBACKUP — auto-trigger', () => {
     s.connect();
     s.processLine('CONFIGURE CONTROLFILE AUTOBACKUP ON');
     const tags: string[] = [];
+    const operations: string[] = [];
     s.events$.subscribe(e => {
+      if (e.type === 'JOB_STARTED') operations.push(e.operation);
       if (e.type === 'BACKUP_SET_COMPLETE') {
         tags.push((e as Extract<RmanEvent, { type: 'BACKUP_SET_COMPLETE' }>).tag.label);
       }
@@ -118,12 +131,12 @@ describe('CONTROLFILE AUTOBACKUP — auto-trigger', () => {
     s.processLine('BACKUP DATAFILE 1');
     // 2 explicit backups + 2 AUTOBACKUP = 4
     expect(tags.length).toBe(4);
-    expect(tags.filter(t => t === 'AUTOBACKUP').length).toBe(2);
+    expect(operations.filter(op => op === 'AUTOBACKUP_CONTROLFILE').length).toBe(2);
   });
 });
 
 describe('RESTORE CONTROLFILE FROM AUTOBACKUP', () => {
-  beforeEach(() => { BackupKey._reset(); DeviceCatalogRegistry._reset(); });
+  beforeEach(() => { BackupKey._reset(); DeviceCatalogRegistry._reset(); written.clear(); });
 
   /** Seeds a shared catalog with a real CONTROLFILE/AUTOBACKUP backup set,
    *  the way a real operator would before ever attempting the restore. */
@@ -133,6 +146,7 @@ describe('RESTORE CONTROLFILE FROM AUTOBACKUP', () => {
     );
     sBackup.connect();
     sBackup.processLine('CONFIGURE CONTROLFILE AUTOBACKUP ON');
+    sBackup.processLine("CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/u01/backup/%F'");
     sBackup.processLine('BACKUP DATABASE');
     sBackup.dispose();
   }
@@ -140,18 +154,22 @@ describe('RESTORE CONTROLFILE FROM AUTOBACKUP', () => {
   it('rejects when instance is OPEN', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx('OPEN'));
     s.connect();
+    s.processLine(`SET DBID ${DbId.DEFAULT.value}`);
+    s.processLine("SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/u01/backup/%F'");
     const r = s.processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
     expect(r.ok).toBe(false);
-    if (r.ok === false) expect(r.error.code).toBe('RMAN_06403');
+    if (r.ok === false) expect(r.error.message).toContain('RMAN-06496: must use the TO clause when the database is mounted or open');
   });
 
   it('fails with RMAN-06172 when no autobackup has ever been taken', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx('NOMOUNT'));
     s.connect();
+    s.processLine(`SET DBID ${DbId.DEFAULT.value}`);
+    s.processLine("SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/u01/backup/%F'");
     const r = s.processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
     expect(r.ok).toBe(false);
     if (r.ok === false) {
-      expect(r.error.code).toBe('RMAN_06172');
+      expect(r.error.message).toContain('RMAN-06172');
       expect(r.error.message).toMatch(/no autobackup found/i);
     }
   });
@@ -161,6 +179,8 @@ describe('RESTORE CONTROLFILE FROM AUTOBACKUP', () => {
     seedAutobackup(catalog);
     const s = new RmanSession(new RmanSessionOptionsBuilder().withCatalog(catalog).build(), ctx('NOMOUNT'));
     s.connect();
+    s.processLine(`SET DBID ${DbId.DEFAULT.value}`);
+    s.processLine("SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/u01/backup/%F'");
     const r = s.processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
     expect(r.ok).toBe(true);
     if (r.ok) {
@@ -172,11 +192,13 @@ describe('RESTORE CONTROLFILE FROM AUTOBACKUP', () => {
     }
   });
 
-  it('succeeds when MOUNT', () => {
+  it('succeeds when NOMOUNT', () => {
     const catalog = DeviceCatalogRegistry.get('mount-recipe');
     seedAutobackup(catalog);
-    const s = new RmanSession(new RmanSessionOptionsBuilder().withCatalog(catalog).build(), ctx('MOUNT'));
+    const s = new RmanSession(new RmanSessionOptionsBuilder().withCatalog(catalog).build(), ctx('NOMOUNT'));
     s.connect();
+    s.processLine(`SET DBID ${DbId.DEFAULT.value}`);
+    s.processLine("SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/u01/backup/%F'");
     const r = s.processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
     expect(r.ok).toBe(true);
   });
@@ -188,7 +210,7 @@ describe('RESTORE CONTROLFILE FROM AUTOBACKUP', () => {
     expect(r.ok).toBe(true);
   });
 
-  it("RESTORE CONTROLFILE FROM '<missing>' returns RMAN-06004", () => {
+  it("RESTORE CONTROLFILE FROM '<missing>' returns RMAN-06172", () => {
     // Override fileExists to return false
     const c: IRmanOracleContext = {
       ...ctx('NOMOUNT'),
@@ -198,30 +220,34 @@ describe('RESTORE CONTROLFILE FROM AUTOBACKUP', () => {
     s.connect();
     const r = s.processLine("RESTORE CONTROLFILE FROM '/missing/cf.bkp'");
     expect(r.ok).toBe(false);
-    if (r.ok === false) expect(r.error.code).toBe('RMAN_06004');
+    if (r.ok === false) expect(r.error.message).toContain('RMAN-06172');
   });
 
-  it('RESTORE SPFILE FROM AUTOBACKUP works in NOMOUNT', () => {
+  it('RESTORE SPFILE TO ... FROM AUTOBACKUP works in NOMOUNT (without TO the real RMAN answers RMAN-06564)', () => {
     const catalog = DeviceCatalogRegistry.get('spfile-recipe');
     seedAutobackup(catalog);
     const s = new RmanSession(new RmanSessionOptionsBuilder().withCatalog(catalog).build(), ctx('NOMOUNT'));
     s.connect();
-    const r = s.processLine('RESTORE SPFILE FROM AUTOBACKUP');
+    s.processLine(`SET DBID ${DbId.DEFAULT.value}`);
+    s.processLine("SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/u01/backup/%F'");
+    const r = s.processLine("RESTORE SPFILE TO '/tmp/spfile.ora' FROM AUTOBACKUP");
     expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value.join('\n')).toMatch(/SPFILE restore complete/i);
+    if (r.ok) expect(r.value.join('\n')).toMatch(/SPFILE restore from AUTOBACKUP complete/i);
   });
 
-  it('RESTORE SPFILE FROM AUTOBACKUP also fails with RMAN-06172 without one', () => {
+  it('RESTORE SPFILE TO ... FROM AUTOBACKUP also fails with RMAN-06172 without one', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx('NOMOUNT'));
     s.connect();
-    const r = s.processLine('RESTORE SPFILE FROM AUTOBACKUP');
+    s.processLine(`SET DBID ${DbId.DEFAULT.value}`);
+    s.processLine("SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/u01/backup/%F'");
+    const r = s.processLine("RESTORE SPFILE TO '/tmp/spfile.ora' FROM AUTOBACKUP");
     expect(r.ok).toBe(false);
-    if (r.ok === false) expect(r.error.code).toBe('RMAN_06172');
+    if (r.ok === false) expect(r.error.message).toContain('RMAN-06172');
   });
 });
 
 describe('Canonical DR recipe — RESTORE CF + RESTORE DB + RECOVER', () => {
-  beforeEach(() => { BackupKey._reset(); DeviceCatalogRegistry._reset(); });
+  beforeEach(() => { BackupKey._reset(); DeviceCatalogRegistry._reset(); written.clear(); });
 
   it('the full DR recipe runs end-to-end', () => {
     const sharedCatalog = DeviceCatalogRegistry.get('dr-srv');
@@ -233,6 +259,7 @@ describe('Canonical DR recipe — RESTORE CF + RESTORE DB + RECOVER', () => {
     );
     sBackup.connect();
     sBackup.processLine('CONFIGURE CONTROLFILE AUTOBACKUP ON');
+    sBackup.processLine("CONFIGURE CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/u01/backup/%F'");
     sBackup.processLine('BACKUP DATABASE');
     sBackup.dispose();
 
@@ -242,6 +269,8 @@ describe('Canonical DR recipe — RESTORE CF + RESTORE DB + RECOVER', () => {
       ctx('NOMOUNT'),
     );
     sRestore.connect();
+    sRestore.processLine(`SET DBID ${DbId.DEFAULT.value}`);
+    sRestore.processLine("SET CONTROLFILE AUTOBACKUP FORMAT FOR DEVICE TYPE DISK TO '/u01/backup/%F'");
     const rCf = sRestore.processLine('RESTORE CONTROLFILE FROM AUTOBACKUP');
     expect(rCf.ok).toBe(true);
     sRestore.dispose();

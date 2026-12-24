@@ -23,7 +23,9 @@ beforeEach(() => {
 });
 
 function createPC(name = 'WIN-CMD'): WindowsPC {
-  return new WindowsPC('windows-pc', name);
+  const pc = new WindowsPC('windows-pc', name);
+  pc.setCurrentUser('Administrator');
+  return pc;
 }
 
 function createPS(pc: WindowsPC): { execute(line: string): Promise<string> } {
@@ -343,11 +345,11 @@ describe('2. Copy‑Item', () => {
     expect(content.trim()).toBe('text');
   });
 
-  it('Copy-Item -ToSession (remote) throws not supported in simulator', async () => {
+  it('Copy-Item -ToSession fails at New-PSSession when WinRM is not configured', async () => {
     const pc = createPC();
     const ps = createPS(pc);
     const result = await ps.execute('Copy-Item C:\\test.txt -ToSession (New-PSSession)');
-    expect(result).toContain('not supported');
+    expect(result).toContain('New-PSSession: [localhost] Connecting to remote server localhost failed');
   });
 });
 
@@ -1946,11 +1948,11 @@ describe('2. Copy‑Item (25+)', () => {
     expect(content.trim()).toBe('txt');
   });
 
-  it('16: -ToSession not supported gracefully fails', async () => {
+  it('16: -ToSession fails at New-PSSession when WinRM is not configured', async () => {
     const pc = createPC();
     const ps = createPS(pc);
     const result = await ps.execute('Copy-Item C:\\test.txt -ToSession (New-PSSession)');
-    expect(result).toContain('not supported');
+    expect(result).toContain('New-PSSession: [localhost] Connecting to remote server localhost failed');
   });
 
   it('17: Get-Help Copy-Item -Parameter Path', async () => {
@@ -2812,7 +2814,7 @@ describe('22. Stop-Process', () => {
     const pc = createPC(); const ps = createPS(pc);
     pc.setCurrentUser('Administrator');
     const out = await ps.execute('Stop-Process -Name csrss');
-    expect(out).toContain('critical');
+    expect(out).toMatch(/Cannot stop process "csrss \(\d+\)" because of the following error: Access is denied\./);
   });
   it('error non-existent process', async () => {
     const pc = createPC(); const ps = createPS(pc);
@@ -2820,7 +2822,7 @@ describe('22. Stop-Process', () => {
     expect(out).toContain('Cannot find a process');
   });
   it('deny stopping system processes as standard user', async () => {
-    const pc = createPC(); const ps = createPS(pc);
+    const pc = createPC(); pc.setCurrentUser('User'); const ps = createPS(pc);
     const out = await ps.execute('Stop-Process -Name lsass');
     expect(out).toContain('Access is denied');
   });

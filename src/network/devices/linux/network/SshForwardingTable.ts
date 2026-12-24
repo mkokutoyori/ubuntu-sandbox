@@ -10,6 +10,7 @@ import type { ForwardOpening } from '../../../protocols/ssh/ForwardOpening';
 
 interface LiveForward {
   readonly fwd: SshPortForward | null;
+  readonly listenPort: number | null;
   readonly session: SshSession;
   readonly stop: () => void;
 }
@@ -73,7 +74,7 @@ export class SshForwardingTable {
       }, { bindAddress: fwd.bindAddress, identity });
     const opening = forwarder.register(ownerUid);
     if (opening === 'opened') {
-      this.active.push({ fwd, session, stop: () => forwarder.dispose() });
+      this.active.push({ fwd, listenPort: fwd.listenPort, session, stop: () => forwarder.dispose() });
       this.owners.set(session, pid);
     }
     return opening;
@@ -82,18 +83,19 @@ export class SshForwardingTable {
   openRemote(
     fwd: SshPortForward, session: SshSession, clientHost: { getTcpStack(): TcpStack },
     resolveHost: (name: string) => string | null,
-  ): boolean {
+  ): number | null {
     const forwarder = new SshRemoteForwarder(session, clientHost, {
       remotePort: fwd.listenPort, localHost: fwd.destHost!, localPort: fwd.destPort!, sshHost: '',
       bindAddress: fwd.bindAddress,
     }, resolveHost);
-    if (forwarder.registerNow() !== true) return false;
-    this.active.push({ fwd, session, stop: () => forwarder.dispose() });
-    return true;
+    const bound = forwarder.registerNow() === true ? forwarder.getBoundPort() : null;
+    if (bound === null) return null;
+    this.active.push({ fwd, listenPort: bound, session, stop: () => forwarder.dispose() });
+    return bound;
   }
 
   close(listenPort: number): boolean {
-    const index = this.active.findIndex((live) => live.fwd?.listenPort === listenPort);
+    const index = this.active.findIndex((live) => live.listenPort === listenPort);
     if (index === -1) return false;
     const [live] = this.active.splice(index, 1);
     live.stop();
@@ -106,7 +108,7 @@ export class SshForwardingTable {
   }
 
   holdOpen(session: SshSession): void {
-    if (!this.holds(session)) this.active.push({ fwd: null, session, stop: () => {} });
+    if (!this.holds(session)) this.active.push({ fwd: null, listenPort: null, session, stop: () => {} });
   }
 
   list(): readonly SshPortForward[] {
@@ -114,7 +116,7 @@ export class SshForwardingTable {
   }
 
   has(listenPort: number): boolean {
-    return this.active.some((live) => live.fwd?.listenPort === listenPort);
+    return this.active.some((live) => live.listenPort === listenPort);
   }
 
   clear(): void {

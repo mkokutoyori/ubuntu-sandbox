@@ -1,0 +1,20 @@
+  1  select 1 a
+  2    .
+  3  list
+  4* select 2 b from dual
+
+	 C
+----------
+	 3
+
+	 D
+----------
+	 4
+  .
+  *
+ERROR at line 4:
+ORA-06550: line 4, column 3:
+PLS-00103: Encountered the symbol "."
+Help: https://docs.oracle.com/error-help/db/ora-06550/
+
+

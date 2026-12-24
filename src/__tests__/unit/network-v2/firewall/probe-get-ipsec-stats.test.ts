@@ -100,8 +100,8 @@ function champs(vue: string): Record<string, string> {
   const out: Record<string, string> = {};
   let bloc = '';
   for (const ligne of vue.split('\n')) {
-    const [nom, valeur] = ligne.split(': ');
-    if (valeur === undefined) { bloc = ligne; continue; }
+    const [nom, valeur] = ligne.trim().split(': ');
+    if (valeur === undefined) { bloc = ligne.trim(); continue; }
     out[`${bloc}.${nom}`] = valeur;
   }
   return out;
@@ -112,8 +112,8 @@ describe('get vpn ipsec stats tunnel', () => {
     const { sh } = site('FGT', '192.168.1', '203.0.113.1', 0);
 
     expect(sh.execute('get vpn ipsec stats tunnel')).toBe(
-      'tunnels\ntotal: 0\nstatic/ddns: 0\ndynamic: 0\nmanual: 0\nerrors: 0\n'
-      + 'selectors\ntotal: 0\nup: 0');
+      'tunnels\n  total: 0\n    static/ddns: 0\n    dynamic: 0\n    manual: 0\n  errors: 0\n'
+      + 'selectors\n  total: 0\n  up: 0');
   });
 
   it('compte le tunnel et son selecteur des leur declaration', () => {

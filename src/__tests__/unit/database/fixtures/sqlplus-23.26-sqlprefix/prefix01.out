@@ -1,0 +1,54 @@
+sqlprefix "#" (hex 23)
+sqlprefix "~" (hex 7e)
+sqlprefix "!" (hex 21)
+SP2-0272: sqlprefix character cannot be alphanumeric or whitespace
+Help: https://docs.oracle.com/error-help/db/sp2-0272/
+string "ab" is too long. maximum size is 1 character.
+SP2-0311: string expected but not found
+Help: https://docs.oracle.com/error-help/db/sp2-0311/
+sqlprefix "#" (hex 23)
+[1]
+inside
+
+	 A
+----------
+	 1
+[2]
+pagesize 14
+
+	 B
+----------
+	 2
+[3]
+
+	 C
+----------
+	 3
+[4]
+
+	 D
+----------
+	 4
+	 4
+
+	 D
+----------
+	 4
+[5]
+  1* select 5 e
+
+	 E
+----------
+	 5
+  1  select 5 e
+  2* from dual
+[6]
+in block
+[7]
+at command level
+[8]
+tilde
+
+	 F
+----------
+	 8

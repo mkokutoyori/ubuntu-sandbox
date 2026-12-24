@@ -8,7 +8,10 @@ import {
   getParams, isDisabled, numberParam, reportDuplicates, reportUnused, stringParam, arrayParam,
   type ParamDescriptor, type ParamValues,
 } from '../config/Params';
-import { DEFAULT_RFC3164_SETTINGS, Rfc3164Parser, Rfc5424Parser, defaultParserChain, type Rfc3164ParserSettings } from '../MessageParser';
+import {
+  CiscoIosParser, DEFAULT_CISCO_IOS_SETTINGS, DEFAULT_RFC3164_SETTINGS, Rfc3164Parser, defaultParserChain,
+  type CiscoIosParserSettings, type MessageParserModule, type Rfc3164ParserSettings,
+} from '../MessageParser';
 import { parseLegacyTemplate, standardTemplates, templateFromObject, TemplateError, type Template } from '../Template';
 import type { ActionDefinition, ActionOptions, ActionRateLimit, LoadedConfig, RulesetDefinition } from './Config';
 import { applyDirective } from './Directives';
@@ -127,6 +130,15 @@ const RFC3164_PARSER_PARAMS: readonly ParamDescriptor[] = [
   { name: 'detect.headerless', type: 'binary' }, { name: 'headerless.hostname', type: 'string' }, { name: 'headerless.tag', type: 'string' },
   { name: 'headerless.ruleset', type: 'string' }, { name: 'headerless.errorfile', type: 'string' }, { name: 'headerless.drop', type: 'binary' },
 ];
+
+const CISCO_IOS_PARSER_PARAMS: readonly ParamDescriptor[] = [
+  { name: 'present.origin', type: 'binary' }, { name: 'present.xr', type: 'binary' },
+];
+
+const PARSER_INSTANCE_PARAMS: Readonly<Record<string, readonly ParamDescriptor[]>> = {
+  pmrfc3164: RFC3164_PARSER_PARAMS,
+  pmciscoios: CISCO_IOS_PARSER_PARAMS,
+};
 
 interface LegacyActionState {
   resumeInterval: number;
@@ -374,6 +386,7 @@ export class ConfigLoader implements ConfigSink {
         internal: (level, code, text) => this.runtimeSink.internal(level, code, text),
         nowSeconds: () => Math.floor(host.clock.wallMs() / 1000),
         shared, registry: this.config.rateLimits,
+        submitParsed: (message) => this.options.submitter.submitParsed(message),
       }),
     };
   }
@@ -669,7 +682,11 @@ export class ConfigLoader implements ConfigSink {
     }
     this.config.modules.set(cnf, module);
     this.loadedNames.add(cnf);
-    if (module.kind === 'parser') return true;
+    if (module.kind === 'parser') {
+      const defaultInstance = this.parserInstance(module.name, module.cnfName, new Map());
+      if (defaultInstance !== null && !this.config.parsers.has(module.cnfName)) this.config.parsers.set(module.cnfName, defaultInstance);
+      return true;
+    }
     for (const directive of module.directives?.() ?? []) this.registerDirective(directive);
     if (params !== null && module.setModuleConfig !== undefined && !module.setModuleConfig(params, this.context)) {
       this.log.error(`module '${path}', failed processing config parameters`, RS_RET.ERR);
@@ -813,12 +830,13 @@ export class ConfigLoader implements ConfigSink {
   }
 
   private processParser(object: ConfigObject): void {
-    const values = getParams(object.params, [...PARSER_PARAMS, ...RFC3164_PARSER_PARAMS], this.paramEnvironment());
+    const declaredType = object.params.string('type') ?? '';
+    const values = getParams(object.params, [...PARSER_PARAMS, ...(PARSER_INSTANCE_PARAMS[declaredType] ?? [])], this.paramEnvironment());
     if (values === null) return;
     const name = stringParam(values, 'name') ?? '';
     const type = stringParam(values, 'type') ?? '';
     if (this.config.parsers.has(name)) {
-      this.log.error(`parser module name '${name}' already exists`, RS_RET.ERR);
+      this.log.error(`parser module name '${name}' already exists`, RS_RET.PARSER_NAME_EXISTS);
       return;
     }
     const module = this.config.modules.get(type);
@@ -826,11 +844,27 @@ export class ConfigLoader implements ConfigSink {
       this.log.error(`parser module name '${type}' is unknown`, RS_RET.MOD_UNKNOWN);
       return;
     }
-    if (type === 'pmrfc3164') {
-      const flag = (key: string, fallback: boolean): boolean => {
-        const value = values.get(key);
-        return value?.kind === 'N' ? value.n !== 0 : fallback;
+    const instance = this.parserInstance(type, name, values);
+    if (instance === null) {
+      this.log.error(`parser module '${type}' does not support parser() statement`, RS_RET.MOD_NO_PARSER_STMT);
+      return;
+    }
+    this.config.parsers.set(name, instance);
+  }
+
+  private parserInstance(type: string, name: string, values: ParamValues): MessageParserModule | null {
+    const flag = (key: string, fallback: boolean): boolean => {
+      const value = values.get(key);
+      return value?.kind === 'N' ? value.n !== 0 : fallback;
+    };
+    if (type === 'pmciscoios') {
+      const settings: CiscoIosParserSettings = {
+        originPresent: flag('present.origin', DEFAULT_CISCO_IOS_SETTINGS.originPresent),
+        xrPresent: flag('present.xr', DEFAULT_CISCO_IOS_SETTINGS.xrPresent),
       };
+      return new CiscoIosParser(name, settings, () => this.timeZoneNames());
+    }
+    if (type === 'pmrfc3164') {
       const settings: Rfc3164ParserSettings = {
         ...DEFAULT_RFC3164_SETTINGS,
         detectYearAfterTimestamp: flag('detect.yearaftertimestamp', false),
@@ -846,10 +880,18 @@ export class ConfigLoader implements ConfigSink {
         parseHostnameAndTag: this.config.settings.parseHostnameAndTag,
         headerlessRuleset: stringParam(values, 'headerless.ruleset') ?? null,
       };
-      this.config.parsers.set(name, new Rfc3164Parser(name, settings));
-    } else if (type === 'pmrfc5424') {
-      this.config.parsers.set(name, new Rfc5424Parser());
+      return new Rfc3164Parser(name, settings);
     }
+    return null;
+  }
+
+  private timeZoneNames(): Map<string, { mode: '+' | '-'; hour: number; minute: number }> {
+    const names = new Map<string, { mode: '+' | '-'; hour: number; minute: number }>();
+    for (const [id, { offsetMinutes }] of this.config.timezones) {
+      const magnitude = Math.abs(offsetMinutes);
+      names.set(id, { mode: offsetMinutes < 0 ? '-' : '+', hour: Math.floor(magnitude / 60), minute: magnitude % 60 });
+    }
+    return names;
   }
 
   private findLookupTable(name: string): LookupRef | undefined {

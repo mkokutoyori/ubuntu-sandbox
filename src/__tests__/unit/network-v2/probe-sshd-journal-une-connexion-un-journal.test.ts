@@ -103,10 +103,11 @@ describe('`ssh user@host true` par executeCommand : le repli en memoire ne journ
 });
 
 describe('`ssh -f -N` sans redirection', () => {
-  it('garde la connexion reelle ouverte : la session reste dans `who`, et aucune deconnexion n\'est journalisee', async () => {
+  it('garde la connexion reelle ouverte : la session reste dans `loginctl`, et aucune deconnexion n\'est journalisee', async () => {
     await lan.pc1.executeCommand(`ssh -f -N user@${PC2_IP}`, 'admin\n');
     await settle();
-    expect(await lan.pc2.executeCommand('who')).toMatch(/user\s+pts\/\d+.*10\.0\.0\.1/);
+    expect(await lan.pc2.executeCommand('ps -eo args')).toMatch(/^sshd: user@notty$/m);
+    expect(await lan.pc2.executeCommand('who')).not.toContain('10.0.0.1');
     expect((await sshdLines()).some((line) => /Disconnected from user/.test(line))).toBe(false);
   });
 });

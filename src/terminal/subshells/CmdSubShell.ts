@@ -10,6 +10,8 @@
 import type { Equipment } from '@/network';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { ISubShell, SubShellResult } from './ISubShell';
+import { WindowsPC } from '@/network/devices/WindowsPC';
+import { MSTSC_COMMAND, launchRemoteDesktop, typedLinePrompt } from './RemoteDesktopLaunch';
 
 export class CmdSubShell implements ISubShell {
   readonly kind = 'cmd';
@@ -28,10 +30,7 @@ export class CmdSubShell implements ISubShell {
   static create(device: Equipment): { subShell: CmdSubShell; banner: string[] } {
     return {
       subShell: new CmdSubShell(device),
-      banner: [
-        'Microsoft Windows [Version 10.0.22631.6649]',
-        '(c) Microsoft Corporation. All rights reserved.',
-      ],
+      banner: [...(device as unknown as { cmdBanner(): readonly string[] }).cmdBanner()],
     };
   }
 
@@ -61,6 +60,18 @@ export class CmdSubShell implements ISubShell {
         prompt: this.getPrompt(),
         _enterPowerShell: true,
       } as SubShellResult & { _enterPowerShell: boolean };
+    }
+
+    const mstsc = MSTSC_COMMAND.exec(trimmed);
+    if (mstsc && this.device instanceof WindowsPC) {
+      const shown: string[] = [];
+      const launched = await launchRemoteDesktop(this.device, mstsc[1] ?? '', typedLinePrompt(this.device, shown));
+      const childShell = launched.childShell;
+      return {
+        output: [...shown, ...launched.output], exit: false,
+        prompt: childShell === undefined ? this.getPrompt() : childShell.getPrompt(),
+        ...(childShell === undefined ? {} : { childShell }),
+      };
     }
 
     // cls → clear screen

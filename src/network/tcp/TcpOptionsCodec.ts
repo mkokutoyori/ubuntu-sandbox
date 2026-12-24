@@ -11,6 +11,7 @@
  * count so a `dataOffset` value on the wire remains meaningful for any
  * tooling that inspects it (e.g. a future `tcpdump`-style formatter).
  */
+import { u16, u32 } from '@/network/core/WireBytes';
 import { TCP_MIN_MSS, type TcpOption } from './types';
 
 export const TCP_MAX_WINDOW_SCALE = 14;
@@ -67,21 +68,40 @@ export function interpretOptions(options: readonly TcpOption[]): TcpOptionsSet {
   return interpreted;
 }
 
-/** Real per-option byte cost (kind+length+data, padded to 4 bytes with NOPs), rounded up to whole 32-bit words and added to the fixed 5-word (20-byte) header. */
-export function optionsDataOffset(options: readonly TcpOption[]): number {
-  let bytes = 0;
-  for (const opt of options) {
-    switch (opt.kind) {
-      case 'mss': bytes += 4; break;
-      case 'window-scale': bytes += 3; break;
-      case 'sack-permitted': bytes += 2; break;
-      case 'sack': bytes += 2 + opt.blocks.length * 8; break;
-      case 'timestamp': bytes += 10; break;
-      case 'nop': bytes += 1; break;
-      case 'end': bytes += 1; break;
-      default: break;
+const LINUX_OPTION_ORDER: Readonly<Record<TcpOption['kind'], number>> = {
+  mss: 0, 'sack-permitted': 1, timestamp: 2, 'window-scale': 3, sack: 4, nop: 5, end: 6,
+};
+
+function linuxOrdered(options: readonly TcpOption[]): readonly TcpOption[] {
+  if (options.some(option => option.kind === 'nop' || option.kind === 'end')) return options;
+  return [...options].sort((a, b) => LINUX_OPTION_ORDER[a.kind] - LINUX_OPTION_ORDER[b.kind]);
+}
+
+export function encodeTcpOptions(declared: readonly TcpOption[]): number[] {
+  const bytes: number[] = [];
+  let previous: TcpOption['kind'] | null = null;
+  for (const option of linuxOrdered(declared)) {
+    switch (option.kind) {
+      case 'mss': bytes.push(2, 4, ...u16(option.value)); break;
+      case 'sack-permitted': bytes.push(4, 2); break;
+      case 'window-scale': bytes.push(1, 3, 3, option.shift & 0xff); break;
+      case 'timestamp':
+        if (previous !== 'sack-permitted') bytes.push(1, 1);
+        bytes.push(8, 10, ...u32(option.tsVal >>> 0), ...u32(option.tsEcr >>> 0));
+        break;
+      case 'sack':
+        bytes.push(1, 1, 5, 2 + option.blocks.length * 8);
+        for (const block of option.blocks) bytes.push(...u32(block.start >>> 0), ...u32(block.end >>> 0));
+        break;
+      case 'nop': bytes.push(1); break;
+      case 'end': bytes.push(0); break;
     }
+    previous = option.kind;
   }
-  const paddedWords = Math.ceil(bytes / 4);
-  return 5 + paddedWords;
+  while (bytes.length % 4 !== 0) bytes.push(0);
+  return bytes;
+}
+
+export function optionsDataOffset(options: readonly TcpOption[]): number {
+  return 5 + encodeTcpOptions(options).length / 4;
 }

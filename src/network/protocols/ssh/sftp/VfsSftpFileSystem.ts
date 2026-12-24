@@ -33,8 +33,7 @@ interface VfsLike {
   chown?(path: string, uid: number, gid?: number): boolean;
   setTimes?(path: string, times: { atime?: number; mtime?: number }): boolean;
   listDirectory?(path: string): Array<{ name: string }>;
-  checkAclAccess?(path: string, user: string, groups: readonly string[], need: number): boolean | null;
-  hasAcl?(path: string): boolean;
+  permits?(path: string, mode: 'r' | 'w' | 'x', uid: number, gid: number, gids: readonly number[]): boolean | null;
 }
 
 export class VfsSftpFileSystem implements ISftpFileSystem {
@@ -158,14 +157,8 @@ export class VfsSftpFileSystem implements ISftpFileSystem {
     return this.getEntryType(path);
   }
 
-  /** Returns the ACL verdict for `user` on `path` or null when no ACL applies. */
-  checkAclAccess(path: string, user: string, groups: readonly string[], need: number): boolean | null {
-    return this.vfs.checkAclAccess?.(path, user, groups, need) ?? null;
-  }
-
-  /** True iff `path` carries any explicit ACL entry. */
-  hasAcl(path: string): boolean {
-    return this.vfs.hasAcl?.(path) ?? false;
+  permits(path: string, mode: 'r' | 'w' | 'x', uid: number, gid: number, gids: readonly number[]): boolean | null {
+    return this.vfs.permits?.(path, mode, uid, gid, gids) ?? null;
   }
 
   private isEmptyDir(path: string): boolean {

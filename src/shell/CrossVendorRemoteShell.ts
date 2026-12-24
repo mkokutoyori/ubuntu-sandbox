@@ -22,6 +22,7 @@ import type { Equipment } from '@/network';
 import type { IShell, ShellConnection, ShellLineResult, ShellKeyEvent, ShellSpecialAction } from './IShell';
 import { ShellFactory } from './ShellFactory';
 import type { ShellContext } from './ShellContext';
+import type { ScriptHost } from '@/powershell/remoting/RemoteInvocation';
 
 export interface CrossVendorRemoteShellOptions {
   readonly device: Equipment;
@@ -220,6 +221,10 @@ export class CrossVendorRemoteShell implements IShell {
 
   completionStart(line: string): number | null {
     return this.top.completionStart?.(line) ?? null;
+  }
+
+  scriptHost(): ScriptHost | null {
+    return this.stack[0]?.scriptHost?.() ?? null;
   }
 
   activate(): void {

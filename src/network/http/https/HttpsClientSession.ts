@@ -238,6 +238,10 @@ export class HttpsClientSession {
     return this.tls?.peerCertificate ?? null;
   }
 
+  get connectionIsOpen(): boolean {
+    return this.socket !== null && this.socket.state === 'established';
+  }
+
   get handshakeCompletedAtMs(): number | null {
     return this.handshakeCompletedMs;
   }

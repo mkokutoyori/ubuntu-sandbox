@@ -9,7 +9,7 @@ import { buildVParameter } from './_params';
 registerView({
   name: 'V$PARAMETER',
   comment: 'System parameters',
-  query({ instance }) {
-    return buildVParameter(instance);
+  query({ instance, sessionNls }) {
+    return buildVParameter(instance, sessionNls === undefined ? undefined : sessionNls.typedOverrides());
   },
 });

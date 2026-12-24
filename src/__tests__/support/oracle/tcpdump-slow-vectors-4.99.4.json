@@ -1,0 +1,142 @@
+[
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "0013c4120f0d",
+  "hex": "0101011480000013c4120f00000d800000168500000002148000000e8316f500000d80000019360000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Expired]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:0e:83:16:f5:00, System Priority 32768, Key 13, Port 25, Port Priority 32768\n\t  State Flags [Timeout, Aggregation, Collecting, Distributing]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "0013c4120f0d",
+  "hex": "0101011480000013c4120f00000d800000168500000002148000000e8316f500000d80000019360000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Expired]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:0e:83:16:f5:00, System Priority 32768, Key 13, Port 25, Port Priority 32768\n\t  State Flags [Timeout, Aggregation, Collecting, Distributing]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "0013c4120f0d",
+  "hex": "0101011480000013c4120f00000d800000168500000002148000000e8316f500000d80000019360000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Expired]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:0e:83:16:f5:00, System Priority 32768, Key 13, Port 25, Port Priority 32768\n\t  State Flags [Timeout, Aggregation, Collecting, Distributing]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "0013c4120f0d",
+  "hex": "0101011480000013c4120f00000d800000164d00000002140000000000000000000000000000000000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Synchronization, Default]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:00:00:00:00:00, System Priority 0, Key 0, Port 0, Port Priority 0\n\t  State Flags [none]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "0013c4120f0d",
+  "hex": "0101011480000013c4120f00000d800000167d00000002140000000000000000000000000000000000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Synchronization, Collecting, Distributing, Default]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:00:00:00:00:00, System Priority 0, Key 0, Port 0, Port Priority 0\n\t  State Flags [none]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "0013c4120f0d",
+  "hex": "0101011480000013c4120f00000d800000167d00000002140000000000000000000000000000000000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Synchronization, Collecting, Distributing, Default]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:00:00:00:00:00, System Priority 0, Key 0, Port 0, Port Priority 0\n\t  State Flags [none]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "0013c4120f0d",
+  "hex": "0101011480000013c4120f00000d800000167d00000002140000000000000000000000000000000000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Synchronization, Collecting, Distributing, Default]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:00:00:00:00:00, System Priority 0, Key 0, Port 0, Port Priority 0\n\t  State Flags [none]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "0013c4120f0d",
+  "hex": "0101011480000013c4120f00000d800000167d00000002140000000000000000000000000000000000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Synchronization, Collecting, Distributing, Default]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:00:00:00:00:00, System Priority 0, Key 0, Port 0, Port Priority 0\n\t  State Flags [none]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "000e8316f510",
+  "hex": "010101148000000e8316f500000d800000190c000000021480000013c4120f00000d80000016750000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:0e:83:16:f5:00, System Priority 32768, Key 13, Port 25, Port Priority 32768\n\t  State Flags [Aggregation, Synchronization]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Collecting, Distributing, Default]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "0013c4120f0d",
+  "hex": "0101011480000013c4120f00000d800000164d00000002140000000000000000000000000000000000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Synchronization, Default]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:00:00:00:00:00, System Priority 0, Key 0, Port 0, Port Priority 0\n\t  State Flags [none]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "0013c4120f0d",
+  "hex": "0101011480000013c4120f00000d800000164500000002140000000000000000000000000000000000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Default]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:00:00:00:00:00, System Priority 0, Key 0, Port 0, Port Priority 0\n\t  State Flags [none]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "000e8316f510",
+  "hex": "010101148000000e8316f500000d8000001904000000021480000013c4120f00000d80000016750000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:0e:83:16:f5:00, System Priority 32768, Key 13, Port 25, Port Priority 32768\n\t  State Flags [Aggregation]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Collecting, Distributing, Default]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "000e8316f510",
+  "hex": "010101148000000e8316f500000d8000001904000000021480000013c4120f00000d80000016750000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:0e:83:16:f5:00, System Priority 32768, Key 13, Port 25, Port Priority 32768\n\t  State Flags [Aggregation]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Collecting, Distributing, Default]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "000e8316f510",
+  "hex": "010101148000000e8316f500000d8000001904000000021480000013c4120f00000d80000016450000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:0e:83:16:f5:00, System Priority 32768, Key 13, Port 25, Port Priority 32768\n\t  State Flags [Aggregation]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Default]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "000e8316f510",
+  "hex": "010101148000000e8316f500000d800000190c000000021480000013c4120f00000d80000016450000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:0e:83:16:f5:00, System Priority 32768, Key 13, Port 25, Port Priority 32768\n\t  State Flags [Aggregation, Synchronization]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Default]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "0013c4120f0d",
+  "hex": "0101011480000013c4120f00000d800000160d00000002148000000e8316f500000d800000190c0000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Synchronization]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:0e:83:16:f5:00, System Priority 32768, Key 13, Port 25, Port Priority 32768\n\t  State Flags [Aggregation, Synchronization]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "0013c4120f0d",
+  "hex": "0101011480000013c4120f00000d800000163d00000002148000000e8316f500000d800000190c0000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Synchronization, Collecting, Distributing]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:0e:83:16:f5:00, System Priority 32768, Key 13, Port 25, Port Priority 32768\n\t  State Flags [Aggregation, Synchronization]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "000e8316f510",
+  "hex": "010101148000000e8316f500000d800000193c000000021480000013c4120f00000d800000160d0000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:0e:83:16:f5:00, System Priority 32768, Key 13, Port 25, Port Priority 32768\n\t  State Flags [Aggregation, Synchronization, Collecting, Distributing]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Synchronization]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "000e8316f510",
+  "hex": "010101148000000e8316f500000d800000193c000000021480000013c4120f00000d800000163d0000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:0e:83:16:f5:00, System Priority 32768, Key 13, Port 25, Port Priority 32768\n\t  State Flags [Aggregation, Synchronization, Collecting, Distributing]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Synchronization, Collecting, Distributing]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ },
+ {
+  "capture": "LACP.pcap",
+  "destination": "0180c2000002",
+  "source": "0013c4120f0d",
+  "hex": "0101011480000013c4120f00000d800000163d00000002148000000e8316f500000d800000193c0000000310800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "text": "LACPv1, length 110\n\tActor Information TLV (0x01), length 20\n\t  System 00:13:c4:12:0f:00, System Priority 32768, Key 13, Port 22, Port Priority 32768\n\t  State Flags [Activity, Aggregation, Synchronization, Collecting, Distributing]\n\tPartner Information TLV (0x02), length 20\n\t  System 00:0e:83:16:f5:00, System Priority 32768, Key 13, Port 25, Port Priority 32768\n\t  State Flags [Aggregation, Synchronization, Collecting, Distributing]\n\tCollector Information TLV (0x03), length 16\n\t  Max Delay 32768\n\tTerminator TLV (0x00), length 0"
+ }
+]

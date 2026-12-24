@@ -11,9 +11,9 @@ import {
 import { GnuGetopt, END_OF_OPTIONS, type LongOption } from './GnuGetopt';
 import { ExitSignal, ToolOutput, type ToolResult } from './AuditToolHost';
 import { Interpreter, adjustType, type InterpretHost } from './AuditInterpret';
-import { strtolBig, strtoulBig, toU32 } from './AuditCNumbers';
+import { strtolBig, strtoulBig, toU32 } from '@/network/core/CRuntime';
 import { isDigit } from './AuditCString';
-import { strerror } from './AuditErrnoMessages';
+import { strerrorByNumber } from '@/network/core/Errno';
 
 export const AUDITCTL_VERSION = 'auditctl version 3.1.2';
 
@@ -206,7 +206,7 @@ export class Auditctl {
 
   private requestStatus(fd: number): number {
     const rc = this.sendRaw(fd, K.AUDIT_GET, { kind: 'none' });
-    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending status request (${strerror(-rc)})`);
+    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending status request (${strerrorByNumber(-rc)})`);
     return rc;
   }
 
@@ -222,31 +222,31 @@ export class Auditctl {
 
   private setEnabled(fd: number, enabled: number): number {
     const rc = this.sendRaw(fd, K.AUDIT_SET, this.statusRequest(K.AUDIT_STATUS_ENABLED, { enabled }));
-    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending enable request (${strerror(-rc)})`);
+    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending enable request (${strerrorByNumber(-rc)})`);
     return rc;
   }
 
   private setFailure(fd: number, failure: number): number {
     const rc = this.sendRaw(fd, K.AUDIT_SET, this.statusRequest(K.AUDIT_STATUS_FAILURE, { failure }));
-    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending failure mode request (${strerror(-rc)})`);
+    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending failure mode request (${strerrorByNumber(-rc)})`);
     return rc;
   }
 
   private setRateLimit(fd: number, limit: number): number {
     const rc = this.sendRaw(fd, K.AUDIT_SET, this.statusRequest(K.AUDIT_STATUS_RATE_LIMIT, { rateLimit: limit }));
-    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending rate limit request (${strerror(-rc)})`);
+    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending rate limit request (${strerrorByNumber(-rc)})`);
     return rc;
   }
 
   private setBacklogLimit(fd: number, limit: number): number {
     const rc = this.sendRaw(fd, K.AUDIT_SET, this.statusRequest(K.AUDIT_STATUS_BACKLOG_LIMIT, { backlogLimit: limit }));
-    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending backlog limit request (${strerror(-rc)})`);
+    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending backlog limit request (${strerrorByNumber(-rc)})`);
     return rc;
   }
 
   private setBacklogWaitTime(fd: number, bwt: number): number {
     const rc = this.sendRaw(fd, K.AUDIT_SET, this.statusRequest(K.AUDIT_STATUS_BACKLOG_WAIT_TIME, { backlogWaitTime: bwt }));
-    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending backlog limit request (${strerror(-rc)})`);
+    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending backlog limit request (${strerrorByNumber(-rc)})`);
     return rc;
   }
 
@@ -254,14 +254,14 @@ export class Auditctl {
     if ((this.features() & K.AUDIT_FEATURE_BITMAP_LOST_RESET) === 0) return -EAU.FIELDNOSUPPORT;
     const rc = this.sendRaw(fd, K.AUDIT_SET, this.statusRequest(K.AUDIT_STATUS_LOST, {}));
     const result = rc > 0 ? 0 : rc;
-    if (result < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending lost reset request (${strerror(-result)})`);
+    if (result < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending lost reset request (${strerrorByNumber(-result)})`);
     return result;
   }
 
   private resetBacklogWaitTimeActual(fd: number): number {
     const rc = this.sendRaw(fd, K.AUDIT_SET, this.statusRequest(K.AUDIT_STATUS_BACKLOG_WAIT_TIME_ACTUAL, {}));
     const result = rc > 0 ? 0 : rc;
-    if (result < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending backlog wait time actual reset request (${strerror(-result)})`);
+    if (result < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending backlog wait time actual reset request (${strerrorByNumber(-result)})`);
     return result;
   }
 
@@ -269,25 +269,25 @@ export class Auditctl {
     const mask = 1 << feature;
     const features: AuditFeatures = { vers: 0, mask, features: value ? mask : 0, lock: lock ? mask : 0 };
     const rc = this.sendRaw(fd, K.AUDIT_SET_FEATURE, { kind: 'features', features });
-    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error setting feature (${strerror(-rc)})`);
+    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error setting feature (${strerrorByNumber(-rc)})`);
     return rc;
   }
 
   private requestFeatures(fd: number): number {
     const rc = this.sendRaw(fd, K.AUDIT_GET_FEATURE, { kind: 'features', features: { vers: 0, mask: 0, features: 0, lock: 0 } });
-    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error getting feature (${strerror(-rc)})`);
+    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error getting feature (${strerrorByNumber(-rc)})`);
     return rc;
   }
 
   private requestRulesList(fd: number): number {
     const rc = this.sendRaw(fd, K.AUDIT_LIST_RULES, { kind: 'none' });
-    if (rc < 0 && rc !== -EINVAL) this.auditMsg(this.auditPriority(this.errno), `Error sending rule list data request (${strerror(-rc)})`);
+    if (rc < 0 && rc !== -EINVAL) this.auditMsg(this.auditPriority(this.errno), `Error sending rule list data request (${strerrorByNumber(-rc)})`);
     return rc;
   }
 
   private requestSignalInfo(fd: number): number {
     const rc = this.sendRaw(fd, K.AUDIT_SIGNAL_INFO, { kind: 'none' });
-    if (rc < 0) this.auditMsg(LOG_WARNING, `Error sending signal_info request (${strerror(-rc)})`);
+    if (rc < 0) this.auditMsg(LOG_WARNING, `Error sending signal_info request (${strerrorByNumber(-rc)})`);
     return rc;
   }
 
@@ -295,7 +295,7 @@ export class Auditctl {
     rule.flags = flags;
     rule.action = action;
     const rc = this.sendRaw(fd, K.AUDIT_ADD_RULE, { kind: 'rule', rule });
-    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending add rule data request (${this.errno === EEXIST ? 'Rule exists' : strerror(-rc)})`);
+    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending add rule data request (${this.errno === EEXIST ? 'Rule exists' : strerrorByNumber(-rc)})`);
     return rc;
   }
 
@@ -305,20 +305,20 @@ export class Auditctl {
     const rc = this.sendRaw(fd, K.AUDIT_DEL_RULE, { kind: 'rule', rule });
     if (rc < 0) {
       if (rc === -2) this.auditMsg(LOG_WARNING, 'Error sending delete rule request (No rule matches)');
-      else this.auditMsg(this.auditPriority(this.errno), `Error sending delete rule data request (${strerror(-rc)})`);
+      else this.auditMsg(this.auditPriority(this.errno), `Error sending delete rule data request (${strerrorByNumber(-rc)})`);
     }
     return rc;
   }
 
   private trimSubtrees(fd: number): number {
     const rc = this.sendRaw(fd, K.AUDIT_TRIM, { kind: 'none' });
-    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending trim subtrees command (${strerror(-rc)})`);
+    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending trim subtrees command (${strerrorByNumber(-rc)})`);
     return rc;
   }
 
   private makeEquivalent(fd: number, mountPoint: string, subtree: string): number {
     const rc = this.sendRaw(fd, K.AUDIT_MAKE_EQUIV, { kind: 'text', text: `${mountPoint}\u0000${subtree}` });
-    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending make_equivalent command (${strerror(-rc)})`);
+    if (rc < 0) this.auditMsg(this.auditPriority(this.errno), `Error sending make_equivalent command (${strerrorByNumber(-rc)})`);
     return rc;
   }
 
@@ -494,7 +494,7 @@ export class Auditctl {
         }
         const rc = this.host.signalProcess(reply.payload.status.pid, signal);
         if (rc < 0) {
-          this.auditMsg(LOG_WARNING, `Failed sending signal to auditd (${strerror(-rc)})`);
+          this.auditMsg(LOG_WARNING, `Failed sending signal to auditd (${strerrorByNumber(-rc)})`);
           return -1;
         }
         return -2;
@@ -778,7 +778,7 @@ export class Auditctl {
         }
         break;
       case K.NLMSG_ERROR:
-        if (reply.payload.kind === 'ack') this.out.printf(`NLMSG_ERROR ${-reply.payload.error} (${strerror(-reply.payload.error)})\n`);
+        if (reply.payload.kind === 'ack') this.out.printf(`NLMSG_ERROR ${-reply.payload.error} (${strerrorByNumber(-reply.payload.error)})\n`);
         this.printed = true;
         break;
       case K.AUDIT_GET:
@@ -843,7 +843,7 @@ export class Auditctl {
       if (reply.seq !== seq) continue;
       if (reply.type === K.NLMSG_DONE) break;
       if (reply.type === K.NLMSG_ERROR && reply.payload.kind === 'ack' && reply.payload.error) {
-        this.auditMsg(LOG_ERR, `Error receiving rules list (${strerror(-reply.payload.error)})`);
+        this.auditMsg(LOG_ERR, `Error receiving rules list (${strerrorByNumber(-reply.payload.error)})`);
         return -1;
       }
       if (reply.type !== K.AUDIT_LIST_RULES) continue;
@@ -852,7 +852,7 @@ export class Auditctl {
     for (const rule of found) {
       const rc = this.sendRaw(fd, K.AUDIT_DEL_RULE, { kind: 'rule', rule });
       if (rc < 0) {
-        this.auditMsg(LOG_ERR, `Error deleting rule (${strerror(-rc)})`);
+        this.auditMsg(LOG_ERR, `Error deleting rule (${strerrorByNumber(-rc)})`);
         return -1;
       }
     }
@@ -1371,7 +1371,7 @@ export class Auditctl {
             this.ruleNew.fields[0] = K.AUDIT_WATCH;
             rc = this.addRuleData(this.fd, this.ruleNew, this.add, this.action);
           } else {
-            this.auditMsg(LOG_ERR, `Error sending add rule data request (${this.errno === EEXIST ? 'Rule exists' : strerror(-rc)})`);
+            this.auditMsg(LOG_ERR, `Error sending add rule data request (${this.errno === EEXIST ? 'Rule exists' : strerrorByNumber(-rc)})`);
           }
         }
       } else if (this.del !== FILTER_UNSET) {
@@ -1384,7 +1384,7 @@ export class Auditctl {
             this.ruleNew.fields[0] = K.AUDIT_WATCH;
             rc = this.deleteRuleData(this.fd, this.ruleNew, this.del, this.action);
           } else {
-            this.auditMsg(LOG_ERR, `Error sending delete rule data request (${this.errno === EEXIST ? 'Rule exists' : strerror(-rc)})`);
+            this.auditMsg(LOG_ERR, `Error sending delete rule data request (${this.errno === EEXIST ? 'Rule exists' : strerrorByNumber(-rc)})`);
           }
         }
       } else {

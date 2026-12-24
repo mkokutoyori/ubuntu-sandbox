@@ -1,0 +1,69 @@
+[list x]
+SP2-0223: No lines in SQL buffer.
+Help: https://docs.oracle.com/error-help/db/sp2-0223/
+[list 2 1]
+SP2-0223: No lines in SQL buffer.
+Help: https://docs.oracle.com/error-help/db/sp2-0223/
+[list 9]
+SP2-0223: No lines in SQL buffer.
+Help: https://docs.oracle.com/error-help/db/sp2-0223/
+[del x]
+SP2-0026: No lines to delete.
+Help: https://docs.oracle.com/error-help/db/sp2-0026/
+[del 2 1]
+SP2-0026: No lines to delete.
+Help: https://docs.oracle.com/error-help/db/sp2-0026/
+[del 9]
+SP2-0026: No lines to delete.
+Help: https://docs.oracle.com/error-help/db/sp2-0026/
+[list;]
+SP2-0223: No lines in SQL buffer.
+Help: https://docs.oracle.com/error-help/db/sp2-0223/
+[del;]
+SP2-0026: No lines to delete.
+Help: https://docs.oracle.com/error-help/db/sp2-0026/
+[li]
+  1  select 1 a
+  2  , 2 b
+  3  , 3 c
+  4* from dual
+[lis 2]
+  2* , 2 b
+[li 2 3]
+  2  , 2 b
+  3* , 3 c
+[list	2   3]
+  2  , 2 b
+  3* , 3 c
+[del 9 x]
+SP2-0225: invalid ending line number
+Help: https://docs.oracle.com/error-help/db/sp2-0225/
+[list 9 x]
+SP2-0225: invalid ending line number
+Help: https://docs.oracle.com/error-help/db/sp2-0225/
+[list x 2]
+SP2-0224: invalid starting line number
+Help: https://docs.oracle.com/error-help/db/sp2-0224/
+[del 2 +3]
+[list +2]
+  2* from dual
+[list 02]
+  2* from dual
+[list 2x]
+SP2-0224: invalid starting line number
+Help: https://docs.oracle.com/error-help/db/sp2-0224/
+[list l]
+  2* from dual
+[list la]
+  2* from dual
+[del la]
+[list LAST]
+  1* select 1 a
+[list Last 4]
+SP2-0226: Invalid line number range
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+[del 3 3 x]
+SP2-0226: Invalid line number
+Help: https://docs.oracle.com/error-help/db/sp2-0226/
+[list]
+  1* select 1 a

@@ -21,6 +21,7 @@ import { DirectoryTree, type DirectoryEntry, type EntryReplMeta, type Modificati
 import { parseDN, formatDN, leafValue, type DistinguishedName } from './ldap/LdapDN';
 import type { LdapBindCheck } from './ldap/LdapServer';
 import type { AdUser, AdGroup, AdComputer, AdOrgUnit, Gpo, GpoSettings, GpoAccountPolicy, GpoRegistryValue, GpoLinkInfo, AdFineGrainedPasswordPolicy, AdAccessRule, AdGenericObject, AdServiceAccount } from './AdTypes';
+import { DEFAULT_CONTAINERS, DEFAULT_GROUPS } from './adDefaultObjects';
 import { DEFAULT_LOCKOUT_POLICY, canonicalGpRegistryType, decodeGpLink, encodeGpLink, gpRegistryValueProblem, normalisedPolicyKey } from './AdTypes';
 import { containerChain, resolveGroupPolicy, type GpoContainerReader, type GroupPolicyResult } from './GpoResolution';
 import { generateId } from '@/network/core/types';
@@ -49,6 +50,8 @@ const UAC = {
   SERVER_TRUST_ACCOUNT: 0x2000,
   DONT_EXPIRE_PASSWORD: 0x10000,
 } as const;
+
+const WELL_KNOWN_USER_RIDS: Record<string, number> = { administrator: 500, guest: 501, krbtgt: 502 };
 
 /** Real AD groupType bit-flag values: a scope bit (2/4/8) plus the top SECURITY_ENABLED bit (0x80000000) when the group is a security group — a Distribution group carries the same scope bit without that top bit set (docs/PRD-Exchange.md §1.2 point 3/§2.1 P3-préalable). */
 
@@ -209,7 +212,7 @@ export class DirectoryStore {
       objectClass: ['top', 'domain', 'domainDNS'],
       ...(opts.skipSeed ? {} : { [DirectoryStore.BEHAVIOR_VERSION]: [String(DEFAULT_AD_FUNCTIONAL_LEVEL.rank)] }),
     }, {
-      invocationId: this.invocationId, nextUsn: () => ++this.localUsn, nextGuid: () => this.nextObjectGuid(),
+      invocationId: this.invocationId, nextUsn: () => this.takeLocalUsn(), nextGuid: () => this.nextObjectGuid(),
     }, this.schemaValidator, this.now);
     this.domainSidPrefix = `S-1-5-21-${hash32(this.dnsName, 1)}-${hash32(this.dnsName, 2)}-${hash32(this.dnsName, 3)}`;
     this.usersOuDn = [...parseDN('CN=Users'), ...rootDn];
@@ -295,6 +298,19 @@ export class DirectoryStore {
     }
     return res;
   }
+  private readonly localWriteListeners = new Set<() => void>();
+
+  private takeLocalUsn(): number {
+    const usn = ++this.localUsn;
+    for (const listener of this.localWriteListeners) listener();
+    return usn;
+  }
+
+  onLocalWrite(listener: () => void): () => void {
+    this.localWriteListeners.add(listener);
+    return () => { this.localWriteListeners.delete(listener); };
+  }
+
   listSites(): SiteInfo[] { return this.sites.listSites(); }
   getSite(name: string): SiteInfo | null { return this.sites.getSite(name); }
   newSubnet(cidr: string, siteName: string, description = ''): SiteOpResult { return this.sites.newSubnet(cidr, siteName, description); }
@@ -349,6 +365,27 @@ export class DirectoryStore {
   /** The IP address recorded for `dcName` at its last `assignServerToSite` call (§ above — a pragmatic stand-in for DNS, which isn't replicated between DCs here), or `null`. */
   ipForDc(dcName: string): string | null {
     return firstOf(this.findComputerEntry(dcName)?.attributes.get('ipaddress')) || null;
+  }
+
+  setComputerAddress(name: string, ipAddress: string): boolean {
+    const entry = this.findComputerEntry(name);
+    if (!entry || firstOf(entry.attributes.get('ipaddress')) === ipAddress) return false;
+    this.tree.modifyEntry(entry.dn, [{ op: 'replace', type: 'ipAddress', values: [ipAddress] }]);
+    return true;
+  }
+
+  clearComputerAddress(name: string): boolean {
+    const entry = this.findComputerEntry(name);
+    if (!entry || firstOf(entry.attributes.get('ipaddress')) === '') return false;
+    this.tree.modifyEntry(entry.dn, [{ op: 'delete', type: 'ipAddress', values: [] }]);
+    return true;
+  }
+
+  listComputerAddresses(): Array<{ name: string; ipAddress: string }> {
+    return this.listComputers().flatMap((computer) => {
+      const ipAddress = this.ipForDc(computer.name);
+      return ipAddress === null ? [] : [{ name: computer.name, ipAddress }];
+    });
   }
 
   /** The DC name whose recorded address is `ip`, or `null`. */
@@ -475,19 +512,27 @@ export class DirectoryStore {
     // only needs to flip the feature flag, not lazily create it.
     this.tree.addEntry(this.deletedObjectsDn, { objectClass: ['top', 'container'], cn: ['Deleted Objects'] });
 
-    this.createGroupEntry('Domain Admins', 'Global', this.usersOuDn);
-    this.createGroupEntry('Domain Users', 'Global', this.usersOuDn);
-    this.createGroupEntry('Domain Computers', 'Global', this.usersOuDn);
-    // Built-in group backing WEF/WEC (PRD-Wecutil.md §2.1 P2) — a
-    // collector's machine account must be a member so it can read the
-    // event logs of the sources it forwards from. Distinct from the
-    // same-named *local* group already seeded by WindowsUserManager
-    // (S-1-5-32-573) — `Add-ADGroupMember`/`Get-ADGroupMember` only ever
-    // consult this directory-backed one.
-    this.createGroupEntry('Event Log Readers', 'Global', this.usersOuDn);
+    for (const spec of DEFAULT_CONTAINERS) {
+      this.tree.addEntry(this.cnDn(spec.cn, this.tree.getRootDn()), {
+        objectClass: ['top', spec.objectClass], cn: [spec.cn], ...(spec.description ? { description: [spec.description] } : {}),
+      });
+    }
+    for (const spec of DEFAULT_GROUPS) {
+      const containerDn = spec.container === 'Builtin' ? this.cnDn('Builtin', this.tree.getRootDn()) : this.usersOuDn;
+      const sid = spec.sid.startsWith('S-') ? spec.sid : `${this.domainSidPrefix}-${spec.sid}`;
+      this.createGroupEntry(spec.cn, 'Global', containerDn, 'Security', {
+        attributes: { groupType: String(spec.groupType), objectSid: sid, description: spec.description },
+      });
+    }
 
-    this.createUserEntry('Administrator', { password: adminPassword, fullName: 'Administrator', containerDn: this.usersOuDn });
-    this.addGroupMember('Domain Admins', 'Administrator');
+    this.createUserEntry('Administrator', { password: adminPassword, fullName: 'Administrator', containerDn: this.usersOuDn, attributes: { description: 'Built-in account for administering the computer/domain' } });
+    this.createUserEntry('Guest', {
+      password: '', fullName: 'Guest', containerDn: this.usersOuDn, enabled: false,
+      attributes: { description: 'Built-in account for guest access to the computer/domain' },
+    });
+    for (const spec of DEFAULT_GROUPS) {
+      for (const member of spec.members) this.addGroupMember(spec.cn, member);
+    }
     this.addGroupMember('Domain Users', 'Administrator');
   }
 
@@ -999,7 +1044,7 @@ export class DirectoryStore {
     return { ok: true, message: '' };
   }
 
-  private nextObjectSid(): string { return `${this.domainSidPrefix}-${this.nextRid++}`; }
+  private nextObjectSid(wellKnownRid?: number): string { return `${this.domainSidPrefix}-${wellKnownRid ?? this.nextRid++}`; }
 
   private createUserEntry(sam: string, opts: { password: string; fullName: string; containerDn: DistinguishedName; enabled?: boolean; department?: string; title?: string; emailAddress?: string; passwordNeverExpires?: boolean } & UserWriteOptions): DirOpResult {
     const enabled = opts.enabled ?? true;
@@ -1015,7 +1060,7 @@ export class DirectoryStore {
       name: [opts.commonName || sam],
       sAMAccountName: [sam],
       userPrincipalName: [`${sam}@${this.dnsName}`],
-      objectSid: [this.nextObjectSid()],
+      objectSid: [this.nextObjectSid(WELL_KNOWN_USER_RIDS[sam.toLowerCase()])],
       userAccountControl: [String(uac)],
       userPassword: [opts.password],
       displayName: opts.fullName ? [opts.fullName] : [],
@@ -1118,7 +1163,7 @@ export class DirectoryStore {
     };
   }
 
-  setUser(sam: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; actingSam?: string; profilePath?: string; homeDirectory?: string; homeDrive?: string }): DirOpResult {
+  setUser(sam: string, opts: { enabled?: boolean; fullName?: string; password?: string; department?: string; title?: string; addSpns?: string[]; removeSpns?: string[]; actingSam?: string; profilePath?: string; homeDirectory?: string; homeDrive?: string; samAccountName?: string }): DirOpResult {
     const entry = this.findUserEntry(sam);
     if (!entry) return { ok: false, message: `Cannot find an object with identity: '${sam}'.` };
     if (opts.actingSam) {
@@ -1133,6 +1178,10 @@ export class DirectoryStore {
       }
     }
     const changes: { op: 'replace' | 'add' | 'delete'; type: string; values: string[] }[] = [];
+    if (opts.samAccountName !== undefined && opts.samAccountName.toLowerCase() !== sam.toLowerCase()) {
+      if (this.findUserEntry(opts.samAccountName)) return { ok: false, message: 'The specified account already exists' };
+      changes.push({ op: 'replace', type: 'sAMAccountName', values: [opts.samAccountName] });
+    }
     if (opts.enabled !== undefined) {
       changes.push({ op: 'replace', type: 'userAccountControl', values: [String(this.uacAfter(entry, { Enabled: opts.enabled }))] });
     }
@@ -1275,6 +1324,17 @@ export class DirectoryStore {
         name: firstOf(e.attributes.get('displayname')) || firstOf(e.attributes.get('samaccountname')),
         badPwdCount: Number(firstOf(e.attributes.get('badpwdcount'))) || 0,
       }));
+  }
+
+  lockoutState(sam: string): { lockedOut: boolean; badLogonCount: number; lockoutTime: Date | null } {
+    const entry = this.findUserEntry(sam);
+    if (!entry) return { lockedOut: false, badLogonCount: 0, lockoutTime: null };
+    const lockedAt = this.lockedAtMs(entry);
+    return {
+      lockedOut: this.lockoutActive(entry),
+      badLogonCount: Number(firstOf(entry.attributes.get('badpwdcount'))) || 0,
+      lockoutTime: lockedAt === 0 ? null : new Date(lockedAt),
+    };
   }
 
   private listUserEntries(): DirectoryEntry[] {
@@ -1586,6 +1646,11 @@ export class DirectoryStore {
   setGroupAttributes(identity: string, attributes: Record<string, string>): DirOpResult {
     const entry = this.findGroupEntry(this.resolveIdentity(identity));
     if (!entry) return { ok: false, message: `Cannot find an object with identity: '${identity}'.` };
+    const newSam = attributes['sAMAccountName'];
+    if (newSam !== undefined) {
+      const holder = this.findUserEntry(newSam) ?? this.findGroupEntry(newSam);
+      if (newSam === '' || (holder !== null && holder !== entry)) return { ok: false, message: 'The specified account already exists' };
+    }
     for (const [ldap, value] of Object.entries(attributes)) {
       this.tree.modifyEntry(entry.dn, [value === ''
         ? { op: 'delete', type: ldap, values: [] }
@@ -1602,6 +1667,7 @@ export class DirectoryStore {
       name: [cn],
       sAMAccountName: [sam],
       groupType: [String(groupTypeValue(scope, category))],
+      objectSid: [opts.attributes?.objectSid || this.nextObjectSid()],
     };
     for (const [ldap, value] of Object.entries(opts.attributes ?? {})) {
       if (value !== '') attributes[ldap] = [value];
@@ -1625,6 +1691,11 @@ export class DirectoryStore {
     return entry ? this.projectGroup(entry) : null;
   }
 
+  getGroupSid(sam: string): string | null {
+    const entry = this.findGroupEntry(sam);
+    return entry === null ? null : firstOf(entry.attributes.get('objectsid')) || null;
+  }
+
   listGroups(): AdGroup[] {
     this.expireMemberships();
     return this.listGroupEntries().map(e => this.projectGroup(e));
@@ -1633,7 +1704,7 @@ export class DirectoryStore {
   private projectGroup(entry: DirectoryEntry): AdGroup {
     const groupType = Number(firstOf(entry.attributes.get('grouptype')));
     const { scope, category } = groupTypeParts(groupType);
-    const known = new Set(['objectclass', 'cn', 'name', 'samaccountname', 'grouptype', 'member', 'memberof']);
+    const known = new Set(['objectclass', 'cn', 'name', 'samaccountname', 'grouptype', 'member', 'memberof', 'objectsid']);
     const properties: Record<string, string> = {};
     for (const spec of GROUP_PROPERTIES) {
       known.add(spec.ldap.toLowerCase());
@@ -1649,6 +1720,7 @@ export class DirectoryStore {
       sam: firstOf(entry.attributes.get('samaccountname')),
       dn: formatDN(entry.dn),
       name: firstOf(entry.attributes.get('name')) || firstOf(entry.attributes.get('cn')),
+      sid: firstOf(entry.attributes.get('objectsid')),
       scope,
       category,
       properties,
@@ -1880,9 +1952,12 @@ export class DirectoryStore {
     // `sAMAccountName` form ("<Name>$", precedent §1.3) — strip the
     // trailing `$` before searching so both forms resolve.
     const cn = name.endsWith('$') ? name.slice(0, -1) : name;
-    const [entry] = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'cn', value: cn })
+    const computers = (attr: string, value: string) => this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr, value })
       .filter(e => hasObjectClass(e, 'computer') && !isSoftDeleted(e));
-    return entry ?? null;
+    const [bySam] = computers('sAMAccountName', `${cn}$`);
+    if (bySam) return bySam;
+    const [byName] = computers('cn', cn).filter(e => firstOf(e.attributes.get('samaccountname')) === '' || firstOf(e.attributes.get('samaccountname')) === `${cn}$`);
+    return byName ?? null;
   }
 
   /** Creates the DC's own computer account under the Domain Controllers OU at promotion time — a distinct container and UAC flag (SERVER_TRUST_ACCOUNT) from a regular domain-joined workstation, matching real AD. */
@@ -1927,6 +2002,7 @@ export class DirectoryStore {
       machineSecret: firstOf(entry.attributes.get('userpassword')),
       enabled: isEnabledFromUac(entry.attributes.get('useraccountcontrol')),
       servicePrincipalNames: entry.attributes.get('serviceprincipalname') ?? [],
+      sam: firstOf(entry.attributes.get('samaccountname')),
     };
   }
 
@@ -1958,6 +2034,16 @@ export class DirectoryStore {
   }
 
   /** `Set-ADComputer -Identity <name> -AllowedToDelegateTo <svc1,svc2,...>` (PRD-Windows-Server-Advanced.md §5 P10) — the `msDS-AllowedToDelegateTo` multi-valued attribute S4U2Proxy checks. */
+  renameComputerSam(name: string, newSam: string): DirOpResult {
+    const entry = this.findComputerEntry(name);
+    if (!entry) return { ok: false, message: `Cannot find an object with identity: '${name}'.` };
+    const holders = this.tree.search(this.tree.getRootDn(), 'sub', { kind: 'equalityMatch', attr: 'sAMAccountName', value: newSam })
+      .filter(e => !isSoftDeleted(e) && e !== entry);
+    if (newSam === '' || holders.length > 0) return { ok: false, message: 'The specified account already exists' };
+    this.tree.modifyEntry(entry.dn, [{ op: 'replace', type: 'sAMAccountName', values: [newSam] }]);
+    return { ok: true, message: '' };
+  }
+
   setAllowedToDelegateTo(name: string, targetServiceNames: string[]): DirOpResult {
     const entry = this.findComputerEntry(name);
     if (!entry) return { ok: false, message: `Cannot find an object with identity: '${name}'.` };
@@ -1982,10 +2068,13 @@ export class DirectoryStore {
    */
   ensureKrbtgtPrincipal(secret: string): DirOpResult {
     if (this.findUserEntry('krbtgt')) return { ok: true, message: '' };
-    return this.createUserEntry('krbtgt', {
+    const created = this.createUserEntry('krbtgt', {
       password: secret, fullName: 'Key Distribution Center Service Account',
       containerDn: this.usersOuDn, enabled: false,
+      attributes: { description: 'Key Distribution Center Service Account' },
     });
+    if (created.ok) this.addGroupMember('Denied RODC Password Replication Group', 'krbtgt');
+    return created;
   }
 
   private resolveSidToSam(identity: string): string {
@@ -2056,6 +2145,8 @@ export class DirectoryStore {
   /** Resolves an AD "-Identity"-style argument (a full DN, a UPN, or a bare sAMAccountName) down to a plain sam, for cmdlets and LDAP simple-bind names alike. */
   resolveIdentity(identity: string): string {
     if (identity.includes('=')) {
+      const named = this.samOfDn(identity);
+      if (named !== null) return named;
       try {
         const v = leafValue(parseDN(identity));
         if (v !== null) return v;
@@ -2075,6 +2166,7 @@ export class DirectoryStore {
           if (domain !== this.netbiosName.toLowerCase() && domain !== this.dnsName.toLowerCase()) return false;
           name = qualified[2];
         }
+        if (name.includes('=') && this.samOfDn(name) === null) return false;
         const sam = this.resolveIdentity(name);
         return this.checkPassword(sam, password) || this.checkComputerSecret(sam.replace(/\$$/, ''), password);
       },

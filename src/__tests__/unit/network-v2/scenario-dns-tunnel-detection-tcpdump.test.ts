@@ -90,7 +90,7 @@ function randomLabel(len: number): string {
   return s;
 }
 
-const QUERY_LINE = '(A|AAAA|TXT|MX|CNAME)\\? [A-Za-z0-9.-]+( ar: \\. OPT UDPsize=\\d+)? \\(\\d+\\)';
+const QUERY_LINE = '(A|AAAA|TXT|MX|CNAME)\\? [A-Za-z0-9.-]+( ar: \\. OPT UDPsize=\\d+( \\[[^\\]]*\\])?)? \\(\\d+\\)';
 
 async function captureToFile(pc: LinuxPC, file: string, stimulus: () => Promise<unknown>): Promise<void> {
   const pending = pc.executeCommand(`sudo tcpdump -c 100 -nn -vvv 'port 53' -w ${file}`);
@@ -153,7 +153,7 @@ describe('Scénario 6 — Détection d\'un tunnel DNS', () => {
       });
 
       const report = await pc.executeCommand(
-        `sudo tcpdump -nn -vvv -r /tmp/dns-anomaly.pcap 'port 53' | ` +
+        `sudo tcpdump -nn -vvv -r /tmp/dns-anomaly.pcap 'port 53' 2>/dev/null | ` +
         `grep -oP '${QUERY_LINE}' | ` +
         `awk '{sub(/\\.$/, "", $2); n=split($2, p, "."); print p[n-2]"."p[n-1]"."p[n]}' | sort | uniq -c | sort -rn | head -1`,
       );

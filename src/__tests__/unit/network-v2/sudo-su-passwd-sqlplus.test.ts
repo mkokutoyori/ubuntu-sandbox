@@ -92,7 +92,7 @@ describe('Group 1: sudo command execution', () => {
     // Switch to that user
     await server.executeCommand('su noprivuser');
     const result = await server.executeCommand('sudo -l');
-    expect(result).toContain('not in the sudoers file');
+    expect(result).toMatch(/^Sorry, user noprivuser may not run sudo on /);
   });
 
   it('should canSudo() return true for users in sudo group', () => {
@@ -176,9 +176,8 @@ describe('Group 2: su command execution', () => {
     const suUser = await server.executeCommand('whoami');
     expect(suUser).toBe('dave');
 
-    // handleExit should pop the su stack
-    const exitResult = server.handleExit();
-    expect(exitResult.inSu).toBe(true);
+    // exit should pop the su stack
+    await server.executeCommand('exit');
 
     const restored = await server.executeCommand('whoami');
     expect(restored).toBe('root');
@@ -197,10 +196,10 @@ describe('Group 2: su command execution', () => {
     await server.executeCommand('echo pw2 | su user2');
     expect(await server.executeCommand('whoami')).toBe('user2');
 
-    server.handleExit();
+    await server.executeCommand('exit');
     expect(await server.executeCommand('whoami')).toBe('user1');
 
-    server.handleExit();
+    await server.executeCommand('exit');
     expect(await server.executeCommand('whoami')).toBe('root');
   });
 
@@ -229,8 +228,7 @@ describe('Group 2: su command execution', () => {
     expect(await server.executeCommand('whoami')).toBe('root');
 
     // Exiting should go back to alice (not root)
-    const exitResult = server.handleExit();
-    expect(exitResult.inSu).toBe(true);
+    await server.executeCommand('exit');
     expect(await server.executeCommand('whoami')).toBe('alice');
   });
 
@@ -288,13 +286,12 @@ describe('Group 3: passwd and password management', () => {
     expect(status).toContain('P'); // P = password set
   });
 
-  it('should show NP status for user without password', async () => {
+  it('shows L for an account useradd left without a password, its shadow field being "!" (shadow 4.8.1 passwd.c pw_status)', async () => {
     const server = new LinuxServer('linux-server', 'SRV1');
     await server.executeCommand('useradd -m nopassuser');
 
     const status = await server.executeCommand('passwd -S nopassuser');
-    expect(status).toContain('nopassuser');
-    expect(status).toContain('NP'); // NP = no password
+    expect(status).toMatch(/^nopassuser L /);
   });
 
   it('should handle passwd for nonexistent user', async () => {
@@ -446,19 +443,15 @@ describe('Group 5: LinuxTerminalSession interactive sudo/su/passwd flows', () =>
     const pc = new LinuxPC('linux-pc', 'PC1');
     const session = new LinuxTerminalSession('test-session', pc);
 
-    const parts = session.getPromptParts();
-    expect(parts.user).toBe('user');
-    expect(parts.promptChar).toBe('$');
-    expect(parts.path).toBe('~');
+    expect(session.getPrompt()).toBe('user@PC1:~$ ');
+    expect(session.promptSegmentsOf(session.getPrompt())?.[0].text).toBe('user@PC1');
   });
 
   it('should show # prompt for root user', () => {
     const server = new LinuxServer('linux-server', 'SRV1');
     const session = new LinuxTerminalSession('test-session', server);
 
-    const parts = session.getPromptParts();
-    expect(parts.user).toBe('root');
-    expect(parts.promptChar).toBe('#');
+    expect(session.getPrompt()).toBe('root@SRV1:~# ');
   });
 
   it('should handle info bar content', () => {
@@ -481,7 +474,7 @@ describe('Group 6: SQLPlus session management', () => {
 
     expect(banner.length).toBeGreaterThan(0);
     expect(banner.some(l => l.includes('SQL*Plus'))).toBe(true);
-    expect(loginOutput).toContain('Connected.');
+    expect(loginOutput).toContain('Connected to:');
     expect(session.isConnected()).toBe(true);
     expect(session.getCurrentUser()).toBe('SYS');
     expect(session.isSysdba()).toBe(true);
@@ -489,14 +482,14 @@ describe('Group 6: SQLPlus session management', () => {
 
   it('should create a SQLPlus session with / as sysdba', () => {
     const { session, loginOutput } = createSQLPlusSession('test-device-2', ['/', 'as', 'sysdba']);
-    expect(loginOutput).toContain('Connected.');
+    expect(loginOutput).toContain('Connected to:');
     expect(session.isConnected()).toBe(true);
     expect(session.isSysdba()).toBe(true);
   });
 
-  it('should show "Not connected" when no credentials provided', () => {
+  it('should print nothing and stay unconnected when no credentials are provided', () => {
     const { session, loginOutput } = createSQLPlusSession('test-device-3', []);
-    expect(loginOutput).toContain('Not connected.');
+    expect(loginOutput).toEqual([]);
     expect(session.isConnected()).toBe(false);
   });
 
@@ -569,7 +562,7 @@ describe('Group 6: SQLPlus session management', () => {
   it('should report error for SQL when not connected', () => {
     const { session } = createSQLPlusSession('test-device-12', []);
     const result = session.processLine('SELECT 1 FROM DUAL;');
-    expect(result.output.some(l => l.includes('ORA-01012'))).toBe(true);
+    expect(result.output.some(l => l.includes('SP2-0640: Not connected'))).toBe(true);
   });
 
   it('should handle CONNECT command with credentials', () => {
@@ -581,11 +574,11 @@ describe('Group 6: SQLPlus session management', () => {
     expect(session.isConnected()).toBe(true);
   });
 
-  it('should handle CONNECT without password with helpful error', () => {
+  it('should ask for the password of a CONNECT without one', () => {
     const { session } = createSQLPlusSession('test-device-14', ['/', 'as', 'sysdba']);
     const result = session.processLine('CONNECT scott');
-    expect(result.output.some(l => l.includes('SP2-0306'))).toBe(true);
-    expect(result.output.some(l => l.includes('Usage'))).toBe(true);
+    expect(result.pendingInput).toEqual({ kind: 'password', promptText: 'Enter password: ' });
+    expect(session.processLine('tiger').output).toContain('Connected.');
   });
 
   it('should handle unknown SET option', () => {
@@ -643,18 +636,16 @@ describe('Group 6: SQLPlus session management', () => {
     expect(result.needsMoreInput).toBe(false);
   });
 
-  it('should clear SQL buffer on empty line', () => {
+  it('an empty line ends the statement into the buffer, and / runs it', () => {
     const { session } = createSQLPlusSession('test-device-21', ['/', 'as', 'sysdba']);
 
     session.processLine('SELECT');
     const r = session.processLine('');
     expect(r.needsMoreInput).toBe(false);
 
-    // Now / should fail because buffer was cleared
     const slashResult = session.processLine('/');
-    // lastStatement was not set by the aborted input, so it depends on whether
-    // there was a previous statement
-    expect(slashResult.output.some(l => l.includes('SP2-0103'))).toBe(true);
+    expect(slashResult.output.some(l => l.includes('SP2-0103'))).toBe(false);
+    expect(slashResult.output.some(l => /^ORA-\d{5}/.test(l))).toBe(true);
   });
 
   it('should handle HOST command (not supported)', () => {
@@ -674,7 +665,7 @@ describe('Group 6: SQLPlus session management', () => {
 
     session.processLine('SET FEEDBACK OFF');
     const r = session.processLine('SHOW FEEDBACK');
-    expect(r.output.some(l => l.includes('0'))).toBe(true);
+    expect(r.output.some(l => l.includes('feedback OFF'))).toBe(true);
 
     session.processLine('SET FEEDBACK ON');
     const r2 = session.processLine('SHOW FEEDBACK');
@@ -901,8 +892,8 @@ describe('Group 8: SQLPlus terminal integration', () => {
 describe('Group 9: Edge cases and security', () => {
   it('should not allow empty username in useradd', async () => {
     const server = new LinuxServer('linux-server', 'SRV1');
-    const result = await server.executeCommand('useradd');
-    expect(result).toContain('missing');
+    expect(await server.executeCommand('useradd')).toMatch(/^Usage: useradd \[options\] LOGIN\n/);
+    expect(await server.executeCommand('echo $?')).toBe('2');
   });
 
   it('should reject duplicate useradd', async () => {

@@ -32,10 +32,8 @@ import { Equipment } from '@/network';
 import { LinuxTerminalSession } from '@/terminal/sessions/LinuxTerminalSession';
 import type { TerminalSession, KeyEvent } from '@/terminal/sessions/TerminalSession';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
-import {
-  parseSshArgs,
-  parseProxyJumpSpec,
-} from '@/terminal/sessions/sshArgs';
+import { parseSshArgs } from '@/terminal/sessions/sshArgs';
+import { parseProxyJumpSpec } from '@/network/protocols/ssh/client/ProxyJumpRoute';
 import {
   buildLan,
   assignIps,
@@ -157,7 +155,13 @@ async function runLine(term: LinuxTerminalSession, line: string, passwords: stri
   target.setInputBuf(line);
   target.handleKey(key('Enter'));
   for (const password of passwords) {
-    for (let i = 0; i < 60 && target.currentInputMode.type !== 'password'; i++) await tick();
+    for (let i = 0; i < 60 && target.currentInputMode.type !== 'password'; i++) {
+      if ((target.currentInputMode as { promptText?: string }).promptText?.startsWith('Are you sure you want to continue connecting')) {
+        target.setInputBuf('yes');
+        target.handleKey(key('Enter'));
+      }
+      await tick();
+    }
     if (target.currentInputMode.type !== 'password') break;
     target.setPasswordBuf(password);
     target.handleKey(key('Enter'));

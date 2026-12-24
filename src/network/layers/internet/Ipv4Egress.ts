@@ -20,6 +20,8 @@ export interface Ipv4SendRequest {
   readonly flags?: number;
   readonly headerBytes?: number;
   readonly ipOptions?: IPv4Option[];
+  readonly identification?: number;
+  readonly fragmentOffset?: number;
 }
 
 export interface Ipv4EgressHost {
@@ -35,6 +37,8 @@ export function ipv4HeaderOptionsOf(request: Ipv4SendRequest): IPv4HeaderOptions
     ...(request.flags === undefined ? {} : { flags: request.flags }),
     ...(request.headerBytes === undefined ? {} : { headerBytes: request.headerBytes }),
     ...(request.ipOptions === undefined ? {} : { ipOptions: request.ipOptions }),
+    ...(request.identification === undefined ? {} : { identification: request.identification }),
+    ...(request.fragmentOffset === undefined ? {} : { fragmentOffset: request.fragmentOffset }),
   };
 }
 

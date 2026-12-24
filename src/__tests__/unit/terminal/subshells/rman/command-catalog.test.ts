@@ -12,7 +12,7 @@ import {
   type IRmanOracleContext, type RmanEvent,
 } from '@/terminal/subshells/rman';
 
-function makeCtx(): IRmanOracleContext {
+function makeCtx(state: 'OPEN' | 'MOUNT' = 'OPEN'): IRmanOracleContext {
   return {
     dbId: DbId.DEFAULT, dbName: 'ORCL',
     vfs: {
@@ -23,15 +23,16 @@ function makeCtx(): IRmanOracleContext {
       { fileNo: 1, path: '/u01/oradata/ORCL/system01.dbf', sizeBytes: 1_000, tablespace: 'SYSTEM' },
     ],
     getSpfileParam: () => undefined,
-    getInstanceState: () => 'OPEN',
+    getInstanceState: () => state,
+    getNormalCloseCheckpointScn: () => (state === 'OPEN' ? undefined : 0),
   } as unknown as IRmanOracleContext;
 }
 
 describe('BACKUP NOT BACKED UP n TIMES', () => {
   beforeEach(() => BackupKey._reset());
 
-  it('skips datafiles already backed up n times', () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
+  it('skips datafiles already backed up n times, on a mounted database', () => {
+    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx('MOUNT'));
     s.connect();
     s.processLine('BACKUP DATABASE');           // count = 1
     s.processLine('BACKUP DATABASE');           // count = 2
@@ -60,24 +61,25 @@ describe('BACKUP NOT BACKED UP n TIMES', () => {
 });
 
 describe('SHOW CHANNEL', () => {
-  it('reports the default DISK channels when none are explicitly configured', () => {
+  it('prints no CONFIGURE CHANNEL line when none is configured', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
     s.connect();
     const r = s.processLine('SHOW CHANNEL');
     expect(r.ok).toBe(true);
-    if (r.ok) {
-      const txt = r.value.join('\n');
-      expect(txt).toMatch(/CHANNEL.*DEVICE TYPE.*DISK/i);
-    }
+    if (r.ok) expect(r.value.join('\n')).not.toMatch(/CONFIGURE CHANNEL/);
   });
 
-  it('reports each explicit channel allocated in a RUN block', () => {
+  it('a channel allocated in a RUN block is gone when the block ends (released channel)', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
     s.connect();
-    s.processLine('RUN { ALLOCATE CHANNEL c1 DEVICE TYPE DISK; }');
+    const released: string[] = [];
+    s.events$.subscribe(e => { if (e.type === 'CHANNEL_RELEASED') released.push(e.channelId); });
+    const run = s.processLine('RUN { ALLOCATE CHANNEL c1 DEVICE TYPE DISK; }');
+    expect(run.ok && run.value.join('\n')).toContain('allocated channel: c1');
+    expect(released).toContain('c1');
     const r = s.processLine('SHOW CHANNEL');
     expect(r.ok).toBe(true);
-    if (r.ok) expect(r.value.join('\n')).toContain('c1');
+    if (r.ok) expect(r.value.join('\n')).not.toContain('c1');
     void ({} as RmanEvent);
   });
 });

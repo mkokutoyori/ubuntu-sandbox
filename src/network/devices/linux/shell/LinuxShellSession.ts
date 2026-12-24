@@ -25,6 +25,7 @@ import { LinuxJobTable } from '../jobs/LinuxJobTable';
 import { DEFAULT_WINDOW_SIZE, TtyDevice, type WindowSize } from '../tty/TtyDevice';
 
 import type { SuFrame } from '@/shell/ShellContext';
+import { ShellMemory } from '@/bash/runtime/ShellMemory';
 
 export type { SuFrame };
 export { DEFAULT_WINDOW_SIZE, type WindowSize };
@@ -84,6 +85,9 @@ export interface LinuxShellSessionInit {
   shellPid: number;
   /** Parent PID — typically sshd's PID when SSH, init (1) for console logins. */
   shellPpid: number;
+  readsTerminal?: boolean;
+  loginShell?: boolean;
+  calledFromThisMachine?: boolean;
 }
 
 /**
@@ -102,13 +106,14 @@ export class LinuxShellSession {
 
   // ── Process identity ────────────────────────────────────────────
   readonly tty: string;
-  readonly shellPid: number;
+  shellPid: number;
   readonly shellPpid: number;
   readonly comm: string = '-bash';
+  readonly calledFromThisMachine: boolean;
   /** Process group id — equal to shellPid for a session-leader bash. */
-  readonly pgid: number;
+  pgid: number;
   /** Session id — same as pgid for the session leader. */
-  readonly sid: number;
+  sid: number;
 
   // ── Mutable shell state ─────────────────────────────────────────
   cwd: string;
@@ -118,12 +123,20 @@ export class LinuxShellSession {
   umask: number;
   env: Map<string, string>;
   suStack: SuFrame[] = [];
-  commandHistory: string[] = [];
+  readonly loginUser: string;
+  realIdentity: { readonly user: string; readonly uid: number; readonly gid: number } | null = null;
+  linesReadByTerminal = false;
   lastExitCode: number = 0;
+  memory: ShellMemory;
+  greeting = '';
+  prompt: string | null = null;
+  readonly interactive: boolean;
+  exitStatus: number | null = null;
+  readonly readsTerminal: boolean;
   /** PID of the most recent background job — backs `$!`. */
   lastBgPid: number = 0;
   /** Per-session job control table (real bash has one per shell). */
-  readonly jobTable: LinuxJobTable;
+  jobTable: LinuxJobTable;
   /** When the shell was opened — backs `$SECONDS`. */
   readonly startTime: number = simulationNowMs();
   readonly ttyDevice: TtyDevice;
@@ -134,6 +147,10 @@ export class LinuxShellSession {
   disposed: boolean = false;
 
   constructor(init: LinuxShellSessionInit) {
+    this.calledFromThisMachine = init.calledFromThisMachine ?? false;
+    this.memory = new ShellMemory(init.loginShell !== false);
+    this.interactive = init.loginShell !== false && init.readsTerminal !== false;
+    this.loginUser = init.user;
     this.id = `lshell-${nextSessionSeq++}`;
     this.tty = init.tty;
     this.ttyDevice = init.ttyDevice ?? new TtyDevice(init.tty);
@@ -146,6 +163,7 @@ export class LinuxShellSession {
     this.uid = init.uid;
     this.gid = init.gid;
     this.umask = init.umask ?? 0o022;
+    this.readsTerminal = init.readsTerminal ?? true;
     // Defensive copy so the caller cannot mutate the session externally.
     this.env = new Map(init.env);
     this.jobTable = new LinuxJobTable();
@@ -169,13 +187,23 @@ export class LinuxShellSession {
     return this.suStack.pop();
   }
 
-  /** Append a command to the history. Bounded like bash's HISTSIZE=2000. */
-  pushHistory(cmd: string): void {
-    if (!cmd) return;
-    this.commandHistory.push(cmd);
-    if (this.commandHistory.length > 2000) {
-      this.commandHistory.splice(0, this.commandHistory.length - 2000);
-    }
+  loginAgain(login: { shellPid: number; uid: number; gid: number; cwd: string; env: ReadonlyMap<string, string> }): void {
+    this.shellPid = login.shellPid;
+    this.pgid = login.shellPid;
+    this.sid = login.shellPid;
+    this.user = this.loginUser;
+    this.uid = login.uid;
+    this.gid = login.gid;
+    this.cwd = login.cwd;
+    this.env = new Map(login.env);
+    this.umask = 0o022;
+    this.suStack = [];
+    this.realIdentity = null;
+    this.memory = new ShellMemory(this.memory.login);
+    this.jobTable = new LinuxJobTable();
+    this.lastExitCode = 0;
+    this.lastBgPid = 0;
+    this.exitStatus = null;
   }
 
   /** Mark the session disposed; further executeInSession calls are no-ops. */

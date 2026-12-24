@@ -49,11 +49,11 @@ async function forti(rapid: 'enable' | 'disable' | null) {
   const fgt = new FortiGate('firewall-fortinet', 'FGT-01', 0, 0);
   const pc = new LinuxPC('linux-pc', 'PC-LAN', -200, 0);
   new Cable('lan').connect(pc.getPort('eth0')!, fgt.getPort('port2')!);
-  await run(pc, ['ip link set eth0 up']);
+  await run(pc, ['sudo ip link set eth0 up']);
   await run(fgt, [
     'config system interface', 'edit port2', 'set mode static',
     'set ip 192.168.10.1 255.255.255.0', 'set allowaccess ping',
-    'config ipv6', 'set ip6-address 2001:db8:1:1::1/64', 'set ip6-send-adv enable', 'end', 'next', 'end',
+    'config ipv6', 'set ip6-address 2001:db8:1:1::1/64', 'set ip6-send-adv enable', 'config ip6-prefix-list', 'edit 2001:db8:1:1::/64', 'next', 'end', 'end', 'next', 'end',
     'config system dhcp6 server', 'edit 1', 'set interface "port2"', 'set subnet 2001:db8:1:1::/64',
     'config ip-range', 'edit 1', 'set start-ip 2001:db8:1:1::1000', 'set end-ip 2001:db8:1:1::1fff', 'next', 'end',
     ...(rapid ? [`set rapid-commit ${rapid}`] : []),

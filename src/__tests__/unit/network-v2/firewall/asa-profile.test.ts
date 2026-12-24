@@ -50,10 +50,10 @@ async function buildLab() {
   fw.configureInterface('GigabitEthernet0/0', { ip: '192.168.1.1', mask: '255.255.255.0' });
   fw.configureInterface('GigabitEthernet0/1', { ip: '203.0.113.1', mask: '255.255.255.0' });
 
-  await run(inside, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
-  await run(outside, ['ip link set eth0 up', 'ip addr add 203.0.113.10/24 dev eth0',
-    'ip route add default via 203.0.113.1']);
+  await run(inside, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
+  await run(outside, ['sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.10/24 dev eth0',
+    'sudo ip route add default via 203.0.113.1']);
 
   return { fw, inside, outside };
 }

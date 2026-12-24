@@ -826,6 +826,7 @@ export interface TransportLink {
   readonly remoteIp: string;
   readonly remotePort: number;
   close(): void;
+  abandon(): void;
   onClose(handler: (reason: string) => void): () => void;
 }
 
@@ -836,6 +837,7 @@ export function transportLink(transport: SshTransport, conn: TcpStream): Transpo
     remoteIp: conn.remoteIp,
     remotePort: conn.remotePort,
     close: () => transport.disconnect(SSH_DISCONNECT_BY_APPLICATION, 'disconnected by user'),
+    abandon: () => transport.close(),
     onClose: (handler) => transport.onClose(handler),
   };
 }

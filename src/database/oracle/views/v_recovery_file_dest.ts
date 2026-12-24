@@ -14,7 +14,8 @@ registerView({
     const usage = recoveryAreaUsage(
       instance.getParameter('db_recovery_file_dest') ?? '',
       instance.getParameter('db_recovery_file_dest_size'),
-      runtime);
+      runtime,
+      instance.getFlashbackLogFiles().length);
     return queryResult(
       [
         col.str('NAME', 513),

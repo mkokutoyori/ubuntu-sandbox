@@ -153,7 +153,7 @@ describe('router prefix-list', () => {
   it('config router prefix-list existe et se rend', async () => {
     const { sh } = await laboratoire();
     listeDePrefixes(sh,
-      'edit 1', 'set action permit', 'set prefix 172.16.0.0 255.255.255.0',
+      'edit 1', 'set action permit', 'set prefix 172.16.0.0 255.255.0.0',
       'set ge 24', 'set le 32', 'next');
 
     const rendu = sh.execute('show router prefix-list');
@@ -219,7 +219,7 @@ describe('router prefix-list', () => {
     const { fw, sh, horloge } = await laboratoire();
     listeDePrefixes(sh,
       'edit 1', 'set action permit', 'set prefix 172.16.0.0 255.255.0.0',
-      'set ge 16', 'set le 24', 'next');
+      'set ge 17', 'set le 24', 'next');
     ospfSurPareFeu(sh, 'set distribute-list-in "PL"');
 
     horloge.advance(CONVERGENCE_MS);

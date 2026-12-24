@@ -146,17 +146,17 @@ describe('dig : certificat client', () => {
     await issueCertificate(server, 'cli', 'client1', 'ca');
     await issueCertificate(server, 'rogue', 'rogue', 'other');
     for (const file of ['cli.pem', 'cli.key', 'rogue.pem', 'rogue.key']) {
-      writeRoot(pc, `/root/${file}`, vfsOf(server).readFile(`${PKI}/${file}`) ?? '');
+      writeRoot(pc, `/tmp/${file}`, vfsOf(server).readFile(`${PKI}/${file}`) ?? '');
     }
-    writeRoot(pc, '/root/garbage.pem', 'not a pem\n');
+    writeRoot(pc, '/tmp/garbage.pem', 'not a pem\n');
     await start([
       `tls mutual { key-file "${PKI}/srv.key"; cert-file "${PKI}/srv.pem"; ca-file "${PKI}/ca.pem"; };`,
       'options { listen-on port 853 tls mutual { any; }; recursion no; };',
     ].join('\n'));
     return context;
   };
-  const CA = '+tls-ca=/root/ca.pem';
-  const IDENTITY = '+tls-certfile=/root/cli.pem +tls-keyfile=/root/cli.key';
+  const CA = '+tls-ca=/tmp/ca.pem';
+  const IDENTITY = '+tls-certfile=/tmp/cli.pem +tls-keyfile=/tmp/cli.key';
 
   it('un client sans certificat est ferme par un listener qui a un ca-file', async () => {
     const { dig } = await mutualLab();
@@ -172,7 +172,7 @@ describe('dig : certificat client', () => {
 
   it('un certificat d\'une autre autorite est ferme', async () => {
     const { dig } = await mutualLab();
-    const out = await dig(`${CA} +tls-certfile=/root/rogue.pem +tls-keyfile=/root/rogue.key +tries=1 www.banquehorizon.com`);
+    const out = await dig(`${CA} +tls-certfile=/tmp/rogue.pem +tls-keyfile=/tmp/rogue.key +tries=1 www.banquehorizon.com`);
     expect(out).toContain('end of file');
   }, LONG);
 
@@ -182,14 +182,14 @@ describe('dig : certificat client', () => {
       .toBe(`;; TLS peer certificate verification for ${SERVER_IP}#853 failed: self-signed certificate in certificate chain`);
   }, LONG);
 
-  it.each(['+tls-ca=/root/ca.pem', '+tls-hostname=x.y', '+tls-certfile=/root/cli.pem +tls-keyfile=/root/cli.key'])(
+  it.each(['+tls-ca=/tmp/ca.pem', '+tls-hostname=x.y', '+tls-certfile=/tmp/cli.pem +tls-keyfile=/tmp/cli.key'])(
     '%s allume +tls', async (option) => {
       const { dig } = await mutualLab();
       expect(await dig(`${option} -p 9999 +tries=1 www.banquehorizon.com`))
         .toBe(`;; Connection to ${SERVER_IP}#9999(${SERVER_IP}) for www.banquehorizon.com failed: connection refused.\n;; no servers could be reached`);
     }, LONG);
 
-  it.each(['+tls-certfile=/root/cli.pem', '+tls-keyfile=/root/cli.key'])(
+  it.each(['+tls-certfile=/tmp/cli.pem', '+tls-keyfile=/tmp/cli.key'])(
     '%s seul : les deux fichiers sont exiges, meme sans +tls', async (option) => {
       const { dig } = await mutualLab();
       expect(await dig(`${option} www.banquehorizon.com`))
@@ -197,9 +197,9 @@ describe('dig : certificat client', () => {
     }, LONG);
 
   it.each([
-    ['un certificat absent', '+tls-certfile=/root/none.pem +tls-keyfile=/root/cli.key'],
-    ['une cle illisible', '+tls-certfile=/root/cli.pem +tls-keyfile=/root/garbage.pem'],
-    ['une cle qui n\'est pas celle du certificat', '+tls-certfile=/root/cli.pem +tls-keyfile=/root/rogue.key'],
+    ['un certificat absent', '+tls-certfile=/tmp/none.pem +tls-keyfile=/tmp/cli.key'],
+    ['une cle illisible', '+tls-certfile=/tmp/cli.pem +tls-keyfile=/tmp/garbage.pem'],
+    ['une cle qui n\'est pas celle du certificat', '+tls-certfile=/tmp/cli.pem +tls-keyfile=/tmp/rogue.key'],
   ])('%s : TLS context cannot be created', async (_name, option) => {
     const { dig } = await mutualLab();
     expect(await dig(`${CA} ${option} www.banquehorizon.com`)).toBe(';; TLS context cannot be created');

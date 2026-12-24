@@ -3,8 +3,9 @@ import { createDevice } from '@/network/devices/DeviceFactory';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { LinuxServer } from '@/network/devices/LinuxServer';
 import { CiscoSwitch } from '@/network/devices/CiscoSwitch';
+import { CiscoRouter } from '@/network/devices/CiscoRouter';
 import { Cable } from '@/network/hardware/Cable';
-import { type Cli, refuse, taper } from './fortigateBatteryHarness';
+import { type Cli, refuse, taper, grantKeyAccess } from './fortigateBatteryHarness';
 
 // Topologie Hybride Dual-Stack IPv4/IPv6 & Routage Dynamique :
 // PC-DualStack <-> Cisco SW-Dist <-> [FortiGate-Core] <-> Cisco R-BGP <-> SRV-Cluster (Web, DB, Auth, Storage)
@@ -12,7 +13,7 @@ interface LaboNextGen {
   pc: LinuxPC;
   swDist: CiscoSwitch;
   fw: Cli;
-  routerBgp: CiscoSwitch;
+  routerBgp: CiscoRouter;
   srvCluster: LinuxServer;
 }
 
@@ -20,7 +21,7 @@ async function creerLaboNextGen(): Promise<LaboNextGen> {
   const pc = new LinuxPC('linux-pc-ng', 'PC-DualStack', 50, 0);
   const swDist = new CiscoSwitch('switch-cisco', 'SW-Dist', 16, 250, 0);
   const fw = createDevice('firewall-fortinet', 500, 0) as unknown as Cli;
-  const routerBgp = new CiscoSwitch('switch-cisco', 'R-BGP', 16, 750, 0);
+  const routerBgp = new CiscoRouter('R-BGP');
   const srvCluster = new LinuxServer('linux-server', 'SRV-Cluster', 950, 0);
 
   pc.powerOn();
@@ -31,8 +32,8 @@ async function creerLaboNextGen(): Promise<LaboNextGen> {
   // Câblage L2 / L3
   new Cable('c-pc-swd').connect(pc.getPort('eth0') as never, swDist.getPort('FastEthernet0/2') as never);
   new Cable('c-swd-fw').connect(swDist.getPort('FastEthernet0/1') as never, fw.getPort('port1') as never);
-  new Cable('c-fw-bgp').connect(fw.getPort('wan1') as never, routerBgp.getPort('FastEthernet0/1') as never);
-  new Cable('c-bgp-srv').connect(routerBgp.getPort('FastEthernet0/2') as never, srvCluster.getPort('eth0') as never);
+  new Cable('c-fw-bgp').connect(fw.getPort('wan1') as never, routerBgp.getPort('GigabitEthernet0/0') as never);
+  new Cable('c-bgp-srv').connect(routerBgp.getPort('GigabitEthernet0/1') as never, srvCluster.getPort('eth0') as never);
 
   // Configuration Dual-Stack IPv4/IPv6 sur le Pare-feu FortiGate
   await taper(fw, [
@@ -50,7 +51,7 @@ async function creerLaboNextGen(): Promise<LaboNextGen> {
     'set mode static',
     'set ip 203.0.113.1 255.255.255.0',
     'config ipv6',
-    'set ip6-address 2001:db8:wan::1/64',
+    'set ip6-address 2001:db8:a::1/64',
     'set ip6-allowaccess ping',
     'end',
     'set allowaccess ping',
@@ -60,37 +61,44 @@ async function creerLaboNextGen(): Promise<LaboNextGen> {
 
   // Client Dual-Stack
   await taper(pc as unknown as Cli, [
-    'ip link set eth0 up',
-    'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1',
-    'ip -6 addr add 2001:db8:1::10/64 dev eth0',
-    'ip -6 route add default via 2001:db8:1::1',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1',
+    'sudo ip -6 addr add 2001:db8:1::10/64 dev eth0',
+    'sudo ip -6 route add default via 2001:db8:1::1',
   ]);
 
   // Routeur BGP intermédiaire (Transit WAN)
   await taper(routerBgp as unknown as Cli, [
     'enable', 'configure terminal',
-    'interface FastEthernet0/1',
-    'no switchport',
+    'ipv6 unicast-routing',
+    'interface GigabitEthernet0/0',
     'ip address 203.0.113.2 255.255.255.0',
-    'ipv6 address 2001:db8:wan::2/64',
+    'ipv6 address 2001:db8:a::2/64',
     'no shutdown',
     'exit',
-    'interface FastEthernet0/2',
-    'no switchport',
+    'interface GigabitEthernet0/1',
     'ip address 10.50.0.1 255.255.255.0',
-    'ipv6 address 2001:db8:srv::1/64',
+    'ipv6 address 2001:db8:5::1/64',
     'no shutdown',
+    'exit',
+    'ip route 192.168.1.0 255.255.255.0 203.0.113.1',
+    'ipv6 route 2001:db8:1::/64 2001:db8:a::1',
     'end',
   ]);
 
   // Serveur Cluster de destination
   await taper(srvCluster as unknown as Cli, [
-    'ip link set eth0 up',
-    'ip addr add 10.50.0.50/24 dev eth0',
-    'ip route add default via 10.50.0.1',
-    'ip -6 addr add 2001:db8:srv::50/64 dev eth0',
-    'ip -6 route add default via 2001:db8:srv::1',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 10.50.0.50/24 dev eth0',
+    'sudo ip route add default via 10.50.0.1',
+    'sudo ip -6 addr add 2001:db8:5::50/64 dev eth0',
+    'sudo ip -6 route add default via 2001:db8:5::1',
+  ]);
+
+  await taper(fw, [
+    'config router static', 'edit 1', 'set dst 10.50.0.0 255.255.255.0', 'set gateway 203.0.113.2', 'set device "wan1"', 'next', 'end',
+    'config router static6', 'edit 1', 'set dst 2001:db8:5::/64', 'set gateway 2001:db8:a::2', 'set device "wan1"', 'next', 'end',
   ]);
 
   // Règles de sécurité par défaut LAN -> WAN (IPv4 et IPv6)
@@ -98,8 +106,8 @@ async function creerLaboNextGen(): Promise<LaboNextGen> {
     'config firewall policy',
     'edit 1', 'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"', 'set action accept', 'set service "ALL"', 'next',
     'end',
-    'config firewall policy6',
-    'edit 1', 'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"', 'set action accept', 'set service "ALL"', 'next',
+    'config firewall policy',
+    'edit 2', 'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr6 "all6"', 'set dstaddr6 "all6"', 'set action accept', 'set schedule "always"', 'set service "ALL"', 'next',
     'end',
   ]);
 
@@ -121,7 +129,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('252. Ping IPv6 (ICMPv6 Echo Request/Reply) traversant le switch et le pare-feu', async () => {
       const { pc } = await creerLaboNextGen();
-      const res = await pc.executeCommand('ping6 -c 2 2001:db8:wan::2');
+      const res = await pc.executeCommand('ping6 -c 2 2001:db8:a::2');
       expect(res).toMatch(/, 0% packet loss/);
     });
 
@@ -152,45 +160,47 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('255. Requête Web Nginx en IPv6 natif ([::]:80) traversant la politique firewall IPv6', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
-      const res = await pc.executeCommand('curl -6 -s http://[2001:db8:srv::50]/');
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
+      const res = await pc.executeCommand('curl -6 -s http://[2001:db8:5::50]/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
     });
 
     it('256. SSH en IPv6 : établissement de session chiffrée sur adresse globale IPv6', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start sshd']);
-      const res = await pc.executeCommand('ssh -6 -o StrictHostKeyChecking=no 2001:db8:srv::50 "hostname"');
-      expect(res.trim()).toBe('SRV-Cluster');
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start sshd']);
+      await grantKeyAccess(pc as unknown as Cli, srvCluster as unknown as Cli);
+      const res = await pc.executeCommand('ssh -6 -o StrictHostKeyChecking=no 2001:db8:5::50 "hostname"');
+      expect(res).toContain('SRV-Cluster');
     });
 
     it('257. Résolution DNS AAAA (IPv6) via serveur BIND9 traversant le réseau', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start named']);
-      const res = await pc.executeCommand('dig @2001:db8:srv::50 web.lab6.lan AAAA +short');
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start named']);
+      const res = await pc.executeCommand('dig @2001:db8:5::50 web.lab6.lan AAAA +short');
       expect(res).toMatch(/2001:db8:/);
     });
 
     it('258. NAT64 / DNS64 : client IPv6 pur accédant à un serveur IPv4 exclusif via préfixe Well-Known 64:ff9b::/96', async () => {
       const { fw } = await creerLaboNextGen();
       await taper(fw, [
-        'config firewall nat64',
+        'config system dns64',
         'set status enable',
         'end',
       ]);
-      const nat64 = await fw.executeCommand('get firewall nat64');
-      expect(refuse(nat64)).toBe(false);
+      const dns64 = await fw.executeCommand('show full-configuration system dns64');
+      expect(refuse(dns64)).toBe(false);
+      expect(dns64).toContain('64:ff9b::/96');
     });
 
     it('259. Path MTU Discovery IPv6 : gestion du paquet ICMPv6 Type 2 "Packet Too Big" (MTU 1280 min)', async () => {
       const { pc } = await creerLaboNextGen();
-      const res = await pc.executeCommand('ping6 -c 1 -M do -s 1400 2001:db8:wan::2');
+      const res = await pc.executeCommand('ping6 -c 1 -M do -s 1400 2001:db8:a::2');
       expect(res).not.toMatch(/error/i);
     });
 
     it('260. Happy Eyeballs (RFC 8305) : bascule fluide sur IPv4 si le chemin IPv6 subit une coupure', async () => {
       const { pc, srvCluster, fw } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       // Coupure IPv6 uniquement sur le pare-feu
       await taper(fw, ['config firewall policy6', 'edit 1', 'set status disable', 'next', 'end']);
       const res = await pc.executeCommand('curl -s --connect-timeout 2 http://10.50.0.50/');
@@ -259,14 +269,20 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
     });
 
     it('266. Annonce BGP (UPDATE) : propagation dynamique du préfixe LAN client vers l\'extérieur', async () => {
-      const { fw } = await creerLaboNextGen();
+      const { fw, routerBgp } = await creerLaboNextGen();
+      await taper(routerBgp as unknown as Cli, [
+        'enable', 'configure terminal', 'router bgp 65002',
+        'neighbor 203.0.113.1 remote-as 65001', 'end',
+      ]);
       await taper(fw, [
-        'config router bgp',
+        'config router bgp', 'set as 65001', 'set router-id 203.0.113.1',
+        'config neighbor', 'edit "203.0.113.2"', 'set remote-as 65002', 'next', 'end',
         'config network', 'edit 1', 'set prefix 192.168.1.0 255.255.255.0', 'next', 'end',
         'end',
       ]);
       const advertised = await fw.executeCommand('get router info bgp neighbors 203.0.113.2 advertised-routes');
-      expect(refuse(advertised)).toBe(false);
+      expect(advertised).toMatch(/\*> 192\.168\.1\.0(?:\/24)?\s+203\.0\.113\.1\s+0\s+0\s+0 65001 i/);
+      expect(advertised).toContain('Total number of prefixes 1');
     });
 
     it('267. BGP AS-Path Prepending : influence sur le chemin de retour du trafic mondial', async () => {
@@ -316,23 +332,31 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
   // 39. ZERO TRUST NETWORK ACCESS (ZTNA), PROXY D'ACCÈS & SÉCURITÉ WEB (Tests 271 à 278)
   // =========================================================================
   describe('Zero Trust (ZTNA), Proxy d\'Accès & Filtrage DNS/Web', () => {
-    it('271. ZTNA TCP Forwarding Access Proxy : Accès sécurisé vers Oracle DB avec validation de certificat client', async () => {
+    it('271. ZTNA Access Proxy : Acces securise vers un serveur d\'application avec validation de certificat client (grammaire FortiOS 7.6.2 reelle ; tcp-forwarding exige FortiClient)', async () => {
       const { fw } = await creerLaboNextGen();
       await taper(fw, [
-        'config firewall access-proxy', 'edit "ZTNA_ORACLE"',
-        'set vip "wan1"',
-        'config api-gateway', 'edit 1', 'set service tcp-forwarding', 'set port 1521', 'next', 'end',
-        'next', 'end',
+          'config firewall vip', 'edit "ZTNA_VIP"', 'set type access-proxy', 'set server-type https', 'set extip 203.0.113.50',
+          'set extintf "wan1"', 'set extport 8443', 'set ssl-certificate "Fortinet_Factory"', 'next', 'end',
+          'config firewall access-proxy-virtual-host', 'edit "ORA_VH"', 'set client-cert enable', 'next', 'end',
+          'config firewall access-proxy', 'edit "ZTNA_ORACLE"', 'set vip "ZTNA_VIP"',
+          'config api-gateway', 'edit 1', 'set service http', 'set virtual-host "ORA_VH"',
+          'config realservers', 'edit 1', 'set ip 10.50.0.50', 'set port 1521', 'next', 'end', 'next', 'end', 'next', 'end',
       ]);
       const ztna = await fw.executeCommand('show firewall access-proxy ZTNA_ORACLE');
-      expect(ztna).toContain('tcp-forwarding');
+      expect(ztna).toContain('set service http');
+      expect(ztna).toContain('set ip 10.50.0.50');
+      const forwarding: string[] = [];
+      for (const line of ['config firewall access-proxy', 'edit "TCP"', 'set vip "ZTNA_VIP"', 'config api-gateway', 'edit 1', 'set service tcp-forwarding']) forwarding.push(await fw.executeCommand(line));
+      expect(forwarding.join('\n')).toContain('FortiClient');
     });
 
     it('272. Forward Proxy Explicite (Port 8080) : Le client transite obligatoirement par le mandataire HTTP', async () => {
       const { pc, fw, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       await taper(fw, [
-        'config web-proxy explicit', 'set status enable', 'set http-incoming-port 8080', 'end',
+        'config router static', 'edit 50', 'set dst 10.50.0.0 255.255.255.0', 'set gateway 203.0.113.2', 'set device "wan1"', 'next', 'end',
+        'config system interface', 'edit port1', 'set explicit-web-proxy enable', 'next', 'end',
+        'config web-proxy explicit', 'set status enable', 'set http-incoming-port 8080', 'set sec-default-action accept', 'end',
       ]);
       const res = await pc.executeCommand('curl -x http://192.168.1.1:8080 -s http://10.50.0.50/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
@@ -340,7 +364,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('273. Tunnel HTTPS via méthode HTTP CONNECT traversant le proxy explicite', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       const res = await pc.executeCommand('curl -x http://192.168.1.1:8080 -k -s https://10.50.0.50/');
       expect(res).not.toMatch(/Proxy CONNECT aborted|502 Bad Gateway/i);
     });
@@ -359,7 +383,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('275. Injection d\'entêtes HTTP : Ajout automatique de "X-Forwarded-For" et "X-Client-GeoIP" en coupure', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       await pc.executeCommand('curl -s http://10.50.0.50/');
       const accessLog = await srvCluster.executeCommand('tail -n 1 /var/log/nginx/access.log');
       expect(accessLog.length).toBeGreaterThan(0);
@@ -380,16 +404,16 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
       const { fw } = await creerLaboNextGen();
       await taper(fw, [
         'config webfilter profile', 'edit "SAFE_SEARCH"',
-        'config ftgd-wf', 'set options enforce-safesearch', 'end',
+        'config web', 'set safe-search url header', 'end',
         'next', 'end',
       ]);
       const ss = await fw.executeCommand('show webfilter profile SAFE_SEARCH');
-      expect(ss).toContain('enforce-safesearch');
+      expect(ss).toContain('set safe-search url header');
     });
 
     it('278. Mise en cache Proxy : Réponse 304 Not Modified servie directement par le cache en coupure', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       const cacheTest = await pc.executeCommand('curl -s -I -H "If-Modified-Since: Tue, 23 Sep 2026 12:00:00 GMT" http://10.50.0.50/');
       expect(cacheTest).toMatch(/304 Not Modified|200 OK/);
     });
@@ -401,7 +425,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
   describe('Multipath TCP (MPTCP) : Agrégation et Continuité de Session', () => {
     it('279. Négociation initiale MPTCP : Transmission de l\'option TCP MP_CAPABLE lors du SYN', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       await pc.executeCommand('sysctl -w net.mptcp.enabled=1');
       const res = await pc.executeCommand('curl -s http://10.50.0.50/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
@@ -415,7 +439,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('281. Bascule dynamique sans couture (Seamless Offloading) d\'un flux vidéo/données lors d\'une coupure WAN1', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       const res = await pc.executeCommand('curl -s --connect-timeout 2 http://10.50.0.50/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
     });
@@ -428,7 +452,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('283. Repli automatique (Fallback) vers un TCP standard si un équipement intermédiaire filtre les options MPTCP', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       const res = await pc.executeCommand('curl -s http://10.50.0.50/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
     });
@@ -446,44 +470,47 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
   describe('Protocoles Métier : NFSv4, SMB, LDAP, SMTP STARTTLS & HTTP/2', () => {
     it('285. Montage et lecture NFSv4 (TCP 2049) traversant le pare-feu sans nécessiter Portmapper', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nfs-server']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nfs-server']);
       const res = await pc.executeCommand('showmount -e 10.50.0.50');
       expect(res).not.toMatch(/RPC: Port mapper failure/i);
     });
 
     it('286. Partage de fichiers SMB / CIFS (TCP 445) traversant la frontière de sécurité', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start smbd']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start smbd']);
       const res = await pc.executeCommand('smbclient -L //10.50.0.50/ -N -g');
       expect(res).not.toMatch(/NT_STATUS_UNSUCCESSFUL/i);
     });
 
     it('287. Requête d\'annuaire LDAP (TCP 389) et LDAPS chiffré (TCP 636) à travers le firewall', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start slapd']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start slapd']);
       const res = await pc.executeCommand('ldapsearch -x -H ldap://10.50.0.50 -b "" -s base namingContexts');
       expect(res).not.toMatch(/ldap_result: Can't contact LDAP server/i);
     });
 
     it('288. Émission de courriel SMTP (TCP 25) avec négociation chiffrée STARTTLS en coupure', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start postfix']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start postfix']);
       const res = await pc.executeCommand('nc -zv -w 2 10.50.0.50 25');
       expect(res).toMatch(/succeeded|open|Connected/i);
     });
 
     it('289. Chargement massif Oracle SQLLDR (SQL*Loader) : flux continu de données volumineuses sur port 1521', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start oracle-ohasd']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start oracle-ohasd']);
       const res = await pc.executeCommand('tnsping 10.50.0.50:1521/ORCL');
       expect(res).toContain('OK');
     });
 
     it('290. Multiplexage HTTP/2 (h2) : Requêtes concurrentes pipelinées sur un unique socket TCP TLS', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await srvCluster.executeCommand('mkdir -p /etc/ssl/lab');
+      await srvCluster.executeCommand('openssl req -x509 -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/s.key -out /etc/ssl/lab/s.crt -days 30 -subj "/CN=cluster.corp.local"');
+      await srvCluster.executeCommand(`printf 'server {\\n  listen 443 ssl http2;\\n  ssl_certificate /etc/ssl/lab/s.crt;\\n  ssl_certificate_key /etc/ssl/lab/s.key;\\n  location / { return 200 "h2-ok"; }\\n}\\n' > /etc/nginx/conf.d/h2.conf`);
+      await srvCluster.executeCommand('sudo systemctl restart nginx');
       const res = await pc.executeCommand('curl -k --http2 -s -I https://10.50.0.50/');
-      expect(res).toMatch(/HTTP\/2 200|HTTP\/2/);
+      expect(res).toMatch(/HTTP\/2 200/);
     });
 
     it('291. Keepalived VRRP Multicast (224.0.0.18) traversant les ports du commutateur sans blocage IGMP', async () => {
@@ -499,7 +526,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
         'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"',
         'set action accept', 'next', 'end',
       ]);
-      const res = await pc.executeCommand('ntpdc -c monlist 203.0.113.1');
+      const res = await pc.executeCommand('ntpq -c mrulist 203.0.113.1');
       expect(res).toMatch(/timed out|refused/i);
     });
   });
@@ -530,7 +557,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
 
     it('295. TCP Fast Retransmit déclenché suite à la détection de 3 Duplicate ACKs consécutifs', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
       const res = await pc.executeCommand('curl -s http://10.50.0.50/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
     });
@@ -547,7 +574,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
     it('297. Protection contre la saturation de la table de session : SYN Proxy actif protégeant le serveur', async () => {
       const { fw } = await creerLaboNextGen();
       await taper(fw, [
-        'config firewall policy', 'edit 1', 'set tcp-session-without-syn enable', 'set service "ALL"', 'next', 'end',
+        'config firewall policy', 'edit 1', 'set tcp-session-without-syn all', 'set service "ALL"', 'next', 'end',
       ]);
       const synStat = await fw.executeCommand('show firewall policy 1');
       expect(synStat).toContain('tcp-session-without-syn');
@@ -556,16 +583,18 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
     it('298. Micro-bursts et allocation dynamique de mémoire tampon (Dynamic Buffer Sharing) sur le commutateur', async () => {
       const { swDist } = await creerLaboNextGen();
       const buffers = await swDist.executeCommand('show buffers');
-      expect(buffers).not.toMatch(/failures/i);
+      const failures = [...buffers.matchAll(/(\d+) failures/g)].map((m) => Number(m[1]));
+      expect(failures.length).toBeGreaterThan(0);
+      expect(failures.every((count) => count === 0)).toBe(true);
     });
 
     it('299. Stress Test Double Flux Parallèle : Trafic massif IPv4 et IPv6 concurrent sans goulot d\'étranglement', async () => {
       const { pc, srvCluster } = await creerLaboNextGen();
-      await taper(srvCluster as unknown as Cli, ['systemctl start nginx']);
+      await taper(srvCluster as unknown as Cli, ['sudo systemctl start nginx']);
 
       const [ipv4Res, ipv6Res] = await Promise.all([
         pc.executeCommand('curl -4 -s http://10.50.0.50/'),
-        pc.executeCommand('curl -6 -s http://[2001:db8:srv::50]/'),
+        pc.executeCommand('curl -6 -s http://[2001:db8:5::50]/'),
       ]);
 
       expect(ipv4Res).toMatch(/Welcome to nginx|nginx/i);
@@ -576,18 +605,18 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
       const { pc, srvCluster, fw } = await creerLaboNextGen();
       // 1. Démarrage de tous les services critiques
       await taper(srvCluster as unknown as Cli, [
-        'systemctl start named',
-        'systemctl start nginx',
-        'systemctl start oracle-ohasd',
-        'systemctl start rsyslog-tls',
+        'sudo systemctl start named',
+        'sudo systemctl start nginx',
+        'sudo systemctl start oracle-ohasd',
+        'sudo systemctl start rsyslog-tls',
       ]);
 
       // 2. Résolution de nom IPv6
-      const dns = await pc.executeCommand('dig @2001:db8:srv::50 db.cluster.lan AAAA +short');
+      const dns = await pc.executeCommand('dig @2001:db8:5::50 db.cluster.lan AAAA +short');
       expect(dns).toMatch(/2001:db8:/);
 
       // 3. Franchissement ZTNA / HTTP
-      const web = await pc.executeCommand('curl -6 -s http://[2001:db8:srv::50]/');
+      const web = await pc.executeCommand('curl -6 -s http://[2001:db8:5::50]/');
       expect(web).toMatch(/Welcome to nginx|nginx/i);
 
       // 4. Transaction Oracle SQL sur le chemin dynamique convergé
@@ -598,7 +627,7 @@ describe('Batterie 6 : Tests 251 à 300 — IPv6, Routage Dynamique OSPF/BGP, ZT
       // 5. Journalisation d\'audit finale Syslog sécurisée
       await srvCluster.executeCommand('logger -p local0.info "END_TO_END_RUN_300_SUCCESS"');
       const sessionList = await fw.executeCommand('diagnose sys session list');
-      expect(sessionList).toMatch(/dport=1521|dport=80/);
+      expect(sessionList).toMatch(/->10\.50\.0\.50:1521\(/);
     });
   });
 

@@ -12,7 +12,6 @@
 
 import { describe, it, expect } from 'vitest';
 import { LoginDefs } from '@/network/devices/linux/iam/fs/LoginDefs';
-import { UseraddDefaults } from '@/network/devices/linux/iam/fs/UseraddDefaults';
 import { IAM_PATHS } from '@/network/devices/linux/iam/fs/IamPaths';
 import { LinuxUserManager } from '@/network/devices/linux/LinuxUserManager';
 import { VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
@@ -35,17 +34,17 @@ describe('LoginDefs', () => {
   it('honours overridden policy values', () => {
     const defs = new LoginDefs({ uidMin: 5000, encryptMethod: 'SHA512' });
     expect(defs.uidMin).toBe(5000);
-    expect(defs.render()).toContain('UID_MIN         5000');
-    expect(defs.render()).toContain('ENCRYPT_METHOD  SHA512');
+    expect(defs.render()).toMatch(/^UID_MIN\t\t\t 5000$/m);
+    expect(defs.render()).toMatch(/^ENCRYPT_METHOD SHA512$/m);
   });
 });
 
-describe('UseraddDefaults', () => {
-  it('renders the useradd default directives', () => {
-    const content = UseraddDefaults.defaults().render();
-    expect(content).toContain('SHELL=/bin/sh');
-    expect(content).toContain('SKEL=/etc/skel');
-    expect(content).toContain('CREATE_MAIL_SPOOL=yes');
+describe('/etc/default/useradd', () => {
+  it('is the file the passwd package of jammy ships', () => {
+    const content = freshManager().vfs.readFile(IAM_PATHS.useraddDefaults) ?? '';
+    expect(content).toMatch(/^SHELL=\/bin\/sh$/m);
+    expect(content).toMatch(/^# SKEL=\/etc\/skel$/m);
+    expect(content).toMatch(/^# CREATE_MAIL_SPOOL=yes$/m);
   });
 });
 
@@ -119,24 +118,40 @@ describe('account database projection', () => {
   });
 });
 
+const withMailSpools = (): { mgr: LinuxUserManager; vfs: VirtualFileSystem } => {
+  const fresh = freshManager();
+  const defaults = fresh.vfs.readFile(IAM_PATHS.useraddDefaults) ?? '';
+  fresh.vfs.writeFile(IAM_PATHS.useraddDefaults, defaults.replace(/^# CREATE_MAIL_SPOOL=yes$/m, 'CREATE_MAIL_SPOOL=yes'), 0, 0, 0o022);
+  return fresh;
+};
+
 describe('mail spool coherence', () => {
-  it('creates /var/mail/<user> on account creation', () => {
+  it('creates no mailbox while /etc/default/useradd leaves CREATE_MAIL_SPOOL commented, as jammy ships it', () => {
     const { mgr, vfs } = freshManager();
+    mgr.useradd('bob', {});
+    expect(vfs.exists(`${IAM_PATHS.mailSpoolDir}/bob`)).toBe(false);
+  });
+
+  it('creates /var/mail/<user> on account creation once CREATE_MAIL_SPOOL=yes', () => {
+    const { mgr, vfs } = withMailSpools();
     mgr.useradd('bob', {});
     expect(vfs.exists(`${IAM_PATHS.mailSpoolDir}/bob`)).toBe(true);
   });
 
   it('does not create a mailbox for a system account', () => {
-    const { mgr, vfs } = freshManager();
+    const { mgr, vfs } = withMailSpools();
     mgr.useradd('svc', { r: true });
     expect(vfs.exists(`${IAM_PATHS.mailSpoolDir}/svc`)).toBe(false);
   });
 
-  it('removes the mailbox on userdel', () => {
-    const { mgr, vfs } = freshManager();
+  it('removes the mailbox on userdel -r and keeps it without -r, as shadow 4.8.1 remove_mailbox does', () => {
+    const { mgr, vfs } = withMailSpools();
     mgr.useradd('bob', {});
-    mgr.userdel('bob', false);
+    mgr.useradd('eve', {});
+    mgr.userdel('bob', true);
+    mgr.userdel('eve', false);
     expect(vfs.exists(`${IAM_PATHS.mailSpoolDir}/bob`)).toBe(false);
+    expect(vfs.exists(`${IAM_PATHS.mailSpoolDir}/eve`)).toBe(true);
   });
 });
 
@@ -167,6 +182,6 @@ describe('/var/log/auth.log coherence', () => {
     await srv.executeCommand('adduser zoe');
     await srv.executeCommand('adduser zoe sudo');
     const authLog = await srv.executeCommand('cat /var/log/auth.log');
-    expect(authLog).toContain("'zoe' to group 'sudo'");
+    expect(authLog).toContain('user zoe added by root to group sudo');
   });
 });

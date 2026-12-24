@@ -156,15 +156,15 @@ describe('V$CONTROLFILE_RECORD_SECTION compte, il n invente pas', () => {
 
   it('un tempfile n est pas compte parmi les datafiles sauvegardes', () => {
     rman('BACKUP DATABASE;');
-    expect(count('v$backup_datafile')).toBe(count('v$datafile'));
+    expect(count('(SELECT * FROM v$backup_datafile WHERE file# > 0)')).toBe(count('v$datafile'));
     expect(lab.sql(lab.prod, 'SELECT name FROM v$backup_datafile;')).not.toContain('temp01.dbf');
   });
 
   it('NON-REGRESSION — RECORDS_TOTAL reste l allocation du vrai fichier de controle', () => {
-    expect(recordsTotal('DATAFILE')).toBe(200);
-    expect(recordsTotal('TABLESPACE')).toBe(12);
-    expect(recordsTotal('BACKUP SET')).toBe(4096);
+    expect(recordsTotal('DATAFILE')).toBe(100);
+    expect(recordsTotal('TABLESPACE')).toBe(100);
+    expect(recordsTotal('BACKUP SET')).toBe(1700);
     rman('BACKUP DATABASE;');
-    expect(recordsTotal('BACKUP SET')).toBe(4096);
+    expect(recordsTotal('BACKUP SET')).toBe(1700);
   });
 });

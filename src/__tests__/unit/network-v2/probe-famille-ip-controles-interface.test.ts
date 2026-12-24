@@ -290,9 +290,9 @@ describe('sur un Catalyst, `no ip unreachables` fait vraiment taire l ICMP', () 
       'switchport mode access', 'switchport access vlan 10', 'exit',
       'interface Vlan10', 'ip address 10.0.0.1 255.255.255.0', 'no shutdown', 'end',
     ]);
-    await jouer(pc as unknown as Cli, ['ip link set eth0 up']);
+    await jouer(pc as unknown as Cli, ['sudo ip link set eth0 up']);
     pc.getPort('eth0')!.configureIP(new IPAddress('10.0.0.2'), new SubnetMask('255.255.255.0'));
-    await jouer(pc as unknown as Cli, ['ip route add default via 10.0.0.1']);
+    await jouer(pc as unknown as Cli, ['sudo ip route add default via 10.0.0.1']);
     return { sw, pc };
   }
 

@@ -19,7 +19,7 @@ import { DelayQuantile } from './DelayQuantile';
 import { SampleFilter } from './SampleFilter';
 import {
   ChronySelector, DEFAULT_SELECTION_PARAMETERS, type CombinedReference, type SelectionInput,
-  type SelectionParameters, type SourceVerdict,
+  type SelectionParameters, type SourceVerdict, type DaemonLog,
 } from './ChronySelection';
 import { timestampFromMs, timestampToMs, timestampDifferenceMs, NTP_TIMESTAMP_ZERO, type NtpTimestamp } from './timestamp';
 import {
@@ -75,6 +75,8 @@ export interface NtpHost {
 const SMOOTH_REFERENCE_ID = '83.77.79.79';
 const SLEW_TICK_MS = 1000;
 const EXTERNAL_STEP_DETECTION_MS = 10_000;
+const DEFAULT_LOG_CHANGE_SEC = 1.0;
+const MAX_DRIFTFILE_AGE_SEC = 3600;
 
 interface UdpPorts { readonly source: number; readonly destination: number }
 
@@ -126,6 +128,9 @@ function applyAssociationOptions(
   if (options.online !== undefined) association.online = options.online;
   association.hpoll = Math.max(Math.min(association.hpoll, association.maxpoll), association.minpoll);
 }
+
+const KERNEL_ERROR_GROWTH_MICROS = 500;
+const KERNEL_MAX_ERROR_MICROS = 16_000_000;
 
 export class NtpAgent {
   private config: NtpConfig = createDefaultNtpConfig();
@@ -406,7 +411,7 @@ export class NtpAgent {
     return this.smoothing === null ? 0 : this.smoothing.offsetAt(this.now() / 1000) * 1000;
   }
 
-  private setClockOffset(offsetMs: number, kind: 'slew' | 'step' = 'slew'): void {
+  private setClockOffset(offsetMs: number, kind: 'slew' | 'step' = 'slew'): number {
     const delta = offsetMs - this.config.offsetMs;
     if (this.smoothing !== null) {
       const cooked = this.now() / 1000;
@@ -414,10 +419,61 @@ export class NtpAgent {
       else this.smoothing.adjust(cooked, -delta / 1000, 0, this.reference.skew());
     }
     if (delta !== 0) for (const a of this.config.associations.values()) a.statistics.correctOffset(delta / 1000);
+    let steppedMs = 0;
     if (kind === 'slew' && this.profile.pollModel === 'chrony') this.accrueSlew(delta);
-    else this.stepHostClock(delta + this.takeOutstandingSlew());
+    else {
+      steppedMs = delta + this.takeOutstandingSlew();
+      this.stepHostClock(steppedMs);
+    }
     this.config.offsetMs = offsetMs;
     if (kind === 'step' || this.profile.pollModel === 'chrony') this.shiftStoredOffsets(delta);
+    return steppedMs;
+  }
+
+  private daemonLog: DaemonLog | null = null;
+  private logChangeThresholdSec = DEFAULT_LOG_CHANGE_SEC;
+  private driftFileWriter: ((frequencyPpm: number, skewPpm: number) => void) | null = null;
+  private driftFileAgeSec = 0;
+
+  setDaemonLog(log: DaemonLog | null): void {
+    this.daemonLog = log;
+    this.selector.setLog(log);
+  }
+
+  setSourceNamer(namer: (address: string) => string): void { this.selector.setSourceNamer(namer); }
+
+  setLogChangeThreshold(seconds: number): void { this.logChangeThresholdSec = seconds; }
+
+  setDriftFileWriter(writer: ((frequencyPpm: number, skewPpm: number) => void) | null): void {
+    this.driftFileWriter = writer;
+    this.driftFileAgeSec = 0;
+  }
+
+  writeDriftFile(): void {
+    this.driftFileWriter?.(this.reference.frequency() * 1e6, this.reference.skew() * 1e6);
+  }
+
+  private ageDriftFile(updateIntervalSec: number): void {
+    if (this.driftFileWriter === null) return;
+    this.driftFileAgeSec += updateIntervalSec;
+    if (this.driftFileAgeSec < MAX_DRIFTFILE_AGE_SEC) return;
+    this.writeDriftFile();
+    this.driftFileAgeSec = 0;
+  }
+
+  private logReferenceUpdate(offsetMs: number, steppedMs: number | null): void {
+    if (Math.abs(offsetMs / 1000) > this.logChangeThresholdSec) {
+      this.daemonLog?.('warning', `System clock wrong by ${(offsetMs / 1000).toFixed(6)} seconds`);
+    }
+    if (steppedMs !== null) this.daemonLog?.('warning', `System clock was stepped by ${(steppedMs / 1000).toFixed(6)} seconds`);
+  }
+
+  makeStep(): number {
+    const correctionMs = this.takeOutstandingSlew();
+    if (correctionMs !== 0) this.stepHostClock(correctionMs);
+    if (this.smoothing !== null) this.smoothing.stepped(this.now() / 1000, 0);
+    this.daemonLog?.('warning', `System clock was stepped by ${(correctionMs / 1000).toFixed(6)} seconds`);
+    return correctionMs;
   }
 
   private stepHostClock(deltaMs: number): void {
@@ -515,7 +571,7 @@ export class NtpAgent {
         this.arm(a);
       }
     }
-    this.reference.reset();
+    this.reference.forgetLastUpdate();
     const wasSelected = this.selector.selected() !== null;
     this.selector.clear();
     if (wasSelected || this.profile.pollModel !== 'chrony') this.reselect();
@@ -569,6 +625,14 @@ export class NtpAgent {
   setReglagesDiscipline(r: ReglagesDiscipline): void { this.reglagesDiscipline = r; }
   getEtatHorloge(): Readonly<EtatHorloge> { return this.horloge.etat; }
 
+  restart(): void {
+    this.config.startedAtMs = simulationNowMs();
+    for (const a of this.config.associations.values()) resetPeer(a, this.config.system, this.config.startedAtMs);
+    this.resetSources();
+    this.restartDiscipline();
+    if (this.config.enabled) this.armAll();
+  }
+
   restartDiscipline(): void {
     this.horloge = {
       etat: { ...creerEtatHorloge(), offsetApplique: this.horloge.etat.offsetApplique },
@@ -580,13 +644,6 @@ export class NtpAgent {
     return this.horloge.derniereDecision;
   }
 
-  /**
-   * Forcer un saut : `chronyc makestep`, `w32tm /resync /force`.
-   *
-   * Elle existe parce qu'un operateur doit pouvoir passer outre la
-   * discipline — c'est tout l'objet de la commande — et elle n'a d'effet
-   * que s'il y a un ecart a rattraper.
-   */
   forcerSaut(): boolean {
     const now = simulationNowMs();
     const reachable = [...this.config.associations.values()].filter((a) => a.reach !== 0 && a.stratum < NTP_MAX_STRATUM);
@@ -1649,7 +1706,8 @@ export class NtpAgent {
     system.updateMs = best.updateMs;
     system.offsetMs = combined.offsetMs;
     system.jitterMs = combined.jitterMs;
-    this.setClockOffset(this.horloge.etat.offsetApplique, decision.quoi === 'step' ? 'step' : 'slew');
+    const steppedMs = this.setClockOffset(this.horloge.etat.offsetApplique, decision.quoi === 'step' ? 'step' : 'slew');
+    if (reference !== undefined) this.logReferenceUpdate(combined.offsetMs, decision.quoi === 'step' ? steppedMs : null);
     if (decision.quoi === 'step') {
       system.stepCount++;
       system.poll = NTP_MIN_POLL;
@@ -1682,6 +1740,7 @@ export class NtpAgent {
     system.peerIp = best.serverIp;
     this.config.lastSyncMs = now;
     this.recordReference(best, now, reference);
+    if (reference !== undefined) this.ageDriftFile(this.reference.updateInterval());
     this.adjustSystemPoll(combined.offsetMs);
     if (!wasSynchronized || peerChanged) {
       this.getBus().publish({
@@ -1702,6 +1761,14 @@ export class NtpAgent {
   getReference(): ReferenceTracking { return this.reference; }
 
   getRootDispersionMs(): number { return this.currentRootDispersionMs(); }
+
+  kernelMaxErrorMicros(): number | null {
+    if (!this.isSynced()) return null;
+    const { system, lastSyncMs } = this.config;
+    const sinceUpdate = Math.max(0, Math.floor((simulationNowMs() - lastSyncMs) / 1000));
+    const micros = Math.floor((system.rootDelayMs / 2 + system.rootDispersionMs) * 1000) + KERNEL_ERROR_GROWTH_MICROS * sinceUpdate;
+    return micros >= KERNEL_MAX_ERROR_MICROS ? null : micros;
+  }
 
   getPrecisionExponent(): number { return this.config.system.precision; }
 

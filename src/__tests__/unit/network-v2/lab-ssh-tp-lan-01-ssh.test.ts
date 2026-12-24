@@ -127,7 +127,7 @@ describe('ssh: the exit status of the remote command is the exit status of ssh',
   });
 
   it('Linux client, refused login: status 255', async () => {
-    const out = await lan.run('PC2', `sshpass -p x ssh ${NOCHECK} bob@${lan.ip('PC6')} hostname; echo rc=$?`);
+    const out = await lan.run('PC2', `sshpass -p x ssh ${NOCHECK} -o NumberOfPasswordPrompts=1 bob@${lan.ip('PC6')} hostname; echo rc=$?`);
     expect(out).toContain('rc=255');
   });
 
@@ -146,9 +146,9 @@ describe('ssh: the exit status of the remote command is the exit status of ssh',
 
 describe('ssh: each profile gets exactly the rights of its account', () => {
   it('Linux target: the sudoer elevates, the plain user does not', async () => {
-    const alice = await lan.withPassword('PC11', remote('PC11', 'alice', 'PC6', 'sudo -n true; echo rc=$?'), 'alice');
+    const alice = await lan.withPassword('PC11', remote('PC11', 'alice', 'PC6', 'echo alice | sudo -S true; echo rc=$?'), 'alice');
     expect(alice).toContain('rc=0');
-    const bob = await lan.withPassword('PC11', remote('PC11', 'bob', 'PC6', 'sudo -n true; echo rc=$?'), 'bob');
+    const bob = await lan.withPassword('PC11', remote('PC11', 'bob', 'PC6', 'echo bob | sudo -S true; echo rc=$?'), 'bob');
     expect(bob).not.toContain('rc=0');
     expect(bob).toMatch(/not in the sudoers file|a password is required/);
   });
@@ -197,18 +197,18 @@ describe('ssh: authentication refusals', () => {
     const out = lan.platform(client) === 'linux'
       ? await lan.run(client, `sshpass -p nope ${command}`)
       : await lan.run(client, command, 'nope\nnope\nnope\n');
-    expect(out).toContain(`bob@${lan.ip(server)}: Permission denied (publickey,password).`);
+    expect(out).toContain(lan.passwordRefusal(client, 'bob', server));
     expect(out).not.toContain(server);
   });
 
   it.each(CROSS_PLATFORM)('%s -> %s: an account that does not exist is refused the same way', async (client, server) => {
     const out = await lan.withPassword(client, remote(client, 'zed', server, 'hostname'), 'alice');
-    expect(out).toContain(`zed@${lan.ip(server)}: Permission denied (publickey,password).`);
+    expect(out).toContain(lan.passwordRefusal(client, 'zed', server));
   });
 
   it('the disabled Windows account carl is refused, however good the password', async () => {
     const out = await lan.withPassword('PC2', remote('PC2', 'carl', 'PC1', 'hostname'), 'carl');
-    expect(out).toContain(`carl@${lan.ip('PC1')}: Permission denied (publickey,password).`);
+    expect(out).toContain(lan.passwordRefusal('PC2', 'carl', 'PC1'));
   });
 
   it('the Linux account carl, whose shell is nologin, is told so and runs nothing', async () => {
@@ -242,9 +242,9 @@ describe('ssh: authentication refusals', () => {
 });
 
 describe('ssh: reachability and the way a connection fails', () => {
-  it.each(CROSS_PLATFORM)('%s -> %s: a closed port is refused', async (client, server) => {
+  it.each(CROSS_PLATFORM)('%s -> %s: a closed port is refused by Linux and left unanswered by the Windows firewall', async (client, server) => {
     const out = await lan.run(client, `ssh ${NOCHECK} -p 2299 alice@${lan.ip(server)} hostname`);
-    expect(out).toContain(`ssh: connect to host ${lan.ip(server)} port 2299: Connection refused`);
+    expect(out).toContain(`ssh: connect to host ${lan.ip(server)} port 2299: ${lan.platform(server) === 'windows' ? 'Connection timed out' : 'Connection refused'}`);
   });
 
   it('a machine without an address on the path is unreachable', async () => {
@@ -252,10 +252,10 @@ describe('ssh: reachability and the way a connection fails', () => {
     expect(out).toMatch(/ssh: connect to host 192\.168\.77\.7 port 22: (No route to host|Connection timed out|Network is unreachable)/);
   });
 
-  it('a stopped sshd refuses, a restarted one answers again (Windows server)', async () => {
+  it('a stopped sshd no longer answers, a restarted one does (Windows server)', async () => {
     await lan.asWindowsAdministrator('PC3', ['net stop sshd']);
     const down = await lan.withPassword('PC2', remote('PC2', 'alice', 'PC3', 'hostname'), 'alice');
-    expect(down).toContain('Connection refused');
+    expect(down).toContain('Connection timed out');
     await lan.asWindowsAdministrator('PC3', ['net start sshd']);
     const up = await lan.withPassword('PC2', remote('PC2', 'alice', 'PC3', 'hostname'), 'alice');
     expect(lastLine(up)).toBe('PC3');

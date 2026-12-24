@@ -56,7 +56,7 @@ import type { IPAddress, IPv6Address } from '@/network/core/types';
 import type { DnsMessage } from '@/network/dns/wire/DnsMessage';
 import { RRType, DnsClass } from '@/network/dns/wire/RRType';
 import {
-  buildLegacyQueryMessage, buildLegacyResponseMessage, nextDnsTransactionId,
+  buildLegacyQueryMessage, buildLegacyResponseMessage, nextDnsTransactionId, rrTypeFromName,
 } from '@/network/dns/compat/DnsWireCompat';
 import type { DnsRecord } from '@/network/dns/compat/DnsWireCompat';
 import {
@@ -162,7 +162,7 @@ export class MdnsAgent {
 
   setClock(fn: () => number): void { this.nowMs = fn; }
 
-  constructor(private readonly host: EndHost) {}
+  constructor(private readonly host: EndHost, private readonly mayAnswer: (source: string) => boolean = () => true) {}
 
   /** Le registre DNS-SD de cet hôte (RFC 6763). */
   services(): DnsSdRegistry { return this.sd; }
@@ -453,10 +453,10 @@ export class MdnsAgent {
   }
 
   private respond(
-    query: DnsMessage, _sourceIP: IPAddress | IPv6Address, sourcePort: number,
+    query: DnsMessage, sourceIP: IPAddress | IPv6Address, sourcePort: number,
   ): McastDnsReply | null {
     const question = query.questions[0];
-    if (!question) return null;
+    if (!question || !this.mayAnswer(sourceIP.toString())) return null;
     const asked = question.qname.toLowerCase().replace(/\.$/, '');
 
     // §8.2 — deux hôtes qui sondent le même nom en même temps ne peuvent
@@ -613,6 +613,17 @@ export class MdnsAgent {
     });
     if (!query) return [];
     return queryMulticastDns(this.host, MDNS_BINDING, query, timeoutMs, { firstOnly: true });
+  }
+
+  async query(name: string, qtype: string, timeoutMs: number = MDNS_TIMEOUT_MS): Promise<readonly ResourceRecord<ResourceRecordData>[]> {
+    const asked = name.toLowerCase().replace(/\.$/, '');
+    if (!isLocalName(asked)) return [];
+    const wanted = rrTypeFromName(qtype);
+    const responses = await this.askLink(asked, qtype, timeoutMs);
+    return responses
+      .flatMap(({ answers }) => answers)
+      .filter((rr) => rr.name.toLowerCase().replace(/\.$/, '') === asked && (wanted === RRType.ANY || rr.data.type === wanted))
+      .map((rr) => ({ ...rr, rrClass: rr.rrClass & ~MDNS_CACHE_FLUSH }));
   }
 
   /** Interroge le lien pour un nom `.local`. */

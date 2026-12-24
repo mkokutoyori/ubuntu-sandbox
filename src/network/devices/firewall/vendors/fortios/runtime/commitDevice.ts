@@ -1,3 +1,7 @@
+import { IPv6Address } from '@/network/core/types';
+import { Nat64Prefix } from '@/network/nat/nat64/Nat64Prefix';
+import { fortiLogStamp } from '../diag/timeCommands';
+import type { SearchEngineMode } from '../../../inspection/SearchEngines';
 import { resolveFortiTimezone } from '../schema/timezones';
 import { isSessionDirtyMode } from '../../../session/SessionDirty';
 import { FortiMessages } from '../FortiMessages';
@@ -12,7 +16,7 @@ import { identityCommitHandlers } from '../commit/identityCommits';
 import { vpnCommitHandlers } from '../commit/vpnCommits';
 import {
   applyBalancedVipToFirewall, applyCentralSnatToFirewall, applyFqdnVipToFirewall,
-  applyVipToFirewall, categoryEntry,
+  applyVipToFirewall, applyVip6ToFirewall, applyNat64VipToFirewall, applyNat46VipToFirewall, applyIpPool6ToFirewall, categoryEntry,
   centralSnatRuleId,
   filterTable, untrustedCertAction, urlEntry, utmAction, vipRuleId,
 } from '../commit/objectCommits';
@@ -21,11 +25,21 @@ import { makeIpPool, type IpPoolType } from '../../../nat/IpPool';
 import { proxyOwnerKey } from '../../../Firewall';
 import { passwordHistoryRefusal, passwordHistoryThreshold } from '../schema/passwordPolicy';
 
+const DNS64_PREFIX_LENGTH = 96;
+
+function applyComposedProxies(fw: Firewall, vipName: string): string | void {
+  for (const proxy of fw.getAccessProxies().proxiesOfVip(vipName)) {
+    const patch = fw.getAccessProxies().compose(proxy.name);
+    if (patch !== undefined) return applyBalancedVipToFirewall(fw, patch);
+  }
+}
+
 export function buildCommitDevice(
   fw: Firewall, environment: FortiSchemaEnvironment,
 ): FortiCommitDevice {
   return {
       applyInterface(name, patch) {
+        if (patch.type === 'vlan' && patch.parent && patch.vlanId) fw.declareVlanInterface(name, patch.parent, patch.vlanId);
         if (patch.vdom) fw.assignInterfaceToVdom(name, patch.vdom);
         if (patch.addressingMode) fw.getDhcp().setClientMode(name, patch.leasePolicy ?? null);
         if (patch.dhcpClient) fw.getDhcp().setClientOptions(name, patch.dhcpClient);
@@ -34,6 +48,8 @@ export function buildCommitDevice(
         if (patch.up !== undefined) fw.setInterfaceUp(name, patch.up);
         if (patch.allowAccess) fw.setAllowedAccess(name, patch.allowAccess);
         fw.setInterfaceMtu(name, patch.mtu);
+        if (patch.vrf !== undefined) fw.configureInterface(name, { vrf: patch.vrf });
+        if (patch.explicitWebProxy !== undefined) fw.setExplicitProxyInterface(name, patch.explicitWebProxy);
         if (patch.macOverride !== undefined) fw.setInterfaceMacOverride(name, patch.macOverride);
         if (patch.netflowSampler !== undefined) fw.setNetflowSampler(name, patch.netflowSampler);
         if (patch.lldp) fw.setInterfaceLldp(name, patch.lldp.transmission, patch.lldp.reception);
@@ -52,15 +68,20 @@ export function buildCommitDevice(
           });
         }
       },
+      removeInterface(name) {
+        fw.removeVlanInterface(name);
+      },
       applyZone(name, members, intrazone) {
         const zones = fw.getZoneTable();
-        if (!zones.getZone(name)) {
-          zones.createZone(name, { intraZoneAction: intrazone === 'allow' ? 'allow' : 'deny' });
-        }
+        if (!zones.getZone(name)) zones.createZone(name);
+        zones.setIntraZoneAction(name, intrazone === 'allow' ? 'allow' : 'deny');
         zones.setInterfaces(name, members);
       },
       removeZone(name) {
         fw.getZoneTable().deleteZone(name);
+      },
+      isSdwanZone(name) {
+        return fw.getSdwanTable().zoneNames().includes(name);
       },
       applyStaticRoute(route) {
         fw.applySdwanStaticRoute(route);
@@ -71,18 +92,6 @@ export function buildCommitDevice(
       applyHa(patch) {
         return fw.applyHa(patch);
       },
-      applyNat64SecondaryPrefix(name, prefix) {
-        return fw.applyNat64SecondaryPrefix(name, prefix);
-      },
-      removeNat64SecondaryPrefix(name) {
-        fw.removeNat64SecondaryPrefix(name);
-      },
-      applyNat64SecondaryStatus(enabled) {
-        fw.applyNat64SecondaryStatus(enabled);
-      },
-      applyNat64Prefix(prefix) {
-        return fw.applyNat64Prefix(prefix);
-      },
       hasInterface(name) {
         return fw.getPort(name) !== undefined;
       },
@@ -92,11 +101,17 @@ export function buildCommitDevice(
       applyOspf(patch) {
         return fw.getRouting().applyOspf(patch);
       },
+      applyVrfLeaks(leaks) {
+        fw.applyVrfLeaks(leaks);
+      },
       applyBgp(patch) {
         return fw.applyBgpWithBfd(patch);
       },
       applyDhcpScope(scope) {
         return fw.getDhcp().upsertScope(scope) ?? undefined;
+      },
+      interfaceIsDhcpClient(name) {
+        return fw.getDhcp().isClientInterface(name);
       },
       removeDhcpScope(id) {
         fw.getDhcp().removeScope(id);
@@ -176,6 +191,12 @@ export function buildCommitDevice(
       removeSnmpCommunity(id) {
         fw.getSnmp().removeCommunity(id);
       },
+      applySnmpUser(settings) {
+        fw.getSnmp().applyUser(settings);
+      },
+      removeSnmpUser(name) {
+        fw.getSnmp().removeUser(name);
+      },
       applySnmpMibView(view) {
         fw.getSnmp().applyMibView(view);
       },
@@ -185,6 +206,7 @@ export function buildCommitDevice(
       applyVdomSettings(settings) {
         fw.setCentralNat(settings.centralNat);
         fw.setTcpSessionWithoutSyn(settings.tcpSessionWithoutSyn);
+        fw.setStrictSourceCheck(settings.strictSourceCheck);
         fw.setAsymmetricRouting(settings.asymmetricRouting);
         fw.setOperationMode(settings.opmode);
         if (settings.manageIP && settings.manageIP !== '0.0.0.0') {
@@ -209,6 +231,11 @@ export function buildCommitDevice(
         fw.getDnsClient().forget(fqdn);
         fw.getDnsClient().query(fqdn);
         fw.refreshFqdnVips();
+      },
+      applyDns64(settings) {
+        fw.setDns64(settings && {
+          prefix: Nat64Prefix.embeddingAnyIpv4(new IPv6Address(settings.prefix.split('/')[0]), DNS64_PREFIX_LENGTH), alwaysSynthesize: settings.alwaysSynthesize,
+        });
       },
       applyDnsServerInterface(entry) {
         fw.getDnsServer().applyInterface(entry);
@@ -312,6 +339,48 @@ export function buildCommitDevice(
       removeSessionHelper(id) {
         fw.getSessionHelpers().remove(id);
       },
+      applyIpMacBindingSetting(setting) {
+        fw.getIpMacBindings().configure(setting);
+      },
+      applyMulticastPolicy(policy) {
+        fw.getMulticastPolicies().upsert(policy);
+      },
+      removeMulticastPolicy(id) {
+        fw.getMulticastPolicies().remove(id);
+      },
+      ipTranslations() {
+        return [...fw.getIpTranslations().values()];
+      },
+      applyIpTranslation(entry) {
+        fw.getIpTranslations().set(entry.id, entry);
+      },
+      removeIpTranslation(id) {
+        fw.getIpTranslations().delete(id);
+      },
+      applyInterfacePolicy(policy) {
+        fw.getInterfacePolicies().upsert(policy);
+      },
+      removeInterfacePolicy(id) {
+        fw.getInterfacePolicies().remove(id);
+      },
+      applyMulticastAddress(name, start, end) {
+        fw.getMulticastPolicies().upsertAddress(name, start, end);
+      },
+      removeMulticastAddress(name) {
+        fw.getMulticastPolicies().removeAddress(name);
+      },
+      applyMulticastRouting(enabled) {
+        fw.getMulticastPolicies().setRouting(enabled);
+      },
+      applyIpMacBinding(entry) {
+        fw.getIpMacBindings().upsert(entry);
+      },
+      removeIpMacBinding(id) {
+        fw.getIpMacBindings().remove(id);
+      },
+      hasSessionHelperTwin(entry) {
+        return fw.getSessionHelpers().hasTwin(entry);
+      },
       applyLdbMonitor(monitor) {
         fw.getLdbMonitors().set(monitor);
       },
@@ -340,10 +409,13 @@ export function buildCommitDevice(
       removeIpv6StaticRoute(id) {
         fw.removeIpv6StaticRoute(id);
       },
-      refuseBoundInterface(iface, excludingTable) {
+      localStamp() {
+        return fortiLogStamp(fw, fw.now()).split(' ');
+      },
+      refuseBoundInterface(iface, excludingTables) {
         if (iface.length === 0) return null;
         const holders = (environment.referenceHolders?.(['system', 'interface'], iface)
-          ?? []).filter(line => !line.includes(` ${excludingTable}`));
+          ?? []).filter(line => ![...excludingTables, 'firewall.address'].some(table => line.includes(` ${table}`)));
         if (holders.length === 0) return null;
         return FortiMessages.notInDatasource(iface,
           `"${iface}" is still referenced — `
@@ -362,6 +434,27 @@ export function buildCommitDevice(
       },
       applyBalancedVip(vip) {
         return applyBalancedVipToFirewall(fw, vip);
+      },
+      applyAccessProxyVip(vip) {
+        fw.getAccessProxies().setVip(vip);
+        return applyComposedProxies(fw, vip.name);
+      },
+      removeAccessProxyVip(name) {
+        fw.getAccessProxies().removeVip(name);
+      },
+      applyAccessProxy(proxy) {
+        fw.getAccessProxies().setProxy(proxy);
+        return applyComposedProxies(fw, proxy.vip);
+      },
+      removeAccessProxy(name) {
+        fw.getAccessProxies().removeProxy(name);
+      },
+      applyAccessProxyVirtualHost(host) {
+        fw.getAccessProxies().setVirtualHost(host);
+        for (const proxy of fw.getAccessProxies().proxyNames()) applyComposedProxies(fw, fw.getAccessProxies().vipNameOf(proxy));
+      },
+      removeAccessProxyVirtualHost(name) {
+        fw.getAccessProxies().removeVirtualHost(name);
       },
       applyIpsGlobal(settings) {
         fw.getSystemLoad().setIpsFailOpen(settings.failOpen);
@@ -411,6 +504,39 @@ export function buildCommitDevice(
       removeGreTunnel(name) {
         fw.removeGreTunnel(name);
       },
+      applyExplicitProxy(settings) {
+        fw.applyExplicitProxy(settings);
+      },
+      applyProxyPolicy(id, policy) {
+        fw.applyProxyPolicy(id, policy);
+      },
+      removeProxyPolicy(id) {
+        fw.removeProxyPolicy(id);
+      },
+      applySniffer(profile) {
+        fw.getSniffers().upsert(profile);
+      },
+      removeSniffer(id) {
+        fw.getSniffers().remove(id);
+      },
+      applyInternetServiceCustom(service) {
+        fw.getVdom().objects.internetServices.upsert(service);
+      },
+      removeInternetServiceCustom(name) {
+        fw.getVdom().objects.internetServices.remove(name);
+      },
+      applyProxyAddress(entry) {
+        fw.getProxyAddresses().upsert(entry);
+      },
+      removeProxyAddress(name) {
+        fw.getProxyAddresses().remove(name);
+      },
+      applyVxlan(name, device) {
+        return fw.applyVxlan(name, device);
+      },
+      removeVxlan(name) {
+        fw.removeVxlan(name);
+      },
       applyIpsecConcentrator(id, concentrator) {
         return fw.applyIpsecConcentrator(id, concentrator);
       },
@@ -420,6 +546,15 @@ export function buildCommitDevice(
       applyPkiPeer(peer) {
         fw.getPkiPeers().setPeer(peer);
         fw.syncIpsecTunnels();
+      },
+      applyOcspServer(entry) {
+        fw.getOcspPolicy().setServer(entry);
+      },
+      removeOcspServer(name) {
+        fw.getOcspPolicy().removeServer(name);
+      },
+      applyCertificateSettings(settings) {
+        fw.getOcspPolicy().setSettings(settings);
       },
       removePkiPeer(name) {
         fw.getPkiPeers().removePeer(name);
@@ -456,6 +591,9 @@ export function buildCommitDevice(
       },
       applyPolicyCaptureSize(megabytes) {
         fw.getPolicyCaptures().setMaxSizeMb(megabytes);
+      },
+      applyLogRolling(policy) {
+        fw.getLogRoller().apply(policy);
       },
       applyLogSettings(patch) {
         fw.getLogSettings().apply(patch);
@@ -502,6 +640,7 @@ export function buildCommitDevice(
           httpScan: utmAction(profile.http),
           ftpScan: utmAction(profile.ftp),
           smtpScan: utmAction(profile.smtp),
+          quarantineSec: profile.quarantineSec,
           comment: profile.comment,
         });
       },
@@ -515,6 +654,8 @@ export function buildCommitDevice(
             id: entry.id,
             application: entry.application,
             action: entry.action === 'allow' ? 'allow' : 'block',
+            log: entry.log,
+            quarantineSec: entry.quarantineSec,
           })),
           otherApplicationAction: list.otherApplicationAction === 'block' ? 'block' : 'allow',
           comment: list.comment,
@@ -528,11 +669,20 @@ export function buildCommitDevice(
           name: profile.name,
           urlFilterTable: profile.urlFilterTable,
           categoryFilters: profile.categoryFilters.map(categoryEntry),
-          unclassifiedAction: utmAction(profile.unclassifiedAction),
           logAllUrl: profile.logAllUrl,
           featureSet: profile.featureSet,
+          safeSearch: profile.safeSearch.filter((option): option is 'url' | 'header' => option === 'url' || option === 'header'),
+          youtubeRestrict: profile.youtubeRestrict === 'strict' || profile.youtubeRestrict === 'moderate' ? profile.youtubeRestrict : 'none',
+          vimeoRestrict: profile.vimeoRestrict,
           comment: profile.comment,
         });
+      },
+      applyWebFilterOverrides(settings) { fw.setWebFilterOverrides(settings); },
+      applySearchEngine(engine) {
+        fw.getUtmProfiles().setSearchEngine({ ...engine, safesearch: engine.safesearch as SearchEngineMode });
+      },
+      removeSearchEngine(name) {
+        fw.getUtmProfiles().removeSearchEngine(name);
       },
       webFilterFeatureSet(name) {
         return fw.getUtmProfiles().getWebFilter(name)?.featureSet;
@@ -548,7 +698,6 @@ export function buildCommitDevice(
           redirectPortal: profile.redirectPortal,
           redirectPortal6: profile.redirectPortal6,
           categoryFilters: profile.categoryFilters.map(categoryEntry),
-          unclassifiedAction: utmAction(profile.unclassifiedAction),
           comment: profile.comment,
         });
       },
@@ -556,19 +705,7 @@ export function buildCommitDevice(
         fw.getUtmProfiles().removeDnsFilter(name);
       },
       applyFileFilterProfile(profile) {
-        fw.getUtmProfiles().setFileFilter({
-          name: profile.name,
-          entries: profile.entries.map(entry => ({
-            id: entry.id,
-            fileTypes: [...entry.fileTypes],
-            action: utmAction(entry.action),
-            direction: entry.direction === 'incoming' || entry.direction === 'outgoing'
-              ? entry.direction
-              : 'any',
-          })),
-          scanArchiveContents: profile.scanArchiveContents,
-          comment: profile.comment,
-        });
+        fw.getUtmProfiles().setFileFilter(profile);
       },
       removeFileFilterProfile(name) {
         fw.getUtmProfiles().removeFileFilter(name);
@@ -585,6 +722,9 @@ export function buildCommitDevice(
           untrustedCaName: profile.untrustedCaName,
           serverCertMode: profile.serverCertMode,
           untrustedCert: untrustedCertAction(profile.untrustedCert),
+          sniServerCertCheck: profile.sniServerCertCheck === 'strict' || profile.sniServerCertCheck === 'disable' ? profile.sniServerCertCheck : 'enable',
+          minSslVersion: profile.minSslVersion,
+          clientCertificate: profile.clientCertificate === 'inspect' || profile.clientCertificate === 'block' ? profile.clientCertificate : 'bypass',
           exemptions: profile.exemptions?.map(entry => ({ ...entry })),
           comment: profile.comment,
         });
@@ -627,6 +767,24 @@ export function buildCommitDevice(
       removeIpPool(name) {
         fw.removeIpPool(name);
       },
+      applyIpPool6(pool) {
+        applyIpPool6ToFirewall(fw, pool);
+      },
+      removeIpPool6(name) {
+        fw.getNat66().removePool(name);
+        fw.removeNat46Pool(name);
+      },
+      applyNat64Vip(vip) {
+        applyNat64VipToFirewall(fw, vip);
+      },
+      applyVip6(vip) {
+        applyVip6ToFirewall(fw, vip);
+      },
+      removeVip6(name) {
+        fw.getNat66().removeMapping(name);
+        fw.removeNat64Vip(name);
+        fw.getObjectStore().removeAddress(name);
+      },
       applyFqdnVip(vip) {
         return applyFqdnVipToFirewall(fw, vip);
       },
@@ -655,7 +813,11 @@ export function buildCommitDevice(
       applyVip(vip) {
         applyVipToFirewall(fw, vip);
       },
+      applyNat46Vip(vip) {
+        applyNat46VipToFirewall(fw, vip);
+      },
       removeVip(name) {
+        fw.removeNat46Vip(name);
         fw.getNatPolicy().remove(vipRuleId(name));
         fw.setSslOffload(vipRuleId(name), name, undefined);
         fw.getObjectStore().removeAddress(name);
@@ -666,6 +828,12 @@ export function buildCommitDevice(
       },
       removeCentralSnat(id) {
         fw.getNatPolicy().remove(centralSnatRuleId(id));
+      },
+      applyCentralSnat6(entry) {
+        fw.getNat66().setCentralRule(entry);
+      },
+      removeCentralSnat6(id) {
+        fw.getNat66().removeCentralRule(id);
       },
       applyPolicyRoute(route) {
         fw.getPolicyRoutes().upsert({
@@ -680,6 +848,11 @@ export function buildCommitDevice(
           endPort: route.endPort,
           startSourcePort: route.startSourcePort,
           endSourcePort: route.endSourcePort,
+          tos: route.tos,
+          tosMask: route.tosMask,
+          inputDeviceNegate: route.inputDeviceNegate,
+          sourceNegate: route.sourceNegate,
+          destinationNegate: route.destinationNegate,
           outputDevice: route.outputDevice,
           gateway: route.gateway,
           comment: route.comment,

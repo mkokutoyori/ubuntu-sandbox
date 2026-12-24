@@ -9,11 +9,12 @@ import { FortiAdminApp } from './admin/FortiAdminApp';
 import type { AdminHttpApp } from '../../mgmt/AdminHttpServer';
 import { daemonMemoryKib } from './diag/sysTopRenderer';
 import { fortiGateSnmpIdentity } from './FortiSnmpObjects';
-import { FORTI_FIRMWARE, fortiFirmwareVersion, fortiVersionSuffix } from './FortiFirmware';
+import { configLinesToReplay, FORTI_FIRMWARE, fortiFirmwareVersion, fortiVersionSuffix } from './FortiFirmware';
 import type { FirewallSnmpIdentity } from '../../mgmt/FirewallSnmp';
 import { sessionFamily } from '../../session/SessionFamily';
 import { dhcpServerId } from '../../l3/FirewallDhcp';
 import type { AdminAccessKind, AdminLoginFacts } from '../../mgmt/FirewallCliServer';
+import { interfaceStatusDraft } from '../../logging/InterfaceStatusEvent';
 import { adminAccessLog } from './log/trafficLog';
 
 const FACTORY_ADMIN = 'admin';
@@ -53,6 +54,10 @@ export class FortiGate extends Firewall {
     }));
   }
 
+  protected override logInterfaceStatus(iface: string, up: boolean): void {
+    this.getLogStore(this.vdomOfInterface(iface)).append(interfaceStatusDraft(this.now(), iface, up));
+  }
+
   protected override snmpIdentity(): FirewallSnmpIdentity {
     return fortiGateSnmpIdentity({
       model: () => this.getProfile().model,
@@ -62,6 +67,8 @@ export class FortiGate extends Firewall {
         buildDate: FORTI_FIRMWARE.buildDate,
         versionSuffix: fortiVersionSuffix(FORTI_FIRMWARE),
       }),
+      serialNumber: () => this.serialNumber(),
+      hardwareAddress: () => this.getPorts()[0].getMAC(),
       managementVdomIndex: () => this.vdomIndex(this.managementVdom()),
       cpuUsagePercent: () => this.getSystemLoad().cpuUsagePercent(),
       memory: () => this.getSystemLoad().memory(),
@@ -113,6 +120,7 @@ export class FortiGate extends Firewall {
 
   private readonly factoryHostname: string;
 
+
   applyFactoryIdentity(): void {
     this.applyDeviceName(this.factoryHostname);
     for (const existing of this.adminNames()) {
@@ -136,13 +144,30 @@ export class FortiGate extends Firewall {
     return shell;
   }
 
+  protected override runAutomationScript(accessProfile: string, lines: readonly string[]): string | null {
+    if (accessProfile !== 'super_admin' && this.getAccessMatrix().getProfile(accessProfile) === undefined) return null;
+    const shell = this.createManagementCli('', 'autod');
+    shell.actAsAccessProfile(accessProfile);
+    return lines.map(line => shell.execute(line)).filter(output => output !== '').join('\n');
+  }
+
   protected override managementRunningConfig(): string {
-    return new FortiShell(this).execute('show');
+    return new FortiShell(this).exportedConfiguration();
   }
 
   executeCommand(command: string): Promise<string> {
     const shell = this.getShell();
     const output = shell.execute(command);
+    return shell.takePendingAsync() ?? Promise.resolve(output);
+  }
+
+  protected override configurationLines(text: string): readonly string[] {
+    return configLinesToReplay(text);
+  }
+
+  protected override replayLine(line: string): Promise<string> {
+    const shell = this.getShell();
+    const output = shell.execute(line, false);
     return shell.takePendingAsync() ?? Promise.resolve(output);
   }
 

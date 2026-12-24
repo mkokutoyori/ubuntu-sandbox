@@ -67,6 +67,7 @@ export interface LinuxUserAccountInit {
   warnDays?: number;
   inactiveDays?: number;
   expireDate?: number;
+  shadowed?: boolean;
   systemAccount?: boolean;
   nonUnique?: boolean;
   createdAt?: number;
@@ -89,6 +90,7 @@ export class LinuxUserAccount implements UserEntry {
   warnDays: number;
   inactiveDays: number;
   expireDate: number;
+  readonly shadowed: boolean;
 
   /** `useradd -r` — a non-interactive daemon/service account. */
   systemAccount: boolean;
@@ -114,6 +116,7 @@ export class LinuxUserAccount implements UserEntry {
     this.warnDays = init.warnDays ?? 7;
     this.inactiveDays = init.inactiveDays ?? -1;
     this.expireDate = init.expireDate ?? -1;
+    this.shadowed = init.shadowed ?? true;
     this.systemAccount = init.systemAccount ?? init.uid < SYSTEM_UID_CEILING;
     this.nonUnique = init.nonUnique ?? false;
     this.createdAt = init.createdAt ?? simulationNowMs();
@@ -183,6 +186,11 @@ export class LinuxUserAccount implements UserEntry {
     this.locked = false;
   }
 
+  replaceSecret(secret: string): void {
+    this.locked = secret.startsWith('!');
+    this.password = this.locked ? secret.slice(1) : secret;
+  }
+
   /** Whether the password has aged past `maxDays` as of `today` (days since epoch). */
   isPasswordExpired(today: number = daysSinceEpoch()): boolean {
     if (this.maxDays >= 99999 || this.maxDays < 0) return false;
@@ -203,15 +211,18 @@ export class LinuxUserAccount implements UserEntry {
 
   /** Render the `/etc/passwd` line for this account. */
   toPasswdLine(): string {
-    return `${this.username}:x:${this.uid}:${this.gid}:${this.gecos}:${this.home}:${this.shell}`;
+    return `${this.username}:${this.shadowed ? 'x' : this.shadowSecret}:${this.uid}:${this.gid}:${this.gecos}:${this.home}:${this.shell}`;
   }
 
   /** Render the `/etc/shadow` line for this account. */
+  get shadowSecret(): string {
+    return this.locked ? `!${this.password}` : this.password;
+  }
+
   toShadowLine(): string {
-    const secret = this.locked ? `!${this.password}` : this.password;
-    const inactive = this.inactiveDays === -1 ? '' : String(this.inactiveDays);
-    const expire = this.expireDate === -1 ? '' : String(this.expireDate);
-    return `${this.username}:${secret}:${this.lastChange}:${this.minDays}:${this.maxDays}:${this.warnDays}:${inactive}:${expire}:`;
+    const secret = this.shadowSecret;
+    const aging = [this.lastChange, this.minDays, this.maxDays, this.warnDays, this.inactiveDays, this.expireDate];
+    return `${this.username}:${secret}:${aging.map((days) => (days === -1 ? '' : String(days))).join(':')}:`;
   }
 
   /** Project back to a plain `UserEntry` record. */

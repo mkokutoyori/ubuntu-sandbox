@@ -57,6 +57,7 @@ describe('CREATE USER — QUOTA clause', () => {
   });
 
   test('CREATE USER with multiple QUOTA clauses', () => {
+    exec("CREATE TABLESPACE data DATAFILE '/u01/app/oracle/oradata/ORCL/data01.dbf' SIZE 100M");
     exec("CREATE USER carol IDENTIFIED BY pass1 QUOTA 100M ON users QUOTA 500M ON data");
     expect(engine().quotas.getQuota('CAROL', 'USERS')?.maxBytes).toBe(100 * 1024 * 1024);
     expect(engine().quotas.getQuota('CAROL', 'DATA')?.maxBytes).toBe(500 * 1024 * 1024);
@@ -384,11 +385,11 @@ describe('ALTER SYSTEM KILL SESSION', () => {
     expect(engine().sessions.getAllSessions().find(s => s.sid === sid)).toBeUndefined();
   });
 
-  test('killing non-existent session throws ORA-00031', () => {
-    expect(() => exec("ALTER SYSTEM KILL SESSION '999,999'")).toThrow(/31|no such session/i);
+  test('killing non-existent session throws ORA-00026', () => {
+    expect(() => exec("ALTER SYSTEM KILL SESSION '999,999'")).toThrow(/ORA-00026|missing or invalid session ID/i);
   });
 
-  test('ALTER SYSTEM DISCONNECT SESSION works', () => {
+  test('ALTER SYSTEM DISCONNECT SESSION IMMEDIATE ends the server process at once', () => {
     exec("CREATE USER disc_user IDENTIFIED BY pass");
     exec("GRANT CREATE SESSION TO disc_user");
     const conn = db.connect('disc_user', 'pass');
@@ -396,9 +397,8 @@ describe('ALTER SYSTEM KILL SESSION', () => {
     const sess = sessions.find(s => s.username === 'DISC_USER');
     expect(sess).toBeDefined();
     exec(`ALTER SYSTEM DISCONNECT SESSION '${sess!.sid},${sess!.serial}' IMMEDIATE`);
-    expect(engine().sessions.getAllSessions().find(s => s.sid === sess!.sid)?.status).toBe('KILLED');
-    expect(() => db.executeSql(conn.executor, 'SELECT 1 FROM DUAL')).toThrow(/ORA-00028/);
     expect(engine().sessions.getAllSessions().find(s => s.sid === sess!.sid)).toBeUndefined();
+    expect(() => db.executeSql(conn.executor, 'SELECT 1 FROM DUAL')).toThrow(/ORA-03135/);
   });
 });
 

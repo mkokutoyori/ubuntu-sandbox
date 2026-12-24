@@ -174,7 +174,7 @@ describe('partie 2 : la configuration Cisco', () => {
     const autre = await cisco('logging facility local5');
     expect(await autre.executeCommand('show running-config'))
       .toContain('logging facility local5');
-    expect(await autre.executeCommand('show logging')).toContain('Facility: local5');
+    expect(await autre.executeCommand('show logging')).not.toContain('Facility');
   }, 30_000);
 
   it('`show logging` annonce chaque destination et son transport', async () => {
@@ -189,7 +189,7 @@ describe('partie 2 : la configuration Cisco', () => {
     expect(out).toContain('Logging to 192.168.100.50');
     expect(out).toContain('tcp port 514');
     expect(out).toContain('Logging to 192.168.100.51');
-    expect(out).toContain('Facility: local7');
+    expect(out).toContain('        Logging Source-Interface:       VRF Name:');
   }, 30_000);
 
   it('`show logging` compte les messages, il ne les invente pas', async () => {
@@ -380,6 +380,7 @@ describe('partie 4 : rsyslog et journald', () => {
 describe('partie 5 : l\'Event Log Windows', () => {
   const poste = () => {
     const w = new WindowsPC('windows-pc', 'PC1', 0, 0);
+    w.setCurrentUser('Administrator');
     w.powerOn();
     return w;
   };
@@ -387,20 +388,22 @@ describe('partie 5 : l\'Event Log Windows', () => {
   it('`Get-WinEvent -LogName Security` rend des evenements', async () => {
     const w = poste();
     const out = await w.executeCommand('powershell Get-WinEvent -LogName Security -MaxEvents 3');
-    expect(out).toContain('LogName');
-    expect(out).toContain('Security');
-    expect(out).toMatch(/Id\s+:\s+\d+/);
+    expect(out).toContain('ProviderName: Microsoft-Windows-Security-Auditing');
+    expect(out).toMatch(/TimeCreated\s+Id LevelDisplayName Message/);
+    expect(out).toMatch(/\s\d{4}\s+Information/);
   }, 30_000);
 
   it('les journaux System et Security sont distincts', async () => {
     const w = poste();
-    const sys = await w.executeCommand('powershell Get-WinEvent -LogName System -MaxEvents 2');
-    expect(sys).toContain('System');
+    const sys = await w.executeCommand('powershell "(Get-WinEvent -LogName System -MaxEvents 1).LogName"');
+    const sec = await w.executeCommand('powershell "(Get-WinEvent -LogName Security -MaxEvents 1).LogName"');
+    expect(sys.trim()).toBe('System');
+    expect(sec.trim()).toBe('Security');
   }, 30_000);
 
   it('`Get-EventLog` et `wevtutil` repondent aussi', async () => {
     const w = poste();
-    expect(await w.executeCommand('powershell Get-EventLog -LogName Security -Newest 2'))
+    expect(await w.executeCommand('powershell Get-WinEvent -FilterHashtable @{LogName="Security"} -MaxEvents 2'))
       .toContain('Security');
     expect(await w.executeCommand('wevtutil qe Security /c:2')).toContain('Log Name: Security');
   }, 30_000);
@@ -423,7 +426,7 @@ describe('partie 6 : le collecteur central recoit vraiment', () => {
     for (const c of ['enable', 'configure terminal', 'interface GigabitEthernet0/0',
       'ip address 192.168.100.1 255.255.255.0', 'no shutdown', 'exit',
       'logging host 192.168.100.50', 'logging trap informational',
-      'logging facility local7', 'hostname R1-PROD', 'end']) {
+      'logging facility local7', 'logging origin-id hostname', 'hostname R1-PROD', 'end']) {
       await r.executeCommand(c);
     }
     await new Promise((x) => setTimeout(x, 60));
@@ -438,6 +441,7 @@ describe('partie 6 : le collecteur central recoit vraiment', () => {
   it('une regle `local7` dediee ecrit un fichier par equipement', async () => {
     const { collector, senders } = await centralLab(2);
     await collector.executeCommand('mkdir -p /var/log/network');
+    await collector.executeCommand('chown syslog:adm /var/log/network');
     await collector.executeCommand(
       "printf 'template(name=\"PerHost\" type=\"string\" string=\"/var/log/network/%%FROMHOST-IP%%.log\")\\nlocal7.* ?PerHost\\n' > /etc/rsyslog.d/10-network.conf");
     await collector.executeCommand('systemctl restart rsyslog');
@@ -547,6 +551,6 @@ describe('partie 8 : verifier l\'integrite des journaux', () => {
     s.powerOn();
     await s.executeCommand('echo archive > /tmp/syslog.1');
     expect(await s.executeCommand('chattr +9 /tmp/syslog.1')).toContain('Usage: chattr');
-    expect(await s.executeCommand('chattr +w /tmp/syslog.1')).toContain('Unrecognized argument');
+    expect(await s.executeCommand('chattr +w /tmp/syslog.1')).toContain('Usage: chattr');
   }, 30_000);
 });

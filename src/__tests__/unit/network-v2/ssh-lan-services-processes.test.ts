@@ -62,7 +62,7 @@ describe('SSH LAN — services & processes', () => {
       0,
       0o022,
     );
-    await lan.pc2.executeCommand('systemctl restart ssh');
+    await lan.pc2.executeCommand('sudo systemctl restart ssh');
     const ctx = lan.pc2.getSshServerContext();
     expect(ctx.config.permitRootLogin).toBe(true);
   });
@@ -86,11 +86,11 @@ describe('SSH LAN — services & processes', () => {
     expect(
       (await lan.pc2.executeCommand('systemctl is-active ssh')).trim(),
     ).toBe('active');
-    await lan.pc2.executeCommand('systemctl stop ssh');
+    await lan.pc2.executeCommand('sudo systemctl stop ssh');
     expect(
       (await lan.pc2.executeCommand('systemctl is-active ssh')).trim(),
     ).not.toBe('active');
-    await lan.pc2.executeCommand('systemctl start ssh');
+    await lan.pc2.executeCommand('sudo systemctl start ssh');
     expect(
       (await lan.pc2.executeCommand('systemctl is-active ssh')).trim(),
     ).toBe('active');
@@ -144,7 +144,8 @@ describe('SSH LAN — services & processes', () => {
   // 48
   it('S48 — failing commands surface a "no such" message', async () => {
     const result = await sshExec(lan.pc1, PC2_IP, 'cat /tmp/missing-file');
-    expect(result.stdout.toLowerCase()).toContain('no such');
+    expect(result.stderr.toLowerCase()).toContain('no such');
+    expect(result.stdout).toBe('');
   });
 
   // 49

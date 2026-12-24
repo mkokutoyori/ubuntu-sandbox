@@ -132,6 +132,6 @@ describe('un objet predefini est indestructible', () => {
     const sortie = run(sh, 'config firewall address', 'delete a1');
     sh.execute('end');
 
-    expect(sortie).toContain('used by other entries');
+    expect(sortie).toMatch(/used by other \d+ entries/);
   });
 });

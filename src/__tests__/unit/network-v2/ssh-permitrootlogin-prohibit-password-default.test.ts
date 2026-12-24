@@ -31,8 +31,8 @@ async function buildLab(): Promise<{ pc: LinuxPC; srv: LinuxServer }> {
   srv.powerOn();
   pc.powerOn();
   new Cable('c').connect(srv.getPort('eth0') as never, pc.getPort('eth0') as never);
-  await taper(srv as unknown as Cli, ['ip link set eth0 up', 'ip addr add 10.0.0.5/24 dev eth0', 'echo "root:Root123!" | chpasswd']);
-  await taper(pc as unknown as Cli, ['ip link set eth0 up', 'ip addr add 10.0.0.1/24 dev eth0']);
+  await taper(srv as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.5/24 dev eth0', 'echo "root:Root123!" | chpasswd']);
+  await taper(pc as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.1/24 dev eth0']);
   await grantKeyAccess(pc as unknown as Cli, srv as unknown as Cli, 'root');
   return { pc, srv };
 }
@@ -49,9 +49,9 @@ describe('PermitRootLogin prohibit-password by default', () => {
     expect(await pc.executeCommand('ssh -o PasswordAuthentication=no root@10.0.0.5 whoami')).toMatch(/^root$/m);
   });
 
-  it('root logs in with a key on the wire', async () => {
+  it('root logs in with a key through a jump', async () => {
     const { pc } = await buildLab();
-    expect(await pc.executeCommand('ssh -o PasswordAuthentication=no -J root@10.0.0.5 root@10.0.0.5 whoami')).toMatch(/^root$/m);
+    expect(await pc.executeCommand('ssh -o PasswordAuthentication=no -o StrictHostKeyChecking=accept-new -J root@10.0.0.5 root@127.0.0.1 whoami')).toMatch(/^root$/m);
   });
 
   it('a password never lets root in', async () => {

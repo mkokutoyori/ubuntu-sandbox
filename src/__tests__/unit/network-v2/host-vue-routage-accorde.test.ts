@@ -25,8 +25,8 @@ function accordent(d: unknown): void {
 describe('la table de routage MONTREE est celle de la machine', () => {
   it('une adresse posee cree une route connectee, et la vue la voit', async () => {
     const pc = new LinuxPC('linux-pc', 'PC', 0, 0);
-    await run(pc, 'ip addr add 192.168.10.10/24 dev eth0');
-    await run(pc, 'ip link set eth0 up');
+    await run(pc, 'sudo ip addr add 192.168.10.10/24 dev eth0');
+    await run(pc, 'sudo ip link set eth0 up');
 
     expect(await run(pc, 'ip route')).toContain('192.168.10.0/24');
     expect(vues(pc).routes.get()
@@ -36,9 +36,9 @@ describe('la table de routage MONTREE est celle de la machine', () => {
 
   it('une passerelle par defaut parait dans la vue', async () => {
     const pc = new LinuxPC('linux-pc', 'PC', 0, 0);
-    await run(pc, 'ip addr add 192.168.10.10/24 dev eth0');
-    await run(pc, 'ip link set eth0 up');
-    await run(pc, 'ip route add default via 192.168.10.1');
+    await run(pc, 'sudo ip addr add 192.168.10.10/24 dev eth0');
+    await run(pc, 'sudo ip link set eth0 up');
+    await run(pc, 'sudo ip route add default via 192.168.10.1');
 
     expect(vues(pc).routes.get().some(r => r.gateway === '192.168.10.1')).toBe(true);
     accordent(pc);
@@ -46,12 +46,12 @@ describe('la table de routage MONTREE est celle de la machine', () => {
 
   it('une route retiree disparait de la vue', async () => {
     const pc = new LinuxPC('linux-pc', 'PC', 0, 0);
-    await run(pc, 'ip addr add 192.168.10.10/24 dev eth0');
-    await run(pc, 'ip link set eth0 up');
-    await run(pc, 'ip route add 10.9.0.0/24 via 192.168.10.1');
+    await run(pc, 'sudo ip addr add 192.168.10.10/24 dev eth0');
+    await run(pc, 'sudo ip link set eth0 up');
+    await run(pc, 'sudo ip route add 10.9.0.0/24 via 192.168.10.1');
     expect(vues(pc).routes.get().some(r => r.destination === '10.9.0.0')).toBe(true);
 
-    await run(pc, 'ip route del 10.9.0.0/24');
+    await run(pc, 'sudo ip route del 10.9.0.0/24');
     expect(vues(pc).routes.get().some(r => r.destination === '10.9.0.0')).toBe(false);
     accordent(pc);
   });
@@ -72,8 +72,8 @@ describe('la table de routage MONTREE est celle de la machine', () => {
     const vus: number[] = [];
     vues(pc).routes.subscribe(() => { vus.push(vues(pc).routes.get().length); });
 
-    await run(pc, 'ip addr add 192.168.10.10/24 dev eth0');
-    await run(pc, 'ip link set eth0 up');
+    await run(pc, 'sudo ip addr add 192.168.10.10/24 dev eth0');
+    await run(pc, 'sudo ip link set eth0 up');
 
     expect(vus.length).toBeGreaterThan(0);
     expect(vus[vus.length - 1]).toBeGreaterThan(0);

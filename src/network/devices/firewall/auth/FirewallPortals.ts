@@ -16,6 +16,7 @@ export interface FirewallPortalDeps {
   readonly remoteAuthenticate: (
     vdom: string, server: string, user: string, password: string,
   ) => Promise<RemoteAuthOutcome>;
+  readonly deliverSecondFactorCode?: (vdom: string, recipient: string, code: string) => Promise<boolean>;
 }
 
 export interface PortalPorts {
@@ -38,6 +39,7 @@ export function buildFirewallPortals(deps: FirewallPortalDeps): FirewallPortals 
     vdom: deps.vdom,
     vdomOfClient: deps.vdomOfClient,
     remoteAuthenticate: deps.remoteAuthenticate,
+    ...(deps.deliverSecondFactorCode ? { deliverSecondFactorCode: deps.deliverSecondFactorCode } : {}),
   });
 
   const sslVpn = new SslVpnPortal({

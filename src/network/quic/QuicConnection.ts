@@ -17,7 +17,7 @@ import { QuicStreamManager, type StreamDirection } from './QuicStream';
 import { LossDetectionState, onPacketSent as onLossPacketSent, onAckReceived } from './lossRecovery';
 import { createCongestionState, isInSlowStart, onPacketSent as onCongestionPacketSent, onPacketAcked, onPacketsLost, type CongestionState } from './congestionControl';
 import { randomConnectionId, type QuicDomainEvent, type CongestionPhase } from './events';
-import { binaryStringToBytes, bytesToBinaryString } from '@/crypto/encoding';
+import { binaryStringToBytes, bytesToBinaryString, concatBytes } from '@/crypto/encoding';
 
 const CRYPTO_FLIGHT_PREFIX = 4;
 const CRYPTO_FRAME_PAYLOAD = 1000;
@@ -59,14 +59,6 @@ export interface QuicMessage {
 }
 
 
-
-function concatFrameBytes(chunks: Uint8Array[]): Uint8Array {
-  const total = chunks.reduce((sum, c) => sum + c.length, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) { out.set(c, offset); offset += c.length; }
-  return out;
-}
 
 interface DirectionalKeys {
   readonly send: PacketProtectionKeys;
@@ -270,7 +262,7 @@ export class QuicConnection {
   private sendPacket(space: PacketNumberSpace, frames: QuicFrame[], ackEliciting: boolean): void {
     if (!this.peer) return;
     const pn = this.nextPacketNumber++;
-    const plaintext = concatFrameBytes(frames.map((f) => encodeFrame(f)));
+    const plaintext = concatBytes(frames.map((f) => encodeFrame(f)));
     const ciphertext = protectBody(this.keysFor(space).send, pn, plaintext);
 
     const bytes = space === 'application'

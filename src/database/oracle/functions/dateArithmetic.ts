@@ -1,4 +1,6 @@
 import { OracleError } from '../../engine/types/DatabaseError';
+import { ORACLE_ERRORS, oracleErrorCode } from '../OracleConfig';
+import { oracleFailure } from '../OracleFailure';
 import { utcMsForLocal } from '@/network/core/time/TimeZoneRegistry';
 import {
   formatOracleOffset, oracleOffsetMinutes, parseOracleTimeZone, type OracleTimeZoneSpec,
@@ -34,8 +36,19 @@ function secondsOfDay(d: Date): number {
   return d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds();
 }
 
+const DATE_UNITS: ReadonlySet<string> = new Set([
+  'CC', 'SCC', 'SYYYY', 'YYYY', 'YEAR', 'SYEAR', 'YYY', 'YY', 'Y', 'IYYY', 'IYY', 'IY', 'I', 'Q', 'MONTH', 'MON', 'MM', 'RM',
+  'WW', 'W', 'IW', 'DAY', 'DY', 'D', 'DDD', 'DD', 'J', 'HH', 'HH12', 'HH24', 'MI',
+]);
+
+function requireDateUnit(unitArg: string): string {
+  const unit = unitArg.toUpperCase();
+  if (!DATE_UNITS.has(unit)) throw oracleFailure(ORACLE_ERRORS.ORA_01821);
+  return unit;
+}
+
 export function truncateDate(d: Date, unitArg: string | null): Date {
-  const unit = unitArg === null ? 'DD' : unitArg.toUpperCase();
+  const unit = unitArg === null ? 'DD' : requireDateUnit(unitArg);
   const y = d.getUTCFullYear();
   const m = d.getUTCMonth();
   const day = d.getUTCDate();
@@ -66,6 +79,38 @@ export function truncateDate(d: Date, unitArg: string | null): Date {
   }
 }
 
+export function roundDate(d: Date, unitArg: string | null): Date {
+  const unit = unitArg === null ? 'DD' : requireDateUnit(unitArg);
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth();
+  const day = d.getUTCDate();
+  switch (unit) {
+    case 'YYYY': case 'YEAR': case 'YY': case 'Y':
+      return wall(m >= 6 ? y + 1 : y, 0, 1);
+    case 'Q': {
+      const quarterStart = Math.floor(m / 3) * 3;
+      const up = m - quarterStart > 1 || (m - quarterStart === 1 && day >= 16);
+      return wall(y, quarterStart + (up ? 3 : 0), 1);
+    }
+    case 'MM': case 'MONTH': case 'MON':
+      return wall(y, day >= 16 ? m + 1 : m, 1);
+    case 'DAY': case 'D': case 'DY': {
+      const dow = d.getUTCDay();
+      return wall(y, m, day - dow + (dow >= 4 ? 7 : 0));
+    }
+    case 'IW': case 'WW': case 'W': {
+      const start = truncateDate(d, unit);
+      return d.getTime() - start.getTime() >= 3.5 * MS_PER_DAY ? new Date(start.getTime() + 7 * MS_PER_DAY) : start;
+    }
+    case 'HH': case 'HH12': case 'HH24':
+      return wall(y, m, day, d.getUTCHours() + (d.getUTCMinutes() >= 30 ? 1 : 0));
+    case 'MI':
+      return wall(y, m, day, d.getUTCHours(), d.getUTCMinutes() + (d.getUTCSeconds() >= 30 ? 1 : 0));
+    default:
+      return wall(y, m, day + (d.getUTCHours() >= 12 ? 1 : 0));
+  }
+}
+
 export function addMonths(d: Date, months: number): Date {
   const whole = Math.trunc(months);
   const target = d.getUTCMonth() + whole;
@@ -85,7 +130,7 @@ export function monthsBetween(a: Date, b: Date): number {
 
 export function nextDay(d: Date, dayName: string): Date | null {
   const target = DAY_NUMBERS[dayName.toUpperCase().trim()];
-  if (target === undefined) return null;
+  if (target === undefined) throw oracleFailure(ORACLE_ERRORS.ORA_01846);
   const delta = ((target - d.getUTCDay() + 7) % 7) || 7;
   return new Date(d.getTime() + delta * MS_PER_DAY);
 }
@@ -125,7 +170,7 @@ function offsetAtWall(spec: OracleTimeZoneSpec, wallMs: number): number {
 
 export function attachTimeZone(wallText: string, zoneText: string): string {
   const spec = parseOracleTimeZone(zoneText);
-  if (spec === null) throw new OracleError(1882, 'timezone region not found');
+  if (spec === null) throw new OracleError(oracleErrorCode(ORACLE_ERRORS.ORA_01882), ORACLE_ERRORS.ORA_01882);
   const match = TIMESTAMP_TEXT.exec(wallText.trim().replace('T', ' '));
   if (match === null) throw new OracleError(1830, 'date format picture ends before converting entire input string');
   const wallMs = Date.parse(`${match[1].replace(' ', 'T')}Z`);

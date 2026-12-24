@@ -1,10 +1,9 @@
-import { hasWildcard } from '@/powershell/runtime/PSWildcard';
+import { hasWildcard, wildcardMatches } from '@/powershell/runtime/PSWildcard';
 
 function cimNotFoundByProperty(
   cimClass: string, property: string, wanted: string,
 ): string {
-  const relation = hasWildcard(wanted) ? 'matching' : 'equal to';
-  return `No ${cimClass} objects found with property '${property}' ${relation} '${wanted}'.`
+  return `No ${cimClass} objects found with property '${property}' equal to '${wanted}'.`
     + '  Verify the value of the property and retry.';
 }
 
@@ -21,8 +20,10 @@ function cimQueryDescription(criteria: Array<[string, readonly string[] | undefi
 
 export function cimNotFound(
   cimClass: string, criteria: Array<[string, readonly string[] | undefined]>,
-): string {
-  const granular = criteria.find(([, values]) => values !== undefined && values.length === 1);
+): string | null {
+  const wanted = criteria.flatMap(([, values]) => values ?? []);
+  if (wanted.length > 0 && wanted.every(hasWildcard)) return null;
+  const granular = criteria.find(([, values]) => values?.length === 1 && !hasWildcard(values[0]));
   if (granular !== undefined) {
     return cimNotFoundByProperty(cimClass, granular[0], granular[1]![0]);
   }
@@ -35,8 +36,8 @@ export function applyCimCriteria<T>(rows: readonly T[], criteria: CimCriteria<T>
   let kept = [...rows];
   for (const [values, of] of criteria) {
     if (values === undefined) continue;
-    const wanted = values.map(v => v.trim().toLowerCase());
-    kept = kept.filter(r => wanted.includes(of(r).toLowerCase()));
+    const wanted = values.map(v => v.trim());
+    kept = kept.filter(r => wanted.some(value => wildcardMatches(value, of(r))));
   }
   return kept;
 }

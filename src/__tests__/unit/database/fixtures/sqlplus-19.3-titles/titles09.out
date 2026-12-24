@@ -1,0 +1,52 @@
+=== print with title
+
+T
+         B
+----------
+         7
+
+=== center then skip then text
+
+                    x
+y
+                                       r
+z
+         X
+----------
+         1
+=== format zz
+ttitle ON and is the following 29 characters:
+left format zz sql.pno skip 1
+
+##########
+         X
+----------
+         1
+=== left only and skip only
+
+{DATE}                     page    1
+                  left
+
+         X
+----------
+         1
+
+{DATE}                     page    1
+                  skip
+
+         X
+----------
+         1
+=== tab alone old form
+
+{DATE}                     page    1
+                  tab
+
+         X
+----------
+         1
+=== describe with title
+ Name              Null?    Type
+ ----------------- -------- ------------
+ DUMMY                      VARCHAR2(1)
+

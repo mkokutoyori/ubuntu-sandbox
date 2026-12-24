@@ -90,13 +90,11 @@ describe('une politique INCOMPLETE est refusee au `next`', () => {
     expect(sorties[sorties.length - 1]).toMatch(REFUS);
   });
 
-  it('l entree refusee reste EN ATTENTE, et `abort` la jette', async () => {
+  it('l entree refusee est JETEE, comme sur l image reelle (Attribute MUST be set)', async () => {
     const fw = fortigate();
     await taper(fw, [
       'config firewall policy', 'edit 42', 'set srcintf "port1"', 'next',
     ]);
-    expect(await fw.executeCommand('show firewall policy')).toMatch(/edit 42/);
-    await fw.executeCommand('abort');
 
     expect(await fw.executeCommand('show firewall policy')).not.toMatch(/edit 42/);
   });

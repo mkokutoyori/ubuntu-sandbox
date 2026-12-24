@@ -79,7 +79,7 @@ async function bench(): Promise<Bench> {
   win.powerOn();
   win.setCurrentUser('Administrator');
   new Cable('c1').connect(linux.getPort('eth0')!, win.getPort('eth0')!);
-  await linux.executeCommand('ifconfig eth0 10.0.0.3');
+  await linux.executeCommand('sudo ifconfig eth0 10.0.0.3');
   await win.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.7 255.255.255.0');
   return { linux, win };
 }
@@ -145,8 +145,8 @@ describe('the rows come in the order of the real tool', () => {
     win.getTcpStack().listen(7200, never, '::');
     const tcp = dataRows(await win.executeCommand('netstat -an')).filter((row) => /^\s*TCP/.test(row));
     expect(tcp.map((row) => cellsOf(row)[1])).toEqual([
-      '0.0.0.0:22', '0.0.0.0:135', '0.0.0.0:139', '0.0.0.0:445', '0.0.0.0:7100', '0.0.0.0:9100',
-      '9.9.9.9:8300', '10.0.0.7:8100', '127.0.0.1:8200', '[::]:22', '[::]:135', '[::]:445', '[::]:7200', '[::1]:7300',
+      '0.0.0.0:22', '0.0.0.0:135', '0.0.0.0:445', '0.0.0.0:7100', '0.0.0.0:9100',
+      '9.9.9.9:8300', '10.0.0.7:139', '10.0.0.7:8100', '127.0.0.1:8200', '[::]:22', '[::]:135', '[::]:445', '[::]:7200', '[::1]:7300',
     ]);
   });
 

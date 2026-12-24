@@ -5,6 +5,8 @@
  * login tracking, password management, session limits, and OS context.
  */
 
+import type { ClientNls } from '../nls/ClientNls';
+
 // ── Profile ─────────────────────────────────────────────────────────
 
 /** Resolved limit value from a profile (DEFAULT resolved to concrete value). */
@@ -32,8 +34,6 @@ export const ALL_PROFILE_PARAMETERS = [
   'PASSWORD_VERIFY_FUNCTION',
   // 12c+ profile parameters
   'INACTIVE_ACCOUNT_TIME',
-  // 19c+ profile parameters
-  'PASSWORD_ROLLOVER_TIME',
 ] as const;
 
 export type ProfileParameter = typeof ALL_PROFILE_PARAMETERS[number];
@@ -57,7 +57,6 @@ export const DEFAULT_PROFILE_LIMITS: Record<string, string> = {
   PASSWORD_GRACE_TIME: '7',
   PASSWORD_VERIFY_FUNCTION: 'NULL',
   INACTIVE_ACCOUNT_TIME: 'UNLIMITED',
-  PASSWORD_ROLLOVER_TIME: '0',
 };
 
 // ── Quota ────────────────────────────────────────────────────────────
@@ -65,8 +64,6 @@ export const DEFAULT_PROFILE_LIMITS: Record<string, string> = {
 export interface QuotaRecord {
   username: string;
   tablespace: string;
-  /** Used bytes (tracked when objects are created). */
-  bytesUsed: number;
   /** -1 = UNLIMITED, 0 = no quota granted. */
   maxBytes: number;
 }
@@ -113,6 +110,9 @@ export interface OsSecurityContext {
   program: string;
   /** Client's real IPv4, set only for TCP (Oracle Net) connections — used by DCD. */
   clientIp?: string;
+  clientPort?: number;
+  clientPid?: number;
+  nls?: ClientNls;
 }
 
 export const DEFAULT_OS_CONTEXT: OsSecurityContext = {

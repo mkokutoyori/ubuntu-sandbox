@@ -8,6 +8,7 @@
  * Failure tail printing helps diagnosis when something regresses.
  */
 
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { allowLegacyIosSsh } from '../network-v2/iosLegacySsh';
 import { describe, expect, test } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -126,9 +127,9 @@ async function buildLan() {
   allowLegacyIosSsh(linuxA, 'alice', 'root', 'user');
   const linuxSrv = new LinuxServer('linux-server', 'linuxSrv', 0, 0);
   allowLegacyIosSsh(linuxSrv, 'alice', 'root', 'user');
-  const winA = new WindowsPC('windows-pc', 'winA', 0, 0);
+  const winA = acceptNewHostKeys(new WindowsPC('windows-pc', 'winA', 0, 0));
   allowLegacyIosSsh(winA, 'alice', 'root', 'user');
-  const winB = new WindowsPC('windows-pc', 'winB', 0, 0);
+  const winB = acceptNewHostKeys(new WindowsPC('windows-pc', 'winB', 0, 0));
   allowLegacyIosSsh(winB, 'alice', 'root', 'user');
   const cisco = new CiscoRouter('cisco', 0, 0);
   const huawei = new HuaweiRouter('huawei', 0, 0);
@@ -459,7 +460,7 @@ describe('Deep shell nesting — 4 to 5 levels', () => {
     // lines actually arrive — on the server side of the wire
     // (docs/PRD-SSH-Unification.md §4bis B2). The client just sees the
     // prompt it reports back.
-    await typeSub(t, 'sqlplus / as sysdba');
+    await typeSub(t, 'sqlplus /nolog');
     expect(t.getPrompt()).toMatch(/^SQL>/);
     await typeSub(t, 'exit');
     expect(t.getPrompt()).toMatch(/alice@linuxA/);
@@ -900,18 +901,18 @@ describe('SSH realism — banners, exec mode, error messages, env', () => {
 
   test('§F24 — bare host without user defaults to the calling shell user', async () => {
     const { winA, linuxSrv } = await buildLan();
-    // Mirror the calling Windows session's default user 'User' on
+    // Mirror the calling Windows session's default user, lowercased as win32 pw_name is, on
     // linuxSrv so the SSH connection actually authenticates.
     const um = (linuxSrv as unknown as { executor: { userMgr: { useradd: (u: string, opts: Record<string, unknown>) => void; setPassword: (u: string, p: string) => void } } }).executor.userMgr;
-    um.useradd('User', { m: true, s: '/bin/bash' });
-    um.setPassword('User', 'User');
+    um.useradd('user', { m: true, s: '/bin/bash' });
+    um.setPassword('user', 'User');
     const t = new WindowsTerminalSession('t', winA);
     await t.init();
     await typeRoot(t, 'ssh -o StrictHostKeyChecking=accept-new 10.0.0.3');
     if (t.currentInputMode.type === 'password') {
       t.setPasswordBuf('User'); t.handleKey(key('Enter')); await flush();
     }
-    expect(t.getPrompt()).toMatch(/User@linuxSrv/);
+    expect(t.getPrompt()).toMatch(/user@linuxSrv/);
   });
 
   test('§F25 — ssh user@invalid.host emits the OpenSSH "Could not resolve" error', async () => {
@@ -1282,10 +1283,7 @@ describe('Linux→SSH→Windows: prompt format, clear, powershell, completion', 
     // The prompt the renderer will use must look like cmd, not Linux bash.
     const p = t.getPrompt();
     expect(p).toMatch(/^C:\\Users\\carl>/);
-    // The structured parts the Linux PromptRenderer reads must report
-    // that the active shell is foreign so it can defer to getPrompt().
-    const parts = t.getPromptParts();
-    expect(parts.foreign).toBe(true);
+    expect(t.promptSegmentsOf(p)).toBeNull();
   });
 
   test('§R2 — Linux→SSH→Win: typing "clear" is NOT recognised by cmd', async () => {
@@ -1674,7 +1672,7 @@ describe('Root-cause shell/session integrity', () => {
     expect(t.getPrompt()).toMatch(/@linuxA/);
 
     // L6 sqlplus
-    await typeSub(t, 'sqlplus / as sysdba');
+    await typeSub(t, 'sqlplus /nolog');
     expect(t.getPrompt()).toMatch(/^SQL>/);
 
     // L7 back to linux from sqlplus-host
@@ -1786,7 +1784,7 @@ describe('Root-cause shell/session integrity', () => {
     await typeSshSub(t, 'ssh -o StrictHostKeyChecking=accept-new alice@10.0.0.1', 'alice');
     snap();
 
-    await typeSub(t, 'sqlplus / as sysdba');
+    await typeSub(t, 'sqlplus /nolog');
     snap();
 
     // unwind

@@ -7,31 +7,18 @@ registerView({
   name: 'V$PROCESS',
   comment: 'Background and server processes',
   query({ instance }) {
-    const bgRows = instance.getBackgroundProcesses().map(p => [
-      processAddr(p.pid),
-      p.pid, p.pid,
-      p.name,
-      'oracle',
-      `oracle@${instance.config.sid} (${p.name})`,
-      'localhost',
-      'pts/0',
-      'oracle',
-      instance.state === 'OPEN' ? 'ACTIVE' : 'INACTIVE',
-      '1',
-      p.description,
-    ]);
-    const serverRows = instance.getServerProcesses().map(p => [
-      processAddr(p.pid),
-      p.pid, p.pid,
-      null,
-      'oracle',
-      `oracle@${instance.config.sid}`,
-      'localhost',
-      p.local ? 'pts/0' : null,
+    const rows = instance.processTable().map(p => [
+      processAddr(p.spid ?? 0),
+      p.orapid, p.spid,
+      p.pname,
+      p.osUser === null ? null : 'oracle',
+      p.program,
+      p.spid === null ? null : instance.hostName(),
+      p.spid === null ? null : 'UNKNOWN',
       p.osUser,
-      'ACTIVE',
-      null,
-      null,
+      p.spid === null ? null : (!p.background || instance.state === 'OPEN' ? 'ACTIVE' : 'INACTIVE'),
+      p.background ? '1' : null,
+      p.description,
     ]);
     return queryResult(
       [
@@ -48,7 +35,7 @@ registerView({
         { name: 'BACKGROUND', dataType: oracleVarchar2(1) },
         { name: 'DESCRIPTION', dataType: oracleVarchar2(64) },
       ],
-      [...bgRows, ...serverRows],
+      rows,
     );
   },
 });

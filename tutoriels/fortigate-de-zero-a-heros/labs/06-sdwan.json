@@ -1,0 +1,521 @@
+{
+  "version": 1,
+  "projectName": "FortiGate de zero a heros - Campus",
+  "exportedAt": "2026-12-23T14:39:43.331Z",
+  "devices": [
+    {
+      "id": "1797924751101-1",
+      "type": "firewall-fortinet",
+      "name": "FGT-SD",
+      "x": 300,
+      "y": 200,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "port1",
+          "mac": "02:00:00:00:00:01",
+          "ipAddress": "198.18.1.2",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "port2",
+          "mac": "02:00:00:00:00:02",
+          "ipAddress": "192.168.40.1",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "port3",
+          "mac": "02:00:00:00:00:03"
+        },
+        {
+          "name": "port4",
+          "mac": "02:00:00:00:00:04",
+          "ipAddress": "198.18.2.2",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "port5",
+          "mac": "02:00:00:00:00:05"
+        },
+        {
+          "name": "port6",
+          "mac": "02:00:00:00:00:06"
+        },
+        {
+          "name": "port7",
+          "mac": "02:00:00:00:00:07"
+        },
+        {
+          "name": "wan1",
+          "mac": "02:00:00:00:00:08"
+        },
+        {
+          "name": "wan2",
+          "mac": "02:00:00:00:00:09"
+        },
+        {
+          "name": "dmz",
+          "mac": "02:00:00:00:00:0a"
+        }
+      ],
+      "runningConfigText": "config system global\n    set alias \"FortiGate-VM64-KVM\"\n    set hostname \"FGT-SD\"\nend\nconfig system interface\n    edit \"port1\"\n        set vdom \"root\"\n        set mode static\n        set ip 198.18.1.2 255.255.255.252\n        set allowaccess ping\n        set type physical\n        set alias \"LIEN-A\"\n        set role lan\n        set snmp-index 1\n    next\n    edit \"port2\"\n        set vdom \"root\"\n        set mode static\n        set ip 192.168.40.1 255.255.255.0\n        set allowaccess ping\n        set type physical\n        set alias \"LAN\"\n        set role lan\n        set snmp-index 2\n    next\n    edit \"port3\"\n        set vdom \"root\"\n        set type physical\n        set role lan\n        set snmp-index 3\n    next\n    edit \"port4\"\n        set vdom \"root\"\n        set mode static\n        set ip 198.18.2.2 255.255.255.252\n        set allowaccess ping\n        set type physical\n        set alias \"LIEN-B\"\n        set role lan\n        set snmp-index 4\n    next\n    edit \"port5\"\n        set vdom \"root\"\n        set type physical\n        set role lan\n        set snmp-index 5\n    next\n    edit \"port6\"\n        set vdom \"root\"\n        set type physical\n        set role lan\n        set snmp-index 6\n    next\n    edit \"port7\"\n        set vdom \"root\"\n        set type physical\n        set role lan\n        set snmp-index 7\n    next\n    edit \"wan1\"\n        set vdom \"root\"\n        set allowaccess ping\n        set type physical\n        set role wan\n        set snmp-index 8\n    next\n    edit \"wan2\"\n        set vdom \"root\"\n        set type physical\n        set role wan\n        set snmp-index 9\n    next\n    edit \"dmz\"\n        set vdom \"root\"\n        set type physical\n        set role dmz\n        set snmp-index 10\n    next\nend\nconfig system ntp\n    set ntpsync enable\n    set server-mode enable\n    set interface \"fortilink\"\nend\nconfig system session-helper\n    edit 1\n        set name pptp\n        set protocol 6\n        set port 1723\n    next\n    edit 2\n        set name h323\n        set protocol 6\n        set port 1720\n    next\n    edit 3\n        set name ras\n        set protocol 17\n        set port 1719\n    next\n    edit 4\n        set name tns\n        set protocol 6\n        set port 1521\n    next\n    edit 5\n        set name tftp\n        set protocol 17\n        set port 69\n    next\n    edit 6\n        set name rtsp\n        set protocol 6\n        set port 554\n    next\n    edit 7\n        set name rtsp\n        set protocol 6\n        set port 7070\n    next\n    edit 8\n        set name rtsp\n        set protocol 6\n        set port 8554\n    next\n    edit 9\n        set name ftp\n        set protocol 6\n        set port 21\n    next\n    edit 10\n        set name mms\n        set protocol 6\n        set port 1863\n    next\n    edit 11\n        set name pmap\n        set protocol 6\n        set port 111\n    next\n    edit 12\n        set name pmap\n        set protocol 17\n        set port 111\n    next\n    edit 13\n        set name sip\n        set protocol 17\n        set port 5060\n    next\n    edit 14\n        set name dns-udp\n        set protocol 17\n        set port 53\n    next\n    edit 15\n        set name rsh\n        set protocol 6\n        set port 514\n    next\n    edit 16\n        set name rsh\n        set protocol 6\n        set port 512\n    next\n    edit 17\n        set name dcerpc\n        set protocol 6\n        set port 135\n    next\n    edit 18\n        set name dcerpc\n        set protocol 17\n        set port 135\n    next\n    edit 19\n        set name mgcp\n        set protocol 17\n        set port 2427\n    next\n    edit 20\n        set name mgcp\n        set protocol 17\n        set port 2727\n    next\nend\nconfig firewall address\n    edit \"EMS_ALL_UNKNOWN_CLIENTS\"\n        set uuid a73df1f6-9524-e499-bddd-d80963b9746f\n        set type dynamic\n        set sub-type ems-tag\n    next\n    edit \"EMS_ALL_UNMANAGEABLE_CLIENTS\"\n        set uuid 99399216-96d6-12f3-1ec7-a24bd34fc1dd\n        set type dynamic\n        set sub-type ems-tag\n    next\n    edit \"none\"\n        set uuid 0210369a-f22d-51f1-9af3-edecf89ac87d\n        set type ipmask\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set subnet 0.0.0.0 255.255.255.255\n    next\n    edit \"login.microsoftonline.com\"\n        set uuid 021124e2-f22d-51f1-4d33-02d5ea40a1e1\n        set type fqdn\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set fqdn \"login.microsoftonline.com\"\n        set cache-ttl 0\n    next\n    edit \"login.microsoft.com\"\n        set uuid 02119706-f22d-51f1-0ae1-89b32fbc863d\n        set type fqdn\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set fqdn \"login.microsoft.com\"\n        set cache-ttl 0\n    next\n    edit \"login.windows.net\"\n        set uuid 0211d860-f22d-51f1-8960-82633743415d\n        set type fqdn\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set fqdn \"login.windows.net\"\n        set cache-ttl 0\n    next\n    edit \"gmail.com\"\n        set uuid 02121a8c-f22d-51f1-cb79-bb8d0a1db728\n        set type fqdn\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set fqdn \"gmail.com\"\n        set cache-ttl 0\n    next\n    edit \"wildcard.google.com\"\n        set uuid 02126dca-f22d-51f1-0139-d4286cb54649\n        set type fqdn\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set fqdn \"*.google.com\"\n        set cache-ttl 0\n    next\n    edit \"wildcard.dropbox.com\"\n        set uuid 0212b014-f22d-51f1-6314-7fe552de4174\n        set type fqdn\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set fqdn \"*.dropbox.com\"\n        set cache-ttl 0\n    next\n    edit \"all\"\n        set uuid 05223bc6-f22d-51f1-9657-98075cb31a07\n        set type ipmask\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set subnet 0.0.0.0 0.0.0.0\n    next\n    edit \"FIREWALL_AUTH_PORTAL_ADDRESS\"\n        set uuid 052256a6-f22d-51f1-8983-836e74b5f159\n        set type ipmask\n        set comment ''\n        set associated-interface ''\n        set color 0\n        set subnet 0.0.0.0 0.0.0.0\n    next\n    edit \"FABRIC_DEVICE\"\n        set uuid 052266e6-f22d-51f1-470f-e0c0de391a77\n        set type ipmask\n        set comment \"IPv4 addresses of Fabric Devices.\"\n        set associated-interface ''\n        set color 0\n        set subnet 0.0.0.0 0.0.0.0\n    next\n    edit \"SSLVPN_TUNNEL_ADDR1\"\n        set uuid 053026a0-f22d-51f1-05fe-ebf5b6823bab\n        set type iprange\n        set comment ''\n        set color 0\n        set start-ip 10.212.134.200\n        set end-ip 10.212.134.210\n    next\n    edit \"NET-LAN\"\n        set uuid a3ee11da-eb2f-82f5-a458-977aeb016251\n        set subnet 192.168.40.0 255.255.255.0\n    next\nend\nconfig firewall address6\n    edit \"SSLVPN_TUNNEL_IPv6_ADDR1\"\n        set uuid 0530437e-f22d-51f1-d7d3-2addea1fc1c7\n        set type ipprefix\n        set ip6 fdff:ffff::/120\n        set comment ''\n    next\n    edit \"all\"\n        set uuid 0214dae2-f22d-51f1-da53-52dd8f263b38\n        set type ipprefix\n        set ip6 ::/0\n        set comment ''\n    next\n    edit \"none\"\n        set uuid 02154fae-f22d-51f1-47ce-cde2fca67481\n        set type ipprefix\n        set ip6 ::/128\n        set comment ''\n    next\n    edit \"all6\"\n        set uuid 33e21ba2-cb36-0bf5-2b01-6bc87185b486\n        set type ipprefix\n        set ip6 ::/0\n    next\nend\nconfig firewall addrgrp\n    edit \"G Suite\"\n        set member \"gmail.com\" \"wildcard.google.com\"\n        set uuid 02131b94-f22d-51f1-77b1-260b6f72eed2\n        set exclude disable\n        set comment ''\n    next\n    edit \"Microsoft Office 365\"\n        set member \"login.microsoftonline.com\" \"login.microsoft.com\" \"login.windows.net\"\n        set uuid 02142d68-f22d-51f1-9c33-a0281b9ac080\n        set exclude disable\n        set comment ''\n    next\nend\nconfig firewall wildcard-fqdn custom\n    edit \"adobe\"\n        set uuid 0262a600-f22d-51f1-011c-8a7d6a64733a\n        set wildcard-fqdn \"*.adobe.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"Adobe Login\"\n        set uuid 0262da12-f22d-51f1-4911-21e577a01c34\n        set wildcard-fqdn \"*.adobelogin.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"android\"\n        set uuid 0262e700-f22d-51f1-8a20-e4bf84f7a7b9\n        set wildcard-fqdn \"*.android.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"apple\"\n        set uuid 0262ee94-f22d-51f1-6657-1aedccb5ee9a\n        set wildcard-fqdn \"*.apple.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"appstore\"\n        set uuid 0262f772-f22d-51f1-a126-f0b7e5521aee\n        set wildcard-fqdn \"*.appstore.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"auth.gfx.ms\"\n        set uuid 0262fcfe-f22d-51f1-f45a-5cb70a92135e\n        set wildcard-fqdn \"*.auth.gfx.ms\"\n        set color 0\n        set comment ''\n    next\n    edit \"citrix\"\n        set uuid 02630262-f22d-51f1-5d63-f79bdcef17e8\n        set wildcard-fqdn \"*.citrixonline.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"dropbox.com\"\n        set uuid 02630b9a-f22d-51f1-212c-412a39e7f1f8\n        set wildcard-fqdn \"*.dropbox.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"eease\"\n        set uuid 02631428-f22d-51f1-732a-2b01b9136568\n        set wildcard-fqdn \"*.eease.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"firefox update server\"\n        set uuid 026319be-f22d-51f1-2cfb-52c9e2c68274\n        set wildcard-fqdn \"aus*.mozilla.org\"\n        set color 0\n        set comment ''\n    next\n    edit \"fortinet\"\n        set uuid 02631ef0-f22d-51f1-005b-b5793b47313e\n        set wildcard-fqdn \"*.fortinet.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"googleapis.com\"\n        set uuid 02632652-f22d-51f1-c082-3f862442c719\n        set wildcard-fqdn \"*.googleapis.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"google-drive\"\n        set uuid 02632ba2-f22d-51f1-04f4-b275ee7f51bd\n        set wildcard-fqdn \"*drive.google.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"google-play2\"\n        set uuid 02635942-f22d-51f1-e4c3-4822bb709bd7\n        set wildcard-fqdn \"*.ggpht.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"google-play3\"\n        set uuid 02636b12-f22d-51f1-f14d-83cb31e0a460\n        set wildcard-fqdn \"*.books.google.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"Gotomeeting\"\n        set uuid 026375b2-f22d-51f1-6c0b-30f17009d95b\n        set wildcard-fqdn \"*.gotomeeting.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"icloud\"\n        set uuid 026390c4-f22d-51f1-e75a-d4b8a716a165\n        set wildcard-fqdn \"*.icloud.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"itunes\"\n        set uuid 0263c576-f22d-51f1-5d53-15d92d411374\n        set wildcard-fqdn \"*itunes.apple.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"microsoft\"\n        set uuid 0263d2d2-f22d-51f1-f0be-f6ec4bcab636\n        set wildcard-fqdn \"*.microsoft.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"skype\"\n        set uuid 0263d98a-f22d-51f1-f1ec-92f20801d9e1\n        set wildcard-fqdn \"*.messenger.live.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"softwareupdate.vmware.com\"\n        set uuid 0263e088-f22d-51f1-09dc-0ccdad600405\n        set wildcard-fqdn \"*.softwareupdate.vmware.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"verisign\"\n        set uuid 0263e902-f22d-51f1-2497-de3a6f498875\n        set wildcard-fqdn \"*.verisign.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"Windows update 2\"\n        set uuid 0263eec0-f22d-51f1-2297-624e5ae9d987\n        set wildcard-fqdn \"*.windowsupdate.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"live.com\"\n        set uuid 0263f690-f22d-51f1-9804-3230b36ca17b\n        set wildcard-fqdn \"*.live.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"google-play\"\n        set uuid 0263fdb6-f22d-51f1-cf33-f2bae71cabc1\n        set wildcard-fqdn \"*play.google.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"update.microsoft.com\"\n        set uuid 02640536-f22d-51f1-fe7c-7d0180e34c29\n        set wildcard-fqdn \"*update.microsoft.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"swscan.apple.com\"\n        set uuid 02640d1a-f22d-51f1-00f6-758f542e045b\n        set wildcard-fqdn \"*swscan.apple.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"autoupdate.opera.com\"\n        set uuid 026413fa-f22d-51f1-6051-87febb4dfc00\n        set wildcard-fqdn \"*autoupdate.opera.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"cdn-apple\"\n        set uuid 02641abc-f22d-51f1-6827-ae451d632a98\n        set wildcard-fqdn \"*.cdn-apple.com\"\n        set color 0\n        set comment ''\n    next\n    edit \"mzstatic-apple\"\n        set uuid 026423cc-f22d-51f1-dbc8-51314324c4e0\n        set wildcard-fqdn \"*.mzstatic.com\"\n        set color 0\n        set comment ''\n    next\nend\nconfig firewall multicast-address\n    edit \"all\"\n        set start-ip 224.0.0.0\n        set end-ip 239.255.255.255\n    next\n    edit \"all_hosts\"\n        set start-ip 224.0.0.1\n        set end-ip 224.0.0.1\n    next\n    edit \"all_routers\"\n        set start-ip 224.0.0.2\n        set end-ip 224.0.0.2\n    next\n    edit \"Bonjour\"\n        set start-ip 224.0.0.251\n        set end-ip 224.0.0.251\n    next\n    edit \"EIGRP\"\n        set start-ip 224.0.0.10\n        set end-ip 224.0.0.10\n    next\n    edit \"OSPF\"\n        set start-ip 224.0.0.5\n        set end-ip 224.0.0.6\n    next\nend\nconfig firewall service custom\n    edit \"ALL\"\n        set uuid 2344a46c-139f-4067-7ec1-cc8763aee67d\n        set protocol IP\n        set protocol-number 0\n    next\n    edit \"ALL_TCP\"\n        set uuid 73ab82f4-015a-6e97-a426-6aeaac7bb2be\n        set tcp-portrange 1-65535\n    next\n    edit \"ALL_UDP\"\n        set uuid eec222e0-ee17-0d0f-2ace-ab1354ac3b38\n        set udp-portrange 1-65535\n    next\n    edit \"ALL_ICMP\"\n        set uuid 012fac64-e027-d84d-c697-37e3963297a6\n        set protocol ICMP\n    next\n    edit \"PING\"\n        set uuid ee26ac41-5252-adcd-3874-3bab784fb654\n        set protocol ICMP\n        set icmptype 8\n    next\n    edit \"ALL_ICMP6\"\n        set uuid 300c4516-32df-ead7-d437-520881ea5b7a\n    next\n    edit \"PING6\"\n        set uuid 5de17f55-7f24-6665-a906-174aac54823b\n    next\n    edit \"HTTP\"\n        set uuid 160cb0ad-a01f-7c75-8d70-7dde5de820f0\n        set tcp-portrange 80\n    next\n    edit \"HTTPS\"\n        set uuid b3fa9fda-4ecd-e4bf-ecfa-455f9c1c96e0\n        set tcp-portrange 443\n    next\n    edit \"SSH\"\n        set uuid 50c21289-62c5-27c5-2641-d9bdbbacedb8\n        set tcp-portrange 22\n    next\n    edit \"TELNET\"\n        set uuid 8e480255-4a10-6d45-5d5d-db47f45f94cb\n        set tcp-portrange 23\n    next\n    edit \"FTP\"\n        set uuid d884edad-7875-ce15-d389-d9a2e35435c4\n        set tcp-portrange 21\n    next\n    edit \"TFTP\"\n        set uuid 432a422b-65a8-0b91-e42b-f042cae26202\n        set udp-portrange 69\n    next\n    edit \"DNS\"\n        set uuid fcb511b4-00b3-740b-7eae-298915c788af\n        set tcp-portrange 53\n        set udp-portrange 53\n    next\n    edit \"DHCP\"\n        set uuid ef1f3cea-7efb-aeb9-0be7-ff6ee2a0d562\n        set udp-portrange 67-68\n    next\n    edit \"NTP\"\n        set uuid 61501cd5-6b1b-0ee5-c007-b67071a93c64\n        set udp-portrange 123\n    next\n    edit \"SMTP\"\n        set uuid 853f6c09-3e03-2f9d-9d2f-e94eabf13c20\n        set tcp-portrange 25\n    next\n    edit \"POP3\"\n        set uuid abb7b621-a700-d2a5-8a2b-236310b2fcfa\n        set tcp-portrange 110\n    next\n    edit \"IMAP\"\n        set uuid 80f314c2-c7f0-3d39-2242-401c37d46052\n        set tcp-portrange 143\n    next\n    edit \"SNMP\"\n        set uuid 3f8f54d9-9eb2-70fd-7f6f-dd1bab2175d4\n        set udp-portrange 161-162\n    next\n    edit \"SYSLOG\"\n        set uuid 4e5696c4-0431-01a1-7fdc-50b23817acf2\n        set udp-portrange 514\n    next\n    edit \"LDAP\"\n        set uuid 3488e974-47b0-241d-0c5d-e3caa6f93e6c\n        set tcp-portrange 389\n    next\n    edit \"RADIUS\"\n        set uuid 3ea15edb-8a3e-8e35-ccde-d8b42ec39e98\n        set udp-portrange 1812-1813\n    next\n    edit \"TACACS+\"\n        set uuid e80b3861-ee2b-334d-c4ea-6d9f20e2cbe8\n        set tcp-portrange 49\n    next\n    edit \"SMB\"\n        set uuid 2e94bd65-6c4e-eec5-972e-fba7bb65434b\n        set tcp-portrange 445\n    next\n    edit \"RDP\"\n        set uuid b579a371-3b38-1c7d-d192-7beb34d08404\n        set tcp-portrange 3389\n    next\n    edit \"MYSQL\"\n        set uuid 4f7cf095-92bb-3985-1da5-74c4c14079c2\n        set tcp-portrange 3306\n    next\n    edit \"SQL\"\n        set uuid 30c65d57-e8ef-49bd-03ba-11b8d5115161\n        set tcp-portrange 1433\n    next\n    edit \"ORACLE\"\n        set uuid 9ba4924f-3173-1ff1-9500-3e8bbf87b03b\n        set tcp-portrange 1521\n    next\n    edit \"IKE\"\n        set uuid d4f8bad0-47c7-1ecf-2b00-635cd03ad1e8\n        set udp-portrange 500 4500\n    next\n    edit \"ESP\"\n        set uuid 770c5763-7d0a-a235-f4e9-0c100aff8be8\n        set protocol IP\n        set protocol-number 50\n    next\n    edit \"AH\"\n        set uuid 280c4374-4008-bfa5-ace0-5d12955b4ce2\n        set protocol IP\n        set protocol-number 51\n    next\n    edit \"GRE\"\n        set uuid 22900783-7684-5551-8470-adc14672d6a6\n        set protocol IP\n        set protocol-number 47\n    next\n    edit \"L2TP\"\n        set uuid 90001b7f-ee9b-2a79-a07f-5aed02a1cd1a\n        set udp-portrange 1701\n    next\n    edit \"PPTP\"\n        set uuid 049946a9-2aca-8805-dc93-7550753cecc7\n        set tcp-portrange 1723\n    next\n    edit \"SIP\"\n        set uuid 048b80eb-6ab6-e4bd-1565-0bb4169937e2\n        set tcp-portrange 5060\n        set udp-portrange 5060\n    next\n    edit \"TRACEROUTE\"\n        set uuid d4071daf-8f8f-747d-9f56-1642403de2b1\n        set udp-portrange 33434-33534\n    next\nend\nconfig vpn certificate local\n    edit \"Fortinet_CA_SSL\"\n        set password ENC Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11\n        set private-key \"-----BEGIN PRIVATE KEY-----\nMIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBANyVbGIfHO+XmCcx\nZB1xED3LSGPjzYvftwtPIbqx/ugook9kBzgqnFxGpONajRTIJtW/8lLTjw12T40y\nCVwm6yA1K6crtvl6/wnAoxGjBOeMJDEghSiu/qrh1AkKSY+BAZ/LU9dkh2zOIysw\nzFeBw4rOPDhL8sGu90+F7PYGshQBAgMBAAECgYAYbBLL6lXx0P7vl/BVsibyMIeb\nR6WCTwqdHe3GFd77JUSTNaf2+ADH1qp64ZOtMVvbXp0dvn6gJvE32MpggY6WlY/H\nrSJvIF67kL6aHl9i6wp7fsN0lwSUYD1HGNbE0cHjQAlzVgnBMHjTuNLMdwRtmr4b\nNgobo7IfTo2uiWd3YQJBAP3+UA4SCDkSbgUtxFeXhJF4bY0pR7kNc96DXJVV/WXo\nEI53Bg9SlDlppKkcd1IafkMKCwKxKZYoMM3VIpWJTAcCQQDeU4qYEOS9V7ljCan6\npqM/ESSgGN4NC6BndIrvhdvBG6QOaGl7sejfcxj1iL0fimcsyzpn1W73TOWuUhJq\ndK23AkEA57puL2gkOG2oEvF+gKusN0w4JuHSnfK4E/qlLVoWpjLjaBcPYEtnEDpi\nECf4dN/W8jLneL1Jw8VHQYOC2gs5YQJAWqM4V3Jbro16+NNRxuv0lZuJkPNSY4Mf\n681pbujlhD6ejXknt9P6Gk60GDWc1KT6FxrrPrWWvZ9N69ltxJS41QJAA0cQtEGp\n4qyWMOIaQqLfPMcFvBB4v6xl4Js/a2K23VJoIMnQCsHJFTicmjHlpwl1LtbqZ27E\nLnrAA17EYu2hsg==\n-----END PRIVATE KEY-----\n\"\n        set certificate \"-----BEGIN CERTIFICATE-----\nMIICljCCAf+gAwIBAgICEIkwDQYJKoZIhvcNAQELBQAwgYAxCzAJBgNVBAYTAlVT\nMRMwEQYDVQQIDApDYWxpZm9ybmlhMRIwEAYDVQQHDAlTdW5ueXZhbGUxETAPBgNV\nBAoMCEZvcnRpbmV0MR4wHAYDVQQLDBVDZXJ0aWZpY2F0ZSBBdXRob3JpdHkxFTAT\nBgNVBAMMDEZvcnRpR2F0ZSBDQTAeFw0yNjEyMjIwNzMyMzFaFw0zNjEyMTkwNzMy\nMzFaMIGAMQswCQYDVQQGEwJVUzETMBEGA1UECAwKQ2FsaWZvcm5pYTESMBAGA1UE\nBwwJU3Vubnl2YWxlMREwDwYDVQQKDAhGb3J0aW5ldDEeMBwGA1UECwwVQ2VydGlm\naWNhdGUgQXV0aG9yaXR5MRUwEwYDVQQDDAxGb3J0aUdhdGUgQ0EwgZ8wDQYJKoZI\nhvcNAQEBBQADgY0AMIGJAoGBANyVbGIfHO+XmCcxZB1xED3LSGPjzYvftwtPIbqx\n/ugook9kBzgqnFxGpONajRTIJtW/8lLTjw12T40yCVwm6yA1K6crtvl6/wnAoxGj\nBOeMJDEghSiu/qrh1AkKSY+BAZ/LU9dkh2zOIyswzFeBw4rOPDhL8sGu90+F7PYG\nshQBAgMBAAGjHTAbMAwGA1UdEwQFMAMBAf8wCwYDVR0PBAQDAgEGMA0GCSqGSIb3\nDQEBCwUAA4GBADUFHNvHoEYGUamTK5rc9McmkDGEF+g4xqmDdd8SRAWwfx/Dg7nP\nJg6pUYxPe98wEHvfsDZDekVvIDXQEG52K0BjwXugJabZ3rn6VDBoH7CdwC1ED/w/\n54uPKeQUTlCU7YSvvIA4H7BJoiM7hi7wrillWF4a0xRhm5AjpyI7AXsE\n-----END CERTIFICATE-----\n\"\n        set source factory\n    next\n    edit \"Fortinet_CA_Untrusted\"\n        set password ENC Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11\n        set private-key \"-----BEGIN PRIVATE KEY-----\nMIICdwIBADANBgkqhkiG9w0BAQEFAASCAmEwggJdAgEAAoGBALKXL5PCrDu9oQP/\n03fwYJqGEQla44bJxQktBjkVwoo5wAD0q/Q0kQGZ2VreEmSG4NeAkUHUkPWs2pB7\nRlHagrU1A5qMk4Kf24Eu9MTO4cABwYRvBKqHxA66WwvjxBc3JImiq/3VIHFHdsT/\nrTWmePk3dSN2tjVJK51130DDSSl3AgMBAAECgYB+mYIWovfpWaHc7euAqJwyrjtB\ngHauRDYzLQGuUeiYiBu+EbQb52+rzN4x9h7fuGWHHxLZsdAY+DHwHhNZTyc8EVRP\n8Ucba7exWFCtvx+WyVGSt2LF+5k9dIUP5fxFhGe1wrGTlXVGLvDzbaODj8AY7/PV\ngbhgW2RfvNxIADqM8QJBAOkKACIdm1znHgnqfoPGKsaeo/XqwIXADY4ZHFYpmY8A\nyLjO6PFtvvbRggwlqp18gqZaZSk61/cy7X/O+1ao8BMCQQDEL9FsJucw3Q/F4yDx\n/3sKcdywCtG3V/ctrSdmeqH6MW3qE58d0QcKgOb1THGGtlh64emd0tA8AM2qjLCy\nczWNAkBoXhE3NjlJfzylxj6I96xardvSnCNDA4NOm5JkSFc8g2Zh1lDfJ355/dSX\nahsiUwwUQrHBqFfmnwlczy8jXZ+/AkEAquHrzARmw40JvBgGDkO17HcY/s2ttcEN\nL9/uvbh7de2wC39jzRjQxTlZ8rfO+sPBdedpEWsarekVO0SodAcd0QJBAJafPn3w\nchfmX3WzyexkzTZ59JezH/eiy4XcJ+zkPMWwLx2CRcHFVDus2gm3q83AqM3+FBxm\nWFvdNBlW5mPUO88=\n-----END PRIVATE KEY-----\n\"\n        set certificate \"-----BEGIN CERTIFICATE-----\nMIICqjCCAhOgAwIBAgICEIowDQYJKoZIhvcNAQELBQAwgYoxCzAJBgNVBAYTAlVT\nMRMwEQYDVQQIDApDYWxpZm9ybmlhMRIwEAYDVQQHDAlTdW5ueXZhbGUxETAPBgNV\nBAoMCEZvcnRpbmV0MR4wHAYDVQQLDBVDZXJ0aWZpY2F0ZSBBdXRob3JpdHkxHzAd\nBgNVBAMMFkZvcnRpR2F0ZSBVbnRydXN0ZWQgQ0EwHhcNMjYxMjIyMDczMjMxWhcN\nMzYxMjE5MDczMjMxWjCBijELMAkGA1UEBhMCVVMxEzARBgNVBAgMCkNhbGlmb3Ju\naWExEjAQBgNVBAcMCVN1bm55dmFsZTERMA8GA1UECgwIRm9ydGluZXQxHjAcBgNV\nBAsMFUNlcnRpZmljYXRlIEF1dGhvcml0eTEfMB0GA1UEAwwWRm9ydGlHYXRlIFVu\ndHJ1c3RlZCBDQTCBnzANBgkqhkiG9w0BAQEFAAOBjQAwgYkCgYEAspcvk8KsO72h\nA//Td/BgmoYRCVrjhsnFCS0GORXCijnAAPSr9DSRAZnZWt4SZIbg14CRQdSQ9aza\nkHtGUdqCtTUDmoyTgp/bgS70xM7hwAHBhG8EqofEDrpbC+PEFzckiaKr/dUgcUd2\nxP+tNaZ4+Td1I3a2NUkrnXXfQMNJKXcCAwEAAaMdMBswDAYDVR0TBAUwAwEB/zAL\nBgNVHQ8EBAMCAQYwDQYJKoZIhvcNAQELBQADgYEAMNK+O3Lt+9J6gKL1vSyHiY1M\nvSXsOQOMEWQZaU9Rqd7Ewyq8n7MPw1bYvmzq/7A/A3R0QfmjBCF1H2gi+YlFgxyA\nT4vCgCzqXegUW8JjsZ35YLID1NtKMvRcirz34RNkzgw4dNi6CzQPex/pOBRBuyfG\nqIDNKFvwa/20AZd2hsE=\n-----END CERTIFICATE-----\n\"\n        set source factory\n    next\n    edit \"Fortinet_Factory\"\n        set password ENC Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11\n        set private-key \"-----BEGIN PRIVATE KEY-----\nMIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBAPV6Y6Q7wPyqQllD\n2X/jO9ttzigz2eLtlEeZfevK+S9TAeXFfORttftlih3K9hZfnH88IWL8rAgNkdim\n3TwQLpr6UMwqpKSUXqE3AvHeBwXAmt6QCNxpKXHd3MuU4Xt5fjkQxZGFXyfKJ+gy\nAWagrYlrGX59ji5+PaSeOkh+h17/AgMBAAECgYAI1+zpCMIOGDAluR0Hz27jm9QW\nfK+3zilOXwg7S2eovcvOtEuoiw9ITEMqiZpN+gnQR6FISKQF8j8z1+cWd9rF5ni5\nw6FVLQazUcynjPjFZ5ldieCKvBgKhiRxeiguEbB86WN99epiMO1ZXxHUM+Upab5P\nLZsenlMIcxtdAk6cYQJBAPsf10yovhD/5CvhQpkUbLAJ+7BZp1GyY7O1OLwXoQha\nRKRlBjetv6AaKuTO7ISChZ3xHDsyEXvtiPxM9L4rqs8CQQD6PnwJ/tlauQWi7zo0\n+UeYPDBD+N9dNX9YIcJ9h1ytzNJIHkGi4W3glsLJN8Ktv4dV6paH8E+Y2YLzKQ8L\nG1TRAkA25ewURyNd5gMEkLcVbgCgr14FXGQWmQ/wvmJLxEKg59LvuWIVk/c7Ud0k\nrhPImBwLviT0z+pAlFoJBe3PEQ7DAkEAusCY9yiu8wqzjyYzbUc/y/fXGVMI9tmu\n4InJSL8VRktd/x49Y54SzxIT6fDoI5yVFmRM1MRd0rc5B9jzdhl+kQJAC3U/dJKp\nTk9Vv6jFMNuWTUxdKqdSvYW7wJB3nwsK9k4wIot4uc1xYWD/qCDMnQ5X1u/Kaf71\nelHGiZKP/Vc09Q==\n-----END PRIVATE KEY-----\n\"\n        set certificate \"-----BEGIN CERTIFICATE-----\nMIICejCCAeOgAwIBAgICEIswDQYJKoZIhvcNAQELBQAwczELMAkGA1UEBhMCVVMx\nEzARBgNVBAgMCkNhbGlmb3JuaWExEjAQBgNVBAcMCVN1bm55dmFsZTERMA8GA1UE\nCgwIRm9ydGluZXQxEjAQBgNVBAsMCUZvcnRpR2F0ZTEUMBIGA1UEAwwLRkdULWZh\nY3RvcnkwHhcNMjYxMjIyMDczMjMxWhcNMzYxMjE5MDczMjMxWjBzMQswCQYDVQQG\nEwJVUzETMBEGA1UECAwKQ2FsaWZvcm5pYTESMBAGA1UEBwwJU3Vubnl2YWxlMREw\nDwYDVQQKDAhGb3J0aW5ldDESMBAGA1UECwwJRm9ydGlHYXRlMRQwEgYDVQQDDAtG\nR1QtZmFjdG9yeTCBnzANBgkqhkiG9w0BAQEFAAOBjQAwgYkCgYEA9XpjpDvA/KpC\nWUPZf+M7223OKDPZ4u2UR5l968r5L1MB5cV85G21+2WKHcr2Fl+cfzwhYvysCA2R\n2KbdPBAumvpQzCqkpJReoTcC8d4HBcCa3pAI3Gkpcd3cy5The3l+ORDFkYVfJ8on\n6DIBZqCtiWsZfn2OLn49pJ46SH6HXv8CAwEAAaMdMBswDAYDVR0TBAUwAwEB/zAL\nBgNVHQ8EBAMCAQYwDQYJKoZIhvcNAQELBQADgYEAm5tKkw5OZ3JHWJ0XpeoKBBsR\nJTmFYJ0EZX3kFKAZNWTzNVOeIXlZJz+CQizL8zzk6PhLqaJ4nu20nfLnNWTNfTNV\nqSjXqctiMVxvL1+BizZXVX7uyujVbhCpAQE46bIAvhz/eHfrPVjvcVxX3kbu/28W\nrKmebSOZ19jC+JFx2Vg=\n-----END CERTIFICATE-----\n\"\n        set source factory\n    next\n    edit \"self-sign\"\n        set password ENC Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11bGF0ZWQtc2VjcmV0Rm9ydGlPUy1zaW11\n        set private-key \"-----BEGIN PRIVATE KEY-----\nMIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBAJ00JDAQLDF47rgG\nxyMVW3StAzc4ET3hoVx2CTGUccJjM+j4q94VuoKgPVg7GazZx7HlM66mXZr41Dsl\nvHqswX4KxbqnvkQqAFjGRhEY7ny6+66fHlS8Yis8nxtBCvD8vhoSFzoIedAnHN5h\n8F4SmbvdpTHK158tGTynQ+1JO281AgMBAAECgYBD9v0GQpe4s94Rdey2gE9P/FT9\nlKHvrRMEVIvZAaLFNfqFaK11kNNYEkszUCnjjyxE/yD/CzJBA/9Nqxz3tKTaWfrZ\nYyDz9Xt5olq+Pnzikd4HLgQEW0acFGEuHzp97dxRtGM3yZK46PGIhRI2S4Z+w+2p\n1vCE3Aia8pn5mXfSqQJBAMlbBkXuF2FKSYqBIIfxQ4X/UC1FNiu4a/hElfV6OxVt\nHJIU8sYaUKp0n7iFoUYSQgskqLDw1DCA86HTrp/zNQMCQQDH3bV3bAnQd+f38tUf\n7phbj2oZfgY7INXYhH4+frhk4jlcL30Cx49IhVHrS00XcOKymrioCcdQPxmhYCkX\nLAlnAkEAu3/CiK3cIaGOd6Ykh9JXQVjs7Srs9atnBym+xnbKu/n9x94v798jTIcL\nEEWHVvu7eirp1tJ7lKsPs5qtmo5bxwJAHS3hMG41gJoA49IwC1lqJPPrKY2cm0VP\n8yxkwfr+MLxWY38LYTyBTrUoIJH9z05LyoeMLfw/fRe5RjYjyZ5EQQJAMFAbdE7C\nXS8Z74r6TkeGIwSfdS9222U6pHyjTBHLq5PzWqcaFiM7J99K+D9++cc8iurs2ymR\nOWiH6dmgLgVcXg==\n-----END PRIVATE KEY-----\n\"\n        set certificate \"-----BEGIN CERTIFICATE-----\nMIICdjCCAd+gAwIBAgICEIwwDQYJKoZIhvcNAQELBQAwcTELMAkGA1UEBhMCVVMx\nEzARBgNVBAgMCkNhbGlmb3JuaWExEjAQBgNVBAcMCVN1bm55dmFsZTERMA8GA1UE\nCgwIRm9ydGluZXQxEjAQBgNVBAsMCUZvcnRpR2F0ZTESMBAGA1UEAwwJRm9ydGlH\nYXRlMB4XDTI2MTIyMjA3MzIzMVoXDTM2MTIxOTA3MzIzMVowcTELMAkGA1UEBhMC\nVVMxEzARBgNVBAgMCkNhbGlmb3JuaWExEjAQBgNVBAcMCVN1bm55dmFsZTERMA8G\nA1UECgwIRm9ydGluZXQxEjAQBgNVBAsMCUZvcnRpR2F0ZTESMBAGA1UEAwwJRm9y\ndGlHYXRlMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCdNCQwECwxeO64Bscj\nFVt0rQM3OBE94aFcdgkxlHHCYzPo+KveFbqCoD1YOxms2cex5TOupl2a+NQ7Jbx6\nrMF+CsW6p75EKgBYxkYRGO58uvuunx5UvGIrPJ8bQQrw/L4aEhc6CHnQJxzeYfBe\nEpm73aUxytefLRk8p0PtSTtvNQIDAQABox0wGzAMBgNVHRMEBTADAQH/MAsGA1Ud\nDwQEAwIBBjANBgkqhkiG9w0BAQsFAAOBgQAxY3CRH/VbXogy+KdkFnA9Bj1f1rYb\nsLmtAJb8VK5NVWEH1c9JgSBIBmWUzQxEvwjrl18tBwy4GSfI2mTsZ4+qepKZD4vw\nmSZBckNK6NdUEGlIoC/3UJ5b7RJoAde9tOOgaqXbfcLHHWFa3wm95eymorPYOLH/\n01IqagV669s02A==\n-----END CERTIFICATE-----\n\"\n        set source factory\n    next\nend\nconfig user local\n    edit \"guest\"\n        set status enable\n        set type password\n        set two-factor disable\n        set sms-server fortiguard\n        set passwd-time 0000-00-00 00:00:00\n        set authtimeout 0\n        set auth-concurrent-override disable\n        set ppk-secret ENC AyExVB45MmQ6KxkDO046Fy1AEhctOQcFDFw3Agw8eEEdAC8NOg8NPVd4HQ8iCAQuNBomDAM8Ah8EWwQ2KAUfFDMVCwY3O1wHMUA3EBEfG3VKMxgNBzEHN09ERxIiBgcAdTgwLQglFx80USsBWQkOVgJeI1NWKgAxFws8RA4dI1s3XyQ3Cg82AjFUICYLN1cNdFY7WwxkYnpAWghCAi0bUD18HAAtGARMDUA5DQI8P0BBWh07KQUgLi9kFj1VIRM2CCgiIF0MBU4cBQEYIQstVgBGJSQ=\n        set passwd ENC AyExVD96HkU6IC5NGQkQUyAGKg5bJjI5ADoFM1sAZhwHUTReWTU8Fyt5QwgHADIkdT9ZP15/I3tAWhlHKC0jViFBEAAnAR0NN1g2Ilx3IkoKXhQFWBcDLwp3OVQyIy8gcBw7Q0IKZxw/Wj4GOQseVj17QhwPABYTChkELi47akYVJiwWAlgmAlNVXBARSwQicxg3OSYKYUYwD1kERyZMAwZ6JwQ3CAETf1hZNwoGY1gQIlwbFlAaMTNsGlUOGSdMESddAgIKGhQXWAEYIQstVgBGJSQ=\n    next\nend\nconfig user group\n    edit \"SSO_Guest_Users\"\n    next\n    edit \"Guest-group\"\n        set member \"guest\"\n    next\nend\nconfig firewall schedule recurring\n    edit \"always\"\n        set uuid b37a4b0c-5a19-88e5-3b1d-ff1d17b4e966\n        set day sunday monday tuesday wednesday thursday friday saturday\n    next\n    edit \"none\"\n        set uuid a88b0773-4958-4e0d-84fb-3480b48006a8\n    next\n    edit \"default-darrp-optimize\"\n        set uuid bfed821e-da66-23e5-c26a-07dc23f4d475\n        set start 01:00\n        set end 01:30\n        set day sunday monday tuesday wednesday thursday friday saturday\n    next\nend\nconfig system sdwan\n    set status enable\n    config zone\n        edit \"virtual-wan-link\"\n        next\n        edit \"SDWAN-INTERNET\"\n        next\n    end\n    config members\n        edit 1\n            set interface \"port1\"\n            set zone \"SDWAN-INTERNET\"\n            set gateway 198.18.1.1\n            set priority 1\n        next\n        edit 2\n            set interface \"port4\"\n            set zone \"SDWAN-INTERNET\"\n            set gateway 198.18.2.1\n            set priority 2\n        next\n    end\n    config health-check\n        edit \"Default_DNS\"\n            set system-dns enable\n            set interval 1000\n            set probe-timeout 1000\n            set recoverytime 10\n            config sla\n                edit 1\n                    set latency-threshold 250\n                    set jitter-threshold 50\n                    set packetloss-threshold 5\n                next\n            end\n        next\n        edit \"Default_Office_365\"\n            set server \"www.office.com\"\n            set protocol https\n            set interval 120000\n            set probe-timeout 120000\n            set recoverytime 10\n            config sla\n                edit 1\n                    set latency-threshold 250\n                    set jitter-threshold 50\n                    set packetloss-threshold 5\n                next\n            end\n        next\n        edit \"Default_Gmail\"\n            set server \"gmail.com\"\n            set interval 1000\n            set probe-timeout 1000\n            set recoverytime 10\n            config sla\n                edit 1\n                    set latency-threshold 250\n                    set jitter-threshold 50\n                    set packetloss-threshold 2\n                next\n            end\n        next\n        edit \"Default_Google Search\"\n            set server \"www.google.com\"\n            set protocol https\n            set interval 120000\n            set probe-timeout 120000\n            set recoverytime 10\n            config sla\n                edit 1\n                    set latency-threshold 250\n                    set jitter-threshold 50\n                    set packetloss-threshold 5\n                next\n            end\n        next\n        edit \"Default_FortiGuard\"\n            set server \"fortiguard.com\"\n            set protocol https\n            set interval 120000\n            set probe-timeout 120000\n            set recoverytime 10\n            config sla\n                edit 1\n                    set latency-threshold 250\n                    set jitter-threshold 50\n                    set packetloss-threshold 5\n                next\n            end\n        next\n        edit \"Qualite\"\n            set server \"100.64.0.10\" \"100.64.0.11\"\n            set protocol ping\n            set interval 500\n            set failtime 5\n            set recoverytime 5\n            set members 1 2\n            config sla\n                edit 1\n                    set latency-threshold 150\n                    set jitter-threshold 30\n                    set packetloss-threshold 2\n                next\n            end\n        next\n    end\n    config service\n        edit 1\n            set name \"Internet-au-meilleur\"\n            set mode sla\n            set src \"NET-LAN\"\n            set dst \"all\"\n            set priority-members 1 2\n            config sla\n                edit \"Qualite\"\n                    set id 1\n                next\n            end\n        next\n    end\nend\nconfig router static\n    edit 1\n        set dst 0.0.0.0 0.0.0.0\n        set distance 1\n        set sdwan-zone \"SDWAN-INTERNET\"\n    next\nend\nconfig antivirus profile\n    edit \"default\"\n        set comment \"Scan files and block viruses.\"\n        set replacemsg-group ''\n        set feature-set flow\n        set mobile-malware-db enable\n        set outbreak-prevention-archive-scan enable\n        set external-blocklist-enable-all disable\n        set av-virus-log enable\n        set extended-log disable\n        config http\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config ftp\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config smtp\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config nac-quar\n            set infected none\n            set log disable\n        end\n    next\n    edit \"sniffer-profile\"\n        set comment \"Scan files and monitor viruses.\"\n        set replacemsg-group ''\n        set feature-set flow\n        set mobile-malware-db enable\n        set outbreak-prevention-archive-scan enable\n        set external-blocklist-enable-all disable\n        set av-virus-log enable\n        set extended-log disable\n        config http\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config ftp\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config smtp\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config nac-quar\n            set infected none\n            set log disable\n        end\n    next\n    edit \"wifi-default\"\n        set comment \"Default configuration for offloading WiFi traffic.\"\n        set replacemsg-group ''\n        set feature-set flow\n        set mobile-malware-db enable\n        set outbreak-prevention-archive-scan enable\n        set external-blocklist-enable-all disable\n        set av-virus-log enable\n        set extended-log disable\n        config http\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config ftp\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config smtp\n            set av-scan block\n            set outbreak-prevention disable\n        end\n        config nac-quar\n            set infected none\n            set log disable\n        end\n    next\nend\nconfig webfilter search-engine\n    edit \"google\"\n        set hostname \".*\\\\.google\\\\..*\"\n        set url \"^\\\\/((custom|search|images|videosearch|webhp)\\\\?)\"\n        set query \"q=\"\n        set safesearch url\n        set safesearch-str \"&safe=active\"\n    next\n    edit \"yahoo\"\n        set hostname \".*\\\\.yahoo\\\\..*\"\n        set url \"^\\\\/search(\\\\/video|\\\\/images){0,1}(\\\\?|;)\"\n        set query \"p=\"\n        set safesearch url\n        set safesearch-str \"&vm=r\"\n    next\n    edit \"bing\"\n        set hostname \".*\\\\.bing\\\\..*\"\n        set url \"^(\\\\/images|\\\\/videos)?(\\\\/search|\\\\/async|\\\\/asyncv2)\\\\?\"\n        set query \"q=\"\n        set safesearch header\n    next\n    edit \"yandex\"\n        set hostname \"yandex\\\\..*\"\n        set url \"^\\\\/((|yand|images\\\\/|video\\\\/)(search)|search\\\\/)\\\\?\"\n        set query \"text=\"\n        set safesearch url\n        set safesearch-str \"&family=yes\"\n    next\n    edit \"youtube\"\n        set hostname \".*youtube.*\"\n        set safesearch header\n    next\n    edit \"baidu\"\n        set hostname \".*\\\\.baidu\\\\.com\"\n        set url \"^\\\\/s?\\\\?\"\n        set query \"wd=\"\n    next\n    edit \"baidu2\"\n        set hostname \".*\\\\.baidu\\\\.com\"\n        set url \"^\\\\/(ns|q|m|i|v)\\\\?\"\n        set query \"word=\"\n    next\n    edit \"baidu3\"\n        set hostname \"tieba\\\\.baidu\\\\.com\"\n        set url \"^\\\\/f\\\\?\"\n        set query \"kw=\"\n    next\n    edit \"vimeo\"\n        set hostname \".*vimeo.*\"\n        set url \"^\\\\/search\\\\?\"\n        set query \"q=\"\n        set safesearch header\n    next\n    edit \"yt-scan-1\"\n        set url \"www.youtube.com/user/\"\n        set safesearch yt-scan\n    next\n    edit \"yt-scan-2\"\n        set url \"www.youtube.com/youtubei/v1/browse\"\n        set safesearch yt-scan\n    next\n    edit \"yt-scan-3\"\n        set url \"www.youtube.com/youtubei/v1/player\"\n        set safesearch yt-scan\n    next\n    edit \"yt-scan-4\"\n        set url \"www.youtube.com/youtubei/v1/navigator\"\n        set safesearch yt-scan\n    next\n    edit \"yt-channel\"\n        set url \"www.youtube.com/channel\"\n        set safesearch yt-channel\n    next\n    edit \"yt-pattern\"\n        set url \"youtube.com/channel/\"\n        set safesearch yt-pattern\n    next\n    edit \"twitter\"\n        set hostname \"twitter\\\\.com\"\n        set url \"^\\\\/i\\\\/api\\\\/graphql\\\\/.*\\\\/UserByScreenName\"\n        set query \"variables=\"\n        set safesearch translate\n        set safesearch-str \"regex::%22screen_name%22:%22([A-Za-z0-9_]{4,15})%22::twitter.com/\\\\1\"\n    next\n    edit \"google-translate-1\"\n        set hostname \"translate\\\\.google\\\\..*\"\n        set url \"^\\\\/translate\"\n        set query \"u=\"\n        set safesearch translate\n        set safesearch-str \"regex::(?:\\\\?|&)u=([^&]+)::\\\\1\"\n    next\n    edit \"google-translate-2\"\n        set hostname \".*\\\\.translate\\\\.goog\"\n        set url \"^\\\\/\"\n        set safesearch translate\n        set safesearch-str \"case::google-translate\"\n    next\nend\nconfig webfilter profile\n    edit \"default\"\n        set comment \"Default web filtering.\"\n        set feature-set flow\n        set replacemsg-group ''\n        set https-replacemsg enable\n        set web-flow-log-encoding utf-8\n        set post-action normal\n        config web\n            set bword-threshold 10\n            set blocklist disable\n        end\n        config ftgd-wf\n            unset options\n        end\n        set wisp disable\n        set log-all-url disable\n        set web-content-log enable\n        set web-filter-command-block-log enable\n        set web-filter-cookie-log enable\n        set web-url-log enable\n        set web-invalid-domain-log enable\n        set web-ftgd-err-log enable\n        set extended-log disable\n    next\n    edit \"monitor-all\"\n        set comment \"Monitor and log all visited URLs, flow-based.\"\n        set feature-set flow\n        set replacemsg-group ''\n        set https-replacemsg enable\n        set web-flow-log-encoding utf-8\n        set post-action normal\n        config web\n            set bword-threshold 10\n            set blocklist disable\n        end\n        config ftgd-wf\n            unset options\n        end\n        set wisp disable\n        set log-all-url enable\n        set web-content-log disable\n        set web-filter-command-block-log disable\n        set web-filter-cookie-log disable\n        set web-url-log disable\n        set web-invalid-domain-log disable\n        set web-ftgd-err-log disable\n        set extended-log disable\n    next\n    edit \"sniffer-profile\"\n        set comment \"Monitor web traffic.\"\n        set feature-set flow\n        set replacemsg-group ''\n        set https-replacemsg enable\n        set web-flow-log-encoding utf-8\n        set post-action normal\n        config web\n            set bword-threshold 10\n            set blocklist disable\n        end\n        config ftgd-wf\n            set options ftgd-disable\n        end\n        set wisp disable\n        set log-all-url disable\n        set web-content-log enable\n        set web-filter-command-block-log enable\n        set web-filter-cookie-log enable\n        set web-url-log enable\n        set web-invalid-domain-log enable\n        set web-ftgd-err-log enable\n        set extended-log disable\n    next\n    edit \"wifi-default\"\n        set comment \"Default configuration for offloading WiFi traffic.\"\n        set feature-set flow\n        set replacemsg-group ''\n        set options block-invalid-url\n        set https-replacemsg enable\n        set web-flow-log-encoding utf-8\n        set post-action normal\n        config web\n            set bword-threshold 10\n            set blocklist disable\n        end\n        config ftgd-wf\n            unset options\n        end\n        set wisp disable\n        set log-all-url disable\n        set web-content-log enable\n        set web-filter-command-block-log enable\n        set web-filter-cookie-log enable\n        set web-url-log enable\n        set web-invalid-domain-log enable\n        set web-ftgd-err-log enable\n        set extended-log disable\n    next\nend\nconfig dnsfilter profile\n    edit \"default\"\n        set comment \"Default dns filtering.\"\n        set log-all-domain disable\n        set sdns-ftgd-err-log enable\n        set sdns-domain-log enable\n        set block-action redirect\n        set safe-search disable\n        set strip-ech enable\n        set redirect-portal 0.0.0.0\n        set redirect-portal6 ::\n    next\nend\nconfig file-filter profile\n    edit \"default\"\n        set comment \"File type inspection.\"\n    next\n    edit \"sniffer-profile\"\n        set comment \"File type inspection.\"\n    next\nend\nconfig firewall ssl-ssh-profile\n    edit \"deep-inspection\"\n        set comment \"Read-only deep inspection profile.\"\n        set server-cert-mode re-sign\n        set caname \"Fortinet_CA_SSL\"\n        set untrusted-caname \"Fortinet_CA_Untrusted\"\n        config ssl-exempt\n            edit 1\n            next\n            edit 2\n            next\n            edit 3\n            next\n            edit 4\n            next\n            edit 5\n            next\n            edit 6\n            next\n            edit 7\n            next\n            edit 8\n            next\n            edit 9\n            next\n            edit 10\n            next\n            edit 11\n            next\n            edit 12\n            next\n            edit 13\n            next\n            edit 14\n            next\n            edit 15\n            next\n            edit 16\n            next\n            edit 17\n            next\n            edit 18\n            next\n            edit 19\n            next\n            edit 20\n            next\n            edit 21\n            next\n            edit 22\n            next\n            edit 23\n            next\n            edit 24\n            next\n            edit 25\n            next\n            edit 26\n            next\n            edit 27\n            next\n            edit 28\n            next\n            edit 29\n            next\n            edit 30\n            next\n            edit 31\n            next\n            edit 32\n            next\n        end\n        config https\n            set ports 443\n            set status deep-inspection\n            set min-allowed-ssl-version tls-1.1\n            set client-certificate bypass\n            set sni-server-cert-check enable\n            set untrusted-server-cert allow\n        end\n    next\n    edit \"custom-deep-inspection\"\n        set comment \"Customizable deep inspection profile.\"\n        set server-cert-mode re-sign\n        set caname \"Fortinet_CA_SSL\"\n        set untrusted-caname \"Fortinet_CA_Untrusted\"\n        config ssl-exempt\n            edit 1\n            next\n            edit 2\n            next\n            edit 3\n            next\n            edit 4\n            next\n            edit 5\n            next\n            edit 6\n            next\n            edit 7\n            next\n            edit 8\n            next\n            edit 9\n            next\n            edit 10\n            next\n            edit 11\n            next\n            edit 12\n            next\n            edit 13\n            next\n            edit 14\n            next\n            edit 15\n            next\n            edit 16\n            next\n            edit 17\n            next\n            edit 18\n            next\n            edit 19\n            next\n            edit 20\n            next\n            edit 21\n            next\n            edit 22\n            next\n            edit 23\n            next\n            edit 24\n            next\n            edit 25\n            next\n            edit 26\n            next\n            edit 27\n            next\n            edit 28\n            next\n            edit 29\n            next\n            edit 30\n            next\n            edit 31\n            next\n            edit 32\n            next\n        end\n        config https\n            set ports 443\n            set status deep-inspection\n            set min-allowed-ssl-version tls-1.1\n            set client-certificate bypass\n            set sni-server-cert-check enable\n            set untrusted-server-cert allow\n        end\n    next\n    edit \"no-inspection\"\n        set comment \"Read-only profile that does no inspection.\"\n        set caname \"Fortinet_CA_SSL\"\n        config https\n            set status disable\n            set client-certificate bypass\n            set sni-server-cert-check enable\n            set untrusted-server-cert allow\n        end\n    next\n    edit \"certificate-inspection\"\n        set comment \"Read-only SSL handshake inspection profile.\"\n        set caname \"Fortinet_CA_SSL\"\n        config https\n            set ports 443\n            set status certificate-inspection\n            set client-certificate bypass\n            set sni-server-cert-check enable\n            set untrusted-server-cert allow\n        end\n    next\nend\nconfig firewall profile-protocol-options\n    edit \"default\"\n        set comment \"All default services.\"\n        config http\n            set ports 80\n            set status enable\n            set oversize-limit 10\n        end\n        config ftp\n            set ports 21\n            set status enable\n            set oversize-limit 10\n            set options splice\n        end\n        config dns\n            set ports 53\n            set status enable\n        end\n    next\nend\nconfig application list\n    edit \"default\"\n        set comment \"Monitor all applications.\"\n        set replacemsg-group ''\n        set extended-log disable\n        set other-application-action pass\n        set app-replacemsg enable\n        set other-application-log disable\n        set enforce-default-app-port disable\n        set force-inclusion-ssl-di-sigs disable\n        set unknown-application-action pass\n        set unknown-application-log disable\n        set deep-app-inspection enable\n        set options allow-dns\n        set control-default-network-services disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"sniffer-profile\"\n        set comment \"Monitor all applications.\"\n        set replacemsg-group ''\n        set extended-log disable\n        set other-application-action pass\n        set app-replacemsg enable\n        set other-application-log disable\n        set enforce-default-app-port disable\n        set force-inclusion-ssl-di-sigs disable\n        set unknown-application-action pass\n        set unknown-application-log disable\n        set deep-app-inspection enable\n        set control-default-network-services disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"wifi-default\"\n        set comment \"Default configuration for offloading WiFi traffic.\"\n        set replacemsg-group ''\n        set extended-log disable\n        set other-application-action pass\n        set app-replacemsg enable\n        set other-application-log disable\n        set enforce-default-app-port disable\n        set force-inclusion-ssl-di-sigs disable\n        set unknown-application-action pass\n        set unknown-application-log disable\n        set deep-app-inspection disable\n        set options allow-dns\n        set control-default-network-services disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"block-high-risk\"\n        set comment ''\n        set replacemsg-group ''\n        set extended-log disable\n        set other-application-action pass\n        set app-replacemsg enable\n        set other-application-log disable\n        set enforce-default-app-port disable\n        set force-inclusion-ssl-di-sigs disable\n        set unknown-application-action pass\n        set unknown-application-log disable\n        set deep-app-inspection enable\n        set options allow-dns\n        set control-default-network-services disable\n        config entries\n            edit 1\n            next\n            edit 2\n            next\n        end\n    next\nend\nconfig icap profile\n    edit \"default\"\n        config icap-headers\n            edit 1\n                set name \"X-Authenticated-User\"\n                set content \"$auth_user_uri\"\n                set base64-encoding enable\n            next\n            edit 2\n                set name \"X-Authenticated-Groups\"\n                set content \"$auth_group_uri\"\n                set base64-encoding enable\n            next\n        end\n    next\nend\nconfig ips sensor\n    edit \"default\"\n        set comment \"Prevent critical attacks.\"\n        set replacemsg-group ''\n        set block-malicious-url disable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"sniffer-profile\"\n        set comment \"Monitor IPS attacks.\"\n        set replacemsg-group ''\n        set block-malicious-url disable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"wifi-default\"\n        set comment \"Default configuration for offloading WiFi traffic.\"\n        set replacemsg-group ''\n        set block-malicious-url disable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"all_default\"\n        set comment \"All predefined signatures with default setting.\"\n        set replacemsg-group ''\n        set block-malicious-url disable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"all_default_pass\"\n        set comment \"All predefined signatures with PASS action.\"\n        set replacemsg-group ''\n        set block-malicious-url disable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"protect_http_server\"\n        set comment \"Protect against HTTP server-side vulnerabilities.\"\n        set replacemsg-group ''\n        set block-malicious-url disable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"protect_email_server\"\n        set comment \"Protect against email server-side vulnerabilities.\"\n        set replacemsg-group ''\n        set block-malicious-url disable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"protect_client\"\n        set comment \"Protect against client-side vulnerabilities.\"\n        set replacemsg-group ''\n        set block-malicious-url disable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n        end\n    next\n    edit \"high_security\"\n        set comment \"Blocks all Critical/High/Medium and some Low severity vulnerabilities\"\n        set replacemsg-group ''\n        set block-malicious-url enable\n        set scan-botnet-connections disable\n        set extended-log disable\n        config entries\n            edit 1\n            next\n            edit 2\n            next\n        end\n    next\nend\nconfig casb profile\n    edit \"default\"\n    next\nend\nconfig endpoint-control fctems\n    edit 1\n    next\n    edit 2\n    next\n    edit 3\n    next\n    edit 4\n    next\n    edit 5\n    next\n    edit 6\n    next\n    edit 7\n    next\nend\nconfig emailfilter profile\n    edit \"sniffer-profile\"\n        set comment \"Malware and phishing URL monitoring.\"\n        config imap\n        end\n        config pop3\n        end\n        config smtp\n        end\n    next\n    edit \"default\"\n        set comment \"Malware and phishing URL filtering.\"\n        config imap\n        end\n        config pop3\n        end\n        config smtp\n        end\n    next\nend\nconfig switch-controller remote-log\n    edit \"syslogd\"\n    next\n    edit \"syslogd2\"\n    next\nend\nconfig switch-controller auto-config policy\n    edit \"pse\"\n    next\n    edit \"default\"\n    next\n    edit \"default-icl\"\n        set poe-status disable\n        set igmp-flood-report enable\n        set igmp-flood-traffic enable\n    next\nend\nconfig switch-controller initial-config template\n    edit \"_default\"\n        set vlanid 1\n    next\n    edit \"quarantine\"\n        set vlanid 4093\n        set dhcp-server enable\n    next\n    edit \"rspan\"\n        set vlanid 4092\n        set dhcp-server enable\n    next\n    edit \"voice\"\n        set vlanid 4091\n    next\n    edit \"video\"\n        set vlanid 4090\n    next\n    edit \"onboarding\"\n        set vlanid 4089\n    next\n    edit \"nac_segment\"\n        set vlanid 4088\n        set dhcp-server enable\n    next\nend\nconfig switch-controller ptp interface-policy\n    edit \"default\"\n    next\nend\nconfig switch-controller ptp profile\n    edit \"default\"\n    next\nend\nconfig switch-controller qos dot1p-map\n    edit \"voice-dot1p\"\n        set priority-0 queue-4\n        set priority-1 queue-4\n        set priority-2 queue-3\n        set priority-3 queue-2\n        set priority-4 queue-3\n        set priority-5 queue-1\n        set priority-6 queue-2\n        set priority-7 queue-2\n    next\nend\nconfig switch-controller qos ip-dscp-map\n    edit \"voice-dscp\"\n        config map\n            edit \"1\"\n                set cos-queue 1\n                set value 46\n            next\n            edit \"2\"\n                set cos-queue 2\n                set value 24,26,48,56\n            next\n            edit \"5\"\n                set cos-queue 3\n                set value 34\n            next\n        end\n    next\nend\nconfig switch-controller qos qos-policy\n    edit \"default\"\n    next\n    edit \"voice-qos\"\n        set trust-dot1p-map \"voice-dot1p\"\n        set trust-ip-dscp-map \"voice-dscp\"\n        set queue-policy \"voice-egress\"\n    next\nend\nconfig switch-controller qos queue-policy\n    edit \"default\"\n        config cos-queue\n            edit \"queue-0\"\n            next\n            edit \"queue-1\"\n            next\n            edit \"queue-2\"\n            next\n            edit \"queue-3\"\n            next\n            edit \"queue-4\"\n            next\n            edit \"queue-5\"\n            next\n            edit \"queue-6\"\n            next\n            edit \"queue-7\"\n            next\n        end\n    next\n    edit \"voice-egress\"\n        set schedule weighted\n        config cos-queue\n            edit \"queue-0\"\n            next\n            edit \"queue-1\"\n                set weight 0\n            next\n            edit \"queue-2\"\n                set weight 6\n            next\n            edit \"queue-3\"\n                set weight 37\n            next\n            edit \"queue-4\"\n                set weight 12\n            next\n            edit \"queue-5\"\n            next\n            edit \"queue-6\"\n            next\n            edit \"queue-7\"\n            next\n        end\n    next\nend\nconfig switch-controller security-policy 802-1X\n    edit \"802-1X-policy-default\"\n        set user-group \"SSO_Guest_Users\"\n    next\nend\nconfig switch-controller security-policy local-access\n    edit \"default\"\n    next\nend\nconfig switch-controller storm-control-policy\n    edit \"default\"\n        set description \"default storm control on all port\"\n    next\n    edit \"auto-config\"\n        set description \"storm control policy for fortilink-isl-icl port\"\n        set storm-control-mode disabled\n    next\nend\nconfig system object-tagging\n    edit \"default\"\n    next\nend\nconfig firewall multicast-address6\n    edit \"all\"\n        set ip6 \"ff00::/8\"\n    next\nend\nconfig system custom-language\n    edit \"en\"\n        set filename \"en\"\n    next\n    edit \"fr\"\n        set filename \"fr\"\n    next\n    edit \"sp\"\n        set filename \"sp\"\n    next\n    edit \"pg\"\n        set filename \"pg\"\n    next\n    edit \"x-sjis\"\n        set filename \"x-sjis\"\n    next\n    edit \"big5\"\n        set filename \"big5\"\n    next\n    edit \"GB2312\"\n        set filename \"GB2312\"\n    next\n    edit \"euc-kr\"\n        set filename \"euc-kr\"\n    next\nend\nconfig system storage\n    edit \"Virtual-Disk\"\n        set status enable\n        set usage log\n    next\nend\nconfig webfilter ftgd-local-cat\n    edit \"custom1\"\n        set status enable\n        set id 140\n    next\n    edit \"custom2\"\n        set status enable\n        set id 141\n    next\nend\nconfig webfilter ftgd-risk-level\n    edit \"high\"\n        set high 100\n        set low 91\n    next\n    edit \"suspicious\"\n        set high 90\n        set low 71\n    next\n    edit \"moderate\"\n        set high 70\n        set low 51\n    next\n    edit \"low\"\n        set high 50\n        set low 21\n    next\n    edit \"trustworthy\"\n        set high 20\n        set low 1\n    next\n    edit \"unrated\"\n    next\nend\nconfig system health-check-fortiguard\n    edit \"Fortinet\"\n        set server \"www.fortinet.com\"\n        set protocol http\n    next\nend\nconfig system replacemsg-image\n    edit \"logo_fnet\"\n        set image-base64 ''\n    next\n    edit \"logo_fguard_wf\"\n        set image-base64 ''\n    next\n    edit \"logo_v3_fguard_app\"\n        set image-base64 ''\n    next\nend\nconfig dlp filepattern\n    edit 1\n        set name \"builtin-patterns\"\n        config entries\n            edit \"*.bat\"\n            next\n            edit \"*.com\"\n            next\n            edit \"*.dll\"\n            next\n            edit \"*.doc\"\n            next\n            edit \"*.exe\"\n            next\n            edit \"*.gz\"\n            next\n            edit \"*.hta\"\n            next\n            edit \"*.ppt\"\n            next\n            edit \"*.rar\"\n            next\n            edit \"*.scr\"\n            next\n            edit \"*.tar\"\n            next\n            edit \"*.tgz\"\n            next\n            edit \"*.vb?\"\n            next\n            edit \"*.wps\"\n            next\n            edit \"*.xl?\"\n            next\n            edit \"*.zip\"\n            next\n            edit \"*.pif\"\n            next\n            edit \"*.cpl\"\n            next\n        end\n    next\n    edit 2\n        set name \"all_executables\"\n        config entries\n            edit \"bat\"\n                set filter-type type\n                set file-type bat\n            next\n            edit \"exe\"\n                set filter-type type\n                set file-type exe\n            next\n            edit \"elf\"\n                set filter-type type\n                set file-type elf\n            next\n            edit \"hta\"\n                set filter-type type\n                set file-type hta\n            next\n        end\n    next\nend\nconfig system accprofile\n    edit \"prof_admin\"\n        set comments ''\n        set secfabgrp read-write\n        set ftviewgrp read-write\n        set authgrp read-write\n        set sysgrp read-write\n        set netgrp read-write\n        set loggrp read-write\n        set fwgrp read-write\n        set vpngrp read-write\n        set utmgrp read-write\n        set wanoptgrp read-write\n        set wifi read-write\n        set admintimeout-override disable\n    next\nend\nconfig system admin\n    edit \"admin\"\n        set accprofile \"super_admin\"\n    next\nend\nconfig system automation-trigger\n    edit \"Network Down\"\n        set description \"A network connection is down.\"\n        set event-type event-log\n        set logid 20099\n        config fields\n            edit 1\n                set name \"status\"\n                set value \"DOWN\"\n            next\n        end\n    next\n    edit \"HA Failover\"\n        set description \"A HA failover has occurred.\"\n        set event-type ha-failover\n    next\n    edit \"Reboot\"\n        set description \"A FortiGate is rebooted.\"\n        set event-type reboot\n    next\n    edit \"FortiAnalyzer Connection Down\"\n        set description \"A FortiAnalyzer connection is down.\"\n        set event-type event-log\n        set logid 22902\n    next\n    edit \"License Expiry\"\n        set description \"A FortiGate license is near expiration.\"\n        set event-type license-near-expiry\n    next\n    edit \"Compromised Host\"\n        set description \"An incident of compromise has been detected on a host endpoint.\"\n    next\n    edit \"Incoming Webhook Call\"\n        set description \"An incoming webhook call is received\"\n        set event-type incoming-webhook\n    next\n    edit \"Any Security Rating Notification\"\n        set description \"A security rating summary report has been generated.\"\n        set event-type security-rating-summary\n    next\n    edit \"Auto Firmware upgrade\"\n        set description \"Automatic firmware upgrade.\"\n        set event-type event-log\n        set logid 22094 22095 32263\n    next\n    edit \"Anomaly Logs\"\n        set event-type anomaly-logs\n    next\n    edit \"IPS Logs\"\n        set event-type ips-logs\n    next\n    edit \"SSH Logs\"\n        set event-type ssh-logs\n    next\n    edit \"Traffic Violation\"\n        set event-type traffic-violation\n    next\n    edit \"Virus Logs\"\n        set event-type virus-logs\n    next\n    edit \"Webfilter Violation\"\n        set event-type webfilter-violation\n    next\nend\nconfig system automation-action\n    edit \"Access Layer Quarantine\"\n        set description \"Quarantine the MAC address on access layer devices (FortiSwitch and FortiAP).\"\n        set action-type quarantine\n    next\n    edit \"FortiClient Quarantine\"\n        set description \"Use FortiClient EMS to quarantine the endpoint device.\"\n        set action-type quarantine-forticlient\n    next\n    edit \"FortiNAC Quarantine\"\n        set action-type quarantine-fortinac\n    next\n    edit \"IP Ban\"\n        set action-type ban-ip\n    next\n    edit \"FortiExplorer Notification\"\n        set action-type fortiexplorer-notification\n    next\n    edit \"Email Notification\"\n        set description \"Send a custom email to the specified recipient(s).\"\n        set action-type email\n        set email-subject \"%%log.logdesc%%\"\n    next\n    edit \"CLI Script - System Status\"\n        set action-type cli-script\n    next\n    edit \"Reboot FortiGate\"\n        set description \"Reboot this FortiGate unit.\"\n        set action-type system-actions\n        set system-action reboot\n        set minimum-interval 300\n    next\n    edit \"Shutdown FortiGate\"\n        set action-type system-actions\n        set system-action shutdown\n    next\n    edit \"Backup Config Disk\"\n        set description \"Backup the configuration on disk.\"\n        set action-type system-actions\n        set system-action backup-config\n    next\nend\nconfig system automation-stitch\n    edit \"Network Down\"\n        set description \"Send an email when a network goes down.\"\n        set status disable\n        set trigger \"Network Down\"\n        config actions\n            edit 1\n                set action \"Email Notification\"\n            next\n        end\n    next\n    edit \"HA Failover\"\n        set description \"Send an email when a HA failover is detected.\"\n        set status disable\n        set trigger \"HA Failover\"\n        config actions\n            edit 1\n                set action \"Email Notification\"\n            next\n        end\n    next\n    edit \"Reboot\"\n        set description \"Send an email when a FortiGate is rebooted.\"\n        set status disable\n        set trigger \"Reboot\"\n        config actions\n            edit 1\n                set action \"Email Notification\"\n            next\n        end\n    next\n    edit \"FortiAnalyzer Connection Down\"\n        set description \"Send a email notification when the connection to FortiAnalyzer is lost.\"\n        set status disable\n        set trigger \"FortiAnalyzer Connection Down\"\n        config actions\n            edit 1\n                set action \"Email Notification\"\n            next\n        end\n    next\n    edit \"License Expired Notification\"\n        set description \"Send a email notification when a license is near expiration.\"\n        set status disable\n        set trigger \"License Expiry\"\n        config actions\n            edit 1\n                set action \"Email Notification\"\n            next\n        end\n    next\n    edit \"Compromised Host Quarantine\"\n        set description \"Quarantine a compromised host on FortiAPs, FortiSwitches, and FortiClient EMS.\"\n        set status disable\n        set trigger \"Compromised Host\"\n        config actions\n            edit 1\n                set action \"Access Layer Quarantine\"\n            next\n            edit 2\n                set action \"FortiClient Quarantine\"\n            next\n        end\n    next\n    edit \"Incoming Webhook Quarantine\"\n        set description \"Quarantine a provided MAC address on FortiAPs, FortiSwitches, and FortiClient EMS using an Incoming Webhook.\"\n        set status disable\n        set trigger \"Incoming Webhook Call\"\n        config actions\n            edit 1\n                set action \"Access Layer Quarantine\"\n            next\n            edit 2\n                set action \"FortiClient Quarantine\"\n            next\n        end\n    next\n    edit \"Security Rating Notification\"\n        set description \"Send a email notification when a new Security Rating report is available.\"\n        set status disable\n        set trigger \"Any Security Rating Notification\"\n        config actions\n            edit 1\n                set action \"Email Notification\"\n            next\n        end\n    next\n    edit \"Firmware upgrade notification\"\n        set description \"Automatic firmware upgrade notification.\"\n        set trigger \"Auto Firmware upgrade\"\n        config actions\n            edit 1\n                set action \"Email Notification\"\n            next\n        end\n    next\nend\nconfig vpn ssl web portal\n    edit \"full-access\"\n        set tunnel-mode enable\n        set ipv6-tunnel-mode enable\n        set web-mode enable\n        set ip-pools \"SSLVPN_TUNNEL_ADDR1\"\n        set ipv6-pools \"SSLVPN_TUNNEL_IPv6_ADDR1\"\n    next\nend\nconfig vpn ssl settings\n    set servercert ''\n    set port 443\nend\nconfig firewall proxy-address\n    edit \"IPv4-address\"\n        set uuid 8e8c1bbc-a7a5-a15b-4ddb-41fcb28e0b63\n        set type host-regex\n        set host-regex \"^([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])(\\\\.([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])){3}$\"\n    next\n    edit \"IPv6-address\"\n        set uuid 76031742-7093-cc43-d1d5-bcc1a211fe40\n        set type host-regex\n        set host-regex \"^\\\\[(([0-9a-f]{0,4}:){1,7}[0-9a-f]{1,4})\\\\]$\"\n    next\nend\nconfig firewall policy\n    edit 1\n        set name \"LAN-vers-Internet\"\n        set uuid 425951d8-8f9d-7513-924b-f97c3c22a186\n        set srcintf \"port2\"\n        set dstintf \"SDWAN-INTERNET\"\n        set action accept\n        set srcaddr \"NET-LAN\"\n        set dstaddr \"all\"\n        set schedule \"always\"\n        set service \"ALL\"\n        set logtraffic all\n        set nat enable\n    next\nend"
+    },
+    {
+      "id": "1797924751101-2",
+      "type": "router-cisco",
+      "name": "R-OPA",
+      "x": 500,
+      "y": 100,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "GigabitEthernet0/0",
+          "mac": "02:00:00:00:00:0b",
+          "ipAddress": "198.18.1.1",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "mac": "02:00:00:00:00:0c",
+          "ipAddress": "100.64.0.1",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "GigabitEthernet0/2",
+          "mac": "02:00:00:00:00:0d",
+          "isUp": false
+        }
+      ],
+      "staticRoutes": [
+        {
+          "network": "192.168.40.0",
+          "mask": "255.255.255.0",
+          "nextHop": "198.18.1.2",
+          "metric": 0
+        }
+      ],
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 649 bytes\n!\n! Last configuration change at 07:33:33 UTC Tue Dec 22 2026 by console\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPA\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.1.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 100.64.0.1 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nip route 192.168.40.0 255.255.255.0 198.18.1.2\n!\nend"
+    },
+    {
+      "id": "1797924751101-3",
+      "type": "router-cisco",
+      "name": "R-OPB",
+      "x": 500,
+      "y": 300,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "GigabitEthernet0/0",
+          "mac": "02:00:00:00:00:0e",
+          "ipAddress": "198.18.2.1",
+          "subnetMask": "255.255.255.252"
+        },
+        {
+          "name": "GigabitEthernet0/1",
+          "mac": "02:00:00:00:00:0f",
+          "ipAddress": "100.64.0.2",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "GigabitEthernet0/2",
+          "mac": "02:00:00:00:00:10",
+          "isUp": false
+        }
+      ],
+      "staticRoutes": [
+        {
+          "network": "192.168.40.0",
+          "mask": "255.255.255.0",
+          "nextHop": "198.18.2.2",
+          "metric": 0
+        }
+      ],
+      "runningConfigText": "Building configuration...\n\nCurrent configuration : 576 bytes\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R-OPB\n!\nusername alice secret 5 $1$5a3bb267$GMxzH3cixF6IBk2wvBsiA1\nusername bob secret 5 $1$b46a6ab6$mOIfvoax7TqBCSzdcnncZ.\nusername carl secret 5 $1$9e421dba$7DehpKiTNXGDP3RxcTmwi/\nusername dave secret 5 $1$d282c41a$cdLE1LSI3zOsXfoyQcdtv/\n!\ninterface GigabitEthernet0/0\n ip address 198.18.2.1 255.255.255.252\n!\ninterface GigabitEthernet0/1\n ip address 100.64.0.2 255.255.255.0\n!\ninterface GigabitEthernet0/2\n no ip address\n shutdown\n!\nip route 192.168.40.0 255.255.255.0 198.18.2.2\n!\nend"
+    },
+    {
+      "id": "1797924751101-4",
+      "type": "switch-generic",
+      "name": "SW-DORSALE",
+      "x": 700,
+      "y": 200,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:11"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:12"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:13"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:14"
+        },
+        {
+          "name": "eth4",
+          "mac": "02:00:00:00:00:15"
+        },
+        {
+          "name": "eth5",
+          "mac": "02:00:00:00:00:16"
+        },
+        {
+          "name": "eth6",
+          "mac": "02:00:00:00:00:17"
+        },
+        {
+          "name": "eth7",
+          "mac": "02:00:00:00:00:18"
+        },
+        {
+          "name": "eth8",
+          "mac": "02:00:00:00:00:19"
+        },
+        {
+          "name": "eth9",
+          "mac": "02:00:00:00:00:1a"
+        },
+        {
+          "name": "eth10",
+          "mac": "02:00:00:00:00:1b"
+        },
+        {
+          "name": "eth11",
+          "mac": "02:00:00:00:00:1c"
+        },
+        {
+          "name": "eth12",
+          "mac": "02:00:00:00:00:1d"
+        },
+        {
+          "name": "eth13",
+          "mac": "02:00:00:00:00:1e"
+        },
+        {
+          "name": "eth14",
+          "mac": "02:00:00:00:00:1f"
+        },
+        {
+          "name": "eth15",
+          "mac": "02:00:00:00:00:20"
+        },
+        {
+          "name": "eth16",
+          "mac": "02:00:00:00:00:21"
+        },
+        {
+          "name": "eth17",
+          "mac": "02:00:00:00:00:22"
+        },
+        {
+          "name": "eth18",
+          "mac": "02:00:00:00:00:23"
+        },
+        {
+          "name": "eth19",
+          "mac": "02:00:00:00:00:24"
+        },
+        {
+          "name": "eth20",
+          "mac": "02:00:00:00:00:25"
+        },
+        {
+          "name": "eth21",
+          "mac": "02:00:00:00:00:26"
+        },
+        {
+          "name": "eth22",
+          "mac": "02:00:00:00:00:27"
+        },
+        {
+          "name": "eth23",
+          "mac": "02:00:00:00:00:28"
+        }
+      ]
+    },
+    {
+      "id": "1797924751101-5",
+      "type": "linux-server",
+      "name": "CIBLE",
+      "x": 880,
+      "y": 200,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:29",
+          "ipAddress": "100.64.0.10",
+          "subnetMask": "255.255.255.0",
+          "secondaryIPs": [
+            {
+              "ipAddress": "100.64.0.11",
+              "subnetMask": "255.255.255.0"
+            }
+          ]
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:2a"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:2b"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:2c"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "staticRoutes": [
+        {
+          "network": "198.18.1.0",
+          "mask": "255.255.255.252",
+          "nextHop": "100.64.0.1",
+          "metric": 0
+        },
+        {
+          "network": "198.18.2.0",
+          "mask": "255.255.255.252",
+          "nextHop": "100.64.0.2",
+          "metric": 0
+        }
+      ],
+      "files": [
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFp5MkzbErKiBn5o4cO7UiBmF3MC3+Ap7NNu2/quNtF1BXFFB+KLb0alUiGkE4opLQ5uhBP9U7vVwSP3TXD5Pq8= root@Server1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQRaeTJM2xKyogZ+aOHDu1IgZhdzAt/g\nKezTbtv6rjbRdQVxRQfii29GpVIhpBOKKS0OboQT/VO71cEj901w+T6vAAAAqG4nOpBuJz\nqQAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFp5MkzbErKiBn5o\n4cO7UiBmF3MC3+Ap7NNu2/quNtF1BXFFB+KLb0alUiGkE4opLQ5uhBP9U7vVwSP3TXD5Pq\n8AAAAgb8mcFna5l5Y8Mea4GSJaNQdahZPq40theH6ISunuLwcAAAAMcm9vdEBTZXJ2ZXIx\nAQIDBA==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH7gTyzyiPr9xeqGsaDfkP8/RKVE39m3ooaCn3F0v9HR root@Server1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACB+4E8s8oj6/cXqhrGg35D/P0SlRN/Zt6KGgp9xdL/R0QAAAJDUeGsW1Hhr\nFgAAAAtzc2gtZWQyNTUxOQAAACB+4E8s8oj6/cXqhrGg35D/P0SlRN/Zt6KGgp9xdL/R0Q\nAAAECVbldh15R7HP4TujAZol7T+TcN2kMXPLrgYzNnxgobQn7gTyzyiPr9xeqGsaDfkP8/\nRKVE39m3ooaCn3F0v9HRAAAADHJvb3RAU2VydmVyMQE=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=3db8bdbd-ffa1-cca5-0fee-089e920ca5b9 / ext4 relatime,errors=remount-ro 0 1\nUUID=3ab8b904-cfc0-a977-f5c8-f25174905412 /boot ext4 defaults 0 2\nUUID=35b6728e-3b64-c823-cb27-3497109c3770 /u01 ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "622e0d9c2920a59daab5b19f50ecd50c\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/postfix/main.cf",
+          "content": "# See /usr/share/postfix/main.cf.dist for a commented, more complete version\n\n\n# Debian specific:  Specifying a file name will cause the first\n# line of that file to be used as the name.  The Debian default\n# is /etc/mailname.\n#myorigin = /etc/mailname\n\nsmtpd_banner = $myhostname ESMTP $mail_name (Ubuntu)\nbiff = no\n\n# appending .domain is the MUA's job.\nappend_dot_mydomain = no\n\n# Uncomment the next line to generate \"delayed mail\" warnings\n#delay_warning_time = 4h\n\nreadme_directory = no\n\n# See http://www.postfix.org/COMPATIBILITY_README.html -- default to 3.6 on\n# fresh installs.\ncompatibility_level = 3.6\n\n\n\nsmtpd_relay_restrictions = permit_mynetworks permit_sasl_authenticated defer_unauth_destination\nmyhostname = Server1\nalias_maps = hash:/etc/aliases\nalias_database = hash:/etc/aliases\nmydestination = $myhostname, Server1, localhost.localdomain, , localhost\nrelayhost = \nmynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128\nmailbox_size_limit = 0\nrecipient_delimiter = +\ninet_interfaces = all\ninet_protocols = all\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/var/lib/chrony/chrony.drift",
+          "content": "            0.000000       1000000.000000\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/439ede37a96e79ad04890cbd4aeed9c0"
+      ]
+    },
+    {
+      "id": "1797924751101-6",
+      "type": "linux-pc",
+      "name": "PC-SD",
+      "x": 100,
+      "y": 200,
+      "isPoweredOn": true,
+      "interfaces": [
+        {
+          "name": "eth0",
+          "mac": "02:00:00:00:00:2d",
+          "ipAddress": "192.168.40.10",
+          "subnetMask": "255.255.255.0"
+        },
+        {
+          "name": "eth1",
+          "mac": "02:00:00:00:00:2e"
+        },
+        {
+          "name": "eth2",
+          "mac": "02:00:00:00:00:2f"
+        },
+        {
+          "name": "eth3",
+          "mac": "02:00:00:00:00:30"
+        },
+        {
+          "name": "lo",
+          "mac": "00:00:00:00:00:00",
+          "mtu": 65536,
+          "ipAddress": "127.0.0.1",
+          "subnetMask": "255.0.0.0"
+        }
+      ],
+      "hostname": "pc-sd",
+      "defaultGateway": "192.168.40.1",
+      "files": [
+        {
+          "path": "/etc/hostname",
+          "content": "pc-sd\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key.pub",
+          "content": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+aXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9E= root@PC1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ecdsa_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS\n1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQSog8p65IT1XLK/ml5OpV1P38sCwrhA\nuaA43K8t7t15EWK93JkBi+YTn37zARguA4yROPni2opFddNTBynVkJ/RAAAAqA1WCxkNVg\nsZAAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKiDynrkhPVcsr+a\nXk6lXU/fywLCuEC5oDjcry3u3XkRYr3cmQGL5hOffvMBGC4DjJE4+eLaikV101MHKdWQn9\nEAAAAhAKhURB3StAEmyN7LXGAhYHNgeKmTUJnEYUtOCwE3RPaeAAAACHJvb3RAUEMxAQID\nBAUGBw==\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key.pub",
+          "content": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDzXWaGwsZYN2HpcHQitGYtgNJojwaj8mfvgcAmOaOCS root@PC1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/ssh/ssh_host_ed25519_key",
+          "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkgAAAJAtDNF7LQzR\newAAAAtzc2gtZWQyNTUxOQAAACA811mhsLGWDdh6XB0IrRmLYDSaI8Go/Jn74HAJjmjgkg\nAAAEBcYZg+iPPeQkH7LoN3N+2iWsP7rE61QZSCxIvbsSXz1TzXWaGwsZYN2HpcHQitGYtg\nNJojwaj8mfvgcAmOaOCSAAAACHJvb3RAUEMxAQIDBAU=\n-----END OPENSSH PRIVATE KEY-----\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/etc/hosts",
+          "content": "127.0.0.1\tlocalhost\n127.0.1.1\tpc-sd\n\n# The following lines are desirable for IPv6 capable hosts\n::1\tlocalhost ip6-localhost ip6-loopback\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/resolv.conf",
+          "content": "# This file is managed by systemd-networkd.\n# Do not edit.\nnameserver 192.168.40.1\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/fstab",
+          "content": "# /etc/fstab: static file system information.\n#\n# Use 'blkid' to print the universally unique identifier for a\n# device; this may be used with UUID= as a more robust way to name devices\n# that works even if disks are added and removed. See fstab(5).\n#\n# <file system> <mount point>   <type>  <options>       <dump>  <pass>\nUUID=361babf3-1402-6fd1-5d02-df633926e606 / ext4 relatime,errors=remount-ro 0 1\nUUID=371bad86-cd9e-ab67-74f3-d48b8d5b2993 /boot ext4 defaults 0 2\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/machine-id",
+          "content": "59f6ec6a089b4249d4dc3c0281acfd73\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        },
+        {
+          "path": "/etc/netplan/01-netcfg.yaml",
+          "content": "network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: false\n      addresses: [192.168.40.10/24]\n      routes:\n        - to: default\n          via: 192.168.40.1\n      nameservers:\n        addresses: [192.168.40.1]\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 384
+        },
+        {
+          "path": "/var/lib/chrony/chrony.drift",
+          "content": "            0.000000       1000000.000000\n",
+          "uid": 0,
+          "gid": 0,
+          "mode": 420
+        }
+      ],
+      "removedPaths": [
+        "/var/log/journal/d9d456e12a55dac516840d42ed4fd597"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "sourceDeviceId": "1797924751101-6",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797924751101-1",
+      "targetInterfaceId": "port2",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797924751101-1",
+      "sourceInterfaceId": "port1",
+      "targetDeviceId": "1797924751101-2",
+      "targetInterfaceId": "GigabitEthernet0/0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797924751101-1",
+      "sourceInterfaceId": "port4",
+      "targetDeviceId": "1797924751101-3",
+      "targetInterfaceId": "GigabitEthernet0/0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797924751101-2",
+      "sourceInterfaceId": "GigabitEthernet0/1",
+      "targetDeviceId": "1797924751101-4",
+      "targetInterfaceId": "eth0",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797924751101-3",
+      "sourceInterfaceId": "GigabitEthernet0/1",
+      "targetDeviceId": "1797924751101-4",
+      "targetInterfaceId": "eth1",
+      "type": "ethernet"
+    },
+    {
+      "sourceDeviceId": "1797924751101-5",
+      "sourceInterfaceId": "eth0",
+      "targetDeviceId": "1797924751101-4",
+      "targetInterfaceId": "eth2",
+      "type": "ethernet"
+    }
+  ]
+}

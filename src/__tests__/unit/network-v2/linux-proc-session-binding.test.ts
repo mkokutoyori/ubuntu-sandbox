@@ -17,8 +17,8 @@ describe('/proc/<pid>/{loginuid,sessionid,cgroup} bind processes to sessions', (
     [pc, srv, sw].forEach((d) => d.powerOn());
     new Cable('c1').connect(pc.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(srv.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-    await pc.executeCommand('ifconfig eth0 10.0.0.1');
-    await srv.executeCommand('ifconfig eth0 10.0.0.2');
+    await pc.executeCommand('sudo ifconfig eth0 10.0.0.1');
+    await srv.executeCommand('sudo ifconfig eth0 10.0.0.2');
   });
 
   async function alicePid(): Promise<string> {
@@ -28,14 +28,14 @@ describe('/proc/<pid>/{loginuid,sessionid,cgroup} bind processes to sessions', (
 
   describe('login-shell process', () => {
     it('cat /proc/<pid>/loginuid matches alice uid', async () => {
-      await pc.executeCommand('ssh alice@10.0.0.2 sleep 60', 'alice\n');
+      await pc.executeCommand('ssh -tt alice@10.0.0.2 sleep 60', 'alice\n');
       const pid = await alicePid();
       const out = (await srv.executeCommand(`cat /proc/${pid}/loginuid`)).trim();
       expect(out).toBe('1000');
     });
 
     it('cat /proc/<pid>/sessionid matches the loginctl session id', async () => {
-      await pc.executeCommand('ssh alice@10.0.0.2 sleep 60', 'alice\n');
+      await pc.executeCommand('ssh -tt alice@10.0.0.2 sleep 60', 'alice\n');
       const pid = await alicePid();
       const sessionid = (await srv.executeCommand(`cat /proc/${pid}/sessionid`)).trim();
       const sidRow = (await srv.executeCommand('loginctl list-sessions'))
@@ -45,7 +45,7 @@ describe('/proc/<pid>/{loginuid,sessionid,cgroup} bind processes to sessions', (
     });
 
     it('cat /proc/<pid>/cgroup names the per-session scope and user slice', async () => {
-      await pc.executeCommand('ssh alice@10.0.0.2 sleep 60', 'alice\n');
+      await pc.executeCommand('ssh -tt alice@10.0.0.2 sleep 60', 'alice\n');
       const pid = await alicePid();
       const out = await srv.executeCommand(`cat /proc/${pid}/cgroup`);
       expect(out).toMatch(/0::\/user\.slice\/user-1000\.slice\/session-\d+\.scope/);

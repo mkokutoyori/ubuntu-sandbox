@@ -64,8 +64,8 @@ function setupWANTopology() {
 
 async function configureWANIPs(topo: ReturnType<typeof setupWANTopology>) {
   // PC1 (Linux)
-  await topo.clock.advanceUntilSettled(topo.pc1.executeCommand('ifconfig eth0 10.0.1.10 netmask 255.255.255.0'));
-  await topo.clock.advanceUntilSettled(topo.pc1.executeCommand('ip route add default via 10.0.1.1'));
+  await topo.clock.advanceUntilSettled(topo.pc1.executeCommand('sudo ifconfig eth0 10.0.1.10 netmask 255.255.255.0'));
+  await topo.clock.advanceUntilSettled(topo.pc1.executeCommand('sudo ip route add default via 10.0.1.1'));
 
   // R1 (Cisco)
   await topo.r1.executeCommand('enable');
@@ -326,7 +326,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
       const topo = setupWANTopology();
       await configureWANIPs(topo);
       // Remove default gateway to make 10.0.2.10 unreachable
-      await topo.clock.advanceUntilSettled(topo.pc1.executeCommand('ip route del default'));
+      await topo.clock.advanceUntilSettled(topo.pc1.executeCommand('sudo ip route del default'));
       const output = await topo.clock.advanceUntilSettled(topo.pc1.executeCommand('ping -c 1 10.0.2.10'));
       expect(output.toLowerCase()).toContain('unreachable');
     });
@@ -353,21 +353,21 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
 
     it('33. should support pinging Class A addresses dynamically', async () => {
       const pc = new LinuxPC('PC', 0, 0);
-      await pc.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.0.0.0');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.0.0.0');
       const output = await pc.executeCommand('ping -c 1 10.0.0.1');
       expect(output).toContain('10.0.0.1');
     });
 
     it('34. should support pinging Class B addresses dynamically', async () => {
       const pc = new LinuxPC('PC', 0, 0);
-      await pc.executeCommand('ifconfig eth0 172.16.0.1 netmask 255.255.0.0');
+      await pc.executeCommand('sudo ifconfig eth0 172.16.0.1 netmask 255.255.0.0');
       const output = await pc.executeCommand('ping -c 1 172.16.0.1');
       expect(output).toContain('172.16.0.1');
     });
 
     it('35. should support pinging Class C addresses dynamically', async () => {
       const pc = new LinuxPC('PC', 0, 0);
-      await pc.executeCommand('ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
+      await pc.executeCommand('sudo ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
       const output = await pc.executeCommand('ping -c 1 192.168.1.1');
       expect(output).toContain('192.168.1.1');
     });
@@ -586,7 +586,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
     it('67. should support hostname resolutions of Windows PCs explicitly', async () => {
       const topo = setupWANTopology();
       await configureWANIPs(topo);
-      await topo.clock.advanceUntilSettled(topo.pc2.executeCommand('echo 10.0.1.10 linux-host >> C:\\Windows\\System32\\drivers\\etc\\hosts'));
+      topo.pc2.addHostsEntry('10.0.1.10', 'linux-host');
       const output = await topo.clock.advanceUntilSettled(topo.pc2.executeCommand('ping linux-host'));
       expect(output).toContain('10.0.1.10');
     });
@@ -707,7 +707,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
     it('84. should support resolving host names via IPv4 specifically using -4', async () => {
       const topo = setupWANTopology();
       await configureWANIPs(topo);
-      await topo.clock.advanceUntilSettled(topo.pc2.executeCommand('echo 10.0.1.10 linux-host >> C:\\Windows\\System32\\drivers\\etc\\hosts'));
+      topo.pc2.addHostsEntry('10.0.1.10', 'linux-host');
       const output = await topo.clock.advanceUntilSettled(topo.pc2.executeCommand('ping -4 linux-host'));
       expect(output).toContain('10.0.1.10');
     });
@@ -1070,21 +1070,21 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
 
     it('133. should support tracing Class A addresses dynamically', async () => {
       const pc = new LinuxPC('PC', 0, 0);
-      await pc.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.0.0.0');
+      await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.0.0.0');
       const output = await pc.executeCommand('traceroute 10.0.0.1');
       expect(output).toContain('10.0.0.1');
     });
 
     it('134. should support tracing Class B addresses dynamically', async () => {
       const pc = new LinuxPC('PC', 0, 0);
-      await pc.executeCommand('ifconfig eth0 172.16.0.1 netmask 255.255.0.0');
+      await pc.executeCommand('sudo ifconfig eth0 172.16.0.1 netmask 255.255.0.0');
       const output = await pc.executeCommand('traceroute 172.16.0.1');
       expect(output).toContain('172.16.0.1');
     });
 
     it('135. should support tracing Class C addresses dynamically', async () => {
       const pc = new LinuxPC('PC', 0, 0);
-      await pc.executeCommand('ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
+      await pc.executeCommand('sudo ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
       const output = await pc.executeCommand('traceroute 192.168.1.1');
       expect(output).toContain('192.168.1.1');
     });
@@ -1149,7 +1149,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
     it('144. should support single quote wrapping of IP address parameters inside traceroute', async () => {
       const topo = setupWANTopology();
       await configureWANIPs(topo);
-      const output = await topo.pc1.executeCommand("traceroute '10.0.2.10'");
+      const output = await topo.clock.advanceUntilSettled(topo.pc1.executeCommand("traceroute '10.0.2.10'"));
       expect(output).toContain('traceroute to 10.0.2.10');
     });
 
@@ -1328,7 +1328,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
     it('170. should support hostname resolutions of Windows PCs explicitly inside tracert', async () => {
       const topo = setupWANTopology();
       await configureWANIPs(topo);
-      await topo.clock.advanceUntilSettled(topo.pc2.executeCommand('echo 10.0.1.10 linux-host >> C:\\Windows\\System32\\drivers\\etc\\hosts'));
+      topo.pc2.addHostsEntry('10.0.1.10', 'linux-host');
       const output = await topo.clock.advanceUntilSettled(topo.pc2.executeCommand('tracert linux-host'));
       expect(output).toContain('10.0.1.10');
     });
@@ -1427,7 +1427,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
     it('182. should support displaying hostname aliases inside intermediate hops lists on Windows if mapped', async () => {
       const topo = setupWANTopology();
       await configureWANIPs(topo);
-      await topo.clock.advanceUntilSettled(topo.pc2.executeCommand('echo 10.0.2.1 lan-gateway >> C:\\Windows\\System32\\drivers\\etc\\hosts'));
+      topo.pc2.addHostsEntry('10.0.2.1', 'lan-gateway');
       const output = await topo.clock.advanceUntilSettled(topo.pc2.executeCommand('tracert 10.0.1.10'));
       expect(output).toContain('lan-gateway');
     });
@@ -1594,7 +1594,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
       const topo = setupWANTopology();
       await configureWANIPs(topo);
       // Route specifically via another hop if simulated, or check metric updates
-      await topo.clock.advanceUntilSettled(topo.pc1.executeCommand('ip route add 10.0.2.10 via 10.0.1.1 metric 50'));
+      await topo.clock.advanceUntilSettled(topo.pc1.executeCommand('sudo ip route add 10.0.2.10 via 10.0.1.1 metric 50'));
       const output = await topo.clock.advanceUntilSettled(topo.pc1.executeCommand('traceroute 10.0.2.10'));
       expect(output).toContain('10.0.1.1');
     });
@@ -2237,7 +2237,7 @@ describe('WAN-level Ping and Traceroute Command Suite', () => {
 
     it('284. should log error if the target interface is administratively down on Linux PC', async () => {
       const pc = new LinuxPC('PC', 0, 0);
-      await pc.executeCommand('ifconfig eth0 down');
+      await pc.executeCommand('sudo ifconfig eth0 down');
       const output = await pc.executeCommand('ping -c 1 10.0.99.99');
       expect(output).toBe('ping: connect: Network is unreachable');
     });

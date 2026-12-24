@@ -87,14 +87,14 @@ describe('SQL*Plus Commands', () => {
       expect(result.output).toEqual([]);
 
       const list = session.processLine('COLUMN');
-      expect(list.output.some(l => l.includes('ENAME') && l.includes('A30'))).toBe(true);
+      expect(list.output).toEqual(expect.arrayContaining(['COLUMN\t ename ON', 'FORMAT\t A30']));
     });
 
     test('COLUMN col CLEAR removes format', () => {
       session.processLine("COLUMN ename FORMAT A20");
       session.processLine("COLUMN ename CLEAR");
       const list = session.processLine('COLUMN');
-      expect(list.output.some(l => l.includes('ENAME'))).toBe(false);
+      expect(list.output.some(l => /ename/i.test(l))).toBe(false);
     });
 
     test('COLUMN col HEADING sets heading', () => {
@@ -213,7 +213,7 @@ describe('V$ Dynamic Performance Views', () => {
     const result = exec('SELECT * FROM V$DIAG_INFO');
     expect(result.isQuery).toBe(true);
     expect(result.rows.length).toBeGreaterThan(0);
-    expect(result.rows.some(r => String(r[0]).includes('ADR'))).toBe(true);
+    expect(result.rows.some(r => String(r[1]).includes('ADR'))).toBe(true);
   });
 });
 
@@ -264,30 +264,32 @@ describe('SYS Internal Tables', () => {
     expect(result.isQuery).toBe(true);
     expect(result.columns.some(c => c.name === 'NAME')).toBe(true);
     expect(result.columns.some(c => c.name === 'TYPE#')).toBe(true);
-    expect(result.rows.some(r => r[2] === 'HR_TEST')).toBe(true);
-    expect(result.rows.some(r => r[2] === 'IDX_HR_TEST')).toBe(true);
+    const name = result.columns.findIndex(c => c.name === 'NAME');
+    expect(result.rows.some(r => r[name] === 'HR_TEST')).toBe(true);
+    expect(result.rows.some(r => r[name] === 'IDX_HR_TEST')).toBe(true);
   });
 
   test('SYS.TAB$ returns table metadata', () => {
     const result = exec('SELECT * FROM SYS.TAB$');
     expect(result.isQuery).toBe(true);
     expect(result.columns.some(c => c.name === 'COLS')).toBe(true);
-    // HR_TEST has 2 columns
-    expect(result.rows.some(r => r[2] === 2)).toBe(true);
+    const cols = result.columns.findIndex(c => c.name === 'COLS');
+    expect(result.rows.some(r => r[cols] === 2)).toBe(true);
   });
 
   test('SYS.COL$ returns column metadata', () => {
     const result = exec('SELECT * FROM SYS.COL$');
     expect(result.isQuery).toBe(true);
     expect(result.columns.some(c => c.name === 'NAME')).toBe(true);
-    expect(result.rows.some(r => r[1] === 'ID')).toBe(true);
-    expect(result.rows.some(r => r[1] === 'NAME')).toBe(true);
+    const name = result.columns.findIndex(c => c.name === 'NAME');
+    expect(result.rows.some(r => r[name] === 'ID')).toBe(true);
+    expect(result.rows.some(r => r[name] === 'NAME')).toBe(true);
   });
 
   test('SYS.IND$ returns index metadata', () => {
     const result = exec('SELECT * FROM SYS.IND$');
     expect(result.isQuery).toBe(true);
-    expect(result.columns.some(c => c.name === 'UNIQUENESS')).toBe(true);
+    expect(result.columns.some(c => c.name === 'PROPERTY')).toBe(true);
     expect(result.rows.length).toBeGreaterThan(0);
   });
 

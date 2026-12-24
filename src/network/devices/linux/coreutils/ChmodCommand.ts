@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { applyMode, compileMode, type ModeSpec } from '../ChmodMode';
 import { getoptDiagnostic } from '../commands/Getopt';
 import type { ShellContext } from '../LinuxFileCommands';
@@ -88,8 +89,9 @@ export function runChmod(ctx: ShellContext, args: readonly string[]): CoreutilsR
   }
 
   const apply = (shown: string, absPath: string, inode: INode): void => {
-    if (ctx.uid !== 0 && inode.uid !== ctx.uid) {
-      if (!options.quiet) streams.diagnostic(`chmod: changing permissions of ${quoteShell(shown)}: Operation not permitted`);
+    const flagged = ctx.vfs.maySetattr(absPath, 'attributes');
+    if ((ctx.uid !== 0 && inode.uid !== ctx.uid) || flagged !== null) {
+      if (!options.quiet) streams.diagnostic(`chmod: changing permissions of ${quoteShell(shown)}: ${strerror(flagged ?? 'EPERM')}`);
       streams.exitCode = 1;
       return;
     }

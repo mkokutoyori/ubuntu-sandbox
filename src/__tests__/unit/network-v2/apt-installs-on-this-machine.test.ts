@@ -43,24 +43,24 @@ describe('apt installs on this machine', () => {
     const srv = new LinuxServer('linux-server', 'srv', 0, 0);
     srv.powerOn();
     expect(await srv.executeCommand('sudo apt install -y nginx')).toContain('nginx is already the newest version (1.24.0-1~jammy).');
-    expect(await srv.executeCommand('systemctl start nginx; echo EC=$?')).toBe('EC=0');
+    expect(await srv.executeCommand('sudo systemctl start nginx; echo EC=$?')).toBe('EC=0');
   });
 
   it('a desktop has no nginx until it is installed', async () => {
     const machine = pc();
-    expect(await machine.executeCommand('systemctl start nginx')).toContain('Unit nginx.service not found.');
+    expect(await machine.executeCommand('sudo systemctl start nginx')).toContain('Unit nginx.service not found.');
     expect(await machine.executeCommand('dpkg -l nginx')).toContain('dpkg-query: no packages found matching nginx');
   });
 
   it('sudo apt install lays the package down in apt and dpkg words', async () => {
     const out = await pc().executeCommand('sudo apt install -y nginx');
-    expect(out).toContain([
+    expect(out.replace(/and \d+ not upgraded/, 'and N not upgraded')).toContain([
       'Reading package lists... Done',
       'Building dependency tree... Done',
       'Reading state information... Done',
       'The following NEW packages will be installed:',
       '  nginx',
-      '0 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.',
+      '0 upgraded, 1 newly installed, 0 to remove and N not upgraded.',
       'Selecting previously unselected package nginx.',
       'Preparing to unpack .../nginx_1.24.0-1~jammy_amd64.deb ...',
       'Unpacking nginx (1.24.0-1~jammy) ...',
@@ -85,7 +85,7 @@ describe('apt installs on this machine', () => {
     const machine = pc();
     await machine.executeCommand('sudo apt install -y nginx');
     expect(await machine.executeCommand('dpkg -l nginx')).toMatch(/^ii  nginx /m);
-    expect(await machine.executeCommand('apt list --installed')).toContain('nginx/jammy,now 1.24.0-1~jammy amd64 [installed]');
+    expect(await machine.executeCommand('apt list --installed')).toContain('nginx/now 1.24.0-1~jammy amd64 [installed,local]');
     expect(await machine.executeCommand("sed -n '/^Package: nginx$/,/^$/p' /var/lib/dpkg/status")).toContain('Status: install ok installed');
   });
 
@@ -100,9 +100,9 @@ describe('apt installs on this machine', () => {
     const machine = pc();
     await machine.executeCommand('sudo apt install -y nginx');
     const out = await machine.executeCommand('sudo apt remove -y nginx');
-    expect(out).toContain('The following packages will be REMOVED:\n  nginx\n0 upgraded, 0 newly installed, 1 to remove and 0 not upgraded.');
+    expect(out).toMatch(/The following packages will be REMOVED:\n {2}nginx\n0 upgraded, 0 newly installed, 1 to remove and [1-9]\d* not upgraded\./);
     expect(out).toContain('Removing nginx (1.24.0-1~jammy) ...');
-    expect(await machine.executeCommand('systemctl start nginx')).toContain('Unit nginx.service not found.');
+    expect(await machine.executeCommand('sudo systemctl start nginx')).toContain('Unit nginx.service not found.');
     expect(await machine.executeCommand('dpkg -l nginx')).toMatch(/^rc  nginx /m);
   });
 

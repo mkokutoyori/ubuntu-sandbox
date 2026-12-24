@@ -14,12 +14,7 @@ registerView({
   comment: 'Last DBVERIFY result per datafile',
   query({ storage }) {
     const rows: (string | number)[][] = [];
-    let f = 1;
-    for (const ts of storage.getAllTablespaces()) {
-      for (const _df of ts.datafiles) {
-        rows.push([f++, ts.name, 'COMPLETED', 0, 0, hostNowDate().toISOString()]);
-      }
-    }
+    for (const file of storage.listDatafiles()) rows.push([file.fileNo, file.tablespace, 'COMPLETED', 0, 0, hostNowDate().toISOString()]);
     return queryResult(
       [
         col.num('FILE#'),

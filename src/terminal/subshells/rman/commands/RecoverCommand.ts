@@ -15,55 +15,53 @@ import { ok, err, type Result } from '../core/Result';
 import type { RmanError } from '../core/RmanError';
 import type { IRmanCommand, RmanCommandContext } from './types';
 import { JobBuilder } from '../job/JobBuilder';
-import { Scn } from '../values/Scn';
+import { parseUntilClause } from './untilClause';
+import { RMAN_ERRORS, rmanFailure } from '../core/RmanMessages';
 
 interface RecoverOpts {
   untilScn?: number;
   untilTime?: string;
   untilCancel?: boolean;
   tablespace?: string;
-  fileNo?: number;
+  fileNo?: ReadonlyArray<number>;
+  noRedo?: boolean;
+  preview?: boolean;
+  untilRestorePoint?: string;
 }
 
 export class RecoverCommand implements IRmanCommand<void> {
   readonly name = 'RECOVER';
 
-  execute(args: string[], { engine, setUntil }: RmanCommandContext): Result<void, RmanError> {
+  execute(args: string[], { engine, setUntil, ctx }: RmanCommandContext): Result<void, RmanError> {
     const scope = (args[0] ?? 'DATABASE').toUpperCase();
     const trailing = (scope === 'DATABASE' ? args[1] : args[2]) ?? '';
     const opts: RecoverOpts = {};
     // Inherit any SET UNTIL TIME/SCN that ran earlier in the same RUN block.
     if (setUntil?.untilTime) opts.untilTime = setUntil.untilTime;
     if (setUntil?.untilScn !== undefined) opts.untilScn = setUntil.untilScn;
+    if (setUntil?.untilRestorePoint !== undefined) opts.untilRestorePoint = setUntil.untilRestorePoint;
 
     if (scope === 'TABLESPACE') {
-      const ts = (args[1] ?? '').toUpperCase();
-      if (!ts) return err({ code: 'RMAN_01009', message: 'syntax error: RECOVER TABLESPACE requires a name' });
+      const ts = (args[1] ?? '').toUpperCase().replace(/\s+/g, '');
+      if (!ts) return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_TABLESPACE));
       opts.tablespace = ts;
     } else if (scope === 'DATAFILE') {
-      const n = Number(args[1]);
-      if (!Number.isFinite(n)) {
-        return err({ code: 'RMAN_01009', message: 'syntax error: RECOVER DATAFILE requires a file number' });
+      const numbers = (args[1] ?? '').split(',').map(part => Number(part.trim()));
+      if (numbers.length === 0 || !numbers.every(Number.isFinite)) {
+        return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_DATAFILE));
       }
-      opts.fileNo = n;
+      opts.fileNo = numbers;
     } else if (scope !== 'DATABASE') {
-      return err({ code: 'RMAN_01009', message: `syntax error: unsupported RECOVER scope ${scope}` });
+      return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_SCOPE, scope));
     }
 
-    if (trailing.trim()) {
-      const scn = trailing.match(/^UNTIL\s+SCN\s+(\S+)/i);
-      if (scn) {
-        const v = Scn.of(scn[1]);
-        if (v.ok === false) return v;
-        opts.untilScn = v.value.value;
-      } else {
-        const time = trailing.match(/^UNTIL\s+TIME\s+'([^']+)'/i);
-        if (time) opts.untilTime = time[1];
-        else if (/^UNTIL\s+CANCEL/i.test(trailing)) opts.untilCancel = true;
-        else if (scope === 'DATABASE') {
-          return err({ code: 'RMAN_01009', message: `syntax error: unsupported RECOVER clause: ${trailing}` });
-        }
-      }
+    if (/^PREVIEW$/i.test(trailing.trim())) opts.preview = true;
+    else if (scope === 'DATABASE' && /^NOREDO$/i.test(trailing.trim())) opts.noRedo = true;
+    else if (trailing.trim()) {
+      const until = parseUntilClause(trailing, ctx);
+      if (until.ok === false) return until;
+      if (until.value !== null) Object.assign(opts, until.value);
+      else if (scope === 'DATABASE') return err(rmanFailure(RMAN_ERRORS.RMAN_01009_RECOVER_CLAUSE, trailing));
     }
 
     return engine.run(JobBuilder.recoverDatabase(opts));

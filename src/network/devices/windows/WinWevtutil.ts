@@ -16,6 +16,8 @@
  * Voir `docs/PRD-Wevtutil.md`.
  */
 
+import { ERROR_ACCESS_DENIED } from './win32ErrorText';
+import { channelType, isolationOf } from './eventlog/ChannelFacts';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
@@ -110,6 +112,7 @@ const ERR = {
   noChannel: (log: string) =>
     `Failed to read configuration for log ${log}. The specified channel could not be found.`,
   badQuery: (why: string) => `Failed to process query. ${why}`,
+  readDenied: `Failed to read events. ${ERROR_ACCESS_DENIED}`,
 } as const;
 
 /**
@@ -225,21 +228,6 @@ export function cmdWevtutil(ctx: WinCommandContext, args: string[]): string {
 function enumLogs(ctx: WinCommandContext): string {
   const logs = ctx.eventLog?.getAllLogsStructured?.() ?? [];
   return logs.map((l) => l.logName).join('\n');
-}
-
-const SYSTEM_ISOLATED = new Map([['system', 'System'], ['security', 'Custom']]);
-
-const CHANNEL_TYPES: ReadonlyMap<string, string> = new Map([
-  ['operational', 'Operational'], ['analytic', 'Analytic'], ['analytical', 'Analytic'], ['debug', 'Debug'],
-]);
-
-function channelType(logName: string): string {
-  return CHANNEL_TYPES.get(logName.slice(logName.lastIndexOf('/') + 1).toLowerCase()) ?? 'Admin';
-}
-
-function isolationOf(logName: string, configured: string): string {
-  if (configured !== 'Application') return configured[0].toUpperCase() + configured.slice(1).toLowerCase();
-  return SYSTEM_ISOLATED.get(logName.toLowerCase()) ?? 'Application';
 }
 
 function getLog(ctx: WinCommandContext, cmd: ParsedCommand): string {
@@ -439,6 +427,7 @@ function queryEvents(ctx: WinCommandContext, cmd: ParsedCommand): string {
   if (!parsed.predicate) return ERR.badQuery(parsed.error ?? 'The query is malformed.');
 
   const fromFile = truthy(opt(cmd, 'logfile'));
+  if (!fromFile && ctx.eventLog?.callerMay?.(target, 'read') === false) return ERR.readDenied;
   if (!fromFile) ctx.syncDHCPEvents();
   const source = fromFile ? readExportedLog(ctx, target) : readChannel(ctx, target);
   if (source === null) {
@@ -504,30 +493,20 @@ function readChannel(ctx: WinCommandContext, logName: string): SourceEvent[] | n
 }
 
 function readExportedLog(ctx: WinCommandContext, path: string): SourceEvent[] | null {
-  const content = ctx.eventLog?.readExportedLog?.(path);
-  if (content === null || content === undefined) return null;
-  const lines = content.split('\n');
-  const channel = /^# Windows Event Log: (.+)$/.exec(lines[0] ?? '')?.[1] ?? path;
-  const out: SourceEvent[] = [];
+  const exported = ctx.eventLog?.readExportedEntries?.(path);
+  if (exported === null || exported === undefined) return null;
   const computer = ctx.hostname.toUpperCase();
-  for (let i = 0; i < lines.length; i++) {
-    const head = /^Record #(\d+)\s+(\S+)\s+\[(\w+)\]$/.exec(lines[i]);
-    if (!head) continue;
-    const meta = /^\s+Source: (.+?)\s+Event ID: (\d+)\s+Category: (.*)$/.exec(lines[i + 1] ?? '');
-    if (!meta) continue;
-    out.push({
-      index: Number(head[1]),
-      timeGenerated: new Date(head[2]),
-      entryType: head[3],
-      source: meta[1],
-      eventId: Number(meta[2]),
-      message: (lines[i + 2] ?? '').trim(),
-      computer,
-      channel,
-      ordinal: 0,
-    });
-  }
-  return out.reverse();
+  return exported.entries.map((entry) => ({
+    index: entry.index,
+    timeGenerated: entry.timeGenerated,
+    entryType: entry.entryType,
+    source: entry.source,
+    eventId: entry.eventId,
+    message: entry.message,
+    computer,
+    channel: exported.channel,
+    ordinal: 0,
+  })).reverse();
 }
 
 function exportLog(ctx: WinCommandContext, cmd: ParsedCommand): string {
@@ -538,6 +517,7 @@ function exportLog(ctx: WinCommandContext, cmd: ParsedCommand): string {
   if (!ctx.eventLog?.exportLog) {
     return `Failed to export log ${logName}. The system cannot find the path specified.`;
   }
+  if (ctx.eventLog.callerMay?.(logName, 'read') === false) return `Failed to export log ${logName}. ${ERROR_ACCESS_DENIED}`;
   return ctx.eventLog.exportLog(logName, destination, truthy(opt(cmd, 'overwrite'))) ?? '';
 }
 
@@ -553,6 +533,7 @@ function archiveLog(ctx: WinCommandContext, cmd: ParsedCommand): string {
 function clearLog(ctx: WinCommandContext, cmd: ParsedCommand): string {
   const name = cmd.positional[0];
   if (!name) return 'Usage: wevtutil cl <log> [/bu:BACKUPFILE]';
+  if (ctx.eventLog?.callerMay?.(name, 'clear') === false) return `Failed to clear log ${name}. ${ERROR_ACCESS_DENIED}`;
   const backup = opt(cmd, 'backup');
   if (backup !== undefined) {
     const err = ctx.eventLog?.exportLog?.(name, backup, true);

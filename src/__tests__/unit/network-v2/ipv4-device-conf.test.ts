@@ -11,6 +11,9 @@ describe('the per-device IPv4 configuration is the ipv4_devconf of the kernel', 
       ['arp_accept', 0],
       ['arp_notify', 0],
       ['rp_filter', 2],
+      ['accept_source_route', 1],
+      ['log_martians', 0],
+      ['src_valid_mark', 0],
     ]);
   });
 

@@ -1,0 +1,34 @@
+sqlblanklines OFF
+sqlblanklines ON
+
+	 A
+----------
+	 1
+  1  select 1 a
+  2
+  3* from dual
+  1  select 2 b
+  2
+  3*
+
+*
+ERROR at line 3:
+ORA-00923: FROM keyword not found where expected
+
+
+sqlblanklines OFF
+SP2-0042: unknown command "from dual" - rest of line ignored.
+  1* select 3 c
+SP2-0158: unknown SET option "sqlb"
+SP2-0265: sqlblanklines must be set ON or OFF
+SP2-0265: sqlblanklines must be set ON or OFF
+sqlblanklines OFF
+  1  begin
+  2
+  3  null;
+  4
+  5* end;
+  1  begin
+  2
+  3  null;
+  4* end;

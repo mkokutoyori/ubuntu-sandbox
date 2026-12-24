@@ -22,6 +22,7 @@ import type { VirtualFileSystem } from '@/network/devices/linux/VirtualFileSyste
 import type { LinuxLogManager } from '@/network/devices/linux/LinuxLogManager';
 import type {
   ISshServerEventBus,
+  SshAuthKeyEvidence,
   SshServerEvent,
 } from '../server/SshServerEvent';
 
@@ -29,6 +30,14 @@ import type { SshdLogLevel } from '@/network/protocols/ssh/server/SshdServerConf
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 const VERBOSE_LEVELS: ReadonlySet<SshdLogLevel> = new Set(['VERBOSE', 'DEBUG', 'DEBUG1', 'DEBUG2', 'DEBUG3']);
+
+function methodKeySuffix(evidence: SshAuthKeyEvidence): string {
+  if (!evidence.keyType || !evidence.keyFingerprint) return '';
+  const certificate = evidence.certificate;
+  const signer = certificate === undefined ? ''
+    : ` ID ${certificate.keyId} (serial ${certificate.serial}) CA ${certificate.caType} ${certificate.caFingerprint}`;
+  return `: ${evidence.keyType} ${evidence.keyFingerprint}${signer}`;
+}
 
 const AUTH_LOG_PATH = '/var/log/auth.log';
 const LOG_DIR = '/var/log';
@@ -144,16 +153,8 @@ export class SshSyslogger {
         if (!VERBOSE_LEVELS.has(this.logLevel())) return null;
         return `Connection from ${event.ip} port ${event.port ?? this.port} on ${hostnameOf(this.hostnameSource)} port ${this.port} rdomain ""`;
 
-      case 'auth_success': {
-        if (event.method === 'publickey' && event.keyType && event.keyFingerprint && event.certificate) {
-          const { keyId, serial, caType, caFingerprint } = event.certificate;
-          return `Accepted publickey for ${event.user} from ${event.ip} port ${event.port ?? this.port} ssh2: ${event.keyType} ${event.keyFingerprint} ID ${keyId} (serial ${serial}) CA ${caType} ${caFingerprint}`;
-        }
-        if (event.method === 'publickey' && event.keyType && event.keyFingerprint) {
-          return `Accepted publickey for ${event.user} from ${event.ip} port ${event.port ?? this.port} ssh2: ${event.keyType} ${event.keyFingerprint}`;
-        }
-        return `Accepted ${event.method} for ${event.user} from ${event.ip} port ${event.port ?? this.port} ssh2`;
-      }
+      case 'auth_success':
+        return `Accepted ${event.method} for ${event.user} from ${event.ip} port ${event.port ?? this.port} ssh2${methodKeySuffix(event)}`;
 
       case 'auth_failure': {
         if (event.reason === 'account_expired' || event.reason === 'pam_account_denied') {
@@ -166,7 +167,7 @@ export class SshSyslogger {
         }
         const method = event.method ?? 'unknown';
         const qualite = event.validUser === false ? 'invalid user ' : '';
-        return `Failed ${method} for ${qualite}${event.user} from ${event.ip} port ${event.port ?? this.port} ssh2`;
+        return `Failed ${method} for ${qualite}${event.user} from ${event.ip} port ${event.port ?? this.port} ssh2${methodKeySuffix(event)}`;
       }
 
       case 'auth_account_phase':
@@ -181,7 +182,7 @@ export class SshSyslogger {
       case 'auth_policy_refused': {
         const r = event.reason;
         if (event.user === 'root' && /^PermitRootLogin/i.test(r)) {
-          return `ROOT LOGIN REFUSED FROM ${event.ip}`;
+          return `ROOT LOGIN REFUSED FROM ${event.ip} port ${event.port ?? this.port}`;
         }
         if (/AllowUsers/i.test(r)) {
           return `User ${event.user} from ${event.ip} not allowed because not listed in AllowUsers`;
@@ -197,6 +198,9 @@ export class SshSyslogger {
         }
         if (/account locked/i.test(r)) {
           return `User ${event.user} not allowed because account is locked`;
+        }
+        if (/^shell .* does not exist$/i.test(r)) {
+          return `User ${event.user} not allowed because ${r}`;
         }
         return null;
       }

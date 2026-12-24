@@ -1,0 +1,49 @@
+
+Warning: Procedure created with compilation errors.
+
+## qualified
+Errors for PROCEDURE SYS.P66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'X' must be declared
+Errors for PROCEDURE SYS.P66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'X' must be declared
+## quoted
+Errors for PROCEDURE "P66":
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'X' must be declared
+No errors.
+Errors for PROCEDURE "SYS".p66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'X' must be declared
+Errors for PROCEDURE SYS."P66":
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/24     PL/SQL: Statement ignored
+1/24     PLS-00201: identifier 'X' must be declared
+No errors.
+## unknown schema, long name, digit, dollar
+No errors.
+No errors.
+No errors.
+No errors.
+## malformed
+SP2-0564: Object "a.b.c" is INVALID, it may not be described.
+Help: https://docs.oracle.com/error-help/db/sp2-0564/
+SP2-0564: Object ".p66" is INVALID, it may not be described.
+Help: https://docs.oracle.com/error-help/db/sp2-0564/
+SP2-0564: Object "p66." is INVALID, it may not be described.
+Help: https://docs.oracle.com/error-help/db/sp2-0564/

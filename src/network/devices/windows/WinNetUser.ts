@@ -18,15 +18,16 @@
  *   - net localgroup <name> <user> /delete → remove member
  */
 
+import { netErrorWithHelp, systemError } from './WinNetMessages';
 import { ZonedDate } from '@/network/core/time/ZonedDate';
 import { formatDotNetDate } from '@/powershell/runtime/dotnetDateFormat';
-import { describeCountryCode, type WindowsUserManager } from './WindowsUserManager';
+import { describeCountryCode, PASSWORD_POLICY_VIOLATION, type WindowsUserManager } from './WindowsUserManager';
 import { describeLogonHours } from './WindowsLogonHours';
 import type { RegionalFormats } from './WindowsRegionalSettings';
 import { renderGrid, renderKeyValue } from '../shells/cli/TextTable';
 import type { DirectoryStore } from './server/ad/DirectoryStore';
 
-const ACCESS_DENIED = 'System error 5 has occurred.\n\nAccess is denied.';
+const ACCESS_DENIED = systemError(5);
 
 const NET_MESSAGE_CODES: ReadonlyMap<string, number> = new Map([
   ['The user name could not be found.', 2221],
@@ -36,6 +37,7 @@ const NET_MESSAGE_CODES: ReadonlyMap<string, number> = new Map([
   ['The password of this user is too recent to change.', 2246],
   ['The specified network password is not correct.', 86],
   ['The command syntax is invalid.', 3500],
+  [PASSWORD_POLICY_VIOLATION, 2245],
 ]);
 
 function netError(message: string): string {
@@ -66,12 +68,13 @@ export interface NetUserContext {
   timezone?: string;
   /** Non-null only on a promoted DC (`Install-ADDSForest` succeeded) — backs `net user /domain` (PRD-Windows-Server.md §5 P5). */
   directoryStore?: DirectoryStore | null;
+  enumerated?: (kind: 'user-groups' | 'group-members', target: string) => void;
 }
 
 // ─── net user ─────────────────────────────────────────────────────
 
 export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
-  const domainErr = 'System error 1355 has occurred.\n\nThe specified domain either does not exist or could not be contacted.';
+  const domainErr = systemError(1355);
 
   if (args.length === 0) {
     return formatUserList(ctx);
@@ -124,7 +127,6 @@ export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
     }
     const failure = ctx.userManager.createUser(username, positional[1] || '');
     if (failure) return netError(failure);
-    ctx.userManager.addGroupMember('Users', username);
     const optionFailure = applyOptions();
     if (optionFailure) return optionFailure;
     return 'The command completed successfully.';
@@ -148,6 +150,86 @@ export function cmdNetUser(ctx: NetUserContext, args: string[]): string {
   }
 
   return formatUserDetails(ctx, username);
+}
+
+const NET_GROUP_SYNTAX = 'The syntax of this command is:\n\nNET GROUP [groupname [/COMMENT:"text"]] [/DOMAIN]\n          groupname {/ADD [/COMMENT:"text"] | /DELETE}  [/DOMAIN]\n          groupname username [...] {/ADD | /DELETE} [/DOMAIN]';
+const NET_GROUP_NOT_ON_DC = netErrorWithHelp(3515);
+const NET_GROUP_NOT_FOUND = netErrorWithHelp(2220);
+const NET_GROUP_EXISTS = netErrorWithHelp(2223);
+const NET_GROUP_USER_NOT_FOUND = netErrorWithHelp(2221);
+const NET_GROUP_ALREADY_MEMBER = netErrorWithHelp(2236);
+const NET_GROUP_NOT_MEMBER = netErrorWithHelp(2237);
+const NET_GROUP_DONE = 'The command completed successfully.';
+
+export function cmdNetGroup(ctx: NetUserContext, args: string[]): string {
+  const store = ctx.directoryStore;
+  const flags = new Set<string>();
+  const positional: string[] = [];
+  let comment: string | null = null;
+  for (const arg of args) {
+    const lower = arg.toLowerCase();
+    if (lower === '/add' || lower === '/delete' || lower === '/domain') flags.add(lower.slice(1));
+    else if (lower.startsWith('/comment:')) comment = stripQuotes(arg.slice(9));
+    else if (arg.startsWith('/')) return netError('The command syntax is invalid.');
+    else positional.push(arg);
+  }
+  if (flags.has('add') && flags.has('delete')) return netError('The command syntax is invalid.');
+  if (!store) return flags.has('domain') ? systemError(1355) : NET_GROUP_NOT_ON_DC;
+
+  const [groupName, ...memberNames] = positional;
+  const mutating = flags.has('add') || flags.has('delete') || comment !== null;
+
+  if (!groupName) {
+    if (mutating) return NET_GROUP_SYNTAX;
+    return formatNetList(`Group Accounts for \\\\${ctx.hostname}`, store.listGroups().map(g => `*${g.sam}`));
+  }
+
+  const group = store.getGroup(groupName);
+  if (mutating && !ctx.userManager.isCurrentUserAdmin()) return ACCESS_DENIED;
+
+  if (memberNames.length > 0) {
+    if (!flags.has('add') && !flags.has('delete')) return NET_GROUP_SYNTAX;
+    if (!group) return NET_GROUP_NOT_FOUND;
+    for (const member of memberNames) {
+      if (!store.getUser(member)) return NET_GROUP_USER_NOT_FOUND;
+      const isMember = group.members.some(m => m.toLowerCase() === member.toLowerCase());
+      if (flags.has('add') && isMember) return NET_GROUP_ALREADY_MEMBER;
+      if (flags.has('delete') && !isMember) return NET_GROUP_NOT_MEMBER;
+    }
+    const result = flags.has('add') ? store.addGroupMembers(group.sam, memberNames) : store.removeGroupMembers(group.sam, memberNames);
+    return result.ok ? NET_GROUP_DONE : netError(result.message);
+  }
+
+  if (flags.has('add')) {
+    if (group) return NET_GROUP_EXISTS;
+    const created = store.newGroup(groupName, 'Global');
+    if (!created.ok) return netError(created.message);
+    if (comment !== null && comment !== '') store.setGroupAttributes(groupName, { description: comment });
+    return NET_GROUP_DONE;
+  }
+
+  if (!group) return NET_GROUP_NOT_FOUND;
+
+  if (flags.has('delete')) {
+    const removed = store.removeGroup(group.sam);
+    return removed.ok ? NET_GROUP_DONE : netError(removed.message);
+  }
+
+  if (comment !== null) {
+    const updated = store.setGroupAttributes(group.sam, { description: comment });
+    return updated.ok ? NET_GROUP_DONE : netError(updated.message);
+  }
+
+  ctx.enumerated?.('group-members', group.sam);
+  return [
+    ...renderKeyValue([['Group name', group.sam], ['Comment', group.properties.Description ?? '']], { labelWidth: 14 }),
+    '',
+    'Members',
+    '',
+    NET_RULE,
+    ...renderGrid([...group.members].sort(byName), { columns: LIST_COLUMNS, cellWidth: LIST_CELL_WIDTH }),
+    NET_GROUP_DONE,
+  ].join('\n');
 }
 
 // ─── net localgroup ────────────────────────────────────────────────
@@ -249,6 +331,7 @@ function formatUserDetails(ctx: NetUserContext, username: string): string {
   if (!user) return netError('The user name could not be found.');
 
   const groups = ctx.userManager.getGroupsForUser(user.name);
+  ctx.enumerated?.('user-groups', user.name);
   const localGroups = groups.map(g => `*${g.name}`).join('  ');
   const expiresAt = ctx.userManager.passwordExpiresAt(user.name);
   const minAge = ctx.userManager.passwordMinimumAgeDays();
@@ -261,7 +344,7 @@ function formatUserDetails(ctx: NetUserContext, username: string): string {
     ['Comment', user.description],
     ["User's comment", user.userComment ?? ''],
     ['Country/region code', describeCountryCode(user.countryCode ?? 0)],
-    ['Account active', user.enabled ? 'Yes' : 'No'],
+    ['Account active', !user.enabled ? 'No' : ctx.userManager.isLockedOut(user.name) ? 'Locked' : 'Yes'],
     ['Account expires', user.accountExpires ? userDate(user.accountExpires, formats, 'UTC') : 'Never'],
     ['', ''],
     ['Password last set', userDate(user.passwordLastSet, formats, ctx.timezone)],
@@ -339,6 +422,7 @@ function formatGroupMembers(ctx: NetUserContext, groupName: string): string {
     return `The specified group could not be found.\n\nMore help is available by typing NET HELPMSG 3711.`;
   }
   const group = ctx.userManager.getGroup(groupName)!;
+  ctx.enumerated?.('group-members', group.name);
 
   const lines: string[] = [
     ...renderKeyValue([['Alias name', group.name], ['Comment', group.description]], { labelWidth: 14 }),

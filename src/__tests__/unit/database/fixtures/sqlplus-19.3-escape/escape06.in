@@ -1,0 +1,17 @@
+define b=BB
+prompt 1 a & b c
+prompt 2 a&
+prompt 3 a& 
+prompt 4 a&-b
+prompt 5 a&&
+prompt 6 a&  b
+prompt 7 a&	b
+prompt 8 [&b.]
+prompt 9 &b&b
+prompt 10 &&b
+prompt 11 a&'x'
+prompt 12 a&.b
+set verify on
+select '&' v from dual;
+select 'a & b' v from dual;
+exit

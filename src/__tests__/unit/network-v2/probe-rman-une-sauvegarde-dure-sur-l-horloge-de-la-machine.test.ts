@@ -4,7 +4,7 @@
  * (l'horloge de la machine n'avancait pas), et la colonne « Elapsed Time » de LIST BACKUP valant 00:00:15 quelle que soit la
  * taille (`startTime = completionTime - 15000` en dur dans BackupSetFactory). Meme defaut pour SYSDATE apres la sauvegarde.
  * Corrige : le moteur calcule UNE duree par jeu de sauvegarde (`simulateBackupElapsedMs`), la depense sur l'horloge de la machine
- * cible (`IRmanOracleContext.spendHostTime` -> `_stepSystemClock`), la fait porter par l'evenement et par le catalogue
+ * cible (`IRmanOracleContext.spendHostTime` -> `PathClock.wait`, le temps de tout le reseau, comme `sleep`), la fait porter par l'evenement et par le catalogue
  * (startTime = completionTime - duree). « Finished at » = « Starting at » + duree, SYSDATE l'a franchie, LIST BACKUP la relit.
  *
  * Discrimine par `git stash` sur src/terminal : 2 des 4 cas tombent (Finished = Starting + duree, colonne Elapsed Time).
@@ -46,20 +46,15 @@ describe('la duree d une sauvegarde RMAN passe sur l horloge de la machine', () 
     expect(rman.execute('LIST BACKUP SUMMARY;')).toContain('WEEKLY');
   });
 
-  it('Finished backup at = Starting backup at + elapsed time', () => {
+  it('l horloge de la machine avance de la duree annoncee (les lignes Starting et Finished ne portent que la date, comme RMAN 23.26)', () => {
+    const clock = (): number => wallSeconds(sql.execute("SELECT TO_CHAR(SYSDATE, 'HH24:MI:SS') FROM dual;").match(/\d{2}:\d{2}:\d{2}/)![0]);
+    const before = clock();
     const out = rman.execute('BACKUP DATABASE;');
-    const starting = /Starting backup at (.+)/.exec(out)![1];
-    const finished = /Finished backup at (.+)/.exec(out)![1];
     const elapsed = seconds(/elapsed time: (\d{2}:\d{2}:\d{2})/.exec(out)![1]);
     expect(elapsed).toBeGreaterThan(0);
-    expect(wallSeconds(finished) - wallSeconds(starting)).toBe(elapsed);
-  });
-
-  it('SYSDATE a franchi la duree de la sauvegarde', () => {
-    const out = rman.execute('BACKUP DATABASE;');
-    const finished = /Finished backup at (.+)/.exec(out)![1];
-    const sysdate = sql.execute("SELECT TO_CHAR(SYSDATE, 'HH24:MI:SS') FROM dual;");
-    expect(sysdate).toContain(finished.slice(-8));
+    expect(/Starting backup at \d{2}-[A-Z]{3}-\d{2}\n/.test(out)).toBe(true);
+    expect(clock() - before).toBeGreaterThanOrEqual(elapsed);
+    expect(clock() - before).toBeLessThanOrEqual(elapsed + 3);
   });
 
   it('la colonne Elapsed Time de LIST BACKUP est la duree annoncee par la sauvegarde', () => {

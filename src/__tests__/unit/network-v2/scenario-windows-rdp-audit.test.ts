@@ -1,9 +1,10 @@
 /**
- * PRD-Winlogon.md §2.1 P4 — fidélité de l'audit RDP : LogonType 10 réel
- * (aucun double 4624), corrélation 4634 par TargetLogonId comme SSH, et
+ * PRD-Winlogon.md §2.1 P4 — fidélité de l'audit RDP : 4624 de type 3 (NLA)
+ * puis de type 10, corrélation 4634 par TargetLogonId comme SSH, et
  * la distinction Terminal Services entre une déconnexion de transport
  * sans logoff explicite (4779, session laissée `Disconnected`) et une
- * reconnexion à cette session existante (4778, sans nouveau 4624).
+ * reconnexion à cette session existante (4778, avec les deux 4624 de la
+ * capture TechNet « RDP Direct Connection with NLA »).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetCounters, IPAddress, SubnetMask } from '@/network/core/types';
@@ -43,6 +44,7 @@ async function buildLan() {
   client.getPorts()[0].configureIP(new IPAddress('192.168.96.20'), mask);
   server.setCurrentUser('Administrator');
   await run(ps(server), 'Enable-RemoteDesktop');
+  await run(ps(server), 'net localgroup "Remote Desktop Users" bob /add');
   // "Other Logon/Logoff Events" (4778/4779, like 4800-4803) is not in
   // the default audit baseline for any profile — matching real Windows,
   // it's an optional advanced subcategory — enabled directly on the
@@ -57,7 +59,7 @@ function verifierFor(server: WindowsServer): CertificateVerifier {
 }
 
 describe('PRD-Winlogon.md P4 — fidélité audit RDP', () => {
-  it('une connexion RDP réussie journalise un seul 4624 avec Logon Type 10, pas deux', async () => {
+  it('une connexion RDP réussie avec NLA journalise un 4624 de type 3 puis un 4624 de type 10', async () => {
     const { server, client } = await buildLan();
     const result = client.dialRdp('192.168.96.10', 'bob', 'bob', verifierFor(server));
     expect(result.ok).toBe(true);
@@ -66,8 +68,7 @@ describe('PRD-Winlogon.md P4 — fidélité audit RDP', () => {
     // démonstration pré-amorcés au démarrage de l'équipement, sans
     // rapport avec cette connexion.
     const logons = securityEvents(server).filter((e) => e.eventId === 4624 && e.data?.TargetUserName === 'bob');
-    expect(logons).toHaveLength(1);
-    expect(logons[0].data?.LogonType).toBe('10');
+    expect(logons.map((e) => e.data?.LogonType).reverse()).toEqual(['3', '10']);
   });
 
   it('des identifiants invalides journalisent 4625 et aucune session n\'est créée', async () => {
@@ -107,13 +108,13 @@ describe('PRD-Winlogon.md P4 — fidélité audit RDP', () => {
     clientSocket!.abort();
 
     expect(eventIds(server)).toContain(4779);
-    expect(eventIds(server)).not.toContain(4634);
+    expect(securityEvents(server).filter((e) => e.eventId === 4634).map((e) => e.data?.LogonType)).toEqual(['3']);
 
     const query = await server.executeCmdCommand('query session');
     expect(query).toMatch(/bob.*Disc/);
   });
 
-  it('une reconnexion à une session Disconnected journalise 4778, pas un nouveau 4624', async () => {
+  it('une reconnexion à une session Disconnected journalise 4778 et les 4624 des deux authentifications', async () => {
     const { server, client } = await buildLan();
     const first = client.dialRdp('192.168.96.10', 'bob', 'bob', verifierFor(server));
     expect(first.ok).toBe(true);
@@ -132,7 +133,7 @@ describe('PRD-Winlogon.md P4 — fidélité audit RDP', () => {
 
     expect(eventIds(server)).toContain(4778);
     const after4624 = eventIds(server).filter((id) => id === 4624).length;
-    expect(after4624).toBe(before4624);
+    expect(after4624).toBe(before4624 + 2);
 
     const query = await server.executeCmdCommand('query session');
     expect(query).toMatch(/bob.*Acti/);

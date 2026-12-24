@@ -1,5 +1,9 @@
 import type { TimeZone } from '@/network/core/time/TimeZone';
 import { partsAt, utcMsForLocal } from '@/network/core/time/TimeZoneRegistry';
+import { OracleError } from '../../engine/types/DatabaseError';
+import { ORACLE_ERRORS } from '../OracleConfig';
+import { oracleFailure } from '../OracleFailure';
+import { DAY_ABBREVIATIONS, MONTH_ABBREVIATIONS } from '../functions/dateFormatModel';
 
 export type CalendarFrequency =
   'YEARLY' | 'MONTHLY' | 'WEEKLY' | 'DAILY' | 'HOURLY' | 'MINUTELY' | 'SECONDLY';
@@ -21,8 +25,6 @@ export interface CalendarExpression {
 }
 
 const FREQUENCIES: readonly string[] = ['YEARLY', 'MONTHLY', 'WEEKLY', 'DAILY', 'HOURLY', 'MINUTELY', 'SECONDLY'];
-const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-const WEEKDAY_NAMES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const UNIT_MS: Readonly<Record<'HOURLY' | 'MINUTELY' | 'SECONDLY', number>> = {
   HOURLY: 3_600_000, MINUTELY: 60_000, SECONDLY: 1_000,
 };
@@ -38,7 +40,7 @@ function numberList(raw: string): number[] | null {
 function monthList(raw: string): number[] | null {
   const values = raw.split(',').map((token) => {
     const trimmed = token.trim().toUpperCase();
-    const named = MONTH_NAMES.indexOf(trimmed.slice(0, 3));
+    const named = MONTH_ABBREVIATIONS.indexOf(trimmed.slice(0, 3));
     return /^[A-Z]+$/.test(trimmed) ? (named >= 0 ? named + 1 : Number.NaN) : Number(trimmed);
   });
   return values.every(value => Number.isInteger(value) && value >= 1 && value <= 12) ? values : null;
@@ -49,7 +51,7 @@ function weekdayList(raw: string): WeekdayRule[] | null {
   for (const token of raw.split(',')) {
     const match = /^\s*(-?\d+)?\s*([A-Za-z]{3})\s*$/.exec(token);
     if (match === null) return null;
-    const weekday = WEEKDAY_NAMES.indexOf(match[2].toUpperCase());
+    const weekday = DAY_ABBREVIATIONS.indexOf(match[2].toUpperCase());
     if (weekday < 0) return null;
     rules.push({ weekday, ordinal: match[1] === undefined ? null : Number(match[1]) });
   }
@@ -178,4 +180,42 @@ export function nextOccurrenceAfter(
     }
   }
   return null;
+}
+
+const CALENDAR_KEYS: readonly string[] = ['FREQ', 'INTERVAL', 'BYMONTH', 'BYMONTHDAY', 'BYDAY', 'BYHOUR', 'BYMINUTE', 'BYSECOND'];
+
+const PLSQL_INTERVAL_WORDS: readonly string[] = ['SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'TRUNC', 'NEXT_DAY', 'ADD_MONTHS', 'LAST_DAY', 'ROUND', 'MOD', 'TO_DATE', 'TO_TIMESTAMP', 'NUMTODSINTERVAL', 'NUMTOYMINTERVAL', 'INTERVAL', 'DAY', 'HOUR', 'MINUTE', 'SECOND', 'MONTH', 'YEAR', 'SELECT', 'FROM', 'DUAL'];
+
+export function validateRepeatInterval(text: string, owner: string): void {
+  const qualified = (token: string): string => `"${owner.toUpperCase()}"."${token.trim().toUpperCase()}"`;
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return;
+  if (!trimmed.includes('=')) {
+    const unknown = trimmed.match(/[A-Za-z_][\w$#]*/g)?.find(word => !PLSQL_INTERVAL_WORDS.includes(word.toUpperCase()));
+    if (unknown !== undefined) throw oracleFailure(ORACLE_ERRORS.ORA_27412, qualified(unknown));
+    return;
+  }
+  const clauses = trimmed.split(';').map(clause => clause.trim()).filter(clause => clause.length > 0);
+  clauses.forEach((clause, index) => {
+    const separator = clause.indexOf('=');
+    const key = (separator < 0 ? clause : clause.slice(0, separator)).trim().toUpperCase();
+    const value = separator < 0 ? '' : clause.slice(separator + 1).trim();
+    if (!CALENDAR_KEYS.includes(key)) throw oracleFailure(ORACLE_ERRORS.ORA_27412, key);
+    if (index === 0 && key !== 'FREQ') {
+      const lines = [
+        ORACLE_ERRORS.ORA_27465.replace('%s', text).replace('%s', 'REPEAT_INTERVAL'),
+        ORACLE_ERRORS.ORA_27420.replace('%s', 'PL/SQL'),
+        'ORA-00907: missing right parenthesis',
+        ORACLE_ERRORS.ORA_27420.replace('%s', 'ICAL'),
+        ORACLE_ERRORS.ORA_27415,
+      ];
+      throw new OracleError(27465, lines.join('\n').replace(/^ORA-27465: /, ''));
+    }
+    if (key === 'FREQ' && !FREQUENCIES.includes(value.toUpperCase())) throw oracleFailure(ORACLE_ERRORS.ORA_27412, qualified(value));
+    if (key === 'BYHOUR') {
+      const hours = numberList(value);
+      if (hours === null || hours.some(hour => hour < 0 || hour > 23)) throw oracleFailure(ORACLE_ERRORS.ORA_27414, 'BYHOUR');
+    }
+    if (key === 'BYDAY' && weekdayList(value) === null) throw oracleFailure(ORACLE_ERRORS.ORA_27416);
+  });
 }

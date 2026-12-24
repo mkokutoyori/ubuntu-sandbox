@@ -50,3 +50,15 @@ export function identifyApplication(payload: string): string | undefined {
 export function knowsApplication(name: string): boolean {
   return APPLICATION_NAMES.includes(name.toUpperCase());
 }
+
+export const APPLICATION_IDS: Readonly<Record<string, number>> = Object.freeze({
+  'HTTP.BROWSER': 15893,
+  SSL: 15895,
+  SSH: 16060,
+  FTP: 15896,
+  SMTP: 16074,
+});
+
+export function applicationNameOfId(id: number): string | undefined {
+  return Object.keys(APPLICATION_IDS).find(name => APPLICATION_IDS[name] === id);
+}

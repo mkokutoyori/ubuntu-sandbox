@@ -23,7 +23,7 @@ export const mountCommand: LinuxCommand = {
     // Bare `mount` (or `mount -l`) only lists active mounts and needs no
     // privilege on real Linux; only an actual mount operation does.
     appliesWhen: (args) => !(args.length === 0 || (args.length === 1 && args[0] === '-l')),
-    deny: Deny.withMessage('mount: only root can do that: Permission denied'),
+    deny: Deny.mountRefused,
   },
   run: (ctx, args) => ctx.executor.handleMount(args).output,
   runWithStatus: (ctx, args) => Promise.resolve(ctx.executor.handleMount(args)),

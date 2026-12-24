@@ -1,10 +1,11 @@
 import type { CellValue } from '../../engine/storage/BaseStorage';
 import type { SqlFunctionBundle } from './types';
+import { implicitCharacterText } from './numberFormatModel';
 
-const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const withText = (value: CellValue, fn: (text: string) => CellValue): CellValue =>
-  value == null ? null : fn(String(value));
+  value == null ? null : fn(implicitCharacterText(value));
 
 const padTo = (str: string, targetLength: number, padText: string, left: boolean): CellValue => {
   if (!Number.isFinite(targetLength) || targetLength <= 0) return null;
@@ -16,6 +17,12 @@ const padTo = (str: string, targetLength: number, padText: string, left: boolean
   return left ? fill + str : str + fill;
 };
 
+function padWithPattern(args: readonly CellValue[], left: boolean): CellValue {
+  const [v, lenArg, padArg] = args;
+  if (lenArg == null || (args.length > 2 && (padArg == null || String(padArg) === ''))) return null;
+  return withText(v, str => padTo(str, Number(lenArg), args.length > 2 ? String(padArg) : ' ', left));
+}
+
 export const stringFunctions: SqlFunctionBundle = {
   UPPER: ([v]) => withText(v, t => t.toUpperCase()),
 
@@ -24,11 +31,22 @@ export const stringFunctions: SqlFunctionBundle = {
   INITCAP: ([v]) => withText(v, t =>
     t.toLowerCase().replace(/[a-z0-9]+/g, w => w.charAt(0).toUpperCase() + w.slice(1))),
 
+  NLS_UPPER: ([v]) => withText(v, t => t.toUpperCase()),
+
+  NLS_LOWER: ([v]) => withText(v, t => t.toLowerCase()),
+
+  NLS_INITCAP: ([v]) => withText(v, t =>
+    t.toLowerCase().replace(/[a-z0-9]+/g, w => w.charAt(0).toUpperCase() + w.slice(1))),
+
+  REVERSE: ([v]) => withText(v, t => [...t].reverse().join('')),
+  TO_CLOB: ([v]) => withText(v, t => t),
+
   LENGTH: ([v]) => withText(v, t => t.length),
 
   SUBSTR: ([v, startArg, lenArg]) => withText(v, str => {
     let start = Number(startArg);
     const len = lenArg != null ? Number(lenArg) : undefined;
+    if (len !== undefined && len < 1) return null;
     if (start < 0) start = str.length + start + 1;
     if (start === 0) start = 1;
     const jsStart = start - 1;
@@ -92,45 +110,16 @@ export const stringFunctions: SqlFunctionBundle = {
     return str.replace(new RegExp(`[${escapeRegExp(chars)}]+$`), '');
   }),
 
-  LPAD: ([v, lenArg, padArg]) => withText(v, str =>
-    padTo(str, Number(lenArg), padArg != null ? String(padArg) : ' ', true)),
+  LPAD: args => padWithPattern(args, true),
 
-  RPAD: ([v, lenArg, padArg]) => withText(v, str =>
-    padTo(str, Number(lenArg), padArg != null ? String(padArg) : ' ', false)),
+  RPAD: args => padWithPattern(args, false),
 
   REPLACE: ([v, search, replacement]) => withText(v, str =>
-    str.replaceAll(String(search ?? ''), String(replacement ?? ''))),
+    search == null || String(search) === '' ? str : str.replaceAll(String(search), String(replacement ?? ''))),
 
-  CONCAT: ([a, b]) => (a != null ? String(a) : '') + (b != null ? String(b) : ''),
+  CONCAT: ([a, b]) => (a != null ? implicitCharacterText(a) : '') + (b != null ? implicitCharacterText(b) : ''),
 
   CHR: ([v]) => (v != null ? String.fromCharCode(Number(v)) : null),
 
   ASCII: ([v]) => withText(v, t => (t.length ? t.charCodeAt(0) : null)),
-
-  REGEXP_REPLACE: ([v, patArg, repArg]) => withText(v, src => {
-    const pat = String(patArg ?? '');
-    const rep = repArg != null ? String(repArg) : '';
-    try { return src.replace(new RegExp(pat, 'g'), rep); } catch { return src; }
-  }),
-
-  REGEXP_SUBSTR: ([v, patArg]) => withText(v, src => {
-    try {
-      const m = src.match(new RegExp(String(patArg ?? '')));
-      return m ? m[0] : null;
-    } catch { return null; }
-  }),
-
-  REGEXP_INSTR: ([v, patArg]) => withText(v, src => {
-    try {
-      const m = src.match(new RegExp(String(patArg ?? '')));
-      return m && m.index !== undefined ? m.index + 1 : 0;
-    } catch { return 0; }
-  }),
-
-  REGEXP_COUNT: ([v, patArg]) => withText(v, src => {
-    try {
-      const matches = src.match(new RegExp(String(patArg ?? ''), 'g'));
-      return matches ? matches.length : 0;
-    } catch { return 0; }
-  }),
 };

@@ -74,7 +74,7 @@ describe('`?` descend dans l\'arbre', () => {
     expect(vu).toContain('policy');
     expect(vu).toContain('address');
     expect(vu).toContain('vip');
-    expect(vu).not.toContain('interface');
+    expect(vu).not.toMatch(/^interface\s/m);
   });
 
   it('une branche porte sa propre legende, pas celle de son premier enfant', () => {
@@ -132,7 +132,7 @@ describe('l\'interface parle anglais', () => {
 
     const vu = run(sh, 'config');
 
-    expect(vu).toContain('Command fail. Return code -61');
+    expect(vu).toContain('Command fail. Return code 1');
     expect(vu).toMatch(/is missing/);
     expect(vu).not.toMatch(/[àâçéèêëîïôùûü]/);
   });

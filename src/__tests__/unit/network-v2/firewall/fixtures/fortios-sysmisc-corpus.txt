@@ -1,0 +1,181 @@
+config system console
+set output standard
+end
+config system autoupdate schedule
+show full
+set status enable
+set status maybe
+set frequency daily
+set frequency hourly
+set frequency weekly
+set frequency monthly
+set time 02:60
+set time 25:00
+set time 02:30
+set day Monday
+set day Funday
+get
+unset frequency
+end
+config system autoupdate push-update
+show full
+set status enable
+set override enable
+set address 999.1.1.1
+set address 10.9.9.9
+set port 0
+set port 70000
+set port 9443
+get
+end
+config system autoupdate tunneling
+show full
+set status enable
+set address bogus
+set address 10.1.1.1
+set port 8080
+set port 99999
+set username
+set username u1
+set password
+set password p1
+get
+unset status
+end
+config system password-policy
+show full
+set status enable
+set apply-to
+set apply-to admin-password ipsec-preshared-key
+set apply-to bogus
+set minimum-length 7
+set minimum-length 8
+set minimum-length 129
+set min-lower-case-letter 200
+set min-upper-case-letter -1
+set min-non-alphanumeric 3
+set min-number 2
+set change-4-characters enable
+set change-4-characters maybe
+set expire-status enable
+set expire-day 0
+set expire-day 999
+set expire-day 90
+set reuse-password enable
+set reuse-password-limit 0
+set reuse-password-limit 100
+get
+end
+config system session-ttl
+show full
+set default 3600
+set default 0
+set default 99999999999
+set default abc
+config port
+edit 80
+set protocol 6
+set timeout 300
+set timeout abc
+set end-port 70
+set end-port 90
+set start-port 5
+next
+edit 70000
+edit 0
+show
+next
+end
+get
+end
+config system ntp
+show full
+set ntpsync enable
+set type custom
+set type bogus
+set syncinterval 0
+set syncinterval 1441
+set syncinterval 60
+set source-ip 999.9.9.9
+set source-ip 10.0.0.1
+set server-mode enable
+set authentication enable
+set key-type bogus
+set key-id 70000
+set interface bogus
+config ntpserver
+edit 1
+set server
+set server ntp1.example.org
+set ntpv3 enable
+set ntpv3 maybe
+set authentication enable
+set key
+set key-id 0
+set key-id 5
+set interface-select-method bogus
+set interface-select-method auto
+next
+edit 0
+edit 1
+delete 1
+delete 9
+end
+unset ntpsync
+get
+end
+config system session-helper
+show
+edit 99
+show full
+set name bogus
+set name ftp
+set protocol 300
+set protocol 17
+set port 0
+set port 70000
+set port 2121
+next
+delete 99
+delete 100
+end
+config system autoupdate push-update
+unset status
+unset override
+unset address
+unset port
+end
+config system autoupdate tunneling
+unset status
+unset address
+unset port
+unset username
+unset password
+end
+config system autoupdate schedule
+unset status
+unset frequency
+unset time
+unset day
+end
+config system password-policy
+unset status
+unset apply-to
+unset minimum-length
+unset min-lower-case-letter
+unset min-non-alphanumeric
+unset min-number
+unset change-4-characters
+unset expire-status
+unset expire-day
+unset reuse-password
+unset reuse-password-limit
+end
+config system ntp
+unset ntpsync
+unset type
+unset syncinterval
+unset source-ip
+unset server-mode
+unset authentication
+end

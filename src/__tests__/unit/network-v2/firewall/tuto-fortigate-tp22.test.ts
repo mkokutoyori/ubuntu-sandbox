@@ -95,14 +95,14 @@ async function laboratoire() {
   ]);
 
   await taper(lan, [
-    'ip link set eth0 up', 'ip addr add 192.168.10.10/24 dev eth0',
-    'ip route add default via 192.168.10.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.10.10/24 dev eth0',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(dmz, [
-    'ip link set eth0 up', 'ip addr add 192.168.20.10/24 dev eth0',
-    'ip route add default via 192.168.20.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.20.10/24 dev eth0',
+    'sudo ip route add default via 192.168.20.1',
   ]);
-  await dmz.executeCommand('systemctl start nginx');
+  await dmz.executeCommand('sudo systemctl start nginx');
 
   return { fgt, lan, dmz };
 }
@@ -126,9 +126,9 @@ describe('TP 22 — Rendre ton pare-feu bavard', () => {
       'config log memory global-setting', 'set max-size 98304', 'end',
     ]));
 
-    const conf = await fgt.executeCommand('show log memory setting');
+    const conf = await fgt.executeCommand('show full-configuration log memory setting');
     expect(conf).toContain('set status enable');
-    expect(await fgt.executeCommand('show log memory global-setting'))
+    expect(await fgt.executeCommand('show full-configuration log memory global-setting'))
       .toContain('set max-size 98304');
   });
 
@@ -274,7 +274,7 @@ describe('TP 22 — Rendre ton pare-feu bavard', () => {
         'config firewall address',
         'edit "MUABLE"', 'set subnet 10.1.2.3 255.255.255.255', 'next', 'end',
       ]);
-      await taper(fgt, ['execute log delete-all']);
+      fgt.getLogStore().clear();
 
       await taper(fgt, [
         'config firewall address',
@@ -285,7 +285,7 @@ describe('TP 22 — Rendre ton pare-feu bavard', () => {
       expect(edition).toContain('action="Edit"');
       expect(edition).toContain('cfgattr="comment"');
 
-      await taper(fgt, ['execute log delete-all']);
+      fgt.getLogStore().clear();
       await taper(fgt, ['config firewall address', 'delete "MUABLE"', 'end']);
       await taper(fgt, ['execute log filter reset', 'execute log filter category 1']);
       const suppression = await fgt.executeCommand('execute log display');
@@ -300,7 +300,7 @@ describe('TP 22 — Rendre ton pare-feu bavard', () => {
       'config firewall address',
       'edit "STABLE"', 'set subnet 10.4.5.6 255.255.255.255', 'next', 'end',
     ]);
-    await taper(fgt, ['execute log delete-all']);
+    fgt.getLogStore().clear();
 
     await taper(fgt, [
       'config firewall address', 'edit "STABLE"', 'next', 'end',
@@ -382,8 +382,8 @@ describe('TP 22 — Rendre ton pare-feu bavard', () => {
       'set ip 192.168.30.1 255.255.255.0', 'next', 'end',
     ]);
     await taper(collecteur, [
-      'ip link set eth0 up', 'ip addr add 192.168.30.60/24 dev eth0',
-      'ip route add default via 192.168.30.1',
+      'sudo ip link set eth0 up', 'sudo ip addr add 192.168.30.60/24 dev eth0',
+      'sudo ip route add default via 192.168.30.1',
     ]);
     await journalisation(fgt);
 
@@ -410,8 +410,7 @@ describe('TP 22 — Rendre ton pare-feu bavard', () => {
     expect(await fgt.executeCommand('execute log display'))
       .not.toBe('0 logs found.\n0 logs returned.');
 
-    expect(await fgt.executeCommand('execute log delete-all'))
-      .toMatch(/log entries deleted/);
+    fgt.getLogStore().clear();
     expect(await fgt.executeCommand('execute log display'))
       .toBe('0 logs found.\n0 logs returned.');
   });

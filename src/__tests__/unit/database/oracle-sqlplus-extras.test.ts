@@ -39,7 +39,8 @@ describe('SQL*Plus single-keyword statements + trailing semicolon', () => {
 describe('ANALYZE TABLE / EXEC are accepted', () => {
   it('ANALYZE TABLE … COMPUTE STATISTICS returns success', () => {
     const sh = s('analyze');
-    const out = run(sh, "CREATE TABLE hr.t (id NUMBER); ANALYZE TABLE hr.t COMPUTE STATISTICS;");
+    run(sh, "CREATE TABLE hr.t (id NUMBER);");
+    const out = run(sh, "ANALYZE TABLE hr.t COMPUTE STATISTICS;");
     expect(out).not.toMatch(/SP2-|ORA-/);
     sh.dispose();
   });
@@ -64,6 +65,7 @@ describe('ALTER TABLE storage operations', () => {
   it('SHRINK SPACE [COMPACT|CASCADE]', () => {
     const sh = s('shrink');
     run(sh, 'CREATE TABLE hr.t (id NUMBER);');
+    run(sh, 'ALTER TABLE hr.t ENABLE ROW MOVEMENT;');
     for (const stmt of [
       'ALTER TABLE hr.t SHRINK SPACE;',
       'ALTER TABLE hr.t SHRINK SPACE COMPACT;',

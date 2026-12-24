@@ -10,6 +10,7 @@
 
 import { PSRuntimeError } from './PSRuntimeError';
 import type { PSEnvironment, PSValue } from './PSEnvironment';
+import { formatDotNetDate } from './dotnetDateFormat';
 import { formatDouble } from './dotnetNumber';
 import { PSChar, PSNumber, formatNumeric } from './semantics/PSNumber';
 import { formatTimeSpan, isTimeSpan } from './dotnetTimeSpan';
@@ -187,11 +188,23 @@ export function registerPSDisplayFormatter(type: string, format: (record: Record
   displayFormatters.set(type, format);
 }
 
+export function withTypeName(fields: Record<string, PSValue>, typeName: string): Record<string, PSValue> {
+  return Object.defineProperty({ ...fields }, '__type', { value: typeName, enumerable: false });
+}
+
+export function declaredAs(record: Record<string, PSValue>, typeName: string): Record<string, PSValue> {
+  return Object.defineProperty(record, '__type__', { value: typeName, enumerable: false, configurable: true });
+}
+
 export function registeredDisplay(value: unknown): string | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
   const rec = value as Record<string, PSValue>;
   const formatter = typeof rec.__type === 'string' ? displayFormatters.get(rec.__type) : undefined;
   return formatter ? formatter(rec) : null;
+}
+
+export function cultureText(value: PSValue): string {
+  return value instanceof Date ? formatDotNetDate(value, 'G') : psValueToString(value);
 }
 
 /** Converts a PSValue to string (matching PowerShell's default formatting). */
@@ -202,17 +215,7 @@ export function psValueToString(value: PSValue): string {
   if (typeof value === 'string') return value;
   if (value instanceof PSNumber) return value.toString();
   if (value instanceof PSChar) return value.toString();
-  if (value instanceof Date) {
-    // PowerShell short date + short time (en-US): "5/15/2026 11:10 AM".
-    const m   = value.getMonth() + 1;
-    const d   = value.getDate();
-    const y   = value.getFullYear();
-    const h24 = value.getHours();
-    const min = value.getMinutes();
-    const tt  = h24 >= 12 ? 'PM' : 'AM';
-    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-    return `${m}/${d}/${y} ${h12}:${String(min).padStart(2, '0')} ${tt}`;
-  }
+  if (value instanceof Date) return formatDotNetDate(value, 'MM/dd/yyyy HH:mm:ss');
   if (Array.isArray(value)) return value.map(psValueToString).join(' ');
   if (value instanceof Error) return value.message;
   if (typeof value === 'function') return '';

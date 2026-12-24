@@ -9,9 +9,10 @@
  * Measured against the previous agent (git worktree of HEAD): 3 of the 5
  * cases fall and 2 pass. The 2 are witnesses: without `smoothtime` the
  * daemon answers 505 before and after, and an invalid `smoothtime 400` line
- * leaves smoothing disabled (505) before, because nothing was ever
- * enabled, and after, because the line is refused like any unknown
- * directive.
+ * stops chronyd with the `Missing arguments` message of conf.c (chrony 4.5
+ * parse_smoothtime / check_number_of_args), so chronyc cannot talk to it.
+ * That witness used to read 505, a daemon running without the line, which
+ * is what the simulator did before chrony.conf errors became fatal.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -55,8 +56,8 @@ async function lab(serverConf: string) {
     'ip address 10.0.0.1 255.255.255.0', 'no shutdown', 'exit', 'ntp master 2', 'end']) {
     await router.executeCommand(command);
   }
-  await server.executeCommand('ip addr add 10.0.0.2/24 dev eth0');
-  await client.executeCommand('ip addr add 10.0.0.3/24 dev eth0');
+  await server.executeCommand('sudo ip addr add 10.0.0.2/24 dev eth0');
+  await client.executeCommand('sudo ip addr add 10.0.0.3/24 dev eth0');
   await write(server, '/etc/chrony/chrony.conf', serverConf);
   await write(client, '/etc/chrony/chrony.conf', 'server 10.0.0.2 minpoll 4 maxpoll 4\nmakestep 1000 3\n');
   await server.executeCommand('sudo systemctl restart chrony');
@@ -95,8 +96,10 @@ describe('smoothtime', () => {
     expect(await server.executeCommand('chronyc smoothing')).toMatch(/Offset +: \+0\.000000000 seconds/);
   });
 
-  it('witness: an invalid smoothtime line is refused like any unknown directive', async () => {
+  it('witness: an invalid smoothtime line stops chronyd, as conf.c does', async () => {
     const { server } = await lab(`${SERVER}smoothtime 400\nmakestep 1000 3\n`);
-    expect(await server.executeCommand('chronyc smoothing')).toBe('505 Facility not enabled in daemon');
+    expect(await server.executeCommand('journalctl -u chrony -p crit --no-pager'))
+      .toContain('Fatal error : Missing arguments for smoothtime directive at line 3 in file /etc/chrony/chrony.conf');
+    expect(await server.executeCommand('chronyc smoothing')).toBe('506 Cannot talk to daemon');
   });
 });

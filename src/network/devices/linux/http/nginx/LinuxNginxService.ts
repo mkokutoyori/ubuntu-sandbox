@@ -5,16 +5,16 @@ import { CertificateVerifier, type VerificationReason } from '@/network/pki/Cert
 import { x509VerifyError } from '@/network/pki/x509VerifyErrors';
 import type { TlsServerCredential } from '@/network/tls/TlsServerSession';
 import type { HttpsServerConfig } from '@/network/http/https/HttpsServerSession';
-import { createResponse, type HttpMessage } from '@/network/http/semantics/types';
+import { createResponse, type HttpMessage, OrderedMultimap } from '@/network/http/semantics/types';
 import type { PortSpec } from '../../../../core/ports/PortNumber';
 import type { ServiceSocketServer } from '../../ports/ServiceSocketServer';
 import type { ListenerIdentity } from '@/network/tcp/ListenerSocketSink';
 import { Http1ClientSession } from '@/network/http/http1/Http1ClientSession';
 import { createRequest } from '@/network/http/semantics/types';
 import {
-  parseNginxConfig, extractServers, extractUpstreams, validateNginxConfig,
+  parseNginxConfig, unknownWorkerUser, extractServers, extractUpstreams, extractLimitZones, validateNginxConfig,
   type NginxFileSource, type NginxServerBlock, type NginxLocation,
-  type NginxUpstream, type NginxProxyPass, type NginxUpstreamServer,
+  type NginxUpstream, type NginxProxyPass, type NginxUpstreamServer, type NginxListen,
 } from './NginxConfig';
 import {
   NGINX_VERSION, NGINX_ACCESS_LOG, NGINX_ERROR_LOG,
@@ -25,11 +25,18 @@ import { loadServerTls, isTlsProblem, type ServerTls, type TlsProblem } from './
 import { ephemeralIdentity, resumptionConfig, credentialFor } from '@/network/http/https/ServerTlsToolkit';
 import { clientCertificateVerdict } from './NginxSsl';
 import { applyGzipFilter } from './NginxGzip';
+import { LOG_LEVELS, type NginxLogLevel } from './NginxConfig';
+import { accessDecision } from './NginxAccess';
+import { findLocation } from './NginxLocationMatch';
+import { addConfiguredHeaders, finishNginxHeaders } from './NginxHeaders';
 import { evaluateConditional, fileValidators, httpDate } from './NginxConditional';
 import { applyRangeFilter } from './NginxRange';
 import { rewriteSetCookie } from './NginxCookie';
+import { decideBasicAuth } from './NginxAuthBasic';
+import { decideLimitReq, type LimitReqLogLevel, type LimitReqState, type LimitReqZone } from './NginxLimitReq';
+import { PathClock } from '@/network/core/time/PathClock';
 import {
-  runRewriteOps, type IfOverrides, type NginxRewriteOp, type RewriteEnv, type RewriteState,
+  captureMap, runRewriteOps, type IfOverrides, type NginxRewriteOp, type RewriteEnv, type RewriteState,
 } from './NginxRewrite';
 import { nginxReason, errorPage } from './NginxStatus';
 import { contentTypeFor } from './NginxMime';
@@ -42,12 +49,13 @@ import {
 } from './NginxRedirect';
 import { findServerByName, serverNameMatches, type ServerNameEntry } from './NginxServerNames';
 import { NGINX_LISTEN_BACKLOG } from '../../ports/ListenBacklogs';
-import { binaryStringToBytes as bytes, fileTextToBytes } from '@/crypto/encoding';
+import { binaryStringToBytes as bytes, bytesToBinaryString, fileTextToBytes } from '@/crypto/encoding';
 
 export interface NginxHostFs extends NginxFileSource {
   exists(path: string): boolean;
   isDirectory(path: string): boolean;
-  readableBy(path: string, uid: number, gid: number): boolean;
+  readableBy(path: string, user: string): boolean;
+  unsearchableParentOf?(path: string, user: string): boolean;
   stat(path: string): { readonly mtimeMs: number; readonly size: number } | null;
 }
 
@@ -65,9 +73,19 @@ export interface NginxHost {
   /** Un autre processus tient-il déjà ce port ? */
   portTaken(port: number): boolean;
   appendLog(path: string, line: string): void;
+  openLog(path: string): void;
   now(): Date;
+  hasAccount?(name: string): boolean;
+  masterPid?(): number | null;
+  workerPid?(): number | null;
 }
 
+
+function replacedHeader(headers: OrderedMultimap<string>, replaced: string, text: string): OrderedMultimap<string> {
+  const copy = new OrderedMultimap<string>();
+  for (const [name, value] of headers.entries()) copy.append(name, name === replaced ? text : value);
+  return copy;
+}
 
 function joinPath(root: string, rel: string): string {
   const base = root.endsWith('/') ? root.slice(0, -1) : root;
@@ -130,16 +148,7 @@ function safeDecode(text: string): string {
   }
 }
 
-function matchLocation(server: NginxServerBlock, target: string): NginxLocation | null {
-  let best: NginxLocation | null = null;
-  for (const loc of server.locations) {
-    if (target.startsWith(loc.path) && (!best || loc.path.length > best.path.length)) best = loc;
-  }
-  return best;
-}
-
-const NGINX_UID = 33;
-const NGINX_GID = 33;
+const COMPILED_IN_USER = 'www-data';
 
 /**
  * nginx (docs/PRD-Nginx.md §P1/§P2) — un serveur de configuration posé sur
@@ -183,9 +192,25 @@ interface PortTls {
   readonly fingerprint: string;
 }
 
+function servingAddress<Server>(
+  servers: readonly Server[], listenOf: (server: Server) => readonly NginxListen[], port: number, localAddress: string | undefined,
+): readonly Server[] {
+  const onPort = servers.filter((server) => listenOf(server).some((spec) => spec.port === port));
+  const bound = onPort.filter((server) => listenOf(server).some((spec) => spec.port === port && spec.address === localAddress));
+  if (localAddress !== undefined && bound.length > 0) return bound;
+  const wildcard = onPort.filter((server) => listenOf(server).some((spec) => spec.port === port && spec.address === null));
+  return wildcard.length > 0 ? wildcard : onPort;
+}
+
+function isDefaultOn(listen: readonly NginxListen[], port: number, localAddress: string | undefined): boolean {
+  const here = listen.filter((spec) => spec.port === port && spec.defaultServer);
+  return here.some((spec) => spec.address === null || spec.address === localAddress);
+}
+
 export class LinuxNginxService implements ServiceSocketServer, NginxControl {
   private servers: NginxServerBlock[] = [];
   private readonly generated = new WeakSet<HttpMessage>();
+  private readonly relativeLocations = new WeakSet<HttpMessage>();
   private readonly rangeable = new WeakSet<HttpMessage>();
   private readonly rewriteBuckets = new WeakMap<HttpMessage, RewriteBucket>();
   private rangeBoundary = 0;
@@ -227,7 +252,20 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
   private readonly tlsInUse = new Map<number, string>();
   private readonly portTls = new Map<number, PortTls>();
 
+  private limitZones: ReadonlyMap<string, LimitReqZone> = new Map();
+  private readonly limitState: LimitReqState = new Map();
+  private readonly limited = new WeakSet<HttpMessage>();
+
   constructor(private readonly host: NginxHost) {}
+
+  private user = COMPILED_IN_USER;
+  private workerProcesses = '1';
+
+  workerUser(): string { return this.user; }
+
+  workerCount(processors: number): number {
+    return this.workerProcesses === 'auto' ? processors : Math.max(1, Number(this.workerProcesses) || 1);
+  }
 
   /** Relit la configuration. Rend l'erreur de nginx, ou null. */
   loadConfig(): string | null {
@@ -235,8 +273,13 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     if (parsed.ok === false) return parsed.error.message;
     const invalid = validateNginxConfig(parsed.tree);
     if (invalid) return invalid.message;
+    const unknownUser = unknownWorkerUser(parsed.tree, (name) => this.host.hasAccount?.(name) ?? true);
+    if (unknownUser) return unknownUser.message;
+    this.user = parsed.tree.find((directive) => directive.name === 'user')?.args[0] ?? COMPILED_IN_USER;
+    this.workerProcesses = parsed.tree.find((directive) => directive.name === 'worker_processes')?.args[0] ?? '1';
     this.servers = extractServers(parsed.tree);
     this.upstreams = extractUpstreams(parsed.tree);
+    this.limitZones = extractLimitZones(parsed.tree);
     this.balance.clear();
     return null;
   }
@@ -259,14 +302,21 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
   private reportStartupWarnings(port: PortTls): void {
     for (const entry of port.servers) {
       for (const warning of entry.tls.warnings) {
-        this.host.appendLog(NGINX_ERROR_LOG, `${formatErrorTime(this.host.now())} [warn] 0#0: ${warning}`);
+        this.host.appendLog(NGINX_ERROR_LOG, `${formatErrorTime(this.host.now())} [warn] ${this.processTag('master')}: ${warning}`);
       }
     }
   }
 
   /** Le refus de démarrage part aussi dans le journal d'erreurs, comme le vrai. */
   reportStartupFailure(message: string): void {
-    this.host.appendLog(NGINX_ERROR_LOG, `${formatErrorTime(this.host.now())} [emerg] 0#0: ${message.replace(/^nginx: \[emerg\] /, '')}`);
+    this.host.appendLog(NGINX_ERROR_LOG, `${formatErrorTime(this.host.now())} [emerg] ${this.processTag('master')}: ${message.replace(/^nginx: \[emerg\] /, '')}`);
+  }
+
+  private openLogFiles(): void {
+    for (const server of this.servers) {
+      this.host.openLog(server.errorLog ?? NGINX_ERROR_LOG);
+      if (server.accessLog !== null) this.host.openLog(server.accessLog);
+    }
   }
 
   /** Les ports que la configuration déclare — ce que le service doit ouvrir. */
@@ -285,6 +335,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     // ferait de `-p 9090` une option acceptée sans effet.
     if (this.servers.length === 0) return false;
     if (this.sessions.has(spec.port)) return true;
+    this.openLogFiles();
 
     const tls = this.tlsMaterialFor(spec.port);
     if (isTlsProblem(tls)) { this.reportStartupFailure(tls.error); return false; }
@@ -295,7 +346,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
         this.host.tcpStack(), spec.port, (req, peer) => this.respond(spec.port, req, peer),
       )
       : new HttpsServerSession(
-        this.host.tcpStack(), spec.port, this.engineConfig(tls),
+        this.host.tcpStack(), spec.port, this.engineConfigPerAddress(tls, spec.port),
         (req, peer) => this.respond(spec.port, req, peer),
       );
     try {
@@ -347,6 +398,21 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     };
   }
 
+  private engineConfigPerAddress(whole: PortTls, port: number): (localAddress?: string) => HttpsServerConfig {
+    const configs = new Map<string, HttpsServerConfig>();
+    return (localAddress) => {
+      const servers = servingAddress(whole.servers, (entry) => entry.block.listen, port, localAddress);
+      const key = servers.map((entry) => whole.servers.indexOf(entry)).join(',');
+      let config = configs.get(key);
+      if (config === undefined) {
+        const first = servers.find((entry) => isDefaultOn(entry.block.listen, port, localAddress)) ?? servers[0];
+        config = this.engineConfig({ ...whole, servers, defaultTls: first.tls });
+        configs.set(key, config);
+      }
+      return config;
+    };
+  }
+
   private engineConfig(port: PortTls): HttpsServerConfig {
     const base = port.defaultTls;
     const settings = base.settings;
@@ -377,6 +443,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       tls13Ciphersuites: base.tls13Ciphersuites, supportedGroups: base.groups,
       extendedMasterSecret: base.extendedMasterSecret,
       sniCredentials: credentials, rejectHandshake: settings.rejectHandshake,
+      ...(port.servers.some((entry) => entry.block.listen.some((spec) => spec.ssl && spec.http2)) ? { alpnProtocols: ['h2', 'http/1.1'] as const } : {}),
       earlyData: settings.earlyData, sendBufferSize: settings.bufferSize,
       ocspStaple: base.staple, dhParameters: base.dhParameters,
       ...resumption,
@@ -481,8 +548,8 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
 
   // ─── Traitement d'une requête ────────────────────────────────────────
 
-  private selectServer(port: number, hostHeader: string): NginxServerBlock | null {
-    const onPort = this.servers.filter((s) => s.listen.some((l) => l.port === port));
+  private selectServer(port: number, hostHeader: string, localAddress?: string): NginxServerBlock | null {
+    const onPort = servingAddress(this.servers, (server) => server.listen, port, localAddress);
     // Écoute forcée sur un port qu'aucun bloc ne déclare : le site
     // configuré est quand même servi, sinon l'override ouvrirait un port
     // qui ne répond rien.
@@ -491,14 +558,15 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       onPort.flatMap((s) => s.serverNames.map((pattern) => ({ pattern, owner: s }))), hostHeader,
     );
     if (byName) return byName;
-    return onPort.find((s) => s.listen.some((l) => l.port === port && l.defaultServer)) ?? onPort[0];
+    return onPort.find((s) => isDefaultOn(s.listen, port, localAddress)) ?? onPort[0];
   }
 
   private respond(port: number, req: HttpMessage, peer?: Http1Peer): HttpMessage {
+    this.connectionNumber(peer);
     const [path, args] = splitTarget(req.target ?? '/');
     const hostHeader = req.headers.get('Host') ?? '';
-    const server = this.selectServer(port, hostHeader);
-    const gated = server ? this.clientCertificateGate(server, hostHeader, peer) : null;
+    const server = this.selectServer(port, hostHeader, peer?.localIp);
+    const gated = server ? this.clientCertificateGate(server, hostHeader, req, peer) : null;
     let outcome: Handled = gated !== null
       ? { response: gated, location: null }
       : server
@@ -506,21 +574,31 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
         : { response: this.errorResponse(404, notFoundPage()), location: null };
     if (server) {
       outcome = this.withErrorPage(server, outcome, req, peer, port);
+      const variables = this.variablesFor(server, req, port, peer, null, outcome.location);
+      addConfiguredHeaders(outcome.response, (outcome.location ?? server).addHeaders ?? [], (value) => expandNginxVariables(value, variables));
       applyGzipFilter(req, outcome.response, (outcome.location ?? server).gzip);
       outcome = this.withRanges(server, outcome, req);
     }
+    finishNginxHeaders(outcome.response, req, this.host.now(), this.relativeLocations.has(outcome.response));
+    if ((outcome.location ?? server)?.showsVersion === false) this.hideVersion(outcome.response);
     this.logRequest(server, req, outcome.response, path, peer);
     return outcome.response;
   }
 
-  private clientCertificateGate(server: NginxServerBlock, hostHeader: string, peer?: Http1Peer): HttpMessage | null {
+  private hideVersion(response: HttpMessage): void {
+    response.headers = replacedHeader(response.headers, 'Server', 'nginx');
+    if (!this.generated.has(response) || response.body === null) return;
+    response.body = bytes(bytesToBinaryString(response.body).replace(`<center>nginx/${NGINX_VERSION}</center>`, '<center>nginx</center>'));
+    response.headers = replacedHeader(response.headers, 'Content-Length', String(response.body.length));
+  }
+
+  private clientCertificateGate(server: NginxServerBlock, hostHeader: string, req: HttpMessage, peer?: Http1Peer): HttpMessage | null {
     const tls = peer?.tls;
     if (!tls) return null;
     const host = hostHeader.split(':')[0];
     if (tls.serverName !== null && tls.serverName !== host) {
       if (server.ssl.verifyClient !== 'off') {
-        this.host.appendLog(server.errorLog ?? NGINX_ERROR_LOG,
-          `${formatErrorTime(this.host.now())} [info] 0#0: *1 client attempted to request the server name different from the one that was negotiated, client: ${peer?.ip ?? '0.0.0.0'}`);
+        this.logRequestError(server, 'client attempted to request the server name different from the one that was negotiated', req, peer, { level: 'info' });
         return this.errorResponse(421, misdirectedPage(), server);
       }
     }
@@ -544,8 +622,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     const detail = failure
       ? `client SSL certificate verify error: (${failure.n}:${failure.texte})`
       : 'client sent no required SSL certificate';
-    this.host.appendLog(server.errorLog ?? NGINX_ERROR_LOG,
-      `${formatErrorTime(this.host.now())} [info] 0#0: *1 ${detail}, client: ${peer?.ip ?? '0.0.0.0'}, server: ${server.serverNames[0] ?? '_'}`);
+    this.logRequestError(server, detail, req, peer, { level: 'info' });
     return this.errorResponse(
       400, verdict.status === 495 ? sslCertificateErrorPage() : sslNoCertificatePage(), server,
     );
@@ -564,7 +641,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     const state = this.rewriteState(server, req, path, args);
     const early = this.rewritePhase(server, null, server.rewrites, state, req, peer, port);
     if (early !== null) return early;
-    return this.runLocation(server, matchLocation(server, state.uri), state.uri, state.args, req, peer, port, hops);
+    return this.runLocation(server, this.locationFor(server, state.uri, req), state.uri, state.args, req, peer, port, hops);
   }
 
   private rewriteBucket(server: NginxServerBlock, req: HttpMessage): RewriteBucket {
@@ -615,10 +692,24 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     }
     if (result.kind === 'redirect') {
       const res = this.errorResponse(result.status, errorPage(result.status, NGINX_VERSION) ?? '', server, location);
+      if (result.location.startsWith('/')) this.relativeLocations.add(res);
       res.headers.set('Location', this.absolutize(result.location, (location ?? server).redirect, server, req, port, peer));
       return { response: res, location };
     }
     return null;
+  }
+
+  private locationFor(server: NginxServerBlock, uri: string, req: HttpMessage): NginxLocation | null {
+    const found = findLocation(server.locations, safeDecode(uri));
+    if (found?.captures) this.rewriteBucket(server, req).captures = captureMap(found.captures);
+    return found?.location ?? null;
+  }
+
+  private filePath(server: NginxServerBlock, location: NginxLocation | null, uri: string, req: HttpMessage, port: number, peer?: Http1Peer): string {
+    if (location?.alias === undefined) return joinPath(location?.root ?? server.root, uri);
+    const alias = expandNginxVariables(location.alias, this.variablesFor(server, req, port, peer, null, location));
+    const isPrefix = location.modifier !== 'regex' && location.modifier !== 'regex-caseless';
+    return isPrefix ? `${alias}${uri.startsWith(location.path) ? uri.slice(location.path.length) : uri}` : alias;
   }
 
   private runLocation(
@@ -631,12 +722,16 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       if (early !== null) return early;
       if (state.uriChanged) {
         if (hops + 1 >= MAX_URI_CHANGES) return this.redirectCycle(server, state.uri, req, peer, 'processing');
-        return this.runLocation(server, matchLocation(server, state.uri), state.uri, state.args, req, peer, port, hops + 1);
+        return this.runLocation(server, this.locationFor(server, state.uri, req), state.uri, state.args, req, peer, port, hops + 1);
       }
       path = state.uri;
       args = state.args;
       if (state.overrides.length > 0) location = withIfOverrides(location, state.overrides);
     }
+    const limited = this.limitPhase(server, location, req, peer, port);
+    if (limited !== null) return limited;
+    const denied = this.accessPhase(server, location, req, peer, port);
+    if (denied !== null) return denied;
     if (location?.proxyPass) {
       const target = args === '' ? path : `${path}?${args}`;
       return { response: this.proxy(server, location, location.proxyPass, target, req, peer, port), location };
@@ -652,6 +747,97 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       uri = tried.uri;
     }
     return { response: this.content(server, location, uri, args, req, peer, port, hops), location };
+  }
+
+  private limitPhase(
+    server: NginxServerBlock, location: NginxLocation | null, req: HttpMessage,
+    peer: Http1Peer | undefined, port: number,
+  ): Handled | null {
+    const scope = (location ?? server).limit;
+    if (scope.limits === null || this.limited.has(req)) return null;
+    this.limited.add(req);
+    const variables = this.variablesFor(server, req, port, peer, null, location);
+    const verdict = decideLimitReq(
+      scope.limits, this.limitZones, this.limitState, (template) => expandNginxVariables(template, variables),
+      this.host.now().getTime(),
+    );
+    if (verdict.kind === 'pass') return null;
+    const dry = scope.dryRun ?? false;
+    const level: LimitReqLogLevel = scope.logLevel ?? 'error';
+    const excess = `${Math.floor(verdict.excess / 1000)}.${String(verdict.excess % 1000).padStart(3, '0')}`;
+    if (verdict.kind === 'rejected') {
+      if (level === 'error') {
+        this.logRequestError(server, `limiting requests${dry ? ', dry run' : ''}, excess: ${excess} by zone "${verdict.zone}"`, req, peer);
+      }
+      if (dry) return null;
+      const status = scope.status ?? 503;
+      return { response: this.errorResponse(status, errorPage(status, NGINX_VERSION) ?? '', server, location), location };
+    }
+    if (!dry) PathClock.wait(verdict.delayMs);
+    return null;
+  }
+
+  private accessPhase(
+    server: NginxServerBlock, location: NginxLocation | null, req: HttpMessage,
+    peer: Http1Peer | undefined, port: number,
+  ): Handled | null {
+    const { access } = location ?? server;
+    const { realm, userFile } = (location ?? server).auth;
+    const authenticates = realm !== null && userFile !== null;
+    const decision = accessDecision(access, String(peer?.ip ?? '0.0.0.0'));
+    if (decision === 'allowed' && access.satisfy === 'any') return null;
+    if (decision === 'denied' && (access.satisfy === 'all' || !authenticates)) {
+      this.logRequestError(server, 'access forbidden by rule', req, peer);
+      return { response: this.errorResponse(403, errorPage(403, NGINX_VERSION) ?? '', server, location), location };
+    }
+    if (!authenticates) return null;
+    const variables = this.variablesFor(server, req, port, peer, null, location);
+    const file = expandNginxVariables(userFile, variables);
+    const verdict = decideBasicAuth(
+      expandNginxVariables(realm, variables), req.headers.get('Authorization') ?? undefined,
+      file.startsWith('/') ? file : `/etc/nginx/${file}`, (path) => this.host.fs.read(path),
+    );
+    if (verdict.kind === 'pass') return null;
+    if (verdict.kind === 'forbidden') {
+      this.logRequestError(server, verdict.reason, req, peer);
+      return { response: this.errorResponse(403, errorPage(403, NGINX_VERSION) ?? '', server, location), location };
+    }
+    if (verdict.reason !== null) this.logRequestError(server, verdict.reason, req, peer);
+    const response = this.errorResponse(401, errorPage(401, NGINX_VERSION) ?? '', server, location);
+    response.headers.set('WWW-Authenticate', `Basic realm="${verdict.realm}"`);
+    return { response, location };
+  }
+
+  private processTag(role: 'master' | 'worker'): string {
+    const pid = (role === 'worker' ? this.host.workerPid?.() : this.host.masterPid?.()) ?? 0;
+    return `${pid}#${pid}`;
+  }
+
+  private acceptedConnections = 0;
+  private readonly numberedConnections = new Map<string, number>();
+
+  private connectionNumber(peer: Http1Peer | undefined): number {
+    const key = peer === undefined ? '' : `${peer.ip} ${peer.port}`;
+    let number = this.numberedConnections.get(key);
+    if (number === undefined) {
+      number = ++this.acceptedConnections;
+      this.numberedConnections.set(key, number);
+    }
+    return number;
+  }
+
+  private logRequestError(
+    server: NginxServerBlock, message: string, req: HttpMessage, peer: Http1Peer | undefined,
+    { level = 'error', upstream }: { readonly level?: NginxLogLevel; readonly upstream?: string } = {},
+  ): void {
+    if (LOG_LEVELS.indexOf(level) > LOG_LEVELS.indexOf(server.errorLogLevel)) return;
+    const host = req.headers.get('Host');
+    const referrer = req.headers.get('Referer');
+    this.host.appendLog(server.errorLog ?? NGINX_ERROR_LOG,
+      `${formatErrorTime(this.host.now())} [${level}] ${this.processTag('worker')}: *${this.connectionNumber(peer)} ${message}, client: ${peer?.ip ?? '0.0.0.0'}, `
+      + `server: ${server.serverNames[0] ?? ''}, request: "${req.method ?? 'GET'} ${req.target ?? '/'} HTTP/${req.httpVersion}"`
+      + (upstream === undefined ? '' : `, upstream: "${upstream}"`)
+      + (host === undefined ? '' : `, host: "${host}"`) + (referrer === undefined ? '' : `, referrer: "${referrer}"`));
   }
 
   private internalRedirect(
@@ -670,10 +856,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     server: NginxServerBlock, path: string, req: HttpMessage, peer: Http1Peer | undefined,
     how: 'redirecting' | 'processing' = 'redirecting',
   ): Handled {
-    this.host.appendLog(server.errorLog ?? NGINX_ERROR_LOG,
-      `${formatErrorTime(this.host.now())} [error] 0#0: *1 rewrite or internal redirection cycle `
-      + `while ${how === 'processing' ? `processing "${path}"` : `internally redirecting to "${path}"`}, client: ${peer?.ip ?? '0.0.0.0'}, `
-      + `server: ${server.serverNames[0] ?? '_'}, request: "${req.method ?? 'GET'} ${req.target ?? '/'} HTTP/${req.httpVersion}"`);
+    this.logRequestError(server, `rewrite or internal redirection cycle while ${how === 'processing' ? `processing "${path}"` : `internally redirecting to "${path}"`}`, req, peer);
     return { response: this.errorResponse(500, errorPage(500, NGINX_VERSION) ?? '', server, null), location: null };
   }
 
@@ -682,11 +865,10 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     path: string, args: string, req: HttpMessage, peer: Http1Peer | undefined, port: number,
   ): { kind: 'serve'; uri: string } | { kind: 'redirect'; uri: string } | { kind: 'handled'; handled: Handled } {
     const plan = scope.tryFiles as NginxTryFiles;
-    const root = location?.root ?? server.root;
     const context = { ...this.variablesFor(server, req, port, peer, null), uri: safeDecode(path), args };
     for (const entry of plan.entries) {
       const name = expandNginxVariables(entry.name, context);
-      const fsPath = joinPath(root, name);
+      const fsPath = this.filePath(server, location, name, req, port, peer);
       const matches = entry.testDir
         ? this.host.fs.isDirectory(fsPath)
         : this.host.fs.exists(fsPath) && !this.host.fs.isDirectory(fsPath);
@@ -710,42 +892,53 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     if (method !== 'GET' && method !== 'HEAD' && method !== 'POST') {
       return this.errorResponse(405, errorPage(405, NGINX_VERSION) ?? '', server, location);
     }
-    const root = location?.root ?? server.root;
     const decoded = safeDecode(uri);
 
     if (uri.endsWith('/')) {
-      const dir = joinPath(root, decoded);
+      const dir = this.filePath(server, location, decoded, req, port, peer);
       for (const name of location?.index ?? server.index) {
         const candidate = name.startsWith('/') ? name : `${uri}${name}`;
-        const candidatePath = joinPath(root, safeDecode(candidate));
+        const candidatePath = this.filePath(server, location, safeDecode(candidate), req, port, peer);
         if (!this.host.fs.exists(candidatePath) || this.host.fs.isDirectory(candidatePath)) continue;
-        if (!this.host.fs.readableBy(candidatePath, NGINX_UID, NGINX_GID)) {
+        if (!this.host.fs.readableBy(candidatePath, this.workerUser())) {
+          this.logRequestError(server, `open() "${candidatePath}" failed (13: Permission denied)`, req, peer);
           return this.errorResponse(403, forbiddenPage(), server, location);
         }
         return this.internalRedirect(server, args === '' ? candidate : `${candidate}?${args}`, req, peer, port, hops).response;
       }
       if (this.host.fs.isDirectory(dir) && location?.autoindex) {
-        return this.autoindex(dir, uri, server, location);
+        return this.autoindex(dir, uri);
       }
+      if (!this.host.fs.isDirectory(dir)) {
+        const missing = `${dir}${(location?.index ?? server.index)[0] ?? ''}`;
+        const problem = this.host.fs.exists(dir.replace(/\/+$/, '')) ? '20: Not a directory' : '2: No such file or directory';
+        this.logRequestError(server, `"${missing}" is not found (${problem})`, req, peer);
+        return this.errorResponse(404, notFoundPage(), server, location);
+      }
+      this.logRequestError(server, `directory index of "${dir}" is forbidden`, req, peer);
       return this.errorResponse(403, forbiddenPage(), server, location);
     }
 
-    const fsPath = joinPath(root, decoded);
-    if (!this.host.fs.exists(fsPath)) return this.errorResponse(404, notFoundPage(), server, location);
+    const fsPath = this.filePath(server, location, decoded, req, port, peer);
+    if (!this.host.fs.exists(fsPath)) {
+      this.logRequestError(server, `open() "${fsPath}" failed (2: No such file or directory)`, req, peer);
+      return this.errorResponse(404, notFoundPage(), server, location);
+    }
     if (this.host.fs.isDirectory(fsPath)) {
       const res = this.errorResponse(301, errorPage(301, NGINX_VERSION) ?? '', server, location);
       const settings = (location ?? server).redirect;
+      this.relativeLocations.add(res);
       res.headers.set('Location', this.absolutize(args === '' ? `${uri}/` : `${uri}/?${args}`, settings, server, req, port, peer));
       return res;
     }
-    if (!this.host.fs.readableBy(fsPath, NGINX_UID, NGINX_GID)) {
+    if (!this.host.fs.readableBy(fsPath, this.workerUser())) {
+      this.logRequestError(server, `open() "${fsPath}" failed (13: Permission denied)`, req, peer);
       return this.errorResponse(403, forbiddenPage(), server, location);
     }
     if (method === 'POST') return this.errorResponse(405, errorPage(405, NGINX_VERSION) ?? '', server, location);
     const res = createResponse(200, 'OK');
     res.headers.set('Server', `nginx/${NGINX_VERSION}`);
     res.headers.set('Content-Type', contentTypeFor((location ?? server).contentTypes, fsPath));
-    this.applyHeaders(res, server, location);
     res.body = fileTextToBytes(this.host.fs.read(fsPath) ?? '');
     return this.conditional(res, req, fsPath, server, location);
   }
@@ -791,13 +984,12 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     return res;
   }
 
-  private autoindex(dir: string, uri: string, server: NginxServerBlock, location: NginxLocation | null): HttpMessage {
+  private autoindex(dir: string, uri: string): HttpMessage {
     const entries = this.host.fs.list(dir) ?? [];
     const listing = `<html><head><title>Index of ${uri}</title></head><body>\r\n<h1>Index of ${uri}</h1><hr><pre><a href="../">../</a>\r\n${entries.sort().map((e) => `<a href="${e}">${e}</a>`).join('\r\n')}\r\n</pre><hr></body>\r\n</html>\r\n`;
     const res = createResponse(200, 'OK');
     res.headers.set('Server', `nginx/${NGINX_VERSION}`);
     res.headers.set('Content-Type', 'text/html');
-    this.applyHeaders(res, server, location);
     res.body = bytes(listing);
     return res;
   }
@@ -839,6 +1031,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       : expandNginxVariables(rule.text, this.variablesFor(server, req, port, peer, null));
     if (isRedirectStatus(rule.status)) {
       const res = this.errorResponse(rule.status, errorPage(rule.status, NGINX_VERSION) ?? '', server, location);
+      if (text?.startsWith('/')) this.relativeLocations.add(res);
       res.headers.set('Location', this.absolutize(text ?? '', (location ?? server).redirect, server, req, port, peer));
       return res;
     }
@@ -848,7 +1041,6 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     const res = createResponse(rule.status, nginxReason(rule.status));
     res.headers.set('Server', `nginx/${NGINX_VERSION}`);
     res.headers.set('Content-Type', contentTypeFor((location ?? server).contentTypes, (req.target ?? '/').split('?')[0]));
-    this.applyHeaders(res, server, location);
     res.body = bytes(text ?? '');
     return res;
   }
@@ -872,17 +1064,17 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       // attend du chiffré, et parler en clair sur cette foi serait la
       // pire des réponses disponibles — la même règle que `tlsMaterialFor`.
       return this.badGateway(server, location,
-        'https upstreams are not supported by this simulator', peer);
+        'https upstreams are not supported by this simulator', req, peer);
     }
     if (this.proxyDepth >= MAX_PROXY_DEPTH) {
       return this.badGateway(server, location,
-        `proxy loop detected after ${MAX_PROXY_DEPTH} hops`, peer);
+        `proxy loop detected after ${MAX_PROXY_DEPTH} hops`, req, peer);
     }
 
     const target502 = this.resolveUpstream(pass, peer?.ip);
     if (!target502) {
       return this.badGateway(server, location,
-        `${pass.host} could not be resolved`, peer);
+        `${pass.host} could not be resolved`, req, peer);
     }
 
     const outboundTarget = rewriteTarget(target, location.path, pass.path);
@@ -896,7 +1088,7 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
     // §7.6.1) : les transmettre ferait fermer la connexion de l'amont
     // par celle du client.
     for (const hop of HOP_BY_HOP) request.headers.delete(hop);
-    for (const [name, value] of [...server.proxySetHeaders, ...location.proxySetHeaders]) {
+    for (const [name, value] of (location.proxySetHeaders.length > 0 ? location : server).proxySetHeaders) {
       const resolved = expandNginxVariables(value, this.variablesFor(server, req, port, peer, target502));
       if (resolved === '') request.headers.delete(name);
       else request.headers.set(name, resolved);
@@ -920,14 +1112,14 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       if (target502.groupe) {
         this.noterEchec(target502.groupe, target502.host, target502.port);
       }
-      return this.badGateway(server, location, upstreamFailure(sent), peer, sent.failure === 'timeout' ? 504 : 502);
+      return this.badGateway(server, location, upstreamFailure(sent), req, peer, sent.failure === 'timeout' ? 504 : 502,
+        `http://${target502.ip}:${target502.port}${outboundTarget}`);
     }
     const res = sent.response;
     for (const hop of HOP_BY_HOP) res.headers.delete(hop);
     this.rewriteUpstreamRedirects(res, server, location, pass, req, port, peer, target502);
     this.rewriteUpstreamCookies(res, location, this.variablesFor(server, req, port, peer, target502));
     res.headers.set('Server', `nginx/${NGINX_VERSION}`);
-    this.applyHeaders(res, server, location);
     return res;
   }
 
@@ -1096,28 +1288,20 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
    * portant jamais.
    */
   private badGateway(
-    server: NginxServerBlock, location: NginxLocation, reason: string,
-    peer?: Http1Peer, status: 502 | 504 = 502,
+    server: NginxServerBlock, location: NginxLocation, reason: string, req: HttpMessage,
+    peer?: Http1Peer, status: 502 | 504 = 502, upstream?: string,
   ): HttpMessage {
-    this.host.appendLog(server.errorLog ?? NGINX_ERROR_LOG,
-      `${formatErrorTime(this.host.now())} [error] 0#0: *1 ${reason}, `
-      + `client: ${peer?.ip ?? '0.0.0.0'}, server: ${server.serverNames[0] ?? '_'}`);
+    this.logRequestError(server, reason, req, peer, upstream === undefined ? {} : { upstream });
     return this.errorResponse(status, status === 504 ? (errorPage(504, NGINX_VERSION) ?? '') : badGatewayPage(), server, location);
-  }
-
-  private applyHeaders(res: HttpMessage, server?: NginxServerBlock, location?: NginxLocation | null): void {
-    for (const [k, v] of server?.addHeaders ?? []) res.headers.set(k, v);
-    for (const [k, v] of location?.addHeaders ?? []) res.headers.set(k, v);
   }
 
   private errorResponse(
     status: number, body: string,
-    server?: NginxServerBlock, location?: NginxLocation | null,
+    _server?: NginxServerBlock, _location?: NginxLocation | null,
   ): HttpMessage {
     const res = createResponse(status, nginxReason(status));
     res.headers.set('Server', `nginx/${NGINX_VERSION}`);
     res.headers.set('Content-Type', 'text/html');
-    this.applyHeaders(res, server, location);
     res.body = bytes(body);
     this.generated.add(res);
     return res;
@@ -1135,22 +1319,16 @@ export class LinuxNginxService implements ServiceSocketServer, NginxControl {
       // Le format combiné commence par l'adresse du client. Elle valait
       // `-` faute de la connaître ; un journal d'accès qui ne dit pas
       // qui a demandé est la moitié d'un journal d'accès.
-      const line = `${peer?.ip ?? '-'} - - [${formatLogTime(this.host.now())}] "${req.method ?? 'GET'} ${target} HTTP/${req.httpVersion}" ${status} ${res.body?.length ?? 0} "-" "${req.headers.get('User-Agent') ?? '-'}"`;
+      const requestLine = `${req.method ?? 'GET'} ${req.target ?? target} HTTP/${req.httpVersion}`;
+      const bodyBytes = req.method === 'HEAD' ? 0 : res.body?.length ?? 0;
+      const line = server?.accessLogFormat != null
+        ? expandNginxVariables(server.accessLogFormat, {
+          ...this.variablesFor(server, req, server.listen[0]?.port ?? 80, peer, null),
+          ...(peer?.tls === undefined ? {} : { tls: peer.tls }),
+          log: { status, bodyBytes, now: this.host.now(), requestLine },
+        })
+        : `${peer?.ip ?? '-'} - - [${formatLogTime(this.host.now())}] "${requestLine}" ${status} ${bodyBytes} "${req.headers.get('Referer') ?? '-'}" "${req.headers.get('User-Agent') ?? '-'}"`;
       this.host.appendLog(accessLog, line);
-    }
-    // Seuls 403 et 404 viennent d'une recherche de FICHIER, et cette
-    // ligne parle d'`open()`. Avant §P6, tout ce qui dépassait 400
-    // venait de là, si bien qu'un `status >= 400` était équivalent ; un
-    // `502` du mandataire ne l'est plus — il n'a ouvert aucun fichier,
-    // et il a déjà écrit sa vraie raison. La conserver produisait deux
-    // lignes pour une panne, dont une fausse.
-    if (status === 403 || status === 404) {
-      const errorLog = server?.errorLog ?? NGINX_ERROR_LOG;
-      const what = status === 403 ? 'Permission denied' : 'No such file or directory';
-      this.host.appendLog(
-        errorLog,
-        `${formatErrorTime(this.host.now())} [error] 0#0: *1 open() "${joinPath(server?.root ?? '/var/www/html', target)}" failed (${status === 403 ? 13 : 2}: ${what}), request: "${req.method ?? 'GET'} ${target} HTTP/${req.httpVersion}"`,
-      );
     }
   }
 }

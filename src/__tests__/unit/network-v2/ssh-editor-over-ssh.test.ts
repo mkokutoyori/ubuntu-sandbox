@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { CiscoSwitch } from '@/network/devices/CiscoSwitch';
@@ -36,14 +37,14 @@ describe('Editors open and save correctly when invoked through SSH', () => {
 
   beforeEach(async () => {
     EquipmentRegistry.resetInstance();
-    winA = new WindowsPC('windows-pc', 'winA', 0, 0);
+    winA = acceptNewHostKeys(new WindowsPC('windows-pc', 'winA', 0, 0));
     linuxA = new LinuxPC('linux-pc', 'linuxA', 0, 0);
     const sw = new CiscoSwitch('switch-cisco', 'SW', 8, 0, 0);
     [winA, linuxA, sw].forEach((d) => d.powerOn());
     new Cable('c1').connect(winA.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(linuxA.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
     await winA.executeCommand('netsh interface ip set address "Ethernet0" static 10.0.0.1 255.255.255.0');
-    await linuxA.executeCommand('ifconfig eth0 10.0.0.2');
+    await linuxA.executeCommand('sudo ifconfig eth0 10.0.0.2');
     host = new WindowsTerminalSession('term-1', winA);
     await host.init?.();
   });

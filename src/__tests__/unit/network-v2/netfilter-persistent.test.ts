@@ -1,15 +1,17 @@
 /**
  * netfilter-persistent — PRD-Iptables-UFW.md §2.1 items B.5/B.6 (Phase 7).
  *
- * Before this fix, `/etc/iptables/rules.v6` was never written (only
- * `rules.v4`, as a side effect of any `ufw` action reaching
- * `LinuxFirewallManager.syncToVfs()`) — an asymmetry directly tied to
- * `ufw` not holding a v6 engine reference before Phase 4. And there was no
- * `netfilter-persistent`/`iptables-persistent` mechanism at all: raw
- * `iptables -A ...` rules configured *outside* of `ufw` (ufw has its own,
- * separate persistence path) had no way to survive a simulated reboot —
- * the JS object simply never got destroyed, which is not the same thing
- * as rules actually being reloaded from disk.
+ * Raw `iptables -A ...` rules configured outside of `ufw` survive a reboot
+ * only through the jammy packages `iptables-persistent` and
+ * `netfilter-persistent` 1.0.16, which are not installed on a fresh Ubuntu
+ * server: `apt install iptables-persistent` lays down their own scripts
+ * (`/usr/sbin/netfilter-persistent`, `plugins.d/15-ip4tables`,
+ * `25-ip6tables`), which the bash interpreter runs as they are, and the
+ * unit's start runs `netfilter-persistent start`. This file once pinned a
+ * stand-in preinstalled on every machine (with its own `Saving netfilter
+ * rules...` texts) and `ufw` writing `/etc/iptables/rules.v4` on every
+ * change; neither exists on a real machine, ufw keeps its rules in
+ * `/etc/ufw/user.rules`.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -18,24 +20,23 @@ import { LinuxServer } from '@/network/devices/LinuxServer';
 describe('netfilter-persistent', () => {
   let server: LinuxServer;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     server = new LinuxServer('linux-server', 'SRV1');
+    await server.executeCommand('apt install -y iptables-persistent');
   });
 
-  describe('rules.v4/rules.v6 symmetry', () => {
-    it('writes /etc/iptables/rules.v6 as a side effect of any ufw action, symmetrically with rules.v4', async () => {
+  describe('ufw keeps its own files', () => {
+    it('a ufw action writes /etc/ufw/user.rules and leaves /etc/iptables/rules.v4 alone', async () => {
+      const before = await server.executeCommand('cat /etc/iptables/rules.v4');
       await server.executeCommand('ufw allow 22/tcp');
 
-      const v4 = await server.executeCommand('cat /etc/iptables/rules.v4');
-      const v6 = await server.executeCommand('cat /etc/iptables/rules.v6');
-      expect(v4).toContain('*filter');
-      expect(v6).toContain('*filter');
+      expect(await server.executeCommand('cat /etc/ufw/user.rules')).toContain('--dport 22');
+      expect(await server.executeCommand('cat /etc/iptables/rules.v4')).toBe(before);
     });
 
-    it('rules.v6 reflects the live ip6tables engine, not a copy of rules.v4', async () => {
-      await server.executeCommand('ufw allow 22/tcp');
+    it('rules.v6 is written from the live ip6tables engine by netfilter-persistent save', async () => {
       await server.executeCommand('ip6tables -A INPUT -p tcp --dport 8080 -j ACCEPT');
-      await server.executeCommand('ufw allow 80/tcp'); // trigger another syncToVfs
+      await server.executeCommand('netfilter-persistent save');
 
       const v6 = await server.executeCommand('cat /etc/iptables/rules.v6');
       expect(v6).toContain('8080');
@@ -48,7 +49,10 @@ describe('netfilter-persistent', () => {
       await server.executeCommand('ip6tables -A INPUT -p tcp --dport 8888 -j ACCEPT');
 
       const out = await server.executeCommand('netfilter-persistent save');
-      expect(out).toContain('Saving');
+      expect(out.split('\n')).toEqual([
+        'run-parts: executing /usr/share/netfilter-persistent/plugins.d/15-ip4tables save',
+        'run-parts: executing /usr/share/netfilter-persistent/plugins.d/25-ip6tables save',
+      ]);
 
       const v4 = await server.executeCommand('cat /etc/iptables/rules.v4');
       const v6 = await server.executeCommand('cat /etc/iptables/rules.v6');
@@ -67,7 +71,7 @@ describe('netfilter-persistent', () => {
       expect(listing).not.toContain('7000');
 
       const out = await server.executeCommand('netfilter-persistent reload');
-      expect(out).toContain('Reloading');
+      expect(out).toContain('run-parts: executing /usr/share/netfilter-persistent/plugins.d/15-ip4tables start');
 
       listing = await server.executeCommand('iptables -L INPUT -n');
       expect(listing).toContain('7000');
@@ -78,7 +82,7 @@ describe('netfilter-persistent', () => {
       await server.executeCommand('ip6tables -A INPUT -p tcp --dport 6001 -j ACCEPT');
 
       const out = await server.executeCommand('netfilter-persistent flush');
-      expect(out).toContain('Flushing');
+      expect(out).toContain('run-parts: executing /usr/share/netfilter-persistent/plugins.d/15-ip4tables flush');
 
       const v4 = await server.executeCommand('iptables -L INPUT -n');
       const v6 = await server.executeCommand('ip6tables -L INPUT -n');
@@ -86,9 +90,9 @@ describe('netfilter-persistent', () => {
       expect(v6).not.toContain('6001');
     });
 
-    it('rejects an unknown subcommand', async () => {
-      const out = await server.executeCommand('netfilter-persistent bogus');
-      expect(out).toContain('Usage');
+    it('answers an unknown subcommand with its usage line, and exit status 0 as its script does', async () => {
+      const out = await server.executeCommand('netfilter-persistent bogus; echo "status $?"');
+      expect(out).toBe('Usage: /usr/sbin/netfilter-persistent (start|stop|restart|reload|flush|save)\nstatus 0');
     });
   });
 
@@ -125,9 +129,16 @@ describe('netfilter-persistent', () => {
   });
 
   describe('systemd coherence', () => {
-    it('systemctl status netfilter-persistent reports active after boot', async () => {
-      const status = await server.executeCommand('systemctl status netfilter-persistent');
-      expect(status).toMatch(/active/);
+    it('systemctl status netfilter-persistent reports active once the package is installed, and after a reboot', async () => {
+      expect(await server.executeCommand('systemctl is-active netfilter-persistent')).toBe('active');
+      await server.executeCommand('reboot');
+      expect(await server.executeCommand('systemctl is-active netfilter-persistent')).toBe('active');
+    });
+
+    it('a fresh server has neither the command nor the unit', async () => {
+      const fresh = new LinuxServer('linux-server', 'SRV2');
+      expect(await fresh.executeCommand('netfilter-persistent save')).toBe('bash: netfilter-persistent: command not found');
+      expect(await fresh.executeCommand('systemctl status netfilter-persistent')).toBe('Unit netfilter-persistent.service could not be found.');
     });
 
     it('systemctl restart netfilter-persistent reloads the saved rule set into the live engine', async () => {

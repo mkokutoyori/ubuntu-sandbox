@@ -16,13 +16,14 @@
  * See `linux_gap.md` §7.3.
  */
 
+import type { NeighborCacheEntry } from '../host/NeighborCache';
 import type { DestinationPolicy, DestinationSelectionPort } from '../../layers/internet/DestinationSelection';
 import type { Port } from '../../hardware/Port';
 import type { TcpWireOutcome } from '../../tcp/types';
-import type { TcpSocket } from '../../tcp/TcpStack';
+import type { TcpOpenAttempt, TcpSocket } from '../../tcp/TcpStack';
 import type { PortNumber } from '../../core/ports/PortNumber';
 import type { IPAddress, IPv6Address, SubnetMask, MACAddress, IPv4Packet } from '../../core/types';
-import type { ARPEntry, HostRouteEntry, HostIPv6RouteEntry, HostPolicyRule, PingResult, TraceProbeMethod, TraceSocketOptions, EchoOptions, Echo6Options, EchoRoute, ConnectedUdpSocket, RouteException, UdpErrorReport, TcpExchangeSocketOptions, UdpConnectOptions } from '../EndHost';
+import type { ARPEntry, HostRouteEntry, HostIPv6RouteEntry, HostPolicyRule, HostPolicyRuleSpec, PingResult, TraceProbeMethod, TraceSocketOptions, EchoOptions, Echo6Options, EchoRoute, ConnectedUdpSocket, RouteException, UdpErrorReport, TcpExchangeSocketOptions, UdpConnectOptions } from '../EndHost';
 import type { Errno } from '../../core/Errno';
 import type { DHCPClient } from '../../dhcp/DHCPClient';
 import type { DnsQueryFn } from '../../dns/compat/DnsWireCompat';
@@ -58,6 +59,16 @@ export interface TracerouteHop {
   probes: TracerouteProbe[];
 }
 
+export interface RawIpOptions {
+  sourceIp?: IPAddress;
+  ttl?: number;
+  dataSize?: number;
+  identification?: number;
+  flags?: number;
+  fragmentOffset?: number;
+  icmpEcho?: { id: number; sequence: number };
+}
+
 export interface LinuxNetKernel {
   // ─── Interfaces ──────────────────────────────────────────────────
   /** Ordered map of port name → Port, as seen by `ip`, `ifconfig`, `arp`. */
@@ -90,6 +101,7 @@ export interface LinuxNetKernel {
 
   /** True if this interface was configured via DHCP (dynamic). */
   isDHCPConfigured(name: string): boolean;
+  dhcpLeaseRemainingSec(name: string): number | null;
 
   /** Configure an IPv6 address on an interface, inserting its connected route. */
   configureIPv6Interface(name: string, address: IPv6Address, prefixLength: number): boolean;
@@ -124,13 +136,14 @@ export interface LinuxNetKernel {
   getRoutingTableFor(tableId: number): HostRouteEntry[];
   addStaticRouteToTable(tableId: number, network: IPAddress, mask: SubnetMask, gw: IPAddress, metric?: number): boolean;
   addDeviceRouteToTable(tableId: number, network: IPAddress, mask: SubnetMask, iface: string, metric?: number): boolean;
+  stampRouteProtocol(tableId: number, network: IPAddress, mask: SubnetMask, protocol: string): void;
   removeRouteFromTable(
     tableId: number,
     network: IPAddress,
     mask: SubnetMask,
     filter?: { nextHop?: IPAddress | null; metric?: number },
   ): boolean;
-  addPolicyRule(rule: HostPolicyRule): void;
+  addPolicyRule(rule: HostPolicyRuleSpec): void;
   removePolicyRule(priority: number): boolean;
   getPolicyRules(): HostPolicyRule[];
   resolveRouteFromTable(
@@ -140,6 +153,7 @@ export interface LinuxNetKernel {
 
   // ─── ARP ─────────────────────────────────────────────────────────
   getArpTable(): ReadonlyMap<string, ARPEntry>;
+  getNeighborCache(): ReadonlyMap<string, NeighborCacheEntry>;
   addStaticARP(ip: IPAddress, mac: MACAddress, iface: string): void;
   deleteARP(ip: IPAddress): boolean;
   clearARPTable(): void;
@@ -216,7 +230,7 @@ export interface LinuxNetKernel {
    */
   sendRawIpPacket(
     target: IPAddress, protocol: number,
-    options?: { sourceIp?: IPAddress; ttl?: number; dataSize?: number },
+    options?: RawIpOptions,
   ): boolean;
 
   /** A single crafted ICMP echo (optionally source-forged), for `hping3 -1`. */
@@ -249,7 +263,7 @@ export interface LinuxNetKernel {
   tcpOpen(
     target: IPAddress | IPv6Address, port: number,
     options?: TcpExchangeSocketOptions,
-  ): { outcome: TcpWireOutcome; socket: TcpSocket | null };
+  ): TcpOpenAttempt;
 
   udpConnect(
     target: IPAddress | IPv6Address, port: number,
@@ -290,6 +304,7 @@ export interface LinuxNetKernel {
   /** Réécrit `/run/systemd/resolve/` après un changement de configuration. */
   publishResolvedState(): void;
   /** Ce que networkd (fichiers `.network`, netplan) pose sur un lien : serveurs, domaines, `UseDNS=`. */
+  revertResolverLink(iface: string): void;
   declareResolverLink(iface: string, declaration: import('./net/ResolvedService').ResolverLinkDeclaration): void;
   /** Ouvre ou ferme les ports LLMNR/mDNS selon la configuration courante. */
   syncLinkLocalResponders(): void;

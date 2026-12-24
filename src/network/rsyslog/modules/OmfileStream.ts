@@ -2,7 +2,7 @@ import type { FileHandle } from '../engine/Host';
 import { RS_RET } from '../engine/Log';
 import { GzipStreamWriter } from '../Zlib';
 import type { CryptoFile, CryptoProvider } from '../crypto/CryptoProvider';
-import { latin1Text } from '../engine/Latin1';
+import { bytesToFileText, fileTextByteLength } from '@/crypto/encoding';
 import { ZstdStreamWriter } from '../Zstd';
 
 export interface StreamSettings {
@@ -42,7 +42,7 @@ export class OmfileStream implements FileHandle {
   private cancelTimer: (() => void) | null = null;
   private closed = false;
   disabled = false;
-  lastFailure: 'disabled' | 'no-size-limit-command' | null = null;
+  lastFailure: 'disabled' | 'no-size-limit-command' | 'reopen' | 'write' | null = null;
 
   constructor(
     readonly path: string,
@@ -80,7 +80,10 @@ export class OmfileStream implements FileHandle {
 
   private physicalWrite(text: string, flushCompressor: boolean): string | null {
     const failure = this.ensureOpen();
-    if (failure !== null) return failure;
+    if (failure !== null) {
+      this.lastFailure = 'reopen';
+      return failure;
+    }
     let data = bytesOf(text);
     let binary = false;
     if (this.settings.zipLevel > 0) {
@@ -102,10 +105,19 @@ export class OmfileStream implements FileHandle {
       data = this.encrypted.encrypt(data);
       binary = true;
     }
-    const payload = binary ? latin1Text(data) : text;
+    const payload = binary ? bytesToFileText(data) : text;
     if (payload.length === 0) return null;
-    const written = (this.handle as FileHandle).write(payload);
-    if (written === null) this.offset += payload.length;
+    const handle = this.handle as FileHandle;
+    const written = handle.write(payload);
+    if (written === null) {
+      this.offset += fileTextByteLength(payload);
+      return null;
+    }
+    this.lastFailure = 'write';
+    this.services.report(
+      `file '${this.path}'[${handle.descriptor ?? -1}] write error - see https://www.rsyslog.com/solving-rsyslog-write-errors/ for help OS error: ${written}`,
+      RS_RET.IO_ERROR,
+    );
     return written;
   }
 
@@ -146,10 +158,10 @@ export class OmfileStream implements FileHandle {
     return null;
   }
 
-  flush(): void {
+  flush(): string | null {
     this.cancelTimer?.();
     this.cancelTimer = null;
-    this.flushBuffer(true);
+    return this.flushBuffer(true);
   }
 
   private closeFile(): void {
@@ -159,7 +171,7 @@ export class OmfileStream implements FileHandle {
     if (this.compressor !== null) {
       const tail = this.compressor.finish();
       this.compressor = null;
-      if (tail.length > 0) this.handle?.write(latin1Text(tail));
+      if (tail.length > 0) this.handle?.write(bytesToFileText(tail));
     }
     this.handle?.close();
     this.handle = null;

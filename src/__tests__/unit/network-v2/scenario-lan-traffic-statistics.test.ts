@@ -2,12 +2,9 @@
  * Scénario 7 — Analyse statistique de trafic LAN avec tcpdump et outils
  * shell natifs.
  *
- * `dd`/`nc -l`/la redirection `/dev/tcp` du scénario ne sont pas
- * implémentées par la plateforme (nc est connect-only, pas de mode listen ;
- * pas de pseudo-périphérique `/dev/tcp`) : le trafic TCP est généré via un
- * envoi direct sur `TcpStack`, avec un volume exact connu à l'avance —
- * substitution plus rigoureuse que `dd`/`nc` pour vérifier "volume TCP
- * cohérent avec la taille du transfert", pas une simplification. Les
+ * Le trafic TCP est généré via un envoi direct sur `TcpStack`, avec un
+ * volume exact connu à l'avance, pour vérifier "volume TCP cohérent avec
+ * la taille du transfert". Les
  * réponses DNS rendent leur longueur entre parenthèses (`(N)`), pas
  * `length N` comme les autres protocoles (vrai tcpdump fait pareil) ; le
  * calcul de volume par protocole se limite donc à ICMP/TCP, seuls
@@ -172,11 +169,8 @@ describe('Scénario 7 — Analyse statistique de trafic LAN', () => {
       await captureLanStats(pc, srv);
 
       const icmpCount = await pc.executeCommand(
-        `sudo tcpdump -nn -r /tmp/lan-stats.pcap 'icmp' | wc -l`,
+        `sudo tcpdump -nn -r /tmp/lan-stats.pcap 'icmp' 2>/dev/null | wc -l`,
       );
-      // `wc -l`'s real stdout is the first line; tcpdump's own summary
-      // footer (fd 2, bypasses the pipe) trails after it, exactly like a
-      // real terminal showing both streams for an unredirected command.
       expect(Number(icmpCount.split('\n')[0].trim())).toBe(PING_COUNT * 2);
 
       const volumeReport = await pc.executeCommand(

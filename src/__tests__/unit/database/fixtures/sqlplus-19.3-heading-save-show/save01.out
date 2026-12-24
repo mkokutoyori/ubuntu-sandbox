@@ -1,0 +1,18 @@
+
+	 1
+----------
+	 1
+
+Wrote file /tmp/n55new1.sql
+Created file /tmp/n55new2.sql
+SP2-0540: File "/tmp/n55new2.sql" already exists.
+Use "SAVE filename[.ext] REPLACE".
+Wrote file /tmp/n55new2.sql
+Appended file to /tmp/n55new2.sql
+Appended file to /tmp/n55new3.sql
+Created file /tmp/n55new4.sql
+SP2-0540: File "/tmp/n55new4.sql" already exists.
+Use "SAVE filename[.ext] REPLACE".
+SP2-0158: unknown SET option "foo"
+SP2-0158: unknown SHOW option "foo"
+

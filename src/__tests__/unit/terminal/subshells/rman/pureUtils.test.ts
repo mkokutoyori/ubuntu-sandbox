@@ -11,6 +11,8 @@ import {
   formatSize,
   generatePieceName,
   formatOracleDate,
+  formatBannerTime,
+  formatFailureTime,
 } from '@/terminal/subshells/rman/core/pureUtils';
 import { RmanTag } from '@/terminal/subshells/rman/values/RmanTag';
 
@@ -22,16 +24,21 @@ describe('formatElapsed(ms) → HH:MM:SS', () => {
 });
 
 describe('formatSize(bytes)', () => {
-  it('returns "B" under 1KB', () => expect(formatSize(500)).toBe('500B'));
+  it('returns "K" under 1KB too, as V$RMAN_BACKUP_JOB_DETAILS shows 0 bytes as 0.00K', () => expect(formatSize(500)).toBe('0.49K'));
   it('returns "K" suffix between 1KB and 1MB', () => expect(formatSize(2048)).toBe('2.00K'));
   it('returns "M" suffix between 1MB and 1GB', () => expect(formatSize(5 * 1_048_576)).toBe('5.00M'));
   it('returns "G" suffix above 1GB', () => expect(formatSize(2 * 1_073_741_824)).toBe('2.00G'));
 });
 
 describe('formatOracleDate', () => {
-  it('formats DD-MON-YYYY HH:MM:SS in upper-case month', () => {
-    const s = formatOracleDate(new Date(2026, 4, 6, 14, 30, 22));
-    expect(s).toBe('06-MAY-2026 14:30:22');
+  it('formats DD-MON-YY in upper-case month, the date RMAN prints on its Starting and Finished lines (measured on RMAN 23.26)', () => {
+    expect(formatOracleDate(new Date(2026, 4, 6, 14, 30, 22))).toBe('06-MAY-26');
+  });
+
+  it('formats the banner time as Day Mon DD HH:MM:SS YYYY and a failure time as MM/DD/YYYY HH:MM:SS', () => {
+    const at = new Date(2026, 10, 30, 12, 12, 26);
+    expect(formatBannerTime(at)).toBe('Mon Nov 30 12:12:26 2026');
+    expect(formatFailureTime(at)).toBe('11/30/2026 12:12:26');
   });
 });
 
@@ -49,11 +56,11 @@ describe('generatePieceName', () => {
     const tag = RmanTag.of('T');
     const at = new Date(2026, 4, 6);
     const piece = (kind: Parameters<typeof generatePieceName>[3]) =>
-      generatePieceName('ORCL', tag, '/fra', kind, at);
+      generatePieceName('ORCL', tag, '/fra', kind, at, 1215602441);
     expect(piece('datafile-incremental-0')).toContain('/o1_mf_nnnd0_T_');
     expect(piece('datafile-incremental-1')).toContain('/o1_mf_nnnd1_T_');
     expect(piece('archivelog')).toContain('/o1_mf_annnn_T_');
     expect(piece('controlfile-spfile')).toContain('/o1_mf_ncsnf_T_');
-    expect(piece('autobackup')).toContain('/ORCL/autobackup/2026_05_06/o1_mf_s_T_');
+    expect(piece('autobackup')).toContain('/ORCL/autobackup/2026_05_06/o1_mf_s_1215602441_');
   });
 });

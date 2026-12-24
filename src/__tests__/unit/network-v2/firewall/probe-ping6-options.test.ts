@@ -93,7 +93,7 @@ async function laboratoire() {
   const poste = new LinuxPC('linux-pc', 'PC', 200, 0);
   poste.powerOn();
   new Cable('c1').connect(fw.getPort('port1')!, poste.getPorts()[0]);
-  for (const c of ['ip link set eth0 up', 'ip addr add 2001:db8::10/64 dev eth0']) {
+  for (const c of ['sudo ip link set eth0 up', 'sudo ip addr add 2001:db8::10/64 dev eth0']) {
     await poste.executeCommand(c);
   }
   run(sh, 'config system interface', 'edit "port1"', 'config ipv6',
@@ -137,7 +137,7 @@ describe('FortiGate : execute ping6-options', () => {
     const sh = boitier();
     expect(run(sh, 'execute ping-options df-bit yes')).toBe('');
     expect(run(sh, 'execute ping6-options df-bit yes'))
-      .toContain('unknown ping option "df-bit"');
+      .toContain("command parse error before 'df-bit'");
     expect(run(sh, 'execute ping-options view-settings')).toContain('DF bit: set');
     expect(run(sh, 'execute ping6-options view-settings')).not.toContain('DF bit');
   });

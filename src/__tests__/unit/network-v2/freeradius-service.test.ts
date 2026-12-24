@@ -105,7 +105,7 @@ describe('freeradius — default config and systemd lifecycle (PRD-RADIUS §2.2)
 
     writeRoot(server, CLIENTS_CONF_PATH, '# no client blocks here\n');
     const reloadOut = await server.executeCommand('systemctl reload freeradius');
-    expect(reloadOut).toContain('no client');
+    expect(reloadOut).toContain('No "client" section found in client file');
 
     // Still serving with the last-known-good config (mirrors bind9's own reload-safety guarantee).
     expect(await nas.getRadiusClient().authenticate('alice', 'wonderland')).toBe(true);
@@ -135,7 +135,7 @@ describe('radtest (freeradius-utils)', () => {
     const bus = new EventBus();
     const { client } = setupRadtestLab(bus);
     const out = await client.executeCommand('radtest alice wonderland 10.0.0.2 10 shared');
-    expect(out).toContain('Access-Accept');
+    expect(out).toContain('Received Access-Accept');
   });
 
   it('prints Access-Reject for a wrong password', async () => {
@@ -149,13 +149,13 @@ describe('radtest (freeradius-utils)', () => {
     const bus = new EventBus();
     const { client } = setupRadtestLab(bus);
     const out = await client.executeCommand('radtest -t chap alice wonderland 10.0.0.2 10 shared');
-    expect(out).toContain('Access-Accept');
+    expect(out).toContain('Received Access-Accept');
   });
 
   it('supports -t mschap', async () => {
     const bus = new EventBus();
     const { client } = setupRadtestLab(bus);
     const out = await client.executeCommand('radtest -t mschap alice wonderland 10.0.0.2 10 shared');
-    expect(out).toContain('Access-Accept');
+    expect(out).toContain('Received Access-Accept');
   });
 });

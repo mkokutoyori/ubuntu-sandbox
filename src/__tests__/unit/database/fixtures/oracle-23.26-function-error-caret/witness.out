@@ -1,0 +1,29 @@
+
+Warning: Function created with compilation errors.
+
+select 1 + i89(0) r from dual
+           *
+ERROR at line 1:
+ORA-06575: Package or function I89 is in an invalid state
+Help: https://docs.oracle.com/error-help/db/ora-06575/
+
+
+select 1 + k89(1, 2) r from dual
+           *
+ERROR at line 1:
+ORA-06553: PLS-306: wrong number or types of arguments in call to 'K89'
+Help: https://docs.oracle.com/error-help/db/ora-06553/
+
+
+select 1 + k89('x') r from dual
+               *
+ERROR at line 1:
+ORA-01722: unable to convert string value containing 'x' to a number:
+ORA-03302: (ORA-01722 details) invalid string value: x
+Help: https://docs.oracle.com/error-help/db/ora-01722/
+
+
+
+         R
+----------
+         3

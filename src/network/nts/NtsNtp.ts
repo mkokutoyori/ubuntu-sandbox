@@ -1,4 +1,5 @@
 import { aesSivDecrypt, aesSivEncrypt, AES_SIV_TAG_SIZE } from '@/crypto/cipher';
+import { concatBytes } from '@/crypto/encoding';
 
 export const NTP_HEADER_LENGTH = 48;
 export const NTP_MIN_EF_LENGTH = 16;
@@ -48,15 +49,6 @@ export function parseFields(bytes: Uint8Array, start: number): ExtensionField[] 
     at += length;
   }
   return fields;
-}
-
-export function concat(parts: readonly Uint8Array[]): Uint8Array {
-  let total = 0;
-  for (const part of parts) total += part.length;
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const part of parts) { out.set(part, at); at += part.length; }
-  return out;
 }
 
 export function generateAuthField(
@@ -163,14 +155,14 @@ export function buildServerResponse(
   s2c: Uint8Array, nonce: Uint8Array, cookies: readonly Uint8Array[],
 ): Uint8Array {
   const uid = encodeField(EF.UNIQUE_IDENTIFIER, request.uniqueIdentifier);
-  const associated = concat([responseHeader, uid]);
-  const plaintext = concat(cookies.map((cookie) => encodeField(EF.COOKIE, cookie)));
+  const associated = concatBytes([responseHeader, uid]);
+  const plaintext = concatBytes(cookies.map((cookie) => encodeField(EF.COOKIE, cookie)));
   const auth = generateAuthField(associated, s2c, nonce, plaintext, requestLength - associated.length);
-  return concat([associated, auth]);
+  return concatBytes([associated, auth]);
 }
 
 export function buildNakResponse(responseHeader: Uint8Array, request: Pick<NtsServerRequest, 'uniqueIdentifier'> | null): Uint8Array {
-  return request === null ? responseHeader : concat([responseHeader, encodeField(EF.UNIQUE_IDENTIFIER, request.uniqueIdentifier)]);
+  return request === null ? responseHeader : concatBytes([responseHeader, encodeField(EF.UNIQUE_IDENTIFIER, request.uniqueIdentifier)]);
 }
 
 export function nakUniqueIdentifier(packet: Uint8Array): Uint8Array | null {

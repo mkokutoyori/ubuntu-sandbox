@@ -1,0 +1,75 @@
+repheader OFF and is NULL
+repfooter OFF and is NULL
+
+Report Head
+	 N
+----------
+	 1
+	 2
+	 3
+Report Foot
+
+repheader ON and is the following 13 characters:
+'Report Head'
+repfooter ON and is the following 13 characters:
+'Report Foot'
+repheader ON and is the following 13 characters:
+'Report Head'
+repheader OFF and is the following 13 characters:
+'Report Head'
+
+	 N
+----------
+	 1
+Report Foot
+
+
+L				       R
+		    C
+	 N
+----------
+	 1
+	 2
+	 3
+		   end
+
+
+P
+
+	 N
+----------
+	 1
+	 2
+	 3
+		   end
+
+repheader ON page and is the following 3 characters:
+'P'
+
+{DATE}		       page    1
+		  Top
+
+P
+
+
+
+
+
+
+
+
+		 Bottom
+
+{DATE}		       page    2
+		  Top
+
+	 N
+----------
+	 1
+	 2
+	 3
+		   end
+
+
+		 Bottom
+

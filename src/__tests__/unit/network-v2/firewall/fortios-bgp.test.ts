@@ -86,10 +86,10 @@ async function laboratoire() {
     'no shutdown', 'exit', 'end',
   ]);
 
-  await runOn(lan, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
-  await runOn(distant, ['ip link set eth0 up', 'ip addr add 172.16.0.10/24 dev eth0',
-    'ip route add default via 172.16.0.1']);
+  await runOn(lan, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(distant, ['sudo ip link set eth0 up', 'sudo ip addr add 172.16.0.10/24 dev eth0',
+    'sudo ip route add default via 172.16.0.1']);
 
   return { fw, sh, voisin, lan, distant, horloge };
 }
@@ -133,8 +133,8 @@ describe('config router bgp', () => {
 
     const sortie = run(sh, 'config router bgp', 'set as 4294967296');
 
-    expect(sortie).toMatch(/value parse error before '4294967296'/);
-    expect(sortie).toMatch(/Command fail\. Return code -61/);
+    expect(sortie).toMatch(/The AS value must be <0-4294967295> or asdot\/asdot\+ format\./);
+    expect(sortie).toMatch(/Command fail\. Return code -160/);
     run(sh, 'abort');
   });
 
@@ -169,7 +169,7 @@ describe('config router bgp', () => {
     horloge.advance(CONVERGENCE_MS);
 
     expect(await voisin.executeCommand('show ip bgp summary'))
-      .toMatch(/10\.0\.0\.1\s+4\s+65001.*Established/);
+      .toMatch(/10\.0\.0\.1\s+4\s+65001.*\s\d\d:\d\d:\d\d\s+\d+$/m);
   });
 
   it('le prefixe distant est appris et la vue le marque `B`', async () => {

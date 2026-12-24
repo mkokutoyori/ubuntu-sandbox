@@ -1,7 +1,10 @@
+import type { Errno } from '@/network/core/Errno';
 import type { TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
+import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import type { OcspResponseMessage } from '@/network/pki/OcspWire';
+import type { RehashDirectory } from './OpenSslRehash';
 import type { TcpWireOutcome } from '@/network/tcp/types';
 import type { TlsHandshakeDetails } from '@/network/tls/tlsPeerProbe';
 /**
@@ -59,7 +62,7 @@ export type TlsPeerProbe =
       readonly verified: boolean; readonly staple?: OcspResponseMessage | null;
       readonly received?: Uint8Array; readonly chain?: readonly X509Certificate[];
       readonly details?: TlsHandshakeDetails; readonly channel?: TlsPeerChannelPort }
-  | { readonly ok: false; readonly reason: string; readonly alert?: string | null };
+  | { readonly ok: false; readonly reason: string; readonly alert?: string | null; readonly bytesRead?: number; readonly bytesWritten?: number };
 
 export interface TlsServeSettings {
   readonly chain: readonly X509Certificate[];
@@ -75,13 +78,24 @@ export interface TlsPeerProbeOptions {
   readonly requestStatus?: boolean;
   readonly send?: Uint8Array;
   readonly keepOpen?: boolean;
+  readonly trustAnchors?: readonly X509Certificate[];
+  readonly supportedGroups?: readonly string[];
+  readonly crls?: readonly CertificateRevocationList[];
+  readonly revocationCheck?: 'none' | 'crl-strict';
   readonly alpn?: readonly string[];
   readonly clientCredential?: { readonly chain: readonly X509Certificate[]; readonly privateKey: PkiPrivateKey };
+  readonly startTls?: { readonly protocol: 'smtp' | 'lmtp'; readonly hostname: string };
 }
 
 export interface OpenSslHost {
   readFile(path: string): string | null;
-  writeFile(path: string, content: string): boolean;
+  writeFile(path: string, content: string, ownerOnly?: boolean): boolean;
+  trustAnchors?(): readonly X509Certificate[];
+  certificateDirectory?(path: string): readonly X509Certificate[];
+  readonly rehashFiles?: RehashDirectory;
+  ensureDirectory(path: string): void;
+  readErrno(path: string): Errno | null;
+  writeErrno(path: string): Errno | null;
   fileExists(path: string): boolean;
   /** Millisecondes depuis l'époque — l'horloge de la machine simulée. */
   now(): number;
@@ -139,6 +153,8 @@ export interface OpenSslHost {
 
   workingDirectory?(): string;
 
+  environmentVariable?(name: string): string | null;
+
   /** Résolution par `/etc/hosts` — synchrone, pour la même raison. */
   resolveHost(nom: string): string | null;
 }
@@ -147,6 +163,8 @@ export interface OpenSslResult {
   output: string;
   stderr: string;
   exitCode: number;
+  interleaved?: string;
+  raw?: boolean;
   channel?: TlsPeerChannelPort;
   channelVersion?: string;
   streamServer?: TlsStreamServerPort;

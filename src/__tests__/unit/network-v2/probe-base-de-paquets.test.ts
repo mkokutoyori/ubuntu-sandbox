@@ -93,7 +93,7 @@ describe('la base de paquets décrit la machine', () => {
   it('apt-cache policy dit installé pour ce qui tourne vraiment', async () => {
     const out = await machine().executeCommand('apt-cache policy openssh-server');
     expect(out).not.toContain('Installed: (none)');
-    expect(out).toContain('Installed: 1:8.9p1-3ubuntu0.1');
+    expect(out).toContain('Installed: 1:8.9p1-3ubuntu0.6');
   });
 
   it('dpkg -l filtre sur son argument', async () => {
@@ -113,7 +113,7 @@ describe('la base de paquets décrit la machine', () => {
   it('apt list --installed et dpkg -l s accordent', async () => {
     const pc = machine();
     const apt = (await pc.executeCommand('apt list --installed'))
-      .split('\n').filter(l => l.includes('/jammy')).length;
+      .split('\n').filter(l => l.includes(' [installed')).length;
     const dpkg = (await pc.executeCommand('dpkg -l'))
       .split('\n').filter(l => l.startsWith('ii ')).length;
     expect(apt).toBe(dpkg);
@@ -123,7 +123,7 @@ describe('la base de paquets décrit la machine', () => {
   it('la table couvre ce que la machine livre, et rien de plus', () => {
     const orphelines = shippedCommands().filter(n => packageOfCommand(n) === undefined);
     expect(orphelines).toEqual([]);
-    const vides = PACKAGE_DB.filter(p => packageProvides(p.name).length === 0 && (p.programFiles ?? []).length === 0);
+    const vides = PACKAGE_DB.filter(p => packageProvides(p.name).length === 0 && [...(p.programFiles ?? []), ...(p.files ?? []), ...(p.depends ?? [])].length === 0);
     expect(vides.map(p => p.name)).toEqual([]);
   });
 

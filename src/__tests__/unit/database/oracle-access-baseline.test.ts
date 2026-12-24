@@ -29,7 +29,9 @@ beforeEach(() => {
 
 function sysdba(name: string) {
   const srv = new LinuxServer('linux-server', name, 100, 100);
-  return SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
+  const shell = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
+  shell.processLine('SET FEEDBACK ON');
+  return shell;
 }
 
 const run = (sh: ReturnType<typeof sysdba>, sql: string): string =>
@@ -43,11 +45,11 @@ describe('la porte d’entrée', () => {
     sh.dispose();
   });
 
-  it('laisse la session fermée après ce refus (ORA-01012)', () => {
+  it('laisse la session fermée après ce refus (SP2-0640, mesuré sur Oracle Free 23.26.4)', () => {
     const sh = sysdba('b2');
     run(sh, 'CREATE USER nosess IDENTIFIED BY "Aa1234";');
     run(sh, 'CONNECT nosess/Aa1234');
-    expect(run(sh, "SELECT 'x' FROM DUAL;")).toMatch(/ORA-01012/);
+    expect(run(sh, "SELECT 'x' FROM DUAL;")).toMatch(/SP2-0640: Not connected/);
     sh.dispose();
   });
 
@@ -123,7 +125,7 @@ describe('la doctrine d’erreur d’Oracle sur les objets', () => {
     run(sh, 'GRANT CREATE SESSION TO bob;');
     run(sh, 'GRANT SELECT ON SYS.secret TO bob;');
     run(sh, 'CONNECT bob/Aa1234');
-    expect(run(sh, 'DELETE FROM SYS.secret;')).toMatch(/ORA-01031/);
+    expect(run(sh, 'DELETE FROM SYS.secret;')).toMatch(/ORA-01031: insufficient privileges/);
     sh.dispose();
   });
 });
@@ -199,7 +201,10 @@ describe('l’audit classique est conditionnel', () => {
     const sh = sysdba('b16');
     run(sh, 'CREATE TABLE emp (id NUMBER);');
     run(sh, 'AUDIT SELECT ON SYS.emp;');
+    run(sh, 'GRANT DBA TO dba1 IDENTIFIED BY dba1;');
+    run(sh, 'CONNECT dba1/dba1');
     run(sh, 'SELECT * FROM SYS.emp;');
+    run(sh, 'CONNECT / AS SYSDBA');
     expect(run(sh, "SELECT action_name FROM dba_audit_trail WHERE obj_name='EMP' AND action_name='SELECT';"))
       .toMatch(/SELECT/);
     sh.dispose();

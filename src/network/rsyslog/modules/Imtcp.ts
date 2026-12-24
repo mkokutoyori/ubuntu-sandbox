@@ -1,7 +1,8 @@
 import type { NvList } from '../config/Ast';
 import { arrayParam, getParams, numberParam, reportUnused, stringParam, type ParamDescriptor, type ParamValues } from '../config/Params';
 import type { AllowedSenderList } from '../engine/AllowedSenders';
-import type { Listener, StreamConnection } from '../engine/Host';
+import { FOPEN_FILE_MODE, type Listener, type StreamConnection } from '../engine/Host';
+import { PLAIN_TRANSPORT_FAQ, warnInsecureDefault } from '../engine/InsecureDefault';
 import { RS_RET } from '../engine/Log';
 import type { StatsObject } from '../engine/Statistics';
 import { emptyTlsExtras, copyTlsExtras, readTlsExtras, resolveStreamTls, type StreamTlsExtras, type StreamTlsOptions } from '../engine/StreamDriver';
@@ -157,6 +158,7 @@ class TcpSession {
 }
 
 class ImtcpListener implements InputInstance {
+  readonly bindsBeforePrivilegeDrop = true;
   readonly description: string;
   private listeners: Listener[] = [];
   private readonly sessions = new Set<TcpSession>();
@@ -207,7 +209,7 @@ class ImtcpListener implements InputInstance {
       requested, settings.address === '*' ? null : settings.address,
       {
         family: this.context.settings.ipProtocol, freeBind: 0, ...(settings.resolvedTls === null ? {} : { tls: settings.resolvedTls }),
-        ...(settings.socketBacklog === null ? {} : { backlog: settings.socketBacklog }),
+        backlog: settings.socketBacklog !== null && settings.socketBacklog > 0 ? settings.socketBacklog : Math.trunc(settings.maxSessions / 10) + 5,
         ...(settings.keepAlive.enabled ? { keepAlive: { probes: settings.keepAlive.probes, timeSeconds: settings.keepAlive.time, intervalSeconds: settings.keepAlive.interval } } : {}),
       },
       (connection) => this.accept(connection),
@@ -219,7 +221,7 @@ class ImtcpListener implements InputInstance {
       );
       return false;
     }
-    if (settings.listenPortFile !== null) this.context.host.files.write(settings.listenPortFile, `${outcome.listeners[0].port}\n`);
+    if (requested === 0 && settings.listenPortFile !== null) this.context.host.files.write(settings.listenPortFile, String(outcome.listeners[0].port), FOPEN_FILE_MODE);
     this.listeners = outcome.listeners;
     this.statistics = this.context.statistics.create(`${this.displayInputName}(${port})`, { origin: 'imtcp' });
     this.statistics.addCounter({ name: 'submitted', read: () => this.submitted, reset: () => { this.submitted = 0; } });
@@ -230,6 +232,7 @@ class ImtcpListener implements InputInstance {
     for (const session of [...this.sessions]) this.closeSession(session, false);
     for (const listener of this.listeners) listener.close();
     this.listeners = [];
+    this.limiter?.close();
     if (this.statistics !== null) this.context.statistics.remove(this.statistics);
     this.statistics = null;
   }
@@ -341,13 +344,10 @@ class ImtcpListener implements InputInstance {
 }
 
 function warnInsecure(settings: TcpDefaults, context: ModuleContext): void {
-  if (context.settings.compatDefaultsSecure !== 'warn') return;
-  const faq = 'https://docs.rsyslog.com/doc/faq/tls_mode0_disables_tls.html';
+  const faq = PLAIN_TRANSPORT_FAQ;
   const driver = settings.streamDriverName ?? context.settings.defaultNetstreamDriver ?? 'ptcp';
   const tlsCapable = ['ossl', 'gtls', 'mbedtls'].includes(driver.toLowerCase());
-  const warn = (detail: string): void => context.warn(
-    `backward-compatible insecure default in use: ${detail}; use global(compatibility.defaults.secure="strict") to enable the secure default`,
-  );
+  const warn = (detail: string): void => warnInsecureDefault(context, detail);
   if (settings.streamDriverMode === 0) {
     if (settings.authMode !== null || tlsCapable) warn(`imtcp has TLS-related settings but streamdriver.mode="0"; mode 0 uses plain TCP so TLS is not active (see ${faq})`);
     else warn(`imtcp input uses streamdriver.mode="0" (plain TCP without TLS); see ${faq}`);

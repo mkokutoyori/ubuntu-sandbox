@@ -16,7 +16,7 @@ import { stampUdpChecksum } from '../../layers/transport/UdpChecksum';
 import { selectIpv6SourceAddress } from '../../layers/internet/Ipv6Egress';
 import { ipv6PacketBytes } from '../../layers/internet/Ipv6Ingress';
 import { MTU } from '../../core/constants';
-import { ICMPV6_UNREACH_PORT, mayGenerateICMPv6Error } from '../../core/IcmpErrors';
+import { ICMPV6_UNREACH_PORT, icmpv6ErrorLength, mayGenerateICMPv6Error } from '../../core/IcmpErrors';
 import {
   IPv6Address, IPv6Packet, ICMPv6Packet, MACAddress, UDPPacket,
   NDPNeighborSolicitation, NDPNeighborAdvertisement, NDPRouterSolicitation,
@@ -44,6 +44,8 @@ export interface IPv6RouteEntry {
   type: 'connected' | 'static' | 'default';
   ad: number;
   metric: number;
+  priority?: number;
+  installedAtMs?: number;
   [key: string]: any;
 }
 
@@ -69,6 +71,7 @@ export interface RAConfig {
   managedFlag: boolean;
   otherConfigFlag: boolean;
   routerLifetime: number;
+  declaredPrefixesOnly?: boolean;
   prefixes: Array<{
     prefix: IPv6Address;
     prefixLength: number;
@@ -135,6 +138,8 @@ export interface IPv6RouterContext {
    * forwarded it or dropped it, and the IPv6 forwarding path is over.
    */
   nat64Forward?(inPort: string, ipv6: IPv6Packet): boolean;
+  translateIngress6?(inPort: string, ipv6: IPv6Packet): IPv6Packet;
+  translateEgress6?(egress: string, inPort: string, ipv6: IPv6Packet): IPv6Packet;
 }
 
 /**
@@ -275,6 +280,7 @@ export class IPv6DataPlane {
       type: 'connected',
       ad: 0,
       metric: 0,
+      installedAtMs: this.neighborCacheNow(),
     });
 
     Logger.info(this.ctx.id, 'router:ipv6-interface-config',
@@ -305,8 +311,11 @@ export class IPv6DataPlane {
     this.sendRouterAdvertisement(portName, null);
   }
 
-  addStaticRoute(prefix: IPv6Address, prefixLength: number, nextHop: IPv6Address | null, iface: string, metric: number = 0): void {
-    this.routingTable.push({
+  addStaticRoute(
+    prefix: IPv6Address, prefixLength: number, nextHop: IPv6Address | null, iface: string, metric: number = 0,
+    ifaceConfigured = false,
+  ): IPv6RouteEntry {
+    const entry: IPv6RouteEntry = {
       prefix,
       prefixLength,
       nextHop,
@@ -314,7 +323,18 @@ export class IPv6DataPlane {
       type: 'static',
       ad: 1,
       metric,
-    });
+      installedAtMs: this.neighborCacheNow(),
+      ...(ifaceConfigured ? { ifaceConfigured } : {}),
+    };
+    const configuredIface = (r: IPv6RouteEntry): string | undefined => (r.ifaceConfigured ? r.iface : undefined);
+    const same = this.routingTable.findIndex((r) => r.type === 'static'
+      && r.prefixLength === prefixLength
+      && r.prefix.toString() === prefix.toString()
+      && String(r.nextHop) === String(nextHop)
+      && configuredIface(r) === configuredIface(entry));
+    if (same >= 0) this.routingTable[same] = entry;
+    else this.routingTable.push(entry);
+    return entry;
   }
 
   setDefaultRoute(nextHop: IPv6Address, iface: string, metric: number = 0): void {
@@ -334,15 +354,20 @@ export class IPv6DataPlane {
     let bestRoute: IPv6RouteEntry | null = null;
     let bestPrefixLen = -1;
     let bestAD = Infinity;
+    let bestPriority = Infinity;
 
     for (const route of this.routingTable) {
       if (!destIP.isInSameSubnet(route.prefix, route.prefixLength)) continue;
+      if (this.ctx.getPorts().get(route.iface)?.getIsUp() === false) continue;
 
+      const priority = route.priority ?? 0;
       if (route.prefixLength > bestPrefixLen ||
-        (route.prefixLength === bestPrefixLen && route.ad < bestAD)) {
+        (route.prefixLength === bestPrefixLen && (route.ad < bestAD
+          || (route.ad === bestAD && priority < bestPriority)))) {
         bestRoute = route;
         bestPrefixLen = route.prefixLength;
         bestAD = route.ad;
+        bestPriority = priority;
       }
     }
 
@@ -358,8 +383,9 @@ export class IPv6DataPlane {
 
   // ─── Frame Dispatch ───────────────────────────────────────────
 
-  processPacket(inPort: string, ipv6: IPv6Packet, srcMAC?: MACAddress): void {
-    if (!ipv6 || ipv6.type !== 'ipv6') return;
+  processPacket(inPort: string, received: IPv6Packet, srcMAC?: MACAddress): void {
+    if (!received || received.type !== 'ipv6') return;
+    let ipv6 = received;
 
     const port = this.ctx.getPorts().get(inPort);
     if (!port) return;
@@ -376,6 +402,7 @@ export class IPv6DataPlane {
       return;
     }
 
+    ipv6 = this.ctx.translateIngress6?.(inPort, ipv6) ?? ipv6;
     const destIP = ipv6.destinationIP;
     let isForUs = false;
 
@@ -678,9 +705,17 @@ export class IPv6DataPlane {
     egress: IPv6EgressResolution, destIP: IPv6Address,
     sourcePort: number, destinationPort: number, hopLimit: number,
   ): void {
+    this.sendUdpDatagram(egress, destIP, { sourcePort, destinationPort, payload: null }, hopLimit);
+  }
+
+  sendUdpDatagram(
+    egress: IPv6EgressResolution, destIP: IPv6Address,
+    content: { readonly sourcePort: number; readonly destinationPort: number; readonly payload: Uint8Array | null },
+    hopLimit: number = this.defaultHopLimit,
+  ): void {
     this.v6Counters.outRequests++;
     const source = egress.sourceIP.toString();
-    const datagram: UDPPacket = { type: 'udp', sourcePort, destinationPort, length: 8, checksum: 0, payload: null };
+    const datagram: UDPPacket = { type: 'udp', ...content, length: 8 + (content.payload?.length ?? 0), checksum: 0 };
     const udp = stampUdpChecksum(datagram, source, destIP.toString());
     this.ctx.sendFrame(egress.iface, {
       srcMAC: egress.port.getMAC(),
@@ -974,7 +1009,7 @@ export class IPv6DataPlane {
     if (!srcIP) return;
 
     const declared = config?.prefixes ?? [];
-    const prefixes = declared.length > 0 ? declared : port.getIPv6Addresses()
+    const prefixes = declared.length > 0 || config?.declaredPrefixesOnly === true ? declared : port.getIPv6Addresses()
       .filter(entry => entry.origin !== 'link-local' && entry.address.isGlobalUnicast())
       .map(entry => ({
         prefix: entry.address.getNetworkPrefix(entry.prefixLength),
@@ -1050,7 +1085,7 @@ export class IPv6DataPlane {
       return;
     }
 
-    const fwdPkt: IPv6Packet = {
+    const filtered: IPv6Packet = {
       ...ipv6,
       hopLimit: newHopLimit,
     };
@@ -1058,7 +1093,7 @@ export class IPv6DataPlane {
     // An outbound filter applies to TRANSIT traffic only: a packet this
     // router originates itself is not filtered on the way out, which is
     // why the check lives here and not in `sendEchoRequest`.
-    if (this.ctx.ipv6FilterPermits?.(route.iface, 'out', fwdPkt, inPort) === false) {
+    if (this.ctx.ipv6FilterPermits?.(route.iface, 'out', filtered, inPort) === false) {
       this.v6Counters.outFiltered++;
       Logger.info(this.ctx.id, 'router:ipv6-acl-deny-out',
         `${this.ctx.name}: IPv6 ACL denied outbound on ${route.iface}: `
@@ -1066,6 +1101,7 @@ export class IPv6DataPlane {
       return;
     }
 
+    const fwdPkt = translated ? filtered : this.ctx.translateEgress6?.(route.iface, inPort, filtered) ?? filtered;
     const nextHopIP = route.nextHop || ipv6.destinationIP;
 
     const cached = this.neighborCache.markUsed(nextHopIP.toString());
@@ -1136,7 +1172,7 @@ export class IPv6DataPlane {
       IP_PROTO_ICMPV6,
       this.defaultHopLimit,
       icmpError,
-      48,
+      icmpv6ErrorLength(offendingPkt),
     );
 
     // Routed for the same reason the echo reply is: a Hop Limit Exceeded

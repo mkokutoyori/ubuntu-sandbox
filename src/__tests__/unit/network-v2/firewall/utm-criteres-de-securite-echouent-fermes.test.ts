@@ -131,12 +131,12 @@ async function laboratoire() {
   new Cable('dmz').connect(fgt.getPort('port3')!, srvDmz.getPort('eth0')!);
 
   await taper(pcLan, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(srvDmz, [
-    'ip addr add 192.168.20.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.20.1',
+    'sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.20.1',
   ]);
   await srvDmz.executeCommand('systemctl start nginx');
 
@@ -163,7 +163,7 @@ async function listeSansEntreePourHttp(
     'config application list', 'edit "APP-Lab"',
     `set other-application-action ${autreAction}`,
     'config entries', 'edit 1',
-    'set application "BITTORRENT"',
+    'set application 16060',
     'set action block',
     'next', 'end', 'next', 'end',
     'config firewall policy', 'edit 2',
@@ -203,7 +203,7 @@ async function inspectionProfonde(
     'set server-cert-mode re-sign',
     'set caname "Fortinet_CA_SSL"',
     'set untrusted-caname "Fortinet_CA_Untrusted"',
-    `set untrusted-cert ${action}`,
+    'config https', `set untrusted-server-cert ${action}`, 'end',
     'next', 'end',
     'config firewall policy', 'edit 2',
     'set utm-status enable', 'set inspection-mode flow',
@@ -241,7 +241,7 @@ describe('other-application-action decide du sort des applications hors liste', 
       'config application list', 'edit "APP-Lab"',
       'set other-application-action block',
       'config entries', 'edit 1',
-      'set application "HTTP.BROWSER"',
+      'set application 15893',
       'set action pass',
       'next', 'end', 'next', 'end',
       'config firewall policy', 'edit 2',
@@ -258,12 +258,12 @@ describe('other-application-action decide du sort des applications hors liste', 
   });
 });
 
-describe('untrusted-cert decide du sort d une session au certificat non fiable', () => {
+describe('untrusted-server-cert decide du sort d une session au certificat non fiable', () => {
   it('le CLI accepte le reglage et le rend dans la configuration', async () => {
     const { fgt } = await laboratoire();
     propre(await inspectionProfonde(fgt, 'block'));
     const rendu = await fgt.executeCommand('show firewall ssl-ssh-profile Deep-Lab');
-    expect(rendu).toMatch(/set untrusted-cert block/);
+    expect(rendu).toMatch(/set untrusted-server-cert block/);
   });
 
   it('le reglage atteint le profil que le moteur lit', async () => {

@@ -72,7 +72,7 @@ async function labo(confRouteur: string[] = []) {
     'interface GigabitEthernet0/0', 'ip address 10.0.0.2 255.255.255.0', 'no shutdown', 'exit',
     'interface GigabitEthernet0/1', 'ip address 192.168.1.1 255.255.255.0', 'no shutdown', 'exit',
     'ntp server 10.0.0.1', ...confRouteur, 'end']) await rtr.executeCommand(c);
-  await pc.executeCommand('ip addr add 192.168.1.2/24 dev eth0');
+  await pc.executeCommand('sudo ip addr add 192.168.1.2/24 dev eth0');
   converge(clock);
   return { amont, rtr, pc };
 }
@@ -222,8 +222,8 @@ describe('`ntpq` interroge un vrai routeur, sur un vrai cable', () => {
     const a = new LinuxPC(`X${++serie}`);
     const b = new LinuxPC(`Y${serie}`);
     new Cable(`z${serie}`).connect(a.getPort('eth0')!, b.getPort('eth0')!);
-    await a.executeCommand('ip addr add 172.16.0.1/24 dev eth0');
-    await b.executeCommand('ip addr add 172.16.0.2/24 dev eth0');
+    await a.executeCommand('sudo ip addr add 172.16.0.1/24 dev eth0');
+    await b.executeCommand('sudo ip addr add 172.16.0.2/24 dev eth0');
     expect(await a.executeCommand('ntpq -p 172.16.0.2'))
       .toContain('Connection refused');
   });

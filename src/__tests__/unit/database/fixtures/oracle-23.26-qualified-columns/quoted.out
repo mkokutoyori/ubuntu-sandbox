@@ -1,0 +1,57 @@
+
+Session altered.
+
+
+Table created.
+
+
+1 row created.
+
+
+	QN
+----------
+	 2
+
+1 row selected.
+
+
+	QN   MAX(U.N)
+---------- ----------
+	 2	    1
+
+1 row selected.
+
+
+	QN
+----------
+	 2
+
+1 row selected.
+
+
+	QN
+----------
+	 2
+
+1 row selected.
+
+
+NAME
+----------
+a
+
+1 row selected.
+
+
+1 row updated.
+
+
+	QN
+----------
+	 3
+
+1 row selected.
+
+
+Table dropped.
+

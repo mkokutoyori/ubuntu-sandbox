@@ -171,7 +171,7 @@ describe('une agregation survit a un enregistrement', () => {
     const fw = new FortiGate('firewall-fortinet', 'FGT');
     fw.powerOn();
     const ports = fw.getPorts().map(p => p.getName());
-    await taper(fw, ['config system interface', 'edit bond1', 'set type aggregate',
+    await taper(fw, ['config system interface', 'edit bond1', 'set vdom root', 'set type aggregate',
       `set member ${ports[2]} ${ports[3]}`, 'set lacp-mode active', 'set min-links 2',
       'set lacp-speed fast', 'set ip 10.5.0.1 255.255.255.0', 'next', 'end']);
 

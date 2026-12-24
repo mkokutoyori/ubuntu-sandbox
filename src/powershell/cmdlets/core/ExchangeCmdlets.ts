@@ -5,8 +5,9 @@ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type {
   IExchangeProvider, ExchangeServerInfo, MailboxInfo, MailboxStatisticsInfo, DistributionGroupInfo, GalEntryInfo,
   ReceiveConnectorInfo, SendConnectorInfo, TransportRuleInfo, TransportRuleConditionInfo, TransportRuleActionInfo, QueueInfo,
-  MailboxDatabaseCopyInfo, ServiceHealthCheckInfo, MailflowTestResultInfo,
+  MailboxDatabaseCopyInfo, ServiceHealthCheckInfo, MailflowTestResultInfo, TransportServiceInfo, TransportServiceChange, MessageTrackingFilterInfo, MessageTrackingEntryInfo,
 } from '@/powershell/providers/PSProviders';
+import { formatTimeSpan, isTimeSpan, timeSpanMillis } from '@/powershell/runtime/dotnetTimeSpan';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
 
@@ -934,5 +935,173 @@ export class TestMailflowCmdlet implements ICmdlet {
     }
     const result = exchange.testMailflow(identity, targetMailboxIdentity);
     return mailflowResultToPSObject(result);
+  }
+}
+
+function byteQuantified(bytes: number): string {
+  const unit = bytes % (1024 ** 3) === 0 && bytes >= 1024 ** 3 ? ['GB', 1024 ** 3] as const
+    : bytes % (1024 ** 2) === 0 && bytes >= 1024 ** 2 ? ['MB', 1024 ** 2] as const
+      : bytes % 1024 === 0 && bytes >= 1024 ? ['KB', 1024] as const : ['B', 1] as const;
+  const grouped = bytes.toLocaleString('en-US');
+  return unit[0] === 'B' ? `${grouped} B` : `${bytes / unit[1]} ${unit[0]} (${grouped} bytes)`;
+}
+
+function parseTimeSpanMs(raw: PSValue): number | undefined {
+  if (isTimeSpan(raw)) return timeSpanMillis(raw);
+  const m = /^(?:(\d+)\.)?(\d+):(\d{2}):(\d{2})$/.exec(psValueToString(raw).trim());
+  if (!m) return undefined;
+  return (((Number(m[1] ?? 0) * 24 + Number(m[2])) * 60 + Number(m[3])) * 60 + Number(m[4])) * 1000;
+}
+
+function parseBooleanValue(raw: PSValue): boolean | undefined {
+  if (typeof raw === 'boolean') return raw;
+  const text = psValueToString(raw).trim().toLowerCase();
+  return text === 'true' || text === '$true' ? true : text === 'false' || text === '$false' ? false : undefined;
+}
+
+function transportServiceToPSObject(s: TransportServiceInfo): Record<string, PSValue> {
+  return {
+    Name: s.name,
+    MessageTrackingLogEnabled: s.messageTrackingLogEnabled,
+    MessageTrackingLogMaxAge: formatTimeSpan(s.messageTrackingLogMaxAgeMs),
+    MessageTrackingLogMaxDirectorySize: byteQuantified(s.messageTrackingLogMaxDirectorySizeBytes),
+    MessageTrackingLogMaxFileSize: byteQuantified(s.messageTrackingLogMaxFileSizeBytes),
+    MessageTrackingLogPath: s.messageTrackingLogPath ?? '',
+    MessageTrackingLogSubjectLoggingEnabled: s.messageTrackingLogSubjectLoggingEnabled,
+  };
+}
+
+export class GetTransportServiceCmdlet implements ICmdlet {
+  readonly name = 'get-transportservice';
+  readonly displayName = 'Get-TransportService';
+  readonly aliases = [] as const;
+  readonly parameters = ['Identity'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const exchange = requireExchange(ctx, 'Get-TransportService');
+    const identity = identityFrom(ctx);
+    const service = exchange.getTransportService();
+    if (identity && identity.toLowerCase() !== service.name.toLowerCase()) {
+      ctx.emitError(`Get-TransportService : The operation couldn't be performed because object '${identity}' couldn't be found.`);
+      return null;
+    }
+    return transportServiceToPSObject(service);
+  }
+}
+
+export class SetTransportServiceCmdlet implements ICmdlet {
+  readonly name = 'set-transportservice';
+  readonly displayName = 'Set-TransportService';
+  readonly aliases = [] as const;
+  readonly parameters = [
+    'Identity', 'MessageTrackingLogEnabled', 'MessageTrackingLogMaxAge', 'MessageTrackingLogMaxDirectorySize', 'MessageTrackingLogMaxFileSize',
+    'MessageTrackingLogPath', 'MessageTrackingLogSubjectLoggingEnabled',
+  ] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const exchange = requireExchange(ctx, 'Set-TransportService');
+    const identity = identityFrom(ctx);
+    if (identity && identity.toLowerCase() !== exchange.getTransportService().name.toLowerCase()) {
+      ctx.emitError(`Set-TransportService : The operation couldn't be performed because object '${identity}' couldn't be found.`);
+      return null;
+    }
+    const change: TransportServiceChange = {};
+    const reject = (parameter: string, raw: PSValue): null => {
+      ctx.emitError(`Set-TransportService : Cannot process argument transformation on parameter '${parameter}'. Cannot convert value "${psValueToString(raw)}" to the type this parameter expects.`);
+      return null;
+    };
+    const flag = (parameter: string, key: 'messageTrackingLogEnabled' | 'messageTrackingLogSubjectLoggingEnabled'): boolean => {
+      const raw = ctx.named[parameter.toLowerCase()];
+      if (raw === undefined) return true;
+      const parsed = parseBooleanValue(raw);
+      if (parsed === undefined) { reject(parameter, raw); return false; }
+      change[key] = parsed;
+      return true;
+    };
+    if (!flag('MessageTrackingLogEnabled', 'messageTrackingLogEnabled') || !flag('MessageTrackingLogSubjectLoggingEnabled', 'messageTrackingLogSubjectLoggingEnabled')) return null;
+    for (const [parameter, key] of [['MessageTrackingLogMaxFileSize', 'messageTrackingLogMaxFileSizeBytes'], ['MessageTrackingLogMaxDirectorySize', 'messageTrackingLogMaxDirectorySizeBytes']] as const) {
+      const raw = ctx.named[parameter.toLowerCase()];
+      if (raw === undefined) continue;
+      const bytes = parseQuotaBytes(psValueToString(raw));
+      if (bytes === undefined || bytes === null) return reject(parameter, raw);
+      change[key] = bytes;
+    }
+    const age = ctx.named['messagetrackinglogmaxage'];
+    if (age !== undefined) {
+      const ms = parseTimeSpanMs(age);
+      if (ms === undefined) return reject('MessageTrackingLogMaxAge', age);
+      change.messageTrackingLogMaxAgeMs = ms;
+    }
+    const path = ctx.named['messagetrackinglogpath'];
+    if (path !== undefined) change.messageTrackingLogPath = path === null || psValueToString(path) === '' ? null : psValueToString(path);
+    const res = exchange.setTransportService(change);
+    if (!res.ok) ctx.emitError(res.message);
+    return null;
+  }
+}
+
+function trackingEntryToPSObject(e: MessageTrackingEntryInfo): Record<string, PSValue> {
+  return {
+    Timestamp: new Date(e.timestamp).toISOString(),
+    ClientIp: e.clientIp, ClientHostname: e.clientHostname, ServerIp: e.serverIp, ServerHostname: e.serverHostname, SourceContext: e.sourceContext,
+    ConnectorId: e.connectorId, Source: e.source, EventId: e.eventId, InternalMessageId: e.internalMessageId, MessageId: e.messageId,
+    NetworkMessageId: e.networkMessageId, Recipients: [...e.recipients], RecipientStatus: [...e.recipientStatus], TotalBytes: e.totalBytes,
+    RecipientCount: e.recipients.length, RelatedRecipientAddress: e.relatedRecipientAddress, Reference: e.reference, MessageSubject: e.messageSubject,
+    Sender: e.sender, ReturnPath: e.returnPath, MessageInfo: e.messageInfo, Directionality: e.directionality, OriginalClientIp: e.originalClientIp,
+    OriginalServerIp: e.originalServerIp, CustomData: e.customData, TransportTrafficType: e.transportTrafficType,
+  };
+}
+
+export class GetMessageTrackingLogCmdlet implements ICmdlet {
+  readonly name = 'get-messagetrackinglog';
+  readonly displayName = 'Get-MessageTrackingLog';
+  readonly aliases = [] as const;
+  readonly parameters = [
+    'DomainController', 'End', 'EventId', 'InternalMessageId', 'MessageId', 'MessageSubject', 'Recipients', 'Reference', 'ResultSize', 'Sender', 'Server',
+    'Start', 'NetworkMessageId', 'Source', 'TransportTrafficType',
+  ] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const exchange = requireExchange(ctx, 'Get-MessageTrackingLog');
+    const text = (parameter: string): string | undefined => {
+      const raw = ctx.named[parameter.toLowerCase()];
+      return raw === undefined ? undefined : psValueToString(raw);
+    };
+    const server = text('Server');
+    if (server !== undefined && server.toLowerCase() !== exchange.getTransportService().name.toLowerCase()) {
+      ctx.emitError(`Get-MessageTrackingLog : The operation couldn't be performed because object '${server}' couldn't be found.`);
+      return null;
+    }
+    const date = (parameter: string): number | undefined | null => {
+      const raw = text(parameter);
+      if (raw === undefined) return undefined;
+      const ms = Date.parse(raw);
+      if (Number.isNaN(ms)) {
+        ctx.emitError(`Get-MessageTrackingLog : Cannot bind parameter '${parameter}'. Cannot convert value "${raw}" to type "System.DateTime". Error: "String was not recognized as a valid DateTime."`);
+        return null;
+      }
+      return ms;
+    };
+    const start = date('Start');
+    const end = date('End');
+    if (start === null || end === null) return null;
+    const recipients = ctx.named['recipients'];
+    const resultSizeRaw = text('ResultSize');
+    let limit = 1000;
+    if (resultSizeRaw !== undefined) {
+      if (resultSizeRaw.toLowerCase() === 'unlimited') limit = Number.POSITIVE_INFINITY;
+      else if (/^\d+$/.test(resultSizeRaw)) limit = Number(resultSizeRaw);
+      else {
+        ctx.emitError(`Get-MessageTrackingLog : Cannot bind parameter 'ResultSize'. Cannot convert value "${resultSizeRaw}" to type "Microsoft.Exchange.Data.Unlimited\`1[System.Int32]".`);
+        return null;
+      }
+    }
+    const filter: MessageTrackingFilterInfo = {
+      start, end, eventId: text('EventId'), internalMessageId: text('InternalMessageId'), messageId: text('MessageId'), messageSubject: text('MessageSubject'),
+      recipients: recipients === undefined ? undefined : (Array.isArray(recipients) ? recipients : [recipients]).map(psValueToString),
+      reference: text('Reference'), sender: text('Sender'), networkMessageId: text('NetworkMessageId'), source: text('Source'),
+      transportTrafficType: text('TransportTrafficType'),
+    };
+    return exchange.getMessageTrackingLog(filter).slice(0, limit).map(trackingEntryToPSObject) as PSValue;
   }
 }

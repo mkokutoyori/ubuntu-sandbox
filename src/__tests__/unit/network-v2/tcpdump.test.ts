@@ -78,8 +78,8 @@ describe('tcpdump Command Suite', () => {
   describe('1. Interface Selection & Initialization', () => {
     it('1. should capture on default interface if -i is omitted', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -89,8 +89,8 @@ describe('tcpdump Command Suite', () => {
 
     it('2. should capture on explicitly specified interface (-i eth0)', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -i eth0 -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -141,7 +141,7 @@ describe('tcpdump Command Suite', () => {
 
     it('9. should fail to capture on an interface that is administratively down', async () => {
       const { pc1 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 down');
+      await pc1.executeCommand('sudo ifconfig eth0 down');
       const output = await pc1.executeCommand('sudo tcpdump -i eth0');
       expect(output).toBe('tcpdump: eth0: That device is not up');
     });
@@ -154,8 +154,8 @@ describe('tcpdump Command Suite', () => {
 
     it('11. should accept any as interface to capture on all interfaces if supported', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -i any -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -196,8 +196,8 @@ describe('tcpdump Command Suite', () => {
   describe('2. Packet Count Limits (-c)', () => {
     it('16. should stop capture after exactly 1 packet', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 3 10.0.0.1');
@@ -207,8 +207,8 @@ describe('tcpdump Command Suite', () => {
 
     it('17. should stop capture after exactly 3 packets', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 3', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 5 10.0.0.1');
@@ -257,8 +257,8 @@ describe('tcpdump Command Suite', () => {
 
     it('24. should show summary statistics on termination', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -268,8 +268,8 @@ describe('tcpdump Command Suite', () => {
 
     it('25. should prioritize explicitly specified -c over other flow parameters', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 2 -v', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 4 10.0.0.1');
@@ -283,8 +283,8 @@ describe('tcpdump Command Suite', () => {
   describe('3. Formatting & Output Control Flags', () => {
     it('26. should show timestamps by default', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -295,8 +295,8 @@ describe('tcpdump Command Suite', () => {
 
     it('27. should suppress timestamps with -t', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -t -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -306,8 +306,8 @@ describe('tcpdump Command Suite', () => {
 
     it('28. should show epoch timestamps with -tt', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -tt -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -318,8 +318,8 @@ describe('tcpdump Command Suite', () => {
 
     it('29. should show delta timestamps with -ttt', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -ttt -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -329,8 +329,8 @@ describe('tcpdump Command Suite', () => {
 
     it('30. should show absolute date and time with -tttt', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -tttt -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -341,8 +341,8 @@ describe('tcpdump Command Suite', () => {
 
     it('31. should format IP addresses numerically with -n', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -n -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -359,8 +359,8 @@ describe('tcpdump Command Suite', () => {
 
     it('33. should output quieter/simpler packet descriptors with -q', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -q -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -371,8 +371,8 @@ describe('tcpdump Command Suite', () => {
 
     it('34. should display link-level headers (MAC addresses) with -e', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -e -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -382,8 +382,8 @@ describe('tcpdump Command Suite', () => {
 
     it('35. should output basic verbose information with -v', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -v -c 1 icmp', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -393,8 +393,8 @@ describe('tcpdump Command Suite', () => {
 
     it('36. should output highly detailed details with -vv', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -vv -c 1 icmp', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -405,8 +405,8 @@ describe('tcpdump Command Suite', () => {
 
     it('37. should output maximum details with -vvv', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -vvv -c 1 icmp', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -416,8 +416,8 @@ describe('tcpdump Command Suite', () => {
 
     it('38. should support combined numeric and timestamp options (-nt)', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -nt -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -428,8 +428,8 @@ describe('tcpdump Command Suite', () => {
 
     it('39. should support combined numeric, quiet and link-level options (-neq)', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -neq -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -446,8 +446,8 @@ describe('tcpdump Command Suite', () => {
 
     it('41. should print packet length parameters in output details', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -489,8 +489,8 @@ describe('tcpdump Command Suite', () => {
   describe('4. Data Dumping & Payload Inspection', () => {
     it('46. should display ASCII text payload when -A is specified', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -A -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1'); // ping payload contains sequence / printable patterns
@@ -500,8 +500,8 @@ describe('tcpdump Command Suite', () => {
 
     it('47. should display Hex and ASCII representation with -X', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -X -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -512,8 +512,8 @@ describe('tcpdump Command Suite', () => {
 
     it('48. should include link-level headers in hex/ASCII block using -XX', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -XX -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -523,8 +523,8 @@ describe('tcpdump Command Suite', () => {
 
     it('49. should support printing only hex values using -x (omitting ASCII column)', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -x -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -534,8 +534,8 @@ describe('tcpdump Command Suite', () => {
 
     it('50. should print link-level hex values omitting ASCII column using -xx', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -xx -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -545,8 +545,8 @@ describe('tcpdump Command Suite', () => {
 
     it('51. should replace unprintable payload characters with dots in ASCII display', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -X -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -556,8 +556,8 @@ describe('tcpdump Command Suite', () => {
 
     it('52. should respect combined quiet and hex options (-qX)', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -qX -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -573,8 +573,8 @@ describe('tcpdump Command Suite', () => {
 
     it('54. should allow limiting payload bytes printed using -s (snaplen)', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -X -s 16 -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -595,8 +595,8 @@ describe('tcpdump Command Suite', () => {
   describe('5. Protocol & Port BPF Filters', () => {
     it('56. should filter and capture icmp packets only', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 icmp', async () => {
         // Run ping to generate ICMP
@@ -608,10 +608,10 @@ describe('tcpdump Command Suite', () => {
 
     it('57. should filter and capture arp packets only', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
-      await pc1.executeCommand('arp -d 10.0.0.2');
+      await pc1.executeCommand('sudo arp -d 10.0.0.2');
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 arp', async () => {
         // Trigger ARP request by resolving target address
         await pingOnSimulatedClock(pc1, 'ping -c 1 10.0.0.2');
@@ -638,8 +638,8 @@ describe('tcpdump Command Suite', () => {
 
     it('60. should support ip protocol filter', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 ip', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -710,10 +710,10 @@ describe('tcpdump Command Suite', () => {
 
     it('71. should capture broadcast ARP packets on physical interfaces', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
-      await pc1.executeCommand('arp -d 10.0.0.2');
+      await pc1.executeCommand('sudo arp -d 10.0.0.2');
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 arp', async () => {
         await pingOnSimulatedClock(pc1, 'ping -c 1 10.0.0.2');
       });
@@ -728,8 +728,8 @@ describe('tcpdump Command Suite', () => {
 
     it('73. should drop non-target protocol packets gracefully', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 tcp', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1'); // ICMP: does not match tcp
@@ -746,8 +746,8 @@ describe('tcpdump Command Suite', () => {
 
     it('75. should allow capturing specific IP protocol types by numeric ID (proto 1 for ICMP)', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 proto 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -761,8 +761,8 @@ describe('tcpdump Command Suite', () => {
   describe('6. Host & Network BPF Filters', () => {
     it('76. should capture packets matching target host', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 host 10.0.0.2', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -772,8 +772,8 @@ describe('tcpdump Command Suite', () => {
 
     it('77. should capture packets matching source host', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 src 10.0.0.2', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -783,8 +783,8 @@ describe('tcpdump Command Suite', () => {
 
     it('78. should capture packets matching destination host', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 dst 10.0.0.1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -794,8 +794,8 @@ describe('tcpdump Command Suite', () => {
 
     it('79. should capture packets matching target network subnet (net 10.0.0.0/24)', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 net 10.0.0.0/24', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -805,8 +805,8 @@ describe('tcpdump Command Suite', () => {
 
     it('80. should capture packets matching source network subnet (src net 10.0.0.0/24)', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 src net 10.0.0.0/24', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -816,8 +816,8 @@ describe('tcpdump Command Suite', () => {
 
     it('81. should capture packets matching destination network subnet (dst net 10.0.0.0/24)', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 dst net 10.0.0.0/24', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -845,8 +845,8 @@ describe('tcpdump Command Suite', () => {
 
     it('85. should support net mask notation (net 10.0.0.0 mask 255.255.255.0)', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 net 10.0.0.0 mask 255.255.255.0', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -890,8 +890,8 @@ describe('tcpdump Command Suite', () => {
   describe('7. Complex BPF Logical Expressions & File I/O', () => {
     it('91. should combine filters using logical AND', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 "ip and host 10.0.0.2"', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -901,8 +901,8 @@ describe('tcpdump Command Suite', () => {
 
     it('92. should combine filters using double ampersand (&&)', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 "ip && host 10.0.0.2"', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -912,8 +912,8 @@ describe('tcpdump Command Suite', () => {
 
     it('93. should combine filters using logical OR', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 "arp or icmp"', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -923,8 +923,8 @@ describe('tcpdump Command Suite', () => {
 
     it('94. should combine filters using logical NOT', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 "not tcp"', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -934,8 +934,8 @@ describe('tcpdump Command Suite', () => {
 
     it('95. should support nested parenthetical expressions in BPF filters', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -c 1 "icmp and (src 10.0.0.2 or dst 10.0.0.1)"', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -951,8 +951,8 @@ describe('tcpdump Command Suite', () => {
 
     it('97. should support writing captures to file with -w', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       const output = await captureWithTraffic(pc1, 'sudo tcpdump -w capture.pcap -c 1', async () => {
         await pingOnSimulatedClock(pc2, 'ping -c 1 10.0.0.1');
@@ -962,8 +962,8 @@ describe('tcpdump Command Suite', () => {
 
     it('98. should support reading captured files with -r', async () => {
       const { pc1, pc2 } = setupLAN();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-      await pc2.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+      await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
 
       // Create a capture file first
       await captureWithTraffic(pc1, 'sudo tcpdump -w capture.pcap -c 1', async () => {

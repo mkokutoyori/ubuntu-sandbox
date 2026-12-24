@@ -378,8 +378,8 @@ pipeline, et `match-vip`.
   session était gratuite), et `FirewallPing`/`dialTcp` savaient déjà
   sonder. `least-rtt` et `http-host` restent refusés en nommant leur
   brique, comme les moniteurs applicatifs ;
-- `firewall vip6` / `ippool6` (IPv6) — le socle NAT est IPv4 seul ;
-- `central-snat-map` en `type ipv6`, `nat46`/`nat64` ;
+- ~~`firewall vip6` / `ippool6` (IPv6)~~, ~~`central-snat-map` en `type ipv6`, `nat64` et `nat46`~~ **fermés** (NAT66, puis NAT64 et
+  `system dns64`, puis NAT46 de FortiOS 7.6) ;
 - ~~`pba-timeout` est stocké et ne périme rien~~ **fermé en E52** :
   l'allocateur prend l'horloge du pare-feu, chaque bloc porte son
   `lastUsedAt`, et un bloc inutilisé plus longtemps que le délai est rendu

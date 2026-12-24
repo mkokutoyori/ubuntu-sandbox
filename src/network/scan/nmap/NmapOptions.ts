@@ -185,6 +185,7 @@ export interface NmapOptions {
   showReason: boolean;
   noDns: boolean;
   verbose: boolean;
+  verbosity: number;
   /**
    * `nmap.cc:1057` : `-d` leve la verbosite ET le niveau de debogage
    * ensemble, et c'est ce niveau qui DEFINIT `packetTrace()`.
@@ -485,7 +486,7 @@ export function parseNmapArgs(args: string[], privileged: boolean): NmapOptions 
   let debugLevel = 0;
   let showReason = false;
   let noDns = false;
-  let verbose = false;
+  let verbosity = 0;
   let outputNormal: string | undefined;
   let outputGreppable: string | undefined;
   let outputXml: string | undefined;
@@ -586,10 +587,15 @@ export function parseNmapArgs(args: string[], privileged: boolean): NmapOptions 
       debugLevel = /^\d+$/.test(arg)
         ? Math.min(10, Number(arg))
         : Math.min(10, debugLevel + 1 + arg.length);
-      verbose = true;
+      verbosity = /^\d+$/.test(arg) ? debugLevel : Math.min(10, verbosity + 1 + arg.length);
       continue;
     }
-    if (/^-v(\d+|v*)$/.test(a)) { verbose = true; continue; }
+    const verboseOption = /^-v(\d+|v*)$/.exec(a);
+    if (verboseOption) {
+      const arg = verboseOption[1];
+      verbosity = /^\d+$/.test(arg) ? Math.min(10, Number(arg)) : Math.min(10, verbosity + 1 + arg.length);
+      continue;
+    }
 
     if (a === '-oN' && args[i + 1] !== undefined) { outputNormal = args[++i]; continue; }
     if (a === '-oG' && args[i + 1] !== undefined) { outputGreppable = args[++i]; continue; }
@@ -790,7 +796,7 @@ export function parseNmapArgs(args: string[], privileged: boolean): NmapOptions 
     pingOnly, skipDiscovery, versionScan,
     versionIntensity, ifList, device, allPorts, excludedPorts,
     osScan, openOnly, ipv6, disableArpPing, alwaysResolve, traceroute, packetTrace,
-    showReason, noDns, verbose, debugLevel, stylesheet, probeShape, decoys, warnings,
+    showReason, noDns, verbose: verbosity > 0, verbosity, debugLevel, stylesheet, probeShape, decoys, warnings,
     lateWarnings, privileged: isRoot,
     ...(fatalAfterBanner === undefined ? {} : { fatalAfterBanner }),
     outputNormal, outputGreppable, outputXml,

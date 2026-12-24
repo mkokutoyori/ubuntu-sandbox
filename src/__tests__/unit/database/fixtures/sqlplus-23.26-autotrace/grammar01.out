@@ -1,0 +1,24 @@
+Usage: SET AUTOT[RACE] {OFF | ON | TRACE[ONLY]} [EXP[LAIN]] [STAT[ISTICS]]
+Usage: SET AUTOT[RACE] {OFF | ON | TRACE[ONLY]} [EXP[LAIN]] [STAT[ISTICS]]
+SP2-0158: unknown SET option "maybe"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+autotrace ON EXPLAIN STATISTICS
+autotrace TRACEONLY EXPLAIN STATISTICS
+autotrace TRACEONLY EXPLAIN
+autotrace ON STATISTICS
+autotrace OFF
+autotrace ON EXPLAIN
+autotrace ON EXPLAIN STATISTICS
+Usage: SET AUTOT[RACE] {OFF | ON | TRACE[ONLY]} [EXP[LAIN]] [STAT[ISTICS]]
+Usage: SET AUTOT[RACE] {OFF | ON | TRACE[ONLY]} [EXP[LAIN]] [STAT[ISTICS]]
+autotrace TRACEONLY EXPLAIN STATISTICS
+Usage: SET AUTOT[RACE] {OFF | ON | TRACE[ONLY]} [EXP[LAIN]] [STAT[ISTICS]]
+SP2-0158: unknown SET option "ex"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+autotrace ON EXPLAIN STATISTICS
+SP2-0158: unknown SET option "sta"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+autotrace ON EXPLAIN STATISTICS
+autotrace ON STATISTICS
+heading OFF
+autotrace OFF

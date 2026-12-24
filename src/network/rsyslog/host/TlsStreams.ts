@@ -8,7 +8,7 @@ import { runTlsHandshakeOverSocket } from '@/network/http/https/TlsRecordWire';
 import type { TlsRecord } from '@/network/tls/recordLayer';
 import { CertificateVerifier, type VerificationReason } from '@/network/pki/CertificateVerifier';
 import type { CertificateRevocationList } from '@/network/pki/CertificateRevocationList';
-import type { X509Certificate } from '@/network/pki/X509Certificate';
+import { commonNameOf, type X509Certificate } from '@/network/pki/X509Certificate';
 import type { PkiPrivateKey } from '@/network/pki/PkiKeyPair';
 import { privateKeyPairsWith } from '@/network/pki/keyPairing';
 import { pemToCertChain, pemToPrivateKey } from '@/network/pki/pem';
@@ -37,11 +37,6 @@ function fingerprint(prefix: string, digest: Uint8Array): string {
   return `${prefix}${(bytesToHex(digest).toUpperCase().match(/.{2}/g) ?? []).map((pair) => `:${pair}`).join('')}`;
 }
 
-function commonNameOf(subject: string): string | null {
-  const found = /(?:^|,)\s*CN=((?:\\.|[^,])*)/.exec(subject);
-  return found === null ? null : found[1].replace(/\\(.)/g, '$1');
-}
-
 function readFileOrReport(path: string, files: TlsFileReader, options: StreamTlsOptions): string | null {
   const text = files.read(path);
   if (text === null) options.runtime.error(`can not read file '${path}'`, RS_RET.FILE_NOT_FOUND, ENOENT);
@@ -49,19 +44,24 @@ function readFileOrReport(path: string, files: TlsFileReader, options: StreamTls
 }
 
 function loadMaterial(options: StreamTlsOptions, files: TlsFileReader, clock: TlsClock): TlsMaterial | null {
-  const { runtime } = options;
+  const { runtime, library } = options;
   let identity: ServerIdentity | null = null;
   if (options.authMode !== 'anon') {
-    if (options.certFile === null) runtime.error('warning: certificate file is not set', RS_RET.CERT_MISSING);
-    if (options.keyFile === null) runtime.error('warning: key file is not set', RS_RET.CERTKEY_MISSING);
+    if (library === undefined && options.certFile === null) runtime.error('warning: certificate file is not set', RS_RET.CERT_MISSING);
+    if (library === undefined && options.keyFile === null) runtime.error('warning: key file is not set', RS_RET.CERTKEY_MISSING);
     if (options.certFile !== null && options.keyFile !== null) {
-      const certText = readFileOrReport(options.certFile, files, options);
-      const keyText = readFileOrReport(options.keyFile, files, options);
-      if (certText === null || keyText === null) return null;
+      const read = (path: string): string | null => (library === undefined ? readFileOrReport(path, files, options) : files.read(path));
+      const certText = read(options.certFile);
+      const keyText = read(options.keyFile);
+      if (certText === null || keyText === null) {
+        library?.unusableMaterial('identity');
+        return null;
+      }
       const chain = pemToCertChain(certText);
       const key: PkiPrivateKey | null = pemToPrivateKey(keyText);
       if (chain.length === 0 || key === null || !privateKeyPairsWith(chain[0].publicKey, key)) {
-        runtime.error(`error adding our certificate. GnuTLS error -64, message: 'Error while reading file.', key: '${options.keyFile}', cert: '${options.certFile}'`, RS_RET.GNUTLS_ERR);
+        if (library !== undefined) library.unusableMaterial('identity');
+        else runtime.error(`error adding our certificate. GnuTLS error -64, message: 'Error while reading file.', key: '${options.keyFile}', cert: '${options.certFile}'`, RS_RET.GNUTLS_ERR);
         return null;
       }
       identity = { cert: chain[0], key, chain: chain.slice(1) };
@@ -69,10 +69,14 @@ function loadMaterial(options: StreamTlsOptions, files: TlsFileReader, clock: Tl
   }
   const anchorTexts: string[] = [];
   if (options.caFile === null) {
-    if (options.authMode !== 'anon') runtime.error('Warning: CA certificate is not set', RS_RET.CA_CERT_MISSING);
+    if (library === undefined && options.authMode !== 'anon') runtime.error('Warning: CA certificate is not set', RS_RET.CA_CERT_MISSING);
   } else {
     for (const path of [options.caFile, ...(options.caExtraFiles === null ? [] : options.caExtraFiles.split(',').map((entry) => entry.trim()).filter((entry) => entry !== ''))]) {
       const text = files.read(path);
+      if (library !== undefined && (text === null || anchorsFromPem(text).length === 0)) {
+        library.unusableMaterial('trust');
+        return null;
+      }
       if (text === null) {
         runtime.error(`error reading certificate file '${path}' - a common cause is that the file does not exist`, RS_RET.GNUTLS_ERR);
         return null;
@@ -128,11 +132,24 @@ function peerView(
     fingerprintSha256: fingerprint('SHA256', sha256(der)),
     dnsNames: san.filter((entry) => entry.startsWith('DNS:')).map((entry) => entry.slice(4)),
     ipAddresses: san.filter((entry) => entry.startsWith('IP:')).map((entry) => entry.slice(3)),
-    commonName: commonNameOf(leaf.subject),
+    commonName: commonNameOf(leaf.subject) ?? null,
     chain: verdictOf(result.reason),
     activationTimesMs: (chain.length > 0 ? chain : [leaf]).map((certificate) => certificate.notBefore),
     description: `peer provided ${Math.max(chain.length, 1)} certificate(s). Subject: ${leaf.subject}; issuer: ${leaf.issuer}`,
   };
+}
+
+export function tlsMaterialUsable(options: StreamTlsOptions, files: TlsFileReader, clock: TlsClock): boolean {
+  return loadMaterial(options, files, clock) !== null;
+}
+
+function peerAccepted(options: StreamTlsOptions, material: TlsMaterial, certificate: PeerCertificateView | null, nowMs: number, remoteName: string): boolean {
+  if (options.library !== undefined) {
+    const accepted = options.library.authorize(certificate);
+    if (!accepted) options.library.handshakeFailed('certificate');
+    return accepted;
+  }
+  return authorizePeer(policyOf(options, material), certificate, { runtime: options.runtime, nowMs, remoteName, reportAuthError: true }) === RS_RET.NO_ERRCODE;
 }
 
 function policyOf(options: StreamTlsOptions, material: TlsMaterial): PeerAuthPolicy {
@@ -162,16 +179,13 @@ export function openTlsClient(
   const trailing: TlsRecord[] = [];
   runTlsHandshakeOverSocket(socket, tls, (records) => { trailing.push(...records); });
   if (tls.result !== 'success') {
-    options.runtime.error(`TLS handshake failed with ${options.connectHost ?? socket.remoteIp}`, RS_RET.TLS_HANDSHAKE_ERR);
+    if (options.library !== undefined) options.library.handshakeFailed('packet');
+    else options.runtime.error(`TLS handshake failed with ${options.connectHost ?? socket.remoteIp}`, RS_RET.TLS_HANDSHAKE_ERR);
     socket.close();
     return { errno: 'EPROTO' };
   }
   const chain = tls.peerCertificateChain.length > 0 ? tls.peerCertificateChain : tls.peerCertificate === null ? [] : [tls.peerCertificate];
-  const code = authorizePeer(
-    policyOf(options, material), peerView(tls.peerCertificate, chain, material, options),
-    { runtime: options.runtime, nowMs: clock.nowMs(), remoteName: options.connectHost ?? socket.remoteIp, reportAuthError: true },
-  );
-  if (code !== RS_RET.NO_ERRCODE) {
+  if (!peerAccepted(options, material, peerView(tls.peerCertificate, chain, material, options), clock.nowMs(), options.connectHost ?? socket.remoteIp)) {
     socket.close();
     return { errno: 'EPROTO' };
   }
@@ -228,14 +242,22 @@ export function acceptTlsServer(
   let subscriber: ((bytes: Uint8Array) => void) | null = null;
   const buffered: Uint8Array[] = [];
   let channel: TlsServerChannel | null = null;
+  const refuse = (): void => {
+    if (options.library !== undefined) options.library.handshakeFailed('packet');
+    else {
+      options.runtime.error(
+        `nsd_gtls:TLS session terminated with remote client '${socket.remoteIp}:${socket.remotePort}': \tGnuTLS handshake retry returned error: An unexpected TLS packet was received.`,
+        RS_RET.TLS_HANDSHAKE_ERR,
+      );
+    }
+    channel?.close();
+  };
   channel = new TlsServerChannel(socket, session, {
+    onForeignBytes: refuse,
+    onHandshakeRejected: () => { if (options.library !== undefined) refuse(); },
     onHandshakeComplete: () => {
       const chain = session.peerCertificateChain.length > 0 ? session.peerCertificateChain : session.peerCertificate === null ? [] : [session.peerCertificate];
-      const code = authorizePeer(
-        policyOf(options, material), peerView(session.peerCertificate, chain, material, options),
-        { runtime: options.runtime, nowMs: clock.nowMs(), remoteName: socket.remoteIp, reportAuthError: true },
-      );
-      if (code !== RS_RET.NO_ERRCODE) {
+      if (!peerAccepted(options, material, peerView(session.peerCertificate, chain, material, options), clock.nowMs(), socket.remoteIp)) {
         channel?.close();
         return;
       }

@@ -15,10 +15,19 @@
  *   formatter) converts back to a display string.
  */
 
+import { isMatchInfo, matchInfoText, searchedFromOf } from '@/powershell/runtime/matchInfo';
 import { renderTable, type TableColumn, padToWidth } from '../shells/cli/TextTable';
 import { testConnectionView } from './TestConnectionViews';
-import { registeredDisplay } from '@/powershell/runtime/PSExpansion';
+import { commandInfoView } from './CommandInfoView';
+import { fileSystemChildrenTable } from './FileSystemView';
+import { appendComputerName, remotingView, showsComputerName } from './RemotingViews';
+import { processView } from './ProcessView';
+import { isHashtable } from '@/powershell/runtime/PSHashtable';
+import { JOB_TYPE } from '@/powershell/providers/JobTable';
+import { cultureText, psValueToString, registeredDisplay } from '@/powershell/runtime/PSExpansion';
+import { eventDefaultView } from './eventlog/EventViews';
 import { formatDouble } from '@/powershell/runtime/dotnetNumber';
+import { PSNumber } from '@/powershell/runtime/semantics/PSNumber';
 import { formatTimeSpan, isTimeSpan } from '@/powershell/runtime/dotnetTimeSpan';
 
 // ─── Core types ──────────────────────────────────────────────────
@@ -552,12 +561,17 @@ export function selectString(objects: PSObject[], args: string): PSObject[] {
 /**
  * Render a single property value the way real PowerShell does for the
  * default `Out-Default` / `Format-Table` / `Format-List` pipeline:
- *   - Date  → en-US short date + short time, e.g. "5/15/2026 11:10 AM"
+ *   - Date  → en-US general date, e.g. "5/15/2026 11:10:12 AM" (FileSystem rows drop the seconds)
  *   - bool  → "True" / "False"
  *   - null / undefined → "" (empty cell)
  *   - everything else → String(value)
  */
-export function renderPSCellValue(value: unknown): string {
+function isFileSystemRow(obj: PSObject): boolean {
+  const keys = new Set(Object.keys(obj).map((key) => key.toLowerCase()));
+  return keys.has('mode') && keys.has('lastwritetime') && keys.has('name');
+}
+
+export function renderPSCellValue(value: unknown, shortDates = false): string {
   if (value === null || value === undefined) return '';
   if (value === true) return 'True';
   if (value === false) return 'False';
@@ -569,11 +583,6 @@ export function renderPSCellValue(value: unknown): string {
     return `{${inner}}`;
   }
   if (value instanceof Date) {
-    // PowerShell short date + short time (en-US): "5/15/2026 11:10 AM".
-    // The format follows .NET's `{0:d} {0:t}` for en-US culture — single
-    // space between date and time, hour without leading zero. Column-level
-    // alignment is handled by the table formatter (padStart/padEnd), not by
-    // padding inside the rendered value.
     const m   = value.getMonth() + 1;
     const d   = value.getDate();
     const y   = value.getFullYear();
@@ -581,12 +590,14 @@ export function renderPSCellValue(value: unknown): string {
     const min = value.getMinutes();
     const tt  = h24 >= 12 ? 'PM' : 'AM';
     const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-    return `${m}/${d}/${y} ${h12}:${String(min).padStart(2, '0')} ${tt}`;
+    const clock = `${h12}:${String(min).padStart(2, '0')}${shortDates ? '' : `:${String(value.getSeconds()).padStart(2, '0')}`}`;
+    return `${m}/${d}/${y} ${clock} ${tt}`;
   }
   // A `New-TimeSpan`/`Get-Date` subtraction result — render with real
   // .NET `TimeSpan.ToString()` formatting (`d.hh:mm:ss`) rather than the
   // generic `Key=Value; ...` fallback below.
   if (isTimeSpan(value)) return formatTimeSpan((value as Record<string, number>).TotalMilliseconds);
+  if (value instanceof PSNumber) return psValueToString(value as never);
   // Plain objects in a cell render as `Key=Value; ...` so users see the
   // shape rather than `[object Object]`. Real PowerShell shows the type
   // name (e.g. `MSFT_NetAdapter`); without ETS metadata we fall back to
@@ -602,6 +613,7 @@ export function renderPSCellValue(value: unknown): string {
 function renderObjectShort(value: unknown): string {
   if (value === null || value === undefined) return '';
   if (Array.isArray(value)) return `{${value.map(v => renderObjectShort(v)).join(', ')}}`;
+  if (value instanceof PSNumber) return renderPSCellValue(value);
   if (isTimeSpan(value)) return formatTimeSpan((value as Record<string, number>).TotalMilliseconds);
   const registered = registeredDisplay(value);
   if (registered !== null) return registered;
@@ -649,6 +661,11 @@ export function formatTable(objects: PSObject[], args: string): string {
     }
   }
 
+  if (properties === null && !hideHeaders) {
+    const view = fileSystemChildrenView(objects) ?? processView(objects);
+    if (view !== null) return view;
+  }
+
   // Determine columns
   const columns = properties || Object.keys(objects[0]);
 
@@ -662,13 +679,13 @@ export function formatTable(objects: PSObject[], args: string): string {
       const mode = modeKey ? String(obj[modeKey] ?? '') : '';
       if (mode.startsWith('d')) return { raw: null, text: '' };
     }
-    return { raw, text: renderPSCellValue(raw) };
+    return { raw, text: renderPSCellValue(raw, isFileSystemRow(obj)) };
   };
 
   const cells = objects.map(obj => columns.map(col => cellValue(obj, col)));
   const numeric = columns.map((_, index) => {
     const raws = cells.map(row => row[index].raw).filter(raw => raw !== null && raw !== undefined && raw !== '');
-    return raws.length > 0 && raws.every(raw => typeof raw === 'number' || raw instanceof Date);
+    return raws.length > 0 && raws.every(raw => typeof raw === 'number' || raw instanceof PSNumber || raw instanceof Date);
   });
   const tableColumns: Array<TableColumn<number>> = columns.map((col, index) => ({
     header: col,
@@ -712,7 +729,7 @@ export function formatList(objects: PSObject[], args: string): string {
 
   const blocks: string[] = [];
   for (const obj of objects) {
-    const keys = properties || Object.keys(obj);
+    const keys = properties || Object.keys(obj).filter(k => typeof obj[k] !== 'function');
     const maxKeyLen = Math.max(...keys.map(k => k.length));
     const pairs = keys.map(k => {
       const key = Object.keys(obj).find(ok => ok.toLowerCase() === k.toLowerCase()) || k;
@@ -735,6 +752,96 @@ export function formatList(objects: PSObject[], args: string): string {
  */
 export function formatDefault(objects: PSObject[]): string {
   if (objects.length === 0) return '';
+  const shown = showsComputerName(objects[0]);
+  if (shown === null) return predefinedView(objects) ?? genericView(objects);
+  const view = predefinedView(objects.map(entry => withoutKeys(entry, ['PSComputerName', 'RunspaceId'])));
+  if (view === null) return genericView(shown ? objects : objects.map(entry => withoutKeys(entry, ['PSComputerName'])));
+  return shown ? appendComputerName(view, objects) : view;
+}
+
+function withoutKeys(entry: PSObject, names: readonly string[]): PSObject {
+  const descriptors = Object.getOwnPropertyDescriptors(entry);
+  for (const name of names) delete descriptors[name];
+  return Object.defineProperties({}, descriptors) as PSObject;
+}
+
+function genericView(objects: PSObject[]): string {
+  const keys = Object.keys(objects[0]);
+  if (objects.every(entry => (entry as Record<string, unknown>).__type === WINDOWS_CAPABILITY_TYPE)) return formatList(objects, '');
+  if (keys.length <= 4 && !documentedAsList(keys)) return formatTable(objects, '');
+  return formatList(objects, '');
+}
+
+const DICTIONARY_COLUMNS: ReadonlyArray<TableColumn<readonly [string, unknown]>> = [
+  { header: 'Name', width: 30, value: ([name]) => name },
+  { header: 'Value', value: ([, value]) => cultureText(value as never) },
+];
+
+function dictionaryView(objects: PSObject[]): string | null {
+  if (!objects.every(entry => isHashtable(entry))) return null;
+  const entries = objects.flatMap(entry => Object.entries(entry));
+  return entries.length === 0 ? '' : ['', ...renderTable(entries, DICTIONARY_COLUMNS, { gap: 1, rule: true, ruleFitsHeader: true, padTrailing: false }), ''].join('\n');
+}
+
+const cut = (text: string, width: number): string => (text.length > width ? `${text.slice(0, width - 1)}…` : text);
+const jobCell = (name: string, width: number) => (row: PSObject): string => cut(psValueToString((row[name] ?? '') as PSValue), width);
+const JOB_COLUMNS: ReadonlyArray<TableColumn<PSObject>> = ([
+  ['Id', 6], ['Name', 15], ['PSJobTypeName', 15], ['State', 13], ['HasMoreData', 15], ['Location', 20], ['Command', 25],
+] as const).map(([header, width]) => ({ header, width, value: jobCell(header, width) }));
+
+function jobView(objects: PSObject[]): string | null {
+  if (!objects.every(entry => (entry as Record<string, unknown>).__type__ === JOB_TYPE)) return null;
+  return ['', ...renderTable(objects, JOB_COLUMNS, { gap: 1, rule: true, ruleFitsHeader: true, padTrailing: false }), ''].join('\n');
+}
+
+export const HOTFIX_TYPE = 'System.Management.ManagementObject#root\\cimv2\\Win32_QuickFixEngineering';
+
+const HOTFIX_COLUMNS: ReadonlyArray<TableColumn<PSObject>> = ([
+  ['Source', 'PSComputerName', 13], ['Description', 'Description', 16], ['HotFixID', 'HotFixID', 13],
+  ['InstalledBy', 'InstalledBy', 20], ['InstalledOn', 'InstalledOn', 26],
+] as const).map(([header, property, width]) => ({ header, width, value: (row: PSObject): string => cut(renderPSCellValue(row[property]), width) }));
+
+function hotFixView(objects: PSObject[]): string | null {
+  if (!objects.every(entry => (entry as Record<string, unknown>).__type === HOTFIX_TYPE)) return null;
+  return ['', ...renderTable(objects, HOTFIX_COLUMNS, { gap: 1, rule: true, ruleFitsHeader: true, padTrailing: false }), ''].join('\n');
+}
+
+export const GROUP_INFO_TYPE = 'Microsoft.PowerShell.Commands.GroupInfo';
+export const GROUP_INFO_NO_ELEMENT_TYPE = 'Microsoft.PowerShell.Commands.GroupInfoNoElement';
+
+const CONSOLE_COLUMNS = 120;
+const FORMAT_ENUMERATION_LIMIT = 4;
+const GROUP_NAME_COLUMNS: ReadonlyArray<TableColumn<PSObject>> = [
+  { header: 'Count', width: 5, align: 'right', value: row => psValueToString(row.Count as PSValue) },
+  { header: 'Name', width: 25, value: row => cut(String(row.Name ?? ''), 25) },
+];
+const GROUP_MEMBERS_WIDTH = CONSOLE_COLUMNS - 5 - 25 - 2;
+
+function groupMember(value: unknown): string {
+  if (value === null || typeof value !== 'object' || registeredDisplay(value) !== null || (value as Record<string, unknown>).__pscustomobject__ !== true) return renderObjectShort(value);
+  return `@{${renderObjectShort(value)}}`;
+}
+
+function groupMembers(row: PSObject): string {
+  const members = (row as unknown as { Group: readonly unknown[] }).Group;
+  const shown = members.slice(0, FORMAT_ENUMERATION_LIMIT).map(groupMember);
+  return cut(`{${[...shown, ...(members.length > FORMAT_ENUMERATION_LIMIT ? ['…'] : [])].join(', ')}}`, GROUP_MEMBERS_WIDTH);
+}
+
+function groupInfoView(objects: PSObject[]): string | null {
+  const type = (objects[0] as Record<string, unknown>).__type;
+  if (type !== GROUP_INFO_TYPE && type !== GROUP_INFO_NO_ELEMENT_TYPE) return null;
+  const columns = type === GROUP_INFO_TYPE ? [...GROUP_NAME_COLUMNS, { header: 'Group', value: groupMembers }] : GROUP_NAME_COLUMNS;
+  return ['', ...renderTable(objects, columns, { gap: 1, rule: true, ruleFitsHeader: true, padTrailing: false }), ''].join('\n');
+}
+
+function predefinedView(objects: PSObject[]): string | null {
+  const dictionary = dictionaryView(objects) ?? jobView(objects) ?? hotFixView(objects) ?? groupInfoView(objects);
+  if (dictionary !== null) return dictionary;
+  const remoting = remotingView(objects);
+  if (remoting !== null) return remoting;
+  const events = eventDefaultView(objects);
+  if (events !== null) return events;
   const matchInfo = matchInfoView(objects);
   if (matchInfo !== null) return matchInfo;
   const testConnection = testConnectionView(objects);
@@ -745,26 +852,32 @@ export function formatDefault(objects: PSObject[]): string {
   if (partitions !== null) return partitions;
   const members = memberDefinitionView(objects);
   if (members !== null) return members;
+  const commands = commandInfoView(objects);
+  if (commands !== null) return commands;
+  const processes = processView(objects);
+  if (processes !== null) return processes;
   const keys = Object.keys(objects[0]);
   const defaultCols = pickDefaultColumns(keys);
   if (defaultCols) {
     const columns = defaultCols.join(', ');
     const certificates = certificateParents(objects);
     if (certificates !== null) {
-      return certificates.map(group => `\n\n   PSParentPath: ${group.parent}\n${formatTable(group.rows, columns)}`).join('');
+      return certificates.map(group => `\n\n   PSParentPath: ${group.parent}\n${certificateTable(group.rows)}`).join('');
     }
-    const directories = filesystemDirectories(objects);
-    if (directories === null) return formatTable(objects, columns);
-    return directories.map(group => `\n\n    Directory: ${group.directory}\n${formatTable(group.rows, columns)}`).join('');
+    return fileSystemChildrenView(objects) ?? formatTable(objects, columns);
   }
-  if (keys.length <= 4 && !documentedAsList(keys)) return formatTable(objects, '');
-  return formatList(objects, '');
+  return null;
 }
 
 const DOCUMENTED_LIST_VIEWS: readonly (readonly string[])[] = [
   ['usesuffixsearchlist', 'usedevolution'],
   ['enable', 'list'],
+  ['localaddress', 'remoteaddress'],
+  ['online', 'restartneeded'],
 ];
+
+export const WINDOWS_CAPABILITY_TYPE = 'Microsoft.Dism.Commands.BasicCapabilityObject';
+
 
 function documentedAsList(keys: string[]): boolean {
   const lower = new Set(keys.map(key => key.toLowerCase()));
@@ -783,27 +896,8 @@ function memberDefinitionView(objects: PSObject[]): string | null {
 }
 
 function matchInfoView(objects: PSObject[]): string | null {
-  const lower = new Set(Object.keys(objects[0]).map(k => k.toLowerCase()));
-  for (const key of ['line', 'linenumber', 'pattern', 'path', 'filename', 'ignorecase']) {
-    if (!lower.has(key)) return null;
-  }
-  const rows: string[] = [];
-  for (const entry of objects) {
-    const match = entry as Record<string, unknown>;
-    const stream = match.Path === 'InputStream';
-    const number = Number(match.LineNumber);
-    const context = match.Context as { PreContext: string[]; PostContext: string[] } | null;
-    const render = (text: string, at: number, marker: string): string =>
-      stream ? `${marker}${text}` : `${marker}${String(match.Path)}:${at}:${text}`;
-    if (context !== null && context !== undefined) {
-      context.PreContext.forEach((text, i) => rows.push(render(text, number - context.PreContext.length + i, '  ')));
-      rows.push(render(String(match.Line), number, '> '));
-      context.PostContext.forEach((text, i) => rows.push(render(text, number + 1 + i, '  ')));
-    } else {
-      rows.push(render(String(match.Line), number, ''));
-    }
-  }
-  return rows.join('\n');
+  if (!objects.every(isMatchInfo)) return null;
+  return objects.map(match => matchInfoText(match, searchedFromOf(match))).join('\n');
 }
 
 /**
@@ -826,6 +920,21 @@ function partitionDiskGroups(objects: PSObject[]): string | null {
     .join('\n');
 }
 
+const THUMBPRINT_WIDTH = 41;
+const CERTIFICATE_SUBJECT_WIDTH = 20;
+
+function certificateTable(rows: PSObject[]): string {
+  const cell = (text: string, width: number): string => `${text.length > width ? `${text.slice(0, width - 1)}…` : padToWidth(text, width)} `;
+  const line = (thumbprint: string, subject: string, usages: string): string =>
+    `${cell(thumbprint, THUMBPRINT_WIDTH)}${cell(subject, CERTIFICATE_SUBJECT_WIDTH)}${usages}`.trimEnd();
+  const body = rows.map((row) => {
+    const usages = (row.EnhancedKeyUsageList as unknown as Array<{ FriendlyName: string }> | undefined) ?? [];
+    const names = usages.map((usage) => usage.FriendlyName);
+    return line(String(row.Thumbprint ?? ''), String(row.Subject ?? ''), names.length > 1 ? `{${names.join(', ')}}` : names.join(''));
+  });
+  return ['', line('Thumbprint', 'Subject', 'EnhancedKeyUsageList'), line('----------', '-------', '--------------------'), ...body].join('\n');
+}
+
 function certificateParents(objects: PSObject[]): Array<{ parent: string; rows: PSObject[] }> | null {
   const key = Object.keys(objects[0]).find(candidate => candidate.toLowerCase() === 'psparentpath');
   const lower = new Set(Object.keys(objects[0]).map(candidate => candidate.toLowerCase()));
@@ -836,6 +945,12 @@ function certificateParents(objects: PSObject[]): Array<{ parent: string; rows: 
     groups.set(parent, [...(groups.get(parent) ?? []), object]);
   }
   return [...groups].map(([parent, rows]) => ({ parent, rows }));
+}
+
+function fileSystemChildrenView(objects: PSObject[]): string | null {
+  const directories = filesystemDirectories(objects);
+  if (directories === null) return null;
+  return directories.map(group => `\n\n    Directory: ${group.directory}\n${fileSystemChildrenTable(group.rows)}`).join('');
 }
 
 function filesystemDirectories(objects: PSObject[]): Array<{ directory: string; rows: PSObject[] }> | null {
@@ -897,10 +1012,6 @@ function serverManagerView(objects: PSObject[]): string | null {
   return null;
 }
 
-export function hasDefaultColumns(obj: PSObject): boolean {
-  return pickDefaultColumns(Object.keys(obj)) !== null;
-}
-
 function pickDefaultColumns(keys: string[]): string[] | null {
   const lower = new Set(keys.map((k) => k.toLowerCase()));
   // Volume (Get-Volume) and Disk (Get-Disk): real PowerShell renders both
@@ -922,6 +1033,18 @@ function pickDefaultColumns(keys: string[]): string[] | null {
   // column alone; ProviderPath / Provider / Drive stay reachable to scripts.
   if (lower.has('path') && lower.has('providerpath') && lower.has('provider')) {
     return ['Path'];
+  }
+  if (lower.has('sharestate') && lower.has('scopename') && lower.has('path') && lower.has('sharetype')) {
+    return ['Name', 'ScopeName', 'Path', 'Description'];
+  }
+  if (lower.has('accesscontroltype') && lower.has('accessright') && lower.has('scopename')) {
+    return ['Name', 'ScopeName', 'AccountName', 'AccessControlType', 'AccessRight'];
+  }
+  if (lower.has('sessionid') && lower.has('clientcomputername') && lower.has('clientusername') && lower.has('numopens')) {
+    return ['SessionId', 'ClientComputerName', 'ClientUserName', 'NumOpens'];
+  }
+  if (lower.has('servername') && lower.has('sharename') && lower.has('credential') && lower.has('dialect')) {
+    return ['ServerName', 'ShareName', 'UserName', 'Credential', 'Dialect', 'NumOpens'];
   }
   if (lower.has('zonescope') && lower.has('filename') && lower.has('zonename')) {
     return ['ZoneScope', 'FileName'];
@@ -949,11 +1072,6 @@ function pickDefaultColumns(keys: string[]): string[] | null {
   if (lower.has('status') && lower.has('name') && lower.has('displayname')) {
     return ['Status', 'Name', 'DisplayName'];
   }
-  if (lower.has('handles') && lower.has('id') && lower.has('processname')) {
-    return lower.has('username')
-      ? ['Handles', 'WS(K)', 'CPU(s)', 'Id', 'UserName', 'ProcessName']
-      : ['Handles', 'NPM(K)', 'PM(K)', 'WS(K)', 'CPU(s)', 'Id', 'ProcessName'];
-  }
   if (lower.has('macaddress') && lower.has('status') && lower.has('name') && lower.has('interfacedescription')) {
     return ['Name', 'InterfaceDescription', 'ifIndex', 'Status', 'MacAddress', 'LinkSpeed'];
   }
@@ -978,7 +1096,7 @@ function pickDefaultColumns(keys: string[]): string[] | null {
   }
   // LocalGroup: Name, Description (real PS hides SID/Members in the default
   // table, surfacing them only on Format-List or property access).
-  if (lower.has('sid') && lower.has('members') && lower.has('name') && lower.has('description')) {
+  if (lower.has('sid') && lower.has('members') && lower.has('name') && lower.has('description') && !lower.has('distinguishedname')) {
     return ['Name', 'Description'];
   }
   // PSDrive: Name, Used (GB), Free (GB), Provider, Root
@@ -1272,22 +1390,6 @@ function tokenizeArgs(args: string): string[] {
 // ─── Structured cmdlet output builders ───────────────────────────
 // These return PSObject[] for use in pipelines.
 
-export function buildProcessObjects(): PSObject[] {
-  return [
-    { Handles: 52,   'NPM(K)': 5,  'PM(K)': 2036,   'WS(K)': 3556,   'CPU(s)': 0.02,  Id: 5120, SI: 1, ProcessName: 'cmd' },
-    { Handles: 186,  'NPM(K)': 12, 'PM(K)': 7032,   'WS(K)': 13568,  'CPU(s)': 0.08,  Id: 5132, SI: 1, ProcessName: 'conhost' },
-    { Handles: 596,  'NPM(K)': 18, 'PM(K)': 3256,   'WS(K)': 6144,   'CPU(s)': 3.45,  Id: 472,  SI: 0, ProcessName: 'csrss' },
-    { Handles: 1258, 'NPM(K)': 35, 'PM(K)': 78320,  'WS(K)': 98816,  'CPU(s)': 24.56, Id: 1024, SI: 1, ProcessName: 'dwm' },
-    { Handles: 2456, 'NPM(K)': 89, 'PM(K)': 112640, 'WS(K)': 165888, 'CPU(s)': 45.23, Id: 2848, SI: 1, ProcessName: 'explorer' },
-    { Handles: 856,  'NPM(K)': 23, 'PM(K)': 12288,  'WS(K)': 15360,  'CPU(s)': 1.23,  Id: 636,  SI: 0, ProcessName: 'lsass' },
-    { Handles: 416,  'NPM(K)': 14, 'PM(K)': 6144,   'WS(K)': 9216,   'CPU(s)': 0.98,  Id: 620,  SI: 0, ProcessName: 'services' },
-    { Handles: 53,   'NPM(K)': 3,  'PM(K)': 512,    'WS(K)': 1280,   'CPU(s)': 0.05,  Id: 340,  SI: 0, ProcessName: 'smss' },
-    { Handles: 648,  'NPM(K)': 22, 'PM(K)': 18432,  'WS(K)': 24576,  'CPU(s)': 2.34,  Id: 784,  SI: 0, ProcessName: 'svchost' },
-    { Handles: 423,  'NPM(K)': 15, 'PM(K)': 10240,  'WS(K)': 14336,  'CPU(s)': 1.56,  Id: 836,  SI: 0, ProcessName: 'svchost' },
-    { Handles: 188,  'NPM(K)': 0,  'PM(K)': 144,    'WS(K)': 1024,   'CPU(s)': 0.00,  Id: 4,    SI: 0, ProcessName: 'System' },
-    { Handles: 108,  'NPM(K)': 5,  'PM(K)': 2560,   'WS(K)': 4608,   'CPU(s)': 0.12,  Id: 548,  SI: 0, ProcessName: 'wininit' },
-  ];
-}
 
 export function buildServiceObjects(): PSObject[] {
   return [

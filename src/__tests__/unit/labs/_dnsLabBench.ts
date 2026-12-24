@@ -1,3 +1,4 @@
+import { bytesToBinaryString } from '@/crypto/encoding';
 import { useNetworkStore } from '@/store/networkStore';
 import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { resetCounters, MACAddress } from '@/network/core/types';
@@ -11,6 +12,8 @@ import { buildDnsAgenceBancaire } from '@/labs/dnsAgenceBancaire/build';
 
 export const WATCHED = ['PC-GUICHET1', 'PC-GUICHET2', 'PC-CONSEILLER', 'DC1', 'DNS-RES', 'ROOT-NS', 'TLD-NS', 'NS1-BANK'] as const;
 export type Watched = typeof WATCHED[number];
+
+const CHRONY_POOL_QUESTION = '\x04pool\x03ntp\x03org';
 
 export interface Bench {
   readonly asked: (device: Watched, shell: 'ps' | 'sh', line: string) => Promise<{ output: string; sent: Record<Watched, number>; received: Record<Watched, number> }>;
@@ -37,6 +40,7 @@ export async function bench(): Promise<Bench> {
         if (tapped.iface === 'lo') return;
         const frame = decodeEthernetFrame(tapped.frame, tapped.iface, tapped.direction, tapped.at, tapped.atMicros);
         if (frame.l4 !== 'udp' || frame.dstPort !== 53) return;
+        if (bytesToBinaryString(Uint8Array.from(frame.raw)).includes(CHRONY_POOL_QUESTION)) return;
         if (tapped.direction === 'out') sent[name]++;
         else received[name]++;
       });

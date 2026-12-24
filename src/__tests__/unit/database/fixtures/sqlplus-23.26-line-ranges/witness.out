@@ -1,0 +1,25 @@
+  1  select 1 a
+  2  , 3 c
+  3  , 4 d
+  4  , 5 e
+  5* from dual
+  1  select 1 a
+  2  , 3 c
+  3  , 4 d
+  4* , 5 e
+  2  , 3 c
+  3* , 4 d
+  3* , 4 d
+  4* , 5 e
+  3* , 4 d
+SP2-0226: Invalid line number
+  4* , 5 e
+  1  select 1 a
+  2  , 3 c
+  3* , 4 d
+, 4 d
+    *
+ERROR at line 3:
+ORA-00923: FROM keyword not found where expected
+
+

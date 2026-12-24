@@ -63,7 +63,7 @@ async function laboratoire() {
     'edit "port1"', 'set mode static',
     'set ip 192.168.1.1 255.255.255.0', 'set allowaccess ping', 'next', 'end');
 
-  await runOn(poste, ['ip link set eth0 up']);
+  await runOn(poste, ['sudo ip link set eth0 up']);
 
   return { fw, sh, poste };
 }
@@ -101,7 +101,7 @@ describe('config system dhcp server', () => {
     const { sh, poste } = await laboratoire();
     serveurDhcp(sh);
 
-    await runOn(poste, ['dhclient eth0']);
+    await runOn(poste, ['sudo dhclient eth0']);
 
     const adresses = await poste.executeCommand('ip -4 addr show eth0');
     expect(adresses).toMatch(/192\.168\.1\.(1[0-4][0-9]|150|100)/);
@@ -111,7 +111,7 @@ describe('config system dhcp server', () => {
     const { sh, poste } = await laboratoire();
     serveurDhcp(sh);
 
-    await runOn(poste, ['dhclient eth0']);
+    await runOn(poste, ['sudo dhclient eth0']);
 
     expect(await poste.executeCommand('ip route')).toMatch(/default via 192\.168\.1\.1/);
     expect(await poste.executeCommand('cat /etc/resolv.conf'))
@@ -121,7 +121,7 @@ describe('config system dhcp server', () => {
   it('`execute dhcp lease-list` montre le bail reellement attribue', async () => {
     const { sh, poste } = await laboratoire();
     serveurDhcp(sh);
-    await runOn(poste, ['dhclient eth0']);
+    await runOn(poste, ['sudo dhclient eth0']);
 
     const vue = sh.execute('execute dhcp lease-list');
     expect(vue).toMatch(/192\.168\.1\.1[0-5][0-9]/);
@@ -131,12 +131,12 @@ describe('config system dhcp server', () => {
   it('`set status disable` eteint vraiment le service', async () => {
     const { sh, poste } = await laboratoire();
     serveurDhcp(sh);
-    await runOn(poste, ['dhclient eth0']);
+    await runOn(poste, ['sudo dhclient eth0']);
     expect(await poste.executeCommand('ip -4 addr show eth0'))
       .toMatch(/192\.168\.1\.1[0-5][0-9]/);
 
     run(sh, 'config system dhcp server', 'edit 1', 'set status disable', 'next', 'end');
-    await runOn(poste, ['dhclient -r eth0', 'dhclient eth0']);
+    await runOn(poste, ['sudo dhclient -r eth0', 'sudo dhclient eth0']);
 
     expect(await poste.executeCommand('ip -4 addr show eth0'))
       .not.toMatch(/192\.168\.1\.1[0-5][0-9]/);
@@ -148,7 +148,7 @@ describe('config system dhcp server', () => {
       'set interface "port1"', 'set default-gateway 192.168.1.1',
       'set netmask 255.255.255.0', 'next', 'end');
 
-    await runOn(poste, ['dhclient eth0']);
+    await runOn(poste, ['sudo dhclient eth0']);
 
     expect(await poste.executeCommand('ip -4 addr show eth0')).not.toMatch(/192\.168\.1\.1[0-9][0-9]/);
   });
@@ -167,12 +167,12 @@ describe('config system dhcp server', () => {
 
     run(sh, 'config system interface', 'edit "port1"', 'set mode static',
       'set ip 192.168.1.1 255.255.255.0', 'next', 'end');
-    await runOn(poste, ['ip link set eth0 up']);
-    await runOn(second, ['ip link set eth0 up']);
+    await runOn(poste, ['sudo ip link set eth0 up']);
+    await runOn(second, ['sudo ip link set eth0 up']);
     serveurDhcp(sh);
 
-    await runOn(poste, ['dhclient eth0']);
-    await runOn(second, ['dhclient eth0']);
+    await runOn(poste, ['sudo dhclient eth0']);
+    await runOn(second, ['sudo dhclient eth0']);
 
     const un = await poste.executeCommand('ip -4 addr show eth0');
     const deux = await second.executeCommand('ip -4 addr show eth0');

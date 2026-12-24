@@ -148,7 +148,7 @@ describe('Scénario 4 — le journal du planificateur', () => {
   // Le nom de canal est entre guillemets : l'analyseur d'arguments
   // PowerShell coupe un mot nu sur `/`, et rendrait « Microsoft-Windows-
   // TaskScheduler ». C'est un défaut de l'analyseur, commun à tous les
-  // canaux — `Microsoft-Windows-PowerShell/Operational` a le même — et
+  // canaux — `PowerShellCore/Operational` a le même — et
   // non du planificateur ; le vrai PowerShell accepte les deux formes.
   const lire = (pc: WindowsPC) => pc.executeCommand(
     "powershell -Command \"Get-WinEvent -LogName 'Microsoft-Windows-TaskScheduler/Operational'\"");
@@ -204,7 +204,7 @@ describe('Scénario 5 — les déclencheurs disent ce qu\'on leur a demandé', (
     expect(out).toMatch(/Daily *: True/);
     expect(out).toMatch(/Once *: False/);
     // `3am` était lu par `new Date()`, qui rendait une date de 2001.
-    expect(out).toContain('3:00 AM');
+    expect(out).toContain('3:00:00 AM');
   });
 
   it('`-Weekly` et `-AtStartup` aussi', async () => {

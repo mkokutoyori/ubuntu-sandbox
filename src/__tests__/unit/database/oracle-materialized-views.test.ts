@@ -7,7 +7,7 @@
  *
  * Now: the defining query is executed into a real container table
  * (BUILD IMMEDIATE), the dictionary side lives in the catalog
- * (DBA_MVIEWS), DML on a base table flips STALENESS to STALE, and
+ * (DBA_MVIEWS), DML on a base table flips STALENESS to NEEDS_COMPILE at COMMIT, and
  * DBMS_MVIEW.REFRESH re-executes the query (back to FRESH).
  */
 
@@ -48,9 +48,9 @@ describe('CREATE MATERIALIZED VIEW builds a queryable container', () => {
     expect(out).toMatch(/FRESH/);
   });
 
-  it('rejects a duplicate name with ORA-00955', () => {
+  it('rejects a duplicate name with ORA-12006 on 19c', () => {
     run('CREATE MATERIALIZED VIEW hr.dup_mv AS SELECT * FROM hr.emp;');
-    expect(run('CREATE MATERIALIZED VIEW hr.dup_mv AS SELECT * FROM hr.emp;')).toMatch(/ORA-00955/);
+    expect(run('CREATE MATERIALIZED VIEW hr.dup_mv AS SELECT * FROM hr.emp;')).toMatch(/ORA-12006/);
   });
 
   it('BUILD DEFERRED creates an empty, UNUSABLE container', () => {
@@ -69,7 +69,8 @@ describe('staleness and DBMS_MVIEW.REFRESH', () => {
     // Snapshot unchanged…
     expect(run('SELECT n FROM hr.snap_mv;')).toMatch(/\b3\b/);
     // …but the dictionary knows it is stale.
-    expect(run("SELECT staleness FROM dba_mviews WHERE mview_name = 'SNAP_MV';")).toMatch(/STALE/);
+    run('COMMIT;');
+    expect(run("SELECT staleness FROM dba_mviews WHERE mview_name = 'SNAP_MV';")).toMatch(/NEEDS_COMPILE/);
   });
 
   it('REFRESH re-executes the defining query and restores FRESH', () => {
@@ -83,8 +84,8 @@ describe('staleness and DBMS_MVIEW.REFRESH', () => {
     expect(run("SELECT staleness FROM dba_mviews WHERE mview_name = 'R_MV';")).toMatch(/FRESH/);
   });
 
-  it('REFRESH of an unknown MV raises ORA-12003', () => {
-    expect(run("EXEC DBMS_MVIEW.REFRESH('HR.NO_SUCH_MV')")).toMatch(/ORA-12003/);
+  it('REFRESH of an unknown MV raises ORA-20000 wrapping ORA-01031', () => {
+    expect(run("EXEC DBMS_MVIEW.REFRESH('HR.NO_SUCH_MV')")).toMatch(/ORA-20000: ORA-01031: insufficient privileges/);
   });
 });
 
@@ -107,7 +108,7 @@ describe('REFRESH ON COMMIT', () => {
     expect(run('SELECT n FROM hr.oc_mv;')).toMatch(/\b3\b/);
 
     run("INSERT INTO hr.emp VALUES (4, 'IT', 900);");
-    expect(run("SELECT staleness FROM dba_mviews WHERE mview_name = 'OC_MV';")).toMatch(/STALE/);
+    expect(run("SELECT staleness FROM dba_mviews WHERE mview_name = 'OC_MV';")).toMatch(/\nFRESH/);
     expect(run('SELECT n FROM hr.oc_mv;')).toMatch(/\b3\b/);
 
     run('COMMIT;');
@@ -119,7 +120,7 @@ describe('REFRESH ON COMMIT', () => {
     run('CREATE MATERIALIZED VIEW hr.od_mv REFRESH COMPLETE ON DEMAND AS SELECT COUNT(*) AS n FROM hr.emp;');
     run("INSERT INTO hr.emp VALUES (5, 'HR', 800);");
     run('COMMIT;');
-    expect(run("SELECT staleness FROM dba_mviews WHERE mview_name = 'OD_MV';")).toMatch(/STALE/);
+    expect(run("SELECT staleness FROM dba_mviews WHERE mview_name = 'OD_MV';")).toMatch(/NEEDS_COMPILE/);
     expect(run('SELECT n FROM hr.od_mv;')).toMatch(/\b3\b/);
   });
 
@@ -159,7 +160,7 @@ describe('Materialized view logs and REFRESH FAST', () => {
 
     run("INSERT INTO hr.emp VALUES (7, 'IT', 600);");
     run('COMMIT;');
-    expect(run("SELECT staleness FROM dba_mviews WHERE mview_name = 'FAST_MV';")).toMatch(/STALE/);
+    expect(run("SELECT staleness FROM dba_mviews WHERE mview_name = 'FAST_MV';")).toMatch(/NEEDS_COMPILE/);
 
     run("EXEC DBMS_MVIEW.REFRESH('HR.FAST_MV')");
     expect(run("SELECT staleness FROM dba_mviews WHERE mview_name = 'FAST_MV';")).toMatch(/FRESH/);

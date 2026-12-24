@@ -45,8 +45,8 @@ async function laboratoire() {
   new Cable('lan').connect(pcLan.getPort('eth0')!, fgt.getPort('port2')!);
 
   await taper(pcLan, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
 
   await taper(fgt, [
@@ -172,9 +172,9 @@ describe('TP 19 — OSPF entre le pare-feu et R1', () => {
 
     const vue = await fgt.executeCommand('get router info routing-table ospf');
     expect(vue).not.toMatch(/Command fail|unknown configuration path/i);
-    expect(vue).toContain('O - OSPF');
+    expect(vue).toContain('Routing table for VRF=0');
     expect(vue).not.toMatch(/^C\s+192\.168\.10\.0/m);
-    expect(vue).toMatch(/^O\*E2\s+0\.0\.0\.0\/0 \[110\/10\] via 192\.168\.100\.1, port1, \d\d:\d\d:\d\d$/m);
+    expect(vue).toMatch(/^O\*E2\s+0\.0\.0\.0\/0 \[110\/10\] via 192\.168\.100\.1, port1, \d\d:\d\d:\d\d, \[1\/0\]$/m);
 
     expect(await fgt.executeCommand('get router info routing-table connected'))
       .toMatch(/C\s+192\.168\.10\.0/);

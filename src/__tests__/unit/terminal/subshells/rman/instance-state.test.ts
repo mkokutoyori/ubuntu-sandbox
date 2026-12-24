@@ -27,7 +27,7 @@ function ctxAt(state: Instance): IRmanOracleContext {
       writeFile: () => ok(undefined), readFile: () => ok(new Uint8Array(0)),
       fileExists: () => true, deleteFile: () => ok(undefined), availableBytes: () => 1e10,
     },
-    getDatafiles: () => [],
+    getDatafiles: () => [{ fileNo: 1, path: '/u01/system01.dbf', tablespace: 'SYSTEM' }],
     getSpfileParam: () => undefined,
     getInstanceState: () => state,
   } as unknown as IRmanOracleContext;

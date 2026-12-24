@@ -8,7 +8,7 @@ import {
   type SyslogSeverityName, type SyslogFacilityName,
   createDefaultSyslogConfig, defaultServer,
   shouldForward, bsdTimestamp, syslogSeverityFromNum,
-  SYSLOG_SEVERITY, SYSLOG_FACILITY, syslogTagOf,
+  SYSLOG_SEVERITY, SYSLOG_FACILITY, syslogTagOf, formatBsdSyslog,
 } from './types';
 import {
   IPAddress,
@@ -48,6 +48,10 @@ export interface SyslogHost {
  * pas couter une tentative par message.
  */
 const RECONNEXION_MS = 60_000;
+
+export interface IosRemoteFormat {
+  readonly originId: { readonly mode: 'hostname' | 'ip' | 'ipv6' | 'string'; readonly text?: string } | null;
+}
 
 /** Une connexion TCP vers un collecteur, et ce qui attend qu'elle s'ouvre. */
 interface TcpLien {
@@ -222,6 +226,9 @@ export class SyslogAgent {
             tag: e.payload.tag,
             mnemonic: e.payload.mnemonic,
             message: e.payload.message,
+            rendered: e.payload.rendered,
+            syslogCounter: e.payload.syslogCounter,
+            discardedFor: e.payload.discardedFor,
           });
         },
       ));
@@ -232,6 +239,7 @@ export class SyslogAgent {
   private onLoggingEntry(p: {
     deviceId: string; severity: SyslogSeverityName; tag: string;
     mnemonic?: string; message: string;
+    rendered?: string; syslogCounter?: number; discardedFor?: readonly string[];
   }): void {
     if (!this.config.enabled) return;
     if (this.config.servers.size === 0) return;
@@ -243,8 +251,32 @@ export class SyslogAgent {
         this.dropped(s.ip, 'threshold');
         continue;
       }
-      this.deliver(s, p.severity, tag, p.message);
+      if (p.discardedFor?.includes(s.ip)) continue;
+      const iosLine = this.iosFormat !== null && p.rendered !== undefined
+        ? `<${SYSLOG_FACILITY[s.facility] * 8 + SYSLOG_SEVERITY[p.severity]}>`
+          + `${p.syslogCounter === undefined ? '' : `${p.syslogCounter}: `}${this.iosOrigin(s.ip)}${p.rendered}`
+        : undefined;
+      this.deliver(s, p.severity, tag, p.message, iosLine);
     }
+  }
+
+  private iosFormat: IosRemoteFormat | null = null;
+
+  setIosRemoteFormat(format: IosRemoteFormat | null): void { this.iosFormat = format; }
+
+  private iosOrigin(serverIp: string): string {
+    const origin = this.iosFormat?.originId ?? null;
+    if (origin === null) return '';
+    if (origin.mode === 'hostname') return `${this.host.getHostname()}: `;
+    if (origin.mode === 'string') return `${(origin.text ?? '').replace(/^"(.*)"$/, '$1')}: `;
+    const egress = this.resolveEgress(serverIp);
+    if (origin.mode === 'ip') {
+      const address = egress ? this.sourceIpFor(egress.port) : this.configuredSourceIp();
+      return address === null ? '' : `${address}: `;
+    }
+    const sourcePort = this.config.sourceInterface ? this.host.getPort(this.config.sourceInterface) : egress?.port;
+    const ipv6 = sourcePort?.getIPv6Addresses().find((entry) => entry.origin !== 'link-local')?.address ?? null;
+    return ipv6 === null ? '' : `${ipv6}: `;
   }
 
   /**
@@ -293,7 +325,7 @@ export class SyslogAgent {
       destinationPort: s.port,
       sourcePort: 49152 + ((s.count + 1) & 0x3fff),
       payload,
-      payloadBytes: payload.message.length + payload.tag.length + 32,
+      payloadBytes: formatBsdSyslog(payload).length,
       ...(srcIp ? { source: srcIp } : {}),
     };
     if (this.host.sendUdpDatagram) {
@@ -361,7 +393,24 @@ export class SyslogAgent {
       lien.attente.shift();
       this.dropped(s.ip, 'queue-full');
     }
-    if (lien.ouverture) return;
+    this.ouvrirLien(s, lien);
+    this.compter(s, severity, tag, message);
+  }
+
+  openConnection(ip: string): void {
+    const s = this.config.servers.get(ip);
+    if (!s || s.transport !== 'tcp' || !this.host.openTcpStream) return;
+    let lien = this.liens.get(ip);
+    if (!lien) {
+      lien = { socket: null, attente: [], ouverture: false, enPanne: false, retente: null };
+      this.liens.set(ip, lien);
+    }
+    if (lien.socket || lien.enPanne) return;
+    this.ouvrirLien(s, lien);
+  }
+
+  private ouvrirLien(s: SyslogServer, lien: TcpLien): void {
+    if (!this.host.openTcpStream || lien.ouverture) return;
     lien.ouverture = true;
     const socket = this.host.openTcpStream(s.ip, s.port, {
       onOpen: () => {
@@ -393,7 +442,6 @@ export class SyslogAgent {
       for (const l of lien.attente) socket.send(l);
       lien.attente.length = 0;
     }
-    this.compter(s, severity, tag, message);
   }
 
   private fermerLien(ip: string): void {

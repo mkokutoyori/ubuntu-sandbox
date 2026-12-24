@@ -138,11 +138,12 @@ describe('UTL_FILE handle and error semantics', () => {
     expect(r.message).toMatch(/29280|invalid directory/i);
   });
 
-  test('a filename with a path separator raises ORA-29280', () => {
+  test('the path written in a file name is ignored, as on 19c', () => {
     const r = exec(`DECLARE f UTL_FILE.FILE_TYPE; BEGIN
             f := UTL_FILE.FOPEN('EXT_DIR', 'sub/x.txt', 'W');
           END;`);
-    expect(r.message).toMatch(/29280/);
+    expect(r.message).not.toMatch(/ORA-/);
+    expect(hostFiles.get('/home/oracle/out/x.txt')).toBe('');
   });
 
   test('opening a missing file for read raises ORA-29283', () => {

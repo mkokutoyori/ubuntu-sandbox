@@ -1,0 +1,90 @@
+[
+ {
+  "capture": "whois.pcap",
+  "hex": "5254001235020800273eac3108004500003c7e8940004006c0e80a00020fc0002f3bac9c002b857b590200000000a0027210fb780000020405b40402080aaf6ad3610000000001030306",
+  "texts": {
+   "plain": "IP 10.0.2.15.44188 > 192.0.47.59.43: Flags [S], seq 2239453442, win 29200, options [mss 1460,sackOK,TS val 2943013729 ecr 0,nop,wscale 6], length 0",
+   "verbose": "IP (tos 0x0, ttl 64, id 32393, offset 0, flags [DF], proto TCP (6), length 60)\n    10.0.2.15.44188 > 192.0.47.59.43: Flags [S], cksum 0xfb78 (incorrect -> 0xcc94), seq 2239453442, win 29200, options [mss 1460,sackOK,TS val 2943013729 ecr 0,nop,wscale 6], length 0"
+  }
+ },
+ {
+  "capture": "whois.pcap",
+  "hex": "0800273eac3152540012350208004500002c485d000040063725c0002f3b0a00020f002bac9c00975e01857b59036012ffffb2ed0000020405b40000",
+  "texts": {
+   "plain": "IP 192.0.47.59.43 > 10.0.2.15.44188: Flags [S.], seq 9920001, ack 2239453443, win 65535, options [mss 1460], length 0",
+   "verbose": "IP (tos 0x0, ttl 64, id 18525, offset 0, flags [none], proto TCP (6), length 44)\n    192.0.47.59.43 > 10.0.2.15.44188: Flags [S.], cksum 0xb2ed (correct), seq 9920001, ack 2239453443, win 65535, options [mss 1460], length 0"
+  }
+ },
+ {
+  "capture": "whois.pcap",
+  "hex": "5254001235020800273eac310800450000287e8a40004006c0fb0a00020fc0002f3bac9c002b857b590300975e0250107210fb640000",
+  "texts": {
+   "plain": "IP 10.0.2.15.44188 > 192.0.47.59.43: Flags [.], ack 1, win 29200, length 0",
+   "verbose": "IP (tos 0x0, ttl 64, id 32394, offset 0, flags [DF], proto TCP (6), length 40)\n    10.0.2.15.44188 > 192.0.47.59.43: Flags [.], cksum 0xfb64 (incorrect -> 0x589a), ack 1, win 29200, length 0"
+  }
+ },
+ {
+  "capture": "whois.pcap",
+  "hex": "5254001235020800273eac310800450000357e8b40004006c0ed0a00020fc0002f3bac9c002b857b590300975e0250187210fb7100006578616d706c652e636f6d0d0a",
+  "texts": {
+   "plain": "IP 10.0.2.15.44188 > 192.0.47.59.43: Flags [P.], seq 1:14, ack 1, win 29200, length 13: WHOIS: example.com",
+   "verbose": "IP (tos 0x0, ttl 64, id 32395, offset 0, flags [DF], proto TCP (6), length 53)\n    10.0.2.15.44188 > 192.0.47.59.43: Flags [P.], cksum 0xfb71 (incorrect -> 0xe187), seq 1:14, ack 1, win 29200, length 13: WHOIS, length: 13\n\texample.com"
+  }
+ },
+ {
+  "capture": "whois.pcap",
+  "hex": "0800273eac31525400123502080045000028485e000040063728c0002f3b0a00020f002bac9c00975e02857b59105010ffffca9d0000000000000000",
+  "texts": {
+   "plain": "IP 192.0.47.59.43 > 10.0.2.15.44188: Flags [.], ack 14, win 65535, length 0",
+   "verbose": "IP (tos 0x0, ttl 64, id 18526, offset 0, flags [none], proto TCP (6), length 40)\n    192.0.47.59.43 > 10.0.2.15.44188: Flags [.], cksum 0xca9d (correct), ack 14, win 65535, length 0"
+  }
+ },
+ {
+  "capture": "whois.pcap",
+  "hex": "0800273eac31525400123502080045000111485f00004006363ec0002f3b0a00020f002bac9c00975e02857b59105018ffff4a0c0000252049414e412057484f4953207365727665720a2520666f72206d6f726520696e666f726d6174696f6e206f6e2049414e412c20766973697420687474703a2f2f7777772e69616e612e6f72670a2520546869732071756572792072657475726e65642031206f626a6563740a0a646f6d61696e3a202020202020204558414d504c452e434f4d0a0a6f7267616e69736174696f6e3a20496e7465726e65742041737369676e6564204e756d6265727320417574686f726974790a0a637265617465643a202020202020313939322d30312d30310a736f757263653a2020202020202049414e410a0a",
+  "texts": {
+   "plain": "IP 192.0.47.59.43 > 10.0.2.15.44188: Flags [P.], seq 1:234, ack 14, win 65535, length 233: WHOIS: % IANA WHOIS server",
+   "verbose": "IP (tos 0x0, ttl 64, id 18527, offset 0, flags [none], proto TCP (6), length 273)\n    192.0.47.59.43 > 10.0.2.15.44188: Flags [P.], cksum 0x4a0c (correct), seq 1:234, ack 14, win 65535, length 233: WHOIS, length: 233\n\t% IANA WHOIS server\n\t% for more information on IANA, visit http://www.iana.org\n\t% This query returned 1 object\n\t\n\tdomain:       EXAMPLE.COM\n\t\n\torganisation: Internet Assigned Numbers Authority\n\t\n\tcreated:      1992-01-01\n\tsource:       IANA\n\t"
+  }
+ },
+ {
+  "capture": "whois.pcap",
+  "hex": "5254001235020800273eac310800450000287e8c40004006c0f90a00020fc0002f3bac9c002b857b591000975eeb50107540fb640000",
+  "texts": {
+   "plain": "IP 10.0.2.15.44188 > 192.0.47.59.43: Flags [.], ack 234, win 30016, length 0",
+   "verbose": "IP (tos 0x0, ttl 64, id 32396, offset 0, flags [DF], proto TCP (6), length 40)\n    10.0.2.15.44188 > 192.0.47.59.43: Flags [.], cksum 0xfb64 (incorrect -> 0x5474), ack 234, win 30016, length 0"
+  }
+ },
+ {
+  "capture": "whois.pcap",
+  "hex": "0800273eac315254001235020800450000284860000040063726c0002f3b0a00020f002bac9c00975eeb857b59105011ffffc9b30000000000000000",
+  "texts": {
+   "plain": "IP 192.0.47.59.43 > 10.0.2.15.44188: Flags [F.], seq 234, ack 14, win 65535, length 0",
+   "verbose": "IP (tos 0x0, ttl 64, id 18528, offset 0, flags [none], proto TCP (6), length 40)\n    192.0.47.59.43 > 10.0.2.15.44188: Flags [F.], cksum 0xc9b3 (correct), seq 234, ack 14, win 65535, length 0"
+  }
+ },
+ {
+  "capture": "whois.pcap",
+  "hex": "5254001235020800273eac310800450000287e8d40004006c0f80a00020fc0002f3bac9c002b857b591000975eec50107540fb640000",
+  "texts": {
+   "plain": "IP 10.0.2.15.44188 > 192.0.47.59.43: Flags [.], ack 235, win 30016, length 0",
+   "verbose": "IP (tos 0x0, ttl 64, id 32397, offset 0, flags [DF], proto TCP (6), length 40)\n    10.0.2.15.44188 > 192.0.47.59.43: Flags [.], cksum 0xfb64 (incorrect -> 0x5473), ack 235, win 30016, length 0"
+  }
+ },
+ {
+  "capture": "whois.pcap",
+  "hex": "5254001235020800273eac310800450000287e8e40004006c0f70a00020fc0002f3bac9c002b857b591000975eec50117540fb640000",
+  "texts": {
+   "plain": "IP 10.0.2.15.44188 > 192.0.47.59.43: Flags [F.], seq 14, ack 235, win 30016, length 0",
+   "verbose": "IP (tos 0x0, ttl 64, id 32398, offset 0, flags [DF], proto TCP (6), length 40)\n    10.0.2.15.44188 > 192.0.47.59.43: Flags [F.], cksum 0xfb64 (incorrect -> 0x5472), seq 14, ack 235, win 30016, length 0"
+  }
+ },
+ {
+  "capture": "whois.pcap",
+  "hex": "0800273eac315254001235020800450000284861000040063725c0002f3b0a00020f002bac9c00975eec857b59115010ffffc9b20000000000000000",
+  "texts": {
+   "plain": "IP 192.0.47.59.43 > 10.0.2.15.44188: Flags [.], ack 15, win 65535, length 0",
+   "verbose": "IP (tos 0x0, ttl 64, id 18529, offset 0, flags [none], proto TCP (6), length 40)\n    192.0.47.59.43 > 10.0.2.15.44188: Flags [.], cksum 0xc9b2 (correct), ack 15, win 65535, length 0"
+  }
+ }
+]

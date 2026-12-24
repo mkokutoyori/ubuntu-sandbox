@@ -7,7 +7,7 @@
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
-import { psValueToString, registeredDisplay } from '@/powershell/runtime/PSExpansion';
+import { cultureText, psValueToString, registeredDisplay } from '@/powershell/runtime/PSExpansion';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 // ─── Write-Output / echo ───────────────────────────────────────────────────
@@ -57,7 +57,7 @@ export class WriteHostCmdlet implements ICmdlet {
 
   execute(ctx: CmdletContext): PSValue {
     const flatten = (value: PSValue): string[] =>
-      Array.isArray(value) ? value.flatMap(flatten) : [psValueToString(value)];
+      Array.isArray(value) ? value.flatMap(flatten) : [cultureText(value)];
     const parts: string[] = [];
     for (const p of ctx.positional) parts.push(...flatten(p));
     if (parts.length === 0 && ctx.pipeInput !== null && ctx.pipeInput !== undefined)
@@ -186,7 +186,7 @@ export class OutStringCmdlet implements ICmdlet {
         const rec = it as Record<string, PSValue>;
         return keys.map(k => {
           const kk = Object.keys(rec).find(x => x.toLowerCase() === k.toLowerCase()) ?? k;
-          return padToWidth(psValueToString(rec[kk] ?? ''), w);
+          return padToWidth(cultureText(rec[kk] ?? ''), w);
         }).join(' ');
       });
       text = ['', header, sep, ...rows, ''].join('\n');
@@ -217,5 +217,4 @@ export class OutHostCmdlet implements ICmdlet {
 
 // ─── Out-File / Out-Printer (stubs) ───────────────────────────────────────
 
-export const OutFileCmdlet    = new NoOpWriteCmdlet('out-file');
 export const OutPrinterCmdlet = new NoOpWriteCmdlet('out-printer');

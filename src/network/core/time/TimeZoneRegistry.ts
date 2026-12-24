@@ -1,3 +1,4 @@
+import { civilUtcMs } from './CivilUtc';
 import { TimeZone } from './TimeZone';
 
 export interface LocalParts {
@@ -32,6 +33,8 @@ function formatterFor(zone: TimeZone): Intl.DateTimeFormat {
 const lastParts = new Map<string, { second: number; parts: LocalParts }>();
 
 export function partsAt(zone: TimeZone, atMs: number): LocalParts {
+  if (zone.rule !== null) return partsAt(TimeZone.UTC, atMs + zone.rule.offsetSecondsAt(atMs) * 1000);
+
   const second = Math.floor(atMs / 1000);
   const remembered = lastParts.get(zone.name);
   if (remembered && remembered.second === second) return remembered.parts;
@@ -59,22 +62,26 @@ export function partsAtOffset(offsetMinutes: number, atMs: number): LocalParts {
   return partsAt(TimeZone.UTC, atMs + offsetMinutes * 60_000);
 }
 
-export function offsetMinutesAt(zone: TimeZone, atMs: number): number {
+export function offsetSecondsAt(zone: TimeZone, atMs: number): number {
   const local = partsAt(zone, atMs);
-  const asUtc = Date.UTC(
+  const asUtc = civilUtcMs(
     local.year, local.month - 1, local.day,
     local.hour, local.minute, local.second,
   );
-  return Math.round((asUtc - Math.floor(atMs / 1000) * 1000) / 60_000);
+  return asUtc / 1000 - Math.floor(atMs / 1000);
+}
+
+export function offsetMinutesAt(zone: TimeZone, atMs: number): number {
+  return Math.round(offsetSecondsAt(zone, atMs) / 60);
 }
 
 export function localMsAt(zone: TimeZone, atMs: number): number {
-  return atMs + offsetMinutesAt(zone, atMs) * 60_000;
+  return atMs + offsetSecondsAt(zone, atMs) * 1000;
 }
 
 export function utcMsForLocal(zone: TimeZone, localMs: number): number {
-  const guess = localMs - offsetMinutesAt(zone, localMs) * 60_000;
-  return localMs - offsetMinutesAt(zone, guess) * 60_000;
+  const guess = localMs - offsetSecondsAt(zone, localMs) * 1000;
+  return localMs - offsetSecondsAt(zone, guess) * 1000;
 }
 
 export function standardOffsetMinutes(zone: TimeZone, atMs: number): number {
@@ -86,6 +93,7 @@ export function standardOffsetMinutes(zone: TimeZone, atMs: number): number {
 }
 
 export function isDaylightSavingAt(zone: TimeZone, atMs: number): boolean {
+  if (zone.rule !== null) return zone.rule.isSummerAt(atMs);
   return offsetMinutesAt(zone, atMs) > standardOffsetMinutes(zone, atMs);
 }
 

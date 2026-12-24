@@ -147,7 +147,7 @@ chmod +x /tmp/impact-dns.sh`);
 
     it('l\'accès par IP directe continue de fonctionner', async () => {
       dns.dnsService.stop();
-      expect(await run('ping -c 2 192.168.10.10')).toContain('0% packet loss');
+      expect(await run('ping -c 2 192.168.10.10')).toMatch(/(?<![0-9])0% packet loss/);
     }, LONG);
 
     it('le script d\'impact distingue une panne de SERVICE d\'une panne RÉSEAU (code 2)', async () => {

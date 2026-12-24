@@ -13,6 +13,9 @@
  * hostmaster.version.bind. 0 28800 7200 604800 86400`) in the authority section.
  * Measured before the change (git stash push -- src/network src/powershell): 9 of the 12 tests fall (the changed file was not reloaded without a new serial, the message said `zone reload successful`, a file broken after
  * its load answered `rndc: 'reload' failed` instead of `queued`, flushname and flushtree did not exist, version.bind said `bind-simulator` and the version option was not read); the 3 WITNESSes (what the fixtures hold) pass either way.
+ * `rndc zonestatus` of a primary zone (bin/named/server.c named_server_zonestatus, tag v9.18.12): name, type, files, serial, nodes (empty non-terminals included: 13 for the bank zone as the real
+ * server counted), last loaded (the HTTP date of the load), secure, dynamic [frozen], reconfigurable via modzone; an unknown zone is `not found` + `no matching zone`. Not built: secondary
+ * zones (next refresh, expires), signed zones (inline signing, key maintenance, next resign), `files:` with include files. Discriminated with git stash on src/network: the 3 zonestatus cases fall.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'fs';
@@ -194,5 +197,36 @@ describe('rndc on the cache of the resolver against the real BIND', () => {
     const { resolver } = await resolverLab();
     expect(await resolver.executeCommand('sudo rndc flushname')).toBe(fixture.cache['flushname-without-argument']);
     expect(await resolver.executeCommand('sudo rndc flushtree')).toBe(fixture.cache['flushtree-without-argument']);
+  });
+});
+
+describe('rndc zonestatus on a primary zone against the real BIND', () => {
+  it('prints the lines of named_server_zonestatus (bin/named/server.c 9.18) as the real BIND did for the bank zone', async () => {
+    const { server } = await primaryLab();
+    const shown = (await server.executeCommand('sudo rndc zonestatus banquehorizon.com')).split('\n');
+    const real = fixture.primary['zonestatus'].split('\n');
+    const withoutLoadTime = (lines: readonly string[]): string[] => lines.filter(line => !line.startsWith('last loaded: ') && !line.startsWith('files: ') && !line.startsWith('serial: '));
+    expect(withoutLoadTime(shown)).toEqual(withoutLoadTime(real));
+    expect(shown.find(line => line.startsWith('last loaded: '))).toMatch(/^last loaded: \w{3}, \d{2} \w{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/);
+    expect(shown.find(line => line.startsWith('serial: '))).toBe(real.find(line => line.startsWith('serial: ')));
+  });
+
+  it('an unknown zone and a missing zone name', async () => {
+    const { server } = await primaryLab();
+    expect(await server.executeCommand('sudo rndc zonestatus nozone.example')).toBe("rndc: 'zonestatus' failed: not found\nno matching zone 'nozone.example' in any view");
+    expect(await server.executeCommand('sudo rndc zonestatus')).toBe("rndc: 'zonestatus' failed: unexpected end of input");
+  });
+
+  it('a dynamic zone says so and a frozen one says frozen: yes', async () => {
+    const { server } = await primaryLab();
+    writeRoot(server, '/etc/bind/named.conf', [
+      'options { directory "/var/cache/bind"; recursion no; allow-query { any; }; };',
+      `zone "banquehorizon.com" { type primary; file "${ZONE_FILE}"; allow-update { any; }; };`,
+      '',
+    ].join('\n'));
+    await server.executeCommand('sudo rndc reconfig');
+    expect(await server.executeCommand('sudo rndc zonestatus banquehorizon.com')).toMatch(/\ndynamic: yes\nfrozen: no\nreconfigurable via modzone: no$/);
+    await server.executeCommand('sudo rndc freeze banquehorizon.com');
+    expect(await server.executeCommand('sudo rndc zonestatus banquehorizon.com')).toMatch(/\ndynamic: yes\nfrozen: yes\n/);
   });
 });

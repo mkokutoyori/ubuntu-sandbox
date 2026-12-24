@@ -66,3 +66,36 @@ export async function setupSqlplus(page: Page): Promise<string> {
   await launchSqlplus(page);
   return id;
 }
+
+export async function buildWindowsOracleLab(page: Page): Promise<{ win: string; server: string }> {
+  return page.evaluate(async () => {
+    type Dev = Record<string, unknown>;
+    type StoreState = {
+      addDevice(type: string, x: number, y: number): { id: string };
+      deviceInstances: Map<string, Dev>;
+      addConnection(a: string, b: string, c: string, d: string, t?: string): unknown;
+    };
+    const store = (window as Record<string, unknown>).__networkStore as { getState(): StoreState };
+    const add = (type: string, x: number, y: number) => store.getState().addDevice(type, x, y).id;
+    const inst = (id: string) => store.getState().deviceInstances.get(id) as Dev;
+    const exec = async (id: string, cmd: string) => {
+      const d = inst(id);
+      const fn = d.executeCommand as ((c: string) => Promise<string> | string) | undefined;
+      return fn ? Promise.resolve(fn.call(d, cmd)) : '';
+    };
+    const ports = (id: string) => (inst(id).getPortNames as () => string[])();
+    const eth = (id: string) => ports(id).find((n) => n.startsWith('eth')) ?? ports(id)[0];
+    const sw = add('switch-generic', 450, 80);
+    const server = add('linux-server', 220, 260);
+    const win = add('windows-pc', 520, 260);
+    await exec(server, `sudo ip addr add 10.0.0.2/24 dev ${eth(server)}`);
+    await exec(server, 'id oracle >/dev/null 2>&1 || useradd -m oracle');
+    await exec(server, 'groupadd -f dba');
+    await exec(server, 'usermod -aG dba oracle');
+    await exec(server, 'echo oracle:oracle | chpasswd');
+    await exec(win, `netsh interface ip set address name="${eth(win)}" static 10.0.0.4 255.255.255.0`);
+    store.getState().addConnection(server, eth(server), sw, ports(sw)[0], 'ethernet');
+    store.getState().addConnection(win, eth(win), sw, ports(sw)[1], 'ethernet');
+    return { win, server };
+  });
+}

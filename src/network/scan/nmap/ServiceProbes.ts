@@ -3,6 +3,7 @@ export interface ServiceProbe {
   rarity: number;
   payload: string;
   ports: ReadonlySet<number>;
+  matches?: readonly ServiceMatch[];
 }
 
 export interface ServiceMatch {
@@ -11,6 +12,18 @@ export interface ServiceMatch {
   product?: string;
   version?: string;
   info?: string;
+  ostype?: string;
+  devicetype?: string;
+  cpes?: readonly string[];
+  soft?: boolean;
+}
+
+export interface ServiceIdentification {
+  readonly service: string;
+  readonly version?: string;
+  readonly ostype?: string;
+  readonly devicetype?: string;
+  readonly cpes?: readonly string[];
 }
 
 export const DEFAULT_VERSION_INTENSITY = 7;
@@ -52,8 +65,6 @@ const GET_REQUEST: ServiceProbe = {
     + '13666,13722,14534,15000,17988,18264,31337,40193,50000,55555'),
 };
 
-export const TCP_PROBES: ReadonlyArray<ServiceProbe> = [GET_REQUEST];
-
 const HTTP_MATCHES: ReadonlyArray<ServiceMatch> = [
   {
     service: 'http',
@@ -83,9 +94,98 @@ const HTTP_MATCHES: ReadonlyArray<ServiceMatch> = [
   {
     service: 'http',
     pattern: /^HTTP\/1\.[01][\s\S]*?\r\nServer: Microsoft-IIS\/([-.\w]+)\r\n/,
-    product: 'Microsoft IIS httpd', version: '$1',
+    product: 'Microsoft IIS httpd', version: '$1', ostype: 'Windows',
+  },
+  {
+    service: 'http',
+    pattern: /^HTTP\/1\.1 \d\d\d.*\r\nContent-Type: text\/html(?:; charset=us-ascii)?\r\nServer: Microsoft-HTTPAPI\/([\d.]+)\r\n/,
+    product: 'Microsoft HTTPAPI httpd', version: '$1', info: 'SSDP/UPnP', ostype: 'Windows',
   },
 ];
+
+export const NULL_MATCHES: ReadonlyArray<ServiceMatch> = [
+  {
+    service: 'ftp', pattern: /^220 vsFTPd (.*) ready\.\.\.\r\n/,
+    product: 'vsftpd', version: '$1', cpes: ['cpe:/a:vsftpd:vsftpd:$1'],
+  },
+  {
+    service: 'ftp', pattern: /^220 vsFTPd (.*) ready\.\.\. \[charset=\w+\]\r\n/,
+    product: 'vsftpd', version: '$1', cpes: ['cpe:/a:vsftpd:vsftpd:$1'],
+  },
+  {
+    service: 'ftp', pattern: /^220 ready, dude \(vsFTPd (\d[0-9.]+): beat me, break me\)\r\n/,
+    product: 'vsftpd', version: '$1', ostype: 'Unix', cpes: ['cpe:/a:vsftpd:vsftpd:$1'],
+  },
+  {
+    service: 'ftp', pattern: /^220 \(vsFTPd ([-.\w]+)\)\r\n$/,
+    product: 'vsftpd', version: '$1', ostype: 'Unix', cpes: ['cpe:/a:vsftpd:vsftpd:$1'],
+  },
+  {
+    service: 'ssh', pattern: /^SSH-([\d.]+)-OpenSSH_(?:([\w._-]+)[ -]{1,2}Debian)[ -_]((?:[^\r\n]*?ubuntu)[^\r\n]*)\r\n/,
+    product: 'OpenSSH', version: '$2 Debian $3', info: 'Ubuntu Linux; protocol $1', ostype: 'Linux',
+    cpes: ['cpe:/a:openbsd:openssh:$2', 'cpe:/o:canonical:ubuntu_linux', 'cpe:/o:linux:linux_kernel'],
+  },
+  {
+    service: 'ssh', pattern: /^SSH-([\d.]+)-OpenSSH_(?:([\w._-]+)[ -]{1,2}Ubuntu)[ -_]([^\r\n]+)\r?\n/,
+    product: 'OpenSSH', version: '$2 Ubuntu $3', info: 'Ubuntu Linux; protocol $1', ostype: 'Linux',
+    cpes: ['cpe:/a:openbsd:openssh:$2', 'cpe:/o:canonical:ubuntu_linux', 'cpe:/o:linux:linux_kernel'],
+  },
+  {
+    service: 'ssh', pattern: /^SSH-([\d.]+)-OpenSSH[_-]([\w.]+)\s*\r?\n/i,
+    product: 'OpenSSH', version: '$2', info: 'protocol $1', cpes: ['cpe:/a:openbsd:openssh:$2'],
+  },
+  {
+    service: 'ssh', pattern: /^SSH-(\d[\d.]+)-Cisco-(\d[\d.]+)\r?\n$/,
+    product: 'Cisco SSH', version: '$2', info: 'protocol $1', ostype: 'IOS', cpes: ['cpe:/a:cisco:ssh:$2', 'cpe:/o:cisco:ios'],
+  },
+  {
+    service: 'ssh', pattern: /^SSH-([\d.]+)-HUAWEI-VRP([\d.]+)\r?\n/,
+    product: 'Huawei VRP sshd', info: 'protocol $1', devicetype: 'router', ostype: 'VRP $2', cpes: ['cpe:/o:huawei:vrp:$2'],
+  },
+  {
+    service: 'ssh', pattern: /^SSH-([\d.]+)-HUAWEI-([\d.]+)\r?\n/,
+    product: 'Huawei WAP sshd', version: '$2', info: 'protocol $1', devicetype: 'WAP',
+  },
+  { service: 'ssh', pattern: /^SSH-([\d.]+)-/, info: 'protocol $1', soft: true },
+];
+
+const WINDOWS_CPE = ['cpe:/o:microsoft:windows'] as const;
+
+const TERMINAL_SERVER_MATCHES: ReadonlyArray<ServiceMatch> = [
+  {
+    service: 'ms-wbt-server', pattern: /^\x03\0\0\x0b\x06\xd0\0\0\x12[\s\S]\0$/,
+    product: 'Microsoft Terminal Service', ostype: 'Windows', cpes: WINDOWS_CPE,
+  },
+  { service: 'ms-wbt-server', pattern: /^\x03\0\0\x0b\x06\xd0\0\0\0\0\0/, product: 'xrdp', cpes: ['cpe:/a:jay_sorg:xrdp'] },
+];
+
+const TERMINAL_SERVER_COOKIE: ServiceProbe = {
+  name: 'TerminalServerCookie',
+  rarity: 7,
+  payload: '\x03\0\0*%\xe0\0\0\0\0\0Cookie: mstshash=nmap\r\n\x01\0\x08\0\x03\0\0\0',
+  ports: ports('3388,3389'),
+  matches: [
+    {
+      service: 'ms-wbt-server', pattern: /^\x03\0\0\x13\x0e\xd0\0\0\x124\0\x02[\x07\x0f\x17\x1f\x27\x2f\x37\x3f]\x08\0\x02\0\0\0/,
+      product: 'Microsoft Terminal Services', ostype: 'Windows', cpes: WINDOWS_CPE,
+    },
+    {
+      service: 'ms-wbt-server', pattern: /^\x03\0\0\x0b\x06\xd0\0\0\x124\0$/,
+      product: 'Microsoft Terminal Services', ostype: 'Windows XP', cpes: ['cpe:/o:microsoft:windows_xp'],
+    },
+    ...TERMINAL_SERVER_MATCHES,
+  ],
+};
+
+const TERMINAL_SERVER: ServiceProbe = {
+  name: 'TerminalServer',
+  rarity: 6,
+  payload: '\x03\0\0\x0b\x06\xe0\0\0\0\0\0',
+  ports: ports('515,1028,1068,1503,1720,1935,2040,3388,3389'),
+  matches: TERMINAL_SERVER_MATCHES,
+};
+
+export const TCP_PROBES: ReadonlyArray<ServiceProbe> = [GET_REQUEST, TERMINAL_SERVER_COOKIE, TERMINAL_SERVER];
 
 export function probesForPort(port: number, intensity: number): ServiceProbe[] {
   const matching = TCP_PROBES.filter((p) => p.ports.has(port));
@@ -99,9 +199,9 @@ function expand(template: string | undefined, m: RegExpExecArray): string | unde
 }
 
 export function matchProbeResponse(
-  response: string,
-): { service: string; version?: string } | null {
-  for (const rule of HTTP_MATCHES) {
+  response: string, matches: ReadonlyArray<ServiceMatch> = HTTP_MATCHES,
+): ServiceIdentification | null {
+  for (const rule of matches) {
     const m = rule.pattern.exec(response);
     if (!m) continue;
     const parts = [
@@ -111,6 +211,9 @@ export function matchProbeResponse(
     return {
       service: rule.service,
       version: parts.length > 0 ? parts.join(' ') : undefined,
+      ...(rule.ostype === undefined ? {} : { ostype: expand(rule.ostype, m) }),
+      ...(rule.devicetype === undefined ? {} : { devicetype: rule.devicetype }),
+      ...(rule.cpes === undefined ? {} : { cpes: rule.cpes.map((cpe) => expand(cpe, m) ?? cpe) }),
     };
   }
   return null;

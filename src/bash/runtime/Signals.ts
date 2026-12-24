@@ -7,6 +7,18 @@ const SIGNAL_NAMES = [
   'RTMAX',
 ] as readonly string[];
 
+const SIGNAL_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  HUP: 'Hangup', INT: 'Interrupt', QUIT: 'Quit', ILL: 'Illegal instruction', TRAP: 'Trace/breakpoint trap', ABRT: 'Aborted',
+  BUS: 'Bus error', FPE: 'Floating point exception', KILL: 'Killed', USR1: 'User defined signal 1', SEGV: 'Segmentation fault',
+  USR2: 'User defined signal 2', PIPE: 'Broken pipe', ALRM: 'Alarm clock', TERM: 'Terminated', STKFLT: 'Stack fault',
+  XCPU: 'CPU time limit exceeded', XFSZ: 'File size limit exceeded', VTALRM: 'Virtual timer expired', PROF: 'Profiling timer expired',
+  IO: 'I/O possible', PWR: 'Power failure', SYS: 'Bad system call',
+};
+
+export function signalDescription(name: string): string {
+  return SIGNAL_DESCRIPTIONS[name.replace(/^SIG/, '')] ?? `Unknown signal ${signalNumber(name)}`;
+}
+
 const IGNORED_BY_DEFAULT = new Set(['CHLD', 'CONT', 'URG', 'WINCH']);
 
 export function signalName(spec: string): string | null {

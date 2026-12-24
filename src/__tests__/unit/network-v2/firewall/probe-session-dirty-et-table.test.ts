@@ -99,10 +99,10 @@ async function laboratoire() {
   run(sh, 'config system interface',
     'edit "port1"', 'set mode static', 'set ip 192.168.1.1 255.255.255.0', 'next',
     'edit "port2"', 'set mode static', 'set ip 203.0.113.1 255.255.255.0', 'next', 'end');
-  for (const c of ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']) await poste.executeCommand(c);
-  for (const c of ['ip link set eth0 up', 'ip addr add 203.0.113.10/24 dev eth0',
-    'ip route add default via 203.0.113.1']) await serveur.executeCommand(c);
+  for (const c of ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']) await poste.executeCommand(c);
+  for (const c of ['sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.10/24 dev eth0',
+    'sudo ip route add default via 203.0.113.1']) await serveur.executeCommand(c);
   await serveur.executeCommand('systemctl start nginx');
   return { fw, sh, poste };
 }

@@ -68,6 +68,7 @@ describe('la classification d\'un événement', () => {
 
   it('qe /f:text: un audit d\'échec porte Audit Failure', async () => {
     const dc = new WindowsServer('DC01');
+    await dc.executeCmdCommand('net use \\\\127.0.0.1\\IPC$ /user:Administrator wrong');
     const text = await wevtutil(dc, 'qe Security /q:"*[System[EventID=4625]]" /c:1 /f:text');
     expect(text).toContain('Keyword: Audit Failure');
     expect(text).toContain('Task: Logon');
@@ -149,14 +150,11 @@ describe('effacer un journal', () => {
     expect(xml).toContain('<BackupPath>C:\\Bak\\App.evtx</BackupPath>');
   });
 
-  it('Clear-EventLog et wevtutil cl écrivent la même trace (un seul chemin)', async () => {
-    const viaTool = new WindowsServer('DC01');
-    await wevtutil(viaTool, 'cl Application');
-    const viaCmdlet = new WindowsServer('DC02');
-    await run(powershell(viaCmdlet), 'Clear-EventLog -LogName Application');
-    const count = async (dc: WindowsServer): Promise<string> =>
-      field(await wevtutil(dc, 'gli System'), 'numberOfLogRecords');
-    expect(await count(viaCmdlet)).toBe(await count(viaTool));
+  it('Clear-EventLog is not a PowerShell 7 cmdlet, and wevtutil cl is the one path that clears', async () => {
+    const dc = new WindowsServer('DC01');
+    expect(await run(powershell(dc), 'Clear-EventLog -LogName Application')).toMatch(/not recognized/);
+    await wevtutil(dc, 'cl Application');
+    expect(await wevtutil(dc, 'qe System /q:"*[System[EventID=104]]" /c:1 /f:xml')).toContain('<Channel>Application</Channel>');
   });
 });
 
@@ -239,12 +237,12 @@ describe('qe /e /bm /sbm', () => {
 
   it('/sbm puis /bm: la seconde requête reprend après le dernier événement lu', async () => {
     const dc = new WindowsServer('DC01');
-    await wevtutil(dc, 'qe Application /c:2 /f:text /sbm:C:\\bm.xml');
+    await wevtutil(dc, 'qe Application /c:1 /f:text /sbm:C:\\bm.xml');
     expect(String(dc.getFileSystem().readFile('C:\\bm.xml').content)).toMatch(/<Bookmark Channel='Application' RecordId='\d+' IsCurrent='true'\/>/);
     const first = await wevtutil(dc, 'qe Application /f:text');
     const resumed = await wevtutil(dc, 'qe Application /f:text /bm:C:\\bm.xml');
     expect([...resumed.matchAll(/Event\[/g)].length).toBeLessThan([...first.matchAll(/Event\[/g)].length);
-    expect([...resumed.matchAll(/Event\[/g)].length).toBe(4);
+    expect([...resumed.matchAll(/Event\[/g)].length).toBe([...first.matchAll(/Event\[/g)].length - 1);
   });
 });
 

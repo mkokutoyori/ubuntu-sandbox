@@ -143,7 +143,7 @@ async function laboratoire(
     'quit', 'return',
   ]) await ar1.executeCommand(c);
 
-  await poste.executeCommand(`ifconfig eth0 ${POSTE_IP} netmask 255.255.255.0`);
+  await poste.executeCommand(`sudo ifconfig eth0 ${POSTE_IP} netmask 255.255.255.0`);
   return { r1, ar1, poste };
 }
 

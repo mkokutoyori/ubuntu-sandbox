@@ -121,12 +121,17 @@ describe('Expansion — Variable Expansion', () => {
 
   it('expands ${#VAR} as length', () => {
     const env = new Environment({ variables: { X: 'hello' } });
-    expect(expandWord(mkVarRef('X', true, '#'), env)).toBe('5');
+    expect(expandWord({ ...mkVarRef('X', true), length: true }, env)).toBe('5');
   });
 
   it('expands ${#VAR} for empty var', () => {
     const env = new Environment();
-    expect(expandWord(mkVarRef('X', true, '#'), env)).toBe('0');
+    expect(expandWord({ ...mkVarRef('X', true), length: true }, env)).toBe('0');
+  });
+
+  it('expands ${VAR#} as the value with an empty prefix removed, not as its length', () => {
+    const env = new Environment({ variables: { X: 'hello' } });
+    expect(expandWord(mkVarRef('X', true, '#'), env)).toBe('hello');
   });
 });
 

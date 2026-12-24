@@ -1,0 +1,8 @@
+
+SQL_ID        SQL_TEXT
+------------- ------------------------------------------------------------------------------------------------------------------------
+ar0srs02tftzk INSERT INTO T88O (N, S) VALUES (3, :B1 ) RETURNING N INTO :O0
+baaxvb8gd2fy7 LOCK TABLE T88O IN SHARE MODE
+a7cbf7nx6das5 SELECT COUNT(*) FROM T88O WHERE S = :B1
+2y96z41mzyr2p UPDATE T88O SET N = N + 1 WHERE S = :B1 RETURNING N, S INTO :O0 ,:O1
+74chhrhwzrh2b select count(*) from t88o where s = :x /* dynamic */

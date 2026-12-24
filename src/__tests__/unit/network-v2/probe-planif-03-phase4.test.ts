@@ -239,12 +239,13 @@ describe('Scénario 4 — at, atq, atrm, batch (L9)', () => {
 
   it('une heure illisible est refusée, et rien n\'est mis au spool', async () => {
     const pc = await labAt();
-    expect(await pc.executeCommand('echo /bin/true | at nimportequoi')).toBe('Garbled time');
+    expect(await pc.executeCommand('echo /bin/true | at nimportequoi')).toBe('syntax error. Last token seen: n\nGarbled time');
     expect(await pc.executeCommand('atq')).toBe('');
   });
 
   it('`batch` va dans la file b', async () => {
     const pc = await labAt();
+    await pc.executeCommand('sudo systemctl stop atd');
     await pc.executeCommand('echo /bin/true | batch');
     expect(await pc.executeCommand('atq')).toMatch(/\sb\s/);
   });
@@ -266,14 +267,10 @@ describe('Scénario 4 — at, atq, atrm, batch (L9)', () => {
 });
 
 describe('Scénario 5 — une tâche at part vraiment', () => {
-  it('le tour de minute exécute la tâche échue et la retire du spool', async () => {
+  it('atd, prévenu par le signal de at, exécute aussitôt la tâche échue et la retire du spool', async () => {
     const pc = new LinuxPC('linux-pc', 'pc1', 0, 0); pc.powerOn();
     await pc.executeCommand('systemctl start atd');
     await pc.executeCommand('echo "echo parti >> /home/user/t.txt" | at now');
-    expect(await pc.executeCommand('atq')).not.toBe('');
-
-    (pc as unknown as { cronTick(at?: Date): void }).cronTick(new Date(Date.now() + 60_000));
-
     expect(await pc.executeCommand('cat /home/user/t.txt')).toContain('parti');
     // À usage unique : une tâche exécutée ne revient pas.
     expect(await pc.executeCommand('atq')).toBe('');
@@ -340,27 +337,33 @@ describe('Scénario 7 — anacron (L9)', () => {
 
   it('`-d -n` exécute les tâches dues, puis plus rien le même jour', async () => {
     const pc = new LinuxPC('linux-pc', 'pc1', 0, 0); pc.powerOn();
-    const un = await pc.executeCommand('anacron -d -n');
+    const un = await pc.executeCommand('sudo anacron -d -n');
     expect(un).toContain('Anacron 2.3 started on');
     expect(un).toContain("Will run job `cron.daily'");
     expect(un).toContain('Normal exit (3 jobs run)');
 
     // L'horodatage retient le passage : c'est toute la différence avec
     // cron, qui ne rattrape jamais rien.
-    const deux = await pc.executeCommand('anacron -d -n');
+    const deux = await pc.executeCommand('sudo anacron -d -n');
     expect(deux).toContain('Normal exit (0 jobs run)');
   });
 
   it('`-f` force malgré l\'horodatage', async () => {
     const pc = new LinuxPC('linux-pc', 'pc1', 0, 0); pc.powerOn();
-    await pc.executeCommand('anacron -u');
-    expect(await pc.executeCommand('anacron -d -n -f')).toContain("Will run job `cron.daily'");
+    await pc.executeCommand('sudo anacron -u');
+    expect(await pc.executeCommand('sudo anacron -d -n -f')).toContain("Will run job `cron.daily'");
   });
 
   it('`-u` pose les horodatages sans rien exécuter', async () => {
     const pc = new LinuxPC('linux-pc', 'pc1', 0, 0); pc.powerOn();
-    expect(await pc.executeCommand('anacron -u')).toBe('');
-    expect(await pc.executeCommand('anacron -d -n')).toContain('Normal exit (0 jobs run)');
+    expect(await pc.executeCommand('sudo anacron -u')).toBe('');
+    expect(await pc.executeCommand('sudo anacron -d -n')).toContain('Normal exit (0 jobs run)');
+  });
+
+  it('sans les droits de root, l\'horodatage ne s\'ouvre pas (lock.c)', async () => {
+    const pc = new LinuxPC('linux-pc', 'pc1', 0, 0); pc.powerOn();
+    expect(await pc.executeCommand('anacron -d -n; echo $?')).toMatch(
+      /^Anacron 2\.3 started on \S+\nanacron: Can't open timestamp file for job cron\.daily: Permission denied\nanacron: Aborted\n1$/);
   });
 });
 
@@ -386,8 +389,8 @@ describe('Scénario 8 — systemd-analyze calendar (L9)', () => {
   it('`--iterations` donne les échéances suivantes', async () => {
     const out = await pcNeuf().executeCommand(
       'systemd-analyze calendar --iterations=3 "Mon *-*-* 06:00:00"');
-    expect(out).toContain('   Iteration #2: ');
-    expect(out).toContain('   Iteration #3: ');
+    expect(out).toContain('       Iter. #2: ');
+    expect(out).toContain('       Iter. #3: ');
   });
 
   it('une date fixe passée ne revient jamais, et ne dit rien de plus', async () => {
@@ -401,14 +404,14 @@ describe('Scénario 8 — systemd-analyze calendar (L9)', () => {
     expect(out).toContain("Failed to parse calendar specification 'n importe quoi': Invalid argument");
   });
 
-  it('`--base-time` avant l\'échéance dit « left », après dit « ago »', async () => {
+  it('`--base-time` déplace le point de départ, « From now » reste compté depuis maintenant', async () => {
     const pc = pcNeuf();
     expect(await pc.executeCommand(
       'systemd-analyze calendar --base-time="2026-08-02 12:00:00" "*-*-* 18:00:00"'))
-      .toContain('left');
+      .toMatch(/Next elapse: Sun 2026-08-02 18:00:00 UTC\n.*From now: .* ago/);
     expect(await pc.executeCommand(
       'systemd-analyze calendar --base-time="2026-08-02 20:00:00" "*-*-* 18:00:00"'))
-      .toContain('left');
+      .toMatch(/Next elapse: Mon 2026-08-03 18:00:00 UTC\n.*From now: .* ago/);
   });
 
   it('`timespan` convertit en microsecondes et en clair', async () => {

@@ -33,6 +33,10 @@ async function type(session: LinuxTerminalSession, text: string, wait = 20): Pro
   await settle(wait);
 }
 
+async function settleUntil(session: LinuxTerminalSession, expected: string, deadlineMs: number): Promise<void> {
+  for (let waited = 0; waited < deadlineMs && !texts(session).includes(expected); waited += 20) await settle(20);
+}
+
 function terminal(): LinuxTerminalSession {
   return new LinuxTerminalSession('t', new LinuxPC('linux-pc', 'PC1'));
 }
@@ -41,6 +45,7 @@ describe('une boucle shell tourne jusqu à Ctrl-C', () => {
   it('TEMOIN — une boucle bornée se termine seule', async () => {
     const session = terminal();
     await type(session, 'i=0; while [ $i -lt 600 ]; do i=$((i+1)); done; echo done=$i', 200);
+    await settleUntil(session, 'done=600', 3000);
     expect(texts(session).join('\n')).toContain('done=600');
   });
 
@@ -65,7 +70,8 @@ describe('une boucle shell tourne jusqu à Ctrl-C', () => {
 
   it('for ((;;)) n est plus coupée à 100000 tours', async () => {
     const session = terminal();
-    await type(session, 'n=0; for ((;;)); do n=$((n+1)); ((n>110000)) && break; done; echo reached=$n', 4000);
+    await type(session, 'n=0; for ((;;)); do n=$((n+1)); ((n>110000)) && break; done; echo reached=$n', 200);
+    await settleUntil(session, 'reached=110001', 12000);
     expect(texts(session).join('\n')).toContain('reached=110001');
   }, 15000);
 

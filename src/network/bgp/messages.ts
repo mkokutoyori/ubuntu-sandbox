@@ -52,6 +52,7 @@ export const AFI_IPV4 = 1;
 export const SAFI_MPLS_VPN = 128;
 export const AFI_L2VPN = 25;
 export const SAFI_VPLS = 65;
+export const SAFI_EVPN = 70;
 
 export interface BgpAddressFamily {
   readonly afi: number;
@@ -115,6 +116,34 @@ export interface BgpVplsUnreach {
   readonly nlri: readonly BgpVplsNlri[];
 }
 
+export type BgpEvpnRoute =
+  | {
+    readonly routeType: 2; readonly rd: string; readonly esi: string; readonly ethernetTag: number;
+    readonly mac: string; readonly ip?: string; readonly labels: readonly number[];
+  }
+  | { readonly routeType: 3; readonly rd: string; readonly ethernetTag: number; readonly originatorIp: string }
+  | {
+    readonly routeType: 5; readonly rd: string; readonly esi: string; readonly ethernetTag: number;
+    readonly network: string; readonly prefixLength: number; readonly gatewayIp: string; readonly label: number;
+  };
+
+export interface BgpEvpnReach {
+  readonly nextHop: string;
+  readonly routes: readonly BgpEvpnRoute[];
+  readonly attributes: {
+    readonly origin: BgpOrigin;
+    readonly asPath: readonly number[];
+    readonly localPref?: number;
+    readonly routeTargets: readonly string[];
+    readonly routerMac?: string;
+    readonly macMobilitySequence?: number;
+  };
+}
+
+export interface BgpEvpnUnreach {
+  readonly routes: readonly BgpEvpnRoute[];
+}
+
 export interface BgpMpReach {
   readonly afi: number;
   readonly safi: number;
@@ -164,6 +193,8 @@ export interface BgpUpdateMessage {
   readonly mpUnreach?: BgpMpUnreach;
   readonly vplsReach?: BgpVplsReach;
   readonly vplsUnreach?: BgpVplsUnreach;
+  readonly evpnReach?: BgpEvpnReach;
+  readonly evpnUnreach?: BgpEvpnUnreach;
 }
 
 /** KEEPALIVE (RFC 4271 §4.4) — header only; resets the peer's Hold Timer. */
@@ -217,6 +248,22 @@ export const CEASE_SUBCODE = {
   ADMINISTRATIVE_RESET: 4,
   OTHER_CONFIGURATION_CHANGE: 6,
   CONNECTION_COLLISION_RESOLUTION: 7,
+} as const;
+
+/** Message Header Error subcodes (RFC 4271 §6.1). */
+export const BGP_HEADER_ERROR = {
+  CONNECTION_NOT_SYNCHRONIZED: 1,
+  BAD_MESSAGE_LENGTH: 2,
+  BAD_MESSAGE_TYPE: 3,
+} as const;
+
+/** UPDATE Message Error subcodes (RFC 4271 §6.3). */
+export const BGP_UPDATE_ERROR = {
+  MALFORMED_ATTRIBUTE_LIST: 1,
+  ATTRIBUTE_LENGTH_ERROR: 5,
+  OPTIONAL_ATTRIBUTE_ERROR: 9,
+  INVALID_NETWORK_FIELD: 10,
+  MALFORMED_AS_PATH: 11,
 } as const;
 
 /** OPEN Message Error subcodes (RFC 4271 §6.2). */

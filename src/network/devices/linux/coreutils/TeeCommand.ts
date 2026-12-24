@@ -45,7 +45,7 @@ export function runTee(ctx: ShellContext, args: readonly string[], stdin: string
   const refusedAtWrite: string[] = [];
   for (const file of files) {
     const absolute = ctx.vfs.normalizePath(file, ctx.cwd);
-    const refusal = ctx.openRefusal?.(absolute) ?? null;
+    const refusal = ctx.openRefusal?.(absolute, append) ?? null;
     if (refusal !== null) {
       streams.diagnostic(`tee: ${quotef(file)}: ${refusal}`);
       streams.exitCode = 1;
@@ -53,7 +53,7 @@ export function runTee(ctx: ShellContext, args: readonly string[], stdin: string
       continue;
     }
     const written = ctx.vfs.writeFile(absolute, stdin, ctx.uid, ctx.gid, ctx.umask, append);
-    if (!written && ctx.vfs.hasWriter(absolute)) refusedAtWrite.push(`tee: ${quotef(file)}: Invalid argument`);
+    if (!written) refusedAtWrite.push(`tee: ${quotef(file)}: ${ctx.vfs.hasWriter(absolute) ? 'Invalid argument' : 'No space left on device'}`);
   }
   const copied = refusedAtWrite.length === 0 || stdin.endsWith('\n') ? stdin : `${stdin}\n`;
   streams.stdout(copied);

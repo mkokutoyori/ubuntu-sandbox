@@ -16,7 +16,21 @@ export interface RipInterfaceSettings {
 
 export interface KeyChainPatch {
   readonly name: string;
-  readonly keys: ReadonlyArray<{ readonly id: number; readonly key: string }>;
+  readonly keys: ReadonlyArray<{ readonly id: number; readonly key: string; readonly accept?: KeyLifetime; readonly send?: KeyLifetime }>;
+}
+
+export interface KeyLifetime {
+  readonly fromMs: number;
+  readonly untilMs: number;
+}
+
+export interface RipDatabaseRow {
+  readonly code: 'R' | 'Rc' | 'Rs';
+  readonly network: string;
+  readonly nextHop?: string;
+  readonly metric: number;
+  readonly iface: string;
+  readonly remainingSec?: number;
 }
 
 export interface RipConfiguration {
@@ -26,6 +40,7 @@ export interface RipConfiguration {
   readonly passiveInterfaces: readonly string[];
   readonly defaultInformationOriginate: boolean;
   readonly interfaces: readonly RipInterfaceSettings[];
+  readonly redistribute: readonly { readonly source: string; readonly metric: number; readonly routeMap?: string }[];
 }
 
 export interface OspfInterfaceSettings {
@@ -38,6 +53,7 @@ export interface OspfInterfaceSettings {
   readonly networkType: string;
   readonly authentication: string;
   readonly md5Keys: readonly { readonly id: number; readonly key: string }[];
+  readonly bfd: 'global' | 'enable' | 'disable';
 }
 
 export interface OspfArea {
@@ -51,9 +67,13 @@ export interface OspfConfiguration {
   readonly areas: readonly OspfArea[];
   readonly networks: readonly DynamicNetwork[];
   readonly interfaces: readonly OspfInterfaceSettings[];
+  readonly bfd?: boolean;
   readonly passiveInterfaces: readonly string[];
-  readonly redistributeConnected: boolean;
-  readonly redistributeStatic: boolean;
+  readonly defaultInformation: 'enable' | 'always' | 'disable';
+  readonly defaultMetric: number;
+  readonly redistribute: readonly {
+    readonly source: string; readonly metric: number; readonly metricType: 1 | 2; readonly routeMap?: string;
+  }[];
   readonly distributeListIn?: string;
 }
 
@@ -63,6 +83,10 @@ export interface BgpNeighbour {
   readonly weight?: number;
   readonly shutdown?: boolean;
   readonly bfd?: boolean;
+  readonly description?: string;
+  readonly holdTimeSec?: number;
+  readonly keepaliveSec?: number;
+  readonly softReconfiguration?: boolean;
   readonly prefixListIn?: string;
   readonly prefixListOut?: string;
   readonly routeMapIn?: string;
@@ -99,14 +123,28 @@ export interface RouteMapPatch {
   readonly rules: readonly RouteMapRulePatch[];
 }
 
+export interface BgpNetwork extends DynamicNetwork {
+  readonly importCheck: boolean;
+}
+
 export interface BgpConfiguration {
+  readonly dampening?: {
+    readonly suppressLimit: number;
+    readonly reuseLimit: number;
+    readonly reachabilityHalfLifeMin: number;
+    readonly unreachabilityHalfLifeMin: number;
+    readonly maxSuppressMin: number;
+  };
   readonly gracefulRestart?: { readonly restartTimeSec: number; readonly stalePathTimeSec: number; readonly endOnTimerOnly: boolean };
   readonly defaultLocalPreference?: number;
+  readonly logsNeighborChanges?: boolean;
   readonly enabled: boolean;
   readonly asn: number;
   readonly routerId: string;
   readonly neighbours: readonly BgpNeighbour[];
-  readonly networks: readonly DynamicNetwork[];
+  readonly fastExternalFailover: boolean;
+  readonly networks: readonly BgpNetwork[];
+  readonly redistribute: readonly { readonly source: string; readonly routeMap?: string }[];
 }
 
 export const BGP_DEFAULTS: BgpConfiguration = Object.freeze({
@@ -114,7 +152,9 @@ export const BGP_DEFAULTS: BgpConfiguration = Object.freeze({
   asn: 0,
   routerId: '',
   neighbours: Object.freeze([]),
+  fastExternalFailover: true,
   networks: Object.freeze([]),
+  redistribute: Object.freeze([]),
 });
 
 export const RIP_DEFAULTS: RipConfiguration = Object.freeze({
@@ -124,6 +164,7 @@ export const RIP_DEFAULTS: RipConfiguration = Object.freeze({
   networks: Object.freeze([]),
   passiveInterfaces: Object.freeze([]),
   defaultInformationOriginate: false,
+  redistribute: Object.freeze([]),
 });
 
 export const OSPF_DEFAULTS: OspfConfiguration = Object.freeze({
@@ -133,8 +174,9 @@ export const OSPF_DEFAULTS: OspfConfiguration = Object.freeze({
   networks: Object.freeze([]),
   interfaces: Object.freeze([]),
   passiveInterfaces: Object.freeze([]),
-  redistributeConnected: false,
-  redistributeStatic: false,
+  defaultInformation: 'disable',
+  defaultMetric: 10,
+  redistribute: Object.freeze([]),
 });
 
 export interface BgpMessageTally {
@@ -154,6 +196,12 @@ export interface BgpPeerSummary {
   readonly remoteRouterId: string;
   readonly messages: BgpMessageTally;
   readonly tableVersionSent: number;
+  readonly prefixesAnnounced?: number;
+  readonly prefixesInRib?: number;
+  readonly routeMapIn?: string;
+  readonly description?: string;
+  readonly holdTimeSec?: number;
+  readonly keepaliveSec?: number;
 }
 
 
@@ -240,4 +288,19 @@ export interface OspfInterfaceFacts {
   readonly passive: boolean;
   readonly neighbourCount: number;
   readonly adjacentCount: number;
+}
+
+export interface BgpAdvertisedRoutes {
+  readonly routerId: string;
+  readonly tableVersion: number;
+  readonly routes: ReadonlyArray<{
+    readonly nlri: { readonly network: string; readonly prefixLength: number };
+    readonly attrs: {
+      readonly origin: string;
+      readonly asPath: readonly number[];
+      readonly nextHop: string;
+      readonly med?: number;
+      readonly localPref?: number;
+    };
+  }>;
 }

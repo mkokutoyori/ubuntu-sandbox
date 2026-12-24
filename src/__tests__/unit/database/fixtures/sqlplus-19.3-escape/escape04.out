@@ -1,0 +1,27 @@
+DEFINE V	       = "mn" (CHAR)
+mn
+\
+t u
+old   1: select '&w\&w' v
+new   1: select 'W&w' v
+
+V
+---
+W&w
+
+  1  select '&w\&w' v
+  2  from dual
+  3* where '\&w' = '\&w'
+
+V
+-
+z
+
+
+V
+---
+k
+l
+
+
+done

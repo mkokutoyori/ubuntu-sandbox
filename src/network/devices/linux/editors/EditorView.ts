@@ -74,6 +74,7 @@ export interface NanoEditorView extends EditorViewBase {
 
 export interface LessEditorView extends EditorViewBase {
   readonly kind: 'less';
+  readonly exitNotice?: string;
   readonly screen: EditorScreen;
 }
 

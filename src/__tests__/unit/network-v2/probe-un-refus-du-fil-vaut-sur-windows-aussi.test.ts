@@ -94,7 +94,7 @@ async function lab(allowed: string): Promise<{ win: WindowsPC; lin: LinuxPC }> {
   new Cable('b').connect(lin.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
   new Cable('c').connect(r1.getPorts()[0], sw.getPort('FastEthernet0/3')!);
   await win.executeCommand(`netsh interface ip set address "Ethernet0" static ${WIN} 255.255.255.0`);
-  await lin.executeCommand(`ifconfig eth0 ${LIN}`);
+  await lin.executeCommand(`sudo ifconfig eth0 ${LIN}`);
   for (const c of [
     'enable', 'configure terminal', 'hostname R1',
     'interface GigabitEthernet0/0', `ip address ${RTR} 255.255.255.0`, 'no shutdown', 'exit',

@@ -7,7 +7,8 @@
  * promesse etait rendue : `$$` valait le pid du shell (39) au lieu de MainPID
  * (40) et un `ps` lance par le script avait le shell pour parent.
  * 2 cas sur 3 tombent avant le correctif ; le temoin (script lance a la main,
- * son pid differe de celui du shell) passe dans les deux etats.
+ * son pid differe de celui du shell) passe dans les deux etats. L'unite etant finie, le pid
+ * se lit dans ExecMainPID : MainPID vaut 0 des la sortie du programme.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
@@ -28,8 +29,8 @@ async function startUnit(pc: LinuxPC, lines: string[]): Promise<void> {
   await pc.executeCommand('sudo chmod +x /usr/local/bin/unit.sh');
   vfsOf(pc).writeFile('/etc/systemd/system/probe.service',
     ['[Unit]', 'Description=Probe', '[Service]', 'ExecStart=/usr/local/bin/unit.sh', ''].join('\n'), 0, 0, 0o644);
-  await pc.executeCommand('systemctl daemon-reload');
-  await pc.executeCommand('systemctl start probe');
+  await pc.executeCommand('sudo systemctl daemon-reload');
+  await pc.executeCommand('sudo systemctl start probe');
   await settle(50);
 }
 
@@ -41,17 +42,17 @@ beforeEach(() => {
 describe('le script ExecStart est le processus principal de l unite', () => {
   it('$$ vaut MainPID', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1');
-    await startUnit(pc, ['echo $$ > /tmp/unit.pid']);
+    await startUnit(pc, ['echo $$ > /tmp/unit.pid', 'sleep 600']);
 
-    const mainPid = (await pc.executeCommand('systemctl show -p MainPID probe')).trim();
-    expect(mainPid).toBe(`MainPID=${vfsOf(pc).readFile('/tmp/unit.pid')?.trim()}`);
+    const mainPid = (await pc.executeCommand('systemctl show -p ExecMainPID probe')).trim();
+    expect(mainPid).toBe(`ExecMainPID=${vfsOf(pc).readFile('/tmp/unit.pid')?.trim()}`);
   });
 
   it('un processus lance par le script a MainPID pour parent', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1');
-    await startUnit(pc, ['ps -eo pid,ppid,cmd > /tmp/unit.ps']);
+    await startUnit(pc, ['ps -eo pid,ppid,cmd > /tmp/unit.ps', 'sleep 600']);
 
-    const mainPid = (await pc.executeCommand('systemctl show -p MainPID probe')).trim().split('=')[1];
+    const mainPid = (await pc.executeCommand('systemctl show -p ExecMainPID probe')).trim().split('=')[1];
     const psLine = (vfsOf(pc).readFile('/tmp/unit.ps') ?? '').split('\n').find((l) => /\sps -eo pid,ppid,cmd$/.test(l.trim()));
     expect(psLine?.trim().split(/\s+/)[1]).toBe(mainPid);
   });

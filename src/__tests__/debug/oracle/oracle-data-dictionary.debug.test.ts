@@ -258,7 +258,7 @@ describe('debug — Oracle data dictionary', () => {
 
       // ── 19. PARAMETER + version ─────────────────────────────────
       { section: 'parameters', cmd: 'SELECT * FROM v$parameter ORDER BY name FETCH FIRST 50 ROWS ONLY;' },
-      "SELECT name, value FROM v$parameter WHERE ismodified = 'MODIFIED';",
+      "SELECT name, value FROM v$parameter WHERE ismodified = 'SYSTEM_MOD';",
       "SELECT name, value FROM v$parameter WHERE isdefault = 'FALSE' ORDER BY name;",
       "SELECT * FROM v$spparameter ORDER BY name FETCH FIRST 50 ROWS ONLY;",
       "SELECT * FROM v$parameter2 WHERE rownum < 30;",

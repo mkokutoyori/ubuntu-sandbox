@@ -29,12 +29,12 @@ beforeEach(() => {
 // ═══════════════════════════════════════════════════════════════════════
 
 describe('CF-03 — cron logs a reload / firing to syslog', () => {
-  it('installing a crontab while cron runs logs a RELOAD, and ticking logs the CMD', async () => {
+  it('installing a crontab logs crontab\'s REPLACE, and ticking logs the CMD', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1');
     await pc.executeCommand('echo "* * * * * /bin/true" | crontab -');
     let out = await pc.executeCommand('tail -100 /var/log/syslog');
-    expect(out).toMatch(/cron\[\d+\]/i);
-    expect(out).toMatch(/RELOAD \(crontabs\/\w+\)/);
+    expect(out).toMatch(/crontab\[\d+\]: \(\w+\) REPLACE \(\w+\)/);
+    expect(out).not.toMatch(/RELOAD/);
 
     pc.cronTick(new Date(2030, 0, 1, 12, 0));
     out = await pc.executeCommand('tail -100 /var/log/syslog');
@@ -43,7 +43,7 @@ describe('CF-03 — cron logs a reload / firing to syslog', () => {
 
   it('no syslog cron line once the cron service is stopped', async () => {
     const pc = new LinuxPC('linux-pc', 'PC1');
-    await pc.executeCommand('systemctl stop cron');
+    await pc.executeCommand('sudo systemctl stop cron');
     await pc.executeCommand('echo "* * * * * /bin/true" | crontab -');
     pc.cronTick(new Date(2030, 0, 1, 12, 0));
     const out = await pc.executeCommand('tail -100 /var/log/syslog');
@@ -68,10 +68,9 @@ describe('CF-04 — ufw records blocked SSH in /var/log/ufw.log', () => {
     return { pc1, pc2 };
   }
 
-  it('a UFW BLOCK line lands in ufw.log after a denied connection', async () => {
+  it('a UFW BLOCK line lands in ufw.log after a connection the default policy refuses', async () => {
     const { pc1, pc2 } = buildPair();
     await pc2.executeCommand('sudo ufw enable');
-    await pc2.executeCommand('sudo ufw deny 22');
     await pc1.executeCommand('ssh alice@10.0.0.2');
     const log = await pc2.executeCommand('sudo cat /var/log/ufw.log');
     expect(log).toMatch(/\[UFW (BLOCK|REJECT)\]/);

@@ -63,7 +63,7 @@ async function buildLabPki(page: Page): Promise<void> {
     + `  ssl_certificate /etc/ssl/certs/srv.crt;\\n`
     + `  ssl_certificate_key /etc/ssl/private/srv.key;\\n}\\n" `
     + `> /etc/nginx/sites-available/default'`);
-  await typeCmd(page, 'systemctl start nginx');
+  await typeCmd(page, 'echo admin | sudo -S systemctl start nginx');
 }
 
 test.describe('curl --cacert, typed by the operator', () => {

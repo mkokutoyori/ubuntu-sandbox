@@ -7,6 +7,8 @@
  *   - Test-Path, Get-PSDrive
  */
 
+import { installedPackageValues, rollupPackageName } from './updates/InstalledUpdates';
+import { cumulativeUpdate } from './updates/WindowsReleases';
 import { WINDOWS_CULTURES, cultureRegistryValues } from './WindowsRegionalSettings';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
@@ -36,6 +38,25 @@ function seedValue(key: RegistryKey, name: string, value: string | number, type:
   key.values.set(name.toLowerCase(), { name, value, type });
 }
 
+interface ClassicRegistration { readonly log: string; readonly source: string; readonly file: string }
+
+const CLASSIC_REGISTRATIONS: Readonly<Record<string, ClassicRegistration>> = {
+  'msiinstaller': { log: 'Application', source: 'MsiInstaller', file: '%SystemRoot%\\system32\\msimsg.dll' },
+  'service control manager': { log: 'System', source: 'Service Control Manager', file: '%SystemRoot%\\system32\\services.exe' },
+  'securitycenter': { log: 'Application', source: 'SecurityCenter', file: '%SystemRoot%\\System32\\wscsvc.dll' },
+  'microsoft-windows-kernel-general': { log: 'System', source: 'Microsoft-Windows-Kernel-General', file: '%SystemRoot%\\system32\\Microsoft-Windows-System-Events.dll' },
+  'microsoft-windows-kernel-boot': { log: 'System', source: 'Microsoft-Windows-Kernel-Boot', file: '%SystemRoot%\\system32\\Microsoft-Windows-System-Events.dll' },
+  'microsoft-windows-security-auditing': { log: 'Security', source: 'Microsoft-Windows-Security-Auditing', file: '%SystemRoot%\\system32\\adtschema.dll' },
+  'microsoft-windows-time-service': { log: 'System', source: 'Microsoft-Windows-Time-Service', file: '%SystemRoot%\\system32\\w32time.dll' },
+  'microsoft-windows-winlogon': { log: 'Application', source: 'Winlogon', file: '%SystemRoot%\\System32\\winlogon.exe' },
+  'tcpip': { log: 'System', source: 'Tcpip', file: '%SystemRoot%\\System32\\netevent.dll' },
+  'eventlog': { log: 'System', source: 'EventLog', file: '%SystemRoot%\\System32\\netevent.dll' },
+};
+
+export function classicEventSources(): readonly ClassicRegistration[] {
+  return Object.values(CLASSIC_REGISTRATIONS);
+}
+
 // ─── Seed data ───────────────────────────────────────────────────────────────
 
 /** The subset of registry values that differ between a Windows client and a Windows Server install. */
@@ -45,6 +66,8 @@ export interface WindowsProductIdentity {
   releaseId: string;
   editionId: string;
   installationType: 'Client' | 'Server';
+  displayVersion: string;
+  updateBuildRevision: number;
 }
 
 export const WINDOWS_CLIENT_PRODUCT_IDENTITY: WindowsProductIdentity = {
@@ -53,6 +76,8 @@ export const WINDOWS_CLIENT_PRODUCT_IDENTITY: WindowsProductIdentity = {
   releaseId: '2009',
   editionId: 'Professional',
   installationType: 'Client',
+  displayVersion: '23H2',
+  updateBuildRevision: 6649,
 };
 
 export const WINDOWS_SERVER_PRODUCT_IDENTITY: WindowsProductIdentity = {
@@ -61,7 +86,24 @@ export const WINDOWS_SERVER_PRODUCT_IDENTITY: WindowsProductIdentity = {
   releaseId: '2009',
   editionId: 'ServerStandard',
   installationType: 'Server',
+  displayVersion: '21H2',
+  updateBuildRevision: 587,
 };
+
+function seedServicedPackages(windowsCurrentVersion: RegistryKey, product: WindowsProductIdentity): void {
+  const shipped = cumulativeUpdate(product.currentBuildNumber, product.updateBuildRevision);
+  const servicing = makeKey('Component Based Servicing');
+  const packages = makeKey('Packages');
+  windowsCurrentVersion.subkeys.set('component based servicing', servicing);
+  servicing.subkeys.set('packages', packages);
+  if (shipped === null) return;
+  const name = rollupPackageName(shipped.build, shipped.revision);
+  const entry = makeKey(name);
+  packages.subkeys.set(name.toLowerCase(), entry);
+  for (const [value, data] of installedPackageValues(Date.parse(`${shipped.releasedOn}T12:00:00Z`))) {
+    seedValue(entry, value, data, typeof data === 'number' ? 'DWord' : 'String');
+  }
+}
 
 export type RegistryRoot = 'HKLM' | 'HKCU' | 'HKCR' | 'HKU' | 'HKCC';
 
@@ -131,6 +173,14 @@ const FILE_ASSOCIATIONS: ReadonlyArray<readonly [extension: string, progId: stri
   ['.bmp', 'Paint.Picture', null],
 ];
 
+const UAC_POLICY_DEFAULTS: ReadonlyArray<readonly [string, string | number]> = [
+  ['ConsentPromptBehaviorAdmin', 5], ['ConsentPromptBehaviorUser', 3], ['DisableCAD', 0], ['DontDisplayLastUserName', 0],
+  ['EnableInstallerDetection', 1], ['EnableLUA', 1], ['EnableSecureUIAPaths', 1], ['EnableUIADesktopToggle', 0],
+  ['EnableVirtualization', 1], ['FilterAdministratorToken', 0], ['LegalNoticeCaption', ''], ['LegalNoticeText', ''],
+  ['PromptOnSecureDesktop', 1], ['ScForceOption', 0], ['ShutdownWithoutLogon', 0], ['UndockWithoutLogon', 1],
+  ['ValidateAdminCodeSignatures', 0],
+];
+
 function seedClasses(classes: RegistryKey): void {
   for (const [extension, progId, openCommand] of FILE_ASSOCIATIONS) {
     const extensionKey = classes.subkeys.get(extension) ?? makeKey(extension);
@@ -174,12 +224,21 @@ function buildHKLM(product: WindowsProductIdentity): RegistryKey {
   seedValue(currentVersion, 'EditionID', product.editionId);
   seedValue(currentVersion, 'RegisteredOwner', 'User');
   seedValue(currentVersion, 'InstallationType', product.installationType);
+  seedValue(currentVersion, 'CurrentBuild', product.currentBuildNumber);
+  seedValue(currentVersion, 'DisplayVersion', product.displayVersion);
+  seedValue(currentVersion, 'UBR', product.updateBuildRevision, 'DWord');
 
   // HKLM:\SOFTWARE\Microsoft\Windows
   const windows = makeKey('Windows');
   microsoft.subkeys.set('windows', windows);
   const currentVersionWin = makeKey('CurrentVersion');
   windows.subkeys.set('currentversion', currentVersionWin);
+  seedServicedPackages(currentVersionWin, product);
+  const policies = makeKey('Policies');
+  currentVersionWin.subkeys.set('policies', policies);
+  const systemPolicies = makeKey('System');
+  policies.subkeys.set('system', systemPolicies);
+  for (const [name, value] of UAC_POLICY_DEFAULTS) seedValue(systemPolicies, name, value, typeof value === 'number' ? 'DWord' : 'String');
 
   // HKLM:\SOFTWARE\Classes
   const classes = makeKey('Classes');
@@ -204,6 +263,14 @@ function buildHKLM(product: WindowsProductIdentity): RegistryKey {
   const terminalServer = makeKey('Terminal Server');
   control.subkeys.set('terminal server', terminalServer);
   seedValue(terminalServer, 'fDenyTSConnections', 1, 'DWord');
+  const winStations = makeKey('WinStations');
+  terminalServer.subkeys.set('winstations', winStations);
+  const rdpTcp = makeKey('RDP-Tcp');
+  winStations.subkeys.set('rdp-tcp', rdpTcp);
+  seedValue(rdpTcp, 'fEnableWinStation', 1, 'DWord');
+  seedValue(rdpTcp, 'PortNumber', 3389, 'DWord');
+  seedValue(rdpTcp, 'SecurityLayer', 1, 'DWord');
+  seedValue(rdpTcp, 'UserAuthentication', 1, 'DWord');
 
   // HKLM:\HARDWARE
   const hardware = makeKey('HARDWARE');
@@ -629,6 +696,11 @@ export class PSRegistryProvider {
     }
   }
 
+  subkeyNames(path: string): readonly string[] {
+    const address = parseRegistryAddress(path);
+    return address === null ? [] : this.keyView(address)?.subkeys ?? [];
+  }
+
   keyView(address: RegistryAddress): RegistryKeyView | null {
     if (address.root !== 'HKCR') {
       const key = this.plainKey(address, false);
@@ -723,6 +795,28 @@ export class PSRegistryProvider {
     seedValue(key, 'ObjectName', fields.objectName);
     seedValue(key, 'Start', fields.startCode, 'DWord');
     seedValue(key, 'ImagePath', fields.imagePath, 'ExpandString');
+  }
+
+  upsertEventSourceKey(logName: string, source: string): void {
+    const registration = CLASSIC_REGISTRATIONS[source.toLowerCase()];
+    const target = registration ?? { log: logName, source, file: '' };
+    const key = this.ensurePath({ hive: 'HKLM', segments: ['SYSTEM', 'CurrentControlSet', 'Services', 'EventLog', target.log, target.source] });
+    if (target.file !== '' && !key.values.has('eventmessagefile')) seedValue(key, 'EventMessageFile', target.file, 'ExpandString');
+  }
+
+  private eventSourceKey(logName: string, source: string): RegistryKey | null {
+    return this.navigateTo({ hive: 'HKLM', segments: ['SYSTEM', 'CurrentControlSet', 'Services', 'EventLog', logName, source] });
+  }
+
+  isInstalledEventSource(logName: string, source: string): boolean {
+    const key = this.eventSourceKey(logName, source);
+    return key !== null && !key.values.has('customsource');
+  }
+
+  markCustomEventSource(logName: string, source: string, messageFile: string): void {
+    const key = this.ensurePath({ hive: 'HKLM', segments: ['SYSTEM', 'CurrentControlSet', 'Services', 'EventLog', logName, source] });
+    if (!key.values.has('customsource')) seedValue(key, 'CustomSource', 1, 'DWord');
+    if (!key.values.has('eventmessagefile')) seedValue(key, 'EventMessageFile', messageFile, 'ExpandString');
   }
 
   /**

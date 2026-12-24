@@ -4,6 +4,7 @@ export const DEFAULT_SCOPE = 'default';
 export interface DeviceConfKnob {
   readonly name: string;
   readonly initial: number;
+  readonly initialEverywhere?: number;
 }
 
 interface DeviceScope {
@@ -17,7 +18,7 @@ export abstract class DeviceConfScopes {
   private readonly table: Map<string, DeviceScope>;
 
   protected constructor(interfaces: readonly string[], private readonly knobs: readonly DeviceConfKnob[]) {
-    this.everywhere = this.newScope();
+    this.everywhere = this.newScope(true);
     this.defaults = this.newScope();
     this.table = new Map<string, DeviceScope>([[ALL_SCOPE, this.everywhere], [DEFAULT_SCOPE, this.defaults]]);
     for (const name of interfaces) this.addInterface(name);
@@ -83,7 +84,10 @@ export abstract class DeviceConfScopes {
     }
   }
 
-  private newScope(): DeviceScope {
-    return { values: new Map(this.knobs.map((knob) => [knob.name, knob.initial])), written: new Set() };
+  private newScope(everywhere = false): DeviceScope {
+    return {
+      values: new Map(this.knobs.map((knob) => [knob.name, everywhere ? knob.initialEverywhere ?? knob.initial : knob.initial])),
+      written: new Set(),
+    };
   }
 }

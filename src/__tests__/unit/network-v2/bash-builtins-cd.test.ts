@@ -63,7 +63,7 @@ describe('cd builtin', () => {
 
     it('should cd .. to parent directory', () => {
       const env = makeEnv({ PWD: '/home/user/Documents', HOME: '/home/user' });
-      const io = makeIO({ '/home/user': 'directory' });
+      const io = makeIO({ '/home/user': 'directory', '/home/user/Documents': 'directory' });
       const result = executeBuiltin('cd', ['..'], env, noFunctions, io);
       expect(result.exitCode).toBe(0);
       expect(env.get('PWD')).toBe('/home/user');
@@ -102,20 +102,12 @@ describe('cd builtin', () => {
       expect(result.stderr).toBe('bash: cd: HOME not set\n');
     });
 
-    it('should cd ~ to HOME', () => {
+    it('takes a quoted ~ as the name of a directory, the shell expands an unquoted one before cd runs', () => {
       const env = makeEnv({ PWD: '/tmp', HOME: '/home/user' });
       const io = makeIO({ '/home/user': 'directory' });
       const result = executeBuiltin('cd', ['~'], env, noFunctions, io);
-      expect(result.exitCode).toBe(0);
-      expect(env.get('PWD')).toBe('/home/user');
-    });
-
-    it('should cd ~/subdir to HOME/subdir', () => {
-      const env = makeEnv({ PWD: '/tmp', HOME: '/home/user' });
-      const io = makeIO({ '/home/user/subdir': 'directory' });
-      const result = executeBuiltin('cd', ['~/subdir'], env, noFunctions, io);
-      expect(result.exitCode).toBe(0);
-      expect(env.get('PWD')).toBe('/home/user/subdir');
+      expect(result).toMatchObject({ exitCode: 1, stderr: 'bash: cd: ~: No such file or directory\n' });
+      expect(env.get('PWD')).toBe('/tmp');
     });
   });
 

@@ -53,11 +53,13 @@ export interface ICmdlet {
    * pipeline out before the body ever saw it.
    */
   readonly nativeProgram?: true;
+  readonly outsideSearchPath?: true;
   readonly pipelineByPropertyName?: true;
   readonly pipelineByValue?: string;
 
   /** Optional source/module label surfaced by `Get-Command` ("Source"). */
   readonly module?: string;
+  readonly requiresInstalledModule?: true;
 
   /**
    * Declared parameter names (without the leading dash, canonical case)
@@ -68,6 +70,7 @@ export interface ICmdlet {
    */
   readonly parameters?: readonly string[];
   readonly closedParameterSet?: true;
+  readonly parameterAliases?: Readonly<Record<string, string>>;
   /**
    * What a given parameter's VALUE is drawn from, so `-InterfaceAlias <Tab>`
    * offers this machine's adapters instead of falling through to file names.

@@ -28,8 +28,8 @@ async function buildLab() {
     'interface GigabitEthernet0/0', 'ip address 10.0.2.1 255.255.255.0', 'no shutdown', 'exit',
     'interface GigabitEthernet0/1', 'ip address 10.12.12.2 255.255.255.252', 'no shutdown', 'exit',
     'ip route 10.0.1.0 255.255.255.0 10.12.12.1', 'end']);
-  await run(h1, ['ip link set eth0 up', 'ip addr add 10.0.1.10/24 dev eth0', 'ip route add default via 10.0.1.1']);
-  await run(h2, ['ip link set eth0 up', 'ip addr add 10.0.2.10/24 dev eth0', 'ip route add default via 10.0.2.1']);
+  await run(h1, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.1.10/24 dev eth0', 'sudo ip route add default via 10.0.1.1']);
+  await run(h2, ['sudo ip link set eth0 up', 'sudo ip addr add 10.0.2.10/24 dev eth0', 'sudo ip route add default via 10.0.2.1']);
   return { r1, r2, h1, h2 };
 }
 
@@ -38,7 +38,7 @@ beforeEach(() => { Logger.reset(); });
 describe('ACL ICMP message-type matching', () => {
   it('permits the matching ICMP type and drops a non-matching one', async () => {
     const { r2, h1 } = await buildLab();
-    expect(await pingOnSimulatedClock(h1, 'ping -c 1 10.0.2.10')).toContain('0% packet loss');
+    expect(await pingOnSimulatedClock(h1, 'ping -c 1 10.0.2.10')).toMatch(/(?<![0-9])0% packet loss/);
 
     await run(r2, ['configure terminal',
       'ip access-list extended ECHO-REPLY-ONLY',
@@ -58,7 +58,7 @@ describe('ACL ICMP message-type matching', () => {
       'interface GigabitEthernet0/1', 'ip access-group ALLOW-ECHO in', 'exit', 'end']);
 
     const allowed = await pingOnSimulatedClock(h1, 'ping -c 2 10.0.2.10');
-    expect(allowed).toContain('0% packet loss');
+    expect(allowed).toMatch(/(?<![0-9])0% packet loss/);
 
     const counters = await r2.executeCommand('show ip access-lists ALLOW-ECHO');
     expect(counters).toMatch(/permit icmp any any echo \([1-9]/);
@@ -74,6 +74,6 @@ describe('ACL ICMP message-type matching', () => {
       'interface GigabitEthernet0/1', 'ip access-group NO-UNREACH in', 'exit', 'end']);
 
     const allowed = await pingOnSimulatedClock(h1, 'ping -c 2 10.0.2.10');
-    expect(allowed).toContain('0% packet loss');
+    expect(allowed).toMatch(/(?<![0-9])0% packet loss/);
   });
 });

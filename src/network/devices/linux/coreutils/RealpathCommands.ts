@@ -63,7 +63,7 @@ export function runReadlink(ctx: ShellContext, args: readonly string[]): Coreuti
     let reason = 'Invalid argument';
     if (mode === null) {
       const node = ctx.vfs.path(operand, ctx.cwd, actor).lstatNode();
-      if (node === null) reason = 'No such file or directory';
+      if (node === null) reason = ctx.vfs.path(operand, ctx.cwd, actor).absence();
       else if (node.type === 'symlink') text = ctx.vfs.linkTarget(node);
     } else {
       const result = canonicalize(ctx.vfs, operand, ctx.cwd, mode, { logical: false, stripSymlinks: false });

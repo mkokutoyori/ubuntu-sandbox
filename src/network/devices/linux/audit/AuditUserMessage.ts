@@ -16,6 +16,8 @@ export interface AcctMessage {
   exe: string;
   tty: string | null;
   success: boolean;
+  hostname?: string | null;
+  addr?: string | null;
 }
 
 export function needsEncoding(value: string): boolean {
@@ -29,12 +31,21 @@ export function encodeValue(value: string): string {
   return [...new TextEncoder().encode(value)].map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join('');
 }
 
+export function untrustedString(value: string): string {
+  return needsEncoding(value) ? encodeValue(value) : `"${value}"`;
+}
+
+type OperationOrigin = Pick<AcctMessage, 'exe' | 'tty' | 'success' | 'hostname' | 'addr'>;
+
+const originFields = (m: OperationOrigin): string =>
+  `exe="${m.exe}" hostname=${m.hostname ?? '?'} addr=${m.addr ?? '?'} terminal=${m.tty ?? '?'} res=${m.success ? 'success' : 'failed'}`;
+
+export const operationBody = (m: OperationOrigin & Pick<AcctMessage, 'op'>): string => `op=${m.op} ${originFields(m)}`;
+
 export function acctMessageBody(m: AcctMessage): string {
-  const exe = `"${m.exe}"`;
-  const tail = `exe=${exe} hostname=? addr=? terminal=${m.tty ?? '?'} res=${m.success ? 'success' : 'failed'}`;
+  const tail = originFields(m);
   if (m.name !== null && m.id === null) {
-    const acct = needsEncoding(m.name) ? encodeValue(m.name) : `"${m.name}"`;
-    return `op=${m.op} acct=${acct} ${tail}`;
+    return `op=${m.op} acct=${untrustedString(m.name)} ${tail}`;
   }
   return `op=${m.op} id=${(m.id ?? AUDIT_UNSET) >>> 0} ${tail}`;
 }
@@ -51,7 +62,7 @@ export function ttyForAudit(tty: string): string {
   return tty.replace(/^\/dev\//, '');
 }
 
-export function grantorsOf(results: ReadonlyArray<{ module: string; code: number }>): string {
-  const names = results.filter((r) => r.code === 0).map((r) => r.module.replace(/^.*\//, '').replace(/\.so$/, ''));
-  return names.length > 0 ? names.join(',') : '?';
+export function userCommandBody(command: { cwd: string; argv: readonly string[]; exe: string; tty: string; success: boolean }): string {
+  const cmd = command.argv.join(' ').replace(/^ +|[\n ]+$/g, '');
+  return `cwd=${untrustedString(command.cwd)} cmd=${untrustedString(cmd)} exe="${command.exe}" terminal=${command.tty} res=${command.success ? 'success' : 'failed'}`;
 }

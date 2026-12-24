@@ -1,11 +1,12 @@
 import { canonicalDistinguishedName } from '../../../pki/der/DistinguishedName';
-import type { X509Certificate } from '../../../pki/X509Certificate';
+import { commonNameOf, type X509Certificate } from '../../../pki/X509Certificate';
 
 export interface PkiPeer {
   readonly name: string;
   readonly ca: string;
   readonly cn: string;
   readonly subject: string;
+  readonly ocspOverrideServer?: string;
 }
 
 export class PkiPeerStore {
@@ -24,13 +25,19 @@ export class PkiPeerStore {
     peerName: string | undefined, groupName: string | undefined,
     cert: X509Certificate, issuerOf: (ca: string) => string | undefined,
   ): boolean {
+    return this.acceptingPeer(peerName, groupName, cert, issuerOf) !== undefined;
+  }
+
+  acceptingPeer(
+    peerName: string | undefined, groupName: string | undefined,
+    cert: X509Certificate, issuerOf: (ca: string) => string | undefined,
+  ): PkiPeer | undefined {
     const candidates = groupName !== undefined
       ? (this.groups.get(groupName) ?? [])
       : peerName === undefined ? [] : [peerName];
-    return candidates.some((name) => {
-      const peer = this.peers.get(name);
-      return peer !== undefined && this.matches(peer, cert, issuerOf);
-    });
+    return candidates
+      .map((name) => this.peers.get(name))
+      .find((peer) => peer !== undefined && this.matches(peer, cert, issuerOf));
   }
 
   private matches(peer: PkiPeer, cert: X509Certificate, issuerOf: (ca: string) => string | undefined): boolean {
@@ -44,6 +51,3 @@ export class PkiPeerStore {
   }
 }
 
-function commonNameOf(subject: string): string | undefined {
-  return /(?:^|[,/])\s*CN\s*=\s*([^,/]+)/i.exec(subject)?.[1]?.trim();
-}

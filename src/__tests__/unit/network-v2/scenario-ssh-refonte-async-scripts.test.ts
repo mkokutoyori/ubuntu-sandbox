@@ -70,7 +70,7 @@ describe('Phase 2 — async foundation for bash/sh/./script/run-parts', () => {
 
     it('`run-parts DIR` awaits an embedded `ping` in one of the directory scripts', async () => {
       await lan.pc1.executeCommand('mkdir -p /tmp/parts');
-      await writeExec(lan.pc1, '/tmp/parts/job1', `ping -c 1 ${PC2_IP}`);
+      await writeExec(lan.pc1, '/tmp/parts/job1', `#!/bin/sh\nping -c 1 ${PC2_IP}`);
       const out = await lan.pc1.executeCommand('run-parts /tmp/parts');
       expect(out).toContain(`64 bytes from ${PC2_IP}`);
       expect(out).not.toMatch(/not found/);
@@ -103,8 +103,8 @@ describe('Phase 2 — async foundation for bash/sh/./script/run-parts', () => {
 
     it('`run-parts DIR` still runs every executable entry in order', async () => {
       await lan.pc1.executeCommand('mkdir -p /tmp/parts2');
-      await writeExec(lan.pc1, '/tmp/parts2/a', 'echo first');
-      await writeExec(lan.pc1, '/tmp/parts2/b', 'echo second');
+      await writeExec(lan.pc1, '/tmp/parts2/a', '#!/bin/sh\necho first');
+      await writeExec(lan.pc1, '/tmp/parts2/b', '#!/bin/sh\necho second');
       const out = await lan.pc1.executeCommand('run-parts /tmp/parts2');
       expect(out).toContain('first');
       expect(out).toContain('second');
@@ -129,12 +129,12 @@ EOF`);
     });
 
     it('a sudoer with NOPASSWD is genuinely elevated to root for `sudo bash script.sh`', async () => {
-      const out = await srv.executeCommand('su - user-admin -c "sudo bash /tmp/whoami.sh"');
+      const out = await srv.executeCommand('su - user-admin --session-command "sudo bash /tmp/whoami.sh"');
       expect(out.trim()).toBe('root');
     });
 
     it('a non-sudoer is still refused by the real policy engine, not silently allowed', async () => {
-      const out = await srv.executeCommand('su - user-plain -c "sudo bash /tmp/whoami.sh"');
+      const out = await srv.executeCommand('su - user-plain --session-command "sudo bash /tmp/whoami.sh"');
       expect(out).toMatch(/is not in the sudoers file/);
     });
   });

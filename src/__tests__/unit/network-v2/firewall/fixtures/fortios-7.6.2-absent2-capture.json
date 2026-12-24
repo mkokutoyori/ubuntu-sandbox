@@ -1,0 +1,4404 @@
+{
+ "image": "FortiGate-VM64-KVM v7.6.2 build3462 (GA.F), run under QEMU",
+ "prompt_host": "vr-fortinet",
+ "entries": [
+  {
+   "command": "config system console",
+   "prompt": "",
+   "output": null,
+   "index": 0
+  },
+  {
+   "command": "set output standard",
+   "prompt": "vr-fortinet (console) #",
+   "output": "",
+   "index": 1
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (console) #",
+   "output": "",
+   "index": 2
+  },
+  {
+   "command": "config diameter-filter profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 3
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 4
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 5
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 6
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config diameter-filter profile\n    edit \"zz1\"\n    next\nend",
+   "index": 7
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ncomment             :\nmonitor-all-messages: disable\nlog-packet          : disable\ntrack-requests-answers: enable\nmissing-request-action: block\nprotocol-version-invalid: block\nmessage-length-invalid: block\nrequest-error-flag-set: block\ncmd-flags-reserve-set: block\ncommand-code-invalid: block\ncommand-code-range  : 256-1677213",
+   "index": 8
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 9
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (profile) #",
+   "output": "new entry '1' added",
+   "index": 10
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 11
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 12
+  },
+  {
+   "command": "config extension-controller dataplan",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 13
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (dataplan) #",
+   "output": "new entry 'zz1' added",
+   "index": 14
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 15
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 16
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config extension-controller dataplan\n    edit \"zz1\"\n    next\nend",
+   "index": 17
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\nmodem-id            : all\ntype                : generic\napn                 :\nauth-type           : none\npdn                 : ipv4-only\nsignal-threshold    : 100\nsignal-period       : 3600\ncapacity            : 0\nmonthly-fee         : 0\nbilling-date        : 1\noverage             : disable\npreferred-subnet    : 0\nprivate-network     : disable",
+   "index": 18
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 19
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (dataplan) #",
+   "output": "new entry '1' added",
+   "index": 20
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 21
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 22
+  },
+  {
+   "command": "config extension-controller extender",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 23
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (extender) #",
+   "output": "new entry 'zz1' added",
+   "index": 24
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 25
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 26
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config extension-controller extender\n    edit \"zz1\"\n        config wan-extension\n            set modem1-extension ''\n            set modem2-extension ''\n            set modem1-pdn1-interface ''\n            set modem1-pdn2-interface ''\n            set modem1-pdn3-interface ''\n            set modem1-pdn4-interface ''\n            set modem2-pdn1-interface ''\n            set modem2-pdn2-interface ''\n            set modem2-pdn3-interface ''\n            set modem2-pdn4-interface ''\n        end\n    next\nend",
+   "index": 27
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\nid                  :\nauthorized          : discovered\next-name            :\ndescription         :\nvdom                : 1\ndevice-id           : 1026\nextension-type      :\nprofile             :\noverride-allowaccess: disable\nallowaccess         :\noverride-login-password-change: disable\nlogin-password-change: no\nlogin-password      : *\noverride-enforce-bandwidth: disable\nenforce-bandwidth   : disable\nbandwidth-limit     : 1024\nwan-extension:\n    modem1-extension    :\n    modem2-extension    :\n    modem1-pdn1-interface:\n    modem1-pdn2-interface:\n    modem1-pdn3-interface:\n    modem1-pdn4-interface:\n    modem2-pdn1-interface:\n    modem2-pdn2-interface:\n    modem2-pdn3-interface:\n    modem2-pdn4-interface:\nfirmware-provision-latest: disable",
+   "index": 28
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "SN must have 16 bytes length.\nnode_check_object fail! for id\nAttribute 'id' MUST be set.\nCommand fail. Return code 1",
+   "index": 29
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (extender) #",
+   "output": "new entry '1' added",
+   "index": 30
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 31
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "SN must have 16 bytes length.\nnode_check_object fail! for id\nAttribute 'id' MUST be set.\nCommand fail. Return code -7",
+   "index": 32
+  },
+  {
+   "command": "config extension-controller extender-profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 33
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (extender-profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 34
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 35
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 36
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config extension-controller extender-profile\n    edit \"zz1\"\n        config cellular\n            config sms-notification\n            end\n            config modem1\n            end\n        end\n    next\nend",
+   "index": 37
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\nid                  : 32\nmodel               : FX201E\nextension           : wan-extension\nallowaccess         :\nlogin-password-change: no\ncellular:\n    dataplan            :\n    controller-report:\n        status              : disable\n    sms-notification:\n        status              : disable\n    modem1:\n        redundant-mode      : disable\n        conn-status         : 0\n        default-sim         : sim1\n        gps                 : enable\n        sim1-pin            : disable\n        sim2-pin            : disable\n        auto-switch:\n            disconnect          : disable\n            signal              : disable\n            dataplan            : disable\n            switch-back         :\n            switch-back-time    : 00:01\n            switch-back-timer   : 86400",
+   "index": 38
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 39
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (extender-profile) #",
+   "output": "new entry '1' added",
+   "index": 40
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 41
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 42
+  },
+  {
+   "command": "config extension-controller extender-vap",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 43
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (extender-vap) #",
+   "output": "new entry 'zz1' added",
+   "index": 44
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 45
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 46
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config extension-controller extender-vap\n    edit \"zz1\"\n        unset type\n        set ssid ''\n        set max-clients 0\n        set broadcast-ssid enable\n        set security WPA2-Personal\n        set passphrase ENC VnGWrADDbVRlz23KXYmmpSlJaUQVwQB1XDMZKb1wF3Qajr8tjVVsvVd+mQ9URBuFRICn8AtJQJTrknwGWui6U3zuFVp/yn7zwwultNQNsqxHapHjVgZXNdakdtZS2X/VsrOrH49hM3+RKbCRVRhZ4MGad74BxblPuSbqgBlmnqNure9f5zo5LijoD26mox/hDPpurVlmMjY3dkVA\n        set ip-address 0.0.0.0 0.0.0.0\n        set start-ip 0.0.0.0\n        set end-ip 0.0.0.0\n    next\nend",
+   "index": 47
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ntype                :\nssid                :\nmax-clients         : 0\nbroadcast-ssid      : enable\nsecurity            : WPA2-Personal\ndtim                : 1\nrts-threshold       : 2347\npmf                 : disabled\ntarget-wake-time    : enable\nbss-color-partial   : enable\nmu-mimo             : enable\npassphrase          : *\nip-address          : 0.0.0.0 0.0.0.0\nstart-ip            : 0.0.0.0\nend-ip              : 0.0.0.0\nallowaccess         :",
+   "index": 48
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "VAP type not set. Please set VAP type.\nnode_check_object fail! for type\nAttribute 'type' MUST be set.\nCommand fail. Return code 1",
+   "index": 49
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (extender-vap) #",
+   "output": "new entry '1' added",
+   "index": 50
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 51
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "VAP type not set. Please set VAP type.\nnode_check_object fail! for type\nAttribute 'type' MUST be set.\nCommand fail. Return code -651",
+   "index": 52
+  },
+  {
+   "command": "config extension-controller fortigate",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 53
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (fortigate) #",
+   "output": "new entry 'zz1' added",
+   "index": 54
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 55
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 56
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config extension-controller fortigate\n    edit \"zz1\"\n    next\nend",
+   "index": 57
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\nid                  :\nauthorized          : discovered\nhostname            :\ndescription         :\nvdom                : 0\ndevice-id           : 1026\nprofile             :",
+   "index": 58
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "Attribute 'id' MUST be set.\nCommand fail. Return code 1",
+   "index": 59
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (fortigate) #",
+   "output": "new entry '1' added",
+   "index": 60
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 61
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Attribute 'id' MUST be set.\nCommand fail. Return code -56",
+   "index": 62
+  },
+  {
+   "command": "config extension-controller fortigate-profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 63
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (fortigate-profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 64
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 65
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 66
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config extension-controller fortigate-profile\n    edit \"zz1\"\n    next\nend",
+   "index": 67
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\nid                  : 32\nextension           : lan-extension\nlan-extension:\n    ipsec-tunnel        :\n    backhaul-interface  :\n    backhaul-ip         :",
+   "index": 68
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 69
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (fortigate-profile) #",
+   "output": "new entry '1' added",
+   "index": 70
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 71
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 72
+  },
+  {
+   "command": "config rule fmwp",
+   "prompt": "vr-fortinet #",
+   "output": "incomplete command in the end\nCommand fail. Return code 1",
+   "index": 73
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 74
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 75
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 76
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 77
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 78
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 79
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 80
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 81
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 82
+  },
+  {
+   "command": "config rule otdt",
+   "prompt": "vr-fortinet #",
+   "output": "incomplete command in the end\nCommand fail. Return code 1",
+   "index": 83
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 84
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 85
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 86
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 87
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 88
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 89
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 90
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 91
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 92
+  },
+  {
+   "command": "config rule otvp",
+   "prompt": "vr-fortinet #",
+   "output": "incomplete command in the end\nCommand fail. Return code 1",
+   "index": 93
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 94
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 95
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 96
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 97
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 98
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 99
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 100
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 101
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 102
+  },
+  {
+   "command": "config virtual-patch profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 103
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 104
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 105
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 106
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config virtual-patch profile\n    edit \"zz1\"\n    next\nend",
+   "index": 107
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ncomment             :\nseverity            : info low medium high critical\naction              : block\nlog                 : enable\nexemption:",
+   "index": 108
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 109
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (profile) #",
+   "output": "new entry '1' added",
+   "index": 110
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 111
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 112
+  },
+  {
+   "command": "config switch-controller acl",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code 1",
+   "index": 113
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 114
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 115
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 116
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 117
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 118
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 119
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 120
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 121
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 122
+  },
+  {
+   "command": "config switch-controller auto-config",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code 1",
+   "index": 123
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 124
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 125
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 126
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 127
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 128
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 129
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 130
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 131
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 132
+  },
+  {
+   "command": "config switch-controller custom-command",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 133
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (custom-command) #",
+   "output": "new entry 'zz1' added",
+   "index": 134
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 135
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 136
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config switch-controller custom-command\n    edit \"zz1\"\n    next\nend",
+   "index": 137
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command-name        : zz1\ndescription         :\ncommand             :",
+   "index": 138
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "Attribute 'command' MUST be set.\nCommand fail. Return code 1",
+   "index": 139
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (custom-command) #",
+   "output": "new entry '1' added",
+   "index": 140
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 141
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Attribute 'command' MUST be set.\nCommand fail. Return code -56",
+   "index": 142
+  },
+  {
+   "command": "config switch-controller dynamic-port-policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 143
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (dynamic-port-policy) #",
+   "output": "new entry 'zz1' added",
+   "index": 144
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 145
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 146
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config switch-controller dynamic-port-policy\n    edit \"zz1\"\n        set fortilink \"fortilink\"\n    next\nend",
+   "index": 147
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ndescription         :\nfortilink           : fortilink\npolicy:",
+   "index": 148
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 149
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (dynamic-port-policy) #",
+   "output": "new entry '1' added",
+   "index": 150
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 151
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 152
+  },
+  {
+   "command": "config switch-controller flow-tracking",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 153
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (flow-tracking) #",
+   "output": "Unknown action 0",
+   "index": 154
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (flow-tracking) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 155
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (flow-tracking) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 156
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (flow-tracking) #",
+   "output": "config switch-controller flow-tracking\nend",
+   "index": 157
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (flow-tracking) #",
+   "output": "sample-mode         : perimeter\nsample-rate         : 512\nformat              : netflow9\ncollectors:\nlevel               : ip\nmax-export-pkt-size : 512\ntemplate-export-period: 5\ntimeout-general     : 3600\ntimeout-icmp        : 300\ntimeout-max         : 604800\ntimeout-tcp         : 3600\ntimeout-tcp-fin     : 300\ntimeout-tcp-rst     : 120\ntimeout-udp         : 300\naggregates:",
+   "index": 158
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (flow-tracking) #",
+   "output": "Unknown action 0",
+   "index": 159
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (flow-tracking) #",
+   "output": "Unknown action 0",
+   "index": 160
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (flow-tracking) #",
+   "output": "Unknown action 0",
+   "index": 161
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (flow-tracking) #",
+   "output": "",
+   "index": 162
+  },
+  {
+   "command": "config switch-controller fortilink-settings",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 163
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (fortilink-settings) #",
+   "output": "new entry 'zz1' added",
+   "index": 164
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 165
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 166
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config switch-controller fortilink-settings\n    edit \"zz1\"\n        set fortilink \"fortilink\"\n    next\nend",
+   "index": 167
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\nfortilink           : fortilink\ninactive-timer      : 15\nlink-down-flush     : enable\naccess-vlan-mode    : legacy\nnac-ports:\n    onboarding-vlan     :\n    lan-segment         : disabled\n    parent-key          :\n    member-change       : 0",
+   "index": 168
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "Onboarding VLAN cannot be empty\nobject set operator error, 1 discard the setting",
+   "index": 169
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (fortilink-settings) #",
+   "output": "new entry '1' added",
+   "index": 170
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 171
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Onboarding VLAN cannot be empty\nobject set operator error, 1 discard the setting\nCommand fail. Return code 1",
+   "index": 172
+  },
+  {
+   "command": "config switch-controller global",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 173
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (global) #",
+   "output": "Unknown action 0",
+   "index": 174
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 175
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 176
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (global) #",
+   "output": "config switch-controller global\nend",
+   "index": 177
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (global) #",
+   "output": "mac-aging-interval  : 300\nhttps-image-push    : enable\nvlan-optimization   : configured\nvlan-identity       : name\ndisable-discovery   :\nmac-retention-period: 24\ndefault-virtual-switch-vlan:\ndhcp-server-access-list: disable\ndhcp-option82-format: ascii\ndhcp-option82-circuit-id: intfname vlan mode\ndhcp-option82-remote-id: mac\ndhcp-snoop-client-req: drop-untrusted\ndhcp-snoop-client-db-exp: 86400\ndhcp-snoop-db-per-port-learn-limit: 64\nlog-mac-limit-violations: disable\nsn-dns-resolution   : enable\nmac-event-logging   : disable\nbounce-quarantined-link: disable\nquarantine-mode     : by-vlan\nupdate-user-device  : mac-cache lldp dhcp-snooping l2-db l3-db\ncustom-command:\nfips-enforce        : enable\nfirmware-provision-on-authorization: disable\nswitch-on-deauth    : no-op",
+   "index": 178
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (global) #",
+   "output": "Unknown action 0",
+   "index": 179
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (global) #",
+   "output": "Unknown action 0",
+   "index": 180
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (global) #",
+   "output": "Unknown action 0",
+   "index": 181
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (global) #",
+   "output": "",
+   "index": 182
+  },
+  {
+   "command": "config switch-controller igmp-snooping",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 183
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (igmp-snooping) #",
+   "output": "Unknown action 0",
+   "index": 184
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (igmp-snooping) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 185
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (igmp-snooping) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 186
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (igmp-snooping) #",
+   "output": "config switch-controller igmp-snooping\nend",
+   "index": 187
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (igmp-snooping) #",
+   "output": "aging-time          : 300\nflood-unknown-multicast: disable\nquery-interval      : 125",
+   "index": 188
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (igmp-snooping) #",
+   "output": "Unknown action 0",
+   "index": 189
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (igmp-snooping) #",
+   "output": "Unknown action 0",
+   "index": 190
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (igmp-snooping) #",
+   "output": "Unknown action 0",
+   "index": 191
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (igmp-snooping) #",
+   "output": "",
+   "index": 192
+  },
+  {
+   "command": "config switch-controller initial-config",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code 1",
+   "index": 193
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 194
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 195
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 196
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 197
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 198
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 199
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 200
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 201
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 202
+  },
+  {
+   "command": "config switch-controller lldp-profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 203
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (lldp-profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 204
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 205
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 206
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config switch-controller lldp-profile\n    edit \"zz1\"\n        set med-tlvs inventory-management network-policy location-identification\n        config med-network-policy\n            edit \"voice\"\n            next\n            edit \"voice-signaling\"\n            next\n            edit \"guest-voice\"\n            next\n            edit \"guest-voice-signaling\"\n            next\n            edit \"softphone-voice\"\n            next\n            edit \"video-conferencing\"\n            next\n            edit \"streaming-video\"\n            next\n            edit \"video-signaling\"\n            next\n        end\n        config med-location-service\n            edit \"coordinates\"\n            next\n            edit \"address-civic\"\n            next\n            edit \"elin-number\"\n            next\n        end\n    next\nend",
+   "index": 207
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": null,
+   "index": 208
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 209
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (lldp-profile) #",
+   "output": "new entry '1' added",
+   "index": 210
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 211
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 212
+  },
+  {
+   "command": "config switch-controller lldp-settings",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 213
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (lldp-settings) #",
+   "output": "Unknown action 0",
+   "index": 214
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (lldp-settings) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 215
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (lldp-settings) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 216
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (lldp-settings) #",
+   "output": "config switch-controller lldp-settings\nend",
+   "index": 217
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (lldp-settings) #",
+   "output": "tx-hold             : 4\ntx-interval         : 30\nfast-start-interval : 2\nmanagement-interface: internal\ndevice-detection    : enable",
+   "index": 218
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (lldp-settings) #",
+   "output": "Unknown action 0",
+   "index": 219
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (lldp-settings) #",
+   "output": "Unknown action 0",
+   "index": 220
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (lldp-settings) #",
+   "output": "Unknown action 0",
+   "index": 221
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (lldp-settings) #",
+   "output": "",
+   "index": 222
+  },
+  {
+   "command": "config switch-controller location",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 223
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (location) #",
+   "output": "new entry 'zz1' added",
+   "index": 224
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 225
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 226
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config switch-controller location\n    edit \"zz1\"\n    next\nend",
+   "index": 227
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": null,
+   "index": 228
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 229
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (location) #",
+   "output": "new entry '1' added",
+   "index": 230
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 231
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 232
+  },
+  {
+   "command": "config switch-controller mac-policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 233
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (mac-policy) #",
+   "output": "new entry 'zz1' added",
+   "index": 234
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 235
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 236
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config switch-controller mac-policy\n    edit \"zz1\"\n        set fortilink \"fortilink\"\n    next\nend",
+   "index": 237
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ndescription         :\nfortilink           : fortilink\nvlan                :\ntraffic-policy      :\ncount               : disable\nbounce-port-link    : enable\nbounce-port-duration: 5\npoe-reset           : disable",
+   "index": 238
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 239
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (mac-policy) #",
+   "output": "new entry '1' added",
+   "index": 240
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 241
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 242
+  },
+  {
+   "command": "config switch-controller managed-switch",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 243
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (managed-switch) #",
+   "output": "new entry 'zz1' added",
+   "index": 244
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 245
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 246
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config switch-controller managed-switch\n    edit \"zz1\"\n    next\nend",
+   "index": 247
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": null,
+   "index": 248
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "Attribute 'sn' MUST be set.\nCommand fail. Return code 1",
+   "index": 249
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (managed-switch) #",
+   "output": "new entry '1' added",
+   "index": 250
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 251
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Attribute 'sn' MUST be set.\nCommand fail. Return code -56",
+   "index": 252
+  },
+  {
+   "command": "config switch-controller network-monitor-settings",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 253
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (network-monitor-~ngs) #",
+   "output": "Unknown action 0",
+   "index": 254
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (network-monitor-~ngs) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 255
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (network-monitor-~ngs) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 256
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (network-monitor-~ngs) #",
+   "output": "config switch-controller network-monitor-settings\nend",
+   "index": 257
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (network-monitor-~ngs) #",
+   "output": "network-monitoring  : disable",
+   "index": 258
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (network-monitor-~ngs) #",
+   "output": "Unknown action 0",
+   "index": 259
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (network-monitor-~ngs) #",
+   "output": "Unknown action 0",
+   "index": 260
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (network-monitor-~ngs) #",
+   "output": "Unknown action 0",
+   "index": 261
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (network-monitor-~ngs) #",
+   "output": "",
+   "index": 262
+  },
+  {
+   "command": "config switch-controller ptp",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code 1",
+   "index": 263
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 264
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 265
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 266
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 267
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 268
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 269
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 270
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 271
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 272
+  },
+  {
+   "command": "config switch-controller qos",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code 1",
+   "index": 273
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 274
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 275
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 276
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 277
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 278
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 279
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 280
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 281
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 282
+  },
+  {
+   "command": "config switch-controller remote-log",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 283
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (remote-log) #",
+   "output": "Command fail. Return code -4 (reached the maximum number of entries)",
+   "index": 284
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (remote-log) #",
+   "output": "Unknown action 0",
+   "index": 285
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (remote-log) #",
+   "output": "Unknown action 0",
+   "index": 286
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (remote-log) #",
+   "output": "config switch-controller remote-log\n    edit \"syslogd\"\n    next\n    edit \"syslogd2\"\n    next\nend",
+   "index": 287
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (remote-log) #",
+   "output": "== [ syslogd ]\nname: syslogd   status: disable\n== [ syslogd2 ]\nname: syslogd2   status: disable",
+   "index": 288
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (remote-log) #",
+   "output": "Unknown action 0",
+   "index": 289
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (remote-log) #",
+   "output": "Command fail. Return code -4 (reached the maximum number of entries)",
+   "index": 290
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (remote-log) #",
+   "output": "delete table entry zz1 unset oper error ret=-3\nCommand fail. Return code -3",
+   "index": 291
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (remote-log) #",
+   "output": "",
+   "index": 292
+  },
+  {
+   "command": "config switch-controller security-policy",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code 1",
+   "index": 293
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 294
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 295
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 296
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet #",
+   "output": null,
+   "index": 297
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet #",
+   "output": "no object in the end\nCommand fail. Return code -160",
+   "index": 298
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 299
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 300
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 301
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet #",
+   "output": "Unknown action 0",
+   "index": 302
+  },
+  {
+   "command": "config switch-controller sflow",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 303
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (sflow) #",
+   "output": "Unknown action 0",
+   "index": 304
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (sflow) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 305
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (sflow) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 306
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (sflow) #",
+   "output": "config switch-controller sflow\nend",
+   "index": 307
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (sflow) #",
+   "output": "collector-ip        : 0.0.0.0\ncollector-port      : 6343",
+   "index": 308
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (sflow) #",
+   "output": "Unknown action 0",
+   "index": 309
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (sflow) #",
+   "output": "Unknown action 0",
+   "index": 310
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (sflow) #",
+   "output": "Unknown action 0",
+   "index": 311
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (sflow) #",
+   "output": "",
+   "index": 312
+  },
+  {
+   "command": "config switch-controller snmp-community",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 313
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (snmp-community) #",
+   "output": "invalid unsigned integer value: zz1\n\nvalue parse error before 'zz1'\nCommand fail. Return code -651",
+   "index": 314
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (snmp-community) #",
+   "output": "Unknown action 0",
+   "index": 315
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (snmp-community) #",
+   "output": "Unknown action 0",
+   "index": 316
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (snmp-community) #",
+   "output": "config switch-controller snmp-community\nend",
+   "index": 317
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (snmp-community) #",
+   "output": "",
+   "index": 318
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (snmp-community) #",
+   "output": "Unknown action 0",
+   "index": 319
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (snmp-community) #",
+   "output": "new entry '1' added",
+   "index": 320
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 321
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "SNMP community name can not be empty.\nnode_check_object fail! for name is empty.\nAttribute 'name' MUST be set.\nCommand fail. Return code -56",
+   "index": 322
+  },
+  {
+   "command": "config switch-controller snmp-sysinfo",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 323
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (snmp-sysinfo) #",
+   "output": "Unknown action 0",
+   "index": 324
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (snmp-sysinfo) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 325
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (snmp-sysinfo) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 326
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (snmp-sysinfo) #",
+   "output": "config switch-controller snmp-sysinfo\nend",
+   "index": 327
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (snmp-sysinfo) #",
+   "output": "status              : disable\nengine-id           :\ndescription         :\ncontact-info        :\nlocation            :",
+   "index": 328
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (snmp-sysinfo) #",
+   "output": "Unknown action 0",
+   "index": 329
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (snmp-sysinfo) #",
+   "output": "Unknown action 0",
+   "index": 330
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (snmp-sysinfo) #",
+   "output": "Unknown action 0",
+   "index": 331
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (snmp-sysinfo) #",
+   "output": "",
+   "index": 332
+  },
+  {
+   "command": "config switch-controller snmp-trap-threshold",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 333
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (snmp-trap-threshold) #",
+   "output": "Unknown action 0",
+   "index": 334
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (snmp-trap-threshold) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 335
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (snmp-trap-threshold) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 336
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (snmp-trap-threshold) #",
+   "output": "config switch-controller snmp-trap-threshold\nend",
+   "index": 337
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (snmp-trap-threshold) #",
+   "output": "trap-high-cpu-threshold: 80\ntrap-low-memory-threshold: 80\ntrap-log-full-threshold: 90",
+   "index": 338
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (snmp-trap-threshold) #",
+   "output": "Unknown action 0",
+   "index": 339
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (snmp-trap-threshold) #",
+   "output": "Unknown action 0",
+   "index": 340
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (snmp-trap-threshold) #",
+   "output": "Unknown action 0",
+   "index": 341
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (snmp-trap-threshold) #",
+   "output": "",
+   "index": 342
+  },
+  {
+   "command": "config switch-controller snmp-user",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 343
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (snmp-user) #",
+   "output": "new entry 'zz1' added",
+   "index": 344
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 345
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 346
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config switch-controller snmp-user\n    edit \"zz1\"\n    next\nend",
+   "index": 347
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\nqueries             : enable\nquery-port          : 161\nsecurity-level      : no-auth-no-priv",
+   "index": 348
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 349
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (snmp-user) #",
+   "output": "new entry '1' added",
+   "index": 350
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 351
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 352
+  },
+  {
+   "command": "config switch-controller storm-control",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 353
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (storm-control) #",
+   "output": "Unknown action 0",
+   "index": 354
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (storm-control) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 355
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (storm-control) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 356
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (storm-control) #",
+   "output": "config switch-controller storm-control\nend",
+   "index": 357
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (storm-control) #",
+   "output": "rate                : 500\nunknown-unicast     : disable\nunknown-multicast   : disable\nbroadcast           : disable",
+   "index": 358
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (storm-control) #",
+   "output": "Unknown action 0",
+   "index": 359
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (storm-control) #",
+   "output": "Unknown action 0",
+   "index": 360
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (storm-control) #",
+   "output": "Unknown action 0",
+   "index": 361
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (storm-control) #",
+   "output": "",
+   "index": 362
+  },
+  {
+   "command": "config switch-controller storm-control-policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 363
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (storm-control-policy) #",
+   "output": "new entry 'zz1' added",
+   "index": 364
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 365
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 366
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config switch-controller storm-control-policy\n    edit \"zz1\"\n    next\nend",
+   "index": 367
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ndescription         :\nstorm-control-mode  : global",
+   "index": 368
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 369
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (storm-control-policy) #",
+   "output": "new entry '1' added",
+   "index": 370
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 371
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 372
+  },
+  {
+   "command": "config switch-controller stp-instance",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 373
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (stp-instance) #",
+   "output": "please enter a value of 1 to 14.\nnode_check_object fail! for id zz1\n\nvalue parse error before 'zz1'\nCommand fail. Return code -61",
+   "index": 374
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (stp-instance) #",
+   "output": "Unknown action 0",
+   "index": 375
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (stp-instance) #",
+   "output": "Unknown action 0",
+   "index": 376
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (stp-instance) #",
+   "output": "config switch-controller stp-instance\nend",
+   "index": 377
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (stp-instance) #",
+   "output": "",
+   "index": 378
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (stp-instance) #",
+   "output": "Unknown action 0",
+   "index": 379
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (stp-instance) #",
+   "output": "new entry '1' added",
+   "index": 380
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 381
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 382
+  },
+  {
+   "command": "config switch-controller stp-settings",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 383
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (stp-settings) #",
+   "output": "Unknown action 0",
+   "index": 384
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (stp-settings) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 385
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (stp-settings) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 386
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (stp-settings) #",
+   "output": "config switch-controller stp-settings\nend",
+   "index": 387
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (stp-settings) #",
+   "output": "name                :\nrevision            : 0\nhello-time          : 2\nforward-time        : 15\nmax-age             : 20\nmax-hops            : 20",
+   "index": 388
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (stp-settings) #",
+   "output": "Unknown action 0",
+   "index": 389
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (stp-settings) #",
+   "output": "Unknown action 0",
+   "index": 390
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (stp-settings) #",
+   "output": "Unknown action 0",
+   "index": 391
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (stp-settings) #",
+   "output": "",
+   "index": 392
+  },
+  {
+   "command": "config switch-controller switch-group",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 393
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (switch-group) #",
+   "output": "new entry 'zz1' added",
+   "index": 394
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 395
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 396
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config switch-controller switch-group\n    edit \"zz1\"\n    next\nend",
+   "index": 397
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ndescription         :\nfortilink           :\nmembers             :",
+   "index": 398
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "FortiLink interface should not be empty ..\nobject set operator error, -9999 discard the setting\nCommand fail. Return code 1",
+   "index": 399
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (switch-group) #",
+   "output": "new entry '1' added",
+   "index": 400
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 401
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "FortiLink interface should not be empty ..\nobject set operator error, -9999 discard the setting\nCommand fail. Return code -9999",
+   "index": 402
+  },
+  {
+   "command": "config switch-controller switch-interface-tag",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 403
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (switch-interface-tag) #",
+   "output": "new entry 'zz1' added",
+   "index": 404
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 405
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 406
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config switch-controller switch-interface-tag\n    edit \"zz1\"\n    next\nend",
+   "index": 407
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1",
+   "index": 408
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 409
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (switch-interface-tag) #",
+   "output": "new entry '1' added",
+   "index": 410
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 411
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 412
+  },
+  {
+   "command": "config switch-controller switch-log",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 413
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (switch-log) #",
+   "output": "Unknown action 0",
+   "index": 414
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (switch-log) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 415
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (switch-log) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 416
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (switch-log) #",
+   "output": "config switch-controller switch-log\nend",
+   "index": 417
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (switch-log) #",
+   "output": "status              : enable\nseverity            : notification",
+   "index": 418
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (switch-log) #",
+   "output": "Unknown action 0",
+   "index": 419
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (switch-log) #",
+   "output": "Unknown action 0",
+   "index": 420
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (switch-log) #",
+   "output": "Unknown action 0",
+   "index": 421
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (switch-log) #",
+   "output": "",
+   "index": 422
+  },
+  {
+   "command": "config switch-controller switch-profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 423
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (switch-profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 424
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 425
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 426
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config switch-controller switch-profile\n    edit \"zz1\"\n    next\nend",
+   "index": 427
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\nlogin-passwd-override: disable\nlogin               : enable\nrevision-backup-on-logout: disable\nrevision-backup-on-upgrade: disable",
+   "index": 428
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 429
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (switch-profile) #",
+   "output": "new entry '1' added",
+   "index": 430
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 431
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 432
+  },
+  {
+   "command": "config switch-controller system",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 433
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (system) #",
+   "output": "Unknown action 0",
+   "index": 434
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (system) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 435
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (system) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 436
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (system) #",
+   "output": "config switch-controller system\nend",
+   "index": 437
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (system) #",
+   "output": "parallel-process-override: disable\ndata-sync-interval  : 60\niot-weight-threshold: 1\niot-scan-interval   : 60\niot-holdoff         : 5\niot-mac-idle        : 1440\nnac-periodic-interval: 60\ndynamic-periodic-interval: 60\ntunnel-mode         : compatible\ncaputp-echo-interval: 30\ncaputp-max-retransmit: 5",
+   "index": 438
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (system) #",
+   "output": "Unknown action 0",
+   "index": 439
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (system) #",
+   "output": "Unknown action 0",
+   "index": 440
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (system) #",
+   "output": "Unknown action 0",
+   "index": 441
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (system) #",
+   "output": "",
+   "index": 442
+  },
+  {
+   "command": "config switch-controller traffic-policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 443
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (traffic-policy) #",
+   "output": "new entry 'zz1' added",
+   "index": 444
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 445
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 446
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config switch-controller traffic-policy\n    edit \"zz1\"\n        unset cos-queue\n    next\nend",
+   "index": 447
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ndescription         :\npolicer-status      : enable\nguaranteed-bandwidth: 10000\nguaranteed-burst    : 45000\nmaximum-burst       : 67500\ntype                : ingress\ncos-queue           :",
+   "index": 448
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 449
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (traffic-policy) #",
+   "output": "new entry '1' added",
+   "index": 450
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 451
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 452
+  },
+  {
+   "command": "config switch-controller traffic-sniffer",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 453
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (traffic-sniffer) #",
+   "output": "Unknown action 0",
+   "index": 454
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (traffic-sniffer) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 455
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (traffic-sniffer) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 456
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (traffic-sniffer) #",
+   "output": "config switch-controller traffic-sniffer\nend",
+   "index": 457
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (traffic-sniffer) #",
+   "output": "mode                : erspan-auto\nerspan-ip           : 0.0.0.0\ntarget-mac:\ntarget-ip:\ntarget-port:",
+   "index": 458
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (traffic-sniffer) #",
+   "output": "Unknown action 0",
+   "index": 459
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (traffic-sniffer) #",
+   "output": "Unknown action 0",
+   "index": 460
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (traffic-sniffer) #",
+   "output": "Unknown action 0",
+   "index": 461
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (traffic-sniffer) #",
+   "output": "",
+   "index": 462
+  },
+  {
+   "command": "config switch-controller virtual-port-pool",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 463
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (virtual-port-pool) #",
+   "output": "new entry 'zz1' added",
+   "index": 464
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 465
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 466
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config switch-controller virtual-port-pool\n    edit \"zz1\"\n    next\nend",
+   "index": 467
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ndescription         :",
+   "index": 468
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 469
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (virtual-port-pool) #",
+   "output": "new entry '1' added",
+   "index": 470
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 471
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 472
+  },
+  {
+   "command": "config switch-controller vlan-policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 473
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (vlan-policy) #",
+   "output": "new entry 'zz1' added",
+   "index": 474
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 475
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 476
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config switch-controller vlan-policy\n    edit \"zz1\"\n        set fortilink \"fortilink\"\n    next\nend",
+   "index": 477
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ndescription         :\nfortilink           : fortilink\nvlan                :\nallowed-vlans       :\nuntagged-vlans      :\nallowed-vlans-all   : disable\ndiscard-mode        : none",
+   "index": 478
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 479
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (vlan-policy) #",
+   "output": "new entry '1' added",
+   "index": 480
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 481
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 482
+  },
+  {
+   "command": "config wireless-controller access-control-list",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 483
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (access-control-list) #",
+   "output": "new entry 'zz1' added",
+   "index": 484
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 485
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 486
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller access-control-list\n    edit \"zz1\"\n    next\nend",
+   "index": 487
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ncomment             :\nlayer3-ipv4-rules:\nlayer3-ipv6-rules:",
+   "index": 488
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 489
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (access-control-list) #",
+   "output": "new entry '1' added",
+   "index": 490
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 491
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 492
+  },
+  {
+   "command": "config wireless-controller ap-status",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 493
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (ap-status) #",
+   "output": "invalid unsigned integer value: zz1\n\nvalue parse error before 'zz1'\nCommand fail. Return code -651",
+   "index": 494
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (ap-status) #",
+   "output": "Unknown action 0",
+   "index": 495
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (ap-status) #",
+   "output": "Unknown action 0",
+   "index": 496
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (ap-status) #",
+   "output": "config wireless-controller ap-status\nend",
+   "index": 497
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (ap-status) #",
+   "output": "",
+   "index": 498
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (ap-status) #",
+   "output": "Unknown action 0",
+   "index": 499
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (ap-status) #",
+   "output": "new entry '1' added",
+   "index": 500
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 501
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Invalid bssid value\nobject set operator error, -33 discard the setting\nCommand fail. Return code -33",
+   "index": 502
+  },
+  {
+   "command": "config wireless-controller apcfg-profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 503
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (apcfg-profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 504
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 505
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 506
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller apcfg-profile\n    edit \"zz1\"\n    next\nend",
+   "index": 507
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\nap-family           : fap\ncomment             :\nac-type             : default\nac-timer            : 10\ncommand-list:",
+   "index": 508
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 509
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (apcfg-profile) #",
+   "output": "new entry '1' added",
+   "index": 510
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 511
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 512
+  },
+  {
+   "command": "config wireless-controller arrp-profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 513
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (arrp-profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 514
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 515
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 516
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller arrp-profile\n    edit \"zz1\"\n    next\nend",
+   "index": 517
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ncomment             :\nselection-period    : 3600\nmonitor-period      : 300\nweight-managed-ap   : 50\nweight-rogue-ap     : 10\nweight-noise-floor  : 40\nweight-channel-load : 20\nweight-spectral-rssi: 40\nweight-weather-channel: 0\nweight-dfs-channel  : 0\nthreshold-ap        : 250\nthreshold-noise-floor: -85\nthreshold-channel-load: 60\nthreshold-spectral-rssi: -65\nthreshold-tx-retries: 300\nthreshold-rx-errors : 50\ninclude-weather-channel: enable\ninclude-dfs-channel : enable\noverride-darrp-optimize: disable",
+   "index": 518
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 519
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (arrp-profile) #",
+   "output": "new entry '1' added",
+   "index": 520
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 521
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 522
+  },
+  {
+   "command": "config wireless-controller ble-profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 523
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (ble-profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 524
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 525
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 526
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller ble-profile\n    edit \"zz1\"\n    next\nend",
+   "index": 527
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ncomment             :\nadvertising         :\nibeacon-uuid        : 005ea414-cbd1-11e5-9956-625662870761\nmajor-id            : 1000\nminor-id            : 2000\neddystone-namespace : 0102030405\neddystone-instance  : abcdef\neddystone-url       : http://www.fortinet.com\ntxpower             : 0\nbeacon-interval     : 100\nble-scanning        : disable\nscan-type           : active\nscan-threshold      : -90",
+   "index": 528
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 529
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (ble-profile) #",
+   "output": "new entry '1' added",
+   "index": 530
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 531
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 532
+  },
+  {
+   "command": "config wireless-controller bonjour-profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 533
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (bonjour-profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 534
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 535
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 536
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller bonjour-profile\n    edit \"zz1\"\n    next\nend",
+   "index": 537
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ncomment             :\nmicro-location      : disable\npolicy-list:",
+   "index": 538
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 539
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (bonjour-profile) #",
+   "output": "new entry '1' added",
+   "index": 540
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 541
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 542
+  },
+  {
+   "command": "config wireless-controller global",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 543
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (global) #",
+   "output": "Unknown action 0",
+   "index": 544
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 545
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (global) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 546
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (global) #",
+   "output": "config wireless-controller global\nend",
+   "index": 547
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (global) #",
+   "output": "name                :\nlocation            :\nacd-process-count   : 0\nwpad-process-count  : 0\nimage-download      : enable\nrolling-wtp-upgrade : disable\nrolling-wtp-upgrade-threshold: -80\nmax-retransmit      : 3\ncontrol-message-offload: ebp-frame aeroscout-tag ap-list sta-list sta-cap-list stats aeroscout-mu sta-health spectral-analysis\ndata-ethernet-II    : enable\nlink-aggregation    : disable\nmesh-eth-type       : 8755\nfiapp-eth-type      : 5252\ndiscovery-mc-addr   : 224.0.1.140\nmax-clients         : 0\nrogue-scan-mac-adjacency: 7\nipsec-base-ip       : 169.254.0.1\nwtp-share           : disable\ntunnel-mode         : compatible\nnac-interval        : 120\nap-log-server       : disable\nmax-sta-cap         : 0\nmax-sta-cap-wtp     : 8\nmax-rogue-ap        : 0\nmax-rogue-ap-wtp    : 16\nmax-rogue-sta       : 0\nmax-wids-entry      : 0\nmax-ble-device      : 0",
+   "index": 548
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (global) #",
+   "output": "Unknown action 0",
+   "index": 549
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (global) #",
+   "output": "Unknown action 0",
+   "index": 550
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (global) #",
+   "output": "Unknown action 0",
+   "index": 551
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (global) #",
+   "output": "",
+   "index": 552
+  },
+  {
+   "command": "config wireless-controller inter-controller",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 553
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (inter-controller) #",
+   "output": "Unknown action 0",
+   "index": 554
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (inter-controller) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 555
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (inter-controller) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 556
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (inter-controller) #",
+   "output": "config wireless-controller inter-controller\nend",
+   "index": 557
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (inter-controller) #",
+   "output": "inter-controller-mode: disable\nl3-roaming          : disable\ninter-controller-key: *\ninter-controller-pri: primary\nfast-failover-max   : 10\nfast-failover-wait  : 10\ninter-controller-peer:",
+   "index": 558
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (inter-controller) #",
+   "output": "Unknown action 0",
+   "index": 559
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (inter-controller) #",
+   "output": "Unknown action 0",
+   "index": 560
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (inter-controller) #",
+   "output": "Unknown action 0",
+   "index": 561
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (inter-controller) #",
+   "output": "",
+   "index": 562
+  },
+  {
+   "command": "config wireless-controller log",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 563
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (log) #",
+   "output": "Unknown action 0",
+   "index": 564
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (log) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 565
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (log) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 566
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (log) #",
+   "output": "config wireless-controller log\nend",
+   "index": 567
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (log) #",
+   "output": "status              : enable\naddrgrp-log         : notification\nble-log             : notification\nclb-log             : notification\ndhcp-starv-log      : notification\nled-sched-log       : notification\nradio-event-log     : notification\nrogue-event-log     : notification\nsta-event-log       : notification\nsta-locate-log      : notification\nwids-log            : notification\nwtp-event-log       : notification\nwtp-fips-event-log  : notification",
+   "index": 568
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (log) #",
+   "output": "Unknown action 0",
+   "index": 569
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (log) #",
+   "output": "Unknown action 0",
+   "index": 570
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (log) #",
+   "output": "Unknown action 0",
+   "index": 571
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (log) #",
+   "output": "",
+   "index": 572
+  },
+  {
+   "command": "config wireless-controller mpsk-profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 573
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (mpsk-profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 574
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 575
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 576
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller mpsk-profile\n    edit \"zz1\"\n    next\nend",
+   "index": 577
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\nmpsk-concurrent-clients: 0\nmpsk-external-server-auth: disable\nmpsk-type           : wpa2-personal\nmpsk-group:",
+   "index": 578
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "At least one MPSK group should be configured.\nobject set operator error, -651 discard the setting\nCommand fail. Return code 1",
+   "index": 579
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (mpsk-profile) #",
+   "output": "new entry '1' added",
+   "index": 580
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 581
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "At least one MPSK group should be configured.\nobject set operator error, -651 discard the setting\nCommand fail. Return code -651",
+   "index": 582
+  },
+  {
+   "command": "config wireless-controller nac-profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 583
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (nac-profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 584
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 585
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 586
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller nac-profile\n    edit \"zz1\"\n    next\nend",
+   "index": 587
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ncomment             :\nonboarding-vlan     :",
+   "index": 588
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "onboarding-vlan must be configured.\nobject set operator error, -651 discard the setting\nCommand fail. Return code 1",
+   "index": 589
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (nac-profile) #",
+   "output": "new entry '1' added",
+   "index": 590
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 591
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "onboarding-vlan must be configured.\nobject set operator error, -651 discard the setting\nCommand fail. Return code -651",
+   "index": 592
+  },
+  {
+   "command": "config wireless-controller qos-profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 593
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (qos-profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 594
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 595
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 596
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller qos-profile\n    edit \"zz1\"\n    next\nend",
+   "index": 597
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ncomment             :\nuplink              : 0\ndownlink            : 0\nuplink-sta          : 0\ndownlink-sta        : 0\nburst               : disable\nwmm                 : enable\nwmm-uapsd           : enable\ncall-admission-control: disable\ndscp-wmm-mapping    : disable\nwmm-dscp-marking    : disable",
+   "index": 598
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 599
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (qos-profile) #",
+   "output": "new entry '1' added",
+   "index": 600
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 601
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 602
+  },
+  {
+   "command": "config wireless-controller region",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 603
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (region) #",
+   "output": "new entry 'zz1' added",
+   "index": 604
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 605
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 606
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller region\n    edit \"zz1\"\n    next\nend",
+   "index": 607
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ncomments            :\ngrayscale           : disable\nopacity             : 100",
+   "index": 608
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 609
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (region) #",
+   "output": "new entry '1' added",
+   "index": 610
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 611
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 612
+  },
+  {
+   "command": "config wireless-controller setting",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 613
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "Unknown action 0",
+   "index": 614
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 615
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 616
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "config wireless-controller setting\n    set darrp-optimize-schedules \"default-darrp-optimize\"\nend",
+   "index": 617
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "account-id          :\ncountry             : US\nduplicate-ssid      : disable\nfapc-compatibility  : disable\nwfa-compatibility   : disable\nphishing-ssid-detect: enable\nfake-ssid-action    : log\noffending-ssid:\ndevice-weight       : 1\ndevice-holdoff      : 5\ndevice-idle         : 1440\nfirmware-provision-on-authorization: disable\nrolling-wtp-upgrade : disable\ndarrp-optimize      : 86400\ndarrp-optimize-schedules: \"default-darrp-optimize\"",
+   "index": 618
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "Unknown action 0",
+   "index": 619
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "Unknown action 0",
+   "index": 620
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "Unknown action 0",
+   "index": 621
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (setting) #",
+   "output": "",
+   "index": 622
+  },
+  {
+   "command": "config wireless-controller snmp",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 623
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (snmp) #",
+   "output": "Unknown action 0",
+   "index": 624
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (snmp) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 625
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (snmp) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 626
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (snmp) #",
+   "output": "config wireless-controller snmp\nend",
+   "index": 627
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (snmp) #",
+   "output": "engine-id           :\ncontact-info        :\ntrap-high-cpu-threshold: 80\ntrap-high-mem-threshold: 80\ncommunity:\nuser:",
+   "index": 628
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (snmp) #",
+   "output": "Unknown action 0",
+   "index": 629
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (snmp) #",
+   "output": "Unknown action 0",
+   "index": 630
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (snmp) #",
+   "output": "Unknown action 0",
+   "index": 631
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (snmp) #",
+   "output": "",
+   "index": 632
+  },
+  {
+   "command": "config wireless-controller ssid-policy",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 633
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (ssid-policy) #",
+   "output": "new entry 'zz1' added",
+   "index": 634
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 635
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 636
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller ssid-policy\n    edit \"zz1\"\n    next\nend",
+   "index": 637
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ndescription         :\nvlan                :",
+   "index": 638
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "vlan must be configured.\nobject set operator error, -651 discard the setting\nCommand fail. Return code 1",
+   "index": 639
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (ssid-policy) #",
+   "output": "new entry '1' added",
+   "index": 640
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 641
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "vlan must be configured.\nobject set operator error, -651 discard the setting\nCommand fail. Return code -651",
+   "index": 642
+  },
+  {
+   "command": "config wireless-controller syslog-profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 643
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (syslog-profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 644
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 645
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 646
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller syslog-profile\n    edit \"zz1\"\n    next\nend",
+   "index": 647
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ncomment             :\nserver-status       : enable\nserver-addr-type    : ip\nserver-ip           : 0.0.0.0\nserver-port         : 514\nserver-type         : standard\nlog-level           : information",
+   "index": 648
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 649
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (syslog-profile) #",
+   "output": "new entry '1' added",
+   "index": 650
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 651
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 652
+  },
+  {
+   "command": "config wireless-controller timers",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 653
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (timers) #",
+   "output": "Unknown action 0",
+   "index": 654
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (timers) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 655
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (timers) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 656
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (timers) #",
+   "output": "config wireless-controller timers\nend",
+   "index": 657
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (timers) #",
+   "output": "echo-interval       : 30\nnat-session-keep-alive: 0\ndiscovery-interval  : 5\nclient-idle-timeout : 300\nclient-idle-rehome-timeout: 20\nauth-timeout        : 5\nrogue-ap-log        : 0\nfake-ap-log         : 1\nsta-cap-cleanup     : 0\nrogue-ap-cleanup    : 0\nrogue-sta-cleanup   : 0\nwids-entry-cleanup  : 0\nble-device-cleanup  : 60\nsta-stats-interval  : 10\nvap-stats-interval  : 15\nradio-stats-interval: 15\nsta-capability-interval: 30\nsta-locate-timer    : 1800\nipsec-intf-cleanup  : 120\nble-scan-report-intv: 30\ndrma-interval       : 60\nap-reboot-wait-interval1: 0\nap-reboot-wait-time :\nap-reboot-wait-interval2: 0",
+   "index": 658
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (timers) #",
+   "output": "Unknown action 0",
+   "index": 659
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (timers) #",
+   "output": "Unknown action 0",
+   "index": 660
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (timers) #",
+   "output": "Unknown action 0",
+   "index": 661
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (timers) #",
+   "output": "",
+   "index": 662
+  },
+  {
+   "command": "config wireless-controller vap",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 663
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (vap) #",
+   "output": "new entry 'zz1' added",
+   "index": 664
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 665
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 666
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller vap\n    edit \"zz1\"\n    next\nend",
+   "index": 667
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": null,
+   "index": 668
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "Current passphrase is invalid. Must be 8 to 63 characters long or 64 hex digits.\nobject set operator error, -651 discard the setting\nCommand fail. Return code 1",
+   "index": 669
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (vap) #",
+   "output": "new entry '1' added",
+   "index": 670
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 671
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Current passphrase is invalid. Must be 8 to 63 characters long or 64 hex digits.\nobject set operator error, -651 discard the setting\nCommand fail. Return code -651",
+   "index": 672
+  },
+  {
+   "command": "config wireless-controller vap-group",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 673
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (vap-group) #",
+   "output": "new entry 'zz1' added",
+   "index": 674
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 675
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 676
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller vap-group\n    edit \"zz1\"\n    next\nend",
+   "index": 677
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ncomment             :\nvaps                :",
+   "index": 678
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 679
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (vap-group) #",
+   "output": "new entry '1' added",
+   "index": 680
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 681
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 682
+  },
+  {
+   "command": "config wireless-controller wag-profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 683
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (wag-profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 684
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 685
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 686
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller wag-profile\n    edit \"zz1\"\n    next\nend",
+   "index": 687
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\ncomment             :\ntunnel-type         : l2tpv3\nwag-ip              : 0.0.0.0\nwag-port            : 1701\nping-interval       : 1\nping-number         : 5\nreturn-packet-timeout: 160\ndhcp-ip-addr        : 0.0.0.0",
+   "index": 688
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 689
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (wag-profile) #",
+   "output": "new entry '1' added",
+   "index": 690
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 691
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 692
+  },
+  {
+   "command": "config wireless-controller wids-profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 693
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (wids-profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 694
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 695
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 696
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller wids-profile\n    edit \"zz1\"\n    next\nend",
+   "index": 697
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": null,
+   "index": 698
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 699
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (wids-profile) #",
+   "output": "new entry '1' added",
+   "index": 700
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 701
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 702
+  },
+  {
+   "command": "config wireless-controller wtp",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 703
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (wtp) #",
+   "output": "new entry 'zz1' added\nInvalid wtp-id: zz1\nCommand fail. Return code -651",
+   "index": 704
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (wtp) #",
+   "output": "Unknown action 0",
+   "index": 705
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (wtp) #",
+   "output": "Unknown action 0",
+   "index": 706
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (wtp) #",
+   "output": "config wireless-controller wtp\nend",
+   "index": 707
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (wtp) #",
+   "output": "",
+   "index": 708
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (wtp) #",
+   "output": "Unknown action 0",
+   "index": 709
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (wtp) #",
+   "output": "new entry '1' added\nInvalid wtp-id: 1\nCommand fail. Return code -651",
+   "index": 710
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (wtp) #",
+   "output": "delete table entry zz1 unset oper error ret=-3\nCommand fail. Return code -3",
+   "index": 711
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (wtp) #",
+   "output": "",
+   "index": 712
+  },
+  {
+   "command": "config wireless-controller wtp-group",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 713
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (wtp-group) #",
+   "output": "new entry 'zz1' added",
+   "index": 714
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 715
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 716
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller wtp-group\n    edit \"zz1\"\n    next\nend",
+   "index": 717
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "name                : zz1\nplatform-type       :\nble-major-id        : 0\nwtps                :",
+   "index": 718
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 719
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (wtp-group) #",
+   "output": "Command fail. Return code -4 (reached the maximum number of entries)",
+   "index": 720
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (wtp-group) #",
+   "output": "",
+   "index": 721
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (wtp-group) #",
+   "output": "",
+   "index": 722
+  },
+  {
+   "command": "config wireless-controller wtp-profile",
+   "prompt": "vr-fortinet #",
+   "output": "",
+   "index": 723
+  },
+  {
+   "command": "edit \"zz1\"",
+   "prompt": "vr-fortinet (wtp-profile) #",
+   "output": "new entry 'zz1' added",
+   "index": 724
+  },
+  {
+   "command": "set bogus 1",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 725
+  },
+  {
+   "command": "unset bogus",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "command parse error before 'bogus'\nCommand fail. Return code -61",
+   "index": 726
+  },
+  {
+   "command": "show",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "config wireless-controller wtp-profile\n    edit \"zz1\"\n        set handoff-sta-thresh 55\n        config radio-1\n            set band 802.11g 802.11n-2G\n        end\n        config radio-2\n            set band 802.11a 802.11n-5G 802.11ac-5G\n            set channel-bonding 40MHz\n        end\n    next\nend",
+   "index": 727
+  },
+  {
+   "command": "get",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": null,
+   "index": 728
+  },
+  {
+   "command": "next",
+   "prompt": "vr-fortinet (zz1) #",
+   "output": "",
+   "index": 729
+  },
+  {
+   "command": "edit 1",
+   "prompt": "vr-fortinet (wtp-profile) #",
+   "output": "new entry '1' added",
+   "index": 730
+  },
+  {
+   "command": "delete \"zz1\"",
+   "prompt": "vr-fortinet (1) #",
+   "output": "Unknown action 0",
+   "index": 731
+  },
+  {
+   "command": "end",
+   "prompt": "vr-fortinet (1) #",
+   "output": "",
+   "index": 732
+  }
+ ]
+}

@@ -3,7 +3,7 @@
  *
  *   RECOVER TABLESPACE <name>
  *   RECOVER DATAFILE  <n>
- *   RECOVER DATABASE UNTIL CANCEL
+ *   RECOVER DATABASE UNTIL CANCEL (a syntax error in RMAN 23.26.4)
  */
 
 import { describe, it, expect } from 'vitest';
@@ -19,7 +19,7 @@ function ctxOpen(): IRmanOracleContext {
       writeFile: () => ok(undefined), readFile: () => ok(new Uint8Array(0)),
       fileExists: () => true, deleteFile: () => ok(undefined), availableBytes: () => 1e10,
     },
-    getDatafiles: () => [],
+    getDatafiles: () => [{ fileNo: 4, tablespace: 'USERS', path: '/u01/users01.dbf', sizeBytes: 1_000_000 }],
     getSpfileParam: () => undefined,
     getInstanceState: () => 'OPEN',
   } as unknown as IRmanOracleContext;
@@ -36,7 +36,7 @@ describe('RECOVER TABLESPACE / DATAFILE — §7.4', () => {
     expect(types).toContain('RECOVER_COMPLETED');
   });
 
-  it('RECOVER DATAFILE 4 succeeds and the scope is reflected in progress', () => {
+  it('RECOVER DATAFILE 4 succeeds and prints no scope line, as measured on RMAN 23.26.4', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctxOpen());
     s.connect();
     const messages: string[] = [];
@@ -45,16 +45,14 @@ describe('RECOVER TABLESPACE / DATAFILE — §7.4', () => {
     });
     const r = s.processLine('RECOVER DATAFILE 4');
     expect(r.ok).toBe(true);
-    expect(messages.some(m => m.includes('datafile 4'))).toBe(true);
+    expect(messages.some(m => m.includes('recovering datafile'))).toBe(false);
   });
 
-  it("RECOVER DATABASE UNTIL CANCEL completes (operator-aborted recovery)", () => {
+  it("RECOVER DATABASE UNTIL CANCEL is a syntax error, as measured on RMAN 23.26.4", () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctxOpen());
     s.connect();
-    const types: string[] = [];
-    s.events$.subscribe(e => types.push(e.type));
     const r = s.processLine('RECOVER DATABASE UNTIL CANCEL');
-    expect(r.ok).toBe(true);
-    expect(types).toContain('JOB_COMPLETED');
+    expect(r.ok).toBe(false);
+    expect(r.ok === false && r.error.message).toContain('RMAN-01009: syntax error: found "cancel": expecting one of: "available, scn, sequence, time"');
   });
 });

@@ -1,0 +1,5 @@
+linesize 80
+pagesize 14
+heading ON
+colsep " "
+USER is "SYS"

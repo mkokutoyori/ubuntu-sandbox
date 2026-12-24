@@ -212,15 +212,9 @@ describe('ALTER TABLE', () => {
     expect(nameCol!.dataType.nullable).toBe(false);
   });
 
-  test('DROP column', () => {
-    exec('ALTER TABLE alter_test DROP COLUMN name');
-    const meta = db.storage.getTableMeta('SYS', 'ALTER_TEST');
-    expect(meta!.columns.length).toBe(1);
-    expect(meta!.columns[0].name).toBe('ID');
-    // Data should also lose the dropped column
-    const rows = db.storage.getRows('SYS', 'ALTER_TEST');
-    expect(rows[0].length).toBe(1);
-    expect(rows[0][0]).toBe(1);
+  test('DROP column of a table owned by SYS is ORA-12988 (measured on Oracle Free 23.26.4)', () => {
+    expect(() => exec('ALTER TABLE alter_test DROP COLUMN name')).toThrow(/ORA-12988/);
+    expect(db.storage.getTableMeta('SYS', 'ALTER_TEST')!.columns.length).toBe(2);
   });
 
   test('ALTER on non-existent table raises ORA-00942', () => {
@@ -464,18 +458,18 @@ describe('CREATE/DROP VIEW', () => {
 
 describe('CREATE/DROP TRIGGER', () => {
   beforeEach(() => {
-    exec('CREATE TABLE trig_table (id NUMBER, val VARCHAR2(20))');
+    exec('CREATE TABLE hr.trig_table (id NUMBER, val VARCHAR2(20))');
   });
 
   test('create trigger stores metadata', () => {
     exec(`CREATE OR REPLACE TRIGGER trg_test
-      BEFORE INSERT ON trig_table
+      BEFORE INSERT ON hr.trig_table
       FOR EACH ROW
     BEGIN
       NULL;
     END;
     /`);
-    const triggers = db.storage.getTriggersForTable('SYS', 'TRIG_TABLE');
+    const triggers = db.storage.getTriggersForTable('HR', 'TRIG_TABLE');
     expect(triggers.length).toBeGreaterThan(0);
     const trg = triggers.find(t => t.name === 'TRG_TEST');
     expect(trg).toBeDefined();
@@ -486,36 +480,36 @@ describe('CREATE/DROP TRIGGER', () => {
 
   test('drop trigger removes metadata', () => {
     exec(`CREATE OR REPLACE TRIGGER trg_drop
-      AFTER DELETE ON trig_table
+      AFTER DELETE ON hr.trig_table
       FOR EACH ROW
     BEGIN
       NULL;
     END;
     /`);
-    let triggers = db.storage.getTriggersForTable('SYS', 'TRIG_TABLE');
+    let triggers = db.storage.getTriggersForTable('HR', 'TRIG_TABLE');
     expect(triggers.some(t => t.name === 'TRG_DROP')).toBe(true);
 
     exec('DROP TRIGGER trg_drop');
-    triggers = db.storage.getTriggersForTable('SYS', 'TRIG_TABLE');
+    triggers = db.storage.getTriggersForTable('HR', 'TRIG_TABLE');
     expect(triggers.some(t => t.name === 'TRG_DROP')).toBe(false);
   });
 
   test('OR REPLACE trigger replaces existing', () => {
     exec(`CREATE OR REPLACE TRIGGER trg_rep
-      BEFORE INSERT ON trig_table
+      BEFORE INSERT ON hr.trig_table
       FOR EACH ROW
     BEGIN
       NULL;
     END;
     /`);
     exec(`CREATE OR REPLACE TRIGGER trg_rep
-      AFTER UPDATE ON trig_table
+      AFTER UPDATE ON hr.trig_table
       FOR EACH ROW
     BEGIN
       NULL;
     END;
     /`);
-    const triggers = db.storage.getTriggersForTable('SYS', 'TRIG_TABLE');
+    const triggers = db.storage.getTriggersForTable('HR', 'TRIG_TABLE');
     const trg = triggers.find(t => t.name === 'TRG_REP');
     expect(trg!.timing).toBe('AFTER');
     expect(trg!.events).toContain('UPDATE');
@@ -568,14 +562,14 @@ describe('CREATE/DROP SYNONYM', () => {
 
 describe('Schema-qualified objects', () => {
   test('create table in specific schema', () => {
-    exec('CREATE USER testuser IDENTIFIED BY pass123');
+    exec('CREATE USER testuser IDENTIFIED BY pass123 QUOTA UNLIMITED ON users');
     exec('CREATE TABLE testuser.items (id NUMBER, name VARCHAR2(20))');
     expect(db.storage.tableExists('TESTUSER', 'ITEMS')).toBe(true);
     expect(db.storage.tableExists('SYS', 'ITEMS')).toBe(false);
   });
 
   test('insert and select from schema-qualified table', () => {
-    exec('CREATE USER schemauser IDENTIFIED BY pass');
+    exec('CREATE USER schemauser IDENTIFIED BY pass QUOTA UNLIMITED ON users');
     exec('CREATE TABLE schemauser.data (val NUMBER)');
     exec('INSERT INTO schemauser.data VALUES (42)');
     const result = exec('SELECT val FROM schemauser.data');

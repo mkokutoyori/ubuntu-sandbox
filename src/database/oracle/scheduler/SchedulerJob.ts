@@ -2,8 +2,12 @@ export type JobType = 'PLSQL_BLOCK' | 'STORED_PROCEDURE' | 'EXECUTABLE';
 export type JobState = 'DISABLED' | 'SCHEDULED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'BROKEN' | 'STOPPED';
 export type JobRunStatus = 'SUCCEEDED' | 'FAILED' | 'STOPPED';
 
+export type JobDatabaseRole = 'PRIMARY' | 'LOGICAL STANDBY' | 'ALL';
+
 export interface SchedulerJobInit {
   owner: string;
+  creator?: string;
+  databaseRole?: JobDatabaseRole;
   jobName: string;
   jobType?: JobType;
   jobAction: string;
@@ -19,13 +23,18 @@ export interface SchedulerJobInit {
   maxRunDuration?: number | null;
   maxRuns?: number | null;
   maxFailures?: number | null;
+  autoDrop?: boolean;
 }
 
 export class SchedulerJob {
   readonly owner: string;
+  readonly creator: string;
+  databaseRole: JobDatabaseRole;
   readonly jobName: string;
-  readonly jobType: JobType;
+  jobType: JobType;
   jobAction: string;
+  programOwner: string | null = null;
+  scheduleOwner: string | null = null;
   readonly createdAt: Date;
   startDate: Date | null;
   repeatInterval: string | null;
@@ -39,6 +48,7 @@ export class SchedulerJob {
   maxRunDuration: number | null;
   maxRuns: number | null;
   maxFailures: number | null;
+  autoDrop: boolean;
   runCount: number = 0;
   failureCount: number = 0;
   lastStartDate: Date | null = null;
@@ -48,6 +58,8 @@ export class SchedulerJob {
 
   constructor(init: SchedulerJobInit) {
     this.owner = init.owner.toUpperCase();
+    this.creator = (init.creator ?? init.owner).toUpperCase();
+    this.databaseRole = init.databaseRole ?? 'PRIMARY';
     this.jobName = init.jobName.toUpperCase();
     this.jobType = init.jobType ?? 'PLSQL_BLOCK';
     this.jobAction = init.jobAction;
@@ -64,6 +76,7 @@ export class SchedulerJob {
     this.maxRunDuration = init.maxRunDuration ?? null;
     this.maxRuns = init.maxRuns ?? null;
     this.maxFailures = init.maxFailures ?? null;
+    this.autoDrop = init.autoDrop ?? true;
     this.nextRunDate = null;
   }
 

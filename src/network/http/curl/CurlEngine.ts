@@ -1,7 +1,7 @@
 import { simulationNowMs } from '@/network/core/SystemClock';
 
-import { parseCurlArgs, remoteNameFor, CURL_USER_AGENT, type CurlOptions } from './CurlArgs';
-import { parseCurlUrl, performCurlRequest, isRedirect, resolveLocation, type CurlOutcome, type CurlSuccess } from './CurlTransfer';
+import { helpHint, parseCurlArgs, remoteNameFor, CURL_USER_AGENT, type CurlOptions } from './CurlArgs';
+import { parseCurlUrl, performCurlRequest, isRedirect, resolveLocation, type CurlOutcome, type CurlResponseHead, type CurlSuccess } from './CurlTransfer';
 import { applyWriteOut, type WriteOutFacts, type WriteOutResult } from './CurlWriteOut';
 import type { CurlHost } from './CurlHost';
 import { fileTextOfWireString } from '@/crypto/encoding';
@@ -10,6 +10,12 @@ export interface CurlRun {
   readonly output: string;
   readonly exitCode: number;
   readonly stderr: string;
+  readonly chunks?: readonly CurlChunk[];
+}
+
+export interface CurlChunk {
+  readonly fd: 1 | 2;
+  readonly text: string;
 }
 
 export const CURL_FLAGS: readonly string[] = [
@@ -53,10 +59,22 @@ function transientLabel(outcome: CurlOutcome): string {
     : `HTTP error ${outcome.statusCode}`;
 }
 
-function headerBlock(outcome: CurlSuccess): string {
-  const status = `HTTP/${outcome.httpVersion} ${outcome.statusCode} ${outcome.reasonPhrase}`.trimEnd();
+function headerBlock(outcome: CurlResponseHead): string {
+  if (outcome.httpVersion === '') return outcome.headers.map((h) => `${h.name}: ${h.value}\n`).join('');
+  const status = outcome.httpVersion === '2'
+    ? `HTTP/2 ${outcome.statusCode} `
+    : `HTTP/${outcome.httpVersion} ${outcome.statusCode} ${outcome.reasonPhrase}`.trimEnd();
   return [status, ...outcome.headers.map((h) => `${h.name}: ${h.value}`), ''].join('\n');
 }
+
+const PEER_FAILED_VERIFICATION = 60;
+const READ_ERROR = 26;
+const CERTIFICATE_HELP = [
+  'More details here: https://curl.se/docs/sslcerts.html', '',
+  'curl failed to verify the legitimacy of the server and therefore could not',
+  'establish a secure connection to it. To learn more about this situation and',
+  'how to fix it, please visit the web page mentioned above.',
+].join('\n');
 
 function contentTypeOf(outcome: CurlSuccess): string {
   return outcome.headers.find((h) => h.name.toLowerCase() === 'content-type')?.value ?? '';
@@ -147,6 +165,26 @@ function bareMessage(message: string): string {
   return message.replace(/^curl: \(\d+\) /, '');
 }
 
+function chunksOfStreams(run: CurlRun): readonly CurlChunk[] {
+  return [
+    ...(run.output === '' ? [] : [{ fd: 1 as const, text: run.output }]),
+    ...(run.stderr === '' ? [] : [{ fd: 2 as const, text: `${run.stderr}\n` }]),
+  ];
+}
+
+function orderedChunks(trace: readonly string[], stdout: string, stderrLines: readonly string[]): readonly CurlChunk[] | undefined {
+  if (trace.length === 0 || stdout === '') return undefined;
+  const closing = trace[trace.length - 1].startsWith('* Connection #') ? 1 : 0;
+  const announced = stderrLines.indexOf(trace[0]) + trace.length - closing;
+  const text = (lines: readonly string[]): string => lines.map(line => `${line}\n`).join('');
+  const chunks: readonly CurlChunk[] = [
+    { fd: 2, text: text(stderrLines.slice(0, announced)) },
+    { fd: 1, text: stdout },
+    { fd: 2, text: text(stderrLines.slice(announced)) },
+  ];
+  return chunks.filter(chunk => chunk.text !== '');
+}
+
 async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum: number): Promise<CurlRun> {
   const stderrLines: string[] = [];
   const stdoutParts: string[] = [];
@@ -187,8 +225,13 @@ async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum:
   // `-D` écrit les en-têtes REÇUS dans un fichier, quelle que soit la
   // destination du corps : c'est ce qui la distingue de `-i`, laquelle
   // les mêle au corps.
-  if (opts.dumpHeader && outcome.ok === true) {
-    host.writeFile(opts.dumpHeader, `${headerBlock(outcome)}\n`);
+  const heads = [...outcome.stats?.previousHeads ?? [], ...(outcome.ok === true ? [outcome] : [])].map((head) => `${headerBlock(head)}\n`).join('');
+  if (opts.dumpHeader === '-') stdoutParts.push(heads);
+  else if (opts.dumpHeader && heads !== '' && !host.writeFile(opts.dumpHeader, heads) && outcome.ok === true) {
+    outcome = {
+      ok: false, code: 23, message: 'curl: (23) Failed writing received data to disk/application', url: outcome.url,
+      remoteIp: outcome.remoteIp, method: outcome.method, numRedirects: outcome.numRedirects, trace: outcome.trace, stats: outcome.stats,
+    };
   }
 
   let exitCode = 0;
@@ -197,7 +240,12 @@ async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum:
   if (outcome.ok === false) {
     exitCode = outcome.code;
     errorMsg = bareMessage(outcome.message);
+    if (opts.head || opts.include) stdoutParts.push(heads);
+    if (outcome.code === READ_ERROR && opts.uploadFile !== null && host.readFile(opts.uploadFile) === null) {
+      stderrLines.push(`curl: Can't open '${opts.uploadFile}'`, helpHint(host.manualBuiltIn === true));
+    }
     pushError(outcome.message);
+    if (outcome.code === PEER_FAILED_VERIFICATION) pushError(CERTIFICATE_HELP);
   } else if (opts.fail && outcome.statusCode >= 400) {
     exitCode = 22;
     errorMsg = `The requested URL returned error: ${outcome.statusCode}`;
@@ -216,13 +264,16 @@ async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum:
     }
 
     if (exitCode === 0) {
-      const payload = (opts.head || opts.include ? headerBlock(outcome) + '\n' : '') +
+      const shownHeads = opts.head && outcome.url.scheme === 'file' ? heads.replace(/\n$/, '') : heads;
+      const payload = (opts.head || opts.include ? shownHeads : '') +
         (opts.head ? '' : outcome.body);
       if (target && target !== '-') {
         if (host.writeFile(target, fileTextOfWireString(payload))) {
           stdoutParts.push('');
         } else {
-          pushError(`curl: (23) Failure writing output to destination, passed ${payload.length} bytes`);
+          const refusal = host.writeRefusal?.(target) ?? null;
+          if (!opts.silent && refusal !== null) stderrLines.push(`Warning: Failed to open the file ${target}: ${refusal}`);
+          pushError('curl: (23) Failure writing output to destination');
           exitCode = 23;
           errorMsg = 'Failure writing output to destination';
         }
@@ -238,7 +289,9 @@ async function runOneUrl(host: CurlHost, opts: CurlOptions, raw: string, urlNum:
     flushWriteOut(host, applyWriteOut(opts.writeOut, facts), stdoutParts, stderrLines);
   }
 
-  return { output: stdoutParts.join(''), exitCode, stderr: stderrLines.join('\n') };
+  const output = stdoutParts.join('');
+  const chunks = opts.verbose ? orderedChunks(outcome.trace, output, stderrLines) : undefined;
+  return { output, exitCode, stderr: stderrLines.join('\n'), chunks };
 }
 
 /**
@@ -253,31 +306,37 @@ function versionBanner(): string {
   return [
     `${CURL_USER_AGENT.replace('/', ' ')} (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3`,
     'Release-Date: 2023-12-06',
-    'Protocols: ftp http https',
+    'Protocols: file ftp http https',
     // Ce que ce curl SAIT faire, et rien d'autre. Recopier la ligne du
     // vrai (`HTTPS-proxy TLS-SRP UnixSockets…`) annoncerait des
     // capacités que la commande refuse deux lignes plus bas — le décor
     // que ces PRD passent leur temps à retirer.
-    'Features: IPv6 libz SSL',
+    'Features: HTTP2 IPv6 libz SSL',
   ].join('\n');
 }
 
 export async function runCurl(host: CurlHost, args: readonly string[]): Promise<CurlRun> {
-  const parsed = parseCurlArgs(args);
+  const parsed = parseCurlArgs(args, { readFile: (path) => host.readFile(path), manualBuiltIn: host.manualBuiltIn === true });
   if (parsed.ok === false) return { output: '', exitCode: parsed.exitCode, stderr: parsed.message };
 
   const opts = parsed.options;
+  if (opts.help !== null) return { output: opts.help, exitCode: 0, stderr: '' };
   if (opts.version) return { output: `${versionBanner()}\n`, exitCode: 0, stderr: '' };
   const stdout: string[] = [];
   const stderr: string[] = [];
+  const chunks: CurlChunk[] = [];
   let exitCode = 0;
 
   for (const [urlNum, raw] of opts.urls.entries()) {
     const run = await runOneUrl(host, opts, raw, urlNum);
     if (run.output) stdout.push(run.output);
     if (run.stderr) stderr.push(run.stderr);
+    chunks.push(...run.chunks ?? chunksOfStreams(run));
     if (run.exitCode !== 0) exitCode = run.exitCode;
   }
 
-  return { output: stdout.join(''), exitCode, stderr: stderr.join('\n') };
+  return {
+    output: stdout.join(''), exitCode, stderr: stderr.join('\n'),
+    ...(opts.verbose ? { chunks } : {}),
+  };
 }

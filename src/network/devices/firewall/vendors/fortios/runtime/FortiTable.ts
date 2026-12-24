@@ -13,11 +13,21 @@ export interface FortiTableSnapshot {
 export class FortiTable {
   private readonly objects = new Map<string, FortiObject>();
   private order: string[] = [];
+  private readonly seededKeys = new Set<string>();
 
   constructor(
     readonly spec: FortiTableSpec,
     private readonly env: FortiSchemaEnvironment = EMPTY_ENVIRONMENT,
+    private readonly owner?: FortiObject,
   ) {}
+
+  markSeeded(key: string): void {
+    this.seededKeys.add(key);
+  }
+
+  isSeeded(key: string): boolean {
+    return this.seededKeys.has(key);
+  }
 
   has(key: string): boolean {
     return this.objects.has(key);
@@ -31,7 +41,7 @@ export class FortiTable {
     const existing = this.objects.get(key);
     if (existing) return existing;
 
-    const created = new FortiObject(this.spec, key, this.env);
+    const created = new FortiObject(this.spec, key, this.env, this.owner);
     this.objects.set(key, created);
     this.order.push(key);
     return created;
@@ -94,7 +104,7 @@ export class FortiTable {
   }
 
   nextFreeIntegerKey(): string {
-    let candidate = 1;
+    let candidate = Math.max(1, this.objects.has('0') ? this.objects.size : this.objects.size + 1);
     while (this.objects.has(String(candidate))) candidate++;
     return String(candidate);
   }
@@ -111,7 +121,7 @@ export class FortiTable {
     for (const key of this.order) {
       const state = snapshot.objects.get(key);
       if (!state) continue;
-      const object = new FortiObject(this.spec, key, this.env);
+      const object = new FortiObject(this.spec, key, this.env, this.owner);
       object.restore(state);
       this.objects.set(key, object);
     }

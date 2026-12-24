@@ -34,7 +34,7 @@ import type { GssPeer } from '@/network/kerberos/gssapi/GssAcceptor';
 import type { TlsServerConfig } from '@/network/tls/TlsServerSession';
 import { TlsServerSession } from '@/network/tls/TlsServerSession';
 import { encryptApplicationData, decryptApplicationData } from '@/network/http/https/ApplicationDataCipher';
-import { bytesToBinaryString, binaryStringToBytes } from '@/crypto/encoding';
+import { bytesToBinaryString, binaryStringToBytes, concatBytes } from '@/crypto/encoding';
 import { encodeRecords, decodeRecords } from '@/network/http/https/TlsRecordWire';
 import { stepServerHandshake } from './ldapStartTls';
 
@@ -73,6 +73,7 @@ export interface LdapServerContext {
   otherForestDomainRoots?: () => string[];
   /** This DC's own name and site, published in the rootDSE as `dnsHostName`/`serverName` — how a client learns WHICH DC answered it. */
   serverIdentity?: () => { hostname: string; dnsName: string; site: string | null };
+  clientSite?: () => string | null;
 }
 
 const MEMBER_ATTRIBUTE = 'member';
@@ -232,13 +233,7 @@ export class LdapServerHandler {
     for (let offset = 0; offset < bytes.length; offset += maxSend) {
       frames.push(layer.encode(bytes.subarray(offset, Math.min(bytes.length, offset + maxSend))).data);
     }
-    const joined = new Uint8Array(frames.reduce((total, frame) => total + frame.length, 0));
-    let position = 0;
-    for (const frame of frames) {
-      joined.set(frame, position);
-      position += frame.length;
-    }
-    return joined;
+    return concatBytes(frames);
   }
 
   private unprotect(bytes: Uint8Array): Uint8Array {
@@ -528,6 +523,8 @@ export class LdapServerHandler {
       { type: 'supportedLDAPVersion', values: ['3', '2'] },
       { type: 'supportedSASLMechanisms', values: [...SUPPORTED_SASL_MECHANISMS] },
     ];
+    const clientSite = this.ctx.clientSite?.() ?? null;
+    if (clientSite !== null) all.push({ type: 'clientSiteName', values: [clientSite] });
     const identity = this.ctx.serverIdentity?.();
     if (identity) {
       all.push({ type: 'dnsHostName', values: [`${identity.hostname}.${identity.dnsName}`] });

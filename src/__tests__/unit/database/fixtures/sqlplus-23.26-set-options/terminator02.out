@@ -1,0 +1,11 @@
+hi
+pagesize 14
+hi
+hi;
+pagesize 20
+off;
+sqlterminator ";" (hex 3b)
+sqlterminator "#" (hex 23)
+SP2-0311: string expected but not found
+Help: https://docs.oracle.com/error-help/db/sp2-0311/
+sqlterminator "#" (hex 23)

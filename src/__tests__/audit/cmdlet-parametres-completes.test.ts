@@ -43,9 +43,9 @@ const HONOURED_ALIASES: Record<string, Record<string, string | null>> = {
   'set-service': { starttype: 'StartupType' },
   'new-service': { binarypath: 'BinaryPathName', starttype: 'StartupType' },
   'format-wide': { columns: 'Column' },
-  'limit-eventlog': { maxsize: 'MaximumSize' },
   'add-localgroupmember': { members: 'Member' },
   'remove-localgroupmember': { members: 'Member' },
+  'get-hotfix': { hfid: 'Id', cn: 'ComputerName' },
   'join-string': { op: 'OutputPrefix', os: 'OutputSuffix' },
 };
 
@@ -71,6 +71,7 @@ function stringsOf(node: ts.Node, consts: Map<string, string[]>): string[] {
   if (ts.isSpreadElement(node)) return stringsOf(node.expression, consts);
   if (ts.isArrayLiteralExpression(node)) return node.elements.flatMap(e => stringsOf(e, consts));
   if (ts.isIdentifier(node)) return consts.get(node.text) ?? [];
+  if (ts.isCallExpression(node)) return node.arguments.flatMap(a => stringsOf(a, consts));
   return [];
 }
 

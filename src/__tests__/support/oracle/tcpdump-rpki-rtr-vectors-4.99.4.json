@@ -1,0 +1,9 @@
+[
+ {
+  "capture": "rpki-rtr-oobr",
+  "hex": "000cfb007f0601c1c0a0ab9d08004500003e340fe000fe068e7f138080144c13067f0143c1c0a0000003e800e2005f0070000a160302ab0603ab00000003e800",
+  "texts": {
+   "verbose": "IP truncated-ip - 12 bytes missing! (tos 0x0, ttl 254, id 13327, offset 0, flags [+, DF, rsvd], proto TCP (6), length 62, bad cksum 8e7f (->c283)!)\n    19.128.128.20.323 > 76.19.6.127.49600: Flags [none], seq 2684354563:2684354585, win 28672, length 22\n\tRPKI-RTRv171 (unknown)"
+  }
+ }
+]

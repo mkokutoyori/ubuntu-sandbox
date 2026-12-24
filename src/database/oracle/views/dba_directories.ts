@@ -12,20 +12,21 @@
  */
 
 import { queryResult } from '../../engine/executor/ResultSet';
-import { oracleVarchar2 } from '../../engine/catalog/DataType';
+import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import type { ViewContext } from './types';
 import { registerView } from './registry';
 
 const COLUMNS = [
-  { name: 'OWNER', dataType: oracleVarchar2(30) },
-  { name: 'DIRECTORY_NAME', dataType: oracleVarchar2(30) },
+  { name: 'OWNER', dataType: oracleVarchar2(128) },
+  { name: 'DIRECTORY_NAME', dataType: oracleVarchar2(128) },
   { name: 'DIRECTORY_PATH', dataType: oracleVarchar2(4000) },
+  { name: 'ORIGIN_CON_ID', dataType: oracleNumber(22) },
 ];
 
 function directoryRows({ catalog }: ViewContext) {
   return queryResult(
     COLUMNS,
-    catalog.getDirectories().map(d => ['SYS', d.name, d.path]),
+    catalog.getDirectories().map(d => ['SYS', d.name, d.path, 0]),
   );
 }
 

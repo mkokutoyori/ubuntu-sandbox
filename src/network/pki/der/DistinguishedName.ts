@@ -1,6 +1,7 @@
 import {
   der, children, DerError, expectTag, oidValue, stringValue, TAG, type DerNode,
 } from './Asn1';
+import { concatBytes } from '@/crypto/encoding';
 
 interface AttributeType {
   readonly short: string;
@@ -33,6 +34,14 @@ export interface NameAttribute {
 function attributeByName(name: string): AttributeType | undefined {
   const lowered = name.toLowerCase();
   return ATTRIBUTE_TYPES.find((a) => a.short.toLowerCase() === lowered || a.oid === name);
+}
+
+export function isKnownAttributeType(type: string): boolean {
+  return ATTRIBUTE_TYPES.some((known) => known.short === type || known.oid === type);
+}
+
+export function canonicalAttributeType(type: string): string {
+  return attributeByName(type)?.short ?? type;
 }
 
 export function splitDistinguishedName(text: string): NameAttribute[] {
@@ -119,4 +128,25 @@ export function curlDistinguishedName(text: string): string {
 
 export function slashDistinguishedName(text: string): string {
   return `/${splitDistinguishedName(text).map(({ type, value }) => `${type}=${value}`).join('/')}`;
+}
+
+const LONG_ATTRIBUTE_NAMES: Readonly<Record<string, string>> = {
+  CN: 'commonName', SN: 'surname', C: 'countryName', L: 'localityName', ST: 'stateOrProvinceName', street: 'streetAddress',
+  O: 'organizationName', OU: 'organizationalUnitName', GN: 'givenName', DC: 'domainComponent', UID: 'userId',
+};
+
+export function rfc2253DistinguishedName(text: string): string {
+  return splitDistinguishedName(text).reverse().map(({ type, value }) => `${type}=${value.replace(/([,+"\\<>;])/g, '\\$1')}`).join(',');
+}
+
+export function multilineDistinguishedName(text: string, indent: string): string {
+  return splitDistinguishedName(text).map(({ type, value }) => `${indent}${(LONG_ATTRIBUTE_NAMES[type] ?? type).padEnd(25)} = ${value}`).join('\n');
+}
+
+export function canonicalNameBytes(name: DerNode): Uint8Array {
+  const sets = children(name).map((rdn) => der.set(...children(rdn).map((pair) => {
+    const [oid, value] = children(pair);
+    return der.sequence(oid.raw, der.utf8String(stringValue(value).trim().replace(/[ \t\n\v\f\r]+/g, ' ').replace(/[A-Z]/g, (letter) => letter.toLowerCase())));
+  })));
+  return concatBytes(sets);
 }

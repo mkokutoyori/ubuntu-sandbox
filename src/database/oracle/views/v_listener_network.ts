@@ -11,18 +11,20 @@ import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 
+const COLUMNS = [col.str('TYPE', 64), col.str('VALUE', 1024), col.str('NETWORK', 256)];
+
 registerView({
   name: 'V$LISTENER_NETWORK',
   comment: 'Listener endpoints registered with the database',
   query({ runtime }) {
     if (runtime.listenerState !== 'running') {
       return queryResult(
-        [col.str('TYPE', 16), col.str('VALUE', 256), col.str('NETWORK', 60)],
+        COLUMNS,
         []
       );
     }
     return queryResult(
-      [col.str('TYPE', 16), col.str('VALUE', 256), col.str('NETWORK', 60)],
+      COLUMNS,
       [
         ['LOCAL LISTENER', runtime.listenerEndpoint, ''],
         ['LISTENER STATUS', 'READY', ''],

@@ -36,14 +36,14 @@ async function laboratoire() {
   new Cable('dmz').connect(fgt.getPort('port3')!, srvDmz.getPort('eth0')!);
 
   await taper(pcLan, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(srvDmz, [
-    'ip addr add 192.168.20.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.20.1',
+    'sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.20.1',
   ]);
-  await srvDmz.executeCommand('systemctl start nginx');
+  await srvDmz.executeCommand('sudo systemctl start nginx');
 
   await taper(fgt, [
     'config system interface',
@@ -83,7 +83,7 @@ describe('TP 11 — comparer les deux modes d\'inspection', () => {
         'set comment "Profil de test - mode flow"',
         'next', 'end',
       ]));
-      const conf = await fgt.executeCommand('show webfilter profile WF-Flow');
+      const conf = await fgt.executeCommand('show full-configuration webfilter profile WF-Flow');
       expect(conf).toContain('set feature-set flow');
       expect(conf).toContain('set comment "Profil de test - mode flow"');
     });
@@ -209,7 +209,7 @@ describe('TP 11 — comparer les deux modes d\'inspection', () => {
     const refus = await fgt.executeCommand('delete "WF-Proxy"');
     await fgt.executeCommand('end');
 
-    expect(refus).toMatch(/used by other entries/i);
+    expect(refus).toMatch(/used by other \d+ entries/i);
   });
 
   it('etape 8 : le profil se supprime une fois DETACHE', async () => {

@@ -6,16 +6,7 @@
 import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
-
-const ACTION_NUMBERS: Record<string, number> = {
-  'CREATE TABLE': 1, 'INSERT': 2, 'SELECT': 3, 'CREATE ROLE': 52,
-  'ALTER ROLE': 79, 'DROP ROLE': 54, 'CREATE USER': 51, 'ALTER USER': 43,
-  'DROP USER': 53, 'GRANT': 17, 'REVOKE': 18, 'CREATE VIEW': 21,
-  'DROP VIEW': 22, 'CREATE INDEX': 9, 'DROP INDEX': 10, 'DROP TABLE': 12,
-  'ALTER TABLE': 15, 'CREATE SEQUENCE': 13, 'DROP SEQUENCE': 14,
-  'CREATE TRIGGER': 59, 'CREATE PROCEDURE': 24, 'CREATE PROFILE': 65,
-  'ALTER PROFILE': 67, 'DROP PROFILE': 66,
-};
+import { auditActionNumber } from '../security/audit/classic/AuditActionCatalog';
 
 registerView({
   name: 'SYS.AUD$',
@@ -35,7 +26,7 @@ registerView({
       catalog.getAuditTrail().map(e => [
         e.sessionId,
         e.username,
-        ACTION_NUMBERS[e.actionName] ?? 0,
+        auditActionNumber(e.actionName),
         e.returncode,
         e.timestamp.toISOString(),
         e.objName,

@@ -1,0 +1,31 @@
+[
+ {
+  "capture": "pppoe",
+  "hex": "ffffffffffff000c29903a8b8863110900000012010100000120000205dc0103000416372c16",
+  "texts": {
+   "plain": "PPPoE PADI [Service-Name] [PPP-Max-Payload 0x05DC] [Host-Uniq 0x16372C16]"
+  }
+ },
+ {
+  "capture": "pppoes",
+  "hex": "000218030007000423a95d8e886411000017000ec021096a000ca4cbea340ee2f609",
+  "texts": {
+   "plain": "PPPoE  [ses 0x17] LCP, Echo-Request (0x09), id 106, length 14"
+  }
+ },
+ {
+  "capture": "pppoes",
+  "hex": "000218030008000423a95d8e88641100003b000ec0210967000cb480d7ba73b72012",
+  "texts": {
+   "plain": "PPPoE  [ses 0x3b] LCP, Echo-Request (0x09), id 103, length 14"
+  }
+ },
+ {
+  "capture": "ppp_ccp",
+  "hex": "100cfb10737ec0c1c0959b9d880b80fd01df000f1805ff",
+  "texts": {
+   "verbose": ": CCP, Conf-Request (0x01), id 223, length 125685\n\tencoded length 15 (=Option(s) length 11)\n\t  MVRCA Option (0x18), length 5 [|ppp]"
+  },
+  "wireLength": 125699
+ }
+]

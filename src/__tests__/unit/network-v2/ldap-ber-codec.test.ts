@@ -4,14 +4,8 @@
  * (LdapMessage, LdapServer/Client) depends on it being correct.
  */
 import { describe, it, expect } from 'vitest';
-import {
-  encodeTLV, parseTLV, parseAll, concat,
-  encodeInteger, decodeInteger, encodeBoolean, decodeBoolean,
-  encodeOctetString, decodeOctetString, encodeNull,
-  encodeSequence, encodeSet, encodeContextPrimitive, encodeContextPrimitiveString,
-  encodeContextConstructed, encodeApplication,
-  UNIVERSAL_TAG,
-} from '@/network/devices/windows/server/ad/ldap/Ber';
+import { encodeTLV, parseTLV, parseAll, encodeInteger, decodeInteger, encodeBoolean, decodeBoolean, encodeOctetString, decodeOctetString, encodeNull, encodeSequence, encodeSet, encodeContextPrimitive, encodeContextPrimitiveString, encodeContextConstructed, encodeApplication, UNIVERSAL_TAG } from '@/network/devices/windows/server/ad/ldap/Ber';
+import { concatBytes } from '@/crypto/encoding';
 
 describe('BER — length encoding', () => {
   it('short form for length < 128', () => {
@@ -131,7 +125,7 @@ describe('BER — context-specific and application tags', () => {
   });
 
   it('application tag (e.g. BindRequest [APPLICATION 0])', () => {
-    const tlv = encodeApplication(0, true, concat([encodeInteger(3), encodeOctetString('cn=admin')]));
+    const tlv = encodeApplication(0, true, concatBytes([encodeInteger(3), encodeOctetString('cn=admin')]));
     const parsed = parseTLV(tlv, 0);
     expect(parsed.tagClass).toBe('application');
     expect(parsed.tagNumber).toBe(0);

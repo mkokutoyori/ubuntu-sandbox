@@ -12,6 +12,7 @@ export type RadiusCode =
   | 'access-accept'
   | 'access-reject'
   | 'access-challenge'
+  | 'status-server'
   | 'accounting-request'
   | 'accounting-response'
   | 'disconnect-request'
@@ -26,6 +27,7 @@ export const RADIUS_CODE: Record<RadiusCode, number> = {
   'access-accept': 2,
   'access-reject': 3,
   'access-challenge': 11,
+  'status-server': 12,
   'accounting-request': 4,
   'accounting-response': 5,
   'disconnect-request': 40,
@@ -36,7 +38,143 @@ export const RADIUS_CODE: Record<RadiusCode, number> = {
   'coa-nak': 45,
 };
 
+export const RADIUS_PACKET_NAME: Record<RadiusCode, string> = {
+  'access-request': 'Access-Request',
+  'access-accept': 'Access-Accept',
+  'access-reject': 'Access-Reject',
+  'access-challenge': 'Access-Challenge',
+  'status-server': 'Status-Server',
+  'accounting-request': 'Accounting-Request',
+  'accounting-response': 'Accounting-Response',
+  'disconnect-request': 'Disconnect-Request',
+  'disconnect-ack': 'Disconnect-ACK',
+  'disconnect-nak': 'Disconnect-NAK',
+  'coa-request': 'CoA-Request',
+  'coa-ack': 'CoA-ACK',
+  'coa-nak': 'CoA-NAK',
+};
+
 export type RadiusAttrType =
+  | 'eap-key-name'
+  | 'mip6-home-link-prefix'
+  | 'framed-management'
+  | 'management-transport-protection'
+  | 'management-policy-id'
+  | 'management-privilege-level'
+  | 'pkm-ss-cert'
+  | 'pkm-ca-cert'
+  | 'pkm-config-settings'
+  | 'pkm-cryptosuite-list'
+  | 'pkm-sa-descriptor'
+  | 'pkm-auth-key'
+  | 'ds-lite-tunnel-name'
+  | 'mobile-node-identifier'
+  | 'service-selection'
+  | 'pmip6-home-lma-ipv6-address'
+  | 'pmip6-visited-lma-ipv6-address'
+  | 'pmip6-home-lma-ipv4-address'
+  | 'pmip6-visited-lma-ipv4-address'
+  | 'pmip6-home-hn-prefix'
+  | 'pmip6-visited-hn-prefix'
+  | 'pmip6-home-interface-id'
+  | 'pmip6-visited-interface-id'
+  | 'pmip6-home-dhcp4-server-address'
+  | 'pmip6-visited-dhcp4-server-address'
+  | 'pmip6-home-dhcp6-server-address'
+  | 'pmip6-visited-dhcp6-server-address'
+  | 'pmip6-home-ipv4-gateway'
+  | 'pmip6-visited-ipv4-gateway'
+  | 'eap-lower-layer'
+  | 'originating-line-info'
+  | 'egress-vlanid'
+  | 'ingress-filters'
+  | 'egress-vlan-name'
+  | 'user-priority-table'
+  | 'nas-filter-rule'
+  | 'digest-response'
+  | 'digest-realm'
+  | 'digest-nonce'
+  | 'digest-response-auth'
+  | 'digest-nextnonce'
+  | 'digest-method'
+  | 'digest-uri'
+  | 'digest-qop'
+  | 'digest-algorithm'
+  | 'digest-entity-body-hash'
+  | 'digest-cnonce'
+  | 'digest-nonce-count'
+  | 'digest-username'
+  | 'digest-opaque'
+  | 'digest-auth-param'
+  | 'digest-aka-auts'
+  | 'digest-domain'
+  | 'digest-stale'
+  | 'digest-ha1'
+  | 'sip-aor'
+  | 'operator-name'
+  | 'location-information'
+  | 'location-data'
+  | 'basic-location-policy-rules'
+  | 'extended-location-policy-rules'
+  | 'location-capable'
+  | 'requested-location-info'
+  | 'framed-ipv6-address'
+  | 'dns-server-ipv6-address'
+  | 'route-ipv6-information'
+  | 'delegated-ipv6-prefix-pool'
+  | 'stateful-ipv6-address-pool'
+  | 'gss-acceptor-service-name'
+  | 'gss-acceptor-host-name'
+  | 'gss-acceptor-service-specifics'
+  | 'gss-acceptor-realm-name'
+  | 'allowed-called-station-id'
+  | 'eap-peer-id'
+  | 'eap-server-id'
+  | 'mobility-domain-id'
+  | 'preauth-timeout'
+  | 'network-id-name'
+  | 'eapol-announcement'
+  | 'wlan-hessid'
+  | 'wlan-venue-info'
+  | 'wlan-venue-language'
+  | 'wlan-venue-name'
+  | 'wlan-reason-code'
+  | 'wlan-pairwise-cipher'
+  | 'wlan-group-cipher'
+  | 'wlan-akm-suite'
+  | 'wlan-group-mgmt-cipher'
+  | 'wlan-rf-band'
+  | 'framed-ipx-network'
+  | 'login-lat-service'
+  | 'login-lat-node'
+  | 'login-lat-group'
+  | 'framed-appletalk-link'
+  | 'framed-appletalk-network'
+  | 'framed-appletalk-zone'
+  | 'login-lat-port'
+  | 'acct-multi-session-id'
+  | 'acct-link-count'
+  | 'acct-tunnel-connection'
+  | 'acct-tunnel-packets-lost'
+  | 'tunnel-client-endpoint'
+  | 'tunnel-server-endpoint'
+  | 'tunnel-assignment-id'
+  | 'tunnel-preference'
+  | 'tunnel-client-auth-id'
+  | 'tunnel-server-auth-id'
+  | 'arap-password'
+  | 'arap-features'
+  | 'arap-zone-access'
+  | 'arap-security'
+  | 'arap-security-data'
+  | 'password-retry'
+  | 'prompt'
+  | 'connect-info'
+  | 'configuration-token'
+  | 'arap-challenge-response'
+  | 'acct-interim-interval'
+  | 'chargeable-user-identity'
+  | 'delegated-ipv6-prefix'
   | 'user-name'
   | 'user-password'
   | 'chap-password'
@@ -89,7 +227,14 @@ export type RadiusAttrType =
   | 'framed-ipv6-prefix'
   | 'login-ipv6-host'
   | 'framed-ipv6-route'
-  | 'framed-ipv6-pool';
+  | 'framed-ipv6-pool'
+  | 'framed-routing'
+  | 'framed-compression'
+  | 'login-service'
+  | 'login-tcp-port'
+  | 'callback-id'
+  | 'framed-route'
+  | 'port-limit';
 
 export const RADIUS_ATTR: Record<RadiusAttrType, number> = {
   'user-name': 1,
@@ -146,6 +291,133 @@ export const RADIUS_ATTR: Record<RadiusAttrType, number> = {
   'login-ipv6-host': 98,
   'framed-ipv6-route': 99,
   'framed-ipv6-pool': 100,
+  'framed-routing': 10,
+  'framed-compression': 13,
+  'login-service': 15,
+  'login-tcp-port': 16,
+  'callback-id': 20,
+  'framed-route': 22,
+  'port-limit': 62,
+  'eap-key-name': 102,
+  'mip6-home-link-prefix': 125,
+  'framed-management': 133,
+  'management-transport-protection': 134,
+  'management-policy-id': 135,
+  'management-privilege-level': 136,
+  'pkm-ss-cert': 137,
+  'pkm-ca-cert': 138,
+  'pkm-config-settings': 139,
+  'pkm-cryptosuite-list': 140,
+  'pkm-sa-descriptor': 142,
+  'pkm-auth-key': 143,
+  'ds-lite-tunnel-name': 144,
+  'mobile-node-identifier': 145,
+  'service-selection': 146,
+  'pmip6-home-lma-ipv6-address': 147,
+  'pmip6-visited-lma-ipv6-address': 148,
+  'pmip6-home-lma-ipv4-address': 149,
+  'pmip6-visited-lma-ipv4-address': 150,
+  'pmip6-home-hn-prefix': 151,
+  'pmip6-visited-hn-prefix': 152,
+  'pmip6-home-interface-id': 153,
+  'pmip6-visited-interface-id': 154,
+  'pmip6-home-dhcp4-server-address': 157,
+  'pmip6-visited-dhcp4-server-address': 158,
+  'pmip6-home-dhcp6-server-address': 159,
+  'pmip6-visited-dhcp6-server-address': 160,
+  'pmip6-home-ipv4-gateway': 161,
+  'pmip6-visited-ipv4-gateway': 162,
+  'eap-lower-layer': 163,
+  'originating-line-info': 94,
+  'egress-vlanid': 56,
+  'ingress-filters': 57,
+  'egress-vlan-name': 58,
+  'user-priority-table': 59,
+  'nas-filter-rule': 92,
+  'digest-response': 103,
+  'digest-realm': 104,
+  'digest-nonce': 105,
+  'digest-response-auth': 106,
+  'digest-nextnonce': 107,
+  'digest-method': 108,
+  'digest-uri': 109,
+  'digest-qop': 110,
+  'digest-algorithm': 111,
+  'digest-entity-body-hash': 112,
+  'digest-cnonce': 113,
+  'digest-nonce-count': 114,
+  'digest-username': 115,
+  'digest-opaque': 116,
+  'digest-auth-param': 117,
+  'digest-aka-auts': 118,
+  'digest-domain': 119,
+  'digest-stale': 120,
+  'digest-ha1': 121,
+  'sip-aor': 122,
+  'operator-name': 126,
+  'location-information': 127,
+  'location-data': 128,
+  'basic-location-policy-rules': 129,
+  'extended-location-policy-rules': 130,
+  'location-capable': 131,
+  'requested-location-info': 132,
+  'framed-ipv6-address': 168,
+  'dns-server-ipv6-address': 169,
+  'route-ipv6-information': 170,
+  'delegated-ipv6-prefix-pool': 171,
+  'stateful-ipv6-address-pool': 172,
+  'gss-acceptor-service-name': 164,
+  'gss-acceptor-host-name': 165,
+  'gss-acceptor-service-specifics': 166,
+  'gss-acceptor-realm-name': 167,
+  'allowed-called-station-id': 174,
+  'eap-peer-id': 175,
+  'eap-server-id': 176,
+  'mobility-domain-id': 177,
+  'preauth-timeout': 178,
+  'network-id-name': 179,
+  'eapol-announcement': 180,
+  'wlan-hessid': 181,
+  'wlan-venue-info': 182,
+  'wlan-venue-language': 183,
+  'wlan-venue-name': 184,
+  'wlan-reason-code': 185,
+  'wlan-pairwise-cipher': 186,
+  'wlan-group-cipher': 187,
+  'wlan-akm-suite': 188,
+  'wlan-group-mgmt-cipher': 189,
+  'wlan-rf-band': 190,
+  'framed-ipx-network': 23,
+  'login-lat-service': 34,
+  'login-lat-node': 35,
+  'login-lat-group': 36,
+  'framed-appletalk-link': 37,
+  'framed-appletalk-network': 38,
+  'framed-appletalk-zone': 39,
+  'login-lat-port': 63,
+  'acct-multi-session-id': 50,
+  'acct-link-count': 51,
+  'acct-tunnel-connection': 68,
+  'acct-tunnel-packets-lost': 86,
+  'tunnel-client-endpoint': 66,
+  'tunnel-server-endpoint': 67,
+  'tunnel-assignment-id': 82,
+  'tunnel-preference': 83,
+  'tunnel-client-auth-id': 90,
+  'tunnel-server-auth-id': 91,
+  'arap-password': 70,
+  'arap-features': 71,
+  'arap-zone-access': 72,
+  'arap-security': 73,
+  'arap-security-data': 74,
+  'password-retry': 75,
+  'prompt': 76,
+  'connect-info': 77,
+  'configuration-token': 78,
+  'arap-challenge-response': 84,
+  'acct-interim-interval': 85,
+  'chargeable-user-identity': 89,
+  'delegated-ipv6-prefix': 123,
 };
 
 export interface RadiusAttribute {
@@ -153,6 +425,7 @@ export interface RadiusAttribute {
   value: string | number;
   /** Present only on 'vendor-specific' (26): Vendor-Id + sub-attribute Vendor-Type (RFC 2865 §5.26). */
   vendor?: { id: number; type: number };
+  tag?: number;
 }
 
 export interface RadiusPacket extends NetworkPdu {
@@ -174,13 +447,37 @@ export interface RadiusServerConfig {
   retransmit: number;
 }
 
+export interface StatusCheck {
+  intervalMs: number;
+  timeoutMs: number;
+  answers: number;
+}
+
+export interface ProxyRoute {
+  realm: string;
+  forwardName: string;
+  homeServerIp: string;
+  homePort: number;
+  homeSecret: string;
+  timeoutMs: number;
+  statusCheck?: StatusCheck;
+  radSec?: boolean;
+  fallbacks: { homeServerIp: string; homePort: number; homeSecret: string; timeoutMs: number; statusCheck?: StatusCheck; radSec?: boolean }[];
+}
+
 export interface RadiusUser {
   username: string;
   password: string;
+  verify?: (clear: string) => boolean;
+  acceptAny?: boolean;
+  loginTime?: string;
+  simultaneousUse?: number;
+  knownGoodName?: string;
   serviceType?: number;
   replyAttributes?: RadiusAttribute[];
   /** When set, a first Access-Request is always answered Access-Challenge with this prompt before the real accept/reject (RFC 2865 §4.4). */
   challenge?: { prompt: string };
+  proxy?: ProxyRoute;
 }
 
 export interface RadiusAttributePolicy {
@@ -215,6 +512,10 @@ export interface RadiusServerAgentConfig {
   users: Map<string, RadiusUser>;
   clients: Set<string>;
   requireAuthorizedClient?: boolean;
+  rejectReplyMessage?: string | null;
+  statusServer?: boolean;
+  deniedMessage?: string;
+  callerIdInUtmp?: boolean;
 }
 
 export function createDefaultClientConfig(): RadiusClientConfig {
@@ -250,6 +551,23 @@ export function getVsa(pkt: RadiusPacket, vendorId: number, vendorType: number):
   return pkt.attributes.find(
     (a) => a.type === 'vendor-specific' && a.vendor?.id === vendorId && a.vendor?.type === vendorType,
   );
+}
+
+export const EAP_MESSAGE_FRAGMENT_HEX = 253 * 2;
+
+export function eapMessageAttributes(hex: string): RadiusAttribute[] {
+  const pieces: RadiusAttribute[] = [];
+  for (let at = 0; at === 0 || at < hex.length; at += EAP_MESSAGE_FRAGMENT_HEX) pieces.push({ type: 'eap-message', value: hex.slice(at, at + EAP_MESSAGE_FRAGMENT_HEX) });
+  return pieces;
+}
+
+export function splitEapMessages(attributes: readonly RadiusAttribute[]): RadiusAttribute[] {
+  return attributes.flatMap((attribute) => attribute.type === 'eap-message' && String(attribute.value).length > EAP_MESSAGE_FRAGMENT_HEX ? eapMessageAttributes(String(attribute.value)) : [attribute]);
+}
+
+export function eapMessageHex(attributes: readonly RadiusAttribute[]): string | null {
+  const pieces = attributes.filter((attribute) => attribute.type === 'eap-message');
+  return pieces.length === 0 ? null : pieces.map((piece) => String(piece.value)).join('');
 }
 
 export function getAttr(pkt: RadiusPacket, type: RadiusAttrType): RadiusAttribute | undefined {

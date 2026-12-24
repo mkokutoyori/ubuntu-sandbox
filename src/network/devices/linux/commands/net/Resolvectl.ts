@@ -1,372 +1,332 @@
-/**
- * resolvectl — le client de systemd-resolved.
- *
- * `query` résout par le MÊME chemin que le système : c'est ce qui garantit
- * qu'il ne puisse pas répondre autre chose que `getent hosts` sur la même
- * machine au même instant (`docs/PRD-resolvectl.md` §3).
- */
-
-import type { LinuxCommand, LinuxCommandOption } from '../LinuxCommand';
+import { installedVersionIn } from '../../packages/PackageState';
+import { emit, outputOf, type ToolOutput } from '../../kerberos/Krb5ToolOutput';
+import { formatDnsServerWord, parseDnsServerWord } from '../../net/DnsServerWord';
+import { dnsNameIsValid } from '../../net/ResolvedConfig';
+import { STUB_ADDRESS, type ResolvedLinkConfig } from '../../net/ResolvedService';
+import { parseBoolean } from '../../systemd/ConfigFiles';
+import { renderTable, type TableCell } from '../../systemd/SystemdTable';
+import { systemdVersionText } from '../../systemd/SystemdVersion';
+import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
-import { Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
-import {
-  STUB_ADDRESS,
-  type ResolvedLinkConfig,
-  type ResolvedService,
-} from '../../net/ResolvedService';
+import { commandResultOf, completeLinesResultOf } from '../ToolOutputShape';
+import { readResolvectlArguments, type ResolvectlSettings } from './resolvectl/ResolvectlArguments';
+import { LINK_SETTERS, settingAction, settingFailure } from './resolvectl/ResolvectlAuthorization';
+import { polkitRefusal } from '../../systemd/BusError';
+import { nativeHelp } from './resolvectl/ResolvectlHelp';
+import { isLoopback, linkNamed, type ResolvectlRun } from './resolvectl/ResolvectlHost';
+import { runOpenpgp, runQuery, runService, runTlsa } from './resolvectl/ResolvectlQuery';
+import { printLink, printSetting, printSettingEverywhere, printStatus, type StatusMode } from './resolvectl/ResolvectlStatus';
 
-const CONFIG_VERBS = new Set([
-  'dns', 'domain', 'default-route', 'llmnr', 'mdns', 'dnssec', 'dnsovertls', 'nta', 'revert',
-]);
-const ADMIN_VERBS = new Set([...CONFIG_VERBS, 'flush-caches', 'reset-statistics']);
-const KNOWN_VERBS = new Set([
-  'status', 'query', 'statistics', 'show-cache', 'service', ...ADMIN_VERBS,
-]);
+const UNIT = 'systemd-resolved';
+const BUS_ALIAS = 'dbus-org.freedesktop.resolve1.service';
+const BUS_ALIAS_PATH = `/etc/systemd/system/${BUS_ALIAS}`;
+const UNUSABLE_SERVERS: ReadonlySet<string> = new Set(['0.0.0.0', '::', STUB_ADDRESS]);
 
-interface Parsed {
-  verb: string;
-  unknownVerb: string | null;
-  args: string[];
-  help: boolean;
-  version: boolean;
-  legend: boolean;
+interface VerbShape {
+  readonly least: number;
+  readonly most: number;
 }
 
-function parseArgs(argv: readonly string[]): Parsed {
-  const out: Parsed = {
-    verb: '', unknownVerb: null, args: [], help: false, version: false, legend: true,
+const ANY = Number.POSITIVE_INFINITY;
+const VERBS: Readonly<Record<string, VerbShape>> = {
+  help: { least: 0, most: ANY }, status: { least: 0, most: ANY }, query: { least: 1, most: ANY }, service: { least: 1, most: 3 },
+  openpgp: { least: 1, most: ANY }, tlsa: { least: 1, most: ANY }, statistics: { least: 0, most: 0 }, 'reset-statistics': { least: 0, most: 0 },
+  'flush-caches': { least: 0, most: 0 }, 'reset-server-features': { least: 0, most: 0 }, dns: { least: 0, most: ANY }, domain: { least: 0, most: ANY },
+  'default-route': { least: 0, most: 2 }, llmnr: { least: 0, most: 2 }, mdns: { least: 0, most: 2 }, dnsovertls: { least: 0, most: 2 },
+  dnssec: { least: 0, most: 2 }, nta: { least: 0, most: ANY }, revert: { least: 0, most: 1 }, 'log-level': { least: 0, most: 1 },
+};
+const LOG_LEVELS: ReadonlySet<string> = new Set(['emerg', 'alert', 'crit', 'err', 'warning', 'notice', 'info', 'debug']);
+
+const say = (run: ResolvectlRun, message: string): false => {
+  emit(run.out, 'stderr', `${message}\n`);
+  return false;
+};
+
+function journal({ ctx }: ResolvectlRun, message: string): void {
+  ctx.executor.logMgr.logAt('daemon.info', UNIT, message, ctx.executor.serviceMgr.status(UNIT)?.mainPid ?? 0);
+}
+
+function unreachable({ ctx }: ResolvectlRun): string | null {
+  const { serviceMgr, vfs } = ctx.executor;
+  if (serviceMgr.isActive(UNIT)) return null;
+  if (!vfs.exists(BUS_ALIAS_PATH)) return `Unit ${BUS_ALIAS} not found.`;
+  const started = serviceMgr.start(UNIT);
+  return started.ok ? null : started.error ?? `Unit ${BUS_ALIAS} failed.`;
+}
+
+function booleanOr<T extends string>(value: string, extra: T): 'yes' | 'no' | T | null {
+  if (value === extra) return extra;
+  const parsed = parseBoolean(value);
+  return parsed === null ? null : parsed ? 'yes' : 'no';
+}
+
+type Change = { readonly journal: string | null; readonly apply: (link: ResolvedLinkConfig) => void } | { readonly refusal: string } | { readonly failure: string };
+
+function serversChange(run: ResolvectlRun, link: string, words: readonly string[]): Change {
+  const servers: string[] = [];
+  for (const word of words.length === 1 && words[0] === '' ? [] : words) {
+    const parsed = parseDnsServerWord(word);
+    if (parsed === null) return { failure: `Failed to parse DNS server address: ${word}` };
+    if (parsed.interfaceName !== null && linkNamed(run.ctx, parsed.interfaceName) !== link) {
+      const other = linkNamed(run.ctx, parsed.interfaceName);
+      return { failure: other === null ? `Failed to parse DNS server address: ${word}` : `Invalid ifindex: ${run.ctx.net.getIfIndex(other)}` };
+    }
+    if (UNUSABLE_SERVERS.has(parsed.address)) return { refusal: 'Invalid DNS server address' };
+    const text = formatDnsServerWord({ ...parsed, interfaceName: null });
+    if (!servers.includes(text)) servers.push(text);
+  }
+  return {
+    journal: servers.length === 0 ? 'Bus client reset DNS server list.' : `Bus client set DNS server list to: ${servers.join(', ')}`,
+    apply: (config) => { config.dnsServers = servers; },
   };
-  for (const a of argv) {
-    if (a === '--help' || a === '-h') { out.help = true; continue; }
-    if (a === '--version') { out.version = true; continue; }
-    if (a === '--no-legend') { out.legend = false; continue; }
-    if (a === '--no-pager' || a === '-4' || a === '-6') continue;
-    // `systemd-resolve --status` / `--flush-caches` : la forme héritée
-    // passe le verbe en option longue.
-    if (a === '--status') { out.verb = 'status'; continue; }
-    if (a === '--flush-caches') { out.verb = 'flush-caches'; continue; }
-    if (a === '--statistics') { out.verb = 'statistics'; continue; }
-    if (a.startsWith('-')) continue;
-    if (!out.verb && out.unknownVerb === null) {
-      if (KNOWN_VERBS.has(a)) out.verb = a;
-      else out.unknownVerb = a;
-      continue;
-    }
-    out.args.push(a);
-  }
-  if (!out.verb && out.unknownVerb === null) out.verb = 'status';
-  return out;
 }
 
-function resolvedOf(ctx: LinuxCommandContext) {
-  return ctx.net.getResolvedService();
+function domainsChange(words: readonly string[]): Change {
+  const domains: string[] = [];
+  for (const word of words.length === 1 && words[0] === '' ? [] : words) {
+    const routeOnly = word.startsWith('~');
+    const domain = routeOnly ? word.slice(1) : word;
+    if (!dnsNameIsValid(domain)) return { failure: `Domain not valid: ${domain}` };
+    if (domain === '.' && !routeOnly) return { refusal: 'Root domain is not suitable as search domain' };
+    domains.push(word);
+  }
+  return {
+    journal: domains.length === 0 ? 'Bus client reset search domain list.' : `Bus client set search domain list to: ${domains.join(', ')}`,
+    apply: (config) => { config.domains = domains; },
+  };
 }
 
-/**
- * `status` montre le réglage *effectif*, pas ce qui est stocké : un lien
- * qui n'a rien de posé hérite du global, et c'est cette valeur-là qui
- * gouverne la résolution.
- */
-function protocolLines(svc: ResolvedService, link: string | null): string[] {
-  return [
-    `       LLMNR setting: ${svc.llmnrFor(link)}`,
-    `MulticastDNS setting: ${svc.mdnsFor(link)}`,
-    `  DNSOverTLS setting: ${svc.dnsOverTlsModeFor(link)}`,
-    `      DNSSEC setting: ${svc.dnssecModeFor(link)}`,
-  ];
+function trustAnchorsChange(words: readonly string[]): Change {
+  const names = words.length === 1 && words[0] === '' ? [] : [...words];
+  const invalid = names.find((name) => !dnsNameIsValid(name));
+  if (invalid !== undefined) return { failure: `Domain not valid: ${invalid}` };
+  return {
+    journal: names.length === 0 ? 'Bus client reset NTA list.' : `Bus client set NTA list to: ${names.join(', ')}`,
+    apply: (config) => { config.negativeTrustAnchors = names; },
+  };
 }
 
-/** Quel mode `/etc/resolv.conf` porte — premier diagnostic d'un admin. */
-function resolvConfMode(ctx: LinuxCommandContext): string {
-  const text = ctx.executor.vfs.readFile('/etc/resolv.conf');
-  // `missing` est un mode à part entière de resolved, pas un repli : un
-  // fichier absent et un fichier vide ne se réparent pas pareil, et c'est
-  // précisément la ligne que l'admin lit en premier (docs/PRD-Pannes.md
-  // §F7.9). Les confondre — ce que faisait le `?? ''` — annonçait « uplink »,
-  // c'est-à-dire « resolved gère le fichier », pour un fichier inexistant.
-  if (text === null) return 'missing';
-  if (text.includes(STUB_ADDRESS)) return 'stub';
-  if (/managed by systemd-networkd/i.test(text)) return 'static';
-  if (text.trim() === '') return 'uplink';
-  return 'foreign';
-}
-
-function renderStatus(ctx: LinuxCommandContext, cible: string | undefined, legend: boolean): string {
-  const svc = resolvedOf(ctx);
-  const global = svc.getGlobal();
-  const lines: string[] = [];
-
-  if (!cible) {
-    lines.push('Global');
-    lines.push(...protocolLines(svc, null));
-    lines.push(`resolv.conf mode: ${resolvConfMode(ctx)}`);
-    if (global.dnsServers.length) {
-      lines.push(`  Current DNS Server: ${svc.currentServerOf(null) ?? global.dnsServers[0]}`);
-      lines.push(`         DNS Servers: ${global.dnsServers.join(' ')}`);
-    }
-    if (global.fallbackDns.length) lines.push(`Fallback DNS Servers: ${global.fallbackDns.join(' ')}`);
-    if (global.domains.length) lines.push(`      DNS Domain: ${global.domains.join(' ')}`);
-  }
-
-  const names = cible
-    ? [cible]
-    : [...ctx.net.getPorts().keys()];
-  for (const iface of names) {
-    if (!ctx.net.getPorts().has(iface)) {
-      return `Failed to resolve interface "${iface}".`;
-    }
-    const cfg: ResolvedLinkConfig = svc.linkConfig(iface);
-    if (!cible && cfg.dnsServers.length === 0 && cfg.domains.length === 0) continue;
-    if (lines.length) lines.push('');
-    lines.push(`Link ${ctx.net.getIfIndex(iface)} (${iface})`);
-    lines.push(...protocolLines(svc, iface));
-    if (cfg.dnsServers.length) {
-      lines.push(`  Current DNS Server: ${svc.currentServerOf(iface) ?? cfg.dnsServers[0]}`);
-      lines.push(`         DNS Servers: ${cfg.dnsServers.join(' ')}`);
-    }
-    if (cfg.domains.length) lines.push(`          DNS Domain: ${cfg.domains.join(' ')}`);
-    if (cfg.negativeTrustAnchors.length) {
-      lines.push(`          DNSSEC NTA: ${cfg.negativeTrustAnchors.join(' ')}`);
-    }
-    if (cfg.defaultRoute) lines.push('       Default Route: yes');
-  }
-
-  if (!legend) return lines.filter((l) => l.trim()).join('\n');
-  return lines.join('\n');
-}
-
-async function renderQuery(
-  ctx: LinuxCommandContext, cibles: string[],
-): Promise<{ output: string; exitCode: number }> {
-  if (cibles.length === 0) {
-    return { output: 'resolvectl: query requires at least one name', exitCode: 1 };
-  }
-  const out: string[] = [];
-  let exitCode = 0;
-  for (const nom of cibles) {
-    const r = await resolvedOf(ctx).resolve(nom);
-    if (r.addresses.length === 0) {
-      // Une réponse écartée par DNSSEC ne se confond pas avec un nom
-      // inconnu : l'opérateur doit savoir qu'il y avait une réponse et
-      // qu'elle a été refusée.
-      if (r.refusedBecause === 'bogus') {
-        out.push(`${nom}: Failed to resolve: DNSSEC validation failed`);
-      } else if (r.refusedBecause === 'unsigned-but-required') {
-        out.push(`${nom}: Failed to resolve: no signed data and DNSSEC=yes`);
-      } else if (r.refusedBecause === 'no-encrypted-transport') {
-        // DNSOverTLS=yes ne retombe jamais sur le clair : sans 853 en
-        // face, la requête échoue. C'est le mot de systemd pour ce cas.
-        out.push(`${nom}: resolve call failed: All attempts to contact name servers or networks failed`);
-      } else {
-        out.push(`${nom}: Name or service not known`);
-      }
-      exitCode = 1;
-      continue;
-    }
-    for (const addr of r.addresses) {
-      out.push(r.link ? `${nom}: ${addr} -- link: ${r.link}` : `${nom}: ${addr}`);
-    }
-    out.push('');
-    // systemd nomme le protocole employé : c'est ce qui distingue un nom
-    // résolu par un serveur d'un nom résolu par le lien lui-même.
-    out.push(`-- Information acquired via protocol ${protocolLabel(r.protocol)} in 0us.`);
-    out.push(
-      `-- Data is authenticated: ${r.dnssec === 'secure' ? 'yes' : 'no'}; `
-      + `Data was acquired via local or encrypted transport: ${r.encrypted ? 'yes' : 'no'}`,
-    );
-    out.push(`-- Data from: ${r.origin === 'cache' ? 'cache' : r.origin === 'hosts' ? 'synthetic' : 'network'}`);
-  }
-  return { output: out.join('\n'), exitCode };
-}
-
-/**
- * `resolvectl service [[NOM] TYPE] DOMAINE` — DNS-SD (RFC 6763).
- *
- * Sans nom d'instance, la commande parcourt : elle demande au lien
- * quelles instances du type existent, puis résout chacune. Avec un nom,
- * elle ne résout que celle-là.
- */
-async function renderService(
-  ctx: LinuxCommandContext, args: string[],
-): Promise<{ output: string; exitCode: number }> {
-  const agent = ctx.net.getMdnsAgent();
-  if (args.length === 0) {
-    return { output: 'resolvectl: service requires a type', exitCode: 1 };
-  }
-  // La forme est positionnelle : [NOM] TYPE DOMAINE, le domaine étant
-  // facultatif puisqu'il vaut `local` sur un lien.
-  const domain = args.length >= 2 && !args[args.length - 1].startsWith('_')
-    ? args[args.length - 1] : 'local';
-  const rest = domain === args[args.length - 1] ? args.slice(0, -1) : args;
-  const type = rest[rest.length - 1];
-  const instance = rest.length > 1 ? rest.slice(0, -1).join(' ') : null;
-
-  if (!type || !type.startsWith('_')) {
-    return { output: `resolvectl: '${type ?? ''}' is not a service type`, exitCode: 1 };
-  }
-
-  const cibles = instance
-    ? [`${instance}.${type}.${domain}`]
-    : await agent.browse(`${type}.${domain}`);
-
-  if (cibles.length === 0) {
-    return { output: `${type}.${domain}: no services found`, exitCode: 1 };
-  }
-
-  const out: string[] = [];
-  let found = 0;
-  for (const fqdn of cibles) {
-    const r = await agent.resolveService(fqdn);
-    if (!r) { out.push(`${fqdn}: Name or service not known`); continue; }
-    found++;
-    out.push(`${r.instance}`);
-    out.push(`    ${r.type}.${r.domain}`);
-    out.push(`    ${r.host}:${r.port}`);
-    for (const ip of r.addresses) out.push(`    ${ip}`);
-    for (const seg of r.txt) out.push(`    txt: ${seg}`);
-    out.push('');
-  }
-  if (found === 0) return { output: out.join('\n').trimEnd(), exitCode: 1 };
-  out.push('-- Information acquired via protocol mDNS/IPv4 in 0us.');
-  return { output: out.join('\n'), exitCode: 0 };
-}
-
-/** L'étiquette systemd du protocole ayant fourni la réponse. */
-function protocolLabel(protocol: 'dns' | 'llmnr' | 'mdns'): string {
-  if (protocol === 'llmnr') return 'LLMNR/IPv4';
-  if (protocol === 'mdns') return 'mDNS/IPv4';
-  return 'DNS';
-}
-
-function renderStatistics(ctx: LinuxCommandContext): string {
-  const s = resolvedOf(ctx).statistics();
-  return [
-    `DNSSEC supported by current servers: ${s.secureTransactions > 0 ? 'yes' : 'no'}`,
-    '',
-    'Transactions',
-    `Current Transactions: 0`,
-    `  Total Transactions: ${s.transactions}`,
-    '',
-    'Cache',
-    `  Current Cache Size: ${s.currentCacheSize}`,
-    `          Cache Hits: ${s.cacheHits}`,
-    `        Cache Misses: ${s.cacheMisses}`,
-    '',
-    'Failure Transactions',
-    `  Total Transactions: ${s.failedTransactions}`,
-    '',
-    'DNSSEC Verdicts',
-    `              Secure: ${s.secureTransactions}`,
-  ].join('\n');
-}
-
-function runConfigVerb(ctx: LinuxCommandContext, verb: string, args: string[]): { output: string; exitCode: number } {
-  const iface = args[0];
-  if (!iface) return { output: `resolvectl: ${verb} requires a link`, exitCode: 1 };
-  if (!ctx.net.getPorts().has(iface)) {
-    return { output: `Failed to resolve interface "${iface}".`, exitCode: 1 };
-  }
-  const svc = resolvedOf(ctx);
-  const cfg = svc.linkConfig(iface);
-  const rest = args.slice(1);
-
+function changeOf(run: ResolvectlRun, verb: string, link: string, words: readonly string[]): Change {
+  const [value] = words;
+  const setting = (name: string, chosen: string | null, whenEmpty: string, apply: (config: ResolvedLinkConfig) => void): Change => (
+    chosen === null && value !== '' ? { refusal: `Invalid ${name} setting: ${value}` } : { journal: `Bus client set ${name} setting: ${chosen ?? whenEmpty}`, apply });
   switch (verb) {
-    case 'dns': cfg.dnsServers = [...rest]; break;
-    case 'domain': cfg.domains = [...rest]; break;
-    case 'default-route': cfg.defaultRoute = /^(yes|true|1)$/i.test(rest[0] ?? 'yes'); break;
-    // Une valeur absente remet le réglage à « non posé » : le lien suit
-    // alors le global, comme `resolvectl dnssec <lien> ""` chez systemd.
-    case 'llmnr': cfg.llmnr = (rest[0] as ResolvedLinkConfig['llmnr']) || null; break;
-    case 'mdns': cfg.mdns = (rest[0] as ResolvedLinkConfig['mdns']) || null; break;
-    case 'dnssec': cfg.dnssec = (rest[0] as ResolvedLinkConfig['dnssec']) || null; break;
-    case 'dnsovertls': cfg.dnsOverTls = (rest[0] as ResolvedLinkConfig['dnsOverTls']) || null; break;
-    case 'revert': svc.revertLink(iface); break;
-    case 'nta': cfg.negativeTrustAnchors = [...rest]; break;
+    case 'dns': return serversChange(run, link, words);
+    case 'domain': return domainsChange(words);
+    case 'nta': return trustAnchorsChange(words);
+    case 'default-route': {
+      const enabled = parseBoolean(value);
+      return enabled === null ? { failure: `Failed to parse boolean argument: ${value}` } : {
+        journal: `Bus client set default route setting: ${enabled ? 'yes' : 'no'}`, apply: (config) => { config.defaultRoute = enabled; },
+      };
+    }
+    case 'llmnr': {
+      const mode = booleanOr(value, 'resolve');
+      return setting('LLMNR', mode, 'yes', (config) => { config.llmnr = mode; });
+    }
+    case 'mdns': {
+      const mode = booleanOr(value, 'resolve');
+      return setting('MulticastDNS', mode, 'no', (config) => { config.mdns = mode; });
+    }
+    case 'dnsovertls': {
+      const mode = booleanOr(value, 'opportunistic');
+      return setting('DNSOverTLS', mode, 'n/a', (config) => { config.dnsOverTls = mode; });
+    }
+    default: {
+      const mode = booleanOr(value, 'allow-downgrade');
+      return setting('DNSSEC', mode, 'n/a', (config) => { config.dnssec = mode; });
+    }
   }
-  ctx.net.publishResolvedState();
-  // Un `llmnr`/`mdns` qui ne ferait que stocker serait le défaut que
-  // cette série corrige : le réglage ouvre ou ferme un vrai port.
-  ctx.net.syncLinkLocalResponders();
-  return { output: '', exitCode: 0 };
 }
 
-const OPTIONS: readonly LinuxCommandOption[] = [
-  { flag: '-4', description: 'Resolve IPv4 addresses' },
-  { flag: '-6', description: 'Resolve IPv6 addresses' },
-  { flag: '--no-legend', description: 'Do not show the headers and footers' },
-  { flag: '--no-pager', description: 'Do not pipe output into a pager' },
-  { flag: '--version', description: 'Show package version' },
-  { flag: '-h', description: 'Show this help', aliases: ['--help'] },
-];
+function linkOperand(run: ResolvectlRun, word: string | undefined): string | null | undefined {
+  if (word === undefined) return run.settings.link;
+  const link = linkNamed(run.ctx, word);
+  if (link === null) say(run, `Failed to resolve interface "${word}": No such device`);
+  else if (run.settings.link !== null && run.settings.link !== link) say(run, 'Specified multiple different interfaces. Refusing.');
+  else return link;
+  return undefined;
+}
 
-const HELP = `resolvectl [OPTIONS...] COMMAND [NAME...]
+function settle(run: ResolvectlRun): true {
+  run.ctx.net.publishResolvedState();
+  run.ctx.net.syncLinkLocalResponders();
+  return true;
+}
 
-Send control commands to the network name resolution manager, or
-resolve domain names, IPv4 and IPv6 addresses.
-
-Commands:
-  query HOSTNAME|ADDRESS...    Resolve domain names or addresses
-  status [LINK...]             Show link and global DNS settings
-  statistics                   Show resolver statistics
-  reset-statistics             Reset resolver statistics
-  flush-caches                 Flush all local DNS caches
-  show-cache                   Show cache contents
-  dns [LINK [SERVER...]]       Get/set per-interface DNS servers
-  domain [LINK [DOMAIN...]]    Get/set per-interface search domains
-  default-route [LINK [BOOL]]  Get/set per-interface default route flag
-  llmnr [LINK [MODE]]          Get/set per-interface LLMNR mode
-  mdns [LINK [MODE]]           Get/set per-interface MulticastDNS mode
-  dnssec [LINK [MODE]]         Get/set per-interface DNSSEC mode
-  dnsovertls [LINK [MODE]]     Get/set per-interface DNS-over-TLS mode
-  service [[NAME] TYPE] DOMAIN Resolve DNS-SD services
-  nta [LINK [DOMAIN...]]       Get/set per-interface DNSSEC NTA
-  revert LINK                  Revert per-interface configuration`;
-
-async function execute(
-  ctx: LinuxCommandContext, argv: string[],
-): Promise<{ output: string; exitCode: number }> {
-  const opts = parseArgs(argv);
-  if (opts.help) return { output: HELP, exitCode: 0 };
-  if (opts.version) return { output: 'systemd 249 (249.11-0ubuntu3)', exitCode: 0 };
-  if (opts.unknownVerb !== null) {
-    return { output: `Unknown command verb '${opts.unknownVerb}'.`, exitCode: 1 };
+function runLinkVerb(run: ResolvectlRun, verb: string, operands: readonly string[]): boolean {
+  const link = linkOperand(run, operands[0]);
+  if (link === undefined) return false;
+  if (link === null) {
+    printSettingEverywhere(run, verb as StatusMode);
+    return true;
   }
+  if (operands.length < 2) {
+    printSetting(run, verb as StatusMode, link);
+    return true;
+  }
+  const change = changeOf(run, verb, link, operands.slice(1));
+  if ('failure' in change) return say(run, change.failure);
+  const refusal = isLoopback(link) ? `Link ${link} is loopback device.` : 'refusal' in change ? change.refusal : null;
+  if (refusal !== null || 'refusal' in change) return say(run, settingFailure(verb, refusal!));
+  const unauthorized = polkitRefusal(run.ctx.executor.askPolkit(settingAction(verb), true));
+  if (unauthorized !== null) return say(run, settingFailure(verb, unauthorized.message));
+  if (run.ctx.executor.rehearsesPolkit) return true;
+  change.apply(run.service.linkConfig(link));
+  if (change.journal !== null) journal(run, `${link}: ${change.journal}`);
+  return settle(run);
+}
 
-  const svc = resolvedOf(ctx);
-  switch (opts.verb) {
-    case 'query':
-      return await renderQuery(ctx, opts.args);
-    case 'service':
-      return await renderService(ctx, opts.args);
-    case 'statistics':
-      return { output: renderStatistics(ctx), exitCode: 0 };
+function revert(run: ResolvectlRun, operands: readonly string[]): boolean {
+  const link = linkOperand(run, operands[0]);
+  if (link === undefined) return false;
+  if (link === null) return say(run, 'Interface argument required.');
+  if (isLoopback(link)) return say(run, settingFailure('revert', `Link ${link} is loopback device.`));
+  const unauthorized = polkitRefusal(run.ctx.executor.askPolkit(settingAction('revert'), true));
+  if (unauthorized !== null) return say(run, settingFailure('revert', unauthorized.message));
+  if (run.ctx.executor.rehearsesPolkit) return true;
+  run.ctx.net.revertResolverLink(link);
+  return settle(run);
+}
+
+function status(run: ResolvectlRun, operands: readonly string[]): boolean {
+  if (operands.length === 0) {
+    printStatus(run);
+    return true;
+  }
+  let printed = false;
+  for (const word of operands) {
+    const link = linkNamed(run.ctx, word);
+    if (link === null) {
+      say(run, `Failed to resolve interface "${word}", ignoring: No such device`);
+      continue;
+    }
+    printLink(run, link, printed);
+    printed = true;
+  }
+  return true;
+}
+
+function statistics(run: ResolvectlRun): boolean {
+  const { service, palette } = run;
+  const counted = service.statistics();
+  const supported = service.getGlobal().dnssec !== 'no';
+  const title = (text: string): TableCell[] => [{ kind: 'text', value: text, color: palette.highlight }, { kind: 'text', value: '' }];
+  const count = (text: string, value: number): TableCell[] => [{ kind: 'text', value: text }, { kind: 'uid', value }];
+  const sections: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, number]>]> = [
+    ['Transactions', [['Current Transactions:', 0], ['Total Transactions:', counted.transactions]]],
+    ['Cache', [['Current Cache Size:', counted.currentCacheSize], ['Cache Hits:', counted.cacheHits], ['Cache Misses:', counted.cacheMisses]]],
+    ['DNSSEC Verdicts', [
+      ['Secure:', counted.secureTransactions], ['Insecure:', counted.insecureTransactions], ['Bogus:', counted.bogusTransactions],
+      ['Indeterminate:', counted.indeterminateTransactions],
+    ]],
+  ];
+  const width = Math.max(...sections.flatMap(([, rows]) => rows.map(([label]) => label.length)));
+  const rows = sections.flatMap(([name, entries], index) => [
+    ...(index === 0 ? [] : [[{ kind: 'text', value: '' }, { kind: 'text', value: '' }] as TableCell[]]),
+    title(name), ...entries.map(([label, value]) => count(label.padStart(width), value)),
+  ]);
+  emit(run.out, 'stdout', `DNSSEC supported by current servers: ${palette.highlight}${supported ? 'yes' : 'no'}${palette.normal}\n\n`);
+  emit(run.out, 'stdout', renderTable([{ header: 'key', align: 'left' }, { header: 'value', align: 'left' }], rows, false, palette));
+  return true;
+}
+
+function logLevel(run: ResolvectlRun, wanted: string | undefined): boolean {
+  if (wanted === undefined) {
+    emit(run.out, 'stdout', `${run.service.logLevel}\n`);
+    return true;
+  }
+  if (!LOG_LEVELS.has(wanted)) return say(run, `Failed to set log level: Invalid log level '${wanted}'`);
+  if (run.ctx.executor.userMgr.currentUid !== 0) return say(run, 'Failed to set log level: Access denied');
+  journal(run, `Setting log level to ${wanted}.`);
+  run.service.logLevel = wanted;
+  return true;
+}
+
+async function dispatch(run: ResolvectlRun, call: readonly string[]): Promise<boolean> {
+  const [name, ...operands] = call;
+  const verb = name ?? 'status';
+  const shape = Object.prototype.hasOwnProperty.call(VERBS, verb) ? VERBS[verb] : undefined;
+  if (shape === undefined) return say(run, `Unknown command verb ${verb}.`);
+  if (operands.length < shape.least) return say(run, 'Too few arguments.');
+  if (operands.length > shape.most) return say(run, 'Too many arguments.');
+  if (verb === 'help') {
+    emit(run.out, 'stdout', nativeHelp('resolvectl', run.palette));
+    return true;
+  }
+  const absent = unreachable(run);
+  if (absent !== null) return say(run, `${absencePrefix(verb, operands)}: ${absent}`);
+  switch (verb) {
+    case 'status': return status(run, operands);
+    case 'query': return runQuery(run, operands);
+    case 'service': return runService(run, operands);
+    case 'openpgp': return runOpenpgp(run, operands);
+    case 'tlsa': return runTlsa(run, operands);
+    case 'statistics': return statistics(run);
     case 'reset-statistics':
-      svc.resetStatistics();
-      return { output: '', exitCode: 0 };
+      run.service.resetStatistics();
+      return true;
     case 'flush-caches':
-      svc.flushCaches();
-      return { output: '', exitCode: 0 };
-    case 'show-cache':
-      return { output: `Cache holds ${svc.statistics().currentCacheSize} entries.`, exitCode: 0 };
-    case 'status':
-      return { output: renderStatus(ctx, opts.args[0], opts.legend), exitCode: 0 };
-    default:
-      if (CONFIG_VERBS.has(opts.verb)) return runConfigVerb(ctx, opts.verb, opts.args);
-      return { output: `Unknown command verb '${opts.verb}'.`, exitCode: 1 };
+      run.service.flushCaches();
+      journal(run, 'Flushed all caches.');
+      return true;
+    case 'reset-server-features':
+      run.service.resetServerFeatures();
+      journal(run, 'Resetting learnt feature levels on all servers.');
+      return true;
+    case 'revert': return revert(run, operands);
+    case 'log-level': return logLevel(run, operands[0]);
+    default: return runLinkVerb(run, verb, operands);
   }
+}
+
+function absencePrefix(verb: string, operands: readonly string[]): string {
+  switch (verb) {
+    case 'query': return `${operands[0]}: resolve call failed`;
+    case 'service': return 'Resolve call failed';
+    case 'statistics': return 'Failed to get DNSSEC supported state';
+    case 'reset-statistics': return 'Failed to reset statistics';
+    case 'flush-caches': return 'Failed to flush caches';
+    case 'reset-server-features': return 'Failed to reset server features';
+    case 'log-level': return operands.length === 0 ? 'Failed to get log level' : 'Failed to set log level';
+    case 'revert': return 'Failed to revert interface configuration';
+    default: return verb in LINK_SETTERS && operands.length > 1 ? settingFailure(verb, '').replace(/: $/, '') : 'Failed to get global data';
+  }
+}
+
+async function execute(ctx: LinuxCommandContext, args: readonly string[]): Promise<ToolOutput> {
+  const out = outputOf();
+  const palette = ctx.executor.systemdPalette(ctx.outputPiped);
+  const onTerminal = ctx.outputPiped !== true && ctx.executor.terminalName() !== null;
+  const program = ctx.invokedAs ?? 'resolvectl';
+  const invocation = readResolvectlArguments(args, { program, palette, onTerminal, linkExists: (name) => linkNamed(ctx, name) !== null });
+  if (invocation.kind === 'print') emit(out, 'stdout', invocation.text);
+  else if (invocation.kind === 'version') emit(out, 'stdout', `${systemdVersionText(installedVersionIn(ctx.executor.vfs, 'systemd'))}\n`);
+  else if (invocation.kind === 'fail') {
+    emit(out, 'stderr', `${invocation.message}\n`);
+    out.exitCode = 1;
+  } else {
+    const settings: ResolvectlSettings = invocation.settings;
+    const run: ResolvectlRun = { ctx, service: ctx.net.getResolvedService(), settings, palette, out, onTerminal };
+    for (const call of invocation.calls) {
+      if (await dispatch(run, call)) continue;
+      out.exitCode = 1;
+      break;
+    }
+  }
+  return out;
 }
 
 export const resolvectlCommand: LinuxCommand = {
   name: 'resolvectl',
   aliases: ['systemd-resolve'],
+  package: 'systemd',
   needsNetworkContext: true,
-  usage: 'resolvectl [OPTIONS...] { status | query | statistics | flush-caches | dns | domain | revert }',
-  help: HELP,
-  options: OPTIONS,
-  privilege: {
-    appliesWhen: (args) => args.some((a) => ADMIN_VERBS.has(a)),
-    satisfiedBy: Satisfy.root,
-  },
-  async run(ctx, args) { return (await execute(ctx, args)).output; },
-  async runWithStatus(ctx, args) { return execute(ctx, args); },
+  ownsHelpOption: true,
+  manSection: 1,
+  usage: 'resolvectl [OPTIONS...] COMMAND ...',
+  help: 'resolvectl - Resolve domain names, IPV4 and IPv6 addresses, DNS resource records, and services; introspect and reconfigure the DNS resolver',
+  rehearseForPolkit: (ctx, args) => (args.some((word) => word === 'revert' || word in LINK_SETTERS) ? execute(ctx, args) : undefined),
+  run: async (ctx, args) => commandResultOf(await execute(ctx, args)).interleaved,
+  runWithStatus: async (ctx, args) => completeLinesResultOf(await execute(ctx, args)),
 };

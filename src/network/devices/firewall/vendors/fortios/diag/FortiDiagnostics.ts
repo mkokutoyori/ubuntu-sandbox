@@ -9,6 +9,7 @@ export interface LogViewFilter {
   level?: FirewallLogLevel;
   fields: Map<string, string>;
   viewLines: number;
+  startLine: number;
 }
 
 export class FortiDiagnostics {
@@ -17,7 +18,7 @@ export class FortiDiagnostics {
   readonly debugFlow: DebugFlowState = makeDebugFlowState();
   authFilter: AuthListFilter = {};
   readonly logFilter: LogViewFilter = {
-    category: 'traffic', subtype: undefined, fields: new Map(), viewLines: 0,
+    category: 'traffic', subtype: undefined, fields: new Map(), viewLines: 0, startLine: 1,
   };
 
   clearSessionFilter(): void {
@@ -27,7 +28,8 @@ export class FortiDiagnostics {
   resetDebug(): void {
     this.debugFlow.enabled = false;
     this.debugFlow.traceCount = 0;
-    this.debugFlow.showFunctionName = false;
+    this.debugFlow.showFunctionName = true;
+    this.debugFlow.showIprope = false;
     this.debugFlow.showConsole = true;
     this.debugFlow.filter = {};
   }
@@ -38,5 +40,6 @@ export class FortiDiagnostics {
     this.logFilter.level = undefined;
     this.logFilter.fields.clear();
     this.logFilter.viewLines = 0;
+    this.logFilter.startLine = 1;
   }
 }

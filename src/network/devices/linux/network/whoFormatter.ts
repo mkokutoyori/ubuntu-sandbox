@@ -132,18 +132,13 @@ function idleStr(lastActivity: Date, now: Date): string {
 }
 
 function renderSession(s: SshSession, opts: WhoOptions, now: Date, zone?: string): string {
-  const parts: string[] = [];
-  parts.push(pad(s.user, 8));
-  if (opts.status) parts.push(s.tty === 'tty1' ? '+' : '+');
-  parts.push(pad(s.tty, 12));
-  parts.push(fmtDate(s.loginAt, zone));
-  if (opts.users) {
-    const last = s.lastActivityAt ?? s.loginAt;
-    parts.push(pad(idleStr(last, now), 5));
-    parts.push(pad(String(s.shellPid ?? s.sshdPid ?? 0), 5));
-  }
-  parts.push(`(${s.fromIp})`);
-  return parts.join(' ');
+  const shortOutput = opts.shortFmt || !(opts.all || opts.users || opts.boot || opts.runlevel);
+  const includeIdle = opts.all || opts.users;
+  const idle = includeIdle && !shortOutput ? ` ${pad(idleStr(s.lastActivityAt ?? s.loginAt, now), 6)}` : '';
+  const pid = shortOutput ? '' : ` ${String(s.shellPid ?? s.sshdPid ?? 0).padStart(10)}`;
+  const comment = s.fromIp === '' ? '' : `(${s.fromIp})`;
+  const line = `${pad(s.user, 8)}${opts.status ? ' +' : ''} ${pad(s.tty, 12)} ${pad(fmtDate(s.loginAt, zone), 16)}${idle}${pid} ${pad(comment, 8)}`;
+  return line.replace(/ +$/, '');
 }
 
 function renderHeading(opts: WhoOptions): string {

@@ -418,9 +418,9 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
 
 
   private readonly ifaceAuth = new Map<string, EigrpInterfaceAuth>();
-  private keyResolver: ((chain: string) => { id: number; secret: string } | null) | null = null;
+  private keyResolver: ((chain: string, keyId?: number) => { id: number; secret: string } | null) | null = null;
 
-  setKeyResolver(fn: ((chain: string) => { id: number; secret: string } | null) | null): void {
+  setKeyResolver(fn: ((chain: string, keyId?: number) => { id: number; secret: string } | null) | null): void {
     this.keyResolver = fn;
   }
 
@@ -437,11 +437,11 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
     return this.ifaceAuth.get(iface);
   }
 
-  private authFor(iface?: string): EigrpAuthTlv | undefined {
+  private authFor(iface?: string, acceptedKeyId?: number): EigrpAuthTlv | undefined {
     if (!iface) return undefined;
     const cfg = this.ifaceAuth.get(iface);
     if (!cfg || cfg.mode !== 'md5' || !cfg.keyChain) return undefined;
-    const key = this.keyResolver?.(cfg.keyChain);
+    const key = this.keyResolver?.(cfg.keyChain, acceptedKeyId);
     if (!key) return undefined;
     return {
       type: 'md5', keyId: key.id,
@@ -450,7 +450,7 @@ export class EIGRPEngine extends AbstractRoutingProtocolEngine<EIGRPConfig> {
   }
 
   private authAccepts(iface: string, received: EigrpAuthTlv | undefined): boolean {
-    const expected = this.authFor(iface);
+    const expected = this.authFor(iface, received?.keyId);
     const protected_ = this.ifaceAuth.get(iface)?.mode === 'md5';
     if (!protected_) return received === undefined;
     if (!received || !expected) return false;

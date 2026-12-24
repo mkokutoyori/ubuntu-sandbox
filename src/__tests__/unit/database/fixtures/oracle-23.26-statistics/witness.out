@@ -1,0 +1,33 @@
+
+Table created.
+
+
+5 rows created.
+
+
+Commit complete.
+
+
+  COUNT(*)
+----------
+         5
+
+1 row selected.
+
+ Name                                      Null?    Type
+ ----------------------------------------- -------- ----------------------------
+ SID                                                NUMBER
+ STATISTIC#                                         NUMBER
+ VALUE                                              NUMBER
+ CON_ID                                             NUMBER
+
+ Name                                      Null?    Type
+ ----------------------------------------- -------- ----------------------------
+ SID                                                NUMBER
+ STATISTIC#                                         NUMBER
+ VALUE                                              NUMBER
+ CON_ID                                             NUMBER
+
+
+Table dropped.
+

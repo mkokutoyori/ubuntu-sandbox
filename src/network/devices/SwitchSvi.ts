@@ -18,6 +18,7 @@ import {
 } from '../core/IcmpErrors';
 import { Logger } from '../core/Logger';
 import type { IEventBus } from '../../events/EventBus';
+import type { IScheduler } from '../../events/Scheduler';
 import type { CiscoPingRow } from './shells/cisco/ciscoPing';
 import type { TracerouteHop, TracerouteProbe } from './Router';
 import {
@@ -59,6 +60,7 @@ export interface SviInterface {
   dhcpClient?: boolean;
   arpTimeoutSec?: number | null;
   routedPort?: string;
+  vrf?: string;
 }
 
 export function sviLabel(svi: SviInterface): string {
@@ -71,6 +73,8 @@ export interface SviHost {
   getHostname(): string;
   msOfDay(): number;
   bus(): IEventBus;
+  scheduler(): IScheduler;
+  overlayForward?(vrf: string, packet: IPv4Packet): boolean;
   /** Bridge base MAC — every SVI shares it, like real IOS. */
   getBridgeMac(): MACAddress;
   /** Inject a frame into L2 forwarding on `vlan` (flood/unicast decision). */
@@ -92,6 +96,8 @@ export interface SviHost {
    * with the Vlanif name (e.g. `Vlanif10`) and the requester's IP.
    */
   fhrpVipArpOwner?(vlanIf: string, targetIp: string, requesterIp: string): string | null;
+  fhrpOwnsVirtualMac?(vlanIf: string, mac: string): boolean;
+  fhrpOwnsVip?(vlanIf: string, ip: string): boolean;
   /**
    * `no ip unreachables` sur la SVI d'entree. Le meme reglage que le
    * routeur applique par `isIcmpUnreachablesEnabled`, lu par la meme
@@ -261,10 +267,10 @@ export class SwitchSvi {
 
   getStaticRoutes(): readonly SwitchStaticRoute[] { return this.staticRoutes; }
 
-  getRoutingTable(): Array<{ network: IPAddress; mask: SubnetMask; nextHop?: IPAddress; preference?: number; iface: string; proto: 'connected' | 'static' }> {
+  getRoutingTable(vrf?: string): Array<{ network: IPAddress; mask: SubnetMask; nextHop?: IPAddress; preference?: number; iface: string; proto: 'connected' | 'static' }> {
     const rows: Array<{ network: IPAddress; mask: SubnetMask; nextHop?: IPAddress; preference?: number; iface: string; proto: 'connected' | 'static' }> = [];
     for (const svi of this.svis.values()) {
-      if (!svi.adminUp || !svi.ip || !svi.mask) continue;
+      if (!svi.adminUp || !svi.ip || !svi.mask || svi.vrf !== vrf) continue;
       rows.push({
         network: svi.ip.networkAddress(svi.mask),
         mask: svi.mask,
@@ -272,7 +278,7 @@ export class SwitchSvi {
         proto: 'connected',
       });
     }
-    for (const r of this.staticRoutes) {
+    for (const r of vrf === undefined ? this.staticRoutes : []) {
       const egress = this.svisFor(r.nextHop);
       rows.push({
         network: r.network,
@@ -286,17 +292,18 @@ export class SwitchSvi {
     return rows;
   }
 
-  private svisFor(addr: IPAddress): SviInterface | null {
+  private svisFor(addr: IPAddress, vrf?: string): SviInterface | null {
     for (const svi of this.svis.values()) {
-      if (!this.isLineUp(svi) || !svi.ip || !svi.mask) continue;
+      if (!this.isLineUp(svi) || !svi.ip || !svi.mask || svi.vrf !== vrf) continue;
       if (svi.ip.isInSameSubnet(addr, svi.mask)) return svi;
     }
     return null;
   }
 
-  lookupRoute(dst: IPAddress): { nextHop: IPAddress; egress: SviInterface } | null {
-    const direct = this.svisFor(dst);
+  lookupRoute(dst: IPAddress, vrf?: string): { nextHop: IPAddress; egress: SviInterface } | null {
+    const direct = this.svisFor(dst, vrf);
     if (direct) return { nextHop: dst, egress: direct };
+    if (vrf !== undefined) return null;
     const candidates = this.staticRoutes
       .filter(r => dst.isInSameSubnet(r.network, r.mask))
       .sort((a, b) => (b.mask.toCIDR() - a.mask.toCIDR()) || (a.preference - b.preference));
@@ -349,7 +356,8 @@ export class SwitchSvi {
     const selfIp = svi.ip;
 
     const myMac = this.host.getBridgeMac();
-    let forUs = frame.dstMAC.equals(myMac);
+    let forUs = frame.dstMAC.equals(myMac)
+      || this.host.fhrpOwnsVirtualMac?.(`Vlanif${ingressVlan}`, frame.dstMAC.toString()) === true;
 
     if (frame.etherType === ETHERTYPE_ARP) {
       const arp = frame.payload as ARPPacket;
@@ -442,7 +450,8 @@ export class SwitchSvi {
       const natIn = this.host.natTranslateInbound?.(ip, `Vlanif${ingressVlan}`) ?? null;
       const workingIp = natIn ?? ip;
 
-      if (this.isOwnAddress(workingIp.destinationIP)
+      if ((this.isOwnAddress(workingIp.destinationIP)
+        || this.host.fhrpOwnsVip?.(`Vlanif${ingressVlan}`, workingIp.destinationIP.toString()) === true)
         && routedBySource.kind !== 'pending') {
         if (workingIp.protocol === IP_PROTO_ICMP) {
           const icmp = workingIp.payload as ICMPPacket;
@@ -601,7 +610,15 @@ export class SwitchSvi {
     });
   }
 
-  private forwardIpPacket(ingressVlan: number, ip: IPv4Packet, originalPkt: IPv4Packet = ip): void {
+  routeFromOverlay(vrf: string, ip: IPv4Packet): void {
+    this.forwardIpPacket(0, ip, ip, vrf);
+  }
+
+  hasVrfSvi(vrf: string): boolean {
+    return [...this.svis.values()].some((svi) => svi.vrf === vrf);
+  }
+
+  private forwardIpPacket(ingressVlan: number, ip: IPv4Packet, originalPkt: IPv4Packet = ip, ingressVrf?: string): void {
     const sourceRoute = sourceRouteState(ip, a => this.isOwnAddress(a));
     const decision = decrementForForwarding(ip);
     if (decision.kind === 'expired') {
@@ -611,7 +628,9 @@ export class SwitchSvi {
     }
     const lookupTarget = sourceRoute.kind === 'pending'
       ? sourceRoute.nextHop : ip.destinationIP;
-    const route = this.lookupRoute(lookupTarget);
+    const routedVrf = ingressVrf ?? this.svis.get(ingressVlan)?.vrf;
+    const route = this.lookupRoute(lookupTarget, routedVrf);
+    if (!route && routedVrf !== undefined && this.host.overlayForward?.(routedVrf, decision.packet) === true) return;
     if (!route) {
       const ingressSvi = this.svis.get(ingressVlan);
       if (ingressSvi?.ip) this.sendIcmpError(ip, 'destination-unreachable', 0, ingressVlan);
@@ -715,7 +734,7 @@ export class SwitchSvi {
    * peer never answers ARP (rendered as "Success rate is 0 percent").
    */
   async executePingSequence(
-    target: IPAddress, count = 5, _timeoutMs = 2000, sourceIPStr?: string,
+    target: IPAddress, count = 5, timeoutMs = 2000, sourceIPStr?: string,
     hooks?: EchoHooks,
   ): Promise<CiscoPingRow[]> {
     let svi: SviInterface | null = null;
@@ -746,12 +765,13 @@ export class SwitchSvi {
       }
     }
 
-    const targetMac = this.resolveArp(svi.vlan, selfIp, nextHop);
-    if (!targetMac) return []; // ARP failed → unreachable
-
     const results: CiscoPingRow[] = [];
     for (let seq = 1; seq <= count; seq++) {
-      const row = this.sendEcho(svi.vlan, selfIp, target, targetMac, seq, hooks);
+      const targetMac = this.resolveArp(svi.vlan, selfIp, nextHop);
+      const row = targetMac === null
+        ? { success: false, rttMs: 0, ttl: 0, seq, fromIP: '', error: 'timeout' }
+        : this.sendEcho(svi.vlan, selfIp, target, targetMac, seq, hooks);
+      if (!row.success) await this.host.scheduler().delay(timeoutMs);
       results.push(row);
       hooks?.onResult?.(row);
       if (hooks?.shouldStop?.()) break;
@@ -839,13 +859,16 @@ export class SwitchSvi {
    * answered by a time-exceeded from each router on the way and by an echo reply from the destination.
    */
   async executeTraceroute(
-    target: IPAddress, maxHops = 30, _timeoutMs = 2000, probesPerHop = 3, firstTtl = 1,
+    target: IPAddress, maxHops = 30, timeoutMs = 2000, probesPerHop = 3, firstTtl = 1,
   ): Promise<TracerouteHop[]> {
     const route = this.lookupRoute(target);
     if (!route || !route.egress.ip) return [];
     const selfIp = route.egress.ip;
     const nextHopMac = this.resolveArp(route.egress.vlan, selfIp, route.nextHop);
-    if (!nextHopMac) return [{ hop: 1, timeout: true, probes: [{ responded: false }] }];
+    if (!nextHopMac) {
+      await this.host.scheduler().delay(timeoutMs);
+      return [{ hop: 1, timeout: true, probes: [{ responded: false }] }];
+    }
 
     const hops: TracerouteHop[] = [];
     for (let ttl = firstTtl; ttl <= maxHops; ttl++) {
@@ -864,6 +887,7 @@ export class SwitchSvi {
           probes.push({ responded: true, rttMs: 1, ip: error.fromIp, unreachable: error.unreachable });
         } else {
           probes.push({ responded: false });
+          await this.host.scheduler().delay(timeoutMs);
         }
       }
       const firstResponded = probes.find((probe) => probe.responded);
@@ -919,7 +943,7 @@ export class SwitchSvi {
     vlan: number, selfIp: IPAddress, reqIp: IPv4Packet, reqIcmp: ICMPPacket,
   ): void {
     const ipPkt = buildEchoReply(reqIp, reqIcmp, selfIp, 255, reqIp.flags, 0, this.host.msOfDay());
-    const route = this.lookupRoute(ipPkt.destinationIP);
+    const route = this.lookupRoute(ipPkt.destinationIP, this.svis.get(vlan)?.vrf);
     const egressVlan = route?.egress.vlan ?? vlan;
     const nextHopMac = route !== null && route.egress.ip !== undefined
       ? this.resolveArp(route.egress.vlan, route.egress.ip, route.nextHop)

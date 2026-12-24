@@ -9,6 +9,7 @@ import { desCbcEncrypt } from '../cipher';
 import { sha1, sha512, SHA512 } from '../hash';
 import { pbkdf2 } from '../kdf';
 import { utf8ToBytes, bytesToHex } from '../encoding';
+import { concatBytes } from '@/crypto/encoding';
 
 const DES_KEY_10G = hexBytes('0123456789ABCDEF');
 const ZERO_IV_8 = new Uint8Array(8);
@@ -33,7 +34,7 @@ export function oracle10gHash(username: string, password: string): string {
  * The password is case-sensitive (UTF-8 bytes); salt is 10 bytes.
  */
 export function oracle11gVerifier(password: string, salt: Uint8Array): string {
-  const digest = sha1(concat(utf8ToBytes(password), salt));
+  const digest = sha1(concatBytes([utf8ToBytes(password), salt]));
   return `S:${bytesToHex(digest).toUpperCase()}${bytesToHex(salt).toUpperCase()}`;
 }
 
@@ -43,8 +44,8 @@ export function oracle11gVerifier(password: string, salt: Uint8Array): string {
  * Salt is 16 bytes.
  */
 export function oracle12cVerifier(password: string, salt: Uint8Array): string {
-  const key = pbkdf2(SHA512, utf8ToBytes(password), concat(salt, PBKDF2_SPEEDY_KEY), ITER_12C, 64);
-  const digest = sha512(concat(key, salt));
+  const key = pbkdf2(SHA512, utf8ToBytes(password), concatBytes([salt, PBKDF2_SPEEDY_KEY]), ITER_12C, 64);
+  const digest = sha512(concatBytes([key, salt]));
   return `T:${bytesToHex(digest).toUpperCase()}${bytesToHex(salt).toUpperCase()}`;
 }
 
@@ -63,13 +64,6 @@ function utf16beUpper(text: string): Uint8Array {
 }
 
 const lastBlock = (bytes: Uint8Array): Uint8Array => bytes.subarray(bytes.length - 8);
-
-function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
-  const out = new Uint8Array(a.length + b.length);
-  out.set(a);
-  out.set(b, a.length);
-  return out;
-}
 
 function hexBytes(hex: string): Uint8Array {
   const out = new Uint8Array(hex.length / 2);

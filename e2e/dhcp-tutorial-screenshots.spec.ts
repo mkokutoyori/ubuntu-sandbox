@@ -73,6 +73,18 @@ async function buildLab(page: Page): Promise<Lab> {
   });
 }
 
+async function renewLease(page: Page, id: string): Promise<void> {
+  await page.evaluate(async (deviceId) => {
+    const store = (window as Record<string, unknown>).__networkStore as {
+      getState(): { deviceInstances: Map<string, { executeCommand(command: string): Promise<string> }> };
+    };
+    const machine = store.getState().deviceInstances.get(deviceId)!;
+    await machine.executeCommand('sudo dhclient -r eth0');
+    await machine.executeCommand('sudo dhclient eth0');
+  }, id);
+  await page.waitForTimeout(800);
+}
+
 async function openTerminal(page: Page, id: string): Promise<void> {
   await page.locator(`[data-device-id="${id}"]`).first().dblclick({ timeout: 8_000 });
   await page.locator('[data-testid="terminal-modal"]').waitFor({ state: 'visible', timeout: 10_000 });
@@ -91,6 +103,16 @@ async function typeCmd(page: Page, command: string, settleMs = 300): Promise<voi
   await input.click();
   await input.fill(command);
   await input.press('Enter');
+  await page.waitForTimeout(settleMs);
+}
+
+async function typeSudo(page: Page, command: string, settleMs: number): Promise<void> {
+  await typeCmd(page, `sudo ${command}`, 400);
+  const password = page.locator('input[type="password"]').last();
+  if (await password.isVisible().catch(() => false)) {
+    await password.fill('admin');
+    await password.press('Enter');
+  }
   await page.waitForTimeout(settleMs);
 }
 
@@ -122,7 +144,7 @@ test.describe('DHCP tutorial — screenshots', () => {
 
     // Figure 3 — PC1 runs dhclient eth0; DORA tokens must appear.
     await openTerminal(page, lab.pc1);
-    await typeCmd(page, 'dhclient -v eth0', 1500);
+    await typeSudo(page, 'dhclient -v eth0', 1500);
     await expect(page.locator('[data-testid="terminal-modal"]')
       .getByText(/DHCPDISCOVER/, { exact: false })).toBeVisible({ timeout: 8_000 });
     await expect(page.locator('[data-testid="terminal-modal"]')
@@ -140,7 +162,7 @@ test.describe('DHCP tutorial — screenshots', () => {
 
     // PC2 also asks for a lease — different IP from the same pool.
     await openTerminal(page, lab.pc2);
-    await typeCmd(page, 'dhclient -v eth0', 1500);
+    await typeSudo(page, 'dhclient -v eth0', 1500);
     await expect(page.locator('[data-testid="terminal-modal"]')
       .getByText(/DHCPACK/, { exact: false })).toBeVisible({ timeout: 8_000 });
     await closeTerminal(page);
@@ -157,7 +179,11 @@ test.describe('DHCP tutorial — screenshots', () => {
 
     // Figure 6 — PC1 tcpdump replays the captured DORA exchange.
     await openTerminal(page, lab.pc1);
-    await typeCmd(page, 'tcpdump -nn port 67 or port 68', 600);
+    await typeSudo(page, 'tcpdump -nn port 67 or port 68', 600);
+    await renewLease(page, lab.pc1);
+    const capture = await termText(page);
+    expect(capture.match(/0\.0\.0\.0\.68 > 255\.255\.255\.255\.67: BOOTP\/DHCP, Request/g)).toHaveLength(2);
+    expect(capture.match(/192\.168\.1\.1\.67 > 192\.168\.1\.100\.68: BOOTP\/DHCP, Reply/g)).toHaveLength(2);
     await page.screenshot({ path: `${OUT}/06-tcpdump-dora.png`, fullPage: false });
     await closeTerminal(page);
   });

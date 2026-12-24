@@ -1,0 +1,343 @@
+config system console
+set output standard
+end
+config log fortianalyzer setting
+show full
+set status enable
+set status maybe
+set server 10.0.0.9
+set server 999.0.0.9
+set upload-option realtime
+set upload-option bogus
+set reliable enable
+set reliable maybe
+set serial "FL0000"
+set source-ip 10.9.9.9
+get
+unset status
+end
+config log threat-weight
+show full
+set status enable
+set blocked-connection high
+set blocked-connection bogus
+set failed-connection low
+set url-block-detected medium
+set botnet-connection-detected critical
+get
+end
+config log webtrends setting
+show full
+set status enable
+set server 10.0.0.9
+set server 999.0.0.9
+end
+config log eventfilter
+show full
+set event enable
+set event maybe
+set system enable
+set vpn disable
+set user enable
+set router enable
+set wan-opt enable
+set wifi enable
+set ha enable
+set compliance-check enable
+set security-rating enable
+set endpoint enable
+set connector enable
+get
+end
+config log custom-field
+show
+edit "cf1"
+show full
+set name "n"
+set value "v"
+set value-bogus x
+next
+delete cf1
+end
+config log gui-display
+show full
+set resolve-hosts enable
+set resolve-hosts maybe
+set resolve-apps disable
+set fortiview-unscanned-apps enable
+end
+config log setting
+show full
+set local-in-allow enable
+set local-in-deny-unicast enable
+set local-in-deny-broadcast enable
+set local-out enable
+set daemon-log enable
+set neighbor-event enable
+set user-anonymize enable
+set expolicy-implicit-log enable
+set log-policy-comment enable
+set faz-override enable
+set syslog-override enable
+set rest-api-set enable
+set rest-api-get enable
+set custom-log-fields cf1
+set anonymization-hash "abc"
+set fwpolicy-implicit-log enable
+set fwpolicy6-implicit-log enable
+set log-invalid-packet enable
+set log-user-in-upper enable
+set long-live-session-stat enable
+set zone-name enable
+set resolve-ip enable
+set resolve-port enable
+get
+end
+config system fortimanager
+show full
+set ip 10.0.0.9
+set ip 999.0.0.9
+set vdom root
+set vdom bogus
+set ipsec enable
+set ipsec maybe
+set central-management enable
+set central-mgmt-auto-backup enable
+set central-mgmt-schedule-config-restore enable
+set central-mgmt-schedule-script-restore enable
+get
+end
+config system link-monitor
+show
+edit "lm1"
+show full
+set srcintf port1
+set srcintf bogus
+set server 10.0.0.9
+set server 999.0.0.9
+set protocol ping
+set protocol bogus
+set interval 500
+set interval 5
+set failtime 5
+set failtime 99
+set recoverytime 5
+set update-cascade-interface enable
+set update-static-route enable
+set status enable
+set status maybe
+set gateway-ip 10.0.0.1
+set ha-priority 1
+set ha-priority 99
+set port 80
+set port 99999
+set http-get "/"
+set security-mode none
+set packet-size 64
+set packet-size 99999
+set diffservcode 000000
+set diffservcode 1111111
+next
+delete lm1
+delete nope
+end
+config system object-tagging
+show
+edit "ot1"
+show full
+set address mandatory
+set address bogus
+set device disable
+set interface optional
+set multiple enable
+set color 5
+set color 99
+set tags "t1"
+next
+delete ot1
+end
+config system tos-based-priority
+show
+edit 1
+show full
+set tos 1
+set tos 99
+set priority low
+set priority bogus
+next
+delete 1
+end
+config system ipip-tunnel
+show
+edit "ip1"
+show full
+set interface port1
+set interface bogus
+set remote-gw 10.0.0.9
+set remote-gw 999.0.0.9
+set local-gw 10.0.0.1
+set auto-asic-offload enable
+next
+delete ip1
+end
+config system probe-response
+show full
+set port 8008
+set port 99999
+set mode none
+set mode bogus
+set security-mode none
+set password abc
+set ttl-mode retain
+set ttl-mode bogus
+set timeout 5
+set timeout 99999
+set http-probe-value "OK"
+get
+end
+config system fortisandbox
+show full
+set status enable
+set status maybe
+set server "sandbox.example.com"
+set email "a@b.c"
+set email bogus
+set ssl-min-proto-version default
+set ssl-min-proto-version bogus
+set enc-algorithm high
+set enc-algorithm bogus
+set source-ip 10.9.9.9
+get
+end
+config system mobile-tunnel
+show
+edit "mt1"
+show full
+set status enable
+set roaming-interface port1
+set roaming-interface bogus
+set home-agent 10.0.0.9
+set home-agent 999.0.0.9
+set home-address 10.0.0.10
+set lifetime 65535
+set lifetime 99999
+set renew-interval 60
+set reg-interval 5
+set reg-retry 3
+set n-mhae-spi 256
+set n-mhae-key-type ascii
+set n-mhae-key abc
+next
+delete mt1
+end
+config router isis
+show full
+set is-type level-1
+set is-type bogus
+set auth-mode-l1 md5
+set auth-mode-l1 bogus
+set metric-style narrow
+set metric-style bogus
+set redistribute-l1 enable
+set default-originate enable
+set adv-passive-only enable
+set overload-bit enable
+get
+end
+config router ospf6
+show full
+set router-id 1.1.1.1
+set router-id bogus
+set default-information-originate enable
+set default-information-originate bogus
+set default-metric 10
+set default-metric 99999999
+set abr-type cisco
+set abr-type bogus
+set auto-cost-ref-bandwidth 1000
+set auto-cost-ref-bandwidth 0
+set spf-timers 5 10
+set spf-timers bogus
+set bfd enable
+set bfd maybe
+set log-neighbour-changes enable
+config area
+edit 0.0.0.0
+next
+edit bogus
+end
+config ospf6-interface
+edit "oi1"
+set interface port1
+set interface bogus
+set area-id 0.0.0.0
+set cost 10
+set cost 99999
+set priority 1
+set priority 999
+set hello-interval 10
+set dead-interval 40
+next
+delete oi1
+end
+get
+end
+config router bgp
+show
+end
+config router rip
+show
+end
+config system sit-tunnel
+show
+end
+config system 3g-modem custom
+show
+end
+config system lte-modem
+show full
+set status enable
+set status maybe
+set extra-init "x"
+get
+end
+config system modem
+show full
+get
+end
+config system vdom-link
+show
+edit "vl1"
+show full
+set type ppp
+set type bogus
+next
+delete vl1
+end
+config system vxlan
+show
+edit "vx1"
+show full
+set interface port1
+set interface bogus
+set vni 100
+set vni 99999999
+set ip-version ipv4-unicast
+set ip-version bogus
+set remote-ip 10.0.0.9
+set dstport 4789
+set dstport 99999
+next
+delete vx1
+end
+config system geneve
+show
+edit "ge1"
+show full
+set interface port1
+set vni 100
+set remote-ip 10.0.0.9
+set dstport 6081
+next
+delete ge1
+end

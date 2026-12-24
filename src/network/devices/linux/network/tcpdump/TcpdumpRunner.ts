@@ -1,6 +1,8 @@
+import type { TimeZone } from '@/network/core/time/TimeZone';
 import type { CaptureFrame } from './CaptureFrame';
 import { compileFilter, type FilterLink } from './TcpdumpFilter';
-import { isBsdLink, unsupportedBsdPrinter } from './TcpdumpBsdLink';
+import { isBsdLink } from './TcpdumpBsdLink';
+import { PRINTED_LINK_TYPES, C_PRINTER_LINK_TYPES, printedAs } from './TcpdumpPrinterTable';
 import {
   parseInvocation,
   listInterfacesText,
@@ -11,7 +13,7 @@ import {
   TcpdumpRenderState, banner, cookedInterfacesOf, footer, formatFrame, linkTypeDescription,
 } from './TcpdumpFormat';
 import {
-  deserializeCaptureFile, type CaptureFileHeader, type CapturedInterface,
+  ASSIGNED_LINK_TYPES_FIRST, ASSIGNED_LINK_TYPES_LAST, deserializeCaptureFile, nestedLinkFrame, type CaptureFileHeader, type CapturedInterface,
 } from './CaptureFileFormat';
 import { CaptureFileWriter } from './CaptureFileWriter';
 import { CaptureNamer, filterNamesFor, type CaptureNames } from './TcpdumpNames';
@@ -26,22 +28,23 @@ export interface TcpdumpDeps {
   interfaceNetwork?(name: string): { address: string; mask: string } | null;
   openCapture(iface: string, sink: (frame: CaptureFrame) => void): () => void;
   now(): Date;
+  zone(): TimeZone;
   delay(ms: number): Promise<void>;
   onCancelRequested(cb: () => void): () => void;
   runsSupervised?(): boolean;
   interruptEchoed?(): boolean;
   runsDetached?(): boolean;
+  onListening?(): void;
   readFile(path: string): string | null;
   writeFile(path: string, content: string, asUser?: string): boolean;
   writeRefusal(path: string, asUser?: string): string | null;
   userExists?(name: string): boolean;
   names?: CaptureNames;
-  stream?: { line(text: string): void };
+  stream?: { line(text: string, fd: 1 | 2): void };
 }
 
 const CAPTURE_WINDOW_MS = 200;
 const CAPTURE_DEADLINE_WITH_TARGET_MS = 3000;
-const PRINTED_LINK_TYPES = new Set(['EN10MB', 'LINUX_SLL', 'LINUX_SLL2', 'NULL', 'LOOP', 'RAW']);
 
 export interface TranscriptEntry {
   fd: 1 | 2;
@@ -59,7 +62,7 @@ export interface TcpdumpResult {
 class Transcript {
   readonly entries: TranscriptEntry[] = [];
 
-  constructor(private readonly stream?: { line(text: string): void }) {}
+  constructor(private readonly stream?: { line(text: string, fd: 1 | 2): void }) {}
 
   out(text: string): void {
     this.push(1, text);
@@ -71,7 +74,7 @@ class Transcript {
 
   blankLine(): void {
     if (this.stream) {
-      this.stream.line('');
+      this.stream.line('', 1);
       return;
     }
     this.entries.push({ fd: 1, text: '', blank: true });
@@ -79,7 +82,7 @@ class Transcript {
 
   private push(fd: 1 | 2, text: string): void {
     if (this.stream) {
-      for (const line of text.split('\n')) this.stream.line(line);
+      for (const line of text.split('\n')) this.stream.line(line, fd);
       return;
     }
     this.entries.push({ fd, text });
@@ -187,7 +190,10 @@ function renderStateFor(
   const namer = opt.numeric || deps.names === undefined
     ? null
     : new CaptureNamer(deps.names, { stripDomain: opt.stripDomain, isLocal });
-  return { state: new TcpdumpRenderState(namer, cookedInterfacesOf(linkType, interfaces), isBsdLink(linkType) ? linkType : null), namer };
+  const state = new TcpdumpRenderState(namer, cookedInterfacesOf(linkType, interfaces), isBsdLink(linkType) ? linkType : null);
+  state.nestedLink = nestedLinkFrame;
+  state.zone = deps.zone();
+  return { state, namer };
 }
 
 function filterTokensOf(opt: TcpdumpOptions, deps: TcpdumpDeps): string[] | string {
@@ -272,6 +278,7 @@ async function runCapture(
     fileHeader,
     (path, content) => deps.writeFile(path, content, writerUser),
     () => deps.now(),
+    deps.zone().name,
   );
   if (writer !== null && refusesToOpen(writer, writerUser, deps, transcript)) return transcript.result(1);
 
@@ -312,7 +319,8 @@ async function runCapture(
         return;
       }
       collected.push(frame);
-      if (printsPackets) {
+      if (printsPackets && namer === null) transcript.out(formatFrame(frame, effective, state));
+      else if (printsPackets) {
         rendering = rendering.then(async () => {
           await namer?.prepare(frame);
           transcript.out(formatFrame(frame, effective, state));
@@ -324,6 +332,7 @@ async function runCapture(
       interrupted = !settled;
       finish();
     });
+    deps.onListening?.();
     if (settled) {
       unsubscribeCapture();
     } else if (streaming || supervised) {
@@ -359,18 +368,19 @@ function readFileList(opt: TcpdumpOptions, deps: TcpdumpDeps, transcript: Transc
   return readCaptureFiles(opt, deps, transcript, files);
 }
 
-const UNPRINTABLE_LINK_TYPES_FIRST_ASSIGNED = 104;
-const UNPRINTABLE_LINK_TYPES_LAST_ASSIGNED = 289;
 
 function readBanner(path: string, header: { linkType: string; snaplen: number; linkTypeKnown: boolean }): string {
   const named = header.linkTypeKnown ? ` (${linkTypeDescription(header.linkType)})` : '';
   return `reading from file ${path}, link-type ${header.linkType}${named}, snapshot length ${header.snaplen}`;
 }
 
+function outsideAssignedLinkTypes(linkTypeNumber: number): boolean {
+  return linkTypeNumber < ASSIGNED_LINK_TYPES_FIRST || linkTypeNumber > ASSIGNED_LINK_TYPES_LAST;
+}
+
 function unsupportedLinkTypeMessage(header: { linkType: string; linkTypeNumber: number; linkTypeKnown: boolean }): string {
-  const outsideRange = header.linkTypeNumber < UNPRINTABLE_LINK_TYPES_FIRST_ASSIGNED || header.linkTypeNumber > UNPRINTABLE_LINK_TYPES_LAST_ASSIGNED;
-  if (!header.linkTypeKnown && outsideRange) {
-    return `tcpdump: unknown data link type ${header.linkTypeNumber} (min ${UNPRINTABLE_LINK_TYPES_FIRST_ASSIGNED}, max ${UNPRINTABLE_LINK_TYPES_LAST_ASSIGNED})`;
+  if (!header.linkTypeKnown && outsideAssignedLinkTypes(header.linkTypeNumber)) {
+    return `tcpdump: unknown data link type ${header.linkTypeNumber} (min ${ASSIGNED_LINK_TYPES_FIRST}, max ${ASSIGNED_LINK_TYPES_LAST})`;
   }
   return `tcpdump: ${header.linkType}: this simulator has no ${header.linkTypeKnown ? linkTypeDescription(header.linkType) : header.linkType} link-layer printer`;
 }
@@ -393,13 +403,14 @@ async function readCaptureFiles(
       return transcript.result(1);
     }
     const { file } = read;
-    const { linkType, snaplen, interfaces } = file.header;
+    const { snaplen, interfaces } = file.header;
+    const linkType = printedAs(file.header.linkType);
     const effective: TcpdumpOptions = { ...opt, linkType, snaplen };
     transcript.err(readBanner(path, file.header));
     if (linkType === 'LINUX_SLL2') transcript.err('Warning: interface names might be incorrect');
     const filter = await compileCaptureFilter(effective, deps);
     if (filter.ok === false) { transcript.err(filter.message); return transcript.result(1); }
-    if (!PRINTED_LINK_TYPES.has(linkType)) {
+    if (!PRINTED_LINK_TYPES.has(linkType) && (C_PRINTER_LINK_TYPES.has(linkType) || (!file.header.linkTypeKnown && outsideAssignedLinkTypes(file.header.linkTypeNumber)))) {
       transcript.err(unsupportedLinkTypeMessage(file.header));
       return transcript.result(1);
     }
@@ -411,6 +422,7 @@ async function readCaptureFiles(
         { linkType, snaplen, interfaces, nanosecond: opt.nanoPrecision },
         (target, text) => deps.writeFile(target, text, user),
         () => deps.now(),
+        deps.zone().name,
       );
       if (refusesToOpen(writer, user, deps, transcript)) return transcript.result(1);
     }
@@ -419,11 +431,6 @@ async function readCaptureFiles(
     for (const frame of file.frames) {
       if (opt.count !== null && printed >= opt.count) break;
       if (!filter.predicate(frame)) continue;
-      const missing = frame.bsdFamily === undefined ? null : unsupportedBsdPrinter(frame.bsdFamily);
-      if (missing !== null) {
-        transcript.err(`tcpdump: ${linkType}: this simulator has no ${missing} printer`);
-        return transcript.result(1);
-      }
       printed++;
       if (writer !== null && writer.add(frame) === 'limit-reached') {
         limitReached = true;

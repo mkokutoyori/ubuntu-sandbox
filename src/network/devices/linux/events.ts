@@ -81,6 +81,16 @@ export interface ServiceLifecyclePayload extends ServiceRef {
   state: ServiceState;
   mainPid?: number;
   type: string;
+  resultJournaled?: boolean;
+}
+
+export interface ServiceStartDeclinedPayload extends ServiceRef {
+  unmet: 'condition' | 'assert';
+}
+
+export interface ServiceMessagePayload extends ServiceRef {
+  message: string;
+  priority: 'info' | 'notice' | 'warning';
 }
 
 export interface ServiceStateChangedPayload extends ServiceRef {
@@ -93,7 +103,16 @@ export interface ServiceEnablementChangedPayload extends ServiceRef {
 }
 
 export interface ServiceFailedPayload extends ServiceRef {
+  resultJournaled?: boolean;
+  startJobFailed?: boolean;
   reason: string;
+}
+
+export interface ServiceControlExitedPayload extends ServiceRef {
+  job: 'start' | 'reload';
+  tag: string;
+  exitCode: number;
+  output: readonly string[];
 }
 
 export interface ServiceMainExitedPayload extends ServiceRef {
@@ -115,6 +134,10 @@ export interface ServiceRestartScheduledPayload extends ServiceRef {
 }
 
 export type ServiceStartLimitedPayload = ServiceRef;
+
+export interface ServiceConditionUnmetPayload extends ServiceRef {
+  kind: 'condition' | 'assert';
+}
 
 // ── Port / socket lifecycle ─────────────────────────────────────────────
 
@@ -154,6 +177,8 @@ export interface FileAccessedPayload extends LinuxDeviceRef {
   gid: number;
   egid: number;
   auid: number;
+  ses: number;
+  argv?: readonly string[];
   comm: string;
   exe: string;
   tty: string;
@@ -174,6 +199,8 @@ export interface SyscallInvokedPayload extends LinuxDeviceRef {
   gid: number;
   egid: number;
   auid: number;
+  ses: number;
+  argv?: readonly string[];
   comm: string;
   exe: string;
   tty: string;
@@ -218,6 +245,9 @@ export type LinuxProcessServiceDomainEvent =
   | { topic: 'linux.process.signalled'; payload: ProcessSignalledPayload }
   | { topic: 'linux.process.reaped'; payload: ProcessReapedPayload }
   | { topic: 'linux.process.priority-changed'; payload: ProcessPriorityChangedPayload }
+  | { topic: 'linux.service.starting'; payload: ServiceRef }
+  | { topic: 'linux.service.stopping'; payload: ServiceRef }
+  | { topic: 'linux.service.reloading'; payload: ServiceRef }
   | { topic: 'linux.service.started'; payload: ServiceLifecyclePayload }
   | { topic: 'linux.service.stopped'; payload: ServiceLifecyclePayload }
   | { topic: 'linux.service.restarted'; payload: ServiceLifecyclePayload }
@@ -228,9 +258,14 @@ export type LinuxProcessServiceDomainEvent =
   | { topic: 'linux.service.masked'; payload: ServiceEnablementChangedPayload }
   | { topic: 'linux.service.unmasked'; payload: ServiceEnablementChangedPayload }
   | { topic: 'linux.service.failed'; payload: ServiceFailedPayload }
+  | { topic: 'linux.service.message'; payload: ServiceMessagePayload }
+  | { topic: 'linux.service.start-declined'; payload: ServiceStartDeclinedPayload }
+  | { topic: 'linux.service.unit-file-problem'; payload: ServiceRef & { text: string; priority: number } }
   | { topic: 'linux.service.main-exited'; payload: ServiceMainExitedPayload }
+  | { topic: 'linux.service.control-exited'; payload: ServiceControlExitedPayload }
   | { topic: 'linux.service.restart-scheduled'; payload: ServiceRestartScheduledPayload }
   | { topic: 'linux.service.start-limited'; payload: ServiceStartLimitedPayload }
+  | { topic: 'linux.service.condition-unmet'; payload: ServiceConditionUnmetPayload }
   | { topic: 'linux.port.bound'; payload: PortBoundPayload }
   | { topic: 'linux.port.released'; payload: PortReleasedPayload }
   | { topic: 'linux.fs.accessed'; payload: FileAccessedPayload }

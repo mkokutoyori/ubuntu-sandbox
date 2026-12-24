@@ -1,19 +1,20 @@
 /**
  * PSEventLogProvider — In-memory Windows Event Log simulation.
  *
- * Supports:
- *   - Get-EventLog -List / -LogName / -Newest / -EntryType / -Source
- *   - Write-EventLog (adds entries to the store)
- *   - Clear-EventLog (empties a log)
- *   - New-EventLog (registers a source)
- *   - Get-WinEvent -LogName / -MaxEvents / -ListLog
- *   - Limit-EventLog (silently accepted)
+ * Read by Get-WinEvent and wevtutil, written by eventcreate and the audit
+ * projections, cleared by wevtutil cl. The *-EventLog cmdlets of Windows
+ * PowerShell 5.1 do not exist in PowerShell 7.
  */
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
+import { DEFENDER_LOG } from './defender/DefenderEvents';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
+import { FIREWALL_OPERATIONAL_LOG } from './firewallOperationalLog';
+import { WINRM_OPERATIONAL_LOG } from './server/winrm/WinRmEvents';
 import { bootSecurityEvents } from './eventlog/BootEvents';
+import { nanosecondStamp } from './eventlog/NanosecondStamp';
+import { channelGrants, type ChannelRight } from './eventlog/ChannelAccess';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 export type EntryType = 'Information' | 'Warning' | 'Error' | 'SuccessAudit' | 'FailureAudit';
@@ -28,6 +29,7 @@ export interface EventLogEntry {
   message: string;
   /** Structured EventData fields (TargetUserName, SubjectUserName, IpAddress, Status, …) as real Windows Security events carry — surfaced via Get-WinEvent's ToXml(). */
   data?: Record<string, string>;
+  userSid?: string;
 }
 
 export interface EventLogMetadata {
@@ -48,17 +50,11 @@ export interface EventLogMetadata {
   /** `wevtutil sl /l:` et `/k:` — filtres de niveau et de mots-clés d'un canal à session dédiée. */
   levelFilter?: string;
   keywordsFilter?: string;
-  created?: Date;
+  created: Date;
+  sources?: string[];
 }
 
 // ─── Seed helpers ─────────────────────────────────────────────────────────────
-
-function makeDate(daysAgo: number, hoursAgo = 0): Date {
-  const d = simulationDate();
-  d.setDate(d.getDate() - daysAgo);
-  d.setHours(d.getHours() - hoursAgo);
-  return d;
-}
 
 /** Per-device RecordId counters. A shared module-level counter made the
  *  same logical event get different RecordIds on two devices (the second
@@ -90,11 +86,11 @@ export function archiveStamp(date: Date): string {
 function entry(
   next: () => number,
   type: EntryType, source: string, eventId: number, message: string,
-  daysAgo: number, hoursAgo = 0, data?: Record<string, string>,
+  data?: Record<string, string>,
 ): EventLogEntry {
   return {
     index: next(),
-    timeGenerated: makeDate(daysAgo, hoursAgo),
+    timeGenerated: simulationDate(),
     entryType: type,
     source,
     eventId,
@@ -104,40 +100,34 @@ function entry(
   };
 }
 
+const KERNEL_GENERAL = 'Microsoft-Windows-Kernel-General';
+const OPERATING_SYSTEM_STARTED = 12;
+
 function buildSystemLog(next: () => number): EventLogEntry[] {
   return [
-    entry(next, 'Information', 'Microsoft-Windows-Kernel-General', 12, 'The operating system started at system time 2024-01-15T08:00:00.', 7),
-    entry(next, 'Information', 'Microsoft-Windows-Kernel-Boot', 20, 'The last shutdown\'s success status was true.', 7),
-    entry(next, 'Warning',     'Microsoft-Windows-Time-Service', 36, 'The time service has not synchronized the system time for 86400 seconds.', 5),
-    entry(next, 'Information', 'Service Control Manager', 7036, 'The Windows Update service entered the running state.', 4),
-    entry(next, 'Information', 'Service Control Manager', 7036, 'The DHCP Client service entered the running state.', 3),
-    entry(next, 'Error',       'Disk', 7, 'The device, \\Device\\Harddisk0\\DR0, has a bad block.', 2),
-    entry(next, 'Information', 'Microsoft-Windows-Winlogon', 7001, 'User Logon Notification for Customer Experience Improvement Program.', 1),
-    entry(next, 'Information', 'Microsoft-Windows-Kernel-General', 1, 'The system uptime is 86400 seconds.', 0, 12),
-    entry(next, 'Warning',     'Microsoft-Windows-Power-Troubleshooter', 1, 'The system has returned from a low power state.', 0, 6),
-    entry(next, 'Information', 'EventLog', 6005, 'The Event log service was started.', 0, 2),
+    entry(next, 'Information', KERNEL_GENERAL, OPERATING_SYSTEM_STARTED, ''),
+    entry(next, 'Information', 'Microsoft-Windows-Kernel-Boot', 20, 'The last shutdown\'s success status was true. The last boot\'s success status was true.'),
+    entry(next, 'Information', 'EventLog', 6005, 'The Event log service was started.'),
+    entry(next, 'Information', 'Service Control Manager', 7036, 'The DHCP Client service entered the running state.'),
+    entry(next, 'Information', 'Service Control Manager', 7036, 'The Windows Update service entered the running state.'),
+    entry(next, 'Information', 'Microsoft-Windows-Winlogon', 7001, 'User Logon Notification for Customer Experience Improvement Program'),
   ];
 }
 
 function buildApplicationLog(next: () => number): EventLogEntry[] {
   return [
-    entry(next, 'Information', 'Windows Error Reporting', 1001, 'Fault bucket 0, type 0 — Event Name: APPCRASH.', 14),
-    entry(next, 'Information', 'MsiInstaller', 11707, 'Product: Microsoft Visual C++ Redistributable — Installation completed successfully.', 10),
-    entry(next, 'Warning',     'Application Error', 1000, 'Faulting application name: explorer.exe.', 7),
-    entry(next, 'Information', 'SecurityCenter', 1, 'The Windows Security Center Service has started.', 5),
-    entry(next, 'Error',       'Application Hang', 1002, 'The program svchost.exe stopped interacting with Windows.', 3),
-    entry(next, 'Information', '.NET Runtime', 1026, '.NET Runtime version 4.0.30319 — Application crashed.', 1),
+    entry(next, 'Information', 'SecurityCenter', 1, 'The Windows Security Center Service has started.'),
+    entry(next, 'Information', 'MsiInstaller', 11707, 'Product: Microsoft Visual C++ Redistributable — Installation completed successfully.'),
   ];
 }
 
 function buildSecurityLog(next: () => number): EventLogEntry[] {
   return [
-    entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4624, 'An account was successfully logged on.', 1),
-    entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4624, 'An account was successfully logged on.', 1),
-    entry(next, 'FailureAudit', 'Microsoft-Windows-Security-Auditing', 4625, 'An account failed to log on.', 1),
-    entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4648, 'A logon was attempted using explicit credentials.', 0),
+    entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4624, 'An account was successfully logged on.'),
+    entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4624, 'An account was successfully logged on.'),
+    entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4648, 'A logon was attempted using explicit credentials.'),
     entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4672,
-      'Special privileges assigned to new logon.', 0, 0,
+      'Special privileges assigned to new logon.',
       { SubjectUserName: 'SYSTEM', SubjectDomainName: 'NT AUTHORITY',
         PrivilegeList: BOOT_PRIVILEGE_LIST }),
     // 4673 — un appel de service privilégié. Le noyau en émet au
@@ -145,7 +135,7 @@ function buildSecurityLog(next: () => number): EventLogEntry[] {
     // ce n'est pas une entrée de décor : c'est le même mécanisme que les
     // 4624/4672 déjà présents ici.
     entry(next, 'SuccessAudit', 'Microsoft-Windows-Security-Auditing', 4673,
-      'A privileged service was called.', 0, 1,
+      'A privileged service was called.',
       { SubjectUserName: 'SYSTEM', SubjectDomainName: 'NT AUTHORITY',
         Service: 'Security', PrivilegeList: 'SeSecurityPrivilege',
         ProcessName: 'C:\\Windows\\System32\\lsass.exe' }),
@@ -177,10 +167,21 @@ const EVTX_DIR = 'C:\\Windows\\System32\\winevt\\Logs';
 export interface EvtxFilesystem {
   mkdirp(absPath: string): void;
   createFile(absPath: string, content: string): { ok: boolean; error?: string };
+  createDeferredFile(absPath: string, produce: () => string, declaredSize: number): { ok: boolean; error?: string };
   /** Optionnel : `wevtutil epl` refuse d'écraser sans `/ow:true`. */
   exists?(absPath: string): boolean;
   /** Optionnel : `wevtutil qe /lf:` relit un fichier exporté. */
   readFile?(absPath: string): { ok: boolean; content?: string; error?: string };
+}
+
+const BOOT_LOGS = ['system', 'security'];
+
+export interface SavedEventLogs {
+  readonly logs: ReadonlyArray<Omit<EventLogMetadata, 'created' | 'entries'> & {
+    readonly created: Date | string;
+    readonly entries: ReadonlyArray<Omit<EventLogEntry, 'timeGenerated'> & { readonly timeGenerated: Date | string }>;
+  }>;
+  readonly nextRecordId: number;
 }
 
 export class PSEventLogProvider {
@@ -202,33 +203,34 @@ export class PSEventLogProvider {
   /** Per-instance RecordId counter (see RECORD_ID_BASE note above). */
   private recordId = RECORD_ID_BASE;
   private nextIndex = (): number => this.recordId++;
+  private readonly bootEntries: ReadonlySet<EventLogEntry>;
   /** Windows filesystem the `.evtx` files are written onto, when wired. */
   private fs: EvtxFilesystem | null = null;
 
   constructor() {
     this.logs = new Map();
     this.logs.set('system', {
-      logName: 'System', maxSizeKB: 20480, overflow: 'OverwriteOlder',
+      logName: 'System', created: simulationDate(), maxSizeKB: 20480, overflow: 'OverwriteOlder',
       entries: buildSystemLog(this.nextIndex),
     });
     this.logs.set('application', {
-      logName: 'Application', maxSizeKB: 20480, overflow: 'OverwriteOlder',
+      logName: 'Application', created: simulationDate(), maxSizeKB: 20480, overflow: 'OverwriteOlder',
       entries: buildApplicationLog(this.nextIndex),
     });
     this.logs.set('security', {
-      logName: 'Security', maxSizeKB: 131072, overflow: 'OverwriteOlder',
+      logName: 'Security', created: simulationDate(), maxSizeKB: 131072, overflow: 'OverwriteOlder',
       entries: buildSecurityLog(this.nextIndex),
     });
     this.logs.set('setup', {
-      logName: 'Setup', maxSizeKB: 1028, overflow: 'OverwriteAsNeeded',
+      logName: 'Setup', created: simulationDate(), maxSizeKB: 1028, overflow: 'OverwriteAsNeeded',
       entries: [],
     });
     // Le canal où PowerShell dépose ses 4103/4104. Il existe sur tout
     // Windows moderne, vide tant que la stratégie de journalisation
     // n'est pas posée — un journal absent et un journal vide ne se
     // disent pas de la même façon à qui l'interroge.
-    this.logs.set('microsoft-windows-powershell/operational', {
-      logName: 'Microsoft-Windows-PowerShell/Operational',
+    this.logs.set('powershellcore/operational', {
+      logName: 'PowerShellCore/Operational', created: simulationDate(),
       maxSizeKB: 15360, overflow: 'OverwriteAsNeeded',
       entries: [],
     });
@@ -236,31 +238,43 @@ export class PSEventLogProvider {
     // enregistrée, démarrée, action lancée puis terminée. C'est là qu'on
     // va voir pourquoi une tâche n'a pas fait ce qu'on croyait ; sans
     // lui, `Get-WinEvent` répondait que le journal n'existe pas.
+    this.logs.set(DEFENDER_LOG.toLowerCase(), {
+      logName: DEFENDER_LOG, created: simulationDate(), maxSizeKB: 16384, overflow: 'OverwriteAsNeeded', entries: [],
+    });
+    this.logs.set(FIREWALL_OPERATIONAL_LOG.toLowerCase(), {
+      logName: FIREWALL_OPERATIONAL_LOG, created: simulationDate(), maxSizeKB: 1028, overflow: 'OverwriteAsNeeded', entries: [],
+    });
+    this.logs.set(WINRM_OPERATIONAL_LOG.toLowerCase(), {
+      logName: WINRM_OPERATIONAL_LOG, created: simulationDate(), maxSizeKB: 1028, overflow: 'OverwriteAsNeeded', entries: [],
+    });
     this.logs.set('microsoft-windows-taskscheduler/operational', {
-      logName: 'Microsoft-Windows-TaskScheduler/Operational',
+      logName: 'Microsoft-Windows-TaskScheduler/Operational', created: simulationDate(),
       maxSizeKB: 10240, overflow: 'OverwriteAsNeeded',
       entries: [],
     });
     this.logs.set('forwardedevents', {
-      logName: 'ForwardedEvents', maxSizeKB: 20480, overflow: 'OverwriteOlder',
+      logName: 'ForwardedEvents', created: simulationDate(), maxSizeKB: 20480, overflow: 'OverwriteOlder',
       entries: [],
     });
+    this.bootEntries = new Set(BOOT_LOGS.flatMap((name) => this.logs.get(name)?.entries ?? []));
   }
 
-  // ─── Get-EventLog ─────────────────────────────────────────────────
+  savedLogs(): SavedEventLogs {
+    return { logs: [...this.logs.values()].map((meta) => ({ ...meta, entries: [...meta.entries] })), nextRecordId: this.recordId };
+  }
 
-  getEventLogList(): string {
-    const lines: string[] = [
-      '',
-      '  Max(K) Retain OverflowAction        Entries Log',
-      '  ------ ------ --------------        ------- ---',
-    ];
-    for (const [, meta] of this.logs) {
-      const entries = padToWidth(String(meta.entries.length), 7, 'right');
-      const maxK = padToWidth(String(meta.maxSizeKB), 7, 'right');
-      lines.push(`${maxK}      0 ${padToWidth(meta.overflow, 22)}${entries} ${meta.logName}`);
+  restoreLogs(saved: SavedEventLogs, startedAgain: boolean): void {
+    const boot = startedAgain ? BOOT_LOGS.map((name) => ({ name, entries: (this.logs.get(name)?.entries ?? []).filter((entry) => this.bootEntries.has(entry)) })) : [];
+    this.logs = new Map(saved.logs.map((meta) => [meta.logName.toLowerCase(), {
+      ...meta,
+      created: new Date(meta.created),
+      entries: meta.entries.map((entry) => ({ ...entry, timeGenerated: new Date(entry.timeGenerated) })),
+    }]));
+    this.recordId = saved.nextRecordId;
+    for (const { name, entries } of boot) {
+      this.logs.get(name)?.entries.push(...entries.map((entry) => ({ ...entry, index: this.nextIndex() })));
     }
-    return lines.join('\n') + '\n';
+    this.materialize();
   }
 
   /**
@@ -281,6 +295,19 @@ export class PSEventLogProvider {
     }
     if (opts.newest !== undefined) entries = entries.slice(0, opts.newest);
     return entries;
+  }
+
+  getProvidersStructured(): Array<{ name: string; logNames: string[] }> {
+    const providers = new Map<string, { name: string; logNames: string[] }>();
+    for (const meta of this.logs.values()) {
+      const names = new Set([...meta.entries.map((entry) => entry.source), ...(meta.sources ?? [])]);
+      for (const name of names) {
+        const known = providers.get(name.toLowerCase()) ?? { name, logNames: [] };
+        if (!known.logNames.includes(meta.logName)) known.logNames.push(meta.logName);
+        providers.set(name.toLowerCase(), known);
+      }
+    }
+    return [...providers.values()];
   }
 
   /** All known logs as structured metadata. */
@@ -324,8 +351,8 @@ export class PSEventLogProvider {
       keywordsFilter: meta.keywordsFilter ?? null,
       numberOfLogRecords: meta.entries.length,
       oldestRecordNumber: indexes.length ? Math.min(...indexes) : 0,
-      fileSize: renderEvtx(meta).length,
-      created: meta.created ?? new Date(this.now()),
+      fileSize: this.evtxSizeOf(meta),
+      created: meta.created,
       lastWriteTime: meta.entries.length
         ? meta.entries[meta.entries.length - 1].timeGenerated
         : null,
@@ -365,43 +392,6 @@ export class PSEventLogProvider {
     if (cfg.levelFilter !== undefined) meta.levelFilter = cfg.levelFilter === '0' ? undefined : cfg.levelFilter;
     if (cfg.keywordsFilter !== undefined) meta.keywordsFilter = cfg.keywordsFilter;
     return null;
-  }
-
-  getEventLog(logName: string, opts: { newest?: number; entryType?: string; source?: string }): string {
-    const key = logName.toLowerCase();
-    const meta = this.logs.get(key);
-    if (!meta) return `Get-EventLog : Cannot open log "${logName}". The log name "${logName}" does not exist on this computer.`;
-
-    let entries = [...meta.entries].reverse(); // newest first
-
-    if (opts.entryType) {
-      const et = opts.entryType.toLowerCase();
-      entries = entries.filter(e => e.entryType.toLowerCase() === et);
-    }
-    if (opts.source) {
-      const src = opts.source.toLowerCase();
-      entries = entries.filter(e => e.source.toLowerCase().includes(src));
-    }
-    if (opts.newest !== undefined) {
-      entries = entries.slice(0, opts.newest);
-    }
-
-    if (entries.length === 0) return '';
-
-    const lines: string[] = [
-      '',
-      '   Index Time          EntryType   Source                 InstanceID Message',
-      '   ----- ----          ---------   ------                 ---------- -------',
-    ];
-    for (const e of entries) {
-      const time = this.formatTime(e.timeGenerated);
-      const type = padToWidth(e.entryType.substring(0, 11), 11);
-      const source = padToWidth(e.source.substring(0, 22), 22);
-      const id = padToWidth(String(e.eventId), 10, 'right');
-      const msg = e.message.substring(0, 40) + (e.message.length > 40 ? '...' : '');
-      lines.push(`${padToWidth(String(e.index), 7, 'right')} ${time} ${type} ${source} ${id} ${msg}`);
-    }
-    return lines.join('\n') + '\n';
   }
 
   /**
@@ -460,6 +450,25 @@ export class PSEventLogProvider {
     return r.content;
   }
 
+  readExportedEntries(path: string): { channel: string; entries: EventLogEntry[] } | null {
+    const content = this.readExportedLog(path);
+    if (content === null) return null;
+    const lines = content.split('\n');
+    const channel = /^# Windows Event Log: (.+)$/.exec(lines[0] ?? '')?.[1] ?? path;
+    const entries: EventLogEntry[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      const head = /^Record #(\d+)\s+(\S+)\s+\[(\w+)\]$/.exec(lines[i]);
+      if (!head) continue;
+      const meta = /^\s+Source: (.+?)\s+Event ID: (\d+)\s+Category: (.*)$/.exec(lines[i + 1] ?? '');
+      if (!meta) continue;
+      entries.push({
+        index: Number(head[1]), timeGenerated: new Date(head[2]), entryType: head[3] as EntryType,
+        source: meta[1], eventId: Number(meta[2]), category: meta[3], message: (lines[i + 2] ?? '').trim(),
+      });
+    }
+    return { channel, entries };
+  }
+
   /**
    * `wevtutil al` — archive un journal exporté.
    *
@@ -486,8 +495,24 @@ export class PSEventLogProvider {
   private materialize(): void {
     if (!this.fs) return;
     for (const meta of this.logs.values()) {
-      this.fs.createFile(this.evtxPathOf(meta), renderEvtx(meta));
+      this.recordBytes.set(meta, recordBytesOf(meta.entries));
+      this.materializeLog(meta);
     }
+  }
+
+  private readonly recordBytes = new WeakMap<EventLogMetadata, number>();
+
+  private resizeRecords(meta: EventLogMetadata, delta: number): void {
+    const known = this.recordBytes.get(meta);
+    if (known !== undefined) this.recordBytes.set(meta, known + delta);
+  }
+
+  private evtxSizeOf(meta: EventLogMetadata): number {
+    return evtxHeader(meta).length + (this.recordBytes.get(meta) ?? recordBytesOf(meta.entries));
+  }
+
+  private materializeLog(meta: EventLogMetadata): void {
+    this.fs?.createDeferredFile(this.evtxPathOf(meta), () => renderEvtx(meta), this.evtxSizeOf(meta));
   }
 
   /**
@@ -516,13 +541,14 @@ export class PSEventLogProvider {
     this.now = now;
     if (shift === 0) return;
     for (const meta of this.logs.values()) {
+      meta.created = new Date(meta.created.getTime() + shift);
       for (const e of meta.entries) {
         e.timeGenerated = new Date(e.timeGenerated.getTime() + shift);
       }
     }
   }
 
-  writeEventLog(logName: string, source: string, eventId: number, entryType: EntryType, message: string, data?: Record<string, string>): string {
+  writeEventLog(logName: string, source: string, eventId: number, entryType: EntryType, message: string, data?: Record<string, string>, userSid?: string): string {
     const key = logName.toLowerCase();
     if (!this.logs.has(key)) return `Write-EventLog : Cannot open log "${logName}". The log does not exist.`;
     const meta = this.logs.get(key)!;
@@ -541,9 +567,12 @@ export class PSEventLogProvider {
       category: '(0)',
       message,
       data,
+      ...(userSid === undefined ? {} : { userSid }),
     };
     meta.entries.push(entry);
-    this.materialize();
+    this.resizeRecords(meta, renderRecord(entry).length);
+    this.announceSource(meta.logName, source);
+    this.materializeLog(meta);
     if (this.forwarder && key !== 'forwardedevents') this.forwarder(meta.logName, entry);
     if (this.bus && this.deviceId) {
       const sevMap: Record<EntryType, { name: 'informational' | 'warnings' | 'errors' | 'critical' | 'notifications'; num: number }> = {
@@ -567,12 +596,11 @@ export class PSEventLogProvider {
     return '';
   }
 
-  /**
-   * Les entrées de démarrage de Security sont construites avant que la
-   * machine ait un nom : une fois le nom connu, elles reçoivent leur
-   * EventData et leur message complets, comme tout événement écrit ensuite.
-   */
   describeBootEvents(machine: string): void {
+    for (const started of this.logs.get('system')?.entries ?? []) {
+      if (started.source !== KERNEL_GENERAL || started.eventId !== OPERATING_SYSTEM_STARTED) continue;
+      started.message = `The operating system started at system time ${nanosecondStamp(started.timeGenerated.getTime())}.`;
+    }
     const meta = this.logs.get('security');
     if (meta === undefined) return;
     const pending = bootSecurityEvents(machine);
@@ -583,6 +611,7 @@ export class PSEventLogProvider {
       entry.message = boot.message;
       entry.data = boot.data;
     }
+    this.materialize();
   }
 
   private capacityOf(meta: EventLogMetadata): number {
@@ -602,7 +631,7 @@ export class PSEventLogProvider {
     const capacity = this.capacityOf(meta);
     if (meta.entries.length < capacity) return true;
     if (meta.overflow !== 'DoNotOverwrite') {
-      meta.entries.splice(0, meta.entries.length - capacity + 1);
+      this.resizeRecords(meta, -recordBytesOf(meta.entries.splice(0, meta.entries.length - capacity + 1)));
       return true;
     }
     if (meta.autoBackup !== true) return false;
@@ -617,9 +646,12 @@ export class PSEventLogProvider {
       this.fs.createFile(`${directory}\\${name}`, renderEvtx(meta));
     }
     meta.entries = [];
+    this.recordBytes.set(meta, 0);
   }
 
   private clearedHook: ((logName: string, backupPath: string | null) => void) | null = null;
+  private sourceRegisteredHook: ((logName: string, source: string) => void) | null = null;
+  private readonly announcedSources = new Set<string>();
 
   /**
    * Le service EventLog consigne lui-même l'effacement d'un journal
@@ -629,6 +661,36 @@ export class PSEventLogProvider {
    */
   attachClearedHook(hook: (logName: string, backupPath: string | null) => void): void {
     this.clearedHook = hook;
+  }
+
+  attachSourceRegisteredHook(hook: (logName: string, source: string) => void): void {
+    this.sourceRegisteredHook = hook;
+  }
+
+  private callerToken: (() => ReadonlySet<string>) | null = null;
+
+  attachCallerToken(token: () => ReadonlySet<string>): void {
+    this.callerToken = token;
+  }
+
+  callerMay(logName: string, right: ChannelRight): boolean {
+    const status = this.callerToken === null ? null : this.getLogStatus(logName);
+    return status === null || this.callerToken === null || channelGrants(status.channelAccess, this.callerToken(), right);
+  }
+
+  private announceSource(logName: string, source: string): void {
+    if (this.sourceRegisteredHook === null) return;
+    const key = `${logName}\\${source}`.toLowerCase();
+    if (this.announcedSources.has(key)) return;
+    this.announcedSources.add(key);
+    this.sourceRegisteredHook?.(logName, source);
+  }
+
+  announceExistingSources(): void {
+    for (const meta of this.logs.values()) {
+      for (const entry of meta.entries) this.announceSource(meta.logName, entry.source);
+      for (const source of meta.sources ?? []) this.announceSource(meta.logName, source);
+    }
   }
 
   clearEventLog(logName: string, backupPath: string | null = null): string {
@@ -648,12 +710,16 @@ export class PSEventLogProvider {
     if (!this.logs.has(key)) {
       this.logs.set(key, {
         logName,
+        created: new Date(this.now()),
         maxSizeKB: 1028,
         overflow: 'OverwriteAsNeeded',
         entries: [],
         enabled,
       });
     }
+    const meta = this.logs.get(key)!;
+    if (!(meta.sources ?? []).some((known) => known.toLowerCase() === source.toLowerCase())) meta.sources = [...(meta.sources ?? []), source];
+    this.announceSource(meta.logName, source);
     return '';
   }
 
@@ -730,18 +796,17 @@ export class PSEventLogProvider {
  * `type`-able plain-text projection of the record stream instead.
  */
 function renderEvtx(meta: EventLogMetadata): string {
-  const lines = [
-    `# Windows Event Log: ${meta.logName}`,
-    `# Records: ${meta.entries.length}  MaxSize: ${meta.maxSizeKB} KB  Retention: ${meta.overflow}`,
-    '',
-  ];
-  for (const e of meta.entries) {
-    lines.push(
-      `Record #${e.index}  ${e.timeGenerated.toISOString()}  [${e.entryType}]`,
-      `  Source: ${e.source}  Event ID: ${e.eventId}  Category: ${e.category}`,
-      `  ${e.message.split('\n')[0]}`,
-      '',
-    );
-  }
-  return lines.join('\n');
+  return evtxHeader(meta) + meta.entries.map(renderRecord).join('');
 }
+
+function evtxHeader(meta: EventLogMetadata): string {
+  return `# Windows Event Log: ${meta.logName}\n# Records: ${meta.entries.length}  MaxSize: ${meta.maxSizeKB} KB  Retention: ${meta.overflow}\n`;
+}
+
+function renderRecord(e: EventLogEntry): string {
+  return `\nRecord #${e.index}  ${e.timeGenerated.toISOString()}  [${e.entryType}]\n`
+    + `  Source: ${e.source}  Event ID: ${e.eventId}  Category: ${e.category}\n`
+    + `  ${e.message.split('\n')[0]}\n`;
+}
+
+const recordBytesOf = (entries: readonly EventLogEntry[]): number => entries.reduce((bytes, entry) => bytes + renderRecord(entry).length, 0);

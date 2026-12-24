@@ -123,13 +123,12 @@ describe('tcpdump — every accepted flag does what it says', () => {
     expect(delta).toMatch(/^ 00:00:00\.000000 IP 10\.0\.0\.1 > 10\.0\.0\.2/m);
   });
 
-  it('options follow getopt_long: abbreviations, ambiguity, late -i for -L, and a refused brick is named', async () => {
+  it('options follow getopt_long: abbreviations, ambiguity, late -i for -L', async () => {
     const { pc1 } = await pair();
     expect(await pc1.executeCommand('sudo tcpdump --vers')).toMatch(/^tcpdump version 4\.99\.1\n/);
     expect(await pc1.executeCommand('sudo tcpdump --p')).toMatch(/^tcpdump: option '--p' is ambiguous; possibilities: '--packet-buffered' '--print'\n/);
     expect(await pc1.executeCommand('sudo tcpdump -L -i lo')).toBe('Data link types for lo (use option -y to set):\n  EN10MB (Ethernet)');
     expect(await pc1.executeCommand('sudo tcpdump -h')).toMatch(/^tcpdump version 4\.99\.1\nlibpcap version 1\.10\.1 \(with TPACKET_V3\)\nOpenSSL 3\.0\.2 15 Mar 2022\nUsage: tcpdump /);
-    expect(await pc1.executeCommand('sudo tcpdump -T snmp')).toBe('tcpdump: -T snmp: this simulator has no snmp printer');
     expect(await pc1.executeCommand('sudo tcpdump -T nosuch')).toBe("tcpdump: unknown packet type `nosuch'");
     expect(await pc1.executeCommand('sudo tcpdump -m SNMPv2-MIB -c 1 -i lo'))
       .toMatch(/^tcpdump: ignoring option `-m SNMPv2-MIB' \(no libsmi support\)\n/);

@@ -58,23 +58,23 @@ async function creerLaboAvance(): Promise<LaboAvance> {
 
   // Client LAN
   await taper(pc as unknown as Cli, [
-    'ip link set eth0 up',
-    'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1',
   ]);
 
   // Serveur DMZ
   await taper(dmzSrv as unknown as Cli, [
-    'ip link set eth0 up',
-    'ip addr add 10.0.0.5/24 dev eth0',
-    'ip route add default via 10.0.0.1',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 10.0.0.5/24 dev eth0',
+    'sudo ip route add default via 10.0.0.1',
   ]);
 
   // Serveur WAN / Externe
   await taper(wanSrv as unknown as Cli, [
-    'ip link set eth0 up',
-    'ip addr add 203.0.113.9/24 dev eth0',
-    'ip route add default via 203.0.113.1',
+    'sudo ip link set eth0 up',
+    'sudo ip addr add 203.0.113.9/24 dev eth0',
+    'sudo ip route add default via 203.0.113.1',
   ]);
 
   return { pc, sw, fw, dmzSrv, wanSrv };
@@ -208,12 +208,12 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
         'set allowaccess ping', 'next', 'end',
       ]);
       await taper(pc as unknown as Cli, [
-        'ip addr flush dev eth0',
-        'ip addr add 192.168.10.50/24 dev eth0',
-        'ip route add default via 192.168.10.1',
+        'sudo ip addr flush dev eth0',
+        'sudo ip addr add 192.168.10.50/24 dev eth0',
+        'sudo ip route add default via 192.168.10.1',
       ]);
       const ping = await pc.executeCommand('ping -c 1 192.168.10.1');
-      expect(ping).toMatch(/0% packet loss/);
+      expect(ping).toMatch(/(?<![0-9])0% packet loss/);
     });
 
     it('60. Routage inter-VLAN traversant via sous-interfaces pare-feu (VLAN 10 vers VLAN 20)', async () => {
@@ -228,7 +228,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
         'set action accept', 'set service "PING"', 'next', 'end',
       ]);
       const res = await pc.executeCommand('ping -c 1 192.168.20.1');
-      expect(res).toMatch(/0% packet loss/);
+      expect(res).toMatch(/(?<![0-9])0% packet loss/);
     });
 
     it('61. Isolation stricte : échec du transit entre VLANs si aucune policy ne l\'autorise', async () => {
@@ -268,7 +268,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
       await taper(dmzSrv as unknown as Cli, ['systemctl start nginx']);
       await taper(fw, [
         'config firewall vip', 'edit "VIP_HAIRPIN"',
-        'set extip 203.0.113.100', 'set mappedip "10.0.0.5"',
+        'set extintf "any"', 'set extip 203.0.113.100', 'set mappedip "10.0.0.5"',
         'next', 'end',
         'config firewall policy', 'edit 30',
         'set srcintf "port1"', 'set dstintf "dmz"',
@@ -284,7 +284,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
       await taper(dmzSrv as unknown as Cli, ['systemctl start nginx']);
       await taper(fw, [
         'config firewall vip', 'edit "VIP_PORT_MAP"',
-        'set extip 203.0.113.1', 'set mappedip "10.0.0.5"',
+        'set extintf "any"', 'set extip 203.0.113.1', 'set mappedip "10.0.0.5"',
         'set portforward enable', 'set protocol tcp',
         'set extport 8080', 'set mappedport 80',
         'next', 'end',
@@ -320,7 +320,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
       await taper(dmzSrv as unknown as Cli, ['systemctl start nginx']);
       await taper(fw, [
         'config firewall vip', 'edit "VIP_RESTREINT"',
-        'set extip 203.0.113.1', 'set mappedip "10.0.0.5"', 'next', 'end',
+        'set extintf "any"', 'set extip 203.0.113.1', 'set mappedip "10.0.0.5"', 'next', 'end',
         'config firewall policy', 'edit 33',
         'set srcintf "wan1"', 'set dstintf "dmz"',
         // Autorise uniquement une autre IP fictive
@@ -337,8 +337,8 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
       await taper(pc as unknown as Cli, ['systemctl start sshd']);     // port 22
       await taper(fw, [
         'config firewall vip',
-        'edit "VIP_HTTP"', 'set extip 203.0.113.1', 'set mappedip "10.0.0.5"', 'set portforward enable', 'set extport 80', 'set mappedport 80', 'next',
-        'edit "VIP_SSH_LAN"', 'set extip 203.0.113.1', 'set mappedip "192.168.1.10"', 'set portforward enable', 'set extport 2222', 'set mappedport 22', 'next',
+        'edit "VIP_HTTP"', 'set extintf "any"', 'set extip 203.0.113.1', 'set mappedip "10.0.0.5"', 'set portforward enable', 'set extport 80', 'set mappedport 80', 'next',
+        'edit "VIP_SSH_LAN"', 'set extintf "any"', 'set extip 203.0.113.1', 'set mappedip "192.168.1.10"', 'set portforward enable', 'set extport 2222', 'set mappedport 22', 'next',
         'end',
         'config firewall policy',
         'edit 34', 'set srcintf "wan1"', 'set dstintf "dmz"', 'set srcaddr "all"', 'set dstaddr "VIP_HTTP"', 'set action accept', 'set service "ALL"', 'next',
@@ -428,9 +428,9 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
     it('76. Basculement de passerelle par défaut sur le PC en cas d\'indisponibilité', async () => {
       const { pc } = await creerLaboAvance();
       await taper(pc as unknown as Cli, [
-        'ip route del default',
-        'ip route add default via 192.168.1.1 metric 10',
-        'ip route add default via 192.168.1.254 metric 20',
+        'sudo ip route del default',
+        'sudo ip route add default via 192.168.1.1 metric 10',
+        'sudo ip route add default via 192.168.1.254 metric 20',
       ]);
       const route = await pc.executeCommand('ip route show');
       expect(route).toContain('metric 10');
@@ -456,7 +456,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
 
     it('78. Le client obtient son bail avec passerelle et serveur DNS via le relais traversant', async () => {
       const { pc, fw, wanSrv } = await creerLaboAvance();
-      await taper(pc as unknown as Cli, ['ip addr flush dev eth0', 'ip route flush all']);
+      await taper(pc as unknown as Cli, ['sudo ip addr flush dev eth0', 'sudo ip route flush all']);
       await taper(wanSrv as unknown as Cli, [
         "printf 'subnet 203.0.113.0 netmask 255.255.255.0 {\\n}\\nsubnet 192.168.1.0 netmask 255.255.255.0 {\\n  range 192.168.1.100 192.168.1.150;\\n  option routers 192.168.1.1;\\n  option domain-name-servers 203.0.113.9;\\n}\\n' > /etc/dhcp/dhcpd.conf",
         'systemctl start isc-dhcp-server',
@@ -465,7 +465,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
         'config system interface', 'edit "port1"',
         'set dhcp-relay-service enable', 'set dhcp-relay-ip "203.0.113.9"', 'next', 'end',
       ]);
-      await pc.executeCommand('dhclient eth0');
+      await pc.executeCommand('sudo dhclient eth0');
       const res = await pc.executeCommand('cat /var/lib/dhcp/dhclient.leases');
       expect(res).toMatch(/option routers 192\.168\.1\.1;/);
       expect(res).toMatch(/option domain-name-servers 203\.0\.113\.9;/);
@@ -514,7 +514,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
     it('82. Renouvellement de bail DHCP Unicast direct vers le serveur sans passer par le broadcast', async () => {
       const { pc, wanSrv } = await creerLaboAvance();
       await taper(wanSrv as unknown as Cli, ['systemctl start isc-dhcp-server']);
-      const res = await pc.executeCommand('dhclient -r eth0 && dhclient -1 eth0');
+      const res = await pc.executeCommand('sudo dhclient -r eth0 && sudo dhclient -1 eth0');
       expect(res).not.toMatch(/failed/i);
     });
   });
@@ -574,7 +574,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
         'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"',
         'set action accept', 'set service "ALL"', 'next', 'end',
       ]);
-      const plsql = 'echo "BEGIN NULL; END; /" | sqlplus -S system/oracle@203.0.113.9:1521/ORCL';
+      const plsql = 'printf "BEGIN NULL; END;\\n/\\n" | sqlplus -S system/oracle@203.0.113.9:1521/ORCL';
       const res = await pc.executeCommand(plsql);
       expect(res).toMatch(/PL\/SQL procedure successfully completed/i);
     });
@@ -643,7 +643,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
         'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"',
         'set action accept', 'set service "ALL"', 'next', 'end',
       ]);
-      const sql = 'echo "INSERT INTO t VALUES (1); ROLLBACK; EXIT;" | sqlplus -S system/oracle@203.0.113.9:1521/ORCL';
+      const sql = 'printf "INSERT INTO t VALUES (1);\\nROLLBACK;\\nEXIT\\n" | sqlplus -S system/oracle@203.0.113.9:1521/ORCL';
       const res = await pc.executeCommand(sql);
       expect(res).toMatch(/Rollback complete/i);
     });
@@ -752,7 +752,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
         'set srcintf "port1"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"',
         'set action accept', 'set schedule "always"', 'set service "ALL"', 'next', 'end',
       ]);
-      await taper(pc as unknown as Cli, ['ip link set eth0 mtu 576']);
+      await taper(pc as unknown as Cli, ['sudo ip link set eth0 mtu 576']);
       const res = await pc.executeCommand('ping -c 1 -s 1400 -M dont 203.0.113.9');
       expect(res).toMatch(/^1408 bytes from 203\.0\.113\.9: icmp_seq=1 /m);
       expect(res).toContain('1 packets transmitted, 1 received, 0% packet loss');
@@ -782,7 +782,7 @@ describe('Batterie 2 : Tests 51 à 100 — Flux Réseau Traversants Avancés', (
         pc.executeCommand('ssh -o StrictHostKeyChecking=no 203.0.113.9 "echo CLUSTER_STABLE"'),
       ]);
 
-      expect(rafale[0]).toMatch(/0% packet loss/);
+      expect(rafale[0]).toMatch(/(?<![0-9])0% packet loss/);
       expect(rafale[1]).toMatch(/Welcome to nginx|nginx/i);
       expect(rafale[2]).toMatch(/Welcome to nginx|nginx/i);
       expect(rafale[3]).toContain('OK');

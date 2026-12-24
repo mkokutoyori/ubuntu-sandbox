@@ -36,8 +36,8 @@
  * telles) : RMAN-05501 « aborting duplication of target database »,
  * RMAN-05500 « the auxiliary database must be not mounted when issuing a
  * DUPLICATE command », RMAN-05001 « auxiliary file name ... conflicts
- * with a file used by the target database », RMAN-06171 « not connected
- * to auxiliary database », et pour PREVIEW les trois lignes « recovery
+ * with a file used by the target database », RMAN-06174 « not connected
+ * to auxiliary database » (RMAN-06171 dans la documentation ; la version 23.26.4 imprime 06174), et pour PREVIEW les trois lignes « recovery
  * will be done up to SCN / Media recovery start SCN is / Recovery must
  * be done beyond SCN ... to clear datafile fuzziness ».
  *
@@ -49,7 +49,9 @@
  *    commande etait refusee) comme apres (le transport echoue), donc il
  *    ne prouve rien seul ; ce qu'il garde, c'est la DIFFERENCE avec le
  *    cas pare-feu ouvert, qui lui tombe avant.
- *  - « TEMOIN — la forme clone DUPLICATE ... TO AUX » : non-regression.
+ *  - « la forme clone sur une base auxiliaire OUVERTE » : ancien temoin, corrige apres mesure sur
+ *    RMAN 19.3 ; une auxiliaire ouverte est refusee (RMAN-05500), et le conflit de noms est
+ *    signale une fois l'auxiliaire montee.
  *  - « TEMOIN — LIST BACKUP rend toujours sa table » : non-regression du
  *    rendu extrait en commun avec PREVIEW.
  *
@@ -97,7 +99,7 @@ function primaryWithOneRow(): LinuxServer {
   const { prod } = lab;
   inArchivelog(prod);
   inArchivelog(lab.dr);
-  lab.sql(prod, 'CREATE TABLE clients (id NUMBER);');
+  lab.sql(prod, 'CREATE TABLE clients (id NUMBER) TABLESPACE users;');
   lab.sql(prod, 'INSERT INTO clients VALUES (1);');
   lab.sql(prod, 'COMMIT;');
   return prod;
@@ -162,15 +164,15 @@ describe('DUPLICATE ... FOR STANDBY', () => {
     expect(out).toContain('RMAN-05501: aborting duplication of target database');
     expect(out).toContain(`RMAN-05001: auxiliary file name ${ORADATA}/system01.dbf`
       + ' conflicts with a file used by the target database');
-    expect(lab.sql(lab.dr, 'SELECT database_role FROM v$database;')).toContain('PRIMARY');
+    expect(lab.sql(lab.dr, 'SELECT status FROM v$instance;')).toContain('MOUNTED');
   });
 
-  it('sans session AUXILIARY, la duplication est refusee (RMAN-06171)', () => {
+  it('sans session AUXILIARY, la duplication est refusee (RMAN-06174)', () => {
     primaryWithOneRow();
     auxiliaryInNomount();
     const out = duplicateFromProd(DUPLICATE_FULL, false);
     expect(out).toContain('RMAN-05501: aborting duplication of target database');
-    expect(out).toContain('RMAN-06171: not connected to auxiliary database');
+    expect(out).toContain('RMAN-06174: not connected to auxiliary database');
   });
 
   it('une auxiliaire deja MONTEE est refusee (RMAN-05500)', () => {
@@ -191,15 +193,13 @@ describe('DUPLICATE ... FOR STANDBY', () => {
     ]) await lab.firewall.executeCommand(line);
     const out = duplicateFromProd();
     expect(out).not.toContain('Finished Duplicate Db at');
-    expect(lab.sql(lab.dr, 'SELECT database_role FROM v$database;')).toContain('PRIMARY');
+    expect(lab.sql(lab.dr, 'SELECT status FROM v$instance;')).toContain('STARTED');
   });
 
-  it('TEMOIN — la forme clone DUPLICATE ... TO AUX reste servie', () => {
+  it('la forme clone sur une base auxiliaire OUVERTE est refusee (RMAN-05500)', () => {
     primaryWithOneRow();
-    rman(lab.prod, ['BACKUP DATABASE;', 'EXIT;']);
-    const out = rman(lab.prod, ['DUPLICATE TARGET DATABASE TO AUX;', 'EXIT;']);
-    expect(out).toContain('Finished Duplicate Db at');
-    expect(out).toContain('restore clone database');
+    const out = rman(lab.prod, ['CONNECT AUXILIARY /;', 'DUPLICATE TARGET DATABASE TO AUX;', 'EXIT;']);
+    expect(out).toContain('RMAN-05500: the auxiliary database must be not mounted when issuing a DUPLICATE command');
   });
 });
 
@@ -271,8 +271,11 @@ describe('la forme des sorties : un seul calcul pour l en-tete, le filet et les 
     rman(prod, ['BACKUP DATABASE;', 'EXIT;']);
     expect(tableIsAligned(rman(prod, ['LIST BACKUP SUMMARY;', 'EXIT;']).split('\n'), 'Key     TY LV S'))
       .toBe(true);
-    expect(tableIsAligned(rman(prod, ['LIST INCARNATION;', 'EXIT;']).split('\n'), 'DB Key  Inc Key'))
-      .toBe(true);
+    const incarnations = rman(prod, ['LIST INCARNATION;', 'EXIT;']).split('\n');
+    const head = incarnations.findIndex(line => line.startsWith('DB Key  Inc Key'));
+    expect(incarnations[head]).toBe('DB Key  Inc Key DB Name  DB ID            STATUS  Reset SCN  Reset Time');
+    expect(incarnations[head + 1]).toBe('------- ------- -------- ---------------- --- ---------- ----------');
+    expect(incarnations[head + 2]).toMatch(/^1       1       \w+\s+\d+\s+CURRENT 1\s+\d\d-[A-Z]{3}-\d\d$/);
   });
 });
 

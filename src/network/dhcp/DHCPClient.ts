@@ -138,6 +138,21 @@ export class DHCPClient implements IProtocolEngine {
     this.recordServerObservation = cb;
   }
 
+  private logSink: ((iface: string, line: string) => void) | null = null;
+
+  setLogSink(sink: ((iface: string, line: string) => void) | null): void {
+    this.logSink = sink;
+  }
+
+  private logInfo(iface: string, lines: string[], verbose: boolean, ...messages: string[]): void {
+    if (verbose) lines.push(...messages);
+    for (const message of messages) this.logSink?.(iface, message);
+  }
+
+  private logBanner(iface: string, lines: string[], verbose: boolean, mac: string): void {
+    if (verbose) this.logInfo(iface, lines, true, ...dhclientBanner(iface, mac));
+  }
+
   /** ARP probe callback: returns true if the IP is already in use (conflict detected) */
   private checkAddressConflict: ((iface: string, ip: string) => boolean) | null = null;
 
@@ -520,10 +535,8 @@ export class DHCPClient implements IProtocolEngine {
 
     // Log INIT
     state.logs.push(`INIT state - starting DHCP on ${iface}`);
-    if (verbose) {
-      if (!options.fromInitReboot) lines.push(...dhclientBanner(iface, mac));
-      lines.push(`DHCPDISCOVER on ${iface} to 255.255.255.255 port 67 interval ${this.personality.discoverIntervalsSeconds[0]} ${xidText(state.xid)}`);
-    }
+    if (!options.fromInitReboot) this.logBanner(iface, lines, verbose, mac);
+    this.logInfo(iface, lines, verbose, `DHCPDISCOVER on ${iface} to 255.255.255.255 port 67 interval ${this.personality.discoverIntervalsSeconds[0]} ${xidText(state.xid)}`);
 
     const channels = this.channelsFor(iface);
 
@@ -592,9 +605,7 @@ export class DHCPClient implements IProtocolEngine {
         topic: 'dhcp.discover.sent',
         payload: { ...this.deviceRef(), iface, xid: state.xid },
       });
-      if (verbose) {
-        lines.push(`DHCPDISCOVER on ${iface} to 255.255.255.255 port 67 interval ${intervals[round + 1]} ${xidText(state.xid)}`);
-      }
+      this.logInfo(iface, lines, verbose, `DHCPDISCOVER on ${iface} to 255.255.255.255 port 67 interval ${intervals[round + 1]} ${xidText(state.xid)}`);
     }
     if (offer === null && this.broadcastFlagToggles) this.broadcastFlag = initialFlag;
 
@@ -604,9 +615,7 @@ export class DHCPClient implements IProtocolEngine {
       return lines.join('\n');
     }
 
-    if (verbose) {
-      lines.push(`DHCPOFFER of ${offer.ip} from ${offer.serverIdentifier}`);
-    }
+    this.logInfo(iface, lines, verbose, `DHCPOFFER of ${offer.ip} from ${offer.serverIdentifier}`);
     state.logs.push(`DHCPOFFER of ${offer.ip} from ${offer.serverIdentifier}`);
 
     // REQUESTING: Send REQUEST with Option 50 (Requested IP) and Option 54 (Server Identifier)
@@ -640,18 +649,16 @@ export class DHCPClient implements IProtocolEngine {
       state.state = 'INIT';
       const reason = replyResult.message ? ` (${replyResult.message})` : '';
       state.logs.push(`DHCPNAK from ${offer.serverIdentifier}${reason} - restarting`);
-      if (verbose) {
-        lines.push(`DHCPREQUEST for ${offer.ip} on ${iface} to 255.255.255.255 port 67 ${xidText(state.xid)}`);
-        lines.push(`DHCPNAK from ${offer.serverIdentifier}${reason} (${iface})`);
-        lines.push(`DHCPDISCOVER on ${iface} - restarting`);
-      }
+      this.logInfo(iface, lines, verbose,
+        `DHCPREQUEST for ${offer.ip} on ${iface} to 255.255.255.255 port 67 ${xidText(state.xid)}`,
+        `DHCPNAK from ${offer.serverIdentifier} ${xidText(state.xid)}`);
       return lines.join('\n');
     }
     if (!ackResult) {
       this.emitStateChange(iface, 'REQUESTING', 'INIT', 'TIMEOUT');
       state.state = 'INIT';
       state.logs.push(`no DHCPACK from ${offer.serverIdentifier} - restarting`);
-      if (verbose) lines.push(`DHCPREQUEST for ${offer.ip} on ${iface} to 255.255.255.255 port 67 ${xidText(state.xid)}`);
+      this.logInfo(iface, lines, verbose, `DHCPREQUEST for ${offer.ip} on ${iface} to 255.255.255.255 port 67 ${xidText(state.xid)}`);
       return lines.join('\n');
     }
     this.acksReceived++;
@@ -691,11 +698,10 @@ export class DHCPClient implements IProtocolEngine {
       });
       this.emitStateChange(iface, 'REQUESTING', 'INIT', 'DECLINE');
       state.state = 'INIT';
-      if (verbose) {
-        lines.push(`DHCPREQUEST for ${ackResult.binding.ipAddress} on ${iface} to 255.255.255.255 port 67 ${xidText(state.xid)}`);
-        lines.push(`DHCPACK of ${ackResult.binding.ipAddress} from ${offer.serverIdentifier} ${xidText(state.xid)}`);
-        lines.push(`ARP probe: ${ackResult.binding.ipAddress} is already in use — DHCPDECLINE sent`);
-      }
+      this.logInfo(iface, lines, verbose,
+        `DHCPREQUEST for ${ackResult.binding.ipAddress} on ${iface} to 255.255.255.255 port 67 ${xidText(state.xid)}`,
+        `DHCPACK of ${ackResult.binding.ipAddress} from ${offer.serverIdentifier} ${xidText(state.xid)}`,
+        `DHCPDECLINE of ${ackResult.binding.ipAddress} on ${iface} to 255.255.255.255 port 67 ${xidText(state.xid)}`);
       return lines.join('\n');
     }
 
@@ -746,11 +752,10 @@ export class DHCPClient implements IProtocolEngine {
     state.logs.push(`bound to ${ackResult.binding.ipAddress}`);
     this.recordServerObservation?.(iface, ackResult.serverIdentifier, serverMac);
 
-    if (verbose) {
-      lines.push(`DHCPREQUEST for ${ackResult.binding.ipAddress} on ${iface} to 255.255.255.255 port 67 ${xidText(state.xid)}`);
-      lines.push(`DHCPACK of ${ackResult.binding.ipAddress} from ${ackResult.serverIdentifier} ${xidText(state.xid)}`);
-      lines.push(`bound to ${ackResult.binding.ipAddress} -- renewal in ${lease.renewalTime} seconds.`);
-    }
+    this.logInfo(iface, lines, verbose,
+      `DHCPREQUEST for ${ackResult.binding.ipAddress} on ${iface} to 255.255.255.255 port 67 ${xidText(state.xid)}`,
+      `DHCPACK of ${ackResult.binding.ipAddress} from ${ackResult.serverIdentifier} ${xidText(state.xid)}`,
+      `bound to ${ackResult.binding.ipAddress} -- renewal in ${lease.renewalTime} seconds.`);
 
     // Configure the interface
     this.configureIP(iface, ackResult.binding.ipAddress, pool.mask!, pool.defaultRouter);
@@ -804,7 +809,7 @@ export class DHCPClient implements IProtocolEngine {
   ): void {
     state.state = 'INIT';
     state.logs.push('No DHCPOFFERS received');
-    if (verbose) lines.push('No DHCPOFFERS received.');
+    this.logInfo(iface, lines, verbose, 'No DHCPOFFERS received.');
 
     const recorded = state.lease ?? state.lastKnownLease;
     if (recorded && recorded.expiration > this.clock()) {
@@ -813,10 +818,9 @@ export class DHCPClient implements IProtocolEngine {
       state.lastKnownLease = { ...recorded };
       state.logs.push(`Trying recorded lease ${recorded.ipAddress}`);
       state.logs.push(`bound to ${recorded.ipAddress} (recorded lease)`);
-      if (verbose) {
-        lines.push(`Trying recorded lease ${recorded.ipAddress}`);
-        lines.push(`bound: renewal in ${recorded.renewalTime} seconds.`);
-      }
+      this.logInfo(iface, lines, verbose,
+        `Trying recorded lease ${recorded.ipAddress}`,
+        `bound: renewal in ${recorded.renewalTime} seconds.`);
       this.configureIP(iface, recorded.ipAddress, recorded.subnetMask, recorded.defaultGateway);
       this.setupLeaseTimers(iface, state);
       return;
@@ -826,7 +830,7 @@ export class DHCPClient implements IProtocolEngine {
     state.lease = null;
     state.lastKnownLease = null;
     state.logs.push('No working leases in persistent database');
-    if (verbose) lines.push('No working leases in persistent database - sleeping.');
+    this.logInfo(iface, lines, verbose, 'No working leases in persistent database - sleeping.');
   }
 
   /**
@@ -849,10 +853,8 @@ export class DHCPClient implements IProtocolEngine {
     state.processRunning = true;
 
     state.logs.push(`INIT-REBOOT state - reusing lease ${lastLease.ipAddress} on ${iface}`);
-    if (verbose) {
-      lines.push(...dhclientBanner(iface, mac));
-      lines.push(`DHCPREQUEST for ${lastLease.ipAddress} on ${iface} to 255.255.255.255 port 67 ${xidText(state.xid)}`);
-    }
+    this.logBanner(iface, lines, verbose, mac);
+    this.logInfo(iface, lines, verbose, `DHCPREQUEST for ${lastLease.ipAddress} on ${iface} to 255.255.255.255 port 67 ${xidText(state.xid)}`);
 
     // Send broadcast REQUEST without server identifier (RFC 2131 §3.2)
     state.state = 'REBOOTING';
@@ -891,11 +893,7 @@ export class DHCPClient implements IProtocolEngine {
       // the client's best answer (see noOffersFallback).
       state.state = 'INIT';
       state.logs.push('INIT-REBOOT failed - reverting to INIT');
-      if (verbose) {
-        lines.push(nak
-          ? `DHCPNAK from ${nak.serverIdentifier} (${iface})`
-          : `DHCPNAK or no response - reverting to DHCPDISCOVER`);
-      }
+      if (nak) this.logInfo(iface, lines, verbose, `DHCPNAK from ${nak.serverIdentifier} ${xidText(state.xid)}`);
       const retry = this.requestLease(iface, { verbose, fromInitReboot: true });
       return retry ? lines.join('\n') + '\n' + retry : lines.join('\n');
     }
@@ -903,6 +901,9 @@ export class DHCPClient implements IProtocolEngine {
     // ARP probe
     if (this.checkAddressConflict && this.checkAddressConflict(iface, ackResult.binding.ipAddress)) {
       state.logs.push(`ARP probe conflict detected for ${ackResult.binding.ipAddress} - sending DHCPDECLINE`);
+      this.logInfo(iface, lines, verbose,
+        `DHCPACK of ${ackResult.binding.ipAddress} from ${ackResult.serverIdentifier} ${xidText(state.xid)}`,
+        `DHCPDECLINE of ${ackResult.binding.ipAddress} on ${iface} to 255.255.255.255 port 67 ${xidText(state.xid)}`);
       respondingChannel.processDecline({
         clientMAC: mac,
         declinedIP: ackResult.binding.ipAddress,
@@ -912,7 +913,8 @@ export class DHCPClient implements IProtocolEngine {
       });
       state.state = 'INIT';
       state.lastKnownLease = null;
-      return this.requestLease(iface, { verbose });
+      const retry = this.requestLease(iface, { verbose, fromInitReboot: true });
+      return retry ? lines.join('\n') + '\n' + retry : lines.join('\n');
     }
 
     // BOUND with reused lease
@@ -951,10 +953,9 @@ export class DHCPClient implements IProtocolEngine {
     state.logs.push(`DHCPACK of ${ackResult.binding.ipAddress} from ${ackResult.serverIdentifier}`);
     state.logs.push(`bound to ${ackResult.binding.ipAddress} (INIT-REBOOT)`);
 
-    if (verbose) {
-      lines.push(`DHCPACK of ${ackResult.binding.ipAddress} from ${ackResult.serverIdentifier} ${xidText(state.xid)}`);
-      lines.push(`bound to ${ackResult.binding.ipAddress} -- renewal in ${lease.renewalTime} seconds.`);
-    }
+    this.logInfo(iface, lines, verbose,
+      `DHCPACK of ${ackResult.binding.ipAddress} from ${ackResult.serverIdentifier} ${xidText(state.xid)}`,
+      `bound to ${ackResult.binding.ipAddress} -- renewal in ${lease.renewalTime} seconds.`);
 
     this.configureIP(iface, ackResult.binding.ipAddress, lastLease.subnetMask, lastLease.defaultGateway);
     this.setupLeaseTimers(iface, state);
@@ -1001,11 +1002,10 @@ export class DHCPClient implements IProtocolEngine {
     this.abandonLease(iface);
     state.logs.push(`released ${oldIP} on ${iface}`);
 
-    if (!verbose) return '';
-    return [
-      ...dhclientBanner(iface, mac),
-      `DHCPRELEASE of ${oldIP} on ${iface} to ${lease.serverIdentifier} port 67 ${xidText(releaseXid)}`,
-    ].join('\n');
+    const lines: string[] = [];
+    this.logBanner(iface, lines, verbose, mac);
+    this.logInfo(iface, lines, verbose, `DHCPRELEASE of ${oldIP} on ${iface} to ${lease.serverIdentifier} port 67 ${xidText(releaseXid)}`);
+    return lines.join('\n');
   }
 
   abandonLease(iface: string): void {
@@ -1167,6 +1167,7 @@ export class DHCPClient implements IProtocolEngine {
     });
     state.logs.push(`RENEWING - ${cause}, sending DHCPREQUEST to server`);
     state.logs.push(`DHCPREQUEST for ${lease.ipAddress} to ${lease.serverIdentifier}`);
+    this.logInfo(iface, [], false, `DHCPREQUEST for ${lease.ipAddress} on ${iface} to ${lease.serverIdentifier} port 67 ${xidText(state.xid)}`);
 
     for (const channel of this.channelsFor(iface)) {
       if (channel.serverIP !== null && channel.serverIP !== lease.serverIdentifier) continue;
@@ -1183,6 +1184,7 @@ export class DHCPClient implements IProtocolEngine {
       if (result?.xid !== state.xid) continue;
       if (result.type === 'NAK') {
         this.recordNak(iface, result.serverIdentifier, result.message);
+        this.logInfo(iface, [], false, `DHCPNAK from ${result.serverIdentifier} ${xidText(state.xid)}`);
         this.abandonLease(iface);
         this.requestLease(iface, {});
         return;
@@ -1214,6 +1216,9 @@ export class DHCPClient implements IProtocolEngine {
     lease.serverIdentifier = ackResult.serverIdentifier;
     lease.serverMac = ackResult.serverMac ?? lease.serverMac;
     state.logs.push(log);
+    this.logInfo(iface, [], false,
+      `DHCPACK of ${lease.ipAddress} from ${ackResult.serverIdentifier} ${xidText(state.xid)}`,
+      `bound to ${lease.ipAddress} -- renewal in ${lease.renewalTime} seconds.`);
     this.recordServerObservation?.(iface, ackResult.serverIdentifier, lease.serverMac);
     this.setupLeaseTimers(iface, state);
   }
@@ -1232,6 +1237,7 @@ export class DHCPClient implements IProtocolEngine {
     });
     state.logs.push('REBINDING - T2 expired, broadcast DHCPREQUEST');
     state.logs.push(`DHCPREQUEST for ${lease.ipAddress} broadcast`);
+    this.logInfo(iface, [], false, `DHCPREQUEST for ${lease.ipAddress} on ${iface} to 255.255.255.255 port 67 ${xidText(state.xid)}`);
 
     for (const channel of this.channelsFor(iface)) {
       const result = channel.processRequestWithNak({
@@ -1246,6 +1252,7 @@ export class DHCPClient implements IProtocolEngine {
       if (result?.xid !== state.xid) continue;
       if (result.type === 'NAK') {
         this.recordNak(iface, result.serverIdentifier, result.message);
+        this.logInfo(iface, [], false, `DHCPNAK from ${result.serverIdentifier} ${xidText(state.xid)}`);
         this.abandonLease(iface);
         this.requestLease(iface, {});
         return;

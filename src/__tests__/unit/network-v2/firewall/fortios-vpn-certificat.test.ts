@@ -54,114 +54,7 @@ import { CertificateAuthority } from '@/network/pki/CertificateAuthority';
 import { certToPem, privateKeyToPem } from '@/network/pki/pem';
 import { pingOnSimulatedClock } from '../../../support/fastPing';
 
-interface Cmd { executeCommand(cmd: string): Promise<string> }
-
-const runOn = (d: Cmd, cmds: string[]) =>
-  cmds.reduce(async (p, c) => { await p; await d.executeCommand(c); }, Promise.resolve<unknown>(undefined));
-
-function run(sh: FortiShell, ...lines: string[]): string {
-  let last = '';
-  for (const line of lines) last = sh.execute(line);
-  return last;
-}
-
-function flat(pem: string): string {
-  return pem.replace(/\s+/g, ' ').trim();
-}
-
-const NOW = Date.UTC(2026, 0, 1);
-
-interface Identity {
-  certificate: string;
-  privateKey: string;
-}
-
-function issue(ca: CertificateAuthority, subject: string): Identity {
-  const issued = ca.issueCertificate({
-    subject,
-    notBefore: NOW - 3600_000,
-    notAfter: NOW + 365 * 24 * 3600_000,
-  });
-  return {
-    certificate: flat(certToPem(issued.cert)),
-    privateKey: flat(privateKeyToPem(issued.privateKey)),
-  };
-}
-
-interface Site {
-  fw: FortiGate;
-  sh: FortiShell;
-  pc: LinuxPC;
-}
-
-function site(name: string, lan: string, wan: string, at: number): Site {
-  const fw = new FortiGate('firewall-fortinet', name, at, 0, { now: () => NOW });
-  const sh = new FortiShell(fw);
-  const pc = new LinuxPC('linux-pc', `PC-${name}`, at, 120);
-
-  run(sh,
-    'config system interface',
-    'edit "port1"', 'set mode static',
-    `set ip ${lan}.1 255.255.255.0`, 'set allowaccess ping', 'next',
-    'edit "port2"', 'set mode static',
-    `set ip ${wan} 255.255.255.0`, 'set allowaccess ping', 'next', 'end');
-
-  return { fw, sh, pc };
-}
-
-function installerCertificats(
-  s: Site, local: Identity, autorite: string, localName: string,
-): void {
-  run(s.sh,
-    'config vpn certificate ca',
-    'edit "CA_Cert_1"', `set certificate "${autorite}"`, 'next', 'end',
-    'config vpn certificate local',
-    `edit "${localName}"`,
-    `set certificate "${local.certificate}"`,
-    `set private-key "${local.privateKey}"`,
-    'next', 'end');
-}
-
-function tunnel(
-  s: Site, name: string, peer: string, localLan: string, remoteLan: string,
-  auth: { method: 'psk' } | { method: 'signature'; certificate: string },
-): void {
-  run(s.sh,
-    'config vpn ipsec phase1-interface',
-    `edit "${name}"`,
-    'set interface "port2"',
-    'set ike-version 2',
-    `set remote-gw ${peer}`,
-    'set proposal aes256-sha256',
-    'set dhgrp 14');
-
-  if (auth.method === 'psk') run(s.sh, 'set psksecret "SecretPartage2026"');
-  else run(s.sh, 'set authmethod signature', `set certificate "${auth.certificate}"`);
-
-  run(s.sh, 'next', 'end',
-    'config vpn ipsec phase2-interface',
-    `edit "${name}-p2"`,
-    `set phase1name "${name}"`,
-    `set src-subnet ${localLan}.0 255.255.255.0`,
-    `set dst-subnet ${remoteLan}.0 255.255.255.0`,
-    'next', 'end',
-    'config router static',
-    'edit 1',
-    `set dst ${remoteLan}.0 255.255.255.0`,
-    `set device "${name}"`,
-    'next', 'end',
-    'config firewall policy',
-    'edit 1',
-    'set srcintf "port1"', `set dstintf "${name}"`,
-    'set srcaddr "all"', 'set dstaddr "all"',
-    'set action accept', 'set schedule "always"', 'set service "ALL"',
-    'next',
-    'edit 2',
-    `set srcintf "${name}"`, 'set dstintf "port1"',
-    'set srcaddr "all"', 'set dstaddr "all"',
-    'set action accept', 'set schedule "always"', 'set service "ALL"',
-    'next', 'end');
-}
+import { runOn, run, flat, NOW, issue, site, installerCertificats, tunnel, type Site } from './_fortiCertificateLab';
 
 async function laboratoire(options: { autoriteDeB?: 'commune' | 'etrangere' } = {}) {
   resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); Logger.reset();
@@ -187,10 +80,10 @@ async function laboratoire(options: { autoriteDeB?: 'commune' | 'etrangere' } = 
   tunnel(b, 'vers_a', '203.0.113.1', '192.168.2', '192.168.1',
     { method: 'signature', certificate: 'FGT_B' });
 
-  await runOn(a.pc, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
-  await runOn(b.pc, ['ip link set eth0 up', 'ip addr add 192.168.2.10/24 dev eth0',
-    'ip route add default via 192.168.2.1']);
+  await runOn(a.pc, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(b.pc, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.2.10/24 dev eth0',
+    'sudo ip route add default via 192.168.2.1']);
 
   return { a, b, autorite, intruse, pemAutorite };
 }
@@ -265,10 +158,10 @@ describe('authmethod signature', () => {
     tunnel(a, 'vers_b', '203.0.113.2', '192.168.1', '192.168.2', { method: 'psk' });
     tunnel(b, 'vers_a', '203.0.113.1', '192.168.2', '192.168.1', { method: 'psk' });
 
-    await runOn(a.pc, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-      'ip route add default via 192.168.1.1']);
-    await runOn(b.pc, ['ip link set eth0 up', 'ip addr add 192.168.2.10/24 dev eth0',
-      'ip route add default via 192.168.2.1']);
+    await runOn(a.pc, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+      'sudo ip route add default via 192.168.1.1']);
+    await runOn(b.pc, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.2.10/24 dev eth0',
+      'sudo ip route add default via 192.168.2.1']);
 
     expect(await pingOnSimulatedClock(a.pc, 'ping -c 1 192.168.2.10'))
       .toMatch(/, 0% packet loss/);
@@ -305,7 +198,7 @@ describe('authmethod signature', () => {
     const { a } = await laboratoire();
 
     const aide = run(a.sh,
-      'config vpn ipsec phase1-interface', 'edit "T"', 'set certificate ?');
+      'config vpn ipsec phase1-interface', 'edit "T"', 'set authmethod signature', 'set certificate ?');
 
     expect(aide).toMatch(/FGT_A/);
     run(a.sh, 'abort');
@@ -359,8 +252,8 @@ describe('peertype peer / peergrp (config user peer, user peergrp)', () => {
   it('un groupe de pairs accepte le tunnel des qu\'un membre correspond', async () => {
     const { a } = await laboratoire();
     run(a.sh, 'config user peer',
-      'edit "faux"', 'set cn "inconnu"', 'next',
-      'edit "bon"', 'set cn "fgt-b.labo"', 'next', 'end',
+      'edit "faux"', 'set ca "CA_Cert_1"', 'set cn "inconnu"', 'next',
+      'edit "bon"', 'set ca "CA_Cert_1"', 'set cn "fgt-b.labo"', 'next', 'end',
       'config user peergrp', 'edit "g"', 'set member "faux" "bon"', 'next', 'end',
       'config vpn ipsec phase1-interface', 'edit "vers_b"', 'set peertype peergrp', 'set peergrp "g"', 'next', 'end');
 

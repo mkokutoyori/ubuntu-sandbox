@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, expandGlob, type ShellContext } from '../LinuxFileCommands';
 import { Streams, docsResult, quoteLocale, usageFailure, type CoreutilsRun } from './CoreutilsKit';
@@ -178,14 +179,21 @@ function run(ctx: ShellContext, program: 'chown' | 'chgrp', args: readonly strin
       const newUid = spec.uid ?? node.uid;
       const newGid = spec.gid ?? node.gid;
       const changed = newUid !== node.uid || newGid !== node.gid;
-      if (changed && ctx.uid !== 0) {
-        const mayChangeUid = newUid === node.uid;
-        const mayChangeGid = newGid === node.gid || (node.uid === ctx.uid && (actor.gids ?? []).includes(newGid));
+      if (ctx.uid !== 0) {
+        const ownsIt = node.uid === ctx.uid;
+        const mayChangeUid = spec.uid === null || (ownsIt && newUid === node.uid);
+        const mayChangeGid = spec.gid === null || (ownsIt && (newGid === node.gid || (actor.gids ?? []).includes(newGid)));
         if (!mayChangeUid || !mayChangeGid) {
           if (!quiet) streams.diagnostic(`${program}: ${verb} of ${quoteLocale(typed)}: Operation not permitted`);
           streams.exitCode = 1;
           eligible = false;
         }
+      }
+      const flagged = ctx.vfs.maySetattr(target, 'attributes', followLink || link.type !== 'symlink');
+      if (eligible && flagged !== null) {
+        if (!quiet) streams.diagnostic(`${program}: ${verb} of ${quoteLocale(typed)}: ${strerror(flagged)}`);
+        streams.exitCode = 1;
+        eligible = false;
       }
       if (eligible) {
         onFile(target);

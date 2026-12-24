@@ -119,6 +119,9 @@ export interface DeviceSyslogEntryPayload {
   mnemonic?: string;
   message: string;
   ts: number;
+  rendered?: string;
+  syslogCounter?: number;
+  discardedFor?: readonly string[];
 }
 
 export interface DeviceRegisteredPayload {
@@ -191,10 +194,14 @@ export interface PortFrameDroppedPayload extends PortRef {
   srcMac?: MACAddress;
 }
 
-export interface PortLinkUpPayload extends PortRef {}
+export type PortLinkState = 'up' | 'down' | 'admin-down';
+export interface PortLinkUpPayload extends PortRef {
+  previousState?: PortLinkState;
+}
 export interface PortLinkDownPayload extends PortRef {
   /** True when the operator shut the port, false for a carrier loss. */
   adminDown?: boolean;
+  previousState?: PortLinkState;
 }
 
 export interface PortIpChangedPayload extends PortRef {

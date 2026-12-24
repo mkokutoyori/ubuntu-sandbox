@@ -148,3 +148,36 @@ describe('& met en arrière-plan, && attend la suite', () => {
     expect(complete("echo 'x && y'")).toBe(true);
   });
 });
+
+describe('parentheses, braces and reserved words, each answer checked with bash 5.2 -n', () => {
+  it.each([
+    "A=$(cat <<'FIN'\nbonjour\nFIN",
+    'echo $(date',
+    '(cd /tmp',
+    'days=(mon',
+    'greet() {',
+    'function greet {',
+    '{ echo a',
+    'diff <(ls a) <(ls b',
+  ])('%j waits for its end', (input) => {
+    expect(complete(input)).toBe(false);
+  });
+
+  it.each([
+    "A=$(cat <<'FIN'\nbonjour\nFIN\n)",
+    '(cd /tmp\nls)',
+    'days=(mon\ntue)',
+    'greet() {\necho hello\n}',
+    'echo {',
+    'echo if',
+    'for x in done; do echo $x; done',
+    'case $1 in a) echo a;; esac',
+    'echo ")"',
+    'awk "{ print }" file',
+    'for ((;;)); do break; done',
+    'for ((i=1<<2;i<9;i++)); do echo $i; done',
+    'if ((a<<1)); then echo a; fi',
+  ])('%j is a whole command', (input) => {
+    expect(complete(input)).toBe(true);
+  });
+});

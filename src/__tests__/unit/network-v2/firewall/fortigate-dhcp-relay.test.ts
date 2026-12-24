@@ -73,12 +73,12 @@ async function buildLab(relay: readonly string[]): Promise<Lab> {
     'end',
   ]);
   await taper(srv as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 203.0.113.9/24 dev eth0', 'ip route add default via 203.0.113.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.9/24 dev eth0', 'sudo ip route add default via 203.0.113.1',
     `printf '${DHCPD_CONF}\\n' > /etc/dhcp/dhcpd.conf`,
     'systemctl start isc-dhcp-server',
   ]);
-  await taper(pc as unknown as Cli, ['ip link set eth0 up']);
-  await taper(wanClient as unknown as Cli, ['ip link set eth0 up']);
+  await taper(pc as unknown as Cli, ['sudo ip link set eth0 up']);
+  await taper(wanClient as unknown as Cli, ['sudo ip link set eth0 up']);
   return { fw, pc, srv, wanClient };
 }
 
@@ -87,7 +87,7 @@ const RELAY = ['set dhcp-relay-service enable', 'set dhcp-relay-ip "203.0.113.9"
 describe('FortiGate DHCP relay', () => {
   it('the server serves its own segment', async () => {
     const { wanClient } = await buildLab([]);
-    await wanClient.executeCommand('dhclient eth0');
+    await wanClient.executeCommand('sudo dhclient eth0');
     expect(await wanClient.executeCommand('ip -4 addr show eth0')).toMatch(/inet 203\.0\.113\.1(0\d|10)\/24/);
   });
 
@@ -100,26 +100,26 @@ describe('FortiGate DHCP relay', () => {
 
   it('a LAN client leases from the server behind the firewall', async () => {
     const { pc } = await buildLab(RELAY);
-    await pc.executeCommand('dhclient eth0');
+    await pc.executeCommand('sudo dhclient eth0');
     expect(await pc.executeCommand('ip -4 addr show eth0')).toMatch(/inet 192\.168\.1\.1([0-4]\d|50)\/24/);
     expect(await pc.executeCommand('ip route show default')).toMatch(/^default via 192\.168\.1\.1 /m);
   });
 
   it('the server records the lease of the relayed subnet', async () => {
     const { pc, srv } = await buildLab(RELAY);
-    await pc.executeCommand('dhclient eth0');
+    await pc.executeCommand('sudo dhclient eth0');
     expect(await srv.executeCommand('cat /var/lib/dhcp/dhcpd.leases')).toMatch(/^lease 192\.168\.1\.1([0-4]\d|50) \{/m);
   });
 
   it('without the relay the LAN client gets nothing', async () => {
     const { pc } = await buildLab([]);
-    await pc.executeCommand('dhclient eth0');
+    await pc.executeCommand('sudo dhclient eth0');
     expect(await pc.executeCommand('ip -4 addr show eth0')).not.toMatch(/inet 192\.168\.1\./);
   });
 
   it('an ipsec relay does not relay regular broadcasts', async () => {
     const { pc } = await buildLab([...RELAY, 'set dhcp-relay-type ipsec']);
-    await pc.executeCommand('dhclient eth0');
+    await pc.executeCommand('sudo dhclient eth0');
     expect(await pc.executeCommand('ip -4 addr show eth0')).not.toMatch(/inet 192\.168\.1\./);
   });
 });

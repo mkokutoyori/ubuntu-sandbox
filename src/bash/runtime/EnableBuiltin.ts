@@ -1,4 +1,5 @@
 import type { Environment } from './Environment';
+import { restrictedBuiltin } from './RestrictedShell';
 
 export const BASH_BUILTIN_NAMES: readonly string[] = [
   '.', ':', '[', 'alias', 'bg', 'bind', 'break', 'builtin', 'caller', 'cd', 'command', 'compgen', 'complete', 'compopt',
@@ -47,6 +48,9 @@ export function builtinEnable(args: readonly string[], env: Environment): Enable
     }
   }
   const names = args.slice(index);
+  if (env.isRestricted() && (flags.has('f') || flags.has('d') || (!flags.has('n') && names.length > 0))) {
+    return { output: '', stderr: `${restrictedBuiltin('enable')}\n`, exitCode: 1 };
+  }
   if (names.length === 0) {
     const disabled = env.listDisabledBuiltins();
     const lines: string[] = [];

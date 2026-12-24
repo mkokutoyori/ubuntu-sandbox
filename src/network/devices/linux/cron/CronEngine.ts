@@ -1,3 +1,5 @@
+import { whenReady, type Eventual } from '@/events/Eventual';
+import { splitCronCommand } from './CronCommandLine';
 import type { CronJob } from './CronSchedule';
 
 export interface CronRunResult {
@@ -5,20 +7,35 @@ export interface CronRunResult {
   exitCode: number;
 }
 
+export interface CronRunContext {
+  readonly user: string;
+  readonly env: Record<string, string>;
+  readonly input: string;
+}
+
+export interface CronSession {
+  readonly environment: Readonly<Record<string, string>>;
+  close(): void;
+}
+
 export interface CronSource {
   dueJobs(at: Date): CronJob[];
   rebootJobs(): CronJob[];
+  reloadedTables?(): string[];
 }
 
 export interface CronEngineDeps {
   sources: CronSource[];
-  runner(command: string, ctx: { user: string; env: Record<string, string> }): CronRunResult;
+  runner(command: string, ctx: CronRunContext): Eventual<CronRunResult>;
+  openSession?(user: string): CronSession | null;
   syslog(tag: string, message: string): void;
   deliverMail(recipient: string, body: string): void;
   homeFor(user: string): string;
-  hostname: string;
+  hostname(): string;
   now(): Date;
 }
+
+export const MINUTE_MS = 60_000;
 
 export class CronEngine {
   private running = false;
@@ -32,11 +49,12 @@ export class CronEngine {
     if (this.running) return;
     this.running = true;
     this.lastMinute = Number.NaN;
+    for (const source of this.deps.sources) source.reloadedTables?.();
     this.fireReboot();
   }
 
   alignTo(now: Date): void {
-    this.lastMinute = Math.floor(now.getTime() / 60_000);
+    this.lastMinute = Math.floor(now.getTime() / MINUTE_MS);
   }
 
   stop(): void {
@@ -45,9 +63,12 @@ export class CronEngine {
 
   tick(now: Date = this.deps.now()): void {
     if (!this.running) return;
-    const key = Math.floor(now.getTime() / 60_000);
+    const key = Math.floor(now.getTime() / MINUTE_MS);
     if (key === this.lastMinute) return;
     this.lastMinute = key;
+    for (const source of this.deps.sources) {
+      for (const user of source.reloadedTables?.() ?? []) this.deps.syslog('cron', `(${user}) RELOAD (crontabs/${user})`);
+    }
     for (const source of this.deps.sources) {
       for (const job of source.dueJobs(now)) this.runJob(job);
     }
@@ -60,44 +81,47 @@ export class CronEngine {
   }
 
   private runJob(job: CronJob): void {
-    const env = this.buildEnv(job);
-    this.deps.syslog('CRON', `(${job.user}) CMD (${job.command})`);
-    const result = this.deps.runner(job.command, { user: job.user, env });
-    this.maybeMail(job, result);
+    const session = this.deps.openSession?.(job.user);
+    if (session === null) return;
+    const { command, input } = splitCronCommand(job.command);
+    const entryEnv = this.entryEnvironment(job);
+    this.deps.syslog('CRON', `(${job.user}) CMD (${command})`);
+    const env = { ...session?.environment, ...entryEnv };
+    whenReady(this.deps.runner(command, { user: job.user, env, input }), (result) => {
+      this.maybeMail(job, command, entryEnv, result);
+      session?.close();
+    });
   }
 
-  private buildEnv(job: CronJob): Record<string, string> {
-    return {
-      SHELL: '/bin/sh',
-      PATH: '/usr/bin:/bin',
-      HOME: this.deps.homeFor(job.user),
-      LOGNAME: job.user,
-      USER: job.user,
-      ...job.env,
-    };
+  private entryEnvironment(job: CronJob): Record<string, string> {
+    const env = { ...job.env };
+    env.SHELL ??= '/bin/sh';
+    env.HOME ??= this.deps.homeFor(job.user);
+    env.PATH ??= '/usr/bin:/bin';
+    env.LOGNAME = job.user;
+    return env;
   }
 
-  private maybeMail(job: CronJob, result: CronRunResult): void {
-    const mailto = job.env.MAILTO;
-    if (mailto === '') return;
-    if (result.output.trim() === '') return;
-    const recipient = mailto && mailto.length > 0 ? mailto : job.user;
-    this.deps.deliverMail(recipient, this.formatMail(job, recipient, result.output));
+  private maybeMail(job: CronJob, command: string, env: Readonly<Record<string, string>>, result: CronRunResult): void {
+    if (env.MAILTO === '' || result.output === '') return;
+    const recipient = env.MAILTO ?? job.user;
+    this.deps.deliverMail(recipient, this.formatMail(job, command, recipient, env, result));
   }
 
-  private formatMail(job: CronJob, recipient: string, output: string): string {
+  private formatMail(
+    job: CronJob, command: string, recipient: string, env: Readonly<Record<string, string>>, result: CronRunResult,
+  ): string {
+    const [shortHostname] = this.deps.hostname().split('.');
     const headers = [
-      `From: root (Cron Daemon)`,
-      `To: ${recipient}@${this.deps.hostname}`,
-      `Subject: Cron <${job.user}@${this.deps.hostname}> ${job.command}`,
-      `Content-Type: text/plain; charset=UTF-8`,
-      `X-Cron-Env: <SHELL=/bin/sh>`,
-      `X-Cron-Env: <PATH=${this.buildEnv(job).PATH}>`,
-      `X-Cron-Env: <HOME=${this.deps.homeFor(job.user)}>`,
-      `X-Cron-Env: <LOGNAME=${job.user}>`,
-      `X-Cron-Env: <USER=${job.user}>`,
+      'From: root (Cron Daemon)',
+      `To: ${recipient}`,
+      `Subject: Cron <${job.user}@${shortHostname}> ${command}${result.exitCode === 0 ? '' : ' (failed)'}`,
+      'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: 8bit',
+      ...Object.entries(env).map(([name, value]) => `X-Cron-Env: <${name}=${value}>`),
       '',
     ];
-    return `${headers.join('\n')}\n${output.endsWith('\n') ? output : output + '\n'}`;
+    return `${headers.join('\n')}\n${result.output}`;
   }
 }

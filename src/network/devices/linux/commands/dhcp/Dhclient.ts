@@ -3,7 +3,7 @@
  *
  * Supports:
  *   dhclient <iface>                — request a lease
- *   dhclient -v|-d|-w|-t N <iface>  — verbose / daemon / wait / timeout
+ *   dhclient -v|-d|-w|-1 <iface>    — verbose / foreground / persist / one try
  *   dhclient -s <ip> <iface>        — target a specific server
  *   dhclient -r [<iface>]           — release lease(s)
  *   dhclient -x [<iface>]           — stop dhclient process(es)
@@ -16,25 +16,31 @@
 
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
+import { DHCLIENT_HELP_TEXT, dhclientFatalText, isDhclientFailure, parseDhclientArguments } from './DhclientArguments';
+import { dhclientCommandLine, dhclientPidFor } from '../../dhcp/DhclientProcess';
 
 export const dhclientCommand: LinuxCommand = {
   name: 'dhclient',
   package: 'isc-dhcp-client',
   needsNetworkContext: true,
   manSection: 8,
-  usage: 'dhclient [-v] [-d] [-r] [-x] [-s server] [-w] [-t timeout] <interface>',
+  usage: 'dhclient [-4|-6] [-SNTPRI1dvrxi] [-nw] [-p <port>] [-s server-addr] [-cf config-file] [interface]*',
+  helpText: DHCLIENT_HELP_TEXT,
   help:
     'Dynamic Host Configuration Protocol Client.\n\n' +
     'Requests an IP address lease from a DHCP server for the specified\n' +
     'network interface.',
   options: [
     { flag: '-v', description: 'Enable verbose log messages.', takesArg: false },
-    { flag: '-d', description: 'Run in daemon mode.', takesArg: false },
-    { flag: '-r', description: 'Release the current lease.', takesArg: false },
-    { flag: '-x', description: 'Stop the running dhclient process.', takesArg: false },
-    { flag: '-w', description: 'Wait for a lease to be acquired.', takesArg: false },
-    { flag: '-s', description: 'Send requests to a specific DHCP server.', takesArg: true, argName: 'server' },
-    { flag: '-t', description: 'Timeout for the lease request in seconds.', takesArg: true, argName: 'timeout' },
+    { flag: '-d', description: 'Force dhclient to run as a foreground process.', takesArg: false },
+    { flag: '-r', description: 'Release the current lease and stop the running DHCP client.', takesArg: false },
+    { flag: '-x', description: 'Stop the running DHCP client without releasing the current lease.', takesArg: false },
+    { flag: '-w', description: 'Continue running even if no broadcast interfaces were found.', takesArg: false },
+    { flag: '-1', description: 'Try to get a lease once.', takesArg: false },
+    { flag: '-nw', description: 'Become a daemon immediately rather than waiting for an IP address.', takesArg: false },
+    { flag: '-s', description: 'Server to send the first DHCPDISCOVER to.', takesArg: true, argName: 'server-addr' },
+    { flag: '-cf', description: 'Path to the client configuration file.', takesArg: true, argName: 'config-file' },
+    { flag: '-4', description: 'Use DHCPv4 (the default).', takesArg: false },
     { flag: '-6', description: 'Use DHCPv6 (RFC 8415) instead of DHCPv4.', takesArg: false },
     { flag: '-S', description: 'Stateless DHCPv6: ask for configuration only, no address.', takesArg: false },
   ],
@@ -42,68 +48,34 @@ export const dhclientCommand: LinuxCommand = {
   complete(ctx: LinuxCommandContext, args: string[]): string[] {
     const partial = args[args.length - 1] ?? '';
     if (partial.startsWith('-')) {
-      return ['-v', '-d', '-r', '-x', '-w', '-s', '-S', '-t', '-6'].filter(f => f.startsWith(partial));
+      return ['-v', '-d', '-r', '-x', '-w', '-1', '-nw', '-s', '-cf', '-S', '-4', '-6'].filter(f => f.startsWith(partial));
     }
     return Array.from(ctx.net.getPorts().keys());
   },
 
+  runWithStatus: async (ctx, args) => statusOf(ctx, args),
+  runWithStatusSync: (ctx, args) => statusOf(ctx, args),
   run(ctx: LinuxCommandContext, args: string[]): string {
-    let verbose = false;
-    let daemon = false;
-    let release = false;
-    let exit = false;
-    let wait = false;
-    let hasTimeout = false;
-    let timeout = 30;
-    let specificServer: string | null = null;
-    let iface = '';
-    let v6 = false;
-    let stateless = false;
-
-    for (let i = 0; i < args.length; i++) {
-      switch (args[i]) {
-        case '-v': verbose = true; break;
-        case '-d': daemon = true; break;
-        case '-r': release = true; break;
-        case '-x': exit = true; break;
-        case '-w': wait = true; break;
-        case '-6': v6 = true; break;
-        case '-S': stateless = true; break;
-        case '-s':
-          if (args[i + 1]) { specificServer = args[i + 1]; i++; }
-          break;
-        case '-t':
-          hasTimeout = true;
-          if (args[i + 1]) { timeout = parseInt(args[i + 1], 10); i++; }
-          break;
-        default:
-          if (!args[i].startsWith('-')) iface = args[i];
-          break;
-      }
-    }
+    const invocation = parseDhclientArguments(args);
+    if (invocation.kind === 'text') return invocation.text;
+    const { verbose, release, exitWithoutRelease: exit, v6, stateless, server: specificServer } = invocation;
+    const ports = ctx.net.getPorts();
+    const unknown = invocation.interfaces.find(name => !ports.has(name));
+    if (unknown !== undefined) return dhclientFatalText(`${unknown}: not found`);
+    if (!ctx.executor.holdsCapability('CAP_NET_ADMIN')) return `RTNETLINK answers: Operation not permitted\n${dhclientFatalText('Open a socket for LPF: Operation not permitted')}`;
+    const requested = invocation.interfaces.length > 0 ? [...invocation.interfaces] : [...ports.keys()].filter(name => name !== 'lo');
 
     if (v6) {
-      if (!iface) return 'Usage: dhclient -6 [-v] <interface>';
-      if (!ctx.net.getPorts().has(iface)) return `RTNETLINK answers: No such device ${iface}`;
-      // `-S` asks for the configuration WITHOUT an address
-      // (INFORMATION-REQUEST, RFC 8415 §18.2.6).
-      return stateless
-        ? ctx.net.requestDhcpv6Information(iface, verbose)
-        : ctx.net.requestDhcpv6Lease(iface, verbose);
+      return requested.map(name => (stateless
+        ? ctx.net.requestDhcpv6Information(name, verbose)
+        : ctx.net.requestDhcpv6Lease(name, verbose))).filter(text => text !== '').join('\n');
     }
 
     const dhcp = ctx.net.getDhcpClient();
-    const ports = ctx.net.getPorts();
 
-    // dhclient -x: stop dhclient process(es) and release lease
     if (exit) {
-      if (iface) {
-        dhcp.stopProcess(iface);
-        dhcp.releaseLease(iface);
-        syncDhclientProcesses(ctx);
-        return '';
-      }
-      for (const [name] of ports) {
+      const targets = invocation.interfaces.length > 0 ? invocation.interfaces : [...ports.keys()];
+      for (const name of targets) {
         dhcp.stopProcess(name);
         dhcp.releaseLease(name);
       }
@@ -111,62 +83,54 @@ export const dhclientCommand: LinuxCommand = {
       return '';
     }
 
-    // dhclient -r without interface: release all interfaces
-    if (release && !iface) {
-      const outputs: string[] = [];
-      for (const [name] of ports) {
-        const result = dhcp.releaseLease(name, verbose);
-        if (result) outputs.push(result);
-      }
+    if (release) {
+      const targets = invocation.interfaces.length > 0 ? invocation.interfaces : [...ports.keys()];
+      const outputs = targets.map(name => dhcp.releaseLease(name, verbose)).filter(text => text !== '' && text !== undefined);
+      writeLeaseFiles(ctx);
       syncDhclientProcesses(ctx);
       return outputs.join('\n');
     }
 
-    if (!iface) return 'Usage: dhclient [-v] [-d] [-r] [-x] [-s server] [-w] [-t timeout] <interface>';
-    if (!ports.has(iface)) return `RTNETLINK answers: No such device ${iface}`;
-
-    if (release) {
-      const out = dhcp.releaseLease(iface, verbose);
-      writeLeaseFiles(ctx);
-      syncDhclientProcesses(ctx);
-      return out;
-    }
-
-    // Discover DHCP servers via broadcast (simulated through topology)
     ctx.net.autoDiscoverDHCPServers();
     if (specificServer) {
-      // -s flag: filter the in-memory `connectedServers` list to only the
-      // requested IP. Reaches into the DHCPClient internals because there
-      // is no public setter — kept identical to the legacy LinuxPC
-      // behaviour (see `linux_gap.md` §4).
       const dhcpAny = dhcp as unknown as { connectedServers: Array<{ server: unknown; serverIP: string }> };
       const servers = dhcpAny.connectedServers;
       const filtered = servers.filter(s => s.serverIP === specificServer);
       dhcpAny.connectedServers = filtered.length > 0 ? filtered : servers;
     }
 
-    const opts: { verbose?: boolean; timeout?: number; daemon?: boolean } = { verbose, daemon };
-    if (hasTimeout) opts.timeout = timeout;
-    if (wait) opts.timeout = opts.timeout || 60; // -w: wait indefinitely (use long timeout)
-    const output = dhcp.requestLease(iface, opts);
+    const timeout = configuredTimeout(ctx, invocation.configFile);
+    for (const name of requested) startDhclientProcess(ctx, name);
+    const outputs = requested.map(name => dhcp.requestLease(name, { verbose, ...(timeout === undefined ? {} : { timeout }) }));
     writeLeaseFiles(ctx);
     syncDhclientProcesses(ctx);
-    return output;
+    return outputs.filter(text => text !== '').join('\n');
   },
 };
+
+function statusOf(ctx: LinuxCommandContext, args: string[]): { output: string; exitCode: number } {
+  const output = String(dhclientCommand.run(ctx, args));
+  return { output, exitCode: isDhclientFailure(output) ? 1 : 0 };
+}
+
+function configuredTimeout(ctx: LinuxCommandContext, configFile: string | undefined): number | undefined {
+  const text = ctx.executor.vfs.readFile(configFile ?? '/etc/dhcp/dhclient.conf');
+  const match = text === null ? null : /^\s*timeout\s+(\d+)\s*;/m.exec(text);
+  return match === null ? undefined : Number(match[1]);
+}
+
+function startDhclientProcess(ctx: LinuxCommandContext, iface: string): void {
+  if (dhclientPidFor(ctx.executor.processMgr, iface) !== undefined) return;
+  ctx.executor.processMgr.spawn({ command: dhclientCommandLine(iface), comm: 'dhclient', user: 'root', uid: 0, gid: 0, ppid: 1, tty: '?' });
+}
 
 function syncDhclientProcesses(ctx: LinuxCommandContext): void {
   const dhcp = ctx.net.getDhcpClient();
   const pm = ctx.executor.processMgr;
-  const entries = pm.list({ comm: 'dhclient' });
   for (const [name] of ctx.net.getPorts()) {
-    const command = `dhclient ${name}`;
-    const existing = entries.find((p) => p.command === command);
-    if (dhcp.isProcessRunning(name) && !existing) {
-      pm.spawn({ command, comm: 'dhclient', user: 'root', uid: 0, gid: 0, ppid: 1, tty: '?' });
-    } else if (!dhcp.isProcessRunning(name) && existing) {
-      pm.kill(existing.pid, 'SIGTERM', { silent: true });
-    }
+    const existing = dhclientPidFor(pm, name);
+    if (dhcp.isProcessRunning(name) && existing === undefined) startDhclientProcess(ctx, name);
+    else if (!dhcp.isProcessRunning(name) && existing !== undefined) pm.kill(existing, 'SIGTERM', { silent: true });
   }
 }
 

@@ -1,44 +1,49 @@
-/**
- * V$RMAN_STATUS — RMAN job progress.
- *
- * Snapshots `runtime.backups` aggregated by setId; each backup recorded
- * via `oracle.backup.recorded` surfaces as a single COMPLETED job row.
- */
-
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 
+const BYTES_PER_MEGABYTE = 1024 * 1024;
+
 registerView({
   name: 'V$RMAN_STATUS',
-  comment: 'RMAN job progress',
+  comment: 'Finished and on-going RMAN jobs',
   query({ runtime }) {
-    const bySet = new Map<number, typeof runtime.backups[number]>();
-    for (const b of runtime.backups) {
-      if (!bySet.has(b.setId)) bySet.set(b.setId, b);
-    }
     return queryResult(
       [
-        col.num('SESSION_KEY'),
+        col.num('SID'),
+        col.num('RECID'),
+        col.num('STAMP'),
+        col.num('PARENT_RECID'),
+        col.num('PARENT_STAMP'),
         col.num('SESSION_RECID'),
         col.num('SESSION_STAMP'),
+        col.num('ROW_LEVEL'),
+        col.str('ROW_TYPE', 19),
+        col.str('COMMAND_ID', 33),
         col.str('OPERATION', 33),
         col.str('STATUS', 23),
-        col.num('OBJECT_TYPE'),
+        col.num('MBYTES_PROCESSED'),
         col.date('START_TIME'),
         col.date('END_TIME'),
         col.num('INPUT_BYTES'),
         col.num('OUTPUT_BYTES'),
+        col.str('OPTIMIZED', 3),
+        col.str('OBJECT_TYPE', 13),
+        col.str('OUTPUT_DEVICE_TYPE', 17),
+        col.str('OSB_ALLOCATED', 3),
       ],
-      [...bySet.values()].map((b, idx) => [
-        idx + 1, b.setId, b.startedAt,
-        b.type === 'ARCHIVELOG' ? 'BACKUP ARCHIVELOG' : 'BACKUP',
-        b.status === 'COMPLETED' ? 'COMPLETED' : 'FAILED',
-        b.type === 'ARCHIVELOG' ? 5 : 1,
-        new Date(b.startedAt).toISOString(),
-        new Date(b.completedAt).toISOString(),
-        b.bytes, b.bytes,
-      ])
+      runtime.rmanStatus.map(row => [
+        row.rmanSid, row.recid, row.stamp,
+        row.parent?.recid ?? null, row.parent?.stamp ?? null,
+        row.session?.recid ?? null, row.session?.stamp ?? null,
+        row.rowLevel, row.rowType, row.commandId, row.operation, row.status,
+        row.inputBytes > 0 ? Math.round(row.inputBytes / BYTES_PER_MEGABYTE) : null,
+        new Date(row.startTime).toISOString(),
+        row.endTime === null ? null : new Date(row.endTime).toISOString(),
+        row.inputBytes, row.outputBytes,
+        row.optimized ? 'YES' : 'NO',
+        row.objectType, row.outputDeviceType, 'NO',
+      ]),
     );
   },
 });

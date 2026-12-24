@@ -1,0 +1,125 @@
+## Parler à FortiOS : la CLI
+
+Un FortiGate se pilote de deux façons : par une **interface web** (la GUI, accessible en HTTPS) et par une **ligne de commande** (la CLI, accessible en console, SSH ou Telnet). Les débutants commencent presque toujours par la GUI, et je les comprends : on clique, ça marche. Mais ce cours choisit la CLI, pour trois raisons.
+
+1. **La CLI montre tout.** Un menu de la GUI cache des dizaines d'options ; la CLI les affiche toutes, avec leur valeur exacte.
+2. **La CLI se copie.** Une configuration tapée peut être relue, envoyée par courriel, comparée à une autre, rejouée sur un autre boîtier. Un clic, non.
+3. **La CLI est la langue maternelle de FortiOS.** Tout ce que fait la GUI, elle le traduit en commandes CLI. Qui parle la CLI comprend la GUI ; l'inverse est faux.
+
+Et pour l'auditeur, c'est la seule vraie preuve : une configuration lue en texte est vérifiable ligne par ligne.
+
+### Une grammaire de cinq mots
+
+Presque toute la configuration d'un FortiGate tient dans une grammaire minuscule. Cinq commandes, qu'on retrouve partout :
+
+| Commande | Rôle |
+|----------|------|
+| `config` | **entrer** dans une table de configuration (par exemple celle des interfaces) |
+| `edit` | **choisir** (ou créer) une entrée dans cette table |
+| `set` | **donner une valeur** à un paramètre de l'entrée |
+| `next` | **terminer** l'entrée en cours et passer à la suivante |
+| `end` | **quitter** la table et enregistrer |
+
+Une configuration FortiOS ressemble donc toujours à ceci, comme une fiche de renseignements : on ouvre le classeur (`config`), on prend une fiche (`edit`), on remplit les cases (`set`), on range la fiche (`next`), on referme le classeur (`end`).
+
+Le meilleur moyen de comprendre est d'essayer. Commençons par regarder à quoi ressemble une configuration existante, celle de l'interface `port1` telle qu'elle sort d'usine :
+
+{{step:ch3-show-usine}}
+
+Lisez-la comme une phrase :
+
+- `config system interface` : « dans la table des interfaces du système… » ;
+- `edit "port1"` : « …l'entrée nommée `port1`… » ;
+- `set vdom "root"`, `set role lan`… : « …a pour paramètres… » ;
+- `next` puis `end` : on referme.
+
+Notez au passage l'adresse par défaut de `port1`, `192.168.1.99`, et les accès autorisés : `ping https ssh http fgfm`. C'est ce qui permet, sur un boîtier neuf, de se brancher sur le premier port pour le configurer.
+
+### Les invites : savoir où l'on est
+
+Remarquez la forme de l'invite. Au niveau principal, c'est `FGT-01 #`. Dès qu'on entre dans une table, FortiOS l'indique entre parenthèses. Je tape maintenant mes premiers réglages (le nom de la machine et son fuseau horaire) :
+
+{{step:ch3-hostname}}
+
+Suivez les invites : `config system global` nous fait entrer dans la table `global` ; la ligne suivante, `set hostname FGT-01`, est tapée à l'intérieur, d'où `FGT-01 (global) #` ; `end` nous ramène au niveau principal. L'invite est votre boussole : **ne tapez jamais une commande sans avoir lu l'invite**.
+
+Et nous pouvons vérifier :
+
+{{step:ch3-show-global}}
+
+::: info
+Dans notre laboratoire, le FortiGate s'appelait déjà `FGT-01` : votre commande n'a donc rien changé. Un pare-feu neuf porte un nom d'usine tiré de son modèle, par exemple `FortiGate-VM64-KVM` pour une machine virtuelle. Quand on en gère dix, ce nom ne dit plus rien : on le change en premier.
+:::
+
+### Table à valeurs et table à entrées
+
+Il y a deux sortes de tables. La table `global` contient des paramètres **uniques** : on entre, on fait `set`, on sort. La table `interface`, elle, contient **plusieurs entrées** (une par interface) : il faut d'abord choisir laquelle avec `edit`. Cela se voit à l'invite : après `edit wan1`, l'invite devient `(wan1)`.
+
+### Se faire aider : le point d'interrogation
+
+La commande la plus utile de la CLI n'en est pas une : c'est la touche `?`. Tapez-la à n'importe quel endroit d'une commande, et FortiOS vous dit **ce que vous pouvez écrire ensuite**.
+
+{{step:ch3-aide-config}}
+
+Voici toutes les tables de configuration de premier niveau (une quarantaine ; j'ai raccourci l'affichage). Et à l'intérieur d'une table ?
+
+{{step:ch3-aide-edit}}
+
+`?` vous a listé les entrées existantes, et indiqué qu'un nom nouveau (`WORD`) est aussi accepté. La commande `abort` m'a fait sortir sans rien modifier.
+
+La touche **Tab** complète le mot en cours, et on peut abréger tout mot tant qu'il reste sans ambiguïté : `conf sys int` est équivalent à `config system interface`. Dans ce cours, j'écris toujours les commandes en entier pour la clarté.
+
+### `show` ou `get` : deux façons de lire
+
+Pour **lire** la configuration, FortiOS offre deux familles de commandes qu'il ne faut pas confondre :
+
+- **`show`** affiche la configuration **sous forme de commandes** et ne montre que ce qui diffère des valeurs par défaut ;
+- **`get`** affiche un **état** ou la configuration avec ses valeurs, sous forme de liste. Et pour un état en cours (adresses apprises, sessions, routes) c'est `get` ou `diagnose`.
+
+Comparez avec `get system interface` :
+
+{{step:ch3-get-interface}}
+
+Ici, le même `port1` apparaît sur une seule ligne, avec son état (`status: up`). Retenez la règle d'or : **`show` pour relire ce qui a été configuré, `get` pour savoir ce qui se passe**.
+
+Il existe enfin la variante `show full-configuration`, qui affiche aussi les valeurs par défaut. Beaucoup plus longue, mais précieuse pour un audit : elle ne cache rien.
+
+{{step:ch3-show-full}}
+
+::: warning
+`show` ne montre pas un paramètre qui a sa valeur par défaut. Si vous cherchez à savoir si `admin-lockout-threshold` est à 3, `show system global` ne répondra rien : le paramètre n'y figure que s'il a été modifié. Pour savoir ce qui est *réellement* appliqué, utilisez toujours `show full-configuration`. C'est un piège classique d'audit.
+:::
+
+### Les autres familles de commandes
+
+Outre `config`, `show` et `get`, la CLI comporte deux autres familles :
+
+| Famille | Rôle | Exemples |
+|---------|------|----------|
+| `execute` | **faire une action** ponctuelle | `execute ping`, `execute reboot`, `execute backup config` |
+| `diagnose` | **diagnostiquer** : examiner l'intérieur de la machine | `diagnose sys top`, `diagnose debug flow` |
+
+Nous les rencontrerons tout au long du cours.
+
+### Une règle qui évite des soirées perdues
+
+La CLI de FortiOS applique chaque `end` **immédiatement** : il n'y a ni « valider » ni « appliquer ». Dès que vous tapez `end`, la configuration est active **et** sauvegardée : elle survivra à un redémarrage.
+
+::: warning
+C'est à la fois une chance et un risque. Chance : pas d'attente. Risque : si vous changez l'adresse de l'interface par laquelle vous êtes connecté, vous coupez la branche sur laquelle vous êtes assis. Sur un boîtier distant, gardez toujours une seconde voie d'accès (console, ou un autre port) quand vous modifiez ce qui vous relie à lui.
+:::
+
+### Exercices
+
+1. Vous êtes dans `config firewall address`, vous avez tapé trois `set` dans `edit "SERVEUR"` et vous réalisez que vous vous êtes trompé d'objet. Comment sortir sans rien enregistrer ? Et si vous aviez déjà tapé `next` ?
+2. Quelle différence entre `show system interface port1` et `show full-configuration system interface port1` ? Laquelle donnez-vous à un auditeur qui veut connaître la valeur d'un réglage que personne n'a jamais touché ?
+3. Sans quitter ce livre des yeux : par lequel des quatre verbes `show`, `get`, `execute`, `diagnose` commence la commande qui vide une table de sessions ? Qui envoie un ping ? Qui affiche la table de routage ?
+
+::: summary
+- On configure FortiOS avec cinq mots : `config`, `edit`, `set`, `next`, `end`.
+- L'**invite** indique où l'on est : `FGT-01 #` au niveau principal, `FGT-01 (interface) #` dans une table, `FGT-01 (wan1) #` dans une entrée.
+- `?` liste les possibilités à n'importe quel endroit ; Tab complète ; `abort` quitte sans enregistrer.
+- `show` relit la configuration modifiée ; `show full-configuration` affiche tout, valeurs par défaut comprises ; `get` donne des états.
+- `execute` agit, `diagnose` examine.
+- Un `end` applique la configuration tout de suite.
+:::

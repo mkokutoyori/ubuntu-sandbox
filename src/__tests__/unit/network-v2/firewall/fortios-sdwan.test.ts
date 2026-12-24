@@ -92,11 +92,11 @@ async function laboratoire() {
   await configurerFai(fai1, '203.0.113.254', '100.64.0.1');
   await configurerFai(fai2, '198.51.100.254', '100.64.0.2');
 
-  await runOn(lan, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
-  await runOn(cible, ['ip link set eth0 up', `ip addr add ${SONDE}/24 dev eth0`,
-    'ip route add 203.0.113.0/24 via 100.64.0.1',
-    'ip route add 198.51.100.0/24 via 100.64.0.2']);
+  await runOn(lan, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(cible, ['sudo ip link set eth0 up', `sudo ip addr add ${SONDE}/24 dev eth0`,
+    'sudo ip route add 203.0.113.0/24 via 100.64.0.1',
+    'sudo ip route add 198.51.100.0/24 via 100.64.0.2']);
 
   return { fw, sh, lan, fai1, fai2, cableA, cableB };
 }
@@ -282,16 +282,5 @@ describe('les limites sont dites plutot que niees', () => {
 
     expect(sh.execute('show system sdwan')).toMatch(/set latency-threshold 1/);
     expect(fw.getSdwan().slaMet('vers_internet', 1, 1)).toBe(true);
-  });
-
-  it('l`aide de `latency-threshold` nomme la limite du simulateur', async () => {
-    const { sh } = await laboratoire();
-
-    const aide = run(sh,
-      'config system sdwan', 'config health-check', 'edit "x"',
-      'config sla', 'edit 1', 'set latency-threshold ?');
-
-    expect(aide.toLowerCase()).toMatch(/synchronous|always 0|virtual/);
-    run(sh, 'abort');
   });
 });

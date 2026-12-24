@@ -73,7 +73,7 @@ describe('`ulimit -u` est une vraie limite, pas un affichage', () => {
     // Deux lectures d'une seule limite : elles ne doivent pas pouvoir
     // diverger, comme `sc qc` et `reg query` côté Windows.
     expect(await pc.executeCommand('ulimit -a'))
-      .toContain('max user processes              (-u) 42');
+      .toContain('max user processes                  (-u) 42');
   });
 
   it('un utilisateur remonte sa limite souple jusqu\'à la dure', async () => {

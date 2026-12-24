@@ -18,11 +18,21 @@
 
 
 
+import { NlsSettings } from '../nls/NlsSettings';
+import { CLIENT_CHARACTER_SET_WITHOUT_NLS_LANG } from '../nls/ClientNls';
+import { ORACLE_ERRORS } from '../OracleConfig';
+import { oracleFailure } from '../OracleFailure';
 import type { OsSecurityContext } from './types';
+import type { ContextValue } from './ApplicationContexts';
 import {
   oracleZoneLabel, UTC_SPEC, type OracleTimeZoneSpec,
 } from '../time/OracleTimeZone';
 import { hostNowDate } from '../time/OracleHostClock';
+import { USERS_SERVICE } from '../services/DatabaseServiceRegistry';
+import type { ConnectTransport } from '../OracleDatabase';
+import type { UnifiedAuditSession } from './audit/unified/UnifiedAuditSession';
+
+export type AdministrativeRole = 'SYSDBA' | 'SYSOPER' | 'SYSBACKUP' | 'SYSDG' | 'SYSKM' | 'SYSRAC';
 
 /** USERENV `AUTHENTICATION_METHOD` values understood by real Oracle. */
 export type AuthenticationMethod =
@@ -31,10 +41,15 @@ export type AuthenticationMethod =
   | 'GLOBAL'           // IDENTIFIED GLOBALLY (LDAP / Kerberos)
   | 'SYSDBA'           // CONNECT / AS SYSDBA
   | 'SYSOPER'          // CONNECT / AS SYSOPER
+  | 'SYSBACKUP'
+  | 'SYSDG'
+  | 'SYSKM'
+  | 'SYSRAC'
   | 'NONE';
 
 /** Authentication "type" exposed by `USERENV('AUTHENTICATION_TYPE')`. */
 export type AuthenticationType =
+  | 'INTERNAL'
   | 'DATABASE'
   | 'OS'
   | 'NETWORK'
@@ -59,6 +74,9 @@ export interface OracleSessionInit {
   identificationType?: IdentificationType;
   type?: 'USER' | 'BACKGROUND';
   service?: string;
+  auditSessionId?: number;
+  transport?: ConnectTransport;
+  unifiedAudit?: UnifiedAuditSession;
   /** Optional proxy user (set when CONNECT <client>[<proxy>]). */
   proxyUser?: string;
   /** Optional externalised identity (kerberos@REALM / DN / etc.). */
@@ -72,14 +90,57 @@ export interface OracleSessionInit {
     dbUniqueName: string;
     dbDomain: string;
     serverHost: string;
+    oracleHome: string;
   };
 }
 
+const ADMINISTRATIVE_METHODS: ReadonlySet<AuthenticationMethod> = new Set(['SYSDBA', 'SYSOPER', 'SYSBACKUP', 'SYSDG', 'SYSKM', 'SYSRAC']);
+
+export const ADMINISTRATIVE_AUDIT_SESSION_ID = 4294967295;
+
+const SQLPLUS_PROGRAM = /^sqlplus@/i;
+
+export function isSqlPlusProgram(program: string | null | undefined): boolean {
+  return SQLPLUS_PROGRAM.test(program ?? '');
+}
+const SQLPLUS_MODULE = 'SQL*Plus';
+const PROGRAMS_NAMING_THEIR_MODULE = /^(?:rman|dgmgrl)@/i;
+
+const SQL_LOADER_PROGRAM = /^sqlldr\b/;
+export const SQL_LOADER_MODULES = { conventional: 'SQL Loader Conventional Path Load', direct: 'SQL Loader Direct Path Load' } as const;
+
+function logonModule(program: string, method: AuthenticationMethod): string | null {
+  if (SQL_LOADER_PROGRAM.test(program)) return SQL_LOADER_MODULES.conventional;
+  if (isSqlPlusProgram(program)) return isAdministrativeMethod(method) ? program : SQLPLUS_MODULE;
+  return PROGRAMS_NAMING_THEIR_MODULE.test(program) ? program : null;
+}
+
+export function isAdministrativeMethod(method: AuthenticationMethod): boolean {
+  return ADMINISTRATIVE_METHODS.has(method);
+}
+
+export function connectAuthenticationType(method: AuthenticationMethod): AuthenticationType {
+  if (isAdministrativeMethod(method)) return 'INTERNAL';
+  if (method === 'EXTERNAL') return 'OS';
+  if (method === 'GLOBAL') return 'NETWORK';
+  return 'DATABASE';
+}
+
+const USERENV_PARAMETERS_WITHOUT_VALUE: ReadonlySet<string> = new Set([
+  'AUDITED_CURSORID', 'AUTHENTICATION_DATA', 'CDB_NAME', 'CURRENT_BIND', 'CURRENT_SQL', 'CURRENT_SQL_LENGTH',
+  'DB_SUPPLEMENTAL_LOG_LEVEL', 'DBLINK_INFO', 'ENTRYID', 'GLOBAL_CONTEXT_MEMORY', 'GLOBAL_UID',
+  'POLICY_INVOKER', 'PROXY_ENTERPRISE_IDENTITY', 'STATEMENTID',
+]);
+
 export class OracleSession {
+  readonly explainedPlans: { statementId: string | null; plan: import('../plan/ExecutionPlan').ExecutionPlan }[] = [];
   // ── Identity ────────────────────────────────────────────────────
   readonly sid: number;
   readonly serial: number;
   readonly type: 'USER' | 'BACKGROUND';
+  readonly auditSessionId: number;
+  readonly transport: ConnectTransport;
+  readonly unifiedAudit: UnifiedAuditSession | null;
   /** Persistent — does NOT change across SET ROLE / ALTER SESSION. */
   readonly sessionUser: string;
   /** Schema in effect right now (mutated by ALTER SESSION SET CURRENT_SCHEMA). */
@@ -128,8 +189,9 @@ export class OracleSession {
   readonly hostName: string;
   readonly terminal: string;
   readonly program: string;
-  readonly ipAddress: string;
-  readonly networkProtocol: string;
+  readonly clientCharacterSet: string;
+  readonly ipAddress: string | null;
+  readonly networkProtocol: string | null;
   /** Source-side hostname (V$SESSION.MACHINE). */
   readonly machine: string;
 
@@ -140,7 +202,8 @@ export class OracleSession {
   readonly dbUniqueName: string;
   readonly dbDomain: string;
   readonly serverHost: string;
-  readonly service: string;
+  readonly oracleHome: string;
+  private boundService: string;
 
   // ── Application info (set via DBMS_APPLICATION_INFO) ────────────
   module: string | null;
@@ -149,17 +212,28 @@ export class OracleSession {
   clientIdentifier: string | null;
 
   // ── NLS settings (mutable via ALTER SESSION SET NLS_*) ──────────
-  nlsLanguage: string;
-  nlsTerritory: string;
-  nlsCurrency: string;
-  nlsCalendar: string;
-  nlsDateFormat: string;
-  nlsDateLanguage: string;
-  nlsSort: string;
-  nlsTimestampFormat: string;
+  readonly nls = new NlsSettings();
   timeZone: OracleTimeZoneSpec | null;
-  nlsTimestampTzFormat: string;
-  nlsNumericCharacters: string;
+  get nlsLanguage(): string { return this.nls.get('NLS_LANGUAGE'); }
+  set nlsLanguage(value: string) { this.nls.set('NLS_LANGUAGE', value); }
+  get nlsTerritory(): string { return this.nls.get('NLS_TERRITORY'); }
+  set nlsTerritory(value: string) { this.nls.set('NLS_TERRITORY', value); }
+  get nlsCurrency(): string { return this.nls.get('NLS_CURRENCY'); }
+  set nlsCurrency(value: string) { this.nls.set('NLS_CURRENCY', value); }
+  get nlsCalendar(): string { return this.nls.get('NLS_CALENDAR'); }
+  set nlsCalendar(value: string) { this.nls.set('NLS_CALENDAR', value); }
+  get nlsDateFormat(): string { return this.nls.get('NLS_DATE_FORMAT'); }
+  set nlsDateFormat(value: string) { this.nls.set('NLS_DATE_FORMAT', value); }
+  get nlsDateLanguage(): string { return this.nls.get('NLS_DATE_LANGUAGE'); }
+  set nlsDateLanguage(value: string) { this.nls.set('NLS_DATE_LANGUAGE', value); }
+  get nlsSort(): string { return this.nls.get('NLS_SORT'); }
+  set nlsSort(value: string) { this.nls.set('NLS_SORT', value); }
+  get nlsTimestampFormat(): string { return this.nls.get('NLS_TIMESTAMP_FORMAT'); }
+  set nlsTimestampFormat(value: string) { this.nls.set('NLS_TIMESTAMP_FORMAT', value); }
+  get nlsTimestampTzFormat(): string { return this.nls.get('NLS_TIMESTAMP_TZ_FORMAT'); }
+  set nlsTimestampTzFormat(value: string) { this.nls.set('NLS_TIMESTAMP_TZ_FORMAT', value); }
+  get nlsNumericCharacters(): string { return this.nls.get('NLS_NUMERIC_CHARACTERS'); }
+  set nlsNumericCharacters(value: string) { this.nls.set('NLS_NUMERIC_CHARACTERS', value); }
 
   // ── Background-job metadata ─────────────────────────────────────
   bgJobId: number | null;
@@ -177,22 +251,20 @@ export class OracleSession {
   state: 'WAITING' | 'WAITED SHORT TIME' | 'WAITED KNOWN TIME' | 'WAITED UNKNOWN TIME';
   secondsInWait: number;
   blockingSession: number | null;
-  sqlId: string | null;
-  sqlExecStart: Date | null;
-  sqlChildNumber: number | null;
-  resourceConsumerGroup: string;
 
   constructor(init: OracleSessionInit) {
     this.sid = init.sid;
     this.serial = init.serial;
     this.type = init.type ?? 'USER';
+    this.auditSessionId = init.auditSessionId ?? 0;
+    this.transport = init.transport ?? 'beq';
+    this.unifiedAudit = init.unifiedAudit ?? null;
     this.sessionUser = init.username.toUpperCase();
     this.currentSchema = (init.schema ?? init.username).toUpperCase();
     this.currentUser = this.sessionUser;
 
     this.authenticationMethod = init.authenticationMethod;
-    this.authenticationType = init.authenticationType
-      ?? OracleSession.deriveAuthenticationType(init.authenticationMethod);
+    this.authenticationType = init.authenticationType ?? connectAuthenticationType(init.authenticationMethod);
     this.identificationType = init.identificationType
       ?? OracleSession.deriveIdentificationType(init.authenticationMethod);
     this.authenticatedIdentity = init.authenticatedIdentity ?? this.sessionUser;
@@ -205,8 +277,9 @@ export class OracleSession {
     this.machine = init.osContext.hostname;
     this.terminal = init.osContext.terminal;
     this.program = init.osContext.program;
-    this.ipAddress = OracleSession.inferIpAddress(init.osContext.hostname);
-    this.networkProtocol = OracleSession.inferNetworkProtocol(init.osContext.program);
+    this.clientCharacterSet = init.osContext.nls?.characterSet ?? CLIENT_CHARACTER_SET_WITHOUT_NLS_LANG;
+    this.ipAddress = this.transport === 'tcp' ? init.osContext.clientIp ?? null : null;
+    this.networkProtocol = this.transport === 'tcp' ? 'tcp' : null;
 
     this.instanceId = init.instance.instanceId;
     this.instanceName = init.instance.instanceName;
@@ -214,26 +287,17 @@ export class OracleSession {
     this.dbUniqueName = init.instance.dbUniqueName;
     this.dbDomain = init.instance.dbDomain;
     this.serverHost = init.instance.serverHost;
-    this.service = init.service ?? init.instance.dbName.toLowerCase();
+    this.oracleHome = init.instance.oracleHome;
+    this.boundService = init.service ?? USERS_SERVICE;
 
-    this.module = null;
+    this.module = logonModule(init.osContext.program, init.authenticationMethod);
     this.action = null;
     this.clientInfo = null;
     this.clientIdentifier = null;
 
     // NLS defaults align with the AMERICAN_AMERICA territory used by
     // the simulator. Mutating ALTER SESSION SET NLS_* updates these.
-    this.nlsLanguage = 'AMERICAN';
-    this.nlsTerritory = 'AMERICA';
-    this.nlsCurrency = '$';
-    this.nlsCalendar = 'GREGORIAN';
-    this.nlsDateFormat = 'DD-MON-RR';
     this.timeZone = null;
-    this.nlsDateLanguage = 'AMERICAN';
-    this.nlsSort = 'BINARY';
-    this.nlsTimestampFormat = 'DD-MON-RR HH.MI.SSXFF AM';
-    this.nlsTimestampTzFormat = 'DD-MON-RR HH.MI.SSXFF AM TZR';
-    this.nlsNumericCharacters = '.,';
 
     this.bgJobId = null;
     this.fgJobId = null;
@@ -247,10 +311,6 @@ export class OracleSession {
     this.state = 'WAITING';
     this.secondsInWait = 0;
     this.blockingSession = null;
-    this.sqlId = null;
-    this.sqlExecStart = null;
-    this.sqlChildNumber = null;
-    this.resourceConsumerGroup = 'DEFAULT_CONSUMER_GROUP';
   }
 
   // ── USERENV lookup ─────────────────────────────────────────────
@@ -265,26 +325,32 @@ export class OracleSession {
       case 'SESSION_USER':                   return this.sessionUser;
       case 'CURRENT_USER':                   return this.currentUser;
       case 'CURRENT_SCHEMA':                 return this.currentSchema;
-      case 'SESSION_USERID':                 return this.sid;
-      case 'CURRENT_USERID':                 return this.sid;
-      case 'CURRENT_SCHEMAID':               return this.sid;
       case 'OS_USER':                        return this.osUser;
+      case 'UNIFIED_AUDIT_SESSIONID':        return this.unifiedAudit === null ? null : String(this.unifiedAudit.sessionId);
 
       // Authentication
-      case 'AUTHENTICATION_TYPE':            return this.authenticationType;
-      case 'AUTHENTICATION_METHOD':          return this.authenticationMethod;
-      case 'AUTHENTICATED_IDENTITY':         return this.authenticatedIdentity;
+      case 'AUTHENTICATION_METHOD':          return this.administrativeBequeath() ? 'OS' : isAdministrativeMethod(this.authenticationMethod) ? 'PASSWORD' : this.authenticationMethod;
+      case 'AUTHENTICATED_IDENTITY':         return this.administrativeBequeath() ? this.osUser : this.authenticatedIdentity;
       case 'IDENTIFICATION_TYPE':            return this.identificationType;
-      case 'ENTERPRISE_IDENTITY':            return this.enterpriseIdentity;
+      case 'ENTERPRISE_IDENTITY':            return this.enterpriseIdentity === '' ? null : this.enterpriseIdentity;
       case 'PROXY_USER':                     return this.proxyUser;
-      case 'PROXY_USERID':                   return this.proxyUser ? this.sid : null;
       case 'ISDBA':                          return this.isDba ? 'TRUE' : 'FALSE';
 
       // Session
-      case 'SID':
-      case 'SESSIONID':                      return this.sid;
+      case 'SID':                            return this.sid;
+      case 'SESSIONID':                      return this.auditSessionId;
+      case 'IS_APPLY_SERVER':                return 'FALSE';
+      case 'ORACLE_HOME':                    return this.oracleHome;
       case 'BG_JOB_ID':                      return this.bgJobId;
-      case 'FG_JOB_ID':                      return this.fgJobId;
+      case 'FG_JOB_ID':                      return this.fgJobId ?? 0;
+      case 'SCHEDULER_JOB':                  return 'N';
+      case 'PLATFORM_SLASH':                 return '/';
+      case 'DATABASE_ROLE':                  return 'PRIMARY';
+      case 'IS_DG_ROLLING_UPGRADE':          return 'FALSE';
+      case 'CURRENT_EDITION_NAME':
+      case 'SESSION_EDITION_NAME':           return 'ORA$BASE';
+      case 'CURRENT_EDITION_ID':
+      case 'SESSION_EDITION_ID':             return 134;
       case 'SERVER_HOST':                    return this.serverHost;
       case 'SERVICE_NAME':                   return this.service;
 
@@ -304,6 +370,7 @@ export class OracleSession {
       case 'CON_ID':                         return this.containerId;
 
       // Application info
+      case 'CLIENT_PROGRAM_NAME':            return this.program;
       case 'MODULE':                         return this.module;
       case 'ACTION':                         return this.action;
       case 'CLIENT_INFO':                    return this.clientInfo;
@@ -316,12 +383,17 @@ export class OracleSession {
       case 'NLS_CURRENCY':                   return this.nlsCurrency;
       case 'NLS_CALENDAR':                   return this.nlsCalendar;
       case 'NLS_DATE_FORMAT':                return this.nlsDateFormat;
-      case 'SESSION_TIMEZONE':               return oracleZoneLabel(this.timeZone ?? UTC_SPEC);
       case 'NLS_DATE_LANGUAGE':              return this.nlsDateLanguage;
       case 'NLS_SORT':                       return this.nlsSort;
 
-      default:                               return null;
+      default:
+        if (USERENV_PARAMETERS_WITHOUT_VALUE.has(parameter.toUpperCase())) return null;
+        throw oracleFailure(ORACLE_ERRORS.ORA_02003);
     }
+  }
+
+  private administrativeBequeath(): boolean {
+    return isAdministrativeMethod(this.authenticationMethod) && this.transport === 'beq';
   }
 
   // ── Application-info mutators ──────────────────────────────────
@@ -329,47 +401,72 @@ export class OracleSession {
   setModule(module: string | null, action: string | null = null): void {
     this.module = module;
     this.action = action;
+    this.applicationIdentityListener?.();
   }
 
-  setAction(action: string | null): void { this.action = action; }
+  setAction(action: string | null): void {
+    this.action = action;
+    this.applicationIdentityListener?.();
+  }
+
   setClientInfo(info: string | null): void { this.clientInfo = info; }
-  setClientIdentifier(id: string | null): void { this.clientIdentifier = id; }
 
-  // ── User-defined contexts (DBMS_SESSION.SET_CONTEXT) ─────────────
+  setClientIdentifier(id: string | null): void {
+    this.clientIdentifier = id;
+    this.applicationIdentityListener?.();
+  }
 
-  /** namespace → attribute → value. */
-  private contexts = new Map<string, Map<string, string>>();
+  private applicationIdentityListener: (() => void) | null = null;
+
+  onApplicationIdentityChange(listener: () => void): void {
+    this.applicationIdentityListener = listener;
+  }
+
+  private contexts = new Map<string, Map<string, string | null>>();
 
   setContext(namespace: string, attribute: string, value: string | null): void {
-    const ns = namespace.toUpperCase();
-    const attr = attribute.toUpperCase();
-    let bucket = this.contexts.get(ns);
-    if (!bucket) { bucket = new Map(); this.contexts.set(ns, bucket); }
-    if (value === null) bucket.delete(attr);
-    else bucket.set(attr, value);
+    let bucket = this.contexts.get(namespace);
+    if (!bucket) { bucket = new Map(); this.contexts.set(namespace, bucket); }
+    bucket.set(attribute, value);
   }
 
-  clearContext(namespace: string, attribute?: string): void {
-    const ns = namespace.toUpperCase();
-    if (!attribute) { this.contexts.delete(ns); return; }
-    this.contexts.get(ns)?.delete(attribute.toUpperCase());
+  clearContext(namespace: string, attribute: string | null): void {
+    if (attribute === null) { this.contexts.delete(namespace); return; }
+    this.contexts.get(namespace)?.delete(attribute);
   }
 
-  getContextValue(namespace: string, attribute: string): string | null {
-    return this.contexts.get(namespace.toUpperCase())?.get(attribute.toUpperCase()) ?? null;
+  contextValue(namespace: string, attribute: string): string | null | undefined {
+    return this.contexts.get(namespace)?.get(attribute);
   }
 
-  /** Flattened rows for V$SESSION_CONTEXT. */
-  listContextEntries(): Array<{ namespace: string; attribute: string; value: string }> {
-    const out: Array<{ namespace: string; attribute: string; value: string }> = [];
-    for (const [ns, bucket] of this.contexts) {
-      for (const [a, v] of bucket) out.push({ namespace: ns, attribute: a, value: v });
+  listContextEntries(): ContextValue[] {
+    const out: ContextValue[] = [];
+    for (const [namespace, bucket] of this.contexts) {
+      for (const [attribute, value] of bucket) out.push({ namespace, attribute, value });
     }
     return out;
   }
 
   setCurrentSchema(schema: string): void {
     this.currentSchema = schema.toUpperCase();
+  }
+
+  actingAs<T>(owner: string, run: () => T): T {
+    const invoker = { user: this.currentUser, schema: this.currentSchema };
+    this.currentUser = owner.toUpperCase();
+    this.currentSchema = owner.toUpperCase();
+    try {
+      return run();
+    } finally {
+      this.currentUser = invoker.user;
+      this.currentSchema = invoker.schema;
+    }
+  }
+
+  get service(): string { return this.boundService; }
+
+  bindService(name: string): void {
+    this.boundService = name;
   }
 
   setContainer(name: string, id: number): void {
@@ -381,33 +478,12 @@ export class OracleSession {
 
   // ── Helpers ────────────────────────────────────────────────────
 
-  private static deriveAuthenticationType(m: AuthenticationMethod): AuthenticationType {
-    switch (m) {
-      case 'EXTERNAL': return 'OS';
-      case 'GLOBAL':   return 'NETWORK';
-      case 'SYSDBA':
-      case 'SYSOPER':  return 'DATABASE';
-      case 'NONE':     return 'DATABASE';
-      default:         return 'DATABASE';
-    }
-  }
-
   private static deriveIdentificationType(m: AuthenticationMethod): IdentificationType {
     switch (m) {
       case 'EXTERNAL': return 'EXTERNAL';
       case 'GLOBAL':   return 'GLOBAL SHARED';
       default:         return 'LOCAL';
     }
-  }
-
-  private static inferIpAddress(hostname: string): string {
-    // Loopback connections expose 127.0.0.1 in IP_ADDRESS.
-    return hostname === 'localhost' || hostname === '127.0.0.1' ? '127.0.0.1' : '';
-  }
-
-  private static inferNetworkProtocol(program: string): string {
-    // OS-side BEQ for "sqlplus@localhost", TCP otherwise.
-    return /@localhost$/i.test(program) ? 'beq' : 'tcp';
   }
 
   private static languageAbbreviation(language: string): string {

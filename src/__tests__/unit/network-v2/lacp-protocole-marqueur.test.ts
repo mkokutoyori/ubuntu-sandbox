@@ -46,7 +46,7 @@ async function taper(d: Cmd, cmds: string[]): Promise<string> {
 function marqueur(over: Partial<MarkerFrame> = {}): MarkerFrame {
   return {
     type: 'lacp-marker', subtype: 0x02, version: 0x01,
-    tlvType: MARKER_INFORMATION, markerLength: 0x16,
+    tlvType: MARKER_INFORMATION, markerLength: 0x10,
     requesterPort: 7, requesterSystem: '00:e0:fc:6e:bb:11',
     requesterTransactionId: 424242,
     ...over,
@@ -127,7 +127,7 @@ describe('le marqueur est repondu, jamais origine', () => {
     expect(recue!.requesterTransactionId).toBe(7);
     expect(recue!.requesterSystem).toBe(envoye.requesterSystem);
     expect(recue!.subtype).toBe(0x02);
-    expect(recue!.markerLength).toBe(0x16);
+    expect(recue!.markerLength).toBe(0x10);
   }, 30_000);
 
   it('une REPONSE recue est comptee et n\'en declenche aucune autre', async () => {

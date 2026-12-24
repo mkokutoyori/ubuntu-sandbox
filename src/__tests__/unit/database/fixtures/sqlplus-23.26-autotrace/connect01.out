@@ -1,0 +1,22 @@
+USER is "SYS"
+ERROR:
+ORA-12514: Cannot connect to database. Service NOSUCH70 is not registered with
+the listener at host 127.0.0.1 port 1521.
+(CONNECTION_ID=Yps4afTNAPTgYwIAEayZkw==)
+Help: https://docs.oracle.com/error-help/db/ora-12514/
+
+
+Warning: You are no longer connected to ORACLE.
+USER is ""
+autotrace ON STATISTICS
+SP2-0640: Not connected
+Help: https://docs.oracle.com/error-help/db/sp2-0640/
+USER is "SYS"
+ERROR:
+ORA-01017: invalid credential or not authorized; logon denied
+Help: https://docs.oracle.com/error-help/db/ora-01017/
+
+
+Warning: You are no longer connected to ORACLE.
+USER is ""
+autotrace ON STATISTICS

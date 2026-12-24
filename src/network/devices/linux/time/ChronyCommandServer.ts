@@ -142,7 +142,7 @@ export class ChronyCommandServer {
         const address = body.ip();
         const source = address === null ? undefined : view.findSource(address);
         if (source === undefined) { reply(undefined, RPY.NULL, STT.NOSUCHSOURCE); return; }
-        reply((w) => w.text(source.serverIp, 256), RPY.NTP_SOURCE_NAME);
+        reply((w) => w.text(view.sourceName(source.serverIp), 256), RPY.NTP_SOURCE_NAME);
         return;
       }
       default:

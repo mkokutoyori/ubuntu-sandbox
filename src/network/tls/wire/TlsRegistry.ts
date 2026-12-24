@@ -63,6 +63,7 @@ export const EXTENSION = {
   earlyData: 42,
   supportedVersions: 43,
   pskKeyExchangeModes: 45,
+  certificateAuthorities: 47,
   keyShare: 51,
   renegotiationInfo: 0xff01,
 } as const;

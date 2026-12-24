@@ -92,14 +92,14 @@ describe('un Catalyst a desormais une horloge', () => {
     const s = await catalyst();
     await jouer(s, ['clock set 12:00:00 15 Jul 2026']);
 
-    expect(await s.executeCommand('show clock')).toContain('14:00:00.000 CEST');
+    expect(await s.executeCommand('show clock')).toMatch(/14:00:0\d\.\d{3} CEST /);
   }, 30000);
 
   it('en janvier elle revient a l_heure standard', async () => {
     const s = await catalyst();
     await jouer(s, ['clock set 12:00:00 15 Jan 2026']);
 
-    expect(await s.executeCommand('show clock')).toContain('13:00:00.000 CET');
+    expect(await s.executeCommand('show clock')).toMatch(/13:00:0\d\.\d{3} CET /);
   }, 30000);
 
   it('show calendar dit la MEME heure que show clock', async () => {

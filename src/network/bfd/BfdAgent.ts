@@ -3,7 +3,7 @@ import { simulationNowMs } from '@/network/core/SystemClock';
 import type { IEventBus } from '@/events/EventBus';
 import { getDefaultScheduler, type IScheduler, type TimerHandle } from '@/events/Scheduler';
 import {
-  type BfdConfig, type BfdSessionRuntime, type BfdPacket, type BfdState, type BfdDiagnostic,
+  type BfdConfig, type BfdSessionRuntime, type BfdPacket, type BfdState, type BfdDiagnostic, type BfdTimers, applyTimers,
   bfdNextState, createDefaultBfdConfig, defaultSession, makeKey,
   detectionTimeMs, negotiatedTxIntervalMs,
   UDP_PORT_BFD_CONTROL,
@@ -27,6 +27,7 @@ export interface BfdHost {
 
 export class BfdAgent {
   private config: BfdConfig = createDefaultBfdConfig();
+  private readonly interfaceTimers = new Map<string, BfdTimers>();
   private txTimer: TimerHandle | null = null;
   private expiryTimer: TimerHandle | null = null;
   private scheduler: IScheduler | null = null;
@@ -70,6 +71,8 @@ export class BfdAgent {
     let s = this.config.sessions.get(k);
     if (!s) {
       s = defaultSession(iface, neighborIp);
+      const timers = this.interfaceTimers.get(iface);
+      if (timers) applyTimers(s, timers);
       this.config.sessions.set(k, s);
       this.kickOnce(s);
     }
@@ -85,10 +88,22 @@ export class BfdAgent {
 
   setTimers(iface: string, neighborIp: string, txMs: number, rxMs: number, multiplier: number): void {
     const s = this.ensureSession(iface, neighborIp);
-    s.desiredMinTxUs = Math.max(50_000, txMs * 1000);
-    s.requiredMinRxUs = Math.max(50_000, rxMs * 1000);
-    s.detectMultiplier = Math.max(1, Math.min(50, multiplier));
+    applyTimers(s, { txMs, rxMs, multiplier });
     this.kickOnce(s);
+  }
+
+  getInterfaceTimers(iface: string): BfdTimers | undefined {
+    return this.interfaceTimers.get(iface);
+  }
+
+  setInterfaceTimers(iface: string, txMs: number, rxMs: number, multiplier: number): void {
+    const timers = { txMs, rxMs, multiplier };
+    this.interfaceTimers.set(iface, timers);
+    for (const s of this.config.sessions.values()) {
+      if (s.iface !== iface) continue;
+      applyTimers(s, timers);
+      this.kickOnce(s);
+    }
   }
 
   setAdmin(iface: string, neighborIp: string, up: boolean): void {

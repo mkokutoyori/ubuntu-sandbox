@@ -19,6 +19,7 @@
  * `LinuxMachine` (PC or server) gets the same behavior.
  */
 
+import { Satisfy } from '../../iam/policy/CommandPrivilegePolicy';
 import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { IPAddress, SubnetMask } from '../../../../core/types';
@@ -165,7 +166,11 @@ function ipconfigRouteDel(ctx: LinuxCommandContext, args: string[]): string {
 
 export const routeCommand: LinuxCommand = {
   name: 'route',
-  ignoresStdin: true,
+  privilege: {
+    satisfiedBy: Satisfy.capability('CAP_NET_ADMIN'),
+    appliesWhen: (args) => args.includes('add') || args.includes('del'),
+    deny: (_command, args) => ({ output: `${args.includes('add') ? 'SIOCADDRT' : 'SIOCDELRT'}: Operation not permitted`, exitCode: 7 }),
+  },
   needsNetworkContext: true,
   manSection: 8,
   usage: 'route [-n] | route add/del [-net|-host] target [netmask Nm] [gw Gw] [dev If] [metric M]',

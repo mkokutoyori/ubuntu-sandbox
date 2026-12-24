@@ -26,6 +26,7 @@ export interface SshdCommandHost {
   readonly source: SshdConfigSource;
   resolvePath(path: string): string;
   isPrivileged(): boolean;
+  groupsOf(user: string): readonly string[];
   canReadHostKey(path: string): boolean;
   portTaken(address: string, port: number): boolean;
   separationDirectoryMissing(): string | null;
@@ -106,8 +107,16 @@ function parseConnection(spec: string): { value: SshdConnectionSpec } | { error:
   };
 }
 
-function overlayCommandLine(text: string, options: ParsedOptions): { text: string; problems: string[] } {
-  const problems: string[] = [];
+function commandLineKeyword(line: string): string {
+  return line.trim().split(/[\s=]+/)[0] ?? '';
+}
+
+function firstCommandLineProblem(options: ParsedOptions): string | null {
+  const unknown = options.lines.map(commandLineKeyword).find((keyword) => !SSHD_CONFIG_KEYWORDS.has(keyword.toLowerCase()));
+  return unknown === undefined ? null : `command-line: line 0: Bad configuration option: ${unknown}`;
+}
+
+function overlayCommandLine(text: string, options: ParsedOptions): string {
   const replaced = new Set<string>();
   const front: string[] = [];
   if (options.ports.length > 0) {
@@ -119,11 +128,7 @@ function overlayCommandLine(text: string, options: ParsedOptions): { text: strin
     for (const key of options.hostKeys) front.push(`HostKey ${key}`);
   }
   for (const line of options.lines) {
-    const keyword = line.trim().split(/[\s=]+/)[0] ?? '';
-    if (!SSHD_CONFIG_KEYWORDS.has(keyword.toLowerCase())) {
-      problems.push(`command-line line 0: Bad configuration option: ${keyword}`);
-      continue;
-    }
+    const keyword = commandLineKeyword(line);
     replaced.add(keyword.toLowerCase());
     front.push(line.trim().replace(/^(\S+)=/, '$1 '));
   }
@@ -131,7 +136,7 @@ function overlayCommandLine(text: string, options: ParsedOptions): { text: strin
     const keyword = line.trim().split(/\s+/)[0]?.toLowerCase();
     return !(keyword !== undefined && replaced.has(keyword));
   });
-  return { text: `${[...front, ...kept].join('\n')}\n`, problems };
+  return `${[...front, ...kept].join('\n')}\n`;
 }
 
 export function runSshd(args: readonly string[], host: SshdCommandHost): SshdCommandResult {
@@ -140,6 +145,8 @@ export function runSshd(args: readonly string[], host: SshdCommandHost): SshdCom
   const options = parsed.options;
   if (options.flags.has('V')) return { output: host.version, exitCode: 0 };
   if (options.extra.length > 0) return { output: `Extra argument ${options.extra[0]}.`, exitCode: 1 };
+  const commandLineProblem = firstCommandLineProblem(options);
+  if (commandLineProblem !== null) return { output: commandLineProblem, exitCode: 1 };
   const testing = options.flags.has('t') || options.flags.has('T') || options.flags.has('G');
   const absolute = host.platform === 'windows' || host.invokedAs.startsWith('/');
   if (!testing && !absolute) {
@@ -152,16 +159,10 @@ export function runSshd(args: readonly string[], host: SshdCommandHost): SshdCom
   const diagnosis = diagnoseSshdConfig(host.source, configPath, host.includeBase);
   if (diagnosis.fatal) return { output: diagnosis.lines.join('\n'), exitCode: 255 };
   const overlay = overlayCommandLine(readSshdConfig(host.source, configPath), options);
-  if (overlay.problems.length > 0) {
-    return {
-      output: [...overlay.problems, `command-line: terminating, ${overlay.problems.length} bad configuration options`].join('\n'),
-      exitCode: 255,
-    };
-  }
   const connection = options.connection === null ? { value: {} } : parseConnection(options.connection);
   if ('error' in connection) return { output: connection.error, exitCode: 255 };
 
-  const hostKeys = overlay.text.split('\n')
+  const hostKeys = overlay.split('\n')
     .map((line) => /^hostkey\s+(\S+)/i.exec(line.trim())?.[1])
     .filter((entry): entry is string => entry !== undefined);
   const keyPaths = hostKeys.length > 0 ? hostKeys : host.profile.hostKeyPaths;
@@ -170,17 +171,17 @@ export function runSshd(args: readonly string[], host: SshdCommandHost): SshdCom
     return { output: 'sshd: no hostkeys available -- exiting.', exitCode: 1 };
   }
   if (options.flags.has('T') || options.flags.has('G')) {
-    return { output: dumpSshdConfig(overlay.text, host.profile, connection.value).replace(/\n$/, ''), exitCode: 0 };
+    return { output: dumpSshdConfig(overlay, host.profile, connection.value, connection.value.user === undefined ? [] : host.groupsOf(connection.value.user)).replace(/\n$/, ''), exitCode: 0 };
   }
   if (options.flags.has('t')) return { output: '', exitCode: 0 };
 
   const missing = host.separationDirectoryMissing();
   if (missing !== null) return fatalOutput(host, options, `Missing privilege separation directory: ${missing}`);
 
-  const ports = [...overlay.text.matchAll(/^port\s+(\d+)/gim)].map((match) => Number(match[1]));
+  const ports = [...overlay.matchAll(/^port\s+(\d+)/gim)].map((match) => Number(match[1]));
   const wanted = ports.length > 0 ? ports : [22];
-  const listen = [...overlay.text.matchAll(/^listenaddress\s+(\S+)/gim)].map((match) => match[1]);
-  const family = /^addressfamily\s+(\S+)/im.exec(overlay.text)?.[1] ?? 'any';
+  const listen = [...overlay.matchAll(/^listenaddress\s+(\S+)/gim)].map((match) => match[1]);
+  const family = /^addressfamily\s+(\S+)/im.exec(overlay)?.[1] ?? 'any';
   const addresses = (listen.length > 0 ? listen : ['0.0.0.0', '::']).filter((address) => (
     family === 'any' || (family === 'inet') === !address.includes(':')
   ));

@@ -26,6 +26,7 @@
 
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { Equipment } from '@/network/equipment/Equipment';
+import { DEFAULT_LISTENER } from '@/database/oracle/listener/ListenerConfiguration';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 
 /** Minimal capability surface this adapter needs from the device. */
@@ -103,7 +104,7 @@ export class OracleSystemdSync {
         const host = this.host(e.payload.deviceId);
         if (!host) return;
         const desired: 'active' | 'inactive' = e.payload.state === 'running' ? 'active' : 'inactive';
-        host.installSystemdUnit(listenerUnit(e.payload.sid, e.payload.port ?? 1521), desired);
+        host.installSystemdUnit(listenerUnit(e.payload.sid, e.payload.listener, e.payload.port ?? 1521), desired);
       }),
 
       // systemd → Oracle: systemctl start/stop genuinely runs the engine.
@@ -126,10 +127,10 @@ export class OracleSystemdSync {
     if (!db) return;
     const sid = db.instance.config.sid;
 
-    if (unitName === `oracle-listener-${sid}`) {
-      const listener = db.instance.listener;
-      if (kind === 'started' && !listener.running) db.instance.startListener();
-      else if (kind === 'stopped' && listener.running) db.instance.stopListener();
+    const listener = db.instance.allListeners().find((candidate) => listenerUnitName(sid, candidate.name) === unitName);
+    if (listener !== undefined) {
+      if (kind === 'started' && !listener.running) db.instance.startListener(listener.name);
+      else if (kind === 'stopped' && listener.running) db.instance.stopListener(listener.name);
       return;
     }
 
@@ -138,7 +139,7 @@ export class OracleSystemdSync {
         db.instance.startup();
       } else if (kind === 'stopped' && db.instance.state !== 'SHUTDOWN') {
         // dbshut performs an immediate shutdown — same here.
-        db.instance.shutdown('IMMEDIATE');
+        db.instance.terminate();
       }
     }
   }
@@ -165,18 +166,23 @@ function databaseUnit(sid: string): SystemdUnitSpec {
   };
 }
 
-function listenerUnit(sid: string, port: number): SystemdUnitSpec {
+export function listenerUnitName(sid: string, listener: string): string {
+  return listener === DEFAULT_LISTENER ? `oracle-listener-${sid}` : `oracle-listener-${sid}-${listener.toLowerCase()}`;
+}
+
+function listenerUnit(sid: string, listener: string, port: number): SystemdUnitSpec {
+  const named = listener === DEFAULT_LISTENER ? '' : ` ${listener}`;
   return {
-    name: `oracle-listener-${sid}`,
+    name: listenerUnitName(sid, listener),
     description: `Oracle TNS Listener (SID=${sid})`,
-    execStart: '/u01/app/oracle/product/19c/dbhome_1/bin/lsnrctl start',
-    execStop:  '/u01/app/oracle/product/19c/dbhome_1/bin/lsnrctl stop',
+    execStart: '/u01/app/oracle/product/19c/dbhome_1/bin/lsnrctl start' + named,
+    execStop:  '/u01/app/oracle/product/19c/dbhome_1/bin/lsnrctl stop' + named,
     user: 'oracle',
     // lsnrctl is only the launcher; the daemon that stays behind and
     // owns TCP 1521 is tnslsnr — that's what ps and netstat -p show.
     listener: {
       processName: 'tnslsnr',
-      daemonCommand: '/u01/app/oracle/product/19c/dbhome_1/bin/tnslsnr LISTENER -inherit',
+      daemonCommand: '/u01/app/oracle/product/19c/dbhome_1/bin/tnslsnr ' + listener + ' -inherit',
       sockets: [{ port, protocol: 'tcp' }],
     },
   };

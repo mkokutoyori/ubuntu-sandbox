@@ -13,6 +13,7 @@
 
 
 
+import { indexedTableSchemaOf } from '../../engine/storage/BaseStorage';
 import type { IEventBus, Unsubscribe } from '@/events/EventBus';
 import type { OracleStorage } from '../OracleStorage';
 import { hostNowDate } from '../time/OracleHostClock';
@@ -20,6 +21,7 @@ import { hostNowDate } from '../time/OracleHostClock';
 export interface IndexUsageRecord {
   owner: string;
   indexName: string;
+  tableOwner: string;
   tableName: string;
   monitoring: boolean;
   used: boolean;
@@ -58,7 +60,7 @@ export class IndexUsageMonitor {
     const idx = indexes.find(x => x.name.toUpperCase() === i);
     if (!idx) return;
     this.records.set(`${o}.${i}`, {
-      owner: o, indexName: i, tableName: idx.tableName.toUpperCase(),
+      owner: o, indexName: i, tableOwner: indexedTableSchemaOf(idx, o), tableName: idx.tableName.toUpperCase(),
       monitoring: true, used: false,
       startMonitoring: hostNowDate(), endMonitoring: null,
     });
@@ -77,7 +79,7 @@ export class IndexUsageMonitor {
     const t = table.toUpperCase();
     const s = schema.toUpperCase();
     for (const r of this.records.values()) {
-      if (r.monitoring && r.owner === s && r.tableName === t) r.used = true;
+      if (r.monitoring && r.tableOwner === s && r.tableName === t) r.used = true;
     }
   }
 

@@ -10,12 +10,13 @@ import { mplsHostOf } from './mplsHost';
 import type { EnableSecretAlgorithm } from '../../../equipment/Equipment';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
-import { C2900_SOFTWARE, ciscoSoftwareDescriptor } from './CiscoPlatform';
+import { C2900_SOFTWARE, CISCO_COPYRIGHT, ciscoSoftwareDescriptor } from './CiscoPlatform';
 import { OSPF_DEFAULT_REFERENCE_BANDWIDTH } from '../../../ospf/types';
 import { ARP_TIMEOUT_DEFAULT_SEC } from '../../../arp/ArpCache';
 import type { Router } from '../../Router';
 import type { DefaultInformationOriginate } from '../../router/RouterOSPFIntegration';
 import { iosClockConfigLines } from './CiscoCommonShow';
+import { restartLines } from './ciscoRestartCause';
 import { getDeviceClock } from '@/network/equipment/RouterServiceCapabilities';
 import { loadIntervalLabel, DEFAULT_LOAD_INTERVAL_SEC } from '../../../hardware/PortLoad';
 import { dhcpRunningConfigLines, dhcpSnoopingInterfaceLines, dhcpSnoopingRunningConfigLines } from '../../../dhcp/dhcpRunningConfig';
@@ -89,11 +90,12 @@ export function showVersion(
   const uptimeMs = router.getUptimeMs();
   return [
     ciscoSoftwareDescriptor(C2900_SOFTWARE),
-    `Copyright (c) 1986-2025 by Cisco Systems, Inc.`,
+    CISCO_COPYRIGHT,
     '',
     `ROM: System Bootstrap, Version 15.0(1r)M15`,
     '',
     `${router._getHostnameInternal()} uptime is ${formatIosUptime(uptimeMs)}`,
+    ...restartLines(router),
     `System image file is "flash:${hw.flashImage}"`,
     '',
     ...licenseTable(),
@@ -1345,6 +1347,9 @@ function interfaceConfigLines(
   for (const r of (router.getCarPolicer(name)?.list() ?? [])) lines.push(` ${r.raw}`);
   const ospfExtra = (router as unknown as { _getOSPFExtraConfig?: () => { pendingIfConfig: Map<string, Record<string, unknown>> } })._getOSPFExtraConfig?.();
   const pending = ospfExtra?.pendingIfConfig.get(name);
+  const bfdTimers = (router as unknown as { getBfdAgent?: () => { getInterfaceTimers(iface: string): { txMs: number; rxMs: number; multiplier: number } | undefined } | undefined }).getBfdAgent?.()?.getInterfaceTimers(name);
+  const bfdIntervalLine = bfdTimers === undefined ? null : ` bfd interval ${bfdTimers.txMs} min_rx ${bfdTimers.rxMs} multiplier ${bfdTimers.multiplier}`;
+  if (pending === undefined && bfdIntervalLine !== null) lines.push(bfdIntervalLine);
   if (pending) {
     lines.push(...ospfInterfaceRunningConfigLines(pending, router.getServiceFlags().get('password-encryption') === true));
     if (pending.tunnelMode) lines.push(` tunnel mode ${pending.tunnelMode}`);
@@ -1359,9 +1364,7 @@ function interfaceConfigLines(
       if (pmtud.minMtu !== undefined) s += ` min-mtu ${pmtud.minMtu}`;
       lines.push(s);
     }
-    if (pending.bfdInterval !== undefined) {
-      lines.push(` bfd interval ${pending.bfdInterval}${pending.bfdMinRx !== undefined ? ' min_rx ' + pending.bfdMinRx : ''}${pending.bfdMultiplier !== undefined ? ' multiplier ' + pending.bfdMultiplier : ''}`);
-    }
+    if (bfdIntervalLine !== null) lines.push(bfdIntervalLine);
     if (pending.bfdTemplate) lines.push(` bfd template ${pending.bfdTemplate}`);
     if (pending.bfdEchoDisabled) lines.push(' no bfd echo');
     const fr = pending.frameRelay as Record<string, unknown> | undefined;

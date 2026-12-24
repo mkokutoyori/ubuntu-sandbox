@@ -5,7 +5,7 @@ import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import type { IGpoProvider, GpoInfo, GpLinkOptions, GpRegistryValueInfo } from '@/powershell/providers/PSProviders';
 import { psValueToString } from '@/powershell/runtime/PSExpansion';
 import { commandNotFoundMessage } from '@/powershell/commandNotFound';
-import { jobInfoToPS } from './MiscCmdlets';
+import { jobInfoToPS } from './jobInfo';
 import { rangeViolation } from '@/powershell/runtime/semantics/rangeViolation';
 
 function requireGpo(ctx: CmdletContext, cmdletName: string): IGpoProvider {

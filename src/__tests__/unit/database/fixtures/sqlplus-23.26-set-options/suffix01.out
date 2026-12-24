@@ -1,0 +1,32 @@
+
+	 A
+----------
+	 1
+Created file /tmp/n59s1.txt
+
+	 A
+----------
+	 1
+  1* select 1 a from dual
+Created file /tmp/n59s2.sql
+
+	 A
+----------
+	 1
+Created file /tmp/n59s3
+
+	 A
+----------
+	 1
+Created file /tmp/n59s4.a b
+
+	 A
+----------
+	 1
+SP2-0310: unable to open file "/tmp/n59s1.sql"
+Help: https://docs.oracle.com/error-help/db/sp2-0310/
+
+	 A
+----------
+	 1
+

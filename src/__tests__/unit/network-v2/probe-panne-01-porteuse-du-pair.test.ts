@@ -144,7 +144,7 @@ describe('Scénario 2 — ce que le switch en dit, et ce que la route en fait', 
     const l = await lab();
     l.cable.disconnect();
     const syslog = await l.pc.executeCommand('cat /var/log/syslog');
-    expect(syslog).toMatch(/eth0: Link is Down/);
-    expect(syslog).toContain('Lost carrier');
+    expect(syslog).toMatch(/kernel: \[\s*\d+\.\d{6}\] e1000: eth0 NIC Link is Down/);
+    expect(syslog).toMatch(/systemd-networkd\[\d+\]: eth0: Lost carrier/);
   });
 });

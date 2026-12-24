@@ -1,0 +1,335 @@
+config system console
+set output standard
+end
+config dlp dictionary
+show
+edit "d1"
+show full
+set uuid bogus
+set match-type bogus
+set match-type match-any
+set match-around enable
+set match-around maybe
+set comment "x"
+config entries
+edit 1
+show full
+set type bogus
+set type credit-card
+set pattern "[0-9]{4}"
+set status maybe
+set status enable
+set repeat enable
+set ignore-case enable
+next
+edit 0
+edit 1
+delete 1
+delete 99
+end
+next
+edit "d1"
+show
+next
+delete d1
+delete nope
+end
+config dlp sensor
+show
+edit "s1"
+show full
+set comment "x"
+set match-type bogus
+set match-type match-all
+set eval bogus
+set eval "dictionary d1"
+config entries
+edit 1
+set dictionary bogus
+set count 0
+set count 99999
+set status maybe
+next
+end
+next
+delete s1
+delete nope
+end
+config dlp filepattern
+show
+edit 1
+show full
+set name
+set name "fp1"
+set comment "x"
+config entries
+edit 1
+set filter-type bogus
+set filter-type pattern
+set pattern "*.doc"
+set file-type bogus
+set file-type pdf
+next
+end
+next
+delete 1
+delete 9999
+end
+config file-filter profile
+show
+edit "ff1"
+show full
+set feature-set bogus
+set feature-set flow
+set replacemsg-group bogus
+set log enable
+set log maybe
+set scan-archive-contents enable
+config rules
+edit "r1"
+show full
+set protocol bogus
+set protocol http ftp
+set action bogus
+set action block
+set direction bogus
+set direction any
+set password-protected bogus
+set password-protected yes
+set file-type bogus
+set file-type pdf zip
+next
+end
+next
+delete ff1
+delete nope
+end
+config emailfilter profile
+show
+edit "ef1"
+show full
+set feature-set bogus
+set feature-set flow
+set spam-log enable
+set spam-log maybe
+set spam-filtering enable
+set spam-filtering maybe
+set options bogus
+set options spamfsip
+config smtp
+set action bogus
+set action tag
+set tag-type bogus
+set tag-type subject
+set tag-msg "spam"
+set hdrip enable
+set local-override enable
+end
+next
+delete ef1
+delete nope
+end
+config emailfilter bwl
+show
+edit 1
+show full
+set name "b1"
+set comment "x"
+config entries
+edit 1
+set status maybe
+set type bogus
+set type email
+set action-type bogus
+set email-pattern "a@b.c"
+set pattern-type bogus
+set pattern-type wildcard
+next
+end
+next
+delete 1
+end
+config icap profile
+show
+edit "i1"
+show full
+set replacemsg-group bogus
+set request enable
+set request maybe
+set response enable
+set streaming-content-bypass enable
+set preview enable
+set preview-data-length 0
+set preview-data-length 5000
+set request-server bogus
+set request-failure bogus
+set request-failure error
+set timeout 0
+set timeout 999
+set timeout 30
+set response-req-hdr enable
+next
+delete i1
+delete nope
+end
+config icap server
+show
+edit "sv1"
+show full
+set addr-type bogus
+set addr-type ip4
+set ip-address 999.9.9.9
+set ip-address 10.0.0.7
+set port 0
+set port 70000
+set port 1344
+set max-connections 0
+set max-connections 99999
+set secure enable
+set secure maybe
+set ssl-cert bogus
+next
+delete sv1
+delete nope
+end
+config videofilter profile
+show
+edit "v1"
+show full
+set comment "x"
+set youtube enable
+set youtube maybe
+set vimeo enable
+set dailymotion enable
+set log enable
+set replacemsg-group bogus
+next
+delete v1
+delete nope
+end
+config voip profile
+show
+edit "vp1"
+show full
+set comment "x"
+set feature-set bogus
+set feature-set flow
+config sip
+set status maybe
+set status enable
+set rtp enable
+set malformed-request-line bogus
+set malformed-request-line discard
+set max-dialogs 0
+set max-dialogs 9999999999
+set block-long-lines enable
+set block-unknown enable
+set strict-register enable
+set open-register-pinhole enable
+end
+next
+delete vp1
+delete nope
+end
+config casb profile
+show
+edit "c1"
+show full
+set comment "x"
+next
+delete c1
+delete nope
+end
+config authentication scheme
+show
+edit "sc1"
+show full
+set method bogus
+set method basic
+set method ntlm
+set negotiate-ntlm enable
+set negotiate-ntlm maybe
+set kerberos-keytab bogus
+set domain-controller bogus
+set fsso-agent-for-ntlm bogus
+set require-tfa enable
+set require-tfa maybe
+set fsso-guest enable
+set user-cert enable
+set cert-http-header enable
+set user-database bogus
+set ssh-ca bogus
+next
+delete sc1
+delete nope
+end
+config authentication rule
+show
+edit "ru1"
+show full
+set status maybe
+set status enable
+set protocol bogus
+set protocol http
+set srcintf bogus
+set srcaddr bogus
+set dstaddr bogus
+set ip-based enable
+set ip-based maybe
+set active-auth-method bogus
+set sso-auth-method bogus
+set web-auth-cookie enable
+set web-portal enable
+set comments "x"
+set transaction-based enable
+next
+delete ru1
+delete nope
+end
+config authentication setting
+show full
+set active-auth-scheme bogus
+set sso-auth-scheme bogus
+set update-time bogus
+set persistent-cookie enable
+set persistent-cookie maybe
+set ip-auth-cookie enable
+set cookie-max-age 0
+set cookie-max-age 99999
+set cookie-refresh-percent 0
+set cookie-refresh-percent 101
+set captive-portal-type bogus
+set captive-portal-type fqdn
+set captive-portal bogus
+set captive-portal-ip 999.9.9.9
+set captive-portal-port 0
+set captive-portal-port 70000
+set auth-https enable
+set auth-https maybe
+set captive-portal-ssl-port 0
+set captive-portal-ssl-port 70000
+get
+unset persistent-cookie
+unset ip-auth-cookie
+unset cookie-max-age
+unset cookie-refresh-percent
+unset captive-portal-type
+unset captive-portal-port
+unset auth-https
+unset captive-portal-ssl-port
+end
+config endpoint-control fctems
+show
+edit 1
+show full
+set name "e1"
+set server bogus
+set server "10.0.0.8"
+set https-port 0
+set https-port 70000
+set source-ip 999.9.9.9
+set status maybe
+next
+delete 1
+delete 99
+end

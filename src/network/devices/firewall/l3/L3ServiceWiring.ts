@@ -15,6 +15,10 @@ import { deliverToRoutingProtocol } from '../routing/RoutingWiring';
 import type { FirewallDdns } from './FirewallDdns';
 import type { DhcpDebug } from './DhcpDebug';
 import { SdwanService } from '../sdwan/SdwanService';
+import type { DialResult } from '../sdwan/SdwanHealthProbe';
+import { HttpsClientSession } from '../../../http/https/HttpsClientSession';
+import { parseRequest } from '../../../http/http1/Http1Wire';
+import { CertificateVerifier } from '../../../pki/CertificateVerifier';
 import { IPAddress, type IPv4Packet } from '../../../core/types';
 
 export interface L3ServiceHost {
@@ -27,13 +31,15 @@ export interface L3ServiceHost {
   routesOf(iface: string | undefined): RouteTable;
   interfaces(): InterfaceTable;
   port(iface: string): Port | undefined;
-  resolvedMac(ip: string): MACAddress | undefined;
+  resolvedMac(ip: string, iface: string): MACAddress | undefined;
   emitFrame(iface: string, frame: EthernetFrame): void;
   emitArpAware(iface: string, packet: IPv4Packet, nextHop: IPAddress): void;
+  ensureBfdSession(iface: string, neighborIp: string): void;
   probeAddress(iface: string, address: string): boolean;
   assignAddress(iface: string, ip: string, mask: string): void;
   forward(iface: string, packet: IPv4Packet, gateway?: string): void;
   systemDnsServers?(): readonly string[];
+  resolveName?(name: string): string | undefined;
   systemNtpServers?(): readonly string[];
   ddns?(): FirewallDdns;
   debug?(): DhcpDebug;
@@ -72,12 +78,13 @@ export function buildL3Services(host: L3ServiceHost): L3Services {
     const created = createFirewallRouting({
       deviceId: host.deviceId,
       hostname: () => host.hostname(),
+      now: () => host.now(),
       bus: () => host.bus(),
       routes: () => host.vdomRoutes(vdom),
       connectedRoutes: () => host.interfaces().connectedRoutes().filter((route) => inVdom(route.iface)),
       interfaceAddresses: () => routingPortFacts(host.interfaces(), (n) => host.port(n))
         .filter((port) => inVdom(port.name)),
-      resolvedMac: (ip) => host.resolvedMac(ip),
+      resolvedMac: (ip, iface) => host.resolvedMac(ip, iface),
       tcp: () => host.tcp(),
       egressToward: (ip) => {
         const route = host.vdomRoutes(vdom).lookup(ip);
@@ -87,6 +94,7 @@ export function buildL3Services(host: L3ServiceHost): L3Services {
       listenBgp: (accept) => { listenBgp(vdom, accept); },
       emitFrame: (iface, frame) => { host.emitFrame(iface, frame); },
       emitArpAware: (iface, packet, nextHop) => { host.emitArpAware(iface, packet, nextHop); },
+      ensureBfdSession: (iface, neighborIp) => { host.ensureBfdSession(iface, neighborIp); },
     });
     instances.set(vdom, created);
     return created;
@@ -133,7 +141,9 @@ export function buildL3Services(host: L3ServiceHost): L3Services {
     send: (iface, packet, gateway) => { host.forward(iface, packet, gateway); },
     localIp: (iface) => host.interfaces().get(iface)?.ip,
     settle: () => Promise.resolve(),
-    dial: (iface, server, port, request) => {
+    systemDnsServers: () => host.systemDnsServers?.() ?? [],
+    resolveServer: name => host.resolveName?.(name),
+    dial: (iface, server, port, request, secure) => {
       let response = '';
       const socket = host.tcp().connect(server, port, {
         iface,
@@ -143,6 +153,7 @@ export function buildL3Services(host: L3ServiceHost): L3Services {
         socket?.close();
         return Promise.resolve({ connected: false });
       }
+      if (secure === true) return Promise.resolve(requestOverTls(host.tcp(), socket, server, port, request));
       if (request !== undefined) socket.write(request);
       socket.close();
       return Promise.resolve({ connected: true, response });
@@ -156,6 +167,15 @@ export function buildL3Services(host: L3ServiceHost): L3Services {
     dhcp,
     sdwan,
   });
+}
+
+function requestOverTls(tcp: TcpStack, socket: TcpSocket, server: string, port: number, request: string | undefined): DialResult {
+  const session = new HttpsClientSession(tcp, server, port, { allowUntrustedPeer: true, verifier: new CertificateVerifier({ trustAnchors: [], clock: () => tcp.nowMs() }) });
+  session.adopt(socket);
+  const parsed = parseRequest(request ?? '');
+  const answer = parsed.ok ? session.send(parsed.message) : undefined;
+  socket.close();
+  return answer?.ok === true ? { connected: true, response: `HTTP/1.1 ${answer.response?.statusCode} ` } : { connected: false };
 }
 
 export function claimedByControlPlane(

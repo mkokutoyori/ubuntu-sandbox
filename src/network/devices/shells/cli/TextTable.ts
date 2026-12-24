@@ -63,6 +63,7 @@ export interface TableColumn<R> {
    */
   readonly measured?: (row: R) => boolean;
   readonly headerWidth?: number;
+  readonly ruleWidth?: number;
   readonly minWidth?: number;
   /**
    * Première ligne d'un en-tête sur deux (`Hello`/`Max`/`Fwd` au-dessus
@@ -308,7 +309,7 @@ export function renderTable<R>(
     out.push(joinCells(columns.map((c) => c.header), headerWidths));
   }
   if (style.rule) {
-    const ruleWidths = style.ruleFitsHeader ? columns.map((c) => displayWidth(c.header)) : widths;
+    const ruleWidths = columns.map((c, i) => c.ruleWidth ?? (style.ruleFitsHeader ? displayWidth(c.header) : widths[i]));
     out.push(joinCells(ruleWidths.map((w) => ruleChar.repeat(w)), widths));
   }
   for (const r of rows) out.push(...physicalLines(columns.map((c) => c.value(r))));

@@ -1,0 +1,82 @@
+insert into t88 t (t88.n, s) values (5, 'h')
+                   *
+ERROR at line 1:
+ORA-00904: "T88"."N": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+insert into t88 t (z.n, s) values (6, 'i')
+                   *
+ERROR at line 1:
+ORA-00904: "Z"."N": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+insert into t88 (sys.z.n, s) values (11, 'o')
+                 *
+ERROR at line 1:
+ORA-00904: "SYS"."Z"."N": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+insert into t88 (t88.q, s) values (12, 'p')
+                 *
+ERROR at line 1:
+ORA-00904: "T88"."Q": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+insert all into t88 x (n, s) values (3, 'e') select 1 from dual
+                    *
+ERROR at line 1:
+ORA-00928: SELECT keyword missing
+Help: https://docs.oracle.com/error-help/db/ora-00928/
+
+
+insert all into t88 x values (6, 'h') select 1 from dual
+                    *
+ERROR at line 1:
+ORA-00928: SELECT keyword missing
+Help: https://docs.oracle.com/error-help/db/ora-00928/
+
+
+insert all into t88 (z.n, s) values (15, 'g') select 1 from dual
+                     *
+ERROR at line 1:
+ORA-00904: "Z"."N": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+merge into t88 d using dual on (d.n = 18) when not matched then insert (t88.n, s) values (18, 'k')
+                                                                        *
+ERROR at line 1:
+ORA-00904: "T88"."N": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+merge into t88 d using dual on (d.n = 19) when not matched then insert (z.n, s) values (19, 'l')
+                                                                        *
+ERROR at line 1:
+ORA-00904: "Z"."N": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+merge into t88 d using dual on (d.n = 20) when not matched then insert (sys.t88.n, s) values (20, 'r')
+                                                                        *
+ERROR at line 1:
+ORA-00904: "SYS"."T88"."N": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+
+         N S
+---------- ----------
+         1 c
+         2 d
+         4 g
+         7 j
+         9 l
+        10 m
+        14 f
+        16 f
+        17 q

@@ -141,16 +141,16 @@ test.describe('FortiGate — le trafic traverse le tunnel', () => {
     await closeTerminal(page);
 
     await configurerPoste(page, lab.pcB, [
-      'ip link set eth0 up',
-      'ip addr add 192.168.2.10/24 dev eth0',
-      'ip route add default via 192.168.2.1',
+      'echo admin | sudo -S ip link set eth0 up',
+      'echo admin | sudo -S ip addr add 192.168.2.10/24 dev eth0',
+      'echo admin | sudo -S ip route add default via 192.168.2.1',
     ]);
 
     await openTerminal(page, lab.pcA);
     for (const c of [
-      'ip link set eth0 up',
-      'ip addr add 192.168.1.10/24 dev eth0',
-      'ip route add default via 192.168.1.1',
+      'echo admin | sudo -S ip link set eth0 up',
+      'echo admin | sudo -S ip addr add 192.168.1.10/24 dev eth0',
+      'echo admin | sudo -S ip route add default via 192.168.1.1',
       'ping -c 2 192.168.2.10',
     ]) await typeCmd(page, c);
 

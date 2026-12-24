@@ -22,6 +22,7 @@ import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
+import { typed } from '../../support/sqlplusTyping';
 
 beforeEach(() => {
   resetCounters();
@@ -39,7 +40,7 @@ function boot(name: string): LinuxServer {
 function sql(srv: LinuxServer, lines: string[]): string {
   const s = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell;
   let out = '';
-  for (const line of lines) out += s.processLine(line).output.join('\n') + '\n';
+  for (const line of lines) out += typed(s, line) + '\n';
   s.dispose();
   return out;
 }

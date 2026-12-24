@@ -38,6 +38,7 @@ export interface TokenizeOptions {
 export interface TokensAvecPositions {
   readonly tokens: string[];
   readonly starts: number[];
+  readonly unterminated: boolean;
 }
 
 export function tokenize(input: string, options?: TokenizeOptions): string[] {
@@ -59,6 +60,9 @@ export function tokenizeWithPositions(
   let debut = 0;
 
   const flush = () => {
+    if (singleQuotes && current.length >= 2 && current.startsWith("'") && current.endsWith("'")) {
+      current = `"${current.slice(1, -1)}"`;
+    }
     out.push(escaped && !isQuoted(current) ? `"${current}"` : current);
     starts.push(debut);
     current = '';
@@ -97,7 +101,7 @@ export function tokenizeWithPositions(
     started = true;
   }
   if (started) flush();
-  return { tokens: out, starts };
+  return { tokens: out, starts, unterminated: quoted || singleQuoted };
 }
 
 export function tokenContent(token: string): string {

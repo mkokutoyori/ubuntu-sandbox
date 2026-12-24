@@ -109,7 +109,7 @@ export class PasswordQualityPolicy {
     this.maxClassRepeat = init.maxClassRepeat ?? 0;
     this.maxSequence = init.maxSequence ?? 0;
     this.difOk = init.difOk ?? 1;
-    this.gecosCheck = init.gecosCheck ?? true;
+    this.gecosCheck = init.gecosCheck ?? false;
     this.userCheck = init.userCheck ?? true;
     this.userSubstr = init.userSubstr ?? 0;
     this.dictCheck = init.dictCheck ?? true;
@@ -200,8 +200,8 @@ export class PasswordQualityPolicy {
       `usersubstr = ${this.userSubstr}`,
       `enforcing = ${this.enforcing ? 1 : 0}`,
       `retry = ${this.retry}`,
-      `enforce_for_root = ${this.enforceForRoot ? 'true' : 'false'}`,
-      `local_users_only = ${this.localUsersOnly ? 'true' : 'false'}`,
+      ...(this.enforceForRoot ? ['enforce_for_root'] : []),
+      ...(this.localUsersOnly ? ['local_users_only'] : []),
       ...(this.badWords.length > 0 ? [`badwords = ${this.badWords.join(' ')}`] : []),
       '',
     ].join('\n');

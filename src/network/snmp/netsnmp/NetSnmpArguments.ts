@@ -1,5 +1,9 @@
 import { applyOutputToggles, defaultOutputOptions, type NetSnmpOutputOptions } from './NetSnmpOutput';
 import { netSnmpMibSearchPath } from './NetSnmpOid';
+import type { UsmSessionSecurity } from '../v3/UsmClient';
+import type { UsmSecurityLevel } from '../v3/SnmpV3Message';
+import { USM_MIN_PASSPHRASE_LENGTH, type UsmAuthProtocol, type UsmPrivProtocol } from '../v3/UsmKeys';
+import { authProtocolOf, engineIdOfHex, PASSPHRASE_TOO_SHORT, privProtocolOf, securityLevelOf } from '../v3/UsmOptions';
 
 export const NET_SNMP_VERSION = '5.9.1';
 
@@ -14,6 +18,7 @@ export interface NetSnmpSessionOptions {
   readonly retries: number;
   readonly output: NetSnmpOutputOptions;
   readonly log: NetSnmpLogDestination;
+  readonly security?: UsmSessionSecurity;
 }
 
 export interface NetSnmpApplication {
@@ -42,10 +47,51 @@ export type NetSnmpParse =
 const COMMON_OPTIONS_WITH_ARGUMENT = new Set('YmMOIPDvrtcZeEnulxXaApTL3s-');
 const COMMON_FLAGS = new Set('VhHd');
 const MIB_PARSING_TOGGLES = new Set('ucdewWR');
+const V3_OPTIONS = new Set('eEnulaxAXZ');
 const DEFAULT_TIMEOUT_MS = 1000;
 const DEFAULT_RETRIES = 5;
 const INT_MAX = 2147483647;
 const LONG_MAX_PLUS_ONE = 2 ** 63;
+
+export function outputOptionsUsage(tab: string): string[] {
+  return [
+    `${tab}0:  print leading 0 for single-digit hex characters`,
+    `${tab}a:  print all strings in ascii format`,
+    `${tab}b:  do not break OID indexes down`,
+    `${tab}e:  print enums numerically`,
+    `${tab}E:  escape quotes in string indices`,
+    `${tab}f:  print full OIDs on output`,
+    `${tab}n:  print OIDs numerically`,
+    `${tab}p PRECISION:  display floating point values with specified PRECISION (printf format string)`,
+    `${tab}q:  quick print for easier parsing`,
+    `${tab}Q:  quick print with equal-signs`,
+    `${tab}s:  print only last symbolic element of OID`,
+    `${tab}S:  print MIB module-id plus last element`,
+    `${tab}t:  print timeticks unparsed as numeric integers`,
+    `${tab}T:  print human-readable text along with hex strings`,
+    `${tab}u:  print OIDs using UCD-style prefix suppression`,
+    `${tab}U:  don't print units`,
+    `${tab}v:  print values only (not OID = value)`,
+    `${tab}x:  print all strings in hex format`,
+    `${tab}X:  extended index format`,
+  ];
+}
+
+export function logOptionsUsage(tab: string): string[] {
+  return [
+    `${tab}e:           log to standard error`,
+    `${tab}o:           log to standard output`,
+    `${tab}n:           don't log at all`,
+    `${tab}f file:      log to the specified file`,
+    `${tab}s facility:  log to syslog (via the specified facility)`,
+    '',
+    `${tab}(variants)`,
+    `${tab}[EON] pri:   log to standard error, output or /dev/null for level 'pri' and above`,
+    `${tab}[EON] p1-p2: log to standard error, output or /dev/null for levels 'p1' to 'p2'`,
+    `${tab}[FS] pri token:    log to file/syslog for level 'pri' and above`,
+    `${tab}[FS] p1-p2 token:  log to file/syslog for levels 'p1' to 'p2'`,
+  ];
+}
 
 export function netSnmpUsage(application: NetSnmpApplication, home: string | null): string {
   const tab = '\t\t\t  ';
@@ -95,25 +141,7 @@ export function netSnmpUsage(application: NetSnmpApplication, home: string | nul
     `${tab}W:  enable detailed warnings when MIB symbols conflict`,
     `${tab}R:  replace MIB symbols from latest module`,
     '  -O OUTOPTS\t\tToggle various defaults controlling output display:',
-    `${tab}0:  print leading 0 for single-digit hex characters`,
-    `${tab}a:  print all strings in ascii format`,
-    `${tab}b:  do not break OID indexes down`,
-    `${tab}e:  print enums numerically`,
-    `${tab}E:  escape quotes in string indices`,
-    `${tab}f:  print full OIDs on output`,
-    `${tab}n:  print OIDs numerically`,
-    `${tab}p PRECISION:  display floating point values with specified PRECISION (printf format string)`,
-    `${tab}q:  quick print for easier parsing`,
-    `${tab}Q:  quick print with equal-signs`,
-    `${tab}s:  print only last symbolic element of OID`,
-    `${tab}S:  print MIB module-id plus last element`,
-    `${tab}t:  print timeticks unparsed as numeric integers`,
-    `${tab}T:  print human-readable text along with hex strings`,
-    `${tab}u:  print OIDs using UCD-style prefix suppression`,
-    `${tab}U:  don't print units`,
-    `${tab}v:  print values only (not OID = value)`,
-    `${tab}x:  print all strings in hex format`,
-    `${tab}X:  extended index format`,
+    ...outputOptionsUsage(tab),
     '  -I INOPTS\t\tToggle various defaults controlling input parsing:',
     `${tab}b:  do best/regex matching to find a MIB node`,
     `${tab}h:  don't apply DISPLAY-HINTs`,
@@ -123,19 +151,74 @@ export function netSnmpUsage(application: NetSnmpApplication, home: string | nul
     `${tab}s SUFFIX:  Append all textual OIDs with SUFFIX before parsing`,
     `${tab}S PREFIX:  Prepend all textual OIDs with PREFIX before parsing`,
     '  -L LOGOPTS\t\tToggle various defaults controlling logging:',
-    `${tab}e:           log to standard error`,
-    `${tab}o:           log to standard output`,
-    `${tab}n:           don't log at all`,
-    `${tab}f file:      log to the specified file`,
-    `${tab}s facility:  log to syslog (via the specified facility)`,
-    '',
-    `${tab}(variants)`,
-    `${tab}[EON] pri:   log to standard error, output or /dev/null for level 'pri' and above`,
-    `${tab}[EON] p1-p2: log to standard error, output or /dev/null for levels 'p1' to 'p2'`,
-    `${tab}[FS] pri token:    log to file/syslog for level 'pri' and above`,
-    `${tab}[FS] p1-p2 token:  log to file/syslog for levels 'p1' to 'p2'`,
+    ...logOptionsUsage(tab),
     ...application.applicationUsage,
   ].join('\n');
+}
+
+const MIN_ENGINE_ID_LENGTH = 5;
+const MAX_ENGINE_ID_LENGTH = 32;
+
+interface V3Selection {
+  user: string;
+  level: UsmSecurityLevel;
+  contextName: string;
+  contextEngineId?: Uint8Array;
+  authProtocol: UsmAuthProtocol;
+  privProtocol: UsmPrivProtocol;
+  authPassphrase?: string;
+  privPassphrase?: string;
+}
+
+function defaultV3Selection(): V3Selection {
+  return { user: '', level: 'no-auth-no-priv', contextName: '', authProtocol: 'md5', privProtocol: 'des' };
+}
+
+function applyV3Option(letter: string, value: string, selection: V3Selection): string | null {
+  switch (letter) {
+    case 'u': selection.user = value; return null;
+    case 'n': selection.contextName = value; return null;
+    case 'A': selection.authPassphrase = value; return null;
+    case 'X': selection.privPassphrase = value; return null;
+    case 'l': {
+      const level = securityLevelOf(value);
+      if (level === null) return `Invalid security level specified after -3l flag: ${value}`;
+      selection.level = level;
+      return null;
+    }
+    case 'a': {
+      const protocol = authProtocolOf(value);
+      if (protocol === null) return `Invalid authentication protocol specified after -3a flag: ${value}`;
+      selection.authProtocol = protocol;
+      return null;
+    }
+    case 'x': {
+      const protocol = privProtocolOf(value);
+      if (protocol === null) return `Invalid privacy protocol specified after -3x flag: ${value}`;
+      selection.privProtocol = protocol;
+      return null;
+    }
+    case 'E': {
+      const engineId = engineIdOfHex(value);
+      if (engineId === null) return 'Bad engine ID value after -3E flag.';
+      if (engineId.length < MIN_ENGINE_ID_LENGTH || engineId.length > MAX_ENGINE_ID_LENGTH) return 'Invalid engine ID value after -E flag.';
+      selection.contextEngineId = engineId;
+      return null;
+    }
+    default: return null;
+  }
+}
+
+function sessionSecurityOf(selection: V3Selection): UsmSessionSecurity {
+  const auth = selection.authPassphrase === undefined ? undefined
+    : { protocol: selection.authProtocol, passphrase: selection.authPassphrase };
+  const priv = selection.privPassphrase === undefined || auth === undefined ? undefined
+    : { protocol: selection.privProtocol, passphrase: selection.privPassphrase };
+  return {
+    user: { name: selection.user, credentials: { ...(auth ? { auth } : {}), ...(priv ? { priv } : {}) } },
+    level: selection.level, contextName: selection.contextName,
+    ...(selection.contextEngineId === undefined ? {} : { contextEngineId: selection.contextEngineId }),
+  };
 }
 
 function parseTimeoutSeconds(text: string): number | null {
@@ -174,6 +257,7 @@ export function parseNetSnmpArguments(
   let log: NetSnmpLogDestination = 'stderr';
   const output = defaultOutputOptions();
   const operands: string[] = [];
+  const selection = defaultV3Selection();
 
   let index = 0;
   const takeNext = (): string | undefined => (index < argv.length ? argv[index++] : undefined);
@@ -214,6 +298,15 @@ export function parseNetSnmpArguments(
         if (refusal !== null) {
           stderr.push(refusal);
           return finished(1);
+        }
+        continue;
+      }
+      if (V3_OPTIONS.has(letter)) {
+        if (letter === 'e' || letter === 'Z') return notSimulated(`the ${letter === 'e' ? 'security engine ID' : 'engine boots/time'} given by hand (-${letter})`);
+        const refusal = applyV3Option(letter, value, selection);
+        if (refusal !== null) {
+          stderr.push(refusal);
+          return usageDuringOptions();
         }
         continue;
       }
@@ -322,6 +415,12 @@ export function parseNetSnmpArguments(
     return finished(1);
   };
   const resolvedVersion = version ?? 'v3';
+  for (const [passphrase, purpose] of [[selection.authPassphrase, 'authentication'], [selection.privPassphrase, 'privacy']] as const) {
+    if (passphrase === undefined || passphrase.length >= USM_MIN_PASSPHRASE_LENGTH) continue;
+    stderr.push(PASSPHRASE_TOO_SHORT, `${name}: Generic error (The supplied password length is too short.)`,
+      `Error generating a key (Ku) from the supplied ${purpose} pass phrase. `);
+    return finished(1);
+  }
   if (operands.length === 0) {
     stderr.push('No hostname specified.');
     return usageAfterInit();
@@ -332,7 +431,10 @@ export function parseNetSnmpArguments(
   }
   return {
     kind: 'session',
-    options: { version: resolvedVersion, community, timeoutMs, retries, output, log },
+    options: {
+      version: resolvedVersion, community, timeoutMs, retries, output, log,
+      ...(resolvedVersion === 'v3' ? { security: sessionSecurityOf(selection) } : {}),
+    },
     peername: operands[0],
     operands: operands.slice(1),
   };

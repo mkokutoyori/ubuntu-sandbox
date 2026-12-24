@@ -307,7 +307,11 @@ export function parseAaaMethod(sec: CiscoSecurityConfig, phase: AaaPhase, args: 
   if (methods.length === 0 && recordType !== 'none') return CISCO_ERRORS.INCOMPLETE;
   const incomplet = verifierMethodesAaa(phase, methods);
   if (incomplet) return incomplet;
-  sec.aaaMethods.push({ phase, service, listName, privilegeLevel, recordType, methods });
+  const list = { phase, service, listName, privilegeLevel, recordType, methods };
+  const same = sec.aaaMethods.findIndex((m) => m.phase === phase && m.service === service
+    && m.listName === listName && m.privilegeLevel === privilegeLevel);
+  if (same >= 0) sec.aaaMethods[same] = list;
+  else sec.aaaMethods.push(list);
   return '';
 }
 
@@ -649,6 +653,24 @@ export function radiusServerSubmodeSpecs(ctx: CiscoSecurityShellContext): Comman
         portOption('acct-port', 'UDP port for RADIUS accounting server'),
       ],
       description: 'IPv4 address of the RADIUS server',
+      run: (_session, args) => {
+        const entry = server();
+        if (!entry) return '';
+        entry.address = args.address;
+        if (args['auth-port'] !== undefined) entry.authPort = Number(args['auth-port']);
+        if (args['acct-port'] !== undefined) entry.acctPort = Number(args['acct-port']);
+        return '';
+      },
+    },
+    {
+      ...base, id: 'radius-server-address-ipv6',
+      path: ['address', 'ipv6',
+        place('address', 'IPV6_ADDR', 'IPv6 address of the RADIUS server')],
+      options: [
+        portOption('auth-port', 'UDP port for RADIUS authentication server'),
+        portOption('acct-port', 'UDP port for RADIUS accounting server'),
+      ],
+      description: 'IPv6 address of the RADIUS server',
       run: (_session, args) => {
         const entry = server();
         if (!entry) return '';

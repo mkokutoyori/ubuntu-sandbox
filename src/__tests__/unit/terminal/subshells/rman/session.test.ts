@@ -43,8 +43,7 @@ describe('RmanSessionOptionsBuilder', () => {
     expect(Object.isFrozen(opts)).toBe(true);
     expect(opts.dbId.name).toBe('ORCL');
     expect(opts.channelConfigs.length).toBeGreaterThan(0);
-    // Oracle default is OFF (must be explicitly enabled via CONFIGURE CONTROLFILE AUTOBACKUP ON).
-    expect(opts.autobackupCf).toBe(false);
+    expect(opts.autobackupCf).toBe(true);
     expect(opts.retentionPolicy.describe()).toBe('REDUNDANCY 1');
   });
 
@@ -74,11 +73,11 @@ describe('RmanSession — lifecycle', () => {
     expect(events.some(e => e.type === 'CONNECTED')).toBe(true);
   });
 
-  it('non-meta command without connection returns RMAN_03002', () => {
+  it('non-meta command without connection is RMAN-03002 of the command and RMAN-06171, as measured on RMAN 23.26.4', () => {
     const session = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
     const r = session.processLine('LIST BACKUP');
     expect(r.ok).toBe(false);
-    if (r.ok === false) expect(r.error.code).toBe('RMAN_03002');
+    if (r.ok === false) expect(r.error.message).toMatch(/^RMAN-03002: failure of list command at [^\n]+\nRMAN-06171: not connected to target database$/);
   });
 
   it('processLine BACKUP DATABASE drives the full sequence', () => {
@@ -108,6 +107,8 @@ describe('RmanSession — lifecycle', () => {
     });
     session.processLine('BACKUP DATABASE');
     expect(transitions).toEqual([
+      'CONNECTED→RUNNING_JOB',
+      'RUNNING_JOB→CONNECTED',
       'CONNECTED→RUNNING_JOB',
       'RUNNING_JOB→CONNECTED',
     ]);
@@ -145,11 +146,12 @@ describe('RmanSession — lifecycle', () => {
     expect(session.state).toBe('CONNECTED');
   });
 
-  it('getBanner returns the canonical 5-line RMAN banner', () => {
+  it('getBanner returns the 6-line RMAN 19.3 banner', () => {
     const session = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
     const banner = session.getBanner();
-    expect(banner.length).toBe(5);
-    expect(banner.some(l => /Recovery Manager: Release/.test(l))).toBe(true);
+    expect(banner.length).toBe(6);
+    expect(banner[1]).toMatch(/^Recovery Manager: Release 19\.0\.0\.0\.0 - Production on /);
+    expect(banner[2]).toBe('Version 19.3.0.0.0');
   });
 });
 

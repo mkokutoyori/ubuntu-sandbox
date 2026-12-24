@@ -1,0 +1,23 @@
+define t=dual
+define c=v
+set escape \
+column &c heading 'h\&b'
+column &c
+desc &t
+select 'xyz' &c from &t;
+input where 1\&=1
+list
+append  \&t
+list
+change /\&t/s/
+list
+exec dbms_output.put_line('e\&f');
+set serveroutput on
+exec dbms_output.put_line('e\&f');
+set serveroutput off
+accept q prompt 'p\&q> '
+Q1
+prompt
+define q
+set escape off
+exit

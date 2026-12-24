@@ -70,6 +70,7 @@ export interface PackageSessionState {
 export interface PackageRuntimeHandle {
   /** "SCHEMA.PACKAGE" */
   qualifiedName: string;
+  owner: string;
   /** Bumped on every CREATE OR REPLACE / DROP — invalidates session state. */
   version: number;
   declarations: Declaration[];
@@ -78,5 +79,6 @@ export interface PackageRuntimeHandle {
   /** Members declared in the spec — the only ones visible from outside. */
   publicNames: Set<string>;
   hasBody: boolean;
+  lineOf: (relative: number) => number;
   state: PackageSessionState;
 }

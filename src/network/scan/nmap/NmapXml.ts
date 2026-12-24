@@ -247,7 +247,7 @@ export function renderXml(
       ['numservices', ports.length], ['services', formatPortRanges(ports)],
     ]));
   }
-  lines.push(emptyTag('verbose', [['level', options.verbose ? 1 : 0]]));
+  lines.push(emptyTag('verbose', [['level', options.verbosity]]));
   lines.push(emptyTag('debugging', [['level', options.debugLevel]]));
 
   for (const host of report.hosts) {

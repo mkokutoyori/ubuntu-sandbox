@@ -6,6 +6,7 @@ import {
 } from '@/crypto/cipher/des';
 import { SaslRc, type SaslLayerResult } from '../saslTypes';
 import { PlugDecodeContext } from '../pluginUtils';
+import { concatBytes } from '@/crypto/encoding';
 
 const SEALING_CLIENT_SERVER = 'Digest H(A1) to client-to-server sealing key magic constant';
 const SEALING_SERVER_CLIENT = 'Digest H(A1) to server-to-client sealing key magic constant';
@@ -36,16 +37,6 @@ export interface DigestCipher {
   create(enckey: Uint8Array, deckey: Uint8Array): CipherPair | null;
 }
 
-function concat(...parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let position = 0;
-  for (const part of parts) {
-    out.set(part, position);
-    position += part.length;
-  }
-  return out;
-}
-
 function slideBits(input: Uint8Array, offset: number): Uint8Array {
   const out = new Uint8Array(8);
   out[0] = input[offset];
@@ -63,7 +54,7 @@ function createRc4(enckey: Uint8Array, deckey: Uint8Array): CipherPair {
   const enc = new Rc4(enckey);
   const dec = new Rc4(deckey);
   return {
-    encrypt: (plain, digest) => concat(enc.process(plain), enc.process(digest.subarray(0, MAC_SIZE))),
+    encrypt: (plain, digest) => concatBytes([enc.process(plain), enc.process(digest.subarray(0, MAC_SIZE))]),
     decrypt(sealed) {
       if (sealed.length < MAC_SIZE) return null;
       const plain = dec.process(sealed);
@@ -86,7 +77,7 @@ function createBlockPair(
     encrypt(plain, digest) {
       const paddingLength = 8 - ((plain.length + MAC_SIZE) % 8);
       const padding = new Uint8Array(paddingLength).fill(paddingLength);
-      const sealed = encKey.encrypt(concat(plain, padding, digest.subarray(0, MAC_SIZE)), sendIv);
+      const sealed = encKey.encrypt(concatBytes([plain, padding, digest.subarray(0, MAC_SIZE)]), sendIv);
       sendIv = sealed.slice(sealed.length - 8);
       return sealed;
     },
@@ -121,8 +112,8 @@ function createDes(enckey: Uint8Array, deckey: Uint8Array): CipherPair {
 function createTripleDes(enckey: Uint8Array, deckey: Uint8Array): CipherPair | null {
   const keys = [slideBits(enckey, 0), slideBits(enckey, 7), slideBits(deckey, 0), slideBits(deckey, 7)];
   if (keys.some((key) => !desKeyHasOddParity(key) || isDesWeakKey(key))) return null;
-  const encTriple = concat(keys[0], keys[1]);
-  const decTriple = concat(keys[2], keys[3]);
+  const encTriple = concatBytes([keys[0], keys[1]]);
+  const decTriple = concatBytes([keys[2], keys[3]]);
   return createBlockPair(
     { encrypt: (data, iv) => tripleDesCbcEncrypt(encTriple, iv, data), decrypt: () => new Uint8Array(0) },
     { encrypt: () => new Uint8Array(0), decrypt: (data, iv) => tripleDesCbcDecrypt(decTriple, iv, data) },
@@ -154,10 +145,10 @@ export function createLayerKeys(role: DigestRole, ha1: Uint8Array, keyBytes: num
   const signReceive = isServer ? SIGNING_CLIENT_SERVER : SIGNING_SERVER_CLIENT;
   const truncated = ha1.subarray(0, keyBytes);
   return {
-    encryptionKey: md5(concat(truncated, encoder.encode(sealSend))),
-    decryptionKey: md5(concat(truncated, encoder.encode(sealReceive))),
-    integritySend: md5(concat(ha1, encoder.encode(signSend))),
-    integrityReceive: md5(concat(ha1, encoder.encode(signReceive))),
+    encryptionKey: md5(concatBytes([truncated, encoder.encode(sealSend)])),
+    decryptionKey: md5(concatBytes([truncated, encoder.encode(sealReceive)])),
+    integritySend: md5(concatBytes([ha1, encoder.encode(signSend)])),
+    integrityReceive: md5(concatBytes([ha1, encoder.encode(signReceive)])),
   };
 }
 
@@ -181,10 +172,10 @@ export class DigestSecurityLayer {
 
   encode = (data: Uint8Array): SaslLayerResult => {
     const sequence = bigEndian32(this.sendSequence);
-    const mac = hmac(MD5, this.keys.integritySend, concat(sequence, data));
-    const body = this.cipher === null ? concat(data, mac.subarray(0, MAC_SIZE)) : this.cipher.encrypt(data, mac);
+    const mac = hmac(MD5, this.keys.integritySend, concatBytes([sequence, data]));
+    const body = this.cipher === null ? concatBytes([data, mac.subarray(0, MAC_SIZE)]) : this.cipher.encrypt(data, mac);
     const version = new Uint8Array([PROTOCOL_VERSION >> 8, PROTOCOL_VERSION & 0xff]);
-    const packet = concat(bigEndian32(body.length + 6), body, version, sequence);
+    const packet = concatBytes([bigEndian32(body.length + 6), body, version, sequence]);
     this.sendSequence++;
     return { rc: SaslRc.OK, data: packet };
   };
@@ -218,7 +209,7 @@ export class DigestSecurityLayer {
       opened = { message: sealed.subarray(0, sealed.length - MAC_SIZE), mac: sealed.subarray(sealed.length - MAC_SIZE) };
     }
     if (opened === null) return failure;
-    const expected = hmac(MD5, this.keys.integrityReceive, concat(sequenceBytes, opened.message));
+    const expected = hmac(MD5, this.keys.integrityReceive, concatBytes([sequenceBytes, opened.message]));
     for (let index = 0; index < MAC_SIZE; index++) {
       if (expected[index] !== opened.mac[index]) {
         this.seterror(`CMAC doesn't match at byte ${index}!`);

@@ -115,7 +115,7 @@ describe('execute vpn certificate local generate', () => {
     await fgt.executeCommand(GENERE);
 
     expect(await fgt.executeCommand(
-      'execute vpn certificate local export tftp DEMANDE demande.csr 192.168.10.10'))
+      'execute vpn certificate local export tftp DEMANDE csr demande.csr 192.168.10.10'))
       .not.toMatch(/Command fail/i);
     expect(vfs.readFile('/srv/tftp/demande.csr'))
       .toContain('-----BEGIN CERTIFICATE REQUEST-----');
@@ -125,7 +125,7 @@ describe('execute vpn certificate local generate', () => {
     const { fgt, srv, vfs } = await laboratoire();
     await fgt.executeCommand(GENERE);
     await fgt.executeCommand(
-      'execute vpn certificate local export tftp DEMANDE demande.csr 192.168.10.10');
+      'execute vpn certificate local export tftp DEMANDE csr demande.csr 192.168.10.10');
 
     await taper(srv, [
       'openssl genrsa -out /tmp/ca.key 1024',
@@ -182,7 +182,7 @@ describe('execute vpn certificate local generate', () => {
     const { fgt, vfs } = await laboratoire();
 
     expect(await fgt.executeCommand(
-      'execute vpn certificate local export tftp Fortinet_CA_SSL usine.cer 192.168.10.10'))
+      'execute vpn certificate local export tftp Fortinet_CA_SSL cer usine.cer 192.168.10.10'))
       .not.toMatch(/Command fail/i);
     expect(vfs.readFile('/srv/tftp/usine.cer')).toContain('-----BEGIN CERTIFICATE-----');
   });
@@ -191,7 +191,7 @@ describe('execute vpn certificate local generate', () => {
     const { fgt } = await laboratoire();
 
     expect(await fgt.executeCommand(
-      'execute vpn certificate local export tftp ZORGLUB x.cer 192.168.10.10'))
+      'execute vpn certificate local export tftp ZORGLUB cer x.cer 192.168.10.10'))
       .toContain('certificate "ZORGLUB" does not exist.');
   });
 });

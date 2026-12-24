@@ -97,6 +97,8 @@ function fakeFs(aliases: string | null): MailDropFileSystem & { written: Map<str
       written.set(p, append ? (written.get(p) ?? '') + content : content);
       return true;
     },
+    chown: () => true,
+    chmod: () => true,
   };
 }
 

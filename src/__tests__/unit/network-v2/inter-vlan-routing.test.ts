@@ -36,13 +36,13 @@ describe('Inter-VLAN routing (router-on-a-stick, 802.1Q subinterfaces)', () => {
       'interface GigabitEthernet0/0', 'no ip address', 'no shutdown', 'exit',
       'interface GigabitEthernet0/0.10', 'encapsulation dot1Q 10', 'ip address 10.1.10.1 255.255.255.0', 'no shutdown', 'exit',
       'interface GigabitEthernet0/0.20', 'encapsulation dot1Q 20', 'ip address 10.1.20.1 255.255.255.0', 'no shutdown', 'exit', 'end']);
-    await run(h10, ['ip link set eth0 up', 'ip addr add 10.1.10.10/24 dev eth0', 'ip route add default via 10.1.10.1']);
-    await run(h20, ['ip link set eth0 up', 'ip addr add 10.1.20.20/24 dev eth0', 'ip route add default via 10.1.20.1']);
+    await run(h10, ['sudo ip link set eth0 up', 'sudo ip addr add 10.1.10.10/24 dev eth0', 'sudo ip route add default via 10.1.10.1']);
+    await run(h20, ['sudo ip link set eth0 up', 'sudo ip addr add 10.1.20.20/24 dev eth0', 'sudo ip route add default via 10.1.20.1']);
 
-    expect(await pingOnSimulatedClock(h10, 'ping -c 2 10.1.10.1')).toContain('0% packet loss');
-    expect(await pingOnSimulatedClock(h20, 'ping -c 2 10.1.20.1')).toContain('0% packet loss');
-    expect(await pingOnSimulatedClock(h10, 'ping -c 2 10.1.20.20')).toContain('0% packet loss');
-    expect(await pingOnSimulatedClock(h20, 'ping -c 2 10.1.10.10')).toContain('0% packet loss');
+    expect(await pingOnSimulatedClock(h10, 'ping -c 2 10.1.10.1')).toMatch(/(?<![0-9])0% packet loss/);
+    expect(await pingOnSimulatedClock(h20, 'ping -c 2 10.1.20.1')).toMatch(/(?<![0-9])0% packet loss/);
+    expect(await pingOnSimulatedClock(h10, 'ping -c 2 10.1.20.20')).toMatch(/(?<![0-9])0% packet loss/);
+    expect(await pingOnSimulatedClock(h20, 'ping -c 2 10.1.10.10')).toMatch(/(?<![0-9])0% packet loss/);
 
     const arp = await r.executeCommand('show ip arp');
     expect(arp).toContain('GigabitEthernet0/0.10');

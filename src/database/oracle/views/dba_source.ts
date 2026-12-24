@@ -6,15 +6,42 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { oracleVarchar2, oracleNumber } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
 
+const UNIT_START = /^\s*create\s+(?:or\s+replace\s+)?(?:(?:non)?editionable\s+)?/i;
+const OWNER_PREFIX = /^((?:procedure|function|package(?:\s+body)?)\s+)("?[\w$#]+"?\s*\.\s*)/i;
+
+export function dictionarySourceLines(sourceLines: readonly string[]): string[] {
+  const lines = sourceLines.map(line => line.replace(/\s+$/, ''));
+  if (lines.length === 0) return lines;
+  lines[0] = lines[0].replace(UNIT_START, '').replace(OWNER_PREFIX, (_all, keyword: string, owner: string) => keyword + ' '.repeat(owner.length));
+  const last = lines.length - 1;
+  if (!lines[last].endsWith(';')) lines[last] += ';';
+  return lines;
+}
+
+const ORIGIN_CON_ID = 1;
+
 registerView({
   name: 'DBA_SOURCE',
   comment: 'PL/SQL source code',
-  query({ catalog }) {
+  query({ catalog, storage, instance }) {
     const rows: (string | number)[][] = [];
     for (const u of catalog.getStoredUnits()) {
-      for (let i = 0; i < u.sourceLines.length; i++) {
-        rows.push([u.schema, u.name, u.type, i + 1, u.sourceLines[i]]);
+      const lines = dictionarySourceLines(u.sourceLines);
+      for (let i = 0; i < lines.length; i++) {
+        rows.push([u.schema, u.name, u.type, i + 1, lines[i], ORIGIN_CON_ID]);
       }
+    }
+    const systemTriggers = instance.systemTriggers.list().map(trigger => ({ schema: trigger.owner, name: trigger.name, sourceText: trigger.sourceText }));
+    for (const trigger of [...storage.getAllTriggers(), ...systemTriggers]) {
+      if (!trigger.sourceText) continue;
+      const lines = dictionarySourceLines(trigger.sourceText.replace(/;\s*$/, '').split('\n'));
+      for (let i = 0; i < lines.length; i++) rows.push([trigger.schema, trigger.name, 'TRIGGER', i + 1, lines[i], ORIGIN_CON_ID]);
+    }
+    for (const type of [...instance.types.getObjectTypes(), ...instance.types.getCollectionTypes()]) {
+      const written = instance.types.getSource(type.owner, type.typeName);
+      if (written === undefined) continue;
+      const lines = dictionarySourceLines(written.split('\n'));
+      for (let i = 0; i < lines.length; i++) rows.push([type.owner, type.typeName, 'TYPE', i + 1, lines[i], ORIGIN_CON_ID]);
     }
     return queryResult(
       [
@@ -23,6 +50,7 @@ registerView({
         { name: 'TYPE', dataType: oracleVarchar2(12) },
         { name: 'LINE', dataType: oracleNumber(10) },
         { name: 'TEXT', dataType: oracleVarchar2(4000) },
+        { name: 'ORIGIN_CON_ID', dataType: oracleNumber(10) },
       ],
       rows
     );

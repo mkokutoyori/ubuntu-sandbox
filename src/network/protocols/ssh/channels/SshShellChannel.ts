@@ -1,4 +1,5 @@
-import { bytesToUtf8 } from '@/crypto/encoding';
+import type { CompletionItem } from '@/terminal/completion/sql/types';
+import { bytesToUtf8, concatBytes } from '@/crypto/encoding';
 import { AGENT_FORWARDING_REQUEST } from '../agent/AgentWire';
 import type { EditorKeyInput } from '@/network/devices/linux/editors/EditorKeyInput';
 import type { EditorView } from '@/network/devices/linux/editors/EditorView';
@@ -24,16 +25,6 @@ interface PendingLine {
   streaming: boolean;
 }
 
-function joinBytes(chunks: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return out;
-}
-
 const QUIET_TURNS_BEFORE_SETTLED = 12;
 
 const lineFeeds = (text: string): string => text.replace(/\r\n/g, '\n');
@@ -49,7 +40,7 @@ export class SshShellChannel
   private cols = DEFAULT_COLUMNS;
   private rows = DEFAULT_ROWS;
   private pendingLine: PendingLine | null = null;
-  private pendingComplete: ((c: string[]) => void) | null = null;
+  private pendingCompletes: Array<(c: string[]) => void> = [];
   private pendingEditor: ((v: EditorView | null) => void) | null = null;
   private editorViewHandlers: Array<(view: EditorView) => void> = [];
   private inlineHelp = false;
@@ -134,12 +125,18 @@ export class SshShellChannel
     return this.runLine(value);
   }
 
-  complete(line: string): Promise<string[]> {
+  private completionDetail: { readonly items: readonly CompletionItem[]; readonly start: number; readonly end: number } | null = null;
+
+  lastCompletionDetail(): { readonly items: readonly CompletionItem[]; readonly start: number; readonly end: number } | null {
+    return this.completionDetail;
+  }
+
+  complete(line: string, cursor?: number): Promise<string[]> {
     if (!this._isOpen || this.channel === null) return Promise.resolve([]);
     const channel = this.channel;
     return new Promise<string[]>((resolve) => {
-      this.pendingComplete = resolve;
-      void channel.request(COMPLETE_REQUEST, encodeStringPayload(line), false);
+      this.pendingCompletes.push(resolve);
+      void channel.request(COMPLETE_REQUEST, encodeStringPayload(cursor === undefined || cursor >= line.length ? line : `\u0001${JSON.stringify({ l: line, c: cursor })}`), false);
     });
   }
 
@@ -269,9 +266,10 @@ export class SshShellChannel
         this.finishLine(JSON.parse(text ?? '{}') as LineResultPayload);
         return;
       case COMPLETE_RESULT_REQUEST: {
-        const parsed = JSON.parse(text ?? '[]') as unknown[];
-        this.pendingComplete?.(parsed.filter((c): c is string => typeof c === 'string'));
-        this.pendingComplete = null;
+        const raw = JSON.parse(text ?? '[]') as unknown;
+        const reply = Array.isArray(raw) ? { c: raw as unknown[], i: undefined, s: undefined, e: undefined } : raw as { c?: unknown[]; i?: CompletionItem[]; s?: number; e?: number };
+        this.completionDetail = reply.i !== undefined && typeof reply.s === 'number' ? { items: reply.i, start: reply.s, end: reply.e ?? reply.s } : null;
+        this.pendingCompletes.shift()?.((reply.c ?? []).filter((c): c is string => typeof c === 'string'));
         return;
       }
       case EDITOR_VIEW_REQUEST: {
@@ -298,13 +296,14 @@ export class SshShellChannel
     const pending = this.pendingLine;
     this.pendingLine = null;
     if (pending === null) return;
-    const bytes = joinBytes(pending.chunks);
+    const bytes = concatBytes(pending.chunks);
     const stdout = lineFeeds(bytesToUtf8(bytes.subarray(0, summary.stdoutBytes)));
     const stderr = lineFeeds(bytesToUtf8(bytes.subarray(summary.stdoutBytes, summary.stdoutBytes + summary.stderrBytes)));
     const result: ExecResult = {
       stdout, stderr, exitCode: summary.exitCode,
       prompt: summary.prompt ?? undefined,
       nested: summary.nested,
+      nestedCompletion: summary.nestedCompletion ?? null,
       clearScreen: summary.clearScreen,
       pendingInput: summary.pendingInput ?? undefined,
       sessionEnded: summary.sessionEnded,

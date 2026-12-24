@@ -59,11 +59,14 @@ function bootOracleServer(_name: string): { srv: LinuxServer; q: (sql: string) =
 }
 
 function seedClients(q: (sql: string) => string): void {
-  q('CREATE TABLE clients (id NUMBER, nom VARCHAR2(20));');
+  q('CREATE TABLE clients (id NUMBER, nom VARCHAR2(20)) TABLESPACE users;');
   q("INSERT INTO clients VALUES (1, 'Dupont');");
   q("INSERT INTO clients VALUES (2, 'Martin');");
   q('COMMIT;');
 }
+
+const currentScn = (q: (sql: string) => string): number =>
+  Number(/\b(\d{5,})\b/.exec(q('SELECT current_scn FROM v$database;'))?.[1]);
 
 const rman = (srv: LinuxServer, script: string) =>
   sh(srv, `echo "${script}" | rman target /`);
@@ -97,13 +100,16 @@ describe('sauvegarder / detruire / restaurer referme la boucle', () => {
     seedClients(q);
     expect(rman(srv, 'BACKUP DATABASE;')).toContain('Finished backup');
 
+    const scn = currentScn(q);
     expect(q('DROP TABLE clients;')).toContain('Table dropped.');
     expect(q('SELECT COUNT(*) FROM clients;')).toContain('ORA-00942');
 
     q('SHUTDOWN IMMEDIATE');
     q('STARTUP MOUNT');
     expect(rman(srv, 'RESTORE DATABASE;')).toContain('Finished restore');
-    expect(q('ALTER DATABASE OPEN;')).toContain('Database altered.');
+    expect(q('ALTER DATABASE OPEN;')).toContain('ORA-01113');
+    rman(srv, `RECOVER DATABASE UNTIL SCN ${scn};`);
+    expect(q('ALTER DATABASE OPEN RESETLOGS;')).toContain('Database altered.');
 
     const after = q('SELECT COUNT(*) FROM clients;');
     expect(after).not.toContain('ORA-00942');
@@ -114,11 +120,13 @@ describe('sauvegarder / detruire / restaurer referme la boucle', () => {
     const { srv, q } = bootOracleServer('cyc4');
     seedClients(q);
     rman(srv, 'BACKUP DATABASE;');
+    const scn = currentScn(q);
     q('DROP TABLE clients;');
     q('SHUTDOWN IMMEDIATE');
     q('STARTUP MOUNT');
     rman(srv, 'RESTORE DATABASE;');
-    q('ALTER DATABASE OPEN;');
+    rman(srv, `RECOVER DATABASE UNTIL SCN ${scn};`);
+    q('ALTER DATABASE OPEN RESETLOGS;');
     const rows = q('SELECT nom FROM clients ORDER BY id;');
     expect(rows).toContain('Dupont');
     expect(rows).toContain('Martin');
@@ -128,12 +136,14 @@ describe('sauvegarder / detruire / restaurer referme la boucle', () => {
     const { srv, q } = bootOracleServer('cyc5');
     seedClients(q);
     rman(srv, 'BACKUP DATABASE;');
+    const scn = currentScn(q);
     q("INSERT INTO clients VALUES (3, 'Tardif');");
     q('COMMIT;');
     q('SHUTDOWN IMMEDIATE');
     q('STARTUP MOUNT');
     rman(srv, 'RESTORE DATABASE;');
-    q('ALTER DATABASE OPEN;');
+    rman(srv, `RECOVER DATABASE UNTIL SCN ${scn};`);
+    q('ALTER DATABASE OPEN RESETLOGS;');
     const rows = q('SELECT nom FROM clients ORDER BY id;');
     expect(rows).toContain('Dupont');
     expect(rows).not.toContain('Tardif');

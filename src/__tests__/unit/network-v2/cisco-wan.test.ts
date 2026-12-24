@@ -210,8 +210,8 @@ async function configureHostsStatic(hosts: any) {
   // Helper pour configurer un hôte Linux
   async function cfgLinux(pc: any, ip: string, gw: string) {
     if (!pc) return;
-    await pc.executeCommand(`ifconfig eth0 ${ip} netmask 255.255.255.0 up`);
-    await pc.executeCommand(`route add default gw ${gw}`);
+    await pc.executeCommand(`sudo ifconfig eth0 ${ip} netmask 255.255.255.0 up`);
+    await pc.executeCommand(`sudo route add default gw ${gw}`);
   }
   // Helper pour configurer un hôte Windows
   async function cfgWindows(pc: any, ip: string, mask: string, gw: string) {
@@ -297,7 +297,7 @@ async function configureDHCPServers(routers: any) {
 // Helper pour obtenir une adresse IP via DHCP sur un hôte
 async function dhcpRequest(host: LinuxPC | WindowsPC) {
   if (host instanceof LinuxPC) {
-    await host.executeCommand('dhclient eth0');
+    await host.executeCommand('sudo dhclient eth0');
     // Attendre que l'IP soit attribuée (simulation)
     await new Promise(resolve => setTimeout(resolve, 100));
   } else {
@@ -402,8 +402,8 @@ describe('DHCP', () => {
     const ipBefore = (await linuxHost.executeCommand('ifconfig eth0')).match(/192\.168\.2\.\d+/)?.[0];
     expect(ipBefore).toBeDefined();
     // Forcer le renouvellement
-    await linuxHost.executeCommand('dhclient -r eth0');
-    await linuxHost.executeCommand('dhclient eth0');
+    await linuxHost.executeCommand('sudo dhclient -r eth0');
+    await linuxHost.executeCommand('sudo dhclient eth0');
     const ipAfter = (await linuxHost.executeCommand('ifconfig eth0')).match(/192\.168\.2\.\d+/)?.[0];
     expect(ipAfter).toBe(ipBefore); // même IP normalement
   });
@@ -440,7 +440,7 @@ describe('ARP', () => {
 
   it('devrait ajouter une entrée ARP statique sur Linux', async () => {
     const pc = topology.hosts.lan3[0] as LinuxPC;
-    await pc.executeCommand('arp -s 192.168.3.100 aa:bb:cc:dd:ee:ff');
+    await pc.executeCommand('sudo arp -s 192.168.3.100 aa:bb:cc:dd:ee:ff');
     const arp = await pc.executeCommand('arp -n');
     expect(arp).toContain('192.168.3.100');
     expect(arp).toContain('aa:bb:cc:dd:ee:ff');
@@ -482,14 +482,14 @@ describe('Ping', () => {
     const pc2 = topology.hosts.lan1[1] as LinuxPC;
     const result = await pingOnSimulatedClock(pc1, 'ping -c 2 192.168.1.2');
     expect(result).toContain('2 packets transmitted');
-    expect(result).toContain('0% packet loss');
+    expect(result).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('devrait réussir un ping inter-LAN (LAN1 -> LAN2)', async () => {
     const pc1 = topology.hosts.lan1[0] as LinuxPC;
     const pc4 = topology.hosts.lan2[0] as LinuxPC;
     const result = await pingOnSimulatedClock(pc1, 'ping -c 2 192.168.2.1');
-    expect(result).toContain('0% packet loss');
+    expect(result).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('devrait réussir un ping inter-LAN depuis Windows', async () => {
@@ -586,7 +586,7 @@ describe('Scénarios combinés', () => {
     const dhcpIp = (await dhcpHost.executeCommand('ifconfig eth0')).match(/192\.168\.3\.\d+/)?.[0];
     expect(dhcpIp).toBeDefined();
     const result = await pingOnSimulatedClock(staticHost, `ping -c 2 ${dhcpIp}`);
-    expect(result).toContain('0% packet loss');
+    expect(result).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('vérification ARP après DHCP', async () => {

@@ -1,5 +1,6 @@
 import { nullPaddedText } from './TcpdumpHex';
 import { unsignedRelativeTime } from './TcpdumpTime';
+import { LongjmpTruncated, Truncated } from './TcpdumpTruncated';
 
 type AddressName = (address: string) => string;
 
@@ -8,10 +9,8 @@ const AUTH_BYTES = 8;
 const OPCODES: readonly string[] = ['hello', 'coup', 'resign'];
 const STATES: Readonly<Record<number, string>> = { 0: 'initial', 1: 'learn', 2: 'listen', 4: 'speak', 8: 'standby', 16: 'active' };
 
-class Truncated extends Error {}
-
 function u8(bytes: readonly number[], at: number): number {
-  if (at >= bytes.length) throw new Truncated();
+  if (at >= bytes.length) throw new LongjmpTruncated();
   return bytes[at];
 }
 

@@ -32,6 +32,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
+const q = (text: string): string => text.replace(/[\u2018\u2019]/g, "'");
 
 type Sh = { executeCommand(line: string): Promise<string> };
 
@@ -417,6 +418,6 @@ describe('find evaluates what it accepts and refuses what it cannot parse, like 
   it.each(CASES.map((row) => [row[0], row] as const))('find %s', async (_name, row) => {
     const machine = await lab();
     await machine.executeCommand('cd /tmp/ff; rm -rf ./*; ' + SETUP);
-    expect(normalise(await machine.executeCommand(`cd /tmp/ff; find ${row[0]} 2>&1; echo "[$?]"`))).toBe(row[1]);
+    expect(q(normalise(await machine.executeCommand(`cd /tmp/ff; find ${row[0]} 2>&1; echo "[$?]"`)))).toBe(row[1]);
   });
 });

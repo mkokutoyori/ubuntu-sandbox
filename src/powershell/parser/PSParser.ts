@@ -76,7 +76,13 @@ const BAREWORD_LEADERS: ReadonlySet<PSTokenType> = new Set([
 const BAREWORD_GLUE: ReadonlySet<PSTokenType> = new Set([
   PSTokenType.MODULO, PSTokenType.MULTIPLY, PSTokenType.DIVIDE,
   PSTokenType.DOT, PSTokenType.RANGE, PSTokenType.WORD, PSTokenType.NUMBER,
-  PSTokenType.MINUS,
+  PSTokenType.MINUS, PSTokenType.PLUS, PSTokenType.INCREMENT, PSTokenType.DECREMENT,
+  PSTokenType.LBRACKET, PSTokenType.RBRACKET,
+]);
+
+const VARIABLE_TEXT_GLUE: ReadonlySet<PSTokenType> = new Set([
+  PSTokenType.MODULO, PSTokenType.MULTIPLY, PSTokenType.DIVIDE, PSTokenType.WORD, PSTokenType.MINUS, PSTokenType.PLUS,
+  PSTokenType.VARIABLE, PSTokenType.STRING_SINGLE, PSTokenType.STRING_DOUBLE,
 ]);
 
 export class PSParser {
@@ -464,8 +470,7 @@ export class PSParser {
   }
 
   private parseCommandPipelineOnRight(pos: SourcePosition): PSExpression {
-    const commands: PSCommand[] = [this.parseCommand()];
-    while (this.check(PSTokenType.PIPE)) { this.advance(); commands.push(this.parseCommand()); }
+    const commands = this.parsePipelineTail([this.parseCommand()]);
     const redirections = this.parseRedirections();
     return { type: 'PipelineExpression', pipeline: makePipeline(commands, pos), redirections, position: pos };
   }
@@ -515,18 +520,21 @@ export class PSParser {
   private parsePipeline(): PSPipeline {
     const pos = this.pos_();
     if (this.check(PSTokenType.PIPE)) throw new PSParserError('An empty pipe element is not allowed.', pos, 1, 'EmptyPipeElement');
-    const commands: PSCommand[] = [this.parseCommand()];
+    return makePipeline(this.parsePipelineTail([this.parseCommand()]), pos);
+  }
+
+  private parsePipelineTail(commands: PSCommand[]): PSCommand[] {
     while (this.check(PSTokenType.PIPE)) {
-      this.advance(); // consume |
-      this.skipTerminators();
+      this.advance();
+      this.skipNewlinesOnly();
       commands.push(this.parseLaterPipelineElement());
     }
-    return makePipeline(commands, pos);
+    return commands;
   }
 
   private parseLaterPipelineElement(): PSCommand {
     const position = this.pos_();
-    if (this.isAtEnd() || this.check(PSTokenType.PIPE)) throw new PSParserError('An empty pipe element is not allowed.', position, 1, 'EmptyPipeElement');
+    if (this.isAtEnd() || this.check(PSTokenType.PIPE) || this.check(PSTokenType.SEMICOLON)) throw new PSParserError('An empty pipe element is not allowed.', position, 1, 'EmptyPipeElement');
     const command = this.parseCommand();
     const kind = command.name.type as string;
     if (kind === 'LiteralExpression' || kind === 'SubExpression' || kind === 'ArrayExpression' || kind === 'HashtableExpression') {
@@ -779,17 +787,8 @@ export class PSParser {
             || suite.type === PSTokenType.MINUS);
       if (glued) return this.parseBareword(false);
     }
-    if (tok.type === PSTokenType.WORD) {
-      const nt = this.peekAt(1)?.type;
-      const postfixFollows =
-        nt === PSTokenType.DOT ||
-        nt === PSTokenType.LBRACKET ||
-        nt === PSTokenType.LPAREN ||
-        nt === PSTokenType.INCREMENT ||
-        nt === PSTokenType.DECREMENT;
-      const arraySuffix = nt === PSTokenType.LBRACKET && this.peekAt(2)?.type === PSTokenType.RBRACKET;
-      if (!postfixFollows || arraySuffix) return this.parseBareword(false);
-    }
+    if (tok.type === PSTokenType.VARIABLE && this.variableGluedToText(tok)) return this.parseBareword(false, false, true);
+    if (tok.type === PSTokenType.WORD) return this.parseBareword(false);
     return this.parsePostfixExpression();
   }
 
@@ -800,52 +799,65 @@ export class PSParser {
     return makeRange(left, end, left.position);
   }
 
-  private parseBareword(withRange: boolean, dashed = false): PSExpression {
+  private variableReference(token: { readonly value: string }): string {
+    return /^[A-Za-z_?][\w:?]*$/.test(token.value) ? `$${token.value}` : `\${${token.value}}`;
+  }
+
+  private variableGluedToText(variable: { readonly value: string; readonly end?: number; readonly position: { readonly offset: number } }): boolean {
+    const suite = this.peekAt(1);
+    if (suite === undefined) return false;
+    const end = variable.end ?? variable.position.offset + this.variableReference(variable).length;
+    return suite.position.offset === end && VARIABLE_TEXT_GLUE.has(suite.type);
+  }
+
+  private parseBareword(withRange: boolean, dashed = false, variableHead = false): PSExpression {
     const pos = this.pos_();
     const head = this.advance();
     // A bareword stands for itself, so it carries the spelling typed —
     // `Data` used as an argument is the string `Data`, not the `data`
     // keyword the lexer normalized for statement position.
-    let value = dashed ? `-${tokenText(head)}` : tokenText(head);
-    let prevEnd = dashed ? head.end ?? head.position.offset + head.value.length + 1 : head.position.offset + head.value.length;
-    let expandable = false;
+    const parts: Array<{ readonly text: string; readonly expandable: boolean }> = [
+      variableHead
+        ? { text: this.variableReference(head), expandable: true }
+        : { text: dashed ? `-${tokenText(head)}` : tokenText(head), expandable: false },
+    ];
+    let prevEnd = head.end ?? head.position.offset + (variableHead ? this.variableReference(head).length : head.value.length + (dashed ? 1 : 0));
     for (;;) {
       const nxt = this.peek();
       if (nxt.position.offset !== prevEnd) break;
       if (nxt.type === PSTokenType.VARIABLE) {
         const text = /^[A-Za-z_?][\w:?]*$/.test(nxt.value) ? `$${nxt.value}` : `\${${nxt.value}}`;
-        value += text;
-        expandable = true;
+        parts.push({ text, expandable: true });
         this.advance();
-        prevEnd = nxt.position.offset + text.length;
+        prevEnd = nxt.end ?? nxt.position.offset + text.length;
         continue;
       }
       if (nxt.type === PSTokenType.ASSIGN) {
-        value += '=';
+        parts.push({ text: '=', expandable: false });
         this.advance();
-        if (!dashed) break;
-        prevEnd = nxt.position.offset + 1;
+        prevEnd = nxt.end ?? nxt.position.offset + 1;
         continue;
       }
       if (nxt.type === PSTokenType.RANGE && !withRange) break;
-      if (nxt.type === PSTokenType.STRING_SINGLE
-          || (nxt.type === PSTokenType.STRING_DOUBLE && !/[$`]/.test(nxt.value))) {
-        value += nxt.value;
+      if (nxt.type === PSTokenType.STRING_SINGLE || nxt.type === PSTokenType.STRING_DOUBLE) {
+        parts.push({ text: nxt.value, expandable: nxt.type === PSTokenType.STRING_DOUBLE && /[$`]/.test(nxt.value) });
         this.advance();
         break;
       }
       if (nxt.type === PSTokenType.LBRACKET && this.peekAt(1)?.type === PSTokenType.RBRACKET
           && this.peekAt(1)!.position.offset === nxt.position.offset + 1) {
-        value += '[]';
+        parts.push({ text: '[]', expandable: false });
         this.advance();
         this.advance();
         break;
       }
       if (!BAREWORD_GLUE.has(nxt.type)) break;
-      value += tokenText(nxt);
+      parts.push({ text: tokenText(nxt), expandable: false });
       this.advance();
-      prevEnd = nxt.position.offset + nxt.value.length;
+      prevEnd = nxt.end ?? nxt.position.offset + nxt.value.length;
     }
+    const expandable = parts.some((part) => part.expandable);
+    const value = parts.map((part) => (expandable && !part.expandable ? part.text.replace(/[`$]/g, '`$&') : part.text)).join('');
     return makeLiteral(value, value, expandable ? 'expandable' : 'string', pos);
   }
 
@@ -857,7 +869,7 @@ export class PSParser {
       const pos = this.pos_();
       const op = this.advance().value as PSRedirectionOp;
       let target: PSExpression | null = null;
-      if (!op.includes('&') && this.canStartExpression()) target = this.parsePrimaryExpression();
+      if (!op.includes('&') && this.canStartExpression()) target = this.parseCommandArgumentAtom();
       result.push(makeRedirection(op, target, pos));
     }
     return result;
@@ -969,8 +981,7 @@ export class PSParser {
         takeParameters();
       }
       const firstCmd = this.withSpan(makeCommand(first, params, args, pos, sequence), pos.offset);
-      const cmds = [firstCmd];
-      while (this.check(PSTokenType.PIPE)) { this.advance(); cmds.push(this.parseCommand()); }
+      const cmds = this.parsePipelineTail([firstCmd]);
       const redirections = this.parseRedirections();
       return { type: 'PipelineExpression', pipeline: makePipeline(cmds, pos), redirections, position: pos };
     }
@@ -1018,12 +1029,7 @@ export class PSParser {
 
   /** Given a head expression already parsed, continues consuming | commands. */
   private continuePipeline(head: PSExpression, pos: SourcePosition): PSPipelineExpression {
-    const firstCmd = makeCommand(head, [], [], head.position);
-    const commands: PSCommand[] = [firstCmd];
-    while (this.check(PSTokenType.PIPE)) {
-      this.advance();
-      commands.push(this.parseLaterPipelineElement());
-    }
+    const commands = this.parsePipelineTail([makeCommand(head, [], [], head.position)]);
     const pipeline = makePipeline(commands, pos);
     return { type: 'PipelineExpression', pipeline, position: pos };
   }
@@ -1186,7 +1192,7 @@ export class PSParser {
         this.advance();
         defaultBody = this.parseScriptBlock();
       } else {
-        const pattern = this.parseExpression();
+        const pattern = this.check(PSTokenType.WORD) ? this.parseBareword(false) : this.parseExpression();
         const body = this.parseScriptBlock();
         clauses.push({ pattern, body });
       }
@@ -2093,7 +2099,7 @@ export class PSParser {
       this.skipTerminators();
       const elements: PSStatement[] = [];
       const prevInsideArray = this.insideArrayLiteral;
-      this.insideArrayLiteral = true;
+      this.insideArrayLiteral = false;
       try {
         while (!this.check(PSTokenType.RPAREN) && !this.isAtEnd()) {
           elements.push(this.parseStatement());

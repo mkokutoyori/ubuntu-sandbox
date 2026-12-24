@@ -83,7 +83,7 @@ import type { PkiTrustpoint } from '../router/security/CiscoSecurityConfig';
 import { exportTrustpointPem, exportTrustpointPkcs12, parseTrustpointPem, parseTrustpointPkcs12, installTrustpointPem, passphraseProblem, type PemImport } from '../router/pki/TrustpointPem';
 import { parseTftpUrl, tftpGet, tftpPut, TFTP_NO_HOST } from './cisco/CiscoTftpCopy';
 import type { CommandInteractionPlan } from '@/shell/interaction/CommandInteraction';
-import { bytesToBinaryString, binaryStringToBytes } from '@/crypto/encoding';
+import { bytesToFileText, fileTextByteLength, fileTextToBytes } from '@/crypto/encoding';
 import type { TftpEndpoint } from '@/network/tftp/types';
 import type { PromptMap } from './PromptBuilder';
 import { CISCO_IOS_PROMPTS } from './PromptBuilder';
@@ -145,12 +145,14 @@ import {
   natConfigFamily, natStaticErrorMessage, networkPrefixLength,
 } from '@/cli/commands/nat/natConfigFamily';
 import { natClearFamily } from '@/cli/commands/nat/natClearFamily';
+import { distinctOutput, parseSubinterfaceRange, type SegmentPlage } from './cli/interfaceRange';
 import { natShowFamily } from '@/cli/commands/nat/natShowFamily';
 import { showIpOspfNeighbor, routerIpRouteView } from './cisco/CiscoOspfCommands';
 import {
   type CiscoShellMode, type CiscoShellContext,
   buildConfigCommands, buildConfigIfCommands, configIfSpecs, dhcpGlobalSpecs,
   registerInterfaceEntry, INTERFACE_TYPES, typesInterfaceEnMotsCles, NOM_INTERFACE_TAPE,
+  INTERFACE_RANGE_KEYWORD, ROUTER_RANGE_TYPES, interfaceRangeKeyword, openSubinterface,
 } from './cisco/CiscoConfigCommands';
 import {
   dhcpPoolSpecs,
@@ -167,7 +169,7 @@ import {
   buildNamedStdACLCommands, buildNamedExtACLCommands,
   buildIPv6ACLGlobalCommands,
   aclShowSpecs,
-  parseCiscoAce, texteDeRemarque, standardAclHost, extendedAclHost, ipv6AclHost,
+  parseCiscoAce, aceAlreadyListed, texteDeRemarque, standardAclHost, extendedAclHost, ipv6AclHost,
   type NamedAclEditContext,
 } from './cisco/CiscoAclCommands';
 import { aclStandardSpecs } from './cisco/aclStandardSpecs';
@@ -713,7 +715,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
           pattern: NOM_INTERFACE_TAPE,
           literal: 'IFACE', alternatives: INTERFACE_TYPES,
         }),
-        keywordsFor: () => typesInterfaceEnMotsCles(INTERFACE_TYPES),
+        keywordsFor: () => [...typesInterfaceEnMotsCles(INTERFACE_TYPES), interfaceRangeKeyword(ROUTER_RANGE_TYPES)],
       }));
   }
 
@@ -739,7 +741,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
           undo: (_s: unknown, args: Record<string, string>) => retirer(args.interface),
         };
       }
-      if (spec.path.length === 3 && mots.length === 2) {
+      if (spec.path.length === 3 && mots.length === 2 && mots[1] !== INTERFACE_RANGE_KEYWORD.keyword) {
         return {
           ...spec, undoDescription,
           undo: (_s: unknown, args: Record<string, string>) =>
@@ -1294,7 +1296,6 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
   }
 
   // ─── Router-specific state ───────────────────────────────────────
-  private selectedInterface: string | null = null;
   /** Real config-driven HSRP/VRRP/GLBP state (router-only; L2 switches none). */
   private get fhrp(): FhrpRepository { return this.d().getFhrpRepository(); }
   private readonly keyChains = new KeyChainRepository();
@@ -1340,9 +1341,11 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
 
   private aclHeadHost(): AclHeadHost {
     const entree = (id: number, action: 'permit' | 'deny', queue: string): string => {
-      const parsed = parseCiscoAce(
-        queue.split(/\s+/).filter(Boolean), IOS_ACL_NUMBERING(id));
+      const type = IOS_ACL_NUMBERING(id);
+      const parsed = parseCiscoAce(queue.split(/\s+/).filter(Boolean), type);
       if ('error' in parsed) return parsed.error;
+      const acl = this.d()._getAccessListsInternal().find(a => a.id === id);
+      if (aceAlreadyListed(acl, type, action, parsed.opts)) return '';
       this.d().addAccessListEntry(id, action, parsed.opts);
       return '';
     };
@@ -1719,7 +1722,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         if (!trustpoint) return `% Trustpoint ${name} not configured`;
         const exported = exportTrustpointPkcs12(trustpoint, phrase);
         if ('error' in exported) return exported.error;
-        this._pendingAsync = this.writeUrl(destination, bytesToBinaryString(exported.bytes));
+        this._pendingAsync = this.writeUrl(destination, bytesToFileText(exported.bytes));
         return '';
       },
       importPkcs12: (name, source, phrase) => {
@@ -1729,7 +1732,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
         if (problem) return problem;
         this._pendingAsync = this.readUrl(source).then((read) => {
           if ('error' in read) return read.error;
-          const imported = parseTrustpointPkcs12(binaryStringToBytes(read.text), phrase);
+          const imported = parseTrustpointPkcs12(fileTextToBytes(read.text), phrase);
           return this.installImported(router(), name, imported, false, '% PKCS12 import succeeded.');
         });
         return '';
@@ -1903,7 +1906,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       return tftpPut(endpoint, target, text);
     }
     if (/^[a-z]+:\/\//i.test(url) && !/^(flash|nvram|bootflash):/i.test(url)) return this.copieReseauIndisponible(url);
-    if (this.fs().freeBytes() < text.length) return `%Error writing ${url} (No space left on device)`;
+    if (this.fs().freeBytes() < fileTextByteLength(text)) return `%Error writing ${url} (No space left on device)`;
     this.fs().write(url, text);
     return `% PEM files export succeeded.`;
   }
@@ -1982,7 +1985,11 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
       router.getTrackService().isUp(parseInt(trackId, 10)));
     this.attachDebugSource((router as unknown as { getDebugService?: () => { subscribe(l: (line: string) => void): () => void } }).getDebugService?.());
     if (rawInput.trim() === '' && !this.isCollectingBanner()) return this.drainDebugConsole();
-    return this.executeOnDevice(router, rawInput);
+    if (!this.isSpreadOverRange(rawInput)) return this.executeOnDevice(router, rawInput);
+    const outputs = this.spreadOverRange(router, rawInput);
+    return outputs.every((output): output is string => typeof output === 'string')
+      ? distinctOutput(outputs)
+      : Promise.all(outputs).then(distinctOutput);
   }
 
   getPrompt(router: Router): string {
@@ -1998,7 +2005,24 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
   override getMode(): CiscoShellMode { return this.mode as CiscoShellMode; }
 
   getSelectedInterface(): string | null { return this.selectedInterface; }
-  setSelectedInterface(iface: string | null): void { this.selectedInterface = iface; }
+  setSelectedInterface(iface: string | null): void {
+    this.selectedInterface = iface;
+    this.selectedInterfaceRange = iface === null ? [] : [iface];
+    this.interfaceRangeMode = false;
+  }
+  getSelectedInterfaceRange(): string[] { return [...this.selectedInterfaceRange]; }
+
+  protected override rangeSegmentMembers(segment: SegmentPlage): string[] | string {
+    const range = parseSubinterfaceRange(segment);
+    if (!range) return super.rangeSegmentMembers(segment);
+    const members: string[] = [];
+    for (let index = range.first; index <= range.last; index++) {
+      const name = openSubinterface(this, `${range.parent}.${index}`);
+      if (!name) return '% Invalid interface range.';
+      members.push(name);
+    }
+    return members;
+  }
 
   getSelectedDHCPPool(): string | null { return this.selectedDHCPPool; }
   setSelectedDHCPPool(pool: string | null): void { this.selectedDHCPPool = pool; }
@@ -2078,7 +2102,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     return {
       mode: this.mode,
       selectedInterface: this.selectedInterface,
-      selectedInterfaceRange: [],
+      selectedInterfaceRange: [...this.selectedInterfaceRange],
+      interfaceRangeMode: this.interfaceRangeMode,
       selectedVlan: null,
       selectedArpAcl: null,
       selectedAccessMap: null,
@@ -2126,6 +2151,8 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
     this.activeParserView = s.activeParserView ?? null;
     this.adopterUtilisateurDeSession(s.sessionUser ?? null);
     this.selectedInterface = s.selectedInterface;
+    this.selectedInterfaceRange = [...s.selectedInterfaceRange];
+    this.interfaceRangeMode = s.interfaceRangeMode ?? false;
     this.selectedRoutingProto = s.selectedRoutingProto as typeof this.selectedRoutingProto;
     this.selectedTrack = s.selectedTrack;
     this.selectedIpSla = s.selectedIpSla;
@@ -2231,23 +2258,11 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
    * manœuvre : elle est là, elle n'est simplement pas chargée, et c'est
    * pourquoi on la relit ensuite par `copy startup-config running-config`.
    */
-  private reloadFromNvram(device: Router): void {
+  protected override loadStartupConfigAtBoot(device: Router): boolean {
     device._resetConfigurableStateForReload();
-    if (this.bootIgnoresStartupConfig(device)) return;
-    device._restoreStartupConfig();
-  }
-
-  protected override performImmediateReload(): string {
-    const out = super.performImmediateReload();
-    this.reloadFromNvram(this.d());
+    if (this.bootIgnoresStartupConfig(device)) return false;
     if (this.startupAliases) this.aliases.restore(this.startupAliases);
-    return out;
-  }
-
-  protected override performScheduledReload(device: Router): void {
-    super.performScheduledReload(device);
-    this.reloadFromNvram(device);
-    if (this.startupAliases) this.aliases.restore(this.startupAliases);
+    return device._restoreStartupConfig();
   }
 
   // `cmdExit` n'est PAS redefinie ici : la copie qui s'y trouvait ne
@@ -2361,6 +2376,7 @@ export class CiscoIOSShell extends CiscoShellBase<Router> implements IRouterShel
   protected clearFields(fields: string[]): void {
     for (const f of fields) {
       if (f === 'selectedInterface') this.selectedInterface = null;
+      if (f === 'selectedInterfaceRange') { this.selectedInterfaceRange = []; this.interfaceRangeMode = false; }
       if (f === 'selectedParserView') this.selectedParserView = null;
       if (f === 'selectedDHCPPool') this.selectedDHCPPool = null;
       if (f === 'selectedTrack') this.selectedTrack = null;

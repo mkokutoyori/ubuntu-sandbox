@@ -48,7 +48,7 @@ interface Lab {
   server: LinuxServer;
 }
 
-function buildLab(): Lab {
+async function buildLab(): Promise<Lab> {
   const attacker = new LinuxPC('linux-pc', 'attacker', 0, 0);
   const admin = new LinuxPC('linux-pc', 'admin', 0, 0);
   const server = new LinuxServer('linux-server', 'srv', 0, 0);
@@ -63,6 +63,7 @@ function buildLab(): Lab {
   um.setPassword('alice', 'correct-horse-battery-staple');
   um.useradd('bob', { m: true, s: '/bin/bash' });
   um.setPassword('bob', 'admin-legit-pw');
+  await server.executeCommand('apt install -y fail2ban');
   return { attacker, admin, server };
 }
 
@@ -84,7 +85,7 @@ function extractIsoTimestamps(journalOutput: string): number[] {
 describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pour reconstruction d\'incident', () => {
   describe('Acte 1 — force brute SSH depuis une machine externe et bannissement Fail2ban', () => {
     it('chaque tentative échouée journalise "Failed password for <user> from <ip> port <port> ssh2" dans auth.log', async () => {
-      const { attacker, server } = buildLab();
+      const { attacker, server } = await buildLab();
       for (let i = 0; i < 3; i++) {
         await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.10 whoami');
       }
@@ -94,7 +95,7 @@ describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pou
     });
 
     it('le seuil de tentatives échouées franchi déclenche le ban, cohérent entre auth.log et le seuil Fail2ban configuré', async () => {
-      const { attacker, server } = buildLab();
+      const { attacker, server } = await buildLab();
       for (let i = 0; i < 5; i++) {
         await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.10 whoami');
       }
@@ -105,7 +106,7 @@ describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pou
     });
 
     it('le bannissement est tracé à la fois dans /var/log/fail2ban.log et journalctl -u fail2ban', async () => {
-      const { attacker, server } = buildLab();
+      const { attacker, server } = await buildLab();
       for (let i = 0; i < 5; i++) {
         await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.10 whoami');
       }
@@ -119,7 +120,7 @@ describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pou
 
   describe('Acte 2 — connexion SSH réussie puis reconfiguration réseau', () => {
     it('la connexion réussie d\'un compte autorisé est tracée dans auth.log ET journalctl -u ssh', async () => {
-      const { admin, server } = buildLab();
+      const { admin, server } = await buildLab();
       const out = await admin.executeCommand('sshpass -p admin-legit-pw ssh bob@10.0.1.11 whoami');
       expect(out).toMatch(/^bob\s*$/m);
 
@@ -130,8 +131,8 @@ describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pou
       expect(journal).toMatch(/Accepted password for bob from 10\.0\.1\.30/);
     });
 
-    it('une reconfiguration réseau appliquée par systemd-networkd est tracée dans journalctl -u systemd-networkd, indépendamment des événements SSH', async () => {
-      const { server } = buildLab();
+    it('a networkd restart that applies a new address is traced by the systemd job lines, the address itself only at debug level', async () => {
+      const { server } = await buildLab();
       const netplanYaml = [
         'network:',
         '  version: 2',
@@ -146,8 +147,10 @@ describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pou
       await server.executeCommand(`sed -i 's/10.0.1.11/10.0.1.99/' /etc/netplan/01-netcfg.yaml`);
       await server.executeCommand('systemctl restart systemd-networkd');
 
+      expect(await server.executeCommand('ip -4 addr show eth1')).toMatch(/inet 10\.0\.1\.99\/24/);
       const journal = await server.executeCommand('journalctl -u systemd-networkd');
-      expect(journal).toMatch(/eth1.*10\.0\.1\.99/);
+      expect(journal).toContain('Started Network Configuration.');
+      expect(journal).not.toMatch(/10\.0\.1\.99/);
 
       const sshJournal = await server.executeCommand('journalctl -u ssh');
       expect(sshJournal).not.toMatch(/10\.0\.1\.99/);
@@ -156,7 +159,7 @@ describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pou
 
   describe('Acte 3 — règle iptables autorisant un port précédemment bloqué', () => {
     it('le port refusé devient joignable après la nouvelle règle, corrélé aux compteurs et à iptables-save', async () => {
-      const { admin, server } = buildLab();
+      const { admin, server } = await buildLab();
       await server.executeCommand('iptables -A INPUT -p tcp --dport 8080 -j DROP');
 
       const before = await admin.executeCommand('nc -zv 10.0.1.11 8080');
@@ -174,7 +177,7 @@ describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pou
 
   describe('Corrélation temporelle croisée — reconstruction de la chronologie de l\'incident', () => {
     it('les horodatages de auth.log, fail2ban.log et journalctl -u fail2ban restent cohérents à moins d\'une seconde pour le même événement de ban', async () => {
-      const { attacker, server } = buildLab();
+      const { attacker, server } = await buildLab();
       for (let i = 0; i < 5; i++) {
         await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.10 whoami');
       }
@@ -195,7 +198,7 @@ describe('Scénario 6 — Corrélation croisée auth.log / syslog / journald pou
     });
 
     it('chaque acte de l\'incident est reconstituable en fusionnant au moins deux sources indépendantes, triées par horodatage', async () => {
-      const { attacker, admin, server } = buildLab();
+      const { attacker, admin, server } = await buildLab();
 
       for (let i = 0; i < 5; i++) {
         await attacker.executeCommand('sshpass -p WRONG ssh alice@10.0.0.10 whoami');

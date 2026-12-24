@@ -1,0 +1,788 @@
+{
+ "reference": "Oracle Database Free 23.26.4 (container-registry.oracle.com/database/free), pluggable database FREEPDB1",
+ "corpus": [
+  {
+   "id": 1,
+   "kind": "ddl",
+   "sql": "CREATE USER zz3 IDENTIFIED BY \"Zz3_pass_123\" QUOTA 1M ON users"
+  },
+  {
+   "id": 2,
+   "kind": "ddl",
+   "sql": "GRANT CREATE SESSION, CREATE TABLE TO zz3"
+  },
+  {
+   "id": 3,
+   "kind": "ddl",
+   "sql": "CREATE USER zz3 IDENTIFIED BY x"
+  },
+  {
+   "id": 4,
+   "kind": "ddl",
+   "sql": "ALTER USER zz3 IDENTIFIED BY \"short\""
+  },
+  {
+   "id": 5,
+   "kind": "ddl",
+   "sql": "ALTER USER zz3 QUOTA UNLIMITED ON users"
+  },
+  {
+   "id": 6,
+   "kind": "ddl",
+   "sql": "ALTER USER zz3 QUOTA 0 ON users"
+  },
+  {
+   "id": 7,
+   "kind": "ddl",
+   "sql": "ALTER USER zz3 DEFAULT TABLESPACE nosuchts"
+  },
+  {
+   "id": 8,
+   "kind": "ddl",
+   "sql": "ALTER USER zz3 TEMPORARY TABLESPACE users"
+  },
+  {
+   "id": 9,
+   "kind": "ddl",
+   "sql": "ALTER USER nosuchuser ACCOUNT LOCK"
+  },
+  {
+   "id": 10,
+   "kind": "ddl",
+   "sql": "ALTER USER zz3 ACCOUNT UNLOCK"
+  },
+  {
+   "id": 11,
+   "kind": "ddl",
+   "sql": "ALTER USER zz3 PROFILE nosuchprofile"
+  },
+  {
+   "id": 12,
+   "kind": "ddl",
+   "sql": "CREATE PROFILE zzp3 LIMIT PASSWORD_REUSE_MAX 2 PASSWORD_REUSE_TIME 10"
+  },
+  {
+   "id": 13,
+   "kind": "ddl",
+   "sql": "CREATE PROFILE zzp3 LIMIT SESSIONS_PER_USER 5"
+  },
+  {
+   "id": 14,
+   "kind": "ddl",
+   "sql": "CREATE PROFILE zzp4 LIMIT NOSUCHLIMIT 5"
+  },
+  {
+   "id": 15,
+   "kind": "ddl",
+   "sql": "CREATE PROFILE zzp4 LIMIT FAILED_LOGIN_ATTEMPTS UNLIMITED PASSWORD_LIFE_TIME DEFAULT SESSIONS_PER_USER 0"
+  },
+  {
+   "id": 16,
+   "kind": "ddl",
+   "sql": "ALTER PROFILE zzp3 LIMIT SESSIONS_PER_USER 3"
+  },
+  {
+   "id": 17,
+   "kind": "ddl",
+   "sql": "ALTER PROFILE nosuch LIMIT SESSIONS_PER_USER 3"
+  },
+  {
+   "id": 18,
+   "kind": "ddl",
+   "sql": "DROP PROFILE default"
+  },
+  {
+   "id": 19,
+   "kind": "query",
+   "sql": "SELECT profile, resource_name, limit FROM dba_profiles WHERE profile = 'ZZP3' AND resource_name IN ('SESSIONS_PER_USER','PASSWORD_REUSE_MAX','PASSWORD_REUSE_TIME','FAILED_LOGIN_ATTEMPTS') ORDER BY resource_name"
+  },
+  {
+   "id": 20,
+   "kind": "query",
+   "sql": "SELECT profile, resource_name, limit FROM dba_profiles WHERE profile = 'ZZP4' AND resource_name IN ('SESSIONS_PER_USER','FAILED_LOGIN_ATTEMPTS','PASSWORD_LIFE_TIME') ORDER BY resource_name"
+  },
+  {
+   "id": 21,
+   "kind": "ddl",
+   "sql": "CREATE ROLE zzr3 IDENTIFIED BY \"pw1\""
+  },
+  {
+   "id": 22,
+   "kind": "ddl",
+   "sql": "CREATE ROLE zzr4 NOT IDENTIFIED"
+  },
+  {
+   "id": 23,
+   "kind": "ddl",
+   "sql": "CREATE ROLE zzr5 IDENTIFIED EXTERNALLY"
+  },
+  {
+   "id": 24,
+   "kind": "ddl",
+   "sql": "GRANT zzr4 TO zzr3"
+  },
+  {
+   "id": 25,
+   "kind": "ddl",
+   "sql": "GRANT zzr3 TO zzr4"
+  },
+  {
+   "id": 26,
+   "kind": "ddl",
+   "sql": "GRANT zzr4 TO zzr4"
+  },
+  {
+   "id": 27,
+   "kind": "ddl",
+   "sql": "SET ROLE nosuchrole"
+  },
+  {
+   "id": 28,
+   "kind": "ddl",
+   "sql": "ALTER USER zz3 DEFAULT ROLE ALL"
+  },
+  {
+   "id": 29,
+   "kind": "ddl",
+   "sql": "ALTER USER zz3 DEFAULT ROLE NONE"
+  },
+  {
+   "id": 30,
+   "kind": "ddl",
+   "sql": "REVOKE zzr4 FROM zz3"
+  },
+  {
+   "id": 31,
+   "kind": "ddl",
+   "sql": "GRANT zzr4, zzr5 TO zz3"
+  },
+  {
+   "id": 32,
+   "kind": "query",
+   "sql": "SELECT role, password_required, authentication_type FROM dba_roles WHERE role IN ('ZZR3','ZZR4','ZZR5') ORDER BY role"
+  },
+  {
+   "id": 33,
+   "kind": "query",
+   "sql": "SELECT grantee, granted_role, default_role FROM dba_role_privs WHERE grantee IN ('ZZ3','ZZR3') ORDER BY 1,2"
+  },
+  {
+   "id": 34,
+   "kind": "ddl",
+   "sql": "GRANT SELECT ANY TABLE TO zz3 WITH ADMIN OPTION"
+  },
+  {
+   "id": 35,
+   "kind": "ddl",
+   "sql": "GRANT SELECT ANY TABLE TO zz3 WITH GRANT OPTION"
+  },
+  {
+   "id": 36,
+   "kind": "ddl",
+   "sql": "GRANT NOSUCHPRIV TO zz3"
+  },
+  {
+   "id": 37,
+   "kind": "ddl",
+   "sql": "GRANT ALL PRIVILEGES TO zz3"
+  },
+  {
+   "id": 38,
+   "kind": "ddl",
+   "sql": "REVOKE ALL PRIVILEGES FROM zz3"
+  },
+  {
+   "id": 39,
+   "kind": "ddl",
+   "sql": "GRANT SYSDBA TO zz3"
+  },
+  {
+   "id": 40,
+   "kind": "ddl",
+   "sql": "REVOKE SYSDBA FROM zz3"
+  },
+  {
+   "id": 41,
+   "kind": "query",
+   "sql": "SELECT username, sysdba, sysoper, sysasm, sysbackup, sysdg, syskm FROM v$pwfile_users WHERE username = 'ZZ3'"
+  },
+  {
+   "id": 42,
+   "kind": "query",
+   "sql": "SELECT username, sysdba FROM v$pwfile_users WHERE username = 'SYS'"
+  },
+  {
+   "id": 43,
+   "kind": "ddl",
+   "sql": "CREATE USER zz3x IDENTIFIED EXTERNALLY"
+  },
+  {
+   "id": 44,
+   "kind": "ddl",
+   "sql": "CREATE USER zz3y IDENTIFIED GLOBALLY AS 'CN=x'"
+  },
+  {
+   "id": 45,
+   "kind": "ddl",
+   "sql": "CREATE USER zz3z NO AUTHENTICATION"
+  },
+  {
+   "id": 46,
+   "kind": "query",
+   "sql": "SELECT username, authentication_type, external_name FROM dba_users WHERE username IN ('ZZ3X','ZZ3Y','ZZ3Z') ORDER BY 1"
+  },
+  {
+   "id": 47,
+   "kind": "ddl",
+   "sql": "ALTER USER zz3x PROXY ONLY CONNECT"
+  },
+  {
+   "id": 48,
+   "kind": "ddl",
+   "sql": "ALTER USER zz3 GRANT CONNECT THROUGH zz3x"
+  },
+  {
+   "id": 49,
+   "kind": "ddl",
+   "sql": "ALTER USER zz3 GRANT CONNECT THROUGH nosuchuser"
+  },
+  {
+   "id": 50,
+   "kind": "query",
+   "sql": "SELECT proxy, client, authentication, flags FROM dba_proxies WHERE client = 'ZZ3'"
+  },
+  {
+   "id": 51,
+   "kind": "ddl",
+   "sql": "ALTER USER zz3 REVOKE CONNECT THROUGH zz3x"
+  },
+  {
+   "id": 52,
+   "kind": "ddl",
+   "sql": "DROP USER zz3x"
+  },
+  {
+   "id": 53,
+   "kind": "ddl",
+   "sql": "DROP USER zz3y"
+  },
+  {
+   "id": 54,
+   "kind": "ddl",
+   "sql": "DROP USER zz3z"
+  },
+  {
+   "id": 55,
+   "kind": "ddl",
+   "sql": "DROP USER zz3 CASCADE"
+  },
+  {
+   "id": 56,
+   "kind": "ddl",
+   "sql": "DROP USER sys"
+  },
+  {
+   "id": 57,
+   "kind": "ddl",
+   "sql": "DROP USER nosuchuser"
+  },
+  {
+   "id": 58,
+   "kind": "ddl",
+   "sql": "DROP ROLE zzr3"
+  },
+  {
+   "id": 59,
+   "kind": "ddl",
+   "sql": "DROP ROLE zzr4"
+  },
+  {
+   "id": 60,
+   "kind": "ddl",
+   "sql": "DROP ROLE zzr5"
+  },
+  {
+   "id": 61,
+   "kind": "ddl",
+   "sql": "DROP ROLE dba"
+  },
+  {
+   "id": 62,
+   "kind": "ddl",
+   "sql": "DROP PROFILE zzp3"
+  },
+  {
+   "id": 63,
+   "kind": "ddl",
+   "sql": "DROP PROFILE zzp4"
+  }
+ ],
+ "real": {
+  "1": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "2": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "3": {
+   "error": "ORA-01920: user name 'ZZ3' conflicts with another user or role name",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "4": {
+   "error": null,
+   "message": "User altered.",
+   "header": null,
+   "rows": []
+  },
+  "5": {
+   "error": null,
+   "message": "User altered.",
+   "header": null,
+   "rows": []
+  },
+  "6": {
+   "error": null,
+   "message": "User altered.",
+   "header": null,
+   "rows": []
+  },
+  "7": {
+   "error": "ORA-00959: tablespace 'NOSUCHTS' does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "8": {
+   "error": "ORA-10615: Invalid tablespace type for temporary tablespace",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "9": {
+   "error": "ORA-01918: user 'NOSUCHUSER' does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "10": {
+   "error": null,
+   "message": "User altered.",
+   "header": null,
+   "rows": []
+  },
+  "11": {
+   "error": "ORA-02380: profile NOSUCHPROFILE does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "12": {
+   "error": null,
+   "message": "Profile created.",
+   "header": null,
+   "rows": []
+  },
+  "13": {
+   "error": "ORA-02379: profile ZZP3 already exists",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "14": {
+   "error": "ORA-02376: invalid or redundant resource",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "15": {
+   "error": "ORA-02377: invalid profile limit SESSIONS_PER_USER",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "16": {
+   "error": null,
+   "message": "Profile altered.",
+   "header": null,
+   "rows": []
+  },
+  "17": {
+   "error": "ORA-02380: profile NOSUCH does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "18": {
+   "error": "ORA-00931: missing identifier",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "19": {
+   "error": null,
+   "message": null,
+   "header": [
+    "PROFILE",
+    "RESOURCE_NAME",
+    "LIMIT"
+   ],
+   "rows": [
+    [
+     "ZZP3",
+     "FAILED_LOGIN_ATTEMPTS",
+     "DEFAULT"
+    ],
+    [
+     "ZZP3",
+     "PASSWORD_REUSE_MAX",
+     "2"
+    ],
+    [
+     "ZZP3",
+     "PASSWORD_REUSE_TIME",
+     "10"
+    ],
+    [
+     "ZZP3",
+     "SESSIONS_PER_USER",
+     "3"
+    ]
+   ]
+  },
+  "20": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "21": {
+   "error": null,
+   "message": "Role created.",
+   "header": null,
+   "rows": []
+  },
+  "22": {
+   "error": null,
+   "message": "Role created.",
+   "header": null,
+   "rows": []
+  },
+  "23": {
+   "error": null,
+   "message": "Role created.",
+   "header": null,
+   "rows": []
+  },
+  "24": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "25": {
+   "error": "ORA-28405: cannot grant secure role to a role",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "26": {
+   "error": "ORA-01934: circular role grant detected",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "27": {
+   "error": "ORA-01924: Role \"NOSUCHROLE\" not granted or does not exist.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "28": {
+   "error": null,
+   "message": "User altered.",
+   "header": null,
+   "rows": []
+  },
+  "29": {
+   "error": null,
+   "message": "User altered.",
+   "header": null,
+   "rows": []
+  },
+  "30": {
+   "error": "ORA-01951: Role \"ZZR4\" not granted to \"ZZ3\".",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "31": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "32": {
+   "error": null,
+   "message": null,
+   "header": [
+    "ROLE",
+    "PASSWORD_REQUIRED",
+    "AUTHENTICATION_TYPE"
+   ],
+   "rows": [
+    [
+     "ZZR3",
+     "YES",
+     "PASSWORD"
+    ],
+    [
+     "ZZR4",
+     "NO",
+     "NONE"
+    ],
+    [
+     "ZZR5",
+     "EXTERNAL",
+     "EXTERNAL"
+    ]
+   ]
+  },
+  "33": {
+   "error": null,
+   "message": null,
+   "header": [
+    "GRANTEE",
+    "GRANTED_ROLE",
+    "DEFAULT_ROLE"
+   ],
+   "rows": [
+    [
+     "ZZ3",
+     "ZZR4",
+     "NO"
+    ],
+    [
+     "ZZ3",
+     "ZZR5",
+     "NO"
+    ],
+    [
+     "ZZR3",
+     "ZZR4",
+     "YES"
+    ]
+   ]
+  },
+  "34": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "35": {
+   "error": "ORA-01939: invalid option specified for WITH clause in the GRANT statement",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "36": {
+   "error": "ORA-01919: Role 'NOSUCHPRIV' does not exist.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "37": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "38": {
+   "error": null,
+   "message": "Revoke succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "39": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "40": {
+   "error": null,
+   "message": "Revoke succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "41": {
+   "error": null,
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "42": {
+   "error": null,
+   "message": null,
+   "header": [
+    "USERNAME",
+    "SYSDBA"
+   ],
+   "rows": [
+    [
+     "SYS",
+     "TRUE"
+    ]
+   ]
+  },
+  "43": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "44": {
+   "error": "ORA-00439: feature not enabled: Enterprise User Security",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "45": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "46": {
+   "error": null,
+   "message": null,
+   "header": [
+    "USERNAME",
+    "AUTHENTICATION_TYPE",
+    "EXTERNAL_NAME"
+   ],
+   "rows": [
+    [
+     "ZZ3X",
+     "EXTERNAL",
+     ""
+    ],
+    [
+     "ZZ3Z",
+     "NONE",
+     ""
+    ]
+   ]
+  },
+  "47": {
+   "error": null,
+   "message": "User altered.",
+   "header": null,
+   "rows": []
+  },
+  "48": {
+   "error": null,
+   "message": "User altered.",
+   "header": null,
+   "rows": []
+  },
+  "49": {
+   "error": "ORA-01918: user 'NOSUCHUSER' does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "50": {
+   "error": "ORA-00904: \"FLAGS\": invalid identifier",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "51": {
+   "error": null,
+   "message": "User altered.",
+   "header": null,
+   "rows": []
+  },
+  "52": {
+   "error": null,
+   "message": "User dropped.",
+   "header": null,
+   "rows": []
+  },
+  "53": {
+   "error": "ORA-01918: user 'ZZ3Y' does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "54": {
+   "error": null,
+   "message": "User dropped.",
+   "header": null,
+   "rows": []
+  },
+  "55": {
+   "error": null,
+   "message": "User dropped.",
+   "header": null,
+   "rows": []
+  },
+  "56": {
+   "error": "ORA-28050: The specified database user or role cannot be dropped.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "57": {
+   "error": "ORA-01918: user 'NOSUCHUSER' does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "58": {
+   "error": null,
+   "message": "Role dropped.",
+   "header": null,
+   "rows": []
+  },
+  "59": {
+   "error": null,
+   "message": "Role dropped.",
+   "header": null,
+   "rows": []
+  },
+  "60": {
+   "error": null,
+   "message": "Role dropped.",
+   "header": null,
+   "rows": []
+  },
+  "61": {
+   "error": "ORA-28014: cannot drop administrative user or role",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "62": {
+   "error": null,
+   "message": "Profile dropped.",
+   "header": null,
+   "rows": []
+  },
+  "63": {
+   "error": "ORA-02380: profile ZZP4 does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  }
+ }
+}

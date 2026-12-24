@@ -1,0 +1,287 @@
+config system console
+set output standard
+end
+config vpn ipsec phase1-interface
+edit "P1"
+set interface "port1"
+set remote-gw 203.0.113.9
+set psksecret abc
+set proposal aes128-sha256
+set ike-version 3
+set dpd bogus
+set nattraversal maybe
+set keylife 10
+set keylife 999999
+set mode bogus
+next
+end
+config vpn ipsec phase2-interface
+edit "P2"
+set phase1name "nope"
+set proposal bogus
+set pfs maybe
+set keylifeseconds 10
+set src-addr-type bogus
+next
+end
+get vpn ipsec tunnel summary
+get vpn ipsec tunnel details
+get vpn ipsec tunnel name P1
+get vpn ipsec stats tunnel
+get vpn ipsec stats crypto
+get vpn ssl monitor
+get vpn ssl settings
+get vpn ike gateway
+get vpn ike gateway list
+diagnose vpn ike gateway list
+diagnose vpn ike gateway list name P1
+diagnose vpn ike gateway clear
+diagnose vpn ike gateway flush
+diagnose vpn ike log filter
+diagnose vpn ike log-filter dst-addr4 1.1.1.1
+diagnose vpn ike log-filter bogus
+diagnose vpn ike status
+diagnose vpn ike counts
+diagnose vpn ike config list
+diagnose vpn tunnel list
+diagnose vpn tunnel list name P1
+diagnose vpn tunnel up P1
+diagnose vpn tunnel down P1
+diagnose vpn tunnel flush P1
+diagnose vpn tunnel reset P1
+diagnose vpn tunnel bogus
+diagnose vpn ipsec status
+diagnose vpn ssl list
+diagnose vpn ssl statistics
+diagnose vpn ssl bogus
+execute vpn sslvpn del-tunnel
+execute vpn sslvpn list
+execute vpn certificate local list
+execute vpn certificate ca list
+config system sdwan
+set status enable
+set status bogus
+config zone
+edit "z1"
+next
+end
+config members
+edit 1
+set interface "port1"
+set zone "z1"
+set gateway 10.0.0.1
+set cost 10
+set cost 99999999
+set priority 0
+set priority 99999
+set volume-ratio 0
+set volume-ratio 99999
+set source 999.9.9.9
+next
+end
+config health-check
+edit "hc1"
+set server "8.8.8.8"
+set protocol bogus
+set interval 0
+set interval 99999999
+set failtime 0
+set recoverytime 0
+set members 1
+next
+end
+config service
+edit 1
+set mode bogus
+set dst "all"
+set priority-members 1
+next
+end
+end
+get system sdwan
+diagnose sys sdwan member
+diagnose sys sdwan service
+diagnose sys sdwan service 1
+diagnose sys sdwan health-check
+diagnose sys sdwan health-check hc1
+diagnose sys sdwan intf-sla-log port1
+diagnose sys sdwan zone
+diagnose sys sdwan neighbor
+diagnose sys sdwan bogus
+diagnose sys link-monitor interface
+diagnose sys link-monitor status
+diagnose sys link-monitor bogus
+config log setting
+set resolve-ip bogus
+set log-user-in-upper maybe
+set daemon-log enable
+set local-in-allow bogus
+set fwpolicy-implicit-log bogus
+end
+config log disk setting
+set status enable
+set diskfull bogus
+set max-log-file-size 0
+set max-log-file-size 99999
+set ips-archive bogus
+end
+config log memory setting
+set status enable
+set status bogus
+end
+config log syslogd setting
+set status enable
+set server 999.9.9.9
+set port 0
+set port 99999
+set mode bogus
+set facility bogus
+set format bogus
+set source-ip 999.9.9.9
+end
+config log fortianalyzer setting
+set status enable
+set server 999.9.9.9
+set upload-option bogus
+end
+config log eventfilter
+set event bogus
+set system bogus
+end
+config log threat-weight
+set level bogus
+end
+execute log list
+execute log filter
+execute log filter category 0
+execute log filter category 99
+execute log filter field bogus
+execute log filter start-line 0
+execute log filter start-line abc
+execute log filter view-lines 0
+execute log filter view-lines 9999
+execute log filter dump
+execute log filter reset
+execute log display
+execute log delete
+execute log delete-all
+execute log roll
+execute log fortianalyzer test-connectivity
+execute log bogus
+diagnose log kernel-stats
+diagnose log test
+diagnose log bogus
+diagnose test application miglogd 1
+diagnose test application bogus 1
+diagnose debug application miglogd 1
+get log setting
+get log disk setting
+get log memory setting
+get log syslogd setting
+get log eventfilter
+config user local
+edit "u1"
+set type password
+set passwd abc
+set status bogus
+set two-factor bogus
+set email-to "bad"
+set sms-phone abc
+set authtimeout 0
+set authtimeout 99999
+set auth-concurrent-override bogus
+next
+end
+config user radius
+edit "r1"
+set server 999.9.9.9
+set secret abc
+set radius-port 0
+set radius-port 99999
+set timeout 0
+set timeout 999
+set auth-type bogus
+set nas-ip 999.9.9.9
+next
+end
+config user ldap
+edit "l1"
+set server 999.9.9.9
+set port 0
+set port 99999
+set dn "dc=x"
+set type bogus
+set secure bogus
+set username "cn=a"
+set password abc
+next
+end
+config user tacacs+
+edit "t1"
+set server 999.9.9.9
+set key abc
+set port 0
+set port 99999
+set authen-type bogus
+next
+end
+config user group
+edit "g1"
+set group-type bogus
+set member "nope"
+set member "u1"
+next
+end
+config user setting
+set auth-type bogus
+set auth-timeout 0
+set auth-timeout 99999
+set auth-timeout-type bogus
+set auth-secure-http maybe
+set auth-http-basic maybe
+set auth-ports bogus
+end
+config user fsso
+edit "f1"
+set server 999.9.9.9
+set port 0
+set port 99999
+set password abc
+next
+end
+config user peer
+edit "pe1"
+set ca "nope"
+next
+end
+get user local
+get user radius
+get user ldap
+get user group
+get user setting
+show user local
+show user group
+show user radius
+diagnose firewall auth list
+diagnose firewall auth clear
+diagnose firewall auth filter
+diagnose firewall auth filter bogus
+diagnose firewall auth filter src 999.9.9.9
+diagnose test authserver radius r1 pap u1 abc
+diagnose test authserver radius bogus pap u1 abc
+diagnose test authserver ldap l1 u1 abc
+diagnose test authserver local u1 abc
+diagnose test authserver bogus
+diagnose debug authd fsso list
+diagnose debug authd fsso server-status
+diagnose debug authd fsso summary
+diagnose debug authd bogus
+diagnose user list
+diagnose user local list
+diagnose user bogus
+execute user bogus
+execute fortitoken bogus
+execute fortitoken-mobile bogus
+execute radius-test bogus
+
+exit

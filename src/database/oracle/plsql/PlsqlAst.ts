@@ -10,16 +10,16 @@ export type Expr =
   | { kind: 'bool'; value: boolean }
   | { kind: 'null' }
   | { kind: 'ident'; name: string }
-  | { kind: 'attr'; target: string; attribute: string }
+  | { kind: 'attr'; target: string; attribute: string; index?: Expr }
   | { kind: 'member'; object: Expr; name: string }
   | { kind: 'index'; collection: Expr; index: Expr }
   | { kind: 'call'; name: string; args: CallArg[] }
   | { kind: 'unary'; op: string; operand: Expr }
   | { kind: 'binary'; op: string; left: Expr; right: Expr }
-  | { kind: 'isnull'; operand: Expr; negated: boolean }
+  | { kind: 'isnull'; operand: Expr; negated: boolean; empty?: boolean }
   | { kind: 'between'; operand: Expr; low: Expr; high: Expr; negated: boolean }
   | { kind: 'in'; operand: Expr; list: Expr[]; negated: boolean }
-  | { kind: 'like'; operand: Expr; pattern: Expr; negated: boolean }
+  | { kind: 'like'; operand: Expr; pattern: Expr; escape?: Expr; negated: boolean }
   | { kind: 'case'; selector: Expr | null; whens: { when: Expr; then: Expr }[]; elseExpr: Expr | null };
 
 export interface CallArg {
@@ -39,7 +39,7 @@ export interface VarDecl {
 export interface CursorDecl {
   kind: 'cursor';
   name: string;
-  params: { name: string; type: TypeRef }[];
+  params: { name: string; type: TypeRef; init: Expr | null }[];
   query: string;
 }
 
@@ -70,7 +70,7 @@ export interface TypeDecl {
   name: string;
   def:
     | { form: 'record'; fields: { name: string; type: TypeRef; init: Expr | null }[] }
-    | { form: 'table'; element: TypeRef; indexed: boolean }
+    | { form: 'table'; element: TypeRef; indexed: boolean; stringKeys?: boolean }
     | { form: 'varray'; element: TypeRef; limit: number };
 }
 
@@ -119,7 +119,7 @@ export type Stmt =
   | { kind: 'case'; selector: Expr | null; whens: { match: Expr; body: Stmt[] }[]; elseBody: Stmt[] | null }
   | { kind: 'loop'; label: string | null; body: Stmt[] }
   | { kind: 'while'; label: string | null; cond: Expr; body: Stmt[] }
-  | { kind: 'forNum'; label: string | null; varName: string; reverse: boolean; low: Expr; high: Expr; body: Stmt[] }
+  | { kind: 'forNum'; label: string | null; varName: string; reverse: boolean; low: Expr; high: Expr; body: Stmt[]; bulk?: boolean }
   | { kind: 'forCursor'; label: string | null; varName: string; cursorName: string | null; args: CallArg[]; query: string | null; body: Stmt[] }
   | { kind: 'exit'; label: string | null; when: Expr | null }
   | { kind: 'continue'; label: string | null; when: Expr | null }
@@ -128,11 +128,11 @@ export type Stmt =
   | { kind: 'return'; value: Expr | null }
   | { kind: 'raise'; name: string | null }
   | { kind: 'open'; cursorName: string; args: CallArg[] }
-  | { kind: 'openFor'; varName: string; query: string }
+  | { kind: 'openFor'; varName: string; query: string; dynamic?: Expr; using?: Expr[] }
   | { kind: 'fetch'; cursorName: string; intoTargets: AssignTarget[]; bulk: boolean; limit: Expr | null }
   | { kind: 'close'; cursorName: string }
   | { kind: 'selectInto'; sql: string; intoTargets: AssignTarget[]; bulk: boolean }
   | { kind: 'sql'; sql: string }
-  | { kind: 'executeImmediate'; sqlExpr: Expr; intoTargets: AssignTarget[]; bulkInto: boolean; using: { mode: string; expr: Expr }[] }
-  | { kind: 'call'; name: string; args: CallArg[]; rawArgs: string }
+  | { kind: 'executeImmediate'; sqlExpr: Expr; intoTargets: AssignTarget[]; bulkInto: boolean; using: { mode: string; expr: Expr }[]; returnInto?: AssignTarget[] }
+  | { kind: 'call'; name: string; args: CallArg[]; rawArgs: string; offset?: number }
   | { kind: 'pipeRow'; value: Expr };

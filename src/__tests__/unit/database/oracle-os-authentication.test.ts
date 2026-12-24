@@ -10,8 +10,10 @@
  *
  * Covered here:
  *  - engine: connectAsSysdba/-Sysoper refuse a non-dba OS context with
- *    ORA-01031 and leave an audit-trail + alert-log trace (returncode
- *    1031, SESSIONID 0), like the real OS audit of refused SYS logons;
+ *    ORA-01017 and write a CONNECT record with PRIVILEGE NONE and STATUS
+ *    1017 to the OS audit trail, nothing to AUD$ (measured on 19.9 with an
+ *    OS user of oinstall outside dba, password file present or not, and
+ *    remote_login_passwordfile EXCLUSIVE or NONE);
  *  - provisioning: initOracleFilesystem creates the oracle:oinstall+dba
  *    identity on the host (visible via `id`), as the preinstall RPM does;
  *  - terminal: the sub-shell snapshots the *real* shell user/groups, so
@@ -53,30 +55,37 @@ describe('engine — OS group gate on privileged connections', () => {
   });
 
   it('refuses SYSDBA for an OS user outside the dba group', () => {
-    expect(() => db.connectAsSysdba(nonDbaCtx)).toThrow(/ORA-01031/);
+    expect(() => db.connectAsSysdba(nonDbaCtx)).toThrow(/ORA-01017/);
   });
 
   it('refuses SYSOPER for an OS user outside the dba group', () => {
-    expect(() => db.connectAsSysoper(nonDbaCtx)).toThrow(/ORA-01031/);
+    expect(() => db.connectAsSysoper(nonDbaCtx)).toThrow(/ORA-01017/);
   });
 
-  it('accepts SYSDBA for a dba-group member and records the real OS user', () => {
+  it('accepts SYSDBA for a dba-group member and records the real OS user in the OS audit trail', () => {
+    const written: string[] = [];
+    db.instance.getBus().subscribe('oracle.audit.os-file-appended', e => { written.push(e.payload.text); });
     const { sid } = db.connectAsSysdba(dbaCtx);
     expect(sid).toBeGreaterThan(0);
-    const logon = db.catalog.getAuditTrail().find(
-      e => e.actionName === 'LOGON' && e.sessionId === sid);
-    expect(logon?.osUsername).toBe('oracle');
-    expect(logon?.userhost).toBe('dbsrv');
+    const connect = written.join('');
+    expect(connect).toContain("ACTION :[7] 'CONNECT'");
+    expect(connect).toContain("CLIENT USER:[6] 'oracle'");
+    expect(connect).toContain("USERHOST:[5] 'dbsrv'");
   });
 
-  it('a refused SYSDBA attempt is auditable (returncode 1031, SESSIONID 0)', () => {
+  it('a refused SYSDBA attempt writes CONNECT, PRIVILEGE NONE, STATUS 1017 to the OS trail and nothing to AUD$', () => {
+    db.catalog.addStmtAuditOption({ auditOption: 'SESSION', userName: null, success: 'BY ACCESS', failure: 'BY ACCESS' });
+    const written: string[] = [];
+    db.instance.getBus().subscribe('oracle.audit.os-file-appended', e => { written.push(e.payload.text); });
     expect(() => db.connectAsSysdba(nonDbaCtx)).toThrow();
-    const failed = db.catalog.getAuditTrail().find(
-      e => e.actionName === 'LOGON' && e.returncode === 1031);
-    expect(failed).toBeDefined();
-    expect(failed?.sessionId).toBe(0);
-    expect(failed?.osUsername).toBe('eve');
-    expect(db.instance.getAlertLog().some(l => /Failed SYSDBA logon.*eve/.test(l))).toBe(true);
+    const connect = written.join('');
+    expect(connect).toContain("DATABASE USER:[1] '/'");
+    expect(connect).toContain("PRIVILEGE :[4] 'NONE'");
+    expect(connect).toContain("CLIENT USER:[3] 'eve'");
+    expect(connect).toContain("STATUS:[4] '1017'");
+    expect(connect).toContain("SESSIONID:[10] '4294967295'");
+    expect(db.catalog.getAuditTrail().filter(e => e.actionName === 'LOGON')).toEqual([]);
+    expect(db.instance.getAlertLog().some(l => /Failed SYSDBA logon/.test(l))).toBe(false);
   });
 });
 
@@ -98,11 +107,11 @@ describe('terminal — bequeath authentication follows the real shell user', () 
   it('root (provisioned as DBA staff) connects with / as sysdba', () => {
     const srv = makeServer('dbsrv2');
     const { subShell, loginOutput } = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
-    expect(loginOutput.join('\n')).toContain('Connected.');
+    expect(loginOutput.join('\n')).toContain('Connected to:');
     subShell.dispose();
   });
 
-  it('an unprivileged user gets ORA-01031, dba membership restores access', async () => {
+  it('an unprivileged user gets ORA-01017, dba membership restores access', async () => {
     const srv = makeServer('dbsrv3');
     // First sqlplus run installs the Oracle FS + OS identity.
     SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell.dispose();
@@ -112,17 +121,17 @@ describe('terminal — bequeath authentication follows the real shell user', () 
     expect(srv.getCurrentUser()).toBe('eve');
 
     const refused = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
-    expect(refused.loginOutput.join('\n')).toMatch(/ORA-01031/);
+    expect(refused.loginOutput.join('\n')).toMatch(/ORA-01017/);
     refused.subShell.dispose();
 
     // Back to root, enrol eve in dba, retry as eve: bequeath now works.
-    srv.handleExit();
+    await srv.executeCommand('exit');
     expect(srv.getCurrentUser()).toBe('root');
     srv.executeShellCommandSync('usermod -aG dba eve');
     await srv.executeCommand('su - eve');
 
     const granted = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
-    expect(granted.loginOutput.join('\n')).toContain('Connected.');
+    expect(granted.loginOutput.join('\n')).toContain('Connected to:');
 
     // The session carries the real OS identity into V$SESSION.
     const osusers = granted.subShell
@@ -134,12 +143,13 @@ describe('terminal — bequeath authentication follows the real shell user', () 
   it('password logins also audit the real OS user', () => {
     const srv = makeServer('dbsrv4');
     const boot = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']);
+    boot.subShell.processLine('AUDIT SESSION;');
     boot.subShell.processLine('CREATE USER appuser IDENTIFIED BY secret;');
     boot.subShell.processLine('GRANT CREATE SESSION TO appuser;');
     boot.subShell.dispose();
 
     const app = SqlPlusSubShell.create(srv, ['appuser/secret']);
-    expect(app.loginOutput.join('\n')).toContain('Connected.');
+    expect(app.loginOutput.join('\n')).toContain('Connected to:');
     app.subShell.dispose();
 
     const audit = SqlPlusSubShell.create(srv, ['/', 'as', 'sysdba']).subShell

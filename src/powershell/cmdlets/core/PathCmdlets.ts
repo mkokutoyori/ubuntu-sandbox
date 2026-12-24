@@ -4,6 +4,9 @@
  * Test-Path delegates to the filesystem provider (or testPathHook via runtime).
  */
 
+import { rightsToken } from '@/network/devices/windows/WinIcacls';
+import { getWsmanItem, isWsmanPath, listWsmanItems, newWsmanItem, removeWsmanItem, setWsmanItem, wsmanItemExists } from './WsmanPaths';
+import { copyThroughSession } from './SessionCopy';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
@@ -18,17 +21,19 @@ import { parseAttributeNames, isDefaultVisible } from '@/network/devices/windows
 import { joinPath } from '@/network/devices/windows/WinPathSpec';
 import { parentPathOf } from '@/network/devices/windows/windowsPath';
 import { namedRecord } from '@/powershell/runtime/PSPathInfo';
-import { copyOntoItself, directoryExists, driveNotFound, pathNotFound, type ProviderFailure } from './ProviderFailures';
+import { copyOntoItself, directoryExists, driveNotFound, pathNotFound, unauthorizedAccess, type ProviderFailure } from './ProviderFailures';
 import {
   CLEAR_CONTENT_REFUSAL, COPY_ACROSS_PROVIDERS, copyNamespaceItem, listNamespace, namespaceExists, namespaceTarget, newNamespaceItem,
   readNamespaceContent, removeNamespaceItems, renameNamespaceItem, resolveNamespacePaths, seekRefusal, setNamespaceItem, writeNamespaceContent,
 } from './NamespaceDrives';
-import { pathInfoOf, providerPathOf } from './ProviderPaths';
+import { fileSystemDriveExists, pathInfoOf, providerPathOf } from './ProviderPaths';
 import { registryProviderPath } from '@/network/devices/windows/PSRegistryProvider';
 import {
   certificateProviderPath, isCertificatePath, listCertificatePath, parseCertificatePath, type CertificateListing,
 } from '@/network/devices/windows/PSCertificatePaths';
+import { certificateObject } from './CertificateObject';
 import type { DirEntry } from '@/powershell/providers/PSProviders';
+import { directoryNotFoundMessage, UnauthorizedAccessError, VirusInfectedError, unauthorizedAccessMessage } from '@/powershell/runtime/semantics/DotNetIoMessages';
 
 function isRegistryPath(path: string): boolean {
   return /^(HKLM|HKCU|HKCR|HKU|HKCC):/i.test(path) || /^HKEY_/i.test(path);
@@ -45,10 +50,7 @@ function certificateObjects(ctx: CmdletContext, path: string): PSValue {
     return listing.names.map((name) => ({ Name: name, PSChildName: name })) as PSValue;
   }
   const parent = certificateProviderPath(listing.location, listing.store);
-  return listing.entries.map((entry) => ({
-    Thumbprint: entry.thumbprint, Subject: entry.subject, Issuer: entry.issuer, NotBefore: new Date(entry.notBefore).toISOString(),
-    NotAfter: new Date(entry.notAfter).toISOString(), PSParentPath: parent,
-  })) as PSValue;
+  return listing.entries.map((entry) => certificateObject(entry, parent)) as PSValue;
 }
 
 const CONTENT_NOT_SUPPORTED = 'Cannot use interface. The IContentCmdletProvider interface is not implemented by this provider.';
@@ -159,12 +161,22 @@ function contentPaths(ctx: CmdletContext, fs: FileSystem, typed: string, allowNo
   return kept;
 }
 
-function perContentPath(ctx: CmdletContext, allowNonexistent: boolean, body: (path: string) => PSValue): PSValue {
+function perContentPath(ctx: CmdletContext, allowNonexistent: boolean, deniedId: string, body: (path: string) => PSValue): PSValue {
   return perPath(ctx, located => {
     const fs = ctx.providers.filesystem;
     if (!fs || located === '' || namespaceTarget(located) !== null || isRegistryPath(located)) return body(located);
-    return contentPaths(ctx, fs, located, allowNonexistent).flatMap(path => listOf(body(path)));
+    return contentPaths(ctx, fs, located, allowNonexistent).flatMap(path => listOf(unlessDenied(ctx, deniedId, () => body(path))));
   });
+}
+
+function unlessDenied(ctx: CmdletContext, deniedId: string, act: () => PSValue): PSValue {
+  try {
+    return act();
+  } catch (error) {
+    if (!(error instanceof UnauthorizedAccessError)) throw error;
+    ctx.emitFailure(unauthorizedAccess(error.path, deniedId));
+    return null;
+  }
 }
 
 function resolvedPaths(ctx: CmdletContext, typed: string, literal: boolean): string[] {
@@ -230,6 +242,7 @@ export class SplitPathCmdlet implements ICmdlet {
 export class JoinPathCmdlet implements ICmdlet {
   readonly name = 'join-path';
   readonly parameters = ['Path', 'ChildPath', 'AdditionalChildPath', 'Resolve'] as const;
+  readonly switchParameters = ['Resolve'] as const;
   readonly parameterValues = { Path: 'path' } as const;
   readonly aliases = [] as const;
 
@@ -254,6 +267,7 @@ function hasControlCharacter(text: string): boolean {
 export class TestPathCmdlet implements ICmdlet {
   readonly name = 'test-path';
   readonly parameters = ['Path', 'LiteralPath', 'PathType', 'Filter', 'Include', 'Exclude', 'IsValid', 'Newer', 'OlderThan'] as const;
+  readonly switchParameters = ['IsValid'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = [] as const;
 
@@ -274,6 +288,7 @@ export class TestPathCmdlet implements ICmdlet {
       return ctx.providers.pki !== undefined && listCertificatePath(ctx.providers.pki, path) !== null;
     }
 
+    if (isWsmanPath(path)) return wsmanItemExists(ctx, path);
     const namespace = namespaceTarget(path);
     if (namespace !== null) return namespaceExists(ctx, namespace);
 
@@ -378,6 +393,7 @@ export class GetChildItemCmdlet implements ICmdlet {
       return ctx.providers.registry.getChildItem(path);
     }
     if (isCertificatePath(path)) return certificateObjects(ctx, path);
+    if (isWsmanPath(path)) return listWsmanItems(ctx, path);
 
     const namespace = namespaceTarget(path);
     if (namespace !== null) return listNamespace(ctx, namespace, nameOnly);
@@ -395,7 +411,8 @@ export class GetChildItemCmdlet implements ICmdlet {
     const roots = (literal || !hasWildcard(listed) ? [listed] : expandPathSpec(fs, listed))
       .map(root => (root === '.' ? root : fs.normalizePath(root, fs.getCwd())));
     if (roots.length === 0) {
-      missingPath(ctx, fs, path);
+      const searched = parentPathOf(fs.normalizePath(listed, fs.getCwd()));
+      if (!hasWildcard(searched) && !fs.exists(searched)) ctx.emitFailure(pathNotFound(searched));
       return [];
     }
 
@@ -406,7 +423,7 @@ export class GetChildItemCmdlet implements ICmdlet {
         ctx.emitFailure(pathNotFound(root));
         continue;
       }
-      const listed = root !== '.' && !fs.isDirectory(root) ? [itemObject(fs, root)] : this.collect(fs, root, recurse, depth, 0, wanted);
+      const listed = root !== '.' && !fs.isDirectory(root) ? [itemObject(fs, root)] : this.collect(ctx, fs, root, recurse, depth, 0, wanted);
       for (const item of listed) startedFrom.set(item, root);
       items.push(...listed);
     }
@@ -456,15 +473,19 @@ export class GetChildItemCmdlet implements ICmdlet {
   }
 
   private collect(
-    fs: NonNullable<CmdletContext['providers']['filesystem']>,
+    ctx: CmdletContext, fs: NonNullable<CmdletContext['providers']['filesystem']>,
     dir: string, recurse: boolean, depth: number | undefined, level: number,
     wanted: (attrs: ReadonlySet<string>) => boolean,
   ): PSValue[] {
+    if (fs.readDenied?.(dir) === true) {
+      ctx.emitFailure(unauthorizedAccess(dir, 'DirUnauthorizedAccessError'));
+      return [];
+    }
     const entries = fs.listDir(dir).filter(e => wanted(e.attributes ?? new Set<string>()));
     const out: PSValue[] = entries.map(e => entryObject(dir, e));
     if (recurse && (depth === undefined || level < depth)) {
       for (const e of entries) {
-        if (e.isDirectory) out.push(...this.collect(fs, joinPath(dir, e.name), recurse, depth, level + 1, wanted));
+        if (e.isDirectory) out.push(...this.collect(ctx, fs, joinPath(dir, e.name), recurse, depth, level + 1, wanted));
       }
     }
     return out;
@@ -546,12 +567,11 @@ function entryObject(dir: string, e: DirEntry, shown: 'name' | 'full' = 'name'):
 
 function modeOf(isDirectory: boolean, attrs: ReadonlySet<string>): string {
   return [
-    isDirectory ? 'd' : '-',
+    attrs.has('reparsepoint') ? 'l' : isDirectory ? 'd' : '-',
     attrs.has('archive') ? 'a' : '-',
     attrs.has('readonly') ? 'r' : '-',
     attrs.has('hidden') ? 'h' : '-',
     attrs.has('system') ? 's' : '-',
-    '-',
   ].join('');
 }
 
@@ -561,6 +581,7 @@ export class GetContentCmdlet implements ICmdlet {
   readonly name = 'get-content';
   readonly displayName = 'Get-Content';
   readonly parameters = ['Path', 'LiteralPath', 'ReadCount', 'TotalCount', 'First', 'Head', 'Tail', 'Last', 'Filter', 'Include', 'Exclude', 'Force', 'Raw', 'Encoding', 'Delimiter', 'Wait', 'Stream', 'AsByteStream'] as const;
+  readonly switchParameters = ['Force', 'Raw', 'Wait', 'AsByteStream'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['cat', 'type', 'gc'] as const;
 
@@ -605,7 +626,11 @@ export class GetContentCmdlet implements ICmdlet {
     let text = '';
     for (const target of targets) {
       try { text += fs.readFile(target); }
-      catch { missingPath(ctx, fs, target); }
+      catch (error) {
+        if (error instanceof UnauthorizedAccessError) ctx.emitFailure(unauthorizedAccess(error.path, 'GetContentReaderUnauthorizedAccessError'));
+        else if (error instanceof VirusInfectedError) ctx.emitError(`Get-Content: ${error.message}`);
+        else missingPath(ctx, fs, target);
+      }
     }
 
     if (ctx.named['asbytestream'] === true) {
@@ -648,11 +673,12 @@ function firstNumberOf(ctx: CmdletContext, keys: readonly string[]): number | un
 export class SetContentCmdlet implements ICmdlet {
   readonly name = 'set-content';
   readonly parameters = ['Path', 'LiteralPath', 'Value', 'Force', 'Encoding', 'PassThru', 'NoNewline', 'Stream', 'Filter', 'Include', 'Exclude', 'WhatIf'] as const;
+  readonly switchParameters = ['Force', 'PassThru', 'NoNewline'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['sc'] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    return perContentPath(ctx, true, path => this.write(ctx, path));
+    return perContentPath(ctx, true, 'GetContentWriterUnauthorizedAccessError', path => this.write(ctx, path));
   }
 
   private write(ctx: CmdletContext, path: string): PSValue {
@@ -683,11 +709,12 @@ export class SetContentCmdlet implements ICmdlet {
 export class ClearContentCmdlet implements ICmdlet {
   readonly name = 'clear-content';
   readonly parameters = ['Path', 'LiteralPath', 'Force', 'Stream', 'Filter', 'Include', 'Exclude', 'WhatIf'] as const;
+  readonly switchParameters = ['Force'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['clc'] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    return perContentPath(ctx, false, path => this.clear(ctx, path));
+    return perContentPath(ctx, false, 'ClearContentUnauthorizedAccessError', path => this.clear(ctx, path));
   }
 
   private clear(ctx: CmdletContext, path: string): PSValue {
@@ -712,11 +739,12 @@ export class ClearContentCmdlet implements ICmdlet {
 export class AddContentCmdlet implements ICmdlet {
   readonly name = 'add-content';
   readonly parameters = ['Path', 'LiteralPath', 'Value', 'Force', 'Encoding', 'PassThru', 'NoNewline', 'Stream', 'Filter', 'Include', 'Exclude', 'WhatIf'] as const;
+  readonly switchParameters = ['Force', 'PassThru', 'NoNewline'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['ac'] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    return perContentPath(ctx, true, path => this.append(ctx, path));
+    return perContentPath(ctx, true, 'GetContentWriterUnauthorizedAccessError', path => this.append(ctx, path));
   }
 
   private append(ctx: CmdletContext, path: string): PSValue {
@@ -780,7 +808,7 @@ function argumentNameSuffix(parameter: string): string {
 
 const IO_FAILURE = { exceptionType: 'System.IO.IOException', category: 'WriteError', errorId: 'NewItemIOError' } as const;
 
-const ioFailure = (error: unknown, target: string): ProviderFailure => ({
+const ioFailure = (error: unknown, target: string, deniedId = 'NewItemUnauthorizedAccessError'): ProviderFailure => (error instanceof UnauthorizedAccessError ? unauthorizedAccess(error.path, deniedId) : {
   ...IO_FAILURE, message: error instanceof Error ? error.message : String(error), target,
 });
 
@@ -799,7 +827,10 @@ function newItems(ctx: CmdletContext, typedType: string): PSValue {
 
 export class NewItemCmdlet implements ICmdlet {
   readonly name = 'new-item';
-  readonly parameters = ['Path', 'Name', 'ItemType', 'Value', 'Force', 'WhatIf'] as const;
+  readonly parameters = [
+    'Path', 'Name', 'ItemType', 'Value', 'Force', 'Transport', 'Address', 'CertificateThumbPrint', 'HostName', 'Port', 'WhatIf',
+  ] as const;
+  readonly switchParameters = ['Force'] as const;
   readonly parameterValues = { Path: 'path' } as const;
   readonly aliases = ['ni'] as const;
 
@@ -808,8 +839,14 @@ export class NewItemCmdlet implements ICmdlet {
   }
 }
 
+function reportRegistryFailure(ctx: CmdletContext, failure: string): null {
+  if (failure !== '') ctx.emitError(failure.replace(/^([A-Za-z]+-[A-Za-z]+) :/, '$1:'));
+  return null;
+}
+
 function createItem(ctx: CmdletContext, path: string, typedType: string): PSValue {
   const force = ctx.named['force'] === true;
+  if (isWsmanPath(path)) return newWsmanItem(ctx, path);
   const namespace = namespaceTarget(path);
   if (namespace !== null) {
     if (!ctx.shouldProcess(`Item: ${namespace.pattern} Type: ${typedType} Value: ${psValueToString(ctx.named['value'] ?? '')}`, 'New Item')) return null;
@@ -820,8 +857,9 @@ function createItem(ctx: CmdletContext, path: string, typedType: string): PSValu
     if (!ctx.providers.registry) requireRegistryProvider(path);
     if (!ctx.shouldProcess(`Item: ${registryProviderPath(path)}`, 'New Item')) return null;
     const created = ctx.providers.registry.newItem(path, force);
+    if (/^New-Item ?:/.test(created)) return reportRegistryFailure(ctx, created);
     const value = ctx.named['value'];
-    if (value !== undefined && !created.startsWith('New-Item :')) {
+    if (value !== undefined) {
       const failure = ctx.providers.registry.setItemProperty(path, '(default)', psValueToString(value));
       if (failure !== '') ctx.emitError(failure);
     }
@@ -847,7 +885,7 @@ function createItem(ctx: CmdletContext, path: string, typedType: string): PSValu
   }
   const absolute = fs.normalizePath(path, fs.getCwd());
   const drive = /^([A-Za-z]):/.exec(absolute)?.[1];
-  if (drive !== undefined && !fs.exists(`${drive}:\\`)) return providerFailure(ctx, 'New-Item', driveNotFound(drive.toUpperCase()));
+  if (drive !== undefined && !fileSystemDriveExists(ctx, drive)) return providerFailure(ctx, 'New-Item', driveNotFound(drive.toUpperCase()));
   if (kind === 'directory') {
     if (!force && fs.exists(absolute)) {
       return providerFailure(ctx, 'New-Item', directoryExists(absolute));
@@ -856,7 +894,7 @@ function createItem(ctx: CmdletContext, path: string, typedType: string): PSValu
     try {
       fs.createDir(absolute);
     } catch (error) {
-      return providerFailure(ctx, 'New-Item', ioFailure(error, absolute));
+      return providerFailure(ctx, 'New-Item', ioFailure(error, absolute, 'CreateDirectoryUnauthorizedAccessError'));
     }
     return itemObject(fs, absolute);
   }
@@ -968,6 +1006,7 @@ class Removal {
 export class RemoveItemCmdlet implements ICmdlet {
   readonly name = 'remove-item';
   readonly parameters = ['Path', 'LiteralPath', 'Filter', 'Include', 'Exclude', 'Recurse', 'Force', 'Stream', 'WhatIf'] as const;
+  readonly switchParameters = ['Recurse', 'Force'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['rm', 'del', 'ri', 'rmdir', 'erase', 'rd'] as const;
 
@@ -980,6 +1019,10 @@ export class RemoveItemCmdlet implements ICmdlet {
     for (const path of targets.map(target => locatedPath(ctx, target))) {
       if (path === '') {
         ctx.emitError("Remove-Item : Cannot bind argument to parameter 'Path' because it is an empty string.");
+        continue;
+      }
+      if (isWsmanPath(path)) {
+        removeWsmanItem(ctx, path);
         continue;
       }
       if (isCertificatePath(path)) {
@@ -1118,7 +1161,7 @@ class Copier {
     try {
       this.fs.createDir(path);
     } catch (error) {
-      this.ctx.emitFailure(ioFailure(error, path));
+      this.ctx.emitFailure(ioFailure(error, path, 'CopyDirectoryInfoItemUnauthorizedAccessError'));
       return;
     }
     this.emit(path);
@@ -1138,14 +1181,14 @@ class Copier {
     }
     if (patternList(this.ctx.named['exclude']).some(pattern => wildcardMatches(pattern, name))) return;
     if (!this.ctx.shouldProcess(`Item: ${source} Destination: ${target}`, 'Copy File')) return;
-    const denied = `Access to the path '${target}' is denied.`;
+    const denied = unauthorizedAccessMessage(target);
     if (this.fs.exists(target) && (this.fs.isDirectory(target) || (!this.force && this.blocksOverwrite(target)))) {
       this.ctx.emitFailure(copyFileFailure(source, denied, 'System.UnauthorizedAccessException', true));
       return;
     }
     const parent = parentPathOf(target);
     if (parent !== '' && !this.isContainer(parent)) {
-      this.ctx.emitFailure(copyFileFailure(source, `Could not find a part of the path '${target}'.`, 'System.IO.DirectoryNotFoundException', false));
+      this.ctx.emitFailure(copyFileFailure(source, directoryNotFoundMessage(target), 'System.IO.DirectoryNotFoundException', false));
       return;
     }
     if (this.force && this.blocksOverwrite(target)) this.fs.clearAttributes?.(target, ['readonly', 'hidden']);
@@ -1209,18 +1252,13 @@ export class CopyItemCmdlet implements ICmdlet {
   readonly name = 'copy-item';
   readonly displayName = 'Copy-Item';
   readonly parameters = ['Path', 'LiteralPath', 'Destination', 'Filter', 'Include', 'Exclude', 'Recurse', 'Force', 'PassThru', 'Container', 'WhatIf', 'Confirm', 'Credential', 'ToSession', 'FromSession'] as const;
+  readonly switchParameters = ['Recurse', 'Force', 'PassThru', 'Container'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path', Destination: 'path' } as const;
   readonly aliases = ['cp', 'copy', 'cpi'] as const;
 
   execute(ctx: CmdletContext): PSValue {
     const fs = ctx.providers.filesystem;
     if (!fs) return null;
-    if (ctx.named['tosession'] !== undefined || ctx.named['fromsession'] !== undefined) {
-      ctx.emitError('Copy-Item : -ToSession / -FromSession are not supported in this simulator: '
-        + 'there is no PowerShell remoting file transfer.');
-      return null;
-    }
-
     const literal = ctx.named['literalpath'] !== undefined;
     const specs = pathInputs(ctx);
     if (specs.length === 0) {
@@ -1233,6 +1271,7 @@ export class CopyItemCmdlet implements ICmdlet {
     }
     const typedDestination = ctx.named['destination'] ?? ctx.positional[1];
     const dest = typedDestination === undefined ? '' : psValueToString(typedDestination);
+    if (ctx.named['tosession'] !== undefined || ctx.named['fromsession'] !== undefined) return copyThroughSession(ctx, fs, specs, dest);
 
     const fromNamespaces = specs.map(spec => namespaceTarget(locatedPath(ctx, spec)));
     const toNamespace = dest === '' ? null : namespaceTarget(locatedPath(ctx, dest));
@@ -1311,7 +1350,7 @@ function patternList(value: PSValue): string[] {
   return (Array.isArray(value) ? value : [value]).map(psValueToString).filter(p => p !== '');
 }
 
-function itemObject(
+export function itemObject(
   fs: NonNullable<CmdletContext['providers']['filesystem']>, path: string,
 ): PSValue {
   const absolute = fs.normalizePath(path, fs.getCwd());
@@ -1327,7 +1366,7 @@ function itemObject(
     FullName: absolute,
     PSIsContainer: isDir,
     Extension: isDir ? '' : (name.includes('.') ? name.slice(name.lastIndexOf('.')) : ''),
-    Mode: isDir ? 'd-----' : '-a----',
+    Mode: modeOf(isDir, new Set(isDir ? [] : ['archive'])),
   };
   return renderedAs(record, () => absolute);
 }
@@ -1389,6 +1428,7 @@ function moveItem(ctx: CmdletContext, fs: FileSystem, source: string, destinatio
 export class MoveItemCmdlet implements ICmdlet {
   readonly name = 'move-item';
   readonly parameters = ['Path', 'LiteralPath', 'Destination', 'Filter', 'Include', 'Exclude', 'Force', 'PassThru', 'WhatIf'] as const;
+  readonly switchParameters = ['Force', 'PassThru'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path', Destination: 'path' } as const;
   readonly aliases = ['mv', 'move', 'mi'] as const;
 
@@ -1458,6 +1498,7 @@ function renameItem(ctx: CmdletContext, fs: FileSystem, typed: string, name: str
 export class RenameItemCmdlet implements ICmdlet {
   readonly name = 'rename-item';
   readonly parameters = ['Path', 'LiteralPath', 'NewName', 'Force', 'PassThru', 'WhatIf'] as const;
+  readonly switchParameters = ['Force', 'PassThru'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['ren', 'rni'] as const;
 
@@ -1491,6 +1532,7 @@ export class MkdirCmdlet implements ICmdlet {
   readonly name = 'mkdir';
   readonly displayName = 'mkdir';
   readonly parameters = ['Path', 'Name', 'Value', 'Force', 'WhatIf'] as const;
+  readonly switchParameters = ['Force'] as const;
   readonly parameterValues = { Path: 'path' } as const;
   readonly aliases = ['md'] as const;
 
@@ -1504,6 +1546,7 @@ export class MkdirCmdlet implements ICmdlet {
 export class OutFileCmdlet implements ICmdlet {
   readonly name = 'out-file';
   readonly parameters = ['FilePath', 'LiteralPath', 'Encoding', 'Append', 'Force', 'NoClobber', 'Width', 'NoNewline'] as const;
+  readonly switchParameters = ['Append', 'Force', 'NoClobber', 'NoNewline'] as const;
   readonly parameterValues = { FilePath: 'path', LiteralPath: 'path' } as const;
   readonly aliases = [] as const;
 
@@ -1511,14 +1554,15 @@ export class OutFileCmdlet implements ICmdlet {
     const filePath = psValueToString(ctx.named['filepath'] ?? ctx.named['literalpath'] ?? ctx.named['path'] ?? ctx.positional[0] ?? '');
     const append   = ctx.named['append'] === true;
     const input    = ctx.pipeInput ?? ctx.positional[0] ?? '';
-    const content  = typeof input === 'string' ? input
-      : Array.isArray(input) ? (input as PSValue[]).map(v => psValueToString(v)).join('\n')
-      : psValueToString(input);
+    const lines    = Array.isArray(input) ? (input as PSValue[]).map(v => psValueToString(v)) : [psValueToString(input)];
+    const content  = ctx.named['nonewline'] === true ? lines.join('') : lines.map(line => `${line}\n`).join('');
     const fs = ctx.providers.filesystem;
     if (!fs || !filePath) return null;
-    if (append) fs.appendFile(filePath, content);
-    else        fs.writeFile(filePath,  content);
-    return null;
+    return unlessDenied(ctx, 'GetContentWriterUnauthorizedAccessError', () => {
+      if (append) fs.appendFile(filePath, content);
+      else fs.writeFile(filePath, content);
+      return null;
+    });
   }
 }
 
@@ -1577,9 +1621,28 @@ export class GetItemPropertyCmdlet implements ICmdlet {
   }
 }
 
+export class GetItemPropertyValueCmdlet implements ICmdlet {
+  readonly name = 'get-itempropertyvalue';
+  readonly parameters = ['Path', 'LiteralPath', 'Name', 'Filter', 'Include', 'Exclude'] as const;
+  readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
+  readonly displayName = 'Get-ItemPropertyValue';
+  readonly aliases = ['gpv'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const names = pathListOf(ctx.named['name'] ?? ctx.positional[1] ?? null);
+    const reader = new GetItemPropertyCmdlet();
+    const values = names.flatMap((name) => {
+      const read = reader.execute({ ...ctx, positional: ctx.positional.slice(0, 1), named: { ...ctx.named, name } });
+      return ([] as PSValue[]).concat(read ?? []).flatMap((entry) => Object.values(entry as Record<string, PSValue>));
+    });
+    return values.length === 1 ? values[0] : values;
+  }
+}
+
 export class SetItemPropertyCmdlet implements ICmdlet {
   readonly name = 'set-itemproperty';
   readonly parameters = ['Path', 'LiteralPath', 'Name', 'Value', 'Force', 'PassThru', 'Type'] as const;
+  readonly switchParameters = ['Force', 'PassThru'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly displayName = 'Set-ItemProperty';
   readonly aliases = ['sp'] as const;
@@ -1594,7 +1657,7 @@ export class SetItemPropertyCmdlet implements ICmdlet {
     const value = typeof raw === 'number' ? raw : psValueToString(raw ?? '');
     if (isRegistryPath(path)) {
       if (!ctx.providers.registry) requireRegistryProvider(path);
-      return ctx.providers.registry.setItemProperty(path, name, value);
+      return reportRegistryFailure(ctx, ctx.providers.registry.setItemProperty(path, name, value));
     }
     if (hivePathMissingDrive(path)) {
       reportMissingDrive(ctx, path);
@@ -1621,6 +1684,7 @@ export class SetItemPropertyCmdlet implements ICmdlet {
 export class NewItemPropertyCmdlet implements ICmdlet {
   readonly name = 'new-itemproperty';
   readonly parameters = ['Path', 'LiteralPath', 'Name', 'Value', 'PropertyType', 'Force', 'PassThru'] as const;
+  readonly switchParameters = ['Force', 'PassThru'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly displayName = 'New-ItemProperty';
   readonly aliases = [] as const;
@@ -1661,6 +1725,7 @@ export class NewItemPropertyCmdlet implements ICmdlet {
 export class RemoveItemPropertyCmdlet implements ICmdlet {
   readonly name = 'remove-itemproperty';
   readonly parameters = ['Path', 'LiteralPath', 'Name', 'Force', 'Include', 'Exclude', 'Filter'] as const;
+  readonly switchParameters = ['Force'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly displayName = 'Remove-ItemProperty';
   readonly aliases = ['rp'] as const;
@@ -1673,7 +1738,7 @@ export class RemoveItemPropertyCmdlet implements ICmdlet {
     const name = psValueToString(ctx.named['name'] ?? ctx.positional[1] ?? '');
     if (isRegistryPath(path)) {
       if (!ctx.providers.registry) requireRegistryProvider(path);
-      return ctx.providers.registry.removeItemProperty(path, name);
+      return reportRegistryFailure(ctx, ctx.providers.registry.removeItemProperty(path, name));
     }
     if (hivePathMissingDrive(path)) {
       reportMissingDrive(ctx, path);
@@ -1694,6 +1759,7 @@ export class ClearItemPropertyCmdlet implements ICmdlet {
   readonly name = 'clear-itemproperty';
   readonly displayName = 'Clear-ItemProperty';
   readonly parameters = ['Path', 'LiteralPath', 'Name', 'Force', 'Include', 'Exclude', 'Filter'] as const;
+  readonly switchParameters = ['Force'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['clp'] as const;
 
@@ -1725,6 +1791,7 @@ export class ClearItemPropertyCmdlet implements ICmdlet {
 export class GetItemCmdlet implements ICmdlet {
   readonly name = 'get-item';
   readonly parameters = ['Path', 'LiteralPath', 'Filter', 'Include', 'Exclude', 'Force', 'Stream'] as const;
+  readonly switchParameters = ['Force'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['gi'] as const;
 
@@ -1741,6 +1808,7 @@ export class GetItemCmdlet implements ICmdlet {
       if (!ctx.providers.registry) requireRegistryProvider(path);
       return ctx.providers.registry.getItem(path);
     }
+    if (isWsmanPath(path)) return getWsmanItem(ctx, path);
     if (isCertificatePath(path)) {
       const entries = listOf(certificateObjects(ctx, path));
       return entries.length === 0 ? null : entries.length === 1 ? entries[0] : entries;
@@ -1767,7 +1835,8 @@ export class GetItemCmdlet implements ICmdlet {
 
 export class SetItemCmdlet implements ICmdlet {
   readonly name = 'set-item';
-  readonly parameters = ['Path', 'LiteralPath', 'Value', 'Force', 'PassThru', 'Type'] as const;
+  readonly parameters = ['Path', 'LiteralPath', 'Value', 'Force', 'PassThru', 'Type', 'Concatenate', 'WhatIf'] as const;
+  readonly switchParameters = ['Force', 'PassThru', 'Concatenate'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = [] as const;
 
@@ -1778,6 +1847,7 @@ export class SetItemCmdlet implements ICmdlet {
   private assign(ctx: CmdletContext, path: string): PSValue {
     const value = psValueToString(ctx.named['value'] ?? ctx.positional[1] ?? '');
     if (!path) { ctx.emitError('Set-Item requires -Path'); return null; }
+    if (isWsmanPath(path)) return setWsmanItem(ctx, path, ctx.named['value'] ?? ctx.positional[1] ?? '');
     const namespace = namespaceTarget(path);
     if (namespace !== null) return setNamespaceItem(ctx, namespace, ctx.named['value'] ?? ctx.positional[1] ?? null, ctx.named['passthru'] === true);
     if (isRegistryPath(path)) {
@@ -1801,6 +1871,40 @@ function isTruthyPSValue(v: PSValue): boolean {
   if (typeof v === 'boolean') return v;
   if (typeof v === 'string') return v.toLowerCase() !== 'false' && v !== '';
   return Boolean(v);
+}
+
+function fileSystemRightsText(permissions: readonly string[], generic: boolean): string {
+  const token = rightsToken(permissions);
+  if (generic && token === 'M') return '-536805376';
+  return FILE_SYSTEM_RIGHTS_TEXT[token] ?? permissions.join(', ');
+}
+
+const FILE_SYSTEM_RIGHTS_TEXT: Readonly<Record<string, string>> = {
+  F: 'FullControl', M: 'Modify, Synchronize', RX: 'ReadAndExecute, Synchronize', R: 'Read, Synchronize',
+  W: 'Write, Synchronize', 'R,W': 'Write, Read, Synchronize', D: 'Delete', AD: 'AppendData',
+};
+
+function fileSystemRightsOf(text: string): string[] {
+  if (text.trim() === '-536805376') return ['Modify', 'Read', 'Write', 'Execute', 'Delete'];
+  return text.split(',').map(part => part.trim()).filter(part => part !== '' && part.toLowerCase() !== 'synchronize');
+}
+
+function inheritanceFlagsText(inherit: readonly string[]): string {
+  const flags = [...(inherit.includes('CI') ? ['ContainerInherit'] : []), ...(inherit.includes('OI') ? ['ObjectInherit'] : [])];
+  return flags.length === 0 ? 'None' : flags.join(', ');
+}
+
+function propagationFlagsText(inherit: readonly string[]): string {
+  const flags = [...(inherit.includes('NP') ? ['NoPropagateInherit'] : []), ...(inherit.includes('IO') ? ['InheritOnly'] : [])];
+  return flags.length === 0 ? 'None' : flags.join(', ');
+}
+
+function inheritFlagsOf(inheritance: string, propagation: string): string[] {
+  const has = (text: string, word: string): boolean => text.toLowerCase().includes(word.toLowerCase());
+  return [
+    ...(has(inheritance, 'ObjectInherit') ? ['OI'] : []), ...(has(inheritance, 'ContainerInherit') ? ['CI'] : []),
+    ...(has(propagation, 'InheritOnly') ? ['IO'] : []), ...(has(propagation, 'NoPropagateInherit') ? ['NP'] : []),
+  ];
 }
 
 export class GetAclCmdlet implements ICmdlet {
@@ -1846,10 +1950,12 @@ export class GetAclCmdlet implements ICmdlet {
       return null;
     }
     const accessArr: PSValue[] = acl.acl.map(a => ({
-      FileSystemRights:  a.permissions.join(', '),
+      FileSystemRights:  fileSystemRightsText(a.permissions, a.generic === true),
       AccessControlType: a.type === 'allow' ? 'Allow' : 'Deny',
       IdentityReference: a.principal,
-      IsInherited:       false,
+      IsInherited:       a.inherited === true,
+      InheritanceFlags:  inheritanceFlagsText(a.inherit ?? []),
+      PropagationFlags:  propagationFlagsText(a.inherit ?? []),
     } as unknown as PSValue));
     // La SACL — la liste d'audit — est rendue même sans `-Audit` : sur
     // un vrai Windows le commutateur commande la *lecture* du
@@ -1876,8 +1982,17 @@ export class GetAclCmdlet implements ICmdlet {
         if (idx >= 0) auditArr.splice(idx, 1);
         return null;
       }) as unknown as PSValue,
-      AreAccessRulesProtected: false,
+      AreAccessRulesProtected: acl.protected === true,
       AddAccessRule: ((rule: PSValue) => { accessArr.push(rule); return null; }) as unknown as PSValue,
+      RemoveAccessRule: ((rule: PSValue) => {
+        const identity = psValueToString((rule as unknown as Record<string, PSValue>)['IdentityReference'] ?? '').toLowerCase();
+        const before = accessArr.length;
+        for (let i = accessArr.length - 1; i >= 0; i--) {
+          const existing = accessArr[i] as unknown as Record<string, PSValue>;
+          if (existing['IsInherited'] !== true && psValueToString(existing['IdentityReference'] ?? '').toLowerCase().endsWith(identity)) accessArr.splice(i, 1);
+        }
+        return accessArr.length !== before;
+      }) as unknown as PSValue,
       // Real .NET FileSystemSecurity.SetAccessRule replaces any existing
       // rule(s) for the same identity + access type instead of appending
       // a duplicate, unlike AddAccessRule.
@@ -1893,8 +2008,16 @@ export class GetAclCmdlet implements ICmdlet {
         if (idx >= 0) accessArr[idx] = rule; else accessArr.push(rule);
         return null;
       }) as unknown as PSValue,
-      SetAccessRuleProtection: ((isProtected: PSValue) => {
+      SetAccessRuleProtection: ((isProtected: PSValue, preserveInheritance: PSValue) => {
         result['AreAccessRulesProtected'] = isTruthyPSValue(isProtected);
+        if (isTruthyPSValue(isProtected)) {
+          for (let i = accessArr.length - 1; i >= 0; i--) {
+            const rule = accessArr[i] as unknown as Record<string, PSValue>;
+            if (rule['IsInherited'] !== true) continue;
+            if (isTruthyPSValue(preserveInheritance ?? false)) accessArr[i] = { ...rule, IsInherited: false } as unknown as PSValue;
+            else accessArr.splice(i, 1);
+          }
+        }
         return null;
       }) as unknown as PSValue,
     };
@@ -1953,15 +2076,17 @@ export class SetAclCmdlet implements ICmdlet {
       fs.setAclProtected(path, isTruthyPSValue(rec['AreAccessRulesProtected']));
     }
     const access = rec['Access'];
-    const accessArr = Array.isArray(access) ? access : [];
-    for (const a of accessArr) {
-      const rule = a as unknown as Record<string, PSValue>;
-      const principal = psValueToString(rule['IdentityReference'] ?? '');
-      if (!principal) continue;
-      const rightsRaw = psValueToString(rule['FileSystemRights'] ?? '');
-      const permissions = rightsRaw.split(',').map(s => s.trim()).filter(Boolean);
-      const type = psValueToString(rule['AccessControlType'] ?? 'Allow') === 'Deny' ? 'deny' as const : 'allow' as const;
-      fs.addAce(path, { principal, type, permissions });
+    if (Array.isArray(access)) {
+      const explicit = access.map(a => a as unknown as Record<string, PSValue>)
+        .filter(rule => rule['IsInherited'] !== true && psValueToString(rule['IdentityReference'] ?? '') !== '')
+        .map(rule => ({
+          principal: psValueToString(rule['IdentityReference'] ?? ''),
+          type: psValueToString(rule['AccessControlType'] ?? 'Allow') === 'Deny' ? 'deny' as const : 'allow' as const,
+          permissions: fileSystemRightsOf(psValueToString(rule['FileSystemRights'] ?? '')),
+          inherit: inheritFlagsOf(psValueToString(rule['InheritanceFlags'] ?? 'None'), psValueToString(rule['PropagationFlags'] ?? 'None')),
+        }));
+      if (fs.replaceAcl) fs.replaceAcl(path, explicit);
+      else for (const ace of explicit) fs.addAce(path, ace);
     }
     // La SACL est remplacée en bloc, pas fusionnée : `Set-Acl` applique
     // un descripteur, il ne l'ajoute pas au précédent.

@@ -23,6 +23,10 @@
  *     an entry re-arms it.
  *   - "a helper name FortiOS does not know is refused" passes before
  *     because the whole path was refused.
+ *
+ * `apt install vsftpd` writes the /etc/vsftpd.conf of the jammy package (anonymous_enable=NO, local_enable=YES); the
+ * upstream sample this test relied on enabled anonymous FTP by default. The test serves anonymous FTP, so it now says so
+ * (anonymous_enable=YES) and restarts vsftpd, which reads its configuration only when it starts, as on a real machine.
  */
 import { describe, it, expect } from 'vitest';
 import { createDevice } from '@/network/devices/DeviceFactory';
@@ -50,10 +54,10 @@ async function buildLab(): Promise<{ pc: LinuxPC; fw: Cli }> {
     'set service "FTP"', 'set nat enable', 'next',
     'end',
   ]);
-  await taper(pc as unknown as Cli, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1']);
+  await taper(pc as unknown as Cli, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1']);
   await taper(srv as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 203.0.113.9/24 dev eth0', 'ip route add default via 203.0.113.1',
-    'apt install -y vsftpd', 'echo FTP_DATA > /srv/ftp/test.txt',
+    'sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.9/24 dev eth0', 'sudo ip route add default via 203.0.113.1',
+    'apt install -y vsftpd', "sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd", 'echo FTP_DATA > /srv/ftp/test.txt',
   ]);
   return { pc, fw };
 }

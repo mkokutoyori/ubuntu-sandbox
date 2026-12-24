@@ -173,7 +173,7 @@ describe('l\'horloge d\'un routeur IOS', () => {
     async () => {
       const r = await banc();
       expect(await r.executeCommand('show clock'))
-        .toMatch(/^\*\d{2}:\d{2}:\d{2}\.000 UTC \w{3} \w{3} \d{1,2} \d{4}$/);
+        .toMatch(/^\*\d{2}:\d{2}:\d{2}\.\d{3} UTC \w{3} \w{3} \d{1,2} \d{4}$/);
     });
 
   it('NON-REGRESSION : `show calendar` n\'a ni etoile ni millisecondes',

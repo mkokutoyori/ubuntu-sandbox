@@ -68,10 +68,10 @@ async function laboratoire(maintenant?: number) {
     'edit "port2"', 'set mode static',
     'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping', 'next', 'end');
 
-  await runOn(poste, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
-  await runOn(cible, ['ip link set eth0 up', 'ip addr add 203.0.113.10/24 dev eth0',
-    'ip route add default via 203.0.113.1']);
+  await runOn(poste, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(cible, ['sudo ip link set eth0 up', 'sudo ip addr add 203.0.113.10/24 dev eth0',
+    'sudo ip route add default via 203.0.113.1']);
 
   return { fw, sh, poste, cible, horloge };
 }
@@ -136,7 +136,7 @@ describe('config firewall schedule onetime', () => {
     const { sh } = await laboratoire();
 
     const sortie = run(sh, 'config firewall schedule onetime', 'edit "bancal"',
-      'set start 25:99 pas-une-date', 'next', 'end');
+      'set start 25:99 pas-une-date');
 
     expect(sortie).toMatch(/Command fail|value parse error|Invalid/i);
     run(sh, 'abort');
@@ -206,7 +206,7 @@ describe('config system ntp', () => {
       'config ntpserver', 'edit 1', 'set server "203.0.113.53"', 'next', 'end',
       'end');
 
-    const rendu = sh.execute('show system ntp');
+    const rendu = sh.execute('show full-configuration system ntp');
     expect(rendu).toMatch(/set ntpsync enable/);
     expect(rendu).toMatch(/set syncinterval 60/);
     expect(rendu).toMatch(/set server "203\.0\.113\.53"/);
@@ -231,7 +231,7 @@ describe('config system ntp', () => {
       'config ntpserver', 'edit 1', 'set server "203.0.113.53"', 'next', 'end', 'end');
     expect(fw.getNtpAgent().getConfig().enabled).toBe(true);
 
-    run(sh, 'config system ntp', 'set ntpsync disable', 'end');
+    run(sh, 'config system ntp', 'set ntpsync disable', 'set server-mode disable', 'end');
 
     expect(fw.getNtpAgent().getConfig().enabled).toBe(false);
   });

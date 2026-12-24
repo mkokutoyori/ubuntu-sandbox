@@ -1,14 +1,18 @@
+import { peerOf, ipv6SourceFor, type PeerAddress, type Ipv6EgressHost } from './sourceAddress';
+import { clientSourceAddress } from './sourceAddress';
 import { simulationNowMs } from '@/network/core/SystemClock';
 
 import type { IEventBus } from '@/events/EventBus';
 import { getDefaultScheduler, type IScheduler, type TimerHandle } from '@/events/Scheduler';
 import { hexToBytes, bytesToHex, bytesToUtf8 } from '@/crypto/encoding';
+import { encodeRadiusPacket, radiusDatagramBytes } from './codec';
 import {
   type RadiusClientConfig, type RadiusServerConfig, type RadiusPacket,
   type RadiusAttribute, type RadiusAttributePolicy, defaultAttributePolicy,
   createDefaultClientConfig, defaultServerEntry, attr, getAttr, getVsa,
   encryptUserPassword,
   UDP_PORT_RADIUS_AUTH,
+  eapMessageAttributes, eapMessageHex,
 } from './types';
 import {
   randomRequestAuthenticator, randomOpaqueToken, withMessageAuthenticator,
@@ -19,7 +23,7 @@ import { NAS_PORT_TYPE_ETHERNET } from './eap';
 import { MICROSOFT_VENDOR_ID } from './dictionary';
 import { generateNtResponse, generateAuthenticatorResponse } from './mschapv2';
 import {
-  MACAddress, IPAddress,
+  MACAddress, IPAddress, type IPv6Address,
   type EthernetFrame, type IPv4Packet, type UDPPacket,
 } from '../core/types';
 import { Logger } from '../core/Logger';
@@ -29,7 +33,7 @@ import { type UdpSendRequest } from '../layers/transport/UdpEgress';
 
 const SERVICE_TYPE_LOGIN = 1;
 
-export interface RadiusClientHost {
+export interface RadiusClientHost extends Ipv6EgressHost {
   readonly id: string;
   readonly name: string;
   getHostname(): string;
@@ -39,12 +43,31 @@ export interface RadiusClientHost {
   /** ARP-aware send (queues on a cold cache instead of broadcasting) — falls back to broadcast when absent (mirrors `TcpHost`). */
   sendIpv4FrameArpAware?(outPortName: string, ipPkt: IPv4Packet, nextHopIP: IPAddress): void;
   sendUdpDatagram(request: UdpSendRequest): boolean;
+  sendUdpDatagramTo?(destination: PeerAddress, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number): boolean;
   sourceAddressFor(destination: IPAddress): IPAddress | null;
 }
 
 type RadiusAuthMethod = 'pap' | 'chap';
 /** Outcome of a single request/response round, distinct from the public accept/reject boolean: only 'timeout' triggers failover to the next server — an explicit reject is authoritative. */
 type RadiusRoundResult = 'accept' | 'reject' | 'timeout';
+
+export interface RadiusRoundOutcome {
+  readonly result: RadiusRoundResult;
+  readonly attributes: readonly RadiusAttribute[];
+}
+
+type RoundListener = (result: RadiusRoundResult, attributes?: readonly RadiusAttribute[]) => void;
+
+export interface RadiusExchange {
+  request: RadiusPacket;
+  sourcePort: number;
+  serverIp: string;
+  serverPort: number;
+  secret: string;
+  length: number;
+  reply: RadiusPacket | null;
+  replyLength: number;
+}
 
 interface PendingRequest {
   identifier: number;
@@ -59,7 +82,7 @@ interface PendingRequest {
   state: string | null;
   /** How many more Access-Challenge round-trips this request will still follow before giving up. */
   challengesLeft: number;
-  resolve: (result: RadiusRoundResult) => void;
+  resolve: RoundListener;
   timer: TimerHandle | null;
   attemptsLeft: number;
   transmissions: number;
@@ -223,6 +246,38 @@ export class RadiusClientAgent {
   /** `radius-server deadtime <minutes>` equivalent, taking milliseconds. 0 (default) disables it. */
   setDeadtimeMs(ms: number): void { this.deadtimeMs = Math.max(0, ms); }
 
+  private requestAttributes: RadiusAttribute[] = [];
+
+  setRequestAttributes(attributes: RadiusAttribute[]): void { this.requestAttributes = attributes.slice(); }
+
+  private mergeRequestAttributes(attrs: RadiusAttribute[]): void {
+    for (const extra of this.requestAttributes) {
+      const at = attrs.findIndex((existing) => existing.type === extra.type && extra.type !== 'vendor-specific');
+      if (at >= 0) attrs[at] = extra;
+      else attrs.push(extra);
+    }
+  }
+
+  private lastExchange: RadiusExchange | null = null;
+
+  getLastExchange(): Readonly<RadiusExchange> | null { return this.lastExchange; }
+
+  private recordRequest(request: RadiusPacket, server: RadiusServerConfig, sourcePort: number): void {
+    this.lastExchange = {
+      request, sourcePort, serverIp: server.ip, serverPort: server.authPort, secret: server.sharedSecret,
+      length: encodeRadiusPacket(request).length, reply: null, replyLength: 0,
+    };
+  }
+
+  private recordReply(reply: RadiusPacket, srcIp: PeerAddress): void {
+    const exchange = this.lastExchange;
+    if (exchange === null || exchange.reply !== null || exchange.serverIp !== srcIp.toString()) return;
+    if (exchange.request.identifier !== reply.identifier) return;
+    if (!verifyResponseAuthenticator(reply, exchange.request.authenticator, exchange.secret)) return;
+    exchange.reply = reply;
+    exchange.replyLength = encodeRadiusPacket(reply).length;
+  }
+
   /** See `fixedSourcePort`'s doc comment. */
   setFixedSourcePort(port: number | null): void { this.fixedSourcePort = port; }
 
@@ -268,6 +323,12 @@ export class RadiusClientAgent {
     username: string, password: string, serverIp?: string,
   ): Promise<RadiusRoundResult> {
     return this.run(username, password, 'chap', serverIp);
+  }
+
+  authenticateWithAttributes(
+    username: string, password: string, method: RadiusAuthMethod, serverIp?: string,
+  ): Promise<RadiusRoundOutcome> {
+    return this.runForAttributes(username, password, method, serverIp);
   }
 
   /**
@@ -338,14 +399,39 @@ export class RadiusClientAgent {
     });
   }
 
+  private sendToServer(server: RadiusServerConfig, srcIp: IPAddress | null, sourcePort: number, payload: RadiusPacket, payloadBytes: number): void {
+    if (srcIp === null) {
+      const source6 = ipv6SourceFor(this.host, peerOf(server.ip));
+      if (source6 !== null && this.host.sendUdpDatagramFrom !== undefined) {
+        this.host.sendUdpDatagramFrom(source6, peerOf(server.ip) as IPv6Address, server.authPort, sourcePort, payload, payloadBytes);
+        return;
+      }
+      this.host.sendUdpDatagramTo?.(peerOf(server.ip), server.authPort, sourcePort, payload, payloadBytes);
+      return;
+    }
+    this.host.sendUdpDatagram({ destination: new IPAddress(server.ip), destinationPort: server.authPort, sourcePort, payload, payloadBytes, source: srcIp });
+  }
+
+  private sourceFor(server: RadiusServerConfig): { srcIp: IPAddress | null; usable: boolean } {
+    if (server.ip.includes(':')) return { srcIp: null, usable: this.host.sendUdpDatagramTo !== undefined };
+    const srcIp = clientSourceAddress(this.host, new IPAddress(server.ip));
+    return { srcIp, usable: srcIp !== null };
+  }
+
+  private nasIpv6Attribute(server: RadiusServerConfig): RadiusAttribute[] {
+    const source6 = ipv6SourceFor(this.host, peerOf(server.ip));
+    return source6 === null ? [] : [attr('nas-ipv6-address', source6.toString())];
+  }
+
   private transmitEap(server: RadiusServerConfig, pending: PendingEapRound): void {
-    const srcIp = this.host.sourceAddressFor(new IPAddress(server.ip));
-    if (!srcIp) return;
+    const { srcIp, usable } = this.sourceFor(server);
+    if (!usable) return;
     const attrs: RadiusAttribute[] = [
       attr('user-name', pending.username),
-      attr('nas-ip-address', srcIp.toString()),
+      ...(srcIp === null ? [] : [attr('nas-ip-address', srcIp.toString())]),
+      ...this.nasIpv6Attribute(server),
       attr('nas-port-type', NAS_PORT_TYPE_ETHERNET),
-      attr('eap-message', pending.eapMessageHex),
+      ...eapMessageAttributes(pending.eapMessageHex),
     ];
     if (pending.callingStationId) attrs.push(attr('calling-station-id', pending.callingStationId));
     if (pending.calledStationId) attrs.push(attr('called-station-id', pending.calledStationId));
@@ -356,12 +442,7 @@ export class RadiusClientAgent {
       authenticator: pending.authenticator, attributes: attrs,
     };
     payload = withMessageAuthenticator(payload, pending.authenticator, server.sharedSecret);
-    const datagram = {
-      destination: new IPAddress(server.ip),
-      destinationPort: server.authPort, sourcePort: 49180 + (pending.identifier & 0x3fff),
-      payload, payloadBytes: 12,
-      source: srcIp,
-    };
+    const datagramSourcePort = this.fixedSourcePort ?? (49180 + (pending.identifier & 0x3fff));
     this.getBus().publish({
       topic: 'radius.packet.sent',
       payload: {
@@ -370,7 +451,8 @@ export class RadiusClientAgent {
         identifier: pending.identifier, username: pending.username,
       },
     });
-    this.host.sendUdpDatagram(datagram);
+    this.recordRequest(payload, server, datagramSourcePort);
+    this.sendToServer(server, srcIp, datagramSourcePort, payload, radiusDatagramBytes(payload));
   }
 
   private armEapTimeout(server: RadiusServerConfig, pending: PendingEapRound): void {
@@ -389,7 +471,7 @@ export class RadiusClientAgent {
     }, server.timeoutMs);
   }
 
-  private handleEapUdp(payload: RadiusPacket, srcIp: IPAddress, pending: PendingEapRound): void {
+  private handleEapUdp(payload: RadiusPacket, srcIp: PeerAddress, pending: PendingEapRound): void {
     if (pending.serverIp !== srcIp.toString()) return;
     if (!verifyResponseAuthenticator(payload, pending.authenticator, pending.secret)) {
       Logger.warn(this.host.id, 'radius:bad-response-authenticator',
@@ -413,24 +495,23 @@ export class RadiusClientAgent {
         fromIp: srcIp.toString(), code: payload.code, identifier: payload.identifier,
       },
     });
-    const eapAttr = getAttr(payload, 'eap-message');
-    const eapMessageHex = eapAttr ? String(eapAttr.value) : null;
+    const eapMessageHexValue = eapMessageHex(payload.attributes);
     const stateAttr = getAttr(payload, 'state');
     const state = stateAttr ? String(stateAttr.value) : null;
     if (payload.code === 'access-challenge') {
-      pending.resolve({ kind: 'challenge', eapMessageHex: eapMessageHex ?? '', state });
+      pending.resolve({ kind: 'challenge', eapMessageHex: eapMessageHexValue ?? '', state });
       return;
     }
     if (payload.code === 'access-accept') {
-      pending.resolve({ kind: 'accept', eapMessageHex, attributes: payload.attributes });
+      pending.resolve({ kind: 'accept', eapMessageHex: eapMessageHexValue, attributes: payload.attributes });
       return;
     }
-    pending.resolve({ kind: 'reject', eapMessageHex });
+    pending.resolve({ kind: 'reject', eapMessageHex: eapMessageHexValue });
   }
 
   private transmitMsChap(server: RadiusServerConfig, pending: PendingMsChapRound): void {
-    const srcIp = this.host.sourceAddressFor(new IPAddress(server.ip));
-    if (!srcIp) return;
+    const { srcIp, usable } = this.sourceFor(server);
+    if (!usable) return;
     const msChap2Response = new Uint8Array(50);
     msChap2Response[0] = pending.identifier & 0xff; // Ident
     msChap2Response[1] = 0; // Flags
@@ -439,24 +520,20 @@ export class RadiusClientAgent {
     msChap2Response.set(pending.ntResponse, 26);
     const attrs: RadiusAttribute[] = [
       attr('user-name', pending.username),
-      attr('nas-ip-address', srcIp.toString()),
+      ...(srcIp === null ? [] : [attr('nas-ip-address', srcIp.toString())]),
+      ...this.nasIpv6Attribute(server),
       attr('nas-port-type', NAS_PORT_TYPE_ETHERNET),
       attr('vendor-specific', bytesToHex(pending.authChallenge), { id: MICROSOFT_VENDOR_ID, type: 11 }),
       attr('vendor-specific', bytesToHex(msChap2Response), { id: MICROSOFT_VENDOR_ID, type: 25 }),
     ];
     if (this.config.nasIdentifier) attrs.push(attr('nas-identifier', this.config.nasIdentifier));
+    this.mergeRequestAttributes(attrs);
     let payload: RadiusPacket = {
       type: 'radius', code: 'access-request', identifier: pending.identifier,
       authenticator: pending.authenticator, attributes: attrs,
     };
     payload = withMessageAuthenticator(payload, pending.authenticator, server.sharedSecret);
-    const datagram = {
-      destination: new IPAddress(server.ip),
-      destinationPort: server.authPort,
-      sourcePort: this.fixedSourcePort ?? (49180 + (pending.identifier & 0x3fff)),
-      payload, payloadBytes: 12,
-      source: srcIp,
-    };
+    const datagramSourcePort = this.fixedSourcePort ?? (49180 + (pending.identifier & 0x3fff));
     this.getBus().publish({
       topic: 'radius.packet.sent',
       payload: {
@@ -465,7 +542,8 @@ export class RadiusClientAgent {
         identifier: pending.identifier, username: pending.username,
       },
     });
-    this.host.sendUdpDatagram(datagram);
+    this.recordRequest(payload, server, datagramSourcePort);
+    this.sendToServer(server, srcIp, datagramSourcePort, payload, radiusDatagramBytes(payload));
   }
 
   private armMsChapTimeout(server: RadiusServerConfig, pending: PendingMsChapRound): void {
@@ -484,7 +562,7 @@ export class RadiusClientAgent {
     }, server.timeoutMs);
   }
 
-  private handleMsChapUdp(payload: RadiusPacket, srcIp: IPAddress, pending: PendingMsChapRound): void {
+  private handleMsChapUdp(payload: RadiusPacket, srcIp: PeerAddress, pending: PendingMsChapRound): void {
     if (pending.serverIp !== srcIp.toString()) return;
     if (!verifyResponseAuthenticator(payload, pending.authenticator, pending.secret)) {
       Logger.warn(this.host.id, 'radius:bad-response-authenticator',
@@ -522,14 +600,20 @@ export class RadiusClientAgent {
     pending.resolve({ kind: 'reject' });
   }
 
-  private run(
+  private async run(
     username: string, password: string, authMethod: RadiusAuthMethod, serverIp?: string,
   ): Promise<RadiusRoundResult> {
-    if (!this.config.enabled) return Promise.resolve('timeout');
-    const order = this.candidateServers(serverIp);
-    if (order.length === 0) return Promise.resolve('timeout');
-    return new Promise<RadiusRoundResult>((resolve) => {
-      this.tryServers(order, 0, username, password, authMethod, resolve);
+    return (await this.runForAttributes(username, password, authMethod, serverIp)).result;
+  }
+
+  private runForAttributes(
+    username: string, password: string, authMethod: RadiusAuthMethod, serverIp?: string,
+  ): Promise<RadiusRoundOutcome> {
+    const order = this.config.enabled ? this.candidateServers(serverIp) : [];
+    if (order.length === 0) return Promise.resolve({ result: 'timeout', attributes: [] });
+    return new Promise<RadiusRoundOutcome>((resolve) => {
+      this.tryServers(order, 0, username, password, authMethod,
+        (result, attributes = []) => resolve({ result, attributes }));
     });
   }
 
@@ -547,14 +631,14 @@ export class RadiusClientAgent {
   /** Attempt `order[idx]`; on an explicit accept/reject resolve immediately (authoritative — no failover), on timeout mark it dead and move to the next server. */
   private tryServers(
     order: RadiusServerConfig[], idx: number, username: string, password: string,
-    authMethod: RadiusAuthMethod, resolve: (result: RadiusRoundResult) => void,
+    authMethod: RadiusAuthMethod, resolve: RoundListener,
   ): void {
     if (idx >= order.length) { resolve('timeout'); return; }
     const server = order[idx];
-    this.beginRequest(server, username, password, authMethod, null, DEFAULT_MAX_CHALLENGE_ROUNDS, (result) => {
+    this.beginRequest(server, username, password, authMethod, null, DEFAULT_MAX_CHALLENGE_ROUNDS, (result, attributes) => {
       if (result === 'accept') {
         this.markAlive(server.ip);
-        resolve('accept');
+        resolve('accept', attributes);
         return;
       }
       if (result === 'reject') {
@@ -612,7 +696,7 @@ export class RadiusClientAgent {
 
   private beginRequest(
     server: RadiusServerConfig, username: string, password: string, authMethod: RadiusAuthMethod,
-    state: string | null, challengesLeft: number, resolve: (result: RadiusRoundResult) => void,
+    state: string | null, challengesLeft: number, resolve: RoundListener,
   ): void {
     const identifier = this.nextIdentifier;
     this.nextIdentifier = (this.nextIdentifier + 1) & 0xff;
@@ -629,7 +713,7 @@ export class RadiusClientAgent {
     this.armTimeout(server, pending);
   }
 
-  handleUdp(_inPort: string, srcIp: IPAddress, udp: UDPPacket): void {
+  handleUdp(_inPort: string, srcIp: PeerAddress, udp: UDPPacket): void {
     if (!this.config.enabled) return;
     const fromConfiguredPort = this.config.servers.some((s) => s.ip === srcIp.toString() && s.authPort === udp.sourcePort);
     if (udp.sourcePort !== UDP_PORT_RADIUS_AUTH && udp.destinationPort !== UDP_PORT_RADIUS_AUTH && !fromConfiguredPort) return;
@@ -637,6 +721,7 @@ export class RadiusClientAgent {
     if (!payload || payload.type !== 'radius') return;
     if (payload.code !== 'access-accept' && payload.code !== 'access-reject' && payload.code !== 'access-challenge') return;
 
+    this.recordReply(payload, srcIp);
     const eapPending = this.pendingEap.get(payload.identifier);
     if (eapPending) { this.handleEapUdp(payload, srcIp, eapPending); return; }
 
@@ -693,7 +778,7 @@ export class RadiusClientAgent {
     const accepted = payload.code === 'access-accept' && !unacceptable;
     const reasonAttr = getAttr(payload, 'reply-message');
     const reason = reasonAttr ? String(reasonAttr.value) : null;
-    pending.resolve(accepted ? 'accept' : 'reject');
+    pending.resolve(accepted ? 'accept' : 'reject', payload.attributes);
     this.getBus().publish({
       topic: 'radius.auth.completed',
       payload: {
@@ -764,8 +849,8 @@ export class RadiusClientAgent {
   }
 
   private transmit(server: RadiusServerConfig, pending: PendingRequest): void {
-    const srcIp = this.host.sourceAddressFor(new IPAddress(server.ip));
-    if (!srcIp) return;
+    const { srcIp, usable } = this.sourceFor(server);
+    if (!usable) return;
     const attrs: RadiusAttribute[] = [attr('user-name', pending.username)];
     if (pending.authMethod === 'chap') {
       const challenge = hexToBytes(pending.authenticator);
@@ -775,24 +860,20 @@ export class RadiusClientAgent {
     } else {
       attrs.push(attr('user-password', encryptUserPassword(pending.password, server.sharedSecret, pending.authenticator)));
     }
-    attrs.push(attr('nas-ip-address', this.attributePolicy.nasIpAddress ?? srcIp.toString()));
+    if (srcIp !== null) attrs.push(attr('nas-ip-address', this.attributePolicy.nasIpAddress ?? srcIp.toString()));
+    attrs.push(...this.nasIpv6Attribute(server));
     if (this.attributePolicy.serviceTypeInLoginRequest) attrs.push(attr('service-type', SERVICE_TYPE_LOGIN));
     if (pending.state) attrs.push(attr('state', pending.state));
-    const identifier = this.attributePolicy.nasIdentifier?.(srcIp.toString()) ?? this.config.nasIdentifier;
+    const identifier = this.attributePolicy.nasIdentifier?.(srcIp === null ? '' : srcIp.toString()) ?? this.config.nasIdentifier;
     if (identifier) attrs.push(attr('nas-identifier', identifier));
+    this.mergeRequestAttributes(attrs);
     let payload: RadiusPacket = {
       type: 'radius', code: 'access-request', identifier: pending.identifier,
       authenticator: pending.authenticator,
       attributes: attrs,
     };
     payload = withMessageAuthenticator(payload, pending.authenticator, server.sharedSecret);
-    const datagram = {
-      destination: new IPAddress(server.ip),
-      destinationPort: server.authPort,
-      sourcePort: this.fixedSourcePort ?? (49152 + (pending.identifier & 0x3fff)),
-      payload, payloadBytes: 20 + 32 + pending.username.length + pending.password.length - 8,
-      source: srcIp,
-    };
+    const datagramSourcePort = this.fixedSourcePort ?? (49152 + (pending.identifier & 0x3fff));
     // Published before the actual send: delivery is synchronous, so a
     // multi-round exchange (e.g. an Access-Challenge round-trip) can run to
     // completion *inside* this call — publishing after would report this
@@ -810,7 +891,8 @@ export class RadiusClientAgent {
     if (pending.transmissions > 0) sent.retransmissions++;
     pending.transmissions++;
     pending.sentAtMs = PathClock.now();
-    this.host.sendUdpDatagram(datagram);
+    this.recordRequest(payload, server, datagramSourcePort);
+    this.sendToServer(server, srcIp, datagramSourcePort, payload, radiusDatagramBytes(payload));
   }
 
 }

@@ -182,7 +182,7 @@ describe('phase 2 : les selecteurs', () => {
     const refus = sh.execute('delete "vers_site_b"');
     run(sh, 'end');
 
-    expect(refus).toMatch(/used by other entries/i);
+    expect(refus).toMatch(/used by other \d+ entries/i);
     expect(fw.getTunnelTable().getPhase2('vers_site_b_p2')).toBeDefined();
   });
 
@@ -208,43 +208,44 @@ describe('phase 2 : les selecteurs', () => {
 });
 
 describe('les propositions decident de ce qui est accepte', () => {
-  it.each(['aes128-sha256', 'aes256-sha256', 'aes256-sha1', 'aes128gcm-sha256'])(
-    '`%s` est acceptee', (word) => {
-      expect(parseProposal(word).ok).toBe(true);
+  it.each(['aes128-sha256', 'aes256-sha256', 'aes256-sha1', 'aes128gcm-prfsha256', 'chacha20poly1305-prfsha256'])(
+    '`%s` est une proposition de phase 1', (word) => {
+      expect(parseProposal(word, 'phase1').ok).toBe(true);
+    });
+
+  it.each(['aes128gcm', 'aes256gcm', 'chacha20poly1305', 'aes256-null', 'null-sha256', 'aria256-sha256'])(
+    '`%s` est une proposition de phase 2', (word) => {
+      expect(parseProposal(word, 'phase2').ok).toBe(true);
     });
 
   it('`3des-sha1` est acceptee — 3DES se dechiffre desormais', () => {
-    expect(parseProposal('3des-sha1').ok).toBe(true);
+    expect(parseProposal('3des-sha1', 'phase2').ok).toBe(true);
   });
 
-  it('`chacha20poly1305-sha256` est refusee en nommant la brique absente', () => {
-    const verdict = parseProposal('chacha20poly1305-sha256');
+  it('un mot de phase 2 n`est pas une proposition de phase 1, et reciproquement', () => {
+    expect(parseProposal('aes128gcm', 'phase1').ok).toBe(false);
+    expect(parseProposal('aes128gcm-prfsha256', 'phase2').ok).toBe(false);
+  });
+
+  it('un chiffrement inconnu est refuse', () => {
+    const verdict = parseProposal('kuznyechik-sha256', 'phase1');
 
     expect(verdict.ok).toBe(false);
-    if (verdict.ok === false) expect(verdict.reason).toContain('not implemented');
-  });
-
-  it('un chiffrement inconnu est refuse en listant ce qui existe', () => {
-    const verdict = parseProposal('kuznyechik-sha256');
-
-    expect(verdict.ok).toBe(false);
-    if (verdict.ok === false) expect(verdict.reason).toContain('aes256');
-  });
-
-  it('un mot sans tiret n`est pas une proposition', () => {
-    expect(parseProposal('aes256').ok).toBe(false);
+    if (verdict.ok === false) expect(verdict.term).toBe('kuznyechik-sha256');
   });
 
   it('la proposition se rend telle qu`elle a ete ecrite', () => {
-    const verdict = parseProposal('aes256-sha512');
+    for (const [word, phase] of [['aes256-sha512', 'phase1'], ['aes256gcm', 'phase2']] as const) {
+      const verdict = parseProposal(word, phase);
 
-    expect(verdict.ok).toBe(true);
-    if (verdict.ok) expect(renderProposal(verdict.proposal)).toBe('aes256-sha512');
+      expect(verdict.ok).toBe(true);
+      if (verdict.ok) expect(renderProposal(verdict.proposal)).toBe(word);
+    }
   });
 
   it('une proposition devient un jeu de transformations ESP reel', () => {
-    expect(transformsOf([{ cipher: 'aes256', integrity: 'sha256' }]))
-      .toEqual(['esp-256-aes', 'esp-sha256-hmac']);
+    expect(transformsOf({ cipher: 'aes256', integrity: 'sha256' })).toEqual(['esp-aes-256', 'esp-sha256-hmac']);
+    expect(transformsOf({ cipher: 'aes128gcm', integrity: '' })).toEqual(['esp-gcm']);
   });
 });
 
@@ -286,10 +287,10 @@ describe('les groupes Diffie-Hellman offerts sont ceux qu`on calcule', () => {
 });
 
 describe('`diagnose vpn tunnel list` lit l`etat reel', () => {
-  it('sans tunnel, il ne rend rien', () => {
+  it('sans tunnel, il ne rend que son en-tete', () => {
     const { sh } = shell();
 
-    expect(run(sh, 'diagnose vpn tunnel list')).toBe('');
+    expect(run(sh, 'diagnose vpn tunnel list')).toBe('list all ipsec tunnel in vd 0');
   });
 
   it('avec un tunnel, il rend le format de FortiOS', () => {

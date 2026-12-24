@@ -52,7 +52,7 @@ async function lab(): Promise<{ pc: LinuxPC; srv: LinuxServer }> {
   const srv = new LinuxServer('linux-server', 'SRV', 100, 0);
   new Cable('c1').connect(pc.getPort('eth0')!, srv.getPort('eth0')!);
   await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
-  await srv.executeCommand('ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
+  await srv.executeCommand('sudo ifconfig eth0 10.0.0.2 netmask 255.255.255.0');
   return { pc, srv };
 }
 
@@ -148,7 +148,7 @@ describe('nmap — isr00t decides the scan, the discovery and what is refused', 
     expect(refused[0]).toMatch(/^Starting Nmap 7\.94 \( https:\/\/nmap\.org \) at \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/);
     expect(refused.slice(1)).toEqual(['Traceroute has to be run as root', 'QUITTING!']);
     const advanced = await pc.executeCommand('nmap -A -p 22 10.0.0.2');
-    expect(advanced).toContain('22/tcp open  ssh     OpenSSH_8.9p1 (protocol 2.0)');
+    expect(advanced).toMatch(/22\/tcp open  ssh     OpenSSH 8\.9p1 Ubuntu 3ubuntu0\.\d+ \(Ubuntu Linux; protocol 2\.0\)/);
     expect(advanced).not.toContain('OS details');
     expect(advanced).not.toContain('TRACEROUTE');
   });

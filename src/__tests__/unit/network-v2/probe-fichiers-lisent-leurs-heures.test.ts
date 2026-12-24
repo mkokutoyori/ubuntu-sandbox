@@ -24,6 +24,7 @@ import { SimulationClock, installSimulationClock, __resetSimulationClock } from 
 import { MACAddress, resetCounters } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
+const q = (text: string): string => text.replace(/[\u2018\u2019]/g, "'");
 
 let server: LinuxServer;
 let clock: SimulationClock;
@@ -72,7 +73,7 @@ describe('touch sets the times of a file', () => {
   });
 
   it('refuses a date it cannot read, and a missing operand', async () => {
-    expect(await run('touch -d garbage /srv/lab/x')).toBe("touch: invalid date format 'garbage'");
+    expect(q(await run('touch -d garbage /srv/lab/x'))).toBe("touch: invalid date format 'garbage'");
     expect(await run('touch')).toContain('missing file operand');
   });
 

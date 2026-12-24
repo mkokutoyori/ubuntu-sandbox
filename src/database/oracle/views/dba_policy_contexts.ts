@@ -16,12 +16,14 @@ registerView({
     const rows = c.getRlsPolicyContexts ? c.getRlsPolicyContexts() : [];
     return queryResult(
       [
-        col.str('OBJECT_OWNER', 30),
-        col.str('OBJECT_NAME', 30),
-        col.str('NAMESPACE', 30),
-        col.str('ATTRIBUTE', 30),
+        col.str('OBJECT_OWNER', 128),
+        col.str('OBJECT_NAME', 128),
+        col.str('NAMESPACE', 128),
+        col.str('ATTRIBUTE', 128),
+        col.str('COMMON', 3),
+        col.str('INHERITED', 3),
       ],
-      rows.map(r => [r.objectOwner, r.objectName, r.namespace, r.attribute])
+      rows.map(r => [r.objectOwner, r.objectName, r.namespace, r.attribute, 'NO', 'NO'])
     );
   },
 });

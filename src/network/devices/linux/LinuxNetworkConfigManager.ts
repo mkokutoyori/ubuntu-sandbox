@@ -1,3 +1,5 @@
+import { PathClock } from '../../core/time/PathClock';
+import type { Port } from '../../hardware/Port';
 import type { VirtualFileSystem } from './VirtualFileSystem';
 import type { LinuxLogManager } from './LinuxLogManager';
 import type { LinuxNetKernel } from './LinuxNetKernel';
@@ -187,8 +189,44 @@ export class LinuxNetworkConfigManager {
       applied.push(...this.applyLinkPlan(net, plan));
     }
     if (plans.size > 0) this.writeResolvConf(net, [...plans.values()]);
-    for (const line of applied) this.logMgr.logSystemd('systemd-networkd', line);
     return { applied, governed: new Set(plans.keys()) };
+  }
+
+  private booting = false;
+  private readonly awaitingCarrier = new Set<string>();
+
+  whileBooting(run: () => void): void {
+    this.awaitingCarrier.clear();
+    this.booting = true;
+    try {
+      run();
+    } finally {
+      this.booting = false;
+    }
+  }
+
+  gainedCarrier(net: LinuxNetKernel, iface: string): void {
+    const port = net.getPorts().get(iface);
+    if (port === undefined || !this.awaitingCarrier.delete(iface)) return;
+    if (!this.keepsAddressTypedByHand(net, iface, port)) this.leaseInBackground(net, iface);
+  }
+
+  private startDhcpv4(net: LinuxNetKernel, iface: string, port: Port): void {
+    if (!port.hasCarrier()) this.awaitingCarrier.add(iface);
+    else if (!this.booting || !this.keepsAddressTypedByHand(net, iface, port)) this.leaseInBackground(net, iface);
+  }
+
+  private keepsAddressTypedByHand(net: LinuxNetKernel, iface: string, port: Port): boolean {
+    return port.getIPAddress() !== null && net.getDhcpClient().getState(iface).lease === null;
+  }
+
+  private leaseInBackground(net: LinuxNetKernel, iface: string): void {
+    const timeline = PathClock.detach();
+    try {
+      net.getDhcpClient().requestLease(iface, {});
+    } finally {
+      timeline.close();
+    }
   }
 
   private applyLinkPlan(net: LinuxNetKernel, plan: NetworkdLinkPlan): string[] {
@@ -245,7 +283,7 @@ export class LinuxNetworkConfigManager {
     }
 
     if (plan.dhcp === 'yes' || plan.dhcp === 'ipv4') {
-      net.getDhcpClient().requestLease(plan.iface, {});
+      this.startDhcpv4(net, plan.iface, port);
       applied.push(`${plan.iface}: DHCPv4 client started`);
     }
     return applied;
@@ -307,7 +345,6 @@ export class LinuxNetworkConfigManager {
         linkOps.addVlan(dev.name, parent, dev.vlanId);
       } else continue;
       applied.push(`${dev.name}: netdev of kind ${dev.kind} created from ${dev.path}`);
-      this.logMgr.logSystemd('systemd-networkd', applied[applied.length - 1]);
     }
     return applied;
   }
@@ -332,7 +369,6 @@ export class LinuxNetworkConfigManager {
     }
     for (const plan of plans) applied.push(...this.applyLinkPlan(net, plan));
     if (plans.length > 0) this.writeResolvConf(net, plans);
-    for (const line of applied) this.logMgr.logSystemd('systemd-networkd', line);
     const warnings = this.detectManagementConflicts(cfg);
     for (const w of warnings) this.logMgr.logDaemon('netplan', w);
     return { applied, warnings, failed: false };
@@ -500,16 +536,12 @@ export class LinuxNetworkConfigManager {
     // c'est celle que `networkctl reconfigure` relit sur un vrai système.
     const plan = resolveNetworkdPlans(this.vfs, [iface]).get(iface);
     if (plan) {
-      const applied = this.applyLinkPlan(net, plan);
-      for (const line of applied) this.logMgr.logSystemd('systemd-networkd', line);
-      return applied;
+      return this.applyLinkPlan(net, plan);
     }
     const config = this.readNetplan();
     const declared = [...(config?.interfaces ?? [])].find(([id, cfg]) => cfg.method === 'static' && this.netplanPorts(net, id, cfg).includes(iface));
     if (!declared) return [];
-    const applied = this.applyLinkPlan(net, this.netplanPlan(iface, declared[1], config?.sources?.get(declared[0]) ?? NETPLAN_PATH));
-    for (const line of applied) this.logMgr.logSystemd('systemd-networkd', line);
-    return applied;
+    return this.applyLinkPlan(net, this.netplanPlan(iface, declared[1], config?.sources?.get(declared[0]) ?? NETPLAN_PATH));
   }
 
   /**

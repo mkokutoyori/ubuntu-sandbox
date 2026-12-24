@@ -29,8 +29,8 @@ async function laboratoire() {
 
   new Cable('transit').connect(fgt.getPorts()[0], r1.getPort('GigabitEthernet0/1')!);
   new Cable('wan').connect(r1.getPort('GigabitEthernet0/0')!, internet.getPorts()[0]);
-  await internet.executeCommand('ifconfig eth0 8.8.8.8 netmask 255.255.255.0');
-  await internet.executeCommand('ip route add default via 8.8.8.1');
+  await internet.executeCommand('sudo ifconfig eth0 8.8.8.8 netmask 255.255.255.0');
+  await internet.executeCommand('sudo ip route add default via 8.8.8.1');
 
   await taper(r1, [
     'enable', 'configure terminal',
@@ -65,7 +65,7 @@ describe('TP 1 — installer et demarrer son premier FortiGate', () => {
   it('etape 4 : `get system status` rend les lignes que le TP fait lire', async () => {
     const { fgt } = await laboratoire();
     const out = await fgt.executeCommand('get system status');
-    expect(out).toMatch(/^Version: FortiGate-VM64 v7\.6\.\d+,build\d+/m);
+    expect(out).toMatch(/^Version: FortiGate-VM64-KVM v7\.6\.\d+,build\d+/m);
     expect(out).toMatch(/^Serial-Number: FGVM/m);
     expect(out).toMatch(/^License Status: /m);
     expect(out).toMatch(/^VM Resources: 1 CPU\/1 allowed, \d+ MB RAM\/\d+ MB allowed$/m);
@@ -100,11 +100,11 @@ describe('TP 1 — installer et demarrer son premier FortiGate', () => {
     await tp1(fgt);
     const transit = await fgt.executeCommand('execute ping 192.168.100.1');
     expect(transit).toMatch(/bytes from 192\.168\.100\.1/);
-    expect(transit).toMatch(/0% packet loss/);
+    expect(transit).toMatch(/(?<![0-9])0% packet loss/);
 
     const internet = await fgt.executeCommand('execute ping 8.8.8.8');
     expect(internet).toMatch(/bytes from 8\.8\.8\.8/);
-    expect(internet).toMatch(/0% packet loss/);
+    expect(internet).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('etape 6 : `get system interface physical` montre port1 adresse', async () => {

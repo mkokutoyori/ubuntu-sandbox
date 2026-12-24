@@ -97,7 +97,7 @@ describe('la pile de navigation', () => {
 
     const dit = run(sh, 'set srcintf port1');
 
-    expect(dit).toContain('Command fail');
+    expect(dit).toContain('Unknown action 0');
     expect(dit).toContain('edit');
   });
 
@@ -152,7 +152,7 @@ describe('`show` rend le MODIFIE, `get` rend TOUT', () => {
     const { sh } = shell();
     politique(sh);
 
-    const vu = run(sh, 'get firewall policy 1');
+    const vu = run(sh, 'config firewall policy', 'edit 1', 'get');
 
     expect(vu).toMatch(/^srcintf\s+: "port1"$/m);
     expect(vu).toMatch(/^status\s+: enable$/m);
@@ -203,7 +203,7 @@ describe('`unset` retablit le DEFAUT, il ne supprime pas', () => {
     run(sh, 'config firewall policy', 'edit 1', 'unset logtraffic', 'next', 'end');
 
     expect(run(sh, 'show firewall policy')).not.toContain('set logtraffic');
-    expect(run(sh, 'get firewall policy 1')).toMatch(/^logtraffic\s+: utm$/m);
+    expect(run(sh, 'config firewall policy', 'edit 1', 'get')).toMatch(/^logtraffic\s+: utm$/m);
   });
 
   it('`unset` d\'un attribut inconnu est refuse', () => {
@@ -352,8 +352,7 @@ describe('les verbes de table', () => {
 
     const dit = run(sh, 'move "B" before "A"');
 
-    expect(dit).toContain('Command fail');
-    expect(dit).toContain('is not ordered');
+    expect(dit).toContain('Unknown action 0');
   });
 
   it('`clone` vers une cle existante est refuse', () => {
@@ -372,7 +371,7 @@ describe('la validation vient du schema', () => {
 
     const dit = run(sh, 'set action zorglub');
 
-    expect(dit).toContain('value parse error');
+    expect(dit).toContain('command parse error before \'zorglub\'');
     expect(dit).toContain('accept');
     expect(dit).toContain('deny');
   });
@@ -381,7 +380,7 @@ describe('la validation vient du schema', () => {
     const { sh } = shell();
     run(sh, 'config firewall address', 'edit "A"');
 
-    expect(run(sh, 'set color 99')).toContain('maximum 32');
+    expect(run(sh, 'set color 99')).toContain('must be in the range of 0-32');
   });
 
   it('une adresse mal formee est refusee', () => {
@@ -422,7 +421,7 @@ describe('la validation vient du schema', () => {
     const { sh } = shell();
     run(sh, 'config firewall policy', 'edit 1');
 
-    expect(run(sh, 'set policyid 7')).toContain('read-only');
+    expect(run(sh, 'set policyid 7')).toContain("command parse error before 'policyid'");
   });
 });
 
@@ -446,7 +445,7 @@ describe('les attributs conditionnels', () => {
     run(sh, 'config firewall address', 'edit "A"', 'set subnet 10.0.0.0 255.0.0.0',
       'next', 'end');
 
-    const vu = run(sh, 'get firewall address A');
+    const vu = run(sh, 'config firewall address', 'edit A', 'get');
 
     expect(vu).toContain('subnet');
     expect(vu).not.toContain('start-ip');
@@ -454,7 +453,7 @@ describe('les attributs conditionnels', () => {
 
   it('`poolname` n\'apparait que si `ippool` est actif', () => {
     const { sh } = shell();
-    run(sh, 'config firewall policy', 'edit 1');
+    run(sh, 'config firewall policy', 'edit 1', 'set action accept', 'set nat enable');
     expect(run(sh, 'get')).not.toContain('poolname');
 
     run(sh, 'set ippool enable');
@@ -468,7 +467,7 @@ describe('les trois familles de refus', () => {
     const { sh } = shell();
     run(sh, 'config firewall policy', 'edit 1');
 
-    const dit = run(sh, 'set auto-asic-offload enable');
+    const dit = run(sh, 'set delay-tcp-npu-session enable');
 
     expect(dit).toContain('Command fail');
     expect(dit).toContain('hardware acceleration');
@@ -499,7 +498,7 @@ describe('les trois familles de refus', () => {
 
     const vu = run(sh, 'show full-configuration firewall policy');
 
-    expect(vu).not.toContain('auto-asic-offload');
+    expect(vu).not.toContain('delay-tcp-npu-session');
   });
 
   it('`write memory` nomme le comportement reel de FortiOS', () => {
@@ -839,7 +838,7 @@ describe('le moteur de commandes partage', () => {
 
   it('`set ?` decrit chaque attribut, pas son nom', () => {
     const { sh } = shell();
-    run(sh, 'config firewall policy', 'edit 1');
+    run(sh, 'config firewall policy', 'edit 1', 'set action accept');
 
     const aide = run(sh, 'set ?');
 

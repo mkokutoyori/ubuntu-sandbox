@@ -1,7 +1,9 @@
 import {
-  choice, count, enable, reference, refList, text,
+  choice, count, enable, reference, refList, text, word,
   type FortiObjectView, type FortiTableSpec,
 } from './types';
+import { invalidQuarantineExpiry } from './rejections';
+import { quarantineSeconds } from '../../../policy/BannedSources';
 import { ANOMALY_CATALOG, anomalySpec } from '../../../dos/AnomalyCatalog';
 import type { AnomalyAction, AnomalySetting } from '../../../dos/DosSensor';
 
@@ -13,8 +15,7 @@ const SERVICE_TARGETS = ['firewall service custom', 'firewall service group'];
 const PROXY_UNAVAILABLE = 'this build has no proxy-based flow control, so a '
   + 'proxied anomaly would be stored and never applied.';
 
-const QUARANTINE_UNAVAILABLE = 'this build has no banned-user table, so an '
-  + 'attacker address would be recorded and never blocked.';
+const quarantinesAttacker = (entry: FortiObjectView): boolean => entry.effective('quarantine')[0] === 'attacker';
 
 const ANOMALY: FortiTableSpec = {
   path: ['anomaly'],
@@ -38,13 +39,11 @@ const ANOMALY: FortiTableSpec = {
       ], 'pass'),
       unimplementedValues: { proxy: PROXY_UNAVAILABLE },
     },
-    {
-      ...choice('quarantine', 'Quarantine method.', [
-        { keyword: 'none', description: 'Quarantine is disabled.' },
-        { keyword: 'attacker', description: "Block all traffic from the attacker's IP." },
-      ], 'none'),
-      unimplementedValues: { attacker: QUARANTINE_UNAVAILABLE },
-    },
+    choice('quarantine', 'Quarantine method.', [
+      { keyword: 'none', description: 'Quarantine is disabled.' },
+      { keyword: 'attacker', description: "Block all traffic from the attacker's IP." },
+    ], 'none'),
+    { ...word('quarantine-expiry', 'Duration of quarantine.', '5m'), showDefault: true, quoted: false, availableWhen: quarantinesAttacker, rejects: invalidQuarantineExpiry },
     count('threshold', 'Number of detected instances per second that triggers the '
       + 'anomaly action.', 1, 2147483647, 0),
   ],
@@ -63,6 +62,7 @@ function anomalySettings(object: FortiObjectView): AnomalySetting[] {
       action: (entry.effective('action')[0] === 'block' ? 'block' : 'pass') as AnomalyAction,
       threshold: Number.isFinite(declared) && declared > 0
         ? declared : spec.defaultThreshold,
+      quarantineSec: quarantinesAttacker(entry) ? quarantineSeconds(entry.effective('quarantine-expiry')[0] ?? '') : undefined,
     });
   }
   return out;
@@ -107,10 +107,16 @@ function dosSpec(family: DosFamily): FortiTableSpec {
       text('comments', 'Comment.'),
       reference('interface', 'Incoming interface name from available interfaces.',
         INTERFACE_TARGETS),
-      refList('srcaddr', 'Source address name from available addresses.',
-        family.addressTargets),
-      refList('dstaddr', 'Destination address name from available addresses.',
-        family.addressTargets),
+      {
+        ...refList('srcaddr', 'Source address name from available addresses.',
+          family.addressTargets),
+        unknownAddressText: true,
+      },
+      {
+        ...refList('dstaddr', 'Destination address name from available addresses.',
+          family.addressTargets),
+        unknownAddressText: true,
+      },
       refList('service', 'Service object from available options.', SERVICE_TARGETS),
     ],
     onCommit(object, context) {

@@ -21,6 +21,12 @@ interface LaboHA {
   battre: (tours?: number) => void;
 }
 
+async function demarrerFreeradius(srvRadius: LinuxServer): Promise<void> {
+  await srvRadius.executeCommand('printf \'client lab {\\n\\tipaddr = 0.0.0.0/0\\n\\tsecret = RadiusSharedSecret2026\\n}\\n\' > /etc/freeradius/3.0/clients.conf');
+  await srvRadius.executeCommand('printf \'bob Cleartext-Password := "BobPassword"\\ntestuser Cleartext-Password := "secretpass"\\n\' > /etc/freeradius/3.0/users');
+  await taper(srvRadius as unknown as Cli, ['systemctl restart freeradius']);
+}
+
 async function creerLaboHA(): Promise<LaboHA> {
   const horloge = new VirtualTimeScheduler();
   __setDefaultScheduler(horloge);
@@ -57,16 +63,16 @@ async function creerLaboHA(): Promise<LaboHA> {
 
   // Adressage IP de base
   await taper(pc as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0', 'ip route add default via 192.168.1.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0', 'sudo ip route add default via 192.168.1.1',
   ]);
   await taper(srvWeb as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 10.0.0.10/24 dev eth0', 'ip route add default via 10.0.0.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.10/24 dev eth0', 'sudo ip route add default via 10.0.0.1',
   ]);
   await taper(srvDb as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 10.0.0.20/24 dev eth0', 'ip route add default via 10.0.0.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.20/24 dev eth0', 'sudo ip route add default via 10.0.0.1',
   ]);
   await taper(srvRadius as unknown as Cli, [
-    'ip link set eth0 up', 'ip addr add 10.0.0.50/24 dev eth0', 'ip route add default via 10.0.0.1',
+    'sudo ip link set eth0 up', 'sudo ip addr add 10.0.0.50/24 dev eth0', 'sudo ip route add default via 10.0.0.1',
   ]);
 
   // Configuration Cluster HA FortiGate (FGCP Active-Passive)
@@ -183,13 +189,14 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
       const { swCore } = await creerLaboHA();
       await taper(swCore as unknown as Cli, [
         'enable', 'configure terminal',
-        'interface FastEthernet0/1',
+        'ip routing',
+        'interface Vlan1', 'ip address 10.0.0.2 255.255.255.0', 'no shutdown',
         'vrrp 10 ip 10.0.0.254',
         'vrrp 10 priority 120',
         'end',
       ]);
       const vrrp = await swCore.executeCommand('show vrrp brief');
-      expect(vrrp).toMatch(/10\s+120\s+Master/i);
+      expect(vrrp).toMatch(/Vlan1\s+10\s+120\s+\d+\s+\w\s+\w\s+Master\s+10\.0\.0\.2\s+10\.0\.0\.254/);
     });
 
     it('209. Re-synchronisation incrémentale de configuration lors du retour en ligne du Master réparé', async () => {
@@ -227,8 +234,9 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
       const { swCore } = await creerLaboHA();
       await taper(swCore as unknown as Cli, [
         'enable', 'configure terminal',
-        'interface FastEthernet0/10', 'ip vrf forwarding CLIENT_A', 'ip address 172.16.1.1 255.255.255.0', 'exit',
-        'interface FastEthernet0/11', 'ip vrf forwarding CLIENT_B', 'ip address 172.16.1.1 255.255.255.0', 'end',
+        'ip routing', 'vrf definition CLIENT_A', 'exit', 'vrf definition CLIENT_B', 'exit',
+        'interface FastEthernet0/10', 'no switchport', 'vrf forwarding CLIENT_A', 'ip address 172.16.1.1 255.255.255.0', 'no shutdown', 'exit',
+        'interface FastEthernet0/11', 'no switchport', 'vrf forwarding CLIENT_B', 'ip address 172.16.1.1 255.255.255.0', 'no shutdown', 'end',
       ]);
       const routeA = await swCore.executeCommand('show ip route vrf CLIENT_A');
       const routeB = await swCore.executeCommand('show ip route vrf CLIENT_B');
@@ -394,7 +402,7 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
   describe('Contrôle d\'Accès Traversant : Flux RADIUS (UDP 1812/1813)', () => {
     it('229. Requête RADIUS Access-Request (UDP 1812) traversant le réseau vers FreeRADIUS', async () => {
       const { pc, fwMaster, srvRadius } = await creerLaboHA();
-      await taper(srvRadius as unknown as Cli, ['systemctl start freeradius']);
+      await demarrerFreeradius(srvRadius);
       await taper(fwMaster, [
         'config user radius', 'edit "RAD_SERVER"',
         'set server "10.0.0.50"', 'set secret "RadiusSharedSecret2026"', 'next',
@@ -406,22 +414,22 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
 
     it('230. Réception d\'un RADIUS Access-Accept pour un utilisateur réseau aux identifiants valides', async () => {
       const { pc, srvRadius } = await creerLaboHA();
-      await taper(srvRadius as unknown as Cli, ['systemctl start freeradius']);
+      await demarrerFreeradius(srvRadius);
       const res = await pc.executeCommand('radtest bob BobPassword 10.0.0.50 1812 RadiusSharedSecret2026');
       expect(res).toContain('Access-Accept');
     });
 
     it('231. Réception d\'un RADIUS Access-Reject en cas de mot de passe erroné à travers le pare-feu', async () => {
       const { pc, srvRadius } = await creerLaboHA();
-      await taper(srvRadius as unknown as Cli, ['systemctl start freeradius']);
+      await demarrerFreeradius(srvRadius);
       const res = await pc.executeCommand('radtest bob MAUVAIS_MDP 10.0.0.50 1812 RadiusSharedSecret2026');
       expect(res).toContain('Access-Reject');
     });
 
     it('232. RADIUS Accounting (UDP 1813) : Transmission des paquets Start / Stop lors de l\'ouverture de session', async () => {
       const { pc, srvRadius } = await creerLaboHA();
-      await taper(srvRadius as unknown as Cli, ['systemctl start freeradius']);
-      const acct = await pc.executeCommand('radclient -r 1 10.0.0.50:1813 acct <<EOF\nAcct-Status-Type = Start\nUser-Name = "bob"\nEOF');
+      await demarrerFreeradius(srvRadius);
+      const acct = await pc.executeCommand('radclient -r 1 10.0.0.50:1813 acct RadiusSharedSecret2026 <<EOF\nAcct-Status-Type = Start\nAcct-Session-Id = "S1"\nUser-Name = "bob"\nEOF');
       expect(acct).toMatch(/Accounting-Response|Received response/i);
     });
 
@@ -434,14 +442,15 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
         'interface FastEthernet0/2', 'dot1x pae authenticator', 'dot1x port-control auto', 'end',
       ]);
       const status = await swAccess.executeCommand('show dot1x interface FastEthernet0/2');
-      expect(status).toMatch(/PAE = AUTHENTICATOR/i);
+      expect(status).toMatch(/PAE\s+=\s+AUTHENTICATOR/i);
+      expect(status).toMatch(/Status\s+=\s+UNAUTHORIZED/i);
     });
 
     it('234. Retransmission RADIUS : le client bascule sur un serveur secondaire si le primaire ne répond pas', async () => {
       const { fwMaster } = await creerLaboHA();
       await taper(fwMaster, [
         'config user radius', 'edit "RAD_PRIMARY"',
-        'set server "10.0.0.50"', 'set secondary-server "10.0.0.51"', 'next',
+        'set server "10.0.0.50"', 'set secret "radiussecret1"', 'set secondary-server "10.0.0.51"', 'set secondary-secret "radiussecret2"', 'next',
         'end',
       ]);
       const conf = await fwMaster.executeCommand('show user radius RAD_PRIMARY');
@@ -455,12 +464,12 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
         'set disclaimer enable', 'set service "ALL"', 'next', 'end',
       ]);
       const res = await pc.executeCommand('curl -s -I http://10.0.0.10/');
-      expect(res).toMatch(/HTTP\/1\.[01] 302|Location:.*login/i);
+      expect(res).toMatch(/HTTP\/1\.[01] 30[23]|Location:.*fgtauth/i);
     });
 
     it('236. Déconnexion automatique de l\'utilisateur suite à l\'envoi d\'un paquet RADIUS Disconnect-Request (PoE/CoA)', async () => {
       const { srvRadius } = await creerLaboHA();
-      await taper(srvRadius as unknown as Cli, ['systemctl start freeradius']);
+      await demarrerFreeradius(srvRadius);
       const coa = await srvRadius.executeCommand('echo "User-Name = bob" | radclient -r 1 192.168.1.1:3799 disconnect RadiusSharedSecret2026');
       expect(refuse(coa)).toBe(false);
     });
@@ -474,7 +483,7 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
       const { fwMaster } = await creerLaboHA();
       await taper(fwMaster, [
         'config router bfd',
-        'config neighbor', 'edit 10.0.0.10', 'next', 'end',
+        'config neighbor', 'edit 10.0.0.10', 'set interface \"port1\"', 'next', 'end',
         'end',
       ]);
       const bfd = await fwMaster.executeCommand('get router info bfd neighbor');
@@ -484,7 +493,7 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
     it('238. Détection BFD sub-seconde : bascule immédiate de route statique lors de la perte de 3 sondes BFD', async () => {
       const { fwMaster } = await creerLaboHA();
       await taper(fwMaster, [
-        'config router static', 'edit 1', 'set bfd enable', 'next', 'end',
+        'config router static', 'edit 1', 'set device "wan1"', 'set gateway 10.0.0.2', 'set bfd enable', 'next', 'end',
       ]);
       const conf = await fwMaster.executeCommand('show router static 1');
       expect(conf).toContain('set bfd enable');
@@ -524,10 +533,10 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
       const { swCore } = await creerLaboHA();
       await taper(swCore as unknown as Cli, [
         'enable', 'configure terminal',
-        'system mtu jumbo 9000', 'end',
+        'system mtu 9000', 'end',
       ]);
       const mtu = await swCore.executeCommand('show system mtu');
-      expect(mtu).toMatch(/9000/);
+      expect(mtu).toContain('Global Ethernet MTU is 9000 bytes.');
     });
 
     it('244. TCP Fast Open (TFO) : échange de données direct dès le paquet SYN traversant le réseau', async () => {
@@ -541,44 +550,44 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
   // 36. CHAOS ENGINEERING RÉSEAU & RÉSILIENCE EXTRÊME (Tests 245 à 250)
   // =========================================================================
   describe('Chaos Engineering Réseau & Conditions Dégradées Extrêmes', () => {
-    it('245. Flapping d\'interface physique (Up/Down répété) : le switch temporise via Dampening', async () => {
+    it('245. Flapping d\'interface physique (Up/Down répété) : le switch temporise via la détection link-flap d\'errdisable', async () => {
       const { swAccess } = await creerLaboHA();
       await taper(swAccess as unknown as Cli, [
         'enable', 'configure terminal',
-        'interface FastEthernet0/2',
-        'dampening 15 750 2000 60', 'end',
+        'errdisable detect cause link-flap',
+        'errdisable recovery cause link-flap', 'end',
       ]);
-      const conf = await swAccess.executeCommand('show running-config interface FastEthernet0/2');
-      expect(conf).toContain('dampening');
+      const detect = await swAccess.executeCommand('show errdisable detect');
+      expect(detect).toMatch(/link-flap\s+Enabled/);
     });
 
     it('246. Perte de paquets simulée (Packet Loss 20%) : Nginx maintient le transfert de bout en bout grâce aux retransmissions', async () => {
       const { pc, srvWeb } = await creerLaboHA();
       await taper(srvWeb as unknown as Cli, ['systemctl start nginx']);
       // Injection de perte artificielle via Linux NetEm
-      await pc.executeCommand('tc qdisc add dev eth0 root netem loss 20%');
+      await pc.executeCommand('sudo tc qdisc add dev eth0 root netem loss 20%');
       const res = await pc.executeCommand('curl -s --connect-timeout 5 http://10.0.0.10/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
       // Nettoyage netem
-      await pc.executeCommand('tc qdisc del dev eth0 root');
+      await pc.executeCommand('sudo tc qdisc del dev eth0 root');
     });
 
     it('247. Gigue sévère et latence variable (Jitter 100ms) : Oracle SQL complète sa transaction avec succès', async () => {
       const { pc, srvDb } = await creerLaboHA();
       await taper(srvDb as unknown as Cli, ['systemctl start oracle-ohasd']);
-      await pc.executeCommand('tc qdisc add dev eth0 root netem delay 50ms 20ms');
+      await pc.executeCommand('sudo tc qdisc add dev eth0 root netem delay 50ms 20ms');
       const res = await pc.executeCommand('echo "SELECT \'CHAOS_RESILIENT\' FROM DUAL;" | sqlplus -S system/oracle@10.0.0.20:1521/ORCL');
       expect(res).toContain('CHAOS_RESILIENT');
-      await pc.executeCommand('tc qdisc del dev eth0 root');
+      await pc.executeCommand('sudo tc qdisc del dev eth0 root');
     });
 
     it('248. Corruption de paquets aléatoire (Corrupt 5%) : TCP détecte les checksums invalides et purge les données altérées', async () => {
       const { pc, srvWeb } = await creerLaboHA();
       await taper(srvWeb as unknown as Cli, ['systemctl start nginx']);
-      await pc.executeCommand('tc qdisc add dev eth0 root netem corrupt 5%');
+      await pc.executeCommand('sudo tc qdisc add dev eth0 root netem corrupt 5%');
       const res = await pc.executeCommand('curl -s http://10.0.0.10/');
       expect(res).toMatch(/Welcome to nginx|nginx/i);
-      await pc.executeCommand('tc qdisc del dev eth0 root');
+      await pc.executeCommand('sudo tc qdisc del dev eth0 root');
     });
 
     it('249. Rupture brutale du câble Heartbeat HA suivie de reconnexion : réconciliation automatique des états', async () => {
@@ -595,7 +604,7 @@ describe('Batterie 5 : Tests 201 à 250 — Haute Disponibilité, VRF, DPI/IPS, 
       // 1. Démarrage des applications
       await taper(srvWeb as unknown as Cli, ['systemctl start nginx']);
       await taper(srvDb as unknown as Cli, ['systemctl start oracle-ohasd']);
-      await taper(srvRadius as unknown as Cli, ['systemctl start freeradius']);
+      await demarrerFreeradius(srvRadius);
 
       // 2. Déclenchement simultané du trafic
       const fluxPromesses = Promise.all([

@@ -174,7 +174,7 @@ async function lanCommutee(): Promise<CiscoSwitch> {
     'ip address 10.0.0.100 255.255.255.0', 'no shutdown', 'end']) {
     await sw.executeCommand(c);
   }
-  await pc.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
+  await pc.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.255.0');
   return sw;
 }
 

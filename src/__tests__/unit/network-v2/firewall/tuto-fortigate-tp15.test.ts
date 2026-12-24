@@ -36,14 +36,14 @@ async function laboratoire() {
   new Cable('dmz').connect(fgt.getPort('port3')!, srvDmz.getPort('eth0')!);
 
   await taper(pcLan, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(srvDmz, [
-    'ip addr add 192.168.20.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.20.1',
+    'sudo ip addr add 192.168.20.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.20.1',
   ]);
-  await srvDmz.executeCommand('systemctl start nginx');
+  await srvDmz.executeCommand('sudo systemctl start nginx');
 
   await taper(fgt, [
     'config system interface',
@@ -74,7 +74,7 @@ async function serveurHttps(srvDmz: LinuxServer): Promise<void> {
     + ' ssl_certificate_key /etc/nginx/ssl/srv.key;\\n}\\n" > /etc/nginx/sites-available/ssl.conf');
   await taper(srvDmz, [
     'ln -s /etc/nginx/sites-available/ssl.conf /etc/nginx/sites-enabled/ssl.conf',
-    'systemctl reload nginx',
+    'sudo systemctl reload nginx',
   ]);
 }
 
@@ -96,11 +96,11 @@ describe('TP 15 — activer l\'inspection profonde proprement', () => {
       expect(pem).toContain('BEGIN CERTIFICATE');
 
       const vu = await fgt.executeCommand(
-        'execute vpn certificate local export tftp Fortinet_CA_SSL fortinet_ca.cer 192.168.10.10');
+        'execute vpn certificate local export tftp Fortinet_CA_SSL cer fortinet_ca.cer 192.168.10.10');
       expect(vu).not.toMatch(/Unknown action|command parse error|no UDP socket layer/i);
 
       const absent = await fgt.executeCommand(
-        'execute vpn certificate local export tftp Absent fortinet_ca.cer 192.168.10.10');
+        'execute vpn certificate local export tftp Absent cer fortinet_ca.cer 192.168.10.10');
       expect(absent).toMatch(/does not exist/i);
     });
 
@@ -127,7 +127,7 @@ describe('TP 15 — activer l\'inspection profonde proprement', () => {
     ]);
     propre(sorties);
 
-    const conf = await fgt.executeCommand('show firewall ssl-ssh-profile Deep-Lab');
+    const conf = await fgt.executeCommand('show full-configuration firewall ssl-ssh-profile Deep-Lab');
     expect(conf).toContain('set status deep-inspection');
     expect(conf).toContain('set server-cert-mode re-sign');
     expect(conf).toContain('set caname "Fortinet_CA_SSL"');
@@ -147,7 +147,7 @@ describe('TP 15 — activer l\'inspection profonde proprement', () => {
     ]);
     propre(sorties);
 
-    const conf = await fgt.executeCommand('show firewall ssl-ssh-profile Deep-Lab');
+    const conf = await fgt.executeCommand('show full-configuration firewall ssl-ssh-profile Deep-Lab');
     expect(conf).toContain('set type fortiguard-category');
     expect(conf).toContain('set fortiguard-category 31');
   });

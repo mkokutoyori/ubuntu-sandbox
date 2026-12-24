@@ -153,10 +153,10 @@ async function laboratoire() {
   brancher(forti.getPort('port1'), 5, 'c5');
   brancher(asa.getPorts()[0], 6, 'c6');
 
-  await runOn(poste, ['ip link set eth0 up', `ip addr add ${POSTE}/24 dev eth0`]);
+  await runOn(poste, ['sudo ip link set eth0 up', `sudo ip addr add ${POSTE}/24 dev eth0`]);
 
   linux.getPorts()[0].configureIP(new IPAddress(LINUX), MASQUE);
-  await runOn(linux, ['ip link set eth0 up', 'useradd -m alice', `echo alice:${SECRET} | chpasswd`]);
+  await runOn(linux, ['sudo ip link set eth0 up', 'useradd -m alice', `echo alice:${SECRET} | chpasswd`]);
 
   windows.getPorts()[0].configureIP(new IPAddress(WINDOWS), MASQUE);
   const gestionnaire = (windows as unknown as { userMgr: { currentUser: string } }).userMgr;

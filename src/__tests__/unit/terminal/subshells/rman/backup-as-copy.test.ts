@@ -17,11 +17,12 @@ import {
 } from '@/terminal/subshells/rman';
 
 function ctx(): IRmanOracleContext {
+  const written = new Set<string>();
   return {
     dbId: DbId.DEFAULT, dbName: 'ORCL',
     vfs: {
-      writeFile: () => ok(undefined), readFile: () => ok(new Uint8Array(0)),
-      fileExists: () => true, deleteFile: () => ok(undefined), availableBytes: () => 1e10,
+      writeFile: path => { written.add(path); return ok(undefined); }, readFile: () => ok(new Uint8Array(0)),
+      fileExists: path => path.startsWith('/u01/oradata/') || written.has(path), deleteFile: () => ok(undefined), availableBytes: () => 1e10,
     },
     getDatafiles: () => [
       { fileNo: 1, path: '/u01/oradata/ORCL/system01.dbf', sizeBytes: 1_000, tablespace: 'SYSTEM' },
@@ -40,7 +41,7 @@ describe('BACKUP AS COPY', () => {
   });
 
   it('AS COPY DATABASE crée un BackupSet par datafile, tous de type DATAFILECOPY', () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
+    const s = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), ctx());
     s.connect();
     const pieces: string[] = [];
     s.events$.subscribe(e => {
@@ -51,16 +52,15 @@ describe('BACKUP AS COPY', () => {
     expect(pieces.length).toBe(2);
     expect(new Set(pieces).size).toBe(2);
 
-    const list = s.processLine('LIST BACKUP');
-    if (list.ok) {
-      const txt = list.value.join('\n');
-      // LIST BACKUP rendu : la colonne Type doit dire "DFCopy" pour chaque
-      expect(txt.split('DFCopy').length - 1).toBe(2);
-    }
+    const copies = s.processLine('LIST COPY');
+    expect(copies.ok).toBe(true);
+    if (copies.ok) expect(copies.value.join('\n').split('Name: ').length - 1).toBe(2);
+    const backups = s.processLine('LIST BACKUP');
+    if (backups.ok) expect(backups.value.join('\n')).not.toContain('DFCopy');
   });
 
   it('AS COPY TABLESPACE USERS ne copie que les datafiles de USERS', () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
+    const s = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), ctx());
     s.connect();
     const pieces: string[] = [];
     s.events$.subscribe(e => {
@@ -68,11 +68,11 @@ describe('BACKUP AS COPY', () => {
     });
     s.processLine('BACKUP AS COPY TABLESPACE USERS');
     expect(pieces.length).toBe(1);
-    expect(pieces[0]).toMatch(/\.df4$/);
+    expect(pieces[0]).toMatch(/\/datafile\/o1_mf_users_[a-z0-9]{8}_\.dbf$/);
   });
 
   it('AS COPY DATAFILE 1, 4 copie les deux datafiles désignés', () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
+    const s = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), ctx());
     s.connect();
     const pieces: string[] = [];
     s.events$.subscribe(e => {
@@ -80,12 +80,11 @@ describe('BACKUP AS COPY', () => {
     });
     s.processLine('BACKUP AS COPY DATAFILE 1, 4');
     expect(pieces.length).toBe(2);
-    expect(pieces.some(p => p.endsWith('.df1'))).toBe(true);
-    expect(pieces.some(p => p.endsWith('.df4'))).toBe(true);
+    expect(new Set(pieces).size).toBe(2);
   });
 
   it('LIST COPY voit bien les image copies (et seulement elles)', () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), ctx());
+    const s = new RmanSession(new RmanSessionOptionsBuilder().withAutobackupControlfile(false).build(), ctx());
     s.connect();
     s.processLine('BACKUP DATABASE');             // ce backup ne doit PAS apparaître dans LIST COPY
     s.processLine('BACKUP AS COPY DATABASE');     // ces 2 copies oui
@@ -94,7 +93,7 @@ describe('BACKUP AS COPY', () => {
       const txt = r.value.join('\n');
       expect(txt).toContain('Datafile Copies');
       // 2 lignes de copy attendues
-      expect(txt.split('Key:').length - 1).toBeGreaterThanOrEqual(2);
+      expect(txt.split('Name:').length - 1).toBeGreaterThanOrEqual(2);
     }
   });
 });

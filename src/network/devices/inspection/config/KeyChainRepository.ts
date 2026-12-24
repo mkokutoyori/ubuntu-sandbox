@@ -11,6 +11,36 @@ export interface KeyChainKey {
   recvId?: number;
 }
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const KEY_CHAIN_EPOCH_MS = Date.UTC(1993, 0, 1);
+
+export function parseKeyInstant(text: string): number | null {
+  const [clock, first, second, year] = text.trim().split(/\s+/);
+  const time = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec(clock ?? '');
+  if (!time || !first || !second || !year) return null;
+  const monthFirst = MONTHS.indexOf(first.slice(0, 3).toLowerCase());
+  const monthIndex = monthFirst >= 0 ? monthFirst : MONTHS.indexOf(second.slice(0, 3).toLowerCase());
+  const day = Number(monthFirst >= 0 ? second : first);
+  if (monthIndex < 0 || !Number.isInteger(day)) return null;
+  return Date.UTC(Number(year), monthIndex, day, Number(time[1]), Number(time[2]), Number(time[3]));
+}
+
+export function lifetimeBounds(lifetime: { start: string; end: string }): { from: number; until: number } | null {
+  const from = parseKeyInstant(lifetime.start);
+  if (from === null) return null;
+  if (lifetime.end === 'infinite') return { from, until: Infinity };
+  const duration = /^duration (\d+)$/.exec(lifetime.end);
+  if (duration) return { from, until: from + Number(duration[1]) * 1000 };
+  const until = parseKeyInstant(lifetime.end);
+  return until === null ? null : { from, until };
+}
+
+export function lifetimeContains(lifetime: { start: string; end: string } | undefined, atMs: number): boolean {
+  if (lifetime === undefined) return atMs >= KEY_CHAIN_EPOCH_MS;
+  const bounds = lifetimeBounds(lifetime);
+  return bounds !== null && atMs >= bounds.from && atMs < bounds.until;
+}
+
 export interface KeyChain {
   name: string;
   description?: string;
@@ -39,6 +69,28 @@ export class KeyChainRepository {
     let k = chain.keys.get(id);
     if (!k) { k = { id }; chain.keys.set(id, k); }
     return k;
+  }
+
+  private usableKeys(chainName: string): KeyChainKey[] {
+    return [...(this.chains.get(chainName)?.keys.values() ?? [])]
+      .filter((key) => key.keyString !== undefined)
+      .sort((a, b) => a.id - b.id);
+  }
+
+  sendKey(chainName: string, atMs: number): KeyChainKey | undefined {
+    const keys = this.usableKeys(chainName);
+    const valid = keys.find((key) => lifetimeContains(key.sendLifetime, atMs));
+    if (valid) return valid;
+    const expiry = (key: KeyChainKey): number => (key.sendLifetime ? lifetimeBounds(key.sendLifetime)?.until ?? -Infinity : -Infinity);
+    return keys.filter((key) => expiry(key) <= atMs).sort((a, b) => expiry(b) - expiry(a))[0];
+  }
+
+  acceptKey(chainName: string, keyId: number, atMs: number): KeyChainKey | undefined {
+    const key = this.usableKeys(chainName).find((candidate) => candidate.id === keyId);
+    if (!key) return undefined;
+    if (lifetimeContains(key.acceptLifetime, atMs)) return key;
+    const stillValid = this.usableKeys(chainName).some((candidate) => lifetimeContains(candidate.acceptLifetime, atMs));
+    return stillValid ? undefined : key;
   }
 
   list(): readonly KeyChain[] {

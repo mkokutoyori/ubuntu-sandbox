@@ -1,0 +1,46 @@
+=== tab b
+ttitle ON and is the following 14 characters:
+left 'a' tab b
+=== tab 3x
+ttitle ON and is the following 19 characters:
+left 'a' tab 3x 'c'
+=== skip 2x
+ttitle ON and is the following 20 characters:
+left 'a' skip 2x 'c'
+
+a
+
+xc
+         X
+----------
+         1
+=== col 5x
+ttitle ON and is the following 19 characters:
+left 'a' col 5x 'c'
+=== tab end
+
+a
+         X
+----------
+         1
+=== format end
+SP2-0311: string expected but not found
+SP2-0246: Illegal FORMAT string ""
+ttitle ON and is the following 15 characters:
+left 'a' format
+=== center end
+
+a
+         X
+----------
+         1
+=== ON inside
+ttitle ON and is the following 11 characters:
+left 'a' on
+ttitle ON and is the following 12 characters:
+left 'b' off
+
+boff
+         X
+----------
+         1

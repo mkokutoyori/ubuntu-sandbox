@@ -5,6 +5,8 @@ import type {
   TelnetSessionHandle,
   TelnetVtyShell,
 } from './ITelnetServerContext';
+import type { CommandInteractionPlan } from '@/shell/interaction/CommandInteraction';
+import { VtyInteraction } from '@/shell/interaction/VtyInteraction';
 
 export const LOGIN_MAX_TRIES = 3;
 
@@ -14,13 +16,22 @@ export interface LinuxTelnetAccount {
   readonly shell: string;
 }
 
+export interface LinuxTelnetShell {
+  readonly greeting: string;
+  run(line: string): Promise<string>;
+  planFor(line: string): CommandInteractionPlan | null;
+  prompt(): string;
+  ended(): boolean;
+  close(): void;
+}
+
 export interface LinuxTelnetHost {
   hostname(): string;
   readFile(path: string): string | null;
   telnetActive(): boolean;
   account(user: string): LinuxTelnetAccount | null;
   authenticate(user: string, password: string, fromIp: string): boolean;
-  runLine(user: string, line: string): Promise<string>;
+  openShell(user: string): LinuxTelnetShell;
   openSession(user: string, fromIp: string, peerPort: number): TelnetSessionHandle | null;
   closeSession(id: string, reason: string): void;
   recordLogin(user: string, fromIp: string, tty: string, uid: number): void;
@@ -82,20 +93,27 @@ export class LinuxTelnetServerContext implements ITelnetServerContext {
 
   createShell(username: string | null): TelnetVtyShell | null {
     if (username === null) return null;
-    const account = this.host.account(username);
-    if (!account) return null;
+    if (!this.host.account(username)) return null;
     const host = this.host;
-    let ended = false;
-    const cwd = account.home;
+    const shell = host.openShell(username);
+    const dialogue = new VtyInteraction({
+      shell: { interactionPlanFor: (line: string) => shell.planFor(line) },
+      device: host,
+      run: (line: string) => shell.run(line),
+      settle: (output: string) => output,
+    });
     return {
+      greeting: shell.greeting,
       execute: async (rawInput: string): Promise<string> => {
         const line = rawInput.trim();
-        if (line === 'exit' || line === 'logout') { ended = true; return 'logout'; }
         if (line.length === 0) return '';
-        return host.runLine(username, line);
+        return dialogue.execute(line);
       },
-      getPrompt: () => `${username}@${host.hostname()}:${cwd === account.home ? '~' : cwd}$ `,
-      lastEndedSession: () => ended,
+      getPrompt: () => shell.prompt(),
+      lastEndedSession: () => shell.ended(),
+      lastPendingInput: () => dialogue.lastPendingInput(),
+      handleInput: (value: string) => dialogue.handleInput(value),
+      dispose: () => shell.close(),
     };
   }
 

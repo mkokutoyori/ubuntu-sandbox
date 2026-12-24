@@ -1,64 +1,29 @@
-/**
- * X$DBGALERTEXT — Oracle's internal alert-log table.
- *
- * Each row is one line emitted via `OracleInstance.logAlert()`. The
- * V\$DIAG_ALERT_EXT public synonym exposes the same data; both views
- * read the live alert log buffer with no fabrication.
- */
-
+import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
-import { oracleVarchar2, oracleNumber, oracleDate } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { ALERT_ORGANIZATION, databaseAlertXmlPath, NORMAL_MESSAGE_LEVEL, UNKNOWN_MESSAGE_TYPE } from '../alert/AlertLog';
+import { hostTimestampTzText } from '../time/OracleHostClock';
 
-function buildAlertView(name: string) {
+function registerAlertView(name: string): void {
   registerView({
     name,
     comment: 'Alert log entries',
     query({ instance }) {
-      const lines = instance.getAlertLog();
-      const baseTime = new Date('2026-01-01T00:00:00Z').getTime();
       return queryResult(
         [
-          { name: 'ORIGINATING_TIMESTAMP', dataType: oracleDate() },
-          { name: 'NORMALIZED_TIMESTAMP', dataType: oracleDate() },
-          { name: 'ORGANIZATION_ID', dataType: oracleVarchar2(64) },
-          { name: 'COMPONENT_ID', dataType: oracleVarchar2(64) },
-          { name: 'HOST_ID', dataType: oracleVarchar2(64) },
-          { name: 'HOST_ADDRESS', dataType: oracleVarchar2(46) },
-          { name: 'MESSAGE_TYPE', dataType: oracleNumber(10) },
-          { name: 'MESSAGE_LEVEL', dataType: oracleNumber(10) },
-          { name: 'MESSAGE_ID', dataType: oracleVarchar2(64) },
-          { name: 'MESSAGE_GROUP', dataType: oracleVarchar2(64) },
-          { name: 'CLIENT_ID', dataType: oracleVarchar2(64) },
-          { name: 'MODULE_ID', dataType: oracleVarchar2(64) },
-          { name: 'PROCESS_ID', dataType: oracleVarchar2(32) },
-          { name: 'THREAD_ID', dataType: oracleVarchar2(32) },
-          { name: 'USER_ID', dataType: oracleVarchar2(32) },
-          { name: 'INSTANCE_ID', dataType: oracleVarchar2(32) },
-          { name: 'DETAILED_LOCATION', dataType: oracleVarchar2(64) },
-          { name: 'PROBLEM_KEY', dataType: oracleVarchar2(64) },
-          { name: 'UPSTREAM_COMP_ID', dataType: oracleVarchar2(64) },
-          { name: 'DOWNSTREAM_COMP_ID', dataType: oracleVarchar2(64) },
-          { name: 'EXECUTION_CONTEXT_ID', dataType: oracleVarchar2(64) },
-          { name: 'EXECUTION_CONTEXT_SEQUENCE', dataType: oracleNumber(20) },
-          { name: 'MESSAGE_TEXT', dataType: oracleVarchar2(2048) },
-          { name: 'MESSAGE_ARGUMENTS', dataType: oracleVarchar2(2048) },
+          col.num('INDX'), col.num('INST_ID'), col.tstz('ORIGINATING_TIMESTAMP'), col.str('ORGANIZATION_ID', 67), col.str('COMPONENT_ID', 67), col.str('HOST_ID', 67), col.str('HOST_ADDRESS', 49),
+          col.num('MESSAGE_TYPE'), col.num('MESSAGE_LEVEL'), col.num('EXECUTION_CONTEXT_SEQUENCE'), col.num('ERROR_INSTANCE_ID'), col.num('ERROR_INSTANCE_SEQUENCE'),
+          col.str('MESSAGE_TEXT', 2051), col.num('PARTITION'), col.num('RECORD_ID'), col.str('FILENAME', 515), col.num('VERSION'), col.num('CON_UID'), col.num('CONTAINER_ID'),
         ],
-        lines.map((line, idx) => {
-          const ts = new Date(baseTime + idx * 1000);
-          const level = /ORA-|error|ERROR/.test(line) ? 1 : /WARN|warning/.test(line) ? 16 : 32;
-          return [
-            ts, ts,
-            'oracle.com', 'rdbms', 'localhost', '127.0.0.1',
-            1, level, '', 'Default', '', '',
-            '1000', '1', 'SYS', instance.config.sid, '', '', '', '', '', 0,
-            line, '',
-          ];
-        })
+        instance.alertLog().entries().map(entry => [
+          entry.recordId - 1, 1, hostTimestampTzText(instance.hostClock(), entry.atMs), ALERT_ORGANIZATION, 'rdbms', instance.hostName(), instance.hostAddress(),
+          UNKNOWN_MESSAGE_TYPE, NORMAL_MESSAGE_LEVEL, 0, 0, 0,
+          `${entry.text}\n`, 1, entry.recordId, databaseAlertXmlPath(), 0, 0, 0,
+        ]),
       );
     },
   });
 }
 
-buildAlertView('X$DBGALERTEXT');
-buildAlertView('V$DIAG_ALERT_EXT');
+registerAlertView('X$DBGALERTEXT');
+registerAlertView('V$DIAG_ALERT_EXT');

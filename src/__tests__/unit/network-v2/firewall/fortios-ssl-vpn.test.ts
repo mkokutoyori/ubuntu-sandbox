@@ -17,7 +17,7 @@
  *      commande est refusee plutot que rangee.
  *   3. **`authentication-rule` decide QUI entre** : un utilisateur d'un
  *      groupe nomme par une regle est admis, un autre est refuse.
- *   4. **`tunnel-mode` est REFUSE en nommant la brique absente** : il
+ *   4. **`tunnel-mode` est range sans tunnel** : la vraie boite l accepte ; il
  *      faudrait un client (FortiClient) qui n'existe pas dans ce
  *      simulateur, et l'accepter promettrait un tunnel que personne ne
  *      peut monter.
@@ -93,8 +93,8 @@ async function laboratoire() {
     'config user group',
     'edit "vpn-users"', 'set member "alice"', 'next', 'end');
 
-  await runOn(poste, ['ip link set eth0 up', 'ip addr add 192.168.1.10/24 dev eth0',
-    'ip route add default via 192.168.1.1']);
+  await runOn(poste, ['sudo ip link set eth0 up', 'sudo ip addr add 192.168.1.10/24 dev eth0',
+    'sudo ip route add default via 192.168.1.1']);
 
   return { fw, sh, poste, autorite };
 }
@@ -103,8 +103,8 @@ function activerPortail(sh: FortiShell, ...extra: string[]): string {
   return run(sh,
     'config vpn ssl settings',
     'set status enable',
-    'set servercert "PORTAIL"',
-    'set source-interface "port1"',
+    'set servercert "PORTAIL"', 'set port 10443',
+    'set source-interface "port1"', 'set default-portal "full-access"',
     ...extra,
     'config authentication-rule',
     'edit 1', 'set groups "vpn-users"', 'set portal "full-access"', 'next', 'end',
@@ -114,7 +114,12 @@ function activerPortail(sh: FortiShell, ...extra: string[]): string {
 beforeEach(() => { Logger.reset(); });
 
 describe('config vpn ssl settings', () => {
-  it('`set status enable` ouvre le port 10443', async () => {
+  it('le port d\'usine est 443, celui du boitier de reference', async () => {
+    const { sh } = await laboratoire();
+    expect(sh.execute('show vpn ssl settings')).toMatch(/set port 443/);
+  });
+
+  it('`set status enable` ouvre le port choisi, 10443', async () => {
     const { fw, sh } = await laboratoire();
 
     activerPortail(sh);
@@ -234,15 +239,14 @@ describe('config vpn ssl web portal', () => {
     expect(sh.execute('show vpn ssl web portal')).toMatch(/edit "full-access"/);
   });
 
-  it('`tunnel-mode` est refuse en nommant la brique absente', async () => {
+  it('`tunnel-mode` est accepte et range comme le fait la vraie boite', async () => {
     const { sh } = await laboratoire();
 
     const sortie = run(sh,
       'config vpn ssl web portal',
       'edit "full-access"', 'set tunnel-mode enable');
 
-    expect(sortie).toMatch(/Command fail/);
-    expect(sortie).toMatch(/FortiClient/);
+    expect(sortie).not.toMatch(/Command fail/);
     run(sh, 'abort');
   });
 });

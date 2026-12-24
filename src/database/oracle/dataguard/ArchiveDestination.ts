@@ -13,10 +13,13 @@ export interface ArchiveDestination {
   readonly binding: 'MANDATORY' | 'OPTIONAL';
   readonly validRole: 'PRIMARY_ROLE' | 'STANDBY_ROLE' | 'ALL_ROLES';
   readonly state: DestinationState;
+  readonly reopenSeconds: number;
 }
 
+const DEFAULT_REOPEN_SECONDS = 300;
+
 function clause(raw: string, nom: string): string | null {
-  const m = new RegExp(`\\b${nom}\\s*=\\s*([^,\\s)]+)`, 'i').exec(raw);
+  const m = new RegExp(`\\b${nom}\\s*=\\s*"?([^",\\s)]+)`, 'i').exec(raw);
   return m ? m[1] : null;
 }
 
@@ -30,7 +33,7 @@ export function parseArchiveDestination(
   if (texte.length === 0) {
     return {
       destId, kind: 'UNSET', target: '', raw: '', transport: 'ASYNC', affirm: false,
-      dbUniqueName: null, binding: 'OPTIONAL', validRole: 'ALL_ROLES', state: declare,
+      dbUniqueName: null, binding: 'OPTIONAL', validRole: 'ALL_ROLES', state: declare, reopenSeconds: DEFAULT_REOPEN_SECONDS,
     };
   }
   const emplacement = clause(texte, 'LOCATION');
@@ -47,9 +50,10 @@ export function parseArchiveDestination(
     transport: /\bSYNC\b/i.test(texte) && !/\bASYNC\b/i.test(texte) ? 'SYNC' : 'ASYNC',
     affirm: /\bAFFIRM\b/i.test(texte) && !/\bNOAFFIRM\b/i.test(texte),
     dbUniqueName: clause(texte, 'DB_UNIQUE_NAME')?.toUpperCase() ?? null,
-    binding: /\bMANDATORY\b/i.test(texte) ? 'MANDATORY' : 'OPTIONAL',
+    binding: /\bOPTIONAL\b/i.test(texte) ? 'OPTIONAL' : /\bMANDATORY\b/i.test(texte) || !service ? 'MANDATORY' : 'OPTIONAL',
     validRole: role,
     state: declare,
+    reopenSeconds: Number(clause(texte, 'REOPEN') ?? DEFAULT_REOPEN_SECONDS),
   };
 }
 

@@ -8,13 +8,17 @@ import type { ChronyViewPort } from './ChronyDaemonView';
 import { NO_ELAPSED } from './ChronyDaemonView';
 import { ChronyCommandClient, RemoteChronyView, statusLine, type CommandTransport, type FetchOutcome } from './ChronyRemote';
 import { CMDMON_PORT, STT } from './ChronyCmdmon';
-import { parseChronySource } from './ChronyConfig';
-import { parseChronySubnet, formatChronySubnet } from './ChronyAccess';
+import { scanDouble, CHRONY_VERSION } from './ChronyConfig';
+import {
+  normalizeChronyLine as normalizeLine, parseChronyAllowDeny, parseChronyLocal, parseChronySourceLine,
+  splitChronyWord as splitWord, type ChronyAccessTarget,
+} from './ChronyCmdParse';
+import { scanfInt } from '@/network/core/CRuntime';
 import { genererCleChrony } from './ChronyKeys';
 import type { LinuxChronyService } from './LinuxChronyService';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
-export const CHRONYC_VERSION_LINE = 'chronyc (chrony) version 4.5 (+READLINE +SECHASH +IPV6 -DEBUG)';
+export const CHRONYC_VERSION_LINE = `chronyc (chrony) version ${CHRONY_VERSION} (+READLINE +SECHASH +IPV6 -DEBUG)`;
 const SOCKET_PATH = '/run/chrony/chronyd.sock';
 const OPEN_ERROR = '506 Cannot talk to daemon';
 
@@ -37,7 +41,7 @@ export interface ChronycResult {
 }
 
 type StatusName = 'success' | 'failed' | 'unauthorised' | 'nosuchsource' | 'notenabled' | 'allowed' | 'denied'
-| 'alreadyknown' | 'badsample' | 'nortc' | 'invalidname';
+| 'alreadyknown' | 'badsample' | 'nortc' | 'invalidname' | 'badsubnet';
 
 const STATUS_TEXT: Readonly<Record<Exclude<StatusName, 'success'>, string>> = {
   failed: '500 Failure',
@@ -49,31 +53,16 @@ const STATUS_TEXT: Readonly<Record<Exclude<StatusName, 'success'>, string>> = {
   alreadyknown: '511 Source already present',
   badsample: '516 Sample index out of range',
   nortc: '513 RTC driver not running',
+  badsubnet: '507 Bad subnet',
   invalidname: '521 Invalid name',
 };
-
-function splitWord(line: string): [string, string] {
-  const space = line.indexOf(' ');
-  return space < 0 ? [line, ''] : [line.slice(0, space), line.slice(space + 1).replace(/^ +/, '')];
-}
-
-function normalizeLine(line: string): string {
-  const collapsed = line.replace(/\s+/g, ' ').replace(/^ /, '').replace(/ $/, '');
-  return collapsed !== '' && '!;#%'.includes(collapsed[0]) ? '' : collapsed;
-}
 
 function toTime(epochSeconds: number): ReportTime {
   return new ReportTime(epochSeconds);
 }
 
-function scanDouble(text: string): number | null {
-  const match = /^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(text);
-  return match === null ? null : Number(match[0]);
-}
-
 function scanInteger(text: string): number | null {
-  const match = /^\s*[+-]?\d+/.exec(text);
-  return match === null ? null : Number(match[0]);
+  return scanfInt(text)?.value ?? null;
 }
 
 function logForm(epochSeconds: number): string {
@@ -251,7 +240,7 @@ export class ChronycSession {
   }
 
   private formatName(ip: string, truncate: number, source: boolean): string {
-    let name = source && this.sourceNames ? ip : this.reverseName(ip);
+    let name = source && this.sourceNames ? (this.remote ?? this.host.view)?.sourceName(ip) ?? ip : this.reverseName(ip);
     if (truncate > 0 && name.length > truncate) name = `${name.slice(0, truncate - 1)}>`;
     return name;
   }
@@ -317,6 +306,7 @@ export class ChronycSession {
     for (; this.remoteIndex < this.remoteViews.length; this.remoteIndex++) {
       const view = this.remoteViews[this.remoteIndex];
       view.configure(this.remoteTimeoutMs, this.remoteRetries);
+      view.wantsNames = this.sourceNames;
       const outcome = await view.fetch(command, line);
       if (outcome.ok || outcome.text !== null) return outcome;
     }
@@ -431,7 +421,7 @@ export class ChronycSession {
       case 'online': return this.connectivity(line, view, true);
       case 'onoffline': return this.onOffline(view);
       case 'rekey': return this.rekey(service);
-      case 'reload': return this.reload(line);
+      case 'reload': return this.reload(line, service);
       case 'reselect': return this.reselect(view);
       case 'reselectdist': return this.reselectDistance(line, view);
       case 'reset': return this.resetSources(line, view);
@@ -566,17 +556,20 @@ export class ChronycSession {
   }
 
   private allowDeny(line: string, service: LinuxChronyService, kind: 'allow' | 'deny' | 'cmdallow' | 'cmddeny'): boolean {
-    const [first, afterFirst] = splitWord(line);
-    const all = first === 'all';
-    const [net, extra] = all ? splitWord(afterFirst) : [first, afterFirst];
-    const subnet = extra === '' ? parseChronySubnet(net) : null;
-    if (subnet === null) {
+    const parsed = parseChronyAllowDeny(line);
+    const target = parsed === null ? null : this.resolveAccessTarget(parsed.target);
+    if (parsed === null || target === null) {
       this.io.err('Could not read address');
       return false;
     }
     if (!this.authorised(false)) return false;
-    service.applyAccess(kind, subnet, all);
-    return this.status('success', true);
+    return this.status(service.applyAccess(kind, target, parsed.all) ? 'success' : 'badsubnet', true);
+  }
+
+  private resolveAccessTarget(target: ChronyAccessTarget): ChronyAccessTarget | null {
+    if (target.family !== 'name') return target;
+    const address = this.resolveAddress(target.name);
+    return address === null ? null : { family: 'inet4', address: new IPAddress(address), bits: 32 };
   }
 
   private addSource(line: string, service: LinuxChronyService): boolean {
@@ -586,8 +579,7 @@ export class ChronycSession {
       this.io.err('Invalid syntax for add command');
       return false;
     }
-    const words = rest === '' ? [] : rest.split(' ');
-    const source = parseChronySource(kind, words);
+    const source = parseChronySourceLine(kind, rest);
     if (source === null) {
       this.io.err('Invalid syntax for add command');
       return false;
@@ -598,7 +590,7 @@ export class ChronycSession {
       return false;
     }
     if (!this.authorised(false)) return false;
-    const result = service.addSource(kind, address, words.slice(1));
+    const result = service.addSource(kind, source.hote, splitWord(rest)[1]);
     if (result.ok === false) {
       return result.status === 'already' ? this.status('alreadyknown', true) : this.fail(result.status);
     }
@@ -671,30 +663,10 @@ export class ChronycSession {
       service.setLocal('off');
       return this.status('success', true);
     }
-    let stratum = 10;
-    let distance = 1.0;
-    let orphan = false;
-    const words = line === '' ? [] : line.split(' ');
-    for (let i = 0; i < words.length; i++) {
-      const word = words[i].toLowerCase();
-      if (word === 'stratum') {
-        const value = /^[+-]?\d+/.test(words[i + 1] ?? '') ? Number(words[i + 1]) : NaN;
-        if (Number.isNaN(value) || value >= 16 || value <= 0) return this.fail('Invalid syntax for local command');
-        stratum = value;
-        i++;
-      } else if (word === 'orphan') {
-        orphan = true;
-      } else if (word === 'distance') {
-        const value = scanDouble(words[i + 1] ?? '');
-        if (value === null) return this.fail('Invalid syntax for local command');
-        distance = value;
-        i++;
-      } else {
-        return this.fail('Invalid syntax for local command');
-      }
-    }
+    const local = parseChronyLocal(line);
+    if (local === null) return this.fail('Invalid syntax for local command');
     if (!this.authorised(false)) return false;
-    service.setLocal({ stratum, distance, orphan });
+    service.setLocal(local);
     return this.status('success', true);
   }
 
@@ -748,9 +720,11 @@ export class ChronycSession {
     return this.status('success', true);
   }
 
-  private reload(line: string): boolean {
+  private reload(line: string, service: LinuxChronyService): boolean {
     if (line !== 'sources') return this.fail('Invalid syntax for reload command');
-    return this.privilegedOk();
+    if (!this.authorised(false)) return false;
+    service.reloadSources();
+    return this.status('success', true);
   }
 
   private reselect(view: ChronyViewPort): boolean {
@@ -834,7 +808,7 @@ export class ChronycSession {
       this.status('nosuchsource', false);
       return false;
     }
-    this.report('%s\n', [address]);
+    this.report('%s\n', [view.sourceName(address)]);
     return true;
   }
 
@@ -1075,7 +1049,3 @@ export class ChronycSession {
   }
 }
 
-export function describeSubnet(text: string): string {
-  const parsed = parseChronySubnet(text);
-  return parsed === null ? '' : formatChronySubnet(parsed);
-}

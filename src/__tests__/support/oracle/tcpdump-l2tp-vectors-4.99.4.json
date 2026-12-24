@@ -1,0 +1,162 @@
+[
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ff170a0300000000000000080045303030302b000030111f517f0000e57f008001308006a519e80100f00202020230080808080000ee230530",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12331, offset 0, flags [none], proto UDP (17), length 12336, bad cksum 1f51 (->ab7b)!)\n    127.0.0.229.12416 > 127.0.128.1.1701:  l2tp:[TL](560/2056) AVP-#60963()  [|l2tp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ffffff0100000000000c000800453030303030000030111f517f0000e57fec0001308006a519e80100f0020202023008080808000000303030",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12336, offset 0, flags [none], proto UDP (17), length 12336, bad cksum 1f51 (->2a8b)!)\n    127.0.0.229.12416 > 127.236.0.1.1701:  l2tp:[TL](560/2056) AVP-#48()  [|l2tp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ff170a0300000000000000080045302230302b000030111f517f0000e57fec00017fff06a519e80100f0020202023008080808000000230530",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12331, offset 0, flags [none], proto UDP (17), length 8752, bad cksum 1f51 (->3890)!)\n    127.0.0.229.32767 > 127.236.0.1.1701:  l2tp:[TL](560/2056) ACCM(AVP too short)  [|l2tp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ffffff0100000000000c000800453030303030000030111f517f0000e57fec0001308006a519e80100f0020202023008080808000000230530",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12336, offset 0, flags [none], proto UDP (17), length 12336, bad cksum 1f51 (->2a8b)!)\n    127.0.0.229.12416 > 127.236.0.1.1701:  l2tp:[TL](560/2056) ACCM(AVP too short)  [|l2tp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ff31250300000000000000080045303030302b000030111f517f0000e57fec0001308006a519e80100f0020202023008080808000000230530",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12331, offset 0, flags [none], proto UDP (17), length 12336, bad cksum 1f51 (->2a90)!)\n    127.0.0.229.12416 > 127.236.0.1.1701:  l2tp:[TL](560/2056) ACCM(AVP too short)  [|l2tp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ffffff0100000000000c000800453030303030000030111f517f000000000000000000080045303030302b000030111f517f0000e57f008001",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12336, offset 0, flags [none], proto UDP (17), length 12336, bad cksum 1f51 (->ab5d)!)\n    127.0.0.0.0 > 0.0.0.0.2048: UDP, bad length 17704 > 12308"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "3030000186dd6e30",
+  "texts": {
+   "verbose": " [|ether]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ffffff0100000000000c000800453030303030000030111f517f0000e57fec0001308006a519e80100f0020202023008080808000000303030",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12336, offset 0, flags [none], proto UDP (17), length 12336, bad cksum 1f51 (->2a8b)!)\n    127.0.0.229.12416 > 127.236.0.1.1701:  l2tp:[TL](560/2056) AVP-#48()  [|l2tp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ff170a0300000000000000080045302230302b000030111f517f0000e57fec0001308006a519e80100f0020202023008080808000000230530",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12331, offset 0, flags [none], proto UDP (17), length 8752, bad cksum 1f51 (->3890)!)\n    127.0.0.229.12416 > 127.236.0.1.1701:  l2tp:[TL](560/2056) ACCM(AVP too short)  [|l2tp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ffffff0100000000000c000800453030303030000030111f517f0000e57fec0001308006a519e80100f0020202023008080808000000230530",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12336, offset 0, flags [none], proto UDP (17), length 12336, bad cksum 1f51 (->2a8b)!)\n    127.0.0.229.12416 > 127.236.0.1.1701:  l2tp:[TL](560/2056) ACCM(AVP too short)  [|l2tp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ff17250300000000000000080045303030302b000030111f517f0000e57fec0001308006a519e80100f0020202023008080808000000230530",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12331, offset 0, flags [none], proto UDP (17), length 12336, bad cksum 1f51 (->2a90)!)\n    127.0.0.229.12416 > 127.236.0.1.1701:  l2tp:[TL](560/2056) ACCM(AVP too short)  [|l2tp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ffffff0100000000000c000800453030303030000030111f517f000000000000000000080045303030302b000030111f517f0000e57f008001",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12336, offset 0, flags [none], proto UDP (17), length 12336, bad cksum 1f51 (->ab5d)!)\n    127.0.0.0.0 > 0.0.0.0.2048: UDP, bad length 17704 > 12308"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "3030000186dd6e30",
+  "texts": {
+   "verbose": " [|ether]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ffffff0100000000000c000800453030303030000030111f517f0000e57fec0001308006a519e80100f0020202023008080808000000303030",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12336, offset 0, flags [none], proto UDP (17), length 12336, bad cksum 1f51 (->2a8b)!)\n    127.0.0.229.12416 > 127.236.0.1.1701:  l2tp:[TL](560/2056) AVP-#48()  [|l2tp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ff170a0300000000000000080045302230302b000030111f517f0000e57fec0001308006a519e80100f0020202023008080808000000230530",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12331, offset 0, flags [none], proto UDP (17), length 8752, bad cksum 1f51 (->3890)!)\n    127.0.0.229.12416 > 127.236.0.1.1701:  l2tp:[TL](560/2056) ACCM(AVP too short)  [|l2tp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ffffff0100000000000c000800453030303030000030111f517f0000e57fec0001308006a519e80100f0020202023008080808000000230530",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12336, offset 0, flags [none], proto UDP (17), length 12336, bad cksum 1f51 (->2a8b)!)\n    127.0.0.229.12416 > 127.236.0.1.1701:  l2tp:[TL](560/2056) ACCM(AVP too short)  [|l2tp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ff17250300000000000000080045303030302b000030111f517f0000e57fec0001308006a519e80100f0020202023008080808000000230530",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12331, offset 0, flags [none], proto UDP (17), length 12336, bad cksum 1f51 (->2a90)!)\n    127.0.0.229.12416 > 127.236.0.1.1701:  l2tp:[TL](560/2056) ACCM(AVP too short)  [|l2tp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ffffff0100000000000c000800453030303030000030111f517f0000e57fec0001308006a519e80100f0020202023008080808000000303030",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12336, offset 0, flags [none], proto UDP (17), length 12336, bad cksum 1f51 (->2a8b)!)\n    127.0.0.229.12416 > 127.236.0.1.1701:  l2tp:[TL](560/2056) AVP-#48()  [|l2tp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ff170a030000001e000000080045302230302b000030111f517f0000e57fec0001308006a519e90100f0020202023008080808000100230530",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12331, offset 0, flags [none], proto UDP (17), length 8752, bad cksum 1f51 (->3890)!)\n    127.0.0.229.12416 > 127.236.0.1.1701:  l2tp:[TL](560/2056) VENDOR0001:ATTR0023(0530)  [|l2tp]"
+  },
+  "wireLength": 262144
+ },
+ {
+  "capture": "l2tp-avp-overflow",
+  "hex": "02ffffff0100000000000c000800453030303030000030111f517f0000e57fec0001308006a519e80100f0020202023008080808008006a519e8",
+  "texts": {
+   "verbose": "IP (tos 0x30, ttl 48, id 12336, offset 0, flags [none], proto UDP (17), length 12336, bad cksum 1f51 (->2a8b)!)\n    127.0.0.229.12416 > 127.236.0.1.1701:  l2tp:[TL](560/2056) VENDOR0080:ATTR06a5(19e8)  [|l2tp]"
+  },
+  "wireLength": 262144
+ }
+]

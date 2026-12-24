@@ -4,7 +4,7 @@ import type { VirtualFileSystem } from '../VirtualFileSystem';
 import { LinuxPamAccounts } from './LinuxPamAccounts';
 import { LinuxPamFiles } from './LinuxPamFiles';
 import { createLinuxPamModules } from './LinuxPamModules';
-import { formatPamLogLine, type PamLogEntry } from './PamHandle';
+import { formatPamLogLine, type PamAuditEvent, type PamLogEntry } from './PamHandle';
 import type { KeyringTable } from '../kernel/KeyringTable';
 import { localTimeIn } from './PamLocalTime';
 import { defaultCapabilities, defaultRlimits } from './PamRlimitDefaults';
@@ -12,7 +12,8 @@ import type {
   LinuxPamHost, PamCaller, PamFailedLogins, PamLastlogRecord, PamLoginEntry, PamRlimit, PamRlimitResource,
 } from './PamLinuxHost';
 import { UT, UTMPX_SIZE, Utmpx } from '../login/UtmpxRecord';
-import { binaryStringToBytes } from '@/crypto/encoding';
+import { fileTextToBytes } from '@/crypto/encoding';
+import { BTMP_PATH } from '../network/UtmpSync';
 import { PamTransaction } from './PamTransaction';
 import type { FaillockToolHost } from './FaillockTool';
 
@@ -32,7 +33,20 @@ export interface LinuxPamDeps {
     read(user: string): PamLastlogRecord | null;
     write(user: string, record: PamLastlogRecord): void;
   };
+  readonly audit?: PamAuditTrail;
   readonly processLimits?: (uid: number) => ReadonlyMap<PamRlimitResource, PamRlimit>;
+}
+
+export interface PamAuditOrigin {
+  readonly program: string;
+  readonly pid: number;
+  readonly daemon: boolean;
+  readonly loginUid: number | null;
+}
+
+export interface PamAuditTrail {
+  accountEvent(event: PamAuditEvent, origin: PamAuditOrigin): void;
+  loginUidChanged(uid: number, origin: PamAuditOrigin): void;
 }
 
 export interface PamSyslogIdentity {
@@ -44,9 +58,9 @@ export interface PamSyslogIdentity {
 export interface PamTransactionOptions {
   readonly caller: PamCaller;
   readonly identity?: PamSyslogIdentity;
+  readonly daemon?: boolean;
 }
 
-const BTMP_PATH = '/var/log/btmp';
 
 export class LinuxPam {
   private readonly files: LinuxPamFiles;
@@ -63,7 +77,7 @@ export class LinuxPam {
   }
 
   private failedLoginsSince(user: string, sinceSeconds: number): PamFailedLogins | null {
-    const bytes = binaryStringToBytes(this.deps.vfs.readFile(BTMP_PATH) ?? '');
+    const bytes = fileTextToBytes(this.deps.vfs.readFile(BTMP_PATH) ?? '');
     let count = 0;
     let last: PamLastlogRecord | null = null;
     for (let offset = 0; offset + UTMPX_SIZE <= bytes.length; offset += UTMPX_SIZE) {
@@ -86,10 +100,15 @@ export class LinuxPam {
   begin(service: string, options: PamTransactionOptions): PamTransaction<LinuxPamHost> {
     const identity = options.identity ?? { tag: service };
     const pid = identity.pid ?? this.deps.logs.allocatePid();
+    const trail = this.deps.audit;
+    let loginUid: number | null = null;
+    const origin = (): PamAuditOrigin => ({ program: identity.tag, pid, daemon: options.daemon === true, loginUid });
     const host: LinuxPamHost = {
       readFile: (path) => this.deps.vfs.readFile(path),
       now: this.deps.clock,
-      log: (entry: PamLogEntry) => this.deps.logs.logAuth(identity.tag, formatPamLogLine(entry), pid, identity.unit, entry.priority),
+      log: (entry: PamLogEntry) => this.deps.logs.logAuth(
+        entry.ident ?? identity.tag, entry.ident === undefined ? formatPamLogLine(entry) : entry.message, pid, identity.unit, entry.priority, 'authpriv'),
+      audit: (event) => trail?.accountEvent(event, origin()),
       accounts: this.accounts,
       files: this.files,
       caller: options.caller,
@@ -116,7 +135,11 @@ export class LinuxPam {
         sessionKeyring: this.deps.keyrings.userSessionKeyring(options.caller.uid).id,
         umask: 0o022,
         priority: 0,
-        loginUid: null,
+        get loginUid() { return loginUid; },
+        set loginUid(uid) {
+          if (uid !== null && uid !== loginUid) trail?.loginUidChanged(uid, origin());
+          loginUid = uid;
+        },
         limits: defaultRlimits(this.deps.processLimits?.(options.caller.uid)),
       },
     };

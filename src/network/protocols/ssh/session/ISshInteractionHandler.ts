@@ -42,6 +42,7 @@ export interface ISshInteractionHandler {
   ): Promise<HostKeyResponse>;
   promptPassword(user: string, host: string): Promise<string>;
   promptKeyboardInteractive?(prompt: string, echo: boolean): Promise<string>;
+  promptPassphrase?(prompt: string): Promise<string>;
   showWarning(message: string): void;
   showInfo(message: string): void;
   onConnected(info: SshConnectionInfo): void;
@@ -70,6 +71,7 @@ export class SilentSshInteractionHandler implements ISshInteractionHandler {
    */
   readonly notices: string[] = [];
   readonly warnings: string[] = [];
+  private readonly said: Array<{ readonly level: 'warning' | 'info'; readonly text: string }> = [];
 
   constructor(
     private readonly password: string | (() => string) = '',
@@ -84,7 +86,13 @@ export class SilentSshInteractionHandler implements ISshInteractionHandler {
     return typeof this.password === 'function' ? this.password() : this.password;
   }
 
-  promptKeyboardInteractive(): Promise<string> {
+  promptKeyboardInteractive(prompt: string): Promise<string> {
+    this.say('info', prompt);
+    return this.promptPassword();
+  }
+
+  promptPassphrase(prompt: string): Promise<string> {
+    this.say('info', prompt);
     return this.promptPassword();
   }
 
@@ -93,11 +101,20 @@ export class SilentSshInteractionHandler implements ISshInteractionHandler {
   }
 
   showWarning(message: string): void {
-    if (message.trim().length > 0) this.warnings.push(message);
+    if (message.trim().length > 0) this.say('warning', message);
   }
 
   showInfo(message: string): void {
-    if (message.trim().length > 0) this.notices.push(message);
+    if (message.trim().length > 0) this.say('info', message);
+  }
+
+  takeSaid(): ReadonlyArray<{ readonly level: 'warning' | 'info'; readonly text: string }> {
+    return this.said.splice(0);
+  }
+
+  private say(level: 'warning' | 'info', text: string): void {
+    this.said.push({ level, text });
+    (level === 'warning' ? this.warnings : this.notices).push(text);
   }
 
   onConnected(_info: SshConnectionInfo): void {

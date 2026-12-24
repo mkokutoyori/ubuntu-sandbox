@@ -521,7 +521,7 @@ export class DHCPServer implements IProtocolEngine {
 
   addExcludedRange(start: string, end: string): boolean {
     if (!isValidIPv4(start) || !isValidIPv4(end)) return false;
-    this.excludedRanges.push({ start, end });
+    if (!this.excludedRanges.some(r => r.start === start && r.end === end)) this.excludedRanges.push({ start, end });
     return true;
   }
 
@@ -708,6 +708,7 @@ export class DHCPServer implements IProtocolEngine {
       // Check if we already have a pending offer for this client
       for (const [ip, pending] of this.pendingOffers) {
         if (pending.clientMAC === params.clientMAC && pending.poolName === pool.name) {
+          if (params.hostName !== undefined) pending.hostName = params.hostName;
           this.stats.offers++;
           return {
             ip,
@@ -727,6 +728,7 @@ export class DHCPServer implements IProtocolEngine {
       if (history && history.poolName === pool.name
         && !this.bindings.has(history.ip) && !this.pendingOffers.has(history.ip)
         && !this.isExcluded(history.ip) && !this.isConflicted(history.ip)) {
+        this.reserveOffer(history.ip, params, pool.name);
         this.stats.offers++;
         return {
           ip: history.ip,
@@ -761,12 +763,7 @@ export class DHCPServer implements IProtocolEngine {
       }
       if (ip) {
         // Reserve the IP (RFC 2131 §3.1.2)
-        this.pendingOffers.set(ip, {
-          ip,
-          clientMAC: params.clientMAC,
-          poolName: pool.name,
-          expiresAt: this.clock() + PENDING_OFFER_TIMEOUT_MS,
-        });
+        this.reserveOffer(ip, params, pool.name);
 
         this.stats.offers++;
         return {
@@ -1087,6 +1084,23 @@ export class DHCPServer implements IProtocolEngine {
   }
 
   // ─── Lease Bindings ───────────────────────────────────────────────
+
+  private reserveOffer(ip: string, params: DHCPDiscoverParams, poolName: string): void {
+    this.pendingOffers.set(ip, {
+      ip,
+      clientMAC: params.clientMAC,
+      poolName,
+      expiresAt: this.clock() + PENDING_OFFER_TIMEOUT_MS,
+      ...(params.hostName === undefined ? {} : { hostName: params.hostName }),
+    });
+  }
+
+  leaseHostnameOf(clientKey: string, accepts: (address: string) => boolean): string | undefined {
+    const matches = (owner: string, address: string): boolean => owner === clientKey && accepts(address);
+    const binding = [...this.bindings.values()].find(entry => matches(entry.clientId, entry.ipAddress));
+    if (binding !== undefined) return binding.hostName;
+    return [...this.pendingOffers.values()].find(entry => matches(entry.clientMAC, entry.ip))?.hostName;
+  }
 
   getBindings(): Map<string, DHCPBinding> {
     this.cleanExpiredBindings();

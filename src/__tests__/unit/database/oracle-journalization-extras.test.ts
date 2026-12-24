@@ -62,8 +62,8 @@ describe('ALTER TABLE / INDEX LOGGING/NOLOGGING', () => {
 
   it('ALTER INDEX … LOGGING / NOLOGGING', () => {
     const sh = s('ilog');
-    run(sh, 'CREATE TABLE hr.t (id NUMBER PRIMARY KEY);');
-    run(sh, 'CREATE INDEX hr.i ON hr.t (id);');
+    run(sh, 'CREATE TABLE hr.t (id NUMBER PRIMARY KEY, v NUMBER);');
+    run(sh, 'CREATE INDEX hr.i ON hr.t (v);');
     expect(run(sh, 'ALTER INDEX hr.i LOGGING;')).toMatch(/Index altered/i);
     expect(run(sh, 'ALTER INDEX hr.i NOLOGGING;')).toMatch(/Index altered/i);
     sh.dispose();
@@ -93,9 +93,9 @@ describe('Missing views — empty by default but parseable', () => {
 });
 
 describe('V$PROCESS column extensions', () => {
-  it('exposes a STATUS column', () => {
+  it('exposes the PID column', () => {
     const sh = s('vproc');
-    const out = run(sh, "SELECT pname, status FROM v$process WHERE pname LIKE 'LGWR%' OR pname LIKE 'ARC%';");
+    const out = run(sh, "SELECT pname, pid FROM v$process WHERE pname LIKE 'LGWR%' OR pname LIKE 'ARC%';");
     expect(out).not.toMatch(/ORA-/);
     sh.dispose();
   });

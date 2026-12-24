@@ -2,7 +2,16 @@ import type { StorageRow } from '../../engine/storage/BaseStorage';
 import type { UndoRecord } from '../transaction/TransactionManager';
 import type { TablespacePayload, SerializedTable } from '../OracleStorage';
 
-export type RedoRecord = UndoRecord & { readonly scn: number };
+export interface SegmentRedo {
+  readonly kind: 'segment';
+  readonly seq: number;
+  readonly schema: string;
+  readonly table: string;
+  readonly tablespace: string | null;
+  readonly after: SerializedTable | null;
+}
+
+export type RedoRecord = (UndoRecord | SegmentRedo) & { readonly scn: number; readonly atMs?: number };
 
 const PAYLOAD_MARKER = 'ORACLE-REDO-STREAM';
 
@@ -35,16 +44,24 @@ function sameRow(a: StorageRow, b: StorageRow): boolean {
   return true;
 }
 
-function tableOf(payload: TablespacePayload, rec: RedoRecord): SerializedTable | null {
+function tableOf(payload: TablespacePayload, rec: UndoRecord): SerializedTable | null {
   return payload.tables.find(t =>
     t.schema.toUpperCase() === rec.schema.toUpperCase()
     && t.table.toUpperCase() === rec.table.toUpperCase()) ?? null;
+}
+
+function applySegmentRedo(payload: TablespacePayload, rec: SegmentRedo): TablespacePayload {
+  const others = payload.tables.filter(t => t.schema.toUpperCase() !== rec.schema.toUpperCase() || t.table.toUpperCase() !== rec.table.toUpperCase());
+  const lives = rec.after !== null && rec.tablespace?.toUpperCase() === payload.tablespace.toUpperCase();
+  if (!lives && others.length === payload.tables.length) return payload;
+  return { ...payload, tables: lives ? [...others, rec.after as SerializedTable] : others };
 }
 
 export function applyRedoToTablespace(
   payload: TablespacePayload,
   rec: RedoRecord,
 ): TablespacePayload {
+  if (rec.kind === 'segment') return applySegmentRedo(payload, rec);
   const target = tableOf(payload, rec);
   if (!target) return payload;
   const rows = target.rows.map(r => [...r]) as StorageRow[];
@@ -58,7 +75,7 @@ export function applyRedoToTablespace(
     if (idx >= 0) rows[idx] = [...rec.after];
   }
   return {
-    tablespace: payload.tablespace,
+    ...payload,
     tables: payload.tables.map(t => t === target ? { ...t, rows } : t),
   };
 }

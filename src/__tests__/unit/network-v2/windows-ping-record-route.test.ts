@@ -30,7 +30,7 @@ describe('ping -r records the real route', () => {
     new Cable('c1').connect(win.getPort('eth0')!, sw.getPort('eth0')!);
     new Cable('c2').connect(peer.getPort('eth0')!, sw.getPort('eth1')!);
     win.configureInterface('eth0', new IPAddress('10.0.0.5'), new SubnetMask('255.255.255.0'));
-    await peer.executeCommand('ifconfig eth0 10.0.0.6 netmask 255.255.255.0');
+    await peer.executeCommand('sudo ifconfig eth0 10.0.0.6 netmask 255.255.255.0');
 
     const out = await win.executeCommand('ping -n 1 -r 4 10.0.0.6');
     expect(out).toContain('Reply from 10.0.0.6');
@@ -61,7 +61,7 @@ describe('les vues PowerShell agissent sur la machine, elles ne sont pas des stu
 
   it('Clear-DnsClientCache flushes the cache ipconfig /displaydns reads', async () => {
     const pc = new WindowsPC('windows-pc', 'PC1', 0, 0);
-    await pc.executeCommand('echo 10.9.9.9 cached.local >> C:\\Windows\\System32\\drivers\\etc\\hosts');
+    pc.addHostsEntry('10.9.9.9', 'cached.local');
     await pc.executeCommand('ping -n 1 cached.local');
     await makePs(pc).execute('Clear-DnsClientCache');
     const out = await pc.executeCommand('ipconfig /displaydns');

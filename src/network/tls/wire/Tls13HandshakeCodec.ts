@@ -1,9 +1,10 @@
-import { bytesToHex, hexToBytes, utf8ToBytes, bytesToUtf8 } from '@/crypto/encoding';
+import { bytesToHex, bytesToUtf8, concatBytes, hexToBytes, utf8ToBytes } from '@/crypto/encoding';
+import { encodeName, decodeName } from '@/network/pki/der/DistinguishedName';
 import type { X509Certificate } from '@/network/pki/X509Certificate';
 import type { OcspResponseMessage } from '@/network/pki/OcspWire';
 import { encodeOcspResponse, decodeOcspResponse } from '@/network/pki/der/OcspDer';
 import { encodeCertificate, decodeCertificate } from '@/network/pki/der/X509Der';
-import { der, children, parseDer, integerMagnitude, unsignedIntegerBytes, concatBytes } from '@/network/pki/der/Asn1';
+import { der, children, parseDer, integerMagnitude, unsignedIntegerBytes } from '@/network/pki/der/Asn1';
 import { HELLO_RETRY_REQUEST_RANDOM } from '../types';
 import type {
   ClientHello, ServerHello, HelloRetryRequest, EncryptedExtensionsMessage, CertificateRequest,
@@ -146,6 +147,7 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
   let extendedMasterSecret = false;
   let renegotiationInfo: string | null = null;
   let sessionTicket: string | null = null;
+  let pointFormats = false;
   if (!reader.done) {
     eachExtension(reader.vector(2), (type, body) => {
       switch (type) {
@@ -177,6 +179,7 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
           break;
         }
         case EXTENSION.extendedMasterSecret: extendedMasterSecret = true; break;
+        case EXTENSION.ecPointFormats: pointFormats = true; break;
         case EXTENSION.renegotiationInfo: renegotiationInfo = bytesToHex(body.vector(1).rest()); break;
         case EXTENSION.sessionTicket: sessionTicket = bytesToHex(body.rest()); break;
         case EXTENSION.supportedVersions: {
@@ -214,7 +217,7 @@ export function decodeClientHello(reader: TlsReader): ClientHello {
   if (renegotiationInfo === null && legacyCipherSuites.includes(EMPTY_RENEGOTIATION_INFO_SCSV)) renegotiationInfo = '';
   const legacyExtensions: LegacyClientExtensions | undefined =
     sessionId.length > 0 || extendedMasterSecret || renegotiationInfo !== null || sessionTicket !== null
-      ? { sessionId: bytesToHex(sessionId), extendedMasterSecret, renegotiationInfo, sessionTicket }
+      ? { sessionId: bytesToHex(sessionId), extendedMasterSecret, renegotiationInfo, sessionTicket, ...(pointFormats ? { pointFormats } : {}) }
       : undefined;
   const hello: ClientHello = {
     kind: 'client_hello', legacyVersion, random, cipherSuites: cipherSuites as ClientHello['cipherSuites'],
@@ -321,21 +324,37 @@ export function decodeEncryptedExtensions(reader: TlsReader): EncryptedExtension
 export function encodeCertificateRequest(message: CertificateRequest): Uint8Array {
   return handshake(HANDSHAKE_TYPE.certificateRequest, (body) => {
     body.vector(1, (inner) => inner.hex(message.certificateRequestContext));
-    body.vector(2, (inner) => extension(inner, EXTENSION.signatureAlgorithms, (e) => e.vector(2, (list) => {
-      for (const name of message.signatureAlgorithms) list.u16(signatureSchemeCode(name));
-    })));
+    body.vector(2, (inner) => {
+      extension(inner, EXTENSION.signatureAlgorithms, (e) => e.vector(2, (list) => {
+        for (const name of message.signatureAlgorithms) list.u16(signatureSchemeCode(name));
+      }));
+      if (message.certificateAuthorities !== undefined && message.certificateAuthorities.length > 0) {
+        extension(inner, EXTENSION.certificateAuthorities, (e) => e.vector(2, (list) => {
+          for (const name of message.certificateAuthorities!) list.vector(2, (entry) => entry.bytes(encodeName(name)));
+        }));
+      }
+    });
   });
 }
 
 export function decodeCertificateRequest(reader: TlsReader): CertificateRequest {
   const certificateRequestContext = bytesToHex(reader.vector(1).rest());
   const signatureAlgorithms: string[] = [];
+  const certificateAuthorities: string[] = [];
   eachExtension(reader.vector(2), (type, body) => {
+    if (type === EXTENSION.certificateAuthorities) {
+      const names = body.vector(2);
+      while (!names.done) certificateAuthorities.push(decodeName(parseDer(names.vector(2).rest())));
+      return;
+    }
     if (type !== EXTENSION.signatureAlgorithms) return;
     const list = body.vector(2);
     while (!list.done) signatureAlgorithms.push(signatureSchemeName(list.u16()));
   });
-  return { kind: 'certificate_request', certificateRequestContext, signatureAlgorithms };
+  return {
+    kind: 'certificate_request', certificateRequestContext, signatureAlgorithms,
+    ...(certificateAuthorities.length > 0 ? { certificateAuthorities } : {}),
+  };
 }
 
 export function encodeCertificateMessage(message: CertificateMessage): Uint8Array {

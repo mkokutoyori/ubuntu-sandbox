@@ -42,6 +42,7 @@ async function buildLan(): Promise<{ dc: WindowsServer; client: WindowsPC }> {
   client.setCurrentUser('Administrator');
   await run(ps(dc), 'Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools -IncludeAllSubFeature -Restart:$false');
   await run(ps(dc), 'Install-ADDSForest -DomainName "mandeng.lan" -DomainNetBiosName "MANDENG" -SafeModeAdministratorPassword (ConvertTo-SecureString "DSRM@Mandeng2025!" -AsPlainText -Force) -Force:$true');
+  await run(ps(dc), 'Set-ADDefaultDomainPasswordPolicy -Identity mandeng.lan -LockoutThreshold 5');
   await run(ps(dc), 'New-ADUser -Name "Jean Admin" -SamAccountName jadmin -AccountPassword (ConvertTo-SecureString "User@Mandeng2025!" -AsPlainText -Force) -Enabled $true');
   await run(ps(client), 'Add-Computer -DomainName "mandeng.lan" -Credential "Administrator:DSRM@Mandeng2025!" -Server "192.168.10.10" -NewName "PC-WIN-01" -Force');
   return { dc, client };
@@ -88,7 +89,7 @@ describe('Scénario 5 — Kerberos : tickets, flux d\'authentification et audit 
 
       const out = await run(ps(dc), [
         '$StartTime = (Get-Date).AddHours(-1)',
-        "Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4768; StartTime = $StartTime }",
+        "Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4768; StartTime = $StartTime } | Format-List *",
       ].join('\n'));
       expect(out).toContain('4768');
       expect(out).toMatch(/jadmin/);
@@ -116,7 +117,7 @@ describe('Scénario 5 — Kerberos : tickets, flux d\'authentification et audit 
       const { dc, client } = await buildLan();
       client.logonDomain('MANDENG\\jadmin', 'WrongPassword!');
 
-      const out = await run(ps(dc), 'Get-WinEvent -FilterHashtable @{ LogName = \'Security\'; Id = 4771 } -MaxEvents 5');
+      const out = await run(ps(dc), 'Get-WinEvent -FilterHashtable @{ LogName = \'Security\'; Id = 4771 } -MaxEvents 5 | Format-List *');
       expect(out).toContain('4771');
       expect(out).toMatch(/0x18/);
     });

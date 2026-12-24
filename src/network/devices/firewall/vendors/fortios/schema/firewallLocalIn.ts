@@ -69,8 +69,11 @@ function localInSpec(family: LocalInFamily): FortiTableSpec {
         parts: [{ name: 'policyid', type: 'INT', description: 'Policy ID.' }],
       },
       ...extra,
-      reference('intf', 'Incoming interface name from available options.',
-        INTERFACE_TARGETS),
+      {
+        ...reference('intf', 'Incoming interface name from available options.',
+          INTERFACE_TARGETS),
+        checkedName: 'name',
+      },
       refList('srcaddr', 'Source address object from available options.',
         addressTargets),
       refList('dstaddr', 'Destination address object from available options.',
@@ -85,7 +88,7 @@ function localInSpec(family: LocalInFamily): FortiTableSpec {
     ],
     onCommit(object, context) {
       const absent = missingAttribute(object);
-      if (absent !== undefined) return `entry not set for "${absent}".`;
+      if (absent !== undefined) return `Attribute '${absent}' MUST be set.`;
 
       const action = object.effective('action')[0] === 'accept' ? 'allow' : 'deny';
       const comment = object.effective('comments')[0];

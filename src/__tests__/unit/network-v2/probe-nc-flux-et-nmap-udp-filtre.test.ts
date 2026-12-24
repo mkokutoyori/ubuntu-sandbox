@@ -62,7 +62,7 @@ describe('probe — nc -l carries data, nmap -sU reads filtering ICMP', () => {
     const { srv, pc } = lab();
     await srv.executeCommand('nc -l -p 9300 > /tmp/in.txt &');
     await pc.executeCommand('echo hello | nc -N 10.0.1.2 9300');
-    expect((await srv.executeCommand('cat /tmp/in.txt')).trim()).toBe('hello');
+    expect(await srv.executeCommand('cat /tmp/in.txt')).toBe('hello\n[1]+  Done                    nc -l -p 9300 > /tmp/in.txt');
   });
 
   it('nc -l -k > file appends every connection', async () => {

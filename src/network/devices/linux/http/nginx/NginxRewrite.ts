@@ -1,3 +1,4 @@
+import { addHeadersOf, type NginxAddHeader } from './NginxHeaders';
 import { compileNginxRegex } from './NginxRegex';
 import { parseReturn, type NginxReturnRule } from './NginxReturn';
 import {
@@ -18,7 +19,7 @@ export type NginxCondition =
 
 export interface IfOverrides<P = unknown> {
   readonly root?: string;
-  readonly addHeaders: readonly (readonly [string, string])[];
+  readonly addHeaders: readonly NginxAddHeader[];
   readonly proxyPass?: P;
 }
 
@@ -76,9 +77,11 @@ export function parseCondition(args: readonly string[]): NginxCondition | string
   if (tokens.length === 0 || !tokens[0].startsWith('(')) return `invalid condition "${tokens[0] ?? ''}"`;
   const last = tokens.length - 1;
   if (!tokens[last].endsWith(')')) return `invalid condition "${tokens[last]}"`;
+  const bareOpen = tokens[0] === '(';
+  const bareClose = tokens[last] === ')';
   tokens[0] = tokens[0].slice(1);
   tokens[last] = tokens[last].slice(0, -1);
-  const words = tokens.filter((token) => token !== '');
+  const words = tokens.filter((token, index) => !(token === '' && ((index === 0 && bareOpen) || (index === last && bareClose))));
   if (words.length === 0) return `invalid condition "${args[0]}"`;
 
   const first = words[0];
@@ -183,12 +186,11 @@ function opOf(node: NginxRewriteDirective, parseProxy: ProxyParser): NginxRewrit
 export type ProxyParser = (raw: string | undefined) => unknown;
 
 function overridesOf(block: readonly NginxRewriteDirective[], parseProxy: ProxyParser): IfOverrides | null {
-  const addHeaders: Array<readonly [string, string]> = [];
+  const addHeaders = addHeadersOf(block);
   let root: string | undefined;
   let proxyPass: unknown;
   for (const node of block) {
     if (node.name === 'root') root = node.args[0];
-    else if (node.name === 'add_header' && node.args.length >= 2) addHeaders.push([node.args[0], node.args[1]]);
     else if (node.name === 'proxy_pass') proxyPass = parseProxy(node.args[0]) ?? undefined;
   }
   return root === undefined && addHeaders.length === 0 && proxyPass === undefined
@@ -205,7 +207,7 @@ export function buildRewriteOps(block: readonly NginxRewriteDirective[], parsePr
   return ops;
 }
 
-function captureMap(match: RegExpExecArray): Map<string, string> {
+export function captureMap(match: RegExpExecArray): Map<string, string> {
   const captures = new Map<string, string>();
   match.forEach((group, index) => { if (index > 0) captures.set(String(index), group ?? ''); });
   for (const [name, group] of Object.entries(match.groups ?? {})) captures.set(name, group ?? '');

@@ -38,9 +38,11 @@
  * donne les membres, et le moteur ne voit qu'une liste d'identites. Le
  * laboratoire de ces deux cas emploie la vraie forme d'un acces
  * distant — un repondeur `set type dynamic`, sans passerelle distante
- * fixe — parce que `authusrgrp` n'est offert que la, et que la mesure
- * l'a montre : monte sur un tunnel statique, `set authusrgrp` est refuse
- * et les deux cas tombaient pour cette raison-la et non pour l'identite.
+ * fixe. Le groupe des pairs dial-up est `usrgrp` (« User group name for
+ * dialup peers », reference CLI FortiOS 7.6.7) ; `authusrgrp` est le
+ * groupe d'authentification XAuth/EAP, que FortiOS 7.6.2 n'offre
+ * qu'apres un `xauthtype` serveur (mesure sur fg2) — ces deux cas le
+ * posaient a tort a la place de `usrgrp`.
  *
  * **EXIGER une identite et en CONTRAINDRE une sont deux postures**, et
  * c'est une regression sur un laboratoire existant qui l'a impose. Le
@@ -83,6 +85,9 @@ import { Cable } from '@/network/hardware/Cable';
 import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
+import { CertificateAuthority } from '@/network/pki/CertificateAuthority';
+import { certToPem } from '@/network/pki/pem';
+import { flat, NOW } from './_fortiCertificateLab';
 
 beforeEach(() => {
   resetCounters();
@@ -138,6 +143,11 @@ function tunnelDistant(
   phase2(s.sh, name, local, remote);
 }
 
+function installerAutorite(site: { sh: FortiShell }): void {
+  const pem = flat(certToPem(CertificateAuthority.generate('CN = Labo', { now: NOW - 86_400_000 }).rootCertificate));
+  run(site.sh, 'config vpn certificate ca', 'edit "CA_Cert_1"', `set ca "${pem}"`, 'next', 'end');
+}
+
 function paire() {
   const a = site('FGT-A', '192.168.1', '203.0.113.1');
   const b = site('FGT-B', '192.168.2', '203.0.113.2');
@@ -163,7 +173,7 @@ function laboratoireDistant(identiteAnnoncee: string) {
   tunnelStatique(a, 'vers_b', '203.0.113.2', '192.168.1', '192.168.2',
     [`set localid "${identiteAnnoncee}"`]);
   tunnelDistant(b, 'vers_a', '192.168.2', '192.168.1',
-    ['set peertype dialup', 'set authusrgrp "VPNUSERS"']);
+    ['set peertype dialup', 'set usrgrp "VPNUSERS"']);
   a.fw.bringUpIpsecTunnel('vers_b');
   return { a, b };
 }
@@ -228,7 +238,8 @@ describe('l_identite de pair IKE', () => {
 
   it('peertype peer est accepte, avec un objet `user peer` a designer', () => {
     const { a } = paire();
-    run(a.sh, 'config user peer', 'edit "p"', 'set cn "x"', 'next', 'end');
+    installerAutorite(a);
+    run(a.sh, 'config user peer', 'edit "p"', 'set ca "CA_Cert_1"', 'set cn "x"', 'next', 'end');
     run(a.sh, 'config vpn ipsec phase1-interface', 'edit "t"');
 
     expect(a.sh.execute('set peertype peer')).not.toMatch(/Command fail/);
@@ -238,7 +249,8 @@ describe('l_identite de pair IKE', () => {
 
   it('peertype peergrp est accepte, avec un objet `user peergrp` a designer', () => {
     const { a } = paire();
-    run(a.sh, 'config user peer', 'edit "p"', 'set cn "x"', 'next', 'end',
+    installerAutorite(a);
+    run(a.sh, 'config user peer', 'edit "p"', 'set ca "CA_Cert_1"', 'set cn "x"', 'next', 'end',
       'config user peergrp', 'edit "g"', 'set member "p"', 'next', 'end');
     run(a.sh, 'config vpn ipsec phase1-interface', 'edit "t"');
 

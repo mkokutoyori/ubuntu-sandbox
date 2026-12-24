@@ -1,5 +1,6 @@
 import { DHCPPacket } from '@/network/dhcp/DHCPPacket';
 import { BOOTP_TAGS } from './TcpdumpBootpTags';
+import { signalLongjmp } from './TcpdumpTruncated';
 
 export interface BootpOption {
   readonly code: number;
@@ -22,6 +23,9 @@ export interface BootpInfo {
   readonly sname: string;
   readonly file: string;
   readonly options: readonly BootpOption[];
+  readonly available: number;
+  readonly cookie: boolean;
+  readonly vendorWord: number | null;
 }
 
 const FIXED_HEADER = 236;
@@ -41,26 +45,69 @@ function text(bytes: readonly number[], at: number, width: number): string {
   return out;
 }
 
-export function decodeBootp(packet: DHCPPacket): BootpInfo | null {
-  let bytes: number[];
-  try { bytes = [...packet.serialize()]; } catch { return null; }
-  if (bytes.length < FIXED_HEADER + 4 || MAGIC_COOKIE.some((value, index) => bytes[FIXED_HEADER + index] !== value)) return null;
-  const options: BootpOption[] = [];
-  for (let at = FIXED_HEADER + 4; at < bytes.length;) {
-    const code = bytes[at++];
-    if (code === 0) continue;
-    if (code === 255) { options.push({ code, data: [] }); break; }
-    const length = bytes[at++];
-    options.push({ code, data: bytes.slice(at, at + length) });
-    at += length;
+export interface BootpPadding {
+  readonly before: ReadonlyMap<number, number>;
+  readonly trailing: number;
+  readonly end: boolean;
+}
+
+export function bootpPadding(payload: readonly number[]): BootpPadding | null {
+  if (payload.length < FIXED_HEADER + 4 || MAGIC_COOKIE.some((value, index) => payload[FIXED_HEADER + index] !== value)) return null;
+  const before = new Map<number, number>();
+  let pads = 0;
+  let index = 0;
+  let at = FIXED_HEADER + 4;
+  while (at < payload.length) {
+    const code = payload[at++];
+    if (code === 0) { pads++; continue; }
+    if (pads > 0) { before.set(index, pads); pads = 0; }
+    if (code === 255) {
+      let trailing = 0;
+      while (at < payload.length && payload[at] === 0) { trailing++; at++; }
+      return { before, trailing, end: true };
+    }
+    if (at >= payload.length) break;
+    at += 1 + payload[at];
+    index++;
   }
+  if (pads > 0) before.set(index, pads);
+  return { before, trailing: 0, end: false };
+}
+
+function padLine(count: number): string {
+  return `\n\t    PAD (0), length 0${count > 1 ? `, occurs ${count}` : ''}`;
+}
+
+export function decodeBootp(packet: DHCPPacket): BootpInfo | null {
+  try { return decodeBootpBytes([...packet.serialize()]); } catch { return null; }
+}
+
+export function decodeBootpBytes(bytes: readonly number[]): BootpInfo | null {
+  if (bytes.length === 0) return null;
+  const byteAt = (at: number): number => bytes[at] ?? 0;
+  const hasVendor = bytes.length >= FIXED_HEADER + 4;
+  const cookie = hasVendor && MAGIC_COOKIE.every((value, index) => bytes[FIXED_HEADER + index] === value);
+  const options: BootpOption[] = [];
+  if (cookie) {
+    for (let at = FIXED_HEADER + 4; at < bytes.length;) {
+      const code = bytes[at++];
+      if (code === 0) continue;
+      if (code === 255) { options.push({ code, data: [] }); break; }
+      const length = bytes[at++];
+      options.push({ code, data: bytes.slice(at, at + length) });
+      at += length;
+    }
+  }
+  const view = Array.from({ length: Math.max(bytes.length, FIXED_HEADER + 4) }, (_, at) => byteAt(at));
   return {
-    op: bytes[0], htype: bytes[1], hlen: bytes[2], hops: bytes[3],
-    xid: ((bytes[4] << 24) | (bytes[5] << 16) | (bytes[6] << 8) | bytes[7]) >>> 0,
-    secs: (bytes[8] << 8) | bytes[9], flags: (bytes[10] << 8) | bytes[11],
-    ciaddr: address(bytes, 12), yiaddr: address(bytes, 16), siaddr: address(bytes, 20), giaddr: address(bytes, 24),
-    chaddr: mac(bytes, 28, bytes[2] || 6),
-    sname: text(bytes, 44, 64), file: text(bytes, 108, 128), options,
+    op: byteAt(0), htype: byteAt(1), hlen: byteAt(2), hops: byteAt(3),
+    xid: ((byteAt(4) << 24) | (byteAt(5) << 16) | (byteAt(6) << 8) | byteAt(7)) >>> 0,
+    secs: (byteAt(8) << 8) | byteAt(9), flags: (byteAt(10) << 8) | byteAt(11),
+    ciaddr: address(view, 12), yiaddr: address(view, 16), siaddr: address(view, 20), giaddr: address(view, 24),
+    chaddr: mac(view, 28, byteAt(2) || 6),
+    sname: text(view, 44, 64), file: text(view, 108, 128), options,
+    available: bytes.length, cookie,
+    vendorWord: hasVendor ? ((byteAt(FIXED_HEADER) * 0x1000000) + (byteAt(FIXED_HEADER + 1) << 16) + (byteAt(FIXED_HEADER + 2) << 8) + byteAt(FIXED_HEADER + 3)) : null,
   };
 }
 
@@ -175,10 +222,15 @@ function dataText(tag: number, format: string, data: readonly number[]): string 
   }
 }
 
-function optionLines(info: BootpInfo, verbose: number): string {
+function optionLines(info: BootpInfo, verbose: number, padding: BootpPadding | null): string {
   let out = '\n\t  Vendor-rfc1048 Extensions\n\t    Magic Cookie 0x63825363';
+  const padded = verbose >= 3 ? padding : null;
+  let index = 0;
   for (const option of info.options) {
-    if (option.code === 255) return verbose >= 3 ? `${out}\n\t    END (255), length 0` : out;
+    const run = padded?.before.get(index++) ?? 0;
+    if (run > 0) out += padLine(run);
+    if (option.code === 255 && padded !== null && !padded.end) break;
+    if (option.code === 255) return verbose >= 3 ? `${out}\n\t    END (255), length 0${(padded?.trailing ?? 0) > 0 ? padLine(padded?.trailing ?? 0) : ''}` : out;
     const [format, name] = BOOTP_TAGS[option.code] ?? ['?', 'Unknown'];
     const length = option.data.length;
     out += `\n\t    ${name} (${option.code}), length ${length}${length > 0 ? ': ' : ''}`;
@@ -192,27 +244,44 @@ function optionLines(info: BootpInfo, verbose: number): string {
     }
     if (length > 0) out += dataText(option.code, format === ' ' ? '?' : format, option.data);
   }
-  return out;
+  const last = padded?.before.get(index) ?? 0;
+  return last > 0 ? out + padLine(last) : out;
 }
 
-export function bootpText(info: BootpInfo, verbose: number, length: number): string {
+const BOOTP_TRUNCATED = ' [|bootp]';
+
+export function bootpText(info: BootpInfo, verbose: number, length: number, padding: BootpPadding | null = null): string {
   const op = info.op === 1 ? 'Request' : info.op === 2 ? 'Reply' : `unknown (0x${info.op.toString(16).padStart(2, '0')})`;
   const from = info.op === 1 && info.htype === 1 && info.hlen === 6 ? ` from ${info.chaddr}` : '';
+  if (info.available < 3 || (from !== '' && info.available < 34)) {
+    signalLongjmp();
+    return `BOOTP/DHCP, ${op}${BOOTP_TRUNCATED}`;
+  }
   let line = `BOOTP/DHCP, ${op}${from}, length ${length}`;
   if (verbose === 0) return line;
+  if (info.available < 10) return line + BOOTP_TRUNCATED;
   if (info.htype !== 1) line += `, htype ${info.htype}`;
   if (info.htype !== 1 || info.hlen !== 6) line += `, hlen ${info.hlen}`;
   if (info.hops) line += `, hops ${info.hops}`;
   if (info.xid) line += `, xid 0x${info.xid.toString(16)}`;
   if (info.secs) line += `, secs ${info.secs}`;
+  if (info.available < 12) return line + BOOTP_TRUNCATED;
   line += `, Flags [${info.flags & 0x8000 ? 'Broadcast' : 'none'}]`;
   if (verbose > 1) line += ` (0x${info.flags.toString(16).padStart(4, '0')})`;
+  if (info.available < 28) return line + BOOTP_TRUNCATED;
   if (info.ciaddr !== '0.0.0.0') line += `\n\t  Client-IP ${info.ciaddr}`;
   if (info.yiaddr !== '0.0.0.0') line += `\n\t  Your-IP ${info.yiaddr}`;
   if (info.siaddr !== '0.0.0.0') line += `\n\t  Server-IP ${info.siaddr}`;
   if (info.giaddr !== '0.0.0.0') line += `\n\t  Gateway-IP ${info.giaddr}`;
-  if (info.htype === 1 && info.hlen === 6) line += `\n\t  Client-Ethernet-Address ${info.chaddr}`;
+  if (info.htype === 1 && info.hlen === 6) {
+    if (info.available < 34) return line + BOOTP_TRUNCATED;
+    line += `\n\t  Client-Ethernet-Address ${info.chaddr}`;
+  }
+  if (info.available < 45) return line + BOOTP_TRUNCATED;
   if (info.sname) line += `\n\t  sname "${info.sname}"`;
+  if (info.available < 109) return line + BOOTP_TRUNCATED;
   if (info.file) line += `\n\t  file "${info.file}"`;
-  return line + optionLines(info, verbose);
+  if (info.vendorWord === null) return line + BOOTP_TRUNCATED;
+  if (!info.cookie) return info.vendorWord !== 0 ? `${line}\n\t  Vendor-#0x${info.vendorWord.toString(16)}` : line;
+  return line + optionLines(info, verbose, padding);
 }

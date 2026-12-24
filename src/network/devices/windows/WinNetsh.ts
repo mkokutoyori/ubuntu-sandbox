@@ -29,13 +29,15 @@ import { simulationDate } from '@/network/core/SystemClock';
 
 import type { WinCommandContext } from './WinCommandExecutor';
 import { dhcpEnabledFor } from './WinAdapterFacts';
+import { handleWins, isWinsCommand } from './WinNetshWins';
 import { requireWindowsService } from './WinFeatureGate';
 import { IPAddress, MACAddress, SubnetMask, IPv6Address } from '../../core/types';
 import { isValidIPv4 } from '../../core/ip';
 import {
-  ANY, NET_FIREWALL_PROFILES, firewallRuleKey, parseAddressSpec, parseFirewallProtocol,
-  parsePortSpec, seedBuiltInFirewallRules,
+  ANY, firewallRuleKey, parseAddressSpec, parseFirewallProtocol,
+  parsePortSpec, parseIcmpTypeSpec, parseProfileSpec,
 } from './netFirewallRule';
+import { seedBuiltInFirewallRules } from './builtInFirewallRules';
 import {
   type FirewallProfileName, type GpoBoolean, type NetFirewallProfileRow,
   FIREWALL_PROFILE_NAMES, readLogSizeKilobytes, resetFirewallProfiles,
@@ -621,15 +623,18 @@ function handleNetshInterfaceIp(ctx: WinCommandContext, args: string[]): string 
   }
 
   if (sub === 'set') {
-    return handleInterfaceIpSet(ctx, args.slice(1).join(' '));
+    const rest = args.slice(1).join(' ');
+    return isWinsCommand(rest) ? handleWins(ctx, 'set', rest) : handleInterfaceIpSet(ctx, rest);
   }
 
   if (sub === 'add') {
-    return handleInterfaceIpAdd(ctx, args.slice(1).join(' '));
+    const rest = args.slice(1).join(' ');
+    return isWinsCommand(rest) ? handleWins(ctx, 'add', rest) : handleInterfaceIpAdd(ctx, rest);
   }
 
   if (sub === 'delete') {
-    return handleInterfaceIpDelete(ctx, args.slice(1).join(' '));
+    const rest = args.slice(1).join(' ');
+    return isWinsCommand(rest) ? handleWins(ctx, 'delete', rest) : handleInterfaceIpDelete(ctx, rest);
   }
 
   if (sub === 'reset') {
@@ -689,6 +694,10 @@ function handleInterfaceIpShow(ctx: WinCommandContext, args: string[]): string {
 
   if (sub === 'dns' || sub === 'dnsservers') {
     return handleShowDns(ctx, ifFilter);
+  }
+
+  if (sub === 'wins' || sub === 'winsservers') {
+    return handleWins(ctx, 'show', args.join(' '));
   }
 
   if (sub === 'route') {
@@ -3016,6 +3025,7 @@ function handleNetshAdvfirewall(ctx: WinCommandContext, args: string[]): string 
     ctx.firewallRules.clear();
     seedBuiltInFirewallRules(ctx.firewallRules);
     resetFirewallProfiles(ctx.firewallProfiles);
+    ctx.firewallReset?.();
     return 'Ok.';
   }
   if (sub === 'show')     return 'Ok.';
@@ -3113,7 +3123,9 @@ function handleAdvfwSet(ctx: WinCommandContext, args: string[]): string {
   if (typeof patch === 'string') return patch;
   for (const name of names) {
     const row = ctx.firewallProfiles.get(name);
-    if (row) Object.assign(row, patch);
+    if (!row) continue;
+    ctx.firewallProfileChanged?.(row, patch);
+    Object.assign(row, patch);
   }
   return 'Ok.';
 }
@@ -3164,7 +3176,9 @@ function handleAdvfwFirewall(ctx: WinCommandContext, args: string[]): string {
       if (ctx.firewallRules.has(key)) return `The rule "${name}" already exists.`;
       const direction = lireDirection(params['dir'] ?? 'in');
       const action = lireAction(params['action'] ?? 'allow');
-      const protocol = lireProtocole(params['protocol'] ?? 'Any');
+      const [protocolName, ...icmpParts] = (params['protocol'] ?? 'Any').split(':');
+      const protocol = lireProtocole(protocolName);
+      const icmpType = icmpParts.length === 0 ? ANY : parseIcmpTypeSpec(icmpParts.join(':').replace(',', ':').replace(/^any:any$/i, ANY));
       if (direction === null || action === null || protocol === null) {
         return NETSH_ADVFW_FIREWALL_ADD_RULE_HELP;
       }
@@ -3172,12 +3186,13 @@ function handleAdvfwFirewall(ctx: WinCommandContext, args: string[]): string {
       const remotePort = parsePortSpec(params['remoteport'] ?? ANY);
       const localAddress = parseAddressSpec(params['localip'] ?? ANY);
       const remoteAddress = parseAddressSpec(params['remoteip'] ?? ANY);
-      const profile = matchEnumValue(NET_FIREWALL_PROFILES, params['profile'] ?? ANY);
+      const profile = parseProfileSpec(params['profile'] ?? ANY);
       if (localPort === null || remotePort === null || localAddress === null
-        || remoteAddress === null || profile === null) {
+        || remoteAddress === null || profile === null || icmpType === null
+        || (icmpParts.length > 0 && !protocol.startsWith('ICMP'))) {
         return NETSH_ADVFW_FIREWALL_ADD_RULE_HELP;
       }
-      ctx.firewallRules.set(key, {
+      const added = {
         name,
         displayName: name,
         description: '',
@@ -3187,12 +3202,15 @@ function handleAdvfwFirewall(ctx: WinCommandContext, args: string[]): string {
         direction,
         profile,
         protocol,
+        ...(icmpType === ANY ? {} : { icmpType }),
         localPort,
         remotePort,
         localAddress,
         remoteAddress,
         builtIn: false,
-      });
+      };
+      ctx.firewallRules.set(key, added);
+      ctx.firewallRuleChanged?.('added', added);
       return 'Ok.';
     }
     return NETSH_ADVFW_FIREWALL_HELP;
@@ -3235,6 +3253,7 @@ function handleAdvfwFirewall(ctx: WinCommandContext, args: string[]): string {
         if (!name || name.toLowerCase() === 'all'
           || firewallRuleKey(rule.name) === firewallRuleKey(name)) {
           ctx.firewallRules.delete(key);
+          ctx.firewallRuleChanged?.('deleted', rule);
           removed++;
         }
       }

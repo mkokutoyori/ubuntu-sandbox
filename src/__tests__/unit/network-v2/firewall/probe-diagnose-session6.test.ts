@@ -113,14 +113,14 @@ async function laboratoire() {
     'set service "ALL"', 'set action accept', 'set schedule "always"',
     'next', 'end');
 
-  await runOn(gauche, 'ip link set eth0 up', `ip addr add ${V4_GAUCHE}/24 dev eth0`,
-    'ip route add default via 10.1.1.1',
-    `ip addr add ${V6_GAUCHE}/64 dev eth0`,
-    'ip route add default via 2001:db8:1::1');
-  await runOn(droite, 'ip link set eth0 up', `ip addr add ${V4_DROITE}/24 dev eth0`,
-    'ip route add default via 10.2.2.1',
-    `ip addr add ${V6_DROITE}/64 dev eth0`,
-    'ip route add default via 2001:db8:2::1');
+  await runOn(gauche, 'sudo ip link set eth0 up', `sudo ip addr add ${V4_GAUCHE}/24 dev eth0`,
+    'sudo ip route add default via 10.1.1.1',
+    `sudo ip addr add ${V6_GAUCHE}/64 dev eth0`,
+    'sudo ip route add default via 2001:db8:1::1');
+  await runOn(droite, 'sudo ip link set eth0 up', `sudo ip addr add ${V4_DROITE}/24 dev eth0`,
+    'sudo ip route add default via 10.2.2.1',
+    `sudo ip addr add ${V6_DROITE}/64 dev eth0`,
+    'sudo ip route add default via 2001:db8:2::1');
 
   return { fw, sh, gauche, droite };
 }
@@ -129,8 +129,8 @@ describe('diagnose sys session6', () => {
   it('le laboratoire relaie les deux familles', async () => {
     const { gauche } = await laboratoire();
 
-    expect(await runOn(gauche, `ping -c 1 ${V4_DROITE}`)).toContain('0% packet loss');
-    expect(await runOn(gauche, `ping6 -c 1 ${V6_DROITE}`)).toContain('0% packet loss');
+    expect(await runOn(gauche, `ping -c 1 ${V4_DROITE}`)).toMatch(/(?<![0-9])0% packet loss/);
+    expect(await runOn(gauche, `ping6 -c 1 ${V6_DROITE}`)).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('la liste v4 ne montre que des sessions v4', async () => {

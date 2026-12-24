@@ -139,15 +139,12 @@ describe('Scénario 1 — Cycle de vie complet d\'un service Windows et cascade 
       expect(idxC).toBeGreaterThan(idxB);
     });
 
-    it('Stop-Service -Name A sans -Force alors que B est actif retourne une erreur listant les dépendants', async () => {
+    it('Stop-Service -Name A sans -Force alors que B est actif est refusé par ServiceHasDependentServices', async () => {
       const pc = createPC();
       const ps = await buildChain(pc);
 
       const out = await ps.execute('Stop-Service -Name A');
-      expect(out.toLowerCase()).toContain('cannot stop service');
-      expect(out).toContain('A');
-      expect(out.toLowerCase()).toMatch(/dependent services/);
-      expect(out).toContain('B');
+      expect(out.trim()).toBe("Stop-Service: Cannot stop service 'Service A (A)' because it has dependent services. It can only be stopped if the Force flag is set.");
 
       const statusA = await ps.execute('(Get-Service -Name A).Status');
       expect(statusA.trim()).toBe('Running');

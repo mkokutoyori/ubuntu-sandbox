@@ -76,7 +76,7 @@ describe('toutes les vues nomment le meme noyau', () => {
   it('la banniere du jour', async () => {
     const pc = poste();
 
-    expect(await pc.executeCommand('cat /etc/motd')).toContain(await noyau(pc));
+    expect(await pc.executeCommand('/etc/update-motd.d/00-header')).toContain(await noyau(pc));
   });
 
   it('l enregistrement de demarrage de last', async () => {
@@ -104,6 +104,7 @@ describe('toutes les vues nomment le meme noyau', () => {
 
   it('strongSwan, qui annonce le noyau sous lequel il tourne', async () => {
     const pc = poste();
+    await pc.executeCommand('sudo apt install -y strongswan');
 
     expect(await pc.executeCommand('ipsec version')).toContain(`/K${await noyau(pc)}`);
   });
@@ -113,7 +114,7 @@ describe('la banniere nomme la version que porte la machine', () => {
   it('le motd et lsb_release s accordent', async () => {
     const pc = poste();
 
-    expect(await pc.executeCommand('cat /etc/motd')).toContain(await versionUbuntu(pc));
+    expect(await pc.executeCommand('/etc/update-motd.d/00-header')).toContain(await versionUbuntu(pc));
   });
 
   it('/etc/issue existe et porte la meme version', async () => {

@@ -36,6 +36,7 @@ export interface SftpFileAttrs {
 
 export interface SftpDirEntry extends SftpFileAttrs {
   readonly name: string;
+  readonly links?: number;
 }
 
 export interface ISftpNavigable {
@@ -64,10 +65,7 @@ export interface ISftpFileSystem
   extends ISftpNavigable,
     ISftpReadable,
     ISftpWritable {
-  /** Optional ACL-aware access check: returns null when no ACL applies. */
-  checkAclAccess?(path: string, user: string, groups: readonly string[], need: number): boolean | null;
-  /** Optional: true if `path` carries any explicit ACL entry. */
-  hasAcl?(path: string): boolean;
+  permits?(path: string, mode: 'r' | 'w' | 'x', uid: number, gid: number, gids: readonly number[]): boolean | null;
   /** Optional: creates a symlink at `linkPath` pointing to `targetPath` (not all backing filesystems model symlinks). */
   createSymlink?(linkPath: string, targetPath: string): Result<void>;
   /** Optional: reads the raw target of the symlink at `path`. */

@@ -4,6 +4,7 @@ import type { NvList } from '../config/Ast';
 import { arrayParam, getParams, numberParam, reportUnused, stringParam, type ParamDescriptor } from '../config/Params';
 import type { Resolution, SrvRecord, StreamConnection } from '../engine/Host';
 import { emptyTlsExtras, readTlsExtras, resolveStreamTls, type StreamTlsExtras, type StreamTlsOptions } from '../engine/StreamDriver';
+import { PLAIN_TRANSPORT_FAQ, warnInsecureDefault } from '../engine/InsecureDefault';
 import { RS_RET } from '../engine/Log';
 import type { StatsObject } from '../engine/Statistics';
 import type {
@@ -275,11 +276,11 @@ class OmfwdWorker implements TransactionalActionWorker {
       const skip = settings.connectionErrorSkip;
       if (skip <= 1) {
         this.context.runtime.error(
-          `omfwd: [wrkr ${this.workerId}/${this.threadIdentifier}] ${reason}Server is ${target.name}:${target.port}. ${advice}`, code,
+          `omfwd: [wrkr ${this.workerId}/${this.threadIdentifier}] ${reason} Server is ${target.name}:${target.port}. ${advice}`, code,
         );
       } else if (state.connectionErrorCount++ % skip === 0) {
         this.context.runtime.error(
-          `omfwd: [wrkr ${this.workerId}] ${reason}Server is ${target.name}:${target.port}. ${advice} Note that the next ${skip - 1} connection error messages will be skipped.`,
+          `omfwd: [wrkr ${this.workerId}] ${reason} Server is ${target.name}:${target.port}. ${advice} Note that the next ${skip - 1} connection error messages will be skipped.`,
           code,
         );
       }
@@ -292,7 +293,6 @@ class OmfwdWorker implements TransactionalActionWorker {
     if (this.settings.protocol !== 'tcp' || !this.settings.extendedConnectionCheck || target.connection === null) return 'ok';
     if (!target.connection.closedByPeer) return 'ok';
     this.context.runtime.log(LOG_INFO, RS_RET.IO_ERROR, 'ptcp network driver: CheckConnection detected that peer closed connection.');
-    target.connection = null;
     this.emitConnectionError(target, RS_RET.PEER_CLOSED_CONN);
     this.destroyTarget(target, false);
     return 'suspended';
@@ -457,7 +457,6 @@ class OmfwdWorker implements TransactionalActionWorker {
     const settings = this.settings;
     if (settings.extendedConnectionCheck && target.connection !== null && target.connection.closedByPeer) {
       this.context.runtime.log(LOG_INFO, RS_RET.IO_ERROR, 'ptcp network driver: CheckConnection detected that peer closed connection.');
-      target.connection = null;
       this.emitConnectionError(target, RS_RET.PEER_CLOSED_CONN);
       this.destroyTarget(target, false);
       return 'suspended';
@@ -684,11 +683,8 @@ function resolveTransport(settings: ForwardSettings, context: ModuleContext): bo
 }
 
 function warnInsecureDefaults(settings: ForwardSettings, context: ModuleContext): void {
-  if (context.settings.compatDefaultsSecure !== 'warn') return;
-  const warn = (detail: string): void => context.warn(
-    `backward-compatible insecure default in use: ${detail}; use global(compatibility.defaults.secure="strict") to enable the secure default`,
-  );
-  const faq = 'https://docs.rsyslog.com/doc/faq/tls_mode0_disables_tls.html';
+  const warn = (detail: string): void => warnInsecureDefault(context, detail);
+  const faq = PLAIN_TRANSPORT_FAQ;
   if (settings.protocol === 'udp') {
     warn(`omfwd action uses protocol="udp" (without TLS); see ${faq}`);
     return;

@@ -87,7 +87,7 @@ const table = (fw: FortiGate) => fw.executeCommand('get router info routing-tabl
 
 function ageOf(output: string, code: string, prefix: string): string | null {
   const line = output.split('\n').find((candidate) => candidate.startsWith(code) && candidate.includes(` ${prefix} `));
-  return line?.match(/, ([0-9dhmw:]+)$/)?.[1] ?? null;
+  return line?.match(/, ([0-9dhmw:]+)(?:, \[\d+\/\d+\])?$/)?.[1] ?? null;
 }
 
 function seconds(age: string): number {
@@ -162,7 +162,7 @@ describe('learned routes carry their age on a FortiGate', () => {
     const { clock, fw } = await lab('ospf');
     clock.advance(90_000);
     const routes = await table(fw);
-    expect(routes).toMatch(/^S\s+198\.51\.100\.0\/24 \[10\/0\] via 10\.0\.0\.2, port2$/m);
+    expect(routes).toMatch(/^S\s+198\.51\.100\.0\/24 \[10\/0\] via 10\.0\.0\.2, port2, \[1\/0\]$/m);
     expect(routes).toMatch(/^C\s+10\.0\.0\.0\/24 is directly connected, port2$/m);
   });
 
@@ -170,7 +170,7 @@ describe('learned routes carry their age on a FortiGate', () => {
     const { clock, fw } = await lab('ospf');
     clock.advance(90_000);
     expect(await fw.executeCommand('get router info routing-table database'))
-      .toMatch(/^O\s+\*> 172\.16\.0\.0\/24 \[110\/\d+\] via 10\.0\.0\.2, port2, 00:0[1-2]:\d\d$/m);
+      .toMatch(/^O\s+\*> 172\.16\.0\.0\/24 \[110\/\d+\] via 10\.0\.0\.2, port2, 00:0[1-2]:\d\d, \[1\/0\]$/m);
   });
 
   it('get router info bgp summary: past one day, Up/Down reads days, hours and minutes', async () => {

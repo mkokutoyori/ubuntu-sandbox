@@ -1,4 +1,6 @@
 import { tokenizePlsql, PlsqlToken, PlsqlLexParseError } from './PlsqlLexer';
+import { AFTER_CALL_NAME, AFTER_CALL_STATEMENT, AFTER_END_OF_FILE, AFTER_EXPRESSION_OPERAND, EXPRESSION_AFTER_ASSIGNMENT, EXPRESSION_AFTER_OPERATOR, encounteredMessage } from './ExpectedSymbols';
+import { ORACLE_ERRORS, oracleError } from '../OracleConfig';
 import type {
   Block, Stmt, Expr, Declaration, TypeRef, CallArg, ExceptionHandler,
   AssignTarget, ParamDecl, SubprogramDecl, VarDecl, CursorDecl,
@@ -86,21 +88,46 @@ export class PlsqlParser {
     return t.type === 'op' && t.value === op;
   }
   private eatKw(kw: string): void {
-    if (!this.isKw(kw)) this.err(`expected ${kw} but found '${this.cur().value || 'end-of-input'}'`);
+    if (!this.isKw(kw)) {
+      if (kw === 'LOOP') this.encounteredExpecting(['loop'], 'loop');
+      this.err(`expected ${kw} but found '${this.cur().value || 'end-of-input'}'`);
+    }
     this.advance();
   }
   private eatOp(op: string): void {
-    if (!this.isOp(op)) this.err(`expected '${op}' but found '${this.cur().value || 'end-of-input'}'`);
+    if (!this.isOp(op)) {
+      if (op === ';') this.encounteredExpecting(this.atEof() ? AFTER_END_OF_FILE : this.endsExpressionOperand() ? AFTER_EXPRESSION_OPERAND : [';'], ';');
+      this.err(`expected '${op}' but found '${this.cur().value || 'end-of-input'}'`);
+    }
     this.advance();
   }
+  private endsExpressionOperand(): boolean {
+    const previous = this.toks[this.i - 1];
+    return previous !== undefined && (previous.type === 'number' || previous.type === 'string' || (previous.type === 'op' && previous.value === ')'));
+  }
+  private columnOf(token: PlsqlToken): number {
+    if (token.type === 'eof') return Math.max(1, token.pos);
+    return token.pos - (this.source.lastIndexOf('\n', token.pos - 1) + 1) + 1;
+  }
   private err(msg: string): never {
-    throw new PlsqlLexParseError(`PLS-00103: ${msg}`, this.cur().line);
+    throw new PlsqlLexParseError(`PLS-00103: ${msg}`, this.cur().line, this.columnOf(this.cur()), this.cur().pos);
+  }
+  private encounteredExpecting(expected: readonly string[], substitute?: string): never {
+    const token = this.cur();
+    const symbol = token.type === 'eof' ? 'end-of-file' : token.type === 'ident' ? token.upper : token.value;
+    throw new PlsqlLexParseError(encounteredMessage(symbol, expected, substitute), token.line, this.columnOf(token), token.pos);
+  }
+
+  private encountered(): never {
+    const token = this.cur();
+    const column = token.pos - (this.source.lastIndexOf('\n', token.pos - 1) + 1) + 1;
+    throw new PlsqlLexParseError(oracleError(ORACLE_ERRORS.PLS_00103, token.value), token.line, column, token.pos);
   }
 
   parseProgram(): Block {
     const block = this.parseBlock();
     if (this.isOp(';')) this.advance();
-    if (!this.atEof()) this.err(`unexpected trailing input '${this.cur().value}'`);
+    if (!this.atEof()) this.encountered();
     return block;
   }
 
@@ -166,6 +193,7 @@ export class PlsqlParser {
 
     let constant = false;
     if (this.isKw('CONSTANT')) { this.advance(); constant = true; }
+    const typeToken = this.cur();
     const type = this.parseTypeRef();
     let notNull = false;
     if (this.isKw('NOT') && this.isKw('NULL', 1)) { this.advance(); this.advance(); notNull = true; }
@@ -174,6 +202,7 @@ export class PlsqlParser {
       this.advance();
       init = this.parseExpr();
     }
+    if (notNull && init === null) throw new PlsqlLexParseError(ORACLE_ERRORS.PLS_00218, typeToken.line, this.columnOf(typeToken), typeToken.pos);
     this.eatOp(';');
     const decl: VarDecl = { kind: 'var', name: name.toUpperCase(), type, constant, notNull, init };
     return decl;
@@ -182,15 +211,16 @@ export class PlsqlParser {
   private parseCursorDecl(): CursorDecl {
     this.eatKw('CURSOR');
     const name = this.advance().upper;
-    const params: { name: string; type: TypeRef }[] = [];
+    const params: { name: string; type: TypeRef; init: Expr | null }[] = [];
     if (this.isOp('(')) {
       this.advance();
       while (!this.isOp(')')) {
         const pn = this.advance().upper;
         if (this.isKw('IN')) this.advance();
         const pt = this.parseTypeRef();
-        if (this.isOp(':=') || this.isKw('DEFAULT')) { this.advance(); this.parseExpr(); }
-        params.push({ name: pn, type: pt });
+        let init: Expr | null = null;
+        if (this.isOp(':=') || this.isKw('DEFAULT')) { this.advance(); init = this.parseExpr(); }
+        params.push({ name: pn, type: pt, init });
         if (this.isOp(',')) this.advance();
       }
       this.eatOp(')');
@@ -229,11 +259,15 @@ export class PlsqlParser {
       const element = this.parseTypeRef();
       if (this.isKw('NOT') && this.isKw('NULL', 1)) { this.advance(); this.advance(); }
       let indexed = false;
+      let stringKeys = false;
       if (this.isKw('INDEX')) {
-        this.advance(); this.eatKw('BY'); this.parseTypeRef(); indexed = true;
+        this.advance(); this.eatKw('BY');
+        const keyType = this.parseTypeRef();
+        stringKeys = /^(VARCHAR2?|STRING|CHAR|LONG|NVARCHAR2)$/i.test(keyType.name);
+        indexed = true;
       }
       this.eatOp(';');
-      return { kind: 'type', name, def: { form: 'table', element, indexed } };
+      return { kind: 'type', name, def: { form: 'table', element, indexed, stringKeys } };
     }
     if (this.isKw('VARRAY') || this.isKw('VARYING')) {
       if (this.isKw('VARYING')) { this.advance(); this.eatKw('ARRAY'); }
@@ -341,8 +375,8 @@ export class PlsqlParser {
       let others = false;
       if (this.isKw('OTHERS')) { this.advance(); others = true; }
       else {
-        names.push(this.advance().upper);
-        while (this.isKw('OR')) { this.advance(); names.push(this.advance().upper); }
+        names.push(this.parseDottedName().toUpperCase());
+        while (this.isKw('OR')) { this.advance(); names.push(this.parseDottedName().toUpperCase()); }
       }
       this.eatKw('THEN');
       const body = this.parseStatementsUntil(['END', 'WHEN', 'EXCEPTION']);
@@ -356,8 +390,9 @@ export class PlsqlParser {
       const t = this.cur();
       if (t.type === 'ident' && terminators.includes(t.upper)) break;
       if (t.type === 'eof') break;
+      const line = t.line;
       const s = this.parseStatement();
-      if (s) stmts.push(s);
+      if (s) { (s as { line?: number }).line = line; stmts.push(s); }
     }
     return stmts;
   }
@@ -494,8 +529,28 @@ export class PlsqlParser {
     this.eatOp('..');
     const high = this.parseExpr();
     if (this.isKw('SAVE')) { this.advance(); this.eatKw('EXCEPTIONS'); }
+    const dmlStart = this.i;
     const dml = this.parseStatement();
-    return { kind: 'forNum', label: null, varName, reverse: false, low, high, body: dml ? [dml] : [] };
+    this.rejectForallIndexOutsideSubscript(varName, dmlStart, this.i);
+    return { kind: 'forNum', label: null, varName, reverse: false, low, high, body: dml ? [dml] : [], bulk: true };
+  }
+
+  private rejectForallIndexOutsideSubscript(indexName: string, from: number, to: number): void {
+    const operatorsBeforeParenthesis = new Set(['VALUES', 'IN', 'AND', 'OR', 'NOT', 'WHERE', 'SET', 'SELECT', 'ON', 'BETWEEN']);
+    const subscriptDepths: boolean[] = [];
+    for (let k = from; k < to; k++) {
+      const token = this.toks[k];
+      if (token.type === 'op' && token.value === '(') {
+        const previous = this.toks[k - 1];
+        subscriptDepths.push(previous !== undefined && previous.type === 'ident' && !operatorsBeforeParenthesis.has(previous.upper));
+      } else if (token.type === 'op' && token.value === ')') subscriptDepths.pop();
+      else if (token.type === 'ident' && token.upper === indexName && !subscriptDepths.some(Boolean) && this.toks[k - 1]?.value !== '.') {
+        const statement = this.toks[from];
+        throw new PlsqlLexParseError(
+          `${ORACLE_ERRORS.PLS_00430.replace('%s', indexName)}\n${oracleError(ORACLE_ERRORS.ORA_06550, statement.line, this.columnOf(statement), '00435', ORACLE_ERRORS.PLS_00435.replace(/^PLS-\d+: /, ''))}`,
+          token.line, this.columnOf(token), token.pos);
+      }
+    }
   }
 
   private tryDetectRange(): boolean {
@@ -581,6 +636,19 @@ export class PlsqlParser {
     const name = this.parseDottedName();
     if (this.isKw('FOR')) {
       this.advance();
+      if (!this.isKw('SELECT') && !this.isKw('WITH') && !this.isOp('(')) {
+        const dynamic = this.parseExpr();
+        const using: Expr[] = [];
+        if (this.isKw('USING')) {
+          this.advance();
+          do {
+            if (this.isKw('IN')) this.advance();
+            using.push(this.parseExpr());
+          } while (this.isOp(',') && (this.advance(), true));
+        }
+        this.eatOp(';');
+        return { kind: 'openFor', varName: name, query: '', dynamic, using };
+      }
       const query = this.captureSqlText();
       this.eatOp(';');
       return { kind: 'openFor', varName: name, query };
@@ -687,8 +755,10 @@ export class PlsqlParser {
     let bulkInto = false;
     const using: { mode: string; expr: Expr }[] = [];
 
-    while (this.isKw('INTO') || this.isKw('BULK') || this.isKw('USING')) {
-      if (this.isKw('BULK')) { this.advance(); this.eatKw('COLLECT'); this.eatKw('INTO'); bulkInto = true; intoTargets.push(this.parseAssignTarget()); while (this.isOp(',')) { this.advance(); intoTargets.push(this.parseAssignTarget()); } }
+    const returnInto: AssignTarget[] = [];
+    while (this.isKw('INTO') || this.isKw('BULK') || this.isKw('USING') || this.isKw('RETURNING') || this.isKw('RETURN')) {
+      if (this.isKw('RETURNING') || this.isKw('RETURN')) { this.advance(); this.eatKw('INTO'); returnInto.push(this.parseAssignTarget()); while (this.isOp(',')) { this.advance(); returnInto.push(this.parseAssignTarget()); } }
+      else if (this.isKw('BULK')) { this.advance(); this.eatKw('COLLECT'); this.eatKw('INTO'); bulkInto = true; intoTargets.push(this.parseAssignTarget()); while (this.isOp(',')) { this.advance(); intoTargets.push(this.parseAssignTarget()); } }
       else if (this.isKw('INTO')) { this.advance(); intoTargets.push(this.parseAssignTarget()); while (this.isOp(',')) { this.advance(); intoTargets.push(this.parseAssignTarget()); } }
       else if (this.isKw('USING')) {
         this.advance();
@@ -702,7 +772,7 @@ export class PlsqlParser {
       }
     }
     this.eatOp(';');
-    return { kind: 'executeImmediate', sqlExpr, intoTargets, bulkInto, using };
+    return { kind: 'executeImmediate', sqlExpr, intoTargets, bulkInto, using, ...(returnInto.length > 0 ? { returnInto } : {}) };
   }
 
   private parseAssignOrCall(): Stmt {
@@ -716,10 +786,12 @@ export class PlsqlParser {
       return { kind: 'assign', target, value };
     }
     this.i = start;
+    const offset = this.cur().pos;
     const name = this.parseDottedName();
     const args: CallArg[] = [];
     let rawArgs = '';
-    if (this.isOp('(')) {
+    const hadArguments = this.isOp('(');
+    if (hadArguments) {
       this.advance();
       const argStart = this.cur().pos;
       this.parseCallArgs(args);
@@ -727,8 +799,9 @@ export class PlsqlParser {
       rawArgs = this.source.substring(argStart, argEnd).trim();
       this.eatOp(')');
     }
+    if (!this.isOp(';') && !this.atEof()) this.encounteredExpecting(hadArguments ? AFTER_CALL_STATEMENT : AFTER_CALL_NAME, ':=');
     this.eatOp(';');
-    return { kind: 'call', name, args, rawArgs };
+    return { kind: 'call', name, args, rawArgs, offset };
   }
 
   private parseAssignTarget(): AssignTarget {
@@ -789,12 +862,27 @@ export class PlsqlParser {
       this.advance();
       let negated = false;
       if (this.isKw('NOT')) { this.advance(); negated = true; }
+      if (this.isKw('EMPTY')) { this.advance(); return { kind: 'isnull', operand: left, negated, empty: true }; }
       this.eatKw('NULL');
       return { kind: 'isnull', operand: left, negated };
     }
+    while (this.isKw('MULTISET')) {
+      this.advance();
+      const operator = this.advance().upper;
+      let quantifier = 'ALL';
+      if (this.isKw('ALL') || this.isKw('DISTINCT')) quantifier = this.advance().upper;
+      left = { kind: 'binary', op: `MULTISET ${operator} ${quantifier}`, left, right: this.parseConcat() };
+    }
     let negated = false;
-    if (this.isKw('NOT') && (this.isKw('BETWEEN', 1) || this.isKw('IN', 1) || this.isKw('LIKE', 1))) {
+    if (this.isKw('NOT') && (this.isKw('BETWEEN', 1) || this.isKw('IN', 1) || this.isKw('LIKE', 1) || this.isKw('MEMBER', 1) || this.isKw('SUBMULTISET', 1))) {
       this.advance(); negated = true;
+    }
+    if (this.isKw('MEMBER') || this.isKw('SUBMULTISET')) {
+      const operator = this.advance().upper;
+      if (this.isKw('OF')) this.advance();
+      const collection = this.parseConcat();
+      const test: Expr = { kind: 'binary', op: `${operator} OF`, left, right: collection };
+      return negated ? { kind: 'unary', op: 'NOT', operand: test } : test;
     }
     if (this.isKw('BETWEEN')) {
       this.advance();
@@ -817,7 +905,9 @@ export class PlsqlParser {
     if (this.isKw('LIKE')) {
       this.advance();
       const pattern = this.parseConcat();
-      return { kind: 'like', operand: left, pattern, negated };
+      if (!this.isKw('ESCAPE')) return { kind: 'like', operand: left, pattern, negated };
+      this.advance();
+      return { kind: 'like', operand: left, pattern, escape: this.parseConcat(), negated };
     }
     for (const op of ['=', '<>', '!=', '<=', '>=', '<', '>']) {
       if (this.isOp(op)) { this.advance(); left = { kind: 'binary', op, left, right: this.parseConcat() }; return left; }
@@ -862,6 +952,7 @@ export class PlsqlParser {
         const attr = this.advance().upper;
         const target = e.kind === 'ident' ? e.name : e.kind === 'member' ? exprToName(e) : '';
         e = { kind: 'attr', target, attribute: attr };
+        if (attr === 'BULK_ROWCOUNT' && this.isOp('(')) { this.advance(); e.index = this.parseExpr(); this.eatOp(')'); }
       } else if (this.isOp('.')) {
         this.advance();
         if (this.isOp('(')) break;
@@ -906,6 +997,18 @@ export class PlsqlParser {
         case 'TRUE': this.advance(); return { kind: 'bool', value: true };
         case 'FALSE': this.advance(); return { kind: 'bool', value: false };
         case 'CASE': return this.parseCaseExpr();
+        case 'INTERVAL': {
+          const next = this.toks[this.i + 1];
+          const unit = this.toks[this.i + 2]?.upper ?? '';
+          const daysPerUnit: Readonly<Record<string, number>> = { DAY: 1, HOUR: 1 / 24, MINUTE: 1 / 1440, SECOND: 1 / 86400 };
+          if (next?.type === 'string' && unit in daysPerUnit && Number.isFinite(Number(next.value))) {
+            this.advance();
+            this.advance();
+            this.advance();
+            return { kind: 'num', value: Number(next.value) * daysPerUnit[unit] };
+          }
+          break;
+        }
         case 'DATE': case 'TIMESTAMP': {
           // ANSI literal: DATE '2020-01-01' / TIMESTAMP '2020-01-01 12:00:00'.
           // Desugared to TO_DATE so evaluation flows through the SQL engine's
@@ -928,7 +1031,9 @@ export class PlsqlParser {
       this.advance();
       return { kind: 'ident', name: t.upper };
     }
-    this.err(`unexpected '${t.value || 'end-of-input'}' in expression`);
+    const previous = this.toks[this.i - 1];
+    const afterAssignment = previous === undefined || (previous.type === 'op' && previous.value === ':=') || previous.type === 'ident';
+    this.encounteredExpecting(afterAssignment ? EXPRESSION_AFTER_ASSIGNMENT : EXPRESSION_AFTER_OPERATOR);
   }
 
   private parseCaseExpr(): Expr {

@@ -12,19 +12,6 @@ export function nativeArgv(positional: readonly PSValue[], named: Record<string,
     out.push(psValueToString(value));
   }
   for (const p of positional) out.push(psValueToString(p));
-  return rejoinSwitchValues(out);
-}
-
-function rejoinSwitchValues(argv: readonly string[]): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < argv.length; i++) {
-    const token = argv[i];
-    if (token.endsWith('=') && token.length > 1 && i + 1 < argv.length) {
-      out.push(token + argv[++i]);
-      continue;
-    }
-    out.push(token);
-  }
   return out;
 }
 
@@ -43,8 +30,24 @@ export function quoteNativeArgument(argument: string): string {
 
 export abstract class PendingHostStep extends PSRuntimeError {}
 
+export class PipelineStopped extends Error {
+  constructor() {
+    super('The pipeline has been stopped.');
+    this.name = 'PipelineStopped';
+  }
+}
+
+export async function answeredOrStopped<T>(answer: Promise<T | null>): Promise<T> {
+  const given = await answer;
+  if (given === null) throw new PipelineStopped();
+  return given;
+}
+
+export type StartedWork<T> = { readonly value: T } | { readonly pending: Promise<T> };
+
 export interface ReplayAwait {
   awaited<T>(key: string, work: () => Promise<T>): { readonly value: T } | null;
+  journaled<T>(start: () => StartedWork<T>): { readonly value: T } | null;
 }
 
 export class AwaitedWork extends PendingHostStep {
@@ -72,7 +75,7 @@ export class NativeCommandNeedsAsync extends PendingHostStep {
 
 export function nativeOutputValue(output: string): PSValue {
   if (output === '') return null;
-  const lines = output.split(/\r?\n/);
+  const lines = output.replace(/\r?\n$/, '').split(/\r?\n/);
   return lines.length === 1 ? lines[0] : lines;
 }
 

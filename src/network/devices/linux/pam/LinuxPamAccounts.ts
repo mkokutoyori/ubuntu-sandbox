@@ -1,3 +1,4 @@
+import type { HashChoice } from '@/crypto/passwords';
 import type { LinuxUserManager } from '../LinuxUserManager';
 import { PamOpasswd } from './PamOpasswd';
 import type {
@@ -43,8 +44,12 @@ export class LinuxPamAccounts implements PamAccountsPort {
     return this.users.passwordMatches(name, password);
   }
 
-  setPassword(name: string, password: string): void {
-    this.users.setPassword(name, password);
+  setPassword(name: string, password: string, choice: HashChoice): void {
+    this.users.setPassword(name, password, choice);
+  }
+
+  shadowReplaceable(): boolean {
+    return this.users.shadowReplaceRefusal() === null;
   }
 
   rememberedPasswordUsed(name: string, password: string, depth: number): boolean {
@@ -69,7 +74,8 @@ export class LinuxPamAccounts implements PamAccountsPort {
       home: account.home,
       shell: account.shell,
       gecos: account.gecos,
-      shadow: {
+      ...(account.shadowed ? {} : { passwd: account.shadowSecret }),
+      shadow: !account.shadowed ? null : {
         hash: shadowAvailable ? (account.locked ? `!${account.password}` : account.password) : 'x',
         lastChange: account.lastChange,
         min: account.minDays,

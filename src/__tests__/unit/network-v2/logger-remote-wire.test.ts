@@ -68,7 +68,7 @@ describe('logger -n over the wire', () => {
     await collector.executeCommand("printf 'module(load=\"imtcp\")\\ninput(type=\"imtcp\" port=\"514\")\\n' >> /etc/rsyslog.conf");
     await collector.executeCommand('systemctl restart rsyslog');
     expect(await collector.executeCommand('ss -tlnp | grep 514')).toContain('514');
-    expect(await sender.executeCommand('logger -T -n 192.168.100.50 -t tcpprobe "over tcp"')).toBe('');
+    expect(await sender.executeCommand('logger -T -n 192.168.100.50 -P 514 -t tcpprobe "over tcp"')).toBe('');
     expect(await collector.executeCommand('grep "over tcp" /var/log/syslog')).toContain('tcpprobe');
   }, 30_000);
 

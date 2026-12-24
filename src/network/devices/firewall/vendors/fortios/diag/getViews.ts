@@ -6,10 +6,13 @@ import type { SystemLoad } from '../../../health/SystemLoad';
 import {
   renderTable, FIXED_TABLE, type TableStyle, padToWidth } from '../../../../shells/cli/TextTable';
 import type { InterfaceTable } from '../../../l3/InterfaceTable';
-import type { FirewallRoute, RouteTable } from '../../../l3/RouteTable';
+import type { BgpPathRow } from '../../../../../bgp/BGPEngine';
+import { samePrefix, type FirewallRoute, type RouteTable } from '../../../l3/RouteTable';
+import type { Firewall } from '../../../Firewall';
+import type { SslVpnSessionMode } from '../../../vpn/SslVpnSessionTable';
 import type { ArpService } from '../../../l3/ArpService';
 import type { SecurityRule } from '../../../model/SecurityRule';
-import type { BgpSummaryFacts } from '../../../routing/DynamicRoutingTypes';
+import type { BgpSummaryFacts, BgpAdvertisedRoutes } from '../../../routing/DynamicRoutingTypes';
 
 function clusterLines(facts: SystemStatusFacts): string[] {
   if (facts.cluster === undefined) return [];
@@ -25,6 +28,10 @@ function spelledUptime(ms: number): string {
     + ` ${Math.floor((seconds % 86400) / 3600)} hours,`
     + ` ${Math.floor((seconds % 3600) / 60)} minutes,`
     + ` ${seconds % 60} seconds`;
+}
+
+export function platformName(model: string): string {
+  return `${model}-KVM`;
 }
 
 export interface SystemClusterFacts {
@@ -64,7 +71,7 @@ export interface SystemStatusFacts {
 
 export function renderSystemStatus(facts: SystemStatusFacts): string {
   return [
-    `Version: ${facts.model} ${fortiFirmwareVersion(facts)}`,
+    `Version: ${platformName(facts.model)} ${fortiFirmwareVersion(facts)}`,
     ...facts.fortiguard,
     `Serial-Number: ${facts.serial}`,
     `License Status: ${facts.licenseStatus}`,
@@ -190,8 +197,8 @@ export function renderInterfacePhysical(facts: readonly InterfaceStatusFacts[]):
 
 const ARP_AGE_UNIT_MS = 60_000;
 
-export function renderArpTable(arp: ArpService, now: number): string {
-  const rows = [...arp.getCache().entries()].map(([address, entry]) => ({
+export function renderArpTable(arp: ArpService, now: number, vdom?: string): string {
+  const rows = arp.entries(vdom).map(({ address, entry }) => ({
     address,
     age: String(Math.max(0, Math.floor((now - entry.timestamp) / ARP_AGE_UNIT_MS))),
     mac: entry.mac.toString(),
@@ -206,9 +213,9 @@ export function renderArpTable(arp: ArpService, now: number): string {
   ], FIXED_TABLE).join('\n');
 }
 
-export function renderArpKernelList(arp: ArpService, indexOf: (iface: string) => number): string {
+export function renderArpKernelList(arp: ArpService, indexOf: (iface: string) => number, vdom?: string): string {
   const lignes: string[] = [];
-  for (const [address, entry] of arp.getCache().entries()) {
+  for (const { address, entry } of arp.entries(vdom)) {
     lignes.push(`index=${indexOf(entry.iface)} devname=${entry.iface}`
       + ` ifname=${entry.iface} ${address} state=00000002`
       + ` use=0 confirm=0 update=0 ref=1 mac=${entry.mac.toString()}`);
@@ -241,10 +248,15 @@ export type RoutingView = 'all' | 'static' | 'connected' | 'database'
 const ROUTE_CODE_LEGEND: readonly string[] = Object.freeze([
   'Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP',
   '       O - OSPF, IA - OSPF inter area',
+  '       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2',
   '       E1 - OSPF external type 1, E2 - OSPF external type 2',
+  '       i - IS-IS, L1 - IS-IS level-1, L2 - IS-IS level-2, ia - IS-IS inter area',
+  '       V - BGP VPNv4',
 ]);
 
 const DEFAULT_ROUTING_VRF = 'Routing table for VRF=0';
+const NO_ROUTE_AVAILABLE = 'No route available';
+const ROUTING_LINE_SEPARATOR = '\n\n';
 
 function routeLegend(lastLine: string): string[] {
   return [...ROUTE_CODE_LEGEND, `       ${lastLine}`, ''];
@@ -253,62 +265,78 @@ function routeLegend(lastLine: string): string[] {
 export function renderRoutingTable(routes: RouteTable, view: RoutingView, now: number): string {
   if (view === 'database') return renderRoutingDatabase(routes, now);
 
-  const lines = [...routeLegend('* - candidate default'), DEFAULT_ROUTING_VRF];
-
-  const rows = routes.selected()
+  const listed = (vrf: number): string[] => routes.selected(vrf)
     .filter(route => keptBy(view, route))
-    .map(route => ({
-      code: routeCode(route),
-      destination: `${route.network}/${prefixLength(route.mask)} ${reachedBy(route, now)}`,
-    }));
+    .map((route, index, kept) => routeLine(routeCode(route).padEnd(8), route, kept[index - 1], now));
 
-  lines.push(...renderTable(rows, [
-    { header: '', width: 8, value: row => row.code },
-    { header: '', width: 0, value: row => row.destination },
-  ], FIXED_TABLE).filter(line => line.trim().length > 0));
-
-  return lines.join('\n');
+  const filtered = view !== 'all';
+  const main = listed(0);
+  if (filtered && main.length === 0 && routes.vrfs().every(id => id === 0 || listed(id).length === 0)) {
+    return NO_ROUTE_AVAILABLE;
+  }
+  const lines = [...(filtered ? [] : routeLegend('* - candidate default')), DEFAULT_ROUTING_VRF, ...main];
+  for (const vrf of routes.vrfs().filter(id => id !== 0)) {
+    lines.push(`Routing table for VRF=${vrf}`, ...listed(vrf));
+  }
+  return lines.join(ROUTING_LINE_SEPARATOR);
 }
 
 const KNOWN_VIA: Readonly<Record<string, string>> = { connected: 'connected', static: 'static', default: 'static' };
+
+function routeLine(lead: string, route: FirewallRoute, above: FirewallRoute | undefined, now: number): string {
+  const head = `${lead}${route.network}/${prefixLength(route.mask)} `;
+  const continues = samePrefix(route, above);
+  return `${continues ? ' '.repeat(head.length) : head}${reachedBy(route, now)}`;
+}
 
 function knownVia(route: FirewallRoute): string {
   return route.protocol ?? KNOWN_VIA[route.kind] ?? 'static';
 }
 
 function routeEntryLines(routes: RouteTable, route: FirewallRoute): string[] {
-  const onLink = route.nextHop === undefined || route.nextHop.length === 0 || route.nextHop === route.network;
   return [
     `Routing entry for ${route.network}/${prefixLength(route.mask)}`,
     `  Known via "${knownVia(route)}", distance ${route.distance}, metric ${route.metric ?? 0}${routes.isSelected(route) ? ', best' : ''}`,
-    onLink ? `  * is directly connected, ${route.iface}` : `  * ${route.nextHop}, via ${route.iface}`,
+    ...routes.nextHopsFor(route).map(path => isOnLink(path)
+      ? `  * is directly connected, ${path.iface}` : `  * ${path.nextHop}, via ${path.iface}`),
     '',
   ];
 }
 
 export function renderRoutingDetails(routes: RouteTable, address: string | undefined): string | null {
   if (address === undefined || address.length === 0) {
-    return routes.selected().flatMap(route => routeEntryLines(routes, route)).join('\n');
+    return routes.selected()
+      .filter((route, index, all) => !samePrefix(route, all[index - 1]))
+      .flatMap(route => routeEntryLines(routes, route)).join('\n');
   }
   const [host, length] = address.split('/');
-  if (IPAddress.tryParse(host) === null) return null;
+  if (IPAddress.tryParse(host) === null) return '% Invalid input';
   const wanted = length === undefined ? undefined : Number(length);
   const route = wanted === undefined
     ? routes.lookup(host)
     : routes.selected().find(candidate => candidate.network === host && prefixLength(candidate.mask) === wanted);
-  return route === undefined ? '% Network not in table' : routeEntryLines(routes, route).join('\n');
+  if (route === undefined) return '% Network not in table';
+  const entry = routeEntryLines(routes, route).filter((line, index, all) => !(line === '' && index === all.length - 1));
+  return [DEFAULT_ROUTING_VRF, ...entry].join(ROUTING_LINE_SEPARATOR);
 }
 
 export function renderRoutingDatabase(routes: RouteTable, now: number): string {
-  const lines = routeLegend('> - selected route, * - FIB route');
+  const lines = [...routeLegend('> - selected route, * - FIB route, p - stale info'), DEFAULT_ROUTING_VRF];
 
-  for (const route of routes.all()) {
+  const listed = routes.all();
+  const grouped = listed.filter((route, index) => listed.findIndex(other => samePrefix(other, route)) === index)
+    .flatMap(first => listed.filter(route => samePrefix(route, first)).sort((left, right) =>
+      left.distance - right.distance || left.priority - right.priority));
+  grouped.forEach((route, index) => {
     const kept = routes.isSelected(route);
-    lines.push(`${padToWidth(protocolLetter(route), 5)}${kept ? '*>' : '  '} `
-      + `${route.network}/${prefixLength(route.mask)} ${reachedBy(route, now)}`
+    const above = grouped[index - 1];
+    const continues = samePrefix(route, above) && above.distance === route.distance && above.protocol === route.protocol;
+    const prefix = `${route.network}/${prefixLength(route.mask)}`;
+    lines.push(`${padToWidth(continues ? '' : protocolLetter(route), 5)}${kept ? '*>' : '  '} `
+      + `${continues ? ' '.repeat(prefix.length) : prefix} ${reachedBy(route, now)}`
       + (kept ? '' : ' inactive'));
-  }
-  return lines.join('\n');
+  });
+  return lines.join(ROUTING_LINE_SEPARATOR);
 }
 
 function keptBy(view: RoutingView, route: FirewallRoute): boolean {
@@ -337,19 +365,22 @@ function isDefaultRoute(route: FirewallRoute): boolean {
   return route.network === '0.0.0.0' && route.mask === '0.0.0.0';
 }
 
+function isOnLink(route: FirewallRoute): boolean {
+  return route.nextHop === undefined || route.nextHop.length === 0 || route.nextHop === route.network;
+}
+
 function reachedBy(route: FirewallRoute, now: number): string {
   const metric = `[${route.distance}/${route.metric ?? 0}]`;
   const age = route.protocol === undefined || route.installedAt === undefined
     ? '' : `, ${uptimeClock((now - route.installedAt) / 1000)}`;
-  const onLink = route.nextHop === undefined
-    || route.nextHop.length === 0
-    || route.nextHop === route.network;
-  if (onLink) {
+  if (route.blackhole) return `${metric} is a summary, Null`;
+  if (isOnLink(route)) {
     return route.kind === 'connected'
       ? `is directly connected, ${route.iface}`
       : `${metric} is directly connected, ${route.iface}${age}`;
   }
-  return `${metric} via ${route.nextHop}, ${route.iface}${age}`;
+  const cost = `[${route.priority}/${route.weight ?? 0}]`;
+  return `${metric} via ${route.nextHop}, ${route.iface}${age}, ${cost}`;
 }
 
 export function renderOspfNeighbors(
@@ -441,6 +472,7 @@ export function renderBgpNeighbors(facts: BgpSummaryFacts): string {
     lines.push(
       `BGP neighbor is ${peer.address}, remote AS ${peer.remoteAs},`
       + ` local AS ${facts.localAs}, ${peer.remoteAs === facts.localAs ? 'internal' : 'external'} link`,
+      ...(peer.description === undefined ? [] : [` Description: ${peer.description}`]),
     );
     if (peer.remoteRouterId.length > 0) {
       lines.push(`  BGP version ${BGP_VERSION}, remote router ID ${peer.remoteRouterId}`);
@@ -448,17 +480,30 @@ export function renderBgpNeighbors(facts: BgpSummaryFacts): string {
     lines.push(
       `  BGP state = ${peer.state}${peer.isUp ? `, up for ${uptimeClock(peer.uptimeSec)}` : ''}`,
       `  Local router ID ${facts.routerId}`,
+      ...(peer.holdTimeSec === undefined ? [] : [
+        `  Configured hold time is ${peer.holdTimeSec}, keepalive interval is ${peer.keepaliveSec} seconds`,
+      ]),
+      ...(peer.isUp ? ['  Neighbor capabilities:', '    Address family IPv4 Unicast: advertised and received'] : []),
       `  Received ${peer.messages.received} messages,`
       + ` ${peer.messages.notificationsReceived} notifications, 0 in queue`,
       `  Sent ${peer.messages.sent} messages,`
       + ` ${peer.messages.notificationsSent} notifications, 0 in queue`,
+      '',
+      ' For address family: IPv4 Unicast',
+      `  BGP table version ${facts.tableVersion}, neighbor version ${peer.tableVersionSent}`,
+      ...(peer.routeMapIn === undefined ? [] : [
+        '  Inbound path policy configured',
+        `  Route map for incoming advertisements is *${peer.routeMapIn}`,
+      ]),
+      `  ${peer.prefixesReceived} accepted prefixes, ${peer.prefixesInRib ?? 0} prefixes in rib`,
+      `  ${peer.prefixesAnnounced ?? 0} announced prefixes`,
       '',
     );
   }
   return lines.join('\n').trimEnd();
 }
 
-function uptimeClock(seconds: number): string {
+export function uptimeClock(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
   const two = (value: number) => String(value).padStart(2, '0');
   const days = Math.floor(total / 86_400);
@@ -518,6 +563,20 @@ export interface SslVpnListRow {
   readonly tunnelIp: string;
 }
 
+export function sslVpnRowsOf(fw: Firewall, mode?: SslVpnSessionMode): readonly SslVpnListRow[] {
+  const table = fw.getSslVpnPortal().sessionTable();
+  return table.list(mode).map(session => ({
+    index: session.index,
+    user: session.user,
+    group: session.group,
+    sourceIp: session.sourceIp,
+    authType: session.authType,
+    timeout: table.remaining(session),
+    duration: table.durationOf(session),
+    tunnelIp: session.tunnelIp,
+  }));
+}
+
 export function renderSslVpnLoginUsers(rows: readonly SslVpnListRow[]): string {
   const lines = ['SSL VPN Login Users:'];
   lines.push(...renderTable(rows, [
@@ -571,3 +630,90 @@ export function renderDhcp6Leases(
   }
   return lines.join('\n');
 }
+
+const BGP_ORIGIN_LETTER: Readonly<Record<string, string>> = { igp: 'i', egp: 'e', incomplete: '?' };
+
+function naturalMask(network: string, prefixLength: number): boolean {
+  const first = Number(network.split('.')[0]);
+  return network === '0.0.0.0'
+    || (first < 128 && prefixLength === 8)
+    || (first >= 128 && first < 192 && prefixLength === 16)
+    || (first >= 192 && first < 224 && prefixLength === 24);
+}
+
+const BGP_LEGEND: readonly string[] = [
+  'Status codes: s suppressed, d damped, h history, * valid, > best, i - internal,',
+  '              S Stale',
+  'Origin codes: i - IGP, e - EGP, ? - incomplete',
+  '',
+  '   Network          Next Hop            Metric LocPrf Weight RouteTag Path',
+];
+
+interface BgpListedPath {
+  readonly network: string;
+  readonly prefixLength: number;
+  readonly nextHop: string;
+  readonly med?: number;
+  readonly localPref?: number;
+  readonly weight: number;
+  readonly asPath: readonly number[];
+  readonly origin: string;
+  readonly best: boolean;
+  readonly internal: boolean;
+}
+
+function bgpPathLine(path: BgpListedPath, above: BgpListedPath | undefined): string {
+  const samePrefixAbove = above?.network === path.network && above.prefixLength === path.prefixLength;
+  const prefix = samePrefixAbove ? '' : `${path.network}/${path.prefixLength}`;
+  const lead = prefix.length > 16 ? `${prefix}\n${' '.repeat(20)}` : prefix.padEnd(17);
+  const right = (value: number | undefined, width: number): string => (value === undefined ? '' : String(value)).padStart(width);
+  const asPath = path.asPath.map(as => `${as} `).join('');
+  return `*${path.best ? '>' : ' '}${path.internal ? 'i' : ' '}${lead}${path.nextHop.padEnd(16)}${right(path.med, 10)}`
+    + `${right(path.localPref, 7)}${right(path.weight, 7)}${right(0, 9)} ${asPath}${BGP_ORIGIN_LETTER[path.origin] ?? '?'} <-/${path.best ? '1' : '-'}>`;
+}
+
+export function renderBgpPaths(routerId: string, tableVersion: number, paths: readonly BgpListedPath[]): string {
+  const prefixes = new Set(paths.map(path => `${path.network}/${path.prefixLength}`)).size;
+  return [
+    `VRF 0 BGP table version is ${tableVersion}, local router ID is ${routerId}`,
+    ...BGP_LEGEND,
+    ...paths.map((path, index) => bgpPathLine(path, paths[index - 1])),
+    '', `Total number of prefixes ${prefixes}`,
+  ].join('\n');
+}
+
+const BGP_ORIGIN_NAME: Readonly<Record<string, string>> = { igp: 'IGP', egp: 'EGP', incomplete: 'incomplete' };
+
+export function renderBgpPrefix(
+  paths: readonly BgpPathRow[], receivers: readonly string[], routerId: string,
+): string {
+  const [first] = paths;
+  const best = paths.findIndex(path => path.best) + 1;
+  return [
+    `VRF 0 BGP routing table entry for ${first.network}/${first.prefixLength}`,
+    `Paths: (${paths.length} available, best #${best}, table Default-IP-Routing-Table)`,
+    ...(receivers.length === 0 ? ['  Not advertised to any peer'] : ['  Advertised to non peer-group peers:', `   ${receivers.join(' ')}`]),
+    ...paths.flatMap(path => [
+      '  Original VRF 0',
+      `  ${path.source === 'originated' || path.asPath.length === 0 ? 'Local' : path.asPath.join(' ')}`,
+      `    ${path.nextHop} from ${path.source === 'originated' ? `0.0.0.0 (${routerId})` : `${path.peerIp} (${path.peerRouterId})`}`,
+      `      Origin ${BGP_ORIGIN_NAME[path.origin] ?? path.origin} metric ${path.med ?? 0}, localpref ${path.localPref}${path.weight > 0 ? `, weight ${path.weight}` : ''}, valid, `
+        + `${path.source === 'originated' ? 'sourced, local' : path.source === 'ebgp' ? 'external' : 'internal'}${path.best ? ', best' : ''}`,
+      ...(path.communities.length === 0 ? [] : [`      Community: ${path.communities.join(' ')}`]),
+      '',
+    ]),
+  ].join('\n').trimEnd();
+}
+
+const row = (id: number, name?: string): string[] => [`== [ ${id} ]`, name === undefined ? `id: ${id}` : `id: ${id}   name: ${name}`];
+
+export const READ_ONLY_GET_LISTS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  'firewall internet-service-ipbl-reason': [
+    ...row(1, 'Botnet_traffic'), ...row(2, 'Malicious_traffic'), ...row(3, 'Credential_harvesting'), ...row(4, 'Spam_traffic'),
+  ],
+  'firewall internet-service-ipbl-vendor': [
+    ...row(1, 'Fortinet'), ...row(2, 'Spamhaus'), ...row(3, 'Blocklist_de'), ...row(4, 'Manitu'), ...row(5, 'Antispam_imp_ch'),
+  ],
+  'firewall internet-service-reputation': [...row(1), ...row(2), ...row(3), ...row(4), ...row(5)],
+  'firewall internet-service-subapp': [...row(104)],
+});

@@ -7,7 +7,9 @@
 
 import { col } from './_columns';
 import { queryResult } from '../../engine/executor/ResultSet';
+import { oracleClob } from '../../engine/catalog/DataType';
 import { registerView } from './registry';
+import { firstThousandSqlText } from './sqlId';
 
 registerView({
   name: 'V$SQLSTATS',
@@ -15,6 +17,8 @@ registerView({
   query({ runtime }) {
     return queryResult(
       [
+        col.str('SQL_TEXT', 1000),
+        { name: 'SQL_FULLTEXT', dataType: oracleClob() },
         col.str('SQL_ID', 13),
         col.num('PLAN_HASH_VALUE'),
         col.num('PARSE_CALLS'),
@@ -29,7 +33,7 @@ registerView({
         col.date('LAST_ACTIVE_TIME'),
       ],
       [...runtime.sqlCache.values()].map(s => [
-        s.sqlId, 0, s.executions, s.executions, s.executions,
+        firstThousandSqlText(s.text), s.text, s.sqlId, 0, s.parseCalls, s.executions, s.executions,
         s.elapsedMicros, s.cpuMicros, s.bufferGets, s.diskReads, s.rowsProcessed,
         s.parsingSchema, new Date(s.lastLoadTime).toISOString(),
       ])

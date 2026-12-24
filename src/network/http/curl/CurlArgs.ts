@@ -1,4 +1,5 @@
 import type { TlsProtocolVersion } from '@/network/tls/legacy/legacyCipherSuites';
+import { curlHelp, curlKnowsLong, curlKnowsShort } from './CurlHelp';
 export interface CurlResolveEntry {
   readonly host: string;
   readonly port: number;
@@ -6,10 +7,13 @@ export interface CurlResolveEntry {
 }
 
 export interface CurlOptions {
+  proxy: string | null;
   head: boolean;
   include: boolean;
   insecure: boolean;
   certStatus: boolean;
+  pinnedPublicKey: string | null;
+  http2: boolean;
   tlsMin: TlsProtocolVersion | null;
   tlsMax: TlsProtocolVersion | null;
   ciphers: string | null;
@@ -27,6 +31,7 @@ export interface CurlOptions {
   writeOut: string | null;
   method: string | null;
   data: string[];
+  json: boolean;
   headers: string[];
   user: string | null;
   userAgent: string;
@@ -39,8 +44,11 @@ export interface CurlOptions {
   cookieJar: string | null;
   /** `-V`/`--version` : n'effectue aucun transfert, imprime et sort. */
   version: boolean;
+  help: string | null;
+  dataInQuery: boolean;
   /** `-e` : l'en-tête `Referer`. */
   referer: string | null;
+  range: string | null;
   /** `-D` : où écrire les en-têtes de réponse. */
   dumpHeader: string | null;
   /** `-T` : le fichier à téléverser, qui fait de la requête un `PUT`. */
@@ -60,6 +68,7 @@ export interface CurlOptions {
   disableEprt: boolean;
   compressed: boolean;
   disableEpsv: boolean;
+  ipFamily: 4 | 6 | null;
   urls: string[];
 }
 
@@ -70,6 +79,18 @@ export type CurlParseResult =
 export const CURL_USER_AGENT = 'curl/8.5.0';
 
 const TRY_HELP = "curl: try 'curl --help' for more information";
+const TRY_HELP_OR_MANUAL = "curl: try 'curl --help' or 'curl --manual' for more information";
+
+export function helpHint(manualBuiltIn: boolean): string {
+  return manualBuiltIn ? TRY_HELP_OR_MANUAL : TRY_HELP;
+}
+
+export interface CurlArgsSources {
+  readonly readFile: (path: string) => string | null;
+  readonly manualBuiltIn: boolean;
+}
+
+const NO_SOURCES: CurlArgsSources = { readFile: () => null, manualBuiltIn: false };
 
 /**
  * Marque interne d'une valeur de `--form-string`, dont `@` et `<`
@@ -78,15 +99,18 @@ const TRY_HELP = "curl: try 'curl --help' for more information";
  */
 export const LITTERAL = '\u0000';
 
-const SHORT_NO_ARG = 'IksSvfLOiVl';
+const SHORT_NO_ARG = 'IksSvfLOiVl46GNg';
 
-const SHORT_WITH_ARG = 'owXdHuAbceDTFmEP';
+const SHORT_WITH_ARG = 'owXdHuAbceDTFmEPxr';
 
 const LONG_NO_ARG: Record<string, string> = {
   head: 'I',
   insecure: 'k',
   compressed: 'compressed',
+  ipv4: '4',
+  ipv6: '6',
   'cert-status': 'cert-status',
+  http2: 'http2',
   silent: 's',
   'show-error': 'S',
   verbose: 'v',
@@ -107,15 +131,26 @@ const LONG_NO_ARG: Record<string, string> = {
   'tlsv1.1': 'tlsv1.1',
   'tlsv1.2': 'tlsv1.2',
   'tlsv1.3': 'tlsv1.3',
+  get: 'G',
+  buffer: 'N',
+  'no-buffer': 'N',
+  globoff: 'g',
+  basic: 'no-effect',
+  'http1.1': 'no-effect',
+  'tcp-nodelay': 'no-effect',
+  'no-progress-meter': 'no-effect',
+  'no-keepalive': 'no-effect',
 };
 
 const LONG_WITH_ARG: Record<string, string> = {
   output: 'o',
   'write-out': 'w',
   request: 'X',
+  proxy: 'x',
   data: 'd',
-  'data-raw': 'd',
-  'data-binary': 'd',
+  'data-raw': 'data-raw',
+  'data-binary': 'data-binary',
+  json: 'json',
   'data-ascii': 'd',
   header: 'H',
   user: 'u',
@@ -123,9 +158,11 @@ const LONG_WITH_ARG: Record<string, string> = {
   resolve: 'resolve',
   'max-redirs': 'max-redirs',
   cacert: 'cacert',
+  pinnedpubkey: 'pinnedpubkey',
   cookie: 'b',
   'cookie-jar': 'c',
   referer: 'e',
+  range: 'r',
   'dump-header': 'D',
   'upload-file': 'T',
   'data-urlencode': 'data-urlencode',
@@ -143,38 +180,13 @@ const LONG_WITH_ARG: Record<string, string> = {
   cert: 'E',
   key: 'key',
   pass: 'pass',
-};
-
-const UNSUPPORTED_SHORT: Record<string, true> = {
-  // `b` et `c` ont quitté cette liste : ils ouvrent la porte du bocal
-  // à témoins (`http/cookies/`), un moteur RFC 6265 complet qui
-  // n'avait aucun appelant.
-  x: true, C: true, '#': true,
-  y: true, Y: true, z: true, R: true, j: true, N: true, g: true,
-  K: true, r: true, Q: true, p: true, U: true,
+  url: 'url',
+  'oauth2-bearer': 'oauth2-bearer',
 };
 
 const NEEDS_ABSENT_LIBCURL_FEATURE: ReadonlySet<string> = new Set([
-  'http2', 'http2-prior-knowledge', 'http3', 'http3-only',
+  'http2-prior-knowledge', 'http3', 'http3-only',
 ]);
-
-const UNSUPPORTED_LONG: Record<string, true> = {
-  proxy: true, 'retry-delay': true,
-  'retry-max-time': true,
-  'http0.9': true,
-  'limit-rate': true, 'continue-at': true, 'progress-bar': true,
-  // `--version` a quitté la liste des INCONNUES : curl la connaît, et
-  // répondre « is unknown » à l'option la plus tapée de toutes était le
-  // seul message de ce fichier qui mentait.
-  capath: true, interface: true,
-  'anyauth': true, ntlm: true,
-  negotiate: true, digest: true, 'proxy-user': true, socks5: true, socks4: true,
-  'keepalive-time': true,
-  'speed-limit': true, 'speed-time': true, range: true, 'time-cond': true,
-  'remote-time': true, netrc: true, 'trace': true, 'trace-ascii': true,
-  config: true,
-  'proxytunnel': true, quote: true, 'no-buffer': true,
-};
 
 export interface LocalPortRange {
   readonly first: number;
@@ -219,6 +231,9 @@ function defaults(): CurlOptions {
     include: false,
     insecure: false,
     certStatus: false,
+    pinnedPublicKey: null,
+    http2: false,
+    proxy: null,
     tlsMin: null,
     tlsMax: null,
     ciphers: null,
@@ -237,6 +252,7 @@ function defaults(): CurlOptions {
     writeOut: null,
     method: null,
     data: [],
+    json: false,
     headers: [],
     user: null,
     userAgent: CURL_USER_AGENT,
@@ -246,7 +262,10 @@ function defaults(): CurlOptions {
     cookie: null,
     cookieJar: null,
     version: false,
+    help: null,
+    dataInQuery: false,
     referer: null,
+    range: null,
     dumpHeader: null,
     uploadFile: null,
     form: [],
@@ -260,12 +279,51 @@ function defaults(): CurlOptions {
     disableEprt: false,
     compressed: false,
     disableEpsv: false,
+    ipFamily: null,
     urls: [],
   };
 }
 
 function usageFailure(first: string | null, exitCode = 2): CurlParseResult {
   return { ok: false, message: first ? `${first}\n${TRY_HELP}` : TRY_HELP, exitCode };
+}
+
+function escapedForForm(text: string): string {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
+    .replace(/%20/g, '+');
+}
+
+function unreadableFile(opts: CurlOptions, spelling: string, path: string): CurlParseResult {
+  const opened = opts.silent ? '' : `curl: Failed to open ${path}\n`;
+  return usageFailure(`${opened}curl: option ${spelling}: error encountered when reading a file`, 26);
+}
+
+function withoutLineEnds(text: string): string {
+  return text.replace(/[^\n]*\n?/g, (line) => line.split(/[\r\n]/, 1)[0]);
+}
+
+function urlEncodedData(value: string, readFile: CurlArgsSources['readFile']): { text: string } | { missing: string } {
+  const at = value.indexOf('=') >= 0 ? value.indexOf('=') : value.indexOf('@');
+  const name = at > 0 ? `${value.slice(0, at)}=` : '';
+  if (at < 0 || value[at] === '=') return { text: name + escapedForForm(value.slice(at + 1)) };
+  const path = value.slice(at + 1);
+  const content = readFile(path);
+  if (content === null) return { missing: path };
+  return { text: content === '' ? '' : name + escapedForForm(content) };
+}
+
+function pushFileOrData(
+  opts: CurlOptions, value: string, spelling: string, readFile: CurlArgsSources['readFile'], raw: boolean,
+): CurlParseResult | null {
+  if (!value.startsWith('@')) {
+    opts.data.push(value);
+    return null;
+  }
+  const content = readFile(value.slice(1));
+  if (content === null) return unreadableFile(opts, spelling, value.slice(1));
+  opts.data.push(raw ? content : withoutLineEnds(content));
+  return null;
 }
 
 function unknownShort(letter: string): CurlParseResult {
@@ -300,18 +358,41 @@ function applyValued(
   key: string,
   value: string,
   spelling: string,
+  sources: CurlArgsSources,
 ): CurlParseResult | null {
   switch (key) {
     case 'o': opts.outputs.push(value); break;
     case 'w': opts.writeOut = value; break;
     case 'X': opts.method = value.toUpperCase(); break;
-    case 'd': opts.data.push(value); break;
-    case 'H': opts.headers.push(value); break;
+    case 'x': opts.proxy = value; break;
+    case 'd': return pushFileOrData(opts, value, spelling, sources.readFile, false);
+    case 'data-binary': return pushFileOrData(opts, value, spelling, sources.readFile, true);
+    case 'data-raw': opts.data.push(value); break;
+    case 'json': {
+      const refused = pushFileOrData(opts, value, spelling, sources.readFile, true);
+      if (refused !== null) return refused;
+      const last = opts.data.pop() ?? '';
+      if (opts.json && opts.data.length > 0) opts.data[opts.data.length - 1] += last;
+      else opts.data.push(last);
+      opts.json = true;
+      break;
+    }
+    case 'H': {
+      if (!value.startsWith('@')) {
+        opts.headers.push(value);
+        break;
+      }
+      const lines = sources.readFile(value.slice(1));
+      if (lines === null) return unreadableFile(opts, spelling, value.slice(1));
+      opts.headers.push(...lines.split(/[\r\n]+/).filter((line) => line !== ''));
+      break;
+    }
     case 'u': opts.user = value; break;
     case 'P': opts.ftpPort = value; break;
     case 'b': opts.cookie = value; break;
     case 'c': opts.cookieJar = value; break;
     case 'e': opts.referer = value; break;
+    case 'r': opts.range = value; break;
     case 'D': opts.dumpHeader = value; break;
     case 'T': opts.uploadFile = value; break;
     case 'F': opts.form.push(value); break;
@@ -334,13 +415,9 @@ function applyValued(
       break;
     }
     case 'data-urlencode': {
-      // `nom=valeur` n'encode QUE la valeur ; une chaîne sans `=` est
-      // encodée en entier. C'est la règle de curl, et la confondre
-      // enverrait `nom%3Dvaleur`, que rien ne sait relire.
-      const eq = value.indexOf('=');
-      opts.data.push(eq > 0
-        ? `${value.slice(0, eq)}=${encodeURIComponent(value.slice(eq + 1))}`
-        : encodeURIComponent(value));
+      const encoded = urlEncodedData(value, sources.readFile);
+      if ('missing' in encoded) return unreadableFile(opts, spelling, encoded.missing);
+      opts.data.push(encoded.text);
       break;
     }
     case 'A': opts.userAgent = value; break;
@@ -353,6 +430,7 @@ function applyValued(
       break;
     }
     case 'cacert': opts.caCert = value; break;
+    case 'pinnedpubkey': opts.pinnedPublicKey = value; break;
     case 'tls-max': {
       const versions: Record<string, TlsProtocolVersion> = { '1.0': '1.0', '1.1': '1.1', '1.2': '1.2', '1.3': '1.3' };
       const version = versions[value];
@@ -365,6 +443,8 @@ function applyValued(
     case 'curves': opts.curves = value; break;
     case 'key': opts.key = value; break;
     case 'pass': opts.keyPassphrase = value; break;
+    case 'url': opts.urls.push(value); break;
+    case 'oauth2-bearer': opts.headers.unshift(`Authorization: Bearer ${value}`); break;
     case 'E': {
       const split = splitCertParameter(value);
       opts.cert = split.name;
@@ -408,6 +488,8 @@ function applyFlag(opts: CurlOptions, letter: string): void {
   switch (letter) {
     case 'I': opts.head = true; break;
     case 'l': opts.listOnly = true; break;
+    case '4': opts.ipFamily = 4; break;
+    case '6': opts.ipFamily = 6; break;
     case 'compressed': opts.compressed = true; break;
     case 'disable-eprt': opts.disableEprt = true; break;
     case 'eprt': opts.disableEprt = false; break;
@@ -419,6 +501,7 @@ function applyFlag(opts: CurlOptions, letter: string): void {
     case 'retry-all-errors': opts.retryAllErrors = true; break;
     case 'k': opts.insecure = true; break;
     case 'cert-status': opts.certStatus = true; break;
+    case 'http2': opts.http2 = true; break;
     case 'tlsv1.0': opts.tlsMin = '1.0'; break;
     case 'tlsv1.1': opts.tlsMin = '1.1'; break;
     case 'tlsv1.2': opts.tlsMin = '1.2'; break;
@@ -429,10 +512,31 @@ function applyFlag(opts: CurlOptions, letter: string): void {
     case 'f': opts.fail = true; break;
     case 'L': opts.location = true; break;
     case 'O': opts.remoteName = true; break;
+    case 'G': opts.dataInQuery = true; break;
   }
 }
 
-export function parseCurlArgs(args: readonly string[]): CurlParseResult {
+function withdrawFlag(opts: CurlOptions, flag: string): void {
+  const untouched = defaults();
+  const raised = defaults();
+  applyFlag(raised, flag);
+  const changed = (Object.keys(untouched) as (keyof CurlOptions)[]).filter((key) => typeof untouched[key] !== 'object' && untouched[key] !== raised[key]);
+  Object.assign(opts, Object.fromEntries(changed.map((key) => [key, untouched[key]])));
+}
+
+function dataMovedToQuery(opts: CurlOptions): CurlOptions {
+  if (!opts.dataInQuery || opts.data.length === 0) return opts;
+  const query = opts.data.join('&');
+  return { ...opts, data: [], urls: opts.urls.map((url) => `${url}${url.includes('?') ? '&' : '?'}${query}`) };
+}
+
+export function parseCurlArgs(args: readonly string[], sources: CurlArgsSources = NO_SOURCES): CurlParseResult {
+  const parsed = parseWith(args, sources);
+  if (parsed.ok === true || !sources.manualBuiltIn) return parsed;
+  return { ...parsed, message: parsed.message.replace(TRY_HELP, TRY_HELP_OR_MANUAL) };
+}
+
+function parseWith(args: readonly string[], sources: CurlArgsSources): CurlParseResult {
   const opts = defaults();
   let onlyOperands = false;
 
@@ -453,16 +557,21 @@ export function parseCurlArgs(args: readonly string[]): CurlParseResult {
       if (NEEDS_ABSENT_LIBCURL_FEATURE.has(name)) {
         return usageFailure(`curl: option --${name}: the installed libcurl version doesn't support this`);
       }
-      if (UNSUPPORTED_LONG[name]) return unsupported(`--${name}`);
+      if (name === 'help') return { ok: true, options: { ...opts, help: curlHelp(args[i + 1] ?? null) } };
       if (LONG_NO_ARG[name] !== undefined) {
         applyFlag(opts, LONG_NO_ARG[name]);
         continue;
       }
+      const withdrawn = name.startsWith('no-') ? LONG_NO_ARG[name.slice(3)] : undefined;
+      if (withdrawn !== undefined) {
+        withdrawFlag(opts, withdrawn);
+        continue;
+      }
       const valued = LONG_WITH_ARG[name];
-      if (valued === undefined) return unknownLong(name);
+      if (valued === undefined) return curlKnowsLong(name) ? unsupported(`--${name}`) : unknownLong(name);
       const value = inline !== null ? inline : args[++i];
       if (value === undefined) return missingParam(`--${name}`);
-      const failure = applyValued(opts, valued, value, `--${name}`);
+      const failure = applyValued(opts, valued, value, `--${name}`, sources);
       if (failure) return failure;
       continue;
     }
@@ -470,18 +579,18 @@ export function parseCurlArgs(args: readonly string[]): CurlParseResult {
     const cluster = arg.slice(1);
     for (let c = 0; c < cluster.length; c++) {
       const letter = cluster[c];
-      if (UNSUPPORTED_SHORT[letter]) return unsupported(`-${letter}`);
+      if (letter === 'h') return { ok: true, options: { ...opts, help: curlHelp(cluster.slice(c + 1) || (args[i + 1] ?? null)) } };
       if (SHORT_NO_ARG.includes(letter)) { applyFlag(opts, letter); continue; }
       if (SHORT_WITH_ARG.includes(letter)) {
         const rest = cluster.slice(c + 1);
         const value = rest.length > 0 ? rest : args[++i];
         if (value === undefined) return missingParam(`-${letter}`);
-        const failure = applyValued(opts, letter, value, `-${letter}`);
+        const failure = applyValued(opts, letter, value, `-${letter}`, sources);
         if (failure) return failure;
         c = cluster.length;
         continue;
       }
-      return unknownShort(letter);
+      return curlKnowsShort(letter) ? unsupported(`-${letter}`) : unknownShort(letter);
     }
   }
 
@@ -490,7 +599,7 @@ export function parseCurlArgs(args: readonly string[]): CurlParseResult {
   // plus tapée de toutes.
   if (opts.version) return { ok: true, options: opts };
   if (opts.urls.length === 0) return usageFailure(null);
-  return { ok: true, options: opts };
+  return { ok: true, options: dataMovedToQuery(opts) };
 }
 
 export function remoteNameFor(path: string): string | null {

@@ -160,7 +160,7 @@ export class TerminalManager {
    * Open a new terminal for a device.  Returns the session ID.
    * Starts the session's init() (boot sequence, etc.) asynchronously.
    */
-  openTerminal(device: Equipment, ligne?: LigneTerminal): string | null {
+  openTerminal(device: Equipment, ligne?: LigneTerminal, runAsAdministrator = false): string | null {
     if (!device.getIsPoweredOn()) return null;
 
     const deviceId = device.getId();
@@ -172,7 +172,7 @@ export class TerminalManager {
     }
 
     const sessionId = `session-${nextSessionId++}`;
-    const session = createSessionForDevice(device, sessionId);
+    const session = createSessionForDevice(device, sessionId, runAsAdministrator);
     if (!session) return null;
     if (line === 'vty') session.attachToVtyLine();
 

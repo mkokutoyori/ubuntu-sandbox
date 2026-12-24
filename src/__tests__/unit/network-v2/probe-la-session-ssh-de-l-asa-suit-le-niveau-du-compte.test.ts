@@ -98,7 +98,7 @@ async function laboratoire(): Promise<{ asa: Cli; poste: LinuxPC }> {
     'end',
   ]) await asa.executeCommand(c);
 
-  await poste.executeCommand(`ifconfig eth0 ${POSTE_IP} netmask 255.255.255.0`);
+  await poste.executeCommand(`sudo ifconfig eth0 ${POSTE_IP} netmask 255.255.255.0`);
   return { asa, poste };
 }
 

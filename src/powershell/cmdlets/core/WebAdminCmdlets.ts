@@ -242,6 +242,66 @@ export class RestartWebAppPoolCmdlet implements ICmdlet {
 
 // ── Global modules (PRD-Windows-Server-Advanced.md §5 P15) ──────────────────
 
+const AUTH_FILTERS: Record<string, 'anonymous' | 'basic'> = {
+  'system.webserver/security/authentication/anonymousauthentication': 'anonymous',
+  'system.webserver/security/authentication/basicauthentication': 'basic',
+};
+
+function authenticationTarget(ctx: CmdletContext, cmdletName: string): { site: string; path: string; scheme: 'anonymous' | 'basic' } | null {
+  const filter = psValueToString(ctx.named['filter']).replace(/^\/+/, '').toLowerCase();
+  const scheme = AUTH_FILTERS[filter];
+  if (!scheme) {
+    ctx.emitError(`${cmdletName} : Filter '${psValueToString(ctx.named['filter'])}' is not a supported configuration section.`);
+    return null;
+  }
+  const pspath = psValueToString(ctx.named['pspath']).replace(/\//g, '\\');
+  const match = /^(?:MACHINE\/WEBROOT\/APPHOST\\?|IIS:\\Sites\\)([^\\]+)(?:\\(.*))?$/i.exec(pspath);
+  if (!match) {
+    ctx.emitError(`${cmdletName} : Cannot find path '${psValueToString(ctx.named['pspath'])}' because it does not exist.`);
+    return null;
+  }
+  const inline = match[2] ?? '';
+  const location = ctx.named['location'] === undefined ? '' : psValueToString(ctx.named['location']);
+  return { site: match[1], path: location || inline.replace(/\\/g, '/'), scheme };
+}
+
+export class SetWebConfigurationPropertyCmdlet implements ICmdlet {
+  readonly name = 'set-webconfigurationproperty';
+  readonly aliases = [] as const;
+  readonly parameters = ['Filter', 'PSPath', 'Location', 'Name', 'Value'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const iis = requireIis(ctx, 'Set-WebConfigurationProperty');
+    const target = authenticationTarget(ctx, 'Set-WebConfigurationProperty');
+    if (!target) return null;
+    if (psValueToString(ctx.named['name']).toLowerCase() !== 'enabled') {
+      ctx.emitError(`Set-WebConfigurationProperty : Property '${psValueToString(ctx.named['name'])}' is not supported on this section.`);
+      return null;
+    }
+    const result = iis.setAuthentication(target.site, target.path, target.scheme, /^(true|1)$/i.test(psValueToString(ctx.named['value'])));
+    if (!result.ok) ctx.emitError(result.message);
+    return null;
+  }
+}
+
+export class GetWebConfigurationPropertyCmdlet implements ICmdlet {
+  readonly name = 'get-webconfigurationproperty';
+  readonly aliases = [] as const;
+  readonly parameters = ['Filter', 'PSPath', 'Location', 'Name'] as const;
+
+  execute(ctx: CmdletContext): PSValue {
+    const iis = requireIis(ctx, 'Get-WebConfigurationProperty');
+    const target = authenticationTarget(ctx, 'Get-WebConfigurationProperty');
+    if (!target) return null;
+    const enabled = iis.getAuthentication(target.site, target.path, target.scheme);
+    if (enabled === null) {
+      ctx.emitError(`Get-WebConfigurationProperty : A website named "${target.site}" does not exist.`);
+      return null;
+    }
+    return enabled;
+  }
+}
+
 export class GetWebGlobalModuleCmdlet implements ICmdlet {
   readonly name = 'get-webglobalmodule';
   readonly aliases = [] as const;

@@ -1,7 +1,7 @@
 import type { NtpAgent } from '../../ntp/NtpAgent';
 import { NTP_MAX_STRATUM, type NtpAssociation, type NtpMode } from '../../ntp/types';
 import { simulationNowMs } from '../../core/SystemClock';
-import type { SnmpValue } from '../types';
+import { timeTicksOfMs, type SnmpValue } from '../types';
 
 export const NTPV4_MIB = '1.3.6.1.2.1.197.1';
 const INFO = `${NTPV4_MIB}.1`;
@@ -78,7 +78,7 @@ function scalars(agent: NtpAgent, identity: NtpV4MibIdentity): Map<string, () =>
   set(`${STATUS}.5`, () => text(withUnit(syspeer()?.offsetMs ?? 0)));
   set(`${STATUS}.6`, () => unsigned(config.associations.size));
   set(`${STATUS}.7`, () => text(system.rootDispersionMs.toFixed(3)));
-  set(`${STATUS}.8`, () => ({ type: 'timeticks', value: Math.floor((simulationNowMs() - config.startedAtMs) / 10) }));
+  set(`${STATUS}.8`, () => ({ type: 'timeticks', value: timeTicksOfMs(simulationNowMs() - config.startedAtMs) }));
   set(`${STATUS}.9`, () => ({ type: 'octet-string', value: agent.isSynced() ? ntpDateTime(agent.now()) : new Uint8Array(0) }));
   set(`${STATUS}.10`, () => ({ type: 'octet-string', value: new Uint8Array(16) }));
   set(`${STATUS}.11`, () => integer(0));

@@ -127,6 +127,8 @@ export abstract class Equipment {
       .map(([level, v]) => ({ level, ...v }));
   }
 
+  protected restartUptime(): void { this.bootedAtMs = this.machineClock(); }
+
   getUptimeMs(): number { return Math.max(0, this.machineClock() - this.bootedAtMs); }
   getMonotonicClockMs(): number { return this.machineClock(); }
   getSystemClock(): SystemClock { return this.systemClock; }
@@ -319,7 +321,7 @@ export abstract class Equipment {
       // A real power-cycle resets the "boot already rendered" flag so the
       // very next terminal opens at boot-banner stage.
       this._bootShown = false;
-      this.bootedAtMs = this.machineClock();
+      this.restartUptime();
     }
     Logger.info(this.id, 'equipment:power', `${this.name}: powered ON`);
     for (const port of this.ports.values()) port.setDevicePowered(true);

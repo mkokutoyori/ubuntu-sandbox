@@ -150,6 +150,7 @@ export class TlsClientSession {
   peerCertificate: X509Certificate | null = null;
   peerCertificateChain: readonly X509Certificate[] = [];
   clientCertificateSent: X509Certificate | null = null;
+  requestedClientCertificateAuthorities: readonly string[] | null = null;
   receivedStaple: OcspResponseMessage | null = null;
   peerVerified = false;
   peerSignature: { readonly digest: string; readonly type: string } | null = null;
@@ -203,7 +204,7 @@ export class TlsClientSession {
 
   constructor(private readonly config: TlsClientConfig) {
     this.policy = resolveLegacyPolicy(config);
-    this.versions = permittedVersions(config.versions ?? DEFAULT_CLIENT_VERSIONS, this.policy.securityLevel);
+    this.versions = permittedVersions(config.versions ?? DEFAULT_CLIENT_VERSIONS, this.policy.versionSecurityLevel);
     // Un vrai client n'annonce pas un groupe dont il n'a pas le code : le
     // serveur le choisirait, et il faudrait alors soit abandonner plus
     // tard, soit fabriquer un secret. Le filtre est là pour que la
@@ -368,6 +369,11 @@ export class TlsClientSession {
 
   /** Feeds the server's flight in; returns the client's next flight, or null on failure. */
   peerAlert: TlsAlert | null = null;
+
+  get lacksProtocol(): boolean {
+    return this.versions.length === 0;
+  }
+
 
   handle(incoming: readonly TlsRecord[]): readonly TlsRecord[] | null {
     const received = incoming.length > 0 ? alertFromRecord(incoming[0]) : null;
@@ -707,6 +713,7 @@ export class TlsClientSession {
 
     const finalBundle: TlsHandshakeMessage[] = [];
     if (certificateRequest) {
+      this.requestedClientCertificateAuthorities = certificateRequest.certificateAuthorities ?? [];
       const clientCertificate: CertificateMessage = {
         kind: 'certificate', certificateList: this.config.clientCert ? [this.config.clientCert, ...(this.config.clientChain ?? [])] : [],
       };
@@ -762,9 +769,9 @@ export class TlsClientSession {
    */
   receiveSessionTicket(records: readonly TlsRecord[]): number {
     if (this.result !== 'success' || !this.resumptionMasterSecret || !this.negotiatedCipherSuite || this.ticketAttempted) return 0;
-    this.ticketAttempted = true;
     const opened = openLeadingHandshake(this.serverApplicationTrafficSecret!, this.negotiatedCipherSuite as CipherSuite, this.serverApplicationSequenceBase, records);
     if (opened === null) return 0;
+    this.ticketAttempted = true;
     this.serverApplicationSequenceBase += opened.consumed;
     const message = decodeHandshakeMessage(opened.plaintext) as NewSessionTicket;
     if (message.kind !== 'new_session_ticket') return opened.consumed;

@@ -40,12 +40,12 @@ async function laboratoire() {
   new Cable('lyon').connect(pcLyon.getPort('eth0')!, fgt2.getPort('port2')!);
 
   await taper(pcParis, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
   await taper(pcLyon, [
-    'ip addr add 192.168.50.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.50.1',
+    'sudo ip addr add 192.168.50.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.50.1',
   ]);
 
   await taper(fgt1, [
@@ -149,7 +149,7 @@ describe('TP 17 — monter un tunnel entre deux sites', () => {
     const vu = await fgt1.executeCommand('execute ping 203.0.113.50');
 
     expect(vu).toMatch(/bytes from 203\.0\.113\.50/);
-    expect(vu).toMatch(/0% packet loss/);
+    expect(vu).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('etape 4 : la phase 1 se declare et se relit', async () => {

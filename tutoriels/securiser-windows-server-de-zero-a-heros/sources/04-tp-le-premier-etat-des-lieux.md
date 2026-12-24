@@ -1,0 +1,127 @@
+## TP : le premier état des lieux
+
+Un médecin n'écrit pas d'ordonnance avant d'avoir examiné son patient. Avant de corriger quoi que ce soit, nous allons **ausculter** `SRV-ARPEGE`. C'est un travail pratique : l'énoncé d'abord, les indices ensuite, la correction à la fin. Essayez d'abord seul !
+
+### Le cahier des charges
+
+Vous venez d'être chargé de l'informatique du Cabinet Arpège. Vous ne connaissez pas la machine. Votre mission : **dresser, depuis la console PowerShell de `SRV-ARPEGE` connecté en `Administrator`, la liste de ses dix premiers défauts**, sans rien modifier. Pour chacun, notez la **commande** utilisée pour le constater et la **gravité** (critique, élevée, moyenne).
+
+Voici les questions à se poser, une par thème :
+
+1. **Comptes.** Quels comptes existent ? Lesquels sont actifs ? Y en a-t-il d'inutiles ?
+2. **Administrateurs.** Qui fait partie du groupe `Administrators` ? Est-ce justifié ?
+3. **Mots de passe.** Quelle est la politique de mots de passe ? Impose-t-elle une longueur minimale ? Bloque-t-elle un compte après des essais ratés ?
+4. **Partages.** Quels dossiers sont partagés sur le réseau, et avec quels droits ?
+5. **Portes ouvertes.** Quels ports TCP écoutent sur le réseau ?
+6. **Pare-feu.** Est-il actif ? Que fait-il par défaut des connexions entrantes ?
+7. **SMB.** Quelle version du protocole de partage est active ? Les échanges sont-ils signés ?
+8. **Bureau à distance.** Est-il activé ?
+9. **Audit.** Quels événements de sécurité le serveur surveille-t-il ?
+10. **Journaux.** Que raconte le journal de sécurité ?
+
+::: info
+Ne touchez à rien : un état des lieux **ne modifie jamais** ce qu'il observe. Si vous constatez un défaut, notez-le ; nous le corrigerons dans les chapitres suivants.
+:::
+
+### Indices
+
+- `Get-LocalUser` et `Get-LocalGroupMember` répondent aux questions 1 et 2 ;
+- `net accounts` affiche la politique de mots de passe ;
+- `Get-SmbShare` et `Get-SmbShareAccess` listent les partages et leurs droits ;
+- `Get-NetTCPConnection -State Listen` liste les ports en écoute ;
+- `Get-NetFirewallProfile` interroge le pare-feu ;
+- `Get-SmbServerConfiguration` donne les réglages du serveur de fichiers ;
+- `reg query` lit le registre (nous y reviendrons au chapitre 22) ;
+- `auditpol /get` affiche la stratégie d'audit ;
+- `Get-WinEvent` lit les journaux.
+
+### Correction
+
+**1. Les comptes.**
+
+{{step:ch04-comptes}}
+
+Six comptes en tout, dont quatre actifs ordinaires : `Administrator`, `marie`, `paul`, et un `stagiaire` dont la description (« Compte oublié ») en dit long. `Guest` et `DefaultAccount` sont désactivés : c'est normal, Windows les crée ainsi. **Défaut n°1 (élevé)** : un compte oublié, qui peut encore servir à entrer. *Commande : `Get-LocalUser`.*
+
+**2. Les administrateurs.**
+
+{{step:ch04-admins}}
+
+Trois comptes ont les pleins pouvoirs sur la machine : `Administrator`, `marie` et `stagiaire`. Marie est comptable : elle n'a pas besoin de gérer le serveur. Quant au stagiaire… **Défaut n°2 (critique)** : des droits d'administration distribués sans raison. *Commande : `Get-LocalGroupMember Administrators`.*
+
+**3. Les mots de passe.**
+
+{{step:ch04-politique}}
+
+Deux lignes sautent aux yeux : `Minimum password length: 0`, donc un mot de passe **vide** est autorisé, et `Lockout threshold: Never`, donc un compte n'est **jamais verrouillé** quel que soit le nombre d'essais. Un robot peut essayer des millions de mots de passe sans jamais être arrêté. **Défaut n°3 (critique)**. *Commande : `net accounts`.*
+
+**4. Les partages.**
+
+{{step:ch04-partages}}
+
+Le dossier `C:\Compta` est partagé sous le nom `Compta`, et l'accès est accordé à **`Everyone`** (tout le monde) en contrôle **`Full`** (lire, modifier, supprimer, changer les droits). **Défaut n°4 (critique)**. Les partages `ADMIN$`, `C$` et `IPC$` sont créés par Windows : nous les expliquerons au chapitre 8. *Commandes : `Get-SmbShare`, `Get-SmbShareAccess`.*
+
+**5. Les portes ouvertes.**
+
+{{step:ch04-ports}}
+
+Le serveur écoute sur les ports `135` (RPC), `139` et `445` (partage de fichiers), `3389` (Bureau à distance) et `5985` (administration à distance, WinRM). L'adresse **`0.0.0.0`** veut dire *toutes* ses adresses, et `192.168.20.10` est justement celle par laquelle on lui parle : ces ports sont donc ouverts à tout le réseau, Internet compris. (Le filtre `-notlike "*:*"` écarte les lignes IPv6, qui répètent les mêmes ports.) **Défaut n°5 (élevé)**. *Commande : `Get-NetTCPConnection -State Listen`.*
+
+**6. Le pare-feu.**
+
+{{step:ch04-pare-feu}}
+
+Le pare-feu est activé (`Enabled True`) sur ses trois profils, mais sa politique entrante par défaut est **`Allow`** : il laisse tout passer, sauf ce qu'une règle bloque explicitement. Un pare-feu qui autorise tout par défaut est un pare-feu qui ne protège rien. **Défaut n°6 (critique)**. *Commande : `Get-NetFirewallProfile`.*
+
+**7. SMB.**
+
+{{step:ch04-smb}}
+
+Bonne nouvelle : SMB version 1 (`EnableSMB1Protocol False`), le vieux protocole à l'origine de bien des ravages, est désactivé. Mauvaise nouvelle : `RequireSecuritySignature False` : les échanges SMB ne sont pas signés, ce qui permet à un intermédiaire de les modifier au passage. **Défaut n°7 (moyen)**. *Commande : `Get-SmbServerConfiguration`.*
+
+**8. Le Bureau à distance.**
+
+{{step:ch04-rdp}}
+
+La valeur `fDenyTSConnections` vaut `0` : le serveur **accepte** les connexions du Bureau à distance. C'est parfois nécessaire, mais jamais sans précaution. Ici, rien ne limite qui peut s'y connecter. **Défaut n°8 (élevé)**. *Commande : `reg query`.*
+
+**9. L'audit.**
+
+{{step:ch04-audit}}
+
+Le serveur enregistre bien les ouvertures de session (`Logon`) en succès **et** en échec, mais rien sur l'accès aux fichiers ni sur les changements de droits. Si quelqu'un lit le dossier de la compta cette nuit, personne ne le saura. **Défaut n°9 (moyen)**. *Commande : `auditpol /get`.* Notez les apostrophes autour de l'argument entier : sans elles, PowerShell couperait la liste à l'espace d'`Object Access`.
+
+**10. Le journal de sécurité.**
+
+{{step:ch04-journal}}
+
+Le journal de sécurité contient des événements : `4720` (un compte a été créé), `4732` (un membre a été ajouté à un groupe)… Il est tenu, mais **personne ne le lit** et il n'est envoyé nulle part : si le serveur était compromis, l'attaquant effacerait la seule copie. **Défaut n°10 (moyen)**. *Commande : `Get-WinEvent`.*
+
+### Le bilan
+
+| N° | Défaut | Gravité | Corrigé au chapitre |
+|----|--------|---------|---------------------|
+| 1 | Un compte oublié (`stagiaire`) est encore actif | élevée | 5 |
+| 2 | Trop de comptes administrateurs | critique | 5 et 9 |
+| 3 | Aucune exigence sur les mots de passe, aucun verrouillage | critique | 6 |
+| 4 | Le partage `Compta` est ouvert à tous en contrôle total | critique | 7 et 8 |
+| 5 | Cinq ports ouverts à tout le réseau | élevée | 15 et 16 |
+| 6 | Pare-feu qui laisse tout entrer par défaut | critique | 16 |
+| 7 | Échanges SMB non signés | moyenne | 8 |
+| 8 | Bureau à distance ouvert à tous | élevée | 11 et 12 |
+| 9 | Audit incomplet | moyenne | 24 |
+| 10 | Journaux ni surveillés ni exportés | moyenne | 25 |
+
+Nous n'avons examiné ni les **correctifs** installés, ni l'**antivirus**, ni les **services** inutiles : les chapitres 18 à 21 y reviennent.
+
+::: warning
+Un attaquant n'a besoin que d'**un seul** de ces défauts. Vous, vous devez tous les corriger. C'est pour cela que la défense est plus difficile que l'attaque, et que la méthode compte plus que le talent.
+:::
+
+::: summary
+- Avant de corriger, on **observe** : un état des lieux ne modifie rien.
+- On examine, dans l'ordre : **comptes**, **administrateurs**, **mots de passe**, **partages**, **ports ouverts**, **pare-feu**, **SMB**, **Bureau à distance**, **audit**, **journaux**.
+- Notre serveur cumule dix défauts, dont plusieurs critiques : des droits trop larges, des mots de passe sans exigence, un pare-feu sans règle de blocage et un partage ouvert à tous.
+- Chaque défaut a une **commande de constat** et une **gravité** : c'est l'ossature de tout audit.
+- Dans la suite, chaque chapitre ferme une ou plusieurs de ces portes.
+:::

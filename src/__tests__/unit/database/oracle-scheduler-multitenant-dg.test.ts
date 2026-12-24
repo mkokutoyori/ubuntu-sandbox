@@ -6,6 +6,7 @@ import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances, getOracleDatabase } from '@/terminal/commands/database';
 import { SqlPlusSubShell } from '@/terminal/subshells/SqlPlusSubShell';
 import { StandbyDatabase } from '@/database/oracle/dataguard/DataGuardConfiguration';
+import { typeStatement, typed } from '../../support/sqlplusTyping';
 
 beforeEach(() => {
   resetCounters();
@@ -21,13 +22,13 @@ function newSession(name: string): { sh: SqlPlusSubShell; deviceId: string } {
 }
 
 function run(sh: SqlPlusSubShell, sql: string): string {
-  return sh.processLine(sql).output.join('\n');
+  return typed(sh, sql);
 }
 
 describe('DBMS_SCHEDULER', () => {
   it('CREATE_JOB + DBA_SCHEDULER_JOBS shows the new job', () => {
     const { sh } = newSession('sch-1');
-    sh.processLine("BEGIN DBMS_SCHEDULER.CREATE_JOB('NIGHTLY_REPORT', 'PLSQL_BLOCK', 'BEGIN NULL; END;', '', 'FREQ=DAILY;BYHOUR=2', '', 'TRUE'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.CREATE_JOB('NIGHTLY_REPORT', 'PLSQL_BLOCK', 'BEGIN NULL; END;', '', 'FREQ=DAILY;BYHOUR=2', '', 'TRUE'); END;");
     const out = run(sh, "SELECT JOB_NAME, JOB_TYPE, ENABLED, STATE FROM DBA_SCHEDULER_JOBS WHERE JOB_NAME='NIGHTLY_REPORT';");
     expect(out).toMatch(/NIGHTLY_REPORT/);
     expect(out).toMatch(/PLSQL_BLOCK/);
@@ -39,8 +40,8 @@ describe('DBMS_SCHEDULER', () => {
   it('RUN_JOB actually executes the job action', () => {
     const { sh } = newSession('sch-2');
     sh.processLine("CREATE TABLE SCHED_T (id NUMBER);");
-    sh.processLine("BEGIN DBMS_SCHEDULER.CREATE_JOB('LOAD_JOB', 'PLSQL_BLOCK', 'INSERT INTO SCHED_T VALUES (1)', '', '', '', 'TRUE'); END;");
-    sh.processLine("BEGIN DBMS_SCHEDULER.RUN_JOB('LOAD_JOB'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.CREATE_JOB('LOAD_JOB', 'PLSQL_BLOCK', 'INSERT INTO SCHED_T VALUES (1);', '', '', '', 'TRUE'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.RUN_JOB('LOAD_JOB'); END;");
     const rows = run(sh, 'SELECT * FROM SCHED_T;');
     expect(rows).toMatch(/\b1\b/);
     const runs = run(sh, "SELECT JOB_NAME, STATUS FROM DBA_SCHEDULER_JOB_RUN_DETAILS WHERE JOB_NAME='LOAD_JOB';");
@@ -51,11 +52,11 @@ describe('DBMS_SCHEDULER', () => {
 
   it('DISABLE / ENABLE flip the state', () => {
     const { sh } = newSession('sch-3');
-    sh.processLine("BEGIN DBMS_SCHEDULER.CREATE_JOB('TOGGLE_JOB', 'PLSQL_BLOCK', 'BEGIN NULL; END;', '', '', '', 'TRUE'); END;");
-    sh.processLine("BEGIN DBMS_SCHEDULER.DISABLE('TOGGLE_JOB'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.CREATE_JOB('TOGGLE_JOB', 'PLSQL_BLOCK', 'BEGIN NULL; END;', '', '', '', 'TRUE'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.DISABLE('TOGGLE_JOB'); END;");
     const out1 = run(sh, "SELECT ENABLED, STATE FROM DBA_SCHEDULER_JOBS WHERE JOB_NAME='TOGGLE_JOB';");
     expect(out1).toMatch(/FALSE\s+DISABLED/);
-    sh.processLine("BEGIN DBMS_SCHEDULER.ENABLE('TOGGLE_JOB'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.ENABLE('TOGGLE_JOB'); END;");
     const out2 = run(sh, "SELECT ENABLED, STATE FROM DBA_SCHEDULER_JOBS WHERE JOB_NAME='TOGGLE_JOB';");
     expect(out2).toMatch(/TRUE\s+SCHEDULED/);
     sh.dispose();
@@ -63,8 +64,8 @@ describe('DBMS_SCHEDULER', () => {
 
   it('failing job action shows FAILED status and ORA error code', () => {
     const { sh } = newSession('sch-4');
-    sh.processLine("BEGIN DBMS_SCHEDULER.CREATE_JOB('BAD_JOB', 'PLSQL_BLOCK', 'RAISE_APPLICATION_ERROR(-20500, ''boom'')', '', '', '', 'TRUE'); END;");
-    sh.processLine("BEGIN DBMS_SCHEDULER.RUN_JOB('BAD_JOB'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.CREATE_JOB('BAD_JOB', 'PLSQL_BLOCK', 'RAISE_APPLICATION_ERROR(-20500, ''boom'');', '', '', '', 'TRUE'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.RUN_JOB('BAD_JOB'); END;");
     const out = run(sh, "SELECT JOB_NAME, STATUS, ERROR# FROM DBA_SCHEDULER_JOB_RUN_DETAILS WHERE JOB_NAME='BAD_JOB';");
     expect(out).toMatch(/BAD_JOB/);
     expect(out).toMatch(/FAILED/);
@@ -74,11 +75,11 @@ describe('DBMS_SCHEDULER', () => {
   it('background sweeper auto-runs a due job without explicit RUN_JOB', async () => {
     const { sh, deviceId } = newSession('sch-sweep');
     run(sh, 'CREATE TABLE SWEPT_T (id NUMBER);');
-    sh.processLine("BEGIN DBMS_SCHEDULER.CREATE_JOB('SWEEP_JOB', 'PLSQL_BLOCK', 'INSERT INTO SWEPT_T VALUES (42)', '', '', '', 'TRUE'); END;");
+    typeStatement(sh, "BEGIN DBMS_SCHEDULER.CREATE_JOB('SWEEP_JOB', 'PLSQL_BLOCK', 'INSERT INTO SWEPT_T VALUES (42);', '', '', '', 'TRUE'); END;");
     const db = (await import('@/terminal/commands/database')).getRegisteredOracleDatabase(deviceId)!;
     db.instance.scheduler!.sweep();
     const out = run(sh, 'SELECT COUNT(*) FROM SWEPT_T;');
-    expect(out).toMatch(/\s1\s/);
+    expect(out).toMatch(/\s1\s*$/);
     sh.dispose();
   });
 });
@@ -131,9 +132,8 @@ describe('Multitenant (CDB / PDB)', () => {
 describe('Data Guard', () => {
   it('V$DATAGUARD_CONFIG is empty until a standby is added', () => {
     const { sh } = newSession('dg-1');
-    const out = run(sh, 'SELECT DB_UNIQUE_NAME, PROTECTION_MODE FROM V$DATAGUARD_CONFIG;');
-    expect(out).toMatch(/ORCL/);
-    expect(out).toMatch(/MAXIMUM PERFORMANCE/);
+    const out = run(sh, 'SELECT DB_UNIQUE_NAME, DEST_ROLE FROM V$DATAGUARD_CONFIG;');
+    expect(out).toMatch(/no rows selected/);
     sh.dispose();
   });
 
@@ -144,23 +144,24 @@ describe('Data Guard', () => {
       dbUniqueName: 'ORCL_STBY', host: 'dr-host', role: 'PHYSICAL STANDBY',
       applyLagSeconds: 5, transportLagSeconds: 2, applyMode: 'APPLYING',
     }));
-    const cfg = run(sh, 'SELECT DB_UNIQUE_NAME, PROTECTION_MODE FROM V$DATAGUARD_CONFIG;');
-    expect(cfg).toMatch(/ORCL_STBY/);
+    const cfg = run(sh, 'SELECT DB_UNIQUE_NAME, DEST_ROLE FROM V$DATAGUARD_CONFIG;');
+    expect(cfg).toMatch(/ORCL_STBY\s+PHYSICAL STANDBY/);
+    expect(cfg).toMatch(/ORCL\s+PRIMARY DATABASE/);
     const stats = run(sh, "SELECT NAME, VALUE FROM V$DATAGUARD_STATS WHERE SOURCE_DB_UNIQUE_NAME='ORCL_STBY';");
     expect(stats).toMatch(/apply lag/);
     expect(stats).toMatch(/transport lag/);
     sh.dispose();
   });
 
-  it('V$STANDBY_LOG surfaces the standby redo group', () => {
+  it('V$STANDBY_LOG lists standby redo log groups, not standby databases', () => {
     const { sh, deviceId } = newSession('dg-3');
     const db = getOracleDatabase(deviceId);
     db.instance.dataGuard.addStandby(new StandbyDatabase({
       dbUniqueName: 'ORCL_STBY2', host: 'dr2', role: 'PHYSICAL STANDBY', applyMode: 'APPLYING',
     }));
-    const out = run(sh, 'SELECT GROUP#, STATUS, DBID FROM V$STANDBY_LOG;');
-    expect(out).toMatch(/ORCL_STBY2/);
-    expect(out).toMatch(/ACTIVE/);
+    expect(run(sh, 'SELECT GROUP#, STATUS, DBID FROM V$STANDBY_LOG;')).toMatch(/no rows selected/);
+    expect(run(sh, "ALTER DATABASE ADD STANDBY LOGFILE GROUP 11 ('/u01/app/oracle/oradata/ORCL/srl11.log') SIZE 50M;")).toMatch(/Database altered/);
+    expect(run(sh, 'SELECT GROUP#, STATUS, DBID FROM V$STANDBY_LOG;')).toMatch(/11\s+UNASSIGNED\s+UNASSIGNED/);
     sh.dispose();
   });
 });

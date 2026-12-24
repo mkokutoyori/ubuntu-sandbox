@@ -24,6 +24,14 @@ export class SessionHelperTable {
     return Object.freeze([...this.entries.values()]);
   }
 
+  hasTwin(candidate: SessionHelperEntry): boolean {
+    for (const entry of this.entries.values()) {
+      if (entry.id !== candidate.id && entry.name === candidate.name
+        && entry.protocol === candidate.protocol && entry.port === candidate.port) return true;
+    }
+    return false;
+  }
+
   helperFor(protocol: number, port: number): string | undefined {
     for (const entry of this.entries.values()) {
       if (entry.protocol === protocol && entry.port === port) return entry.name;

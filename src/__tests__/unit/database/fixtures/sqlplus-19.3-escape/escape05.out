@@ -1,0 +1,14 @@
+Enter value for b: a prompt a&
+[Xy] [X.y]
+Enter value for 1: ONE
+scan ON
+scan OFF
+define "&" (hex 26)
+s&x\&x
+scan ON
+define "&" (hex 26)
+scan ON
+s&x\&x
+q&x X
+escape "\" (hex 5c)
+&x

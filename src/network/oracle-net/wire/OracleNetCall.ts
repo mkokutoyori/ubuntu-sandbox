@@ -1,3 +1,15 @@
+import type { AdministrativeRole } from '@/database/oracle/security/OracleSession';
+import type { OsSecurityContext } from '@/database/oracle/security/types';
+import type { ClientNls } from '@/database/oracle/nls/ClientNls';
+import type { DirectPathReply, DirectPathRequest } from '@/database/oracle/sqlloader/DirectPathLoad';
+import type { DatabaseFileRequest, ShippedDatabaseFile } from '@/database/oracle/ShippedDatabaseFile';
+import type { ReceivedRedo, StandbyContact, StandbyStatusRequest } from '@/database/oracle/dataguard/StandbyContact';
+import type { MountedDatabaseDescription } from '@/adapters/OracleDatabaseDuplication';
+import { NS_SDU_SIZE } from './NsPacket';
+import { encodeDataPackets } from './NsStream';
+import { decodeWireValue, encodeWireValue } from './OracleNetValue';
+import type { DescribedObject } from '@/database/oracle/commands/DescribeObject';
+
 const CORPS = { encode: new TextEncoder(), decode: new TextDecoder() };
 
 export enum OracleNetCallId {
@@ -9,6 +21,10 @@ export enum OracleNetCallId {
   ShipRedo = 5,
   ShipDatafile = 6,
   Identify = 7,
+  Describe = 8,
+  DirectPath = 9,
+  DatabaseFile = 10,
+  StandbyStatus = 11,
 }
 
 export enum OracleNetCallStatus {
@@ -22,59 +38,75 @@ export interface OracleNetClientIdentity {
   readonly hostname: string;
   readonly terminal: string;
   readonly program: string;
+  readonly nls?: ClientNls;
+  readonly pid?: number;
+}
+
+export function oracleNetClientIdentity(context: OsSecurityContext): OracleNetClientIdentity {
+  return {
+    osUser: context.osUser,
+    osGroup: context.osGroup,
+    hostname: context.hostname,
+    terminal: context.terminal,
+    program: context.program,
+    ...(context.nls === undefined ? {} : { nls: context.nls }),
+    ...(context.clientPid === undefined ? {} : { pid: context.clientPid }),
+  };
 }
 
 export interface OracleNetLogonRequest {
   readonly username: string;
   readonly password: string;
-  readonly asSysdba: boolean;
+  readonly privilege?: AdministrativeRole;
   readonly identity: OracleNetClientIdentity;
   readonly proxyUser?: string;
+  readonly newPassword?: string;
+}
+
+export interface OracleNetBind {
+  readonly name: string;
+  readonly type: string;
+  readonly value: unknown;
 }
 
 export interface OracleNetExecuteRequest {
   readonly sql: string;
+  readonly cursorText?: string;
+  readonly binds?: readonly OracleNetBind[];
+}
+
+export interface OracleNetDescribeRequest {
+  readonly objectName: string;
 }
 
 export interface OracleNetStatementRequest {
   readonly statement: unknown;
 }
 
-/**
- * L'en-tete NS porte sa longueur sur 16 bits : un journal archive entier
- * ne tient pas dans un paquet. Un envoi se DECOUPE, comme Oracle Net
- * decoupe toute donnee plus grande que la SDU negociee, et le RFS
- * rassemble.
- */
-export const WIRE_CHUNK_BYTES = 4000;
-
-export interface OracleNetShipRedoRequest {
-  readonly thread: number;
-  readonly sequence: number;
-  readonly name: string;
-  readonly scn: number;
-  readonly body: string;
-  readonly chunkIndex: number;
-  readonly chunkCount: number;
-  readonly fromDbUniqueName: string;
-}
-
-export interface OracleNetShipDatafileRequest {
-  readonly kind: 'DATAFILE' | 'CONTROLFILE';
-  readonly fileNo: number;
-  readonly path: string;
-  readonly tablespace: string;
-  readonly tablespaceType: string;
-  readonly sizeBytes: number;
-  readonly body: string;
-  readonly chunkIndex: number;
-  readonly chunkCount: number;
+export interface OracleNetShipRedoRequest extends ReceivedRedo {
   readonly fromDbUniqueName: string;
 }
 
 export interface OracleNetColumn {
   readonly name: string;
   readonly dataType: string;
+  readonly baseType?: string;
+  readonly precision?: number;
+  readonly scale?: number;
+  readonly charSemantics?: boolean;
+  readonly nullable?: boolean;
+}
+
+export interface OracleNetServerIdentity {
+  readonly pid: number;
+  readonly sid: number;
+  readonly serial: number;
+}
+
+export interface OracleNetLogonGreeting {
+  readonly previousLogon: string | null;
+  readonly versionBanner: readonly string[];
+  readonly server: OracleNetServerIdentity;
 }
 
 export interface OracleNetResult {
@@ -83,6 +115,15 @@ export interface OracleNetResult {
   readonly affectedRows?: number;
   readonly isQuery: boolean;
   readonly message?: string;
+  readonly report?: readonly string[];
+  readonly currentSchema?: string;
+  readonly binds?: readonly OracleNetBind[];
+  readonly logon?: OracleNetLogonGreeting;
+  readonly described?: DescribedObject;
+  readonly directPath?: DirectPathReply;
+  readonly fileText?: string;
+  readonly mountedDatabase?: MountedDatabaseDescription;
+  readonly standby?: StandbyContact;
 }
 
 export type OracleNetRequest =
@@ -90,16 +131,20 @@ export type OracleNetRequest =
   | { readonly call: OracleNetCallId.Execute; readonly body: OracleNetExecuteRequest }
   | { readonly call: OracleNetCallId.ExecuteStatement; readonly body: OracleNetStatementRequest }
   | { readonly call: OracleNetCallId.ShipRedo; readonly body: OracleNetShipRedoRequest }
-  | { readonly call: OracleNetCallId.ShipDatafile; readonly body: OracleNetShipDatafileRequest }
+  | { readonly call: OracleNetCallId.StandbyStatus; readonly body: StandbyStatusRequest }
+  | { readonly call: OracleNetCallId.ShipDatafile; readonly body: ShippedDatabaseFile }
   | { readonly call: OracleNetCallId.Identify; readonly body: Record<string, never> }
+  | { readonly call: OracleNetCallId.Describe; readonly body: OracleNetDescribeRequest }
+  | { readonly call: OracleNetCallId.DirectPath; readonly body: DirectPathRequest }
+  | { readonly call: OracleNetCallId.DatabaseFile; readonly body: DatabaseFileRequest }
   | { readonly call: OracleNetCallId.Logoff; readonly body: Record<string, never> };
 
 export type OracleNetResponse =
   | { readonly status: OracleNetCallStatus.Ok; readonly result: OracleNetResult | null }
-  | { readonly status: OracleNetCallStatus.Error; readonly error: string };
+  | { readonly status: OracleNetCallStatus.Error; readonly error: string; readonly position?: number; readonly parse?: boolean };
 
 export function encodeRequest(request: OracleNetRequest): Uint8Array {
-  const body = CORPS.encode.encode(JSON.stringify(request.body));
+  const body = CORPS.encode.encode(encodeWireValue(request.body));
   const out = new Uint8Array(1 + body.length);
   out[0] = request.call;
   out.set(body, 1);
@@ -111,7 +156,7 @@ export function decodeRequest(payload: Uint8Array): OracleNetRequest | null {
   const call = payload[0] as OracleNetCallId;
   let body: unknown;
   try {
-    body = JSON.parse(CORPS.decode.decode(payload.subarray(1)) || '{}');
+    body = decodeWireValue(CORPS.decode.decode(payload.subarray(1)) || '{}');
   } catch {
     return null;
   }
@@ -127,11 +172,23 @@ export function decodeRequest(payload: Uint8Array): OracleNetRequest | null {
   if (call === OracleNetCallId.ShipRedo) {
     return { call, body: body as OracleNetShipRedoRequest };
   }
+  if (call === OracleNetCallId.StandbyStatus) {
+    return { call, body: body as StandbyStatusRequest };
+  }
   if (call === OracleNetCallId.ShipDatafile) {
-    return { call, body: body as OracleNetShipDatafileRequest };
+    return { call, body: body as ShippedDatabaseFile };
   }
   if (call === OracleNetCallId.Identify) {
     return { call, body: {} };
+  }
+  if (call === OracleNetCallId.Describe) {
+    return { call, body: body as OracleNetDescribeRequest };
+  }
+  if (call === OracleNetCallId.DirectPath) {
+    return { call, body: body as DirectPathRequest };
+  }
+  if (call === OracleNetCallId.DatabaseFile) {
+    return { call, body: body as DatabaseFileRequest };
   }
   if (call === OracleNetCallId.Logoff) {
     return { call, body: {} };
@@ -141,8 +198,8 @@ export function decodeRequest(payload: Uint8Array): OracleNetRequest | null {
 
 export function encodeResponse(response: OracleNetResponse): Uint8Array {
   const payload = response.status === OracleNetCallStatus.Ok
-    ? JSON.stringify(response.result)
-    : JSON.stringify({ error: response.error });
+    ? encodeWireValue(response.result)
+    : JSON.stringify({ error: response.error, position: response.position, parse: response.parse });
   const body = CORPS.encode.encode(payload);
   const out = new Uint8Array(1 + body.length);
   out[0] = response.status;
@@ -150,12 +207,25 @@ export function encodeResponse(response: OracleNetResponse): Uint8Array {
   return out;
 }
 
+export interface OracleNetTraffic {
+  readonly received: number;
+  readonly sent: number;
+}
+
+function packetBytes(payload: Uint8Array): number {
+  return encodeDataPackets(payload, NS_SDU_SIZE).reduce((sum, packet) => sum + packet.length, 0);
+}
+
+export function oracleNetTraffic(request: Uint8Array, response: Uint8Array): OracleNetTraffic {
+  return { received: packetBytes(request), sent: packetBytes(response) };
+}
+
 export function decodeResponse(payload: Uint8Array): OracleNetResponse | null {
   if (payload.length < 1) return null;
   const status = payload[0] as OracleNetCallStatus;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(CORPS.decode.decode(payload.subarray(1)) || 'null');
+    parsed = decodeWireValue(CORPS.decode.decode(payload.subarray(1)) || 'null');
   } catch {
     return null;
   }
@@ -163,8 +233,13 @@ export function decodeResponse(payload: Uint8Array): OracleNetResponse | null {
     return { status, result: parsed as OracleNetResult | null };
   }
   if (status === OracleNetCallStatus.Error) {
-    const error = (parsed as { error?: string } | null)?.error;
-    return { status, error: error ?? 'ORA-03113: end-of-file on communication channel' };
+    const failure = parsed as { error?: string; position?: unknown; parse?: unknown } | null;
+    return {
+      status,
+      error: failure?.error ?? 'ORA-03113: end-of-file on communication channel',
+      ...(typeof failure?.position === 'number' ? { position: failure.position } : {}),
+      ...(failure?.parse === true ? { parse: true } : {}),
+    };
   }
   return null;
 }

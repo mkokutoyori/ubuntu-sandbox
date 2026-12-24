@@ -111,9 +111,9 @@ export interface LinuxCommand {
    */
   readonly readsStdin?: boolean;
 
-  readonly ignoresStdin?: boolean;
-
   readonly ownsHelpOption?: boolean;
+
+  readonly rehearseForPolkit?: (ctx: LinuxCommandContext, args: string[]) => unknown;
 
   // ─── Files this command needs to exist ──────────────────────────
 
@@ -135,7 +135,7 @@ export interface LinuxCommand {
    * cannot work — the equivalent of a service's hard dependencies
    * (docs/PRD-Pannes.md §6.2). `sudo` without `/etc/sudoers` is the
    * canonical case: the binary is fine, the policy it needs is gone, and
-   * real sudo answers `sudo: /etc/sudoers is required`.
+   * real sudo refuses to start.
    *
    * Checked before `run()`, so the command never has to defend itself
    * against a missing file it declared.

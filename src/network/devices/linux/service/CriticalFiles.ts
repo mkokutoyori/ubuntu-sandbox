@@ -143,6 +143,38 @@ export function checkDhcpdCriticalFiles(probe: FileProbe): ConfigCheckResult {
 
 // ─── Command binaries ────────────────────────────────────────────
 
+const PROGRAMS_BY_DIRECTORY: Readonly<Record<string, readonly string[]>> = {
+  '/bin': [
+    'dash', 'dd', 'df', 'dir', 'dnsdomainname', 'domainname', 'egrep', 'false', 'fgrep', 'findmnt', 'getfacl', 'gunzip', 'loginctl', 'lsblk', 'mknod',
+    'mktemp', 'more', 'mount', 'nano', 'networkctl', 'nisdomainname', 'pidof', 'ping6', 'pwd', 'readlink', 'rnano', 'setfacl', 'sleep', 'stty',
+    'sync', 'systemd-tmpfiles', 'true', 'umount', 'vdir', 'ypdomainname', 'zcat',
+  ],
+  '/sbin': [
+    'blkid', 'dhclient', 'dumpe2fs', 'e2label', 'ethtool', 'fdisk', 'fstrim', 'halt', 'hdparm', 'ifdown', 'ifup', 'lvdisplay', 'mkfs', 'mkfs.btrfs', 'mkfs.ext4', 'mkfs.xfs', 'parted',
+    'pam-auth-update', 'poweroff', 'pvdisplay', 'route', 'runlevel', 'showmount', 'sysctl', 'tc', 'tune2fs', 'vgdisplay',
+  ],
+  '/usr/bin': [
+    '[', 'aide', 'apt', 'apt-cache', 'apt-config', 'apt-get', 'apt-mark', 'apropos', 'arch', 'arping', 'at', 'atq', 'atrm', 'aulast', 'aulastlog', 'ausyscall', 'b2sum', 'base32',
+    'base64', 'basename', 'basenc', 'batch', 'bc', 'cal', 'chage', 'chfn', 'chrt', 'chsh', 'cksum', 'clear', 'cmp', 'column', 'comm', 'csplit',
+    'diff', 'dig', 'dircolors', 'dirname', 'dotlockfile', 'dpkg', 'dpkg-query', 'dstat', 'du', 'env', 'expand', 'expr', 'factor', 'fallocate', 'file', 'finger', 'flock',
+    'fmt', 'fold', 'free', 'getconf', 'getent', 'google-authenticator', 'gpasswd', 'groups', 'host', 'hostid', 'hostnamectl', 'htop', 'id', 'install', 'ionice', 'iostat',
+    'join', 'kdestroy', 'killall', 'kinit', 'klist', 'last', 'lastb', 'lastlog', 'less', 'link', 'locale', 'logname', 'lsb_release', 'lscpu', 'lshw',
+    'lspci', 'lsusb', 'macchanger', 'mail', 'mailq', 'mailx', 'man', 'mandb', 'manpath', 'md5sum', 'members', 'mkfifo', 'mpstat', 'mtr', 'named-checkconf', 'named-checkzone',
+    'ncal', 'ncat', 'newaliases', 'newgrp', 'nice', 'nl', 'nmap', 'nmcli', 'nohup', 'nping', 'nproc', 'nslookup', 'numfmt', 'oathtool', 'od', 'paste', 'pathchk', 'pgrep',
+    'pidstat', 'pkill', 'pmap', 'pr', 'printenv', 'printf', 'pstree', 'ptx', 'radclient', 'radsniff', 'radtest', 'radwho', 'realpath', 'renice',
+    'reset', 'resolvectl', 'rev', 'rgrep', 'rscryutil', 'rsync', 'sensors', 'seq', 'sg', 'sha1sum', 'sha224sum', 'sha256sum', 'sha384sum', 'sha512sum',
+    'shred', 'shuf', 'smbclient', 'snmpbulkget', 'snmpbulkwalk', 'snmpdelta', 'snmpget', 'snmpgetnext', 'snmpinform', 'snmpset', 'snmpstatus',
+    'snmptable', 'snmptrap', 'snmpwalk', 'split', 'sshpass', 'stat', 'stdbuf', 'strings', 'sum', 'systemd-analyze', 'systemd-id128', 'tac', 'taskset',
+    'tcpdump', 'telnet', 'test', 'timeout', 'top', 'tput', 'tracepath', 'traceroute', 'traceroute6', 'tree', 'truncate', 'tsort', 'tty', 'unexpand',
+    'unlink', 'unzip', 'uptime', 'users', 'vi', 'vim', 'vmstat', 'w', 'watch', 'wg', 'wg-quick', 'whatis', 'whereis', 'which', 'who', 'xfreerdp', 'xxd', 'yes', 'zegrep', 'zfgrep', 'zgrep', 'zip',
+  ],
+  '/usr/sbin': [
+    'addgroup', 'adduser', 'anacron', 'arp', 'chpasswd', 'deluser', 'dmidecode', 'dnsmasq', 'exportfs', 'faillock', 'freeradius', 'groupdel',
+    'groupmod', 'grpck', 'hping3', 'hwinfo', 'ip6tables', 'ip6tables-restore', 'ip6tables-save', 'iptables-restore', 'iptables-save', 'netplan',
+    'nft', 'pwck', 'grpck', 'pwconv', 'pwunconv', 'grpconv', 'grpunconv', 'vipw', 'vigr', 'chgpasswd', 'newusers', 'groupmems', 'radmin', 'rndc', 'sendmail', 'snmpd', 'snmptrapd', 'sshd', 'visudo',
+  ],
+};
+
 /**
  * Canonical on-disk location of each shipped command. A command not listed
  * falls back to `/usr/bin/<name>`, which is where most of them live.
@@ -154,14 +186,17 @@ export function checkDhcpdCriticalFiles(probe: FileProbe): ConfigCheckResult {
  * mean the user removed the file.
  */
 export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(Object.entries(PROGRAMS_BY_DIRECTORY).flatMap(([directory, names]) => names.map((name) => [name, `${directory}/${name}`]))),
   bash: '/bin/bash', sh: '/bin/sh', echo: '/bin/echo', cat: '/bin/cat',
   ls: '/bin/ls', cp: '/bin/cp', mv: '/bin/mv', rm: '/bin/rm', touch: '/bin/touch',
   mkdir: '/bin/mkdir', rmdir: '/bin/rmdir', ln: '/bin/ln', chmod: '/bin/chmod',
-  chown: '/bin/chown', chgrp: '/bin/chgrp', su: '/bin/su', sudo: '/usr/bin/sudo',
+  chown: '/bin/chown', chgrp: '/bin/chgrp', su: '/bin/su', runuser: '/sbin/runuser', sudo: '/usr/bin/sudo',
   chattr: '/usr/bin/chattr', lsattr: '/usr/bin/lsattr',
+  getcap: '/sbin/getcap', setcap: '/sbin/setcap', 'dpkg-statoverride': '/usr/bin/dpkg-statoverride',
+  expiry: '/usr/bin/expiry', wall: '/usr/bin/wall', unix_chkpwd: '/sbin/unix_chkpwd', pam_extrausers_chkpwd: '/sbin/pam_extrausers_chkpwd',
   whoami: '/usr/bin/whoami', head: '/usr/bin/head', tail: '/usr/bin/tail',
   grep: '/bin/grep', sed: '/bin/sed', awk: '/usr/bin/awk', sort: '/usr/bin/sort',
-  uniq: '/usr/bin/uniq', wc: '/usr/bin/wc', cut: '/usr/bin/cut', tr: '/usr/bin/tr',
+  dircolors: '/usr/bin/dircolors', uniq: '/usr/bin/uniq', wc: '/usr/bin/wc', cut: '/usr/bin/cut', tr: '/usr/bin/tr',
   date: '/bin/date', uname: '/bin/uname', hostname: '/bin/hostname',
   ps: '/bin/ps', kill: '/bin/kill', tee: '/usr/bin/tee', find: '/usr/bin/find',
   xargs: '/usr/bin/xargs', tar: '/bin/tar', gzip: '/bin/gzip', curl: '/usr/bin/curl',
@@ -171,7 +206,7 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   // part entiere plutot qu'un alias : c'est lui que l'unite lance, donc
   // c'est sa disparition qui empeche le service de demarrer.
   chronyc: '/usr/bin/chronyc',
-  ntpq: '/usr/bin/ntpq', nsupdate: '/usr/bin/nsupdate', ipsec: '/usr/sbin/ipsec',
+  ntpq: '/usr/bin/ntpq', nsupdate: '/usr/bin/nsupdate',
   chronyd: '/usr/sbin/chronyd',
   lldpd: '/usr/sbin/lldpd', lldpcli: '/usr/sbin/lldpcli',
   timedatectl: '/usr/bin/timedatectl',
@@ -181,23 +216,25 @@ export const STANDARD_BIN_PATHS: Readonly<Record<string, string>> = {
   'ssh-agent': '/usr/bin/ssh-agent', 'ssh-copy-id': '/usr/bin/ssh-copy-id',
   'ssh-keyscan': '/usr/bin/ssh-keyscan',
   sftp: '/usr/bin/sftp', 'sftp-server': '/usr/lib/openssh/sftp-server', ip: '/sbin/ip', ifconfig: '/sbin/ifconfig',
-  netstat: '/bin/netstat', ss: '/usr/sbin/ss', nc: '/usr/bin/nc', fuser: '/usr/bin/fuser', lsof: '/usr/bin/lsof', iptables: '/usr/sbin/iptables', ipset: '/usr/sbin/ipset',
+  netstat: '/bin/netstat', ss: '/bin/ss', nc: '/usr/bin/nc', fuser: '/bin/fuser', lsof: '/usr/bin/lsof', iptables: '/usr/sbin/iptables', ipset: '/usr/sbin/ipset',
   passwd: '/usr/bin/passwd', useradd: '/usr/sbin/useradd', userdel: '/usr/sbin/userdel',
   usermod: '/usr/sbin/usermod', groupadd: '/usr/sbin/groupadd',
   systemctl: '/bin/systemctl', service: '/usr/sbin/service',
-  crontab: '/usr/bin/crontab', 'run-parts': '/bin/run-parts',
+  crontab: '/usr/bin/crontab', 'run-parts': '/usr/bin/run-parts',
   auditctl: '/sbin/auditctl', augenrules: '/sbin/augenrules', auditd: '/sbin/auditd', autrace: '/sbin/autrace', ausearch: '/sbin/ausearch', aureport: '/sbin/aureport',
-  reboot: '/sbin/reboot', shutdown: '/sbin/shutdown', logger: '/usr/bin/logger',
+  reboot: '/sbin/reboot', poweroff: '/sbin/poweroff', halt: '/sbin/halt', shutdown: '/sbin/shutdown', logger: '/usr/bin/logger',
   journalctl: '/bin/journalctl', dmesg: '/bin/dmesg', logrotate: '/usr/sbin/logrotate',
   rsyslogd: '/usr/sbin/rsyslogd',
   // Les outils d'administration vivent dans `sbin` : `which lsmod`
   // doit répondre le même chemin que le `binaryPath` déclaré sur la
   // commande, sinon la machine se contredit sur l'emplacement.
-  lsmod: '/usr/sbin/lsmod', modinfo: '/usr/sbin/modinfo',
-  modprobe: '/usr/sbin/modprobe',
-  swapon: '/usr/sbin/swapon', swapoff: '/usr/sbin/swapoff', mkswap: '/usr/sbin/mkswap',
+  lsmod: '/sbin/lsmod', modinfo: '/sbin/modinfo',
+  modprobe: '/sbin/modprobe',
+  hwclock: '/usr/sbin/hwclock', swapon: '/sbin/swapon', swapoff: '/sbin/swapoff', mkswap: '/sbin/mkswap',
   lid: '/usr/sbin/lid', conntrack: '/usr/sbin/conntrack',
   vsftpd: '/usr/sbin/vsftpd',
+  'fail2ban-client': '/usr/bin/fail2ban-client', ufw: '/usr/sbin/ufw',
+  'unattended-upgrade': '/usr/bin/unattended-upgrade', 'apt-helper': '/usr/lib/apt/apt-helper', 'apt-check': '/usr/lib/update-notifier/apt-check', 'systemd-user-sessions': '/lib/systemd/systemd-user-sessions',
   // The two HTTP servers and their control tool. They are here for two
   // reasons that meet: their systemd units name these paths in
   // `ExecStart` (§F5.10 judges a service on the existence of its
@@ -216,7 +253,13 @@ const COMMAND_AT_PATH: ReadonlyMap<string, string> = new Map(
   Object.entries(STANDARD_BIN_PATHS).map(([name, path]) => [canonicalBinPath(path), name]),
 );
 
-const SHIPPED_STUB_CONTENTS: ReadonlySet<string> = new Set(['#!/bin/sh\n']);
+export const SHIPPED_STUB_CONTENT = '#!/bin/sh\n';
+
+const SHIPPED_STUB_CONTENTS: ReadonlySet<string> = new Set([SHIPPED_STUB_CONTENT]);
+
+export function binaryStubContent(command: string): string {
+  return `#!/bin/bash\n# ${command} binary stub\n`;
+}
 
 export function shippedCommandAt(path: string, content: string | null): string | null {
   if (content === null) return null;
@@ -255,20 +298,6 @@ export function canonicalBinPath(path: string): string {
   return path;
 }
 
-/**
- * Per-command file dependencies, for commands whose own module is not a
- * `LinuxCommand` object to hang a `criticalFiles` field off — the ~269
- * cases still living in `LinuxCommandExecutor`'s switch.
- *
- * Each message is the real tool's, verbatim.
- */
-export const COMMAND_CRITICAL_FILES: Readonly<Record<string, readonly CriticalRequirement[]>> = {
-  sudo: [{
-    path: '/etc/sudoers',
-    onMissing: 'sudo: /etc/sudoers is required',
-  }],
-};
-
 /** What a shell prints when the executable itself is gone (exit 127). */
 export function commandNotFoundMessage(name: string, path: string): string {
   return `bash: ${path}: No such file or directory`;
@@ -305,9 +334,8 @@ export function checkCommandDependencies(
     // lookup used the physical one — same as a real merged-/usr system.
     return { message: commandNotFoundMessage(name, path), exitCode: 127 };
   }
-  const requirements = extra ?? COMMAND_CRITICAL_FILES[name];
-  if (requirements) {
-    const missing = firstMissingRequirement(probe, requirements);
+  if (extra) {
+    const missing = firstMissingRequirement(probe, extra);
     if (missing) return { message: missing, exitCode: 1 };
   }
   return null;

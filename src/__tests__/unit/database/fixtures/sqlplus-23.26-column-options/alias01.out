@@ -1,0 +1,56 @@
+COLUMN	 b ON
+FOLD_BEFORE 1 
+COLUMN	 b ON
+ENTMAP	 OFF
+COLUMN	 b ON
+ENTMAP	 ON
+COLUMN	 b ON
+ENTMAP	 ON
+COLUMN	 a ON
+ALIAS	 aa
+COLUMN	 a ON
+ALIAS	 aa
+
+	 A B
+---------- -
+	 0 b
+********** -
+count	   1
+
+	 1 b
+	   b
+********** -
+count	   2
+
+COLUMN	 b ON
+FOLD_BEFORE 1 
+
+A
+-
+B C
+- -
+a
+b c
+
+SP2-0311: string expected but not found
+Help: https://docs.oracle.com/error-help/db/sp2-0311/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+COLUMN	 b ON
+OLD_VALUE y
+NEW_VALUE x
+SP2-0158: unknown COLUMN JUSTIFY option ""
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+COLUMN	 b ON
+OLD_VALUE y
+NEW_VALUE x
+SP2-0311: string expected but not found
+Help: https://docs.oracle.com/error-help/db/sp2-0311/
+COLUMN	 b ON
+OLD_VALUE y
+NEW_VALUE x
+SP2-0311: string expected but not found
+Help: https://docs.oracle.com/error-help/db/sp2-0311/
+COLUMN	 b ON
+OLD_VALUE y
+NEW_VALUE x

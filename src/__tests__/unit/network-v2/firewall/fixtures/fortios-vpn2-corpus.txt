@@ -1,0 +1,237 @@
+config system console
+set output standard
+end
+config vpn l2tp
+show full
+set status enable
+set status maybe
+set eip 999.9.9.9
+set eip 10.9.0.20
+set sip 10.9.0.10
+set sip 999.9.9.9
+set usrgrp bogus
+set enforce-ipsec-interface enable
+set enforce-ipsec-interface maybe
+get
+unset status
+end
+config vpn pptp
+show full
+set status enable
+set status maybe
+set eip 10.9.1.20
+set sip 10.9.1.10
+set usrgrp bogus
+set ip-mode bogus
+set ip-mode range
+set local-ip 999.9.9.9
+set local-ip 10.9.1.1
+get
+unset status
+end
+config vpn ocvpn
+show full
+set status enable
+set status maybe
+set multipath enable
+set multipath maybe
+set nat enable
+set nat maybe
+set wan-interface bogus
+set wan-interface "port1"
+set ip-allocation-block 999.1.1.1/24
+set ip-allocation-block 10.254.0.0/16
+set role bogus
+set role spoke
+get
+unset status
+unset multipath
+unset nat
+unset wan-interface
+unset ip-allocation-block
+unset role
+end
+config vpn certificate setting
+show full
+set ocsp-status enable
+set ocsp-status maybe
+set ocsp-default-server bogus
+set strict-ocsp-check enable
+set strict-ocsp-check maybe
+set ssl-min-proto-version bogus
+set ssl-min-proto-version TLSv1-2
+set certname-rsa1024 bogus
+set certname-rsa2048 bogus
+set check-ca-cert enable
+set check-ca-cert maybe
+set check-ca-chain enable
+set subject-match bogus
+set subject-match substring
+set cmp-save-extra-certs enable
+set cmp-key-usage-checking enable
+set cert-expire-warning 0
+set cert-expire-warning 999
+set cert-expire-warning 14
+get
+unset ocsp-status
+unset strict-ocsp-check
+unset ssl-min-proto-version
+unset check-ca-cert
+unset check-ca-chain
+unset subject-match
+unset cmp-save-extra-certs
+unset cmp-key-usage-checking
+unset cert-expire-warning
+end
+config vpn certificate crl
+show
+edit "crl1"
+show full
+set crl
+set http-url "http://example.org/a.crl"
+set http-url 12
+set update-vdom bogus
+set source-ip 999.9.9.9
+set source-ip 10.0.0.9
+set update-interval 0
+set update-interval 99999
+next
+delete crl1
+delete nope
+end
+config vpn certificate remote
+show
+edit "rc1"
+show full
+set remote
+set comments "x"
+next
+delete rc1
+delete nope
+end
+config vpn certificate ocsp-server
+show
+edit "o1"
+show full
+set url "http://ocsp.example.org"
+set cert bogus
+set secondary-url "http://ocsp2.example.org"
+set unavail-action bogus
+set unavail-action revoke
+set source-ip 999.9.9.9
+next
+delete o1
+delete nope
+end
+config ftp-proxy explicit
+show full
+set status enable
+set status maybe
+set incoming-port 0
+set incoming-port 70000
+set incoming-port 2121
+set incoming-ip 999.9.9.9
+set incoming-ip 10.0.0.1
+set outgoing-ip 10.0.0.2
+set sec-default-action bogus
+set sec-default-action accept
+set server-data-mode bogus
+set server-data-mode passive
+set ssl enable
+set ssl-cert bogus
+set ssl-dh-bits bogus
+set ssl-dh-bits 2048
+get
+unset status
+unset incoming-port
+unset incoming-ip
+unset outgoing-ip
+unset sec-default-action
+unset server-data-mode
+unset ssl
+unset ssl-dh-bits
+end
+config wanopt settings
+show full
+set host-id bogus
+set host-id "h1"
+set tunnel-ssl-algorithm bogus
+set tunnel-ssl-algorithm high
+set auto-detect-algorithm bogus
+set auto-detect-algorithm off-peer
+get
+unset host-id
+unset tunnel-ssl-algorithm
+unset auto-detect-algorithm
+end
+config wanopt auth-group
+show
+edit "ag1"
+show full
+set auth-method bogus
+set auth-method cert
+set cert bogus
+set peer bogus
+set peer-accept bogus
+set peer-accept any
+set psk
+next
+delete ag1
+delete nope
+end
+config wanopt peer
+show
+edit "p1"
+show full
+set ip 999.9.9.9
+set ip 10.0.0.77
+next
+delete p1
+delete nope
+end
+config waf profile
+show
+edit "w1"
+show full
+set comment "x"
+set external enable
+set external maybe
+config signature
+set credit-card-detection-threshold 0
+set credit-card-detection-threshold 99
+set custom-signature bogus
+end
+config constraint
+config header-length
+set status enable
+set length 0
+set action bogus
+set action block
+set log enable
+set severity bogus
+set severity high
+end
+end
+next
+delete w1
+delete nope
+end
+config report setting
+show full
+set pdf-report enable
+set pdf-report maybe
+set fortiview enable
+set fortiview maybe
+set report-source bogus
+set report-source forward-traffic
+set web-browsing-threshold 0
+set web-browsing-threshold 999
+set top-n 0
+set top-n 99999
+get
+unset pdf-report
+unset fortiview
+unset report-source
+unset web-browsing-threshold
+unset top-n
+end

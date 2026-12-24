@@ -97,7 +97,7 @@ describe('BACKUP refuse ce qu il ne peut pas lire', () => {
     const srv = corrompu();
     rman(srv, ['BACKUP DATABASE;', 'EXIT;']);
     expect(rman(srv, ['LIST BACKUP;', 'EXIT;']))
-      .toContain('no backup found in the repository');
+      .toContain('specification does not match any backup in the repository');
   });
 
   it('un REFUS remplit V$DATABASE_BLOCK_CORRUPTION, pas V$BACKUP_CORRUPTION', () => {

@@ -29,6 +29,7 @@ import { LinuxPC } from '@/network/devices/LinuxPC';
 
 async function labo() {
   const pc = new LinuxPC('linux-pc', 'PC1');
+  await pc.executeCommand('sudo apt-get install -y libpam-pwquality');
   await pc.executeCommand('echo "user:userpw" | sudo chpasswd');
   await pc.executeCommand('sudo useradd -m -s /bin/bash alice');
   await pc.executeCommand('echo "alice:alicepw1" | sudo chpasswd');
@@ -98,11 +99,12 @@ describe('passwd and chpasswd decided by the PAM stack', () => {
     expect(await pc.executeCommand('printf "userpw\\nabc12345\\nabc12345\\n" | passwd')).toContain('passwd: password updated successfully');
   });
 
-  it('chpasswd runs one chauthtok per line and reports an unknown user like shadow-utils', async () => {
+  it('chpasswd runs one chauthtok per line and reports an unknown user through PAM, as chpasswd.c does with use_pam', async () => {
     const { pc, su } = await labo();
     expect(await pc.executeCommand('printf "alice:chpass99\\nghost:whatever\\n" | sudo chpasswd')).toBe([
-      "chpasswd: line 2: user 'ghost' does not exist",
-      'chpasswd: error detected, changes ignored',
+      'chpasswd: (user ghost) pam_chauthtok() failed, error:',
+      'Authentication token manipulation error',
+      'chpasswd: (line 2, user ghost) password not changed',
     ].join('\n'));
     expect(await su('chpass99')).toBe('alice');
   });
@@ -114,7 +116,6 @@ describe('passwd and chpasswd decided by the PAM stack', () => {
       'chpasswd: (user alice) pam_chauthtok() failed, error:',
       'Have exhausted maximum number of retries for service',
       'chpasswd: (line 1, user alice) password not changed',
-      'chpasswd: error detected, changes ignored',
     ].join('\n'));
   });
 

@@ -23,11 +23,10 @@
  * L'AUTORITE — le comportement documente de Windows, LU DE MEMOIRE (aucune
  * transcription n'est atteignable d'ici) : un jeton non eleve ne peut pas
  * ecrire HKLM (« Requested registry access is not allowed. » sous
- * PowerShell) ; `Set-ExecutionPolicy` sans -Scope en LocalMachine echoue par
- * « Access to the registry key 'HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\
- * PowerShell\1\ShellIds\Microsoft.PowerShell' is denied. To change the
- * execution policy for the default (LocalMachine) scope, start Windows
- * PowerShell with the "Run as administrator" option… » ; `net session`
+ * PowerShell) ; `Set-ExecutionPolicy` sans -Scope en LocalMachine echoue parce
+ * que `$PSHOME\powershell.config.json` n'est pas inscriptible (« Access to the
+ * path '…' is denied. », .NET) suivi du conseil de ExecutionPolicyCommands.resx
+ * v7.6.0 (« … start PowerShell with the "Run as administrator" option. ») ; `net session`
  * refuse « System error 5 has occurred. / Access is denied. » (code 2) a un
  * compte non eleve ; `setx /M` « ERROR: Access to the registry path is
  * denied. » ; `whoami /groups` ecrit « Mandatory Label\Medium Mandatory
@@ -179,7 +178,7 @@ describe('execution policy and scripts', () => {
     const { ps } = machine('User');
     const out = await ps('Set-ExecutionPolicy RemoteSigned');
 
-    expect(out).toContain("Access to the registry key 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\PowerShell\\1\\ShellIds\\Microsoft.PowerShell' is denied.");
+    expect(out).toContain("Access to the path 'C:\\Program Files\\PowerShell\\7\\powershell.config.json' is denied.");
     expect(out).toContain('start PowerShell with the "Run as administrator" option');
   });
 

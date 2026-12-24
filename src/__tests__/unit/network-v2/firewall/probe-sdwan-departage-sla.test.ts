@@ -153,9 +153,9 @@ async function laboratoire(options: {
 
   for (const [index, pc] of peers.entries()) {
     const octet = index + 1;
-    await runOn(pc, 'ip link set eth0 up',
-      `ip addr add 10.${octet}.${octet}.10/24 dev eth0`,
-      `ip route add default via 10.${octet}.${octet}.1`);
+    await runOn(pc, 'sudo ip link set eth0 up',
+      `sudo ip addr add 10.${octet}.${octet}.10/24 dev eth0`,
+      `sudo ip route add default via 10.${octet}.${octet}.1`);
   }
 
   return { fw, sh, p1: peers[0], p3: peers[2] };
@@ -188,7 +188,7 @@ describe('le departage entre membres respectant le SLA', () => {
       'set service-sla-tie-break zorglub');
     labo.sh.execute('abort');
 
-    expect(refusal).toContain("value parse error before 'zorglub'");
+    expect(refusal).toContain("command parse error before 'zorglub'");
     expect(refusal).toContain('cfg-order, fib-best-match, input-device');
   }, 25000);
 

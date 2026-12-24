@@ -1,0 +1,34 @@
+rows 1
+insert into t88 (n, n) values (8, 'k')
+                 *
+ERROR at line 1:
+ORA-00957: duplicate column name
+Help: https://docs.oracle.com/error-help/db/ora-00957/
+
+
+insert into t88 (s, n, s) values ('a', 8, 'k')
+                 *
+ERROR at line 1:
+ORA-00957: duplicate column name
+Help: https://docs.oracle.com/error-help/db/ora-00957/
+
+
+insert into t88 (q, s) values (1, 'a')
+                 *
+ERROR at line 1:
+ORA-00904: "Q": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+insert into t88 (s, n) values ('xxxxxxxxxxxxxxx', 1)
+                               *
+ERROR at line 1:
+ORA-12899: value too large for column "SYS"."T88"."S" (actual: 15, maximum: 10)
+Help: https://docs.oracle.com/error-help/db/ora-12899/
+
+
+
+         N S
+---------- ----------
+         7 b
+        15 b

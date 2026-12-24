@@ -63,7 +63,7 @@ export class FirewallPing {
 
   begin(target: string): PingRun | PingRefusal {
     const address = hostAddressOf(target, this.deps);
-    if (address === null) return { refusal: `ping: cannot resolve ${target}: Unknown host` };
+    if (address === null) return { refusal: 'Unable to resolve hostname.' };
     const egress = this.deps.resolve(address);
     if (!egress) return { refusal: PING_NO_ROUTE };
 

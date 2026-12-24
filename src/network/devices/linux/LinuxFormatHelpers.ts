@@ -55,6 +55,8 @@ function formatInterface(port: Port): string {
     isConnected: port.hasCarrier(),
     isDHCP: false,
     counters: port.getCounters(),
+    promiscuous: port.isPromiscuous(),
+    txQueueLen: port.getTxQueueLen(),
     ipv6: port.getIPv6Addresses().map(entry => ({
       address: entry.address.toString(),
       prefixLength: entry.prefixLength,

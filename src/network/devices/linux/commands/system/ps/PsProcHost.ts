@@ -3,6 +3,7 @@ import { buildTask, ttyDeviceNumber } from '../../../process/ProcessTaskBuilder'
 import type { ProcessTask } from '../../../process/ProcessTask';
 import type { LinuxCommandContext } from '../../LinuxCommandContext';
 import type { PsHost, PsTerminal, PsTtyLookup } from './PsHost';
+import { isUtf8Locale, localeCategory } from '../../../locale/LocaleEnvironment';
 
 const HERTZ = 100;
 const PAGE_SIZE_BYTES = 4096;
@@ -68,8 +69,7 @@ export class PsProcHost implements PsHost {
   }
 
   get utf8(): boolean {
-    const locale = this.environ['LC_ALL'] || this.environ['LC_CTYPE'] || this.environ['LANG'] || '';
-    return /utf-?8/i.test(locale);
+    return isUtf8Locale(localeCategory(this.environ, 'LC_CTYPE'));
   }
 
   environment(name: string): string | undefined {

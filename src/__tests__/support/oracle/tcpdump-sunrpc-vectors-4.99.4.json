@@ -1,0 +1,9 @@
+[
+ {
+  "capture": "nfs-cannot-pad-32-bit",
+  "hex": "06050403020101020304050608004500006c0100000040117b7f7f0000017f000001f7f408010058552a45a117560000000000000002000186a3000000020000000400000000000000000000000000000000bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbffffffff2edddddd",
+  "texts": {
+   "default": "IP 127.0.0.1.63476 > 127.0.0.1.2049: NFS request xid 1168185174 80 lookup fh Unknown/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB [cannot pad to 32-bit boundaries] (invalid) [|nfs]"
+  }
+ }
+]

@@ -8,15 +8,18 @@
  * None require system providers.
  */
 
+import { INPUT_STREAM, isMatchInfo, matchInfoRecord, searchedFromOf } from '@/powershell/runtime/matchInfo';
 import type { ICmdlet } from '../ICmdlet';
 import type { CmdletContext } from '../CmdletContext';
 import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { isScriptBlockValue, type PSScriptBlock } from '@/powershell/parser/PSASTNode';
-import { psValueToString } from '@/powershell/runtime/PSExpansion';
+import { psValueToString, withTypeName } from '@/powershell/runtime/PSExpansion';
+import { asHashtable } from '@/powershell/runtime/PSHashtable';
+import { PSRuntimeError } from '@/powershell/runtime/PSRuntimeError';
 import { languageEquals } from '@/powershell/runtime/semantics/PSCompare';
 import { describeScalarType } from '@/powershell/runtime/semantics/PSTypes';
-import { hasWildcard, wildcardMatches } from '@/powershell/runtime/PSWildcard';
-import { formatTable as renderTable, formatList as renderList, type PSObject } from '@/network/devices/windows/PSPipeline';
+import { hasWildcard, wildcardMatches, wildcardToRegex } from '@/powershell/runtime/PSWildcard';
+import { GROUP_INFO_NO_ELEMENT_TYPE, GROUP_INFO_TYPE, formatTable as renderTable, formatList as renderList, type PSObject } from '@/network/devices/windows/PSPipeline';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 import { parentPathOf } from '@/network/devices/windows/windowsPath';
 
@@ -70,8 +73,9 @@ function resolveColumns(raw: PSValue[], sample: PSValue, ctx: CmdletContext): Co
   for (const p of raw) {
     if (typeof p === 'string' || typeof p === 'number') {
       const s = String(p);
-      if (s === '*') {
-        for (const k of sampleKeys) cols.push({ name: k, get: it => pickProp(it, k) });
+      if (hasWildcard(s)) {
+        const pattern = wildcardToRegex(s);
+        for (const k of sampleKeys.filter(key => pattern.test(key))) cols.push({ name: k, get: it => pickProp(it, k) });
       } else {
         cols.push({ name: s, get: it => pickProp(it, s) });
       }
@@ -107,9 +111,15 @@ function stringArgs(pos: PSValue[], named: Record<string, PSValue>, key: string)
 
 // ─── Where-Object ──────────────────────────────────────────────────────────
 
+const COMPARISONS = ['eq', 'ne', 'gt', 'ge', 'lt', 'le', 'like', 'notlike', 'match', 'notmatch', 'contains', 'notcontains', 'in', 'notin'] as const;
+const WHERE_OPERATORS: readonly string[] = [
+  ...COMPARISONS, ...COMPARISONS.map(name => `i${name}`), ...COMPARISONS.map(name => `c${name}`), 'is', 'isnot',
+];
+
 export class WhereObjectCmdlet implements ICmdlet {
   readonly name = 'where-object';
-  readonly parameters = ['FilterScript', 'InputObject', 'Property', 'Value', 'EQ', 'NE', 'GT', 'GE', 'LT', 'LE', 'Like', 'NotLike', 'Match', 'NotMatch', 'Contains', 'NotContains', 'In', 'NotIn', 'Is', 'IsNot', 'Not'] as const;
+  readonly parameters = ['FilterScript', 'InputObject', 'Property', 'Value', 'EQ', 'NE', 'GT', 'GE', 'LT', 'LE', 'Like', 'NotLike', 'Match', 'NotMatch', 'Contains', 'NotContains', 'In', 'NotIn', 'Is', 'IsNot', 'Not',
+    'CEQ', 'CNE', 'CGT', 'CGE', 'CLT', 'CLE', 'CLike', 'CNotLike', 'CMatch', 'CNotMatch', 'CContains', 'CNotContains', 'CIn', 'CNotIn'] as const;
   readonly aliases = ['where', '?'] as const;
 
   execute(ctx: CmdletContext): PSValue {
@@ -136,11 +146,9 @@ export class WhereObjectCmdlet implements ICmdlet {
       propNamed ? ctx.named['property'] : (ctx.positional[0] ?? ''));
     if (!prop) return input;
 
-    const OPS = ['eq','ne','gt','ge','lt','le','like','notlike','match',
-      'notmatch','contains','notcontains','in','notin','is','isnot'] as const;
     let op: string | null = null;
     let rhs: PSValue = undefined;
-    for (const o of OPS) {
+    for (const o of WHERE_OPERATORS) {
       if (ctx.named[o] === undefined) continue;
       op = o;
       const v = ctx.named[o];
@@ -154,70 +162,8 @@ export class WhereObjectCmdlet implements ICmdlet {
     // `-Not` switch, or a bare property name → truthiness test.
     const notSwitch = ctx.named['not'] === true;
 
-    const lp = prop.toLowerCase();
-    const pick = (item: PSValue): PSValue => {
-      if (item !== null && typeof item === 'object' && !Array.isArray(item)) {
-        const rec = item as Record<string, PSValue>;
-        const k = Object.keys(rec).find(x => x.toLowerCase() === lp);
-        return k !== undefined ? rec[k] : undefined;
-      }
-      // Intrinsic members on primitives/arrays (`Where-Object Length -GE 2`).
-      if (typeof item === 'string') {
-        if (lp === 'length') return item.length;
-      }
-      if (Array.isArray(item)) {
-        if (lp === 'length' || lp === 'count') return (item as PSValue[]).length;
-      }
-      return undefined;
-    };
-
-    if (!op) {
-      return input.filter(item => {
-        const v = pick(item);
-        return notSwitch ? !isTruthy(v) : isTruthy(v);
-      });
-    }
-
-    return input.filter(item => compare(pick(item), op!, rhs));
-  }
-}
-
-/** Loose, PowerShell-style comparison for the Where-Object/-operator form. */
-function compare(actual: PSValue, op: string, expected: PSValue): boolean {
-  const aNum = Number(actual);
-  const eNum = Number(expected);
-  const bothNum = !Number.isNaN(aNum) && !Number.isNaN(eNum)
-    && actual !== null && actual !== '' && expected !== null && expected !== '';
-  const aStr = actual === null || actual === undefined ? '' : String(actual);
-  const eStr = expected === null || expected === undefined ? '' : String(expected);
-  const ci = (s: string) => s.toLowerCase();
-  const wild = (pat: string) =>
-    new RegExp('^' + pat.replace(/[.+^${}()|[\]\\]/g, '\\$&')
-      .replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i');
-
-  switch (op) {
-    case 'eq':   return bothNum ? aNum === eNum : ci(aStr) === ci(eStr);
-    case 'ne':   return bothNum ? aNum !== eNum : ci(aStr) !== ci(eStr);
-    case 'gt':   return bothNum ? aNum >  eNum : aStr >  eStr;
-    case 'ge':   return bothNum ? aNum >= eNum : aStr >= eStr;
-    case 'lt':   return bothNum ? aNum <  eNum : aStr <  eStr;
-    case 'le':   return bothNum ? aNum <= eNum : aStr <= eStr;
-    case 'like':     return wild(eStr).test(aStr);
-    case 'notlike':  return !wild(eStr).test(aStr);
-    case 'match':    return new RegExp(eStr, 'i').test(aStr);
-    case 'notmatch': return !new RegExp(eStr, 'i').test(aStr);
-    case 'contains':    return Array.isArray(actual)
-      ? (actual as PSValue[]).some(x => ci(String(x)) === ci(eStr)) : ci(aStr) === ci(eStr);
-    case 'notcontains': return !(Array.isArray(actual)
-      ? (actual as PSValue[]).some(x => ci(String(x)) === ci(eStr)) : ci(aStr) === ci(eStr));
-    case 'in':   return Array.isArray(expected)
-      ? (expected as PSValue[]).some(x => ci(String(x)) === ci(aStr)) : ci(aStr) === ci(eStr);
-    case 'notin':return !(Array.isArray(expected)
-      ? (expected as PSValue[]).some(x => ci(String(x)) === ci(aStr)) : ci(aStr) === ci(eStr));
-    case 'is':   return typeof actual === eStr.toLowerCase()
-      || (eStr.toLowerCase().includes('int') && bothNum);
-    case 'isnot':return !(typeof actual === eStr.toLowerCase());
-    default:     return false;
+    if (!op) return input.filter(item => isTruthy(ctx.memberOf(item, prop)) !== notSwitch);
+    return input.filter(item => isTruthy(ctx.applyOperator(`-${op}`, ctx.memberOf(item, prop), rhs ?? null)));
   }
 }
 
@@ -377,7 +323,9 @@ export class SelectObjectCmdlet implements ICmdlet {
       return expanded.length === 1 ? expanded[0] : expanded;
     }
 
-    if (rawProps.length === 0) return items;
+    const excluded = flattenProps(toArray(ctx.named['excludeproperty'] ?? [])).map(psValueToString);
+    if (rawProps.length === 0 && excluded.length === 0) return items;
+    if (rawProps.length === 0) rawProps.push('*');
 
     // Build a column plan in the ORDER the user listed them — string
     // props and calculated props interleaved (real PowerShell keeps
@@ -391,8 +339,9 @@ export class SelectObjectCmdlet implements ICmdlet {
     const cols: Col[] = [];
     for (const p of rawProps) {
       if (typeof p === 'string') {
-        if (p === '*') {
-          for (const k of sampleKeys) cols.push({ kind: 'prop', name: k });
+        if (hasWildcard(p)) {
+          const matching = sampleKeys.filter((key) => wildcardToRegex(p).test(key) && !cols.some(({ name }) => name === key));
+          for (const name of matching) cols.push({ kind: 'prop', name });
         } else {
           cols.push({ kind: 'prop', name: p });
         }
@@ -404,10 +353,11 @@ export class SelectObjectCmdlet implements ICmdlet {
       }
     }
 
+    const kept = cols.filter(({ name }) => !excluded.some((pattern) => wildcardMatches(pattern, name)));
     return items.map(item => {
       const src = item as Record<string, PSValue>;
       const out: Record<string, PSValue> = {};
-      for (const col of cols) {
+      for (const col of kept) {
         if (col.kind === 'prop') {
           const key = Object.keys(src).find(k => k.toLowerCase() === col.name.toLowerCase()) ?? col.name;
           out[key] = src[key] ?? null;
@@ -421,6 +371,30 @@ export class SelectObjectCmdlet implements ICmdlet {
 }
 
 // ─── Sort-Object ──────────────────────────────────────────────────────────
+
+function keyOfItem(ctx: CmdletContext, item: PSValue, keyArg: PSValue): PSValue {
+  if (keyArg === null || keyArg === undefined) return item;
+  if (typeof keyArg === 'object' && (keyArg as Record<string, unknown>).type === 'ScriptBlock') {
+    return ctx.invokeBlock(keyArg as PSScriptBlock, item);
+  }
+  const prop = psValueToString(keyArg);
+  if (item !== null && typeof item === 'object' && !Array.isArray(item)) {
+    const rec = item as Record<string, PSValue>;
+    const k = Object.keys(rec).find(x => x.toLowerCase() === prop.toLowerCase());
+    return k !== undefined ? rec[k] : null;
+  }
+  if (typeof item === 'string' && prop.toLowerCase() === 'length') return item.length;
+  if (Array.isArray(item) && (prop.toLowerCase() === 'length' || prop.toLowerCase() === 'count')) return (item as PSValue[]).length;
+  return item;
+}
+
+function compareKeys(first: PSValue, second: PSValue, ignoreCase: boolean): number {
+  const a = Number(first), b = Number(second);
+  const numeric = !isNaN(a) && !isNaN(b) && first !== null && first !== '' && second !== null && second !== '';
+  if (numeric) return a - b;
+  const left = String(first ?? ''), right = String(second ?? '');
+  return ignoreCase ? left.toLowerCase().localeCompare(right.toLowerCase()) : left.localeCompare(right);
+}
 
 export class SortObjectCmdlet implements ICmdlet {
   readonly name = 'sort-object';
@@ -441,32 +415,8 @@ export class SortObjectCmdlet implements ICmdlet {
       : (ctx.positional.length ? flattenProps(ctx.positional) : []);
     const keyArgs: PSValue[] = keysRaw.length ? keysRaw : [null];
 
-    const keyVal = (item: PSValue, keyArg: PSValue): PSValue => {
-      if (keyArg === null || keyArg === undefined) return item;
-      if (typeof keyArg === 'object' && (keyArg as Record<string, unknown>).type === 'ScriptBlock') {
-        return ctx.invokeBlock(keyArg as PSScriptBlock, item);
-      }
-      const prop = psValueToString(keyArg);
-      if (item !== null && typeof item === 'object' && !Array.isArray(item)) {
-        const rec = item as Record<string, PSValue>;
-        const k = Object.keys(rec).find(x => x.toLowerCase() === prop.toLowerCase());
-        return k !== undefined ? rec[k] : null;
-      }
-      if (typeof item === 'string' && prop.toLowerCase() === 'length') return item.length;
-      if (Array.isArray(item) && (prop.toLowerCase() === 'length' || prop.toLowerCase() === 'count'))
-        return (item as PSValue[]).length;
-      return item;
-    };
-
-    const cmp1 = (av: PSValue, bv: PSValue): number => {
-      const an = Number(av), bn = Number(bv);
-      const bothNum = !isNaN(an) && !isNaN(bn)
-        && av !== null && av !== '' && bv !== null && bv !== '';
-      if (bothNum) return an - bn;
-      const as = String(av ?? ''), bs = String(bv ?? '');
-      return ci ? as.toLowerCase().localeCompare(bs.toLowerCase())
-                : as.localeCompare(bs);
-    };
+    const keyVal = (item: PSValue, keyArg: PSValue): PSValue => keyOfItem(ctx, item, keyArg);
+    const cmp1 = (av: PSValue, bv: PSValue): number => compareKeys(av, bv, ci);
 
     // Stable multi-key sort (PowerShell's Sort-Object is stable).
     const sorted = input
@@ -544,42 +494,75 @@ export class MeasureObjectCmdlet implements ICmdlet {
 
 // ─── Group-Object ─────────────────────────────────────────────────────────
 
+interface KeyedGroup {
+  readonly keys: readonly PSValue[];
+  readonly members: PSValue[];
+}
+
+function keyType(value: PSValue): string | null {
+  return value === null || value === undefined ? null : describeScalarType(value)?.fullName ?? typeof value;
+}
+
+function haveOneTypePerKey(groups: readonly KeyedGroup[]): boolean {
+  return (groups[0]?.keys ?? []).every((_, index) => {
+    const types = new Set(groups.map(group => keyType(group.keys[index])).filter(type => type !== null));
+    return types.size <= 1;
+  });
+}
+
 export class GroupObjectCmdlet implements ICmdlet {
   readonly name = 'group-object';
+  readonly displayName = 'Group-Object';
   readonly parameters = ['Property', 'InputObject', 'NoElement', 'AsHashTable', 'AsString', 'CaseSensitive', 'Culture'] as const;
   readonly aliases = ['group'] as const;
 
   execute(ctx: CmdletContext): PSValue {
-    const input = toArray(ctx.pipeInput);
-    const noElement = isTruthy(ctx.named['noelement'] ?? false);
-
-    const keyArg = ctx.named['property'] ?? ctx.positional[0];
-    const sb = isScriptBlockValue(keyArg) ? (keyArg as PSScriptBlock) : null;
-    const props = sb ? [] : stringArgs(ctx.positional, ctx.named, 'property');
-
-    const keyOf = (item: PSValue): string => {
-      if (sb) return psValueToString(ctx.invokeBlock(sb, item));
-      if (props.length === 0) return psValueToString(item);
-      // Multi-property keys join with ", " (matches real Group-Object).
-      const rec = item as Record<string, PSValue>;
-      return props.map(p => {
-        const k = Object.keys(rec).find(x => x.toLowerCase() === p.toLowerCase());
-        return psValueToString(k ? rec[k] : null);
-      }).join(', ');
-    };
-
-    const groups: Record<string, PSValue[]> = {};
-    for (const item of input) {
-      const key = keyOf(item);
-      if (!groups[key]) groups[key] = [];
-      groups[key].push(item);
+    const input = toArray(ctx.pipeInput ?? ctx.named['inputobject']).filter(item => item !== null && item !== undefined);
+    const keyArgs = flattenProps(ctx.named['property'] !== undefined ? toArray(ctx.named['property']) : ctx.positional);
+    const asHashtableWanted = isTruthy(ctx.named['ashashtable'] ?? false);
+    const asString = isTruthy(ctx.named['asstring'] ?? false);
+    if (input.length === 0) return [];
+    if (asString && !asHashtableWanted) {
+      throw new PSRuntimeError('The command cannot be run because the AsString parameter requires that you specify the AsHashtable parameter.', 'System.ArgumentException');
+    }
+    if (asHashtableWanted && !asString && keyArgs.length > 1) {
+      throw new PSRuntimeError('The command cannot be run because using the AsHashTable parameter with more than one property requires adding the AsString parameter.', 'System.ArgumentException');
     }
 
-    return Object.entries(groups).map(([k, v]) => {
-      const obj: Record<string, PSValue> = { Name: k, Count: v.length };
-      if (!noElement) obj['Group'] = v;
-      return obj;
-    });
+    const groups = this.grouped(ctx, input, keyArgs.length === 0 ? [null] : keyArgs, !isTruthy(ctx.named['casesensitive'] ?? false));
+    const nameOf = (group: KeyedGroup): string => group.keys.map(psValueToString).join(', ');
+    if (asHashtableWanted) return asHashtable(Object.fromEntries(groups.map(group => [nameOf(group), group.members]))) as PSValue;
+
+    const noElement = isTruthy(ctx.named['noelement'] ?? false);
+    return groups.map(group => withTypeName({
+      Values: [...group.keys], Count: group.members.length, Group: noElement ? [] : group.members, Name: nameOf(group),
+    }, noElement ? GROUP_INFO_NO_ELEMENT_TYPE : GROUP_INFO_TYPE));
+  }
+
+  private grouped(ctx: CmdletContext, input: readonly PSValue[], keyArgs: readonly PSValue[], ignoreCase: boolean): KeyedGroup[] {
+    const compare = (a: KeyedGroup, b: KeyedGroup): number => {
+      for (let index = 0; index < a.keys.length; index++) {
+        const order = compareKeys(a.keys[index], b.keys[index], ignoreCase);
+        if (order !== 0) return order;
+      }
+      return 0;
+    };
+    const groups: KeyedGroup[] = [];
+    const byText = new Map<string, KeyedGroup>();
+    for (const item of input) {
+      const keys = keyArgs.map(keyArg => keyOfItem(ctx, item, keyArg));
+      const joined = keys.map(psValueToString).join(GROUP_KEY_DELIMITER);
+      const text = ignoreCase ? joined.toLowerCase() : joined;
+      const known = byText.get(text);
+      if (known !== undefined) {
+        known.members.push(item);
+        continue;
+      }
+      const group: KeyedGroup = { keys, members: [item] };
+      groups.push(group);
+      byText.set(text, group);
+    }
+    return haveOneTypePerKey(groups) ? groups.sort(compare) : groups;
   }
 }
 
@@ -750,6 +733,7 @@ export class CompareObjectCmdlet implements ICmdlet {
 interface MatchSource {
   readonly path: string;
   readonly lines: readonly string[];
+  readonly filtered?: readonly (Record<string, PSValue> | undefined)[];
 }
 
 function patternList(value: PSValue): string[] {
@@ -792,10 +776,12 @@ function fileSources(ctx: CmdletContext, paths: readonly string[]): MatchSource[
 
 function pipelineSources(ctx: CmdletContext, input: readonly PSValue[]): MatchSource[] {
   const lines: string[] = [];
+  const filtered: (Record<string, PSValue> | undefined)[] = [];
   const sources: MatchSource[] = [];
   const flush = (): void => {
-    if (lines.length > 0) sources.push({ path: 'InputStream', lines: [...lines] });
+    if (lines.length > 0) sources.push({ path: INPUT_STREAM, lines: [...lines], filtered: [...filtered] });
     lines.length = 0;
+    filtered.length = 0;
   };
   for (const item of input) {
     const fullName = item !== null && typeof item === 'object' && !Array.isArray(item)
@@ -804,7 +790,9 @@ function pipelineSources(ctx: CmdletContext, input: readonly PSValue[]): MatchSo
       flush();
       sources.push(...fileSources(ctx, [fullName]));
     } else {
-      lines.push(psValueToString(item));
+      const match = isMatchInfo(item) ? item : undefined;
+      lines.push(match === undefined ? psValueToString(item) : psValueToString(match.Line));
+      filtered.push(match);
     }
   }
   flush();
@@ -813,7 +801,7 @@ function pipelineSources(ctx: CmdletContext, input: readonly PSValue[]): MatchSo
 
 export class SelectStringCmdlet implements ICmdlet {
   readonly name = 'select-string';
-  readonly parameters = ['Pattern', 'Path', 'LiteralPath', 'InputObject', 'SimpleMatch', 'CaseSensitive', 'Quiet', 'List', 'NotMatch', 'AllMatches', 'Context'] as const;
+  readonly parameters = ['Pattern', 'Path', 'LiteralPath', 'InputObject', 'SimpleMatch', 'CaseSensitive', 'Quiet', 'List', 'NotMatch', 'AllMatches', 'Context', 'Raw', 'NoEmphasis'] as const;
   readonly parameterValues = { Path: 'path', LiteralPath: 'path' } as const;
   readonly aliases = ['sls'] as const;
 
@@ -827,6 +815,8 @@ export class SelectStringCmdlet implements ICmdlet {
     const allMatches = isTruthy(ctx.named['allmatches'] ?? false);
     const firstOnly = isTruthy(ctx.named['list'] ?? false);
     const quiet = isTruthy(ctx.named['quiet'] ?? false);
+    const raw = isTruthy(ctx.named['raw'] ?? false);
+    const searchedFrom = ctx.providers.filesystem?.getCwd() ?? '';
     const context = contextWindow(ctx.named['context'] ?? 0);
 
     const flags = caseSensitive ? 'g' : 'gi';
@@ -857,11 +847,18 @@ export class SelectStringCmdlet implements ICmdlet {
         }
         if (hit === notMatch) return;
         sourceMatched = true;
-        results.push({
+        const earlier = source.filtered?.[index];
+        if (earlier !== undefined) {
+          results.push(matchInfoRecord({
+            ...earlier, IgnoreCase: !caseSensitive, Pattern: patterns.join(','), Matches: notMatch ? [] : found,
+          }, searchedFromOf(earlier)));
+          return;
+        }
+        results.push(matchInfoRecord({
           IgnoreCase: !caseSensitive,
           LineNumber: index + 1,
           Line: line,
-          Filename: source.path === 'InputStream' ? 'InputStream' : source.path.slice(source.path.lastIndexOf('\\') + 1),
+          Filename: source.path === INPUT_STREAM ? INPUT_STREAM : source.path.slice(source.path.lastIndexOf('\\') + 1),
           Path: source.path,
           Pattern: patterns.join(','),
           Context: context.before > 0 || context.after > 0
@@ -871,11 +868,11 @@ export class SelectStringCmdlet implements ICmdlet {
             }
             : null,
           Matches: notMatch ? [] : found,
-        });
+        }, searchedFrom));
       });
     }
     if (quiet) return results.length > 0;
-    return results;
+    return raw ? results.map(match => match.Line) : results;
   }
 }
 

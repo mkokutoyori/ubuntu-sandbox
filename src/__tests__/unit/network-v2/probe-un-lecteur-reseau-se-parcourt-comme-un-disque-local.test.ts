@@ -423,9 +423,9 @@ describe('PowerShell navigates the same drive', () => {
   it('refuses what the share refuses, and changes nothing on the server', async () => {
     const { shell, disk } = await powershell('alice', 'Y');
     expect(await shell.run('Get-Content Y:\\doc.txt')).toBe('hello from srv1');
-    expect(await shell.run('Set-Content Y:\\new.txt hi')).toContain(DENIED);
-    expect(await shell.run('New-Item Y:\\d -ItemType Directory')).toContain(DENIED);
-    expect(await shell.run('Remove-Item Y:\\doc.txt')).toContain(DENIED);
+    expect(await shell.run('Set-Content Y:\\new.txt hi')).toBe("Set-Content: Access to the path 'Y:\\new.txt' is denied.");
+    expect(await shell.run('New-Item Y:\\d -ItemType Directory')).toBe("New-Item: Access to the path 'Y:\\d' is denied.");
+    expect(await shell.run('Remove-Item Y:\\doc.txt')).toBe("Remove-Item: Cannot remove item Y:\\doc.txt: Access to the path 'Y:\\doc.txt' is denied.");
     expect(disk.listDirectory(SHARE).map(entry => entry.name)).toEqual(['sub', 'doc.txt']);
   });
 

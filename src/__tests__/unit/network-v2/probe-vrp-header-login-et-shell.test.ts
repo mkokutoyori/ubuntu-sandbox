@@ -71,7 +71,8 @@ for (const kind of CLASSES) {
       const text = (await connect()).transcript;
       const beforePassword = text.slice(0, text.indexOf("'s password"));
       expect(beforePassword).toContain('Acces reserve');
-      expect(text).not.toContain('"');
+      expect(text).not.toContain('"Acces reserve');
+      expect(text).not.toContain('Acces reserve"');
       expect(text.match(/Acces reserve/g)?.length).toBe(1);
     });
 

@@ -1,3 +1,4 @@
+import { strerror } from '@/network/core/Errno';
 import { applyMode, compileMode } from '../ChmodMode';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, displayedComponent, type ShellContext } from '../LinuxFileCommands';
@@ -55,7 +56,7 @@ export function runMkdir(ctx: ShellContext, args: readonly string[]): CoreutilsR
     if (verbose) streams.stdout(`mkdir: created directory ${quoteShell(shown)}\n`);
   };
   const fail = (shown: string, reason: string): void => {
-    streams.diagnostic(`mkdir: cannot create directory ${quoteShell(shown)}: ${reason}`);
+    streams.diagnostic(`mkdir: cannot create directory ${quoteLocale(shown)}: ${reason}`);
     streams.exitCode = 1;
   };
   for (const operand of operands) {
@@ -79,18 +80,19 @@ export function runMkdir(ctx: ShellContext, args: readonly string[]): CoreutilsR
         fail(segments.slice(0, Math.max(1, segments.length - depth)).join('/'), 'Not a directory');
         continue;
       }
-      if (ctx.uid !== 0) {
-        let ancestor = path.parent();
-        while (!ancestor.exists() && ancestor.value !== '/') ancestor = ancestor.parent();
-        if (!ancestor.isWritableDir()) { fail(operand, 'Permission denied'); continue; }
-      }
       const missing: string[] = [];
       for (let probe = absPath; probe !== '/' && !ctx.vfs.exists(probe); probe = probe.slice(0, probe.lastIndexOf('/')) || '/') missing.unshift(probe);
+      if (ctx.uid !== 0 && !ctx.vfs.path(missing[0], '/', actor).parent().isWritableDir()) {
+        fail(displayedComponent(operand, absPath, missing, missing[0]), 'Permission denied');
+        continue;
+      }
       let blocked = false;
       for (const component of missing) {
         const last = component === absPath;
         const parentType = ctx.vfs.getType(component.slice(0, component.lastIndexOf('/')) || '/');
         if (parentType !== 'directory') { fail(operand, 'Not a directory'); blocked = true; break; }
+        const frozen = ctx.vfs.mayCreate(component);
+        if (frozen !== null) { fail(operand, strerror(frozen)); blocked = true; break; }
         ctx.vfs.mkdir(component, last ? finalMode : defaultMode | INTERMEDIATE_BITS, ctx.uid, ctx.gid);
         say(displayedComponent(operand, absPath, missing, component));
       }
@@ -100,6 +102,8 @@ export function runMkdir(ctx: ShellContext, args: readonly string[]): CoreutilsR
     if (ctx.vfs.exists(absPath) || path.lexists()) { fail(operand, 'File exists'); continue; }
     const parentNode = path.parent().inode();
     if (parentNode !== null && parentNode.type !== 'directory') { fail(operand, 'Not a directory'); continue; }
+    const frozen = ctx.vfs.mayCreate(absPath);
+    if (frozen !== null) { fail(operand, strerror(frozen)); continue; }
     if (ctx.uid !== 0 && path.parent().inode() && !path.parent().isWritableDir()) { fail(operand, 'Permission denied'); continue; }
     if (!ctx.vfs.mkdir(absPath, finalMode, ctx.uid, ctx.gid)) {
       if (ctx.vfs.freeInodes() === 0) { fail(operand, 'No space left on device'); continue; }

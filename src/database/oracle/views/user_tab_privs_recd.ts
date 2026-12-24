@@ -18,7 +18,7 @@ registerView({
       const grantor = ((p as { grantor?: string }).grantor ?? p.objectSchema ?? 'SYS').toUpperCase();
       rows.push([
         p.objectSchema ?? 'SYS', p.objectName ?? '', grantor, p.privilege,
-        p.grantable ? 'YES' : 'NO', 'NO', 'TABLE', 'NO',
+        p.grantable ? 'YES' : 'NO', 'NO', 'NO', 'TABLE', 'NO',
       ]);
     }
     return queryResult(
@@ -29,7 +29,8 @@ registerView({
         col.str('PRIVILEGE', 40),
         col.str('GRANTABLE', 3),
         col.str('HIERARCHY', 3),
-        col.str('OBJECT_TYPE', 23),
+        col.str('COMMON', 3),
+        col.str('TYPE', 24),
         col.str('INHERITED', 3),
       ],
       rows,

@@ -4,7 +4,7 @@
  * Backed by concrete classes for each kind. Populated by
  * `DBMS_STATS` package routines (GATHER_TABLE_STATS / GATHER_SCHEMA_STATS).
  *
- * The classes hold every column DBA_TAB_STATISTICS / DBA_COL_STATISTICS /
+ * The classes hold every column DBA_TAB_STATISTICS / DBA_TAB_COL_STATISTICS /
  * DBA_TAB_HISTOGRAMS surface, even when the simulator does not compute
  * them yet (e.g. CLUSTER_FACTOR, BLEVEL) — defaults match Oracle's
  * "freshly gathered" appearance.
@@ -12,9 +12,15 @@
 
 
 
+import { indexOwnerOf, indexedTableSchemaOf } from '../../engine/storage/BaseStorage';
+import type { CellValue, IndexMeta, StorageRow, TableMeta } from '../../engine/storage/BaseStorage';
 import type { OracleStorage } from '../OracleStorage';
 import { hostNowDate } from '../time/OracleHostClock';
-import { blocksOfRows } from '../storage/BlockModel';
+import { allocateExtents, allocatePartitionExtents, BLOCK_HEADER_BYTES, indexLeafBlocks, ROW_SLOT_BYTES, rowsPerBlock, storedValueLength, tableDataBlocks, tableHighWaterBlocks } from '../storage/BlockModel';
+import { locatePartition } from '../partitioning/PartitionRouter';
+import { columnStatisticsInternalHex, compareColumnValues } from './ColumnValueEncoding';
+
+const PARTITION_EXTENT_OVERHEAD_BLOCKS = 18;
 
 export type HistogramKind = 'NONE' | 'FREQUENCY' | 'HEIGHT BALANCED' | 'HYBRID' | 'TOP-FREQUENCY';
 
@@ -52,7 +58,54 @@ export class ColumnStatistics {
     readonly histogram: HistogramKind,
     readonly lastAnalyzed: Date,
     readonly sampleSize: number,
+    readonly analyzed: boolean = false,
   ) {}
+}
+
+export function histogramSizeFor(methodOpt: string | undefined, column: string, all: readonly string[], indexed: readonly string[]): number {
+  const text = (methodOpt ?? '').toUpperCase().trim();
+  if (text === '') return 1;
+  const upper = column.toUpperCase();
+  let size = 1;
+  for (const clause of text.split(/\bFOR\b/).map(part => part.trim()).filter(Boolean)) {
+    const all_ = /^ALL\s+(?:INDEXED\s+|HIDDEN\s+)?COLUMNS\b\s*(?:SIZE\s+(\w+))?/.exec(clause);
+    const wanted = (token: string | undefined): number => (token === undefined ? 75 : token === 'AUTO' || token === 'SKEWONLY' ? 1 : token === 'REPEAT' ? 1 : Number(token));
+    if (all_ !== null) {
+      const indexedOnly = /^ALL\s+INDEXED/.test(clause);
+      if (!indexedOnly || indexed.some(name => name.toUpperCase() === upper)) size = wanted(all_[1]);
+      continue;
+    }
+    const listed = /^COLUMNS\s+(.*)$/.exec(clause);
+    if (listed !== null) {
+      let current = 75;
+      for (const token of listed[1].split(/\s+/)) {
+        if (token === 'SIZE') continue;
+        if (/^\d+$/.test(token) || ['AUTO', 'SKEWONLY', 'REPEAT'].includes(token)) { current = wanted(token); continue; }
+        if (token.replace(/[",]/g, '') === upper && all.some(name => name.toUpperCase() === upper)) size = current;
+      }
+      const sized = /\bSIZE\s+(\w+)\s*$/.exec(listed[1]);
+      if (sized !== null && listed[1].split(/\s+/).filter(token => token.replace(/[",]/g, '') === upper).length > 0) size = wanted(sized[1]);
+    }
+  }
+  return Number.isFinite(size) ? Math.min(254, size) : 1;
+}
+
+export function buildHistogram(values: readonly CellValue[], size: number): { kind: HistogramKind; buckets: { endpoint: number; value: string }[] } | null {
+  const non = values.filter(v => v !== null && v !== undefined).sort(compareColumnValues);
+  if (non.length === 0) return null;
+  const counts: { value: CellValue; count: number }[] = [];
+  for (const v of non) {
+    const last = counts[counts.length - 1];
+    if (last !== undefined && compareColumnValues(last.value, v) === 0) last.count++; else counts.push({ value: v, count: 1 });
+  }
+  if (counts.length <= size) {
+    let running = 0;
+    return { kind: 'FREQUENCY', buckets: counts.map(entry => ({ endpoint: (running += entry.count), value: String(entry.value) })) };
+  }
+  const per = non.length / size;
+  const buckets: { endpoint: number; value: string }[] = [{ endpoint: 0, value: String(non[0]) }];
+  for (let i = 1; i <= size; i++) buckets.push({ endpoint: i, value: String(non[Math.min(non.length - 1, Math.ceil(i * per) - 1)]) });
+  return { kind: 'HYBRID', buckets };
 }
 
 export class HistogramBucket {
@@ -83,101 +136,228 @@ export class IndexStatistics {
   ) {}
 }
 
+export interface UnloadedStatistics {
+  readonly table: TableStatistics;
+  readonly columns: readonly ColumnStatistics[];
+  readonly indexes: readonly IndexStatistics[];
+  readonly histograms: readonly HistogramBucket[];
+}
+
+export interface PartitionStatistics {
+  readonly owner: string;
+  readonly tableName: string;
+  readonly partitionName: string;
+  readonly position: number;
+  readonly numRows: number;
+  readonly blocks: number;
+  readonly avgRowLen: number;
+  readonly sampleSize: number;
+  readonly lastAnalyzed: Date;
+}
+
+export interface TableModifications {
+  inserts: number;
+  updates: number;
+  deletes: number;
+  timestamp: Date;
+}
+
 export class StatisticsManager {
   private tableStats = new Map<string, TableStatistics>();
   private columnStats = new Map<string, ColumnStatistics>();
   private histogramBuckets: HistogramBucket[] = [];
   private indexStats = new Map<string, IndexStatistics>();
+  private modifications = new Map<string, TableModifications>();
+  private partitionStats = new Map<string, PartitionStatistics[]>();
+  private partitionIndexStats = new Map<string, { partitionName: string; position: number; stats: IndexStatistics }[]>();
+  private partitionColumnStats = new Map<string, { partitionName: string; position: number; stats: ColumnStatistics }[]>();
+
+  private lockedStatistics = new Map<string, Set<'DATA' | 'CACHE'>>();
 
   constructor(private readonly storage: OracleStorage) {}
 
+  lockedStattype(owner: string, tableName: string): 'ALL' | 'DATA' | 'CACHE' | null {
+    const locked = this.lockedStatistics.get(`${owner.toUpperCase()}.${tableName.toUpperCase()}`);
+    if (locked === undefined || locked.size === 0) return null;
+    return locked.size === 2 ? 'ALL' : [...locked][0];
+  }
+
+  lockStatistics(owner: string, tableName: string, stattype: 'ALL' | 'DATA' | 'CACHE'): void {
+    const key = `${owner.toUpperCase()}.${tableName.toUpperCase()}`;
+    const locked = this.lockedStatistics.get(key) ?? new Set<'DATA' | 'CACHE'>();
+    for (const kind of stattype === 'ALL' ? (['DATA', 'CACHE'] as const) : [stattype]) locked.add(kind);
+    this.lockedStatistics.set(key, locked);
+  }
+
+  unlockStatistics(owner: string, tableName: string, stattype: 'ALL' | 'DATA' | 'CACHE'): void {
+    const key = `${owner.toUpperCase()}.${tableName.toUpperCase()}`;
+    const locked = this.lockedStatistics.get(key);
+    if (locked === undefined) return;
+    for (const kind of stattype === 'ALL' ? (['DATA', 'CACHE'] as const) : [stattype]) locked.delete(kind);
+    if (locked.size === 0) this.lockedStatistics.delete(key);
+  }
+
   // ── DBMS_STATS surface ─────────────────────────────────────────
+
+  private indexStatisticsOf(
+    owner: string, idx: IndexMeta, meta: TableMeta, rows: readonly StorageRow[], avgRowLen: number, now: Date, sampleRatio: number,
+  ): IndexStatistics {
+    const colIndices = idx.columns.map((cn) => meta.columns.findIndex((c) => c.name.toUpperCase() === cn.toUpperCase()));
+    const keyTuples = rows.map((r) => colIndices.map((ci) => ci >= 0 ? String(r[ci] ?? '') : '').join('\x00'));
+    const distinctKeys = idx.unique ? rows.length : Math.max(1, new Set(keyTuples).size);
+    const keyLength = rows.length === 0 ? 0 : Math.round(rows.slice(0, 500).reduce((sum, r) => sum + colIndices.reduce((inner, ci) => inner + (ci >= 0 ? storedValueLength(r[ci], meta.columns[ci].dataType.baseType === 'DATE') : 0), 0), 0) / Math.min(rows.length, 500));
+    const leafBlocks = indexLeafBlocks(rows.length, keyLength);
+    const bLevel = leafBlocks <= 1 ? 0 : Math.ceil(Math.log(leafBlocks) / Math.log(320));
+    const avgLeafBlocksPerKey = Math.max(1, Math.round(leafBlocks / distinctKeys));
+    const perBlock = rowsPerBlock(avgRowLen);
+    const dataBlocks = Math.max(1, Math.ceil(rows.length / perBlock));
+    const avgDataBlocksPerKey = Math.max(1, Math.round(dataBlocks / distinctKeys));
+    const indexed = keyTuples
+      .map((k, i) => ({ k, block: Math.floor(i / perBlock) }))
+      .sort((a, b) => {
+        const na = Number(a.k), nb = Number(b.k);
+        return Number.isNaN(na) || Number.isNaN(nb) ? a.k.localeCompare(b.k) : na - nb;
+      });
+    let clusterFactor = indexed.length > 0 ? 1 : 0;
+    for (let i = 1; i < indexed.length; i++) {
+      if (indexed[i].block !== indexed[i - 1].block) clusterFactor++;
+    }
+    return new IndexStatistics(
+      owner, idx.name, meta.name.toUpperCase(), bLevel, leafBlocks, distinctKeys, avgLeafBlocksPerKey, avgDataBlocksPerKey,
+      idx.bitmap === true ? distinctKeys : clusterFactor, idx.bitmap === true ? distinctKeys : rows.length, Math.max(1, Math.floor((idx.bitmap === true ? distinctKeys : rows.length) * sampleRatio)), now,
+    );
+  }
+
+  private columnStatisticsOf(
+    owner: string, tableName: string, c: { name: string; dataType: { baseType: string } }, values: readonly CellValue[], now: Date, sampleRatio: number, analyzed: boolean = false,
+  ): ColumnStatistics {
+    const non = values.filter(v => v !== null && v !== undefined);
+    const distinct = new Set(non.map(v => String(v))).size;
+    const ordered = [...non].sort(compareColumnValues);
+    const encoded = (value: CellValue | undefined): string => (value === undefined ? '' : columnStatisticsInternalHex(value, c.dataType.baseType));
+    const avgColLen = non.length === 0 ? 0
+      : Math.max(1, Math.round(non.reduce<number>((sum, v) => sum + storedValueLength(v, c.dataType.baseType === 'DATE'), 0) / non.length));
+    return new ColumnStatistics(
+      owner, tableName, c.name.toUpperCase(), distinct, values.length - non.length, 1,
+      distinct === 0 ? 0 : Math.round(1e9 / distinct) / 1e9, avgColLen,
+      encoded(ordered[0]), encoded(ordered[ordered.length - 1]), 'NONE', now, Math.max(1, Math.floor(non.length * sampleRatio)), analyzed,
+    );
+  }
 
   /** Gather stats for one table. Walks the row set + columns to
    *  compute NUM_ROWS / NUM_DISTINCT / NUM_NULLS / AVG_COL_LEN. */
-  gatherTableStats(ownerIn: string, tableIn: string, sampleRatio: number = 1.0): boolean {
+  gatherTableStats(ownerIn: string, tableIn: string, sampleRatio: number = 1.0, methodOpt: string | undefined = undefined, analyze: boolean = false): boolean {
     const owner = ownerIn.toUpperCase();
     const tableName = tableIn.toUpperCase();
     const meta = this.storage.getTableMeta(owner, tableName);
     if (!meta) return false;
     const rows = this.storage.getRows(owner, tableName);
     const now = hostNowDate();
-    const blocks = blocksOfRows(rows.length);
-    const avgRowLen = meta.columns.reduce((s, c) => s + (c.dataType.precision ?? 4), 0);
-    this.tableStats.set(`${owner}.${tableName}`, new TableStatistics(
-      owner, tableName, rows.length, blocks, Math.floor(blocks * 0.1), 0, 0,
-      avgRowLen, Math.max(1, Math.floor(rows.length * sampleRatio)), now, false,
-    ));
+    this.modifications.delete(`${owner}.${tableName}`);
+    let avgRowLen = 0;
 
     // Per-column stats.
     for (let ci = 0; ci < meta.columns.length; ci++) {
       const c = meta.columns[ci];
       const values = rows.map(r => r[ci]);
-      const non = values.filter(v => v !== null && v !== undefined);
-      const distinct = new Set(non.map(v => String(v))).size;
-      const numNulls = values.length - non.length;
-      const sorted = [...non].map(v => String(v ?? '')).sort();
-      const low = sorted[0] ?? '';
-      const high = sorted[sorted.length - 1] ?? '';
-      const avgColLen = non.length === 0 ? (c.dataType.precision ?? 4)
-        : Math.max(1, Math.round(non.reduce<number>((s, v) => s + String(v).length, 0) / non.length));
-      this.columnStats.set(
-        `${owner}.${tableName}.${c.name}`,
-        new ColumnStatistics(
-          owner, tableName, c.name.toUpperCase(),
-          distinct, numNulls, distinct <= 254 ? distinct : 254,
-          distinct === 0 ? 0 : 1 / distinct, avgColLen,
-          low, high, distinct <= 254 ? 'FREQUENCY' : 'HEIGHT BALANCED',
-          now, Math.max(1, Math.floor(values.length * sampleRatio)),
-        ),
-      );
+      const stats = this.columnStatisticsOf(owner, tableName, c, values, now, sampleRatio, analyze);
+      avgRowLen += stats.avgColLen;
+      const present = values.filter(v => v !== null && v !== undefined).sort(compareColumnValues);
+      const low = present.length === 0 ? '' : String(present[0]);
+      const high = present.length === 0 ? '' : String(present[present.length - 1]);
+      this.columnStats.set(`${owner}.${tableName}.${c.name}`, stats);
       // Drop stale histogram buckets for this column, then re-fill.
       this.histogramBuckets = this.histogramBuckets.filter(b =>
         !(b.owner === owner && b.tableName === tableName && b.columnName === c.name.toUpperCase()));
-      const sortedNum = sorted.slice(0, 254);
-      sortedNum.forEach((v, i) => {
-        this.histogramBuckets.push(new HistogramBucket(
-          owner, tableName, c.name.toUpperCase(), i + 1, v, v,
+      const size = histogramSizeFor(methodOpt, c.name, meta.columns.map(column => column.name), this.storage.getIndexes(owner, tableName).flatMap(index => index.columns));
+      const built = size > 1 ? buildHistogram(values, size) : null;
+      if (built !== null) {
+        this.columnStats.set(`${owner}.${tableName}.${c.name}`, new ColumnStatistics(
+          stats.owner, stats.tableName, stats.columnName, stats.numDistinct, stats.numNulls, built.buckets.length,
+          built.kind === 'FREQUENCY' ? Number((1 / (2 * Math.max(1, values.length - stats.numNulls))).toPrecision(15)) : stats.density, stats.avgColLen,
+          stats.lowValue, stats.highValue, built.kind, stats.lastAnalyzed, stats.sampleSize, stats.analyzed,
         ));
-      });
+        for (const bucket of built.buckets) this.histogramBuckets.push(new HistogramBucket(owner, tableName, c.name.toUpperCase(), bucket.endpoint, bucket.value, bucket.value));
+      } else if (stats.numNulls < values.length) {
+        this.histogramBuckets.push(new HistogramBucket(owner, tableName, c.name.toUpperCase(), 0, low, ''));
+        this.histogramBuckets.push(new HistogramBucket(owner, tableName, c.name.toUpperCase(), 1, high, ''));
+      }
     }
+    const peakRows = Math.max(meta.peakRowCount ?? 0, rows.length);
+    const blocks = tableDataBlocks(peakRows, avgRowLen);
+    const analyzedRowLen = analyze ? avgRowLen + 3 : avgRowLen;
+    const segmentBlocks = peakRows === 0 ? 0 : allocateExtents(tableHighWaterBlocks(peakRows, avgRowLen)).reduce((sum, b) => sum + b, 0);
+    const previous = this.tableStats.get(`${owner}.${tableName}`);
+    const emptyBlocks = analyze ? (peakRows > 0 ? Math.max(0, segmentBlocks - blocks - 1) : 0) : previous?.emptyBlocks ?? 0;
+    const averageSpace = analyze ? (blocks > 0 ? Math.round(8192 - BLOCK_HEADER_BYTES - (rows.length * (analyzedRowLen + ROW_SLOT_BYTES)) / blocks) : 0) : previous?.avgSpace ?? 0;
+    this.partitionStats.delete(`${owner}.${tableName}`);
+    this.partitionColumnStats.delete(`${owner}.${tableName}`);
+    if (meta.partitioning) {
+      const counts = new Map<number, number>();
+      for (const row of rows) {
+        const position = locatePartition(meta, row);
+        counts.set(position, (counts.get(position) ?? 0) + 1);
+      }
+      this.partitionColumnStats.set(`${owner}.${tableName}`, meta.partitioning.partitions.flatMap((partition, position) => {
+        const inPartition = rows.filter(row => locatePartition(meta, row) === position);
+        return meta.columns.map((c, ci) => ({
+          partitionName: partition.name, position: position + 1,
+          stats: this.columnStatisticsOf(owner, tableName, c, inPartition.map(r => r[ci]), now, sampleRatio),
+        }));
+      }));
+      this.partitionStats.set(`${owner}.${tableName}`, meta.partitioning.partitions.map((partition, position) => {
+        const count = counts.get(position) ?? 0;
+        const created = count > 0 || partition.segmentCreated === true;
+        const extents = created ? allocatePartitionExtents(tableHighWaterBlocks(count, avgRowLen)) : [];
+        return {
+          owner, tableName, partitionName: partition.name, position: position + 1, numRows: count,
+          blocks: extents.reduce((sum, b) => sum + b, 0) - extents.length * PARTITION_EXTENT_OVERHEAD_BLOCKS,
+          avgRowLen: count > 0 ? avgRowLen : 0, sampleSize: count, lastAnalyzed: now,
+        };
+      }));
+    }
+    this.tableStats.set(`${owner}.${tableName}`, new TableStatistics(
+      owner, tableName, rows.length, blocks, emptyBlocks, averageSpace, 0,
+      analyzedRowLen, Math.max(1, Math.floor(rows.length * sampleRatio)), now, false,
+    ));
 
     // Per-index stats — real cost-model heuristics rather than constants.
-    for (const idx of this.storage.getIndexes(owner)) {
-      if (idx.tableName.toUpperCase() !== tableName) continue;
-      const colIndices = idx.columns.map((cn) =>
-        meta.columns.findIndex((c) => c.name.toUpperCase() === cn.toUpperCase()));
-      const keyTuples = rows.map((r) => colIndices.map((ci) => ci >= 0 ? String(r[ci] ?? '') : '').join('\x00'));
-      const distinctKeys = idx.unique
-        ? rows.length
-        : Math.max(1, new Set(keyTuples).size);
-      const leafBlocks = Math.max(1, Math.ceil(rows.length / 100));
-      // BLEVEL ~= ceil(log_branching(leafBlocks)) with branching ≈ 320,
-      // matching Oracle's B-tree default. Bounded at 0 for leaf-only trees.
-      const bLevel = leafBlocks <= 1 ? 0 : Math.ceil(Math.log(leafBlocks) / Math.log(320));
-      const avgLeafBlocksPerKey = Math.max(1, Math.round(leafBlocks / distinctKeys));
-      const avgDataBlocksPerKey = Math.max(1, Math.round(blocks / distinctKeys));
-      // CLUSTERING_FACTOR: count adjacent rows (in index order) that
-      // would land in a different data block. Best-case = blocks, worst
-      // case = numRows.
-      const indexed = keyTuples
-        .map((k, i) => ({ k, block: Math.floor(i / 8) }))
-        .sort((a, b) => a.k.localeCompare(b.k));
-      let clusterFactor = indexed.length > 0 ? 1 : 0;
-      for (let i = 1; i < indexed.length; i++) {
-        if (indexed[i].block !== indexed[i - 1].block) clusterFactor++;
+    for (const idx of this.storage.getIndexes(owner, tableName)) {
+      const indexOwner = indexOwnerOf(idx, owner);
+      const whole = this.indexStatisticsOf(indexOwner, idx, meta, rows, avgRowLen, now, sampleRatio);
+      this.partitionIndexStats.delete(`${indexOwner}.${idx.name}`);
+      if (idx.local && meta.partitioning) {
+        const parts = meta.partitioning.partitions.map((partition, position) => ({
+          partitionName: partition.name, position: position + 1,
+          stats: this.indexStatisticsOf(indexOwner, idx, meta, rows.filter(row => locatePartition(meta, row) === position), avgRowLen, now, sampleRatio),
+        }));
+        this.partitionIndexStats.set(`${indexOwner}.${idx.name}`, parts);
+        const leafBlocks = parts.reduce((sum, p) => sum + p.stats.leafBlocks, 0);
+        this.indexStats.set(`${indexOwner}.${idx.name}`, new IndexStatistics(
+          indexOwner, idx.name, tableName, Math.max(...parts.map(p => p.stats.bLevel)), leafBlocks, whole.distinctKeys,
+          Math.max(1, Math.round(leafBlocks / whole.distinctKeys)), whole.avgDataBlocksPerKey,
+          parts.reduce((sum, p) => sum + p.stats.clusterFactor, 0), whole.numRows, whole.sampleSize, now,
+        ));
+        continue;
       }
-      this.indexStats.set(`${owner}.${idx.name}`, new IndexStatistics(
-        owner, idx.name, tableName, bLevel, leafBlocks,
-        distinctKeys, avgLeafBlocksPerKey, avgDataBlocksPerKey,
-        clusterFactor, rows.length,
-        Math.max(1, Math.floor(rows.length * sampleRatio)), now,
-      ));
+      this.indexStats.set(`${indexOwner}.${idx.name}`, whole);
     }
     return true;
   }
 
   /** Gather stats for every table in a schema. */
+  gatherIndexStats(ownerIn: string, indexName: string): void {
+    const owner = ownerIn.toUpperCase();
+    const idx = this.storage.getIndexes(owner).find(candidate => candidate.name === indexName.toUpperCase());
+    const tableOwner = idx === undefined ? owner : indexedTableSchemaOf(idx, owner);
+    const meta = idx === undefined ? undefined : this.storage.getTableMeta(tableOwner, idx.tableName.toUpperCase());
+    if (idx === undefined || meta === undefined || idx.local || meta.partitioning) return;
+    const rows = this.storage.getRows(tableOwner, meta.name);
+    const now = hostNowDate();
+    const avgRowLen = meta.columns.reduce((sum, column, index) => sum + this.columnStatisticsOf(tableOwner, meta.name, column, rows.map(row => row[index]), now, 1).avgColLen, 0);
+    this.indexStats.set(`${owner}.${idx.name}`, this.indexStatisticsOf(owner, idx, meta, rows, avgRowLen, now, 1));
+  }
+
   gatherSchemaStats(schema: string): number {
     const upper = schema.toUpperCase();
     let n = 0;
@@ -192,6 +372,8 @@ export class StatisticsManager {
   deleteTableStats(owner: string, tableName: string): void {
     const o = owner.toUpperCase(), t = tableName.toUpperCase();
     this.tableStats.delete(`${o}.${t}`);
+    this.partitionStats.delete(`${o}.${t}`);
+    this.partitionColumnStats.delete(`${o}.${t}`);
     for (const k of [...this.columnStats.keys()]) {
       if (k.startsWith(`${o}.${t}.`)) this.columnStats.delete(k);
     }
@@ -199,8 +381,32 @@ export class StatisticsManager {
       !(b.owner === o && b.tableName === t));
     for (const k of [...this.indexStats.keys()]) {
       const s = this.indexStats.get(k);
-      if (s && s.owner === o && s.tableName === t) this.indexStats.delete(k);
+      if (s && s.owner === o && s.tableName === t) { this.indexStats.delete(k); this.partitionIndexStats.delete(k); }
     }
+  }
+
+  unloadTableStatistics(ownerIn: string, tableIn: string): UnloadedStatistics | null {
+    const owner = ownerIn.toUpperCase(), table = tableIn.toUpperCase();
+    const own = (entry: { owner: string; tableName: string }): boolean => entry.owner === owner && entry.tableName === table;
+    const tableStatistics = this.getTableStats(owner, table);
+    if (tableStatistics === undefined || this.partitionStats.has(`${owner}.${table}`)) return null;
+    return {
+      table: tableStatistics,
+      columns: this.getAllColumnStats().filter(own),
+      indexes: this.getAllIndexStats().filter(own),
+      histograms: this.histogramBuckets.filter(own),
+    };
+  }
+
+  loadTableStatistics(ownerIn: string, tableIn: string, unloaded: UnloadedStatistics): void {
+    const owner = ownerIn.toUpperCase(), tableName = tableIn.toUpperCase();
+    this.deleteTableStats(owner, tableName);
+    const revive = <T extends object>(prototype: T, raw: T): T =>
+      Object.assign(Object.create(prototype) as T, raw, { owner, tableName }, 'lastAnalyzed' in raw ? { lastAnalyzed: new Date(raw.lastAnalyzed as Date | string) } : {});
+    this.tableStats.set(`${owner}.${tableName}`, revive(TableStatistics.prototype, unloaded.table));
+    for (const column of unloaded.columns) this.columnStats.set(`${owner}.${tableName}.${column.columnName}`, revive(ColumnStatistics.prototype, column));
+    for (const index of unloaded.indexes) this.indexStats.set(`${owner}.${index.indexName}`, revive(IndexStatistics.prototype, index));
+    this.histogramBuckets.push(...unloaded.histograms.map(bucket => revive(HistogramBucket.prototype, bucket)));
   }
 
   /** DBMS_STATS.DELETE_INDEX_STATS — wipe stats for a single index. */
@@ -209,7 +415,40 @@ export class StatisticsManager {
     this.indexStats.delete(`${o}.${i}`);
   }
 
+  recordModification(owner: string, table: string, operation: 'INSERT' | 'UPDATE' | 'DELETE', rows: number): void {
+    if (rows <= 0) return;
+    const key = `${owner.toUpperCase()}.${table.toUpperCase()}`;
+    const entry = this.modifications.get(key) ?? { inserts: 0, updates: 0, deletes: 0, timestamp: hostNowDate() };
+    if (operation === 'INSERT') entry.inserts += rows;
+    else if (operation === 'UPDATE') entry.updates += rows;
+    else entry.deletes += rows;
+    entry.timestamp = hostNowDate();
+    this.modifications.set(key, entry);
+  }
+
+  getModifications(): ReadonlyMap<string, TableModifications> { return this.modifications; }
+
+  isStale(owner: string, table: string): boolean {
+    const key = `${owner.toUpperCase()}.${table.toUpperCase()}`;
+    const stats = this.tableStats.get(key);
+    const changed = this.modifications.get(key);
+    if (!stats || !changed) return false;
+    return (changed.inserts + changed.updates + changed.deletes) > stats.numRows * 0.1;
+  }
+
   // ── Read APIs (consumed by views) ────────────────────────────────
+
+  getPartitionIndexStats(owner: string, indexName: string): readonly { partitionName: string; position: number; stats: IndexStatistics }[] {
+    return this.partitionIndexStats.get(`${owner.toUpperCase()}.${indexName.toUpperCase()}`) ?? [];
+  }
+
+  getPartitionColumnStats(owner: string, table: string): readonly { partitionName: string; position: number; stats: ColumnStatistics }[] {
+    return this.partitionColumnStats.get(`${owner.toUpperCase()}.${table.toUpperCase()}`) ?? [];
+  }
+
+  getPartitionStats(owner: string, table: string): readonly PartitionStatistics[] {
+    return this.partitionStats.get(`${owner.toUpperCase()}.${table.toUpperCase()}`) ?? [];
+  }
 
   getTableStats(owner: string, table: string): TableStatistics | undefined {
     return this.tableStats.get(`${owner.toUpperCase()}.${table.toUpperCase()}`);

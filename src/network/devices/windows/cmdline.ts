@@ -1,14 +1,17 @@
 /**
  * cmd.exe argument splitting — single source shared by WindowsPC and
- * CmdSubShell. Double quotes group and are stripped; no escape character.
+ * CmdSubShell. Double quotes group and are stripped; a backslash inside a quoted argument keeps the quote it precedes.
  */
 export function splitCmdArgs(line: string, keepQuotes = false): string[] {
   const parts: string[] = [];
   let current = '';
   let inQuote = false;
   let quoted = false;
-  for (const ch of line) {
-    if (ch === '"') {
+  const closesNothing = (index: number): boolean => inQuote && line[index - 1] === '\\' && index + 1 < line.length && line[index + 1] !== ' ';
+  for (const [index, ch] of line.split('').entries()) {
+    if (ch === '"' && closesNothing(index)) {
+      current = keepQuotes ? current + ch : current.slice(0, -1) + ch;
+    } else if (ch === '"') {
       inQuote = !inQuote;
       quoted = true;
       if (keepQuotes) current += ch;

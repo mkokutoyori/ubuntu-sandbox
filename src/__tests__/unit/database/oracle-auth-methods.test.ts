@@ -110,8 +110,8 @@ describe('AS SYSOPER', () => {
   });
 
   it('SYSOPER session shows username PUBLIC in V$SESSION', () => {
-    const { sid, executor } = db.connectAsSysoper();
-    const rs = db.executeSql(executor, "SELECT SID, USERNAME FROM V$SESSION WHERE SID = " + sid);
+    const { sid } = db.connectAsSysoper();
+    const rs = db.executeSql(sys, "SELECT SID, USERNAME FROM V$SESSION WHERE SID = " + sid);
     const u = rs.rows?.[0]?.[1];
     expect(u).toBe('PUBLIC');
     db.disconnect(sid);
@@ -125,7 +125,7 @@ describe('AS SYSOPER', () => {
 
     const { sid, executor } = db.connectAsSysoper();
     // SYSOPER can do ALTER SYSTEM (allowed)
-    expect(() => db.executeSql(executor, "ALTER SYSTEM ARCHIVE LOG CURRENT")).not.toThrow();
+    expect(() => db.executeSql(executor, "ALTER SYSTEM SWITCH LOGFILE")).not.toThrow();
     // SYSOPER cannot read application data in another schema
     expect(() => db.executeSql(executor, "SELECT * FROM SYS.secret_data")).toThrow(/ORA-00942|ORA-01031/);
     db.disconnect(sid);
@@ -152,7 +152,7 @@ describe('SYSDBA requires OS dba group membership', () => {
       osUser: 'webuser', osGroup: 'www-data', isDbaGroup: false,
       hostname: 'h', terminal: 'pts/0', program: 'sqlplus',
     };
-    expect(() => db.connectAsSysdba(ctx)).toThrow(/ORA-01031/);
+    expect(() => db.connectAsSysdba(ctx)).toThrow(/ORA-01017/);
   });
 
   it('SYSOPER also requires dba group membership', () => {
@@ -160,6 +160,6 @@ describe('SYSDBA requires OS dba group membership', () => {
       osUser: 'webuser', osGroup: 'www-data', isDbaGroup: false,
       hostname: 'h', terminal: 'pts/0', program: 'sqlplus',
     };
-    expect(() => db.connectAsSysoper(ctx)).toThrow(/ORA-01031/);
+    expect(() => db.connectAsSysoper(ctx)).toThrow(/ORA-01017/);
   });
 });

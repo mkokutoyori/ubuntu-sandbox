@@ -1,8 +1,11 @@
+import { dashArithmetic } from '@/bash/dash/DashArithmetic';
 import type { Word } from '@/bash/parser/ASTNode';
+import { SPECIAL_PARAMETER_NAMES } from '@/bash/lexer/Token';
 import { hasMagic } from '@/network/devices/linux/fs/Glob';
 import type { Environment } from './Environment';
 import { evaluateArithmeticExpression } from './Arithmetic';
 import { expandParameter, BashRuntimeError } from './ParameterExpansion';
+import { decodePromptEscapes } from './PromptString';
 import type { ParameterHost, ParameterResult } from './ParameterExpansion';
 import { isShellOptionEnabled } from './ShellOptions';
 import { closingBacktick, closingBrace, closingParenthesis } from '@/bash/lexer/Spans';
@@ -55,8 +58,16 @@ function expandTilde(source: string, ctx: Context): string {
     const home = env.get('HOME');
     return home === undefined ? source : home + tail;
   }
+  if (env.isDash() && (user === '+' || user === '-')) return source;
   if (user === '+') return (env.get('PWD') ?? source) + (env.get('PWD') === undefined ? '' : tail);
   if (user === '-') return (env.get('OLDPWD') ?? source) + (env.get('OLDPWD') === undefined ? '' : tail);
+  const position = env.isDash() ? null : /^([+-]?)(\d+)$/.exec(user);
+  if (position !== null) {
+    const stack = env.wholeDirectoryStack();
+    const count = Number(position[2]);
+    const directory = stack[position[1] === '-' ? stack.length - 1 - count : count];
+    return directory === undefined ? source : directory + tail;
+  }
   if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(user)) return source;
   const home = ctx.homeFor?.(user);
   return home == null ? source : home + tail;
@@ -69,7 +80,30 @@ function hostFor(ctx: Context): ParameterHost {
     operand: (text) => expandOperand(text, ctx, false),
     pattern: (text) => expandOperand(text, ctx, true),
     option: (name) => isShellOptionEnabled(ctx.env, name),
+    prompt: (text) => expandPromptString(text, ctx),
   };
+}
+
+function expandPromptString(source: string, ctx: Context): string {
+  const expands = isShellOptionEnabled(ctx.env, 'promptvars') || isShellOptionEnabled(ctx.env, 'posix');
+  const prompt = ctx.env.promptSource();
+  const decoded = prompt === undefined ? source : decodePromptEscapes(source, ctx.env, prompt.facts(), prompt.clock, expands);
+  if (!expands) return decoded;
+  let out = '';
+  try {
+    walkDoubleQuoted(decoded, ctx, {
+      text: (value) => { out += value; },
+      parameter: (result) => { out += listAsText(result, ctx.env); },
+    });
+  } catch (e) {
+    if (e instanceof BashRuntimeError) return decoded;
+    throw e;
+  }
+  return out;
+}
+
+export function expandPrompt(source: string, env: Environment, execCmd?: CommandSubstitutionFn, homeFor?: HomeForFn): string {
+  return expandPromptString(source, { env, execCmd, homeFor });
 }
 
 function commandOutput(command: string, ctx: Context): string {
@@ -117,7 +151,7 @@ function scanDollar(text: string, at: number, ctx: Context): Scanned | null {
   if (identifier !== null) {
     return { result: expandParameter(identifier[0], hostFor(ctx)), end: at + 1 + identifier[0].length };
   }
-  if (/[0-9]/.test(next) || '@*#?$!-'.includes(next)) {
+  if (/[0-9]/.test(next) || SPECIAL_PARAMETER_NAMES.includes(next)) {
     return { result: expandParameter(next, hostFor(ctx)), end: at + 2 };
   }
   return null;
@@ -211,6 +245,7 @@ function expandOperand(text: string, ctx: Context, pattern: boolean): string {
         continue;
       }
     }
+    if (character === '$' && text[index + 1] === '"') continue;
     if (character === '$') {
       const scanned = scanDollar(text, index, ctx);
       if (scanned !== null) {
@@ -367,13 +402,17 @@ class Fields {
     return this.fields.map((field) => field.segments.map((segment) => segment.text).join('')).join('');
   }
 
-  pattern(): string {
-    return this.fields.map(globPattern).join('');
+  pattern(escapeEveryQuoted = false): string {
+    return this.fields.map((field) => globPattern(field, escapeEveryQuoted ? escapeEvery : escapeGlob)).join('');
   }
 }
 
-function variableBody(name: string, modifier: string | undefined): string {
-  return modifier === '#' ? `#${name}` : name + (modifier ?? '');
+function escapeEvery(text: string): string {
+  return text.replace(/./gsu, '\\$&');
+}
+
+export function variableBody(reference: { readonly name: string; readonly modifier?: string; readonly length?: boolean }): string {
+  return reference.length === true ? `#${reference.name}` : reference.name + (reference.modifier ?? '');
 }
 
 function addLiteral(raw: string, fields: Fields): void {
@@ -403,7 +442,7 @@ function doubleQuotedText(word: Extract<Word, { type: 'DoubleQuotedWord' }>, ctx
         walkDoubleQuoted(part.value, ctx, sink);
         break;
       case 'variable':
-        sink.parameter(expandParameter(variableBody(part.name, part.modifier), hostFor(ctx)));
+        sink.parameter(expandParameter(variableBody(part), hostFor(ctx)));
         break;
       case 'special':
         sink.parameter(expandParameter(part.name, hostFor(ctx)));
@@ -432,7 +471,7 @@ function addWord(word: Word, ctx: Context, fields: Fields, leading: boolean): vo
       doubleQuotedText(word, ctx, fields);
       return;
     case 'VariableRef':
-      fields.parameter(expandParameter(variableBody(word.name, word.modifier), hostFor(ctx)), false);
+      fields.parameter(expandParameter(variableBody(word), hostFor(ctx)), false);
       return;
     case 'CommandSubstitution':
       fields.splittable(commandOutput(word.backtick ? backtickCommand(word.command) : word.command, ctx));
@@ -473,10 +512,11 @@ export function expandPattern(
   env: Environment,
   execCmd?: CommandSubstitutionFn,
   homeFor?: HomeForFn,
+  escapeEveryQuoted = false,
 ): string {
   const fields = new Fields(env, false);
   addWord(word, { env, execCmd, homeFor }, fields, true);
-  return fields.pattern();
+  return fields.pattern(escapeEveryQuoted);
 }
 
 type Atom = { readonly kind: 'char'; readonly character: string } | { readonly kind: 'raw'; readonly text: string } | { readonly kind: 'part'; readonly word: Word };
@@ -582,14 +622,15 @@ function braceExpand(atoms: readonly Atom[]): Atom[][] {
 }
 
 function braceAlternatives(word: Word, env: Environment): Word[] {
+  if (env.isDash() || !isShellOptionEnabled(env, 'braceexpand')) return [word];
   const atoms = toAtoms(word);
   if (!atoms.some((atom) => isChar(atom, '{'))) return [word];
   const expanded = braceExpand(atoms);
   return expanded.length === 1 && expanded[0].length === atoms.length ? [word] : expanded.map(fromAtoms);
 }
 
-function globPattern(field: Field): string {
-  return field.segments.map((segment) => (segment.active ? segment.text : escapeGlob(segment.text))).join('');
+function globPattern(field: Field, escape = escapeGlob): string {
+  return field.segments.map((segment) => (segment.active ? segment.text : escape(segment.text))).join('');
 }
 
 function plainText(field: Field): string {
@@ -641,8 +682,11 @@ export function expandWords(
   return result;
 }
 
+export function expandArithmeticText(expr: string, env: Environment, execCmd?: CommandSubstitutionFn): string {
+  return expr.includes('$') || expr.includes('`') ? expandOperand(expr, { env, execCmd }, false) : expr;
+}
+
 export function evaluateArithmetic(expr: string, env: Environment, execCmd?: CommandSubstitutionFn): string {
-  const ctx: Context = { env, execCmd };
-  const expanded = expr.includes('$') || expr.includes('`') ? expandOperand(expr, ctx, false) : expr;
-  return String(evaluateArithmeticExpression(expanded, env));
+  const text = expandArithmeticText(expr, env, execCmd);
+  return String(evaluateArithmeticExpression(env.isDash() ? dashArithmetic(text, (name) => env.get(name)) : text, env));
 }

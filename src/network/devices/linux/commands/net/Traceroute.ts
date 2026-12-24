@@ -4,6 +4,7 @@ import type { LinuxCommandContext } from '../LinuxCommandContext';
 import type { TraceProbeMethod, TraceSocketOptions } from '../../../EndHost';
 import type { TracerouteHop } from '../../LinuxNetKernel';
 import { isValidIPv4 } from '@/network/core/ip';
+import { strtodWhole } from '@/network/core/CRuntime';
 import { unquote } from '@/lib/format';
 import { makeArgCompleter } from '../completionHelpers';
 import { ReverseNames } from '../../network/ReverseName';
@@ -207,11 +208,6 @@ function strtol(value: string | undefined): number | null {
   return parsed.negative ? -magnitude : magnitude;
 }
 
-function strtod(value: string): number | null {
-  if (!/^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(value)) return null;
-  return Number(value);
-}
-
 function formatG(value: number): string {
   if (Number.isInteger(value) && Math.abs(value) < 1e6) return String(value);
   return String(Number(value.toPrecision(6)));
@@ -220,7 +216,7 @@ function formatG(value: number): string {
 function waitSpecOf(value: string): [number, number, number] | null {
   const parts = value.split(',');
   if (parts.length > 3) return null;
-  const numbers = parts.map(strtod);
+  const numbers = parts.map(strtodWhole);
   if (numbers.some((n) => n === null)) return null;
   return [numbers[0]!, numbers[1] ?? 0, numbers[2] ?? 0];
 }
@@ -348,7 +344,7 @@ export function parseTracerouteArgs(args: string[]): ParsedTracerouteArgs {
         break;
       }
       case '-z': {
-        const seconds = value === undefined ? null : strtod(value);
+        const seconds = value === undefined ? null : strtodWhole(value);
         if (seconds === null) return fail(cannotHandle('-z', 'sendwait', value ?? '', position));
         result.sendSeconds = seconds;
         break;
@@ -599,7 +595,15 @@ export const tracerouteCommand: LinuxCommand = {
     await runTraceroute(args, tracerouteHostOf(ctx), (line) => lines.push(line));
     return lines.join('\n');
   },
+  async runWithStatus(ctx: LinuxCommandContext, args: string[]): Promise<{ output: string; exitCode: number }> {
+    const output = await this.run(ctx, args);
+    return { output, exitCode: tracerouteExitStatus(output) };
+  },
 };
+
+function tracerouteExitStatus(output: string): number {
+  return output.split('\n').some((line) => /^(Cannot handle |no more than \d+ probes per hop)/.test(line)) ? 2 : 0;
+}
 
 export const traceroute6Command: LinuxCommand = {
   ...tracerouteCommand,
@@ -612,5 +616,9 @@ export const traceroute6Command: LinuxCommand = {
     const lines: string[] = [];
     await runTraceroute(tracerouteArgvOf('traceroute6', args), tracerouteHostOf(ctx), (line) => lines.push(line));
     return lines.join('\n');
+  },
+  async runWithStatus(ctx: LinuxCommandContext, args: string[]): Promise<{ output: string; exitCode: number }> {
+    const output = await this.run(ctx, args);
+    return { output, exitCode: tracerouteExitStatus(output) };
   },
 };

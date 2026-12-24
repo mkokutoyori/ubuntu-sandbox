@@ -14,8 +14,18 @@ export interface GetView {
 
 const VIEWS: readonly GetView[] = Object.freeze([
   { words: ['system', 'status'], help: 'Firmware, serial number and uptime.' },
+  { words: ['hardware', 'status'], help: 'Model, CPU, memory and disks.' },
   { words: ['system', 'performance', 'status'], help: 'CPU, memory and throughput.' },
   { words: ['system', 'arp'], help: 'ARP cache.' },
+  { words: ['user', 'adgrp'], help: 'Active Directory groups.' },
+  { words: ['system', 'source-ip'], help: 'Source address of local traffic.' },
+  { words: ['system', 'auto-update'], help: 'FortiGuard update state.' },
+  { words: ['system', 'auto-update', 'status'], help: 'Status of automatic updates.' },
+  { words: ['system', 'ha-nonsync-csum'], help: 'Checksums of the settings HA does not synchronise.' },
+  { words: ['system', 'mgmt-csum'], help: 'Checksums of the configuration.' },
+  { words: ['system', 'performance', 'firewall', 'packet-distribution'], help: 'Show distribution statistics.' },
+  { words: ['firewall', 'vendor-mac-summary'], help: 'Summary of the vendor MAC database.' },
+  { words: ['router', 'info', 'rip', 'database'], help: 'Show RIP database.' },
   { words: ['system', 'ha', 'status'], help: 'Cluster members and their roles.' },
   { words: ['system', 'interface'], help: 'Interface addresses and link state.' },
   { words: ['system', 'interface', 'physical'], help: 'Physical interfaces only.' },
@@ -26,6 +36,19 @@ const VIEWS: readonly GetView[] = Object.freeze([
   { words: ['system', 'session-info', 'ttl'], help: 'Configured session timeouts.' },
   { words: ['system', 'fortiguard-service', 'status'], help: 'FortiGuard contract state.' },
   { words: ['hardware', 'nic'], help: 'Network interface counters.' },
+  { words: ['hardware', 'cpu'], help: 'Processor information.' },
+  { words: ['router', 'info', 'vrrp'], help: 'VRRP state.' },
+  { words: ['router', 'info', 'multicast'], help: 'Multicast routing state.' },
+  { words: ['system', 'source-ip', 'status'], help: 'Services bound to a source address.' },
+  { words: ['system', 'fips-cc'], help: 'FIPS-CC state.' },
+  { words: ['system', 'ip-conflict', 'status'], help: 'Detected address conflicts.' },
+  { words: ['system', 'ipv6-neighbor-cache'], help: 'IPv6 neighbour cache.' },
+  { words: ['system', 'ha-monitor'], help: 'HA monitor settings.' },
+  { words: ['system', 'speed-test-setting'], help: 'Speed test settings.' },
+  { words: ['system', 'fortiguard-log-service', 'status'], help: 'FortiCloud log service state.' },
+  { words: ['hardware', 'memory'], help: 'Memory counters.' },
+  { words: ['firewall', 'proute'], help: 'List policy routing.' },
+  { words: ['firewall', 'proute6'], help: 'List IPv6 policy routing.' },
   { words: ['vpn', 'ipsec', 'stats', 'tunnel'],
     help: 'How many tunnels and selectors, and how many are up.' },
   { words: ['vpn', 'ipsec', 'tunnel', 'summary'], help: 'One line per tunnel.' },
@@ -34,10 +57,14 @@ const VIEWS: readonly GetView[] = Object.freeze([
   { words: ['vpn', 'ipsec', 'tunnel', 'name'], help: 'One tunnel by name.' },
   { words: ['router', 'info', 'ospf', 'neighbor'], help: 'OSPF neighbours.' },
   { words: ['router', 'info', 'bgp', 'summary'], help: 'BGP peers and their prefix counts.' },
+  { words: ['router', 'info', 'bgp', 'network'], help: 'BGP table, or one of its prefixes.' },
   { words: ['router', 'info', 'bgp', 'neighbors'], help: 'BGP peers in detail.' },
   { words: ['router', 'info', 'kernel'], help: 'Kernel routing table.' },
   { words: ['router', 'info', 'bfd', 'neighbor'], help: 'BFD sessions.' },
   { words: ['vpn', 'ipsec', 'stats', 'crypto'], help: 'Crypto counters per algorithm.' },
+  { words: ['vpn', 'ssl', 'monitor'], help: 'SSL VPN monitor.' },
+  { words: ['vpn', 'ike', 'gateway'], help: 'IKE gateways.' },
+  { words: ['vpn', 'ike', 'gateway', 'list'], help: 'List the IKE gateways.' },
   { words: ['router', 'info', 'routing-table', 'all'], help: 'Every route.' },
   { words: ['router', 'info', 'routing-table', 'static'], help: 'Static routes only.' },
   { words: ['router', 'info', 'routing-table', 'connected'], help: 'Connected routes only.' },
@@ -47,17 +74,27 @@ const VIEWS: readonly GetView[] = Object.freeze([
   { words: ['router', 'info', 'routing-table', 'ospf'], help: 'OSPF routes only.' },
   { words: ['router', 'info', 'routing-table', 'rip'], help: 'RIP routes only.' },
   { words: ['router', 'info', 'routing-table', 'bgp'], help: 'BGP routes only.' },
+  { words: ['router', 'info6', 'routing-table', 'static'], help: 'IPv6 static routes only.' },
   { words: ['router', 'info6', 'routing-table'], help: 'IPv6 routing table.' },
 ]);
 
 const VIEW_BRANCHES: readonly GetView[] = Object.freeze([
   { words: ['system', 'performance'], help: 'Performance counters.' },
   { words: ['system', 'ha'], help: 'Cluster state.' },
+  { words: ['system', 'ip-conflict'], help: 'Address conflicts.' },
+  { words: ['system', 'security-rating'], help: 'Security rating.' },
+  { words: ['system', 'fortiguard-log-service'], help: 'FortiCloud log service.' },
   { words: ['system', 'session'], help: 'Session table.' },
   { words: ['system', 'session-info'], help: 'Session table details.' },
   { words: ['system', 'fortiguard-service'], help: 'FortiGuard subscription.' },
   { words: ['hardware'], help: 'Hardware counters.' },
+  { words: ['vpn'], help: 'VPN state.' },
+  { words: ['vpn', 'status'], help: 'VPN status.' },
+  { words: ['log'], help: 'Log state.' },
+  { words: ['log', 'fortianalyzer'], help: 'FortiAnalyzer log settings.' },
   { words: ['vpn', 'ipsec', 'stats'], help: 'IPsec counters.' },
+  { words: ['vpn', 'ssl'], help: 'SSL VPN state.' },
+  { words: ['vpn', 'ike'], help: 'IKE state.' },
   { words: ['vpn', 'ipsec', 'tunnel'], help: 'IPsec tunnels.' },
   { words: ['router', 'info'], help: 'IPv4 routing information.' },
   { words: ['router', 'info', 'ospf'], help: 'OSPF state.' },
@@ -110,6 +147,14 @@ export function resolvePathWords(
   }
 
   return { words };
+}
+
+export function firstUnknownWord(words: readonly string[], vocabulary: PathVocabulary): string {
+  for (let index = 0; index < words.length; index++) {
+    const known = vocabulary(words.slice(0, index));
+    if (known.length === 0 || !known.includes(words[index])) return words[index];
+  }
+  return words[words.length - 1] ?? '';
 }
 
 export function viewContinuations(

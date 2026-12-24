@@ -6,6 +6,7 @@
  * Output is derived from the device's REAL internal state (ports,
  * cabled neighbours, configured addresses) — never hardcoded fixtures.
  */
+import { restartLines } from './ciscoRestartCause';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 
 import type { Port } from '@/network/hardware/Port';
@@ -23,7 +24,7 @@ import {
   type LigneTty, type ReglagesLigne, type SessionSurLigne,
 } from './CiscoLineViews';
 import { nomLoopfilterIos } from '@/network/ntp/discipline';
-import { C2900_SOFTWARE, C3560_SOFTWARE, ciscoSoftwareDescriptor } from './CiscoPlatform';
+import { C2900_SOFTWARE, C3560_SOFTWARE, CISCO_COPYRIGHT, ciscoSoftwareDescriptor } from './CiscoPlatform';
 import type { IosSshAlgorithms } from '../../router/security/CiscoSshAlgorithms';
 import { CliInvalidInput } from '../cli/CliDiagnostic';
 import { iosInterfaceStatus } from '@/network/devices/inspection/InterfaceStatusView';
@@ -139,7 +140,7 @@ export function iosTimeOfDay(local: Date): string {
 
 export function showClock(arg: Date | ShowStateDevice = simulationDate()): string {
   const reading = ciscoClockReading(arg);
-  return `${reading.synced ? '' : '*'}${iosTimeOfDay(reading.local)}.000`
+  return `${reading.synced ? '' : '*'}${iosTimeOfDay(reading.local)}.${String(reading.local.getUTCMilliseconds()).padStart(3, '0')}`
     + ` ${reading.timezone} ${iosDateSuffix(reading.local)}`;
 }
 
@@ -1406,14 +1407,14 @@ export function showSwitchVersion(dev: {
   const baseMac = names.length ? (dev.getPort(names[0])?.getMAC().toCiscoString() ?? '0000.0000.0000') : '0000.0000.0000';
   const up = formatIosUptime(dev.getUptimeMs());
   return [
-    `${ciscoSoftwareDescriptor(C3560_SOFTWARE, 'RELEASE SOFTWARE (fc3)')}`,
-    'Copyright (c) 1986-2025 by Cisco Systems, Inc.',
+    ciscoSoftwareDescriptor(C3560_SOFTWARE, C3560_SOFTWARE.release),
+    CISCO_COPYRIGHT,
     '',
     'ROM: Bootstrap program is C3560 boot loader',
     'BOOTLDR: C3560 Boot Loader (C3560-HBOOT-M) Version 12.2(44r)SE, RELEASE SOFTWARE (fc1)',
     '',
     `${dev.getHostname()} uptime is ${up}`,
-    'System returned to ROM by power-on',
+    ...restartLines(dev),
     `System image file is "flash:${hw.flashImage}"`,
     '',
     `cisco ${hw.pid} (PowerPC405) processor (revision C0) with ${Math.floor(hw.dramKB / 2)}K/${hw.ioMemoryKB}K bytes of memory.`,

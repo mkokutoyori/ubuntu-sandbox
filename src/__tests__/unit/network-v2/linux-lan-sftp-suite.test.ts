@@ -1039,7 +1039,7 @@ describe('§17 — sftp refused when sshd is stopped', () => {
   const rows: Row[] = [
     {
       name: 'sshd stopped → Connection refused',
-      setup: async (l) => { await l.pc2.executeCommand('systemctl stop ssh'); },
+      setup: async (l) => { await l.pc2.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc1,
       cmd: sftp('alice@10.0.0.2', ['pwd']),
       contains: [/Connection refused/],
@@ -1048,8 +1048,8 @@ describe('§17 — sftp refused when sshd is stopped', () => {
     {
       name: 'sshd restart restores sftp',
       setup: async (l) => {
-        await l.pc2.executeCommand('systemctl stop ssh');
-        await l.pc2.executeCommand('systemctl start ssh');
+        await l.pc2.executeCommand('sudo systemctl stop ssh');
+        await l.pc2.executeCommand('sudo systemctl start ssh');
       },
       on: l => l.pc1,
       cmd: sftp('alice@10.0.0.2', ['pwd']),
@@ -1058,14 +1058,14 @@ describe('§17 — sftp refused when sshd is stopped', () => {
     },
     {
       name: 'one stopped node does not affect another',
-      setup: async (l) => { await l.pc2.executeCommand('systemctl stop ssh'); },
+      setup: async (l) => { await l.pc2.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc1,
       cmd: sftp('alice@10.0.0.3', ['pwd']),
       contains: [/Connected to 10\.0\.0\.3/],
     },
     {
       name: 'sshd stopped on a server refuses every client',
-      setup: async (l) => { await l.srv1.executeCommand('systemctl stop ssh'); },
+      setup: async (l) => { await l.srv1.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.pc1,
       cmd: sftp('alice@10.0.0.10', ['pwd']),
       contains: [/Connection refused/],
@@ -1074,9 +1074,9 @@ describe('§17 — sftp refused when sshd is stopped', () => {
       name: 'failed sftp due to refusal leaves the remote unchanged',
       setup: async (l) => {
         await l.pc2.executeCommand('echo orig > /tmp/keepme');
-        await l.pc2.executeCommand('systemctl stop ssh');
+        await l.pc2.executeCommand('sudo systemctl stop ssh');
         await l.pc1.executeCommand(sftp('alice@10.0.0.2', ['rm /tmp/keepme']));
-        await l.pc2.executeCommand('systemctl start ssh');
+        await l.pc2.executeCommand('sudo systemctl start ssh');
       },
       on: l => l.pc2,
       cmd: 'cat /tmp/keepme',
@@ -1260,9 +1260,9 @@ describe('§21 — auth.log records sftp sessions', () => {
     {
       name: 'refused sftp (sshd stopped) leaves no Failed password line: nothing was listening',
       setup: async (l) => {
-        await l.pc2.executeCommand('systemctl stop ssh');
+        await l.pc2.executeCommand('sudo systemctl stop ssh');
         await l.pc1.executeCommand(sftp('alice@10.0.0.2', ['pwd']));
-        await l.pc2.executeCommand('systemctl start ssh');
+        await l.pc2.executeCommand('sudo systemctl start ssh');
       },
       on: l => l.pc2,
       cmd: 'cat /var/log/auth.log',
@@ -1322,9 +1322,9 @@ describe('§22 — rsyslog stopped: no new auth.log lines for sftp', () => {
     {
       name: 'rsyslog restarted → next sftp lands in auth.log',
       setup: async (l) => {
-        await l.pc2.executeCommand('systemctl stop rsyslog');
+        await l.pc2.executeCommand('sudo systemctl stop rsyslog');
         await l.pc1.executeCommand(sftp('alice@10.0.0.2', ['pwd']));
-        await l.pc2.executeCommand('systemctl start rsyslog');
+        await l.pc2.executeCommand('sudo systemctl start rsyslog');
         await l.pc1.executeCommand(sftp('bob@10.0.0.2', ['pwd']));
       },
       on: l => l.pc2,
@@ -1334,7 +1334,7 @@ describe('§22 — rsyslog stopped: no new auth.log lines for sftp', () => {
     },
     {
       name: 'systemctl is-active rsyslog reflects the stop',
-      setup: async (l) => { await l.pc2.executeCommand('systemctl stop rsyslog'); },
+      setup: async (l) => { await l.pc2.executeCommand('sudo systemctl stop rsyslog'); },
       on: l => l.pc2,
       cmd: 'systemctl is-active rsyslog',
       contains: ['inactive'],
@@ -1530,7 +1530,7 @@ describe('§26 — Windows ships the OpenSSH sftp client', () => {
     },
     {
       name: 'win1 → pc2 with sshd stopped: Connection refused',
-      setup: async (l) => { await l.pc2.executeCommand('systemctl stop ssh'); },
+      setup: async (l) => { await l.pc2.executeCommand('sudo systemctl stop ssh'); },
       on: l => l.win1,
       cmd: sftp('alice@10.0.0.2', ['pwd'], { fromWindows: true }),
       contains: [/Connection refused/],
@@ -1793,7 +1793,7 @@ describe('§31 — journalctl mirrors auth.log for sftp sessions', () => {
     {
       name: 'journald stopped → journalctl still reads the journal files',
       setup: async (l) => {
-        await l.pc2.executeCommand('systemctl stop systemd-journald');
+        await l.pc2.executeCommand('sudo systemctl stop systemd-journald');
         await l.pc1.executeCommand(sftp('alice@10.0.0.2', ['pwd']));
       },
       on: l => l.pc2,
@@ -1994,7 +1994,7 @@ describe('§34 — mid-session faults: link flap, switch down, MTU', () => {
   const rows: Row[] = [
     {
       name: 'client eth0 down before the session: sftp fails locally',
-      setup: async (l) => { await l.pc1.executeCommand('ip link set eth0 down'); },
+      setup: async (l) => { await l.pc1.executeCommand('sudo ip link set eth0 down'); },
       on: l => l.pc1,
       cmd: sftp('alice@10.0.0.2', ['pwd']),
       contains: [/Network is unreachable|No route to host|refused/i],
@@ -2002,7 +2002,7 @@ describe('§34 — mid-session faults: link flap, switch down, MTU', () => {
     },
     {
       name: 'remote eth0 down: sftp times out',
-      setup: async (l) => { await l.pc2.executeCommand('ip link set eth0 down'); },
+      setup: async (l) => { await l.pc2.executeCommand('sudo ip link set eth0 down'); },
       on: l => l.pc1,
       cmd: sftp('alice@10.0.0.2', ['pwd']),
       contains: [/No route to host|Connection timed out|refused|unreachable/i],
@@ -2010,8 +2010,8 @@ describe('§34 — mid-session faults: link flap, switch down, MTU', () => {
     {
       name: 'restoring eth0 with ip link set up restores sftp',
       setup: async (l) => {
-        await l.pc2.executeCommand('ip link set eth0 down');
-        await l.pc2.executeCommand('ip link set eth0 up');
+        await l.pc2.executeCommand('sudo ip link set eth0 down');
+        await l.pc2.executeCommand('sudo ip link set eth0 up');
       },
       on: l => l.pc1,
       cmd: sftp('alice@10.0.0.2', ['pwd']),
@@ -2034,21 +2034,21 @@ describe('§34 — mid-session faults: link flap, switch down, MTU', () => {
     },
     {
       name: 'flushing the client IP makes sftp fail with "Cannot assign requested address"',
-      setup: async (l) => { await l.pc1.executeCommand('ip addr flush dev eth0'); },
+      setup: async (l) => { await l.pc1.executeCommand('sudo ip addr flush dev eth0'); },
       on: l => l.pc1,
       cmd: sftp('alice@10.0.0.2', ['pwd']),
       contains: [/Cannot assign requested address|Network is unreachable/i],
     },
     {
       name: 'default route deleted: off-subnet sftp fails (no gateway)',
-      setup: async (l) => { await l.pc1.executeCommand('ip route del default'); },
+      setup: async (l) => { await l.pc1.executeCommand('sudo ip route del default'); },
       on: l => l.pc1,
       cmd: sftp('alice@198.51.100.7', ['pwd']),
       contains: [/Network is unreachable|No route to host|Could not resolve/i],
     },
     {
       name: 'MTU 296 on eth0 still allows sftp (small but legal MTU)',
-      setup: async (l) => { await l.pc2.executeCommand('ip link set eth0 mtu 296'); },
+      setup: async (l) => { await l.pc2.executeCommand('sudo ip link set eth0 mtu 296'); },
       on: l => l.pc1,
       cmd: sftp('alice@10.0.0.2', ['pwd']),
       contains: [/Connected to 10\.0\.0\.2/],
@@ -2091,7 +2091,7 @@ describe('§35 — auth throttling under repeated sftp failures', () => {
     {
       name: 'fail2ban bans the source IP after the threshold',
       setup: async (l) => {
-        await l.pc2.executeCommand('systemctl start fail2ban');
+        await l.pc2.executeCommand('sudo apt install -y fail2ban');
         for (let i = 0; i < 6; i++) await l.pc1.executeCommand(sftp('root@10.0.0.2', ['pwd']));
       },
       on: l => l.pc1,
@@ -2102,7 +2102,7 @@ describe('§35 — auth throttling under repeated sftp failures', () => {
     {
       name: 'fail2ban-client status sshd lists the banned IP',
       setup: async (l) => {
-        await l.pc2.executeCommand('systemctl start fail2ban');
+        await l.pc2.executeCommand('sudo apt install -y fail2ban');
         for (let i = 0; i < 6; i++) await l.pc1.executeCommand(sftp('root@10.0.0.2', ['pwd']));
       },
       on: l => l.pc2,
@@ -2128,7 +2128,7 @@ describe('§35 — auth throttling under repeated sftp failures', () => {
       },
       on: l => l.pc2,
       cmd: 'cat /var/log/auth.log',
-      contains: [/Disconnected from 10\.0\.0\.1 port \d+ \[preauth\]/],
+      contains: [/Connection closed by authenticating user alice 10\.0\.0\.1 port \d+ \[preauth\]/],
     },
   ];
 

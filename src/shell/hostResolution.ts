@@ -29,14 +29,3 @@ export function findEquipmentByIp(targetIp: string): Equipment | null {
   }
   return null;
 }
-
-export function findEquipmentByHostname(hostname: string): Equipment | null {
-  const all = EquipmentRegistry.getInstance().getAll();
-  for (const eq of all) {
-    const dev = eq as unknown as { getHostname?: () => string };
-    if (typeof dev.getHostname === 'function' && dev.getHostname() === hostname) {
-      return eq;
-    }
-  }
-  return null;
-}

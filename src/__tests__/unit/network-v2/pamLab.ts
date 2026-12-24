@@ -141,6 +141,7 @@ export class PamLab {
       findGroupByGid: (gid): PamGroupRecord | null => this.groups.find((group) => group.gid === gid) ?? null,
       passwordMatches: (name, password) => this.passwords.get(name) === password,
       setPassword: (name, password) => { this.passwords.set(name, password); },
+      shadowReplaceable: () => true,
       rememberedPasswordUsed: (name, password, depth) => (this.history.get(name) ?? []).slice(-depth).includes(password),
       rememberPassword: (name, old) => { this.history.set(name, [...(this.history.get(name) ?? []), old]); },
       groupNames: (name) => {

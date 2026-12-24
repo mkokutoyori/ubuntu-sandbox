@@ -78,7 +78,7 @@ describe('Linux Subnet and Route Configurations', () => {
   describe('Linux ifconfig commands', () => {
     it('1. should set IP and netmask on valid interface', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
+      const output = await pc1.executeCommand('sudo ifconfig eth0 192.168.1.1 netmask 255.255.255.0');
       expect(output.trim()).toBe('');
       const status = await pc1.executeCommand('ifconfig eth0');
       expect(status).toContain('inet 192.168.1.1');
@@ -87,7 +87,7 @@ describe('Linux Subnet and Route Configurations', () => {
 
     it('2. should set classful default netmask if netmask is omitted (Class A)', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1');
       const status = await pc1.executeCommand('ifconfig eth0');
       expect(status).toContain('inet 10.0.0.1');
       expect(status).toContain('netmask 255.0.0.0');
@@ -95,7 +95,7 @@ describe('Linux Subnet and Route Configurations', () => {
 
     it('3. should set classful default netmask if netmask is omitted (Class B)', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ifconfig eth0 172.16.0.1');
+      await pc1.executeCommand('sudo ifconfig eth0 172.16.0.1');
       const status = await pc1.executeCommand('ifconfig eth0');
       expect(status).toContain('inet 172.16.0.1');
       expect(status).toContain('netmask 255.255.0.0');
@@ -103,7 +103,7 @@ describe('Linux Subnet and Route Configurations', () => {
 
     it('4. should set classful default netmask if netmask is omitted (Class C)', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ifconfig eth0 192.168.5.1');
+      await pc1.executeCommand('sudo ifconfig eth0 192.168.5.1');
       const status = await pc1.executeCommand('ifconfig eth0');
       expect(status).toContain('inet 192.168.5.1');
       expect(status).toContain('netmask 255.255.255.0');
@@ -111,40 +111,39 @@ describe('Linux Subnet and Route Configurations', () => {
 
     it('5. should reject configuration on non-existent interface', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ifconfig eth99 10.0.0.1');
-      expect(output.toLowerCase()).toContain('error');
-      expect(output.toLowerCase()).toContain('device not found');
+      const output = await pc1.executeCommand('sudo ifconfig eth99 10.0.0.1');
+      expect(output).toBe('SIOCSIFADDR: No such device\neth99: ERROR while getting interface flags: No such device\n');
     });
 
     it('6. should reject invalid IP address format', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ifconfig eth0 256.100.100.1');
-      expect(output.toLowerCase()).toMatch(/invalid|error/);
+      const output = await pc1.executeCommand('sudo ifconfig eth0 256.100.100.1');
+      expect(output).toContain('256.100.100.1: Unknown host');
     });
 
     it('7. should reject invalid subnet mask format', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.255.256.0');
-      expect(output.toLowerCase()).toMatch(/invalid|error/);
+      const output = await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.255.256.0');
+      expect(output).toBe('255.255.256.0: Unknown host\n');
     });
 
     it('8. should show usage guide on incomplete ifconfig arguments', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ifconfig eth0 netmask');
+      const output = await pc1.executeCommand('sudo ifconfig eth0 netmask');
       expect(output.toLowerCase()).toContain('usage');
     });
 
     it('9. should configure broadcast address explicitly', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ifconfig eth0 192.168.1.1 netmask 255.255.255.0 broadcast 192.168.1.255');
+      await pc1.executeCommand('sudo ifconfig eth0 192.168.1.1 netmask 255.255.255.0 broadcast 192.168.1.255');
       const status = await pc1.executeCommand('ifconfig eth0');
       expect(status).toContain('broadcast 192.168.1.255');
     });
 
     it('10. should reject invalid broadcast address format', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ifconfig eth0 192.168.1.1 broadcast 300.300.300.300');
-      expect(output.toLowerCase()).toMatch(/invalid|error/);
+      const output = await pc1.executeCommand('sudo ifconfig eth0 192.168.1.1 broadcast 300.300.300.300');
+      expect(output).toBe('300.300.300.300: Unknown host\n');
     });
 
     it('11. should handle command case sensitivity properly (fail on uppercase)', async () => {
@@ -155,30 +154,31 @@ describe('Linux Subnet and Route Configurations', () => {
 
     it('12. should clear IP configuration using 0.0.0.0', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1');
-      await pc1.executeCommand('ifconfig eth0 0.0.0.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1');
+      await pc1.executeCommand('sudo ifconfig eth0 0.0.0.0');
       const status = await pc1.executeCommand('ifconfig eth0');
       expect(status).not.toContain('inet 10.0.0.1');
     });
 
     it('13. should overwrite existing interface IP settings', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ifconfig eth0 10.0.0.1 netmask 255.0.0.0');
-      await pc1.executeCommand('ifconfig eth0 192.168.10.10 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1 netmask 255.0.0.0');
+      await pc1.executeCommand('sudo ifconfig eth0 192.168.10.10 netmask 255.255.255.0');
       const status = await pc1.executeCommand('ifconfig eth0');
       expect(status).toContain('192.168.10.10');
       expect(status).not.toContain('10.0.0.1');
     });
 
-    it('14. should block loopback configuration on physical interface eth0', async () => {
+    it('14. should accept a loopback address on eth0, as the kernel does', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ifconfig eth0 127.0.0.1');
-      expect(output.toLowerCase()).toMatch(/invalid|error|cannot assign/);
+      const output = await pc1.executeCommand('sudo ifconfig eth0 127.0.0.1');
+      expect(output).toBe('');
+      expect(await pc1.executeCommand('ip addr show eth0')).toContain('inet 127.0.0.1/8');
     });
 
     it('15. should handle spaces or quotes around options cleanly', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ifconfig "eth0" 10.1.1.1');
+      const output = await pc1.executeCommand('sudo ifconfig "eth0" 10.1.1.1');
       expect(output.trim()).toBe('');
     });
   });
@@ -188,7 +188,7 @@ describe('Linux Subnet and Route Configurations', () => {
   describe('Linux ip addr commands', () => {
     it('16. should add valid IP/CIDR to eth0', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ip addr add 10.10.10.1/24 dev eth0');
+      const output = await pc1.executeCommand('sudo ip addr add 10.10.10.1/24 dev eth0');
       expect(output.trim()).toBe('');
       const status = await pc1.executeCommand('ip addr show eth0');
       expect(status).toContain('10.10.10.1/24');
@@ -196,8 +196,8 @@ describe('Linux Subnet and Route Configurations', () => {
 
     it('17. should add secondary IP address to interface', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ip addr add 10.10.10.1/24 dev eth0');
-      await pc1.executeCommand('ip addr add 172.16.1.1/16 dev eth0');
+      await pc1.executeCommand('sudo ip addr add 10.10.10.1/24 dev eth0');
+      await pc1.executeCommand('sudo ip addr add 172.16.1.1/16 dev eth0');
       const status = await pc1.executeCommand('ip addr show eth0');
       expect(status).toContain('10.10.10.1/24');
       expect(status).toContain('172.16.1.1/16');
@@ -205,8 +205,8 @@ describe('Linux Subnet and Route Configurations', () => {
 
     it('18. should delete specific IP address from interface', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ip addr add 10.10.10.1/24 dev eth0');
-      const delOutput = await pc1.executeCommand('ip addr del 10.10.10.1/24 dev eth0');
+      await pc1.executeCommand('sudo ip addr add 10.10.10.1/24 dev eth0');
+      const delOutput = await pc1.executeCommand('sudo ip addr del 10.10.10.1/24 dev eth0');
       expect(delOutput.trim()).toBe('');
       const status = await pc1.executeCommand('ip addr show eth0');
       expect(status).not.toContain('10.10.10.1');
@@ -226,57 +226,57 @@ describe('Linux Subnet and Route Configurations', () => {
 
     it('21. should reject invalid CIDR range over 32', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ip addr add 10.10.10.1/33 dev eth0');
+      const output = await pc1.executeCommand('sudo ip addr add 10.10.10.1/33 dev eth0');
       expect(output.toLowerCase()).toMatch(/invalid|error|prefix/);
     });
 
     it('22. should allow CIDR range of 0', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ip addr add 10.10.10.1/0 dev eth0');
+      const output = await pc1.executeCommand('sudo ip addr add 10.10.10.1/0 dev eth0');
       expect(output.trim()).toBe('');
     });
 
     it('23. should reject adding IP to non-existent dev name', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ip addr add 10.10.10.1/24 dev eth99');
+      const output = await pc1.executeCommand('sudo ip addr add 10.10.10.1/24 dev eth99');
       expect(output.toLowerCase()).toContain('not find device');
     });
 
     it('24. should reject malformed IP formats', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ip addr add abc.def.ghi.jkl/24 dev eth0');
+      const output = await pc1.executeCommand('sudo ip addr add abc.def.ghi.jkl/24 dev eth0');
       expect(output.toLowerCase()).toMatch(/invalid|error/);
     });
 
     it('25. should show error when deleting non-existent IP address', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ip addr del 10.99.99.99/24 dev eth0');
+      const output = await pc1.executeCommand('sudo ip addr del 10.99.99.99/24 dev eth0');
       expect(output.toLowerCase()).toMatch(/cannot|error|no such/);
     });
 
     it('26. should show details for specified interface only', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ip addr add 10.10.10.1/24 dev eth0');
+      await pc1.executeCommand('sudo ip addr add 10.10.10.1/24 dev eth0');
       const status = await pc1.executeCommand('ip addr show dev eth0');
       expect(status).toContain('eth0');
     });
 
     it('27. should fail when dev keyword is omitted', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ip addr add 10.10.10.1/24 eth0');
+      const output = await pc1.executeCommand('sudo ip addr add 10.10.10.1/24 eth0');
       expect(output.toLowerCase()).toMatch(/syntax|error|usage/);
     });
 
     it('28. should reject trailing unrecognized parameters', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ip addr add 10.10.10.1/24 dev eth0 extra_unrecognized_argument');
+      const output = await pc1.executeCommand('sudo ip addr add 10.10.10.1/24 dev eth0 extra_unrecognized_argument');
       expect(output.toLowerCase()).toMatch(/error|unknown/);
     });
 
     it('29. should deny IP allocation on administratively down link (if simulator enforces)', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ifconfig eth0 down');
-      const output = await pc1.executeCommand('ip addr add 10.10.10.1/24 dev eth0');
+      await pc1.executeCommand('sudo ifconfig eth0 down');
+      const output = await pc1.executeCommand('sudo ip addr add 10.10.10.1/24 dev eth0');
       // Success or silent configuration allowed depending on simulation depth.
       // Asserting command execution processes correctly.
       expect(output.toLowerCase()).not.toContain('command not found');
@@ -295,8 +295,8 @@ describe('Linux Subnet and Route Configurations', () => {
   describe('Linux ip route commands', () => {
     it('31. should configure static default gateway route', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
-      const output = await pc1.executeCommand('ip route add default via 192.168.1.1');
+      await pc1.executeCommand('sudo ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
+      const output = await pc1.executeCommand('sudo ip route add default via 192.168.1.1');
       expect(output.trim()).toBe('');
       const routes = await pc1.executeCommand('ip route show');
       expect(routes).toContain('default via 192.168.1.1');
@@ -304,8 +304,8 @@ describe('Linux Subnet and Route Configurations', () => {
 
     it('32. should configure static route to target subnet', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
-      const output = await pc1.executeCommand('ip route add 10.1.0.0/16 via 192.168.1.1');
+      await pc1.executeCommand('sudo ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
+      const output = await pc1.executeCommand('sudo ip route add 10.1.0.0/16 via 192.168.1.1');
       expect(output.trim()).toBe('');
       const routes = await pc1.executeCommand('ip route show');
       expect(routes).toContain('10.1.0.0/16 via 192.168.1.1');
@@ -313,8 +313,8 @@ describe('Linux Subnet and Route Configurations', () => {
 
     it('33. should configure static route through physical device directly', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
-      const output = await pc1.executeCommand('ip route add 10.2.0.0/16 dev eth0');
+      await pc1.executeCommand('sudo ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
+      const output = await pc1.executeCommand('sudo ip route add 10.2.0.0/16 dev eth0');
       expect(output.trim()).toBe('');
       const routes = await pc1.executeCommand('ip route show');
       expect(routes).toContain('10.2.0.0/16 dev eth0');
@@ -328,9 +328,9 @@ describe('Linux Subnet and Route Configurations', () => {
 
     it('35. should delete static route from subnet table', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
-      await pc1.executeCommand('ip route add 10.1.0.0/16 via 192.168.1.1');
-      const delOutput = await pc1.executeCommand('ip route del 10.1.0.0/16');
+      await pc1.executeCommand('sudo ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ip route add 10.1.0.0/16 via 192.168.1.1');
+      const delOutput = await pc1.executeCommand('sudo ip route del 10.1.0.0/16');
       expect(delOutput.trim()).toBe('');
       const routes = await pc1.executeCommand('ip route show');
       expect(routes).not.toContain('10.1.0.0/16');
@@ -338,51 +338,51 @@ describe('Linux Subnet and Route Configurations', () => {
 
     it('36. should delete default gateway route entry', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
-      await pc1.executeCommand('ip route add default via 192.168.1.1');
-      await pc1.executeCommand('ip route del default');
+      await pc1.executeCommand('sudo ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ip route add default via 192.168.1.1');
+      await pc1.executeCommand('sudo ip route del default');
       const routes = await pc1.executeCommand('ip route show');
       expect(routes).not.toContain('default');
     });
 
     it('37. should reject subnet routes containing active host bits (strict validation)', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ip route add 10.1.0.5/16 via 192.168.1.1');
+      const output = await pc1.executeCommand('sudo ip route add 10.1.0.5/16 via 192.168.1.1');
       // Subnet validation detects host bits set (10.1.0.5 with /16 mask)
       expect(output.toLowerCase()).toMatch(/invalid|error|inconsistent/);
     });
 
     it('38. should show warning/error when adding routing gateway outside interface subnets', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
-      const output = await pc1.executeCommand('ip route add 10.0.0.0/24 via 172.16.1.1');
+      await pc1.executeCommand('sudo ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
+      const output = await pc1.executeCommand('sudo ip route add 10.0.0.0/24 via 172.16.1.1');
       expect(output.toLowerCase()).toMatch(/unreachable|error|invalid/);
     });
 
     it('39. should reject route additions when route already exists', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
-      await pc1.executeCommand('ip route add 10.0.0.0/24 via 192.168.1.1');
-      const output = await pc1.executeCommand('ip route add 10.0.0.0/24 via 192.168.1.1');
+      await pc1.executeCommand('sudo ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ip route add 10.0.0.0/24 via 192.168.1.1');
+      const output = await pc1.executeCommand('sudo ip route add 10.0.0.0/24 via 192.168.1.1');
       expect(output.toLowerCase()).toMatch(/exists|error/);
     });
 
     it('40. should fail when trying to delete non-existent route', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ip route del 172.16.0.0/16');
+      const output = await pc1.executeCommand('sudo ip route del 172.16.0.0/16');
       expect(output.toLowerCase()).toMatch(/no such|error|not found/);
     });
 
     it('41. should reject ip route configurations with missing arguments', async () => {
       const { pc1 } = setupLinuxTopology();
-      const output = await pc1.executeCommand('ip route add 10.0.0.0/24');
+      const output = await pc1.executeCommand('sudo ip route add 10.0.0.0/24');
       expect(output.toLowerCase()).toMatch(/usage|error|syntax/);
     });
 
     it('42. should query routes for specific target IP', async () => {
       const { pc1 } = setupLinuxTopology();
-      await pc1.executeCommand('ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
-      await pc1.executeCommand('ip route add 10.0.0.0/24 via 192.168.1.1');
+      await pc1.executeCommand('sudo ifconfig eth0 192.168.1.2 netmask 255.255.255.0');
+      await pc1.executeCommand('sudo ip route add 10.0.0.0/24 via 192.168.1.1');
       const query = await pc1.executeCommand('ip route get 10.0.0.15');
       expect(query).toContain('10.0.0.15');
     });

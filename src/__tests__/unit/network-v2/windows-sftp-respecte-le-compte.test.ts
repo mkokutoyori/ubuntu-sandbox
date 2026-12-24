@@ -54,19 +54,19 @@ async function lab() {
  * `sftp.exe` documente.
  */
 async function sftpBatch(win: WindowsPC, verbs: string[], target: string): Promise<string> {
-  await win.executeCommand(`echo ${verbs.join(' & echo ')} > C:\\lot.txt`);
-  return win.executeCommand(`sftp -o BatchMode=no -N -b C:\\lot.txt ${target}`, 'secret');
+  await win.executeCommand(`echo ${verbs.join(' & echo ')} > C:\\Users\\User\\lot.txt`);
+  return win.executeCommand(`sftp -o BatchMode=no -N -b C:\\Users\\User\\lot.txt ${target}`, 'secret');
 }
 
 describe('le client sftp de Windows obéit au compte nommé', () => {
   it("bob ne lit pas un fichier réservé à root", async () => {
     const { win } = await lab();
-    const out = await sftpBatch(win, ['get /root/coffre.txt C:\\vole.txt'], `bob@${SRV}`);
+    const out = await sftpBatch(win, ['get /root/coffre.txt C:\\Users\\User\\vole.txt'], `bob@${SRV}`);
     // La session s'ouvre bien — sans ce témoin, un refus de connexion
     // ferait passer le cas sans rien prouver.
     expect(out).toContain('Connected to');
     expect(out).not.toContain('TOP-SECRET');
-    expect(await win.executeCommand('type C:\\vole.txt')).not.toContain('TOP-SECRET');
+    expect(await win.executeCommand('type C:\\Users\\User\\vole.txt')).not.toContain('TOP-SECRET');
   }, 60_000);
 
   it("la référence : bob lit bien ce qui lui appartient", async () => {
@@ -74,8 +74,8 @@ describe('le client sftp de Windows obéit au compte nommé', () => {
     await server.executeCommand(`sh -c 'echo A-MOI > /home/bob/note.txt'`);
     await server.executeCommand('chown bob:bob /home/bob/note.txt');
 
-    const out = await sftpBatch(win, ['get /home/bob/note.txt C:\\note.txt'], `bob@${SRV}`);
+    const out = await sftpBatch(win, ['get /home/bob/note.txt C:\\Users\\User\\note.txt'], `bob@${SRV}`);
     expect(out).toContain('Connected to');
-    expect(await win.executeCommand('type C:\\note.txt')).toContain('A-MOI');
+    expect(await win.executeCommand('type C:\\Users\\User\\note.txt')).toContain('A-MOI');
   }, 60_000);
 });

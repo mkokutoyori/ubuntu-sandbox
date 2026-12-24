@@ -1,11 +1,19 @@
+import type { AccessProxyVip, AccessProxyDefinition, AccessProxyVirtualHost } from '../../../ztna/AccessProxyRegistry';
+import type { OcspServerEntry, CertificateSettings } from '../../../vpn/OcspPolicy';
 import type { VdomResource, VdomResourceLimits } from '../../../vdom/VdomLimits';
 import type { ConsoleSettingsPatch } from '../../../mgmt/ConsoleSettings';
 import type { SshAlgorithmPreferences } from '../../../../../protocols/ssh/transport/SshTransport';
 import type { SessionHelperEntry } from '../../../session/SessionHelperTable';
+import type { ProxyAddress } from '../../../proxy/ProxyAddresses';
+import type { SnifferProfile } from '../../../inspection/PacketSniffers';
+import type { InternetServiceCustom } from '../../../model/InternetServiceCustom';
+import type { IpMacBindingEntry, IpMacBindingSetting } from '../../../session/IpMacBindings';
+import type { InterfacePolicy } from '../../../inspection/InterfacePolicies';
+import type { MulticastPolicy } from '../../../session/MulticastPolicies';
 import type { ConfigSaveMode } from '../../../config/ConfigSaveMode';
 import type { ConserveThresholds } from '../../../health/SystemLoad';
 import type { LdbMonitorType } from '../../../health/LdbMonitor';
-import type { LinkMonitorProtocol } from '../../../health/LinkMonitor';
+import type { LinkMonitorConfig } from '../../../health/LinkMonitor';
 import type { LdbMethod } from '../../../nat/RealServerPool';
 import type { ArgumentSpec, EnumValue } from '../../../../../../cli/ArgumentTypes';
 import type { ObjectStore } from '../../../model/ObjectStore';
@@ -26,21 +34,11 @@ import type {
 } from '../../../logging/SyslogCollectors';
 import type { NtpSettings } from '../../../mgmt/FirewallNtp';
 import type {
-  SnmpCommunitySettings, SnmpMibViewSettings, SnmpSysinfoSettings,
+  SnmpCommunitySettings, SnmpMibViewSettings, SnmpSysinfoSettings, SnmpUserSettings,
 } from '../../../mgmt/FirewallSnmp';
 import type { FirewallDnsSettings } from '../../../l3/FirewallDnsClient';
-import type { DnsServerInterface } from '../../../l3/FirewallDnsServer';
+import type { DnsServerInterface, DnsZone } from '../../../l3/FirewallDnsServer';
 
-export interface FortiDnsZonePatch {
-  readonly name: string;
-  readonly domain: string;
-  readonly type: string;
-  readonly authoritative: boolean;
-  readonly primaryName?: string;
-  readonly contact?: string;
-  readonly ipPrimary?: string;
-  readonly entries: ReadonlyArray<{ hostname: string; ip: string; ttl?: number }>;
-}
 import type {
   BgpConfiguration, OspfConfiguration, RipConfiguration,
 } from '../../../routing/DynamicRoutingTypes';
@@ -60,30 +58,72 @@ export interface FortiObjectView {
   childEntries(name: string): readonly FortiObjectView[];
   childSetting(name: string, attribute: string): readonly string[];
   childGroup(name: string): FortiObjectView | undefined;
+  parentObject(): FortiObjectView | undefined;
 }
 
 export interface FortiSchemaEnvironment {
   setting(path: string, attribute: string): readonly string[];
   isPhysicalPort?(name: string): boolean;
-  referenceHolders?(target: readonly string[], key: string): readonly string[];
+  interfaceAddresses?(): readonly string[];
+  interfaceIndex?(name: string): number;
+  referenceHolders?(target: readonly string[], key: string, holders?: readonly string[]): readonly string[];
+  keysHolding?(path: string, attribute: string, value: string): readonly string[];
 }
 
 export const EMPTY_ENVIRONMENT: FortiSchemaEnvironment = Object.freeze({
   setting: () => Object.freeze([]),
 });
 
+export interface FortiRejection {
+  readonly lines: readonly string[];
+  readonly code: number;
+  readonly compact?: boolean;
+  readonly bare?: boolean;
+  readonly inline?: boolean;
+  readonly token?: string;
+}
+
 export interface FortiAttributeSpec {
   readonly name: string;
   readonly help: string;
   readonly parts: readonly ArgumentSpec[];
   readonly optionalParts?: number;
+  readonly completesWith?: readonly string[];
   readonly multiValue?: boolean;
+  readonly maxLength?: number;
+  readonly anyNetmask?: boolean;
+  readonly rejects?: (value: string, object?: FortiObjectView, environment?: FortiSchemaEnvironment) => FortiRejection | null;
+  readonly hiddenErrorAt?: 'attribute' | 'value';
+  readonly checkedName?: string;
+  readonly unknownAddressText?: boolean;
   readonly referenceTo?: readonly string[];
   readonly quoted?: boolean;
   readonly quoteValue?: (value: string) => boolean;
   readonly defaultValue?: readonly string[];
   readonly availableWhen?: (object: FortiObjectView) => boolean;
   readonly unimplemented?: string;
+  readonly showDefault?: boolean;
+  readonly showInGet?: boolean;
+  readonly blankInGetUntilSet?: boolean;
+  readonly shownInGetWhen?: (object: FortiObjectView) => boolean;
+  readonly getDisplay?: (value: string) => string;
+  readonly getDisplayAll?: (values: readonly string[]) => string;
+  readonly canonical?: (value: string) => string;
+  readonly unsetWhenEmpty?: boolean;
+  readonly unsetAt?: string;
+  readonly omittedAt?: string;
+  readonly getEmpty?: string;
+  readonly liveValue?: (key: string, environment: FortiSchemaEnvironment) => readonly string[];
+  readonly readsValues?: (values: readonly string[]) => readonly string[] | FortiRejection;
+  readonly unknownReference?: FortiRejection;
+  readonly unsetRefusal?: (object: FortiObjectView) => FortiRejection | null;
+  readonly namesHost?: boolean;
+  readonly noticeOnSet?: (values: readonly string[], object: FortiObjectView) => string | null;
+  readonly replacesOnSet?: Readonly<Record<string, readonly string[] | null>>;
+  readonly impliesOnSet?: (values: readonly string[], object: FortiObjectView) => Readonly<Record<string, readonly string[]>>;
+  readonly omittedWhenEmpty?: boolean;
+  readonly absentFromGetWhenEmpty?: boolean;
+  readonly acceptsEmptyValue?: boolean;
   readonly unimplementedValues?: Readonly<Record<string, string>>;
   readonly readOnly?: boolean;
   readonly hidden?: boolean;
@@ -92,6 +132,12 @@ export interface FortiAttributeSpec {
   readonly appliesImmediately?: (
     values: readonly string[], context: FortiCommitContext,
   ) => void;
+  readonly adjustsOnSet?: (values: readonly string[]) => FortiSetAdjustment | null;
+  readonly datasourceReference?: boolean;
+  readonly unknownReferenceCode?: number;
+  readonly certificateReference?: boolean;
+  readonly unknownReferenceLead?: (value: string) => string;
+  readonly referenceExempts?: (value: string) => boolean;
   readonly acceptsValue?: (value: string) => boolean;
   readonly expectedValue?: string;
   readonly valueRefusal?: (
@@ -99,10 +145,28 @@ export interface FortiAttributeSpec {
   ) => string | null;
 }
 
+export interface FortiSetAdjustment {
+  readonly notice: string;
+  readonly attribute: string;
+  readonly values: readonly string[];
+}
+
+export interface FortiLeaveRefusal {
+  readonly refusal: string;
+}
+
+export interface FortiLeaveQuestion {
+  readonly lines: readonly string[];
+  readonly otherwise: FortiSetAdjustment | FortiLeaveRefusal;
+}
+
 export type { LldpSetting, LldpVdomSetting } from '../../../l2/LldpIntent';
 import type { LldpSetting, LldpVdomSetting } from '../../../l2/LldpIntent';
+import type { LogRollingPolicy } from '../../../logging/LogRoller';
 
 export interface FortiInterfacePatch {
+  readonly explicitWebProxy?: boolean;
+  readonly vrf?: number;
   readonly vdom?: string;
   readonly addressingMode?: 'static' | 'dhcp' | 'pppoe';
   readonly leasePolicy?: {
@@ -146,9 +210,12 @@ export interface FortiStaticRoute {
   readonly iface: string;
   readonly distance: number;
   readonly priority: number;
+  readonly weight: number;
   readonly blackhole: boolean;
   readonly enabled: boolean;
   readonly bfd: boolean;
+  readonly vrf?: number;
+  readonly sdwanZones?: readonly string[];
 }
 
 export interface FortiSchedulePatch {
@@ -158,6 +225,46 @@ export interface FortiSchedulePatch {
   readonly end: string;
   readonly onetime: boolean;
 }
+
+export interface FortiVip6Patch {
+  readonly name: string;
+  readonly externalFrom: string;
+  readonly externalTo: string;
+  readonly mappedFrom: string;
+  readonly sources: readonly string[];
+  readonly portForward?: {
+    readonly protocol: 'tcp' | 'udp' | 'sctp';
+    readonly externalFrom: number;
+    readonly externalTo: number;
+    readonly mappedFrom: number;
+  };
+}
+
+export interface FortiNat64VipPatch extends Omit<FortiVip6Patch, 'mappedFrom'> {
+  readonly mappedFrom?: string;
+  readonly nat66MappedFrom?: string;
+  readonly addRoute: boolean;
+}
+
+export interface FortiNat46VipPatch {
+  readonly name: string;
+  readonly externalFrom: string;
+  readonly externalTo: string;
+  readonly mappedFrom: string;
+  readonly externalInterfaces: readonly string[];
+  readonly sourceFilters: readonly string[];
+  readonly arpReply: boolean;
+  readonly addRoute: boolean;
+  readonly followsNat44: boolean;
+  readonly portForward?: FortiVip6Patch['portForward'];
+}
+
+export type FortiIpPool6Patch =
+  | {
+    readonly name: string; readonly type: 'overload'; readonly startIP: string; readonly endIP: string;
+    readonly nat46: boolean; readonly addNat46Route: boolean;
+  }
+  | { readonly name: string; readonly type: 'nptv6'; readonly internalPrefix: string; readonly externalPrefix: string };
 
 export interface FortiIpPoolPatch {
   readonly name: string;
@@ -172,6 +279,11 @@ export interface FortiIpPoolPatch {
   readonly permitAnyHost: boolean;
   readonly arpReply: boolean;
   readonly nat64: boolean;
+  readonly addNat64Route: boolean;
+  readonly excludesSubnetEnds: boolean;
+  readonly startPort: number;
+  readonly endPort: number;
+  readonly sessionQuotas: ReadonlyMap<number, number>;
   readonly arpInterface?: string;
   readonly associatedInterface?: string;
   readonly comment?: string;
@@ -224,6 +336,21 @@ export interface FortiCentralSnatPatch {
   readonly comment?: string;
 }
 
+export interface FortiCentralSnat6Patch {
+  readonly id: string;
+  readonly position: number;
+  readonly enabled: boolean;
+  readonly translate: boolean;
+  readonly sourceInterfaces: readonly string[];
+  readonly destinationInterfaces: readonly string[];
+  readonly originalAddresses: readonly string[];
+  readonly destinationAddresses: readonly string[];
+  readonly protocol: number;
+  readonly pools: readonly string[];
+  readonly family: 'nat66' | 'nat64' | 'nat46';
+  readonly destinationPort: number;
+}
+
 export interface FortiPolicyRoutePatch {
   readonly id: string;
   readonly position: number;
@@ -239,6 +366,11 @@ export interface FortiPolicyRoutePatch {
   readonly endPort: number;
   readonly startSourcePort: number;
   readonly endSourcePort: number;
+  readonly tos: number;
+  readonly tosMask: number;
+  readonly inputDeviceNegate: boolean;
+  readonly sourceNegate: boolean;
+  readonly destinationNegate: boolean;
   readonly comment?: string;
 }
 
@@ -304,21 +436,6 @@ export interface FortiLdbMonitorPatch {
   readonly port: number;
 }
 
-export interface FortiLinkMonitorPatch {
-  readonly name: string;
-  readonly srcintf: string;
-  readonly servers: readonly string[];
-  readonly protocol: LinkMonitorProtocol;
-  readonly gatewayIp: string;
-  readonly sourceIp: string;
-  readonly port: number;
-  readonly intervalMs: number;
-  readonly failtime: number;
-  readonly recoverytime: number;
-  readonly updateStaticRoute: boolean;
-  readonly status: boolean;
-}
-
 export interface FortiRealServerPatch {
   readonly id: string;
   readonly address: string;
@@ -341,6 +458,7 @@ export interface FortiBalancedVipPatch {
   readonly monitors: readonly string[];
   readonly servers: readonly FortiRealServerPatch[];
   readonly sslOffload?: { readonly mode: 'half' | 'full'; readonly certificate: string };
+  readonly clientCertificate?: { readonly emptyAction: 'accept' | 'block' };
   readonly comment?: string;
 }
 
@@ -352,6 +470,7 @@ export interface AsymmetricRouting {
 export interface FortiVdomSettings {
   readonly centralNat: boolean;
   readonly tcpSessionWithoutSyn: boolean;
+  readonly strictSourceCheck: boolean;
   readonly asymmetricRouting: AsymmetricRouting;
   readonly opmode: 'nat' | 'transparent';
   readonly manageIP?: string;
@@ -372,9 +491,11 @@ export interface FortiMemoryLogPatch {
 
 export interface FortiCommitDevice {
   applyInterface(name: string, patch: FortiInterfacePatch): void;
+  removeInterface(name: string): void;
   applyZone(name: string, members: readonly string[], intrazone: string): void;
   removeZone(name: string): void;
   applyStaticRoute(route: FortiStaticRoute): void;
+  isSdwanZone(name: string): boolean;
   removeStaticRoute(id: string): void;
   applySchedule(schedule: FortiSchedulePatch): void;
   removeSchedule(name: string): void;
@@ -392,6 +513,11 @@ export interface FortiCommitDevice {
   onPolicyChanged(policyId: string, policyMode: string): void;
   applyIpPool(pool: FortiIpPoolPatch): void;
   removeIpPool(name: string): void;
+  applyIpPool6(pool: FortiIpPool6Patch): void;
+  removeIpPool6(name: string): void;
+  applyVip6(vip: FortiVip6Patch): void;
+  removeVip6(name: string): void;
+  applyNat64Vip(vip: FortiNat64VipPatch): void;
   applyStaticArp(id: string, entry: { readonly interface: string; readonly ip: string; readonly mac: string }): void;
   removeStaticArp(id: string): void;
   applyProxyArp(id: string, entry: { readonly interface: string; readonly ip: string; readonly endIp: string }): void;
@@ -399,10 +525,13 @@ export interface FortiCommitDevice {
   applyShapingPolicy(draft: import('../../../model/PolicyStore').RuleDraft, position: number): void;
   removeShapingPolicy(id: string): void;
   applyVip(vip: FortiVipPatch): void;
+  applyNat46Vip(vip: FortiNat46VipPatch): void;
   applyFqdnVip(vip: FortiFqdnVipPatch): string | void;
   removeVip(name: string): void;
   applyCentralSnat(entry: FortiCentralSnatPatch): void;
   removeCentralSnat(id: string): void;
+  applyCentralSnat6(entry: FortiCentralSnat6Patch): void;
+  removeCentralSnat6(id: string): void;
   applyPolicyRoute(route: FortiPolicyRoutePatch): void;
   removePolicyRoute(id: string): void;
   applyMemoryLog(patch: FortiMemoryLogPatch): void;
@@ -412,21 +541,29 @@ export interface FortiCommitDevice {
   applyFragmentMemoryThreshold(megabytes: number): void;
   refusePasswordReuse(admin: string, secret: string): string | null;
   refuseReuseLimit(limit: number): string | null;
-  refuseBoundInterface(iface: string, excludingTable: string): string | null;
+  localStamp(): readonly string[];
+  refuseBoundInterface(iface: string, excludingTables: readonly string[]): string | null;
   applyIpv6Address(iface: string, address: string, prefixLength: number): boolean;
   applyIpv6AllowAccess(iface: string, services: readonly string[]): void;
   applyIpv6StaticRoute(route: {
     id: string; destination: string; prefixLength: number;
-    gateway: string; iface: string; distance: number; enabled: boolean;
+    gateway: string; iface: string; distance: number; priority: number; enabled: boolean;
   }): void;
   removeIpv6StaticRoute(id: string): void;
   removeLdbMonitor(name: string): void;
-  applyLinkMonitor(monitor: FortiLinkMonitorPatch): void;
+  applyLinkMonitor(monitor: LinkMonitorConfig): void;
   removeLinkMonitor(name: string): void;
   applyBalancedVip(vip: FortiBalancedVipPatch): string | void;
+  applyAccessProxyVip(vip: AccessProxyVip): string | void;
+  removeAccessProxyVip(name: string): void;
+  applyAccessProxy(proxy: AccessProxyDefinition): string | void;
+  removeAccessProxy(name: string): void;
+  applyAccessProxyVirtualHost(host: AccessProxyVirtualHost): string | void;
+  removeAccessProxyVirtualHost(name: string): void;
   applyReplacementMessage(message: string, buffer: string): void;
   applyConsoleSettings(settings: ConsoleSettingsPatch): void;
   applyDnsSettings(settings: FirewallDnsSettings): void;
+  applyDns64(settings: { readonly prefix: string; readonly alwaysSynthesize: boolean } | undefined): void;
   applyDnsServerInterface(entry: DnsServerInterface): void;
   removeDnsServerInterface(iface: string): void;
   applySessionTtlDefault(seconds: number): void;
@@ -434,7 +571,21 @@ export interface FortiCommitDevice {
   removeSessionTtlPort(id: string): void;
   applySessionHelper(entry: SessionHelperEntry): void;
   removeSessionHelper(id: number): void;
-  applyDnsZone(zone: FortiDnsZonePatch): void;
+  hasSessionHelperTwin(entry: SessionHelperEntry): boolean;
+  applyIpMacBindingSetting(setting: IpMacBindingSetting): void;
+  applyIpMacBinding(entry: IpMacBindingEntry): void;
+  applyMulticastPolicy(policy: MulticastPolicy): void;
+  removeMulticastPolicy(id: number): void;
+  applyMulticastRouting(enabled: boolean): void;
+  applyMulticastAddress(name: string, start: string, end: string): void;
+  removeMulticastAddress(name: string): void;
+  ipTranslations(): readonly { id: string; start: number; end: number; mapStart: number }[];
+  applyIpTranslation(entry: { id: string; start: number; end: number; mapStart: number }): void;
+  removeIpTranslation(id: string): void;
+  applyInterfacePolicy(policy: InterfacePolicy): void;
+  removeInterfacePolicy(id: number): void;
+  removeIpMacBinding(id: number): void;
+  applyDnsZone(zone: DnsZone): void;
   removeDnsZone(name: string): void;
   resolveFqdnNow(fqdn: string): void;
   setCaptivePortalInterface(iface: string, on: boolean): void;
@@ -445,6 +596,7 @@ export interface FortiCommitDevice {
   applySyslogFilter(settings: SyslogFilterSettings): string | void;
   applyLogSettings(patch: LogSettingsPatch): void;
   applyPolicyCaptureSize(megabytes: number): void;
+  applyLogRolling(policy: LogRollingPolicy): void;
   applyPasswordExpiry(policy: PasswordExpiryPolicy): void;
   applyAccessList(list: AccessList): void;
   removeAccessList(name: string): void;
@@ -460,9 +612,28 @@ export interface FortiCommitDevice {
     sequenceTransmission: boolean; sequenceReception: boolean;
   }): string | void;
   removeGreTunnel(name: string): void;
+  applyExplicitProxy(settings: { status: boolean; port: number; defaultAction: 'accept' | 'deny' }): void;
+  applyProxyPolicy(id: string, policy: { id: string; name: string; srcIntf: readonly string[]; dstIntf: readonly string[]; srcAddr: readonly string[]; dstAddr: readonly string[]; schedule: string; action: 'accept' | 'deny'; enabled: boolean }): void;
+  removeProxyPolicy(id: string): void;
+  applySniffer(profile: SnifferProfile): void;
+  removeSniffer(id: number): void;
+  applyInternetServiceCustom(service: InternetServiceCustom): void;
+  removeInternetServiceCustom(name: string): void;
+  applyProxyAddress(entry: ProxyAddress): void;
+  removeProxyAddress(name: string): void;
+  applyVxlan(name: string, device: { interface: string; vni: number; port: number; remoteIps: readonly string[]; learn: boolean }): string | void;
+  removeVxlan(name: string): void;
   applyIpsecConcentrator(id: number, concentrator: { name: string; members: readonly string[]; srcCheck: boolean }): string | void;
   removeIpsecConcentrator(id: number): void;
-  applyPkiPeer(peer: { name: string; ca: string; subject: string; cn: string }): void;
+  applyPkiPeer(peer: { name: string; ca: string; subject: string; cn: string; ocspOverrideServer: string }): void;
+  applyFortiToken(serial: string, token: { seed: string; active: boolean }): void;
+  removeFortiToken(serial: string): void;
+  applyEmailServer(settings: import('../../../mgmt/EmailService').EmailServerSettings): void;
+  automation(): import('../../../automation/AutomationEngine').AutomationEngine;
+  setBanPersistency(persistency: string): void;
+  applyOcspServer(entry: OcspServerEntry): void;
+  removeOcspServer(name: string): void;
+  applyCertificateSettings(settings: CertificateSettings): void;
   removePkiPeer(name: string): void;
   applyPkiPeerGroup(name: string, members: readonly string[]): void;
   removePkiPeerGroup(name: string): void;
@@ -489,11 +660,14 @@ export interface FortiCommitDevice {
   applyApplicationList(list: FortiApplicationListPatch): void;
   removeApplicationList(name: string): void;
   applyWebFilterProfile(profile: FortiWebFilterPatch): void;
+  applyWebFilterOverrides(settings: import('../../../inspection/WebFilterOverrides').WebFilterOverrideSettings): void;
   webFilterFeatureSet(name: string): string | undefined;
   removeWebFilterProfile(name: string): void;
+  applySearchEngine(engine: FortiSearchEnginePatch): void;
+  removeSearchEngine(name: string): void;
   applyDnsFilterProfile(profile: FortiDnsFilterPatch): void;
   removeDnsFilterProfile(name: string): void;
-  applyFileFilterProfile(profile: FortiFileFilterPatch): void;
+  applyFileFilterProfile(profile: import('../../../inspection/UtmProfiles').FileFilterProfile): void;
   removeFileFilterProfile(name: string): void;
   applySslSshProfile(profile: FortiSslSshPatch): void;
   removeSslSshProfile(name: string): void;
@@ -509,17 +683,16 @@ export interface FortiCommitDevice {
   applySslVpnSettings(settings: FortiSslVpnPatch): string | void;
   applySdwan(settings: SdwanConfiguration): string | void;
   applyHa(settings: HaConfiguration): string | void;
-  applyNat64Prefix(prefix: string): string | void;
-  applyNat64SecondaryPrefix(name: string, prefix: string): string | void;
-  removeNat64SecondaryPrefix(name: string): void;
-  applyNat64SecondaryStatus(enabled: boolean): void;
   applyRip(settings: RipConfiguration): string | void;
   applyOspf(settings: OspfConfiguration): string | void;
   applyBgp(settings: BgpConfiguration): string | void;
+  applyVrfLeaks(leaks: ReadonlyArray<{ origin: number; target: number; iface: string; routeMap?: string }>): void;
   applyDhcpScope(scope: DhcpScope): string | void;
+  interfaceIsDhcpClient(name: string): boolean;
   removeDhcpScope(id: string): void;
   applyIpv6RouterAdvertisement(iface: string, options: {
     send: boolean; managed: boolean; other: boolean;
+    prefixes: readonly import('../../../l3/FirewallIpv6').AdvertisedPrefix[];
   }): void;
   applyDhcp6Scope(scope: Dhcp6Scope): void;
   removeDhcp6Scope(id: string): void;
@@ -534,6 +707,8 @@ export interface FortiCommitDevice {
   applySnmpSysinfo(settings: SnmpSysinfoSettings): void;
   applySnmpCommunity(settings: SnmpCommunitySettings): void;
   removeSnmpCommunity(id: string): void;
+  applySnmpUser(settings: SnmpUserSettings): void;
+  removeSnmpUser(name: string): void;
   applySnmpMibView(view: SnmpMibViewSettings): void;
   removeSnmpMibView(name: string): void;
   hasInterface(name: string): boolean;
@@ -563,6 +738,7 @@ export interface FortiAntivirusPatch {
   readonly http: string;
   readonly ftp: string;
   readonly smtp: string;
+  readonly quarantineSec?: number;
   readonly comment?: string;
 }
 
@@ -578,6 +754,10 @@ export interface FortiCategoryFilterPatch {
   readonly id: string;
   readonly category: number;
   readonly action: string;
+  readonly logged: boolean;
+  readonly warnSec: number;
+  readonly prompt: string;
+  readonly groups: readonly string[];
 }
 
 export interface FortiLocalUserPatch {
@@ -587,6 +767,8 @@ export interface FortiLocalUserPatch {
   readonly server?: string;
   readonly enabled: boolean;
   readonly emailTo?: string;
+  readonly twoFactor?: string;
+  readonly fortitoken?: string;
 }
 
 export interface FortiGroupMatchPatch {
@@ -654,6 +836,7 @@ export interface FortiPhase1Patch {
   readonly name: string;
   readonly boundInterface: string;
   readonly ikeVersion: 1 | 2;
+  readonly exchangeMode?: 'main' | 'aggressive';
   readonly type: string;
   readonly remoteGateway: string;
   readonly proposals: readonly string[];
@@ -669,14 +852,18 @@ export interface FortiPhase1Patch {
   readonly policyBased: boolean;
   readonly modeCfg?: boolean;
   readonly authUserGroup?: string;
+  readonly dialupGroup?: string;
   readonly poolStart?: string;
   readonly poolEnd?: string;
   readonly poolNetmask?: string;
   readonly splitInclude?: string;
   readonly xauthType?: string;
+  readonly eap?: boolean;
+  readonly eapIdentity?: 'use-id-payload' | 'send-request';
   readonly authUser?: string;
   readonly authPassword?: string;
   readonly dnsServers?: readonly string[];
+  readonly ppk?: { readonly mode: 'disable' | 'allow' | 'require'; readonly identity: string; readonly secret: string };
   readonly comments?: string;
 }
 
@@ -703,6 +890,16 @@ export interface FortiLdapServerPatch {
   readonly bindType: string;
   readonly username?: string;
   readonly password?: string;
+  readonly secondaryAddress?: string;
+  readonly tertiaryAddress?: string;
+  readonly security: string;
+  readonly caCertificate?: string;
+  readonly identityCheck: boolean;
+  readonly memberAttribute: string;
+  readonly groupMemberCheck: string;
+  readonly groupSearchBase: string;
+  readonly groupObjectFilter: string;
+  readonly recursive: boolean;
 }
 
 export interface FortiAuthSettingPatch {
@@ -714,7 +911,9 @@ export interface FortiAuthSettingPatch {
 export interface FortiAccessProfilePatch {
   readonly name: string;
   readonly rights: Readonly<Record<string, string>>;
+  readonly permissions?: Readonly<Record<string, string>>;
   readonly comments?: string;
+  readonly idleTimeoutMin?: number;
 }
 
 export interface FortiTrustHostPatch {
@@ -738,6 +937,7 @@ export interface FortiApiUserPatch {
   readonly apiKey?: string;
   readonly profile: string;
   readonly trustHosts: readonly FortiTrustHostPatch[];
+  readonly schedule?: string;
 }
 
 export interface FortiFilterTablePatch {
@@ -750,7 +950,7 @@ export interface FortiFilterTablePatch {
 export interface FortiApplicationListPatch {
   readonly name: string;
   readonly entries: ReadonlyArray<{
-    id: string; application: string; action: string;
+    id: string; application: string; action: string; log: boolean; quarantineSec?: number;
   }>;
   readonly otherApplicationAction?: string;
   readonly comment?: string;
@@ -760,10 +960,21 @@ export interface FortiWebFilterPatch {
   readonly name: string;
   readonly urlFilterTable?: string;
   readonly categoryFilters: readonly FortiCategoryFilterPatch[];
-  readonly unclassifiedAction: string;
   readonly logAllUrl: boolean;
   readonly featureSet: string;
+  readonly safeSearch: readonly string[];
+  readonly youtubeRestrict: string;
+  readonly vimeoRestrict: string;
   readonly comment?: string;
+}
+
+export interface FortiSearchEnginePatch {
+  readonly name: string;
+  readonly hostname: string;
+  readonly url: string;
+  readonly query: string;
+  readonly safesearch: string;
+  readonly safesearchStr: string;
 }
 
 export interface FortiDnsFilterPatch {
@@ -773,21 +984,6 @@ export interface FortiDnsFilterPatch {
   readonly redirectPortal?: string;
   readonly redirectPortal6?: string;
   readonly categoryFilters: readonly FortiCategoryFilterPatch[];
-  readonly unclassifiedAction: string;
-  readonly comment?: string;
-}
-
-export interface FortiFileFilterEntryPatch {
-  readonly id: string;
-  readonly fileTypes: readonly string[];
-  readonly action: string;
-  readonly direction: string;
-}
-
-export interface FortiFileFilterPatch {
-  readonly name: string;
-  readonly entries: readonly FortiFileFilterEntryPatch[];
-  readonly scanArchiveContents: boolean;
   readonly comment?: string;
 }
 
@@ -799,6 +995,9 @@ export interface FortiSslSshPatch {
   readonly untrustedCaName?: string;
   readonly serverCertMode?: string;
   readonly untrustedCert?: string;
+  readonly sniServerCertCheck?: string;
+  readonly minSslVersion?: string;
+  readonly clientCertificate?: string;
   readonly exemptions?: readonly FortiSslExemptPatch[];
   readonly comment?: string;
 }
@@ -831,25 +1030,65 @@ export interface FortiCommitContext {
   readonly device: FortiCommitDevice;
   readonly vdom: string;
   readonly position: number;
+  readonly restoring: boolean;
+}
+
+export interface FortiLeaveChange {
+  readonly created: boolean;
+  readonly attributes: readonly string[];
+}
+
+export interface FortiDerivedEntry {
+  readonly path: readonly string[];
+  readonly key: string;
+  readonly values: Readonly<Record<string, readonly string[]>>;
+  readonly inCurrentVdom?: boolean;
+  readonly followsOwner?: boolean;
 }
 
 export interface FortiTableSpec {
   readonly path: readonly string[];
   readonly kind: 'table' | 'object';
   readonly keyType?: 'name' | 'integer' | 'address';
+  readonly keyRejects?: (key: string) => FortiRejection | null;
+  readonly keyRefusedAfterAdd?: (key: string) => FortiRejection | null;
+  readonly maxEntriesAsReturnCode?: boolean;
+  readonly keyName?: string;
   readonly quotedKey?: boolean;
   readonly ordered?: boolean;
+  readonly verbs?: { readonly clone?: boolean; readonly rename?: boolean; readonly move?: boolean; readonly delete?: boolean };
   readonly scope: FortiScope;
   readonly accessGroup: FortiAccessGroup;
   readonly help: string;
   readonly renderOrder: number;
   readonly attributes: readonly FortiAttributeSpec[];
   readonly children?: readonly FortiTableSpec[];
+  readonly availableWhen?: (parent: FortiObjectView) => boolean;
   readonly predefined?: readonly string[];
   readonly fixedKeys?: readonly string[];
   readonly keyOnConfigLine?: boolean;
   readonly scopeOnly?: boolean;
   readonly unavailable?: string;
+  readonly requiresMultiVdom?: boolean;
+  readonly noAutoUuid?: boolean;
+  readonly getAfter?: string;
+  readonly getAfterOtherwise?: string;
+  readonly getListColumns?: readonly string[];
+  readonly getListExtras?: (object: FortiObjectView, position: number) => readonly string[];
+  readonly getRowLine?: (entry: FortiObjectView) => string;
+  readonly fullShowsEmpty?: boolean;
+  readonly factorySettings?: Readonly<Record<string, readonly string[]>>;
+  readonly showWhenEmpty?: boolean;
+  readonly getTrailer?: (object: FortiObjectView) => string | null;
+  readonly shownAtCreation?: readonly string[];
+  readonly showOrder?: readonly string[];
+  readonly commitDefaults?: Readonly<Record<string, readonly string[]>>;
+  readonly commitDefaultsFrom?: (object: FortiObjectView, context: FortiCommitContext) => Readonly<Record<string, readonly string[]>>;
+  readonly derivedEntries?: (object: FortiObjectView) => readonly FortiDerivedEntry[];
+  readonly noticeOnLeave?: (object: FortiObjectView, change: FortiLeaveChange) => string | undefined;
+  readonly confirmsOnLeave?: (object: FortiObjectView) => FortiLeaveQuestion | null;
+  readonly creationDefaults?: Readonly<Record<string, readonly string[]>>;
+  readonly createdEntries?: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
   readonly maxEntries?: (context: FortiCommitContext) => number;
   readonly maxUserEntries?: (context: FortiCommitContext) => number | undefined;
   readonly onCommit?: (
@@ -925,8 +1164,9 @@ export function text(
     name,
     help,
     quoted: true,
-    parts: [{ name, type: 'LINE', description: help }],
+    parts: [{ name, type: 'LINE', description: help, acceptsEmpty: true }],
     defaultValue: [defaultValue],
+    allowsReservedCharacters: true,
   };
 }
 

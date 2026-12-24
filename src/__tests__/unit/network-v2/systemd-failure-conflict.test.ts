@@ -45,7 +45,7 @@ function engineOver(sm: LinuxServiceManager, opts: {
 }
 
 describe('SystemdJobEngine — failure propagation (Requires vs Wants)', () => {
-  it('fails the dependent when a Requires dependency fails to activate', () => {
+  it('fails the dependent when a Requires dependency fails to activate', async () => {
     const { sm } = buildStack({
       app: ['[Unit]', 'Requires=db.service', 'After=db.service', '[Service]', 'ExecStart=/x'].join('\n'),
       db: ['[Unit]', '[Service]', 'ExecStart=/x'].join('\n'),
@@ -53,13 +53,13 @@ describe('SystemdJobEngine — failure propagation (Requires vs Wants)', () => {
     const activated: string[] = [];
     const engine = engineOver(sm, { failing: new Set(['db']), activated });
 
-    const result = engine.start('app');
+    const result = await engine.start('app');
 
     expect(result.ok).toBe(false);
     expect(activated).not.toContain('app');
   });
 
-  it('still starts the dependent when a Wants dependency fails', () => {
+  it('still starts the dependent when a Wants dependency fails', async () => {
     const { sm } = buildStack({
       app: ['[Unit]', 'Wants=cache.service', 'After=cache.service', '[Service]', 'ExecStart=/x'].join('\n'),
       cache: ['[Unit]', '[Service]', 'ExecStart=/x'].join('\n'),
@@ -67,13 +67,13 @@ describe('SystemdJobEngine — failure propagation (Requires vs Wants)', () => {
     const activated: string[] = [];
     const engine = engineOver(sm, { failing: new Set(['cache']), activated });
 
-    const result = engine.start('app');
+    const result = await engine.start('app');
 
     expect(result.ok).toBe(true);
     expect(activated).toContain('app');
   });
 
-  it('propagates a required failure transitively', () => {
+  it('propagates a required failure transitively', async () => {
     const { sm } = buildStack({
       app: ['[Unit]', 'Requires=mid.service', 'After=mid.service', '[Service]', 'ExecStart=/x'].join('\n'),
       mid: ['[Unit]', 'Requires=base.service', 'After=base.service', '[Service]', 'ExecStart=/x'].join('\n'),
@@ -82,13 +82,13 @@ describe('SystemdJobEngine — failure propagation (Requires vs Wants)', () => {
     const activated: string[] = [];
     const engine = engineOver(sm, { failing: new Set(['base']), activated });
 
-    const result = engine.start('app');
+    const result = await engine.start('app');
 
     expect(result.ok).toBe(false);
     expect(activated).toEqual([]);
   });
 
-  it('BindsTo behaves like Requires for failure propagation', () => {
+  it('BindsTo behaves like Requires for failure propagation', async () => {
     const { sm } = buildStack({
       app: ['[Unit]', 'BindsTo=agent.service', 'After=agent.service', '[Service]', 'ExecStart=/x'].join('\n'),
       agent: ['[Unit]', '[Service]', 'ExecStart=/x'].join('\n'),
@@ -96,13 +96,13 @@ describe('SystemdJobEngine — failure propagation (Requires vs Wants)', () => {
     const activated: string[] = [];
     const engine = engineOver(sm, { failing: new Set(['agent']), activated });
 
-    expect(engine.start('app').ok).toBe(false);
+    expect((await engine.start('app')).ok).toBe(false);
     expect(activated).not.toContain('app');
   });
 });
 
 describe('SystemdJobEngine — Conflicts', () => {
-  it('stops an active conflicting unit before starting', () => {
+  it('stops an active conflicting unit before starting', async () => {
     const { sm } = buildStack({
       app: ['[Unit]', 'Conflicts=maint.service', '[Service]', 'ExecStart=/x'].join('\n'),
       maint: ['[Unit]', '[Service]', 'ExecStart=/x'].join('\n'),
@@ -110,24 +110,24 @@ describe('SystemdJobEngine — Conflicts', () => {
     const activated: string[] = [];
     const deactivated: string[] = [];
     const engine = engineOver(sm, { activated, deactivated });
-    engine.start('maint');
+    await engine.start('maint');
 
-    engine.start('app');
+    await engine.start('app');
 
     expect(deactivated).toContain('maint');
     expect(activated).toContain('app');
   });
 
-  it('is symmetric: starting a unit stops one that declares Conflicts against it', () => {
+  it('is symmetric: starting a unit stops one that declares Conflicts against it', async () => {
     const { sm } = buildStack({
       app: ['[Unit]', '[Service]', 'ExecStart=/x'].join('\n'),
       maint: ['[Unit]', 'Conflicts=app.service', '[Service]', 'ExecStart=/x'].join('\n'),
     });
     const deactivated: string[] = [];
     const engine = engineOver(sm, { deactivated });
-    engine.start('maint');
+    await engine.start('maint');
 
-    engine.start('app');
+    await engine.start('app');
 
     expect(deactivated).toContain('maint');
   });

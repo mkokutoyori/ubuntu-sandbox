@@ -16,6 +16,9 @@
  * inbound SSH, so the client logic is shared rather than duplicated.
  */
 
+import { connectionClosedLine } from '@/terminal/ssh/remoteTerminal';
+import { installedVersionIn } from '../packages/PackageState';
+import { ubuntuOpenSshRelease } from '../../../protocols/ssh/OpenSshRelease';
 import { compareAndRecordHostKey, type KnownHostsVfs } from '../../../protocols/ssh/hostkey/HostKeyChangedWarning';
 import { simulationDate, simulationNowMs } from '@/network/core/SystemClock';
 
@@ -42,7 +45,7 @@ import {
 } from '@/network/protocols/ssh/SshConnectOptions';
 import { sshOptionValues } from '@/network/protocols/ssh/SshClientCommandLine';
 import { PortNumber } from '@/network/core/ports/PortNumber';
-import { everySshOption, firstSshOption, sshFlag, sshOptionAssignment } from '@/network/protocols/ssh/SshClientOptions';
+import { everySshOption, firstSshOption, sshFlag } from '@/network/protocols/ssh/SshClientOptions';
 import type { SshForwardingTable } from './SshForwardingTable';
 import type { TcpStack } from '../../../tcp/TcpStack';
 import type { SshSession } from '../../../protocols/ssh/session/SshSession';
@@ -51,16 +54,18 @@ import { fmtHumanDate } from '../LinuxLogManager';
 import type { LinuxMachine } from '../../LinuxMachine';
 import { isSshExecTarget, type SshExecTarget } from '../../../protocols/ssh/server/SshExecTarget';
 import type { ISshLocalFs } from '../../../protocols/ssh/ISshLocalFs';
-import { linuxClientLayout, missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, SSH_VALUE_FLAGS } from '../../../protocols/ssh/client/SshClientInvocation';
+import { linuxClientLayout, missingIdentityWarnings, resolveClientInvocation, splitSshCommandLine, type ClientInvocation } from '../../../protocols/ssh/client/SshClientInvocation';
 import type { SshAlgorithmPreferences } from '../../../protocols/ssh/transport/SshTransport';
-import type { NegotiatedAlgorithms } from '../../../protocols/ssh/transport/SshKexInit';
-import { OPENSSH_UBUNTU_CLIENT_VERSION, SSH_SERVER_IDENTIFICATION } from '../../../protocols/ssh/serverIdentification';
+import { verboseTranscript, type VerboseConnection } from '../../../protocols/ssh/client/ConnectionTranscript';
 import { SshKnownHostsFile } from '../../../protocols/ssh/SshKnownHostsFile';
 import type { CrossVendorSshHost } from '../../../protocols/ssh/server/CrossVendorSshHost';
 import { SshConnectionRequest } from '../../../protocols/ssh/server/SshConnectionRequest';
 import { authorizedKeyAdmits, parseAuthorizedKeysLine, sshWildcardMatches, type AuthorizedKey } from '../../../protocols/ssh/SshPureUtils';
-import { parseProxyJumpSpec, type ProxyHop } from '@/terminal/sessions/sshArgs';
-import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardFailure } from '../../../protocols/ssh/ForwardOpening';
+import { proxyJumpRoute } from '../../../protocols/ssh/client/ProxyJumpRoute';
+import type { SshClientSettings } from '../../../protocols/ssh/client/SshClientSettings';
+import type { WrittenChunk } from '@/bash/runtime/OutputLog';
+import type { JumpHop } from './SshProxyJump';
+import { localListenerFailure, NO_LOCAL_FORWARDING, remoteForwardReport } from '../../../protocols/ssh/ForwardOpening';
 
 /** The four-tuple of a TCP handshake the SSH client performed. */
 export interface SshConnectionTuple {
@@ -69,8 +74,25 @@ export interface SshConnectionTuple {
   peerPort: number;
 }
 
+export interface SshClientOutcome {
+  output: string;
+  stderr?: string;
+  interleaved?: string;
+  chunks?: readonly WrittenChunk[];
+  exitCode: number;
+}
+
+export interface RelayedCommand {
+  readonly output: string;
+  readonly stderr?: string;
+  readonly chunks?: readonly WrittenChunk[];
+  readonly exitCode: number;
+}
+
 export interface SshClientResult {
   output: string;
+  stderr?: string;
+  chunks?: readonly WrittenChunk[];
   exitCode: number;
   /**
    * Set once the TCP handshake reached a live sshd. Lets the caller
@@ -221,7 +243,32 @@ function clientSendEnvPatterns(opts: SshClientOpts, flags: string[]): string[] {
 
 
 
-export function execChannelOptionsFor(opts: SshClientOpts, args: string[]): ExecChannelOptions {
+export const NO_TERMINAL_ON_STDIN = 'Pseudo-terminal will not be allocated because stdin is not a terminal.';
+
+export function readsNothing(args: string[]): boolean {
+  const { flags } = splitSshCommandLine(args);
+  return flags.includes('-n') || flags.includes('-f');
+}
+
+export function runsPipedScripts(serverIdentification: string | null): boolean {
+  return serverIdentification !== null && /OpenSSH/i.test(serverIdentification) && !/windows/i.test(serverIdentification);
+}
+
+function terminalWish(flags: readonly string[]): 'none' | 'asked' | 'forced' {
+  if (flags.includes('-T')) return 'none';
+  const asked = flags.filter((flag) => flag === '-t').length;
+  if (flags.includes('-tt') || asked > 1) return 'forced';
+  return asked === 1 ? 'asked' : 'none';
+}
+
+export function terminalRefusedByStdin(args: string[], withoutCommand: boolean, piped: boolean): boolean {
+  const { flags } = splitSshCommandLine(args);
+  if (!piped || flags.includes('-T') || flags.includes('-q')) return false;
+  const wish = terminalWish(flags);
+  return wish === 'asked' || (withoutCommand && wish === 'none');
+}
+
+export function execChannelOptionsFor(opts: SshClientOpts, args: string[], piped = false): ExecChannelOptions {
   const { flags } = splitSshCommandLine(args);
   const callerEnv = opts.callerEnv ?? {};
   const send = clientSendEnvPatterns(opts, flags);
@@ -229,7 +276,8 @@ export function execChannelOptionsFor(opts: SshClientOpts, args: string[]): Exec
   for (const [name, value] of Object.entries(callerEnv)) {
     if (envNameMatches(name, send)) environment.set(name, value);
   }
-  const wantsTty = (flags.includes('-t') || flags.includes('-tt')) && !flags.includes('-T');
+  const wish = terminalWish(flags);
+  const wantsTty = wish === 'forced' || (wish === 'asked' && !piped);
   return {
     environment,
     ...(wantsAgentForwarding(flags) ? { forwardAgent: true } : {}),
@@ -260,6 +308,8 @@ export interface WireExecTarget {
   forwardAgent: boolean;
   stdioForward: StdioForwardSpec | null;
   proxyCommand: string | null;
+  jumps: readonly JumpHop[];
+  jumpLoop?: string;
   strict: StrictHostKeyChecking;
   authentication: SshClientAuthentication;
   algorithms: SshAlgorithmPreferences;
@@ -285,6 +335,9 @@ function stdioForwardOf(flags: string[]): StdioForwardSpec | null {
 
 function proxyCommandOf(optionValues: readonly string[]): string | null {
   const value = firstSshOption(optionValues, 'proxycommand');
+  const jump = optionValues.findIndex((line) => /^\s*proxyjump[\s=]/i.test(line));
+  const command = optionValues.findIndex((line) => /^\s*proxycommand[\s=]/i.test(line));
+  if (jump >= 0 && (command < 0 || jump < command)) return null;
   return value === undefined || value.toLowerCase() === 'none' ? null : value;
 }
 
@@ -305,77 +358,50 @@ export function wireExecTarget(
   const { positional, flags } = splitSshCommandLine(args);
   const target = positional[0];
   if (target === undefined) return null;
-  for (const blocking of ['-J']) {
-    if (flags.includes(blocking)) return null;
-  }
   const at = target.indexOf('@');
   const typedHost = at >= 0 ? target.slice(at + 1) : target;
   if (typedHost === '') return null;
-  const settings = resolveClientInvocation({
+  const invocation: ClientInvocation = {
     flags, target, fs: vfs, localUser: defaultUser, localHostName: 'localhost', uid, layout: linuxClientLayout(home),
-  });
-  const identities = settings.identityFiles.map((file) => vfs.normalizePath(file, cwd));
-  const optionValues = settings.optionValues;
+  };
+  const settings = resolveClientInvocation(invocation);
+  const route = proxyJumpRoute(invocation, settings);
   return {
-    host: settings.hostName,
-    user: settings.user,
-    port: settings.port,
-    identities,
-    certificateFiles: settings.certificateFiles.map((file) => vfs.normalizePath(file, cwd)),
-    ...(settings.revokedHostKeys === undefined ? {} : { revokedHostKeys: vfs.normalizePath(settings.revokedHostKeys, cwd) }),
+    ...wireHopOf(settings, vfs, cwd, defaultStrict),
     command: joinRemoteCommand(positional.slice(1)),
     commandWords: positional.slice(1),
     holdOnly: flags.includes('-N'),
     forksToBackground: flags.includes('-f'),
     forwardAgent: settings.forwardAgent,
     stdioForward: stdioForwardOf(flags),
-    proxyCommand: proxyCommandOf(optionValues),
+    proxyCommand: proxyCommandOf(settings.optionValues),
+    jumps: route.kind === 'loop' ? [] : route.hops.map((hop) => wireHopOf(hop, vfs, cwd, defaultStrict)),
+    ...(route.kind === 'loop' ? { jumpLoop: route.message } : {}),
+  };
+}
+
+type WireHopSettings = Pick<WireExecTarget,
+  'host' | 'user' | 'port' | 'identities' | 'certificateFiles' | 'revokedHostKeys' | 'strict' | 'authentication'
+  | 'algorithms' | 'knownHosts' | 'hashKnownHosts' | 'identitiesOnly' | 'identityWarnings'>;
+
+function wireHopOf(
+  settings: SshClientSettings, vfs: ISshLocalFs, cwd: string, defaultStrict: StrictHostKeyChecking,
+): WireHopSettings {
+  return {
+    host: settings.hostName,
+    user: settings.user,
+    port: settings.port,
+    identities: settings.identityFiles.map((file) => vfs.normalizePath(file, cwd)),
+    certificateFiles: settings.certificateFiles.map((file) => vfs.normalizePath(file, cwd)),
+    ...(settings.revokedHostKeys === undefined ? {} : { revokedHostKeys: vfs.normalizePath(settings.revokedHostKeys, cwd) }),
     strict: settings.strictHostKeyChecking ?? defaultStrict,
-    authentication: sshClientAuthentication(optionValues),
-    algorithms: sshClientAlgorithms(optionValues),
+    authentication: sshClientAuthentication(settings.optionValues),
+    algorithms: sshClientAlgorithms(settings.optionValues),
     knownHosts: { user: settings.userKnownHostsFiles, global: settings.globalKnownHostsFiles },
     hashKnownHosts: settings.hashKnownHosts,
     identitiesOnly: settings.identitiesOnly,
     identityWarnings: missingIdentityWarnings(settings.identityFiles, (file) => vfs.resolveInode(vfs.normalizePath(file, cwd)) !== null),
   };
-}
-
-export interface ProxyJumpRequest {
-  readonly hops: readonly ProxyHop[];
-  readonly remaining: string[];
-}
-
-export function proxyJumpRequest(args: readonly string[]): ProxyJumpRequest | null {
-  const remaining: string[] = [];
-  let spec: string | null = null;
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (!arg.startsWith('-') || arg === '-') {
-      remaining.push(...args.slice(i));
-      break;
-    }
-    if (arg === '-J' && i + 1 < args.length) {
-      const jump = args[++i];
-      spec ??= jump;
-      continue;
-    }
-    if (arg.startsWith('-J') && arg.length > 2) {
-      spec ??= arg.slice(2);
-      continue;
-    }
-    const option = arg === '-o' ? args[i + 1] : arg.startsWith('-o') ? arg.slice(2) : null;
-    const proxyJump = option === null || option === undefined ? null : sshOptionAssignment(option);
-    if (proxyJump?.name === 'proxyjump') {
-      spec ??= proxyJump.value;
-      if (arg === '-o') i++;
-      continue;
-    }
-    remaining.push(arg);
-    if (SSH_VALUE_FLAGS.has(arg.slice(1)) && arg.length === 2 && i + 1 < args.length) remaining.push(args[++i]);
-  }
-  if (spec === null || spec.toLowerCase() === 'none') return null;
-  const hops = parseProxyJumpSpec(spec);
-  return hops.length > 0 ? { hops, remaining } : null;
 }
 
 function clientPort(args: string[]): number {
@@ -405,9 +431,11 @@ function setupPortForwards(opts: SshClientOpts, flags: string[]): string {
   let localOpened = 0;
   for (const fwd of forwards) {
     if (fwd.listensOnServer) {
-      const accepted = table !== undefined && carrier !== undefined
-        && table.openRemote(fwd, carrier.session, carrier.clientHost, carrier.resolveHost);
-      if (!accepted) diagnostics += `${remoteForwardFailure(fwd.listenPort)}\n`;
+      const bound = table !== undefined && carrier !== undefined
+        ? table.openRemote(fwd, carrier.session, carrier.clientHost, carrier.resolveHost)
+        : null;
+      const report = remoteForwardReport(fwd.listenPort, bound, fwd.destHost!, fwd.destPort!);
+      if (report !== null) diagnostics += `${report}\n`;
       continue;
     }
     localRequested++;
@@ -440,8 +468,8 @@ export function splitSshFlags(args: string[]): string[] {
 }
 
 export function sshClientRefusal(opts: SshClientOpts): SshClientResult | null {
-  const withoutSession = sshReplyWithoutSession(opts.args, OPENSSH_UBUNTU_22_04);
-  if (withoutSession) return withoutSession;
+  const withoutSession = sshReplyWithoutSession(opts.args, ubuntuOpenSshRelease(opts.localVfs === undefined ? undefined : installedVersionIn(opts.localVfs, 'openssh-client')));
+  if (withoutSession) return { ...withoutSession, output: withoutSession.output.replace(/\n?$/, '\n') };
   const { positional, flags } = splitSshCommandLine(opts.args);
   const target = positional[0];
   const port = clientPort(flags);
@@ -463,7 +491,7 @@ export function sshClientRefusal(opts: SshClientOpts): SshClientResult | null {
   }
   if (opts.sourceIp === '127.0.0.1' || !opts.sourceIp) {
     return {
-      output: `ssh: connect to host ${target ?? ''} port ${port}: Network is unreachable\n`,
+      output: `ssh: connect to host ${(target ?? '').replace(/^[^@]*@/, '')} port ${port}: Network is unreachable\n`,
       exitCode: 255,
     };
   }
@@ -514,54 +542,17 @@ function sshWireFailureWithoutNotices(opts: SshClientOpts, failure: WireSshFailu
   };
 }
 
-export interface WireSshSuccess {
-  readonly host: string;
-  readonly address: string;
-  readonly port: number;
-  readonly method: string | undefined;
-  readonly serverHostKey: { readonly algorithm: string; readonly fingerprint: string; readonly certificate?: string } | null;
-  readonly negotiated?: NegotiatedAlgorithms | null;
-  readonly peerIdentification?: string | null;
-  readonly user?: string;
-  readonly command: string;
-  readonly settled: { readonly output: string; readonly exitCode: number } | null;
-  readonly shell: { readonly output: string; readonly exitCode: number } | null;
-  readonly notices: readonly string[];
-  readonly authTrace?: readonly string[];
+export interface SshPasswordDriver {
+  promptedAgain(notices: readonly string[]): { output: string; exitCode: number };
 }
 
-export function verboseTranscript(success: WireSshSuccess, authenticated = true): string {
-  const lines = [
-    OPENSSH_UBUNTU_CLIENT_VERSION,
-    'debug1: Reading configuration data /etc/ssh/ssh_config',
-    'debug1: /etc/ssh/ssh_config line 19: include /etc/ssh/ssh_config.d/*.conf matched no files',
-    'debug1: /etc/ssh/ssh_config line 21: Applying options for *',
-    `debug1: Connecting to ${success.host} [${success.address}] port ${success.port}.`,
-    'debug1: Connection established.',
-    `debug1: Local version string ${SSH_SERVER_IDENTIFICATION}`,
-  ];
-  const remote = success.peerIdentification ?? null;
-  if (remote !== null) {
-    const match = /^SSH-([^-]+)-(.*)$/.exec(remote);
-    if (match !== null) lines.push(`debug1: Remote protocol version ${match[1]}, remote software version ${match[2]}`);
-  }
-  const negotiated = success.negotiated ?? null;
-  if (negotiated !== null) {
-    lines.push(`debug1: kex: algorithm: ${negotiated.kex}`);
-    lines.push(`debug1: kex: host key algorithm: ${negotiated.hostKey}`);
-    lines.push(`debug1: kex: server->client cipher: ${negotiated.encryptionServerToClient} MAC: ${negotiated.macServerToClient ?? '<implicit>'} compression: ${negotiated.compressionServerToClient}`);
-    lines.push(`debug1: kex: client->server cipher: ${negotiated.encryptionClientToServer} MAC: ${negotiated.macClientToServer ?? '<implicit>'} compression: ${negotiated.compressionClientToServer}`);
-  }
-  if (success.serverHostKey !== null) {
-    lines.push(success.serverHostKey.certificate === undefined
-      ? `debug1: Server host key: ${success.serverHostKey.algorithm} ${success.serverHostKey.fingerprint}`
-      : `debug1: Server host certificate: ${success.serverHostKey.certificate}`);
-  }
-  lines.push(...(success.authTrace ?? []));
-  if (!authenticated) return `${lines.join('\n')}\n`;
-  lines.push(`debug1: Authentication succeeded (${success.method ?? 'password'}).`);
-  lines.push(`Authenticated to ${success.host} ([${success.address}]:${success.port}) using "${success.method ?? 'password'}".`);
-  return `${lines.join('\n')}\n`;
+export interface WireSshSuccess extends VerboseConnection {
+  readonly user?: string;
+  readonly command: string;
+  readonly settled: RelayedCommand | null;
+  readonly onTerminal?: boolean;
+  readonly shell: { readonly output: string; readonly exitCode: number } | null;
+  readonly notices: readonly string[];
 }
 
 export function sshWireSuccessResult(opts: SshClientOpts, flags: string[], success: WireSshSuccess): SshClientResult {
@@ -571,51 +562,24 @@ export function sshWireSuccessResult(opts: SshClientOpts, flags: string[], succe
   const verbose = flags.some((a) => /^-v+$/.test(a));
   const verboseHeader = verbose ? verboseTranscript(success) : '';
   const header = notices + verboseHeader + forwardingError;
+  const quiet = flags.some((a) => a === '-q' || a === '-Q');
   if (success.settled !== null) {
-    const output = success.settled.output;
+    const said = success.settled.chunks ?? [{ fd: 1 as const, text: success.settled.output }];
+    const closing = success.onTerminal === true && !quiet ? `${connectionClosedLine(success.host)}\n` : '';
     return {
-      output: header + (output && !output.endsWith('\n') ? `${output}\n` : output),
+      output: success.settled.output,
       exitCode: success.settled.exitCode,
+      stderr: `${header}${success.settled.stderr ?? ''}${closing}`,
+      chunks: [{ fd: 2 as const, text: header }, ...said, { fd: 2 as const, text: closing }].filter(({ text }) => text !== ''),
     };
   }
-  if (flags.some((a) => a === '-q' || a === '-Q')) return { output: header, exitCode: 0 };
+  if (quiet) return { output: header, exitCode: 0 };
   const lines: string[] = [];
   if (success.shell !== null && success.shell.output.length > 0) lines.push(success.shell.output);
-  lines.push(connectionClosed(success.host));
+  lines.push(connectionClosedLine(success.host));
   return { output: header + lines.join('\n'), exitCode: 0 };
 }
 
-function connectionClosed(host: string): string {
-  return `Connection to ${host} closed.`;
-}
-
-
-export type RemoteQuoting = 'posix' | 'cmd';
-
-
-/**
- * Reconstruct the remote command from the positional argv that followed
- * the host. A single token is the whole command verbatim
- * (`ssh host "uname -a"`); multiple tokens are individual argv words, so
- * any containing whitespace are re-quoted to survive the remote shell's
- * re-parse intact (`ssh host bash -lc 'echo $0'`).
- */
-export function joinRemoteCommand(tokens: string[], quoting: RemoteQuoting = 'posix'): string {
-  if (tokens.length === 0) return '';
-  if (tokens.length === 1) return tokens[0].trim();
-  const quote = quoting === 'cmd'
-    ? (t: string) => `"${t.replace(/"/g, '\\"')}"`
-    : (t: string) => `'${t.replace(/'/g, "'\\''")}'`;
-  return tokens
-    .map((t) => (/\s/.test(t) ? quote(t) : t))
-    .join(' ')
-    .trim();
-}
-
-
-
-
-
-export function remoteQuotingOf(serverIdentification: string | null): RemoteQuoting {
-  return serverIdentification !== null && /windows/i.test(serverIdentification) ? 'cmd' : 'posix';
+export function joinRemoteCommand(tokens: readonly string[]): string {
+  return tokens.join(' ').trim();
 }

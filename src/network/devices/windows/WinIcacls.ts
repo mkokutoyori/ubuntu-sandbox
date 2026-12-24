@@ -1,18 +1,6 @@
-/**
- * Windows icacls command — display and modify NTFS Access Control Lists.
- *
- * Supports:
- *   - icacls <path>                    → display ACLs
- *   - icacls <path> /grant user:(perm) → grant permissions
- *   - icacls <path> /deny user:(perm)  → deny permissions
- *   - icacls <path> /remove user       → remove all ACEs for user
- *
- * Permission tokens: F (Full), M (Modify), RX (Read & Execute), R (Read), W (Write)
- */
-
-import type { WindowsFileSystem } from './WindowsFileSystem';
+import type { WindowsFileSystem, AceInheritFlag, WinACE } from './WindowsFileSystem';
 import type { WindowsUserManager } from './WindowsUserManager';
-import type { WinACE } from './WindowsFileSystem';
+import { WIN32_MESSAGES } from './Win32Messages';
 
 export interface IcaclsContext {
   fs: WindowsFileSystem;
@@ -20,131 +8,172 @@ export interface IcaclsContext {
   userManager: WindowsUserManager;
 }
 
-export function cmdIcacls(ctx: IcaclsContext, args: string[]): string {
-  if (args.length === 0) {
-    return 'ERROR: No file name specified.\nUsage: ICACLS name [/grant[:r] user:perm] [/deny user:perm]\n              [/remove user] [/T] [/C] [/L] [/Q]';
-  }
+const USAGE = 'ERROR: No file name specified.\nUsage: ICACLS name [/grant[:r] user:perm] [/deny user:perm]\n              [/remove user] [/T] [/C] [/L] [/Q]';
+const SUCCESS = 'Successfully processed 1 files; Failed processing 0 files';
+const FAILURE = 'Successfully processed 0 files; Failed processing 1 files';
+const INHERIT_ORDER: readonly AceInheritFlag[] = ['OI', 'CI', 'IO', 'NP'];
+const SIMPLE_RIGHTS: Readonly<Record<string, readonly string[]>> = {
+  F: ['FullControl'],
+  M: ['Modify', 'Read', 'Write', 'Execute', 'Delete'],
+  RX: ['ReadAndExecute', 'Read', 'Execute'],
+  R: ['Read'],
+  W: ['Write'],
+  D: ['Delete'],
+  N: ['None'],
+  AD: ['AppendData'],
+};
 
-  const path = args[0];
-  const absPath = ctx.fs.normalizePath(path, ctx.cwd);
-  const entry = ctx.fs.resolve(absPath);
+type Operation =
+  | { kind: 'grant'; replace: boolean; specs: string[] }
+  | { kind: 'deny'; specs: string[] }
+  | { kind: 'remove'; only: 'allow' | 'deny' | null; principals: string[] }
+  | { kind: 'inheritance'; mode: 'e' | 'd' | 'r' };
 
-  if (!entry) {
-    return `${path}: The system cannot find the file specified.`;
-  }
-
-  // Parse operation
-  let i = 1;
-  while (i < args.length) {
-    const flag = args[i].toLowerCase();
-
-    if (flag === '/grant' || flag === '/grant:r') {
-      if (!ctx.userManager.isCurrentUserAdmin()) return `${path}: Access is denied.`;
-      if (i + 1 >= args.length) return 'ERROR: Invalid parameter.';
-      const spec = args[++i];
-      const err = parseAndApplyACE(ctx.fs, absPath, spec, 'allow');
-      if (err) return err;
-      i++;
-      continue;
-    }
-
-    if (flag === '/deny') {
-      if (!ctx.userManager.isCurrentUserAdmin()) return `${path}: Access is denied.`;
-      if (i + 1 >= args.length) return 'ERROR: Invalid parameter.';
-      const spec = args[++i];
-      const err = parseAndApplyACE(ctx.fs, absPath, spec, 'deny');
-      if (err) return err;
-      i++;
-      continue;
-    }
-
-    if (flag === '/remove') {
-      if (!ctx.userManager.isCurrentUserAdmin()) return `${path}: Access is denied.`;
-      if (i + 1 >= args.length) return 'ERROR: Invalid parameter.';
-      const principal = args[++i];
-      ctx.fs.removeACEs(absPath, principal);
-      i++;
-      continue;
-    }
-
-    // Skip known flags that we don't fully implement
-    if (flag === '/t' || flag === '/c' || flag === '/l' || flag === '/q') {
-      i++;
-      continue;
-    }
-
-    i++;
-  }
-
-  // If no operation flags were given, just display
-  if (args.length === 1) {
-    return formatACL(ctx.fs, absPath, path);
-  }
-
-  return `Successfully processed 1 files; Failed processing 0 files`;
+interface ParsedSpec {
+  readonly principal: string;
+  readonly inherit: AceInheritFlag[];
+  readonly permissions: string[];
 }
 
-function parseAndApplyACE(fs: WindowsFileSystem, absPath: string, spec: string, type: 'allow' | 'deny'): string | null {
-  // spec = "User:(R)" or "BUILTIN\Users:(F)"
-  const match = spec.match(/^([^:]+):\(([^)]+)\)$/);
-  if (!match) return 'ERROR: Invalid parameter format. Expected user:(permission)';
+function failed(message: string): string {
+  return `${message}\n${FAILURE}`;
+}
 
-  const principal = match[1];
-  const permToken = match[2].toUpperCase();
+function takeValues(args: readonly string[], from: number): string[] {
+  const values: string[] = [];
+  for (let i = from; i < args.length && !args[i].startsWith('/'); i++) values.push(args[i]);
+  return values;
+}
 
-  const validPerms = ['F', 'M', 'RX', 'R', 'W', 'D', 'N'];
-  if (!validPerms.includes(permToken)) {
-    return `ERROR: Invalid permission token '${permToken}'.`;
+function parseOperations(args: readonly string[]): { operations: Operation[]; quiet: boolean } | string {
+  const operations: Operation[] = [];
+  let quiet = false;
+  for (let i = 1; i < args.length;) {
+    const flag = args[i].toLowerCase();
+    if (flag === '/grant' || flag === '/grant:r' || flag === '/deny' || flag.startsWith('/remove')) {
+      const values = takeValues(args, i + 1);
+      if (values.length === 0) return `Invalid parameter "${args[i]}"`;
+      if (flag === '/deny') operations.push({ kind: 'deny', specs: values });
+      else if (flag.startsWith('/grant')) operations.push({ kind: 'grant', replace: flag === '/grant:r', specs: values });
+      else {
+        const suffix = flag.slice('/remove'.length);
+        if (suffix !== '' && suffix !== ':g' && suffix !== ':d') return `Invalid parameter "${args[i]}"`;
+        operations.push({ kind: 'remove', only: suffix === ':g' ? 'allow' : suffix === ':d' ? 'deny' : null, principals: values });
+      }
+      i += 1 + values.length;
+      continue;
+    }
+    if (flag.startsWith('/inheritance:')) {
+      const mode = flag.slice('/inheritance:'.length);
+      if (mode !== 'e' && mode !== 'd' && mode !== 'r') return `Invalid parameter "${args[i]}"`;
+      operations.push({ kind: 'inheritance', mode });
+      i++;
+      continue;
+    }
+    if (flag === '/q') quiet = true;
+    else if (flag !== '/t' && flag !== '/c' && flag !== '/l') return `Invalid parameter "${args[i]}"`;
+    i++;
   }
+  return { operations, quiet };
+}
 
-  const permissions = expandPermToken(permToken);
-  fs.addACE(absPath, { principal, type, permissions });
+function parseSpec(spec: string): ParsedSpec | null {
+  const colon = spec.lastIndexOf(':');
+  if (colon <= 0) return null;
+  const principal = spec.slice(0, colon).replace(/^"|"$/g, '');
+  let rest = spec.slice(colon + 1).toUpperCase();
+  const inherit: AceInheritFlag[] = [];
+  for (;;) {
+    const flag = INHERIT_ORDER.find((candidate) => rest.startsWith(`(${candidate})`));
+    if (flag === undefined) break;
+    if (!inherit.includes(flag)) inherit.push(flag);
+    rest = rest.slice(flag.length + 2);
+  }
+  const token = rest.replace(/^\((.*)\)$/, '$1');
+  const permissions = SIMPLE_RIGHTS[token];
+  if (permissions === undefined) return null;
+  return { principal, inherit: INHERIT_ORDER.filter((flag) => inherit.includes(flag)), permissions: [...permissions] };
+}
+
+export function rightsToken(permissions: readonly string[]): string {
+  const has = (name: string): boolean => permissions.some((permission) => permission.toLowerCase() === name.toLowerCase());
+  if (has('FullControl')) return 'F';
+  if (has('Modify')) return 'M';
+  if (has('ReadAndExecute')) return 'RX';
+  if (has('Read') && has('Write')) return 'R,W';
+  if (has('Read')) return 'R';
+  if (has('Write')) return 'W';
+  if (has('Delete')) return 'D';
+  if (has('AppendData')) return 'AD';
+  if (has('None')) return 'N';
+  return permissions.join(',');
+}
+
+export function icaclsAceText(ace: WinACE, displayName: string): string {
+  const flags = [...(ace.inherited ? ['I'] : []), ...INHERIT_ORDER.filter((flag) => (ace.inherit ?? []).includes(flag))];
+  const deny = ace.type === 'deny' ? '(DENY)' : '';
+  return `${displayName}:${flags.map((flag) => `(${flag})`).join('')}${deny}(${rightsToken(ace.permissions)})`;
+}
+
+function formatAcl(ctx: IcaclsContext, absPath: string, displayPath: string): string {
+  const entries = ctx.fs.aclOf(absPath).map((ace) => icaclsAceText(ace, ctx.userManager.qualifiedAccountName(ace.principal) ?? ace.principal));
+  const indent = ' '.repeat(displayPath.length + 1);
+  const lines = entries.map((text, index) => (index === 0 ? `${displayPath} ${text}` : `${indent}${text}`));
+  return [...(lines.length > 0 ? lines : [displayPath]), '', SUCCESS].join('\n');
+}
+
+function apply(ctx: IcaclsContext, absPath: string, operation: Operation): string | null {
+  const entry = ctx.fs.resolve(absPath);
+  if (entry === null) return null;
+  if (operation.kind === 'inheritance') {
+    ctx.fs.setAclProtection(absPath, operation.mode !== 'e', operation.mode === 'd');
+    return null;
+  }
+  if (operation.kind === 'remove') {
+    for (const principal of operation.principals) {
+      const name = ctx.userManager.qualifiedAccountName(principal);
+      if (name === null) return `${principal}: ${WIN32_MESSAGES.get(1332)}`;
+      entry.acl = entry.acl.filter((ace) => !(sameAccount(ace.principal, name) && (operation.only === null || ace.type === operation.only)));
+    }
+    return null;
+  }
+  for (const spec of operation.specs) {
+    const parsed = parseSpec(spec);
+    if (parsed === null) return `Invalid parameter "${spec}"`;
+    const name = ctx.userManager.qualifiedAccountName(parsed.principal);
+    if (name === null) return `${parsed.principal}: ${WIN32_MESSAGES.get(1332)}`;
+    const type = operation.kind === 'deny' ? 'deny' : 'allow';
+    if (operation.kind === 'grant' && operation.replace) {
+      entry.acl = entry.acl.filter((ace) => !(sameAccount(ace.principal, name) && ace.type === 'allow'));
+    }
+    entry.acl = entry.acl.filter((ace) => !(sameAccount(ace.principal, name) && ace.type === type && sameFlags(ace.inherit, parsed.inherit)));
+    entry.acl.push({ principal: name, type, permissions: parsed.permissions, ...(parsed.inherit.length > 0 ? { inherit: parsed.inherit } : {}) });
+  }
   return null;
 }
 
-function expandPermToken(token: string): string[] {
-  switch (token) {
-    case 'F': return ['FullControl'];
-    case 'M': return ['Modify', 'Read', 'Write', 'Execute', 'Delete'];
-    case 'RX': return ['ReadAndExecute', 'Read', 'Execute'];
-    case 'R': return ['Read'];
-    case 'W': return ['Write'];
-    case 'D': return ['Delete'];
-    case 'N': return ['None'];
-    default: return [token];
-  }
+function sameAccount(left: string, right: string): boolean {
+  const bare = (name: string): string => name.slice(name.lastIndexOf('\\') + 1).toLowerCase();
+  return bare(left) === bare(right);
 }
 
-function permissionsToToken(perms: string[]): string {
-  if (perms.includes('FullControl')) return 'F';
-  if (perms.includes('Modify')) return 'M';
-  if (perms.includes('ReadAndExecute')) return 'RX';
-  if (perms.includes('Read') && perms.includes('Write')) return 'RW';
-  if (perms.includes('Read')) return 'R';
-  if (perms.includes('Write')) return 'W';
-  if (perms.includes('Delete')) return 'D';
-  return perms.join(',');
+function sameFlags(left: readonly AceInheritFlag[] | undefined, right: readonly AceInheritFlag[]): boolean {
+  const a = left ?? [];
+  return a.length === right.length && a.every((flag) => right.includes(flag));
 }
 
-function formatACL(fs: WindowsFileSystem, absPath: string, displayPath: string): string {
-  const acl = fs.getACL(absPath);
-  const lines: string[] = [];
-  lines.push(displayPath);
-
-  if (acl.length === 0) {
-    // Show default ACLs
-    lines.push(`    BUILTIN\\Administrators:(F)`);
-    lines.push(`    BUILTIN\\Users:(RX)`);
-    lines.push(`    NT AUTHORITY\\SYSTEM:(F)`);
-  } else {
-    for (const ace of acl) {
-      const token = permissionsToToken(ace.permissions);
-      const denyStr = ace.type === 'deny' ? '(DENY)' : '';
-      lines.push(`    ${ace.principal}:${denyStr}(${token})`);
-    }
+export function cmdIcacls(ctx: IcaclsContext, args: string[]): string {
+  if (args.length === 0) return USAGE;
+  const path = args[0];
+  const absPath = ctx.fs.normalizePath(path, ctx.cwd);
+  if (!ctx.fs.resolve(absPath)) return failed(`${path}: ${WIN32_MESSAGES.get(2)}`);
+  const parsed = parseOperations(args);
+  if (typeof parsed === 'string') return parsed;
+  if (parsed.operations.length === 0) return formatAcl(ctx, absPath, path);
+  if (!ctx.userManager.isCurrentUserAdmin() || ctx.fs.isRemote(absPath)) return failed(`${path}: ${WIN32_MESSAGES.get(5)}`);
+  for (const operation of parsed.operations) {
+    const error = apply(ctx, absPath, operation);
+    if (error !== null) return failed(error);
   }
-
-  lines.push('');
-  lines.push('Successfully processed 1 files; Failed processing 0 files');
-  return lines.join('\n');
+  return parsed.quiet ? SUCCESS : `processed file: ${path}\n${SUCCESS}`;
 }

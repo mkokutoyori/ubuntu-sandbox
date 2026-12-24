@@ -69,7 +69,7 @@ export async function lab(options: { anchor: boolean; tamper?: boolean }) {
     'options { recursion yes; allow-recursion { any; }; dnssec-validation auto; forwarders { 10.0.0.2; }; };',
     '',
   ].join('\n'), 0, 0, 0o022);
-  const start = await ns.executeCommand('systemctl start named');
+  const start = await ns.executeCommand('sudo systemctl start named');
   return { pc, ns, start };
 }
 

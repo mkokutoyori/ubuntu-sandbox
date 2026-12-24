@@ -8,7 +8,8 @@ import type { Http1Peer } from '@/network/http/http1/Http1ServerSession';
 import { loadVhostTls, isApacheTlsProblem, vhostIdentifier, type ApacheVhostTls, type ApacheTlsProblem } from './ApacheTls';
 import { DEFAULT_ECDH_GROUPS } from '../nginx/NginxTls';
 import { sslCompatible } from './ApacheTls';
-import { createResponse, type HttpMessage } from '@/network/http/semantics/types';
+import { httpDate } from '../nginx/NginxConditional';
+import { createResponse, OrderedMultimap, type HttpMessage } from '@/network/http/semantics/types';
 import { contentTypeForPath } from '@/network/http/HttpTypes';
 import type { PortSpec } from '../../../../core/ports/PortNumber';
 import type { ServiceSocketServer } from '../../ports/ServiceSocketServer';
@@ -21,7 +22,7 @@ import {
 import {
   APACHE_VERSION, APACHE_PORTS_PATH, APACHE_SITES_ENABLED, APACHE_ENVVARS_PATH,
   APACHE_ACCESS_LOG, APACHE_ERROR_LOG, APACHE_MODS_ENABLED, APACHE_CONF_PATH, APACHE_CONF_ENABLED,
-  apacheNotFoundPage, apacheForbiddenPage, apacheBadRequestPage, apacheMisdirectedPage,
+  apacheNotFoundPage, apacheForbiddenPage, apacheMovedPage, apacheBadRequestPage, apacheMisdirectedPage,
 } from './ApacheFiles';
 import { APACHE_LISTEN_BACKLOG } from '../../ports/ListenBacklogs';
 import { binaryStringToBytes as bytes, wireStringOfFileText } from '@/crypto/encoding';
@@ -41,11 +42,13 @@ import { binaryStringToBytes as bytes, wireStringOfFileText } from '@/crypto/enc
  * works for real, in both directions.
  */
 
-const APACHE_UID = 33;
-const APACHE_GID = 33;
+const PERMISSION_DENIED = '(13)Permission denied: ';
+const FIRST_THREAD = 0x7f0000000000;
+const THREAD_STACK = 0x801000;
 
 export interface ApacheControl {
   loadConfig(): string | null;
+  runUser(): string;
   /** First certificate a declared TLS port cannot present, if any. */
   tlsProblem(): string | null;
   reload(): string | null;
@@ -89,8 +92,11 @@ interface PortTls {
 
 const APACHE_LAYOUT = { mainConf: APACHE_CONF_PATH, modsEnabled: APACHE_MODS_ENABLED, confEnabled: APACHE_CONF_ENABLED };
 
+const LEADING_HEADERS: readonly string[] = ['Date', 'Server', 'Last-Modified', 'ETag', 'Accept-Ranges'];
+const TRAILING_HEADERS: readonly string[] = ['Content-Length', 'Connection', 'Content-Type'];
+
 export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
-  private config: ApacheConfig = { listenPorts: [], vhosts: [] };
+  private config: ApacheConfig = { listenPorts: [], vhosts: [], runUser: 'www-data' };
   private loaded = false;
   private readonly sessions = new Map<number, ApacheSession>();
   private readonly tlsInUse = new Map<number, string>();
@@ -107,6 +113,8 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
     this.loaded = error === null;
     return error ? error.message : null;
   }
+
+  runUser(): string { return this.config.runUser; }
 
   /**
    * Les modules chargés, relus à CHAQUE fois : `a2enmod` pose un lien et
@@ -145,6 +153,11 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
     return null;
   }
 
+  private openLogFiles(): void {
+    this.host.openLog(APACHE_ERROR_LOG);
+    for (const vhost of this.config.vhosts) this.host.openLog(vhost.accessLog ?? APACHE_ACCESS_LOG);
+  }
+
   reportStartupFailure(message: string): void {
     this.host.appendLog(
       APACHE_ERROR_LOG,
@@ -157,6 +170,7 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
     if (!this.loaded && this.loadConfig() !== null) return false;
     if (this.config.vhosts.length === 0) return false;
     if (this.sessions.has(spec.port)) return true;
+    this.openLogFiles();
 
     const tls = this.tlsMaterialFor(spec.port);
     if (isApacheTlsProblem(tls)) { this.reportStartupFailure(tls.error); return false; }
@@ -379,9 +393,14 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
   }
 
   private reportRequestError(code: string, message: string, peer: Http1Peer | undefined): void {
+    this.reportError('ssl', peer, code, message);
+  }
+
+  private reportError(module: string, peer: Http1Peer | undefined, code: string, message: string, cause = ''): void {
+    const pid = this.host.workerPid?.() ?? 1;
     this.host.appendLog(
       APACHE_ERROR_LOG,
-      `${formatErrorTime(this.host.now())} [ssl:error] [pid 1] [client ${peer?.ip ?? '127.0.0.1'}:${peer?.port ?? 0}] ${code}: ${message}`,
+      `${formatErrorTime(this.host.now())} [${module}:error] [pid ${pid}:tid ${FIRST_THREAD + pid * THREAD_STACK}] ${cause}[client ${peer?.ip ?? '127.0.0.1'}:${peer?.port ?? 0}] ${code}: ${message}`,
     );
   }
 
@@ -396,6 +415,12 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
     if (gated) return this.log(req, gated, vhost);
 
     let path = joinPath(vhost.documentRoot, decodeURIComponent(target));
+    if (this.host.fs.isDirectory(path) && !target.endsWith('/')) {
+      const location = `${peer?.tls ? 'https' : 'http'}://${hostHeader}${target}/${(req.target ?? '').slice(target.length)}`;
+      const moved = this.response(301, 'Moved Permanently', apacheMovedPage(location));
+      moved.headers.set('Location', location);
+      return this.log(req, moved, vhost);
+    }
     if (this.host.fs.isDirectory(path)) {
       const index = vhost.directoryIndex
         .map((f) => joinPath(path, f))
@@ -403,29 +428,37 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
       if (!index) {
         // With no real `Options Indexes` here, Apache refuses — which is
         // what Debian does on a directory with no index.
+        this.reportError('autoindex', peer, 'AH01276', `Cannot serve directory ${path.endsWith('/') ? path : `${path}/`}: No matching DirectoryIndex (${vhost.directoryIndex.join(',')}) found, and server-generated directory index forbidden by Options directive`);
         return this.log(req, this.response(403, 'Forbidden', apacheForbiddenPage(target)), vhost);
       }
       path = index;
     }
 
     if (!this.host.fs.exists(path)) {
-      this.host.appendLog(
-        APACHE_ERROR_LOG,
-        `${formatErrorTime(this.host.now())} [core:error] [pid 1] (2)No such file or directory: `
-        + `[client 127.0.0.1] AH00035: access to ${target} denied (filesystem path '${path}') `
-        + 'because search permissions are missing, or the file does not exist',
-      );
       return this.log(req, this.response(404, 'Not Found', apacheNotFoundPage(target)), vhost);
     }
-    if (!this.host.fs.readableBy(path, APACHE_UID, APACHE_GID)) {
+    const closed = this.host.fs.unsearchableParentOf?.(path, this.runUser()) ?? false;
+    if (closed) {
+      this.reportError('core', peer, 'AH00035', `access to ${target} denied (filesystem path '${path}') because search permissions are missing on a component of the path`, PERMISSION_DENIED);
+      return this.log(req, this.response(403, 'Forbidden', apacheForbiddenPage(target)), vhost);
+    }
+    if (!this.host.fs.readableBy(path, this.runUser())) {
+      this.reportError('core', peer, 'AH00132', `file permissions deny server access: ${path}`, PERMISSION_DENIED);
       return this.log(req, this.response(403, 'Forbidden', apacheForbiddenPage(target)), vhost);
     }
 
     const body = this.host.fs.read(path) ?? '';
-    return this.log(req, this.response(200, 'OK', wireStringOfFileText(body), contentTypeForPath(path)), vhost);
+    const response = this.response(200, 'OK', wireStringOfFileText(body), contentTypeForPath(path));
+    const stat = this.host.fs.stat(path);
+    if (stat !== null) {
+      response.headers.set('Last-Modified', httpDate(Math.floor(stat.mtimeMs / 1000)));
+      response.headers.set('ETag', `"${(response.body?.length ?? 0).toString(16)}-${Math.floor(stat.mtimeMs * 1000).toString(16)}"`);
+      response.headers.set('Accept-Ranges', 'bytes');
+    }
+    return this.log(req, response, vhost);
   }
 
-  private response(code: number, reason: string, body: string, type = 'text/html'): HttpMessage {
+  private response(code: number, reason: string, body: string, type = 'text/html; charset=iso-8859-1'): HttpMessage {
     const res = createResponse(code, reason);
     res.headers.set('Server', `Apache/${APACHE_VERSION} (Ubuntu)`);
     res.headers.set('Content-Type', type);
@@ -434,9 +467,20 @@ export class LinuxApacheService implements ServiceSocketServer, ApacheControl {
   }
 
   /** The `combined` format, the one `CustomLog … combined` names. */
+  private finishHeaders(req: HttpMessage, res: HttpMessage): void {
+    res.headers.set('Date', httpDate(Math.floor(this.host.now().getTime() / 1000)));
+    res.headers.set('Content-Length', String(res.body?.length ?? 0));
+    if (req.headers.get('Connection')?.toLowerCase() === 'close') res.headers.set('Connection', 'close');
+    const ordered = new OrderedMultimap<string>();
+    const placed = [...LEADING_HEADERS, ...res.headers.keys().filter((name) => !LEADING_HEADERS.includes(name) && !TRAILING_HEADERS.includes(name)), ...TRAILING_HEADERS];
+    for (const name of placed) for (const value of res.headers.getAll(name)) ordered.append(name, value);
+    res.headers = ordered;
+  }
+
   private log(
     req: HttpMessage, res: HttpMessage, vhost: { accessLog: string | null } | null,
   ): HttpMessage {
+    this.finishHeaders(req, res);
     const file = vhost?.accessLog ?? APACHE_ACCESS_LOG;
     if (file !== 'off') {
       this.host.appendLog(

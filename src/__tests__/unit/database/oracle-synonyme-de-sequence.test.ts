@@ -52,15 +52,15 @@ describe('TRUNCATE TABLE et synonymes', () => {
     exec('INSERT INTO t_trunc VALUES (1)');
   });
 
-  test('TRUNCATE TABLE sur un synonyme vide la table cible', () => {
+  test('TRUNCATE TABLE sur un synonyme est refuse (ORA-00942, mesure sur Oracle Free 23.26.4) et la table garde sa ligne', () => {
     exec('CREATE SYNONYM syn_trunc FOR t_trunc');
-    exec('TRUNCATE TABLE syn_trunc');
-    expect(exec('SELECT COUNT(*) FROM t_trunc').rows[0][0]).toBe(0);
+    expect(() => exec('TRUNCATE TABLE syn_trunc')).toThrow(/ORA-00942/);
+    expect(exec('SELECT COUNT(*) FROM t_trunc').rows[0][0]).toBe(1);
   });
-  test('TRUNCATE TABLE sur un synonyme public', () => {
+  test('TRUNCATE TABLE sur un synonyme public est refuse de meme', () => {
     exec('CREATE PUBLIC SYNONYM pub_trunc FOR t_trunc');
-    exec('TRUNCATE TABLE pub_trunc');
-    expect(exec('SELECT COUNT(*) FROM t_trunc').rows[0][0]).toBe(0);
+    expect(() => exec('TRUNCATE TABLE pub_trunc')).toThrow(/ORA-00942/);
+    expect(exec('SELECT COUNT(*) FROM t_trunc').rows[0][0]).toBe(1);
   });
   test('TRUNCATE d\'un nom inconnu : ORA-00942', () => {
     expect(() => exec('TRUNCATE TABLE nothing_t')).toThrow('ORA-00942');
@@ -84,7 +84,7 @@ describe('LOCK TABLE et GRANT sur un synonyme', () => {
     expect(exec('LOCK TABLE syn_lk IN EXCLUSIVE MODE').message).toBe('Table(s) Locked.');
   });
   test('LOCK TABLE d\'un nom inconnu : ORA-00942', () => {
-    expect(exec('LOCK TABLE nothing_lk IN EXCLUSIVE MODE').message).toContain('ORA-00942');
+    expect(() => exec('LOCK TABLE nothing_lk IN EXCLUSIVE MODE')).toThrow('ORA-00942');
   });
   test('GRANT ... ON synonyme accorde sur la table cible', () => {
     exec('CREATE USER grantee_u IDENTIFIED BY pw');

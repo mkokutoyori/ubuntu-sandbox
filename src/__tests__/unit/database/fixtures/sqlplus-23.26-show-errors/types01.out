@@ -1,0 +1,51 @@
+
+Warning: Procedure created with compilation errors.
+
+
+Warning: Function created with compilation errors.
+
+
+Warning: View created with compilation errors.
+
+## the type must match
+No errors.
+No errors.
+Errors for FUNCTION F66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+1/37     PL/SQL: Statement ignored
+1/44     PLS-00201: identifier 'Y' must be declared
+Errors for VIEW V66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+0/0      ORA-00904: "NOSUCH": invalid identifier
+No errors.
+## objects that do not exist
+No errors.
+No errors.
+No errors.
+No errors.
+No errors.
+No errors.
+No errors.
+No errors.
+No errors.
+## java goes through DBMS_JAVA
+ERROR:
+ORA-00904: "DBMS_JAVA"."SHORTNAME": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+ERROR:
+ORA-00904: "DBMS_JAVA"."SHORTNAME": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+
+
+## bare after a view
+Errors for VIEW V66:
+
+LINE/COL ERROR
+-------- -----------------------------------------------------------------
+0/0      ORA-00904: "NOSUCH": invalid identifier

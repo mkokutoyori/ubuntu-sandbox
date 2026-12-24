@@ -24,6 +24,7 @@ import type { HostIdentityField } from '../events';
 import { OsRelease } from './OsRelease';
 import { KernelInfo } from './KernelInfo';
 import { TimeZone } from '../../../core/time/TimeZone';
+import { LOCALE_VARIABLES, localeAssignments, type LocaleSettings } from '../../linux/localed/LocaleVariables';
 import { padToWidth } from '@/network/devices/shells/cli/TextTable';
 
 /** Le clavier que Debian declare par defaut dans `/etc/default/keyboard`. */
@@ -35,6 +36,13 @@ const UNSET = '(unset)';
 /** `hostnamectl` chassis classification. */
 export type ChassisClass =
   | 'desktop' | 'laptop' | 'server' | 'vm' | 'container' | 'tablet' | 'handset';
+
+export interface X11Keyboard {
+  readonly layout: string;
+  readonly model: string;
+  readonly variant: string;
+  readonly options: string;
+}
 
 export interface SystemIdentityInit {
   machineId?: string;
@@ -97,7 +105,7 @@ export class SystemIdentity {
         id: 'windows',
         idLike: '',
         name: 'Microsoft Windows',
-        prettyName: 'Microsoft Windows 10 Pro',
+        prettyName: 'Microsoft Windows 11 Pro',
         version: '10.0.22631 N/A Build 22631',
         versionId: '22631',
         versionCodename: '22H2',
@@ -161,6 +169,26 @@ export class SystemIdentity {
     this.change('locale', this.locale, locale, () => { this.locale = locale; });
   }
 
+  private x11Details: Omit<X11Keyboard, 'layout'> = { model: X11_MODEL, variant: '', options: '' };
+
+  x11Keyboard(): X11Keyboard { return { layout: this.keymap, ...this.x11Details }; }
+
+  setX11Keyboard({ layout, ...details }: X11Keyboard): void {
+    this.x11Details = details;
+    this.setKeymap(layout);
+  }
+
+  private localeCategories: LocaleSettings = new Map();
+
+  localeSettings(): LocaleSettings {
+    return new Map([['LANG', this.locale], ...this.localeCategories]);
+  }
+
+  setLocaleSettings(settings: LocaleSettings): void {
+    this.localeCategories = new Map([...settings].filter(([name]) => name !== LOCALE_VARIABLES[0]));
+    this.setLocale(settings.get('LANG') ?? this.locale);
+  }
+
   setKeymap(keymap: string): void {
     this.change('keymap', this.keymap, keymap, () => { this.keymap = keymap; });
   }
@@ -173,7 +201,7 @@ export class SystemIdentity {
 
   /** `LANG=`-style content of `/etc/default/locale`. */
   toLocaleConf(): string {
-    return `LANG=${this.locale}\n`;
+    return localeAssignments(this.localeSettings()).map((line) => `${line}\n`).join('');
   }
 
   /**
@@ -200,10 +228,14 @@ export class SystemIdentity {
   /** Le `/etc/default/keyboard` de Debian, que `localectl` lit pour X11. */
   toKeyboardConf(): string {
     return [
-      `XKBMODEL="${X11_MODEL}"`,
+      '# KEYBOARD CONFIGURATION FILE',
+      '',
+      '# Consult the keyboard(5) manual page.',
+      '',
+      `XKBMODEL="${this.x11Details.model}"`,
       `XKBLAYOUT="${this.keymap}"`,
-      'XKBVARIANT=""',
-      'XKBOPTIONS=""',
+      `XKBVARIANT="${this.x11Details.variant}"`,
+      `XKBOPTIONS="${this.x11Details.options}"`,
       '',
       'BACKSPACE="guess"',
       '',
@@ -219,14 +251,17 @@ export class SystemIdentity {
    * suivi de deux-points, est cale a droite sur le plus long.
    */
   toLocalectl(): string {
+    const [locale, ...categories] = localeAssignments(this.localeSettings());
     const champs: Array<[string, string]> = [
-      ['System Locale', `LANG=${this.locale}`],
+      ['System Locale', locale],
+      ...categories.map((line): [string, string] => ['', line]),
       ['VC Keymap', UNSET],
-      ['X11 Layout', this.keymap],
-      ['X11 Model', X11_MODEL],
+      ['X11 Layout', this.keymap === '' ? UNSET : this.keymap],
+      ...([['X11 Model', this.x11Details.model], ['X11 Variant', this.x11Details.variant], ['X11 Options', this.x11Details.options]] as const)
+        .filter(([, value]) => value !== '').map(([label, value]): [string, string] => [label, value]),
     ];
     const largeur = Math.max(...champs.map(([nom]) => nom.length)) + 1;
-    return champs.map(([nom, valeur]) => `${padToWidth(`${nom}:`, largeur, 'right')} ${valeur}`).join('\n');
+    return champs.map(([nom, valeur]) => `${padToWidth(nom === '' ? '' : `${nom}:`, largeur, 'right')} ${valeur}`).join('\n');
   }
 
   // ─── Internals ─────────────────────────────────────────────────────────

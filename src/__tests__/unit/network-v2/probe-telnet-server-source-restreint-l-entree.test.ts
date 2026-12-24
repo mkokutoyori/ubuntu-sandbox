@@ -86,8 +86,8 @@ async function lab(...extra: string[]): Promise<{ ar1: HuaweiRouter; host: Linux
   for (const c of extra) answers.push(await ar1.executeCommand(c));
   await ar1.executeCommand('return');
 
-  await host.executeCommand(`ifconfig eth0 ${HOST_IP} netmask 255.255.255.0`);
-  await host.executeCommand(`ip route add ${LOOPBACK_IP}/32 via ${GE_IP}`);
+  await host.executeCommand(`sudo ifconfig eth0 ${HOST_IP} netmask 255.255.255.0`);
+  await host.executeCommand(`sudo ip route add ${LOOPBACK_IP}/32 via ${GE_IP}`);
   return { ar1, host, answers };
 }
 

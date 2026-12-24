@@ -1,4 +1,5 @@
 import { logSshdVerbosely } from './sshdVerboseLog';
+import { acceptNewHostKeys } from '@/__tests__/support/acceptNewHostKeys';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LinuxPC } from '@/network/devices/LinuxPC';
 import { WindowsPC } from '@/network/devices/WindowsPC';
@@ -75,7 +76,7 @@ async function labFor(clientKind: ClientKind): Promise<Lab> {
     new Cable('cc').connect(pc.getPorts()[0], sw.getPorts()[1]);
     term = new LinuxTerminalSession('t1', pc);
   } else if (clientKind === 'windows') {
-    const win = new WindowsPC('windows-pc', 'WIN1');
+    const win = acceptNewHostKeys(new WindowsPC('windows-pc', 'WIN1'));
     win.getPorts()[0].configureIP(new IPAddress('10.0.80.2'), MASK);
     new Cable('cc').connect(win.getPorts()[0], sw.getPorts()[2]);
     term = new WindowsTerminalSession('t1', win);

@@ -20,70 +20,12 @@ import type { VirtualFileSystem } from '../../VirtualFileSystem';
 import type { LinuxUserAccount } from '../LinuxUserAccount';
 import type { LinuxGroup } from '../LinuxGroup';
 import type { LoginDefs } from './LoginDefs';
-import type { UseraddDefaults } from './UseraddDefaults';
 import type { PasswordPolicy } from '../policy/PasswordPolicy';
 import type { PasswordQualityPolicy } from '../policy/PasswordQualityPolicy';
-import { UBUNTU_PAM_FILES, renderUbuntuCommonPassword } from '../../pam/UbuntuPamFiles';
+import { UBUNTU_PAM_FILES } from '../../pam/UbuntuPamFiles';
 import { IAM_PATHS, ACCOUNT_DB_BACKUPS } from './IamPaths';
-
-// ─── Skeleton templates (seeded into /etc/skel) ─────────────────────────
-
-/** Files copied into a new home directory — the contents of `/etc/skel`. */
-export const SKEL_FILES: ReadonlyArray<{ name: string; content: string }> = [
-  {
-    name: '.bash_logout',
-    content:
-      '# ~/.bash_logout: executed by bash(1) when login shell exits.\n\n' +
-      '# when leaving the console clear the screen to increase privacy\n\n' +
-      'if [ "$SHLVL" = 1 ]; then\n    [ -x /usr/bin/clear_console ] && /usr/bin/clear_console -q\nfi\n',
-  },
-  {
-    name: '.bashrc',
-    content:
-      '# ~/.bashrc: executed by bash(1) for non-login shells.\n\n' +
-      "# If not running interactively, don't do anything\ncase $- in\n    *i*) ;;\n      *) return;;\nesac\n\n" +
-      "# don't put duplicate lines or lines starting with space in the history.\nHISTCONTROL=ignoreboth\n\n" +
-      'HISTSIZE=1000\nHISTFILESIZE=2000\n',
-  },
-  {
-    name: '.profile',
-    content:
-      '# ~/.profile: executed by the command interpreter for login shells.\n\n' +
-      '# if running bash\nif [ -n "$BASH_VERSION" ]; then\n    # include .bashrc if it exists\n' +
-      '    if [ -f "$HOME/.bashrc" ]; then\n\t. "$HOME/.bashrc"\n    fi\nfi\n\n' +
-      "# set PATH so it includes user's private bin if it exists\nif [ -d \"$HOME/bin\" ] ; then\n" +
-      '    PATH="$HOME/bin:$PATH"\nfi\n',
-  },
-];
-
-/** Canonical `/etc/adduser.conf` — the policy for the Debian `adduser` wrapper. */
-const ADDUSER_CONF = [
-  '# /etc/adduser.conf: `adduser` configuration.',
-  'DSHELL=/bin/bash',
-  'DHOME=/home',
-  'GROUPHOMES=no',
-  'LETTERHOMES=no',
-  'SKEL=/etc/skel',
-  'FIRST_SYSTEM_UID=100',
-  'LAST_SYSTEM_UID=999',
-  'FIRST_SYSTEM_GID=100',
-  'LAST_SYSTEM_GID=999',
-  'FIRST_UID=1000',
-  'LAST_UID=59999',
-  'FIRST_GID=1000',
-  'LAST_GID=59999',
-  'USERGROUPS=yes',
-  'USERS_GID=100',
-  'DIR_MODE=0755',
-  'SETGID_HOME=no',
-  'QUOTAUSER=""',
-  'SKEL_IGNORE_REGEX="dpkg-(old|new|dist|save)"',
-  '',
-].join('\n');
-
-/** Subordinate ID block size — `useradd` grants 65536 ids per regular user. */
-const SUBORDINATE_BLOCK_SIZE = 65536;
-const SUBORDINATE_BASE = 100000;
+import { DEBIAN_DELUSER_CONF, UBUNTU_ADDUSER_CONF, UBUNTU_ROOT_FILES, UBUNTU_SKEL_FILES, UBUNTU_USERADD_DEFAULTS } from './UbuntuAccountFiles';
+import { strerror, type Errno } from '@/network/core/Errno';
 
 export class IamFilesystem {
   constructor(private readonly vfs: VirtualFileSystem) {}
@@ -95,18 +37,21 @@ export class IamFilesystem {
    * Idempotent: existing files are never clobbered, so operator edits and
    * later boots are preserved.
    */
-  seedConfiguration(loginDefs: LoginDefs, useraddDefaults: UseraddDefaults): void {
+  seedConfiguration(loginDefs: LoginDefs): void {
     this.vfs.mkdirp(IAM_PATHS.defaultDir, 0o755, 0, 0);
     this.vfs.mkdirp(IAM_PATHS.skel, 0o755, 0, 0);
     this.vfs.mkdirp(IAM_PATHS.mailSpoolDir, 0o755, 0, 0);
 
     this.writeIfAbsent(IAM_PATHS.loginDefs, loginDefs.render(), 0o644);
-    this.writeIfAbsent(IAM_PATHS.useraddDefaults, useraddDefaults.render(), 0o644);
-    this.writeIfAbsent(IAM_PATHS.adduserConf, ADDUSER_CONF, 0o644);
+    this.writeIfAbsent(IAM_PATHS.useraddDefaults, UBUNTU_USERADD_DEFAULTS, 0o644);
+    for (const path of [IAM_PATHS.subuid, IAM_PATHS.subgid]) this.writeIfAbsent(path, '', 0o644);
+    this.writeIfAbsent(IAM_PATHS.adduserConf, UBUNTU_ADDUSER_CONF, 0o644);
+    this.writeIfAbsent(IAM_PATHS.deluserConf, DEBIAN_DELUSER_CONF, 0o644);
 
-    for (const file of SKEL_FILES) {
+    for (const file of UBUNTU_SKEL_FILES) {
       this.writeIfAbsent(`${IAM_PATHS.skel}/${file.name}`, file.content, 0o644);
     }
+    for (const file of UBUNTU_ROOT_FILES) this.writeIfAbsent(`/root/${file.name}`, file.content, 0o644);
   }
 
   // ─── Password policy projection ────────────────────────────────────────
@@ -116,17 +61,11 @@ export class IamFilesystem {
    * and `/etc/pam.d/common-password`. Idempotent
    * — existing files (operator edits) are preserved.
    */
-  seedPasswordPolicy(policy: PasswordPolicy): void {
+  seedPasswordPolicy(): void {
     this.vfs.mkdirp(IAM_PATHS.securityDir, 0o755, 0, 0);
     this.vfs.mkdirp(IAM_PATHS.pamDir, 0o755, 0, 0);
     this.vfs.mkdirp(IAM_PATHS.faillockTallyDir, 0o755, 0, 0);
 
-    this.writeIfAbsent(IAM_PATHS.pwqualityConf, policy.quality.render(), 0o644);
-    this.writeIfAbsent(
-      IAM_PATHS.pamCommonPassword,
-      renderUbuntuCommonPassword(policy.quality.retry),
-      0o644,
-    );
     this.vfs.mkdirp('/etc/security/limits.d', 0o755, 0, 0);
     this.vfs.mkdirp('/etc/security/namespace.d', 0o755, 0, 0);
     for (const file of UBUNTU_PAM_FILES) this.writeIfAbsent(file.path, file.content, file.mode);
@@ -139,12 +78,14 @@ export class IamFilesystem {
   writeQualityConfig(quality: PasswordQualityPolicy): void {
     this.vfs.mkdirp(IAM_PATHS.securityDir, 0o755, 0, 0);
     this.vfs.writeFile(IAM_PATHS.pwqualityConf, quality.render(), 0, 0, 0o022);
-    this.vfs.writeFile(IAM_PATHS.pamCommonPassword, renderUbuntuCommonPassword(quality.retry), 0, 0, 0o022);
+    const stack = this.vfs.readFile(IAM_PATHS.pamCommonPassword);
+    if (stack !== null) this.vfs.writeFile(IAM_PATHS.pamCommonPassword, stack.replace(/(pam_pwquality\.so .*\bretry=)\d+/, `$1${quality.retry}`), 0, 0, 0o022);
   }
 
   /** Rewrite `/etc/login.defs` after the aging policy changed. */
   rewriteLoginDefs(loginDefs: LoginDefs): void {
-    this.vfs.writeFile(IAM_PATHS.loginDefs, loginDefs.render(), 0, 0, 0o022);
+    const current = this.vfs.readFile(IAM_PATHS.loginDefs) ?? loginDefs.render();
+    this.vfs.writeFile(IAM_PATHS.loginDefs, loginDefs.applyAgingTo(current), 0, 0, 0o022);
   }
 
   // ─── Account database projection ───────────────────────────────────────
@@ -154,62 +95,43 @@ export class IamFilesystem {
    * file's previous content is first copied to its `-` backup, mirroring
    * what real `useradd` / `passwd` do.
    */
+  shadowReplaceRefusal(): Errno | null {
+    return this.vfs.mayCreate(IAM_PATHS.shadowUpdateTemporary) ?? this.vfs.mayDelete(IAM_PATHS.shadow);
+  }
+
+  accountFileRefusal(program: string, path: string, pid: number): string | null {
+    const lockFile = `${path}.${pid}`;
+    const frozen = this.vfs.mayCreate(lockFile);
+    if (frozen !== null) return `${program}: ${lockFile}: ${strerror(frozen)}\n${program}: cannot lock ${path}; try again later.`;
+    if (this.vfs.mayOpenForWrite(path, { append: false, truncate: false }) !== null) return `${program}: cannot open ${path}`;
+    return null;
+  }
+
   writeAccountDatabase(users: LinuxUserAccount[], groups: LinuxGroup[]): void {
     const rendered: Record<string, string> = {
       [IAM_PATHS.passwd]: joinLines(users.map((u) => u.toPasswdLine())),
-      [IAM_PATHS.shadow]: joinLines(users.map((u) => u.toShadowLine())),
+      [IAM_PATHS.shadow]: joinLines(users.filter((u) => u.shadowed).map((u) => u.toShadowLine())),
       [IAM_PATHS.group]: joinLines(groups.map((g) => g.toGroupLine())),
       [IAM_PATHS.gshadow]: joinLines(groups.map((g) => g.toGshadowLine())),
     };
 
     for (const [live, backup] of ACCOUNT_DB_BACKUPS) {
       const previous = this.vfs.readFile(live);
+      if (previous === null && live === IAM_PATHS.shadow && rendered[live] === '') continue;
       if (previous !== null) {
         this.vfs.writeFile(backup, previous, 0, 0, 0o022);
       }
       this.vfs.writeFile(live, rendered[live], 0, 0, 0o022);
     }
 
-    this.vfs.chmod(IAM_PATHS.shadow, 0o640);
-    this.vfs.chmod(IAM_PATHS.gshadow, 0o640);
-    this.vfs.chmod(IAM_PATHS.shadowBackup, 0o600);
-    this.vfs.chmod(IAM_PATHS.gshadowBackup, 0o600);
-
-    this.writeSubordinateIds(users);
-  }
-
-  /**
-   * Materialise `/etc/subuid` & `/etc/subgid` — the subordinate UID/GID
-   * ranges delegated to each regular user for unprivileged containers.
-   */
-  private writeSubordinateIds(users: LinuxUserAccount[]): void {
-    const regular = users
-      .filter((u) => !u.systemAccount && u.uid > 0 && u.uid < 65534)
-      .sort((a, b) => a.uid - b.uid);
-
-    const lines = regular.map((u, index) => {
-      const start = SUBORDINATE_BASE + index * SUBORDINATE_BLOCK_SIZE;
-      return `${u.username}:${start}:${SUBORDINATE_BLOCK_SIZE}`;
-    });
-    const content = joinLines(lines);
-
-    this.vfs.writeFile(IAM_PATHS.subuid, content, 0, 0, 0o022);
-    this.vfs.writeFile(IAM_PATHS.subgid, content, 0, 0, 0o022);
-  }
-
-  // ─── Mail spool ────────────────────────────────────────────────────────
-
-  createMailSpool(username: string, uid: number, gid: number): void {
-    const path = `${IAM_PATHS.mailSpoolDir}/${username}`;
-    if (this.vfs.readFile(path) === null) {
-      this.vfs.createFileAt(path, '', 0o660, 0, 0);
-      this.vfs.chown(path, uid, gid);
+    const shadowGid = groups.find((g) => g.name === 'shadow')?.gid ?? 0;
+    for (const path of [IAM_PATHS.shadow, IAM_PATHS.gshadow, IAM_PATHS.shadowBackup, IAM_PATHS.gshadowBackup]) {
+      if (!this.vfs.exists(path)) continue;
+      this.vfs.chown(path, 0, shadowGid);
+      this.vfs.chmod(path, 0o640);
     }
-  }
 
-  /** Remove a user's mailbox (called by `userdel`). */
-  removeMailSpool(username: string): void {
-    this.vfs.rmrf(`${IAM_PATHS.mailSpoolDir}/${username}`);
+    for (const path of [IAM_PATHS.subuid, IAM_PATHS.subgid]) this.writeIfAbsent(path, '', 0o644);
   }
 
   // ─── Internals ─────────────────────────────────────────────────────────

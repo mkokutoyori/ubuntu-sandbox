@@ -1,12 +1,12 @@
 import { AUPARSE_TABLES, FIELD_TYPES } from './AuparseTables';
 import { SYSCALL_TABLES } from './AuditSyscallTables';
-import { strerror } from './AuditErrnoMessages';
+import { strerrorByNumber } from '@/network/core/Errno';
 import { errnoToName } from './AuditErrnoTable';
 import { AUDIT } from './AuditConstants';
 import { bytesToCString, isDigit, isHexDigit, unescapeBytes } from './AuditCString';
 import { ttyDataText, type EscapeMode } from './AuditPrint';
 import { inetNtop6 } from './AuditSearchParser';
-import { strtoulBig } from './AuditCNumbers';
+import { strtoulBig } from '@/network/core/CRuntime';
 
 export const MACH = { X86: 0, X86_64: 1, PPC64: 3, PPC: 4, S390X: 5, S390: 6, ARM: 8, AARCH64: 9, PPC64LE: 10, IO_URING: 11 } as const;
 const KEY_SEPARATOR = String.fromCharCode(0x01);
@@ -313,7 +313,7 @@ export class Interpreter {
     const ival = BigInt.asIntN(64, parseCInteger(val, 10));
     if (ival < 0n) {
       const code = Number(-ival);
-      return `${errnoToName(code) ?? '(null)'}(${strerror(code)})`;
+      return `${errnoToName(code) ?? '(null)'}(${strerrorByNumber(code)})`;
     }
     return val;
   }

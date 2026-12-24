@@ -1,3 +1,4 @@
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * ISubShell — Interface for interactive sub-shells that run inside
  * a terminal session (e.g. SQL*Plus, PowerShell, psql, python REPL).
@@ -6,7 +7,6 @@
  * The owning session routes keyboard events and line input to it.
  */
 
-import type { BashPromptParts } from '@/network/devices/linux/shell/BashPrompt';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { RichOutputLine } from '@/terminal/core/types';
 import type { IShellBase } from '@/shell/IShellBase';
@@ -24,8 +24,11 @@ export interface SubShellResult {
   styledOutput?: RichOutputLine[];
   /** Whether the sub-shell has exited. */
   exit: boolean;
+  exitCode?: number;
   /** The sub-shell asks its owning shell to open an operating-system shell above it (`HOST`, `!`). */
   hostShell?: boolean;
+  /** The command that opens that shell as another user (`su - alice`), run once inside it. */
+  hostShellCommand?: string;
   /** The prompt to show for the next line of input. */
   prompt: string;
   /** Whether the terminal screen should be cleared before showing output. */
@@ -61,7 +64,7 @@ export interface ISubShell extends IShellBase {
   /** Lines printed when a child shell pops back to this sub-shell, if it has any. */
   consumeResumeOutput?(): readonly string[];
 
-  getPromptParts?(): BashPromptParts | null;
+  getStyledPrompt?(): string;
 
   supportsInlineHelp?(): boolean;
 
@@ -72,6 +75,8 @@ export interface ISubShell extends IShellBase {
    * the view handle it (e.g. typing into the input field).
    */
   handleKey(e: KeyEvent): boolean;
+
+  endOfFileLine?(): string | null;
 
   /**
    * Offered every key before the host's own line editing, together with what is typed on the line so far. A sub-shell that works
@@ -134,13 +139,19 @@ export interface ISubShell extends IShellBase {
    * back to the synchronous {@link getCompletions} when it is absent
    * (docs/PRD-SSH-Unification.md §4bis B1).
    */
-  getCompletionsAsync?(line: string): Promise<string[]>;
+  getCompletionsAsync?(line: string, cursor?: number): Promise<string[]>;
 
   completesWholeLine?(): boolean;
 
   completionStyle?(): 'readline' | 'cycling';
+  autoPairs?(): boolean;
+  diagnose?(line: string): string | null;
 
-  completionStart?(line: string): number | null;
+  completionStart?(line: string, cursor?: number): number | null;
+
+  completionEnd?(line: string, cursor?: number): number;
+
+  getCompletionItems?(line: string, cursor?: number): readonly CompletionItem[];
 
   /**
    * Continuation hook: after the host terminal collects the value

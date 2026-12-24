@@ -17,6 +17,7 @@ import { EquipmentRegistry } from '@/network/equipment/EquipmentRegistry';
 import { Logger } from '@/network/core/Logger';
 import { LabWorkbench } from '@/labs/LabWorkbench';
 import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
+import { fortigateBgpTunnelLab, BGP_ESTABLISHED_WITH_B } from '@/__tests__/support/fortigateBgpTunnelLab';
 
 beforeEach(async () => {
   resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); EquipmentRegistry.resetInstance(); Logger.reset();
@@ -24,28 +25,8 @@ beforeEach(async () => {
   useNetworkStore.getState().clearAll();
 });
 
-async function lab(withRemote = true) {
-  const clock = new VirtualTimeScheduler();
-  __setDefaultScheduler(clock);
-  const bench = new LabWorkbench();
-  const a = bench.place('firewall-fortinet', 'A', 0, 0);
-  const b = bench.place('firewall-fortinet', 'B', 0, 0);
-  bench.connect(a, 'wan1', b, 'wan1');
-  const side = (wan: string, peer: string, tunnelIp: string, remote: string, asn: number, peerAsn: number, id: string) => [
-    'config system interface', 'edit wan1', 'set mode static', `set ip ${wan} 255.255.255.0`, 'next', 'end',
-    'config vpn ipsec phase1-interface', 'edit "t"', 'set interface "wan1"', 'set ike-version 2', `set remote-gw ${peer}`,
-    'set psksecret sekret123', 'set proposal aes256-sha256', 'next', 'end',
-    'config vpn ipsec phase2-interface', 'edit "t"', 'set phase1name "t"', 'set proposal aes256-sha256',
-    'set src-subnet 0.0.0.0 0.0.0.0', 'set dst-subnet 0.0.0.0 0.0.0.0', 'next', 'end',
-    'config system interface', 'edit "t"', `set ip ${tunnelIp} 255.255.255.255`,
-    ...(withRemote ? [`set remote-ip ${remote} 255.255.255.255`] : []), 'next', 'end',
-    'config router bgp', `set as ${asn}`, `set router-id ${id}`, 'config neighbor', `edit ${remote}`, `set remote-as ${peerAsn}`, 'next', 'end', 'end',
-    'config firewall policy', 'edit 1', 'set srcintf "t"', 'set dstintf "wan1"', 'set srcaddr "all"', 'set dstaddr "all"', 'set service "ALL"', 'set action accept', 'set schedule "always"', 'next', 'end',
-  ];
-  const typedA = await bench.shell(a, ...side('203.0.113.1', '203.0.113.2', '172.31.0.1', '172.31.0.2', 65001, 65002, '1.1.1.1'));
-  const typedB = await bench.shell(b, ...side('203.0.113.2', '203.0.113.1', '172.31.0.2', '172.31.0.1', 65002, 65001, '2.2.2.2'));
-  clock.advance(240_000);
-  return { a, b, typed: typedA + typedB, clock };
+function lab(withRemote = true) {
+  return fortigateBgpTunnelLab({ withRemote });
 }
 
 describe('remote-ip on a tunnel interface', () => {
@@ -74,8 +55,7 @@ describe('remote-ip on a tunnel interface', () => {
     const { a, clock } = await lab();
     await a.executeCommand('diagnose vpn tunnel up t');
     clock.advance(600_000);
-    const summary = await a.executeCommand('get router info bgp summary');
-    expect(summary).toMatch(/172\.31\.0\.2\s+4\s+65002\s+\d+\s+\d+\s+\d+\s+\d+\s+\d+\s+\S+\s+\d+\s*$/m);
+    expect(await a.executeCommand('get router info bgp summary')).toMatch(BGP_ESTABLISHED_WITH_B);
   });
 
   it('traffic the FortiGate originates over TCP follows a route to a host behind the tunnel', async () => {
@@ -88,12 +68,12 @@ describe('remote-ip on a tunnel interface', () => {
     bench.connect(a, 'wan1', b, 'wan1');
     bench.connect(b, 'port1', srv, 'eth0');
     const side = (wan: string, peer: string, local: string, lan: string, tunnelIp: string, remote: string) => [
-      'config system interface', 'edit wan1', 'set mode static', `set ip ${wan} 255.255.255.0`, 'next', 'edit port1', 'set mode static', `set ip ${lan} 255.255.255.0`, 'next', 'end',
+      'config system interface', 'edit wan1', 'set vdom root', 'set mode static', `set ip ${wan} 255.255.255.0`, 'next', 'edit port1', 'set vdom root', 'set mode static', `set ip ${lan} 255.255.255.0`, 'next', 'end',
       'config vpn ipsec phase1-interface', 'edit "t"', 'set interface "wan1"', 'set ike-version 2', `set remote-gw ${peer}`,
       'set psksecret sekret123', 'set proposal aes256-sha256', 'next', 'end',
       'config vpn ipsec phase2-interface', 'edit "t"', 'set phase1name "t"', 'set proposal aes256-sha256',
       `set src-subnet ${local}`, 'set dst-subnet 0.0.0.0 0.0.0.0', 'next', 'end',
-      'config system interface', 'edit "t"', `set ip ${tunnelIp} 255.255.255.255`, `set remote-ip ${remote} 255.255.255.255`, 'next', 'end',
+      'config system interface', 'edit "t"', 'set vdom root', `set ip ${tunnelIp} 255.255.255.255`, `set remote-ip ${remote} 255.255.255.255`, 'next', 'end',
       'config firewall policy', 'edit 1', 'set srcintf "t"', 'set dstintf "port1"', 'set srcaddr "all"', 'set dstaddr "all"', 'set service "ALL"', 'set action accept', 'set schedule "always"', 'next', 'end',
     ];
     await bench.shell(a, ...side('203.0.113.1', '203.0.113.2', '0.0.0.0 0.0.0.0', '10.0.0.1', '172.31.0.1', '172.31.0.2'),

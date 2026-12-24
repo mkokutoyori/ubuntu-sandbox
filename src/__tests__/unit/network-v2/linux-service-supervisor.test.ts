@@ -10,8 +10,10 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { EventBus } from '@/events/EventBus';
 import { LinuxCommandExecutor } from '@/network/devices/linux/LinuxCommandExecutor';
+import { installDaemon } from './_installed-daemon';
 
 function writeUnit(exec: LinuxCommandExecutor, name: string, restart: string): void {
+  installDaemon(exec, name);
   const unit = [
     '[Unit]', `Description=${name} test daemon`, '',
     '[Service]', 'Type=simple', `ExecStart=/usr/bin/${name} -D`,

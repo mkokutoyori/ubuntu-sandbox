@@ -6,17 +6,10 @@
  * as `Uint8Array`s over the simulated TCP/389 socket.
  */
 
-import {
-  type BerNode, UNIVERSAL_TAG, parseTLV, parseAll,
-  encodeInteger, decodeInteger, encodeEnumerated,
-  encodeBoolean, decodeBoolean,
-  encodeOctetString, decodeOctetString, encodeRawOctetString,
-  encodeSequence, encodeSet, encodeApplication, encodeContextPrimitiveString, encodeContextConstructed,
-  encodeContextPrimitive,
-  concat,
-} from './Ber';
+import { type BerNode, UNIVERSAL_TAG, parseTLV, parseAll, encodeInteger, decodeInteger, encodeEnumerated, encodeBoolean, decodeBoolean, encodeOctetString, decodeOctetString, encodeRawOctetString, encodeSequence, encodeSet, encodeApplication, encodeContextPrimitiveString, encodeContextConstructed, encodeContextPrimitive } from './Ber';
 import { type LdapFilter, encodeFilter, decodeFilter } from './LdapFilter';
 import type { SearchScope, ModOperation } from './DirectoryTree';
+import { concatBytes } from '@/crypto/encoding';
 
 // ── RFC 4511 §4.1.10 result codes (the subset this server actually returns) ──
 
@@ -186,7 +179,7 @@ function decodePartialAttribute(node: BerNode): PartialAttribute {
 export function encodeProtocolOp(op: ProtocolOp): Uint8Array {
   switch (op.kind) {
     case 'bindRequest':
-      return encodeApplication(APP_TAG.bindRequest, true, concat([
+      return encodeApplication(APP_TAG.bindRequest, true, concatBytes([
         encodeInteger(op.version),
         encodeOctetString(op.name),
         // AuthenticationChoice ::= CHOICE { simple [0] OCTET STRING, sasl [3] SaslCredentials }.
@@ -197,14 +190,14 @@ export function encodeProtocolOp(op: ProtocolOp): Uint8Array {
           : op.credentials !== undefined ? encodeContextPrimitive(0, op.credentials) : encodeContextPrimitiveString(0, op.password),
       ]));
     case 'bindResponse':
-      return encodeApplication(APP_TAG.bindResponse, true, concat([
+      return encodeApplication(APP_TAG.bindResponse, true, concatBytes([
         ...encodeLdapResult(op.result),
         ...(op.serverSaslCreds !== undefined ? [encodeContextPrimitive(7, op.serverSaslCreds)] : []),
       ]));
     case 'unbindRequest':
       return encodeApplication(APP_TAG.unbindRequest, false, new Uint8Array(0));
     case 'searchRequest':
-      return encodeApplication(APP_TAG.searchRequest, true, concat([
+      return encodeApplication(APP_TAG.searchRequest, true, concatBytes([
         encodeOctetString(op.baseObject),
         encodeEnumerated(SCOPE_TO_NUM[op.scope]),
         encodeEnumerated(op.derefAliases),
@@ -215,14 +208,14 @@ export function encodeProtocolOp(op: ProtocolOp): Uint8Array {
         encodeSequence(op.attributes.map(encodeOctetString)),
       ]));
     case 'searchResultEntry':
-      return encodeApplication(APP_TAG.searchResultEntry, true, concat([
+      return encodeApplication(APP_TAG.searchResultEntry, true, concatBytes([
         encodeOctetString(op.objectName),
         encodeSequence(op.attributes.map(encodePartialAttribute)),
       ]));
     case 'searchResultDone':
-      return encodeApplication(APP_TAG.searchResultDone, true, concat(encodeLdapResult(op.result)));
+      return encodeApplication(APP_TAG.searchResultDone, true, concatBytes(encodeLdapResult(op.result)));
     case 'modifyRequest':
-      return encodeApplication(APP_TAG.modifyRequest, true, concat([
+      return encodeApplication(APP_TAG.modifyRequest, true, concatBytes([
         encodeOctetString(op.object),
         encodeSequence(op.changes.map(c => encodeSequence([
           encodeEnumerated(MODOP_TO_NUM[c.operation]),
@@ -230,53 +223,53 @@ export function encodeProtocolOp(op: ProtocolOp): Uint8Array {
         ]))),
       ]));
     case 'modifyResponse':
-      return encodeApplication(APP_TAG.modifyResponse, true, concat(encodeLdapResult(op.result)));
+      return encodeApplication(APP_TAG.modifyResponse, true, concatBytes(encodeLdapResult(op.result)));
     case 'addRequest':
-      return encodeApplication(APP_TAG.addRequest, true, concat([
+      return encodeApplication(APP_TAG.addRequest, true, concatBytes([
         encodeOctetString(op.entry),
         encodeSequence(op.attributes.map(encodePartialAttribute)),
       ]));
     case 'addResponse':
-      return encodeApplication(APP_TAG.addResponse, true, concat(encodeLdapResult(op.result)));
+      return encodeApplication(APP_TAG.addResponse, true, concatBytes(encodeLdapResult(op.result)));
     case 'delRequest':
       return encodeApplication(APP_TAG.delRequest, false, new TextEncoder().encode(op.entry));
     case 'delResponse':
-      return encodeApplication(APP_TAG.delResponse, true, concat(encodeLdapResult(op.result)));
+      return encodeApplication(APP_TAG.delResponse, true, concatBytes(encodeLdapResult(op.result)));
     case 'compareRequest':
-      return encodeApplication(APP_TAG.compareRequest, true, concat([
+      return encodeApplication(APP_TAG.compareRequest, true, concatBytes([
         encodeOctetString(op.entry),
         encodeSequence([encodeOctetString(op.attributeDesc), encodeOctetString(op.assertionValue)]),
       ]));
     case 'compareResponse':
-      return encodeApplication(APP_TAG.compareResponse, true, concat(encodeLdapResult(op.result)));
+      return encodeApplication(APP_TAG.compareResponse, true, concatBytes(encodeLdapResult(op.result)));
     case 'abandonRequest': {
       const intTlv = parseTLV(encodeInteger(op.messageID), 0);
       return encodeApplication(APP_TAG.abandonRequest, false, intTlv.content);
     }
     case 'searchResultReference':
-      return encodeApplication(APP_TAG.searchResultReference, true, concat(op.uris.map(encodeOctetString)));
+      return encodeApplication(APP_TAG.searchResultReference, true, concatBytes(op.uris.map(encodeOctetString)));
     case 'modifyDNRequest':
-      return encodeApplication(APP_TAG.modifyDNRequest, true, concat([
+      return encodeApplication(APP_TAG.modifyDNRequest, true, concatBytes([
         encodeOctetString(op.entry),
         encodeOctetString(op.newRdn),
         encodeBoolean(op.deleteOldRdn),
         ...(op.newSuperior !== undefined ? [encodeContextPrimitiveString(0, op.newSuperior)] : []),
       ]));
     case 'modifyDNResponse':
-      return encodeApplication(APP_TAG.modifyDNResponse, true, concat(encodeLdapResult(op.result)));
+      return encodeApplication(APP_TAG.modifyDNResponse, true, concatBytes(encodeLdapResult(op.result)));
     case 'extendedRequest':
-      return encodeApplication(APP_TAG.extendedRequest, true, concat([
+      return encodeApplication(APP_TAG.extendedRequest, true, concatBytes([
         encodeContextPrimitiveString(0, op.requestName),
         ...(op.requestValue !== undefined ? [encodeContextPrimitive(1, op.requestValue)] : []),
       ]));
     case 'extendedResponse':
-      return encodeApplication(APP_TAG.extendedResponse, true, concat([
+      return encodeApplication(APP_TAG.extendedResponse, true, concatBytes([
         ...encodeLdapResult(op.result),
         ...(op.responseName !== undefined ? [encodeContextPrimitiveString(10, op.responseName)] : []),
         ...(op.responseValue !== undefined ? [encodeContextPrimitive(11, op.responseValue)] : []),
       ]));
     case 'intermediateResponse':
-      return encodeApplication(APP_TAG.intermediateResponse, true, concat([
+      return encodeApplication(APP_TAG.intermediateResponse, true, concatBytes([
         ...(op.responseName !== undefined ? [encodeContextPrimitiveString(0, op.responseName)] : []),
         ...(op.responseValue !== undefined ? [encodeContextPrimitive(1, op.responseValue)] : []),
       ]));

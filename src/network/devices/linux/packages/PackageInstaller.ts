@@ -1,9 +1,27 @@
+import { PWQUALITY_PROFILE } from '../pam/PamAuthUpdateFiles';
+import { SECURITY_PWQUALITY_CONF } from '../pam/UbuntuPamFiles';
+import { AIDE_CONFIGURATION_FILES, AIDE_DIRECTORIES, AIDE_PROGRAM_FILES } from '../aide/AidePackageFiles';
+import { kernelHostname } from '../KernelHostname';
+import { provisionPostfix } from '../mail/PostfixFiles';
 import type { VirtualFileSystem } from '../VirtualFileSystem';
 import type { UseraddOptions } from '../LinuxUserManager';
-import { VSFTPD_CONF_PATH, VSFTPD_UPSTREAM_SAMPLE_CONF } from '../ftp/LinuxVsftpdService';
+import { ACCOUNTS_OF_PACKAGE, adduserArgumentsOf } from '../iam/fs/SystemAccounts';
+import { VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF } from '../ftp/LinuxVsftpdService';
+import { TFTPD_DEFAULTS_CONTENT, TFTPD_DEFAULTS_PATH, TFTPD_USER } from '../tftp/TftpdFiles';
 import { RADVD_PACKAGE_FILES } from '../radvd/RadvdPackageFiles';
+import { STRONGSWAN_PACKAGE_FILES, STRONGSWAN_PRIVATE_FILES, STRONGSWAN_DIRECTORIES } from '../ipsec/StrongswanPackageFiles';
+import { FAIL2BAN_PACKAGE_DIRECTORIES, FAIL2BAN_PACKAGE_FILES } from '../../../protocols/ssh/security/Fail2banPackageFiles';
 import type { PackageEntry } from './PackageDatabase';
-import { recordPackageState, type PackageStateHost } from './PackageState';
+import { packageRecords, packageStateOf, recordPackageState, type PackageStateHost } from './PackageState';
+import { packagedHashes, packagePaths } from './PackageInfo';
+import { provisionAuditPackageFiles } from '../audit/LinuxAuditRules';
+import { provisionUnattendedUpgrades } from './UnattendedUpgradesFiles';
+import {
+  IPSET_PERSISTENT_FILES, IPTABLES_PERSISTENT_FILES, IPTABLES_RULES_DIRECTORY, NETFILTER_PERSISTENT_DIRECTORIES,
+  NETFILTER_PERSISTENT_FILES, type PackagedFile,
+} from '../netfilter/NetfilterPersistentPackageFiles';
+import { commandsOfPackage } from '../commands/LinuxCommandPackages';
+import { canonicalBinPath, SHIPPED_STUB_CONTENT, STANDARD_BIN_PATHS } from '../service/CriticalFiles';
 
 export interface PackageHost extends PackageStateHost {
   readonly vfs: VirtualFileSystem;
@@ -15,11 +33,15 @@ export interface PackageHost extends PackageStateHost {
     disable(name: string): unknown;
     start(name: string): unknown;
     stop(name: string): unknown;
+    restart(name: string): unknown;
+    isActive(name: string): boolean;
   };
   readonly userMgr: {
-    getUser(name: string): { gid: number } | undefined;
+    getUser(name: string): { gid: number; uid?: number } | undefined;
     useradd(name: string, options: UseraddOptions): unknown;
   };
+  adduser(args: readonly string[]): unknown;
+  runMaintainerScript(script: string): { readonly output: string; readonly status: number };
 }
 
 const BIND9_DEFAULT_FILES: ReadonlyArray<readonly [string, string]> = [
@@ -47,13 +69,22 @@ function provisionBind9(host: PackageHost): void {
 
 function provisionVsftpd(host: PackageHost): void {
   if (!host.userMgr.getUser('ftp')) {
-    host.userMgr.useradd('ftp', { r: true, M: true, d: '/srv/ftp', s: '/usr/sbin/nologin' });
+    host.adduser(['--system', '--home', '/srv/ftp', '--no-create-home', '--quiet', '--gecos', 'ftp daemon', '--group', 'ftp']);
   }
   const ftp = host.userMgr.getUser('ftp');
   if (!host.vfs.exists('/srv/ftp')) host.vfs.mkdirp('/srv/ftp', 0o755, 0, ftp?.gid ?? 0);
   if (host.vfs.readFile(VSFTPD_CONF_PATH) == null) {
-    host.vfs.writeFile(VSFTPD_CONF_PATH, VSFTPD_UPSTREAM_SAMPLE_CONF, 0, 0, 0o022);
+    host.vfs.writeFile(VSFTPD_CONF_PATH, VSFTPD_PACKAGE_CONF, 0, 0, 0o022);
   }
+}
+
+function provisionTftpd(host: PackageHost): void {
+  if (!host.userMgr.getUser(TFTPD_USER)) {
+    host.userMgr.useradd(TFTPD_USER, { r: true, M: true, d: '/srv/tftp', s: '/usr/sbin/nologin' });
+  }
+  const tftp = host.userMgr.getUser(TFTPD_USER);
+  if (!host.vfs.exists('/srv/tftp')) host.vfs.mkdirp('/srv/tftp', 0o755, tftp?.uid ?? 0, tftp?.gid ?? 0);
+  if (host.vfs.readFile(TFTPD_DEFAULTS_PATH) == null) host.vfs.writeFile(TFTPD_DEFAULTS_PATH, TFTPD_DEFAULTS_CONTENT, 0, 0, 0o022);
 }
 
 function provisionRadvd(host: PackageHost): void {
@@ -67,18 +98,121 @@ function provisionRadvd(host: PackageHost): void {
   }
 }
 
+function provisionStrongswan(host: PackageHost): void {
+  for (const [directory, mode] of STRONGSWAN_DIRECTORIES) {
+    if (!host.vfs.exists(directory)) host.vfs.mkdirp(directory, mode, 0, 0);
+  }
+  for (const [path, content] of STRONGSWAN_PACKAGE_FILES) {
+    if (host.vfs.readFile(path) != null) continue;
+    host.vfs.writeFile(path, content, 0, 0, STRONGSWAN_PRIVATE_FILES.includes(path) ? 0o077 : 0o022);
+  }
+}
+
+function provisionFail2ban(host: PackageHost): void {
+  for (const directory of FAIL2BAN_PACKAGE_DIRECTORIES) {
+    if (!host.vfs.exists(directory)) host.vfs.mkdirp(directory, 0o755, 0, 0);
+  }
+  for (const [path, content] of FAIL2BAN_PACKAGE_FILES) {
+    if (host.vfs.readFile(path) == null) host.vfs.writeFile(path, content, 0, 0, 0o022);
+  }
+}
+
+function unpackFiles(host: PackageHost, files: readonly PackagedFile[], directories: readonly string[] = []): void {
+  for (const directory of directories) {
+    if (!host.vfs.exists(directory)) host.vfs.mkdirp(directory, 0o755, 0, 0);
+  }
+  for (const file of files) {
+    const directory = file.path.slice(0, file.path.lastIndexOf('/'));
+    if (!host.vfs.exists(directory)) host.vfs.mkdirp(directory, 0o755, 0, 0);
+    if (host.vfs.readFile(file.path) == null) host.vfs.writeFile(file.path, file.content, 0, 0, 0o022);
+    host.vfs.chmod(file.path, file.mode);
+  }
+}
+
+const IPTABLES_PERSISTENT_AUTOSAVE = [
+  `iptables-save > ${IPTABLES_RULES_DIRECTORY}/rules.v4`,
+  `ip6tables-save > ${IPTABLES_RULES_DIRECTORY}/rules.v6`,
+].join('\n');
+
+function provisionIptablesPersistent(host: PackageHost): void {
+  unpackFiles(host, IPTABLES_PERSISTENT_FILES, [IPTABLES_RULES_DIRECTORY]);
+  host.runMaintainerScript(IPTABLES_PERSISTENT_AUTOSAVE);
+}
+
+function provisionAide(host: PackageHost): void {
+  unpackFiles(host, [...AIDE_PROGRAM_FILES, ...AIDE_CONFIGURATION_FILES], AIDE_DIRECTORIES);
+  host.vfs.chmod('/run/aide', 0o700);
+}
+
+const PWQUALITY_CONF = '/etc/security/pwquality.conf';
+
 const PROVISIONERS: Readonly<Record<string, (host: PackageHost) => void>> = {
+  'netfilter-persistent': (host) => unpackFiles(host, NETFILTER_PERSISTENT_FILES, NETFILTER_PERSISTENT_DIRECTORIES),
+  'iptables-persistent': provisionIptablesPersistent,
+  'ipset-persistent': (host) => unpackFiles(host, IPSET_PERSISTENT_FILES, [IPTABLES_RULES_DIRECTORY]),
+  'aide-common': provisionAide,
+  fail2ban: provisionFail2ban,
+  strongswan: provisionStrongswan,
   bind9: provisionBind9,
   vsftpd: provisionVsftpd,
   radvd: provisionRadvd,
+  postfix: (host) => provisionPostfix(host, kernelHostname(host.vfs)),
+  'tftpd-hpa': provisionTftpd,
+  auditd: (host) => provisionAuditPackageFiles(host.vfs),
+  'libpwquality-common': (host) => unpackFiles(host, [{ path: PWQUALITY_CONF, content: SECURITY_PWQUALITY_CONF, mode: 0o644 }], []),
+  'libpam-pwquality': (host) => { unpackFiles(host, [PWQUALITY_PROFILE], []); host.runMaintainerScript('pam-auth-update --package'); },
+  'unattended-upgrades': (host) => provisionUnattendedUpgrades(host.vfs),
 };
 
 const PROGRAM_FILE_CONTENT = '\x7fELF';
 
-export function installPackage(host: PackageHost, entry: PackageEntry): void {
+const KEPT_DIRECTORIES = new Set(['/', '/etc', '/usr', '/var', '/lib', '/srv']);
+
+function removeEmptyParents(vfs: VirtualFileSystem, file: string): void {
+  let directory = file.slice(0, file.lastIndexOf('/'));
+  while (directory !== '' && !KEPT_DIRECTORIES.has(directory) && vfs.rmdir(directory)) {
+    directory = directory.slice(0, directory.lastIndexOf('/'));
+  }
+}
+
+function shippedCommandBinaries(entry: PackageEntry): string[] {
+  return commandsOfPackage(entry.name)
+    .map((command) => STANDARD_BIN_PATHS[command])
+    .filter((path): path is string => path !== undefined)
+    .map(canonicalBinPath);
+}
+
+function unpackShippedFiles(host: PackageHost, entry: PackageEntry): void {
+  if (packageStateOf(host, entry.name) !== undefined) return;
+  writeShippedFiles(host, packagePaths(entry).filter((path) => !host.vfs.exists(path)));
+}
+
+export function restoreProgramFiles(host: PackageHost, entry: PackageEntry): void {
+  writeShippedFiles(host, packagedHashes(host.vfs, entry).map((file) => file.path));
+}
+
+function writeShippedFiles(host: PackageHost, paths: readonly string[]): void {
+  for (const path of paths) {
+    const shipped = host.shippedFile?.(path);
+    if (shipped === undefined) continue;
+    const directory = path.slice(0, path.lastIndexOf('/'));
+    if (!host.vfs.exists(directory)) host.vfs.mkdirp(directory, 0o755, 0, 0);
+    host.vfs.writeFile(path, shipped.content, 0, 0, 0o022);
+    host.vfs.chmod(path, shipped.mode);
+  }
+}
+
+export function installPackage(host: PackageHost, entry: PackageEntry, version: string = entry.version): void {
+  unpackShippedFiles(host, entry);
+  const accounts = ACCOUNTS_OF_PACKAGE[entry.name];
+  if (accounts !== undefined && !host.userMgr.getUser(accounts.account.name)) host.adduser(adduserArgumentsOf(accounts));
   PROVISIONERS[entry.name]?.(host);
   for (const file of entry.programFiles ?? []) {
+    host.vfs.mkdirp(file.slice(0, file.lastIndexOf('/')), 0o755, 0, 0);
     if (!host.vfs.exists(file)) host.vfs.createFileAt(file, PROGRAM_FILE_CONTENT, 0o644, 0, 0);
+  }
+  for (const binary of shippedCommandBinaries(entry)) {
+    if (!host.vfs.exists(binary)) host.vfs.createFileAt(binary, SHIPPED_STUB_CONTENT, 0o755, 0, 0);
   }
   const units = entry.units ?? [];
   for (const unit of units) host.serviceMgr.installPackagedUnit(unit);
@@ -87,10 +221,29 @@ export function installPackage(host: PackageHost, entry: PackageEntry): void {
     host.serviceMgr.enable(unit);
     host.serviceMgr.start(unit);
   }
-  recordPackageState(host, entry, 'installed');
+  recordPackageState(host, entry, 'installed', version);
+}
+
+const systemdPostinst = (replaced: string): string => [
+  `if dpkg --compare-versions "${replaced}" lt "249.11-0ubuntu3.10~"; then`,
+  '    if ! grep -Fqsx systemd /run/reboot-required.pkgs; then',
+  '        echo systemd >> /run/reboot-required.pkgs || true',
+  '    fi',
+  'fi',
+].join('\n');
+
+export function upgradePackage(host: PackageHost, entry: PackageEntry, version: string): void {
+  const replaced = packageRecords(host).find((record) => record.entry.name === entry.name)?.version ?? '';
+  recordPackageState(host, entry, 'installed', version);
+  if (entry.name === 'systemd') host.runMaintainerScript(systemdPostinst(replaced));
+  for (const unit of entry.units ?? []) {
+    if (host.serviceMgr.isActive(unit)) host.serviceMgr.restart(unit);
+  }
 }
 
 export function removePackage(host: PackageHost, entry: PackageEntry, purge: boolean): void {
+  if (entry.name === 'libpam-pwquality') host.runMaintainerScript('pam-auth-update --package --remove pwquality');
+  const conffiles = packageRecords(host).find((record) => record.entry.name === entry.name)?.conffiles ?? [];
   const units = entry.units ?? [];
   for (const unit of units) {
     host.serviceMgr.stop(unit);
@@ -98,12 +251,16 @@ export function removePackage(host: PackageHost, entry: PackageEntry, purge: boo
     host.serviceMgr.removePackagedUnit(unit);
   }
   host.serviceMgr.daemonReload();
-  for (const file of entry.programFiles ?? []) {
+  for (const file of [...(entry.programFiles ?? []), ...shippedCommandBinaries(entry)]) {
     if (host.vfs.exists(file)) host.vfs.deleteFile(file);
   }
   if (purge) {
-    for (const file of entry.files ?? []) {
+    for (const file of new Set([...(entry.files ?? []), ...conffiles.map((conffile) => conffile.path)])) {
       if (host.vfs.exists(file)) host.vfs.deleteFile(file);
+      removeEmptyParents(host.vfs, file);
+    }
+    for (const pattern of entry.postrmPurgeRemoves ?? []) {
+      for (const path of host.vfs.globExpand(pattern, '/')) host.vfs.rmrf(path);
     }
   }
   recordPackageState(host, entry, purge ? undefined : 'config-files');

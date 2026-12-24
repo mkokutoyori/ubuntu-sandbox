@@ -1,36 +1,62 @@
-/**
- * The names systemd gives the exit statuses it defines itself
- * (src/basic/exit-status.c), and which `systemctl status` and the journal
- * both print after the number.
- *
- * The name is the whole diagnosis: `203/EXEC` says the child could never be
- * executed — a missing or unexecutable binary — as opposed to a daemon that
- * ran and refused. Anything outside systemd's own table keeps the generic
- * SUCCESS/FAILURE, which is what the status and journal lines printed for
- * every code before this table existed.
- *
- * It lives here rather than beside either caller because `systemctl status`
- * and `journalctl -u` describe the same exit and must not be able to name it
- * differently.
- */
-const SYSTEMD_EXIT_NAMES: Record<number, string> = {
-  0: 'SUCCESS',
-  1: 'FAILURE',
-  2: 'INVALIDARGUMENT',
-  200: 'CHDIR',
-  202: 'FDS',
-  203: 'EXEC',
-  204: 'MEMORY',
-  208: 'STDIN',
-  209: 'STDOUT',
-  216: 'GROUP',
-  217: 'USER',
-};
+type ExitStatusClass = 'libc' | 'systemd' | 'lsb' | 'bsd';
 
-/** `SUCCESS`, `FAILURE`, `EXEC`, … — what follows the `status=<n>/` slash. */
-export function exitStatusLabel(code: number): string {
-  return SYSTEMD_EXIT_NAMES[code] ?? (code === 0 ? 'SUCCESS' : 'FAILURE');
+const named = (first: number, names: readonly (string | null)[], group: ExitStatusClass): [number, { name: string; group: ExitStatusClass }][] =>
+  names.flatMap((name, index) => (name === null ? [] : [[first + index, { name, group }]] as [number, { name: string; group: ExitStatusClass }][]));
+
+const EXIT_STATUSES: ReadonlyMap<number, { readonly name: string; readonly group: ExitStatusClass }> = new Map([
+  ...named(0, ['SUCCESS', 'FAILURE'], 'libc'),
+  ...named(2, ['INVALIDARGUMENT', 'NOTIMPLEMENTED', 'NOPERMISSION', 'NOTINSTALLED', 'NOTCONFIGURED', 'NOTRUNNING'], 'lsb'),
+  ...named(64, [
+    'USAGE', 'DATAERR', 'NOINPUT', 'NOUSER', 'NOHOST', 'UNAVAILABLE', 'SOFTWARE', 'OSERR', 'OSFILE', 'CANTCREAT', 'IOERR', 'TEMPFAIL',
+    'PROTOCOL', 'NOPERM', 'CONFIG',
+  ], 'bsd'),
+  ...named(200, [
+    'CHDIR', 'NICE', 'FDS', 'EXEC', 'MEMORY', 'LIMITS', 'OOM_ADJUST', 'SIGNAL_MASK', 'STDIN', 'STDOUT', 'CHROOT', 'IOPRIO', 'TIMERSLACK',
+    'SECUREBITS', 'SETSCHEDULER', 'CPUAFFINITY', 'GROUP', 'USER', 'CAPABILITIES', 'CGROUP', 'SETSID', 'CONFIRM', 'STDERR', null, 'PAM',
+    'NETWORK', 'NAMESPACE', 'NO_NEW_PRIVILEGES', 'SECCOMP', 'SELINUX_CONTEXT', 'PERSONALITY', 'APPARMOR', 'ADDRESS_FAMILIES',
+    'RUNTIME_DIRECTORY', null, 'CHOWN', 'SMACK_PROCESS_LABEL', 'KEYRING', 'STATE_DIRECTORY', 'CACHE_DIRECTORY', 'LOGS_DIRECTORY',
+    'CONFIGURATION_DIRECTORY', 'NUMA_POLICY', 'CREDENTIALS',
+  ], 'systemd'),
+  ...named(255, ['EXCEPTION'], 'systemd'),
+]);
+
+export function journalledExitStatus(code: number): string {
+  return `${code}/${exitStatusLabel(code)}`;
 }
 
-/** systemd's exit status for "could not execute the binary at all". */
+export function shownExitStatus(code: number): string {
+  const status = EXIT_STATUSES.get(code);
+  return status !== undefined && (status.group === 'libc' || status.group === 'systemd') ? `${code}/${status.name}` : String(code);
+}
+
+export function exitStatusLabel(code: number): string {
+  return EXIT_STATUSES.get(code)?.name ?? 'n/a';
+}
+
+export function exitStatusNamed(name: string): number | null {
+  for (const [code, status] of EXIT_STATUSES) if (status.name === name) return code;
+  return null;
+}
+
+export const EXIT_CHDIR = 200;
 export const EXIT_EXEC = 203;
+export const EXIT_USER = 217;
+export const EXIT_GROUP = 216;
+export const EXIT_NAMESPACE = 226;
+
+const CLASS_NAMES: Readonly<Record<ExitStatusClass, string>> = { libc: 'libc', systemd: 'systemd', lsb: 'LSB', bsd: 'BSD' };
+
+export interface ExitStatusEntry {
+  readonly code: number;
+  readonly name: string | null;
+  readonly group: string | null;
+}
+
+export function exitStatusEntry(code: number): ExitStatusEntry {
+  const status = EXIT_STATUSES.get(code);
+  return status === undefined ? { code, name: null, group: null } : { code, name: status.name, group: CLASS_NAMES[status.group] };
+}
+
+export function namedExitStatuses(): ExitStatusEntry[] {
+  return [...EXIT_STATUSES.keys()].sort((a, b) => a - b).map(exitStatusEntry);
+}

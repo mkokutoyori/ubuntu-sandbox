@@ -87,7 +87,7 @@ describe('le journal archive porte un etat, pas une phrase', () => {
     lab.sql(lab.prod, 'COMMIT;');
     lab.sql(lab.prod, 'ALTER SYSTEM SWITCH LOGFILE;');
 
-    const arc = lab.sh(lab.prod, `cat $(find ${ARC_DIR} -name "*.arc" | head -1)`);
+    const arc = lab.sh(lab.prod, `cat $(find ${ARC_DIR} -name "*.dbf" | head -1)`);
     expect(arc).toContain('ORACLE ARCHIVED REDO LOG');
     expect(arc).toContain('ORACLE-BACKUP-PIECE-IMAGE');
     expect(arc).toContain('CLIENTS');
@@ -97,8 +97,8 @@ describe('le journal archive porte un etat, pas une phrase', () => {
     intoArchivelogMode();
     lab.sql(lab.prod, 'ALTER SYSTEM SWITCH LOGFILE;');
     const view = lab.sql(lab.prod, 'SELECT name FROM v$archived_log;');
-    const onDisk = lab.sh(lab.prod, `find ${ARC_DIR} -name "*.arc"`).trim();
-    const first = view.split('\n').find(l => l.includes('.arc'))?.trim() ?? '';
+    const onDisk = lab.sh(lab.prod, `find ${ARC_DIR} -name "*.dbf"`).trim();
+    const first = view.split('\n').find(l => l.includes('.dbf'))?.trim() ?? '';
     expect(first).not.toBe('');
     expect(onDisk).toContain(first);
   });
@@ -132,11 +132,12 @@ describe('la reprise roule en avant au-dela de la sauvegarde', () => {
     expect(out).toMatch(/o1_mf_annnn_/);
   });
 
-  it('TEMOIN — sans journal archive, RECOVER refuse au lieu de mentir', () => {
+  it('TEMOIN — sans journal archive et groupes en ligne reutilises, RECOVER refuse au lieu de mentir', () => {
     lab.sql(lab.prod, 'CREATE TABLE clients (id NUMBER);');
     lab.sql(lab.prod, 'INSERT INTO clients VALUES (1);');
     lab.sql(lab.prod, 'COMMIT;');
     rman('BACKUP DATABASE;');
+    for (let index = 0; index < 4; index++) lab.sql(lab.prod, 'ALTER SYSTEM SWITCH LOGFILE;');
     const out = rman(
       'SHUTDOWN IMMEDIATE;\\nSTARTUP MOUNT;\\nRESTORE DATABASE;\\nRECOVER DATABASE;');
     expect(out).toContain('RMAN-06054');

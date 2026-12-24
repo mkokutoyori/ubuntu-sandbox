@@ -111,43 +111,43 @@ const run = (pc: LinuxPC, cmd: string): Promise<string> =>
 describe('`ip addr add` suit iproute2 sur ce qu il accepte et sur ce qu il refuse', () => {
   it('TEMOIN : une adresse avec son prefixe s ajoute et se relit', async () => {
     const pc = await poste();
-    expect((await run(pc, 'ip addr add 10.0.0.8/24 dev eth0')).trim()).toBe('');
+    expect((await run(pc, 'sudo ip addr add 10.0.0.8/24 dev eth0')).trim()).toBe('');
     expect(await run(pc, 'ip -br addr show dev eth0')).toContain('10.0.0.8/24');
   });
 
   it('une adresse SANS prefixe est acceptee', async () => {
     const pc = await poste();
-    expect((await run(pc, 'ip addr add 10.0.0.5 dev eth0')).trim()).toBe('');
+    expect((await run(pc, 'sudo ip addr add 10.0.0.5 dev eth0')).trim()).toBe('');
   });
 
   it('une adresse sans prefixe vaut /32', async () => {
     const pc = await poste();
-    await run(pc, 'ip addr add 10.0.0.5 dev eth0');
+    await run(pc, 'sudo ip addr add 10.0.0.5 dev eth0');
     expect(await run(pc, 'ip -br addr show dev eth0')).toContain('10.0.0.5/32');
   });
 
   it('le prefixe /0 est valide', async () => {
     const pc = await poste();
-    expect((await run(pc, 'ip addr add 10.4.4.4/0 dev eth0')).trim()).toBe('');
+    expect((await run(pc, 'sudo ip addr add 10.4.4.4/0 dev eth0')).trim()).toBe('');
   });
 
   it('un prefixe hors bornes cite l argument ENTIER', async () => {
     const pc = await poste();
-    expect((await run(pc, 'ip addr add 10.9.9.9/33 dev eth0')).trim())
+    expect((await run(pc, 'sudo ip addr add 10.9.9.9/33 dev eth0')).trim())
       .toBe('Error: any valid prefix is expected rather than "10.9.9.9/33".');
   });
 
   it('une adresse illisible cite l argument ENTIER', async () => {
     const pc = await poste();
-    expect((await run(pc, 'ip addr add 999.999.999.999/24 dev eth0')).trim())
+    expect((await run(pc, 'sudo ip addr add 999.999.999.999/24 dev eth0')).trim())
       .toBe('Error: any valid prefix is expected rather than "999.999.999.999/24".');
   });
 
   it('aucune phrase inventee ne subsiste pour un prefixe', async () => {
     const pc = await poste();
     const sorties = [
-      await run(pc, 'ip addr add 10.9.9.9/33 dev eth0'),
-      await run(pc, 'ip addr add 999.999.999.999/24 dev eth0'),
+      await run(pc, 'sudo ip addr add 10.9.9.9/33 dev eth0'),
+      await run(pc, 'sudo ip addr add 999.999.999.999/24 dev eth0'),
     ].join('\n');
     expect(sorties).not.toContain('invalid prefix length');
     expect(sorties).not.toContain('is not a valid IPv4 address');
@@ -156,22 +156,22 @@ describe('`ip addr add` suit iproute2 sur ce qu il accepte et sur ce qu il refus
 
   it('`ip neigh add` sans lladdr emploie les mots d iproute2', async () => {
     const pc = await poste();
-    expect((await run(pc, 'ip neigh add 10.0.0.9 dev eth0')).trim())
+    expect((await run(pc, 'sudo ip neigh add 10.0.0.9 dev eth0')).trim())
       .toBe('Error: No link layer address given.');
   });
 
   it('`ip neigh add` sans dev emploie les mots d iproute2', async () => {
     const pc = await poste();
-    expect((await run(pc, 'ip neigh add 10.0.0.9 lladdr 00:11:22:33:44:55')).trim())
+    expect((await run(pc, 'sudo ip neigh add 10.0.0.9 lladdr 00:11:22:33:44:55')).trim())
       .toBe('Device and destination are required arguments.');
   });
 
   it('NON-REGRESSION : peripherique inconnu et adresse deja posee', async () => {
     const pc = await poste();
-    expect((await run(pc, 'ip addr add 10.0.0.9/24 dev nosuchdev')).trim())
+    expect((await run(pc, 'sudo ip addr add 10.0.0.9/24 dev nosuchdev')).trim())
       .toBe('Cannot find device "nosuchdev"');
-    await run(pc, 'ip addr add 10.0.0.12/24 dev eth0');
-    expect((await run(pc, 'ip addr add 10.0.0.12/24 dev eth0')).trim())
+    await run(pc, 'sudo ip addr add 10.0.0.12/24 dev eth0');
+    expect((await run(pc, 'sudo ip addr add 10.0.0.12/24 dev eth0')).trim())
       .toBe('RTNETLINK answers: File exists');
   });
 });

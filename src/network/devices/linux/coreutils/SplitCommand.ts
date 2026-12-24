@@ -1,4 +1,4 @@
-import { bytesToFileText, fileTextToBytes } from '@/crypto/encoding';
+import { bytesToFileText, concatBytes, fileTextToBytes } from '@/crypto/encoding';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
 import { actorOf, type ShellContext } from '../LinuxFileCommands';
 import { Streams, docsResult, parseSizeWithSuffix, quoteLocale, quoteShell, quotef, readFailureText, usageFailure, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
@@ -66,13 +66,6 @@ function sliceRecords(bytes: Uint8Array, separator: number): Uint8Array[] {
   return records;
 }
 
-function concat(parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of parts) { out.set(part, at); at += part.length; }
-  return out;
-}
-
 function chunkEnds(total: number, count: number): number[] {
   const base = Math.floor(total / count);
   const extra = total % count;
@@ -91,14 +84,14 @@ function buildPieces(bytes: Uint8Array, mode: Mode, separator: number): Piece[] 
   if (mode.kind === 'lines') {
     const records = sliceRecords(bytes, separator);
     const pieces: Piece[] = [];
-    for (let at = 0; at < records.length; at += mode.count) pieces.push({ bytes: concat(records.slice(at, at + mode.count)) });
+    for (let at = 0; at < records.length; at += mode.count) pieces.push({ bytes: concatBytes(records.slice(at, at + mode.count)) });
     return pieces;
   }
   if (mode.kind === 'lineBytes') {
     const pieces: Piece[] = [];
     let current: Uint8Array[] = [];
     let length = 0;
-    const flush = (): void => { if (current.length > 0) pieces.push({ bytes: concat(current) }); current = []; length = 0; };
+    const flush = (): void => { if (current.length > 0) pieces.push({ bytes: concatBytes(current) }); current = []; length = 0; };
     for (const record of sliceRecords(bytes, separator)) {
       let rest = record;
       if (length > 0 && length + rest.length > mode.size) flush();
@@ -126,7 +119,7 @@ function buildPieces(bytes: Uint8Array, mode: Mode, separator: number): Piece[] 
   } else {
     sliceRecords(bytes, separator).forEach((record, index) => groups[index % mode.count].push(record));
   }
-  return groups.map((parts) => ({ bytes: concat(parts) }));
+  return groups.map((parts) => ({ bytes: concatBytes(parts) }));
 }
 
 interface SuffixPlan { readonly alphabet: string; readonly length: number; readonly fixed: boolean; readonly start: number }

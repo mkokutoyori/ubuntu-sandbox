@@ -153,6 +153,7 @@ describe('expiration du mot de passe administrateur', () => {
   it('expire-day n_est offert que sous expire-status', () => {
     const { sh } = laboratoire();
     sh.execute('config system password-policy');
+    sh.execute('set status enable');
 
     expect(sh.execute('set ?')).not.toContain('expire-day');
     sh.execute('set expire-status enable');

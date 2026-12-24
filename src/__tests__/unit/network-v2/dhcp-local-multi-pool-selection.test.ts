@@ -47,7 +47,7 @@ describe('DHCP — local (non-relayed) multi-pool selection on a directly-attach
   it('gives a VLAN10-attached client a VLAN10 address, not whichever pool happens to iterate first', async () => {
     const { h1 } = await buildTwoSubnetRouter();
 
-    const out = await h1.executeCommand('dhclient -v eth0');
+    const out = await h1.executeCommand('sudo dhclient -v eth0');
     expect(out).toContain('DHCPACK');
 
     const state = dhcpState(h1, 'eth0');
@@ -59,7 +59,7 @@ describe('DHCP — local (non-relayed) multi-pool selection on a directly-attach
   it('gives a VLAN20-attached client a VLAN20 address', async () => {
     const { h2 } = await buildTwoSubnetRouter();
 
-    const out = await h2.executeCommand('dhclient -v eth0');
+    const out = await h2.executeCommand('sudo dhclient -v eth0');
     expect(out).toContain('DHCPACK');
 
     const state = dhcpState(h2, 'eth0');
@@ -71,12 +71,12 @@ describe('DHCP — local (non-relayed) multi-pool selection on a directly-attach
   it('both directly-attached clients are correctly segregated when leased back-to-back', async () => {
     const { h1, h2 } = await buildTwoSubnetRouter();
 
-    await h1.executeCommand('dhclient eth0');
-    await h2.executeCommand('dhclient eth0');
+    await h1.executeCommand('sudo dhclient eth0');
+    await h2.executeCommand('sudo dhclient eth0');
 
     expect(dhcpState(h1, 'eth0').lease?.ipAddress).toMatch(/^10\.10\.0\./);
     expect(dhcpState(h2, 'eth0').lease?.ipAddress).toMatch(/^10\.20\.0\./);
-    expect(await h1.executeCommand('ping -c 1 10.10.0.1')).toContain('0% packet loss');
-    expect(await h2.executeCommand('ping -c 1 10.20.0.1')).toContain('0% packet loss');
+    expect(await h1.executeCommand('ping -c 1 10.10.0.1')).toMatch(/(?<![0-9])0% packet loss/);
+    expect(await h2.executeCommand('ping -c 1 10.20.0.1')).toMatch(/(?<![0-9])0% packet loss/);
   });
 });

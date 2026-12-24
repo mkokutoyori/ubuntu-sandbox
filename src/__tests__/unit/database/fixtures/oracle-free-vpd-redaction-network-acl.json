@@ -1,0 +1,675 @@
+{
+ "reference": "Oracle Database Free 23.26.4, PDB FREEPDB1",
+ "corpus": [
+  {
+   "id": 1,
+   "kind": "ddl",
+   "sql": "CREATE USER zzv IDENTIFIED BY \"Zzv_pass_123\""
+  },
+  {
+   "id": 2,
+   "kind": "ddl",
+   "sql": "GRANT CREATE SESSION, CREATE TABLE, CREATE PROCEDURE, UNLIMITED TABLESPACE TO zzv"
+  },
+  {
+   "id": 3,
+   "kind": "ddl",
+   "sql": "CREATE TABLE zzv.emp (id NUMBER, name VARCHAR2(20), dept NUMBER, sal NUMBER, ssn VARCHAR2(11))"
+  },
+  {
+   "id": 4,
+   "kind": "ddl",
+   "sql": "INSERT INTO zzv.emp VALUES (1, 'alice', 10, 100, '123-45-6789')"
+  },
+  {
+   "id": 5,
+   "kind": "ddl",
+   "sql": "INSERT INTO zzv.emp VALUES (2, 'bob', 20, 200, '987-65-4321')"
+  },
+  {
+   "id": 6,
+   "kind": "ddl",
+   "sql": "INSERT INTO zzv.emp VALUES (3, 'carol', 10, 300, '555-12-3456')"
+  },
+  {
+   "id": 7,
+   "kind": "ddl",
+   "sql": "CREATE OR REPLACE FUNCTION zzv.pol_fn(p_schema VARCHAR2, p_object VARCHAR2) RETURN VARCHAR2 AS BEGIN RETURN 'dept = 10'; END;"
+  },
+  {
+   "id": 8,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_RLS.ADD_POLICY(object_schema=>'ZZV', object_name=>'EMP', policy_name=>'ZZVPOL', function_schema=>'ZZV', policy_function=>'POL_FN', statement_types=>'SELECT,UPDATE'); END;"
+  },
+  {
+   "id": 9,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_RLS.ADD_POLICY(object_schema=>'ZZV', object_name=>'EMP', policy_name=>'ZZVPOL', function_schema=>'ZZV', policy_function=>'POL_FN'); END;"
+  },
+  {
+   "id": 10,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_RLS.ADD_POLICY(object_schema=>'ZZV', object_name=>'NOSUCH', policy_name=>'P2', function_schema=>'ZZV', policy_function=>'POL_FN'); END;"
+  },
+  {
+   "id": 11,
+   "kind": "query",
+   "sql": "SELECT object_owner, object_name, policy_group, policy_name, pf_owner, package, function, sel, ins, upd, del, idx, chk_option, enable, static_policy, policy_type, long_predicate FROM dba_policies WHERE object_owner = 'ZZV'"
+  },
+  {
+   "id": 12,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM zzv.emp"
+  },
+  {
+   "id": 13,
+   "kind": "query",
+   "sql": "SELECT policy_name, predicate FROM v$vpd_policy WHERE object_name = 'EMP' AND 1 = 0"
+  },
+  {
+   "id": 14,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_RLS.ENABLE_POLICY('ZZV','EMP','ZZVPOL', FALSE); END;"
+  },
+  {
+   "id": 15,
+   "kind": "query",
+   "sql": "SELECT enable FROM dba_policies WHERE policy_name = 'ZZVPOL'"
+  },
+  {
+   "id": 16,
+   "kind": "query",
+   "sql": "SELECT COUNT(*) AS n FROM zzv.emp"
+  },
+  {
+   "id": 17,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_RLS.ENABLE_POLICY('ZZV','EMP','NOSUCH', TRUE); END;"
+  },
+  {
+   "id": 18,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_RLS.DROP_POLICY('ZZV','EMP','ZZVPOL'); END;"
+  },
+  {
+   "id": 19,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_RLS.DROP_POLICY('ZZV','EMP','ZZVPOL'); END;"
+  },
+  {
+   "id": 20,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_REDACT.ADD_POLICY(object_schema=>'ZZV', object_name=>'EMP', column_name=>'SSN', policy_name=>'ZZRED', function_type=>DBMS_REDACT.FULL, expression=>'1=1'); END;"
+  },
+  {
+   "id": 21,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_REDACT.ADD_POLICY(object_schema=>'ZZV', object_name=>'EMP', column_name=>'SAL', policy_name=>'ZZRED', function_type=>DBMS_REDACT.FULL, expression=>'1=1'); END;"
+  },
+  {
+   "id": 22,
+   "kind": "query",
+   "sql": "SELECT object_owner, object_name, policy_name, expression, enable, policy_description FROM redaction_policies WHERE object_owner = 'ZZV'"
+  },
+  {
+   "id": 23,
+   "kind": "query",
+   "sql": "SELECT object_owner, object_name, column_name, function_type, function_parameters, regexp_pattern FROM redaction_columns WHERE object_owner = 'ZZV' ORDER BY column_name"
+  },
+  {
+   "id": 24,
+   "kind": "query",
+   "sql": "SELECT id, ssn, sal FROM zzv.emp ORDER BY id"
+  },
+  {
+   "id": 25,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_REDACT.ALTER_POLICY(object_schema=>'ZZV', object_name=>'EMP', policy_name=>'ZZRED', action=>DBMS_REDACT.MODIFY_COLUMN, column_name=>'SAL', function_type=>DBMS_REDACT.PARTIAL, function_parameters=>'9,1,2'); END;"
+  },
+  {
+   "id": 26,
+   "kind": "query",
+   "sql": "SELECT column_name, function_type, function_parameters FROM redaction_columns WHERE object_owner = 'ZZV' ORDER BY column_name"
+  },
+  {
+   "id": 27,
+   "kind": "query",
+   "sql": "SELECT id, sal FROM zzv.emp ORDER BY id"
+  },
+  {
+   "id": 28,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_REDACT.DISABLE_POLICY('ZZV','EMP','ZZRED'); END;"
+  },
+  {
+   "id": 29,
+   "kind": "query",
+   "sql": "SELECT ssn FROM zzv.emp WHERE id = 1"
+  },
+  {
+   "id": 30,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_REDACT.DROP_POLICY('ZZV','EMP','ZZRED'); END;"
+  },
+  {
+   "id": 31,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_REDACT.DROP_POLICY('ZZV','EMP','ZZRED'); END;"
+  },
+  {
+   "id": 32,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.CREATE_ACL(acl=>'zz_acl.xml', description=>'t', principal=>'ZZV', is_grant=>TRUE, privilege=>'connect'); END;"
+  },
+  {
+   "id": 33,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.ASSIGN_ACL(acl=>'zz_acl.xml', host=>'example.org', lower_port=>80, upper_port=>80); END;"
+  },
+  {
+   "id": 34,
+   "kind": "query",
+   "sql": "SELECT host, lower_port, upper_port, acl FROM dba_network_acls WHERE acl LIKE '%zz_acl%'"
+  },
+  {
+   "id": 35,
+   "kind": "query",
+   "sql": "SELECT principal, privilege, is_grant FROM dba_network_acl_privileges WHERE acl LIKE '%zz_acl%' ORDER BY 1,2"
+  },
+  {
+   "id": 36,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.ADD_PRIVILEGE(acl=>'zz_acl.xml', principal=>'ZZV', is_grant=>TRUE, privilege=>'resolve'); END;"
+  },
+  {
+   "id": 37,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.ADD_PRIVILEGE(acl=>'nosuch.xml', principal=>'ZZV', is_grant=>TRUE, privilege=>'resolve'); END;"
+  },
+  {
+   "id": 38,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.ADD_PRIVILEGE(acl=>'zz_acl.xml', principal=>'NOSUCHUSER', is_grant=>TRUE, privilege=>'resolve'); END;"
+  },
+  {
+   "id": 39,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.CREATE_ACL(acl=>'zz_acl.xml', description=>'t', principal=>'ZZV', is_grant=>TRUE, privilege=>'connect'); END;"
+  },
+  {
+   "id": 40,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.UNASSIGN_ACL(acl=>'zz_acl.xml', host=>'example.org'); END;"
+  },
+  {
+   "id": 41,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.DROP_ACL('zz_acl.xml'); END;"
+  },
+  {
+   "id": 42,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.DROP_ACL('zz_acl.xml'); END;"
+  },
+  {
+   "id": 43,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.APPEND_HOST_ACE(host=>'ex2.org', ace=>xs$ace_type(privilege_list=>xs$name_list('http'), principal_name=>'ZZV', principal_type=>xs_acl.ptype_db)); END;"
+  },
+  {
+   "id": 44,
+   "kind": "query",
+   "sql": "SELECT host, lower_port, upper_port, principal, privilege, is_grant FROM dba_host_aces WHERE host = 'ex2.org' ORDER BY privilege"
+  },
+  {
+   "id": 45,
+   "kind": "ddl",
+   "sql": "BEGIN DBMS_NETWORK_ACL_ADMIN.REMOVE_HOST_ACE(host=>'ex2.org', ace=>xs$ace_type(privilege_list=>xs$name_list('http'), principal_name=>'ZZV', principal_type=>xs_acl.ptype_db)); END;"
+  },
+  {
+   "id": 46,
+   "kind": "ddl",
+   "sql": "DROP USER zzv CASCADE"
+  }
+ ],
+ "real": {
+  "1": {
+   "error": null,
+   "message": "User created.",
+   "header": null,
+   "rows": []
+  },
+  "2": {
+   "error": null,
+   "message": "Grant succeeded.",
+   "header": null,
+   "rows": []
+  },
+  "3": {
+   "error": null,
+   "message": "Table created.",
+   "header": null,
+   "rows": []
+  },
+  "4": {
+   "error": null,
+   "message": "1 row created.",
+   "header": null,
+   "rows": []
+  },
+  "5": {
+   "error": null,
+   "message": "1 row created.",
+   "header": null,
+   "rows": []
+  },
+  "6": {
+   "error": null,
+   "message": "1 row created.",
+   "header": null,
+   "rows": []
+  },
+  "7": {
+   "error": null,
+   "message": "Function created.",
+   "header": null,
+   "rows": []
+  },
+  "8": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "9": {
+   "error": "ORA-28101: A VPD or FGA policy already exists for the specified object.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "10": {
+   "error": "ORA-00942: table or view \"ZZV\".\"NOSUCH\" does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "11": {
+   "error": null,
+   "message": null,
+   "header": [
+    "OBJECT_OWNER",
+    "OBJECT_NAME",
+    "POLICY_GROUP",
+    "POLICY_NAME",
+    "PF_OWNER",
+    "PACKAGE",
+    "FUNCTION",
+    "SEL",
+    "INS",
+    "UPD",
+    "DEL",
+    "IDX",
+    "CHK_OPTION",
+    "ENABLE",
+    "STATIC_POLICY",
+    "POLICY_TYPE",
+    "LONG_PREDICATE"
+   ],
+   "rows": [
+    [
+     "ZZV",
+     "EMP",
+     "SYS_DEFAULT",
+     "ZZVPOL",
+     "ZZV",
+     "",
+     "POL_FN",
+     "YES",
+     "NO",
+     "YES",
+     "NO",
+     "NO",
+     "NO",
+     "YES",
+     "NO",
+     "DYNAMIC",
+     "NO"
+    ]
+   ]
+  },
+  "12": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "3"
+    ]
+   ]
+  },
+  "13": {
+   "error": "ORA-00904: \"POLICY_NAME\": invalid identifier",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "14": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "15": {
+   "error": null,
+   "message": null,
+   "header": [
+    "ENABLE"
+   ],
+   "rows": [
+    [
+     "NO"
+    ]
+   ]
+  },
+  "16": {
+   "error": null,
+   "message": null,
+   "header": [
+    "N"
+   ],
+   "rows": [
+    [
+     "3"
+    ]
+   ]
+  },
+  "17": {
+   "error": "ORA-28102: The OLS, VPD or FGA operation failed because the security policy does not exist.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "18": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "19": {
+   "error": "ORA-28102: The OLS, VPD or FGA operation failed because the security policy does not exist.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "20": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "21": {
+   "error": "ORA-28069: A data redaction policy already exists on this object.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "22": {
+   "error": null,
+   "message": null,
+   "header": [
+    "OBJECT_OWNER",
+    "OBJECT_NAME",
+    "POLICY_NAME",
+    "EXPRESSION",
+    "ENABLE",
+    "POLICY_DESCRIPTION"
+   ],
+   "rows": [
+    [
+     "ZZV",
+     "EMP",
+     "ZZRED",
+     "1=1",
+     "YES",
+     ""
+    ]
+   ]
+  },
+  "23": {
+   "error": null,
+   "message": null,
+   "header": [
+    "OBJECT_OWNER",
+    "OBJECT_NAME",
+    "COLUMN_NAME",
+    "FUNCTION_TYPE",
+    "FUNCTION_PARAMETERS",
+    "REGEXP_PATTERN"
+   ],
+   "rows": [
+    [
+     "ZZV",
+     "EMP",
+     "SSN",
+     "FULL REDACTION",
+     "",
+     ""
+    ]
+   ]
+  },
+  "24": {
+   "error": null,
+   "message": null,
+   "header": [
+    "ID",
+    "SSN",
+    "SAL"
+   ],
+   "rows": [
+    [
+     "1",
+     "123-45-6789",
+     "100"
+    ],
+    [
+     "2",
+     "987-65-4321",
+     "200"
+    ],
+    [
+     "3",
+     "555-12-3456",
+     "300"
+    ]
+   ]
+  },
+  "25": {
+   "error": "ORA-28070: The column \"SAL\" does not have a data redaction policy.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "26": {
+   "error": null,
+   "message": null,
+   "header": [
+    "COLUMN_NAME",
+    "FUNCTION_TYPE",
+    "FUNCTION_PARAMETERS"
+   ],
+   "rows": [
+    [
+     "SSN",
+     "FULL REDACTION",
+     ""
+    ]
+   ]
+  },
+  "27": {
+   "error": null,
+   "message": null,
+   "header": [
+    "ID",
+    "SAL"
+   ],
+   "rows": [
+    [
+     "1",
+     "100"
+    ],
+    [
+     "2",
+     "200"
+    ],
+    [
+     "3",
+     "300"
+    ]
+   ]
+  },
+  "28": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "29": {
+   "error": null,
+   "message": null,
+   "header": [
+    "SSN"
+   ],
+   "rows": [
+    [
+     "123-45-6789"
+    ]
+   ]
+  },
+  "30": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "31": {
+   "error": "ORA-28068: The object \"EMP\" does not have a data redaction policy.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "32": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "33": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "34": {
+   "error": null,
+   "message": null,
+   "header": [
+    "HOST",
+    "LOWER_PORT",
+    "UPPER_PORT",
+    "ACL"
+   ],
+   "rows": [
+    [
+     "example.org",
+     "80",
+     "80",
+     "/sys/acls/zz_acl.xml"
+    ]
+   ]
+  },
+  "35": {
+   "error": null,
+   "message": null,
+   "header": [
+    "PRINCIPAL",
+    "PRIVILEGE",
+    "IS_GRANT"
+   ],
+   "rows": [
+    [
+     "ZZV",
+     "connect",
+     "true"
+    ]
+   ]
+  },
+  "36": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "37": {
+   "error": "ORA-46114: A valid RAS ACL name /sys/acls/nosuch.xml not found.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "38": {
+   "error": "ORA-46238: Database user or role '\"NOSUCHUSER\"' does not exist",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "39": {
+   "error": "ORA-46212: RAS entity with this name already exists.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "40": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "41": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "42": {
+   "error": "ORA-46114: A valid RAS ACL name /sys/acls/zz_acl.xml not found.",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "43": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "44": {
+   "error": "ORA-00904: \"IS_GRANT\": invalid identifier",
+   "message": null,
+   "header": null,
+   "rows": []
+  },
+  "45": {
+   "error": null,
+   "message": "PL/SQL procedure successfully completed.",
+   "header": null,
+   "rows": []
+  },
+  "46": {
+   "error": null,
+   "message": "User dropped.",
+   "header": null,
+   "rows": []
+  }
+ }
+}

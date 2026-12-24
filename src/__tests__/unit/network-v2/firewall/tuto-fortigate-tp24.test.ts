@@ -171,7 +171,7 @@ describe('TP 24 — Durcir et sauvegarder', () => {
       'set admin-lockout-threshold 3', 'set admin-lockout-duration 300', 'end',
     ]));
 
-    const conf = await fgt.executeCommand('show system global');
+    const conf = await fgt.executeCommand('show full-configuration system global');
     expect(conf).toContain('set admin-lockout-threshold 3');
     expect(conf).toContain('set admin-lockout-duration 300');
   });

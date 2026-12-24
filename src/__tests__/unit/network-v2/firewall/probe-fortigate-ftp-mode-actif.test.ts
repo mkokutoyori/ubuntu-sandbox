@@ -13,6 +13,10 @@
  * Discriminated with git stash on src/network: 2 of 4 fall before the fix (the two un-NAT'd active-mode
  * transfers) ; the other two pass either way and are named: the PASV witness (unaffected by this change) and
  * the NAT boundary case (no ExpectedFlow exists on either side of the fix, so nothing carries it then either).
+ *
+ * `apt install vsftpd` writes the /etc/vsftpd.conf of the jammy package (anonymous_enable=NO, local_enable=YES); the
+ * upstream sample this test relied on enabled anonymous FTP by default. The test serves anonymous FTP, so it now says so
+ * (anonymous_enable=YES) and restarts vsftpd, which reads its configuration only when it starts, as on a real machine.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createDevice } from '@/network/devices/DeviceFactory';
@@ -47,14 +51,15 @@ async function lab(nat: boolean) {
     `set nat ${nat ? 'enable' : 'disable'}`, 'next', 'end',
   ]) await fw.executeCommand(line);
 
-  await pc.executeCommand('ip link set eth0 up');
-  await pc.executeCommand('ip addr add 10.1.0.10/24 dev eth0');
-  await pc.executeCommand('ip route add default via 10.1.0.1');
-  await srv.executeCommand('ip link set eth0 up');
-  await srv.executeCommand('ip addr add 203.0.113.9/24 dev eth0');
-  await srv.executeCommand('ip route add default via 203.0.113.1');
+  await pc.executeCommand('sudo ip link set eth0 up');
+  await pc.executeCommand('sudo ip addr add 10.1.0.10/24 dev eth0');
+  await pc.executeCommand('sudo ip route add default via 10.1.0.1');
+  await srv.executeCommand('sudo ip link set eth0 up');
+  await srv.executeCommand('sudo ip addr add 203.0.113.9/24 dev eth0');
+  await srv.executeCommand('sudo ip route add default via 203.0.113.1');
   if (nat) await fw.executeCommand('config router static\nedit 1\nset dst 10.1.0.0 255.255.255.0\nset device "port1"\nend');
   await srv.executeCommand('apt install -y vsftpd');
+  await srv.executeCommand("sed -i 's/^anonymous_enable=NO/anonymous_enable=YES/' /etc/vsftpd.conf; systemctl restart vsftpd");
   await srv.executeCommand('echo "ACTIVE_MODE_PAYLOAD" > /srv/ftp/active.txt');
   return { pc, srv };
 }

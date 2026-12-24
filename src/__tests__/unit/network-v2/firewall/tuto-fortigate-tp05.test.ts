@@ -36,11 +36,11 @@ async function laboratoire() {
   new Cable('lan').connect(pcLan.getPort('eth0')!, fgt.getPort('port2')!);
 
   await taper(wan, [
-    'ip addr add 192.168.100.1/24 dev eth0', 'ip link set eth0 up',
+    'sudo ip addr add 192.168.100.1/24 dev eth0', 'sudo ip link set eth0 up',
   ]);
   await taper(pcLan, [
-    'ip addr add 192.168.10.10/24 dev eth0', 'ip link set eth0 up',
-    'ip route add default via 192.168.10.1',
+    'sudo ip addr add 192.168.10.10/24 dev eth0', 'sudo ip link set eth0 up',
+    'sudo ip route add default via 192.168.10.1',
   ]);
 
   await taper(fgt, [
@@ -111,7 +111,7 @@ describe('TP 5 — router, casser, observer', () => {
   it('etape 3 : la route par defaut se declare et se relit', async () => {
     const { fgt } = await laboratoire();
     propre(await routePrincipale(fgt));
-    const conf = await fgt.executeCommand('show router static 1');
+    const conf = await fgt.executeCommand('show full-configuration router static 1');
     expect(conf).toContain('set gateway 192.168.100.1');
     expect(conf).toContain('set device "port1"');
     expect(conf).toContain('set distance 10');
@@ -123,7 +123,7 @@ describe('TP 5 — router, casser, observer', () => {
     const { fgt } = await laboratoire();
     await routePrincipale(fgt);
     expect(await fgt.executeCommand('execute ping 192.168.100.1'))
-      .toMatch(/0% packet loss/);
+      .toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('etape 6 : la flottante est dans la BASE et pas dans la TABLE', async () => {
@@ -198,8 +198,9 @@ describe('TP 5 — router, casser, observer', () => {
     ]));
 
     const table = await fgt.executeCommand('get router info routing-table all');
-    expect(table).toContain('via 192.168.100.1');
-    expect(table).not.toContain('via 192.168.10.254');
+    expect(table).toMatch(/S\*\s+0\.0\.0\.0\/0 \[10\/0\] via 192\.168\.100\.1, port1, \[5\/0\]/);
+    expect(table).toMatch(/^\s+\[10\/0\] via 192\.168\.10\.254, port2, \[30\/0\]$/m);
+    expect(fgt.getRouteTable().lookup('8.8.8.8')?.nextHop).toBe('192.168.100.1');
   });
 
   it('etape 4 : `execute traceroute` existe', async () => {

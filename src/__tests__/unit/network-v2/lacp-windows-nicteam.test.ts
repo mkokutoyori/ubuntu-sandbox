@@ -221,7 +221,7 @@ describe('un team LBFO PORTE le trafic', () => {
     pair.powerOn();
     new Cable('cpair').connect(pair.getPorts()[0], sw.getPort('FastEthernet0/5')!);
     await pc.executeCommand('netsh interface ip set address name="Team1" static 10.9.0.1 255.255.255.0');
-    await pair.executeCommand('ip addr add 10.9.0.2/24 dev eth0');
+    await pair.executeCommand('sudo ip addr add 10.9.0.2/24 dev eth0');
     await vi.advanceTimersByTimeAsync(LACP_PERIODIC_MS);
     return { pc, sw, ps, pair, nics, cables };
   }
@@ -279,7 +279,7 @@ describe('l\'exploitation d\'un team', () => {
     const { pc, cables } = await labo();
     cables[0].disconnect();
     await vi.advanceTimersByTimeAsync(1_000);
-    const out = await pc.executeCommand('powershell Get-EventLog -LogName System');
+    const out = await pc.executeCommand('powershell Get-WinEvent -FilterHashtable @{LogName="System"}');
     expect(out).toContain('16949');
   }, 30_000);
 

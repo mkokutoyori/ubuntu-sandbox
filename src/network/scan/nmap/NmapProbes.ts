@@ -14,7 +14,7 @@ import {
   grabUdpListener, grabUdpBanner,
 } from '@/network/devices/linux/commands/net/ServiceBannerGrab';
 import { detectServiceFromBanner } from './BannerAnalyzer';
-import { NULL_PROBE, matchProbeResponse, probesForPort } from './ServiceProbes';
+import { NULL_MATCHES, NULL_PROBE, matchProbeResponse, probesForPort } from './ServiceProbes';
 import type { NmapRoute } from './NmapIfList';
 import { serviceFromProcess } from './ProcessServiceMap';
 import type { HostProbes, HostState, ResolvedTarget, UdpVerdict } from './ScanEngine';
@@ -71,8 +71,6 @@ export interface ScanHost {
    */
   tracePath(ip: string): Promise<Array<{ ttl: number; ip?: string; rttMs?: number }>>;
 }
-
-const UDP_PROBE_SOURCE_PORT = 51820;
 
 interface LinkLayerResolver {
   isDirectlyConnected(ip: IPAddress): boolean;
@@ -197,11 +195,11 @@ function connectDiscovery(
 }
 
 function tcpPingDiscovery(
-  host: ScanHost, ip: string, ports: readonly number[], flags: ScanProbeFlags,
+  host: ScanHost, ip: string, ports: readonly number[], flags: ScanProbeFlags, sourcePort: number,
 ): Discovery {
   for (const port of ports) {
     const started = PathClock.now();
-    const { reply, ttl } = host.scanProbe(ip, port, flags);
+    const { reply, ttl } = host.scanProbe(ip, port, flags, { sourcePort });
     const latencyMs = PathClock.now() - started;
     if (reply === 'syn-ack') return { up: true, latencyMs, ttl, reason: 'syn-ack', reasonPort: port };
     if (reply === 'rst' || reply === 'rst-window') {
@@ -212,11 +210,11 @@ function tcpPingDiscovery(
 }
 
 function udpPingDiscovery(
-  host: ScanHost, ip: string, ports: readonly number[],
+  host: ScanHost, ip: string, ports: readonly number[], sourcePort: number,
 ): Discovery {
   for (const port of ports) {
     const started = PathClock.now();
-    const { state, replyTtl: ttl } = probeUdpPort(host, ip, port);
+    const { state, replyTtl: ttl } = probeUdpPort(host, ip, port, { sourcePort });
     const latencyMs = PathClock.now() - started;
     if (state === 'closed') return { up: true, latencyMs, ttl, reason: 'port-unreach', reasonPort: port };
     if (state === 'open') return { up: true, latencyMs, ttl, reason: 'udp-response', reasonPort: port };
@@ -267,7 +265,7 @@ function timestampDiscovery(host: ScanHost, ip: string): Discovery {
 }
 
 async function runDiscoveryPlan(
-  host: ScanHost, ip: string, plan: readonly DiscoveryProbe[],
+  host: ScanHost, ip: string, plan: readonly DiscoveryProbe[], sourcePort: number,
 ): Promise<Discovery> {
   let first: Discovery | undefined;
   for (const probe of plan) {
@@ -280,16 +278,16 @@ async function runDiscoveryPlan(
         found = timestampDiscovery(host, ip);
         break;
       case 'tcp-syn':
-        found = tcpPingDiscovery(host, ip, probe.ports ?? [], SCAN_PROBE_FLAGS.syn);
+        found = tcpPingDiscovery(host, ip, probe.ports ?? [], SCAN_PROBE_FLAGS.syn, sourcePort);
         break;
       case 'tcp-ack':
-        found = tcpPingDiscovery(host, ip, probe.ports ?? [], SCAN_PROBE_FLAGS.ack);
+        found = tcpPingDiscovery(host, ip, probe.ports ?? [], SCAN_PROBE_FLAGS.ack, sourcePort);
         break;
       case 'tcp-connect':
         found = connectDiscovery(host, ip, probe.ports ?? []);
         break;
       case 'udp':
-        found = udpPingDiscovery(host, ip, probe.ports ?? []);
+        found = udpPingDiscovery(host, ip, probe.ports ?? [], sourcePort);
         break;
       default:
         found = protoPingDiscovery(host, ip, probe.protocols ?? []);
@@ -300,9 +298,9 @@ async function runDiscoveryPlan(
 }
 
 async function discoverHost(
-  host: ScanHost, ip: string, plan?: readonly DiscoveryProbe[],
+  host: ScanHost, ip: string, plan?: { readonly probes: readonly DiscoveryProbe[]; readonly sourcePort: number },
 ): Promise<Discovery> {
-  if (plan && plan.length > 0) return runDiscoveryPlan(host, ip, plan);
+  if (plan && plan.probes.length > 0) return runDiscoveryPlan(host, ip, plan.probes, plan.sourcePort);
   const echo = await echoDiscovery(host, ip);
   return echo.up ? echo : connectDiscovery(host, ip);
 }
@@ -370,12 +368,12 @@ const UDP_FILTERING_ICMP: ReadonlyMap<number, string> = new Map([
 ]);
 
 function probeUdpPort(
-  host: ScanHost, ip: string, port: number, shape: ScanProbeShape = {},
+  host: ScanHost, ip: string, port: number, shape: ScanProbeShape & { readonly sourcePort: number },
 ): UdpVerdict {
   let sent = true;
   const outcome = readUdpProbeOutcome(host.device, ip, port, () => {
     try {
-      host.sendUdpProbe(ip, port, shape.sourcePort ?? UDP_PROBE_SOURCE_PORT, {
+      host.sendUdpProbe(ip, port, shape.sourcePort, {
         ttl: shape.ttl,
         badChecksum: shape.badChecksum,
         sourceIp: shape.sourceIp === undefined
@@ -452,9 +450,9 @@ export function buildScanProbes(
       return viaResolver ? { ip: viaResolver, hostname: noDns ? undefined : target } : null;
     },
     async hostState(
-      target: ResolvedTarget, plan?: readonly DiscoveryProbe[],
+      target: ResolvedTarget, plan: readonly DiscoveryProbe[] | undefined, sourcePort: number,
     ): Promise<HostState> {
-      const alive = await discoverHost(host, target.ip, plan);
+      const alive = await discoverHost(host, target.ip, plan === undefined ? undefined : { probes: plan, sourcePort });
       return {
         ip: target.ip,
         hostname: target.hostname,
@@ -516,20 +514,21 @@ export function buildScanProbes(
       return { ...readStatelessReply(kind, detail.reply), ...replyOrigin(detail, ip) };
     },
     pause: host.pause,
-    udpState(ip: string, port: number, shape?: ScanProbeShape) {
+    udpState(ip: string, port: number, shape: ScanProbeShape & { readonly sourcePort: number }) {
       return probeUdpPort(host, ip, port, shape);
     },
     banner(ip: string, port: number, intensity: number) {
       const greeting = host.probeService(ip, port, NULL_PROBE.payload);
       if (greeting) {
-        const detected = detectServiceFromBanner(greeting)
-          ?? matchProbeResponse(greeting);
+        const detected = matchProbeResponse(greeting, NULL_MATCHES)
+          ?? matchProbeResponse(greeting)
+          ?? detectServiceFromBanner(greeting);
         if (detected) return detected;
       }
       for (const probe of probesForPort(port, intensity)) {
         const response = host.probeService(ip, port, probe.payload);
         if (!response) continue;
-        const detected = matchProbeResponse(response)
+        const detected = matchProbeResponse(response, probe.matches)
           ?? detectServiceFromBanner(response);
         if (detected) return detected;
       }

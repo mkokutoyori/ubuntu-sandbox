@@ -1,0 +1,9 @@
+old   3:     where 1 = &v
+new   3:     where 1 = 1
+
+	 A
+----------
+	 1
+  1	begin
+  2	  null;
+  3*	end;

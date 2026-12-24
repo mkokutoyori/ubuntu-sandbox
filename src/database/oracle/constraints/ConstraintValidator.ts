@@ -12,12 +12,18 @@
  * of every INSERT/UPDATE.
  */
 
+import { indexOwnerOf } from '../../engine/storage/BaseStorage';
 import type { BaseStorage, StorageRow, TableMeta, ColumnMeta, ConstraintMeta } from '../../engine/storage/BaseStorage';
 import type { Expression, SelectStatement } from '../../engine/parser/ASTNode';
 import { OracleError } from '../../engine/types/DatabaseError';
+import { invalidNumber, oracleFailure } from '../OracleFailure';
+import { uniqueViolation } from './UniqueViolation';
+import { ORACLE_ERRORS } from '../OracleConfig';
 import { OracleLexer } from '../OracleLexer';
 import { OracleParser } from '../OracleParser';
 import { compareValues } from '../functions/valueUtils';
+import { roundNumber } from '../functions/numericFunctions';
+import { binaryFloatingAsNumber, parseBinaryFloating, toBinaryFloating } from '../functions/binaryFloating';
 
 /** Condition evaluator supplied by the executor (full expression machinery). */
 export type ConditionEvaluator = (
@@ -69,47 +75,75 @@ export class ConstraintValidator {
     isDeferred?: (c: ConstraintMeta) => boolean,
   ): void {
     for (const constraint of tableMeta.constraints) {
+      if (constraint.enabled === false) continue;
       if (constraint.type === 'NOT_NULL' || constraint.type === 'PRIMARY_KEY') {
         for (const colName of constraint.columns) {
           const colIdx = tableMeta.columns.findIndex(c => c.name === colName);
-          if (colIdx >= 0 && row[colIdx] === null) {
-            throw new OracleError(1400, `cannot insert NULL into ("${schema}"."${tableName}"."${colName}")`);
+          if (colIdx >= 0 && row[colIdx] === null && !(constraint.validated === false && excludeRow !== undefined && excludeRow[colIdx] === null)) {
+            throw excludeRow !== undefined
+              ? new OracleError(1407, `cannot update ("${schema}"."${tableName}"."${colName}") to NULL`)
+              : new OracleError(1400, `cannot insert NULL into ("${schema}"."${tableName}"."${colName}")`);
           }
         }
       }
-      if (constraint.type === 'PRIMARY_KEY' || constraint.type === 'UNIQUE') {
-        const colIndexes = constraint.columns.map(cn => tableMeta.columns.findIndex(c => c.name === cn));
-        const newKey = colIndexes.map(i => row[i]);
-        if (newKey.every(v => v === null)) continue;
-        const candidates = this.storage.findRowsByKey(schema, tableName, colIndexes, newKey)
-          ?? this.storage.getRows(schema, tableName);
-        for (const existing of candidates) {
-          if (excludeRow && existing === excludeRow) continue;
-          const existingKey = colIndexes.map(i => existing[i]);
-          if (newKey.every((v, i) => compareValues(v, existingKey[i]) === 0)) {
-            throw new OracleError(1, `unique constraint (${schema}.${constraint.name}) violated`);
-          }
-        }
+    }
+    const evaluationRank = (type: string): number => (type === 'CHECK' ? 0 : type === 'PRIMARY_KEY' ? 1 : type === 'FOREIGN_KEY' ? 3 : 2);
+    const newestFirst = (type: string): boolean => type === 'CHECK' || type === 'FOREIGN_KEY';
+    const ordered = tableMeta.constraints.map((constraint, position) => ({ constraint, position }))
+      .sort((a, b) => evaluationRank(a.constraint.type) - evaluationRank(b.constraint.type) || (newestFirst(a.constraint.type) ? b.position - a.position : a.position - b.position));
+    for (const { constraint } of ordered) {
+      if (constraint.enabled === false) continue;
+      if ((constraint.type === 'PRIMARY_KEY' || constraint.type === 'UNIQUE') && !isDeferred?.(constraint)) {
+        this.assertUniqueKey(schema, tableName, tableMeta, constraint.columns, constraint.name, row, excludeRow);
       }
       if (constraint.type === 'FOREIGN_KEY' && constraint.refTable && constraint.refColumns) {
         if (isDeferred?.(constraint)) continue;
         if (!this.isForeignKeySatisfied(schema, tableMeta, constraint, row)) {
-          throw new OracleError(2291, `integrity constraint (${constraint.name}) violated - parent key not found`);
+          throw new OracleError(2291, `integrity constraint (${schema}.${constraint.name}) violated - parent key not found`);
         }
       }
       // CHECK constraint — parsed once per expression, evaluated per row.
-      if (constraint.type === 'CHECK' && constraint.checkExpression) {
+      if (constraint.type === 'CHECK' && constraint.checkExpression && !isDeferred?.(constraint)) {
         const where = parseCheckExpression(constraint.checkExpression);
         if (!where) continue;
         try {
           if (!this.evaluateCondition(where, row, tableMeta.columns)) {
-            throw new OracleError(2290, `check constraint (${constraint.name}) violated`);
+            throw new OracleError(2290, `check constraint (${schema}.${constraint.name}) violated`);
           }
         } catch (e) {
-          if (e instanceof OracleError && e.code === 'ORA-02290') throw e;
-          // Evaluation errors (unknown identifiers, …) skip validation,
-          // matching the legacy lenient behaviour.
+          if (e instanceof OracleError && e.code !== 'ORA-00904') throw e;
         }
+      }
+    }
+  }
+
+  validateUniqueIndexes(
+    schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow, excludeRow?: StorageRow,
+  ): void {
+    const constraintNames = new Set(tableMeta.constraints.filter(c => c.enabled !== false).flatMap(c => [`${schema}.${c.name}`, `${c.indexOwner ?? schema}.${c.indexName ?? c.name}`]));
+    for (const index of this.storage.getIndexes(schema, tableName)) {
+      if (!index.unique || constraintNames.has(`${indexOwnerOf(index, schema)}.${index.name}`) || index.expressions?.some(e => e != null)) continue;
+      if (index.unusable === true) {
+        throw new OracleError(1502, `index '${indexOwnerOf(index, schema)}.${index.name}' or partition of such index is in unusable state`);
+      }
+      this.assertUniqueKey(schema, tableName, tableMeta, index.columns, index.name, row, excludeRow, indexOwnerOf(index, schema));
+    }
+  }
+
+  private assertUniqueKey(
+    schema: string, tableName: string, tableMeta: TableMeta, columns: readonly string[], name: string,
+    row: StorageRow, excludeRow?: StorageRow, keyOwner = schema,
+  ): void {
+    const colIndexes = columns.map(cn => tableMeta.columns.findIndex(c => c.name === cn));
+    const newKey = colIndexes.map(i => row[i]);
+    if (newKey.every(v => v === null)) return;
+    const candidates = this.storage.findRowsByKey(schema, tableName, colIndexes, newKey)
+      ?? this.storage.getRows(schema, tableName);
+    for (const existing of candidates) {
+      if (excludeRow && existing === excludeRow) continue;
+      const existingKey = colIndexes.map(i => existing[i]);
+      if (newKey.every((v, i) => compareValues(v, existingKey[i]) === 0)) {
+        throw uniqueViolation(keyOwner, name);
       }
     }
   }
@@ -126,23 +160,51 @@ export class ConstraintValidator {
     if (!this.storage.tableExists(refSchema, refTable)) return true;
     const refMeta = this.storage.getTableMeta(refSchema, refTable)!;
     const refColIndexes = constraint.refColumns.map(cn => refMeta.columns.findIndex(c => c.name === cn));
+    if (refMeta === tableMeta && refColIndexes.every((ri, i) => ri >= 0 && compareValues(row[ri], fkValues[i]) === 0)) return true;
     const parentRows = this.storage.findRowsByKey(refSchema, refTable, refColIndexes, fkValues)
       ?? this.storage.getRows(refSchema, refTable);
     return parentRows.some(pRow =>
       refColIndexes.every((ri, i) => ri >= 0 && compareValues(pRow[ri], fkValues[i]) === 0));
   }
 
-  findDeferredForeignKeyViolation(
-    schema: string, select: (c: ConstraintMeta) => boolean,
-  ): string | null {
-    for (const tableName of this.storage.getTableNames(schema)) {
-      const meta = this.storage.getTableMeta(schema, tableName);
-      if (!meta) continue;
-      for (const constraint of meta.constraints) {
-        if (constraint.type !== 'FOREIGN_KEY' || !select(constraint)) continue;
-        for (const row of this.storage.getRows(schema, tableName)) {
-          if (!this.isForeignKeySatisfied(schema, meta, constraint, row)) return constraint.name;
+  findDeferredViolation(select: (c: ConstraintMeta) => boolean): { code: number; text: string } | null {
+    for (const schema of this.storage.getSchemas()) {
+      for (const tableName of this.storage.getTableNames(schema)) {
+        const meta = this.storage.getTableMeta(schema, tableName);
+        if (!meta) continue;
+        for (const constraint of meta.constraints) {
+          if (constraint.enabled === false || !select(constraint)) continue;
+          for (const row of this.storage.getRows(schema, tableName)) {
+            const violation = this.violationOf(schema, tableName, meta, constraint, row);
+            if (violation) return violation;
+          }
         }
+      }
+    }
+    return null;
+  }
+
+  private violationOf(
+    schema: string, tableName: string, meta: TableMeta, constraint: ConstraintMeta, row: StorageRow,
+  ): { code: number; text: string } | null {
+    if (constraint.type === 'FOREIGN_KEY') {
+      return this.isForeignKeySatisfied(schema, meta, constraint, row)
+        ? null : { code: 2291, text: `integrity constraint (${schema}.${constraint.name}) violated - parent key not found` };
+    }
+    if (constraint.type === 'CHECK' && constraint.checkExpression) {
+      const where = parseCheckExpression(constraint.checkExpression);
+      try {
+        return where && !this.evaluateCondition(where, row, meta.columns)
+          ? { code: 2290, text: `check constraint (${schema}.${constraint.name}) violated` } : null;
+      } catch {
+        return null;
+      }
+    }
+    if (constraint.type === 'PRIMARY_KEY' || constraint.type === 'UNIQUE') {
+      try {
+        this.assertUniqueKey(schema, tableName, meta, constraint.columns, constraint.name, row, row);
+      } catch {
+        return { code: 1, text: `unique constraint (${schema}.${constraint.name}) violated` };
       }
     }
     return null;
@@ -152,11 +214,27 @@ export class ConstraintValidator {
   validateDataTypes(schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow): void {
     for (let i = 0; i < tableMeta.columns.length; i++) {
       const col = tableMeta.columns[i];
-      const val = row[i];
+      let val = row[i];
       if (val === null) continue;
 
       const dt = col.dataType;
       const typeName = (typeof dt === 'string' ? dt : dt.name)?.toUpperCase();
+
+      if (typeName === 'BINARY_DOUBLE' || typeName === 'BINARY_FLOAT') {
+        const converted = typeof val === 'number' ? toBinaryFloating(val, typeName) : parseBinaryFloating(String(val), typeName);
+        if (converted === undefined) throw invalidNumber();
+        row[i] = converted;
+        continue;
+      }
+
+      if (typeName === 'NUMBER' && typeof val === 'number') binaryFloatingAsNumber(val);
+
+      if (typeName === 'NUMBER' && typeof val === 'string') {
+        const converted = val.trim() === '' ? Number.NaN : Number(val.trim());
+        if (Number.isNaN(converted)) throw invalidNumber();
+        row[i] = converted;
+        val = converted;
+      }
 
       // VARCHAR2/CHAR length enforcement (ORA-12899)
       if ((typeName === 'VARCHAR2' || typeName === 'NVARCHAR2' || typeName === 'CHAR' || typeName === 'NCHAR') && typeof dt !== 'string') {
@@ -166,22 +244,27 @@ export class ConstraintValidator {
           if (strVal.length > maxLen) {
             throw new OracleError(12899, `value too large for column "${schema}"."${tableName}"."${col.name}" (actual: ${strVal.length}, maximum: ${maxLen})`);
           }
+          if (typeName === 'CHAR' || typeName === 'NCHAR') row[i] = strVal.padEnd(maxLen);
         }
       }
 
-      // NUMBER precision/scale enforcement (ORA-01438)
+      if (typeName === 'RAW' && typeof dt !== 'string') {
+        if (typeof val === 'string' && !/^[0-9A-Fa-f]*$/.test(val)) throw oracleFailure(ORACLE_ERRORS.ORA_01465);
+        const bytes = Math.ceil(String(val).length / 2);
+        if (dt.precision != null && dt.precision > 0 && bytes > dt.precision) {
+          throw new OracleError(12899, `value too large for column "${schema}"."${tableName}"."${col.name}" (actual: ${bytes}, maximum: ${dt.precision})`);
+        }
+      }
+
       if (typeName === 'NUMBER' && typeof dt !== 'string' && typeof val === 'number') {
         const precision = dt.precision;
         const scale = dt.scale ?? 0;
-        if (precision != null && precision > 0) {
-          // Oracle NUMBER(p,s): max integer digits = p - s, max decimal digits = s
-          const maxIntDigits = precision - scale;
-          const absVal = Math.abs(val);
-          const intPart = Math.floor(absVal);
-          const intDigits = intPart === 0 ? 0 : String(intPart).length;
-          if (intDigits > maxIntDigits) {
-            throw new OracleError(1438, `value larger than specified precision allowed for this column`);
+        if (precision != null && precision > 0 || dt.scale != null) {
+          const rounded = roundNumber(val, scale);
+          if (precision != null && precision > 0 && Math.abs(rounded) >= 10 ** (precision - scale)) {
+            throw oracleFailure(ORACLE_ERRORS.ORA_01438).about(col.name);
           }
+          row[i] = rounded;
         }
       }
     }
@@ -192,39 +275,63 @@ export class ConstraintValidator {
    * ON DELETE CASCADE / SET NULL actions, otherwise raise ORA-02292 when a
    * child row still references the key.
    */
-  validateDeleteForeignKeys(schema: string, tableName: string, row: StorageRow): void {
-    const tableMeta = this.storage.getTableMeta(schema, tableName);
-    if (!tableMeta) return;
-    // Find all tables in the same schema that have FK referencing this table
-    const allTables = this.storage.getTableNames(schema);
-    for (const childTableName of allTables) {
+  private referencingForeignKeys(schema: string, tableName: string): Array<{ childTableName: string; childMeta: TableMeta; constraint: ConstraintMeta }> {
+    const found: Array<{ childTableName: string; childMeta: TableMeta; constraint: ConstraintMeta }> = [];
+    for (const childTableName of this.storage.getTableNames(schema)) {
       if (childTableName === tableName) continue;
       const childMeta = this.storage.getTableMeta(schema, childTableName);
       if (!childMeta) continue;
       for (const constraint of childMeta.constraints) {
-        if (constraint.type === 'FOREIGN_KEY' && constraint.refTable === tableName && constraint.refColumns) {
-          const refColIndexes = constraint.refColumns.map(cn => tableMeta.columns.findIndex(c => c.name === cn));
-          const parentKey = refColIndexes.map(i => i >= 0 ? row[i] : null);
-          if (parentKey.some(v => v === null)) continue;
-          const childColIndexes = constraint.columns.map(cn => childMeta.columns.findIndex(c => c.name === cn));
-          const matchesParentKey = (cRow: StorageRow): boolean =>
-            childColIndexes.every((ci, i) => ci >= 0 && compareValues(cRow[ci], parentKey[i]) === 0);
-          const childRows = this.storage.getRows(schema, childTableName);
-          if (!childRows.some(matchesParentKey)) continue;
-          if (constraint.onDelete === 'CASCADE') {
-            this.storage.deleteRows(schema, childTableName, matchesParentKey);
-          } else if (constraint.onDelete === 'SET_NULL') {
-            this.storage.updateRows(schema, childTableName, matchesParentKey,
-              cRow => {
-                const newRow = [...cRow];
-                childColIndexes.forEach(ci => { if (ci >= 0) newRow[ci] = null; });
-                return newRow;
-              });
-          } else {
-            throw new OracleError(2292, `integrity constraint (${constraint.name}) violated - child record found`);
-          }
-        }
+        if (constraint.type === 'FOREIGN_KEY' && constraint.enabled !== false && constraint.refTable === tableName && constraint.refColumns) found.push({ childTableName, childMeta, constraint });
       }
+    }
+    return found;
+  }
+
+  validateDeleteForeignKeys(schema: string, tableName: string, row: StorageRow): void {
+    const tableMeta = this.storage.getTableMeta(schema, tableName);
+    if (!tableMeta) return;
+    for (const { childTableName, childMeta, constraint } of this.referencingForeignKeys(schema, tableName)) {
+      const refColIndexes = constraint.refColumns!.map(cn => tableMeta.columns.findIndex(c => c.name === cn));
+      const parentKey = refColIndexes.map(i => i >= 0 ? row[i] : null);
+      if (parentKey.some(v => v === null)) continue;
+      const childColIndexes = constraint.columns.map(cn => childMeta.columns.findIndex(c => c.name === cn));
+      const matchesParentKey = (cRow: StorageRow): boolean =>
+        childColIndexes.every((ci, i) => ci >= 0 && compareValues(cRow[ci], parentKey[i]) === 0);
+      const childRows = this.storage.getRows(schema, childTableName);
+      if (!childRows.some(matchesParentKey)) continue;
+      if (constraint.onDelete === 'CASCADE') {
+        this.storage.deleteRows(schema, childTableName, matchesParentKey);
+      } else if (constraint.onDelete === 'SET_NULL') {
+        this.storage.updateRows(schema, childTableName, matchesParentKey,
+          cRow => {
+            const newRow = [...cRow];
+            childColIndexes.forEach(ci => { if (ci >= 0) newRow[ci] = null; });
+            return newRow;
+          });
+      } else {
+        throw new OracleError(2292, `integrity constraint (${schema}.${constraint.name}) violated - child record found`);
+      }
+    }
+  }
+
+  validateParentKeyUpdate(schema: string, tableName: string, oldRow: StorageRow, newRow: StorageRow): void {
+    const tableMeta = this.storage.getTableMeta(schema, tableName);
+    if (!tableMeta) return;
+    const keyChanged = tableMeta.constraints.some(key => (key.type === 'PRIMARY_KEY' || key.type === 'UNIQUE')
+      && key.columns.some(name => {
+        const at = tableMeta.columns.findIndex(c => c.name === name);
+        return at >= 0 && compareValues(oldRow[at], newRow[at]) !== 0;
+      }));
+    if (!keyChanged) return;
+    for (const { childTableName, childMeta, constraint } of this.referencingForeignKeys(schema, tableName)) {
+      const refColIndexes = constraint.refColumns!.map(cn => tableMeta.columns.findIndex(c => c.name === cn));
+      if (refColIndexes.every(i => i < 0 || compareValues(oldRow[i], newRow[i]) === 0)) continue;
+      const oldKey = refColIndexes.map(i => i >= 0 ? oldRow[i] : null);
+      if (oldKey.some(v => v === null)) continue;
+      const childColIndexes = constraint.columns.map(cn => childMeta.columns.findIndex(c => c.name === cn));
+      const referenced = this.storage.getRows(schema, childTableName).some(cRow => childColIndexes.every((ci, i) => ci >= 0 && compareValues(cRow[ci], oldKey[i]) === 0));
+      if (referenced) throw new OracleError(2292, `integrity constraint (${schema}.${constraint.name}) violated - child record found`);
     }
   }
 }

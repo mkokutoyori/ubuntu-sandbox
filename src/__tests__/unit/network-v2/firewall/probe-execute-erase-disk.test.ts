@@ -87,7 +87,8 @@ describe('execute erase-disk', () => {
 
   it('efface les journaux, les revisions ET la configuration', () => {
     const { fw, sh } = banc();
-    sh.execute('execute erase-disk Internal');
+    sh.execute('execute erase-disk Virtual-Disk');
+    sh.execute('y');
 
     expect(fw.getLogStore().count()).toBe(0);
     expect(fw.getRevisions().list()).toHaveLength(0);
@@ -97,6 +98,7 @@ describe('execute erase-disk', () => {
   it('`formatlogdisk` GARDE les revisions et la configuration', () => {
     const { fw, sh } = banc();
     sh.execute('execute formatlogdisk');
+    sh.execute('y');
 
     expect(fw.getLogStore().count()).toBe(0);
     expect(fw.getRevisions().list()).toHaveLength(1);
@@ -106,6 +108,7 @@ describe('execute erase-disk', () => {
   it('`factoryreset` GARDE les revisions et les journaux', () => {
     const { fw, sh } = banc();
     sh.execute('execute factoryreset');
+    sh.execute('y');
 
     expect(fw.getRevisions().list()).toHaveLength(1);
     expect(fw.getLogStore().count()).toBeGreaterThan(0);
@@ -114,10 +117,11 @@ describe('execute erase-disk', () => {
 
   it('efface aussi les fichiers roules du disque', () => {
     const { fw, sh } = banc();
-    sh.execute('execute log roll');
+    fw.getLogRoller().rollNow();
     expect(sh.execute('execute log list event')).toContain('elog.1');
 
-    sh.execute('execute erase-disk Internal');
+    sh.execute('execute erase-disk Virtual-Disk');
+    sh.execute('y');
     expect(sh.execute('execute log list event'))
       .toBe('0 event log file(s) found.');
   });
@@ -130,21 +134,21 @@ describe('execute erase-disk', () => {
   it('refuse un disque que ce boitier n\'a pas', () => {
     const sortie = banc().sh.execute('execute erase-disk zorglub');
     expect(sortie).toContain('value parse error');
-    expect(sortie).toContain('Internal');
+    expect(sortie).toContain('Virtual-Disk');
   });
 
   it('`?` liste le disque, comme la reference le demande', () => {
-    expect(banc().sh.execute('execute erase-disk ?')).toContain('Internal');
+    expect(banc().sh.execute('execute erase-disk ?')).toContain('Virtual-Disk');
   });
 
   it('previent avant d\'effacer', () => {
-    expect(banc().sh.execute('execute erase-disk Internal'))
+    expect(banc().sh.execute('execute erase-disk Virtual-Disk'))
       .toContain('This operation will erase all data on the disk!');
   });
 
   it('demande confirmation, et seulement sur un disque nomme', () => {
     const { sh } = banc();
-    const plan = sh.interactionPlanFor('execute erase-disk Internal');
+    const plan = sh.interactionPlanFor('execute erase-disk Virtual-Disk');
     expect(plan).not.toBeNull();
     expect(plan!.steps.some(step => step.kind === 'confirmation')).toBe(true);
     expect(sh.interactionPlanFor('execute erase-disk')).toBeNull();

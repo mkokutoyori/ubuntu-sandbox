@@ -9,7 +9,7 @@ import { queryResult } from '../../engine/executor/ResultSet';
 import { registerView } from './registry';
 
 interface RlsPolicy {
-  objectOwner: string; objectName: string; policyName: string;
+  objectOwner: string; objectName: string; policyName: string; policyGroup: string;
   secRelevantCols: string[];
 }
 
@@ -22,16 +22,19 @@ registerView({
     const rows: string[][] = [];
     for (const p of policies) {
       for (const colName of p.secRelevantCols) {
-        rows.push([p.objectOwner, p.objectName, p.policyName, colName, 'NONE']);
+        rows.push([p.objectOwner, p.objectName, p.policyGroup, p.policyName, colName, 'NONE', 'NO', 'NO']);
       }
     }
     return queryResult(
       [
         col.str('OBJECT_OWNER', 30),
         col.str('OBJECT_NAME', 30),
+        col.str('POLICY_GROUP', 30),
         col.str('POLICY_NAME', 30),
         col.str('SEC_REL_COLUMN', 30),
         col.str('COLUMN_OPTION', 11),
+        col.str('COMMON', 3),
+        col.str('INHERITED', 3),
       ],
       rows
     );

@@ -111,7 +111,7 @@ describe('Linux auditctl Advanced Integration Suite', () => {
     it('7. should not generate audit events on a read-only filesystem watch', async () => {
       const pc = await setupAdvancedAuditPC();
       await pc.executeCommand('mkdir /tmp/ro_dir');
-      await pc.executeCommand('mount -o ro,remount /tmp/ro_dir'); // read-only
+      await pc.executeCommand('mount --bind /tmp/ro_dir /tmp/ro_dir; mount -o remount,ro,bind /tmp/ro_dir');
       await pc.executeCommand('auditctl -w /tmp/ro_dir -p w -k ro_watch');
       
       const output = await pc.executeCommand('touch /tmp/ro_dir/file.txt');
@@ -364,7 +364,7 @@ describe('Linux auditctl Advanced Integration Suite', () => {
     it('33. should include login user ID (auid) in execution records even when running under sudo (euid=0)', async () => {
       const pc = await setupDebugLAN(); // setup hosts
       await pc.executeCommand('auditctl -w /usr/bin/whoami -p x -k whoami_exec');
-      await pc.executeCommand('su user -c "sudo -S whoami"');
+      await pc.executeCommand('su user -c "echo admin | sudo -S whoami"');
       const auditLog = await pc.executeCommand('cat /var/log/audit/audit.log');
       expect(auditLog).toContain('auid=1000'); // original login user is user (1000)
       expect(auditLog).toContain('euid=0'); // running as root via sudo
@@ -768,7 +768,7 @@ describe('Linux auditctl Advanced Integration Suite', () => {
 
     it('83. should protect active ruleset from modification if read-only rules file is mounted', async () => {
       const pc = await setupAdvancedAuditPC();
-      await pc.executeCommand('mount -o ro,remount /etc/audit/rules.d');
+      await pc.executeCommand('mount --bind /etc/audit/rules.d /etc/audit/rules.d; mount -o remount,ro,bind /etc/audit/rules.d');
       const output = await pc.executeCommand('echo "-w /etc/shadow -p wa" >> /etc/audit/rules.d/audit.rules');
       expect(output.toLowerCase()).toContain('read-only file system');
     });
@@ -816,10 +816,10 @@ describe('Linux auditctl Advanced Integration Suite', () => {
       expect(output).not.toContain('failed');
     });
 
-    it('90. should execute successfully and return status 0 when daemon is reloaded gracefully', async () => {
+    it('90. a reload is refused, for the auditd.service of Ubuntu declares no ExecReload', async () => {
       const pc = await setupAdvancedAuditPC();
       const output = await pc.executeCommand('service auditd reload && echo "RELOAD_OK"');
-      expect(output).toContain('RELOAD_OK');
+      expect(output).toBe('Failed to reload auditd.service: Job type reload is not applicable for unit auditd.service.');
     });
   });
 

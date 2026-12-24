@@ -4,10 +4,7 @@
  * tablespace SYSTEM manquant est CRITICAL (« System datafile N: '<chemin>' is missing »), les autres sont regroupes en une
  * defaillance HIGH (« One or more non-system datafiles are missing »). Sans defaillance : « no failures found that match
  * specification ». Le critere est evalue (le fichier est cherche dans le systeme de fichiers de la machine), pas stocke.
- * NON SOURCE (TODO.md [rman]) : ces libelles, les priorites, l'en-tete du tableau et le format `DD-MON-YY` de la colonne
- * « Time Detected » viennent de la memoire de l'auteur (docs.oracle.com injoignable) ; le numero de defaillance (100 + le
- * plus petit numero de fichier) et la date (celle de l'appel, pas celle de la premiere detection) sont des choix du
- * simulateur. Ni ADVISE FAILURE, ni REPAIR FAILURE, ni LIST FAILURE <n> DETAIL.
+ * Les libelles, les priorites et le tableau sont ceux de la 19.3 mesuree (voir probe-rman-data-recovery-advisor-measured-on-rman-19.test.ts, qui porte aussi DETAIL, ADVISE, REPAIR et CHANGE FAILURE).
  *
  * Discrimine par `git stash` sur src/terminal : 4 des 5 cas tombent avant. TEMOIN : LIST BACKUP SUMMARY continue de marcher.
  */

@@ -155,7 +155,7 @@ describe('une interface d\'equipe LBFO porte un VLAN', () => {
     new Cable('c42').connect(hote.getPorts()[0], sw.getPort('FastEthernet0/5')!);
     await taper(sw, ['configure terminal', 'vlan 42', 'exit',
       'interface FastEthernet0/5', 'switchport mode access', 'switchport access vlan 42', 'end']);
-    await taper(hote, ['ip addr add 10.42.0.2/24 dev eth0', 'ip link set eth0 up']);
+    await taper(hote, ['sudo ip addr add 10.42.0.2/24 dev eth0', 'sudo ip link set eth0 up']);
     await pc.executeCommand(
       'netsh interface ip set address name="Team1 - VLAN 42" static 10.42.0.1 255.255.255.0');
     await vi.advanceTimersByTimeAsync(PERIODIC_MS);
@@ -185,7 +185,7 @@ describe('une interface d\'equipe LBFO porte un VLAN', () => {
     const hote = new LinuxPC('linux-pc', 'PC1', 900, 0);
     hote.powerOn();
     new Cable('c1').connect(hote.getPorts()[0], sw.getPort('FastEthernet0/6')!);
-    await taper(hote, ['ip addr add 10.0.0.2/24 dev eth0', 'ip link set eth0 up']);
+    await taper(hote, ['sudo ip addr add 10.0.0.2/24 dev eth0', 'sudo ip link set eth0 up']);
     await pc.executeCommand(
       'netsh interface ip set address name="Team1" static 10.0.0.1 255.255.255.0');
     await vi.advanceTimersByTimeAsync(PERIODIC_MS);

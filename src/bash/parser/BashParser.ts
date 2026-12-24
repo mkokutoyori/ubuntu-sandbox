@@ -9,6 +9,7 @@
  *   Program → CommandList → AndOrList → Pipeline → Command → ...
  */
 
+import type { ShellProgram } from '@/bash/runtime/ShellInvocation';
 import { TokenType, BASH_KEYWORDS, type Token, type SourcePosition } from '@/bash/lexer/Token';
 
 /** Unary `[[ … ]]` operators (subset of POSIX `test` plus bash extras). */
@@ -30,13 +31,17 @@ const DECLARATION_COMMANDS = new Set([
   'declare', 'typeset', 'local', 'readonly', 'export',
 ]);
 
+function redirectStandardErrorIntoPipe(command: Command): void {
+  command.redirections.push(makeRedirection('>&', makeLiteralWord('1'), 2));
+}
+
 function isDeclarationCommand(w: Word): boolean {
   if (w.type !== 'LiteralWord') return false;
   return DECLARATION_COMMANDS.has(w.value);
 }
 import { ParserError } from './ParserError';
 import type {
-  Program, CommandList, AndOrList, AndOrPart, Pipeline, Command,
+  Program, CommandList, AndOrList, AndOrPart, Pipeline, Command, TimedAs,
   SimpleCommand, IfClause, ElifClause, ForClause, WhileClause, UntilClause,
   CaseClause, CaseItem, CaseTerminator, FunctionDef, BraceGroup, Subshell,
   DoubleBracket, DBExpr, ArithmeticCommand, CStyleForClause,
@@ -61,7 +66,12 @@ const STRAY_RESERVED_WORDS: ReadonlySet<string> = new Set(['then', 'elif', 'else
 
 const CLOSING_KEYWORDS: ReadonlySet<string> = new Set(['fi', 'done', 'esac', 'then', 'do']);
 
+const OPERAND_REQUIRING_TOKENS: ReadonlySet<TokenType> = new Set([TokenType.LESS, TokenType.GREAT, TokenType.DGREAT, TokenType.LESSAND, TokenType.GREATAND, TokenType.FD_GREAT, TokenType.FD_DGREAT, TokenType.REDIR_OP, TokenType.HEREDOC, TokenType.HERESTRING]);
+const OPERAND_REQUIRING_WORDS: ReadonlySet<string> = new Set(['for', 'case', 'select', 'function']);
+
 export class BashParser {
+  constructor(private readonly dialect: ShellProgram = 'bash') {}
+
   private tokens: Token[] = [];
   private pos: number = 0;
   /** Stack of open compound contexts; the top governs which reserved words terminate. */
@@ -91,13 +101,18 @@ export class BashParser {
     this.closerStack = [];
     const commands: AndOrList[] = [];
     const endLines: number[] = [];
+    const inputEnds: Array<number | undefined> = [];
     let error: ParserError | null = null;
+    let startLine = 1;
     try {
       this.skipNewlines();
       while (!this.isAtEnd()) {
+        startLine = this.peek().position.line;
         commands.push(this.parseAndOrList());
         this.markBackgroundIfAmp(commands);
         endLines.push(this.tokens[Math.max(0, this.pos - 1)].position.line);
+        const lineEnd = this.check(TokenType.SEMI) || this.check(TokenType.AMP) ? this.pos + 1 : this.pos;
+        inputEnds.push(this.tokens[lineEnd]?.type === TokenType.NEWLINE ? (this.tokens[lineEnd + 1]?.position.line ?? Infinity) - 1 : undefined);
         if (!this.matchSeparator()) {
           if (!this.isAtEnd()) throw this.unexpected(this.peek());
           break;
@@ -108,8 +123,14 @@ export class BashParser {
       if (!(e instanceof ParserError)) throw e;
       error = e;
     }
-    const parseFailedAt = error === null || error.detail.token?.type === TokenType.EOF ? Infinity : error.position.line;
+    const parseFailedAt = error === null ? Infinity
+      : error.detail.token?.type === TokenType.EOF && error.detail.insideHeader !== true ? startLine : error.position.line;
     const failedAt = Math.min(parseFailedAt, limitLine);
+    let groupEnd = Infinity;
+    for (let index = commands.length - 1; index >= 0; index--) {
+      groupEnd = inputEnds[index] ?? groupEnd;
+      commands[index].inputEnd = groupEnd;
+    }
     const complete = commands.filter((_, index) => endLines[index] < failedAt);
     const position = tokens[0]?.position;
     const resumeLine = complete.length === 0 ? (position?.line ?? 1) : endLines[complete.length - 1] + 1;
@@ -118,13 +139,17 @@ export class BashParser {
 
   private unexpected(token: Token, expecting?: string): ParserError {
     const index = this.tokens.indexOf(token);
-    const functionHeader = token.type === TokenType.LPAREN && index > 0 && this.tokens[index - 1].type === TokenType.WORD;
+    const functionHeader = token.type === TokenType.LPAREN && index > 0 && (this.tokens[index - 1].type === TokenType.WORD || this.tokens[index - 1].type === TokenType.LBRACKET);
     const following = this.tokens[index + 1];
-    const reported = functionHeader && following !== undefined && (following.type === TokenType.NEWLINE || following.type === TokenType.EOF) ? following : token;
-    const wordAfterHeader = functionHeader && following !== undefined && following.type === TokenType.WORD;
-    const closing = expecting ?? (wordAfterHeader ? ')' : (reported.type === TokenType.EOF ? this.closerStack[this.closerStack.length - 1] : undefined));
+    const previous = index > 0 ? this.tokens[index - 1] : undefined;
+    const operandMissing = token.type === TokenType.EOF && previous !== undefined
+      && (OPERAND_REQUIRING_TOKENS.has(previous.type) || (previous.type === TokenType.WORD && OPERAND_REQUIRING_WORDS.has(previous.value)));
+    const atEnd: Token = operandMissing ? { ...token, type: TokenType.NEWLINE, value: 'newline' } : token;
+    const reported = functionHeader && following !== undefined && (following.type === TokenType.NEWLINE || following.type === TokenType.EOF) ? following : atEnd;
+    const wordAfterHeader = functionHeader && following !== undefined && (following.type === TokenType.WORD || following.type === TokenType.RBRACKET);
+    const closing = expecting ?? (wordAfterHeader || (functionHeader && reported.type === TokenType.EOF) ? ')' : (reported.type === TokenType.EOF ? this.closerStack[this.closerStack.length - 1] : undefined));
     return new ParserError(`Unexpected token '${reported.value}'`, reported.position, {
-      token: reported, ...(closing === undefined ? {} : { expecting: closing }), ...(wordAfterHeader ? { asWord: true } : {}),
+      token: reported, ...(closing === undefined ? {} : { expecting: closing }), ...(wordAfterHeader ? { asWord: true } : {}), ...(functionHeader ? { insideHeader: true } : {}),
     });
   }
 
@@ -163,6 +188,7 @@ export class BashParser {
     if (this.check(TokenType.AMP)) {
       commands[commands.length - 1].background = true;
     }
+    if (this.check(TokenType.NEWLINE)) commands[commands.length - 1].newlineAfter = true;
   }
 
   // ─── And/Or List (Grammar Rules 7-9) ──────────────────────────
@@ -186,22 +212,45 @@ export class BashParser {
   private parsePipeline(): Pipeline {
     const pos = this.peek().position;
     let negated = false;
-    while (this.peek().type === TokenType.WORD && this.peek().value === '!'
-           && this.canStartCommand(this.peekAt(1))) {
-      negated = !negated;
-      this.advance();
+    let timed: TimedAs | undefined;
+    for (;;) {
+      if (this.checkWord('!') && this.canStartCommand(this.peekAt(1))) {
+        negated = !negated;
+        this.advance();
+      } else if (this.dialect === 'bash' && this.checkWord('time')) {
+        timed = this.parseTimeSpecification() ?? timed ?? 'shell';
+      } else {
+        break;
+      }
     }
+    if (timed !== undefined && this.atListTerminator()) return { ...makePipeline([makeSimpleCommand([])], pos), timed };
     const commands: Command[] = [this.parseCommand()];
 
     while (this.check(TokenType.PIPE)) {
-      this.advance(); // consume |
+      if (this.advance().value === '|&') redirectStandardErrorIntoPipe(commands[commands.length - 1]);
       this.skipNewlines();
       commands.push(this.parseCommand());
     }
 
     const pipeline = makePipeline(commands, pos);
     if (negated) pipeline.negated = true;
+    if (timed !== undefined) pipeline.timed = timed;
     return pipeline;
+  }
+
+  private atListTerminator(): boolean {
+    return !this.canStartCommand(this.peek()) || this.check(TokenType.RPAREN) || this.check(TokenType.RBRACE);
+  }
+
+  private parseTimeSpecification(): TimedAs | undefined {
+    this.advance();
+    let posix = false;
+    for (const option of ['-p', '--']) {
+      if (!this.checkWord(option)) continue;
+      posix = true;
+      this.advance();
+    }
+    return posix ? 'posix' : undefined;
   }
 
   private canStartCommand(tok: Token | undefined): boolean {
@@ -222,11 +271,11 @@ export class BashParser {
     if (this.isFunctionDef()) return this.parseFunctionDef();
     // Compound commands
     if (this.checkWord('if')) return this.parseIfClause();
-    if (this.checkWord('for') || this.checkWord('select')) return this.parseForClause();
+    if (this.checkWord('for') || (this.dialect === 'bash' && this.checkWord('select'))) return this.parseForClause();
     if (this.checkWord('while')) return this.parseWhileClause();
     if (this.checkWord('until')) return this.parseUntilClause();
     if (this.checkWord('case')) return this.parseCaseClause();
-    if (this.checkWord('function')) return this.parseFunctionDef();
+    if (this.dialect === 'bash' && this.checkWord('function')) return this.parseFunctionDef();
     if (this.check(TokenType.LBRACE)) return this.parseBraceGroup();
     if (this.check(TokenType.DLBRACKET)) return this.parseDoubleBracket();
     if (this.check(TokenType.ARITH_CMD)) return this.parseArithmeticCommand();
@@ -267,19 +316,23 @@ export class BashParser {
     // ordinary words — match that by routing ASSIGNMENT_WORDs through
     // parseAssignment when the head word is one of those declaration
     // commands.
-    while (!this.isAtEnd() && this.isWordToken() && !(words.length === 0 && this.isCompoundEnd())) {
+    while (!this.isAtEnd()) {
+      if (words.length > 0 && this.isRedirectionStart()) {
+        redirections.push(this.parseRedirection());
+        continue;
+      }
+      if (words.length > 0 && (this.check(TokenType.LBRACE) || this.check(TokenType.RBRACE))) {
+        words.push(this.parseWord());
+        continue;
+      }
+      if (!this.isWordToken() || (words.length === 0 && this.isCompoundEnd())) break;
       if (this.check(TokenType.ASSIGNMENT_WORD)
           && words.length > 0
           && isDeclarationCommand(words[0])) {
-        assignments.push(this.parseAssignment());
+        assignments.push({ ...this.parseAssignment(), operand: true });
         continue;
       }
       words.push(this.parseWord());
-    }
-
-    // Parse trailing redirections
-    while (this.isRedirectionStart()) {
-      redirections.push(this.parseRedirection());
     }
 
     if (words.length === 0 && assignments.length === 0 && redirections.length === 0) throw this.unexpected(this.peek());
@@ -342,6 +395,9 @@ export class BashParser {
     if (this.check(TokenType.ARITH_CMD)) return this.parseCStyleForClause(pos);
 
     const varTok = this.advance();
+    if (this.dialect === 'dash' && (varTok.type !== TokenType.WORD || !/^[A-Za-z_]\w*$/.test(varTok.value))) {
+      throw new ParserError('Bad for loop variable', varTok.position, { token: varTok, dash: 'Bad for loop variable' });
+    }
     if (varTok.type !== TokenType.WORD) {
       throw this.unexpected(varTok);
     }
@@ -352,7 +408,7 @@ export class BashParser {
     if (this.checkWord('in')) {
       this.advance();
       words = [];
-      while (!this.isAtEnd() && this.isWordToken() && !this.checkWord('do') && !this.check(TokenType.SEMI) && !this.check(TokenType.NEWLINE)) {
+      while (!this.isAtEnd() && (this.isWordToken() || this.check(TokenType.LBRACE) || this.check(TokenType.RBRACE)) && !this.checkWord('do') && !this.check(TokenType.SEMI) && !this.check(TokenType.NEWLINE)) {
         words.push(this.parseWord());
       }
     }
@@ -447,7 +503,7 @@ export class BashParser {
     let body: CommandList | null = null;
     if (!this.isCaseTerminator() && !this.checkWord('esac')) {
       body = this.withCloser(';;', () => this.parseCommandList());
-      if (this.isAtEnd()) throw this.unexpected(this.peek(), ';;');
+      if (this.isAtEnd() || (this.dialect === 'dash' && this.check(TokenType.RPAREN))) throw this.unexpected(this.peek(), ';;');
     }
 
     let terminator: CaseTerminator = ';;';
@@ -536,7 +592,7 @@ export class BashParser {
     this.expect(TokenType.DLBRACKET);
     const expr = this.parseDBExpr();
     this.expect(TokenType.DRBRACKET);
-    return { type: 'DoubleBracket', expr, position: pos };
+    return { type: 'DoubleBracket', expr, redirections: this.parseTrailingRedirections(), position: pos };
   }
 
   private parseDBExpr(): DBExpr {
@@ -572,7 +628,7 @@ export class BashParser {
       this.advance();
       const inner = this.parseDBExpr();
       this.expect(TokenType.RPAREN);
-      return inner;
+      return { ...inner, parenthesized: true };
     }
     // Lookahead for `WORD OP WORD` (binary) or `OP WORD` (unary).
     const first = this.peek();
@@ -636,7 +692,7 @@ export class BashParser {
    */
   private parseArithmeticCommand(): ArithmeticCommand {
     const token = this.advance();
-    return { type: 'ArithmeticCommand', expression: token.value.trim(), raw: token.value, position: token.position };
+    return { type: 'ArithmeticCommand', expression: token.value.trim(), raw: token.value, redirections: this.parseTrailingRedirections(), position: token.position };
   }
 
   // ─── for ((init; cond; update)) ──────────────────────────────
@@ -650,7 +706,7 @@ export class BashParser {
       if (character === ';' && depth === 0 && segments.length < 3) segments.push('');
       else segments[segments.length - 1] += character;
     }
-    const [init, cond, update] = [...segments, '', ''].slice(0, 3).map(s => s.trim());
+    const [init, cond, update] = [...segments, '', ''].slice(0, 3).map(s => s.trimStart() || '1');
     this.matchSeparator();
     this.skipNewlines();
     return this.withContext('loop', () => {
@@ -659,7 +715,7 @@ export class BashParser {
       const body = this.withCloser('done', () => this.parseCompoundList());
       this.skipNewlines();
       this.expectWord('done');
-      return { type: 'CStyleForClause', init, cond, update, body, position: pos };
+      return { type: 'CStyleForClause', init, cond, update, body, redirections: this.parseTrailingRedirections(), position: pos };
     });
   }
 
@@ -717,6 +773,8 @@ export class BashParser {
         return makeLiteralWord(tok.value, pos);
       case TokenType.LBRACKET:
       case TokenType.RBRACKET:
+      case TokenType.LBRACE:
+      case TokenType.RBRACE:
       case TokenType.DLBRACKET:
       case TokenType.DRBRACKET:
         return makeLiteralWord(tok.value, pos);
@@ -744,7 +802,7 @@ export class BashParser {
     if (content.startsWith('#')) {
       return {
         type: 'VariableRef', name: content.slice(1), braced: true,
-        modifier: '#', position: pos,
+        length: true, position: pos,
       };
     }
     const opMatch = content.match(/^([A-Za-z_][A-Za-z_0-9]*|[0-9]+)([#%/^,].*)$/s);
@@ -786,7 +844,7 @@ export class BashParser {
     // ── Array literal: `name=(elem1 elem2 …)` ────────────────────
     // Triggered when the RHS is empty (the lexer broke at `(`) and the
     // very next token is `(` with no intervening whitespace.
-    if (rawValue === '' && this.check(TokenType.LPAREN) && this.peek().adjacent) {
+    if (this.dialect === 'bash' && rawValue === '' && this.check(TokenType.LPAREN) && this.peek().adjacent) {
       this.advance();                                       // consume `(`
       this.skipNewlines();
       const elements: Word[] = [];
@@ -827,23 +885,23 @@ export class BashParser {
       case TokenType.GREAT: op = '>'; break;
       case TokenType.DGREAT: op = '>>'; break;
       case TokenType.LESS: op = '<'; break;
-      case TokenType.HEREDOC: op = '<<'; break;
-      case TokenType.HERESTRING: op = '<<<'; break;
+      case TokenType.HEREDOC:
+      case TokenType.HERESTRING: {
+        const [, descriptor, operator] = /^(\d*)(<<<?)$/.exec(tok.value)!;
+        fd = descriptor === '' ? undefined : parseInt(descriptor);
+        op = operator as RedirectionOp;
+        break;
+      }
       case TokenType.LESSAND: op = '<&'; break;
       case TokenType.GREATAND: {
-        // GREATAND can be: >&, 2>&1, 1>&2, etc.
-        const gaMatch = tok.value.match(/^(\d+)>&(\d+|-)$/);
-        if (gaMatch) {
-          fd = parseInt(gaMatch[1]);
-          op = '>&';
-          const target = makeLiteralWord(gaMatch[2], pos);
-          return makeRedirection(op, target, fd, pos);
-        }
+        const [, descriptor, source] = /^(\d*)>&(\d+-?|-)?$/.exec(tok.value)!;
         op = '>&';
+        fd = descriptor === '' ? undefined : parseInt(descriptor);
+        if (source !== undefined) return makeRedirection(op, makeLiteralWord(source, pos), fd, pos);
         break;
       }
       case TokenType.REDIR_OP: {
-        const operator = /^(\d*)(&>>|&>|>\||<&|<)(\d+|-)?$/.exec(tok.value);
+        const operator = /^(\d*)(&>>|&>|>\||<&|<>|<)(\d+-?|-)?$/.exec(tok.value);
         if (operator === null) throw new ParserError(`Unsupported redirection '${tok.value}'`, pos);
         fd = operator[1] === '' ? undefined : parseInt(operator[1]);
         op = operator[2] as RedirectionOp;
@@ -866,9 +924,18 @@ export class BashParser {
         throw new ParserError(`Expected redirection operator, got '${tok.value}'`, pos);
     }
 
+    if (this.dialect === 'dash' && (op === '>&' || op === '<&') && this.check(TokenType.WORD) && !/^(?:\d+-?|-)$/.test(this.peek().value)) {
+      throw new ParserError('Bad fd number', pos, { token: tok, dash: 'Bad fd number' });
+    }
+
     if (!this.isWordToken()) throw this.unexpected(this.peek());
+    const hereDocument = op === '<<' ? this.peek().hereDocument : undefined;
     const target = this.parseWord();
-    return makeRedirection(op, target, fd, pos);
+    const redirection = {
+      ...makeRedirection(op, target, fd, pos),
+      ...(tok.descriptorVariable === undefined ? {} : { descriptorVariable: tok.descriptorVariable }),
+    };
+    return hereDocument === undefined ? redirection : { ...redirection, hereDocument };
   }
 
   private parseTrailingRedirections(): Redirection[] {

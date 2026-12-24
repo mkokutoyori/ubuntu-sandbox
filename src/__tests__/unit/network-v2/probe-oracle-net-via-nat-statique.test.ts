@@ -80,14 +80,14 @@ describe('Oracle Net a travers un NAT statique', () => {
   it('TEMOIN — depuis le LAN, l\'adresse interne marche', async () => {
     const { inside } = await buildLab();
     const out = String(await inside.executeCommand(`echo "SELECT 1 FROM dual;" | sqlplus -S system/oracle@${ORACLE_IP}:1521/ORCL`));
-    expect(out).toContain('1 row selected.');
+    expect(out).toMatch(/-{10}\s+1\b/);
   });
 
   it('depuis l\'exterieur, l\'adresse globale du NAT statique marche', async () => {
     const { outside } = await buildLab();
     const out = String(await outside.executeCommand(`echo "SELECT 1 FROM dual;" | sqlplus -S system/oracle@${ORACLE_PUBLIC_IP}:1521/ORCL`));
     expect(out).not.toContain('ORA-12545');
-    expect(out).toContain('1 row selected.');
+    expect(out).toMatch(/-{10}\s+1\b/);
   });
 
   it('la session passe par le routeur : le NAT compte la traduction', async () => {
@@ -102,13 +102,13 @@ describe('Oracle Net a travers un NAT statique', () => {
     const { outside } = await buildLab(false);
     const out = String(await outside.executeCommand(`echo "SELECT 1 FROM dual;" | sqlplus -S system/oracle@${ORACLE_PUBLIC_IP}:1521/ORCL`));
     expect(out).not.toContain('ORA-12547');
-    expect(out).toContain('1 row selected.');
+    expect(out).toMatch(/-{10}\s+1\b/);
   });
 
   it('une adresse publique que personne ne traduit n\'aboutit pas', async () => {
     const { outside } = await buildLab();
     const out = String(await outside.executeCommand(`echo "SELECT 1 FROM dual;" | sqlplus -S system/oracle@${UNMAPPED_PUBLIC_IP}:1521/ORCL`));
     expect(out).toMatch(/ORA-12170|ORA-12541|ORA-12545/);
-    expect(out).not.toContain('1 row selected.');
+    expect(out).not.toMatch(/-{10}\s+1\b/);
   });
 });

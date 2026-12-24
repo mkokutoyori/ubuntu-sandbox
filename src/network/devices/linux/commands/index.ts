@@ -17,12 +17,18 @@ export type { LinuxCommandContext } from './LinuxCommandContext';
 export { LinuxCommandRegistry } from './LinuxCommandRegistry';
 
 import type { LinuxCommand } from './LinuxCommand';
+import {
+  chageCommand, chfnCommand, chgpasswdCommand, chshCommand, gpasswdCommand, groupaddCommand, groupdelCommand, groupmemsCommand, groupmodCommand,
+  grpckCommand, grpconvCommand, grpunconvCommand, newusersCommand, passwdCommand, pwckCommand, pwconvCommand, pwunconvCommand, useraddCommand,
+  userdelCommand, usermodCommand, vigrCommand, vipwCommand,
+} from './iam/ShadowToolCommands';
 import { sysctlCommand } from './net/Sysctl';
 import { arpCommand } from './net/Arp';
 import { ifconfigCommand } from './net/Ifconfig';
 import { pingCommand, ping6Command } from './net/Ping';
 import { tracerouteCommand, traceroute6Command } from './net/Traceroute';
 import { radvdCommand } from './net/Radvd';
+import { postconfCommand } from './net/mail/Postconf';
 import { ethtoolCommand } from './net/Ethtool';
 import { routeCommand } from './net/Route';
 import { digCommand } from './dns/Dig';
@@ -36,8 +42,22 @@ import { namedCheckconfCommand } from './dns/NamedCheckconf';
 import { namedCheckzoneCommand } from './dns/NamedCheckzone';
 import { rndcCommand } from './dns/Rndc';
 import { nmapCommand } from './net/Nmap';
+import { npingCommand } from './net/Nping';
+import { smbclientCommand } from './net/Smbclient';
+import { xfreerdpCommand } from './net/Xfreerdp';
 import { hping3Command } from './net/Hping3';
 import { snmpwalkCommand } from './net/Snmpwalk';
+import { snmpgetCommand, snmpgetnextCommand } from './net/Snmpget';
+import { snmptrapCommand, snmpinformCommand } from './net/Snmptrap';
+import { snmptrapdCommand } from './net/Snmptrapd';
+import { snmpsetCommand, snmpbulkgetCommand, snmpbulkwalkCommand, snmpstatusCommand, snmptableCommand, snmpdeltaCommand } from './net/SnmpClients';
+import { snmpdCommand } from './net/Snmpd';
+import { macchangerCommand } from './net/Macchanger';
+import { wgCommand } from './net/Wg';
+import { wgQuickCommand } from './net/WgQuick';
+import { dotlockfileCommand } from './system/DotLockfile';
+import { aideCommand } from './iam/Aide';
+import { googleAuthenticatorCommand, oathtoolCommand } from './iam/OneTimePasswords';
 import { ldapsearchCommand } from './net/Ldapsearch';
 import { kdestroyCommand, kinitCommand, klistCommand } from './net/Kinit';
 import { curlCommand } from './net/Curl';
@@ -66,6 +86,11 @@ import { netstatCommand } from './net/Netstat';
 import { ncCommand } from './net/Nc';
 import { tcCommand } from './net/Tc';
 import { radtestCommand } from './net/Radtest';
+import { radclientCommand } from './net/Radclient';
+import { radwhoCommand } from './net/Radwho';
+import { radminCommand } from './net/Radmin';
+import { radsniffCommand } from './net/Radsniff';
+import { freeradiusCommand } from './net/Freeradius';
 import { tcpdumpCommand } from './net/Tcpdump';
 import { tcpreplayCommand } from './net/Tcpreplay';
 import { arpingCommand } from './net/Arping';
@@ -85,18 +110,10 @@ import { fail2banClientCommand } from './net/Fail2banClient';
 import { iptablesCommand } from './net/Iptables';
 import { ipsetCommand } from './net/Ipset';
 import { ip6tablesCommand } from './net/Ip6tables';
-import { chageCommand } from './iam/Chage';
-import { useraddCommand } from './iam/Useradd';
 import { adduserCommand, addgroupCommand } from './iam/Adduser';
-import { usermodCommand } from './iam/Usermod';
-import { userdelCommand } from './iam/Userdel';
-import { deluserCommand } from './iam/Deluser';
-import { groupaddCommand, groupmodCommand, groupdelCommand } from './iam/Group';
+import { delgroupCommand, deluserCommand } from './iam/Deluser';
 import { faillockCommand } from './iam/Faillock';
-import { passwdCommand } from './iam/Passwd';
 import { lastlogCommand } from './iam/Lastlog';
-import { pwckCommand } from './iam/Pwck';
-import { grpckCommand } from './iam/Grpck';
 import { visudoCommand } from './iam/Visudo';
 import { ausearchCommand } from './audit/Ausearch';
 import { aureportCommand } from './audit/Aureport';
@@ -108,12 +125,13 @@ import { ausyscallCommand } from './audit/Ausyscall';
 import { aulastCommand } from './audit/Aulast';
 import { aulastlogCommand } from './audit/Aulastlog';
 import { logrotateCommand } from './system/Logrotate';
-import { rebootCommand } from './system/Reboot';
 import { dmesgCommand } from './system/Dmesg';
 import { ufwCommand } from './system/Ufw';
 import { chownCommand } from './fs/Chown';
 import { chgrpCommand } from './fs/Chgrp';
 import { chattrCommand, lsattrCommand } from './fs/Chattr';
+import { getcapCommand, setcapCommand } from './system/FileCapabilityTools';
+import { dpkgStatoverrideCommand } from './system/DpkgStatoverride';
 import { truncateCommand } from './fs/Truncate';
 import { ddCommand } from './fs/Dd';
 import { fallocateCommand } from './fs/Fallocate';
@@ -140,6 +158,7 @@ import { uptimeCommand } from './system/Uptime';
 import { unameCommand } from './system/Uname';
 import { hostnamectlCommand } from './system/Hostnamectl';
 import { systemdId128Command } from './system/SystemdId128';
+import { hwclockCommand } from './system/Hwclock';
 import { timedatectlCommand } from './system/Timedatectl';
 import { localectlCommand } from './system/Localectl';
 import { chronycCommand } from './system/Chronyc';
@@ -153,8 +172,17 @@ import { fuserCommand } from './system/Fuser';
 import { psCommand } from './system/Ps';
 import { aptCacheCommand } from './system/AptCache';
 import { aptCommand, aptGetCommand } from './system/Apt';
-import { dpkgCommand } from './system/Dpkg';
-import { newgrpCommand } from './iam/Newgrp';
+import { dumpe2fsCommand, e2labelCommand, tune2fsCommand } from './fs/Ext4Tools';
+import { fstrimCommand } from './fs/Fstrim';
+import { systemdTmpfilesCommand } from './system/SystemdTmpfiles';
+import { systemdUserSessionsCommand } from './system/SystemdUserSessions';
+import { pamAuthUpdateCommand } from './system/PamAuthUpdate';
+import { aptCheckCommand } from './system/AptCheck';
+import { aptConfigCommand, aptHelperCommand } from './system/AptConfig';
+import { aptMarkCommand } from './system/AptMark';
+import { dpkgCommand, dpkgQueryCommand } from './system/Dpkg';
+import { unattendedUpgradeCommand } from './system/UnattendedUpgrade';
+import { newgrpCommand, sgCommand } from './iam/Newgrp';
 import { tracepathCommand } from './net/Tracepath';
 import { mtrCommand } from './net/MtrReport';
 import { conntrackCommand } from './net/Conntrack';
@@ -181,6 +209,7 @@ export {
   tracerouteCommand,
   traceroute6Command,
   radvdCommand,
+  postconfCommand,
   ethtoolCommand,
   routeCommand,
   ipCommand,
@@ -195,8 +224,30 @@ export {
   readDhcpLeaseFile,
   isDhcpLeasePath,
   nmapCommand,
+  npingCommand,
+  smbclientCommand,
+  xfreerdpCommand,
   hping3Command,
   snmpwalkCommand,
+  snmpgetCommand,
+  snmpgetnextCommand,
+  snmptrapCommand,
+  snmptrapdCommand,
+  snmpdCommand,
+  macchangerCommand,
+  wgCommand,
+  wgQuickCommand,
+  googleAuthenticatorCommand,
+  oathtoolCommand,
+  aideCommand,
+  dotlockfileCommand,
+  snmpsetCommand,
+  snmpbulkgetCommand,
+  snmpbulkwalkCommand,
+  snmpstatusCommand,
+  snmptableCommand,
+  snmpdeltaCommand,
+  snmpinformCommand,
   ldapsearchCommand,
   kinitCommand,
   klistCommand,
@@ -229,6 +280,11 @@ export {
   ncCommand,
   tcCommand,
   radtestCommand,
+  radclientCommand,
+  radwhoCommand,
+  radminCommand,
+  radsniffCommand,
+  freeradiusCommand,
   tcpdumpCommand,
   tcpreplayCommand,
   arpingCommand,
@@ -248,20 +304,33 @@ export {
   ipsetCommand,
   ip6tablesCommand,
   chageCommand,
+  gpasswdCommand,
   useraddCommand,
   adduserCommand,
   addgroupCommand,
   usermodCommand,
   userdelCommand,
   deluserCommand,
+  delgroupCommand,
   groupaddCommand,
   groupmodCommand,
   groupdelCommand,
   faillockCommand,
   passwdCommand,
   lastlogCommand,
+  chfnCommand,
+  chshCommand,
+  chgpasswdCommand,
+  groupmemsCommand,
+  newusersCommand,
   pwckCommand,
   grpckCommand,
+  pwconvCommand,
+  pwunconvCommand,
+  grpconvCommand,
+  grpunconvCommand,
+  vipwCommand,
+  vigrCommand,
   visudoCommand,
   ausearchCommand,
   aureportCommand,
@@ -273,13 +342,15 @@ export {
   aulastCommand,
   aulastlogCommand,
   logrotateCommand,
-  rebootCommand,
   dmesgCommand,
   ufwCommand,
   chownCommand,
   chgrpCommand,
   chattrCommand,
   lsattrCommand,
+  getcapCommand,
+  setcapCommand,
+  dpkgStatoverrideCommand,
   truncateCommand,
   ddCommand,
   fallocateCommand,
@@ -310,6 +381,7 @@ export {
   hostnamectlCommand,
   systemdId128Command,
   timedatectlCommand,
+  hwclockCommand,
   localectlCommand,
   chronycCommand,
   ntpqCommand,
@@ -323,8 +395,22 @@ export {
   aptCacheCommand,
   aptCommand,
   aptGetCommand,
+  aptConfigCommand,
+  aptHelperCommand,
+  aptCheckCommand,
+  pamAuthUpdateCommand,
+  systemdUserSessionsCommand,
+  systemdTmpfilesCommand,
+  fstrimCommand,
+  dumpe2fsCommand,
+  tune2fsCommand,
+  e2labelCommand,
   dpkgCommand,
+  aptMarkCommand,
+  dpkgQueryCommand,
+  unattendedUpgradeCommand,
   newgrpCommand,
+  sgCommand,
   tracepathCommand,
   mtrCommand,
   conntrackCommand,
@@ -365,6 +451,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   tracerouteCommand,
   traceroute6Command,
   radvdCommand,
+  postconfCommand,
   ethtoolCommand,
   routeCommand,
   ipCommand,
@@ -377,8 +464,30 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   rndcCommand,
   dhclientCommand,
   nmapCommand,
+  npingCommand,
+  smbclientCommand,
+  xfreerdpCommand,
   hping3Command,
   snmpwalkCommand,
+  snmpgetCommand,
+  snmpgetnextCommand,
+  snmptrapCommand,
+  snmptrapdCommand,
+  snmpdCommand,
+  macchangerCommand,
+  wgCommand,
+  wgQuickCommand,
+  googleAuthenticatorCommand,
+  oathtoolCommand,
+  aideCommand,
+  dotlockfileCommand,
+  snmpsetCommand,
+  snmpbulkgetCommand,
+  snmpbulkwalkCommand,
+  snmpstatusCommand,
+  snmptableCommand,
+  snmpdeltaCommand,
+  snmpinformCommand,
   ldapsearchCommand,
   kinitCommand,
   klistCommand,
@@ -411,6 +520,11 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   ncCommand,
   tcCommand,
   radtestCommand,
+  radclientCommand,
+  radwhoCommand,
+  radminCommand,
+  radsniffCommand,
+  freeradiusCommand,
   tcpdumpCommand,
   tcpreplayCommand,
   arpingCommand,
@@ -430,20 +544,33 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   ipsetCommand,
   ip6tablesCommand,
   chageCommand,
+  gpasswdCommand,
   useraddCommand,
   adduserCommand,
   addgroupCommand,
   usermodCommand,
   userdelCommand,
   deluserCommand,
+  delgroupCommand,
   groupaddCommand,
   groupmodCommand,
   groupdelCommand,
   faillockCommand,
   passwdCommand,
   lastlogCommand,
+  chfnCommand,
+  chshCommand,
+  chgpasswdCommand,
+  groupmemsCommand,
+  newusersCommand,
   pwckCommand,
   grpckCommand,
+  pwconvCommand,
+  pwunconvCommand,
+  grpconvCommand,
+  grpunconvCommand,
+  vipwCommand,
+  vigrCommand,
   visudoCommand,
   ausearchCommand,
   aureportCommand,
@@ -455,13 +582,15 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   aulastCommand,
   aulastlogCommand,
   logrotateCommand,
-  rebootCommand,
   dmesgCommand,
   ufwCommand,
   chownCommand,
   chgrpCommand,
   chattrCommand,
   lsattrCommand,
+  getcapCommand,
+  setcapCommand,
+  dpkgStatoverrideCommand,
   truncateCommand,
   ddCommand,
   fallocateCommand,
@@ -492,6 +621,7 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   hostnamectlCommand,
   systemdId128Command,
   timedatectlCommand,
+  hwclockCommand,
   localectlCommand,
   chronycCommand,
   ntpqCommand,
@@ -505,8 +635,22 @@ export const CORE_LINUX_COMMANDS: readonly LinuxCommand[] = [
   aptCacheCommand,
   aptCommand,
   aptGetCommand,
+  aptConfigCommand,
+  aptHelperCommand,
+  aptCheckCommand,
+  pamAuthUpdateCommand,
+  systemdUserSessionsCommand,
+  systemdTmpfilesCommand,
+  fstrimCommand,
+  dumpe2fsCommand,
+  tune2fsCommand,
+  e2labelCommand,
   dpkgCommand,
+  aptMarkCommand,
+  dpkgQueryCommand,
+  unattendedUpgradeCommand,
   newgrpCommand,
+  sgCommand,
   tracepathCommand,
   mtrCommand,
   conntrackCommand,

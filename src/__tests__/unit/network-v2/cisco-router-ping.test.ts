@@ -80,8 +80,8 @@ describe('Group 2: Router ping to directly connected host', () => {
     await r1.executeCommand('no shutdown');
     await r1.executeCommand('end');
 
-    await pc1.executeCommand('ifconfig eth0 192.168.1.10 netmask 255.255.255.0');
-    await pc1.executeCommand('ip route add default via 192.168.1.1');
+    await pc1.executeCommand('sudo ifconfig eth0 192.168.1.10 netmask 255.255.255.0');
+    await pc1.executeCommand('sudo ip route add default via 192.168.1.1');
 
     const out = await r1.executeCommand('ping 192.168.1.10');
     // Cisco-style output: "Success rate is 100 percent"
@@ -99,8 +99,8 @@ describe('Group 2: Router ping to directly connected host', () => {
     await r1.executeCommand('no shutdown');
     await r1.executeCommand('end');
 
-    await pc1.executeCommand('ifconfig eth0 192.168.1.10 netmask 255.255.255.0');
-    await pc1.executeCommand('ip route add default via 192.168.1.1');
+    await pc1.executeCommand('sudo ifconfig eth0 192.168.1.10 netmask 255.255.255.0');
+    await pc1.executeCommand('sudo ip route add default via 192.168.1.1');
 
     const out = await r1.executeCommand('ping 192.168.1.10');
     // Should contain standard Cisco ping format
@@ -135,12 +135,12 @@ describe('Group 2: Router ping to directly connected host', () => {
     await r1.executeCommand('no shutdown');
     await r1.executeCommand('end');
 
-    await pc1.executeCommand('ifconfig eth0 192.168.1.10 netmask 255.255.255.0');
-    await pc1.executeCommand('ip route add default via 192.168.1.1');
+    await pc1.executeCommand('sudo ifconfig eth0 192.168.1.10 netmask 255.255.255.0');
+    await pc1.executeCommand('sudo ip route add default via 192.168.1.1');
 
     const out = await pc1.executeCommand('ping -c 1 192.168.1.1');
     expect(out).toContain('1 received');
-    expect(out).toContain('0% packet loss');
+    expect(out).toMatch(/(?<![0-9])0% packet loss/);
   });
 });
 

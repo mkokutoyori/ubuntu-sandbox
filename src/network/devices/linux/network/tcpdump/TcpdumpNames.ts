@@ -7,6 +7,7 @@ export interface CaptureNames {
   serviceName(port: number, protocol: 'tcp' | 'udp'): string | null;
   protocolNumber(name: string): number | null;
   protocolName(number: number): string | null;
+  rpcName?(number: number): string | null;
   networkNumber(name: string): string | null;
   etherName(mac: string): string | null;
   hostAddress(name: string): Promise<string | null>;
@@ -41,6 +42,10 @@ const OUI_NAMES: ReadonlyMap<number, string> = new Map([
   [0x00e004, 'PMC-Sierra'],
   [0xd0f0db, 'Ericsson'],
 ]);
+
+export function ouiName(oui: number): string {
+  return OUI_NAMES.get(oui) ?? 'Unknown';
+}
 
 const BROADCAST_MAC = 'ff:ff:ff:ff:ff:ff';
 
@@ -88,13 +93,17 @@ export class CaptureNamer implements AddressNames {
     return this.names.protocolName(number);
   }
 
+  rpc(number: number): string | null {
+    return this.names.rpcName?.(number) ?? null;
+  }
+
   ether(mac: string): string {
     const lower = mac.toLowerCase();
     if (lower === BROADCAST_MAC) return 'Broadcast';
     const named = this.names.etherName(lower);
     if (named !== null) return named;
     const oui = parseInt(lower.split(':').slice(0, 3).join(''), 16);
-    return `${lower} (oui ${OUI_NAMES.get(oui) ?? 'Unknown'})`;
+    return `${lower} (oui ${ouiName(oui)})`;
   }
 }
 

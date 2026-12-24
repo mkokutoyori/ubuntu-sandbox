@@ -30,7 +30,7 @@ interface FsDevice {
 
 export class OracleManagedRecovery {
   private subs: Unsubscribe[] = [];
-  private readonly recus = new Map<string, Array<{ name: string; sequence: number; scn: number }>>();
+  private readonly recus = new Map<string, Array<{ name: string; sequence: number; scn: number; firstScn?: number }>>();
 
   constructor(
     private readonly bus: IEventBus,
@@ -42,7 +42,7 @@ export class OracleManagedRecovery {
       this.bus.subscribe('oracle.standby.redo-received', (e) => {
         const file = this.recus.get(e.payload.deviceId) ?? [];
         file.push({
-          name: e.payload.name, sequence: e.payload.sequence, scn: e.payload.scn,
+          name: e.payload.name, sequence: e.payload.sequence, scn: e.payload.scn, firstScn: e.payload.firstScn,
         });
         this.recus.set(e.payload.deviceId, file);
         this.appliquer(e.payload.deviceId);
@@ -63,21 +63,24 @@ export class OracleManagedRecovery {
     const db = this.ctx.resolveDatabase(deviceId);
     const dev = this.ctx.resolveDevice(deviceId) as unknown as FsDevice | null;
     if (!db || !dev || !db.instance.managedRecoveryActive) return;
+    const floor = db.instance.appliedRedoScn;
     const attente = (this.recus.get(deviceId) ?? [])
-      .filter(j => j.sequence > db.instance.appliedSequence)
-      .sort((a, b) => a.sequence - b.sequence);
+      .filter(j => (j.name.endsWith('.srl') ? j.scn > floor : db.instance.standbyScn === null ? j.sequence > db.instance.appliedSequence : j.scn > db.instance.standbyScn))
+      .sort((a, b) => a.scn - b.scn);
     for (const journal of attente) {
+      if (!db.instance.redoFollowsOn(journal)) return;
       const corps = dev.readFileAsOracle?.(journal.name) ?? dev.readFileForEditor?.(journal.name);
       if (!corps) continue;
-      this.appliquerUnJournal(db, dev, corps);
-      db.instance.noteRedoApplied(journal.sequence, journal.scn);
+      this.appliquerUnJournal(db, dev, corps, db.instance.appliedRedoScn);
+      if (journal.name.endsWith('.srl')) db.instance.noteStandbyRedoApplied(journal.scn);
+      else db.instance.noteRedoApplied(journal.sequence, journal.scn, journal.name);
     }
   }
 
-  private appliquerUnJournal(db: OracleDatabase, dev: FsDevice, corps: string): void {
+  private appliquerUnJournal(db: OracleDatabase, dev: FsDevice, corps: string, floor: number): void {
     const storage = db.storage as OracleStorage;
     const image = parseBackupPieceImage(corps);
-    const vecteurs: RedoRecord[] = parseRedoStream(corps);
+    const vecteurs: RedoRecord[] = parseRedoStream(corps).filter((record) => record.scn > floor);
     const parChemin = image?.datafiles ?? {};
     for (const ts of storage.getAllTablespaces()) {
       if (ts.type === 'TEMPORARY' || ts.encrypted) continue;

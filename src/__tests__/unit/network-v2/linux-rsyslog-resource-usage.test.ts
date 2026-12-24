@@ -39,10 +39,10 @@ async function lab(): Promise<{ server: LinuxServer; client: LinuxPC; executor: 
   server.powerOn();
   client.powerOn();
   new Cable('wire').connect(server.getPort('eth0')!, client.getPort('eth0')!);
-  await server.executeCommand('ip addr add 192.168.50.1/24 dev eth0');
-  await server.executeCommand('ip link set eth0 up');
-  await client.executeCommand('ip addr add 192.168.50.2/24 dev eth0');
-  await client.executeCommand('ip link set eth0 up');
+  await server.executeCommand('sudo ip addr add 192.168.50.1/24 dev eth0');
+  await server.executeCommand('sudo ip link set eth0 up');
+  await client.executeCommand('sudo ip addr add 192.168.50.2/24 dev eth0');
+  await client.executeCommand('sudo ip link set eth0 up');
   await server.executeCommand(`printf '${CONFIG.replace(/'/g, "'\\''")}\\n' > /etc/rsyslog.d/40-test.conf`);
   await server.executeCommand('systemctl restart rsyslog');
   return { server, client, executor: (server as unknown as { executor: LinuxCommandExecutor }).executor };

@@ -40,8 +40,8 @@ function buildLab(): Lab {
 }
 
 async function configureLab(lab: Lab): Promise<void> {
-  await lab.attacker.executeCommand(`ifconfig eth0 ${ATTACKER_IP} netmask 255.255.255.0`);
-  await lab.attacker.executeCommand(`ip route add default via ${R1_NEAR_IP}`);
+  await lab.attacker.executeCommand(`sudo ifconfig eth0 ${ATTACKER_IP} netmask 255.255.255.0`);
+  await lab.attacker.executeCommand(`sudo ip route add default via ${R1_NEAR_IP}`);
 
   await lab.r1.executeCommand('enable');
   await lab.r1.executeCommand('configure terminal');
@@ -54,8 +54,8 @@ async function configureLab(lab: Lab): Promise<void> {
   await lab.r1.executeCommand('no shutdown');
   await lab.r1.executeCommand('end');
 
-  await lab.target.executeCommand(`ifconfig eth0 ${TARGET_IP} netmask 255.255.255.0`);
-  await lab.target.executeCommand(`ip route add default via ${R1_FAR_IP}`);
+  await lab.target.executeCommand(`sudo ifconfig eth0 ${TARGET_IP} netmask 255.255.255.0`);
+  await lab.target.executeCommand(`sudo ip route add default via ${R1_FAR_IP}`);
 }
 
 beforeEach(() => {
@@ -96,7 +96,7 @@ describe('Scénario 9 — Analyse des messages ICMP avancés avec tcpdump natif'
       // "icmp type-11 code-0 (time exceeded in-transit)".
       expect(analysis).toMatch(new RegExp(`${R1_NEAR_IP} > ${ATTACKER_IP}: ICMP time exceeded in-transit`));
       expect(analysis).toMatch(/\tIP \(tos 0x0, ttl 1, id \d+, offset 0, flags \[[^\]]+\], proto UDP \(17\), length 60\)/);
-      expect(analysis).toMatch(new RegExp(`${ATTACKER_IP}\\.\\d+ > ${TARGET_IP}\\.334\\d\\d: \\[udp sum ok\\] UDP, length 32`));
+      expect(analysis).toMatch(new RegExp(`${ATTACKER_IP}\\.\\d+ > ${TARGET_IP}\\.334\\d\\d: UDP, length 32`));
     });
 
     it('reconstitue la séquence traceroute depuis la capture : TTL croissant → Time Exceeded par saut → réponse finale', async () => {

@@ -69,7 +69,7 @@ describe('`--version` — une option que curl connaît', () => {
 
   it('n\'annonce que les protocoles réellement servis', async () => {
     const out = await cli.executeCommand('curl --version');
-    expect(out).toContain('Protocols: ftp http https');
+    expect(out).toContain('Protocols: file ftp http https');
     // Recopier la liste du vrai curl annoncerait une vingtaine de
     // schémas que la commande refuse — le décor que ce PRD retire.
     for (const absent of ['gopher', 'imap', 'ldap', 'smtp', 'telnet']) {
@@ -79,7 +79,7 @@ describe('`--version` — une option que curl connaît', () => {
 
   it('n\'annonce que les capacités réelles', async () => {
     const out = await cli.executeCommand('curl --version');
-    expect(out).toContain('Features: IPv6 libz SSL');
+    expect(out).toContain('Features: HTTP2 IPv6 libz SSL');
     for (const absent of ['HTTPS-proxy', 'TLS-SRP', 'UnixSockets', 'brotli']) {
       expect(out, absent).not.toContain(absent);
     }
@@ -127,12 +127,12 @@ describe('`--data-urlencode`', () => {
   it('n\'encode QUE la valeur d\'une paire `nom=valeur`', async () => {
     // Encoder le tout enverrait `a%3Db%20c`, que rien ne sait relire.
     expect(await cli.executeCommand('curl -s --data-urlencode "a=b c&d" http://10.0.0.2:8080/'))
-      .toContain('corps=[a=b%20c%26d]');
+      .toContain('corps=[a=b+c%26d]');
   });
 
   it('encode en entier une chaîne sans `=`', async () => {
     expect(await cli.executeCommand('curl -s --data-urlencode "b c&d" http://10.0.0.2:8080/'))
-      .toContain('corps=[b%20c%26d]');
+      .toContain('corps=[b+c%26d]');
   });
 
   it('fait un POST, comme `-d`', async () => {
@@ -157,11 +157,11 @@ describe('`-D` — écrire les en-têtes reçus', () => {
 });
 
 describe('les options encore absentes le disent toujours', () => {
-  it('`-x` reste refusée', async () => {
+  it('`-C` reste refusée', async () => {
     // Le garde-fou : ouvrir cinq portes ne doit pas faire croire que
     // les autres le sont. `--retry` et `-F` sont sorties de cette liste
     // en étant implémentées, et ce cas est tombé alors — son rôle.
-    for (const option of ['-x']) {
+    for (const option of ['-C']) {
       expect(await cli.executeCommand(`curl -s ${option} zorglub http://10.0.0.2:8080/`), option)
         .toContain(`curl: option ${option}: is not implemented in this simulator`);
     }

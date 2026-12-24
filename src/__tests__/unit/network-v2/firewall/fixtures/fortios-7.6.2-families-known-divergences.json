@@ -1,0 +1,6 @@
+{
+  "170": {
+    "command": "diagnose log kernel-stats",
+    "reason": "the counters of the kernel log queue are not kept: records leave at once and there is no queue to count"
+  }
+}

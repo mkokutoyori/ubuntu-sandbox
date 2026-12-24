@@ -9,22 +9,30 @@
  * a nested CmdSubShell, and from there "powershell" again, etc.
  */
 
+import { beforeCaret, wordEndAt } from '@/terminal/completion/caret';
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 import type { Equipment } from '@/network';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { ISubShell, SubShellResult } from './ISubShell';
 import { PromiseInputBroker as PromiseInputBrokerPS } from '@/shell/input';
 import { isRegistryPath } from '@/network/devices/windows/PSRegistryProvider';
-import { NativeCommandNeedsAsync, translateNativeAnswer, nativeNotRecognized } from '@/powershell/nativeAsync';
+import { NativeCommandNeedsAsync, PendingHostStep, PipelineStopped, translateNativeAnswer, nativeNotRecognized } from '@/powershell/nativeAsync';
 import { PWSH_BANNER } from '@/network/devices/windows/PSConstants';
 import { PSInterpreter, PSRuntimeError } from '@/powershell/interpreter/PSInterpreter';
-import { PSParserError } from '@/powershell/parser/PSParserError';
+import { ExitSignal } from '@/powershell/runtime/PSRuntime';
+import { PSParserError, renderParseFailure } from '@/powershell/parser/PSParserError';
+import { PSLexerError } from '@/powershell/lexer/PSLexerError';
 import { powershellInputIsIncomplete } from '@/powershell/lexer/PSInputCompleteness';
 import { createWindowsPSProviders } from '@/powershell/providers/WindowsPSProviders';
 import { WindowsPC } from '@/network/devices/WindowsPC';
 import type { WindowsShellSession } from '@/network/devices/windows/shell/WindowsShellSession';
-import { credentialFromValue } from '@/powershell/cmdlets/core/RemotingCmdlets';
+import type { ScriptHost } from '@/powershell/remoting/RemoteInvocation';
+import type { RemoteScript, RemoteStreamItem } from '@/powershell/runtime/PSRuntime';
+import type { PSValue } from '@/powershell/runtime/PSEnvironment';
 import { WinRmPowerShellShell } from '@/shell/adapters/WinRmPowerShellShell';
-import { makePSCredential, formatPSCredentialTable } from '@/powershell/credential/PSCredential';
+import { MSTSC_COMMAND, launchRemoteDesktop, typedLinePrompt, type CredentialPrompt } from './RemoteDesktopLaunch';
+import { openElevatedLaunch } from './ElevatedLaunch';
+import { PowerShellConsolePrograms, type ConsoleProgramOutcome } from './PowerShellConsolePrograms';
 import { qualifiedLocation } from '@/powershell/runtime/PSPathInfo';
 import type { ParameterValueKind } from '@/powershell/cmdlets/ICmdlet';
 import { scanWords, type WordScan } from '@/terminal/completion/words';
@@ -49,12 +57,16 @@ import { completeProviderPath, type ProviderPathSources } from './PowerShellProv
  */
 export const CONTINUATION_PROMPT = '>> ';
 
+type CommandProgress =
+  | { readonly kind: 'done'; readonly text: string | null; readonly exits?: boolean }
+  | { readonly kind: 'console'; readonly step: NativeCommandNeedsAsync };
+
 const ACTION_PREFERENCES = ['Continue', 'Ignore', 'Inquire', 'SilentlyContinue', 'Stop', 'Suspend'] as const;
 const ACTION_PREFERENCE_PARAMETERS: ReadonlySet<string> = new Set(['erroraction', 'warningaction', 'informationaction']);
 
 const POWERSHELL_WORDS: WordScan = { quotes: ["'", '"'], breakers: '|;&({', separators: ',>', escape: '`' };
 
-export class PowerShellSubShell implements ISubShell {
+export class PowerShellSubShell implements ISubShell, ScriptHost {
   readonly kind = 'powershell';
   readonly connection = 'subshell' as const;
   private interp: PSInterpreter;
@@ -70,6 +82,7 @@ export class PowerShellSubShell implements ISubShell {
    */
   private session: WindowsShellSession | null = null;
   private userPromptText: string | null = null;
+  private hostPid: number | undefined;
 
   private constructor(device: Equipment) {
     this.device = device;
@@ -102,6 +115,8 @@ export class PowerShellSubShell implements ISubShell {
   ): { subShell: PowerShellSubShell; banner: string[] } {
     const subShell = new PowerShellSubShell(device);
     subShell.session = opts?.session ?? null;
+    const profile = subShell.session?.env.get('USERPROFILE');
+    if (profile !== undefined) subShell.interp.adoptUserProfile(profile);
     // Prefer the caller-provided cwd (per-terminal session); fall back to
     // the device's shared cwd so legacy call sites still work.
     if (opts?.initialCwd && !subShell.session) (device as unknown as { setCwd(p: string): void }).setCwd(opts.initialCwd);
@@ -110,6 +125,10 @@ export class PowerShellSubShell implements ISubShell {
     // Wire Test-Path to filesystem + registry
     subShell.interp.testPathHook = (path: string) => subShell.devicePathExists(path);
     subShell.interp.historyHook = () => subShell.commandHistory;
+    if (device instanceof WindowsPC) {
+      subShell.hostPid = device.beginPowerShellHost();
+      subShell.interp.setVariable('PID', subShell.hostPid);
+    }
     return {
       subShell,
       banner: PWSH_BANNER.split('\n'),
@@ -191,14 +210,12 @@ export class PowerShellSubShell implements ISubShell {
     const afterFinalBacktick = /`\s+$/.test(command) ? command.slice(command.trimEnd().length) : '';
 
     if (trimmed.toLowerCase() === 'exit') {
+      if (this.device instanceof WindowsPC) this.device.endPowerShellHost(true, this.hostPid);
       return { output: [], exit: true, prompt: this.getPrompt() };
     }
 
     const readHostHit = await this.tryReadHostIntercept(trimmed);
     if (readHostHit) return readHostHit;
-
-    const getCredentialHit = await this.tryGetCredentialIntercept(trimmed);
-    if (getCredentialHit) return getCredentialHit;
 
     const effective = await this.resolveEmbeddedReadHost(trimmed);
     if (effective === null) return { output: [], exit: false, prompt: this.getPrompt() };
@@ -222,9 +239,9 @@ export class PowerShellSubShell implements ISubShell {
       } as SubShellResult & { _enterCmd: boolean };
     }
 
-    const enterPsMatch = /^(?:enter-pssession|etsn)\b(.*)$/i.exec(trimmed);
-    if (enterPsMatch) {
-      return this.tryEnterPSSession(enterPsMatch[1]);
+    const mstscMatch = MSTSC_COMMAND.exec(trimmed);
+    if (mstscMatch && this.device instanceof WindowsPC) {
+      return this.openRemoteDesktop(this.device, mstscMatch[1] ?? '');
     }
 
     // cls / clear-host / clear → clear screen
@@ -237,15 +254,32 @@ export class PowerShellSubShell implements ISubShell {
     // attached. Inside the window, `device.getCwd()` and any
     // `device.executeCmdCommand(...)` delegation observe THIS terminal's
     // cwd / env (terminal_gap.md §7.x).
-    const dispatch = async (): Promise<string | null> => this.dispatchCommand(effective + afterFinalBacktick);
+    if (this.device instanceof WindowsPC) this.device.notePowerShellPrompt(this.getPrompt());
+    const shown: string[] = [];
+    if (this.device instanceof WindowsPC) this.device.attachElevationPrompt(this.windowsPrompt(this.device, shown));
+    let progress = await this.inOwnSession(() => this.startCommand(effective + afterFinalBacktick));
+    let consoleOutcome: ConsoleProgramOutcome | null = null;
+    while (progress.kind === 'console') {
+      const { step } = progress;
+      const directory = this.session?.cwd;
+      consoleOutcome = await this.consolePrograms!.run(
+        { program: step.command, argv: step.argv, commandLine: step.commandLine, directory }, this._broker);
+      const outcome = consoleOutcome;
+      progress = await this.inOwnSession(async () => {
+        if (outcome === null) await this.settleHostStep(step);
+        else this.interp.provideNativeResult({ output: outcome.output.join('\n'), exitCode: outcome.exitCode });
+        return this.driveCommand(effective);
+      });
+    }
+    const result = progress.text;
+    const elevated = this.device instanceof WindowsPC ? this.device.takeElevatedLaunch() : null;
+    const launched = elevated !== null && this.device instanceof WindowsPC ? await openElevatedLaunch(this.device, elevated) : this.enteredShell();
 
-    const result = (this.session && this.device instanceof WindowsPC)
-      ? await this.device.runInSession(this.session, dispatch)
-      : await dispatch();
-
-    const output = (result !== null && result !== undefined && result !== '')
-      ? result.split('\n')
-      : [];
+    const output = [
+      ...shown,
+      ...(result !== null && result !== undefined && result !== '' ? result.split('\n') : []),
+      ...(launched?.output ?? []),
+    ];
 
     // Le seul endroit par lequel passe une commande PowerShell exécutée
     // sur cette machine — donc le seul où la journaliser une fois, ni
@@ -255,6 +289,20 @@ export class PowerShellSubShell implements ISubShell {
       this.device.recordPowerShellExecution(trimmed, output.join('\n'));
     }
 
+    if (progress.exits === true) {
+      if (this.device instanceof WindowsPC) this.device.endPowerShellHost(true, this.hostPid);
+      return { output, exit: true, prompt: this.getPrompt() };
+    }
+
+    if (consoleOutcome?.childShell !== undefined || consoleOutcome?.pendingInput !== undefined) {
+      const { childShell, pendingInput } = consoleOutcome;
+      return { output, exit: false, prompt: this.getPrompt(), ...(childShell === undefined ? {} : { childShell }), ...(pendingInput === undefined ? {} : { pendingInput }) };
+    }
+
+    if (launched?.childShell !== undefined) {
+      return { output, exit: false, prompt: launched.childShell.getPrompt(), childShell: launched.childShell };
+    }
+
     return {
       output,
       exit: false,
@@ -262,64 +310,140 @@ export class PowerShellSubShell implements ISubShell {
     };
   }
 
-  private async tryEnterPSSession(argsStr: string): Promise<SubShellResult> {
-    const compMatch = /-ComputerName\s+(\S+)/i.exec(argsStr);
-    const bareMatch = !compMatch ? /^\s*(\S+)/.exec(argsStr) : null;
-    const computerName = (compMatch?.[1] ?? bareMatch?.[1] ?? '').replace(/^["']|["']$/g, '');
-    const credMatch = /-Credential\s+(\S+)/i.exec(argsStr);
-
-    if (!computerName) {
-      return { output: ['Enter-PSSession : Cannot bind argument to parameter \'ComputerName\' because it is an empty string.'], exit: false, prompt: this.getPrompt() };
-    }
-    if (!(this.device instanceof WindowsPC)) {
-      return { output: [`Enter-PSSession : Connecting to remote server ${computerName} failed.`], exit: false, prompt: this.getPrompt() };
-    }
-
-    const fail = (message: string) => ({
-      output: [`Enter-PSSession : Connecting to remote server ${computerName} failed with the following error message: ${message}`],
-      exit: false,
-      prompt: this.getPrompt(),
-    });
-
-    const credential = credMatch
-      ? credentialFromValue(credMatch[1].startsWith('$') ? this.interp.getVariable(credMatch[1].slice(1)) : credMatch[1])
-      : undefined;
-    const opening = await this.device.openWinRmRunspace(computerName, credential);
-    if (opening.ok === false) return fail(opening.error);
-
-    const childShell = new WinRmPowerShellShell({
-      device: this.device, user: credential?.username ?? this.device.getUserManager().currentUser, computerName, runspace: opening.runspace,
-    });
-    return { output: [], exit: false, prompt: childShell.getPrompt(), childShell };
+  private enteredShell(): { output: string[]; childShell: WinRmPowerShellShell } | null {
+    const entered = this.device instanceof WindowsPC ? this.device.takeEnteredSession() : null;
+    return entered === null ? null : { output: [], childShell: new WinRmPowerShellShell({ device: this.device, ...entered }) };
   }
 
-  private async dispatchCommand(line: string): Promise<string | null> {
+  private windowsPrompt(device: WindowsPC, shown: string[]): CredentialPrompt {
+    const broker = this._broker;
+    return broker !== null && broker.capabilities().interactive
+      ? (prompt, secret) => (secret ? broker.password(prompt) : broker.ask(prompt))
+      : typedLinePrompt(device, shown);
+  }
+
+  private async openRemoteDesktop(device: WindowsPC, argsStr: string): Promise<SubShellResult> {
+    const shown: string[] = [];
+    const launched = await launchRemoteDesktop(device, argsStr, this.windowsPrompt(device, shown));
+    const childShell = launched.childShell;
+    return {
+      output: [...shown, ...launched.output], exit: false,
+      prompt: childShell === undefined ? this.getPrompt() : childShell.getPrompt(),
+      ...(childShell === undefined ? {} : { childShell }),
+    };
+  }
+
+  private pendingStep: PendingHostStep | null = null;
+  private runningScript = '';
+
+  setVariable(name: string, value: PSValue): void { this.interp.setVariable(name, value); }
+
+  beginScript(request: RemoteScript): RemoteStreamItem[] | null {
+    this.runningScript = request.script;
+    const begin = (): RemoteStreamItem[] | null => {
+      this.interp.beginInvocation(request);
+      return this.stepScript();
+    };
+    return this.session !== null && this.device instanceof WindowsPC ? this.device.runInSessionSync(this.session, begin) : begin();
+  }
+
+  finishScript(): Promise<RemoteStreamItem[]> {
+    const finish = async (): Promise<RemoteStreamItem[]> => {
+      for (;;) {
+        const step = this.pendingStep;
+        this.pendingStep = null;
+        if (step !== null) await this.settleHostStep(step);
+        const items = this.stepScript();
+        if (items !== null) return items;
+      }
+    };
+    return this.session !== null && this.device instanceof WindowsPC ? this.device.runInSession(this.session, finish) : finish();
+  }
+
+  private stepScript(): RemoteStreamItem[] | null {
+    try {
+      const items = this.interp.resumeInvocation();
+      if (this.device instanceof WindowsPC) this.device.recordPowerShellExecution(this.runningScript, '');
+      return items;
+    } catch (step) {
+      if (!(step instanceof PendingHostStep)) throw step;
+      this.pendingStep = step;
+      return null;
+    }
+  }
+
+  private async settleHostStep(step: unknown): Promise<boolean> {
+    if (await this.interp.settleAwaited(step)) return true;
+    if (!(step instanceof NativeCommandNeedsAsync)) return false;
     const device = this.device as unknown as {
       runProgram(commandLine: string, stdin?: string): Promise<{ output: string; exitCode: number }>;
     };
+    const answer = await device.runProgram(step.commandLine, step.stdin ?? undefined);
+    this.interp.provideNativeResult({
+      output: translateNativeAnswer(this.interp.typedCommandName(step.command), answer.output),
+      exitCode: answer.exitCode,
+      notRecognized: nativeNotRecognized(step.command, answer.output),
+    });
+    return true;
+  }
+
+  private inOwnSession<T>(work: () => Promise<T>): Promise<T> {
+    return this.session !== null && this.device instanceof WindowsPC ? this.device.runInSession(this.session, work) : work();
+  }
+
+  private async startCommand(line: string): Promise<CommandProgress> {
     try {
       this.interp.beginInteractive(line);
     } catch (e) {
-      return this.formatInterpreterError(e, line);
+      return { kind: 'done', text: this.formatInterpreterError(e, line) };
     }
+    return this.driveCommand(line);
+  }
+
+  private async driveCommand(line: string): Promise<CommandProgress> {
     for (;;) {
       try {
-        return this.interp.resumeInteractive();
+        return { kind: 'done', text: this.interp.resumeInteractive() };
       } catch (e) {
-        if (await this.interp.settleAwaited(e)) continue;
-        if (!(e instanceof NativeCommandNeedsAsync)) return this.formatInterpreterError(e, line);
-        const answer = await device.runProgram(e.commandLine, e.stdin ?? undefined);
-        this.interp.provideNativeResult({
-          output: translateNativeAnswer(this.interp.typedCommandName(e.command), answer.output),
-          exitCode: answer.exitCode,
-          notRecognized: nativeNotRecognized(e.command, answer.output),
-        });
+        if (this.runsOnConsole(e)) return { kind: 'console', step: e };
+        try {
+          if (!await this.settleHostStep(e)) {
+            const shown = this.interp.shownBeforeFailure();
+            if (e instanceof ExitSignal) return { kind: 'done', text: shown, exits: true };
+            const failure = this.formatInterpreterError(e, line);
+            return { kind: 'done', text: shown === '' ? failure : `${shown}\n${failure}` };
+          }
+        } catch (stop) {
+          if (!(stop instanceof PipelineStopped)) throw stop;
+          return { kind: 'done', text: this.interp.stopPipeline() };
+        }
       }
     }
   }
 
+  private runsOnConsole(step: unknown): step is NativeCommandNeedsAsync {
+    return this.consolePrograms !== null && step instanceof NativeCommandNeedsAsync
+      && step.stdin === null && this.consolePrograms.handles(step.command) && this.interp.awaitsBareCommand();
+  }
+
+  private consolePrograms: PowerShellConsolePrograms | null = null;
+
+  attachConsole(): void {
+    if (this.device instanceof WindowsPC) this.consolePrograms = new PowerShellConsolePrograms(this.device);
+  }
+
+  async handleInput(value: string): Promise<SubShellResult> {
+    const outcome = await this.consolePrograms?.answer(value);
+    return {
+      output: [...outcome?.output ?? []], exit: false, prompt: this.getPrompt(),
+      ...(outcome?.childShell === undefined ? {} : { childShell: outcome.childShell }),
+      ...(outcome?.pendingInput === undefined ? {} : { pendingInput: outcome.pendingInput }),
+    };
+  }
+
   private formatInterpreterError(e: unknown, source: string): string {
     if (e instanceof PSParserError) return e.renderConcise(source);
+    if (e instanceof PSLexerError) return renderParseFailure(e.reason, e.position, 1, source);
     if (e instanceof PSRuntimeError) return this.interp.describeFailure(e);
     if (e instanceof Error) return e.message;
     return String(e);
@@ -346,7 +470,19 @@ export class PowerShellSubShell implements ISubShell {
     return this.completePath(typing, positional === 'directory');
   }
 
-  completionStart(line: string): number {
+  getCompletionItems(line: string, cursor: number = line.length): readonly CompletionItem[] {
+    return this.getCompletions(beforeCaret(line, cursor)).map((text) => ({ text, kind: 'keyword' as const }));
+  }
+
+  completionEnd(line: string, cursor: number = line.length): number {
+    return wordEndAt(line, cursor);
+  }
+
+  completionStart(line: string, cursor: number = line.length): number {
+    return this.completionStartOf(beforeCaret(line, cursor));
+  }
+
+  private completionStartOf(line: string): number {
     const context = this.statementContext(line);
     return Math.max(0, scanWords(context, POWERSHELL_WORDS).typingStart - (context.length - line.length));
   }
@@ -450,7 +586,7 @@ export class PowerShellSubShell implements ISubShell {
   }
 
   dispose(): void {
-    // No resources to clean up
+    if (this.device instanceof WindowsPC) this.device.endPowerShellHost(false, this.hostPid);
   }
 
   private async resolveEmbeddedReadHost(line: string): Promise<string | null> {
@@ -497,40 +633,6 @@ export class PowerShellSubShell implements ISubShell {
       exit: false,
       prompt: this.getPrompt(),
     };
-  }
-
-  /**
-   * `Get-Credential` (PRD-Nslookup-Dig-Rndc-Runas.md §2.1.7/P13) — same
-   * subshell-level string interception as `Read-Host` above (the tree-walking
-   * interpreter has no async/interactive-broker access, so neither cmdlet
-   * has a normal `ICmdlet` — both are handled here, before the interpreter
-   * ever sees the line). Prompts for a user name (unless `-UserName`/a bare
-   * positional was given) then a masked password, and binds a real
-   * `PSCredentialValue` — not a plain string — to the target variable.
-   */
-  private async tryGetCredentialIntercept(line: string): Promise<SubShellResult | null> {
-    if (!this._broker) return null;
-    if (!this._broker.capabilities().interactive) return null;
-    const parsed = parseGetCredential(line);
-    if (!parsed) return null;
-
-    let userName = parsed.userName;
-    if (!userName) {
-      const namePrompt = parsed.message ? `${parsed.message}\nUser name:` : 'User name:';
-      const entered = await this._broker.ask(namePrompt);
-      if (entered === null) return { output: [], exit: false, prompt: this.getPrompt() };
-      userName = entered;
-    }
-
-    const password = await this._broker.password(`Password for user ${userName}:`);
-    if (password === null) return { output: [], exit: false, prompt: this.getPrompt() };
-
-    const cred = makePSCredential(userName, password);
-    if (parsed.bindTo) {
-      this.interp.setVariable(parsed.bindTo, cred);
-      return { output: [], exit: false, prompt: this.getPrompt() };
-    }
-    return { output: formatPSCredentialTable(cred), exit: false, prompt: this.getPrompt() };
   }
 }
 
@@ -579,28 +681,6 @@ function parseReadHost(line: string): ParsedReadHost | null {
     if (prompt === null && !t.startsWith('-')) { prompt = t; continue; }
   }
   return { bindTo: m[1] ?? null, prompt, secure };
-}
-
-interface ParsedGetCredential {
-  bindTo: string | null;
-  userName: string | null;
-  message: string | null;
-}
-
-function parseGetCredential(line: string): ParsedGetCredential | null {
-  const m = line.match(/^\s*(?:\$([A-Za-z_][A-Za-z_0-9]*)\s*=\s*)?Get-Credential\b(.*)$/i);
-  if (!m) return null;
-  const tail = m[2].trim();
-  let userName: string | null = null;
-  let message: string | null = null;
-  const tokens = tokenizePS(tail);
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
-    if (/^-UserName$/i.test(t) && i + 1 < tokens.length) { userName = tokens[++i]; continue; }
-    if (/^-Message$/i.test(t) && i + 1 < tokens.length) { message = tokens[++i]; continue; }
-    if (i === 0 && !t.startsWith('-')) { userName = t; continue; }
-  }
-  return { bindTo: m[1] ?? null, userName, message };
 }
 
 function tokenizePS(line: string): string[] {

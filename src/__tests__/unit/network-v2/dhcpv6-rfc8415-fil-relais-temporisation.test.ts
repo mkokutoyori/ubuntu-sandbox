@@ -173,7 +173,7 @@ async function lab(scheduler?: VirtualTimeScheduler) {
   server.configurePoolReconfigure('POOL1', true);
   let now = 1_000_000;
   server.setClock(() => now);
-  await h1.executeCommand('dhclient -6 eth0');
+  await h1.executeCommand('sudo dhclient -6 eth0');
   return { h1, r1, server, advance: (ms: number) => { now += ms; } };
 }
 
@@ -280,7 +280,7 @@ describe('Reconfigure derriere un relais (§18.3.11, §19.4)', () => {
     engine.configurePoolReconfigure('POOL1', true);
     let now = 1_000_000;
     engine.setClock(() => now);
-    await h1.executeCommand('dhclient -6 eth0');
+    await h1.executeCommand('sudo dhclient -6 eth0');
     return { h1, server, engine, advance: (ms: number) => { now += ms; } };
   }
 
@@ -334,7 +334,7 @@ describe('Reconfigure depuis un serveur d hote', () => {
     await shell.processLine('Add-DhcpServerv6Scope -Prefix 2001:db8:1:: -Name LAN6');
     const v6 = dhcp.getDhcpServerRole()!.v6;
     v6.engine().configurePoolReconfigure('2001:db8:1::/64', true);
-    await c1.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
     expect(v6.reconfigure(v6.getLeases()[0].clientDuid, 'RENEW')).toBe(true);
     expect(c1.getDhcpv6ReconfigureCounters().accepted).toBe(1);
   });
@@ -351,7 +351,7 @@ describe('Reconfigure depuis un serveur d hote', () => {
     await srv.executeCommand('printf \'INTERFACESv6="eth0"\\n\' > /etc/default/isc-dhcp-server');
     await srv.executeCommand('systemctl start isc-dhcp-server6');
     srv.dhcpd6.getEngine().configurePoolReconfigure('2001:db8:1::/64', true);
-    await c1.executeCommand('dhclient -6 eth0');
+    await c1.executeCommand('sudo dhclient -6 eth0');
     expect(srv.dhcpd6.reconfigure(srv.dhcpd6.getEngine().getBindings()[0].clientDuid, 'RENEW')).toBe(true);
     expect(c1.getDhcpv6ReconfigureCounters().accepted).toBe(1);
   });

@@ -56,8 +56,8 @@ function setupNATTopology() {
 
 async function configureBasicNATRouting(topo: ReturnType<typeof setupNATTopology>) {
   // Inside PC1 (Linux)
-  await topo.inside_pc1.executeCommand('ifconfig eth0 192.168.1.10 netmask 255.255.255.0');
-  await topo.inside_pc1.executeCommand('ip route add default via 192.168.1.1');
+  await topo.inside_pc1.executeCommand('sudo ifconfig eth0 192.168.1.10 netmask 255.255.255.0');
+  await topo.inside_pc1.executeCommand('sudo ip route add default via 192.168.1.1');
 
   // Inside PC2 (Windows)
   await topo.inside_pc2.executeCommand('netsh interface ip set address "Ethernet" static 192.168.1.20 255.255.255.0 192.168.1.1');
@@ -93,8 +93,8 @@ async function configureBasicNATRouting(topo: ReturnType<typeof setupNATTopology
   await topo.r2.executeCommand('end');
 
   // Outside PC1 (Linux)
-  await topo.outside_pc1.executeCommand('ifconfig eth0 198.51.100.10 netmask 255.255.255.0');
-  await topo.outside_pc1.executeCommand('ip route add default via 198.51.100.1');
+  await topo.outside_pc1.executeCommand('sudo ifconfig eth0 198.51.100.10 netmask 255.255.255.0');
+  await topo.outside_pc1.executeCommand('sudo ip route add default via 198.51.100.1');
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -195,8 +195,8 @@ describe('Cisco and Huawei NAT/PAT Command System', () => {
 
       const pingInside = await topo.inside_pc1.executeCommand('ping -c 1 198.51.100.10');
       const pingOutside = await topo.outside_pc1.executeCommand('ping -c 1 203.0.113.10');
-      expect(pingInside).toContain('0% packet loss');
-      expect(pingOutside).toContain('0% packet loss');
+      expect(pingInside).toMatch(/(?<![0-9])0% packet loss/);
+      expect(pingOutside).toMatch(/(?<![0-9])0% packet loss/);
     });
 
     it('9. should configure static NAT with network mask (static network translation)', async () => {

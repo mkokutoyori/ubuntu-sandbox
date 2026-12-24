@@ -50,8 +50,9 @@ async function buildLab(page: Page): Promise<Lab> {
 
     return Promise.resolve()
       .then(() => attackerExec.call(attackerDev, 'sudo ip addr add 10.0.0.20/24 dev eth0'))
-      .then(() => serverExec.call(serverDev, 'ip addr add 10.0.0.10/24 dev eth0'))
+      .then(() => serverExec.call(serverDev, 'sudo ip addr add 10.0.0.10/24 dev eth0'))
       .then(() => serverExec.call(serverDev, "useradd -m alice; echo 'alice:correct-horse-battery-staple' | chpasswd"))
+      .then(() => serverExec.call(serverDev, 'apt install -y fail2ban'))
       .then(() => ({ attacker: attacker.id, server: server.id }));
   });
 }

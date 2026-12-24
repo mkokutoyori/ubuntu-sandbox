@@ -1,3 +1,5 @@
+import { isNafInterface, vdomOfNaf } from '../nat/CrossFamilySession';
+import type { FirewallDns64Settings } from '../l3/FirewallDnsServer';
 import { ShaperStore } from '../model/TrafficShaper';
 import type { AddressObject } from '../model/AddressObject';
 import type { IScheduler } from '@/events/Scheduler';
@@ -27,6 +29,7 @@ import { UserDirectory } from '../identity/UserDirectory';
 import { IpsecTunnelTable, type Phase1Tunnel, type TunnelStatus } from '../vpn/IpsecTunnelTable';
 import { CertificateStore } from '../vpn/CertificateStore';
 import { PkiPeerStore } from '../vpn/PkiPeers';
+import { OcspPolicyStore } from '../vpn/OcspPolicy';
 import { IpsecConcentratorStore } from '../vpn/IpsecConcentratorStore';
 import { seedFactoryCertificates } from '../vpn/FactoryCertificates';
 import { NetworkOsCredentialStore } from '../../router/aaa/NetworkOsCredentialStore';
@@ -38,7 +41,9 @@ export type DeploymentMode = 'nat' | 'transparent';
 export interface VdomSettings {
   opmode: DeploymentMode;
   centralNat: boolean;
+  dns64?: FirewallDns64Settings;
   tcpSessionWithoutSyn: boolean;
+  strictSourceCheck: boolean;
   asymmetricRouting: { tcp: boolean; icmp: boolean };
   manageIP?: string;
   manageMask?: string;
@@ -75,6 +80,7 @@ export interface VdomContext {
   readonly tunnels: IpsecTunnelTable;
   readonly certificates: CertificateStore;
   readonly pkiPeers: PkiPeerStore;
+  readonly ocsp: OcspPolicyStore;
   readonly ipsecConcentrators: IpsecConcentratorStore;
   readonly settings: VdomSettings;
 }
@@ -84,6 +90,7 @@ export const ROOT_VDOM = 'root';
 export interface VdomRegistryDeps {
   readonly now: () => number;
   readonly monotonicNow: () => number;
+  readonly onRoutesChanged?: (vdom: string, source: string | undefined) => void;
   readonly scheduler?: () => IScheduler;
   readonly timezone: () => TimeZone;
   readonly deviceId: string;
@@ -97,6 +104,7 @@ export interface VdomRegistryDeps {
   readonly maxGroupNesting: number;
   readonly resolveFqdn?: (fqdn: string) => readonly string[];
   readonly countryOf?: (candidate: string) => string | undefined;
+  readonly observedNames?: (candidate: string) => readonly string[];
   readonly policyNamesZones?: boolean;
   readonly predefinedAddresses?: readonly AddressObject[];
   readonly predefinedServices?: readonly ServiceObject[];
@@ -185,7 +193,7 @@ export class VdomRegistry {
   }
 
   vdomOfInterface(iface: string): string {
-    return this.interfaceOwner.get(iface) ?? ROOT_VDOM;
+    return this.interfaceOwner.get(iface) ?? (isNafInterface(iface) ? vdomOfNaf(iface) : ROOT_VDOM);
   }
 
   interfacesOf(vdom: string): readonly string[] {
@@ -205,6 +213,7 @@ export class VdomRegistry {
     const settings: VdomSettings = {
       opmode: 'nat', centralNat: false,
       tcpSessionWithoutSyn: deps.tcpSessionWithoutSyn,
+      strictSourceCheck: false,
       asymmetricRouting: { tcp: false, icmp: false },
     };
     const zones = new ZoneTable();
@@ -213,6 +222,7 @@ export class VdomRegistry {
       resolveFqdn: (fqdn) => deps.resolveFqdn?.(fqdn) ?? [],
       now: deps.now,
       countryOf: (candidate) => deps.countryOf?.(candidate),
+      observedNames: (candidate) => deps.observedNames?.(candidate) ?? [],
     });
     for (const object of deps.predefinedAddresses ?? []) objects.addAddress(object);
     for (const object of deps.predefinedServices ?? []) objects.addService(object);
@@ -229,6 +239,7 @@ export class VdomRegistry {
 
     const routes = new RouteTable({
       now: () => deps.monotonicNow(),
+      onChanged: (source) => deps.onRoutesChanged?.(name, source),
       connectedRoutes: () => deps.connectedRoutes(name),
       interfaceForDestination: (address) => deps.interfaceForDestination(name, address),
       isInterfaceUp: (iface) => deps.isInterfaceUp(iface),
@@ -260,6 +271,7 @@ export class VdomRegistry {
       policyKeyedBy: deps.policyKeyedBy,
       policyNamesZones: deps.policyNamesZones,
       implicitPolicy: deps.implicitPolicy,
+      intraZoneAllowed: (zone) => zones.getZone(zone)?.intraZoneAction === 'allow',
       applicationShift: deps.applicationShift,
       securityLevelOf: (zone) => deps.securityLevelOf(name, zone),
       interfaceHasBoundPolicy: deps.interfaceHasBoundPolicy,
@@ -311,6 +323,7 @@ export class VdomRegistry {
       }),
       certificates: buildCertificateStore(this.deps.now()),
       pkiPeers: new PkiPeerStore(),
+      ocsp: new OcspPolicyStore(),
       ipsecConcentrators: new IpsecConcentratorStore(),
       users: new UserDirectory({
         credentials: new NetworkOsCredentialStore({

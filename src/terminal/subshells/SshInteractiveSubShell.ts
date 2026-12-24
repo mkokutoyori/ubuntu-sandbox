@@ -1,3 +1,6 @@
+import { plainPrompt } from '@/bash/runtime/PromptString';
+import { connectionClosedLine } from '@/terminal/ssh/remoteTerminal';
+import type { CompletionItem } from '@/terminal/completion/sql/types';
 /**
  * SshInteractiveSubShell — real-wire interactive shell sub-shell for
  * Linux↔Linux SSH sessions.
@@ -28,15 +31,13 @@
  * challenge (`sqlplus`, RMAN, `sftp`/`ftp` sub-shells, `vim`/`nano`) — those
  * relied on the old in-memory createSessionForDevice() bypass instantiating
  * a full client-side LinuxTerminalSession with its own SqlPlusSubShell/
- * editor machinery bound directly to the remote Equipment. `sudo`/`passwd`/
- * `adduser` could reuse the same single-password broker `su` uses, but no
- * current use case exercises them here yet.
+ * editor machinery bound directly to the remote Equipment.
  *
  * Reference: BRD-SSH-SFTP.md SSH-04.
  */
 
 import {
-  bashPromptParts, formatBashPrompt, parseBashPrompt, type BashPromptParts,
+  bashPromptParts, formatBashPrompt,
 } from '@/network/devices/linux/shell/BashPrompt';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
 import type { ISubShell, SubShellResult } from './ISubShell';
@@ -46,14 +47,6 @@ import type { EditorView } from '@/network/devices/linux/editors/EditorView';
 import { matchFullScreenProgram } from '@/network/devices/linux/editors/FullScreenPrograms';
 import { installDefaultEditors } from '@/network/devices/linux/editors/registerEditors';
 import type { RemoteEditorTransport } from '@/terminal/editors/RemoteEditorController';
-
-/** Mirrors LinuxInteractionPlanner.ts's MAX_SU_ATTEMPTS (real su retries 3x). */
-const MAX_SU_ATTEMPTS = 3;
-
-/** Single-quote a value for safe use inside the remote `printf '%s\n' '<x>' | su` pipe. */
-function shQuote(value: string): string {
-  return `'${value.replace(/'/g, "'\\''")}'`;
-}
 
 export class SshInteractiveSubShell implements ISubShell {
   readonly kind = 'ssh-interactive-shell';
@@ -71,19 +64,6 @@ export class SshInteractiveSubShell implements ISubShell {
   private inFlightRun: Promise<void> | null = null;
   /** Set once Ctrl+C has been forwarded for the outstanding job. */
   private interruptSent = false;
-  /** Set while `su`'s password broker is waiting on handleInput(). */
-  /**
-   * A command the remote will only run once we hand it one password —
-   * `su` and the `sudo` family alike. `remoteCommand` is the
-   * non-interactive form the value gets piped into, so both verbs share
-   * one round trip and one retry budget.
-   */
-  private pendingSu: {
-    remoteCommand: string;
-    label: string;
-    promptText: string;
-    attemptsLeft: number;
-  } | null = null;
 
   /** Latest prompt the remote published, or null while it has published none. */
   private serverPrompt: string | null = null;
@@ -93,6 +73,7 @@ export class SshInteractiveSubShell implements ISubShell {
    * (SQL*Plus, RMAN, PowerShell, …) owns the remote's input.
    */
   private serverNested = false;
+  private serverNestedCompletion: 'readline' | 'cycling' | null = null;
 
   /**
    * The remote asked for the screen to be wiped on the last line (`cls`
@@ -111,15 +92,20 @@ export class SshInteractiveSubShell implements ISubShell {
 
   /** The remote logged us out with its own exit word. */
   private serverEndedSession = false;
+  private serverExitCode: number | undefined;
 
   /** Every line goes through here so the remote's prompt is never missed. */
   private async run(line: string) {
     const result = await this.channel.runLine(line);
     if (result.prompt) this.serverPrompt = result.prompt;
     this.serverNested = result.nested === true;
+    this.serverNestedCompletion = result.nestedCompletion ?? null;
     this.serverClearedScreen = result.clearScreen === true;
     this.serverPendingInput = result.pendingInput ?? null;
-    if (result.sessionEnded) this.serverEndedSession = true;
+    if (result.sessionEnded) {
+      this.serverEndedSession = true;
+      this.serverExitCode = result.exitCode;
+    }
     return result;
   }
 
@@ -171,7 +157,7 @@ export class SshInteractiveSubShell implements ISubShell {
           return;
         }
         this.closing = true;
-        this.onRemoteHangup?.(`Connection to ${this.remoteHost} closed.`);
+        this.onRemoteHangup?.(connectionClosedLine(this.remoteHost));
       });
     }
   }
@@ -182,6 +168,10 @@ export class SshInteractiveSubShell implements ISubShell {
   private hungUpDuringCommand = false;
 
   getPrompt(): string {
+    return plainPrompt(this.getStyledPrompt());
+  }
+
+  getStyledPrompt(): string {
     // The remote's own prompt when it published one: it knows the real
     // home (which may not be /home/<user>, or may not exist at all) and,
     // for a router, the current CLI mode. The local guess below is only
@@ -204,19 +194,38 @@ export class SshInteractiveSubShell implements ISubShell {
     return !this.serverNested && this.channel.isPosixShell();
   }
 
-  getPromptParts(): BashPromptParts | null {
-    if (!this.ownsPosixInput) return null;
-    return parseBashPrompt(this.getPrompt());
-  }
-
   /**
    * Tab candidates answered by the remote over the channel, so they
    * reflect its commands, filesystem and CLI mode. A nested hop answers
    * for its own level.
    */
-  async getCompletionsAsync(line: string): Promise<string[]> {
+  async getCompletionsAsync(line: string, cursor: number = line.length): Promise<string[]> {
     if (this.inFlight) return [];
-    return this.channel.complete(line);
+    const ticket = ++this.completionTicket;
+    const candidates = await this.channel.complete(line, cursor);
+    const detail = this.channel.lastCompletionDetail?.() ?? null;
+    if (ticket === this.completionTicket) this.detailed = detail === null ? null : { line, cursor, ...detail };
+    return candidates;
+  }
+
+  private completionTicket = 0;
+
+  private detailed: { readonly line: string; readonly cursor: number; readonly items: readonly CompletionItem[]; readonly start: number; readonly end: number } | null = null;
+
+  private detailedFor(line: string, cursor: number): typeof this.detailed {
+    return this.detailed !== null && this.detailed.line === line && this.detailed.cursor === cursor ? this.detailed : null;
+  }
+
+  getCompletionItems(line: string, cursor: number = line.length): readonly CompletionItem[] {
+    return this.detailedFor(line, cursor)?.items ?? [];
+  }
+
+  completionStart(line: string, cursor: number = line.length): number | null {
+    return this.detailedFor(line, cursor)?.start ?? null;
+  }
+
+  completionEnd(line: string, cursor: number = line.length): number {
+    return this.detailedFor(line, cursor)?.end ?? line.length;
   }
 
   /** True when `?` is a help key on this remote rather than a plain character. */
@@ -229,7 +238,8 @@ export class SshInteractiveSubShell implements ISubShell {
   }
 
   completionStyle(): 'readline' | 'cycling' {
-    return this.ownsPosixInput ? 'readline' : 'cycling';
+    if (this.ownsPosixInput) return 'readline';
+    return this.serverNested ? this.serverNestedCompletion ?? 'cycling' : 'cycling';
   }
 
   /**
@@ -273,6 +283,10 @@ export class SshInteractiveSubShell implements ISubShell {
    * a POSIX shell does, cmd.exe does not
    * (docs/PRD-SSH-Unification.md §4bis B4).
    */
+  endOfFileLine(): string | null {
+    return this.ownsPosixInput ? 'exit' : null;
+  }
+
   handleKey(e: KeyEvent): boolean {
     if (!(e.key === 'd' && e.ctrlKey)) return false;
     return this.channel.isPosixShell?.() ?? true;
@@ -327,7 +341,7 @@ export class SshInteractiveSubShell implements ISubShell {
       this.closing = true;
       this.session.disconnect();
       return {
-        output: ['logout', `Connection to ${this.remoteHost} closed.`],
+        output: [connectionClosedLine(this.remoteHost)],
         exit: true,
         prompt: '',
       };
@@ -348,46 +362,6 @@ export class SshInteractiveSubShell implements ISubShell {
     // needs no prefixing trick (unlike RemoteShellSubShell's exec channels).
     if (/^cd(\s|$)/.test(trimmed) && this.ownsPosixInput) {
       return this.handleCd(trimmed);
-    }
-
-    // su [-|-l|--login] [user]: no `-c` (that's a single non-interactive
-    // command, left to the generic path below). Real su always prompts
-    // for a password unless the caller is already root — this simulator
-    // has no client-side notion of "am I root", so we always challenge;
-    // beginSuSession() itself no-ops the check when currentUid is 0.
-    const suMatch = /^su(?:\s+(-l|--login|-))?(?:\s+(\S+))?$/.exec(trimmed);
-    if (suMatch) {
-      const login = suMatch[1] ? ' -' : '';
-      const target = suMatch[2] && suMatch[2] !== 'root' ? ` ${suMatch[2]}` : '';
-      this.pendingSu = {
-        remoteCommand: `su${login}${target}`,
-        label: 'su',
-        promptText: 'Password:',
-        attemptsLeft: MAX_SU_ATTEMPTS,
-      };
-      return {
-        output: [], exit: false, prompt: this.getPrompt(),
-        pendingInput: { kind: 'password', promptText: 'Password:' },
-      };
-    }
-
-    // `sudo …` challenges exactly like `su` does — same single password,
-    // same remote session. Leaving it out was why `sudo su` silently did
-    // nothing on a remote frame while it worked at the local console.
-    // `-n` is sudo's own "never prompt", so it stays non-interactive.
-    const sudoMatch = /^sudo\s+(?!-n\b)(.+)$/.exec(trimmed);
-    if (sudoMatch) {
-      const promptText = `[sudo] password for ${this.remoteUser}:`;
-      this.pendingSu = {
-        remoteCommand: `sudo -S ${sudoMatch[1]}`,
-        label: 'sudo',
-        promptText,
-        attemptsLeft: MAX_SU_ATTEMPTS,
-      };
-      return {
-        output: [], exit: false, prompt: this.getPrompt(),
-        pendingInput: { kind: 'password', promptText },
-      };
     }
 
     const collected: string[] = [];
@@ -425,8 +399,9 @@ export class SshInteractiveSubShell implements ISubShell {
       this.closing = true;
       this.session.disconnect();
       return {
-        output: [...output, `Connection to ${this.remoteHost} closed.`],
+        output: [...output, connectionClosedLine(this.remoteHost)],
         exit: true,
+        exitCode: this.serverExitCode,
         prompt: '',
       };
     }
@@ -453,6 +428,7 @@ export class SshInteractiveSubShell implements ISubShell {
       }
       if (result.prompt) this.serverPrompt = result.prompt;
       this.serverNested = result.nested === true;
+      this.serverNestedCompletion = result.nestedCompletion ?? null;
       this.serverClearedScreen = result.clearScreen === true;
       this.serverPendingInput = result.pendingInput ?? null;
       const merged = `${result.stdout ?? ''}${result.stderr ?? ''}`;
@@ -464,35 +440,6 @@ export class SshInteractiveSubShell implements ISubShell {
         clearScreen: this.serverClearedScreen,
         pendingInput: this.serverPendingInput ?? undefined,
       };
-    }
-
-    const su = this.pendingSu;
-    if (su) {
-      su.attemptsLeft -= 1;
-      this.inFlight = true;
-      let result;
-      try {
-        result = await this.run(`printf '%s\\n' ${shQuote(value)} | ${su.remoteCommand}`);
-      } finally {
-        this.inFlight = false;
-      }
-
-      const merged = result.stdout + result.stderr;
-      const failed = /Authentication failure|incorrect password|Sorry, try again/i.test(merged);
-      if (!failed) {
-        this.pendingSu = null;
-        const lines = merged.split('\n').filter((l) => l.length > 0);
-        return done(lines.length ? lines : [''], this.getPrompt());
-      }
-      const message = `${su.label}: Authentication failure`;
-      if (su.attemptsLeft > 0) {
-        return {
-          output: [message], exit: false, prompt: this.getPrompt(),
-          pendingInput: { kind: 'password', promptText: su.promptText },
-        };
-      }
-      this.pendingSu = null;
-      return done([message], this.getPrompt());
     }
 
     return done([''], this.getPrompt());

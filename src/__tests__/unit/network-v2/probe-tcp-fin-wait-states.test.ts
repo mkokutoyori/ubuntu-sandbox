@@ -40,12 +40,12 @@ import {
 import { TCP_TIME_WAIT_MS } from '@/network/tcp/types';
 import { TCP_DELAYED_ACK_MS } from '@/network/tcp/TcpStack';
 
-function closing(): { peer: ScriptedPeer; connection: OpenConnection; finSequence: number; received: string[] } {
+function closing(end: 'close' | 'shutdownWrite' = 'close'): { peer: ScriptedPeer; connection: OpenConnection; finSequence: number; received: string[] } {
   const peer = scriptedPeer();
   const connection = openPassive(peer);
   const received: string[] = [];
   connection.socket.onData((data) => received.push(String(data)));
-  connection.socket.close();
+  connection.socket[end]();
   expect(connection.socket.state).toBe('fin-wait-1');
   const finSequence = peer.last()!.sequence;
   return { peer, connection, finSequence, received };
@@ -76,8 +76,16 @@ describe('FIN-WAIT-1 leaves only when its FIN is acknowledged (RFC 9293 §3.10.7
     expect(connection.socket.state).toBe('time-wait');
   });
 
-  it('data from the peer is still accepted and acknowledged', () => {
-    const { peer, connection, finSequence, received } = closing();
+  it('after a close(), nobody can read the data any more: a RST answers it (RFC 1122 §4.2.2.13)', () => {
+    const { peer, finSequence, received } = closing();
+    peer.clear();
+    peer.send({ flags: 'PA', sequence: PEER_ISN + 1, acknowledgement: finSequence, payload: 'late' });
+    expect(received).toEqual([]);
+    expect(peer.last()!.flags.rst).toBe(true);
+  });
+
+  it('after a shutdown of the write side, data from the peer is still accepted and acknowledged', () => {
+    const { peer, connection, finSequence, received } = closing('shutdownWrite');
     peer.clear();
     peer.send({ flags: 'PA', sequence: PEER_ISN + 1, acknowledgement: finSequence, payload: 'late' });
     peer.advance(TCP_DELAYED_ACK_MS);

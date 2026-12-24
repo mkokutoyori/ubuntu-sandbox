@@ -1,3 +1,5 @@
+import type { HashChoice } from '@/crypto/passwords';
+import type { Errno } from '@/network/core/Errno';
 import type { PamHost } from './PamHandle';
 
 export interface PamShadowRecord {
@@ -17,6 +19,7 @@ export interface PamUserRecord {
   readonly home: string;
   readonly shell: string;
   readonly gecos: string;
+  readonly passwd?: string;
   readonly shadow: PamShadowRecord | null;
 }
 
@@ -33,6 +36,13 @@ export interface PamFileStat {
   readonly size: number;
   readonly accessTime: number;
   readonly modifyTime: number;
+  readonly uid: number;
+  readonly inode: number;
+}
+
+export interface PamFileOwner {
+  readonly uid: number;
+  readonly gid: number;
 }
 
 export interface PamAccountsPort {
@@ -41,7 +51,8 @@ export interface PamAccountsPort {
   findGroup(name: string): PamGroupRecord | null;
   findGroupByGid(gid: number): PamGroupRecord | null;
   passwordMatches(name: string, password: string): boolean;
-  setPassword(name: string, password: string): void;
+  setPassword(name: string, password: string, choice: HashChoice): void;
+  shadowReplaceable(): boolean;
   rememberedPasswordUsed(name: string, password: string, depth: number): boolean;
   rememberPassword(name: string, oldPassword: string, depth: number): void;
   groupNames(name: string): readonly string[];
@@ -54,6 +65,8 @@ export interface PamWritableFiles {
   mkdirp(path: string): void;
   listDirectory(path: string): readonly string[] | null;
   remove(path: string): void;
+  readAs(path: string, owner: PamFileOwner): { readonly content: string } | { readonly errno: Errno };
+  replaceAs(path: string, content: string, owner: PamFileOwner): Errno | null;
 }
 
 export interface PamCaller {

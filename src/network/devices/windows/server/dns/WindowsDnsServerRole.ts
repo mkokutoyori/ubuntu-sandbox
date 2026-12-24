@@ -199,6 +199,11 @@ export interface DnsPrimaryZoneChanges {
 const DNS_PORT = 53;
 const DAY_SECONDS = 86400;
 const DEFAULT_AGING_SECONDS = 7 * DAY_SECONDS;
+const RECORD_TIMESTAMP_UNIT_MS = 3_600_000;
+
+function recordTimestampOf(atMs: number): number {
+  return Math.floor(atMs / RECORD_TIMESTAMP_UNIT_MS) * RECORD_TIMESTAMP_UNIT_MS;
+}
 const UNLOADED_RETRY_SECONDS = 600;
 const WINDOWS_EDNS_PAYLOAD_SIZE = 1280;
 const GLOBAL_NAMES_ZONE = 'globalnames';
@@ -1034,7 +1039,7 @@ export class WindowsDnsServerRole {
   }
 
   private stamp(zone: Zone, rr: ResourceRecord<ResourceRecordData>): void {
-    this.timestamps.set(this.bookkeepingKey(zone, rr), this.now());
+    this.timestamps.set(this.bookkeepingKey(zone, rr), recordTimestampOf(this.now()));
   }
 
   private claimDynamic(zone: Zone, rr: ResourceRecord<ResourceRecordData>, owner: string | null): void {
@@ -1045,10 +1050,13 @@ export class WindowsDnsServerRole {
     if (stamped === undefined || this.now() >= stamped + noRefreshMs) this.stamp(zone, rr);
   }
 
+  onZoneChanged: ((zoneName: string) => void) | null = null;
+
   private zoneChanged(zone: Zone): void {
     bumpSerial(zone);
     this.persist(zone);
     this.notifyPeers(zone);
+    this.onZoneChanged?.(zone.origin);
   }
 
   private persist(zone: Zone): void {

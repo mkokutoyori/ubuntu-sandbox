@@ -107,7 +107,7 @@ function backedUpWithOneRow(): void {
 
 function restoreUntil(scn: number): string {
   return rman(
-    `SHUTDOWN IMMEDIATE;\\nSTARTUP MOUNT;\\nRESTORE DATABASE;\\nRECOVER DATABASE UNTIL SCN ${scn};\\nALTER DATABASE OPEN;`);
+    `SHUTDOWN IMMEDIATE;\\nSTARTUP MOUNT;\\nRESTORE DATABASE;\\nRECOVER DATABASE UNTIL SCN ${scn};\\nALTER DATABASE OPEN RESETLOGS;`);
 }
 
 describe('le journal archive porte des vecteurs de changement', () => {
@@ -117,7 +117,7 @@ describe('le journal archive porte des vecteurs de changement', () => {
     commit('INSERT INTO clients VALUES (7);');
     sql('ALTER SYSTEM SWITCH LOGFILE;');
 
-    const arc = lab.sh(lab.prod, `cat $(find ${ARC_DIR} -name "*.arc" | head -1)`);
+    const arc = lab.sh(lab.prod, `cat $(find ${ARC_DIR} -name "*.dbf" | head -1)`);
     expect(arc).toContain('ORACLE-BACKUP-PIECE-IMAGE');
     expect(arc).toContain('ORACLE-REDO-STREAM');
     expect(arc).toMatch(/"kind":"insert"/);
@@ -131,7 +131,7 @@ describe('le journal archive porte des vecteurs de changement', () => {
     commit('INSERT INTO clients VALUES (2);');
     sql('ALTER SYSTEM SWITCH LOGFILE;');
 
-    const arc = lab.sh(lab.prod, `cat $(find ${ARC_DIR} -name "*.arc" | head -1)`);
+    const arc = lab.sh(lab.prod, `cat $(find ${ARC_DIR} -name "*.dbf" | head -1)`);
     const stamps = [...arc.matchAll(/"scn":(\d+)/g)].map(m => Number(m[1]));
     expect(stamps.length).toBeGreaterThanOrEqual(2);
     expect(new Set(stamps).size).toBeGreaterThanOrEqual(2);
@@ -188,10 +188,11 @@ describe('UNTIL SCN s arrete a la transaction, pas au switch', () => {
     expect(ids()).toBe('1,2');
   });
 
-  it('NON-REGRESSION — sans journal archive, RECOVER refuse au lieu de mentir', () => {
+  it('NON-REGRESSION — sans journal archive et groupes en ligne reutilises, RECOVER refuse au lieu de mentir', () => {
     sql('CREATE TABLE clients (id NUMBER);');
     commit('INSERT INTO clients VALUES (1);');
     rman('BACKUP DATABASE;');
+    for (let index = 0; index < 4; index++) sql('ALTER SYSTEM SWITCH LOGFILE;');
     const out = rman(
       'SHUTDOWN IMMEDIATE;\\nSTARTUP MOUNT;\\nRESTORE DATABASE;\\nRECOVER DATABASE;');
     expect(out).toContain('RMAN-06054');

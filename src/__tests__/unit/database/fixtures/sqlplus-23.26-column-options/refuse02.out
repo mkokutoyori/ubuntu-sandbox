@@ -1,0 +1,130 @@
+=== ali
+SP2-0311: string expected but not found
+Help: https://docs.oracle.com/error-help/db/sp2-0311/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== new_v
+SP2-0317: expected symbol name is missing
+Help: https://docs.oracle.com/error-help/db/sp2-0317/
+COLUMN	 b ON
+=== old_v
+SP2-0317: expected symbol name is missing
+Help: https://docs.oracle.com/error-help/db/sp2-0317/
+COLUMN	 b ON
+=== like
+SP2-0311: string expected but not found
+Help: https://docs.oracle.com/error-help/db/sp2-0311/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== entmap
+COLUMN	 b ON
+=== fold_a
+COLUMN	 b ON
+FOLD_AFTER 1 
+=== newline fold_before
+COLUMN	 b ON
+FOLD_BEFORE 1 
+=== cle
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== clear format a5
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== format a5 clear
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== jus
+SP2-0158: unknown COLUMN JUSTIFY option ""
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== nul
+SP2-0311: string expected but not found
+Help: https://docs.oracle.com/error-help/db/sp2-0311/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== print noprint
+COLUMN	 b ON
+NOPRINT 
+=== noprint print
+COLUMN	 b ON
+PRINT 
+=== on off
+COLUMN	 b OFF
+=== heading
+SP2-0311: string expected but not found
+Help: https://docs.oracle.com/error-help/db/sp2-0311/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== format
+SP2-0311: string expected but not found
+Help: https://docs.oracle.com/error-help/db/sp2-0311/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== fold_after 1 2
+SP2-0158: unknown COLUMN option "2"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== fold_after	column b fold_after  column b
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== fold_after +3
+COLUMN	 b ON
+FOLD_AFTER 1 
+=== fold_after 1.5
+SP2-0158: unknown COLUMN option "1.5"
+Help: https://docs.oracle.com/error-help/db/sp2-0158/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+SP2-0046: COLUMN 'b' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+=== alias 'q r'
+COLUMN	 b ON
+ALIAS	 q r
+=== alias 1x
+COLUMN	 b ON
+ALIAS	 1x
+=== alias use
+COLUMN	 a ON
+ALIAS	 aa
+FORMAT	 a5
+COLUMN	 a ON
+ALIAS	 aa
+FORMAT	 a5
+SP2-0046: COLUMN 'a' not defined
+Help: https://docs.oracle.com/error-help/db/sp2-0046/
+
+	 A B
+---------- -
+	 1 x
+COLUMN	 b ON
+ALIAS	 aa
+COLUMN	 a ON
+ALIAS	 aa

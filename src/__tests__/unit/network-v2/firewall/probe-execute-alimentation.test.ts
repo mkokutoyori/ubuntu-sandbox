@@ -33,6 +33,7 @@ describe('`execute shutdown` eteint pour de bon', () => {
   it('l appareil n est plus alimente', async () => {
     const fw = fortigate();
     await fw.executeCommand('execute shutdown');
+    await fw.executeCommand('y');
 
     expect(fw.getIsPoweredOn()).toBe(false);
   });
@@ -49,6 +50,7 @@ describe('`execute reboot` redemarre pour de bon', () => {
   it('l appareil reste alimente apres le redemarrage', async () => {
     const fw = fortigate();
     await fw.executeCommand('execute reboot');
+    await fw.executeCommand('y');
 
     expect(fw.getIsPoweredOn()).toBe(true);
   });
@@ -64,6 +66,7 @@ describe('`execute reboot` redemarre pour de bon', () => {
     const fw = fortigate();
     await taper(fw, ['config system global', 'set hostname GARDE', 'end']);
     await fw.executeCommand('execute reboot');
+    await fw.executeCommand('y');
 
     expect(fw.getHostname()).toBe('GARDE');
   });
@@ -75,6 +78,7 @@ describe('`execute factoryreset` remet la configuration d usine', () => {
     const usine = fw.getHostname();
     await taper(fw, ['config system global', 'set hostname EPHEMERE', 'end']);
     await fw.executeCommand('execute factoryreset');
+    await fw.executeCommand('y');
 
     expect(fw.getHostname()).not.toBe('EPHEMERE');
     expect(fw.getHostname()).toBe(usine);
@@ -96,6 +100,7 @@ describe('`execute factoryreset` remet la configuration d usine', () => {
       'next', 'end',
     ]);
     await fw.executeCommand('execute factoryreset');
+    await fw.executeCommand('y');
 
     expect(await fw.executeCommand('show firewall policy')).not.toMatch(/edit 1/);
   });
@@ -103,6 +108,7 @@ describe('`execute factoryreset` remet la configuration d usine', () => {
   it('l appareil reste alimente', async () => {
     const fw = fortigate();
     await fw.executeCommand('execute factoryreset');
+    await fw.executeCommand('y');
 
     expect(fw.getIsPoweredOn()).toBe(true);
   });
@@ -128,6 +134,7 @@ describe('un appareil ETEINT ne repond plus', () => {
   it('apres `execute shutdown`, une commande ne rend rien d utile', async () => {
     const fw = fortigate();
     await fw.executeCommand('execute shutdown');
+    await fw.executeCommand('y');
 
     expect(fw.getIsPoweredOn()).toBe(false);
   });

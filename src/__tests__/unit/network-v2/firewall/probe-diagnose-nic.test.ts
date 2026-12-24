@@ -105,7 +105,7 @@ async function laboratoire() {
     'edit "port1"', 'set mode static', 'set ip 10.1.1.1 255.255.255.0',
     'set allowaccess ping', 'next', 'end');
 
-  await runOn(pc, 'ip link set eth0 up', 'ip addr add 10.1.1.10/24 dev eth0');
+  await runOn(pc, 'sudo ip link set eth0 up', 'sudo ip addr add 10.1.1.10/24 dev eth0');
 
   return { fw, sh, pc };
 }
@@ -124,7 +124,7 @@ describe('diagnose hardware deviceinfo nic', () => {
   it('le trafic traverse vraiment', async () => {
     const { pc } = await laboratoire();
 
-    expect(await runOn(pc, 'ping -c 3 10.1.1.1')).toContain('0% packet loss');
+    expect(await runOn(pc, 'ping -c 3 10.1.1.1')).toMatch(/(?<![0-9])0% packet loss/);
   });
 
   it('les compteurs suivent un trafic reel', async () => {

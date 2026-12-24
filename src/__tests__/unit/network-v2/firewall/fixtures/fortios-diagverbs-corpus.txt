@@ -1,0 +1,220 @@
+config system console
+set output standard
+end
+diagnose alertconsole
+diagnose alertconsole zzzbogus
+diagnose antivirus
+diagnose antivirus zzzbogus
+diagnose automation
+diagnose automation zzzbogus
+diagnose autoupdate
+diagnose autoupdate zzzbogus
+diagnose casb
+diagnose casb zzzbogus
+diagnose central-mgmt
+diagnose central-mgmt zzzbogus
+diagnose cid
+diagnose cid zzzbogus
+diagnose clearpass
+diagnose clearpass zzzbogus
+diagnose debug
+diagnose debug zzzbogus
+diagnose dpdk
+diagnose dpdk zzzbogus
+diagnose emailfilter
+diagnose emailfilter zzzbogus
+diagnose endpoint
+diagnose endpoint zzzbogus
+diagnose extender
+diagnose extender zzzbogus
+diagnose fdsm
+diagnose fdsm zzzbogus
+diagnose ffdb-fqdn
+diagnose ffdb-fqdn zzzbogus
+diagnose firewall
+diagnose firewall zzzbogus
+diagnose forticare
+diagnose forticare zzzbogus
+diagnose fortiguard-resources
+diagnose fortiguard-resources zzzbogus
+diagnose fortitoken
+diagnose fortitoken zzzbogus
+diagnose fortitoken-cloud
+diagnose fortitoken-cloud zzzbogus
+diagnose fortiview
+diagnose fortiview zzzbogus
+diagnose geoip
+diagnose geoip zzzbogus
+diagnose hardware
+diagnose hardware zzzbogus
+diagnose internet-service
+diagnose internet-service zzzbogus
+diagnose internet-service-name
+diagnose internet-service-name zzzbogus
+diagnose internet-service6
+diagnose internet-service6 zzzbogus
+diagnose ip
+diagnose ip zzzbogus
+diagnose ips
+diagnose ips zzzbogus
+diagnose ipv6
+diagnose ipv6 zzzbogus
+diagnose l2vpn
+diagnose l2vpn zzzbogus
+diagnose lldprx
+diagnose lldprx zzzbogus
+diagnose lldptx
+diagnose lldptx zzzbogus
+diagnose log
+diagnose log zzzbogus
+diagnose netlink
+diagnose netlink zzzbogus
+diagnose nodejs
+diagnose nodejs zzzbogus
+diagnose oci
+diagnose oci zzzbogus
+diagnose on-demand-sniffer
+diagnose on-demand-sniffer zzzbogus
+diagnose radiusd
+diagnose radiusd zzzbogus
+diagnose report
+diagnose report zzzbogus
+diagnose report-runner
+diagnose report-runner zzzbogus
+diagnose report-runner-v2
+diagnose report-runner-v2 zzzbogus
+diagnose rsso
+diagnose rsso zzzbogus
+diagnose saas
+diagnose saas zzzbogus
+diagnose settings
+diagnose settings zzzbogus
+diagnose sladb
+diagnose sladb zzzbogus
+diagnose sniffer
+diagnose sniffer zzzbogus
+diagnose snmp
+diagnose snmp zzzbogus
+diagnose switch-controller
+diagnose switch-controller zzzbogus
+diagnose sys
+diagnose sys zzzbogus
+diagnose traffictest
+diagnose traffictest zzzbogus
+diagnose user
+diagnose user zzzbogus
+diagnose user-device-store
+diagnose user-device-store zzzbogus
+diagnose vendor-mac
+diagnose vendor-mac zzzbogus
+diagnose vpn
+diagnose vpn zzzbogus
+diagnose wacs
+diagnose wacs zzzbogus
+diagnose wad
+diagnose wad zzzbogus
+diagnose wadbd
+diagnose wadbd zzzbogus
+diagnose waf
+diagnose waf zzzbogus
+diagnose web-ui
+diagnose web-ui zzzbogus
+diagnose webfilter
+diagnose webfilter zzzbogus
+diagnose wireless-controller
+diagnose wireless-controller zzzbogus
+diagnose wpa
+diagnose wpa zzzbogus
+get alertemail
+get alertemail zzzbogus
+get antivirus
+get antivirus zzzbogus
+get application
+get application zzzbogus
+get authentication
+get authentication zzzbogus
+get automation
+get automation zzzbogus
+get casb
+get casb zzzbogus
+get diameter-filter
+get diameter-filter zzzbogus
+get dlp
+get dlp zzzbogus
+get dnsfilter
+get dnsfilter zzzbogus
+get dpdk
+get dpdk zzzbogus
+get emailfilter
+get emailfilter zzzbogus
+get endpoint-control
+get endpoint-control zzzbogus
+get extender
+get extender zzzbogus
+get extension-controller
+get extension-controller zzzbogus
+get file-filter
+get file-filter zzzbogus
+get firewall
+get firewall zzzbogus
+get ftp-proxy
+get ftp-proxy zzzbogus
+get hardware
+get hardware zzzbogus
+get icap
+get icap zzzbogus
+get ips
+get ips zzzbogus
+get ipsec
+get ipsec zzzbogus
+get l2vpn
+get l2vpn zzzbogus
+get log
+get log zzzbogus
+get mgmt-data
+get mgmt-data zzzbogus
+get oaas
+get oaas zzzbogus
+get report
+get report zzzbogus
+get router
+get router zzzbogus
+get rule
+get rule zzzbogus
+get sctp-filter
+get sctp-filter zzzbogus
+get ssh-filter
+get ssh-filter zzzbogus
+get switch-controller
+get switch-controller zzzbogus
+get system
+get system zzzbogus
+get user
+get user zzzbogus
+get videofilter
+get videofilter zzzbogus
+get virtual-patch
+get virtual-patch zzzbogus
+get voip
+get voip zzzbogus
+get vpn
+get vpn zzzbogus
+get waf
+get waf zzzbogus
+get wanopt
+get wanopt zzzbogus
+get web-proxy
+get web-proxy zzzbogus
+get webfilter
+get webfilter zzzbogus
+get wireless-controller
+get wireless-controller zzzbogus
+get ztna
+get ztna zzzbogus
+get zzzbogus
+diagnose zzzbogus
+execute zzzbogus
+get s
+get sys
+diagnose sy
+execute pi

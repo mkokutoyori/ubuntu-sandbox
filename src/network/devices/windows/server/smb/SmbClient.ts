@@ -12,15 +12,22 @@
  * tree-connect handshake below completes inline, one request at a time.
  */
 
+import { systemError } from '../../WinNetMessages';
 import type { TcpStack, TcpSocket } from '@/network/tcp/TcpStack';
+import { synchronousDialFailure } from '@/network/tcp/dial';
+import type { TcpDialFailure } from '@/network/tcp/types';
 import type { SmbEnumeratedShare, SmbListEntry, SmbVolumeInfo } from './SmbTypes';
+import { isSmbProtocol, SMB2_AND_LATER, supportsEncryption, type SmbProtocol } from './SmbDialect';
 
 export interface SmbConnection {
   readonly shareName: string;
+  readonly dialect: SmbProtocol;
+  readonly encrypted: boolean;
+  readonly signed: boolean;
   /** Whether the session is still live — false once the peer closed it or the link that carried it went down. */
   isConnected(): boolean;
   read(path: string): { ok: boolean; content?: string; error?: string };
-  write(path: string, content: string): { ok: boolean; error?: string };
+  write(path: string, content: string, declaredSize?: number): { ok: boolean; error?: string };
   list(path: string): { ok: boolean; entries?: SmbListEntry[]; error?: string };
   stat(path: string): { ok: boolean; node?: SmbListEntry; canonical?: string; error?: string };
   mkdir(path: string): { ok: boolean; error?: string };
@@ -33,13 +40,52 @@ export interface SmbConnection {
   disconnect(): void;
 }
 
+export type SmbConnectFailureReason = TcpDialFailure['dialFailed'] | 'host-unreachable';
+
+interface SmbConnectFailure {
+  readonly ok: false;
+  readonly error: string;
+  readonly systemErrorCode: number;
+  readonly connectFailure: SmbConnectFailureReason;
+}
+
 export interface SmbDialResult {
   ok: boolean;
   /** net.exe-style multi-line error message (e.g. "System error 53 has occurred…"). */
   error?: string;
   systemErrorCode?: number;
   connection?: SmbConnection;
+  connectFailure?: SmbConnectFailureReason;
+  negotiationFailed?: boolean;
+  encryptionUnsupported?: boolean;
 }
+
+export interface SmbTransportOptions {
+  dialects?: readonly SmbProtocol[];
+  encrypt?: boolean;
+  sign?: boolean;
+  port?: number;
+}
+
+const SMB_PORT = 445;
+
+export type SmbMappingRequirements = Pick<SmbTransportOptions, 'encrypt' | 'sign'>;
+
+interface Negotiated { dialect: SmbProtocol; serverRequiresSigning: boolean }
+
+function negotiate(socket: TcpSocket, options: SmbTransportOptions): Negotiated | null {
+  const answer = roundTrip(socket, { op: 'negotiate', dialects: [...(options.dialects ?? SMB2_AND_LATER)], signingRequired: options.sign === true });
+  if (!answer?.ok || !isSmbProtocol(answer.dialect)) return null;
+  return { dialect: answer.dialect, serverRequiresSigning: answer.signingRequired === true };
+}
+
+const sessionSetupRequest = (opts: { username: string; password: string; workstation?: string } & SmbTransportOptions): Record<string, unknown> => ({
+  op: 'session_setup', username: opts.username, password: opts.password, workstation: opts.workstation,
+  encrypt: opts.encrypt === true, signingRequired: opts.sign === true,
+});
+
+const encryptionUnmet = (options: SmbTransportOptions, negotiated: Negotiated): boolean =>
+  options.encrypt === true && !supportsEncryption(negotiated.dialect);
 
 /** Send one request and synchronously capture the (single) reply. */
 function roundTrip(socket: TcpSocket, payload: Record<string, unknown>): Record<string, unknown> | null {
@@ -52,11 +98,32 @@ function roundTrip(socket: TcpSocket, payload: Record<string, unknown>): Record<
   return response;
 }
 
-const ERR_NETWORK_PATH_NOT_FOUND = { error: 'System error 53 has occurred.\n\nThe network path was not found.', code: 53 };
-const ERR_CONNECTION_REFUSED = { error: 'System error 1225 has occurred.\n\nThe remote computer refused the network connection.', code: 1225 };
-const ERR_BAD_CREDENTIALS = { error: 'System error 1326 has occurred.\n\nThe user name or password is incorrect.', code: 1326 };
-const ERR_ACCESS_DENIED = { error: 'System error 5 has occurred.\n\nAccess is denied.', code: 5 };
-const ERR_NAME_NOT_FOUND = { error: 'System error 67 has occurred.\n\nThe network name cannot be found.', code: 67 };
+const ERR_NETWORK_PATH_NOT_FOUND = { error: systemError(53), code: 53 };
+const ERR_CONNECTION_REFUSED = { error: systemError(1225), code: 1225 };
+
+function connectFailure(stack: TcpStack, targetIp: string, socket: TcpSocket | null): SmbConnectFailure {
+  const reason = socket?.connectRefused === true ? 'refused'
+    : stack.awaitsUnresolvedNeighbour(targetIp) ? 'host-unreachable'
+      : synchronousDialFailure(stack, targetIp, socket);
+  const e = reason === 'refused' ? ERR_CONNECTION_REFUSED : ERR_NETWORK_PATH_NOT_FOUND;
+  return { ok: false, error: e.error, systemErrorCode: e.code, connectFailure: reason };
+}
+
+const ERR_BAD_CREDENTIALS = { error: systemError(1326), code: 1326 };
+const ERR_ACCOUNT_LOCKED_OUT = { error: systemError(1909), code: 1909 };
+const ERR_LOGON_TYPE_NOT_GRANTED = { error: systemError(1385), code: 1385 };
+const ERR_ACCOUNT_DISABLED = { error: systemError(1331), code: 1331 };
+
+const SESSION_SETUP_FAILURES: Readonly<Record<string, { error: string; code: number }>> = {
+  STATUS_ACCOUNT_LOCKED_OUT: ERR_ACCOUNT_LOCKED_OUT,
+  STATUS_ACCOUNT_DISABLED: ERR_ACCOUNT_DISABLED,
+  STATUS_LOGON_TYPE_NOT_GRANTED: ERR_LOGON_TYPE_NOT_GRANTED,
+};
+
+const sessionSetupFailure = (reply: Record<string, unknown> | null): { error: string; code: number } =>
+  SESSION_SETUP_FAILURES[String(reply?.status ?? '')] ?? ERR_BAD_CREDENTIALS;
+const ERR_ACCESS_DENIED = { error: systemError(5), code: 5 };
+const ERR_NAME_NOT_FOUND = { error: systemError(67), code: 67 };
 
 /**
  * FSCTL_DFS_GET_REFERRALS: ask a namespace server which share a
@@ -69,13 +136,14 @@ export function requestDfsReferral(opts: {
   targetIp: string;
   username: string;
   password: string;
+  workstation?: string;
   path: string;
 }): string[] {
-  const socket = opts.tcpStack.connect(opts.targetIp, 445);
+  const socket = opts.tcpStack.connect(opts.targetIp, SMB_PORT);
   if (!socket || socket.state !== 'established') return [];
   try {
-    if (!roundTrip(socket, { op: 'negotiate' })?.ok) return [];
-    if (!roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password })?.ok) return [];
+    if (negotiate(socket, {}) === null) return [];
+    if (!roundTrip(socket, sessionSetupRequest(opts))?.ok) return [];
     const referral = roundTrip(socket, { op: 'dfs_referral', path: opts.path });
     if (!referral?.ok) return [];
     const targets = referral.targets;
@@ -96,19 +164,22 @@ export function requestShareEnum(opts: {
   targetIp: string;
   username: string;
   password: string;
-}): { ok: boolean; shares?: SmbEnumeratedShare[]; error?: string; systemErrorCode?: number } {
-  const socket = opts.tcpStack.connect(opts.targetIp, 445);
-  if (!socket || socket.state !== 'established') {
-    const refused = socket?.connectRefused === true;
-    const e = refused ? ERR_CONNECTION_REFUSED : ERR_NETWORK_PATH_NOT_FOUND;
-    return { ok: false, error: e.error, systemErrorCode: e.code };
-  }
+  workstation?: string;
+} & SmbTransportOptions): { ok: boolean; shares?: SmbEnumeratedShare[]; error?: string; systemErrorCode?: number; connectFailure?: SmbConnectFailureReason; negotiationFailed?: boolean; encryptionUnsupported?: boolean } {
+  const socket = opts.tcpStack.connect(opts.targetIp, opts.port ?? SMB_PORT);
+  if (!socket || socket.state !== 'established') return connectFailure(opts.tcpStack, opts.targetIp, socket);
   try {
-    if (!roundTrip(socket, { op: 'negotiate' })?.ok) {
-      return { ok: false, error: ERR_NETWORK_PATH_NOT_FOUND.error, systemErrorCode: ERR_NETWORK_PATH_NOT_FOUND.code };
+    const negotiated = negotiate(socket, opts);
+    if (negotiated === null) {
+      return { ok: false, error: ERR_NETWORK_PATH_NOT_FOUND.error, systemErrorCode: ERR_NETWORK_PATH_NOT_FOUND.code, negotiationFailed: true };
     }
-    if (!roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password })?.ok) {
-      return { ok: false, error: ERR_BAD_CREDENTIALS.error, systemErrorCode: ERR_BAD_CREDENTIALS.code };
+    const probe = roundTrip(socket, sessionSetupRequest(opts));
+    if (!probe?.ok) {
+      const failure = sessionSetupFailure(probe);
+      return { ok: false, error: failure.error, systemErrorCode: failure.code };
+    }
+    if (encryptionUnmet(opts, negotiated)) {
+      return { ok: false, error: ERR_ACCESS_DENIED.error, systemErrorCode: ERR_ACCESS_DENIED.code, encryptionUnsupported: true };
     }
     const answer = roundTrip(socket, { op: 'share_enum' });
     if (!answer?.ok) {
@@ -128,24 +199,22 @@ export function dialSmbShare(opts: {
   shareName: string;
   username: string;
   password: string;
-}): SmbDialResult {
-  const socket = opts.tcpStack.connect(opts.targetIp, 445);
-  if (!socket || socket.state !== 'established') {
-    const refused = socket?.connectRefused === true;
-    const e = refused ? ERR_CONNECTION_REFUSED : ERR_NETWORK_PATH_NOT_FOUND;
-    return { ok: false, error: e.error, systemErrorCode: e.code };
-  }
+  workstation?: string;
+} & SmbTransportOptions): SmbDialResult {
+  const socket = opts.tcpStack.connect(opts.targetIp, opts.port ?? SMB_PORT);
+  if (!socket || socket.state !== 'established') return connectFailure(opts.tcpStack, opts.targetIp, socket);
 
-  const negotiate = roundTrip(socket, { op: 'negotiate' });
-  if (!negotiate?.ok) {
+  const negotiated = negotiate(socket, opts);
+  if (negotiated === null) {
     socket.close();
-    return { ok: false, error: ERR_NETWORK_PATH_NOT_FOUND.error, systemErrorCode: ERR_NETWORK_PATH_NOT_FOUND.code };
+    return { ok: false, error: ERR_NETWORK_PATH_NOT_FOUND.error, systemErrorCode: ERR_NETWORK_PATH_NOT_FOUND.code, negotiationFailed: true };
   }
 
-  const setup = roundTrip(socket, { op: 'session_setup', username: opts.username, password: opts.password });
+  const setup = roundTrip(socket, sessionSetupRequest(opts));
   if (!setup?.ok) {
     socket.close();
-    return { ok: false, error: ERR_BAD_CREDENTIALS.error, systemErrorCode: ERR_BAD_CREDENTIALS.code };
+    const failure = sessionSetupFailure(setup);
+    return { ok: false, error: failure.error, systemErrorCode: failure.code };
   }
 
   const tree = roundTrip(socket, { op: 'tree_connect', share: opts.shareName });
@@ -156,7 +225,15 @@ export function dialSmbShare(opts: {
     return { ok: false, error: e.error, systemErrorCode: e.code };
   }
 
+  if (encryptionUnmet(opts, negotiated)) {
+    roundTrip(socket, { op: 'logoff' });
+    socket.close();
+    return { ok: false, error: ERR_ACCESS_DENIED.error, systemErrorCode: ERR_ACCESS_DENIED.code, encryptionUnsupported: true };
+  }
+
   const treeId = tree.treeId as number;
+  const encrypted = tree.encrypted === true;
+  const signingRequired = opts.sign === true || negotiated.serverRequiresSigning;
   let disconnected = false;
   socket.onClose?.(() => { disconnected = true; });
 
@@ -186,12 +263,15 @@ export function dialSmbShare(opts: {
 
   const connection: SmbConnection = {
     shareName: opts.shareName,
+    dialect: negotiated.dialect,
+    encrypted,
+    signed: signingRequired && !encrypted,
     isConnected: () => !disconnected && socket.state === 'established',
     read(path: string) {
       const r = call({ op: 'read', path });
       return r.ok ? { ok: true, content: r.reply.content as string } : { ok: false, error: r.error };
     },
-    write: (path: string, content: string) => outcome({ op: 'write', path, content }),
+    write: (path: string, content: string, declaredSize?: number) => outcome({ op: 'write', path, content, ...(declaredSize === undefined ? {} : { declaredSize }) }),
     list(path: string) {
       const r = call({ op: 'list', path });
       return r.ok ? { ok: true, entries: r.reply.entries as SmbListEntry[] } : { ok: false, error: r.error };

@@ -3,6 +3,7 @@ import { debugText, fatalText, warningText } from './TcpreplayDiagnostics';
 import { FlowTable, uniqueAddressEdit, type FlowEntryType } from './TcpreplayFlows';
 import { ReplayFatal, linkTypeOfDatalink } from './TcpreplayLink';
 import type { ReplaySettings } from './TcpreplaySettings';
+import { strerrorByNumber } from '@/network/core/Errno';
 
 export interface PacketHeader {
   readonly seconds: number;
@@ -47,13 +48,6 @@ export interface CacheRouting {
   readonly data: Uint8Array;
 }
 
-export const ERRNO_TEXT: Readonly<Record<number, string>> = {
-  1: 'Operation not permitted',
-  5: 'Input/output error',
-  22: 'Invalid argument',
-  90: 'Message too long',
-};
-
 const MAX_SNAPLEN = 262144;
 const COUNTER_OVERFLOW_RISK = (1n << 44n) - 1n;
 const CACHE_PACKETS_PER_BYTE = 4;
@@ -81,7 +75,7 @@ export class Sender {
     if (bytes.length === 0) return -1;
     const errno = this.host.transmit(this.device, bytes);
     if (errno !== null) {
-      this.lastError = `Error with PF_PACKET send() [${this.sent + this.failed + 1}]: ${ERRNO_TEXT[errno] ?? 'Unknown error'} (errno = ${errno})`;
+      this.lastError = `Error with PF_PACKET send() [${this.sent + this.failed + 1}]: ${strerrorByNumber(errno)} (errno = ${errno})`;
       this.failed++;
       return -1;
     }

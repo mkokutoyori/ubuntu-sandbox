@@ -23,7 +23,7 @@ interface WindowsFsLike {
 }
 
 /** POSIX path the client uses → absolute Windows path on C:. */
-function toWindows(path: string): string {
+export function windowsPathOfSshPath(path: string): string {
   const trimmed = path.replace(/^\/+/, '');
   return `C:\\${trimmed.split('/').filter(Boolean).join('\\')}`;
 }
@@ -31,6 +31,10 @@ function toWindows(path: string): string {
 export function sshPathOfWindowsPath(path: string): string {
   const withoutDrive = path.replace(/^[A-Za-z]:/, '');
   return `/${withoutDrive.split(/[\\/]+/).filter(Boolean).join('/')}`;
+}
+
+export function sshPathOfWindowsFileName(name: string): string {
+  return /^[A-Za-z]:|\\/.test(name) ? sshPathOfWindowsPath(name) : name;
 }
 
 function inodeType(type: string): SshLocalInode['type'] {
@@ -52,7 +56,7 @@ export class WindowsSshLocalFs implements ISshLocalFs {
   }
 
   readFile(path: string): string | null {
-    const result = this.fs.readFile(toWindows(this.normalizePath(path)));
+    const result = this.fs.readFile(windowsPathOfSshPath(this.normalizePath(path)));
     return result.ok ? (result.content ?? '') : null;
   }
 
@@ -62,8 +66,8 @@ export class WindowsSshLocalFs implements ISshLocalFs {
   ): boolean {
     const key = this.normalizePath(path);
     const parent = key.slice(0, key.lastIndexOf('/')) || '/';
-    this.fs.mkdirp(toWindows(parent));
-    const target = toWindows(key);
+    this.fs.mkdirp(windowsPathOfSshPath(parent));
+    const target = windowsPathOfSshPath(key);
     const result = append && this.fs.exists(target)
       ? this.fs.appendFile(target, content)
       : this.fs.createFile(target, content);
@@ -75,13 +79,13 @@ export class WindowsSshLocalFs implements ISshLocalFs {
   }
 
   resolveInode(path: string): SshLocalInode | null {
-    const target = toWindows(this.normalizePath(path));
+    const target = windowsPathOfSshPath(this.normalizePath(path));
     if (!this.fs.exists(target)) return null;
     return { type: this.fs.isDirectory(target) ? 'directory' : 'file' };
   }
 
   listDirectory(path: string): readonly SshLocalDirEntry[] | null {
-    const target = toWindows(this.normalizePath(path));
+    const target = windowsPathOfSshPath(this.normalizePath(path));
     if (!this.fs.exists(target) || !this.fs.isDirectory(target)) return null;
     return this.fs.listDirectory(target).map((e) => ({
       name: e.name,
@@ -90,12 +94,12 @@ export class WindowsSshLocalFs implements ISshLocalFs {
   }
 
   mkdir(path: string, _permissions: number, _uid: number, _gid: number): boolean {
-    this.fs.mkdirp(toWindows(this.normalizePath(path)));
+    this.fs.mkdirp(windowsPathOfSshPath(this.normalizePath(path)));
     return true;
   }
 
   mkdirp(path: string, _permissions: number, _uid: number, _gid: number): boolean {
-    this.fs.mkdirp(toWindows(this.normalizePath(path)));
+    this.fs.mkdirp(windowsPathOfSshPath(this.normalizePath(path)));
     return true;
   }
 }

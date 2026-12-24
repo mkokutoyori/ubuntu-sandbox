@@ -1,3 +1,4 @@
+import { u16, u32 } from '@/network/core/WireBytes';
 import { internetChecksum } from '@/network/layers/transport/L4Checksum';
 import type { UdldEchoEntry, UdldOpcode, UdldPacket } from './types';
 
@@ -15,14 +16,6 @@ const TLV_DEVICE_NAME = 0x0006;
 const TLV_SEQUENCE = 0x0007;
 
 export const UDLD_SNAP_HEADER: readonly number[] = [0xaa, 0xaa, 0x03, 0x00, 0x00, 0x0c, 0x01, 0x11];
-
-function u16(value: number): number[] {
-  return [(value >>> 8) & 0xff, value & 0xff];
-}
-
-function u32(value: number): number[] {
-  return [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
-}
 
 function text(value: string): number[] {
   return Array.from(new TextEncoder().encode(value));

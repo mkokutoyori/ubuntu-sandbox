@@ -204,7 +204,7 @@ describe('a DHCP lease belongs to the VDOM of its interface', () => {
       'config system interface', 'edit port4', 'set vdom customer', 'set mode dhcp', 'next', 'end', 'end']);
     const [, customer] = await type(firewall, ['execute enter customer', 'get router info routing-table all']);
     const [, root] = await type(firewall, ['execute enter root', 'get router info routing-table all']);
-    expect(customer).toMatch(/^S\*\s+0\.0\.0\.0\/0 \[\d+\/0\] via 203\.0\.113\.1, port4$/m);
+    expect(customer).toMatch(/^S\*\s+0\.0\.0\.0\/0 \[\d+\/0\] via 203\.0\.113\.1, port4, \[1\/0\]$/m);
     expect(root).not.toContain('203.0.113.1');
   });
 });

@@ -78,10 +78,10 @@ async function laboratoire() {
     'edit "port2"', 'set mode static',
     'set ip 203.0.113.1 255.255.255.0', 'set allowaccess ping', 'next', 'end');
 
-  await runOn(poste, ['ip link set eth0 up', `ip addr add ${CLIENT_IP}/24 dev eth0`,
-    'ip route add default via 192.168.1.1']);
-  await runOn(serveur, ['ip link set eth0 up', `ip addr add ${SERVER_IP}/24 dev eth0`,
-    'ip route add default via 203.0.113.1']);
+  await runOn(poste, ['sudo ip link set eth0 up', `sudo ip addr add ${CLIENT_IP}/24 dev eth0`,
+    'sudo ip route add default via 192.168.1.1']);
+  await runOn(serveur, ['sudo ip link set eth0 up', `sudo ip addr add ${SERVER_IP}/24 dev eth0`,
+    'sudo ip route add default via 203.0.113.1']);
 
   return { fw, sh, poste, serveur };
 }
@@ -368,9 +368,9 @@ describe('serveurs distants : les agents reels du depot', () => {
   it('FSSO et SAML sont refuses en nommant la brique absente', async () => {
     const { sh } = await laboratoire();
 
-    expect(run(sh, 'config user fsso', 'edit "X"', 'set name "X"'))
+    expect(run(sh, 'config user fsso', 'edit "X"', 'set name "Y"'))
       .toContain('Command fail');
-    expect(run(sh, 'config user saml', 'edit "X"', 'set name "X"'))
+    expect(run(sh, 'config user saml', 'edit "X"', 'set name "Y"'))
       .toContain('Command fail');
   });
 
@@ -550,7 +550,7 @@ describe('la configuration rendue reproduit ce qui a ete tape', () => {
     run(sh, 'config user local');
     const refus = sh.execute('delete "jdupont"');
     run(sh, 'end');
-    expect(refus).toMatch(/used by other entries/i);
+    expect(refus).toMatch(/used by other \d+ entries/i);
     expect(fw.getIdentityTable().lookup(CLIENT_IP)).toBeDefined();
 
     run(sh, 'config user group', 'delete "COMMERCIAUX"', 'end');

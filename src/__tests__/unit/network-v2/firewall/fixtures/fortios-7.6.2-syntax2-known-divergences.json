@@ -1,0 +1,14 @@
+{
+  "19": {
+    "command": "sh sys glo",
+    "reason": "the box is shipped on US/Pacific, the simulated clock of every machine starts on Europe/Paris"
+  },
+  "89": {
+    "command": "diagnose sys ntp status",
+    "reason": "the S and T fields of an unresolved server are not explained by any page we can reach"
+  },
+  "166": {
+    "command": "get system performance firewall statistics",
+    "reason": "the ports that make each traffic category are not documented on any page we can reach"
+  }
+}

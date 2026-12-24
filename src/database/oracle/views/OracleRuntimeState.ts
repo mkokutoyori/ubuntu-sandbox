@@ -1,4 +1,7 @@
+import type { OracleBlockCorruptionType } from '../events';
 import { hostNowMs } from '../time/OracleHostClock';
+import type { BackupDatafileRecord, RmanOutputLine, RmanStatusKey, RmanStatusRow } from '../events';
+import { StatisticsLedger } from '../statistics/SystemStatistics';
 /**
  * OracleRuntimeState — event-fed collections that back the dynamic
  * V$/GV$/DBA_HIST_ views.
@@ -28,9 +31,6 @@ export interface RuntimeSessionRecord {
   status: 'ACTIVE' | 'INACTIVE';
   logonTime: number;
   inTransaction: boolean;
-  /** Last SQL run by this session. */
-  lastSqlId?: string;
-  lastSqlText?: string;
 }
 
 export interface RuntimeWaitRecord {
@@ -55,8 +55,13 @@ export interface RuntimePlanLine {
 
 export interface RuntimeSqlRecord {
   sqlId: string;
+  hashValue: number;
+  commandType: number;
   text: string;
   parsingSchema: string;
+  module: string | null;
+  action: string | null;
+  parseCalls: number;
   executions: number;
   elapsedMicros: number;
   cpuMicros: number;
@@ -74,6 +79,8 @@ export interface RuntimeTransactionRecord {
   status: 'ACTIVE' | 'COMMITTED' | 'ROLLED_BACK';
   usedUblk: number;
   usedUrec: number;
+  readOnly: boolean;
+  name: string | null;
 }
 
 export interface RuntimeLockRecord {
@@ -94,11 +101,33 @@ export interface RuntimeArchivedLogRecord {
   name: string;
   sequence: number;
   thread: number;
+  resetlogsId: number;
   firstScn: number;
   nextScn: number;
   firstTime: number;
   nextTime: number;
+  blocks?: number;
   deleted?: boolean;
+  expired?: boolean;
+  unavailable?: boolean;
+  creator?: string;
+  registrar?: string;
+  endOfRedo?: boolean;
+}
+
+export interface RuntimeShippedLogRecord extends RuntimeArchivedLogRecord {
+  readonly destId: number;
+}
+
+export interface RuntimeLogHistoryRecord {
+  recid: number;
+  thread: number;
+  sequence: number;
+  firstScn: number;
+  firstTime: number;
+  nextScn: number;
+  nextTime: number;
+  resetlogsId: number;
 }
 
 export interface RuntimeBlockCorruptionRecord {
@@ -106,7 +135,8 @@ export interface RuntimeBlockCorruptionRecord {
   block: number;
   blocks: number;
   changeScn: number;
-  type: 'CHECKSUM' | 'CORRUPT' | 'LOGICAL';
+  type: OracleBlockCorruptionType;
+  seenByBackup?: boolean;
 }
 
 export interface RuntimeBackupCorruptionRecord {
@@ -118,7 +148,7 @@ export interface RuntimeBackupCorruptionRecord {
   blocks: number;
   changeScn: number;
   markedCorrupt: boolean;
-  type: 'CHECKSUM' | 'CORRUPT' | 'LOGICAL';
+  type: OracleBlockCorruptionType;
   kind: 'BACKUPSET' | 'COPY';
 }
 
@@ -147,28 +177,45 @@ export interface RuntimeLatchRecord {
 export interface RuntimeBackupRecord {
   setId: number;
   pieceId: number;
+  setCount: number;
+  pieceNo: number;
+  sectionBlocks: number;
+  copyNo?: number;
   type: string;
   handle: string;
   bytes: number;
   startedAt: number;
   completedAt: number;
   status: string;
+  tag: string;
+  incrementalLevel: 0 | 1 | null;
+  controlfileIncluded: boolean;
+  controlfileCheckpointScn?: number;
+  spfileModifiedAt?: number;
+  datafiles: ReadonlyArray<BackupDatafileRecord>;
+  archivedLogs: ReadonlyArray<{ thread: number; sequence: number; firstScn: number; nextScn: number }>;
+  inputBytes: number;
+  rmanStatus: RmanStatusKey | null;
 }
 
-export interface RuntimeServiceRecord {
-  name: string;
-  startedAt: number;
-  active: boolean;
+export interface RuntimeRmanStatusRecord extends RmanStatusRow {
+  inputBytes: number;
+  outputBytes: number;
+  outputDeviceType: string | null;
 }
 
 export interface RuntimeLongopsRecord {
-  sessionId: string;
   sid: number;
+  serial: number;
+  username: string;
   opname: string;
   target: string;
+  targetDesc: string;
   sofar: number;
   totalwork: number;
   units: string;
+  context: number;
+  startedAt: number;
   ts: number;
 }
 
@@ -179,14 +226,8 @@ export interface RuntimeSessionMetricRecord {
   ts: number;
 }
 
-export interface RuntimeFlashbackRecord {
-  ts: number;
-  kind: string;
-  bytes: number;
-  scn: number;
-}
-
 export interface RuntimeDbLinkRecord {
+  sid: number;
   dbLink: string;
   owner: string;
   loggedOn: boolean;
@@ -194,7 +235,22 @@ export interface RuntimeDbLinkRecord {
   updateSent: boolean;
   heterogeneous: boolean;
   protocol: string;
-  openedAt: number;
+}
+
+function countersOver(statistics: StatisticsLedger) {
+  return {
+    dml: 0,
+    ddl: 0,
+    errors: 0,
+    redoSwitches: 0,
+    archiveLogs: 0,
+    get commits(): number { return statistics.systemValue('user commits'); },
+    get rollbacks(): number { return statistics.systemValue('user rollbacks'); },
+    get logonsCumulative(): number { return statistics.systemValue('logons cumulative'); },
+    get parseTotal(): number { return statistics.systemValue('parse count (total)'); },
+    get parseHard(): number { return statistics.systemValue('parse count (hard)'); },
+    get executions(): number { return statistics.systemValue('execute count'); },
+  };
 }
 
 export class OracleRuntimeState {
@@ -207,34 +263,26 @@ export class OracleRuntimeState {
   readonly transactions = new Map<number, RuntimeTransactionRecord>();
   readonly locks: RuntimeLockRecord[] = [];
   readonly archivedLogs: RuntimeArchivedLogRecord[] = [];
+  readonly shippedLogs: RuntimeShippedLogRecord[] = [];
+  readonly logHistory: RuntimeLogHistoryRecord[] = [];
   readonly blockCorruptions: RuntimeBlockCorruptionRecord[] = [];
   readonly backupCorruptions: RuntimeBackupCorruptionRecord[] = [];
   readonly nonloggedRanges: RuntimeNonloggedRecord[] = [];
   readonly alertEntries: RuntimeAlertRecord[] = [];
   readonly latches: RuntimeLatchRecord[] = [];
   readonly backups: RuntimeBackupRecord[] = [];
-  readonly services = new Map<string, RuntimeServiceRecord>();
+  readonly rmanStatus: RuntimeRmanStatusRecord[] = [];
+  readonly rmanOutput: RmanOutputLine[] = [];
   readonly longops: RuntimeLongopsRecord[] = [];
   readonly sessionMetrics: RuntimeSessionMetricRecord[] = [];
-  readonly flashbackHistory: RuntimeFlashbackRecord[] = [];
   /** Listener state mirrored from oracle.listener.event. */
   listenerState: 'running' | 'stopped' = 'stopped';
   listenerEndpoint = '';
 
   /** Aggregated counters maintained by the actor. */
-  readonly counters = {
-    commits: 0,
-    rollbacks: 0,
-    dml: 0,
-    ddl: 0,
-    errors: 0,
-    redoSwitches: 0,
-    archiveLogs: 0,
-    logonsCumulative: 0,
-    parseTotal: 0,
-    parseHard: 0,
-    executions: 0,
-  };
+  readonly statistics = new StatisticsLedger();
+
+  readonly counters = countersOver(this.statistics);
 
   /** Time the actor first subscribed — used as a baseline for histories. */
   startedAt: number = hostNowMs();
@@ -254,10 +302,12 @@ export interface RuntimeStateBudget {
   readonly alertEntries: number;
   readonly latches: number;
   readonly backups: number;
+  readonly rmanStatus: number;
+  readonly rmanOutput: number;
   readonly longops: number;
   readonly sessionMetrics: number;
-  readonly flashbackHistory: number;
   readonly archivedLogs: number;
+  readonly logHistory: number;
   readonly sqlCacheMaxEntries: number;
   /** Drop anything older than this from time-stamped histories. */
   readonly historyTtlMs: number;
@@ -268,10 +318,12 @@ export const DEFAULT_RUNTIME_BUDGET: RuntimeStateBudget = Object.freeze({
   alertEntries: 500,
   latches: 500,
   backups: 200,
+  rmanStatus: 1000,
+  rmanOutput: 32768,
   longops: 200,
   sessionMetrics: 1000,
-  flashbackHistory: 200,
   archivedLogs: 500,
+  logHistory: 500,
   sqlCacheMaxEntries: 500,
   historyTtlMs: 60 * 60 * 1000, // 1 hour
 });

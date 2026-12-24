@@ -1,0 +1,15 @@
+autotrace OFF
+
+         A
+----------
+         1
+
+autotrace ON STATISTICS
+SP2-0640: Not connected
+Help: https://docs.oracle.com/error-help/db/sp2-0640/
+autotrace OFF
+
+         A
+----------
+         1
+

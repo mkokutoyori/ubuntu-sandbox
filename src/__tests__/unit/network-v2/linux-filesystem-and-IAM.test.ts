@@ -383,7 +383,7 @@ describe('Group 2: Gestion des Utilisateurs et Groupes', () => {
       expect(groups).toContain('sudo');
       expect(groups).toContain('adm');
       
-      // Bloquer le compte
+      await server.executeCommand('echo testuser:Velo-Orange-Mardi | sudo chpasswd');
       await server.executeCommand('sudo usermod -L testuser');
       const lockedStatus = await server.executeCommand('sudo passwd -S testuser');
       expect(lockedStatus).toContain('L');
@@ -1360,7 +1360,7 @@ describe('Group 6: Authentification et Fichiers Utilisateur', () => {
     it('should reject useradd without sudo from normal user', async () => {
       const pc = new LinuxPC('linux-pc', 'PC1');
 
-      const out = await pc.executeCommand('useradd alice');
+      const out = await pc.executeCommand('useradd nora');
       expect(out).toContain('Permission denied');
     });
 
@@ -1415,8 +1415,7 @@ describe('Group 7: adduser/useradd Réaliste', () => {
       server.setUserGecos('marie', 'Marie Martin', '202', '', '', '');
 
       const getent = await server.executeCommand('getent passwd marie');
-      // Format: marie:x:UID:GID:Marie Martin,202,,,:home:shell
-      expect(getent).toContain('Marie Martin,202,,,');
+      expect(getent).toMatch(/:Marie Martin,202,,:/);
     });
 
     it('should support useradd -c "Full Name" for GECOS comment', async () => {
@@ -1550,8 +1549,7 @@ describe('Group 7: adduser/useradd Réaliste', () => {
       expect(ls).toContain('.bash_logout');
 
       // 7. Exit back to root
-      const exitResult = server.handleExit();
-      expect(exitResult.inSu).toBe(true);
+      await server.executeCommand('exit');
 
       const whoamiAfter = await server.executeCommand('whoami');
       expect(whoamiAfter.trim()).toBe('root');
@@ -1596,7 +1594,7 @@ describe('Group 7: adduser/useradd Réaliste', () => {
       expect(sudoCheck).toContain('may run the following commands');
 
       // Exit su session
-      pc.handleExit();
+      await pc.executeCommand('exit');
     });
 
     it('should handle multiple su sessions (nested su)', async () => {
@@ -1618,11 +1616,11 @@ describe('Group 7: adduser/useradd Réaliste', () => {
       expect((await server.executeCommand('pwd')).trim()).toBe('/home/user2');
 
       // Exit back to user1
-      server.handleExit();
+      await server.executeCommand('exit');
       expect((await server.executeCommand('whoami')).trim()).toBe('user1');
 
       // Exit back to root
-      server.handleExit();
+      await server.executeCommand('exit');
       expect((await server.executeCommand('whoami')).trim()).toBe('root');
     });
 

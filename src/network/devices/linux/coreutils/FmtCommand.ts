@@ -1,5 +1,5 @@
 import { getoptDiagnostic, shortOptions, type LongOption } from '../commands/Getopt';
-import { InputQueue, Streams, docsResult, fromBytes, quoteLocale, quotef, readFailureText, toBytes, usageFailure, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
+import { InputQueue, Streams, docsResult, fromBytes, quoteLocale, quoteShell, readFailureText, toBytes, usageFailure, type CoreutilsIO, type CoreutilsRun } from './CoreutilsKit';
 
 const LONG_OPTIONS: readonly LongOption[] = [
   { name: 'crown-margin', letter: 'c', takesArgument: false },
@@ -402,7 +402,7 @@ export function runFmt(args: readonly string[], io: CoreutilsIO): CoreutilsRun {
   for (const name of operands.length === 0 ? ['-'] : operands) {
     const read = queue.read(name);
     if (read.kind !== 'ok') {
-      streams.diagnostic(`fmt: cannot open ${quotef(name)} for reading: ${readFailureText(read)}`);
+      streams.diagnostic(`fmt: cannot open ${quoteShell(name)} for reading: ${readFailureText(read)}`);
       streams.exitCode = 1;
       continue;
     }

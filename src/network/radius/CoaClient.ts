@@ -1,3 +1,4 @@
+import { clientSourceAddress, peerOf, type PeerAddress } from './sourceAddress';
 import type { IEventBus } from '@/events/EventBus';
 import { getDefaultScheduler, type IScheduler, type TimerHandle } from '@/events/Scheduler';
 import {
@@ -8,6 +9,7 @@ import {
   withAccountingRequestAuthenticator, verifyResponseAuthenticator,
 } from './authenticators';
 import { type ErrorCause, readErrorCause } from './coa';
+import { encodeRadiusPacket, radiusDatagramBytes } from './codec';
 import {
   MACAddress, IPAddress,
   type EthernetFrame, type UDPPacket,
@@ -31,7 +33,20 @@ export interface CoaClientHost {
   getPorts(): import('../hardware/Port').Port[];
   sendFrame(portName: string, frame: EthernetFrame): void;
   sendUdpDatagram(request: UdpSendRequest): boolean;
+  sendUdpDatagramTo?(destination: PeerAddress, destinationPort: number, sourcePort: number, payload: unknown, payloadBytes?: number): boolean;
   sourceAddressFor(destination: IPAddress): IPAddress | null;
+}
+
+export interface CoaExchange {
+  request: RadiusPacket;
+  serverIp: string;
+  serverPort: number;
+  sourcePort: number;
+  localIp: string;
+  length: number;
+  transmissions: number;
+  reply: RadiusPacket | null;
+  replyLength: number;
 }
 
 export type CoaResult =
@@ -89,6 +104,17 @@ export class CoaClient {
   removeNas(ip: string): void { this.nas = this.nas.filter((n) => n.ip !== ip); }
   listNas(): CoaNasTarget[] { return this.nas.slice(); }
 
+  private fixedSourcePort: number | null = null;
+  private lastExchange: CoaExchange | null = null;
+
+  setFixedSourcePort(port: number | null): void { this.fixedSourcePort = port; }
+
+  getLastExchange(): Readonly<CoaExchange> | null { return this.lastExchange; }
+
+  sendAttributes(nasIp: string, code: 'disconnect-request' | 'coa-request', attributes: RadiusAttribute[]): Promise<CoaResult> {
+    return this.send(nasIp, code, attributes);
+  }
+
   /** RFC 5176 §3.3: terminate a session on the NAS. */
   disconnect(nasIp: string, ids: { username?: string; acctSessionId?: string; callingStationId?: string }): Promise<CoaResult> {
     return this.send(nasIp, 'disconnect-request', this.identifierAttrs(ids));
@@ -130,7 +156,7 @@ export class CoaClient {
     });
   }
 
-  handleUdp(_inPort: string, srcIp: IPAddress, udp: UDPPacket): void {
+  handleUdp(_inPort: string, srcIp: PeerAddress, udp: UDPPacket): void {
     if (!this.running) return;
     const payload = udp.payload as RadiusPacket | undefined;
     if (!payload || payload.type !== 'radius') return;
@@ -146,6 +172,7 @@ export class CoaClient {
     }
     if (pending.timer !== null) (this.scheduler ?? this.getScheduler()).clear(pending.timer);
     this.pending.delete(payload.identifier);
+    if (this.lastExchange !== null) this.lastExchange = { ...this.lastExchange, reply: payload, replyLength: encodeRadiusPacket(payload).length };
     const ack = payload.code === 'disconnect-ack' || payload.code === 'coa-ack';
     const result: CoaResult = ack ? { kind: 'ack' } : { kind: 'nak', errorCause: readErrorCause(payload) };
     this.completePending(pending, result);
@@ -180,12 +207,29 @@ export class CoaClient {
   }
 
   private transmit(pending: PendingCoa): void {
-    const srcIp = this.host.sourceAddressFor(new IPAddress(pending.nas.ip));
+    if (pending.nas.ip.includes(':')) {
+      if (this.host.sendUdpDatagramTo === undefined) return;
+      const sourcePort = this.fixedSourcePort ?? 49220 + (pending.identifier & 0x3fff);
+      const previous = this.lastExchange !== null && this.lastExchange.request.identifier === pending.identifier ? this.lastExchange : null;
+      this.lastExchange = {
+        request: pending.request, serverIp: pending.nas.ip, serverPort: pending.nas.port, sourcePort, localIp: '::',
+        length: encodeRadiusPacket(pending.request).length, transmissions: (previous?.transmissions ?? 0) + 1, reply: null, replyLength: 0,
+      };
+      this.host.sendUdpDatagramTo(peerOf(pending.nas.ip), pending.nas.port, sourcePort, pending.request, 12);
+      return;
+    }
+    const srcIp = clientSourceAddress(this.host, new IPAddress(pending.nas.ip));
     if (!srcIp) return;
+    const sourcePort = this.fixedSourcePort ?? 49220 + (pending.identifier & 0x3fff);
+    const previous = this.lastExchange !== null && this.lastExchange.request.identifier === pending.identifier ? this.lastExchange : null;
+    this.lastExchange = {
+      request: pending.request, serverIp: pending.nas.ip, serverPort: pending.nas.port, sourcePort, localIp: srcIp.toString(),
+      length: encodeRadiusPacket(pending.request).length, transmissions: (previous?.transmissions ?? 0) + 1, reply: null, replyLength: 0,
+    };
     const datagram = {
       destination: new IPAddress(pending.nas.ip),
-      destinationPort: pending.nas.port, sourcePort: 49220 + (pending.identifier & 0x3fff),
-      payload: pending.request, payloadBytes: 12,
+      destinationPort: pending.nas.port, sourcePort,
+      payload: pending.request, payloadBytes: radiusDatagramBytes(pending.request),
       source: srcIp,
     };
     this.host.sendUdpDatagram(datagram);

@@ -3,7 +3,7 @@
  *
  *   BACKUP DATAFILE <n>
  *   BACKUP SPFILE
- *   BACKUP COMPRESSED BACKUPSET DATABASE
+ *   BACKUP AS COMPRESSED BACKUPSET DATABASE
  *   BACKUP ARCHIVELOG FROM SCN <n>
  *
  *   CROSSCHECK ARCHIVELOG ALL
@@ -59,14 +59,14 @@ describe('BACKUP extras', () => {
     expect(types).toContain('JOB_COMPLETED');
   });
 
-  it('BACKUP COMPRESSED BACKUPSET DATABASE marks the piece as compressed', () => {
+  it('BACKUP AS COMPRESSED BACKUPSET DATABASE marks the piece as compressed', () => {
     const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
     s.connect();
     let pieceEvent: Extract<RmanEvent, { type: 'BACKUP_PIECE_CREATED' }> | undefined;
     s.events$.subscribe(e => {
       if (e.type === 'BACKUP_PIECE_CREATED') pieceEvent = e;
     });
-    s.processLine('BACKUP COMPRESSED BACKUPSET DATABASE');
+    s.processLine('BACKUP AS COMPRESSED BACKUPSET DATABASE');
     expect(pieceEvent).toBeDefined();
     const list = s.processLine('LIST BACKUP');
     if (list.ok) expect(list.value.join('\n')).toMatch(/Compressed:\s*YES|Compressed.*YES/i);
@@ -85,7 +85,8 @@ describe('BACKUP extras', () => {
 
 describe('CROSSCHECK ARCHIVELOG', () => {
   it('CROSSCHECK ARCHIVELOG ALL emits CROSSCHECK_DONE', () => {
-    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), makeCtx());
+    const withLog = { ...makeCtx(), getArchivedLogs: () => [{ thread: 1, sequence: 1, path: '/u01/arc/1_1.arc', firstScn: 1, nextScn: 2 }] } as IRmanOracleContext;
+    const s = new RmanSession(new RmanSessionOptionsBuilder().build(), withLog);
     s.connect();
     s.processLine('BACKUP ARCHIVELOG ALL');
     const types: string[] = [];

@@ -24,12 +24,13 @@ function busOf(id: string): IEventBus {
 }
 
 function fakeDevice(id: string) {
+  const files = new Map<string, string>(['system01', 'sysaux01', 'undotbs01', 'users01'].map(name => [`/u01/app/oracle/oradata/ORCL/${name}.dbf`, '']));
   return {
     id,
     getBus: () => busOf(id),
-    writeFileFromEditor: () => true,
-    readFile: () => '',
-    deleteFile: () => true,
+    writeFileFromEditor: (path: string, content: string) => { files.set(path, content); return true; },
+    readFile: (path: string) => files.get(path) ?? null,
+    deleteFile: (path: string) => files.delete(path),
   } as unknown as import('@/network').Equipment;
 }
 
@@ -49,7 +50,7 @@ describe('ReactiveRmanSubShell — shared-bus wiring', () => {
     const { subShell, banner } = ReactiveRmanSubShell.create(fakeDevice('prod-A'), ['target', '/']);
     expect(banner.length).toBeGreaterThan(0);
 
-    subShell.processLine('BACKUP DATABASE');
+    subShell.processLine('BACKUP DATABASE;');
 
     const rmanTopics = seen.map(e => e.topic).filter(t => t.startsWith('rman.'));
     expect(rmanTopics).toContain('rman.job.started');
@@ -65,7 +66,7 @@ describe('ReactiveRmanSubShell — shared-bus wiring', () => {
     bus.subscribe('log', e => logs.push(e));
 
     const { subShell } = ReactiveRmanSubShell.create(fakeDevice('prod-A'), ['target', '/']);
-    subShell.processLine('BACKUP DATABASE');
+    subShell.processLine('BACKUP DATABASE;');
 
     const messages = logs.map(e => (e.payload as { message: string }).message);
     expect(messages.some(m => /BACKUP_DATABASE.*started/i.test(m))).toBe(true);
@@ -86,11 +87,11 @@ describe('ReactiveRmanSubShell — shared-bus wiring', () => {
     const a = ReactiveRmanSubShell.create(fakeDevice('prod-A'), ['target', '/']);
     const b = ReactiveRmanSubShell.create(fakeDevice('prod-B'), ['target', '/']);
 
-    a.subShell.processLine('BACKUP DATABASE');
-    b.subShell.processLine('BACKUP DATABASE');
-    b.subShell.processLine('BACKUP DATABASE');
+    a.subShell.processLine('BACKUP DATABASE;');
+    b.subShell.processLine('BACKUP DATABASE;');
+    b.subShell.processLine('BACKUP DATABASE;');
 
-    expect(seenByA.length).toBe(1);
+    expect(seenByA.length).toBe(2);
     a.subShell.dispose();
     b.subShell.dispose();
   });
@@ -101,7 +102,7 @@ describe('ReactiveRmanSubShell — shared-bus wiring', () => {
     bus.subscribe('log', e => logs.push(e));
 
     const { subShell } = ReactiveRmanSubShell.create(fakeDevice('prod-A'), ['target', '/']);
-    subShell.processLine('BACKUP DATABASE');
+    subShell.processLine('BACKUP DATABASE;');
     const before = logs.length;
     subShell.dispose();
 

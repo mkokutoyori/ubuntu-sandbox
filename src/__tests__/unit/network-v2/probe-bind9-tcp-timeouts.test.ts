@@ -170,7 +170,7 @@ describe('les valeurs par defaut', () => {
   it('la reponse annonce 300 (30,0 secondes), dig l\'affiche', async () => {
     const { dig } = await timed('');
     const output = await dig('+tcp +keepalive banquehorizon.com SOA');
-    expect(output).toContain('; EDNS: version: 0, flags:; udp: 1232\n; TCP KEEPALIVE: 30.0 secs');
+    expect(output).toMatch(/; EDNS: version: 0, flags:; udp: 1232\n; COOKIE: [0-9a-f]{48} \(good\)\n; TCP KEEPALIVE: 30\.0 secs/);
   }, LONG);
 });
 

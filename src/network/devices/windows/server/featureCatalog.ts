@@ -75,6 +75,17 @@ export const WINDOWS_FEATURE_CATALOG: readonly WindowsFeatureDef[] = [
     name: 'Web-Server', displayName: 'Web Server (IIS)',
     featureType: 'Role',
     services: ['W3SVC'], psModule: 'WebAdministration',
+    aliases: [
+      'Web-WebServer', 'Web-Common-Http', 'Web-Default-Doc', 'Web-Static-Content', 'Web-Http-Errors',
+      'Web-Security', 'Web-Basic-Auth', 'Web-Windows-Auth', 'Web-App-Dev', 'Web-WebSockets',
+      'Web-Asp-Net45', 'Web-Net-Ext45', 'Web-ISAPI-Ext', 'Web-ISAPI-Filter',
+    ],
+  },
+  {
+    name: 'SNMP-Service', displayName: 'SNMP Service',
+    featureType: 'Feature',
+    services: ['SNMP'],
+    images: { SNMP: 'C:\\Windows\\System32\\snmp.exe' },
   },
   {
     name: 'Print-Services', displayName: 'Print and Document Services',

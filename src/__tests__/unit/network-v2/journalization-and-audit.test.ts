@@ -17,7 +17,6 @@ import { LinuxAuditLog, LinuxAuditRecord } from '@/network/devices/linux/audit/L
 import { AuditTrailProjection } from '@/network/devices/linux/audit/AuditTrailProjection';
 import { LinuxAuditRules } from '@/network/devices/linux/audit/LinuxAuditRules';
 import { LinuxPC } from '@/network/devices/LinuxPC';
-import { VirtualFileSystem } from '@/network/devices/linux/VirtualFileSystem';
 import { EventBus } from '@/events/EventBus';
 import { WindowsServiceManager } from '@/network/devices/windows/WindowsServiceManager';
 import { WindowsUserManager } from '@/network/devices/windows/WindowsUserManager';
@@ -52,27 +51,31 @@ describe('LinuxAuditRecord', () => {
 });
 
 describe('LinuxAuditLog', () => {
-  it('appends records with monotonic serials and materialises audit.log', () => {
-    const vfs = new VirtualFileSystem();
-    const log = new LinuxAuditLog(vfs);
+  it('hands each record to the daemon sink, and to the kernel when no daemon listens', () => {
+    const log = new LinuxAuditLog();
+    const written: string[] = [];
+    const unclaimed: string[] = [];
+    log.setUnclaimedSink((record) => unclaimed.push(record.type));
     log.record('ADD_USER', { acct: 'bob' });
+    log.setSink((line) => written.push(line));
     log.record('DEL_USER', { acct: 'bob' });
 
     expect(log.all()).toHaveLength(2);
     expect(log.all()[0].serial).toBe(1);
     expect(log.all()[1].serial).toBe(2);
-    expect(vfs.readFile('/var/log/audit/audit.log')).toContain('type=ADD_USER');
+    expect(unclaimed).toEqual(['ADD_USER']);
+    expect(written).toEqual([expect.stringMatching(/^type=DEL_USER msg=audit\(\d+\.\d{3}:2\): acct=bob$/)]);
   });
 
   it('queries by record type', () => {
-    const log = new LinuxAuditLog(new VirtualFileSystem());
+    const log = new LinuxAuditLog();
     log.record('ADD_USER', { acct: 'bob' });
     log.record('USER_CHAUTHTOK', { acct: 'bob' });
     expect(log.query({ type: 'ADD_USER' })).toHaveLength(1);
   });
 
   it('queries by field key/value and by success', () => {
-    const log = new LinuxAuditLog(new VirtualFileSystem());
+    const log = new LinuxAuditLog();
     log.record('USER_LOGIN', { acct: 'bob', res: 'success' });
     log.record('USER_LOGIN', { acct: 'eve', res: 'failed' });
     expect(log.query({ key: 'acct', value: 'bob' })).toHaveLength(1);
@@ -80,7 +83,7 @@ describe('LinuxAuditLog', () => {
   });
 
   it('counts records by type for aureport', () => {
-    const log = new LinuxAuditLog(new VirtualFileSystem());
+    const log = new LinuxAuditLog();
     log.record('ADD_USER', {});
     log.record('ADD_USER', {});
     log.record('SERVICE_START', {});
@@ -95,7 +98,7 @@ describe('LinuxAuditLog', () => {
 describe('AuditTrailProjection', () => {
   function wired() {
     const bus = new EventBus();
-    const log = new LinuxAuditLog(new VirtualFileSystem());
+    const log = new LinuxAuditLog();
     new AuditTrailProjection(bus, log, 'dev-1');
     return { bus, log };
   }
@@ -114,13 +117,13 @@ describe('AuditTrailProjection', () => {
     expect(log.all()[0].get('msg')).toContain('op=adding user id=1001');
   });
 
-  it('records a USER_CHAUTHTOK event on a password change', () => {
+  it('leaves USER_CHAUTHTOK to PAM on a password change, so that it is recorded once', () => {
     const { bus, log } = wired();
     bus.publish({
       topic: 'linux.iam.user.password-changed',
       payload: { deviceId: 'dev-1', username: 'bob', uid: 1001, disabled: false },
     });
-    expect(log.query({ type: 'USER_CHAUTHTOK' })).toHaveLength(1);
+    expect(log.query({ type: 'USER_CHAUTHTOK' })).toHaveLength(0);
   });
 
   it('records a SERVICE_START event on service activation', () => {
@@ -148,7 +151,7 @@ describe('AuditTrailProjection', () => {
 
 describe('ausearch / aureport / auditctl', () => {
   function seeded(): LinuxAuditLog {
-    const log = new LinuxAuditLog(new VirtualFileSystem());
+    const log = new LinuxAuditLog();
     log.record('ADD_USER', { acct: 'bob', res: 'success' });
     log.record('USER_CHAUTHTOK', { acct: 'bob', res: 'success' });
     return log;
@@ -361,6 +364,7 @@ describe('Windows event-log filesystem materialisation', () => {
     const fakeFs = {
       mkdirp: () => { /* noop */ },
       createFile: (path: string, content: string) => { fsCalls[path] = content; return { ok: true }; },
+      createDeferredFile: (path: string, produce: () => string) => { fsCalls[path] = produce(); return { ok: true }; },
     };
     const provider = new PSEventLogProvider();
     provider.attachFilesystem(fakeFs);

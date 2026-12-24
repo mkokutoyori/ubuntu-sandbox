@@ -16,6 +16,9 @@ function heartbeatDevices(): FortiAttributeSpec {
       description: 'An interface name, then a priority from 0 to 512.',
     }],
     defaultValue: [],
+    referenceTo: ['system interface'],
+    referenceExempts: (value) => value === '' || /^\d+$/.test(value),
+    unknownReferenceLead: (name) => `'${name}' is not a valid interface`,
   };
 }
 
@@ -28,7 +31,7 @@ export const SYSTEM_HA: FortiTableSpec = {
   help: 'Configure HA.',
   attributes: [
     { ...text('group-name', 'Cluster group name.'), quoted: true },
-    count('group-id', 'Cluster group identifier.', 0, 255, 0),
+    count('group-id', 'Cluster group identifier.', 0, 1023, 0),
     choice('mode', 'HA mode.', [
       { keyword: 'standalone', description: 'Not part of a cluster.' },
       { keyword: 'a-a', description: 'Active-active.' },
@@ -36,8 +39,9 @@ export const SYSTEM_HA: FortiTableSpec = {
     ], 'standalone'),
     { ...text('password', 'Cluster password.'), quoted: true, secret: true },
     heartbeatDevices(),
+    { ...enable('override', 'Enable/disable taking the primary role back.'), showDefault: true },
     count('priority', 'Election priority — the largest wins.', 0, 255, 128),
-    enable('override', 'Enable/disable taking the primary role back.'),
+    enable('sync-config', 'Enable/disable configuration synchronization.', true),
     enable('session-pickup', 'Enable/disable synchronising the session table.'),
     refList('monitor', 'Interfaces whose failure triggers a failover.',
       ['system interface']),
@@ -84,6 +88,7 @@ export const SYSTEM_HA: FortiTableSpec = {
       priority: Number.parseInt(object.effective('priority')[0] ?? '128', 10),
       override: object.effective('override')[0] === 'enable',
       sessionPickup: object.effective('session-pickup')[0] === 'enable',
+      syncConfiguration: object.effective('sync-config')[0] !== 'disable',
       heartbeatDevices: devices,
       monitored: [...object.effective('monitor')],
       heartbeatIntervalTicks:

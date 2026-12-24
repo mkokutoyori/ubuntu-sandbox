@@ -13,12 +13,30 @@ const SINGLE_OPS = new Set(['+', '-', '*', '/', '=', '<', '>', '(', ')', ',', ';
 
 export class PlsqlLexParseError extends Error {
   readonly line: number;
+  readonly column: number;
+  readonly offset: number;
 
-  constructor(message: string, line = 0) {
+  constructor(message: string, line = 0, column = 0, offset = -1) {
     super(message);
+    this.offset = offset;
     this.name = 'PlsqlLexParseError';
     this.line = line;
+    this.column = column;
   }
+}
+
+const Q_LITERAL_DELIMITERS_LENGTH = "q'[]'".length;
+
+export function withStandardLiterals(source: string): string {
+  if (!/q'/i.test(source)) return source;
+  let rewritten = '';
+  let copied = 0;
+  for (const token of tokenizePlsql(source)) {
+    if (token.type !== 'string' || source[token.pos] === "'") continue;
+    rewritten += `${source.slice(copied, token.pos)}'${token.value.replace(/'/g, "''")}'`;
+    copied = token.pos + token.value.length + Q_LITERAL_DELIMITERS_LENGTH;
+  }
+  return rewritten + source.slice(copied);
 }
 
 export function tokenizePlsql(source: string): PlsqlToken[] {
@@ -111,6 +129,10 @@ export function tokenizePlsql(source: string): PlsqlToken[] {
           while (k < n && source[k] >= '0' && source[k] <= '9') { exp += source[k]; k++; }
           val += exp; j = k;
         }
+      }
+      if (/^[dDfF]$/.test(source[j] ?? '')) {
+        if (source[j] === 'f' || source[j] === 'F') val = String(Math.fround(Number(val)));
+        j++;
       }
       push('number', val, i);
       i = j;

@@ -102,14 +102,14 @@ async function laboratoire() {
     'set srcaddr6 "all6"', 'set dstaddr6 "all6"',
     'set service "ALL"', 'set schedule "always"', 'set action accept', 'next', 'end');
 
-  await runOn(pcA, 'ip link set eth0 up',
-    'ip addr add 10.1.0.10/24 dev eth0', 'ip route add default via 10.1.0.1',
-    'ip addr add 2001:db8:1::10/64 dev eth0',
-    'ip route add default via 2001:db8:1::1');
-  await runOn(pcB, 'ip link set eth0 up',
-    'ip addr add 10.2.0.10/24 dev eth0', 'ip route add default via 10.2.0.1',
-    'ip addr add 2001:db8:2::10/64 dev eth0',
-    'ip route add default via 2001:db8:2::1');
+  await runOn(pcA, 'sudo ip link set eth0 up',
+    'sudo ip addr add 10.1.0.10/24 dev eth0', 'sudo ip route add default via 10.1.0.1',
+    'sudo ip addr add 2001:db8:1::10/64 dev eth0',
+    'sudo ip route add default via 2001:db8:1::1');
+  await runOn(pcB, 'sudo ip link set eth0 up',
+    'sudo ip addr add 10.2.0.10/24 dev eth0', 'sudo ip route add default via 10.2.0.1',
+    'sudo ip addr add 2001:db8:2::10/64 dev eth0',
+    'sudo ip route add default via 2001:db8:2::1');
 
   return { fw, sh, pcA, pcB };
 }
@@ -234,12 +234,14 @@ describe('la table v6 est celle de la reference', () => {
   it('un objet adresse v4 n est pas une source de donnees pour la forme v6', async () => {
     const { sh } = await laboratoire();
 
+    run(sh, 'config firewall address', 'edit "v4only"', 'set subnet 192.0.2.0/24', 'next', 'end');
+
     run(sh, 'config firewall DoS-policy6', 'edit 1');
-    const refuse = sh.execute('set srcaddr "all"');
+    const refuse = sh.execute('set srcaddr "v4only"');
     const accepte = sh.execute('set srcaddr "all6"');
     run(sh, 'next', 'end');
 
-    expect(refuse).toMatch(/not found in datasource/);
+    expect(refuse).toMatch(/Cannot find the address\/address group/);
     expect(accepte).not.toMatch(/not found in datasource/);
   });
 

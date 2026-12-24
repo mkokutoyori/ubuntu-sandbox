@@ -171,10 +171,11 @@ describe('2. `set hostname` prend effet a `end`, pas avant', () => {
     const avant = fw.getHostname();
     await taper(fw, ['config system global', 'set hostname MANDENG']);
     const pendant = await fw.executeCommand('get system status');
+    expect(fw.getHostname()).toBe(avant);
     await fw.executeCommand('end');
     const apres = await fw.executeCommand('get system status');
 
-    expect(pendant).toMatch(new RegExp(avant));
+    expect(pendant).toMatch(/command parse error before 'system'/);
     expect(apres).toMatch(/MANDENG/);
   });
 
@@ -534,26 +535,23 @@ describe('5. l auto-completion ignore la CASSE', () => {
     expect(haut).toEqual(bas);
   });
 
-  it('une commande tapee en MAJUSCULES est acceptee', async () => {
+  it('une commande tapee en MAJUSCULES est refusee, comme sur l image reelle (Unknown action 0)', async () => {
     const fw = fortigate();
 
-    expect(refuse(await fw.executeCommand('CONFIG SYSTEM GLOBAL'))).toBe(false);
+    expect((await fw.executeCommand('CONFIG SYSTEM GLOBAL')).split('\n')[0]).toBe('Unknown action 0');
   });
 
-  it('et elle mene bien dans le mode attendu', async () => {
+  it('et elle ne mene dans aucun mode', async () => {
     const fw = fortigate();
     await fw.executeCommand('CONFIG SYSTEM GLOBAL');
 
-    expect(fw.getPrompt().trim()).toMatch(/\(global\)/);
+    expect(fw.getPrompt().trim()).not.toMatch(/\(global\)/);
   });
 
-  it('`GET SYSTEM STATUS` repond comme `get system status`', async () => {
+  it('`GET SYSTEM STATUS` est refuse, le verbe est sensible a la casse', async () => {
     const fw = fortigate();
-    const bas = await fw.executeCommand('get system status');
-    const haut = await fw.executeCommand('GET SYSTEM STATUS');
 
-    expect(refuse(haut)).toBe(false);
-    expect(haut.split('\n').length).toBe(bas.split('\n').length);
+    expect((await fw.executeCommand('GET SYSTEM STATUS')).split('\n')[0]).toBe('Unknown action 0');
   });
 });
 
@@ -783,9 +781,9 @@ describe('9. le pare-feu est une vraie machine du reseau', () => {
       'set allowaccess ping https ssh http', 'next', 'end',
     ]);
     for (const c of [
-      'ip link set eth0 up',
-      'ip addr add 192.168.1.10/24 dev eth0',
-      'ip route add default via 192.168.1.1',
+      'sudo ip link set eth0 up',
+      'sudo ip addr add 192.168.1.10/24 dev eth0',
+      'sudo ip route add default via 192.168.1.1',
     ]) await pc.executeCommand(c);
     return { fw, pc, sw };
   }
@@ -968,7 +966,7 @@ describe('12. `config firewall policy`', () => {
       'next', 'end',
     ]);
 
-    expect(await fw.executeCommand('show firewall policy')).toMatch(/set action deny/);
+    expect(await fw.executeCommand('show full-configuration firewall policy')).toMatch(/set action deny/);
   });
 
   it('une action inconnue est refusee', async () => {
@@ -1151,8 +1149,7 @@ describe('15. les commandes `diagnose`', () => {
     const fw = fortigate();
     const sortie = await fw.executeCommand('diagnose hardware sysinfo slab');
 
-    expect(sortie).toMatch(/unknown command "diagnose hardware sysinfo slab"/);
-    expect(sortie).not.toMatch(/unknown command "diagnose"\./);
+    expect(sortie).toMatch(/command parse error before 'slab'/);
   });
 
   it('une sous-commande `diagnose` inconnue est refusee', async () => {
@@ -1251,7 +1248,7 @@ describe('18. la journalisation', () => {
     const fw = fortigate();
     await taper(fw, ['config log memory setting', 'set status enable', 'end']);
 
-    expect(await fw.executeCommand('show log memory setting'))
+    expect(await fw.executeCommand('show full-configuration log memory setting'))
       .toMatch(/set status enable/);
   });
 
@@ -1399,7 +1396,7 @@ describe('21. `get system interface` rend l etat ADMINISTRATIF', () => {
     const pc = new LinuxPC('linux-pc', 'PC1', 400, 0);
     pc.powerOn();
     new Cable('lien').connect(fw.getPort('port1') as never, pc.getPort('eth0') as never);
-    await pc.executeCommand('ip link set eth0 up');
+    await pc.executeCommand('sudo ip link set eth0 up');
 
     expect(blocInterface(await fw.executeCommand('get system interface'), 'port1'))
       .toMatch(/status: up/);

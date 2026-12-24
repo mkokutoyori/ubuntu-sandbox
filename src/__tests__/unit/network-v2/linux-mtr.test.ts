@@ -158,8 +158,8 @@ describe('mtr — UI streaming through the terminal session', () => {
     pc2.setEventBus(bus);
     new Cable('c1').connect(pc1.getPort('eth0')!, sw.getPort('FastEthernet0/1')!);
     new Cable('c2').connect(pc2.getPort('eth0')!, sw.getPort('FastEthernet0/2')!);
-    await pc1.executeCommand('ifconfig eth0 10.0.0.1');
-    await pc2.executeCommand('ifconfig eth0 10.0.0.2');
+    await pc1.executeCommand('sudo ifconfig eth0 10.0.0.1');
+    await pc2.executeCommand('sudo ifconfig eth0 10.0.0.2');
     // Warm both ARP caches so sync ping probes don't hit the async ARP
     // queue path (sendEchoReply via fwdQueueAndResolve).
     await pc1.executeCommand('ping -c 1 10.0.0.2');

@@ -18,6 +18,10 @@ export interface WindowsAccountsPolicyState {
   lockoutDurationMinutes: number;    // /lockoutduration
   lockoutWindowMinutes: number;      // /lockoutwindow
   computerRole: 'WORKSTATION' | 'SERVER' | 'DOMAIN CONTROLLER';
+  passwordComplexity: boolean;
+  requireLogonToChangePassword: boolean;
+  clearTextPassword: boolean;
+  lsaAnonymousNameLookup: boolean;
 }
 
 export class WindowsAccountsPolicy {
@@ -31,6 +35,10 @@ export class WindowsAccountsPolicy {
     lockoutDurationMinutes: 30,
     lockoutWindowMinutes: 30,
     computerRole: 'WORKSTATION',
+    passwordComplexity: false,
+    requireLogonToChangePassword: false,
+    clearTextPassword: false,
+    lsaAnonymousNameLookup: false,
   };
 
   snapshot(): Readonly<WindowsAccountsPolicyState> {

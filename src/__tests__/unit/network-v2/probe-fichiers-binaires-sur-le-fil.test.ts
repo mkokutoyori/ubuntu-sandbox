@@ -225,8 +225,8 @@ describe('a router sends its capture to a TFTP server as a savefile', () => {
     for (const line of ['enable', 'configure terminal', 'interface GigabitEthernet0/0', 'ip address 10.0.1.1 255.255.255.0', 'no shutdown', 'exit', 'end']) {
       await router.executeCommand(line);
     }
-    await server.executeCommand('ip addr add 10.0.1.10/24 dev eth0');
-    await server.executeCommand('ip link set eth0 up');
+    await server.executeCommand('sudo ip addr add 10.0.1.10/24 dev eth0');
+    await server.executeCommand('sudo ip link set eth0 up');
     const vfs = new VirtualFileSystem();
     vfs.mkdirp('/srv/tftp', 0o755, 1000, 1000);
     new TftpServer(server, { fs: new LinuxSftpFSAdapter(vfs, 1000, 1000), rootPath: '/srv/tftp' }).start();
