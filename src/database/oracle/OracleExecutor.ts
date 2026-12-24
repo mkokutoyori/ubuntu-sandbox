@@ -6120,6 +6120,7 @@ export class OracleExecutor extends BaseExecutor {
 
   private insertRowChecked(schema: string, tableName: string, tableMeta: TableMeta, row: StorageRow, targetPartition: ((row: StorageRow) => boolean) | null = null): void {
     this.partitions.routeInsert(tableMeta, row);
+    this.requireUsableUniqueIndexes(schema, tableName);
     if (targetPartition !== null) this.partitions.requireInTarget(row, targetPartition);
     if (this.highWaterMoved(tableMeta)) this.requireTablespaceRoom(schema, tableName, tableMeta.tablespace ?? 'USERS');
     this.spaceQuota.observe(this.tableGrowth, schema, tableMeta);
@@ -6783,6 +6784,7 @@ export class OracleExecutor extends BaseExecutor {
     this.requireReadableBlocks(schema, tableName, indexed === null ? null : [...indexed]);
     this.noteSegmentAccess(schema, tableName, candidates, indexed === null);
     const updatedColumns = stmt.assignments.map((a) => a.column.toUpperCase());
+    this.requireUsableUniqueIndexes(schema, tableName, updatedColumns);
     const returned: StorageRow[] = [];
     this.fireStatementTriggers(schema, tableName, tableMeta, 'UPDATE', 'BEFORE', updatedColumns);
     const scan = this.storage.beginUpdateScan(schema, tableName);
@@ -8475,8 +8477,9 @@ export class OracleExecutor extends BaseExecutor {
     return rows.filter(() => next() * 100 < sample.percent);
   }
 
-  private requireUsableUniqueIndexes(schema: string, tableName: string): void {
-    const unusable = this.storage.getIndexes(schema, tableName).find(index => index.unique && index.unusable === true);
+  private requireUsableUniqueIndexes(schema: string, tableName: string, changedColumns: readonly string[] | null = null): void {
+    const unusable = this.storage.getIndexes(schema, tableName).find(index => index.unique && index.unusable === true
+      && (changedColumns === null || index.columns.some(column => changedColumns.includes(column.toUpperCase()))));
     if (unusable) throw new OracleError(1502, `index '${indexOwnerOf(unusable, schema)}.${unusable.name}' or partition of such index is in unusable state`);
   }
 
