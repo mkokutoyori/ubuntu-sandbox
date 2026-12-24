@@ -4,6 +4,7 @@ import { IanaServiceRegistry } from '../../core/ports/IanaServiceRegistry';
 import { renderTable, type TableColumn, type TableStyle, padToWidth } from '../shells/cli/TextTable';
 import type { NetstatProtocolFilter } from './WinNetstatStatistics';
 import { HOST_OFFLOAD_STATE, appliedSettingOf, netTcpStateOf } from './netTcpConnection';
+import { SYSTEM_PID } from './WindowsProcessManager';
 
 export interface NetstatLinkCounters {
   readonly bytesIn: number;
@@ -56,7 +57,6 @@ const NETWORK_DIRECT_REPORT = [
   '  Mode   IfIndex Type Local Address               Foreign Address             PID',
 ].join('\n');
 
-const SYSTEM_PID = 4;
 
 const SHARED_SERVICE_HOST = 'svchost.exe';
 
