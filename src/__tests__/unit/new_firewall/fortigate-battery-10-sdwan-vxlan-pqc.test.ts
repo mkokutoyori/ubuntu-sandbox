@@ -431,7 +431,7 @@ describe('Batterie 10 : Tests 451 à 500 — SD-WAN, VXLAN, Cryptographie Post-Q
         'config firewall policy', 'edit 1',
         'set auto-asic-offload enable', 'set service "ALL"', 'next', 'end',
       ]);
-      const pol = await fw.executeCommand('show firewall policy 1');
+      const pol = await fw.executeCommand('show full-configuration firewall policy 1');
       expect(pol).toContain('auto-asic-offload enable');
     });
 

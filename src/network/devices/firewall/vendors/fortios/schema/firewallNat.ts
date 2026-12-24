@@ -1,10 +1,12 @@
-import { subnetSpanning } from '@/network/core/SubnetRange';
 import * as rejections from './rejections';
+import { subnetSpanning } from '@/network/core/SubnetRange';
+import { nat46PoolOnly } from './crossFamilyDatasource';
+import { forwardedPortsRefusal, ipv6RangeAttribute, portAttribute, portForwardOf } from './natAddressing';
 import { forwardsVipPorts, isServerBalancedVip, isStaticNatVip, VIP_REFERENCE_ATTRIBUTES, vipQuicSettings } from './firewallVipReference';
 import { ipToUint32 as ipv4Number } from '../../../../../core/ip';
 import {
   address, choice, count, enable, reference, refList, text, word,
-  type FortiAttributeSpec, type FortiBalancedVipPatch, type FortiObjectView, type FortiTableSpec,
+  type FortiAttributeSpec, type FortiBalancedVipPatch, type FortiNat46VipPatch, type FortiObjectView, type FortiTableSpec,
 } from './types';
 
 const INTERFACE_TARGETS = ['system interface', 'system zone', 'system sdwan zone'];
@@ -274,11 +276,48 @@ function sslOffloadOf(object: FortiObjectView): FortiBalancedVipPatch['sslOffloa
   };
 }
 
+const UNSET_IPV6 = '::';
+
+function translatesNat44(object: FortiObjectView): boolean { return object.effective('nat44')[0] !== 'disable'; }
+
+function translatesNat46(object: FortiObjectView): boolean { return isStaticNatVip(object) && object.effective('nat46')[0] === 'enable'; }
+
+function nat46Refusal(object: FortiObjectView, external: { from: string; to?: string }): string | undefined {
+  if (!translatesNat44(object) && !translatesNat46(object)) return "Cannot disable both 'nat44' and 'nat46'\nobject check operator error, -651, discard the setting";
+  if (!translatesNat46(object)) return undefined;
+  const mapped = object.effective('ipv6-mappedip')[0] ?? UNSET_IPV6;
+  if (mapped === UNSET_IPV6) {
+    return `start-mapped-IP cannot be :: or FF:FF:FF:FF:FF:FF:FF:FF\nnode_check_object fail! for ipv6-mappedip ${mapped}\nAttribute 'ipv6-mappedip' value '${mapped}' checking fail -651`;
+  }
+  if (object.effective('add-nat46-route')[0] !== 'disable' && subnetSpanning(external.from, external.to ?? external.from) === null) {
+    return 'extip must be a subnet in order to add NAT46 route\nobject check operator error, -139, discard the setting';
+  }
+  return forwardsVipPorts(object) ? forwardedPortsRefusal(object, 'ipv6-mappedport')?.replace(/\n@end .*$/, '') : undefined;
+}
+
+function applyNat46(object: FortiObjectView, context: { readonly device: { applyNat46Vip(vip: FortiNat46VipPatch): void } }, external: { from: string; to?: string }): void {
+  const followsNat44 = translatesNat44(object);
+  const reached = followsNat44 ? splitRange(object.effective('mappedip')[0] ?? '') : external;
+  if (reached.from === '') return;
+  const forwards = forwardsVipPorts(object);
+  const throughPort = followsNat44 && (object.effective('mappedport')[0] ?? '0') !== '0' ? 'mappedport' : 'extport';
+  context.device.applyNat46Vip({
+    name: object.key, externalFrom: reached.from, externalTo: reached.to ?? reached.from,
+    mappedFrom: (object.effective('ipv6-mappedip')[0] ?? UNSET_IPV6).split('-')[0],
+    externalInterfaces: vipIngressInterfaces(object),
+    sourceFilters: [...object.effective('src-filter')],
+    arpReply: object.effective('arp-reply')[0] !== 'disable',
+    addRoute: object.effective('add-nat46-route')[0] !== 'disable',
+    followsNat44,
+    portForward: forwards ? portForwardOf(object, 'ipv6-mappedport', throughPort) : undefined,
+  });
+}
+
 const VIP_ORDER: readonly string[] = [
-  'name', 'id', 'uuid', 'comment', 'type', 'server-type', 'src-filter', 'service', 'extip', 'h3-support', 'nat44', 'nat46', 'mappedip',
+  'name', 'id', 'uuid', 'comment', 'type', 'server-type', 'src-filter', 'service', 'extip', 'h3-support', 'nat44', 'nat46', 'add-nat46-route', 'mappedip',
   'mapped-addr', 'extintf', 'arp-reply', 'nat-source-vip', 'portforward', 'gratuitous-arp-interval', 'srcintf-filter', 'http-ip-header',
-  'ssl-client-rekey-count', 'monitor', 'color', 'one-click-gslb-server', 'ldb-method', 'h2-support', 'http-redirect', 'persistence',
-  'protocol', 'extport', 'mappedport', 'portmapping-type', 'http-multiplex', 'max-embryonic-connections',
+  'ssl-client-rekey-count', 'monitor', 'color', 'ipv6-mappedip', 'one-click-gslb-server', 'ldb-method', 'h2-support', 'http-redirect', 'persistence',
+  'protocol', 'extport', 'mappedport', 'portmapping-type', 'ipv6-mappedport', 'http-multiplex', 'max-embryonic-connections',
 ];
 
 function inVipOrder(attributes: readonly FortiAttributeSpec[]): readonly FortiAttributeSpec[] {
@@ -358,7 +397,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
       name: 'mappedip', help: 'IP address or address range on the destination network '
         + 'to which the external IP address is mapped.',
       quoted: true, multiValue: true,
-      availableWhen: object => !isServerBalancedVip(object),
+      availableWhen: object => !isServerBalancedVip(object) && translatesNat44(object),
       rejects: rejections.invalidMappedRange,
       parts: [{
         name: 'mappedip', type: 'WORD', literal: 'A.B.C.D[-A.B.C.D]',
@@ -371,7 +410,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
       availableWhen: isFqdnVip,
     },
     { ...refList('extintf', 'Interface connected to the source network that receives the '
-      + 'packets that will be forwarded to the destination network.', INTERFACE_TARGETS), defaultValue: [''] },
+      + 'packets that will be forwarded to the destination network.', INTERFACE_TARGETS), defaultValue: [''], getDisplayAll: values => values.join(' ') },
     refList('srcintf-filter', 'Interfaces to which the VIP applies.', INTERFACE_TARGETS),
     enable('arp-reply', 'Enable to respond to ARP requests for this virtual IP address.',
       true),
@@ -407,11 +446,19 @@ export const FIREWALL_VIP: FortiTableSpec = {
         description: 'Mapped port or port range.',
       }],
       defaultValue: ['0'],
-      availableWhen: forwardsVipPorts,
+      availableWhen: object => forwardsVipPorts(object) && translatesNat44(object),
     },
-    enable('nat-source-vip', 'Enable to prevent unintended servers from using a virtual '
-      + 'IP, forcing the source address of traffic to the external IP of the VIP.'),
+    {
+      ...enable('nat-source-vip', 'Enable to prevent unintended servers from using a virtual '
+        + 'IP, forcing the source address of traffic to the external IP of the VIP.'),
+      availableWhen: translatesNat44,
+    },
     count('color', 'Color of icon on the GUI.', 0, 32, 0),
+    { ...enable('nat44', 'Enable/disable NAT44.', true), showInGet: true, availableWhen: isStaticNatVip },
+    { ...enable('nat46', 'Enable/disable NAT46.'), showInGet: true },
+    { ...enable('add-nat46-route', 'Enable/disable adding NAT46 route.', true), availableWhen: translatesNat46 },
+    { ...ipv6RangeAttribute('ipv6-mappedip', 'Range of mapped IPv6 addresses. Specify the start IPv6 address followed by a space and the end IPv6 address.', 'start-mapped-IP'), availableWhen: translatesNat46 },
+    { ...portAttribute('ipv6-mappedport', 'IPv6 port number range on the destination network to which the external port number range is mapped.'), availableWhen: object => forwardsVipPorts(object) && translatesNat46(object) },
     ...VIP_REFERENCE_ATTRIBUTES,
   ]),
   children: [vipQuicSettings('vip', 150.1, { getAfter: 'extip' }), REALSERVERS],
@@ -483,6 +530,14 @@ export const FIREWALL_VIP: FortiTableSpec = {
       });
     }
 
+    const unusable = nat46Refusal(object, external);
+    if (unusable !== undefined) return unusable;
+    if (!translatesNat44(object)) {
+      context.device.removeVip(object.key);
+      applyNat46(object, context, external);
+      return;
+    }
+
     const mapped = splitRange(object.effective('mappedip')[0] ?? '');
     if (mapped.from === '') return;
 
@@ -510,6 +565,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
       natSourceVip: object.effective('nat-source-vip')[0] === 'enable',
       comment: object.effective('comment')[0] || undefined,
     });
+    if (translatesNat46(object)) applyNat46(object, context, external);
   },
   onDelete(key, context) {
     context.device.removeAccessProxyVip(key);
@@ -518,6 +574,7 @@ export const FIREWALL_VIP: FortiTableSpec = {
 };
 
 const ipv6Map = (object: FortiObjectView): boolean => object.effective('type')[0] === 'ipv6';
+const crossesFamilies = (object: FortiObjectView): boolean => object.effective(ipv6Map(object) ? 'nat64' : 'nat46')[0] === 'enable';
 const ipv4Map = (object: FortiObjectView): boolean => !ipv6Map(object);
 const ADDRESS6_TARGETS = ['firewall address6', 'firewall addrgrp6'];
 
@@ -544,7 +601,7 @@ export const FIREWALL_CENTRAL_SNAT_MAP: FortiTableSpec = {
     { ...refList('srcintf', 'Source interface name from available interfaces.',
       INTERFACE_TARGETS), checkedName: 'name' },
     { ...refList('dstintf', 'Destination interface name from available interfaces.',
-      INTERFACE_TARGETS), checkedName: 'name', availableWhen: (object: FortiObjectView) => object.effective('nat64')[0] !== 'enable' },
+      INTERFACE_TARGETS), checkedName: 'name', availableWhen: (object: FortiObjectView) => !crossesFamilies(object) },
     { ...refList('orig-addr', 'IPv4 Original address.', ADDRESS_TARGETS), availableWhen: ipv4Map },
     { ...refList('dst-addr', 'IPv4 Destination address.', ADDRESS_TARGETS), availableWhen: ipv4Map },
     { ...refList('orig-addr6', 'IPv6 Original address.', ADDRESS6_TARGETS), availableWhen: ipv6Map },
@@ -562,11 +619,11 @@ export const FIREWALL_CENTRAL_SNAT_MAP: FortiTableSpec = {
     { ...enable('nat46', 'Enable/disable NAT46.'), availableWhen: ipv4Map },
     { ...enable('nat64', 'Enable/disable NAT64.'), availableWhen: ipv6Map },
     { ...refList('nat-ippool', 'Name of the IP pools to be used to translate addresses from available IP Pools.',
-      ['firewall ippool']), availableWhen: (object: FortiObjectView) => ipv4Map(object) || object.effective('nat64')[0] === 'enable' },
-    { ...refList('nat-ippool6', 'IPv6 pools to be used for source NAT.', ['firewall ippool6']), availableWhen: object => ipv6Map(object) && object.effective('nat64')[0] !== 'enable' },
+      ['firewall ippool']), availableWhen: (object: FortiObjectView) => (ipv4Map(object) ? object.effective('nat46')[0] !== 'enable' : object.effective('nat64')[0] === 'enable') },
+    { ...refList('nat-ippool6', 'IPv6 pools to be used for source NAT.', ['firewall ippool6']), rejects: nat46PoolOnly, availableWhen: object => (ipv6Map(object) ? object.effective('nat64')[0] !== 'enable' : object.effective('nat46')[0] === 'enable') },
     enable('port-preserve', 'Enable/disable preservation of the original source port from source NAT if it has not been used.', true),
     {
-      name: 'nat-port', help: 'Translated port or port range.', quoted: false, availableWhen: (object: FortiObjectView) => object.effective('nat64')[0] !== 'enable',
+      name: 'nat-port', help: 'Translated port or port range.', quoted: false, availableWhen: (object: FortiObjectView) => !crossesFamilies(object),
       parts: [{
         name: 'nat-port', type: 'WORD', literal: '<port>[-<port>]',
         description: 'Translated port or port range.',
@@ -578,11 +635,12 @@ export const FIREWALL_CENTRAL_SNAT_MAP: FortiTableSpec = {
     text('comments', 'Comment.'),
   ],
   onCommit(object, context) {
-    const required = ['srcintf', ...(object.effective('nat64')[0] === 'enable' ? [] : ['dstintf']), ...(object.effective('type')[0] === 'ipv6' ? ['orig-addr6', 'dst-addr6'] : ['orig-addr', 'dst-addr'])];
+    const required = ['srcintf', ...(crossesFamilies(object) ? [] : ['dstintf']), ...(object.effective('type')[0] === 'ipv6' ? ['orig-addr6', 'dst-addr6'] : ['orig-addr', 'dst-addr'])];
     for (const name of required) {
       if (object.effective(name).length === 0) return `Attribute '${name}' MUST be set.`;
     }
-    if (object.effective('type')[0] === 'ipv6') {
+    const ipv6 = object.effective('type')[0] === 'ipv6';
+    if (ipv6 || crossesFamilies(object)) {
       context.device.removeCentralSnat(object.key);
       context.device.applyCentralSnat6({
         id: object.key,
@@ -591,10 +649,10 @@ export const FIREWALL_CENTRAL_SNAT_MAP: FortiTableSpec = {
         translate: object.effective('nat')[0] !== 'disable',
         sourceInterfaces: [...object.effective('srcintf')],
         destinationInterfaces: [...object.effective('dstintf')],
-        originalAddresses: [...object.effective('orig-addr6')],
-        destinationAddresses: [...object.effective('dst-addr6')],
+        originalAddresses: [...object.effective(ipv6 ? 'orig-addr6' : 'orig-addr')],
+        destinationAddresses: [...object.effective(ipv6 ? 'dst-addr6' : 'dst-addr')],
         protocol: portNumber(object.effective('protocol')[0], 0),
-        nat64: servesNat64(object),
+        family: !ipv6 ? 'nat46' : servesNat64(object) ? 'nat64' : 'nat66',
         destinationPort: servesNat64(object) ? portNumber(object.effective('dst-port')[0], 0) : 0,
         pools: [...object.effective(servesNat64(object) ? 'nat-ippool' : 'nat-ippool6')],
       });
@@ -663,7 +721,7 @@ export const FIREWALL_VIPGRP: FortiTableSpec = {
     const iface = object.effective('interface')[0] ?? '';
     context.objects.bindGroupToInterface(object.key, iface === '' || iface === 'any' ? undefined : iface);
     const members = object.effective('member');
-    if (members.length === 0) return;
+    if (members.length === 0) return "Attribute 'member' MUST be set.";
     context.objects.addAddressGroup(object.key, members, object.effective('comments')[0] || undefined);
   },
   onDelete(key, context) {

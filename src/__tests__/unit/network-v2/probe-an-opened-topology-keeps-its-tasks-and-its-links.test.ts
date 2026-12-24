@@ -4,8 +4,7 @@
  * Measured first, on the checkpoint labs of the Syslog book: the scheduled tasks of a Windows machine were not in the file,
  * so a script that forwarded its events every five minutes never ran again; and a Linux machine listed before its log
  * collector booted before it, was refused, and forwarded nothing for the 30 seconds of action.resumeInterval.
- * A computer that took more than a second to build a machine dated the files of its distribution one second late, and AIDE,
- * in the Linux security book, reported 137 changed files in /etc.
+ * A computer that took more than a second to build a machine dated the files of its distribution one second late.
  *
  * Discrimination (run on the parent commit): "a scheduled task", "a missed one-shot task", "a modified file", "the dates of
  * the distribution" and both "forwards at once" cases fall. "forwards before the save" is the witness that the lab itself forwards.
