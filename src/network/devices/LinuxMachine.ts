@@ -418,6 +418,8 @@ const WEB_SERVER_USER = 'www-data';
 const SSHD_REEXEC = '/usr/sbin/sshd -D -R';
 const NOBODY: PathActor = { uid: 65534, gid: 65534 };
 
+const CRON_WAKES_AFTER_THE_MINUTE_MS = 1_000;
+
 export abstract class LinuxMachine extends EndHost
   implements UserAccountHost, ShellIdentityHost, FileEditorHost {
   protected override echoPayload(dataSize: number): readonly number[] {
@@ -2056,8 +2058,16 @@ export abstract class LinuxMachine extends EndHost
   private cronTimer: symbol | null = null;
   private startCronTicker(): void {
     if (this.cronTimer !== null) return;
-    this.cronTimer = this.hostTimers.setInterval(() => this.cronTick(), 60_000);
+    this.armCronWakeUp();
     this.cronTick(this.executor.simulatedDate(), 'align');
+  }
+
+  private armCronWakeUp(): void {
+    const intoTheMinute = this.executor.simulatedDate().getTime() % 60_000;
+    this.cronTimer = this.hostTimers.setTimeout(() => {
+      this.armCronWakeUp();
+      this.cronTick();
+    }, 60_000 - intoTheMinute + CRON_WAKES_AFTER_THE_MINUTE_MS);
   }
 
   cronTick(at: Date = this.executor.simulatedDate(), tour: 'run' | 'align' = 'run'): void {
