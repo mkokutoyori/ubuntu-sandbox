@@ -2,7 +2,8 @@ import type { LinuxCommand } from '../LinuxCommand';
 import type { LinuxCommandContext } from '../LinuxCommandContext';
 import { getoptDiagnostic, shortOptions, type LongOption } from '../Getopt';
 import { PSEUDO_FSTYPES } from '../../LinuxSystemCommands';
-import { humanSizeWithUnit, parseFallocateSize } from './Fallocate';
+import { sizeToHumanString } from '../UtilLinuxSize';
+import { parseFallocateSize } from './Fallocate';
 
 const MOUNT_FAILED = 32;
 const TRY_HELP = "Try 'fstrim --help' for more information.";
@@ -85,7 +86,7 @@ class Trimmer {
     }
     if (mount === undefined || !DISCARDING_FILESYSTEMS.has(mount.fstype)) return 'unsupported';
     const discarded = Math.min(Math.max(0, vfs.freeBytes(path) - this.request.offset), this.request.length);
-    if (this.request.verbose) this.lines.push(`${target}: ${humanSizeWithUnit(discarded)} (${discarded} bytes) trimmed${suffix}`);
+    if (this.request.verbose) this.lines.push(`${target}: ${sizeToHumanString(discarded, { spaced: true, suffix: 'three-letter' })} (${discarded} bytes) trimmed${suffix}`);
     return 'done';
   }
 

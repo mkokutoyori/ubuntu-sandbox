@@ -1,3 +1,4 @@
+import { blockDeviceNumber, encodeDevice, type DeviceNumber } from './fs/DeviceNumbers';
 import type { StorageDevice } from '../host/hardware';
 
 export interface MountEntryInit {
@@ -200,15 +201,35 @@ export class MountTable {
     return best;
   }
 
+  private readonly anonymousMinors = new WeakMap<MountEntry, number>();
+  private nextAnonymousMinor = 1;
+
   deviceOf(path: string): number {
     let entry = this.resolve(path);
     if (entry?.bindOrigin !== undefined) entry = this.resolve(entry.bindOrigin) ?? entry;
-    return entry === undefined ? 0 : this.entries.indexOf(entry) + 1;
+    return entry === undefined ? 0 : encodeDevice(this.deviceNumberOf(entry));
+  }
+
+  deviceNumberOf(entry: MountEntry): DeviceNumber {
+    return blockDeviceNumber(entry.source.replace(/^\/dev\//, '')) ?? { major: 0, minor: this.anonymousMinorOf(entry) };
+  }
+
+  private anonymousMinorOf(entry: MountEntry): number {
+    const known = this.anonymousMinors.get(entry);
+    if (known !== undefined) return known;
+    const minor = this.nextAnonymousMinor++;
+    this.anonymousMinors.set(entry, minor);
+    return minor;
+  }
+
+  mountPointOfDevice(device: DeviceNumber): string | null {
+    const wanted = encodeDevice(device);
+    return [...this.entries].reverse().find((entry) => encodeDevice(this.deviceNumberOf(entry)) === wanted)?.target ?? null;
   }
 
   deviceOfSource(source: string): number | null {
-    const index = this.entries.findIndex((entry) => entry.source === source && !entry.isBind);
-    return index < 0 ? null : index + 1;
+    const entry = this.entries.find((candidate) => candidate.source === source && !candidate.isBind);
+    return entry === undefined ? null : encodeDevice(this.deviceNumberOf(entry));
   }
 
   hasReadOnly(): boolean {
@@ -295,9 +316,9 @@ export class MountTable {
     let id = 20;
     return this.entries
       .map((e) => {
-        const major = e.fstype === 'tmpfs' || e.fstype === 'proc' || e.fstype === 'sysfs' ? '0' : '8';
         const roRw = e.readOnly ? 'ro' : 'rw';
-        return `${id++} 1 ${major}:0 / ${e.target} ${roRw},relatime shared:1 - ${e.fstype} ${e.source} ${e.optionString()}`;
+        const { major, minor } = this.deviceNumberOf(e.bindOrigin === undefined ? e : this.resolve(e.bindOrigin) ?? e);
+        return `${id++} 1 ${major}:${minor} / ${e.target} ${roRw},relatime shared:1 - ${e.fstype} ${e.source} ${e.optionString()}`;
       })
       .join('\n') + '\n';
   }
