@@ -1,3 +1,4 @@
+import { ClientStreams, type ClientStreamsRun } from './ClientStreams';
 import type { ClientPrompt, ClientReply } from '@/terminal/subshells/ClientDialogSubShell';
 import type { HostCapableDevice } from '@/network';
 import type { OsSecurityContext } from '@/database/oracle/security/types';
@@ -11,11 +12,6 @@ import { isAffirmative, parseDataPumpArguments, type DataPumpCommandLine, type D
 import { DEFAULT_HOST_CLOCK, hostBannerTime } from '@/database/oracle/time/OracleHostClock';
 import { NETWORK_ERROR, openClientSession } from './clientLogon';
 import { hostClockOf, initOracleFilesystem } from './database';
-
-export interface DataPumpRun {
-  readonly lines: string[];
-  readonly exitCode: number;
-}
 
 const TOOLS: Readonly<Record<DataPumpTool, { readonly title: string; readonly prefix: string; readonly stop: string }>> = {
   expdp: { title: 'Export', prefix: 'UDE', stop: '' },
@@ -62,10 +58,10 @@ export class DataPumpClient {
       '', `${title}: Release 19.0.0.0.0 - Production on ${hostBannerTime(hostClockOf(this.device) ?? DEFAULT_HOST_CLOCK)}`, ORACLE_HOME_VERSION_LINE, '',
       ORACLE_BANNER.UTILITIES_COPYRIGHT, '',
     ];
-    if (this.args.length === 1 && /^-?help$/i.test(this.args[0])) return this.done([...this.banner, '', ...dataPumpHelp(this.tool), ''], 0);
+    if (this.args.length === 1 && /^-?help$/i.test(this.args[0])) return this.helped([...this.banner, '', ...dataPumpHelp(this.tool), '']);
     const parsed = parseDataPumpArguments(this.tool, this.args, this.readFile);
     if (parsed.ok === false) return this.done([...parsed.lines, ''], EXIT_FAILURE);
-    if (isAffirmative(parsed.parameters.get('HELP'))) return this.done([...this.banner, '', ...dataPumpHelp(this.tool), ''], 0);
+    if (isAffirmative(parsed.parameters.get('HELP'))) return this.helped([...this.banner, '', ...dataPumpHelp(this.tool), '']);
     this.command = parsed;
     if (parsed.logon === null) return this.ask(this.banner, USERNAME);
     if (!parsed.logon.hasPassword) {
@@ -93,6 +89,10 @@ export class DataPumpClient {
   endOfInput(): string[] {
     const { prefix, stop } = TOOLS[this.tool];
     return [`${oracleError(DATA_PUMP_CLIENT_ERRORS.UNEXPECTED_EOF, prefix)}${stop}`, '', ''];
+  }
+
+  private helped(lines: string[]): ClientReply {
+    return { lines, prompt: null, exitCode: 0, errorsFrom: lines.length - 1 };
   }
 
   private done(lines: string[], exitCode: number): ClientReply {
@@ -169,20 +169,27 @@ export function dataPumpClientOn(tool: DataPumpTool, device: HostCapableDevice, 
   return new DataPumpClient(tool, device, args, device.oracleCaller?.(tool, user), path => device.readFileForEditor?.(path) ?? null);
 }
 
-export function runDataPump(tool: DataPumpTool, device: HostCapableDevice, args: readonly string[], stdin = ''): DataPumpRun {
+export function runDataPump(tool: DataPumpTool, device: HostCapableDevice, args: readonly string[], stdin = ''): ClientStreamsRun {
   const client = dataPumpClientOn(tool, device, args);
   const answers = stdin === '' ? [] : stdin.replace(/\n$/, '').split('\n');
-  const lines: string[] = [];
+  const streams = new ClientStreams();
   let reply = client.start();
   while (reply.prompt !== null) {
-    lines.push(...reply.lines);
+    streams.reply(reply.lines, 0);
     const typed = answers.shift();
-    if (typed === undefined && reply.prompt.kind === 'text') {
-      const [message, ...rest] = client.endOfInput();
-      return { lines: [...lines, `${reply.prompt.promptText}${message}`, ...rest], exitCode: EXIT_FAILURE };
+    if (reply.prompt.kind === 'password') {
+      streams.stdout(`${reply.prompt.promptText}\n`);
+      reply = client.answer(typed ?? '');
+      continue;
     }
-    lines.push(reply.prompt.promptText);
-    reply = client.answer(typed ?? '');
+    streams.stderr(reply.prompt.promptText);
+    if (typed === undefined) {
+      streams.reply(client.endOfInput(), 0);
+      return streams.exit(EXIT_FAILURE);
+    }
+    reply = client.answer(typed);
+    if (reply.prompt?.kind !== 'password') streams.stderr('\n');
   }
-  return { lines: [...lines, ...reply.lines], exitCode: reply.exitCode };
+  streams.reply(reply.lines, reply.errorsFrom ?? 0);
+  return streams.exit(reply.exitCode);
 }

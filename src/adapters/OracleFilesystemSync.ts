@@ -31,7 +31,7 @@ import type { Equipment } from '@/network/equipment/Equipment';
 import type { OracleDatabase } from '@/database/oracle/OracleDatabase';
 import { getDefaultScheduler, type TimerHandle } from '@/events/Scheduler';
 import { alertXmlMessage, databaseAlertXmlPath, type AlertLogEntry } from '@/database/oracle/alert/AlertLog';
-import { listenerDiagnosticHome, ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, oracleError } from '@/database/oracle/OracleConfig';
+import { ORACLE_CONFIG, ORACLE_ERRORS, ORACLE_OS_GID, ORACLE_OS_UID, oracleError } from '@/database/oracle/OracleConfig';
 import { hostNowMs, hostOffsetLabel, hostWallDate } from '@/database/oracle/time/OracleHostClock';
 import { osAuditFileName } from '@/database/oracle/security/audit/OsAuditFile';
 import { datafileBytesOnDisk, declaredBytesOfImage } from '@/database/oracle/storage/OracleFileSize';
@@ -140,6 +140,8 @@ function writeAsOracle(
     : dev.installSystemFile(path, content, 0, 0, mode, placed);
 }
 
+const BROKER_CONFIGURATION_FILE_BYTES = 8192;
+const BROKER_CONFIGURATION_FILE_CONTENT = '[ORACLE DATA GUARD BROKER CONFIGURATION FILE]';
 const FLASHBACK_LOG_HEADER_BYTES = 8192;
 
 export class OracleFilesystemSync {
@@ -191,18 +193,19 @@ export class OracleFilesystemSync {
       }),
 
       this.bus.subscribe('oracle.listener.connection-logged', (e) => {
-        const { deviceId } = e.payload;
+        const { deviceId, listener: name } = e.payload;
         const dev = this.dev(deviceId);
         const instance = this.ctx.resolveDatabase(deviceId)?.instance;
-        if (!dev || !instance) return;
-        const home = listenerDiagnosticHome(instance.hostName());
-        const entries = instance.listener.logEntries();
+        const listener = instance?.listenerNamed(name) ?? null;
+        if (!dev || !instance || listener === null) return;
+        const home = listener.diagnosticHome();
+        const entries = listener.logEntries();
         const clock = instance.hostClock();
         const host = { name: instance.hostName(), address: instance.hostAddress() };
         const xml = ({ at, messages }: ListenerLogEntry): string => messages.map(text => alertXmlMessage(
           { wallIso: hostWallDate(clock, at).toISOString().slice(0, -1), offset: hostOffsetLabel(clock), text }, 'tnslsnr', host)).join('');
         const last = entries[entries.length - 1];
-        this.mirrorLog(dev, deviceId, `${home}/trace/listener.log`, entries.length, instance.listener.logText([last], entries[entries.length - 2]), () => instance.listener.logText(entries));
+        this.mirrorLog(dev, deviceId, `${home}/trace/${listener.alias.toLowerCase()}.log`, entries.length, listener.logText([last], entries[entries.length - 2]), () => listener.logText(entries));
         this.mirrorLog(dev, deviceId, `${home}/alert/log.xml`, entries.length, xml(last), () => entries.map(xml).join(''));
       }),
 
@@ -307,6 +310,13 @@ export class OracleFilesystemSync {
         });
         if (outcome === 'refused') e.payload.refuse('EACCES');
         else if (outcome !== 'written') e.payload.refuse(outcome);
+      }),
+
+      this.bus.subscribe('oracle.dataguard.broker-files-requested', (e) => {
+        const dev = this.dev(e.payload.deviceId);
+        for (const path of e.payload.paths) {
+          if (dev !== null && !this.fileExists(dev, path)) dev.createFileAsOracle?.(path, BROKER_CONFIGURATION_FILE_CONTENT, { declaredSizeBytes: BROKER_CONFIGURATION_FILE_BYTES, mode: ORACLE_CREATED_FILE_MODE, exclusive: false });
+        }
       }),
 
       this.bus.subscribe('oracle.block-change-tracking.file-removed', (e) => {

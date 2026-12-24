@@ -65,9 +65,9 @@ describe('V$DATABASE', () => {
     expect(flat(await sql('SELECT dataguard_broker, guard_status, cdb FROM v$database;'))).toMatch(/DISABLED NONE YES/);
   });
 
-  it('dg_broker_start = TRUE turns DATAGUARD_BROKER to ENABLED', async () => {
+  it('dg_broker_start = TRUE alone leaves DATAGUARD_BROKER DISABLED: only an enabled configuration turns it on', async () => {
     await sql('ALTER SYSTEM SET dg_broker_start = TRUE;');
-    expect(flat(await sql('SELECT dataguard_broker FROM v$database;'))).toContain('ENABLED');
+    expect(flat(await sql('SELECT dataguard_broker FROM v$database;'))).toContain('DISABLED');
   });
 });
 

@@ -73,7 +73,7 @@ describe('rman cmdfile', () => {
   });
 
   it('ends the echo of a statement refused at its last word with the semicolon on stdin', () => {
-    write('t5.rman', 'show retention policy;\nshow all foo;\nshow backup optimization;\n');
+    write('t5.rman', 'set echo on;\nshow retention policy;\nshow all foo;\nshow backup optimization;\n');
     const out = lab.sh(lab.prod, 'rman target / < /tmp/t5.rman');
     expect(out).toContain('RMAN> show all foo;\nRMAN-00571');
     expect(out).toContain('at line 1 column 10 file: standard input');
@@ -88,7 +88,7 @@ describe('rman cmdfile', () => {
 
   it('runs a cmdfile whose statements all parse, a CONNECT included', () => {
     write('t8.rman', 'CONNECT TARGET /;\nSPOOL LOG TO /tmp/t8.log;\nshow retention policy;\nSPOOL LOG OFF;\n');
-    const out = cmdfile('t8.rman');
+    const out = lab.sh(lab.prod, 'rman cmdfile=/tmp/t8.rman');
     expect(out).not.toContain('RMAN-01009');
     expect(out).toContain('CONFIGURE RETENTION POLICY TO REDUNDANCY 1;');
   });

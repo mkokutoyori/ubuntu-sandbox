@@ -26,7 +26,7 @@ import { ncUnixClientPath } from '@/network/devices/linux/commands/net/Nc';
 import { parseAuditdArguments } from '@/network/devices/linux/audit/tools/AuditdCommandTool';
 import { splitChainText, splitPipeStages } from '@/network/devices/linux/LinuxShellParser';
 import type { AsyncJobContext } from '@/terminal/async';
-import { stopObserversOf, untilObserversStop } from '@/terminal/commands/DgmgrlObserver';
+import { followObserver, stopObserver } from '@/terminal/commands/dgmgrl/FailoverObserver';
 import { errnoText } from '@/network/core/Errno';
 
 export interface StreamScreen {
@@ -277,22 +277,25 @@ function planFreeradius(dev: LinuxMachine, session: LinuxShellSession, commandLi
   });
 }
 
+const OBSERVER_STARTED = /^(?:DGMGRL> )?Observer '(.*)' started$/m;
+
 function planDgmgrl(dev: LinuxMachine, session: LinuxShellSession, commandLine: string): StreamPlan | null {
   if (/[|&;]/.test(commandLine) || !/\bSTART\s+OBSERVER\b/i.test(commandLine) || /\bIN\s+BACKGROUND\b/i.test(commandLine)) return null;
   const deviceId = dev.getId();
-  let blocking = false;
+  let observer: string | null = null;
   return job((ctx) => new Promise<void>((resolve) => {
-    if (!blocking || ctx.cancelled()) { resolve(); return; }
-    untilObserversStop(deviceId, resolve);
+    if (observer === null || ctx.cancelled()) { resolve(); return; }
+    const foreground = observer;
+    followObserver(deviceId, foreground, (line) => ctx.sink.line(line), resolve);
     ctx.onCancel(() => {
-      stopObserversOf(deviceId);
+      stopObserver(deviceId, foreground);
       resolve();
     });
   }), {
     prepare: (ctx) => {
       const out = dev.runCommandFrameInSession(commandLine, session).replace(/\n$/, '');
       if (out.length > 0) emit(ctx, out);
-      blocking = /Observer started/.test(out);
+      observer = OBSERVER_STARTED.exec(out)?.[1] ?? null;
       return true;
     },
   });

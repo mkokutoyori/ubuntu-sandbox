@@ -1,7 +1,7 @@
 import type { HostCapableDevice } from '@/network';
 import { AdrciInterpreter, ADRCI_USAGE, adrciCommands } from '@/database/oracle/alert/AdrciInterpreter';
 import { hostOffsetLabel, hostWallDate, hostBannerTime } from '@/database/oracle/time/OracleHostClock';
-import { LRM_ERRORS, ORACLE_BANNER, ORACLE_CONFIG, listenerDiagnosticHome, oracleError } from '@/database/oracle/OracleConfig';
+import { LRM_ERRORS, ORACLE_BANNER, ORACLE_CONFIG, oracleError } from '@/database/oracle/OracleConfig';
 import { getOracleDatabase, initOracleFilesystem } from './database';
 
 export interface AdrciRun {
@@ -20,9 +20,10 @@ export function adrciInterpreterOn(device: HostCapableDevice): AdrciInterpreter 
     alertEntries: home => {
       const absolute = `${ORACLE_CONFIG.BASE}/${home}`;
       if (absolute === ORACLE_CONFIG.DIAG_HOME) return instance.alertLog().entries();
-      if (absolute !== listenerDiagnosticHome(instance.hostName())) return [];
+      const listener = instance.allListeners().find(candidate => candidate.diagnosticHome() === absolute);
+      if (listener === undefined) return [];
       const clock = instance.hostClock();
-      return instance.listener.logEntries().flatMap(({ at, messages }) => messages.map(text => ({
+      return listener.logEntries().flatMap(({ at, messages }) => messages.map(text => ({
         wallIso: hostWallDate(clock, at).toISOString().slice(0, -1), offset: hostOffsetLabel(clock), text,
       })));
     },

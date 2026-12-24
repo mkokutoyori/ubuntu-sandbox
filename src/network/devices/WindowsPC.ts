@@ -14,6 +14,7 @@
  * session level, not at the device level. This device only handles cmd.exe.
  */
 
+import type { NetUtilityRun } from '@/terminal/commands/ListenerControlUtility';
 import { DEFENDER_SERVICE, DefenderEngine } from './windows/defender/DefenderEngine';
 import { DEFENDER_LOG, DEFENDER_SOURCE } from './windows/defender/DefenderEvents';
 import { cmdMpCmdRun } from './windows/defender/WinMpCmdRun';
@@ -5089,7 +5090,7 @@ export class WindowsPC extends EndHost implements UserAccountHost {
   }
 
   _oracleBootstrap: ((args: string[], stdin?: string) => SqlPlusRun | null) | null = null;
-  _oracleTnsping: ((args: string[]) => string) | null = null;
+  _oracleTnsping: ((args: string[]) => NetUtilityRun) | null = null;
 
   installOracleInstantClient(directory = 'C:\\oracle\\instantclient_19_23', options: { administrator?: boolean } = {}): void {
     this.fs.mkdirp(directory);
@@ -5108,14 +5109,15 @@ export class WindowsPC extends EndHost implements UserAccountHost {
     return this.fs.createFile(this.fs.normalizePath(path.replace(/\//g, '\\'), this.cwd), content).ok;
   }
 
-  oracleClientFile(name: string): string | null {
+  oracleClientFile(name: string): { readonly path: string; readonly content: string } | null {
     const explicit = this.getEnvVars().get('TNS_ADMIN');
     const directories = explicit !== undefined && explicit !== ''
       ? [explicit]
       : (this.getEnvVars().get('PATH') ?? '').split(';').map((entry) => entry.trim()).filter((entry) => entry !== '').map((entry) => `${entry.replace(/\\$/, '')}\\network\\admin`);
     for (const directory of directories) {
-      const content = this.readOracleClientPath(`${directory}\\${name}`);
-      if (content !== null) return content;
+      const path = `${directory}\\${name}`;
+      const content = this.readOracleClientPath(path);
+      if (content !== null) return { path, content };
     }
     return null;
   }
@@ -5139,7 +5141,11 @@ export class WindowsPC extends EndHost implements UserAccountHost {
 
   private runOracleClient(program: 'sqlplus' | 'tnsping', args: string[], stdin?: string): string {
     if (!this.oracleClientProgramPresent(program)) return `'${program}' is not recognized as an internal or external command,\noperable program or batch file.`;
-    if (program === 'tnsping') return this._oracleTnsping?.(args) ?? '';
+    if (program === 'tnsping') {
+      const ping = this._oracleTnsping?.(args) ?? { output: '', exitCode: 1 };
+      this.commandExitStatus = ping.exitCode;
+      return ping.output.replace(/\n$/, '');
+    }
     const run = this._oracleBootstrap?.(args, stdin) ?? null;
     if (run !== null) {
       this.commandExitStatus = run.exitCode;

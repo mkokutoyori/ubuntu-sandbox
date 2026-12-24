@@ -323,7 +323,7 @@ RMAN> RESTORE CONTROLFILE FROM AUTOBACKUP;
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=657 device type=DISK
 
 recovery area destination: /u01/app/oracle/fast_recovery_area
 database name (or database unique name) used for search: ORCL
@@ -333,7 +333,7 @@ AUTOBACKUP search with format "%F" not attempted because DBID was not set
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
 RMAN-00571: ===========================================================
-RMAN-03002: failure of restore command at 01/18/2027 14:15:06
+RMAN-03002: failure of restore command at 01/18/2027 14:15:07
 RMAN-06172: no AUTOBACKUP found or specified handle is not a valid copy or piece
 ```
 
@@ -379,7 +379,7 @@ executing command: SET CONTROLFILE AUTOBACKUP FORMAT
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=660 device type=DISK
 
 recovery area destination: /u01/app/oracle/fast_recovery_area
 database name (or database unique name) used for search: ORCL
@@ -437,9 +437,9 @@ Starting recover at 18-JAN-27
 Starting implicit crosscheck backup at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=665 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=666 device type=DISK
 Crosschecked 49 objects
 Crosschecked 49 objects
 Finished implicit crosscheck backup at 18-JAN-27
@@ -519,9 +519,9 @@ Starting backup at 18-JAN-27
 current log archived
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=670 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=671 device type=DISK
 channel ORA_DISK_1: starting archived log backup set
 [... 59 lignes omises ...]
 
@@ -619,7 +619,7 @@ executing command: SET CONTROLFILE AUTOBACKUP FORMAT
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=677 device type=DISK
 
 channel ORA_DISK_1: looking for AUTOBACKUP on day: 20270118
 channel ORA_DISK_1: AUTOBACKUP found: /sauvegardes/c-1603570525-20270118-11
@@ -783,7 +783,7 @@ RMAN> RESTORE SPFILE FROM '/sauvegardes/c-1603570525-20270118-11';
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=684 device type=DISK
 
 channel ORA_DISK_1: restoring spfile from AUTOBACKUP /sauvegardes/c-1603570525-20270118-11
 channel ORA_DISK_1: SPFILE restore from AUTOBACKUP complete
@@ -813,7 +813,7 @@ RMAN> RESTORE CONTROLFILE FROM '/sauvegardes/c-1603570525-20270118-11';
 Starting restore at 18-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=687 device type=DISK
 
 channel ORA_DISK_1: restoring control file
 channel ORA_DISK_1: restore complete, elapsed time: 00:00:01
@@ -829,9 +829,9 @@ RMAN> RECOVER DATABASE;
 Starting recover at 18-JAN-27
 Starting implicit crosscheck backup at 18-JAN-27
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=687 device type=DISK
 allocated channel: ORA_DISK_2
-channel ORA_DISK_2: SID=101 device type=DISK
+channel ORA_DISK_2: SID=688 device type=DISK
 Crosschecked 52 objects
 Crosschecked 52 objects
 Finished implicit crosscheck backup at 18-JAN-27
@@ -840,7 +840,8 @@ Starting implicit crosscheck copy at 18-JAN-27
 using channel ORA_DISK_1
 using channel ORA_DISK_2
 Crosschecked 1 objects
-[... 6 lignes omises ...]
+[... 5 lignes omises ...]
+
 using channel ORA_DISK_1
 using channel ORA_DISK_2
 datafile 6 not processed because file is read-only
@@ -891,7 +892,7 @@ Starting backup at 18-JAN-27
 current log archived
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=692 device type=DISK
 allocated channel: ORA_DISK_2
 [... 64 lignes omises ...]
 

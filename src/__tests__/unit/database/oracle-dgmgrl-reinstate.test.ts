@@ -17,19 +17,19 @@ import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
-import { __resetBrokers } from '@/terminal/commands/DgmgrlCommands';
 import { BackupKey, DeviceCatalogRegistry } from '@/terminal/subshells/rman';
-import { addStandbyRedoLogs, buildRmanLab, type RmanLab } from '../../support/rmanLab';
+import { addStandbyRedoLogs, buildRmanLab, prepareBrokers, type RmanLab } from '../../support/rmanLab';
 
 let lab: RmanLab;
 
 beforeEach(async () => {
-  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); BackupKey._reset(); DeviceCatalogRegistry._reset(); __resetBrokers();
+  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); BackupKey._reset(); DeviceCatalogRegistry._reset();
   lab = await buildRmanLab();
   lab.sql(lab.prod, 'SHUTDOWN IMMEDIATE;');
   lab.sql(lab.prod, 'STARTUP MOUNT;');
   lab.sql(lab.prod, 'ALTER DATABASE ARCHIVELOG;');
   lab.sql(lab.prod, 'ALTER DATABASE OPEN;');
+  prepareBrokers(lab);
   lab.sql(lab.dr, 'SHUTDOWN IMMEDIATE;');
   lab.sql(lab.dr, 'STARTUP NOMOUNT;');
   lab.sh(lab.prod, `rman target / <<'EOF'\nCONNECT AUXILIARY sys/oracle@${lab.drIp}:1521/ORCL;\nDUPLICATE TARGET DATABASE FOR STANDBY FROM ACTIVE DATABASE DORECOVER NOFILENAMECHECK;\nEOF`);
@@ -59,8 +59,8 @@ describe('REINSTATE DATABASE', () => {
     failedOver();
     const out = dgmgrl(lab.dr, 'SHOW CONFIGURATION;');
     expect(out).toMatch(/ORCL_STB - Primary database/);
-    expect(out).toMatch(/ORCL - Physical standby database\s+Error: ORA-16661: the standby database needs to be reinstated/);
-    expect(out).toMatch(/Configuration Status:\s+ERROR/);
+    expect(out).toMatch(/ORCL - Physical standby database \(disabled\)\n\s+ORA-16661: the standby database needs to be reinstated/);
+    expect(out).toMatch(/Configuration Status:\s+SUCCESS/);
   });
 
   it('REINSTATE on the new primary brings the former primary back as a standby', () => {
@@ -99,12 +99,12 @@ describe('REINSTATE DATABASE', () => {
     expect(lab.sh(lab.dr, 'grep -c "REINSTATE DATABASE ORCL failed" /u01/app/oracle/diag/rdbms/orcl/ORCL/trace/alert_ORCL.log')).toMatch(/[1-9]/);
   });
 
-  it('a member that does not need reinstatement answers ORA-16653, an unknown one ORA-16541', () => {
+  it('a member that does not need reinstatement answers ORA-16815, an unknown one is not found', () => {
     failedOver();
     prod('STARTUP MOUNT;');
     dgmgrl(lab.dr, "REINSTATE DATABASE 'ORCL';");
-    expect(dgmgrl(lab.dr, "REINSTATE DATABASE 'ORCL';")).toContain('ORA-16653');
-    expect(dgmgrl(lab.dr, "REINSTATE DATABASE 'NOPE';")).toContain('ORA-16541');
+    expect(dgmgrl(lab.dr, "REINSTATE DATABASE 'ORCL';")).toContain('Error: ORA-16815: member does not need to be reinstated');
+    expect(dgmgrl(lab.dr, "REINSTATE DATABASE 'NOPE';")).toContain('Object "NOPE" was not found');
   });
 
   it('TEMOIN — before the failover the configuration of the same lab is SUCCESS', () => {

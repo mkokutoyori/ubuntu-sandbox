@@ -21,7 +21,7 @@ import { RMAN_ERRORS, rmanFailure, rmanMessage, rmanStackAfter } from '../core/R
 import { formatFailureTime, rmanWall } from '../core/pureUtils';
 import { parseUntilClause } from './untilClause';
 
-export type SetMode = 'NEWNAME' | 'NEWNAME_TABLESPACE' | 'NEWNAME_DATABASE' | 'UNTIL' | 'UNTIL_RESTORE_POINT' | 'MAXCORRUPT' | 'DBID' | 'AUTOBACKUP_FORMAT' | 'COMMAND_ID' | 'ECHO' | 'BACKUP_COPIES' | 'ARCHIVELOG_DESTINATION' | 'AUTOLOCATE' | 'NOCFAU' | 'ENCRYPTION' | 'DECRYPTION';
+export type SetMode = 'NEWNAME' | 'NEWNAME_TABLESPACE' | 'NEWNAME_DATABASE' | 'UNTIL' | 'UNTIL_RESTORE_POINT' | 'MAXCORRUPT' | 'DBID' | 'AUTOBACKUP_FORMAT' | 'COMMAND_ID' | 'ECHO' | 'NUMWIDTH' | 'BACKUP_COPIES' | 'ARCHIVELOG_DESTINATION' | 'AUTOLOCATE' | 'NOCFAU' | 'ENCRYPTION' | 'DECRYPTION';
 
 function newnameFromFormat(format: string, file: { fileNo: number; path: string }): string {
   return format.replace(/%b/g, file.path.slice(file.path.lastIndexOf('/') + 1)).replace(/%f/g, String(file.fileNo));
@@ -33,13 +33,17 @@ export class SetCommand implements IRmanCommand<string[]> {
 
   execute(args: string[], cmdCtx: RmanCommandContext): Result<string[], RmanError> {
     if (this.mode === 'COMMAND_ID') {
-      cmdCtx.setCommandId?.(args[0] ?? '');
+      cmdCtx.setCommandId?.(args[0] || args[1] || '');
       return ok(['executing command: SET COMMAND ID']);
     }
     if (this.mode === 'ECHO') {
       const on = /^ON$/i.test((args[0] ?? '').trim());
       if (cmdCtx.setEcho) cmdCtx.setEcho.value = on;
       return ok([`echo set ${on ? 'on' : 'off'}`]);
+    }
+    if (this.mode === 'NUMWIDTH') {
+      if (cmdCtx.setNumberWidth) cmdCtx.setNumberWidth.value = Number(args[0]);
+      return ok(['executing command: SET NUMWIDTH']);
     }
     if (this.mode === 'BACKUP_COPIES') {
       if (cmdCtx.setBackupCopies) cmdCtx.setBackupCopies.value = Number(args[0]);

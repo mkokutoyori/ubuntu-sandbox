@@ -23,19 +23,19 @@ import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
-import { __resetBrokers } from '@/terminal/commands/DgmgrlCommands';
 import { BackupKey, DeviceCatalogRegistry } from '@/terminal/subshells/rman';
-import { addStandbyRedoLogs, buildRmanLab, type RmanLab } from '../../support/rmanLab';
+import { addStandbyRedoLogs, buildRmanLab, prepareBrokers, type RmanLab } from '../../support/rmanLab';
 
 let lab: RmanLab;
 
 beforeEach(async () => {
-  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); BackupKey._reset(); DeviceCatalogRegistry._reset(); __resetBrokers();
+  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); BackupKey._reset(); DeviceCatalogRegistry._reset();
   lab = await buildRmanLab();
   lab.sql(lab.prod, 'SHUTDOWN IMMEDIATE;');
   lab.sql(lab.prod, 'STARTUP MOUNT;');
   lab.sql(lab.prod, 'ALTER DATABASE ARCHIVELOG;');
   lab.sql(lab.prod, 'ALTER DATABASE OPEN;');
+  prepareBrokers(lab);
   lab.sql(lab.dr, 'SHUTDOWN IMMEDIATE;');
   lab.sql(lab.dr, 'STARTUP NOMOUNT;');
   lab.sh(lab.prod, `rman target / <<'EOF'\nCONNECT AUXILIARY sys/oracle@${lab.drIp}:1521/ORCL;\nDUPLICATE TARGET DATABASE FOR STANDBY FROM ACTIVE DATABASE DORECOVER NOFILENAMECHECK;\nEOF`);
@@ -48,6 +48,9 @@ const configured = (): void => {
   addStandbyRedoLogs(lab);
   dgmgrl(lab.prod, "CREATE CONFIGURATION 'lumiere_dg' AS PRIMARY DATABASE IS 'ORCL' CONNECT IDENTIFIER IS orcl;", `ADD DATABASE 'ORCL_STB' AS CONNECT IDENTIFIER IS ${lab.drIp}:1521/ORCL MAINTAINED AS PHYSICAL;`, 'ENABLE CONFIGURATION;');
 };
+
+const switchedOver = (): string =>
+  lab.sh(lab.prod, `dgmgrl sys/oracle@${lab.prodIp}:1521/ORCL <<'EOF'\nSWITCHOVER TO 'ORCL_STB';\nEOF`);
 
 describe('replication of the broker configuration', () => {
   it('TEMOIN — the primary shows its own configuration', () => {
@@ -67,7 +70,7 @@ describe('replication of the broker configuration', () => {
   it('a change made on the primary reaches the standby: LogXptMode SYNC', () => {
     configured();
     dgmgrl(lab.prod, "EDIT DATABASE 'ORCL_STB' SET PROPERTY LogXptMode='SYNC';");
-    expect(dgmgrl(lab.dr, "SHOW DATABASE 'ORCL_STB';")).toContain('Log Transport Mode: SYNC');
+    expect(dgmgrl(lab.dr, "SHOW DATABASE 'ORCL_STB' LogXptMode;")).toContain("LogXptMode = 'SYNC'");
   });
 
   it('the protection mode reaches the standby', () => {
@@ -86,8 +89,8 @@ describe('replication of the broker configuration', () => {
     configured();
     const out = dgmgrl(lab.dr, "EDIT DATABASE 'ORCL_STB' SET PROPERTY LogXptMode='SYNC';");
     expect(out).toContain('Property "logxptmode" updated');
-    expect(dgmgrl(lab.prod, "SHOW DATABASE 'ORCL_STB';")).toContain('Log Transport Mode: SYNC');
-    expect(dgmgrl(lab.dr, "SHOW DATABASE 'ORCL_STB';")).toContain('Log Transport Mode: SYNC');
+    expect(dgmgrl(lab.prod, "SHOW DATABASE 'ORCL_STB' LogXptMode;")).toContain("LogXptMode = 'SYNC'");
+    expect(dgmgrl(lab.dr, "SHOW DATABASE 'ORCL_STB' LogXptMode;")).toContain("LogXptMode = 'SYNC'");
   });
 
   it('a session connected to an address nobody serves fails instead of silently running on the local database', () => {
@@ -103,12 +106,12 @@ describe('replication of the broker configuration', () => {
     const out = lab.sh(lab.prod, `dgmgrl sys/oracle@${lab.drIp}:1521/ORCL <<'EOF'\nEDIT DATABASE 'ORCL_STB' SET PROPERTY LogXptMode='SYNC';\nSHOW CONFIGURATION;\nEOF`);
     expect(out).toContain('Property "logxptmode" updated');
     expect(out).toContain('Configuration - lumiere_dg');
-    expect(dgmgrl(lab.prod, "SHOW DATABASE 'ORCL_STB';")).toContain('Log Transport Mode: SYNC');
+    expect(dgmgrl(lab.prod, "SHOW DATABASE 'ORCL_STB' LogXptMode;")).toContain("LogXptMode = 'SYNC'");
   });
 
   it('after a SWITCHOVER both members list the new primary and the former one as a member', () => {
     configured();
-    dgmgrl(lab.prod, "SWITCHOVER TO 'ORCL_STB';");
+    switchedOver();
     for (const device of [lab.prod, lab.dr]) {
       const out = dgmgrl(device, 'SHOW CONFIGURATION;');
       expect(out).toMatch(/ORCL_STB - Primary database/);
@@ -118,9 +121,9 @@ describe('replication of the broker configuration', () => {
 
   it('the new primary can change the configuration and the former primary receives it', () => {
     configured();
-    dgmgrl(lab.prod, "SWITCHOVER TO 'ORCL_STB';");
+    switchedOver();
     dgmgrl(lab.dr, "EDIT DATABASE 'ORCL' SET PROPERTY LogXptMode='SYNC';");
-    expect(dgmgrl(lab.prod, "SHOW DATABASE 'ORCL';")).toContain('Log Transport Mode: SYNC');
+    expect(dgmgrl(lab.prod, "SHOW DATABASE 'ORCL' LogXptMode;")).toContain("LogXptMode = 'SYNC'");
   });
 
   it('after a FAILOVER the promoted standby lists itself as the primary and keeps the lost one for reinstatement', () => {
@@ -129,6 +132,6 @@ describe('replication of the broker configuration', () => {
     dgmgrl(lab.dr, "FAILOVER TO 'ORCL_STB';");
     const out = dgmgrl(lab.dr, 'SHOW CONFIGURATION;');
     expect(out).toMatch(/ORCL_STB - Primary database/);
-    expect(out).toMatch(/ORCL - Physical standby database\s+Error: ORA-16661/);
+    expect(out).toMatch(/ORCL - Physical standby database \(disabled\)\n\s+ORA-16661: the standby database needs to be reinstated/);
   });
 });

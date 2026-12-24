@@ -12,6 +12,7 @@
  * sub-shell le rende correctement.
  */
 
+import { automaticChannelOpening } from '../core/channelAllocation';
 import { dbUniqueNameOf } from '../core/databaseRole';
 import { ORACLE_CONFIG, ORACLE_ERRORS, missingFileOsLines, oracleError } from '@/database/oracle/OracleConfig';
 import { ok, err, type Result } from '../core/Result';
@@ -110,8 +111,7 @@ export class RestoreSystemCommand implements IRmanCommand<string[]> {
     const channel = 'ORA_DISK_1';
     const started = [
       `Starting restore at ${formatOracleDate(rmanWall(ctx))}`,
-      `allocated channel: ${channel}`,
-      `channel ${channel}: SID=100 device type=DISK`,
+      ...automaticChannelOpening(cmdCtx.pool),
       '',
     ];
     const finished = [`Finished restore at ${formatOracleDate(rmanWall(ctx))}`, ''];

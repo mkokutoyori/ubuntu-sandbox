@@ -12,12 +12,11 @@ import { resetCounters, MACAddress } from '@/network/core/types';
 import { resetDeviceCounters } from '@/network/devices/DeviceFactory';
 import { Logger } from '@/network/core/Logger';
 import { resetAllOracleInstances } from '@/terminal/commands/database';
-import { __resetBrokers } from '@/terminal/commands/DgmgrlCommands';
 import { BackupKey, DeviceCatalogRegistry } from '@/terminal/subshells/rman';
 import { VirtualTimeScheduler, __setDefaultScheduler } from '@/events/Scheduler';
 import { LinuxTerminalSession } from '@/terminal/sessions/LinuxTerminalSession';
 import type { KeyEvent } from '@/terminal/sessions/TerminalSession';
-import { addStandbyRedoLogs, buildRmanLab, type RmanLab } from '../../support/rmanLab';
+import { addStandbyRedoLogs, buildRmanLab, prepareBrokers, type RmanLab } from '../../support/rmanLab';
 
 let lab: RmanLab;
 let scheduler: VirtualTimeScheduler;
@@ -25,12 +24,13 @@ let scheduler: VirtualTimeScheduler;
 beforeEach(async () => {
   scheduler = new VirtualTimeScheduler();
   __setDefaultScheduler(scheduler);
-  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); BackupKey._reset(); DeviceCatalogRegistry._reset(); __resetBrokers();
+  resetCounters(); resetDeviceCounters(); MACAddress.resetCounter(); resetAllOracleInstances(); Logger.reset(); BackupKey._reset(); DeviceCatalogRegistry._reset();
   lab = await buildRmanLab();
   lab.sql(lab.prod, 'SHUTDOWN IMMEDIATE;');
   lab.sql(lab.prod, 'STARTUP MOUNT;');
   lab.sql(lab.prod, 'ALTER DATABASE ARCHIVELOG;');
   lab.sql(lab.prod, 'ALTER DATABASE OPEN;');
+  prepareBrokers(lab);
   lab.sql(lab.dr, 'SHUTDOWN IMMEDIATE;');
   lab.sql(lab.dr, 'STARTUP NOMOUNT;');
   lab.sh(lab.prod, `rman target / <<'EOF'\nCONNECT AUXILIARY sys/oracle@${lab.drIp}:1521/ORCL;\nDUPLICATE TARGET DATABASE FOR STANDBY FROM ACTIVE DATABASE DORECOVER NOFILENAMECHECK;\nEOF`);
@@ -63,7 +63,7 @@ describe('START OBSERVER holds the terminal', () => {
     dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER;');
     const session = new LinuxTerminalSession('term-1', lab.prod);
     await type(session, 'dgmgrl / "START OBSERVER obs1"');
-    expect(session.lines.map((line) => line.text).join('\n')).toContain('Observer started');
+    expect(session.lines.map((line) => line.text).join('\n')).toContain("Observer 'obs1' started");
     expect(session.hasForegroundAsyncJob).toBe(true);
     session.handleKey(key('c', { ctrlKey: true }));
     await settle();
@@ -90,7 +90,7 @@ describe('START OBSERVER holds the terminal', () => {
     configured();
     dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER;');
     const session = new LinuxTerminalSession('term-1', lab.prod);
-    await type(session, 'dgmgrl / "START OBSERVER obs1 IN BACKGROUND"');
+    await type(session, 'dgmgrl / "START OBSERVER obs1 IN BACKGROUND CONNECT IDENTIFIER IS orcl"');
     expect(session.hasForegroundAsyncJob).toBe(false);
     scheduler.advance(6000);
     lab.sql(lab.prod, 'SHUTDOWN ABORT;');
@@ -102,15 +102,15 @@ describe('START OBSERVER holds the terminal', () => {
     configured();
     dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER;');
     const out = dgmgrl(lab.prod, 'START OBSERVER obs1;', 'SHOW OBSERVER;');
-    expect(out).toContain('Observer started');
-    expect(out).not.toContain('DGMGRL> SHOW OBSERVER');
+    expect(out).toContain("Observer 'obs1' started");
+    expect(out).not.toContain('Observer "obs1" - Master');
   });
 
   it('TEMOIN — after IN BACKGROUND the next commands of the script do run', () => {
     configured();
     dgmgrl(lab.prod, 'ENABLE FAST_START FAILOVER;');
-    const out = dgmgrl(lab.prod, 'START OBSERVER obs1 IN BACKGROUND;', 'SHOW OBSERVER;');
+    const out = dgmgrl(lab.prod, 'START OBSERVER obs1 IN BACKGROUND CONNECT IDENTIFIER IS orcl;', 'SHOW OBSERVER;');
     expect(out).toContain('Submitted command');
-    expect(out).toContain('DGMGRL> SHOW OBSERVER');
+    expect(out).toContain('Observer "obs1" - Master');
   });
 });

@@ -75,6 +75,7 @@ let executor: ReturnType<OracleDatabase['connectAsSysdba']>['executor'] | null =
 
 beforeEach(() => {
   db = new OracleDatabase();
+  db.instance.startup();
   db.instance.setHostClock({ nowMs: () => Date.UTC(2026, 6, 1, 12, 0, 0), zoneName: () => 'UTC' });
   executor = null;
 });

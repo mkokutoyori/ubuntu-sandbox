@@ -44,7 +44,7 @@ connected to target database: ORCL (DBID=1603570525)
 RMAN> CROSSCHECK BACKUP;
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=331 device type=DISK
 crosschecked backup piece: found to be 'AVAILABLE'
 backup piece handle=/sauvegardes/ORCL_20261221_1d5aicqj_1_1.bkp RECID=45 STAMP=1252602708
 crosschecked backup piece: found to be 'AVAILABLE'
@@ -164,7 +164,7 @@ connected to target database: ORCL (DBID=1603570525)
 RMAN> CROSSCHECK BACKUP;
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=338 device type=DISK
 crosschecked backup piece: found to be 'AVAILABLE'
 backup piece handle=/sauvegardes/ORCL_20261221_1d5aicqj_1_1.bkp RECID=45 STAMP=1252602708
 [... 15 lignes omises ...]
@@ -205,7 +205,7 @@ RMAN> VALIDATE TABLESPACE refuge_data;
 Starting validate at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=342 device type=DISK
 channel ORA_DISK_1: starting validation of datafile
 channel ORA_DISK_1: specifying datafile(s) for validation
 input datafile file number=00005 name=/u01/app/oracle/oradata/ORCL/refuge01.dbf
@@ -250,7 +250,7 @@ RMAN> VALIDATE DATABASE;
 Starting validate at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=345 device type=DISK
 [... 12 lignes omises ...]
 File Status Marked Corrupt Empty Blocks Blocks Examined High SCN
 ---- ------ -------------- ------------ --------------- ----------
@@ -315,7 +315,7 @@ RMAN> BACKUP VALIDATE CHECK LOGICAL DATABASE;
 Starting backup at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=349 device type=DISK
 channel ORA_DISK_1: starting full datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
 input datafile file number=00001 name=/u01/app/oracle/oradata/ORCL/system01.dbf
@@ -405,7 +405,7 @@ Le jeu 98 tient en une seule pièce. Sur `srv-sauv`, écrasons un kilo-octet de 
 root@srv-sauv:~# dd if=/dev/zero of=/srv/sauvegardes/ORCL_20270105_325bpukd_1_1.bkp bs=1k seek=100 count=1 conv=notrunc
 1+0 records in
 1+0 records out
-1024 bytes (1.0 kB, 1.0 KiB) copied, 0.0230823 s, 44.4 kB/s
+1024 bytes (1.0 kB, 1.0 KiB) copied, 0.0220529 s, 46.4 kB/s
 root@srv-sauv:~# ls -l /srv/sauvegardes/ORCL_20270105_325bpukd_1_1.bkp
 -rw-r----- 1 oracle oinstall 1422655488 Dec 21 17:15 /srv/sauvegardes/ORCL_20270105_325bpukd_1_1.bkp
 ```
@@ -420,7 +420,7 @@ connected to target database: ORCL (DBID=1603570525)
 RMAN> CROSSCHECK BACKUPSET 98;
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=354 device type=DISK
 crosschecked backup piece: found to be 'AVAILABLE'
 backup piece handle=/sauvegardes/ORCL_20270105_325bpukd_1_1.bkp RECID=102 STAMP=1253898920
 Crosschecked 1 objects
@@ -437,7 +437,7 @@ RMAN> VALIDATE BACKUPSET 98;
 Starting validate at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=357 device type=DISK
 
 RMAN-00571: ===========================================================
 RMAN-00569: =============== ERROR MESSAGE STACK FOLLOWS ===============
@@ -469,7 +469,7 @@ connected to target database: ORCL (DBID=1603570525)
 RMAN> DELETE NOPROMPT BACKUPSET 98;
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=360 device type=DISK
 
 List of Backup Pieces
 BP Key  BS Key  Pc# Cp# Status      Device Type Piece Name
@@ -489,7 +489,7 @@ RMAN> BACKUP INCREMENTAL LEVEL 0 DATABASE TAG 'dimanche';
 Starting backup at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=363 device type=DISK
 skipping datafile 6; already backed up 2 time(s)
 channel ORA_DISK_1: starting incremental level 0 datafile backup set
 channel ORA_DISK_1: specifying datafile(s) in backup set
@@ -525,7 +525,7 @@ RMAN> RESTORE DATABASE VALIDATE;
 Starting restore at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=366 device type=DISK
 
 channel ORA_DISK_1: starting validation of datafile backup set
 channel ORA_DISK_1: reading from backup piece /sauvegardes/ORCL_20270105_2t5bpuje_1_1.bkp
@@ -553,7 +553,7 @@ RMAN> RESTORE DATABASE PREVIEW SUMMARY;
 Starting restore at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=369 device type=DISK
 
 List of Backups
 ===============
@@ -608,7 +608,7 @@ connected to target database: ORCL (DBID=1603570525)
 RMAN> CROSSCHECK ARCHIVELOG ALL;
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=372 device type=DISK
 validation failed for archived log
 archived log file name=/u01/app/oracle/archivelog/1_16_1252283503.dbf RECID=15 STAMP=1253898889
 Crosschecked 1 objects
@@ -659,7 +659,7 @@ connected to target database: ORCL (DBID=1603570525)
 RMAN> DELETE EXPIRED ARCHIVELOG ALL;
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=378 device type=DISK
 List of Archived Log Copies for database with db_unique_name ORCL
 =====================================================================
 
@@ -711,7 +711,7 @@ RMAN> RESTORE DATABASE FROM TAG 'BILAN_2026' PREVIEW SUMMARY;
 Starting restore at 13-JAN-27
 using target database control file instead of recovery catalog
 allocated channel: ORA_DISK_1
-channel ORA_DISK_1: SID=100 device type=DISK
+channel ORA_DISK_1: SID=383 device type=DISK
 
 List of Backups
 ===============

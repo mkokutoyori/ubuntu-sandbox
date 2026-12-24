@@ -1,5 +1,6 @@
 import type { RmanError } from './RmanError';
 import { RmanStatementReader } from './statementReader';
+import { isPlsqlBlock } from './sqlStatement';
 import { emptyBlockError, unterminatedStatementError } from './storedScriptSyntax';
 
 export interface BodyStatement {
@@ -48,6 +49,7 @@ export class BlockBody {
   private _read(typed: string): BodyStatement[] {
     return this._reader.read(typed).map(unit => {
       if (unit.kind === 'line') return { text: withoutTerminator(unit.text), source: unit.text, line: this._line, column: 1 };
+      if (isPlsqlBlock(unit.statement.text)) return { text: unit.statement.text, source: '', line: this._line, column: 1 };
       const { pieces } = unit.statement;
       const [first] = pieces;
       const last = pieces[pieces.length - 1];

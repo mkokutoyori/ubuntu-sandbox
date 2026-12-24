@@ -20,6 +20,7 @@ export interface RmanLab {
 
 export const RMAN_LAB_PROD_IP = '10.10.10.10';
 export const RMAN_LAB_DR_IP   = '10.10.20.20';
+export const RMAN_LAB_SECOND_DR_IP = '10.10.40.40';
 
 async function run(device: { executeCommand(c: string): Promise<string> }, lines: string[]): Promise<string> {
   let out = '';
@@ -109,4 +110,36 @@ export function addStandbyRedoLogs(lab: RmanLab): void {
   for (const device of [lab.prod, lab.dr]) {
     lab.sql(device, "ALTER DATABASE ADD STANDBY LOGFILE GROUP 11 ('/u01/app/oracle/oradata/ORCL/srl11.log') SIZE 50M;");
   }
+}
+
+export function prepareBrokers(lab: RmanLab, standbyName = 'ORCL_STB'): void {
+  lab.sql(lab.dr, `ALTER SYSTEM SET db_unique_name='${standbyName}' SCOPE=SPFILE;`);
+  lab.sql(lab.dr, 'ALTER SYSTEM SET dg_broker_start=TRUE SCOPE=SPFILE;');
+  lab.sql(lab.prod, 'ALTER SYSTEM SET dg_broker_start=TRUE;');
+}
+
+export async function addSecondStandby(lab: RmanLab): Promise<LinuxServer> {
+  const second = new LinuxServer('linux-server', 'ORA-DR2', 300, 200);
+  new Cable('lan-dr2').connect(lab.firewall.getPort('port3')!, second.getPort('eth0')!);
+  await run(lab.firewall, [
+    'config system interface',
+    'edit port3', 'set mode static', 'set ip 10.10.40.1 255.255.255.0', 'set allowaccess ping', 'next', 'end',
+    'config firewall policy',
+    'edit 3', 'set srcintf "any"', 'set dstintf "port3"', 'set srcaddr "all"', 'set dstaddr "all"',
+    'set action accept', 'set schedule "always"', 'set service "ALL"', 'next',
+    'edit 4', 'set srcintf "port3"', 'set dstintf "any"', 'set srcaddr "all"', 'set dstaddr "all"',
+    'set action accept', 'set schedule "always"', 'set service "ALL"', 'next', 'end',
+  ]);
+  await run(lab.router, ['enable', 'configure terminal', 'ip route 10.10.40.0 255.255.255.0 10.10.30.2', 'end']);
+  lab.sh(second, `ip addr add ${RMAN_LAB_SECOND_DR_IP}/24 dev eth0`);
+  lab.sh(second, 'ip link set eth0 up');
+  lab.sh(second, 'ip route add default via 10.10.40.1');
+  SqlPlusSubShell.create(second, ['/', 'as', 'sysdba']).subShell.dispose();
+  lab.sql(second, "ALTER SYSTEM SET db_unique_name='ORCL_STB2' SCOPE=SPFILE;");
+  lab.sql(second, 'ALTER SYSTEM SET dg_broker_start=TRUE SCOPE=SPFILE;');
+  lab.sql(second, 'SHUTDOWN IMMEDIATE;');
+  lab.sql(second, 'STARTUP NOMOUNT;');
+  lab.sh(lab.prod, `rman target / <<'EOF'\nCONNECT AUXILIARY sys/oracle@${RMAN_LAB_SECOND_DR_IP}:1521/ORCL;\nDUPLICATE TARGET DATABASE FOR STANDBY FROM ACTIVE DATABASE DORECOVER NOFILENAMECHECK;\nEOF`);
+  lab.sql(second, "ALTER DATABASE ADD STANDBY LOGFILE GROUP 11 ('/u01/app/oracle/oradata/ORCL/srl11.log') SIZE 50M;");
+  return second;
 }

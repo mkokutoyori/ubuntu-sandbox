@@ -360,6 +360,7 @@ export interface TcpHost {
   defaultTtl?(family: IpFamily): number | undefined;
   pathMtu?(remoteIp: string, linkMtu: number): number;
   ecnPolicy?(): TcpEcnPolicy;
+  connectDestination?(remoteIp: string): string;
   ecnFallback?(): boolean;
   optionPolicy?(): TcpOptionPolicy;
   restartsAfterIdle?(): boolean;
@@ -1374,7 +1375,8 @@ export class TcpStack {
 
   connect(rawRemoteIp: string, remotePort: number, opts: TcpConnectOptions = {}): TcpSocket | null {
     if (!this.enabled) return null;
-    const remoteIp = canonicalIpText(rawRemoteIp);
+    const wantedIp = canonicalIpText(rawRemoteIp);
+    const remoteIp = this.host.connectDestination?.(wantedIp) ?? wantedIp;
     const egress = this.resolveEgress(remoteIp, opts.iface);
     if (!egress) { this.dropped(remoteIp, remotePort, 'no-egress'); return null; }
     const localIp = opts.localIp ?? egress.srcIp;

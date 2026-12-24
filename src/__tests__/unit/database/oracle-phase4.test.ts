@@ -543,14 +543,14 @@ describe('Listener Control (lsnrctl)', () => {
 
     test('start listener', () => {
       const result = db.instance.startListener();
-      expect(result).toContain('started successfully');
+      expect(result).toMatch(/STATUS of the LISTENER[\s\S]*The command completed successfully$/);
       expect(db.instance.listenerStatus).toBe('running');
     });
 
     test('stop listener', () => {
       db.instance.startListener();
       const result = db.instance.stopListener();
-      expect(result).toContain('stopped');
+      expect(result).toBe('The command completed successfully');
       expect(db.instance.listenerStatus).toBe('stopped');
     });
 

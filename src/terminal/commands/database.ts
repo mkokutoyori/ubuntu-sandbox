@@ -30,7 +30,7 @@ import { ORACLE_CREATED_FILE_MODE } from '@/database/oracle/storage/OracleFileMo
 import { OracleRedoTransport } from '@/adapters/OracleRedoTransport';
 import { OracleManagedRecovery } from '@/adapters/OracleManagedRecovery';
 import type { UtlFileStatus } from '@/database/oracle/UtlFileEngine';
-import { OracleBrokerDmon } from '@/adapters/OracleBrokerDmon';
+import { answerBrokerCommand } from '@/adapters/OracleBrokerDmon';
 import { OracleControlFileAutobackup } from '@/adapters/OracleControlFileAutobackup';
 import { OracleRoleTransition } from '@/adapters/OracleRoleTransition';
 import { OracleSystemdSync } from '@/adapters/OracleSystemdSync';
@@ -74,7 +74,6 @@ const oracleFsSyncs: Map<string, OracleFilesystemSync> = new Map();
 const oracleRedoTransports: Map<string, OracleRedoTransport> = new Map();
 const oracleManagedRecoveries: Map<string, OracleManagedRecovery> = new Map();
 const oracleRoleTransitions: Map<string, OracleRoleTransition> = new Map();
-const oracleBrokerDmons: Map<string, OracleBrokerDmon> = new Map();
 const oracleAutobackups: Map<string, OracleControlFileAutobackup> = new Map();
 /** Per-device systemd sync adapter — wires oracle bus events to LinuxServiceManager. */
 const oracleSystemdSyncs: Map<string, OracleSystemdSync> = new Map();
@@ -288,12 +287,7 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     roleTransition.start();
     oracleRoleTransitions.set(deviceId, roleTransition);
 
-    const brokerDmon = new OracleBrokerDmon(oracleBusFor(deviceId), {
-      resolveDevice: (id) => EquipmentRegistry.getInstance().getById(id) ?? null,
-      resolveDatabase: (id) => oracleInstances.get(id) ?? null,
-    });
-    brokerDmon.start();
-    oracleBrokerDmons.set(deviceId, brokerDmon);
+    db.instance.setBrokerCommandPort((command) => answerBrokerCommand(EquipmentRegistry.getInstance().getById(deviceId) as unknown as import('@/network').HostCapableDevice ?? null, startingDatabase, command));
 
     const autobackup = new OracleControlFileAutobackup(oracleBusFor(deviceId), {
       resolveDevice: (id) => EquipmentRegistry.getInstance().getById(id) ?? null,
@@ -339,6 +333,7 @@ export function getOracleDatabase(deviceId: string): OracleDatabase {
     sync.primeDatafiles(deviceId);
     sync.primeSgaMemory(deviceId);
     listenerTcp.primeListener(deviceId);
+    db.instance.listener.announceStart();
 
     if (racInfo) {
       // instance_name defaults to the SID (initParameters()); a RAC
@@ -679,8 +674,6 @@ export function removeOracleDatabase(deviceId: string): void {
   oracleManagedRecoveries.delete(deviceId);
   oracleRoleTransitions.get(deviceId)?.stop();
   oracleRoleTransitions.delete(deviceId);
-  oracleBrokerDmons.get(deviceId)?.stop();
-  oracleBrokerDmons.delete(deviceId);
   oracleAutobackups.get(deviceId)?.stop();
   oracleAutobackups.delete(deviceId);
   oracleSystemdSyncs.get(deviceId)?.stop();
@@ -726,8 +719,6 @@ export function resetAllOracleInstances(): void {
   oracleManagedRecoveries.clear();
   for (const r of oracleRoleTransitions.values()) r.stop();
   oracleRoleTransitions.clear();
-  for (const d of oracleBrokerDmons.values()) d.stop();
-  oracleBrokerDmons.clear();
   for (const autobackup of oracleAutobackups.values()) autobackup.stop();
   oracleAutobackups.clear();
   oracleFsSyncs.clear();
@@ -832,7 +823,7 @@ ADR_BASE_LISTENER = ${oracleBase}
 `,
     // sqlnet.ora
     [`${oracleHome}/network/admin/sqlnet.ora`]:
-`NAMES.DIRECTORY_PATH = (TNSNAMES, LDAP)
+`NAMES.DIRECTORY_PATH= (TNSNAMES, EZCONNECT)
 SQLNET.AUTHENTICATION_SERVICES = (NTS)
 SQLNET.EXPIRE_TIME = 10
 `,
