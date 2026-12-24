@@ -1,3 +1,4 @@
+import { FileLockTable } from './fs/FileLockTable';
 import { strerror } from '@/network/core/Errno';
 import { grantedBits, inheritedAcl, ordered, storedForm, type Acl, type ExtendedAcl } from './acl/PosixAcl';
 import {
@@ -259,6 +260,7 @@ export type DirectoryCover = { readonly path: string; readonly permissions: numb
 const OPEN_DESCRIPTORS = '/proc/self/fd';
 const STANDARD_DESCRIPTORS = ['stdin', 'stdout', 'stderr'] as const;
 
+const PROCESS_TREE = '/proc';
 const REMEMBERED_PATHS = 20_000;
 const PATH_COMPONENTS = new Map<string, readonly string[]>();
 const NORMALIZED_PATHS = new Map<string, string>();
@@ -274,6 +276,7 @@ function pathComponents(path: string): readonly string[] {
 }
 
 export class VirtualFileSystem {
+  readonly locks = new FileLockTable();
   private nowMs: () => number = simulationNowMs;
 
   setClock(now: () => number): void { this.nowMs = () => Math.floor(now()); }
@@ -1212,6 +1215,8 @@ export class VirtualFileSystem {
     return '/' + out.join('/');
   }
 
+  refreshProcesses: (() => void) | null = null;
+
   /**
    * Resolve a path to its inode, following symlinks.
    * Returns null if path doesn't exist.
@@ -1222,6 +1227,7 @@ export class VirtualFileSystem {
     const remote = this.remoteFor(path);
     if (remote) return this.remoteInode(remote, path);
 
+    if (path.startsWith(PROCESS_TREE)) this.refreshProcesses?.();
     const parts = pathComponents(path);
     let currentId = 1; // root inode
     let current = this.inodes.get(currentId)!;

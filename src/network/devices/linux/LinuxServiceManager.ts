@@ -12,13 +12,16 @@
  * have them recognized after `systemctl daemon-reload`.
  */
 
+import { strerror } from '@/network/core/Errno';
+import { LinuxProcess } from './process/LinuxProcess';
+import { applyUnitLimits } from './systemd/UnitLimits';
+import { applyUnitScheduling, unitScheduling, type SchedulingRefusal } from './systemd/UnitScheduling';
 import { INSTALLED_TIMERS, PERIODIC_UNIT_FILES } from './service/TimerUnitFiles';
 import { installedVersionIn } from './packages/PackageState';
 import type { Signal } from './LinuxProcessManager';
 import { simulationNowMs } from '../../core/SystemClock';
 import type { VirtualFileSystem } from './VirtualFileSystem';
 import { tokenizeCommand, type LinuxProcessManager } from './LinuxProcessManager';
-import type { LinuxProcess } from './process/LinuxProcess';
 import { inspectedProcess } from './service/InspectedProcesses';
 import type { DaemonDescription, WorkerProcess } from './service/DaemonProcesses';
 import { APACHE2_UNIT_FILE, DAEMON_DEFAULTS_FILES, DISTRIBUTION_UNIT_FILES, DISTRIBUTION_WANTS, NGINX_UNIT_FILE } from './service/PackagedUnitFiles';
@@ -850,7 +853,7 @@ export class LinuxServiceManager {
   private unattachedMachine(): InspectedMachine {
     return {
       limits: { memoryBytes: Infinity, tasks: Infinity }, bootUsec: () => 0, quietBoot: true, virtualization: 'none', architecture: '',
-      hostname: () => 'localhost', kernelError: () => undefined, accountId: () => null,
+      hostname: () => 'localhost', cpuCount: 1, kernelError: () => undefined, accountId: () => null,
       processes: () => this.processMgr.list().map((process) => inspectedProcess(process, process.serviceName ? controlGroupOfUnit(process.serviceName) : '/system.slice')),
     };
   }
@@ -1621,7 +1624,7 @@ export class LinuxServiceManager {
     else if (this.listenerSpecFor(u.name)?.daemonCommand === undefined) this.processMgr.setCommand(u.mainPid, daemon?.command ?? this.startCommandLine(u), daemon?.comm);
   }
 
-  private spawnMain(u: LinuxService): void {
+  private spawnMain(u: LinuxService): OperationResult | null {
     const intended = processUserOf(u);
     const user = intended !== u.user && !this.accountIsUsable(intended) ? u.user || 'root' : intended;
     const daemon = this.daemonProcesses.get(u.name)?.(this.startCommandLine(u));
@@ -1640,15 +1643,39 @@ export class LinuxServiceManager {
     if (daemon?.title !== undefined) this.processMgr.setTitle(main.pid, `${daemon.title}${overriding}`, tokenizeCommand(daemon.command));
     u.mainPid = main.pid;
     u.mainStartUsec = this.nowUsec();
+    const refused = this.scheduleMainProcess(u);
+    if (refused !== null) return refused;
     for (const worker of daemon?.workers ?? []) this.spawnWorker(u, worker);
+    return null;
   }
 
   private beginActivation(u: LinuxService): OperationResult {
     const prev = u.state;
     u.state = 'activating';
-    this.spawnMain(u);
+    const refused = this.spawnMain(u);
+    if (refused !== null) return refused;
     this.emitStateChanged(u.name, prev, 'activating');
     return { ok: true };
+  }
+
+  schedule(name: string, pid: number): SchedulingRefusal | null {
+    const unit = this.unitNamed(name);
+    const process = this.processMgr.get(pid);
+    if (unit === undefined || !(process instanceof LinuxProcess)) return null;
+    const settings = this.inspector().settingsOf(unit);
+    return applyUnitScheduling(process, unitScheduling(settings), this.machine.cpuCount, (id, nice) => this.processMgr.renice(id, nice))
+      ?? applyUnitLimits(process, settings);
+  }
+
+  private scheduleMainProcess(u: LinuxService): OperationResult | null {
+    const pid = u.mainPid as number;
+    const refusal = this.schedule(u.name, pid);
+    if (refusal === null) return null;
+    this.noteMainExited(u.name, { code: refusal.step, diagnostic: `${refusal.explanation}: ${strerror(refusal.errno)}` });
+    this.processMgr.exit(pid, refusal.step);
+    this.processMgr.reap(pid);
+    this.markFailed(u.name, 'exit-code');
+    return { ok: false, verbatim: true, error: jobFailedMessage(u.name, 'exit-code') };
   }
 
   private completeDelayedActivation(name: string): void {
@@ -2353,7 +2380,8 @@ export class LinuxServiceManager {
       return { ok: true };
     }
     u.state = 'activating';
-    this.spawnMain(u);
+    const refused = this.spawnMain(u);
+    if (refused !== null) return refused;
     if (u.type === 'oneshot') return this.completeOneshot(u, prev);
     u.state = 'active';
     this.writeRuntimeArtifacts(u);
@@ -2383,7 +2411,7 @@ export class LinuxServiceManager {
     if (victim === undefined || victim.rss * 1024 <= inspector.resourcesOf(u).effectiveMemoryMax) return false;
     const { pid, comm, vsize, rss, uid } = victim;
     this.machine.kernelError(
-      `Memory cgroup out of memory: Killed process ${pid} (${comm}) total-vm:${vsize}kB, anon-rss:${rss}kB, file-rss:0kB, shmem-rss:0kB, UID:${uid} pgtables:64kB oom_score_adj:0`);
+      `Memory cgroup out of memory: Killed process ${pid} (${comm}) total-vm:${vsize}kB, anon-rss:${rss}kB, file-rss:0kB, shmem-rss:0kB, UID:${uid} pgtables:64kB oom_score_adj:${victim.oomScoreAdj}`);
     this.journalUnitMessage(u.name, 'A process of this unit has been killed by the OOM killer.', 'notice');
     if (this.runs?.has(u.name) === true) {
       if (inspector.settingsOf(u).text('OOMPolicy', 'stop') !== 'continue') this.runs.outOfMemory(u.name);

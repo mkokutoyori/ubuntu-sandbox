@@ -50,6 +50,7 @@ import { andOrString, commandString, functionDefinition, prettyPrint, wordSource
 import { standardOutputFailure } from './StandardOutputFailure';
 import { BAD_DESCRIPTOR, closedOutput, commandName, unreadableInput } from './StandardStreamFailures';
 import { strerror } from '@/network/core/Errno';
+import type { ShellLimitsPort } from '@/network/devices/linux/limits/Ulimit';
 import { assignmentTarget, tracedAssignment, tracedCaseHead, tracedCondition, tracedList, tracedLoopHead, tracedWord, singleQuoted } from './CommandTrace';
 import {
   ArithmeticError, ExitSignal, InterruptSignal, KilledSignal, ReturnSignal, BreakSignal, ContinueSignal, DaemonParkSignal,
@@ -219,6 +220,8 @@ export interface IOContext {
    */
   getUmask?(): number;
   setUmask?(mask: number): void;
+  shellLimits?: ShellLimitsPort;
+  forkLimits?(): () => void;
   bindBackgroundStdout?(pid: number, path: string): void;
   bindBackgroundStderr?(pid: number, path: string, append: boolean): void;
   holdShellDescriptor?(fd: number, path: string, mode: 'r' | 'w' | 'rw' | 'a'): void;
@@ -331,6 +334,7 @@ export interface InterpreterOptions {
   prettyPrint?: boolean;
   completing?: TypedCompletion;
   memory?: ShellMemory;
+  childMemory?: ShellMemory;
 }
 
 export interface InterruptToken {
@@ -474,7 +478,7 @@ export class BashInterpreter {
     this.commandSource = options.commandString === true ? 'command' : this.interactive || this.fromStandardInput ? 'stdin' : 'file';
     this.interrupt = options.interrupt;
     this.readsTerminal = options.memory !== undefined;
-    this.memory = options.memory ?? new ShellMemory(options.login === true);
+    this.memory = options.memory ?? options.childMemory ?? new ShellMemory(options.login === true);
     this.fdOutputs = this.memory.descriptorOutputs;
     this.fdInputs = this.memory.descriptorInputs;
     if (!this.dashDiagnostics) importFunctions(options.variables ?? {}, this.functions);
@@ -1864,7 +1868,7 @@ export class BashInterpreter {
 
     const plan = yield* this.openRedirections(node.redirections);
     if (plan.failed) {
-      this.closeUnheldConnections();
+      this.closeUnheldDescriptions();
       this.redirectionRefused();
       return;
     }
@@ -1894,7 +1898,7 @@ export class BashInterpreter {
   private *runBareRedirections(redirections: Redirection[]): Effects<void> {
     if (redirections.length > 0 && this.io) {
       const plan = yield* this.openRedirections(redirections);
-      this.closeUnheldConnections();
+      this.closeUnheldDescriptions();
       if (plan.failed) {
         this.redirectionRefused();
         return;
@@ -2716,20 +2720,22 @@ export class BashInterpreter {
     this.descriptorsHeldAside.push(held);
     return () => {
       this.descriptorsHeldAside.splice(this.descriptorsHeldAside.indexOf(held), 1);
-      this.closeUnheldConnections();
+      this.closeUnheldDescriptions();
     };
   }
 
-  private closeUnheldConnections(): void {
-    if (this.memory.connections.size === 0) return;
-    const held = new Set<ShellConnection>();
+  private closeUnheldDescriptions(): void {
+    if (this.memory.connections.size === 0 && !this.memory.awaitsFileClosings) return;
+    const held = new Set<object>();
     for (const holder of [
       ...this.fdOutputs.values(), ...this.fdInputs.values(), this.stdin, ...this.memory.outputs.values(),
       ...(this.execRedirect?.targets.values() ?? []), ...this.descriptorsHeldAside.flat(),
     ]) {
       if (holder instanceof ConnectionSource) held.add(holder.connection);
       else if (holder && 'kind' in holder && holder.kind === 'connection') held.add(holder.connection);
+      else if (holder) held.add(holder);
     }
+    this.memory.closeFilesExcept(held);
     for (const connection of [...this.memory.connections]) {
       if (held.has(connection)) continue;
       this.memory.connections.delete(connection);
@@ -2775,6 +2781,12 @@ export class BashInterpreter {
       const duplicates = redir.op === '<&' || redir.op === '>&';
       const descriptor = named === undefined ? redir.fd ?? (reads ? 0 : 1)
         : duplicates && target === '-' ? Number(this.env.get(named) ?? NaN) : this.freeDescriptor(plan);
+      const mostDescriptors = this.io?.shellLimits?.read('nofile').soft ?? Infinity;
+      if (descriptor >= mostDescriptors && !(duplicates && target === '-')) {
+        if (named === undefined) return fail(`bash: ${descriptor}: ${BAD_DESCRIPTOR}`);
+        this.complainThrough(plan.sinks.get(2), () => this.log.write(2, `${this.diagnosticPrefix(false)}redirection error: cannot duplicate fd: ${strerror('EINVAL')}\n`, 'never'));
+        return fail(`bash: ${target}: ${strerror('EINVAL')}`);
+      }
       if (named !== undefined && Number.isInteger(descriptor)) {
         plan.kept.add(descriptor);
         if (!duplicates || target !== '-') this.env.set(named, String(descriptor));
@@ -3062,7 +3074,7 @@ export class BashInterpreter {
   private *keepRedirections(redirections: Redirection[]): Effects<boolean> {
     const plan = yield* this.openRedirections(redirections, (stream) => this.shellTarget(stream));
     if (!plan.failed) this.keepDescriptors(plan);
-    this.closeUnheldConnections();
+    this.closeUnheldDescriptions();
     if (!plan.failed) return true;
     this.redirectionRefused();
     if (this.dashDiagnostics) throw new ExitSignal(2);
@@ -3534,6 +3546,7 @@ export class BashInterpreter {
       aliases: this.aliases,
       positionalCount: this.env.getPositionalArgs().length,
       insideFunction: this.callFrames.length > 0,
+      limits: this.io?.shellLimits,
       isReadonly: (name) => this.env.isReadonly(name),
       optionEnabled: (name) => isShellOptionEnabled(this.env, name),
     };
@@ -3754,6 +3767,7 @@ export class BashInterpreter {
   private forkProcessState(startsJobOfTheShell = false): () => void {
     this.settleExecRedirect();
     const umask = this.io?.getUmask?.();
+    const leaveLimits = this.io?.forkLimits?.();
     const leaveJobs = startsJobOfTheShell ? undefined : this.io?.forkJobs?.();
     const [outputs, inputs, stdin, redirect, lasting] = [new Map(this.fdOutputs), new Map(this.fdInputs), this.stdin, this.execRedirect, this.memory.outputs];
     const releaseHeld = this.holdAside([...outputs.values(), ...inputs.values(), stdin, ...lasting.values(), ...(redirect?.targets.values() ?? [])]);
@@ -3761,6 +3775,7 @@ export class BashInterpreter {
       this.settleExecRedirect();
       leaveJobs?.();
       if (umask !== undefined) this.io?.setUmask?.(umask);
+      leaveLimits?.();
       refill(this.fdOutputs, outputs);
       refill(this.fdInputs, inputs);
       this.stdin = stdin;
