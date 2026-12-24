@@ -17,6 +17,7 @@
  */
 
 
+import { ReportPosition } from './ReportPosition';
 import { spelledName, writtenName } from '../naming/QuotedNames';
 import type { StartupOutcome } from '../security/audit/InstanceLifecycleAudit';
 import { getSqlPlusColumnWidthMode } from './SqlPlusColumnWidthMode';
@@ -56,6 +57,7 @@ import { describeServerOutput, formatServerOutput, parseServerOutput, type Serve
 import { CONTINUE_WITHOUT_TRANSACTION, NO_SUCH_FILE, decideExit, osMessage, parseWhenever, wheneverCondition, type ContinueTransaction, type ErrorAction, type ExitStatusContext, type OsError } from './SqlPlusExitStatus';
 import { bindDeclarationLines, bindDisplayType, declareBindType } from './SqlPlusBindVariable';
 import type { OracleNetSession } from '@/network/oracle-net/OracleNetClient';
+const DEFAULT_PAGESIZE = 14;
 const CONNECTION_LOST_ERRORS = ['ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-12571'];
 const SESSION_PARAMETER_STATEMENT = /^\s*ALTER\s+SESSION\s+(?:SET|CLOSE)\b/i;
 const INSTANCE_LIFECYCLE_STATEMENT = /^\s*(?:STARTUP|SHUTDOWN)\b/i;
@@ -431,6 +433,7 @@ export class SQLPlusSession {
   private sqlErrorAction: ErrorAction = CONTINUE_WITHOUT_TRANSACTION;
   private osErrorAction: ErrorAction = CONTINUE_WITHOUT_TRANSACTION;
   private silent = false;
+  private readonly reportPosition = new ReportPosition(DEFAULT_PAGESIZE);
 
   setSilent(silent: boolean): void {
     this.silent = silent;
@@ -570,7 +573,7 @@ export class SQLPlusSession {
   private defaultSettings(): SQLPlusSettings {
     return {
       linesize: 80,
-      pagesize: 14,
+      pagesize: DEFAULT_PAGESIZE,
       serveroutput: false,
       serveroutputSize: null,
       serveroutputFormat: 'WORD_WRAPPED',
@@ -1098,10 +1101,7 @@ export class SQLPlusSession {
         return output;
       }
       this.connectionPrivilege = asSysdba ? 'SYSDBA' : administrativeRole ?? null;
-      this.connected = true;
-      this.applyAutotrace(AUTOTRACE_OFF);
-      this.resetServerOutput();
-      this.successfulLogons++;
+      this.sessionOpened();
       this.currentUser = sessionUserOf(asSysdba, administrativeRole, username);
       this.logonGreeting = answer.result?.logon ?? null;
       output.push(CONNECTED);
@@ -1127,10 +1127,7 @@ export class SQLPlusSession {
       this.executor = result.executor;
       this.sid = result.sid;
       this.enterConnectService();
-      this.connected = true;
-      this.applyAutotrace(AUTOTRACE_OFF);
-      this.resetServerOutput();
-      this.successfulLogons++;
+      this.sessionOpened();
       this.currentUser = sessionUserOf(asSysdba, administrativeRole, username);
       const idle = this.db.instance.state === 'SHUTDOWN';
       this.logonGreeting = { previousLogon: result.previousLogon ?? null, versionBanner: idle ? null : this.db.instance.getVersionBanner() };
@@ -2145,8 +2142,10 @@ export class SQLPlusSession {
       if (result.isQuery && result.columns.length > 0) {
         if (result.rows.length === 0) {
           if (this.settings.feedback) output.push('', this.clientText('no rows selected'), '');
+          this.reportPosition.emptyReport(this.settings.pagesize, this.settings.feedback);
         } else {
           if (!this.settings.feedbackOnly && (traced === null || this.settings.autotrace.mode !== 'TRACEONLY')) for (const line of this.formatQueryResult(result)) output.push(line);
+          if (this.settings.feedback) this.reportPosition.feedbackPrinted(result.rows.length >= this.settings.feedbackRows ? undefined : 1);
           if (this.settings.feedback) feedbackLines.push('', ...(result.rows.length >= this.settings.feedbackRows ? [this.feedbackText(result.rows.length === 1 ? '1 row selected.' : `${result.rows.length} rows selected.`), ''] : []));
         }
       } else if (result.report !== undefined) {
@@ -2161,8 +2160,10 @@ export class SQLPlusSession {
         } else if (result.serverOutputLines !== undefined) {
           output.push(...formatServerOutput(result.serverOutputLines, this.settings.serveroutputFormat, this.settings.linesize));
           if (this.settings.feedback) output.push('', this.feedbackText(result.message.slice(result.serverOutputLines.join('\n').length).replace(/^\n\n/, '')), '');
+          if (this.settings.feedback) this.reportPosition.feedbackPrinted();
         } else if (this.settings.feedback || COMPILATION_WARNING.test(result.message)) {
           output.push('', this.feedbackText(result.message), '');
+          this.reportPosition.feedbackPrinted();
         }
       }
 
@@ -2350,6 +2351,8 @@ export class SQLPlusSession {
     );
     this.storeNewValues(result, renderer);
     const lines = renderer.render(this.relabelBindColumns(result));
+    if (result.rows.length === 0) this.reportPosition.emptyReport(this.settings.pagesize, false);
+    else this.reportPosition.reached(renderer.reached);
     const padded = lines.map(line => (line === '' ? line : line.padEnd(this.settings.linesize)));
     return this.displayed(padded, 'tabbed');
   }
@@ -2517,7 +2520,7 @@ export class SQLPlusSession {
         break;
       }
       case 'PAGESIZE': {
-        const refusal = this.setInteger('pagesize', value, (setting) => { this.settings.pagesize = setting; }, 0, MAXIMUM_PAGESIZE);
+        const refusal = this.setInteger('pagesize', value, (setting) => { this.reportPosition.resized(this.settings.pagesize, setting); this.settings.pagesize = setting; }, 0, MAXIMUM_PAGESIZE);
         if (refusal) return refusal;
         break;
       }
@@ -2777,7 +2780,10 @@ export class SQLPlusSession {
     } catch (err: unknown) {
       return this.errorReport([err instanceof Error ? err.message : String(err)]);
     }
-    if (dropped.rows.length === 0) return [];
+    if (dropped.rows.length === 0) {
+      this.reportPosition.emptyReport(this.settings.pagesize, false);
+      return [];
+    }
     const text = SQLPlusSession.textColumn;
     return this.formatQueryResult({
       isQuery: true,
@@ -2787,6 +2793,14 @@ export class SQLPlusSession {
       ],
       rows: dropped.rows,
     }, { heading: true, pagesize: Infinity, newpage: 'NONE', colsep: ' ', underline: '-', recsep: 'OFF', titles: undefined, breaks: [], computes: [] });
+  }
+
+  private sessionOpened(): void {
+    this.connected = true;
+    this.applyAutotrace(AUTOTRACE_OFF);
+    this.resetServerOutput();
+    for (const [name, format] of builtInColumnFormats()) this.columnFormats.set(name, format);
+    this.successfulLogons++;
   }
 
   private showSga(): string[] {
@@ -2933,6 +2947,7 @@ export class SQLPlusSession {
   }
 
   private autotraceReport(sql: string, result: ResultSet, before: readonly number[] | null): string[] {
+    this.reportPosition.reached({ line: this.settings.pagesize, page: 0 });
     const session = this.statisticsSession;
     const after = before === null ? null : this.statisticValues();
     const lines = this.settings.autotrace.explain ? this.explainSection(sql) : [];
@@ -3072,6 +3087,8 @@ export class SQLPlusSession {
       case 'NUMFORMAT': return [`numformat "${this.settings.numformat}"`];
       case 'NUMWIDTH': return [`numwidth ${this.settings.numwidth}`];
       case 'PAGESIZE': return [`pagesize ${this.settings.pagesize}`];
+      case 'LNO': return [`lno ${this.reportPosition.line}`];
+      case 'PNO': return [`pno ${this.reportPosition.page}`];
       case 'PAUSE': return [this.settings.pause === null ? 'PAUSE is OFF' : `PAUSE is ON and set to "${this.settings.pause}"`];
       case 'RECSEP': return [`recsep ${this.settings.recsep}`];
       case 'RECSEPCHAR': return [`recsepchar ${hex(this.settings.recsepchar)}`];
@@ -3965,7 +3982,9 @@ export class SQLPlusSession {
     if (/^REFCURSOR$/i.test(info.type) && cursor !== null && typeof cursor === 'object' && cursor.columnMeta !== undefined) {
       const remaining = cursor.rows.slice(cursor.position + 1);
       cursor.position = cursor.rows.length;
-      return [...this.formatQueryResult({ columns: cursor.columnMeta, rows: remaining, isQuery: true }), ''];
+      const lines = this.formatQueryResult({ columns: cursor.columnMeta, rows: remaining, isQuery: true });
+      this.reportPosition.feedbackPrinted(1);
+      return [...lines, ''];
     }
     const value = (info.value ?? null) as ResultSet['rows'][number][number];
     return [...this.formatQueryResult({ columns: [{ name, dataType: bindDisplayType(info.type) }], rows: [[value]], isQuery: true }), ''];

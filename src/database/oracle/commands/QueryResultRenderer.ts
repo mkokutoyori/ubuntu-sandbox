@@ -1,3 +1,4 @@
+import type { PagePosition } from './ReportPosition';
 import { getSqlPlusColumnWidthMode } from './SqlPlusColumnWidthMode';
 import { asTypeInstance } from '../functions/TypeInstance';
 import { formatNumberModel } from '../functions/numberFormatModel';
@@ -151,6 +152,11 @@ export class QueryResultRenderer {
   ) {}
 
   private readonly absentCells = new WeakSet<string[]>();
+  private lastPosition: PagePosition = { line: 0, page: 0 };
+
+  get reached(): PagePosition {
+    return this.lastPosition;
+  }
 
   render(result: ResultSet): string[] {
     const plan = this.planColumns(result);
@@ -259,7 +265,9 @@ export class QueryResultRenderer {
     const blankLines = newpage === 'NONE' ? 0 : newpage;
     const headings = this.settings.heading && pagesize - blankLines >= MINIMUM_LINES_FOR_HEADINGS ? header : [];
     const topCount = this.pageTitle('top', 1, 1, result, 0, -1).length;
-    const bottomCount = this.pageTitle('bottom', 1, 1, result, 0, -1).length;
+    const bottomTitle = this.settings.titles?.bottom;
+    const bottomPrinted = this.pageTitle('bottom', 1, 1, result, 0, -1).length > 0;
+    const bottomCount = bottomTitle?.source === null ? 0 : this.pageTitle('bottom', 1, 1, result, 0, -1).length;
     const pageRoom = Math.max(1, pagesize - blankLines - topCount - bottomCount);
     const capacity = Math.max(1, pageRoom - headings.length);
     const nextRow: number[] = new Array(body.length + 1).fill(-1);
@@ -293,7 +301,7 @@ export class QueryResultRenderer {
       printedOnPage = leading.length > 0;
     };
     const closePage = (): void => {
-      if (bottomCount === 0) return;
+      if (!bottomPrinted) return;
       while (used < room) { emit(''); used++; }
       const following = nextRow[position] >= 0 ? nextRow[position] : lastRow;
       this.pageTitle('bottom', page, pagesize - blankLines - bottomCount + 1, result, following, lastRow).forEach(emit);
@@ -336,6 +344,8 @@ export class QueryResultRenderer {
       used += reportFooter.lines.length + 1;
     }
     closePage();
+    const headed = room === pageRoom ? 0 : headings.length;
+    this.lastPosition = { page, line: bottomCount > 0 ? pagesize : blankLines + topCount + headed + used };
     return output;
   }
 
