@@ -3051,6 +3051,7 @@ export class CiscoSwitchShell extends CiscoShellBase<CiscoSwitch> implements ISw
               description: 'Interfaces in the range', literal: 'IFACE',
               alternatives: CATALYST_INTERFACE_TYPES.filter(({ keyword }) => keyword.endsWith('Ethernet')),
               leadingOnly: true,
+              restNeedsMore: (words) => /^[-,]$/.test(words.at(-1) ?? '') || estTypeSansNumero(words.at(-1) ?? ''),
             },
           },
         ],
