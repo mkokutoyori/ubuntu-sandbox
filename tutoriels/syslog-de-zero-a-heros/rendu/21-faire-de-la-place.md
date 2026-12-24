@@ -57,7 +57,7 @@ Oui, et ce n'est pas un bug. Imaginez une salle d'archives. Le nom d'un fichier 
 ```console
 root@srv-logs:/var/log/machines# lsof +L1
 COMMAND  PID   USER FD   TYPE DEVICE    SIZE/OFF NLINK NODE NAME
-rsyslogd  97 syslog 4w    REG    8,1 42949672960     0 3542 /var/log/machines/srv-web/messages.log (deleted)
+rsyslogd  97 syslog 4w    REG    8,1 42949672960     0 3541 /var/log/machines/srv-web/messages.log (deleted)
 ```
 
 Voilà notre homme. `rsyslogd` a ouvert ce fichier il y a longtemps, et il ne l'a jamais refermé : l'ouvrir et le refermer à chaque message lui ferait perdre un temps fou. La colonne `NLINK` compte les étiquettes : zéro. Et `(deleted)` confirme que le nom a disparu.
@@ -236,7 +236,7 @@ root@srv-logs:/var/log/machines# dd if=/dev/zero of=/var/log/gros.log bs=1M
 dd: error writing '/var/log/gros.log': No space left on device
 49144+0 records in
 49143+0 records out
-51530572269 bytes (52 GB, 48 GiB) copied, 0.000531386 s, 97.0 TB/s
+51530572278 bytes (52 GB, 48 GiB) copied, 0.000604902 s, 85.2 TB/s
 root@srv-logs:/var/log/machines# df -h /var/log
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/sda1        48G   48G     0 100% /

@@ -46,11 +46,11 @@ Une tentative de connexion SSH ratée laisse une ligne `Failed password` dans `a
 
 ```console
 root@srv-web:~# grep "Failed password" /var/log/auth.log
-Jan  4 08:05:02 srv-web sshd[66]: Failed password for invalid user admin from 192.168.10.20 port 49990 ssh2
-Jan  4 08:05:02 srv-web sshd[67]: Failed password for margot from 192.168.10.20 port 49994 ssh2
-Jan  4 08:11:42 srv-web sshd[77]: Failed password for root from 192.168.10.20 port 59978 ssh2
-Jan  4 08:11:42 srv-web sshd[78]: Failed password for invalid user test from 192.168.10.20 port 59986 ssh2
-Jan  4 08:11:42 srv-web sshd[79]: Failed password for invalid user stagiaire from 192.168.10.20 port 60002 ssh2
+Jan  4 08:05:02 srv-web sshd[66]: Failed password for invalid user admin from 192.168.10.20 port 45240 ssh2
+Jan  4 08:05:02 srv-web sshd[67]: Failed password for margot from 192.168.10.20 port 45242 ssh2
+Jan  4 08:11:42 srv-web sshd[77]: Failed password for root from 192.168.10.20 port 49550 ssh2
+Jan  4 08:11:42 srv-web sshd[78]: Failed password for invalid user test from 192.168.10.20 port 49562 ssh2
+Jan  4 08:11:42 srv-web sshd[79]: Failed password for invalid user stagiaire from 192.168.10.20 port 49572 ssh2
 ```
 
 Les deux premières lignes ne sont pas du visiteur : ce sont nos propres essais du chapitre 3, avec `admin` et `margot` ; leur heure, quelques minutes plus tôt, les trahit. Les trois suivantes sont celles du visiteur : `root`, puis `test` et `stagiaire`, toutes depuis **192.168.10.20**, l'adresse de `PC-ADMIN`.
@@ -59,9 +59,9 @@ Pour `test` et `stagiaire`, sshd précise `invalid user` : ces comptes n'existen
 
 ```console
 root@srv-web:~# grep "Invalid user" /var/log/auth.log
-Jan  4 08:05:02 srv-web sshd[66]: Invalid user admin from 192.168.10.20 port 49990
-Jan  4 08:11:42 srv-web sshd[78]: Invalid user test from 192.168.10.20 port 59986
-Jan  4 08:11:42 srv-web sshd[79]: Invalid user stagiaire from 192.168.10.20 port 60002
+Jan  4 08:05:02 srv-web sshd[66]: Invalid user admin from 192.168.10.20 port 45240
+Jan  4 08:11:42 srv-web sshd[78]: Invalid user test from 192.168.10.20 port 49562
+Jan  4 08:11:42 srv-web sshd[79]: Invalid user stagiaire from 192.168.10.20 port 49572
 ```
 
 La première ligne, encore une fois, est un souvenir du chapitre 3.
@@ -114,10 +114,10 @@ PS C:\Users\Administrator> Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 
 
 TimeCreated                      Id LevelDisplayName Message
 -----------                      -- ---------------- -------
-1/4/2027 8:11:42 AM               4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 52024 [preauth]
-1/4/2027 8:11:42 AM               4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 52024 ssh2
-1/4/2027 8:11:12 AM               4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 42124 [preauth]
-1/4/2027 8:11:12 AM               4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 42124 ssh2
+1/4/2027 8:11:42 AM               4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 34258 [preauth]
+1/4/2027 8:11:42 AM               4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 34258 ssh2
+1/4/2027 8:11:12 AM               4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 37538 [preauth]
+1/4/2027 8:11:12 AM               4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 37538 ssh2
 ```
 
 Les deux lignes du bas sont notre essai du chapitre 5 ; les deux du haut sont celles du visiteur. Même adresse que sur `SRV-WEB`, **192.168.10.20**, et même méthode : un mot de passe au hasard, cette fois pour le compte `Administrator`.
@@ -182,10 +182,10 @@ Pour en avoir le cœur net, demandons au journal de systemd, qui garde la catég
 
 ```console
 root@srv-web:~# journalctl -u ssh -g 'Failed password for root' -o verbose --output-fields=SYSLOG_FACILITY,PRIORITY,MESSAGE
-Mon 2027-01-04 08:11:42.017397 UTC [s=deec75214baacee5a65a59b387ed20f9;i=5a;b=09f5a3415e8649bdbbc8a85498b33410;m=19c00ff5;t=6643a0a2f4f75;x=d207c84b13bd2dc8]
+Mon 2027-01-04 08:11:42.017397 UTC [s=deec75214baacee5a65a59b387ed20f9;i=5a;b=09f5a3415e8649bdbbc8a85498b33410;m=19c00ff5;t=6643a0a2f4f75;x=11f3d75e1d1596d9]
     PRIORITY=6
     SYSLOG_FACILITY=4
-    MESSAGE=Failed password for root from 192.168.10.20 port 59978 ssh2
+    MESSAGE=Failed password for root from 192.168.10.20 port 49550 ssh2
 ```
 
 `PRIORITY=6` et `SYSLOG_FACILITY=4` : `auth.info`, PRI 38. Pari gagné. Et la ligne de PAM, juste avant ?

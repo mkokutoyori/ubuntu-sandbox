@@ -79,11 +79,11 @@ SW-SERVEURS#configure terminal
 Enter configuration commands, one per line.  End with CNTL/Z.
 SW-SERVEURS(config)#interface FastEthernet0/4
 SW-SERVEURS(config-if)#shutdown
-*Jan  4 08:07:02.008: %LINK-5-CHANGED: Interface FastEthernet0/4, changed state to administratively down
-*Jan  4 08:07:02.008: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to down
+*Jan  4 08:07:02.007: %LINK-5-CHANGED: Interface FastEthernet0/4, changed state to administratively down
+*Jan  4 08:07:02.007: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to down
 SW-SERVEURS(config-if)#no shutdown
-*Jan  4 08:07:02.008: %LINK-3-UPDOWN: Interface FastEthernet0/4, changed state to up
-*Jan  4 08:07:02.008: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to up
+*Jan  4 08:07:02.007: %LINK-3-UPDOWN: Interface FastEthernet0/4, changed state to up
+*Jan  4 08:07:02.007: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to up
 SW-SERVEURS(config-if)#end
 *Jan  4 08:07:02.008: %SYS-5-CONFIG_I: Configured from console by console
 ```
@@ -96,10 +96,10 @@ Ces messages ne sont pas seulement affichés : ils sont aussi gardés dans le ta
 SW-SERVEURS#show logging | include FastEthernet0/4
 *Jan  4 08:05:00.000: %LINK-3-UPDOWN: Interface FastEthernet0/4, changed state to up
 *Jan  4 08:05:00.000: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to up
-*Jan  4 08:07:02.008: %LINK-5-CHANGED: Interface FastEthernet0/4, changed state to administratively down
-*Jan  4 08:07:02.008: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to down
-*Jan  4 08:07:02.008: %LINK-3-UPDOWN: Interface FastEthernet0/4, changed state to up
-*Jan  4 08:07:02.008: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to up
+*Jan  4 08:07:02.007: %LINK-5-CHANGED: Interface FastEthernet0/4, changed state to administratively down
+*Jan  4 08:07:02.007: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to down
+*Jan  4 08:07:02.007: %LINK-3-UPDOWN: Interface FastEthernet0/4, changed state to up
+*Jan  4 08:07:02.007: %LINEPROTO-5-UPDOWN: Line protocol on Interface FastEthernet0/4, changed state to up
 ```
 
 On y retrouve les deux messages du démarrage, quand le port s'est allumé pour la première fois, puis nos quatre messages, un peu plus tard.
@@ -109,13 +109,13 @@ On y retrouve les deux messages du démarrage, quand le port s'est allumé pour 
 Prenons l'un de ces messages et coupons-le en morceaux, comme nous l'avions fait pour une ligne de `/var/log/syslog` :
 
 ```text
-*Jan  4 08:07:02.008: %LINK-5-CHANGED: Interface FastEthernet0/4, changed state to administratively down
+*Jan  4 08:07:02.007: %LINK-5-CHANGED: Interface FastEthernet0/4, changed state to administratively down
 ```
 
 | Morceau | Exemple | Signification |
 |---------|---------|---------------|
 | astérisque | `*` | l'heure du routeur n'est pas garantie (nous y revenons plus bas) |
-| horodatage | `Jan  4 08:07:02.008` | le moment de l'événement, à la milliseconde près (chez vous, ce sera la date du jour) |
+| horodatage | `Jan  4 08:07:02.007` | le moment de l'événement, à la milliseconde près (chez vous, ce sera la date du jour) |
 | *facility* | `LINK` | la partie du logiciel qui parle : ici, la gestion des liens physiques |
 | gravité | `5` | à quel point c'est grave, de 0 (le plus grave) à 7 |
 | mnémonique | `CHANGED` | un nom court qui désigne l'événement |

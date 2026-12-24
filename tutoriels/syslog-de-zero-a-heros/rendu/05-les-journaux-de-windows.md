@@ -303,8 +303,8 @@ PS C:\Users\Administrator> Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 
 
 TimeCreated                      Id LevelDisplayName Message
 -----------                      -- ---------------- -------
-1/4/2027 8:11:12 AM               4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 42124 [preauth]
-1/4/2027 8:11:12 AM               4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 42124 ssh2
+1/4/2027 8:11:12 AM               4 Information      sshd: Connection closed by authenticating user Administrator 192.168.10.20 port 37538 [preauth]
+1/4/2027 8:11:12 AM               4 Information      sshd: Failed password for Administrator from 192.168.10.20 port 37538 ssh2
 ```
 
 Surprise : ces lignes, vous les connaissez ! `Failed password for Administrator from 192.168.10.20 port … ssh2` : c'est mot pour mot le message que `sshd` écrivait dans `/var/log/auth.log` sur `SRV-WEB`. Le serveur SSH de Windows est le même programme, OpenSSH, et il écrit ses messages façon syslog, simplement rangés dans un journal Windows, `OpenSSH/Operational`. On y trouve l'adresse de `PC-ADMIN`, `192.168.10.20`.
@@ -320,7 +320,7 @@ PS C:\Users\Administrator> wevtutil qe Application /c:1 /rd:true /f:text
 Event[0]:
   Log Name: Application
   Source: Brulerie
-  Date: 2027-01-04T08:10:42.013
+  Date: 2027-01-04T08:10:42.012
   Event ID: 100
   Task: N/A
   Level: Warning
